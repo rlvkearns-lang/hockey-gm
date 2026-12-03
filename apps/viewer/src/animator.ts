@@ -5,6 +5,7 @@ import { stickhandle } from './carry';
 import { gaitRaw, initialGait, stepGait, type GaitState, type Motion } from './gait';
 import { fitGoalie, goalieMotion, goalieRaw, initialGoalieGait, mixGoalieRaw, stepGoalie, type GoalieFigurePose, type GoalieGait } from './goalie-pose';
 import { BATTLE_OVERLAYS } from './overlays/battles';
+import { engageOverlay } from './overlays/engage';
 import { CONTACT_OVERLAYS, contactBodyPass } from './overlays/contact';
 import { faceoffCrouch } from './overlays/faceoff';
 import { faceoffLineup, faceoffStickHold } from './overlays/faceoff-lineup';
@@ -34,7 +35,7 @@ export { goalieHeldPuck, SAVE_HOLD_REACH } from './overlays/goalie';
  */
 
 /** The registered overlays, in the order they are applied (later ones see the earlier ones' result). */
-export const OVERLAYS: readonly Overlay[] = [faceoffCrouch as Overlay, faceoffLineup as Overlay, ...STICK_OVERLAYS, faceoffStickHold, blockOverlay as Overlay, celebrateOverlay as Overlay, ...CONTACT_OVERLAYS, ...BATTLE_OVERLAYS];
+export const OVERLAYS: readonly Overlay[] = [faceoffCrouch as Overlay, faceoffLineup as Overlay, ...STICK_OVERLAYS, faceoffStickHold, blockOverlay as Overlay, celebrateOverlay as Overlay, ...CONTACT_OVERLAYS, engageOverlay as Overlay, ...BATTLE_OVERLAYS];
 
 export function initialSkaterAnim(): SkaterAnim {
   return { gait: initialGait(), fresh: true, carrying: false, slots: {} };

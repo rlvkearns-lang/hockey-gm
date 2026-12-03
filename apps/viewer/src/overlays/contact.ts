@@ -2,6 +2,7 @@ import { DT, RINK, type ContestStateOf, type GameEventOf, type HitDegree } from 
 import { motionOfSample, slotOf, toBodyFrame, type AnimContext, type BodyPass, type DrawnBody, type Overlay, type SkaterAnim, type SkaterSample } from '../anim-context';
 import type { BodyDims } from '../body';
 import { GAIT, rawPose, styleShare } from '../gait';
+import { engagedPair, ENGAGE_GAP } from './engage';
 import { addRawDelta, armReach, bladeAt, fitBody, lerp3, mixRaw, mixRawParts, shoulderJoint, type RawPose, type Vec3 } from '../pose-mix';
 
 /**
@@ -874,6 +875,8 @@ export function pairMin(ctx: AnimContext, a: string, b: string, ra: number, rb: 
     const { hitter, target } = c.roles;
     if ((hitter === a && target === b) || (hitter === b && target === a)) return CONTACT_GAP - 0.05;
   }
+  // Two men engaged (leaning on each other, tied up) are drawn in contact (overlays/engage.ts).
+  if (engagedPair(ctx, a, b)) return Math.min(ra + rb, ENGAGE_GAP);
   return ra + rb;
 }
 /**

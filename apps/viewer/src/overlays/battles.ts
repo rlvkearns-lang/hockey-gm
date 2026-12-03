@@ -104,8 +104,13 @@ export type BattleRec = {
   how: string; winnerId: string | null; loserId: string | null;
   /** Who the engine gave the puck at the end (contestEnd winnerId when the puck went `toWinner`; null if it squirted). */
   recv: string | null;
-  /** The spot (engine x, y) and the boards' outward normal there (engine x, y). */
-  sx: number; sy: number; nx: number; ny: number;
+  /**
+   * The spot (engine x, y) and the boards' outward normal there (engine x, y). An open-ice battle (the engine's
+   * `openIce`: a carrier shielding the puck away from the boards) has no boards: `open`, and its normal is a wall
+   * that is not there, beyond the puck from the two men (from the middle of them toward the spot, fixed as it begins),
+   * so the shoulder battle draws them side by side going at the puck, shoulder into shoulder.
+   */
+  sx: number; sy: number; nx: number; ny: number; open: boolean;
   /** Where the other of the two men was last seen on the ice (engine x, y): he may step off while it fades. */
   ox: number; oy: number;
   /** Net front and race: the way (engine radians) he turns to face the puck, eased. Race: how far a glove is on the other man (0..1), eased. */
@@ -133,7 +138,7 @@ export const battleSlotOf = (anim: SkaterAnim): BattleSlot | undefined => slotOf
 const newRec = (): BattleRec => ({
   cid: -1, kind: null, stage: '', stageAt: -1, end: -1, a: '', b: '', pinned: null, digLast: null, winner: null, first: null,
   supportA: null, supportB: null, carrier: null, leader: null, how: '', winnerId: null, loserId: null, recv: null,
-  sx: 0, sy: 0, nx: 1, ny: 0, ox: 0, oy: 0, face: NaN, hold: 0,
+  sx: 0, sy: 0, nx: 1, ny: 0, open: false, ox: 0, oy: 0, face: NaN, hold: 0,
 });
 const newSlot = (): BattleSlot => ({ recs: { boardBattle: newRec(), netFront: newRec(), looseRace: newRec() }, st: newStances(), ax: 0, ay: 0, px: 0, py: 0, lim: { board: newLim(), net: newLim(), race: newLim() } });
 function newLim(): BladeLim { return { x: 0, y: 0, z: 0, has: false, ax: 0, az: 0, fx: 0, fy: 0, fz: 0, t: -1, out: null, h0: v3(0, 0, 0), h1: v3(0, 0, 0), heel: v3(0, 0, 0), pt: -1, lag: false }; }
@@ -171,8 +176,25 @@ function readContest(sl: BattleRec, c: BattleContest, ctx: AnimContext): void {
     const r = c.roles;
     sl.a = r.a; sl.b = r.b; sl.pinned = r.pinned; sl.digLast = r.digLast; sl.winner = r.winner; sl.first = r.first;
     sl.supportA = r.supportA; sl.supportB = r.supportB; sl.carrier = r.carrier;
-    boardsGap(c.spot.x, c.spot.y, nrm);
-    sl.nx = nrm.x; sl.ny = nrm.z;
+    if (c.data.openIce) {
+      if (!sl.open) {
+        sl.open = true;
+        const A = ctx.skaters.get(r.a), B = ctx.skaters.get(r.b);
+        if (A && B) {
+          const dx = c.spot.x - (A.pos.x + B.pos.x) / 2, dy = c.spot.y - (A.pos.y + B.pos.y) / 2, l = Math.hypot(dx, dy);
+          const ex = B.pos.x - A.pos.x, ey = B.pos.y - A.pos.y, el = Math.hypot(ex, ey) || 1;
+          // (The puck at one man's feet, between them or right under them: square to the line between them.)
+          const k = smooth((l - 0.15) / 0.25);
+          let nx = (l > 1e-6 ? dx / l : 0) * k + (-ey / el) * (1 - k), ny = (l > 1e-6 ? dy / l : 0) * k + (ex / el) * (1 - k);
+          const nl = Math.hypot(nx, ny);
+          if (nl > 1e-6) { nx /= nl; ny /= nl; } else { nx = -ey / el; ny = ex / el; }
+          sl.nx = nx; sl.ny = ny;
+        }
+      }
+    } else {
+      boardsGap(c.spot.x, c.spot.y, nrm);
+      sl.nx = nrm.x; sl.ny = nrm.z;
+    }
     if (c.stage === 'resolve') { sl.how = boardHow(c.id, ctx); sl.winnerId = r.winner; sl.loserId = r.winner === r.a ? r.b : r.a; }
   } else if (c.kind === 'netFront') {
     sl.a = c.roles.attacker; sl.b = c.roles.defender;
@@ -664,7 +686,8 @@ function winPose(r: RawPose, g: Geo): RawPose {
   const hb = boardsHeading(g), how = g.sl.how, sg = outSign(g, g.s), hh = g.dims.hipHeight;
   const loser = otherMan(g, g.sl.loserId);
   let h: number, w: RawPose;
-  if (how === 'stick' && loser) {
+  if ((how === 'stick' || g.sl.open) && loser) {
+    // (Open ice: he comes away from the man he beat, as off the boards on a stick win.)
     // He spins off the boards with it, away from the pinner: low, driving, his back to the man he beat.
     h = wrap(loser.h + Math.PI);
     const out = turned(r, h, 1.5);
@@ -711,8 +734,8 @@ function losePose(r: RawPose, g: Geo): RawPose {
     l.freeRel = gloveOn(l, win.h, win.d - 0.2, 0.05, 1.15, g.dims);
     return bladeAt(l, reachable(v3(win.p.x * 1.15, 0, win.p.z * 1.15), 1.75), g.dims);
   }
-  if ((how === 'scramble' || how === 'protect') && win) {
-    // Lunging after it one-handed, stretched, the free arm flung back.
+  if ((how === 'scramble' || how === 'protect' || g.sl.open) && win) {
+    // Lunging after it one-handed, stretched, the free arm flung back (in open ice there are no boards to be left on).
     const out = turned(r, win.h, 1.0);
     const l: RawPose = { ...out, hipY: out.hipY - 0.14 * hh, pitch: out.pitch + 0.5, lookDown: 0.3, top: along(turnOf(win.h, 1.0) - out.yaw, 0.45, 0.12, 0.15), twoHands: 0, freeRel: v3(-0.3, -0.25, -0.3) };
     return bladeAt(l, reachable(v3(win.p.x * 1.2, 0, win.p.z * 1.2), 1.75), g.dims);
