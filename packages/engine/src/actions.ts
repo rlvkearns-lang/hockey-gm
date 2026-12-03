@@ -594,8 +594,8 @@ export function tryKnockDown(state: GameState, defs: Map<string, PlayerDef>, rng
  * the pass was thrown (pendingPass.cover over 0), as the puck passes him when he could have reached the lane
  * since the pass was let go (passing.ts laneReach: the lane was covered), with interceptChance * PASS.reach * how far
  * he reaches. On success the pass is over and a `turnover` is
- * returned. With his stick there, he takes it PASS.interceptTake of the time (`taker`, now the carrier; the caller puts
- * the puck on his blade) and otherwise deflects it loose (`taker` null); off his body it always goes loose.
+ * returned. With his stick there, he takes it PASS.interceptTake of the time (`taker`, now the carrier; the puck is
+ * where its path came nearest his blade, and the caller carries it to the blade) and otherwise deflects it loose (`taker` null); off his body it always goes loose.
  */
 export function tryIntercept(
   state: GameState, defs: Map<string, PlayerDef>, rng: Rng, prev: Vec2,
@@ -658,6 +658,11 @@ export function tryIntercept(
     recordTouch(state, s.id, s.side);
     if (take) {
       watchTurnover(state, s.side, s.id, pass.fromId, 'intercepted', { passPressure: pass.pressure });
+      // (Final fix 2: he takes it where its path this tick came nearest his blade, as a knock-down drops it, not where
+      // it slid on to: a blade at the start of the path, as the pass left the passer's blade, took it with the puck
+      // already a step past, 1.14 m off his blade at the hand-over.)
+      const t = along(blade);
+      p.pos.x = prev.x + mx * t; p.pos.y = prev.y + my * t;
       state.carrierId = s.id;
       p.vel.x = s.vel.x;
       p.vel.y = s.vel.y;

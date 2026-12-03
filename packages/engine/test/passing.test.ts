@@ -6,6 +6,7 @@ import { createGame, restoreGame } from '../src/game';
 import { stepPuck } from '../src/puck';
 import { createRng } from '../src/rng';
 import { DT } from '../src/constants';
+import { TUNING } from '../src/tuning';
 import type { GameSetup, GameState, PassHand, PlayerDef, SkaterState } from '../src/types';
 import { def, defs, gameSetup, place, skater, stateWith } from './helpers';
 
@@ -289,5 +290,36 @@ describe('no pass is aimed at a net (Task 8b close-out)', () => {
     let refused = 0;
     for (const f of [0, -Math.PI / 2, Math.PI, -2.4, 2.6]) { const pl = across(f); if (pl === null) refused++; else expect(pl.hand).toBe('forehand'); }
     expect(refused).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe('a pass picked off with the stick (final re-review Minor 9)', () => {
+  it('is taken where its path this tick came nearest his blade, not where it would have slid on to', () => {
+    // The release tick on seed 10 (round-2a fixes): a checker's blade 0.74 m behind the puck as it left the passer's
+    // blade took it, and the puck was left 0.4 m further on: a hand-over of 1.14 m.
+    const st = stateWith({ carrier: 'home', puckX: -5, carrierSlot: 'C' });
+    only(st, ['home:C', 'home:LW', 'away:LD']);
+    st.puck.pos = { x: -5, y: 0 };
+    place(st, 'home:LW', 12, 0.4); skater(st, 'home', 'LW').facing = Math.PI;
+    const ld = skater(st, 'away', 'LD');
+    ld.facing = 0;
+    const b0 = bladePos({ x: 0, y: 0 }, 0, defs.get(ld.id)!.shoots, { x: 0, y: 0 });
+    // His blade 0.6 m behind the release point and 0.3 m off the lane.
+    place(st, 'away:LD', -5.6 - b0.x, 0.3 - b0.y);
+    executePass(st, 'home-C', 'home-LW', defs, createRng(3));
+    st.pendingPass!.clear = [];
+    st.tick++;
+    const prev = { x: st.puck.pos.x, y: st.puck.pos.y };
+    stepPuck(st.puck, DT);
+    const end = { x: st.puck.pos.x, y: st.puck.pos.y };
+    expect(Math.hypot(end.x - prev.x, end.y - prev.y)).toBeGreaterThan(0.3);
+    const sure = { ...createRng(1), chance: (): boolean => true };
+    const caught = tryIntercept(st, defs, sure, prev);
+    expect(caught?.taker?.id).toBe(ld.id);
+    const blade = bladePos(ld.pos, ld.facing, defs.get(ld.id)!.shoots, { x: 0, y: 0 });
+    expect(Math.hypot(st.puck.pos.x - blade.x, st.puck.pos.y - blade.y)).toBeLessThanOrEqual(TUNING.pass.stickLane + 1e-9);
+    // On the path it travelled this tick.
+    const along = ((st.puck.pos.x - prev.x) * (end.x - prev.x) + (st.puck.pos.y - prev.y) * (end.y - prev.y)) / ((end.x - prev.x) ** 2 + (end.y - prev.y) ** 2);
+    expect(along).toBeGreaterThanOrEqual(0); expect(along).toBeLessThanOrEqual(1);
   });
 });
