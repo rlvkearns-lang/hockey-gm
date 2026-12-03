@@ -39,7 +39,7 @@ export type PlayCounterKey =
   | 'contactOver03' | 'puckJumpTicks'
   | 'goalieOverlapTicks' | 'raceJumpTicks'
   | 'duplicateJobTicks' | 'netFrontDefenderTicks' | 'netFrontDefenderInside'
-  | 'engagedTicks' | 'contactOver03Free' | 'contactOver03Engaged' | 'coverTicks' | 'coverDist' | 'coverNearTicks' | 'coverNearDist' | 'engagements'
+  | 'engagedTicks' | 'contactOver03Free' | 'contactOver03Engaged' | 'coverTicks' | 'coverDist' | 'coverNearTicks' | 'coverNearDist' | 'engagements' | 'engagementsResumed'
   | 'ozoneCarrierTicks' | 'ozoneCarrierPressed'
   | 'breakawayBackPasses' | 'carrierDecisions' | 'carrierFlips' | 'normalDecisionPoints' | 'normalCertain' | 'normalCapBinds'
   | 'carryTicks' | 'carryWrongSide' | 'pickupSnapMax' | 'carryStepMax' | 'passGoals' | 'icings' | 'hardClears' | 'faceoffs' | 'faceoffCapped' | 'longestLiveTicks' | 'liveOver240'
@@ -62,7 +62,7 @@ export const PLAY_COUNTER_KEYS: readonly PlayCounterKey[] = [
   'contactOver03', 'puckJumpTicks',
   'goalieOverlapTicks', 'raceJumpTicks',
   'duplicateJobTicks', 'netFrontDefenderTicks', 'netFrontDefenderInside',
-  'engagedTicks', 'contactOver03Free', 'contactOver03Engaged', 'coverTicks', 'coverDist', 'coverNearTicks', 'coverNearDist', 'engagements',
+  'engagedTicks', 'contactOver03Free', 'contactOver03Engaged', 'coverTicks', 'coverDist', 'coverNearTicks', 'coverNearDist', 'engagements', 'engagementsResumed',
   'ozoneCarrierTicks', 'ozoneCarrierPressed',
   'breakawayBackPasses', 'carrierDecisions', 'carrierFlips', 'normalDecisionPoints', 'normalCertain', 'normalCapBinds',
   'carryTicks', 'carryWrongSide', 'pickupSnapMax', 'carryStepMax', 'passGoals', 'icings', 'hardClears', 'faceoffs', 'faceoffCapped', 'longestLiveTicks', 'liveOver240',
@@ -133,6 +133,8 @@ const POINT_PASS_TICKS = ticksOf(3);
 const REBOUND_TICKS = ticksOf(3);
 /** Net-front measures (Task 8 fix round 2): a long hold (s), a point shot (m), near the net (m). */
 const NET_FRONT_LONG = 2.5;
+/** A resumed engagement starts on the tick the battle that took it over ends, or the next (engagementCount). */
+const RESUME_TICKS = 1;
 const POINT_SHOT = 11;
 const NET_NEAR = 4;
 const CAME_AWAY_TICKS = ticksOf(1.5);
@@ -756,6 +758,32 @@ export function createObserver(setup: GameSetup): Observer {
     for (const k of st.skaters) if (k.onIce) prevAtt.push({ side: k.side, x: k.pos.x, y: k.pos.y });
   }
 
+  /**
+   * Engagements, a battle's takeover counted once (owner-approved 2026-12-03; final re-review C, A5): an `engagement`
+   * event is one engagement, except one that resumes a fight a battle took over. When a board battle or net-front battle
+   * takes both men of an engagement (it ends `contest` with them in the same contest) and the same pair is engaged again
+   * on the tick that battle ends or the next (RESUME_TICKS), the ride, the battle and the resumed engagement are one fight:
+   * the resumed engagement is not counted again (`engagementsResumed` counts those left out). An engagement under 0.3 s
+   * emits no event, so a takeover of one leaves nothing counted and the resumed one counts.
+   */
+  const takenOver = new Map<string, number>();
+  const battleEnd = new Map<number, number>();
+  function engagementCount(st: GameState, events: readonly GameEvent[]): void {
+    for (const e of events) {
+      if (e.type === 'contestEnd' && (e.detail.kind === 'boardBattle' || e.detail.kind === 'netFront')) battleEnd.set(e.detail.contestId, st.tick);
+      if (e.type !== 'engagement') continue;
+      const key = e.detail.a < e.detail.b ? `${e.detail.a}|${e.detail.b}` : `${e.detail.b}|${e.detail.a}`;
+      const start = st.tick - Math.round(e.detail.seconds / DT);
+      const cid = takenOver.get(key), end = cid === undefined ? undefined : battleEnd.get(cid);
+      if (end !== undefined && start >= end && start - end <= RESUME_TICKS) c.engagementsResumed++; else c.engagements++;
+      takenOver.delete(key);
+      if (e.detail.result === 'contest') {
+        const a = skaterById(st, e.detail.a), b = skaterById(st, e.detail.b);
+        if (a !== undefined && b !== undefined && a.contestId !== null && a.contestId === b.contestId) takenOver.set(key, a.contestId);
+      }
+    }
+  }
+
   return {
     tick(st, events) {
       // A setup that ran to the safety limit (faceoff.ts FACEOFF_MAX_SECONDS) before the drop (Task 13b, review Minor 4).
@@ -765,7 +793,7 @@ export function createObserver(setup: GameSetup): Observer {
       if (st.phase === 'live') { c.liveTicks++; if (st.engagements.length > 0) c.engagedTicks++; }
       // Task 14: the longest stretch of live play without a whistle, and how many stretches ran over four minutes.
       if (st.phase === 'live') { liveRun++; if (liveRun > c.longestLiveTicks) c.longestLiveTicks = liveRun; if (liveRun === LONG_LIVE_TICKS) c.liveOver240++; } else liveRun = 0;
-      for (const e of events) if (e.type === 'engagement') c.engagements++;
+      engagementCount(st, events);
       netFront(st, events);
       skaters(st);
       jobs(st);

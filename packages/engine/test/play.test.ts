@@ -351,7 +351,12 @@ describe('A5: battling for position (Task 10)', () => {
   it('A5: opponents in contact for over 0.3 s are engaged, not separated, in over 80% of cases', () => {
     const c = counters(); expect(c.contactOver03Free).toBeGreaterThan(500); expect(c.contactOver03Engaged / c.contactOver03Free).toBeGreaterThan(0.80);
   }, 60_000);
-  it('A5: 250 to 1,650 engagements a game (seeds 1-8; controller ruling, Task 12 close-out: one-round net-front battles hand over to engagements, 1,549 measured)', () => { const n = counters8().engagements / SEEDS8.length; expect(n).toBeGreaterThan(250); expect(n).toBeLessThan(1650); }, 240_000);
+  // Measure change, owner-approved 2026-12-03 (final re-review C, A5): a board or net-front battle that takes over an
+  // engagement, after which the same pair is engaged again on the tick the battle ends or the next, is one fight and is
+  // counted once (measures.ts engagementCount). Ceiling unchanged at 1,650. Measured at d7645d5 on seeds 1-8: 1,735.9 a
+  // game counted as before, 91.4 of them resumed after a battle, 1,644.5 counted once (seeds 1,603 to 1,682). Thin: if an
+  // honest change moves it over, the owner-approved fallback is a ceiling of 1,900 with the measurement stated here.
+  it('A5: 250 to 1,650 engagements a game, a battle\'s takeover counted once (seeds 1-8; controller ruling, Task 12 close-out: one-round net-front battles hand over to engagements, 1,549 measured)', () => { const n = counters8().engagements / SEEDS8.length; expect(n).toBeGreaterThan(250); expect(n).toBeLessThan(1650); }, 240_000);
 });
 
 describe('A5: battles the winner wins (Task 9)', () => {
