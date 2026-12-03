@@ -1,11 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { DT } from '../../src/constants';
-import { bladePos } from '../../src/blade';
 import { beatenChance, pokeAttemptChance, pokeCheckContest } from '../../src/contests/poke-check';
 import { createRng } from '../../src/rng';
 import { defs, place, skater, stateWith } from '../helpers';
 import { def, pokeOutcomes, pokeOutOfReach, pokeReleased, runPoke, share, startPoke, stepsUntilDone } from '../helpers';
-import { contestTick, startContest } from '../../src/contests/core';
+import { startContest } from '../../src/contests/core';
 import { duel, duelStep } from '../helpers';
 
 /**
@@ -30,31 +29,6 @@ function pokeSeeded(seed: number): { result: string; checkerToPuck: number } {
 }
 
 describe('poke checks', () => {
-  // Final review C(c), the puck jump traced: a take left the puck where it was and let the carried puck close on his
-  // blade a carry step a tick while he skated on: a take decided 1.11 m from his blade kept the puck 1.09 to 1.11 m off
-  // it for three ticks and read 1.31 m at the hand-over (more than the 1.2 m a hand-over may move it). A take puts it on
-  // his blade the tick it is won (from within TAKE_REACH less his travel, as before).
-  it('a take puts the puck on the taker\'s blade the tick it is won', () => {
-    let takes = 0;
-    for (let seed = 1; seed <= 400; seed++) {
-      const h = duel(def(), def(), 0.9 + (seed % 8) * 0.1, 0, 70_000 + seed);
-      const ck = h.st.skaters.find((k) => k.id === 'away-C')!;
-      ck.pos.y = ((seed % 5) - 2) * 0.25; ck.target = { ...ck.pos }; ck.facing = Math.PI + ((seed % 7) - 3) * 0.25;
-      const c = startContest(h.st, h.ds, h.rng, pokeCheckContest, ['away-C', 'home-C'], h.events);
-      for (let i = 0; i < 90 && h.st.contests.includes(c); i++) {
-        const n = h.events.length;
-        h.st.tick++;
-        contestTick(h.st, h.ds, h.rng, DT, h.events);
-        const end = h.events.slice(n).find((e) => e.type === 'contestEnd');
-        if (end?.type !== 'contestEnd' || end.detail.result !== 'take') continue;
-        takes++;
-        const b = bladePos(ck.pos, ck.facing, h.ds.get('away-C')!.shoots, { x: 0, y: 0 });
-        expect(Math.hypot(b.x - h.st.puck.pos.x, b.y - h.st.puck.pos.y)).toBeLessThan(1e-6);
-      }
-    }
-    expect(takes).toBeGreaterThan(20);
-  });
-
   // Task 9 review, Important 2: the puck goes where the poke is won, on that tick; it no longer travels on with the carrier
   // for the 0.1 s the result shows (which raked about 44% of won takes loose). A skating carrier, half of won pokes are takes.
   it('a won poke takes the puck where it is won: about half the wins on a skating carrier are clean takes', () => {

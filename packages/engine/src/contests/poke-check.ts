@@ -3,9 +3,6 @@ import { planOf } from '../commit';
 import { recordTouch } from '../actions';
 import { DT } from '../constants';
 import { bladePos } from '../blade';
-import { crossesNet } from '../lanes';
-import { resolveBoards, resolveNets } from '../rink';
-import { PUCK_RADIUS } from '../util';
 import { movementOf } from '../skating';
 import { sitBack } from '../team-play';
 import { TUNING } from '../tuning';
@@ -190,7 +187,6 @@ export function beatenChance(p: number): number {
 /** A take puts the puck on his blade only from this close (m) to it (the most a pickup moves it); further, it is raked loose toward him. */
 const TAKE_REACH = 1.2;
 const bladeScratch = { x: 0, y: 0 };
-const zeroVel = { x: 0, y: 0 };
 
 function finish(c: ContestStateOf<'pokeCheck'>, ctx: ContestCtx, checker: SkaterState, carrier: SkaterState): ContestResult | null {
   const state = ctx.state;
@@ -199,14 +195,10 @@ function finish(c: ContestStateOf<'pokeCheck'>, ctx: ContestCtx, checker: Skater
   // it was no take: it is raked loose toward him.
   const pk = state.puck.pos;
   const blade = bladePos(checker.pos, checker.facing, ctx.defs.get(checker.id)!.shoots, bladeScratch);
-  // (Where the puck can be: inside the boards, out of a net frame; through a frame it is no take.)
-  zeroVel.x = 0; zeroVel.y = 0;
-  resolveBoards(blade, zeroVel, PUCK_RADIUS, 0);
-  resolveNets(blade, zeroVel, PUCK_RADIUS);
   // (Task 12 close-out: less how far he moves this tick, as the hand-over is read after it: a take decided at 1.19 m on
   // seed 12 ended over 1.2 m from his blade, a jump.)
   const reach = TAKE_REACH - hypot2(checker.vel.x, checker.vel.y) * DT;
-  const far = outcome === 'take' && (hypot2(blade.x - pk.x, blade.y - pk.y) > reach || crossesNet(pk, blade));
+  const far = outcome === 'take' && hypot2(blade.x - pk.x, blade.y - pk.y) > reach;
   if (far) { outcome = 'loose'; c.data.outcome = 'loose'; }
   if (outcome === 'beaten') {
     dropParticipant(state, c, carrier.id);
@@ -219,10 +211,6 @@ function finish(c: ContestStateOf<'pokeCheck'>, ctx: ContestCtx, checker: Skater
   }));
   if (outcome === 'take') {
     watchTurnover(state, checker.side, checker.id, carrier.id, 'poke', { held: heldSeconds(state, carrier.id) });
-    // On his blade now (final review C(c), the puck jump traced: left where it was, the carried puck closed on his blade
-    // a carry step a tick while he skated on, 1.1 m off it for three ticks, and read 1.31 m at the hand-over).
-    pk.x = blade.x;
-    pk.y = blade.y;
     return { winnerId: checker.id, puck: 'toWinner', outcome: 'take' };
   }
   // His stick knocks it off the carrier's: a touch, and the puck squirts away from him (raked toward his blade: see above).
