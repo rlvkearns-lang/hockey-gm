@@ -44,6 +44,8 @@ const DRAW_IN = 0.15, DRAW_OUT = 0.3;
 const DRAW_MIN_X = 0.35;
 /** The winner's sweep: seconds, and where it ends (left-shot body frame: beside his stick-side skate). */
 const DRAW_SWEEP = 0.25, SWEEP_TO = { x: 0.4, z: -0.6 };
+/** The fastest (m/s) a centre's blade place by the dot moves in his frame. */
+const AIM_RATE = 2.5;
 /** A level below this is left off. */
 const LEVEL_OFF = 1e-3;
 
@@ -104,7 +106,13 @@ export const faceoffLineup: Overlay<LineupSlot> = {
       const drawn = from + (slot === undefined ? step : Math.max(-most, Math.min(most, step)));
       const level = slot === undefined ? 1 : slot.level + (1 - slot.level) * (1 - Math.exp(-h / LINEUP_TAU));
       const turn = wrap(drawn - sample.facing);
-      const aim = role === 'C' ? centreAim(toBodyFrame(sample, ctx.state.faceoffSpot, 'frame', turn)) : null;
+      let aim = role === 'C' ? centreAim(toBodyFrame(sample, ctx.state.faceoffSpot, 'frame', turn)) : null;
+      // (Followed at most AIM_RATE m/s: a centre skating hard onto the dot would otherwise pull his arms in faster than
+      // the blade moves.)
+      if (aim && slot?.aim) {
+        const dx = aim.x - slot.aim.x, dz = aim.z - slot.aim.z, l = Math.hypot(dx, dz), most = AIM_RATE * h;
+        if (l > most) aim = { x: slot.aim.x + (dx / l) * most, y: 0, z: slot.aim.z + (dz / l) * most };
+      }
       return { level, role, turn, drawn: wrap(drawn), age, ended: null, aim };
     }
     if (slot === undefined) return { level: 0, role: null, turn: 0, drawn: sample.facing, age: 0, ended: null, aim: null };
