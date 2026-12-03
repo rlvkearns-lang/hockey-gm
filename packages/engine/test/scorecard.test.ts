@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { tacticRow, tacticsMarkdown } from '../scripts/scorecard';
+import { NHL_REFERENCE } from '../scripts/nhl-reference';
 import type { GameRecord } from './helpers';
 
 /** A game record with only what the tactics table reads (score; team lines for attempts and shots). */
@@ -27,5 +28,17 @@ describe('scorecard tactics table (information, no band)', () => {
     expect(line.split('|').map((c) => c.trim())).toContain('+0.250');
     const head = md.split('\n').find((l) => l.startsWith('| home tactic'))!;
     expect(head.split('|').length).toBe(line.split('|').length);
+  });
+});
+
+describe('scorecard: rows ruled known out of band', () => {
+  // Controller ruling 2026-12-03 (with the owner's approval of the test changes): takeaways and attempts per
+  // offensive-zone possession keep their bands and stay red; the scorecard marks them as owned by Part B.
+  it('marks exactly takeaways and attempts per zone possession, bands unchanged', () => {
+    const marked = NHL_REFERENCE.filter((r) => r.knownOut !== undefined);
+    expect(marked.map((r) => r.key).sort()).toEqual(['attemptsPerOzonePossession', 'takeaways']);
+    for (const r of marked) expect(r.knownOut).toBe('known out of band; owned by Part B (how a pressed puck is valued)');
+    expect(NHL_REFERENCE.find((r) => r.key === 'attemptsPerOzonePossession')!.band[0]).toBe(0.30);
+    expect(NHL_REFERENCE.find((r) => r.key === 'takeaways')!.band.map((x) => +x.toFixed(2))).toEqual([4.42, 8.22]);
   });
 });

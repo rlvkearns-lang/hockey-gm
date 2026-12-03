@@ -121,7 +121,7 @@ export function scorecardMarkdown(o: { label: string; games: number; summary: Su
   lines.push('| measure | ours | NHL | band | in/out | unit | source and season |', '|---|---:|---:|---|---|---|---|');
   for (const r of rows) {
     const nhl = r.ref.nhl === null ? 'n/a' : `${num(r.ref.nhl)}${r.ref.verified ? '' : r.ref.quoted === true ? ' (quoted)' : ' (unverified)'}`;
-    lines.push(`| ${esc(r.ref.label)} (\`${r.key}\`) | ${num(r.ours)} | ${nhl} | ${band(r.ref.band)} | ${r.inBand ? 'in' : 'OUT'} | ${esc(r.ref.unit)} | ${esc(sourceCell(r.ref))} |`);
+    lines.push(`| ${esc(r.ref.label)} (\`${r.key}\`) | ${num(r.ours)} | ${nhl} | ${band(r.ref.band)} | ${r.inBand ? 'in' : r.ref.knownOut !== undefined ? `OUT (${esc(r.ref.knownOut)})` : 'OUT'} | ${esc(r.ref.unit)} | ${esc(sourceCell(r.ref))} |`);
   }
   const referenced = new Set(rows.map((r) => r.key));
   const rest = (Object.keys(o.summary.play) as (keyof PlayMeasures)[]).filter((k) => !referenced.has(k));

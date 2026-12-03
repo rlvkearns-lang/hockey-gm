@@ -38,6 +38,8 @@ export type Reference = {
   verified: boolean;      // false: "from memory, unverified"
   /** True when the number was read in a web search's quotation of the source, the page itself not opened (Task 14). */
   quoted?: boolean;
+  /** A row ruled a known out-of-band row (its band unchanged): the note the scorecard prints beside OUT. */
+  knownOut?: string;
 };
 
 const NST = 'Natural Stat Trick, league 5v5 per-60 rates (naturalstattrick.com/teamtable.php, situation 5v5), from memory';
@@ -47,6 +49,8 @@ const HR_2025 = 'all situations per Hockey-Reference league averages as quoted b
 /** Baseline box-score takeaways and giveaways per team per game (docs/superpowers/reviews/engine-scorecard-baseline.md): Task 14 keeps them within 30%. */
 const BASELINE = { takeaways: 6.32, giveaways: 5.03 };
 const OPEN = Infinity;
+/** The controller's ruling (2026-12-03, recorded with the owner's approval of the test changes): bands unchanged, the rows stay red until Part B. */
+const PART_B_PRESSED = 'known out of band; owned by Part B (how a pressed puck is valued)';
 /** NHL EDGE puck and player tracking (nhl.com/nhl-edge: skating speed, 20+ and 22+ mph bursts, shot speed), from memory. */
 const EDGE = 'NHL EDGE tracking (nhl.com/nhl-edge), from memory';
 /** NHL EDGE league-average team figures as a web search quoted them from edge.nhl.com team pages (Task 14; the pages could not be opened). */
@@ -60,7 +64,7 @@ export const NHL_REFERENCE: readonly Reference[] = [
   { key: 'savePct', label: 'save percentage', nhl: 0.917, band: [0.915, 0.92], unit: 'saves / shots (5v5)', source: `${NST}; ${HR_2025}: .903 / .900`, season: '2023-24', verified: false },
   { key: 'hits', label: 'hits', nhl: 22.5, band: [20, 25], unit: 'per team per game', source: `${NHL_REALTIME}; ours counts absorbed and bounced checks too; Task 14b: a web search quoted 2023-24 team totals of about 19 to 29 a game (statmuse.com, page not opened)`, season: '2023-24', verified: false },
   { key: 'blocks', label: 'blocked shots', nhl: 14.5, band: [8, 12], unit: 'per team per game', source: `${NHL_REALTIME}; Task 14b: a web search quoted 2023-24 team totals of about 13.5 to 18.7 a game (statmuse.com, page not opened); band 8 to 12 by the controller's ruling (Task 14b): the design's 13 to 16 needs shot wind-ups so a lane can close, carried to Part B`, season: '2023-24', verified: false },
-  { key: 'takeaways', label: 'takeaways', nhl: 6.5, band: [BASELINE.takeaways * 0.7, BASELINE.takeaways * 1.3], unit: 'per team per game', source: `${NHL_REALTIME}; band: within 30% of our baseline (scorekeepers differ arena to arena)`, season: '2023-24', verified: false },
+  { key: 'takeaways', label: 'takeaways', nhl: 6.5, band: [BASELINE.takeaways * 0.7, BASELINE.takeaways * 1.3], unit: 'per team per game', source: `${NHL_REALTIME}; band: within 30% of our baseline (scorekeepers differ arena to arena)`, season: '2023-24', verified: false, knownOut: PART_B_PRESSED },
   { key: 'giveaways', label: 'giveaways', nhl: 8.5, band: [BASELINE.giveaways * 0.7, BASELINE.giveaways * 1.3], unit: 'per team per game', source: `${NHL_REALTIME}; band: within 30% of our baseline (scorekeepers differ arena to arena)`, season: '2023-24', verified: false },
   { key: 'faceoffsTotal', label: 'faceoffs', nhl: 57, band: [50, 68], unit: 'per game, both teams', source: 'NHL.com team faceoff stats, all situations, from memory', season: '2023-24', verified: false },
   { key: 'icingsTotal', label: 'icings', nhl: 8, band: [4, 12], unit: 'per game, both teams', source: 'from memory (no public league table found); band: the controller\'s (Task 13b)', season: '2023-24', verified: false },
@@ -84,7 +88,7 @@ export const NHL_REFERENCE: readonly Reference[] = [
   { key: 'battlesNoWinnerPerGame', label: 'board battles with no winner', nhl: null, band: [0, 14], unit: 'per game', source: 'ours: most board battles are decided', season: null, verified: false },
   { key: 'knockdownShare', label: 'landed hits that knock him down', nhl: null, band: [0.3, 0.7], unit: 'share of landed hits', source: 'ours: many hits are bumps and staggers, not knockdowns', season: null, verified: false },
   { key: 'ozoneSecondsPerPossession', label: 'offensive-zone time per possession', nhl: null, band: [4, OPEN], unit: 's', source: 'ours: teams hold the zone longer than today (4.0 s)', season: null, verified: false },
-  { key: 'attemptsPerOzonePossession', label: 'attempts per offensive-zone possession', nhl: null, band: [0.30, OPEN], unit: 'per possession', source: 'ours: more zone possessions end in an attempt than at the baseline (0.28); 0.30 or more by the controller\'s ruling (Task 14b; it was 0.33)', season: null, verified: false },
+  { key: 'attemptsPerOzonePossession', label: 'attempts per offensive-zone possession', nhl: null, band: [0.30, OPEN], unit: 'per possession', source: 'ours: more zone possessions end in an attempt than at the baseline (0.28); 0.30 or more by the controller\'s ruling (Task 14b; it was 0.33)', season: null, verified: false, knownOut: PART_B_PRESSED },
   { key: 'twoOpenShare', label: 'two teammates open', nhl: null, band: [0.44, OPEN], unit: 'share of zone samples', source: 'ours: attackers without the puck get open, so the carrier usually has two outlets; 0.44 or more by the controller\'s ruling (Task 14b; it was 0.50): men getting open skate at real effort, as do their checkers', season: null, verified: false },
   { key: 'dangerShadowedShare', label: 'most dangerous man shadowed', nhl: null, band: [0.6, 0.9], unit: 'share of zone samples', source: 'ours: defenders take the dangerous lane away most of the time, not always', season: null, verified: false },
   { key: 'behindNetPossessionsPerGame', label: 'possessions behind the net', nhl: null, band: [8, OPEN], unit: 'per game', source: 'ours: carriers use the space behind the net (the office) several times a game', season: null, verified: false },
