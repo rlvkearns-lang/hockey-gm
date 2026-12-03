@@ -46,7 +46,7 @@ export type PlayCounterKey =
   | 'fastestMph' | 'bursts20' | 'bursts22' | 'shotsWrist' | 'shotsSlap' | 'shotsOneTimer' | 'shotsBackhand'
   | 'mphWrist' | 'mphSlap' | 'mphOneTimer' | 'mphBackhand' | 'maxMphWrist' | 'maxMphSlap' | 'maxMphOneTimer' | 'maxMphBackhand'
   | 'tips' | 'savesHeld' | 'savesSteered' | 'savesRebound' | 'saveJumpTicks' | 'goalsFromRebound' | 'goalsFromTip'
-  | 'netFrontHolds' | 'netFrontHoldsLong' | 'pointShotSaves' | 'pointShotSavesNear'
+  | 'netFrontHolds' | 'netFrontHoldsLong' | 'netFrontPassEnds' | 'netFrontPassEndsLong' | 'pointShotSaves' | 'pointShotSavesNear'
   | 'protectSpells' | 'protectEngaged'
   | 'attemptsBackhand' | 'attemptsInReach' | 'attemptsOddManFar' | 'attemptsOddManClose' | 'attemptsLowClose' | 'attemptsLowFar' | 'attemptsNormalFar' | 'attemptsNormalFarBare' | 'attemptsNormalClose' | 'attemptsBreakaway' | 'attemptsOther';
 
@@ -69,7 +69,7 @@ export const PLAY_COUNTER_KEYS: readonly PlayCounterKey[] = [
   'fastestMph', 'bursts20', 'bursts22', 'shotsWrist', 'shotsSlap', 'shotsOneTimer', 'shotsBackhand',
   'mphWrist', 'mphSlap', 'mphOneTimer', 'mphBackhand', 'maxMphWrist', 'maxMphSlap', 'maxMphOneTimer', 'maxMphBackhand',
   'tips', 'savesHeld', 'savesSteered', 'savesRebound', 'saveJumpTicks', 'goalsFromRebound', 'goalsFromTip',
-  'netFrontHolds', 'netFrontHoldsLong', 'pointShotSaves', 'pointShotSavesNear',
+  'netFrontHolds', 'netFrontHoldsLong', 'netFrontPassEnds', 'netFrontPassEndsLong', 'pointShotSaves', 'pointShotSavesNear',
   'protectSpells', 'protectEngaged',
   'attemptsBackhand', 'attemptsInReach', 'attemptsOddManFar', 'attemptsOddManClose', 'attemptsLowClose', 'attemptsLowFar', 'attemptsNormalFar', 'attemptsNormalFarBare', 'attemptsNormalClose', 'attemptsBreakaway', 'attemptsOther',
 ];
@@ -713,14 +713,19 @@ export function createObserver(setup: GameSetup): Observer {
   /**
    * Task 8 fix round 2. Net-front holds: a skater's spell with job netFront (a net-front battle, job `contest`, continues
    * it) that ends while play is live and his team's committed phase is still ozone; long when it lasted NET_FRONT_LONG s
-   * or more (the median hold is NET_FRONT_LONG or more when over half are long). Saves of shots from POINT_SHOT m or more:
+   * or more (the median hold is NET_FRONT_LONG or more when over half are long). `netFrontPassEnds` (and its long ones):
+   * those of the spells that end because he is receiving a pass, one on its way to him or one made to him during the
+   * spell that he has taken (owner-approved 2026-12-03: the guard leaves them out). Saves of shots from POINT_SHOT m or more:
    * whether an attacker stood within NET_NEAR m of the net centre on the tick before.
    */
   const nfSince = new Map<number, number>();
+  /** The tick of the last pass made to each skater (by id). */
+  const nfPassTo = new Map<string, number>();
   let prevAtt: { side: Side; x: number; y: number }[] = [];
   let lastShotDist = 0;
   function netFront(st: GameState, events: readonly GameEvent[]): void {
     for (const e of events) {
+      if (e.type === 'pass' && e.detail.kind === 'pass' && e.otherId !== null) nfPassTo.set(e.otherId, st.tick);
       if (e.type === 'shot') lastShotDist = e.detail.distance;
       if (e.type !== 'save' || e.side === null || lastShotDist < POINT_SHOT) continue;
       const att = otherSide(e.side), nx = -st.attackDir[e.side] * RINK.goalLineX;
@@ -733,8 +738,16 @@ export function createObserver(setup: GameSetup): Observer {
       if (held && !nfSince.has(i)) nfSince.set(i, st.tick);
       else if (!held && nfSince.has(i)) {
         if (live && st.teamPhase[st.skaters[i]!.side].phase === 'ozone') {
+          const long = (st.tick - nfSince.get(i)!) * DT >= NET_FRONT_LONG;
           c.netFrontHolds++;
-          if ((st.tick - nfSince.get(i)!) * DT >= NET_FRONT_LONG) c.netFrontHoldsLong++;
+          if (long) c.netFrontHoldsLong++;
+          // The spell ended because he is receiving a pass: one is on its way to him, or he has just taken one made to
+          // him during the spell (owner-approved 2026-12-03: these are left out of the hold share).
+          const id = st.skaters[i]!.id;
+          if (st.pendingPass?.toId === id || (st.carrierId === id && (nfPassTo.get(id) ?? -Infinity) >= nfSince.get(i)!)) {
+            c.netFrontPassEnds++;
+            if (long) c.netFrontPassEndsLong++;
+          }
         }
         nfSince.delete(i);
       }

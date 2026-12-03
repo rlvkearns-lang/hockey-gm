@@ -290,8 +290,13 @@ describe('A2/A4: the net front (Task 8 fix round 2)', () => {
   // Close-out ruling 4: pooled over seeds 1-8, and 45% for now (it reads 48 to 49%: a quarter of the spells end with a pass
   // to the net-front man). Task 10 (engagements at the net) restores the 50% bar.
   // Task 10: restored to 50% (an attacker boxed out fights for the spot).
-  it('A2: the net-front man holds his job: at least 50% of his spells in the zone last 2.5 s or more, seeds 1-8', () => {
-    const c = counters8(); expect(c.netFrontHolds).toBeGreaterThan(100); expect(c.netFrontHoldsLong / c.netFrontHolds).toBeGreaterThanOrEqual(0.50);
+  // Measure change, owner-approved 2026-12-03 (final re-review C, A2): a spell that ends because he receives a pass (one is
+  // on its way to him, or he has taken one made to him during the spell) is the net-front job done, not the spot lost, so
+  // it is left out. Bar unchanged at 0.50. Measured at d7645d5 on seeds 1-8: 2,160 spells, 800 end on a pass; 0.489 with
+  // them, 0.548 without.
+  it('A2: the net-front man holds his job: at least 50% of his spells in the zone last 2.5 s or more (spells ended by a pass to him left out), seeds 1-8', () => {
+    const c = counters8(); const n = c.netFrontHolds - c.netFrontPassEnds, long = c.netFrontHoldsLong - c.netFrontPassEndsLong;
+    expect(n).toBeGreaterThan(100); expect(long / n).toBeGreaterThanOrEqual(0.50);
   }, 240_000);
   // Task 14b (controller ruling, section 3): read on seeds 1-16, at least 0.30 (was 0.40 on seeds 1-3). Three games hold
   // 30 to 40 such saves, a noise of about 0.08; with the honest V.traffic (Task 14) point men also shoot without the screen.
