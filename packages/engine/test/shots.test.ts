@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { executePass, executeShot, shotTypeFor } from '../src/actions';
 import { createGame, restoreGame } from '../src/game';
-import { trackShot, tryBlock } from '../src/shots';
+import { moveLoosePuck, trackShot, tryBlock } from '../src/shots';
 import { stepPuck, type Puck } from '../src/puck';
 import { distToBoards } from '../src/rink';
 import { bodyRadius } from '../src/skating';
@@ -164,6 +164,34 @@ const shotSpeed = (t: ShotType): number => shotSample(t).speed;
 const shotSpread = (t: ShotType): number => shotSample(t).spread;
 
 describe('shots (Task 7)', () => {
+  // Final review C(c), the puck jump traced: a block put the puck at the blocker (part of the tick's path) and the same
+  // tick then stepped it a whole tick on at its new speed: 1.354 m in one tick at 35 m/s (1.178 m allowed; game 240 of
+  // the 70 v 70 calibration set, patience 1.05). It stops at the blocker on that tick.
+  it('the tick a shot is blocked, the puck moves no further than its speed allows (it stops at the blocker)', () => {
+    let blocks = 0;
+    for (let seed = 1; seed <= 200; seed++) {
+      const st = stateWith({ carrier: 'home', puckX: 15 });
+      only(st, ['home:RW', 'away:LD']);
+      const shooter = skater(st, 'home', 'RW');
+      st.carrierId = null;
+      st.puck.pos = { x: 15, y: 0 };
+      st.puck.vel = { x: 35, y: 0 };
+      st.shotInFlight = { shooterId: shooter.id, side: 'home', from: { x: 15, y: 0 }, fromDist: 12.13, tick: 0, blockTried: [], shotType: 'wrist', tippedBy: null, tipTried: [], rebound: false, screened: false, faced: false };
+      shooter.pos = { x: 14.4, y: 0 };
+      skater(st, 'away', 'LD').pos = { x: 16, y: 0 };
+      const ds = new Map(defs);
+      ds.set('away-LD', { ...def({ shotBlocking: 100 }), id: 'away-LD', position: 'LD' });
+      const out: GameEvent[] = [];
+      moveLoosePuck(st, ds, createRng(seed), out, { x: 0, y: 0 });
+      const b = out.find((e) => e.type === 'block');
+      if (b === undefined) continue;
+      blocks++;
+      // At the blocker (the block event's pos), not a step beyond it: its path this tick ended there.
+      expect(Math.hypot(st.puck.pos.x - b.pos.x, st.puck.pos.y - b.pos.y)).toBeLessThan(1e-9);
+      expect(Math.hypot(st.puck.pos.x - 15, st.puck.pos.y)).toBeLessThanOrEqual(35 * DT + 1e-9);
+    }
+    expect(blocks).toBeGreaterThan(50);
+  });
   it('a blocked shot stops at the blocker: within his body radius plus 0.3 m, every time', () => {
     let blocks = 0;
     for (let seed = 1; seed <= 300; seed++) {

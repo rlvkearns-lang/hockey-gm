@@ -168,8 +168,10 @@ export function moveLoosePuck(state: GameState, defs: Map<string, PlayerDef>, rn
   watchSight(state, defs);
   let moved = !tryTip(state, defs, rng, out);
   if (moved) {
-    tryBlock(state, defs, rng, out);
-    if (faceShot(state, defs, rng, out) && state.shotInFlight === null) moved = false;
+    // A blocked shot stops at the blocker this tick: its path ended there (final review C(c): stepping it on a whole
+    // tick at its new speed as well moved it 1.354 m in a tick at 35 m/s, a puck jump).
+    if (tryBlock(state, defs, rng, out)) moved = false;
+    else if (faceShot(state, defs, rng, out) && state.shotInFlight === null) moved = false;
   }
   prev.x = pk.pos.x;
   prev.y = pk.pos.y;
