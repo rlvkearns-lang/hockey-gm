@@ -1319,7 +1319,14 @@ export type GameRecord = {
   styleDuels: Record<string, number>;
 };
 
-export type CalibrationOpts = { homeOverall?: number; awayOverall?: number };
+/**
+ * `homeTactics` (the scorecard's tactics table): both teams play the default tactics (forecheck balanced, every
+ * optional choice left to its default) instead of their natural ones, and the home team changes these.
+ */
+export type CalibrationOpts = { homeOverall?: number; awayOverall?: number; homeTactics?: Partial<Tactics> };
+
+/** A team's tactics with every choice at its default (forecheck balanced), keeping its shift lengths. */
+const defaultTactics = (t: Tactics): Tactics => ({ forecheck: 'balanced', shiftSeconds: t.shiftSeconds });
 
 /** The one word that says how an event happened (e.g. `landed` for a hit, `trapped` for a freeze), for counting. */
 export function detailKey(e: GameEvent): string {
@@ -1351,6 +1358,10 @@ export function playRecord(i: number, o: CalibrationOpts = {}): GameRecord {
     seed: i + 1,
     chemistry: [],
   };
+  if (o.homeTactics !== undefined) {
+    s.home = { ...s.home, tactics: { ...defaultTactics(s.home.tactics), ...o.homeTactics } };
+    s.away = { ...s.away, tactics: defaultTactics(s.away.tactics) };
+  }
   const t0 = performance.now();
   const game = createGame(s);
   const obs = createObserver(s);
@@ -1429,7 +1440,7 @@ const recordCache = new Map<string, GameRecord[]>();
  * waits, so the call stays synchronous. Results are cached per (n, opts) for the life of the test file.
  */
 export function runGames(n: number, o: CalibrationOpts = {}): GameRecord[] {
-  const key = JSON.stringify([n, o.homeOverall ?? 70, o.awayOverall ?? 70]);
+  const key = JSON.stringify([n, o.homeOverall ?? 70, o.awayOverall ?? 70, o.homeTactics ?? null]);
   const hit = recordCache.get(key);
   if (hit) return hit;
   const nWorkers = Math.max(1, Math.min(8, availableParallelism(), n));

@@ -2,14 +2,49 @@
  * The NHL scorecard: plays the calibration set (N games of two overall-70 teams, and N of a 76 against a 66), puts each
  * total and "looks like hockey" measure beside the NHL's value and our target band (scripts/nhl-reference.ts), prints
  * the table and writes it to docs/superpowers/reviews/engine-scorecard-<label>.md.
- * Usage: npm run scorecard -- --label <label> [--games 300]
+ * Usage: npm run scorecard -- --label <label> [--games 300] [--tactics 300]
+ * --tactics N adds the tactics table (information, no band): N games a variant, the home team on one tactic changed
+ * from the default against an equal team on the default (final review C(a): the imbalance made visible).
  */
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
-import { runGames, summarise, winShare, type Summary } from '../test/helpers';
+import { runGames, summarise, winShare, type GameRecord, type Summary } from '../test/helpers';
 import { NHL_REFERENCE, type Reference } from './nhl-reference';
 import type { PlayMeasures } from '../test/measures';
+import type { Tactics } from '../src/types';
+
+/**
+ * The tactics table (information, no band; final review C(a)): each variant is the home team's tactics changed from
+ * the default (forecheck balanced, every other choice at its default) against an equal team (both overall 70, fresh
+ * rosters every game) on the default.
+ */
+export const TACTIC_VARIANTS: { label: string; t: Partial<Tactics> }[] = [
+  { label: 'default', t: {} },
+  { label: 'zoneEntry dump', t: { zoneEntry: 'dump' } },
+  { label: 'zoneEntry carry', t: { zoneEntry: 'carry' } },
+  { label: 'offence rush', t: { offence: 'rush' } },
+  { label: 'offence pointShots', t: { offence: 'pointShots' } },
+  { label: 'forecheck aggressive', t: { forecheck: 'aggressive' } },
+  { label: 'forecheck passive', t: { forecheck: 'passive' } },
+  { label: 'defence pressure', t: { defence: 'pressure' } },
+  { label: 'pinch often', t: { pinch: 'often' } },
+  { label: 'pinch rarely', t: { pinch: 'rarely' } },
+];
+
+export type TacticRow = { label: string; games: number; attempts: [number, number]; shots: [number, number]; goals: [number, number]; win: number; tie: number };
+
+/** One row of the tactics table from its games' records. */
+export function tacticRow(label: string, rs: GameRecord[]): TacticRow {
+  const mean = (f: (r: GameRecord) => number): number => rs.reduce((a, r) => a + f(r), 0) / rs.length;
+  const w = winShare(rs);
+  return {
+    label, games: rs.length, win: w.home, tie: w.tie,
+    attempts: [mean((r) => r.team.home.attempts), mean((r) => r.team.away.attempts)],
+    shots: [mean((r) => r.team.home.shots), mean((r) => r.team.away.shots)],
+    goals: [mean((r) => r.score.home), mean((r) => r.score.away)],
+  };
+}
 
 const TOTALS = ['goals', 'shots', 'attempts', 'savePct', 'hits', 'blocks', 'takeaways', 'giveaways', 'faceoffsTotal'] as const;
 type TotalKey = (typeof TOTALS)[number];
@@ -52,7 +87,7 @@ function sourceCell(r: Reference): string {
 }
 
 /** The scorecard as Markdown. */
-export function scorecardMarkdown(o: { label: string; games: number; summary: Summary; favouriteWinShare: number; date: string }): string {
+export function scorecardMarkdown(o: { label: string; games: number; summary: Summary; favouriteWinShare: number; date: string; tactics?: TacticRow[] }): string {
   const rows = scorecardRows(o.summary, o.favouriteWinShare);
   const esc = (s: string): string => s.replace(/\|/g, '\\|');
   const lines: string[] = [];
@@ -75,6 +110,17 @@ export function scorecardMarkdown(o: { label: string; games: number; summary: Su
   for (const k of ['faceoffs', 'offsides', 'icings', 'battles'] as const) lines.push(`| \`${k}\` per team per game | ${num(o.summary[k])} |`);
   lines.push(`| \`offsidesTotal\` per game | ${num(o.summary.offsidesTotal)} |`, `| \`icingsTotal\` per game | ${num(o.summary.icingsTotal)} |`);
   lines.push(`| \`tieShare\` | ${num(o.summary.tieShare)} |`, `| \`msPerGame\` (with the observer, on worker threads) | ${num(o.summary.msPerGame)} |`);
+  if (o.tactics !== undefined && o.tactics.length > 0) {
+    const base = o.tactics.find((r) => r.label === 'default');
+    const g = o.tactics[0]!.games;
+    lines.push('', '## Tactics: win share against an equal team on the default (information, no band)', '');
+    lines.push(`${g} games a variant (generated with \`--tactics ${g}\`): the home team's tactics are the default (forecheck balanced, every other choice at its default) with one choice changed; the away team, equal (both overall 70, fresh rosters every game), plays the default. A win share has a standard error of about ${num(Math.sqrt(0.25 / g))}, a difference about ${num(Math.sqrt(0.5 / g))}. The tactics are not balanced: a choice that wins more here costs nothing in the jobs yet (final review C(a), a Part B task).`, '');
+    lines.push('| home tactic | attempts (home v away) | shots on goal | goals | win share | ties | vs default |', '|---|---|---|---|---:|---:|---:|');
+    for (const r of o.tactics) {
+      const vs = base === undefined || r === base ? '' : `${r.win - base.win >= 0 ? '+' : ''}${(r.win - base.win).toFixed(3)}`;
+      lines.push(`| ${r.label} | ${r.attempts[0].toFixed(1)} v ${r.attempts[1].toFixed(1)} | ${r.shots[0].toFixed(1)} v ${r.shots[1].toFixed(1)} | ${r.goals[0].toFixed(2)} v ${r.goals[1].toFixed(2)} | ${r.win.toFixed(3)} | ${r.tie.toFixed(3)} | ${vs} |`);
+    }
+  }
   return `${lines.join('\n')}\n`;
 }
 
@@ -87,7 +133,11 @@ function main(): void {
   if (!Number.isInteger(games) || games <= 0) throw new Error('--games needs a positive whole number');
   const summary = summarise(runGames(games));
   const favouriteWinShare = winShare(runGames(games, { homeOverall: 76, awayOverall: 66 })).home;
-  const md = scorecardMarkdown({ label, games, summary, favouriteWinShare, date: new Date().toISOString().slice(0, 10) });
+  // --tactics <games>: the tactics table (games per variant; 0 or absent: none).
+  const tg = Number(at('tactics') ?? 0);
+  if (!Number.isInteger(tg) || tg < 0) throw new Error('--tactics needs a whole number of games per variant');
+  const tactics = tg > 0 ? TACTIC_VARIANTS.map((v) => tacticRow(v.label, runGames(tg, { homeTactics: v.t }))) : undefined;
+  const md = scorecardMarkdown({ label, games, summary, favouriteWinShare, date: new Date().toISOString().slice(0, 10), tactics });
   console.log(md);
   const out = resolve(fileURLToPath(new URL('../../../docs/superpowers/reviews/', import.meta.url)), `engine-scorecard-${label}.md`);
   writeFileSync(out, md);
