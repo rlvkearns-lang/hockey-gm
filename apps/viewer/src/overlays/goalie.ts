@@ -57,7 +57,7 @@ const BEATEN_FROM = 1;
 /** On a goal the part ends this far short (m) of where the puck crossed. */
 const BEATEN_SHORT = 0.42;
 /** On a low goal the pad kick is this much (m) short along the leg as the puck goes by. */
-const BEATEN_PAD_SHORT = 0.55;
+const BEATEN_PAD_SHORT = 0.7;
 /** After the puck has gone by him on a goal, the part reaches for where it went: from this long after (s), over this long. */
 const LATE_START = 0.0, LATE_TIME = 0.2;
 
@@ -156,9 +156,18 @@ function crossing(s: GoalieSample, p: Path, plane: number, end: number): number 
 type Found = { e: ShotEnd | null; kind: Kind; rel: number | null };
 const newFound = (): Found => ({ e: null, kind: 'save', rel: null });
 
+/**
+ * The engine's `shot` event for a save or a goal on him: at his plane, where the puck crossed it (a save comes on the
+ * same tick; a goal when the puck reaches the goal line, a tick or two after).
+ */
+const SHOT_BEFORE = 4;
+function shotOf(tl: AnimContext['timeline'], e: ShotEnd, id: string) {
+  return e.type === 'save' || e.type === 'goal' ? tl.last('shot', e.tick, SHOT_BEFORE, id, 'other') : undefined;
+}
+
 /** The release tick of the shot an event ends (null: none, or a cover). */
 function releaseOf(tl: AnimContext['timeline'], e: ShotEnd, id: string): number | null {
-  if (e.type === 'save') return tl.last('shot', e.tick, 0, id, 'other')?.detail.releaseTick ?? null;
+  if (e.type === 'save') return shotOf(tl, e, id)?.detail.releaseTick ?? null;
   if (e.type === 'goal' || e.type === 'miss' || e.type === 'post') return e.detail.releaseTick;
   return null;
 }
@@ -206,10 +215,11 @@ function readPath(plan: ReachPlan, memo: ReachSlot['memo'], ctx: AnimContext, f:
     const r = shooter ? ctx.timeline.last('release', f.rel, 0, shooter) : undefined;
     if (r && r.detail.kind === 'shot') {
       p.t0 = f.rel - 1; p.px = r.pos.x; p.py = 0; p.pz = r.pos.y; p.vx = r.detail.vel.x; p.vy = r.detail.vel.z; p.vz = r.detail.vel.y; p.grav = true;
-      // A shot that reached the net runs straight from the release to where the save or the goal has it on the goal
-      // line (the same line as the release velocity's: the event's place says it).
+      // A shot that reached him runs straight from the release to where the engine's `shot` event has it crossing his
+      // plane (else to the save's or the goal's place; the same line as the release velocity's).
       if (e.type === 'save' || e.type === 'goal') {
-        const dx = e.pos.x - r.pos.x, dz = e.pos.y - r.pos.y, l = Math.hypot(dx, dz), v = Math.hypot(p.vx, p.vz);
+        const at = shotOf(ctx.timeline, e, e.type === 'save' ? e.playerId! : e.otherId!)?.pos ?? e.pos;
+        const dx = at.x - r.pos.x, dz = at.y - r.pos.y, l = Math.hypot(dx, dz), v = Math.hypot(p.vx, p.vz);
         if (l > 1e-6) { p.vx = (dx / l) * v; p.vz = (dz / l) * v; }
       }
       plan.release = f.rel - 1;
