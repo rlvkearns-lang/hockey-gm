@@ -686,8 +686,13 @@ function winPose(r: RawPose, g: Geo): RawPose {
   const hb = boardsHeading(g), how = g.sl.how, sg = outSign(g, g.s), hh = g.dims.hipHeight;
   const loser = otherMan(g, g.sl.loserId);
   let h: number, w: RawPose;
-  if ((how === 'stick' || g.sl.open) && loser) {
-    // (Open ice: he comes away from the man he beat, as off the boards on a stick win.)
+  if (g.sl.open) {
+    // Open ice: he drives on through the spot with it (the way they were both going at the puck: the battle's fixed
+    // normal), low, the man he beat left behind him.
+    h = hb;
+    const out = turned(r, h, 1.2);
+    w = { ...out, hipY: out.hipY - 0.1 * hh, pitch: out.pitch + 0.35, lookDown: 0.2, top: v3(0.3, 0.06, 0.14) };
+  } else if (how === 'stick' && loser) {
     // He spins off the boards with it, away from the pinner: low, driving, his back to the man he beat.
     h = wrap(loser.h + Math.PI);
     const out = turned(r, h, 1.5);
@@ -961,7 +966,8 @@ function pinOffset(anim: SkaterAnim, s: SkaterSample, ctx: AnimContext, out: { x
 const SHOULDER_ASIDE = 0.3, SHOULDER_LEVEL = 0.17;
 function shoulderOffset(anim: SkaterAnim, s: SkaterSample, ctx: AnimContext, out: { x: number; z: number }): void {
   const slot = battleSlotOf(anim);
-  if (!slot || !(slot.st.scrum > 0)) return;
+  // (Only while the contest runs: after it, through the result's beat, each is drawn back where the engine has him.)
+  if (!slot || !(slot.st.scrum > 0) || s.state.contestId === null) return;
   const sl = slot.recs.boardBattle;
   if (s.id !== sl.a && s.id !== sl.b) return;
   const o = ctx.skaters.get(s.id === sl.a ? sl.b : sl.a);
@@ -969,7 +975,8 @@ function shoulderOffset(anim: SkaterAnim, s: SkaterSample, ctx: AnimContext, out
   const tx = -sl.ny, ty = sl.nx;
   const tdiff = (o.pos.x - s.pos.x) * tx + (o.pos.y - s.pos.y) * ty; // the other man along the boards from him
   const dn = ((o.pos.x - s.pos.x) * sl.nx + (o.pos.y - s.pos.y) * sl.ny) / 2; // half the gap along the normal
-  const k = smooth(slot.st.scrum);
+  // (Only while the two are near each other: once they part, as off a result, each is drawn back where he is.)
+  const k = smooth(slot.st.scrum) * smooth((2.0 - Math.hypot(o.pos.x - s.pos.x, o.pos.y - s.pos.y)) / 0.8);
   const side = clamp(tdiff / 0.2 + (s.id === sl.a ? 1 : -1), -1, 1); // +1: the other man is (or goes) to the + side
   const mt = -SHOULDER_ASIDE * side * k, mn = clamp(dn, -SHOULDER_LEVEL, SHOULDER_LEVEL) * k;
   out.x += tx * mt + sl.nx * mn; out.z += ty * mt + sl.ny * mn;
