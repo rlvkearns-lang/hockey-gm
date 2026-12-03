@@ -49,6 +49,14 @@ const wrapAngle = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 /** The turn rate a sample reports for two engine facings one tick apart. */
 export const turnRateOf = (from: number, to: number): number => wrapAngle(to - from) / DT;
 
+/** How hard the engine has him skating (his plan's effort), if the frame's state has his plan. */
+export function effortOf(id: string, ctx: AnimContext): Motion['effort'] {
+  const st = ctx.state, plans = st.plans;
+  if (!plans) return undefined;
+  for (let i = 0; i < st.skaters.length; i++) if (st.skaters[i]!.id === id) return plans[i]?.effort;
+  return undefined;
+}
+
 /**
  * A gait started afresh on the motion he has now, in the style that motion shows at once: no blend in from the
  * standing pose (a man who is down is drawn down, a skater moving is drawn moving).
@@ -68,6 +76,7 @@ export function stepSkater(anim: SkaterAnim, sample: SkaterSample, ctx: AnimCont
   if (!sample.onIce) return refreshSkater(anim);
   const h = Number.isFinite(dt) && dt > 0 ? dt : 0;
   const m = motionOfSample(sample);
+  m.effort = effortOf(sample.id, ctx);
   const fresh = anim.fresh;
   let gait: GaitState;
   if (fresh) {

@@ -628,7 +628,7 @@ function hitApply(raw: RawPose, anim: SkaterAnim, sample: SkaterSample, ctx: Ani
   }
   // Target: braced toward him, or thrown away from him (harder the harder the hit).
   const b = a.close, kn = a.knock, out = Math.max(0, kn);
-  const away = (h.result === 'landed' ? 0.3 + 0.8 * p : 0.35 + 0.35 * p) * kn; // radians of lean away from the hitter
+  const away = (h.result === 'landed' ? (h.degree === 'knockdown' ? 0.4 : 0.3) + 0.8 * p : 0.35 + 0.35 * p) * kn; // radians of lean away from the hitter (a knockdown throws him harder)
   // A stagger: the skate on the side the hit came from goes out wide and back as he loses a step, the other bends
   // under him, his free arm thrown out for balance.
   const st = a.stagger, near = oz >= 0 ? 1 : 0;

@@ -21,6 +21,20 @@ describe('gait styles', () => {
     let g = initialGait(); for (let i = 0; i < 90; i++) g = stepGait(g, m({ speed: 7, forward: 7, accelAlong: 0 }), 1 / 60);
     expect(g.style).toBe('glide');
   });
+  it('at the engine\'s skate or sprint effort he keeps striding at a steady speed; at its glide effort he coasts', () => {
+    // The round-2 engine holds a cruising speed with no acceleration: its plan's effort says whether he is pushing.
+    const run = (effort: Motion['effort'], speed: number) => {
+      let g = initialGait();
+      for (let i = 0; i < 40; i++) g = stepGait(g, m({ speed: speed * i / 40, forward: speed * i / 40, accelAlong: 6, effort }), 1 / 60);
+      for (let i = 0; i < 120; i++) g = stepGait(g, m({ speed, forward: speed, accelAlong: 0, effort }), 1 / 60);
+      return g;
+    };
+    expect(run('skate', 6).style).toBe('stride');
+    expect(run('sprint', 9.5).style).toBe('sprint');
+    expect(run('glide', 6).style).toBe('glide');
+    // A faster cruise strides at a faster cadence.
+    expect(run('skate', 8).phase).toBeGreaterThan(run('skate', 5).phase);
+  });
   it('moving opposite to his facing is backward skating', () => {
     let g = initialGait(); for (let i = 0; i < 60; i++) g = stepGait(g, m({ speed: 4, forward: -4 }), 1 / 60);
     expect(g.style).toBe('backward');
