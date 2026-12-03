@@ -32,14 +32,15 @@ export const TACTIC_VARIANTS: { label: string; t: Partial<Tactics> }[] = [
   { label: 'pinch rarely', t: { pinch: 'rarely' } },
 ];
 
-export type TacticRow = { label: string; games: number; attempts: [number, number]; shots: [number, number]; goals: [number, number]; win: number; tie: number };
+/** `points`: the home team's points share, wins plus half the ties (final re-review Minor 5: ties move between variants, so win shares alone mislead). */
+export type TacticRow = { label: string; games: number; attempts: [number, number]; shots: [number, number]; goals: [number, number]; win: number; tie: number; points: number };
 
 /** One row of the tactics table from its games' records. */
 export function tacticRow(label: string, rs: GameRecord[]): TacticRow {
   const mean = (f: (r: GameRecord) => number): number => rs.reduce((a, r) => a + f(r), 0) / rs.length;
   const w = winShare(rs);
   return {
-    label, games: rs.length, win: w.home, tie: w.tie,
+    label, games: rs.length, win: w.home, tie: w.tie, points: w.home + w.tie / 2,
     attempts: [mean((r) => r.team.home.attempts), mean((r) => r.team.away.attempts)],
     shots: [mean((r) => r.team.home.shots), mean((r) => r.team.away.shots)],
     goals: [mean((r) => r.score.home), mean((r) => r.score.away)],
@@ -86,6 +87,25 @@ function sourceCell(r: Reference): string {
   return `${r.source}${season}${r.verified || r.nhl === null ? '' : r.quoted === true ? ' (quoted, page not opened)' : ' (from memory, unverified)'}`;
 }
 
+/** The tactics section of the scorecard (information, no band): one row a variant, its win and points shares against the default's. */
+export function tacticsMarkdown(rows: TacticRow[]): string[] {
+  const lines: string[] = [];
+  const base = rows.find((r) => r.label === 'default');
+  const g = rows[0]!.games;
+  const diff = (r: TacticRow, f: (x: TacticRow) => number): string => {
+    if (base === undefined || r === base) return '';
+    const d = f(r) - f(base);
+    return `${d >= 0 ? '+' : ''}${d.toFixed(3)}`;
+  };
+  lines.push('', '## Tactics: win and points share against an equal team on the default (information, no band)', '');
+  lines.push(`${g} games a variant (generated with \`--tactics ${g}\`): the home team's tactics are the default (forecheck balanced, every other choice at its default) with one choice changed; the away team, equal (both overall 70, fresh rosters every game), plays the default. A win share has a standard error of about ${num(Math.sqrt(0.25 / g))}, a difference about ${num(Math.sqrt(0.5 / g))}. The points share is wins plus half the ties: the tie share moves between variants, so compare on it. The tactics are not balanced: a choice that wins more here costs nothing in the jobs yet (final review C(a), a Part B task).`, '');
+  lines.push('| home tactic | attempts (home v away) | shots on goal | goals | win share | ties | vs default | points share | vs default (points) |', '|---|---|---|---|---:|---:|---:|---:|---:|');
+  for (const r of rows) {
+    lines.push(`| ${r.label} | ${r.attempts[0].toFixed(1)} v ${r.attempts[1].toFixed(1)} | ${r.shots[0].toFixed(1)} v ${r.shots[1].toFixed(1)} | ${r.goals[0].toFixed(2)} v ${r.goals[1].toFixed(2)} | ${r.win.toFixed(3)} | ${r.tie.toFixed(3)} | ${diff(r, (x) => x.win)} | ${r.points.toFixed(3)} | ${diff(r, (x) => x.points)} |`);
+  }
+  return lines;
+}
+
 /** The scorecard as Markdown. */
 export function scorecardMarkdown(o: { label: string; games: number; summary: Summary; favouriteWinShare: number; date: string; tactics?: TacticRow[] }): string {
   const rows = scorecardRows(o.summary, o.favouriteWinShare);
@@ -110,17 +130,7 @@ export function scorecardMarkdown(o: { label: string; games: number; summary: Su
   for (const k of ['faceoffs', 'offsides', 'icings', 'battles'] as const) lines.push(`| \`${k}\` per team per game | ${num(o.summary[k])} |`);
   lines.push(`| \`offsidesTotal\` per game | ${num(o.summary.offsidesTotal)} |`, `| \`icingsTotal\` per game | ${num(o.summary.icingsTotal)} |`);
   lines.push(`| \`tieShare\` | ${num(o.summary.tieShare)} |`, `| \`msPerGame\` (with the observer, on worker threads) | ${num(o.summary.msPerGame)} |`);
-  if (o.tactics !== undefined && o.tactics.length > 0) {
-    const base = o.tactics.find((r) => r.label === 'default');
-    const g = o.tactics[0]!.games;
-    lines.push('', '## Tactics: win share against an equal team on the default (information, no band)', '');
-    lines.push(`${g} games a variant (generated with \`--tactics ${g}\`): the home team's tactics are the default (forecheck balanced, every other choice at its default) with one choice changed; the away team, equal (both overall 70, fresh rosters every game), plays the default. A win share has a standard error of about ${num(Math.sqrt(0.25 / g))}, a difference about ${num(Math.sqrt(0.5 / g))}. The tactics are not balanced: a choice that wins more here costs nothing in the jobs yet (final review C(a), a Part B task).`, '');
-    lines.push('| home tactic | attempts (home v away) | shots on goal | goals | win share | ties | vs default |', '|---|---|---|---|---:|---:|---:|');
-    for (const r of o.tactics) {
-      const vs = base === undefined || r === base ? '' : `${r.win - base.win >= 0 ? '+' : ''}${(r.win - base.win).toFixed(3)}`;
-      lines.push(`| ${r.label} | ${r.attempts[0].toFixed(1)} v ${r.attempts[1].toFixed(1)} | ${r.shots[0].toFixed(1)} v ${r.shots[1].toFixed(1)} | ${r.goals[0].toFixed(2)} v ${r.goals[1].toFixed(2)} | ${r.win.toFixed(3)} | ${r.tie.toFixed(3)} | ${vs} |`);
-    }
-  }
+  if (o.tactics !== undefined && o.tactics.length > 0) lines.push(...tacticsMarkdown(o.tactics));
   return `${lines.join('\n')}\n`;
 }
 
