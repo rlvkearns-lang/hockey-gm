@@ -7,8 +7,12 @@ change. Sources: the `Meaning changes:` lines of every commit on `engine-round-2
 (Tasks 6 to 13b), and the diff of `packages/engine/src/types.ts` against `main`.
 
 The engine's public surface is additive: nothing was removed from `src/index.ts`, no required field was added to
-`SkaterState` or `GoalieState`, and `SavePose` and `ContestKind` have no new value. The viewer's typecheck passes
-against this engine today. Its picture tests and sample-dependent numbers do not: play is different in every game.
+`SkaterState` or `GoalieState`, and `SavePose`, `ContestKind` and `ContestOutcome` have no new value. `GameEventType`
+has four new values (`tip`, `stop`, `engagement`, `outOfPlay`): an exhaustive `Record<GameEventType, ...>` in viewer
+code would need them (there is none today, which is why the typecheck passes). The viewer's typecheck passes against
+this engine today. Its picture tests and sample-dependent numbers do not: play is different in every game.
+
+Updated after the final review's fix wave (section 7).
 
 ## 1. Left and right: the viewer must flip its mapping
 
@@ -30,7 +34,7 @@ New event types:
 |---|---|---|
 | `tip` | `{ releaseTick, vel }` | an attacker in front deflected a shot; `playerId` the tipper, `otherId` the shooter; `vel` is the puck's new velocity |
 | `stop` | `{ pose, kind, speed }` | the goalie stopped a puck that was not shot (a pass through his crease, a centring feed, a hard clear at his net); no shot on goal |
-| `engagement` | `{ kind: 'boxOut' \| 'tieUp' \| 'ride' \| 'lean', seconds, result, a, b }` | a two-man battle for position ended (`result`: heldPosition, foughtThrough, spunOff, released, contest, whistle) |
+| `engagement` | `{ kind: 'boxOut' \| 'tieUp' \| 'ride' \| 'lean', seconds, result, a, b }` | a two-man battle for position ended (`result`: heldPosition, foughtThrough, spunOff, released, contest, whistle); only engagements that lasted 0.3 s or more emit it, so draw live pairs from `GameState.engagements`, not from the event |
 | `outOfPlay` | `{ spot, where: 'glass' \| 'netting' \| 'bench' }` | the puck left the rink; play stops that tick; the faceoff is at `spot` (from where the puck was last played) |
 
 Changed events:
@@ -53,6 +57,12 @@ Changed events:
 - `goal`: follows its `shot` by up to 4 ticks (the puck travels from his plane to the line); a shot that beats him by
   a post has both on one tick. Gains `cross`, `shotType`, `tippedFrom`, `screened`, `rebound`. A `goal` with
   `releaseTick: null` is a puck that went in without a shot (no `shot` event before it).
+- Do not commit to a goal animation on `shot` alone. In those up to 4 ticks a shot already past the goalie can still
+  end as a `save` of kind `held` if a referee's whistle stops play first (`goalie.ts` whistleFacedShot: the whistle
+  kills the play; latent, since no current rule can whistle in those ticks), and one past him when the period's horn
+  sounds counts as a `goal` (`scoreFacedShot`). Every `shot` is followed by exactly one `save` or `goal`.
+- `shot.releaseTick` is typed `number` now (it was `number | null` but never null: only a released shot has a `shot`
+  event); `goal.releaseTick` stays `number | null` as above.
 - `screened` (on `shot`, `save`'s shot, `goal`): since Task 14 it means the goalie's sight of the puck was blocked for
   half its flight or more, by a skater of either team (his own defencemen screen him too). It was "an attacker on
   the line at the save, or a net-front battle just won".
@@ -63,13 +73,17 @@ Changed events:
 - `hit`: gains `degree: 'bump' | 'stagger' | 'knockdown' | null`. A landed hit no longer always knocks the man down
   (about a third do) nor always frees the puck. A staggered man keeps his feet and skates at a fraction of his speed
   for a moment (`GameState.staggered`).
-- `battle`: gains `winnerSupportId` and `loserSupportId` (the supporters, named and on their side).
+- `battle`: gains `winnerSupportId` and `loserSupportId` (the supporters, named and on their side), and optional
+  `openIce: true` on a battle away from the boards (section 7).
+- `contestStart`: `participants` are the men in it when it starts; a board battle's supporting players join later
+  (`roles.supportA` / `supportB` and `participants` of the contest in `GameState.contests` grow), with no event.
 - `contestEnd`: `winnerId` of a board battle is the man who won it; new `puckTo` says who has, or is being passed,
   the puck; optional `looseSpeed` when the puck is knocked loose. A net-front battle is decided by one round. A
   loose-race `contestEnd` (`won`, `toWinner`) comes when the winner reaches the puck, up to 1 s after the draw. A poke
   check that takes or frees the puck never shows its `resolve` stage.
-- `turnover`: `how: 'deflected'` with `otherId` the clearer can be a hard clear knocked down; a pass of any speed can
-  be picked off (`intercepted` / `deflected`).
+- `turnover`: `how` is one of `poke`, `pokeLoose`, `hit`, `battle`, `battleLoose`, `intercepted`, `deflected`.
+  `deflected` with `otherId` the clearer can be a hard clear knocked down; a pass of any speed can be picked off
+  (`intercepted` / `deflected`). A `turnover` is shown, not counted: the box score's `takeaway` / `giveaway` come later.
 - `freeze` with cause `cover`: the goalie may skate out of his arc to a loose puck in his crease and cover it; after
   a cover he skates back to the middle of his crease while the cover pose still runs.
 - `icing`: happens now (about 5 to 6 a game); men heading off for a change are not in the race.
@@ -77,7 +91,11 @@ Changed events:
   the centres inside the circle, wingers on the hash marks 5.2 m to each side of the dot, at an end-zone draw the
   attacking defencemen at the points and a defending defenceman at the net front; everybody faces the right way; the
   goalie stands in the middle of his crease facing up ice or the dot.
-- `takeaway`: credited only when the man who lost the puck had held it 2.5 s (was 1.5 s).
+- `takeaway`: credited only when the man who lost the puck had held it 2.5 s (was 1.5 s), and only once the taking
+  side has kept it 2 s: the event comes then, with `atTick` the tick of the take and `pos` where it was (`giveaway`
+  likewise). A hit that knocks the puck loose is a `turnover` but never a takeaway.
+- `release`: a rim to a man releases as `dump` with `toId` set (and its `pass` event has `kind: 'rim'`, `otherId` the
+  man and `distance` to him; a rim to an area has both null).
 - `lineChange`: a change on the fly can start with the puck loose and going up ice.
 
 Record (box score): `PlayerLine` and `TeamLine` gain `attempts`, `missedShots`, `shotsBlocked`.
@@ -93,7 +111,10 @@ Record (box score): `PlayerLine` and `TeamLine` gain `attempts`, `missedShots`, 
 | `staggered` | men who lost a step to a hit, until which tick | a stumble |
 | `lastSave` | the last save on a net (`kind`), for 3 s | rebound scramble state |
 | `shotInFlight` additions | `shotType`, `tippedBy`, `rebound`, `screened`, `sight` (ticks watched / blocked), `faced`, `cross`, `beat` | the shot's look in flight; a goalie beaten (`beat`) before the goal |
-| `pendingPass` additions | `aim` (where the pass is going), `bobbled`, `oneTimer`, `cover` | the receiver reaching to `aim`; a bobble; a one-timer wind-up |
+| `pendingPass` additions | `aim` (where the pass is going), `bobbled`, `oneTimer`, `cover`, optional `clear` (the passer's checkers, who get no try at it on its first tick or ticks) | the receiver reaching to `aim`; a bobble; a one-timer wind-up |
+| contest data (`GameState.contests[i].data`) additions | `hit.degree` (bump, stagger, knockdown once landed; null until then or otherwise), `netFront.inside` (the man who had inside position in an engagement the battle took over), `boardBattle.openIce` (section 7) | how hard the hit lands; who is on the inside at the net; a battle with no wall |
+| `contestCooldowns` | as before, plus entries of kind `engage:<otherId>`: a man just loose from an engagement with `otherId` is not engaged with him again for 0.6 s | nothing (bookkeeping) |
+| `tiedUpUntil`, `reboundEdge` | as on main (net-front battles; the round winner's edge in a race for a rebound) | a stick held; who is first to a rebound |
 | `hardClear` | a hard clear on its way | a lifted puck off the glass |
 | `lastPlayedAt` | the puck's place at its last touch | where an out-of-play faceoff will be |
 | `oneTimerTaken` | a one-timer pass just taken | shoot without settling |
@@ -157,3 +178,17 @@ Record (box score): `PlayerLine` and `TeamLine` gain `attempts`, `missedShots`, 
 | why play stopped | `outOfPlay` (new), `icing`, `offside`, `freeze` causes, `stop` |
 | faceoff line-ups | the skaters' positions during `faceoffSetup` (they skate to their spots and face the dot) |
 | player labels | `styleOf(def).label`, `def.badges` |
+
+## 7. The final review's fix wave
+
+- **Battles for the puck in open ice.** A carrier shielding the puck (`carrierPlan.kind` protect) anywhere on the ice,
+  with an opponent in body contact with him or engaged with him (an `engagement` of kind `ride`), can now be battled
+  for it. It is a `boardBattle` contest (no new `ContestKind`) with `data.openIce: true`; its `battle` events carry
+  `openIce: true`. Its stages: `protect` (0.5 s: he shields it while the other man leans on him; he keeps it, a
+  `battle` event with `how: 'protect'`, or it is knocked into their feet between them), then `arrive`, then `dig`
+  (stick rounds), then `resolve`. There is **no `pin` stage** and nobody is pinned (no wall to pin a man against), and
+  no `trapped` whistle (with neither man winning two dig rounds in a row, the last round's winner takes it); a clean
+  winner comes away from the loser (not off the boards), and a puck that squirts loose goes any way out of their feet.
+  Supporting players join as along the boards (`winnerSupportId`, `loserSupportId`). A viewer's battle overlay must not
+  assume a wall: read `data.openIce`. Expect about 240 open-ice battles a game (seeds 1-8), so a few hundred `battle` events (most `protect`).
+  The defender who takes a shielding carrier now plays on his body rather than 1.2 m off him.

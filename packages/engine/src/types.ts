@@ -247,11 +247,12 @@ export type ShotInFlight = {
   tipTried: string[];
   /** Released within TUNING.rebound.windowSeconds of a save on that net (state.lastSave still set). */
   rebound: boolean;
-  /** The goalie was screened when it reached him (set when he faces it). Task 14: his sight of it was blocked for half its flight or more (TUNING.goalie.screen.flag). */
+  /** The goalie was screened when it reached him (set when he faces it). Task 14: his sight of it was blocked for half its flight or more (TUNING.goalie.screen.flag) by a skater of either team. */
   screened: boolean;
   /**
-   * Task 13b: his sight of it on its way: the ticks he watched it and the ticks an attacker's body was in his sight line
-   * to it (shots.ts watchSight). Absent on a shot built without it (counted as unseen-blocked 0).
+   * Task 13b: his sight of it on its way: the ticks he watched it and the ticks a skater's body (of either team since
+   * Task 14: his own defenders screen him too; not the shooter or the tipper) was in his sight line to it (shots.ts
+   * watchSight). Absent on a shot built without it (counted as unseen-blocked 0).
    */
   sight?: { ticks: number; blocked: number };
   /** The goalie has faced it at his plane and it beat him: it goes on into the net (goalie.ts faceShot). */
@@ -556,12 +557,13 @@ export type EventDetails = {
    * A shot on goal reached the goalie (otherId: the goalie): `pos` is where it met him (at his plane; for a shot that beat him by a post, or that he played on the goal line, the puck at the goal line), `cross` where on
    * him, `speed` its speed then (m/s). Followed by `save` (same tick) or `goal` (up to 4 ticks later, when it crosses the
    * line). After a tip, playerId is the tipper and `tippedFrom` the shooter; `releaseTick` is the shooter's release.
-   * `screened`: an attacker screened the goalie; `rebound`: released within 3 s of a save on that net.
-   * (releaseTick is never null now: a puck that slides in with no shot has no `shot` event.)
+   * `screened`: the goalie's sight of it was blocked for half its flight or more (TUNING.goalie.screen.flag) by a
+   * skater of either team (Task 14: his own defenders screen him too); `rebound`: released within 3 s of a save on that net.
+   * `releaseTick` is never null: only a released shot has a `shot` event (a puck that slides in with no shot has none).
    */
   shot: {
-    distance: number; releaseTick: number | null; speed: number; cross: Crossing; shotType: ShotType | null; tippedFrom: string | null; screened: boolean; rebound: boolean;
-    /** Task 13b: the share (0 to 1) of its flight an attacker's body blocked the goalie's sight of it. */
+    distance: number; releaseTick: number; speed: number; cross: Crossing; shotType: ShotType | null; tippedFrom: string | null; screened: boolean; rebound: boolean;
+    /** Task 13b: the share (0 to 1) of its flight a skater's body (either team, Task 14) blocked the goalie's sight of it. */
     screen?: number;
   };
   /** The goalie (playerId) stopped otherId's shot with `pose`, where it met him (`cross`, `pos`), and held it, steered it to a corner or left a rebound (`kind`). */
