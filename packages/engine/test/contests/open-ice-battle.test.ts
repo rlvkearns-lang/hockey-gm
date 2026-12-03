@@ -160,6 +160,16 @@ describe('a carrier shielding the puck can be battled for it anywhere (final rev
     expect(at(even, even, 2.5)).toBeNull();
   });
 
+  it('openIceKeep sees the battle through its cooldown: shielding now starts it as soon as the cooldown ends', () => {
+    // Right after a battle both men are on its 1 s cooldown, and the carrier who won the protect roll chooses again at
+    // once. His protect plan outlasts the cooldown, so the battle comes all the same: the valuation must read it.
+    const h = shield();
+    const c = h.st.skaters.find((k) => k.id === 'home-C')!;
+    const free = openIceKeep(h.st, h.ds, c)!;
+    h.st.contestCooldowns.push({ id: 'home-C', kind: 'boardBattle', untilTick: h.st.tick + 60 }, { id: 'away-C', kind: 'boardBattle', untilTick: h.st.tick + 60 });
+    expect(openIceKeep(h.st, h.ds, c)).toBe(free);
+  });
+
   it('lasts as a battle does: from a protect roll (0.5 s) to a few seconds, never stuck', () => {
     const h = shield({ seed: 77 });
     harnessStep(h);

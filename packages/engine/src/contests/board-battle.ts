@@ -272,15 +272,18 @@ function openIceTrigger(ctx: ContestCtx, s: SkaterState): string[] | null {
  * T.triggerBoards from the boards): he wins the protect roll, or it goes into their feet and he wins the dig's deciding
  * round, each drawn as the battle draws it (winProb of the same ratings and mass; without the first-man, support,
  * chemistry and badge edges). Null when no battle would start: then protect is valued as before.
+ * (Final fix 2: the battle's cooldown is not read here. It lasts T.openIce.cooldownSeconds, and the carrier chooses again
+ * the moment he wins a protect roll, while both men are on it; a protect plan chosen then outlasts it, so the battle
+ * starts all the same once it ends. Reading the cooldown valued 56% of protect decisions in contact without the battle.)
  */
 export function openIceKeep(state: GameState, defs: Map<string, PlayerDef>, s: SkaterState): number | null {
-  if (distToBoards(state.puck.pos) <= T.triggerBoards || onCooldown(state, s.id, KIND)) return null;
+  if (distToBoards(state.puck.pos) <= T.triggerBoards) return null;
   const me = defs.get(s.id);
   if (me === undefined) return null;
   const e = engagementOf(state, s.id);
   let o: SkaterState | null = null, od = Infinity;
   for (const t of state.skaters) {
-    if (t.side === s.side || !isFree(t) || onCooldown(state, t.id, KIND)) continue;
+    if (t.side === s.side || !isFree(t)) continue;
     const td = defs.get(t.id);
     if (td === undefined) continue;
     const engaged = e !== null && (e.a === t.id || e.b === t.id);
