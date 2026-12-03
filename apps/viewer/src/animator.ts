@@ -158,7 +158,8 @@ export function stepGoalieAnim(anim: GoalieAnim, sample: GoalieSample, ctx: Anim
   const sx = save ? save.pos.x : ctx.puck.engine.x, sz = save ? save.pos.y : ctx.puck.engine.z;
   const toRight = (sx - sample.pos.x) * -Math.sin(sample.facing) + (sz - sample.pos.y) * Math.cos(sample.facing);
   input.side = toRight >= 0 ? 1 : -1;
-  input.since = n.poseT + ctx.alpha * DT;
+  // (The engine changes his pose at a tick: the frame that first shows it is this far past that tick.)
+  input.since = ctx.alpha * DT;
   const h = Number.isFinite(dt) && dt > 0 ? dt : 0;
   const fresh = anim.fresh;
   let gait: GoalieGait;

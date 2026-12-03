@@ -40,7 +40,7 @@ export type GoalieGait = {
  */
 export type GoalieInput = {
   pose: GoaliePose; poseT: number; lateral: number; speed: number; side?: number;
-  /** Seconds of display time since the engine's pose began (poseT and the frame's part of a tick): a change of pose is shown this far along, whatever the frame rate. */
+  /** Seconds of display time since the tick of this frame (when the engine's pose changed at it): a change of pose is shown this far along, whatever the frame rate. */
   since?: number;
 };
 
@@ -147,6 +147,9 @@ function mixOf(g: GoalieGait): Map<GoaliePose, number> {
   return m;
 }
 
+/** One engine tick (s). */
+const TICK = 1 / 30;
+
 export function stepGoalie(g: GoalieGait, s: GoalieInput, dt: number): GoalieGait {
   const h = clamp(fin(dt), 0, 0.25);
   const want: GoaliePose = s.poseT > 0 && POSES.includes(s.pose) ? s.pose : 'stance';
@@ -169,7 +172,10 @@ export function stepGoalie(g: GoalieGait, s: GoalieInput, dt: number): GoalieGai
   let from: GoaliePose = g.pose, best = -1;
   const fromMix: Partial<Record<GoaliePose, number>> = {};
   for (const [p, w] of shown) { fromMix[p] = w; if (w > best) { best = w; from = p; } }
-  return { pose: want, t: Math.min(1, (s.since !== undefined && Number.isFinite(s.since) ? Math.max(0, s.since) : h) / fadeTime(want)), from, fromMix, shuffle, lat, side };
+  // (As far along as it has gone since the tick the engine changed it at, so a seek's coarse pre-roll and play at any
+  // rate show it alike; never more than a frame and a little.)
+  const since = s.since !== undefined && Number.isFinite(s.since) && s.since >= 0 && s.since <= h + 2 * TICK ? s.since : h;
+  return { pose: want, t: Math.min(1, since / fadeTime(want)), from, fromMix, shuffle, lat, side };
 }
 
 // ---------------------------------------------------------------------------------------------------------------

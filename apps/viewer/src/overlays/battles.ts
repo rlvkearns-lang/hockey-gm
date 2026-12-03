@@ -107,7 +107,7 @@ export type BattleRec = {
   /**
    * The spot (engine x, y) and the boards' outward normal there (engine x, y). An open-ice battle (the engine's
    * `openIce`: a carrier shielding the puck away from the boards) has no boards: `open`, and its normal is a wall
-   * that is not there, the way the `a` man's side attacks (fixed for the contest), so the shoulder battle draws them
+   * that is not there, beyond the puck from the two men (worked out every frame), so the shoulder battle draws them
    * side by side going at the puck, shoulder into shoulder.
    */
   sx: number; sy: number; nx: number; ny: number; open: boolean;
@@ -177,12 +177,21 @@ function readContest(sl: BattleRec, c: BattleContest, ctx: AnimContext): void {
     sl.a = r.a; sl.b = r.b; sl.pinned = r.pinned; sl.digLast = r.digLast; sl.winner = r.winner; sl.first = r.first;
     sl.supportA = r.supportA; sl.supportB = r.supportB; sl.carrier = r.carrier;
     if (c.data.openIce) {
-      // Open ice: the wall that is not there lies the way the `a` man's side attacks (both men going that way at the
-      // puck), so the two are drawn side by side across it. Fixed for the whole contest from what any frame of it shows,
-      // so a seek into it draws what play drew.
+      // Open ice: the wall that is not there lies beyond the puck from the two men (from the middle of them toward the
+      // spot; square to the line between them while the puck is between them or right under them), so the two are
+      // drawn side by side going at it. Worked out afresh every frame from that frame alone, so a seek draws what play
+      // drew.
       sl.open = true;
-      const A = ctx.skaters.get(r.a);
-      sl.nx = A ? ctx.state.attackDir[A.side] : 1; sl.ny = 0;
+      const A = ctx.skaters.get(r.a), B = ctx.skaters.get(r.b);
+      if (A && B) {
+        const dx = c.spot.x - (A.pos.x + B.pos.x) / 2, dy = c.spot.y - (A.pos.y + B.pos.y) / 2, l = Math.hypot(dx, dy);
+        const ex = B.pos.x - A.pos.x, ey = B.pos.y - A.pos.y, el = Math.hypot(ex, ey) || 1;
+        const k = smooth((l - 0.15) / 0.25);
+        let nx = (l > 1e-6 ? dx / l : 0) * k + (-ey / el) * (1 - k), ny = (l > 1e-6 ? dy / l : 0) * k + (ex / el) * (1 - k);
+        const nl = Math.hypot(nx, ny);
+        if (nl > 1e-6) { nx /= nl; ny /= nl; } else { nx = -ey / el; ny = ex / el; }
+        sl.nx = nx; sl.ny = ny;
+      }
     } else {
       boardsGap(c.spot.x, c.spot.y, nrm);
       sl.nx = nrm.x; sl.ny = nrm.z;
@@ -679,10 +688,10 @@ function winPose(r: RawPose, g: Geo): RawPose {
   const loser = otherMan(g, g.sl.loserId);
   let h: number, w: RawPose;
   if (g.sl.open) {
-    // Open ice: he drives on through the spot with it (the way they were both going at the puck: the battle's fixed
-    // normal), low, the man he beat left behind him.
-    h = hb;
-    const out = turned(r, h, 1.2);
+    // Open ice: he goes with the puck, low and driving, turned to it (not at all for one right at his feet).
+    const pp = aimPt(g);
+    h = Math.atan2(pp.z, pp.x);
+    const out = turned(r, h, 1.2, nearK(Math.hypot(pp.x, pp.z)));
     w = { ...out, hipY: out.hipY - 0.1 * hh, pitch: out.pitch + 0.35, lookDown: 0.2, top: v3(0.3, 0.06, 0.14) };
   } else if (how === 'stick' && loser) {
     // He spins off the boards with it, away from the pinner: low, driving, his back to the man he beat.
