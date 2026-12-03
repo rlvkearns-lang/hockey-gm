@@ -6,7 +6,7 @@
 
 **4 NHL numbers are quoted**: read in a web search's quotation of the source (NHL EDGE team pages), the page itself not opened.
 
-In band: 39 of 44.
+In band: 41 of 45.
 
 | measure | ours | NHL | band | in/out | unit | source and season |
 |---|---:|---:|---|---|---|---|
@@ -16,7 +16,7 @@ In band: 39 of 44.
 | save percentage (`savePct`) | 0.920 | 0.917 (unverified) | 0.915 to 0.920 | OUT | saves / shots (5v5) | Natural Stat Trick, league 5v5 per-60 rates (naturalstattrick.com/teamtable.php, situation 5v5), from memory; all situations per Hockey-Reference league averages as quoted by a web search (page not opened), 2023-24 / 2024-25: .903 / .900, 2023-24 (from memory, unverified) |
 | hits (`hits`) | 22.77 | 22.50 (unverified) | 20.00 to 25.00 | in | per team per game | NHL.com team Realtime stats, all situations, per team per game (nhl.com/stats/teams?report=realtime), from memory; ours counts absorbed and bounced checks too; Task 14b: a web search quoted 2023-24 team totals of about 19 to 29 a game (statmuse.com, page not opened), 2023-24 (from memory, unverified) |
 | blocked shots (`blocks`) | 9.92 | 14.50 (unverified) | 8.00 to 12.00 | in | per team per game | NHL.com team Realtime stats, all situations, per team per game (nhl.com/stats/teams?report=realtime), from memory; Task 14b: a web search quoted 2023-24 team totals of about 13.5 to 18.7 a game (statmuse.com, page not opened); band 8 to 12 by the controller's ruling (Task 14b): the design's 13 to 16 needs shot wind-ups so a lane can close, carried to Part B, 2023-24 (from memory, unverified) |
-| takeaways (`takeaways`) | 14.13 | 6.50 (unverified) | 4.42 to 8.22 | OUT | per team per game | NHL.com team Realtime stats, all situations, per team per game (nhl.com/stats/teams?report=realtime), from memory; band: within 30% of our baseline (scorekeepers differ arena to arena), 2023-24 (from memory, unverified) |
+| takeaways (`takeaways`) | 14.13 | 6.50 (unverified) | 4.42 to 8.22 | OUT (known out of band; owned by Part B (how a pressed puck is valued)) | per team per game | NHL.com team Realtime stats, all situations, per team per game (nhl.com/stats/teams?report=realtime), from memory; band: within 30% of our baseline (scorekeepers differ arena to arena), 2023-24 (from memory, unverified) |
 | giveaways (`giveaways`) | 5.84 | 8.50 (unverified) | 3.52 to 6.54 | in | per team per game | NHL.com team Realtime stats, all situations, per team per game (nhl.com/stats/teams?report=realtime), from memory; band: within 30% of our baseline (scorekeepers differ arena to arena), 2023-24 (from memory, unverified) |
 | faceoffs (`faceoffsTotal`) | 57.96 | 57.00 (unverified) | 50.00 to 68.00 | in | per game, both teams | NHL.com team faceoff stats, all situations, from memory, 2023-24 (from memory, unverified) |
 | icings (`icingsTotal`) | 7.22 | 8.00 (unverified) | 4.00 to 12.00 | in | per game, both teams | from memory (no public league table found); band: the controller's (Task 13b), 2023-24 (from memory, unverified) |
@@ -29,7 +29,8 @@ In band: 39 of 44.
 | at 90% of top speed or more (`topSpeedShare`) | 0.005 | n/a | 0.030 or less | in | share of live skater time | ours: from the EDGE burst counts, time at top speed is a small share (41 bursts a game of a couple of seconds is about 0.2% of skater time) |
 | pass completion (`passCompletion`) | 0.707 | n/a | 0.700 to 0.850 | in | share of passes | ours: no public league figure (tracking vendors report roughly 75-85% for tape-to-tape passes); band by the controller's ruling after Task 9 (the design said 0.75 to 0.90) |
 | point passes kept in (`pointPassKeptShare`) | 0.941 | n/a | 0.900 or more | in | share of point passes | ours: a pass back to the point is rarely allowed to leave the zone |
-| point passes completed (`pointPassCompletion`) | 0.720 | n/a | 0.720 or more | OUT | share of point passes | ours: the short, open pass back to the point is usually taken; 0.72 or more by the controller's ruling (Task 14b; it was 0.75): passes are not re-tuned for real effort yet |
+| point passes completed (unpressured passer) (`pointPassOpenCompletion`) | 0.761 | n/a | 0.720 or more | in | share of point passes by a passer under pressure 0.5 | ours: the short, open pass back to the point is usually taken; 0.72 or more by the controller's ruling (Task 14b; it was 0.75): passes are not re-tuned for real effort yet. Owner-approved 2026-12-03: the bar is for the unpressured passer's pass; all point passes together are under Other measures (pointPassCompletion) |
+| point passes completed (pressured low-to-high) (`pointPassLowCompletion`) | 0.711 | n/a | 0.630 to 0.780 | in | share of point passes by a pressured carrier below the dots | ours: a sanity band, owner-approved 2026-12-03: measured 0.706 on seeds 1-16 at d7645d5 (298 of 422), three standard errors either side, rounded out |
 | rebound chances (`reboundChancesPerGame`) | 3.40 | n/a | 3.00 to 8.00 | in | per game, both teams | ours: a few rebound attempts per team per game (MoneyPuck and Natural Stat Trick count rebound shots but not on this definition); 3 to 8 by the controller's ruling (Task 14b; the design said 8 to 20, which needs more net-front offence: Part B) |
 | attempts by defencemen (`defenceAttemptsPerTeam`) | 13.54 | n/a | 12.00 to 20.00 | in | per team per game | ours: defencemen take roughly a quarter to a third of NHL shot attempts |
 | battle winner comes away with it (`battleWinnerCameAwayShare`) | 0.661 | n/a | 0.600 or more | in | share of decided board battles | ours: the man who wins a battle usually leaves with the puck |
@@ -37,7 +38,7 @@ In band: 39 of 44.
 | board battles with no winner (`battlesNoWinnerPerGame`) | 2.01 | n/a | 14.00 or less | in | per game | ours: most board battles are decided |
 | landed hits that knock him down (`knockdownShare`) | 0.342 | n/a | 0.300 to 0.700 | in | share of landed hits | ours: many hits are bumps and staggers, not knockdowns |
 | offensive-zone time per possession (`ozoneSecondsPerPossession`) | 4.00 | n/a | 4.00 or more | in | s | ours: teams hold the zone longer than today (4.0 s) |
-| attempts per offensive-zone possession (`attemptsPerOzonePossession`) | 0.297 | n/a | 0.300 or more | OUT | per possession | ours: more zone possessions end in an attempt than at the baseline (0.28); 0.30 or more by the controller's ruling (Task 14b; it was 0.33) |
+| attempts per offensive-zone possession (`attemptsPerOzonePossession`) | 0.297 | n/a | 0.300 or more | OUT (known out of band; owned by Part B (how a pressed puck is valued)) | per possession | ours: more zone possessions end in an attempt than at the baseline (0.28); 0.30 or more by the controller's ruling (Task 14b; it was 0.33) |
 | two teammates open (`twoOpenShare`) | 0.466 | n/a | 0.440 or more | in | share of zone samples | ours: attackers without the puck get open, so the carrier usually has two outlets; 0.44 or more by the controller's ruling (Task 14b; it was 0.50): men getting open skate at real effort, as do their checkers |
 | most dangerous man shadowed (`dangerShadowedShare`) | 0.772 | n/a | 0.600 to 0.900 | in | share of zone samples | ours: defenders take the dangerous lane away most of the time, not always |
 | possessions behind the net (`behindNetPossessionsPerGame`) | 12.35 | n/a | 8.00 or more | in | per game | ours: carriers use the space behind the net (the office) several times a game |
@@ -65,6 +66,9 @@ In band: 39 of 44.
 | `backwardShareWithPuck` | 0.023 |
 | `retargetShare` | 0.047 |
 | `pointPassesPerGame` | 83.57 |
+| `pointPassCompletion` | 0.720 |
+| `pointPassesOpenPerGame` | 9.25 |
+| `pointPassesLowPerGame` | 29.17 |
 | `attemptsPerTeam` | 58.50 |
 | `contactsOver03PerGame` | 2133.8 |
 | `maxPuckJump` | 1.10 |
@@ -80,7 +84,7 @@ In band: 39 of 44.
 | `offsidesTotal` per game | 4.68 |
 | `icingsTotal` per game | 7.22 |
 | `tieShare` | 0.163 |
-| `msPerGame` (with the observer, on worker threads) | 3589.7 |
+| `msPerGame` (with the observer, on worker threads) | 7901.8 |
 
 ## Tactics: win and points share against an equal team on the default (information, no band)
 
