@@ -107,8 +107,8 @@ export type BattleRec = {
   /**
    * The spot (engine x, y) and the boards' outward normal there (engine x, y). An open-ice battle (the engine's
    * `openIce`: a carrier shielding the puck away from the boards) has no boards: `open`, and its normal is a wall
-   * that is not there, beyond the puck from the two men (from the middle of them toward the spot, fixed as it begins),
-   * so the shoulder battle draws them side by side going at the puck, shoulder into shoulder.
+   * that is not there, the way the `a` man's side attacks (fixed for the contest), so the shoulder battle draws them
+   * side by side going at the puck, shoulder into shoulder.
    */
   sx: number; sy: number; nx: number; ny: number; open: boolean;
   /** Where the other of the two men was last seen on the ice (engine x, y): he may step off while it fades. */
@@ -177,20 +177,12 @@ function readContest(sl: BattleRec, c: BattleContest, ctx: AnimContext): void {
     sl.a = r.a; sl.b = r.b; sl.pinned = r.pinned; sl.digLast = r.digLast; sl.winner = r.winner; sl.first = r.first;
     sl.supportA = r.supportA; sl.supportB = r.supportB; sl.carrier = r.carrier;
     if (c.data.openIce) {
-      if (!sl.open) {
-        sl.open = true;
-        const A = ctx.skaters.get(r.a), B = ctx.skaters.get(r.b);
-        if (A && B) {
-          const dx = c.spot.x - (A.pos.x + B.pos.x) / 2, dy = c.spot.y - (A.pos.y + B.pos.y) / 2, l = Math.hypot(dx, dy);
-          const ex = B.pos.x - A.pos.x, ey = B.pos.y - A.pos.y, el = Math.hypot(ex, ey) || 1;
-          // (The puck at one man's feet, between them or right under them: square to the line between them.)
-          const k = smooth((l - 0.15) / 0.25);
-          let nx = (l > 1e-6 ? dx / l : 0) * k + (-ey / el) * (1 - k), ny = (l > 1e-6 ? dy / l : 0) * k + (ex / el) * (1 - k);
-          const nl = Math.hypot(nx, ny);
-          if (nl > 1e-6) { nx /= nl; ny /= nl; } else { nx = -ey / el; ny = ex / el; }
-          sl.nx = nx; sl.ny = ny;
-        }
-      }
+      // Open ice: the wall that is not there lies the way the `a` man's side attacks (both men going that way at the
+      // puck), so the two are drawn side by side across it. Fixed for the whole contest from what any frame of it shows,
+      // so a seek into it draws what play drew.
+      sl.open = true;
+      const A = ctx.skaters.get(r.a);
+      sl.nx = A ? ctx.state.attackDir[A.side] : 1; sl.ny = 0;
     } else {
       boardsGap(c.spot.x, c.spot.y, nrm);
       sl.nx = nrm.x; sl.ny = nrm.z;
