@@ -31,6 +31,7 @@ export type PlayCounterKey =
   | 'liveTicks' | 'skaterTicks' | 'stationaryTicks' | 'glideTicks' | 'topSpeedTicks' | 'sprintRuns' | 'sprintRunTicks' | 'cruiseTicks' | 'hardTicks'
   | 'backwardTicksWithPuck' | 'ticksWithPuck' | 'spotTicks' | 'retargets'
   | 'passes' | 'passesCompleted' | 'pointPasses' | 'pointPassesKept' | 'pointPassesCompleted'
+  | 'pointPassesOpen' | 'pointPassesOpenCompleted' | 'pointPassesLow' | 'pointPassesLowCompleted'
   | 'attempts' | 'defenceAttempts' | 'saves' | 'reboundChances' | 'goals'
   | 'battlesDecided' | 'battleWinnerCameAway' | 'battleToWinner' | 'battleToWinnerIsWinner' | 'battlesNoWinner'
   | 'hitsLanded' | 'hitsKnockdown'
@@ -54,6 +55,7 @@ export const PLAY_COUNTER_KEYS: readonly PlayCounterKey[] = [
   'liveTicks', 'skaterTicks', 'stationaryTicks', 'glideTicks', 'topSpeedTicks', 'sprintRuns', 'sprintRunTicks', 'cruiseTicks', 'hardTicks',
   'backwardTicksWithPuck', 'ticksWithPuck', 'spotTicks', 'retargets',
   'passes', 'passesCompleted', 'pointPasses', 'pointPassesKept', 'pointPassesCompleted',
+  'pointPassesOpen', 'pointPassesOpenCompleted', 'pointPassesLow', 'pointPassesLowCompleted',
   'attempts', 'defenceAttempts', 'saves', 'reboundChances', 'goals',
   'battlesDecided', 'battleWinnerCameAway', 'battleToWinner', 'battleToWinnerIsWinner', 'battlesNoWinner',
   'hitsLanded', 'hitsKnockdown',
@@ -95,6 +97,14 @@ export type PlayMeasures = {
   shotMphWrist: number; shotMphSlap: number; shotMphOneTimer: number; shotMphBackhand: number;
   shotMphMaxWrist: number; shotMphMaxSlap: number; shotMphMaxOneTimer: number; shotMphMaxBackhand: number;
   passCompletion: number; pointPassesPerGame: number; pointPassKeptShare: number; pointPassCompletion: number;
+  /**
+   * Point passes split by the passer's pressure where he decided it (the end of the tick before the pass; owner-approved
+   * 2026-12-03, final re-review C, A3): `Open`, an unpressured passer (options.ts pressureOn under 0.5, the engine's own
+   * line for pressured); `Low`, the pressured low-to-high pass (his situation in mode `low`: pressured, the puck below the
+   * dots, not behind the net, no rush). The rest (pressured above the dots or behind the net, or a passer who was not
+   * the carrier on the tick before) are in pointPassCompletion only.
+   */
+  pointPassesOpenPerGame: number; pointPassOpenCompletion: number; pointPassesLowPerGame: number; pointPassLowCompletion: number;
   /** Task 14: the longest live stretch without a whistle in the set (s), and stretches over four minutes per game. */
   longestLiveSeconds: number; liveOver240PerGame: number; hardClearsPerGame: number;
   attemptsPerTeam: number; defenceAttemptsPerTeam: number; reboundChancesPerGame: number;
@@ -126,6 +136,8 @@ const MPH = 2.23694;
 const SUSTAIN_TICKS = 30;
 const POINT_PASS_FROM_RX = RINK.blueLineX;
 const POINT_PASS_BEHIND = 3;
+/** A passer is pressured at options.ts pressureOn 0.5 or more (the line its readSituation draws for `pressuredLow`). */
+const PRESSURED = 0.5;
 /** The puck is still in while its rx is above this (the blue line less the puck's width). */
 const KEPT_IN_RX = 7.57;
 const ticksOf = (s: number): number => Math.round(s / DT);
@@ -217,7 +229,7 @@ export function createObserver(setup: GameSetup): Observer {
   /** Last tick each skater was counted at top speed (a run goes on while this is the previous tick). */
   const lastTop = new Map<string, number>();
   /** The pass on its way; `point` stays true while it is a point pass whose puck has stayed in the zone. */
-  let openPass: { from: string; to: string; side: Side; tick: number; point: boolean } | null = null;
+  let openPass: { from: string; to: string; side: Side; tick: number; point: boolean; group: 'open' | 'low' | null } | null = null;
   let openPoint: { from: string; side: Side; tick: number } | null = null;
   let lastSave: { attack: Side; tick: number } | null = null;
   let liveRun = 0;
@@ -289,17 +301,22 @@ export function createObserver(setup: GameSetup): Observer {
           if (e.detail.kind !== 'pass' || e.playerId === null || e.otherId === null) break;
           c.passes++;
           const from = skaterById(st, e.playerId), to = skaterById(st, e.otherId);
-          let point = false;
+          let point = false, group: 'open' | 'low' | null = null;
           if (from && to) {
             const fromRx = rxOf(st, from.side, from.pos.x), toRx = rxOf(st, from.side, to.pos.x);
             point = fromRx > POINT_PASS_FROM_RX && (to.slot === 'LD' || to.slot === 'RD') && toRx <= fromRx - POINT_PASS_BEHIND;
-            if (point) { c.pointPasses++; openPoint = { from: from.id, side: from.side, tick }; }
+            if (point) {
+              c.pointPasses++; openPoint = { from: from.id, side: from.side, tick };
+              const sit = prevShooter !== null && prevShooter.id === from.id ? prevShooter : null;
+              group = sit === null ? null : sit.mode === 'low' ? 'low' : sit.pressure < PRESSURED ? 'open' : null;
+              if (group === 'open') c.pointPassesOpen++; else if (group === 'low') c.pointPassesLow++;
+            }
             if ((lastBehind.get(from.id) ?? -Infinity) >= tick - 1 && toRx > OUT_FRONT.rxMin && toRx < OUT_FRONT.rxMax && Math.abs(to.pos.y) < OUT_FRONT.y) c.passesOutFront++;
           }
           // Where the receiver was when the pass was decided (the end of the tick before), against the passer then.
           if (prevBreakaway !== null && prevBreakaway.clear && prevBreakaway.id === e.playerId
             && (prevBreakaway.mates.get(e.otherId) ?? Infinity) < prevBreakaway.rx - BREAKAWAY_BEHIND) c.breakawayBackPasses++;
-          openPass = { from: e.playerId, to: e.otherId, side: from?.side ?? e.side ?? 'home', tick, point };
+          openPass = { from: e.playerId, to: e.otherId, side: from?.side ?? e.side ?? 'home', tick, point, group };
           break;
         }
         case 'release': {
@@ -385,7 +402,13 @@ export function createObserver(setup: GameSetup): Observer {
     if (openPass !== null) {
       if (!live) openPass = null;
       else if (carrier !== null && (tick > openPass.tick || carrier !== openPass.from)) {
-        if (carrier === openPass.to) { c.passesCompleted++; if (openPass.point) c.pointPassesCompleted++; }
+        if (carrier === openPass.to) {
+          c.passesCompleted++;
+          if (openPass.point) {
+            c.pointPassesCompleted++;
+            if (openPass.group === 'open') c.pointPassesOpenCompleted++; else if (openPass.group === 'low') c.pointPassesLowCompleted++;
+          }
+        }
         openPass = null;
       }
     }
@@ -533,7 +556,7 @@ export function createObserver(setup: GameSetup): Observer {
    * breakaway (options.ts readSituation: a clear path to the net past his own blue line, nobody within 4 m of him)
    * for the next tick's passes.
    */
-  let prevShooter: { id: string; mode: string; dNet: number; near: number; front: boolean } | null = null;
+  let prevShooter: { id: string; mode: string; dNet: number; near: number; front: boolean; pressure: number } | null = null;
   function carrierMind(st: GameState): void {
     const plan = st.phase === 'live' ? st.carrierPlan ?? null : null;
     if (plan !== null && plan.tick === st.tick) {
@@ -560,7 +583,7 @@ export function createObserver(setup: GameSetup): Observer {
         if (along >= 0.8 && along <= 4 && Math.abs(dx * ly2 - dy * lx) / ll < 0.6) { front = true; break; }
       }
     }
-    prevShooter = { id: cs.id, mode: sit.breakaway ? 'break' : sit.oddMan ? 'odd' : sit.behindNet ? 'behind' : sit.pressuredLow ? 'low' : 'normal', dNet: Math.hypot(RINK.goalLineX - sit.rx, sit.ly), near, front };
+    prevShooter = { id: cs.id, mode: sit.breakaway ? 'break' : sit.oddMan ? 'odd' : sit.behindNet ? 'behind' : sit.pressuredLow ? 'low' : 'normal', dNet: Math.hypot(RINK.goalLineX - sit.rx, sit.ly), near, front, pressure: sit.pressure };
     const clear = sit.breakaway;
     // A decision point in normal mode (no situation rule applies), sampled on the brain's cadence: the share of the
     // draw its most likely kind of option gets.
@@ -835,6 +858,8 @@ export function measuresOf(games: { counters: PlayCounters; maxPuckJump: number 
     pointPassesPerGame: perGame(c.pointPasses),
     pointPassKeptShare: ratio(c.pointPassesKept, c.pointPasses),
     pointPassCompletion: ratio(c.pointPassesCompleted, c.pointPasses),
+    pointPassesOpenPerGame: perGame(c.pointPassesOpen), pointPassOpenCompletion: ratio(c.pointPassesOpenCompleted, c.pointPassesOpen),
+    pointPassesLowPerGame: perGame(c.pointPassesLow), pointPassLowCompletion: ratio(c.pointPassesLowCompleted, c.pointPassesLow),
     attemptsPerTeam: perTeam(c.attempts),
     defenceAttemptsPerTeam: perTeam(c.defenceAttempts),
     reboundChancesPerGame: perGame(c.reboundChances),

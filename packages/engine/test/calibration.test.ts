@@ -81,7 +81,11 @@ describe('calibration', () => {
   it('it looks like hockey: passes', () => {
     const p = summarise(even()).play;
     expect(p.passCompletion).toBeGreaterThan(0.70); expect(p.passCompletion).toBeLessThan(0.85);  // controller ruling (Task 9 close-out): 0.70 to 0.85; the design said 0.75 to 0.90
-    expect(p.pointPassKeptShare).toBeGreaterThan(0.90); expect(p.pointPassCompletion).toBeGreaterThanOrEqual(0.72);  // Task 14b ruling (was 0.75): passes not re-tuned for real effort
+    // Task 14b ruling (was 0.75): passes not re-tuned for real effort. Owner-approved 2026-12-03 (final re-review C, A3):
+    // the 0.72 is for point passes by an unpressured passer; the pressured low-to-high pass is read apart, 0.63 to 0.78
+    // (measured at d7645d5 on seeds 1-16: unpressured 0.737 of 99, low-to-high 0.706 of 422; all together 0.717).
+    expect(p.pointPassKeptShare).toBeGreaterThan(0.90); expect(p.pointPassOpenCompletion).toBeGreaterThanOrEqual(0.72);
+    expect(p.pointPassLowCompletion).toBeGreaterThanOrEqual(0.63); expect(p.pointPassLowCompletion).toBeLessThanOrEqual(0.78);
   }, GAMES_TIMEOUT);
   it('it looks like hockey: shots, rebounds and the zone', () => {
     const p = summarise(even()).play;

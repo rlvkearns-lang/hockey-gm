@@ -153,7 +153,19 @@ describe('A3: passes that can be received, the puck on the blade (Task 6)', () =
   // that does not touch passing (0.80 to 0.69 on seeds 1-3, 0.77 to 0.73 on 1-8, 0.75 to 0.78 on 9-16).
   // Task 14b (controller ruling, section 3): completed 0.72 or more (was 0.75). It reads 0.72 to 0.74: point men are
   // covered tighter for the speed of a pass since Task 14's real effort; passes were not re-tuned (a passing pass is later work).
-  it('A3: point passes stay in: over 90% kept (was 48%) and at least 72% completed (was 37%), seeds 1-16 pooled', () => { expect(m16().pointPassKeptShare).toBeGreaterThan(0.90); expect(m16().pointPassCompletion).toBeGreaterThanOrEqual(0.72); }, 240_000);
+  // Measure change, owner-approved 2026-12-03 (final re-review C, A3): completion is split by the passer's pressure where
+  // he decided it (measures.ts pointPassOpenCompletion / pointPassLowCompletion). The 0.72 bar is for the pass it was
+  // written for, the point pass by an unpressured passer (pressure under 0.5). The pressured low-to-high pass (a pressured
+  // carrier below the dots; possible since final-review fix 4) is measured apart with a sanity band from measurement.
+  // Measured at d7645d5 on seeds 1-16: all point passes 0.717 (816 of 1,138); unpressured 0.737 (73 of 99, se 0.044:
+  // thin); pressured low-to-high 0.706 (298 of 422, se 0.022), band 0.63 to 0.78 (three standard errors, rounded out).
+  // (The re-review's "about 0.41" was inferred from totals; measured directly it is 0.706. The valuation predicts 0.544
+  // for these passes: final-fix3-report.md.)
+  it('A3: point passes stay in: over 90% kept (was 48%), at least 72% of the unpressured passer\'s completed and the pressured low-to-high pass 0.63 to 0.78, seeds 1-16 pooled', () => {
+    const p = m16(); expect(p.pointPassKeptShare).toBeGreaterThan(0.90);
+    expect(p.pointPassesOpenPerGame * 16).toBeGreaterThan(60); expect(p.pointPassOpenCompletion).toBeGreaterThanOrEqual(0.72);
+    expect(p.pointPassesLowPerGame * 16).toBeGreaterThan(200); expect(p.pointPassLowCompletion).toBeGreaterThanOrEqual(0.63); expect(p.pointPassLowCompletion).toBeLessThanOrEqual(0.78);
+  }, 240_000);
   // Task 7 review, Important 1 (controller ruling): with slow passes no longer immune to interception, completion is to
   // be 0.72 to 0.85 (it read 0.745 on seeds 1-8 and 1-16); pooled over seeds 1-16.
   // After Task 9 the band was lowered to 0.70 by ruling (pokes took the puck off fewer carriers). The Task 9 review fix (a

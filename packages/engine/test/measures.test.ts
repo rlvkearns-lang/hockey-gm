@@ -93,6 +93,28 @@ describe('play measures: definitions', () => {
     expect(c.pointPasses).toBe(1); expect(c.pointPassesKept).toBe(1); expect(c.pointPassesCompleted).toBe(1);
   });
 
+  // Owner-approved 2026-12-03 (final re-review C, A3): point-pass completion split by the passer's pressure where he
+  // decided it (his situation at the end of the tick before the pass).
+  it('a point pass is split by the passer\'s pressure: unpressured (under 0.5) or the pressured low-to-high pass', () => {
+    const pointPass = (puckX: number, checker: boolean): ReturnType<Observer['counters']> => {
+      const st = stateWith({ carrier: 'home', puckX, carrierSlot: 'C' }); const obs = createObserver(gameSetupOf(st));
+      const c = skater(st, 'home', 'C'); c.pos = { x: puckX, y: 2 }; st.puck.pos = { x: puckX, y: 2, z: 0 } as typeof st.puck.pos;
+      for (const s of st.skaters) if (s.side === 'away') { s.pos = { x: -20, y: 0 }; s.onIce = s.slot === 'LD'; }
+      if (checker) skater(st, 'away', 'LD').pos = { x: puckX + 0.8, y: 2.5 };
+      skater(st, 'home', 'LD').pos = { x: 19, y: 10 };
+      feed(obs, st, 1);
+      st.carrierId = null;
+      feed(obs, st, 1, [ev(st, 'pass', { side: 'home', playerId: 'home-C', otherId: 'home-LD', detail: { kind: 'pass', distance: 6, hand: 'forehand' } })]);
+      st.carrierId = 'home-LD';
+      feed(obs, st, 1);
+      return obs.counters();
+    };
+    const open = pointPass(24, false);
+    expect(open.pointPasses).toBe(1); expect(open.pointPassesOpen).toBe(1); expect(open.pointPassesOpenCompleted).toBe(1); expect(open.pointPassesLow).toBe(0);
+    const low = pointPass(24, true);
+    expect(low.pointPasses).toBe(1); expect(low.pointPassesLow).toBe(1); expect(low.pointPassesLowCompleted).toBe(1); expect(low.pointPassesOpen).toBe(0);
+  });
+
   it('a rebound chance is an attempt within 3 s of a save with no stoppage and no defending carrier between', () => {
     const shot = (st: GameState): GameEvent => ev(st, 'release', { side: 'home', playerId: 'home-C', detail: { kind: 'shot', toId: null, vel: { x: 30, y: 0, z: 0 }, shotType: 'wrist' } });
     const save = (st: GameState): GameEvent => ev(st, 'save', { side: 'away', playerId: 'away-G', otherId: 'home-RW', detail: { pose: 'pad', kind: 'rebound', cross: { side: -0.4, height: 0.1 } } });
