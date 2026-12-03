@@ -6,15 +6,16 @@ import { DT } from '../constants';
 import { stopPlay } from '../faceoff';
 import { boardsNormal, distToBoards, FACEOFF_DOTS, resolveBoards, resolveNets, RINK, supportSpot } from '../rink';
 import { crossesNet } from '../lanes';
-import { movementOf } from '../skating';
+import { bodyRadius, movementOf } from '../skating';
+import { dcos, dsin } from '../dmath';
 import { TUNING } from '../tuning';
 import { heldSeconds, watchTurnover } from '../turnovers';
 import { PUCK_RADIUS } from '../util';
 import { engagementOf } from '../engage-state';
-import type { ContestStateOf, GameEvent, GameState, SkaterState } from '../types';
+import type { ContestStateOf, GameEvent, GameState, PlayerDef, SkaterState } from '../types';
 import { dist, hypot2, type Vec2 } from '../vec';
 import {
-  carrierNow, contestEvent, contestRating, enterStage, isFree, onCooldown, puckHeldByContest, setCooldown, skaterById, STAGE_EPS, winProb,
+  carrierNow, contestEvent, contestRating, effective, enterStage, isFree, onCooldown, puckHeldByContest, setCooldown, skaterById, STAGE_EPS, winProb,
   type Contest, type ContestCtx, type ContestResult, type Weights,
 } from './core';
 import type { ContestOutcome } from '../types';
@@ -106,15 +107,26 @@ const other = (i: number): number => 1 - i;
  * (`data.holdsPuck`): it slides on to `spot` over a few ticks (moving at its speed: its velocity says so) and stays there
  * with nobody carrying it until the end; every participant but a shielding carrier is steered by it. The contest's
  * `winnerId` is always the man who won it.
+ *
+ * Final-review fix 1, away from the boards (`data.openIce`): a carrier whose plan is protect, anywhere on the ice, with
+ * an opponent in body contact with him (their radii plus T.openIce.contact) or engaged with him (engagements.ts), starts
+ * the same battle (openIceTrigger). It runs as above where that makes sense without a wall: the same `protect` roll; a
+ * puck knocked loose goes into their feet between the two men (not ahead of the shield, so neither is first in by the
+ * shield alone); there is no `pin` stage (nothing to pin a man against: `arrive` goes straight to `dig`, nobody is
+ * pinned); with neither winning two dig rounds in a row the last round's winner takes it (no `trapped` whistle); the
+ * winner comes away from the loser, and a loose puck squirts any way. Afterwards nobody in it starts another for
+ * T.openIce.cooldownSeconds. Its `battle` events carry `openIce: true`. A carrier who wins the protect roll looks again
+ * at once (his plan's hold is cleared).
  */
 export const boardBattleContest: Contest<'boardBattle'> = {
   kind: KIND,
 
-  gate: (ctx) => puckBattleable(ctx),
+  gate: (ctx) => puckBattleable(ctx) || openIceCarrier(ctx) !== null,
 
   trigger(ctx, s) {
     const state = ctx.state;
-    if (!puckBattleable(ctx) || dist(s.pos, state.puck.pos) > T.triggerRange || onCooldown(state, s.id, KIND)) return null;
+    if (!puckBattleable(ctx)) return openIceTrigger(ctx, s);
+    if (dist(s.pos, state.puck.pos) > T.triggerRange || onCooldown(state, s.id, KIND)) return null;
     const carrier = carrierNow(ctx);
     if (carrier !== null) {
       // A carrier along the boards: the battle is between him and the opponent on him.
@@ -143,7 +155,7 @@ export const boardBattleContest: Contest<'boardBattle'> = {
         a: participants[0]!, b: participants[1]!, carrier: carrierIdx === NONE ? null : participants[carrierIdx]!, stripped: null, first: null,
         pinned: null, digLast: null, supportA: null, supportB: null, winner: null,
       },
-      data: { holdsPuck: false, slide: 0, held: 0, firstSet: false, balance: 0, nextAt: PIN_ROUND, digRounds: 0, clean: false },
+      data: { holdsPuck: false, slide: 0, held: 0, firstSet: false, balance: 0, nextAt: PIN_ROUND, digRounds: 0, clean: false, openIce: distToBoards(p.pos) > T.triggerBoards },
     };
     // Out of an engagement (Task 10): the man who had inside position on the other is the first man in.
     const inside = insideOf(state, c.roles.a, c.roles.b);
@@ -201,6 +213,90 @@ function puckBattleable(ctx: ContestCtx): boolean {
   return ok;
 }
 
+const OPEN_ICE = 'boardBattle.openIce';
+
+/**
+ * Final-review fix 1: the carrier, when the puck could start a battle away from the boards: he carries it, on the ice
+ * (no shot), more than T.triggerBoards from the boards, his plan is protect (he is shielding it) and he is standing
+ * with it (slower than T.openIce.standSpeed: a man skating off with it is ridden, engagements.ts, or checked, not dug
+ * at), he is free and not on the battle's cooldown, and no battle holds the puck. Else null. Worked out once per round
+ * of triggers (`ctx.memo`).
+ */
+function openIceCarrier(ctx: ContestCtx): SkaterState | null {
+  const m = ctx.memo.get(OPEN_ICE) as SkaterState | null | undefined;
+  if (m !== undefined) return m;
+  const state = ctx.state;
+  const p = state.puck, plan = state.carrierPlan;
+  let c: SkaterState | null = null;
+  if (state.carrierId !== null && plan !== null && plan.id === state.carrierId && plan.kind === 'protect' && state.shotInFlight === null
+    && p.z <= 0.1 && distToBoards(p.pos) > T.triggerBoards && !puckHeldByContest(state)) {
+    const k = carrierNow(ctx);
+    if (k !== null && isFree(k) && !onCooldown(state, k.id, KIND) && hypot2(k.vel.x, k.vel.y) < T.openIce.standSpeed) c = k;
+  }
+  ctx.memo.set(OPEN_ICE, c);
+  return c;
+}
+
+/** Opponent `o` is on carrier `c`: free, off the cooldown, and engaged with him or in body contact (T.openIce.contact). */
+function onHim(ctx: ContestCtx, c: SkaterState, o: SkaterState): boolean {
+  const state = ctx.state;
+  if (o.side === c.side || !isFree(o) || onCooldown(state, o.id, KIND)) return false;
+  const e = engagementOf(state, c.id);
+  if (e !== null && (e.a === o.id || e.b === o.id)) return true;
+  const reach = bodyRadius(ctx.defs.get(c.id)!.weightKg) + bodyRadius(ctx.defs.get(o.id)!.weightKg) + T.openIce.contact;
+  return dist(c.pos, o.pos) <= reach;
+}
+
+/**
+ * The battle away from the boards (final-review fix 1): a shielding carrier (openIceCarrier) and an opponent on him
+ * (onHim). Asked for the carrier, it pairs him with the man engaged with him, else the nearest opponent on him.
+ */
+function openIceTrigger(ctx: ContestCtx, s: SkaterState): string[] | null {
+  const c = openIceCarrier(ctx);
+  if (c === null) return null;
+  if (s !== c) return onHim(ctx, c, s) ? [s.id, c.id] : null;
+  const state = ctx.state;
+  let o: SkaterState | null = null, od = Infinity;
+  for (const t of state.skaters) {
+    if (!onHim(ctx, c, t)) continue;
+    const e = engagementOf(state, c.id);
+    const d = e !== null && (e.a === t.id || e.b === t.id) ? -1 : dist(t.pos, c.pos);
+    if (d < od) { od = d; o = t; }
+  }
+  return o ? [c.id, o.id] : null;
+}
+
+/**
+ * Final-review fix 1, for the carrier's valuation (options.ts, protect): the chance carrier `s` keeps the puck through
+ * the open-ice battle that shielding it now would start (an opponent on him as onHim reads it, more than
+ * T.triggerBoards from the boards): he wins the protect roll, or it goes into their feet and he wins the dig's deciding
+ * round, each drawn as the battle draws it (winProb of the same ratings and mass; without the first-man, support,
+ * chemistry and badge edges). Null when no battle would start: then protect is valued as before.
+ */
+export function openIceKeep(state: GameState, defs: Map<string, PlayerDef>, s: SkaterState): number | null {
+  if (distToBoards(state.puck.pos) <= T.triggerBoards || onCooldown(state, s.id, KIND)) return null;
+  const me = defs.get(s.id);
+  if (me === undefined) return null;
+  const e = engagementOf(state, s.id);
+  let o: SkaterState | null = null, od = Infinity;
+  for (const t of state.skaters) {
+    if (t.side === s.side || !isFree(t) || onCooldown(state, t.id, KIND)) continue;
+    const td = defs.get(t.id);
+    if (td === undefined) continue;
+    const engaged = e !== null && (e.a === t.id || e.b === t.id);
+    const d = dist(t.pos, s.pos);
+    if (!engaged && d > bodyRadius(me.weightKg) + bodyRadius(td.weightKg) + T.openIce.contact) continue;
+    const k = engaged ? -1 : d;
+    if (k < od) { od = k; o = t; }
+  }
+  if (o === null) return null;
+  const od2 = defs.get(o.id)!;
+  const mass = (movementOf(me, 1).mass - movementOf(od2, 1).mass) / T.massPerPoint;
+  const pw = winProb(effective(me, s, T.protect) - effective(od2, o, T.strip) + mass + T.protectEdge);
+  const pd = winProb(effective(me, s, T.dig) - effective(od2, o, T.dig));
+  return pw + (1 - pw) * pd;
+}
+
 /** `s` and the nearest free opponent within T.triggerRange of the puck, or null. */
 function nearestOpponent(state: GameState, s: SkaterState): string[] | null {
   let o: SkaterState | null = null, od = T.triggerRange;
@@ -218,13 +314,13 @@ const scratchVel: Vec2 = { x: 0, y: 0 };
  * The puck goes into their feet: nobody carries it, and it slides on to the battle's spot (where it would be in
  * SLIDE_LEAD s, inside the boards) over SLIDE_TICKS ticks, then stays there.
  */
-function intoFeet(c: Battle, ctx: ContestCtx): void {
+function intoFeet(c: Battle, ctx: ContestCtx, at?: Vec2): void {
   const state = ctx.state;
   const p = state.puck;
   state.pendingPass = null;
   state.carrierId = null;
-  c.spot.x = p.pos.x + p.vel.x * SLIDE_LEAD;
-  c.spot.y = p.pos.y + p.vel.y * SLIDE_LEAD;
+  c.spot.x = at !== undefined ? at.x : p.pos.x + p.vel.x * SLIDE_LEAD;
+  c.spot.y = at !== undefined ? at.y : p.pos.y + p.vel.y * SLIDE_LEAD;
   scratchVel.x = 0;
   scratchVel.y = 0;
   resolveBoards(c.spot, scratchVel, PUCK_RADIUS, 0);
@@ -238,6 +334,7 @@ function intoFeet(c: Battle, ctx: ContestCtx): void {
 }
 
 const bladeScratch: Vec2 = { x: 0, y: 0 };
+const feetScratch: Vec2 = { x: 0, y: 0 };
 const zeroVel: Vec2 = { x: 0, y: 0 };
 
 /**
@@ -360,8 +457,10 @@ function protect(c: Battle, ctx: ContestCtx): ContestResult | null {
   const shut = hasBadge(ctx.defs.get(opp.id)!, 'Shutdown') && planOf(state, opp.id).markId === carrier.id ? TUNING.badges.shutdownRating : 0;
   const edge = contestRating(ctx, c, carrier.id, T.protect) - contestRating(ctx, c, opp.id, T.strip) - shut + (mc - mo) / T.massPerPoint + T.protectEdge;
   if (ctx.rng.next() < winProb(edge)) {
-    ctx.emit(contestEvent(state, { type: 'battle', side: carrier.side, playerId: carrier.id, otherId: opp.id, pos: c.spot, detail: { how: 'protect', contestId: c.id, winnerSupportId: null, loserSupportId: null } }));
+    ctx.emit(contestEvent(state, { type: 'battle', side: carrier.side, playerId: carrier.id, otherId: opp.id, pos: c.spot, detail: { how: 'protect', contestId: c.id, winnerSupportId: null, loserSupportId: null, ...openIceTag(c) } }));
     setCooldown(state, opp.id, 'pokeCheck', T.loserPokeCooldown);
+    // He has beaten the check: he looks again at once (a decision point, why 'hold') rather than shielding on by habit.
+    if (state.carrierPlan !== null && state.carrierPlan.id === carrier.id) state.carrierPlan.until = undefined;
     return cooledOff(c, ctx, carrier.id, 'protected');
   }
   c.roles.stripped = carrier.id;
@@ -369,14 +468,23 @@ function protect(c: Battle, ctx: ContestCtx): ContestResult | null {
   c.roles.carrier = null;
   c.freeIds.length = 0;
   c.leader = null;
-  intoFeet(c, ctx);
+  // Along the boards it is knocked in against them; in open ice it is knocked back between the two of them, so neither
+  // is on it first by where the shield had put him (final-review fix 1).
+  if (c.data.openIce) { feetScratch.x = (carrier.pos.x + opp.pos.x) / 2; feetScratch.y = (carrier.pos.y + opp.pos.y) / 2; intoFeet(c, ctx, feetScratch); }
+  else intoFeet(c, ctx);
   enterStage(c, 'arrive');
   return null;
 }
 
+/** `openIce: true` for a battle event of an open-ice battle; nothing for one along the boards (the event's shape is as before). */
+const openIceTag = (c: Battle): { openIce?: true } => (c.data.openIce ? { openIce: true } : {});
+
+/** How long (s) nobody in `c` starts another: T.cooldownSeconds, in open ice T.openIce.cooldownSeconds. */
+const cooldownOf = (c: Battle): number => (c.data.openIce ? T.openIce.cooldownSeconds : T.cooldownSeconds);
+
 /** Ends the battle with the puck left as it is (to `winnerId`, or nobody); nobody in it starts another for a while. */
 function cooledOff(c: Battle, ctx: ContestCtx, winnerId: string | null, outcome: ContestOutcome): ContestResult {
-  for (const id of c.participants) setCooldown(ctx.state, id, KIND, T.cooldownSeconds);
+  for (const id of c.participants) setCooldown(ctx.state, id, KIND, cooldownOf(c));
   return { winnerId, puck: 'unchanged', outcome };
 }
 
@@ -397,6 +505,8 @@ function arrive(c: Battle, ctx: ContestCtx): void {
   }
   c.leader = r.first !== null ? r.first : da < db ? r.a : db < da ? r.b : null;
   if (!over) return;
+  // In open ice there is no wall to pin a man against: they go straight to the sticks (final-review fix 1).
+  if (d.openIce) { d.nextAt = ctx.rng.range(DIG_ROUND[0], DIG_ROUND[1]); enterStage(c, 'dig'); return; }
   d.nextAt = PIN_ROUND;
   enterStage(c, 'pin');
 }
@@ -431,7 +541,8 @@ function dig(c: Battle, ctx: ContestCtx): ContestResult | null {
     if (pinned !== NONE) {
       if (w !== pinned || last === pinned) r.winner = idOf(c, w);
     } else if (last === w) r.winner = idOf(c, w);
-    else if (d.digRounds >= T.digMaxRounds) return trapped(c, ctx);
+    // Away from the boards there is nothing to trap it against: the last round decides it.
+    else if (d.digRounds >= T.digMaxRounds) { if (!d.openIce) return trapped(c, ctx); r.winner = idOf(c, w); }
     r.digLast = idOf(c, w);
     if (r.winner === null) d.nextAt += ctx.rng.range(DIG_ROUND[0], DIG_ROUND[1]);
   }
@@ -487,12 +598,12 @@ function finish(c: Battle, ctx: ContestCtx): ContestResult {
   const clean = toSupport || toWinner;
   ctx.emit(contestEvent(state, {
     type: 'battle', side: winner.side, playerId: winner.id, otherId: loserId, pos: c.spot,
-    detail: { how, contestId: c.id, winnerSupportId: support, loserSupportId: loserSupport },
+    detail: { how, contestId: c.id, winnerSupportId: support, loserSupportId: loserSupport, ...openIceTag(c) },
   }));
   // Won off the man who was carrying it: a turnover, clean (`battle`) or squirting loose (`battleLoose`).
   const stripped = r.stripped === loserId;
   if (stripped) ctx.emit(contestEvent(state, { type: 'turnover', side: winner.side, playerId: winner.id, otherId: loserId, pos: c.spot, detail: { how: clean ? 'battle' : 'battleLoose' } }));
-  for (const id of c.participants) setCooldown(state, id, KIND, T.cooldownSeconds);
+  for (const id of c.participants) setCooldown(state, id, KIND, cooldownOf(c));
   setCooldown(state, loserId, 'pokeCheck', T.loserPokeCooldown);
   if (clean && stripped) watchTurnover(state, winner.side, winner.id, loserId, 'battle', { held: d.held });
   if (toSupport) {
@@ -502,20 +613,38 @@ function finish(c: Battle, ctx: ContestCtx): ContestResult {
     return { winnerId: winner.id, puck: 'loose', outcome: how, puckTo: sup!.id };
   }
   if (toWinner) return { winnerId: winner.id, puck: 'toWinner', outcome: how };
-  // He gets a piece of it, but it squirts along the boards.
+  // He gets a piece of it, but it squirts along the boards (in open ice: any way out of their feet).
   state.lastTouch = { id: winner.id, side: winner.side };
   state.possession = winner.side;
   recordTouch(state, winner.id, winner.side);
-  const n = boardsNormal(c.spot, { x: 0, y: 0 });
-  const dirAlong = ctx.rng.chance(0.5) ? 1 : -1;
-  const v = ctx.rng.range(T.squirtSpeed[0], T.squirtSpeed[1]);
-  state.puck.vel.x = -n.y * dirAlong * v - n.x * 0.5;
-  state.puck.vel.y = n.x * dirAlong * v - n.y * 0.5;
+  if (d.openIce) {
+    const a = ctx.rng.range(0, 2 * Math.PI), v = ctx.rng.range(T.squirtSpeed[0], T.squirtSpeed[1]);
+    state.puck.vel.x = dcos(a) * v;
+    state.puck.vel.y = dsin(a) * v;
+  } else {
+    const n = boardsNormal(c.spot, { x: 0, y: 0 });
+    const dirAlong = ctx.rng.chance(0.5) ? 1 : -1;
+    const v = ctx.rng.range(T.squirtSpeed[0], T.squirtSpeed[1]);
+    state.puck.vel.x = -n.y * dirAlong * v - n.x * 0.5;
+    state.puck.vel.y = n.x * dirAlong * v - n.y * 0.5;
+  }
   blockPickup(state, c.participants.slice());
   return { winnerId: winner.id, puck: 'unchanged', outcome: how, puckTo: null };
 }
 
 const scratchN: Vec2 = { x: 0, y: 0 };
+/**
+ * In open ice the loser stands where the boards would be: `n` (otherwise the boards' outward normal) becomes the unit
+ * vector from the spot toward the loser (before there is one, participant 1), so a clean winner comes away along -n,
+ * away from him.
+ */
+function awayFrom(c: Battle, state: GameState, n: Vec2): void {
+  const r = c.roles;
+  const offId = r.winner !== null ? idOf(c, other(ix(c, r.winner))) : idOf(c, 1);
+  const o = skaterById(state, offId);
+  const dx = o.pos.x - c.spot.x, dy = o.pos.y - c.spot.y, l = hypot2(dx, dy);
+  if (l > 1e-6) { n.x = dx / l; n.y = dy / l; } else { n.x = 1; n.y = 0; }
+}
 
 function setFace(s: SkaterState, x: number, y: number): void {
   if (s.faceTarget) { s.faceTarget.x = x; s.faceTarget.y = y; } else s.faceTarget = { x, y };
@@ -530,9 +659,12 @@ function setFace(s: SkaterState, x: number, y: number): void {
 function steer(c: Battle, ctx: ContestCtx): void {
   const state = ctx.state;
   const d = c.roles;
+  const open = c.data.openIce === true;
   const n = boardsNormal(c.spot, scratchN);
   const toBoards = distToBoards(c.spot);
-  const bx = c.spot.x + n.x * toBoards, by = c.spot.y + n.y * toBoards;
+  // In open ice there is no wall: they face the puck, and a clean winner comes away from the loser (final-review fix 1).
+  const bx = open ? c.spot.x : c.spot.x + n.x * toBoards, by = open ? c.spot.y : c.spot.y + n.y * toBoards;
+  if (open) awayFrom(c, state, n);
   const resolving = c.stage === 'resolve' && c.data.clean && d.winner !== null;
   const passOn = resolving && howOf(c) === 'support';
   for (let i = 0; i < c.participants.length; i++) {

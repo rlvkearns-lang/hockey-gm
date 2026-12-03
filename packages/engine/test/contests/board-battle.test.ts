@@ -163,7 +163,9 @@ describe('board battles', () => {
   it('a full game has plenty of battles', () => {
     // (Task 12 close-out: board battles only: a net-front battle is now decided by one round, so its `battle` events come
     // once a round and are no measure of board battles.)
-    const n = [1, 2, 3, 4, 5, 6, 7, 8].map((seed) => simulateGame(setup(seed)).events.filter((e) => e.type === 'battle' && e.detail.how !== 'netFront').length);
+    // (Final-review fix 1: along the boards, as this always counted; the battles in open ice, `openIce`, are new and are
+    // read by open-ice-battle.test.ts.)
+    const n = [1, 2, 3, 4, 5, 6, 7, 8].map((seed) => simulateGame(setup(seed)).events.filter((e) => e.type === 'battle' && e.detail.how !== 'netFront' && e.detail.openIce !== true).length);
     const mean = n.reduce((a, b) => a + b, 0) / n.length;
     expect(mean).toBeGreaterThan(40); expect(mean).toBeLessThan(270);
   }, 8 * GAME_TIMEOUT);

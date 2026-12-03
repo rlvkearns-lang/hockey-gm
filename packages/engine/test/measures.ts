@@ -16,7 +16,7 @@ import { FACEOFF_MAX_SECONDS } from '../src/faceoff';
 import { movementOf, bodyRadius } from '../src/skating';
 import { RINK } from '../src/rink';
 import { TUNING } from '../src/tuning';
-import { listOptions, readSituation, topKindShare, type Option } from '../src/options';
+import { listOptions, readSituation, shieldingInBattle, topKindShare, type Option } from '../src/options';
 import { BRAIN_INTERVAL_TICKS } from '../src/constants';
 import { bladePos } from '../src/blade';
 import { DT } from '../src/constants';
@@ -562,7 +562,9 @@ export function createObserver(setup: GameSetup): Observer {
     const clear = sit.breakaway;
     // A decision point in normal mode (no situation rule applies), sampled on the brain's cadence: the share of the
     // draw its most likely kind of option gets.
-    if (st.tick % BRAIN_INTERVAL_TICKS === 0 && !sit.breakaway && !sit.oddMan && !sit.behindNet && !sit.pressuredLow) {
+    // (Final-review fix 1: not while he shields it in a battle's protect stage: he makes no decision then, brain.ts, and
+    // protect is all his list holds. Those stages were rare along the boards; in open ice they are common.)
+    if (st.tick % BRAIN_INTERVAL_TICKS === 0 && !sit.breakaway && !sit.oddMan && !sit.behindNet && !sit.pressuredLow && !shieldingInBattle(st, cs)) {
       const me = defs.get(cs.id)!;
       // (Task 11: with his team's tactics, as the brain values them.)
       listOptions(st, me, defs, optionScratch, undefined, setup[cs.side].tactics);

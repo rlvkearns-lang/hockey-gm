@@ -44,6 +44,7 @@ import type { Rng } from './rng';
 import { resolveTactics, entryFactors as entryFactors_, lineHabit as lineHabit_, offenceFactors as offenceFactors_, patienceFactor as patienceFactor_, shade as shade_, type ResolvedTactics } from './tactics';
 import type { CarrierPlan, CarryLane, GameState, PlayerDef, SavePose, Side, SkaterState, Tactics } from './types';
 import { saveOutcomeChances } from './rebounds';
+import { openIceKeep } from './contests/board-battle';
 import type { Vec2 } from './vec';
 // Local bindings of hot imports (a call through an imported binding costs more under the test runner). Never alias
 // in a module on an import cycle: this one is not on one (options imports nothing that imports it).
@@ -726,7 +727,11 @@ export function listOptions(state: GameState, me: PlayerDef, defs: Map<string, P
   // ---- protect ----
   // (Task 8b: on an odd-man rush too. With a man on him he can shield it and wait for help; it was shoot or carry on.)
   if (mode === 'normal' || mode === 'low' || mode === 'odd') {
-    const keep = clamp(O.protect.base - pressure * ((outside ? O.protect.lossOut : O.protect.loss) - O.protect.lossPerPoint * composite(a, PROTECTING)), 0.03, 0.97);
+    let keep = clamp(O.protect.base - pressure * ((outside ? O.protect.lossOut : O.protect.loss) - O.protect.lossPerPoint * composite(a, PROTECTING)), 0.03, 0.97);
+    // (Final-review fix 1: with a man on him in open ice, shielding it starts a battle for it; he keeps it at most as
+    // often as he would come out of that battle with it, contests/board-battle.ts openIceKeep.)
+    const battleKeep = openIceKeep(state, defs, s);
+    if (battleKeep !== null && battleKeep < keep) keep = clamp(battleKeep, 0.03, 0.97);
     // Unpressured, shielding the puck only stands still: it costs O.protect.idle * (1 - pressure).
     const pv = valueOf(keep, here);
     out.push({ kind: 'protect', value: (inZone ? shade(pv, off.hold, T0) : pv) - moveOn - O.protect.idle * (1 - pressure) });

@@ -327,6 +327,13 @@ export type ContestData = {
     digRounds: number;
     /** The winner comes away with it clean (else it squirts loose). */
     clean: boolean;
+    /**
+     * Final-review fix 1: the battle is away from the boards (a carrier shielding the puck in open ice, battled by an
+     * opponent in contact with or engaged with him). No wall: no `pin` stage (`arrive` goes straight to `dig`; nobody is
+     * pinned), the last dig round's winner takes it when neither wins two in a row (no `trapped` whistle), and a winner
+     * comes away from the loser rather than off the boards. Absent or false: an ordinary battle along the boards.
+     */
+    openIce?: boolean;
   };
   /** `inside` (Task 10): the man who had inside position in an engagement the battle took over (+TUNING.engage.insideEdge in its first round), else absent or null. */
   netFront: { rounds: number; outX: number; outY: number; inside?: string | null };
@@ -595,6 +602,8 @@ export type EventDetails = {
     how: 'protect' | 'pinned' | 'stick' | 'support' | 'scramble' | 'netFront'; contestId: number;
     /** Each side's supporting player in a board battle (null: none, or not a board battle). */
     winnerSupportId: string | null; loserSupportId: string | null;
+    /** Final-review fix 1: true for a board battle away from the boards (a shielding carrier battled in open ice; ContestData boardBattle.openIce); absent otherwise. */
+    openIce?: boolean;
   };
   /** Offside against `side`; faceoff at `spot`. */
   offside: { spot: Vec2 };
