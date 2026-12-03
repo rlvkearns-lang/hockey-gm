@@ -3,6 +3,7 @@ import { DT, type GameState, type SkaterState } from '@hockey/engine';
 import { lerpAngle } from '../playback';
 import { createGameScene, seekScene } from '../scene';
 import { sharedPlayback } from '../test/game';
+import { drawnRightShot } from '../rig';
 
 /**
  * Faceoffs line up: through the scene (as the watch page draws them), at the last tick of each of the first 20 faceoff
@@ -28,7 +29,7 @@ describe('faceoff line-up', () => {
       const skipped: string[] = [];
       /** His blade heel in the world, as drawn. */
       const bladeOf = (id: string): { x: number; z: number } => {
-        const v = sc.figure(id)!, p = v.pose!, bz = defs.get(id)!.shoots === 'R' ? -p.blade.z : p.blade.z;
+        const v = sc.figure(id)!, p = v.pose!, bz = drawnRightShot(defs.get(id)!.shoots) ? -p.blade.z : p.blade.z;
         return { x: v.position.x + p.blade.x * Math.cos(v.facing) - bz * Math.sin(v.facing), z: v.position.z + p.blade.x * Math.sin(v.facing) + bz * Math.cos(v.facing) };
       };
       for (const fo of faceoffs) {
@@ -55,7 +56,7 @@ describe('faceoff line-up', () => {
           expect(deg(wrap(v.facing - at)), `${seed} ${fo.tick} centre ${c.id} square to the other`).toBeLessThan(20);
 
           // His blade (the heel, world) by the dot.
-          const p = v.pose!, right = defs.get(c.id)!.shoots === 'R', bz = right ? -p.blade.z : p.blade.z;
+          const p = v.pose!, right = drawnRightShot(defs.get(c.id)!.shoots), bz = right ? -p.blade.z : p.blade.z;
           const bx = v.position.x + p.blade.x * Math.cos(v.facing) - bz * Math.sin(v.facing);
           const by = v.position.z + p.blade.x * Math.sin(v.facing) + bz * Math.cos(v.facing);
           // Two cases where his blade cannot be by the dot at the drop, each checked otherwise and counted exactly:

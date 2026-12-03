@@ -8,6 +8,7 @@ import { armReach, shoulderJoint, type SkaterPose, type Vec3 } from '../pose-mix
 import { createGameScene, PUCK_SCALE, seekScene, type GameScene } from '../scene';
 import { recorded, testSetup } from '../test/game';
 import { buildTimeline, type Timeline } from '../timeline';
+import { drawnRightShot } from '../rig';
 
 /**
  * Poke checks, hits, falls and the body pass, through the real scene and recorded games (seeds 5 and 42). The
@@ -24,7 +25,7 @@ function game(seed: number): Game {
     const all = [...setup.home.players, ...setup.away.players];
     g = {
       rec, tl, setup, pb: createCursor(setup, rec), sc: createGameScene(setup, { timeline: tl }),
-      dims: new Map(all.map((d) => [d.id, bodyDims(d.heightCm, d.weightKg)])), right: new Map(all.map((d) => [d.id, d.shoots === 'R'])),
+      dims: new Map(all.map((d) => [d.id, bodyDims(d.heightCm, d.weightKg)])), right: new Map(all.map((d) => [d.id, drawnRightShot(d.shoots)])),
     };
     games.set(seed, g);
   }

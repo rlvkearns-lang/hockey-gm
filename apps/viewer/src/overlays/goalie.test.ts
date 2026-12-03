@@ -7,6 +7,7 @@ import { createCursor, lerpAngle } from '../playback';
 import { recorded, testSetup } from '../test/game';
 import { buildTimeline, type Timeline } from '../timeline';
 import { reachSlotOf } from './goalie';
+import { drawnCatches } from '../rig';
 import { fitGoalie, goalieKeyRaw } from '../goalie-pose';
 import { seekScene } from '../scene';
 import { d3, game, goalieDims, nearestPart, pathAt, play, pocketFace, PUCK_HALF, releaseOf, saves, stanceHands, world, type View } from '../test/goalie-saves';
@@ -203,7 +204,7 @@ function goalieRun(seed: number, tl: Timeline, id: string, from: number, to: num
   const def = [...setup.home.players, ...setup.away.players].find((p) => p.id === id)!;
   pb.seek(from);
   const st0 = pb.frame().prev, side = st0.goalies.home.id === id ? 'home' : 'away';
-  const s: GoalieSample = { id, side, dims: goalieDims(setup, def.id), pos: { x: 0, y: 0 }, facing: 0, state: st0.goalies[side] };
+  const s: GoalieSample = { id, side, dims: goalieDims(setup, def.id), catches: drawnCatches(def.catches), pos: { x: 0, y: 0 }, facing: 0, state: st0.goalies[side] };
   const ctx: AnimContext = {
     tick: 0, alpha: 0, time: 0, state: st0, skaters: new Map(), goalies: new Map([[id, s]]),
     puck: { engine: { x: 0, y: 0, z: 0 }, drawn: { x: 0, y: 0, z: 0 }, carrierId: null }, contests: [], timeline: tl, rink: RINK, defends: { home: -1, away: 1 },

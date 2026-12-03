@@ -22,16 +22,12 @@ import { lastSinceDrop } from '../timeline';
  * is the path of a puck that reached him without a release (a pass or a loose puck sliding in), read from the engine
  * state on its way.
  *
- * Which hand catches: the engine's goalies catch with their left as the engine reckons sides (its x and y axes with y
- * to the left of +x), and its glove saves are on that side. The viewer draws engine y as world Z, which turns that side
- * into the figure's right (rig.ts: z to his right); so the glove is drawn on the hand the engine's glove saves come
- * to, GOALIE_CATCHES, which the animator passes to the goalie pose.
+ * Which hand catches: each goalie's own (PlayerDef.catches; GoalieSample.catches is that hand in the game's
+ * coordinates, rig.ts drawnCatches), and the engine's glove saves are on it.
  */
 
-/** The hand the viewer's goalies catch with, as the figure is drawn (see above: the engine's left is drawn on his right). */
-export const GOALIE_CATCHES: 'L' | 'R' = 'R';
-/** A body-frame z (to his right) in the left-catching raw frame of the goalie pose. */
-const RAW_Z = GOALIE_CATCHES === 'R' ? -1 : 1;
+/** A body-frame z (to his right) in the left-catching raw frame of the goalie pose: mirrored for a right-catching figure. */
+const rawZ = (s: GoalieSample): 1 | -1 => (s.catches === 'R' ? -1 : 1);
 
 const GRAVITY = 9.81;
 const TICKS = (s: number): number => s / DT;
@@ -132,7 +128,7 @@ function pathAt(p: Path, t: number, out: Vec3): Vec3 {
 /** A world point in his raw (left-catching) body frame, from his place and facing this frame. */
 export function toGoalieRaw(s: GoalieSample, w: Vec3): Vec3 {
   const dx = w.x - s.pos.x, dz = w.z - s.pos.y, c = Math.cos(s.facing), n = Math.sin(s.facing);
-  return { x: dx * c + dz * n, y: w.y, z: RAW_Z * (-dx * n + dz * c) };
+  return { x: dx * c + dz * n, y: w.y, z: rawZ(s) * (-dx * n + dz * c) };
 }
 /** A point of his fitted figure (body frame, as drawn: turned `turn` from the engine facing) in the world. */
 export function goalieWorld(s: GoalieSample, p: Vec3, out: Vec3, turn = 0): Vec3 {

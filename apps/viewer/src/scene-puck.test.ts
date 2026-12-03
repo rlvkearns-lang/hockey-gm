@@ -5,6 +5,7 @@ import type { Playback } from './playback';
 import { createGameScene, seekScene } from './scene';
 import { sharedPlayback } from './test/game';
 import { buildTimeline } from './timeline';
+import { drawnRightShot } from './rig';
 
 /**
  * The drawn puck while play runs (moved here from scene.test.ts so the two files run side by side). Its continuity over
@@ -46,7 +47,7 @@ describe('game scene', () => {
     for (const seed of [5, 42]) {
       const { setup, pb: cursor } = sharedPlayback(seed);
       const sc = createGameScene(setup, { timeline: buildTimeline(cursor.events) });
-      const right = new Map([...setup.home.players, ...setup.away.players].map((d) => [d.id, d.shoots === 'R']));
+      const right = new Map([...setup.home.players, ...setup.away.players].map((d) => [d.id, drawnRightShot(d.shoots)]));
       const rels = cursor.events.filter((e): e is GameEventOf<'release'> => e.type === 'release').slice(0, 60);
       let checked = 0, worst = 0, touches = 0;
       for (const rel of rels) {

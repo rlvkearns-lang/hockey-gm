@@ -9,6 +9,7 @@ import { recorded, testSetup } from '../test/game';
 import { buildTimeline, type Timeline } from '../timeline';
 import { faceoffCrouch } from './faceoff';
 import { SLAP_DISTANCE, STICK_OVERLAYS, stickSlotOf, type StickStyle } from './stick';
+import { drawnRightShot } from '../rig';
 
 /**
  * The stick actions through the real scene and a recorded game: each helper plays the scene (with the game's event
@@ -41,7 +42,7 @@ type Drawn = SkaterPose & { x: number; z: number; facing: number; right: boolean
 function drawnOf(g: Game, id: string): Drawn {
   const f = g.sc.figure(id)!;
   const p = f.pose!;
-  const right = [...g.setup.home.players, ...g.setup.away.players].find((d) => d.id === id)!.shoots === 'R';
+  const right = drawnRightShot([...g.setup.home.players, ...g.setup.away.players].find((d) => d.id === id)!.shoots);
   return {
     ...p, legs: [{ ...p.legs[0], foot: { ...p.legs[0].foot } }, { ...p.legs[1], foot: { ...p.legs[1].foot } }],
     arms: [{ hand: { ...p.arms[0].hand } }, { hand: { ...p.arms[1].hand } }], blade: { ...p.blade },
