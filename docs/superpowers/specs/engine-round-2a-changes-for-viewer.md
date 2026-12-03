@@ -183,7 +183,7 @@ Record (box score): `PlayerLine` and `TeamLine` gain `attempts`, `missedShots`, 
 ## 7. The final review's fix wave
 
 - **Battles for the puck in open ice.** A carrier shielding the puck (`carrierPlan.kind` protect) anywhere on the ice,
-  with an opponent in body contact with him or engaged with him (an `engagement` of kind `ride`), can now be battled
+  with an opponent in body contact with him or engaged with him (an `engagement` of any kind with him in it), can now be battled
   for it. It is a `boardBattle` contest (no new `ContestKind`) with `data.openIce: true`; its `battle` events carry
   `openIce: true`. Its stages: `protect` (0.5 s: he shields it while the other man leans on him; he keeps it, a
   `battle` event with `how: 'protect'`, or it is knocked into their feet between them), then `arrive`, then `dig`
