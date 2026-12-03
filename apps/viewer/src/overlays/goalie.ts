@@ -337,7 +337,8 @@ function fill(plan: ReachPlan, slot: ReachSlot, f: Found, s: GoalieSample, ctx: 
   // save's tick) or a held puck is put on the dot.
   // (From a tick before the contact plane it may be his: a hand drawn out in front of the plane meets it a moment
   // sooner; goalieHeldPuck decides that from the hand as drawn.)
-  if (kind === 'save') plan.hold = now >= tc - 1 && (plan.freeze ? holding || now < T : now < Math.max(T, tc + REB_LEAVE));
+  // (A stop is reached for, but the puck stays the engine's: it is no save, and the engine keeps it at his goal line.)
+  if (kind === 'save' && e.type === 'save') plan.hold = now >= tc - 1 && (plan.freeze ? holding || now < T : now < Math.max(T, tc + REB_LEAVE));
   plan.active = plan.w > 1e-4 || plan.hold;
 }
 
