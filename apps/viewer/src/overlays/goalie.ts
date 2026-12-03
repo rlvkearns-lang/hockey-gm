@@ -215,10 +215,10 @@ function readPath(plan: ReachPlan, memo: ReachSlot['memo'], ctx: AnimContext, f:
     const r = shooter ? ctx.timeline.last('release', f.rel, 0, shooter) : undefined;
     if (r && r.detail.kind === 'shot') {
       p.t0 = f.rel - 1; p.px = r.pos.x; p.py = 0; p.pz = r.pos.y; p.vx = r.detail.vel.x; p.vy = r.detail.vel.z; p.vz = r.detail.vel.y; p.grav = true;
-      // A shot that reached him runs straight from the release to where the engine's `shot` event has it crossing his
-      // plane (else to the save's or the goal's place; the same line as the release velocity's).
+      // A shot that reached him runs straight from the release to where it crossed his plane: the save's place (the
+      // engine puts a save there), or for a goal the engine's `shot` event's (the goal's own place is on the goal line).
       if (e.type === 'save' || e.type === 'goal') {
-        const at = shotOf(ctx.timeline, e, e.type === 'save' ? e.playerId! : e.otherId!)?.pos ?? e.pos;
+        const at = e.type === 'save' ? e.pos : shotOf(ctx.timeline, e, e.otherId!)?.pos ?? e.pos;
         const dx = at.x - r.pos.x, dz = at.y - r.pos.y, l = Math.hypot(dx, dz), v = Math.hypot(p.vx, p.vz);
         if (l > 1e-6) { p.vx = (dx / l) * v; p.vz = (dz / l) * v; }
       }

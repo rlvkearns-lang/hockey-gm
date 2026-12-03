@@ -197,7 +197,9 @@ describe('goalie saves', () => {
         const a = goalieRun(seed, tl, id, from, to);
         const part = a.find((f) => f.end === goal.tick && f.locked)?.part;
         expect(part, `seed ${seed} goal ${goal.tick}: the reach locked a part`).toBeDefined();
-        const save = { ...goal, type: 'save', playerId: id, otherId: goal.playerId, detail: { pose: part } } as unknown as GameEvent;
+        // (At the place the engine would put the save: where the shot crossed his plane, its `shot` event's.)
+        const shot = tl.last('shot', goal.tick, 4, id, 'other');
+        const save = { ...goal, type: 'save', playerId: id, otherId: goal.playerId, pos: shot?.pos ?? goal.pos, detail: { pose: part } } as unknown as GameEvent;
         const b = goalieRun(seed, buildTimeline(rec.events.map((e) => (e === goal ? save : e))), id, from, to);
         const arrival = b.find((f) => f.end === goal.tick && f.locked)!.tc;
         let reaching = false;

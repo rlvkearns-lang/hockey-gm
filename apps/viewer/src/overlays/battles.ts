@@ -226,8 +226,9 @@ function targets(sl: BattleRec, me: string, ctx: AnimContext, t: Stances): Stanc
           if (s === 'resolve') { t.win = sl.winner === me ? 1 : 0; t.lose = sl.winner !== null && sl.winner !== me ? 1 : 0; }
         }
       }
-    } else if (since < HOLD_RESULT && sl.how !== '') {
-      // The result as a beat a viewer can read, held about a second (see winPose, losePose, awayPose).
+    } else if (since < HOLD_RESULT && sl.how !== '' && ctx.state.phase === 'live') {
+      // The result as a beat a viewer can read, held about a second (see winPose, losePose, awayPose); not once play
+      // has stopped (a goal straight off it: the celebration takes over).
       const how = sl.how, main = me === sl.a || me === sl.b;
       if (how === 'support') {
         // The supporter who took it goes with it; the two men are still tangled up a moment.
