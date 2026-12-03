@@ -38,7 +38,11 @@ export type GoalieGait = {
  * out; without it the pad goes to the side he is moving. `speed` is accepted but not used yet: gliding straight in or
  * out of his crease keeps the pads planted.
  */
-export type GoalieInput = { pose: GoaliePose; poseT: number; lateral: number; speed: number; side?: number };
+export type GoalieInput = {
+  pose: GoaliePose; poseT: number; lateral: number; speed: number; side?: number;
+  /** Seconds of display time since the engine's pose began (poseT and the frame's part of a tick): a change of pose is shown this far along, whatever the frame rate. */
+  since?: number;
+};
 
 /** `up` is the skate's up axis (sole to ankle), `toe` its forward hint, `padFace` the way the leg pad's front faces. */
 export type GoalieLegPose = { hip: Vec3; knee: Vec3; ankle: Vec3; foot: Vec3; up: Vec3; toe: Vec3; padFace: Vec3 };
@@ -165,7 +169,7 @@ export function stepGoalie(g: GoalieGait, s: GoalieInput, dt: number): GoalieGai
   let from: GoaliePose = g.pose, best = -1;
   const fromMix: Partial<Record<GoaliePose, number>> = {};
   for (const [p, w] of shown) { fromMix[p] = w; if (w > best) { best = w; from = p; } }
-  return { pose: want, t: Math.min(1, h / fadeTime(want)), from, fromMix, shuffle, lat, side };
+  return { pose: want, t: Math.min(1, (s.since !== undefined && Number.isFinite(s.since) ? Math.max(0, s.since) : h) / fadeTime(want)), from, fromMix, shuffle, lat, side };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
