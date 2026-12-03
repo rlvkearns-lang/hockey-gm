@@ -12,7 +12,7 @@ has four new values (`tip`, `stop`, `engagement`, `outOfPlay`): an exhaustive `R
 code would need them (there is none today, which is why the typecheck passes). The viewer's typecheck passes against
 this engine today. Its picture tests and sample-dependent numbers do not: play is different in every game.
 
-Updated after the final review's fix wave (section 7).
+Updated after the final review's fix wave (section 7: battles for the puck in open ice; the low-to-high pass).
 
 ## 1. Left and right: the viewer must flip its mapping
 
@@ -144,6 +144,7 @@ Record (box score): `PlayerLine` and `TeamLine` gain `attempts`, `missedShots`, 
   along the ice). `styleOf`'s secondary style (and so the label) is anchored on the habits a player was built with and
   changes only past a margin: some generated players read a different or no secondary. Races for a puck lying inside a
   net frame run out instead of handing it over (no 1.5 m puck jump there).
+- Pressured low, a carrier can now pass up to the point or the high slot (section 7); before the fix wave he never did.
 - Generated rosters are different from before in every game (styles, badges, catching hand, tactics), so every
   sample-dependent number and picture hash changes.
 
@@ -192,3 +193,6 @@ Record (box score): `PlayerLine` and `TeamLine` gain `attempts`, `missedShots`, 
   Supporting players join as along the boards (`winnerSupportId`, `loserSupportId`). A viewer's battle overlay must not
   assume a wall: read `data.openIce`. Expect about 240 open-ice battles a game (seeds 1-8), so a few hundred `battle` events (most `protect`).
   The defender who takes a shielding carrier now plays on his body rather than 1.2 m off him.
+- **The low-to-high pass.** Pressured below the dots, the carrier may pass up to the point or the high slot (it was
+  never offered): a poorer choice under pressure, so less often than unpressured, and less often still when the point
+  man is covered.

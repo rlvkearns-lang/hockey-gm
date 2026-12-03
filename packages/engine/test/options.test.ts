@@ -63,10 +63,24 @@ describe('the carrier values his options', () => {
     const ds = decisions(st, def({}), 2000); expect(ds.some((d) => d.kind === 'pass' && d.toId === 'home-LW')).toBe(true);
     for (const d of ds) if (d.kind === 'pass') expect(d.toId).toBe('home-LW');
   });
-  it('under pressure down low he protects, cycles or shoots: never a throw to the point', () => {
-    const st = stateWith({ carrier: 'home', puckX: 24, puckY: 10, carrierSlot: 'LW' }); place(st, 'away:LD', 24.4, 9.2); place(st, 'home:LD', 9.1, 8.5); place(st, 'home:RD', 9.1, -4);
-    expect(readSituation(st, skater(st, 'home', 'LW')).pressuredLow).toBe(true);
-    for (const d of decisions(st, def({}), 2000)) { expect(['protect', 'rim', 'shoot', 'pass', 'carry']).toContain(d.kind); if (d.kind === 'pass') expect(['home-LD', 'home-RD']).not.toContain(d.toId); }
+  // Final review, Important 4: the low-to-high pass is hockey's standard answer to pressure low. It stays on his list at its
+  // honest value (the lane, the pressure on his release, the receiver's situation): a poorer choice under pressure, not none.
+  it('under pressure down low he may pass to the point: a clear but minor share (5% to 30%), more often to an open point man than a covered one', () => {
+    // (He faces up the wall, toward his point man, as a carrier turning out of the corner does: facing the goal line the
+    // point is behind his back, out of a blind pass's range.)
+    const low = (): GameState => {
+      const st = stateWith({ carrier: 'home', puckX: 24, puckY: 10, carrierSlot: 'LW' }); place(st, 'away:LD', 24.4, 9.2); place(st, 'home:LD', 9.1, 8.5); place(st, 'home:RD', 9.1, -4);
+      skater(st, 'home', 'LW').facing = Math.PI;
+      return st;
+    };
+    const toPoint = (st: GameState): number => decisions(st, def({}), 2000).filter((d) => d.kind === 'pass' && ['home-LD', 'home-RD'].includes(d.toId)).length / 2000;
+    const open = low();
+    expect(readSituation(open, skater(open, 'home', 'LW')).pressuredLow).toBe(true);
+    for (const d of decisions(open, def({}), 2000)) expect(['protect', 'rim', 'shoot', 'pass', 'carry']).toContain(d.kind);
+    const covered = low(); place(covered, 'away:LW', 10.6, 7.6); place(covered, 'away:RW', 10.6, -3.4);
+    const o = toPoint(open), c = toPoint(covered);
+    expect(o).toBeGreaterThanOrEqual(0.05); expect(o).toBeLessThanOrEqual(0.30);
+    expect(c).toBeLessThan(o);
   });
   it('behind the net he holds it, passes out front or wraps: all three happen, and he is not sent straight back out', () => {
     const st = stateWith({ carrier: 'home', puckX: 28.9, puckY: 1, carrierSlot: 'C' }); place(st, 'home:LW', 22, 1); place(st, 'away:LD', 26, 0.5);

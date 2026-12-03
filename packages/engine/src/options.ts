@@ -11,7 +11,7 @@
  *
  * The situation removes options, it never picks one: on a breakaway (a clear path to the net) he shoots, goes at the
  * net or passes only to a teammate level or ahead who is better placed; on an odd-man rush he passes only across or
- * ahead; pressured below the dots he protects, cycles (rims) or shoots and never throws it to the point; behind the
+ * ahead; pressured below the dots he protects, cycles (rims), shoots or (less often: its value is lower) passes up to the point; behind the
  * net he holds it there, passes out front or wraps it round. And never an option that puts his own team offside.
  *
  * Task 8b. Patience (TUNING.patience, patienceOf): in the zone he attacks the puck is worth at least his patience times
@@ -138,7 +138,7 @@ function endKeep(accuracy: number, d: number): number {
 const DEKE_ACROSS = 1.5;
 /** A pass on a rush goes only to a teammate no more than this far (m) behind him. */
 const LEVEL = 1;
-/** Pressured low, no pass to anyone above this rx. */
+/** A defenceman above this rx counts as a point man (isPoint). */
 const LOW_PASS_MIN_RX = 15;
 /** From behind the net, passes go out front: to a teammate below this rx. */
 const OUT_FRONT_MIN_RX = 15;
@@ -524,7 +524,9 @@ export function listOptions(state: GameState, me: PlayerDef, defs: Map<string, P
     }
     if (mode === 'break' && (mrx < srx - LEVEL || threat(mrx, mly) <= threat(rx, ly))) continue;
     if (mode === 'odd' && mrx < srx - LEVEL) continue;
-    if (mode === 'low' && (mrx <= DOTS || mrx < LOW_PASS_MIN_RX || isPoint(state, m))) continue;
+    // Pressured low (final review, Important 4): the pass up to the point or the high slot stays on his list at its honest
+    // value (the lane, the pressure on his release, the receiver's situation, all below): a poorer choice under pressure,
+    // not none. (It was removed: hockey's standard answer to pressure low.)
     if (mode === 'behind' && (mrx < OUT_FRONT_MIN_RX || mrx > GOAL)) continue;
     // Behind his back: seen only with good vision.
     if ((dx * fc + dy * fs) / (l || 1) < BEHIND_COS && a.vision < BEHIND_VISION) continue;
