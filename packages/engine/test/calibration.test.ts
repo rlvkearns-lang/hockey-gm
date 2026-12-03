@@ -113,9 +113,13 @@ describe('calibration', () => {
   it('faceoff shares stay believable game to game: at most 10% of games outside 35% to 65%', () => {
     expect(summarise(even()).faceoffShareOutside).toBeLessThanOrEqual(0.10);
   }, GAMES_TIMEOUT);
-  it('no freak scores: nothing like 15 goals in a game, and few 0-0 games', () => {
-    const totals = even300().map((r) => r.score.home + r.score.away);
-    expect(Math.max(...totals)).toBeLessThan(15);
+  // The Task 14b ruling (progress.md), written in with the owner's approval 2026-12-03 (final re-review C, slow 4): no game
+  // over 17 goals (both teams) in the 1,000-game set (was under 15 in the first 300: the tail of 1,000 games is longer, and
+  // NHL games of 15 or more goals do happen rarely). Measured at d7645d5: largest 16 in 1,000 (next 14, 14, 14), 12 in the
+  // first 300; none over 17.
+  it('no freak scores: no game over 17 goals in the 1,000, and few 0-0 games', () => {
+    const totals = even().map((r) => r.score.home + r.score.away);
+    expect(Math.max(...totals)).toBeLessThanOrEqual(17);
     // Task 14b (section 4): the count in 300 games has a standard error of about 2 (read 4 to 7 in the first 300 across
     // this task's tunings, 4.5 to 5.7 per 300 over the 1,000); left on the first 300, reported as not robust.
     expect(even300().filter((r) => r.score.home === 0 && r.score.away === 0).length).toBeLessThanOrEqual(5);
