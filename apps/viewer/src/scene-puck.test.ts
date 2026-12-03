@@ -48,7 +48,7 @@ describe('game scene', () => {
       const { setup, pb: cursor } = sharedPlayback(seed);
       const sc = createGameScene(setup, { timeline: buildTimeline(cursor.events) });
       const right = new Map([...setup.home.players, ...setup.away.players].map((d) => [d.id, drawnRightShot(d.shoots)]));
-      const rels = cursor.events.filter((e): e is GameEventOf<'release'> => e.type === 'release').slice(0, 60);
+      const rels = cursor.events.filter((e): e is GameEventOf<'release'> => e.type === 'release').slice(0, 90);
       let checked = 0, worst = 0, touches = 0;
       for (const rel of rels) {
         // A one-touch redirect: the engine handed him the puck in the tick before he let it go, up to two metres short
@@ -72,8 +72,10 @@ describe('game scene', () => {
         checked++;
       }
       sc.dispose();
-      expect(checked).toBeGreaterThan(50);
-      expect(touches).toBeLessThan(5);
+      // (Engine round 2 plays the puck on quickly far more often: a man who wins a battle, picks off a pass or takes a
+      // puck in a scramble moves it on the next tick, about a third of releases. Ninety releases leave over 40 checked.)
+      expect(checked).toBeGreaterThan(40);
+      expect(touches).toBeLessThan(rels.length / 2);
       expect(worst).toBeLessThan(0.25);
     }
   });
