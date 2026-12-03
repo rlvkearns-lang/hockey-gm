@@ -5,6 +5,7 @@ import { createGameScene } from './scene';
 import { isCut, probeOf } from './cuts';
 import { sharedPlayback } from './test/game';
 import { buildTimeline, lastSinceDrop } from './timeline';
+import { SAVE_AFTER } from './test/truth';
 
 /** The drawn puck's continuity while play runs (npm run test:picture; moved from scene-puck.test.ts). */
 describe('game scene', () => {
@@ -35,7 +36,13 @@ describe('game scene', () => {
       // (Except in the stopped play after a goal, before the next faceoff, where the puck is drawn eased into the net: a
       // ruled exception, Task 6 fix round 1, tested in puck-marker.test.ts.)
       const afterGoal = f.prev.phase === 'stopped' && tl !== null && lastSinceDrop(tl, 'goal', f.prev.tick) !== undefined;
-      if (f.prev.carrierId === null && f.next.carrierId === null && !afterGoal) {
+      // (Nor while a goalie stops it: from his plane until it rejoins the engine's puck, the ruled fifth exception,
+      // measured in truth.ts. The round-2 engine puts a save into these two minutes, at 1827.)
+      const now = f.tick + f.alpha;
+      // (Or, play stopped on a goalie's freeze, the puck held in his glove until the faceoff setup puts it on the dot,
+      // goalie.ts goalieHeldPuck: the round-2 engine's held save at 2250.)
+      const saving = tl !== null && (tl.last('save', Math.floor(now) + 3, 3 + SAVE_AFTER + 1) !== undefined || (f.prev.phase === 'stopped' && lastSinceDrop(tl, 'freeze', f.prev.tick) !== undefined));
+      if (f.prev.carrierId === null && f.next.carrierId === null && !afterGoal && !saving) {
         // Across a tick the engine cuts in (the puck put on the dot) the engine's puck is its earlier place all tick.
         const k = isCut(probeOf(f.prev), f.next) ? 0 : f.alpha;
         const ex = f.prev.puck.pos.x + (f.next.puck.pos.x - f.prev.puck.pos.x) * k;
