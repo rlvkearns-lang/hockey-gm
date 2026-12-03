@@ -143,11 +143,12 @@ export function contactCollector(): Collector<ContactStats> {
           if (ra + rb - Math.hypot(b.pos.x - a.pos.x, b.pos.y - a.pos.y) > 0 || drawn < ra + rb + 0.05) { lastContact.set(a.id, f.i); lastContact.set(b.id, f.i); }
         }
       }
-      // Contact from the engine: in a contest, or down.
+      // Contact from the engine: in a contest, down, or engaged with a man (the engagement draws the two together).
       for (const sk of f.skaters) {
         const st = sk.sample.state;
         if (st.contestId !== null || st.downT > 0) lastContact.set(sk.id, f.i);
       }
+      for (const e of ctx.state.engagements ?? []) { lastContact.set(e.a, f.i); lastContact.set(e.b, f.i); }
       for (const b of bodies) {
         const was = lastOffset.get(b.id);
         if (!b.onIce) { lastOffset.delete(b.id); continue; }
