@@ -938,6 +938,14 @@ export const TUNING = deepFreeze({
     through: 1.5, driveSeconds: 0.2, driveForce: 1.5,
     /** A finished check whose impulse is at least this (kg m/s) is a hit. `degree` on its event: knockdown if the man fell, stagger from this balance lost, else bump. */
     hitImpulse: 220, staggerFrom: 0.35,
+    /**
+     * Fix round 1 (controller ruling 2): a finished check delivers more than two men bumping. The balance the man hit
+     * loses (physical, before the draw) is times 1 + deliver * clamp01(checker rating / 100) * c / (c + deliverSpeed), c
+     * the checker's own speed into him (m/s) (contact.ts deliveryOf). commit: rating points off the checker's rating in
+     * the contact chance (committed to driving through, he is not set to ride it out). Continuous; no draw. Fitted to
+     * check.test.ts (lands 65-90% / 10-45%, put down under 12% / over 50%) and play.test.ts (knockdown share, bins).
+     */
+    deliver: 2.5, deliverSpeed: 3, commit: 60,
   },
 
   /** Board battles (contests/board-battle.ts). */

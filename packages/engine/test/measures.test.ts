@@ -380,12 +380,12 @@ describe('flow, contact and cherry-picking measures: definitions (contact and fl
     const k = st.carrierId!, o = 'away-C';
     const am = (bal: number, dvx: number) => ({ dvx, dvy: 0, turn: 0, bal, wind: 0, grip: 0 }), front = { front: 1, side: 0, back: 0, stickSide: false };
     const rec = (impulse: number, balK: number, balO: number) => ({
-      a: k, b: o, driver: o, check: true, n: { x: 1, y: 0 }, point: { x: 0, y: 0 }, closing: 6, impulse, boards: 10, margin: 0,
+      a: k, b: o, driver: o, check: true, checker: o, n: { x: 1, y: 0 }, point: { x: 0, y: 0 }, closing: 6, impulse, boards: 10, margin: 0,
       landA: front, landB: front, amountsA: am(balK, -2.2), amountsB: am(balO, 1), fellA: false, fellB: false, puckLoose: false,
     });
     // Both men still, so each brought half the closing speed (their velocity now less the knock).
     for (const s of st.skaters) s.vel = { x: 0, y: 0 };
-    skater(st, 'home', st.skaters.find((x) => x.id === k)!.slot!).vel = { x: -2.2, y: 0 }; skater(st, 'away', 'C').vel = { x: 1, y: 0 };
+    st.skaters.find((x) => x.id === k)!.vel = { x: -2.2, y: 0 }; skater(st, 'away', 'C').vel = { x: 1, y: 0 };
     feed(obs, st, 1, [ev(st, 'hit', { side: 'away', playerId: o, otherId: k, detail: { result: 'landed', contestId: -1, degree: 'stagger', contact: rec(400, 0.45, 0.1) } }), ev(st, 'contact', { side: 'away', playerId: o, otherId: k, detail: rec(400, 0.45, 0.1) })]);
     let c = obs.counters();
     expect(c.hits).toBe(1); expect(c.balBin4).toBe(1); expect(c.knockBin4).toBe(1); expect(c.contactsMarked).toBe(1); expect(c.checksFinished).toBe(1);
@@ -460,7 +460,7 @@ describe('flow, contact and cherry-picking measures: definitions (contact and fl
     for (const s of st.skaters) if (s.side === 'away') s.pos = { x: -20, y: s.pos.y };
     const k = st.carrierId!;
     const zero = { dvx: 0, dvy: 0, turn: 0, bal: 0, wind: 0, grip: 0 }, land = { front: 1, side: 0, back: 0, stickSide: false };
-    st.contacts = [{ a: k, b: 'away-C', driver: null, check: false, n: { x: 1, y: 0 }, point: { x: 0, y: 0 }, closing: 2, impulse: 300, boards: 10, margin: 0,
+    st.contacts = [{ a: k, b: 'away-C', driver: null, check: false, checker: null, n: { x: 1, y: 0 }, point: { x: 0, y: 0 }, closing: 2, impulse: 300, boards: 10, margin: 0,
       landA: land, landB: land, amountsA: { ...zero, bal: 0.05 }, amountsB: { ...zero }, fellA: false, fellB: false, puckLoose: false,
       sinceTick: 0, lastTick: 0, u: 0.5, p: 0.5, push: 0, pushA: 0, pushB: 0 }];
     for (let i = 0; i < 3; i++) { st.contacts[0]!.lastTick = st.tick + 1; feed(obs, st, 1); }
@@ -475,7 +475,7 @@ describe('flow, contact and cherry-picking measures: definitions (contact and fl
     for (const s of st.skaters) if (s.side === 'away') s.pos = { x: -20, y: s.pos.y };
     const k = st.carrierId!, mate = st.skaters.find((s) => s.side === 'home' && s.id !== k && !s.id.includes('G'))!.id;
     const zero = { dvx: 0, dvy: 0, turn: 0, bal: 0, wind: 0, grip: 0 }, land = { front: 1, side: 0, back: 0, stickSide: false };
-    const contact = (b: string, amountsA: typeof zero) => ({ a: k, b, driver: null, check: false, n: { x: 1, y: 0 }, point: { x: 0, y: 0 }, closing: 2, impulse: 300, boards: 10, margin: 0,
+    const contact = (b: string, amountsA: typeof zero) => ({ a: k, b, driver: null, check: false, checker: null, n: { x: 1, y: 0 }, point: { x: 0, y: 0 }, closing: 2, impulse: 300, boards: 10, margin: 0,
       landA: land, landB: land, amountsA, amountsB: { ...zero, dvx: 1 }, fellA: false, fellB: false, puckLoose: false,
       sinceTick: 0, lastTick: 0, u: 0.5, p: 0.5, push: 0, pushA: 0, pushB: 0 });
     st.contacts = [contact(mate, { ...zero, bal: 0.2 }), contact('away-C', { ...zero, dvx: -1 })];

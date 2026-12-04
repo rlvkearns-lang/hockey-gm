@@ -326,7 +326,7 @@ function fillMissing(state: GameState): void {
   s.bodies ??= state.skaters.map(() => initialBody());
   s.contacts ??= [];
   // (Task 7: each man's push in a contact.)
-  for (const c of s.contacts) { c.pushA ??= 0; c.pushB ??= 0; }
+  for (const c of s.contacts) { c.pushA ??= 0; c.pushB ??= 0; c.checker ??= c.check ? c.driver : null; }
   s.checks ??= [];
   s.strip ??= null;
 }

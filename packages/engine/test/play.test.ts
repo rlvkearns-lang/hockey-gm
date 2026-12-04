@@ -452,9 +452,9 @@ describe('contact: hits are intent plus the contact (Task 8)', () => {
     expect(m16().balBinsFilled).toBeGreaterThanOrEqual(7); expect(m16().balMaxBinShare).toBeLessThanOrEqual(0.35);
     expect(m16().knockBinsFilled).toBeGreaterThanOrEqual(7); expect(m16().knockMaxBinShare).toBeLessThanOrEqual(0.35);
   }, 240_000);
-  it('contact: the puck is not decided by a pick: by thirds of impulse the share of carriers who lose it rises, the lowest at least 3%, the highest at most 90% (seeds 1-16)', () => {
+  it('contact: the puck is not decided by a pick: by thirds of impulse the share of carriers who lose it rises, the lowest above 0 (floor ruled by the controller: above zero), the highest at most 90% (seeds 1-16)', () => {
     const [lo, mid, hi] = m16().puckLossByImpulse;
-    expect(lo).toBeGreaterThanOrEqual(0.03); expect(mid).toBeGreaterThan(lo); expect(hi).toBeGreaterThan(mid); expect(hi).toBeLessThanOrEqual(0.90);
+    expect(lo).toBeGreaterThan(0); expect(mid).toBeGreaterThan(lo); expect(hi).toBeGreaterThan(mid); expect(hi).toBeLessThanOrEqual(0.90);
   }, 240_000);
   it('contact: the stronger man wins 60% to 75% of comparable contacts (seeds 1-16, at least 150 of them)', () => {
     expect(counters16().comparable).toBeGreaterThanOrEqual(150); expect(m16().strongerWinsShare).toBeGreaterThanOrEqual(0.60); expect(m16().strongerWinsShare).toBeLessThanOrEqual(0.75);

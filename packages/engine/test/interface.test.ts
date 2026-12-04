@@ -65,7 +65,7 @@ describe('the interface a viewer builds on', () => {
     st.checks.push({ hitterId: b, targetId: a, sinceTick: st.tick });
     const am = { dvx: 0, dvy: 0, turn: 0, bal: 0, wind: 0, grip: 0 }, land = { front: 1, side: 0, back: 0, stickSide: false };
     st.contacts.push({
-      a, b, driver: null, check: false, n: { x: 1, y: 0 }, point: { x: 0, y: 0 }, closing: 1, impulse: 1, boards: 5, margin: 0,
+      a, b, driver: null, check: false, checker: null, n: { x: 1, y: 0 }, point: { x: 0, y: 0 }, closing: 1, impulse: 1, boards: 5, margin: 0,
       landA: land, landB: land, amountsA: am, amountsB: am, fellA: false, fellB: false, puckLoose: false,
       sinceTick: st.tick, lastTick: st.tick, u: 0.5, p: 0.5, push: 0, pushA: 0, pushB: 0,
     });
@@ -109,7 +109,7 @@ describe('the interface a viewer builds on', () => {
       // (Task 8: the hit is no contest; its kind and stages stay in the types, unused.)
       for (const k of Object.keys(STAGES)) expect([...seen.kinds].some((x) => x.startsWith(`${k}:`))).toBe(k !== 'hit');
     }, GAME_TIMEOUT);
-    it('every hit carries its old fields, filled from the contact it was: result, degree for a landed hit only, contestId -1, and the contact (Task 8)', () => {
+    it('every hit carries its old fields, filled from the contact it was: result, degree for a landed hit only, contestId -1, and the contact, its checker the hitter whoever drove (Task 8, fix round 1)', () => {
       const hits = result().events.filter((e): e is GameEvent & { type: 'hit' } => e.type === 'hit');
       expect(hits.length).toBeGreaterThan(10);
       for (const e of hits) {
@@ -117,7 +117,7 @@ describe('the interface a viewer builds on', () => {
         expect(e.detail.degree === null).toBe(e.detail.result !== 'landed');
         expect(e.detail.contestId).toBe(-1);
         const c = e.detail.contact!;
-        expect(c.check).toBe(true); expect(c.driver).toBe(e.playerId); expect([c.a, c.b].sort()).toEqual([e.playerId, e.otherId].sort());
+        expect(c.check).toBe(true); expect(c.checker).toBe(e.playerId); expect([c.a, c.b].sort()).toEqual([e.playerId, e.otherId].sort());
         expect(c.impulse).toBeGreaterThanOrEqual(TUNING.check.hitImpulse); expect(e.pos).toEqual(c.point);
       }
     }, GAME_TIMEOUT);

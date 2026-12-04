@@ -86,7 +86,22 @@ export function shieldOf(s: SkaterState, d: PlayerDef, ox: number, oy: number): 
 /** His rating in a contact: the checker's when finishing a check (a Big Hitter's higher), else the stander's. */
 function ratingOf(d: PlayerDef, s: SkaterState, checking: boolean): number {
   if (!checking) return effective(d, s, C.stander);
+  return checkerRating(d, s) - TUNING.check.commit;
+}
+
+/** A man finishing a check: his checker rating (a Big Hitter's higher). */
+function checkerRating(d: PlayerDef, s: SkaterState): number {
   return effective(d, s, C.checker) + (hasBadge(d, 'Big Hitter') ? TUNING.badges.bigHitterRating : 0);
+}
+
+/**
+ * Fix round 1 (controller ruling 2): how much more than a bump `d`, finishing a check at `c` m/s of his own into the man,
+ * delivers: the man's balance lost is times 1 + this, TUNING.check.deliver * clamp01(his checker rating / 100) *
+ * c / (c + deliverSpeed). Continuous in his attributes and his speed; no draw.
+ */
+export function deliveryOf(d: PlayerDef, s: SkaterState, c: number): number {
+  const T = TUNING.check;
+  return T.deliver * clamp01(checkerRating(d, s) / 100) * (c / (c + T.deliverSpeed));
 }
 
 /** a's chance to come off better: winProb of the edge above. `ca`, `cb`: each man's own speed toward the other (m/s, 0 or more). */
@@ -174,6 +189,9 @@ export function rawContact(
   const brushA = Math.max(mates, C.brush * out.braceA), brushB = Math.max(mates, C.brush * out.braceB);
   out.turnMaxA = amountsOf(J, a, sa, ma, la, out.braceA, carrierA, -nx, -ny, (-C.glance * slide) / ma.radius, brushA, mates, ba.legs === 'down', out.a);
   out.turnMaxB = amountsOf(J, b, sb, mb, lb, out.braceB, carrierB, nx, ny, (-C.glance * slide) / mb.radius, brushB, mates, bb.legs === 'down', out.b);
+  // Fix round 1 (controller ruling 2): a man finishing a check delivers more than a bump (deliveryOf).
+  if (checkingA) out.b.bal *= 1 + deliveryOf(a, sa, Math.max(0, sa.vel.x * nx + sa.vel.y * ny));
+  if (checkingB) out.a.bal *= 1 + deliveryOf(b, sb, Math.max(0, -(sb.vel.x * nx + sb.vel.y * ny)));
   return out;
 }
 
@@ -324,7 +342,7 @@ export function resolveOnset(ctx: ContactCtx, sa: SkaterState, sb: SkaterState, 
   if (c !== null && state.tick - c.lastTick > KEEP_TICKS) { state.contacts.splice(state.contacts.indexOf(c), 1); c = null; }
   if (c === null) {
     c = {
-      a: sa.id, b: sb.id, driver: null, check: false, n: { x: 0, y: 0 }, point: { x: 0, y: 0 }, closing: 0, impulse: 0, boards: 0, margin: 0,
+      a: sa.id, b: sb.id, driver: null, check: false, checker: null, n: { x: 0, y: 0 }, point: { x: 0, y: 0 }, closing: 0, impulse: 0, boards: 0, margin: 0,
       landA: emptyLanding(), landB: emptyLanding(), amountsA: zeroAmounts(), amountsB: zeroAmounts(), fellA: false, fellB: false, puckLoose: false,
       sinceTick: state.tick, lastTick: state.tick, u: ctx.rng.next(), p: 0.5, push: 0, pushA: 0, pushB: 0,
     };
@@ -335,7 +353,9 @@ export function resolveOnset(ctx: ContactCtx, sa: SkaterState, sb: SkaterState, 
   c.p = p;
   c.margin = p - c.u + 0;
   c.driver = closing > 0 && ca >= C.driverShare * closing ? sa.id : closing > 0 && cb >= C.driverShare * closing ? sb.id : null;
-  c.check = c.driver === sa.id ? checkA : c.driver === sb.id ? checkB : false;
+  // Fix round 1 (controller ruling): a check's pair meeting finishes the check, whoever the resolver calls the driver.
+  c.checker = checkA ? sa.id : checkB ? sb.id : null;
+  c.check = c.checker !== null;
   c.n.x = nx + 0; c.n.y = ny + 0;
   c.point.x = sa.pos.x + nx * ma.radius + 0; c.point.y = sa.pos.y + ny * ma.radius + 0;
   c.boards = distToBoards(c.point);
@@ -364,9 +384,9 @@ export function resolveOnset(ctx: ContactCtx, sa: SkaterState, sb: SkaterState, 
     const by = c.driver === sb.id ? sb : sa, other = by === sa ? sb : sa;
     ctx.out.push(gameEvent(state, { type: 'contact', side: by.side, playerId: by.id, otherId: other.id, pos: c.point, detail: recordOf(c) }));
   }
-  // A finished check whose impulse reaches TUNING.check.hitImpulse is a hit (Task 8): the driver was finishing it.
-  if (c.check && c.impulse >= TUNING.check.hitImpulse) {
-    const h = c.driver === sa.id ? sa : sb, t = h === sa ? sb : sa;
+  // A finished check whose impulse reaches TUNING.check.hitImpulse is a hit (Task 8): the checker is the hitter.
+  if (c.checker !== null && c.impulse >= TUNING.check.hitImpulse) {
+    const h = c.checker === sa.id ? sa : sb, t = h === sa ? sb : sa;
     const rec = recordOf(c);
     ctx.out.push(gameEvent(state, { type: 'hit', side: h.side, playerId: h.id, otherId: t.id, pos: { x: c.point.x, y: c.point.y }, detail: { ...hitResultOf(rec, h === sa), contestId: -1, contact: rec } }));
   }
@@ -428,7 +448,7 @@ function copyLanding(from: Landing, to: Landing): void { to.front = from.front; 
 /** The contact as an event carries it: a copy that shares nothing with the state. */
 function recordOf(c: Contact): ContactRecord {
   return {
-    a: c.a, b: c.b, driver: c.driver, check: c.check, n: { x: c.n.x, y: c.n.y }, point: { x: c.point.x, y: c.point.y },
+    a: c.a, b: c.b, driver: c.driver, check: c.check, checker: c.checker, n: { x: c.n.x, y: c.n.y }, point: { x: c.point.x, y: c.point.y },
     closing: c.closing, impulse: c.impulse, boards: c.boards, margin: c.margin,
     landA: { ...c.landA }, landB: { ...c.landB }, amountsA: { ...c.amountsA }, amountsB: { ...c.amountsB },
     fellA: c.fellA, fellB: c.fellB, puckLoose: c.puckLoose,
@@ -457,7 +477,7 @@ const noAmounts = zeroAmounts();
  * times the contact force over push.ref, so a man can roll off. A carrier among them (while pressed) loses grip at gripDrain a second
  * under a push of push.ref from the other, times his shield against him, his hands and gripScale of the contact's one
  * draw; at 0, or if he falls, the puck comes off (losePuck, how 'contact'). Teammates give way: no push. No draw.
- * Task 8: a driver finishing a check (c.check) pushes TUNING.check.driveForce times as hard for driveSeconds after the
+ * Task 8: the man finishing a check (c.checker) pushes TUNING.check.driveForce times as hard for driveSeconds after the
  * contact began (c.sinceTick).
  */
 export function sustain(ctx: ContactCtx, c: Contact, sa: SkaterState, sb: SkaterState, ma: Movement, mb: Movement, nx: number, ny: number): void {
@@ -469,7 +489,7 @@ export function sustain(ctx: ContactCtx, c: Contact, sa: SkaterState, sb: Skater
   const da = ctx.defs.get(sa.id)!, db = ctx.defs.get(sb.id)!;
   let fa0 = pushOf(da, sa, ba, nx, ny), fb0 = pushOf(db, sb, bb, -nx, -ny);
   // Task 8: finishing a check he drives for TUNING.check.driveSeconds after the onset, with driveForce times his push.
-  if (c.check && state.tick - c.sinceTick <= DRIVE_TICKS) { if (c.driver === sa.id) fa0 *= TUNING.check.driveForce; else if (c.driver === sb.id) fb0 *= TUNING.check.driveForce; }
+  if (c.checker !== null && state.tick - c.sinceTick <= DRIVE_TICKS) { if (c.checker === sa.id) fa0 *= TUNING.check.driveForce; else fb0 *= TUNING.check.driveForce; }
   // Fix round 1: the contact's one draw shifts the push split (pushSplit), as onset shifts its shares; no new draw.
   const total = fa0 + fb0;
   const sh = total > 0 ? pushShare(fa0 / total, c.p, c.u) : 0;

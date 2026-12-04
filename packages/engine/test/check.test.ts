@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { checkTick, hitAttemptChance } from '../src/check';
-import { hitResultOf, pruneContacts, pushedOn, regather, type ContactCtx } from '../src/contact';
+import { contactChance, deliveryOf, hitResultOf, pruneContacts, pushedOn, rawContact, regather, type ContactCtx } from '../src/contact';
 import { contestTick } from '../src/contests/core';
 import { resolveBodies } from '../src/bodies';
 import { DT } from '../src/constants';
@@ -80,7 +80,7 @@ const zero = (): ContactAmounts => ({ dvx: 0, dvy: 0, turn: 0, bal: 0, wind: 0, 
 function rec(o: { aBal?: number; bBal?: number; fellA?: boolean; fellB?: boolean }): ContactRecord {
   const land = { front: 1, side: 0, back: 0, stickSide: false };
   return {
-    a: 'a', b: 'b', driver: 'a', check: true, n: { x: 1, y: 0 }, point: { x: 0, y: 0 }, closing: 8, impulse: 400, boards: 10, margin: 0,
+    a: 'a', b: 'b', driver: 'a', check: true, checker: 'a', n: { x: 1, y: 0 }, point: { x: 0, y: 0 }, closing: 8, impulse: 400, boards: 10, margin: 0,
     landA: { ...land }, landB: { ...land }, amountsA: { ...zero(), bal: o.aBal ?? 0 }, amountsB: { ...zero(), bal: o.bBal ?? 0 },
     fellA: o.fellA ?? false, fellB: o.fellB ?? false, puckLoose: false,
   };
@@ -131,6 +131,53 @@ describe('a hit is intent plus the contact (contact and flow, Task 8)', () => {
     expect(e.playerId).toBe('away-C'); expect(e.otherId).toBe('home-C'); expect(e.pos).toEqual(e.detail.contact!.point);
     expect(hitResultOf(e.detail.contact!, e.detail.contact!.a === 'away-C')).toEqual({ result: e.detail.result, degree: e.detail.degree });
     expect(r.st.checks).toEqual([]);
+  });
+
+  // Fix round 1 (controller ruling 1): the check's pair meeting is the hit, whoever the resolver labels the driver.
+  it('a check met head-on, neither man bringing driverShare of the closing, is still the hitter\'s hit: the contact\'s checker is he, its driver none', () => {
+    let n = 0;
+    for (const s of seeds(20)) {
+      const r = pairAt(even, even, 5, { seed: s });
+      r.target.vel = { x: 4, y: 0 }; r.target.target = { x: r.target.pos.x + 10, y: 0 };
+      for (let i = 0; i < 40; i++) step(r);
+      const e = hitsOf(r)[0];
+      if (e?.type !== 'hit') continue;
+      n++;
+      expect(e.playerId).toBe('away-C'); expect(e.otherId).toBe('home-C');
+      expect(e.detail.contact!.checker).toBe('away-C'); expect(e.detail.contact!.driver).toBeNull();
+    }
+    expect(n).toBeGreaterThanOrEqual(15);
+  });
+
+  // Fix round 1 (controller ruling 2): a finished check delivers more than an accidental collision.
+  it('a finished check delivers more than the same contact unchecked: the man hit loses 1 + deliveryOf times the balance; delivery rises smoothly with the hitter\'s rating and his own speed, and is none at no speed', () => {
+    const r = pairAt(big, small, 9);
+    const h = r.hitter, t = r.target, ih = r.st.skaters.indexOf(h), iT = r.st.skaters.indexOf(t);
+    const dx = t.pos.x - h.pos.x, dy = t.pos.y - h.pos.y, d = Math.hypot(dx, dy);
+    const raw = (checking: boolean) => rawContact(r.ds.get(h.id)!, h, r.st.bodies[ih]!, r.moves.get(h.id)!, checking, false,
+      r.ds.get(t.id)!, t, r.st.bodies[iT]!, r.moves.get(t.id)!, false, true, dx / d, dy / d);
+    const on = raw(true), off = raw(false);
+    const k = deliveryOf(r.ds.get(h.id)!, h, 9);
+    expect(k).toBeGreaterThan(1);
+    expect(on.b.bal / off.b.bal).toBeCloseTo(1 + k, 9);
+    // Only balance: the knock, the turn and the carrier's grip are the contact's own.
+    expect(on.b.dvx).toBe(off.b.dvx); expect(on.b.turn).toBe(off.b.turn); expect(on.b.grip).toBe(off.b.grip);
+    // Continuous: no step in his rating or his speed; none at no speed of his own.
+    const of = (bodyChecking: number, c: number) => deliveryOf(def({ bodyChecking }), h, c);
+    expect(of(60, 0)).toBe(0);
+    for (const b of [30, 50, 70, 90]) { expect(of(b + 1, 6)).toBeGreaterThan(of(b, 6)); expect(of(b + 1, 6) - of(b, 6)).toBeLessThan(0.02); }
+    for (const c of [1, 3, 6, 9]) { expect(of(70, c + 0.1)).toBeGreaterThan(of(70, c)); expect(of(70, c + 0.1) - of(70, c)).toBeLessThan(0.05); }
+    // A Big Hitter delivers more.
+    expect(deliveryOf({ ...def({ bodyChecking: 70 }), badges: ['Big Hitter'] }, h, 6)).toBeGreaterThan(of(70, 6));
+  });
+
+  it('committed to driving through, the checker is not set to ride it out: his rating in the contact chance is TUNING.check.commit points under his checker rating', () => {
+    const r = pairAt(big, small, 9);
+    const h = r.hitter, t = r.target, ih = r.st.skaters.indexOf(h), iT = r.st.skaters.indexOf(t);
+    const p = (checking: boolean) => contactChance(r.ds.get(h.id)!, h, r.st.bodies[ih]!, 1, checking, r.moves.get(h.id)!, 9, r.ds.get(t.id)!, t, r.st.bodies[iT]!, 1, false, r.moves.get(t.id)!, 0, 0);
+    expect(TUNING.check.commit).toBeGreaterThan(0);
+    // The same man, braced the same, closing the same: checking he is the draw's underdog against the stander he is.
+    expect(p(true)).toBeLessThan(p(false));
   });
 
   it('the old fields follow the amounts: landed when the target lost more balance; knockdown exactly when he fell; stagger from 0.35 of balance lost; else bump', () => {

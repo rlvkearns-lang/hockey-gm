@@ -135,7 +135,7 @@ describe('resuming a game from a snapshot', () => {
     const am = (): ContactAmounts => ({ dvx: -0, dvy: -0, turn: -0, bal: -0, wind: -0, grip: -0 });
     const land = (): Landing => ({ front: -0, side: -0, back: -0, stickSide: false });
     const c: Contact = {
-      a: st.skaters[0]!.id, b: st.skaters[6]!.id, driver: null, check: false, n: { x: -0, y: -0 }, point: { x: -0, y: -0 },
+      a: st.skaters[0]!.id, b: st.skaters[6]!.id, driver: null, check: false, checker: null, n: { x: -0, y: -0 }, point: { x: -0, y: -0 },
       closing: -0, impulse: -0, boards: -0, margin: -0, landA: land(), landB: land(), amountsA: am(), amountsB: am(),
       fellA: false, fellB: false, puckLoose: false, sinceTick: st.tick, lastTick: st.tick, u: 0.5, p: 0.5, push: -0, pushA: -0, pushB: -0,
     };

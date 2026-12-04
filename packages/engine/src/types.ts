@@ -247,8 +247,10 @@ export type ContactRecord = {
   a: string; b: string;
   /** Who drove into whom (the man bringing TUNING.contact.driverShare of the closing speed or more), or null. */
   driver: string | null;
-  /** The driver was finishing a check (state.checks). */
+  /** A check's pair met: one of them was finishing a check on the other (state.checks), whoever drove (Task 8 fix round 1). */
   check: boolean;
+  /** The man finishing that check (the hitter), or null: `check` is checker !== null. */
+  checker: string | null;
   n: Vec2; point: Vec2;
   /** Closing speed along n (m/s), the impulse (kg m/s), and the distance from the point to the boards (m). */
   closing: number; impulse: number; boards: number;
@@ -644,8 +646,8 @@ export type EventDetails = {
   /** playerId blocked otherId's shot. */
   block: { distance: number; releaseTick: number };
   /**
-   * Contact and flow, Task 8: a finished check whose impulse reached TUNING.check.hitImpulse (playerId the hitter, otherId
-   * the man hit, pos the point of contact). `result` and `degree` are read from the contact's amounts (contact.ts
+   * Contact and flow, Task 8: a finished check whose impulse reached TUNING.check.hitImpulse (playerId the hitter, the
+   * contact's `checker`, whoever drove; otherId the man hit; pos the point of contact). `result` and `degree` are read from the contact's amounts (contact.ts
    * hitResultOf); `contestId` is -1 (a hit is no contest).
    */
   hit: {
