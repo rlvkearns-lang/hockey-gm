@@ -91,9 +91,15 @@ export const TUNING = deepFreeze({
      * against a pick temperature of about 0.018: time with the puck favours passing). Task 14 tunes it.
      */
     holdBoost: { shoot: 0, pass: 6, unsettled: 1.33 },
-    /** Shielding: he backs this far (m) away from the nearest opponent, at this fraction of top speed. */
-    protectStep: 2,
-    protectSpeedCap: 0.4,
+    /**
+     * Shielding (brain.ts): he keeps moving at `speed` of top speed, heading `ahead` m away along the direction that turns
+     * his back to the nearest opponent and stays `offBoards` m off the boards; with nobody within `alone` m he carries on
+     * with it instead of standing. (Contact and flow, Task 9: it replaces protectStep 2 and protectSpeedCap 0.4, a near stop
+     * stepping 2 m off the nearest man.)
+     */
+    shield: { speed: 0.75, ahead: 4, offBoards: 1.5, alone: 3 },
+    /** Holding the puck behind the net (carry lane `hold`) he skates at this fraction of top speed (protectSpeedCap's value before Task 9). */
+    holdSpeedCap: 0.4,
   },
 
   /** The night (game.ts): drawn once per game. */
@@ -985,18 +991,6 @@ export const TUNING = deepFreeze({
     strip: { stickChecking: 0.4, strength: 0.35, compete: 0.25 } as SkaterWeights,
     pin: { strength: 0.45, balance: 0.3, compete: 0.25 } as SkaterWeights,
     dig: { stickChecking: 0.35, puckHandling: 0.3, compete: 0.2, agility: 0.15 } as SkaterWeights,
-    /**
-     * Final-review fix 1: the battle away from the boards (data.openIce). A carrier shielding the puck (plan protect) is
-     * battled for it anywhere when an opponent is in body contact with him (centres within their two radii plus `contact`
-     * m) or engaged with him (engagements.ts). The man who takes a shielding carrier plays `pressGap` m goal-side of him
-     * (job-targets.ts takeCarrier, the f1 forechecker): on his body, where the battle can start, rather than at PRESS_GAP.
-     * After one, nobody in it starts another for `cooldownSeconds` (cooldownSeconds above is for the boards: there a
-     * shrugged-off checker is still on the wall with him; in open ice he leans straight back in). Only a carrier standing
-     * with it is dug at: slower than `standSpeed` (m/s); one skating off with it is ridden (engagements.ts) or checked.
-     * (Seeds 1-8: at any speed 380 battles a game started, most on carriers stepping away with it, with 76 s a game of
-     * shielding under 1 m/s with a man within 1.5 m outside a battle; under 1.2 m/s, 237 and 72 s; it was 323 s.)
-     */
-    openIce: { contact: 0.3, pressGap: 0.7, cooldownSeconds: 1, standSpeed: 1.2 },
   },
 
   /** Net-front battles (contests/net-front.ts). */

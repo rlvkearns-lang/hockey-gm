@@ -10,8 +10,10 @@ import { segDistXY } from '../../src/vec';
 import type { GameEvent, GameEventOf, PlayerDef } from '../../src/types';
 import {
   battleWithThirdMan, count, def, even, heldPuckInGame, runBattle, runBattleLogged, runBattleWon, setup, share, shareOf, stagesOf, totalSeconds,
-  trappedBattle, shieldAlongBoards, puckIntoFeet, battleWonOffCarrier, harness, harnessStep, place2, BATTLE_SPOT, type Harness,
+  trappedBattle, shieldAlongBoards, puckIntoFeet, battleWonOffCarrier, harness, harnessStep, place2, BATTLE_SPOT, duelStep, type Harness,
 } from '../helpers';
+import { RINK } from '../../src/rink';
+import type { CarrierPlan } from '../../src/types';
 
 // ---- Task 9 harness: seeded battles played out, then 1 s more with a pass taken at the receiver's blade ----
 
@@ -114,6 +116,21 @@ function releasedShare(n: number): number {
   return released / n;
 }
 
+/**
+ * Contact and flow, Task 9: home C carries at (x, y) facing +x, shielding it (his plan is protect), standing; away C on
+ * his back, 0.85 m behind him (their bodies touching). Nobody else on.
+ */
+function shieldingAt(x: number, y: number): Harness {
+  const h = harness(['home-C', 'away-C'], {}, { carrier: 'home', carrierSlot: 'C', puckX: x + 0.6, puckY: y, seed: 41 });
+  const st = h.st;
+  place2(st, 'home-C', x, y, 0);
+  place2(st, 'away-C', x - 0.85, y, 0);
+  st.carrierId = 'home-C';
+  const plan: CarrierPlan = { id: 'home-C', kind: 'protect', lane: null, toId: null, to: null, tick: 0, seed: 0, checker: null };
+  st.carrierPlan = plan;
+  return h;
+}
+
 /** Whole-game tests take about 1.5 s; this leaves room for a loaded machine. */
 const GAME_TIMEOUT = 20_000;
 
@@ -121,6 +138,18 @@ const pf = def({ strength: 92, balance: 88, compete: 85, weightKg: 102, stickChe
 const twoWay = def({ strength: 70, balance: 74, compete: 82, weightKg: 88, stickChecking: 88, puckHandling: 76, agility: 82 });
 
 describe('board battles', () => {
+  // Contact and flow, Task 9: the seated battle is for a puck along the boards only; in open ice a shielding carrier is
+  // played through contact (contact.ts), not stopped and dug at.
+  it('no battle away from the boards: a shielding carrier in centre ice with a man on his back starts no contest in 3 s', () => {
+    const h = shieldingAt(0, 0); for (let i = 0; i < 90; i++) duelStep(h);
+    expect(h.events.some((e) => e.type === 'contestStart' && e.detail.kind === 'boardBattle')).toBe(false);
+  });
+  it('along the boards the battle is as before', () => {
+    // (Stepped until it starts, at most 30 ticks: its protect stage lasts 0.5 s, and a carrier who wins its roll ends it.)
+    const h = shieldingAt(0, RINK.halfWidth - 0.8); for (let i = 0; i < 30 && h.st.contests.length === 0; i++) duelStep(h);
+    const c = h.st.contests[0]!;
+    expect(c.kind).toBe('boardBattle'); expect(c.kind === 'boardBattle' ? c.data.openIce : 'none').toBeUndefined();
+  });
   it('the power forward wins most board battles against the two-way forward, not all', () => { const s = share(3000, () => runBattle(pf, twoWay).winner === 'a'); expect(s).toBeGreaterThan(0.55); expect(s).toBeLessThan(0.75); });
   it('they win in different ways', () => {
     const r = Array.from({ length: 3000 }, () => runBattle(pf, twoWay));
@@ -163,9 +192,8 @@ describe('board battles', () => {
   it('a full game has plenty of battles', () => {
     // (Task 12 close-out: board battles only: a net-front battle is now decided by one round, so its `battle` events come
     // once a round and are no measure of board battles.)
-    // (Final-review fix 1: along the boards, as this always counted; the battles in open ice, `openIce`, are new and are
-    // read by open-ice-battle.test.ts.)
-    const n = [1, 2, 3, 4, 5, 6, 7, 8].map((seed) => simulateGame(setup(seed)).events.filter((e) => e.type === 'battle' && e.detail.how !== 'netFront' && e.detail.openIce !== true).length);
+    // (Contact and flow, Task 9: there is no battle in open ice any more; every board battle is along the boards.)
+    const n = [1, 2, 3, 4, 5, 6, 7, 8].map((seed) => simulateGame(setup(seed)).events.filter((e) => e.type === 'battle' && e.detail.how !== 'netFront').length);
     const mean = n.reduce((a, b) => a + b, 0) / n.length;
     expect(mean).toBeGreaterThan(40); expect(mean).toBeLessThan(270);
   }, 8 * GAME_TIMEOUT);

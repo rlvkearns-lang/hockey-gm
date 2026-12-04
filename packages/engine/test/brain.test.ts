@@ -1,8 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { brainTick, decideCarrier } from '../src/brain';
+import { brainTick, decideCarrier, shield } from '../src/brain';
+import { bladePos } from '../src/blade';
 import { createRng } from '../src/rng';
+import { RINK } from '../src/rink';
+import { TUNING } from '../src/tuning';
 import type { GameState } from '../src/types';
-import { def, defs, heldFor, meanMiss, place, playmaker, rate, skater, slotState, sniper, stateWith, withScore } from './helpers';
+import { def, defs, harness, harnessStep, heldFor, meanMiss, place, place2, playmaker, rate, skater, slotState, sniper, stateWith, withScore } from './helpers';
 
 /**
  * Home C with the puck high in the zone at (14, 4), the two away defencemen low by the net and the rest of them away
@@ -136,5 +139,63 @@ describe('decision points do not flicker (Task 8b)', () => {
         expect(st.carrierPlan!.why).toBe('arrive');
       }
     });
+  });
+});
+
+describe('shielding is moving (contact and flow, Task 9)', () => {
+  /**
+   * Home C (shooting `shoots`) carries at (x, y) facing +x, standing; away C `gap` m behind him chases him flat out. Every
+   * tick he shields as the brain's protect does (brain.ts shield: target shieldTarget, speed TUNING.brain.shield.speed),
+   * for `ticks` ticks. Contests and bodies run as in a game (the harness); the puck rides 0.6 m ahead of him.
+   */
+  function shieldRun(o: { shoots?: 'L' | 'R'; x?: number; y?: number; ox?: number; oy?: number; mate?: { x: number; y: number }; ticks?: number }) {
+    const on = ['home-C', 'away-C'];
+    if (o.mate) on.push('home-LW');
+    const x = o.x ?? 0, y = o.y ?? 0;
+    const h = harness(on, { 'home-C': def({ shoots: o.shoots ?? 'L' }) }, { carrier: 'home', carrierSlot: 'C', puckX: x + 0.6, puckY: y, seed: 17 });
+    const st = h.st;
+    place2(st, 'home-C', x, y, 0);
+    place2(st, 'away-C', o.ox ?? x - 1, o.oy ?? y, 0);
+    if (o.mate) place2(st, 'home-LW', o.mate.x, o.mate.y, 0);
+    st.carrierId = 'home-C';
+    st.carrierPlan = { id: 'home-C', kind: 'protect', lane: null, toId: null, to: null, tick: 0, seed: 0, checker: null };
+    const c = skater(st, 'home', 'C'), m = skater(st, 'away', 'C');
+    const path: { x: number; y: number }[] = [], targets: { x: number; y: number }[] = [];
+    for (let i = 0; i < (o.ticks ?? 30); i++) {
+      harnessStep(h, () => {
+        shield(st, h.ds, c);
+        targets.push({ x: c.target.x, y: c.target.y });
+        m.target = { x: c.pos.x, y: c.pos.y }; m.speedCap = 1;
+      });
+      path.push({ x: c.pos.x, y: c.pos.y });
+    }
+    return { st, h, c, m, path, targets };
+  }
+  it('shielding, he keeps his feet going: 1 s after choosing protect with a man 1 m behind him he is moving over 3 m/s', () => {
+    for (const shoots of ['L', 'R'] as const) {
+      const { c } = shieldRun({ shoots });
+      expect(Math.hypot(c.vel.x, c.vel.y)).toBeGreaterThan(3);
+      expect(c.speedCap).toBe(TUNING.brain.shield.speed);
+    }
+  });
+  it('he turns his back to the man: the man is more than 90 degrees off his facing, and the puck is on the far side of his body from him', () => {
+    for (const shoots of ['L', 'R'] as const) {
+      const { c, m, h } = shieldRun({ shoots });
+      const fx = Math.cos(c.facing), fy = Math.sin(c.facing);
+      const mx = m.pos.x - c.pos.x, my = m.pos.y - c.pos.y;
+      expect((fx * mx + fy * my) / Math.hypot(mx, my)).toBeLessThan(0);
+      const b = bladePos(c.pos, c.facing, h.ds.get('home-C')!.shoots, { x: 0, y: 0 });
+      expect((b.x - c.pos.x) * mx + (b.y - c.pos.y) * my).toBeLessThan(0);
+    }
+  });
+  it('shielding he never backs over the blue line with a teammate in the zone, nor across a goal line', () => {
+    // Just outside the zone he attacks, the man on his right: his shield turn is up ice, into the zone, with the LW in it.
+    const blue = shieldRun({ x: 6, y: 0, ox: 6, oy: -1, mate: { x: 15, y: 3 }, ticks: 60 });
+    for (const t of blue.targets) expect(t.x).toBeLessThan(RINK.blueLineX);
+    for (const p of blue.path) expect(p.x).toBeLessThan(RINK.blueLineX - 0.5);
+    // In front of the goal line, low in the zone, the same turn would take him behind it.
+    const goal = shieldRun({ x: 25, y: 8, ox: 25, oy: 7, ticks: 60 });
+    for (const t of goal.targets) expect(t.x).toBeLessThan(RINK.goalLineX);
+    for (const p of goal.path) expect(p.x).toBeLessThan(RINK.goalLineX);
   });
 });

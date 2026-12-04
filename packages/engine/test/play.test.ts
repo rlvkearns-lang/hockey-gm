@@ -389,7 +389,8 @@ describe('A5: battles the winner wins (Task 9)', () => {
   // beyond his travel), or goes to a new carrier's blade from more than 1.2 m.
   // Task 9 close-out ruling 4: a defender who has the carrier closes on him when he shields the puck (job-targets.ts
   // takeCarrier); a 15 s stand-off along the boards with a winger shadowing at 2.5 m broke the robustness file.
-  it('a protecting carrier is engaged within 3 s (a contest with him, or an opponent within 1.5 m) in at least 95% of cases (seeds 1-16)', () => {
+  // Contact and flow, Task 9: engaged is now a contact with an opponent, a poke check or a battle (measures.ts).
+  it('a protecting carrier is in a contact, a poke check or a battle within 3 s in at least 95% of cases (seeds 1-16)', () => {
     const c = counters16(); expect(c.protectSpells).toBeGreaterThan(500); expect(c.protectEngaged / c.protectSpells).toBeGreaterThanOrEqual(0.95);
   }, 240_000);
   it('no teleport: on a live tick the puck never moves further than its speed allows, 1.2 m when it changes hands (seeds 1-16)', () => {
@@ -411,19 +412,19 @@ describe('A5: battles the winner wins (Task 9)', () => {
 describe('flow, contact and cherry picking: the baseline (Task 1)', () => {
   // Today's values (findings-contact-and-flow.md section 1, seeds 1-8), pinned before the contact model changes them.
   // Task 7 fix round 1 (controller ruling): the two baseline pins became one-sided, "not worse than the baseline".
-  it('baseline, not worse than it: standstill at most 10% of live time, at most 5.5% in open ice (was about 9%, about half of it in open ice)', () => {
-    expect(m8().standstillShare).toBeLessThanOrEqual(0.100);
-    expect(m8().standstillOpenIceShare).toBeLessThan(0.055);
+  // Task 9 replaced the two one-sided baseline pins (standstill at most 10% / 5.5% in open ice; at most 265 open-ice
+  // battles a game) with the bars of the flow tests below.
+  // Task 7 set the stopped clause at under 20% until the open-ice battle went; Task 9 sets the plan's bar (at most 10%).
+  it('flow: a carrier in open-ice contact keeps skating: over 72% of contacts begun at 2 m/s or more never drop under 2 m/s (was 68%), at most 10% stop (was 20.4% before Task 7)', () => {
+    expect(m8().carrierThroughContactShare).toBeGreaterThan(0.72); expect(m8().carrierStoppedInContactShare).toBeLessThanOrEqual(0.10);
   }, 240_000);
-  // Task 7: the through-contact clause moved to the flow test below.
-  it('baseline, not worse than it: at most 265 open-ice battles a game (was 200 to 265)', () => {
-    expect(m8().openIceBattlesPerGame).toBeLessThanOrEqual(265);
+  it('flow: no battle in open ice (was 233 a game)', () => { expect(counters8().openIceBattles).toBe(0); }, 240_000);
+  it('flow: open-ice standstill is under 1.6% of live time (was 4.67%), all standstill under 5.0% (was 9.0%), under 35 spells of 1 s or more a game (was 76)', () => {
+    expect(m8().standstillOpenIceShare).toBeLessThan(0.016); expect(m8().standstillShare).toBeLessThan(0.050); expect(m8().standstillSpells1sPerGame).toBeLessThan(35);
   }, 240_000);
-  // Task 7: the stopped clause is set at "not below the baseline" (under 20%) as the brief allows until the open-ice battle
-  // goes (Task 9 sets it at under 10%): 10.17% measured at Task 7 (20.4% before it); through 81.0% (64.2% before).
-  it('flow: a carrier in open-ice contact keeps skating: over 72% of contacts begun at 2 m/s or more never drop under 2 m/s (was 68%), under 20% stop (was 20.4% before Task 7; under 10% from Task 9)', () => {
-    expect(m8().carrierThroughContactShare).toBeGreaterThan(0.72); expect(m8().carrierStoppedInContactShare).toBeLessThan(0.20);
-  }, 240_000);
+  it('flow: the net front does not pay for it: standstill there under 1.4% (was 1.12%)', () => { expect(m8().standstillNetFrontShare).toBeLessThan(0.014); }, 240_000);
+  it('flow: a carrier stands shielding with nobody on him under 20 s a game (was 80)', () => { expect(m8().shieldAloneStandSecondsPerGame).toBeLessThan(20); }, 240_000);
+  it('flow: the carrier is seated in a contest that steers him under 2% of live time (was about 5%)', () => { expect(m8().carrierSeatedShare).toBeLessThan(0.02); }, 240_000);
   // Task 2 (forwards cover from where the play is) replaced the cherry baseline (27% to 34%, 85 to 120 spells) with its bar.
   // Fix round 1 (controller ruling): the 12% bar is on loitering (a forward beyond the red line not skating back at 2 m/s
   // or more and not on f1); the raw half share, which counts the trip back too, is information with a ceiling (17.4% at

@@ -567,12 +567,6 @@ export function shadowSpot(state: GameState, s: SkaterState, out: Vec2, from: Ve
   return out;
 }
 
-/** `man` carries the puck and is shielding it (his plan is protect). */
-function shieldingCarrier(state: GameState, man: SkaterState): boolean {
-  const p = state.carrierPlan;
-  return state.carrierId === man.id && p !== null && p.id === man.id && p.kind === 'protect';
-}
-
 /** Goal-side pressure: PRESS_GAP m from `man` toward the net `s` defends. Writes the spot into `out`. */
 function pressSpot(state: GameState, s: SkaterState, man: SkaterState, gap: number, out: Vec2, lean = PRESS_LANE): Vec2 {
   const netX = -state.attackDir[s.side] * GOAL;
@@ -851,9 +845,9 @@ function takeCarrier(state: GameState, s: SkaterState, out: Want, tactics: Tacti
   // length and more, nobody ever engaged him (Task 9 close-out: 15 s along the boards with a winger shadowing at 2.5 m).
   const shielding = state.carrierPlan !== null && state.carrierPlan.id === c.id && state.carrierPlan.kind === 'protect';
   const deep = crx < CONTAIN_ABOVE || shielding;
-  // (Final-review fix 1: on a shielding carrier he closes to his body, TUNING.boardBattle.openIce.pressGap, where the
-  // battle for the puck can start; at PRESS_GAP no contest could.)
-  pressSpot(state, s, c, shielding ? TUNING.boardBattle.openIce.pressGap : deep ? PRESS_GAP : CONTAIN_GAP, p, deep ? PRESS_LANE : CONTAIN_LANE);
+  // (Contact and flow, Task 9: a shielding carrier is pressed at PRESS_GAP like any deep carrier; the closer gap of
+  // final-review fix 1, where the open-ice battle could start, went with that battle.)
+  pressSpot(state, s, c, deep ? PRESS_GAP : CONTAIN_GAP, p, deep ? PRESS_LANE : CONTAIN_LANE);
   // Containing, he plays where the carrier is going (CONTAIN_LEAD s ahead), not where he was.
   if (!deep) { p.x += c.vel.x * CONTAIN_LEAD; p.y += c.vel.y * CONTAIN_LEAD; }
   out.follow = 'man';
@@ -1048,7 +1042,7 @@ function jobWantOwn(state: GameState, s: SkaterState, job: Job, defs: Map<string
         out.face = state.puck.pos;
         return out;
       }
-      pressSpot(state, s, opp, shieldingCarrier(state, opp) ? TUNING.boardBattle.openIce.pressGap : PRESS_GAP, p);
+      pressSpot(state, s, opp, PRESS_GAP, p);
       out.follow = 'man';
       out.markId = opp.id;
       out.through = true;

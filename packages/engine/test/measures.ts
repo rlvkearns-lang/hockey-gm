@@ -276,11 +276,10 @@ function sustainedContact(st: GameState): boolean {
  */
 const JUMP_SLACK = 0.05;
 /**
- * A protecting carrier is engaged (close-out of Task 9) when he is in a contest with an opponent, or a standing opponent is
- * within PROTECT_ENGAGE (m) of him, within PROTECT_TICKS of starting to protect. Spells that end unengaged sooner (he
- * moved on) do not count.
+ * A protecting carrier is engaged (close-out of Task 9) when he is in a contest with an opponent (a poke check, a battle),
+ * or (contact and flow, Task 9) in a contact with an opponent touching this tick, within PROTECT_TICKS of starting to
+ * protect. Spells that end unengaged sooner (he moved on) do not count. (It was a standing opponent within 1.5 m.)
  */
-const PROTECT_ENGAGE = 1.5;
 const CARRY_TURN = 0.2;
 const HAND_OVER = 1.2;
 const DECIDED = new Set(['pinned', 'stick', 'support', 'scramble']);
@@ -796,7 +795,11 @@ export function createObserver(setup: GameSetup): Observer {
       const ct = st.contests.find((k) => k.id === cs.contestId);
       if (ct !== undefined && ct.participants.some((id) => skaterById(st, id)?.side !== cs.side)) engaged = true;
     }
-    if (!engaged) for (const o of st.skaters) if (o.onIce && o.side !== cs.side && o.downT === 0 && Math.hypot(o.pos.x - cs.pos.x, o.pos.y - cs.pos.y) <= PROTECT_ENGAGE) { engaged = true; break; }
+    // (Contact and flow, Task 9: an opponent's body touching his, a contact of state.contacts this tick, not a man near him.)
+    if (!engaged) for (const k of st.contacts) {
+      if (k.lastTick !== st.tick || (k.a !== cs.id && k.b !== cs.id)) continue;
+      if (skaterById(st, k.a === cs.id ? k.b : k.a)?.side !== cs.side) { engaged = true; break; }
+    }
     if (engaged) protecting.engaged = true;
     else if (st.tick - protecting.tick === PROTECT_TICKS) c.protectSpells++; // 3 s protecting and nobody on him
   }
