@@ -633,9 +633,10 @@ function run(setup: GameSetup, state: GameState, rng: Rng, events: GameEvent[], 
     engagementTick(state, defs, rng, events);
 
     const skaters = onIceSkaters();
-    // Contacts parted for longer than keepSeconds, or with a man gone off, are dropped before bodies meet (Task 5).
+    // Contacts parted for longer than keepSeconds, or with a man gone off, are dropped before bodies meet (Task 5). A
+    // whistle earlier in this tick (a contest's freeze) leaves the bodies to separate as at any stoppage: no contact.
     if (state.contacts.length > 0) pruneContacts(state);
-    moveSkaters(skaters, contactCtx);
+    moveSkaters(skaters, state.phase === 'live' ? contactCtx : undefined);
     goalieTick(state, defs, DT, events);
     settle(skaters);
 

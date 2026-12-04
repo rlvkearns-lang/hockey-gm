@@ -5,7 +5,8 @@ import { createRng, type Rng } from '../src/rng';
 import { movementOf, type Movement } from '../src/skating';
 import { TUNING } from '../src/tuning';
 import type { BodyState, GameEvent, GameState, PlayerDef, SkaterState } from '../src/types';
-import { at, def, stateWith } from './helpers';
+import { createGame } from '../src/game';
+import { at, def, gameSetup, stateWith } from './helpers';
 
 /** Two men alone on the ice (home C first in state.skaters, away C second); the rest off it. */
 type Pair = {
@@ -229,6 +230,17 @@ describe('contact at onset (contact and flow, Task 5)', () => {
     const both = pair(even, even, 6, 0); for (const i of [both.ia, both.ib]) { both.st.bodies[i]!.bal = -0.5; both.st.bodies[i]!.legs = 'down'; }
     both.one(); expect(both.st.contacts.length).toBe(0);
   });
+
+  it('in a game no contact outlives live play: after every step that ends with play stopped, state.contacts is empty (seed 1)', () => {
+    const g = createGame(gameSetup(1));
+    let stoppedSteps = 0, bad = 0, made = 0;
+    while (!g.done) {
+      g.step();
+      made += g.drainEvents().filter((e) => e.type === 'contact').length;
+      if (g.state.phase !== 'live') { stoppedSteps++; if (g.state.contacts.length > 0) bad++; }
+    }
+    expect(made).toBeGreaterThan(100); expect(stoppedSteps).toBeGreaterThan(1000); expect(bad).toBe(0);
+  }, 60_000);
 
   it('a pair touching keeps one contact while within the release gap, and is a new onset beyond it', () => {
     const p = pair(even, even, 4, 0); p.one(); const c = p.st.contacts[0]!; const since = c.sinceTick;
