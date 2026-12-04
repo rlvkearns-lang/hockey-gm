@@ -272,6 +272,35 @@ export function gripScale(against: number): number {
   return dexp(C.splitGrip * against);
 }
 
+/**
+ * Task 10 (contact and flow; the exact inversion of the resolver as built, controller ruling at dispatch): the chance, over
+ * the contact's uniform draw u, that one man's realized amount of a quantity stays under `reserve` (his balance: he keeps
+ * his feet; a carrier's grip: he keeps the puck), as resolveOnset applies it with both men on their feet. `own` is his
+ * physical amount (rawContact), `p` the contact's chance (contactChance, from a's side), `isA` whether he is a. Every amount
+ * is monotone in u, so the chance is the normal CDF (dmath normalCdf) of a threshold on z(u), zp = z(p) for a and -z(p)
+ * for b (the draw favours a below p):
+ * - a quantity both men have (balance, wind, the size of a turn; `other` the other man's own amount): with T = own + other
+ *   his share s has logit(s) = logit(own / T) +- split * (z(u) - z(p)) (shareOf), so s * T < R exactly when
+ *   z(u) is beyond the threshold: Phi(zp + (logit(R / T) - logit(own / T)) / split). 1 when R / T >= 1; with other 0
+ *   (his share is all of it) 1 or 0 by physics alone.
+ * - a carrier's grip (`other` null; only he has it, so the draw scales his own loss, gripScale): own * exp(+-splitGrip *
+ *   (z(u) - z(p))) < R exactly when Phi(zp + ln(R / own) / splitGrip).
+ * - `cap`: the most the quantity can come to (a turn is never more than the whole impulse at his own landing, splitInto):
+ *   a cap under the reserve keeps him whatever the draw.
+ * 1 when `own` is 0, 0 when `reserve` is 0 or less. Not clamped to [0.03, 0.97]: callers clamp. (A man down at the onset
+ * takes his physical amounts with no split: no draw to integrate, keepThrough reads them as they are.)
+ */
+export function survives(own: number, other: number | null, reserve: number, p: number, isA: boolean, cap = Infinity): number {
+  if (!(reserve > 0)) return 0;
+  if (!(own > 0) || cap < reserve) return 1;
+  const zp = isA ? normalQuantile(p) : -normalQuantile(p);
+  if (other === null) return normalCdf(zp + dlog(reserve / own) / C.splitGrip);
+  if (!(other > 0)) return own < reserve ? 1 : 0;
+  const total = own + other, r = reserve / total;
+  if (r >= 1) return 1;
+  return normalCdf(zp + (dlog(r / (1 - r)) - dlog(own / other)) / C.split);
+}
+
 function copyInto(from: ContactAmounts, to: ContactAmounts): void {
   to.dvx = from.dvx; to.dvy = from.dvy; to.turn = from.turn; to.bal = from.bal; to.wind = from.wind; to.grip = from.grip;
 }
@@ -655,4 +684,138 @@ function indexOf(state: GameState, id: string): number {
     i = m.get(id);
   }
   return i ?? -1;
+}
+
+/** Each def's Movement for the contact (its mass, radius and carve: none of them depends on his energy), kept per def (derived). */
+const contactMoves = new WeakMap<PlayerDef, Movement>();
+function contactMove(d: PlayerDef): Movement {
+  let m = contactMoves.get(d);
+  if (m === undefined) { m = movementOf(d, 1); contactMoves.set(d, m); }
+  return m;
+}
+
+/** What keepThrough reads off the carrier and the men about him now (shared by every horizon). */
+type KeepPieces = {
+  /** When (s) the man about to reach him does, and the chance he keeps the puck through that onset (1: nobody). */
+  onsetT: number; onsetKeep: number;
+  /** His grip and balance now, and what the push he is under takes off them a second. */
+  grip: number; bal: number; gripRate: number; balRate: number;
+};
+const pieces: KeepPieces = { onsetT: Infinity, onsetKeep: 1, grip: 1, bal: 1, gripRate: 0, balRate: 0 };
+const keepRaw = emptyRaw();
+const keepOnset: Onset = { checkA: false, checkB: false, ca: 0, cb: 0, p: 0.5 };
+const keptA = zeroAmounts(), keptB = zeroAmounts();
+
+/**
+ * keepThrough's pieces for carrier `s` (written into `out`), looking no further than `horizon` s for an onset:
+ * (2) the push he is under: for each contact touching him (this tick or last) with an opponent on his feet, pressed
+ *     together as sustain reads it (pressedTogether), the grip he loses a second under the other's push as it stands
+ *     (Contact pushA / pushB, split by the contact's own draw) by gripDrainOf, and the balance the net push against him
+ *     takes (netPushOn, balDrainOf): the very rules sustain applies.
+ * (1) the onset about to land: the opponent on his feet, not touching him now, who reaches him soonest at their present
+ *     closing speed (gap between their bodies over it), if within `horizon`. Their contact as resolveOnset would read it
+ *     meeting now (onsetOf: rawContact with the two as they are, a check if that man is finishing one on him, his
+ *     registered checker seen, contactChance with the teams' jump); under minClosing it takes nothing. His grip when it
+ *     lands: regathered on the way (regatherSeconds) when he is touching nobody now, else less what the push takes by
+ *     then; his balance less what the push takes. He keeps it when both his grip and his feet survive: the smaller of the
+ *     two survives (both are monotone in the one draw u the same way, so that is exact). A pair parted under keepSeconds
+ *     ago meets again with its stored draw (resolveOnset keeps it): then it is the resolver's own split (splitInto) at that
+ *     draw, kept or not.
+ * Men down are skated round (game.ts routeAroundDown) and bring no onset; a seated pair (overlapping with no contact
+ * between them: a board battle's two men) none either.
+ */
+function keepPiecesOf(state: GameState, defs: Map<string, PlayerDef>, s: SkaterState, horizon: number, out: KeepPieces): KeepPieces {
+  out.onsetT = Infinity; out.onsetKeep = 1; out.gripRate = 0; out.balRate = 0;
+  const iS = indexOf(state, s.id);
+  const body = state.bodies[iS]!, d = defs.get(s.id)!, m = contactMove(d);
+  out.grip = body.grip; out.bal = body.bal;
+  const tick = state.tick, sk = state.skaters;
+  let touching = false;
+  // (2) The push he is under.
+  for (const c of state.contacts) {
+    if (c.lastTick < tick - 1 || (c.a !== s.id && c.b !== s.id)) continue;
+    touching = true;
+    const isA = c.a === s.id, io = indexOf(state, isA ? c.b : c.a);
+    const o = sk[io]!;
+    if (o.side === s.side || state.bodies[io]!.legs === 'down' || body.legs === 'down') continue;
+    const sa = isA ? s : o, sb = isA ? o : s;
+    const dx = sb.pos.x - sa.pos.x, dy = sb.pos.y - sa.pos.y, dl = hypot2(dx, dy);
+    if (!(dl > 0)) continue;
+    const nx = dx / dl, ny = dy / dl;
+    if (!pressedTogether(sa, sb, nx, ny)) continue;
+    const f = isA ? c.pushB : c.pushA;
+    if (f > 0) out.gripRate += gripDrainOf(c, d, s, isA, f, isA ? nx : -nx, isA ? ny : -ny);
+    const net = netPushOn(c, s.id, tick);
+    if (net > 0) out.balRate += balDrainOf(net);
+  }
+  // (1) The onset about to land.
+  let iO = -1, t = Infinity;
+  for (let k = 0; k < sk.length; k++) {
+    const o = sk[k]!;
+    if (!o.onIce || o.side === s.side || state.bodies[k]!.legs === 'down') continue;
+    const c = state.contacts.length > 0 ? contactOf(state, s.id, o.id) : null;
+    if (c !== null && c.lastTick >= tick - 1) continue;
+    const dx = o.pos.x - s.pos.x, dy = o.pos.y - s.pos.y, dl = hypot2(dx, dy);
+    const gap = dl - m.radius - contactMove(defs.get(o.id)!).radius;
+    if (!(gap > 0)) continue;
+    const closing = ((s.vel.x - o.vel.x) * dx + (s.vel.y - o.vel.y) * dy) / dl;
+    if (!(closing > 0)) continue;
+    const tk = gap / closing;
+    if (tk < t) { t = tk; iO = k; }
+  }
+  if (iO < 0 || t > horizon) return out;
+  out.onsetT = t;
+  const o = sk[iO]!, isA = iS < iO;
+  const sa = isA ? s : o, sb = isA ? o : s;
+  const ba = state.bodies[isA ? iS : iO]!, bb = state.bodies[isA ? iO : iS]!;
+  const da = defs.get(sa.id)!, db = defs.get(sb.id)!, ma = contactMove(da), mb = contactMove(db);
+  const dx = sb.pos.x - sa.pos.x, dy = sb.pos.y - sa.pos.y, dl = hypot2(dx, dy);
+  const nx = dx / dl, ny = dy / dl;
+  const closing = Math.max(0, (sa.vel.x - sb.vel.x) * nx + (sa.vel.y - sb.vel.y) * ny);
+  if (closing < C.minClosing) return out;
+  const on = onsetOf(state, defs, sa, sb, ba, bb, ma, mb, nx, ny, keepRaw, keepOnset);
+  const grip = touching ? out.grip - out.gripRate * t : Math.min(1, out.grip + t / regatherSeconds(d));
+  const bal = out.bal - out.balRate * t;
+  const mine = isA ? keepRaw.a : keepRaw.b, his = isA ? keepRaw.b : keepRaw.a;
+  const kept = contactOf(state, sa.id, sb.id);
+  if (kept !== null && tick + t / DT - kept.lastTick <= KEEP_TICKS) {
+    splitInto(keepRaw, on.p, kept.u, keptA, keptB);
+    const x = isA ? keptA : keptB;
+    out.onsetKeep = x.grip < grip && x.bal < bal ? 1 : 0;
+  } else out.onsetKeep = Math.min(survives(mine.grip, null, grip, on.p, isA), survives(mine.bal, his.bal, bal, on.p, isA));
+  return out;
+}
+
+/** The chance from keepThrough's pieces over `seconds`, before the clamp. */
+function keepOf(k: KeepPieces, seconds: number): number {
+  if (!(seconds > 0)) return 1;
+  const pushed = k.grip - k.gripRate * seconds > 0 && k.bal - k.balRate * seconds > 0 ? 1 : 0;
+  return (k.onsetT <= seconds ? k.onsetKeep : 1) * pushed;
+}
+
+/**
+ * Task 10: the chance (clamped to [0.03, 0.97]) that carrier `s` still has the puck `seconds` from now as the contact model
+ * will play it (keepPiecesOf): (1) through the onset about to land, the smaller of survives(grip) and survives(balance)
+ * at the resolver's own onset, if it lands within `seconds`; (2) through the push he is under, his grip and his balance
+ * running down in a straight line at the rates sustain takes them, kept while both stay above 0 for `seconds`. The
+ * product of the two. 0.97 with nobody on him or closing.
+ */
+export function keepThrough(state: GameState, defs: Map<string, PlayerDef>, s: SkaterState, seconds: number): number {
+  const k = keepOf(keepPiecesOf(state, defs, s, seconds, pieces), seconds);
+  return k < 0.03 ? 0.03 : k > 0.97 ? 0.97 : k;
+}
+
+/**
+ * keepThrough before its clamp, for each of `horizons` (s) at once (one look at the men about him: options.ts values
+ * every option of a decision from it), written into `out`. 1 with nobody on him or closing within a horizon, and for a
+ * horizon of 0 (an option that lets the puck go at once).
+ */
+export function keepChances(state: GameState, defs: Map<string, PlayerDef>, s: SkaterState, horizons: readonly number[], out: number[]): number[] {
+  let most = 0;
+  for (const h of horizons) if (h > most) most = h;
+  out.length = horizons.length;
+  if (!(most > 0)) { for (let i = 0; i < horizons.length; i++) out[i] = 1; return out; }
+  const k = keepPiecesOf(state, defs, s, most, pieces);
+  for (let i = 0; i < horizons.length; i++) out[i] = keepOf(k, horizons[i]!);
+  return out;
 }

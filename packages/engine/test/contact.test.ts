@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { resolveBodies } from '../src/bodies';
-import { shieldOf, braceOf, contactChance, contactLoad, gripScale, regather, landingOf, normalQuantile, pushedOn, pushShare, pruneContacts, rawContact, shareOf, type ContactCtx, type RawContact } from '../src/contact';
+import { shieldOf, braceOf, contactChance, contactLoad, emptyRaw, gripScale, keepThrough, onsetOf, regather, landingOf, normalQuantile, pushedOn, pushShare, pruneContacts, rawContact, shareOf, survives, type ContactCtx, type Onset, type RawContact } from '../src/contact';
+import { normalCdf } from '../src/dmath';
 import { createRng, type Rng } from '../src/rng';
 import { movementOf, stepSkater, type Movement } from '../src/skating';
 import { TUNING } from '../src/tuning';
@@ -679,3 +680,137 @@ describe('staying in contact: push, rolling off, the grip running down (contact 
   });
 });
 
+
+/**
+ * Task 10: survives is the exact inversion of the resolver as built (controller ruling at dispatch: the plan's linear K 0.6
+ * draw is gone). With T = own + other and s0 = own / T, a man who is `a` takes share s with
+ * logit(s) = logit(s0) + split * (z(u) - z(p)) (shareOf), b takes 1 - s of a's share; a carrier's grip lost is his own
+ * amount times exp(splitGrip * (z(u) - z(p))) from his side (gripScale). Each is monotone in u, so the chance his amount
+ * stays under his reserve R is Phi of a threshold on z(u):
+ *   split, a: s * T < R  <=>  z(u) < z(p) + (logit(R / T) - logit(s0)) / split;  b: the same with -z(p) and his own s0.
+ *   grip,  a: L * exp(splitGrip * (z(u) - z(p))) < R  <=>  z(u) < z(p) + ln(R / L) / splitGrip;  b: with -z(p).
+ */
+describe('the carrier\'s valuation sees contact as it will go (contact and flow, Task 10)', () => {
+  const C = TUNING.contact;
+  /** The share of a fine uniform grid of draws u (midpoints) for which `amount(u)` stays under `reserve`: the draw integrated. */
+  const integrated = (amount: (u: number) => number, reserve: number, n = 200_000): number => {
+    let k = 0;
+    for (let i = 0; i < n; i++) if (amount((i + 0.5) / n) < reserve) k++;
+    return k / n;
+  };
+  it('survives, closed forms from the built model', () => {
+    // Nothing to lose: 1 whatever the reserve above 0 (none of it at any draw); no reserve: 0.
+    expect(survives(0, 0.7, 0.4, 0.5, true)).toBe(1); expect(survives(0, null, 0.4, 0.3, false)).toBe(1);
+    expect(survives(0.3, 0.3, 0, 0.5, true)).toBe(0);
+    // Neutral: p 0.5 (z(p) 0), equal amounts, his reserve his own amount: R / T = s0 = 1/2, so the threshold is z(u) < 0.
+    expect(survives(0.4, 0.4, 0.4, 0.5, true)).toBeCloseTo(0.5, 12); expect(survives(0.4, 0.4, 0.4, 0.5, false)).toBeCloseTo(0.5, 12);
+    // Reserve exactly his physical share (R / T = s0): he keeps exactly when the draw favours him, u < p for a (u > p for b).
+    expect(survives(0.3, 0.6, 0.3, 0.27, true)).toBeCloseTo(0.27, 7); expect(survives(0.3, 0.6, 0.3, 0.27, false)).toBeCloseTo(0.73, 7);
+    // Grip at its own amount: ln(R / L) = 0, so Phi(z(p)) = p for a, 1 - p for b.
+    expect(survives(0.5, null, 0.5, 0.3, true)).toBeCloseTo(0.3, 7); expect(survives(0.5, null, 0.5, 0.3, false)).toBeCloseTo(0.7, 7);
+    // The grip case is Phi(z(p) + ln(R / L) / splitGrip) (a) and Phi(-z(p) + ln(R / L) / splitGrip) (b).
+    expect(survives(0.8, null, 0.6, 0.62, true)).toBeCloseTo(normalCdf(normalQuantile(0.62) + Math.log(0.6 / 0.8) / C.splitGrip), 12);
+    expect(survives(0.8, null, 0.6, 0.62, false)).toBeCloseTo(normalCdf(-normalQuantile(0.62) + Math.log(0.6 / 0.8) / C.splitGrip), 12);
+    // a and b mirror: b at p is a at 1 - p (the draw favours a below p, b above it).
+    for (const [o, x, r, p] of [[0.3, 0.9, 0.5, 0.35], [1.2, 0.4, 0.9, 0.71]] as const) expect(survives(o, x, r, p, false)).toBeCloseTo(survives(o, x, r, 1 - p, true), 7);
+    // A reserve at or over the pair's whole amount (R / T >= 1) is never reached; one man with all of it keeps it or not by physics alone.
+    expect(survives(0.5, 0.5, 1.0, 0.9, false)).toBe(1); expect(survives(0.5, 0, 0.6, 0.5, true)).toBe(1); expect(survives(0.5, 0, 0.4, 0.5, true)).toBe(0);
+    // The turn cap: never turned past the whole impulse at his own landing, so a cap under the reserve keeps him.
+    expect(survives(3, 1, 2, 0.5, true, 1.9)).toBe(1); expect(survives(3, 1, 2, 0.5, true, 2.1)).toBe(survives(3, 1, 2, 0.5, true));
+    // Monotone: more reserve keeps more, a bigger knock less, a better chance more (for a).
+    // (Strictly while the reserve is under the pair's total, R < T: beyond it he keeps it at every draw.)
+    for (let r = 0.15; r < 1.0; r += 0.05) {
+      expect(survives(0.6, 0.5, r + 0.05, 0.4, true)).toBeGreaterThan(survives(0.6, 0.5, r, 0.4, true));
+      expect(survives(0.6, null, r + 0.05, 0.4, false)).toBeGreaterThan(survives(0.6, null, r, 0.4, false));
+      expect(survives(r + 0.05, 0.5, 0.6, 0.4, true)).toBeLessThan(survives(r, 0.5, 0.6, 0.4, true));
+    }
+    expect(survives(0.6, 0.5, 0.5, 0.6, true)).toBeGreaterThan(survives(0.6, 0.5, 0.5, 0.4, true));
+  });
+  it('survives is the draw integrated: over a fine grid of u, the share whose amount (shareOf, gripScale) stays under the reserve', () => {
+    const zq = normalQuantile;
+    for (const [own, other, R, p] of [[0.4, 0.7, 0.35, 0.3], [0.9, 0.2, 0.6, 0.55], [0.25, 0.25, 0.4, 0.8], [1.3, 0.6, 1.0, 0.45]] as const) {
+      const T = own + other;
+      // a: shareOf(a's share) of the total; b: the rest.
+      expect(survives(own, other, R, p, true)).toBeCloseTo(integrated((u) => shareOf(own / T, p, u) * T, R), 3);
+      expect(survives(own, other, R, p, false)).toBeCloseTo(integrated((u) => (1 - shareOf(other / T, p, u)) * T, R), 3);
+      // grip: his own loss scaled by the draw from his side.
+      expect(survives(own, null, R, p, true)).toBeCloseTo(integrated((u) => own * gripScale(zq(u) - zq(p)), R), 3);
+      expect(survives(own, null, R, p, false)).toBeCloseTo(integrated((u) => own * gripScale(zq(p) - zq(u)), R), 3);
+    }
+  });
+  /**
+   * The keep chance at onset for the carrier in pair `p` as it stands: the smaller of survives(grip) and survives(balance),
+   * from the resolver's own onset (onsetOf: rawContact, contactChance) and his grip and balance now.
+   */
+  const valuedKeep = (p: Pair, carrier: 'a' | 'b'): number => {
+    const dx = p.b.pos.x - p.a.pos.x, dy = p.b.pos.y - p.a.pos.y, d = Math.hypot(dx, dy);
+    const r = emptyRaw(), o: Onset = { checkA: false, checkB: false, ca: 0, cb: 0, p: 0.5 };
+    const ba = p.st.bodies[p.ia]!, bb = p.st.bodies[p.ib]!;
+    onsetOf(p.st, p.ctx.defs, p.a, p.b, ba, bb, p.ma, p.mb, dx / d, dy / d, r, o);
+    const isA = carrier === 'a', mine = isA ? r.a : r.b, his = isA ? r.b : r.a, body = isA ? ba : bb;
+    return Math.min(survives(mine.grip, null, body.grip, o.p, isA), survives(mine.bal, his.bal, body.bal, o.p, isA));
+  };
+  /** Carrier b at the origin facing `facingB` (shot L), the other man (a) at `from` moving `vel`; keepThrough over `secs`. */
+  const keepWith = (from: { x: number; y: number }, vel: { x: number; y: number }, facingB: number, secs = 1, carrier: PlayerDef = even, man: PlayerDef = even): number => {
+    const p = pairWithPuck(man, carrier, 0, 0, facingB, 1, 'b');
+    p.b.pos = { x: 0, y: 0 }; p.b.vel = { x: 0, y: 0 }; p.b.target = { x: 0, y: 0 };
+    p.a.pos = { ...from }; p.a.vel = { ...vel }; p.a.facing = Math.atan2(vel.y, vel.x); p.a.target = { x: from.x + vel.x, y: from.y + vel.y };
+    return keepThrough(p.st, p.ctx.defs, p.b, secs);
+  };
+  it('keepThrough: 0.97 with nobody near; lower with a man closing fast than slow; lower on his stick side; lower already under a push; never under 0.03', () => {
+    expect(keepWith({ x: -30, y: 0 }, { x: 0, y: 0 }, Math.PI)).toBe(0.97);
+    // Standing 2.5 m off and not coming, or skating away: nobody reaches him.
+    expect(keepWith({ x: -2.5, y: 0 }, { x: 0, y: 0 }, Math.PI)).toBe(0.97); expect(keepWith({ x: -2.5, y: 0 }, { x: -3, y: 0 }, Math.PI)).toBe(0.97);
+    // Closing square on from 2.5 m: at 8 m/s against 5 m/s (both reach him inside the second).
+    const fast = keepWith({ x: -2.5, y: 0 }, { x: 8, y: 0 }, Math.PI), slow = keepWith({ x: -2.5, y: 0 }, { x: 5, y: 0 }, Math.PI);
+    expect(fast).toBeLessThan(slow); expect(slow).toBeLessThan(0.97);
+    // Not reaching him within the horizon: 4 m/s from 2.5 m is 0.53 s away, so a 0.3 s horizon does not see it.
+    expect(keepWith({ x: -2.5, y: 0 }, { x: 4, y: 0 }, Math.PI, 0.3)).toBe(0.97);
+    // He faces +x with a left shot (blade ahead of him on his left, +y): a man coming in at the blade (from ahead on his
+    // left) strips him more than one coming as fast at the other side of his body (from behind on his right).
+    const stick = keepWith({ x: 1.8, y: 1.8 }, { x: -6, y: -6 }, 0), off = keepWith({ x: -1.8, y: -1.8 }, { x: 6, y: 6 }, 0);
+    expect(stick, `stick ${stick}, off ${off}`).toBeLessThan(off);
+    // Under a push: a man leaning on him (0.3 s in), against the same man beside him, his target away from the carrier.
+    const leaned = leaningOnCarrier(even, even, 0.3);
+    const pushedKeep = keepThrough(leaned.st, leaned.ctx.defs, leaned.b, 1);
+    const calm = leaningOnCarrier(even, even, 0.3); calm.a.target = { x: calm.a.pos.x - 5, y: 0 }; calm.run(2 * DT);
+    expect(pushedKeep, `grip ${leaned.st.bodies[leaned.ib]!.grip}`).toBeLessThan(keepThrough(calm.st, calm.ctx.defs, calm.b, 1));
+    // Never outside [0.03, 0.97].
+    for (let v = 0; v <= 14; v += 1) for (const f of [0, 1, 2, 3, 4, 5]) for (const big_ of [even, big]) {
+      const k = keepWith({ x: -1.5, y: 0.3 }, { x: v, y: 0 }, f, 1, small, big_);
+      expect(k).toBeGreaterThanOrEqual(0.03); expect(k).toBeLessThanOrEqual(0.97);
+    }
+    expect(keepWith({ x: -1.5, y: 0 }, { x: 14, y: 0 }, 0, 1, def({ puckHandling: 5, weightKg: 70, balance: 20 }), big)).toBe(0.03);
+  });
+  it('keepThrough reads the push as sustain plays it: a carrier leaned on loses the puck within 0.1 s of when the push he is under says his grip runs out', () => {
+    let n = 0;
+    for (const s of seeds(40)) {
+      const p = leaningOnCarrier(even, def({ puckHandling: 40 }), 0.2, { seed: s });
+      if (p.st.carrierId === null) continue;
+      // The horizon at which keepThrough first says he loses it, to 0.01 s.
+      let h = 0;
+      while (h < 3 && keepThrough(p.st, p.ctx.defs, p.b, h + 0.01) > 0.5) h += 0.01;
+      if (h >= 3) continue;
+      let lost = 0;
+      while (p.st.carrierId !== null && lost < 4) { p.run(DT); lost += DT; }
+      expect(Math.abs(lost - h), `seed ${s}: valued ${h.toFixed(2)} s, lost at ${lost.toFixed(2)} s`).toBeLessThanOrEqual(0.1);
+      n++;
+    }
+    expect(n).toBeGreaterThan(10);
+  });
+  it('survives is what the resolver does: for 2,000 seeds of one collision on a carrier the share who keep the puck is within 0.03 of min(survives(grip), survives(balance))', () => {
+    const cases: [PlayerDef, PlayerDef, number, number, number, 'a' | 'b'][] = [
+      // (Measured: kept 0.651 / valued 0.666; 0.362 / 0.371; 0.262 / 0.263; 0.667 / 0.663.)
+      [even, even, 7, 0, Math.PI, 'b'],                                   // square on: his grip decides
+      [even, even, 8, 0, Math.PI / 2 + 0.9, 'b'],                         // on his shoulder
+      [big, small, 8.5, 0, 0, 'b'],                                       // from behind on a small man: his feet decide (he falls or not)
+      [def({ puckHandling: 45 }), def({ weightKg: 95 }), 5, -2, Math.PI, 'a'], // the carrier is a, skating into him
+    ];
+    for (const [da, db, va, vb, fb, who] of cases) {
+      const valued = valuedKeep(pairWithPuck(da, db, va, vb, fb, 1, who), who);
+      const kept = share(seeds(2000), (s) => { const p = pairWithPuck(da, db, va, vb, fb, s, who); p.one(); return p.st.carrierId !== null; });
+      expect(Math.abs(kept - valued), `${who} at ${va}/${vb}: kept ${kept.toFixed(3)}, valued ${valued.toFixed(3)}`).toBeLessThanOrEqual(0.03);
+      expect(valued).toBeGreaterThan(0.05); expect(valued).toBeLessThan(0.95);
+    }
+  });
+});
