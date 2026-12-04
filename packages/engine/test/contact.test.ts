@@ -353,7 +353,8 @@ describe('the puck in contact (contact and flow, Task 6)', () => {
   });
 
   it('better hands keep it more: puckHandling 90 loses it under 80% as often as 40 (same collision, 600 seeds)', () => {
-    const lostWith = (hands: number): number => share(seeds(600), (s) => { const p = pairWithPuck(even, def({ puckHandling: hands }), 7, 0, Math.PI / 2 + 0.6, s, 'b'); p.one(); return p.st.carrierId === null; });
+    // (Fix round 1: the brief's 6 m/s square-on bump, where the draw decides it; at 7 m/s on his stick side both lose it nearly always.)
+    const lostWith = (hands: number): number => share(seeds(600), (s) => { const p = pairWithPuck(even, def({ puckHandling: hands }), 6, 0, Math.PI, s, 'b'); p.one(); return p.st.carrierId === null; });
     const lostHi = lostWith(90), lostLo = lostWith(40);
     expect(lostLo).toBeGreaterThan(0);
     expect(lostHi / lostLo).toBeLessThan(0.8);
@@ -382,8 +383,12 @@ describe('the puck in contact (contact and flow, Task 6)', () => {
     expect(strong.lost).toBeLessThan(edge.lost);
     // Far below (raw grip lost under gripDraw.min's reach) and far above (over 1 / gripDraw.min): never flipped.
     const low = lostAt(even, 4, Math.PI); expect(low.raw * TUNING.contact.gripDraw.max).toBeLessThan(1); expect(low.lost).toBe(0);
-    const high = lostAt(even, 9, Math.PI / 2 + 0.3); expect(high.raw * TUNING.contact.gripDraw.min).toBeGreaterThan(1);
-    expect(share(seeds(400), (s) => { const p = pairWithPuck(even, even, 9, 0, Math.PI / 2 + 0.3, s, 'b'); p.one(); return p.st.carrierId === null; })).toBe(1);
+    // (Fix round 1: far above is a big man square into a light carrier with poor hands at 12 m/s, raw 2.43.)
+    const heavy = def({ weightKg: 105, strength: 90 }), weak = def({ weightKg: 72, strength: 30, puckHandling: 5, balance: 95 });
+    const hp = pairWithPuck(heavy, weak, 12, 0, Math.PI, 1, 'b');
+    const hr = rawContact(hp.ctx.defs.get(hp.a.id)!, hp.a, hp.st.bodies[hp.ia]!, hp.ma, false, false, hp.ctx.defs.get(hp.b.id)!, hp.b, hp.st.bodies[hp.ib]!, hp.mb, false, true, 1, 0);
+    expect(hr.b.grip * TUNING.contact.gripDraw.min).toBeGreaterThan(1);
+    expect(share(seeds(400), (s) => { const p = pairWithPuck(heavy, weak, 12, 0, Math.PI, s, 'b'); p.one(); return p.st.carrierId === null; })).toBe(1);
   });
 
   it('a kept puck costs grip, and grip is 1 again at his next pickup', () => {
@@ -433,7 +438,7 @@ describe('the puck in contact (contact and flow, Task 6)', () => {
     const checked = firstLost((s) => { const q = pairWithPuck(even, even, 9, 0, Math.PI, s, 'b'); q.st.checks.push({ hitterId: q.a.id, targetId: q.b.id, sinceTick: q.st.tick - 5 }); return q; });
     expect(turnovers(checked)[0]).toMatchObject({ detail: { how: 'hit' } });
     // A teammate who knocks it off him wins nothing: the puck is loose, with no turnover and no strip.
-    const mate = firstLost((s) => { const q = pairWithPuck(even, even, 9, 0, Math.PI / 2 + 0.3, s, 'b'); q.b.side = 'home'; return q; });
+    const mate = firstLost((s) => { const q = pairWithPuck(even, even, 14, 0, Math.PI, s, 'b'); q.b.side = 'home'; return q; });
     expect(turnovers(mate)).toHaveLength(0); expect(mate.st.strip).toBeNull(); expect(mate.st.contacts[0]!.puckLoose).toBe(true);
   });
 });
@@ -460,7 +465,7 @@ describe('the puck in contact: shielding and a checker seen (Task 6 fix round 1)
     expect(pr.st.contacts[0]!.amountsB.bal).toBeLessThan(pb.st.contacts[0]!.amountsB.bal);
   });
 
-  it('a protecting carrier has his back to the man on him: in a game (seed 1), over 70% of protect ticks with an opponent within 2 m have the blade on the far side of his body', () => {
+  it('a protecting carrier has his back to the man on him: in a game (seed 1), over 70% of protect ticks with an opponent within 2 m and no contest steering him have the blade on the far side of his body', () => {
     const g = createGame(gameSetup(1));
     let n = 0, shielded = 0;
     while (!g.done && g.state.period === 1) {
@@ -468,6 +473,7 @@ describe('the puck in contact: shielding and a checker seen (Task 6 fix round 1)
       const st = g.state, plan = st.carrierPlan;
       if (st.phase !== 'live' || plan === null || plan.kind !== 'protect' || st.carrierId === null || st.tick - plan.tick < 15) continue;
       const c = st.skaters.find((k) => k.id === st.carrierId)!;
+      if (c.contestId !== null) continue; // a contest steers him (brain.ts: busy)
       let near: SkaterState | null = null, nd = 2;
       for (const o of st.skaters) if (o.onIce && o.side !== c.side) { const d = Math.hypot(o.pos.x - c.pos.x, o.pos.y - c.pos.y); if (d < nd) { nd = d; near = o; } }
       if (near === null) continue;

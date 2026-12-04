@@ -192,8 +192,12 @@ export const TUNING = deepFreeze({
     vRef: 6.3, zone: { front: 0.7, side: 1.15, back: 1.6 }, braceCut: 0.5, balAt0: 1.3, balAt100: 0.7,
     /** Wind lost: max(0, impulse * (front + back) - windFrom) / windScale * (1 - (strength + fortitude) / 400). */
     windFrom: 250, windScale: 900,
-    /** Grip lost by a carrier: (velocity change / gripRef) * (stick side ? stickSide : 1) * (1 + |spin gained| / spinRef) * hands, hands from gripAt0 (puckHandling 0) to gripAt100. */
-    gripRef: 3.5, stickSide: 1.4, spinRef: 4, gripAt0: 1.3, gripAt100: 0.7,
+    /**
+     * Grip lost by a carrier: (velocity change / gripRef) * (stick side ? stickSide : 1) * (1 + |spin gained| / spinRef) * hands,
+     * hands from gripAt0 (puckHandling 0) to gripAt100, times his shield (below). Task 6 fix round 1: gripRef 3.5 -> 4.3 and
+     * spinRef 4 -> 20 (a knock that turns him costs his hold less than it did), with the shield and a checker seen.
+     */
+    gripRef: 4.3, stickSide: 1.4, spinRef: 20, gripAt0: 1.3, gripAt100: 0.7,
     /**
      * Brushes (fix rounds 1 and 2): a man's brace absorbs up to brush * brace (kg m/s) of impulse at no cost to his
      * balance, turn or grip (they take 1 - absorbed / impulse of their size), and his wind goes only beyond it. Two teammates
@@ -215,6 +219,15 @@ export const TUNING = deepFreeze({
      * not flipped by the draw.
      */
     gripDraw: { min: 0.5, max: 2 },
+    /**
+     * Task 6 fix round 1: his body shields the puck (contact.ts shieldOf). Grip lost is times shield.min + (1 - min) *
+     * clamp01((c - edge) / (1 - edge)), c the cosine between the knock's direction and his blade's, edge from edgeAt0
+     * (puck protection 0) to edgeAt100: the better he protects it, the wider the arc his body covers. gripBrushed: whether
+     * his brace's brush (above) also spares his grip; false: only teammates giving way (mateClosing) spare it, and the
+     * shield is what protects the puck.
+     */
+    shield: { min: 0.05, edgeAt0: 0.3, edgeAt100: 0.6 },
+    gripBrushed: false,
   },
 
   /**

@@ -281,7 +281,12 @@ export function brainTick(state: GameState, defs: Map<string, PlayerDef>, rng: R
       // (Task 8b: 2.8 m from it, seed 12). He stays on the puck's side of the line.
       const gl = RINK.goalLineX, px = state.puck.pos.x, behind = Math.abs(px) > gl;
       if ((Math.abs(s.target.x) > gl) !== behind) s.target.x = (px >= 0 ? 1 : -1) * (behind ? gl + PROTECT_OFF_LINE : gl - PROTECT_OFF_LINE);
-      s.faceTarget = null;
+      // Contact and flow, Task 6 fix round 1: he turns his back to the man, his body between him and the puck (contact.ts
+      // shieldOf), even where his step is held off a line.
+      if (near && nearD > 0) {
+        const fx = s.pos.x + ((s.pos.x - near.pos.x) / nearD) * T.protectStep, fy = s.pos.y + ((s.pos.y - near.pos.y) / nearD) * T.protectStep;
+        if (s.faceTarget) { s.faceTarget.x = fx; s.faceTarget.y = fy; } else s.faceTarget = { x: fx, y: fy };
+      } else s.faceTarget = null;
       s.speedCap = T.protectSpeedCap;
       return;
     }

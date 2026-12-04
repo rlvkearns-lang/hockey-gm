@@ -1,5 +1,7 @@
 import { blockPickup } from './actions';
+import { composite } from './attributes';
 import { hasBadge } from './badges';
+import { bladePos } from './blade';
 import { effective, winProb } from './contests/core';
 import { DT } from './constants';
 import { dcos, dlog, dsin, dexp } from './dmath';
@@ -46,14 +48,34 @@ const sideSign = (land: Landing, shoots: 'L' | 'R'): number => (land.stickSide =
 
 /**
  * 0..1: how set he is for it (TUNING.contact.brace), times his awareness (fix round 2): awareAt0 + (1 - awareAt0) * front,
- * so a man hit from behind, who never saw it, is braced least. 1 when `checking`; 0 while he is down.
+ * so a man hit from behind, who never saw it, is braced least. `seen` (Task 6 fix round 1): a carrier's registered
+ * checker (his plan's `checker`) is seen from the side as well as from the front: front + side (at most 1) stands for
+ * front in both terms; from straight behind he is still caught unset. 1 when `checking`; 0 while he is down.
  */
-export function braceOf(s: SkaterState, body: BodyState, m: Movement, land: Landing, checking: boolean): number {
+export function braceOf(s: SkaterState, body: BodyState, m: Movement, land: Landing, checking: boolean, seen = false): number {
   if (body.legs === 'down') return 0;
   if (checking) return 1;
   const load = turnLoad(s, m, hypot2(s.vel.x, s.vel.y));
-  const set = land.front * C.brace.sawIt + clamp01(body.bal) * C.brace.set + (1 - load) * C.brace.edges;
-  return set * (C.awareAt0 + (1 - C.awareAt0) * land.front);
+  const saw = seen ? clamp01(land.front + land.side) : land.front;
+  const set = saw * C.brace.sawIt + clamp01(body.bal) * C.brace.set + (1 - load) * C.brace.edges;
+  return set * (C.awareAt0 + (1 - C.awareAt0) * saw);
+}
+
+const bladeAt: Vec2 = { x: 0, y: 0 };
+
+/**
+ * 0..1 (Task 6 fix round 1): how much of a knock from direction (ox, oy) (unit, from him toward the other man) reaches
+ * his hold on the puck. His body shields the blade from a man on the far side of it: with c the cosine between that
+ * direction and his blade's (blade.ts bladePos), TUNING.contact.shield.min + (1 - min) * clamp01((c - edge) / (1 - edge)),
+ * edge from shield.edgeAt0 to edgeAt100 by his puck-protection rating (TUNING.boardBattle.protect's weights): the better
+ * he protects it, the wider the arc his body covers. A knock at the blade, through his hands and stick, counts in full.
+ */
+export function shieldOf(s: SkaterState, d: PlayerDef, ox: number, oy: number): number {
+  const b = bladePos(s.pos, s.facing, d.shoots, bladeAt);
+  const bx = b.x - s.pos.x, by = b.y - s.pos.y, bl = hypot2(bx, by);
+  const c = bl > 0 ? (bx * ox + by * oy) / bl : 1;
+  const edge = C.shield.edgeAt0 + (C.shield.edgeAt100 - C.shield.edgeAt0) * composite(d.attrs, TUNING.boardBattle.protect) / 100;
+  return C.shield.min + (1 - C.shield.min) * clamp01((c - edge) / (1 - edge));
 }
 
 /** His rating in a contact: the checker's when finishing a check (a Big Hitter's higher), else the stander's. */
@@ -94,7 +116,7 @@ export const emptyRaw = (): RawContact => ({ impulse: 0, landA: emptyLanding(), 
  * most he can be turned (|turn| with nothing absorbed).
  */
 function amountsOf(
-  J: number, d: PlayerDef, m: Movement, land: Landing, brace: number, carrier: boolean, dx: number, dy: number, glanceSpin: number, brush: number, down: boolean,
+  J: number, d: PlayerDef, sk: SkaterState, m: Movement, land: Landing, brace: number, carrier: boolean, dx: number, dy: number, glanceSpin: number, brush: number, mates: number, down: boolean,
   out: ContactAmounts,
 ): number {
   const a = d.attrs;
@@ -115,7 +137,7 @@ function amountsOf(
   out.wind = (Math.max(0, J * (land.front + land.back) - Math.max(C.windFrom, brush)) / C.windScale) * (1 - (a.strength + a.fortitude) / 400) + 0;
   if (carrier) {
     const hands = C.gripAt0 + (C.gripAt100 - C.gripAt0) * a.puckHandling / 100;
-    out.grip = (dv / C.gripRef) * (land.stickSide ? C.stickSide : 1) * (1 + Math.abs(out.turn) / C.spinRef) * hands * kept + 0;
+    out.grip = (dv / C.gripRef) * (land.stickSide ? C.stickSide : 1) * (1 + Math.abs(out.turn) / C.spinRef) * hands * (C.gripBrushed ? kept : J > mates ? 1 - mates / J : 0) * shieldOf(sk, d, -dx, -dy) + 0;
   } else out.grip = 0;
   return Math.abs(turn);
 }
@@ -132,11 +154,12 @@ function zeroInto(x: ContactAmounts): void { x.dvx = 0; x.dvy = 0; x.turn = 0; x
 export function rawContact(
   a: PlayerDef, sa: SkaterState, ba: BodyState, ma: Movement, checkingA: boolean, carrierA: boolean,
   b: PlayerDef, sb: SkaterState, bb: BodyState, mb: Movement, checkingB: boolean, carrierB: boolean, nx: number, ny: number, out: RawContact = emptyRaw(),
+  seenA = false, seenB = false,
 ): RawContact {
   const la = landingOf(sa, a.shoots, nx, ny), lb = landingOf(sb, b.shoots, -nx, -ny);
   out.landA = la; out.landB = lb;
-  out.braceA = braceOf(sa, ba, ma, la, checkingA);
-  out.braceB = braceOf(sb, bb, mb, lb, checkingB);
+  out.braceA = braceOf(sa, ba, ma, la, checkingA, seenA);
+  out.braceB = braceOf(sb, bb, mb, lb, checkingB, seenB);
   const closing = Math.max(0, (sa.vel.x - sb.vel.x) * nx + (sa.vel.y - sb.vel.y) * ny);
   const J = (1 + C.restitution) * closing * ma.mass * mb.mass / (ma.mass + mb.mass);
   out.impulse = J + 0;
@@ -144,8 +167,8 @@ export function rawContact(
   const slide = (sa.vel.x - sb.vel.x) * -ny + (sa.vel.y - sb.vel.y) * nx;
   const mates = sa.side === sb.side ? (1 + C.restitution) * C.mateClosing * ma.mass * mb.mass / (ma.mass + mb.mass) : 0;
   const brushA = Math.max(mates, C.brush * out.braceA), brushB = Math.max(mates, C.brush * out.braceB);
-  out.turnMaxA = amountsOf(J, a, ma, la, out.braceA, carrierA, -nx, -ny, (-C.glance * slide) / ma.radius, brushA, ba.legs === 'down', out.a);
-  out.turnMaxB = amountsOf(J, b, mb, lb, out.braceB, carrierB, nx, ny, (-C.glance * slide) / mb.radius, brushB, bb.legs === 'down', out.b);
+  out.turnMaxA = amountsOf(J, a, sa, ma, la, out.braceA, carrierA, -nx, -ny, (-C.glance * slide) / ma.radius, brushA, mates, ba.legs === 'down', out.a);
+  out.turnMaxB = amountsOf(J, b, sb, mb, lb, out.braceB, carrierB, nx, ny, (-C.glance * slide) / mb.radius, brushB, mates, bb.legs === 'down', out.b);
   return out;
 }
 
@@ -264,7 +287,11 @@ export function resolveOnset(ctx: ContactCtx, sa: SkaterState, sb: SkaterState, 
   const da = ctx.defs.get(sa.id)!, db = ctx.defs.get(sb.id)!;
   const downA = ba.legs === 'down', downB = bb.legs === 'down';
   const checkA = !downA && checking(state, sa.id, sb.id), checkB = !downB && checking(state, sb.id, sa.id);
-  rawContact(da, sa, ba, ma, checkA, state.carrierId === sa.id, db, sb, bb, mb, checkB, state.carrierId === sb.id, nx, ny, raw);
+  // A carrier's registered checker (his plan's `checker`, the pressure he is deciding under) is seen (fix round 1).
+  const plan = state.carrierPlan;
+  const seenA = plan !== null && plan.id === sa.id && state.carrierId === sa.id && plan.checker === sb.id;
+  const seenB = plan !== null && plan.id === sb.id && state.carrierId === sb.id && plan.checker === sa.id;
+  rawContact(da, sa, ba, ma, checkA, state.carrierId === sa.id, db, sb, bb, mb, checkB, state.carrierId === sb.id, nx, ny, raw, seenA, seenB);
   const ca = Math.max(0, sa.vel.x * nx + sa.vel.y * ny), cb = Math.max(0, -(sb.vel.x * nx + sb.vel.y * ny));
   const p = contactChance(da, sa, ba, raw.braceA, checkA, ma, ca, db, sb, bb, raw.braceB, checkB, mb, cb, state.teamJump[sa.side] - state.teamJump[sb.side]);
 
