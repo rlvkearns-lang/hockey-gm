@@ -64,6 +64,8 @@ describe('resuming a game from a snapshot', () => {
     // Task 6: a carrier whose grip a contact has cut, and a puck just stripped in contact (its takeaway watch open).
     ['with a grip half drained', (s) => s.carrierId !== null && s.bodies[s.skaters.findIndex((k) => k.id === s.carrierId)]!.grip < 0.6, 0],
     ['with a puck just stripped in contact', (s) => s.strip !== null && s.carrierId === null, 0],
+    // Task 8: a hitter finishing his check (state.checks), the contact not yet made.
+    ['while a check is being finished', (s) => s.checks.length > 0, 0],
     ['mid-possession (a carrier plan with a seed, decided 1 to 4 ticks ago)', (s) => s.carrierPlan !== null && s.carrierPlan.seed !== undefined && s.tick - s.carrierPlan.tick >= 1 && s.tick - s.carrierPlan.tick <= 4, 30_000],
   ];
   for (const [name, when, from, seed = 11] of cases) {

@@ -218,7 +218,8 @@ describe('play measures: definitions', () => {
 
   it('every measure is finite on an empty run', () => {
     const st = stateWith({ carrier: null, puckX: 0 }); const obs = createObserver(gameSetupOf(st));
-    for (const v of Object.values(measuresOf([runOf(obs)]))) expect(Number.isFinite(v)).toBe(true);
+    // (Task 8: puckLossByImpulse is three shares.)
+    for (const v of Object.values(measuresOf([runOf(obs)])).flat()) expect(Number.isFinite(v)).toBe(true);
   });
 
   it('reference rows name a source, and unverified numbers say so', () => {
@@ -371,6 +372,34 @@ describe('flow, contact and cherry-picking measures: definitions (contact and fl
     feed(obs, st, 1, [ev(st, 'hit', { side: 'away', playerId: 'away-LW', otherId: 'home-LD', detail: { result: 'landed', contestId: 2, degree: 'bump' } })]);
     const c = obs.counters();
     expect(c.hitsOnCarrier).toBe(1); expect(c.hitsOnCarrierLoose).toBe(1);
+  });
+
+  // Contact and flow, Task 8.
+  it('hits fill the balance and knock bins from the man hit\'s amounts; a comparable contact is judged by who lost less balance; contacts begun on a carrier are counted by impulse third', () => {
+    const st = stateWith({ carrier: 'home', puckX: 0 }); const obs = createObserver(gameSetupOf(st));
+    const k = st.carrierId!, o = 'away-C';
+    const am = (bal: number, dvx: number) => ({ dvx, dvy: 0, turn: 0, bal, wind: 0, grip: 0 }), front = { front: 1, side: 0, back: 0, stickSide: false };
+    const rec = (impulse: number, balK: number, balO: number) => ({
+      a: k, b: o, driver: o, check: true, n: { x: 1, y: 0 }, point: { x: 0, y: 0 }, closing: 6, impulse, boards: 10, margin: 0,
+      landA: front, landB: front, amountsA: am(balK, -2.2), amountsB: am(balO, 1), fellA: false, fellB: false, puckLoose: false,
+    });
+    // Both men still, so each brought half the closing speed (their velocity now less the knock).
+    for (const s of st.skaters) s.vel = { x: 0, y: 0 };
+    skater(st, 'home', st.skaters.find((x) => x.id === k)!.slot!).vel = { x: -2.2, y: 0 }; skater(st, 'away', 'C').vel = { x: 1, y: 0 };
+    feed(obs, st, 1, [ev(st, 'hit', { side: 'away', playerId: o, otherId: k, detail: { result: 'landed', contestId: -1, degree: 'stagger', contact: rec(400, 0.45, 0.1) } }), ev(st, 'contact', { side: 'away', playerId: o, otherId: k, detail: rec(400, 0.45, 0.1) })]);
+    let c = obs.counters();
+    expect(c.hits).toBe(1); expect(c.balBin4).toBe(1); expect(c.knockBin4).toBe(1); expect(c.contactsMarked).toBe(1); expect(c.checksFinished).toBe(1);
+    // The two are even (helpers' defs): not comparable.
+    expect(c.comparable).toBe(0);
+    // A contact begun on the carrier at 320 kg m/s that knocked the puck off him is in the top third, lost.
+    st.contacts.push({ ...rec(320, 0.2, 0.1), puckLoose: true, sinceTick: st.tick + 1, lastTick: st.tick + 1, u: 0.5, p: 0.5, push: 0, pushA: 0, pushB: 0 });
+    feed(obs, st, 1);
+    c = obs.counters();
+    expect(c.carrierJ2).toBe(1); expect(c.carrierJ2Lost).toBe(1); expect(c.carrierJ0 + c.carrierJ1).toBe(0);
+    feed(obs, st, 1);
+    expect(obs.counters().carrierJ2).toBe(1);
+    const m = measuresOf([runOf(obs)]);
+    expect(m.balBinsFilled).toBe(1); expect(m.balMaxBinShare).toBe(1); expect(m.puckLossByImpulse).toEqual([0, 0, 1]);
   });
 
   // Task 1 review Minors, fixed in Task 5 (its measures become bars).

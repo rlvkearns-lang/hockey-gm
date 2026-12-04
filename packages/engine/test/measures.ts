@@ -57,7 +57,12 @@ export type PlayCounterKey =
   | 'falls' | 'fallsNearFall' | 'downTicks' | 'maxDownTicks' | 'minFallTicks' | 'maxFallTicks'
   | 'hitsOnCarrier' | 'hitsOnCarrierLoose'
   | 'cherryHalfTicks' | 'cherryHalfBeyond' | 'cherryZoneTicks' | 'cherryZoneBeyond' | 'cherryLowTicks' | 'cherryLowBeyondLast' | 'cherrySpells2s'
-  | 'cherryHalfLoiter';
+  | 'cherryHalfLoiter'
+  // Contact and flow, Task 8: hits are finished checks resolved by the contact model.
+  | 'hits' | 'contactsMarked' | 'checksFinished' | 'comparable' | 'comparableStrongerWon'
+  | 'balBin0' | 'balBin1' | 'balBin2' | 'balBin3' | 'balBin4' | 'balBin5' | 'balBin6' | 'balBin7' | 'balBin8' | 'balBin9'
+  | 'knockBin0' | 'knockBin1' | 'knockBin2' | 'knockBin3' | 'knockBin4' | 'knockBin5' | 'knockBin6' | 'knockBin7' | 'knockBin8' | 'knockBin9'
+  | 'carrierJ0' | 'carrierJ0Lost' | 'carrierJ1' | 'carrierJ1Lost' | 'carrierJ2' | 'carrierJ2Lost';
 
 export const PLAY_COUNTER_KEYS: readonly PlayCounterKey[] = [
   'liveTicks', 'skaterTicks', 'stationaryTicks', 'glideTicks', 'topSpeedTicks', 'sprintRuns', 'sprintRunTicks', 'cruiseTicks', 'hardTicks',
@@ -90,6 +95,10 @@ export const PLAY_COUNTER_KEYS: readonly PlayCounterKey[] = [
   'hitsOnCarrier', 'hitsOnCarrierLoose',
   'cherryHalfTicks', 'cherryHalfBeyond', 'cherryZoneTicks', 'cherryZoneBeyond', 'cherryLowTicks', 'cherryLowBeyondLast', 'cherrySpells2s',
   'cherryHalfLoiter',
+  'hits', 'contactsMarked', 'checksFinished', 'comparable', 'comparableStrongerWon',
+  'balBin0', 'balBin1', 'balBin2', 'balBin3', 'balBin4', 'balBin5', 'balBin6', 'balBin7', 'balBin8', 'balBin9',
+  'knockBin0', 'knockBin1', 'knockBin2', 'knockBin3', 'knockBin4', 'knockBin5', 'knockBin6', 'knockBin7', 'knockBin8', 'knockBin9',
+  'carrierJ0', 'carrierJ0Lost', 'carrierJ1', 'carrierJ1Lost', 'carrierJ2', 'carrierJ2Lost',
 ];
 
 /** Counters that hold a largest value, not a sum: games combine by taking the largest. */
@@ -167,6 +176,17 @@ export type PlayMeasures = {
    */
   cherryHalfShare: number; cherryZoneShare: number; cherryLowBeyondLastShare: number; cherrySpells2sPerGame: number;
   cherryLoiterShare: number;
+  /**
+   * Contact and flow, Task 8. strongerWinsShare: of comparable contacts (a `contact` event at TUNING.check.hitImpulse or
+   * more, neither man down before it, both landings front 0.3 or more, neither bringing more than 0.75 of the closing
+   * speed, the two men's 0.4 * strength + 0.35 * balance + 0.25 * (weightKg - 60) 8 or more apart), the share the higher
+   * of them lost less balance in. Among `hit` events, the target's balance lost in ten bins over 0 to 1 and his speed
+   * knocked off line in ten bins over 0 to 5 m/s: how many bins hold 2% or more, and the largest bin's share.
+   * puckLossByImpulse: of the contacts begun on a carrier at TUNING.contact.minClosing or more, under 150, 150 to 300 and
+   * 300 kg m/s or more of impulse, the share that knocked the puck off him.
+   */
+  strongerWinsShare: number; balBinsFilled: number; balMaxBinShare: number; knockBinsFilled: number; knockMaxBinShare: number;
+  puckLossByImpulse: [number, number, number];
 };
 
 export type Observer = { tick(state: GameState, events: readonly GameEvent[]): void; counters(): PlayCounters; maxPuckJump(): number };
@@ -947,6 +967,58 @@ export function createObserver(setup: GameSetup): Observer {
     if (oi !== null) countOi(oi, c);
     oi = null;
   }
+  /**
+   * Contact and flow, Task 8: hits, marked contacts, finished checks, comparable contacts and who won them, the hits'
+   * balance and knock bins, and contacts begun on a carrier by impulse (see PlayMeasures). Runs before flow, which moves
+   * prevCarrierId on.
+   */
+  const strengthOf = (id: string): number => { const d = defs.get(id)!; return 0.4 * d.attrs.strength + 0.35 * d.attrs.balance + 0.25 * (d.weightKg - 60); };
+  const seenOnsets = new Set<string>();
+  function contactsSeen(st: GameState, events: readonly GameEvent[]): void {
+    const finished = new Set<string>();
+    for (const e of events) {
+      if (e.type === 'hit') {
+        c.hits++;
+        const r = e.detail.contact;
+        if (r === undefined) continue;
+        finished.add(`${r.a}|${r.b}`);
+        const x = e.otherId === r.a ? r.amountsA : r.amountsB;
+        c[`balBin${Math.min(9, Math.max(0, Math.floor(x.bal * 10)))}` as PlayCounterKey]++;
+        c[`knockBin${Math.min(9, Math.floor(Math.hypot(x.dvx, x.dvy) / 0.5))}` as PlayCounterKey]++;
+      } else if (e.type === 'contact') {
+        const r = e.detail;
+        c.contactsMarked++;
+        if (r.check) finished.add(`${r.a}|${r.b}`);
+        if (r.impulse < TUNING.check.hitImpulse) continue;
+        const a = skaterById(st, r.a), b = skaterById(st, r.b);
+        if (a === undefined || b === undefined) continue;
+        if ((a.downT > 0 && !r.fellA) || (b.downT > 0 && !r.fellB)) continue;
+        if (r.landA.front < 0.3 || r.landB.front < 0.3) continue;
+        // Each man's own speed toward the other before the knock (his velocity now less the knock).
+        const ca = Math.max(0, (a.vel.x - r.amountsA.dvx) * r.n.x + (a.vel.y - r.amountsA.dvy) * r.n.y);
+        const cb = Math.max(0, -((b.vel.x - r.amountsB.dvx) * r.n.x + (b.vel.y - r.amountsB.dvy) * r.n.y));
+        if (ca > 0.75 * r.closing || cb > 0.75 * r.closing) continue;
+        const sa = strengthOf(r.a), sb = strengthOf(r.b);
+        if (Math.abs(sa - sb) < 8) continue;
+        c.comparable++;
+        if (sa > sb ? r.amountsA.bal < r.amountsB.bal : r.amountsB.bal < r.amountsA.bal) c.comparableStrongerWon++;
+      }
+    }
+    c.checksFinished += finished.size;
+    if (st.phase !== 'live' && st.contacts.length === 0) return;
+    for (const k of st.contacts) {
+      if (k.sinceTick !== k.lastTick || k.lastTick < st.tick - 1 || k.closing < TUNING.contact.minClosing) continue;
+      const key = `${k.a}|${k.b}|${k.sinceTick}`;
+      if (seenOnsets.has(key)) continue;
+      seenOnsets.add(key);
+      const carrier = (id: string | null): boolean => id !== null && (id === k.a || id === k.b);
+      if (!carrier(st.carrierId) && !carrier(prevCarrierId)) continue;
+      const j = k.impulse < 150 ? 0 : k.impulse < 300 ? 1 : 2;
+      c[`carrierJ${j}` as PlayCounterKey]++;
+      if (k.puckLoose) c[`carrierJ${j}Lost` as PlayCounterKey]++;
+    }
+    if (seenOnsets.size > 4096) seenOnsets.clear();
+  }
   function flow(st: GameState, events: readonly GameEvent[]): void {
     const live = st.phase === 'live';
     const cs = live ? skaterById(st, st.carrierId) : undefined;
@@ -1107,6 +1179,7 @@ export function createObserver(setup: GameSetup): Observer {
       carry(st, events);
       protect(st);
       puck(st, events);
+      contactsSeen(st, events);
       flow(st, events);
     },
     // An open-ice episode still under way when the observation ends is counted as it stands (Task 1 review, Minor 1).
@@ -1116,6 +1189,14 @@ export function createObserver(setup: GameSetup): Observer {
 }
 
 const ratio = (a: number, b: number): number => (b === 0 ? 0 : a / b);
+
+/** Of ten bins `<pre>0..9`: how many hold 2% or more of their total, and the largest one's share (Task 8). */
+function binStats<K extends 'bal' | 'knock'>(c: PlayCounters, pre: 'balBin' | 'knockBin', k: K): Record<`${K}BinsFilled` | `${K}MaxBinShare`, number> {
+  let total = 0, top = 0, filled = 0;
+  for (let i = 0; i < 10; i++) total += c[`${pre}${i}` as PlayCounterKey];
+  for (let i = 0; i < 10; i++) { const sh = ratio(c[`${pre}${i}` as PlayCounterKey], total); if (sh >= 0.02) filled++; top = Math.max(top, sh); }
+  return { [`${k}BinsFilled`]: filled, [`${k}MaxBinShare`]: top } as Record<`${K}BinsFilled` | `${K}MaxBinShare`, number>;
+}
 
 export function measuresOf(games: { counters: PlayCounters; maxPuckJump: number }[]): PlayMeasures {
   const c = emptyCounters();
@@ -1171,6 +1252,9 @@ export function measuresOf(games: { counters: PlayCounters; maxPuckJump: number 
     cherryHalfShare: ratio(c.cherryHalfBeyond, c.cherryHalfTicks), cherryZoneShare: ratio(c.cherryZoneBeyond, c.cherryZoneTicks),
     cherryLowBeyondLastShare: ratio(c.cherryLowBeyondLast, c.cherryLowTicks), cherrySpells2sPerGame: perGame(c.cherrySpells2s),
     cherryLoiterShare: ratio(c.cherryHalfLoiter, c.cherryHalfTicks),
+    strongerWinsShare: ratio(c.comparableStrongerWon, c.comparable),
+    ...binStats(c, 'balBin', 'bal'), ...binStats(c, 'knockBin', 'knock'),
+    puckLossByImpulse: [ratio(c.carrierJ0Lost, c.carrierJ0), ratio(c.carrierJ1Lost, c.carrierJ1), ratio(c.carrierJ2Lost, c.carrierJ2)],
   };
 }
 

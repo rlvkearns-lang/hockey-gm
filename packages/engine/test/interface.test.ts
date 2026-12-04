@@ -106,7 +106,20 @@ describe('the interface a viewer builds on', () => {
       result();
       expect(seen.bad.slice(0, 5)).toEqual([]);
       expect(seen.contests).toBeGreaterThan(1000);
-      for (const k of Object.keys(STAGES)) expect([...seen.kinds].some((x) => x.startsWith(`${k}:`))).toBe(true);
+      // (Task 8: the hit is no contest; its kind and stages stay in the types, unused.)
+      for (const k of Object.keys(STAGES)) expect([...seen.kinds].some((x) => x.startsWith(`${k}:`))).toBe(k !== 'hit');
+    }, GAME_TIMEOUT);
+    it('every hit carries its old fields, filled from the contact it was: result, degree for a landed hit only, contestId -1, and the contact (Task 8)', () => {
+      const hits = result().events.filter((e): e is GameEvent & { type: 'hit' } => e.type === 'hit');
+      expect(hits.length).toBeGreaterThan(10);
+      for (const e of hits) {
+        expect(['landed', 'absorbed', 'bounced']).toContain(e.detail.result);
+        expect(e.detail.degree === null).toBe(e.detail.result !== 'landed');
+        expect(e.detail.contestId).toBe(-1);
+        const c = e.detail.contact!;
+        expect(c.check).toBe(true); expect(c.driver).toBe(e.playerId); expect([c.a, c.b].sort()).toEqual([e.playerId, e.otherId].sort());
+        expect(c.impulse).toBeGreaterThanOrEqual(TUNING.check.hitImpulse); expect(e.pos).toEqual(c.point);
+      }
     }, GAME_TIMEOUT);
     it('every event has a structured detail and a position on (or just off) the ice', () => {
       const bad = result().events.filter((e) => typeof e.detail !== 'object' || e.detail === null
@@ -128,7 +141,8 @@ describe('the interface a viewer builds on', () => {
       for (const id of ends.keys()) if (!starts.has(id)) bad.push(`contest ${id} ended without starting`);
       expect(bad.slice(0, 5)).toEqual([]);
       const results = new Set([...ends.values()].map((es) => (es[0]!.type === 'contestEnd' ? es[0]!.detail.result : '')));
-      for (const want of ['landed', 'take', 'kept', 'won', 'whistle']) expect(results.has(want as never)).toBe(true);
+      for (const want of ['take', 'kept', 'won', 'whistle']) expect(results.has(want as never)).toBe(true);
+      expect(results.has('landed')).toBe(false);
     }, GAME_TIMEOUT);
     it('every pass, dump and shot has its release event, and shot outcomes point back to it', () => {
       const events = result().events;

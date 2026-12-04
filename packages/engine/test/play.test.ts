@@ -56,7 +56,8 @@ describe('guard rails', () => {
     expect(nonFinite({ players: [{ toi: 1 }, { toi: Infinity }], detail: { v: -Infinity } })).toEqual(['$.players[1].toi', '$.detail.v']);
   });
   it('every measure is a finite number, shares within 0 to 1', () => {
-    for (const [k, v] of Object.entries(m())) { expect(Number.isFinite(v), k).toBe(true); if (k.endsWith('Share') || k === 'passCompletion' || k === 'pointPassCompletion') { expect(v).toBeGreaterThanOrEqual(0); expect(v).toBeLessThanOrEqual(1); } }
+    // (Task 8: puckLossByImpulse is three shares.)
+    for (const [k, v0] of Object.entries(m())) for (const v of Array.isArray(v0) ? v0 : [v0]) { expect(Number.isFinite(v), k).toBe(true); if (k.endsWith('Share') || k === 'passCompletion' || k === 'pointPassCompletion' || k === 'puckLossByImpulse') { expect(v).toBeGreaterThanOrEqual(0); expect(v).toBeLessThanOrEqual(1); } }
   }, 60_000);
   it('the observer sees live play: skater ticks, passes and attempts in every game set', () => {
     const c = counters();
@@ -380,9 +381,9 @@ describe('A5: battles the winner wins (Task 9)', () => {
   it('A5: the battle winner comes away with it in over 60% of decided battles (was 23%; seeds 1-16)', () => { expect(m16().battleWinnerCameAwayShare).toBeGreaterThan(0.60); }, 240_000);
   it('A5: when a battle gives the puck to someone, it is the winner in over 85% (was 4%)', () => { expect(m().battleToWinnerIsWinnerShare).toBeGreaterThan(0.85); }, 60_000);
   it('A5: fewer battles end with nobody winning: under 14 a game (was 36)', () => { expect(m().battlesNoWinnerPerGame).toBeLessThan(14); }, 60_000);
-  // Task 14b (controller ruling, section 3): read on seeds 1-16 (three games hold about 55 landed hits: it read 0.278 on
-  // seeds 1-3, 0.40 on seeds 1-16, 0.338 on 300 games); the bar is unchanged.
-  it('A5: 30% to 70% of landed hits put the man down (was 100%; seeds 1-16)', () => { expect(m16().knockdownShare).toBeGreaterThan(0.30); expect(m16().knockdownShare).toBeLessThan(0.70); }, 240_000);
+  // Task 14b (controller ruling, section 3): read on seeds 1-16. Contact and flow, Task 8: with degrees gone a fall is
+  // balance running out, and most finished checks do not put a man down (the design's call: 10% to 35%).
+  it('A5: 10% to 35% of landed hits put the man down (was 30% to 70% with degrees; seeds 1-16)', () => { expect(m16().knockdownShare).toBeGreaterThan(0.10); expect(m16().knockdownShare).toBeLessThan(0.35); }, 240_000);
   // Review Focus 4 for the whole game, on seeds 1-16 (controller): measures.ts puckJumpTicks counts live ticks on which the
   // puck moves further than its speed allows (0.05 m of slack; a carried puck may swing with the blade, 0.2 m a tick
   // beyond his travel), or goes to a new carrier's blade from more than 1.2 m.
@@ -443,5 +444,22 @@ describe('flow, contact and cherry picking: the baseline (Task 1)', () => {
   }, 240_000);
   it('contact: no fall lasts under 0.4 s or over 2.5 s (seeds 1-8)', () => {
     expect(m8().minFallSeconds).toBeGreaterThanOrEqual(0.4); expect(m8().maxFallSeconds).toBeLessThanOrEqual(2.5);
+  }, 240_000);
+});
+
+describe('contact: hits are intent plus the contact (Task 8)', () => {
+  it('contact: outcomes are continuous, not three-valued: among hits, balance lost and speed knocked off line each fall in at least 7 of 10 bins with 2% or more, no bin over 35% (seeds 1-16)', () => {
+    expect(m16().balBinsFilled).toBeGreaterThanOrEqual(7); expect(m16().balMaxBinShare).toBeLessThanOrEqual(0.35);
+    expect(m16().knockBinsFilled).toBeGreaterThanOrEqual(7); expect(m16().knockMaxBinShare).toBeLessThanOrEqual(0.35);
+  }, 240_000);
+  it('contact: the puck is not decided by a pick: by thirds of impulse the share of carriers who lose it rises, the lowest at least 3%, the highest at most 90% (seeds 1-16)', () => {
+    const [lo, mid, hi] = m16().puckLossByImpulse;
+    expect(lo).toBeGreaterThanOrEqual(0.03); expect(mid).toBeGreaterThan(lo); expect(hi).toBeGreaterThan(mid); expect(hi).toBeLessThanOrEqual(0.90);
+  }, 240_000);
+  it('contact: the stronger man wins 60% to 75% of comparable contacts (seeds 1-16, at least 150 of them)', () => {
+    expect(counters16().comparable).toBeGreaterThanOrEqual(150); expect(m16().strongerWinsShare).toBeGreaterThanOrEqual(0.60); expect(m16().strongerWinsShare).toBeLessThanOrEqual(0.75);
+  }, 240_000);
+  it('guard rail: 12 to 35 hits a team a game before the re-tune (seeds 1-8)', () => {
+    const n = counters8().hits / (2 * SEEDS8.length); expect(n).toBeGreaterThanOrEqual(12); expect(n).toBeLessThanOrEqual(35);
   }, 240_000);
 });

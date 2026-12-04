@@ -19,6 +19,9 @@ suite('describe', () => {
   it('reads a save, a hit and a takeaway', () => {
     expect(describe({ ...common, type: 'save', detail: { pose: 'glove', kind: 'held', cross: { side: 0.6, height: 1 } } }, defs, abbr)).toContain('Ray Carver (HBR) stopped Theo Ingram\'s shot with the glove');
     expect(describe({ ...common, type: 'hit', detail: { result: 'landed', contestId: 1, degree: 'knockdown' } }, defs, abbr)).toContain('Hit: Ray Carver (HBR) hit Theo Ingram');
+    // Contact and flow, Task 8: a hit is a finished check (contestId -1); the line reads the same fields.
+    expect(describe({ ...common, type: 'hit', detail: { result: 'landed', contestId: -1, degree: 'stagger' } }, defs, abbr)).toBe(describe({ ...common, type: 'hit', detail: { result: 'landed', contestId: 1, degree: 'stagger' } }, defs, abbr));
+    expect(describe({ ...common, type: 'hit', detail: { result: 'bounced', contestId: -1, degree: null } }, defs, abbr)).toContain('bounced off Theo Ingram');
     expect(describe({ ...common, type: 'takeaway', detail: { how: 'poke', atTick: 0 } }, defs, abbr)).toContain('took the puck from Theo Ingram with a poke check');
   });
   it('reads a turnover and a takeaway in contact (contact and flow, Task 6)', () => {

@@ -16,7 +16,6 @@ import { canReceivePass, decideCarrier, type Decision } from '../src/brain';
 import { blockPickup, executeDump, executePass, recordTouch, tryIntercept } from '../src/actions';
 import { resolveBodies } from '../src/bodies';
 import { contestTick, startContest } from '../src/contests/core';
-import { hitContest } from '../src/contests/hit';
 import { pokeCheckContest } from '../src/contests/poke-check';
 import { boardBattleContest } from '../src/contests/board-battle';
 import { netFrontContest } from '../src/contests/net-front';
@@ -27,6 +26,7 @@ import { resolveOnNet } from '../src/goalie';
 import { tryBlock } from '../src/shots';
 import { initialBody, movementOf, stepSkater } from '../src/skating';
 import { refereeTick } from '../src/referee';
+import { TUNING } from '../src/tuning';
 import type { Drive, Movement } from '../src/skating';
 import { availableParallelism } from 'node:os';
 import { MessageChannel, receiveMessageOnPort, Worker, type MessagePort } from 'node:worker_threads';
@@ -693,45 +693,6 @@ export function pokeReleased(): { contests: number; takeaways: number; contestId
   };
 }
 
-/**
- * `hitter` (away C) skating at `closing` m/s from 1.5 m in front of the still carrier `tgt`, with the hit already
- * started on him (startContest, not the random trigger).
- */
-function hitDuelStart(hitter: PlayerDef, tgt: PlayerDef, closing: number): Duel {
-  const h = duel(hitter, tgt, -0.6 + 1.5, -closing);
-  startContest(h.st, h.ds, h.rng, hitContest, ['away-C', 'home-C'], h.events);
-  return h;
-}
-
-/** The hit of hitDuelStart played out; the harness after it. */
-function hitDuel(hitter: PlayerDef, tgt: PlayerDef, closing: number): Duel {
-  const h = hitDuelStart(hitter, tgt, closing);
-  duelToEnd(h);
-  return h;
-}
-
-/** One hit as in hitDuel: true when it lands (the target goes down). */
-export function runHit(hitter: PlayerDef, tgt: PlayerDef, closing: number): boolean {
-  return hitDuel(hitter, tgt, closing).events.some((e) => e.type === 'hit' && e.detail.result === 'landed');
-}
-
-/** A big hitter's check on a smaller carrier, stopped on the tick it lands and knocks him down (seeds tried in turn). */
-export function hitThatLands(): GameState {
-  for (let i = 0; i < 50; i++) {
-    const h = hitDuelStart(def({ bodyChecking: 88, strength: 90, weightKg: 104 }), def({ balance: 62, strength: 60, weightKg: 80 }), 6);
-    for (let k = 0; k < 90; k++) {
-      duelStep(h);
-      if (h.events.some((e) => e.type === 'hit' && e.detail.result === 'landed' && e.detail.degree === 'knockdown')) return h.st;
-    }
-  }
-  throw new Error('no hit landed in 50 tries');
-}
-
-/** The skater who was hit in a hitThatLands state (the home carrier). */
-export function target(state: GameState): SkaterState {
-  return skater(state, 'home', 'C');
-}
-
 /** Hits per 60 minutes of ice time by the skaters of the given types (both teams of setup(r.seed)). */
 export function hitsPer60(r: GameResult, ...types: string[]): number {
   const s = setup(r.seed);
@@ -785,33 +746,6 @@ export function pokeOutOfReach(): { c: ContestState; events: GameEvent[]; carrie
   checker.pos = { x: 2.8, y: 0 }; checker.vel = { x: 0, y: 0 };
   for (let i = 0; i < 30 && h.st.contests.includes(c); i++) duelStep(h);
   return { c, events: h.events, carrierId: h.st.carrierId, contestIds: h.st.skaters.filter((k) => k.contestId !== null).length };
-}
-
-/**
- * Home RW passes to home C; away LW, 2.9 m off and closing at 3 m/s, starts a hit on him (startContest). Then three
- * live ticks of team play, contests and skating: the RW's `target` before and after each assignJobs, his job then, and
- * the hit's stage then.
- */
-export function targetsDuringHitClose(): { start: { x: number; y: number }; targets: { x: number; y: number }[]; jobs: string[]; stages: string[]; freeIds: string[][] } {
-  const state = stateWith({ carrier: 'home', puckX: 0 });
-  const rw = skater(state, 'home', 'RW'), lw = skater(state, 'away', 'LW');
-  lw.pos = { x: rw.pos.x + 2.9, y: rw.pos.y }; lw.vel = { x: -3, y: 0 }; lw.facing = Math.PI;
-  const rng = createRng(7);
-  executePass(state, rw.id, 'home-C', defs, rng);
-  const c = startContest(state, defs, rng, hitContest, [lw.id, rw.id]);
-  const out = { start: { ...rw.target }, targets: [] as { x: number; y: number }[], jobs: [] as string[], stages: [] as string[], freeIds: [] as string[][] };
-  for (let i = 0; i < 3; i++) {
-    state.tick++;
-    assignJobs(state, defs, tactics);
-    out.targets.push({ ...rw.target });
-    out.jobs.push(state.plans[state.skaters.indexOf(rw)]!.job);
-    contestTick(state, defs, rng, DT);
-    out.stages.push(c.stage);
-    out.freeIds.push(c.freeIds.slice());
-    for (const s of state.skaters) if (s.onIce) stepSkater(s, harnessMoves.get(s.id)!, DT);
-    stepPuck(state.puck, DT);
-  }
-  return out;
 }
 
 // ---- board battle, net-front and loose-race helpers ----
@@ -1114,16 +1048,6 @@ export const raceWithRebound = (): RaceOutcome => runRace({ aLead: 0, reboundFor
 
 // ---- side outcomes, shielding along the boards, assists, offside over icing (Task 12) ----
 
-/** How `n` hits by `hitter` on the still carrier `tgt` at `closing` m/s ended: counts of the hit event's detail. */
-export function hitOutcomes(hitter: PlayerDef, tgt: PlayerDef, closing: number, n: number): Record<string, number> {
-  const out: Record<string, number> = { landed: 0, absorbed: 0, bounced: 0 };
-  for (let i = 0; i < n; i++) {
-    const e = hitDuel(hitter, tgt, closing).events.find((x) => x.type === 'hit');
-    if (e?.type === 'hit') out[e.detail.result] = (out[e.detail.result] ?? 0) + 1;
-  }
-  return out;
-}
-
 /** How `n` poke checks by `defender` on the still carrier `carrier` (as in runPoke) ended: won, kept, or kept with the checker beaten. */
 export function pokeOutcomes(defender: PlayerDef, carrier: PlayerDef, n: number): { won: number; kept: number; beaten: number } {
   const out = { won: 0, kept: 0, beaten: 0 };
@@ -1156,15 +1080,6 @@ export function shieldAlongBoards(carrier: PlayerDef, opp: PlayerDef): 'kept' | 
   for (let i = 0; i < 60 && st.contests.includes(c) && c.stage === 'protect'; i++) harnessStep(h);
   if (c.stage === 'arrive' || c.stage === 'pin') return 'lost';
   return h.events.some((e) => e.type === 'battle' && e.detail.how === 'protect') ? 'kept' : 'none';
-}
-
-/** The events of the first hit (of up to 50, as in hitThatLands) that lands on the carrier and knocks him down. */
-export function landedHitEvents(): GameEvent[] {
-  for (let i = 0; i < 50; i++) {
-    const h = hitDuel(def({ bodyChecking: 88, strength: 90, weightKg: 104 }), def({ balance: 62, strength: 60, weightKg: 80 }), 6);
-    if (h.events.some((e) => e.type === 'hit' && e.detail.result === 'landed' && e.detail.degree === 'knockdown')) return h.events;
-  }
-  throw new Error('no hit landed in 50 tries');
 }
 
 /**
@@ -1409,6 +1324,11 @@ export function styleDuelsOf(s: GameSetup, events: readonly GameEvent[]): Record
     if (e.type === 'battle') add(e.detail.how === 'netFront' ? 'netFront' : 'board', e.playerId, e.otherId);
     else if (e.type === 'engagement' && e.playerId !== null) add('engage', e.playerId, e.otherId);
     else if (e.type === 'hit') { if (e.detail.result === 'landed') add('hit', e.playerId, e.otherId); else add('hit', e.otherId, e.playerId); }
+    // Contact and flow, Task 8: a contact at a hit's impulse or more is won by the man who lost less balance.
+    else if (e.type === 'contact' && e.detail.impulse >= TUNING.check.hitImpulse) {
+      const d = e.detail, aWon = d.amountsA.bal < d.amountsB.bal;
+      if (d.amountsA.bal !== d.amountsB.bal) add('contact', aWon ? d.a : d.b, aWon ? d.b : d.a);
+    }
   }
   return out;
 }

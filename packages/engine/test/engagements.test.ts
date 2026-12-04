@@ -211,8 +211,8 @@ describe('engagements: battling for position (Task 10)', () => {
  * Home C (the carrier when `carrier`) and away C standing in body contact at centre ice, each leaning toward 5 m beyond
  * the other, stepped for `seconds` (no brain: their targets stay).
  */
-function leanAtCentre(carrier: boolean, seconds: number, mark = false): Harness {
-  const h = harness(['home-C', 'away-C'], {}, carrier ? { carrier: 'home', carrierSlot: 'C', puckX: 0, puckY: 3 } : { puckX: -20, puckY: -10 });
+function leanAtCentre(carrier: boolean, seconds: number, mark = false, seed?: number): Harness {
+  const h = harness(['home-C', 'away-C'], {}, carrier ? { carrier: 'home', carrierSlot: 'C', puckX: 0, puckY: 3, seed } : { puckX: -20, puckY: -10, seed });
   place2(h.st, 'home-C', 0, 3, 0); place2(h.st, 'away-C', 0.76, 3, Math.PI);
   if (carrier) h.st.puck.pos = { x: 0.4, y: 3.3 };
   sk(h, 'home-C').target = { x: 5.76, y: 3 }; sk(h, 'away-C').target = { x: -5, y: 3 };
@@ -221,6 +221,14 @@ function leanAtCentre(carrier: boolean, seconds: number, mark = false): Harness 
   return h;
 }
 const kinds = (s: Harness['st']): string[] => s.engagements.map((e) => e.kind);
+/**
+ * Convention (Task 7 fix round 2, carried to Task 8): a unit test of a deterministic physical rule is read at a neutral
+ * draw. The first seed whose leanAtCentre(carrier, seconds) contact has its draw within 0.01 of its chance (u = p).
+ */
+function neutralSeed(carrier: boolean, seconds: number): number {
+  for (let s = 1; s < 5000; s++) { const c = leanAtCentre(carrier, seconds, false, s).st.contacts[0]; if (c !== undefined && Math.abs(c.u - c.p) < 0.01) return s; }
+  throw new Error('no neutral seed');
+}
 
 describe('engagements: only box-outs and tie-ups start (Task 7: no ride, no lean)', () => {
   it('a carrier and the man on him are a contact, not an engagement', () => {
@@ -244,7 +252,9 @@ describe('engagements: only box-outs and tie-ups start (Task 7: no ride, no lean
     expect(ended[0]!.detail.result).toBe('released'); expect(state.engagements.length).toBe(0);
   });
   it('a pass to a carrier-to-be under a full push is caught as rarely as by a man tied up 1.0 (loadOf)', () => {
-    const st = leanAtCentre(false, 0.5).st;
+    // (Task 8: read at a neutral draw, as the convention says; the draw's own effect on the push split is contact.test.ts's.)
+    const st = leanAtCentre(false, 0.5, false, neutralSeed(false, 0.5)).st;
+    expect(Math.abs(st.contacts[0]!.u - st.contacts[0]!.p)).toBeLessThan(0.01);
     expect(loadOf(st, 'home-C')).toBeGreaterThan(0.9); expect(tieOf(st, 'home-C')).toBe(0);
     expect(receiveChance(def({}), 10, false, 0, loadOf(st, 'home-C'))).toBeCloseTo(receiveChance(def({}), 10, false, 0, 1), 2);
   });
