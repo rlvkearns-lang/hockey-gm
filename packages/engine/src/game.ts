@@ -5,6 +5,7 @@ import { BENCH_DOORS as BENCH_DOORS_, benchTick as benchTick_, finishChanges as 
 import { netPushOn, pruneContacts, regather, type ContactCtx } from './contact';
 import { type EngagedPair, resolveBodies as resolveBodies_, resolveGoalies as resolveGoalies_, routeAroundDown, routeAroundGoalies as routeAroundGoalies_ } from './bodies';
 import { brainTick as brainTick_ } from './brain';
+import { checkTick as checkTick_ } from './check';
 import { resolveTactics } from './tactics';
 import { pickupReachOf } from './engage-state';
 import { BRAIN_INTERVAL_TICKS, DT as DT_, PERIOD_SECONDS as PERIOD_SECONDS_, PERIODS as PERIODS_ } from './constants';
@@ -49,6 +50,7 @@ const resolveBodies = resolveBodies_;
 const resolveGoalies = resolveGoalies_;
 const routeAroundGoalies = routeAroundGoalies_;
 const brainTick = brainTick_;
+const checkTick = checkTick_;
 const DT = DT_;
 const PERIOD_SECONDS = PERIOD_SECONDS_;
 const PERIODS = PERIODS_;
@@ -683,6 +685,8 @@ function run(setup: GameSetup, state: GameState, rng: Rng, events: GameEvent[], 
     benchTick(state, setup, DT, events);
     assignJobs(state, defs, tactics);
     brainTick(state, defs, rng, events, lookTicks, tactics);
+    // Hitters finishing a check steer through their man; free skaters may decide to finish one (Task 8).
+    checkTick(state, defs, rng);
     contestTick(state, defs, rng, DT, events, setup.chemistry);
     pickedUp();
     engagementTick(state, defs, rng, events);

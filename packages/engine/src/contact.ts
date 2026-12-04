@@ -12,7 +12,7 @@ import { stepBody, turnLoad, type Movement } from './skating';
 import { TUNING } from './tuning';
 import { heldSeconds } from './turnovers';
 import { contactLoad } from './engage-state';
-import type { BodyState, Contact, ContactAmounts, ContactRecord, GameEvent, GameState, Landing, PlayerDef, SkaterState } from './types';
+import type { BodyState, Contact, ContactAmounts, ContactRecord, GameEvent, GameState, HitDegree, Landing, PlayerDef, SkaterState } from './types';
 import { hypot2, type Vec2 } from './vec';
 
 /**
@@ -24,6 +24,8 @@ import { hypot2, type Vec2 } from './vec';
 const C = TUNING.contact;
 /** A contact parted at most this many ticks ago is still the same contact (TUNING.contact.keepSeconds). */
 const KEEP_TICKS = Math.round(C.keepSeconds / DT);
+/** A hitter finishing his check drives this many ticks after its onset (TUNING.check.driveSeconds). */
+const DRIVE_TICKS = Math.round(TUNING.check.driveSeconds / DT);
 /** 0..1: how hard a man is being pushed on now (engage-state.ts, a leaf module so the tie readers can read it). */
 export { contactLoad };
 
@@ -256,11 +258,32 @@ export function contactOf(state: GameState, a: string, b: string): Contact | nul
   return null;
 }
 
-/** `h` is finishing a check on `t`: a decided check (state.checks), or the hitter of a running hit contest on him. */
+/** `h` is finishing a check on `t` (state.checks, check.ts). */
 function checking(state: GameState, h: string, t: string): boolean {
   for (const k of state.checks) if (k.hitterId === h && k.targetId === t) return true;
-  for (const c of state.contests) if (c.kind === 'hit' && c.roles.hitter === h && c.roles.target === t) return true;
   return false;
+}
+
+/** The check between the two (either way round) ends: contact is made (Task 8). */
+function endChecks(state: GameState, a: string, b: string): void {
+  const ks = state.checks;
+  for (let i = ks.length - 1; i >= 0; i--) {
+    const k = ks[i]!;
+    if ((k.hitterId === a && k.targetId === b) || (k.hitterId === b && k.targetId === a)) ks.splice(i, 1);
+  }
+}
+
+/**
+ * The `hit` event's old fields from a contact's amounts (Task 8): landed when the target lost more balance than the
+ * hitter, bounced when the hitter fell and the target did not, else absorbed; degree for a landed hit only: knockdown if
+ * the target fell, stagger from TUNING.check.staggerFrom of balance lost, else bump.
+ */
+export function hitResultOf(c: ContactRecord, hitterIsA: boolean): { result: 'landed' | 'absorbed' | 'bounced'; degree: HitDegree | null } {
+  const hBal = hitterIsA ? c.amountsA.bal : c.amountsB.bal, tBal = hitterIsA ? c.amountsB.bal : c.amountsA.bal;
+  const hFell = hitterIsA ? c.fellA : c.fellB, tFell = hitterIsA ? c.fellB : c.fellA;
+  if (tBal > hBal) return { result: 'landed', degree: tFell ? 'knockdown' : tBal >= TUNING.check.staggerFrom ? 'stagger' : 'bump' };
+  if (hFell && !tFell) return { result: 'bounced', degree: null };
+  return { result: 'absorbed', degree: null };
 }
 
 /** Applies `x` to the man: velocity, spin, balance (not below TUNING.body.balFloor), wind, grip (not below 0) and the jolt (his velocity change). */
@@ -319,6 +342,8 @@ export function resolveOnset(ctx: ContactCtx, sa: SkaterState, sb: SkaterState, 
   c.closing = closing + 0;
   copyLanding(raw.landA, c.landA); copyLanding(raw.landB, c.landB);
   c.fellA = false; c.fellB = false; c.puckLoose = false;
+  // A check ends at its onset, whatever it comes to (Task 8).
+  if (state.checks.length > 0) endChecks(state, sa.id, sb.id);
   if (closing < C.minClosing) {
     c.impulse = 0;
     zeroInto(c.amountsA); zeroInto(c.amountsB);
@@ -338,6 +363,12 @@ export function resolveOnset(ctx: ContactCtx, sa: SkaterState, sb: SkaterState, 
   if (c.fellA || c.fellB || c.puckLoose || worthMarking(c.amountsA) || worthMarking(c.amountsB)) {
     const by = c.driver === sb.id ? sb : sa, other = by === sa ? sb : sa;
     ctx.out.push(gameEvent(state, { type: 'contact', side: by.side, playerId: by.id, otherId: other.id, pos: c.point, detail: recordOf(c) }));
+  }
+  // A finished check whose impulse reaches TUNING.check.hitImpulse is a hit (Task 8): the driver was finishing it.
+  if (c.check && c.impulse >= TUNING.check.hitImpulse) {
+    const h = c.driver === sa.id ? sa : sb, t = h === sa ? sb : sa;
+    const rec = recordOf(c);
+    ctx.out.push(gameEvent(state, { type: 'hit', side: h.side, playerId: h.id, otherId: t.id, pos: { x: c.point.x, y: c.point.y }, detail: { ...hitResultOf(rec, h === sa), contestId: -1, contact: rec } }));
   }
   if (lost === sa) losePuck(ctx, sa, sb, looseVel(sa, c.amountsA, loose), checkB ? 'hit' : 'contact');
   else if (lost === sb) losePuck(ctx, sb, sa, looseVel(sb, c.amountsB, loose), checkA ? 'hit' : 'contact');
@@ -426,6 +457,8 @@ const noAmounts = zeroAmounts();
  * times the contact force over push.ref, so a man can roll off. A carrier among them (while pressed) loses grip at gripDrain a second
  * under a push of push.ref from the other, times his shield against him, his hands and gripScale of the contact's one
  * draw; at 0, or if he falls, the puck comes off (losePuck, how 'contact'). Teammates give way: no push. No draw.
+ * Task 8: a driver finishing a check (c.check) pushes TUNING.check.driveForce times as hard for driveSeconds after the
+ * contact began (c.sinceTick).
  */
 export function sustain(ctx: ContactCtx, c: Contact, sa: SkaterState, sb: SkaterState, ma: Movement, mb: Movement, nx: number, ny: number): void {
   const state = ctx.state;
@@ -434,7 +467,9 @@ export function sustain(ctx: ContactCtx, c: Contact, sa: SkaterState, sb: Skater
   c.point.x = sa.pos.x + nx * ma.radius + 0; c.point.y = sa.pos.y + ny * ma.radius + 0;
   if (sa.side === sb.side || ba.legs === 'down' || bb.legs === 'down') { c.push = 0; c.pushA = 0; c.pushB = 0; return; }
   const da = ctx.defs.get(sa.id)!, db = ctx.defs.get(sb.id)!;
-  const fa0 = pushOf(da, sa, ba, nx, ny), fb0 = pushOf(db, sb, bb, -nx, -ny);
+  let fa0 = pushOf(da, sa, ba, nx, ny), fb0 = pushOf(db, sb, bb, -nx, -ny);
+  // Task 8: finishing a check he drives for TUNING.check.driveSeconds after the onset, with driveForce times his push.
+  if (c.check && state.tick - c.sinceTick <= DRIVE_TICKS) { if (c.driver === sa.id) fa0 *= TUNING.check.driveForce; else if (c.driver === sb.id) fb0 *= TUNING.check.driveForce; }
   // Fix round 1: the contact's one draw shifts the push split (pushSplit), as onset shifts its shares; no new draw.
   const total = fa0 + fb0;
   const sh = total > 0 ? pushShare(fa0 / total, c.p, c.u) : 0;

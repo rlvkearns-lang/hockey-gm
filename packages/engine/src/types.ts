@@ -511,7 +511,7 @@ export type GameState = {
   screenedUntilTick: Record<Side, number>;
   /** Skater `id` has his stick tied up (no pass reception, no loose-puck pickup or race) while tick < `tick` (net-front). */
   tiedUpUntil: { id: string; tick: number }[];
-  /** Skaters staggered by a hit (Task 9): each skates at most TUNING.hit.degree.staggerCap of his top speed until `untilTick`. */
+  /** Skaters staggered by a hit (Task 9). Unused since contact and flow (a stagger is little balance; Task 8 removed the hit contest); kept, empty, in the shape. */
   staggered: { id: string; untilTick: number }[];
   /**
    * Pairs of opponents battling for position (engagements.ts, Task 10): lighter than a contest. Nobody is steered; both
@@ -643,6 +643,11 @@ export type EventDetails = {
   stop: { pose: SavePose; kind: SaveKind; speed: number };
   /** playerId blocked otherId's shot. */
   block: { distance: number; releaseTick: number };
+  /**
+   * Contact and flow, Task 8: a finished check whose impulse reached TUNING.check.hitImpulse (playerId the hitter, otherId
+   * the man hit, pos the point of contact). `result` and `degree` are read from the contact's amounts (contact.ts
+   * hitResultOf); `contestId` is -1 (a hit is no contest).
+   */
   hit: {
     result: 'landed' | 'absorbed' | 'bounced'; contestId: number; /** How hard a landed hit was; null otherwise. */ degree: HitDegree | null;
     /** The contact itself (absent in games recorded before it). */

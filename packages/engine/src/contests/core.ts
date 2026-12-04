@@ -9,7 +9,6 @@ import type {
 } from '../types';
 import { hypot2, type Vec2 } from '../vec';
 import { boardBattleContest, dropGoneSupport } from './board-battle';
-import { hitContest } from './hit';
 import { looseRaceContest } from './loose-race';
 import { netFrontContest } from './net-front';
 import { pokeCheckContest } from './poke-check';
@@ -214,7 +213,7 @@ type AnyContest = Contest<ContestKind>;
 let registry: readonly AnyContest[] | null = null;
 /** Every kind of contest, in the order their triggers are asked (built on first use: the kinds import this module). */
 export function contestKinds(): readonly AnyContest[] {
-  registry ??= [hitContest, pokeCheckContest, boardBattleContest, netFrontContest, looseRaceContest] as unknown as AnyContest[];
+  registry ??= [pokeCheckContest, boardBattleContest, netFrontContest, looseRaceContest] as unknown as AnyContest[];
   return registry;
 }
 
@@ -264,7 +263,7 @@ export function contestTick(
   const kinds = contestKinds();
   const open = openKinds(ctx, kinds);
   for (const s of state.skaters) {
-    if (!isFree(s)) continue;
+    if (!isFree(s) || finishingCheck(state, s.id)) continue;
     for (let i = 0; i < kinds.length; i++) {
       if (!open[i]) continue;
       const k = kinds[i]!;
@@ -275,6 +274,16 @@ export function contestTick(
       break;
     }
   }
+}
+
+/**
+ * `id` is finishing a check (state.checks, check.ts): committed to it, he starts no contest of his own (Task 8: as when the
+ * hit was a contest, first in the registry, and its hitter in no other).
+ */
+function finishingCheck(state: GameState, id: string): boolean {
+  const ks = state.checks;
+  for (let i = 0; i < ks.length; i++) if (ks[i]!.hitterId === id) return true;
+  return false;
 }
 
 /** Per kind, whether its trigger could fire for anyone this round (`gate`, or true without one); refilled in place. */

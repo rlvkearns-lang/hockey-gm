@@ -300,13 +300,16 @@ function spotEffort(state: GameState, s: SkaterState, plan: SkaterPlan, onside: 
 
 const STEERED: Drive = { slow: 'stop', through: false };
 const RACING: Drive = { slow: 'coast', through: true };
+/** A hitter finishing a check (state.checks, check.ts) skates through the man, as a racer through the puck's spot. */
+const CHECKING: Drive = { slow: 'coast', through: true };
 const planDrive: Drive = { slow: 'coast', through: false };
 /** Lining up for a draw (play stopped): ready to stop, squared up to his line-up facing near his spot (faceoff.ts). */
 const LINING_UP: Drive = { slow: 'stop', through: false, squareWithin: TUNING.faceoff.lineup.faceWithin };
 
 /**
  * How skater i (`s`) drives this tick: as his plan says, or, steered by a contest, ready to stop and never skating
- * through, except in the race stage of a loose-puck race, which he skates flat out through the puck's spot. The
+ * through, except in the race stage of a loose-puck race, which he skates flat out through the puck's spot; finishing
+ * a check (Task 8) he skates through the man. The
  * returned object is reused: read it before the next call.
  */
 export function driveOf(state: GameState, s: SkaterState, i: number): Drive {
@@ -317,6 +320,8 @@ export function driveOf(state: GameState, s: SkaterState, i: number): Drive {
       return c.kind === 'looseRace' && c.stage === 'race' ? RACING : STEERED;
     }
   }
+  const ks = state.checks;
+  for (let k = 0; k < ks.length; k++) if (ks[k]!.hitterId === s.id) return CHECKING;
   const p = state.plans[i]!;
   if (p.job === 'lineUp' && state.phase !== 'live') return LINING_UP;
   planDrive.slow = p.slow;

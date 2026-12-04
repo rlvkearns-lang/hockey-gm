@@ -927,50 +927,17 @@ export const TUNING = deepFreeze({
     hands: { puckHandling: 0.6, poise: 0.25, balance: 0.15 } as SkaterWeights,
   },
 
-  /** Body checks (contests/hit.ts). */
-  hit: {
-    /** A skater thinks about a hit on an opponent this close (m)... */
-    triggerRange: 1.8,
-    /** ...whom he is closing on faster than this (m/s; Task 13b: times SPEED_SCALE)... */
-    minClosing: 7.2 * SPEED_SCALE,
-    /** ...who has the puck or let it go less than this long ago (s)... */
-    releaseWindowSeconds: 0.3,
-    /** ...and makes up his mind (one draw against hitAttemptChance) at most once per this many seconds. */
-    decideSeconds: 10,
-    /**
-     * Target speed (m/s) assumed for his side of the momentum term, and the term's scale in rating points (Task 12
-     * close-out: 30 -> 50, with attrScale below; a hitter closing at minClosing or more had about 20 points on an even man
-     * from momentum alone, so any style difference put the pair over 0.75). Task 13b: braceSpeed and momentumScale times
-     * SPEED_SCALE (the same rating points for the same closing as a share of top speed).
-     */
-    braceSpeed: 2 * SPEED_SCALE,
-    momentumScale: 50 * SPEED_SCALE,
-    /** A failed hit bounces the hitter off (down for a moment) with this chance at an even contest, scaled by 2 * (1 - his chance of landing it). */
-    bounceChance: 0.1,
-    hitter: { bodyChecking: 0.5, strength: 0.3, balance: 0.2 } as SkaterWeights,
-    /**
-     * How much the two men's rating difference (hitter against brace) feeds the edge (Task 12 close-out). A hit is the one
-     * contest where the two sides are rated on different attributes and the momentum term already favours the hitter
-     * (closing at minClosing or more), so the styles' attribute differences went in whole on top: a Power Forward landed
-     * 0.79 of his hits on a Speedster and an Enforcer 0.76 on an Offensive Defenceman (120 games, 150+ each). With 0.5
-     * and momentumScale 50: largest pair 0.70 (Enforcer v Speedster, 160 games).
-     */
-    attrScale: 0.5,
-    brace: { balance: 0.45, strength: 0.35, poise: 0.2 } as SkaterWeights,
-    /**
-     * How hard a landed hit is (Task 9, contests/hit.ts hitDegreeChances): x = (closing - closingFrom) * perClosing +
-     * (hitter mass - target mass) / kgPerPoint - (target balance - balanceFrom) / balancePer - (he saw it ? sawIt : 0) +
-     * margin; knockdown with chance logistic(x + knockdown), else stagger with chance logistic(x + stagger), else a bump.
-     * He saw it when the hitter is within sawAngle (rad) of his facing. A stagger leaves him with little balance
-     * (contact and flow, Task 4: skating.ts stepBody), and a carrier loses the puck with chance staggerLoose; a bump
-     * nudges him with bumpPush of the push, and a carrier loses it with chance bumpLoose.
-     */
-    degree: {
-      // Task 14 (Task 13b review, Minor 1): closingFrom and perClosing scaled with real speeds as minClosing was (the same degree for the same closing as a share of top speed).
-      closingFrom: 6 * SPEED_SCALE, perClosing: 0.25 / SPEED_SCALE, kgPerPoint: 8, balanceFrom: 70, balancePer: 20, sawIt: 0.8, sawAngle: (100 * Math.PI) / 180,
-      knockdown: -0.2, stagger: 1.2,
-      staggerLoose: 0.5, bumpPush: 0.3, bumpLoose: 0.15,
-    },
+  /**
+   * Finishing a check (contact and flow, Task 8: check.ts). A hit is a decision plus the contact (contact.ts); the hit
+   * contest, its stages and degrees are gone.
+   */
+  check: {
+    /** As TUNING.hit was: he thinks about it on a man with the puck (or rid of it under releaseWindowSeconds ago) within triggerRange m whom he closes on faster than minClosing, once per decideSeconds. */
+    triggerRange: 1.8, minClosing: 7.2 * SPEED_SCALE, releaseWindowSeconds: 0.3, decideSeconds: 10,
+    /** He aims this far (m) through the man. Finishing it he drives for driveSeconds after contact with driveForce times his push. */
+    through: 1.5, driveSeconds: 0.2, driveForce: 1.5,
+    /** A finished check whose impulse is at least this (kg m/s) is a hit. `degree` on its event: knockdown if the man fell, stagger from this balance lost, else bump. */
+    hitImpulse: 220, staggerFrom: 0.35,
   },
 
   /** Board battles (contests/board-battle.ts). */
@@ -1165,8 +1132,8 @@ export const TUNING = deepFreeze({
     shotBlockerChance: 0.08,
     /** Stick Checker: rating points in a poke check's stick rating; stick-in-lane interception factor (TUNING.pass.stickFactor 1.5). */
     stickCheckerStick: 5, stickCheckerLaneFactor: 1.7,
-    /** Big Hitter: hitter rating points; added to the hit-degree score. */
-    bigHitterRating: 5, bigHitterDegree: 0.4,
+    /** Big Hitter: rating points as the checker in a contact (contact.ts; Task 8: the hit-degree bonus went with the degrees). */
+    bigHitterRating: 5,
     /** Shutdown: poke (stick) and strip rating points against the man he marks; his cover gap is this much tighter (m). */
     shutdownRating: 4, shutdownGap: 0.3,
     /** Board Battler: rating points in a board battle's pin and dig draws. */

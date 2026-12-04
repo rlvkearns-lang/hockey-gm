@@ -74,4 +74,4 @@ row('goals rebound/tipped/either', `${f(perGame('goal:rebound'))} / ${f(perGame(
 row('goals from the point in traffic', `${f(perGame('goal:pointTraffic'))} a game: ${f((perGame('goal:pointTraffic') * rs.length) / goalsAll, 3)} of goals`);
 row('largest game (goals)', String(Math.max(...rs.map((r) => r.score.home + r.score.away))));
 console.log('\nhow it plays (test/measures.ts)');
-for (const [k, v] of Object.entries(m.play)) row(k, f(v, Math.abs(v) < 1 ? 3 : 2));
+for (const [k, v] of Object.entries(m.play)) row(k, (Array.isArray(v) ? v : [v]).map((x) => f(x, Math.abs(x) < 1 ? 3 : 2)).join(' / '));

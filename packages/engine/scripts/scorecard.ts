@@ -54,7 +54,7 @@ type TotalKey = (typeof TOTALS)[number];
 function oursOf(summary: Summary, favouriteWinShare: number, key: string): number {
   if (key === 'favouriteWinShare') return favouriteWinShare;
   if ((TOTALS as readonly string[]).includes(key)) return summary[key as TotalKey];
-  if (key in summary.play) return summary.play[key as keyof PlayMeasures];
+  if (key in summary.play) { const v = summary.play[key as keyof PlayMeasures]; if (typeof v === 'number') return v; }
   const v = (summary as unknown as Record<string, unknown>)[key];
   if (typeof v === 'number') return v;
   throw new Error(`scorecard: no measure for reference key ${key}`);
@@ -126,7 +126,7 @@ export function scorecardMarkdown(o: { label: string; games: number; summary: Su
   const referenced = new Set(rows.map((r) => r.key));
   const rest = (Object.keys(o.summary.play) as (keyof PlayMeasures)[]).filter((k) => !referenced.has(k));
   lines.push('', '## Other measures (no band)', '', '| measure | ours |', '|---|---:|');
-  for (const k of rest) lines.push(`| \`${k}\` | ${num(o.summary.play[k])} |`);
+  for (const k of rest) { const v = o.summary.play[k]; lines.push(`| \`${k}\` | ${Array.isArray(v) ? v.map(num).join(' / ') : num(v)} |`); }
   for (const k of ['faceoffs', 'offsides', 'icings', 'battles'] as const) lines.push(`| \`${k}\` per team per game | ${num(o.summary[k])} |`);
   lines.push(`| \`offsidesTotal\` per game | ${num(o.summary.offsidesTotal)} |`, `| \`icingsTotal\` per game | ${num(o.summary.icingsTotal)} |`);
   lines.push(`| \`tieShare\` | ${num(o.summary.tieShare)} |`, `| \`msPerGame\` (with the observer, on worker threads) | ${num(o.summary.msPerGame)} |`);
