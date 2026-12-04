@@ -36,3 +36,7 @@ The owner asked to stop the automatic running: it was using his credits too quic
 Where things stand: engine round 2 Part A is built on the branch `engine-round-2` (all tasks done, fast tests green, NHL scorecard 44 of 44 in band on 1,000 games). Not yet done: the final whole-branch review and its fixes, merging into `main`, and rebuilding the 3D watch page on the new engine. Open items parked for that review are in the build ledger and in `docs/superpowers/reviews/engine-scorecard-round-2a.md`.
 
 Update (owner, 2026-12-03): "you can make the cost higher, I've got more credits." The scheduled auto-run stays off ("don't start auto run"), but work inside the conversation no longer needs to be minimal: use the model that does the job best, finish each step properly, and carry on from one step to the next while he is in the conversation. Still stop for anything irreversible (merging into `main`, deleting).
+
+## 3D viewer parked (owner, 2026-12-04)
+
+The owner asked to move on from the 3D viewer for now and work on the sim and the game itself; the viewer is picked up again later. Order from here **[my call, told to the owner]**: (1) contact and flow in the engine only (fewer standstills, physical contact, cherry picking), watched through the top-down view and the numbers; (2) penalties and special teams, overtime and shootout, because a league's standings and scoring need them; (3) the league; (4) the GM job; then people and the friends league. Viewer work waiting: drawing the new contact, milestones 4 and 5.
