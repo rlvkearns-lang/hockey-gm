@@ -21,8 +21,10 @@ import type { ContestOutcome } from '../types';
 
 const KIND = 'boardBattle';
 const T = TUNING.boardBattle;
+/** Stage lengths (s): TUNING.boardBattle.stages (contact and flow, Task 11: shorter). */
+const ST = T.stages;
 /** `protect` (a carried puck) lasts this long (s); an opponent farther than PROTECT_REACH (m) from the carrier at its end has lost him. */
-const PROTECT_SECONDS = 0.5;
+const PROTECT_SECONDS = ST.protect;
 const PROTECT_REACH = 3;
 /** A carrier behind a net (|x| beyond BEHIND_X, |y| within BEHIND_Y) starts a battle only with an opponent within BEHIND_REACH (m) of him. */
 const BEHIND_X = 27.43;
@@ -32,7 +34,7 @@ const BEHIND_REACH = 1.2;
 const SLIDE_LEAD = 0.12;
 const SLIDE_TICKS = 6;
 /** `arrive` lasts ARRIVE_SECONDS[0] to [1]; a man this close (m) to the spot has arrived. */
-const ARRIVE_SECONDS: [number, number] = [0.3, 0.8];
+const ARRIVE_SECONDS: readonly [number, number] = ST.arrive;
 const ARRIVE_REACH = 0.8;
 /** With neither man there when `arrive` ends, the one closer by this much (m) counts as first. */
 const FIRST_GAP = 0.3;
@@ -40,13 +42,13 @@ const FIRST_GAP = 0.3;
  * PIN_SECONDS[0] to [1]; still level at the end, nobody is pinned. */
 const PIN_ROUND = 0.2;
 const PIN_MARGIN = 2;
-const PIN_SECONDS: [number, number] = [0.8, 1.6];
+const PIN_SECONDS: readonly [number, number] = ST.pin;
 /** `dig`: one stick draw per round, each round lasting DIG_ROUND[0] to [1] s; the stage lasts at least DIG_MIN s.
  * With nobody pinned, T.digMaxRounds rounds without a side winning two in a row traps the puck. */
-const DIG_ROUND: [number, number] = [0.5, 0.62];
-const DIG_MIN = 1;
+const DIG_ROUND: readonly [number, number] = ST.digRound;
+const DIG_MIN = ST.digMin;
 /** `resolve` shows the winner this long (s) before the puck moves. */
-const RESOLVE_SECONDS = 0.3;
+const RESOLVE_SECONDS = ST.resolve;
 /** The puck on the winner's blade as he comes away moves at most his own travel plus BLADE_TURN (m) a tick, at most BLADE_STEP (as a carried puck: game.ts carryPuck). */
 const BLADE_TURN = 0.2;
 const BLADE_STEP = 0.4;
@@ -78,20 +80,21 @@ const other = (i: number): number => 1 - i;
  * Board battle: the puck this close (T.triggerBoards m) to the boards, slower than T.triggerSpeed m/s, on the ice and
  * not a shot, with a skater of each team within T.triggerRange m of it. A carried puck counts (the carrier is then one
  * of the two). Participants: the two men (`roles.a`, `roles.b`), then any supporting players. Stages:
- * - `protect` (a carried puck only, PROTECT_SECONDS): the carrier shields it and keeps skating while the other man
+ * (Stage lengths: TUNING.boardBattle.stages; contact and flow, Task 11 shortened them.)
+ * - `protect` (a carried puck only, PROTECT_SECONDS, 0.3 s): the carrier shields it and keeps skating while the other man
  *   leans on him; then he either keeps it and skates out (a `battle` event, detail `protect`; the contest ends) or it
  *   is knocked into their feet and the battle goes on (see protect()).
- * - `arrive` (0.3 to 0.8 s): both go to the puck; the first within reach (`roles.first`) has +6 for the rest of it.
+ * - `arrive` (0.2 to 0.5 s): both go to the puck; the first within reach (`roles.first`) has +6 for the rest of it.
  *   `leader`: the first man, else the closer.
- * - `pin` (0.8 to 1.6 s): a shoving draw every 0.2 s (strength .45, balance .3, compete .25, plus mass difference / 4);
+ * - `pin` (0.6 to 1.2 s): a shoving draw every 0.2 s (strength .45, balance .3, compete .25, plus mass difference / 4);
  *   `data.balance` is the running score (+ for `a`) and `leader` whoever is ahead. A lead of two pins the
  *   other man against the boards (`roles.pinned`); level at the end, nobody is pinned.
- * - `dig` (1.0 to 2.5 s): stick draws (stickChecking .35, puckHandling .3, compete .2, agility .15; a pinned man at
+ * - `dig` (at least 0.5 s; rounds of 0.4 to 0.5 s): stick draws (stickChecking .35, puckHandling .3, compete .2, agility .15; a pinned man at
  *   -10). The pinner, with the puck in his feet, wins the dig on the first round he wins; the pinned man has to win two
  *   rounds in a row to dig it out. With nobody pinned either side needs two in a row, and four rounds without that
  *   trap the puck: `freeze` (detail `trapped`) and a faceoff at the nearest end-zone dot inside a blue line, else the
  *   nearest neutral-zone dot. `leader`: whoever is ahead in the dig.
- * - `resolve` (0.3 s): `leader` is the winner. T.cleanShare (0.75) of the time he comes away with it clean: steered
+ * - `resolve` (0.15 s): `leader` is the winner. T.cleanShare (0.75) of the time he comes away with it clean: steered
  *   T.comeAway off the boards with the puck riding his blade, it ends `toWinner` with the puck on his stick (Task 9:
  *   whatever support he had). Won by support (his side had a supporter and the other did not), a clean win is passed
  *   instead: he stays on it, facing his supporter, and at the end passes it to him (6 to 8 m/s, `pass` and `release`
@@ -400,7 +403,10 @@ function arrive(c: Battle, ctx: ContestCtx): void {
     d.firstSet = true;
     r.first = inA && inB ? null : inA ? r.a : r.b;
   }
-  const over = (c.stageT >= ARRIVE_SECONDS[0] - STAGE_EPS && inA && inB) || c.stageT >= ARRIVE_SECONDS[1] - STAGE_EPS;
+  // (Task 11: and only once the puck is in their feet, its slide over and settled at the spot (holdPuck): with arrive as
+  // short as the slide, the pin began with the puck still settling.)
+  const inFeet = d.slide === 0 && state.puck.pos.x === c.spot.x && state.puck.pos.y === c.spot.y;
+  const over = inFeet && ((c.stageT >= ARRIVE_SECONDS[0] - STAGE_EPS && inA && inB) || c.stageT >= ARRIVE_SECONDS[1] - STAGE_EPS);
   if (over && !d.firstSet) {
     d.firstSet = true;
     r.first = Math.abs(da - db) < FIRST_GAP ? null : da < db ? r.a : r.b;

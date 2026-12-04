@@ -9,6 +9,10 @@ import { duel, duelStep } from '../helpers';
 import { bladePos } from '../../src/blade';
 import { inNetFrame, RINK } from '../../src/rink';
 import type { GameEvent } from '../../src/types';
+import { stepSkater } from '../../src/skating';
+import { driveOf } from '../../src/team-play';
+import { resolveBodies } from '../../src/bodies';
+import { stepPuck } from '../../src/puck';
 
 /**
  * Task 11 (carried no-teleport defect): a poke check by away C (shoots L) at `checker`, facing `facing`, on the still
@@ -51,6 +55,51 @@ function pokeSeeded(seed: number): { result: string; checkerToPuck: number } {
   }
   const end = h.events.find((e) => e.type === 'contestEnd');
   return { result: end?.type === 'contestEnd' ? end.detail.result : 'running', checkerToPuck: at };
+}
+
+/** The rest of a duelStep after the contests: the skaters move and meet, and the puck rides the carrier's stick or slides. */
+function moveDuel(h: ReturnType<typeof duel>): void {
+  const s = h.st, on = s.skaters.filter((k) => k.onIce);
+  for (const k of on) { const i = s.skaters.indexOf(k); stepSkater(k, h.moves.get(k.id)!, DT, driveOf(s, k, i), s.bodies[i]); }
+  resolveBodies(on, (id) => h.moves.get(id)!);
+  const c = on.find((k) => k.id === s.carrierId);
+  if (c) { s.puck.pos = { x: c.pos.x + Math.cos(c.facing) * 0.6, y: c.pos.y + Math.sin(c.facing) * 0.6 }; s.puck.vel = { x: c.vel.x, y: c.vel.y }; }
+  else stepPuck(s.puck, DT);
+}
+
+/**
+ * Task 11: the first poke check (seeds from 1) by a weak stick on a strong carrier that leaves the checker beaten: the
+ * stages it went through, its contestEnd, the checker's body just after it, and his speed 0.3 s later skating for a spot
+ * 10 m off, beside the same man from the same tick with his balance as it was before the lunge.
+ */
+function lungeMissed(): { stagesSeen: string[]; ended: GameEvent; bal: number; speed: number; twinSpeed: number } {
+  for (let seed = 1; seed <= 2000; seed++) {
+    const h = duel(def({ stickChecking: 40 }), def({ puckHandling: 95, poise: 90 }), 1.5, 0, 50_000 + seed);
+    const c = startContest(h.st, h.ds, h.rng, pokeCheckContest, ['away-C', 'home-C'], h.events);
+    const i = h.st.skaters.findIndex((k) => k.id === 'away-C');
+    const stagesSeen: string[] = [c.stage];
+    let before = h.st.bodies[i]!.bal;
+    let bal = NaN;
+    for (let k = 0; k < 60 && h.st.contests.includes(c); k++) {
+      before = h.st.bodies[i]!.bal;
+      // (duelStep, read between the contests and the moves: his balance as the contest leaves it.)
+      h.st.tick++;
+      contestTick(h.st, h.ds, h.rng, DT, h.events);
+      bal = h.st.bodies[i]!.bal;
+      moveDuel(h);
+      stagesSeen.push(c.stage);
+    }
+    const ended = h.events.find((e) => e.type === 'contestEnd');
+    if (ended?.type !== 'contestEnd' || ended.detail.result !== 'beaten') continue;
+    const twin = { ...h, st: structuredClone(h.st), rng: createRng(1), events: [] as GameEvent[] };
+    h.rng = createRng(1);
+    twin.st.bodies[i]!.bal = before;
+    for (const x of [h, twin]) { const ck = x.st.skaters[i]!; ck.target = { x: ck.pos.x + 10, y: ck.pos.y }; ck.speedCap = 1; ck.faceTarget = null; }
+    for (let k = 0; k < 9; k++) { duelStep(h); duelStep(twin); }
+    const sp = (x: typeof h): number => Math.hypot(x.st.skaters[i]!.vel.x, x.st.skaters[i]!.vel.y);
+    return { stagesSeen, ended, bal, speed: sp(h), twinSpeed: sp(twin) };
+  }
+  throw new Error('no beaten checker in 2000 poke checks');
 }
 
 describe('poke checks', () => {
@@ -126,6 +175,12 @@ describe('poke checks', () => {
     }
     expect(far).toBeGreaterThan(20); expect(farTakes).toBe(0);
     expect(near).toBeGreaterThan(20); expect(nearTakes / near).toBeGreaterThan(0.35); expect(nearTakes / near).toBeLessThan(0.65);
+  });
+  // Contact and flow, Task 11: a missed lunge costs the checker his balance (TUNING.poke.lungeBal), not 0.7 s at half speed.
+  it('a checker who lunges and misses is off balance, not parked: no beaten stage is entered, he has lost 0.3 of balance, and 0.3 s later he has under 80% of the speed of one who did not lunge', () => {
+    const { stagesSeen, ended, bal, speed, twinSpeed } = lungeMissed();
+    expect(stagesSeen).not.toContain('beaten'); expect(1 - bal).toBeCloseTo(0.3, 6); expect(ended.type === 'contestEnd' && ended.detail.result).toBe('beaten');
+    expect(speed).toBeLessThan(0.8 * twinSpeed);
   });
   it('a poke check takes time and is visible in state', () => { const c = startPoke(); expect(c.stage).toBe('reach'); expect(stepsUntilDone(c)).toBeGreaterThanOrEqual(Math.floor(0.25 / DT)); });
   it('releasing the puck before the stick gets there ends it with no result', () => {

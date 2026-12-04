@@ -970,13 +970,15 @@ export const TUNING = deepFreeze({
     carrierEdge: 12,
     /** A won poke check gives the checker the puck this often; otherwise it is knocked loose. */
     takeShare: 0.5,
-    /** A failed poke leaves the checker beaten (a step behind) with this chance at an even contest, scaled by 2 * (1 - his win chance). */
+    /** A failed poke leaves the checker beaten with this chance at an even contest, scaled by 2 * (1 - his win chance). */
     beatenChance: 0.15,
     /** A knocked-loose puck leaves at this speed range (m/s), away from the checker, plus half the carrier's velocity. */
     looseSpeed: [3, 6] as [number, number],
     looseSpread: 0.8,
     stick: { stickChecking: 0.6, defensivePositioning: 0.25, iq: 0.15 } as SkaterWeights,
     hands: { puckHandling: 0.6, poise: 0.25, balance: 0.15 } as SkaterWeights,
+    /** Contact and flow, Task 11: a checker beaten by the carrier (he lunged and missed) loses this much balance (BodyState.bal), and the contest ends there. */
+    lungeBal: 0.3,
   },
 
   /**
@@ -1037,6 +1039,12 @@ export const TUNING = deepFreeze({
     strip: { stickChecking: 0.4, strength: 0.35, compete: 0.25 } as SkaterWeights,
     pin: { strength: 0.45, balance: 0.3, compete: 0.25 } as SkaterWeights,
     dig: { stickChecking: 0.35, puckHandling: 0.3, compete: 0.2, agility: 0.15 } as SkaterWeights,
+    /**
+     * Stage lengths (s; contact and flow, Task 11: shorter, the design's call): `protect` (a carried puck) lasts protect;
+     * `arrive` arrive[0] to [1]; `pin` pin[0] to [1]; each dig round digRound[0] to [1] and the dig at least digMin;
+     * `resolve` (the hand-over) resolve. Were 0.5, [0.3, 0.8], [0.8, 1.6], [0.5, 0.62], 1 and 0.3.
+     */
+    stages: { protect: 0.3, arrive: [0.2, 0.5] as [number, number], pin: [0.6, 1.2] as [number, number], digRound: [0.4, 0.5] as [number, number], digMin: 0.5, resolve: 0.15 },
   },
 
   /** Net-front battles (contests/net-front.ts). */
@@ -1048,6 +1056,9 @@ export const TUNING = deepFreeze({
     cooldownSeconds: 1,
     massPerPoint: 4,
     body: { strength: 0.4, balance: 0.3, compete: 0.3 } as SkaterWeights,
+    /** The round comes after roundSeconds of jostling (Task 11: was 1.2); what it wins (the screen, or the tie-up) lasts effectSeconds. */
+    roundSeconds: 0.8,
+    effectSeconds: 1.2,
   },
 
   /** Loose-puck races (contests/loose-race.ts). */

@@ -17,9 +17,9 @@ import {
 
 const KIND = 'netFront';
 const T = TUNING.netFront;
-/** One round every ROUND_SECONDS; what a round wins (the screen, or the tie-up) lasts EFFECT_SECONDS. */
-const ROUND_SECONDS = 1.2;
-const EFFECT_SECONDS = 1.2;
+/** One round every ROUND_SECONDS; what a round wins (the screen, or the tie-up) lasts EFFECT_SECONDS (TUNING.netFront; Task 11: the round was 1.2 s). */
+const ROUND_SECONDS = TUNING.netFront.roundSeconds;
+const EFFECT_SECONDS = TUNING.netFront.effectSeconds;
 /** The attacker who won the last round is first to a rebound (+10 in a loose-puck race) for this long (s). */
 const REBOUND_EDGE_SECONDS = 2;
 /** A tied-up attacker is moved this far (m) out from the net. */
@@ -112,8 +112,9 @@ export const netFrontContest: Contest<'netFront'> = {
       }
       return { winnerId: c.leader, puck: 'unchanged', outcome: c.leader === null ? 'noRound' : c.leader === att.id ? 'attacker' : 'defender' };
     }
-    // A round is drawn once he is between his man and the net (until then it waits).
-    if (c.stageT >= ROUND_SECONDS - STAGE_EPS && between(state, att, def)) round(c, ctx, att, def);
+    // A round is drawn once he is between his man and the net (until then it waits). One round decides it: once it is
+    // drawn the battle is over when what it won has run (Task 11: the round, 0.8 s, now comes sooner than that ends).
+    if (c.stage === 'jostle' && c.stageT >= ROUND_SECONDS - STAGE_EPS && between(state, att, def)) round(c, ctx, att, def);
     c.spot.x = att.pos.x;
     c.spot.y = att.pos.y;
     steer(c, ctx);

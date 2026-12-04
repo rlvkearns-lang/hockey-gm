@@ -42,7 +42,7 @@ describe('net-front battles', () => {
   it('a forward who holds his ground can take a pass', () => { const st = netFrontWonByAttacker(); expect(canReceive(st, attackerId)).toBe(true); });
   // Task 12 close-out (style parity): one round decides a battle; it is over once what the round won has run its 1.2 s,
   // and the two may start another at once (a battle used to run on round after round until the puck moved).
-  it('jostles 1.2 s, one round decides it, the stage and leader follow the round, and it is over 1.2 s later', () => {
+  it('jostles 0.8 s, one round decides it, the stage and leader follow the round, and it is over 1.2 s later', () => {
     const r = netFrontRounds(6);
     expect(r.stages[0]).toBe('jostle');
     expect(r.roundTimes.length).toBe(1);
@@ -62,5 +62,13 @@ describe('net-front battles', () => {
     expect(r.leader).not.toBeNull();
     expect(r.battles).toHaveLength(1);
     expect(r.battles[0]).toMatchObject({ playerId: r.leader, detail: { how: 'netFront' } });
+  });
+  // Contact and flow, Task 11: the round comes after 0.8 s of jostling (TUNING.netFront.roundSeconds; it was 1.2 s).
+  // (Last in the file: the harness's seeds run on from one battle to the next.)
+  it('a net-front round is 0.8 s', () => {
+    const { h, c } = netFrontStart();
+    let roundTicks = 0;
+    for (; roundTicks < 120 && c.data.rounds === 0 && h.st.contests.includes(c); roundTicks++) harnessStep(h);
+    expect(roundTicks).toBe(24);
   });
 });

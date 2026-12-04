@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { DT } from '../../src/constants';
 import { simulateGame } from '../../src/game';
 import { distToBoards, FACEOFF_DOTS } from '../../src/rink';
 import { bladePos } from '../../src/blade';
@@ -131,6 +132,27 @@ function shieldingAt(x: number, y: number): Harness {
   return h;
 }
 
+/**
+ * Contact and flow, Task 11: `n` board battles on a carrier along the boards (as shieldAlongBoards: home C carrying, away
+ * C on his shoulder), seeded: the length (s) of each, from its start to its contestEnd, and whether it went on past the
+ * protect stage (the puck stripped into their feet).
+ */
+function carrierBattleLengths(n: number): { seconds: number; stripped: boolean }[] {
+  const out: { seconds: number; stripped: boolean }[] = [];
+  for (let seed = 1; seed <= n; seed++) {
+    const h = harness(['home-C', 'away-C'], {}, { carrier: 'home', puckX: BATTLE_SPOT.x + 0.6, puckY: BATTLE_SPOT.y, carrierSlot: 'C', seed: 11_000 + seed });
+    const st = h.st, S = BATTLE_SPOT;
+    place2(st, 'home-C', S.x, S.y - 0.1, 0);
+    place2(st, 'away-C', S.x + 0.3, S.y - 1, Math.PI / 2);
+    st.puck.pos = { x: S.x + 0.6, y: S.y - 0.1 };
+    const c = startContest(st, h.ds, h.rng, boardBattleContest, ['away-C', 'home-C'], h.events);
+    let ticks = 0, stripped = false;
+    for (; ticks < 600 && st.contests.includes(c); ticks++) { harnessStep(h); if (c.stage !== 'protect') stripped = true; }
+    out.push({ seconds: ticks * DT, stripped });
+  }
+  return out;
+}
+
 /** Whole-game tests take about 1.5 s; this leaves room for a loaded machine. */
 const GAME_TIMEOUT = 20_000;
 
@@ -145,10 +167,20 @@ describe('board battles', () => {
     expect(h.events.some((e) => e.type === 'contestStart' && e.detail.kind === 'boardBattle')).toBe(false);
   });
   it('along the boards the battle is as before', () => {
-    // (Stepped until it starts, at most 30 ticks: its protect stage lasts 0.5 s, and a carrier who wins its roll ends it.)
+    // (Stepped until it starts, at most 30 ticks: its protect stage lasts 0.3 s, and a carrier who wins its roll ends it.)
     const h = shieldingAt(0, RINK.halfWidth - 0.8); for (let i = 0; i < 30 && h.st.contests.length === 0; i++) duelStep(h);
     const c = h.st.contests[0]!;
     expect(c.kind).toBe('boardBattle'); expect(c.kind === 'boardBattle' ? c.data.openIce : 'none').toBeUndefined();
+  });
+  // Contact and flow, Task 11: the stages are shorter (TUNING.boardBattle.stages): shielding 0.3 s, arriving 0.2 to 0.5 s,
+  // pinning 0.6 to 1.2 s, a dig round 0.4 to 0.5 s and the least dig 0.5 s, the hand-over 0.15 s.
+  it('a stripped boards battle can be over in 1.2 s (0.3 + 0.2 + 0.5 + 0.15) and none lasts over 5 s', () => {
+    const all = carrierBattleLengths(400), lengths = all.filter((b) => b.stripped).map((b) => b.seconds);
+    expect(lengths.length).toBeGreaterThan(50);
+    expect(Math.min(...lengths)).toBeLessThanOrEqual(1.25); expect(Math.max(...all.map((b) => b.seconds))).toBeLessThanOrEqual(5);
+  });
+  it('the same men win it as before: the stronger man wins 55% to 75% of 400 even-start battles', () => {
+    const s = share(400, () => runBattle(pf, twoWay).winner === 'a'); expect(s).toBeGreaterThan(0.55); expect(s).toBeLessThan(0.75);
   });
   it('the power forward wins most board battles against the two-way forward, not all', () => { const s = share(3000, () => runBattle(pf, twoWay).winner === 'a'); expect(s).toBeGreaterThan(0.55); expect(s).toBeLessThan(0.75); });
   it('they win in different ways', () => {
@@ -156,7 +188,8 @@ describe('board battles', () => {
     expect(shareOf(r.filter(x => x.winner === 'a'), x => x.detail === 'pinned')).toBeGreaterThan(shareOf(r.filter(x => x.winner === 'b'), x => x.detail === 'pinned') + 0.2);
     expect(shareOf(r.filter(x => x.winner === 'b'), x => x.detail === 'stick')).toBeGreaterThan(0.4);
   });
-  it('a battle goes through visible stages and lasts 2 to 6 seconds', () => { const log = stagesOf(runBattleLogged(pf, twoWay)); expect(log.map(l => l.stage).slice(0, 3)).toEqual(['arrive', 'pin', 'dig']); expect(totalSeconds(log)).toBeGreaterThanOrEqual(2); expect(totalSeconds(log)).toBeLessThanOrEqual(6.5); });
+  // (Task 11: the stages are shorter; at least arrive 0.2 + pin 0.6 + dig 0.5 + resolve 0.15 s. It was 2 to 6 s.)
+  it('a battle goes through visible stages and lasts 1.45 to 6 seconds', () => { const log = stagesOf(runBattleLogged(pf, twoWay)); expect(log.map(l => l.stage).slice(0, 3)).toEqual(['arrive', 'pin', 'dig']); expect(totalSeconds(log)).toBeGreaterThanOrEqual(1.45); expect(totalSeconds(log)).toBeLessThanOrEqual(6.5); });
   it('the leader is exposed while it runs', () => { expect(runBattleLogged(pf, twoWay).some(s => s.stage === 'pin' && s.leader !== null)).toBe(true); });
   // Task 9: a win by support has the winner pass it to his supporter (the pass is on its way when the battle ends).
   it('support swings it', () => { const withHelp = share(3000, () => runBattle(twoWay, pf, { supportFor: 'a' }).winner === 'a'); expect(withHelp).toBeGreaterThan(share(3000, () => runBattle(twoWay, pf).winner === 'a') + 0.08); });

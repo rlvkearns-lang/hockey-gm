@@ -422,6 +422,11 @@ describe('flow, contact and cherry picking: the baseline (Task 1)', () => {
   it('flow: open-ice standstill is under 1.6% of live time (was 4.67%), all standstill under 5.0% (was 9.0%), under 35 spells of 1 s or more a game (was 76)', () => {
     expect(m8().standstillOpenIceShare).toBeLessThan(0.016); expect(m8().standstillShare).toBeLessThan(0.050); expect(m8().standstillSpells1sPerGame).toBeLessThan(35);
   }, 240_000);
+  // Contact and flow, Task 11: the boards battle's stages are shorter (TUNING.boardBattle.stages). (At 1e0f6bb, before
+  // them: 1.87 s and 1.49% on seeds 1-8.)
+  it('flow: a boards battle on a carrier lasts under 1.4 s on average (was 1.98), and boards standstill is under 2.5% of live time (was 3.22%)', () => {
+    expect(m8().boardBattleOnCarrierSeconds).toBeLessThan(1.4); expect(m8().standstillBoardsShare).toBeLessThan(0.025);
+  }, 240_000);
   it('flow: the net front does not pay for it: standstill there under 1.4% (was 1.12%)', () => { expect(m8().standstillNetFrontShare).toBeLessThan(0.014); }, 240_000);
   it('flow: a carrier stands shielding with nobody on him under 20 s a game (was 80)', () => { expect(m8().shieldAloneStandSecondsPerGame).toBeLessThan(20); }, 240_000);
   it('flow: the carrier is seated in a contest that steers him under 2% of live time (was about 5%)', () => { expect(m8().carrierSeatedShare).toBeLessThan(0.02); }, 240_000);

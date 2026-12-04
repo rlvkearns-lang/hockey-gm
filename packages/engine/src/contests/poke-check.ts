@@ -12,7 +12,7 @@ import type { ContestStateOf, GameState, PlayerDef, SkaterState } from '../types
 import { PUCK_RADIUS } from '../util';
 import { dist, hypot2 } from '../vec';
 import {
-  carrierNow, carrierOf, contestEvent, contestRating, dropParticipant, enterStage, isFree, onCooldown, setCooldown, skaterById, STAGE_EPS,
+  carrierNow, contestEvent, contestRating, enterStage, isFree, onCooldown, setCooldown, skaterById, STAGE_EPS,
   winProb, type Contest, type ContestCtx, type ContestResult,
 } from './core';
 import { datan2, dcos, dsin } from '../dmath';
@@ -24,9 +24,6 @@ const REACH_SECONDS = 0.25;
 /** The stick is far enough out to poke from REACH_MIN_SECONDS (s): from then to REACH_SECONDS he pokes as soon as the puck is a stick length away. */
 const REACH_MIN_SECONDS = 0.15;
 const RESOLVE_SECONDS = 0.1;
-/** A badly beaten defender loses a step: his speedCap is halved for this long. */
-const BEATEN_SECONDS = 0.7;
-const BEATEN_SPEED_CAP = 0.5;
 /**
  * How fast the checker moves while the stick is out (fraction of top speed): REACH_SPEED_CAP, or as fast as the carrier
  * skates (Task 9: from a stick length he keeps with him) plus REACH_KEEP. He makes for the stand-off point from where the
@@ -61,7 +58,9 @@ function steerReach(ctx: ContestCtx, checker: SkaterState): void {
 /**
  * Poke check, stages `reach` (the stick goes out: he pokes from REACH_MIN_SECONDS on, as soon as the puck is a stick
  * length away, and at REACH_SECONDS at the latest; a won poke, take or loose, ends it there and then, the puck moving that
- * tick: Task 9 review), `resolve` (RESOLVE_SECONDS, a failed poke: `leader` is the carrier) and, after a failure by a wide margin, `beaten` (the checker alone, a step behind). Participants: the
+ * tick: Task 9 review) and `resolve` (RESOLVE_SECONDS, a failed poke: `leader` is the carrier). A failure by a wide margin
+ * leaves the checker beaten: he loses T.lungeBal of balance and it ends there with outcome `beaten` (contact and flow,
+ * Task 11: the `beaten` stage, 0.7 s at half speed, is never entered). Participants: the
  * checker, then the carrier (in `freeIds`: only the checker is steered). The carrier letting the puck go before it
  * resolves, or the checker not a stick length from the puck when the reach ends (T.minReach to T.stickReach), ends it
  * with no result. A `take` gives the checker the puck: it goes to his blade (applyResult).
@@ -115,13 +114,6 @@ export const pokeCheckContest: Contest<'pokeCheck'> = {
   update(c, ctx) {
     const state = ctx.state;
     const checker = skaterById(state, c.roles.checker);
-    if (c.stage === 'beaten') {
-      const carrier = carrierOf(state);
-      setTarget(checker, carrier ? carrier.pos.x : checker.pos.x, carrier ? carrier.pos.y : checker.pos.y);
-      checker.faceTarget = null;
-      checker.speedCap = BEATEN_SPEED_CAP;
-      return c.stageT >= BEATEN_SECONDS - STAGE_EPS ? { winnerId: c.leader, puck: 'unchanged', outcome: 'beaten' } : null;
-    }
     const carrierId = c.roles.carrier;
     if (state.carrierId !== carrierId) return { winnerId: null, puck: 'unchanged', outcome: 'released' }; // he got rid of it in time
     const carrier = skaterById(state, carrierId);
@@ -225,9 +217,11 @@ function finish(c: ContestStateOf<'pokeCheck'>, ctx: ContestCtx, checker: Skater
   const far = outcome === 'take' && takeDistance(ctx, checker, blade, rakeScratch) > TAKE_REACH;
   if (far) { outcome = 'loose'; c.data.outcome = 'loose'; }
   if (outcome === 'beaten') {
-    dropParticipant(state, c, carrier.id);
-    enterStage(c, 'beaten');
-    return null;
+    // Contact and flow, Task 11: he lunged and missed. It costs him his balance (TUNING.poke.lungeBal: he is slow or down
+    // as his body says, skating.ts stepBody), and it is over at once: no `beaten` stage, no time at a speed cap.
+    const i = state.skaters.indexOf(checker);
+    state.bodies[i]!.bal -= T.lungeBal;
+    return { winnerId: carrier.id, puck: 'unchanged', outcome: 'beaten' };
   }
   if (outcome === 'kept') return { winnerId: carrier.id, puck: 'unchanged', outcome: 'kept' };
   ctx.emit(contestEvent(state, {
