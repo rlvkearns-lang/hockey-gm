@@ -415,9 +415,15 @@ describe('flow, contact and cherry picking: the baseline (Task 1)', () => {
     expect(m8().carrierThroughContactShare).toBeGreaterThan(0.63); expect(m8().carrierThroughContactShare).toBeLessThan(0.72);
   }, 240_000);
   // Task 2 (forwards cover from where the play is) replaced the cherry baseline (27% to 34%, 85 to 120 spells) with its bar.
-  it('cherry picking: their carrier in our half, a forward is beyond the red line under 12% of the time (was 30.4%), in under 25 spells of 2 s a game (was 102); in our zone under 8% (was 21.0%); beyond their last man under 3%', () => {
-    expect(m8().cherryHalfShare).toBeLessThan(0.12); expect(m8().cherrySpells2sPerGame).toBeLessThan(25);
+  // Fix round 1 (controller ruling): the 12% bar is on loitering (a forward beyond the red line not skating back at 2 m/s
+  // or more and not on f1); the raw half share, which counts the trip back too, is information with a ceiling (17.4% at
+  // Task 2, was 30.3%).
+  it('cherry picking: their carrier in our half, a forward loiters beyond the red line under 12% of the time, in under 25 spells of 2 s a game (was 102); in our zone under 8% (was 21.0%); beyond their last man under 3%', () => {
+    expect(m8().cherryLoiterShare).toBeLessThan(0.12); expect(m8().cherrySpells2sPerGame).toBeLessThan(25);
     expect(m8().cherryZoneShare).toBeLessThan(0.08); expect(m8().cherryLowBeyondLastShare).toBeLessThan(0.03);
+  }, 240_000);
+  it('cherry picking (information): any forward beyond the red line, the trip back included, under 19% of the time their carrier is in our half (17.4% at Task 2; was 30.3%)', () => {
+    expect(m8().cherryHalfShare).toBeLessThan(0.19);
   }, 240_000);
   it('cherry picking: the points are still covered: defencemen take 6 to 20 attempts a team (seeds 1-8)', () => {
     expect(m8().defenceAttemptsPerTeam).toBeGreaterThanOrEqual(6); expect(m8().defenceAttemptsPerTeam).toBeLessThanOrEqual(20);

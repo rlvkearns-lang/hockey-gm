@@ -3,7 +3,7 @@ import { createObserver, measuresOf, type Observer } from './measures';
 import { NHL_REFERENCE } from '../scripts/nhl-reference';
 import { defs, skater, stateWith, tactics } from './helpers';
 import { RINK } from '../src/rink';
-import type { SkaterState } from '../src/types';
+import type { Job, SkaterState } from '../src/types';
 import type { GameEvent, GameEventOf, GameEventType, GameSetup, GameState, EventDetails, PlayerDef, TeamDef } from '../src/types';
 
 /** A setup holding the ten skaters stateWith puts on the ice (their defs from helpers' `defs`). */
@@ -272,6 +272,28 @@ describe('flow, contact and cherry-picking measures: definitions (contact and fl
     expect(c.cherryZoneTicks).toBe(0); expect(c.cherryLowTicks).toBe(0);
     const c2 = run(-2);
     expect(c2.cherryHalfTicks).toBe(60); expect(c2.cherryHalfBeyond).toBe(0); expect(c2.cherrySpells2s).toBe(0);
+  });
+
+  it('loitering (Task 2 fix round 1): a forward beyond the red line standing counts; one skating back at 3 m/s or on f1 does not (both still count in the half share)', () => {
+    const run = (vx: number, job: Job | null): ReturnType<Observer['counters']> => {
+      // the away carrier at x = -5 attacks -x: he is in home's half; home's LW is beyond home's red line (x 6)
+      const st = stateWith({ carrier: 'away', puckX: -5 }); const obs = createObserver(gameSetupOf(st));
+      carrierOf(st).pos = { x: -5, y: 0 };
+      skater(st, 'home', 'C').pos = { x: -10, y: 0 }; skater(st, 'home', 'RW').pos = { x: -10, y: -5 };
+      const lw = skater(st, 'home', 'LW'); lw.pos = { x: 6, y: 5 }; lw.vel = { x: vx, y: 0 };
+      if (job !== null) st.plans[st.skaters.indexOf(lw)]!.job = job;
+      feed(obs, st, 10);
+      return obs.counters();
+    };
+    const standing = run(0, null);
+    expect(standing.cherryHalfBeyond).toBe(10); expect(standing.cherryHalfLoiter).toBe(10);
+    const drifting = run(-1.5, 'backcheckA');                 // coming back, but under 2 m/s
+    expect(drifting.cherryHalfLoiter).toBe(10);
+    const back = run(-3, 'backcheckA');                       // home's own end is -x: skating back at 3 m/s
+    expect(back.cherryHalfBeyond).toBe(10); expect(back.cherryHalfLoiter).toBe(0);
+    const f1 = run(0, 'f1');                                  // chasing the carrier
+    expect(f1.cherryHalfBeyond).toBe(10); expect(f1.cherryHalfLoiter).toBe(0);
+    expect(measuresOf([{ counters: standing, maxPuckJump: 0 }]).cherryLoiterShare).toBe(1);
   });
 
   it('a forward beyond their last man while their carrier is below our circle tops is counted as low and beyond the last man', () => {

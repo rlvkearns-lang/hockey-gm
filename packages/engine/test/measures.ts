@@ -56,7 +56,8 @@ export type PlayCounterKey =
   | 'oiEpisodes' | 'oiMoving' | 'oiThrough' | 'oiStopped' | 'oiToBattle'
   | 'falls' | 'fallsNearFall' | 'downTicks' | 'maxDownTicks'
   | 'hitsOnCarrier' | 'hitsOnCarrierLoose'
-  | 'cherryHalfTicks' | 'cherryHalfBeyond' | 'cherryZoneTicks' | 'cherryZoneBeyond' | 'cherryLowTicks' | 'cherryLowBeyondLast' | 'cherrySpells2s';
+  | 'cherryHalfTicks' | 'cherryHalfBeyond' | 'cherryZoneTicks' | 'cherryZoneBeyond' | 'cherryLowTicks' | 'cherryLowBeyondLast' | 'cherrySpells2s'
+  | 'cherryHalfLoiter';
 
 export const PLAY_COUNTER_KEYS: readonly PlayCounterKey[] = [
   'liveTicks', 'skaterTicks', 'stationaryTicks', 'glideTicks', 'topSpeedTicks', 'sprintRuns', 'sprintRunTicks', 'cruiseTicks', 'hardTicks',
@@ -88,6 +89,7 @@ export const PLAY_COUNTER_KEYS: readonly PlayCounterKey[] = [
   'falls', 'fallsNearFall', 'downTicks', 'maxDownTicks',
   'hitsOnCarrier', 'hitsOnCarrierLoose',
   'cherryHalfTicks', 'cherryHalfBeyond', 'cherryZoneTicks', 'cherryZoneBeyond', 'cherryLowTicks', 'cherryLowBeyondLast', 'cherrySpells2s',
+  'cherryHalfLoiter',
 ];
 
 /** Counters that hold a largest value, not a sum: games combine by taking the largest. */
@@ -150,8 +152,12 @@ export type PlayMeasures = {
    * Cherry picking: of the time the other team's carrier is in our half, in our zone, and below our circle tops, the
    * share with a forward of ours beyond the red line (beyond their last man, for the last); spells of 2 s or more a game
    * of one forward beyond the red line while their carrier is in our half.
+   * cherryLoiterShare (Task 2 fix round 1): of the time their carrier is in our half, the share with a forward of ours
+   * beyond the red line who is loitering: not skating back toward his own end at CHERRY_BACK m/s or more, and not on the
+   * f1 job (chasing the carrier). The half share counts the trip back as well.
    */
   cherryHalfShare: number; cherryZoneShare: number; cherryLowBeyondLastShare: number; cherrySpells2sPerGame: number;
+  cherryLoiterShare: number;
 };
 
 export type Observer = { tick(state: GameState, events: readonly GameEvent[]): void; counters(): PlayCounters; maxPuckJump(): number };
@@ -271,6 +277,8 @@ const CHERRY_ZONE_RX = RINK.blueLineX;
 const CHERRY_LOW_RX = 16.46;
 const CHERRY_SPELL = ticksOf(2);
 const FORWARD_SLOTS = new Set(['LW', 'C', 'RW']);
+/** A forward beyond the red line skating back toward his own end at this speed (m/s) or more is not loitering. */
+const CHERRY_BACK = 2;
 
 const speedOf = (v: { x: number; y: number }): number => Math.hypot(v.x, v.y);
 const otherSide = (s: Side): Side => (s === 'home' ? 'away' : 'home');
@@ -981,20 +989,22 @@ export function createObserver(setup: GameSetup): Observer {
         if (crx > 0) {
           let lastOpp = -Infinity;
           for (const o of st.skaters) if (o.onIce && o.side === cs.side) lastOpp = Math.max(lastOpp, rxOf(st, D, o.pos.x));
-          let beyond = false, beyondLast = false;
-          for (const f of st.skaters) {
+          let beyond = false, beyondLast = false, loiter = false;
+          for (let k = 0; k < st.skaters.length; k++) {
+            const f = st.skaters[k]!;
             if (!f.onIce || f.side !== D || f.leaving || !FORWARD_SLOTS.has(f.slot ?? '')) { cherryRun.delete(f.id); continue; }
             const frx = rxOf(st, D, f.pos.x);
             if (frx > 0) {
               beyond = true;
               if (frx > lastOpp) beyondLast = true;
+              if (rxOf(st, D, f.vel.x) > -CHERRY_BACK && st.plans[k]!.job !== 'f1') loiter = true;
               const r = (cherryRun.get(f.id) ?? 0) + 1;
               cherryRun.set(f.id, r);
               if (r === CHERRY_SPELL) c.cherrySpells2s++;
             } else cherryRun.delete(f.id);
           }
           for (const f of st.skaters) if (f.side !== D) cherryRun.delete(f.id);
-          c.cherryHalfTicks++; if (beyond) c.cherryHalfBeyond++;
+          c.cherryHalfTicks++; if (beyond) c.cherryHalfBeyond++; if (loiter) c.cherryHalfLoiter++;
           if (crx > CHERRY_ZONE_RX) { c.cherryZoneTicks++; if (beyond) c.cherryZoneBeyond++; }
           if (crx > CHERRY_LOW_RX) { c.cherryLowTicks++; if (beyondLast) c.cherryLowBeyondLast++; }
         } else cherryRun.clear();
@@ -1113,6 +1123,7 @@ export function measuresOf(games: { counters: PlayCounters; maxPuckJump: number 
     hitPuckLooseShare: ratio(c.hitsOnCarrierLoose, c.hitsOnCarrier),
     cherryHalfShare: ratio(c.cherryHalfBeyond, c.cherryHalfTicks), cherryZoneShare: ratio(c.cherryZoneBeyond, c.cherryZoneTicks),
     cherryLowBeyondLastShare: ratio(c.cherryLowBeyondLast, c.cherryLowTicks), cherrySpells2sPerGame: perGame(c.cherrySpells2s),
+    cherryLoiterShare: ratio(c.cherryHalfLoiter, c.cherryHalfTicks),
   };
 }
 

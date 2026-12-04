@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { setTeamPhase } from '../src/commit';
 import { DT } from '../src/constants';
 import { goalieTick } from '../src/goalie';
-import { coverSpot, jobWant, LIMITED_COVER, openSpot, pointMen } from '../src/job-targets';
+import { coverSpot, jobWant, LIMITED_COVER, limitCover, openSpot, pointMen } from '../src/job-targets';
 import type { Want } from '../src/commit';
 import { RINK } from '../src/rink';
 import { TUNING } from '../src/tuning';
@@ -219,4 +219,17 @@ describe('forwards cover from where the play is (contact and flow, Task 2)', () 
     expect(wantOf(st2, 'home', 'C', 'backcheckA').rx).toBeLessThanOrEqual(-8 + 1e-9);
   });
   it('a defenceman\'s gap job is not limited', () => { expect(LIMITED_COVER.has('dGapWeak')).toBe(false); });
+  it('the same limits for the away side (attacking -x); with the puck past centre a backchecker is only kept 4 m above it; limitCover says when it moved the spot', () => {
+    const st = dzoneState('away'); skater(st, 'home', 'LD').pos = at(st, 'away', +12, 5);
+    const w = wantOf(st, 'away', 'LW', 'wingStrong');
+    expect(w.rx).toBeLessThanOrEqual(-8.62 + 1e-9); expect(w.markId).toBe('home-LD');
+    const st2 = neutralDefenceState('home', 2); skater(st2, 'away', 'RW').pos = at(st2, 'home', +13, -6); // puck 2 m past centre
+    const b = wantOf(st2, 'home', 'C', 'backcheckA');
+    expect(b.markId).toBe('away-RW'); expect(b.rx).toBeCloseTo(6, 9);
+    const s = skater(st2, 'home', 'C');
+    const high = at(st2, 'home', 12, 0), low = at(st2, 'home', 3, 0);
+    expect(limitCover(st2, s, 'backcheckA', high)).toBe(true); expect(high.x).toBeCloseTo(6, 9); expect(high.y).toBe(0);
+    expect(limitCover(st2, s, 'backcheckA', low)).toBe(false); expect(low.x).toBe(3);
+    expect(limitCover(st2, s, 'dGapWeak', at(st2, 'home', 12, 0))).toBe(false);
+  });
 });
