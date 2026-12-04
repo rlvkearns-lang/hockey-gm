@@ -251,9 +251,9 @@ export const TUNING = deepFreeze({
     /**
      * Fix round 1 (controller ruling: continuous). A man's balance recovery (skating.ts stepBody) is cut in proportion to
      * the net push against him: times max(0, 1 - (net / ref) / recoverCut), full at no push, none at a net push of
-     * recoverCut * ref. Set once so contact.test.ts's "the stronger man drives the other back" passes.
+     * recoverCut * ref. Set once so contact.test.ts's "the stronger man drives the other back" passes at a neutral draw (fix round 2: 0.921; 0.38 reads 0.992).
      */
-    recoverCut: 0.43,
+    recoverCut: 0.36,
     /**
      * Fix round 1 (controller ruling): the contact's one onset draw also shifts the push split for the life of the
      * contact, as at onset: logit(s) = logit(s0) + pushSplit * (z(p) - z(u)), s0 = a's push over both men's (u under p

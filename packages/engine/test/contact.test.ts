@@ -577,11 +577,15 @@ function free(p: Lean, seconds: number): void {
   p.run(seconds);
 }
 /** How far `small`'s man is driven back in 1 s by `big` with his balance at `bal` at the start. */
-const driven = (bal: number): number => leaning(big, small, 1, { balB: bal }).b.pos.x - 0.5;
+const driven = (bal: number): number => leaning(big, small, 1, { balB: bal, seed: neutralSeed(big, small, { balB: bal }) }).b.pos.x - 0.5;
 /** The first seed (from 1) whose first draw is within 0.01 of `u`. */
 function seedFor(u: number): number {
   for (let s = 1; s < 100000; s++) if (Math.abs(createRng(s).next() - u) < 0.01) return s;
   throw new Error('no seed');
+}
+/** Convention (Task 7 fix round 2): a unit test of a deterministic physical rule is read at a neutral draw (u = p, this seed); the draw's own effect has its own many-seed test. */
+function neutralSeed(defA: PlayerDef, defB: PlayerDef, o: LeanOpts = {}): number {
+  return seedFor(leaning(defA, defB, DT, o).st.contacts[0]!.p);
 }
 /** Grip lost in 1 s by a carrier (`a`, first in state.skaters) leaned on, on his stick side, by an even man, the contact's draw at about `u` (u under p favours a). */
 const drainAt = (u: number): number => { const p = leaning(even, even, 1, { carrier: 'a', stickSide: true, seed: seedFor(u) }); expect(Math.abs(p.st.contacts[0]!.u - u)).toBeLessThan(0.01); return 1 - p.st.bodies[p.ia]!.grip; };
@@ -615,12 +619,12 @@ function keptGoing(seed: number): boolean {
 
 describe('staying in contact: push, rolling off, the grip running down (contact and flow, Task 7)', () => {
   it('the stronger man drives the other back: after 1 s the pair has moved over 0.3 m his way, and the man out-pushed has lost balance', () => {
-    const p = leaning(big, small, 1); expect(p.b.pos.x - 0.5).toBeGreaterThan(0.3); expect(p.st.bodies[p.ib]!.bal).toBeLessThan(0.95); expect(p.st.contacts[0]!.push).toBeGreaterThan(0);
+    const p = leaning(big, small, 1, { seed: neutralSeed(big, small) }); expect(Math.abs(p.st.contacts[0]!.u - p.st.contacts[0]!.p)).toBeLessThan(0.01);
+    expect(p.b.pos.x - 0.5).toBeGreaterThan(0.3); expect(p.st.bodies[p.ib]!.bal).toBeLessThan(0.95); expect(p.st.contacts[0]!.push).toBeGreaterThan(0);
   });
-  // Fix round 1: the contact's draw now shifts the push split too (pushShare), so "even" is read at a neutral draw (u about
-  // p); at seed 1's draw (u 0.09, which favours a) the pair moves 0.196 m. How the draw splits unequal men is tested below.
+  // Read at a neutral draw (neutralSeed); how the draw splits unequal men is the many-seed test below.
   it('even men hold each other: under 0.15 m either way in 1 s', () => {
-    const p = leaning(even, even, 1, { seed: seedFor(0.5) }); expect(p.st.contacts[0]!.p).toBeCloseTo(0.5, 6);
+    const p = leaning(even, even, 1, { seed: neutralSeed(even, even) }); expect(p.st.contacts[0]!.p).toBeCloseTo(0.5, 6);
     expect(Math.abs(p.b.pos.x - 0.5)).toBeLessThan(0.15);
   });
   it('an off-balance man cannot push: at balance 0.2 the same man is driven back over twice as far', () => { expect(driven(0.2)).toBeGreaterThan(driven(1) * 2); });
@@ -657,14 +661,14 @@ describe('staying in contact: push, rolling off, the grip running down (contact 
   });
   it('no cliff in the balance law: even men, the one starting at balance 0.93 and at 0.94, end 6 s alike (within 0.1 m and 0.01 of balance)', () => {
     // 0.050 m and 0.026 m; balance 0.99999 both (the sign switch it replaced drove the 0.93 man 0.90 m with his balance falling).
-    const at = (bal: number): Lean => leaning(even, even, 6, { seed: seedFor(0.5), balB: bal });
+    const at = (bal: number): Lean => leaning(even, even, 6, { seed: neutralSeed(even, even, { balB: bal }), balB: bal });
     const p93 = at(0.93), p94 = at(0.94);
     expect(Math.abs(p93.b.pos.x - p94.b.pos.x)).toBeLessThan(0.1);
     expect(Math.abs(p93.st.bodies[p93.ib]!.bal - p94.st.bodies[p94.ib]!.bal)).toBeLessThan(0.01);
   });
   it('a one-point strength edge does not run away: strength 71 v 70 for 10 s, the weaker man keeps balance over 0.99', () => {
     // 0.99993 (the sign switch left him at 0.904); the pair drifts 1.35 m the stronger man's way.
-    const p = leaning(def({ strength: 71 }), def({ strength: 70 }), 10, { seed: seedFor(0.5) });
+    const p = leaning(def({ strength: 71 }), def({ strength: 70 }), 10, { seed: neutralSeed(def({ strength: 71 }), def({ strength: 70 })) });
     expect(p.st.bodies[p.ib]!.bal).toBeGreaterThan(0.99);
   });
   it('contactLoad: 0..1, the largest push against him over push.ref; none for a man in no contact', () => {

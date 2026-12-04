@@ -419,7 +419,7 @@ const noAmounts = zeroAmounts();
 
 /**
  * Task 7: a pair still touching this tick (not an onset), opponents both on their feet. Each pushes along the line
- * (pushOf; c.pushA, c.pushB, and c.push = pushA - pushB, above 0 a driving b back). Pressed together (closing along the
+ * (pushOf; c.pushA, c.pushB, and c.push = pushA - pushB while pressed, else 0, above 0 a driving b back). Pressed together (closing along the
  * line), they move at their common (mass-weighted) speed along it and the net push accelerates both (force / their two
  * masses). The man out-pushed loses balDrain of balance a second at a net push of push.ref (and regains less of it:
  * pushedOn, stepBody). The pushes are split by the contact's one draw (pushShare). Across the line their sliding speeds are rubbed toward their common one by friction
@@ -439,10 +439,12 @@ export function sustain(ctx: ContactCtx, c: Contact, sa: SkaterState, sb: Skater
   const total = fa0 + fb0;
   const sh = total > 0 ? pushShare(fa0 / total, c.p, c.u) : 0;
   const fa = sh * total + 0, fb = total - sh * total + 0;
-  c.pushA = fa + 0; c.pushB = fb + 0; c.push = fa - fb + 0;
   const M = ma.mass + mb.mass, ref = C.push.ref;
   const va = sa.vel.x * nx + sa.vel.y * ny, vb = sb.vel.x * nx + sb.vel.y * ny;
   const pressed = va >= vb;
+  // Fix round 2: the net push (c.push, which pushedOn reads to cut his balance recovery) only while they are pressed
+  // together, as the balance drain below; parting, it moves nobody. pushA and pushB (contactLoad) are what each puts in.
+  c.pushA = fa + 0; c.pushB = fb + 0; c.push = pressed ? fa - fb + 0 : 0;
   if (pressed) {
     const v = (va * ma.mass + vb * mb.mass) / M + ((fa - fb) / M) * DT;
     sa.vel.x += nx * (v - va); sa.vel.y += ny * (v - va);
@@ -459,7 +461,7 @@ export function sustain(ctx: ContactCtx, c: Contact, sa: SkaterState, sb: Skater
     sb.vel.x += -ny * kb; sb.vel.y += nx * kb;
   }
   // The man out-pushed is driven back on his heels (only while they are pressed: parting, the push moves nobody).
-  const net = pressed ? fa - fb : 0;
+  const net = c.push;
   if (net > 0) bb.bal = Math.max(TUNING.body.balFloor, bb.bal - (C.balDrain * net / ref) * DT);
   else if (net < 0) ba.bal = Math.max(TUNING.body.balFloor, ba.bal + (C.balDrain * net / ref) * DT);
   const fellA = ba.bal <= 0, fellB = bb.bal <= 0;

@@ -246,8 +246,7 @@ describe('engagements: only box-outs and tie-ups start (Task 7: no ride, no lean
   it('a pass to a carrier-to-be under a full push is caught as rarely as by a man tied up 1.0 (loadOf)', () => {
     const st = leanAtCentre(false, 0.5).st;
     expect(loadOf(st, 'home-C')).toBeGreaterThan(0.9); expect(tieOf(st, 'home-C')).toBe(0);
-    // Fix round 1: the draw now splits the push too, so the load here is 0.952 (was 1): the catch within 0.05 of a tie of 1.0.
-    expect(receiveChance(def({}), 10, false, 0, loadOf(st, 'home-C'))).toBeCloseTo(receiveChance(def({}), 10, false, 0, 1), 1);
+    expect(receiveChance(def({}), 10, false, 0, loadOf(st, 'home-C'))).toBeCloseTo(receiveChance(def({}), 10, false, 0, 1), 2);
   });
 });
 
