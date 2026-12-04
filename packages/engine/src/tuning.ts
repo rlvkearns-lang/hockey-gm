@@ -386,12 +386,15 @@ export const TUNING = deepFreeze({
       // 0.42 / 0.15, rebound 0.32 / 0.13, blocked 0.24 / 0.34, wide 0.28 / 0.15.
       // Task 13b: re-measured by test/valuation-calibration.test.ts (test/valuation-fit.ts afterShares, the definitions of
       // task-8-follow-measure.ts). Not refitted here: refitting them at 7f1a4b9's play took a fifth of the attempts away
-      // (task-13b-report.md, item 4); Task 14 refits them after it tunes.
+      // (task-13b-report.md, item 4); Task 14 refits them after it tunes. (Superseded for held, steered, rebound, blocked
+      // and wide by the Task 10 refit below; carry and passFailed are still the Task 8 values.)
       carry: { keep: 0.51, rush: 0.06 },
       passFailed: { keep: 0.32, rush: 0.26 },
       // Task 10 fix round 1: held, steered, rebound, blocked and wide refitted by scripts/fit-valuation.ts (seeds 1-128,
       // after the per-option keep): held 0.375 / 0.210, steered 0.324 / 0.170, rebound 0.175 / 0.114, blocked 0.254 /
-      // 0.326, wide 0.265 / 0.171 (they were 0.43 / 0.11, 0.36 / 0.12, 0.19 / 0.08, 0.30 / 0.23, 0.31 / 0.14).
+      // 0.326, wide 0.265 / 0.171 (they were 0.43 / 0.11, 0.36 / 0.12, 0.19 / 0.08, 0.30 / 0.23, 0.31 / 0.14). Set to two
+      // places, not consistently (0.375 and 0.175 down, 0.265 up; Task 10 review, Minor 3): each is well inside the
+      // calibration check's 0.05, so they are left as set.
       held: { keep: 0.37, rush: 0.21 },
       steered: { keep: 0.32, rush: 0.17 },
       rebound: { keep: 0.17, rush: 0.11 },

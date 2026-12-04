@@ -288,7 +288,8 @@ export function gripScale(against: number): number {
  * - a carrier's grip (`other` null; only he has it, so the draw scales his own loss, gripScale): own * exp(+-splitGrip *
  *   (z(u) - z(p))) < R exactly when Phi(zp + ln(R / own) / splitGrip).
  * - `cap`: the most the quantity can come to (a turn is never more than the whole impulse at his own landing, splitInto):
- *   a cap under the reserve keeps him whatever the draw.
+ *   a cap under the reserve keeps him whatever the draw. (No production caller passes it: keepThrough reads grip and
+ *   balance, which have no cap. It is kept for completeness of the inversion; contact.test.ts's closed-form test reads it.)
  * 1 when `own` is 0, 0 when `reserve` is 0 or less. Not clamped to [0.03, 0.97]: callers clamp. (A man down at the onset
  * takes his physical amounts with no split: no draw to integrate, keepThrough reads them as they are.)
  */
@@ -701,7 +702,7 @@ function contactMove(d: PlayerDef): Movement {
  * faces doing it (rad). keepThrough values each option with its own (options.ts: a carry's lane at his carrying speed,
  * the shield's target at the shield's speed, standing for a hold).
  */
-export type KeepIntent = { vx: number; vy: number; facing: number };
+export type KeepIntent = { vx: number; vy: number; facing: number; /** Where it takes him (review fix round 1: the brace's turn load reads it). */ tx: number; ty: number };
 
 /** What keepThrough reads off the carrier and the men about him for one intent. */
 type KeepPieces = {
@@ -754,11 +755,13 @@ function pushLoss(k: KeepPieces, t: number, grip: boolean): number {
  */
 function keepPiecesOf(state: GameState, defs: Map<string, PlayerDef>, s: SkaterState, horizon: number, intent: KeepIntent | null, out: KeepPieces): KeepPieces {
   if (intent === null) return piecesAsIs(state, defs, s, horizon, out);
-  // The contact rules read his velocity and facing off the skater: they are his intent's for the look, then his own again.
-  const vx = s.vel.x, vy = s.vel.y, f = s.facing;
-  s.vel.x = intent.vx; s.vel.y = intent.vy; s.facing = intent.facing;
+  // The contact rules read his velocity, facing and target off the skater (the target through braceOf's turn load):
+  // they are his intent's for the look, then his own again. (No return or throw between the swap and the restore: the
+  // skater is live GameState.)
+  const vx = s.vel.x, vy = s.vel.y, f = s.facing, tx = s.target.x, ty = s.target.y;
+  s.vel.x = intent.vx; s.vel.y = intent.vy; s.facing = intent.facing; s.target.x = intent.tx; s.target.y = intent.ty;
   piecesAsIs(state, defs, s, horizon, out);
-  s.vel.x = vx; s.vel.y = vy; s.facing = f;
+  s.vel.x = vx; s.vel.y = vy; s.facing = f; s.target.x = tx; s.target.y = ty;
   return out;
 }
 
@@ -837,6 +840,7 @@ function piecesAsIs(state: GameState, defs: Map<string, PlayerDef>, s: SkaterSta
   if (closing * k < C.minClosing) return out;
   const avx = sa.vel.x, avy = sa.vel.y, bvx = sb.vel.x, bvy = sb.vel.y;
   const an = (avx * nx + avy * ny) * (k - 1), bn = (bvx * nx + bvy * ny) * (k - 1);
+  // (No return or throw between this swap and the restore below: both skaters are live GameState.)
   sa.vel.x = avx + an * nx; sa.vel.y = avy + an * ny; sb.vel.x = bvx + bn * nx; sb.vel.y = bvy + bn * ny;
   const on = onsetOf(state, defs, sa, sb, ba, bb, ma, mb, nx, ny, keepRaw, keepOnset);
   sa.vel.x = avx; sa.vel.y = avy; sb.vel.x = bvx; sb.vel.y = bvy;

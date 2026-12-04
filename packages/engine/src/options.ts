@@ -357,7 +357,7 @@ const SHIELD = TUNING.brain.shield;
  * Task 10 fix round 1: the keep chance of each option is the contact model's (contact.ts keepRawOf) for him skating that
  * option: `intent` is written for each and asked over its horizon (TUNING.options.contact).
  */
-const intent: KeepIntent = { vx: 0, vy: 0, facing: 0 };
+const intent: KeepIntent = { vx: 0, vy: 0, facing: 0, tx: 0, ty: 0 };
 const shieldAt: Vec2 = { x: 0, y: 0 };
 /** Holding behind the net, he faces the slot at this rx (brain.ts faces him there; the hold's keep reads it too). */
 export const HOLD_FACE_RX = 20;
@@ -395,6 +395,7 @@ function intentTo(s: SkaterState, top: number, tx: number, ty: number, cap: numb
   const v = l > 0.05 ? top * cap : 0;
   intent.vx = v > 0 ? (dx / l) * v : 0; intent.vy = v > 0 ? (dy / l) * v : 0;
   intent.facing = face !== null ? datan2(face.y - s.pos.y, face.x - s.pos.x) : v > 0 ? datan2(dy, dx) : s.facing;
+  intent.tx = tx; intent.ty = ty;
   return intent;
 }
 
@@ -807,7 +808,8 @@ export function listOptions(state: GameState, me: PlayerDef, defs: Map<string, P
     tw.x = HOLD_RX * dir; tw.y = hy * dir;
     // (Fix round 1: holding, he is standing, facing out front where brain.ts faces him.)
     holdFace.x = HOLD_FACE_RX * dir; holdFace.y = 0;
-    const keepHold = keepTo(s.pos.x, s.pos.y, 0, holdFace, H.carry), lookHold = look;
+    // (Review fix round 1: skating to the hold spot at the hold's speed cap, as brain.ts skates him there, facing out front.)
+    const keepHold = keepTo(tw.x, tw.y, carrySpeedCap(me, sit, 'hold'), holdFace, H.carry), lookHold = look;
     const keep = clamp((O.hold.base - pressure * O.hold.pressure) * keepHold, 0.03, 0.97);
     let bestPass = -Infinity;
     for (const pv of passValues) if (pv > bestPass) bestPass = pv;

@@ -69,4 +69,22 @@ describe('the carried puck goes round a net frame to his blade (Task 10 fix roun
     expect(Math.hypot(puck.x - blade.x, puck.y - blade.y)).toBeLessThanOrEqual(0.05);
     expect(ticks).toBeLessThan(20);
   });
+  // Review fix round 1 (Minor 8): the same at the other net, the other side of the middle, and from behind to in front.
+  it.each([
+    ['the +x net, -y', { x: RINK.goalLineX - 0.05, y: -0.7 }, { x: 28.8, y: -0.8 }],
+    ['the -x net, behind to in front', { x: -(RINK.goalLineX + 1.2), y: 0.6 }, { x: -(RINK.goalLineX - 1.2), y: 0.5 }],
+    ['the +x net, behind to in front, -y', { x: RINK.goalLineX + 1.2, y: -0.6 }, { x: RINK.goalLineX - 1.2, y: -0.5 }],
+  ] as const)('a carried puck goes round the frame to its blade: %s', (_, from, to) => {
+    const r = 0.05, puck = { ...from }, blade = { ...to };
+    let ticks = 0;
+    for (; ticks < 60 && Math.hypot(puck.x - blade.x, puck.y - blade.y) > 0.05; ticks++) {
+      const t = { x: blade.x, y: blade.y };
+      carryStep(puck, t, 0.25, r);
+      expect(Math.hypot(t.x - puck.x, t.y - puck.y)).toBeLessThanOrEqual(0.25 + 1e-9);
+      expect(inNetFrame(t, r - 1e-9)).toBe(false);
+      puck.x = t.x; puck.y = t.y;
+    }
+    expect(Math.hypot(puck.x - blade.x, puck.y - blade.y)).toBeLessThanOrEqual(0.05);
+    expect(ticks).toBeLessThan(25);
+  });
 });
