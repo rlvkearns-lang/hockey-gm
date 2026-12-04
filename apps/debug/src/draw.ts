@@ -129,9 +129,8 @@ function drawRink(ctx: CanvasRenderingContext2D, px: (x: number) => number, py: 
   ctx.stroke();
 }
 
-/** Balance rings, knock arrows and wind dots round each skater, a line per contact touching now, a dashed line per check. Drawn under the discs. */
-function drawContact(ctx: CanvasRenderingContext2D, state: GameState, defs: Map<string, PlayerDef>, scale: number, pal: Palette,
-  px: (x: number) => number, py: (y: number) => number, radiusPx: (trueR: number) => number): void {
+/** A line per contact touching now and a dashed line per check, over the discs so overlapping men still show them. */
+function drawContactLines(ctx: CanvasRenderingContext2D, state: GameState, scale: number, pal: Palette, px: (x: number) => number, py: (y: number) => number): void {
   const at = new Map<string, { x: number; y: number }>();
   for (const s of state.skaters) if (s.onIce) at.set(s.id, s.pos);
   ctx.lineCap = 'round';
@@ -158,6 +157,11 @@ function drawContact(ctx: CanvasRenderingContext2D, state: GameState, defs: Map<
     ctx.stroke();
   }
   ctx.setLineDash([]);
+}
+
+/** Balance rings, knock arrows and wind dots round each skater. Drawn under the discs. */
+function drawContact(ctx: CanvasRenderingContext2D, state: GameState, defs: Map<string, PlayerDef>, scale: number, pal: Palette,
+  px: (x: number) => number, py: (y: number) => number, radiusPx: (trueR: number) => number): void {
   for (let i = 0; i < state.skaters.length; i++) {
     const s = state.skaters[i]!;
     const b = state.bodies[i];
@@ -282,6 +286,8 @@ export function draw(ctx: CanvasRenderingContext2D, state: GameState, defs: Map<
     }
     ctx.globalAlpha = 1;
   }
+
+  if (opts.contact !== false) drawContactLines(ctx, state, scale, pal, px, py);
 
   // The puck goes on top of the players: bigger than life, black with a contrasting ring.
   const puck = state.puck;
