@@ -979,11 +979,11 @@ export const TUNING = deepFreeze({
     hands: { puckHandling: 0.6, poise: 0.25, balance: 0.15 } as SkaterWeights,
     /**
      * Contact and flow, Task 11: a checker beaten by the carrier (he lunged and missed) loses this much balance
-     * (BodyState.bal), and the contest ends there. Fix round 1 (controller ruling): the smallest value in steps of 0.05
-     * with which, 0.3 s on, he has under 80% of the speed of one who did not lunge (poke-check.test.ts), through his
-     * control below TUNING.body.steady; 0.3 to 0.75 did not (from full balance 0.7 is above steady). Was 0.3.
+     * (BodyState.bal), and the contest ends there. The spec's 0.3 (fix round 2: the round-1 ruling of 0.8, chosen to cut
+     * his speed at once, cost 4.4 falls a game and was reversed). From full balance he stays above TUNING.body.steady:
+     * he is off balance, and the next knock takes him off his edges sooner.
      */
-    lungeBal: 0.8,
+    lungeBal: 0.3,
   },
 
   /**
