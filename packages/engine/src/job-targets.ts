@@ -880,6 +880,32 @@ export function coverGapOf(me: PlayerDef | undefined, gap: number): number {
   return me !== undefined && hasBadge(me, 'Shutdown') ? gap - TUNING.badges.shutdownGap : gap;
 }
 
+/** The forwards' covering jobs that are limited (not dGapWeak, a defenceman's). */
+export const LIMITED_COVER: ReadonlySet<Job> = new Set<Job>(['backcheckA', 'backcheckB', 'wingStrong', 'wingWeak', 'dzCentre']);
+/** The own-zone covering jobs (limited at the blue line); the others in LIMITED_COVER are the backcheckers (limited by the puck). */
+const OWN_ZONE_COVER: ReadonlySet<Job> = new Set<Job>(['wingStrong', 'wingWeak', 'dzCentre']);
+
+/**
+ * Limits a covering forward's spot `p` along the rink, in place: for wingStrong, wingWeak and dzCentre its rx is at most
+ * -(RINK.blueLineX + TUNING.cover.ownLine); for backcheckA and backcheckB at most the puck's rx + TUNING.cover.abovePuck,
+ * and at most -TUNING.cover.redLine while the puck's rx is below 0. Its y is unchanged. Returns true when it moved the spot.
+ * He covers his man from where the play is: he picks the man up when the man comes into the play, not up the ice.
+ */
+export function limitCover(state: GameState, s: SkaterState, job: Job, p: Vec2): boolean {
+  if (!LIMITED_COVER.has(job)) return false;
+  const dir = state.attackDir[s.side];
+  let cap: number;
+  if (OWN_ZONE_COVER.has(job)) cap = -(BLUE + CV.ownLine);
+  else {
+    const pr = state.puck.pos.x * dir;
+    cap = pr + CV.abovePuck;
+    if (pr < 0) cap = Math.min(cap, -CV.redLine);
+  }
+  if (p.x * dir <= cap) return false;
+  p.x = cap * dir + 0;
+  return true;
+}
+
 function cover(state: GameState, s: SkaterState, rule: SkaterState | null, job: Job, tactics: Tactics, out: Want, shadow: boolean, gap?: number, me?: PlayerDef): void {
   const mark = stickyMark(state, s, rule);
   if (mark === null) {
@@ -891,6 +917,8 @@ function cover(state: GameState, s: SkaterState, rule: SkaterState | null, job: 
   }
   coverSpot(state, s, mark, coverGapOf(me, gap ?? coverGap(state, s, mark)), out.pos);
   if (shadow && shadowSpot(state, s, spotScratch, out.pos) !== null) { out.pos.x = spotScratch.x; out.pos.y = spotScratch.y; }
+  // He keeps his man (follow 'man', markId) but covers him only from where the play is.
+  limitCover(state, s, job, out.pos);
   out.follow = 'man';
   out.markId = mark.id;
   if (distV(s.pos, mark.pos) <= FACE_MAN_RANGE) out.face = state.puck.pos;

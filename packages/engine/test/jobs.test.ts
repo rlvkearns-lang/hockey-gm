@@ -2,12 +2,16 @@ import { describe, it, expect } from 'vitest';
 import { setTeamPhase } from '../src/commit';
 import { DT } from '../src/constants';
 import { goalieTick } from '../src/goalie';
-import { coverSpot, openSpot } from '../src/job-targets';
+import { coverSpot, jobWant, LIMITED_COVER, openSpot, pointMen } from '../src/job-targets';
+import type { Want } from '../src/commit';
+import { RINK } from '../src/rink';
+import { TUNING } from '../src/tuning';
 import { assignTeamJobs, jobsFor } from '../src/jobs';
 import { jobAnchor } from '../src/job-targets';
 import { laneOpen } from '../src/lanes';
 import { assignJobs as assignAll } from '../src/team-play';
 import type { GameState, Job, PlayerDef, Side } from '../src/types';
+import type { Vec2 } from '../src/vec';
 import { segDistXY } from '../src/vec';
 import { def, defs, g, place, skater, stateWith, tactics } from './helpers';
 
@@ -155,4 +159,64 @@ describe('every player has a job', () => {
       expect(on.map((o) => o.id)).toEqual([other.id]);
     });
   });
+});
+
+describe('forwards cover from where the play is (contact and flow, Task 2)', () => {
+  type SkaterSlot = 'C' | 'LW' | 'RW' | 'LD' | 'RD';
+  /** (rx, ly) in `side`'s attack frame as rink coordinates. */
+  const at = (st: GameState, side: Side, rx: number, ly: number): Vec2 => ({ x: rx * st.attackDir[side], y: ly * st.attackDir[side] });
+  /** Puts `who`'s `slot` at (rx, ly) in `side`'s frame. */
+  const put = (st: GameState, side: Side, who: Side, slot: SkaterSlot, rx: number, ly: number): void => {
+    const s = skater(st, who, slot); s.pos = at(st, side, rx, ly); s.target = { ...s.pos };
+  };
+  /** The other side's carrier deep in `side`'s zone (rx -22, ly 4), its defencemen at their points. */
+  const dzoneState = (side: Side): GameState => {
+    const o: Side = side === 'home' ? 'away' : 'home';
+    const st = stateWith({ carrier: o, puckX: -22 * (side === 'home' ? 1 : -1), puckY: 4 * (side === 'home' ? 1 : -1), carrierSlot: 'C' });
+    put(st, side, o, 'LD', -9, 5); put(st, side, o, 'RD', -9, -5);
+    return st;
+  };
+  /** The other side's carrier at rx `crx` (ly 0) in `side`'s frame, its others up the ice: defencemen at rx 20 (RD the widest on the weak side), LW at 14. */
+  const neutralDefenceState = (side: Side, crx: number): GameState => {
+    const o: Side = side === 'home' ? 'away' : 'home';
+    const st = stateWith({ carrier: o, puckX: crx * (side === 'home' ? 1 : -1), carrierSlot: 'C' });
+    put(st, side, o, 'LD', 20, 8); put(st, side, o, 'RD', 20, -8); put(st, side, o, 'LW', 14, 6); put(st, side, o, 'RW', 14, -3);
+    return st;
+  };
+  /** jobWant for that skater, in his attack frame. */
+  const wantOf = (st: GameState, side: Side, slot: SkaterSlot, job: Job): { rx: number; ly: number; markId: string | null; follow: string } => {
+    const s = skater(st, side, slot), dir = st.attackDir[side];
+    const out: Want = { job, pos: { x: 0, y: 0 }, face: null, follow: 'spot', markId: null, effort: 'skate', slow: 'coast', through: false };
+    jobWant(st, s, job, defs, tactics[side], out);
+    return { rx: out.pos.x * dir, ly: out.pos.y * dir, markId: out.markId, follow: out.follow };
+  };
+  /** The winger's cover spot on his (strong) point man without any limit (coverSpot with coverGap's gap). */
+  const coverSpotOf = (st: GameState, side: Side, slot: SkaterSlot): { rx: number; ly: number } => {
+    const s = skater(st, side, slot), dir = st.attackDir[side], mark = pointMen(st, side)[0]!;
+    const C = TUNING.cover, d = Math.hypot(mark.pos.x + dir * RINK.goalLineX, mark.pos.y);
+    const gap = Math.min(C.gapFar, Math.max(C.gapNear, C.gapNear + (d - C.gapFrom) * C.gapPerMetre));
+    const p = coverSpot(st, s, mark, gap, { x: 0, y: 0 });
+    return { rx: p.x * dir, ly: p.y * dir };
+  };
+
+  it('a winger covering a point man who is still in his own half stays a metre inside his own blue line', () => {
+    const st = dzoneState('home');                       // away carrier deep in home's zone
+    skater(st, 'away', 'LD').pos = at(st, 'home', +12, 5); // the point man, 12 m beyond home's red line
+    const w = wantOf(st, 'home', 'LW', 'wingStrong');
+    expect(w.rx).toBeLessThanOrEqual(-8.62 + 1e-9); expect(w.markId).toBe('away-LD'); expect(w.follow).toBe('man');
+  });
+  it('with the point man at the line the winger is on him as before (the limit does not bind)', () => {
+    const st = dzoneState('home'); skater(st, 'away', 'LD').pos = at(st, 'home', -9, 5);
+    const before = coverSpotOf(st, 'home', 'LW'); const w = wantOf(st, 'home', 'LW', 'wingStrong');
+    expect(Math.hypot(w.rx - before.rx, w.ly - before.ly)).toBeLessThan(1e-9);
+  });
+  it('a backchecker whose man trails the play comes back to 4 m above the puck, never beyond the red line with the puck in his half', () => {
+    const st = neutralDefenceState('home', -3);          // away carrier 3 m inside home's half
+    skater(st, 'away', 'RW').pos = at(st, 'home', +10, -6); // the trailer
+    const w = wantOf(st, 'home', 'C', 'backcheckA');
+    expect(w.rx).toBeLessThanOrEqual(-1 + 1e-9); expect(w.markId).toBe('away-RW');
+    const st2 = neutralDefenceState('home', -12); skater(st2, 'away', 'RW').pos = at(st2, 'home', +2, -6);
+    expect(wantOf(st2, 'home', 'C', 'backcheckA').rx).toBeLessThanOrEqual(-8 + 1e-9);
+  });
+  it('a defenceman\'s gap job is not limited', () => { expect(LIMITED_COVER.has('dGapWeak')).toBe(false); });
 });
