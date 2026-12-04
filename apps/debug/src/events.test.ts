@@ -1,6 +1,6 @@
 import { describe as suite, expect, it } from 'vitest';
-import { generateTeam, type GameEvent, type PlayerDef } from '@hockey/engine';
-import { describe, kindOf, listed, whenText } from './events';
+import { generateTeam, type ContactRecord, type GameEvent, type PlayerDef } from '@hockey/engine';
+import { contactWords, describe, kindOf, listed, whenText } from './events';
 
 const base = generateTeam(1, 'T', 'TTT').players[0]!;
 const defs = new Map<string, PlayerDef>(['a', 'b', 'c'].map((id, i) => [id, { ...base, id, name: ['Ray Carver', 'Theo Ingram', 'Sam Keane'][i]! }]));
@@ -48,5 +48,36 @@ suite('describe', () => {
     expect(kindOf({ ...common, type: 'goal', detail: { distance: 3, releaseTick: 0, cross: { side: 0.3, height: 0.5 }, shotType: 'wrist', tippedFrom: null, screened: false, rebound: false } })).toBe('goal');
     expect(kindOf({ ...common, type: 'hit', detail: { result: 'landed', contestId: 1, degree: 'knockdown' } })).toBe('other');
     expect(whenText({ clock: 65, period: 3 })).toBe('1:05 3rd');
+  });
+
+  const name = (id: string): string => defs.get(id)?.name ?? id;
+  const none = { dvx: 0, dvy: 0, turn: 0, bal: 0, wind: 0, grip: 0 };
+  const land = { front: 1, side: 0, back: 0, stickSide: false };
+  const rec = (o: Partial<ContactRecord> = {}): ContactRecord => ({
+    a: 'a', b: 'b', driver: null, check: false, checker: null, n: { x: 1, y: 0 }, point: { x: 0, y: 0 }, closing: 3, impulse: 300, boards: 5, margin: 0,
+    landA: land, landB: land, amountsA: { ...none }, amountsB: { ...none }, fellA: false, fellB: false, puckLoose: false, ...o,
+  });
+  const contactEvent = (c: ContactRecord): GameEvent => ({ ...common, type: 'contact', detail: c });
+  it('reads a contact in plain words', () => {
+    expect(contactWords(rec({ driver: 'a', fellB: true, amountsB: { ...none, bal: 1, wind: 0.3 } }), name)).toBe('Ray Carver ran into Theo Ingram: Theo Ingram put down, winded');
+    expect(contactWords(rec({ driver: null, puckLoose: true, amountsB: { ...none, turn: 3, grip: 0.4 } }), name)).toBe('Ray Carver and Theo Ingram came together: Theo Ingram spun, lost the puck');
+    expect(contactWords(rec(), name)).toBe('Ray Carver and Theo Ingram came together');
+  });
+  it('names each man in order of balance lost, with the knock-off, stagger and winded words', () => {
+    const c = rec({ driver: 'b', amountsA: { ...none, bal: 0.4, dvx: 2.5 }, amountsB: { ...none, bal: 0.1, wind: 0.2 } });
+    expect(contactWords(c, name)).toBe('Theo Ingram ran into Ray Carver: Ray Carver knocked off line, staggered; Theo Ingram winded');
+  });
+  it('a hit with its contact reads the result and the words; without one it reads as before', () => {
+    const hit = (contact?: ContactRecord): GameEvent => ({ ...common, type: 'hit', detail: { result: 'landed', contestId: -1, degree: 'stagger', ...(contact ? { contact } : {}) } });
+    const withContact = describe(hit(rec({ driver: 'a', checker: 'a', check: true, amountsB: { ...none, bal: 0.4, dvx: 2.5 } })), defs, abbr)!;
+    expect(withContact).toContain('hit Theo Ingram and staggered him: knocked off line, staggered');
+    expect(describe(hit(), defs, abbr)).toBe('18:13 1st — Hit: Ray Carver (HBR) hit Theo Ingram and staggered him');
+  });
+  it('a contact is listed only when a man fell or the puck came loose', () => {
+    expect(listed(contactEvent(rec({ driver: 'a' })))).toBe(false);
+    expect(describe(contactEvent(rec({ driver: 'a' })), defs, abbr)).toBeNull();
+    expect(listed(contactEvent(rec({ fellB: true })))).toBe(true);
+    expect(listed(contactEvent(rec({ puckLoose: true })))).toBe(true);
+    expect(describe(contactEvent(rec({ fellA: true, amountsA: { ...none, bal: 1 } })), defs, abbr)).toContain('Ray Carver put down');
   });
 });

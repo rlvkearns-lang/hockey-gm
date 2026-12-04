@@ -8,25 +8,42 @@ const EXAGGERATE = 2.2;
 export type Palette = {
   home: string; away: string; ice: string; boards: string; centreLine: string; blueLine: string; goalLine: string;
   crease: string; net: string; contestLine: string; labelBg: string; labelText: string; outline: string; puck: string; puckRing: string;
+  /** Balance ring tones, the knock arrow, the contact line and the check line. */
+  ringOk: string; ringOff: string; ringDown: string; knock: string; contact: string; check: string;
 };
 
 export const LIGHT: Palette = {
   home: '#d62839', away: '#1b64d6', ice: '#eef6fb', boards: '#7b8794', centreLine: '#d6404e', blueLine: '#3a74c9', goalLine: '#d6404e',
   crease: 'rgba(80,150,230,0.35)', net: '#555', contestLine: '#1b2330', labelBg: 'rgba(255,255,255,0.92)', labelText: '#111',
   outline: 'rgba(0,0,0,0.55)', puck: '#000', puckRing: '#fff',
+  ringOk: '#2f9e44', ringOff: '#e08a00', ringDown: '#c92a2a', knock: '#111', contact: '#8e24aa', check: '#c2410c',
 };
 
 export const DARK: Palette = {
   home: '#ff5a5f', away: '#4d9bff', ice: '#1d2a38', boards: '#8fa0b5', centreLine: '#ff6b6b', blueLine: '#5aa0ff', goalLine: '#ff6b6b',
   crease: 'rgba(90,160,255,0.30)', net: '#b8c4d4', contestLine: '#e8ecf2', labelBg: 'rgba(18,22,29,0.92)', labelText: '#e8ecf2',
   outline: 'rgba(255,255,255,0.85)', puck: '#000', puckRing: '#fff',
+  ringOk: '#5fd47a', ringOff: '#ffb340', ringDown: '#ff6b6b', knock: '#f4f7fb', contact: '#d98cf0', check: '#ff9a5c',
 };
 
 export type DrawOptions = {
   dark?: boolean;
   /** Smallest skater radius in canvas pixels (for a 0.4 m skater); keeps numbers legible on a small canvas. */
   minRadiusPx?: number;
+  /** Balance rings, knock arrows, contact lines and check lines (default true). */
+  contact?: boolean;
 };
+
+/** The arc of a skater's balance ring: the share of a full circle drawn, 0 when down, 1 when whole; and its colour key. */
+export function balanceRing(bal: number): { share: number; tone: 'ok' | 'off' | 'down' } {
+  const share = Math.min(1, Math.max(0, bal));
+  return { share, tone: bal <= 0 ? 'down' : bal >= 0.6 ? 'ok' : 'off' };
+}
+
+/** A contact line's width in rink metres from its impulse: 0.08 at 0, 0.35 at 600 kg m/s and above. */
+export function contactWidth(impulse: number): number {
+  return 0.08 + 0.27 * Math.min(1, Math.max(0, impulse) / 600);
+}
 
 const KIND_NAMES: Record<ContestKind, string> = {
   boardBattle: 'Board battle',
@@ -112,6 +129,68 @@ function drawRink(ctx: CanvasRenderingContext2D, px: (x: number) => number, py: 
   ctx.stroke();
 }
 
+/** Balance rings, knock arrows and wind dots round each skater, a line per contact touching now, a dashed line per check. Drawn under the discs. */
+function drawContact(ctx: CanvasRenderingContext2D, state: GameState, defs: Map<string, PlayerDef>, scale: number, pal: Palette,
+  px: (x: number) => number, py: (y: number) => number, radiusPx: (trueR: number) => number): void {
+  const at = new Map<string, { x: number; y: number }>();
+  for (const s of state.skaters) if (s.onIce) at.set(s.id, s.pos);
+  ctx.lineCap = 'round';
+  for (const c of state.contacts) {
+    if (c.lastTick < state.tick - 1) continue;
+    const pa = at.get(c.a), pb = at.get(c.b);
+    if (pa === undefined || pb === undefined) continue;
+    ctx.strokeStyle = pal.contact;
+    ctx.lineWidth = Math.max(1.5, contactWidth(c.impulse) * scale);
+    ctx.beginPath();
+    ctx.moveTo(px(pa.x), py(pa.y));
+    ctx.lineTo(px(pb.x), py(pb.y));
+    ctx.stroke();
+  }
+  ctx.setLineDash([Math.max(4, 0.6 * scale), Math.max(3, 0.4 * scale)]);
+  for (const k of state.checks) {
+    const ph = at.get(k.hitterId), pt = at.get(k.targetId);
+    if (ph === undefined || pt === undefined) continue;
+    ctx.strokeStyle = pal.check;
+    ctx.lineWidth = Math.max(1.5, 0.12 * scale);
+    ctx.beginPath();
+    ctx.moveTo(px(ph.x), py(ph.y));
+    ctx.lineTo(px(pt.x), py(pt.y));
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  for (let i = 0; i < state.skaters.length; i++) {
+    const s = state.skaters[i]!;
+    const b = state.bodies[i];
+    if (!s.onIce || b === undefined) continue;
+    const r = radiusPx(bodyRadius(defs.get(s.id)?.weightKg ?? 85));
+    const x = px(s.pos.x), y = py(s.pos.y);
+    const ring = balanceRing(b.bal);
+    ctx.strokeStyle = ring.tone === 'ok' ? pal.ringOk : ring.tone === 'off' ? pal.ringOff : pal.ringDown;
+    ctx.lineWidth = Math.max(2, r * 0.22);
+    ctx.beginPath();
+    ctx.arc(x, y, r * 1.5, -Math.PI / 2, -Math.PI / 2 + ring.share * Math.PI * 2);
+    if (ring.share > 0) ctx.stroke();
+    const jl = Math.hypot(b.jolt.x, b.jolt.y);
+    if (jl >= 0.5) {
+      const len = (jl / 4) * scale, ux = b.jolt.x / jl, uy = b.jolt.y / jl;
+      const ex = x + ux * len, ey = y + uy * len, hs = Math.max(4, r * 0.4);
+      ctx.strokeStyle = pal.knock;
+      ctx.lineWidth = Math.max(2, r * 0.2);
+      ctx.beginPath();
+      ctx.moveTo(x, y); ctx.lineTo(ex, ey);
+      ctx.moveTo(ex - ux * hs - uy * hs * 0.6, ey - uy * hs + ux * hs * 0.6); ctx.lineTo(ex, ey);
+      ctx.lineTo(ex - ux * hs + uy * hs * 0.6, ey - uy * hs - ux * hs * 0.6);
+      ctx.stroke();
+    }
+    if (b.wind < 0.5) {
+      ctx.fillStyle = pal.ringOff;
+      ctx.beginPath();
+      ctx.arc(x + r * 1.1, y - r * 1.1, Math.max(2.5, r * 0.28), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+}
+
 /** Draw the rink and everything on it. `scale` is pixels per metre; the canvas should be `rinkSize(scale)`. */
 export function draw(ctx: CanvasRenderingContext2D, state: GameState, defs: Map<string, PlayerDef>, scale: number, opts: DrawOptions = {}): void {
   const pal = opts.dark ? DARK : LIGHT;
@@ -159,6 +238,8 @@ export function draw(ctx: CanvasRenderingContext2D, state: GameState, defs: Map<
     ctx.font = `bold ${Math.round(half * 1.15)}px system-ui, sans-serif`;
     ctx.fillText(String(defs.get(g.id)?.number ?? ''), px(g.pos.x), py(g.pos.y));
   }
+
+  if (opts.contact !== false) drawContact(ctx, state, defs, scale, pal, px, py, radiusPx);
 
   for (const s of state.skaters) {
     if (!s.onIce) continue;

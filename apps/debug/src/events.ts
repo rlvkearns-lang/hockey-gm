@@ -1,4 +1,4 @@
-import type { GameEvent, PlayerDef } from '@hockey/engine';
+import type { ContactAmounts, ContactRecord, GameEvent, PlayerDef } from '@hockey/engine';
 
 const ORDINAL = ['', '1st', '2nd', '3rd'];
 
@@ -10,9 +10,9 @@ export const whenText = (e: Pick<GameEvent, 'clock' | 'period'>): string => `${c
 export type EventKind = 'pass' | 'lineChange' | 'goal' | 'other';
 export const kindOf = (e: GameEvent): EventKind => (e.type === 'pass' || e.type === 'lineChange' || e.type === 'goal' ? e.type : 'other');
 
-/** Bookkeeping events for a viewer's animation and director, not lines for people to read. */
+/** Bookkeeping events for a viewer's animation and director, not lines for people to read. A `contact` is listed only when a man fell or the puck came loose; the rings and lines show the rest. */
 const NOT_LISTED: readonly GameEvent['type'][] = ['release', 'contestStart', 'contestEnd', 'engagement', 'contact'];
-export const listed = (e: GameEvent): boolean => !NOT_LISTED.includes(e.type);
+export const listed = (e: GameEvent): boolean => (e.type === 'contact' ? e.detail.fellA || e.detail.fellB || e.detail.puckLoose : !NOT_LISTED.includes(e.type));
 
 const TAKEAWAY_HOW = { poke: 'with a poke check', battle: 'in a battle', contact: 'after knocking it off him' } as const;
 const TURNOVER_HOW = {
@@ -25,6 +25,40 @@ const HIT_DEGREE = { knockdown: ' and put him down', stagger: ' and staggered hi
 const ENGAGE_HOW = { heldPosition: 'held his spot', foughtThrough: 'fought through', spunOff: 'spun off', released: 'they came apart', contest: 'it became a battle', whistle: 'the whistle went' } as const;
 const OUT_WHERE = { glass: 'over the glass', netting: 'into the netting', bench: 'into a bench' } as const;
 const SAVE_HOW = { pad: 'with the pad', glove: 'with the glove', blocker: 'with the blocker', butterfly: 'in the butterfly' } as const;
+
+/** What a contact did to one man, in order: put down, spun, knocked off line, staggered, winded, lost the puck. */
+function effectsOf(fell: boolean, x: ContactAmounts, lostPuck: boolean): string[] {
+  const out: string[] = [];
+  if (fell) out.push('put down');
+  if (Math.abs(x.turn) >= 2) out.push('spun');
+  if (Math.hypot(x.dvx, x.dvy) >= 2) out.push('knocked off line');
+  if (x.bal >= 0.35 && !fell) out.push('staggered'); // a man put down is not also said to stagger
+  if (x.wind >= 0.2) out.push('winded');
+  if (lostPuck) out.push('lost the puck');
+  return out;
+}
+
+/** Who carried the puck in a contact: only a carrier has grip to lose, else the man who fell, else nobody known. */
+function carrierOf(c: ContactRecord): 'a' | 'b' | null {
+  if (!c.puckLoose) return null;
+  if (c.amountsA.grip > 0 && c.amountsB.grip <= 0) return 'a';
+  if (c.amountsB.grip > 0 && c.amountsA.grip <= 0) return 'b';
+  if (c.fellA !== c.fellB) return c.fellA ? 'a' : 'b';
+  return null;
+}
+
+/** A contact in plain words, for example "Carver ran into Ingram: Ingram spun, lost the puck" or "Carver and Ingram came together: Ingram put down, winded". */
+export function contactWords(c: ContactRecord, name: (id: string) => string): string {
+  const car = carrierOf(c);
+  const men = [
+    { id: c.a, bal: c.amountsA.bal, fx: effectsOf(c.fellA, c.amountsA, car === 'a') },
+    { id: c.b, bal: c.amountsB.bal, fx: effectsOf(c.fellB, c.amountsB, car === 'b') },
+  ].sort((x, y) => y.bal - x.bal);
+  const parts = men.filter((m) => m.fx.length > 0).map((m) => `${name(m.id)} ${m.fx.join(', ')}`);
+  if (c.puckLoose && car === null) parts.push('the puck came loose');
+  const head = c.driver === null ? `${name(c.a)} and ${name(c.b)} came together` : `${name(c.driver)} ran into ${name(c.driver === c.a ? c.b : c.a)}`;
+  return parts.length === 0 ? head : `${head}: ${parts.join('; ')}`;
+}
 
 const metres = (d: number): string => ` from ${d.toFixed(1)} m`;
 
@@ -48,8 +82,17 @@ export function describe(e: GameEvent, defs: Map<string, PlayerDef>, abbr: Recor
       case 'post': return `${me} hit the post`;
       case 'block': return `${me} blocked ${other}'s shot`;
       case 'tip': return `Tip: ${me} deflected ${other}'s shot`;
-      case 'hit': return e.detail.result === 'absorbed' ? `Hit: ${other} took a hit from ${me} and stayed on his feet`
-        : e.detail.result === 'bounced' ? `Hit: ${me} bounced off ${other}` : `Hit: ${me} hit ${other}${HIT_DEGREE[e.detail.degree ?? 'knockdown']}`;
+      case 'hit': {
+        const line = e.detail.result === 'absorbed' ? `Hit: ${other} took a hit from ${me} and stayed on his feet`
+          : e.detail.result === 'bounced' ? `Hit: ${me} bounced off ${other}` : `Hit: ${me} hit ${other}${HIT_DEGREE[e.detail.degree ?? 'knockdown']}`;
+        const c = e.detail.contact;
+        if (c === undefined) return line;
+        // What the contact did: the man hit first (without his name), then the hitter if he too was shaken.
+        const fx = (id: string | null): string[] => (c.a === id ? effectsOf(c.fellA, c.amountsA, carrierOf(c) === 'a') : c.b === id ? effectsOf(c.fellB, c.amountsB, carrierOf(c) === 'b') : []);
+        const hit = fx(e.otherId), hitter = fx(e.playerId);
+        const words = [hit.join(', '), hitter.length > 0 ? `${name(e.playerId)} ${hitter.join(', ')}` : ''].filter((w) => w !== '').join('; ');
+        return words === '' ? line : `${line}: ${words}`;
+      }
       case 'turnover': return `Turnover: ${me} won the puck off ${other} ${TURNOVER_HOW[e.detail.how]}`;
       case 'takeaway': return `Takeaway: ${me} took the puck from ${other} ${TAKEAWAY_HOW[e.detail.how]}`;
       case 'giveaway': return `Giveaway: ${me} lost the puck (${other} picked off his pass)`;
@@ -71,7 +114,8 @@ export function describe(e: GameEvent, defs: Map<string, PlayerDef>, abbr: Recor
         : `Whistle: ${me} covered the puck`;
       case 'lineChange': return `${e.side === null ? '' : abbr[e.side]} changed ${e.detail.unit === 'defence' ? 'defence pair' : 'forward line'}`;
       case 'periodEnd': return `End of period ${e.detail.period}`;
-      case 'release': case 'contestStart': case 'contestEnd': case 'contact': return null;
+      case 'contact': return listed(e) ? contactWords(e.detail, name as (id: string) => string) : null;
+      case 'release': case 'contestStart': case 'contestEnd': return null;
     }
   })();
   return body === null ? null : `${whenText(e)} — ${body}`;

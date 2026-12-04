@@ -117,7 +117,7 @@ function boxScore(): void {
 }
 
 function paint(): void {
-  draw(ctx, game.state, defs, scale * dpr, { dark: isDark(), minRadiusPx: MIN_SKATER_PX * dpr });
+  draw(ctx, game.state, defs, scale * dpr, { dark: isDark(), minRadiusPx: MIN_SKATER_PX * dpr, contact: $<HTMLInputElement>('showContact').checked });
 }
 
 /** Render the canvas at the size it is displayed (times the device pixel ratio) so text stays crisp and readable. */
@@ -186,6 +186,7 @@ $('speed').addEventListener('change', () => { speed = Number($<HTMLSelectElement
 $('toEnd').addEventListener('click', () => { void simToEnd(); });
 $('showPass').addEventListener('change', (e) => $('events').classList.toggle('hide-pass', !(e.target as HTMLInputElement).checked));
 $('showChange').addEventListener('change', (e) => $('events').classList.toggle('hide-change', !(e.target as HTMLInputElement).checked));
+$('showContact').addEventListener('change', () => { if (game) paint(); });
 $('restart').addEventListener('click', newGame);
 $<HTMLInputElement>('seed').addEventListener('keydown', (e) => { if (e.key === 'Enter') newGame(); });
 
