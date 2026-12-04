@@ -61,31 +61,31 @@ export function engageChance(a: PlayerDef, sa: SkaterState, b: PlayerDef, sb: Sk
 
 const free = (s: SkaterState): boolean => s.onIce && !s.leaving && s.downT === 0 && s.contestId === null;
 
-/** What the pair is doing: a ride with the puck, a box-out near a net, a tie-up by a defender on his man, else a lean. */
-function kindOf(state: GameState, a: SkaterState, b: SkaterState): Engagement['kind'] {
-  if (state.carrierId === a.id || state.carrierId === b.id) return 'ride';
+/**
+ * What the pair is doing (Task 7): a box-out near a net, a tie-up by a defender on his man, else nothing (null: a pair
+ * with the carrier among them, or neither near a net nor marking the other, is a contact, contact.ts sustain). `ride`
+ * and `lean` stay in Engagement['kind'] and are never produced.
+ */
+function kindOf(state: GameState, a: SkaterState, b: SkaterState, ia: number, ib: number): Engagement['kind'] | null {
+  if (state.carrierId === a.id || state.carrierId === b.id) return null;
   const mx = (a.pos.x + b.pos.x) / 2, my = (a.pos.y + b.pos.y) / 2;
   const gx = RINK.goalLineX - (mx >= 0 ? mx : -mx);
   if (gx * gx + my * my <= E.netRange * E.netRange) return 'boxOut';
-  const plans = state.plans, sk = state.skaters;
-  for (let i = 0; i < sk.length; i++) {
-    const s = sk[i]!;
-    if (s === a && plans[i]!.markId === b.id) return 'tieUp';
-    if (s === b && plans[i]!.markId === a.id) return 'tieUp';
-  }
-  return 'lean';
+  const plans = state.plans;
+  if (plans[ia]!.markId === b.id || plans[ib]!.markId === a.id) return 'tieUp';
+  return null;
 }
 
 /**
  * Once per live tick after contests. Ends engagements that are over (see below), draws for those due a draw, then starts
- * an engagement for two opponents in body contact (centres within their radii plus TUNING.engage.contact) moving at under
+ * a box-out or a tie-up (kindOf; Task 7: no other pair starts one) for two opponents in body contact (centres within their radii plus TUNING.engage.contact) moving at under
  * TUNING.engage.maxRelSpeed one against the other, each on the
  * ice, standing, not leaving, in no contest, in no other engagement and not just loose (ENGAGE_COOLDOWN); each starts
  * tied up by TUNING.engage.startTie.
  * Every TUNING.engage.drawSeconds one draw: the loser's tie rises by tieUp (at most 1), the winner's falls by tieDown (at
  * least 0); two wins in a row take inside position. Each man's speed cap is multiplied by 1 - slow * his tie (game.ts).
  * It ends: `contest` when a staged contest takes either man; `released` when either leaves the ice, heads off or goes
- * down, or they are more than contact + releaseGap apart; `heldPosition` when the inside man's opponent gives up (his job
+ * down, becomes the carrier (Task 7), or they are more than contact + releaseGap apart; `heldPosition` when the inside man's opponent gives up (his job
  * changes; with nobody inside, or the inside man giving up, `released`); `foughtThrough` / `spunOff` when a man with tie
  * freeAt or less whose target is over breakAway m from the other wins a draw (fought through if he is then nearer the
  * puck or the net he attacks than the other, else spun off). An engagement of 0.3 s or more emits `engagement` when it
@@ -127,9 +127,11 @@ export function engagementTick(state: GameState, defs: Map<string, PlayerDef>, r
       const across = (vx * dy - vy * dx) / d;
       if (across > E.maxRelSpeed || across < -E.maxRelSpeed) continue;
       if (onCooldown(state, h.id, cooldownKind(w.id)) || onCooldown(state, w.id, cooldownKind(h.id))) continue;
-      // `a` is the one first in state.skaters.
+      // `a` is the one first in state.skaters. Only a box-out or a tie-up starts (Task 7); any other pair is a contact.
       const [a, b] = ih < ia ? [h, w] : [w, h];
-      es.push({ a: a.id, b: b.id, sinceTick: tick, kind: kindOf(state, a, b), inside: null, tieA: E.startTie, tieB: E.startTie, lastWon: null, nextDrawTick: tick + DRAW_TICKS });
+      const kind = ih < ia ? kindOf(state, h, w, ih, ia) : kindOf(state, w, h, ia, ih);
+      if (kind === null) continue;
+      es.push({ a: a.id, b: b.id, sinceTick: tick, kind, inside: null, tieA: E.startTie, tieB: E.startTie, lastWon: null, nextDrawTick: tick + DRAW_TICKS });
       engagedAt[ih] = mark;
       engagedAt[ia] = mark;
       break;
@@ -171,6 +173,8 @@ function stepEngagement(
 ): EndResult | null {
   if (a.contestId !== null || b.contestId !== null) return 'contest';
   if (!a.onIce || !b.onIce || a.leaving || b.leaving || a.downT > 0 || b.downT > 0) return 'released';
+  // Task 7: a man who becomes the carrier is out of it (the pair is a contact now).
+  if (state.carrierId === a.id || state.carrierId === b.id) return 'released';
   const da = defs.get(a.id)!, db = defs.get(b.id)!;
   const dx = b.pos.x - a.pos.x, dy = b.pos.y - a.pos.y, dd = dx * dx + dy * dy;
   const touch = ra + rb + E.contact, apart = touch + E.releaseGap;
@@ -184,7 +188,7 @@ function stepEngagement(
     return e.inside !== null && e.inside !== quitter.id ? 'heldPosition' : 'released';
   }
   if (state.tick < e.nextDrawTick) return null;
-  e.kind = kindOf(state, a, b);
+  e.kind = kindOf(state, a, b, ia, ib) ?? e.kind;
   e.nextDrawTick += DRAW_TICKS;
   const p = engageChance(da, a, db, b, e.inside === a.id ? 'a' : e.inside === b.id ? 'b' : null);
   const aWins = rng.next() < p;

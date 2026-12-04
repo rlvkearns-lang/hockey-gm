@@ -238,6 +238,24 @@ export const TUNING = deepFreeze({
      */
     shield: { min: 0.05, edgeAt0: 0, edgeAt100: 0.5 },
     gripBrushed: false,
+    /**
+     * Task 7 (sustained contact, contact.ts sustain). Push (N): (base + perPoint * strength) * (0.5 + 0.5 * compete / 100)
+     * * clamp(bal, 0, 1) * lean, lean 0..1 how far the direction he wants to go points at the other man; `ref` is a full push.
+     */
+    push: { base: 300, perPoint: 6, ref: 600 },
+    /**
+     * Out-pushed, he loses balDrain of balance per second at a net push of `ref` (and regains none while out-pushed:
+     * skating.ts stepBody `held`). Across the line they slide with this friction (share of the sliding speed lost per
+     * second at a contact force of `ref`).
+     */
+    balDrain: 0.25, friction: 0.25,
+    /**
+     * A carrier under a push of `ref` loses gripDrain of grip per second, times his shield against the man pushing (the
+     * stick side carried by the blade geometry, shieldOf, as at onset since Task 6 fix round 2), his hands factor
+     * (gripAt0..gripAt100) and his scale from the contact's one draw (gripScale). He regains it only when free, by
+     * `regather` (Task 6 fix round 2; the brief's gripRecover is that same mechanism, not a second one).
+     */
+    gripDrain: 0.5,
   },
 
   /**

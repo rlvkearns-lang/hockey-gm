@@ -166,11 +166,11 @@ let bodyDt = NaN, spinKeep = 1, joltKeep = 1;
 
 /**
  * One tick of the body: spin turns his facing and decays (capped); the jolt fades; wind comes back; on his feet balance
- * comes back at m.steadyRate less the costs above, and at 0 or below he goes down; down, balance comes back at m.upRate
+ * comes back at m.steadyRate less the costs above (none while `held`: out-pushed, Task 7), and at 0 or below he goes down; down, balance comes back at m.upRate
  * (energy and wind as above) and he is up when it reaches TUNING.body.upAt. Writes s.downT (downSecondsOf) and body.legs
  * ('down' while down, 'stumble' on his feet under TUNING.body.steady; else left for stepSkater).
  */
-export function stepBody(s: SkaterState, body: BodyState, m: Movement, dt: number): void {
+export function stepBody(s: SkaterState, body: BodyState, m: Movement, dt: number, held = false): void {
   // A set, rested, unknocked man on his feet: nothing to do (the common case).
   if (body.bal >= 1 && body.spin === 0 && body.wind >= 1 && body.jolt.x === 0 && body.jolt.y === 0 && body.legs !== 'down') {
     if (body.legs === 'stumble') body.legs = 'glide';
@@ -196,7 +196,8 @@ export function stepBody(s: SkaterState, body: BodyState, m: Movement, dt: numbe
     body.bal = Math.min(1, body.bal + upRateNow(s, body, m) * dt);
     if (body.bal >= B.upAt) body.legs = body.bal < B.steady ? 'stumble' : 'glide';
   } else {
-    if (body.bal < 1) {
+    // Out-pushed in a sustained contact (Task 7, `held`: contact.ts outPushed) he is on his heels and regains none.
+    if (body.bal < 1 && !held) {
       const speed = hypot2(s.vel.x, s.vel.y);
       let rate = m.steadyRate * (1 - B.recover.speedCost * Math.min(1, speed / m.topSpeed)) * (1 - B.recover.turnCost * turnLoad(s, m, speed));
       if (joltNow > B.recover.joltLive) rate *= 1 - B.recover.joltCost;
@@ -219,12 +220,12 @@ function approach(cur: number, want: number, up: number, down: number): number {
  * One tick of his skating. With a `body` (contact and flow, Task 4) the body steps first (stepBody); off balance his
  * acceleration, braking and carve are times controlOf(body), and short of wind his effort and acceleration are times
  * TUNING.body.wind.floor + (1 - floor) * wind; body.legs then says what his legs did, unless stepBody named it.
- * Without a body he skates as he always did.
+ * Without a body he skates as he always did. `held`: passed to stepBody (Task 7).
  */
-export function stepSkater(s: SkaterState, m: Movement, dt: number, drive: Drive = DEFAULT_DRIVE, body?: BodyState): void {
+export function stepSkater(s: SkaterState, m: Movement, dt: number, drive: Drive = DEFAULT_DRIVE, body?: BodyState, held = false): void {
   let control = 1, windK = 1;
   if (body !== undefined) {
-    stepBody(s, body, m, dt);
+    stepBody(s, body, m, dt, held);
     control = controlOf(body);
     if (body.wind < 1) windK = B.wind.floor + (1 - B.wind.floor) * Math.max(0, body.wind);
   }

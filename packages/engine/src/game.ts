@@ -11,7 +11,8 @@ import { BRAIN_INTERVAL_TICKS, DT as DT_, PERIOD_SECONDS as PERIOD_SECONDS_, PER
 import { clearContests as clearContests_, contestEndEvent as contestEndEvent_, contestTick as contestTick_, puckHeldByContest as puckHeldByContest_, type ContestRef } from './contests/core';
 import { gameEvent as gameEvent_ } from './events';
 import { dropPuck as dropPuck_, FACEOFF_MAX_SECONDS as FACEOFF_MAX_SECONDS_, FACEOFF_MIN_SECONDS as FACEOFF_MIN_SECONDS_, linedUp as linedUp_, lineupTick as lineupTick_, restPuck as restPuck_, setupFaceoff as setupFaceoff_, snapToLineup as snapToLineup_ } from './faceoff';
-import { engagementTick as engagementTick_, engageSpeedFactor as engageSpeedFactor_, tieOf as tieOf_, whistleEngagements as whistleEngagements_ } from './engagements';
+import { engagementTick as engagementTick_, engageSpeedFactor as engageSpeedFactor_, whistleEngagements as whistleEngagements_ } from './engagements';
+import { loadOf as loadOf_ } from './engage-state';
 import { goaliePlaysPass as goaliePlaysPass_, goalieTick as goalieTick_, scoreFacedShot as scoreFacedShot_, whistleFacedShot as whistleFacedShot_ } from './goalie';
 import { moveLoosePuck as moveLoosePuck_, trackShot as trackShot_ } from './shots';
 import type { PuckEvent } from './puck';
@@ -68,7 +69,7 @@ const goalieTick = goalieTick_;
 const goaliePlaysPass = goaliePlaysPass_;
 const engagementTick = engagementTick_;
 const engageSpeedFactor = engageSpeedFactor_;
-const tieOf = tieOf_;
+const loadOf = loadOf_;
 const whistleEngagements = whistleEngagements_;
 const scoreFacedShot = scoreFacedShot_;
 const whistleFacedShot = whistleFacedShot_;
@@ -256,7 +257,7 @@ function noNegativeZero(state: GameState): void {
   for (const b of state.bodies) { b.bal += 0; b.spin += 0; b.wind += 0; b.grip += 0; z(b.jolt); }
   for (const c of state.contacts) {
     z(c.n); z(c.point);
-    c.closing += 0; c.impulse += 0; c.boards += 0; c.margin += 0; c.push += 0; c.u += 0; c.p += 0;
+    c.closing += 0; c.impulse += 0; c.boards += 0; c.margin += 0; c.push += 0; c.pushA += 0; c.pushB += 0; c.u += 0; c.p += 0;
     zLanding(c.landA); zLanding(c.landB); zAmounts(c.amountsA); zAmounts(c.amountsB);
   }
 }
@@ -322,6 +323,8 @@ function fillMissing(state: GameState): void {
   const s = state as Partial<GameState>;
   s.bodies ??= state.skaters.map(() => initialBody());
   s.contacts ??= [];
+  // (Task 7: each man's push in a contact.)
+  for (const c of s.contacts) { c.pushA ??= 0; c.pushB ??= 0; }
   s.checks ??= [];
   s.strip ??= null;
 }
@@ -376,6 +379,15 @@ function run(setup: GameSetup, state: GameState, rng: Rng, events: GameEvent[], 
   const contactCtx: ContactCtx = { state, defs, rng, out: events, index: onIceIdx };
 
   function moveSkaters(skaters: SkaterState[], contact?: ContactCtx): void {
+    // The men out-pushed in a contact touching last tick (Task 7: contact.ts outPushed), marked once per tick by skater index.
+    let nHeld = 0;
+    if (state.contacts.length > 0) {
+      heldStamp++;
+      for (const c of state.contacts) {
+        if (c.push === 0 || c.lastTick < state.tick - 1) continue;
+        heldAt[indexOfId.get(c.push > 0 ? c.b : c.a)!] = heldStamp; nHeld++;
+      }
+    }
     // The men down (fix round 1): the others skate round them.
     let nDown = 0;
     for (let i = 0; i < skaters.length; i++) {
@@ -407,11 +419,13 @@ function run(setup: GameSetup, state: GameState, rng: Rng, events: GameEvent[], 
       const body = state.bodies[onIceIdx[i]!]!;
       let routed = nearNet && (waypoint.x !== t.x || waypoint.y !== t.y);
       if (!routed && nDown > 0 && body.legs !== 'down' && routeAroundDown(s.pos, t, onIceMoves[i]!.radius, downAt, downR, nDown, waypoint)) routed = true;
-      if (!routed) stepSkater(s, onIceMoves[i]!, DT, driveOf(state, s, onIceIdx[i]!), body);
+      // Out-pushed in a contact (Task 7) he regains no balance.
+      const held = nHeld > 0 && heldAt[onIceIdx[i]!] === heldStamp;
+      if (!routed) stepSkater(s, onIceMoves[i]!, DT, driveOf(state, s, onIceIdx[i]!), body, held);
       else {
         const tx = t.x, ty = t.y;
         t.x = waypoint.x; t.y = waypoint.y;
-        stepSkater(s, onIceMoves[i]!, DT, routeDrive(driveOf(state, s, onIceIdx[i]!)), body);
+        stepSkater(s, onIceMoves[i]!, DT, routeDrive(driveOf(state, s, onIceIdx[i]!)), body, held);
         t.x = tx; t.y = ty;
       }
       s.speedCap = cap;
@@ -425,6 +439,9 @@ function run(setup: GameSetup, state: GameState, rng: Rng, events: GameEvent[], 
     }
   }
 
+  /** Per skater index: the moveSkaters call (heldStamp) on which he was found out-pushed (derived scratch, refilled per tick). */
+  const heldAt: number[] = [];
+  let heldStamp = 0;
   /** Where the men down are this tick and their radii (scratch, refilled by moveSkaters). */
   const downAt: Vec2[] = [];
   const downR: number[] = [];
@@ -553,7 +570,8 @@ function run(setup: GameSetup, state: GameState, rng: Rng, events: GameEvent[], 
         if (s.downT > 0 || s.leaving || steeredByContest(state, s) || blocked.includes(s.id) || isTiedUp(state, s.id)) break;
         const d = bodyById.get(s.id)!.def;
         const b = bladePos(s.pos, s.facing, d.shoots, bladeScratch);
-        const tie = state.engagements.length > 0 ? tieOf(state, s.id) : 0;
+        // (Task 7: his load, a tie or a push on him, loadOf.)
+        const tie = loadOf(state, s.id);
         // (A tied-up receiver's reach is not cut, Task 10 review Important 2: the shorter reach is for loose pucks; his
         // catch is cut by receiveChance below, the chance the carrier's valuation sees.)
         if (segDistXY(b.x, b.y, prev.x, prev.y, p.pos.x, p.pos.y) > pickupReachOf(state, s.id, true)) break;

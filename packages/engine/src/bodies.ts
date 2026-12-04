@@ -1,5 +1,5 @@
 import { DT } from './constants';
-import { contactOf as contactOf_, resolveOnset as resolveOnset_, skaterIndex as skaterIndex_, type ContactCtx } from './contact';
+import { contactOf as contactOf_, resolveOnset as resolveOnset_, skaterIndex as skaterIndex_, sustain as sustain_, type ContactCtx } from './contact';
 import type { Movement } from './skating';
 import { TUNING as TUNING_ } from './tuning';
 import type { GoalieState, SkaterState } from './types';
@@ -9,6 +9,7 @@ const TUNING = TUNING_;
 const hypot2 = hypot2_;
 const contactOf = contactOf_;
 const resolveOnset = resolveOnset_;
+const sustain = sustain_;
 const skaterIndex = skaterIndex_;
 const RELEASE_GAP = TUNING.contact.releaseGap;
 
@@ -45,7 +46,9 @@ export function resolveBodies(
   /**
    * Contact and flow (Task 5): with it, a pair newly touching (no Contact touching last tick) is an onset
    * (contact.ts resolveOnset), and a pair still within their radii plus TUNING.contact.releaseGap of each other stays
-   * touching (the Contact's lastTick is this tick). Without it, as before.
+   * touching (the Contact's lastTick is this tick). Task 7: a pair overlapping whose Contact was touching last tick is
+   * sustained (contact.ts sustain: push, friction, balance and grip), unless the pair is engaged (their hold stands).
+   * Without it, as before.
    */
   contact?: ContactCtx,
 ): { a: string; b: string; closing: number }[] {
@@ -76,7 +79,7 @@ export function resolveBodies(
       a.pos.x -= nx * moveA; a.pos.y -= ny * moveA;
       b.pos.x += nx * moveB; b.pos.y += ny * moveB;
       contacts.push({ a: a.id, b: b.id, closing });
-      if (contact !== undefined) touch(contact, i, j, a, b, ma, mb, nx, ny, closing);
+      if (contact !== undefined) touch(contact, i, j, a, b, ma, mb, nx, ny, closing, engaged, engagedCount);
     }
   }
   if (contact !== undefined && contact.state.contacts.length > 0) stillTouching(contact, skaters);
@@ -91,10 +94,13 @@ export function resolveBodies(
 
 /**
  * An overlapping pair (skaters i, j of the call; a first): a seated battle's two men are left to it (both in one contest,
- * neither free in it), as are two men down. Otherwise, with no Contact touching last tick it is an onset; either way
- * its Contact is touching this tick.
+ * neither free in it), as are two men down. Otherwise, with no Contact touching last tick it is an onset, and with one it
+ * is sustained (Task 7; not for an engaged pair, whose hold stands); either way its Contact is touching this tick.
  */
-function touch(ctx: ContactCtx, i: number, j: number, a: SkaterState, b: SkaterState, ma: Movement, mb: Movement, nx: number, ny: number, closing: number): void {
+function touch(
+  ctx: ContactCtx, i: number, j: number, a: SkaterState, b: SkaterState, ma: Movement, mb: Movement, nx: number, ny: number, closing: number,
+  engaged: readonly EngagedPair[] | undefined, engagedCount: number,
+): void {
   const state = ctx.state;
   if (a.contestId !== null && a.contestId === b.contestId) {
     for (const c of state.contests) {
@@ -104,7 +110,16 @@ function touch(ctx: ContactCtx, i: number, j: number, a: SkaterState, b: SkaterS
   const ba = state.bodies[ctx.index[i]!]!, bb = state.bodies[ctx.index[j]!]!;
   if (ba.legs === 'down' && bb.legs === 'down') return;
   const c = state.contacts.length > 0 ? contactOf(state, a.id, b.id) : null;
-  if (c !== null && c.lastTick >= state.tick - 1) { c.lastTick = state.tick; return; }
+  if (c !== null && c.lastTick >= state.tick - 1) {
+    if (c.lastTick === state.tick) return;
+    c.lastTick = state.tick;
+    for (let k = 0; k < engagedCount; k++) {
+      const e = engaged![k]!;
+      if ((e.i === i && e.j === j) || (e.i === j && e.j === i)) { c.push = 0; c.pushA = 0; c.pushB = 0; return; }
+    }
+    sustain(ctx, c, a, b, ma, mb, nx, ny);
+    return;
+  }
   resolveOnset(ctx, a, b, ba, bb, ma, mb, nx, ny, closing);
 }
 
@@ -132,6 +147,8 @@ function stillTouching(ctx: ContactCtx, skaters: SkaterState[]): void {
     const d2 = dx * dx + dy * dy;
     if (d2 < min * min || d2 > reach * reach) continue;
     c.lastTick = tick;
+    // Apart, within the gap: nobody pushes.
+    c.push = 0; c.pushA = 0; c.pushB = 0;
   }
 }
 

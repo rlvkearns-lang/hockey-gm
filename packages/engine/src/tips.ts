@@ -14,7 +14,7 @@ import type { GameEvent, GameState, PlayerDef } from './types';
 import { hypot2 as hypot2_, type Vec2 } from './vec';
 import { datan2 as datan2_, dcos as dcos_, dsin as dsin_ } from './dmath';
 import { clamp as clamp_ } from './util';
-import { tieOf, tiedChance } from './engage-state';
+import { loadOf, tiedChance } from './engage-state';
 import { hasBadge } from './badges';
 const recordTouch = recordTouch_;
 const composite = composite_;
@@ -70,7 +70,7 @@ export function tryTip(state: GameState, defs: Map<string, PlayerDef>, rng: Rng,
     const qx = ax + mx * u, qy = ay + my * u;
     if (hypot2(b.x - qx, b.y - qy) > T.reach) continue;
     shot.tipTried.push(s.id);
-    if (!rng.chance(tipChance(d, state.engagements.length > 0 ? tieOf(state, s.id) : 0))) continue;
+    if (!rng.chance(tipChance(d, loadOf(state, s.id)))) continue;
     // Off his stick: from where it met it, turned, lifted or knocked down, a little slower.
     pk.pos.x = qx;
     pk.pos.y = qy;

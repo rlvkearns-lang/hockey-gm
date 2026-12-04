@@ -19,6 +19,31 @@ export function tieOf(state: GameState, id: string): number {
   return 0;
 }
 
+/**
+ * Task 7: 0..1, how hard `id` is being pushed on now: the largest push against him (the other man's, Contact pushA/pushB)
+ * among his contacts touching this tick or last, over TUNING.contact.push.ref, clamped.
+ */
+export function contactLoad(state: GameState, id: string): number {
+  const cs = state.contacts, since = state.tick - 1;
+  let best = 0;
+  for (let i = 0; i < cs.length; i++) {
+    const c = cs[i]!;
+    if (c.lastTick < since) continue;
+    const f = c.a === id ? c.pushB : c.b === id ? c.pushA : 0;
+    if (f > best) best = f;
+  }
+  const l = best / TUNING.contact.push.ref;
+  return l > 1 ? 1 : l;
+}
+
+/** Task 7: how limited `id` is by another man: the larger of his tie (engagements) and his contactLoad. */
+export function loadOf(state: GameState, id: string): number {
+  const tie = state.engagements.length > 0 ? tieOf(state, id) : 0;
+  if (state.contacts.length === 0) return tie;
+  const load = contactLoad(state, id);
+  return load > tie ? load : tie;
+}
+
 /** The engagement `id` is in, or null. */
 export function engagementOf(state: GameState, id: string): Engagement | null {
   const es = state.engagements;
@@ -40,12 +65,13 @@ export function tiedChance(p: number, tie: number, share: number): number {
 
 /**
  * How far (m) `id`'s blade reaches for the puck at a pickup (game.ts): TUNING.blade.pickupReach, cut by
- * TUNING.engage.limits.reach * his tie for a loose puck (Task 10). For a pass he is the receiver of (`pass`), the full
+ * TUNING.engage.limits.reach * his load (loadOf: his tie, or a push on him, Task 7) for a loose puck (Task 10). For a pass he is the receiver of (`pass`), the full
  * reach: a tied-up receiver is limited by his catch (passing.ts receiveChance with his tie), the chance the carrier's
  * valuation sees (Task 10 review, Important 2).
  */
 export function pickupReachOf(state: GameState, id: string, pass: boolean): number {
   const r = TUNING.blade.pickupReach;
-  if (pass || state.engagements.length === 0) return r;
-  return r * (1 - E.limits.reach * tieOf(state, id));
+  if (pass) return r;
+  const load = loadOf(state, id);
+  return load > 0 ? r * (1 - E.limits.reach * load) : r;
 }

@@ -23,7 +23,7 @@
  * Positions here are attack-relative for the carrier's side: rx toward the net he attacks (goal line 27.13, blue line
  * 7.62), ly to his left.
  */
-import { tieOf, tiedChance } from './engage-state';
+import { loadOf, tiedChance } from './engage-state';
 import { hasBadge } from './badges';
 import { goalieShade as goalieShade_, hardClearPlan as hardClearPlan_, pressureOn as pressureOn_, shotRush as shotRush_, type HardClearPlan } from './actions';
 import { interceptChance as interceptChance_, stickInterceptChance as stickInterceptChance_ } from './passing';
@@ -487,8 +487,9 @@ export function listOptions(state: GameState, me: PlayerDef, defs: Map<string, P
       v = v >= 0 ? v * shootScore : v / shootScore;
       // A tied-up shooter cannot get a clean shot off (Task 10): its value is times 1 - TUNING.engage.limits.shootValue *
       // his tie (a negative value grows as much the other way).
-      if (state.engagements.length > 0) {
-        const tie = tieOf(state, s.id);
+      // (Task 7: or one pushed on: his load, loadOf.)
+      {
+        const tie = loadOf(state, s.id);
         if (tie > 0) { const k = 1 - TUNING.engage.limits.shootValue * tie; v = v >= 0 ? v * k : v / k; }
       }
       // Tactics: a shot from the point, or one on an odd-man rush.
@@ -552,7 +553,7 @@ export function listOptions(state: GameState, me: PlayerDef, defs: Map<string, P
     chance = clamp(O.pass.fit.base + O.pass.fit.slope * clamp(chance, 0, 1), 0.03, 0.97);
     // A tied-up receiver (Task 10 close-out): his catch is cut as execution cuts it (passing.ts receiveChance, tiedChance
     // with TUNING.engage.limits.receive), after the fit, so the carrier sees it whole and looks elsewhere or waits.
-    if (state.engagements.length > 0) { const tie = tieOf(state, m.id); if (tie > 0) chance = tiedChance(chance, tie, TUNING.engage.limits.receive); }
+    { const tie = loadOf(state, m.id); if (tie > 0) chance = tiedChance(chance, tie, TUNING.engage.limits.receive); } // (Task 7: loadOf)
     if (chance >= HC.safePass && space >= HC.openSpace) safeOutlet = true;
     // A pass across the front of the net makes the goalie move: the receiver's shot is worth more (O.pass.across).
     const qm = shotQuality(mrx, mly), opn = openAt(space);

@@ -11,6 +11,7 @@ import type { Rng } from './rng';
 import { stepBody, turnLoad, type Movement } from './skating';
 import { TUNING } from './tuning';
 import { heldSeconds } from './turnovers';
+import { contactLoad } from './engage-state';
 import type { BodyState, Contact, ContactAmounts, ContactRecord, GameEvent, GameState, Landing, PlayerDef, SkaterState } from './types';
 import { hypot2, type Vec2 } from './vec';
 
@@ -23,6 +24,8 @@ import { hypot2, type Vec2 } from './vec';
 const C = TUNING.contact;
 /** A contact parted at most this many ticks ago is still the same contact (TUNING.contact.keepSeconds). */
 const KEEP_TICKS = Math.round(C.keepSeconds / DT);
+/** 0..1: how hard a man is being pushed on now (engage-state.ts, a leaf module so the tie readers can read it). */
+export { contactLoad };
 
 export type ContactCtx = {
   state: GameState; defs: Map<string, PlayerDef>; rng: Rng; out: GameEvent[];
@@ -300,11 +303,12 @@ export function resolveOnset(ctx: ContactCtx, sa: SkaterState, sb: SkaterState, 
     c = {
       a: sa.id, b: sb.id, driver: null, check: false, n: { x: 0, y: 0 }, point: { x: 0, y: 0 }, closing: 0, impulse: 0, boards: 0, margin: 0,
       landA: emptyLanding(), landB: emptyLanding(), amountsA: zeroAmounts(), amountsB: zeroAmounts(), fellA: false, fellB: false, puckLoose: false,
-      sinceTick: state.tick, lastTick: state.tick, u: ctx.rng.next(), p: 0.5, push: 0,
+      sinceTick: state.tick, lastTick: state.tick, u: ctx.rng.next(), p: 0.5, push: 0, pushA: 0, pushB: 0,
     };
     state.contacts.push(c);
   }
   c.lastTick = state.tick;
+  c.push = 0; c.pushA = 0; c.pushB = 0;
   c.p = p;
   c.margin = p - c.u + 0;
   c.driver = closing > 0 && ca >= C.driverShare * closing ? sa.id : closing > 0 && cb >= C.driverShare * closing ? sb.id : null;
@@ -398,6 +402,87 @@ function recordOf(c: Contact): ContactRecord {
     landA: { ...c.landA }, landB: { ...c.landB }, amountsA: { ...c.amountsA }, amountsB: { ...c.amountsB },
     fellA: c.fellA, fellB: c.fellB, puckLoose: c.puckLoose,
   };
+}
+
+/** Each man's push along the line (N): see TUNING.contact.push. (ox, oy): unit, from him toward the other man. */
+function pushOf(d: PlayerDef, s: SkaterState, body: BodyState, ox: number, oy: number): number {
+  if (body.legs === 'down') return 0;
+  const tx = s.target.x - s.pos.x, ty = s.target.y - s.pos.y, tl = hypot2(tx, ty);
+  if (tl <= 0.05) return 0;
+  const lean = (tx * ox + ty * oy) / tl;
+  if (lean <= 0) return 0;
+  const a = d.attrs;
+  return (C.push.base + C.push.perPoint * a.strength) * (0.5 + 0.5 * a.compete / 100) * clamp01(body.bal) * lean;
+}
+
+const noAmounts = zeroAmounts();
+
+/**
+ * Task 7: a pair still touching this tick (not an onset), opponents both on their feet. Each pushes along the line
+ * (pushOf; c.pushA, c.pushB, and c.push = pushA - pushB, above 0 a driving b back). Pressed together (closing along the
+ * line), they move at their common (mass-weighted) speed along it and the net push accelerates both (force / their two
+ * masses). The man out-pushed loses balDrain of balance a second at a net push of push.ref (and regains none while
+ * out-pushed: outPushed, stepBody). Across the line their sliding speeds are rubbed toward their common one by friction
+ * times the contact force over push.ref, so a man can roll off. A carrier among them loses grip at gripDrain a second
+ * under a push of push.ref from the other, times his shield against him, his hands and gripScale of the contact's one
+ * draw; at 0, or if he falls, the puck comes off (losePuck, how 'contact'). Teammates give way: no push. No draw.
+ */
+export function sustain(ctx: ContactCtx, c: Contact, sa: SkaterState, sb: SkaterState, ma: Movement, mb: Movement, nx: number, ny: number): void {
+  const state = ctx.state;
+  const ba = state.bodies[indexOf(state, sa.id)]!, bb = state.bodies[indexOf(state, sb.id)]!;
+  c.n.x = nx + 0; c.n.y = ny + 0;
+  c.point.x = sa.pos.x + nx * ma.radius + 0; c.point.y = sa.pos.y + ny * ma.radius + 0;
+  if (sa.side === sb.side || ba.legs === 'down' || bb.legs === 'down') { c.push = 0; c.pushA = 0; c.pushB = 0; return; }
+  const da = ctx.defs.get(sa.id)!, db = ctx.defs.get(sb.id)!;
+  const fa = pushOf(da, sa, ba, nx, ny), fb = pushOf(db, sb, bb, -nx, -ny);
+  c.pushA = fa + 0; c.pushB = fb + 0; c.push = fa - fb + 0;
+  const M = ma.mass + mb.mass, ref = C.push.ref;
+  const va = sa.vel.x * nx + sa.vel.y * ny, vb = sb.vel.x * nx + sb.vel.y * ny;
+  if (va >= vb) {
+    const v = (va * ma.mass + vb * mb.mass) / M + ((fa - fb) / M) * DT;
+    sa.vel.x += nx * (v - va); sa.vel.y += ny * (v - va);
+    sb.vel.x += nx * (v - vb); sb.vel.y += ny * (v - vb);
+  }
+  // The contact force (each pushing into the other) rubs their sliding across the line toward their common speed.
+  const N = (fa * mb.mass + fb * ma.mass) / M;
+  if (N > 0) {
+    const ta = -sa.vel.x * ny + sa.vel.y * nx, tb = -sb.vel.x * ny + sb.vel.y * nx;
+    const t = (ta * ma.mass + tb * mb.mass) / M;
+    const k = Math.min(1, (C.friction * N / ref) * DT);
+    const ka = (t - ta) * k, kb = (t - tb) * k;
+    sa.vel.x += -ny * ka; sa.vel.y += nx * ka;
+    sb.vel.x += -ny * kb; sb.vel.y += nx * kb;
+  }
+  // The man out-pushed is driven back on his heels.
+  const net = fa - fb;
+  if (net > 0) bb.bal = Math.max(TUNING.body.balFloor, bb.bal - (C.balDrain * net / ref) * DT);
+  else if (net < 0) ba.bal = Math.max(TUNING.body.balFloor, ba.bal + (C.balDrain * net / ref) * DT);
+  const fellA = ba.bal <= 0, fellB = bb.bal <= 0;
+  if (fellA) stepBody(sa, ba, ma, 0);
+  if (fellB) stepBody(sb, bb, mb, 0);
+  // A carrier under the other's push: his grip runs down.
+  const carrier = state.carrierId;
+  if (carrier !== sa.id && carrier !== sb.id) return;
+  const isA = carrier === sa.id;
+  const s = isA ? sa : sb, body = isA ? ba : bb, d = isA ? da : db, f = isA ? fb : fa;
+  if (f > 0) {
+    const hands = C.gripAt0 + (C.gripAt100 - C.gripAt0) * d.attrs.puckHandling / 100;
+    const dz = normalQuantile(c.u) - normalQuantile(c.p);
+    const ox = isA ? nx : -nx, oy = isA ? ny : -ny;
+    body.grip = Math.max(0, body.grip - C.gripDrain * (f / ref) * hands * shieldOf(s, d, ox, oy) * gripScale(isA ? dz : -dz) * DT);
+  }
+  if (body.grip <= 0 || (isA ? fellA : fellB)) losePuck(ctx, s, isA ? sb : sa, looseVel(s, noAmounts, loose), 'contact');
+}
+
+/** Whether `id` was out-pushed in a contact touching last tick (or this one): he regains no balance (stepBody `held`). */
+export function outPushed(state: GameState, id: string): boolean {
+  const cs = state.contacts, since = state.tick - 1;
+  for (let i = 0; i < cs.length; i++) {
+    const c = cs[i]!;
+    if (c.lastTick < since) continue;
+    if ((c.b === id && c.push > 0) || (c.a === id && c.push < 0)) return true;
+  }
+  return false;
 }
 
 /** Drops contacts not touching for keepSeconds, and those with a man off the ice. Once per live tick, before bodies are resolved. */

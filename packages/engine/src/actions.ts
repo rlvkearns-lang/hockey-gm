@@ -13,7 +13,7 @@ import type { GameEvent, GameState, PlayerDef, ShotInFlight, ShotType, Side, Ska
 import { hypot2 as hypot2_, segDistXY as segDistXY_, type Vec2 } from './vec';
 import { datan2 as datan2_, dcos as dcos_, dsin as dsin_ } from './dmath';
 import { clamp as clamp_, GRAVITY as GRAVITY_, skaterById as skaterById_ } from './util';
-import { tieOf } from './engage-state';
+import { loadOf } from './engage-state';
 import { hasBadge } from './badges';
 // Local bindings of the imports used in hot paths (a call through an imported binding costs more under the test runner).
 const DT = DT_;
@@ -309,7 +309,7 @@ export function shotSpread(state: GameState, shooterId: string, defs: Map<string
   const s = skaterById(state, shooterId), me = defs.get(shooterId)!;
   const p = state.puck.pos, d = hypot2(state.attackDir[s.side] * RINK.goalLineX - p.x, p.y), pressure = pressureOn(state, s);
   const t = type ?? shotTypeFor(state, s, me.shoots, d, pressure);
-  return spreadOf(me, d, pressure, t, shotRush(state, s, defs, rushProbe).rushed, state.engagements.length > 0 ? tieOf(state, shooterId) : 0, reboundNow(state, s.side));
+  return spreadOf(me, d, pressure, t, shotRush(state, s, defs, rushProbe).rushed, loadOf(state, shooterId), reboundNow(state, s.side));
 }
 const rushProbe: ShotRush = { checker: null, rushed: 0, stick: 0 };
 
@@ -349,7 +349,7 @@ export function executeShot(state: GameState, shooterId: string, defs: Map<strin
   // The checker's stick on it: blocked at his stick, or deflected wide.
   const sticked = checker !== null && rng.chance(rush.stick);
   const stickBlock = sticked && rng.chance(SHOT.rushed.stick.block);
-  const sigma = spreadOf(me, d, pressure, type, rushed, state.engagements.length > 0 ? tieOf(state, shooterId) : 0, reboundNow(state, s.side));
+  const sigma = spreadOf(me, d, pressure, type, rushed, loadOf(state, shooterId), reboundNow(state, s.side));
   const shade = goalieShade(state, s.side);
   const openSide = shade > 0 ? -1 : 1;
   const aimSide = rng.chance(clamp(0.5 + Math.abs(shade) * SHOT.openSidePull, 0.5, SHOT.openSideMax)) ? openSide : -openSide;

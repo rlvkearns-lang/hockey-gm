@@ -260,7 +260,10 @@ export type ContactRecord = {
   puckLoose: boolean;
 };
 /** A pair of bodies touching (contact.ts). `u` is its one draw, against `p`, a's chance to come off better. */
-export type Contact = ContactRecord & { sinceTick: number; lastTick: number; u: number; p: number; /** This tick's net push along n (N); above 0, a is driving b back. */ push: number };
+export type Contact = ContactRecord & { sinceTick: number; lastTick: number; u: number; p: number; /** This tick's net push along n (N); above 0, a is driving b back. */ push: number;
+  /** This tick's push of each man along the line into the other (N, 0 or more; Task 7 sustain): what each is under from the other (contactLoad). */
+  pushA: number; pushB: number;
+};
 /** A hitter who has decided to finish a check on `targetId` (check.ts). */
 export type Check = { hitterId: string; targetId: string; sinceTick: number };
 
