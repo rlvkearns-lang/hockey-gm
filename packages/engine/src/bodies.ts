@@ -1,5 +1,5 @@
 import { DT } from './constants';
-import { contactOf as contactOf_, resolveOnset as resolveOnset_, type ContactCtx } from './contact';
+import { contactOf as contactOf_, resolveOnset as resolveOnset_, skaterIndex as skaterIndex_, type ContactCtx } from './contact';
 import type { Movement } from './skating';
 import { TUNING as TUNING_ } from './tuning';
 import type { GoalieState, SkaterState } from './types';
@@ -9,6 +9,7 @@ const TUNING = TUNING_;
 const hypot2 = hypot2_;
 const contactOf = contactOf_;
 const resolveOnset = resolveOnset_;
+const skaterIndex = skaterIndex_;
 const RELEASE_GAP = TUNING.contact.releaseGap;
 
 /**
@@ -107,16 +108,24 @@ function touch(ctx: ContactCtx, i: number, j: number, a: SkaterState, b: SkaterS
   resolveOnset(ctx, a, b, ba, bb, ma, mb, nx, ny, closing);
 }
 
+/** state.skaters index -> index in this resolveBodies call, or -1 (derived scratch, refilled per call by stillTouching). */
+const callOf: number[] = [];
+
 /**
  * A pair whose Contact was touching last tick and that no longer overlaps (so the pair loop left it) is still touching
  * while within their radii plus the release gap. Both must be among `skaters` (on the ice).
  */
 function stillTouching(ctx: ContactCtx, skaters: SkaterState[]): void {
   const tick = ctx.state.tick;
+  let filled = false;
   for (const c of ctx.state.contacts) {
     if (c.lastTick !== tick - 1) continue;
-    let ia = -1, ib = -1;
-    for (let i = 0; i < skaters.length; i++) { const id = skaters[i]!.id; if (id === c.a) ia = i; else if (id === c.b) ib = i; }
+    if (!filled) {
+      callOf.length = ctx.state.skaters.length; callOf.fill(-1);
+      for (let i = 0; i < skaters.length; i++) callOf[ctx.index[i]!] = i;
+      filled = true;
+    }
+    const ia = callOf[skaterIndex(ctx.state, c.a)] ?? -1, ib = callOf[skaterIndex(ctx.state, c.b)] ?? -1;
     if (ia < 0 || ib < 0) continue;
     const a = skaters[ia]!, b = skaters[ib]!, ma = scratch[ia]!, mb = scratch[ib]!;
     const dx = b.pos.x - a.pos.x, dy = b.pos.y - a.pos.y, min = ma.radius + mb.radius, reach = min + RELEASE_GAP;

@@ -165,10 +165,13 @@ export const TUNING = deepFreeze({
    */
   contact: {
     /**
-     * Fix round 1 (controller ruling: split, not double count): physics sets a contact's total balance, turn and wind
-     * lost; the one draw splits them. a's share runs from split.min (u = 0) through 0.5 (u = p) to 1 - split.min (contact.ts shareOf).
+     * Fix round 2 (controller ruling: physics-centred split): physics gives each man his own balance, turn, wind and grip;
+     * the one draw shifts each quantity's physical share s0: logit(s) = logit(s0) + split * (z(u) - z(p)), z the normal
+     * quantile (contact.ts shareOf).
      */
-    split: { min: 0.1 },
+    split: 2,
+    /** Awareness: a man not finishing a check is braced brace * (awareAt0 + (1 - awareAt0) * front); a hit from behind finds him least set. */
+    awareAt0: 0.3,
     /** A pair newly touching with at least this closing speed (m/s) gets an impulse; restitution of the bodies. */
     minClosing: 0.5, restitution: 0.15,
     /** The man bringing this share of the closing speed drove into the other. */
@@ -185,14 +188,14 @@ export const TUNING = deepFreeze({
     knockMax: 10 * SPEED_SCALE,
     /** Spin: impulse * lever * (side weight) * (front weight + 0.5) / (mass * gyration^2); glancing adds glance * sliding speed / radius. */
     lever: 0.25, gyration: 0.3, glance: 0.15,
-    /** Balance lost: (velocity change / vRef) * (front * zone.front + side * zone.side + back * zone.back) * (1 - braceCut * brace) * attr, attr from balAt0 (balance 0) to balAt100. */
-    vRef: 6, zone: { front: 0.7, side: 1.15, back: 1.6 }, braceCut: 0.5, balAt0: 1.3, balAt100: 0.7,
+    /** Balance lost: (velocity change / vRef)^1.5 (fix round 2: a hard knock costs more than its share of speed, a light one less) * (front * zone.front + side * zone.side + back * zone.back) * (1 - braceCut * brace) * attr, attr from balAt0 (balance 0) to balAt100. */
+    vRef: 6.3, zone: { front: 0.7, side: 1.15, back: 1.6 }, braceCut: 0.5, balAt0: 1.3, balAt100: 0.7,
     /** Wind lost: max(0, impulse * (front + back) - windFrom) / windScale * (1 - (strength + fortitude) / 400). */
     windFrom: 250, windScale: 900,
     /** Grip lost by a carrier: (velocity change / gripRef) * (stick side ? stickSide : 1) * (1 + |spin gained| / spinRef) * hands, hands from gripAt0 (puckHandling 0) to gripAt100. */
     gripRef: 3.5, stickSide: 1.4, spinRef: 4, gripAt0: 1.3, gripAt100: 0.7,
     /**
-     * Brushes (fix round 1): a man's brace absorbs up to brush * (0.5 + 0.5 * brace) (kg m/s) of impulse at no cost to his
+     * Brushes (fix rounds 1 and 2): a man's brace absorbs up to brush * brace (kg m/s) of impulse at no cost to his
      * balance, turn or grip (they take 1 - absorbed / impulse of their size), and his wind goes only beyond it. Two teammates
      * give way: they absorb at least the impulse they would bring at mateClosing (m/s).
      */
