@@ -782,6 +782,25 @@ describe('the carrier\'s valuation sees contact as it will go (contact and flow,
     }
     expect(keepWith({ x: -1.5, y: 0 }, { x: 14, y: 0 }, 0, 1, def({ puckHandling: 5, weightKg: 70, balance: 20 }), big)).toBe(0.03);
   });
+  it('keepThrough is per option (fix round 1): skating away from a man closing keeps it more than skating at him; facing that turns the blade from him keeps it more; a push he skates out of ends', () => {
+    // The carrier (b) stands at the origin facing pi; a man comes at him from -x at 6 m/s.
+    const p = pairWithPuck(even, even, 0, 0, Math.PI, 1, 'b');
+    p.b.pos = { x: 0, y: 0 }; p.b.vel = { x: 0, y: 0 }; p.b.target = { x: 0, y: 0 };
+    p.a.pos = { x: -2.5, y: 0 }; p.a.vel = { x: 6, y: 0 }; p.a.facing = 0; p.a.target = { x: 3.5, y: 0 };
+    const at = (vx: number, vy: number, facing: number): number => keepThrough(p.st, p.ctx.defs, p.b, 1, { vx, vy, facing });
+    // Away at 7 m/s (faster than he comes): no onset; at him at 3 m/s: a harder one than standing.
+    expect(at(7, 0, 0)).toBe(0.97);
+    expect(at(-3, 0, Math.PI)).toBeLessThan(at(0, 0, Math.PI));
+    // Standing, facing him (blade toward him) against facing away (his back to the man: the shield).
+    expect(at(0, 0, Math.PI)).toBeLessThan(at(0, 0, 0));
+    // The intent is a look only: his own velocity and facing are as they were.
+    expect(p.b.vel).toEqual({ x: 0, y: 0 }); expect(p.b.facing).toBe(Math.PI);
+    // Leaned on (0.3 s in): standing his ground against skating straight out of it at 4 m/s.
+    const leaned = leaningOnCarrier(even, def({ puckHandling: 40 }), 0.3);
+    const away = { vx: 4, vy: 0, facing: 0 }, stay = { vx: 0, vy: 0, facing: leaned.b.facing };
+    expect(keepThrough(leaned.st, leaned.ctx.defs, leaned.b, 3, stay)).toBe(0.03);
+    expect(keepThrough(leaned.st, leaned.ctx.defs, leaned.b, 3, away)).toBe(0.97);
+  });
   it('keepThrough reads the push as sustain plays it: a carrier leaned on loses the puck within 0.1 s of when the push he is under says his grip runs out', () => {
     let n = 0;
     for (const s of seeds(40)) {

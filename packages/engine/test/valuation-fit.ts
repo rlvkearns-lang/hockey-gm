@@ -13,7 +13,7 @@ import { RINK } from '../src/rink';
 import { TUNING } from '../src/tuning';
 import { shotQuality } from '../src/threat';
 import { composite } from '../src/attributes';
-import { lastKeepChances, listOptions, readSituation, type Option } from '../src/options';
+import { lastPickedOption, listOptions, readSituation, type Option } from '../src/options';
 import type { GameSetup, GameState, PlayerDef, ShotType, Side, SkaterState } from '../src/types';
 import { KEPT_IN_RX, POINT_PASS_BEHIND, POINT_PASS_FROM_RX } from './measures';
 
@@ -172,15 +172,16 @@ export function distanceFit(as: readonly Attempt[]): { from: number; to: number;
 
 /**
  * Task 10 (contact and flow): every carrier decision of `setup`'s game with a contact imminent (an opponent on his feet
- * touching him, or within 2.5 m and closing at 2 m/s or more): what keepThrough(..., 1.0) gave and whether he still had
- * the puck 1 s later (`kept`), or had let it go by his own pass, shot, dump, rim or clear in that second (`released`: left
- * out of the fit, as is a second cut short by a whistle). `valued` is what his own decision read (options.ts
- * lastKeepChances: keepChances at TUNING.options.contact.protect, 1.0 s, clamped as keepThrough clamps it, inside the
- * brain's listOptions, after it has noted the checker on him); a decision is a tick on which his plan was written, and the
- * contact counts as imminent on the state the decision is made from (the end of the tick before: the brain decides first).
+ * touching him, or within 2.5 m and closing at 2 m/s or more) on which he chose to keep the puck on his blade (a carry,
+ * a hold, a wrap or protect: the options with a `keep`). Fix round 1 (per-option keep): `valued` is the CHOSEN option's
+ * keep (options.ts lastPickedOption: contact.ts keepRawOf skating that option, clamped as keepThrough clamps it), over
+ * that option's horizon (TUNING.options.contact: carry 0.6 s, protect 1.0 s), and `kept` whether he still had the puck at
+ * that horizon; `released` when he let it go by his own pass, shot, dump, rim or clear before then, or a whistle cut it
+ * short (left out of the fit). A decision is a tick on which his plan was written; the contact counts as imminent on the
+ * state the decision is made from (the end of the tick before: the brain decides first). A pass, shot, dump, rim or
+ * clear is released on the decision tick and is not recorded.
  */
-export type ContactKeep = { valued: number; kept: boolean; released: boolean };
-const KEEP_WINDOW = Math.round(1 / DT);
+export type ContactKeep = { valued: number; kept: boolean; released: boolean; kind?: string };
 /** An opponent on his feet touching him (a contact touching this tick), or within 2.5 m and closing at 2 m/s or more. */
 function contactImminent(st: GameState, s: SkaterState): boolean {
   for (const c of st.contacts) {
@@ -211,10 +212,11 @@ export function contactKeepsOf(setup: GameSetup): ContactKeep[] {
     g.step();
     const events = g.drainEvents();
     const plan = st.carrierPlan;
-    if (pre !== null && plan !== null && plan.id === pre && plan.tick === st.tick) {
-      const raw = lastKeepChances()[0]!;
-      const k: ContactKeep = { valued: raw < 0.03 ? 0.03 : raw > 0.97 ? 0.97 : raw, kept: false, released: false };
-      out.push(k); open.push({ id: pre, until: st.tick + KEEP_WINDOW, k });
+    const pick = lastPickedOption();
+    if (pre !== null && plan !== null && plan.id === pre && plan.tick === st.tick && pick !== null && (pick.kind === 'carry' || pick.kind === 'protect') && pick.keep !== undefined) {
+      const raw = pick.keep, horizon = pick.kind === 'protect' ? TUNING.options.contact.protect : TUNING.options.contact.carry;
+      const k: ContactKeep = { valued: raw < 0.03 ? 0.03 : raw > 0.97 ? 0.97 : raw, kept: false, released: false, kind: pick.kind === 'carry' ? pick.lane : 'protect' };
+      out.push(k); open.push({ id: pre, until: st.tick + Math.round(horizon / DT), k });
     }
     for (const e of events) if (e.type === 'release' && e.playerId !== null) for (const o of open) if (o.id === e.playerId) o.k.released = true;
     for (let i = open.length - 1; i >= 0; i--) {

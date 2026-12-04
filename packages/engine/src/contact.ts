@@ -694,59 +694,100 @@ function contactMove(d: PlayerDef): Movement {
   return m;
 }
 
-/** What keepThrough reads off the carrier and the men about him now (shared by every horizon). */
+/**
+ * Task 10 fix round 1: what an option means for the contact it meets: the velocity he skates it at (m/s) and the way he
+ * faces doing it (rad). keepThrough values each option with its own (options.ts: a carry's lane at his carrying speed,
+ * the shield's target at the shield's speed, standing for a hold).
+ */
+export type KeepIntent = { vx: number; vy: number; facing: number };
+
+/** What keepThrough reads off the carrier and the men about him for one intent. */
 type KeepPieces = {
   /** When (s) the man about to reach him does, and the chance he keeps the puck through that onset (1: nobody). */
   onsetT: number; onsetKeep: number;
-  /** His grip and balance now, and what the push he is under takes off them a second. */
-  grip: number; bal: number; gripRate: number; balRate: number;
+  /** His grip and balance now. */
+  grip: number; bal: number;
+  /** The pushes he is under (up to MAX_PUSHES): what each takes off his grip and balance a second, and for how long (s) it lasts. */
+  n: number; gripRate: number[]; balRate: number[]; lasts: number[];
 };
-const pieces: KeepPieces = { onsetT: Infinity, onsetKeep: 1, grip: 1, bal: 1, gripRate: 0, balRate: 0 };
+const MAX_PUSHES = 4;
+const pieces: KeepPieces = { onsetT: Infinity, onsetKeep: 1, grip: 1, bal: 1, n: 0, gripRate: [0, 0, 0, 0], balRate: [0, 0, 0, 0], lasts: [0, 0, 0, 0] };
 const keepRaw = emptyRaw();
 const keepOnset: Onset = { checkA: false, checkB: false, ca: 0, cb: 0, p: 0.5 };
 const keptA = zeroAmounts(), keptB = zeroAmounts();
 
+/** Grip (`grip` true) or balance the pushes in `k` take off him over `t` s, each for as long as it lasts. */
+function pushLoss(k: KeepPieces, t: number, grip: boolean): number {
+  let x = 0;
+  const r = grip ? k.gripRate : k.balRate;
+  for (let i = 0; i < k.n; i++) x += r[i]! * Math.min(t, k.lasts[i]!);
+  return x;
+}
+
 /**
- * keepThrough's pieces for carrier `s` (written into `out`), looking no further than `horizon` s for an onset:
- * (2) the push he is under: for each contact touching him (this tick or last) with an opponent on his feet, pressed
- *     together as sustain reads it (pressedTogether), the grip he loses a second under the other's push as it stands
- *     (Contact pushA / pushB, split by the contact's own draw) by gripDrainOf, and the balance the net push against him
- *     takes (netPushOn, balDrainOf): the very rules sustain applies.
- * (1) the onset about to land: the opponent on his feet, not touching him now, whose body meets his soonest if both keep
- *     their present velocities (none for a man who passes clear of him), if within `horizon`. Their contact as
- *     resolveOnset would read it (onsetOf: rawContact with the two as they are, on the line between them where they meet, a check if that man is finishing one on him, his
- *     registered checker seen, contactChance with the teams' jump); under minClosing it takes nothing. His grip when it
- *     lands: regathered on the way (regatherSeconds) when he is touching nobody now, else less what the push takes by
- *     then; his balance less what the push takes. He keeps it when both his grip and his feet survive: the smaller of the
- *     two survives (both are monotone in the one draw u the same way, so that is exact). A pair parted under keepSeconds
- *     ago meets again with its stored draw (resolveOnset keeps it): then it is the resolver's own split (splitInto) at that
- *     draw, kept or not.
+ * keepThrough's pieces for carrier `s` (written into `out`) skating `intent` (null: as he is now), looking no further than
+ * `horizon` s. He is taken to skate at the intent's velocity and face its way from now; every opponent is taken to keep his
+ * present velocity (an assumption: a man chasing him turns with him).
+ * (2) the pushes he is under: for each contact touching him (this tick or last) with an opponent on his feet, the grip he
+ *     loses a second under the other's push as it stands (Contact pushA / pushB, split by the contact's own draw) by
+ *     gripDrainOf with the intent's facing (where the man is against his blade), and the balance the net push against him
+ *     takes (netPushOn, balDrainOf): the very rules sustain applies. Each lasts while they stay pressed together
+ *     (pressedTogether, at the intent's velocity): for the horizon if they are; if the intent parts them, until their
+ *     bodies are apart at that relative velocity (at once when touching).
+ * (1) the onset about to land: the opponent on his feet, not touching him now, whose body meets his soonest at the
+ *     intent's velocity and his own (none for a man who passes clear of him), if within `horizon`. Their contact as
+ *     resolveOnset would read it (onsetOf at the intent's velocity and facing, on the line between them where they meet: a
+ *     check if that man is finishing one on him, his registered checker seen, contactChance with the teams' jump); under
+ *     minClosing it takes nothing. His grip when it lands: regathered on the way (regatherSeconds) when he is touching
+ *     nobody now, else less what the pushes take by then; his balance less what they take. He keeps it when both his grip
+ *     and his feet survive: the smaller of the two survives (both are monotone in the one draw u the same way, so that is
+ *     exact). A pair parted under keepSeconds ago meets again with its stored draw (resolveOnset keeps it): then it is the
+ *     resolver's own split (splitInto) at that draw, kept or not.
  * Men down are skated round (game.ts routeAroundDown) and bring no onset; a seated pair (overlapping with no contact
  * between them: a board battle's two men) none either.
  */
-function keepPiecesOf(state: GameState, defs: Map<string, PlayerDef>, s: SkaterState, horizon: number, out: KeepPieces): KeepPieces {
-  out.onsetT = Infinity; out.onsetKeep = 1; out.gripRate = 0; out.balRate = 0;
+function keepPiecesOf(state: GameState, defs: Map<string, PlayerDef>, s: SkaterState, horizon: number, intent: KeepIntent | null, out: KeepPieces): KeepPieces {
+  if (intent === null) return piecesAsIs(state, defs, s, horizon, out);
+  // The contact rules read his velocity and facing off the skater: they are his intent's for the look, then his own again.
+  const vx = s.vel.x, vy = s.vel.y, f = s.facing;
+  s.vel.x = intent.vx; s.vel.y = intent.vy; s.facing = intent.facing;
+  piecesAsIs(state, defs, s, horizon, out);
+  s.vel.x = vx; s.vel.y = vy; s.facing = f;
+  return out;
+}
+
+function piecesAsIs(state: GameState, defs: Map<string, PlayerDef>, s: SkaterState, horizon: number, out: KeepPieces): KeepPieces {
+  out.onsetT = Infinity; out.onsetKeep = 1; out.n = 0;
   const iS = indexOf(state, s.id);
   const body = state.bodies[iS]!, d = defs.get(s.id)!, m = contactMove(d);
   out.grip = body.grip; out.bal = body.bal;
   const tick = state.tick, sk = state.skaters;
   let touching = false;
-  // (2) The push he is under.
+  // (2) The pushes he is under.
   for (const c of state.contacts) {
     if (c.lastTick < tick - 1 || (c.a !== s.id && c.b !== s.id)) continue;
     touching = true;
     const isA = c.a === s.id, io = indexOf(state, isA ? c.b : c.a);
     const o = sk[io]!;
-    if (o.side === s.side || state.bodies[io]!.legs === 'down' || body.legs === 'down') continue;
+    if (o.side === s.side || state.bodies[io]!.legs === 'down' || body.legs === 'down' || out.n >= MAX_PUSHES) continue;
     const sa = isA ? s : o, sb = isA ? o : s;
     const dx = sb.pos.x - sa.pos.x, dy = sb.pos.y - sa.pos.y, dl = hypot2(dx, dy);
     if (!(dl > 0)) continue;
     const nx = dx / dl, ny = dy / dl;
-    if (!pressedTogether(sa, sb, nx, ny)) continue;
-    const f = isA ? c.pushB : c.pushA;
-    if (f > 0) out.gripRate += gripDrainOf(c, d, s, isA, f, isA ? nx : -nx, isA ? ny : -ny);
+    let lasts = Infinity;
+    if (!pressedTogether(sa, sb, nx, ny)) {
+      // Parting at w m/s: apart once their bodies no longer touch.
+      const w = (sb.vel.x - sa.vel.x) * nx + (sb.vel.y - sa.vel.y) * ny;
+      const R = m.radius + contactMove(defs.get(o.id)!).radius;
+      lasts = Math.max(0, R - dl) / w;
+    }
+    if (!(lasts > 0)) continue;
+    const fo = isA ? c.pushB : c.pushA;
     const net = netPushOn(c, s.id, tick);
-    if (net > 0) out.balRate += balDrainOf(net);
+    out.gripRate[out.n] = fo > 0 ? gripDrainOf(c, d, s, isA, fo, isA ? nx : -nx, isA ? ny : -ny) : 0;
+    out.balRate[out.n] = net > 0 ? balDrainOf(net) : 0;
+    out.lasts[out.n] = lasts;
+    out.n++;
   }
   // (1) The onset about to land.
   let iO = -1, t = Infinity;
@@ -755,8 +796,8 @@ function keepPiecesOf(state: GameState, defs: Map<string, PlayerDef>, s: SkaterS
     if (!o.onIce || o.side === s.side || state.bodies[k]!.legs === 'down') continue;
     const c = state.contacts.length > 0 ? contactOf(state, s.id, o.id) : null;
     if (c !== null && c.lastTick >= tick - 1) continue;
-    // Where their bodies first meet if both keep their velocities: |r + w t| = R, r and w his position and velocity
-    // relative to the carrier, R their radii together (none if they pass clear of each other).
+    // Where their bodies first meet: |r + w t| = R, r and w his position and velocity relative to the carrier, R their
+    // radii together (none if they pass clear of each other).
     const rx = o.pos.x - s.pos.x, ry = o.pos.y - s.pos.y, wx = o.vel.x - s.vel.x, wy = o.vel.y - s.vel.y;
     const R = m.radius + contactMove(defs.get(o.id)!).radius;
     const rr = rx * rx + ry * ry - R * R;
@@ -780,8 +821,8 @@ function keepPiecesOf(state: GameState, defs: Map<string, PlayerDef>, s: SkaterS
   const closing = Math.max(0, (sa.vel.x - sb.vel.x) * nx + (sa.vel.y - sb.vel.y) * ny);
   if (closing < C.minClosing) return out;
   const on = onsetOf(state, defs, sa, sb, ba, bb, ma, mb, nx, ny, keepRaw, keepOnset);
-  const grip = touching ? out.grip - out.gripRate * t : Math.min(1, out.grip + t / regatherSeconds(d));
-  const bal = out.bal - out.balRate * t;
+  const grip = touching ? out.grip - pushLoss(out, t, true) : Math.min(1, out.grip + t / regatherSeconds(d));
+  const bal = out.bal - pushLoss(out, t, false);
   const mine = isA ? keepRaw.a : keepRaw.b, his = isA ? keepRaw.b : keepRaw.a;
   const kept = contactOf(state, sa.id, sb.id);
   if (kept !== null && tick + t / DT - kept.lastTick <= KEEP_TICKS) {
@@ -795,33 +836,24 @@ function keepPiecesOf(state: GameState, defs: Map<string, PlayerDef>, s: SkaterS
 /** The chance from keepThrough's pieces over `seconds`, before the clamp. */
 function keepOf(k: KeepPieces, seconds: number): number {
   if (!(seconds > 0)) return 1;
-  const pushed = k.grip - k.gripRate * seconds > 0 && k.bal - k.balRate * seconds > 0 ? 1 : 0;
+  const pushed = k.grip - pushLoss(k, seconds, true) > 0 && k.bal - pushLoss(k, seconds, false) > 0 ? 1 : 0;
   return (k.onsetT <= seconds ? k.onsetKeep : 1) * pushed;
 }
 
 /**
  * Task 10: the chance (clamped to [0.03, 0.97]) that carrier `s` still has the puck `seconds` from now as the contact model
- * will play it (keepPiecesOf): (1) through the onset about to land, the smaller of survives(grip) and survives(balance)
- * at the resolver's own onset, if it lands within `seconds`; (2) through the push he is under, his grip and his balance
- * running down in a straight line at the rates sustain takes them, kept while both stay above 0 for `seconds`. The
- * product of the two. 0.97 with nobody on him or closing.
+ * will play it (keepPiecesOf), skating `intent` (fix round 1: each option its own; omitted, as he is now): (1) through the
+ * onset about to land, the smaller of survives(grip) and survives(balance) at the resolver's own onset, if it lands within
+ * `seconds`; (2) through the pushes he is under, his grip and his balance running down in a straight line at the rates
+ * sustain takes them for as long as each lasts, kept while both stay above 0 for `seconds`. The product of the two. 0.97
+ * with nobody on him or closing. Opponents are taken to keep their present velocities.
  */
-export function keepThrough(state: GameState, defs: Map<string, PlayerDef>, s: SkaterState, seconds: number): number {
-  const k = keepOf(keepPiecesOf(state, defs, s, seconds, pieces), seconds);
+export function keepThrough(state: GameState, defs: Map<string, PlayerDef>, s: SkaterState, seconds: number, intent: KeepIntent | null = null): number {
+  const k = keepRawOf(state, defs, s, seconds, intent);
   return k < 0.03 ? 0.03 : k > 0.97 ? 0.97 : k;
 }
 
-/**
- * keepThrough before its clamp, for each of `horizons` (s) at once (one look at the men about him: options.ts values
- * every option of a decision from it), written into `out`. 1 with nobody on him or closing within a horizon, and for a
- * horizon of 0 (an option that lets the puck go at once).
- */
-export function keepChances(state: GameState, defs: Map<string, PlayerDef>, s: SkaterState, horizons: readonly number[], out: number[]): number[] {
-  let most = 0;
-  for (const h of horizons) if (h > most) most = h;
-  out.length = horizons.length;
-  if (!(most > 0)) { for (let i = 0; i < horizons.length; i++) out[i] = 1; return out; }
-  const k = keepPiecesOf(state, defs, s, most, pieces);
-  for (let i = 0; i < horizons.length; i++) out[i] = keepOf(k, horizons[i]!);
-  return out;
+/** keepThrough before its clamp (options.ts multiplies its chances by it and clamps them itself). */
+export function keepRawOf(state: GameState, defs: Map<string, PlayerDef>, s: SkaterState, seconds: number, intent: KeepIntent | null = null): number {
+  return keepOf(keepPiecesOf(state, defs, s, seconds, intent, pieces), seconds);
 }

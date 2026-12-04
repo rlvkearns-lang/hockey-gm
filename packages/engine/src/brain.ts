@@ -1,15 +1,12 @@
 import { atWrapPost as atWrapPost_, executeClear as executeClear_, executeHardClear as executeHardClear_, executeDump as executeDump_, executePass as executePass_, executeRim as executeRim_, executeShot as executeShot_ } from './actions';
 import { BRAIN_INTERVAL_TICKS as BRAIN_INTERVAL_TICKS_, DT as DT_ } from './constants';
-import { carryOffside as carryOffside_, chooseOption as chooseOption_, listOptions as listOptions_, planBeaten as planBeaten_, readSituationInto as readSituationInto_, shieldingInBattle as shieldingInBattle_, type Option, type Situation } from './options';
-import { handSign as handSign_ } from './blade';
-import { dcos as dcos_, dsin as dsin_ } from './dmath';
-import { resolveBoards as resolveBoards_, RINK } from './rink';
+import { carrySpeedCap as carrySpeedCap_, HOLD_FACE_RX, nearestChecker as nearestChecker_, shieldTarget as shieldTarget_, shieldWasHeld as shieldWasHeld_, carryOffside as carryOffside_, chooseOption as chooseOption_, listOptions as listOptions_, planBeaten as planBeaten_, readSituationInto as readSituationInto_, shieldingInBattle as shieldingInBattle_, type Option, type Situation } from './options';
 import { TUNING as TUNING_ } from './tuning';
 import { steeredByContest as steeredByContest_ } from './team-play';
 import type { Rng } from './rng';
 import type { CarrierPlan, CarryLane, GameEvent, GameState, PlayerDef, Side, SkaterState, Tactics } from './types';
 import { hypot2 as hypot2_, type Vec2 } from './vec';
-import { clamp as clamp_, findSkater as findSkater_ } from './util';
+import { findSkater as findSkater_ } from './util';
 // Local bindings of the imports used in hot paths (a call through an imported binding costs more under the test runner).
 // Never alias in a module on an import cycle: brain is on none.
 const executeClear = executeClear_;
@@ -23,19 +20,18 @@ const BRAIN_INTERVAL_TICKS = BRAIN_INTERVAL_TICKS_;
 const DT = DT_;
 const chooseOption = chooseOption_;
 const carryOffside = carryOffside_;
+const carrySpeedCap = carrySpeedCap_;
+const nearestChecker = nearestChecker_;
+const shieldTarget = shieldTarget_;
+const shieldWasHeld = shieldWasHeld_;
 const shieldingInBattle = shieldingInBattle_;
 const listOptions = listOptions_;
 const readSituationInto = readSituationInto_;
 const planBeaten = planBeaten_;
 const TUNING = TUNING_;
 const steeredByContest = steeredByContest_;
-const clamp = clamp_;
 const findSkater = findSkater_;
 const hypot2 = hypot2_;
-const handSign = handSign_;
-const dcos = dcos_;
-const dsin = dsin_;
-const resolveBoards = resolveBoards_;
 
 export { canReceivePass } from './options';
 
@@ -51,13 +47,7 @@ export type Decision =
 
 const T = TUNING.brain;
 const optionScratch: Option[] = [];
-/** A protecting carrier's target stays at least this far (m) on the puck's side of a goal line. */
-const PROTECT_OFF_LINE = TUNING_.builder.protectOffLine;
 const SH = TUNING_.brain.shield;
-/** Carrying on with it alone, he goes the way he is skating once faster than this (m/s); slower, the way he faces. */
-const SHIELD_MOVING = 0.5;
-/** Holding behind the net, he faces the slot at this rx. */
-const HOLD_FACE_RX = 20;
 /** brainTick's copy of the carrier's situation (written by decideCarrier, read for his carry speed). */
 const sitScratch: Situation = { rx: 0, ly: 0, zone: 'N', pressure: 0, breakaway: false, oddMan: false, pressuredLow: false, behindNet: false, held: 0, since: 0 };
 
@@ -79,60 +69,7 @@ const BETTER_TICKS = Math.round(D.betterEvery / DT_);
 const READ_TICKS = Math.round(TUNING.value.noise.readSeconds / DT_);
 const decideScratch: Situation = { rx: 0, ly: 0, zone: 'N', pressure: 0, breakaway: false, oddMan: false, pressuredLow: false, behindNet: false, held: 0, since: 0 };
 
-/** The standing opponent nearest `s` and how far he is (m), written into nearScratch. */
-const nearScratch: { o: SkaterState | null; d: number } = { o: null, d: Infinity };
-function nearestChecker(state: GameState, s: SkaterState): { o: SkaterState | null; d: number } {
-  let near: SkaterState | null = null, nd = Infinity;
-  for (const o of state.skaters) {
-    if (!o.onIce || o.side === s.side || o.downT > 0) continue;
-    const d = hypot2(o.pos.x - s.pos.x, o.pos.y - s.pos.y);
-    if (d < nd) { nd = d; near = o; }
-  }
-  nearScratch.o = near; nearScratch.d = nd;
-  return nearScratch;
-}
-
-const shieldVel: Vec2 = { x: 0, y: 0 };
-/** Whether the last shieldTarget was held off a line (the blue line or a goal line): then he stops at it. Rebuilt each call. */
-let shieldHeld = false;
-
-/**
- * Where a shielding carrier skates (contact and flow, Task 9): `ahead` m along the direction 90 degrees off the line from
- * the nearest opponent (the turn that keeps his blade on the far side of his body from that man), bent away from the
- * boards, never over the blue line with a teammate in the zone nor across a goal line. Writes `out`.
- *
- * The turn: with u the unit vector from the man to him, he heads along u turned 90 degrees away from his blade side
- * (blade.ts handSign: a left shot's blade is on his left), so the man is on his off side and his body is between the man
- * and his blade, which is where contact.ts shieldOf reads a knock as shielded. With nobody standing within
- * TUNING.brain.shield.alone m he carries on with it the way he is going (the way he faces, standing) instead of standing.
- * The target is kept TUNING.brain.shield.offBoards m inside the boards (rink.ts resolveBoards).
- */
-export function shieldTarget(state: GameState, defs: Map<string, PlayerDef>, s: SkaterState, out: Vec2): Vec2 {
-  const near = nearestChecker(state, s);
-  let dx: number, dy: number;
-  if (near.o !== null && near.d <= SH.alone && near.d > 0) {
-    const ux = (s.pos.x - near.o.pos.x) / near.d, uy = (s.pos.y - near.o.pos.y) / near.d;
-    const h = handSign(defs.get(s.id)!.shoots);
-    // His left of the heading (dx, dy) is (-dy, dx) = h * u: his blade side is away from the man.
-    dx = h * uy; dy = -h * ux;
-  } else {
-    const v = hypot2(s.vel.x, s.vel.y);
-    if (v > SHIELD_MOVING) { dx = s.vel.x / v; dy = s.vel.y / v; } else { dx = dcos(s.facing); dy = dsin(s.facing); }
-  }
-  out.x = s.pos.x + dx * SH.ahead;
-  out.y = s.pos.y + dy * SH.ahead;
-  shieldVel.x = 0; shieldVel.y = 0;
-  resolveBoards(out, shieldVel, SH.offBoards, 0);
-  shieldHeld = false;
-  // He never backs over the blue line with a teammate still in the zone (Task 8b: 20 of 47 offsides in four games were a
-  // protecting carrier backing in).
-  if (carryOffside(state, s, defs, out)) { out.x = (RINK.blueLineX - T.holdUpGap) * state.attackDir[s.side]; shieldHeld = true; }
-  // Nor across a goal line: going round a post left the puck on the other side of the net frame from his blade (Task 8b:
-  // 2.8 m from it, seed 12). He stays on the puck's side of the line.
-  const gl = RINK.goalLineX, px = state.puck.pos.x, behind = Math.abs(px) > gl;
-  if ((Math.abs(out.x) > gl) !== behind) { out.x = (px >= 0 ? 1 : -1) * (behind ? gl + PROTECT_OFF_LINE : gl - PROTECT_OFF_LINE); shieldHeld = true; }
-  return out;
-}
+export { shieldTarget } from './options';
 
 /**
  * The brain's protect (contact and flow, Task 9: shielding is moving): he skates to shieldTarget at
@@ -144,7 +81,7 @@ export function shield(state: GameState, defs: Map<string, PlayerDef>, s: Skater
   s.speedCap = SH.speed;
   s.faceTarget = null;
   const sk = state.skaters;
-  for (let i = 0; i < sk.length; i++) if (sk[i] === s) { state.plans[i]!.through = !shieldHeld; break; }
+  for (let i = 0; i < sk.length; i++) if (sk[i] === s) { state.plans[i]!.through = !shieldWasHeld(); break; }
 }
 
 /**
@@ -331,9 +268,7 @@ export function brainTick(state: GameState, defs: Map<string, PlayerDef>, rng: R
       } else s.faceTarget = null;
       // In the zone he attacks (but on a breakaway) he skates with it at T.carrySpeed.inZone of his carrying speed: he
       // looks for the play rather than outskating it.
-      s.speedCap = d.lane === 'hold' ? T.holdSpeedCap
-        : clamp(T.carrySpeed.base + me.attrs.puckHandling * T.carrySpeed.perPoint, 0, 1) * (sit.zone === 'O' && !sit.breakaway ? T.carrySpeed.inZone : 1)
-          * (sit.breakaway || sit.oddMan ? TUNING.effort.allOut : TUNING.effort.sprint);
+      s.speedCap = carrySpeedCap(me, sit, d.lane);
       return;
     case 'protect':
       if (busy) return;

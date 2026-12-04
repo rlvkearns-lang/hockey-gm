@@ -3,7 +3,7 @@ import { brainTick, decideCarrier, shield } from '../src/brain';
 import { bladePos } from '../src/blade';
 import { createRng } from '../src/rng';
 import { resolveBodies } from '../src/bodies';
-import { keepThrough, pruneContacts, pushedOn, regather, type ContactCtx } from '../src/contact';
+import { pruneContacts, pushedOn, regather, type ContactCtx } from '../src/contact';
 import { DT } from '../src/constants';
 import { movementOf, stepSkater } from '../src/skating';
 import { RINK } from '../src/rink';
@@ -232,20 +232,21 @@ describe('shielding is moving (contact and flow, Task 9)', () => {
 
 describe('the carrier values contact as the contact model plays it (contact and flow, Task 10)', () => {
   /**
-   * Home C (`cd`) alone with away C (`md`) low in the attacking zone at (28, -10), facing up ice with the puck 0.6 m ahead
-   * of him, moving `cvx` m/s up ice. Away C starts at (mx, my) from him moving (mvx, mvy) and skates at him; the pair is
-   * stepped `lean` s as the contact model plays it (bodies, the contact record, the push and regather), the rest off the ice.
+   * Home C (`cd`) alone with away C (`md`) at (X, Y), facing up ice (+x) with the puck 0.6 m ahead of him, moving `cvx`
+   * m/s up ice. Away C starts at (mx, my) from him moving (mvx, mvy) and skates at him; the pair is stepped `lean` s as the
+   * contact model plays it (bodies, the contact record, the push and regather), the rest off the ice. With `grip` his grip
+   * is then set to it (worn down by contact before: grip regathers only while he touches nobody).
    */
-  function duel(cd: PlayerDef, md: PlayerDef, o: { mx: number; my: number; mvx: number; mvy: number; cvx: number; lean: number }) {
-    const st: GameState = stateWith({ carrier: 'home', puckX: 28.6, puckY: -10, carrierSlot: 'C' });
+  function duel(cd: PlayerDef, md: PlayerDef, o: { X: number; Y: number; mx: number; my: number; mvx: number; mvy: number; cvx: number; lean: number; grip?: number }) {
+    const st: GameState = stateWith({ carrier: 'home', puckX: o.X + 0.6, puckY: o.Y, carrierSlot: 'C' });
     for (const s of st.skaters) if (s.id !== 'home-C' && s.id !== 'away-C') { s.onIce = false; s.pos = { x: -40, y: 25 }; }
     st.onIce = { home: ['home-C'], away: ['away-C'] };
     const ia = st.skaters.findIndex((s) => s.id === 'home-C'), ib = st.skaters.findIndex((s) => s.id === 'away-C');
     const c = st.skaters[ia]!, m = st.skaters[ib]!;
-    c.pos = { x: 28, y: -10 }; c.vel = { x: o.cvx, y: 0 }; c.facing = 0; c.target = { x: 28 + o.cvx, y: -10 };
-    m.pos = { x: 28 + o.mx, y: -10 + o.my }; m.vel = { x: o.mvx, y: o.mvy }; m.facing = Math.atan2(-o.my, -o.mx); m.target = { x: c.pos.x, y: c.pos.y };
+    c.pos = { x: o.X, y: o.Y }; c.vel = { x: o.cvx, y: 0 }; c.facing = 0; c.target = { x: o.X + o.cvx, y: o.Y };
+    m.pos = { x: o.X + o.mx, y: o.Y + o.my }; m.vel = { x: o.mvx, y: o.mvy }; m.facing = Math.atan2(-o.my, -o.mx); m.target = { x: c.pos.x, y: c.pos.y };
     st.carrierId = c.id; st.possession = 'home'; st.lastTouch = { id: c.id, side: 'home' };
-    st.puck.pos = { x: 28.6, y: -10 }; st.tick = 300;
+    st.puck.pos = { x: o.X + 0.6, y: o.Y }; st.tick = 300;
     st.touches = { side: 'home', ids: [c.id], ticks: [st.tick - 90] };
     const ds = new Map(defs); ds.set(c.id, { ...cd, id: c.id, position: 'C' }); ds.set(m.id, { ...md, id: m.id, position: 'C' });
     const mc = movementOf(ds.get(c.id)!, 1), mm = movementOf(ds.get(m.id)!, 1);
@@ -255,8 +256,9 @@ describe('the carrier values contact as the contact model plays it (contact and 
       st.tick++; pruneContacts(st);
       stepSkater(c, mc, DT, undefined, st.bodies[ia], pushedOn(st, c.id)); stepSkater(m, mm, DT, undefined, st.bodies[ib], pushedOn(st, m.id));
       resolveBodies([c, m], (id) => (id === c.id ? mc : mm), [mc, mm], undefined, 0, ctx); regather(st, ds);
-      st.puck.pos = { x: c.pos.x + 0.6, y: c.pos.y };
+      st.puck.pos = { x: c.pos.x + 0.6 * Math.cos(c.facing), y: c.pos.y + 0.6 * Math.sin(c.facing) };
     }
+    if (o.grip !== undefined) st.bodies[ia]!.grip = o.grip;
     return { st, ds, c, me: ds.get(c.id)! };
   }
   /** The share of each kind among his first looks (firstLook) with seeds 1..300. */
@@ -269,16 +271,21 @@ describe('the carrier values contact as the contact model plays it (contact and 
   const big = def({ strength: 95, bodyChecking: 95, balance: 90, weightKg: 110 });
   const strong = def({ puckHandling: 90, strength: 95, balance: 95, weightKg: 105 });
   const small = def({ strength: 40, bodyChecking: 40, balance: 40, weightKg: 72 });
-  // The big man comes at him from the goal side at 7 m/s (his stick side); the small one has leaned on him from behind 0.3 s.
-  const closing = () => duel(weak, big, { mx: 2.2, my: 0.6, mvx: -7, mvy: -1.8, cvx: 1, lean: 0 });
-  const leaned = () => duel(strong, small, { mx: -0.85, my: 0, mvx: 2, mvy: 0, cvx: 0, lean: 0.3 });
+  // Fix round 1 (ruling 4: each must fail at BASE eb4fedb and pass now; the fixtures changed, not the bars). The big man
+  // comes at him at 7 m/s from up and across the ice (from 2.4 m, at 135 degrees off the way he faces), along the boards
+  // at (15, -18): shielding turns his back to that man and is what loses it (BASE: protect 0.35 of picks). The small man
+  // has leaned on him from in front (between him and the net, 0.85 m) for 0.3 s in the slot at (20, 0), his grip worn to
+  // 0.1 by contact before: every carry is into or past the man on his stick side, the shield takes the blade away (BASE,
+  // which valued no contact: protect 0.43).
+  const D = Math.SQRT1_2;
+  const closing = () => duel(weak, big, { X: 15, Y: -18, mx: -2.4 * D, my: 2.4 * D, mvx: 7 * D, mvy: -7 * D, cvx: 1, lean: 0 });
+  const leaned = () => duel(strong, small, { X: 20, Y: 0, mx: 0.85, my: 0, mvx: -2, mvy: 0, cvx: 0, lean: 0.3, grip: 0.1 });
   it('a weak carrier with a big man closing at speed moves the puck or skates away from him more than he shields: protect is under 25% of his picks, and over 50% for a strong man with a small one leaning on him (300 seeds each)', () => {
     const a = closing(), b = leaned();
     expect(b.st.contacts.length, 'the small man is on him').toBe(1);
-    expect(keepThrough(a.st, a.ds, a.c, 1)).toBeLessThan(0.1);
-    expect(keepThrough(b.st, b.ds, b.c, 1)).toBeGreaterThan(0.9);
-    expect(picks(a).protect ?? 0, JSON.stringify(picks(a))).toBeLessThan(0.25);
-    expect(picks(b).protect ?? 0, JSON.stringify(picks(b))).toBeGreaterThan(0.5);
+    const pa = picks(a), pb = picks(b);
+    expect(pa.protect ?? 0, JSON.stringify(pa)).toBeLessThan(0.25);
+    expect(pb.protect ?? 0, JSON.stringify(pb)).toBeGreaterThan(0.5);
   });
   it('no option kind is certain because of contact: in those states no kind is picked over 97% of the time', () => {
     for (const d of [closing(), leaned()]) for (const [k, v] of Object.entries(picks(d))) expect(v, k).toBeLessThanOrEqual(0.97);
