@@ -977,8 +977,13 @@ export const TUNING = deepFreeze({
     looseSpread: 0.8,
     stick: { stickChecking: 0.6, defensivePositioning: 0.25, iq: 0.15 } as SkaterWeights,
     hands: { puckHandling: 0.6, poise: 0.25, balance: 0.15 } as SkaterWeights,
-    /** Contact and flow, Task 11: a checker beaten by the carrier (he lunged and missed) loses this much balance (BodyState.bal), and the contest ends there. */
-    lungeBal: 0.3,
+    /**
+     * Contact and flow, Task 11: a checker beaten by the carrier (he lunged and missed) loses this much balance
+     * (BodyState.bal), and the contest ends there. Fix round 1 (controller ruling): the smallest value in steps of 0.05
+     * with which, 0.3 s on, he has under 80% of the speed of one who did not lunge (poke-check.test.ts), through his
+     * control below TUNING.body.steady; 0.3 to 0.75 did not (from full balance 0.7 is above steady). Was 0.3.
+     */
+    lungeBal: 0.8,
   },
 
   /**

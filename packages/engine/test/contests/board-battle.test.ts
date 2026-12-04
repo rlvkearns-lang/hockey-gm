@@ -173,11 +173,12 @@ describe('board battles', () => {
     expect(c.kind).toBe('boardBattle'); expect(c.kind === 'boardBattle' ? c.data.openIce : 'none').toBeUndefined();
   });
   // Contact and flow, Task 11: the stages are shorter (TUNING.boardBattle.stages): shielding 0.3 s, arriving 0.2 to 0.5 s,
-  // pinning 0.6 to 1.2 s, a dig round 0.4 to 0.5 s and the least dig 0.5 s, the hand-over 0.15 s.
-  it('a stripped boards battle can be over in 1.2 s (0.3 + 0.2 + 0.5 + 0.15) and none lasts over 5 s', () => {
+  // pinning 0.6 to 1.2 s, a dig round 0.4 to 0.5 s and the least dig 0.5 s, the hand-over 0.15 s. (Fix round 1 ruling:
+  // the plan's 1.2 s left out the pin; 1.8 s allows the tick arrive waits for the puck to settle in their feet.)
+  it('a stripped boards battle can be over in 1.75 s (0.3 + 0.2 + 0.6 + 0.5 + 0.15) and none lasts over 5 s', () => {
     const all = carrierBattleLengths(400), lengths = all.filter((b) => b.stripped).map((b) => b.seconds);
     expect(lengths.length).toBeGreaterThan(50);
-    expect(Math.min(...lengths)).toBeLessThanOrEqual(1.25); expect(Math.max(...all.map((b) => b.seconds))).toBeLessThanOrEqual(5);
+    expect(Math.min(...lengths)).toBeLessThanOrEqual(1.8); expect(Math.max(...all.map((b) => b.seconds))).toBeLessThanOrEqual(5);
   });
   it('the same men win it as before: the stronger man wins 55% to 75% of 400 even-start battles', () => {
     const s = share(400, () => runBattle(pf, twoWay).winner === 'a'); expect(s).toBeGreaterThan(0.55); expect(s).toBeLessThan(0.75);

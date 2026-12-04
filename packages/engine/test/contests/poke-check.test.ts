@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { DT } from '../../src/constants';
+import { TUNING } from '../../src/tuning';
 import { beatenChance, pokeAttemptChance, pokeCheckContest } from '../../src/contests/poke-check';
 import { createRng } from '../../src/rng';
 import { defs, place, skater, stateWith } from '../helpers';
@@ -177,9 +178,10 @@ describe('poke checks', () => {
     expect(near).toBeGreaterThan(20); expect(nearTakes / near).toBeGreaterThan(0.35); expect(nearTakes / near).toBeLessThan(0.65);
   });
   // Contact and flow, Task 11: a missed lunge costs the checker his balance (TUNING.poke.lungeBal), not 0.7 s at half speed.
-  it('a checker who lunges and misses is off balance, not parked: no beaten stage is entered, he has lost 0.3 of balance, and 0.3 s later he has under 80% of the speed of one who did not lunge', () => {
+  // (Fix round 1 ruling: lungeBal is the smallest, in steps of 0.05, that slows him through his control: 0.8.)
+  it('a checker who lunges and misses is off balance, not parked: no beaten stage is entered, he has lost TUNING.poke.lungeBal of balance, and 0.3 s later he has under 80% of the speed of one who did not lunge', () => {
     const { stagesSeen, ended, bal, speed, twinSpeed } = lungeMissed();
-    expect(stagesSeen).not.toContain('beaten'); expect(1 - bal).toBeCloseTo(0.3, 6); expect(ended.type === 'contestEnd' && ended.detail.result).toBe('beaten');
+    expect(stagesSeen).not.toContain('beaten'); expect(1 - bal).toBeCloseTo(TUNING.poke.lungeBal, 6); expect(ended.type === 'contestEnd' && ended.detail.result).toBe('beaten');
     expect(speed).toBeLessThan(0.8 * twinSpeed);
   });
   it('a poke check takes time and is visible in state', () => { const c = startPoke(); expect(c.stage).toBe('reach'); expect(stepsUntilDone(c)).toBeGreaterThanOrEqual(Math.floor(0.25 / DT)); });
