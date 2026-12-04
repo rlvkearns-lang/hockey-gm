@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { resolveBodies } from '../src/bodies';
-import { braceOf, contactChance, gripScale, landingOf, normalQuantile, pruneContacts, rawContact, shareOf, type ContactCtx, type RawContact } from '../src/contact';
+import { braceOf, contactChance, gripScale, regather, landingOf, normalQuantile, pruneContacts, rawContact, shareOf, type ContactCtx, type RawContact } from '../src/contact';
 import { createRng, type Rng } from '../src/rng';
 import { movementOf, type Movement } from '../src/skating';
 import { TUNING } from '../src/tuning';
@@ -360,35 +360,73 @@ describe('the puck in contact (contact and flow, Task 6)', () => {
     expect(lostHi / lostLo).toBeLessThan(0.8);
   });
 
-  // Controller ruling (Task 5 re-review): the one draw moves the carrier's grip lost, continuously, within a stated range.
-  it('the draw scales his grip lost: 1 at u = p, under 1 when it favours him, over 1 when it goes against him, held in TUNING.contact.gripDraw', () => {
+  // Controller ruling (Task 5 re-review; Task 6 fix round 2: no clip, grip's own spread splitGrip): the one draw moves the
+  // carrier's grip lost continuously.
+  it('the draw scales his grip lost: exp(splitGrip * against), 1 at u = p, under 1 when it favours him, over 1 against him, with no clip', () => {
     expect(gripScale(0)).toBe(1);
     expect(gripScale(-0.2)).toBeLessThan(1); expect(gripScale(0.2)).toBeGreaterThan(1);
-    expect(gripScale(-5)).toBe(TUNING.contact.gripDraw.min); expect(gripScale(5)).toBe(TUNING.contact.gripDraw.max);
-    for (let x = -3; x < 3; x += 0.1) expect(gripScale(x + 0.1)).toBeGreaterThanOrEqual(gripScale(x));
+    expect(gripScale(3)).toBeCloseTo(Math.exp(TUNING.contact.splitGrip * 3), 9); expect(gripScale(-3)).toBeCloseTo(Math.exp(-TUNING.contact.splitGrip * 3), 9);
+    for (let x = -3; x < 3; x += 0.1) expect(gripScale(x + 0.1)).toBeGreaterThan(gripScale(x));
   });
 
-  it('a contact physics says he just keeps the puck through is lost in some seeds and kept in others, less often the stronger he is; one far below or far above his grip is never flipped', () => {
-    // Physics alone (u = p) leaves him a little grip: the draw decides it.
-    const lostAt = (carrier: PlayerDef, va: number, facingB: number): { lost: number; raw: number } => {
-      const probe = pairWithPuck(even, carrier, va, 0, facingB, 1, 'b');
-      const r = rawContact(probe.ctx.defs.get(probe.a.id)!, probe.a, probe.st.bodies[probe.ia]!, probe.ma, false, false, probe.ctx.defs.get(probe.b.id)!, probe.b, probe.st.bodies[probe.ib]!, probe.mb, false, true, 1, 0);
-      const lost = share(seeds(400), (s) => { const p = pairWithPuck(even, carrier, va, 0, facingB, s, 'b'); p.one(); return p.st.carrierId === null && p.b.downT === 0; });
-      return { lost, raw: r.b.grip };
-    };
-    const edge = lostAt(even, 6.5, Math.PI / 2 + 0.9);
-    expect(edge.raw).toBeGreaterThan(0.6); expect(edge.raw).toBeLessThan(1);
-    expect(edge.lost).toBeGreaterThan(0.05); expect(edge.lost).toBeLessThan(0.95);
-    const strong = lostAt(def({ strength: 90, balance: 90, poise: 90 }), 6.5, Math.PI / 2 + 0.9);
-    expect(strong.lost).toBeLessThan(edge.lost);
-    // Far below (raw grip lost under gripDraw.min's reach) and far above (over 1 / gripDraw.min): never flipped.
-    const low = lostAt(even, 4, Math.PI); expect(low.raw * TUNING.contact.gripDraw.max).toBeLessThan(1); expect(low.lost).toBe(0);
-    // (Fix round 1: far above is a big man square into a light carrier with poor hands at 12 m/s, raw 2.43.)
+  it('a contact physics says he just keeps the puck through is lost in some seeds and kept in others, less often the stronger he is; one far below or far above his grip is almost never flipped', () => {
+    const lostAt = (attacker: PlayerDef, carrier: PlayerDef, va: number, facingB: number): number =>
+      share(seeds(400), (s) => { const p = pairWithPuck(attacker, carrier, va, 0, facingB, s, 'b'); p.one(); return p.st.carrierId === null && p.b.downT === 0; });
+    const edge = lostAt(even, even, 6.5, Math.PI / 2 + 0.9);
+    expect(edge).toBeGreaterThan(0.05); expect(edge).toBeLessThan(0.95);
+    expect(lostAt(even, def({ strength: 90, balance: 90, poise: 90 }), 6.5, Math.PI / 2 + 0.9)).toBeLessThan(edge);
+    // Far below: a 3 m/s bump square on; far above: a big man square into a light carrier with poor hands at 12 m/s.
+    expect(lostAt(even, even, 3, Math.PI)).toBeLessThan(0.02);
     const heavy = def({ weightKg: 105, strength: 90 }), weak = def({ weightKg: 72, strength: 30, puckHandling: 5, balance: 95 });
-    const hp = pairWithPuck(heavy, weak, 12, 0, Math.PI, 1, 'b');
-    const hr = rawContact(hp.ctx.defs.get(hp.a.id)!, hp.a, hp.st.bodies[hp.ia]!, hp.ma, false, false, hp.ctx.defs.get(hp.b.id)!, hp.b, hp.st.bodies[hp.ib]!, hp.mb, false, true, 1, 0);
-    expect(hr.b.grip * TUNING.contact.gripDraw.min).toBeGreaterThan(1);
-    expect(share(seeds(400), (s) => { const p = pairWithPuck(heavy, weak, 12, 0, Math.PI, s, 'b'); p.one(); return p.st.carrierId === null; })).toBe(1);
+    expect(share(seeds(400), (s) => { const p = pairWithPuck(heavy, weak, 12, 0, Math.PI, s, 'b'); p.one(); return p.st.carrierId === null; })).toBeGreaterThan(0.98);
+  });
+
+  // Fix round 2 (review Important 1-3): the chance of losing it rises smoothly with the knock, owes nothing to which side
+  // of his nose a head-on man is by a rounding error, and falls steadily with his hands.
+  it('loss against closing speed, square on, 4 to 10 m/s in 1 m/s steps: never falling, no step over 0.25', () => {
+    const curve = [4, 5, 6, 7, 8, 9, 10].map((v) => share(seeds(400), (s) => { const p = pairWithPuck(even, even, v, 0, Math.PI, s, 'b'); p.one(); return p.st.carrierId === null; }));
+    for (let i = 1; i < curve.length; i++) { expect(curve[i]!).toBeGreaterThanOrEqual(curve[i - 1]!); expect(curve[i]! - curve[i - 1]!).toBeLessThanOrEqual(0.25); }
+    expect(curve[0]!).toBeLessThan(curve[curve.length - 1]!);
+  });
+
+  it('the 6 m/s square-on bump reads the same for a left and a right shot (within 0.10), and does not change when he is turned by 1e-6 rad', () => {
+    const lost = (carrier: PlayerDef, facingB: number): number => share(seeds(400), (s) => { const p = pairWithPuck(even, carrier, 6, 0, facingB, s, 'b'); p.one(); return p.st.carrierId === null; });
+    const left = lost(even, Math.PI), right = lost(def({ shoots: 'R' }), Math.PI);
+    for (const x of [left, right]) { expect(x).toBeGreaterThan(0.15); expect(x).toBeLessThan(0.75); }
+    expect(Math.abs(left - right)).toBeLessThanOrEqual(0.10);
+    for (const c of [even, def({ shoots: 'R' })]) for (const d of [1e-6, -1e-6]) expect(Math.abs(lost(c, Math.PI + d) - lost(c, Math.PI))).toBeLessThanOrEqual(0.01);
+  });
+
+  it('better hands keep it steadily more: at the 6 m/s square-on bump, puckHandling 40 > 50 > 70 > 90, each at least 0.03 apart, none 0 (600 seeds)', () => {
+    const lostWith = (hands: number): number => share(seeds(600), (s) => { const p = pairWithPuck(even, def({ puckHandling: hands }), 6, 0, Math.PI, s, 'b'); p.one(); return p.st.carrierId === null; });
+    const l = [40, 50, 70, 90].map(lostWith);
+    for (let i = 1; i < l.length; i++) expect(l[i - 1]! - l[i]!).toBeGreaterThanOrEqual(0.03);
+    expect(l[3]!).toBeGreaterThan(0);
+  });
+
+  it('between contacts a carrier regathers the puck: grip comes back toward 1 at 1 / (regather seconds by his hands); not in a contact, not for a man without the puck', () => {
+    const R = TUNING.contact.regather;
+    const st = stateWith({ carrier: 'home', puckX: 0 });
+    const defs = new Map(st.skaters.map((k) => [k.id, { ...def({}), id: k.id }] as [string, PlayerDef]));
+    const ic = st.skaters.findIndex((k) => k.id === st.carrierId), c = st.skaters[ic]!;
+    const hands = (ph: number): void => { defs.set(c.id, { ...defs.get(c.id)!, attrs: { ...defs.get(c.id)!.attrs, puckHandling: ph } }); };
+    hands(50);
+    const secs = R.at0 + (R.at100 - R.at0) * 0.5;
+    st.bodies[ic]!.grip = 0.4;
+    const other = st.skaters.findIndex((k) => k.id !== c.id); st.bodies[other]!.grip = 0.3;
+    for (let i = 0; i < Math.round(0.3 / DT); i++) { st.tick++; regather(st, defs); }
+    expect(st.bodies[ic]!.grip).toBeCloseTo(0.4 + Math.round(0.3 / DT) * DT / secs, 9);
+    expect(st.bodies[other]!.grip).toBe(0.3);
+    for (let i = 0; i < Math.round(secs / DT); i++) { st.tick++; regather(st, defs); }
+    expect(st.bodies[ic]!.grip).toBe(1);
+    // Better hands regather faster; in a contact this tick, none.
+    st.bodies[ic]!.grip = 0.4; hands(90); st.tick++; regather(st, defs); const fast = st.bodies[ic]!.grip;
+    st.bodies[ic]!.grip = 0.4; hands(40); st.tick++; regather(st, defs); expect(st.bodies[ic]!.grip).toBeLessThan(fast);
+    st.bodies[ic]!.grip = 0.4; st.tick++;
+    st.contacts.push({ a: c.id, b: st.skaters[other]!.id, lastTick: st.tick } as unknown as GameState['contacts'][number]); // (regather reads only these)
+    regather(st, defs); expect(st.bodies[ic]!.grip).toBe(0.4);
+    // Full recovery from 0 takes regather.at0 s at puckHandling 0 and at100 s at 100: about 0.6 to 1.5 s.
+    expect(R.at100).toBeGreaterThanOrEqual(0.6); expect(R.at0).toBeLessThanOrEqual(1.5); expect(R.at100).toBeLessThan(R.at0);
   });
 
   it('a kept puck costs grip, and grip is 1 again at his next pickup', () => {
