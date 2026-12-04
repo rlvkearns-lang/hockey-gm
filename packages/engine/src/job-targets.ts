@@ -65,6 +65,8 @@ const JB = TUNING.jobs;
 const ONSIDE_MARGIN = 1;
 /** The nearest defender plays this far (m) goal-side of the carrier he pressures. */
 const PRESS_GAP = 1.2;
+/** A shielding carrier's presser plays this close (m, centre to centre): TUNING.brain.shield.bodyGap (bodySpot). */
+const BODY_GAP = TUNING.brain.shield.bodyGap;
 /** Containing a carrier above the faceoff dots of his own zone: this far (m) goal-side of him. */
 const CONTAIN_GAP = 2.5;
 /** In his own zone, a carrier below this rx (defender's frame: deeper than the dots) is pressured, above it contained. */
@@ -567,6 +569,28 @@ export function shadowSpot(state: GameState, s: SkaterState, out: Vec2, from: Ve
   return out;
 }
 
+/** `man` carries the puck and is shielding it (his plan is protect). */
+function shieldingCarrier(state: GameState, man: SkaterState): boolean {
+  const p = state.carrierPlan;
+  return state.carrierId === man.id && p !== null && p.id === man.id && p.kind === 'protect';
+}
+
+/**
+ * The man pressing a shielding carrier plays the body (contact and flow, Task 9 fix round 1, controller ruling 2): his
+ * spot is TUNING.brain.shield.bodyGap m (centre to centre, inside body contact) from the carrier `c` on the side `s` is
+ * on (the carrier's back, as the shield turns it to him; goal-side when they coincide). He skates through it (it moves
+ * with the carrier, who skates away from him), so he comes onto the man's back at about the difference of their speeds,
+ * well under a check's closing speed, and leans on him: the contact model (contact.ts: the push, its grip drain, the one
+ * draw) decides the puck. Writes `out`.
+ */
+function bodySpot(state: GameState, s: SkaterState, c: SkaterState, out: Vec2): Vec2 {
+  let dx = s.pos.x - c.pos.x, dy = s.pos.y - c.pos.y, l = hyp(dx, dy);
+  if (l < 1e-6) { dx = -state.attackDir[s.side] * GOAL - c.pos.x; dy = -c.pos.y; l = hyp(dx, dy) || 1; }
+  out.x = c.pos.x + (dx / l) * BODY_GAP;
+  out.y = c.pos.y + (dy / l) * BODY_GAP;
+  return out;
+}
+
 /** Goal-side pressure: PRESS_GAP m from `man` toward the net `s` defends. Writes the spot into `out`. */
 function pressSpot(state: GameState, s: SkaterState, man: SkaterState, gap: number, out: Vec2, lean = PRESS_LANE): Vec2 {
   const netX = -state.attackDir[s.side] * GOAL;
@@ -845,9 +869,10 @@ function takeCarrier(state: GameState, s: SkaterState, out: Want, tactics: Tacti
   // length and more, nobody ever engaged him (Task 9 close-out: 15 s along the boards with a winger shadowing at 2.5 m).
   const shielding = state.carrierPlan !== null && state.carrierPlan.id === c.id && state.carrierPlan.kind === 'protect';
   const deep = crx < CONTAIN_ABOVE || shielding;
-  // (Contact and flow, Task 9: a shielding carrier is pressed at PRESS_GAP like any deep carrier; the closer gap of
-  // final-review fix 1, where the open-ice battle could start, went with that battle.)
-  pressSpot(state, s, c, deep ? PRESS_GAP : CONTAIN_GAP, p, deep ? PRESS_LANE : CONTAIN_LANE);
+  // (Contact and flow, Task 9 fix round 1: on a shielding carrier he plays the body, bodySpot; every other carrier is
+  // pressed or contained as before.)
+  if (shielding) bodySpot(state, s, c, p);
+  else pressSpot(state, s, c, deep ? PRESS_GAP : CONTAIN_GAP, p, deep ? PRESS_LANE : CONTAIN_LANE);
   // Containing, he plays where the carrier is going (CONTAIN_LEAD s ahead), not where he was.
   if (!deep) { p.x += c.vel.x * CONTAIN_LEAD; p.y += c.vel.y * CONTAIN_LEAD; }
   out.follow = 'man';
@@ -1042,7 +1067,9 @@ function jobWantOwn(state: GameState, s: SkaterState, job: Job, defs: Map<string
         out.face = state.puck.pos;
         return out;
       }
-      pressSpot(state, s, opp, PRESS_GAP, p);
+      // (Task 9 fix round 1: on a shielding carrier he plays the body, bodySpot.)
+      const onBody = shieldingCarrier(state, opp);
+      if (onBody) bodySpot(state, s, opp, p); else pressSpot(state, s, opp, PRESS_GAP, p);
       out.follow = 'man';
       out.markId = opp.id;
       out.through = true;

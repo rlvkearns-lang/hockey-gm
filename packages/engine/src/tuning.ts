@@ -97,7 +97,14 @@ export const TUNING = deepFreeze({
      * with it instead of standing. (Contact and flow, Task 9: it replaces protectStep 2 and protectSpeedCap 0.4, a near stop
      * stepping 2 m off the nearest man.)
      */
-    shield: { speed: 0.75, ahead: 4, offBoards: 1.5, alone: 3 },
+    shield: { speed: 0.75, ahead: 4, offBoards: 1.5, alone: 3,
+      /**
+       * Task 9 fix round 1 (controller rulings 1 and 2). `closeSeconds`: protect is offered only when an opponent is within
+       * `alone` m or closing so as to be inside it within this many seconds (options.ts shieldReachable). `bodyGap`: the man
+       * pressing a shielding carrier plays the body: his target is this far (m, centre to centre, inside body contact) from
+       * the carrier, on the side he is on (job-targets.ts bodySpot), so the contact model (push, grip drain) decides the puck.
+       */
+      closeSeconds: 1, bodyGap: 0.6 },
     /** Holding the puck behind the net (carry lane `hold`) he skates at this fraction of top speed (protectSpeedCap's value before Task 9). */
     holdSpeedCap: 0.4,
   },

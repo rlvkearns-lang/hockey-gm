@@ -147,9 +147,12 @@ export function shield(state: GameState, defs: Map<string, PlayerDef>, s: Skater
   for (let i = 0; i < sk.length; i++) if (sk[i] === s) { state.plans[i]!.through = !shieldHeld; break; }
 }
 
-/** Between his decisions a shielding carrier keeps shielding: the shield's target moves with him and the man on him. */
+/**
+ * Between his decisions a shielding carrier keeps shielding: the shield's target moves with him and the man on him. Not
+ * while he shields it in a boards battle's protect stage (Task 9 fix round 1: that battle is as before).
+ */
 function carryOnShielding(state: GameState, defs: Map<string, PlayerDef>, s: SkaterState, plan: CarrierPlan): void {
-  if (plan.kind === 'protect' && !steeredByContest(state, s)) shield(state, defs, s);
+  if (plan.kind === 'protect' && !steeredByContest(state, s) && !shieldingInBattle(state, s)) shield(state, defs, s);
 }
 
 /**
@@ -280,7 +283,8 @@ export function brainTick(state: GameState, defs: Map<string, PlayerDef>, rng: R
   if (!fresh && state.tick % lookTicks !== 0 && !pressure && !arrived(prev, s)) { carryOnShielding(state, defs, s, prev); return; }
   // Shielding it in a board battle (Task 9) he holds it, keeping his plan, until the battle decides what happens to it:
   // no decision (options.ts listOptions offers only protect then).
-  if (!fresh && shieldingInBattle(state, s)) { carryOnShielding(state, defs, s, prev); return; }
+  // (Task 9 fix round 1: the shield does not steer him there: the boards battle is as before.)
+  if (!fresh && shieldingInBattle(state, s)) return;
   const why = fresh ? 'gain' : decisionPoint(state, s, defs.get(s.id)!, defs, prev, pressure, lookTicks, tactics?.[s.side]);
   if (why === null) { carryOnShielding(state, defs, s, prev!); return; }
   const busy = steeredByContest(state, s);

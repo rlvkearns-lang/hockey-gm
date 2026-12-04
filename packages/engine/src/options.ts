@@ -334,6 +334,29 @@ const planScratch = {} as PassPlan;
 const RECEIVE_BEST = 0.97;
 const tw: Vec2 = { x: 0, y: 0 };
 
+const SHIELD = TUNING.brain.shield;
+
+/**
+ * Whether an opponent can reach carrier `s` (contact and flow, Task 9 fix round 1): one on his feet is within
+ * TUNING.brain.shield.alone m of him, or is closing so as to be inside it within TUNING.brain.shield.closeSeconds (their
+ * nearest approach over that time, from their positions and velocities now). Continuous geometry, no draw. With nobody
+ * who can reach him shielding is the same act as carrying it, so `protect` is not offered (listOptions).
+ */
+export function shieldReachable(state: GameState, s: SkaterState): boolean {
+  const r = SHIELD.alone, h = SHIELD.closeSeconds;
+  for (const o of state.skaters) {
+    if (!o.onIce || o.side === s.side || o.downT > 0) continue;
+    const rx = o.pos.x - s.pos.x, ry = o.pos.y - s.pos.y;
+    if (rx * rx + ry * ry <= r * r) return true;
+    const vx = o.vel.x - s.vel.x, vy = o.vel.y - s.vel.y, vv = vx * vx + vy * vy;
+    if (vv <= 0) continue;
+    const t = Math.min(h, Math.max(0, -(rx * vx + ry * vy) / vv));
+    const cx = rx + vx * t, cy = ry + vy * t;
+    if (cx * cx + cy * cy <= r * r) return true;
+  }
+  return false;
+}
+
 /** `s` is the carrier of a board battle shielding the puck (its `protect` stage, Task 9): he holds it until it is decided. */
 export function shieldingInBattle(state: GameState, s: SkaterState): boolean {
   if (s.contestId === null) return false;
@@ -728,11 +751,14 @@ export function listOptions(state: GameState, me: PlayerDef, defs: Map<string, P
 
   // ---- protect ----
   // (Task 8b: on an odd-man rush too. With a man on him he can shield it and wait for help; it was shoot or carry on.)
-  if (mode === 'normal' || mode === 'low' || mode === 'odd') {
+  // Contact and flow, Task 9 fix round 1: offered only when an opponent can reach him (shieldReachable): with nobody near,
+  // shielding is the same act as carrying it, so it is no option. An availability rule, not a value term.
+  if ((mode === 'normal' || mode === 'low' || mode === 'odd') && shieldReachable(state, s)) {
     // (Contact and flow, Task 9: the open-ice battle's keep chance, openIceKeep, went with the battle; Task 10 values
     // shielding through the contact it will meet.)
     const keep = clamp(O.protect.base - pressure * ((outside ? O.protect.lossOut : O.protect.loss) - O.protect.lossPerPoint * composite(a, PROTECTING)), 0.03, 0.97);
-    // Unpressured, shielding the puck only stands still: it costs O.protect.idle * (1 - pressure).
+    // Unpressured, shielding it buys him nothing a carry would not (Task 9: the shield moves; it no longer stands still):
+    // it costs O.protect.idle * (1 - pressure).
     const pv = valueOf(keep, here);
     out.push({ kind: 'protect', value: (inZone ? shade(pv, off.hold, T0) : pv) - moveOn - O.protect.idle * (1 - pressure) });
   }

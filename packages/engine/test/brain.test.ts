@@ -171,16 +171,42 @@ describe('shielding is moving (contact and flow, Task 9)', () => {
     }
     return { st, h, c, m, path, targets };
   }
+  /**
+   * Task 9 fix round 1 (review Minor 2): the same through the brain itself. Home C gains the puck (his first plan is drawn
+   * by brainTick) with away C 1 m behind him; every tick the brain runs (brainTick: the protect case, then carryOnShielding
+   * between his decisions) and away C chases him. The first harness seed (from 1) on which he chooses protect and is still
+   * shielding 1 s later is the one returned: the brain's own wiring, not a call to shield().
+   */
+  function brainShieldRun(shoots: 'L' | 'R') {
+    for (let seed = 1; seed <= 400; seed++) {
+      const h = harness(['home-C', 'away-C'], { 'home-C': def({ shoots }) }, { carrier: 'home', carrierSlot: 'C', puckX: 0.6, puckY: 0, seed });
+      const st = h.st;
+      place2(st, 'home-C', 0, 0, 0); place2(st, 'away-C', -1, 0, 0);
+      st.carrierId = 'home-C'; st.carrierPlan = null; st.tick = 120;
+      const c = skater(st, 'home', 'C'), m = skater(st, 'away', 'C');
+      let chose = false, kept = true;
+      for (let i = 0; i < 30 && kept; i++) {
+        harnessStep(h, () => {
+          brainTick(st, h.ds, h.rng, h.events);
+          if (i === 0) chose = st.carrierPlan?.kind === 'protect';
+          kept = chose && st.carrierId === 'home-C' && st.carrierPlan?.kind === 'protect';
+          m.target = { x: c.pos.x, y: c.pos.y }; m.speedCap = 1;
+        });
+      }
+      if (kept) return { st, h, c, m, seed };
+    }
+    throw new Error('he never chose protect');
+  }
   it('shielding, he keeps his feet going: 1 s after choosing protect with a man 1 m behind him he is moving over 3 m/s', () => {
     for (const shoots of ['L', 'R'] as const) {
-      const { c } = shieldRun({ shoots });
+      const { c } = brainShieldRun(shoots);
       expect(Math.hypot(c.vel.x, c.vel.y)).toBeGreaterThan(3);
       expect(c.speedCap).toBe(TUNING.brain.shield.speed);
     }
   });
   it('he turns his back to the man: the man is more than 90 degrees off his facing, and the puck is on the far side of his body from him', () => {
     for (const shoots of ['L', 'R'] as const) {
-      const { c, m, h } = shieldRun({ shoots });
+      const { c, m, h } = brainShieldRun(shoots);
       const fx = Math.cos(c.facing), fy = Math.sin(c.facing);
       const mx = m.pos.x - c.pos.x, my = m.pos.y - c.pos.y;
       expect((fx * mx + fy * my) / Math.hypot(mx, my)).toBeLessThan(0);

@@ -354,6 +354,9 @@ export function createObserver(setup: GameSetup): Observer {
   let contacts = new Map<string, number>(), freeContacts = new Map<string, number>();
   /** The puck at the end of the last tick: where, its speed (on the ice, and with z), whether play was live, and its carrier then (where he stood). */
   let prevPuck: { x: number; y: number; speed: number; speed3: number; live: boolean; carrier: string | null } | null = null;
+  /** The puck at the end of the tick before (where this tick's contests saw it), for classing a board battle's start. */
+  const battlePuck = { x: 0, y: 0 };
+  let battlePuckSeen = false;
   /** The carrier at the end of the last tick, and whether he was on a breakaway then. */
   let prevBreakaway: { id: string; rx: number; clear: boolean; mates: Map<string, number> } | null = null;
   const optionScratch: Option[] = [];
@@ -1031,8 +1034,9 @@ export function createObserver(setup: GameSetup): Observer {
         if (e.type === 'contestStart' && e.detail.kind === 'boardBattle') {
           // Classed by where it began (board-battle.ts start: the puck more than triggerBoards off the boards), so a battle
           // begun and ended on the same tick (no longer in st.contests) is classed as one still running is.
-          const ct = st.contests.find((k) => k.id === e.detail.contestId);
-          const openIce = ct !== undefined && ct.kind === 'boardBattle' ? ct.data.openIce === true : distToBoards(e.pos) > TUNING.boardBattle.triggerBoards;
+          // (Task 9 fix round 1: by position only, not by data.openIce, which nothing sets any more: the puck where the
+          // contests saw it, i.e. at the end of the tick before (the event's spot on the first tick observed).)
+          const openIce = distToBoards(battlePuckSeen ? battlePuck : e.pos) > TUNING.boardBattle.triggerBoards;
           if (openIce) c.openIceBattles++;
           else if (e.detail.participants.some((id) => id === st.carrierId || id === prevCarrierId)) { c.boardBattlesOnCarrier++; carrierBattles.add(e.detail.contestId); }
         }
@@ -1184,6 +1188,7 @@ export function createObserver(setup: GameSetup): Observer {
       puck(st, events);
       contactsSeen(st, events);
       flow(st, events);
+      battlePuck.x = st.puck.pos.x; battlePuck.y = st.puck.pos.y; battlePuckSeen = true;
     },
     // An open-ice episode still under way when the observation ends is counted as it stands (Task 1 review, Minor 1).
     counters: () => { const out = { ...c }; if (oi !== null) countOi(oi, out); return out; },

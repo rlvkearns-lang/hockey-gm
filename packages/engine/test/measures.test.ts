@@ -423,7 +423,8 @@ describe('flow, contact and cherry-picking measures: definitions (contact and fl
     st.puck.pos = { x: 0, y: 0 };
     feed(obs, st, 1, [ev(st, 'contestStart', { side: null, playerId: null, detail: { contestId: 7, kind: 'boardBattle', participants: [k, 'away-C'] } })]);
     expect(obs.counters().openIceBattles).toBe(1); expect(obs.counters().boardBattlesOnCarrier).toBe(0);
-    st.puck.pos = { x: 0, y: RINK.halfWidth - 0.5 };
+    // (Task 9 fix round 1: classed by where the puck was when the contests ran, the end of the tick before.)
+    st.puck.pos = { x: 0, y: RINK.halfWidth - 0.5 }; feed(obs, st, 1);
     feed(obs, st, 1, [ev(st, 'contestStart', { side: null, playerId: null, detail: { contestId: 8, kind: 'boardBattle', participants: [k, 'away-C'] } })]);
     expect(obs.counters().openIceBattles).toBe(1); expect(obs.counters().boardBattlesOnCarrier).toBe(1);
   });
