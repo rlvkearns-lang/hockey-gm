@@ -468,8 +468,14 @@ export const TUNING = deepFreeze({
      * facing); protect's keep is the smaller of its own and keepThrough's. A pass and a shot have no term: they are released
      * on the tick he decides them (actions.ts executePass / executeShot: no wind-up), so nothing in execution can take
      * the puck off him first (fix round 1 ruling).
+     * Fix round 2 (controller ruling): the onset keepThrough predicts (each opponent keeping his velocity) lands with
+     * chance 1 / (1 + exp(-(c + lands.perSecond * t))), t (s) its predicted time, c lands.coming when that man is coming
+     * for him (finishing a check on him, or the man pressing him), else lands.free (contact.ts landsOf). Fitted by
+     * scripts/fit-valuation.ts (every carry and protect decision with a predicted contact: did that pair touch within the
+     * horizon), never set by hand: seeds 1-32 read free 0.780, coming 1.141, perSecond -4.602 (n 15,033, 6,966 coming),
+     * the third pass of fit and set (the first two read 0.860 / 1.182 / -4.717 and 0.793 / 1.145 / -4.546).
      */
-    contact: { protect: 1.0, carry: 0.6 },
+    contact: { protect: 1.0, carry: 0.6, lands: { free: 0.78, coming: 1.14, perSecond: -4.6 } },
     clearIdle: 0.04,
     blindRim: 0.6,
     /** A rim's chance is rimFit.base + rimFit.slope * its race chance (Task 8b close-out, set from play: see options.ts). */

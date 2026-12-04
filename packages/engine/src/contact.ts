@@ -705,13 +705,15 @@ export type KeepIntent = { vx: number; vy: number; facing: number };
 type KeepPieces = {
   /** When (s) the man about to reach him does, and the chance he keeps the puck through that onset (1: nobody). */
   onsetT: number; onsetKeep: number;
+  /** That man (his index in state.skaters; -1: nobody), and whether he is coming for him (landsOf). */
+  onsetBy: number; coming: boolean;
   /** His grip and balance now. */
   grip: number; bal: number;
   /** The pushes he is under (up to MAX_PUSHES): what each takes off his grip and balance a second, and for how long (s) it lasts. */
   n: number; gripRate: number[]; balRate: number[]; lasts: number[];
 };
 const MAX_PUSHES = 4;
-const pieces: KeepPieces = { onsetT: Infinity, onsetKeep: 1, grip: 1, bal: 1, n: 0, gripRate: [0, 0, 0, 0], balRate: [0, 0, 0, 0], lasts: [0, 0, 0, 0] };
+const pieces: KeepPieces = { onsetT: Infinity, onsetKeep: 1, onsetBy: -1, coming: false, grip: 1, bal: 1, n: 0, gripRate: [0, 0, 0, 0], balRate: [0, 0, 0, 0], lasts: [0, 0, 0, 0] };
 const keepRaw = emptyRaw();
 const keepOnset: Onset = { checkA: false, checkB: false, ca: 0, cb: 0, p: 0.5 };
 const keptA = zeroAmounts(), keptB = zeroAmounts();
@@ -757,7 +759,7 @@ function keepPiecesOf(state: GameState, defs: Map<string, PlayerDef>, s: SkaterS
 }
 
 function piecesAsIs(state: GameState, defs: Map<string, PlayerDef>, s: SkaterState, horizon: number, out: KeepPieces): KeepPieces {
-  out.onsetT = Infinity; out.onsetKeep = 1; out.n = 0;
+  out.onsetT = Infinity; out.onsetKeep = 1; out.onsetBy = -1; out.coming = false; out.n = 0;
   const iS = indexOf(state, s.id);
   const body = state.bodies[iS]!, d = defs.get(s.id)!, m = contactMove(d);
   out.grip = body.grip; out.bal = body.bal;
@@ -812,6 +814,10 @@ function piecesAsIs(state: GameState, defs: Map<string, PlayerDef>, s: SkaterSta
   if (iO < 0 || t > horizon) return out;
   out.onsetT = t;
   const o = sk[iO]!, isA = iS < iO;
+  out.onsetBy = iO;
+  // Coming for him: finishing a check on him (state.checks), or the man pressing him (his plan's registered checker).
+  const plan = state.carrierPlan;
+  out.coming = checking(state, o.id, s.id) || (plan !== null && plan.id === s.id && plan.checker === o.id);
   const sa = isA ? s : o, sb = isA ? o : s;
   const ba = state.bodies[isA ? iS : iO]!, bb = state.bodies[isA ? iO : iS]!;
   const da = defs.get(sa.id)!, db = defs.get(sb.id)!, ma = contactMove(da), mb = contactMove(db);
@@ -837,15 +843,34 @@ function piecesAsIs(state: GameState, defs: Map<string, PlayerDef>, s: SkaterSta
 function keepOf(k: KeepPieces, seconds: number): number {
   if (!(seconds > 0)) return 1;
   const pushed = k.grip - pushLoss(k, seconds, true) > 0 && k.bal - pushLoss(k, seconds, false) > 0 ? 1 : 0;
-  return (k.onsetT <= seconds ? k.onsetKeep : 1) * pushed;
+  return (k.onsetT <= seconds ? 1 - landsOf(k.onsetT, k.coming) * (1 - k.onsetKeep) : 1) * pushed;
+}
+
+const LANDS = TUNING.options.contact.lands;
+/**
+ * Fix round 2 (controller ruling): the chance a contact keepPiecesOf predicts `t` s off happens at all (the man it reads
+ * keeps his velocity; in play he turns, stops or is taken off by another): logistic in t, with its own intercept when the
+ * man is coming for him (finishing a check on him, or the man pressing him). TUNING.options.contact.lands, fitted by
+ * scripts/fit-valuation.ts from play (the predicted contact against whether that pair touched within the horizon).
+ */
+export function landsOf(t: number, coming: boolean): number {
+  return 1 / (1 + dexp(-((coming ? LANDS.coming : LANDS.free) + LANDS.perSecond * t)));
+}
+
+/** What the last keepRawOf / keepThrough call predicted: the contact about to land (when, by whom, coming), or null. */
+export type KeepLook = { t: number; by: string; coming: boolean; lands: number };
+export function keepLookOf(state: GameState): KeepLook | null {
+  if (pieces.onsetBy < 0) return null;
+  return { t: pieces.onsetT, by: state.skaters[pieces.onsetBy]!.id, coming: pieces.coming, lands: landsOf(pieces.onsetT, pieces.coming) };
 }
 
 /**
  * Task 10: the chance (clamped to [0.03, 0.97]) that carrier `s` still has the puck `seconds` from now as the contact model
  * will play it (keepPiecesOf), skating `intent` (fix round 1: each option its own; omitted, as he is now): (1) through the
- * onset about to land, the smaller of survives(grip) and survives(balance) at the resolver's own onset, if it lands within
- * `seconds`; (2) through the pushes he is under, his grip and his balance running down in a straight line at the rates
- * sustain takes them for as long as each lasts, kept while both stay above 0 for `seconds`. The product of the two. 0.97
+ * onset predicted within `seconds`, 1 - lands * (1 - survives): survives the smaller of survives(grip) and
+ * survives(balance) at the resolver's own onset, lands the chance that contact happens at all (landsOf; fix round 2);
+ * (2) through the pushes he is under, his grip and his balance running down in a straight line at the rates sustain
+ * takes them for as long as each lasts, kept while both stay above 0 for `seconds`. The product of the two. 0.97
  * with nobody on him or closing. Opponents are taken to keep their present velocities.
  */
 export function keepThrough(state: GameState, defs: Map<string, PlayerDef>, s: SkaterState, seconds: number, intent: KeepIntent | null = null): number {

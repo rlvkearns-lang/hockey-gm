@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { resolveBodies } from '../src/bodies';
-import { shieldOf, braceOf, contactChance, contactLoad, emptyRaw, gripScale, keepThrough, onsetOf, regather, landingOf, normalQuantile, pushedOn, pushShare, pruneContacts, rawContact, shareOf, survives, type ContactCtx, type Onset, type RawContact } from '../src/contact';
+import { shieldOf, braceOf, contactChance, contactLoad, emptyRaw, gripScale, keepLookOf, keepThrough, landsOf, onsetOf, regather, landingOf, normalQuantile, pushedOn, pushShare, pruneContacts, rawContact, shareOf, survives, type ContactCtx, type Onset, type RawContact } from '../src/contact';
 import { normalCdf } from '../src/dmath';
 import { createRng, type Rng } from '../src/rng';
 import { movementOf, stepSkater, type Movement } from '../src/skating';
@@ -780,7 +780,13 @@ describe('the carrier\'s valuation sees contact as it will go (contact and flow,
       const k = keepWith({ x: -1.5, y: 0.3 }, { x: v, y: 0 }, f, 1, small, big_);
       expect(k).toBeGreaterThanOrEqual(0.03); expect(k).toBeLessThanOrEqual(0.97);
     }
-    expect(keepWith({ x: -1.5, y: 0 }, { x: 14, y: 0 }, 0, 1, def({ puckHandling: 5, weightKg: 70, balance: 20 }), big)).toBe(0.03);
+    // A weak man hit at 14 m/s keeps it only if the hit does not land (fix round 2: 1 - lands * (1 - survives), survives near 0
+    // here); the 0.03 floor is reached under a push (the next test's leaned carrier standing his ground).
+    const hp = pairWithPuck(big, def({ puckHandling: 5, weightKg: 70, balance: 20 }), 0, 0, 0, 1, 'b');
+    hp.b.pos = { x: 0, y: 0 }; hp.b.vel = { x: 0, y: 0 }; hp.b.target = { x: 0, y: 0 };
+    hp.a.pos = { x: -1.5, y: 0 }; hp.a.vel = { x: 14, y: 0 }; hp.a.facing = 0; hp.a.target = { x: 12.5, y: 0 };
+    const hard = keepThrough(hp.st, hp.ctx.defs, hp.b, 1), hl = keepLookOf(hp.st)!;
+    expect(hard).toBeGreaterThanOrEqual(1 - hl.lands); expect(hard).toBeLessThan(1 - hl.lands + 0.01);
   });
   it('keepThrough is per option (fix round 1): skating away from a man closing keeps it more than skating at him; facing that turns the blade from him keeps it more; a push he skates out of ends', () => {
     // The carrier (b) stands at the origin facing pi; a man comes at him from -x at 6 m/s.
@@ -800,6 +806,25 @@ describe('the carrier\'s valuation sees contact as it will go (contact and flow,
     const away = { vx: 4, vy: 0, facing: 0 }, stay = { vx: 0, vy: 0, facing: leaned.b.facing };
     expect(keepThrough(leaned.st, leaned.ctx.defs, leaned.b, 3, stay)).toBe(0.03);
     expect(keepThrough(leaned.st, leaned.ctx.defs, leaned.b, 3, away)).toBe(0.97);
+  });
+  it('a predicted contact lands less the further off it is, and more when the man is coming for him (fix round 2: landsOf, fitted from play)', () => {
+    for (const coming of [false, true]) for (let t = 0; t < 1; t += 0.1) expect(landsOf(t + 0.1, coming)).toBeLessThan(landsOf(t, coming));
+    for (let t = 0; t <= 1; t += 0.1) expect(landsOf(t, true)).toBeGreaterThan(landsOf(t, false));
+    // keepThrough reads it: the carrier (b) stands at the origin; a man comes at him from -x at 6 m/s.
+    const p = pairWithPuck(even, even, 0, 0, Math.PI, 1, 'b');
+    p.b.pos = { x: 0, y: 0 }; p.b.vel = { x: 0, y: 0 }; p.b.target = { x: 0, y: 0 };
+    const from = (x: number): number => {
+      p.a.pos = { x, y: 0 }; p.a.vel = { x: 6, y: 0 }; p.a.facing = 0; p.a.target = { x: x + 6, y: 0 };
+      return keepThrough(p.st, p.ctx.defs, p.b, 1);
+    };
+    // Further off: later, and less sure to land (the same man, the same closing, the same knock when it does).
+    from(-1.5); const near = keepLookOf(p.st)!; from(-3.5); const far = keepLookOf(p.st)!;
+    expect(far.t).toBeGreaterThan(near.t); expect(far.lands).toBeLessThan(near.lands); expect(near.coming).toBe(false);
+    // Coming for him (finishing a check on him, state.checks): more sure to land at the same time off.
+    from(-2.5); const free = keepLookOf(p.st)!;
+    p.st.checks.push({ hitterId: p.a.id, targetId: p.b.id, sinceTick: p.st.tick });
+    from(-2.5); const coming = keepLookOf(p.st)!;
+    expect(coming.coming).toBe(true); expect(coming.t).toBe(free.t); expect(coming.lands).toBeGreaterThan(free.lands);
   });
   it('keepThrough reads the push as sustain plays it: a carrier leaned on loses the puck within 0.1 s of when the push he is under says his grip runs out', () => {
     let n = 0;

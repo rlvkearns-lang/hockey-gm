@@ -287,7 +287,9 @@ describe('the carrier values contact as the contact model plays it (contact and 
     expect(pa.protect ?? 0, JSON.stringify(pa)).toBeLessThan(0.25);
     expect(pb.protect ?? 0, JSON.stringify(pb)).toBeGreaterThan(0.5);
   });
-  it('no option kind is certain because of contact: in those states no kind is picked over 97% of the time', () => {
+  // A guard (fix round 2 ruling), not a test of Task 10's change: it cannot fail at BASE eb4fedb either, as the kind cap
+  // (maxShare) holds every kind under 0.88 in these states with or without the contact model in the valuation.
+  it('guard: no option kind is certain because of contact: in those states no kind is picked over 97% of the time', () => {
     for (const d of [closing(), leaned()]) for (const [k, v] of Object.entries(picks(d))) expect(v, k).toBeLessThanOrEqual(0.97);
   });
 });

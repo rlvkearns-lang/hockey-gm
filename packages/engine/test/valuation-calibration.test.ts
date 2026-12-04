@@ -11,7 +11,7 @@ import { describe, it, expect } from 'vitest';
 import { TUNING } from '../src/tuning';
 import { gameSetup } from './helpers';
 import { labLift, type LabCase } from './badge-lab';
-import { AFTER_KEYS, afterShares, attemptsOf, contactKeepsOf, distanceFit, lowHighPassesOf, trafficLift, type Attempt, type ContactKeep } from './valuation-fit';
+import { AFTER_KEYS, afterShares, attemptsOf, contactReadsOf, distanceFit, lowHighPassesOf, trafficLift, type Attempt, type ContactKeep, type LandRead } from './valuation-fit';
 
 const LONG = 900_000;
 const BV = TUNING.badges.value;
@@ -24,8 +24,15 @@ const attempts = (): Attempt[] => (cache ??= Array.from({ length: GAMES }, (_, i
 // Task 10: the carrier's keep through contact and the pressured low-to-high pass, on 32 games (16 give 149 cases in the
 // band valued under 0.5; 32 give about 300).
 const CONTACT_GAMES = 32;
-let keepCache: ContactKeep[] | null = null, lhCache: { valued: number; completed: boolean }[] | null = null;
-const keeps = (): ContactKeep[] => (keepCache ??= Array.from({ length: CONTACT_GAMES }, (_, i) => contactKeepsOf(gameSetup(i + 1))).flat());
+let readCache: { keeps: ContactKeep[]; lands: LandRead[] } | null = null, lhCache: { valued: number; completed: boolean }[] | null = null;
+const reads = (): { keeps: ContactKeep[]; lands: LandRead[] } => {
+  if (readCache === null) {
+    const rs = Array.from({ length: CONTACT_GAMES }, (_, i) => contactReadsOf(gameSetup(i + 1)));
+    readCache = { keeps: rs.flatMap((r) => r.keeps), lands: rs.flatMap((r) => r.lands) };
+  }
+  return readCache;
+};
+const keeps = (): ContactKeep[] => reads().keeps;
 const lowHigh = () => (lhCache ??= Array.from({ length: CONTACT_GAMES }, (_, i) => lowHighPassesOf(gameSetup(i + 1))).flat());
 const mean = (xs: readonly number[]): number => xs.reduce((a, x) => a + x, 0) / xs.length;
 
@@ -82,6 +89,17 @@ describe('the valuation matches execution (Task 13b)', () => {
       const b = ks.filter((k) => k.valued >= lo && k.valued < hi); expect(b.length, `${lo}-${hi}`).toBeGreaterThanOrEqual(150);
       const valued = mean(b.map((k) => k.valued)), kept = b.filter((k) => k.kept).length / b.length, se = Math.sqrt((kept * (1 - kept)) / b.length);
       expect(Math.abs(valued - kept), `${lo}-${hi}: valued ${valued.toFixed(3)}, kept ${kept.toFixed(3)} of ${b.length}`).toBeLessThanOrEqual(Math.max(0.06, 2 * se));
+    }
+  }, LONG);
+  // Fix round 2 (controller ruling): the chance a contact keepThrough predicts lands at all (TUNING.options.contact.lands,
+  // contact.ts landsOf) against the share of those pairs that touched within the option's horizon, by valued chance, with
+  // the bands' tolerance and minimum.
+  it('contact lands: the valued chance a predicted contact happens is within 0.06, or two standard errors, of the share that happened, in each bin (valued under 0.5, 0.5 and over) with 150 or more cases', () => {
+    const ls = reads().lands;
+    for (const [lo, hi] of [[0, 0.5], [0.5, 1.01]] as const) {
+      const b = ls.filter((r) => r.lands >= lo && r.lands < hi); expect(b.length, `${lo}-${hi}`).toBeGreaterThanOrEqual(150);
+      const valued = mean(b.map((r) => r.lands)), happened = b.filter((r) => r.happened).length / b.length, se = Math.sqrt((happened * (1 - happened)) / b.length);
+      expect(Math.abs(valued - happened), `${lo}-${hi}: valued ${valued.toFixed(3)}, happened ${happened.toFixed(3)} of ${b.length}`).toBeLessThanOrEqual(Math.max(0.06, 2 * se));
     }
   }, LONG);
   it('the pressured low-to-high pass: valued completion within 0.06 of realized (it was 0.544 against 0.706)', () => {

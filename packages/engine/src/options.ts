@@ -44,7 +44,7 @@ import type { Rng } from './rng';
 import { resolveTactics, entryFactors as entryFactors_, lineHabit as lineHabit_, offenceFactors as offenceFactors_, patienceFactor as patienceFactor_, shade as shade_, type ResolvedTactics } from './tactics';
 import type { CarrierPlan, CarryLane, GameState, PlayerDef, SavePose, Side, SkaterState, Tactics } from './types';
 import { saveOutcomeChances } from './rebounds';
-import { keepRawOf as keepRawOf_, type KeepIntent } from './contact';
+import { keepLookOf, keepRawOf as keepRawOf_, type KeepIntent, type KeepLook } from './contact';
 import { handSign as handSign_ } from './blade';
 import { datan2 as datan2_ } from './dmath';
 import { movementOf as movementOf_ } from './skating';
@@ -114,9 +114,9 @@ export type Situation = {
 export type Option =
   | { kind: 'shoot'; value: number; chance?: number }
   | { kind: 'pass'; toId: string; value: number; chance?: number }
-  | { kind: 'carry'; lane: CarryLane; to: Vec2; value: number; chance?: number; keep?: number }
+  | { kind: 'carry'; lane: CarryLane; to: Vec2; value: number; chance?: number; keep?: number; look?: KeepLook | null }
   | { kind: 'rim'; toId: string | null; value: number }
-  | { kind: 'dump'; value: number } | { kind: 'protect'; value: number; chance?: number; keep?: number } | { kind: 'clear'; value: number } | { kind: 'hardClear'; value: number };
+  | { kind: 'dump'; value: number } | { kind: 'protect'; value: number; chance?: number; keep?: number; look?: KeepLook | null } | { kind: 'clear'; value: number } | { kind: 'hardClear'; value: number };
 
 const GOAL = RINK.goalLineX;
 const BLUE = RINK.blueLineX;
@@ -509,8 +509,13 @@ export function listOptions(state: GameState, me: PlayerDef, defs: Map<string, P
   // (contact.ts keepRawOf: the onset about to land and the pushes he is under, as the resolver plays them; fix round 1:
   // at the option's own velocity and facing). A carry's at its lane's direction and his carrying speed.
   const top = topSpeedOf(me), H = O.contact;
-  const keepTo = (tx: number, ty: number, cap: number, face: Vec2 | null, horizon: number): number =>
-    keepRawOf(state, defs, s, horizon, intentTo(s, top, tx, ty, cap, face));
+  // (`look`: the contact that keep predicts, for scripts/fit-valuation.ts's fit of when it lands; set by each keepTo.)
+  let look: KeepLook | null = null;
+  const keepTo = (tx: number, ty: number, cap: number, face: Vec2 | null, horizon: number): number => {
+    const k = keepRawOf(state, defs, s, horizon, intentTo(s, top, tx, ty, cap, face));
+    look = keepLookOf(state);
+    return k;
+  };
   const p = state.puck.pos;
   const { rx, ly, pressure } = sit;
   const srx = s.pos.x * dir, sly = s.pos.y * dir;
@@ -756,7 +761,7 @@ export function listOptions(state: GameState, me: PlayerDef, defs: Map<string, P
     const block = w < O.carry.laneFrom ? ((O.carry.laneFrom - w) / O.carry.laneFrom) * O.carry.laneCost : 0;
     // Task 10: times keepCarry, the contact model's chance he still has it over TUNING.options.contact.carry, skating
     // this lane (fix round 1).
-    const keepCarry = keepTo(tw.x, tw.y, carryCap, null, H.carry);
+    const keepCarry = keepTo(tw.x, tw.y, carryCap, null, H.carry), lookCarry = look;
     const chance = clamp(clamp(O.carry.base - V.skill.carry * (100 - ph) - pressure * ((outside ? O.carry.pressureOut : O.carry.pressure) - O.carry.pressurePerPoint * ph) - block, 0.03, 0.97) * keepCarry, 0.03, 0.97);
     // On a breakaway a carry at the net leads to the shot or deke at its end: worth that chance to score (the goalie
     // square to him), not the threat of the spot.
@@ -774,7 +779,7 @@ export function listOptions(state: GameState, me: PlayerDef, defs: Map<string, P
     if (sit.zone === 'N' && trx > srx) v = shade(v, carryIn, T0);
     else if (lane === 'office') v = shade(v, off.lowCycle, T0);
     v -= moveOn;
-    out.push({ kind: 'carry', lane, to: { x: tw.x + 0, y: tw.y + 0 }, value: v, chance, keep: keepCarry });
+    out.push({ kind: 'carry', lane, to: { x: tw.x + 0, y: tw.y + 0 }, value: v, chance, keep: keepCarry, look: lookCarry });
   };
   const ps = sgn(sly);
   if (mode === 'break') {
@@ -799,12 +804,12 @@ export function listOptions(state: GameState, me: PlayerDef, defs: Map<string, P
     tw.x = HOLD_RX * dir; tw.y = hy * dir;
     // (Fix round 1: holding, he is standing, facing out front where brain.ts faces him.)
     holdFace.x = HOLD_FACE_RX * dir; holdFace.y = 0;
-    const keepHold = keepTo(s.pos.x, s.pos.y, 0, holdFace, H.carry);
+    const keepHold = keepTo(s.pos.x, s.pos.y, 0, holdFace, H.carry), lookHold = look;
     const keep = clamp((O.hold.base - pressure * O.hold.pressure) * keepHold, 0.03, 0.97);
     let bestPass = -Infinity;
     for (const pv of passValues) if (pv > bestPass) bestPass = pv;
     const kept = passValues.length > 0 ? Math.max(0, bestPass - passOn) * O.hold.keep : 0;
-    out.push({ kind: 'carry', lane: 'hold', to: { x: tw.x + 0, y: tw.y + 0 }, value: shade(keep * kept - (1 - keep) * loss, off.hold, T0) - moveOn, chance: keep, keep: keepHold });
+    out.push({ kind: 'carry', lane: 'hold', to: { x: tw.x + 0, y: tw.y + 0 }, value: shade(keep * kept - (1 - keep) * loss, off.hold, T0) - moveOn, chance: keep, keep: keepHold, look: lookHold });
     // Wrap: to the post the goalie is further from, worth what a shot from there would be.
     const gl = state.goalies[side === 'home' ? 'away' : 'home'].pos;
     const grx = gl.x * dir, gly = gl.y * dir;
@@ -812,12 +817,12 @@ export function listOptions(state: GameState, me: PlayerDef, defs: Map<string, P
     const gd = hyp(grx - GOAL, gly - wy * RINK.netHalfWidth);
     tw.x = WRAP_RX * dir; tw.y = wy * WRAP_LY * dir;
     const w = laneWidth(state, side, s.pos, tw);
-    const keepWrap = keepTo(tw.x, tw.y, carryCap, null, H.carry);
+    const keepWrap = keepTo(tw.x, tw.y, carryCap, null, H.carry), lookWrap = look;
     const chance = clamp((O.wrap.base - pressure * O.wrap.pressure - (w < O.wrap.laneFrom ? (O.wrap.laneFrom - w) * O.wrap.laneCost : 0)) * keepWrap, 0.03, 0.97);
     const wrapG = V.goal * O.wrap.goal * clamp(gd / O.wrap.open, 0.1, 1) * shootSkill;
     // A wrap ends in a shot: it scores, or keeps what a shot that does not score keeps of the possession (Task 8b).
     const v = habit(valueOf(chance, wrapG + (1 - wrapG) * (1 - SHOT_GIVES_UP) * here), tend.carry) - moveOn;
-    out.push({ kind: 'carry', lane: 'wrap', to: { x: tw.x + 0, y: tw.y + 0 }, value: v, chance, keep: keepWrap });
+    out.push({ kind: 'carry', lane: 'wrap', to: { x: tw.x + 0, y: tw.y + 0 }, value: v, chance, keep: keepWrap, look: lookWrap });
   } else {
     // Pressured low (Task 8b): he can skate it away from the man on him toward the corner (it was shoot or protect only
     // off the wall: 97 attempts a game came from there).
@@ -899,12 +904,12 @@ export function listOptions(state: GameState, me: PlayerDef, defs: Map<string, P
     // Task 10: and no more than keepThrough over TUNING.options.contact.protect gives him (the contact model's chance,
     // within [0.03, 0.97]), shielding as the brain will: to shieldTarget at the shield's speed, facing it (fix round 1).
     shieldTarget(state, defs, s, shieldAt);
-    const keepProtect = keepTo(shieldAt.x, shieldAt.y, SHIELD.speed, null, H.protect);
+    const keepProtect = keepTo(shieldAt.x, shieldAt.y, SHIELD.speed, null, H.protect), lookProtect = look;
     const keep = Math.min(clamp(O.protect.base - pressure * ((outside ? O.protect.lossOut : O.protect.loss) - O.protect.lossPerPoint * composite(a, PROTECTING)), 0.03, 0.97), clamp(keepProtect, 0.03, 0.97));
     // Unpressured, shielding it buys him nothing a carry would not (Task 9: the shield moves; it no longer stands still):
     // it costs O.protect.idle * (1 - pressure).
     const pv = valueOf(keep, here);
-    out.push({ kind: 'protect', value: (inZone ? shade(pv, off.hold, T0) : pv) - moveOn - O.protect.idle * (1 - pressure), chance: keep, keep: keepProtect });
+    out.push({ kind: 'protect', value: (inZone ? shade(pv, off.hold, T0) : pv) - moveOn - O.protect.idle * (1 - pressure), chance: keep, keep: keepProtect, look: lookProtect });
   }
   if (out.length === 0) out.push({ kind: 'protect', value: 0 });
   return out;

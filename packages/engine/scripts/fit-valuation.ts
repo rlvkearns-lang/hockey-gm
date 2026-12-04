@@ -2,47 +2,87 @@
  * Task 13b: the valuation's measured numbers read again from play (test/valuation-fit.ts): the traffic lift
  * (TUNING.value.traffic), what follows a shot (TUNING.value.after), the shot badges (TUNING.badges.value) and the goal
  * chance by distance; and (Task 10) the carrier's keep through contact by valued band, and the pressured low-to-high
- * point pass's valued completion, each beside what play realized. Runs gameSetup(seed) for the seeds given, in four processes.
- * Usage: npx tsx scripts/fit-valuation.ts [1-32]
+ * point pass's valued completion, each beside what play realized; (Task 10 fix round 2) the chance a predicted contact
+ * lands (TUNING.options.contact.lands) refitted by likelihood. Runs gameSetup(seed) for the seeds given, in four processes.
+ * Usage: npx tsx scripts/fit-valuation.ts [1-32] [--contact: the contact readings only]
  */
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { gameSetup } from '../test/helpers';
 import { TUNING } from '../src/tuning';
-import { afterShares, attemptsOf, badgeLifts, contactKeepsOf, distanceFit, passesOf, trafficLift, type Attempt, type ContactKeep, type PassRead } from '../test/valuation-fit';
+import { afterShares, attemptsOf, badgeLifts, contactReadsOf, distanceFit, passesOf, trafficLift, type Attempt, type ContactKeep, type LandRead, type PassRead } from '../test/valuation-fit';
 
-type Part = { as: Attempt[]; keeps: ContactKeep[]; ps: PassRead[] };
+type Part = { as: Attempt[]; keeps: ContactKeep[]; lands: LandRead[]; ps: PassRead[] };
 
 const args = process.argv.slice(2);
 if (args[0] === '--worker') {
   // (Exit only once the pipe has taken it all: a large write is flushed asynchronously.)
-  const seeds = args[1]!.split(',').map(Number);
-  const part: Part = { as: seeds.flatMap((s) => attemptsOf(gameSetup(s))), keeps: seeds.flatMap((s) => contactKeepsOf(gameSetup(s))), ps: seeds.flatMap((s) => passesOf(gameSetup(s))) };
+  const seeds = args[1]!.split(',').map(Number), all = args[2] !== '--contact';
+  const reads = seeds.map((s) => contactReadsOf(gameSetup(s)));
+  const part: Part = {
+    as: all ? seeds.flatMap((s) => attemptsOf(gameSetup(s))) : [], keeps: reads.flatMap((r) => r.keeps), lands: reads.flatMap((r) => r.lands),
+    ps: all ? seeds.flatMap((s) => passesOf(gameSetup(s))) : [],
+  };
   process.stdout.write(JSON.stringify(part), () => process.exit(0));
 } else {
-const [a, b] = (args[0] ?? '1-32').split('-').map(Number);
+const contactOnly = args.includes('--contact');
+const [a, b] = (args.find((x) => !x.startsWith('--')) ?? '1-32').split('-').map(Number);
 const seeds = Array.from({ length: b! - a! + 1 }, (_, i) => a! + i);
 const groups: number[][] = [[], [], [], []];
 seeds.forEach((s, i) => groups[i % 4]!.push(s));
 const self = fileURLToPath(import.meta.url);
 const parts = await Promise.all(groups.filter((g) => g.length).map((g) => new Promise<Part>((res, rej) => {
-  const p = spawn('npx', ['tsx', self, '--worker', g.join(',')], { stdio: ['ignore', 'pipe', 'inherit'] });
+  const p = spawn('npx', ['tsx', self, '--worker', g.join(','), ...(contactOnly ? ['--contact'] : [])], { stdio: ['ignore', 'pipe', 'inherit'] });
   let out = '';
   p.stdout.on('data', (d) => { out += d; });
   p.on('close', (code) => (code === 0 ? res(JSON.parse(out)) : rej(new Error(`worker ${code}`))));
 })));
 const as = parts.flatMap((p) => p.as);
 console.log(`${seeds.length} games, ${as.length} attempts`);
-console.log('traffic lift', JSON.stringify(trafficLift(as)));
-console.log('after', JSON.stringify(afterShares(as)));
-console.log('badges', JSON.stringify(badgeLifts(as)));
-console.log('distance', JSON.stringify(distanceFit(as)));
+if (!contactOnly) {
+  console.log('traffic lift', JSON.stringify(trafficLift(as)));
+  console.log('after', JSON.stringify(afterShares(as)));
+  console.log('badges', JSON.stringify(badgeLifts(as)));
+  console.log('distance', JSON.stringify(distanceFit(as)));
+}
+// Task 10 fix round 2: TUNING.options.contact.lands, the chance a predicted contact happens (logit = free or coming +
+// perSecond * t), refitted by likelihood (Newton's method) on every carry and protect decision with a predicted contact.
+{
+  const ls = parts.flatMap((p) => p.lands), L = TUNING.options.contact.lands;
+  let w = [0, 0, 0];
+  const x = (r: LandRead): number[] => [r.coming ? 0 : 1, r.coming ? 1 : 0, r.t];
+  for (let it = 0; it < 50; it++) {
+    const g = [0, 0, 0], H = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+    for (const r of ls) {
+      const xi = x(r), p = 1 / (1 + Math.exp(-(w[0]! * xi[0]! + w[1]! * xi[1]! + w[2]! * xi[2]!))), y = r.happened ? 1 : 0;
+      for (let i = 0; i < 3; i++) { g[i]! += (y - p) * xi[i]!; for (let j = 0; j < 3; j++) H[i]![j]! += p * (1 - p) * xi[i]! * xi[j]!; }
+    }
+    // Solve H d = g (3 x 3, Cramer's rule).
+    const det = (m: number[][]): number => m[0]![0]! * (m[1]![1]! * m[2]![2]! - m[1]![2]! * m[2]![1]!) - m[0]![1]! * (m[1]![0]! * m[2]![2]! - m[1]![2]! * m[2]![0]!) + m[0]![2]! * (m[1]![0]! * m[2]![1]! - m[1]![1]! * m[2]![0]!);
+    const D = det(H), d = [0, 1, 2].map((k) => det(H.map((row, i) => row.map((v, j) => (j === k ? g[i]! : v)))) / D);
+    w = w.map((v, i) => v + d[i]!);
+    if (Math.max(...d.map(Math.abs)) < 1e-9) break;
+  }
+  console.log(`contact lands refit: free ${w[0]!.toFixed(3)}, coming ${w[1]!.toFixed(3)}, perSecond ${w[2]!.toFixed(3)} (now ${L.free}, ${L.coming}, ${L.perSecond}); n ${ls.length} (coming ${ls.filter((r) => r.coming).length})`);
+  const fitted = (r: LandRead): number => 1 / (1 + Math.exp(-((r.coming ? w[1]! : w[0]!) + w[2]! * r.t)));
+  for (const [name, f] of [['coming', (r: LandRead) => r.coming], ['free', (r: LandRead) => !r.coming]] as const) {
+    for (const [lo, hi] of [[0, 0.15], [0.15, 0.3], [0.3, 0.6], [0.6, 1.01]] as const) {
+      const b = ls.filter((r) => f(r) && r.t >= lo && r.t < hi), n = b.length || 1;
+      console.log(`  ${name} t ${lo}-${hi} s: n ${b.length}, happened ${(b.filter((r) => r.happened).length / n).toFixed(3)}, valued now ${(b.reduce((s, r) => s + r.lands, 0) / n).toFixed(3)}, refit ${(b.reduce((s, r) => s + fitted(r), 0) / n).toFixed(3)}`);
+    }
+  }
+  for (const [lo, hi] of [[0, 0.5], [0.5, 0.8], [0.8, 1.01]] as const) {
+    const b = ls.filter((r) => r.lands >= lo && r.lands < hi), n = b.length || 1;
+    console.log(`  lands valued ${lo}-${hi}: n ${b.length}, valued ${(b.reduce((s, r) => s + r.lands, 0) / n).toFixed(3)}, happened ${(b.filter((r) => r.happened).length / n).toFixed(3)}`);
+  }
+}
 const ks = parts.flatMap((p) => p.keeps).filter((k) => !k.released);
 for (const [lo, hi] of [[0, 0.5], [0.5, 0.8], [0.8, 1.01]] as const) {
   const b = ks.filter((k) => k.valued >= lo && k.valued < hi), n = b.length || 1;
   const valued = b.reduce((t, k) => t + k.valued, 0) / n, kept = b.filter((k) => k.kept).length / n;
   console.log(`contact keep ${lo}-${hi}: n ${b.length}, valued ${valued.toFixed(3)}, kept ${kept.toFixed(3)} (se ${Math.sqrt((kept * (1 - kept)) / n).toFixed(3)})`);
 }
+if (!contactOnly) {
 const ps = parts.flatMap((p) => p.ps);
 const lh = ps.filter((p) => p.lowHigh), ln = lh.length || 1;
 console.log(`low-to-high pass: n ${lh.length}, valued ${(lh.reduce((t, x) => t + x.valued, 0) / ln).toFixed(3)}, completed ${(lh.filter((x) => x.lowHighCompleted).length / ln).toFixed(3)}`);
@@ -86,5 +126,6 @@ for (const [lo, hi] of [[0, 0.25], [0.25, 0.5], [0.5, 0.75], [0.75, 1.01]] as co
     const v = b.reduce((t, a) => t + best.k * a.g0 * Math.exp(-a.dNet * (1 / best.s - 1 / s0)), 0) / n;
     console.log(`  ${lo}-${hi} m: n ${b.length}, measured ${(b.filter((a) => a.outcome === 'goal').length / n).toFixed(3)}, valued now ${(b.reduce((t, a) => t + a.g0, 0) / n).toFixed(3)}, refit ${v.toFixed(3)}`);
   }
+}
 }
 }

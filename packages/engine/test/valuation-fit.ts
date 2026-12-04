@@ -198,10 +198,25 @@ function contactImminent(st: GameState, s: SkaterState): boolean {
   return false;
 }
 export function contactKeepsOf(setup: GameSetup): ContactKeep[] {
+  return contactReadsOf(setup).keeps;
+}
+
+/**
+ * Task 10 fix round 2: every carrier decision of `setup`'s game whose chosen carry or protect predicted a contact within
+ * its horizon (options.ts Option `look`, contact.ts keepLookOf: the man the keep reads as reaching him, `t` s off at
+ * present velocities, and whether he is coming for him), with the chance the valuation gave it of landing (contact.ts
+ * landsOf) and whether that pair touched (a contact between them touching on a tick) from the decision tick to the
+ * horizon. Cut short by a whistle before the horizon with no contact yet: left out.
+ */
+export type LandRead = { t: number; coming: boolean; lands: number; happened: boolean };
+
+/** contactKeepsOf's cases and contactLandsOf's, from one play of the game. */
+export function contactReadsOf(setup: GameSetup): { keeps: ContactKeep[]; lands: LandRead[] } {
   const defs = new Map<string, PlayerDef>([...setup.home.players, ...setup.away.players].map((p) => [p.id, p]));
   const g = createGame(setup);
-  const out: ContactKeep[] = [];
+  const out: ContactKeep[] = [], lands: LandRead[] = [];
   const open: { id: string; until: number; k: ContactKeep }[] = [];
+  const watch: { a: string; b: string; until: number; r: LandRead }[] = [];
   while (!g.done) {
     const st = g.state;
     let pre: string | null = null;
@@ -213,10 +228,15 @@ export function contactKeepsOf(setup: GameSetup): ContactKeep[] {
     const events = g.drainEvents();
     const plan = st.carrierPlan;
     const pick = lastPickedOption();
-    if (pre !== null && plan !== null && plan.id === pre && plan.tick === st.tick && pick !== null && (pick.kind === 'carry' || pick.kind === 'protect') && pick.keep !== undefined) {
+    const decided = plan !== null && plan.tick === st.tick && pick !== null && (pick.kind === 'carry' || pick.kind === 'protect');
+    if (decided && pre !== null && plan.id === pre && pick.keep !== undefined) {
       const raw = pick.keep, horizon = pick.kind === 'protect' ? TUNING.options.contact.protect : TUNING.options.contact.carry;
       const k: ContactKeep = { valued: raw < 0.03 ? 0.03 : raw > 0.97 ? 0.97 : raw, kept: false, released: false, kind: pick.kind === 'carry' ? pick.lane : 'protect' };
       out.push(k); open.push({ id: pre, until: st.tick + Math.round(horizon / DT), k });
+    }
+    if (decided && pick.look != null) {
+      const horizon = pick.kind === 'protect' ? TUNING.options.contact.protect : TUNING.options.contact.carry;
+      watch.push({ a: plan.id, b: pick.look.by, until: st.tick + Math.round(horizon / DT), r: { t: pick.look.t, coming: pick.look.coming, lands: pick.look.lands, happened: false } });
     }
     for (const e of events) if (e.type === 'release' && e.playerId !== null) for (const o of open) if (o.id === e.playerId) o.k.released = true;
     for (let i = open.length - 1; i >= 0; i--) {
@@ -224,8 +244,14 @@ export function contactKeepsOf(setup: GameSetup): ContactKeep[] {
       if (st.phase !== 'live') { o.k.released = true; open.splice(i, 1); continue; }
       if (st.tick >= o.until) { o.k.kept = st.carrierId === o.id; open.splice(i, 1); }
     }
+    for (let i = watch.length - 1; i >= 0; i--) {
+      const w = watch[i]!;
+      for (const c of st.contacts) if (c.lastTick === st.tick && ((c.a === w.a && c.b === w.b) || (c.a === w.b && c.b === w.a))) { w.r.happened = true; break; }
+      if (w.r.happened || st.tick >= w.until) { lands.push(w.r); watch.splice(i, 1); }
+      else if (st.phase !== 'live') watch.splice(i, 1);
+    }
   }
-  return out;
+  return { keeps: out, lands };
 }
 
 /** Task 10 fix round 1: a pass as the valuation saw it at the decision and how it went (passesOf). */
