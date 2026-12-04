@@ -44,7 +44,7 @@ import type { Rng } from './rng';
 import { resolveTactics, entryFactors as entryFactors_, lineHabit as lineHabit_, offenceFactors as offenceFactors_, patienceFactor as patienceFactor_, shade as shade_, type ResolvedTactics } from './tactics';
 import type { CarrierPlan, CarryLane, GameState, PlayerDef, SavePose, Side, SkaterState, Tactics } from './types';
 import { saveOutcomeChances } from './rebounds';
-import { keepLookOf, keepRawOf as keepRawOf_, type KeepIntent, type KeepLook } from './contact';
+import { keepLookInto, keepRawOf as keepRawOf_, type KeepIntent, type KeepLook } from './contact';
 import { handSign as handSign_ } from './blade';
 import { datan2 as datan2_ } from './dmath';
 import { movementOf as movementOf_ } from './skating';
@@ -509,11 +509,14 @@ export function listOptions(state: GameState, me: PlayerDef, defs: Map<string, P
   // (contact.ts keepRawOf: the onset about to land and the pushes he is under, as the resolver plays them; fix round 1:
   // at the option's own velocity and facing). A carry's at its lane's direction and his carrying speed.
   const top = topSpeedOf(me), H = O.contact;
-  // (`look`: the contact that keep predicts, for scripts/fit-valuation.ts's fit of when it lands; set by each keepTo.)
+  // (`look`: the contact that keep predicts, for scripts/fit-valuation.ts's fit of when it lands; set by each keepTo,
+  // into a slot of lookPool, reused from call to call: chooseOption copies the chosen option's.)
   let look: KeepLook | null = null;
+  lookUsed = 0;
   const keepTo = (tx: number, ty: number, cap: number, face: Vec2 | null, horizon: number): number => {
     const k = keepRawOf(state, defs, s, horizon, intentTo(s, top, tx, ty, cap, face));
-    look = keepLookOf(state);
+    const slot = lookPool[lookUsed] ?? (lookPool[lookUsed] = { t: 0, by: '', coming: false, lands: 0, closing: 0 });
+    look = keepLookInto(state, slot) ? (lookUsed++, slot) : null;
     return k;
   };
   const p = state.puck.pos;
@@ -1196,7 +1199,11 @@ const kindW: number[] = [0, 0, 0, 0, 0, 0, 0, 0, 0];
  * the other kinds by weight (a backstop that rarely binds).
  */
 export function chooseOption(options: readonly Option[], me: PlayerDef, sit: Situation, plan: CarrierPlan | null, rng: Rng): Option {
-  return (lastPick = pickOf(options, me, sit, plan, rng));
+  lastPick = pickOf(options, me, sit, plan, rng);
+  // (The pool slot its look sits in is reused by the next listOptions: the pick keeps a copy.)
+  const l = lastPick.kind === 'carry' || lastPick.kind === 'protect' ? lastPick.look : null;
+  lastLook = l == null ? null : { ...l };
+  return lastPick;
 }
 function pickOf(options: readonly Option[], me: PlayerDef, sit: Situation, plan: CarrierPlan | null, rng: Rng): Option {
   const n = options.length;
@@ -1213,6 +1220,12 @@ function pickOf(options: readonly Option[], me: PlayerDef, sit: Situation, plan:
 let lastPick: Option | null = null;
 /** The option the last chooseOption call took (test/valuation-fit.ts reads the carrier's own pick and its keep with it). */
 export function lastPickedOption(): Option | null { return lastPick; }
+/** The contact the last chosen option's keep predicted (its `look`, copied when it was chosen), or null. */
+let lastLook: KeepLook | null = null;
+export function lastPickedLook(): KeepLook | null { return lastLook; }
+/** listOptions' looks (keepTo), reused from call to call. */
+const lookPool: KeepLook[] = [];
+let lookUsed = 0;
 
 /**
  * The share of chooseOption's draw that goes to its most likely kind of option before the kind cap (1 with a single

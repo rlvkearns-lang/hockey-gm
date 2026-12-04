@@ -13,7 +13,7 @@ import { RINK } from '../src/rink';
 import { TUNING } from '../src/tuning';
 import { shotQuality } from '../src/threat';
 import { composite } from '../src/attributes';
-import { lastPickedOption, listOptions, readSituation, type Option } from '../src/options';
+import { lastPickedLook, lastPickedOption, listOptions, readSituation, type Option } from '../src/options';
 import type { GameSetup, GameState, PlayerDef, ShotType, Side, SkaterState } from '../src/types';
 import { KEPT_IN_RX, POINT_PASS_BEHIND, POINT_PASS_FROM_RX } from './measures';
 
@@ -203,7 +203,7 @@ export function contactKeepsOf(setup: GameSetup): ContactKeep[] {
 
 /**
  * Task 10 fix round 2: every carrier decision of `setup`'s game whose chosen carry or protect predicted a contact within
- * its horizon (options.ts Option `look`, contact.ts keepLookOf: the man the keep reads as reaching him, `t` s off at
+ * its horizon (options.ts lastPickedLook: the chosen option's `look`, contact.ts keepLookInto: the man the keep reads as reaching him, `t` s off at
  * present velocities, and whether he is coming for him), with the chance the valuation gave it of landing (contact.ts
  * landsOf) and whether that pair touched (a contact between them touching on a tick) from the decision tick to the
  * horizon. Cut short by a whistle before the horizon with no contact yet: left out.
@@ -240,9 +240,10 @@ export function contactReadsOf(setup: GameSetup): { keeps: ContactKeep[]; lands:
       const k: ContactKeep = { valued: raw < 0.03 ? 0.03 : raw > 0.97 ? 0.97 : raw, kept: false, released: false, kind: pick.kind === 'carry' ? pick.lane : 'protect' };
       out.push(k); open.push({ id: pre, until: st.tick + Math.round(horizon / DT), k });
     }
-    if (decided && pick.look != null) {
+    const look = decided ? lastPickedLook() : null;
+    if (decided && look !== null) {
       const horizon = pick.kind === 'protect' ? TUNING.options.contact.protect : TUNING.options.contact.carry;
-      watch.push({ a: plan.id, b: pick.look.by, until: st.tick + Math.round(horizon / DT), r: { t: pick.look.t, coming: pick.look.coming, lands: pick.look.lands, happened: false, closing: pick.look.closing, actual: null } });
+      watch.push({ a: plan.id, b: look.by, until: st.tick + Math.round(horizon / DT), r: { t: look.t, coming: look.coming, lands: look.lands, happened: false, closing: look.closing, actual: null } });
     }
     for (const e of events) if (e.type === 'release' && e.playerId !== null) for (const o of open) if (o.id === e.playerId) o.k.released = true;
     for (let i = open.length - 1; i >= 0; i--) {

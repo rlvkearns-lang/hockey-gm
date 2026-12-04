@@ -873,8 +873,15 @@ export function landsOf(t: number, coming: boolean): number {
 /** What the last keepRawOf / keepThrough call predicted: the contact about to land (when, by whom, coming), or null. */
 export type KeepLook = { t: number; by: string; coming: boolean; lands: number; closing: number };
 export function keepLookOf(state: GameState): KeepLook | null {
-  if (pieces.onsetBy < 0) return null;
-  return { t: pieces.onsetT, by: state.skaters[pieces.onsetBy]!.id, coming: pieces.coming, lands: landsOf(pieces.onsetT, pieces.coming), closing: pieces.closing };
+  const out: KeepLook = { t: 0, by: '', coming: false, lands: 0, closing: 0 };
+  return keepLookInto(state, out) ? out : null;
+}
+/** keepLookOf into `out` (no allocation; review fix round 1): false, and `out` untouched, when it predicted none. */
+export function keepLookInto(state: GameState, out: KeepLook): boolean {
+  if (pieces.onsetBy < 0) return false;
+  out.t = pieces.onsetT; out.by = state.skaters[pieces.onsetBy]!.id; out.coming = pieces.coming;
+  out.lands = landsOf(pieces.onsetT, pieces.coming); out.closing = pieces.closing;
+  return true;
 }
 
 /**
