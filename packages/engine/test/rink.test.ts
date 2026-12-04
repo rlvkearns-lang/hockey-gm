@@ -75,7 +75,7 @@ describe('the carried puck goes round a net frame to his blade (Task 10 fix roun
     ['the -x net, behind to in front', { x: -(RINK.goalLineX + 1.2), y: 0.6 }, { x: -(RINK.goalLineX - 1.2), y: 0.5 }],
     ['the +x net, behind to in front, -y', { x: RINK.goalLineX + 1.2, y: -0.6 }, { x: RINK.goalLineX - 1.2, y: -0.5 }],
   ] as const)('a carried puck goes round the frame to its blade: %s', (_, from, to) => {
-    const r = 0.05, puck = { ...from }, blade = { ...to };
+    const r = 0.05, puck: { x: number; y: number } = { ...from }, blade: { x: number; y: number } = { ...to };
     let ticks = 0;
     for (; ticks < 60 && Math.hypot(puck.x - blade.x, puck.y - blade.y) > 0.05; ticks++) {
       const t = { x: blade.x, y: blade.y };
