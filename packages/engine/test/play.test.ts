@@ -357,10 +357,12 @@ describe('icing and the hard clear (Task 13b)', () => {
 
 describe('A5: battling for position (Task 10)', () => {
   // Close-out ruling 6: the engaged share and the count are read pooled over seeds 1-8 (thin on three seeds); bars unchanged.
-  it('A5: battling is constant: some pair is engaged in over 30% of live time (seeds 1-8)', () => { expect(counters8().engagedTicks / counters8().liveTicks).toBeGreaterThan(0.30); }, 240_000);
+  // Task 7: a sustained contact (opponents touching for 10 ticks or more) counts as well as an engagement (measures.ts).
+  it('A5: battling is constant: some pair is engaged or in a sustained contact in over 30% of live time (seeds 1-8)', () => { expect(counters8().engagedTicks / counters8().liveTicks).toBeGreaterThan(0.30); }, 240_000);
   // Close-out ruling 5: contacts where one man is already engaged with someone else or in a staged contest are left out
   // (measures.ts): he cannot take this engagement.
-  it('A5: opponents in contact for over 0.3 s are engaged, not separated, in over 80% of cases', () => {
+  // Task 7: or in a recorded contact (state.contacts) touching on that tick.
+  it('A5: opponents in contact for over 0.3 s are engaged or in a recorded contact in over 80% of cases', () => {
     const c = counters(); expect(c.contactOver03Free).toBeGreaterThan(500); expect(c.contactOver03Engaged / c.contactOver03Free).toBeGreaterThan(0.80);
   }, 60_000);
   // Measure change, owner-approved 2026-12-03 (final re-review C, A5): a board or net-front battle that takes over an
@@ -368,7 +370,8 @@ describe('A5: battling for position (Task 10)', () => {
   // counted once (measures.ts engagementCount). Ceiling unchanged at 1,650. Measured at d7645d5 on seeds 1-8: 1,735.9 a
   // game counted as before, 91.4 of them resumed after a battle, 1,644.5 counted once (seeds 1,603 to 1,682). Thin: if an
   // honest change moves it over, the owner-approved fallback is a ceiling of 1,900 with the measurement stated here.
-  it('A5: 250 to 1,650 engagements a game, a battle\'s takeover counted once (seeds 1-8; controller ruling, Task 12 close-out: one-round net-front battles hand over to engagements, 1,549 measured)', () => { const n = counters8().engagements / SEEDS8.length; expect(n).toBeGreaterThan(250); expect(n).toBeLessThan(1650); }, 240_000);
+  // Task 7: box-outs and tie-ups only (the ride and the lean are contacts now); 1,688 a game before, with them.
+  it('A5: 250 to 900 engagements a game (box-outs and tie-ups; was 250 to 1,650 with rides and leans), a battle\'s takeover counted once (seeds 1-8)', () => { const n = counters8().engagements / SEEDS8.length; expect(n).toBeGreaterThan(250); expect(n).toBeLessThan(900); }, 240_000);
 });
 
 describe('A5: battles the winner wins (Task 9)', () => {
@@ -410,9 +413,14 @@ describe('flow, contact and cherry picking: the baseline (Task 1)', () => {
     expect(m8().standstillShare).toBeGreaterThan(0.078); expect(m8().standstillShare).toBeLessThan(0.100);
     expect(m8().standstillOpenIceShare).toBeGreaterThan(0.039); expect(m8().standstillOpenIceShare).toBeLessThan(0.055);
   }, 240_000);
-  it('baseline: 200 to 265 open-ice battles a game and 63% to 72% of open-ice contacts skated through', () => {
+  // Task 7: the through-contact clause moved to the flow test below.
+  it('baseline: 200 to 265 open-ice battles a game', () => {
     expect(m8().openIceBattlesPerGame).toBeGreaterThan(200); expect(m8().openIceBattlesPerGame).toBeLessThan(265);
-    expect(m8().carrierThroughContactShare).toBeGreaterThan(0.63); expect(m8().carrierThroughContactShare).toBeLessThan(0.72);
+  }, 240_000);
+  // Task 7: the stopped clause is set at "not below the baseline" (under 20%) as the brief allows until the open-ice battle
+  // goes (Task 9 sets it at under 10%): 10.17% measured at Task 7 (20.4% before it); through 81.0% (64.2% before).
+  it('flow: a carrier in open-ice contact keeps skating: over 72% of contacts begun at 2 m/s or more never drop under 2 m/s (was 68%), under 20% stop (was 17%; under 10% from Task 9)', () => {
+    expect(m8().carrierThroughContactShare).toBeGreaterThan(0.72); expect(m8().carrierStoppedInContactShare).toBeLessThan(0.20);
   }, 240_000);
   // Task 2 (forwards cover from where the play is) replaced the cherry baseline (27% to 34%, 85 to 120 spells) with its bar.
   // Fix round 1 (controller ruling): the 12% bar is on loitering (a forward beyond the red line not skating back at 2 m/s

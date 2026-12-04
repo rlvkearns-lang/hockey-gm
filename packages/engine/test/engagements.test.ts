@@ -5,30 +5,39 @@ import { contestTick, startContest } from '../src/contests/core';
 import { boardBattleContest } from '../src/contests/board-battle';
 import { netFrontContest } from '../src/contests/net-front';
 import { engageChance, engagementOf, engagementTick, engageSpeedFactor, tieOf } from '../src/engagements';
+import { loadOf } from '../src/engage-state';
+import { outPushed, pruneContacts, type ContactCtx } from '../src/contact';
 import { shotSpread } from '../src/actions';
 import { receiveChance } from '../src/passing';
 import { createGame } from '../src/game';
 import { bodyRadius, stepSkater } from '../src/skating';
 import { driveOf } from '../src/team-play';
 import { tipChance } from '../src/tips';
-import type { Engagement, GameEventOf, PlayerDef, SkaterState } from '../src/types';
+import type { Engagement, GameEvent, GameEventOf, PlayerDef, SkaterState } from '../src/types';
+import { createRng } from '../src/rng';
 import { def, even, gameSetup, harness, place2, st, type Harness } from './helpers';
 
-/** One live tick of the harness as game.ts runs it: contests, engagements, movement (slowed by ties), bodies held. */
+/**
+ * One live tick of the harness as game.ts runs it: contests, engagements, movement (slowed by ties; his body stepped, no
+ * balance back while out-pushed), bodies held, and (Task 7) the contact model: onsets and sustained contact.
+ */
 function step(h: Harness): void {
   const s = h.st;
   s.tick++;
   contestTick(s, h.ds, h.rng, DT, h.events);
   engagementTick(s, h.ds, h.rng, h.events);
+  pruneContacts(s);
   const on = s.skaters.filter((k) => k.onIce);
   for (const k of on) {
     const cap = k.speedCap;
     k.speedCap = cap * engageSpeedFactor(s, k.id);
-    stepSkater(k, h.moves.get(k.id)!, DT, driveOf(s, k, s.skaters.indexOf(k)));
+    const i = s.skaters.indexOf(k);
+    stepSkater(k, h.moves.get(k.id)!, DT, driveOf(s, k, i), s.bodies[i], outPushed(s, k.id));
     k.speedCap = cap;
   }
   const pairs: EngagedPair[] = s.engagements.map((e) => ({ i: on.findIndex((k) => k.id === e.a), j: on.findIndex((k) => k.id === e.b), tieI: e.tieA, tieJ: e.tieB }));
-  resolveBodies(on, (id) => h.moves.get(id)!, undefined, pairs);
+  const ctx: ContactCtx = { state: s, defs: h.ds, rng: h.rng, out: h.events, index: on.map((k) => s.skaters.indexOf(k)) };
+  resolveBodies(on, (id) => h.moves.get(id)!, undefined, pairs, pairs.length, ctx);
 }
 
 const sk = (h: Harness, id: string): SkaterState => h.st.skaters.find((k) => k.id === id)!;
@@ -53,7 +62,7 @@ function tiedUp(tie: number): Harness & { speedCapFactor: number } {
   const h = harness(['home-C', 'away-C'], {}, { carrier: 'home', carrierSlot: 'C', puckX: 14, puckY: 3 });
   place2(h.st, 'home-C', 14, 3, 0); place2(h.st, 'away-C', 14.8, 3, Math.PI);
   h.st.puck.pos = { x: 14.6, y: 3.3 };
-  const e: Engagement = { a: 'home-C', b: 'away-C', sinceTick: 0, kind: 'ride', inside: null, tieA: tie, tieB: 0, lastWon: null, nextDrawTick: 12 };
+  const e: Engagement = { a: 'home-C', b: 'away-C', sinceTick: 0, kind: 'tieUp', inside: null, tieA: tie, tieB: 0, lastWon: null, nextDrawTick: 12 };
   h.st.engagements = [e];
   return Object.assign(h, { speedCapFactor: engageSpeedFactor(h.st, 'home-C') });
 }
@@ -79,8 +88,11 @@ function metresApartAfter(h: Harness, seconds: number): number {
 function insideShare(a: PlayerDef, b: PlayerDef, n: number): number {
   let won = 0, draws = 0;
   for (let seed = 1; draws < n; seed++) {
+    if (seed > 10 * n) throw new Error('no engagement draws');
     const h = harness(['home-C', 'away-C'], { 'home-C': a, 'away-C': b }, { puckX: -10, seed });
     place2(h.st, 'home-C', 0, 3, 0); place2(h.st, 'away-C', 0.8, 3, Math.PI);
+    // (Task 7: away from a net only a man marking the other engages him: a tie-up.)
+    h.st.plans[h.st.skaters.findIndex((k) => k.id === 'away-C')]!.markId = 'home-C';
     for (let t = 0; t < 120 && draws < n; t++) {
       h.st.tick++;
       engagementTick(h.st, h.ds, h.rng, h.events);
@@ -118,7 +130,7 @@ function foughtThroughShare(a: PlayerDef, d: PlayerDef, n: number): number {
 function engagementIntoBattle(): { endResult: string | undefined; battle: Extract<Harness['st']['contests'][number], { kind: 'boardBattle' }>; insideId: string } {
   const h = harness(['home-C', 'away-C'], {}, { puckX: 12, puckY: 11.5 });
   place2(h.st, 'home-C', 11.6, 12, 0); place2(h.st, 'away-C', 12.4, 12, Math.PI);
-  h.st.engagements = [{ a: 'home-C', b: 'away-C', sinceTick: -30, kind: 'lean', inside: 'away-C', tieA: 0.6, tieB: 0.2, lastWon: 'away-C', nextDrawTick: 100 }];
+  h.st.engagements = [{ a: 'home-C', b: 'away-C', sinceTick: -30, kind: 'tieUp', inside: 'away-C', tieA: 0.6, tieB: 0.2, lastWon: 'away-C', nextDrawTick: 100 }];
   const battle = startContest(h.st, h.ds, h.rng, boardBattleContest, ['home-C', 'away-C'], h.events);
   h.st.tick++;
   engagementTick(h.st, h.ds, h.rng, h.events);
@@ -195,6 +207,49 @@ describe('engagements: battling for position (Task 10)', () => {
 });
 
 
+/**
+ * Home C (the carrier when `carrier`) and away C standing in body contact at centre ice, each leaning toward 5 m beyond
+ * the other, stepped for `seconds` (no brain: their targets stay).
+ */
+function leanAtCentre(carrier: boolean, seconds: number, mark = false): Harness {
+  const h = harness(['home-C', 'away-C'], {}, carrier ? { carrier: 'home', carrierSlot: 'C', puckX: 0, puckY: 3 } : { puckX: -20, puckY: -10 });
+  place2(h.st, 'home-C', 0, 3, 0); place2(h.st, 'away-C', 0.76, 3, Math.PI);
+  if (carrier) h.st.puck.pos = { x: 0.4, y: 3.3 };
+  sk(h, 'home-C').target = { x: 5.76, y: 3 }; sk(h, 'away-C').target = { x: -5, y: 3 };
+  if (mark) h.st.plans[h.st.skaters.findIndex((k) => k.id === 'away-C')]!.markId = 'home-C';
+  for (let i = 0; i < Math.round(seconds / DT); i++) { step(h); sk(h, 'home-C').target = { x: 5.76, y: 3 }; sk(h, 'away-C').target = { x: -5, y: 3 }; }
+  return h;
+}
+const kinds = (s: Harness['st']): string[] => s.engagements.map((e) => e.kind);
+
+describe('engagements: only box-outs and tie-ups start (Task 7: no ride, no lean)', () => {
+  it('a carrier and the man on him are a contact, not an engagement', () => {
+    const st = leanAtCentre(true, 1).st; expect(st.engagements.length).toBe(0); expect(st.contacts.length).toBe(1);
+  });
+  it('two men off the puck away from a net with neither marking the other are a contact', () => {
+    const st = leanAtCentre(false, 1).st; expect(st.engagements.length).toBe(0); expect(st.contacts.length).toBe(1);
+  });
+  it('a defender on the man he marks still ties him up, and near a net still boxes him out', () => {
+    // (Read before the first draw, 0.4 s in: each leans toward 5 m beyond the other, so a draw may let one get loose.)
+    const st = leanAtCentre(false, 0.2, true).st; const net = pairInContact(even, even).state;
+    expect(kinds(st)).toEqual(['tieUp']); expect(kinds(net)).toEqual(['boxOut']);
+  });
+  it('a boxed-out man who gets the puck is released', () => {
+    const { state } = pairInContact(even, even); expect(kinds(state)).toEqual(['boxOut']);
+    const ds = new Map([...gameSetup(1).home.players, ...gameSetup(1).away.players].map((p) => [p.id, p] as [string, PlayerDef]));
+    state.carrierId = 'home-C'; state.possession = 'home'; state.tick++;
+    const out: GameEvent[] = [];
+    engagementTick(state, ds, createRng(1), out);
+    const ended = out.filter((e): e is GameEventOf<'engagement'> => e.type === 'engagement');
+    expect(ended[0]!.detail.result).toBe('released'); expect(state.engagements.length).toBe(0);
+  });
+  it('a pass to a carrier-to-be under a full push is caught as rarely as by a man tied up 1.0 (loadOf)', () => {
+    const st = leanAtCentre(false, 0.5).st;
+    expect(loadOf(st, 'home-C')).toBeGreaterThan(0.9); expect(tieOf(st, 'home-C')).toBe(0);
+    expect(receiveChance(def({}), 10, false, 0, loadOf(st, 'home-C'))).toBeCloseTo(receiveChance(def({}), 10, false, 0, 1), 2);
+  });
+});
+
 describe('a tied-up man\'s reach (Task 10 review, Important 2; Task 11 close-out ruling 7)', () => {
   it('a tied-up receiver reaches as far for his pass as a free one (his catch is cut by the reception chance only); for a loose puck his reach is cut', async () => {
     const { pickupReachOf } = await import('../src/engage-state');
@@ -205,7 +260,7 @@ describe('a tied-up man\'s reach (Task 10 review, Important 2; Task 11 close-out
     const [a, b] = st.skaters.filter((k) => k.onIce).map((k) => k.id) as [string, string];
     const full = TUNING.blade.pickupReach;
     expect(pickupReachOf(st, a, true)).toBe(full); expect(pickupReachOf(st, a, false)).toBe(full);
-    st.engagements = [{ a, b, sinceTick: 0, kind: 'lean', inside: null, tieA: 1, tieB: 0 }] as Engagement[];
+    st.engagements = [{ a, b, sinceTick: 0, kind: 'tieUp', inside: null, tieA: 1, tieB: 0 }] as Engagement[];
     // Receiving a pass: the full reach, and his catch is the reception chance cut by his tie.
     expect(pickupReachOf(st, a, true)).toBe(full);
     const d = s.home.players[0]!;

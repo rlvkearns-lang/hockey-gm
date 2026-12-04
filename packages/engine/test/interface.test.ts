@@ -67,7 +67,7 @@ describe('the interface a viewer builds on', () => {
     st.contacts.push({
       a, b, driver: null, check: false, n: { x: 1, y: 0 }, point: { x: 0, y: 0 }, closing: 1, impulse: 1, boards: 5, margin: 0,
       landA: land, landB: land, amountsA: am, amountsB: am, fellA: false, fellB: false, puckLoose: false,
-      sinceTick: st.tick, lastTick: st.tick, u: 0.5, p: 0.5, push: 0,
+      sinceTick: st.tick, lastTick: st.tick, u: 0.5, p: 0.5, push: 0, pushA: 0, pushB: 0,
     });
     st.bodies[0]!.spin = 1.2; st.bodies[0]!.jolt = { x: 0.5, y: -0.2 }; st.bodies[0]!.grip = 0.3;
     while (g.state.phase === 'live') g.step();

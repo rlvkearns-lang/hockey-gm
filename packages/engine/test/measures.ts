@@ -238,6 +238,15 @@ const OUT_FRONT = { rxMin: 15.13, rxMax: 26.13, y: 6 };
 const WRAP_TICKS = ticksOf(1.5);
 const CONTACT_SLACK = 0.25;
 const CONTACT_TICKS = 10;
+/** Task 7: two opponents in a contact touching this tick that began CONTACT_TICKS ticks ago or more (a sustained contact). */
+function sustainedContact(st: GameState): boolean {
+  for (const k of st.contacts) {
+    if (k.lastTick !== st.tick || st.tick - k.sinceTick + 1 < CONTACT_TICKS) continue;
+    const a = st.skaters.find((s) => s.id === k.a), b = st.skaters.find((s) => s.id === k.b);
+    if (a !== undefined && b !== undefined && a.side !== b.side) return true;
+  }
+  return false;
+}
 /**
  * The puck's teleport check (Task 9, Review Focus 4): on a live tick after a live tick, it moves no further than its speed
  * allows (the largest of its speed before and after the tick, a release's that tick, and the carrier's, times DT) plus
@@ -708,7 +717,9 @@ export function createObserver(setup: GameSetup): Observer {
         if (freeRun === CONTACT_TICKS) {
           // Task 10 close-out ruling 5: a man already engaged with someone else, or in a staged contest, cannot take this
           // engagement: such a contact is left out.
-          const withEach = st.engagements.some((e) => (e.a === a.id && e.b === b.id) || (e.a === b.id && e.b === a.id));
+          // (Task 7: engaged with each other, or in a recorded contact touching now.)
+          const withEach = st.engagements.some((e) => (e.a === a.id && e.b === b.id) || (e.a === b.id && e.b === a.id))
+            || st.contacts.some((k) => k.lastTick === st.tick && ((k.a === a.id && k.b === b.id) || (k.a === b.id && k.b === a.id)));
           const taken = !withEach && (a.contestId !== null || b.contestId !== null || st.engagements.some((e) => e.a === a.id || e.b === a.id || e.a === b.id || e.b === b.id));
           if (!taken) { c.contactOver03Free++; if (withEach) c.contactOver03Engaged++; }
         }
@@ -1074,7 +1085,9 @@ export function createObserver(setup: GameSetup): Observer {
       if (st.phase === 'faceoffSetup') setupTicks++;
       else { if (prevPhase === 'faceoffSetup' && st.phase === 'live' && setupTicks * DT >= FACEOFF_MAX_SECONDS - 1e-6) c.faceoffCapped++; setupTicks = 0; }
       prevPhase = st.phase;
-      if (st.phase === 'live') { c.liveTicks++; if (st.engagements.length > 0) c.engagedTicks++; }
+      // (Task 7: a tick counts as engaged with an engagement, or with a contact between opponents touching for
+      // CONTACT_TICKS ticks or more: a sustained contact.)
+      if (st.phase === 'live') { c.liveTicks++; if (st.engagements.length > 0 || sustainedContact(st)) c.engagedTicks++; }
       // Task 14: the longest stretch of live play without a whistle, and how many stretches ran over four minutes.
       if (st.phase === 'live') { liveRun++; if (liveRun > c.longestLiveTicks) c.longestLiveTicks = liveRun; if (liveRun === LONG_LIVE_TICKS) c.liveOver240++; } else liveRun = 0;
       engagementCount(st, events);

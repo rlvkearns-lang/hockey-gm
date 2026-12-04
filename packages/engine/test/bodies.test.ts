@@ -5,6 +5,9 @@ import { DT } from '../src/constants';
 import { resolveNets } from '../src/rink';
 import { movementOf, stepSkater } from '../src/skating';
 import { at, def, mv, stateWith } from './helpers';
+import type { ContactCtx } from '../src/contact';
+import { createRng } from '../src/rng';
+import type { GameState } from '../src/types';
 
 describe('bodies', () => {
   it('bodies do not overlap and the lighter one gives more', () => {
@@ -80,5 +83,28 @@ describe('bodies', () => {
     }
     expect(ticks).toBeGreaterThan(900);
     expect(held).toBe(ticks);
+  });
+  it('a pair touching since last tick is sustained (each pushes, Task 7), unless it is engaged: then the hold stands and nobody pushes', () => {
+    const run = (engaged: boolean): GameState['contacts'][number] => {
+      const st = stateWith({ carrier: null, puckX: -20 });
+      for (const s of st.skaters) { s.onIce = false; s.pos = { x: -20, y: 20 }; }
+      const ia = st.skaters.findIndex((s) => s.id === 'home-C'), ib = st.skaters.findIndex((s) => s.id === 'away-C');
+      const a = st.skaters[ia]!, b = st.skaters[ib]!; a.onIce = true; b.onIce = true;
+      const m = mv(85);
+      a.pos = { x: 0, y: 0 }; b.pos = { x: 2 * m.radius - 0.02, y: 0 }; b.facing = Math.PI;
+      a.target = { x: 5, y: 0 }; b.target = { x: -5, y: 0 };
+      const defs = new Map([[a.id, { ...def({}), id: a.id }], [b.id, { ...def({}), id: b.id }]]);
+      const ctx: ContactCtx = { state: st, defs, rng: createRng(1), out: [], index: [ia, ib] };
+      const pairs = engaged ? [{ i: 0, j: 1, tieI: 0.5, tieJ: 0.5 }] : undefined;
+      for (let t = 0; t < 5; t++) {
+        st.tick++;
+        for (const [k, s] of [[ia, a], [ib, b]] as const) stepSkater(s, m, DT, undefined, st.bodies[k]);
+        resolveBodies([a, b], () => m, [m, m], pairs, pairs?.length ?? 0, ctx);
+      }
+      return st.contacts[0]!;
+    };
+    const free = run(false), held = run(true);
+    expect(free.pushA).toBeGreaterThan(0); expect(free.pushB).toBeGreaterThan(0);
+    expect(held.pushA).toBe(0); expect(held.pushB).toBe(0); expect(held.lastTick).toBe(free.lastTick);
   });
 });

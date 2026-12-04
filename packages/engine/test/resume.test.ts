@@ -58,6 +58,8 @@ describe('resuming a game from a snapshot', () => {
     ['while a man is down', (s) => s.skaters.some((k) => k.downT > 0), 0],
     ['while a man is staggered (on his feet, short of balance)', (s) => s.bodies.some((b, i) => s.skaters[i]!.onIce && b.legs === 'stumble' && b.bal > 0.1), 0],
     ['mid-contact', (s) => s.contacts.some((c) => c.lastTick === s.tick), 0],
+    // Task 7: mid sustained contact, one man out-pushed (his balance not coming back) for over 10 ticks.
+    ['mid sustained contact, a man out-pushed', (s) => s.contacts.some((c) => c.lastTick === s.tick && c.push !== 0 && s.tick - c.sinceTick > 10), 0],
     // Task 6: a carrier whose grip a contact has cut, and a puck just stripped in contact (its takeaway watch open).
     ['with a grip half drained', (s) => s.carrierId !== null && s.bodies[s.skaters.findIndex((k) => k.id === s.carrierId)]!.grip < 0.6, 0],
     ['with a puck just stripped in contact', (s) => s.strip !== null && s.carrierId === null, 0],
@@ -103,6 +105,16 @@ describe('resuming a game from a snapshot', () => {
     expect(r.state.checks).toEqual([]);
     expect(r.state.strip).toBeNull();
   });
+  it('a snapshot whose contacts have no pushes (from before Task 7) restores them as 0', () => {
+    const g = createGame(gameSetup(1));
+    let k = 0;
+    while (!g.state.contacts.some((c) => c.lastTick === g.state.tick) && k++ < 20_000) g.step();
+    const snap = snapshot(g);
+    expect(snap.state.contacts.length).toBeGreaterThan(0);
+    for (const c of snap.state.contacts) { delete (c as Partial<Contact>).pushA; delete (c as Partial<Contact>).pushB; }
+    const r = restoreGame(gameSetup(1), snap.state, snap.events);
+    for (const c of r.state.contacts) { expect(c.pushA).toBe(0); expect(c.pushB).toBe(0); }
+  });
   it('a snapshot whose bodies do not match its skaters is rejected', () => {
     const g = createGame(gameSetup(1));
     for (let i = 0; i < 600; i++) g.step();
@@ -122,7 +134,7 @@ describe('resuming a game from a snapshot', () => {
     const c: Contact = {
       a: st.skaters[0]!.id, b: st.skaters[6]!.id, driver: null, check: false, n: { x: -0, y: -0 }, point: { x: -0, y: -0 },
       closing: -0, impulse: -0, boards: -0, margin: -0, landA: land(), landB: land(), amountsA: am(), amountsB: am(),
-      fellA: false, fellB: false, puckLoose: false, sinceTick: st.tick, lastTick: st.tick, u: 0.5, p: 0.5, push: -0,
+      fellA: false, fellB: false, puckLoose: false, sinceTick: st.tick, lastTick: st.tick, u: 0.5, p: 0.5, push: -0, pushA: -0, pushB: -0,
     };
     st.contacts.push(c);
     g.step();

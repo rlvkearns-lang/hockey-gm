@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { resolveBodies } from '../src/bodies';
-import { braceOf, contactChance, gripScale, regather, landingOf, normalQuantile, pruneContacts, rawContact, shareOf, type ContactCtx, type RawContact } from '../src/contact';
+import { shieldOf, braceOf, contactChance, contactLoad, gripScale, regather, landingOf, normalQuantile, outPushed, pruneContacts, rawContact, shareOf, type ContactCtx, type RawContact } from '../src/contact';
 import { createRng, type Rng } from '../src/rng';
-import { movementOf, type Movement } from '../src/skating';
+import { movementOf, stepSkater, type Movement } from '../src/skating';
 import { TUNING } from '../src/tuning';
 import { DT } from '../src/constants';
 import type { BodyState, GameEvent, GameState, PlayerDef, SkaterState } from '../src/types';
@@ -522,4 +522,126 @@ describe('the puck in contact: shielding and a checker seen (Task 6 fix round 1)
     expect(n).toBeGreaterThan(30);
     expect(shielded / n).toBeGreaterThan(0.7);
   }, 60_000);
+});
+
+// ---- Task 7: staying in contact (push, rolling off, the grip running down) ----
+
+type Lean = Pair & {
+  /** Steps game movement (prune, stepSkater with his body, resolveBodies with the contact context, regather) for `seconds`. */
+  run(seconds: number): void;
+  ib: number;
+};
+type LeanOpts = {
+  seed?: number; carrier?: 'a' | 'b'; stickSide?: boolean; balB?: number;
+  /** Held as an engaged pair with these ties (the old ride's hold) instead of sustained. */
+  hold?: number;
+};
+/**
+ * `a` and `b` in contact at rest (b at x 0.5, a touching him on his -x side), each with his target 5 m beyond the other,
+ * stepped for `seconds`. With `carrier` that man has the puck (grip full). `stickSide`: the man comes at his blade's side of
+ * his body; since Task 6 fix round 2 the shield's blade geometry is what that means (contact.ts shieldOf), and facing the
+ * man he leans on, his blade is in front of him toward him (shield about 0.87; a man behind him or on his far side is
+ * shielded), which is how the two stand here; the flag only documents it (see the grip test, which checks the shield).
+ */
+function leaning(defA: PlayerDef, defB: PlayerDef, seconds: number, o: LeanOpts = {}): Lean {
+  const p = pair(defA, defB, 0, 0, Math.PI, o.seed ?? 1);
+  const r = p.ma.radius + p.mb.radius;
+  p.a.pos = { x: 0.5 - r, y: 0 }; p.b.pos = { x: 0.5, y: 0 };
+  p.a.target = { x: 5.5, y: 0 }; p.b.target = { x: 0.5 - r - 5, y: 0 };
+  if (o.balB !== undefined) p.st.bodies[p.ib]!.bal = o.balB;
+  if (o.carrier !== undefined) {
+    const c = o.carrier === 'a' ? p.a : p.b;
+    p.st.carrierId = c.id; p.st.possession = c.side; p.st.lastTouch = { id: c.id, side: c.side };
+    p.st.touches = { side: c.side, ids: [c.id], ticks: [p.st.tick - Math.round(3 / DT)] };
+    p.st.puck.pos = { x: c.pos.x, y: c.pos.y + 0.5 };
+  }
+  const engaged = o.hold === undefined ? undefined : [{ i: 0, j: 1, tieI: o.hold, tieJ: o.hold }];
+  const run = (secs: number): void => {
+    for (let k = 0; k < Math.round(secs / DT); k++) {
+      p.st.tick++;
+      pruneContacts(p.st);
+      const ha = outPushed(p.st, p.a.id), hb = outPushed(p.st, p.b.id);
+      stepSkater(p.a, p.ma, DT, undefined, p.st.bodies[p.ia], ha);
+      stepSkater(p.b, p.mb, DT, undefined, p.st.bodies[p.ib], hb);
+      resolveBodies([p.a, p.b], (id) => (id === p.a.id ? p.ma : p.mb), [p.ma, p.mb], engaged, engaged?.length ?? 0, p.ctx);
+      regather(p.st, p.ctx.defs);
+    }
+  };
+  run(seconds);
+  return Object.assign(p, { run });
+}
+const leaningOnCarrier = (defA: PlayerDef, defB: PlayerDef, seconds: number, o: LeanOpts = {}): Lean => leaning(defA, defB, seconds, { carrier: 'b', ...o });
+/** Both men's targets turned away from each other: they part. Stepped for `seconds`. */
+function free(p: Lean, seconds: number): void {
+  p.a.target = { x: p.a.pos.x - 10, y: 0 }; p.b.target = { x: p.b.pos.x + 10, y: 0 };
+  p.run(seconds);
+}
+/** How far `small`'s man is driven back in 1 s by `big` with his balance at `bal` at the start. */
+const driven = (bal: number): number => leaning(big, small, 1, { balB: bal }).b.pos.x - 0.5;
+/** The first seed (from 1) whose first draw is within 0.01 of `u`. */
+function seedFor(u: number): number {
+  for (let s = 1; s < 100000; s++) if (Math.abs(createRng(s).next() - u) < 0.01) return s;
+  throw new Error('no seed');
+}
+/** Grip lost in 1 s by a carrier (`a`, first in state.skaters) leaned on, on his stick side, by an even man, the contact's draw at about `u` (u under p favours a). */
+const drainAt = (u: number): number => { const p = leaning(even, even, 1, { carrier: 'a', stickSide: true, seed: seedFor(u) }); expect(Math.abs(p.st.contacts[0]!.u - u)).toBeLessThan(0.01); return 1 - p.st.bodies[p.ia]!.grip; };
+
+/** A carrier (b) at rest leaned on by a checker; he steers across the line of contact (+y): is he 1.5 m past him within 1.5 s? */
+function rolledOff(seed: number, hold?: number): boolean {
+  const p = leaningOnCarrier(even, even, 0.2, { seed, hold });
+  p.b.target = { x: p.b.pos.x, y: 20 };
+  for (let k = 0; k < Math.round(1.5 / DT / 5); k++) { p.run(5 * DT); if (p.b.pos.y - p.a.pos.y > 1.5) return true; }
+  return false;
+}
+/** A carrier (b) at 7 m/s along +x run into from the side (his left) at 3 m/s by a man leaning on toward 5 m beyond him: over 1 s, does his speed stay over 4.5 m/s? */
+function keptGoing(seed: number): boolean {
+  const p = pairWithPuck(even, even, 0, 7, 0, seed, 'b');
+  const r = p.ma.radius + p.mb.radius;
+  p.b.pos = { x: 0, y: 0 }; p.b.facing = 0; p.b.target = { x: 40, y: 0 };
+  p.a.pos = { x: 0, y: -r + 0.02 }; p.a.vel = { x: 0, y: 3 }; p.a.facing = Math.PI / 2; p.a.target = { x: 0, y: 5 };
+  const l = Object.assign(p, { run: (_: number) => undefined }) as unknown as Lean;
+  let min = Infinity;
+  for (let k = 0; k < Math.round(1 / DT); k++) {
+    p.st.tick++; pruneContacts(p.st);
+    stepSkater(p.a, p.ma, DT, undefined, p.st.bodies[p.ia], outPushed(p.st, p.a.id));
+    stepSkater(p.b, p.mb, DT, undefined, p.st.bodies[p.ib], outPushed(p.st, p.b.id));
+    resolveBodies([p.a, p.b], (id) => (id === p.a.id ? p.ma : p.mb), [p.ma, p.mb], undefined, 0, p.ctx);
+    p.a.target = { x: p.b.pos.x, y: p.b.pos.y + 5 };
+    min = Math.min(min, Math.hypot(p.b.vel.x, p.b.vel.y));
+  }
+  void l;
+  return min > 4.5;
+}
+
+describe('staying in contact: push, rolling off, the grip running down (contact and flow, Task 7)', () => {
+  it('the stronger man drives the other back: after 1 s the pair has moved over 0.3 m his way, and the man out-pushed has lost balance', () => {
+    const p = leaning(big, small, 1); expect(p.b.pos.x - 0.5).toBeGreaterThan(0.3); expect(p.st.bodies[p.ib]!.bal).toBeLessThan(0.95); expect(p.st.contacts[0]!.push).toBeGreaterThan(0);
+  });
+  it('even men hold each other: under 0.15 m either way in 1 s', () => { const p = leaning(even, even, 1); expect(Math.abs(p.b.pos.x - 0.5)).toBeLessThan(0.15); });
+  it('an off-balance man cannot push: at balance 0.2 the same man is driven back over twice as far', () => { expect(driven(0.2)).toBeGreaterThan(driven(1) * 2); });
+  it('no draws while they stay together', () => { const p = leaning(even, even, 0.1); const n0 = draws(p); p.run(2); expect(draws(p)).toBe(n0); });
+  it('he can roll off: a carrier steering across the line of contact is past the checker (1.5 m beyond him) within 1.5 s in over half of 200 seeds; with the old hold he never was', () => {
+    expect(share(seeds(200), (s) => rolledOff(s))).toBeGreaterThan(0.5);
+    expect(share(seeds(20), (s) => rolledOff(s, 1))).toBe(0);
+  });
+  it('a carrier skating at 7 m/s who is run into from the side at 3 m/s keeps going: his speed stays over 4.5 m/s in over 60% of 300 seeds', () => { expect(share(seeds(300), keptGoing)).toBeGreaterThan(0.6); });
+  it('the grip runs down under a push and comes back when he is free: 1 s of a full push on his stick side costs 0.4 to 0.9; 1 s free gives it back', () => {
+    expect(shieldOf(leaningOnCarrier(even, even, 0).b, even, -1, 0)).toBeGreaterThan(0.8);
+    // (Read at a neutral draw, u about p: how the draw moves it is the test after next. At seed 1's draw, u 0.09, it reads 0.87.)
+    const p = leaningOnCarrier(even, even, 1, { stickSide: true, seed: seedFor(0.5) }); expect(p.st.contacts[0]!.p).toBeCloseTo(0.5, 6);
+    const g = p.st.bodies[p.ib]!.grip; expect(1 - g).toBeGreaterThan(0.4); expect(1 - g).toBeLessThan(0.9); free(p, 1); expect(p.st.bodies[p.ib]!.grip).toBe(1);
+  });
+  it('a carrier leaned on long enough loses it: a weak-handed man under a strong man\'s push on his stick side for 3 s has lost the puck in over 90% of seeds, and it is a `contact` turnover', () => {
+    const strong = def({ strength: 90, compete: 80 }), weak = def({ puckHandling: 30 });
+    const lost = seeds(100).map((s) => leaningOnCarrier(strong, weak, 3, { stickSide: true, seed: s }));
+    expect(share(lost.map((_, i) => i), (i) => lost[i]!.st.carrierId === null)).toBeGreaterThan(0.9);
+    for (const p of lost) if (p.st.carrierId === null) expect(turnovers(p)[0]).toMatchObject({ playerId: p.a.id, otherId: p.b.id, detail: { how: 'contact' } });
+  });
+  it('how fast the grip runs down follows the contact\'s one draw: the favoured carrier loses it slower', () => { expect(drainAt(0.1)).toBeLessThan(drainAt(0.9)); });
+  it('contactLoad: 0..1, the largest push against him over push.ref; none for a man in no contact', () => {
+    const p = leaning(even, even, 0.5);
+    expect(contactLoad(p.st, p.b.id)).toBeCloseTo(Math.min(1, p.st.contacts[0]!.pushA / TUNING.contact.push.ref), 12);
+    expect(contactLoad(p.st, p.b.id)).toBeGreaterThan(0.9); expect(contactLoad(p.st, 'nobody')).toBe(0);
+    free(p, 1); expect(contactLoad(p.st, p.b.id)).toBe(0);
+  });
 });
