@@ -158,3 +158,19 @@ Proposed shape **[my call]**:
 - Coach's challenge: for offside on a goal and goalie interference on a goal, as in the NHL (a failed challenge is a minor penalty for delay of game). The engine already knows the truth: whether the entry before the goal was really offside (a missed offside can now happen, within a small margin at the line) and whether a skater impeded the goalie. The coach challenges by his own judgement of how clear it was and how much the goal matters; under manual control the GM gets a short prompt with the replay. Video review of whether the puck crossed the line, high sticks and kicked-in goals is automatic.
 - Goalie management: workload (a starter tires over a heavy schedule and back-to-backs), form streaks, the coach's choice of starter by form, opponent and rest, and pulling a goalie having a bad night; the GM's three levels apply.
 - All of this belongs to engine round 2 Part B (penalties) except goalie workload over a schedule, which needs the league stage.
+
+## After watching the round-2 engine in 3D (owner, 2026-12-04)
+
+The owner's words: "I think the players get into stick or puck battles a little too often with the player with the puck. the game comes to a standstill when they get into that animation. It should flow more freely, more physics. more body parts staggering in to each other, with not a engine that runs 'he was hit like x he needs hit animation 3 for that'. but a more physics based, one. something like if a player runs into the shoulder of a stronger player they might spin and loose the puck or get winded or whatever. there is a bit of cherry picking too."
+
+- Too many battles on the puck carrier, and play stops while they run. Matches the numbers: about 420 battles a game (230 in open ice), 1,640 engagements, takeaways at twice the NHL's.
+- Contact should be physical and continuous, not a pick from a short list of outcomes (bump / stagger / knockdown) with a matching animation. What happens should follow from who ran into whom, how fast, where on the body, and how strong and balanced each is: a spin, a stumble, the puck coming loose, being winded.
+- Cherry picking: players hanging up the ice instead of coming back.
+
+Proposed shape **[my call, not yet agreed]**:
+
+- Contact becomes one continuous model in the engine: each body has mass, velocity, a facing and a balance reserve; a collision is resolved from closing speed, angle, where it lands (shoulder, chest, hip, back, stick), and each man's strength and balance, and produces amounts (how far each is knocked off line, how much he turns, how much balance he loses, whether the puck stays on his blade, wind lost) rather than a named outcome. A fall is balance reaching zero. Still deterministic, still parity-clamped.
+- A carrier in contact keeps playing: he can skate through a check, spin off it, or lose the puck off his blade; nobody stops to "have a battle" in open ice. The seated battle stays only where hockey has it (pinned on the boards, a scrum in front of the net), and is shorter.
+- The viewer draws bodies from those amounts (lean, twist, stumble steps, arms out for balance) instead of choosing an animation, so no two hits look the same.
+- Cherry picking: measure forwards staying beyond the other team's defence while their own team defends; forwards get a backcheck job with a man to pick up.
+- Order **[my call]**: this goes before penalties and special teams, because it is what the owner sees first when he watches.
