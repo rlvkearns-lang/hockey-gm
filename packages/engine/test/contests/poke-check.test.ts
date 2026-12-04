@@ -4,8 +4,33 @@ import { beatenChance, pokeAttemptChance, pokeCheckContest } from '../../src/con
 import { createRng } from '../../src/rng';
 import { defs, place, skater, stateWith } from '../helpers';
 import { def, pokeOutcomes, pokeOutOfReach, pokeReleased, runPoke, share, startPoke, stepsUntilDone } from '../helpers';
-import { startContest } from '../../src/contests/core';
+import { contestTick, startContest } from '../../src/contests/core';
 import { duel, duelStep } from '../helpers';
+import { bladePos } from '../../src/blade';
+import { inNetFrame, RINK } from '../../src/rink';
+import type { GameEvent } from '../../src/types';
+
+/**
+ * Task 11 (carried no-teleport defect): a poke check by away C (shoots L) at `checker`, facing `facing`, on the still
+ * home C carrying the puck at `puck`, its stick out long enough to poke (0.2 s): the result of the one tick it is
+ * decided on (seed `seed`), and where his blade was then.
+ */
+function pokeDecided(seed: number, checker: { x: number; y: number }, facing: number, puck: { x: number; y: number }, carrier: { x: number; y: number }): { result: string | null; blade: { x: number; y: number } } {
+  const h = duel(def(), def(), 1.5, 0, 70_000 + seed);
+  const st = h.st;
+  const cr = st.skaters.find((k) => k.id === 'home-C')!, ck = st.skaters.find((k) => k.id === 'away-C')!;
+  cr.pos = { ...carrier }; cr.target = { ...carrier }; cr.vel = { x: 0, y: 0 }; cr.facing = Math.atan2(puck.y - carrier.y, puck.x - carrier.x);
+  ck.pos = { ...checker }; ck.target = { ...checker }; ck.vel = { x: 0, y: 0 }; ck.facing = facing;
+  st.puck.pos = { ...puck }; st.puck.vel = { x: 0, y: 0 };
+  const c = startContest(st, h.ds, h.rng, pokeCheckContest, ['away-C', 'home-C'], h.events);
+  c.stageT = 0.2;
+  const blade = bladePos(ck.pos, ck.facing, 'L', { x: 0, y: 0 });
+  st.tick++;
+  const out: GameEvent[] = [];
+  contestTick(st, h.ds, h.rng, DT, out);
+  const end = out.find((e) => e.type === 'contestEnd');
+  return { result: end?.type === 'contestEnd' ? end.detail.result : null, blade };
+}
 
 /**
  * A poke check (seed `seed`) by away C standing 0.4 to 1.6 m in front of the puck (on the still home C carrier's stick at
@@ -71,6 +96,36 @@ describe('poke checks', () => {
       expect(p.checkerToPuck).toBeGreaterThanOrEqual(0.9); expect(p.checkerToPuck).toBeLessThanOrEqual(1.9 + 1e-9);
     }
     expect(poked).toBeGreaterThan(150);
+  });
+  // Task 11 (carried from Task 10: seed 7, a take moved the puck 1.399 m). A take is judged on where the puck has to go:
+  // round a net frame between it and his blade (as a carried puck goes, rink.ts carryStep), not through it.
+  it('a take never hands the puck through a net frame: with his blade over the frame it is raked loose instead', () => {
+    const g = RINK.goalLineX;
+    let won = 0, takes = 0;
+    for (let seed = 1; seed <= 300; seed++) {
+      const r = pokeDecided(seed, { x: g + 0.42, y: 1.36 }, -1.97, { x: g - 0.27, y: -0.39 }, { x: g - 1.19, y: -0.04 });
+      // His blade is over the frame, under 1.2 m from the puck in a straight line.
+      expect(inNetFrame(r.blade, 0)).toBe(true); expect(Math.hypot(r.blade.x - (g - 0.27), r.blade.y + 0.39)).toBeLessThan(1.1);
+      if (r.result === 'take' || r.result === 'loose') won++;
+      if (r.result === 'take') takes++;
+    }
+    expect(won).toBeGreaterThan(20); expect(takes).toBe(0);
+  });
+  // Task 11: the puck reaches his blade at the end of the tick, after he has moved and turned (game.ts carryPuck after the
+  // skaters move): from 1.1 m his blade may swing past the 1.2 m a hand-over may move it. Close in, takes go on.
+  it('a take is judged on his blade at the end of the tick: from 1.1 m the puck is raked loose, from 0.5 m he takes it about half the time', () => {
+    let far = 0, farTakes = 0, near = 0, nearTakes = 0;
+    for (let seed = 1; seed <= 300; seed++) {
+      const a = pokeDecided(seed, { x: 1.6, y: 0 }, 1.98, { x: 0, y: 0 }, { x: -0.6, y: 0 });
+      expect(Math.hypot(a.blade.x, a.blade.y)).toBeCloseTo(1.1, 2);
+      if (a.result === 'take' || a.result === 'loose') far++;
+      if (a.result === 'take') farTakes++;
+      const b = pokeDecided(seed, { x: 1.2, y: 0 }, Math.PI, { x: 0, y: 0 }, { x: -0.6, y: 0 });
+      if (b.result === 'take' || b.result === 'loose') near++;
+      if (b.result === 'take') nearTakes++;
+    }
+    expect(far).toBeGreaterThan(20); expect(farTakes).toBe(0);
+    expect(near).toBeGreaterThan(20); expect(nearTakes / near).toBeGreaterThan(0.35); expect(nearTakes / near).toBeLessThan(0.65);
   });
   it('a poke check takes time and is visible in state', () => { const c = startPoke(); expect(c.stage).toBe('reach'); expect(stepsUntilDone(c)).toBeGreaterThanOrEqual(Math.floor(0.25 / DT)); });
   it('releasing the puck before the stick gets there ends it with no result', () => {

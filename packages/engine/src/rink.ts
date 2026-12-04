@@ -189,6 +189,30 @@ export function routeAroundNets(from: Vec2, to: Vec2, margin: number, round: num
 const frameProbe: Vec2 = { x: 0, y: 0 };
 /** How far out from a net frame's corner (m, beyond the puck's radius) a carried puck goes round it (carryStep). */
 const CARRY_ROUND = 0.05;
+
+const legFrom: Vec2 = { x: 0, y: 0 };
+const legTo: Vec2 = { x: 0, y: 0 };
+/**
+ * How far a carried puck at `from` travels to a blade at `to` (on the carrier's side of a frame, as game.ts carryPuck
+ * puts it): the way carryStep takes it, round a net frame between them (routeAroundNets, corner by corner), not through
+ * it. Task 11: a poke check's take is judged on this (contests/poke-check.ts). `first`, when given, is written with the
+ * first point the puck makes for (`to` itself with no frame in the way).
+ */
+export function carryRouteLength(from: Vec2, to: Vec2, r: number, first?: Vec2): number {
+  legFrom.x = from.x;
+  legFrom.y = from.y;
+  let len = 0;
+  // A frame has four corners: at most two are rounded on the way, so a few legs always arrive.
+  for (let k = 0; k < 4; k++) {
+    routeAroundNets(legFrom, to, r, CARRY_ROUND, legTo);
+    if (k === 0 && first !== undefined) { first.x = legTo.x; first.y = legTo.y; }
+    len += hypot2(legTo.x - legFrom.x, legTo.y - legFrom.y);
+    if (legTo.x === to.x && legTo.y === to.y) return len;
+    legFrom.x = legTo.x;
+    legFrom.y = legTo.y;
+  }
+  return len + hypot2(to.x - legFrom.x, to.y - legFrom.y);
+}
 /**
  * Where a carried puck at `from` (outside the net frames grown by `r`, its radius) goes this tick following its blade at
  * `to` (game.ts carryPuck: the blade already on the carrier's side of a frame): toward it, at most `step` m (the puck
