@@ -92,6 +92,7 @@ export function saveOutcome(state: GameState, goalieSide: Side, f: SaveFacts, cr
   pk.vz = 0;
   if (kind === 'held') {
     g.pose = 'cover';
+    g.poseSince = state.tick;
     g.poseT = COVER_SECONDS;
     pk.vel.x = 0;
     pk.vel.y = 0;

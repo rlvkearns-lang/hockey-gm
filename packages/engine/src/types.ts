@@ -216,7 +216,53 @@ export type Phase = 'faceoffSetup' | 'live' | 'stopped' | 'intermission' | 'fina
 export type GoaliePose = 'stance' | 'butterfly' | 'glove' | 'blocker' | 'pad' | 'cover';
 
 /** `vel` is his movement this tick (m/s); `pose` shows a save (or a cover) for `poseT` more seconds, then `stance`. */
-export type GoalieState = { id: string; pos: Vec2; vel: Vec2; facing: number; pose: GoaliePose; poseT: number };
+export type GoalieState = {
+  id: string; pos: Vec2; vel: Vec2; facing: number; pose: GoaliePose; poseT: number;
+  /** The tick his pose last changed. */
+  poseSince?: number;
+};
+
+/** What his legs are doing this tick (skating.ts): for a viewer's gait. */
+export type LegState = 'push' | 'glide' | 'brake' | 'stumble' | 'down';
+/** A skater's body between and in contacts. `state.bodies[i]` belongs to `state.skaters[i]`. */
+export type BodyState = {
+  /** Balance reserve: 1 set and square, 0 falling (it can go to TUNING.body.balFloor while he is down). */
+  bal: number;
+  /** Turning he did not choose (rad/s, + counter-clockwise). */
+  spin: number;
+  /** Breath, 0 to 1. */
+  wind: number;
+  /** The last knock: the velocity change his last contact gave him (m/s), fading. */
+  jolt: Vec2;
+  /** His hold on the puck while he carries it, 0 to 1; 1 when he picks it up. */
+  grip: number;
+  legs: LegState;
+};
+/** Where a contact landed on a man: weights in 0..1 from the angle between his facing and the direction to the other. */
+export type Landing = { front: number; side: number; back: number; /** On the side his stick blade is on. */ stickSide: boolean };
+/** What a contact did to one man, after the draw: velocity change (m/s), spin gained (rad/s), balance, wind and grip lost. */
+export type ContactAmounts = { dvx: number; dvy: number; turn: number; bal: number; wind: number; grip: number };
+/** A contact as an event carries it and a viewer draws it. `a` comes first in `state.skaters`; `n` is the unit vector from a to b. */
+export type ContactRecord = {
+  a: string; b: string;
+  /** Who drove into whom (the man bringing TUNING.contact.driverShare of the closing speed or more), or null. */
+  driver: string | null;
+  /** The driver was finishing a check (state.checks). */
+  check: boolean;
+  n: Vec2; point: Vec2;
+  /** Closing speed along n (m/s), the impulse (kg m/s), and the distance from the point to the boards (m). */
+  closing: number; impulse: number; boards: number;
+  /** p - u: above 0 the draw favoured `a`. */
+  margin: number;
+  landA: Landing; landB: Landing; amountsA: ContactAmounts; amountsB: ContactAmounts;
+  fellA: boolean; fellB: boolean;
+  /** The carrier among them lost the puck at this contact's onset. */
+  puckLoose: boolean;
+};
+/** A pair of bodies touching (contact.ts). `u` is its one draw, against `p`, a's chance to come off better. */
+export type Contact = ContactRecord & { sinceTick: number; lastTick: number; u: number; p: number; /** This tick's net push along n (N); above 0, a is driving b back. */ push: number };
+/** A hitter who has decided to finish a check on `targetId` (check.ts). */
+export type Check = { hitterId: string; targetId: string; sinceTick: number };
 
 /**
  * How a shot is taken (actions.ts executeShot): a wrist shot, a slapshot (from 11 m or more with time), a one-timer (off
@@ -500,6 +546,12 @@ export type GameState = {
   plans: SkaterPlan[];
   /** What the carrier has committed to and when he last decided (brain.ts); null while nobody carries. */
   carrierPlan: CarrierPlan | null;
+  /** Each skater's body: `bodies[i]` belongs to `skaters[i]` (skating.ts, contact.ts). */
+  bodies: BodyState[];
+  /** Pairs of bodies touching (contact.ts). Cleared at a whistle. */
+  contacts: Contact[];
+  /** Hitters finishing a check (check.ts). Cleared at a whistle. */
+  checks: Check[];
   /** Each team's committed phase, which lags the raw one by TUNING.commit.phaseDelay (commit.ts). */
   teamPhase: Record<Side, TeamPhaseState>;
   /** The game's seed (GameSetup.seed). */
@@ -532,7 +584,7 @@ export type SavePose = 'glove' | 'blocker' | 'pad' | 'butterfly';
 /** How a pass is played: off the forehand, the backhand, or behind him (blade.ts handFor). */
 export type PassHand = 'forehand' | 'backhand' | 'behind';
 
-export type TurnoverHow = 'poke' | 'pokeLoose' | 'hit' | 'battle' | 'battleLoose' | 'intercepted' | 'deflected';
+export type TurnoverHow = 'poke' | 'pokeLoose' | 'hit' | 'battle' | 'battleLoose' | 'intercepted' | 'deflected' | 'contact';
 
 /**
  * The structured detail of each event type. Distances are metres from the net centre to where a shot was let go;
@@ -583,11 +635,17 @@ export type EventDetails = {
   stop: { pose: SavePose; kind: SaveKind; speed: number };
   /** playerId blocked otherId's shot. */
   block: { distance: number; releaseTick: number };
-  hit: { result: 'landed' | 'absorbed' | 'bounced'; contestId: number; /** How hard a landed hit was; null otherwise. */ degree: HitDegree | null };
+  hit: {
+    result: 'landed' | 'absorbed' | 'bounced'; contestId: number; /** How hard a landed hit was; null otherwise. */ degree: HitDegree | null;
+    /** The contact itself (absent in games recorded before it). */
+    contact?: ContactRecord;
+  };
+  /** A contact worth marking (contact.ts): playerId the driver (else `a`), otherId the other man, pos its point. */
+  contact: ContactRecord;
   /** playerId won the puck off otherId (shown, not counted in the box score). */
   turnover: { how: TurnoverHow };
   /** Box score: playerId took it off otherId at `atTick` (pos is where), and his team kept it. */
-  takeaway: { how: 'poke' | 'battle'; atTick: number };
+  takeaway: { how: 'poke' | 'battle' | 'contact'; atTick: number };
   /** Box score: playerId's pass was picked off by otherId at `atTick` (pos is where), under little pressure. */
   giveaway: { how: 'intercepted'; atTick: number };
   /**

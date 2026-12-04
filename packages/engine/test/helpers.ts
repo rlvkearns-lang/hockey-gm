@@ -25,7 +25,7 @@ import { assignJobs } from '../src/team-play';
 import { createGame, type Game } from '../src/game';
 import { resolveOnNet } from '../src/goalie';
 import { tryBlock } from '../src/shots';
-import { movementOf, stepSkater } from '../src/skating';
+import { initialBody, movementOf, stepSkater } from '../src/skating';
 import { refereeTick } from '../src/referee';
 import type { Drive, Movement } from '../src/skating';
 import { availableParallelism } from 'node:os';
@@ -241,6 +241,7 @@ export function stateWith(o: { carrier: Side | null; puckX: number; puckY?: numb
       away: { forwards: { cur: 0, changing: false, shiftStart: 0, toi: [0, 0, 0, 0] }, defence: { cur: 0, changing: false, shiftStart: 0, toi: [0, 0, 0] } },
     },
     plans: initialPlans(skaters.length), carrierPlan: null, oneTimerTaken: null, teamPhase: initialTeamPhase(),
+    bodies: skaters.map(() => initialBody()), contacts: [], checks: [],
     seed: 1, rng: [1, 2, 3, 4],
   };
   // Everyone has been in his place a while: plans issued long ago for the side in possession, the phase committed. No

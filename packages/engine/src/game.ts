@@ -19,7 +19,7 @@ import { puckOutOfPlay as puckOutOfPlay_, refereeTick as refereeTick_ } from './
 import { clipToNets as clipToNets_, FACEOFF_DOTS as FACEOFF_DOTS_, inNetFrame as inNetFrame_, RINK as RINK_, resolveBoards as resolveBoards_, resolveNets as resolveNets_, routeAroundNets as routeAroundNets_ } from './rink';
 import { createRng as createRng_, restoreRng as restoreRng_, type Rng } from './rng';
 import { TUNING as TUNING_ } from './tuning';
-import { movementOf as movementOf_, stepSkater as stepSkater_, type Drive, type Movement } from './skating';
+import { initialBody, movementOf as movementOf_, stepSkater as stepSkater_, type Drive, type Movement } from './skating';
 import { buildResult as buildResult_ } from './stats';
 import { confirmTurnover as confirmTurnover_ } from './turnovers';
 import { assignJobs as assignJobs_, driveOf as driveOf_, isTiedUp as isTiedUp_, steeredByContest as steeredByContest_ } from './team-play';
@@ -175,8 +175,8 @@ const legs = (energy: number): number => (energy >= 0.5 ? 1 : Math.round(energy 
 
 const homeDirFor = (period: number): 1 | -1 => (period % 2 === 1 ? 1 : -1);
 
-function goalieAt(id: string, dir: 1 | -1): GoalieState {
-  return { id, pos: { x: -dir * (RINK.goalLineX - 0.6), y: 0 }, vel: { x: 0, y: 0 }, facing: dir === 1 ? 0 : Math.PI, pose: 'stance', poseT: 0 };
+function goalieAt(id: string, dir: 1 | -1, tick: number): GoalieState {
+  return { id, pos: { x: -dir * (RINK.goalLineX - 0.6), y: 0 }, vel: { x: 0, y: 0 }, facing: dir === 1 ? 0 : Math.PI, pose: 'stance', poseT: 0, poseSince: tick };
 }
 
 function initialState(setup: GameSetup): GameState {
@@ -205,7 +205,7 @@ function initialState(setup: GameSetup): GameState {
     attackDir: { home: dir, away: dir === 1 ? -1 : 1 },
     puck: { pos: { x: 0, y: 0 }, z: 0, vel: { x: 0, y: 0 }, vz: 0 },
     carrierId: null, lastTouch: null, possession: null, skaters,
-    goalies: { home: goalieAt(setup.home.lines.goalie, dir), away: goalieAt(setup.away.lines.goalie, dir === 1 ? -1 : 1) },
+    goalies: { home: goalieAt(setup.home.lines.goalie, dir, 0), away: goalieAt(setup.away.lines.goalie, dir === 1 ? -1 : 1, 0) },
     contests: [], score: { home: 0, away: 0 }, faceoffSpot: { x: 0, y: 0 }, onIce, pickupBlock: null, pendingPass: null,
     shotInFlight: null, teamJump: { home: 0, away: 0 }, goalieNight: { home: 0, away: 0 }, screenedUntilTick: { home: 0, away: 0 }, touches: { side: null, ids: [], ticks: [] },
     lastAttackTouch: { home: null, away: null }, noChange: null, delayedOffside: null, icingWatch: null, hardClear: null, lastPlayedAt: null,
@@ -213,6 +213,9 @@ function initialState(setup: GameSetup): GameState {
     bench: initialBench(setup),
     plans: initialPlans(skaters.length),
     carrierPlan: null,
+    bodies: skaters.map(() => initialBody()),
+    contacts: [],
+    checks: [],
     oneTimerTaken: null,
     teamPhase: initialTeamPhase(),
     seed: setup.seed,
@@ -226,8 +229,8 @@ function startPeriod(state: GameState, period: number): void {
   state.period = period;
   state.clock = PERIOD_SECONDS;
   state.attackDir = { home: dir, away: dir === 1 ? -1 : 1 };
-  state.goalies.home = goalieAt(state.goalies.home.id, dir);
-  state.goalies.away = goalieAt(state.goalies.away.id, state.attackDir.away);
+  state.goalies.home = goalieAt(state.goalies.home.id, dir, state.tick);
+  state.goalies.away = goalieAt(state.goalies.away.id, state.attackDir.away, state.tick);
   state.lastTouch = null;
   state.pickupBlock = null;
   state.pendingPass = null;
@@ -286,6 +289,7 @@ export function restoreGame(setup: GameSetup, state: GameState, eventsSoFar: rea
   validateSetup(setup);
   const own = JSON.parse(JSON.stringify(state)) as GameState;
   checkStateFits(setup, own);
+  fillMissing(own);
   const events = JSON.parse(JSON.stringify(eventsSoFar)) as GameEvent[];
   return run(setup, own, restoreRng(own.rng), events);
 }
@@ -300,6 +304,15 @@ function checkStateFits(setup: GameSetup, state: GameState): void {
     if (!setup[side].players.some((p) => p.id === state.goalies?.[side]?.id && p.position === 'G')) throw new Error(`state's ${side} goalie is not in this setup`);
   }
   if (!Array.isArray(state.rng) || state.rng.length !== 4) throw new Error('state has no random-number state');
+  if (state.bodies !== undefined && (!Array.isArray(state.bodies) || state.bodies.length !== ids.length)) throw new Error('state\'s bodies do not match its skaters');
+}
+
+/** A snapshot from before a piece of state existed gets that piece's initial value (contact and flow: bodies, contacts, checks). */
+function fillMissing(state: GameState): void {
+  const s = state as Partial<GameState>;
+  s.bodies ??= state.skaters.map(() => initialBody());
+  s.contacts ??= [];
+  s.checks ??= [];
 }
 
 function run(setup: GameSetup, state: GameState, rng: Rng, events: GameEvent[], opts: GameOptions = {}): Game {

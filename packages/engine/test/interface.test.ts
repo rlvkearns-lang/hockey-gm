@@ -4,7 +4,8 @@ import { createGame } from '../src/game';
 import { TUNING } from '../src/tuning';
 import { RINK } from '../src/rink';
 import type { ContestKind, ContestStages, GameEvent, GameResult, GameState } from '../src/types';
-import { gameSetup } from './helpers';
+import { gameSetup, stateWith } from './helpers';
+import { stopPlay } from '../src/faceoff';
 
 const GAME_TIMEOUT = 30_000;
 
@@ -37,6 +38,33 @@ describe('the interface a viewer builds on', () => {
     expect(Object.isFrozen(TUNING.shot.aimY)).toBe(true);
     expect(() => { (TUNING.brain as { maxShare: number }).maxShare = 1; }).toThrow();
   });
+  // Contact and flow, Task 3: the body, contact and check state.
+  it('every skater has a body, and contacts and checks start empty', () => {
+    const g = createGame(gameSetup(3));
+    expect(g.state.bodies.length).toBe(g.state.skaters.length);
+    for (const b of g.state.bodies) expect(b).toEqual({ bal: 1, spin: 0, wind: 1, jolt: { x: 0, y: 0 }, grip: 1, legs: 'glide' });
+    expect(g.state.contacts).toEqual([]);
+    expect(g.state.checks).toEqual([]);
+  });
+  it('a whistle clears contacts and checks and the knock, spin and grip; balance and wind carry over', () => {
+    const st = stateWith({ carrier: 'home', puckX: 5 });
+    const a = st.skaters[0]!.id, b = st.skaters[5]!.id;
+    st.checks.push({ hitterId: b, targetId: a, sinceTick: 0 });
+    st.bodies[0] = { bal: 0.4, spin: 1.2, wind: 0.6, jolt: { x: 0.5, y: -0.2 }, grip: 0.3, legs: 'stumble' };
+    stopPlay(st, { x: 0, y: 0 });
+    expect(st.contacts).toEqual([]);
+    expect(st.checks).toEqual([]);
+    expect(st.bodies[0]).toEqual({ bal: 0.4, spin: 0, wind: 0.6, jolt: { x: 0, y: 0 }, grip: 1, legs: 'stumble' });
+  });
+  it('a goalie\'s pose change is stamped with its tick', () => {
+    const g = createGame(gameSetup(3));
+    let save: GameEvent | undefined;
+    while (!g.done && save === undefined) { g.step(); save = g.drainEvents().find((e) => e.type === 'save'); }
+    expect(save).toBeDefined();
+    const goalie = g.state.goalies[save!.side!];
+    expect(goalie.id).toBe(save!.playerId);
+    expect(goalie.poseSince).toBe(save!.tick);
+  }, GAME_TIMEOUT);
 
   describe('a whole game (seed 3)', () => {
     const seen = { contests: 0, kinds: new Set<string>(), bad: [] as string[] };

@@ -2,7 +2,7 @@ import { hasBadge } from './badges';
 import { resolveBoards as resolveBoards_ } from './rink';
 import { SPEED_SCALE, TUNING as TUNING_ } from './tuning';
 import { hypot2 as hypot2_ } from './vec';
-import type { PlayerDef, SkaterState, SlowMode } from './types';
+import type { BodyState, PlayerDef, SkaterState, SlowMode } from './types';
 import { datan2 as datan2_, dcos as dcos_, dexp as dexp_, dsin as dsin_ } from './dmath';
 // Local bindings of the imports used in hot paths (a call through an imported binding costs more under the test runner).
 const resolveBoards = resolveBoards_;
@@ -61,6 +61,11 @@ const BACKWARD_FROM = (120 * Math.PI) / 180;
 /** Squared up, his top speed sideways is this share of his forward top speed, and his sideways acceleration this share of his accel. */
 const LATERAL_SPEED = 0.8;
 const LATERAL_ACCEL = 0.75;
+
+/** A fresh body: set and square, rested, no knock, a full grip, gliding. */
+export function initialBody(): BodyState {
+  return { bal: 1, spin: 0, wind: 1, jolt: { x: 0, y: 0 }, grip: 1, legs: 'glide' };
+}
 
 /** Body radius (m) of a skater of this weight. */
 export const bodyRadius = (weightKg: number): number => 0.38 + (weightKg - 85) * 0.002;

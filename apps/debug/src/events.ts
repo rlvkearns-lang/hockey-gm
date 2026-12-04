@@ -11,13 +11,14 @@ export type EventKind = 'pass' | 'lineChange' | 'goal' | 'other';
 export const kindOf = (e: GameEvent): EventKind => (e.type === 'pass' || e.type === 'lineChange' || e.type === 'goal' ? e.type : 'other');
 
 /** Bookkeeping events for a viewer's animation and director, not lines for people to read. */
-const NOT_LISTED: readonly GameEvent['type'][] = ['release', 'contestStart', 'contestEnd', 'engagement'];
+const NOT_LISTED: readonly GameEvent['type'][] = ['release', 'contestStart', 'contestEnd', 'engagement', 'contact'];
 export const listed = (e: GameEvent): boolean => !NOT_LISTED.includes(e.type);
 
-const TAKEAWAY_HOW = { poke: 'with a poke check', battle: 'in a battle' } as const;
+const TAKEAWAY_HOW = { poke: 'with a poke check', battle: 'in a battle', contact: 'through the contact' } as const;
 const TURNOVER_HOW = {
   hit: 'with a hit', poke: 'with a poke check', pokeLoose: 'knocking it loose with a poke check', battle: 'in a battle',
   battleLoose: 'in a battle, the puck squirting loose', intercepted: 'by intercepting a pass', deflected: 'by deflecting a pass',
+  contact: 'through the contact',
 } as const;
 const BATTLE_HOW = { protect: 'He kept the puck', pinned: 'He pinned him on the boards', stick: 'He won it with his stick', scramble: 'In the scramble', support: 'His teammate came to help', netFront: '' } as const;
 const HIT_DEGREE = { knockdown: ' and put him down', stagger: ' and staggered him', bump: ' (a bump)' } as const;
@@ -70,7 +71,7 @@ export function describe(e: GameEvent, defs: Map<string, PlayerDef>, abbr: Recor
         : `Whistle: ${me} covered the puck`;
       case 'lineChange': return `${e.side === null ? '' : abbr[e.side]} changed ${e.detail.unit === 'defence' ? 'defence pair' : 'forward line'}`;
       case 'periodEnd': return `End of period ${e.detail.period}`;
-      case 'release': case 'contestStart': case 'contestEnd': return null;
+      case 'release': case 'contestStart': case 'contestEnd': case 'contact': return null;
     }
   })();
   return body === null ? null : `${whenText(e)} — ${body}`;

@@ -311,6 +311,9 @@ function stepOn(state: GameState, on: SkaterState, slot: Position, door: Vec2, n
   on.downT = 0;
   on.contestId = null;
   on.shiftStart = now;
+  // He steps on set and square, no knock, a full grip; his wind is what the bench gave back.
+  const body = state.bodies[indexOf(state, on.id)]!;
+  body.bal = 1; body.spin = 0; body.jolt = { x: 0, y: 0 }; body.grip = 1;
   state.onIce[on.side].push(on.id);
   // His plan starts afresh: a job from team play at once if play is live, else his place in the line-up.
   holdJob(state, indexOf(state, on.id), state.phase === 'live' ? 'change' : 'lineUp', 'steppedOn');

@@ -178,7 +178,7 @@ export function goaliePlaysPass(state: GameState, defs: Map<string, PlayerDef>, 
   pk.pos.y = prev.y + my * t;
   const end = (-state.attackDir[defSide]) as 1 | -1;
   const pose = savePose(g, defs.get(g.id)?.catches ?? 'L', pk.pos.y, 0, end);
-  g.pose = pose;
+  setPose(g, pose, state.tick);
   g.poseT = POSE_SECONDS;
   state.pendingPass = null;
   state.hardClear = null;
@@ -209,16 +209,22 @@ function goalieSpot(p: Vec2, end: 1 | -1, out: Vec2): Vec2 {
 
 const spot: Vec2 = { x: 0, y: 0 };
 
-function moveGoalie(g: GoalieState, a: GoalieAttrs, p: Vec2, end: 1 | -1, dt: number): void {
+/** He takes `pose`, stamped with the tick he took it (GoalieState.poseSince). */
+export function setPose(g: GoalieState, pose: GoaliePose, tick: number): void {
+  g.pose = pose;
+  g.poseSince = tick;
+}
+
+function moveGoalie(g: GoalieState, a: GoalieAttrs, p: Vec2, end: 1 | -1, dt: number, tick: number): void {
   goalieSpot(p, end, spot);
-  stepGoalie(g, a, spot, datan2(p.y - g.pos.y, p.x - g.pos.x), dt);
+  stepGoalie(g, a, spot, datan2(p.y - g.pos.y, p.x - g.pos.x), dt, tick);
 }
 
 /** He skates toward `to` at his top speed (cut while showing a save) and turns toward `want` (rad) at his squaring rate. */
-function stepGoalie(g: GoalieState, a: GoalieAttrs, to: Vec2, want: number, dt: number): void {
+function stepGoalie(g: GoalieState, a: GoalieAttrs, to: Vec2, want: number, dt: number, tick: number): void {
   if (g.poseT > 0) {
     g.poseT = Math.max(0, g.poseT - dt);
-    if (g.poseT === 0) g.pose = 'stance';
+    if (g.poseT === 0 && g.pose !== 'stance') setPose(g, 'stance', tick);
   }
   const dx = to.x - g.pos.x, dy = to.y - g.pos.y;
   const d = hypot2(dx, dy);
@@ -246,7 +252,7 @@ function settleGoalie(state: GameState, g: GoalieState, a: GoalieAttrs, end: 1 |
   spot.y = 0;
   const f = state.faceoffSpot;
   const want = state.phase === 'faceoffSetup' ? datan2(f.y - spot.y, f.x - spot.x) : end === 1 ? Math.PI : 0;
-  stepGoalie(g, a, spot, want, dt);
+  stepGoalie(g, a, spot, want, dt, state.tick);
 }
 
 /** The end-zone faceoff dot on `end` nearest to `p`. */
@@ -294,7 +300,7 @@ function tryCover(state: GameState, side: Side, g: GoalieState, end: 1 | -1, out
     if (dist(s.pos, pk.pos) <= G.cover.threat) { threat = true; break; }
   }
   if (!threat) return false;
-  g.pose = 'cover';
+  setPose(g, 'cover', state.tick);
   g.poseT = COVER_SECONDS;
   out.push(gameEvent(state, { type: 'freeze', side, playerId: g.id, otherId: null, pos: pk.pos, detail: { cause: 'cover' } }));
   stopPlay(state, endDotNear(end, pk.pos));
@@ -315,9 +321,9 @@ export function goalieTick(state: GameState, defs: Map<string, PlayerDef>, dt: n
     if (state.phase !== 'live') { settleGoalie(state, g, goalieAttrs(defs, g.id), end, dt); continue; }
     const shot = state.shotInFlight;
     // A slow loose puck in his crease with an attacker on it: he goes for it to cover it (tryCover).
-    if (goesFor(state, side, end)) { const pk = state.puck.pos; stepGoalie(g, goalieAttrs(defs, g.id), pk, datan2(pk.y - g.pos.y, pk.x - g.pos.x), dt); continue; }
+    if (goesFor(state, side, end)) { const pk = state.puck.pos; stepGoalie(g, goalieAttrs(defs, g.id), pk, datan2(pk.y - g.pos.y, pk.x - g.pos.x), dt, state.tick); continue; }
     const read = shot !== null && shot.side !== side ? shot.from : state.puck.pos;
-    moveGoalie(g, goalieAttrs(defs, g.id), read, end, dt);
+    moveGoalie(g, goalieAttrs(defs, g.id), read, end, dt, state.tick);
   }
   if (state.phase !== 'live' || state.carrierId !== null || state.shotInFlight !== null) return;
   for (const side of SIDES) {
@@ -473,7 +479,7 @@ export function faceShot(state: GameState, defs: Map<string, PlayerDef>, rng: Rn
     return true;
   }
   const pose = savePose(g, defs.get(g.id)?.catches ?? 'L', cy, cz, end);
-  g.pose = pose;
+  setPose(g, pose, state.tick);
   g.poseT = POSE_SECONDS;
   pk.pos.x = gx;
   pk.pos.y = cy;
@@ -621,14 +627,14 @@ export function resolveOnNet(
       // A puck that was not shot: he covers it, steers it away or leaves it loose, as his pose and its speed have it
       // (Task 8 review, Minor 5: every one he stopped was a whistle). No `save`: it was no shot on goal; a `stop` says
       // what he did (Task 8b review, Important 2).
-      g.pose = pose;
+      setPose(g, pose, state.tick);
       g.poseT = POSE_SECONDS;
       const stop = gameEvent(state, { type: 'stop', side: defSide, playerId: g.id, otherId: rel !== null ? rel.id : shooterId, pos: state.puck.pos, detail: { pose, kind: 'rebound', speed: ev.speed } });
       out.push(stop);
       stop.detail.kind = saveOutcome(state, defSide, withBadges(defs, g.id, { pose, speed: ev.speed, screened, tipped: false, reboundControl: ga.reboundControl }), cross, rng, out, 'cover');
       return 'save';
     }
-    g.pose = pose;
+    setPose(g, pose, state.tick);
     g.poseT = POSE_SECONDS;
     const save = gameEvent(state, { type: 'save', side: defSide, playerId: g.id, otherId: shooterId, pos: state.puck.pos, detail: { pose, kind: 'rebound', cross } });
     out.push(save);
@@ -666,7 +672,7 @@ export function lateSave(state: GameState, defs: Map<string, PlayerDef> | undefi
     if (state.carrierId === null) { pk.vel.x = 0; pk.vel.y = 0; pk.vz = 0; }
     return;
   }
-  g.pose = pose;
+  setPose(g, pose, state.tick);
   g.poseT = POSE_SECONDS;
   save.detail.kind = saveOutcome(state, defSide, withBadges(defs, g.id, { pose, speed: hypot2(pk.vel.x, pk.vel.y), screened: shot.screened, tipped: shot.tippedBy !== null, reboundControl: defs ? goalieAttrs(defs, g.id).reboundControl : 70 }), cross, rng, out);
 }

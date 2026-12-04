@@ -82,4 +82,24 @@ describe('resuming a game from a snapshot', () => {
     const snap = snapshot(g);
     expect(() => restoreGame(gameSetup(12), snap.state, snap.events)).toThrow(/state/);
   });
+  // Contact and flow, Task 3: bodies, contacts and checks.
+  it('a snapshot from before bodies existed still restores, with fresh bodies', () => {
+    const g = createGame(gameSetup(1));
+    for (let i = 0; i < 600; i++) g.step();
+    const snap = snapshot(g);
+    const st = snap.state as Partial<GameState>;
+    delete st.bodies; delete st.contacts; delete st.checks;
+    const r = restoreGame(gameSetup(1), snap.state, snap.events);
+    expect(r.state.bodies.length).toBe(r.state.skaters.length);
+    for (const b of r.state.bodies) expect(b).toEqual({ bal: 1, spin: 0, wind: 1, jolt: { x: 0, y: 0 }, grip: 1, legs: 'glide' });
+    expect(r.state.contacts).toEqual([]);
+    expect(r.state.checks).toEqual([]);
+  });
+  it('a snapshot whose bodies do not match its skaters is rejected', () => {
+    const g = createGame(gameSetup(1));
+    for (let i = 0; i < 600; i++) g.step();
+    const snap = snapshot(g);
+    snap.state.bodies.pop();
+    expect(() => restoreGame(gameSetup(1), snap.state, snap.events)).toThrow(/bodies/);
+  });
 });
