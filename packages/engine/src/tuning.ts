@@ -453,6 +453,14 @@ export const TUNING = deepFreeze({
     hold: { base: 0.97, pressure: 0.1, keep: 0.8 },
     wrap: { base: 0.9, pressure: 0.2, laneFrom: 1.5, laneCost: 0.3, goal: 0.55, open: 1.2 },
     protect: { base: 0.97, loss: 0.275, lossOut: 0.4, lossPerPoint: 0.0025, idle: 0.01 },
+    /**
+     * Contact and flow, Task 10: how long (s) each option leaves the puck on his blade in contact's reach. The option's
+     * chance is times contact.ts keepChances at that horizon (protect: its keep is the smaller of its own and keepThrough's).
+     * A pass and a shot are released on the tick he decides them (actions.ts executePass / executeShot: no wind-up), so
+     * nothing in execution can take the puck off him first: 0, which keepChances reads as 1 (the brief's 0.2 and 0.25
+     * would value a loss the engine never plays; reported for a ruling).
+     */
+    contact: { protect: 1.0, carry: 0.6, pass: 0, shoot: 0 },
     clearIdle: 0.04,
     blindRim: 0.6,
     /** A rim's chance is rimFit.base + rimFit.slope * its race chance (Task 8b close-out, set from play: see options.ts). */

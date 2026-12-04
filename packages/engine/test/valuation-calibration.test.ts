@@ -11,7 +11,7 @@ import { describe, it, expect } from 'vitest';
 import { TUNING } from '../src/tuning';
 import { gameSetup } from './helpers';
 import { labLift, type LabCase } from './badge-lab';
-import { AFTER_KEYS, afterShares, attemptsOf, distanceFit, trafficLift, type Attempt } from './valuation-fit';
+import { AFTER_KEYS, afterShares, attemptsOf, contactKeepsOf, distanceFit, lowHighPassesOf, trafficLift, type Attempt, type ContactKeep } from './valuation-fit';
 
 const LONG = 900_000;
 const BV = TUNING.badges.value;
@@ -21,6 +21,13 @@ let cache: Attempt[] | null = null;
 // 129 to 147 free shots and read 0.068 and 0.039 at two commits a tuning apart (se 0.02), failing the two-se clause.
 const GAMES = 128;
 const attempts = (): Attempt[] => (cache ??= Array.from({ length: GAMES }, (_, i) => attemptsOf(gameSetup(i + 1))).flat());
+// Task 10: the carrier's keep through contact and the pressured low-to-high pass, on 32 games (16 give 149 cases in the
+// band valued under 0.5; 32 give about 300).
+const CONTACT_GAMES = 32;
+let keepCache: ContactKeep[] | null = null, lhCache: { valued: number; completed: boolean }[] | null = null;
+const keeps = (): ContactKeep[] => (keepCache ??= Array.from({ length: CONTACT_GAMES }, (_, i) => contactKeepsOf(gameSetup(i + 1))).flat());
+const lowHigh = () => (lhCache ??= Array.from({ length: CONTACT_GAMES }, (_, i) => lowHighPassesOf(gameSetup(i + 1))).flat());
+const mean = (xs: readonly number[]): number => xs.reduce((a, x) => a + x, 0) / xs.length;
 
 describe('the valuation matches execution (Task 13b)', () => {
   // Tolerance 0.04 on each factor (with 40,000 paired shots a factor's error is about 0.01 to 0.02).
@@ -68,5 +75,19 @@ describe('the valuation matches execution (Task 13b)', () => {
     expect(n).toBeGreaterThan(300);
     expect(goals / valued, `all free shots: ${goals.toFixed(0)} goals of ${n}, valued ${valued.toFixed(1)}`).toBeGreaterThanOrEqual(0.8);
     expect(goals / valued).toBeLessThanOrEqual(1.25);
+  }, LONG);
+  it('contact: the valued chance to keep the puck through contact is within 0.06, or two standard errors, of the share who kept it, in each band (valued under 0.5, 0.5 to 0.8, over 0.8) with 150 or more cases', () => {
+    const ks = keeps().filter((k) => !k.released);
+    for (const [lo, hi] of [[0, 0.5], [0.5, 0.8], [0.8, 1.01]] as const) {
+      const b = ks.filter((k) => k.valued >= lo && k.valued < hi); expect(b.length, `${lo}-${hi}`).toBeGreaterThanOrEqual(150);
+      const valued = mean(b.map((k) => k.valued)), kept = b.filter((k) => k.kept).length / b.length, se = Math.sqrt((kept * (1 - kept)) / b.length);
+      expect(Math.abs(valued - kept), `${lo}-${hi}: valued ${valued.toFixed(3)}, kept ${kept.toFixed(3)} of ${b.length}`).toBeLessThanOrEqual(Math.max(0.06, 2 * se));
+    }
+  }, LONG);
+  it('the pressured low-to-high pass: valued completion within 0.06 of realized (it was 0.544 against 0.706)', () => {
+    const ps = lowHigh();
+    expect(ps.length).toBeGreaterThan(150);
+    const valued = mean(ps.map((p) => p.valued)), completed = ps.filter((p) => p.completed).length / ps.length;
+    expect(Math.abs(valued - completed), `valued ${valued.toFixed(3)}, completed ${completed.toFixed(3)} of ${ps.length}`).toBeLessThanOrEqual(0.06);
   }, LONG);
 });

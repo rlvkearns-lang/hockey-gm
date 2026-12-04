@@ -44,6 +44,7 @@ import type { Rng } from './rng';
 import { resolveTactics, entryFactors as entryFactors_, lineHabit as lineHabit_, offenceFactors as offenceFactors_, patienceFactor as patienceFactor_, shade as shade_, type ResolvedTactics } from './tactics';
 import type { CarrierPlan, CarryLane, GameState, PlayerDef, SavePose, Side, SkaterState, Tactics } from './types';
 import { saveOutcomeChances } from './rebounds';
+import { keepChances as keepChances_ } from './contact';
 import type { Vec2 } from './vec';
 // Local bindings of hot imports (a call through an imported binding costs more under the test runner). Never alias
 // in a module on an import cycle: this one is not on one (options imports nothing that imports it).
@@ -78,6 +79,7 @@ const lineHabit = lineHabit_;
 const offenceFactors = offenceFactors_;
 const patienceFactor = patienceFactor_;
 const shade = shade_;
+const keepChances = keepChances_;
 
 export type Situation = {
   rx: number; ly: number; zone: 'D' | 'N' | 'O'; pressure: number;
@@ -95,12 +97,18 @@ export type Situation = {
   since: number;
 };
 
+/**
+ * `chance` (Task 10, for reading the valuation against play: test/valuation-fit.ts): the chance the option works as it was
+ * valued (a shot's: it scores; a pass's: it is completed; a carry's and protect's: he still has it), where the option has
+ * one. `keep` (Task 10): the share of that chance that is contact.ts keepChances, the chance the contact model leaves him
+ * the puck for as long as the option keeps it on his blade (1: nothing can reach him).
+ */
 export type Option =
-  | { kind: 'shoot'; value: number }
-  | { kind: 'pass'; toId: string; value: number }
-  | { kind: 'carry'; lane: CarryLane; to: Vec2; value: number }
+  | { kind: 'shoot'; value: number; chance?: number; keep?: number }
+  | { kind: 'pass'; toId: string; value: number; chance?: number; keep?: number }
+  | { kind: 'carry'; lane: CarryLane; to: Vec2; value: number; chance?: number; keep?: number }
   | { kind: 'rim'; toId: string | null; value: number }
-  | { kind: 'dump'; value: number } | { kind: 'protect'; value: number } | { kind: 'clear'; value: number } | { kind: 'hardClear'; value: number };
+  | { kind: 'dump'; value: number } | { kind: 'protect'; value: number; chance?: number; keep?: number } | { kind: 'clear'; value: number } | { kind: 'hardClear'; value: number };
 
 const GOAL = RINK.goalLineX;
 const BLUE = RINK.blueLineX;
@@ -328,6 +336,7 @@ const habit = (v: number, tendency: number): number => { const h = 0.6 + 0.8 * t
 const passIds: string[] = [];
 const passValues: number[] = [];
 const passSeen: number[] = [];
+const passChances: number[] = [];
 const passKey: Extract<Option, { kind: 'pass' }> = { kind: 'pass', toId: '', value: 0 };
 const planScratch = {} as PassPlan;
 /** The best chance a receiver has of handling a pass (passing.ts receiveChance's ceiling). */
@@ -335,6 +344,14 @@ const RECEIVE_BEST = 0.97;
 const tw: Vec2 = { x: 0, y: 0 };
 
 const SHIELD = TUNING.brain.shield;
+/** Task 10: the horizons (s) the contact model is asked about for each option (TUNING.options.contact), and its answers (scratch, refilled by every listOptions). */
+const KEEP_HORIZONS: readonly number[] = [O.contact.protect, O.contact.carry, O.contact.pass, O.contact.shoot];
+const keeps: number[] = [1, 1, 1, 1];
+/**
+ * What the contact model gave the last listOptions call (contact.ts keepChances at TUNING.options.contact's protect,
+ * carry, pass and shoot horizons, before any clamp): test/valuation-fit.ts reads the carrier's own decision with it.
+ */
+export function lastKeepChances(): readonly number[] { return keeps; }
 
 /**
  * Whether an opponent can reach carrier `s` (contact and flow, Task 9 fix round 1): one on his feet is within
@@ -386,6 +403,10 @@ export function listOptions(state: GameState, me: PlayerDef, defs: Map<string, P
   if (shieldingInBattle(state, s)) { out.push({ kind: 'protect', value: 0 }); return out; }
   const a = me.attrs, tend = me.tendencies;
   const side = s.side, dir = state.attackDir[side];
+  // Task 10: the chance the contact model leaves him the puck for as long as each option keeps it on his blade (contact.ts
+  // keepChances: the onset about to land and the push he is under, as the resolver plays them), one look for them all.
+  keepChances(state, defs, s, KEEP_HORIZONS, keeps);
+  const keepProtect = keeps[0]!, keepCarry = keeps[1]!, keepPass = keeps[2]!, keepShot = keeps[3]!;
   const p = state.puck.pos;
   const { rx, ly, pressure } = sit;
   const srx = s.pos.x * dir, sly = s.pos.y * dir;
@@ -505,7 +526,11 @@ export function listOptions(state: GameState, me: PlayerDef, defs: Map<string, P
     if (g > 0) {
       const gc = clamp(g, 0, 0.97);
       const fail = shotAfter(state, s, me, defs, gc, pBlock, traffic, dNet, pressure, here, rushed, rushStick);
-      let v = habit(gc * (1 - here) + fail - (1 - gc) * here, tend.shoot);
+      // Task 10: it is a shot only if he still has the puck to release it (keepShot, the contact model's chance over
+      // TUNING.options.contact.shoot); else the puck is lost here.
+      let v = gc * (1 - here) + fail - (1 - gc) * here;
+      if (keepShot < 1) v = keepShot * v - (1 - keepShot) * loss;
+      v = habit(v, tend.shoot);
       v = v >= 0 ? v * shootScore : v / shootScore;
       // A tied-up shooter cannot get a clean shot off (Task 10): its value is times 1 - TUNING.engage.limits.shootValue *
       // his tie (a negative value grows as much the other way).
@@ -519,7 +544,7 @@ export function listOptions(state: GameState, me: PlayerDef, defs: Map<string, P
       if (mode === 'odd') v = shade(v, off.rushShot, T0);
       const ot = state.oneTimerTaken;
       if (ot !== null && ot.id === s.id && state.tick - ot.tick <= TUNING.shot.types.oneTimerTicks) v += V.oneTimerBonus;
-      out.push({ kind: 'shoot', value: v + shootOn });
+      out.push({ kind: 'shoot', value: v + shootOn, chance: gc * keepShot, keep: keepShot });
     }
   }
 
@@ -527,6 +552,7 @@ export function listOptions(state: GameState, me: PlayerDef, defs: Map<string, P
   // (Task 12: Playmaker's Vision sees TUNING.badges.visionExtraPasses more.)
   const seen = 1 + Math.floor(a.vision / 25) + (hasBadge(me, "Playmaker's Vision") ? TUNING.badges.visionExtraPasses : 0);
   passIds.length = 0;
+  passChances.length = 0;
   // A safe outlet (Task 13b): a pass that works HC.safePass of the time or more to a man with HC.openSpace m of ice.
   let safeOutlet = false;
   passValues.length = 0;
@@ -576,6 +602,9 @@ export function listOptions(state: GameState, me: PlayerDef, defs: Map<string, P
     // A tied-up receiver (Task 10 close-out): his catch is cut as execution cuts it (passing.ts receiveChance, tiedChance
     // with TUNING.engage.limits.receive), after the fit, so the carrier sees it whole and looks elsewhere or waits.
     { const tie = loadOf(state, m.id); if (tie > 0) chance = tiedChance(chance, tie, TUNING.engage.limits.receive); } // (Task 7: loadOf)
+    // Task 10: released only if he still has the puck to release (keepPass, the contact model's chance over
+    // TUNING.options.contact.pass).
+    if (keepPass < 1) chance = clamp(chance * keepPass, 0.03, 0.97);
     if (chance >= HC.safePass && space >= HC.openSpace) safeOutlet = true;
     // A pass across the front of the net makes the goalie move: the receiver's shot is worth more (O.pass.across).
     const qm = shotQuality(mrx, mly), opn = openAt(space);
@@ -603,9 +632,10 @@ export function listOptions(state: GameState, me: PlayerDef, defs: Map<string, P
     passSeen.splice(i, 0, sv);
     passValues.splice(i, 0, v);
     passIds.splice(i, 0, m.id);
-    if (passValues.length > seen) { passValues.length = seen; passIds.length = seen; passSeen.length = seen; }
+    passChances.splice(i, 0, chance);
+    if (passValues.length > seen) { passValues.length = seen; passIds.length = seen; passSeen.length = seen; passChances.length = seen; }
   }
-  for (let i = 0; i < passIds.length; i++) out.push({ kind: 'pass', toId: passIds[i]!, value: passValues[i]! });
+  for (let i = 0; i < passIds.length; i++) out.push({ kind: 'pass', toId: passIds[i]!, value: passValues[i]!, chance: passChances[i]!, keep: keepPass });
 
   // ---- carry lanes ----
   const ph = a.puckHandling;
@@ -621,7 +651,8 @@ export function listOptions(state: GameState, me: PlayerDef, defs: Map<string, P
     tw.x = trx * dir; tw.y = tly * dir;
     const w = laneWidth(state, side, s.pos, tw);
     const block = w < O.carry.laneFrom ? ((O.carry.laneFrom - w) / O.carry.laneFrom) * O.carry.laneCost : 0;
-    const chance = clamp(O.carry.base - V.skill.carry * (100 - ph) - pressure * ((outside ? O.carry.pressureOut : O.carry.pressure) - O.carry.pressurePerPoint * ph) - block, 0.03, 0.97);
+    // Task 10: times keepCarry, the contact model's chance he still has it over TUNING.options.contact.carry.
+    const chance = clamp(clamp(O.carry.base - V.skill.carry * (100 - ph) - pressure * ((outside ? O.carry.pressureOut : O.carry.pressure) - O.carry.pressurePerPoint * ph) - block, 0.03, 0.97) * keepCarry, 0.03, 0.97);
     // On a breakaway a carry at the net leads to the shot or deke at its end: worth that chance to score (the goalie
     // square to him), not the threat of the spot.
     // A carry that ends inside DEKE_FROM of the net ends in a deke, with the goalie to beat at close range: V.deke of it.
@@ -638,7 +669,7 @@ export function listOptions(state: GameState, me: PlayerDef, defs: Map<string, P
     if (sit.zone === 'N' && trx > srx) v = shade(v, carryIn, T0);
     else if (lane === 'office') v = shade(v, off.lowCycle, T0);
     v -= moveOn;
-    out.push({ kind: 'carry', lane, to: { x: tw.x + 0, y: tw.y + 0 }, value: v });
+    out.push({ kind: 'carry', lane, to: { x: tw.x + 0, y: tw.y + 0 }, value: v, chance, keep: keepCarry });
   };
   const ps = sgn(sly);
   if (mode === 'break') {
@@ -661,11 +692,11 @@ export function listOptions(state: GameState, me: PlayerDef, defs: Map<string, P
     // Holding, the frame shields him and the passes out front stay open to him: he keeps O.hold.keep of the best one's worth.
     const hy = Math.abs(oly) > RINK.netHalfWidth ? -sgn(oly) * HOLD_LY : clamp(sly, -HOLD_LY, HOLD_LY);
     tw.x = HOLD_RX * dir; tw.y = hy * dir;
-    const keep = clamp(O.hold.base - pressure * O.hold.pressure, 0.03, 0.97);
+    const keep = clamp((O.hold.base - pressure * O.hold.pressure) * keepCarry, 0.03, 0.97);
     let bestPass = -Infinity;
     for (const pv of passValues) if (pv > bestPass) bestPass = pv;
     const kept = passValues.length > 0 ? Math.max(0, bestPass - passOn) * O.hold.keep : 0;
-    out.push({ kind: 'carry', lane: 'hold', to: { x: tw.x + 0, y: tw.y + 0 }, value: shade(keep * kept - (1 - keep) * loss, off.hold, T0) - moveOn });
+    out.push({ kind: 'carry', lane: 'hold', to: { x: tw.x + 0, y: tw.y + 0 }, value: shade(keep * kept - (1 - keep) * loss, off.hold, T0) - moveOn, chance: keep, keep: keepCarry });
     // Wrap: to the post the goalie is further from, worth what a shot from there would be.
     const gl = state.goalies[side === 'home' ? 'away' : 'home'].pos;
     const grx = gl.x * dir, gly = gl.y * dir;
@@ -673,11 +704,11 @@ export function listOptions(state: GameState, me: PlayerDef, defs: Map<string, P
     const gd = hyp(grx - GOAL, gly - wy * RINK.netHalfWidth);
     tw.x = WRAP_RX * dir; tw.y = wy * WRAP_LY * dir;
     const w = laneWidth(state, side, s.pos, tw);
-    const chance = clamp(O.wrap.base - pressure * O.wrap.pressure - (w < O.wrap.laneFrom ? (O.wrap.laneFrom - w) * O.wrap.laneCost : 0), 0.03, 0.97);
+    const chance = clamp((O.wrap.base - pressure * O.wrap.pressure - (w < O.wrap.laneFrom ? (O.wrap.laneFrom - w) * O.wrap.laneCost : 0)) * keepCarry, 0.03, 0.97);
     const wrapG = V.goal * O.wrap.goal * clamp(gd / O.wrap.open, 0.1, 1) * shootSkill;
     // A wrap ends in a shot: it scores, or keeps what a shot that does not score keeps of the possession (Task 8b).
     const v = habit(valueOf(chance, wrapG + (1 - wrapG) * (1 - SHOT_GIVES_UP) * here), tend.carry) - moveOn;
-    out.push({ kind: 'carry', lane: 'wrap', to: { x: tw.x + 0, y: tw.y + 0 }, value: v });
+    out.push({ kind: 'carry', lane: 'wrap', to: { x: tw.x + 0, y: tw.y + 0 }, value: v, chance, keep: keepCarry });
   } else {
     // Pressured low (Task 8b): he can skate it away from the man on him toward the corner (it was shoot or protect only
     // off the wall: 97 attempts a game came from there).
@@ -756,11 +787,13 @@ export function listOptions(state: GameState, me: PlayerDef, defs: Map<string, P
   if ((mode === 'normal' || mode === 'low' || mode === 'odd') && shieldReachable(state, s)) {
     // (Contact and flow, Task 9: the open-ice battle's keep chance, openIceKeep, went with the battle; Task 10 values
     // shielding through the contact it will meet.)
-    const keep = clamp(O.protect.base - pressure * ((outside ? O.protect.lossOut : O.protect.loss) - O.protect.lossPerPoint * composite(a, PROTECTING)), 0.03, 0.97);
+    // Task 10: and no more than keepThrough over TUNING.options.contact.protect gives him (the contact model's chance,
+    // within [0.03, 0.97]).
+    const keep = Math.min(clamp(O.protect.base - pressure * ((outside ? O.protect.lossOut : O.protect.loss) - O.protect.lossPerPoint * composite(a, PROTECTING)), 0.03, 0.97), clamp(keepProtect, 0.03, 0.97));
     // Unpressured, shielding it buys him nothing a carry would not (Task 9: the shield moves; it no longer stands still):
     // it costs O.protect.idle * (1 - pressure).
     const pv = valueOf(keep, here);
-    out.push({ kind: 'protect', value: (inZone ? shade(pv, off.hold, T0) : pv) - moveOn - O.protect.idle * (1 - pressure) });
+    out.push({ kind: 'protect', value: (inZone ? shade(pv, off.hold, T0) : pv) - moveOn - O.protect.idle * (1 - pressure), chance: keep, keep: keepProtect });
   }
   if (out.length === 0) out.push({ kind: 'protect', value: 0 });
   return out;

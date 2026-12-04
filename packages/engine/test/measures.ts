@@ -207,12 +207,12 @@ const RETARGET_M = 0.05;
 /** Real-world scale (Task 13b): metres per second to miles per hour, and how long (ticks) a speed must be held to count as his top speed. */
 const MPH = 2.23694;
 const SUSTAIN_TICKS = 30;
-const POINT_PASS_FROM_RX = RINK.blueLineX;
-const POINT_PASS_BEHIND = 3;
+export const POINT_PASS_FROM_RX = RINK.blueLineX;
+export const POINT_PASS_BEHIND = 3;
 /** A passer is pressured at options.ts pressureOn 0.5 or more (the line its readSituation draws for `pressuredLow`). */
 const PRESSURED = 0.5;
 /** The puck is still in while its rx is above this (the blue line less the puck's width). */
-const KEPT_IN_RX = 7.57;
+export const KEPT_IN_RX = 7.57;
 const ticksOf = (s: number): number => Math.round(s / DT);
 const POINT_PASS_TICKS = ticksOf(3);
 const REBOUND_TICKS = ticksOf(3);

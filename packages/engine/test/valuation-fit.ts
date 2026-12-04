@@ -13,7 +13,9 @@ import { RINK } from '../src/rink';
 import { TUNING } from '../src/tuning';
 import { shotQuality } from '../src/threat';
 import { composite } from '../src/attributes';
-import type { GameSetup, GameState, PlayerDef, ShotType, Side } from '../src/types';
+import { lastKeepChances, listOptions, readSituation, type Option } from '../src/options';
+import type { GameSetup, GameState, PlayerDef, ShotType, Side, SkaterState } from '../src/types';
+import { KEPT_IN_RX, POINT_PASS_BEHIND, POINT_PASS_FROM_RX } from './measures';
 
 const B = TUNING.brain;
 /** options.ts SHOOTING: the shooting skill's weights. */
@@ -166,4 +168,114 @@ export function distanceFit(as: readonly Attempt[]): { from: number; to: number;
     const xs = as.filter((a) => a.dNet >= from && a.dNet < to && a.pressure === 0 && !a.rebound && !a.traffic && a.outcome !== 'blocked');
     return { from, to, n: xs.length, measured: xs.filter((a) => a.outcome === 'goal').length / Math.max(1, xs.length), valued: xs.reduce((t, a) => t + a.g0, 0) / Math.max(1, xs.length) };
   });
+}
+
+/**
+ * Task 10 (contact and flow): every carrier decision of `setup`'s game with a contact imminent (an opponent on his feet
+ * touching him, or within 2.5 m and closing at 2 m/s or more): what keepThrough(..., 1.0) gave and whether he still had
+ * the puck 1 s later (`kept`), or had let it go by his own pass, shot, dump, rim or clear in that second (`released`: left
+ * out of the fit, as is a second cut short by a whistle). `valued` is what his own decision read (options.ts
+ * lastKeepChances: keepChances at TUNING.options.contact.protect, 1.0 s, clamped as keepThrough clamps it, inside the
+ * brain's listOptions, after it has noted the checker on him); a decision is a tick on which his plan was written, and the
+ * contact counts as imminent on the state the decision is made from (the end of the tick before: the brain decides first).
+ */
+export type ContactKeep = { valued: number; kept: boolean; released: boolean };
+const KEEP_WINDOW = Math.round(1 / DT);
+/** An opponent on his feet touching him (a contact touching this tick), or within 2.5 m and closing at 2 m/s or more. */
+function contactImminent(st: GameState, s: SkaterState): boolean {
+  for (const c of st.contacts) {
+    if (c.lastTick < st.tick || (c.a !== s.id && c.b !== s.id)) continue;
+    const o = st.skaters.find((k) => k.id === (c.a === s.id ? c.b : c.a));
+    if (o !== undefined && o.side !== s.side && o.downT === 0) return true;
+  }
+  for (const o of st.skaters) {
+    if (!o.onIce || o.side === s.side || o.downT > 0) continue;
+    const dx = o.pos.x - s.pos.x, dy = o.pos.y - s.pos.y, d = Math.hypot(dx, dy);
+    if (d > 2.5 || d === 0) continue;
+    if (((s.vel.x - o.vel.x) * dx + (s.vel.y - o.vel.y) * dy) / d >= 2) return true;
+  }
+  return false;
+}
+export function contactKeepsOf(setup: GameSetup): ContactKeep[] {
+  const defs = new Map<string, PlayerDef>([...setup.home.players, ...setup.away.players].map((p) => [p.id, p]));
+  const g = createGame(setup);
+  const out: ContactKeep[] = [];
+  const open: { id: string; until: number; k: ContactKeep }[] = [];
+  while (!g.done) {
+    const st = g.state;
+    let pre: string | null = null;
+    if (st.phase === 'live' && st.carrierId !== null) {
+      const s = st.skaters.find((k) => k.id === st.carrierId);
+      if (s !== undefined && s.onIce && s.downT === 0 && contactImminent(st, s)) pre = s.id;
+    }
+    g.step();
+    const events = g.drainEvents();
+    const plan = st.carrierPlan;
+    if (pre !== null && plan !== null && plan.id === pre && plan.tick === st.tick) {
+      const raw = lastKeepChances()[0]!;
+      const k: ContactKeep = { valued: raw < 0.03 ? 0.03 : raw > 0.97 ? 0.97 : raw, kept: false, released: false };
+      out.push(k); open.push({ id: pre, until: st.tick + KEEP_WINDOW, k });
+    }
+    for (const e of events) if (e.type === 'release' && e.playerId !== null) for (const o of open) if (o.id === e.playerId) o.k.released = true;
+    for (let i = open.length - 1; i >= 0; i--) {
+      const o = open[i]!;
+      if (st.phase !== 'live') { o.k.released = true; open.splice(i, 1); continue; }
+      if (st.tick >= o.until) { o.k.kept = st.carrierId === o.id; open.splice(i, 1); }
+    }
+  }
+  return out;
+}
+
+/**
+ * Task 10: pressured low-to-high point passes (test/measures.ts's: from above the blue line to a defenceman at least
+ * POINT_PASS_BEHIND m further out; the passer in mode `low` at the end of the tick before: pressured, below the dots, not
+ * behind the net, no rush), with the valuation's completion chance for that pass at the decision (options.ts listOptions,
+ * the pass option's `chance`, read on the state the decision is made from) and whether the point man took it with the
+ * puck still in the zone (measures.ts pointPassesLowCompleted).
+ */
+export function lowHighPassesOf(setup: GameSetup): { valued: number; completed: boolean }[] {
+  const defs = new Map<string, PlayerDef>([...setup.home.players, ...setup.away.players].map((p) => [p.id, p]));
+  const g = createGame(setup);
+  const out: { valued: number; completed: boolean }[] = [];
+  const opts: Option[] = [];
+  const chances = new Map<string, number>();
+  let open: { from: string; to: string; side: Side; tick: number; rec: { valued: number; completed: boolean }; inZone: boolean } | null = null;
+  while (!g.done) {
+    const st = g.state;
+    let from: string | null = null;
+    chances.clear();
+    if (st.phase === 'live' && st.carrierId !== null) {
+      const s = st.skaters.find((k) => k.id === st.carrierId);
+      if (s !== undefined && s.onIce && s.downT === 0) {
+        const sit = readSituation(st, s);
+        if (!sit.breakaway && !sit.oddMan && !sit.behindNet && sit.pressuredLow) {
+          from = s.id;
+          listOptions(st, defs.get(s.id)!, defs, opts);
+          for (const o of opts) if (o.kind === 'pass' && o.chance !== undefined) chances.set(o.toId, o.chance);
+        }
+      }
+    }
+    g.step();
+    const events = g.drainEvents();
+    for (const e of events) {
+      if (e.type !== 'pass' || e.detail.kind !== 'pass' || e.playerId === null || e.otherId === null || e.playerId !== from) continue;
+      const f = st.skaters.find((k) => k.id === e.playerId)!, t = st.skaters.find((k) => k.id === e.otherId)!;
+      const dir = st.attackDir[f.side], fromRx = f.pos.x * dir, toRx = t.pos.x * dir;
+      if (!(fromRx > POINT_PASS_FROM_RX && (t.slot === 'LD' || t.slot === 'RD') && toRx <= fromRx - POINT_PASS_BEHIND)) continue;
+      const valued = chances.get(t.id);
+      if (valued === undefined) continue;
+      const rec = { valued, completed: false };
+      out.push(rec);
+      open = { from: f.id, to: t.id, side: f.side, tick: st.tick, rec, inZone: true };
+    }
+    if (open !== null) {
+      if (st.puck.pos.x * st.attackDir[open.side] <= KEPT_IN_RX) open.inZone = false;
+      if (st.phase !== 'live') open = null;
+      else if (st.carrierId !== null && (st.tick > open.tick || st.carrierId !== open.from)) {
+        open.rec.completed = st.carrierId === open.to && open.inZone;
+        open = null;
+      }
+    }
+  }
+  return out;
 }

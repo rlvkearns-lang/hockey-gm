@@ -712,9 +712,9 @@ const keptA = zeroAmounts(), keptB = zeroAmounts();
  *     together as sustain reads it (pressedTogether), the grip he loses a second under the other's push as it stands
  *     (Contact pushA / pushB, split by the contact's own draw) by gripDrainOf, and the balance the net push against him
  *     takes (netPushOn, balDrainOf): the very rules sustain applies.
- * (1) the onset about to land: the opponent on his feet, not touching him now, who reaches him soonest at their present
- *     closing speed (gap between their bodies over it), if within `horizon`. Their contact as resolveOnset would read it
- *     meeting now (onsetOf: rawContact with the two as they are, a check if that man is finishing one on him, his
+ * (1) the onset about to land: the opponent on his feet, not touching him now, whose body meets his soonest if both keep
+ *     their present velocities (none for a man who passes clear of him), if within `horizon`. Their contact as
+ *     resolveOnset would read it (onsetOf: rawContact with the two as they are, on the line between them where they meet, a check if that man is finishing one on him, his
  *     registered checker seen, contactChance with the teams' jump); under minClosing it takes nothing. His grip when it
  *     lands: regathered on the way (regatherSeconds) when he is touching nobody now, else less what the push takes by
  *     then; his balance less what the push takes. He keeps it when both his grip and his feet survive: the smaller of the
@@ -755,12 +755,17 @@ function keepPiecesOf(state: GameState, defs: Map<string, PlayerDef>, s: SkaterS
     if (!o.onIce || o.side === s.side || state.bodies[k]!.legs === 'down') continue;
     const c = state.contacts.length > 0 ? contactOf(state, s.id, o.id) : null;
     if (c !== null && c.lastTick >= tick - 1) continue;
-    const dx = o.pos.x - s.pos.x, dy = o.pos.y - s.pos.y, dl = hypot2(dx, dy);
-    const gap = dl - m.radius - contactMove(defs.get(o.id)!).radius;
-    if (!(gap > 0)) continue;
-    const closing = ((s.vel.x - o.vel.x) * dx + (s.vel.y - o.vel.y) * dy) / dl;
-    if (!(closing > 0)) continue;
-    const tk = gap / closing;
+    // Where their bodies first meet if both keep their velocities: |r + w t| = R, r and w his position and velocity
+    // relative to the carrier, R their radii together (none if they pass clear of each other).
+    const rx = o.pos.x - s.pos.x, ry = o.pos.y - s.pos.y, wx = o.vel.x - s.vel.x, wy = o.vel.y - s.vel.y;
+    const R = m.radius + contactMove(defs.get(o.id)!).radius;
+    const rr = rx * rx + ry * ry - R * R;
+    if (!(rr > 0)) continue;
+    const ww = wx * wx + wy * wy, rw = rx * wx + ry * wy;
+    if (!(rw < 0) || !(ww > 0)) continue;
+    const disc = rw * rw - ww * rr;
+    if (!(disc >= 0)) continue;
+    const tk = (-rw - Math.sqrt(disc)) / ww;
     if (tk < t) { t = tk; iO = k; }
   }
   if (iO < 0 || t > horizon) return out;
@@ -769,7 +774,8 @@ function keepPiecesOf(state: GameState, defs: Map<string, PlayerDef>, s: SkaterS
   const sa = isA ? s : o, sb = isA ? o : s;
   const ba = state.bodies[isA ? iS : iO]!, bb = state.bodies[isA ? iO : iS]!;
   const da = defs.get(sa.id)!, db = defs.get(sb.id)!, ma = contactMove(da), mb = contactMove(db);
-  const dx = sb.pos.x - sa.pos.x, dy = sb.pos.y - sa.pos.y, dl = hypot2(dx, dy);
+  // The line between them where they meet (from a to b).
+  const dx = sb.pos.x + sb.vel.x * t - sa.pos.x - sa.vel.x * t, dy = sb.pos.y + sb.vel.y * t - sa.pos.y - sa.vel.y * t, dl = hypot2(dx, dy);
   const nx = dx / dl, ny = dy / dl;
   const closing = Math.max(0, (sa.vel.x - sb.vel.x) * nx + (sa.vel.y - sb.vel.y) * ny);
   if (closing < C.minClosing) return out;
