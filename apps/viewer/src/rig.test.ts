@@ -4,7 +4,7 @@ import { generateTeam, type PlayerDef } from '@hockey/engine';
 import { bodyDims } from './body';
 import { motionOfSample } from './anim-context';
 import { initialGait, poseOf, stepGait, type Motion } from './gait';
-import { createRigKit, createSkaterRig, mirrorPose } from './rig';
+import { createRigKit, createSkaterRig, drawnRightShot, mirrorPose } from './rig';
 import { sample } from './test/anim';
 import { createGoalieRig } from './goalie-rig';
 
@@ -53,7 +53,9 @@ describe('skater rig', () => {
         expect(back.dot(fwd)).toBeLessThan(-0.05); // the number is on his back
         const blade = rel('stickBlade');
         expect(blade.dot(fwd)).toBeGreaterThan(0.2);
-        if (shoots === 'L') expect(blade.dot(right)).toBeLessThan(-0.1); else expect(blade.dot(right)).toBeGreaterThan(0.1);
+        // In the game's coordinates a left shot is posed as a right shot (the page draws the game mirrored back: rig.ts
+        // drawnRightShot), so his blade is at the engine's left, where the engine carries his puck.
+        if (!drawnRightShot(shoots)) expect(blade.dot(right)).toBeLessThan(-0.1); else expect(blade.dot(right)).toBeGreaterThan(0.1);
         rig.dispose();
       }
     }
@@ -66,7 +68,7 @@ describe('skater rig', () => {
       const def = defWith(185, 90, shoots), d = bodyDims(185, 90);
       let g = initialGait();
       // His motion as the animator gives it (mirrored for a right shot): 0.5 m/s forward and 4 m/s toward his right.
-      const s = sample({ right: shoots === 'R' });
+      const s = sample({ right: drawnRightShot(shoots) });
       s.vel.x = 0.5; s.vel.y = 4;
       const m = motionOfSample(s);
       for (let i = 0; i < 40; i++) g = stepGait(g, m, 1 / 30);
@@ -109,7 +111,7 @@ describe('skater rig', () => {
       const onIce = new THREE.Box3().setFromObject(rig.root.getObjectByName('stickBlade')!).min.y;
       expect(Math.abs(onIce)).toBeLessThan(0.03);
       // The shaft ends at the blade's heel (no gap between them).
-      const heel = new THREE.Vector3(down.blade.x, down.blade.y, shoots === 'R' ? -down.blade.z : down.blade.z);
+      const heel = new THREE.Vector3(down.blade.x, down.blade.y, drawnRightShot(shoots) ? -down.blade.z : down.blade.z);
       const shaft = rig.root.getObjectByName('shaft')!;
       const box = new THREE.Box3().setFromObject(shaft);
       expect(box.distanceToPoint(heel)).toBeLessThan(0.03);

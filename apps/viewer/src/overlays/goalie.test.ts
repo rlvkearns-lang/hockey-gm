@@ -7,6 +7,7 @@ import { createCursor, lerpAngle } from '../playback';
 import { recorded, testSetup } from '../test/game';
 import { buildTimeline, type Timeline } from '../timeline';
 import { reachSlotOf } from './goalie';
+import { drawnCatches } from '../rig';
 import { fitGoalie, goalieKeyRaw } from '../goalie-pose';
 import { seekScene } from '../scene';
 import { d3, game, goalieDims, nearestPart, pathAt, play, pocketFace, PUCK_HALF, releaseOf, saves, stanceHands, world, type View } from '../test/goalie-saves';
@@ -17,6 +18,11 @@ import { d3, game, goalieDims, nearestPart, pathAt, play, pocketFace, PUCK_HALF,
  * the release velocity, falling under gravity, which matches the engine's puck at every tick of the flight (the shot
  * is in the air the whole way; checked below). Moments are display times (ticks, fractional).
  */
+
+/** A goal this soon (ticks) after its release is in before the goalie could move (the round-2 engine has such goals). */
+const QUICK = 3;
+/** Where the engine's goal crosses his plane (`cross`, m) inside his drawn body: within this of his middle, this low. */
+const THROUGH = { side: 0.3, height: 0.9 };
 
 describe('goalie saves', () => {
   it('the shot path used here is the engine\'s puck at every tick of the flight', () => {
@@ -61,7 +67,8 @@ describe('goalie saves', () => {
         before++;
         // Back in the stance: a save with no freeze, and no shot, save or cover after it within those 1.5 s.
         const end = s.arrival + 45;
-        const busy = s.freeze || [g.tl.next('release', s.save.tick, end - s.save.tick), g.tl.next('save', s.save.tick, end - s.save.tick, id), g.tl.next('freeze', s.save.tick, end - s.save.tick, id)].some((x) => x && (x.type !== 'release' || x.detail.kind === 'shot'));
+        // (He gets set for the next shot from 0.3 s before its release: one released within that of the end is busy too.)
+        const busy = s.freeze || [g.tl.next('release', s.save.tick, end + 10 - s.save.tick), g.tl.next('save', s.save.tick, end - s.save.tick, id), g.tl.next('freeze', s.save.tick, end - s.save.tick, id)].some((x) => x && (x.type !== 'release' || x.detail.kind === 'shot'));
         if (busy) continue;
         expect(hands(end), `seed ${seed} save at ${s.save.tick}: 1.5 s after`).toBeLessThan(0.03);
         after++;
@@ -72,6 +79,7 @@ describe('goalie saves', () => {
   });
 
   it('on a goal the goalie reaches and is beaten: his nearest part to the crossing point is over 0.2 m away', () => {
+    let quick = 0, thru = 0;
     // Every goal of both seeds with a release: at the moment the puck on its path crosses his plane (the upright plane
     // through his centre, square to the way he faces), no part of him (hands, pads, thighs, torso, stick paddle) is
     // within 0.2 m of it; and he did move to it (a hand or a pad moved from his stance).
@@ -81,6 +89,14 @@ describe('goalie saves', () => {
       for (const goal of g.tl.goals) {
         const rel = releaseOf(g.tl, goal.detail.releaseTick, goal.playerId!);
         if (!rel) continue;
+        // (A shot in from under QUICK ticks away, a rebound jammed in or a poke off the goal line, is in before anyone
+        // could move: those are left out and counted.)
+        if (goal.tick - rel.tick < QUICK) { quick++; continue; }
+        // (Nor can he be clear of a goal the engine puts through where his body is drawn: crossing his plane within
+        // THROUGH.side of his middle and under THROUGH.height. Those are counted, and checked to be beaten by a hand or
+        // a pad going the wrong way: nothing within 0.1 m.)
+        const cross = (goal.detail as { cross?: { side: number; height: number } }).cross;
+        const through = !!cross && Math.abs(cross.side) < THROUGH.side && cross.height < THROUGH.height;
         const id = goal.otherId!, dims = goalieDims(g.setup, id);
         let near = Infinity, best = Infinity, reach = 0;
         play(g, rel.tick - 1, goal.tick, 240, (t) => {
@@ -91,12 +107,15 @@ describe('goalie saves', () => {
           reach = Math.max(reach, d3(gp.glove, st.glove), d3(gp.blocker, st.blocker), d3(gp.legs[0].ankle, st.legs[0].ankle), d3(gp.legs[1].ankle, st.legs[1].ankle));
         });
         expect(best, `seed ${seed} goal at ${goal.tick}: the path crosses his plane`).toBeLessThan(0.1);
-        expect(near, `seed ${seed} goal at ${goal.tick}`).toBeGreaterThan(0.2);
+        expect(near, `seed ${seed} goal at ${goal.tick}`).toBeGreaterThan(through ? 0.1 : 0.2);
+        if (through) thru++;
         expect(reach, `seed ${seed} goal at ${goal.tick}: he reached`).toBeGreaterThan(0.1);
         n++;
       }
     }
     expect(n).toBeGreaterThan(6);
+    expect(quick).toBeLessThan(n / 2);
+    expect(thru).toBeLessThan(n / 2);
   });
 
   // Beyond the brief's list.
@@ -157,7 +176,8 @@ describe('goalie saves', () => {
       }
     }
     expect(held).toBeGreaterThan(8);
-    expect(turned).toBeGreaterThan(2);
+    // (The round-2 engine already turns him most of the way itself: two of these were more than 1 rad off.)
+    expect(turned).toBeGreaterThan(1);
   });
 
 
@@ -171,11 +191,15 @@ describe('goalie saves', () => {
       for (const goal of tl.goals) {
         const rel = releaseOf(tl, goal.detail.releaseTick, goal.playerId!);
         if (!rel) continue;
+        // (A goal in under QUICK ticks has no reach to compare: see above.)
+        if (goal.tick - rel.tick < QUICK) continue;
         const id = goal.otherId!, from = rel.tick - 46, to = goal.tick;
         const a = goalieRun(seed, tl, id, from, to);
         const part = a.find((f) => f.end === goal.tick && f.locked)?.part;
         expect(part, `seed ${seed} goal ${goal.tick}: the reach locked a part`).toBeDefined();
-        const save = { ...goal, type: 'save', playerId: id, otherId: goal.playerId, detail: { pose: part } } as unknown as GameEvent;
+        // (At the place the engine would put the save: where the shot crossed his plane, its `shot` event's.)
+        const shot = tl.last('shot', goal.tick, 4, id, 'other');
+        const save = { ...goal, type: 'save', playerId: id, otherId: goal.playerId, pos: shot?.pos ?? goal.pos, detail: { pose: part } } as unknown as GameEvent;
         const b = goalieRun(seed, buildTimeline(rec.events.map((e) => (e === goal ? save : e))), id, from, to);
         const arrival = b.find((f) => f.end === goal.tick && f.locked)!.tc;
         let reaching = false;
@@ -203,7 +227,7 @@ function goalieRun(seed: number, tl: Timeline, id: string, from: number, to: num
   const def = [...setup.home.players, ...setup.away.players].find((p) => p.id === id)!;
   pb.seek(from);
   const st0 = pb.frame().prev, side = st0.goalies.home.id === id ? 'home' : 'away';
-  const s: GoalieSample = { id, side, dims: goalieDims(setup, def.id), pos: { x: 0, y: 0 }, facing: 0, state: st0.goalies[side] };
+  const s: GoalieSample = { id, side, dims: goalieDims(setup, def.id), catches: drawnCatches(def.catches), pos: { x: 0, y: 0 }, facing: 0, state: st0.goalies[side] };
   const ctx: AnimContext = {
     tick: 0, alpha: 0, time: 0, state: st0, skaters: new Map(), goalies: new Map([[id, s]]),
     puck: { engine: { x: 0, y: 0, z: 0 }, drawn: { x: 0, y: 0, z: 0 }, carrierId: null }, contests: [], timeline: tl, rink: RINK, defends: { home: -1, away: 1 },

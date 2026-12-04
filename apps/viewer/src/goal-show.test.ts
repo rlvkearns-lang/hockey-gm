@@ -28,12 +28,16 @@ describe('what shows round a goal', () => {
       expect(saves.length).toBeGreaterThan(20);
       for (const s of saves) {
         if (tl.last('goal', s.tick, ticks(6))) continue;
+        // (A rebound can go in within two seconds of the save: from 0.2 s before that goal it shows as a goal.)
+        const after = tl.next('goal', s.tick - 1, 60 + ticks(0.2));
         for (const t of [s.tick, s.tick + 10, s.tick + 60]) {
+          if (after && t >= after.tick - ticks(0.2)) continue;
           const sh = goalShow(tl, t);
           expect(sh.light).toBeNull(); expect(sh.flash).toBeNull(); expect(sh.tag).toBeNull(); expect(sh.hold).toBeNull();
         }
         expect(goalShow(tl, s.tick).savePulse, `save at ${s.tick}`).toBeGreaterThan(0.9);
-        expect(goalShow(tl, s.tick + ticks(1)).savePulse).toBe(0);
+        // (Unless he makes another save inside that second: a rebound stopped again.)
+        if (!tl.next('save', s.tick, ticks(1))) expect(goalShow(tl, s.tick + ticks(1)).savePulse).toBe(0);
       }
     }
   });

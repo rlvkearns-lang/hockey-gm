@@ -69,11 +69,11 @@ export function createLifecycle(renderer: Renderer, hud: Hud, page: LifecycleHoo
 
   function buildScene(setup: GameSetup, timeline: Timeline): GameScene {
     const gs = createGameScene(setup, { quality: renderer.quality(), timeline });
-    renderer.scene.add(gs.root);
+    renderer.game.add(gs.root);
     return gs;
   }
   function dropScene(gs: GameScene): void {
-    renderer.scene.remove(gs.root);
+    renderer.game.remove(gs.root);
     gs.dispose();
   }
 

@@ -54,9 +54,12 @@ import { sharedPlayback } from './test/game';
 // or the face of the saving hand as drawn): 42: 306b8fd4fe697692 before (4bedaf3). Every figure is as before; the drawn
 // puck differs in one frame (3047.5, 2.5 mm in height: on the shot's path at the glove's face of the save at 3049,
 // where it was the engine's puck blended toward the save's tick). Seed 5's 40 s hold no save.
+// Re-pinned for the round-2 engine (branch viewer-rebaseline): a new recording, so a new game in both windows, drawn
+// with the engagements, open-ice battles, handedness, tips and saves where the puck crossed. Pinned after looking at
+// frames of both windows from the broadcast and overhead cameras. Before: 5: 303e6178dfc64315, 42: 29aa931989810448.
 const PICTURE_HASH: Record<number, string> = {
-  5: '303e6178dfc64315',
-  42: '29aa931989810448',
+  5: '5574c5bd3e60f762',
+  42: '7bdbb7c35aa45a7c',
 };
 
 /** Two 32-bit FNV-1a lanes over integers. */

@@ -17,7 +17,7 @@ import type { GoalieFigurePose } from './goalie-pose';
 import { createGoalieRig, type GoalieRig } from './goalie-rig';
 import { lerpAngle, type Frame, type Playback } from './playback';
 import { battleHighlight, initialMarker, MARKER_PX, markerRadius, stepMarker, type MarkerBody, type MarkerMode, type MarkerState } from './puck-marker';
-import { createRigKit, createSkaterRig, isSharedTexture, type RigColors, type SkaterRig } from './rig';
+import { createRigKit, createSkaterRig, drawnCatches, drawnRightShot, isSharedTexture, type RigColors, type SkaterRig } from './rig';
 import { buildRink } from './rink';
 import { buildTimeline, lastSinceDrop, type Timeline } from './timeline';
 
@@ -111,7 +111,7 @@ type SkaterFig = {
   hold: { blade: IcePoint; position: IcePoint };
 };
 type GoalieFig = {
-  id: string; dims: BodyDims; rig: GoalieRig; anim: GoalieAnim; side: Side; view: MutableView;
+  id: string; dims: BodyDims; catches: 'L' | 'R'; rig: GoalieRig; anim: GoalieAnim; side: Side; view: MutableView;
   /** As a skater's: made at the first update, refilled every frame. */
   sample: GoalieSample | null;
   pose: GoalieFigurePose | null;
@@ -187,7 +187,7 @@ export function createGameScene(setup: GameSetup, opts: GameSceneOptions = {}): 
       figures.add(rig.root);
       const dims = bodyDims(def.heightCm, def.weightKg);
       const fig: SkaterFig = {
-        id: def.id, side, right: def.shoots === 'R', dims, rig, anim: initialSkaterAnim(), idx: skaters.length,
+        id: def.id, side, right: drawnRightShot(def.shoots), dims, rig, anim: initialSkaterAnim(), idx: skaters.length,
         sample: null, pose: null, turn: 0, body: newBody(def.id, 'skater', side),
         view: { position: new THREE.Vector3(), facing: 0, onIce: false, hipY: 0, pose: null, goaliePose: null },
         hold: { blade: { x: 0, z: 0 }, position: { x: 0, z: 0 } },
@@ -201,7 +201,7 @@ export function createGameScene(setup: GameSetup, opts: GameSceneOptions = {}): 
       figures.add(rig.root);
       const dims = bodyDims(gDef.heightCm, gDef.weightKg);
       const fig: GoalieFig = {
-        id: gDef.id, dims, rig, anim: initialGoalieAnim(), side, sample: null, pose: null, body: newBody(gDef.id, 'goalie', side),
+        id: gDef.id, dims, catches: drawnCatches(gDef.catches), rig, anim: initialGoalieAnim(), side, sample: null, pose: null, body: newBody(gDef.id, 'goalie', side),
         view: { position: new THREE.Vector3(), facing: 0, onIce: true, hipY: 0, pose: null, goaliePose: null },
       };
       goalies.push(fig);
@@ -330,7 +330,7 @@ export function createGameScene(setup: GameSetup, opts: GameSceneOptions = {}): 
     const p = prev.goalies[fig.side], n = next.goalies[fig.side];
     let s = fig.sample;
     if (!s) {
-      s = { id: fig.id, side: fig.side, dims: fig.dims, pos: { x: 0, y: 0 }, facing: 0, state: n };
+      s = { id: fig.id, side: fig.side, dims: fig.dims, catches: fig.catches, pos: { x: 0, y: 0 }, facing: 0, state: n };
       fig.sample = s;
       goalieSamples.set(fig.id, s);
     }

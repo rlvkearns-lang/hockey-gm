@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { BENCH_DOORS, RINK } from '@hockey/engine';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import type { RigColors } from './rig';
+import { readMirrored, type RigColors } from './rig';
 
 /**
  * The arena round the rink (three.js, nothing imported): stands rising behind the boards with a still crowd of
@@ -288,6 +288,7 @@ function crest(teams: ArenaTeams): THREE.Object3D {
     g.beginPath(); g.arc(256, 256, CENTRE_DOT_R * px + 2, 0, Math.PI * 2); g.fill();
     g.globalCompositeOperation = 'source-over';
   });
+  if (map) readMirrored(map, 'v');
   const mat = map
     ? new THREE.MeshLambertMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })
     : new THREE.MeshLambertMaterial({ color: jersey, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
@@ -328,6 +329,7 @@ function scoreboard(teams: ArenaTeams): THREE.Group {
     c.textAlign = 'center'; c.textBaseline = 'middle';
     c.fillText('HOCKEY', 256, 210, 470);
   });
+  if (map) readMirrored(map, 'u');
   const screenMat = map ? new THREE.MeshBasicMaterial({ map, toneMapped: false }) : new THREE.MeshBasicMaterial({ color: 0x0c1016 });
   const screenGeo = new THREE.PlaneGeometry(w * 0.9, h * 0.82);
   for (let i = 0; i < 4; i++) {

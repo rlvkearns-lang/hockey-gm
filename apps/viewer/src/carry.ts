@@ -1,9 +1,10 @@
-import { DT as DT_TICK } from '@hockey/engine';
+import { BLADE, DT as DT_TICK } from '@hockey/engine';
 import type { SkaterPose } from './pose-mix';
 
 /**
- * The puck on the carrier's stick (pure: no three.js, no DOM). The engine keeps a carried puck a fixed reach ahead of
- * the carrier's centre; the viewer draws it on his blade instead, easing between the two so it never jumps, and draws
+ * The puck on the carrier's stick (pure: no three.js, no DOM). The engine keeps a carried puck on his blade (BLADE: a
+ * fixed reach ahead of and to the stick side of his centre); the viewer draws it on his drawn blade, which skates and
+ * stickhandles about that spot, easing between the two so it never jumps, and draws
  * exactly the engine's puck whenever nobody carries it. stepPuckDraw is the whole machine (pick-up, carry, release,
  * loose); the scene feeds it each frame.
  */
@@ -41,11 +42,12 @@ export function carryPoint(pose: Pick<SkaterPose, 'blade' | 'stickAngle'>): IceP
  */
 export const BLADE_RAISED = 0.25, BLADE_RAISE_SPAN = 0.2, BLADE_BEHIND = 0.1, BLADE_BEHIND_SPAN = 0.4;
 /**
- * Where a shot meets the puck (body frame of a left shot, on the ice): a little ahead of and beside his front foot,
- * near the engine's own carried puck (0.6 m straight ahead), so the puck's flight from the blade starts close to the
- * engine's. The stick overlays (overlays/stick.ts) bring the blade down here, and a raised blade leaves the puck here.
+ * Where a shot meets the puck (body frame of a left shot, on the ice): the engine's own carried puck, on his blade
+ * BLADE.forward ahead and BLADE.side to his stick side (engine blade.ts), so the puck's flight from the blade starts
+ * where the engine's does. The stick overlays (overlays/stick.ts) bring the blade down here, and a raised blade leaves
+ * the puck here.
  */
-export const STRIKE_SPOT: IcePoint = { x: 0.68, z: -0.2 };
+export const STRIKE_SPOT: IcePoint = { x: BLADE.forward, z: -BLADE.side };
 
 /**
  * The blade heel (body frame, on the ice) that puts the puck (carryPoint) at `spot` when the shaft comes down from

@@ -9,6 +9,7 @@ import { createCursor } from './playback';
 import { createGameScene, seekScene } from './scene';
 import { recorded, sharedPlayback, testSetup } from './test/game';
 import { buildTimeline } from './timeline';
+import { drawnRightShot } from './rig';
 
 /**
  * The puck marker, the puck held in a glove and the puck in the net after a goal (Task 6; split from scene-puck.test.ts
@@ -49,7 +50,7 @@ describe('the puck marker and the held puck', () => {
       if (!cameAwayWith(tl, e, carrier, st, { x: st.puck.pos.x, z: st.puck.pos.y })) { expect(sc.marker().highlight, `battle ${e.detail.contestId}: ${carrier} was not in it`).toBe(0); strangers++; continue; }
       expect(sc.marker().highlight).toBe(1);
       expect(ring.visible).toBe(true);
-      const fig = sc.figure(carrier)!, cp = carryPoint(fig.pose!), right = [...setup.home.players, ...setup.away.players].find((d) => d.id === carrier)!.shoots === 'R';
+      const fig = sc.figure(carrier)!, cp = carryPoint(fig.pose!), right = drawnRightShot([...setup.home.players, ...setup.away.players].find((d) => d.id === carrier)!.shoots);
       const bz = right ? -cp.z : cp.z, c = Math.cos(fig.facing), n = Math.sin(fig.facing);
       const bx = fig.position.x + cp.x * c - bz * n, bzw = fig.position.z + cp.x * n + bz * c;
       expect(Math.hypot(ring.position.x - bx, ring.position.z - bzw), `battle ${e.detail.contestId}`).toBeLessThan(0.3);

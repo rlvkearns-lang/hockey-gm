@@ -16,12 +16,15 @@ import { BATTLE_OVERLAYS, battleSlotOf } from './battles';
 
 describe('battles end and mirror cleanly', () => {
   it('a battle cut off by a period break leaves nothing on anyone after the break', () => {
-    // A contest the engine closed with `whistle` at a period's end (seed 42 has a board battle there).
+    // A contest the engine closed with `whistle` at a period's end (on the round-2 engine only seed 5 has one: a
+    // net-front battle at the end of the first period; seed 42's is checked if it comes back).
+    let found = 0;
     for (const seed of [42, 5]) {
       const rec = recorded(seed), setup = testSetup(seed), tl = buildTimeline(rec.events), pb = createCursor(setup, rec);
       const ends = new Set(tl.periodEnds);
       const cut = rec.events.find((e): e is GameEventOf<'contestEnd'> => e.type === 'contestEnd' && e.detail.result === 'whistle' && ends.has(e.tick));
-      expect(cut, `seed ${seed}`).toBeDefined();
+      if (!cut) continue;
+      found++;
       const ids = tl.contest(cut!.detail.contestId)!.start.detail.participants;
       const withB = createGameScene(setup, { timeline: tl });
       const without = createGameScene(setup, { timeline: tl, animation: { skaters: OVERLAYS.filter((o) => !BATTLE_OVERLAYS.includes(o)) } });
@@ -35,6 +38,7 @@ describe('battles end and mirror cleanly', () => {
       }
       withB.dispose(); without.dispose();
     }
+    expect(found).toBeGreaterThan(0);
   });
 
   it('a right shot in a battle is the mirror image of a left shot in the mirrored battle', () => {

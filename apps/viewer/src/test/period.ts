@@ -5,6 +5,7 @@ import {
 } from '../animator';
 import type { GoalieFigurePose } from '../goalie-pose';
 import { bodyDims } from '../body';
+import { drawnCatches, drawnRightShot } from '../rig';
 import { isCut, probeOf } from '../cuts';
 import { createCursor, lerpAngle, type Recording } from '../playback';
 import type { SkaterPose } from '../pose-mix';
@@ -56,7 +57,7 @@ export function drivePeriod(
   const skaters: PeriodSkater[] = first.skaters.map((s) => {
     const d = defs.get(s.id)!;
     const sample: SkaterSample = {
-      id: s.id, side: s.side, right: d.shoots === 'R', dims: bodyDims(d.heightCm, d.weightKg), onIce: false, pos: { x: 0, y: 0 }, vel: { x: 0, y: 0 },
+      id: s.id, side: s.side, right: drawnRightShot(d.shoots), dims: bodyDims(d.heightCm, d.weightKg), onIce: false, pos: { x: 0, y: 0 }, vel: { x: 0, y: 0 },
       facing: 0, accelAlong: 0, turnRate: 0, down: false, carrying: false, state: s,
     };
     skaterSamples.set(s.id, sample);
@@ -65,7 +66,7 @@ export function drivePeriod(
   const goalies: DrawnBody[] = [];
   for (const side of ['home', 'away'] as const) {
     const g = first.goalies[side], d = defs.get(g.id)!;
-    goalieSamples.set(g.id, { id: g.id, side, dims: bodyDims(d.heightCm, d.weightKg), pos: { x: 0, y: 0 }, facing: 0, state: g });
+    goalieSamples.set(g.id, { id: g.id, side, dims: bodyDims(d.heightCm, d.weightKg), catches: drawnCatches(d.catches), pos: { x: 0, y: 0 }, facing: 0, state: g });
     goalies.push(newBody(g.id, 'goalie', side));
   }
   const bodies = [...skaters.map((s) => s.body), ...goalies];

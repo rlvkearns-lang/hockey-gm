@@ -45,7 +45,9 @@ describe('a fall is the same however you reach it', () => {
   it('seeking into a landed hit\'s fall and get-up shows what play shows (worst joint within 0.1 m)', () => {
     let checked = 0, worst = 0, worstAt = '';
     for (const seed of [5, 42]) {
-      const g = game(seed), end1 = g.tl.periodEnds[0]!;
+      // (The first two periods: the round-2 engine lands fewer knockdowns, 6 in the first periods of the two seeds, 9 in
+      // the first two.)
+      const g = game(seed), end1 = g.tl.periodEnds[1] ?? g.tl.periodEnds[0]!;
       for (const e of hitsOf(g, 'landed').filter((h) => h.tick < end1)) {
         const T = e.tick, ids = [e.otherId!, e.playerId!];
         const D = engineAt(g, T).skaters.find((k) => k.id === e.otherId)!.downT;
@@ -72,7 +74,8 @@ describe('a fall is the same however you reach it', () => {
         }
       }
     }
-    expect(checked).toBeGreaterThan(40);
+    // (Re-pinned for the round-2 engine: 9 falls, 36 points, in the first two periods; it was over 40 in one.)
+    expect(checked).toBeGreaterThan(30);
     expect(worst, worstAt).toBeLessThan(0.1);
   });
 });
