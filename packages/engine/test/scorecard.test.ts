@@ -32,13 +32,15 @@ describe('scorecard tactics table (information, no band)', () => {
 });
 
 describe('scorecard: rows ruled known out of band', () => {
-  // Controller ruling 2026-12-03 (with the owner's approval of the test changes): takeaways and attempts per
-  // offensive-zone possession keep their bands and stay red; the scorecard marks them as owned by Part B.
-  it('marks exactly takeaways and attempts per zone possession, bands unchanged', () => {
-    const marked = NHL_REFERENCE.filter((r) => r.knownOut !== undefined);
-    expect(marked.map((r) => r.key).sort()).toEqual(['attemptsPerOzonePossession', 'takeaways']);
-    for (const r of marked) expect(r.knownOut).toBe('known out of band; owned by Part B (how a pressed puck is valued)');
-    expect(NHL_REFERENCE.find((r) => r.key === 'attemptsPerOzonePossession')!.band[0]).toBe(0.30);
+  // Contact and flow, Task 13 (the plan): takeaways are back in band; a row still marked (attempts per offensive-zone
+  // possession, if still out) is owned by the penalties round. (Replaces the controller's 2026-12-03 Part B marking test.)
+  it('takeaways are no longer marked known out of band; any row still marked is owned by the penalties round', () => {
+    expect(NHL_REFERENCE.find((r) => r.key === 'takeaways')!.knownOut).toBeUndefined();
     expect(NHL_REFERENCE.find((r) => r.key === 'takeaways')!.band.map((x) => +x.toFixed(2))).toEqual([4.42, 8.22]);
+    for (const r of NHL_REFERENCE.filter((x) => x.knownOut !== undefined)) expect(r.knownOut).toContain('penalties round');
+  });
+  it('the contact and flow rows are on the scorecard with their bands', () => {
+    for (const [k, lo, hi] of [['standstillOpenIceShare', 0, 0.016], ['strongerWinsShare', 0.60, 0.75], ['fallsPerGame', 6, 16], ['cherryHalfShare', 0, 0.12], ['knockdownShare', 0.10, 0.35]] as const)
+      expect(NHL_REFERENCE.find((r) => r.key === k)!.band).toEqual([lo, hi]);
   });
 });

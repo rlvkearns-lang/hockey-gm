@@ -100,8 +100,28 @@ describe('calibration', () => {
   it('it looks like hockey: battles, hits and no teleports', () => {
     const p = summarise(even300()).play;
     expect(p.battleWinnerCameAwayShare).toBeGreaterThan(0.60); expect(p.battleToWinnerIsWinnerShare).toBeGreaterThan(0.85); expect(p.battlesNoWinnerPerGame).toBeLessThan(14);
-    expect(p.knockdownShare).toBeGreaterThan(0.30); expect(p.knockdownShare).toBeLessThan(0.70);
+    // Contact and flow, Task 13 (the plan): the knockdown share is 0.10 to 0.35 (was 0.30 to 0.70): most landed hits are bumps and staggers.
+    expect(p.knockdownShare).toBeGreaterThan(0.10); expect(p.knockdownShare).toBeLessThan(0.35);
     expect(p.puckJumpsPerGame).toBe(0); expect(p.maxPuckJump).toBeLessThanOrEqual(1.2);
+  }, GAMES_TIMEOUT);
+  // Contact and flow, Task 13: the flow, contact and cherry-picking bars on the 1,000 even games (the style check above
+  // gains kind `contact` through styleDuelsOf).
+  it('flow: standstill, battles and the carrier in contact are inside their bands', () => {
+    const p = summarise(even()).play;
+    expect(p.standstillShare).toBeLessThanOrEqual(0.050); expect(p.standstillOpenIceShare).toBeLessThanOrEqual(0.016); expect(p.standstillBoardsShare).toBeLessThanOrEqual(0.025); expect(p.standstillNetFrontShare).toBeLessThanOrEqual(0.014);
+    expect(p.standstillSpells1sPerGame).toBeLessThanOrEqual(35); expect(p.openIceBattlesPerGame).toBe(0); expect(p.carrierSeatedShare).toBeLessThanOrEqual(0.020);
+    expect(p.boardBattleOnCarrierSeconds).toBeLessThanOrEqual(1.4); expect(p.shieldAloneStandSecondsPerGame).toBeLessThanOrEqual(20);
+    expect(p.carrierThroughContactShare).toBeGreaterThanOrEqual(0.72); expect(p.carrierStoppedInContactShare).toBeLessThanOrEqual(0.10);
+  }, GAMES_TIMEOUT);
+  it('contact: continuous outcomes, the stronger man wins 60% to 75% of comparable contacts, 6 to 16 falls a game, no pile-ups, nobody down under 0.4 s or over 2.5 s', () => {
+    const p = summarise(even()).play;
+    expect(p.balBinsFilled).toBeGreaterThanOrEqual(7); expect(p.balMaxBinShare).toBeLessThanOrEqual(0.35); expect(p.knockBinsFilled).toBeGreaterThanOrEqual(7);
+    expect(p.strongerWinsShare).toBeGreaterThanOrEqual(0.60); expect(p.strongerWinsShare).toBeLessThanOrEqual(0.75);
+    expect(p.fallsPerGame).toBeGreaterThanOrEqual(6); expect(p.fallsPerGame).toBeLessThanOrEqual(16); expect(p.fallClusterShare).toBeLessThanOrEqual(0.10); expect(p.maxDownSeconds).toBeLessThanOrEqual(2.5);
+    const [lo, mid, hi] = p.puckLossByImpulse; expect(lo).toBeGreaterThanOrEqual(0.03); expect(mid).toBeGreaterThan(lo); expect(hi).toBeGreaterThan(mid); expect(hi).toBeLessThanOrEqual(0.90);
+  }, GAMES_TIMEOUT);
+  it('cherry picking: a forward beyond the red line at most 12% of the time their carrier is in our half, 8% in our zone, at most 25 spells of 2 s a game', () => {
+    const p = summarise(even()).play; expect(p.cherryHalfShare).toBeLessThanOrEqual(0.12); expect(p.cherryZoneShare).toBeLessThanOrEqual(0.08); expect(p.cherrySpells2sPerGame).toBeLessThanOrEqual(25);
   }, GAMES_TIMEOUT);
   // Task 14b: at most 2 a game ratified by the controller (section 3).
   it('whistles: live stretches over four minutes are rare (at most 2 a game; no timer stops play)', () => {

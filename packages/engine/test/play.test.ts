@@ -444,9 +444,10 @@ describe('flow, contact and cherry picking: the baseline (Task 1)', () => {
   it('cherry picking: the points are still covered: defencemen take 6 to 20 attempts a team (seeds 1-8)', () => {
     expect(m8().defenceAttemptsPerTeam).toBeGreaterThanOrEqual(6); expect(m8().defenceAttemptsPerTeam).toBeLessThanOrEqual(20);
   }, 240_000);
-  // Task 5 replaced the falls baseline (6 to 16 a game) with the contact model's own bars.
-  it('contact: 4 to 20 falls a game and under 10% of them in a pile (seeds 1-8)', () => {
-    expect(m8().fallsPerGame).toBeGreaterThanOrEqual(4); expect(m8().fallsPerGame).toBeLessThanOrEqual(20); expect(m8().fallClusterShare).toBeLessThan(0.10);
+  // Task 5 replaced the falls baseline (6 to 16 a game) with the contact model's own bars; Task 13 (the plan: the guard
+  // rails become the bars) sets the re-tune's 6 to 16 (was 4 to 20 before the re-tune).
+  it('contact: 6 to 16 falls a game and under 10% of them in a pile (seeds 1-8)', () => {
+    expect(m8().fallsPerGame).toBeGreaterThanOrEqual(6); expect(m8().fallsPerGame).toBeLessThanOrEqual(16); expect(m8().fallClusterShare).toBeLessThan(0.10);
   }, 240_000);
   it('contact: no fall lasts under 0.4 s or over 2.5 s (seeds 1-8)', () => {
     expect(m8().minFallSeconds).toBeGreaterThanOrEqual(0.4); expect(m8().maxFallSeconds).toBeLessThanOrEqual(2.5);
@@ -465,7 +466,8 @@ describe('contact: hits are intent plus the contact (Task 8)', () => {
   it('contact: the stronger man wins 60% to 75% of comparable contacts (seeds 1-16, at least 150 of them)', () => {
     expect(counters16().comparable).toBeGreaterThanOrEqual(150); expect(m16().strongerWinsShare).toBeGreaterThanOrEqual(0.60); expect(m16().strongerWinsShare).toBeLessThanOrEqual(0.75);
   }, 240_000);
-  it('guard rail: 12 to 35 hits a team a game before the re-tune (seeds 1-8)', () => {
-    const n = counters8().hits / (2 * SEEDS8.length); expect(n).toBeGreaterThanOrEqual(12); expect(n).toBeLessThanOrEqual(35);
+  // Task 13 (the plan: the guard rails become the bars): 20 to 25 hits a team a game, the re-tune's band (was the guard rail 12 to 35 before the re-tune).
+  it('contact: 20 to 25 hits a team a game (seeds 1-8)', () => {
+    const n = counters8().hits / (2 * SEEDS8.length); expect(n).toBeGreaterThanOrEqual(20); expect(n).toBeLessThanOrEqual(25);
   }, 240_000);
 });
