@@ -473,9 +473,14 @@ export const TUNING = deepFreeze({
      * for him (finishing a check on him, or the man pressing him), else lands.free (contact.ts landsOf). Fitted by
      * scripts/fit-valuation.ts (every carry and protect decision with a predicted contact: did that pair touch within the
      * horizon), never set by hand: seeds 1-32 read free 0.780, coming 1.141, perSecond -4.602 (n 15,033, 6,966 coming),
-     * the third pass of fit and set (the first two read 0.860 / 1.182 / -4.717 and 0.793 / 1.145 / -4.546).
+     * the third pass of fit and set (the first two read 0.860 / 1.182 / -4.717 and 0.793 / 1.145 / -4.546). Refitted at
+     * fix round 3 with `closing` set: 0.826 / 1.173 / -4.780 (n 15,541), set 0.80 / 1.18 / -4.77.
+     * Fix round 3 (controller ruling): how hard it lands. The onset's closing speed (each man's speed along the line
+     * between them) is scaled by `closing` before the resolver's rules read it (contact.ts keepPiecesOf): fitted by
+     * scripts/fit-valuation.ts as the actual over the predicted closing speed of predicted contacts that landed (ratio of
+     * the means; seeds 1-32: 4.35 / 6.42 = 0.678, n 7,026; coming 0.663, free 0.696, too close for two values).
      */
-    contact: { protect: 1.0, carry: 0.6, lands: { free: 0.78, coming: 1.14, perSecond: -4.6 } },
+    contact: { protect: 1.0, carry: 0.6, lands: { free: 0.8, coming: 1.18, perSecond: -4.77 }, closing: 0.67 },
     clearIdle: 0.04,
     blindRim: 0.6,
     /** A rim's chance is rimFit.base + rimFit.slope * its race chance (Task 8b close-out, set from play: see options.ts). */

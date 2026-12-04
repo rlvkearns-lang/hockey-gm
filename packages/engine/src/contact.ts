@@ -22,6 +22,8 @@ import { hypot2, type Vec2 } from './vec';
  * fall is balance running out (skating.ts stepBody).
  */
 const C = TUNING.contact;
+/** The closing-speed factor of keepThrough's onset (Task 10 fix round 3; TUNING.options.contact.closing). */
+const CLOSING = TUNING.options.contact.closing;
 /** A contact parted at most this many ticks ago is still the same contact (TUNING.contact.keepSeconds). */
 const KEEP_TICKS = Math.round(C.keepSeconds / DT);
 /** A hitter finishing his check drives this many ticks after its onset (TUNING.check.driveSeconds). */
@@ -707,13 +709,15 @@ type KeepPieces = {
   onsetT: number; onsetKeep: number;
   /** That man (his index in state.skaters; -1: nobody), and whether he is coming for him (landsOf). */
   onsetBy: number; coming: boolean;
+  /** The closing speed (m/s) predicted at that onset, before TUNING.options.contact.closing scales it. */
+  closing: number;
   /** His grip and balance now. */
   grip: number; bal: number;
   /** The pushes he is under (up to MAX_PUSHES): what each takes off his grip and balance a second, and for how long (s) it lasts. */
   n: number; gripRate: number[]; balRate: number[]; lasts: number[];
 };
 const MAX_PUSHES = 4;
-const pieces: KeepPieces = { onsetT: Infinity, onsetKeep: 1, onsetBy: -1, coming: false, grip: 1, bal: 1, n: 0, gripRate: [0, 0, 0, 0], balRate: [0, 0, 0, 0], lasts: [0, 0, 0, 0] };
+const pieces: KeepPieces = { onsetT: Infinity, onsetKeep: 1, onsetBy: -1, coming: false, closing: 0, grip: 1, bal: 1, n: 0, gripRate: [0, 0, 0, 0], balRate: [0, 0, 0, 0], lasts: [0, 0, 0, 0] };
 const keepRaw = emptyRaw();
 const keepOnset: Onset = { checkA: false, checkB: false, ca: 0, cb: 0, p: 0.5 };
 const keptA = zeroAmounts(), keptB = zeroAmounts();
@@ -759,7 +763,7 @@ function keepPiecesOf(state: GameState, defs: Map<string, PlayerDef>, s: SkaterS
 }
 
 function piecesAsIs(state: GameState, defs: Map<string, PlayerDef>, s: SkaterState, horizon: number, out: KeepPieces): KeepPieces {
-  out.onsetT = Infinity; out.onsetKeep = 1; out.onsetBy = -1; out.coming = false; out.n = 0;
+  out.onsetT = Infinity; out.onsetKeep = 1; out.onsetBy = -1; out.coming = false; out.closing = 0; out.n = 0;
   const iS = indexOf(state, s.id);
   const body = state.bodies[iS]!, d = defs.get(s.id)!, m = contactMove(d);
   out.grip = body.grip; out.bal = body.bal;
@@ -825,8 +829,17 @@ function piecesAsIs(state: GameState, defs: Map<string, PlayerDef>, s: SkaterSta
   const dx = sb.pos.x + sb.vel.x * t - sa.pos.x - sa.vel.x * t, dy = sb.pos.y + sb.vel.y * t - sa.pos.y - sa.vel.y * t, dl = hypot2(dx, dy);
   const nx = dx / dl, ny = dy / dl;
   const closing = Math.max(0, (sa.vel.x - sb.vel.x) * nx + (sa.vel.y - sb.vel.y) * ny);
-  if (closing < C.minClosing) return out;
+  out.closing = closing;
+  // Fix round 3 (controller ruling): how hard it lands. At present velocities it is read too hard (both men brake and
+  // turn into the meeting): each man's speed along the line between them is scaled by TUNING.options.contact.closing
+  // (fitted) for the onset, so the closing speed the resolver's rules see is scaled by it; then restored.
+  const k = CLOSING;
+  if (closing * k < C.minClosing) return out;
+  const avx = sa.vel.x, avy = sa.vel.y, bvx = sb.vel.x, bvy = sb.vel.y;
+  const an = (avx * nx + avy * ny) * (k - 1), bn = (bvx * nx + bvy * ny) * (k - 1);
+  sa.vel.x = avx + an * nx; sa.vel.y = avy + an * ny; sb.vel.x = bvx + bn * nx; sb.vel.y = bvy + bn * ny;
   const on = onsetOf(state, defs, sa, sb, ba, bb, ma, mb, nx, ny, keepRaw, keepOnset);
+  sa.vel.x = avx; sa.vel.y = avy; sb.vel.x = bvx; sb.vel.y = bvy;
   const grip = touching ? out.grip - pushLoss(out, t, true) : Math.min(1, out.grip + t / regatherSeconds(d));
   const bal = out.bal - pushLoss(out, t, false);
   const mine = isA ? keepRaw.a : keepRaw.b, his = isA ? keepRaw.b : keepRaw.a;
@@ -858,10 +871,10 @@ export function landsOf(t: number, coming: boolean): number {
 }
 
 /** What the last keepRawOf / keepThrough call predicted: the contact about to land (when, by whom, coming), or null. */
-export type KeepLook = { t: number; by: string; coming: boolean; lands: number };
+export type KeepLook = { t: number; by: string; coming: boolean; lands: number; closing: number };
 export function keepLookOf(state: GameState): KeepLook | null {
   if (pieces.onsetBy < 0) return null;
-  return { t: pieces.onsetT, by: state.skaters[pieces.onsetBy]!.id, coming: pieces.coming, lands: landsOf(pieces.onsetT, pieces.coming) };
+  return { t: pieces.onsetT, by: state.skaters[pieces.onsetBy]!.id, coming: pieces.coming, lands: landsOf(pieces.onsetT, pieces.coming), closing: pieces.closing };
 }
 
 /**

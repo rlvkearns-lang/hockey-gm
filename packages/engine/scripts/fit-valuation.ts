@@ -71,6 +71,16 @@ if (!contactOnly) {
       console.log(`  ${name} t ${lo}-${hi} s: n ${b.length}, happened ${(b.filter((r) => r.happened).length / n).toFixed(3)}, valued now ${(b.reduce((s, r) => s + r.lands, 0) / n).toFixed(3)}, refit ${(b.reduce((s, r) => s + fitted(r), 0) / n).toFixed(3)}`);
     }
   }
+  // Fix round 3: TUNING.options.contact.closing, the actual over the predicted closing speed of predicted contacts that
+  // landed (the ratio of the means, so the scaled mean matches), coming and free, and both together.
+  const C = TUNING.options.contact.closing;
+  for (const [name, f] of [['coming', (r: LandRead) => r.coming], ['free', (r: LandRead) => !r.coming], ['all', () => true]] as const) {
+    const b = ls.filter((r) => f(r) && r.actual !== null && r.closing > 0), n = b.length || 1;
+    const pred = b.reduce((s, r) => s + r.closing, 0) / n, act = b.reduce((s, r) => s + r.actual!, 0) / n;
+    const scaled = b.reduce((s, r) => s + r.closing * C, 0) / n;
+    const ratios = b.map((r) => r.actual! / r.closing).sort((x, y) => x - y);
+    console.log(`contact closing ${name}: n ${b.length}, predicted ${pred.toFixed(2)} m/s, scaled now ${scaled.toFixed(2)}, actual ${act.toFixed(2)}; refit ${(act / pred).toFixed(3)} (median ratio ${(ratios[Math.floor(ratios.length / 2)] ?? 0).toFixed(3)}; now ${C})`);
+  }
   for (const [lo, hi] of [[0, 0.5], [0.5, 0.8], [0.8, 1.01]] as const) {
     const b = ls.filter((r) => r.lands >= lo && r.lands < hi), n = b.length || 1;
     console.log(`  lands valued ${lo}-${hi}: n ${b.length}, valued ${(b.reduce((s, r) => s + r.lands, 0) / n).toFixed(3)}, happened ${(b.filter((r) => r.happened).length / n).toFixed(3)}`);

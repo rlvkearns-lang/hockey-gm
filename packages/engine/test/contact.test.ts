@@ -761,8 +761,9 @@ describe('the carrier\'s valuation sees contact as it will go (contact and flow,
     expect(keepWith({ x: -30, y: 0 }, { x: 0, y: 0 }, Math.PI)).toBe(0.97);
     // Standing 2.5 m off and not coming, or skating away: nobody reaches him.
     expect(keepWith({ x: -2.5, y: 0 }, { x: 0, y: 0 }, Math.PI)).toBe(0.97); expect(keepWith({ x: -2.5, y: 0 }, { x: -3, y: 0 }, Math.PI)).toBe(0.97);
-    // Closing square on from 2.5 m: at 8 m/s against 5 m/s (both reach him inside the second).
-    const fast = keepWith({ x: -2.5, y: 0 }, { x: 8, y: 0 }, Math.PI), slow = keepWith({ x: -2.5, y: 0 }, { x: 5, y: 0 }, Math.PI);
+    // Closing square on from 2.5 m: at 12 m/s against 7.5 m/s (both reach him inside the second; fix round 3: read at
+    // TUNING.options.contact.closing of that, about 8 and 5 m/s, as they were before the closing fit).
+    const fast = keepWith({ x: -2.5, y: 0 }, { x: 12, y: 0 }, Math.PI), slow = keepWith({ x: -2.5, y: 0 }, { x: 7.5, y: 0 }, Math.PI);
     expect(fast).toBeLessThan(slow); expect(slow).toBeLessThan(0.97);
     // Not reaching him within the horizon: 4 m/s from 2.5 m is 0.53 s away, so a 0.3 s horizon does not see it.
     expect(keepWith({ x: -2.5, y: 0 }, { x: 4, y: 0 }, Math.PI, 0.3)).toBe(0.97);
@@ -789,13 +790,14 @@ describe('the carrier\'s valuation sees contact as it will go (contact and flow,
     expect(hard).toBeGreaterThanOrEqual(1 - hl.lands); expect(hard).toBeLessThan(1 - hl.lands + 0.01);
   });
   it('keepThrough is per option (fix round 1): skating away from a man closing keeps it more than skating at him; facing that turns the blade from him keeps it more; a push he skates out of ends', () => {
-    // The carrier (b) stands at the origin facing pi; a man comes at him from -x at 6 m/s.
+    // The carrier (b) stands at the origin facing pi; a man comes at him from -x at 9 m/s (fix round 3: read at
+    // TUNING.options.contact.closing of that, about 6 m/s, as before the closing fit).
     const p = pairWithPuck(even, even, 0, 0, Math.PI, 1, 'b');
     p.b.pos = { x: 0, y: 0 }; p.b.vel = { x: 0, y: 0 }; p.b.target = { x: 0, y: 0 };
-    p.a.pos = { x: -2.5, y: 0 }; p.a.vel = { x: 6, y: 0 }; p.a.facing = 0; p.a.target = { x: 3.5, y: 0 };
+    p.a.pos = { x: -2.5, y: 0 }; p.a.vel = { x: 9, y: 0 }; p.a.facing = 0; p.a.target = { x: 6.5, y: 0 };
     const at = (vx: number, vy: number, facing: number): number => keepThrough(p.st, p.ctx.defs, p.b, 1, { vx, vy, facing });
-    // Away at 7 m/s (faster than he comes): no onset; at him at 3 m/s: a harder one than standing.
-    expect(at(7, 0, 0)).toBe(0.97);
+    // Away at 10 m/s (faster than he comes): no onset; at him at 3 m/s: a harder one than standing.
+    expect(at(10, 0, 0)).toBe(0.97);
     expect(at(-3, 0, Math.PI)).toBeLessThan(at(0, 0, Math.PI));
     // Standing, facing him (blade toward him) against facing away (his back to the man: the shield).
     expect(at(0, 0, Math.PI)).toBeLessThan(at(0, 0, 0));

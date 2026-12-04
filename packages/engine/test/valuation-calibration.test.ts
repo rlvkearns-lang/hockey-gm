@@ -102,6 +102,14 @@ describe('the valuation matches execution (Task 13b)', () => {
       expect(Math.abs(valued - happened), `${lo}-${hi}: valued ${valued.toFixed(3)}, happened ${happened.toFixed(3)} of ${b.length}`).toBeLessThanOrEqual(Math.max(0.06, 2 * se));
     }
   }, LONG);
+  // Fix round 3 (controller ruling): how hard a predicted contact lands, TUNING.options.contact.closing times the closing
+  // speed predicted, against the closing speed the resolver met it at, over predicted contacts that landed.
+  it('contact closing: the scaled predicted closing speed of predicted contacts that landed is within 10% of the actual, on the mean', () => {
+    const b = reads().lands.filter((r) => r.actual !== null && r.closing > 0);
+    expect(b.length).toBeGreaterThanOrEqual(150);
+    const scaled = mean(b.map((r) => r.closing * TUNING.options.contact.closing)), actual = mean(b.map((r) => r.actual!));
+    expect(Math.abs(scaled / actual - 1), `scaled ${scaled.toFixed(2)} m/s, actual ${actual.toFixed(2)} m/s, of ${b.length}`).toBeLessThanOrEqual(0.1);
+  }, LONG);
   it('the pressured low-to-high pass: valued completion within 0.06 of realized (it was 0.544 against 0.706)', () => {
     const ps = lowHigh();
     expect(ps.length).toBeGreaterThan(150);

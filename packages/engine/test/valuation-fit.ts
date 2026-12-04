@@ -208,7 +208,13 @@ export function contactKeepsOf(setup: GameSetup): ContactKeep[] {
  * landsOf) and whether that pair touched (a contact between them touching on a tick) from the decision tick to the
  * horizon. Cut short by a whistle before the horizon with no contact yet: left out.
  */
-export type LandRead = { t: number; coming: boolean; lands: number; happened: boolean };
+export type LandRead = {
+  t: number; coming: boolean; lands: number; happened: boolean;
+  /** Fix round 3: the closing speed predicted (before TUNING.options.contact.closing), and the one the resolver met it at
+   * (ContactRecord.closing on the first tick they touch: the pair was apart at the decision, so that tick is an onset),
+   * when it happened (else null). */
+  closing: number; actual: number | null;
+};
 
 /** contactKeepsOf's cases and contactLandsOf's, from one play of the game. */
 export function contactReadsOf(setup: GameSetup): { keeps: ContactKeep[]; lands: LandRead[] } {
@@ -236,7 +242,7 @@ export function contactReadsOf(setup: GameSetup): { keeps: ContactKeep[]; lands:
     }
     if (decided && pick.look != null) {
       const horizon = pick.kind === 'protect' ? TUNING.options.contact.protect : TUNING.options.contact.carry;
-      watch.push({ a: plan.id, b: pick.look.by, until: st.tick + Math.round(horizon / DT), r: { t: pick.look.t, coming: pick.look.coming, lands: pick.look.lands, happened: false } });
+      watch.push({ a: plan.id, b: pick.look.by, until: st.tick + Math.round(horizon / DT), r: { t: pick.look.t, coming: pick.look.coming, lands: pick.look.lands, happened: false, closing: pick.look.closing, actual: null } });
     }
     for (const e of events) if (e.type === 'release' && e.playerId !== null) for (const o of open) if (o.id === e.playerId) o.k.released = true;
     for (let i = open.length - 1; i >= 0; i--) {
@@ -246,7 +252,7 @@ export function contactReadsOf(setup: GameSetup): { keeps: ContactKeep[]; lands:
     }
     for (let i = watch.length - 1; i >= 0; i--) {
       const w = watch[i]!;
-      for (const c of st.contacts) if (c.lastTick === st.tick && ((c.a === w.a && c.b === w.b) || (c.a === w.b && c.b === w.a))) { w.r.happened = true; break; }
+      for (const c of st.contacts) if (c.lastTick === st.tick && ((c.a === w.a && c.b === w.b) || (c.a === w.b && c.b === w.a))) { w.r.happened = true; w.r.actual = c.closing; break; }
       if (w.r.happened || st.tick >= w.until) { lands.push(w.r); watch.splice(i, 1); }
       else if (st.phase !== 'live') watch.splice(i, 1);
     }
