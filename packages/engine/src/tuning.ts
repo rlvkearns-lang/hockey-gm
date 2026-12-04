@@ -149,13 +149,13 @@ export const TUNING = deepFreeze({
     /** Above `steady` he has all his control; at 0 he has `minControl` of it (acceleration, braking, carve). He is up again at `upAt`. */
     steady: 0.6, upAt: 0.35, minControl: 0.25, balFloor: -1,
     /** Balance regained per second on his feet: base + perPoint * mean(balance, agility); times 1 - speedCost * (speed / top speed), 1 - turnCost * (turn load 0..1), 1 - joltCost while his jolt is over joltLive m/s. */
-    recover: { base: 0.5, perPoint: 0.006, speedCost: 0.5, turnCost: 0.4, joltCost: 0.7, joltLive: 0.5 },
+    recover: { base: 0.36, perPoint: 0.008, speedCost: 0.5, turnCost: 0.4, joltCost: 0.7, joltLive: 0.5 },
     /** Balance regained per second while down: (base + perPoint * mean(balance, agility)) * (energyFloor + (1 - energyFloor) * energy) * (windFloor + (1 - windFloor) * wind). */
     up: { base: 0.45, perPoint: 0.004, energyFloor: 0.7, windFloor: 0.7 },
     /** His jolt fades with this time constant (s); spin decays at spinGrip per second and is capped at spinMax (rad/s). */
     joltFade: 0.3, spinGrip: 6, spinMax: 8,
     /** Wind regained per second: base + perPoint * mean(stamina, fortitude); on the bench benchRate. Low wind: effort and acceleration times floor + (1 - floor) * wind. */
-    wind: { base: 0.08, perPoint: 0.0012, benchRate: 0.5, floor: 0.6 },
+    wind: { base: 0.015, perPoint: 0.000225, benchRate: 0.5, floor: 0.6 },
   },
 
   /**

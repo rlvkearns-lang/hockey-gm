@@ -43,7 +43,7 @@ describe('the body between contacts', () => {
     expect(hi.b.bal).toBeGreaterThan(lo.b.bal + 0.05);
   });
 
-  it('off balance he has less control: at balance 0.3 he gains under 70% of the speed a set man gains in 0.5 s', () => {
+  it('off balance he has less control: at balance 0.3 he gains under 70% of the speed a set man gains on the first push', () => {
     const set = man(), off = man({ bal: 0.3 });
     for (const x of [set, off]) { x.s.target = { x: 200, y: 0 }; x.s.speedCap = 1; }
     stepSkater(set.s, fresh, DT, DEFAULT_DRIVE, set.b);

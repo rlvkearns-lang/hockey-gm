@@ -82,7 +82,8 @@ describe('fatigue and line changes', () => {
     const id = g.state.skaters[i]!.id;
     g.state.bodies[i] = { bal: -0.6, spin: 3, wind: 0.1, jolt: { x: 2, y: 0 }, grip: 0.2, legs: 'down' };
     g.step();
-    if (!g.state.skaters[i]!.onIce) expect(g.state.bodies[i]!.wind).toBeCloseTo(0.1 + TUNING.body.wind.benchRate * DT, 9);
+    expect(g.state.skaters[i]!.onIce).toBe(false);
+    expect(g.state.bodies[i]!.wind).toBeCloseTo(0.1 + TUNING.body.wind.benchRate * DT, 9);
     while (!g.done && !g.state.skaters[i]!.onIce) g.step();
     expect(g.state.skaters[i]!.id).toBe(id);
     expect(g.state.skaters[i]!.onIce).toBe(true);

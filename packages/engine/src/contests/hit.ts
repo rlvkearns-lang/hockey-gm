@@ -24,7 +24,7 @@ const CONTACT_MARGIN = 0.15;
 /** The hitter aims this far (m) through the target, so he does not ease off before contact. */
 const THROUGH = 1.5;
 /**
- * Contact and flow, Task 4 (a stopgap until Task 8 deletes this file): a knockdown leaves the target's balance at
+ * Contact and flow, Task 4 (a stopgap until Task 8 deletes this file): a knockdown leaves the target's balance at most
  * -(KNOCKDOWN_BAL[0] + KNOCKDOWN_BAL[1] * (1 - u / p)), deeper the bigger the margin; a stagger leaves it at most
  * STAGGER_BAL; a bounced hitter's at BOUNCE_BAL. Down and up are then his balance (skating.ts stepBody), not a timer.
  */
@@ -238,7 +238,8 @@ function resolveImpact(c: ContestStateOf<'hit'>, ctx: ContestCtx, h: SkaterState
     const ch = hitDegreeChances(Math.max(0, closingSpeed(h, t)), mh, mt, td.attrs.balance, sawIt(h, t), p - u, hasBadge(ctx.defs.get(h.id)!, 'Big Hitter') ? TUNING.badges.bigHitterDegree : 0);
     degree = ctx.rng.chance(ch.knockdown) ? 'knockdown' : ctx.rng.chance(ch.stagger) ? 'stagger' : 'bump';
     if (degree === 'knockdown') {
-      bodyOf(state, t).bal = -(KNOCKDOWN_BAL[0] + KNOCKDOWN_BAL[1] * (1 - u / p));
+      const tb = bodyOf(state, t);
+      tb.bal = Math.min(tb.bal, -(KNOCKDOWN_BAL[0] + KNOCKDOWN_BAL[1] * (1 - u / p)));
       knock(t, ux * push, uy * push);
     } else if (degree === 'stagger') {
       // He keeps his feet with little balance: slow to accelerate and turn until it comes back.
