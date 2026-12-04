@@ -171,3 +171,29 @@ export function hypot3(x: number, y: number, z: number): number {
   const nx = ax / m, ny = ay / m, nz = az / m;
   return Math.sqrt(nx * nx + ny * ny + nz * nz) * m;
 }
+
+/** ln(sqrt(2 pi)): the standard normal density is exp(-x^2 / 2 - LN_SQRT_2PI). */
+const LN_SQRT_2PI = 0.91893853320467274178;
+
+/**
+ * The standard normal CDF, Phi(x) (contact and flow, Task 10: contact.ts survives integrates the contact's draw with it).
+ * Within |x| < 3 Marsaglia's series, Phi(x) = 1/2 + phi(x) (x + x^3/3 + x^5/(3*5) + ...), summed until it no longer
+ * changes; beyond, the tail Q(|x|) = phi(x) / (|x| + 1/(|x| + 2/(|x| + 3/(|x| + ...)))) (Laplace's continued fraction,
+ * evaluated from 100 terms down), so the far tail keeps its relative accuracy. Built from + - * / and dexp only.
+ */
+export function normalCdf(x: number): number {
+  if (x !== x) return x;
+  if (x <= -38.5) return 0;
+  if (x >= 38.5) return 1;
+  const q = x * x;
+  if (q < 9) {
+    let s = x, b = x, t = 0;
+    for (let i = 1; s !== t; ) { t = s; i += 2; b *= q / i; s = t + b; }
+    return 0.5 + s * dexp(-0.5 * q - LN_SQRT_2PI);
+  }
+  const a = Math.abs(x);
+  let f = a;
+  for (let k = 100; k >= 1; k--) f = a + k / f;
+  const tail = dexp(-0.5 * q - LN_SQRT_2PI) / f;
+  return x < 0 ? tail : 1 - tail;
+}

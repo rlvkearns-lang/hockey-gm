@@ -4,11 +4,11 @@ import { hasBadge } from './badges';
 import { bladePos } from './blade';
 import { effective, winProb } from './contests/core';
 import { DT } from './constants';
-import { dcos, dlog, dsin, dexp } from './dmath';
+import { dcos, dlog, dsin, dexp, normalCdf } from './dmath';
 import { gameEvent } from './events';
 import { distToBoards } from './rink';
 import type { Rng } from './rng';
-import { stepBody, turnLoad, type Movement } from './skating';
+import { movementOf, stepBody, turnLoad, type Movement } from './skating';
 import { TUNING } from './tuning';
 import { heldSeconds } from './turnovers';
 import { contactLoad } from './engage-state';
@@ -327,6 +327,41 @@ function apply(s: SkaterState, body: BodyState, x: ContactAmounts): void {
 
 const raw = emptyRaw();
 
+/** What a pair newly touching brings to its draw (onsetOf). */
+export type Onset = {
+  /** Each man finishing a check on the other (state.checks; not while down). */
+  checkA: boolean; checkB: boolean;
+  /** Each man's own speed toward the other (m/s, 0 or more). */
+  ca: number; cb: number;
+  /** a's chance to come off better (contactChance): what the draw u is against. */
+  p: number;
+};
+const onsetScratch: Onset = { checkA: false, checkB: false, ca: 0, cb: 0, p: 0.5 };
+
+/**
+ * Task 10: the contact a pair would make meeting now, before its draw, as resolveOnset reads it (resolveOnset calls it, and
+ * keepThrough calls it for the man about to reach a carrier, so the two cannot drift): each man finishing a check on the
+ * other (state.checks), a carrier's registered checker seen (his plan's `checker`, Task 6 fix round 1), the raw contact
+ * (rawContact, into `r`) and a's chance p (contactChance, with the teams' jump). (sa first in state.skaters; (nx, ny) the
+ * unit line from a to b.)
+ */
+export function onsetOf(
+  state: GameState, defs: Map<string, PlayerDef>, sa: SkaterState, sb: SkaterState, ba: BodyState, bb: BodyState, ma: Movement, mb: Movement,
+  nx: number, ny: number, r: RawContact, out: Onset,
+): Onset {
+  const da = defs.get(sa.id)!, db = defs.get(sb.id)!;
+  const checkA = ba.legs !== 'down' && checking(state, sa.id, sb.id), checkB = bb.legs !== 'down' && checking(state, sb.id, sa.id);
+  // A carrier's registered checker (his plan's `checker`, the pressure he is deciding under) is seen (fix round 1).
+  const plan = state.carrierPlan;
+  const seenA = plan !== null && plan.id === sa.id && state.carrierId === sa.id && plan.checker === sb.id;
+  const seenB = plan !== null && plan.id === sb.id && state.carrierId === sb.id && plan.checker === sa.id;
+  rawContact(da, sa, ba, ma, checkA, state.carrierId === sa.id, db, sb, bb, mb, checkB, state.carrierId === sb.id, nx, ny, r, seenA, seenB);
+  out.checkA = checkA; out.checkB = checkB;
+  out.ca = Math.max(0, sa.vel.x * nx + sa.vel.y * ny); out.cb = Math.max(0, -(sb.vel.x * nx + sb.vel.y * ny));
+  out.p = contactChance(da, sa, ba, r.braceA, checkA, ma, out.ca, db, sb, bb, r.braceB, checkB, mb, out.cb, state.teamJump[sa.side] - state.teamJump[sb.side]);
+  return out;
+}
+
 /**
  * A pair newly touching (sa first in state.skaters, ba and bb their bodies; (nx, ny) from a to b; `closing` m/s).
  * Finds or makes their Contact (one rng.next() when made, none when the pair parted less than keepSeconds ago), applies the
@@ -338,16 +373,9 @@ const raw = emptyRaw();
  */
 export function resolveOnset(ctx: ContactCtx, sa: SkaterState, sb: SkaterState, ba: BodyState, bb: BodyState, ma: Movement, mb: Movement, nx: number, ny: number, closing: number): Contact {
   const state = ctx.state;
-  const da = ctx.defs.get(sa.id)!, db = ctx.defs.get(sb.id)!;
   const downA = ba.legs === 'down', downB = bb.legs === 'down';
-  const checkA = !downA && checking(state, sa.id, sb.id), checkB = !downB && checking(state, sb.id, sa.id);
-  // A carrier's registered checker (his plan's `checker`, the pressure he is deciding under) is seen (fix round 1).
-  const plan = state.carrierPlan;
-  const seenA = plan !== null && plan.id === sa.id && state.carrierId === sa.id && plan.checker === sb.id;
-  const seenB = plan !== null && plan.id === sb.id && state.carrierId === sb.id && plan.checker === sa.id;
-  rawContact(da, sa, ba, ma, checkA, state.carrierId === sa.id, db, sb, bb, mb, checkB, state.carrierId === sb.id, nx, ny, raw, seenA, seenB);
-  const ca = Math.max(0, sa.vel.x * nx + sa.vel.y * ny), cb = Math.max(0, -(sb.vel.x * nx + sb.vel.y * ny));
-  const p = contactChance(da, sa, ba, raw.braceA, checkA, ma, ca, db, sb, bb, raw.braceB, checkB, mb, cb, state.teamJump[sa.side] - state.teamJump[sb.side]);
+  const o = onsetOf(state, ctx.defs, sa, sb, ba, bb, ma, mb, nx, ny, raw, onsetScratch);
+  const checkA = o.checkA, checkB = o.checkB, ca = o.ca, cb = o.cb, p = o.p;
 
   let c = contactOf(state, sa.id, sb.id);
   if (c !== null && state.tick - c.lastTick > KEEP_TICKS) { state.contacts.splice(state.contacts.indexOf(c), 1); c = null; }
@@ -452,8 +480,13 @@ export function regather(state: GameState, defs: Map<string, PlayerDef>): void {
   const body = state.bodies[i]!;
   if (body.grip >= 1) return;
   for (const c of state.contacts) if (c.lastTick === state.tick && (c.a === id || c.b === id)) return;
-  const R = C.regather, secs = R.at0 + (R.at100 - R.at0) * defs.get(id)!.attrs.puckHandling / 100;
-  body.grip = Math.min(1, body.grip + DT / secs);
+  body.grip = Math.min(1, body.grip + DT / regatherSeconds(defs.get(id)!));
+}
+
+/** How long (s) a carrier takes to regather the puck from no grip to full (regather; Task 10: keepThrough reads it too). */
+export function regatherSeconds(d: PlayerDef): number {
+  const R = C.regather;
+  return R.at0 + (R.at100 - R.at0) * d.attrs.puckHandling / 100;
 }
 
 function copyLanding(from: Landing, to: Landing): void { to.front = from.front; to.side = from.side; to.back = from.back; to.stickSide = from.stickSide; }
@@ -509,7 +542,7 @@ export function sustain(ctx: ContactCtx, c: Contact, sa: SkaterState, sb: Skater
   const fa = sh * total + 0, fb = total - sh * total + 0;
   const M = ma.mass + mb.mass, ref = C.push.ref;
   const va = sa.vel.x * nx + sa.vel.y * ny, vb = sb.vel.x * nx + sb.vel.y * ny;
-  const pressed = va >= vb;
+  const pressed = pressedTogether(sa, sb, nx, ny);
   // Fix round 2: the net push (c.push, which pushedOn reads to cut his balance recovery) only while they are pressed
   // together, as the balance drain below; parting, it moves nobody. pushA and pushB (contactLoad) are what each puts in.
   c.pushA = fa + 0; c.pushB = fb + 0; c.push = pressed ? fa - fb + 0 : 0;
@@ -530,8 +563,8 @@ export function sustain(ctx: ContactCtx, c: Contact, sa: SkaterState, sb: Skater
   }
   // The man out-pushed is driven back on his heels (only while they are pressed: parting, the push moves nobody).
   const net = c.push;
-  if (net > 0) bb.bal = Math.max(TUNING.body.balFloor, bb.bal - (C.balDrain * net / ref) * DT);
-  else if (net < 0) ba.bal = Math.max(TUNING.body.balFloor, ba.bal + (C.balDrain * net / ref) * DT);
+  if (net > 0) bb.bal = Math.max(TUNING.body.balFloor, bb.bal - balDrainOf(net) * DT);
+  else if (net < 0) ba.bal = Math.max(TUNING.body.balFloor, ba.bal - balDrainOf(-net) * DT);
   const fellA = ba.bal <= 0, fellB = bb.bal <= 0;
   if (fellA) stepBody(sa, ba, ma, 0);
   if (fellB) stepBody(sb, bb, mb, 0);
@@ -540,13 +573,30 @@ export function sustain(ctx: ContactCtx, c: Contact, sa: SkaterState, sb: Skater
   if (carrier !== sa.id && carrier !== sb.id) return;
   const isA = carrier === sa.id;
   const s = isA ? sa : sb, body = isA ? ba : bb, d = isA ? da : db, f = isA ? fb : fa;
-  if (f > 0 && pressed) {
-    const hands = C.gripAt0 + (C.gripAt100 - C.gripAt0) * d.attrs.puckHandling / 100;
-    const dz = normalQuantile(c.u) - normalQuantile(c.p);
-    const ox = isA ? nx : -nx, oy = isA ? ny : -ny;
-    body.grip = Math.max(0, body.grip - C.gripDrain * (f / ref) * hands * shieldOf(s, d, ox, oy) * gripScale(isA ? dz : -dz) * DT);
-  }
+  if (f > 0 && pressed) body.grip = Math.max(0, body.grip - gripDrainOf(c, d, s, isA, f, isA ? nx : -nx, isA ? ny : -ny) * DT);
   if (body.grip <= 0 || (isA ? fellA : fellB)) losePuck(ctx, s, isA ? sb : sa, looseVel(s, noAmounts, loose), 'contact');
+}
+
+/** Whether a pair in contact is pressed together now ((nx, ny) from a to b): a's speed along the line at least b's (sustain). */
+export function pressedTogether(sa: SkaterState, sb: SkaterState, nx: number, ny: number): boolean {
+  return sa.vel.x * nx + sa.vel.y * ny >= sb.vel.x * nx + sb.vel.y * ny;
+}
+
+/** Balance a man out-pushed by a net push `net` (N, above 0) loses a second (sustain; Task 10: keepThrough reads it too). */
+export function balDrainOf(net: number): number {
+  return C.balDrain * net / C.push.ref;
+}
+
+/**
+ * Grip a second that carrier `s` (`d`; a of contact `c` when `isA`) loses under the other man's push `f` (N) while they are
+ * pressed (sustain; Task 10: keepThrough reads it too): gripDrain at a push of push.ref, times his hands, his shield
+ * against the man (shieldOf, (ox, oy) unit from him toward the other) and his scale from the contact's one draw
+ * (gripScale of z(u) - z(p) seen from his side).
+ */
+export function gripDrainOf(c: Contact, d: PlayerDef, s: SkaterState, isA: boolean, f: number, ox: number, oy: number): number {
+  const hands = C.gripAt0 + (C.gripAt100 - C.gripAt0) * d.attrs.puckHandling / 100;
+  const dz = normalQuantile(c.u) - normalQuantile(c.p);
+  return C.gripDrain * (f / C.push.ref) * hands * shieldOf(s, d, ox, oy) * gripScale(isA ? dz : -dz);
 }
 
 /**

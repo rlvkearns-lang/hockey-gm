@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { datan, datan2, dcos, dexp, dlog, dpow, dsin, dtanh, hypot3 } from '../src/dmath';
+import { datan, datan2, dcos, dexp, dlog, dpow, dsin, dtanh, hypot3, normalCdf } from '../src/dmath';
+import { normalQuantile } from '../src/contact';
 
 /** A fixed xorshift stream (not the engine's Rng, so this test does not depend on it). */
 function stream(seed: number): () => number {
@@ -70,5 +71,26 @@ describe('deterministic math matches Math.* closely', () => {
     expect(hypot3(3, 4, 12)).toBe(13);
     expect(worst((x) => hypot3(x, x * 0.5 - 3, 2), (x) => Math.hypot(x, x * 0.5 - 3, 2), () => (r() - 0.5) * 60)).toBeLessThan(5e-16);
     expect(hypot3(0, 0, 0)).toBe(0);
+  });
+
+  // Contact and flow, Task 10: the standard normal CDF, Phi (what contact.ts survives integrates the draw with).
+  it('the normal CDF: known values, symmetry, its tails, and the inverse of contact.ts normalQuantile', () => {
+    // Tabulated values (Abramowitz and Stegun 26.2; erfc for the far tail).
+    const known: [number, number][] = [
+      [0, 0.5], [0.5, 0.6914624612740131], [1, 0.8413447460685429], [1.959963984540054, 0.975], [2, 0.9772498680518208],
+      [3, 0.9986501019683699], [-1, 0.15865525393145707], [-2.3263478740408408, 0.01], [-4, 3.167124183311992e-5],
+      [-6, 9.865876450376981e-10], [-8, 6.220960574271785e-16], [-10, 7.619853024160527e-24],
+    ];
+    for (const [x, v] of known) expect(Math.abs(normalCdf(x) - v) / v, `Phi(${x})`).toBeLessThan(1e-12);
+    for (let x = -9; x <= 9; x += 0.37) expect(Math.abs(normalCdf(x) + normalCdf(-x) - 1)).toBeLessThan(2e-16);
+    for (let x = -12; x < 12; x += 0.01) expect(normalCdf(x + 0.01)).toBeGreaterThanOrEqual(normalCdf(x));
+    expect(normalCdf(-40)).toBe(0); expect(normalCdf(40)).toBe(1); expect(normalCdf(-Infinity)).toBe(0); expect(normalCdf(Infinity)).toBe(1);
+    // The inverse of the quantile. Acklam's quantile (contact.ts) is a rational approximation, worst where its central and
+    // tail pieces meet (u = 0.02425 and 1 - 0.02425, z = -/+1.97): measured there 1.2e-7 in z and 2.9e-7 relative in u.
+    // So Phi is its inverse to within 2e-7 in z (z from -7 to 5: above 5, 1 - u is under 3e-7 and no longer held in a
+    // double) and 5e-7 relative in u; everywhere else far closer.
+    for (let z = -7; z <= 5; z += 0.01) expect(Math.abs(normalQuantile(normalCdf(z)) - z), `z ${z}`).toBeLessThan(2e-7);
+    for (let i = 1; i < 2000; i++) { const u = i / 2000; expect(Math.abs(normalCdf(normalQuantile(u)) - u) / Math.min(u, 1 - u), `u ${u}`).toBeLessThan(5e-7); }
+    for (const u of [1e-10, 1e-6, 1e-3, 1 - 1e-3, 1 - 1e-6]) expect(Math.abs(normalCdf(normalQuantile(u)) - u) / Math.min(u, 1 - u), `u ${u}`).toBeLessThan(5e-7);
   });
 });
