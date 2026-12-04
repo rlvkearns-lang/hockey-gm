@@ -20,7 +20,7 @@ import { listOptions, readSituation, shieldingInBattle, topKindShare, type Optio
 import { BRAIN_INTERVAL_TICKS } from '../src/constants';
 import { bladePos } from '../src/blade';
 import { DT } from '../src/constants';
-import type { GameEvent, GameSetup, GameState, PlayerDef, Side, SkaterState } from '../src/types';
+import type { ContactAmounts, GameEvent, GameSetup, GameState, PlayerDef, Side, SkaterState } from '../src/types';
 import { gameSetup } from './helpers';
 import { generateTeam } from '../src/roster-gen';
 import type { Tactics } from '../src/types';
@@ -920,7 +920,11 @@ export function createObserver(setup: GameSetup): Observer {
   const inEngagement = (st: GameState, id: string, kind?: string): boolean =>
     st.engagements.some((e) => (e.a === id || e.b === id) && (kind === undefined || e.kind === kind));
   const inContest = (st: GameState, id: string): GameState['contests'][number] | undefined => st.contests.find((k) => k.participants.includes(id));
-  const inContact = (st: GameState, id: string): boolean => st.contacts.some((k) => k.lastTick === st.tick && (k.a === id || k.b === id));
+  /** Touching an opponent this tick in a contact that cost either man something (not a brush: balance, turn, wind or grip). */
+  const costs = (x: ContactAmounts): boolean => x.bal !== 0 || x.turn !== 0 || x.wind !== 0 || x.grip !== 0;
+  const sideOf = (st: GameState, id: string): string | undefined => st.skaters.find((s) => s.id === id)?.side;
+  const inContact = (st: GameState, id: string): boolean => st.contacts.some((k) => k.lastTick === st.tick && (k.a === id || k.b === id)
+    && sideOf(st, k.a) !== sideOf(st, k.b) && (costs(k.amountsA) || costs(k.amountsB)));
   /** Adds the episode `e` to `to` if it is long enough to be one. */
   function countOi(e: NonNullable<typeof oi>, to: PlayCounters): void {
     if (e.ticks < OI_MIN_TICKS) return;

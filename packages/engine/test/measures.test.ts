@@ -431,12 +431,26 @@ describe('flow, contact and cherry-picking measures: definitions (contact and fl
     for (const s of st.skaters) if (s.side === 'away') s.pos = { x: -20, y: s.pos.y };
     const k = st.carrierId!;
     const zero = { dvx: 0, dvy: 0, turn: 0, bal: 0, wind: 0, grip: 0 }, land = { front: 1, side: 0, back: 0, stickSide: false };
-    st.contacts = [{ a: k, b: 'away-C', driver: null, check: false, n: { x: 1, y: 0 }, point: { x: 0, y: 0 }, closing: 0, impulse: 0, boards: 10, margin: 0,
-      landA: land, landB: land, amountsA: zero, amountsB: { ...zero }, fellA: false, fellB: false, puckLoose: false,
+    st.contacts = [{ a: k, b: 'away-C', driver: null, check: false, n: { x: 1, y: 0 }, point: { x: 0, y: 0 }, closing: 2, impulse: 300, boards: 10, margin: 0,
+      landA: land, landB: land, amountsA: { ...zero, bal: 0.05 }, amountsB: { ...zero }, fellA: false, fellB: false, puckLoose: false,
       sinceTick: 0, lastTick: 0, u: 0.5, p: 0.5, push: 0 }];
     for (let i = 0; i < 3; i++) { st.contacts[0]!.lastTick = st.tick + 1; feed(obs, st, 1); }
     feed(obs, st, 2);   // lastTick now behind
     const c = obs.counters();
     expect(c.carrierEngagedTicks).toBe(3); expect(c.puckInBattleTicks).toBe(3);
+  });
+
+  // Fix round 2 (controller ruling 4): a carrier touching a teammate, or a brush (no amounts for either man), is not engaged.
+  it('a carrier touching a teammate, or brushing an opponent (no balance, turn, wind or grip for either), is not engaged', () => {
+    const st = stateWith({ carrier: 'home', puckX: 0 }); const obs = createObserver(gameSetupOf(st));
+    for (const s of st.skaters) if (s.side === 'away') s.pos = { x: -20, y: s.pos.y };
+    const k = st.carrierId!, mate = st.skaters.find((s) => s.side === 'home' && s.id !== k && !s.id.includes('G'))!.id;
+    const zero = { dvx: 0, dvy: 0, turn: 0, bal: 0, wind: 0, grip: 0 }, land = { front: 1, side: 0, back: 0, stickSide: false };
+    const contact = (b: string, amountsA: typeof zero) => ({ a: k, b, driver: null, check: false, n: { x: 1, y: 0 }, point: { x: 0, y: 0 }, closing: 2, impulse: 300, boards: 10, margin: 0,
+      landA: land, landB: land, amountsA, amountsB: { ...zero, dvx: 1 }, fellA: false, fellB: false, puckLoose: false,
+      sinceTick: 0, lastTick: 0, u: 0.5, p: 0.5, push: 0 });
+    st.contacts = [contact(mate, { ...zero, bal: 0.2 }), contact('away-C', { ...zero, dvx: -1 })];
+    for (let i = 0; i < 3; i++) { for (const c of st.contacts) c.lastTick = st.tick + 1; feed(obs, st, 1); }
+    expect(obs.counters().carrierEngagedTicks).toBe(0);
   });
 });
