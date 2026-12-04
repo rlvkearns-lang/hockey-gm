@@ -86,7 +86,7 @@ export function shieldOf(s: SkaterState, d: PlayerDef, ox: number, oy: number): 
 /** His rating in a contact: the checker's when finishing a check (a Big Hitter's higher), else the stander's. */
 function ratingOf(d: PlayerDef, s: SkaterState, checking: boolean): number {
   if (!checking) return effective(d, s, C.stander);
-  return checkerRating(d, s) - TUNING.check.commit;
+  return checkerRating(d, s);
 }
 
 /** A man finishing a check: his checker rating (a Big Hitter's higher). */
@@ -102,6 +102,16 @@ function checkerRating(d: PlayerDef, s: SkaterState): number {
 export function deliveryOf(d: PlayerDef, s: SkaterState, c: number): number {
   const T = TUNING.check;
   return T.deliver * clamp01(checkerRating(d, s) / 100) * (c / (c + T.deliverSpeed));
+}
+
+/**
+ * Fix round 2 (controller ruling): a man finishing a check at `c` m/s of his own into the man risks his own feet: his own
+ * balance lost (physical, before the draw) is times 1 + this, TUNING.check.expose * c / (c + deliverSpeed). Continuous in
+ * his speed, 0 at none; no draw.
+ */
+export function exposureOf(c: number): number {
+  const T = TUNING.check;
+  return T.expose * (c / (c + T.deliverSpeed));
 }
 
 /** a's chance to come off better: winProb of the edge above. `ca`, `cb`: each man's own speed toward the other (m/s, 0 or more). */
@@ -190,8 +200,9 @@ export function rawContact(
   out.turnMaxA = amountsOf(J, a, sa, ma, la, out.braceA, carrierA, -nx, -ny, (-C.glance * slide) / ma.radius, brushA, mates, ba.legs === 'down', out.a);
   out.turnMaxB = amountsOf(J, b, sb, mb, lb, out.braceB, carrierB, nx, ny, (-C.glance * slide) / mb.radius, brushB, mates, bb.legs === 'down', out.b);
   // Fix round 1 (controller ruling 2): a man finishing a check delivers more than a bump (deliveryOf).
-  if (checkingA) out.b.bal *= 1 + deliveryOf(a, sa, Math.max(0, sa.vel.x * nx + sa.vel.y * ny));
-  if (checkingB) out.a.bal *= 1 + deliveryOf(b, sb, Math.max(0, -(sb.vel.x * nx + sb.vel.y * ny)));
+  // Fix round 2 (controller ruling): and throwing himself into it he risks his own feet (exposureOf).
+  if (checkingA) { const c = Math.max(0, sa.vel.x * nx + sa.vel.y * ny); out.b.bal *= 1 + deliveryOf(a, sa, c); out.a.bal *= 1 + exposureOf(c); }
+  if (checkingB) { const c = Math.max(0, -(sb.vel.x * nx + sb.vel.y * ny)); out.a.bal *= 1 + deliveryOf(b, sb, c); out.b.bal *= 1 + exposureOf(c); }
   return out;
 }
 
@@ -356,6 +367,7 @@ export function resolveOnset(ctx: ContactCtx, sa: SkaterState, sb: SkaterState, 
   // Fix round 1 (controller ruling): a check's pair meeting finishes the check, whoever the resolver calls the driver.
   c.checker = checkA ? sa.id : checkB ? sb.id : null;
   c.check = c.checker !== null;
+  if (c.check) c.sinceTick = state.tick;   // a check's onset on a kept contact starts the drive window (review Minor 4)
   c.n.x = nx + 0; c.n.y = ny + 0;
   c.point.x = sa.pos.x + nx * ma.radius + 0; c.point.y = sa.pos.y + ny * ma.radius + 0;
   c.boards = distToBoards(c.point);
@@ -390,8 +402,9 @@ export function resolveOnset(ctx: ContactCtx, sa: SkaterState, sb: SkaterState, 
     const rec = recordOf(c);
     ctx.out.push(gameEvent(state, { type: 'hit', side: h.side, playerId: h.id, otherId: t.id, pos: { x: c.point.x, y: c.point.y }, detail: { ...hitResultOf(rec, h === sa), contestId: -1, contact: rec } }));
   }
-  if (lost === sa) losePuck(ctx, sa, sb, looseVel(sa, c.amountsA, loose), checkB ? 'hit' : 'contact');
-  else if (lost === sb) losePuck(ctx, sb, sa, looseVel(sb, c.amountsB, loose), checkA ? 'hit' : 'contact');
+  const hit = c.checker !== null && c.impulse >= TUNING.check.hitImpulse;
+  if (lost === sa) losePuck(ctx, sa, sb, looseVel(sa, c.amountsA, loose), hit && c.checker === sb.id ? 'hit' : 'contact');
+  else if (lost === sb) losePuck(ctx, sb, sa, looseVel(sb, c.amountsB, loose), hit && c.checker === sa.id ? 'hit' : 'contact');
   return c;
 }
 

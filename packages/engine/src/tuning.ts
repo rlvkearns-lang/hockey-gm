@@ -941,11 +941,12 @@ export const TUNING = deepFreeze({
     /**
      * Fix round 1 (controller ruling 2): a finished check delivers more than two men bumping. The balance the man hit
      * loses (physical, before the draw) is times 1 + deliver * clamp01(checker rating / 100) * c / (c + deliverSpeed), c
-     * the checker's own speed into him (m/s) (contact.ts deliveryOf). commit: rating points off the checker's rating in
-     * the contact chance (committed to driving through, he is not set to ride it out). Continuous; no draw. Fitted to
-     * check.test.ts (lands 65-90% / 10-45%, put down under 12% / over 50%) and play.test.ts (knockdown share, bins).
+     * the checker's own speed into him (m/s) (contact.ts deliveryOf). Fix round 2 (controller ruling, replacing a draw
+     * offset): throwing himself into it the checker risks his own feet, his own balance lost times 1 + expose * c /
+     * (c + deliverSpeed) (exposureOf). Continuous; no draw. Fitted to check.test.ts (lands 65-90% / 10-45%, put down
+     * under 12% / over 50%) and play.test.ts (hits, knockdown share, bins, stronger man, puck loss by thirds).
      */
-    deliver: 2.5, deliverSpeed: 3, commit: 60,
+    deliver: 2, deliverSpeed: 3, expose: 3,
   },
 
   /** Board battles (contests/board-battle.ts). */

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { checkTick, hitAttemptChance } from '../src/check';
-import { contactChance, deliveryOf, hitResultOf, pruneContacts, pushedOn, rawContact, regather, type ContactCtx } from '../src/contact';
+import { contactChance, deliveryOf, exposureOf, hitResultOf, pruneContacts, pushedOn, rawContact, regather, shareOf, type ContactCtx } from '../src/contact';
 import { contestTick } from '../src/contests/core';
 import { resolveBodies } from '../src/bodies';
 import { DT } from '../src/constants';
@@ -158,7 +158,7 @@ describe('a hit is intent plus the contact (contact and flow, Task 8)', () => {
       r.ds.get(t.id)!, t, r.st.bodies[iT]!, r.moves.get(t.id)!, false, true, dx / d, dy / d);
     const on = raw(true), off = raw(false);
     const k = deliveryOf(r.ds.get(h.id)!, h, 9);
-    expect(k).toBeGreaterThan(1);
+    expect(k).toBeGreaterThan(0.5);
     expect(on.b.bal / off.b.bal).toBeCloseTo(1 + k, 9);
     // Only balance: the knock, the turn and the carrier's grip are the contact's own.
     expect(on.b.dvx).toBe(off.b.dvx); expect(on.b.turn).toBe(off.b.turn); expect(on.b.grip).toBe(off.b.grip);
@@ -171,13 +171,35 @@ describe('a hit is intent plus the contact (contact and flow, Task 8)', () => {
     expect(deliveryOf({ ...def({ bodyChecking: 70 }), badges: ['Big Hitter'] }, h, 6)).toBeGreaterThan(of(70, 6));
   });
 
-  it('committed to driving through, the checker is not set to ride it out: his rating in the contact chance is TUNING.check.commit points under his checker rating', () => {
-    const r = pairAt(big, small, 9);
+  // Fix round 2 (controller ruling, replacing a draw offset): the hitter's own exposure.
+  it('at a neutral draw a hitter coming in faster loses more of his own balance, exposure on top of the knock: his own loss is times 1 + exposureOf, rising with his speed and none at no speed', () => {
+    const own: number[] = [];
+    for (const v of [5, 7, 9, 11]) {
+      const r = pairAt(big, small, v);
+      const h = r.hitter, t = r.target, ih = r.st.skaters.indexOf(h), iT = r.st.skaters.indexOf(t);
+      const dx = t.pos.x - h.pos.x, dy = t.pos.y - h.pos.y, d = Math.hypot(dx, dy);
+      const raw = (checking: boolean) => rawContact(r.ds.get(h.id)!, h, r.st.bodies[ih]!, r.moves.get(h.id)!, checking, false,
+        r.ds.get(t.id)!, t, r.st.bodies[iT]!, r.moves.get(t.id)!, false, true, dx / d, dy / d);
+      const on = raw(true), off = raw(false);
+      // At a neutral draw (u = p) each man keeps his physical share: what rawContact gives is what he loses.
+      const p = contactChance(r.ds.get(h.id)!, h, r.st.bodies[ih]!, on.braceA, true, r.moves.get(h.id)!, v, r.ds.get(t.id)!, t, r.st.bodies[iT]!, on.braceB, false, r.moves.get(t.id)!, 0, 0);
+      const s0 = on.a.bal / (on.a.bal + on.b.bal);
+      expect(shareOf(s0, p, p)).toBeCloseTo(s0, 12);
+      expect(on.a.bal).toBeGreaterThan(0);
+      expect(on.a.bal / off.a.bal).toBeCloseTo(1 + exposureOf(v), 9);
+      own.push(on.a.bal);
+    }
+    for (let i = 1; i < own.length; i++) expect(own[i]!).toBeGreaterThan(own[i - 1]!);
+    expect(exposureOf(0)).toBe(0);
+    for (const c of [1, 3, 6, 9]) { expect(exposureOf(c + 0.01)).toBeGreaterThan(exposureOf(c)); expect(exposureOf(c + 0.01) - exposureOf(c)).toBeLessThan(0.01); }
+  });
+
+  it('a check registered does not move the draw\'s p for the pair apart from the checking inputs: with his checker and stander ratings equal and the same brace, p is the same', () => {
+    const level = def({ bodyChecking: 70, strength: 70, balance: 70, poise: 70 });
+    const r = pairAt(level, small, 9);
     const h = r.hitter, t = r.target, ih = r.st.skaters.indexOf(h), iT = r.st.skaters.indexOf(t);
-    const p = (checking: boolean) => contactChance(r.ds.get(h.id)!, h, r.st.bodies[ih]!, 1, checking, r.moves.get(h.id)!, 9, r.ds.get(t.id)!, t, r.st.bodies[iT]!, 1, false, r.moves.get(t.id)!, 0, 0);
-    expect(TUNING.check.commit).toBeGreaterThan(0);
-    // The same man, braced the same, closing the same: checking he is the draw's underdog against the stander he is.
-    expect(p(true)).toBeLessThan(p(false));
+    const p = (checking: boolean) => contactChance(r.ds.get(h.id)!, h, r.st.bodies[ih]!, 1, checking, r.moves.get(h.id)!, 9, r.ds.get(t.id)!, t, r.st.bodies[iT]!, 0.8, false, r.moves.get(t.id)!, 0, 0);
+    expect(p(true)).toBe(p(false));
   });
 
   it('the old fields follow the amounts: landed when the target lost more balance; knockdown exactly when he fell; stagger from 0.35 of balance lost; else bump', () => {
