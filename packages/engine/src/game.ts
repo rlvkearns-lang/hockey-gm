@@ -2,6 +2,7 @@ import { blockPickup as blockPickup_, recordTouch as recordTouch_, tryIntercept 
 import { bladePos as bladePos_ } from './blade';
 import { comesFromBehind as comesFromBehind_, receiveChance as receiveChance_, receiverContest as receiverContest_ } from './passing';
 import { BENCH_DOORS as BENCH_DOORS_, benchTick as benchTick_, finishChanges as finishChanges_, initialBench as initialBench_ } from './bench';
+import { pruneContacts, type ContactCtx } from './contact';
 import { type EngagedPair, resolveBodies as resolveBodies_, resolveGoalies as resolveGoalies_, routeAroundGoalies as routeAroundGoalies_ } from './bodies';
 import { brainTick as brainTick_ } from './brain';
 import { resolveTactics } from './tactics';
@@ -368,7 +369,10 @@ function run(setup: GameSetup, state: GameState, rng: Rng, events: GameEvent[], 
    * Movement (each skater driven as his plan says: driveOf), body separation, boards and net frames for the on-ice
    * skaters (onIceSkaters(), with onIceMoves). The goalies' bodies come after the goalies move (settle).
    */
-  function moveSkaters(skaters: SkaterState[]): void {
+  /** The contact model's context (contact.ts), one reused object: passed to resolveBodies on live ticks only. */
+  const contactCtx: ContactCtx = { state, defs, rng, out: events, index: onIceIdx };
+
+  function moveSkaters(skaters: SkaterState[], contact?: ContactCtx): void {
     for (let i = 0; i < skaters.length; i++) {
       const s = skaters[i]!;
       // With a net frame in his way he skates for its corner; his target itself stays what it is.
@@ -401,7 +405,7 @@ function run(setup: GameSetup, state: GameState, rng: Rng, events: GameEvent[], 
       }
       s.speedCap = cap;
     }
-    resolveBodies(skaters, move, onIceMoves, engagedPairs, engagedPairsOf(skaters));
+    resolveBodies(skaters, move, onIceMoves, engagedPairs, engagedPairsOf(skaters), contact);
     for (let i = 0; i < skaters.length; i++) {
       const s = skaters[i]!;
       const r = onIceMoves[i]!.radius;
@@ -629,7 +633,9 @@ function run(setup: GameSetup, state: GameState, rng: Rng, events: GameEvent[], 
     engagementTick(state, defs, rng, events);
 
     const skaters = onIceSkaters();
-    moveSkaters(skaters);
+    // Contacts parted for longer than keepSeconds, or with a man gone off, are dropped before bodies meet (Task 5).
+    if (state.contacts.length > 0) pruneContacts(state);
+    moveSkaters(skaters, contactCtx);
     goalieTick(state, defs, DT, events);
     settle(skaters);
 

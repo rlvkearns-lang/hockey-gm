@@ -1,4 +1,5 @@
 import { DT } from './constants';
+import { contactOf as contactOf_, resolveOnset as resolveOnset_, type ContactCtx } from './contact';
 import type { Movement } from './skating';
 import { TUNING as TUNING_ } from './tuning';
 import type { GoalieState, SkaterState } from './types';
@@ -6,6 +7,9 @@ import { hypot2 as hypot2_, type Vec2 } from './vec';
 // Local bindings of the imports used in hot paths (a call through an imported binding costs more under the test runner).
 const TUNING = TUNING_;
 const hypot2 = hypot2_;
+const contactOf = contactOf_;
+const resolveOnset = resolveOnset_;
+const RELEASE_GAP = TUNING.contact.releaseGap;
 
 /**
  * An engaged pair (engagements.ts, Task 10), as indexes into the `skaters` given to resolveBodies, with each man's tie.
@@ -37,6 +41,12 @@ export function resolveBodies(
   moves?: readonly Movement[],
   engaged?: readonly EngagedPair[],
   engagedCount = engaged?.length ?? 0,
+  /**
+   * Contact and flow (Task 5): with it, a pair newly touching (no Contact touching last tick) is an onset
+   * (contact.ts resolveOnset), and a pair still within their radii plus TUNING.contact.releaseGap of each other stays
+   * touching (the Contact's lastTick is this tick). Without it, as before.
+   */
+  contact?: ContactCtx,
 ): { a: string; b: string; closing: number }[] {
   const contacts: { a: string; b: string; closing: number }[] = [];
   const n = skaters.length;
@@ -53,9 +63,16 @@ export function resolveBodies(
       const dx = b.pos.x - a.pos.x, dy = b.pos.y - a.pos.y;
       const min = ma.radius + mb.radius;
       // Clearly apart (margin far above rounding): same outcome as the exact test below, without the square root.
-      if (dx * dx + dy * dy > min * min * (1 + 1e-9)) continue;
+      if (dx * dx + dy * dy > min * min * (1 + 1e-9)) {
+        // Not overlapping, but a pair that was touching stays touching within the release gap.
+        if (contact !== undefined && contact.state.contacts.length > 0) stillTouching(contact, a, b, dx, dy, min);
+        continue;
+      }
       const d = hypot2(dx, dy);
-      if (d >= min) continue;
+      if (d >= min) {
+        if (contact !== undefined && contact.state.contacts.length > 0) stillTouching(contact, a, b, dx, dy, min);
+        continue;
+      }
       // Coincident centres: separate along +x, but keep d = 0 for the overlap.
       const nx = d < 1e-9 ? 1 : dx / d, ny = d < 1e-9 ? 0 : dy / d;
       const closing = Math.max(0, (a.vel.x - b.vel.x) * nx + (a.vel.y - b.vel.y) * ny);
@@ -65,6 +82,7 @@ export function resolveBodies(
       a.pos.x -= nx * moveA; a.pos.y -= ny * moveA;
       b.pos.x += nx * moveB; b.pos.y += ny * moveB;
       contacts.push({ a: a.id, b: b.id, closing });
+      if (contact !== undefined) touch(contact, i, j, a, b, ma, mb, nx, ny, closing);
     }
   }
   for (let k = 0; k < engagedCount; k++) {
@@ -76,6 +94,31 @@ export function resolveBodies(
   return contacts;
 }
 
+/**
+ * An overlapping pair (skaters i, j of the call; a first): a seated battle's two men are left to it (both in one contest,
+ * neither free in it), as are two men down. Otherwise, with no Contact touching last tick it is an onset; either way
+ * its Contact is touching this tick.
+ */
+function touch(ctx: ContactCtx, i: number, j: number, a: SkaterState, b: SkaterState, ma: Movement, mb: Movement, nx: number, ny: number, closing: number): void {
+  const state = ctx.state;
+  if (a.contestId !== null && a.contestId === b.contestId) {
+    for (const c of state.contests) {
+      if (c.id === a.contestId) { if (!c.freeIds.includes(a.id) && !c.freeIds.includes(b.id)) return; break; }
+    }
+  }
+  if (state.bodies[ctx.index[i]!]!.legs === 'down' && state.bodies[ctx.index[j]!]!.legs === 'down') return;
+  const c = state.contacts.length > 0 ? contactOf(state, a.id, b.id) : null;
+  if (c !== null && c.lastTick >= state.tick - 1) { c.lastTick = state.tick; return; }
+  resolveOnset(ctx, a, b, ma, mb, nx, ny, closing);
+}
+
+/** A pair not overlapping whose Contact was touching last tick is still touching while within `min` plus the release gap. */
+function stillTouching(ctx: ContactCtx, a: SkaterState, b: SkaterState, dx: number, dy: number, min: number): void {
+  const reach = min + RELEASE_GAP;
+  if (dx * dx + dy * dy > reach * reach) return;
+  const c = contactOf(ctx.state, a.id, b.id);
+  if (c !== null && c.lastTick >= ctx.state.tick - 1) c.lastTick = ctx.state.tick;
+}
 
 /**
  * Holds engaged `a` and `b` together: each keeps only 1 - his tie of his velocity away from the other, and, while they are

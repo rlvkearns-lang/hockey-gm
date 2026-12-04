@@ -428,5 +428,11 @@ describe('flow, contact and cherry picking: the baseline (Task 1)', () => {
   it('cherry picking: the points are still covered: defencemen take 6 to 20 attempts a team (seeds 1-8)', () => {
     expect(m8().defenceAttemptsPerTeam).toBeGreaterThanOrEqual(6); expect(m8().defenceAttemptsPerTeam).toBeLessThanOrEqual(20);
   }, 240_000);
-  it('baseline: 6 to 16 falls a game', () => { expect(m8().fallsPerGame).toBeGreaterThanOrEqual(6); expect(m8().fallsPerGame).toBeLessThanOrEqual(16); }, 240_000);
+  // Task 5 replaced the falls baseline (6 to 16 a game) with the contact model's own bars.
+  it('contact: 4 to 20 falls a game and under 10% of them in a pile (seeds 1-8)', () => {
+    expect(m8().fallsPerGame).toBeGreaterThanOrEqual(4); expect(m8().fallsPerGame).toBeLessThanOrEqual(20); expect(m8().fallClusterShare).toBeLessThan(0.10);
+  }, 240_000);
+  it('contact: no fall lasts under 0.4 s or over 2.5 s (seeds 1-8)', () => {
+    expect(m8().minFallSeconds).toBeGreaterThanOrEqual(0.4); expect(m8().maxFallSeconds).toBeLessThanOrEqual(2.5);
+  }, 240_000);
 });

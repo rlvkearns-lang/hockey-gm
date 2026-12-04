@@ -57,6 +57,7 @@ describe('resuming a game from a snapshot', () => {
     // Contact and flow, Task 4: a man down (downT is a reading of his balance), and one staggered on his feet.
     ['while a man is down', (s) => s.skaters.some((k) => k.downT > 0), 0],
     ['while a man is staggered (on his feet, short of balance)', (s) => s.bodies.some((b, i) => s.skaters[i]!.onIce && b.legs === 'stumble' && b.bal > 0.1), 0],
+    ['mid-contact', (s) => s.contacts.some((c) => c.lastTick === s.tick), 0],
     ['mid-possession (a carrier plan with a seed, decided 1 to 4 ticks ago)', (s) => s.carrierPlan !== null && s.carrierPlan.seed !== undefined && s.tick - s.carrierPlan.tick >= 1 && s.tick - s.carrierPlan.tick <= 4, 30_000],
   ];
   for (const [name, when, from, seed = 11] of cases) {

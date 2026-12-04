@@ -54,7 +54,7 @@ export type PlayCounterKey =
   | 'standBoardsTicks' | 'standOpenTicks' | 'standNetTicks' | 'standSpells1s' | 'standRideTicks' | 'standShieldAloneTicks' | 'standOpenBattleTicks'
   | 'openIceBattles' | 'boardBattlesOnCarrier' | 'boardBattleOnCarrierTicks'
   | 'oiEpisodes' | 'oiMoving' | 'oiThrough' | 'oiStopped' | 'oiToBattle'
-  | 'falls' | 'fallsNearFall' | 'downTicks' | 'maxDownTicks'
+  | 'falls' | 'fallsNearFall' | 'downTicks' | 'maxDownTicks' | 'minFallTicks' | 'maxFallTicks'
   | 'hitsOnCarrier' | 'hitsOnCarrierLoose'
   | 'cherryHalfTicks' | 'cherryHalfBeyond' | 'cherryZoneTicks' | 'cherryZoneBeyond' | 'cherryLowTicks' | 'cherryLowBeyondLast' | 'cherrySpells2s'
   | 'cherryHalfLoiter';
@@ -86,16 +86,20 @@ export const PLAY_COUNTER_KEYS: readonly PlayCounterKey[] = [
   'standBoardsTicks', 'standOpenTicks', 'standNetTicks', 'standSpells1s', 'standRideTicks', 'standShieldAloneTicks', 'standOpenBattleTicks',
   'openIceBattles', 'boardBattlesOnCarrier', 'boardBattleOnCarrierTicks',
   'oiEpisodes', 'oiMoving', 'oiThrough', 'oiStopped', 'oiToBattle',
-  'falls', 'fallsNearFall', 'downTicks', 'maxDownTicks',
+  'falls', 'fallsNearFall', 'downTicks', 'maxDownTicks', 'minFallTicks', 'maxFallTicks',
   'hitsOnCarrier', 'hitsOnCarrierLoose',
   'cherryHalfTicks', 'cherryHalfBeyond', 'cherryZoneTicks', 'cherryZoneBeyond', 'cherryLowTicks', 'cherryLowBeyondLast', 'cherrySpells2s',
   'cherryHalfLoiter',
 ];
 
 /** Counters that hold a largest value, not a sum: games combine by taking the largest. */
-const MAX_KEYS: ReadonlySet<PlayCounterKey> = new Set<PlayCounterKey>(['pickupSnapMax', 'carryStepMax', 'longestLiveTicks', 'fastestMph', 'maxMphWrist', 'maxMphSlap', 'maxMphOneTimer', 'maxMphBackhand', 'maxDownTicks']);
+const MAX_KEYS: ReadonlySet<PlayCounterKey> = new Set<PlayCounterKey>(['pickupSnapMax', 'carryStepMax', 'longestLiveTicks', 'fastestMph', 'maxMphWrist', 'maxMphSlap', 'maxMphOneTimer', 'maxMphBackhand', 'maxDownTicks', 'maxFallTicks']);
+/** Counters that hold a smallest value (0: none yet): games combine by taking the smallest of those they have. */
+const MIN_KEYS: ReadonlySet<PlayCounterKey> = new Set<PlayCounterKey>(['minFallTicks']);
 /** Adds counter `k` of one game (`v`) into the running total `c`. */
-const addInto = (c: PlayCounters, k: PlayCounterKey, v: number): void => { c[k] = MAX_KEYS.has(k) ? Math.max(c[k], v) : c[k] + v; };
+const addInto = (c: PlayCounters, k: PlayCounterKey, v: number): void => {
+  c[k] = MAX_KEYS.has(k) ? Math.max(c[k], v) : MIN_KEYS.has(k) ? (c[k] === 0 ? v : v === 0 ? c[k] : Math.min(c[k], v)) : c[k] + v;
+};
 
 export type PlayMeasures = {
   stationaryShare: number; glideShare: number; topSpeedShare: number; sprintRunSeconds: number; backwardShareWithPuck: number; retargetShare: number;
@@ -146,6 +150,11 @@ export type PlayMeasures = {
   carrierThroughContactShare: number; carrierStoppedInContactShare: number; contactToBattleShare: number;
   /** Falls a game, the share within 1 s and 3 m of another man's fall, mean and longest time down (s). */
   fallsPerGame: number; fallClusterShare: number; meanDownSeconds: number; maxDownSeconds: number;
+  /**
+   * The shortest and longest fall (Task 5): from the tick he went down on a live tick to the tick he is up, every tick
+   * counted (a stoppage while he is down too); a spell ended by his leaving the ice is not counted. 0 with no fall.
+   */
+  minFallSeconds: number; maxFallSeconds: number;
   /** Of hits on the man who carried the puck the tick before, the share that knocked it loose that tick. */
   hitPuckLooseShare: number;
   /**
@@ -894,6 +903,8 @@ export function createObserver(setup: GameSetup): Observer {
   let oi: { id: string; ticks: number; moving: boolean; min: number; toBattle: boolean } | null = null;
   /** Each man down: his live ticks down so far (present while downT > 0); recent falls. */
   const downRun = new Map<string, number>();
+  /** Each man down after a fall (begun on a live tick): every tick down so far. */
+  const fallSpell = new Map<string, number>();
   const recentFalls: { id: string; tick: number; x: number; y: number; counted: boolean }[] = [];
   /** The carrier at the end of the last tick (for hits on the carrier). */
   let prevCarrierId: string | null = null;
@@ -1019,6 +1030,16 @@ export function createObserver(setup: GameSetup): Observer {
     } else { standRun = 0; endOi(); cherryRun.clear(); }
     // falls and time down: a fall is downT leaving 0 on a live tick; a spell's live ticks down (it ends when he is up)
     for (const s of st.skaters) {
+      const spell = fallSpell.get(s.id);
+      if (spell !== undefined) {
+        if (!s.onIce) fallSpell.delete(s.id);
+        else if (s.downT <= 0) {
+          fallSpell.delete(s.id);
+          c.minFallTicks = c.minFallTicks === 0 ? spell : Math.min(c.minFallTicks, spell);
+          c.maxFallTicks = Math.max(c.maxFallTicks, spell);
+        } else fallSpell.set(s.id, spell + 1);
+      } else if (live && s.onIce && s.downT > 0 && !downRun.has(s.id)) fallSpell.set(s.id, 1);
+
       const run = downRun.get(s.id);
       if (s.downT <= 0) { if (run !== undefined) downRun.delete(s.id); continue; }
       if (!live || !s.onIce) { if (run === undefined) downRun.set(s.id, 0); continue; }
@@ -1128,6 +1149,7 @@ export function measuresOf(games: { counters: PlayCounters; maxPuckJump: number 
     openIceBattlesPerGame: perGame(c.openIceBattles), boardBattleOnCarrierSeconds: ratio(c.boardBattleOnCarrierTicks * DT, c.boardBattlesOnCarrier),
     carrierThroughContactShare: ratio(c.oiThrough, c.oiMoving), carrierStoppedInContactShare: ratio(c.oiStopped, c.oiMoving), contactToBattleShare: ratio(c.oiToBattle, c.oiEpisodes),
     fallsPerGame: perGame(c.falls), fallClusterShare: ratio(c.fallsNearFall, c.falls), meanDownSeconds: ratio(c.downTicks * DT, c.falls), maxDownSeconds: c.maxDownTicks * DT,
+    minFallSeconds: c.minFallTicks * DT, maxFallSeconds: c.maxFallTicks * DT,
     hitPuckLooseShare: ratio(c.hitsOnCarrierLoose, c.hitsOnCarrier),
     cherryHalfShare: ratio(c.cherryHalfBeyond, c.cherryHalfTicks), cherryZoneShare: ratio(c.cherryZoneBeyond, c.cherryZoneTicks),
     cherryLowBeyondLastShare: ratio(c.cherryLowBeyondLast, c.cherryLowTicks), cherrySpells2sPerGame: perGame(c.cherrySpells2s),

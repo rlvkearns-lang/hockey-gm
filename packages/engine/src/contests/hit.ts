@@ -31,8 +31,6 @@ const THROUGH = 1.5;
 const KNOCKDOWN_BAL: [number, number] = [0.2, 0.8];
 const STAGGER_BAL = 0.3;
 const BOUNCE_BAL = -0.1;
-/** Speed (m/s) a hit can leave the target with, at most (Task 13b: times SPEED_SCALE, was 10). */
-const MAX_KNOCKED_SPEED = 10 * SPEED_SCALE;
 /** A puck knocked off a hit carrier keeps this share of his velocity, plus a random push (m/s, one standard deviation). */
 const LOOSE_CARRY = 0.6;
 const LOOSE_PUSH = 1.5;
@@ -224,11 +222,9 @@ function resolveImpact(c: ContestStateOf<'hit'>, ctx: ContestCtx, h: SkaterState
   const p = c.data.p;
   const u = ctx.rng.next();
   const won = u < p;
-  const dx = t.pos.x - h.pos.x, dy = t.pos.y - h.pos.y;
-  const d = hypot2(dx, dy) || 1;
-  const ux = dx / d, uy = dy / d;
+  // Contact and flow, Task 5: the knock itself (velocity changes of both men) is the contact at onset (contact.ts), so
+  // the collision is counted once; the hit keeps only its roll, its degree and the balance stopgap below.
   const mh = movementOf(ctx.defs.get(h.id)!, 1).mass, mt = movementOf(ctx.defs.get(t.id)!, 1).mass;
-  const push = Math.max(0, closingSpeed(h, t)) * (mh / (mh + mt));
   let result: 'landed' | 'absorbed' | 'bounced';
   let separated = false;
   let degree: HitDegree | null = null;
@@ -240,14 +236,11 @@ function resolveImpact(c: ContestStateOf<'hit'>, ctx: ContestCtx, h: SkaterState
     if (degree === 'knockdown') {
       const tb = bodyOf(state, t);
       tb.bal = Math.min(tb.bal, -(KNOCKDOWN_BAL[0] + KNOCKDOWN_BAL[1] * (1 - u / p)));
-      knock(t, ux * push, uy * push);
     } else if (degree === 'stagger') {
       // He keeps his feet with little balance: slow to accelerate and turn until it comes back.
       const b = bodyOf(state, t);
       b.bal = Math.min(b.bal, STAGGER_BAL);
-    } else knock(t, ux * push * D.bumpPush, uy * push * D.bumpPush);
-    h.vel.x *= 0.4;
-    h.vel.y *= 0.4;
+    }
     result = 'landed';
     separated = state.carrierId === t.id
       && (degree === 'knockdown' || ctx.rng.chance(degree === 'stagger' ? D.staggerLoose : D.bumpLoose));
@@ -256,17 +249,10 @@ function resolveImpact(c: ContestStateOf<'hit'>, ctx: ContestCtx, h: SkaterState
       applyResult(ctx, c, { winnerId: h.id, puck: 'loose', looseVel: { x: vx, y: vy }, outcome: 'landed' });
     }
   } else {
-    knock(t, ux * push * 0.3, uy * push * 0.3);
     if (ctx.rng.chance(bounceChance(p))) {
       bodyOf(state, h).bal = BOUNCE_BAL;
-      h.vel.x = -ux;
-      h.vel.y = -uy;
       result = 'bounced';
-    } else {
-      h.vel.x *= 0.3;
-      h.vel.y *= 0.3;
-      result = 'absorbed';
-    }
+    } else result = 'absorbed';
   }
   c.data.result = result;
   c.data.degree = degree;
@@ -280,12 +266,4 @@ function resolveImpact(c: ContestStateOf<'hit'>, ctx: ContestCtx, h: SkaterState
 /** Chance that a failed hit bounces the hitter off, from his chance `p` of landing it: within [0.03, 0.97]. */
 export function bounceChance(p: number): number {
   return Math.max(0.03, Math.min(0.97, T.bounceChance * 2 * (1 - p)));
-}
-
-/** Adds (vx, vy) to `s`'s velocity, capped at MAX_KNOCKED_SPEED. */
-function knock(s: SkaterState, vx: number, vy: number): void {
-  s.vel.x += vx;
-  s.vel.y += vy;
-  const v = hypot2(s.vel.x, s.vel.y);
-  if (v > MAX_KNOCKED_SPEED) { s.vel.x *= MAX_KNOCKED_SPEED / v; s.vel.y *= MAX_KNOCKED_SPEED / v; }
 }

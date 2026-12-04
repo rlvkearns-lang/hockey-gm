@@ -159,6 +159,42 @@ export const TUNING = deepFreeze({
   },
 
   /**
+   * Contact at onset (contact and flow, Task 5: contact.ts). Two bodies newly touching exchange a real impulse; where it
+   * lands, how set each man is and one draw (against winProb, clamped) scale what each takes: knock, turn, balance, wind
+   * and grip.
+   */
+  contact: {
+    /** Amounts are scaled by 1 -/+ K * (p - u). */
+    K: 0.6,
+    /** A pair newly touching with at least this closing speed (m/s) gets an impulse; restitution of the bodies. */
+    minClosing: 0.5, restitution: 0.15,
+    /** The man bringing this share of the closing speed drove into the other. */
+    driverShare: 0.65,
+    /** The edge (rating points): attrScale * (rating difference) + momentum difference / momentumScale + bracePoints * (brace difference) + balPoints * (balance difference) + the teams' jump difference. */
+    attrScale: 0.5, momentumScale: 50 * SPEED_SCALE, bracePoints: 8, balPoints: 8,
+    checker: { bodyChecking: 0.5, strength: 0.3, balance: 0.2 } as SkaterWeights,   // a man finishing a check
+    stander: { balance: 0.45, strength: 0.35, poise: 0.2 } as SkaterWeights,       // anyone else
+    /** Brace: front * sawIt + clamp(bal) * set + (1 - turn load) * edges, and 1 for a man finishing a check. */
+    brace: { sawIt: 0.4, set: 0.4, edges: 0.2 },
+    /** His edges hold up to this share of the impulse on him, times his brace, times strength / 100. */
+    hold: 0.5,
+    /** Velocity change at most this (m/s). */
+    knockMax: 10 * SPEED_SCALE,
+    /** Spin: impulse * lever * (side weight) * (front weight + 0.5) / (mass * gyration^2); glancing adds glance * sliding speed / radius. */
+    lever: 0.25, gyration: 0.3, glance: 0.15,
+    /** Balance lost: (velocity change / vRef) * (front * zone.front + side * zone.side + back * zone.back) * (1 - braceCut * brace) * attr, attr from balAt0 (balance 0) to balAt100. */
+    vRef: 6, zone: { front: 0.7, side: 1.15, back: 1.6 }, braceCut: 0.5, balAt0: 1.3, balAt100: 0.7,
+    /** Wind lost: max(0, impulse * (front + back) - windFrom) / windScale * (1 - (strength + fortitude) / 400). */
+    windFrom: 250, windScale: 900,
+    /** Grip lost by a carrier: (velocity change / gripRef) * (stick side ? stickSide : 1) * (1 + |spin gained| / spinRef) * hands, hands from gripAt0 (puckHandling 0) to gripAt100. */
+    gripRef: 3.5, stickSide: 1.4, spinRef: 4, gripAt0: 1.3, gripAt100: 0.7,
+    /** A contact with at least this impulse (kg m/s), a fall or a loose puck emits a `contact` event. */
+    recordImpulse: 150,
+    /** A pair is no longer touching beyond their radii plus releaseGap (m); parted, the contact is kept keepSeconds so that meeting again is the same contact (same draw). */
+    releaseGap: 0.25, keepSeconds: 0.5,
+  },
+
+  /**
    * Commitment (commit.ts). A held spot is re-issued without a trigger only after holdSeconds and once the wanted spot
    * is more than moveEnough (m) from it (moveEnoughNet for the attackers' net-front man, Task 13b: he works to stay
    * in the goalie's sight line, on the line from the puck to the net); a team's committed phase follows the raw one after it has differed for

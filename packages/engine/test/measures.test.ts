@@ -413,6 +413,19 @@ describe('flow, contact and cherry-picking measures: definitions (contact and fl
     expect(c.hitsOnCarrier).toBe(2); expect(c.hitsOnCarrierLoose).toBe(1);
   });
 
+  it('the shortest and longest fall count every tick down from a live fall to his feet, a stoppage too; one ended off the ice is not counted (Task 5)', () => {
+    const st = stateWith({ carrier: null, puckX: 0 }); const obs = createObserver(gameSetupOf(st));
+    const a = skater(st, 'away', 'LD'), b = skater(st, 'home', 'C'), d = skater(st, 'home', 'LW');
+    feed(obs, st, 1);
+    a.downT = 1; feed(obs, st, 6); a.downT = 0; feed(obs, st, 1);
+    b.downT = 1; feed(obs, st, 10); st.phase = 'stopped'; feed(obs, st, 5); b.downT = 0; feed(obs, st, 1); st.phase = 'live';
+    d.downT = 1; feed(obs, st, 2); d.onIce = false; feed(obs, st, 1);
+    const c = obs.counters();
+    expect(c.minFallTicks).toBe(6); expect(c.maxFallTicks).toBe(15);
+    const m = measuresOf([runOf(obs), { counters: { ...c, minFallTicks: 0, maxFallTicks: 0 }, maxPuckJump: 0 }]);
+    expect(m.minFallSeconds).toBeCloseTo(6 / 30, 9); expect(m.maxFallSeconds).toBeCloseTo(15 / 30, 9);
+  });
+
   it('a carrier touching an opponent in state.contacts this tick is engaged; a contact that parted earlier is not', () => {
     const st = stateWith({ carrier: 'home', puckX: 0 }); const obs = createObserver(gameSetupOf(st));
     for (const s of st.skaters) if (s.side === 'away') s.pos = { x: -20, y: s.pos.y };

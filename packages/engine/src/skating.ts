@@ -152,7 +152,7 @@ export function downSecondsOf(s: SkaterState, body: BodyState, m: Movement): num
  * How hard the turn his path asks of him loads his edges, 0..1: the sideways acceleration that carries him on a circle
  * from his travel through his target (speed^2 * 2 sin(off) / distance, as the reach limit in stepSkater), over his carve.
  */
-function turnLoad(s: SkaterState, m: Movement, speed: number): number {
+export function turnLoad(s: SkaterState, m: Movement, speed: number): number {
   if (speed < CARVE_MIN_SPEED) return 0;
   const dx = s.target.x - s.pos.x, dy = s.target.y - s.pos.y;
   const dist = hypot2(dx, dy);

@@ -23,6 +23,11 @@ describe('bodies', () => {
     expect(Number.isFinite(a.pos.x) && Number.isFinite(b.pos.x) && Number.isFinite(a.pos.y) && Number.isFinite(b.pos.y)).toBe(true);
     expect(dist(a.pos, b.pos)).toBeGreaterThanOrEqual(2 * mv(85).radius - 1e-9);
   });
+  it('without a contact context resolveBodies is as before: velocities untouched', () => {
+    const a = at(0, 0), b = at(0.5, 0.1); a.vel = { x: 6, y: 1 }; b.vel = { x: -3, y: 0.5 };
+    resolveBodies([a, b], () => mv(85));
+    expect(a.vel).toEqual({ x: 6, y: 1 }); expect(b.vel).toEqual({ x: -3, y: 0.5 });
+  });
   it('a goalie on his line is gone round on the far side of it; one off his line is not', () => {
     const goalie = { pos: { x: 26.5, y: 0 } } as never;
     const out = { x: 0, y: 0 };
