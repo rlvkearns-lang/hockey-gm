@@ -2,7 +2,7 @@ import { hasBadge } from '../badges';
 import { DT } from '../constants';
 import { bodyRadius, movementOf } from '../skating';
 import { SPEED_SCALE, TUNING } from '../tuning';
-import type { ContestStateOf, GameState, HitDegree, PlayerDef, SkaterState } from '../types';
+import type { BodyState, ContestStateOf, GameState, HitDegree, PlayerDef, SkaterState } from '../types';
 import { hypot2 } from '../vec';
 import { datan2, dexp } from '../dmath';
 import { wrapAngle } from '../skating';
@@ -23,10 +23,14 @@ const MISS_RECOVER_SECONDS = 0.8;
 const CONTACT_MARGIN = 0.15;
 /** The hitter aims this far (m) through the target, so he does not ease off before contact. */
 const THROUGH = 1.5;
-/** A landed hit puts the target down for this long (s), longer the bigger the margin. */
-const DOWN_SECONDS: [number, number] = [0.6, 1.4];
-/** A bounced hitter goes down for this long (s). */
-const BOUNCE_DOWN_SECONDS = 0.5;
+/**
+ * Contact and flow, Task 4 (a stopgap until Task 8 deletes this file): a knockdown leaves the target's balance at
+ * -(KNOCKDOWN_BAL[0] + KNOCKDOWN_BAL[1] * (1 - u / p)), deeper the bigger the margin; a stagger leaves it at most
+ * STAGGER_BAL; a bounced hitter's at BOUNCE_BAL. Down and up are then his balance (skating.ts stepBody), not a timer.
+ */
+const KNOCKDOWN_BAL: [number, number] = [0.2, 0.8];
+const STAGGER_BAL = 0.3;
+const BOUNCE_BAL = -0.1;
 /** Speed (m/s) a hit can leave the target with, at most (Task 13b: times SPEED_SCALE, was 10). */
 const MAX_KNOCKED_SPEED = 10 * SPEED_SCALE;
 /** A puck knocked off a hit carrier keeps this share of his velocity, plus a random push (m/s, one standard deviation). */
@@ -204,10 +208,9 @@ export function hitDegreeChances(closing: number, hitterMass: number, targetMass
   return { knockdown: c(logistic(x + D.knockdown)), stagger: c(logistic(x + D.stagger)) };
 }
 
-/** The most of his top speed `id` may skate at now: TUNING.hit.degree.staggerCap while staggered by a hit, else 1. */
-export function staggerCap(state: GameState, id: string): number {
-  for (const s of state.staggered) if (s.id === id && state.tick < s.untilTick) return D.staggerCap;
-  return 1;
+/** `s`'s body (state.bodies is parallel to state.skaters). */
+function bodyOf(state: GameState, s: SkaterState): BodyState {
+  return state.bodies[state.skaters.indexOf(s)]!;
 }
 
 /** `t` saw `h` coming: `h` is within TUNING.hit.degree.sawAngle of his facing. */
@@ -235,16 +238,12 @@ function resolveImpact(c: ContestStateOf<'hit'>, ctx: ContestCtx, h: SkaterState
     const ch = hitDegreeChances(Math.max(0, closingSpeed(h, t)), mh, mt, td.attrs.balance, sawIt(h, t), p - u, hasBadge(ctx.defs.get(h.id)!, 'Big Hitter') ? TUNING.badges.bigHitterDegree : 0);
     degree = ctx.rng.chance(ch.knockdown) ? 'knockdown' : ctx.rng.chance(ch.stagger) ? 'stagger' : 'bump';
     if (degree === 'knockdown') {
-      t.downT = DOWN_SECONDS[0] + (DOWN_SECONDS[1] - DOWN_SECONDS[0]) * (1 - u / p);
+      bodyOf(state, t).bal = -(KNOCKDOWN_BAL[0] + KNOCKDOWN_BAL[1] * (1 - u / p));
       knock(t, ux * push, uy * push);
     } else if (degree === 'stagger') {
-      // He keeps his feet and loses a step.
-      t.vel.x *= D.staggerKeep;
-      t.vel.y *= D.staggerKeep;
-      const until = state.tick + Math.round(D.staggerSeconds / DT);
-      let had = false;
-      for (const s of state.staggered) if (s.id === t.id) { s.untilTick = until; had = true; }
-      if (!had) state.staggered.push({ id: t.id, untilTick: until });
+      // He keeps his feet with little balance: slow to accelerate and turn until it comes back.
+      const b = bodyOf(state, t);
+      b.bal = Math.min(b.bal, STAGGER_BAL);
     } else knock(t, ux * push * D.bumpPush, uy * push * D.bumpPush);
     h.vel.x *= 0.4;
     h.vel.y *= 0.4;
@@ -258,7 +257,7 @@ function resolveImpact(c: ContestStateOf<'hit'>, ctx: ContestCtx, h: SkaterState
   } else {
     knock(t, ux * push * 0.3, uy * push * 0.3);
     if (ctx.rng.chance(bounceChance(p))) {
-      h.downT = BOUNCE_DOWN_SECONDS;
+      bodyOf(state, h).bal = BOUNCE_BAL;
       h.vel.x = -ux;
       h.vel.y = -uy;
       result = 'bounced';

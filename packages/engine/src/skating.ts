@@ -23,6 +23,13 @@ export type Movement = {
   /** Hard-stop deceleration and the largest sideways acceleration his edges hold in a turn (m/s^2). */
   brake: number;
   carve: number;
+  /**
+   * Contact and flow (Task 4): balance regained per second on his feet before its costs (TUNING.body.recover), and while
+   * down before energy and wind (TUNING.body.up); wind regained per second on the ice (TUNING.body.wind).
+   */
+  steadyRate: number;
+  upRate: number;
+  windRate: number;
 };
 
 /**
@@ -34,6 +41,7 @@ export type Drive = { slow: SlowMode; through: boolean; squareWithin?: number };
 export const DEFAULT_DRIVE: Drive = { slow: 'coast', through: false };
 
 const S = TUNING.skating;
+const B = TUNING.body;
 /** He means to come to rest this far (m) short of his target, so that braking onto it does not overshoot. */
 const ARRIVE_SHORT = 0.3;
 /**
@@ -67,6 +75,15 @@ export function initialBody(): BodyState {
   return { bal: 1, spin: 0, wind: 1, jolt: { x: 0, y: 0 }, grip: 1, legs: 'glide' };
 }
 
+/**
+ * He is on his feet, set and square, with no knock or spin and a full grip (a man off the ice, or stepping on from the
+ * bench): balance 1, so downT, its reading, is 0. His wind is left as it is.
+ */
+export function onHisFeet(s: SkaterState, body: BodyState): void {
+  body.bal = 1; body.spin = 0; body.jolt = { x: 0, y: 0 }; body.grip = 1; body.legs = 'glide';
+  s.downT = 0;
+}
+
 /** Body radius (m) of a skater of this weight. */
 export const bodyRadius = (weightKg: number): number => 0.38 + (weightKg - 85) * 0.002;
 
@@ -83,6 +100,9 @@ export function movementOf(def: PlayerDef, energy: number): Movement {
     radius: bodyRadius(def.weightKg),
     brake: S.brake.base + a.agility * S.brake.perPoint,
     carve: (S.carve.base + a.agility * S.carve.perPoint) * (hasBadge(def, 'Elusive') ? TUNING.badges.elusiveCarve : 1),
+    steadyRate: B.recover.base + B.recover.perPoint * (a.balance + a.agility) / 2,
+    upRate: B.up.base + B.up.perPoint * (a.balance + a.agility) / 2,
+    windRate: B.wind.base + B.wind.perPoint * (a.stamina + a.fortitude) / 2,
   };
 }
 
@@ -108,6 +128,86 @@ function clampedTurn(a: number, max: number): number {
 
 let gripDt = NaN, gripFactor = 1;
 
+/** 1 at TUNING.body.steady or more of balance, falling in a straight line to TUNING.body.minControl at 0 and below. */
+export function controlOf(body: BodyState): number {
+  const b = body.bal;
+  if (b >= B.steady) return 1;
+  if (b <= 0) return B.minControl;
+  return B.minControl + ((1 - B.minControl) * b) / B.steady;
+}
+
+/** Balance he regains per second while down: his getting-up rate times his energy and his wind (TUNING.body.up). */
+function upRateNow(s: SkaterState, body: BodyState, m: Movement): number {
+  const e = Math.max(0, Math.min(1, s.energy)), w = Math.max(0, Math.min(1, body.wind));
+  return m.upRate * (B.up.energyFloor + (1 - B.up.energyFloor) * e) * (B.up.windFloor + (1 - B.up.windFloor) * w);
+}
+
+/** Seconds until he is up at his present rate; 0 on his feet. */
+export function downSecondsOf(s: SkaterState, body: BodyState, m: Movement): number {
+  if (body.legs !== 'down') return 0;
+  return Math.max(0, (B.upAt - body.bal) / upRateNow(s, body, m));
+}
+
+/**
+ * How hard the turn his path asks of him loads his edges, 0..1: the sideways acceleration that carries him on a circle
+ * from his travel through his target (speed^2 * 2 sin(off) / distance, as the reach limit in stepSkater), over his carve.
+ */
+function turnLoad(s: SkaterState, m: Movement, speed: number): number {
+  if (speed < CARVE_MIN_SPEED) return 0;
+  const dx = s.target.x - s.pos.x, dy = s.target.y - s.pos.y;
+  const dist = hypot2(dx, dy);
+  if (dist <= 0.05) return 0;
+  const dot = s.vel.x * dx + s.vel.y * dy;
+  const sinOff = dot <= 0 ? 1 : Math.abs(s.vel.x * dy - s.vel.y * dx) / (speed * dist);
+  return Math.min(1, (speed * speed * 2 * sinOff) / (dist * m.carve));
+}
+
+let bodyDt = NaN, spinKeep = 1, joltKeep = 1;
+
+/**
+ * One tick of the body: spin turns his facing and decays (capped); the jolt fades; wind comes back; on his feet balance
+ * comes back at m.steadyRate less the costs above, and at 0 or below he goes down; down, balance comes back at m.upRate
+ * (energy and wind as above) and he is up when it reaches TUNING.body.upAt. Writes s.downT (downSecondsOf) and body.legs
+ * ('down' while down, 'stumble' on his feet under TUNING.body.steady; else left for stepSkater).
+ */
+export function stepBody(s: SkaterState, body: BodyState, m: Movement, dt: number): void {
+  // A set, rested, unknocked man on his feet: nothing to do (the common case).
+  if (body.bal >= 1 && body.spin === 0 && body.wind >= 1 && body.jolt.x === 0 && body.jolt.y === 0 && body.legs !== 'down') {
+    if (body.legs === 'stumble') body.legs = 'glide';
+    if (s.downT !== 0) s.downT = 0;
+    return;
+  }
+  if (dt !== bodyDt) { bodyDt = dt; spinKeep = dexp(-B.spinGrip * dt); joltKeep = dexp(-dt / B.joltFade); }
+  if (body.spin !== 0) {
+    const w = Math.max(-B.spinMax, Math.min(B.spinMax, body.spin));
+    s.facing = wrapAngle(s.facing + w * dt);
+    const left = w * spinKeep;
+    body.spin = Math.abs(left) < 1e-3 ? 0 : left;
+  }
+  const jolt = body.jolt;
+  const joltNow = jolt.x === 0 && jolt.y === 0 ? 0 : hypot2(jolt.x, jolt.y);
+  if (joltNow !== 0) {
+    if (joltNow * joltKeep < 1e-3) { jolt.x = 0; jolt.y = 0; } else { jolt.x *= joltKeep; jolt.y *= joltKeep; }
+  }
+  if (body.wind < 1) body.wind = Math.min(1, Math.max(0, body.wind) + m.windRate * dt);
+  if (body.bal < B.balFloor) body.bal = B.balFloor;
+  if (body.legs !== 'down' && body.bal <= 0) body.legs = 'down';
+  if (body.legs === 'down') {
+    body.bal = Math.min(1, body.bal + upRateNow(s, body, m) * dt);
+    if (body.bal >= B.upAt) body.legs = body.bal < B.steady ? 'stumble' : 'glide';
+  } else {
+    if (body.bal < 1) {
+      const speed = hypot2(s.vel.x, s.vel.y);
+      let rate = m.steadyRate * (1 - B.recover.speedCost * Math.min(1, speed / m.topSpeed)) * (1 - B.recover.turnCost * turnLoad(s, m, speed));
+      if (joltNow > B.recover.joltLive) rate *= 1 - B.recover.joltCost;
+      body.bal = Math.min(1, body.bal + rate * dt);
+    }
+    if (body.bal < B.steady) body.legs = 'stumble';
+    else if (body.legs === 'stumble') body.legs = 'glide';
+  }
+  s.downT = downSecondsOf(s, body, m);
+}
+
 /** The new speed along one axis: toward `want` at `up` (m/s per tick) when speeding up or reversing, at `down` when slowing. */
 function approach(cur: number, want: number, up: number, down: number): number {
   if (cur > 0 && want >= 0 && want < cur) return Math.max(want, cur - down);
@@ -115,7 +215,22 @@ function approach(cur: number, want: number, up: number, down: number): number {
   return cur + Math.max(-up, Math.min(up, want - cur));
 }
 
-export function stepSkater(s: SkaterState, m: Movement, dt: number, drive: Drive = DEFAULT_DRIVE): void {
+/**
+ * One tick of his skating. With a `body` (contact and flow, Task 4) the body steps first (stepBody); off balance his
+ * acceleration, braking and carve are times controlOf(body), and short of wind his effort and acceleration are times
+ * TUNING.body.wind.floor + (1 - floor) * wind; body.legs then says what his legs did, unless stepBody named it.
+ * Without a body he skates as he always did.
+ */
+export function stepSkater(s: SkaterState, m: Movement, dt: number, drive: Drive = DEFAULT_DRIVE, body?: BodyState): void {
+  let control = 1, windK = 1;
+  if (body !== undefined) {
+    stepBody(s, body, m, dt);
+    control = controlOf(body);
+    if (body.wind < 1) windK = B.wind.floor + (1 - B.wind.floor) * Math.max(0, body.wind);
+  }
+  const mAccel = m.accel * control * windK, mBrake = m.brake * control, mCarve = m.carve * control;
+  /** 1: he sped up along his blades; -1: he slowed hard (a limit, or told to stop); 0: he glided. */
+  let effort = 0;
   if (s.downT > 0) {
     const f = Math.max(0, 1 - DOWN_FRICTION * dt);
     s.vel.x *= f;
@@ -147,7 +262,7 @@ export function stepSkater(s: SkaterState, m: Movement, dt: number, drive: Drive
     // Turn. Going forward his edges hold at most m.carve sideways, so at speed he carves a circle of radius
     // speed^2 / carve; squared up he pivots his upper body and hips freely, since his travel no longer follows his facing.
     const ox = dcos(s.facing), oy = dsin(s.facing);
-    const maxTurn = (squared ? m.turnRate : Math.min(m.turnRate, m.carve / Math.max(speed, CARVE_MIN_SPEED))) * dt;
+    const maxTurn = (squared ? m.turnRate : Math.min(m.turnRate, mCarve / Math.max(speed, CARVE_MIN_SPEED))) * dt;
     const turn = clampedTurn(wantFacing - s.facing, maxTurn);
     s.facing = wrapAngle(s.facing + turn);
     const fx = dcos(s.facing), fy = dsin(s.facing);
@@ -164,16 +279,16 @@ export function stepSkater(s: SkaterState, m: Movement, dt: number, drive: Drive
     const latX = s.vel.x - fx * along, latY = s.vel.y - fy * along;
     // Task 14 (real effort): his push falls off as he nears his top speed (the force-velocity curve of a skating
     // stride): all of m.accel from rest, 1 - accelFade of it at his top speed. Quick off the mark, seconds to the top.
-    const step = m.accel * dt * Math.max(0, 1 - (S.accelFade * speed) / m.topSpeed);
-    const cap = Math.max(0, Math.min(1, s.speedCap));
+    const step = mAccel * dt * Math.max(0, 1 - (S.accelFade * speed) / m.topSpeed);
+    const cap = Math.max(0, Math.min(1, s.speedCap)) * windK;
     if (dt !== gripDt) { gripDt = dt; gripFactor = dexp(-EDGE_GRIP * dt); }
     const grip = gripFactor;
     // Arrival: the fastest speed from which he can still stop ARRIVE_SHORT short of his target.
     const arrival = drive.through ? Infinity
-      : Math.max(Math.sqrt(2 * (drive.slow === 'stop' ? m.brake : S.easeDecel) * Math.max(0, dist - ARRIVE_SHORT)), ARRIVE_CREEP * dist);
+      : Math.max(Math.sqrt(2 * (drive.slow === 'stop' ? mBrake : S.easeDecel) * Math.max(0, dist - ARRIVE_SHORT)), ARRIVE_CREEP * dist);
     // Slowing: for a limit (arrival, turn reach) he brakes lightly, or hard when stopping; otherwise as his drive says.
-    const limitDecel = (drive.slow === 'stop' ? m.brake : S.easeDecel) * dt;
-    const freeDecel = (drive.slow === 'stop' ? m.brake : drive.slow === 'ease' ? S.easeDecel : S.glideDecel) * dt;
+    const limitDecel = (drive.slow === 'stop' ? mBrake : S.easeDecel) * dt;
+    const freeDecel = (drive.slow === 'stop' ? mBrake : drive.slow === 'ease' ? S.easeDecel : S.glideDecel) * dt;
 
     if (!squared) {
       s.mode = 'forward';
@@ -186,11 +301,12 @@ export function stepSkater(s: SkaterState, m: Movement, dt: number, drive: Drive
         // Told to stop, he does not carve a wide circle round to a target behind him: he stops and turns (a hockey
         // stop; it is what keeps a skater held at the blue line, or heading off, from sweeping a 15-20 m arc).
         const reach = drive.slow === 'stop' && offLine > Math.PI / 2 ? 0
-          : Math.sqrt((m.carve * dist) / (2 * Math.max(MIN_REACH_SIN, dsin(off))));
+          : Math.sqrt((mCarve * dist) / (2 * Math.max(MIN_REACH_SIN, dsin(off))));
         if (reach < limit) limit = reach;
       }
       const want = Math.min(free, limit);
       const newAlong = approach(along, want, step, limit < free ? limitDecel : freeDecel);
+      effort = legsOf(along, newAlong, limit < free || drive.slow === 'stop');
       s.vel.x = fx * newAlong + latX * grip;
       s.vel.y = fy * newAlong + latY * grip;
     } else {
@@ -209,6 +325,8 @@ export function stepSkater(s: SkaterState, m: Movement, dt: number, drive: Drive
       const pushed = lat + Math.max(-latStep, Math.min(latStep, wantLat - lat));
       const slid = wantLat + (lat - wantLat) * grip; // his edges shed whatever he does not want
       const newLat = Math.abs(slid - wantLat) < Math.abs(pushed - wantLat) ? slid : pushed;
+      effort = legsOf(along, newAlong, arrival < free || drive.slow === 'stop');
+      if (effort !== 1 && newLat === pushed && Math.abs(newLat) > Math.abs(lat) + 1e-9) effort = 1;
       s.vel.x = fx * newAlong - fy * newLat;
       s.vel.y = fy * newAlong + fx * newLat;
       s.mode = hasGoal && Math.abs(wrapAngle(travel - s.facing)) > BACKWARD_FROM ? 'backward' : 'crossover';
@@ -217,13 +335,23 @@ export function stepSkater(s: SkaterState, m: Movement, dt: number, drive: Drive
     // beyond it his edges shed at his braking rate (it was added on top: up to 1.27 times his top speed).
     const now = hypot2(s.vel.x, s.vel.y);
     if (now > m.topSpeed) {
-      const k = Math.max(m.topSpeed, now - m.brake * dt) / now;
+      const k = Math.max(m.topSpeed, now - mBrake * dt) / now;
       s.vel.x *= k;
       s.vel.y *= k;
     }
   }
 
+  if (body !== undefined && body.legs !== 'down' && body.legs !== 'stumble') body.legs = effort > 0 ? 'push' : effort < 0 ? 'brake' : 'glide';
+
   s.pos.x += s.vel.x * dt;
   s.pos.y += s.vel.y * dt;
   resolveBoards(s.pos, s.vel, m.radius, 0);
+}
+
+/** 1 when he sped up along his blades, -1 when he slowed at a limit or told to stop (`hard`), else 0. */
+function legsOf(along: number, newAlong: number, hard: boolean): number {
+  const was = Math.abs(along), now = Math.abs(newAlong);
+  if (now > was + 1e-9) return 1;
+  if (now < was - 1e-9 && hard) return -1;
+  return 0;
 }

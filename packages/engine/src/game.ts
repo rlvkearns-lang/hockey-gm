@@ -10,7 +10,6 @@ import { BRAIN_INTERVAL_TICKS, DT as DT_, PERIOD_SECONDS as PERIOD_SECONDS_, PER
 import { clearContests as clearContests_, contestEndEvent as contestEndEvent_, contestTick as contestTick_, puckHeldByContest as puckHeldByContest_, type ContestRef } from './contests/core';
 import { gameEvent as gameEvent_ } from './events';
 import { dropPuck as dropPuck_, FACEOFF_MAX_SECONDS as FACEOFF_MAX_SECONDS_, FACEOFF_MIN_SECONDS as FACEOFF_MIN_SECONDS_, linedUp as linedUp_, lineupTick as lineupTick_, restPuck as restPuck_, setupFaceoff as setupFaceoff_, snapToLineup as snapToLineup_ } from './faceoff';
-import { staggerCap as staggerCap_ } from './contests/hit';
 import { engagementTick as engagementTick_, engageSpeedFactor as engageSpeedFactor_, tieOf as tieOf_, whistleEngagements as whistleEngagements_ } from './engagements';
 import { goaliePlaysPass as goaliePlaysPass_, goalieTick as goalieTick_, scoreFacedShot as scoreFacedShot_, whistleFacedShot as whistleFacedShot_ } from './goalie';
 import { moveLoosePuck as moveLoosePuck_, trackShot as trackShot_ } from './shots';
@@ -66,7 +65,6 @@ const setupFaceoff = setupFaceoff_;
 const snapToLineup = snapToLineup_;
 const goalieTick = goalieTick_;
 const goaliePlaysPass = goaliePlaysPass_;
-const staggerCap = staggerCap_;
 const engagementTick = engagementTick_;
 const engageSpeedFactor = engageSpeedFactor_;
 const tieOf = tieOf_;
@@ -235,6 +233,7 @@ function startPeriod(state: GameState, period: number): void {
   state.pickupBlock = null;
   state.pendingPass = null;
   for (const s of state.skaters) s.energy = 1; // rested over the intermission
+  for (const b of state.bodies) b.wind = 1; // and his breath back
   restPuck(state);
   setupFaceoff(state, FACEOFF_DOTS.centre);
 }
@@ -372,7 +371,6 @@ function run(setup: GameSetup, state: GameState, rng: Rng, events: GameEvent[], 
   function moveSkaters(skaters: SkaterState[]): void {
     for (let i = 0; i < skaters.length; i++) {
       const s = skaters[i]!;
-      if (s.downT > 0) s.downT = Math.max(0, s.downT - DT);
       // With a net frame in his way he skates for its corner; his target itself stays what it is.
       const t = s.target;
       const nearNet = s.pos.x >= ROUTE_CLEAR_X || s.pos.x <= -ROUTE_CLEAR_X || t.x >= ROUTE_CLEAR_X || t.x <= -ROUTE_CLEAR_X;
@@ -389,16 +387,16 @@ function run(setup: GameSetup, state: GameState, rng: Rng, events: GameEvent[], 
           }
         }
       }
-      // Staggered by a hit (Task 9): he skates at most staggerCap of his top speed for a moment, whatever drives him.
-      const cap = s.speedCap, stag = state.staggered.length > 0 ? staggerCap(state, s.id) : 1;
-      if (stag < cap) s.speedCap = stag;
+      const cap = s.speedCap;
       // In an engagement (Task 10): times 1 - TUNING.engage.slow * his tie.
       if (state.engagements.length > 0) s.speedCap *= engageSpeedFactor(state, s.id);
-      if (!nearNet || (waypoint.x === t.x && waypoint.y === t.y)) stepSkater(s, onIceMoves[i]!, DT, driveOf(state, s, onIceIdx[i]!));
+      // His body steps with him (contact and flow, Task 4): balance, spin and wind; downT is its reading.
+      const body = state.bodies[onIceIdx[i]!]!;
+      if (!nearNet || (waypoint.x === t.x && waypoint.y === t.y)) stepSkater(s, onIceMoves[i]!, DT, driveOf(state, s, onIceIdx[i]!), body);
       else {
         const tx = t.x, ty = t.y;
         t.x = waypoint.x; t.y = waypoint.y;
-        stepSkater(s, onIceMoves[i]!, DT, routeDrive(driveOf(state, s, onIceIdx[i]!)));
+        stepSkater(s, onIceMoves[i]!, DT, routeDrive(driveOf(state, s, onIceIdx[i]!)), body);
         t.x = tx; t.y = ty;
       }
       s.speedCap = cap;
@@ -624,7 +622,6 @@ function run(setup: GameSetup, state: GameState, rng: Rng, events: GameEvent[], 
     const prevPuckX = state.puck.pos.x;
     if (state.pickupBlock !== null && state.tick >= state.pickupBlock.untilTick) state.pickupBlock = null;
     if (state.pendingPass !== null && state.tick >= state.pendingPass.untilTick) state.pendingPass = null;
-    if (state.staggered.length > 0) state.staggered = state.staggered.filter((x) => state.tick < x.untilTick);
     benchTick(state, setup, DT, events);
     assignJobs(state, defs, tactics);
     brainTick(state, defs, rng, events, lookTicks, tactics);

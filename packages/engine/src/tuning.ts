@@ -142,6 +142,23 @@ export const TUNING = deepFreeze({
   },
 
   /**
+   * The body between contacts (contact and flow, Task 4: skating.ts stepBody). Balance (BodyState.bal) runs from 1 (set
+   * and square) down to balFloor; at 0 or below he goes down, and he is up again when it is back to upAt.
+   */
+  body: {
+    /** Above `steady` he has all his control; at 0 he has `minControl` of it (acceleration, braking, carve). He is up again at `upAt`. */
+    steady: 0.6, upAt: 0.35, minControl: 0.25, balFloor: -1,
+    /** Balance regained per second on his feet: base + perPoint * mean(balance, agility); times 1 - speedCost * (speed / top speed), 1 - turnCost * (turn load 0..1), 1 - joltCost while his jolt is over joltLive m/s. */
+    recover: { base: 0.5, perPoint: 0.006, speedCost: 0.5, turnCost: 0.4, joltCost: 0.7, joltLive: 0.5 },
+    /** Balance regained per second while down: (base + perPoint * mean(balance, agility)) * (energyFloor + (1 - energyFloor) * energy) * (windFloor + (1 - windFloor) * wind). */
+    up: { base: 0.45, perPoint: 0.004, energyFloor: 0.7, windFloor: 0.7 },
+    /** His jolt fades with this time constant (s); spin decays at spinGrip per second and is capped at spinMax (rad/s). */
+    joltFade: 0.3, spinGrip: 6, spinMax: 8,
+    /** Wind regained per second: base + perPoint * mean(stamina, fortitude); on the bench benchRate. Low wind: effort and acceleration times floor + (1 - floor) * wind. */
+    wind: { base: 0.08, perPoint: 0.0012, benchRate: 0.5, floor: 0.6 },
+  },
+
+  /**
    * Commitment (commit.ts). A held spot is re-issued without a trigger only after holdSeconds and once the wanted spot
    * is more than moveEnough (m) from it (moveEnoughNet for the attackers' net-front man, Task 13b: he works to stay
    * in the goalie's sight line, on the line from the puck to the net); a team's committed phase follows the raw one after it has differed for
@@ -833,15 +850,15 @@ export const TUNING = deepFreeze({
      * How hard a landed hit is (Task 9, contests/hit.ts hitDegreeChances): x = (closing - closingFrom) * perClosing +
      * (hitter mass - target mass) / kgPerPoint - (target balance - balanceFrom) / balancePer - (he saw it ? sawIt : 0) +
      * margin; knockdown with chance logistic(x + knockdown), else stagger with chance logistic(x + stagger), else a bump.
-     * He saw it when the hitter is within sawAngle (rad) of his facing. A stagger cuts his speed to staggerKeep, caps it
-     * at staggerCap of top speed for staggerSeconds, and a carrier loses the puck with chance staggerLoose; a bump
+     * He saw it when the hitter is within sawAngle (rad) of his facing. A stagger leaves him with little balance
+     * (contact and flow, Task 4: skating.ts stepBody), and a carrier loses the puck with chance staggerLoose; a bump
      * nudges him with bumpPush of the push, and a carrier loses it with chance bumpLoose.
      */
     degree: {
       // Task 14 (Task 13b review, Minor 1): closingFrom and perClosing scaled with real speeds as minClosing was (the same degree for the same closing as a share of top speed).
       closingFrom: 6 * SPEED_SCALE, perClosing: 0.25 / SPEED_SCALE, kgPerPoint: 8, balanceFrom: 70, balancePer: 20, sawIt: 0.8, sawAngle: (100 * Math.PI) / 180,
       knockdown: -0.2, stagger: 1.2,
-      staggerKeep: 0.6, staggerCap: 0.4, staggerSeconds: 0.5, staggerLoose: 0.5, bumpPush: 0.3, bumpLoose: 0.15,
+      staggerLoose: 0.5, bumpPush: 0.3, bumpLoose: 0.15,
     },
   },
 

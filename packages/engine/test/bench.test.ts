@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { createGame, simulateGame } from '../src/game';
 import { BENCH_DOORS, iceShares } from '../src/bench';
+import { DT } from '../src/constants';
+import { TUNING } from '../src/tuning';
 import {
   afterIcingBy, def, energyAfterRest, energyAfterShift, lineChangeEvents, median, runThroughFaceoff, setup, shiftLengths,
 } from './helpers';
@@ -71,5 +73,23 @@ describe('fatigue and line changes', () => {
     }
     expect(violations).toEqual([]); expect(changes).toBeGreaterThan(100);
     expect(minEnergy).toBeLessThan(0.8); expect(minEnergy).toBeGreaterThan(0);
+  }, GAME_TIMEOUT);
+  // Contact and flow, Task 4 (carried from Task 3): the body on the bench and stepping on.
+  it('his wind comes back on the bench, and he steps on set and square, unknocked, with a full grip', () => {
+    const g = createGame(setup(4));
+    while (!(g.state.phase === 'live' && g.state.skaters.some((s) => !s.onIce))) g.step();
+    const i = g.state.skaters.findIndex((s) => !s.onIce);
+    const id = g.state.skaters[i]!.id;
+    g.state.bodies[i] = { bal: -0.6, spin: 3, wind: 0.1, jolt: { x: 2, y: 0 }, grip: 0.2, legs: 'down' };
+    g.step();
+    if (!g.state.skaters[i]!.onIce) expect(g.state.bodies[i]!.wind).toBeCloseTo(0.1 + TUNING.body.wind.benchRate * DT, 9);
+    while (!g.done && !g.state.skaters[i]!.onIce) g.step();
+    expect(g.state.skaters[i]!.id).toBe(id);
+    expect(g.state.skaters[i]!.onIce).toBe(true);
+    const b = g.state.bodies[i]!;
+    expect(b.bal).toBe(1); expect(b.spin).toBe(0); expect(b.jolt).toEqual({ x: 0, y: 0 }); expect(b.grip).toBe(1);
+    expect(['push', 'glide', 'brake']).toContain(b.legs);
+    expect(g.state.skaters[i]!.downT).toBe(0);
+    expect(b.wind).toBeGreaterThan(0.1);
   }, GAME_TIMEOUT);
 });

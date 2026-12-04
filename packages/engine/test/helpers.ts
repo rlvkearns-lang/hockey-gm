@@ -624,7 +624,7 @@ export function duelStep(h: Duel): void {
   s.tick++;
   contestTick(s, h.ds, h.rng, DT, h.events);
   const on = s.skaters.filter((k) => k.onIce);
-  for (const k of on) { if (k.downT > 0) k.downT = Math.max(0, k.downT - DT); stepSkater(k, h.moves.get(k.id)!, DT, driveOf(s, k, s.skaters.indexOf(k))); }
+  for (const k of on) { const i = s.skaters.indexOf(k); stepSkater(k, h.moves.get(k.id)!, DT, driveOf(s, k, i), s.bodies[i]); }
   resolveBodies(on, (id) => h.moves.get(id)!);
   const c = on.find((k) => k.id === s.carrierId);
   if (c) {
@@ -849,7 +849,7 @@ export function harnessStep(h: Harness, beforeContests?: () => void): void {
   beforeContests?.();
   contestTick(s, h.ds, h.rng, DT, h.events);
   const on = s.skaters.filter((k) => k.onIce);
-  for (const k of on) { if (k.downT > 0) k.downT = Math.max(0, k.downT - DT); stepSkater(k, h.moves.get(k.id)!, DT, driveOf(s, k, s.skaters.indexOf(k))); }
+  for (const k of on) { const i = s.skaters.indexOf(k); stepSkater(k, h.moves.get(k.id)!, DT, driveOf(s, k, i), s.bodies[i]); }
   resolveBodies(on, (id) => h.moves.get(id)!);
   const c = on.find((k) => k.id === s.carrierId);
   if (c) {

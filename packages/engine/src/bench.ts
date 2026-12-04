@@ -3,7 +3,7 @@ import { PERIOD_SECONDS as PERIOD_SECONDS_ } from './constants';
 import { gameEvent as gameEvent_ } from './events';
 import { faceoffPosition as faceoffPosition_ } from './faceoff';
 import { zoneOf as zoneOf_ } from './rink';
-import { movementOf as movementOf_ } from './skating';
+import { movementOf as movementOf_, onHisFeet } from './skating';
 import { phaseFor as phaseFor_ } from './team-play';
 import { holdJob as holdJob_, indexOf as indexOf_ } from './commit';
 import { TUNING as TUNING_ } from './tuning';
@@ -21,6 +21,7 @@ const phaseFor = phaseFor_;
 const holdJob = holdJob_;
 const indexOf = indexOf_;
 const TUNING = TUNING_;
+const WIND_BENCH = TUNING.body.wind.benchRate;
 const hypot2 = hypot2_;
 const dexp = dexp_;
 const dlog = dlog_;
@@ -141,7 +142,13 @@ export function benchTick(state: GameState, setup: GameSetup, dt: number, out: G
   for (let u = 0; u < 4; u++) { energySum[u] = 0; headCount[u] = 0; }
   for (let k = 0; k < skaters.length; k++) {
     const s = skaters[k]!;
-    if (!s.onIce) { s.energy = rested(s.energy, benchRest); continue; }
+    if (!s.onIce) {
+      s.energy = rested(s.energy, benchRest);
+      // His wind comes back on the bench at TUNING.body.wind.benchRate per second (contact and flow, Task 4).
+      const b = state.bodies[k]!;
+      if (b.wind < 1) b.wind = Math.min(1, b.wind + WIND_BENCH * dt);
+      continue;
+    }
     if (live) {
       const i = info[k]!;
       s.energy = drained(s.energy, i.fullDrain, Math.min(1, hypot2(s.vel.x, s.vel.y) / i.topSpeed), dt);
@@ -291,7 +298,7 @@ function comeOff(state: GameState, off: SkaterState, door: Vec2): void {
   off.vel = { x: 0, y: 0 };
   off.target = { x: door.x, y: door.y };
   off.faceTarget = null;
-  off.downT = 0;
+  onHisFeet(off, state.bodies[indexOf(state, off.id)]!);
   off.contestId = null;
   const ids = state.onIce[off.side];
   ids.splice(ids.indexOf(off.id), 1);
@@ -308,12 +315,10 @@ function stepOn(state: GameState, on: SkaterState, slot: Position, door: Vec2, n
   on.target = state.phase === 'live' ? { x: door.x, y: door.y } : faceoffPosition(state.faceoffSpot, slot, state.attackDir[on.side]);
   on.faceTarget = null;
   on.speedCap = TUNING.effort.sprint;
-  on.downT = 0;
   on.contestId = null;
   on.shiftStart = now;
   // He steps on set and square, no knock, a full grip; his wind is what the bench gave back.
-  const body = state.bodies[indexOf(state, on.id)]!;
-  body.bal = 1; body.spin = 0; body.jolt = { x: 0, y: 0 }; body.grip = 1;
+  onHisFeet(on, state.bodies[indexOf(state, on.id)]!);
   state.onIce[on.side].push(on.id);
   // His plan starts afresh: a job from team play at once if play is live, else his place in the line-up.
   holdJob(state, indexOf(state, on.id), state.phase === 'live' ? 'change' : 'lineUp', 'steppedOn');
