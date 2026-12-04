@@ -18,7 +18,7 @@ import { goaliePlaysPass as goaliePlaysPass_, goalieTick as goalieTick_, scoreFa
 import { moveLoosePuck as moveLoosePuck_, trackShot as trackShot_ } from './shots';
 import type { PuckEvent } from './puck';
 import { puckOutOfPlay as puckOutOfPlay_, refereeTick as refereeTick_ } from './referee';
-import { clipToNets as clipToNets_, FACEOFF_DOTS as FACEOFF_DOTS_, inNetFrame as inNetFrame_, RINK as RINK_, resolveBoards as resolveBoards_, resolveNets as resolveNets_, routeAroundNets as routeAroundNets_ } from './rink';
+import { carryStep as carryStep_, clipToNets as clipToNets_, FACEOFF_DOTS as FACEOFF_DOTS_, inNetFrame as inNetFrame_, RINK as RINK_, resolveBoards as resolveBoards_, resolveNets as resolveNets_, routeAroundNets as routeAroundNets_ } from './rink';
 import { createRng as createRng_, restoreRng as restoreRng_, type Rng } from './rng';
 import { TUNING as TUNING_ } from './tuning';
 import { initialBody, movementOf as movementOf_, stepSkater as stepSkater_, type Drive, type Movement } from './skating';
@@ -85,6 +85,7 @@ const RINK = RINK_;
 const resolveBoards = resolveBoards_;
 const resolveNets = resolveNets_;
 const routeAroundNets = routeAroundNets_;
+const carryStep = carryStep_;
 const createRng = createRng_;
 const restoreRng = restoreRng_;
 const TUNING = TUNING_;
@@ -134,7 +135,6 @@ const CARRY_TURN = 0.2;
 // Burner, 11.28 m/s) travels 0.376 m a tick and nobody on his feet is above his top speed (skating.ts), so 0.4 m is
 // his travel plus 0.024 m: the cap binds only on a blade swinging round (CARRY_TURN), never on straight skating.
 const CARRY_STEP = 0.4;
-const frameProbe = { x: 0, y: 0 };
 const takenScratch = { x: 0, y: 0 };
 const goalieLeg = { x: 0, y: 0 };
 /** The point of the segment (ax, ay)-(bx, by) nearest (px, py), written into `out`. */
@@ -506,23 +506,7 @@ function run(setup: GameSetup, state: GameState, rng: Rng, events: GameEvent[], 
     clipToNets(carrier.pos, t, PUCK_RADIUS);
     // The puck follows the blade as he skates and turns, but never jumps: at most his own travel plus CARRY_TURN a tick,
     // and never more than CARRY_STEP (where the blade swings past a post, it slides round it).
-    const dx = t.x - p.pos.x, dy = t.y - p.pos.y, l = hypot2(dx, dy);
-    const step = Math.min(CARRY_STEP, hypot2(carrier.vel.x, carrier.vel.y) * DT + CARRY_TURN);
-    if (l > step) { t.x = p.pos.x + (dx / l) * step; t.y = p.pos.y + (dy / l) * step; }
-    // A step that would end inside a frame goes to the frame (the furthest point of it outside) and slides along the face
-    // it met for the rest of the step, so it goes round the net toward the blade and never moves further than the step.
-    if (!inFrame(p.pos) && inFrame(t)) {
-      const x0 = p.pos.x, y0 = p.pos.y, mx = t.x - x0, my = t.y - y0;
-      let lo = 0, hi = 1;
-      for (let k = 0; k < 10; k++) { const mid = (lo + hi) / 2; frameProbe.x = x0 + mx * mid; frameProbe.y = y0 + my * mid; if (inFrame(frameProbe)) hi = mid; else lo = mid; }
-      const sx = x0 + mx * lo, sy = y0 + my * lo;
-      // The face it met: the back or a side (or the goal line, from in front), by where it stands against the frame.
-      const end = sx >= 0 ? 1 : -1, ax = sx * end, r = PUCK_RADIUS;
-      const back = RINK.goalLineX + RINK.netDepth + r, front = RINK.goalLineX - r, half = RINK.netHalfWidth + r;
-      let rx = mx * (1 - lo), ry = my * (1 - lo);
-      if (ax >= back - 1e-6 || ax <= front + 1e-6) rx = 0; else if (Math.abs(sy) >= half - 1e-6) ry = 0;
-      t.x = sx + rx; t.y = sy + ry;
-    }
+    carryStep(p.pos, t, Math.min(CARRY_STEP, hypot2(carrier.vel.x, carrier.vel.y) * DT + CARRY_TURN), PUCK_RADIUS);
     p.pos.x = t.x;
     p.pos.y = t.y;
     p.vel.x = carrier.vel.x;

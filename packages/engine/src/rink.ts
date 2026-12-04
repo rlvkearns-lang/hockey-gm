@@ -186,6 +186,36 @@ export function routeAroundNets(from: Vec2, to: Vec2, margin: number, round: num
   return out;
 }
 
+const frameProbe: Vec2 = { x: 0, y: 0 };
+/** How far out from a net frame's corner (m, beyond the puck's radius) a carried puck goes round it (carryStep). */
+const CARRY_ROUND = 0.05;
+/**
+ * Where a carried puck at `from` (outside the net frames grown by `r`, its radius) goes this tick following its blade at
+ * `to` (game.ts carryPuck: the blade already on the carrier's side of a frame): toward it, at most `step` m (the puck
+ * never jumps). A step that would end inside a frame goes to the frame (the furthest point of it outside) and slides along
+ * the face it met for the rest of the step, so it never moves further than the step. Writes `to`.
+ * Task 10 fix round 1: with a frame between the puck and the blade it goes round the frame as a skater does
+ * (routeAroundNets: to the corner on its side, then the next), not into the face: sliding along the face it met it could
+ * never turn the corner, and a carrier pressed back behind his net left the puck on the goal-line face by the post.
+ */
+export function carryStep(from: Vec2, to: Vec2, step: number, r: number): void {
+  routeAroundNets(from, to, r, CARRY_ROUND, to);
+  const dx = to.x - from.x, dy = to.y - from.y, l = hypot2(dx, dy);
+  if (l > step) { to.x = from.x + (dx / l) * step; to.y = from.y + (dy / l) * step; }
+  if (!inNetFrame(from, r) && inNetFrame(to, r)) {
+    const x0 = from.x, y0 = from.y, mx = to.x - x0, my = to.y - y0;
+    let lo = 0, hi = 1;
+    for (let k = 0; k < 10; k++) { const mid = (lo + hi) / 2; frameProbe.x = x0 + mx * mid; frameProbe.y = y0 + my * mid; if (inNetFrame(frameProbe, r)) hi = mid; else lo = mid; }
+    const sx = x0 + mx * lo, sy = y0 + my * lo;
+    // The face it met: the back or a side (or the goal line, from in front), by where it stands against the frame.
+    const end = sx >= 0 ? 1 : -1, ax = sx * end;
+    const back = RINK.goalLineX + RINK.netDepth + r, front = RINK.goalLineX - r, half = RINK.netHalfWidth + r;
+    let rx = mx * (1 - lo), ry = my * (1 - lo);
+    if (ax >= back - 1e-6 || ax <= front + 1e-6) rx = 0; else if (Math.abs(sy) >= half - 1e-6) ry = 0;
+    to.x = sx + rx; to.y = sy + ry;
+  }
+}
+
 /** Distance (m) from a point inside the rink to the boards (to the corner arc in the corners). */
 export function distToBoards(p: Vec2): number {
   const R = RINK.cornerRadius;

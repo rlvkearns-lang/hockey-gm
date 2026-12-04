@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { zoneOf, resolveBoards, resolveNets, clipToNets, FACEOFF_DOTS, RINK } from '../src/rink';
+import { zoneOf, resolveBoards, resolveNets, clipToNets, carryStep, inNetFrame, FACEOFF_DOTS, RINK } from '../src/rink';
 import { routeAroundNets as routeAroundNets } from '../src/rink';
 
 describe('rink', () => {
@@ -48,5 +48,25 @@ describe('net frames', () => {
       const out = routeAroundNets({ x, y: 1.6 }, to, 0.43, 0.4, { x: 0, y: 0 });
       expect(out.x, `from x ${x}`).toBeGreaterThan(-RINK.goalLineX); expect(out.y).toBeGreaterThan(RINK.netHalfWidth);
     }
+  });
+});
+
+describe('the carried puck goes round a net frame to his blade (Task 10 fix round 1)', () => {
+  // Seed 12 (game.test, the carried-puck guard): a carrier pressed back along the side of his own net and behind it, his
+  // blade behind the frame, the puck on the goal-line face by the post: each step met the front face and slid along it
+  // only, never round the corner, and the frame stayed between him and the puck (4.05 m from his blade).
+  it('a puck on the front face by the post reaches a blade held behind the net, never entering the frame, never stepping over 0.25 m', () => {
+    const r = 0.05, gl = RINK.goalLineX;
+    const puck = { x: -(gl - r), y: 0.7 }, blade = { x: -28.8, y: 0.8 };
+    let ticks = 0;
+    for (; ticks < 60 && Math.hypot(puck.x - blade.x, puck.y - blade.y) > 0.05; ticks++) {
+      const t = { x: blade.x, y: blade.y };
+      carryStep(puck, t, 0.25, r);
+      expect(Math.hypot(t.x - puck.x, t.y - puck.y)).toBeLessThanOrEqual(0.25 + 1e-9);
+      expect(inNetFrame(t, r - 1e-9)).toBe(false);
+      puck.x = t.x; puck.y = t.y;
+    }
+    expect(Math.hypot(puck.x - blade.x, puck.y - blade.y)).toBeLessThanOrEqual(0.05);
+    expect(ticks).toBeLessThan(20);
   });
 });
