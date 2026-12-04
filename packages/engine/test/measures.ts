@@ -909,12 +909,16 @@ export function createObserver(setup: GameSetup): Observer {
   const inEngagement = (st: GameState, id: string, kind?: string): boolean =>
     st.engagements.some((e) => (e.a === id || e.b === id) && (kind === undefined || e.kind === kind));
   const inContest = (st: GameState, id: string): GameState['contests'][number] | undefined => st.contests.find((k) => k.participants.includes(id));
+  const inContact = (st: GameState, id: string): boolean => st.contacts.some((k) => k.lastTick === st.tick && (k.a === id || k.b === id));
+  /** Adds the episode `e` to `to` if it is long enough to be one. */
+  function countOi(e: NonNullable<typeof oi>, to: PlayCounters): void {
+    if (e.ticks < OI_MIN_TICKS) return;
+    to.oiEpisodes++;
+    if (e.moving) { to.oiMoving++; if (e.min >= OI_MOVING) to.oiThrough++; if (e.min < STAND_SPEED) to.oiStopped++; }
+    if (e.toBattle) to.oiToBattle++;
+  }
   function endOi(): void {
-    if (oi !== null && oi.ticks >= OI_MIN_TICKS) {
-      c.oiEpisodes++;
-      if (oi.moving) { c.oiMoving++; if (oi.min >= OI_MOVING) c.oiThrough++; if (oi.min < STAND_SPEED) c.oiStopped++; }
-      if (oi.toBattle) c.oiToBattle++;
-    }
+    if (oi !== null) countOi(oi, c);
     oi = null;
   }
   function flow(st: GameState, events: readonly GameEvent[]): void {
@@ -924,19 +928,22 @@ export function createObserver(setup: GameSetup): Observer {
       // events: open-ice battles and board battles begun on a carrier; hits on the carrier of the tick before
       for (const e of events) {
         if (e.type === 'contestStart' && e.detail.kind === 'boardBattle') {
+          // Classed by where it began (board-battle.ts start: the puck more than triggerBoards off the boards), so a battle
+          // begun and ended on the same tick (no longer in st.contests) is classed as one still running is.
           const ct = st.contests.find((k) => k.id === e.detail.contestId);
-          if (ct !== undefined && ct.kind === 'boardBattle' && ct.data.openIce === true) c.openIceBattles++;
+          const openIce = ct !== undefined && ct.kind === 'boardBattle' ? ct.data.openIce === true : distToBoards(e.pos) > TUNING.boardBattle.triggerBoards;
+          if (openIce) c.openIceBattles++;
           else if (e.detail.participants.some((id) => id === st.carrierId || id === prevCarrierId)) { c.boardBattlesOnCarrier++; carrierBattles.add(e.detail.contestId); }
         }
         if (e.type === 'hit' && e.otherId !== null && e.otherId === prevCarrierId) {
           c.hitsOnCarrier++;
-          if (events.some((x) => x.type === 'turnover' && x.detail.how === 'hit')) c.hitsOnCarrierLoose++;
+          if (events.some((x) => x.type === 'turnover' && x.detail.how === 'hit' && x.playerId === e.playerId && x.otherId === e.otherId)) c.hitsOnCarrierLoose++;
         }
       }
       for (const ct of st.contests) if (carrierBattles.has(ct.id)) c.boardBattleOnCarrierTicks++;
-      // the carrier in contact (Task 5 adds state.contacts touching this tick)
+      // the carrier in contact: in a contest, an engagement, or a contact touching this tick (Task 5)
       const ct = cs !== undefined ? inContest(st, cs.id) : undefined;
-      const engaged = cs !== undefined && (ct !== undefined || inEngagement(st, cs.id));
+      const engaged = cs !== undefined && (ct !== undefined || inEngagement(st, cs.id) || inContact(st, cs.id));
       if (cs !== undefined && ct !== undefined && (ct.kind === 'boardBattle' || ct.kind === 'hit') && !ct.freeIds.includes(cs.id)) c.carrierSeatedTicks++;
       if (engaged) c.carrierEngagedTicks++;
       const feetBattle = cs === undefined ? st.contests.find((k) => k.kind === 'boardBattle' && k.data.holdsPuck) : undefined;
@@ -1064,7 +1071,8 @@ export function createObserver(setup: GameSetup): Observer {
       puck(st, events);
       flow(st, events);
     },
-    counters: () => ({ ...c }),
+    // An open-ice episode still under way when the observation ends is counted as it stands (Task 1 review, Minor 1).
+    counters: () => { const out = { ...c }; if (oi !== null) countOi(oi, out); return out; },
     maxPuckJump: () => maxJump,
   };
 }

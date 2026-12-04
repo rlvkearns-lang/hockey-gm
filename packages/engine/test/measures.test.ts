@@ -372,4 +372,58 @@ describe('flow, contact and cherry-picking measures: definitions (contact and fl
     const c = obs.counters();
     expect(c.hitsOnCarrier).toBe(1); expect(c.hitsOnCarrierLoose).toBe(1);
   });
+
+  // Task 1 review Minors, fixed in Task 5 (its measures become bars).
+  it('an open-ice episode still running when the observation ends is counted (counters() flushes it without ending it)', () => {
+    const st = stateWith({ carrier: 'home', puckX: 0 }); const obs = createObserver(gameSetupOf(st));
+    for (const s of st.skaters) if (s.side === 'away') s.pos = { x: -20, y: s.pos.y };
+    const k = carrierOf(st); k.pos = { x: 0, y: 0 }; k.vel = { x: 4, y: 0 };
+    const o = skater(st, 'away', 'C'); o.pos = { x: 0.9, y: 0 };
+    feed(obs, st, 5);
+    let c = obs.counters();
+    expect(c.oiEpisodes).toBe(1); expect(c.oiMoving).toBe(1); expect(c.oiThrough).toBe(1);
+    // it goes on: still one episode, counted once, when it ends at a stoppage
+    feed(obs, st, 3); st.phase = 'stopped'; feed(obs, st, 1);
+    c = obs.counters();
+    expect(c.oiEpisodes).toBe(1); expect(c.oiThrough).toBe(1);
+  });
+
+  it('a board battle begun and ended on the same tick is classed by where it began (open ice or the boards)', () => {
+    const st = stateWith({ carrier: 'home', puckX: 0 }); const obs = createObserver(gameSetupOf(st));
+    const k = st.carrierId!;
+    st.puck.pos = { x: 0, y: 0 };
+    feed(obs, st, 1, [ev(st, 'contestStart', { side: null, playerId: null, detail: { contestId: 7, kind: 'boardBattle', participants: [k, 'away-C'] } })]);
+    expect(obs.counters().openIceBattles).toBe(1); expect(obs.counters().boardBattlesOnCarrier).toBe(0);
+    st.puck.pos = { x: 0, y: RINK.halfWidth - 0.5 };
+    feed(obs, st, 1, [ev(st, 'contestStart', { side: null, playerId: null, detail: { contestId: 8, kind: 'boardBattle', participants: [k, 'away-C'] } })]);
+    expect(obs.counters().openIceBattles).toBe(1); expect(obs.counters().boardBattlesOnCarrier).toBe(1);
+  });
+
+  it('a hit knocked the puck loose only when the turnover is that hit\'s (same hitter and man hit)', () => {
+    const st = stateWith({ carrier: 'home', puckX: 0 }); const obs = createObserver(gameSetupOf(st));
+    const k = st.carrierId!;
+    feed(obs, st, 1);
+    st.carrierId = null;
+    feed(obs, st, 1, [
+      ev(st, 'hit', { side: 'away', playerId: 'away-C', otherId: k, detail: { result: 'landed', contestId: 1, degree: 'bump' } }),
+      ev(st, 'hit', { side: 'away', playerId: 'away-LW', otherId: k, detail: { result: 'landed', contestId: 2, degree: 'knockdown' } }),
+      ev(st, 'turnover', { side: 'away', playerId: 'away-LW', otherId: k, detail: { how: 'hit' } }),
+    ]);
+    const c = obs.counters();
+    expect(c.hitsOnCarrier).toBe(2); expect(c.hitsOnCarrierLoose).toBe(1);
+  });
+
+  it('a carrier touching an opponent in state.contacts this tick is engaged; a contact that parted earlier is not', () => {
+    const st = stateWith({ carrier: 'home', puckX: 0 }); const obs = createObserver(gameSetupOf(st));
+    for (const s of st.skaters) if (s.side === 'away') s.pos = { x: -20, y: s.pos.y };
+    const k = st.carrierId!;
+    const zero = { dvx: 0, dvy: 0, turn: 0, bal: 0, wind: 0, grip: 0 }, land = { front: 1, side: 0, back: 0, stickSide: false };
+    st.contacts = [{ a: k, b: 'away-C', driver: null, check: false, n: { x: 1, y: 0 }, point: { x: 0, y: 0 }, closing: 0, impulse: 0, boards: 10, margin: 0,
+      landA: land, landB: land, amountsA: zero, amountsB: { ...zero }, fellA: false, fellB: false, puckLoose: false,
+      sinceTick: 0, lastTick: 0, u: 0.5, p: 0.5, push: 0 }];
+    for (let i = 0; i < 3; i++) { st.contacts[0]!.lastTick = st.tick + 1; feed(obs, st, 1); }
+    feed(obs, st, 2);   // lastTick now behind
+    const c = obs.counters();
+    expect(c.carrierEngagedTicks).toBe(3); expect(c.puckInBattleTicks).toBe(3);
+  });
 });
