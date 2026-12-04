@@ -7,6 +7,7 @@ import { TUNING } from '../src/tuning';
 import { DT } from '../src/constants';
 import type { BodyState, GameEvent, GameState, PlayerDef, SkaterState } from '../src/types';
 import { createGame } from '../src/game';
+import { bladePos } from '../src/blade';
 import { at, def, gameSetup, stateWith } from './helpers';
 
 /** Two men alone on the ice (home C first in state.skaters, away C second); the rest off it. */
@@ -435,4 +436,46 @@ describe('the puck in contact (contact and flow, Task 6)', () => {
     const mate = firstLost((s) => { const q = pairWithPuck(even, even, 9, 0, Math.PI / 2 + 0.3, s, 'b'); q.b.side = 'home'; return q; });
     expect(turnovers(mate)).toHaveLength(0); expect(mate.st.strip).toBeNull(); expect(mate.st.contacts[0]!.puckLoose).toBe(true);
   });
+});
+
+// Fix round 1 (controller rulings): the carrier shields the puck with his body, and a checker he has registered is seen.
+describe('the puck in contact: shielding and a checker seen (Task 6 fix round 1)', () => {
+  const lostShare = (va: number, facingB: number, n: number, setup?: (p: Pair) => void): number =>
+    share(seeds(n), (s) => { const p = pairWithPuck(even, even, va, 0, facingB, s, 'b'); setup?.(p); p.one(); return p.st.carrierId === null; });
+
+  it('the same knock from his off-puck side (his body between the man and the blade) loses it in under a quarter as many seeds as on his puck side', () => {
+    // b shoots left: facing pi/2 + 0.6 the man comes on his left, the blade's side; mirrored, the same landing on his right.
+    const on = lostShare(7, Math.PI / 2 + 0.6, 400), off = lostShare(7, -(Math.PI / 2 + 0.6), 400);
+    expect(on).toBeGreaterThan(0.2);
+    expect(off).toBeLessThan(on / 4);
+  });
+
+  it('a checker he has registered (his plan\'s checker) strips it from the side less often than one he has not seen', () => {
+    const plan = (p: Pair): void => { p.st.carrierPlan = { id: p.b.id, kind: 'carry', lane: null, toId: null, to: null, tick: p.st.tick - 10, checker: p.a.id }; };
+    const blind = lostShare(7, Math.PI / 2 + 0.6, 400), seen = lostShare(7, Math.PI / 2 + 0.6, 400, plan);
+    expect(seen).toBeLessThan(blind);
+    // Seen, he is braced against him: more of the knock is brushed off.
+    const pb = pairWithPuck(even, even, 7, 0, Math.PI / 2 + 0.6, 1, 'b'); const pr = pairWithPuck(even, even, 7, 0, Math.PI / 2 + 0.6, 1, 'b'); plan(pr);
+    pb.one(); pr.one();
+    expect(pr.st.contacts[0]!.amountsB.bal).toBeLessThan(pb.st.contacts[0]!.amountsB.bal);
+  });
+
+  it('a protecting carrier has his back to the man on him: in a game (seed 1), over 70% of protect ticks with an opponent within 2 m have the blade on the far side of his body', () => {
+    const g = createGame(gameSetup(1));
+    let n = 0, shielded = 0;
+    while (!g.done && g.state.period === 1) {
+      g.step(); g.drainEvents();
+      const st = g.state, plan = st.carrierPlan;
+      if (st.phase !== 'live' || plan === null || plan.kind !== 'protect' || st.carrierId === null || st.tick - plan.tick < 15) continue;
+      const c = st.skaters.find((k) => k.id === st.carrierId)!;
+      let near: SkaterState | null = null, nd = 2;
+      for (const o of st.skaters) if (o.onIce && o.side !== c.side) { const d = Math.hypot(o.pos.x - c.pos.x, o.pos.y - c.pos.y); if (d < nd) { nd = d; near = o; } }
+      if (near === null) continue;
+      n++;
+      const b = { x: 0, y: 0 }; bladePos(c.pos, c.facing, gameSetup(1)[c.side].players.find((p) => p.id === c.id)!.shoots, b);
+      if ((b.x - c.pos.x) * (near.pos.x - c.pos.x) + (b.y - c.pos.y) * (near.pos.y - c.pos.y) < 0) shielded++;
+    }
+    expect(n).toBeGreaterThan(30);
+    expect(shielded / n).toBeGreaterThan(0.7);
+  }, 60_000);
 });
