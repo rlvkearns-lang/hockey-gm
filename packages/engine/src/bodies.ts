@@ -100,10 +100,11 @@ function touch(ctx: ContactCtx, i: number, j: number, a: SkaterState, b: SkaterS
       if (c.id === a.contestId) { if (!c.freeIds.includes(a.id) && !c.freeIds.includes(b.id)) return; break; }
     }
   }
-  if (state.bodies[ctx.index[i]!]!.legs === 'down' && state.bodies[ctx.index[j]!]!.legs === 'down') return;
+  const ba = state.bodies[ctx.index[i]!]!, bb = state.bodies[ctx.index[j]!]!;
+  if (ba.legs === 'down' && bb.legs === 'down') return;
   const c = state.contacts.length > 0 ? contactOf(state, a.id, b.id) : null;
   if (c !== null && c.lastTick >= state.tick - 1) { c.lastTick = state.tick; return; }
-  resolveOnset(ctx, a, b, ma, mb, nx, ny, closing);
+  resolveOnset(ctx, a, b, ba, bb, ma, mb, nx, ny, closing);
 }
 
 /**
@@ -251,6 +252,34 @@ export function routeAroundGoalies(from: Vec2, to: Vec2, radius: number, goalies
     else if (Math.abs(g.pos.x + ox) < Math.abs(g.pos.x - ox) - FRONT_SIDE) side = 1;
     out.x = g.pos.x + (-dy / l) * side * (reach + GOALIE_ROUND);
     out.y = g.pos.y + (dx / l) * side * (reach + GOALIE_ROUND);
+    return true;
+  }
+  return false;
+}
+
+/** A skater within DOWN_NEAR (m) of a man down with him on his line skates round him, DOWN_ROUND (m) clear. */
+const DOWN_NEAR = 3;
+const DOWN_ROUND = 0.2;
+
+/**
+ * Fix round 1 (fallen men): with a man down (centre `down[k]`, radius `downR[k]`, the first `n` of them) on the straight
+ * line from `from` to `to`, within DOWN_NEAR of `from`, and `to` itself not at him, a waypoint beside him (DOWN_ROUND m
+ * clear) on the side of the line away from him; else `out` is left alone. Returns true when it routes.
+ */
+export function routeAroundDown(from: Vec2, to: Vec2, radius: number, down: readonly Vec2[], downR: readonly number[], n: number, out: Vec2): boolean {
+  for (let k = 0; k < n; k++) {
+    const g = down[k]!, reach = downR[k]! + radius;
+    const gx = g.x - from.x, gy = g.y - from.y;
+    if (gx * gx + gy * gy > (reach + DOWN_NEAR) * (reach + DOWN_NEAR)) continue;
+    const dx = to.x - from.x, dy = to.y - from.y, l = Math.sqrt(dx * dx + dy * dy);
+    if (l < 1e-6) continue;
+    const along = (gx * dx + gy * dy) / l;
+    if (along <= 0 || along >= l - reach) continue;      // behind him, or his target is at the man down
+    const across = (gx * dy - gy * dx) / l;               // > 0: the man down is to the right of his line
+    if (Math.abs(across) >= reach) continue;
+    const side = across > 0 ? 1 : -1;
+    out.x = g.x + (-dy / l) * side * (reach + DOWN_ROUND);
+    out.y = g.y + (dx / l) * side * (reach + DOWN_ROUND);
     return true;
   }
   return false;

@@ -164,8 +164,11 @@ export const TUNING = deepFreeze({
    * and grip.
    */
   contact: {
-    /** Amounts are scaled by 1 -/+ K * (p - u). */
-    K: 0.6,
+    /**
+     * Fix round 1 (controller ruling: split, not double count): physics sets a contact's total balance, turn and wind
+     * lost; the one draw splits them. a's share runs from split.min (u = 0) through 0.5 (u = p) to 1 - split.min (contact.ts shareOf).
+     */
+    split: { min: 0.1 },
     /** A pair newly touching with at least this closing speed (m/s) gets an impulse; restitution of the bodies. */
     minClosing: 0.5, restitution: 0.15,
     /** The man bringing this share of the closing speed drove into the other. */
@@ -188,8 +191,14 @@ export const TUNING = deepFreeze({
     windFrom: 250, windScale: 900,
     /** Grip lost by a carrier: (velocity change / gripRef) * (stick side ? stickSide : 1) * (1 + |spin gained| / spinRef) * hands, hands from gripAt0 (puckHandling 0) to gripAt100. */
     gripRef: 3.5, stickSide: 1.4, spinRef: 4, gripAt0: 1.3, gripAt100: 0.7,
-    /** A contact with at least this impulse (kg m/s), a fall or a loose puck emits a `contact` event. */
-    recordImpulse: 150,
+    /**
+     * Brushes (fix round 1): a man's brace absorbs up to brush * (0.5 + 0.5 * brace) (kg m/s) of impulse at no cost to his
+     * balance, turn or grip (they take 1 - absorbed / impulse of their size), and his wind goes only beyond it. Two teammates
+     * give way: they absorb at least the impulse they would bring at mateClosing (m/s).
+     */
+    brush: 250, mateClosing: 6,
+    /** A contact emits a `contact` event when a man went down, the puck came loose, or either man lost this much balance, turned this fast (rad/s) or lost this much wind. */
+    record: { bal: 0.3, turn: 4, wind: 0.1 },
     /** A pair is no longer touching beyond their radii plus releaseGap (m); parted, the contact is kept keepSeconds so that meeting again is the same contact (same draw). */
     releaseGap: 0.25, keepSeconds: 0.5,
   },

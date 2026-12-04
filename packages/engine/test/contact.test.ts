@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { resolveBodies } from '../src/bodies';
-import { braceOf, contactChance, landingOf, pruneContacts, rawContact, scalesOf, type ContactCtx, type RawContact } from '../src/contact';
+import { braceOf, contactChance, landingOf, pruneContacts, rawContact, shareOf, type ContactCtx, type RawContact } from '../src/contact';
 import { createRng, type Rng } from '../src/rng';
 import { movementOf, type Movement } from '../src/skating';
 import { TUNING } from '../src/tuning';
@@ -88,10 +88,17 @@ describe('contact at onset (contact and flow, Task 5)', () => {
     const l = landingOf(facing(0), 'L', 0, 1); expect(l.side).toBeCloseTo(1, 9); expect(l.stickSide).toBe(true); expect(landingOf(facing(0), 'R', 0, 1).stickSide).toBe(false);
   });
 
-  it('momentum is exchanged: two even men head-on at 5 m/s each both lose most of their speed toward each other, and what the pair loses went into the ice', () => {
-    const p = pair(even, even, 5, -5); p.one();
-    expect(p.a.vel.x).toBeLessThan(2); expect(p.b.vel.x).toBeGreaterThan(-2);
-    const c = p.st.contacts[0]!; expect(c.impulse).toBeGreaterThan(400); expect(c.closing).toBeCloseTo(10, 6);
+  // Fix round 1 (controller ruling): the knock is physical whatever the draw; the draw splits balance, turn and wind.
+  it('momentum is exchanged: two even men head-on at 5 m/s each both lose most of their speed toward each other, for any draw, and what the pair loses went into the ice', () => {
+    for (const s of seeds(50)) {
+      const p = pair(even, even, 5, -5, Math.PI, s); p.one(); const c = p.st.contacts[0]!;
+      expect(c.closing).toBeCloseTo(10, 6); expect(c.impulse).toBeGreaterThan(400);
+      // equal and opposite: the impulse on each is the same, less what each man's edges held
+      expect(c.amountsA.dvx).toBeCloseTo(-c.amountsB.dvx, 9);
+      expect(p.a.vel.x).toBeLessThan(2); expect(p.b.vel.x).toBeGreaterThan(-2);
+      const moved = Math.abs(c.amountsA.dvx) * p.ma.mass;
+      expect(moved).toBeLessThan(c.impulse); expect(moved).toBeGreaterThan(c.impulse * 0.5);
+    }
   });
 
   it('the heavier, stronger man is moved less: over 200 seeds the big man\'s mean velocity change is under 60% of the small man\'s', () => {
@@ -110,21 +117,34 @@ describe('contact at onset (contact and flow, Task 5)', () => {
     apart(p, 1.0); p.tick(20); pruneContacts(p.st); together(p); p.one(); expect(draws(p) - n0).toBe(2);
   });
 
-  it('the amounts are continuous: 400 seeds of the same collision give over 300 different balance losses, spread over at least 0.25', () => {
-    const lost = seeds(400).map((s) => { const p = pair(even, even, 6, 0, Math.PI, s); p.one(); return p.st.contacts[0]!.amountsB.bal; });
-    expect(new Set(lost.map((v) => v.toFixed(6))).size).toBeGreaterThan(300); expect(Math.max(...lost) - Math.min(...lost)).toBeGreaterThan(0.25);
+  it('the split is continuous: a\'s share rises smoothly with u, is a half exactly at u = p, and the favoured man\'s share fills at least 7 of 10 bins over 1,000 seeds, none over 35%', () => {
+    expect(shareOf(0.7, 0.7)).toBeCloseTo(0.5, 12); expect(shareOf(0.7, 0)).toBeCloseTo(TUNING.contact.split.min, 12); expect(shareOf(0.7, 1)).toBeCloseTo(1 - TUNING.contact.split.min, 12);
+    for (let u = 0; u < 0.999; u += 0.01) { expect(shareOf(0.7, u + 0.01)).toBeGreaterThan(shareOf(0.7, u)); expect(shareOf(0.7, u + 0.01) - shareOf(0.7, u)).toBeLessThan(0.02); }
+    const bins = new Array<number>(10).fill(0);
+    for (const s of seeds(1000)) {
+      const p = pair(big, small, 6, 0, Math.PI, s); p.one(); const c = p.st.contacts[0]!;
+      const total = c.amountsA.bal + c.amountsB.bal; const fav = (c.p >= 0.5 ? c.amountsA.bal : c.amountsB.bal) / total;
+      bins[Math.min(9, Math.floor(fav * 10))]!++;
+    }
+    expect(bins.filter((n) => n > 0).length).toBeGreaterThanOrEqual(7); expect(Math.max(...bins)).toBeLessThanOrEqual(350);
   });
 
-  it('the draw scales every amount the same way: the man it favours takes 1 - K * margin of each, the other 1 + K * margin', () => {
-    const p = pair(even, even, 6, 0, Math.PI, 7); const raw = rawOf(p); p.one(); const c = p.st.contacts[0]!; const k = scalesOf(c.p, c.u);
-    expect(c.margin).toBeCloseTo(c.p - c.u, 12); expect(c.amountsB.bal).toBeCloseTo(raw.b.bal * k.b, 9); expect(c.amountsB.turn).toBeCloseTo(raw.b.turn * k.b, 9); expect(c.amountsA.bal).toBeCloseTo(raw.a.bal * k.a, 9);
-    expect(scalesOf(0.5, 0.5)).toEqual({ a: 1, b: 1 }); expect(scalesOf(0.9, 0.1).a).toBeCloseTo(0.52, 9); expect(scalesOf(0.9, 0.1).b).toBeCloseTo(1.48, 9);
+  it('the draw splits the physical total: balance, wind and the size of the turn are pooled and a takes shareOf(p, u) of each; the knock is untouched', () => {
+    const p = pair(even, even, 7, 0, Math.PI / 2 + 0.6, 7); const raw = rawOf(p); p.one(); const c = p.st.contacts[0]!; const k = shareOf(c.p, c.u);
+    expect(c.margin).toBeCloseTo(c.p - c.u, 12);
+    expect(c.amountsA.bal).toBeCloseTo(k * (raw.a.bal + raw.b.bal), 9); expect(c.amountsB.bal).toBeCloseTo((1 - k) * (raw.a.bal + raw.b.bal), 9);
+    expect(Math.abs(c.amountsB.turn)).toBeCloseTo((1 - k) * (Math.abs(raw.a.turn) + Math.abs(raw.b.turn)), 9);
+    expect(c.amountsA.wind + c.amountsB.wind).toBeCloseTo(raw.a.wind + raw.b.wind, 9);
+    expect(c.amountsA.dvx).toBeCloseTo(raw.a.dvx, 9); expect(c.amountsB.dvx).toBeCloseTo(raw.b.dvx, 9);
   });
 
-  it('parity: the chance is clamped, and the stronger man still comes off worse at least one time in ten', () => {
+  it('parity: the chance is clamped; over 1,000 seeds the weaker man comes off better (loses less balance) 10% to 40% of the time, never 0, matching 1 - p', () => {
     expect(chanceOf(pair(big, small, 9, 0))).toBeLessThanOrEqual(0.9); expect(chanceOf(pair(small, big, 0, -9))).toBeGreaterThanOrEqual(0.1);
-    const worse = seeds(1000).filter((s) => { const p = pair(big, small, 6, 0, Math.PI, s); p.one(); const c = p.st.contacts[0]!; return c.amountsA.bal > c.amountsB.bal; }).length;
-    expect(worse).toBeGreaterThanOrEqual(60); expect(worse).toBeLessThanOrEqual(400);
+    let better = 0, p = 0;
+    for (const s of seeds(1000)) { const q = pair(big, small, 6, 0, Math.PI, s); q.one(); const c = q.st.contacts[0]!; p = c.p; if (c.amountsB.bal < c.amountsA.bal) better++; }
+    const share = better / 1000;
+    expect(share).toBeGreaterThanOrEqual(0.10); expect(share).toBeLessThanOrEqual(0.40);
+    expect(Math.abs(share - (1 - p))).toBeLessThan(3 * Math.sqrt(p * (1 - p) / 1000));
   });
 
   it('a hit on the shoulder turns him; dead centre on the chest does not', () => {
@@ -190,14 +210,31 @@ describe('contact at onset (contact and flow, Task 5)', () => {
     expect(pa + pb).toBeCloseTo(1, 9);
   });
 
-  it('a contact worth marking emits one `contact` event with its line, point, impulse and distance to the boards; a brush under 150 kg m/s emits none', () => {
-    const p = pair(even, even, 6, 0); p.one(); const e = p.ctx.out.filter((x) => x.type === 'contact'); expect(e.length).toBe(1);
+  it('a contact worth drawing emits one `contact` event with its line, point, impulse and distance to the boards; a brush emits none (fix round 1: by its amounts)', () => {
+    const p = pair(big, small, 9, 0, 0); p.one(); const e = p.ctx.out.filter((x) => x.type === 'contact'); expect(e.length).toBe(1);
     const ev = e[0]!;
     if (ev.type !== 'contact') throw new Error('not a contact');
     expect(ev.detail.n).toEqual({ x: 1, y: 0 }); expect(ev.detail.impulse).toBeGreaterThan(150); expect(ev.detail.boards).toBeGreaterThan(10);
     expect(ev.playerId).toBe(p.a.id); expect(ev.detail.driver).toBe(p.a.id);
     expect(ev.detail.n).not.toBe(p.st.contacts[0]!.n);
-    const q = pair(even, even, 1, 0); q.one(); expect(q.ctx.out.filter((x) => x.type === 'contact').length).toBe(0);
+    const q = pair(even, even, 3, 0); q.one(); expect(q.ctx.out.filter((x) => x.type === 'contact').length).toBe(0);
+  });
+
+  it('brace absorbs a brush: under TUNING.contact.brush a square-on bump costs no balance, wind or grip; teammates give way below mateClosing', () => {
+    const r = rawOf(pair(even, even, 3, 0)); expect(r.impulse).toBeLessThan(TUNING.contact.brush);
+    expect(r.a.bal).toBe(0); expect(r.b.bal).toBe(0); expect(r.b.wind).toBe(0);
+    // the same 5 m/s hit costs an opponent balance, a teammate none; at 9 m/s the teammate pays too
+    const opp = pair(even, even, 5, 0, 0); const mate = pair(even, even, 5, 0, 0); mate.b.side = mate.a.side;
+    expect(rawOf(opp).b.bal).toBeGreaterThan(0); expect(rawOf(mate).b.bal).toBe(0);
+    const hard = pair(even, even, 9, 0, 0); hard.b.side = hard.a.side; expect(rawOf(hard).b.bal).toBeGreaterThan(0);
+  });
+
+  it('fallen men: a man down loses no more balance from a knock (his time down is not extended), and balance never goes under the floor', () => {
+    for (const s of seeds(50)) {
+      const p = pair(big, small, 9, 0, 0, s); const b = p.st.bodies[p.ib]!; b.bal = -0.2; b.legs = 'down'; p.b.downT = 1;
+      p.one(); expect(b.bal).toBe(-0.2); expect(p.st.contacts[0]!.amountsB.dvx).toBeGreaterThan(0);
+      const q = pair(big, small, 12, 0, 0, s); q.one(); expect(q.st.bodies[q.ib]!.bal).toBeGreaterThanOrEqual(TUNING.body.balFloor);
+    }
   });
 
   it('two men steered by the same seated battle are left to it', () => {
@@ -225,7 +262,7 @@ describe('contact at onset (contact and flow, Task 5)', () => {
     const down = pair(even, even, 6, 0, 0, 2); down.st.bodies[down.ib]!.bal = -0.5; down.st.bodies[down.ib]!.legs = 'down'; down.b.downT = 1;
     down.one(); finite(down);
     const c = down.st.contacts[0]!;
-    expect(c.amountsA.bal).toBe(0); expect(c.amountsB.bal).toBeGreaterThan(0); expect(c.fellB).toBe(false);
+    expect(c.amountsA.bal).toBe(0); expect(c.amountsB.bal).toBe(0); expect(c.amountsB.dvx).toBeGreaterThan(0); expect(c.fellB).toBe(false);
     // both down: no contact
     const both = pair(even, even, 6, 0); for (const i of [both.ia, both.ib]) { both.st.bodies[i]!.bal = -0.5; both.st.bodies[i]!.legs = 'down'; }
     both.one(); expect(both.st.contacts.length).toBe(0);

@@ -69,7 +69,7 @@ export function contactChance(
   return winProb(edge);
 }
 
-/** The contact before the draw: its impulse and each man's amounts at scale 1. */
+/** The contact before the draw: its impulse and each man's physical amounts (before the draw splits them). */
 export type RawContact = { impulse: number; landA: Landing; landB: Landing; braceA: number; braceB: number; a: ContactAmounts; b: ContactAmounts };
 
 const zeroAmounts = (): ContactAmounts => ({ dvx: 0, dvy: 0, turn: 0, bal: 0, wind: 0, grip: 0 });
@@ -77,11 +77,14 @@ const emptyLanding = (): Landing => ({ front: 0, side: 0, back: 0, stickSide: fa
 export const emptyRaw = (): RawContact => ({ impulse: 0, landA: emptyLanding(), landB: emptyLanding(), braceA: 0, braceB: 0, a: zeroAmounts(), b: zeroAmounts() });
 
 /**
- * What the impulse `J` does to one man (mass from `m`), pushed along (dx, dy) (the unit line away from the other man),
- * with `slide` the other man's speed across the line relative to him (along (-dy, dx)... as rawContact passes it).
+ * What the impulse `J` does to one man (mass from `m`), pushed along (dx, dy) (the unit line away from the other man).
+ * `glanceSpin`: the spin the other's sliding speed across the line gives him. `brush` (kg m/s): the impulse his edges
+ * absorb with no cost to his balance, turn or grip (they take 1 - brush / J of their size, none at or below it) and the least
+ * over which his wind goes (with windFrom). `down`: he is on the ice already and loses no more balance.
  */
 function amountsOf(
-  J: number, d: PlayerDef, m: Movement, land: Landing, brace: number, carrier: boolean, dx: number, dy: number, glanceSpin: number, out: ContactAmounts,
+  J: number, d: PlayerDef, m: Movement, land: Landing, brace: number, carrier: boolean, dx: number, dy: number, glanceSpin: number, brush: number, down: boolean,
+  out: ContactAmounts,
 ): void {
   const a = d.attrs;
   // His edges hold some of it (into the ice): the braced, strong man is moved less than his mass alone says.
@@ -90,23 +93,26 @@ function amountsOf(
   out.dvx = dx * dv + 0; out.dvy = dy * dv + 0;
   // Turned: most on the shoulder (side and front both large), none dead centre; a hit on his left turns him to his left.
   const sin = land.side * sideSign(land, d.shoots);
-  out.turn = (J * C.lever * sin * (land.front + 0.5)) / (m.mass * C.gyration * C.gyration) + glanceSpin + 0;
+  const kept = J > brush ? 1 - brush / J : 0;
+  out.turn = ((J * C.lever * sin * (land.front + 0.5)) / (m.mass * C.gyration * C.gyration) + glanceSpin) * kept + 0;
   const zone = land.front * C.zone.front + land.side * C.zone.side + land.back * C.zone.back;
   const balAttr = C.balAt0 + (C.balAt100 - C.balAt0) * a.balance / 100;
-  out.bal = (dv / C.vRef) * zone * (1 - C.braceCut * brace) * balAttr + 0;
-  out.wind = (Math.max(0, J * (land.front + land.back) - C.windFrom) / C.windScale) * (1 - (a.strength + a.fortitude) / 400) + 0;
+  out.bal = down ? 0 : (dv / C.vRef) * zone * (1 - C.braceCut * brace) * balAttr * kept + 0;
+  out.wind = (Math.max(0, J * (land.front + land.back) - Math.max(C.windFrom, brush)) / C.windScale) * (1 - (a.strength + a.fortitude) / 400) + 0;
   if (carrier) {
     const hands = C.gripAt0 + (C.gripAt100 - C.gripAt0) * a.puckHandling / 100;
-    out.grip = (dv / C.gripRef) * (land.stickSide ? C.stickSide : 1) * (1 + Math.abs(out.turn) / C.spinRef) * hands + 0;
+    out.grip = (dv / C.gripRef) * (land.stickSide ? C.stickSide : 1) * (1 + Math.abs(out.turn) / C.spinRef) * hands * kept + 0;
   } else out.grip = 0;
 }
 
 function zeroInto(x: ContactAmounts): void { x.dvx = 0; x.dvy = 0; x.turn = 0; x.bal = 0; x.wind = 0; x.grip = 0; }
 
 /**
- * The contact before the draw: its impulse and each man's amounts at scale 1 ((nx, ny): unit line from a to b). The
- * impulse is (1 + restitution) * closing * mA * mB / (mA + mB), equal and opposite on the two. A man who is down takes
- * his amounts and gives none (the other man's are 0). Pure: reads its arguments only, writes `out`.
+ * The contact before the draw: its impulse and each man's physical amounts ((nx, ny): unit line from a to b). The
+ * impulse is (1 + restitution) * closing * mA * mB / (mA + mB), equal and opposite on the two. Each man's brace absorbs
+ * a brush (TUNING.contact.brush, times 0.5 + 0.5 * brace); two teammates absorb at least what they would bring at
+ * mateClosing (they give way). A man who is down takes his knock and gives none (the other man's amounts are 0), and
+ * loses no more balance. Pure: reads its arguments only, writes `out`.
  */
 export function rawContact(
   a: PlayerDef, sa: SkaterState, ba: BodyState, ma: Movement, checkingA: boolean, carrierA: boolean,
@@ -121,16 +127,48 @@ export function rawContact(
   out.impulse = J + 0;
   // Glancing: the other's speed across the line rubs him round, the same way for both (the surfaces roll on each other).
   const slide = (sa.vel.x - sb.vel.x) * -ny + (sa.vel.y - sb.vel.y) * nx;
-  amountsOf(J, a, ma, la, out.braceA, carrierA, -nx, -ny, (-C.glance * slide) / ma.radius, out.a);
-  amountsOf(J, b, mb, lb, out.braceB, carrierB, nx, ny, (-C.glance * slide) / mb.radius, out.b);
+  const mates = sa.side === sb.side ? (1 + C.restitution) * C.mateClosing * ma.mass * mb.mass / (ma.mass + mb.mass) : 0;
+  const brushA = Math.max(mates, C.brush * (0.5 + 0.5 * out.braceA)), brushB = Math.max(mates, C.brush * (0.5 + 0.5 * out.braceB));
+  amountsOf(J, a, ma, la, out.braceA, carrierA, -nx, -ny, (-C.glance * slide) / ma.radius, brushA, ba.legs === 'down', out.a);
+  amountsOf(J, b, mb, lb, out.braceB, carrierB, nx, ny, (-C.glance * slide) / mb.radius, brushB, bb.legs === 'down', out.b);
   if (ba.legs === 'down') zeroInto(out.b);
   if (bb.legs === 'down') zeroInto(out.a);
   return out;
 }
 
-/** The scales the draw gives: a's amounts times 1 - K * (p - u), b's times 1 + K * (p - u). */
-export function scalesOf(p: number, u: number): { a: number; b: number } {
-  return { a: 1 - C.K * (p - u), b: 1 + C.K * (p - u) };
+/**
+ * a's share of the contact's total balance, turn and wind (b takes the rest): from split.min at u = 0 up to 0.5 at
+ * u = p and on to 1 - split.min at u = 1, in a straight line each side of p. Continuous and rising in u; under a half
+ * (a comes off better) exactly when u < p, so with chance p.
+ */
+export function shareOf(p: number, u: number): number {
+  const lo = C.split.min, half = 0.5 - lo;
+  return u < p ? lo + half * (u / p) : 0.5 + half * ((u - p) / (1 - p));
+}
+
+/**
+ * Splits the physical amounts between the two men by a's share `s`: balance and wind are pooled and split; the turn's
+ * size is pooled and split, each man keeping his own sense of turn (the other's when his own is none); a carrier's grip
+ * is his own times 2s (2(1 - s) for b). The velocity changes stay physical (equal and opposite impulse).
+ */
+function splitInto(ra: ContactAmounts, rb: ContactAmounts, s: number, a: ContactAmounts, b: ContactAmounts): void {
+  a.dvx = ra.dvx; a.dvy = ra.dvy; b.dvx = rb.dvx; b.dvy = rb.dvy;
+  const bal = ra.bal + rb.bal, wind = ra.wind + rb.wind, turn = Math.abs(ra.turn) + Math.abs(rb.turn);
+  a.bal = s * bal + 0; b.bal = (1 - s) * bal + 0;
+  a.wind = s * wind + 0; b.wind = (1 - s) * wind + 0;
+  const sa = ra.turn !== 0 ? Math.sign(ra.turn) : rb.turn !== 0 ? Math.sign(rb.turn) : 1;
+  const sb = rb.turn !== 0 ? Math.sign(rb.turn) : ra.turn !== 0 ? Math.sign(ra.turn) : 1;
+  a.turn = sa * s * turn + 0; b.turn = sb * (1 - s) * turn + 0;
+  a.grip = ra.grip * 2 * s + 0; b.grip = rb.grip * 2 * (1 - s) + 0;
+}
+
+function copyInto(from: ContactAmounts, to: ContactAmounts): void {
+  to.dvx = from.dvx; to.dvy = from.dvy; to.turn = from.turn; to.bal = from.bal; to.wind = from.wind; to.grip = from.grip;
+}
+
+/** Worth an event: either man's amounts pass TUNING.contact.record (a viewer would draw it). */
+function worthMarking(x: ContactAmounts): boolean {
+  return x.bal >= C.record.bal || Math.abs(x.turn) >= C.record.turn || x.wind >= C.record.wind;
 }
 
 /** The Contact of this pair in state.contacts, or null. */
@@ -146,15 +184,6 @@ function checking(state: GameState, h: string, t: string): boolean {
   return false;
 }
 
-/** `src` times `k` into `out`, the velocity change capped at TUNING.contact.knockMax. */
-function scaleInto(src: ContactAmounts, k: number, out: ContactAmounts): void {
-  let dvx = src.dvx * k, dvy = src.dvy * k;
-  const dv = hypot2(dvx, dvy);
-  if (dv > C.knockMax) { dvx *= C.knockMax / dv; dvy *= C.knockMax / dv; }
-  out.dvx = dvx + 0; out.dvy = dvy + 0;
-  out.turn = src.turn * k + 0; out.bal = src.bal * k + 0; out.wind = src.wind * k + 0; out.grip = src.grip * k + 0;
-}
-
 /** Applies `x` to the man: velocity, spin, balance (not below TUNING.body.balFloor), wind and the jolt (his velocity change). Grip from Task 6. */
 function apply(s: SkaterState, body: BodyState, x: ContactAmounts): void {
   s.vel.x += x.dvx; s.vel.y += x.dvy;
@@ -167,14 +196,14 @@ function apply(s: SkaterState, body: BodyState, x: ContactAmounts): void {
 const raw = emptyRaw();
 
 /**
- * A pair newly touching (sa first in state.skaters; (nx, ny) from a to b; `closing` m/s).
+ * A pair newly touching (sa first in state.skaters, ba and bb their bodies; (nx, ny) from a to b; `closing` m/s).
  * Finds or makes their Contact (one rng.next() when made, none when the pair parted less than keepSeconds ago), applies the
- * scaled amounts to both men (velocity, spin, balance, wind, jolt; grip in Task 6), marks a fall, emits `contact` when it is
- * worth marking, and returns it. With closing under minClosing: the Contact is made (with its draw) and no amounts are applied.
+ * amounts to both men (the physical knock; balance, turn and wind split by the draw, shareOf; grip in Task 6; with a man
+ * down, his physical amounts only), marks a fall, emits `contact` when it is worth drawing, and returns it. With closing
+ * under minClosing: the Contact is made (with its draw) and no amounts are applied.
  */
-export function resolveOnset(ctx: ContactCtx, sa: SkaterState, sb: SkaterState, ma: Movement, mb: Movement, nx: number, ny: number, closing: number): Contact {
+export function resolveOnset(ctx: ContactCtx, sa: SkaterState, sb: SkaterState, ba: BodyState, bb: BodyState, ma: Movement, mb: Movement, nx: number, ny: number, closing: number): Contact {
   const state = ctx.state;
-  const ba = state.bodies[indexOf(state, sa.id)]!, bb = state.bodies[indexOf(state, sb.id)]!;
   const da = ctx.defs.get(sa.id)!, db = ctx.defs.get(sb.id)!;
   const downA = ba.legs === 'down', downB = bb.legs === 'down';
   const checkA = !downA && checking(state, sa.id, sb.id), checkB = !downB && checking(state, sb.id, sa.id);
@@ -209,15 +238,14 @@ export function resolveOnset(ctx: ContactCtx, sa: SkaterState, sb: SkaterState, 
     return c;
   }
   c.impulse = raw.impulse;
-  const k = scalesOf(p, c.u);
-  scaleInto(raw.a, k.a, c.amountsA);
-  scaleInto(raw.b, k.b, c.amountsB);
+  if (downA || downB) { copyInto(raw.a, c.amountsA); copyInto(raw.b, c.amountsB); }
+  else splitInto(raw.a, raw.b, shareOf(p, c.u), c.amountsA, c.amountsB);
   apply(sa, ba, c.amountsA);
   apply(sb, bb, c.amountsB);
   // A fall is balance running out: a man on his feet at 0 or below goes down at once (stepBody's own rule, no time passing).
   if (!downA && ba.bal <= 0) { stepBody(sa, ba, ma, 0); c.fellA = true; }
   if (!downB && bb.bal <= 0) { stepBody(sb, bb, mb, 0); c.fellB = true; }
-  if (c.impulse >= C.recordImpulse || c.fellA || c.fellB || c.puckLoose) {
+  if (c.fellA || c.fellB || c.puckLoose || worthMarking(c.amountsA) || worthMarking(c.amountsB)) {
     const by = c.driver === sb.id ? sb : sa, other = by === sa ? sb : sa;
     ctx.out.push(gameEvent(state, { type: 'contact', side: by.side, playerId: by.id, otherId: other.id, pos: c.point, detail: recordOf(c) }));
   }

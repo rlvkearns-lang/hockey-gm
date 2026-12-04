@@ -3,7 +3,7 @@ import { bladePos as bladePos_ } from './blade';
 import { comesFromBehind as comesFromBehind_, receiveChance as receiveChance_, receiverContest as receiverContest_ } from './passing';
 import { BENCH_DOORS as BENCH_DOORS_, benchTick as benchTick_, finishChanges as finishChanges_, initialBench as initialBench_ } from './bench';
 import { pruneContacts, type ContactCtx } from './contact';
-import { type EngagedPair, resolveBodies as resolveBodies_, resolveGoalies as resolveGoalies_, routeAroundGoalies as routeAroundGoalies_ } from './bodies';
+import { type EngagedPair, resolveBodies as resolveBodies_, resolveGoalies as resolveGoalies_, routeAroundDown, routeAroundGoalies as routeAroundGoalies_ } from './bodies';
 import { brainTick as brainTick_ } from './brain';
 import { resolveTactics } from './tactics';
 import { pickupReachOf } from './engage-state';
@@ -373,6 +373,12 @@ function run(setup: GameSetup, state: GameState, rng: Rng, events: GameEvent[], 
   const contactCtx: ContactCtx = { state, defs, rng, out: events, index: onIceIdx };
 
   function moveSkaters(skaters: SkaterState[], contact?: ContactCtx): void {
+    // The men down (fix round 1): the others skate round them.
+    let nDown = 0;
+    for (let i = 0; i < skaters.length; i++) {
+      if (state.bodies[onIceIdx[i]!]!.legs !== 'down') continue;
+      downAt[nDown] = skaters[i]!.pos; downR[nDown] = onIceMoves[i]!.radius; nDown++;
+    }
     for (let i = 0; i < skaters.length; i++) {
       const s = skaters[i]!;
       // With a net frame in his way he skates for its corner; his target itself stays what it is.
@@ -396,7 +402,9 @@ function run(setup: GameSetup, state: GameState, rng: Rng, events: GameEvent[], 
       if (state.engagements.length > 0) s.speedCap *= engageSpeedFactor(state, s.id);
       // His body steps with him (contact and flow, Task 4): balance, spin and wind; downT is its reading.
       const body = state.bodies[onIceIdx[i]!]!;
-      if (!nearNet || (waypoint.x === t.x && waypoint.y === t.y)) stepSkater(s, onIceMoves[i]!, DT, driveOf(state, s, onIceIdx[i]!), body);
+      let routed = nearNet && (waypoint.x !== t.x || waypoint.y !== t.y);
+      if (!routed && nDown > 0 && body.legs !== 'down' && routeAroundDown(s.pos, t, onIceMoves[i]!.radius, downAt, downR, nDown, waypoint)) routed = true;
+      if (!routed) stepSkater(s, onIceMoves[i]!, DT, driveOf(state, s, onIceIdx[i]!), body);
       else {
         const tx = t.x, ty = t.y;
         t.x = waypoint.x; t.y = waypoint.y;
@@ -413,6 +421,10 @@ function run(setup: GameSetup, state: GameState, rng: Rng, events: GameEvent[], 
       resolveNets(s.pos, s.vel, r);
     }
   }
+
+  /** Where the men down are this tick and their radii (scratch, refilled by moveSkaters). */
+  const downAt: Vec2[] = [];
+  const downR: number[] = [];
 
   /** Engaged pairs as indexes into the on-ice list (Task 10), refilled in place each tick; onIceAt[i]: skater i's on-ice index. */
   const engagedPairs: EngagedPair[] = [];

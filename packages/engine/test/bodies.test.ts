@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { dist } from '../src/vec';
-import { resolveBodies, resolveGoalies, routeAroundGoalies } from '../src/bodies';
+import { resolveBodies, resolveGoalies, routeAroundDown, routeAroundGoalies } from '../src/bodies';
 import { DT } from '../src/constants';
 import { resolveNets } from '../src/rink';
 import { movementOf, stepSkater } from '../src/skating';
@@ -34,6 +34,14 @@ describe('bodies', () => {
     expect(routeAroundGoalies({ x: 27, y: 0.1 }, { x: 20, y: 0 }, 0.38, [goalie], out)).toBe(true);
     expect(out.y).toBeGreaterThan(0.55 + 0.38); expect(Math.abs(out.x - 26.5)).toBeLessThan(0.3);   // beside him, on the skater's side
     expect(routeAroundGoalies({ x: 27, y: 2.5 }, { x: 20, y: 2.5 }, 0.38, [goalie], out)).toBe(false);
+  });
+  it('a man down on his line is gone round on the far side of him; one off his line, behind him or at his target is not (fix round 1)', () => {
+    const out = { x: 0, y: 0 }, down = [{ x: 2, y: 0.1 }], r = [0.38];
+    expect(routeAroundDown({ x: 0, y: 0 }, { x: 8, y: 0 }, 0.38, down, r, 1, out)).toBe(true);
+    expect(out.y).toBeLessThan(-0.76); expect(Math.abs(out.x - 2)).toBeLessThan(0.2);
+    expect(routeAroundDown({ x: 0, y: 2 }, { x: 8, y: 2 }, 0.38, down, r, 1, out)).toBe(false);
+    expect(routeAroundDown({ x: 4, y: 0 }, { x: 8, y: 0 }, 0.38, down, r, 1, out)).toBe(false);
+    expect(routeAroundDown({ x: 0, y: 0 }, { x: 2.3, y: 0 }, 0.38, down, r, 1, out)).toBe(false);
   });
   it('a skater pinned between his goalie and the net frame gets out of the crease', () => {
     const st = stateWith({ carrier: null, puckX: 0 }); const g = st.goalies.away; g.pos = { x: 26.4, y: 0 };
