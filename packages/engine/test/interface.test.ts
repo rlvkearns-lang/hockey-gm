@@ -56,6 +56,28 @@ describe('the interface a viewer builds on', () => {
     expect(st.checks).toEqual([]);
     expect(st.bodies[0]).toEqual({ bal: 0.4, spin: 0, wind: 0.6, jolt: { x: 0, y: 0 }, grip: 1, legs: 'stumble' });
   });
+  // Task 3 review: a period's end does not go through stopPlay, so it clears contacts, checks and the knock itself.
+  it('a period\'s end clears contacts and checks and the knock, spin and grip', () => {
+    const g = createGame(gameSetup(3));
+    while (!(g.state.phase === 'live' && g.state.period === 1 && g.state.clock <= 0.05)) g.step();
+    const st = g.state;
+    const a = st.skaters[0]!.id, b = st.skaters[5]!.id;
+    st.checks.push({ hitterId: b, targetId: a, sinceTick: st.tick });
+    const am = { dvx: 0, dvy: 0, turn: 0, bal: 0, wind: 0, grip: 0 }, land = { front: 1, side: 0, back: 0, stickSide: false };
+    st.contacts.push({
+      a, b, driver: null, check: false, n: { x: 1, y: 0 }, point: { x: 0, y: 0 }, closing: 1, impulse: 1, boards: 5, margin: 0,
+      landA: land, landB: land, amountsA: am, amountsB: am, fellA: false, fellB: false, puckLoose: false,
+      sinceTick: st.tick, lastTick: st.tick, u: 0.5, p: 0.5, push: 0,
+    });
+    st.bodies[0]!.spin = 1.2; st.bodies[0]!.jolt = { x: 0.5, y: -0.2 }; st.bodies[0]!.grip = 0.3;
+    while (g.state.phase === 'live') g.step();
+    expect(g.state.phase).toBe('intermission');
+    expect(g.state.contacts).toEqual([]);
+    expect(g.state.checks).toEqual([]);
+    expect(g.state.bodies[0]!.spin).toBe(0);
+    expect(g.state.bodies[0]!.jolt).toEqual({ x: 0, y: 0 });
+    expect(g.state.bodies[0]!.grip).toBe(1);
+  }, GAME_TIMEOUT);
   it('a goalie\'s pose change is stamped with its tick', () => {
     const g = createGame(gameSetup(3));
     let save: GameEvent | undefined;

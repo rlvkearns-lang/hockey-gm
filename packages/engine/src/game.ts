@@ -25,7 +25,7 @@ import { confirmTurnover as confirmTurnover_ } from './turnovers';
 import { assignJobs as assignJobs_, driveOf as driveOf_, isTiedUp as isTiedUp_, steeredByContest as steeredByContest_ } from './team-play';
 import { initialPlans as initialPlans_, initialTeamPhase as initialTeamPhase_ } from './commit';
 import type {
-  ContestState, GameEvent, GameResult, GameSetup, GameState, GoalieState, PlayerDef, Position, ShotInFlight, Side, SkaterState, Tactics,
+  ContactAmounts, ContestState, GameEvent, GameResult, GameSetup, GameState, GoalieState, Landing, PlayerDef, Position, ShotInFlight, Side, SkaterState, Tactics,
 } from './types';
 import { validateSetup as validateSetup_ } from './validate';
 import { dist as dist_, hypot2 as hypot2_, segDistXY as segDistXY_, type Vec2 } from './vec';
@@ -251,7 +251,15 @@ function noNegativeZero(state: GameState): void {
   const p = state.puck;
   z(p.pos); z(p.vel); p.z += 0; p.vz += 0;
   for (const g of [state.goalies.home, state.goalies.away]) { z(g.pos); z(g.vel); g.facing += 0; }
+  for (const b of state.bodies) { b.bal += 0; b.spin += 0; b.wind += 0; b.grip += 0; z(b.jolt); }
+  for (const c of state.contacts) {
+    z(c.n); z(c.point);
+    c.closing += 0; c.impulse += 0; c.boards += 0; c.margin += 0; c.push += 0; c.u += 0; c.p += 0;
+    zLanding(c.landA); zLanding(c.landB); zAmounts(c.amountsA); zAmounts(c.amountsB);
+  }
 }
+const zLanding = (l: Landing): void => { l.front += 0; l.side += 0; l.back += 0; };
+const zAmounts = (a: ContactAmounts): void => { a.dvx += 0; a.dvy += 0; a.turn += 0; a.bal += 0; a.wind += 0; a.grip += 0; };
 
 /**
  * Engine-internal options (not exported from index.ts): `lookTicks`, how often the carrier looks for a decision point
@@ -703,6 +711,11 @@ function run(setup: GameSetup, state: GameState, rng: Rng, events: GameEvent[], 
       state.reboundEdge = null;
       state.turnoverWatch = null;
       state.lastSave = null;
+      // As at a whistle (faceoff.ts stopPlay), which a period's end does not go through: no contact or check carries
+      // over the break, nor the spin, the last knock or the hold on the puck. Balance and wind carry over.
+      state.contacts = [];
+      state.checks = [];
+      for (const b of state.bodies) { b.spin = 0; b.jolt = { x: 0, y: 0 }; b.grip = 1; }
       clearContests(state);
       restPuck(state);
       state.phase = state.period >= PERIODS ? 'final' : 'intermission';

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { createGame, restoreGame, simulateGame, type Game } from '../src/game';
-import type { GameEvent, GameResult, GameState } from '../src/types';
+import type { Contact, ContactAmounts, GameEvent, GameResult, GameState, Landing } from '../src/types';
 import { gameSetup } from './helpers';
 
 const GAME_TIMEOUT = 60_000;
@@ -101,5 +101,30 @@ describe('resuming a game from a snapshot', () => {
     const snap = snapshot(g);
     snap.state.bodies.pop();
     expect(() => restoreGame(gameSetup(1), snap.state, snap.events)).toThrow(/bodies/);
+  });
+  // Task 3 review, Important: -0 in the body and contact state would not survive JSON, so a restored game would differ.
+  it('a step leaves no -0 in bodies or contacts (JSON would turn it into +0)', () => {
+    const g = createGame(gameSetup(1));
+    for (let i = 0; i < 300; i++) g.step();
+    const st = g.state;
+    const b = st.bodies[0]!;
+    b.spin = -0; b.jolt = { x: -0, y: -0 }; b.bal = -0; b.wind = 1; b.grip = 1;
+    const am = (): ContactAmounts => ({ dvx: -0, dvy: -0, turn: -0, bal: -0, wind: -0, grip: -0 });
+    const land = (): Landing => ({ front: -0, side: -0, back: -0, stickSide: false });
+    const c: Contact = {
+      a: st.skaters[0]!.id, b: st.skaters[6]!.id, driver: null, check: false, n: { x: -0, y: -0 }, point: { x: -0, y: -0 },
+      closing: -0, impulse: -0, boards: -0, margin: -0, landA: land(), landB: land(), amountsA: am(), amountsB: am(),
+      fellA: false, fellB: false, puckLoose: false, sinceTick: st.tick, lastTick: st.tick, u: 0.5, p: 0.5, push: -0,
+    };
+    st.contacts.push(c);
+    g.step();
+    const negZero: string[] = [];
+    const walk = (v: unknown, path: string): void => {
+      if (typeof v === 'number') { if (Object.is(v, -0)) negZero.push(path); return; }
+      if (v !== null && typeof v === 'object') for (const [k, x] of Object.entries(v)) walk(x, `${path}.${k}`);
+    };
+    walk(g.state.bodies, 'bodies');
+    walk(g.state.contacts, 'contacts');
+    expect(negZero).toEqual([]);
   });
 });
