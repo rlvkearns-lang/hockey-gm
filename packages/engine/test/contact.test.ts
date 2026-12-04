@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { resolveBodies } from '../src/bodies';
-import { shieldOf, braceOf, contactChance, contactLoad, gripScale, regather, landingOf, normalQuantile, outPushed, pruneContacts, rawContact, shareOf, type ContactCtx, type RawContact } from '../src/contact';
+import { shieldOf, braceOf, contactChance, contactLoad, gripScale, regather, landingOf, normalQuantile, pushedOn, pushShare, pruneContacts, rawContact, shareOf, type ContactCtx, type RawContact } from '../src/contact';
 import { createRng, type Rng } from '../src/rng';
 import { movementOf, stepSkater, type Movement } from '../src/skating';
 import { TUNING } from '../src/tuning';
@@ -560,7 +560,7 @@ function leaning(defA: PlayerDef, defB: PlayerDef, seconds: number, o: LeanOpts 
     for (let k = 0; k < Math.round(secs / DT); k++) {
       p.st.tick++;
       pruneContacts(p.st);
-      const ha = outPushed(p.st, p.a.id), hb = outPushed(p.st, p.b.id);
+      const ha = pushedOn(p.st, p.a.id), hb = pushedOn(p.st, p.b.id);
       stepSkater(p.a, p.ma, DT, undefined, p.st.bodies[p.ia], ha);
       stepSkater(p.b, p.mb, DT, undefined, p.st.bodies[p.ib], hb);
       resolveBodies([p.a, p.b], (id) => (id === p.a.id ? p.ma : p.mb), [p.ma, p.mb], engaged, engaged?.length ?? 0, p.ctx);
@@ -603,8 +603,8 @@ function keptGoing(seed: number): boolean {
   let min = Infinity;
   for (let k = 0; k < Math.round(1 / DT); k++) {
     p.st.tick++; pruneContacts(p.st);
-    stepSkater(p.a, p.ma, DT, undefined, p.st.bodies[p.ia], outPushed(p.st, p.a.id));
-    stepSkater(p.b, p.mb, DT, undefined, p.st.bodies[p.ib], outPushed(p.st, p.b.id));
+    stepSkater(p.a, p.ma, DT, undefined, p.st.bodies[p.ia], pushedOn(p.st, p.a.id));
+    stepSkater(p.b, p.mb, DT, undefined, p.st.bodies[p.ib], pushedOn(p.st, p.b.id));
     resolveBodies([p.a, p.b], (id) => (id === p.a.id ? p.ma : p.mb), [p.ma, p.mb], undefined, 0, p.ctx);
     p.a.target = { x: p.b.pos.x, y: p.b.pos.y + 5 };
     min = Math.min(min, Math.hypot(p.b.vel.x, p.b.vel.y));
@@ -617,7 +617,12 @@ describe('staying in contact: push, rolling off, the grip running down (contact 
   it('the stronger man drives the other back: after 1 s the pair has moved over 0.3 m his way, and the man out-pushed has lost balance', () => {
     const p = leaning(big, small, 1); expect(p.b.pos.x - 0.5).toBeGreaterThan(0.3); expect(p.st.bodies[p.ib]!.bal).toBeLessThan(0.95); expect(p.st.contacts[0]!.push).toBeGreaterThan(0);
   });
-  it('even men hold each other: under 0.15 m either way in 1 s', () => { const p = leaning(even, even, 1); expect(Math.abs(p.b.pos.x - 0.5)).toBeLessThan(0.15); });
+  // Fix round 1: the contact's draw now shifts the push split too (pushShare), so "even" is read at a neutral draw (u about
+  // p); at seed 1's draw (u 0.09, which favours a) the pair moves 0.196 m. How the draw splits unequal men is tested below.
+  it('even men hold each other: under 0.15 m either way in 1 s', () => {
+    const p = leaning(even, even, 1, { seed: seedFor(0.5) }); expect(p.st.contacts[0]!.p).toBeCloseTo(0.5, 6);
+    expect(Math.abs(p.b.pos.x - 0.5)).toBeLessThan(0.15);
+  });
   it('an off-balance man cannot push: at balance 0.2 the same man is driven back over twice as far', () => { expect(driven(0.2)).toBeGreaterThan(driven(1) * 2); });
   it('no draws while they stay together', () => { const p = leaning(even, even, 0.1); const n0 = draws(p); p.run(2); expect(draws(p)).toBe(n0); });
   it('he can roll off: a carrier steering across the line of contact is past the checker (1.5 m beyond him) within 1.5 s in over half of 200 seeds; with the old hold he never was', () => {
@@ -638,6 +643,30 @@ describe('staying in contact: push, rolling off, the grip running down (contact 
     for (const p of lost) if (p.st.carrierId === null) expect(turnovers(p)[0]).toMatchObject({ playerId: p.a.id, otherId: p.b.id, detail: { how: 'contact' } });
   });
   it('how fast the grip runs down follows the contact\'s one draw: the favoured carrier loses it slower', () => { expect(drainAt(0.1)).toBeLessThan(drainAt(0.9)); });
+  // ---- Fix round 1 (controller rulings 1 and 2) ----
+  it('the push split follows the contact\'s one draw (pushShare): physics at u = p, a\'s share up when u < p, none for a man pushing nothing', () => {
+    expect(pushShare(0.6, 0.4, 0.4)).toBeCloseTo(0.6, 12);
+    expect(pushShare(0.6, 0.5, 0.2)).toBeGreaterThan(0.6); expect(pushShare(0.6, 0.5, 0.8)).toBeLessThan(0.6);
+    expect(pushShare(0, 0.5, 0.01)).toBe(0); expect(pushShare(1, 0.5, 0.99)).toBe(1);
+  });
+  it('the stronger man usually, not always, wins the push: strength 75 v 65 at rest, he out-pushes the other in 65% to 95% of 400 seeds', () => {
+    // 0.815 at pushSplit 0.1.
+    const s75 = def({ strength: 75 }), s65 = def({ strength: 65 });
+    expect(share(seeds(400), (s) => leaning(s75, s65, 0.2, { seed: s }).st.contacts[0]!.push > 0)).toBeGreaterThan(0.65);
+    expect(share(seeds(400), (s) => leaning(s75, s65, 0.2, { seed: s }).st.contacts[0]!.push > 0)).toBeLessThan(0.95);
+  });
+  it('no cliff in the balance law: even men, the one starting at balance 0.93 and at 0.94, end 6 s alike (within 0.1 m and 0.01 of balance)', () => {
+    // 0.050 m and 0.026 m; balance 0.99999 both (the sign switch it replaced drove the 0.93 man 0.90 m with his balance falling).
+    const at = (bal: number): Lean => leaning(even, even, 6, { seed: seedFor(0.5), balB: bal });
+    const p93 = at(0.93), p94 = at(0.94);
+    expect(Math.abs(p93.b.pos.x - p94.b.pos.x)).toBeLessThan(0.1);
+    expect(Math.abs(p93.st.bodies[p93.ib]!.bal - p94.st.bodies[p94.ib]!.bal)).toBeLessThan(0.01);
+  });
+  it('a one-point strength edge does not run away: strength 71 v 70 for 10 s, the weaker man keeps balance over 0.99', () => {
+    // 0.99993 (the sign switch left him at 0.904); the pair drifts 1.35 m the stronger man's way.
+    const p = leaning(def({ strength: 71 }), def({ strength: 70 }), 10, { seed: seedFor(0.5) });
+    expect(p.st.bodies[p.ib]!.bal).toBeGreaterThan(0.99);
+  });
   it('contactLoad: 0..1, the largest push against him over push.ref; none for a man in no contact', () => {
     const p = leaning(even, even, 0.5);
     expect(contactLoad(p.st, p.b.id)).toBeCloseTo(Math.min(1, p.st.contacts[0]!.pushA / TUNING.contact.push.ref), 12);
@@ -645,3 +674,4 @@ describe('staying in contact: push, rolling off, the grip running down (contact 
     free(p, 1); expect(contactLoad(p.st, p.b.id)).toBe(0);
   });
 });
+

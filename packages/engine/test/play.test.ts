@@ -409,17 +409,18 @@ describe('A5: battles the winner wins (Task 9)', () => {
 
 describe('flow, contact and cherry picking: the baseline (Task 1)', () => {
   // Today's values (findings-contact-and-flow.md section 1, seeds 1-8), pinned before the contact model changes them.
-  it('baseline: standstill is about 9% of live time, about half of it in open ice', () => {
-    expect(m8().standstillShare).toBeGreaterThan(0.078); expect(m8().standstillShare).toBeLessThan(0.100);
-    expect(m8().standstillOpenIceShare).toBeGreaterThan(0.039); expect(m8().standstillOpenIceShare).toBeLessThan(0.055);
+  // Task 7 fix round 1 (controller ruling): the two baseline pins became one-sided, "not worse than the baseline".
+  it('baseline, not worse than it: standstill at most 10% of live time, at most 5.5% in open ice (was about 9%, about half of it in open ice)', () => {
+    expect(m8().standstillShare).toBeLessThanOrEqual(0.100);
+    expect(m8().standstillOpenIceShare).toBeLessThan(0.055);
   }, 240_000);
   // Task 7: the through-contact clause moved to the flow test below.
-  it('baseline: 200 to 265 open-ice battles a game', () => {
-    expect(m8().openIceBattlesPerGame).toBeGreaterThan(200); expect(m8().openIceBattlesPerGame).toBeLessThan(265);
+  it('baseline, not worse than it: at most 265 open-ice battles a game (was 200 to 265)', () => {
+    expect(m8().openIceBattlesPerGame).toBeLessThanOrEqual(265);
   }, 240_000);
   // Task 7: the stopped clause is set at "not below the baseline" (under 20%) as the brief allows until the open-ice battle
   // goes (Task 9 sets it at under 10%): 10.17% measured at Task 7 (20.4% before it); through 81.0% (64.2% before).
-  it('flow: a carrier in open-ice contact keeps skating: over 72% of contacts begun at 2 m/s or more never drop under 2 m/s (was 68%), under 20% stop (was 17%; under 10% from Task 9)', () => {
+  it('flow: a carrier in open-ice contact keeps skating: over 72% of contacts begun at 2 m/s or more never drop under 2 m/s (was 68%), under 20% stop (was 20.4% before Task 7; under 10% from Task 9)', () => {
     expect(m8().carrierThroughContactShare).toBeGreaterThan(0.72); expect(m8().carrierStoppedInContactShare).toBeLessThan(0.20);
   }, 240_000);
   // Task 2 (forwards cover from where the play is) replaced the cherry baseline (27% to 34%, 85 to 120 spells) with its bar.

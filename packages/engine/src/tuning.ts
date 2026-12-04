@@ -244,11 +244,22 @@ export const TUNING = deepFreeze({
      */
     push: { base: 300, perPoint: 6, ref: 600 },
     /**
-     * Out-pushed, he loses balDrain of balance per second at a net push of `ref` (and regains none while out-pushed:
-     * skating.ts stepBody `held`). Across the line they slide with this friction (share of the sliding speed lost per
-     * second at a contact force of `ref`).
+     * Out-pushed, he loses balDrain of balance per second at a net push of `ref`. Across the line they slide with this
+     * friction (share of the sliding speed lost per second at a contact force of `ref`).
      */
     balDrain: 0.25, friction: 0.25,
+    /**
+     * Fix round 1 (controller ruling: continuous). A man's balance recovery (skating.ts stepBody) is cut in proportion to
+     * the net push against him: times max(0, 1 - (net / ref) / recoverCut), full at no push, none at a net push of
+     * recoverCut * ref. Set once so contact.test.ts's "the stronger man drives the other back" passes.
+     */
+    recoverCut: 0.43,
+    /**
+     * Fix round 1 (controller ruling): the contact's one onset draw also shifts the push split for the life of the
+     * contact, as at onset: logit(s) = logit(s0) + pushSplit * (z(p) - z(u)), s0 = a's push over both men's (u under p
+     * favours a). Set so a 75 v 65 strength pair is won by the stronger man in a clear majority, not always (contact.test.ts).
+     */
+    pushSplit: 0.1,
     /**
      * A carrier under a push of `ref` loses gripDrain of grip per second, times his shield against the man pushing (the
      * stick side carried by the blade geometry, shieldOf, as at onset since Task 6 fix round 2), his hands factor

@@ -421,9 +421,9 @@ const noAmounts = zeroAmounts();
  * Task 7: a pair still touching this tick (not an onset), opponents both on their feet. Each pushes along the line
  * (pushOf; c.pushA, c.pushB, and c.push = pushA - pushB, above 0 a driving b back). Pressed together (closing along the
  * line), they move at their common (mass-weighted) speed along it and the net push accelerates both (force / their two
- * masses). The man out-pushed loses balDrain of balance a second at a net push of push.ref (and regains none while
- * out-pushed: outPushed, stepBody). Across the line their sliding speeds are rubbed toward their common one by friction
- * times the contact force over push.ref, so a man can roll off. A carrier among them loses grip at gripDrain a second
+ * masses). The man out-pushed loses balDrain of balance a second at a net push of push.ref (and regains less of it:
+ * pushedOn, stepBody). The pushes are split by the contact's one draw (pushShare). Across the line their sliding speeds are rubbed toward their common one by friction
+ * times the contact force over push.ref, so a man can roll off. A carrier among them (while pressed) loses grip at gripDrain a second
  * under a push of push.ref from the other, times his shield against him, his hands and gripScale of the contact's one
  * draw; at 0, or if he falls, the puck comes off (losePuck, how 'contact'). Teammates give way: no push. No draw.
  */
@@ -434,11 +434,16 @@ export function sustain(ctx: ContactCtx, c: Contact, sa: SkaterState, sb: Skater
   c.point.x = sa.pos.x + nx * ma.radius + 0; c.point.y = sa.pos.y + ny * ma.radius + 0;
   if (sa.side === sb.side || ba.legs === 'down' || bb.legs === 'down') { c.push = 0; c.pushA = 0; c.pushB = 0; return; }
   const da = ctx.defs.get(sa.id)!, db = ctx.defs.get(sb.id)!;
-  const fa = pushOf(da, sa, ba, nx, ny), fb = pushOf(db, sb, bb, -nx, -ny);
+  const fa0 = pushOf(da, sa, ba, nx, ny), fb0 = pushOf(db, sb, bb, -nx, -ny);
+  // Fix round 1: the contact's one draw shifts the push split (pushSplit), as onset shifts its shares; no new draw.
+  const total = fa0 + fb0;
+  const sh = total > 0 ? pushShare(fa0 / total, c.p, c.u) : 0;
+  const fa = sh * total + 0, fb = total - sh * total + 0;
   c.pushA = fa + 0; c.pushB = fb + 0; c.push = fa - fb + 0;
   const M = ma.mass + mb.mass, ref = C.push.ref;
   const va = sa.vel.x * nx + sa.vel.y * ny, vb = sb.vel.x * nx + sb.vel.y * ny;
-  if (va >= vb) {
+  const pressed = va >= vb;
+  if (pressed) {
     const v = (va * ma.mass + vb * mb.mass) / M + ((fa - fb) / M) * DT;
     sa.vel.x += nx * (v - va); sa.vel.y += ny * (v - va);
     sb.vel.x += nx * (v - vb); sb.vel.y += ny * (v - vb);
@@ -453,8 +458,8 @@ export function sustain(ctx: ContactCtx, c: Contact, sa: SkaterState, sb: Skater
     sa.vel.x += -ny * ka; sa.vel.y += nx * ka;
     sb.vel.x += -ny * kb; sb.vel.y += nx * kb;
   }
-  // The man out-pushed is driven back on his heels.
-  const net = fa - fb;
+  // The man out-pushed is driven back on his heels (only while they are pressed: parting, the push moves nobody).
+  const net = pressed ? fa - fb : 0;
   if (net > 0) bb.bal = Math.max(TUNING.body.balFloor, bb.bal - (C.balDrain * net / ref) * DT);
   else if (net < 0) ba.bal = Math.max(TUNING.body.balFloor, ba.bal + (C.balDrain * net / ref) * DT);
   const fellA = ba.bal <= 0, fellB = bb.bal <= 0;
@@ -465,7 +470,7 @@ export function sustain(ctx: ContactCtx, c: Contact, sa: SkaterState, sb: Skater
   if (carrier !== sa.id && carrier !== sb.id) return;
   const isA = carrier === sa.id;
   const s = isA ? sa : sb, body = isA ? ba : bb, d = isA ? da : db, f = isA ? fb : fa;
-  if (f > 0) {
+  if (f > 0 && pressed) {
     const hands = C.gripAt0 + (C.gripAt100 - C.gripAt0) * d.attrs.puckHandling / 100;
     const dz = normalQuantile(c.u) - normalQuantile(c.p);
     const ox = isA ? nx : -nx, oy = isA ? ny : -ny;
@@ -474,15 +479,30 @@ export function sustain(ctx: ContactCtx, c: Contact, sa: SkaterState, sb: Skater
   if (body.grip <= 0 || (isA ? fellA : fellB)) losePuck(ctx, s, isA ? sb : sa, looseVel(s, noAmounts, loose), 'contact');
 }
 
-/** Whether `id` was out-pushed in a contact touching last tick (or this one): he regains no balance (stepBody `held`). */
-export function outPushed(state: GameState, id: string): boolean {
-  const cs = state.contacts, since = state.tick - 1;
-  for (let i = 0; i < cs.length; i++) {
-    const c = cs[i]!;
-    if (c.lastTick < since) continue;
-    if ((c.b === id && c.push > 0) || (c.a === id && c.push < 0)) return true;
-  }
-  return false;
+/**
+ * a's share of the pair's push after the contact's draw (fix round 1): logit(s) = logit(s0) + pushSplit * (z(p) - z(u)),
+ * s0 = a's own push over both men's. Equal to s0 at u = p; above it (a pushes harder than physics says) when u < p.
+ * A man pushing nothing (s0 at 0 or 1) gets none of it.
+ */
+export function pushShare(s0: number, p: number, u: number): number {
+  if (!(s0 > 0)) return 0;
+  if (!(s0 < 1)) return 1;
+  const x = dlog(s0 / (1 - s0)) + C.pushSplit * (normalQuantile(p) - normalQuantile(u));
+  return x >= 0 ? 1 / (1 + dexp(-x)) : dexp(x) / (1 + dexp(x));
+}
+
+/** The net push (N, 0 or more) against `id` in contact `c` if it was touching last tick (or this one); 0 otherwise. */
+export function netPushOn(c: Contact, id: string, tick: number): number {
+  if (c.lastTick < tick - 1) return 0;
+  return c.b === id && c.push > 0 ? c.push : c.a === id && c.push < 0 ? -c.push : 0;
+}
+
+/** The largest net push against `id` over push.ref (0 if none): how much of his balance recovery is cut (stepBody `pushed`). */
+export function pushedOn(state: GameState, id: string): number {
+  const cs = state.contacts;
+  let most = 0;
+  for (let i = 0; i < cs.length; i++) most = Math.max(most, netPushOn(cs[i]!, id, state.tick));
+  return most / C.push.ref;
 }
 
 /** Drops contacts not touching for keepSeconds, and those with a man off the ice. Once per live tick, before bodies are resolved. */

@@ -39,7 +39,8 @@ describe('resuming a game from a snapshot', () => {
     // (Task 13b: after its changes seed 12 has no shot past the goalie after tick 10,000; seed 11 does, at 30,391.)
     ['with a shot past the goalie on its way in', (s) => s.shotInFlight !== null && s.shotInFlight.faced, 10_000],
     ['with a rebound loose in front', (s) => s.lastSave !== null && s.lastSave.kind === 'rebound' && s.carrierId === null, 10_000],
-    ['with a tipped shot in flight', (s) => s.shotInFlight !== null && s.shotInFlight.tippedBy !== null, 0, 12],
+    // (Task 7 fix round 1: seed 12 has no tipped shot any more; seed 1 has one at tick 39,085.)
+    ['with a tipped shot in flight', (s) => s.shotInFlight !== null && s.shotInFlight.tippedBy !== null, 0, 1],
     // Task 8 fix round 2: mid-hold of a carrier's plan (a decision point not yet reached).
     ['mid-hold of a carrier\'s plan', (s) => s.carrierPlan !== null && s.carrierPlan.until !== undefined && s.carrierPlan.until - s.tick > 10 && s.tick - s.carrierPlan.tick > 3, 10_000],
     // Task 8b: mid-cooldown of the pressure trigger, the checker still on him.

@@ -2,7 +2,7 @@ import { blockPickup as blockPickup_, recordTouch as recordTouch_, tryIntercept 
 import { bladePos as bladePos_ } from './blade';
 import { comesFromBehind as comesFromBehind_, receiveChance as receiveChance_, receiverContest as receiverContest_ } from './passing';
 import { BENCH_DOORS as BENCH_DOORS_, benchTick as benchTick_, finishChanges as finishChanges_, initialBench as initialBench_ } from './bench';
-import { pruneContacts, regather, type ContactCtx } from './contact';
+import { netPushOn, pruneContacts, regather, type ContactCtx } from './contact';
 import { type EngagedPair, resolveBodies as resolveBodies_, resolveGoalies as resolveGoalies_, routeAroundDown, routeAroundGoalies as routeAroundGoalies_ } from './bodies';
 import { brainTick as brainTick_ } from './brain';
 import { resolveTactics } from './tactics';
@@ -379,13 +379,18 @@ function run(setup: GameSetup, state: GameState, rng: Rng, events: GameEvent[], 
   const contactCtx: ContactCtx = { state, defs, rng, out: events, index: onIceIdx };
 
   function moveSkaters(skaters: SkaterState[], contact?: ContactCtx): void {
-    // The men out-pushed in a contact touching last tick (Task 7: contact.ts outPushed), marked once per tick by skater index.
+    // The net push against each man out-pushed in a contact touching last tick (Task 7 fix round 1: contact.ts netPushOn,
+    // the rule pushedOn reads), the largest over push.ref, marked once per tick by skater index.
     let nHeld = 0;
     if (state.contacts.length > 0) {
       heldStamp++;
       for (const c of state.contacts) {
-        if (c.push === 0 || c.lastTick < state.tick - 1) continue;
-        heldAt[indexOfId.get(c.push > 0 ? c.b : c.a)!] = heldStamp; nHeld++;
+        if (c.push === 0) continue;
+        const id = c.push > 0 ? c.b : c.a;
+        const f = netPushOn(c, id, state.tick) / TUNING.contact.push.ref;
+        if (f === 0) continue;
+        const k = indexOfId.get(id)!;
+        if (heldAt[k] !== heldStamp) { heldAt[k] = heldStamp; heldBy[k] = f; nHeld++; } else heldBy[k] = Math.max(heldBy[k]!, f);
       }
     }
     // The men down (fix round 1): the others skate round them.
@@ -420,7 +425,7 @@ function run(setup: GameSetup, state: GameState, rng: Rng, events: GameEvent[], 
       let routed = nearNet && (waypoint.x !== t.x || waypoint.y !== t.y);
       if (!routed && nDown > 0 && body.legs !== 'down' && routeAroundDown(s.pos, t, onIceMoves[i]!.radius, downAt, downR, nDown, waypoint)) routed = true;
       // Out-pushed in a contact (Task 7) he regains no balance.
-      const held = nHeld > 0 && heldAt[onIceIdx[i]!] === heldStamp;
+      const held = nHeld > 0 && heldAt[onIceIdx[i]!] === heldStamp ? heldBy[onIceIdx[i]!]! : 0;
       if (!routed) stepSkater(s, onIceMoves[i]!, DT, driveOf(state, s, onIceIdx[i]!), body, held);
       else {
         const tx = t.x, ty = t.y;
@@ -439,8 +444,9 @@ function run(setup: GameSetup, state: GameState, rng: Rng, events: GameEvent[], 
     }
   }
 
-  /** Per skater index: the moveSkaters call (heldStamp) on which he was found out-pushed (derived scratch, refilled per tick). */
+  /** Per skater index: the moveSkaters call (heldStamp) on which he was found out-pushed, and the net push against him over push.ref (derived scratch, refilled per tick). */
   const heldAt: number[] = [];
+  const heldBy: number[] = [];
   let heldStamp = 0;
   /** Where the men down are this tick and their radii (scratch, refilled by moveSkaters). */
   const downAt: Vec2[] = [];
