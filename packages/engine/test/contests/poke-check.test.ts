@@ -103,12 +103,14 @@ function knockedFromBehind(bal: number, speed: number): number {
  * stages it went through, its contestEnd, the checker's balance just after it, and his balance 0.3 s later skating for a
  * spot 10 m off, beside the same man from the same tick with his balance as it was before the lunge (a twin who did not lunge).
  */
-function lungeMissed(): { stagesSeen: string[]; ended: GameEvent; bal: number; balLater: number; twinBalLater: number } {
+function lungeMissed(down = false): { stagesSeen: string[]; ended: GameEvent; bal: number; before: number; balLater: number; twinBalLater: number } {
   for (let seed = 1; seed <= 2000; seed++) {
     const h = duel(def({ stickChecking: 40 }), def({ puckHandling: 95, poise: 90 }), 1.5, 0, 50_000 + seed);
     const c = startContest(h.st, h.ds, h.rng, pokeCheckContest, ['away-C', 'home-C'], h.events);
     const i = h.st.skaters.findIndex((k) => k.id === 'away-C');
     const stagesSeen: string[] = [c.stage];
+    // (`down`: he is down, deep enough to stay down through it, when the stick goes out.)
+    if (down) { h.st.bodies[i]!.legs = 'down'; h.st.bodies[i]!.bal = -0.9; }
     let before = h.st.bodies[i]!.bal;
     let bal = NaN;
     for (let k = 0; k < 60 && h.st.contests.includes(c); k++) {
@@ -127,7 +129,7 @@ function lungeMissed(): { stagesSeen: string[]; ended: GameEvent; bal: number; b
     twin.st.bodies[i]!.bal = before;
     for (const x of [h, twin]) { const ck = x.st.skaters[i]!; ck.target = { x: ck.pos.x + 10, y: ck.pos.y }; ck.speedCap = 1; ck.faceTarget = null; }
     for (let k = 0; k < 9; k++) { duelStep(h); duelStep(twin); }
-    return { stagesSeen, ended, bal, balLater: h.st.bodies[i]!.bal, twinBalLater: twin.st.bodies[i]!.bal };
+    return { stagesSeen, ended, bal, before, balLater: h.st.bodies[i]!.bal, twinBalLater: twin.st.bodies[i]!.bal };
   }
   throw new Error('no beaten checker in 2000 poke checks');
 }
@@ -218,6 +220,11 @@ describe('poke checks', () => {
     // Run into from behind at 4 m/s (a neutral draw): the twin at full balance stays at or above steady; the lunger does not.
     expect(knockedFromBehind(1, 4)).toBeGreaterThanOrEqual(TUNING.body.steady);
     expect(knockedFromBehind(1 - TUNING.poke.lungeBal, 4)).toBeLessThan(TUNING.body.steady);
+  });
+  // Review fix round 1, Minor 4: the contact model's rule, a man down loses no more balance, holds for a missed lunge.
+  it('a checker who is already down when his poke is beaten loses no balance for it', () => {
+    const r = lungeMissed(true);
+    expect(r.ended.type === 'contestEnd' && r.ended.detail.result).toBe('beaten'); expect(r.bal).toBe(r.before);
   });
   it('a poke check takes time and is visible in state', () => { const c = startPoke(); expect(c.stage).toBe('reach'); expect(stepsUntilDone(c)).toBeGreaterThanOrEqual(Math.floor(0.25 / DT)); });
   it('releasing the puck before the stick gets there ends it with no result', () => {

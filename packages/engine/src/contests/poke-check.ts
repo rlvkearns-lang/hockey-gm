@@ -219,8 +219,9 @@ function finish(c: ContestStateOf<'pokeCheck'>, ctx: ContestCtx, checker: Skater
   if (outcome === 'beaten') {
     // Contact and flow, Task 11: he lunged and missed. It costs him his balance (TUNING.poke.lungeBal: he is slow or down
     // as his body says, skating.ts stepBody), and it is over at once: no `beaten` stage, no time at a speed cap.
-    const i = state.skaters.indexOf(checker);
-    state.bodies[i]!.bal -= T.lungeBal;
+    // (A man already down loses no more balance: the contact model's rule. Review fix round 1, Minor 4.)
+    const body = state.bodies[state.skaters.indexOf(checker)]!;
+    if (body.legs !== 'down') body.bal -= T.lungeBal;
     return { winnerId: carrier.id, puck: 'unchanged', outcome: 'beaten' };
   }
   if (outcome === 'kept') return { winnerId: carrier.id, puck: 'unchanged', outcome: 'kept' };

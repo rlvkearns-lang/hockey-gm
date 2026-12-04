@@ -44,9 +44,11 @@ const netOf = (state: GameState, s: SkaterState): Vec2 => ({ x: state.attackDir[
 /**
  * Net-front battle. Participants: the attacking forward (in `freeIds` except while tied up: he keeps playing, can take a
  * pass and pick up a rebound), then the defender, whom it steers goal-side of him, leaning on him. Stages: `jostle`
- * (the first 1.2 s), then each 1.2 s a round decides the next stage: `free` (the attacker held his ground: he screens
- * the goalie, `screenedUntilTick` 1.2 s ahead, and is first to a rebound) or `tied` (the defender moved him 1.5 m out
- * and tied up his stick: no pass to him or rebound for him for 1.2 s, `tiedUpUntil`). `leader`: the last round's winner.
+ * (at least ROUND_SECONDS, 0.8 s: Task 11, it was 1.2 s; until he is between his man and the net), then one round
+ * decides the next stage, and it is the only round: `free` (the attacker held his ground: he is first to a rebound;
+ * no timer flag screens the goalie, Task 14) or `tied` (the defender moved him 1.5 m out and tied up his stick: no pass
+ * to him or rebound for him for EFFECT_SECONDS, 1.2 s, `tiedUpUntil`). Either way the battle ends once that stage has
+ * run EFFECT_SECONDS. `leader`: the last round's winner.
  * A round: winProb of strength .4, balance .3, compete .3 against the same, plus mass difference / 4. It ends with
  * no puck change when the attacking side loses the puck, the puck is loose or leaves the zone, the attacker gets the
  * puck, or he skates away from the net front; after at least one round, a `battle` event (detail `netFront`) credits
