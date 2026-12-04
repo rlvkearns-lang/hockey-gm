@@ -228,45 +228,55 @@ export function contactKeepsOf(setup: GameSetup): ContactKeep[] {
   return out;
 }
 
+/** Task 10 fix round 1: a pass as the valuation saw it at the decision and how it went (passesOf). */
+export type PassRead = {
+  /** The valuation's completion chance for that pass (options.ts listOptions, the pass option's `chance`). */
+  valued: number;
+  /** The receiver had it next, before anyone else touched it. */
+  completed: boolean;
+  /** The passer's pressure (Situation.pressure) and whether he was pressured low (mode `low`). */
+  pressure: number; low: boolean;
+  /** A low-to-high point pass (test/measures.ts's), and whether the point man took it with the puck still in the zone. */
+  lowHigh: boolean; lowHighCompleted: boolean;
+};
+
 /**
- * Task 10: pressured low-to-high point passes (test/measures.ts's: from above the blue line to a defenceman at least
- * POINT_PASS_BEHIND m further out; the passer in mode `low` at the end of the tick before: pressured, below the dots, not
- * behind the net, no rush), with the valuation's completion chance for that pass at the decision (options.ts listOptions,
- * the pass option's `chance`, read on the state the decision is made from) and whether the point man took it with the
- * puck still in the zone (measures.ts pointPassesLowCompleted).
+ * Every pass of `setup`'s game (a `pass` event of kind pass) with the valuation's completion chance for it, read on the
+ * state the decision is made from (listOptions at the end of the tick before: the brain decides first), the passer's
+ * pressure, and whether the receiver had it next. A point pass (test/measures.ts: from above POINT_PASS_FROM_RX to a
+ * defenceman at least POINT_PASS_BEHIND m further out) from mode `low` is marked lowHigh, completed when the point man
+ * took it with the puck still in the zone (measures.ts pointPassesLowCompleted).
  */
-export function lowHighPassesOf(setup: GameSetup): { valued: number; completed: boolean }[] {
+export function passesOf(setup: GameSetup): PassRead[] {
   const defs = new Map<string, PlayerDef>([...setup.home.players, ...setup.away.players].map((p) => [p.id, p]));
   const g = createGame(setup);
-  const out: { valued: number; completed: boolean }[] = [];
+  const out: PassRead[] = [];
   const opts: Option[] = [];
   const chances = new Map<string, number>();
-  let open: { from: string; to: string; side: Side; tick: number; rec: { valued: number; completed: boolean }; inZone: boolean } | null = null;
+  let open: { from: string; to: string; side: Side; tick: number; rec: PassRead; inZone: boolean } | null = null;
   while (!g.done) {
     const st = g.state;
-    let from: string | null = null;
+    let from: string | null = null, pressure = 0, low = false;
     chances.clear();
     if (st.phase === 'live' && st.carrierId !== null) {
       const s = st.skaters.find((k) => k.id === st.carrierId);
       if (s !== undefined && s.onIce && s.downT === 0) {
         const sit = readSituation(st, s);
-        if (!sit.breakaway && !sit.oddMan && !sit.behindNet && sit.pressuredLow) {
-          from = s.id;
-          listOptions(st, defs.get(s.id)!, defs, opts);
-          for (const o of opts) if (o.kind === 'pass' && o.chance !== undefined) chances.set(o.toId, o.chance);
-        }
+        from = s.id; pressure = sit.pressure; low = !sit.breakaway && !sit.oddMan && !sit.behindNet && sit.pressuredLow;
+        listOptions(st, defs.get(s.id)!, defs, opts);
+        for (const o of opts) if (o.kind === 'pass' && o.chance !== undefined) chances.set(o.toId, o.chance);
       }
     }
     g.step();
     const events = g.drainEvents();
     for (const e of events) {
       if (e.type !== 'pass' || e.detail.kind !== 'pass' || e.playerId === null || e.otherId === null || e.playerId !== from) continue;
+      const valued = chances.get(e.otherId);
+      if (valued === undefined) continue;
       const f = st.skaters.find((k) => k.id === e.playerId)!, t = st.skaters.find((k) => k.id === e.otherId)!;
       const dir = st.attackDir[f.side], fromRx = f.pos.x * dir, toRx = t.pos.x * dir;
-      if (!(fromRx > POINT_PASS_FROM_RX && (t.slot === 'LD' || t.slot === 'RD') && toRx <= fromRx - POINT_PASS_BEHIND)) continue;
-      const valued = chances.get(t.id);
-      if (valued === undefined) continue;
-      const rec = { valued, completed: false };
+      const lowHigh = low && fromRx > POINT_PASS_FROM_RX && (t.slot === 'LD' || t.slot === 'RD') && toRx <= fromRx - POINT_PASS_BEHIND;
+      const rec: PassRead = { valued, completed: false, pressure, low, lowHigh, lowHighCompleted: false };
       out.push(rec);
       open = { from: f.id, to: t.id, side: f.side, tick: st.tick, rec, inZone: true };
     }
@@ -274,10 +284,16 @@ export function lowHighPassesOf(setup: GameSetup): { valued: number; completed: 
       if (st.puck.pos.x * st.attackDir[open.side] <= KEPT_IN_RX) open.inZone = false;
       if (st.phase !== 'live') open = null;
       else if (st.carrierId !== null && (st.tick > open.tick || st.carrierId !== open.from)) {
-        open.rec.completed = st.carrierId === open.to && open.inZone;
+        open.rec.completed = st.carrierId === open.to;
+        open.rec.lowHighCompleted = open.rec.completed && open.inZone;
         open = null;
       }
     }
   }
   return out;
+}
+
+/** Task 10: pressured low-to-high point passes (passesOf's lowHigh): the valuation's completion chance at the decision and whether the point man took it. */
+export function lowHighPassesOf(setup: GameSetup): { valued: number; completed: boolean }[] {
+  return passesOf(setup).filter((p) => p.lowHigh).map((p) => ({ valued: p.valued, completed: p.lowHighCompleted }));
 }

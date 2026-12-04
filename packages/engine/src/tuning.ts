@@ -389,13 +389,19 @@ export const TUNING = deepFreeze({
       // (task-13b-report.md, item 4); Task 14 refits them after it tunes.
       carry: { keep: 0.51, rush: 0.06 },
       passFailed: { keep: 0.32, rush: 0.26 },
-      held: { keep: 0.43, rush: 0.11 },
-      steered: { keep: 0.36, rush: 0.12 },
-      rebound: { keep: 0.19, rush: 0.08 },
-      blocked: { keep: 0.30, rush: 0.23 },
-      wide: { keep: 0.31, rush: 0.14 },
+      // Task 10 fix round 1: held, steered, rebound, blocked and wide refitted by scripts/fit-valuation.ts (seeds 1-128,
+      // after the per-option keep): held 0.375 / 0.210, steered 0.324 / 0.170, rebound 0.175 / 0.114, blocked 0.254 /
+      // 0.326, wide 0.265 / 0.171 (they were 0.43 / 0.11, 0.36 / 0.12, 0.19 / 0.08, 0.30 / 0.23, 0.31 / 0.14).
+      held: { keep: 0.37, rush: 0.21 },
+      steered: { keep: 0.32, rush: 0.17 },
+      rebound: { keep: 0.17, rush: 0.11 },
+      blocked: { keep: 0.25, rush: 0.33 },
+      wide: { keep: 0.27, rush: 0.17 },
     },
     stick: 0.034, shadowed: 0.5, turnoverCost: 0.6, hold: 0.003, holdCap: 10,
+    // (Task 10 fix round 1: scripts/fit-valuation.ts reads V.goal x 0.82 (0.13) on seeds 1-128, free shots, V.goal alone.
+    // Held for a ruling, not set: set, options.test's slot patience reads 0.41 against at least 0.6; see
+    // task-10-report.md, fix round 1.)
     goal: 0.158, habitShift: 0.03, offside: 0.03, icing: 0.05, raceBase: 0.35, racePerMetre: 0.06, raceMax: 0.85,
   },
 
@@ -403,8 +409,8 @@ export const TUNING = deepFreeze({
    * The weights inside the carrier's option values (options.ts), each a chance or a worth (Task 5; moved here in the
    * Task 5 review fixes). threat(rx, ly) = threat.base + threat.ice * r^2 + threat.shot * shot quality, with r = (rx + 30)
    * / 60 in [0, 1]. A spot within openAt.from (m) of an opponent is worth openAt.min of itself, rising to 1 over openAt.over
-   * (m) more. A pass works with chance pass.base - pass.perMetre per metre over pass.from - pressure * (pass.pressure -
-   * pass.pressurePerPoint * passing), times pass.settleMin rising to 1 over his first pass.settle (s) with the puck,
+   * (m) more. A pass works with chance pass.base - pass.perMetre per metre over pass.from (Task 10 fix round 1: the
+   * pressure term refitted away), times pass.settleMin rising to 1 over his first pass.settle (s) with the puck,
    * times pass.narrowFactor under pass.narrow (m) of lane, times pass.crowded + space / pass.crowdedPer with an opponent
    * within TUNING.lanes.space of the receiver, times pass.hand for how he must play it (Task 6: a backhand or a pass
    * behind him goes wider); a pass across the front adds V.goal * pass.across * his shot quality *
@@ -425,7 +431,7 @@ export const TUNING = deepFreeze({
     threat: { base: 0.005, ice: 0.035, shot: 0.181 },
     openAt: { min: 0.6, from: 1, over: 4 },
     pass: {
-      base: 0.97, perMetre: 0.006, from: 12, pressure: 0.3, pressurePerPoint: 0.002, settle: 1, settleMin: 0.9,
+      base: 0.97, perMetre: 0.006, from: 12, settle: 1, settleMin: 0.9,
       narrow: 0.5, narrowFactor: 0.2, crowded: 0.5, crowdedPer: 3, across: 0.6, acrossFull: 6,
       hand: { forehand: 1, backhand: 0.85, behind: 0.65 },
       /** A covered lane (passing.ts PassPlan.cover, 0 to 1) takes sqrt(cover) * (cover - coverPerPoint * passing) off the chance. */
@@ -441,6 +447,9 @@ export const TUNING = deepFreeze({
        * 0.40 to 0.55, 0.39 completed 0.59, 0.63 completed 0.73 to 0.81, 0.78 completed 0.85, 0.89 completed 0.87. The
        * chance used is fit.base + fit.slope * that product.
        */
+      // (Task 10 fix round 1: scripts/fit-valuation.ts reads base 0.404, slope 0.532 on seeds 1-128, every pass, after the
+      // pressure term was refitted away. Held for a ruling, not set: set, it fails hard-clear.test, shots.test and
+      // options.test's pressured-low shoot share; see task-10-report.md, fix round 1.)
       fit: { base: 0.2, slope: 0.78 },
     },
     /**

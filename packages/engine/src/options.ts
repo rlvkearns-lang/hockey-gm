@@ -685,7 +685,11 @@ export function listOptions(state: GameState, me: PlayerDef, defs: Map<string, P
     const pp = planPass(state, s, m, defs, planScratch);
     if (pp === null) continue;
     const pl = hyp(pp.aim.x - p.x, pp.aim.y - p.y);
-    let chance = O.pass.base - O.pass.perMetre * Math.max(0, pl - O.pass.from) - V.skill.pass * (100 - passSkill) - pressure * (O.pass.pressure - O.pass.pressurePerPoint * passSkill);
+    let chance = O.pass.base - O.pass.perMetre * Math.max(0, pl - O.pass.from) - V.skill.pass * (100 - passSkill);
+    // (Task 10 fix round 1: the flat pressure term, pressure * (0.3 - 0.002 * passing), is gone: refitted by
+    // scripts/fit-valuation.ts to nothing. Passes under full pressure completed 0.674 against 0.520 valued, 0.784 against
+    // 0.722 unpressured: it stood in for losing the puck before the release, which execution never plays, as the pass
+    // goes on the tick he decides it. His pressure still reaches the pass through the lane and the checker's stick.)
     // Settled on it, and the chance he handles it (passing.ts receiveChance, against the best there is).
     chance *= settled * (pp.chance / RECEIVE_BEST) * O.pass.hand[pp.hand];
     // A lane an opponent can get his stick into first (pp.cover) is riskier, the less so the better he passes.
