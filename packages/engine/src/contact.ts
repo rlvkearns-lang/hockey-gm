@@ -137,7 +137,7 @@ function amountsOf(
   out.wind = (Math.max(0, J * (land.front + land.back) - Math.max(C.windFrom, brush)) / C.windScale) * (1 - (a.strength + a.fortitude) / 400) + 0;
   if (carrier) {
     const hands = C.gripAt0 + (C.gripAt100 - C.gripAt0) * a.puckHandling / 100;
-    out.grip = (dv / C.gripRef) * (land.stickSide ? C.stickSide : 1) * (1 + Math.abs(out.turn) / C.spinRef) * hands * (C.gripBrushed ? kept : J > mates ? 1 - mates / J : 0) * shieldOf(sk, d, -dx, -dy) + 0;
+    out.grip = (dv / C.gripRef) * hands * (C.gripBrushed ? kept : J > mates ? 1 - mates / J : 0) * shieldOf(sk, d, -dx, -dy) + 0;
   } else out.grip = 0;
   return Math.abs(turn);
 }
@@ -231,12 +231,11 @@ function splitInto(r: RawContact, p: number, u: number, a: ContactAmounts, b: Co
 }
 
 /**
- * How the draw scales a carrier's grip lost (Task 6, controller ruling): exp(split * against), `against` = z(u) - z(p)
- * seen from his side (above 0: the draw went against him), held inside TUNING.contact.gripDraw. 1 at u = p.
+ * How the draw scales a carrier's grip lost (Task 6 rulings): exp(splitGrip * against), `against` = z(u) - z(p) seen from
+ * his side (above 0: the draw went against him). 1 at u = p; no clip (fix round 2).
  */
 export function gripScale(against: number): number {
-  const f = dexp(C.split * against);
-  return f < C.gripDraw.min ? C.gripDraw.min : f > C.gripDraw.max ? C.gripDraw.max : f;
+  return dexp(C.splitGrip * against);
 }
 
 function copyInto(from: ContactAmounts, to: ContactAmounts): void {
@@ -371,6 +370,22 @@ export function losePuck(ctx: ContactCtx, c: SkaterState, by: SkaterState, vel: 
   if (by.side === c.side) { state.strip = null; return; }
   state.strip = { by: by.id, from: c.id, tick: state.tick, held };
   ctx.out.push(gameEvent(state, { type: 'turnover', side: by.side, playerId: by.id, otherId: c.id, pos: { x: state.puck.pos.x, y: state.puck.pos.y }, detail: { how } }));
+}
+
+/**
+ * Task 6 fix round 2: between contacts the carrier regathers the puck. Once a live tick, his grip comes back toward 1 at
+ * 1 / T a second, T from TUNING.contact.regather.at0 (puckHandling 0) to at100 s; not on a tick he is touching anyone.
+ */
+export function regather(state: GameState, defs: Map<string, PlayerDef>): void {
+  const id = state.carrierId;
+  if (id === null) return;
+  const i = indexOf(state, id);
+  if (i < 0) return;
+  const body = state.bodies[i]!;
+  if (body.grip >= 1) return;
+  for (const c of state.contacts) if (c.lastTick === state.tick && (c.a === id || c.b === id)) return;
+  const R = C.regather, secs = R.at0 + (R.at100 - R.at0) * defs.get(id)!.attrs.puckHandling / 100;
+  body.grip = Math.min(1, body.grip + DT / secs);
 }
 
 function copyLanding(from: Landing, to: Landing): void { to.front = from.front; to.side = from.side; to.back = from.back; to.stickSide = from.stickSide; }

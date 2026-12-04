@@ -193,11 +193,14 @@ export const TUNING = deepFreeze({
     /** Wind lost: max(0, impulse * (front + back) - windFrom) / windScale * (1 - (strength + fortitude) / 400). */
     windFrom: 250, windScale: 900,
     /**
-     * Grip lost by a carrier: (velocity change / gripRef) * (stick side ? stickSide : 1) * (1 + |spin gained| / spinRef) * hands,
-     * hands from gripAt0 (puckHandling 0) to gripAt100, times his shield (below). Task 6 fix round 1: gripRef 3.5 -> 4.3 and
-     * spinRef 4 -> 20 (a knock that turns him costs his hold less than it did), with the shield and a checker seen.
+     * Grip lost by a carrier: (velocity change / gripRef) * hands * his shield (below), hands from gripAt0 (puckHandling 0)
+     * to gripAt100. Task 6 fix round 2: the boolean stick-side multiplier and the spin term (1 + |spin| / spinRef) are gone:
+     * both encoded "a knock on the shoulder, toward the blade", which the shield's continuous blade geometry now carries
+     * (they double counted it, and the stick-side flag flipped on the sign of a rounding residue head on). gripRef and
+     * splitGrip are fitted to contact.test.ts's puck tests (6 m/s square on 0.15 to 0.75 for either shot, the loss-v-speed
+     * curve, the hands gradient, far below and above), not to game totals.
      */
-    gripRef: 4.3, stickSide: 1.4, spinRef: 20, gripAt0: 1.3, gripAt100: 0.7,
+    gripRef: 2.9, gripAt0: 1.3, gripAt100: 0.7,
     /**
      * Brushes (fix rounds 1 and 2): a man's brace absorbs up to brush * brace (kg m/s) of impulse at no cost to his
      * balance, turn or grip (they take 1 - absorbed / impulse of their size), and his wind goes only beyond it. Two teammates
@@ -213,20 +216,27 @@ export const TUNING = deepFreeze({
     /** A puck stripped in contact and picked up first by the stripper within stripSeconds is watched as his takeaway. */
     stripSeconds: 1,
     /**
-     * Task 6 (controller ruling on Task 5's re-review): the carrier's grip lost is his physical grip loss times
-     * exp(split * (z(u) - z(p))) seen from his side (1 at u = p, under 1 when the draw favours him, over 1 when it goes
-     * against him), held inside [gripDraw.min, gripDraw.max]: a knock far below or far above what his grip can take is
-     * not flipped by the draw.
+     * Task 6 (controller rulings on Task 5's re-review and Task 6 fix round 2): the carrier's grip lost is his physical
+     * grip loss times exp(splitGrip * (z(u) - z(p))) seen from his side (1 at u = p, under 1 when the draw favours him,
+     * over 1 when it goes against him), with no clip: the chance of losing the puck rises smoothly with the knock.
+     * splitGrip is grip's own, smaller spread than `split`.
      */
-    gripDraw: { min: 0.5, max: 2 },
+    splitGrip: 0.5,
+    /**
+     * Task 6 fix round 2: between contacts a carrier regathers the puck: his grip comes back toward 1 at 1 / T a second,
+     * T from regather.at0 s (puckHandling 0) to at100 s (puckHandling 100) (contact.ts regather).
+     */
+    regather: { at0: 1.5, at100: 0.6 },
     /**
      * Task 6 fix round 1: his body shields the puck (contact.ts shieldOf). Grip lost is times shield.min + (1 - min) *
      * clamp01((c - edge) / (1 - edge)), c the cosine between the knock's direction and his blade's, edge from edgeAt0
      * (puck protection 0) to edgeAt100: the better he protects it, the wider the arc his body covers. gripBrushed: whether
      * his brace's brush (above) also spares his grip; false: only teammates giving way (mateClosing) spare it, and the
-     * shield is what protects the puck.
+     * shield is what protects the puck (a bump on the stick can knock the puck when the body absorbs it). Fix round 2:
+     * edgeAt0 0.3 -> 0, edgeAt100 0.6 -> 0.5, so that with the stick-side and spin terms gone a 9 m/s knock on his blade
+     * side still strips more often than the 6 m/s square-on bump (the brief's test).
      */
-    shield: { min: 0.05, edgeAt0: 0.3, edgeAt100: 0.6 },
+    shield: { min: 0.05, edgeAt0: 0, edgeAt100: 0.5 },
     gripBrushed: false,
   },
 

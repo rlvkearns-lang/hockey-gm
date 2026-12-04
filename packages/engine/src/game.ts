@@ -2,7 +2,7 @@ import { blockPickup as blockPickup_, recordTouch as recordTouch_, tryIntercept 
 import { bladePos as bladePos_ } from './blade';
 import { comesFromBehind as comesFromBehind_, receiveChance as receiveChance_, receiverContest as receiverContest_ } from './passing';
 import { BENCH_DOORS as BENCH_DOORS_, benchTick as benchTick_, finishChanges as finishChanges_, initialBench as initialBench_ } from './bench';
-import { pruneContacts, type ContactCtx } from './contact';
+import { pruneContacts, regather, type ContactCtx } from './contact';
 import { type EngagedPair, resolveBodies as resolveBodies_, resolveGoalies as resolveGoalies_, routeAroundDown, routeAroundGoalies as routeAroundGoalies_ } from './bodies';
 import { brainTick as brainTick_ } from './brain';
 import { resolveTactics } from './tactics';
@@ -668,6 +668,8 @@ function run(setup: GameSetup, state: GameState, rng: Rng, events: GameEvent[], 
     // whistle earlier in this tick (a contest's freeze) leaves the bodies to separate as at any stoppage: no contact.
     if (state.contacts.length > 0) pruneContacts(state);
     moveSkaters(skaters, state.phase === 'live' ? contactCtx : undefined);
+    // Between contacts the carrier regathers the puck (Task 6 fix round 2).
+    if (state.phase === 'live') regather(state, defs);
     goalieTick(state, defs, DT, events);
     settle(skaters);
 
