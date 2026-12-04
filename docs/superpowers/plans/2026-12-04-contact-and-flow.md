@@ -596,7 +596,7 @@ export function losePuck(ctx: ContactCtx, c: SkaterState, by: SkaterState, vel: 
   /** The last puck stripped in contact: if `by` is the next to carry it within TUNING.contact.stripSeconds it is watched as his takeaway (turnovers.ts). Cleared at any pickup and at a whistle. */
   strip: { by: string; from: string; tick: number; held: number } | null;
 ```
-  `resolveOnset` now applies the carrier's scaled `grip` amount to his body's `grip`; at `grip <= 0`, or when he falls, `losePuck` with the velocity above and the Contact's `puckLoose = true`. `game.ts` sets the new carrier's `grip = 1` at every pickup, and when the picker is `state.strip.by` within `stripSeconds` calls `watchTurnover(state, side, by, from, 'contact', { held })`. `turnoverWatch.how` and the `takeaway` event carry `'contact'`. No draw is added anywhere.
+  `resolveOnset` now applies the carrier's scaled `grip` amount to his body's `grip`; at `grip <= 0`, or when he falls, `losePuck` with the velocity above and the Contact's `puckLoose = true`. `game.ts` sets the new carrier's `grip = 1` at every pickup, and when the picker is `state.strip.by` within `stripSeconds` calls `watchTurnover(state, side, by, from, 'contact', { held })`. `turnoverWatch.how` and the `takeaway` event carry `'contact'`. No draw is added anywhere. `state.strip` is `null` in `initialState` and `stateWith`, cleared in `stopPlay`, and filled with `null` by `restoreGame` when a snapshot lacks it (as Task 3 does for the rest).
 
 - [ ] **Step 1: Write the failing tests**
 
