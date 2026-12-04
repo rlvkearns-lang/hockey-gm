@@ -7,6 +7,7 @@ import { initialGait, poseOf, type Pose } from './gait';
 import type { Playback } from './playback';
 import { createGameScene, PREROLL_SECONDS, seekScene, type GameScene } from './scene';
 import { sharedPlayback } from './test/game';
+import { drawnRightShot } from './rig';
 
 /**
  * Seeks show the pose each figure would have had if play had reached that moment (the pre-roll); engine cuts are
@@ -80,7 +81,7 @@ describe('seeking shows the moment as play would have', () => {
     const stand = poseOf(initialGait(), still, bodyDims(def.heightCm, def.weightKg));
     expect(moved(stand, f.pose!)).toBeGreaterThan(0.1);
     // The puck is drawn on his blade (the carry point of the pose drawn, in the world).
-    const cp = carryPoint(f.pose!), bz = def.shoots === 'R' ? -cp.z : cp.z, c = Math.cos(f.facing), s = Math.sin(f.facing);
+    const cp = carryPoint(f.pose!), bz = drawnRightShot(def.shoots) ? -cp.z : cp.z, c = Math.cos(f.facing), s = Math.sin(f.facing);
     const bx = f.position.x + cp.x * c - bz * s, bzw = f.position.z + cp.x * s + bz * c;
     const p = sc.puckWorld();
     expect(Math.hypot(p.x - bx, p.z - bzw)).toBeLessThan(0.02);

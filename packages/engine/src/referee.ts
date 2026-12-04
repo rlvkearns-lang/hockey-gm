@@ -1,17 +1,28 @@
-import { gameEvent } from './events';
-import { stopPlay } from './faceoff';
-import { FACEOFF_DOTS, RINK } from './rink';
-import { bodyRadius, movementOf } from './skating';
-import type { GameEvent, GameState, PlayerDef, Side, SkaterState } from './types';
+import { gameEvent as gameEvent_ } from './events';
+import { stopPlay as stopPlay_ } from './faceoff';
+import { FACEOFF_DOTS as FACEOFF_DOTS_, RINK as RINK_ } from './rink';
+import { bodyRadius as bodyRadius_, movementOf as movementOf_ } from './skating';
+import type { GameEvent, GameEventOf, GameState, PlayerDef, Side, SkaterState } from './types';
 import type { Vec2 } from './vec';
-import { findSkater, PUCK_RADIUS, SIDES } from './util';
+import { findSkater as findSkater_, PUCK_RADIUS as PUCK_RADIUS_, SIDES as SIDES_ } from './util';
+import { TUNING } from './tuning';
+// Local bindings of the imports used in hot paths (a call through an imported binding costs more under the test runner).
+const gameEvent = gameEvent_;
+const stopPlay = stopPlay_;
+const FACEOFF_DOTS = FACEOFF_DOTS_;
+const RINK = RINK_;
+const bodyRadius = bodyRadius_;
+const movementOf = movementOf_;
+const findSkater = findSkater_;
+const PUCK_RADIUS = PUCK_RADIUS_;
+const SIDES = SIDES_;
 
 const BLUE = RINK.blueLineX;
 const GOAL = RINK.goalLineX;
 /** Attack-relative x of the end-zone faceoff dots: the line the hybrid-icing race is to. */
 const DOT_LINE = Math.abs(FACEOFF_DOTS.end[0]!.x);
-/** A typical skater (every attribute 70, 85 kg), used when refereeTick is given no player definitions. */
-const TYPICAL = { radius: 0.38, topSpeed: 8.74, accel: 9.2 };
+/** A typical skater (every attribute 70, 85 kg), used when refereeTick is given no player definitions (Task 13b: real speeds). */
+const TYPICAL = { radius: 0.38, topSpeed: TUNING.skating.topSpeed.base + 70 * TUNING.skating.topSpeed.perPoint, accel: TUNING.skating.accel.base + 70 * TUNING.skating.accel.perPoint };
 
 type Racer = { topSpeed: number; accel: number };
 
@@ -52,7 +63,8 @@ function timeToLine(s: SkaterState, line: number, dir: 1 | -1, m: Racer): number
  *   wholly in it.
  * - Hybrid icing: a puck released from a team's own half (`state.icingWatch`) that fully crosses the far goal line
  *   untouched (a puck on net stops on the line instead) is icing when a defending skater, not the goalie, would reach
- *   the end-zone dot line no later than any of that team's skaters; otherwise it is waved off. Faceoff at the
+ *   the end-zone dot line no later than any of that team's skaters (men heading off for a change race for nobody);
+ *   otherwise it is waved off. Faceoff at the
  *   offending team's end dot nearest the release, and that team may not change (`state.noChange`). With a delayed
  *   offside against the same team still on, the offside is called instead (it happened first).
  *
@@ -114,7 +126,8 @@ function hybridIcing(state: GameState, side: Side, dir: 1 | -1, fromY: number, d
   let defT = Infinity, attT = Infinity;
   let defender: string | null = null;
   for (const s of state.skaters) {
-    if (!s.onIce || s.downT > 0) continue;
+    // (Task 13b: a man heading off for a change is in no race.)
+    if (!s.onIce || s.downT > 0 || s.leaving) continue;
     const t = timeToLine(s, DOT_LINE, dir, racer(s));
     if (s.side === side) attT = Math.min(attT, t);
     else if (t < defT) { defT = t; defender = s.id; }
@@ -142,4 +155,43 @@ function hybridIcing(state: GameState, side: Side, dir: 1 | -1, fromY: number, d
 function call(state: GameState, type: 'offside' | 'icing', side: Side, playerId: string | null, otherId: string | null, spot: Vec2): GameEvent {
   const fields = { side, playerId, otherId, pos: state.puck.pos, detail: { spot: { x: spot.x, y: spot.y } } };
   return type === 'offside' ? gameEvent(state, { type: 'offside', ...fields }) : gameEvent(state, { type: 'icing', ...fields });
+}
+
+/** The dot of `dots` nearest to `p`. */
+function nearestDot(dots: Vec2[], p: Vec2): Vec2 {
+  let best = dots[0]!, bestD = Infinity;
+  for (const d of dots) {
+    const dd = (d.x - p.x) * (d.x - p.x) + (d.y - p.y) * (d.y - p.y);
+    if (dd < bestD) { bestD = dd; best = d; }
+  }
+  return best;
+}
+
+/**
+ * The puck went out of play (puck.ts `outOfPlay`, `where` it went): play stops for a faceoff where the rules put it.
+ * Where it was last played: where it was when last touched (state.lastPlayedAt: a release, a deflection, a save; Task
+ * 13b), or else where its last toucher (a skater or a goalie) is. Put out by an attacker from the zone he
+ * attacks: the neutral-zone dot outside that blue line on the side it was played. Otherwise the dot nearest where it was
+ * last played: in an end zone that zone's dot, in the neutral zone a neutral-zone dot (never the centre dot). (A
+ * defender putting it over the glass from his own zone is a delay-of-game penalty in the rules: Part B.)
+ */
+export function puckOutOfPlay(state: GameState, where: 'glass' | 'netting' | 'bench'): GameEventOf<'outOfPlay'> {
+  const t = state.lastTouch;
+  let at: Vec2 = state.puck.pos;
+  if (state.lastPlayedAt !== null) at = state.lastPlayedAt;
+  else if (t !== null) {
+    const s = findSkater(state, t.id);
+    if (s) at = s.pos;
+    else for (const side of SIDES) if (state.goalies[side].id === t.id) at = state.goalies[side].pos;
+  }
+  let spot: Vec2;
+  const zoneEnd = at.x > BLUE ? 1 : at.x < -BLUE ? -1 : 0;
+  if (t !== null && zoneEnd !== 0 && zoneEnd === state.attackDir[t.side]) spot = dotNear(FACEOFF_DOTS.neutral, zoneEnd, at.y);
+  else if (zoneEnd !== 0) spot = dotNear(FACEOFF_DOTS.end, zoneEnd, at.y);
+  else spot = nearestDot(FACEOFF_DOTS.neutral, at);
+  const e = gameEvent(state, {
+    type: 'outOfPlay', side: t?.side ?? null, playerId: t?.id ?? null, otherId: null, pos: state.puck.pos, detail: { spot: { x: spot.x, y: spot.y }, where },
+  });
+  stopPlay(state, spot);
+  return e;
 }

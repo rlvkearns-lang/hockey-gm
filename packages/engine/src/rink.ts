@@ -22,6 +22,21 @@ export const FACEOFF_DOTS: { centre: Vec2; neutral: Vec2[]; end: Vec2[] } = {
   ],
 };
 
+/**
+ * What stands round the ice (m), for a puck lifted out of play (Task 13): boards `boards` high; glass `sideGlass` above
+ * them along the sides and `endGlass` behind the goal lines (netting above that); in front of the players' benches
+ * (on the -y side, |x| from `bench.fromX` to `bench.toX`, round the doors at x = 7 and -7) nothing above the boards.
+ */
+export const GLASS = { boards: 1.07, sideGlass: 1.52, endGlass: 2.44, bench: { fromX: 3.4, toX: 10.6 } } as const;
+
+/** Where a lifted puck meets the boards at `p`: the height (m) above which it leaves play, and what it goes over. */
+export function glassAt(p: Vec2): { top: number; where: 'glass' | 'netting' | 'bench' } {
+  const ax = Math.abs(p.x);
+  if (ax > RINK.goalLineX) return { top: GLASS.boards + GLASS.endGlass, where: 'netting' };
+  if (p.y < 0 && ax >= GLASS.bench.fromX && ax <= GLASS.bench.toX) return { top: GLASS.boards, where: 'bench' };
+  return { top: GLASS.boards + GLASS.sideGlass, where: 'glass' };
+}
+
 export type Zone = 'D' | 'N' | 'O';
 
 /** Zone of an x position for a team attacking toward attackDir (blue lines divide the zones). */
@@ -72,6 +87,12 @@ export function resolveBoards(pos: Vec2, vel: Vec2, radius: number, restitution:
 }
 
 const NET_BACK = RINK.goalLineX + RINK.netDepth;
+
+/** Whether `q` is inside a net frame grown by `r` (m): behind the goal line, short of the back of the net, between the posts. */
+export function inNetFrame(q: Vec2, r: number): boolean {
+  const x = q.x * (q.x >= 0 ? 1 : -1);
+  return x > RINK.goalLineX - r && x < RINK.goalLineX + RINK.netDepth + r && Math.abs(q.y) < RINK.netHalfWidth + r;
+}
 
 /**
  * Keep a circular body out of both net frames (the box from the goal line to the back of the net, between the posts),
@@ -129,6 +150,42 @@ export function clipToNets(from: Vec2, to: Vec2, margin: number): void {
   }
 }
 
+const routeScratch: Vec2 = { x: 0, y: 0 };
+/** True when the segment from `from` to `to` meets no net frame grown by `margin`. */
+function clearOfNets(from: Vec2, x: number, y: number, margin: number): boolean {
+  routeScratch.x = x;
+  routeScratch.y = y;
+  clipToNets(from, routeScratch, margin);
+  return routeScratch.x === x && routeScratch.y === y;
+}
+
+/**
+ * Where to skate on the way from `from` to `to` so as to go round a net frame rather than into it: `to` itself when
+ * the straight line clears both frames (grown by `margin`), else a corner of the frame in the way on `from`'s side of
+ * it (`margin` + `round` out from the frame): the corner at the end his target lies beyond if it can be reached in a straight line, else
+ * the other one. Writes `out` and returns it.
+ */
+export function routeAroundNets(from: Vec2, to: Vec2, margin: number, round: number, out: Vec2): Vec2 {
+  out.x = to.x;
+  out.y = to.y;
+  // Neither end near a goal line: the segment cannot meet a frame.
+  const inner = RINK.goalLineX - margin;
+  if ((from.x < inner && from.x > -inner && to.x < inner && to.x > -inner) || clearOfNets(from, to.x, to.y, margin)) return out;
+  const end = from.x >= 0 ? 1 : -1;
+  const side = from.y >= 0 ? 1 : -1;
+  const m = margin + round;
+  const y = side * (RINK.netHalfWidth + m);
+  const front = end * (RINK.goalLineX - m), back = end * (NET_BACK + m);
+  // Task 14: the far end is the one his target lies beyond (it was read off where he stands: a man beside the frame
+  // heading across the front was sent to the back corner, and from behind the goal line to the front one again: he
+  // went back and forth beside the post for a whole faceoff setup).
+  const toFront = to.x * end < RINK.goalLineX + RINK.netDepth / 2;
+  const far = toFront ? front : back, near = toFront ? back : front;
+  out.x = clearOfNets(from, far, y, margin) ? far : near;
+  out.y = y;
+  return out;
+}
+
 /** Distance (m) from a point inside the rink to the boards (to the corner arc in the corners). */
 export function distToBoards(p: Vec2): number {
   const R = RINK.cornerRadius;
@@ -151,5 +208,28 @@ export function boardsNormal(p: Vec2, out: Vec2): Vec2 {
     out.y = (sy * dy) / d;
   } else if (RINK.halfLength - ax < RINK.halfWidth - ay) { out.x = sx; out.y = 0; }
   else { out.x = 0; out.y = sy; }
+  return out;
+}
+
+const supportScratch: Vec2 = { x: 0, y: 0 };
+/**
+ * Where a board battle's supporting player stands (Task 9): `off` m from the battle's `spot` toward the centre of the net
+ * his side defends (at x = `ownNetX`), at least `minBoards` m off the boards, and clear of that net's frame. Writes `out`.
+ */
+export function supportSpot(spot: Vec2, ownNetX: number, off: number, minBoards: number, out: Vec2): Vec2 {
+  const dx = ownNetX - spot.x, dy = -spot.y, d = hypot2(dx, dy) || 1;
+  out.x = spot.x + (dx / d) * off;
+  out.y = spot.y + (dy / d) * off;
+  const b = distToBoards(out);
+  if (b < minBoards) {
+    const n = boardsNormal(out, supportScratch);
+    out.x -= n.x * (minBoards - b);
+    out.y -= n.y * (minBoards - b);
+  }
+  // Not in or against the net frame (a battle behind his own net): beside it, on the battle's side.
+  const ax = Math.abs(out.x), clear = 0.6;
+  if (ax > RINK.goalLineX - clear && ax < RINK.goalLineX + RINK.netDepth + clear && Math.abs(out.y) < RINK.netHalfWidth + clear) {
+    out.y = (spot.y >= 0 ? 1 : -1) * (RINK.netHalfWidth + clear);
+  }
   return out;
 }

@@ -5,16 +5,18 @@ import { stickhandle } from './carry';
 import { gaitRaw, initialGait, stepGait, type GaitState, type Motion } from './gait';
 import { fitGoalie, goalieMotion, goalieRaw, initialGoalieGait, mixGoalieRaw, stepGoalie, type GoalieFigurePose, type GoalieGait } from './goalie-pose';
 import { BATTLE_OVERLAYS } from './overlays/battles';
+import { engageOverlay } from './overlays/engage';
+import { tipOverlay } from './overlays/tip';
 import { CONTACT_OVERLAYS, contactBodyPass } from './overlays/contact';
 import { faceoffCrouch } from './overlays/faceoff';
 import { faceoffLineup, faceoffStickHold } from './overlays/faceoff-lineup';
-import { GOALIE_CATCHES, goalieReach, goalieTrack } from './overlays/goalie';
+import { goalieReach, goalieTrack } from './overlays/goalie';
 import { beatenGoalie, blockOverlay, celebrateOverlay } from './overlays/reactions';
 import { STICK_OVERLAYS } from './overlays/stick';
 import { fitBody, mixRaw, type SkaterPose } from './pose-mix';
 
 export * from './anim-context';
-export { GOALIE_CATCHES, goalieHeldPuck, SAVE_HOLD_REACH } from './overlays/goalie';
+export { goalieHeldPuck, SAVE_HOLD_REACH } from './overlays/goalie';
 
 /**
  * The animator (pure: no three.js, no DOM): turns each figure's engine sample, the frame's context and the event
@@ -34,7 +36,7 @@ export { GOALIE_CATCHES, goalieHeldPuck, SAVE_HOLD_REACH } from './overlays/goal
  */
 
 /** The registered overlays, in the order they are applied (later ones see the earlier ones' result). */
-export const OVERLAYS: readonly Overlay[] = [faceoffCrouch as Overlay, faceoffLineup as Overlay, ...STICK_OVERLAYS, faceoffStickHold, blockOverlay as Overlay, celebrateOverlay as Overlay, ...CONTACT_OVERLAYS, ...BATTLE_OVERLAYS];
+export const OVERLAYS: readonly Overlay[] = [faceoffCrouch as Overlay, faceoffLineup as Overlay, ...STICK_OVERLAYS, faceoffStickHold, blockOverlay as Overlay, celebrateOverlay as Overlay, ...CONTACT_OVERLAYS, engageOverlay as Overlay, tipOverlay, ...BATTLE_OVERLAYS];
 
 export function initialSkaterAnim(): SkaterAnim {
   return { gait: initialGait(), fresh: true, carrying: false, slots: {} };
@@ -47,6 +49,14 @@ const wrapAngle = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** The turn rate a sample reports for two engine facings one tick apart. */
 export const turnRateOf = (from: number, to: number): number => wrapAngle(to - from) / DT;
+
+/** How hard the engine has him skating (his plan's effort), if the frame's state has his plan. */
+export function effortOf(id: string, ctx: AnimContext): Motion['effort'] {
+  const st = ctx.state, plans = st.plans;
+  if (!plans) return undefined;
+  for (let i = 0; i < st.skaters.length; i++) if (st.skaters[i]!.id === id) return plans[i]?.effort;
+  return undefined;
+}
 
 /**
  * A gait started afresh on the motion he has now, in the style that motion shows at once: no blend in from the
@@ -67,6 +77,7 @@ export function stepSkater(anim: SkaterAnim, sample: SkaterSample, ctx: AnimCont
   if (!sample.onIce) return refreshSkater(anim);
   const h = Number.isFinite(dt) && dt > 0 ? dt : 0;
   const m = motionOfSample(sample);
+  m.effort = effortOf(sample.id, ctx);
   const fresh = anim.fresh;
   let gait: GaitState;
   if (fresh) {
@@ -147,6 +158,8 @@ export function stepGoalieAnim(anim: GoalieAnim, sample: GoalieSample, ctx: Anim
   const sx = save ? save.pos.x : ctx.puck.engine.x, sz = save ? save.pos.y : ctx.puck.engine.z;
   const toRight = (sx - sample.pos.x) * -Math.sin(sample.facing) + (sz - sample.pos.y) * Math.cos(sample.facing);
   input.side = toRight >= 0 ? 1 : -1;
+  // (The engine changes his pose at a tick: the frame that first shows it is this far past that tick.)
+  input.since = ctx.alpha * DT;
   const h = Number.isFinite(dt) && dt > 0 ? dt : 0;
   const fresh = anim.fresh;
   let gait: GoalieGait;
@@ -165,15 +178,15 @@ export function stepGoalieAnim(anim: GoalieAnim, sample: GoalieSample, ctx: Anim
 }
 
 /**
- * A goalie's pose: the gait's raw pose, each goalie overlay mixed in by its weight, solved once, for the hand
- * GOALIE_CATCHES (overlays/goalie.ts: the engine's glove side is drawn on the figure's right).
+ * A goalie's pose: the gait's raw pose, each goalie overlay mixed in by its weight, solved once, for the hand his
+ * figure catches with (GoalieSample.catches).
  */
 export function poseGoalie(anim: GoalieAnim, sample: GoalieSample, ctx: AnimContext, dims: BodyDims, overlays: readonly GoalieOverlay[] = GOALIE_OVERLAYS): GoalieFigurePose {
-  let raw = goalieRaw(anim.gait, dims, GOALIE_CATCHES);
+  let raw = goalieRaw(anim.gait, dims, sample.catches);
   for (const ov of overlays) {
     const w = ov.weight(anim, sample, ctx);
     if (!(w > 0)) continue;
     raw = mixGoalieRaw(raw, ov.apply(raw, anim, sample, ctx, dims), Math.min(1, w));
   }
-  return fitGoalie(raw, dims, GOALIE_CATCHES);
+  return fitGoalie(raw, dims, sample.catches);
 }

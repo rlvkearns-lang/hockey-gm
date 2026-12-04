@@ -41,4 +41,37 @@ describe('roster-gen', () => {
   it('overall shifts the whole team', () => {
     expect(teamMean(generateTeam(1, 'A', 'A', 85))).toBeGreaterThan(teamMean(generateTeam(1, 'A', 'A', 55)) + 20);
   });
+  it('goalies catch left 88% of the time (a stream of their own: every other roster value is as it was, see task-6-report.md)', () => {
+    let left = 0, n = 0;
+    for (let seed = 1; seed <= 400; seed++) {
+      for (const p of generateTeam(seed, 'T', 'T').players) {
+        if (p.position !== 'G') { expect(p.catches).toBeUndefined(); continue; }
+        n++; if (p.catches === 'L') left++; else expect(p.catches).toBe('R');
+      }
+    }
+    expect(left / n).toBeGreaterThan(0.84); expect(left / n).toBeLessThan(0.92);
+  });
+});
+
+describe('roster-gen styles and badges (Task 12)', () => {
+  it('every player gets the badges his ratings earn and his style\'s block habit; goalies only goalie badges', async () => {
+    const { earnedBadges } = await import('../src/badges');
+    for (const seed of [1, 2, 3]) {
+      for (const p of generateTeam(seed, 'T', 'T').players) {
+        expect(p.badges).toEqual(earnedBadges(p));
+        if (p.position === 'G') { expect(p.tendencies.block).toBeUndefined(); continue; }
+        expect(p.tendencies.block).toBeGreaterThan(0); expect(p.tendencies.block).toBeLessThanOrEqual(1);
+      }
+    }
+  });
+});
+
+describe('roster-gen tactics (Task 11)', () => {
+  it('each team gets the tactics that suit its roster, with the usual shift lengths', async () => {
+    const { naturalTactics } = await import('../src/tactics');
+    for (const seed of [1, 2, 3, 4]) {
+      const t = generateTeam(seed, 'T', 'T');
+      expect(t.tactics).toEqual({ ...naturalTactics(t.players, t.lines), shiftSeconds: { forwards: 45, defence: 55 } });
+    }
+  });
 });

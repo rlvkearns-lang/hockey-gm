@@ -15,18 +15,44 @@ export type Tendencies = {
   forecheck: number;
   netFront: number;
   joinRush: number;
+  /** Getting in front of shots (Task 12, styles.ts). Default 0.5. */
+  block?: number;
 };
+
+/** A forward's style (Task 12, styles.ts). */
+export type ForwardStyle = 'Sniper' | 'Playmaker' | 'Power Forward' | 'Two-Way Forward' | 'Shutdown Forward' | 'Speedster' | 'Grinder' | 'Enforcer';
+/** A defenceman's style. */
+export type DefenceStyle = 'Offensive Defenceman' | 'Defensive Defenceman' | 'Two-Way Defenceman';
+/** How a skater plays: his primary style, and an optional secondary one of the same group (styles.ts). */
+export type Style = ForwardStyle | DefenceStyle;
+/**
+ * A trait a player has earned by being clearly good at one thing (Task 12, badges.ts): each has one small effect in play.
+ * Rebound Control and Glove Hand are goalies' badges.
+ */
+export type Badge =
+  | 'Heavy Slapshot' | 'One-Timer' | 'Quick Release' | 'Net-Front Finisher' | 'Burner' | 'Elusive' | 'Tireless'
+  | "Playmaker's Vision" | 'Stickhandler' | 'Breakout Passer' | 'Shot Blocker' | 'Stick Checker' | 'Big Hitter' | 'Shutdown'
+  | 'Board Battler' | 'Net-Front Presence' | 'Faceoff Specialist' | 'Rebound Control' | 'Glove Hand';
 
 export type PlayerDef = {
   id: string;
   name: string;
   number: number;
   position: Position;
+  /** The side his stick blade is on: 'L' his left (facing + PI/2). */
   shoots: 'L' | 'R';
+  /** A goalie's catching hand (his glove), 'L' when absent. Ignored for skaters. */
+  catches?: 'L' | 'R';
   heightCm: number;
   weightKg: number;
+  /** A PLAYER_TYPES key (for a generated player, his primary style's: styles.ts STYLES[..].typeKey). */
   type: string;
+  /** Kept for old setups; null for generated players (badges replace it). */
   subType: string | null;
+  /** His style, when set by hand (the override); when absent it is worked out from his attributes and habits (styles.ts styleOf). */
+  style?: { primary: Style; secondary: Style | null };
+  /** Badges he has earned (badges.ts). Default none. */
+  badges?: Badge[];
   attrs: SkaterAttrs;
   goalie: GoalieAttrs | null;
   tendencies: Tendencies;
@@ -49,9 +75,23 @@ export type Lines = {
   goalie: string;
 };
 
+/**
+ * A team's tactics (Task 11, tactics.ts). They shade the carrier's option values and the jobs; they never decide a play.
+ * The four optional fields default as noted (tactics.ts resolveTactics); with the defaults the carrier values his options
+ * as before tactics existed, but three job rules are new for every team (pinching, collapse holding the front of the
+ * net, the post held for the whole wait: TUNING.tactics). Per team only for now: per line and per game situation is a later step.
+ */
 export type Tactics = {
   forecheck: 'passive' | 'balanced' | 'aggressive';
   shiftSeconds: { forwards: number; defence: number };
+  /** How the team gets into the offensive zone. Default 'mixed'. */
+  zoneEntry?: 'carry' | 'dump' | 'mixed';
+  /** What it does once there: cycle low, shoot from the point, or attack off the rush. Default 'cycle'. */
+  offence?: 'cycle' | 'pointShots' | 'rush';
+  /** In its own zone: collapse to the net or pressure the puck. Default 'collapse'. */
+  defence?: 'collapse' | 'pressure';
+  /** How readily its point men go down the wall for a loose or contested puck. Default 'sometimes'. */
+  pinch?: 'often' | 'sometimes' | 'rarely';
 };
 
 export type TeamDef = {
@@ -72,6 +112,72 @@ export type GameSetup = {
 
 /** See SkaterState.mode. */
 export type SkatingMode = 'forward' | 'backward' | 'crossover';
+/** How a skater slows when he is going faster than he wants: glide on (`coast`), light braking (`ease`) or a hard stop (`stop`). */
+export type SlowMode = 'coast' | 'ease' | 'stop';
+
+/** Every job a skater can hold. No two skaters of a team hold the same one, except the utility jobs change, lineUp, tagUp, contest, down. */
+export type Job =
+  | 'carrier'
+  | 'lowSupport' | 'netFront' | 'highForward' | 'pointStrong' | 'pointWeak' | 'office'          // with the puck, offensive zone
+  | 'driveWide' | 'driveMiddle' | 'trailer' | 'dJoin' | 'dHold' | 'dHoldWeak'                    // with the puck, rush
+  | 'outlet' | 'centreLow' | 'stretch' | 'dPartner'                                              // with the puck, breakout
+  | 'f1' | 'f2' | 'f3' | 'dLineStrong' | 'dLineWeak'                                             // without it, their zone
+  | 'backcheckA' | 'backcheckB' | 'dGapStrong' | 'dGapWeak'                                      // without it, neutral zone
+  | 'dCorner' | 'dNet' | 'dzCentre' | 'wingStrong' | 'wingWeak'                                  // without it, own zone
+  | 'chase' | 'receive' | 'battleSupport'                                                        // the puck is loose or on its way
+  | 'change' | 'lineUp' | 'tagUp' | 'contest' | 'down';                                          // utility
+/** How hard he skates: the share of his top speed he wants (TUNING.effort). */
+export type Effort = 'glide' | 'skate' | 'sprint';
+/**
+ * Why a target was last issued. `review` is the routine one (minimum hold passed and the spot moved enough); the rest
+ * are triggers. `newJob`: team play gave him another job (a job changes inside the hold only on another trigger, or
+ * when the job he holds is gone from his team's list).
+ */
+export type ReplanReason = 'start' | 'possession' | 'passToMe' | 'loosePuckMine' | 'phase' | 'whistle' | 'contestEnd' | 'gotUp' | 'steppedOn' | 'offside' | 'newJob' | 'review';
+/** What a skater has committed to (commit.ts). `state.plans[i]` belongs to `state.skaters[i]`. */
+export type SkaterPlan = {
+  job: Job; jobTick: number;
+  /** When his target was last issued and why; the side that had possession then. */
+  targetTick: number; reason: ReplanReason; possession: Side | null;
+  /** `spot`: a held place on the ice; `puck` / `man`: he tracks it every tick (`markId` for a man). */
+  follow: 'spot' | 'puck' | 'man'; markId: string | null;
+  /** How hard he skates, how he slows when going faster than that, and whether he skates through his target. */
+  effort: Effort; slow: SlowMode; through: boolean;
+};
+/** Where a carrier carries the puck (options.ts): at the net, wide down the boards, through the middle, to the office behind the net, round the net on a wraparound, or holding behind it. */
+export type CarryLane = 'net' | 'wide' | 'middle' | 'office' | 'wrap' | 'hold';
+/** What the carrier has committed to (the brain looks for a decision point every BRAIN_INTERVAL_TICKS; the committed option gets TUNING.value.stick). */
+export type CarrierPlan = {
+  id: string; kind: 'carry' | 'pass' | 'shoot' | 'dump' | 'protect' | 'rim' | 'clear' | 'hardClear'; lane: CarryLane | null; toId: string | null; to: Vec2 | null; tick: number;
+  /** Drawn when he gets the puck: keys the part of his error in judging each option that stays with him while he has it (builder's addition). */
+  seed?: number;
+  /**
+   * The situation he chose in (brain.ts: 'break', 'odd', 'behind', 'low' or 'normal', then the zone, e.g. 'normal:O'):
+   * a change of it is a decision point (Task 7, Task 6 review; Task 8 fix round 2).
+   */
+  read?: string;
+  /** Task 8 fix round 2: he holds this plan until this tick unless an event makes a decision point (brain.ts). */
+  until?: number;
+  /** No longer written (Task 13b: dead since pressure got its own trigger, Task 8b review Minor 2); kept so old snapshots still type. */
+  pressed?: boolean;
+  /**
+   * Task 8b: what made his last decision (brain.ts): 'gain' (he got the puck), 'read' (his situation changed), 'hold'
+   * (his plan's minimum hold ran out), 'pressure' (a checker arrived), 'arrive' (his carry's target reached) or 'better'
+   * (an option clearly better than his plan, or his plan gone from his list).
+   */
+  why?: 'gain' | 'read' | 'hold' | 'pressure' | 'arrive' | 'better';
+  /**
+   * Task 8b: the checker on him (an opponent who came within TUNING.brain.decide.pressIn m and has not gone beyond
+   * pressOut m since), or null. Pressure arriving is a decision point once: not again while this man stays on him, and
+   * not before tick `pressUntil` (the trigger's cooldown).
+   */
+  checker?: string | null;
+  pressUntil?: number;
+  /** Close-out: the last TUNING.brain.decide.betterEvery window (counted from `tick`) in which he weighed his plan against the rest inside its hold. */
+  looked?: number;
+};
+/** A team's committed phase (commit.ts): it follows the raw phase only once that has differed for TUNING.commit.phaseDelay (`pending` since `pendingTick`). */
+export type TeamPhaseState = { phase: TeamPhase; sinceTick: number; pending: TeamPhase | null; pendingTick: number };
 
 export type SkaterState = {
   id: string;
@@ -91,7 +197,7 @@ export type SkaterState = {
    * his body to faceTarget; he squares up once his travel is more than 65 degrees off it and stops below 45.
    */
   mode: SkatingMode;
-  /** 0..1 fraction of top speed he may use this tick. */
+  /** 0..1 share of his top speed he wants now (his effort; see commit.ts speedFor), not a cap by job. */
   speedCap: number;
   energy: number;
   onIce: boolean;
@@ -112,17 +218,56 @@ export type GoaliePose = 'stance' | 'butterfly' | 'glove' | 'blocker' | 'pad' | 
 /** `vel` is his movement this tick (m/s); `pose` shows a save (or a cover) for `poseT` more seconds, then `stance`. */
 export type GoalieState = { id: string; pos: Vec2; vel: Vec2; facing: number; pose: GoaliePose; poseT: number };
 
+/**
+ * How a shot is taken (actions.ts executeShot): a wrist shot, a slapshot (from 11 m or more with time), a one-timer (off
+ * a pass flagged oneTimer, at once), a backhand (the net on his backhand side), a wraparound (from the wrap at a post).
+ */
+export type ShotType = 'wrist' | 'slap' | 'oneTimer' | 'backhand' | 'wraparound';
+
+/** What a save does with the puck (rebounds.ts): the goalie holds it, steers it to a corner, or leaves a rebound in front. */
+export type SaveKind = 'held' | 'steered' | 'rebound';
+/** Where the puck met the goalie: `side` metres from his centre toward his left (negative: his right), `height` metres above the ice. */
+export type Crossing = { side: number; height: number };
+
 /** A shot on its way, from its release until the puck reaches the net, misses, hits a post or is blocked. */
 export type ShotInFlight = {
   shooterId: string;
   side: Side;
-  /** Where it was released, and how far that was from the net centre (m). */
+  /** Where it was released (after a tip: where it was tipped), and how far that was from the net centre (m). */
   from: Vec2;
   fromDist: number;
+  /** The tick of the shooter's release (a tip keeps it). */
   tick: number;
   /** Defenders who have already had their one chance to block it. */
   blockTried: string[];
+  shotType: ShotType;
+  /** The attacker who tipped it in front (tips.ts; it is then his shot), or null. */
+  tippedBy: string | null;
+  /** Attackers who have already had their one chance to tip it. */
+  tipTried: string[];
+  /** Released within TUNING.rebound.windowSeconds of a save on that net (state.lastSave still set). */
+  rebound: boolean;
+  /** The goalie was screened when it reached him (set when he faces it). Task 14: his sight of it was blocked for half its flight or more (TUNING.goalie.screen.flag) by a skater of either team. */
+  screened: boolean;
+  /**
+   * Task 13b: his sight of it on its way: the ticks he watched it and the ticks a skater's body (of either team since
+   * Task 14: his own defenders screen him too; not the shooter or the tipper) was in his sight line to it (shots.ts
+   * watchSight). Absent on a shot built without it (counted as unseen-blocked 0).
+   */
+  sight?: { ticks: number; blocked: number };
+  /** The goalie has faced it at his plane and it beat him: it goes on into the net (goalie.ts faceShot). */
+  faced: boolean;
+  /** Where it met him, once faced (for its `goal` event). */
+  cross?: Crossing;
+  /**
+   * It beat him at his plane on its way to within a post's or the bar's reach (no `shot` yet): in, its `shot` and `goal`
+   * come at the line; off the post, it is a `post`.
+   */
+  beat?: boolean;
 };
+
+/** How hard a landed hit was (Task 9): a bump (a nudge), a stagger (he keeps his feet and loses a step) or a knockdown. */
+export type HitDegree = 'bump' | 'stagger' | 'knockdown';
 
 /** The kinds of staged contest (contests/*.ts). */
 export type ContestKind = 'hit' | 'pokeCheck' | 'boardBattle' | 'netFront' | 'looseRace';
@@ -166,7 +311,7 @@ export type ContestRoles = {
 /** Each kind's own working values. */
 export type ContestData = {
   /** `p`: the hitter's chance once contact is made; `recover`: how long he regathers; `result` once decided. */
-  hit: { p: number; recover: number; result: 'pending' | 'landed' | 'absorbed' | 'bounced' | 'missed' };
+  hit: { p: number; recover: number; result: 'pending' | 'landed' | 'absorbed' | 'bounced' | 'missed'; /** How hard a landed hit was; null until then, or otherwise. */ degree: HitDegree | null };
   pokeCheck: { outcome: 'undecided' | 'take' | 'loose' | 'kept' | 'beaten' };
   boardBattle: {
     /** The puck is in their feet at `spot` (sliding there for `slide` more ticks): nobody may pick it up. */
@@ -183,8 +328,16 @@ export type ContestData = {
     digRounds: number;
     /** The winner comes away with it clean (else it squirts loose). */
     clean: boolean;
+    /**
+     * Final-review fix 1: the battle is away from the boards (a carrier shielding the puck in open ice, battled by an
+     * opponent in contact with or engaged with him). No wall: no `pin` stage (`arrive` goes straight to `dig`; nobody is
+     * pinned), the last dig round's winner takes it when neither wins two in a row (no `trapped` whistle), and a winner
+     * comes away from the loser rather than off the boards. Absent or false: an ordinary battle along the boards.
+     */
+    openIce?: boolean;
   };
-  netFront: { rounds: number; outX: number; outY: number };
+  /** `inside` (Task 10): the man who had inside position in an engagement the battle took over (+TUNING.engage.insideEdge in its first round), else absent or null. */
+  netFront: { rounds: number; outX: number; outY: number; inside?: string | null };
   looseRace: { outcome: 'undecided' | 'a' | 'b' | 'bounce'; gap: number };
 };
 
@@ -220,6 +373,28 @@ export type ContestStateOf<K extends ContestKind> = {
 export type ContestState = { [K in ContestKind]: ContestStateOf<K> }[ContestKind];
 
 /**
+ * Two opponents battling for position (engagements.ts, Task 10). Lighter than a contest: nobody is steered; both are
+ * slowed and limited. A viewer draws the lean and the shove from it.
+ */
+export type Engagement = {
+  /** The pair; `a` comes first in `state.skaters`. */
+  a: string;
+  b: string;
+  /** The tick it began. */
+  sinceTick: number;
+  /** boxOut: near a net, one keeping the other from it; tieUp: a defender on the man he covers; ride: one of them has the puck; lean: anything else. */
+  kind: 'boxOut' | 'tieUp' | 'ride' | 'lean';
+  /** Who has inside position (between the other man and the net or puck they both want); null while it is even. */
+  inside: string | null;
+  /** How tied up each is, 0 (free) to 1 (stick and body held). */
+  tieA: number;
+  tieB: number;
+  /** Who won the last draw (null before the first), and the tick of the next. */
+  lastWon: string | null;
+  nextDrawTick: number;
+};
+
+/**
  * Plain JSON data only: a viewer reads it between steps, and it holds everything that decides the rest of the game, so
  * a snapshot of it resumes exactly (restoreGame).
  */
@@ -246,9 +421,16 @@ export type GameState = {
   pickupBlock: { ids: string[]; untilTick: number } | null;
   /**
    * A pass on its way: its intended receiver skates onto it and may take it at any speed until tick `untilTick`.
-   * `tried` lists the opponents who have had their one chance to intercept it.
+   * `tried` lists the opponents who have had their one chance to intercept it; `clear`, the passer's checkers, who get no
+   * try on its first tick or ticks (actions.ts checkersOf; Task 8 review). `aim` is where it was aimed (his blade
+   * where he would be when it arrived); `bobbled` is set once it has come off his stick (he takes it at the next touch).
+   * `cover` (0 to 1) is how well an opponent could get his stick into its lane when it was thrown (passing.ts PassPlan.cover;
+   * 0 for a rim). `oneTimer`: a pass across the slot to a man in a scoring area (actions.ts executePass), which he may shoot
+   * at once.
    */
-  pendingPass: { fromId: string; toId: string; untilTick: number; tried: string[]; pressure: number } | null;
+  pendingPass: { fromId: string; toId: string; untilTick: number; tried: string[]; clear?: string[]; pressure: number; aim: Vec2; bobbled: boolean; cover: number; oneTimer: boolean } | null;
+  /** The last one-timer pass taken: by whom and on which tick (Task 7; null when none, cleared at a whistle). */
+  oneTimerTaken: { id: string; tick: number } | null;
   /**
    * A turnover that may still go in the box score (see turnovers.ts): `side`'s `playerId` won the puck off `otherId`
    * (a takeaway) or `otherId` gave it to him (a giveaway, credited to `otherId`) on `tick`; it counts once `side` has
@@ -266,10 +448,22 @@ export type GameState = {
   teamJump: Record<Side, number>;
   /** Each goalie's night: added to his save chance's log-odds for the whole game (drawn at the start; a hot or cold night). */
   goalieNight: Record<Side, number>;
-  /** The goalie of each side is screened while tick < this value (set by net-front battles). */
+  /**
+   * The last save that left the puck in play or was held: by the goalie of `side`, on `tick`, of `kind` (rebounds.ts).
+   * Cleared when that side carries the puck, the puck leaves that zone, TUNING.rebound.windowSeconds pass, or play stops.
+   */
+  lastSave: { side: Side; tick: number; kind: SaveKind } | null;
+  /** Unused since Task 14 (kept so the state's shape is additive): a screen is the sight-line share (ShotInFlight.sight), not a timer. Always 0. */
   screenedUntilTick: Record<Side, number>;
   /** Skater `id` has his stick tied up (no pass reception, no loose-puck pickup or race) while tick < `tick` (net-front). */
   tiedUpUntil: { id: string; tick: number }[];
+  /** Skaters staggered by a hit (Task 9): each skates at most TUNING.hit.degree.staggerCap of his top speed until `untilTick`. */
+  staggered: { id: string; untilTick: number }[];
+  /**
+   * Pairs of opponents battling for position (engagements.ts, Task 10): lighter than a contest. Nobody is steered; both
+   * are slowed and the tied-up man is limited. Each skater is in at most one. Cleared at a whistle.
+   */
+  engagements: Engagement[];
   /** Skater `id` won his last net-front round: +10 in a loose-puck race (a rebound) while tick < `untilTick`. */
   reboundEdge: { id: string; untilTick: number } | null;
   /**
@@ -290,8 +484,24 @@ export type GameState = {
   delayedOffside: { side: Side; y: number } | null;
   /** A puck released by `side` from its own half at y = fromY, untouched since: icing if it crosses the far goal line. */
   icingWatch: { side: Side; fromY: number } | null;
+  /**
+   * A hard clear (Task 13b) by `side` (fromId) still on its way, untouched: each opponent whose stick or glove it passes
+   * within reach gets one try to knock it down (`tried`). Cleared at any touch and at a whistle.
+   */
+  hardClear: { side: Side; fromId: string; tried: string[] } | null;
+  /**
+   * Where the puck was last played (Task 13b, Task 13 review Minor 3): the puck's position at the last touch (a release,
+   * a deflection, a pickup) or a goalie's save. Read for the faceoff spot when it goes out of play. Null after a whistle.
+   */
+  lastPlayedAt: Vec2 | null;
   /** Each team's line rotation (see bench.ts). */
   bench: Record<Side, BenchState>;
+  /** What each skater has committed to: `plans[i]` belongs to `skaters[i]` (commit.ts). */
+  plans: SkaterPlan[];
+  /** What the carrier has committed to and when he last decided (brain.ts); null while nobody carries. */
+  carrierPlan: CarrierPlan | null;
+  /** Each team's committed phase, which lags the raw one by TUNING.commit.phaseDelay (commit.ts). */
+  teamPhase: Record<Side, TeamPhaseState>;
   /** The game's seed (GameSetup.seed). */
   seed: number;
   /** The random-number generator's state after the last step: with it a snapshot resumes exactly (restoreGame). */
@@ -319,6 +529,9 @@ export type TeamPhase = 'breakout' | 'rush' | 'ozone' | 'forecheck' | 'neutralDe
 export type SavePose = 'glove' | 'blocker' | 'pad' | 'butterfly';
 
 /** How a turnover happened (`turnover`); a box-score takeaway or giveaway keeps the turnover's `how`. */
+/** How a pass is played: off the forehand, the backhand, or behind him (blade.ts handFor). */
+export type PassHand = 'forehand' | 'backhand' | 'behind';
+
 export type TurnoverHow = 'poke' | 'pokeLoose' | 'hit' | 'battle' | 'battleLoose' | 'intercepted' | 'deflected';
 
 /**
@@ -329,30 +542,82 @@ export type EventDetails = {
   /** The draw (side, playerId: the winning team and centre; otherId: the losing centre). */
   faceoff: { spot: Vec2 };
   /** playerId let the puck go (every pass, shot and dump): velocity (m/s, z up) as it left his stick. */
-  release: { kind: 'pass' | 'shot' | 'dump'; toId: string | null; vel: { x: number; y: number; z: number } };
-  /** A pass (otherId: its intended receiver) or a dump-in (no receiver), at its release. */
-  pass: { kind: 'pass' | 'dump'; distance: number | null };
-  /** A shot on goal reached the net (otherId: the goalie); followed by `save` or `goal`. releaseTick null: not shot (a pass or loose puck that slid in). */
-  shot: { distance: number; releaseTick: number | null; speed: number };
-  save: { pose: SavePose };
-  goal: { distance: number; releaseTick: number | null };
-  miss: { distance: number; releaseTick: number };
-  post: { distance: number; releaseTick: number };
+  release: { kind: 'pass' | 'shot' | 'dump'; toId: string | null; vel: { x: number; y: number; z: number }; shotType: ShotType | null };
+  /**
+   * A pass (otherId: its intended receiver), a dump-in (no receiver), a rim (hard round the boards, to a man or an area;
+   * otherId the man or null) or a clear (out of his own zone, no receiver), at its release. `hand`: how a pass was
+   * played (null for a dump, rim or clear).
+   */
+  pass: {
+    kind: 'pass' | 'dump' | 'rim' | 'clear'; distance: number | null; hand: PassHand | null;
+    /** Task 13b: a clear fired or flipped down the ice (off the glass, or up the middle) rather than chipped off the boards. */
+    hard?: boolean;
+  };
+  /**
+   * A shot on goal reached the goalie (otherId: the goalie): `pos` is where it met him (at his plane; for a shot that beat him by a post, or that he played on the goal line, the puck at the goal line), `cross` where on
+   * him, `speed` its speed then (m/s). Followed by `save` (same tick) or `goal` (up to 4 ticks later, when it crosses the
+   * line). After a tip, playerId is the tipper and `tippedFrom` the shooter; `releaseTick` is the shooter's release.
+   * `screened`: the goalie's sight of it was blocked for half its flight or more (TUNING.goalie.screen.flag) by a
+   * skater of either team (Task 14: his own defenders screen him too); `rebound`: released within 3 s of a save on that net.
+   * `releaseTick` is never null: only a released shot has a `shot` event (a puck that slides in with no shot has none).
+   */
+  shot: {
+    distance: number; releaseTick: number; speed: number; cross: Crossing; shotType: ShotType | null; tippedFrom: string | null; screened: boolean; rebound: boolean;
+    /** Task 13b: the share (0 to 1) of its flight a skater's body (either team, Task 14) blocked the goalie's sight of it. */
+    screen?: number;
+  };
+  /** The goalie (playerId) stopped otherId's shot with `pose`, where it met him (`cross`, `pos`), and held it, steered it to a corner or left a rebound (`kind`). */
+  save: { pose: SavePose; kind: SaveKind; cross: Crossing };
+  /** releaseTick null: it went in with no shot (a pass or loose puck): then `cross` is where it crossed the line, against the goalie. */
+  goal: { distance: number; releaseTick: number | null; cross: Crossing; shotType: ShotType | null; tippedFrom: string | null; screened: boolean; rebound: boolean };
+  miss: { distance: number; releaseTick: number; tippedFrom: string | null };
+  post: { distance: number; releaseTick: number; tippedFrom: string | null };
+  /** playerId deflected otherId's shot in front (pos: where); `vel` is the puck's velocity after it (m/s, z up). */
+  tip: { releaseTick: number; vel: { x: number; y: number; z: number } };
+  /**
+   * The goalie (playerId) stopped a puck that was not shot (otherId: who last let it go) as it slid over his goal line
+   * between the posts: a pass, a centring feed or a loose puck (Task 8b review, Important 2). It is no shot on goal (only
+   * a released shot is an attempt), so no `save`: he covered it (`held`, followed by a `freeze` with cause 'cover'),
+   * steered it to a corner or left it loose in front (`rebound`). `speed`: its speed then (m/s).
+   */
+  stop: { pose: SavePose; kind: SaveKind; speed: number };
   /** playerId blocked otherId's shot. */
   block: { distance: number; releaseTick: number };
-  hit: { result: 'landed' | 'absorbed' | 'bounced'; contestId: number };
+  hit: { result: 'landed' | 'absorbed' | 'bounced'; contestId: number; /** How hard a landed hit was; null otherwise. */ degree: HitDegree | null };
   /** playerId won the puck off otherId (shown, not counted in the box score). */
   turnover: { how: TurnoverHow };
   /** Box score: playerId took it off otherId at `atTick` (pos is where), and his team kept it. */
   takeaway: { how: 'poke' | 'battle'; atTick: number };
   /** Box score: playerId's pass was picked off by otherId at `atTick` (pos is where), under little pressure. */
   giveaway: { how: 'intercepted'; atTick: number };
+  /**
+   * An engagement (Task 10) that lasted 0.3 s or more ended: playerId had inside position at the end (null: nobody),
+   * otherId is the other man (with nobody inside: playerId null and otherId null; `a` and `b` always name the pair, `a`
+   * first in state.skaters). `seconds`: how long it lasted. `result`: heldPosition (the inside man's opponent gave up: his
+   * job changed), foughtThrough (a man got loose nearer the puck or the net he attacks), spunOff (he got loose, not nearer),
+   * released (they came apart, or one went down, left the ice or changed his job with nobody inside), contest (a staged
+   * contest took one of them), whistle.
+   */
+  engagement: { kind: Engagement['kind']; seconds: number; result: 'heldPosition' | 'foughtThrough' | 'spunOff' | 'released' | 'contest' | 'whistle'; a: string; b: string };
   /** playerId beat otherId in a board battle (how it was won) or a net-front battle (`netFront`). */
-  battle: { how: 'protect' | 'pinned' | 'stick' | 'support' | 'scramble' | 'netFront'; contestId: number };
+  battle: {
+    how: 'protect' | 'pinned' | 'stick' | 'support' | 'scramble' | 'netFront'; contestId: number;
+    /** Each side's supporting player in a board battle (null: none, or not a board battle). */
+    winnerSupportId: string | null; loserSupportId: string | null;
+    /** Final-review fix 1: true for a board battle away from the boards (a shielding carrier battled in open ice; ContestData boardBattle.openIce); absent otherwise. */
+    openIce?: boolean;
+  };
   /** Offside against `side`; faceoff at `spot`. */
   offside: { spot: Vec2 };
   /** Icing by `side`; faceoff at `spot`. */
   icing: { spot: Vec2 };
+  /**
+   * The puck went out of play (Task 13): over the glass, into the netting behind a goal line, or over the boards into a
+   * bench (`where`). playerId (of `side`) last played it; `pos` is where it left; faceoff at `spot`: at the neutral-zone
+   * dot outside the blue line when an attacker put it out from the zone he attacks, else at the dot nearest where it was
+   * last played (an end-zone dot in an end zone, a neutral-zone dot in the neutral zone).
+   */
+  outOfPlay: { spot: Vec2; where: 'glass' | 'netting' | 'bench' };
   /** Play stopped: the goalie (playerId) held a save or covered a loose puck, or the puck was trapped in a board battle. */
   freeze: { cause: 'save' | 'cover' | 'trapped' };
   /** `side` started changing a unit from line/pair `from` to `to` (0-based), on the fly or at a stoppage. */
@@ -361,7 +626,13 @@ export type EventDetails = {
   /** A contest began (pos: its spot). */
   contestStart: { contestId: number; kind: ContestKind; participants: string[] };
   /** A contest ended: how, who won it, and what happened to the puck. */
-  contestEnd: { contestId: number; kind: ContestKind; result: ContestOutcome; winnerId: string | null; puck: 'toWinner' | 'loose' | 'unchanged' };
+  contestEnd: {
+    contestId: number; kind: ContestKind; result: ContestOutcome; winnerId: string | null; puck: 'toWinner' | 'loose' | 'unchanged';
+    /** Who has or is being passed the puck as a result (null: nobody). */
+    puckTo: string | null;
+    /** With `puck` 'loose': the speed (m/s) it was knocked loose at (Task 11 close-out). */
+    looseSpeed?: number;
+  };
 };
 
 export type GameEventType = keyof EventDetails;
@@ -401,9 +672,16 @@ export type PlayerLine = {
   battlesLost: number;
   saves: number;
   shotsAgainst: number;
+  /** Shot attempts: shots on goal + missedShots + shotsBlocked (Task 7). */
+  attempts: number;
+  /** His shots that missed the net or hit a post (`miss` and `post` events). */
+  missedShots: number;
+  /** His shots that a defender blocked (`blocks` is the ones he blocked). */
+  shotsBlocked: number;
 };
 
-export type TeamLine = { shots: number; hits: number; blocks: number; faceoffsWon: number; giveaways: number; takeaways: number };
+/** `attempts` = shots + missedShots + shotsBlocked; `shotsBlocked` is this team's attempts that were blocked, `blocks` the other team's it blocked. */
+export type TeamLine = { shots: number; hits: number; blocks: number; faceoffsWon: number; giveaways: number; takeaways: number; attempts: number; missedShots: number; shotsBlocked: number };
 
 export type GameResult = {
   score: { home: number; away: number };

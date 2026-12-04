@@ -3,6 +3,8 @@ import { DT, type GameState, type SkaterState } from '@hockey/engine';
 import { lerpAngle } from '../playback';
 import { createGameScene, seekScene } from '../scene';
 import { sharedPlayback } from '../test/game';
+import { drawnRightShot } from '../rig';
+import { DROP_EASE } from './faceoff-lineup';
 
 /**
  * Faceoffs line up: through the scene (as the watch page draws them), at the last tick of each of the first 20 faceoff
@@ -14,7 +16,7 @@ const deg = (r: number): number => (Math.abs(r) * 180) / Math.PI;
 /** How far from his own place (m) a centre's blade can reach the dot: arm and stick, bent low. */
 const REACH = 1.6;
 /** The centres whose blade is not by the dot at the drop, by seed (see the test). */
-const SKIPPED: Record<number, { far: number; offTheDraw: number }> = { 5: { far: 1, offTheDraw: 0 }, 42: { far: 0, offTheDraw: 1 } };
+const SKIPPED: Record<number, { far: number; offTheDraw: number }> = { 5: { far: 0, offTheDraw: 5 }, 42: { far: 0, offTheDraw: 3 } };
 
 describe('faceoff line-up', () => {
   for (const seed of [5, 42]) {
@@ -28,7 +30,7 @@ describe('faceoff line-up', () => {
       const skipped: string[] = [];
       /** His blade heel in the world, as drawn. */
       const bladeOf = (id: string): { x: number; z: number } => {
-        const v = sc.figure(id)!, p = v.pose!, bz = defs.get(id)!.shoots === 'R' ? -p.blade.z : p.blade.z;
+        const v = sc.figure(id)!, p = v.pose!, bz = drawnRightShot(defs.get(id)!.shoots) ? -p.blade.z : p.blade.z;
         return { x: v.position.x + p.blade.x * Math.cos(v.facing) - bz * Math.sin(v.facing), z: v.position.z + p.blade.x * Math.sin(v.facing) + bz * Math.cos(v.facing) };
       };
       for (const fo of faceoffs) {
@@ -55,7 +57,7 @@ describe('faceoff line-up', () => {
           expect(deg(wrap(v.facing - at)), `${seed} ${fo.tick} centre ${c.id} square to the other`).toBeLessThan(20);
 
           // His blade (the heel, world) by the dot.
-          const p = v.pose!, right = defs.get(c.id)!.shoots === 'R', bz = right ? -p.blade.z : p.blade.z;
+          const p = v.pose!, right = drawnRightShot(defs.get(c.id)!.shoots), bz = right ? -p.blade.z : p.blade.z;
           const bx = v.position.x + p.blade.x * Math.cos(v.facing) - bz * Math.sin(v.facing);
           const by = v.position.z + p.blade.x * Math.sin(v.facing) + bz * Math.cos(v.facing);
           // Two cases where his blade cannot be by the dot at the drop, each checked otherwise and counted exactly:
@@ -90,6 +92,7 @@ describe('faceoff line-up', () => {
           const v = view(s);
           const at = Math.atan2(spot.y - v.position.z, spot.x - v.position.x);
           expect(deg(wrap(v.facing - at)), `${seed} ${fo.tick} ${s.slot} ${s.id} facing the dot`).toBeLessThan(30);
+          if (deg(wrap(s.facing - Math.atan2(spot.y - s.pos.y, spot.x - s.pos.x))) > 30) turnedMuch++;
           checkedWD++;
         }
         // Play on through the drop: from 0.4 s after it every drawn facing is the engine's (blended between the ticks).
@@ -108,10 +111,11 @@ describe('faceoff line-up', () => {
       }
       expect(checkedWD).toBeGreaterThan(20 * 6);
       expect(liveFrames).toBeGreaterThan(20 * 40);
-      // The engine's own facing was far off for many of these (the turn did real work).
+      // The engine's own facing was far off for many of these (the turn did real work). (The engine now squares its
+      // centres up itself; its wingers and defencemen still face where they skated, so they are counted too.)
       expect(turnedMuch).toBeGreaterThan(5);
-      // The counts measured today (seed 5: one centre 3.02 m from the dot at a timed-out drop; seed 42: one centre who
-      // shoots off the draw): a change either way fails, naming them.
+      // The counts measured on the round-2 engine (no centre left out of reach at a drop; seed 5: five centres who shoot
+      // straight off the draw, seed 42: three): a change either way fails, naming them.
       expect({ far: farCentres, offTheDraw }, skipped.join('; ')).toEqual(SKIPPED[seed]);
       sc.dispose();
     });
@@ -121,11 +125,14 @@ describe('faceoff line-up', () => {
     const { setup, pb } = sharedPlayback(5);
     const sc = createGameScene(setup, { events: pb.events });
     seekScene(pb, sc, 6000);
-    let n = 0;
+    let n = 0, setupEnd = -Infinity;
     for (let i = 0; i < 60 * 20; i++) {
       pb.advance(1 / 60); sc.update(pb.frame(), 1 / 60);
       const f = pb.frame();
       const live = (s: GameState): boolean => s.phase === 'live';
+      if (f.prev.phase === 'faceoffSetup') setupEnd = f.tick + 1;
+      // (The line-up's turn eases away over DROP_EASE after a drop: tick 6000 is now in a setup.)
+      if ((f.tick + f.alpha - setupEnd) * DT < DROP_EASE) continue;
       if (!live(f.prev) || !live(f.next)) continue;
       for (const s of f.prev.skaters) {
         if (!s.onIce) continue;

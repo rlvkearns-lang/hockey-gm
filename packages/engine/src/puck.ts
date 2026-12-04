@@ -1,19 +1,60 @@
 import type { Vec2 } from './vec';
-import { RINK, resolveBoards } from './rink';
-import { hypot2 } from './vec';
-import { dexp, hypot3 } from './dmath';
-import { GRAVITY, PUCK_RADIUS } from './util';
+import { boardsNormal as boardsNormal_, glassAt as glassAt_, RINK as RINK_, resolveBoards as resolveBoards_ } from './rink';
+import { hypot2 as hypot2_ } from './vec';
+import { dexp as dexp_, hypot3 as hypot3_ } from './dmath';
+import { GRAVITY as GRAVITY_, PUCK_RADIUS as PUCK_RADIUS_ } from './util';
+import { TUNING } from './tuning';
+// Local bindings of the imports used in hot paths (a call through an imported binding costs more under the test runner).
+const RINK = RINK_;
+const resolveBoards = resolveBoards_;
+const boardsNormal = boardsNormal_;
+const glassAt = glassAt_;
+const hypot2 = hypot2_;
+const dexp = dexp_;
+const hypot3 = hypot3_;
+const GRAVITY = GRAVITY_;
+const PUCK_RADIUS = PUCK_RADIUS_;
 
 export type Puck = { pos: Vec2; z: number; vel: Vec2; vz: number };
 
 export type PuckEvent =
   | { kind: 'boards' }
   | { kind: 'post'; end: 1 | -1 }
-  | { kind: 'onNet'; end: 1 | -1; y: number; z: number; speed: number }
-  | { kind: 'overNet'; end: 1 | -1 };
+  | { kind: 'onNet'; end: 1 | -1; y: number; z: number; speed: number; /** Its velocity on the ice as it reached the line (m/s). */ vx?: number; vy?: number }
+  | { kind: 'overNet'; end: 1 | -1 }
+  /** It met the boards higher than the glass (or the boards, at a bench) there: out of play (rink.ts glassAt). */
+  | { kind: 'outOfPlay'; where: 'glass' | 'netting' | 'bench' };
 
-const ICE_DECAY = 0.38; // per second, on speed, while on the ice
-const BOARDS_RESTITUTION = 0.55;
+/** Per second, on speed, while the puck slides on the ice (its speed falls as exp(-ICE_DECAY * t)). */
+export const ICE_DECAY = 0.38;
+/**
+ * The boards give back BOARDS_RESTITUTION of the speed into them at BOARDS_SOFT (m/s) or less, falling linearly to
+ * BOARDS_HARD_RESTITUTION at BOARDS_HARD or more (a hard puck dies into them and rides round: Task 7). A real hit (BOARDS_SKIM
+ * m/s or more into them) keeps BOARDS_ALONG of the speed along them; a puck riding round them keeps all of it.
+ */
+const BOARDS_RESTITUTION = TUNING.boards.restitution;
+const BOARDS_HARD_RESTITUTION = TUNING.boards.hardRestitution;
+const BOARDS_SOFT = TUNING.boards.soft;
+const BOARDS_HARD = TUNING.boards.hard;
+const BOARDS_ALONG = TUNING.boards.along;
+const BOARDS_SKIM = TUNING.boards.skim;
+const boardsN = { x: 0, y: 0 };
+
+/** Keeps the puck inside the boards (rink.ts resolveBoards); on a hit, its bounce by the speed into them. Whether it hit. */
+function puckBoards(puck: Puck): boolean {
+  const vx = puck.vel.x, vy = puck.vel.y;
+  if (!resolveBoards(puck.pos, puck.vel, PUCK_RADIUS, 1)) return false;
+  const n = boardsNormal(puck.pos, boardsN);
+  const vn = vx * n.x + vy * n.y;
+  if (vn <= 0) return true;
+  const e = vn <= BOARDS_SOFT ? BOARDS_RESTITUTION : vn >= BOARDS_HARD ? BOARDS_HARD_RESTITUTION
+    : BOARDS_RESTITUTION + ((BOARDS_HARD_RESTITUTION - BOARDS_RESTITUTION) * (vn - BOARDS_SOFT)) / (BOARDS_HARD - BOARDS_SOFT);
+  const along = vn >= BOARDS_SKIM ? BOARDS_ALONG : 1;
+  const tx = vx - vn * n.x, ty = vy - vn * n.y;
+  puck.vel.x = tx * along - e * vn * n.x;
+  puck.vel.y = ty * along - e * vn * n.y;
+  return true;
+}
 const NET_RESTITUTION = 0.3;
 const POST_RESTITUTION = 0.6;
 const POST_RADIUS = 0.03;
@@ -93,7 +134,22 @@ export function stepPuck(puck: Puck, dt: number): PuckEvent[] {
       }
     }
 
-    if (resolveBoards(puck.pos, puck.vel, PUCK_RADIUS, BOARDS_RESTITUTION)) boardsHit = true;
+    // A lifted puck that reaches the boards (or the glass above them) keeps its height and falls: it stays in the rink,
+    // unless it meets them above the glass (above the boards, at a bench): then it is out of play and stops there.
+    if (puckBoards(puck)) {
+      boardsHit = true;
+      if (puck.z > 0) {
+        const g = glassAt(puck.pos);
+        if (puck.z > g.top) {
+          puck.vel.x = 0;
+          puck.vel.y = 0;
+          puck.vz = 0;
+          events.unshift({ kind: 'boards' });
+          events.push({ kind: 'outOfPlay', where: g.where });
+          return events;
+        }
+      }
+    }
 
     // Goal-line crossing from the front, between the posts.
     for (const end of ENDS) {
@@ -104,7 +160,7 @@ export function stepPuck(puck: Puck, dt: number): PuckEvent[] {
       if (Math.abs(y) >= RINK.netHalfWidth) continue;
       const z = pz + (puck.z - pz) * t;
       if (z < RINK.netHeight) {
-        const sp = hypot3(puck.vel.x, puck.vel.y, puck.vz);
+        const sp = hypot3(puck.vel.x, puck.vel.y, puck.vz), vx = puck.vel.x, vy = puck.vel.y;
         puck.pos.x = gx;
         puck.pos.y = y;
         puck.z = z;
@@ -112,7 +168,7 @@ export function stepPuck(puck: Puck, dt: number): PuckEvent[] {
         puck.vel.y = 0;
         puck.vz = 0;
         if (boardsHit) events.unshift({ kind: 'boards' });
-        events.push({ kind: 'onNet', end, y, z, speed: sp });
+        events.push({ kind: 'onNet', end, y, z, speed: sp, vx, vy });
         return events;
       }
       events.push({ kind: 'overNet', end });

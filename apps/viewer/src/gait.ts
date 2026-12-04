@@ -22,7 +22,12 @@ export { hipJoint, shoulderJoint, torsoRotate, type ArmPose, type LegPose, type 
  * (m/s); `accelAlong` is the rate of change of speed (m/s^2); `turnRate` is the rate of change of facing (rad/s,
  * positive turning toward +z); `facing` is the engine facing. Non-finite fields are read as 0.
  */
-export type Motion = { speed: number; forward: number; lateral: number; accelAlong: number; turnRate: number; facing: number; down: boolean };
+/**
+ * `effort` is how hard the engine has him skating (its plan: glide, skate or sprint; absent when not known). The
+ * round-2 engine holds a cruising speed with next to no acceleration, so the effort, not the acceleration alone, says
+ * whether he is pushing: at `skate` or `sprint` he keeps striding at any steady speed, at `glide` he coasts.
+ */
+export type Motion = { speed: number; forward: number; lateral: number; accelAlong: number; turnRate: number; facing: number; down: boolean; effort?: 'glide' | 'skate' | 'sprint' };
 
 /** `sprint` is a stride flat out: head down, deeper lean, longer harder pushes, the stick in one hand (see stridePose). */
 export type Style = 'stand' | 'glide' | 'stride' | 'sprint' | 'crossover' | 'backward' | 'stop' | 'down';
@@ -118,6 +123,12 @@ export const GAIT = {
   sprintSpeedExit: 6.5,
   sprintAccEnter: 2.0,
   sprintAccExit: -0.8,
+  /**
+   * At the engine's skate or sprint effort he keeps striding above this speed (m/s) while his smoothed acceleration
+   * stays above effortAccExit (m/s^2: below it he is easing off, and glides).
+   */
+  effortSpeed: 2.0,
+  effortAccExit: -1.2,
   /** Height (m) of the blade heel when he sprints with the stick in his top hand only. */
   sprintBladeUp: 0.22,
   /** Seconds for his hands and stick to go over to carrying the puck, or back. */
@@ -192,7 +203,7 @@ export function motionOf(prev: SkaterState, next: SkaterState, dt: number): Moti
 function sane(m: Motion): Motion {
   return {
     speed: Math.abs(fin(m.speed)), forward: fin(m.forward), lateral: fin(m.lateral), accelAlong: fin(m.accelAlong),
-    turnRate: fin(m.turnRate), facing: fin(m.facing), down: m.down === true,
+    turnRate: fin(m.turnRate), facing: fin(m.facing), down: m.down === true, effort: m.effort,
   };
 }
 
@@ -218,7 +229,9 @@ function classify(cur: Style, m: Motion, acc: number, turn: number, passive: boo
   const G = GAIT;
   if (m.down) return 'down';
   const sp = m.speed, off = offOf(m), raw = m.accelAlong;
-  const pushing = cur === 'stride' || cur === 'sprint' ? acc > G.strideExit : acc > G.strideEnter && raw > G.strideRawMin && !passive;
+  // Holding his speed under effort (the engine's plan: skate or sprint) he keeps pushing, unless he is easing off hard.
+  const driving = !passive && (m.effort === 'skate' || m.effort === 'sprint') && sp > G.effortSpeed && acc > G.effortAccExit;
+  const pushing = driving || (cur === 'stride' || cur === 'sprint' ? acc > G.strideExit : acc > G.strideEnter && raw > G.strideRawMin && !passive);
   const backward = off > (cur === 'backward' ? G.backExit : G.backEnter);
   if (sp <= (cur === 'stand' ? G.moveEnter : G.moveExit)) {
     // Barely moving: he stands, unless he is clearly pushing off (a start from rest).
@@ -240,11 +253,12 @@ function classify(cur: Style, m: Motion, acc: number, turn: number, passive: boo
     // Flat out for as long as he holds his speed. Braking hard holds it until the stop takes over, rather than blending
     // through a glide; easing off goes straight to a glide (a stride for a moment between would be one more change).
     const fast = sp > G.sprintSpeedExit;
-    if (fast && !passive && (acc > G.sprintAccExit || raw < G.stopRawMax)) return 'sprint';
-    return !passive && acc > G.strideEnter && !fast ? 'stride' : 'glide';
+    if (fast && !passive && (acc > G.sprintAccExit || raw < G.stopRawMax || m.effort === 'sprint')) return 'sprint';
+    return (!passive && acc > G.strideEnter && !fast) || driving ? 'stride' : 'glide';
   }
   if (!pushing) return 'glide';
-  // Flat out: only from a stride, and never while carried along by a shove.
+  // Flat out: only from a stride, and never while carried along by a shove; or at the engine's sprint effort, fast.
+  if (cur === 'stride' && !passive && m.effort === 'sprint' && sp > G.sprintSpeedEnter) return 'sprint';
   return cur === 'stride' && !passive && raw > G.strideRawMin && sp > G.sprintSpeedEnter && acc > G.sprintAccEnter ? 'sprint' : 'stride';
 }
 

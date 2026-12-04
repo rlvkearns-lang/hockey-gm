@@ -1,16 +1,19 @@
 import { blockPickup } from '../actions';
+import { bladePos } from '../blade';
 import { DT } from '../constants';
-import { distToBoards } from '../rink';
+import { distToBoards, inNetFrame } from '../rink';
 import { movementOf, wrapAngle, type Movement } from '../skating';
 import { isTiedUp, steeredByContest } from '../team-play';
 import { TUNING } from '../tuning';
 import type { ContestOutcome, ContestStateOf, GameState, PlayerDef, SkaterState } from '../types';
 import { dist, hypot2, type Vec2 } from '../vec';
+import { PUCK_RADIUS } from '../util';
 import {
   contestRating, enterStage, isFree, onCooldown, puckHeldByContest, setCooldown, skaterById, STAGE_EPS, winProb,
   type Contest, type ContestCtx, type ContestResult,
 } from './core';
 import { datan2, dcos, dsin } from '../dmath';
+import { tieOf } from '../engage-state';
 
 const KIND = 'looseRace';
 const T = TUNING.looseRace;
@@ -19,6 +22,17 @@ const REACH = 0.9;
 /** `resolve` shows the outcome this long (s); a race not reached within RACE_MAX_SECONDS is off. */
 const RESOLVE_SECONDS = 0.1;
 const RACE_MAX_SECONDS = 2;
+/** After the draw the winner has this long (s) to get his blade to the puck (canTake) and pick it up, or the race is off. */
+const PICKUP_MAX_SECONDS = 1;
+/**
+ * In his feet (m from his centre), and the most a kick up to his blade moves it (m): as game.ts tryPickup, less 0.1 m
+ * (Task 9): the race is taken before he moves on the tick, and his stride and turn carry the blade on a little before
+ * the puck reaches it (two kicks in eight games went 1.21 m).
+ */
+const IN_FEET = 0.45;
+const MAX_KICK = 1.0; // Task 14: as game.ts MAX_KICK (margin under the 1.2 m no-teleport bar; was 1.1)
+/** The loser yields: he is steered this far (m) to his side of the winner's line to the puck. */
+const YIELD_OFFSET = 1.5;
 /** A bounce leaves the puck at this speed (m/s), any direction. */
 const BOUNCE_SPEED: [number, number] = [1, 3];
 /** Racers lead a moving puck by at most this long (s). */
@@ -119,9 +133,11 @@ function firstMen(ctx: ContestCtx): FirstMen {
  * Loose-puck race. Participants: one man of each team, both steered at the puck. `race` until one is within reach of
  * it (`leader`: the one who would get there first), then `resolve` (0.1 s; `leader`: the winner, null for a bounce).
  * The draw: winProb of the arrival-time difference times 130 per second, plus compete .4, agility .3,
- * balance .3, plus 10 for the man who just won the net-front battle. The winner takes it; with chance 0.16
- * (twice T.bounceBand; see raceChances) it is a bounce that stays loose. Someone else getting to it, a pass, or the puck speeding up or reaching the
- * boards ends it with no result.
+ * balance .3, plus 10 for the man who just won the net-front battle. The winner skates to the puck (the loser yields,
+ * steered aside) and takes it once he is within REACH of it, at least RESOLVE_SECONDS after the draw; if he is not
+ * there within PICKUP_MAX_SECONDS the race is off. With chance 0.16 (twice T.bounceBand; see raceChances) it is a
+ * bounce that stays loose. Someone else getting to it, a pass, or (before the draw) the puck speeding up or reaching
+ * the boards ends it with no result.
  */
 export const looseRaceContest: Contest<'looseRace'> = {
   kind: KIND,
@@ -156,7 +172,8 @@ export const looseRaceContest: Contest<'looseRace'> = {
     const p = state.puck;
     c.spot.x = p.pos.x;
     c.spot.y = p.pos.y;
-    if (state.carrierId !== null || state.pendingPass !== null) return end(c, ctx, null, 'off'); // someone else got there
+    // Someone else got there, or a board battle has the puck in its feet.
+    if (state.carrierId !== null || state.pendingPass !== null || puckHeldByContest(state)) return end(c, ctx, null, 'off');
     if (c.stage === 'race') {
       if (!raceable(state) || c.stageT >= RACE_MAX_SECONDS - STAGE_EPS) return end(c, ctx, null, 'off');
       const ta = etaOf(ctx, a), tb = etaOf(ctx, b);
@@ -169,13 +186,18 @@ export const looseRaceContest: Contest<'looseRace'> = {
       return null;
     }
     steer(c, ctx);
-    if (c.stageT < RESOLVE_SECONDS - STAGE_EPS) return null;
     const o = c.data.outcome;
     if (o === 'a' || o === 'b') {
+      // The winner skates to the puck and picks it up there; if he does not get there in time, the race is off.
       const w = o === 'a' ? a : b;
-      for (const id of c.participants) setCooldown(state, id, KIND, T.cooldownSeconds);
-      return { winnerId: w.id, puck: 'toWinner', outcome: 'won' };
+      if (c.stageT >= RESOLVE_SECONDS - STAGE_EPS && canTake(ctx, w, p.pos)) {
+        for (const id of c.participants) setCooldown(state, id, KIND, T.cooldownSeconds);
+        return { winnerId: w.id, puck: 'toWinner', outcome: 'won' };
+      }
+      if (c.stageT >= PICKUP_MAX_SECONDS - STAGE_EPS) return end(c, ctx, null, 'off');
+      return null;
     }
+    if (c.stageT < RESOLVE_SECONDS - STAGE_EPS) return null;
     // A bounce: off both sticks, it stays loose.
     const ang = ctx.rng.range(-Math.PI, Math.PI), v = ctx.rng.range(BOUNCE_SPEED[0], BOUNCE_SPEED[1]);
     p.vel.x = dcos(ang) * v;
@@ -184,6 +206,23 @@ export const looseRaceContest: Contest<'looseRace'> = {
     return end(c, ctx, null, 'bounce');
   },
 };
+
+const bladeScratch: Vec2 = { x: 0, y: 0 };
+/**
+ * Whether the winner `w` can take the puck at `p` (Task 6, as game.ts tryPickup): his blade within
+ * TUNING.blade.pickupReach of it, or it in his feet (centre within IN_FEET) with the blade within MAX_KICK of it; never a
+ * puck or a blade inside a net frame.
+ */
+function canTake(ctx: ContestCtx, w: SkaterState, p: Vec2): boolean {
+  // (Task 14b: as tryPickup, not a puck inside a net frame, nor with his blade inside one: taken there, the puck was put
+  // on his blade outside the frame, a 1.56 m jump in the calibration set.)
+  if (inNetFrame(p, PUCK_RADIUS)) return false;
+  const b = bladePos(w.pos, w.facing, ctx.defs.get(w.id)!.shoots, bladeScratch);
+  if (inNetFrame(b, PUCK_RADIUS)) return false;
+  const db = dist(b, p);
+  // A tied-up man (Task 10) reaches less far: times 1 - TUNING.engage.limits.reach * his tie.
+  return db <= TUNING.blade.pickupReach * (1 - TUNING.engage.limits.reach * tieOf(ctx.state, w.id)) || (dist(w.pos, p) <= IN_FEET && db <= MAX_KICK);
+}
 
 function end(c: ContestStateOf<'looseRace'>, ctx: ContestCtx, winnerId: string | null, outcome: ContestOutcome): ContestResult {
   for (const id of c.participants) setCooldown(ctx.state, id, KIND, T.cooldownSeconds);
@@ -214,16 +253,36 @@ function decide(c: ContestStateOf<'looseRace'>, ctx: ContestCtx, a: SkaterState,
   c.leader = c.data.outcome === 'a' ? a.id : c.data.outcome === 'b' ? b.id : null;
 }
 
-/** Both skate flat out to where the puck will be. */
+/**
+ * Both skate flat out to where the puck will be. Once a winner is drawn, the loser yields: he is steered YIELD_OFFSET
+ * m to his own side of the winner's line to the puck, level with where he is along it.
+ */
 function steer(c: ContestStateOf<'looseRace'>, ctx: ContestCtx): void {
   const state = ctx.state;
   const p = state.puck;
+  const o = c.data.outcome;
+  const winnerId = o === 'a' ? c.roles.a : o === 'b' ? c.roles.b : null;
+  const w = winnerId === null ? null : skaterById(state, winnerId);
   for (const id of c.participants) {
     const s = skaterById(state, id);
+    s.faceTarget = null;
+    s.speedCap = 1;
+    if (w !== null && s !== w) { yieldTo(s, w, p.pos); continue; }
     const t = Math.min(MAX_LEAD_SECONDS, dist(s.pos, p.pos) / 8);
     s.target.x = p.pos.x + p.vel.x * t;
     s.target.y = p.pos.y + p.vel.y * t;
-    s.faceTarget = null;
-    s.speedCap = 1;
   }
+}
+
+/** Steers `s` out of the way of `w` going to `puck`: YIELD_OFFSET m to his side of that line, level with him along it. */
+function yieldTo(s: SkaterState, w: SkaterState, puck: Vec2): void {
+  const lx = puck.x - w.pos.x, ly = puck.y - w.pos.y;
+  const l = hypot2(lx, ly);
+  const ux = l > 1e-9 ? lx / l : 1, uy = l > 1e-9 ? ly / l : 0;
+  const along = Math.max(0, Math.min(l, (s.pos.x - w.pos.x) * ux + (s.pos.y - w.pos.y) * uy));
+  const fx = w.pos.x + ux * along, fy = w.pos.y + uy * along;
+  // His side of the line (to the winner's left when he is on it).
+  const side = (s.pos.x - fx) * -uy + (s.pos.y - fy) * ux >= 0 ? 1 : -1;
+  s.target.x = fx - uy * side * YIELD_OFFSET;
+  s.target.y = fy + ux * side * YIELD_OFFSET;
 }

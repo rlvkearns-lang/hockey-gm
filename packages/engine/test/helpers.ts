@@ -1,4 +1,5 @@
 import { generateTeam } from '../src/roster-gen';
+import { styleOf } from '../src/styles';
 import { GOALIE_ATTRS, SKATER_ATTRS, type GoalieAttrs, type SkaterAttrs } from '../src/attributes';
 import { DT, PERIOD_SECONDS } from '../src/constants';
 import { drainEnergy, recoverEnergy } from '../src/bench';
@@ -8,7 +9,9 @@ import type { ContestState, ContestStateOf, GameEvent, GameEventOf, GameEventTyp
 import { PLAYER_TYPES } from '../src/player-types';
 import { RINK, resolveBoards } from '../src/rink';
 import { createRng, type Rng } from '../src/rng';
-import { OZONE_SPOTS, ozoneSpotPos, supportTarget } from '../src/team-play';
+import { driveOf, supportTarget } from '../src/team-play';
+import { netFrontSpot } from '../src/job-targets';
+import { initialPlans, initialTeamPhase, setTeamPhase } from '../src/commit';
 import { canReceivePass, decideCarrier, type Decision } from '../src/brain';
 import { blockPickup, executeDump, executePass, recordTouch, tryIntercept } from '../src/actions';
 import { resolveBodies } from '../src/bodies';
@@ -20,12 +23,14 @@ import { netFrontContest } from '../src/contests/net-front';
 import { looseRaceContest, timeToReach } from '../src/contests/loose-race';
 import { assignJobs } from '../src/team-play';
 import { createGame, type Game } from '../src/game';
-import { resolveOnNet, tryBlock } from '../src/goalie';
+import { resolveOnNet } from '../src/goalie';
+import { tryBlock } from '../src/shots';
 import { movementOf, stepSkater } from '../src/skating';
 import { refereeTick } from '../src/referee';
-import type { Movement } from '../src/skating';
+import type { Drive, Movement } from '../src/skating';
 import { availableParallelism } from 'node:os';
 import { MessageChannel, receiveMessageOnPort, Worker, type MessagePort } from 'node:worker_threads';
+import { createObserver, measuresOf, type PlayCounters, type PlayMeasures } from './measures';
 
 /**
  * Test scaffolding: skater `fromId` (the carrier) lets the puck go at (vx, vy, vz) m/s, with the same effects on the
@@ -121,9 +126,9 @@ export function movingAt(vx: number, vy: number): SkaterState {
   return s;
 }
 
-export function stepFor(s: SkaterState, seconds: number, m: Movement = movementOf(def({}), 1)): void {
+export function stepFor(s: SkaterState, seconds: number, m: Movement = movementOf(def({}), 1), drive?: Drive): void {
   const n = Math.round(seconds / DT);
-  for (let i = 0; i < n; i++) stepSkater(s, m, DT);
+  for (let i = 0; i < n; i++) stepSkater(s, m, DT, drive);
 }
 
 /** Straight-line top-effort speed after `seconds` from rest. */
@@ -217,7 +222,7 @@ export function stateWith(o: { carrier: Side | null; puckX: number; puckY?: numb
     }
   }
   const carrierId = o.carrier === null ? null : skaterId(o.carrier, carrierSlot);
-  return {
+  const state: GameState = {
     tick: 0, period: 1, clock: 1200, phase: 'live', phaseT: 0, attackDir,
     puck: { pos: { x: o.puckX, y: puckY }, z: 0, vel: { x: 0, y: 0 }, vz: 0 },
     carrierId, lastTouch: o.carrier === null ? null : { id: carrierId!, side: o.carrier }, possession: o.carrier, skaters,
@@ -229,14 +234,21 @@ export function stateWith(o: { carrier: Side | null; puckX: number; puckY?: numb
     onIce: { home: SKATER_SLOTS.map((s) => skaterId('home', s)), away: SKATER_SLOTS.map((s) => skaterId('away', s)) },
     pickupBlock: null, pendingPass: null, shotInFlight: null, teamJump: { home: 0, away: 0 }, goalieNight: { home: 0, away: 0 }, screenedUntilTick: { home: 0, away: 0 },
     touches: { side: null, ids: [], ticks: [] }, lastAttackTouch: { home: null, away: null },
-    noChange: null, delayedOffside: null, icingWatch: null, lastRelease: null, contestCooldowns: [],
-    tiedUpUntil: [], reboundEdge: null, turnoverWatch: null,
+    noChange: null, delayedOffside: null, icingWatch: null, hardClear: null, lastPlayedAt: null, lastRelease: null, contestCooldowns: [],
+    tiedUpUntil: [], reboundEdge: null, turnoverWatch: null, lastSave: null, staggered: [], engagements: [],
     bench: {
       home: { forwards: { cur: 0, changing: false, shiftStart: 0, toi: [0, 0, 0, 0] }, defence: { cur: 0, changing: false, shiftStart: 0, toi: [0, 0, 0] } },
       away: { forwards: { cur: 0, changing: false, shiftStart: 0, toi: [0, 0, 0, 0] }, defence: { cur: 0, changing: false, shiftStart: 0, toi: [0, 0, 0] } },
     },
+    plans: initialPlans(skaters.length), carrierPlan: null, oneTimerTaken: null, teamPhase: initialTeamPhase(),
     seed: 1, rng: [1, 2, 3, 4],
   };
+  // Everyone has been in his place a while: plans issued long ago for the side in possession, the phase committed. No
+  // one holds a team-play job yet (utility `change`): the first assignJobs hands them out (trigger `newJob`).
+  setTeamPhase(state);
+  state.teamPhase.home.sinceTick = state.teamPhase.away.sinceTick = -1000;
+  for (const p of state.plans) { p.job = 'change'; p.possession = o.carrier; p.targetTick = -1000; p.jobTick = -1000; }
+  return state;
 }
 
 export function skater(state: GameState, side: Side, slot: SkaterSlot): SkaterState {
@@ -246,18 +258,6 @@ export function skater(state: GameState, side: Side, slot: SkaterSlot): SkaterSt
 }
 
 export const onIce = (state: GameState, side: Side): SkaterState[] => state.skaters.filter((s) => s.onIce && s.side === side);
-
-/** Which offensive-zone spot (corner, netFront, highSlot, point) the skater's target is nearest to. */
-export function spotName(state: GameState, side: Side, slot: SkaterSlot): string {
-  const t = skater(state, side, slot).target;
-  let best = '', bestD = Infinity;
-  for (const spot of OZONE_SPOTS) {
-    const p = ozoneSpotPos(state, side, spot, { x: 0, y: 0 });
-    const d = Math.hypot(p.x - t.x, p.y - t.y);
-    if (d < bestD) { bestD = d; best = spot === 'leftPoint' || spot === 'rightPoint' ? 'point' : spot; }
-  }
-  return best;
-}
 
 /** A shoot-first winger: Sniper tendencies and shooting attributes. */
 export const sniper: PlayerDef = def({
@@ -280,7 +280,17 @@ export const slotState: GameState = (() => {
   return st;
 })();
 
-/** Share of `kind` among 2,000 decideCarrier draws (seeds 1..2000) with `d` as the carrier in `state`. */
+/**
+ * His first look with the puck as a game makes it (brain.ts brainTick): a plan whose seed (his read of the play) is drawn
+ * from `rng` first, then decideCarrier with the same `rng`. The state's carrierPlan is put back afterwards.
+ */
+export function firstLook(state: GameState, me: PlayerDef, ds: Map<string, PlayerDef>, rng: Rng): Decision {
+  const keep = state.carrierPlan;
+  state.carrierPlan = { id: me.id, kind: 'carry', lane: null, toId: null, to: null, tick: state.tick, seed: Math.floor(rng.next() * 4294967296) };
+  try { return decideCarrier(state, me, ds, rng); } finally { state.carrierPlan = keep; }
+}
+
+/** Share of `kind` among 2,000 first looks (firstLook, seeds 1..2000) with `d` as the carrier in `state`. */
 export function rate(kind: Decision['kind'], d: PlayerDef, state: GameState): number {
   const id = state.carrierId!;
   const carrier = state.skaters.find((s) => s.id === id)!;
@@ -288,12 +298,12 @@ export function rate(kind: Decision['kind'], d: PlayerDef, state: GameState): nu
   const ds = new Map(defs);
   ds.set(id, me);
   let n = 0;
-  for (let seed = 1; seed <= 2000; seed++) if (decideCarrier(state, me, ds, createRng(seed)).kind === kind) n++;
+  for (let seed = 1; seed <= 2000; seed++) if (firstLook(state, me, ds, createRng(seed)).kind === kind) n++;
   return n / 2000;
 }
 
 /**
- * Mean lateral miss (m) at the receiver of 400 passes (seeds 1..400) by `d` to a still teammate 15 m away,
+ * Mean lateral miss (m) at the receiver (from the pass's aim, his blade) of 400 passes (seeds 1..400) by `d` to a still teammate 15 m away,
  * with no opponent near either of them.
  */
 export function meanMiss(d: PlayerDef): number {
@@ -308,8 +318,8 @@ export function meanMiss(d: PlayerDef): number {
     const from = { ...st.puck.pos };
     executePass(st, 'home-C', receiver.id, ds, createRng(seed));
     const v = st.puck.vel, sp = Math.hypot(v.x, v.y);
-    const rx = receiver.pos.x - from.x, ry = receiver.pos.y - from.y;
-    total += Math.abs(rx * v.y - ry * v.x) / sp; // distance from the receiver to the puck's line
+    const aim = st.pendingPass!.aim, rx = aim.x - from.x, ry = aim.y - from.y;
+    total += Math.abs(rx * v.y - ry * v.x) / sp; // distance from where it was aimed (his blade) to the puck's line
   }
   return total / 400;
 }
@@ -358,7 +368,7 @@ export function blockAttempt(d: PlayerDef): boolean {
   const shooter = skater(st, 'home', 'RW');
   st.carrierId = null;
   st.puck.vel = { x: 30, y: 0 };
-  st.shotInFlight = { shooterId: shooter.id, side: 'home', from: { x: 15, y: 0 }, fromDist: 12.13, tick: 0, blockTried: [] };
+  st.shotInFlight = { shooterId: shooter.id, side: 'home', from: { x: 15, y: 0 }, fromDist: 12.13, tick: 0, blockTried: [], shotType: 'wrist', tippedBy: null, tipTried: [], rebound: false, screened: false, faced: false };
   const blocker = skater(st, 'away', 'LD');
   for (const s of onIce(st, 'away')) if (s !== blocker) s.onIce = false;
   blocker.pos = { x: 16, y: 0 };
@@ -553,7 +563,9 @@ export function afterIcingBy(side: Side): GameState {
     while (!g.done) {
       g.step();
       const icing = g.drainEvents().find((e) => e.type === 'icing' && e.side === side);
-      if (!icing || g.state.skaters.some((s) => s.leaving)) continue;
+      // (Task 14b: and no change under way: one already under way finishes before the drop (bench.ts finishChanges), so a
+      // team caught with four men on at the icing filled its fifth spot, which read as a change.)
+      if (!icing || g.state.skaters.some((s) => s.leaving) || (['home', 'away'] as const).some((t) => g.state.bench[t].forwards.changing || g.state.bench[t].defence.changing)) continue;
       for (const t of ['home', 'away'] as const) for (const u of ['forwards', 'defence'] as const) g.state.bench[t][u].shiftStart -= 1000;
       gamesByState.set(g.state, g);
       return g.state;
@@ -584,13 +596,13 @@ export function st(o: Partial<SkaterState>): SkaterState {
   return { ...at(0, 0), ...o };
 }
 
-type Duel = { st: GameState; ds: Map<string, PlayerDef>; rng: Rng; events: GameEvent[]; moves: Map<string, Movement> };
+export type Duel = { st: GameState; ds: Map<string, PlayerDef>; rng: Rng; events: GameEvent[]; moves: Map<string, Movement> };
 const duels = new WeakMap<GameState, Duel>();
 const contestDuel = new WeakMap<ContestState, Duel>();
 let duelSeed = 0;
 
-/** Home C (carrier, `carrierDef`) at x -0.6 facing +x; away C (`otherDef`) at (x, 0) moving (vx, 0); nobody else on. */
-function duel(otherDef: PlayerDef, carrierDef: PlayerDef, x: number, vx: number): Duel {
+/** Home C (carrier, `carrierDef`) at x -0.6 facing +x; away C (`otherDef`) at (x, 0) moving (vx, 0); nobody else on. `seed`: its Rng (else the next of a counter). */
+export function duel(otherDef: PlayerDef, carrierDef: PlayerDef, x: number, vx: number, seed?: number): Duel {
   const state = stateWith({ carrier: 'home', puckX: 0, carrierSlot: 'C' });
   for (const s of state.skaters) if (s.slot !== 'C') s.onIce = false;
   state.onIce = { home: ['home-C'], away: ['away-C'] };
@@ -600,18 +612,18 @@ function duel(otherDef: PlayerDef, carrierDef: PlayerDef, x: number, vx: number)
   ds.set('home-C', { ...carrierDef, id: 'home-C', position: 'C' });
   ds.set('away-C', { ...otherDef, id: 'away-C', position: 'C' });
   const moves = new Map([...ds].map(([id, p]) => [id, movementOf(p, 1)]));
-  const h: Duel = { st: state, ds, rng: createRng(++duelSeed), events: [], moves };
+  const h: Duel = { st: state, ds, rng: createRng(seed ?? ++duelSeed), events: [], moves };
   duels.set(state, h);
   return h;
 }
 
 /** One tick of the contest harness. */
-function duelStep(h: Duel): void {
+export function duelStep(h: Duel): void {
   const s = h.st;
   s.tick++;
   contestTick(s, h.ds, h.rng, DT, h.events);
   const on = s.skaters.filter((k) => k.onIce);
-  for (const k of on) { if (k.downT > 0) k.downT = Math.max(0, k.downT - DT); stepSkater(k, h.moves.get(k.id)!, DT); }
+  for (const k of on) { if (k.downT > 0) k.downT = Math.max(0, k.downT - DT); stepSkater(k, h.moves.get(k.id)!, DT, driveOf(s, k, s.skaters.indexOf(k))); }
   resolveBodies(on, (id) => h.moves.get(id)!);
   const c = on.find((k) => k.id === s.carrierId);
   if (c) {
@@ -631,14 +643,14 @@ function duelToEnd(h: Duel): void {
   throw new Error('no contest started and finished within 6 s');
 }
 
-/** `defender` (away C) standing 1.2 m in front of the still carrier `carrier` (home C), with a poke check started on him (startContest, not the trigger's draw). */
+/** `defender` (away C) standing a stick length (1.5 m) from the puck in front of the still carrier `carrier` (home C), with a poke check started on him (startContest, not the trigger's draw). */
 function pokeDuel(defender: PlayerDef, carrier: PlayerDef): Duel {
-  const h = duel(defender, carrier, 0.6, 0);
+  const h = duel(defender, carrier, 1.5, 0);
   startContest(h.st, h.ds, h.rng, pokeCheckContest, ['away-C', 'home-C'], h.events);
   return h;
 }
 
-/** A poke check by `defender` (standing 1.2 m in front of him) on the still carrier `carrier`: true when the defender wins it. */
+/** A poke check by `defender` (standing 1.5 m from the puck in front of him) on the still carrier `carrier`: true when the defender wins it. */
 export function runPoke(defender: PlayerDef, carrier: PlayerDef): boolean {
   const h = pokeDuel(defender, carrier);
   duelToEnd(h);
@@ -702,13 +714,13 @@ export function runHit(hitter: PlayerDef, tgt: PlayerDef, closing: number): bool
   return hitDuel(hitter, tgt, closing).events.some((e) => e.type === 'hit' && e.detail.result === 'landed');
 }
 
-/** A big hitter's check on a smaller carrier, stopped on the tick it lands (seeds tried in turn). */
+/** A big hitter's check on a smaller carrier, stopped on the tick it lands and knocks him down (seeds tried in turn). */
 export function hitThatLands(): GameState {
   for (let i = 0; i < 50; i++) {
     const h = hitDuelStart(def({ bodyChecking: 88, strength: 90, weightKg: 104 }), def({ balance: 62, strength: 60, weightKg: 80 }), 6);
     for (let k = 0; k < 90; k++) {
       duelStep(h);
-      if (h.events.some((e) => e.type === 'hit' && e.detail.result === 'landed')) return h.st;
+      if (h.events.some((e) => e.type === 'hit' && e.detail.result === 'landed' && e.detail.degree === 'knockdown')) return h.st;
     }
   }
   throw new Error('no hit landed in 50 tries');
@@ -763,10 +775,11 @@ export function interceptedPasses(defender: PlayerDef, n: number): GameEvent[] {
   return out;
 }
 
-/** A poke check whose checker is moved out of stick reach (3.4 m away) just before the reach ends, played out. */
+/** A poke check whose checker is moved out of stick reach (3.4 m away) before the stick is out, played out. */
 export function pokeOutOfReach(): { c: ContestState; events: GameEvent[]; carrierId: string | null; contestIds: number } {
   const c = startPoke(), h = contestDuel.get(c)!;
-  while (c.stageT < 0.2) duelStep(h);
+  // (Task 9: he pokes from 0.15 s on as soon as the puck is a stick length away: moved before then.)
+  while (c.stageT < 0.1) duelStep(h);
   const checker = skater(h.st, 'away', 'C');
   checker.pos = { x: 2.8, y: 0 }; checker.vel = { x: 0, y: 0 };
   for (let i = 0; i < 30 && h.st.contests.includes(c); i++) duelStep(h);
@@ -775,20 +788,22 @@ export function pokeOutOfReach(): { c: ContestState; events: GameEvent[]; carrie
 
 /**
  * Home RW passes to home C; away LW, 2.9 m off and closing at 3 m/s, starts a hit on him (startContest). Then three
- * live ticks of team play, contests and skating: the RW's `target` after each assignJobs, and the hit's stage then.
+ * live ticks of team play, contests and skating: the RW's `target` before and after each assignJobs, his job then, and
+ * the hit's stage then.
  */
-export function targetsDuringHitClose(): { targets: { x: number; y: number }[]; stages: string[]; freeIds: string[][] } {
+export function targetsDuringHitClose(): { start: { x: number; y: number }; targets: { x: number; y: number }[]; jobs: string[]; stages: string[]; freeIds: string[][] } {
   const state = stateWith({ carrier: 'home', puckX: 0 });
   const rw = skater(state, 'home', 'RW'), lw = skater(state, 'away', 'LW');
   lw.pos = { x: rw.pos.x + 2.9, y: rw.pos.y }; lw.vel = { x: -3, y: 0 }; lw.facing = Math.PI;
   const rng = createRng(7);
   executePass(state, rw.id, 'home-C', defs, rng);
   const c = startContest(state, defs, rng, hitContest, [lw.id, rw.id]);
-  const out = { targets: [] as { x: number; y: number }[], stages: [] as string[], freeIds: [] as string[][] };
+  const out = { start: { ...rw.target }, targets: [] as { x: number; y: number }[], jobs: [] as string[], stages: [] as string[], freeIds: [] as string[][] };
   for (let i = 0; i < 3; i++) {
     state.tick++;
     assignJobs(state, defs, tactics);
     out.targets.push({ ...rw.target });
+    out.jobs.push(state.plans[state.skaters.indexOf(rw)]!.job);
     contestTick(state, defs, rng, DT);
     out.stages.push(c.stage);
     out.freeIds.push(c.freeIds.slice());
@@ -813,27 +828,27 @@ export function shareOf<T>(xs: T[], pred: (x: T) => boolean): number {
   return xs.length === 0 ? 0 : xs.filter(pred).length / xs.length;
 }
 
-type Harness = { st: GameState; ds: Map<string, PlayerDef>; rng: Rng; events: GameEvent[]; moves: Map<string, Movement> };
+export type Harness = { st: GameState; ds: Map<string, PlayerDef>; rng: Rng; events: GameEvent[]; moves: Map<string, Movement> };
 let harnessSeed = 0;
 
-/** A live state with only `on` (ids like 'home-C') on the ice; `with` gives the defs of some of them. */
-function harness(on: string[], withDefs: Record<string, PlayerDef>, o: { carrier?: Side | null; puckX?: number; puckY?: number; carrierSlot?: SkaterSlot } = {}): Harness {
+/** A live state with only `on` (ids like 'home-C') on the ice; `with` gives the defs of some of them; `seed` its Rng (else the next of a counter). */
+export function harness(on: string[], withDefs: Record<string, PlayerDef>, o: { carrier?: Side | null; puckX?: number; puckY?: number; carrierSlot?: SkaterSlot; seed?: number } = {}): Harness {
   const state = stateWith({ carrier: o.carrier ?? null, puckX: o.puckX ?? 0, puckY: o.puckY ?? 0, carrierSlot: o.carrierSlot });
   for (const s of state.skaters) if (!on.includes(s.id)) s.onIce = false;
   state.onIce = { home: on.filter((id) => id.startsWith('home')), away: on.filter((id) => id.startsWith('away')) };
   const ds = new Map(defs);
   for (const [id, p] of Object.entries(withDefs)) ds.set(id, { ...p, id, position: ds.get(id)!.position });
   const moves = new Map([...ds].map(([id, p]) => [id, movementOf(p, 1)]));
-  return { st: state, ds, rng: createRng(++harnessSeed), events: [], moves };
+  return { st: state, ds, rng: createRng(o.seed ?? ++harnessSeed), events: [], moves };
 }
 
-function harnessStep(h: Harness, beforeContests?: () => void): void {
+export function harnessStep(h: Harness, beforeContests?: () => void): void {
   const s = h.st;
   s.tick++;
   beforeContests?.();
   contestTick(s, h.ds, h.rng, DT, h.events);
   const on = s.skaters.filter((k) => k.onIce);
-  for (const k of on) { if (k.downT > 0) k.downT = Math.max(0, k.downT - DT); stepSkater(k, h.moves.get(k.id)!, DT); }
+  for (const k of on) { if (k.downT > 0) k.downT = Math.max(0, k.downT - DT); stepSkater(k, h.moves.get(k.id)!, DT, driveOf(s, k, s.skaters.indexOf(k))); }
   resolveBodies(on, (id) => h.moves.get(id)!);
   const c = on.find((k) => k.id === s.carrierId);
   if (c) {
@@ -842,13 +857,13 @@ function harnessStep(h: Harness, beforeContests?: () => void): void {
   } else if (s.phase === 'live') stepPuck(s.puck, DT);
 }
 
-const place2 = (st: GameState, id: string, x: number, y: number, facing: number): void => {
+export const place2 = (st: GameState, id: string, x: number, y: number, facing: number): void => {
   const s = st.skaters.find((k) => k.id === id)!;
   s.pos = { x, y }; s.target = { x, y }; s.vel = { x: 0, y: 0 }; s.facing = facing;
 };
 
 /** Where the harness board battles happen: 0.95 m off the +y side boards, inside home's attacking blue line. */
-const BATTLE_SPOT = { x: 12, y: 12 };
+export const BATTLE_SPOT = { x: 12, y: 12 };
 
 export type BattleOpts = { supportFor?: 'a' | 'b'; firstIn?: 'a' | 'b' };
 export type BattleTick = { stage: string; stageT: number; leader: string | null; pinned: string | null };
@@ -988,14 +1003,16 @@ export function heldPuckInGame(s: GameSetup): { ticks: number; carried: number; 
 /** The net-front attacker in the net-front helpers. */
 export const attackerId = 'home-C';
 
-type NetFront = { h: Harness; c: ContestStateOf<'netFront'> };
-function netFrontStart(att: PlayerDef = even, dfn: PlayerDef = even): NetFront {
-  const h = harness(['home-LD', 'home-C', 'away-LD'], { 'home-C': att, 'away-LD': dfn }, { carrier: 'home', puckX: 9.8, puckY: 8.5, carrierSlot: 'LD' });
+export type NetFront = { h: Harness; c: ContestStateOf<'netFront'> };
+/** `seed`: the harness's Rng; `place` moves the defender before the battle starts (it starts 0.8 m from the attacker, net side). */
+export function netFrontStart(att: PlayerDef = even, dfn: PlayerDef = even, o: { seed?: number; place?: (st: GameState, spot: { x: number; y: number }) => void } = {}): NetFront {
+  const h = harness(['home-LD', 'home-C', 'away-LD'], { 'home-C': att, 'away-LD': dfn }, { carrier: 'home', puckX: 9.8, puckY: 8.5, carrierSlot: 'LD', seed: o.seed });
   const st = h.st;
   place2(st, 'home-LD', 9.2, 8.5, 0);
-  const spot = ozoneSpotPos(st, 'home', 'netFront', { x: 0, y: 0 });
+  const spot = netFrontSpot(st, 'home', { x: 0, y: 0 });
   place2(st, 'home-C', spot.x, spot.y, Math.PI);
   place2(st, 'away-LD', spot.x + 0.8, spot.y, Math.PI);
+  o.place?.(st, spot);
   const c = startContest(st, h.ds, h.rng, netFrontContest, ['home-C', 'away-LD'], h.events);
   return { h, c };
 }
@@ -1026,12 +1043,12 @@ export const canReceive = (st: GameState, id: string): boolean => canReceivePass
  * and leader it set and how far (m) the attacker's target then is from where he stood.
  */
 export function netFrontRounds(seconds: number): {
-  stages: string[]; roundTimes: number[]; rounds: { stage: string; leader: string | null; attackerTarget: number }[];
+  stages: string[]; roundTimes: number[]; rounds: { stage: string; leader: string | null; attackerTarget: number }[]; endTime: number | null;
 } {
   const { h, c } = netFrontStart();
   const st = h.st;
   const att = st.skaters.find((k) => k.id === attackerId)!;
-  const out = { stages: [c.stage], roundTimes: [] as number[], rounds: [] as { stage: string; leader: string | null; attackerTarget: number }[] };
+  const out = { stages: [c.stage], roundTimes: [] as number[], rounds: [] as { stage: string; leader: string | null; attackerTarget: number }[], endTime: null as number | null };
   let rounds = 0;
   for (let i = 0; i < Math.round(seconds / DT) && st.contests.includes(c); i++) {
     const before = { x: att.pos.x, y: att.pos.y };
@@ -1041,6 +1058,7 @@ export function netFrontRounds(seconds: number): {
       out.roundTimes.push(st.tick * DT);
       out.rounds.push({ stage: c.stage, leader: c.leader, attackerTarget: Math.hypot(att.target.x - before.x, att.target.y - before.y) });
     }
+    if (!st.contests.includes(c)) out.endTime = st.tick * DT;
   }
   return out;
 }
@@ -1139,11 +1157,11 @@ export function shieldAlongBoards(carrier: PlayerDef, opp: PlayerDef): 'kept' | 
   return h.events.some((e) => e.type === 'battle' && e.detail.how === 'protect') ? 'kept' : 'none';
 }
 
-/** The events of the first hit (of up to 50, as in hitThatLands) that lands on the carrier. */
+/** The events of the first hit (of up to 50, as in hitThatLands) that lands on the carrier and knocks him down. */
 export function landedHitEvents(): GameEvent[] {
   for (let i = 0; i < 50; i++) {
     const h = hitDuel(def({ bodyChecking: 88, strength: 90, weightKg: 104 }), def({ balance: 62, strength: 60, weightKg: 80 }), 6);
-    if (h.events.some((e) => e.type === 'hit' && e.detail.result === 'landed')) return h.events;
+    if (h.events.some((e) => e.type === 'hit' && e.detail.result === 'landed' && e.detail.degree === 'knockdown')) return h.events;
   }
   throw new Error('no hit landed in 50 tries');
 }
@@ -1201,7 +1219,7 @@ export function assistsWhenTouched(lwSecondsAgo: number): string[] {
     st.tick = now - 15;
     recordTouch(st, 'home-C', 'home');
     st.tick = now;
-    st.shotInFlight = { shooterId: 'home-C', side: 'home', from: { x: 20, y: 2 }, fromDist: 6.4, tick: now - 6, blockTried: [] };
+    st.shotInFlight = { shooterId: 'home-C', side: 'home', from: { x: 20, y: 2 }, fromDist: 6.4, tick: now - 6, blockTried: [], shotType: 'wrist', tippedBy: null, tipTried: [], rebound: false, screened: false, faced: false };
     const ds = new Map(defs);
     const gId = st.goalies.away.id;
     ds.set(gId, { ...def({ id: gId, position: 'G' }), goalie: g(30) });
@@ -1242,7 +1260,7 @@ export function wingerAheadOnRush(): number {
     c.pos.x += 8 * DT; c.vel = { x: 8, y: 0 };
     st.puck.pos = { x: c.pos.x + 0.6, y: c.pos.y };
     assignJobs(st, defs, tactics);
-    stepSkater(lw, harnessMoves.get(lw.id)!, DT);
+    stepSkater(lw, harnessMoves.get(lw.id)!, DT, driveOf(st, lw, st.skaters.indexOf(lw)));
     worst = Math.max(worst, lw.pos.x - RINK.blueLineX - harnessMoves.get(lw.id)!.radius);
   }
   return worst;
@@ -1290,18 +1308,35 @@ export type GameRecord = {
   counts: Record<string, number>;
   /** Contests started, by kind. */
   contests: Record<string, number>;
+  /** The play observer's counters for the game (test/measures.ts), and its largest puck jump (m). */
+  play: PlayCounters;
+  maxPuckJump: number;
+  /**
+   * Task 12 close-out: style against style (primary styles by styleOf), keyed `kind|winner|loser`: `board` (board
+   * battles), `engage` (engagements with someone inside at the end), `netFront` (net-front battles), `hit` (the hitter
+   * wins when it lands, the target when it is absorbed or bounces).
+   */
+  styleDuels: Record<string, number>;
 };
 
-export type CalibrationOpts = { homeOverall?: number; awayOverall?: number };
+/**
+ * `homeTactics` (the scorecard's tactics table): both teams play the default tactics (forecheck balanced, every
+ * optional choice left to its default) instead of their natural ones, and the home team changes these.
+ */
+export type CalibrationOpts = { homeOverall?: number; awayOverall?: number; homeTactics?: Partial<Tactics> };
+
+/** A team's tactics with every choice at its default (forecheck balanced), keeping its shift lengths. */
+const defaultTactics = (t: Tactics): Tactics => ({ forecheck: 'balanced', shiftSeconds: t.shiftSeconds });
 
 /** The one word that says how an event happened (e.g. `landed` for a hit, `trapped` for a freeze), for counting. */
 export function detailKey(e: GameEvent): string {
   switch (e.type) {
     case 'hit': return e.detail.result;
     case 'freeze': return e.detail.cause;
+    case 'outOfPlay': return e.detail.where;
     case 'takeaway': case 'giveaway': case 'turnover': return e.detail.how;
     case 'battle': return e.detail.how;
-    case 'save': return e.detail.pose;
+    case 'save': return `${e.detail.pose}:${e.detail.kind}`;
     case 'pass': return e.detail.kind;
     case 'lineChange': return e.detail.onTheFly ? 'onTheFly' : 'stoppage';
     case 'contestEnd': return e.detail.result;
@@ -1309,8 +1344,8 @@ export function detailKey(e: GameEvent): string {
   }
 }
 
-/** Event types whose detail is counted too (e.g. `hit:landed`, `freeze:trapped`, `takeaway:poke`). */
-const DETAILED = new Set(['hit', 'freeze', 'takeaway', 'giveaway', 'turnover', 'battle', 'save', 'pass', 'lineChange']);
+/** Event types whose detail is counted too (e.g. `hit:landed`, `freeze:trapped`, `takeaway:poke`, `outOfPlay:glass`). */
+const DETAILED = new Set(['hit', 'freeze', 'takeaway', 'giveaway', 'turnover', 'battle', 'save', 'pass', 'lineChange', 'outOfPlay']);
 
 /**
  * Calibration game `i`: two generated teams (home roster seed 2i + 1 at `homeOverall`, away 2i + 2 at `awayOverall`,
@@ -1323,12 +1358,18 @@ export function playRecord(i: number, o: CalibrationOpts = {}): GameRecord {
     seed: i + 1,
     chemistry: [],
   };
+  if (o.homeTactics !== undefined) {
+    s.home = { ...s.home, tactics: { ...defaultTactics(s.home.tactics), ...o.homeTactics } };
+    s.away = { ...s.away, tactics: defaultTactics(s.away.tactics) };
+  }
   const t0 = performance.now();
   const game = createGame(s);
+  const obs = createObserver(s);
   const contests: Record<string, number> = {};
   const seen = new Set<number>();
   while (!game.done) {
     game.step();
+    obs.tick(game.state, game.drainEvents());
     for (const c of game.state.contests) if (!seen.has(c.id)) { seen.add(c.id); contests[c.kind] = (contests[c.kind] ?? 0) + 1; }
   }
   const r = game.result();
@@ -1336,6 +1377,14 @@ export function playRecord(i: number, o: CalibrationOpts = {}): GameRecord {
   const counts: Record<string, number> = {};
   for (const e of r.events) {
     counts[e.type] = (counts[e.type] ?? 0) + 1;
+    // Task 14: goals off a rebound, off a tip, and from the point (11 m or more) through traffic (screened or tipped).
+    if (e.type === 'goal') {
+      const d = e.detail;
+      if (d.rebound) counts['goal:rebound'] = (counts['goal:rebound'] ?? 0) + 1;
+      if (d.tippedFrom !== null) counts['goal:tipped'] = (counts['goal:tipped'] ?? 0) + 1;
+      if (d.rebound || d.tippedFrom !== null) counts['goal:second'] = (counts['goal:second'] ?? 0) + 1;
+      if (d.distance >= 11 && (d.screened || d.tippedFrom !== null)) counts['goal:pointTraffic'] = (counts['goal:pointTraffic'] ?? 0) + 1;
+    }
     if (DETAILED.has(e.type)) {
       const k = `${e.type}:${detailKey(e)}`;
       counts[k] = (counts[k] ?? 0) + 1;
@@ -1343,7 +1392,45 @@ export function playRecord(i: number, o: CalibrationOpts = {}): GameRecord {
   }
   const types: Record<string, string> = {};
   for (const p of [...s.home.players, ...s.away.players]) types[p.id] = p.type;
-  return { index: i, ms, score: r.score, team: r.team, players: r.players, types, counts, contests };
+  return { index: i, ms, score: r.score, team: r.team, players: r.players, types, counts, contests, play: obs.counters(), maxPuckJump: obs.maxPuckJump(), styleDuels: styleDuelsOf(s, r.events) };
+}
+
+/** GameRecord.styleDuels for one game's events. */
+export function styleDuelsOf(s: GameSetup, events: readonly GameEvent[]): Record<string, number> {
+  const style = new Map<string, string>();
+  for (const p of [...s.home.players, ...s.away.players]) { const st = styleOf(p); if (st !== null) style.set(p.id, st.primary); }
+  const out: Record<string, number> = {};
+  const add = (kind: string, w: string | null, l: string | null): void => {
+    const a = w === null ? undefined : style.get(w), b = l === null ? undefined : style.get(l);
+    if (a !== undefined && b !== undefined) { const k = `${kind}|${a}|${b}`; out[k] = (out[k] ?? 0) + 1; }
+  };
+  for (const e of events) {
+    if (e.type === 'battle') add(e.detail.how === 'netFront' ? 'netFront' : 'board', e.playerId, e.otherId);
+    else if (e.type === 'engagement' && e.playerId !== null) add('engage', e.playerId, e.otherId);
+    else if (e.type === 'hit') { if (e.detail.result === 'landed') add('hit', e.playerId, e.otherId); else add('hit', e.otherId, e.playerId); }
+  }
+  return out;
+}
+
+/**
+ * Style-against-style shares from summed styleDuels: for each kind and each unordered pair of styles with at least
+ * `min` contests, the larger side's share (the pairs under `min` are returned apart, not judged).
+ */
+export function styleParity(duels: Record<string, number>, min: number): { judged: { kind: string; top: string; low: string; share: number; n: number }[]; small: { kind: string; a: string; b: string; n: number }[] } {
+  const judged: { kind: string; top: string; low: string; share: number; n: number }[] = [], small: { kind: string; a: string; b: string; n: number }[] = [];
+  const seen = new Set<string>();
+  for (const key of Object.keys(duels)) {
+    const [kind, a, b] = key.split('|') as [string, string, string];
+    if (a === b) continue;
+    const pk = [kind, ...[a, b].sort()].join('|');
+    if (seen.has(pk)) continue;
+    seen.add(pk);
+    const w = duels[`${kind}|${a}|${b}`] ?? 0, l = duels[`${kind}|${b}|${a}`] ?? 0, n = w + l;
+    if (n < min) small.push({ kind, a, b, n });
+    else judged.push(w >= l ? { kind, top: a, low: b, share: w / n, n } : { kind, top: b, low: a, share: l / n, n });
+  }
+  judged.sort((x, y) => y.share - x.share);
+  return { judged, small };
 }
 
 const recordCache = new Map<string, GameRecord[]>();
@@ -1353,7 +1440,7 @@ const recordCache = new Map<string, GameRecord[]>();
  * waits, so the call stays synchronous. Results are cached per (n, opts) for the life of the test file.
  */
 export function runGames(n: number, o: CalibrationOpts = {}): GameRecord[] {
-  const key = JSON.stringify([n, o.homeOverall ?? 70, o.awayOverall ?? 70]);
+  const key = JSON.stringify([n, o.homeOverall ?? 70, o.awayOverall ?? 70, o.homeTactics ?? null]);
   const hit = recordCache.get(key);
   if (hit) return hit;
   const nWorkers = Math.max(1, Math.min(8, availableParallelism(), n));
@@ -1408,6 +1495,10 @@ export type Summary = {
   savePct: number;
   homeWinShare: number; tieShare: number;
   msPerGame: number;
+  /** Shot attempts per team per game: `shot` + `miss` + `post` + `block` events. */
+  attempts: number;
+  /** The "looks like hockey" measures over all the records (test/measures.ts). */
+  play: PlayMeasures;
 };
 
 /** Per-team-per-game means (and per-game totals for the whistles) over the records. */
@@ -1435,6 +1526,8 @@ export function summarise(rs: GameRecord[]): Summary {
     homeWinShare: rs.filter((r) => r.score.home > r.score.away).length / g,
     tieShare: rs.filter((r) => r.score.home === r.score.away).length / g,
     msPerGame: total(rs, (r) => r.ms) / g,
+    attempts: perTeam(total(rs, (r) => countOf(r, 'shot') + countOf(r, 'miss') + countOf(r, 'post') + countOf(r, 'block'))),
+    play: measuresOf(rs.map((r) => ({ counters: r.play, maxPuckJump: r.maxPuckJump }))),
   };
 }
 

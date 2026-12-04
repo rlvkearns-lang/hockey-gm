@@ -17,6 +17,15 @@ const PUCK_MIN_PX = 9, PUCK_MAX_SCALE = 4, PUCK_WIDTH = 0.0762;
 
 export type Renderer = {
   readonly scene: THREE.Scene;
+  /**
+   * Where the game scene goes (GameScene.root): the game's coordinates (engine x as x, engine y as z, up as y) drawn
+   * mirrored in z. Engine y as +z alone would mirror the engine's rink (its left, at facing + PI/2, would be drawn as a
+   * figure's right); this group mirrors it back, so the picture is the engine's rink and the game's own maths, cameras
+   * and tests all stay in the game's coordinates. aim, project and puckScaleAt take game coordinates.
+   * (Every figure is posed in the game's coordinates as its mirror image: rig.ts drawnRightShot; text is drawn mirrored on
+   * its canvas so it reads the right way round.)
+   */
+  readonly game: THREE.Group;
   readonly camera: THREE.PerspectiveCamera;
   /** Make (or replace) the canvas and the WebGL renderer for quality `q`. Throws if WebGL cannot be set up. */
   make(q: ArenaQuality): void;
@@ -28,11 +37,11 @@ export type Renderer = {
   render(): void;
   /** Render and return the picture as a PNG data URL ('' without a renderer). */
   grab(): string;
-  /** Put the camera at `pose`. */
+  /** Put the camera at `pose` (the game's coordinates, as the game scene's root holds them). */
   aim(pose: CameraPose): void;
-  /** How large to draw the puck (a multiple of a real one) at `puck` (world), so it can be found from far away. */
+  /** How large to draw the puck (a multiple of a real one) at `puck` (game coordinates), so it can be found from far away. */
   puckScaleAt(puck: THREE.Vector3): number;
-  /** Where a world point is in the picture (fractions, 0,0 top left), and whether it is in frame. */
+  /** Where a point (game coordinates) is in the picture (fractions, 0,0 top left), and whether it is in frame. */
   project(x: number, y: number, z: number): { x: number; y: number; inFrame: boolean };
   /** The canvas's height in device pixels (0 without one). */
   canvasHeight(): number;
@@ -64,6 +73,10 @@ export function createRenderer(stage: HTMLElement, on: { lost(): void; restored(
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(ARENA_BACKGROUND);
   const camera = new THREE.PerspectiveCamera(30, 16 / 9, 0.1, 400);
+  const game = new THREE.Group();
+  game.name = 'gameSpace';
+  game.scale.z = -1;
+  scene.add(game);
 
   function fit(): void {
     if (!renderer) return;
@@ -108,23 +121,25 @@ export function createRenderer(stage: HTMLElement, on: { lost(): void; restored(
   }
 
   return {
-    scene, camera, make, fit,
+    scene, camera, game, make, fit,
     quality: () => quality,
     canDraw: () => renderer !== null && !contextLost,
     render() { renderer?.render(scene, camera); },
     grab() { renderer?.render(scene, camera); return canvas?.toDataURL('image/png') ?? ''; },
     aim(cam) {
-      camera.position.set(cam.pos.x, cam.pos.y, cam.pos.z);
-      camera.lookAt(cam.look.x, cam.look.y, cam.look.z);
+      // The game is drawn mirrored in z (Renderer.game): the camera, worked out in the game's
+      // coordinates, goes to the mirrored place.
+      camera.position.set(cam.pos.x, cam.pos.y, -cam.pos.z);
+      camera.lookAt(cam.look.x, cam.look.y, -cam.look.z);
       if (camera.fov !== cam.fov) { camera.fov = cam.fov; camera.updateProjectionMatrix(); }
     },
     puckScaleAt(puck) {
-      const d = camera.position.distanceTo(puck);
+      const d = Math.hypot(camera.position.x - puck.x, camera.position.y - puck.y, camera.position.z + puck.z);
       const pxPerM = Math.max(1, stage.clientHeight || 1) / (2 * Math.max(d, 0.5) * Math.tan((camera.fov * Math.PI) / 360));
       return Math.min(PUCK_MAX_SCALE, Math.max(1, PUCK_MIN_PX / (pxPerM * PUCK_WIDTH)));
     },
     project(x, y, z) {
-      const v = new THREE.Vector3(x, y, z).project(camera);
+      const v = new THREE.Vector3(x, y, -z).project(camera); // a game point, drawn mirrored in z
       return { x: (v.x + 1) / 2, y: (1 - v.y) / 2, inFrame: Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1 && v.z < 1 };
     },
     canvasHeight: () => canvas?.height ?? 0,

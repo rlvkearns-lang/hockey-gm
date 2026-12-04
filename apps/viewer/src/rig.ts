@@ -94,6 +94,15 @@ const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sa
 export const surname = (name: string): string => { const parts = name.trim().split(/\s+/); return parts[parts.length - 1] ?? ''; };
 
 /**
+ * Turn a texture over along its u (across) or v (up) axis, for text on a surface the page draws mirrored (the game is
+ * drawn mirrored in z: page/renderer.ts Renderer.game), so it reads the right way round on screen: `u` for a surface
+ * standing up (the back of a jersey, a screen), `v` for one lying on the ice with its up along z (the centre-ice crest).
+ */
+export function readMirrored(t: THREE.Texture, axis: 'u' | 'v'): void {
+  if (axis === 'u') { t.repeat.x = -1; t.offset.x = 1; } else { t.repeat.y = -1; t.offset.y = 1; }
+}
+
+/**
  * The back of his jersey: his surname in capitals across the top and his number below, in the trim colour outlined in
  * the pants colour, on a transparent background (square; the number fills the lower two thirds). With no name it is
  * the number alone, centred, as before.
@@ -126,6 +135,7 @@ export function numberTexture(n: number, colors: RigColors, name?: string): THRE
     write(String(n), n >= 10 ? 150 : 170, 158, 12);
   } else write(String(n), n >= 10 ? 84 : 100, 70, 8);
   const t = new THREE.CanvasTexture(c);
+  readMirrored(t, 'u');
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
   return t;
@@ -317,10 +327,20 @@ function painted(pieces: Piece[]): THREE.BufferGeometry {
   return out;
 }
 
+/**
+ * Whether a skater is posed as a right shot in the game's coordinates. The game draws engine y as +z, which mirrors
+ * the engine's rink: the engine's left (facing + PI/2, where a left shot's blade and the puck he carries are) is a
+ * figure's right there. So a left shot is posed as a right shot, and the page draws the game mirrored back
+ * (page/renderer.ts Renderer.game): on screen his blade is on his left, the puck on it.
+ */
+export const drawnRightShot = (shoots: 'L' | 'R'): boolean => shoots === 'L';
+/** The same for a goalie's glove (engine PlayerDef.catches, default 'L'): the hand the game's coordinates catch with. */
+export const drawnCatches = (catches: 'L' | 'R' | undefined): 'L' | 'R' => ((catches ?? 'L') === 'L' ? 'R' : 'L');
+
 export function createSkaterRig(def: PlayerDef, colors: RigColors, kit: RigKit): SkaterRig {
   const P = partSizes(def), R = REF;
   const d: BodyDims = P.d, k = P.k;
-  const right = def.shoots === 'R';
+  const right = drawnRightShot(def.shoots);
   const top = right ? 0 : 1; // the hand on the butt of the stick
   const paint = kit.common.paint;
   const S = shapes(kit.detail === 'full');

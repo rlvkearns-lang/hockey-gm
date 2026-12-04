@@ -1,4 +1,4 @@
-import { DT, type GameEventOf } from '@hockey/engine';
+import { DT, type GameEventOf, type ShotType } from '@hockey/engine';
 import { slotOf, type AnimContext, type Overlay, type SkaterAnim, type SkaterSample } from '../anim-context';
 import { CARRY_ON, heelForPuck, STRIKE_SPOT, type IcePoint } from '../carry';
 import type { BodyDims } from '../body';
@@ -21,11 +21,12 @@ import type { Timeline } from '../timeline';
  * wind-up has begun) lives in the shared slot of `stickTrack`, rebuilt by the pre-roll, and none of it matters for
  * longer than the pre-roll's 1.5 s.
  *
- * Shot types are cosmetic and come only from recorded facts, from where and how the shot was taken (see classify): a
- * one-timer when he lets it go within ONE_TIMER_SECONDS of getting the puck; a snap shot when he had it less than
- * SLAP_TIME_SECONDS; a slapshot from SLAP_DISTANCE or further out (the point, the high slot) when he had it at least
- * SLAP_TIME_SECONDS without being in a contest; else a wrist shot. Every type turns his upper body toward the puck's way. A pass is a forehand sweep, or a backhand when the puck goes off to his stick side. A dump is a
- * flip (chipped up) or a hard-around (hard along the boards), from the release velocity's lift and direction.
+ * Shot types are the engine's (the release's `shotType`): a slapshot, a one-timer, a backhand (a wraparound is drawn
+ * as one), or a wrist shot, which is drawn as a snap shot when he had the puck less than SLAP_TIME_SECONDS (the engine
+ * does not tell a snap shot from a wrist shot; it is the same shot let go quicker). Every type turns his upper body
+ * toward the puck's way. A pass is played off the hand the engine's `pass` event names (forehand; a backhand or one
+ * behind him off the backhand). A dump is a flip (chipped up) or a hard-around (hard along the boards), from the
+ * release velocity's lift and direction.
  *
  * Poses are in the left-shot body frame (x forward, z to his right, blade on his left): world directions are turned
  * into it with his facing and mirrored for a right shot, so every action mirrors with the rig. While an action shows,
@@ -33,7 +34,7 @@ import type { Timeline } from '../timeline';
  * way while he is down (a contest or a hit has him), and a later action blends over an earlier one.
  */
 
-export type StickStyle = 'wrist' | 'snap' | 'slap' | 'oneTimer' | 'forehand' | 'backhand' | 'flip' | 'around';
+export type StickStyle = 'wrist' | 'snap' | 'slap' | 'oneTimer' | 'backShot' | 'forehand' | 'backhand' | 'flip' | 'around';
 type ReleaseKind = 'pass' | 'shot' | 'dump';
 
 /**
@@ -54,6 +55,8 @@ export type StickAct = {
    * gets the puck in time for anything but a one-timer (he did not have it when the shot was first seen).
    */
   far: boolean; pending: boolean;
+  /** A shot only: the engine's type of it (ShotType; null for a pass or a dump). */
+  etype: ShotType | null;
   /** `loaded`: it was pending when first seen, at display time `seen` (ticks): he loads his stick meanwhile (loadOf). */
   loaded: boolean; seen: number;
 };
@@ -87,13 +90,10 @@ export type StickSlot = {
 /** The shared slot's id (stickTrack). */
 export const STICK_ID = 'stick';
 
-/** A release this soon after he got the puck (s) is a one-timer. */
-export const ONE_TIMER_SECONDS = 0.25;
 /**
- * A shot taken with the puck held less than this (s) is a snap shot; held at least this long, out of any contest, from
- * SLAP_DISTANCE (m from the net centre) or further, a slapshot. 10.5 m is about the top of the circles: over the two
- * test games it makes 10 to 15% of shots slapshots (the engine's shot distances: median about 7.5 m, top quarter from
- * about 10 m).
+ * An engine wrist shot taken with the puck held less than this (s) is drawn as a snap shot. SLAP_DISTANCE (m from the
+ * net centre) is kept for the record: a shot let go from there or further is `far` (the engine's slapshots come from
+ * its own slapFrom, TUNING.shot.types).
  */
 export const SLAP_TIME_SECONDS = 0.5, SLAP_DISTANCE = 10.5;
 /**
@@ -104,7 +104,7 @@ export const TURN_MAX = { shot: 1.4, pass: 0.9, dump: 0.9 } as const;
 /** A full swing (a slapshot, a one-timer) turns less: its long arc must go round behind him in the time it has. */
 export const SWING_TURN_MAX = 0.7;
 /** Wind-up before the release event (s) by shot type. */
-export const SHOT_LEAD = { wrist: 0.4, snap: 0.3, slap: 0.55, oneTimer: 8 * DT } as const;
+export const SHOT_LEAD = { wrist: 0.4, snap: 0.3, slap: 0.55, oneTimer: 8 * DT, backShot: 0.3 } as const;
 /** A pass's wind-up (s): PASS_LEAD[0] at PASS_SPEED[0] m/s and slower, PASS_LEAD[1] at PASS_SPEED[1] and faster. */
 export const PASS_LEAD = [0.12, 0.3] as const, PASS_SPEED = [13, 22] as const;
 /** A dump's wind-up (s). */
@@ -118,7 +118,7 @@ const LOOK_TICKS = Math.ceil(SHOT_LEAD.slap / DT) + 1;
 const FOLLOW_TICKS = 24;
 /** A shot he still has not got the puck for this many ticks before it is a one-timer (its swing starts then). */
 const ONE_TIMER_DECIDE = 8;
-const ONE_TIMER_TICKS = ONE_TIMER_SECONDS / DT, SLAP_TIME_TICKS = SLAP_TIME_SECONDS / DT;
+const SLAP_TIME_TICKS = SLAP_TIME_SECONDS / DT;
 /** A pass older than this (ticks) is no longer on its way. */
 const RECV_TICKS = Math.round(4 / DT);
 
@@ -154,11 +154,14 @@ const STYLES: Record<StickStyle, StyleDef> = {
   // then swung low and long through the puck where it arrives (well out in front), and a high finish at the net.
   oneTimer: { back: v3(-0.55, 1.05, -0.85), beta: 0.85, r: 1.3, y: 1.05, fp: 9, fh: 11, fe: 27, lo: -1.2, hi: 0.8, spot: { x: 0.9, z: -0.4 },
     twistBack: -0.6, twistFollow: 0.45, pitchBack: -0.15, pitchFollow: 0.35, hipBack: -0.04, hipFollow: -0.08, yawBack: -0.3, yawFollow: 0.2 },
-  forehand: { back: v3(0.35, 0.0, -0.95), beta: 0.5, r: 1.05, y: 0.08, fp: 5, fh: 6, fe: 22, lo: -1.0, hi: 1.1, spot: { x: 0.7, z: -0.3 },
+  forehand: { back: v3(0.35, 0.0, -0.95), beta: 0.5, r: 1.05, y: 0.08, fp: 5, fh: 6, fe: 22, lo: -1.0, hi: 1.1, spot: STRIKE_SPOT,
     twistBack: -0.2, twistFollow: 0.4, pitchBack: 0, pitchFollow: 0.06, hipBack: -0.02, hipFollow: -0.02 },
   backhand: { back: v3(0.55, 0.0, -0.05), beta: 0.5, r: 1.0, y: 0.12, fp: 5, fh: 6, fe: 22, lo: -2.6, hi: -0.8, spot: { x: 0.65, z: -0.15 },
     twistBack: 0.25, twistFollow: 0.3, pitchBack: 0, pitchFollow: 0.06, hipBack: -0.02, hipFollow: -0.02 },
-  flip: { back: v3(0.35, 0.0, -0.62), beta: 0.5, r: 1.0, y: 0.75, fp: 5, fh: 6, fe: 22, lo: -1.1, hi: 0.9, spot: { x: 0.7, z: -0.3 },
+  // A backhand shot: the blade drawn across to his other side, swept through and lifted, a higher finish than a pass.
+  backShot: { back: v3(0.45, 0.05, 0.25), beta: 0.5, r: 1.1, y: 0.7, fp: 6, fh: 8, fe: 24, lo: -2.6, hi: 0.6, spot: { x: 0.75, z: -0.1 },
+    twistBack: 0.4, twistFollow: 0.35, pitchBack: 0.02, pitchFollow: 0.1, hipBack: -0.03, hipFollow: -0.03 },
+  flip: { back: v3(0.35, 0.0, -0.62), beta: 0.5, r: 1.0, y: 0.75, fp: 5, fh: 6, fe: 22, lo: -1.1, hi: 0.9, spot: STRIKE_SPOT,
     twistBack: -0.2, twistFollow: 0.3, pitchBack: 0, pitchFollow: -0.04, hipBack: -0.02, hipFollow: 0 },
   around: { back: v3(-0.3, 0.02, -0.75), beta: 0.45, r: 1.2, y: 0.18, fp: 4, fh: 7, fe: 23, lo: -1.1, hi: 0.9, spot: STRIKE_SPOT,
     twistBack: -0.4, twistFollow: 0.4, pitchBack: -0.03, pitchFollow: 0.12, hipBack: -0.03, hipFollow: -0.04 },
@@ -205,10 +208,10 @@ function bodyHeading(s: SkaterSample, x: number, y: number): number {
 
 /**
  * The type of a release, fixed when the slot first sees it (normally LOOK_TICKS before it, before any wind-up), from
- * the release and what the slot knows then. A shot: a one-timer if he gets the puck within ONE_TIMER_SECONDS of the
- * release (when he has not got it yet, from where the pass on its way to him is and how fast it comes); a snap shot if
- * he has it less than SLAP_TIME_SECONDS; a slapshot if it is let go SLAP_DISTANCE or further from the net and he was
- * in no contest from SLAP_TIME_SECONDS before the release (as far as known when it is classified); else a wrist shot. A pass: a backhand when it goes off more than 50 degrees to his stick side, else a forehand. A dump: a
+ * the release and what the slot knows then. A shot: the engine's type (shotType; a wrist shot he has had the puck less
+ * than SLAP_TIME_SECONDS for is drawn as a snap shot, decided once he has it). A pass: off the hand of the engine's
+ * `pass` event (a backhand or one behind him off the backhand; without one, a backhand when it goes off more than 50
+ * degrees to his stick side). A dump: a
  * hard-around when it leaves flat (lift under 1 m/s) or runs along the boards (within 25 degrees of them, from within
  * 6 m of them), else a flip.
  */
@@ -217,16 +220,19 @@ function classify(act: StickAct, e: GameEventOf<'release'>, s: SkaterSample, ctx
   act.tick = e.tick; act.kind = e.detail.kind; act.vx = v.x; act.vy = v.y; act.vz = v.z;
   const heading = bodyHeading(s, v.x, v.y);
   act.pending = false; act.loaded = false; act.mset = false;
+  act.etype = act.kind === 'shot' ? e.detail.shotType ?? 'wrist' : null;
   if (act.kind === 'shot') {
     const netX = ctx.state.attackDir[s.side] * ctx.rink.goalLineX;
     act.far = Math.hypot(netX - e.pos.x, e.pos.y) >= SLAP_DISTANCE;
-    // He has it: its type now. He has not got it yet: a one-timer or a snap shot, decided once he gets it or by the
-    // tick a one-timer's swing must start (shotType); meanwhile a pass coming to him loads his stick (receiveOverlay).
-    if (slot.carrier) shotType(act, act.tick - slot.gotAt, slot);
-    else { act.pending = true; act.style = 'oneTimer'; act.lead = SHOT_LEAD.oneTimer / DT; }
+    // He has it: its type now. He has not got it yet (a one-timer, or a quick shot off a pass or a loose puck): decided
+    // once he gets it or by the tick a one-timer's swing must start (shotType); meanwhile he loads his stick for it.
+    if (slot.carrier || act.etype !== 'oneTimer' && act.etype !== 'wrist') shotType(act, slot.carrier ? act.tick - slot.gotAt : 0, slot);
+    else { act.pending = true; act.style = act.etype === 'oneTimer' ? 'oneTimer' : 'snap'; act.lead = SHOT_LEAD[act.style] / DT; }
     act.loaded = act.pending; act.seen = ctx.tick + ctx.alpha;
   } else if (act.kind === 'pass') {
-    act.style = heading < -0.9 ? 'backhand' : 'forehand';
+    // Off the hand the engine played it with (its `pass` event, on the release's tick); else by where it went.
+    const hand = ctx.timeline.last('pass', e.tick, 0, s.id)?.detail.hand ?? null;
+    act.style = hand === 'backhand' || hand === 'behind' ? 'backhand' : hand === 'forehand' ? 'forehand' : heading < -0.9 ? 'backhand' : 'forehand';
     act.lead = (PASS_LEAD[0] + (PASS_LEAD[1] - PASS_LEAD[0]) * clamp01((speed - PASS_SPEED[0]) / (PASS_SPEED[1] - PASS_SPEED[0]))) / DT;
   } else {
     const y = e.pos.y, boards = ctx.rink.halfWidth;
@@ -239,18 +245,17 @@ function classify(act: StickAct, e: GameEventOf<'release'>, s: SkaterSample, ctx
 }
 
 /**
- * A shot's type from how long he had the puck before letting it go (`had`, ticks): a one-timer within
- * ONE_TIMER_SECONDS, a snap shot under SLAP_TIME_SECONDS, then a slapshot from far out with no contest in that time
- * (as far as known now), else a wrist shot.
+ * A shot's drawn type: the engine's (slap, oneTimer, backhand; a wraparound as a backhand), and its wrist shot as a
+ * snap shot when he had the puck less than SLAP_TIME_SECONDS (`had`, ticks).
  */
-function shotType(act: StickAct, had: number, slot: StickSlot): void {
-  const calm = slot.contestAt < act.tick - SLAP_TIME_TICKS;
-  act.style = had <= ONE_TIMER_TICKS ? 'oneTimer' : had < SLAP_TIME_TICKS ? 'snap' : act.far && calm ? 'slap' : 'wrist';
-  act.lead = SHOT_LEAD[act.style as 'wrist' | 'snap' | 'slap' | 'oneTimer'] / DT;
+function shotType(act: StickAct, had: number, _slot: StickSlot): void {
+  const t = act.etype ?? 'wrist';
+  act.style = t === 'slap' ? 'slap' : t === 'oneTimer' ? 'oneTimer' : t === 'backhand' || t === 'wraparound' ? 'backShot' : had < SLAP_TIME_TICKS ? 'snap' : 'wrist';
+  act.lead = SHOT_LEAD[act.style as keyof typeof SHOT_LEAD] / DT;
   act.pending = false;
 }
 
-const newAct = (): StickAct => ({ tick: -1, kind: 'pass', style: 'forehand', lead: 0, vx: 0, vy: 0, vz: 0, aim: 0, meet: 0, mx: 0, mz: 0, mset: false, far: false, pending: false, loaded: false, seen: 0 });
+const newAct = (): StickAct => ({ tick: -1, kind: 'pass', style: 'forehand', lead: 0, vx: 0, vy: 0, vz: 0, aim: 0, meet: 0, mx: 0, mz: 0, mset: false, far: false, pending: false, etype: null, loaded: false, seen: 0 });
 function newSlot(): StickSlot {
   return {
     t: 0, give: 0, carrier: false, gotAt: -Infinity, contestAt: -Infinity, acts: [newAct(), newAct(), newAct()], around: [-1, -1, -1],
@@ -453,6 +458,8 @@ function meetSpot(a: StickAct, s: SkaterSample, ctx: AnimContext, dt: number): v
   const k = l2 > go ? go / l2 : 1;
   a.mx += dx * k; a.mz += dz * k;
 }
+/** A pass's or a dump's draw-back is shortened in proportion under this wind-up (ticks). */
+const SHORT_DRAW = 8;
 /** How fast (m/s) the spot where the stick meets the puck may move. */
 const MEET_SPEED = 3;
 
@@ -490,6 +497,11 @@ function actPose(raw: RawPose, a: StickAct, t: number, s: SkaterSample, ctx: Ani
       const mh = heelForPuck({ x: a.mx, z: a.mz }, TOP);
       k2.x += (mh.x - k2.x) * a.meet; k2.z += (mh.z - k2.z) * a.meet;
     }
+  }
+  if (a.kind !== 'shot' && d < SHORT_DRAW) {
+    // A quick pass or dump (a wind-up of under SHORT_DRAW ticks): a short draw-back, so the puck stays on the blade.
+    const q = d / SHORT_DRAW;
+    k1.x = k2.x + (k1.x - k2.x) * q; k1.y = k2.y + (k1.y - k2.y) * q; k1.z = k2.z + (k1.z - k2.z) * q;
   }
   k3.x = def.r * Math.cos(aim); k3.y = def.y; k3.z = def.r * Math.sin(aim);
   // Through the contact at speed: its tangent runs from the back of the wind-up to the end of the follow-through.

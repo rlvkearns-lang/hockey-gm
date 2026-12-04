@@ -26,8 +26,9 @@ function play(seed: number, onState?: (s: GameState) => void): GameResult {
 describe('the interface a viewer builds on', () => {
   it('exports a deliberate surface: the game functions, setup checks, rosters, types\' runtime parts, geometry, constants', () => {
     expect(Object.keys(engine).sort()).toEqual([
-      'BENCH_DOORS', 'BRAIN_INTERVAL_TICKS', 'DT', 'FACEOFF_DOTS', 'GOALIE_ATTRS', 'PERIODS', 'PERIOD_SECONDS', 'PLAYER_TYPES', 'RINK',
-      'SKATER_ATTRS', 'SetupError', 'bodyRadius', 'createGame', 'generateTeam', 'restoreGame', 'simulateGame', 'validateSetup', 'zoneOf',
+      'BADGES', 'BENCH_DOORS', 'BLADE', 'BRAIN_INTERVAL_TICKS', 'DT', 'FACEOFF_DOTS', 'GOALIE_ATTRS', 'PERIODS', 'PERIOD_SECONDS', 'PLAYER_TYPES', 'RINK',
+      'SKATER_ATTRS', 'STYLES', 'SetupError', 'bodyRadius', 'createGame', 'generateTeam', 'resolveTactics', 'restoreGame', 'simulateGame', 'styleLabel', 'styleOf',
+      'validateSetup', 'zoneOf',
     ]);
   });
   it('the tuning table is internal and frozen all the way down', () => {
@@ -86,14 +87,34 @@ describe('the interface a viewer builds on', () => {
       const bad: string[] = [];
       for (const e of events) {
         if (e.type === 'pass' && releases.get(`${e.tick}:${e.playerId}`)?.type !== 'release') bad.push(`pass at ${e.tick}`);
-        if (e.type === 'miss' || e.type === 'post' || e.type === 'block' || (e.type === 'shot' && e.detail.releaseTick !== null)) {
-          const shooter = e.type === 'block' ? e.otherId : e.playerId;
+        if (e.type === 'miss' || e.type === 'post' || e.type === 'block' || e.type === 'tip' || ((e.type === 'shot' || e.type === 'goal') && e.detail.releaseTick !== null)) {
+          const shooter = e.type === 'block' || e.type === 'tip' ? e.otherId : e.detail.tippedFrom ?? e.playerId;
           const rel = releases.get(`${e.detail.releaseTick}:${shooter}`);
           if (rel?.type !== 'release' || rel.detail.kind !== 'shot') bad.push(`${e.type} at ${e.tick} has no shot release`);
         }
       }
       expect(bad.slice(0, 5)).toEqual([]);
       expect(events.filter((e) => e.type === 'release' && e.detail.kind === 'shot').length).toBeGreaterThan(40);
+    }, GAME_TIMEOUT);
+    // Task 7 (additive): a shot's release names its type; the box score keeps attempts.
+    it('a shot release carries one of the shot types, any other release null; team and player lines carry attempts', () => {
+      const r = result();
+      const types = ['wrist', 'slap', 'oneTimer', 'backhand', 'wraparound'];
+      for (const e of r.events) if (e.type === 'release') expect(e.detail.kind === 'shot' ? types.includes(e.detail.shotType ?? '') : e.detail.shotType === null).toBe(true);
+      for (const t of [r.team.home, r.team.away]) expect(t.attempts).toBe(t.shots + t.missedShots + t.shotsBlocked);
+      for (const p of r.players) expect(p.attempts).toBe(p.shots + p.missedShots + p.shotsBlocked);
+    }, GAME_TIMEOUT);
+    // Task 8 (additive): where a shot met the goalie, what the save did, tips.
+    it('shots, saves and goals say where the puck met the goalie; a save says what it did with it; a tip names its shooter', () => {
+      const r = result();
+      const kinds = new Set<string>();
+      for (const e of r.events) {
+        if (e.type === 'shot' || e.type === 'goal' || e.type === 'save') { expect(Number.isFinite(e.detail.cross.side)).toBe(true); expect(e.detail.cross.height).toBeGreaterThanOrEqual(0); }
+        if (e.type === 'save') kinds.add(e.detail.kind);
+        if (e.type === 'shot' || e.type === 'goal') { expect(typeof e.detail.screened).toBe('boolean'); expect(typeof e.detail.rebound).toBe('boolean'); }
+        if (e.type === 'tip') expect(e.otherId).not.toBe(e.playerId);
+      }
+      for (const k of ['held', 'steered', 'rebound']) expect(kinds.has(k)).toBe(true);
     }, GAME_TIMEOUT);
   });
 });

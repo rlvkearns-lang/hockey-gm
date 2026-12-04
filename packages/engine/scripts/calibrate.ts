@@ -38,6 +38,7 @@ row('faceoffs', f(m.faceoffs));
 row('offsides', f(m.offsides));
 row('icings', f(m.icings));
 row('battles', f(m.battles));
+row('shot attempts', f(m.attempts));
 console.log('\nper game (both teams)');
 row('faceoffs', f(m.faceoffsTotal));
 row('faceoff share outside 35-65%', `${f(m.faceoffShareOutside * 100, 1)}% of games`);
@@ -52,6 +53,7 @@ console.log('\ndiagnostics, per game (both teams)');
 row('missed shots / posts', `${f(perGame('miss'))} / ${f(perGame('post'))}`);
 row('passes / dumps', `${f(perGame('pass') - perGame('pass:dump'))} / ${f(perGame('pass:dump'))}`);
 row('freezes save/cover/trap', `${f(perGame('freeze:save'))} / ${f(perGame('freeze:cover'))} / ${f(perGame('freeze:trapped'))}`);
+row('out of play glass/netting/bench', `${f(perGame('outOfPlay:glass'))} / ${f(perGame('outOfPlay:netting'))} / ${f(perGame('outOfPlay:bench'))} (all ${f(perGame('outOfPlay'))})`);
 row('hits landed/absorbed/bounced', `${f(perGame('hit:landed'))} / ${f(perGame('hit:absorbed'))} / ${f(perGame('hit:bounced'))}`);
 row('turnovers pk/pkL/hit/bat/batL', ['poke', 'pokeLoose', 'hit', 'battle', 'battleLoose'].map((d) => f(perGame(`turnover:${d}`))).join(' / '));
 row('turnovers intercept/deflect', ['intercepted', 'deflected'].map((d) => f(perGame(`turnover:${d}`))).join(' / '));
@@ -66,3 +68,10 @@ row('battle win share by type', Object.keys(bw).sort().map((t) => `${t} ${f(bw[t
 const goalsDist = new Map<number, number>();
 for (const r of rs as GameRecord[]) { const n = r.score.home + r.score.away; goalsDist.set(n, (goalsDist.get(n) ?? 0) + 1); }
 row('total goals: games', [...goalsDist.keys()].sort((a, b) => a - b).map((k) => `${k}:${goalsDist.get(k)}`).join(' '));
+
+const goalsAll = rs.reduce((a, r) => a + r.score.home + r.score.away, 0);
+row('goals rebound/tipped/either', `${f(perGame('goal:rebound'))} / ${f(perGame('goal:tipped'))} / ${f(perGame('goal:second'))} a game: ${f((perGame('goal:second') * rs.length) / goalsAll, 3)} of goals`);
+row('goals from the point in traffic', `${f(perGame('goal:pointTraffic'))} a game: ${f((perGame('goal:pointTraffic') * rs.length) / goalsAll, 3)} of goals`);
+row('largest game (goals)', String(Math.max(...rs.map((r) => r.score.home + r.score.away))));
+console.log('\nhow it plays (test/measures.ts)');
+for (const [k, v] of Object.entries(m.play)) row(k, f(v, Math.abs(v) < 1 ? 3 : 2));

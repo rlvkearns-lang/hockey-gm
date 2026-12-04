@@ -101,6 +101,8 @@ export type ContactStats = {
   lateOffset: number; lateAt: string; worstPlain: number; worstPlainAt: string; worstBodyContact: number; worstBodyContactAt: string; worstBody: number; worstBodyAt: string; worstContact: number; contactFrames: number; plainFrames: number; bad: number;
   worstStep: number; worstStepAt: string; worstThrough: number;
 };
+/** Engine centres (m) nearer than this: one skater running through another's place (measured apart, as through a goalie). */
+export const THROUGH_SKATERS = 0.6;
 export function contactCollector(): Collector<ContactStats> {
   const s: ContactStats = { frames: 0, worstOverlap: 0, worstOverlapAt: '', worstBoards: 0, worstOffset: 0, lateOffset: 0, lateAt: '', worstPlain: 0, worstPlainAt: '', worstBodyContact: 0, worstBodyContactAt: '', worstBody: 0, worstBodyAt: '', worstContact: 0, contactFrames: 0, plainFrames: 0, bad: 0, worstStep: 0, worstStepAt: '', worstThrough: 0 };
   const radius = new Map<string, number>(), lastContact = new Map<string, number>(), lastOffset = new Map<string, { x: number; z: number }>();
@@ -134,20 +136,26 @@ export function contactCollector(): Collector<ContactStats> {
           // keep skaters off goalies): the side the pass holds him to must flip as he goes by, and at OFFSET_SPEED
           // with 0.35 m each that leaves a larger overlap for a few frames (in dead play the goalie is not moved at all,
           // so the skater alone moves). Measured apart.
-          const through = (a.kind === 'goalie') !== (b.kind === 'goalie') && Math.hypot(b.pos.x - a.pos.x, b.pos.y - a.pos.y) < 0.6;
+          // (So is a skater whose engine place comes within THROUGH_SKATERS m of another's: the round-2 engine lets a
+          // supporter skate right through the man pinned in a battle, at 33828 in seed 5's first period.)
+          const ed = Math.hypot(b.pos.x - a.pos.x, b.pos.y - a.pos.y);
+          const through = (a.kind === 'goalie') !== (b.kind === 'goalie') ? ed < 0.6 : a.kind === 'skater' && b.kind === 'skater' && ed < THROUGH_SKATERS;
           if (through) s.worstThrough = Math.max(s.worstThrough, o);
           else if (o > s.worstOverlap) { s.worstOverlap = o; s.worstOverlapAt = `${f.tick} ${a.id} ${b.id}`; }
           // In contact: their engine places within the two radii, or (the body pass holding them apart, or about to: it
           // looks 0.12 s ahead) their drawn places within the radii and a margin.
           const drawn = Math.hypot(b.pos.x + b.offset.x - ax, b.pos.y + b.offset.z - az);
-          if (ra + rb - Math.hypot(b.pos.x - a.pos.x, b.pos.y - a.pos.y) > 0 || drawn < ra + rb + 0.05) { lastContact.set(a.id, f.i); lastContact.set(b.id, f.i); }
+          // (Or about to be: their engine places within the radii and 0.1 m, the way a man skating hard at another is
+          // pushed off him a frame before their drawn places meet.)
+          if (ra + rb + 0.1 - Math.hypot(b.pos.x - a.pos.x, b.pos.y - a.pos.y) > 0 || drawn < ra + rb + 0.05) { lastContact.set(a.id, f.i); lastContact.set(b.id, f.i); }
         }
       }
-      // Contact from the engine: in a contest, or down.
+      // Contact from the engine: in a contest, down, or engaged with a man (the engagement draws the two together).
       for (const sk of f.skaters) {
         const st = sk.sample.state;
         if (st.contestId !== null || st.downT > 0) lastContact.set(sk.id, f.i);
       }
+      for (const e of ctx.state.engagements ?? []) { lastContact.set(e.a, f.i); lastContact.set(e.b, f.i); }
       for (const b of bodies) {
         const was = lastOffset.get(b.id);
         if (!b.onIce) { lastOffset.delete(b.id); continue; }
@@ -329,7 +337,8 @@ export function battleCollector(tl: Timeline): Collector<BattleStats> {
           if (!b.onIce || !(ab || inBattle(b.id))) continue;
           // As the contact collector measures it: a hit's pair may be drawn meeting (pairMin), and a skater running
           // through his goalie is measured apart there.
-          if ((a.kind === 'goalie') !== (b.kind === 'goalie') && Math.hypot(b.pos.x - a.pos.x, b.pos.y - a.pos.y) < 0.6) continue;
+          const ed = Math.hypot(b.pos.x - a.pos.x, b.pos.y - a.pos.y);
+          if ((a.kind === 'goalie') !== (b.kind === 'goalie') ? ed < 0.6 : ed < THROUGH_SKATERS) continue;
           const o = pairMin(ctx, a.id, b.id, radius.get(a.id)!, radius.get(b.id)!) - Math.hypot(b.pos.x + b.offset.x - a.pos.x - a.offset.x, b.pos.y + b.offset.z - a.pos.y - a.offset.z);
           if (o > s.worstOverlap) { s.worstOverlap = o; s.worstOverlapAt = `${f.tick} ${a.id} ${b.id}`; }
         }

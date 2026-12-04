@@ -1,14 +1,31 @@
-import { PERIOD_SECONDS } from './constants';
-import { gameEvent } from './events';
-import { faceoffPosition } from './faceoff';
-import { zoneOf } from './rink';
-import { movementOf } from './skating';
-import { phaseFor } from './team-play';
-import { TUNING } from './tuning';
-import type { BenchState, BenchUnit, GameEvent, GameSetup, GameState, Position, Side, SkaterState } from './types';
-import { hypot2, type Vec2 } from './vec';
-import { dexp, dlog } from './dmath';
-import { SIDES, skaterById } from './util';
+import { hasBadge } from './badges';
+import { PERIOD_SECONDS as PERIOD_SECONDS_ } from './constants';
+import { gameEvent as gameEvent_ } from './events';
+import { faceoffPosition as faceoffPosition_ } from './faceoff';
+import { zoneOf as zoneOf_ } from './rink';
+import { movementOf as movementOf_ } from './skating';
+import { phaseFor as phaseFor_ } from './team-play';
+import { holdJob as holdJob_, indexOf as indexOf_ } from './commit';
+import { TUNING as TUNING_ } from './tuning';
+import type { BenchState, BenchUnit, GameEvent, GameSetup, GameState, PlayerDef, Position, Side, SkaterState } from './types';
+import { hypot2 as hypot2_, type Vec2 } from './vec';
+import { dexp as dexp_, dlog as dlog_ } from './dmath';
+import { SIDES as SIDES_, skaterById as skaterById_ } from './util';
+// Local bindings of the imports used in hot paths (a call through an imported binding costs more under the test runner).
+const PERIOD_SECONDS = PERIOD_SECONDS_;
+const gameEvent = gameEvent_;
+const faceoffPosition = faceoffPosition_;
+const zoneOf = zoneOf_;
+const movementOf = movementOf_;
+const phaseFor = phaseFor_;
+const holdJob = holdJob_;
+const indexOf = indexOf_;
+const TUNING = TUNING_;
+const hypot2 = hypot2_;
+const dexp = dexp_;
+const dlog = dlog_;
+const SIDES = SIDES_;
+const skaterById = skaterById_;
 
 export type Unit = 'forwards' | 'defence';
 
@@ -18,6 +35,12 @@ export const BENCH_DOORS: Record<Side, Vec2> = { home: { x: -7, y: -12.2 }, away
 const DOOR_REACH = 1.5;
 /** A replacement steps on only when no one on the ice is this close to the door (m): two body radii and a margin. */
 const DOOR_CLEAR = 0.9;
+/**
+ * While play is stopped, only a man who would overlap him at the door (closer than this, m) keeps him off: the
+ * winger lined up for a draw at the neutral dot by the bench stands 0.9 m from the door, and at 0.9 he kept the rest
+ * of his line on the bench until the safety limit (Task 13).
+ */
+const DOOR_CLEAR_STOPPED = 0.7;
 /** Target ice-time shares by line (forwards) and pair (defence), first unit first. */
 const SHARES: Record<Unit, readonly number[]> = { forwards: [0.36, 0.3, 0.21, 0.13], defence: [0.41, 0.34, 0.25] };
 const SLOTS: Record<Unit, readonly Position[]> = { forwards: ['LW', 'C', 'RW'], defence: ['LD', 'RD'] };
@@ -48,6 +71,11 @@ const drained = (energy: number, full: number, effort: number, dt: number): numb
 /** `energy` after resting long enough to keep `factor` of the gap to full. */
 const rested = (energy: number, factor: number): number => (energy >= 1 ? 1 : 1 - (1 - energy) * factor);
 
+/** Energy drained per second at full effort by `d`: fullDrain for his stamina, a Tireless man's times TUNING.badges.tirelessDrain (Task 12). */
+export function fullDrainOf(d: PlayerDef): number {
+  return fullDrain(d.attrs.stamina) * (hasBadge(d, 'Tireless') ? TUNING.badges.tirelessDrain : 1);
+}
+
 /** Energy after `dt` seconds on the ice at `effort` (0 standing, 1 top speed) for a skater of this stamina. */
 export function drainEnergy(energy: number, stamina: number, effort: number, dt: number): number {
   return drained(energy, fullDrain(stamina), effort, dt);
@@ -75,7 +103,7 @@ function infoFor(setup: GameSetup, skaters: SkaterState[]): Info[] {
   let a = infoCache.get(skaters);
   if (!a) {
     const defs = new Map(setup.home.players.concat(setup.away.players).map((p) => [p.id, p]));
-    a = skaters.map((s) => { const p = defs.get(s.id)!; return { fullDrain: fullDrain(p.attrs.stamina), topSpeed: movementOf(p, 1).topSpeed }; });
+    a = skaters.map((s) => { const p = defs.get(s.id)!; return { fullDrain: fullDrainOf(p), topSpeed: movementOf(p, 1).topSpeed }; });
     infoCache.set(skaters, a);
   }
   return a;
@@ -146,6 +174,9 @@ export function finishChanges(state: GameState, setup: GameSetup): void {
   }
 }
 
+/** A loose puck outside a team's zone going up ice at more than this (m/s) has been cleared: the team may change. */
+const CLEARED_SPEED = TUNING.builder.clearedSpeed;
+
 /** `b` should change now (its on-ice energy is in this tick's energySum and headCount). */
 function isDue(state: GameState, setup: GameSetup, side: Side, unit: Unit, b: BenchUnit, now: number, otherChanging: boolean, carrierSide: Side | null): boolean {
   const shift = now - b.shiftStart;
@@ -160,11 +191,17 @@ function isDue(state: GameState, setup: GameSetup, side: Side, unit: Unit, b: Be
   return n > 0 && energySum[u]! / n < F.tired;
 }
 
-/** The team has the puck in the neutral or offensive zone, or the puck is deep in its far end. */
+/**
+ * The team has the puck in the neutral or offensive zone, or the puck is deep in its far end, or (Task 8b) it has been
+ * cleared: loose outside the team's own zone and going up ice. (With shots at a realistic number there are half as many
+ * whistles, and a line hemmed in its zone that cleared the puck without carrying it out never got off: a skater ran out
+ * of energy 185 s after the last whistle.)
+ */
 function mayChangeOnTheFly(state: GameState, side: Side, carrierSide: Side | null): boolean {
   const dir = state.attackDir[side];
   const px = state.puck.pos.x;
-  return px * dir > DEEP_X || (carrierSide === side && zoneOf(px, dir) !== 'D');
+  if (px * dir > DEEP_X || (carrierSide === side && zoneOf(px, dir) !== 'D')) return true;
+  return carrierSide === null && zoneOf(px, dir) !== 'D' && state.puck.vel.x * dir > CLEARED_SPEED;
 }
 
 function startChange(state: GameState, setup: GameSetup, side: Side, unit: Unit, b: BenchUnit, now: number, out: GameEvent[]): void {
@@ -189,8 +226,16 @@ function startChange(state: GameState, setup: GameSetup, side: Side, unit: Unit,
   continueChange(state, setup, side, unit, b, now, false);
 }
 
+/** `s` is one of the two men of a board battle (Task 9: called off mid-battle, he left it with no winner). */
+function inBoardBattle(state: GameState, s: SkaterState): boolean {
+  if (s.contestId === null) return false;
+  for (const c of state.contests) if (c.id === s.contestId) return c.kind === 'boardBattle' && (c.roles.a === s.id || c.roles.b === s.id);
+  return false;
+}
+
 /**
- * Sends the outgoing players of `b`'s change to the door (all but the carrier); each one within reach of it (every
+ * Sends the outgoing players of `b`'s change to the door (all but the carrier and the two men of a board battle, who
+ * finish it first); each one within reach of it (every
  * one, with `force`) comes off. A replacement steps on at the door into an empty slot of the unit once nobody else on
  * the ice is within DOOR_CLEAR of it (with `force`, at once). The change ends when the incoming unit is all on.
  */
@@ -201,8 +246,9 @@ function continueChange(state: GameState, setup: GameSetup, side: Side, unit: Un
   for (const s of state.skaters) {
     if (!s.onIce || s.side !== side || !inUnit(unit, s.slot) || incoming.includes(s.id)) continue;
     if (!s.leaving) {
-      if (s.id === state.carrierId && !force) { busy = true; continue; }
+      if ((s.id === state.carrierId || inBoardBattle(state, s)) && !force) { busy = true; continue; }
       s.leaving = true;
+      holdJob(state, indexOf(state, s.id), 'change', null, 'stop');
       if (state.pendingPass !== null && state.pendingPass.toId === s.id) state.pendingPass = null;
     }
     if (force || hypot2(s.pos.x - door.x, s.pos.y - door.y) <= DOOR_REACH) comeOff(state, s, door);
@@ -210,7 +256,7 @@ function continueChange(state: GameState, setup: GameSetup, side: Side, unit: Un
       s.target.x = door.x;
       s.target.y = door.y;
       s.faceTarget = null;
-      s.speedCap = 1;
+      s.speedCap = TUNING.effort.sprint; // Task 14: he skates hard to the door, not flat out (it was 1)
       busy = true;
     }
   }
@@ -229,9 +275,10 @@ function slotTaken(state: GameState, side: Side, slot: Position): boolean {
   return false;
 }
 
-/** Nobody on the ice within DOOR_CLEAR of the door. */
+/** Nobody on the ice within DOOR_CLEAR of the door (DOOR_CLEAR_STOPPED while play is stopped). */
 function doorClear(state: GameState, door: Vec2): boolean {
-  for (const s of state.skaters) if (s.onIce && hypot2(s.pos.x - door.x, s.pos.y - door.y) < DOOR_CLEAR) return false;
+  const clear = state.phase === 'live' ? DOOR_CLEAR : DOOR_CLEAR_STOPPED;
+  for (const s of state.skaters) if (s.onIce && hypot2(s.pos.x - door.x, s.pos.y - door.y) < clear) return false;
   return true;
 }
 
@@ -260,9 +307,11 @@ function stepOn(state: GameState, on: SkaterState, slot: Position, door: Vec2, n
   on.facing = Math.PI / 2;
   on.target = state.phase === 'live' ? { x: door.x, y: door.y } : faceoffPosition(state.faceoffSpot, slot, state.attackDir[on.side]);
   on.faceTarget = null;
-  on.speedCap = state.phase === 'live' ? 1 : 0.8;
+  on.speedCap = TUNING.effort.sprint;
   on.downT = 0;
   on.contestId = null;
   on.shiftStart = now;
   state.onIce[on.side].push(on.id);
+  // His plan starts afresh: a job from team play at once if play is live, else his place in the line-up.
+  holdJob(state, indexOf(state, on.id), state.phase === 'live' ? 'change' : 'lineUp', 'steppedOn');
 }

@@ -1,7 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { saveChance } from '../src/goalie';
+import { goalieTick, saveChance, slowFromOf } from '../src/goalie';
+import { TUNING } from '../src/tuning';
+import { DT } from '../src/constants';
+import { withGoalies } from './shot-lab';
 import { createGame, simulateGame } from '../src/game';
-import type { GameResult } from '../src/types';
+import type { GameEvent, GameResult } from '../src/types';
 import { executeShot } from '../src/actions';
 import { RINK } from '../src/rink';
 import { createRng } from '../src/rng';
@@ -26,6 +29,19 @@ function shotsFrom(d: PlayerDef, x: number, y: number, n: number): { y: number; 
   }
   return out;
 }
+
+// Task 13b item 5 (Task 8b review, Minor 9): the slow-shot term is for a shot slowed by a rush, not for a shot type that is
+// slow by nature: a backhand is read against a backhand's speed, a wraparound has none.
+describe('the slow-shot term (Task 13b)', () => {
+  const b = { goalie: g(70), lateralMiss: 0.2, distance: 8, screened: false, goalieMovingSpeed: 0, height: 0.4 };
+  it('a backhand at a backhand\'s speed is no easier to read than at slowFrom; a rushed one is; a wraparound never gains', () => {
+    const fast = saveChance({ ...b, shotSpeed: 40 });
+    expect(saveChance({ ...b, shotSpeed: 27, slowFrom: slowFromOf('backhand') })).toBeCloseTo(saveChance({ ...b, shotSpeed: 27, slowFrom: 27 }), 9);
+    expect(saveChance({ ...b, shotSpeed: 19, slowFrom: slowFromOf('backhand') })).toBeGreaterThan(saveChance({ ...b, shotSpeed: 19, slowFrom: 19 }));
+    expect(saveChance({ ...b, shotSpeed: 9, slowFrom: slowFromOf('wraparound') })).toBeCloseTo(saveChance({ ...b, shotSpeed: 9, slowFrom: 0 }), 9);
+    expect(slowFromOf('wrist')).toBe(TUNING.goalie.save.slowFrom); void fast;
+  });
+});
 
 describe('shots', () => {
   it('a few shots miss the net outright, more for a poor shooter; neither always nor never', () => {
@@ -61,7 +77,9 @@ describe('goalies, saves, goals', () => {
     expect(createGame(setup(1)).state.goalieNight).toEqual(nights[0]);
   });
   it('shot blockers block more', () => { expect(share(3000, () => blockAttempt(def({ shotBlocking: 92 })))).toBeGreaterThan(share(3000, () => blockAttempt(def({ shotBlocking: 40 }))) + 0.15); });
-  it('shots, saves and goals reconcile', () => { const r = simulateGame(setup(4)); expect(r.team.home.shots).toBe(count(r, 'save', 'away') + r.score.home); }, GAME_TIMEOUT);
+  // A goal with releaseTick null went in with no shot (a pass or loose puck): no shot on goal (Task 7 review).
+  const shotGoals = (r: GameResult, side: 'home' | 'away'): number => r.events.filter((e) => e.type === 'goal' && e.side === side && e.detail.releaseTick !== null).length;
+  it('shots, saves and goals reconcile', () => { const r = simulateGame(setup(4)); expect(r.team.home.shots).toBe(count(r, 'save', 'away') + shotGoals(r, 'home')); }, GAME_TIMEOUT);
   describe('every goal and shot is credited (seeds 1 to 8)', () => {
     const results: GameResult[] = [];
     const games = (): GameResult[] => { if (results.length === 0) for (let seed = 1; seed <= 8; seed++) results.push(simulateGame(setup(seed))); return results; };
@@ -78,14 +96,68 @@ describe('goalies, saves, goals', () => {
           const other = side === 'home' ? 'away' : 'home';
           const ids = new Set(s[side].players.map(p => p.id));
           expect(sum(r.players.filter(p => ids.has(p.id)).map(p => p.goals))).toBe(r.score[side]);
-          expect(r.team[side].shots).toBe(count(r, 'save', other) + r.score[side]);
+          expect(r.team[side].shots).toBe(count(r, 'save', other) + shotGoals(r, side));
         }
       });
     }, GAME_TIMEOUT * 8);
-    it('every goal is immediately preceded by a shot by the same player', () => {
+    // Task 8: the shot is emitted where the puck meets the goalie and the goal when it crosses the line, up to 4 ticks later.
+    it('every goal from a shot is preceded by its shot by the same player, at most 4 ticks before', () => {
       const bad: string[] = [];
-      for (const r of games()) r.events.forEach((e, k) => { if (e.type !== 'goal') return; const prev = r.events[k - 1]; if (!prev || prev.type !== 'shot' || prev.playerId !== e.playerId) bad.push(`tick ${e.tick}`); });
+      for (const r of games()) r.events.forEach((e, k) => {
+        if (e.type !== 'goal' || e.detail.releaseTick === null) return;
+        let j = k - 1; while (j >= 0 && r.events[j]!.type !== 'shot') j--;
+        const prev = r.events[j];
+        if (!prev || prev.type !== 'shot' || prev.playerId !== e.playerId || e.tick - prev.tick > 4) bad.push(`tick ${e.tick}`);
+      });
       expect(bad).toEqual([]);
     }, GAME_TIMEOUT * 8);
+  });
+});
+
+// Task 13: a goalie under pressure covers a puck he has. His body in his crease, a slow loose puck within his reach in
+// front of his goal line (in the crease or just outside it), an opponent near it: he falls on it and play stops. Not
+// behind his line, not from out of his crease, not with nobody near.
+describe('a goalie under pressure covers the puck (Task 13)', () => {
+  const GOAL_X = RINK.goalLineX;
+  /** Away goalie (net at +x) at `g`, the puck still at `p`, home C at `c` (or off the ice), everyone else off the ice. */
+  function cover(gp: { x: number; y: number }, p: { x: number; y: number }, c: { x: number; y: number } | null): { stopped: boolean; events: GameEvent[] } {
+    const st = stateWith({ carrier: null, puckX: p.x, puckY: p.y });
+    for (const s of st.skaters) s.onIce = false;
+    const hc = st.skaters.find((k) => k.id === 'home-C')!;
+    if (c !== null) { hc.onIce = true; hc.pos = { ...c }; }
+    st.goalies.away.pos = { ...gp };
+    st.puck.vel = { x: 0, y: 0 };
+    const out: GameEvent[] = [];
+    goalieTick(st, withGoalies(), DT, out);
+    return { stopped: st.phase === 'stopped', events: out };
+  }
+  it('covers a puck at his feet just outside his crease with an attacker on him', () => {
+    const r = cover({ x: GOAL_X - 1.55, y: 0.4 }, { x: GOAL_X - 2.25, y: 0.9 }, { x: GOAL_X - 3.6, y: 1.5 });
+    expect(r.stopped).toBe(true);
+    expect(r.events).toEqual([expect.objectContaining({ type: 'freeze', playerId: 'away-G', detail: { cause: 'cover' } })]);
+  });
+  it('covers one in his crease, as before', () => {
+    expect(cover({ x: GOAL_X - 0.9, y: 0 }, { x: GOAL_X - 1.2, y: 0.5 }, { x: GOAL_X - 3, y: 0.5 }).stopped).toBe(true);
+  });
+  it('goes for a slow loose puck in his crease when an attacker is on it, and covers it within half a second', () => {
+    for (const p of [{ x: GOAL_X - 0.9, y: 1.55 }, { x: GOAL_X - 1.75, y: -0.4 }, { x: GOAL_X - 1.2, y: -1.2 }]) {
+      const st = stateWith({ carrier: null, puckX: p.x, puckY: p.y });
+      for (const s of st.skaters) s.onIce = false;
+      const hc = st.skaters.find((k) => k.id === 'home-C')!;
+      hc.onIce = true; hc.pos = { x: p.x - 2.2, y: p.y };
+      st.goalies.away.pos = { x: GOAL_X - 0.5, y: 0 };
+      st.puck.vel = { x: 0, y: 0 };
+      const ds = withGoalies(); const out: GameEvent[] = [];
+      expect(Math.hypot(st.goalies.away.pos.x - p.x, st.goalies.away.pos.y - p.y)).toBeGreaterThan(1.1);
+      for (let t = 0; t < 30 && st.phase === 'live'; t++) goalieTick(st, ds, DT, out);
+      expect(st.phase).toBe('stopped');
+      expect(out.at(-1)).toMatchObject({ type: 'freeze', playerId: 'away-G', detail: { cause: 'cover' } });
+    }
+  });
+  it('leaves it with nobody near, behind his goal line, or when he is out of his crease', () => {
+    expect(cover({ x: GOAL_X - 1.55, y: 0.4 }, { x: GOAL_X - 2.25, y: 0.9 }, null).stopped).toBe(false);
+    expect(cover({ x: GOAL_X - 1.55, y: 0.4 }, { x: GOAL_X - 2.25, y: 0.9 }, { x: GOAL_X - 8, y: 1.5 }).stopped).toBe(false);
+    expect(cover({ x: GOAL_X - 0.4, y: 1.1 }, { x: GOAL_X + 0.3, y: 1.4 }, { x: GOAL_X + 1.5, y: 2.5 }).stopped).toBe(false);
+    expect(cover({ x: GOAL_X - 2.6, y: 0.5 }, { x: GOAL_X - 3.3, y: 0.9 }, { x: GOAL_X - 4.5, y: 1.5 }).stopped).toBe(false);
   });
 });

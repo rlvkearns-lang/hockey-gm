@@ -22,16 +22,16 @@ import { lastSinceDrop } from '../timeline';
  * is the path of a puck that reached him without a release (a pass or a loose puck sliding in), read from the engine
  * state on its way.
  *
- * Which hand catches: the engine's goalies catch with their left as the engine reckons sides (its x and y axes with y
- * to the left of +x), and its glove saves are on that side. The viewer draws engine y as world Z, which turns that side
- * into the figure's right (rig.ts: z to his right); so the glove is drawn on the hand the engine's glove saves come
- * to, GOALIE_CATCHES, which the animator passes to the goalie pose.
+ * A tipped shot's path runs from the tip (the engine's `tip` event: its place and the velocity it gave the puck) to
+ * where the shot crossed his plane; a puck that was not shot but stopped on his goal line (a `stop` event) is reached
+ * for as a save with no release (its path read from the engine state on its way in).
+ *
+ * Which hand catches: each goalie's own (PlayerDef.catches; GoalieSample.catches is that hand in the game's
+ * coordinates, rig.ts drawnCatches), and the engine's glove saves are on it.
  */
 
-/** The hand the viewer's goalies catch with, as the figure is drawn (see above: the engine's left is drawn on his right). */
-export const GOALIE_CATCHES: 'L' | 'R' = 'R';
-/** A body-frame z (to his right) in the left-catching raw frame of the goalie pose. */
-const RAW_Z = GOALIE_CATCHES === 'R' ? -1 : 1;
+/** A body-frame z (to his right) in the left-catching raw frame of the goalie pose: mirrored for a right-catching figure. */
+const rawZ = (s: GoalieSample): 1 | -1 => (s.catches === 'R' ? -1 : 1);
 
 const GRAVITY = 9.81;
 const TICKS = (s: number): number => s / DT;
@@ -61,7 +61,7 @@ const BEATEN_FROM = 1;
 /** On a goal the part ends this far short (m) of where the puck crossed. */
 const BEATEN_SHORT = 0.42;
 /** On a low goal the pad kick is this much (m) short along the leg as the puck goes by. */
-const BEATEN_PAD_SHORT = 0.55;
+const BEATEN_PAD_SHORT = 0.7;
 /** After the puck has gone by him on a goal, the part reaches for where it went: from this long after (s), over this long. */
 const LATE_START = 0.0, LATE_TIME = 0.2;
 
@@ -70,7 +70,7 @@ export const CONTACT_PLANE: Record<SavePose, number> = { glove: 0.42, blocker: 0
 
 type Kind = 'save' | 'goal' | 'miss' | 'post' | 'cover';
 /** The events that end a shot on him (or a cover). */
-type ShotEnd = Extract<GameEvent, { type: 'save' | 'goal' | 'miss' | 'post' | 'freeze' }>;
+type ShotEnd = Extract<GameEvent, { type: 'save' | 'goal' | 'miss' | 'post' | 'freeze' | 'stop' }>;
 type Path = { t0: number; px: number; py: number; pz: number; vx: number; vy: number; vz: number; grav: boolean };
 
 /**
@@ -132,7 +132,7 @@ function pathAt(p: Path, t: number, out: Vec3): Vec3 {
 /** A world point in his raw (left-catching) body frame, from his place and facing this frame. */
 export function toGoalieRaw(s: GoalieSample, w: Vec3): Vec3 {
   const dx = w.x - s.pos.x, dz = w.z - s.pos.y, c = Math.cos(s.facing), n = Math.sin(s.facing);
-  return { x: dx * c + dz * n, y: w.y, z: RAW_Z * (-dx * n + dz * c) };
+  return { x: dx * c + dz * n, y: w.y, z: rawZ(s) * (-dx * n + dz * c) };
 }
 /** A point of his fitted figure (body frame, as drawn: turned `turn` from the engine facing) in the world. */
 export function goalieWorld(s: GoalieSample, p: Vec3, out: Vec3, turn = 0): Vec3 {
@@ -160,9 +160,18 @@ function crossing(s: GoalieSample, p: Path, plane: number, end: number): number 
 type Found = { e: ShotEnd | null; kind: Kind; rel: number | null };
 const newFound = (): Found => ({ e: null, kind: 'save', rel: null });
 
+/**
+ * The engine's `shot` event for a save or a goal on him: at his plane, where the puck crossed it (a save comes on the
+ * same tick; a goal when the puck reaches the goal line, a tick or two after).
+ */
+const SHOT_BEFORE = 4;
+function shotOf(tl: AnimContext['timeline'], e: ShotEnd, id: string) {
+  return e.type === 'save' || e.type === 'goal' ? tl.last('shot', e.tick, SHOT_BEFORE, id, 'other') : undefined;
+}
+
 /** The release tick of the shot an event ends (null: none, or a cover). */
 function releaseOf(tl: AnimContext['timeline'], e: ShotEnd, id: string): number | null {
-  if (e.type === 'save') return tl.last('shot', e.tick, 0, id, 'other')?.detail.releaseTick ?? null;
+  if (e.type === 'save') return shotOf(tl, e, id)?.detail.releaseTick ?? null;
   if (e.type === 'goal' || e.type === 'miss' || e.type === 'post') return e.detail.releaseTick;
   return null;
 }
@@ -178,12 +187,12 @@ function consider(out: [Found, Found], e: ShotEnd, kind: Kind, rel: number | nul
 }
 
 /** The latest two events of `type` for him whose reaction has begun (a later shot may already be in the log). */
-function lookFor(out: [Found, Found], ctx: AnimContext, id: string, now: number, type: 'save' | 'goal' | 'miss' | 'post' | 'freeze', role: 'player' | 'other'): void {
+function lookFor(out: [Found, Found], ctx: AnimContext, id: string, now: number, type: 'save' | 'goal' | 'miss' | 'post' | 'freeze' | 'stop', role: 'player' | 'other'): void {
   const tl = ctx.timeline, base = Math.floor(now);
   let e = tl.last(type, base + AHEAD, AHEAD + AFTER, id, role) as ShotEnd | undefined;
   let got = 0;
   for (let i = 0; i < 8 && e && got < 2; i++) {
-    const kind: Kind | null = e.type === 'freeze' ? (e.detail.cause === 'cover' ? 'cover' : null) : e.type;
+    const kind: Kind | null = e.type === 'freeze' ? (e.detail.cause === 'cover' ? 'cover' : null) : e.type === 'stop' ? 'save' : e.type;
     if (kind && consider(out, e, kind, releaseOf(tl, e, id), now)) got++;
     e = tl.last(type, e.tick - 1, e.tick - 1 - (base - AFTER), id, role) as ShotEnd | undefined;
   }
@@ -200,20 +209,39 @@ function findEvents(ctx: AnimContext, id: string, now: number, out: [Found, Foun
   lookFor(out, ctx, id, now, 'miss', 'other');
   lookFor(out, ctx, id, now, 'post', 'other');
   lookFor(out, ctx, id, now, 'freeze', 'player');
+  // A puck that was not shot (a pass, a feed, a loose puck) stopped on his goal line: a save with no release.
+  lookFor(out, ctx, id, now, 'stop', 'player');
 }
 
 /** Fill a plan's path for its event: from the release, or (no release) from the engine state on the puck's way in. */
 function readPath(plan: ReachPlan, memo: ReachSlot['memo'], ctx: AnimContext, f: Found, e: ShotEnd): boolean {
   const p = plan.path;
   if (f.rel !== null) {
-    const shooter = e.type === 'save' ? e.otherId : e.playerId;
+    // A tipped shot: from the tip (its place and the velocity the tip gave it), the shot's own path up to there.
+    const shot = e.type === 'save' || e.type === 'goal' ? shotOf(ctx.timeline, e, e.type === 'save' ? e.playerId! : e.otherId!) : undefined;
+    const orig = shot?.detail.tippedFrom ?? null;
+    const shooter = orig ?? (e.type === 'save' ? e.otherId : e.playerId);
     const r = shooter ? ctx.timeline.last('release', f.rel, 0, shooter) : undefined;
+    const tip = orig && shot?.playerId ? ctx.timeline.last('tip', e.tick, Math.max(0, e.tick - f.rel), shot.playerId) : undefined;
+    if (r && r.detail.kind === 'shot' && tip) {
+      const tau = (tip.tick - f.rel) * DT;
+      p.t0 = tip.tick - 1; p.px = tip.pos.x; p.pz = tip.pos.y; p.py = Math.max(0, r.detail.vel.z * tau - (GRAVITY / 2) * tau * tau);
+      p.vx = tip.detail.vel.x; p.vy = tip.detail.vel.z; p.vz = tip.detail.vel.y; p.grav = true;
+      if (e.type === 'save' || e.type === 'goal') {
+        const at = e.type === 'save' ? e.pos : shot?.pos ?? e.pos;
+        const dx = at.x - tip.pos.x, dz = at.y - tip.pos.y, l = Math.hypot(dx, dz), v = Math.hypot(p.vx, p.vz);
+        if (l > 1e-6) { p.vx = (dx / l) * v; p.vz = (dz / l) * v; }
+      }
+      plan.release = tip.tick - 1;
+      return true;
+    }
     if (r && r.detail.kind === 'shot') {
       p.t0 = f.rel - 1; p.px = r.pos.x; p.py = 0; p.pz = r.pos.y; p.vx = r.detail.vel.x; p.vy = r.detail.vel.z; p.vz = r.detail.vel.y; p.grav = true;
-      // A shot that reached the net runs straight from the release to where the save or the goal has it on the goal
-      // line (the same line as the release velocity's: the event's place says it).
+      // A shot that reached him runs straight from the release to where it crossed his plane: the save's place (the
+      // engine puts a save there), or for a goal the engine's `shot` event's (the goal's own place is on the goal line).
       if (e.type === 'save' || e.type === 'goal') {
-        const dx = e.pos.x - r.pos.x, dz = e.pos.y - r.pos.y, l = Math.hypot(dx, dz), v = Math.hypot(p.vx, p.vz);
+        const at = e.type === 'save' ? e.pos : shotOf(ctx.timeline, e, e.otherId!)?.pos ?? e.pos;
+        const dx = at.x - r.pos.x, dz = at.y - r.pos.y, l = Math.hypot(dx, dz), v = Math.hypot(p.vx, p.vz);
         if (l > 1e-6) { p.vx = (dx / l) * v; p.vz = (dz / l) * v; }
       }
       plan.release = f.rel - 1;
@@ -263,7 +291,7 @@ function fill(plan: ReachPlan, slot: ReachSlot, f: Found, s: GoalieSample, ctx: 
   if (lock) {
     part = lock.part; tc = lock.tc; plan.c.x = lock.x; plan.c.y = lock.y; plan.c.z = lock.z;
   } else {
-    part = e.type === 'save' ? e.detail.pose : partFor(toGoalieRaw(s, pathAt(plan.path, crossing(s, plan.path, 0.3, T), scratch)));
+    part = e.type === 'save' || e.type === 'stop' ? e.detail.pose : partFor(toGoalieRaw(s, pathAt(plan.path, crossing(s, plan.path, 0.3, T), scratch)));
     tc = crossing(s, plan.path, CONTACT_PLANE[part], T);
     pathAt(plan.path, tc, plan.c);
     // A puck already past his plane (one that reached him without a release, read late): nothing to reach for. Nor is
@@ -309,7 +337,8 @@ function fill(plan: ReachPlan, slot: ReachSlot, f: Found, s: GoalieSample, ctx: 
   // save's tick) or a held puck is put on the dot.
   // (From a tick before the contact plane it may be his: a hand drawn out in front of the plane meets it a moment
   // sooner; goalieHeldPuck decides that from the hand as drawn.)
-  if (kind === 'save') plan.hold = now >= tc - 1 && (plan.freeze ? holding || now < T : now < Math.max(T, tc + REB_LEAVE));
+  // (A stop is reached for, but the puck stays the engine's: it is no save, and the engine keeps it at his goal line.)
+  if (kind === 'save' && e.type === 'save') plan.hold = now >= tc - 1 && (plan.freeze ? holding || now < T : now < Math.max(T, tc + REB_LEAVE));
   plan.active = plan.w > 1e-4 || plan.hold;
 }
 

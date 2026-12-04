@@ -28,8 +28,12 @@ export type SkaterSample = {
   down: boolean; carrying: boolean;
   state: Readonly<SkaterState>;
 };
-/** A goalie for this frame: his place and facing blended between the ticks, and his engine state at the later one. */
-export type GoalieSample = { id: string; side: Side; dims: BodyDims; pos: Vec2; facing: number; state: Readonly<GoalieState> };
+/**
+ * A goalie for this frame: his place and facing blended between the ticks, and his engine state at the later one.
+ * `catches` is the hand his figure catches with in the game's coordinates (rig.ts drawnCatches: the mirror of his
+ * PlayerDef.catches, so that on screen the glove is on his catching hand).
+ */
+export type GoalieSample = { id: string; side: Side; dims: BodyDims; catches: 'L' | 'R'; pos: Vec2; facing: number; state: Readonly<GoalieState> };
 
 /**
  * What every pose can read about the frame, built once per frame by the scene (no allocation per figure).
@@ -90,7 +94,8 @@ export type SkaterAnim = { gait: GaitState; fresh: boolean; carrying: boolean; s
 export const slotOf = <S>(anim: SkaterAnim, id: string): S | undefined => anim.slots[id] as S | undefined;
 
 /**
- * His motion in his own frame from a sample, mirrored for a right shot (motion in, pose out): velocity along and
+ * His motion in his own frame from a sample, mirrored for a right shot (a skater `right` is posed as a right shot in
+ * the game's coordinates: rig.ts drawnRightShot) (motion in, pose out): velocity along and
  * across his facing, the change of speed and the turn over the frame's tick.
  */
 export function motionOfSample(s: SkaterSample): Motion {

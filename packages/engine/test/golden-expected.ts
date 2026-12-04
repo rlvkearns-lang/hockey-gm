@@ -3,48 +3,48 @@ import type { Golden } from './golden';
 /** Written by scripts/golden-update.ts; every runtime must reproduce these exactly. */
 export const GOLDEN_EXPECTED: Record<number, Golden> = {
   "7": {
-    "roster": "b8824bd2d6630580",
+    "roster": "fdd0da2cea1a01f5",
     "ticks": [
-      "1:8b0d120264fb0259",
-      "10:4b337b58e3441176",
-      "100:863687adc18d4ba0",
-      "1000:f58512715fcbda6d",
-      "10000:acdac489dcc58798",
-      "50000:a64b41a7e6d58331",
-      "100000:14c197a7fde88997"
+      "1:09225207d0b00d1a",
+      "10:743ef079b0171f10",
+      "100:f9931efba17d5b78",
+      "1000:a37f59a7a09ec8ba",
+      "10000:4c36a870b86e8062",
+      "50000:ef72479b39ff2c91",
+      "100000:b58f98e89fc08e09"
     ],
-    "final": "f77191384dc16930",
-    "score": "1-1",
-    "events": 5018
+    "final": "c384ff53b0704ab5",
+    "score": "3-1",
+    "events": 6722
   },
   "42": {
-    "roster": "c6628586042bb3cd",
+    "roster": "acdb74d6c714fb4a",
     "ticks": [
-      "1:def2b654909d324c",
-      "10:07e4328fcdf38e0b",
-      "100:33c3dbd34f37f609",
-      "1000:90151a158be91816",
-      "10000:90eb12de2119a3b1",
-      "50000:fa6a2659296de893",
-      "100000:7361cbc4c2104203"
+      "1:44074fdf942f31e4",
+      "10:6e76f789c8034c15",
+      "100:54e163994632da86",
+      "1000:3c2e587ed2b65cc3",
+      "10000:84ef2ef4e11416bd",
+      "50000:975a1b070668d679",
+      "100000:924425af0aba981a"
     ],
-    "final": "e1e8b6b88033bff9",
-    "score": "2-3",
-    "events": 5066
+    "final": "43422ca87a8db4ed",
+    "score": "3-3",
+    "events": 7172
   },
   "123456": {
-    "roster": "f836ea58f42dfa80",
+    "roster": "3958e1574a710fbc",
     "ticks": [
-      "1:f4eb765676f1472c",
-      "10:0547e7d7db9cbcce",
-      "100:70a939cd4b7cc88c",
-      "1000:bfbf519fc907132b",
-      "10000:7fd3cc71f4ecd847",
-      "50000:a1d09195ae3b63b1",
-      "100000:f905b935d348d727"
+      "1:db5139ae22d6f337",
+      "10:6124f6504c064c4a",
+      "100:1228de6ed94ca85e",
+      "1000:23f5ff5eccc82a81",
+      "10000:3637584b2db3fab5",
+      "50000:8e1b33a308bfcb18",
+      "100000:75f92b8d6f97c904"
     ],
-    "final": "43a00be9c947bc9d",
-    "score": "1-0",
-    "events": 5215
+    "final": "f2b82b775f6af4cb",
+    "score": "3-5",
+    "events": 6819
   }
 };

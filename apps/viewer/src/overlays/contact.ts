@@ -1,7 +1,8 @@
-import { DT, RINK, type ContestStateOf, type GameEventOf } from '@hockey/engine';
+import { DT, RINK, type ContestStateOf, type GameEventOf, type HitDegree } from '@hockey/engine';
 import { motionOfSample, slotOf, toBodyFrame, type AnimContext, type BodyPass, type DrawnBody, type Overlay, type SkaterAnim, type SkaterSample } from '../anim-context';
 import type { BodyDims } from '../body';
 import { GAIT, rawPose, styleShare } from '../gait';
+import { engagedPair, ENGAGE_GAP } from './engage';
 import { addRawDelta, armReach, bladeAt, fitBody, lerp3, mixRaw, mixRawParts, shoulderJoint, type RawPose, type Vec3 } from '../pose-mix';
 
 /**
@@ -98,6 +99,8 @@ export type HitTrack = {
   /** Impact start and the hit's tick (state ticks; -1 not yet), the contest last seen (-1: under way). */
   I: number; T: number; end: number;
   result: HitResult;
+  /** How hard a landed hit was (the engine's degree: bump, stagger, knockdown); null until known, or not landed. */
+  degree: HitDegree | null;
   /**
    * World direction (unit, engine x, y) from the hitter to the target: from the engine's own state at the impact's
    * first tick, held from then on (before it, the line between them as drawn).
@@ -133,7 +136,7 @@ export const contactSlotOf = (anim: SkaterAnim): ContactSlot | undefined => slot
 
 const newPoke = (): PokeTrack => ({ cid: -1, role: null, other: '', stage: 'reach', outcome: 'undecided', reachAt: -1, resolveAt: -1, beatenAt: -1, end: -1, bx: 1, bz: 0, left: -1, lead: 0, reachK: 0, tx: 0, tz: 0, tt: -1 });
 const newHit = (): HitTrack => ({
-  cid: -1, role: null, other: '', I: -1, T: -1, end: -1, result: 'pending', ux: 1, uy: 0, px: 0, py: 0, ratio: 1, power: POWER_DEFAULT, seen: false, close: 0, known: -1,
+  cid: -1, role: null, other: '', I: -1, T: -1, end: -1, result: 'pending', degree: null, ux: 1, uy: 0, px: 0, py: 0, ratio: 1, power: POWER_DEFAULT, seen: false, close: 0, known: -1,
 });
 const newFall = (): FallTrack => ({ T: -1, endT: -1, px: 0, py: 0, target: true, ratio: 1, power: POWER_DEFAULT });
 
@@ -268,7 +271,7 @@ function trackHit(h: HitTrack, s: SkaterSample, ctx: AnimContext, dt: number): v
     const at = stageStart(ctx, c.stageT);
     if (c.stage === 'impact' && h.I < 0) h.I = at;
     if (c.stage === 'recover') {
-      h.T = at; h.result = c.data.result;
+      h.T = at; h.result = c.data.result; h.degree = c.data.degree ?? null;
       if (h.I < 0 && h.result !== 'missed') h.I = at - IMPACT_TICKS;
       if (h.known < 0) h.known = at;
     }
@@ -309,7 +312,7 @@ function trackHit(h: HitTrack, s: SkaterSample, ctx: AnimContext, dt: number): v
   // The timeline knows the result as the impact begins (the engine rolls it at its end).
   if (h.cid >= 0 && h.result === 'pending' && h.I >= 0) {
     const e = ctx.timeline.next('hit', h.I, IMPACT_TICKS + 2, h.role === 'hitter' ? s.id : h.other);
-    if (e && e.detail.contestId === h.cid) { h.result = e.detail.result; h.T = e.tick; h.known = h.I; }
+    if (e && e.detail.contestId === h.cid) { h.result = e.detail.result; h.degree = e.detail.degree ?? null; h.T = e.tick; h.known = h.I; }
   }
 }
 
@@ -387,7 +390,8 @@ const POKE_FULL = 0.35;
 /** Where the checker wants his top hand (from the pelvis) as he reaches one-handed, and his free arm for balance. */
 const REACH_TOP = v3(0.42, 0.2, 0.14), REACH_FREE = v3(-0.25, -0.32, -0.32);
 /** The headings (left-shot body frame) and distances (m) the checker reaches for the puck within. */
-const REACH_LEFT = -3.0, REACH_RIGHT = 1.6, REACH_CUT = 2.5, REACH_MAX = 2.4, REACH_NEAR = 0.35;
+export const REACH_LEFT = -3.0, REACH_RIGHT = 1.6, REACH_CUT = 2.5;
+const REACH_MAX = 2.4, REACH_NEAR = 0.35;
 
 
 /** The checker's reach amount, and how far he is caught off balance (0..1), at display time `now` (ticks). */
@@ -536,8 +540,18 @@ const SPAN = 4;
 /** Every effect of a hit's power and contact line is over by this many ticks after the hit's tick. */
 export const HIT_EFFECT_TICKS = 18;
 
-type HitAmounts = { close: number; drive: number; knock: number; recoil: number; meet: number };
-const hitAmt: HitAmounts = { close: 0, drive: 0, knock: 0, recoil: 0, meet: 0 };
+/**
+ * How big a landed hit's knock is drawn, by the engine's degree: a bump is a nudge (less than an absorbed hit's
+ * jolt), a stagger throws his upper body and costs him a step (staggerPose), a knockdown is the full knock and the fall.
+ * A landed hit with no degree (an older recording) is drawn as a knockdown was.
+ */
+export const DEGREE_KNOCK: Record<HitDegree, number> = { bump: 0.35, stagger: 0.75, knockdown: 1 };
+const degreeKnock = (d: HitDegree | null): number => (d ? DEGREE_KNOCK[d] : 1);
+/** A stagger's knock is held a little longer (he is still off balance); a bump's is shorter. */
+const degreeHold = (d: HitDegree | null): number => (d === 'stagger' ? 1.4 : d === 'bump' ? 0.7 : 1);
+
+type HitAmounts = { close: number; drive: number; knock: number; recoil: number; meet: number; stagger: number };
+const hitAmt: HitAmounts = { close: 0, drive: 0, knock: 0, recoil: 0, meet: 0, stagger: 0 };
 
 /**
  * How far into each part of the hit he is at display time `now` (ticks), into `o`. `close`: lowered or braced as
@@ -547,7 +561,7 @@ const hitAmt: HitAmounts = { close: 0, drive: 0, knock: 0, recoil: 0, meet: 0 };
  * lighter man who lands it), with a stagger. All of it is over by HIT_EFFECT_TICKS after the hit.
  */
 function hitAmounts(h: HitTrack, now: number, o: HitAmounts): HitAmounts {
-  o.close = 0; o.drive = 0; o.knock = 0; o.recoil = 0; o.meet = 0;
+  o.close = 0; o.drive = 0; o.knock = 0; o.recoil = 0; o.meet = 0; o.stagger = 0;
   if (h.cid < 0 || h.role === null) return o;
   const fade = h.end >= 0 ? 1 - smooth((now - h.end) / 6) : 1;
   if (h.I < 0 || h.result === 'missed') { o.close = h.close * fade; return o; }
@@ -565,11 +579,13 @@ function hitAmounts(h: HitTrack, now: number, o: HitAmounts): HitAmounts {
     o.recoil = back * smooth((now - (T - 1)) / 6) * (1 - smooth((now - T - 6) / 12));
   } else {
     o.close = h.close * (1 - smooth((now - (h.I - 1)) / 6));
-    if (h.result === 'landed') o.knock = span * (1 - smooth((now - T - 6) / 10));
+    // A stagger: he loses a step for the engine's staggerSeconds (0.5 s), finding his feet again by HIT_EFFECT_TICKS.
+    if (h.result === 'landed' && h.degree === 'stagger') o.stagger = span * (1 - smooth((now - T - 9) / 8));
+    if (h.result === 'landed') o.knock = degreeKnock(h.degree) * span * (1 - smooth((now - T - 6) / (10 * degreeHold(h.degree))));
     else if (h.result === 'absorbed') o.knock = 0.6 * span * (1 - smooth((now - T - 2) / 12));
     else if (h.result === 'bounced') o.knock = -0.2 * span * (1 - smooth((now - T - 2) / 10));
   }
-  o.close *= fade; o.drive *= fade; o.knock *= fade; o.recoil *= fade; o.meet *= fade;
+  o.close *= fade; o.drive *= fade; o.knock *= fade; o.recoil *= fade; o.meet *= fade; o.stagger *= fade;
   return o;
 }
 
@@ -612,17 +628,25 @@ function hitApply(raw: RawPose, anim: SkaterAnim, sample: SkaterSample, ctx: Ani
   }
   // Target: braced toward him, or thrown away from him (harder the harder the hit).
   const b = a.close, kn = a.knock, out = Math.max(0, kn);
-  const away = (h.result === 'landed' ? 0.3 + 0.8 * p : 0.35 + 0.35 * p) * kn; // radians of lean away from the hitter
+  const away = (h.result === 'landed' ? (h.degree === 'knockdown' ? 0.4 : 0.3) + 0.8 * p : 0.35 + 0.35 * p) * kn; // radians of lean away from the hitter (a knockdown throws him harder)
+  // A stagger: the skate on the side the hit came from goes out wide and back as he loses a step, the other bends
+  // under him, his free arm thrown out for balance.
+  const st = a.stagger, near = oz >= 0 ? 1 : 0;
+  const legs: RawPose['legs'] = st > 0
+    ? (near === 1
+      ? [raw.legs[0], { foot: v3(raw.legs[1].foot.x - 0.3 * st, raw.legs[1].foot.y + 0.05 * st, raw.legs[1].foot.z + 0.22 * st), footYaw: raw.legs[1].footYaw + 0.5 * st }]
+      : [{ foot: v3(raw.legs[0].foot.x - 0.3 * st, raw.legs[0].foot.y + 0.05 * st, raw.legs[0].foot.z - 0.22 * st), footYaw: raw.legs[0].footYaw - 0.5 * st }, raw.legs[1]])
+    : raw.legs;
   return {
-    ...raw,
-    hipY: raw.hipY - 0.05 * b * sz - 0.06 * Math.abs(kn) * sz,
+    ...raw, legs,
+    hipY: raw.hipY - 0.05 * b * sz - 0.06 * Math.abs(kn) * sz - 0.08 * st * sz,
     pitch: raw.pitch + 0.14 * b * ox - away * ox,
     roll: raw.roll + 0.14 * b * oz - away * oz,
     twist: raw.twist - lead * 0.22 * b + clamp(-toward, -0.6, 0.6) * 0.35 * out,
     look: raw.look + clamp(toward, -1, 1) * 0.4 * b - 0.8 * lead * kn,
     lookDown: (raw.lookDown ?? 0) - 0.45 * kn,
     twoHands: Math.min(raw.twoHands, 1 - out),
-    freeRel: v3(raw.freeRel.x - 0.2 * out, raw.freeRel.y + (0.3 + 0.25 * p) * out, raw.freeRel.z - 0.3 * out),
+    freeRel: v3(raw.freeRel.x - 0.2 * out - 0.1 * st, raw.freeRel.y + (0.3 + 0.25 * p) * out + 0.2 * st, raw.freeRel.z - 0.3 * out - 0.25 * st),
     top: v3(raw.top.x - 0.08 * out, raw.top.y + 0.12 * out * p, raw.top.z + 0.08 * out),
   };
 }
@@ -631,7 +655,7 @@ function hitWeight(anim: SkaterAnim, sample: SkaterSample, ctx: AnimContext): nu
   const sl = contactSlotOf(anim);
   if (!sl || sl.hit.cid < 0) return 0;
   const a = hitAmounts(sl.hit, ctx.tick + ctx.alpha, hitAmt);
-  const w = Math.max(a.close, a.drive, Math.abs(a.knock), a.recoil);
+  const w = Math.max(a.close, a.drive, Math.abs(a.knock), a.recoil, a.stagger);
   return w > 1e-4 ? 1 : 0;
 }
 /** The hit overlay: its pose carries its own amounts, so it is applied at weight 1 whenever any of them is on. */
@@ -814,7 +838,7 @@ function knockOffset(anim: SkaterAnim, sample: SkaterSample, ctx: AnimContext, o
   const meet = Math.min(0.3, 0.5 * gap) * a.meet;
   let amt: number;
   if (h.role === 'hitter') amt = meet + 0.12 * heavierHitter(h.ratio) * p * a.drive - 0.25 * a.recoil;
-  else amt = -meet + (h.result === 'landed' ? 0.1 + 0.25 * p : h.result === 'absorbed' ? 0.2 : 0.3) * a.knock;
+  else amt = -meet + (h.result === 'landed' ? (0.1 + 0.25 * p) : h.result === 'absorbed' ? 0.2 : 0.3) * a.knock;
   if (!(Math.abs(amt) > 1e-5)) return false;
   out.x = h.ux * amt; out.z = h.uy * amt;
   return true;
@@ -851,6 +875,8 @@ export function pairMin(ctx: AnimContext, a: string, b: string, ra: number, rb: 
     const { hitter, target } = c.roles;
     if ((hitter === a && target === b) || (hitter === b && target === a)) return CONTACT_GAP - 0.05;
   }
+  // Two men engaged (leaning on each other, tied up) are drawn in contact (overlays/engage.ts).
+  if (engagedPair(ctx, a, b)) return Math.min(ra + rb, ENGAGE_GAP);
   return ra + rb;
 }
 /**

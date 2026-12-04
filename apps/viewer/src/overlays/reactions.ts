@@ -147,12 +147,16 @@ function celebrateLevel(g: GameEventOf<'goal'>, now: number, delay: number, rise
  * goal whatever the shot's flight.
  */
 const SCORER_AFTER_RELEASE = 23, SCORER_RISE = 10;
+/** The longest (ticks after the tick before the goal) his arms wait for the follow-through. */
+const SCORER_MOST_DELAY = 14;
 /** The beaten goalie's deflation starts this long (ticks) after the tick before the goal's, over BEATEN_RISE ticks. */
 const BEATEN_DELAY = 2, BEATEN_RISE = 8;
 function scorerDelay(g: GameEventOf<'goal'>, ctx: AnimContext): number {
   // His last release before the goal (the shot; or, for a puck that went in off something, whatever he let go last).
   const rel = g.detail.releaseTick ?? (g.playerId ? ctx.timeline.last('release', g.tick, SCORER_AFTER_RELEASE + 2, g.playerId)?.tick : undefined) ?? null;
-  return rel === null ? 0 : Math.max(0, rel + SCORER_AFTER_RELEASE - (g.tick - 1));
+  // (A puck jammed in off the goal line goes in the tick he lets it go: he cuts the follow-through short for the
+  // celebration, his arms up within a second all the same.)
+  return rel === null ? 0 : Math.min(SCORER_MOST_DELAY, Math.max(0, rel + SCORER_AFTER_RELEASE - (g.tick - 1)));
 }
 
 export const celebrateOverlay: Overlay = {

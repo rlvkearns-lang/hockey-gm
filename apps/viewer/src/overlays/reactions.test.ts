@@ -7,6 +7,7 @@ import { shoulderJoint } from '../pose-mix';
 import { createGameScene, seekScene, type GameScene } from '../scene';
 import { recorded, testSetup } from '../test/game';
 import { buildTimeline, type Timeline } from '../timeline';
+import { drawnRightShot } from '../rig';
 
 /**
  * Blocked shots and goal reactions through the real scene and recorded games (seeds 5 and 42). The reaction overlays'
@@ -49,7 +50,7 @@ describe('blocked shots', () => {
         seekScene(g.pb, g.sc, b.tick - 1);
         const v = g.sc.figure(b.playerId!)!, p = v.pose!, dims = dimsOf(g.setup, b.playerId!);
         // The shot's line in his body frame (mirrored for a right shot, as the pose is), and his shoulders' heading.
-        const right = [...g.setup.home.players, ...g.setup.away.players].find((d) => d.id === b.playerId)!.shoots === 'R';
+        const right = drawnRightShot([...g.setup.home.players, ...g.setup.away.players].find((d) => d.id === b.playerId)!.shoots);
         const line = Math.atan2(rel.detail.vel.y, rel.detail.vel.x) - v.facing;
         const lineBody = (right ? -1 : 1) * Math.atan2(Math.sin(line), Math.cos(line));
         const shoulders = p.twist ?? 0; // the heading his shoulders face, in his body frame

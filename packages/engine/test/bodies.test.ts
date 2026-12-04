@@ -1,7 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { dist } from '../src/vec';
-import { resolveBodies } from '../src/bodies';
-import { at, mv } from './helpers';
+import { resolveBodies, resolveGoalies, routeAroundGoalies } from '../src/bodies';
+import { DT } from '../src/constants';
+import { resolveNets } from '../src/rink';
+import { movementOf, stepSkater } from '../src/skating';
+import { at, def, mv, stateWith } from './helpers';
 
 describe('bodies', () => {
   it('bodies do not overlap and the lighter one gives more', () => {
@@ -19,5 +22,50 @@ describe('bodies', () => {
     expect(c).toHaveLength(1);
     expect(Number.isFinite(a.pos.x) && Number.isFinite(b.pos.x) && Number.isFinite(a.pos.y) && Number.isFinite(b.pos.y)).toBe(true);
     expect(dist(a.pos, b.pos)).toBeGreaterThanOrEqual(2 * mv(85).radius - 1e-9);
+  });
+  it('a goalie on his line is gone round on the far side of it; one off his line is not', () => {
+    const goalie = { pos: { x: 26.5, y: 0 } } as never;
+    const out = { x: 0, y: 0 };
+    expect(routeAroundGoalies({ x: 27, y: 0.1 }, { x: 20, y: 0 }, 0.38, [goalie], out)).toBe(true);
+    expect(out.y).toBeGreaterThan(0.55 + 0.38); expect(Math.abs(out.x - 26.5)).toBeLessThan(0.3);   // beside him, on the skater's side
+    expect(routeAroundGoalies({ x: 27, y: 2.5 }, { x: 20, y: 2.5 }, 0.38, [goalie], out)).toBe(false);
+  });
+  it('a skater pinned between his goalie and the net frame gets out of the crease', () => {
+    const st = stateWith({ carrier: null, puckX: 0 }); const g = st.goalies.away; g.pos = { x: 26.4, y: 0 };
+    const s = at(26.95, 0.05); s.target = { x: 18, y: 0 }; const m = movementOf(def({}), 1); const wp = { x: 0, y: 0 };
+    let out = false;
+    for (let t = 0; t < 45 && !out; t++) {
+      const tx = s.target.x, ty = s.target.y;
+      if (routeAroundGoalies(s.pos, s.target, 0.38, [g], wp)) s.target = { x: wp.x, y: wp.y };
+      stepSkater(s, m, DT); s.target = { x: tx, y: ty };
+      resolveNets(s.pos, s.vel, 0.38); resolveGoalies([s], [mv(85)], [g]);
+      out = Math.hypot(s.pos.x - g.pos.x, s.pos.y - g.pos.y) > 1.5;
+    }
+    expect(out).toBe(true);
+  });
+  it('an engaged pair in contact is held on every tick: neither slides round the other (Task 10 review, Important 1)', () => {
+    // Pressed together at many angles, one man skating across the line between them: with ties of 1 the pair moves
+    // together across it on every contact tick (the rounding left after the overlap is removed must not skip the hold).
+    let held = 0, ticks = 0;
+    for (let k = 0; k < 200; k++) {
+      const th = k * 0.0317 + 0.01, a = at(0, 0), b = at(0, 0), m = mv(90);
+      const min = 2 * m.radius;
+      b.pos.x = Math.cos(th) * min * 0.97; b.pos.y = Math.sin(th) * min * 0.97;
+      for (let t = 0; t < 5; t++) {
+        // He leans into the other and skates across the line between them (as it is now).
+        const l = Math.hypot(b.pos.x - a.pos.x, b.pos.y - a.pos.y), nx = (b.pos.x - a.pos.x) / l, ny = (b.pos.y - a.pos.y) / l;
+        a.vel.x = nx * 1 - ny * 3; a.vel.y = ny * 1 + nx * 3; b.vel.x = -nx * 0.5; b.vel.y = -ny * 0.5;
+        a.pos.x += a.vel.x * DT; a.pos.y += a.vel.y * DT; b.pos.x += b.vel.x * DT; b.pos.y += b.vel.y * DT;
+        const pressed = Math.hypot(b.pos.x - a.pos.x, b.pos.y - a.pos.y) < min;
+        resolveBodies([a, b], () => m, undefined, [{ i: 0, j: 1, tieI: 1, tieJ: 1 }]);
+        const dx = b.pos.x - a.pos.x, dy = b.pos.y - a.pos.y, d = Math.hypot(dx, dy);
+        const across = (-(a.vel.x - b.vel.x) * dy + (a.vel.y - b.vel.y) * dx) / d;
+        if (!pressed) continue;
+        ticks++;
+        if (Math.abs(across) < 1e-9) held++;
+      }
+    }
+    expect(ticks).toBeGreaterThan(900);
+    expect(held).toBe(ticks);
   });
 });

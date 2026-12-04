@@ -5,6 +5,7 @@
 import { SKATER_ATTRS, GOALIE_ATTRS } from '../src/attributes';
 import { createGame } from '../src/game';
 import { generateTeam } from '../src/roster-gen';
+import { resolveTactics } from '../src/tactics';
 import type { GameSetup, GameState, TeamDef } from '../src/types';
 
 export const GOLDEN_SEEDS = [42, 7, 123456] as const;
@@ -38,16 +39,24 @@ class Hash {
 
 function hashTeam(h: Hash, t: TeamDef): void {
   for (const p of t.players) {
-    h.str(p.id); h.str(p.name); h.num(p.number); h.str(p.position); h.str(p.shoots); h.num(p.heightCm); h.num(p.weightKg);
+    h.str(p.id); h.str(p.name); h.num(p.number); h.str(p.position); h.str(p.shoots); h.str(p.catches ?? ''); h.num(p.heightCm); h.num(p.weightKg);
     h.str(p.type); h.str(p.subType ?? '');
     for (const k of SKATER_ATTRS) h.num(p.attrs[k]);
     if (p.goalie) for (const k of GOALIE_ATTRS) h.num(p.goalie[k]);
     const td = p.tendencies;
     for (const v of [td.shoot, td.pass, td.carry, td.dump, td.hit, td.forecheck, td.netFront, td.joinRush]) h.num(v);
+    // Task 12: the block habit, a style set by hand, the badges.
+    h.num(td.block ?? -1); h.str(p.style?.primary ?? ''); h.str(p.style?.secondary ?? '');
+    for (const b of p.badges ?? []) h.str(b);
+    h.num(-2);
   }
   for (const line of t.lines.forwards) for (const id of line) h.str(id);
   for (const pair of t.lines.defence) for (const id of pair) h.str(id);
   h.str(t.lines.goalie);
+  // Task 11: the tactics (resolved, so a setup without the optional fields hashes as its defaults).
+  const tc = resolveTactics(t.tactics);
+  for (const v of [tc.forecheck, tc.zoneEntry, tc.offence, tc.defence, tc.pinch]) h.str(v);
+  h.num(tc.shiftSeconds.forwards); h.num(tc.shiftSeconds.defence);
 }
 
 function hashPositions(h: Hash, st: GameState): void {
