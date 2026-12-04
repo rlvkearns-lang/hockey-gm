@@ -216,19 +216,32 @@ export type LandRead = {
   closing: number; actual: number | null;
 };
 
-/** contactKeepsOf's cases and contactLandsOf's, from one play of the game. */
-export function contactReadsOf(setup: GameSetup): { keeps: ContactKeep[]; lands: LandRead[] } {
+/**
+ * Task 10 review fix round 1 (Important 1): every chosen carry (a lane, the hold or the wrap) with the valuation's
+ * chance for it (the option's `chance`: its flat terms, the pressure term among them, times keepThrough), his pressure
+ * (Situation.pressure), his puckHandling, whether he was outside the zone he attacks (where carry.pressureOut applies),
+ * keepThrough's own share (`keep`), and what became of it: `lost`, the other side had the puck within 2 s of the
+ * decision (Task 8b's definition, which set these terms), and `lost06` within 0.6 s (the carry's contact horizon). A
+ * whistle inside 2 s with the puck not lost: left out.
+ */
+export type CarryRead = { kind: 'carry' | 'hold' | 'wrap'; chance: number; keep: number; pressure: number; ph: number; outside: boolean; lost: boolean; lost06: boolean };
+
+/** contactKeepsOf's cases, contactLandsOf's and the carries (CarryRead), from one play of the game. */
+export function contactReadsOf(setup: GameSetup): { keeps: ContactKeep[]; lands: LandRead[]; carries: CarryRead[] } {
   const defs = new Map<string, PlayerDef>([...setup.home.players, ...setup.away.players].map((p) => [p.id, p]));
   const g = createGame(setup);
   const out: ContactKeep[] = [], lands: LandRead[] = [];
   const open: { id: string; until: number; k: ContactKeep }[] = [];
   const watch: { a: string; b: string; until: number; r: LandRead }[] = [];
+  const carries: CarryRead[] = [];
+  const carrying: { side: Side; tick: number; r: CarryRead }[] = [];
   while (!g.done) {
     const st = g.state;
-    let pre: string | null = null;
+    let pre: string | null = null, prePressure = 0, preOutside = false;
     if (st.phase === 'live' && st.carrierId !== null) {
       const s = st.skaters.find((k) => k.id === st.carrierId);
       if (s !== undefined && s.onIce && s.downT === 0 && contactImminent(st, s)) pre = s.id;
+      if (s !== undefined) { const sit = readSituation(st, s); prePressure = sit.pressure; preOutside = sit.rx <= RINK.blueLineX; }
     }
     g.step();
     const events = g.drainEvents();
@@ -239,6 +252,11 @@ export function contactReadsOf(setup: GameSetup): { keeps: ContactKeep[]; lands:
       const raw = pick.keep, horizon = pick.kind === 'protect' ? TUNING.options.contact.protect : TUNING.options.contact.carry;
       const k: ContactKeep = { valued: raw < 0.03 ? 0.03 : raw > 0.97 ? 0.97 : raw, kept: false, released: false, kind: pick.kind === 'carry' ? pick.lane : 'protect' };
       out.push(k); open.push({ id: pre, until: st.tick + Math.round(horizon / DT), k });
+    }
+    if (decided && pick.kind === 'carry' && pick.chance !== undefined && pick.keep !== undefined && st.phase === 'live') {
+      const s = st.skaters.find((k) => k.id === plan.id)!;
+      const r: CarryRead = { kind: pick.lane === 'hold' ? 'hold' : pick.lane === 'wrap' ? 'wrap' : 'carry', chance: pick.chance, keep: pick.keep, pressure: prePressure, ph: defs.get(plan.id)!.attrs.puckHandling, outside: preOutside, lost: false, lost06: false };
+      carrying.push({ side: s.side, tick: st.tick, r });
     }
     const look = decided ? lastPickedLook() : null;
     if (decided && look !== null) {
@@ -257,8 +275,15 @@ export function contactReadsOf(setup: GameSetup): { keeps: ContactKeep[]; lands:
       if (w.r.happened || st.tick >= w.until) { lands.push(w.r); watch.splice(i, 1); }
       else if (st.phase !== 'live') watch.splice(i, 1);
     }
+    for (let i = carrying.length - 1; i >= 0; i--) {
+      const c = carrying[i]!, dt = (st.tick - c.tick) * DT;
+      const theirs = st.carrierId !== null && st.skaters.find((k) => k.id === st.carrierId)!.side !== c.side;
+      if (theirs) { c.r.lost = true; if (dt <= 0.6 + 1e-9) c.r.lost06 = true; carries.push(c.r); carrying.splice(i, 1); }
+      else if (dt >= 2 - 1e-9) { carries.push(c.r); carrying.splice(i, 1); }
+      else if (st.phase !== 'live') carrying.splice(i, 1);
+    }
   }
-  return { keeps: out, lands };
+  return { keeps: out, lands, carries };
 }
 
 /** Task 10 fix round 1: a pass as the valuation saw it at the decision and how it went (passesOf). */

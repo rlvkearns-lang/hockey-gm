@@ -404,7 +404,8 @@ export const TUNING = deepFreeze({
     stick: 0.034, shadowed: 0.5, turnoverCost: 0.6, hold: 0.003, holdCap: 10,
     // (Task 10 fix round 1: scripts/fit-valuation.ts reads V.goal x 0.82 (0.13) on seeds 1-128, free shots, V.goal alone.
     // Held for a ruling, not set: set, options.test's slot patience reads 0.41 against at least 0.6; see
-    // task-10-report.md, fix round 1.)
+    // task-10-report.md, fix round 1. Review fix round 1: read again x 0.83 (0.131, seeds 1-32); set, slot patience reads
+    // 0.4425: still held, carried to Task 13.)
     goal: 0.158, habitShift: 0.03, offside: 0.03, icing: 0.05, raceBase: 0.35, racePerMetre: 0.06, raceMax: 0.85,
   },
 
@@ -417,10 +418,10 @@ export const TUNING = deepFreeze({
    * times pass.narrowFactor under pass.narrow (m) of lane, times pass.crowded + space / pass.crowdedPer with an opponent
    * within TUNING.lanes.space of the receiver, times pass.hand for how he must play it (Task 6: a backhand or a pass
    * behind him goes wider); a pass across the front adds V.goal * pass.across * his shot quality *
-   * (sideways metres / pass.acrossFull, at most 1). A carry works with carry.base - pressure * (carry.pressure -
-   * carry.pressurePerPoint * puckHandling), less laneCost * (laneFrom - lane) / laneFrom under laneFrom (m) of lane. Behind
+   * (sideways metres / pass.acrossFull, at most 1). A carry works with carry.base (Task 10 review fix round 1: its pressure
+   * term refitted away), less laneCost * (laneFrom - lane) / laneFrom under laneFrom (m) of lane. Behind
    * the net the hold works with hold.base - pressure * hold.pressure and keeps hold.keep of his best pass out front; a
-   * wrap works with wrap.base - pressure * wrap.pressure - wrap.laneCost per metre of lane under wrap.laneFrom, and
+   * wrap works with wrap.base (its pressure term refitted away) - wrap.laneCost per metre of lane under wrap.laneFrom, and
    * scores with V.goal * wrap.goal * (the goalie's distance from the post / wrap.open, 0.1 to 1) * skill. Protect keeps it
    * with protect.base - pressure * (protect.loss - protect.lossPerPoint * (puckHandling, strength)) and costs protect.idle
    * unpressured; a clear costs clearIdle unpressured. A rim to nobody gets blindRim of its race chance. A shot through a
@@ -452,7 +453,8 @@ export const TUNING = deepFreeze({
        */
       // (Task 10 fix round 1: scripts/fit-valuation.ts reads base 0.404, slope 0.532 on seeds 1-128, every pass, after the
       // pressure term was refitted away. Held for a ruling, not set: set, it fails hard-clear.test, shots.test and
-      // options.test's pressured-low shoot share; see task-10-report.md, fix round 1.)
+      // options.test's pressured-low shoot share; see task-10-report.md, fix round 1. Review fix round 1: read again 0.396 /
+      // 0.539 (seeds 1-32); set, hard-clear.test reads 0.1845 and shots.test's point shot 0.0865: still held, to Task 13.)
       fit: { base: 0.2, slope: 0.78 },
     },
     /**
@@ -460,10 +462,16 @@ export const TUNING = deepFreeze({
      * a carry 0.11 with nobody within 5 m and 0.18 with a checker in stick reach (it was valued 0.08 and 0.29); after a
      * protect 0.04 and 0.13 (valued 0.03 and 0.255). carry.pressure was 0.35, protect.loss 0.4; outside that zone, where
      * it was not measured, they still are (pressureOut, lossOut).
+     * Task 10 review fix round 1: with keepThrough multiplying these chances, the pressure terms that stood in for losing
+     * the puck to a checker are refitted by scripts/fit-valuation.ts (likelihood, against the other side having it within
+     * 2 s; seeds 1-32): carry.pressure (0.24, in the zone) and pressureOut (0.35) fit to nothing (as one coefficient,
+     * -0.04 and below -0.3: a negative pressure term, the wrong way round) and are gone with pressurePerPoint.
+     * hold.pressure read 0.175 with them still in, and 0.100 to 0.115 once they were gone: 0.1 stands. wrap.pressure (0.2) read 0.035 and then 0.015, within half a
+     * log-likelihood unit of no term at all (n 903): fitted to nothing, gone.
      */
-    carry: { base: 0.95, pressure: 0.24, pressureOut: 0.35, pressurePerPoint: 0.002, laneFrom: 2.5, laneCost: 0.5 },
+    carry: { base: 0.95, laneFrom: 2.5, laneCost: 0.5 },
     hold: { base: 0.97, pressure: 0.1, keep: 0.8 },
-    wrap: { base: 0.9, pressure: 0.2, laneFrom: 1.5, laneCost: 0.3, goal: 0.55, open: 1.2 },
+    wrap: { base: 0.9, laneFrom: 1.5, laneCost: 0.3, goal: 0.55, open: 1.2 },
     protect: { base: 0.97, loss: 0.275, lossOut: 0.4, lossPerPoint: 0.0025, idle: 0.01 },
     /**
      * Contact and flow, Task 10: how long (s) each option leaves the puck on his blade in contact's reach. The option's

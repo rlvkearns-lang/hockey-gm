@@ -766,7 +766,10 @@ export function listOptions(state: GameState, me: PlayerDef, defs: Map<string, P
     // Task 10: times keepCarry, the contact model's chance he still has it over TUNING.options.contact.carry, skating
     // this lane (fix round 1).
     const keepCarry = keepTo(tw.x, tw.y, carryCap, null, H.carry), lookCarry = look;
-    const chance = clamp(clamp(O.carry.base - V.skill.carry * (100 - ph) - pressure * ((outside ? O.carry.pressureOut : O.carry.pressure) - O.carry.pressurePerPoint * ph) - block, 0.03, 0.97) * keepCarry, 0.03, 0.97);
+    // (Task 10 review fix round 1: the flat pressure term, pressure * (carry.pressure or pressureOut - pressurePerPoint *
+    // puckHandling), is gone: with keepThrough in place it refitted to nothing, in the zone and out of it
+    // (scripts/fit-valuation.ts; it had stood in for losing the puck to the checker, which keepThrough now reads).)
+    const chance = clamp(clamp(O.carry.base - V.skill.carry * (100 - ph) - block, 0.03, 0.97) * keepCarry, 0.03, 0.97);
     // On a breakaway a carry at the net leads to the shot or deke at its end: worth that chance to score (the goalie
     // square to him), not the threat of the spot.
     // A carry that ends inside DEKE_FROM of the net ends in a deke, with the goalie to beat at close range: V.deke of it.
@@ -823,7 +826,8 @@ export function listOptions(state: GameState, me: PlayerDef, defs: Map<string, P
     tw.x = WRAP_RX * dir; tw.y = wy * WRAP_LY * dir;
     const w = laneWidth(state, side, s.pos, tw);
     const keepWrap = keepTo(tw.x, tw.y, carryCap, null, H.carry), lookWrap = look;
-    const chance = clamp((O.wrap.base - pressure * O.wrap.pressure - (w < O.wrap.laneFrom ? (O.wrap.laneFrom - w) * O.wrap.laneCost : 0)) * keepWrap, 0.03, 0.97);
+    // (Task 10 review fix round 1: no pressure term: wrap.pressure refitted to nothing with keepThrough in place.)
+    const chance = clamp((O.wrap.base - (w < O.wrap.laneFrom ? (O.wrap.laneFrom - w) * O.wrap.laneCost : 0)) * keepWrap, 0.03, 0.97);
     const wrapG = V.goal * O.wrap.goal * clamp(gd / O.wrap.open, 0.1, 1) * shootSkill;
     // A wrap ends in a shot: it scores, or keeps what a shot that does not score keeps of the possession (Task 8b).
     const v = habit(valueOf(chance, wrapG + (1 - wrapG) * (1 - SHOT_GIVES_UP) * here), tend.carry) - moveOn;

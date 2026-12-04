@@ -10,9 +10,9 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { gameSetup } from '../test/helpers';
 import { TUNING } from '../src/tuning';
-import { afterShares, attemptsOf, badgeLifts, contactReadsOf, distanceFit, passesOf, trafficLift, type Attempt, type ContactKeep, type LandRead, type PassRead } from '../test/valuation-fit';
+import { afterShares, attemptsOf, badgeLifts, contactReadsOf, distanceFit, passesOf, trafficLift, type Attempt, type CarryRead, type ContactKeep, type LandRead, type PassRead } from '../test/valuation-fit';
 
-type Part = { as: Attempt[]; keeps: ContactKeep[]; lands: LandRead[]; ps: PassRead[] };
+type Part = { as: Attempt[]; keeps: ContactKeep[]; lands: LandRead[]; carries: CarryRead[]; ps: PassRead[] };
 
 const args = process.argv.slice(2);
 if (args[0] === '--worker') {
@@ -20,7 +20,7 @@ if (args[0] === '--worker') {
   const seeds = args[1]!.split(',').map(Number), all = args[2] !== '--contact';
   const reads = seeds.map((s) => contactReadsOf(gameSetup(s)));
   const part: Part = {
-    as: all ? seeds.flatMap((s) => attemptsOf(gameSetup(s))) : [], keeps: reads.flatMap((r) => r.keeps), lands: reads.flatMap((r) => r.lands),
+    as: all ? seeds.flatMap((s) => attemptsOf(gameSetup(s))) : [], keeps: reads.flatMap((r) => r.keeps), lands: reads.flatMap((r) => r.lands), carries: reads.flatMap((r) => r.carries),
     ps: all ? seeds.flatMap((s) => passesOf(gameSetup(s))) : [],
   };
   process.stdout.write(JSON.stringify(part), () => process.exit(0));
@@ -84,6 +84,45 @@ if (!contactOnly) {
   for (const [lo, hi] of [[0, 0.5], [0.5, 0.8], [0.8, 1.01]] as const) {
     const b = ls.filter((r) => r.lands >= lo && r.lands < hi), n = b.length || 1;
     console.log(`  lands valued ${lo}-${hi}: n ${b.length}, valued ${(b.reduce((s, r) => s + r.lands, 0) / n).toFixed(3)}, happened ${(b.filter((r) => r.happened).length / n).toFixed(3)}`);
+  }
+}
+// Task 10 review fix round 1 (Important 1): the carry, hold and wrap pressure terms (TUNING.options.carry.pressure /
+// pressureOut, hold.pressure, wrap.pressure), which stood in for losing the puck to a checker before keepThrough
+// modelled it, refitted by likelihood against "the other side had it within 2 s" (Task 8b's definition), with
+// keepThrough in place. Each case's chance is read back without its term (cases at a 0.03 / 0.97 clamp left out), the
+// term put back at a coefficient c, and c fitted over a grid from 0; valued and realized printed by pressure for each.
+{
+  const cs = parts.flatMap((p) => p.carries), O = TUNING.options;
+  const clampC = (x: number): number => (x < 0.03 ? 0.03 : x > 0.97 ? 0.97 : x);
+  type Fit = { name: string; rows: CarryRead[]; now: number; per: (r: CarryRead) => number };
+  const fits: Fit[] = [
+    // (carry.pressure, pressureOut and pressurePerPoint were refitted away in the review fix round: read at 0.)
+    { name: 'carry pressure term (in the zone)', rows: cs.filter((r) => r.kind === 'carry' && !r.outside), now: 0, per: () => 0 },
+    { name: 'carry pressure term (outside it)', rows: cs.filter((r) => r.kind === 'carry' && r.outside), now: 0, per: () => 0 },
+    { name: 'hold.pressure', rows: cs.filter((r) => r.kind === 'hold'), now: O.hold.pressure, per: () => 0 },
+    { name: 'wrap pressure term (refitted away)', rows: cs.filter((r) => r.kind === 'wrap'), now: 0, per: () => 0 },
+  ];
+  for (const f of fits) {
+    // The flat part without the term, read back from the chance (unclamped cases only).
+    const rows = f.rows.filter((r) => r.chance > 0.0301 && r.chance < 0.9699 && r.keep > 0 && r.chance / r.keep > 0.0301 && r.chance / r.keep < 0.9699)
+      .map((r) => ({ r, x0: r.chance / r.keep + r.pressure * (f.now - f.per(r)) }));
+    const valuedAt = (c: number, a: { r: CarryRead; x0: number }): number => clampC(clampC(a.x0 - a.r.pressure * (c - f.per(a.r))) * a.r.keep);
+    const ll = (c: number): number => rows.reduce((t, a) => { const v = Math.min(0.999, valuedAt(c, a)); return t + (a.r.lost ? Math.log(1 - v) : Math.log(v)); }, 0);
+    let best = { c: 0, ll: -Infinity };
+    for (let c = 0; c <= 0.6 + 1e-9; c += 0.005) { const l = ll(c); if (l > best.ll) best = { c, ll: l }; }
+    // With no term at all (nor its per-point part).
+    const llNone = rows.reduce((t, a) => { const v = Math.min(0.999, clampC(clampC(a.x0) * a.r.keep)); return t + (a.r.lost ? Math.log(1 - v) : Math.log(v)); }, 0);
+    // The same term as one flat coefficient q (no per-point part), over a grid that may go below 0.
+    const valuedQ = (q: number, a: { r: CarryRead; x0: number }): number => clampC(clampC(a.x0 - a.r.pressure * q) * a.r.keep);
+    let bq = { q: 0, ll: -Infinity };
+    for (let q = -0.3; q <= 0.6 + 1e-9; q += 0.005) { const l = rows.reduce((t, a) => { const v = Math.min(0.999, valuedQ(q, a)); return t + (a.r.lost ? Math.log(1 - v) : Math.log(v)); }, 0); if (l > bq.ll) bq = { q, ll: l }; }
+    console.log(`${f.name}: as one flat coefficient q (no per-point part): refit ${bq.q.toFixed(3)} (log-likelihood ${bq.ll.toFixed(1)})`);
+    console.log(`${f.name}: now ${f.now}, refit ${best.c.toFixed(3)} (log-likelihood ${best.ll.toFixed(1)}; with no term ${llNone.toFixed(1)}; at now ${ll(f.now).toFixed(1)}); n ${f.rows.length}, ${rows.length} unclamped`);
+    for (const [lo, hi] of [[0, 1e-9], [1e-9, 0.5], [0.5, 1.01]] as const) {
+      const b = f.rows.filter((r) => r.pressure >= lo && r.pressure < hi), n = b.length || 1;
+      const ba = rows.filter((a) => a.r.pressure >= lo && a.r.pressure < hi), na = ba.length || 1;
+      console.log(`  pressure ${lo === 0 && hi < 1e-8 ? '0' : `${lo.toFixed(1)}-${hi.toFixed(1)}`}: n ${b.length}, valued ${(b.reduce((t, r) => t + r.chance, 0) / n).toFixed(3)}, keepThrough ${(b.reduce((t, r) => t + r.keep, 0) / n).toFixed(3)}, kept 2 s ${(1 - b.filter((r) => r.lost).length / n).toFixed(3)}, kept 0.6 s ${(1 - b.filter((r) => r.lost06).length / n).toFixed(3)}; refit valued ${(ba.reduce((t, a) => t + valuedAt(best.c, a), 0) / na).toFixed(3)} (unclamped ${ba.length})`);
+    }
   }
 }
 const ks = parts.flatMap((p) => p.keeps).filter((k) => !k.released);
