@@ -63,16 +63,9 @@ export function resolveBodies(
       const dx = b.pos.x - a.pos.x, dy = b.pos.y - a.pos.y;
       const min = ma.radius + mb.radius;
       // Clearly apart (margin far above rounding): same outcome as the exact test below, without the square root.
-      if (dx * dx + dy * dy > min * min * (1 + 1e-9)) {
-        // Not overlapping, but a pair that was touching stays touching within the release gap.
-        if (contact !== undefined && contact.state.contacts.length > 0) stillTouching(contact, a, b, dx, dy, min);
-        continue;
-      }
+      if (dx * dx + dy * dy > min * min * (1 + 1e-9)) continue;
       const d = hypot2(dx, dy);
-      if (d >= min) {
-        if (contact !== undefined && contact.state.contacts.length > 0) stillTouching(contact, a, b, dx, dy, min);
-        continue;
-      }
+      if (d >= min) continue;
       // Coincident centres: separate along +x, but keep d = 0 for the overlap.
       const nx = d < 1e-9 ? 1 : dx / d, ny = d < 1e-9 ? 0 : dy / d;
       const closing = Math.max(0, (a.vel.x - b.vel.x) * nx + (a.vel.y - b.vel.y) * ny);
@@ -85,6 +78,7 @@ export function resolveBodies(
       if (contact !== undefined) touch(contact, i, j, a, b, ma, mb, nx, ny, closing);
     }
   }
+  if (contact !== undefined && contact.state.contacts.length > 0) stillTouching(contact, skaters);
   for (let k = 0; k < engagedCount; k++) {
     const e = engaged![k]!;
     const ma = scratch[e.i], mb = scratch[e.j];
@@ -112,12 +106,23 @@ function touch(ctx: ContactCtx, i: number, j: number, a: SkaterState, b: SkaterS
   resolveOnset(ctx, a, b, ma, mb, nx, ny, closing);
 }
 
-/** A pair not overlapping whose Contact was touching last tick is still touching while within `min` plus the release gap. */
-function stillTouching(ctx: ContactCtx, a: SkaterState, b: SkaterState, dx: number, dy: number, min: number): void {
-  const reach = min + RELEASE_GAP;
-  if (dx * dx + dy * dy > reach * reach) return;
-  const c = contactOf(ctx.state, a.id, b.id);
-  if (c !== null && c.lastTick >= ctx.state.tick - 1) c.lastTick = ctx.state.tick;
+/**
+ * A pair whose Contact was touching last tick and that no longer overlaps (so the pair loop left it) is still touching
+ * while within their radii plus the release gap. Both must be among `skaters` (on the ice).
+ */
+function stillTouching(ctx: ContactCtx, skaters: SkaterState[]): void {
+  const tick = ctx.state.tick;
+  for (const c of ctx.state.contacts) {
+    if (c.lastTick !== tick - 1) continue;
+    let ia = -1, ib = -1;
+    for (let i = 0; i < skaters.length; i++) { const id = skaters[i]!.id; if (id === c.a) ia = i; else if (id === c.b) ib = i; }
+    if (ia < 0 || ib < 0) continue;
+    const a = skaters[ia]!, b = skaters[ib]!, ma = scratch[ia]!, mb = scratch[ib]!;
+    const dx = b.pos.x - a.pos.x, dy = b.pos.y - a.pos.y, min = ma.radius + mb.radius, reach = min + RELEASE_GAP;
+    const d2 = dx * dx + dy * dy;
+    if (d2 < min * min || d2 > reach * reach) continue;
+    c.lastTick = tick;
+  }
 }
 
 /**

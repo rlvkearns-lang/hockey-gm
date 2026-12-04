@@ -174,7 +174,7 @@ const raw = emptyRaw();
  */
 export function resolveOnset(ctx: ContactCtx, sa: SkaterState, sb: SkaterState, ma: Movement, mb: Movement, nx: number, ny: number, closing: number): Contact {
   const state = ctx.state;
-  const ba = state.bodies[state.skaters.indexOf(sa)]!, bb = state.bodies[state.skaters.indexOf(sb)]!;
+  const ba = state.bodies[indexOf(state, sa.id)]!, bb = state.bodies[indexOf(state, sb.id)]!;
   const da = ctx.defs.get(sa.id)!, db = ctx.defs.get(sb.id)!;
   const downA = ba.legs === 'down', downB = bb.legs === 'down';
   const checkA = !downA && checking(state, sa.id, sb.id), checkB = !downB && checking(state, sb.id, sa.id);
@@ -246,6 +246,23 @@ export function pruneContacts(state: GameState): void {
 }
 
 function onIce(state: GameState, id: string): boolean {
-  for (const s of state.skaters) if (s.id === id) return s.onIce;
-  return false;
+  const i = indexOf(state, id);
+  return i >= 0 && state.skaters[i]!.onIce;
+}
+
+/**
+ * `id`'s index in state.skaters (-1: none). The ids' indexes are derived scratch, kept per skaters list and rebuilt
+ * whenever they no longer match it.
+ */
+const indexes = new WeakMap<readonly SkaterState[], Map<string, number>>();
+function indexOf(state: GameState, id: string): number {
+  const sk = state.skaters;
+  let m = indexes.get(sk);
+  let i = m?.get(id);
+  if (i === undefined || sk[i]?.id !== id) {
+    m = new Map(sk.map((s, k) => [s.id, k]));
+    indexes.set(sk, m);
+    i = m.get(id);
+  }
+  return i ?? -1;
 }
