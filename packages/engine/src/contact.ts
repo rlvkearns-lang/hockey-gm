@@ -1,3 +1,4 @@
+import { blockPickup } from './actions';
 import { hasBadge } from './badges';
 import { effective, winProb } from './contests/core';
 import { DT } from './constants';
@@ -7,13 +8,14 @@ import { distToBoards } from './rink';
 import type { Rng } from './rng';
 import { stepBody, turnLoad, type Movement } from './skating';
 import { TUNING } from './tuning';
+import { heldSeconds } from './turnovers';
 import type { BodyState, Contact, ContactAmounts, ContactRecord, GameEvent, GameState, Landing, PlayerDef, SkaterState } from './types';
-import { hypot2 } from './vec';
+import { hypot2, type Vec2 } from './vec';
 
 /**
  * The contact model (contact and flow, Task 5): two bodies newly touching exchange a real impulse along the line between
  * them. Where it lands on each man, how set he is for it and one draw scale what each takes: the knock (velocity change),
- * the turn (spin), balance and wind lost (and a carrier's grip, applied from Task 6). Nothing that follows is picked: a
+ * the turn (spin), balance, wind and a carrier's grip lost (his puck comes off when it runs out, Task 6). Nothing that follows is picked: a
  * fall is balance running out (skating.ts stepBody).
  */
 const C = TUNING.contact;
@@ -199,7 +201,19 @@ function splitInto(r: RawContact, p: number, u: number, a: ContactAmounts, b: Co
   splitPair(ra.wind, rb.wind, p, u, pairOut); a.wind = pairOut.a; b.wind = pairOut.b;
   splitPair(Math.abs(ra.turn), Math.abs(rb.turn), p, u, pairOut);
   a.turn = Math.sign(ra.turn) * Math.min(pairOut.a, r.turnMaxA) + 0; b.turn = Math.sign(rb.turn) * Math.min(pairOut.b, r.turnMaxB) + 0;
-  splitPair(ra.grip, rb.grip, p, u, pairOut); a.grip = pairOut.a; b.grip = pairOut.b;
+  // Only the carrier has grip to lose, so there is nothing to split: the same draw scales his own loss (Task 6 ruling).
+  const dz = normalQuantile(u) - normalQuantile(p);
+  a.grip = ra.grip > 0 ? ra.grip * gripScale(dz) + 0 : 0;
+  b.grip = rb.grip > 0 ? rb.grip * gripScale(-dz) + 0 : 0;
+}
+
+/**
+ * How the draw scales a carrier's grip lost (Task 6, controller ruling): exp(split * against), `against` = z(u) - z(p)
+ * seen from his side (above 0: the draw went against him), held inside TUNING.contact.gripDraw. 1 at u = p.
+ */
+export function gripScale(against: number): number {
+  const f = dexp(C.split * against);
+  return f < C.gripDraw.min ? C.gripDraw.min : f > C.gripDraw.max ? C.gripDraw.max : f;
 }
 
 function copyInto(from: ContactAmounts, to: ContactAmounts): void {
@@ -224,12 +238,13 @@ function checking(state: GameState, h: string, t: string): boolean {
   return false;
 }
 
-/** Applies `x` to the man: velocity, spin, balance (not below TUNING.body.balFloor), wind and the jolt (his velocity change). Grip from Task 6. */
+/** Applies `x` to the man: velocity, spin, balance (not below TUNING.body.balFloor), wind, grip (not below 0) and the jolt (his velocity change). */
 function apply(s: SkaterState, body: BodyState, x: ContactAmounts): void {
   s.vel.x += x.dvx; s.vel.y += x.dvy;
   body.spin += x.turn;
   body.bal = Math.max(TUNING.body.balFloor, body.bal - x.bal);
   body.wind = Math.max(0, body.wind - x.wind);
+  if (x.grip > 0) body.grip = Math.max(0, body.grip - x.grip);
   body.jolt.x = x.dvx; body.jolt.y = x.dvy;
 }
 
@@ -238,9 +253,10 @@ const raw = emptyRaw();
 /**
  * A pair newly touching (sa first in state.skaters, ba and bb their bodies; (nx, ny) from a to b; `closing` m/s).
  * Finds or makes their Contact (one rng.next() when made, none when the pair parted less than keepSeconds ago), applies the
- * amounts to both men (the physical knock; balance, turn, wind and grip each split by the draw on its own physical
- * shares, shareOf; grip applied from Task 6; with a man down, both men's physical amounts, the man down losing no more
- * balance), marks a fall, emits `contact` when it is worth drawing, and returns it. With closing
+ * amounts to both men (the physical knock; balance, turn and wind each split by the draw on its own physical shares,
+ * shareOf; the carrier's grip lost scaled by the same draw, gripScale; with a man down, both men's physical amounts, the
+ * man down losing no more balance), marks a fall, emits `contact` when it is worth drawing, knocks the puck off a carrier
+ * whose grip ran out or who fell (losePuck, after the `contact` event), and returns it. With closing
  * under minClosing: the Contact is made (with its draw) and no amounts are applied.
  */
 export function resolveOnset(ctx: ContactCtx, sa: SkaterState, sb: SkaterState, ba: BodyState, bb: BodyState, ma: Movement, mb: Movement, nx: number, ny: number, closing: number): Contact {
@@ -286,11 +302,48 @@ export function resolveOnset(ctx: ContactCtx, sa: SkaterState, sb: SkaterState, 
   // A fall is balance running out: a man on his feet at 0 or below goes down at once (stepBody's own rule, no time passing).
   if (!downA && ba.bal <= 0) { stepBody(sa, ba, ma, 0); c.fellA = true; }
   if (!downB && bb.bal <= 0) { stepBody(sb, bb, mb, 0); c.fellB = true; }
+  // The puck comes off his blade when his grip runs out, and always when he falls (Task 6): nothing is drawn for it.
+  const lost = state.carrierId === sa.id && (ba.grip <= 0 || c.fellA) ? sa : state.carrierId === sb.id && (bb.grip <= 0 || c.fellB) ? sb : null;
+  c.puckLoose = lost !== null;
   if (c.fellA || c.fellB || c.puckLoose || worthMarking(c.amountsA) || worthMarking(c.amountsB)) {
     const by = c.driver === sb.id ? sb : sa, other = by === sa ? sb : sa;
     ctx.out.push(gameEvent(state, { type: 'contact', side: by.side, playerId: by.id, otherId: other.id, pos: c.point, detail: recordOf(c) }));
   }
+  if (lost === sa) losePuck(ctx, sa, sb, looseVel(sa, c.amountsA, loose), checkB ? 'hit' : 'contact');
+  else if (lost === sb) losePuck(ctx, sb, sa, looseVel(sb, c.amountsB, loose), checkA ? 'hit' : 'contact');
   return c;
+}
+
+const loose: Vec2 = { x: 0, y: 0 };
+
+/**
+ * The velocity of a puck knocked off `s` by amounts `x` (written into `out`): TUNING.contact.looseCarry of his velocity
+ * after the contact, plus loosePush of his velocity change, plus his spin gained times looseLever across his facing
+ * (a turn to his left swings the blade to his left).
+ */
+function looseVel(s: SkaterState, x: ContactAmounts, out: Vec2): Vec2 {
+  const across = x.turn * C.looseLever;
+  out.x = C.looseCarry * s.vel.x + C.loosePush * x.dvx - dsin(s.facing) * across + 0;
+  out.y = C.looseCarry * s.vel.y + C.loosePush * x.dvy + dcos(s.facing) * across + 0;
+  return out;
+}
+
+/**
+ * The puck comes off carrier `c`: it is loose with `vel`, he is no longer the carrier and may not pick it up for the usual
+ * block, and a `turnover` is emitted for `by` (the other man of the contact) with `how` ('hit' when `by` was finishing a
+ * check, else 'contact'). Sets state.strip = { by, from, tick, held } for the takeaway watch. The puck stays where his
+ * blade had it. A teammate who knocks it off him wins nothing: no turnover and no strip (state.strip is cleared).
+ */
+export function losePuck(ctx: ContactCtx, c: SkaterState, by: SkaterState, vel: Vec2, how: 'hit' | 'contact'): void {
+  const state = ctx.state;
+  const held = heldSeconds(state, c.id);
+  state.carrierId = null;
+  state.pendingPass = null;
+  state.puck.vel.x = vel.x + 0; state.puck.vel.y = vel.y + 0;
+  blockPickup(state, [c.id]);
+  if (by.side === c.side) { state.strip = null; return; }
+  state.strip = { by: by.id, from: c.id, tick: state.tick, held };
+  ctx.out.push(gameEvent(state, { type: 'turnover', side: by.side, playerId: by.id, otherId: c.id, pos: { x: state.puck.pos.x, y: state.puck.pos.y }, detail: { how } }));
 }
 
 function copyLanding(from: Landing, to: Landing): void { to.front = from.front; to.side = from.side; to.back = from.back; to.stickSide = from.stickSide; }

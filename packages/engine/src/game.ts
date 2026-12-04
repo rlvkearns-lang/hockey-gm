@@ -21,7 +21,7 @@ import { createRng as createRng_, restoreRng as restoreRng_, type Rng } from './
 import { TUNING as TUNING_ } from './tuning';
 import { initialBody, movementOf as movementOf_, stepSkater as stepSkater_, type Drive, type Movement } from './skating';
 import { buildResult as buildResult_ } from './stats';
-import { confirmTurnover as confirmTurnover_ } from './turnovers';
+import { confirmTurnover as confirmTurnover_, stripPickup as stripPickup_ } from './turnovers';
 import { assignJobs as assignJobs_, driveOf as driveOf_, isTiedUp as isTiedUp_, steeredByContest as steeredByContest_ } from './team-play';
 import { initialPlans as initialPlans_, initialTeamPhase as initialTeamPhase_ } from './commit';
 import type {
@@ -89,6 +89,7 @@ const movementOf = movementOf_;
 const stepSkater = stepSkater_;
 const buildResult = buildResult_;
 const confirmTurnover = confirmTurnover_;
+const stripPickup = stripPickup_;
 const assignJobs = assignJobs_;
 const driveOf = driveOf_;
 const isTiedUp = isTiedUp_;
@@ -215,6 +216,7 @@ function initialState(setup: GameSetup): GameState {
     bodies: skaters.map(() => initialBody()),
     contacts: [],
     checks: [],
+    strip: null,
     oneTimerTaken: null,
     teamPhase: initialTeamPhase(),
     seed: setup.seed,
@@ -321,6 +323,7 @@ function fillMissing(state: GameState): void {
   s.bodies ??= state.skaters.map(() => initialBody());
   s.contacts ??= [];
   s.checks ??= [];
+  s.strip ??= null;
 }
 
 function run(setup: GameSetup, state: GameState, rng: Rng, events: GameEvent[], opts: GameOptions = {}): Game {
@@ -634,6 +637,21 @@ function run(setup: GameSetup, state: GameState, rng: Rng, events: GameEvent[], 
       || (state.tick - ls.tick) * DT > TUNING.rebound.windowSeconds) state.lastSave = null;
   }
 
+  /**
+   * A pickup this tick (the carrier's touch is on this tick: recordTouch is called at every pickup): his grip is 1 again,
+   * and the strip watch is cleared, or watched as a takeaway when he is the man who stripped it (turnovers.ts
+   * stripPickup). Called after the contests and after the loose puck's pickup; a second call in a tick finds nothing new.
+   */
+  function pickedUp(): void {
+    const id = state.carrierId;
+    if (id === null) return;
+    const t = state.touches, k = t.ids.length - 1;
+    if (k < 0 || t.ids[k] !== id || t.ticks[k] !== state.tick) return;
+    const i = indexOfId.get(id)!;
+    state.bodies[i]!.grip = 1;
+    if (state.strip !== null) stripPickup(state, state.skaters[i]!);
+  }
+
   function liveTick(): void {
     const prevPuckX = state.puck.pos.x;
     if (state.pickupBlock !== null && state.tick >= state.pickupBlock.untilTick) state.pickupBlock = null;
@@ -642,6 +660,7 @@ function run(setup: GameSetup, state: GameState, rng: Rng, events: GameEvent[], 
     assignJobs(state, defs, tactics);
     brainTick(state, defs, rng, events, lookTicks, tactics);
     contestTick(state, defs, rng, DT, events, setup.chemistry);
+    pickedUp();
     engagementTick(state, defs, rng, events);
 
     const skaters = onIceSkaters();
@@ -691,6 +710,7 @@ function run(setup: GameSetup, state: GameState, rng: Rng, events: GameEvent[], 
           trackShot(state, puckEvents, events, defs, rng);
         }
       }
+      pickedUp();
       watchLastSave();
     }
     const flying = state.shotInFlight;
@@ -731,6 +751,7 @@ function run(setup: GameSetup, state: GameState, rng: Rng, events: GameEvent[], 
       // over the break, nor the spin, the last knock or the hold on the puck. Balance and wind carry over.
       state.contacts = [];
       state.checks = [];
+      state.strip = null;
       for (const b of state.bodies) { b.spin = 0; b.jolt = { x: 0, y: 0 }; b.grip = 1; }
       clearContests(state);
       restPuck(state);

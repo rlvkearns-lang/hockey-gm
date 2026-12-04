@@ -140,6 +140,7 @@ export function stopPlay(state: GameState, spot: Vec2): void {
   state.engagements = []; // a new list: game.ts step emits `whistle` for the old one's
   state.contacts = [];
   state.checks = [];
+  state.strip = null;
   // Balance and wind carry over a whistle; the spin, the last knock and the hold on the puck do not.
   for (const b of state.bodies) { b.spin = 0; b.jolt = { x: 0, y: 0 }; b.grip = 1; }
   state.reboundEdge = null;

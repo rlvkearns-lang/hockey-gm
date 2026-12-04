@@ -21,6 +21,10 @@ suite('describe', () => {
     expect(describe({ ...common, type: 'hit', detail: { result: 'landed', contestId: 1, degree: 'knockdown' } }, defs, abbr)).toContain('Hit: Ray Carver (HBR) hit Theo Ingram');
     expect(describe({ ...common, type: 'takeaway', detail: { how: 'poke', atTick: 0 } }, defs, abbr)).toContain('took the puck from Theo Ingram with a poke check');
   });
+  it('reads a turnover and a takeaway in contact (contact and flow, Task 6)', () => {
+    expect(describe({ ...common, type: 'turnover', detail: { how: 'contact' } }, defs, abbr)).toContain('Turnover: Ray Carver (HBR) won the puck off Theo Ingram knocking it off his stick in a contact');
+    expect(describe({ ...common, type: 'takeaway', detail: { how: 'contact', atTick: 0 } }, defs, abbr)).toContain('Takeaway: Ray Carver (HBR) took the puck from Theo Ingram after knocking it off him');
+  });
   it('a trapped puck is a whistle between the two men, not a goalie covering it', () => {
     const line = describe({ ...common, type: 'freeze', detail: { cause: 'trapped' } }, defs, abbr)!;
     expect(line).toContain('trapped along the boards between Ray Carver and Theo Ingram');

@@ -1,7 +1,7 @@
 import { DT } from './constants';
 import { gameEvent } from './events';
 import { TUNING } from './tuning';
-import type { GameEvent, GameState, Side } from './types';
+import type { GameEvent, GameState, Side, SkaterState } from './types';
 
 const B = TUNING.boxScore;
 const EPS = 1e-9;
@@ -14,7 +14,7 @@ const EPS = 1e-9;
  * error; else nobody's). It counts once `side` keeps the puck (see confirmTurnover).
  */
 export function watchTurnover(
-  state: GameState, side: Side, playerId: string, otherId: string, how: 'poke' | 'battle' | 'intercepted', o: { held: number } | { passPressure: number },
+  state: GameState, side: Side, playerId: string, otherId: string, how: 'poke' | 'battle' | 'intercepted' | 'contact', o: { held: number } | { passPressure: number },
 ): void {
   const pos = { x: state.puck.pos.x, y: state.puck.pos.y };
   if ('passPressure' in o) {
@@ -24,6 +24,18 @@ export function watchTurnover(
   // A takeaway ends a possession: the man who lost it must have had it under control for a while.
   if (o.held < B.controlSeconds - EPS) return;
   state.turnoverWatch = { kind: 'takeaway', side, playerId, otherId, how, tick: state.tick, pos };
+}
+
+/**
+ * At any pickup, by `s` (game.ts): state.strip is cleared, and when `s` is the man who stripped it in contact
+ * (contact.ts losePuck) and picks it up within TUNING.contact.stripSeconds, it is watched as his takeaway, `contact`.
+ */
+export function stripPickup(state: GameState, s: SkaterState): void {
+  const st = state.strip;
+  if (st === null) return;
+  state.strip = null;
+  if (st.by !== s.id || (state.tick - st.tick) * DT > TUNING.contact.stripSeconds + EPS) return;
+  watchTurnover(state, s.side, s.id, st.from, 'contact', { held: st.held });
 }
 
 /** Seconds the carrier `id` has had the puck (since his last pickup), from the touch chain; 0 if he is not its last touch. */

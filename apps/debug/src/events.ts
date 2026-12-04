@@ -14,11 +14,11 @@ export const kindOf = (e: GameEvent): EventKind => (e.type === 'pass' || e.type 
 const NOT_LISTED: readonly GameEvent['type'][] = ['release', 'contestStart', 'contestEnd', 'engagement', 'contact'];
 export const listed = (e: GameEvent): boolean => !NOT_LISTED.includes(e.type);
 
-const TAKEAWAY_HOW = { poke: 'with a poke check', battle: 'in a battle', contact: 'through the contact' } as const;
+const TAKEAWAY_HOW = { poke: 'with a poke check', battle: 'in a battle', contact: 'after knocking it off him' } as const;
 const TURNOVER_HOW = {
   hit: 'with a hit', poke: 'with a poke check', pokeLoose: 'knocking it loose with a poke check', battle: 'in a battle',
   battleLoose: 'in a battle, the puck squirting loose', intercepted: 'by intercepting a pass', deflected: 'by deflecting a pass',
-  contact: 'through the contact',
+  contact: 'knocking it off his stick in a contact',
 } as const;
 const BATTLE_HOW = { protect: 'He kept the puck', pinned: 'He pinned him on the boards', stick: 'He won it with his stick', scramble: 'In the scramble', support: 'His teammate came to help', netFront: '' } as const;
 const HIT_DEGREE = { knockdown: ' and put him down', stagger: ' and staggered him', bump: ' (a bump)' } as const;

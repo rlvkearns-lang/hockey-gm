@@ -241,7 +241,7 @@ export function stateWith(o: { carrier: Side | null; puckX: number; puckY?: numb
       away: { forwards: { cur: 0, changing: false, shiftStart: 0, toi: [0, 0, 0, 0] }, defence: { cur: 0, changing: false, shiftStart: 0, toi: [0, 0, 0] } },
     },
     plans: initialPlans(skaters.length), carrierPlan: null, oneTimerTaken: null, teamPhase: initialTeamPhase(),
-    bodies: skaters.map(() => initialBody()), contacts: [], checks: [],
+    bodies: skaters.map(() => initialBody()), contacts: [], checks: [], strip: null,
     seed: 1, rng: [1, 2, 3, 4],
   };
   // Everyone has been in his place a while: plans issued long ago for the side in possession, the phase committed. No

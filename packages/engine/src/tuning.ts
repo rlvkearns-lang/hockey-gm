@@ -204,6 +204,17 @@ export const TUNING = deepFreeze({
     record: { bal: 0.3, turn: 4, wind: 0.1 },
     /** A pair is no longer touching beyond their radii plus releaseGap (m); parted, the contact is kept keepSeconds so that meeting again is the same contact (same draw). */
     releaseGap: 0.25, keepSeconds: 0.5,
+    /** A puck knocked off him leaves with looseCarry of his velocity after the contact, plus loosePush of his velocity change, plus his spin gained times looseLever (m) across his facing. */
+    looseCarry: 0.6, loosePush: 0.5, looseLever: 0.8,
+    /** A puck stripped in contact and picked up first by the stripper within stripSeconds is watched as his takeaway. */
+    stripSeconds: 1,
+    /**
+     * Task 6 (controller ruling on Task 5's re-review): the carrier's grip lost is his physical grip loss times
+     * exp(split * (z(u) - z(p))) seen from his side (1 at u = p, under 1 when the draw favours him, over 1 when it goes
+     * against him), held inside [gripDraw.min, gripDraw.max]: a knock far below or far above what his grip can take is
+     * not flipped by the draw.
+     */
+    gripDraw: { min: 0.5, max: 2 },
   },
 
   /**

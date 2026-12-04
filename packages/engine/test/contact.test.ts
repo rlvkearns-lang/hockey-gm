@@ -1,9 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { resolveBodies } from '../src/bodies';
-import { braceOf, contactChance, landingOf, normalQuantile, pruneContacts, rawContact, shareOf, type ContactCtx, type RawContact } from '../src/contact';
+import { braceOf, contactChance, gripScale, landingOf, normalQuantile, pruneContacts, rawContact, shareOf, type ContactCtx, type RawContact } from '../src/contact';
 import { createRng, type Rng } from '../src/rng';
 import { movementOf, type Movement } from '../src/skating';
 import { TUNING } from '../src/tuning';
+import { DT } from '../src/constants';
 import type { BodyState, GameEvent, GameState, PlayerDef, SkaterState } from '../src/types';
 import { createGame } from '../src/game';
 import { at, def, gameSetup, stateWith } from './helpers';
@@ -316,5 +317,122 @@ describe('contact at onset (contact and flow, Task 5)', () => {
     expect(c.lastTick).toBe(p.st.tick);
     p.tick(1); p.b.pos.x = p.a.pos.x + p.ma.radius + p.mb.radius + TUNING.contact.releaseGap * 2; p.one();
     expect(c.lastTick).toBe(p.st.tick - 1); expect(c.sinceTick).toBe(since);
+  });
+});
+
+/** pair() with the puck on one man's blade (`carrier`), carried 3 s so far, his grip full. */
+function pairWithPuck(defA: PlayerDef, defB: PlayerDef, va: number, vb: number, facingB: number, seed: number | undefined, carrier: 'a' | 'b'): Pair {
+  const p = pair(defA, defB, va, vb, facingB, seed);
+  const c = carrier === 'a' ? p.a : p.b;
+  p.st.carrierId = c.id; p.st.possession = c.side; p.st.lastTouch = { id: c.id, side: c.side };
+  p.st.touches = { side: c.side, ids: [c.id], ticks: [p.st.tick - Math.round(3 / DT)] };
+  p.st.puck.pos = { x: c.pos.x, y: c.pos.y + 0.5 }; p.st.puck.vel = { x: c.vel.x, y: c.vel.y };
+  return p;
+}
+/** The first seed (from 1) at which the puck comes off, run. */
+function firstLost(make: (seed: number) => Pair): Pair {
+  for (let s = 1; s < 500; s++) { const p = make(s); p.one(); if (p.st.carrierId === null) return p; }
+  throw new Error('never lost');
+}
+const turnovers = (p: Pair): GameEvent[] => p.ctx.out.filter((e) => e.type === 'turnover');
+
+describe('the puck in contact (contact and flow, Task 6)', () => {
+  it('the puck comes off when his grip runs out, and how often follows the contact: a light bump almost never, a heavy hit on his stick side most of the time, a fall always', () => {
+    const lost = (va: number, facingB: number): number => share(seeds(400), (s) => { const p = pairWithPuck(even, even, va, 0, facingB, s, 'b'); p.one(); return p.st.carrierId === null; });
+    expect(lost(2.5, Math.PI)).toBeLessThan(0.05);
+    const mid = lost(6, Math.PI); expect(mid).toBeGreaterThan(0.15); expect(mid).toBeLessThan(0.75);
+    expect(lost(9, Math.PI / 2 + 0.3)).toBeGreaterThan(mid);
+    let falls = 0;
+    for (const s of seeds(200)) { const p = pairWithPuck(big, small, 9, 0, 0, s, 'b'); p.one(); if (p.b.downT > 0) { falls++; expect(p.st.carrierId).toBeNull(); } }
+    expect(falls).toBeGreaterThan(0);
+  });
+
+  it('no second draw: a contact on a carrier makes one draw', () => {
+    const p = pairWithPuck(even, even, 6, 0, Math.PI, 3, 'b'); const n0 = draws(p); p.one(); expect(draws(p) - n0).toBe(1);
+  });
+
+  it('better hands keep it more: puckHandling 90 loses it under 80% as often as 40 (same collision, 600 seeds)', () => {
+    const lostWith = (hands: number): number => share(seeds(600), (s) => { const p = pairWithPuck(even, def({ puckHandling: hands }), 7, 0, Math.PI / 2 + 0.6, s, 'b'); p.one(); return p.st.carrierId === null; });
+    const lostHi = lostWith(90), lostLo = lostWith(40);
+    expect(lostLo).toBeGreaterThan(0);
+    expect(lostHi / lostLo).toBeLessThan(0.8);
+  });
+
+  // Controller ruling (Task 5 re-review): the one draw moves the carrier's grip lost, continuously, within a stated range.
+  it('the draw scales his grip lost: 1 at u = p, under 1 when it favours him, over 1 when it goes against him, held in TUNING.contact.gripDraw', () => {
+    expect(gripScale(0)).toBe(1);
+    expect(gripScale(-0.2)).toBeLessThan(1); expect(gripScale(0.2)).toBeGreaterThan(1);
+    expect(gripScale(-5)).toBe(TUNING.contact.gripDraw.min); expect(gripScale(5)).toBe(TUNING.contact.gripDraw.max);
+    for (let x = -3; x < 3; x += 0.1) expect(gripScale(x + 0.1)).toBeGreaterThanOrEqual(gripScale(x));
+  });
+
+  it('a contact physics says he just keeps the puck through is lost in some seeds and kept in others, less often the stronger he is; one far below or far above his grip is never flipped', () => {
+    // Physics alone (u = p) leaves him a little grip: the draw decides it.
+    const lostAt = (carrier: PlayerDef, va: number, facingB: number): { lost: number; raw: number } => {
+      const probe = pairWithPuck(even, carrier, va, 0, facingB, 1, 'b');
+      const r = rawContact(probe.ctx.defs.get(probe.a.id)!, probe.a, probe.st.bodies[probe.ia]!, probe.ma, false, false, probe.ctx.defs.get(probe.b.id)!, probe.b, probe.st.bodies[probe.ib]!, probe.mb, false, true, 1, 0);
+      const lost = share(seeds(400), (s) => { const p = pairWithPuck(even, carrier, va, 0, facingB, s, 'b'); p.one(); return p.st.carrierId === null && p.b.downT === 0; });
+      return { lost, raw: r.b.grip };
+    };
+    const edge = lostAt(even, 6.5, Math.PI / 2 + 0.9);
+    expect(edge.raw).toBeGreaterThan(0.6); expect(edge.raw).toBeLessThan(1);
+    expect(edge.lost).toBeGreaterThan(0.05); expect(edge.lost).toBeLessThan(0.95);
+    const strong = lostAt(def({ strength: 90, balance: 90, poise: 90 }), 6.5, Math.PI / 2 + 0.9);
+    expect(strong.lost).toBeLessThan(edge.lost);
+    // Far below (raw grip lost under gripDraw.min's reach) and far above (over 1 / gripDraw.min): never flipped.
+    const low = lostAt(even, 4, Math.PI); expect(low.raw * TUNING.contact.gripDraw.max).toBeLessThan(1); expect(low.lost).toBe(0);
+    const high = lostAt(even, 9, Math.PI / 2 + 0.3); expect(high.raw * TUNING.contact.gripDraw.min).toBeGreaterThan(1);
+    expect(share(seeds(400), (s) => { const p = pairWithPuck(even, even, 9, 0, Math.PI / 2 + 0.3, s, 'b'); p.one(); return p.st.carrierId === null; })).toBe(1);
+  });
+
+  it('a kept puck costs grip, and grip is 1 again at his next pickup', () => {
+    let kept: Pair | null = null;
+    for (let s = 1; s < 400 && kept === null; s++) { const p = pairWithPuck(even, even, 6.5, 0, Math.PI / 2 + 0.9, s, 'b'); p.one(); if (p.st.carrierId === p.b.id) kept = p; }
+    const p = kept!;
+    expect(p.st.bodies[p.ib]!.grip).toBeLessThan(1); expect(p.st.bodies[p.ib]!.grip).toBeGreaterThan(0);
+    // In a game: every pickup leaves the new carrier's grip at 1, among them men whose grip a contact had cut.
+    const g = createGame(gameSetup(1));
+    let pickups = 0, refilled = 0;
+    const lastGrip = new Map<string, number>();
+    while (!g.done && g.state.period === 1) {
+      const before = g.state.carrierId;
+      g.step(); g.drainEvents();
+      const st = g.state, id = st.carrierId;
+      if (id !== null && id !== before) {
+        const t = st.touches;
+        if (t.ids[t.ids.length - 1] === id && t.ticks[t.ticks.length - 1] === st.tick) {
+          pickups++;
+          const i = st.skaters.findIndex((k) => k.id === id);
+          if ((lastGrip.get(id) ?? 1) < 1) refilled++;
+          // (a contact later in the same tick may already have cost him some again)
+          if (!st.contacts.some((c) => c.lastTick === st.tick && (c.a === id || c.b === id))) expect(st.bodies[i]!.grip).toBe(1);
+        }
+      }
+      st.skaters.forEach((k, i) => { if (k.id !== st.carrierId) return; lastGrip.set(k.id, st.bodies[i]!.grip); });
+    }
+    expect(pickups).toBeGreaterThan(50); expect(refilled).toBeGreaterThan(0);
+  }, 60_000);
+
+  it('the loose puck goes where the contact sends it: along the line of the hit, with part of his speed, under 14 m/s', () => {
+    const p = firstLost((s) => pairWithPuck(even, even, 9, 0, Math.PI, s, 'b'));
+    expect(p.st.puck.vel.x).toBeGreaterThan(0.5); expect(Math.hypot(p.st.puck.vel.x, p.st.puck.vel.y)).toBeLessThan(14);
+    // He may not pick it straight back up; it stays where his blade had it.
+    expect(p.st.pickupBlock?.ids).toContain(p.b.id); expect(p.st.puck.pos).toEqual({ x: 0.35, y: 0.5 });
+    expect(p.st.strip).toMatchObject({ by: p.a.id, from: p.b.id, tick: p.st.tick });
+    expect(p.st.strip!.held).toBeCloseTo(3, 6);
+    expect(p.st.contacts[0]!.puckLoose).toBe(true);
+  });
+
+  it('it is a turnover for the other man: `contact`, or `hit` when he was finishing a check', () => {
+    const p = firstLost((s) => pairWithPuck(even, even, 9, 0, Math.PI, s, 'b'));
+    expect(turnovers(p)).toHaveLength(1);
+    expect(turnovers(p)[0]).toMatchObject({ type: 'turnover', side: 'home', playerId: p.a.id, otherId: p.b.id, detail: { how: 'contact' } });
+    // The contact event (puckLoose) comes before it.
+    const cev = p.ctx.out.findIndex((e) => e.type === 'contact'); expect(cev).toBeGreaterThanOrEqual(0); expect(cev).toBeLessThan(p.ctx.out.indexOf(turnovers(p)[0]!));
+    const checked = firstLost((s) => { const q = pairWithPuck(even, even, 9, 0, Math.PI, s, 'b'); q.st.checks.push({ hitterId: q.a.id, targetId: q.b.id, sinceTick: q.st.tick - 5 }); return q; });
+    expect(turnovers(checked)[0]).toMatchObject({ detail: { how: 'hit' } });
+    // A teammate who knocks it off him wins nothing: the puck is loose, with no turnover and no strip.
+    const mate = firstLost((s) => { const q = pairWithPuck(even, even, 9, 0, Math.PI / 2 + 0.3, s, 'b'); q.b.side = 'home'; return q; });
+    expect(turnovers(mate)).toHaveLength(0); expect(mate.st.strip).toBeNull(); expect(mate.st.contacts[0]!.puckLoose).toBe(true);
   });
 });

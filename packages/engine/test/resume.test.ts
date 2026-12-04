@@ -58,6 +58,9 @@ describe('resuming a game from a snapshot', () => {
     ['while a man is down', (s) => s.skaters.some((k) => k.downT > 0), 0],
     ['while a man is staggered (on his feet, short of balance)', (s) => s.bodies.some((b, i) => s.skaters[i]!.onIce && b.legs === 'stumble' && b.bal > 0.1), 0],
     ['mid-contact', (s) => s.contacts.some((c) => c.lastTick === s.tick), 0],
+    // Task 6: a carrier whose grip a contact has cut, and a puck just stripped in contact (its takeaway watch open).
+    ['with a grip half drained', (s) => s.carrierId !== null && s.bodies[s.skaters.findIndex((k) => k.id === s.carrierId)]!.grip < 0.6, 0],
+    ['with a puck just stripped in contact', (s) => s.strip !== null && s.carrierId === null, 0],
     ['mid-possession (a carrier plan with a seed, decided 1 to 4 ticks ago)', (s) => s.carrierPlan !== null && s.carrierPlan.seed !== undefined && s.tick - s.carrierPlan.tick >= 1 && s.tick - s.carrierPlan.tick <= 4, 30_000],
   ];
   for (const [name, when, from, seed = 11] of cases) {
@@ -92,12 +95,13 @@ describe('resuming a game from a snapshot', () => {
     for (let i = 0; i < 600; i++) g.step();
     const snap = snapshot(g);
     const st = snap.state as Partial<GameState>;
-    delete st.bodies; delete st.contacts; delete st.checks;
+    delete st.bodies; delete st.contacts; delete st.checks; delete st.strip;
     const r = restoreGame(gameSetup(1), snap.state, snap.events);
     expect(r.state.bodies.length).toBe(r.state.skaters.length);
     for (const b of r.state.bodies) expect(b).toEqual({ bal: 1, spin: 0, wind: 1, jolt: { x: 0, y: 0 }, grip: 1, legs: 'glide' });
     expect(r.state.contacts).toEqual([]);
     expect(r.state.checks).toEqual([]);
+    expect(r.state.strip).toBeNull();
   });
   it('a snapshot whose bodies do not match its skaters is rejected', () => {
     const g = createGame(gameSetup(1));

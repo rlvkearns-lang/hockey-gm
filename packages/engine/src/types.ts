@@ -483,8 +483,13 @@ export type GameState = {
    * kept the puck for TUNING.boxScore.keepSeconds.
    */
   turnoverWatch: {
-    kind: 'takeaway' | 'giveaway'; side: Side; playerId: string; otherId: string; how: 'poke' | 'battle' | 'intercepted'; tick: number; pos: Vec2;
+    kind: 'takeaway' | 'giveaway'; side: Side; playerId: string; otherId: string; how: 'poke' | 'battle' | 'intercepted' | 'contact'; tick: number; pos: Vec2;
   } | null;
+  /**
+   * The last puck stripped in contact: if `by` is the next to carry it within TUNING.contact.stripSeconds it is watched
+   * as his takeaway (turnovers.ts). Cleared at any pickup and at a whistle. `held`: the seconds `from` had carried it.
+   */
+  strip: { by: string; from: string; tick: number; held: number } | null;
   /** The last skater to let the puck go (pass, shot, dump) and the tick he did; a hit on him counts for a moment after. */
   lastRelease: { id: string; tick: number } | null;
   /** Skater `id` may not start a contest of `kind` before tick `untilTick` (expired entries are dropped). */
