@@ -81,8 +81,10 @@ function steerHitter(h: SkaterState, t: SkaterState): void {
 
 /** `t` is an opponent `h` could finish a check on now: free, on his feet, hittable, within T.triggerRange and closed on faster than T.minClosing, and nobody else's target. */
 function inReach(state: GameState, h: SkaterState, t: SkaterState | null): t is SkaterState {
-  if (t === null || t.side === h.side || !isFree(t) || !onFeet(state, t) || !isHittable(state, t)) return false;
+  // (Task 13 perf: the cheap geometric tests first; every test is pure, so the order changes nothing.)
+  if (t === null || t.side === h.side) return false;
   if (hypot2(t.pos.x - h.pos.x, t.pos.y - h.pos.y) > T.triggerRange || closingSpeed(h, t) <= T.minClosing) return false;
+  if (!isFree(t) || !onFeet(state, t) || !isHittable(state, t)) return false;
   for (const k of state.checks) if (k.targetId === t.id) return false;
   return true;
 }
@@ -108,9 +110,9 @@ export function checkTick(state: GameState, defs: Map<string, PlayerDef>, rng: R
   const released = r !== null && r.id !== state.carrierId && state.tick - r.tick <= WINDOW_TICKS ? skaterOf(state, r.id) : null;
   if (carrier === null && released === null) return;
   for (const h of state.skaters) {
-    if (!isFree(h) || !onFeet(state, h) || checkOf(state, h.id) !== null) continue;
+    if (!isFree(h)) continue;
     const t = inReach(state, h, carrier) ? carrier : inReach(state, h, released) ? released : null;
-    if (t === null || onCooldown(state, h.id, KIND)) continue;
+    if (t === null || !onFeet(state, h) || checkOf(state, h.id) !== null || onCooldown(state, h.id, KIND)) continue;
     setCooldown(state, h.id, KIND, T.decideSeconds);
     if (rng.next() >= hitAttemptChance(defs.get(h.id)!)) continue;
     ks.push({ hitterId: h.id, targetId: t.id, sinceTick: state.tick });
