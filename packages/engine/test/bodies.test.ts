@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { dist } from '../src/vec';
-import { resolveBodies, resolveGoalies, routeAroundDown, routeAroundGoalies } from '../src/bodies';
+import { resolveBodies, resolveGoalies, routeAroundDown, routeAroundGoalies, routeAroundMoving } from '../src/bodies';
 import { DT } from '../src/constants';
 import { resolveNets } from '../src/rink';
 import { movementOf, stepSkater } from '../src/skating';
@@ -45,6 +45,37 @@ describe('bodies', () => {
     expect(routeAroundDown({ x: 0, y: 2 }, { x: 8, y: 2 }, 0.38, down, r, 1, out)).toBe(false);
     expect(routeAroundDown({ x: 4, y: 0 }, { x: 8, y: 0 }, 0.38, down, r, 1, out)).toBe(false);
     expect(routeAroundDown({ x: 0, y: 0 }, { x: 2.3, y: 0 }, 0.38, down, r, 1, out)).toBe(false);
+  });
+  // Contact and flow, Task 13 (behaviour change): most falls were men off the puck running into each other at about 9 m/s
+  // closing. A man not going for the other skates round him, as he skates round a man down.
+  it('a man about to run into another at speed is gone round on the far side of where that man will be; one passing clear, slow, far off or behind is not (Task 13)', () => {
+    const out = { x: 0, y: 0 };
+    const pos = [{ x: 6, y: 0.2 }], vel = [{ x: -7, y: 0 }], r = [0.38];
+    // Head on, 14 m/s closing, meeting in about 0.37 s: round him, on the side away from his line (he is a little left).
+    expect(routeAroundMoving({ x: 0, y: 0 }, { x: 7, y: 0 }, { x: 14, y: 0 }, 0.38, pos, vel, r, 1, out)).toBe(true);
+    expect(out.y).toBeLessThan(-0.76);
+    // Passing clear (2 m apart across), parting, slow, or meeting beyond the horizon: no waypoint.
+    expect(routeAroundMoving({ x: 0, y: 2.2 }, { x: 7, y: 0 }, { x: 14, y: 2.2 }, 0.38, pos, vel, r, 1, out)).toBe(false);
+    expect(routeAroundMoving({ x: 0, y: 0 }, { x: -7, y: 0 }, { x: -14, y: 0 }, 0.38, pos, [{ x: 7, y: 0 }], r, 1, out)).toBe(false);
+    expect(routeAroundMoving({ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 14, y: 0 }, 0.38, pos, [{ x: 0, y: 0 }], r, 1, out)).toBe(false);
+    expect(routeAroundMoving({ x: 0, y: 0 }, { x: 7, y: 0 }, { x: 60, y: 0 }, 0.38, [{ x: 40, y: 0 }], vel, r, 1, out)).toBe(false);
+  });
+  it('two men skating head on at 7 m/s, each going round the other, pass without touching; without it they collide (Task 13)', () => {
+    const run = (avoid: boolean): number => {
+      const a = at(-10, 0.1), b = at(10, -0.1); a.target = { x: 30, y: 0.1 }; b.target = { x: -30, y: -0.1 }; a.vel = { x: 7, y: 0 }; b.vel = { x: -7, y: 0 }; b.facing = Math.PI;
+      const m = movementOf(def({}), 1); const wp = { x: 0, y: 0 }; let touches = 0;
+      for (let t = 0; t < 120; t++) {
+        for (const [s, o] of [[a, b], [b, a]] as const) {
+          const tx = s.target.x, ty = s.target.y;
+          if (avoid && routeAroundMoving(s.pos, s.vel, s.target, m.radius, [o.pos], [o.vel], [m.radius], 1, wp)) s.target = { x: wp.x, y: wp.y };
+          stepSkater(s, m, DT); s.target = { x: tx, y: ty };
+        }
+        touches += resolveBodies([a, b], () => m).length;
+      }
+      return touches;
+    };
+    expect(run(false)).toBeGreaterThan(0);
+    expect(run(true)).toBe(0);
   });
   it('a skater pinned between his goalie and the net frame gets out of the crease', () => {
     const st = stateWith({ carrier: null, puckX: 0 }); const g = st.goalies.away; g.pos = { x: 26.4, y: 0 };

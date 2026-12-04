@@ -310,3 +310,42 @@ export function routeAroundDown(from: Vec2, to: Vec2, radius: number, down: read
   }
   return false;
 }
+
+/**
+ * Task 13 (behaviour change): a skater at `from` moving at `vel` toward `to`, with others at `pos[k]` moving at `velO[k]`
+ * (radii `rO[k]`, the first `n` of them): the one whose body would meet his soonest at their present velocities, within
+ * TUNING.body.avoid.horizon s and closing faster than avoid.minClosing m/s, is gone round: a waypoint beside where that
+ * man will be when they meet, avoid.round m clear, on the side of his line to `to` away from him. Bodies already
+ * touching, and a meeting at or beyond his target, are left to the contact model. Returns true when it routes.
+ */
+export function routeAroundMoving(from: Vec2, vel: Vec2, to: Vec2, radius: number, pos: readonly Vec2[], velO: readonly Vec2[], rO: readonly number[], n: number, out: Vec2): boolean {
+  const A = TUNING.body.avoid;
+  let best = -1, tBest = A.horizon;
+  for (let k = 0; k < n; k++) {
+    const o = pos[k]!, w = velO[k]!;
+    const R = radius + rO[k]!;
+    const rx = o.x - from.x, ry = o.y - from.y, wx = w.x - vel.x, wy = w.y - vel.y;
+    const rr = rx * rx + ry * ry - R * R;
+    if (!(rr > 0)) continue;
+    const rw = rx * wx + ry * wy;
+    if (!(rw < 0)) continue;
+    // Closing speed along the line between them now.
+    if (-rw < A.minClosing * Math.sqrt(rx * rx + ry * ry)) continue;
+    const ww = wx * wx + wy * wy, disc = rw * rw - ww * rr;
+    if (!(disc >= 0)) continue;
+    const t = (-rw - Math.sqrt(disc)) / ww;
+    if (t < tBest) { tBest = t; best = k; }
+  }
+  if (best < 0) return false;
+  const o = pos[best]!, w = velO[best]!, reach = radius + rO[best]!;
+  const qx = o.x + w.x * tBest - from.x, qy = o.y + w.y * tBest - from.y;
+  const dx = to.x - from.x, dy = to.y - from.y, l = Math.sqrt(dx * dx + dy * dy);
+  if (l < 1e-6) return false;
+  const along = (qx * dx + qy * dy) / l;
+  if (along <= 0 || along >= l - reach) return false;   // behind him, or his target is where they meet
+  const across = (qx * dy - qy * dx) / l;                 // > 0: he will be to the right of the line
+  const side = across > 0 ? 1 : -1;
+  out.x = from.x + qx + (-dy / l) * side * (reach + A.round);
+  out.y = from.y + qy + (dx / l) * side * (reach + A.round);
+  return true;
+}

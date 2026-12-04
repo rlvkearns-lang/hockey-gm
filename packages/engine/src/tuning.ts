@@ -169,6 +169,14 @@ export const TUNING = deepFreeze({
     joltFade: 0.3, spinGrip: 6, spinMax: 8,
     /** Wind regained per second: base + perPoint * mean(stamina, fortitude); on the bench benchRate. Low wind: effort and acceleration times floor + (1 - floor) * wind. */
     wind: { base: 0.015, perPoint: 0.000225, benchRate: 0.5, floor: 0.6 },
+    /**
+     * Task 13 (behaviour change: most falls were men off the puck running into each other at about 9 m/s closing). A man
+     * not going for the other (game.ts: not the carrier, not finishing a check, not steered by a contest; the other not
+     * the man he marks, nor, for an opponent, the carrier) whose body would meet another's within `horizon` s at their
+     * present velocities, closing faster than `minClosing` m/s, skates for a waypoint beside where that man will be,
+     * `round` m clear, on the side away from his line (bodies.ts routeAroundMoving), as he skates round a man down.
+     */
+    avoid: { horizon: 1, minClosing: 3, round: 0.3 },
   },
 
   /**

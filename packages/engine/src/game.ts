@@ -3,7 +3,7 @@ import { bladePos as bladePos_ } from './blade';
 import { comesFromBehind as comesFromBehind_, receiveChance as receiveChance_, receiverContest as receiverContest_ } from './passing';
 import { BENCH_DOORS as BENCH_DOORS_, benchTick as benchTick_, finishChanges as finishChanges_, initialBench as initialBench_ } from './bench';
 import { netPushOn, pruneContacts, regather, type ContactCtx } from './contact';
-import { type EngagedPair, resolveBodies as resolveBodies_, resolveGoalies as resolveGoalies_, routeAroundDown, routeAroundGoalies as routeAroundGoalies_ } from './bodies';
+import { type EngagedPair, resolveBodies as resolveBodies_, resolveGoalies as resolveGoalies_, routeAroundDown, routeAroundGoalies as routeAroundGoalies_, routeAroundMoving } from './bodies';
 import { brainTick as brainTick_ } from './brain';
 import { checkTick as checkTick_ } from './check';
 import { resolveTactics } from './tactics';
@@ -426,6 +426,11 @@ function run(setup: GameSetup, state: GameState, rng: Rng, events: GameEvent[], 
       const body = state.bodies[onIceIdx[i]!]!;
       let routed = nearNet && (waypoint.x !== t.x || waypoint.y !== t.y);
       if (!routed && nDown > 0 && body.legs !== 'down' && routeAroundDown(s.pos, t, onIceMoves[i]!.radius, downAt, downR, nDown, waypoint)) routed = true;
+      // Task 13 (behaviour change): in play, a man not going for another skates round him (avoidersOf, routeAroundMoving).
+      if (!routed && contact !== undefined && body.legs !== 'down') {
+        const nAv = avoidedBy(skaters, i);
+        if (nAv > 0 && routeAroundMoving(s.pos, s.vel, t, onIceMoves[i]!.radius, avPos, avVel, avR, nAv, waypoint)) routed = true;
+      }
       // Out-pushed in a contact (Task 7) he regains no balance.
       const held = nHeld > 0 && heldAt[onIceIdx[i]!] === heldStamp ? heldBy[onIceIdx[i]!]! : 0;
       if (!routed) stepSkater(s, onIceMoves[i]!, DT, driveOf(state, s, onIceIdx[i]!), body, held);
@@ -450,6 +455,37 @@ function run(setup: GameSetup, state: GameState, rng: Rng, events: GameEvent[], 
   const heldAt: number[] = [];
   const heldBy: number[] = [];
   let heldStamp = 0;
+  /** The men skater i skates round this tick (scratch, refilled by avoidedBy): positions, velocities, radii. */
+  const avPos: Vec2[] = [];
+  const avVel: Vec2[] = [];
+  const avR: number[] = [];
+  /**
+   * Task 13 (behaviour change): the on-ice men skater i (on-ice index) goes round if his way meets theirs (TUNING.body.avoid):
+   * none when he is the carrier, finishing a check or steered by a contest; else everyone on his feet but the man he
+   * marks, the man finishing a check on him, a man he is engaged with, and, for an opponent, the carrier (pressing or
+   * hitting him is the play). Returns how many (avPos, avVel, avR filled).
+   */
+  function avoidedBy(skaters: SkaterState[], i: number): number {
+    const s = skaters[i]!;
+    if (s.id === state.carrierId) return 0;
+    if (s.contestId !== null) for (const c of state.contests) if (c.id === s.contestId && !c.freeIds.includes(s.id)) return 0;
+    for (const k of state.checks) if (k.hitterId === s.id) return 0;
+    const plan = state.plans[onIceIdx[i]!]!;
+    const mark = plan.follow === 'man' ? plan.markId : null;
+    let n = 0;
+    for (let j = 0; j < skaters.length; j++) {
+      if (j === i) continue;
+      const o = skaters[j]!;
+      if (o.id === mark || state.bodies[onIceIdx[j]!]!.legs === 'down') continue;
+      if (o.side !== s.side && o.id === state.carrierId) continue;
+      let skip = false;
+      for (const k of state.checks) if (k.hitterId === o.id && k.targetId === s.id) { skip = true; break; }
+      if (!skip) for (const e of state.engagements) if ((e.a === s.id && e.b === o.id) || (e.b === s.id && e.a === o.id)) { skip = true; break; }
+      if (skip) continue;
+      avPos[n] = o.pos; avVel[n] = o.vel; avR[n] = onIceMoves[j]!.radius; n++;
+    }
+    return n;
+  }
   /** Where the men down are this tick and their radii (scratch, refilled by moveSkaters). */
   const downAt: Vec2[] = [];
   const downR: number[] = [];
