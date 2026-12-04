@@ -403,3 +403,20 @@ describe('A5: battles the winner wins (Task 9)', () => {
     expect(Math.max(...games16.map((g) => g.maxPuckJump))).toBeLessThanOrEqual(1.2);
   }, 600_000);
 });
+
+describe('flow, contact and cherry picking: the baseline (Task 1)', () => {
+  // Today's values (findings-contact-and-flow.md section 1, seeds 1-8), pinned before the contact model changes them.
+  it('baseline: standstill is about 9% of live time, about half of it in open ice', () => {
+    expect(m8().standstillShare).toBeGreaterThan(0.078); expect(m8().standstillShare).toBeLessThan(0.100);
+    expect(m8().standstillOpenIceShare).toBeGreaterThan(0.039); expect(m8().standstillOpenIceShare).toBeLessThan(0.055);
+  }, 240_000);
+  it('baseline: 200 to 265 open-ice battles a game and 63% to 72% of open-ice contacts skated through', () => {
+    expect(m8().openIceBattlesPerGame).toBeGreaterThan(200); expect(m8().openIceBattlesPerGame).toBeLessThan(265);
+    expect(m8().carrierThroughContactShare).toBeGreaterThan(0.63); expect(m8().carrierThroughContactShare).toBeLessThan(0.72);
+  }, 240_000);
+  it('baseline: a forward is beyond the red line 27% to 34% of the time their carrier is in our half', () => {
+    expect(m8().cherryHalfShare).toBeGreaterThan(0.27); expect(m8().cherryHalfShare).toBeLessThan(0.34);
+    expect(m8().cherrySpells2sPerGame).toBeGreaterThan(85); expect(m8().cherrySpells2sPerGame).toBeLessThan(120);
+  }, 240_000);
+  it('baseline: 6 to 16 falls a game', () => { expect(m8().fallsPerGame).toBeGreaterThanOrEqual(6); expect(m8().fallsPerGame).toBeLessThanOrEqual(16); }, 240_000);
+});

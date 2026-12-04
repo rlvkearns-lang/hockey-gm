@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { createObserver, measuresOf, type Observer } from './measures';
 import { NHL_REFERENCE } from '../scripts/nhl-reference';
 import { defs, skater, stateWith, tactics } from './helpers';
+import { RINK } from '../src/rink';
+import type { SkaterState } from '../src/types';
 import type { GameEvent, GameEventOf, GameEventType, GameSetup, GameState, EventDetails, PlayerDef, TeamDef } from '../src/types';
 
 /** A setup holding the ten skaters stateWith puts on the ice (their defs from helpers' `defs`). */
@@ -223,5 +225,129 @@ describe('play measures: definitions', () => {
     for (const r of NHL_REFERENCE) { expect(r.source.length).toBeGreaterThan(3); if (r.nhl !== null) expect(r.season).not.toBeNull(); expect(r.band[0]).toBeLessThan(r.band[1]); }
     for (const k of ['goals', 'shots', 'attempts', 'savePct', 'hits', 'blocks', 'takeaways', 'giveaways', 'faceoffsTotal', 'favouriteWinShare', 'stationaryShare', 'pointPassKeptShare', 'battleWinnerCameAwayShare'])
       expect(NHL_REFERENCE.some((r) => r.key === k)).toBe(true);
+  });
+});
+
+/** The carrier stateWith put on the ice. */
+const carrierOf = (st: GameState): SkaterState => st.skaters.find((s) => s.id === st.carrierId)!;
+
+describe('flow, contact and cherry-picking measures: definitions (contact and flow, Task 1)', () => {
+  it('standstill is a slow puck with a slow carrier, placed by where the puck is', () => {
+    const st = stateWith({ carrier: 'home', puckX: 0 }); const obs = createObserver(gameSetupOf(st));
+    carrierOf(st).vel = { x: 0.5, y: 0 }; st.puck.vel = { x: 0.5, y: 0 };
+    feed(obs, st, 30); expect(obs.counters().standOpenTicks).toBe(30); expect(obs.counters().standSpells1s).toBe(1);
+    carrierOf(st).vel = { x: 1.5, y: 0 }; feed(obs, st, 10); expect(obs.counters().standOpenTicks).toBe(30);
+    expect(obs.counters().standBoardsTicks).toBe(0); expect(obs.counters().standNetTicks).toBe(0);
+  });
+
+  it('a puck within 1.5 m of the boards counts on the boards, not in open ice', () => {
+    const st = stateWith({ carrier: 'home', puckX: 0, puckY: RINK.halfWidth - 1 }); const obs = createObserver(gameSetupOf(st));
+    feed(obs, st, 10); const c = obs.counters();
+    expect(c.standBoardsTicks).toBe(10); expect(c.standOpenTicks).toBe(0); expect(c.standSpells1s).toBe(0);
+  });
+
+  it('a slow puck near a net counts at the net front; a lone shielding carrier is counted as shielding alone', () => {
+    const st = stateWith({ carrier: 'home', puckX: 24 }); const obs = createObserver(gameSetupOf(st));
+    for (const s of st.skaters) if (s.side === 'away') s.pos = { x: -20, y: 0 };
+    st.carrierPlan = { id: st.carrierId!, kind: 'protect', lane: null, toId: null, to: null, tick: 0 };
+    feed(obs, st, 5); const c = obs.counters();
+    expect(c.standNetTicks).toBe(5); expect(c.standOpenTicks).toBe(0); expect(c.standShieldAloneTicks).toBe(5);
+    // an opponent on his feet within 1.5 m: not alone
+    skater(st, 'away', 'C').pos = { x: carrierOf(st).pos.x + 1.2, y: carrierOf(st).pos.y };
+    feed(obs, st, 5); expect(obs.counters().standShieldAloneTicks).toBe(5);
+  });
+
+  it('a forward beyond the red line while their carrier is in our half is counted, a defenceman is not', () => {
+    const run = (lwX: number): ReturnType<Observer['counters']> => {
+      // the away carrier at x = -5 attacks -x: he is in home's half
+      const st = stateWith({ carrier: 'away', puckX: -5 }); const obs = createObserver(gameSetupOf(st));
+      carrierOf(st).pos = { x: -5, y: 0 };
+      skater(st, 'home', 'C').pos = { x: -10, y: 0 }; skater(st, 'home', 'RW').pos = { x: -10, y: -5 };
+      skater(st, 'home', 'LW').pos = { x: lwX, y: 5 }; skater(st, 'home', 'LD').pos = { x: 6, y: 3 };
+      feed(obs, st, 60);
+      return obs.counters();
+    };
+    const c = run(6);
+    expect(c.cherryHalfTicks).toBe(60); expect(c.cherryHalfBeyond).toBe(60); expect(c.cherrySpells2s).toBe(1);
+    expect(c.cherryZoneTicks).toBe(0); expect(c.cherryLowTicks).toBe(0);
+    const c2 = run(-2);
+    expect(c2.cherryHalfTicks).toBe(60); expect(c2.cherryHalfBeyond).toBe(0); expect(c2.cherrySpells2s).toBe(0);
+  });
+
+  it('a forward beyond their last man while their carrier is below our circle tops is counted as low and beyond the last man', () => {
+    const st = stateWith({ carrier: 'away', puckX: -20 }); const obs = createObserver(gameSetupOf(st));
+    for (const s of st.skaters) if (s.side === 'away') s.pos = { x: -15, y: s.pos.y };
+    carrierOf(st).pos = { x: -20, y: 0 };
+    for (const s of st.skaters) if (s.side === 'home') s.pos = { x: -18, y: s.pos.y };
+    skater(st, 'home', 'LW').pos = { x: 4, y: 5 };
+    feed(obs, st, 10); let c = obs.counters();
+    expect(c.cherryLowTicks).toBe(10); expect(c.cherryLowBeyondLast).toBe(10);
+    expect(c.cherryZoneTicks).toBe(10); expect(c.cherryZoneBeyond).toBe(10); expect(c.cherryHalfTicks).toBe(10);
+    // an away man deeper than him: beyond the red line, not beyond the last man
+    skater(st, 'away', 'LD').pos = { x: 8, y: 0 };
+    feed(obs, st, 10); c = obs.counters();
+    expect(c.cherryLowTicks).toBe(20); expect(c.cherryLowBeyondLast).toBe(10); expect(c.cherryHalfBeyond).toBe(20);
+  });
+
+  it('a fall is downT leaving zero; two falls within 1 s and 3 m are a cluster', () => {
+    const st = stateWith({ carrier: null, puckX: 0 }); const obs = createObserver(gameSetupOf(st));
+    const a = skater(st, 'away', 'LD'), b = skater(st, 'away', 'RD'), h = skater(st, 'home', 'C');
+    a.pos = { x: 5, y: 0 }; b.pos = { x: 7, y: 0 }; h.pos = { x: -15, y: 0 };
+    feed(obs, st, 1);
+    a.downT = 1; feed(obs, st, 5);
+    b.downT = 1; feed(obs, st, 10);
+    a.downT = 0; b.downT = 0; feed(obs, st, 1);
+    let c = obs.counters();
+    expect(c.falls).toBe(2); expect(c.fallsNearFall).toBe(2);
+    expect(c.downTicks).toBe(15 + 10); expect(c.maxDownTicks).toBe(15);
+    // a fall far away, later: no cluster
+    h.downT = 1; feed(obs, st, 3); c = obs.counters();
+    expect(c.falls).toBe(3); expect(c.fallsNearFall).toBe(2);
+  });
+
+  it('an open-ice contact the carrier never slows under 2 m/s in is skated through', () => {
+    const st = stateWith({ carrier: 'home', puckX: 0 }); const obs = createObserver(gameSetupOf(st));
+    for (const s of st.skaters) if (s.side === 'away') s.pos = { x: -20, y: s.pos.y };
+    const k = carrierOf(st); k.pos = { x: 0, y: 0 }; k.vel = { x: 4, y: 0 };
+    const o = skater(st, 'away', 'C'); o.pos = { x: 0.9, y: 0 };
+    feed(obs, st, 5);
+    o.pos = { x: -20, y: 0 }; feed(obs, st, 1);
+    let c = obs.counters();
+    expect(c.oiEpisodes).toBe(1); expect(c.oiMoving).toBe(1); expect(c.oiThrough).toBe(1); expect(c.oiStopped).toBe(0); expect(c.oiToBattle).toBe(0);
+    // a second one in which he stops
+    o.pos = { x: 0.9, y: 0 }; feed(obs, st, 2); k.vel = { x: 0.5, y: 0 }; feed(obs, st, 2);
+    o.pos = { x: -20, y: 0 }; feed(obs, st, 1);
+    c = obs.counters();
+    expect(c.oiEpisodes).toBe(2); expect(c.oiMoving).toBe(2); expect(c.oiThrough).toBe(1); expect(c.oiStopped).toBe(1);
+    // one tick in contact is no episode
+    o.pos = { x: 0.9, y: 0 }; feed(obs, st, 1); o.pos = { x: -20, y: 0 }; feed(obs, st, 1);
+    expect(obs.counters().oiEpisodes).toBe(2);
+  });
+
+  it('a carrier seated in a board battle is engaged and seated; an open-ice battle is counted when it starts', () => {
+    const st = stateWith({ carrier: 'home', puckX: 0 }); const obs = createObserver(gameSetupOf(st));
+    const k = carrierOf(st), o = skater(st, 'away', 'C');
+    k.contestId = 4; o.contestId = 4;
+    st.contests = [{ id: 4, kind: 'boardBattle', stage: 'protect', stageT: 0, participants: [k.id, o.id], leader: null, spot: { x: 0, y: 0 }, freeIds: [],
+      roles: { a: k.id, b: o.id, carrier: k.id, stripped: null, first: null, pinned: null, digLast: null, supportA: null, supportB: null, winner: null },
+      data: { holdsPuck: false, slide: 0, held: 0, firstSet: false, balance: 0, nextAt: 0, digRounds: 0, clean: false, openIce: true } }];
+    feed(obs, st, 4, [ev(st, 'contestStart', { side: null, playerId: null, detail: { contestId: 4, kind: 'boardBattle', participants: [k.id, o.id] } })]);
+    const c = obs.counters();
+    expect(c.carrierSeatedTicks).toBe(4); expect(c.carrierEngagedTicks).toBe(4); expect(c.puckInBattleTicks).toBe(4);
+    expect(c.openIceBattles).toBe(1); expect(c.boardBattlesOnCarrier).toBe(0);
+  });
+
+  it('a hit on the man who carried the puck the tick before counts, and whether it knocked the puck loose', () => {
+    const st = stateWith({ carrier: 'home', puckX: 0 }); const obs = createObserver(gameSetupOf(st));
+    const k = st.carrierId!;
+    feed(obs, st, 1);
+    st.carrierId = null;
+    feed(obs, st, 1, [
+      ev(st, 'hit', { side: 'away', playerId: 'away-C', otherId: k, detail: { result: 'landed', contestId: 1, degree: 'knockdown' } }),
+      ev(st, 'turnover', { side: 'away', playerId: 'away-C', otherId: k, detail: { how: 'hit' } }),
+    ]);
+    feed(obs, st, 1, [ev(st, 'hit', { side: 'away', playerId: 'away-LW', otherId: 'home-LD', detail: { result: 'landed', contestId: 2, degree: 'bump' } })]);
+    const c = obs.counters();
+    expect(c.hitsOnCarrier).toBe(1); expect(c.hitsOnCarrierLoose).toBe(1);
   });
 });

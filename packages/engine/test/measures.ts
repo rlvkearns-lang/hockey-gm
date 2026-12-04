@@ -14,7 +14,7 @@
 import { createGame } from '../src/game';
 import { FACEOFF_MAX_SECONDS } from '../src/faceoff';
 import { movementOf, bodyRadius } from '../src/skating';
-import { RINK } from '../src/rink';
+import { RINK, distToBoards } from '../src/rink';
 import { TUNING } from '../src/tuning';
 import { listOptions, readSituation, shieldingInBattle, topKindShare, type Option } from '../src/options';
 import { BRAIN_INTERVAL_TICKS } from '../src/constants';
@@ -49,7 +49,14 @@ export type PlayCounterKey =
   | 'tips' | 'savesHeld' | 'savesSteered' | 'savesRebound' | 'saveJumpTicks' | 'goalsFromRebound' | 'goalsFromTip'
   | 'netFrontHolds' | 'netFrontHoldsLong' | 'netFrontPassEnds' | 'netFrontPassEndsLong' | 'pointShotSaves' | 'pointShotSavesNear'
   | 'protectSpells' | 'protectEngaged'
-  | 'attemptsBackhand' | 'attemptsInReach' | 'attemptsOddManFar' | 'attemptsOddManClose' | 'attemptsLowClose' | 'attemptsLowFar' | 'attemptsNormalFar' | 'attemptsNormalFarBare' | 'attemptsNormalClose' | 'attemptsBreakaway' | 'attemptsOther';
+  | 'attemptsBackhand' | 'attemptsInReach' | 'attemptsOddManFar' | 'attemptsOddManClose' | 'attemptsLowClose' | 'attemptsLowFar' | 'attemptsNormalFar' | 'attemptsNormalFarBare' | 'attemptsNormalClose' | 'attemptsBreakaway' | 'attemptsOther'
+  | 'carrierSeatedTicks' | 'carrierEngagedTicks' | 'puckInBattleTicks'
+  | 'standBoardsTicks' | 'standOpenTicks' | 'standNetTicks' | 'standSpells1s' | 'standRideTicks' | 'standShieldAloneTicks' | 'standOpenBattleTicks'
+  | 'openIceBattles' | 'boardBattlesOnCarrier' | 'boardBattleOnCarrierTicks'
+  | 'oiEpisodes' | 'oiMoving' | 'oiThrough' | 'oiStopped' | 'oiToBattle'
+  | 'falls' | 'fallsNearFall' | 'downTicks' | 'maxDownTicks'
+  | 'hitsOnCarrier' | 'hitsOnCarrierLoose'
+  | 'cherryHalfTicks' | 'cherryHalfBeyond' | 'cherryZoneTicks' | 'cherryZoneBeyond' | 'cherryLowTicks' | 'cherryLowBeyondLast' | 'cherrySpells2s';
 
 export const PLAY_COUNTER_KEYS: readonly PlayCounterKey[] = [
   'liveTicks', 'skaterTicks', 'stationaryTicks', 'glideTicks', 'topSpeedTicks', 'sprintRuns', 'sprintRunTicks', 'cruiseTicks', 'hardTicks',
@@ -74,10 +81,17 @@ export const PLAY_COUNTER_KEYS: readonly PlayCounterKey[] = [
   'netFrontHolds', 'netFrontHoldsLong', 'netFrontPassEnds', 'netFrontPassEndsLong', 'pointShotSaves', 'pointShotSavesNear',
   'protectSpells', 'protectEngaged',
   'attemptsBackhand', 'attemptsInReach', 'attemptsOddManFar', 'attemptsOddManClose', 'attemptsLowClose', 'attemptsLowFar', 'attemptsNormalFar', 'attemptsNormalFarBare', 'attemptsNormalClose', 'attemptsBreakaway', 'attemptsOther',
+  'carrierSeatedTicks', 'carrierEngagedTicks', 'puckInBattleTicks',
+  'standBoardsTicks', 'standOpenTicks', 'standNetTicks', 'standSpells1s', 'standRideTicks', 'standShieldAloneTicks', 'standOpenBattleTicks',
+  'openIceBattles', 'boardBattlesOnCarrier', 'boardBattleOnCarrierTicks',
+  'oiEpisodes', 'oiMoving', 'oiThrough', 'oiStopped', 'oiToBattle',
+  'falls', 'fallsNearFall', 'downTicks', 'maxDownTicks',
+  'hitsOnCarrier', 'hitsOnCarrierLoose',
+  'cherryHalfTicks', 'cherryHalfBeyond', 'cherryZoneTicks', 'cherryZoneBeyond', 'cherryLowTicks', 'cherryLowBeyondLast', 'cherrySpells2s',
 ];
 
 /** Counters that hold a largest value, not a sum: games combine by taking the largest. */
-const MAX_KEYS: ReadonlySet<PlayCounterKey> = new Set<PlayCounterKey>(['pickupSnapMax', 'carryStepMax', 'longestLiveTicks', 'fastestMph', 'maxMphWrist', 'maxMphSlap', 'maxMphOneTimer', 'maxMphBackhand']);
+const MAX_KEYS: ReadonlySet<PlayCounterKey> = new Set<PlayCounterKey>(['pickupSnapMax', 'carryStepMax', 'longestLiveTicks', 'fastestMph', 'maxMphWrist', 'maxMphSlap', 'maxMphOneTimer', 'maxMphBackhand', 'maxDownTicks']);
 /** Adds counter `k` of one game (`v`) into the running total `c`. */
 const addInto = (c: PlayCounters, k: PlayCounterKey, v: number): void => { c[k] = MAX_KEYS.has(k) ? Math.max(c[k], v) : c[k] + v; };
 
@@ -114,6 +128,30 @@ export type PlayMeasures = {
   contactsOver03PerGame: number; puckJumpsPerGame: number; maxPuckJump: number;
   /** Live ticks a carrier has the puck in the zone he attacks: share with a standing defender within 3 m of him. */
   carrierPressedShare: number;
+  /**
+   * Contact and flow (Task 1; the findings' section 1 definitions, createObserver `flow`). Shares of live time: the carrier
+   * seated in a board battle or a hit (not free in it); the carrier in any contest or engagement; the puck fought over
+   * (that, or a board battle holding a loose puck in their feet).
+   */
+  carrierSeatedShare: number; carrierEngagedShare: number; puckInBattleShare: number;
+  /** Standstill (a slow puck on the ice with a slow carrier, or with two slow battlers over it): share of live time, all and by where the puck is. */
+  standstillShare: number; standstillOpenIceShare: number; standstillBoardsShare: number; standstillNetFrontShare: number;
+  /** Standstill spells of 1 s or more a game; seconds a game of open-ice and net-front standstill in a ride, in an open-ice battle, and of any standstill shielding alone. */
+  standstillSpells1sPerGame: number; rideStandSecondsPerGame: number; shieldAloneStandSecondsPerGame: number; openBattleStandSecondsPerGame: number;
+  /** Open-ice board battles started a game; the mean length (s) of a board battle (along the boards) begun on a carrier. */
+  openIceBattlesPerGame: number; boardBattleOnCarrierSeconds: number;
+  /** Open-ice contact episodes begun at 2 m/s or more: never under 2 m/s, under 1 m/s at some tick; of all episodes, those an open-ice battle took. */
+  carrierThroughContactShare: number; carrierStoppedInContactShare: number; contactToBattleShare: number;
+  /** Falls a game, the share within 1 s and 3 m of another man's fall, mean and longest time down (s). */
+  fallsPerGame: number; fallClusterShare: number; meanDownSeconds: number; maxDownSeconds: number;
+  /** Of hits on the man who carried the puck the tick before, the share that knocked it loose that tick. */
+  hitPuckLooseShare: number;
+  /**
+   * Cherry picking: of the time the other team's carrier is in our half, in our zone, and below our circle tops, the
+   * share with a forward of ours beyond the red line (beyond their last man, for the last); spells of 2 s or more a game
+   * of one forward beyond the red line while their carrier is in our half.
+   */
+  cherryHalfShare: number; cherryZoneShare: number; cherryLowBeyondLastShare: number; cherrySpells2sPerGame: number;
 };
 
 export type Observer = { tick(state: GameState, events: readonly GameEvent[]): void; counters(): PlayCounters; maxPuckJump(): number };
@@ -203,6 +241,36 @@ const CARRY_TURN = 0.2;
 const HAND_OVER = 1.2;
 const DECIDED = new Set(['pinned', 'stick', 'support', 'scramble']);
 const NO_WINNER = new Set(['released', 'lostTouch', 'abandoned', 'trapped']);
+
+/**
+ * Contact and flow (Task 1): a standstill is the puck on the ice under STAND_SPEED with the carrier (or both men of a
+ * board battle holding it) under STAND_SPEED (m/s); on the boards with the puck within STAND_BOARDS (m) of them; at the
+ * net front within NET_FRONT_AREA (m) of a net centre and no more than NET_FRONT_BEHIND (m) behind its goal line. A
+ * spell of STAND_SPELL ticks counts as one of 1 s or more. A lone shield has no standing opponent within SHIELD_ALONE (m).
+ */
+const STAND_SPEED = 1;
+const STAND_BOARDS = 1.5;
+const NET_FRONT_AREA = 6;
+const NET_FRONT_BEHIND = 0.5;
+const STAND_SPELL = ticksOf(1);
+const SHIELD_ALONE = 1.5;
+/**
+ * An open-ice contact: a carrier more than OI_BOARDS (m) off the boards, out of the net-front area, with a standing
+ * opponent within their two radii plus OI_REACH (m), or in a contest or engagement, for OI_MIN_TICKS or more. Moving as
+ * it began at OI_MOVING (m/s) or more; through when never under it; stopped when under STAND_SPEED at some tick.
+ */
+const OI_BOARDS = 1.5;
+const OI_REACH = 0.3;
+const OI_MIN_TICKS = 2;
+const OI_MOVING = 2;
+/** A fall within FALL_NEAR_TICKS and FALL_NEAR_M (m) of another man's fall is a cluster. */
+const FALL_NEAR_TICKS = ticksOf(1);
+const FALL_NEAR_M = 3;
+/** Cherry picking: their carrier in our zone (rx past our blue line), below our circle tops (rx > 16.46); a spell of CHERRY_SPELL ticks. */
+const CHERRY_ZONE_RX = RINK.blueLineX;
+const CHERRY_LOW_RX = 16.46;
+const CHERRY_SPELL = ticksOf(2);
+const FORWARD_SLOTS = new Set(['LW', 'C', 'RW']);
 
 const speedOf = (v: { x: number; y: number }): number => Math.hypot(v.x, v.y);
 const otherSide = (s: Side): Side => (s === 'home' ? 'away' : 'home');
@@ -807,6 +875,157 @@ export function createObserver(setup: GameSetup): Observer {
     }
   }
 
+  /**
+   * Contact and flow (Task 1): the carrier in contact, standstill, open-ice battles, open-ice contact episodes, falls,
+   * hits on the carrier, and cherry picking (the definitions of the plan's Task 1, the findings' section 1).
+   */
+  let standRun = 0;
+  /** Board battles along the boards begun on a carrier (contest ids). */
+  const carrierBattles = new Set<number>();
+  /** The open-ice contact episode under way. */
+  let oi: { id: string; ticks: number; moving: boolean; min: number; toBattle: boolean } | null = null;
+  /** Each man down: his live ticks down so far (present while downT > 0); recent falls. */
+  const downRun = new Map<string, number>();
+  const recentFalls: { id: string; tick: number; x: number; y: number; counted: boolean }[] = [];
+  /** The carrier at the end of the last tick (for hits on the carrier). */
+  let prevCarrierId: string | null = null;
+  /** Each forward's run of ticks beyond the red line while their carrier is in our half. */
+  const cherryRun = new Map<string, number>();
+  const nearNetFront = (p: { x: number; y: number }): boolean => {
+    for (const end of [1, -1]) {
+      const nx = end * RINK.goalLineX;
+      if (Math.hypot(p.x - nx, p.y) <= NET_FRONT_AREA && p.x * end <= RINK.goalLineX + NET_FRONT_BEHIND) return true;
+    }
+    return false;
+  };
+  const inEngagement = (st: GameState, id: string, kind?: string): boolean =>
+    st.engagements.some((e) => (e.a === id || e.b === id) && (kind === undefined || e.kind === kind));
+  const inContest = (st: GameState, id: string): GameState['contests'][number] | undefined => st.contests.find((k) => k.participants.includes(id));
+  function endOi(): void {
+    if (oi !== null && oi.ticks >= OI_MIN_TICKS) {
+      c.oiEpisodes++;
+      if (oi.moving) { c.oiMoving++; if (oi.min >= OI_MOVING) c.oiThrough++; if (oi.min < STAND_SPEED) c.oiStopped++; }
+      if (oi.toBattle) c.oiToBattle++;
+    }
+    oi = null;
+  }
+  function flow(st: GameState, events: readonly GameEvent[]): void {
+    const live = st.phase === 'live';
+    const cs = live ? skaterById(st, st.carrierId) : undefined;
+    if (live) {
+      // events: open-ice battles and board battles begun on a carrier; hits on the carrier of the tick before
+      for (const e of events) {
+        if (e.type === 'contestStart' && e.detail.kind === 'boardBattle') {
+          const ct = st.contests.find((k) => k.id === e.detail.contestId);
+          if (ct !== undefined && ct.kind === 'boardBattle' && ct.data.openIce === true) c.openIceBattles++;
+          else if (e.detail.participants.some((id) => id === st.carrierId || id === prevCarrierId)) { c.boardBattlesOnCarrier++; carrierBattles.add(e.detail.contestId); }
+        }
+        if (e.type === 'hit' && e.otherId !== null && e.otherId === prevCarrierId) {
+          c.hitsOnCarrier++;
+          if (events.some((x) => x.type === 'turnover' && x.detail.how === 'hit')) c.hitsOnCarrierLoose++;
+        }
+      }
+      for (const ct of st.contests) if (carrierBattles.has(ct.id)) c.boardBattleOnCarrierTicks++;
+      // the carrier in contact (Task 5 adds state.contacts touching this tick)
+      const ct = cs !== undefined ? inContest(st, cs.id) : undefined;
+      const engaged = cs !== undefined && (ct !== undefined || inEngagement(st, cs.id));
+      if (cs !== undefined && ct !== undefined && (ct.kind === 'boardBattle' || ct.kind === 'hit') && !ct.freeIds.includes(cs.id)) c.carrierSeatedTicks++;
+      if (engaged) c.carrierEngagedTicks++;
+      const feetBattle = cs === undefined ? st.contests.find((k) => k.kind === 'boardBattle' && k.data.holdsPuck) : undefined;
+      if (engaged || feetBattle !== undefined) c.puckInBattleTicks++;
+      // standstill
+      let stand = false;
+      if (st.puck.z <= 0 && speedOf(st.puck.vel) < STAND_SPEED) {
+        if (cs !== undefined) stand = speedOf(cs.vel) < STAND_SPEED;
+        else if (feetBattle !== undefined && feetBattle.kind === 'boardBattle') {
+          const a = skaterById(st, feetBattle.roles.a), b = skaterById(st, feetBattle.roles.b);
+          stand = a !== undefined && b !== undefined && speedOf(a.vel) < STAND_SPEED && speedOf(b.vel) < STAND_SPEED;
+        }
+      }
+      if (stand) {
+        const where = distToBoards(st.puck.pos) <= STAND_BOARDS ? 'boards' : nearNetFront(st.puck.pos) ? 'net' : 'open';
+        c[where === 'boards' ? 'standBoardsTicks' : where === 'net' ? 'standNetTicks' : 'standOpenTicks']++;
+        standRun++;
+        if (standRun === STAND_SPELL) c.standSpells1s++;
+        if (cs !== undefined) {
+          if (where !== 'boards') {
+            if (inEngagement(st, cs.id, 'ride')) c.standRideTicks++;
+            if (ct !== undefined && ct.kind === 'boardBattle' && ct.data.openIce === true) c.standOpenBattleTicks++;
+          }
+          if (st.carrierPlan?.kind === 'protect' && ct === undefined && !inEngagement(st, cs.id)
+            && !st.skaters.some((o) => o.onIce && o.side !== cs.side && o.downT === 0 && Math.hypot(o.pos.x - cs.pos.x, o.pos.y - cs.pos.y) <= SHIELD_ALONE)) c.standShieldAloneTicks++;
+        }
+      } else standRun = 0;
+      // open-ice contact episodes
+      let touching = false;
+      if (cs !== undefined && distToBoards(cs.pos) > OI_BOARDS && !nearNetFront(cs.pos)) {
+        touching = engaged;
+        if (!touching) {
+          const rc = radius.get(cs.id) ?? 0.4;
+          for (const o of st.skaters) {
+            if (!o.onIce || o.side === cs.side || o.downT > 0) continue;
+            if (Math.hypot(o.pos.x - cs.pos.x, o.pos.y - cs.pos.y) < rc + (radius.get(o.id) ?? 0.4) + OI_REACH) { touching = true; break; }
+          }
+        }
+      }
+      if (cs === undefined || !touching || (oi !== null && oi.id !== cs.id)) endOi();
+      if (cs !== undefined && touching) {
+        const v = speedOf(cs.vel);
+        if (oi === null) oi = { id: cs.id, ticks: 0, moving: v >= OI_MOVING, min: v, toBattle: false };
+        oi.ticks++; oi.min = Math.min(oi.min, v);
+        if (ct !== undefined && ct.kind === 'boardBattle' && ct.data.openIce === true) oi.toBattle = true;
+      }
+      // cherry picking: the defending team is the side without the puck's carrier
+      if (cs !== undefined) {
+        const D = otherSide(cs.side), crx = rxOf(st, cs.side, cs.pos.x);
+        if (crx > 0) {
+          let lastOpp = -Infinity;
+          for (const o of st.skaters) if (o.onIce && o.side === cs.side) lastOpp = Math.max(lastOpp, rxOf(st, D, o.pos.x));
+          let beyond = false, beyondLast = false;
+          for (const f of st.skaters) {
+            if (!f.onIce || f.side !== D || f.leaving || !FORWARD_SLOTS.has(f.slot ?? '')) { cherryRun.delete(f.id); continue; }
+            const frx = rxOf(st, D, f.pos.x);
+            if (frx > 0) {
+              beyond = true;
+              if (frx > lastOpp) beyondLast = true;
+              const r = (cherryRun.get(f.id) ?? 0) + 1;
+              cherryRun.set(f.id, r);
+              if (r === CHERRY_SPELL) c.cherrySpells2s++;
+            } else cherryRun.delete(f.id);
+          }
+          for (const f of st.skaters) if (f.side !== D) cherryRun.delete(f.id);
+          c.cherryHalfTicks++; if (beyond) c.cherryHalfBeyond++;
+          if (crx > CHERRY_ZONE_RX) { c.cherryZoneTicks++; if (beyond) c.cherryZoneBeyond++; }
+          if (crx > CHERRY_LOW_RX) { c.cherryLowTicks++; if (beyondLast) c.cherryLowBeyondLast++; }
+        } else cherryRun.clear();
+      } else cherryRun.clear();
+    } else { standRun = 0; endOi(); cherryRun.clear(); }
+    // falls and time down: a fall is downT leaving 0 on a live tick; a spell's live ticks down (it ends when he is up)
+    for (const s of st.skaters) {
+      const run = downRun.get(s.id);
+      if (s.downT <= 0) { if (run !== undefined) downRun.delete(s.id); continue; }
+      if (!live || !s.onIce) { if (run === undefined) downRun.set(s.id, 0); continue; }
+      if (run === undefined) {
+        c.falls++;
+        let near = false;
+        for (const f of recentFalls) {
+          if (f.id === s.id || st.tick - f.tick > FALL_NEAR_TICKS || Math.hypot(f.x - s.pos.x, f.y - s.pos.y) > FALL_NEAR_M) continue;
+          near = true;
+          if (!f.counted) { f.counted = true; c.fallsNearFall++; }
+        }
+        recentFalls.push({ id: s.id, tick: st.tick, x: s.pos.x, y: s.pos.y, counted: near });
+        if (near) c.fallsNearFall++;
+      }
+      const n = (run ?? 0) + 1;
+      downRun.set(s.id, n);
+      c.downTicks++;
+      if (n > c.maxDownTicks) c.maxDownTicks = n;
+    }
+    while (recentFalls.length > 0 && st.tick - recentFalls[0]!.tick > FALL_NEAR_TICKS) recentFalls.shift();
+    for (const id of carrierBattles) if (!st.contests.some((k) => k.id === id)) carrierBattles.delete(id);
+    prevCarrierId = live ? st.carrierId : null;
+  }
+
   return {
     tick(st, events) {
       // A setup that ran to the safety limit (faceoff.ts FACEOFF_MAX_SECONDS) before the drop (Task 13b, review Minor 4).
@@ -833,6 +1052,7 @@ export function createObserver(setup: GameSetup): Observer {
       carry(st, events);
       protect(st);
       puck(st, events);
+      flow(st, events);
     },
     counters: () => ({ ...c }),
     maxPuckJump: () => maxJump,
@@ -882,6 +1102,17 @@ export function measuresOf(games: { counters: PlayCounters; maxPuckJump: number 
     bursts20PerGame: perGame(c.bursts20), bursts22PerGame: perGame(c.bursts22),
     shotMphWrist: ratio(c.mphWrist, c.shotsWrist), shotMphSlap: ratio(c.mphSlap, c.shotsSlap), shotMphOneTimer: ratio(c.mphOneTimer, c.shotsOneTimer), shotMphBackhand: ratio(c.mphBackhand, c.shotsBackhand),
     shotMphMaxWrist: c.maxMphWrist, shotMphMaxSlap: c.maxMphSlap, shotMphMaxOneTimer: c.maxMphOneTimer, shotMphMaxBackhand: c.maxMphBackhand,
+    carrierSeatedShare: ratio(c.carrierSeatedTicks, c.liveTicks), carrierEngagedShare: ratio(c.carrierEngagedTicks, c.liveTicks), puckInBattleShare: ratio(c.puckInBattleTicks, c.liveTicks),
+    standstillShare: ratio(c.standBoardsTicks + c.standOpenTicks + c.standNetTicks, c.liveTicks),
+    standstillOpenIceShare: ratio(c.standOpenTicks, c.liveTicks), standstillBoardsShare: ratio(c.standBoardsTicks, c.liveTicks), standstillNetFrontShare: ratio(c.standNetTicks, c.liveTicks),
+    standstillSpells1sPerGame: perGame(c.standSpells1s), rideStandSecondsPerGame: perGame(c.standRideTicks * DT),
+    shieldAloneStandSecondsPerGame: perGame(c.standShieldAloneTicks * DT), openBattleStandSecondsPerGame: perGame(c.standOpenBattleTicks * DT),
+    openIceBattlesPerGame: perGame(c.openIceBattles), boardBattleOnCarrierSeconds: ratio(c.boardBattleOnCarrierTicks * DT, c.boardBattlesOnCarrier),
+    carrierThroughContactShare: ratio(c.oiThrough, c.oiMoving), carrierStoppedInContactShare: ratio(c.oiStopped, c.oiMoving), contactToBattleShare: ratio(c.oiToBattle, c.oiEpisodes),
+    fallsPerGame: perGame(c.falls), fallClusterShare: ratio(c.fallsNearFall, c.falls), meanDownSeconds: ratio(c.downTicks * DT, c.falls), maxDownSeconds: c.maxDownTicks * DT,
+    hitPuckLooseShare: ratio(c.hitsOnCarrierLoose, c.hitsOnCarrier),
+    cherryHalfShare: ratio(c.cherryHalfBeyond, c.cherryHalfTicks), cherryZoneShare: ratio(c.cherryZoneBeyond, c.cherryZoneTicks),
+    cherryLowBeyondLastShare: ratio(c.cherryLowBeyondLast, c.cherryLowTicks), cherrySpells2sPerGame: perGame(c.cherrySpells2s),
   };
 }
 
