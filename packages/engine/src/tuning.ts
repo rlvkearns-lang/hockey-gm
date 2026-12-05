@@ -165,7 +165,8 @@ export const TUNING = deepFreeze({
     recover: { base: 0.36, perPoint: 0.008, speedCost: 0.5, turnCost: 0.4, joltCost: 0.7, joltLive: 0.5 },
     /** Balance regained per second while down: (base + perPoint * mean(balance, agility)) * (energyFloor + (1 - energyFloor) * energy) * (windFloor + (1 - windFloor) * wind). */
     // Task 13 (re-tune): up.base 0.45 -> 0.5: the longest time down in 200 calibration games read 2.57 s (bar 2.5); 2.33 now.
-    up: { base: 0.5, perPoint: 0.004, energyFloor: 0.7, windFloor: 0.7 },
+    // Then energyFloor and windFloor 0.7 -> 0.85: a tired man still got up too slowly (longest down 2.67 s on 1,000 games; 2.03 now).
+    up: { base: 0.5, perPoint: 0.004, energyFloor: 0.85, windFloor: 0.85 },
     /** His jolt fades with this time constant (s); spin decays at spinGrip per second and is capped at spinMax (rad/s). */
     joltFade: 0.3, spinGrip: 6, spinMax: 8,
     /** Wind regained per second: base + perPoint * mean(stamina, fortitude); on the bench benchRate. Low wind: effort and acceleration times floor + (1 - floor) * wind. */
@@ -891,8 +892,9 @@ export const TUNING = deepFreeze({
      * counted), plus the goalie-skill term, less the penalties. Clamped to [0.03, 0.97].
      */
     save: {
-      // Contact and flow, Task 13 (re-tune): 2.34 -> 2.40 (save % .9163 -> .9193 on 200 calibration games with the shot changes).
-      base: 2.40, // Task 14b: 2.36 -> 2.34 with the goalie's night 0.38 (1,000 games: save % .9198 -> about .917; task-14b-report.md)
+      // Contact and flow, Task 13 (re-tune): 2.34 -> 2.41 (1,000 calibration games: save % .9146 at 2.40, .9204 at 2.425,
+      // .9193 at 2.41 with goals 2.46 a team).
+      base: 2.41, // Task 14b: 2.36 -> 2.34 with the goalie's night 0.38 (1,000 games: save % .9198 -> about .917; task-14b-report.md)
       perReactionSecond: 1.75,
       /**
        * Goalie skill: per point below 70 (perPoint) or above it (perPointAbove) near 70, flattening as
