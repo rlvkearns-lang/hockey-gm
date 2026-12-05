@@ -77,6 +77,7 @@ export function saveOutcome(state: GameState, goalieSide: Side, f: SaveFacts, cr
   const c = saveOutcomeChances(f);
   const u = rng.next();
   const kind: SaveKind = u < c.held ? 'held' : u < c.held + c.steered ? 'steered' : 'rebound';
+  // (Only ever for a goalie in his net: faceShot, resolveOnNet and lateSave reach here with him in, Task 3.)
   const g = state.goalies[goalieSide];
   const end = (-state.attackDir[goalieSide]) as 1 | -1;
   const pk = state.puck;

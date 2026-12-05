@@ -83,12 +83,31 @@ export function situationOf(state: GameState, side: Side): 'even' | 'powerPlay' 
  * The goalie of `side` comes out of his net for an extra skater (Task 3; design section 7). From now he takes no part
  * in play (util.ts goalieOf answers null) and skates to his bench door (goalie.ts goalieTick); `side` has one skater
  * more (skaterCount), and the bench sends the extra man on in slot X (bench.ts) once the goalie is within a change's
- * reach of the door, as a line change does. A goalie already out stays out (and is wanted out again).
+ * reach of the door, as a line change does. A goalie already out stays out (and is wanted out again). One pulled while a
+ * shot he has faced is on its way in stays in for it (takeOut, fix round 1).
  */
 export function pullGoalie(state: GameState, side: Side): void {
   state.bench[side].goaliePulled = true;
+  takeOut(state, side);
+}
+
+/**
+ * A shot has met `side`'s goalie in his net and beaten him (ShotInFlight.faced) and has not yet crossed the line (1 to 3
+ * ticks): it is resolved with him, so its goal is not an empty-net goal and a late save or a whistle is his (Task 3 fix
+ * round 1).
+ */
+export function facedAt(state: GameState, side: Side): boolean {
+  const s = state.shotInFlight;
+  return s !== null && s.faced && s.side !== side;
+}
+
+/**
+ * The goalie of `side`, wanted out (bench.goaliePulled), leaves his net now unless a shot he has faced is still on its
+ * way to the line (facedAt): then he waits for it, and goalie.ts goalieTick takes him out on the first tick after.
+ */
+export function takeOut(state: GameState, side: Side): void {
   const g = state.goalies[side];
-  if (!g.inNet) return;
+  if (!g.inNet || !state.bench[side].goaliePulled || facedAt(state, side)) return;
   g.inNet = false;
   g.pose = 'stance';
   g.poseSince = state.tick;

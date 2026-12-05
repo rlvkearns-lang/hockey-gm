@@ -617,6 +617,10 @@ function freshList(state: GameState, setup: GameSetup, side: Side, n: number): O
  * their way off (they stay on: nobody is sent off for a list that has room for him), then the man owed most ice time
  * (substitute) of the kind the list lacks (defencemen up to two, one at three skaters; forwards otherwise), each into
  * a free slot of his kind. With no centre left, a winger takes the centre's slot.
+ *
+ * Task 3: while the goalie is out (the count is more than the box allows) exactly one listed man is in slot X, the extra
+ * man (extraMan; his seat is filled before any other, so a list built as a full unit in position slots still has him),
+ * and the rest, the box's count, are in position slots; with the goalie in, nobody is in X.
  */
 function fitList(state: GameState, setup: GameSetup, side: Side, list: OnIceEntry[], n: number, prefer: string | null = null): OnIceEntry[] {
   // (Task 3: the extra man on his way off for his goalie keeps only his own slot X; no new choice takes him.)
@@ -625,24 +629,39 @@ function fitList(state: GameState, setup: GameSetup, side: Side, list: OnIceEntr
   const out = list.filter((e) => !inBox(state, e.id) && (e.id !== goingOff || e.slot === 'X')).map((e) => ({ slot: e.slot, id: e.id }));
   // (Task 3: with no extra man wanted, the man listed in slot X is listed in a free slot of his kind if he is on the ice
   // and staying on, else not at all: he has come off, or is on his way, for his goalie.)
-  const xi = n > skatersOf(state, side) ? -1 : out.findIndex((e) => e.slot === 'X');
-  if (xi >= 0) {
-    const x = out.splice(xi, 1)[0]!;
+  // Task 3: with the goalie out (n more than the box allows) exactly one listed man is in slot X and the rest, at most
+  // the box's count, in position slots; with him in, nobody is in X.
+  const wantX = n > skatersOf(state, side);
+  for (let i = out.length - 1; i >= 0; i--) {
+    const x = out[i]!;
+    if (x.slot !== 'X') continue;
+    // A second X entry, or any with no extra man wanted: out of X.
+    if (wantX && out.findIndex((e) => e.slot === 'X') === i) continue;
+    out.splice(i, 1);
     const man = skaterById(state, x.id);
     const slot = FREE_SLOTS[kindOfMan(setup, side, x.id)].find((p) => !out.some((e) => e.slot === p));
     if (slot !== undefined && man.onIce && !man.leaving) out.push({ slot, id: x.id });
   }
-  const forwardsIn = (): number => out.filter((e) => isForward(setup, side, e.id)).length;
-  while (out.length > n) {
+  const seats = wantX ? n - 1 : n;
+  const positioned = (): number => out.filter((e) => e.slot !== 'X').length;
+  const forwardsIn = (): number => out.filter((e) => e.slot !== 'X' && isForward(setup, side, e.id)).length;
+  while (positioned() > seats) {
     let k = -1;
-    for (let i = out.length - 1; i >= 0 && k < 0; i--) if (!skaterById(state, out[i]!.id).onIce) k = i;
-    for (let i = out.length - 1; i >= 0 && k < 0; i--) if (forwardsIn() > 1 && isForward(setup, side, out[i]!.id)) k = i;
-    out.splice(k >= 0 ? k : out.length - 1, 1);
+    for (let i = out.length - 1; i >= 0 && k < 0; i--) if (out[i]!.slot !== 'X' && !skaterById(state, out[i]!.id).onIce) k = i;
+    for (let i = out.length - 1; i >= 0 && k < 0; i--) if (out[i]!.slot !== 'X' && forwardsIn() > 1 && isForward(setup, side, out[i]!.id)) k = i;
+    for (let i = out.length - 1; i >= 0 && k < 0; i--) if (out[i]!.slot !== 'X') k = i;
+    out.splice(k, 1);
   }
   const taken = new Set(out.map((e) => e.id));
   if (goingOff !== null) taken.add(goingOff);
   const used = new Set(out.map((e) => e.slot));
+  // The extra man's seat first, so no fill below takes it (extraMan; anyone free when no forward is).
+  if (wantX && !used.has('X')) {
+    const x = extraMan(state, setup, side, taken) ?? substituteOf(state, setup, side, 'forwards', taken) ?? substituteOf(state, setup, side, 'defence', taken);
+    if (x !== null) { used.add('X'); taken.add(x); out.push({ slot: 'X', id: x }); }
+  }
   const add = (id: string): void => {
+    if (positioned() >= seats) return;
     const slot = FREE_SLOTS[kindOfMan(setup, side, id)].find((x) => !used.has(x));
     if (slot === undefined) return;
     used.add(slot);
@@ -654,14 +673,9 @@ function fitList(state: GameState, setup: GameSetup, side: Side, list: OnIceEntr
     if (out.length >= n) break;
     if (k.side === side && k.onIce && !k.leaving && !taken.has(k.id) && !inBox(state, k.id) && k.slot !== null && k.slot !== 'X') add(k.id);
   }
-  // Task 3: a skater more than the box allows (the goalie out) is the extra man, in slot X (extraMan).
-  if (out.length < n && !used.has('X') && n > skatersOf(state, side)) {
-    const x = extraMan(state, setup, side, taken);
-    if (x !== null) { used.add('X'); taken.add(x); out.push({ slot: 'X', id: x }); }
-  }
-  while (out.length < n) {
-    const ds = out.length - forwardsIn();
-    const want: Unit = ds < (n >= 4 ? 2 : 1) ? 'defence' : 'forwards';
+  while (out.length < n && positioned() < seats) {
+    const ds = positioned() - forwardsIn();
+    const want: Unit = ds < (seats >= 4 ? 2 : 1) ? 'defence' : 'forwards';
     const sub = substituteOf(state, setup, side, want, taken) ?? substituteOf(state, setup, side, want === 'defence' ? 'forwards' : 'defence', taken);
     if (sub === null) break;
     add(sub);
@@ -728,7 +742,27 @@ function extraOff(state: GameState, setup: GameSetup, side: Side, force: boolean
   const door = BENCH_DOORS[side];
   let x: SkaterState | null = null;
   for (const k of state.skaters) if (k.side === side && k.onIce && k.slot === 'X') { x = k; break; }
+  // The man in X wanted on in a position slot (a new unit called while the goalie was out lists him there): sending
+  // him off would bring him back on within moments, so a man on the ice the deployment does not want (one already on
+  // his way off first) swaps slots with him and is the extra man instead; with none, he goes.
+  if (x !== null && !x.leaving) {
+    const list = listOf(state, setup, side);
+    const xid = x.id;
+    const e = list.find((q) => q.id === xid);
+    if (e !== undefined && e.slot !== 'X') {
+      let swap: SkaterState | null = null;
+      for (const k of state.skaters) {
+        if (k.side !== side || !k.onIce || k === x || k.slot === null || list.some((q) => q.id === k.id)) continue;
+        if (swap === null || (k.leaving && !swap.leaving)) swap = k;
+      }
+      if (swap !== null) { x.slot = swap.slot; swap.slot = 'X'; x = swap; }
+    }
+  }
+  // Nobody in X but more men on than the box allows (a list built without the extra man in X, men changing): one of
+  // them is the extra man. The goalie's return never waits on the box.
+  if (x === null && state.onIce[side].length > skatersOf(state, side)) x = extraOnIce(state, setup, side);
   if (x !== null) {
+    x.slot = 'X';
     if (!x.leaving) {
       if ((x.id === state.carrierId || inBoardBattle(state, x)) && !force) return;
       x.leaving = true;
@@ -747,6 +781,22 @@ function extraOff(state: GameState, setup: GameSetup, side: Side, force: boolean
   if (state.onIce[side].length > skatersOf(state, side)) return;
   g.inNet = true;
   fitCount(state, setup, side);
+}
+
+/**
+ * The man of `side` on the ice to go off as the extra man when nobody is in slot X (extraOff, Task 3): the deployment's
+ * X man if he is on; else a man already on his way off; else one the deployment does not want; else the last forward
+ * on who is not carrying the puck; else the last man on.
+ */
+function extraOnIce(state: GameState, setup: GameSetup, side: Side): SkaterState | null {
+  const list = listOf(state, setup, side);
+  const xe = list.find((e) => e.slot === 'X');
+  const on = state.skaters.filter((k) => k.side === side && k.onIce);
+  if (xe !== undefined) { const m = on.find((k) => k.id === xe.id); if (m !== undefined) return m; }
+  return on.find((k) => k.leaving)
+    ?? on.find((k) => !list.some((e) => e.id === k.id))
+    ?? [...on].reverse().find((k) => k.id !== state.carrierId && isForward(setup, side, k.id))
+    ?? on[on.length - 1] ?? null;
 }
 
 /** After a line or pair change under special conditions: that group's part of the deployment afresh, the rest as deployed. */

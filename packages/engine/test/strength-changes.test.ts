@@ -42,19 +42,38 @@ const QUICK_SWAP = 3;
  * door; a change over a stoppage), 22 s in forced-penalty games. 30 s: a change that never ends (a stuck slot) fails.
  */
 const CHANGE_BOUND = 30;
+/**
+ * The longest a side may be a man short with its goalie out (s, game time, stoppages included; Task 3 fix round 1): the
+ * extra man steps on once the goalie is within a change's reach of the bench door. The goalie skates from his crease to
+ * the door (about 22 m at TUNING.goalie.skate.speed, 6 m/s: 3.7 s), then the door must be clear, as for any man stepping
+ * on (SHORT_BOUND's crowding). Measured worst 6.27 s over about 3,700 random pulls with penalties forced (the reviewer's
+ * en-stress, four seeds; 5.93 s before fix round 1); 8 s.
+ */
+const SHORT_OUT_BOUND = 8;
+/**
+ * The longest a goalie wanted back (returnGoalie) may stay out of his net (s, game time, stoppages included; Task 3 fix
+ * round 1): the extra man skates to the door from wherever he is (up to about 50 m from the far end at a sprint, 6 to
+ * 7 s) and comes off, waiting while he carries the puck or is in a board battle as any man changing does. Measured
+ * worst 7.93 s over about 3,700 random returns (en-stress, four seeds); before the fix 38 to 68 s, and 77.6 to 103.1 s
+ * on a pull while short-handed. 12 s.
+ */
+const RETURN_BOUND = 12;
 
 /**
  * Per-tick checks: no man in the box on the ice, no side over its count, no side under it for longer than SHORT_BOUND
  * live, no man off and back on within QUICK_SWAP (bar a man out of the box), no change running longer than CHANGE_BOUND.
  * The pulled goalie (Task 3): the count is strengthOf's (the box's, plus the extra man while the goalie is out), so a side
  * never has more skaters than the box allows with its goalie in his net; with him out a side may be a man short (the
- * extra man waits for the goalie to reach the bench door) for up to CHANGE_BOUND, game time, stoppages included; nobody
- * plays in slot X with the goalie in his net.
+ * extra man waits for the goalie to reach the bench door) for up to SHORT_OUT_BOUND, game time, stoppages included; nobody
+ * plays in slot X with the goalie in his net. Fix round 1: a man short with the goalie out for no longer than
+ * SHORT_OUT_BOUND, and a goalie wanted back is in his net within RETURN_BOUND.
  */
 class Watch {
   short: Record<Side, number> = { home: 0, away: 0 };
   shortOut: Record<Side, number> = { home: 0, away: 0 };
   maxShortOut = 0;
+  backWait: Record<Side, number> = { home: 0, away: 0 };
+  maxBackWait = 0;
   changingFor: Record<Side, number> = { home: 0, away: 0 };
   maxShort = 0;
   maxChange = 0;
@@ -85,12 +104,16 @@ class Watch {
       if (on.length > n) expect.fail(`${side} over its count at ${s.period} ${s.clock.toFixed(2)}: ${on.length} of ${n}${st.goalie ? '' : ', goalie out'}`);
       if (st.goalie && on.some((k) => k.slot === 'X')) expect.fail(`${side} has an extra man in slot X with its goalie in his net at ${s.period} ${s.clock.toFixed(2)}`);
       if (s.onIce[side].length !== on.length) expect.fail(`${side}: state.onIce disagrees with the skaters`);
+      // A goalie wanted back is in his net within RETURN_BOUND.
+      this.backWait[side] = !st.goalie && !b.goaliePulled ? this.backWait[side] + DT : 0;
+      this.maxBackWait = Math.max(this.maxBackWait, this.backWait[side]);
+      if (this.backWait[side] > RETURN_BOUND) expect.fail(`${side} goalie wanted back and still out after ${this.backWait[side].toFixed(2)} s at ${s.period} ${s.clock.toFixed(2)}`);
       if (!st.goalie) {
-        // Goalie out: a man short while the extra man waits for him at the door, no longer than a change may run.
+        // Goalie out: a man short while the extra man waits for him at the door, no longer than SHORT_OUT_BOUND.
         this.short[side] = 0;
         this.shortOut[side] = on.length < n ? this.shortOut[side] + DT : 0;
         this.maxShortOut = Math.max(this.maxShortOut, this.shortOut[side]);
-        if (this.shortOut[side] > CHANGE_BOUND) expect.fail(`${side} a man short with its goalie out for ${this.shortOut[side].toFixed(2)} s at ${s.period} ${s.clock.toFixed(2)}`);
+        if (this.shortOut[side] > SHORT_OUT_BOUND) expect.fail(`${side} a man short with its goalie out for ${this.shortOut[side].toFixed(2)} s at ${s.period} ${s.clock.toFixed(2)}`);
         continue;
       }
       this.shortOut[side] = 0;
@@ -308,6 +331,88 @@ describe('strength while men change', () => {
       expect(sixes).toBeGreaterThan(0);
     }
   }, 4 * GAME_TIMEOUT);
+
+  /** With the goalie out, `side`'s deployment has exactly one man in slot X; with him in, none (bench.ts fitList). */
+  const checkX = (s: GameState, setup: GameSetup, side: Side): void => {
+    const xs = wantedOnIce(s, setup, side).filter((e) => e.slot === 'X').length;
+    if (xs !== (s.goalies[side].inNet ? 0 : 1)) expect.fail(`${side}: ${xs} men in slot X with the goalie ${s.goalies[side].inNet ? 'in' : 'out'} at ${s.period} ${s.clock.toFixed(2)}`);
+  };
+
+  it('pulled while short-handed (fix round 1): the extra man is in slot X, and returnGoalie has him back in his net within RETURN_BOUND, the penalty still running (seeds 3, 5, 8)', () => {
+    for (const seed of [3, 5, 8]) {
+      const setup = gameSetup(seed);
+      const g = createGame(setup);
+      const s = g.state;
+      const w = new Watch();
+      expect(stepUntil(g, w, (st) => st.phase === 'live' && st.tick > 600, 30 * 600)).toBe(true);
+      const victim = s.skaters.find((k) => k.onIce && k.side === 'away' && k.slot === 'LD')!;
+      sendToBox(s, 'away', victim.id, 'tripping', 2);
+      stepUntil(g, w, () => false, 20 / DT);
+      pullGoalie(s, 'away');
+      stepUntil(g, w, (st) => { checkX(st, setup, 'away'); return false; }, 15 / DT);
+      expect(s.goalies.away.inNet).toBe(false);
+      returnGoalie(s, 'away');
+      const t0 = s.tick;
+      expect(stepUntil(g, w, (st) => st.goalies.away.inNet, RETURN_BOUND / DT), `seed ${seed}: goalie not back within ${RETURN_BOUND} s`).toBe(true);
+      // The box did not change to let him back.
+      expect(inBox(s, victim.id)).toBe(true);
+      console.log(`short-handed pull, seed ${seed}: back in ${((s.tick - t0) * DT).toFixed(1)} s`);
+      expect(onIceOf(s, 'away').length).toBeLessThanOrEqual(skatersOf(s, 'away'));
+    }
+  }, 3 * GAME_TIMEOUT);
+
+  it('a penalty to the side while its goalie is pulled (fix round 1): the kill keeps the extra man in slot X, and returnGoalie has the goalie back within RETURN_BOUND (seeds 3, 5, 8)', () => {
+    for (const seed of [3, 5, 8]) {
+      const setup = gameSetup(seed);
+      const g = createGame(setup);
+      const s = g.state;
+      const w = new Watch();
+      expect(stepUntil(g, w, (st) => st.phase === 'live' && st.tick > 600, 30 * 600)).toBe(true);
+      pullGoalie(s, 'home');
+      expect(stepUntil(g, w, (st) => onIceOf(st, 'home').length === 6, 30 / DT)).toBe(true);
+      const victim = s.skaters.find((k) => k.onIce && k.side === 'home' && k.slot !== 'X')!;
+      sendToBox(s, 'home', victim.id, 'hooking', 2);
+      stepUntil(g, w, (st) => { checkX(st, setup, 'home'); return false; }, 10 / DT);
+      returnGoalie(s, 'home');
+      const t0 = s.tick;
+      expect(stepUntil(g, w, (st) => st.goalies.home.inNet, RETURN_BOUND / DT), `seed ${seed}: goalie not back within ${RETURN_BOUND} s`).toBe(true);
+      expect(inBox(s, victim.id)).toBe(true);
+      console.log(`penalty while pulled, seed ${seed}: back in ${((s.tick - t0) * DT).toFixed(1)} s`);
+    }
+  }, 3 * GAME_TIMEOUT);
+
+  it('stress (fix round 1): random pulls and returns (one in 250 ticks a side, some returned within 20 ticks) with penalties forced at every third faceoff, two periods of seed 1, checked every tick', () => {
+    const setup = gameSetup(1);
+    const g = createGame(setup);
+    const s = g.state;
+    const w = new Watch();
+    const r = createRng(7920);
+    let prev = s.phase, fo = 0, pulls = 0, returns = 0, pens = 0;
+    let quick: { side: Side; tick: number } | null = null;
+    while (!g.done && s.period <= 2) {
+      for (const side of SIDES) {
+        if (!r.chance(0.004)) continue;
+        if (s.bench[side].goaliePulled) { returnGoalie(s, side); returns++; }
+        else { pullGoalie(s, side); pulls++; if (quick === null && r.chance(0.15)) quick = { side, tick: s.tick + 1 + Math.floor(r.next() * 20) }; }
+      }
+      if (quick !== null && s.tick >= quick.tick) { if (s.bench[quick.side].goaliePulled) { returnGoalie(s, quick.side); returns++; } quick = null; }
+      g.step();
+      if (s.phase === 'faceoffSetup' && prev !== 'faceoffSetup' && ++fo % 3 === 0) {
+        const side: Side = fo % 2 ? 'home' : 'away';
+        const on = s.skaters.filter((k) => k.onIce && k.side === side);
+        if (on.length > 0 && s.box[side].length < 3) { sendToBox(s, side, on[fo % on.length]!.id, 'tripping', fo % 7 === 0 ? 4 : 2); pens++; }
+      }
+      prev = s.phase;
+      w.check(s);
+      for (const side of SIDES) {
+        if (wantedOnIce(s, setup, side).length !== strengthOf(s)[side].skaters) expect.fail(`${side}: wantedOnIce has the wrong count`);
+        checkX(s, setup, side);
+      }
+    }
+    console.log(`random pulls, seed 1: ${pulls} pulls, ${returns} returns, ${pens} penalties, longest wait for a goalie wanted back ${w.maxBackWait.toFixed(2)} s, longest a man short with the goalie out ${w.maxShortOut.toFixed(2)} s`);
+    expect(pulls).toBeGreaterThan(100);
+    expect(pens).toBeGreaterThanOrEqual(8);
+  }, 2 * GAME_TIMEOUT);
 
   it('a man in the box over a real period end: his time carries over and he comes out in the next period', () => {
     const setup = gameSetup(3);

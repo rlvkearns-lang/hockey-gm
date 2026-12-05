@@ -9,6 +9,7 @@ import { wrapAngle as wrapAngle_ } from './skating';
 import { TUNING as TUNING_ } from './tuning';
 import { saveOutcome as saveOutcome_, type SaveFacts } from './rebounds';
 import { hasBadge } from './badges';
+import { takeOut } from './strength';
 import { slideStopChance } from './slide';
 import type { Crossing, EventDetails, GameEvent, GameState, GoaliePose, GoalieState, PlayerDef, ShotInFlight, ShotType, Side } from './types';
 import { dist as dist_, hypot2 as hypot2_, segDistXY as segDistXY_, type Vec2 } from './vec';
@@ -269,16 +270,24 @@ function toBench(g: GoalieState, side: Side, dt: number, tick: number): void {
 }
 
 /**
- * Penalties round, Task 3: the goalie of `side`, back in his net (inNet) but more than G.skate.far from the middle of
+ * How far from the middle of his crease a goalie in his net may be at the drop before putInCrease puts him there (m).
+ * Settling (settleGoalie) has every goalie that never left his net exactly there at every drop (0.000 m over every drop
+ * of seeds 42, 7, 1 and 2), so only one back from his bench (Task 3 fix round 1: one that came back within
+ * G.skate.far shuffles the rest at his slow speed and could still be 3 m out at the drop) is moved.
+ */
+const CREASE_SNAP = 0.5;
+
+/**
+ * Penalties round, Task 3: the goalie of `side`, back in his net (inNet) but more than CREASE_SNAP from the middle of
  * his crease (he came back from his bench), is put there, still, facing the faceoff spot: the puck drops with him in
- * his crease. Called at the drop (game.ts); a goalie in his net in play is never that far from it.
+ * his crease. Called at the drop (game.ts).
  */
 export function putInCrease(state: GameState, side: Side): void {
   const g = goalieOf(state, side);
   if (g === null) return;
   const end = -state.attackDir[side];
   const x = end * (GOAL - CREASE_MIDDLE);
-  if (hypot2(g.pos.x - x, g.pos.y) <= G.skate.far) return;
+  if (hypot2(g.pos.x - x, g.pos.y) <= CREASE_SNAP) return;
   g.pos = { x, y: 0 };
   g.vel = { x: 0, y: 0 };
   const f = state.faceoffSpot;
@@ -358,6 +367,8 @@ function tryCover(state: GameState, side: Side, g: GoalieState, end: 1 | -1, out
 export function goalieTick(state: GameState, defs: Map<string, PlayerDef>, dt: number, out: GameEvent[] = []): void {
   for (const side of SIDES) {
     const g = state.goalies[side];
+    // Wanted out while a shot he faced was on its way (strength.ts takeOut): out now that it is resolved.
+    if (g.inNet && state.bench[side].goaliePulled) takeOut(state, side);
     // Pulled (Task 3): he goes to his bench and plays no part.
     if (!g.inNet) { toBench(g, side, dt, state.tick); continue; }
     const end = (-state.attackDir[side]) as 1 | -1;
@@ -590,7 +601,7 @@ export function whistleFacedShot(state: GameState, defs: Map<string, PlayerDef> 
   if (shot === null || !shot.faced) return;
   state.shotInFlight = null;
   const defSide = other(shot.side);
-  // (A faced shot met the goalie in his net: the save is his, read from the goalie object whether or not he is in now.)
+  // (A faced shot keeps the goalie in his net until it is resolved: strength.ts takeOut waits on facedAt.)
   const g = state.goalies[defSide];
   const end = (-state.attackDir[defSide]) as 1 | -1;
   const cross = shot.cross ?? { side: 0, height: 0 };
@@ -723,7 +734,7 @@ export function lateSave(state: GameState, defs: Map<string, PlayerDef> | undefi
   if (shot === null || !shot.faced) return;
   state.shotInFlight = null;
   const defSide = other(shot.side);
-  // (A faced shot met the goalie in his net: the save is his, read from the goalie object whether or not he is in now.)
+  // (A faced shot keeps the goalie in his net until it is resolved: strength.ts takeOut waits on facedAt.)
   const g = state.goalies[defSide];
   const end = (-state.attackDir[defSide]) as 1 | -1;
   const cross = shot.cross ?? { side: 0, height: 0 };
