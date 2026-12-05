@@ -1,10 +1,18 @@
 import { DT } from './constants';
-import { contactOf } from './contact';
-import { isFree, onCooldown, setCooldown } from './contests/core';
+import { contactOf as contactOf_ } from './contact';
+import { isFree as isFree_, onCooldown as onCooldown_, setCooldown as setCooldown_ } from './contests/core';
 import type { Rng } from './rng';
-import { TUNING } from './tuning';
+import { TUNING as TUNING_ } from './tuning';
 import type { Check, GameState, PlayerDef, SkaterState } from './types';
-import { hypot2 } from './vec';
+import { hypot2 as hypot2_ } from './vec';
+
+// (Task 13 perf: imports read through local bindings, as game.ts does: an imported binding is a getter call.)
+const contactOf = contactOf_;
+const isFree = isFree_;
+const onCooldown = onCooldown_;
+const setCooldown = setCooldown_;
+const TUNING = TUNING_;
+const hypot2 = hypot2_;
 
 /**
  * Finishing a check (contact and flow, Task 8). A hit is a skater's decision to finish a check on a man with the puck (or

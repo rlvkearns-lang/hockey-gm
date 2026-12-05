@@ -2,8 +2,8 @@ import { blockPickup as blockPickup_, recordTouch as recordTouch_, tryIntercept 
 import { bladePos as bladePos_ } from './blade';
 import { comesFromBehind as comesFromBehind_, receiveChance as receiveChance_, receiverContest as receiverContest_ } from './passing';
 import { BENCH_DOORS as BENCH_DOORS_, benchTick as benchTick_, finishChanges as finishChanges_, initialBench as initialBench_ } from './bench';
-import { netPushOn, pruneContacts, regather, type ContactCtx } from './contact';
-import { type EngagedPair, resolveBodies as resolveBodies_, resolveGoalies as resolveGoalies_, routeAroundDown, routeAroundGoalies as routeAroundGoalies_, routeAroundMoving } from './bodies';
+import { netPushOn as netPushOn_, pruneContacts as pruneContacts_, regather as regather_, type ContactCtx } from './contact';
+import { type EngagedPair, resolveBodies as resolveBodies_, resolveGoalies as resolveGoalies_, routeAroundDown as routeAroundDown_, routeAroundGoalies as routeAroundGoalies_, routeAroundMoving as routeAroundMoving_, meetTime as meetTime_ } from './bodies';
 import { brainTick as brainTick_ } from './brain';
 import { checkTick as checkTick_ } from './check';
 import { resolveTactics } from './tactics';
@@ -85,6 +85,13 @@ const RINK = RINK_;
 const resolveBoards = resolveBoards_;
 const resolveNets = resolveNets_;
 const routeAroundNets = routeAroundNets_;
+// (Task 13 perf: the contact-and-flow imports read through local bindings too, as the rest: an imported binding is a getter call.)
+const routeAroundDown = routeAroundDown_;
+const routeAroundMoving = routeAroundMoving_;
+const meetTime = meetTime_;
+const netPushOn = netPushOn_;
+const pruneContacts = pruneContacts_;
+const regather = regather_;
 const carryStep = carryStep_;
 const createRng = createRng_;
 const restoreRng = restoreRng_;
@@ -472,10 +479,13 @@ function run(setup: GameSetup, state: GameState, rng: Rng, events: GameEvent[], 
     for (const k of state.checks) if (k.hitterId === s.id) return 0;
     const plan = state.plans[onIceIdx[i]!]!;
     const mark = plan.follow === 'man' ? plan.markId : null;
+    const horizon = TUNING.body.avoid.horizon;
     let n = 0;
     for (let j = 0; j < skaters.length; j++) {
       if (j === i) continue;
       const o = skaters[j]!;
+      // (Task 13 perf: only a man he would meet within the horizon (routeAroundMoving's own test) is looked at further.)
+      if (!(meetTime(s.pos, s.vel, onIceMoves[i]!.radius, o.pos, o.vel, onIceMoves[j]!.radius) < horizon)) continue;
       if (o.id === mark || state.bodies[onIceIdx[j]!]!.legs === 'down') continue;
       if (o.side !== s.side && o.id === state.carrierId) continue;
       let skip = false;

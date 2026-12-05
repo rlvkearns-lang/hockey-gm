@@ -312,6 +312,25 @@ export function routeAroundDown(from: Vec2, to: Vec2, radius: number, down: read
 }
 
 /**
+ * When a man at `from` moving at `vel` (radius `radius`) meets one at `o` moving at `w` (radius `r`), if they are not
+ * touching yet and close faster than TUNING.body.avoid.minClosing along the line between them; else Infinity.
+ * (Task 13 perf: avoidedBy reads it before the dearer tests, so men who will not meet are never looked at.)
+ */
+export function meetTime(from: Vec2, vel: Vec2, radius: number, o: Vec2, w: Vec2, r: number): number {
+  const R = radius + r;
+  const rx = o.x - from.x, ry = o.y - from.y, wx = w.x - vel.x, wy = w.y - vel.y;
+  const rr = rx * rx + ry * ry - R * R;
+  if (!(rr > 0)) return Infinity;
+  const rw = rx * wx + ry * wy;
+  if (!(rw < 0)) return Infinity;
+  // Closing speed along the line between them now.
+  if (-rw < TUNING.body.avoid.minClosing * Math.sqrt(rx * rx + ry * ry)) return Infinity;
+  const ww = wx * wx + wy * wy, disc = rw * rw - ww * rr;
+  if (!(disc >= 0)) return Infinity;
+  return (-rw - Math.sqrt(disc)) / ww;
+}
+
+/**
  * Task 13 (behaviour change): a skater at `from` moving at `vel` toward `to`, with others at `pos[k]` moving at `velO[k]`
  * (radii `rO[k]`, the first `n` of them): the one whose body would meet his soonest at their present velocities, within
  * TUNING.body.avoid.horizon s and closing faster than avoid.minClosing m/s, is gone round: a waypoint beside where that
@@ -322,18 +341,7 @@ export function routeAroundMoving(from: Vec2, vel: Vec2, to: Vec2, radius: numbe
   const A = TUNING.body.avoid;
   let best = -1, tBest = A.horizon;
   for (let k = 0; k < n; k++) {
-    const o = pos[k]!, w = velO[k]!;
-    const R = radius + rO[k]!;
-    const rx = o.x - from.x, ry = o.y - from.y, wx = w.x - vel.x, wy = w.y - vel.y;
-    const rr = rx * rx + ry * ry - R * R;
-    if (!(rr > 0)) continue;
-    const rw = rx * wx + ry * wy;
-    if (!(rw < 0)) continue;
-    // Closing speed along the line between them now.
-    if (-rw < A.minClosing * Math.sqrt(rx * rx + ry * ry)) continue;
-    const ww = wx * wx + wy * wy, disc = rw * rw - ww * rr;
-    if (!(disc >= 0)) continue;
-    const t = (-rw - Math.sqrt(disc)) / ww;
+    const t = meetTime(from, vel, radius, pos[k]!, velO[k]!, rO[k]!);
     if (t < tBest) { tBest = t; best = k; }
   }
   if (best < 0) return false;
