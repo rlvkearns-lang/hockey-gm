@@ -117,6 +117,8 @@ The owner's two wishes pull against each other: physics as rich as A in watched 
 
 Attributes the owner listed: shooting accuracy, shooting power, passing, vision, IQ, poise, speed, acceleration, agility, balance, fortitude, compete, stamina, puck handling, stick checking, body checking, aggression, shot blocking, fighting, injury-proneness.
 
+*2026-12-05:* shooting is now wrist and slap accuracy and power, hand-eye is added and injury-proneness is renamed durability; see `2026-12-05-attributes-shots-handeye-design.md`.
+
 **[my call]** Added: strength, faceoffs, discipline, defensive positioning, height, weight, handedness. Goalies get their own set: reflexes, positioning, rebound control, glove, blocker, lateral movement, puck handling, poise.
 
 Types and sub-types, as the owner described them (sniping two-way forward, power forward aggressor, shoot-first defenceman, enforcer, playmaking speedster and so on). **[my call]** A type is a label plus a set of tendencies (shoot or pass, carry or dump, hit or contain) that the player brain uses, alongside the attributes. The owner gave examples, not a fixed list. The builder proposes a starting list of roughly 8 to 12 types with sub-types for forwards, defencemen and goalies, as data that is easy to change, and the owner reviews it.
