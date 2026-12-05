@@ -409,10 +409,12 @@ export const TUNING = deepFreeze({
       // 0.276, steered 0.289 / 0.193, rebound 0.150 / 0.115, blocked 0.220 / 0.348, wide 0.247 / 0.202: all inside the
       // calibration check's 0.05 but held's rush (0.066 off). Held for a ruling, not set: held 0.34 / 0.28 set, options.test's
       // slot patience reads 0.582 against at least 0.6 (all five refitted: 0.5305).
+      // After saves 2.41 (e8fac6e), seeds 1-128: blocked 0.235 / 0.388 (its rush 0.058 off: set, 0.24 / 0.39), held 0.387 /
+      // 0.245, steered 0.314 / 0.175, rebound 0.165 / 0.120, wide 0.241 / 0.192 (all inside 0.05: left as set).
       held: { keep: 0.37, rush: 0.21 },
       steered: { keep: 0.32, rush: 0.17 },
       rebound: { keep: 0.17, rush: 0.11 },
-      blocked: { keep: 0.25, rush: 0.33 },
+      blocked: { keep: 0.24, rush: 0.39 },
       wide: { keep: 0.27, rush: 0.17 },
     },
     stick: 0.034, shadowed: 0.5, turnoverCost: 0.6, hold: 0.003, holdCap: 10,
