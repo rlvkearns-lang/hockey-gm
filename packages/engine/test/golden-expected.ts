@@ -13,9 +13,9 @@ export const GOLDEN_EXPECTED: Record<number, Golden> = {
       "50000:1de8116b262b2108",
       "100000:e4abc53a758c2b58"
     ],
-    "final": "5256dc457c807a12",
-    "score": "3-8",
-    "events": 6449
+    "final": "52e38818e423ec41",
+    "score": "3-7",
+    "events": 6480
   },
   "42": {
     "roster": "bef9db3764c59ebd",
@@ -43,8 +43,8 @@ export const GOLDEN_EXPECTED: Record<number, Golden> = {
       "50000:e56625ad1252624b",
       "100000:2657df3d3e91bd1c"
     ],
-    "final": "327b25beda9a9e18",
+    "final": "81960a6975b9843d",
     "score": "2-3",
-    "events": 6602
+    "events": 6551
   }
 };
