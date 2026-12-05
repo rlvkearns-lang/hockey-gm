@@ -3,7 +3,9 @@
  * internal and may change without notice (tests import modules directly).
  *
  * - Play: createGame (step it, read `state` between steps, drain its events), simulateGame (a whole game at once),
- *   restoreGame (carry on from a snapshot of `state`).
+ *   restoreGame (carry on from a snapshot of `state`), clearPlayerCaches (forget the engine's derived per-player caches:
+ *   createGame and restoreGame call it; a caller who changes a PlayerDef or Tactics in place between games is covered by
+ *   it, but should pass new objects instead).
  * - Input: validateSetup (throws a SetupError naming the problem), generateTeam (fictional test rosters with tactics that
  *   suit them), resolveTactics (a team's tactics with their defaults filled in), PLAYER_TYPES.
  * - Players (Task 12): STYLES (each style's habits and bias), styleOf (a skater's primary and secondary style and his

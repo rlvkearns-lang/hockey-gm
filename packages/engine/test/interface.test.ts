@@ -28,7 +28,7 @@ describe('the interface a viewer builds on', () => {
   it('exports a deliberate surface: the game functions, setup checks, rosters, types\' runtime parts, geometry, constants', () => {
     expect(Object.keys(engine).sort()).toEqual([
       'BADGES', 'BENCH_DOORS', 'BLADE', 'BRAIN_INTERVAL_TICKS', 'DT', 'FACEOFF_DOTS', 'GOALIE_ATTRS', 'PERIODS', 'PERIOD_SECONDS', 'PLAYER_TYPES', 'RINK',
-      'SKATER_ATTRS', 'STYLES', 'SetupError', 'accuracyFor', 'bodyRadius', 'createGame', 'generateTeam', 'powerFor', 'resolveTactics', 'restoreGame', 'simulateGame', 'styleLabel', 'styleOf',
+      'SKATER_ATTRS', 'STYLES', 'SetupError', 'accuracyFor', 'bodyRadius', 'clearPlayerCaches', 'createGame', 'generateTeam', 'powerFor', 'resolveTactics', 'restoreGame', 'simulateGame', 'styleLabel', 'styleOf',
       'validateSetup', 'zoneOf',
     ]);
     // (Final review M11: the shooting ratings of a kind of shot, for the tables page and the ratings import.)
