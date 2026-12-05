@@ -29,9 +29,9 @@ const habit = (k: keyof PlayerDef['tendencies'], at: number): Need => ({ of: (d)
 const goalie = (k: keyof NonNullable<PlayerDef['goalie']>, at: number): Need => ({ of: (d) => d.goalie?.[k] ?? 0, at });
 
 const RULES: readonly Rule[] = [
-  { badge: 'Heavy Slapshot', needs: [attr('shootingPower', 88)] },
-  { badge: 'One-Timer', needs: [attr('shootingAccuracy', 85), habit('shoot', 0.6)] },
-  { badge: 'Quick Release', needs: [attr('shootingAccuracy', 88), attr('poise', 75)] },
+  { badge: 'Heavy Slapshot', needs: [attr('slapPower', 88)] },
+  { badge: 'One-Timer', needs: [attr('slapAccuracy', 85), habit('shoot', 0.6)] },
+  { badge: 'Quick Release', needs: [attr('wristAccuracy', 88), attr('poise', 75)] },
   { badge: 'Net-Front Finisher', needs: [habit('netFront', 0.7), attr('puckHandling', 75)] },
   { badge: 'Burner', needs: [attr('speed', 90)] },
   { badge: 'Elusive', needs: [attr('agility', 90)] },

@@ -12,14 +12,17 @@ import { hasBadge } from '../src/badges';
 import { RINK } from '../src/rink';
 import { TUNING } from '../src/tuning';
 import { shotQuality } from '../src/threat';
-import { composite } from '../src/attributes';
+import { accuracyFor, powerFor, type SkaterAttrs } from '../src/attributes';
 import { lastPickedLook, lastPickedOption, listOptions, readSituation, type Option } from '../src/options';
 import type { GameSetup, GameState, PlayerDef, ShotType, Side, SkaterState } from '../src/types';
 import { KEPT_IN_RX, POINT_PASS_BEHIND, POINT_PASS_FROM_RX } from './measures';
 
 const B = TUNING.brain;
-/** options.ts SHOOTING: the shooting skill's weights. */
-const SHOOTING = { shootingAccuracy: 0.6, shootingPower: 0.4 };
+/** options.ts SHOOTING: the shooting skill's weights, of his accuracy and power for the kind of shot (attribute changes, Task 1). */
+const SHOOTING = { accuracy: 0.6, power: 0.4 };
+/** options.ts shootingOf: his shooting skill for a shot of `type`. */
+const shootingOf = (a: SkaterAttrs, type: ShotType): number =>
+  B.shootSkill.base + (accuracyFor(a, type) * SHOOTING.accuracy + powerFor(a, type) * SHOOTING.power) * B.shootSkill.perPoint;
 
 export type Attempt = {
   side: Side; shooter: string; tick: number; dNet: number; traffic: boolean; type: ShotType; pressure: number; rebound: boolean;
@@ -102,7 +105,7 @@ function attempt(st: GameState, defs: Map<string, PlayerDef>, side: Side, shoote
     rebound: ls !== null && ls.side !== side && (st.tick - ls.tick) * DT <= TUNING.rebound.windowSeconds,
     oneTimerBadge: hasBadge(me, 'One-Timer'), heavySlap: hasBadge(me, 'Heavy Slapshot'), quickRelease: hasBadge(me, 'Quick Release'),
     finisher: hasBadge(me, 'Net-Front Finisher'), screenerFinisher: screener !== null && hasBadge(defs.get(screener)!, 'Net-Front Finisher'),
-    g0: TUNING.value.goal * shotQuality(pos.x * dir, pos.y * dir) * (B.shootSkill.base + composite(me.attrs, SHOOTING) * B.shootSkill.perPoint) * B.openNetWeight[0],
+    g0: TUNING.value.goal * shotQuality(pos.x * dir, pos.y * dir) * shootingOf(me.attrs, type) * B.openNetWeight[0],
     outcome: 'other', keep: false, rush: false,
   };
 }

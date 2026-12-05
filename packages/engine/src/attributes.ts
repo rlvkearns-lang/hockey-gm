@@ -1,10 +1,29 @@
+import type { ShotType } from './types';
+
+/**
+ * The skater ratings, 1 to 100 (attribute changes, Task 1: shooting is split into wrist and slap accuracy and power, read
+ * by the kind of shot through accuracyFor / powerFor; handEye is meeting a moving puck with the stick; durability, high
+ * is good, is read by nothing yet: there are no injuries).
+ */
 export const SKATER_ATTRS = [
-  'shootingAccuracy', 'shootingPower', 'passing', 'vision', 'iq', 'poise',
+  'wristAccuracy', 'wristPower', 'slapAccuracy', 'slapPower',
+  'passing', 'vision', 'iq', 'poise',
   'speed', 'acceleration', 'agility', 'balance', 'strength', 'fortitude',
-  'compete', 'stamina', 'puckHandling', 'stickChecking', 'bodyChecking', 'aggression',
-  'shotBlocking', 'faceoffs', 'discipline', 'defensivePositioning', 'fighting', 'injuryProneness',
+  'compete', 'stamina', 'puckHandling', 'handEye', 'stickChecking', 'bodyChecking', 'aggression',
+  'shotBlocking', 'faceoffs', 'discipline', 'defensivePositioning', 'fighting', 'durability',
 ] as const;
 export type SkaterAttrs = Record<(typeof SKATER_ATTRS)[number], number>;
+
+/** Whether a shot of `type` reads the slap ratings (a slapshot or a one-timer); every other kind reads the wrist ratings. */
+const slapKind = (type: ShotType): boolean => type === 'slap' || type === 'oneTimer';
+/** His accuracy for a shot of `type`: slapAccuracy for a slapshot or one-timer, else wristAccuracy (wrist, backhand, wraparound). */
+export function accuracyFor(attrs: SkaterAttrs, type: ShotType): number {
+  return slapKind(type) ? attrs.slapAccuracy : attrs.wristAccuracy;
+}
+/** His power for a shot of `type`: slapPower for a slapshot or one-timer, else wristPower (wrist, backhand, wraparound). */
+export function powerFor(attrs: SkaterAttrs, type: ShotType): number {
+  return slapKind(type) ? attrs.slapPower : attrs.wristPower;
+}
 
 export const GOALIE_ATTRS = [
   'reflexes', 'positioning', 'reboundControl', 'glove', 'blocker', 'lateral', 'puckHandling', 'poise',

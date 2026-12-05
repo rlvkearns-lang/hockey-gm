@@ -631,7 +631,7 @@ export const TUNING = deepFreeze({
     pinchDepth: 3,
     natural: {
       entry: { carry: 0.15, dump: -0.05 },
-      pointShots: { shootingPower: 74, shoot: 0.35 },
+      pointShots: { slapPower: 74, shoot: 0.35 },
       rush: { speed: 73, joinRush: 0.55 },
       forecheck: { aggressive: 0.62, passive: 0.48 },
       pressure: { bodyChecking: 72 },
@@ -733,7 +733,7 @@ export const TUNING = deepFreeze({
   /** Shots (actions.ts). */
   shot: {
     /**
-     * Speed (m/s) of a wrist or snap shot: base plus per point of shootingPower. Task 13b (real-world scale): 31.3 m/s
+     * Speed (m/s) of a wrist or snap shot: base plus per point of wristPower. Task 13b (real-world scale): 31.3 m/s
      * (70 mph) at power 40, 35.8 (80 mph) at 70, 40.2 (90 mph) at 99; it was 29 + 0.1 per point (65 to 87 mph) for every
      * type. Slapshots and one-timers have their own (types).
      */
@@ -765,14 +765,14 @@ export const TUNING = deepFreeze({
     /** Shooters aim this far (m) from the centre of the net, either side, and this high. */
     aimY: [0.3, 0.65] as [number, number],
     aimZ: [0.1, 0.8] as [number, number],
-    /** The aim's distance from the middle is scaled by base + perPoint * shootingAccuracy. */
+    /** The aim's distance from the middle is scaled by base + perPoint * his accuracy for the kind (attributes.ts accuracyFor). */
     aimReach: { base: 0.4, perPoint: 0.006 },
     /** Chance of aiming at the open side: 0.5, plus this per metre the goalie is shaded off centre, at most openSideMax. */
     openSidePull: 0.6,
     openSideMax: 0.8,
     /**
      * Shot types (Task 7, actions.ts executeShot): speed (a slapshot's and a one-timer's their own, base plus per point of
-     * shootingPower; a backhand's times a wrist shot's) and spread (sigma) multipliers. A wraparound goes `speed` m/s
+     * slapPower; a backhand's times a wrist shot's) and spread (sigma) multipliers. A wraparound goes `speed` m/s
      * along the ice at the near post. A slapshot is taken from slapFrom m or more under slapPressure; a one-timer within
      * oneTimerTicks of taking a one-timer pass; a wraparound within wrapPost m of a post off a wrap.
      */
@@ -805,7 +805,7 @@ export const TUNING = deepFreeze({
   /**
    * The hard clear (Task 13b; actions.ts executeHardClear, options.ts). From his own zone he fires or flips it down the
    * ice: within glassWall (m) of the boards he fires it off the glass on his side at speed.base + perPoint *
-   * shootingPower (m/s), aimed at the boards glassAhead m up ice of him (at most to glassMaxRx) and meeting them glassZ m
+   * slapPower (m/s), aimed at the boards glassAhead m up ice of him (at most to glassMaxRx) and meeting them glassZ m
    * up; otherwise he flips it high up the middle toward the far corner on his side (the far goal line, aimY m off
    * centre: not at the net) at flip.speed, to flip.peak m. A lifted clear lands on its edge and keeps landKeep of its
    * speed (game.ts). An opponent whose stick (or, below

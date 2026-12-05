@@ -15,8 +15,11 @@ import { datan2 as datan2_, dcos as dcos_, dsin as dsin_ } from './dmath';
 import { clamp as clamp_, GRAVITY as GRAVITY_, skaterById as skaterById_ } from './util';
 import { loadOf } from './engage-state';
 import { hasBadge } from './badges';
+import { accuracyFor as accuracyFor_, powerFor as powerFor_ } from './attributes';
 // Local bindings of the imports used in hot paths (a call through an imported binding costs more under the test runner).
 const DT = DT_;
+const accuracyFor = accuracyFor_;
+const powerFor = powerFor_;
 const bladePos = bladePos_;
 const forcedPass = forcedPass_;
 const HAND_ERROR = HAND_ERROR_;
@@ -190,7 +193,7 @@ function checkersOf(state: GameState, from: SkaterState): string[] {
  * goal line, attack-relative for the passer's side) to a man whose spot is a scoring area (options.ts threat over
  * TUNING.value.oneTimerThreat).
  */
-function isOneTimerPass(state: GameState, from: SkaterState, aim: Vec2): boolean {
+export function isOneTimerPass(state: GameState, from: SkaterState, aim: Vec2): boolean {
   const dir = state.attackDir[from.side];
   const p = state.puck.pos;
   const py = p.y * dir, ay = aim.y * dir;
@@ -215,7 +218,7 @@ export function goalieShade(state: GameState, attackingSide: Side): number {
 }
 
 /** Shot type effects (TUNING.shot.types): speed and spread multipliers. */
-/** Each type's speed (m/s): base plus per point of shootingPower (Task 13b, real-world scale). */
+/** Each type's speed (m/s): base plus per point of the type's power (attributes.ts powerFor: slapPower for a slapshot or one-timer, else wristPower; Task 13b, real-world scale). */
 const TYPE_SPEED: Record<ShotType, { base: number; perPoint: number }> = {
   wrist: SHOT.speed, slap: SHOT.types.slap.speed, oneTimer: SHOT.types.oneTimer.speed,
   backhand: { base: SHOT.speed.base * SHOT.types.backhand.speed, perPoint: SHOT.speed.perPoint * SHOT.types.backhand.speed }, wraparound: SHOT.speed,
@@ -287,15 +290,23 @@ export function spreadOf(me: PlayerDef, d: number, pressure: number, type: ShotT
   const pr = hasBadge(me, 'Quick Release') ? BADGE.quickReleasePressure : 1;
   const ts = type === 'oneTimer' && hasBadge(me, 'One-Timer') ? BADGE.oneTimerSpread : TYPE_SPREAD[type];
   const rb = rebound && hasBadge(me, 'Net-Front Finisher') ? BADGE.finisherReboundSpread : 1;
-  return (SHOT.spread.base + (100 - me.attrs.shootingAccuracy) * SHOT.spread.perPoint + d * SHOT.spread.perMetre
+  return (SHOT.spread.base + (100 - accuracyFor(me.attrs, type)) * SHOT.spread.perPoint + d * SHOT.spread.perMetre
     + pressure * SHOT.spread.pressure * pr) * ts * rb * (1 + SHOT.rushed.spread * rushed) * (1 + TUNING.engage.limits.spread * tie);
 }
 
-/** A shot's speed (m/s) by `me` of `type`, before rushing: the type's speed for his power (TYPE_SPEED); Heavy Slapshot's slapshot times heavySlapSpeed. */
-export function shotSpeedOf(me: PlayerDef, type: ShotType): number {
+/**
+ * A shot's speed (m/s) of `type` by a shooter rated `attrs`, from the type's speed formula alone (TYPE_SPEED for his
+ * power of that kind, attributes.ts powerFor): no badge, no cap. options.ts values a shot's aftermath with it.
+ */
+export function typeSpeedOf(attrs: PlayerDef['attrs'], type: ShotType): number {
   const t = TYPE_SPEED[type];
+  return t.base + powerFor(attrs, type) * t.perPoint;
+}
+
+/** A shot's speed (m/s) by `me` of `type`, before rushing: the type's speed for his power of that kind (typeSpeedOf); Heavy Slapshot's slapshot times heavySlapSpeed. */
+export function shotSpeedOf(me: PlayerDef, type: ShotType): number {
   // (Task 14, Task 13b review Minor 4: nothing leaves a stick above TUNING.shot.maxSpeed, 108 mph; a 99-power Heavy Slapshot read 112.)
-  return Math.min(SHOT.maxSpeed, (t.base + me.attrs.shootingPower * t.perPoint) * (type === 'slap' && hasBadge(me, 'Heavy Slapshot') ? BADGE.heavySlapSpeed : 1));
+  return Math.min(SHOT.maxSpeed, typeSpeedOf(me.attrs, type) * (type === 'slap' && hasBadge(me, 'Heavy Slapshot') ? BADGE.heavySlapSpeed : 1));
 }
 
 /** Whether a shot `side` lets go now is a rebound shot: within TUNING.rebound.windowSeconds of a save on the net it attacks (Task 8). */
@@ -315,7 +326,7 @@ const rushProbe: ShotRush = { checker: null, rushed: 0, stick: 0 };
 
 /**
  * Shoot at the attacked net: aim at a spot inside it (more often on the side the goalie leaves open), missed by a
- * normal spread from shootingAccuracy, distance and pressure, or now and then mishit wide or high (TUNING.shot.wild).
+ * normal spread from his accuracy for the kind (accuracyFor), distance and pressure, or now and then mishit wide or high (TUNING.shot.wild).
  * Speed by type and power (shotSpeedOf), lifted so it arrives at the aimed height. Its type (`shotType`,
  * or shotTypeFor when not given) scales its speed and spread (TUNING.shot.types); a wraparound goes along the ice at the
  * near post at TUNING.shot.types.wraparound.speed. No event yet: the release is recorded in `state.shotInFlight`, and
@@ -344,6 +355,7 @@ export function executeShot(state: GameState, shooterId: string, defs: Map<strin
     state.shotInFlight = newShot(state, shooterId, s.side, from, d, type);
     return;
   }
+  const acc = accuracyFor(a, type);
   const rush = shotRush(state, s, defs);
   const rushed = rush.rushed, checker = rush.checker;
   // The checker's stick on it: blocked at his stick, or deflected wide.
@@ -354,14 +366,14 @@ export function executeShot(state: GameState, shooterId: string, defs: Map<strin
   const openSide = shade > 0 ? -1 : 1;
   const aimSide = rng.chance(clamp(0.5 + Math.abs(shade) * SHOT.openSidePull, 0.5, SHOT.openSideMax)) ? openSide : -openSide;
   // A weaker shooter aims nearer the middle: he just wants it on net.
-  const aimY = aimSide * rng.range(SHOT.aimY[0], SHOT.aimY[1]) * (SHOT.aimReach.base + SHOT.aimReach.perPoint * a.shootingAccuracy) * (1 - SHOT.rushed.aim * rushed);
+  const aimY = aimSide * rng.range(SHOT.aimY[0], SHOT.aimY[1]) * (SHOT.aimReach.base + SHOT.aimReach.perPoint * acc) * (1 - SHOT.rushed.aim * rushed);
   const aimZ = rng.range(SHOT.aimZ[0], SHOT.aimZ[1]);
   let y = aimY + rng.gauss() * sigma;
   let z = Math.max(0.02, aimZ + rng.gauss() * sigma * 0.7);
   // Besides that spread, some shots are mishit or rushed and miss the net outright, wide of the post he aimed beside
   // or over the bar (more often for a poor shooter under pressure, from far out): most missed shots come from here.
   const W = SHOT.wild;
-  if (rng.chance(clamp(W.base + (100 - a.shootingAccuracy) * W.perPoint + pressure * W.pressure + d * W.perMetre + rushed * SHOT.rushed.wild, 0.03, 0.97)) || (sticked && !stickBlock)) {
+  if (rng.chance(clamp(W.base + (100 - acc) * W.perPoint + pressure * W.pressure + d * W.perMetre + rushed * SHOT.rushed.wild, 0.03, 0.97)) || (sticked && !stickBlock)) {
     const by = W.clear + Math.abs(rng.gauss()) * W.spread;
     if (rng.chance(W.highShare)) z = RINK.netHeight + by;
     else y = aimSide * (RINK.netHalfWidth + by);
@@ -503,7 +515,7 @@ export type HardClearPlan = {
 /**
  * The hard clear `s` (definition `me`) would fire now (Task 13b, TUNING.hardClear), written into `out`: within
  * glassWall m of the boards, fired off the glass on his side (aimed at the boards glassAhead m up ice, at most
- * glassMaxRx, lifted to meet them glassZ m up; speed base + perPoint * shootingPower); otherwise flipped high up the
+ * glassMaxRx, lifted to meet them glassZ m up; speed base + perPoint * slapPower); otherwise flipped high up the
  * middle toward the far corner, aimY m off centre on his side, to flip.peak m at flip.speed. options.ts values exactly
  * this; executeHardClear fires it.
  */
@@ -512,7 +524,7 @@ export function hardClearPlan(state: GameState, s: SkaterState, me: PlayerDef, o
   const p = state.puck.pos;
   const rx = p.x * dir, ly = p.y * dir, ps = ly >= 0 ? 1 : -1;
   out.glass = distToBoards(p) <= HC.glassWall && Math.abs(ly) > RINK.halfWidth - 2 * HC.glassWall;
-  out.speed = out.glass ? HC.speed.base + me.attrs.shootingPower * HC.speed.perPoint : HC.flip.speed.base + me.attrs.shootingPower * HC.flip.speed.perPoint;
+  out.speed = out.glass ? HC.speed.base + me.attrs.slapPower * HC.speed.perPoint : HC.flip.speed.base + me.attrs.slapPower * HC.flip.speed.perPoint;
   if (out.glass) {
     const ax = Math.min(rx + HC.glassAhead, HC.glassMaxRx);
     out.aim = { x: ax * dir, y: ps * RINK.halfWidth * dir };

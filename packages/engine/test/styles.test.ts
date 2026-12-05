@@ -19,14 +19,14 @@ describe('styles (Task 12)', () => {
     expect(styleLabel('Offensive Defenceman', 'Defensive Defenceman')).toBe('Defensive Offensive Defenceman');
   });
   it('the label is worked out from the player, with an override', () => {
-    const pf = def({ position: 'RW', strength: 92, bodyChecking: 88, balance: 82, shootingAccuracy: 90, shootingPower: 86, speed: 62, agility: 60, tendencies: blendHabits('Power Forward', 'Sniper') });
+    const pf = def({ position: 'RW', strength: 92, bodyChecking: 88, balance: 82, wristAccuracy: 90, wristPower: 86, slapAccuracy: 90, slapPower: 86, speed: 62, agility: 60, tendencies: blendHabits('Power Forward', 'Sniper') });
     expect(styleOf(pf)!.label).toBe('Sniping Power Forward');
     expect(styleOf({ ...pf, style: { primary: 'Grinder', secondary: null } })!.label).toBe('Grinder');
     expect(styleOf(def({ position: 'G' }))).toBeNull();
     expect(styleOf(def({ position: 'LD', defensivePositioning: 92, shotBlocking: 90, stickChecking: 85, tendencies: blendHabits('Defensive Defenceman', null) }))!.primary).toBe('Defensive Defenceman');
   });
   it('a pure player is read as his style alone, with no secondary', () => {
-    const sniper = def({ position: 'LW', shootingAccuracy: 90, shootingPower: 84, strength: 64, bodyChecking: 58, tendencies: blendHabits('Sniper', null) });
+    const sniper = def({ position: 'LW', wristAccuracy: 90, wristPower: 84, slapAccuracy: 90, slapPower: 84, strength: 64, bodyChecking: 58, tendencies: blendHabits('Sniper', null) });
     expect(styleOf(sniper)).toEqual({ primary: 'Sniper', secondary: null, label: 'Sniper' });
   });
   it('the Shutdown Forward is a style and a type of its own; every style keeps the habits of its type (with block)', () => {

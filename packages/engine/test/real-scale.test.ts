@@ -11,7 +11,7 @@ import { def, defs, stateWith } from './helpers';
 
 const MPH = 2.23694;
 const top = (r: number): number => movementOf(def({ speed: r }), 1).topSpeed * MPH;
-const shot = (power: number, type: ShotType): number => shotSpeedOf(def({ shootingPower: power }), type) * MPH;
+const shot = (power: number, type: ShotType): number => shotSpeedOf(def({ wristPower: power, slapPower: power }), type) * MPH;
 
 describe('real-world scale (Task 13b)', () => {
   it('top skating speed: about 20 mph at the bottom of NHL-calibre ratings (40), 21.5 to 22.5 at the mean (70), 24.5 at 99', () => {
@@ -26,14 +26,14 @@ describe('real-world scale (Task 13b)', () => {
   });
   // Task 14 (Task 13b review, Minor 4): a 99-power Heavy Slapshot read 112 mph; nothing leaves a stick above 108.
   it('the hardest shot there is (a 99-power Heavy Slapshot) is 105 to 108 mph', () => {
-    const v = shotSpeedOf({ ...def({ shootingPower: 99 }), badges: ['Heavy Slapshot'] }, 'slap') * MPH;
+    const v = shotSpeedOf({ ...def({ slapPower: 99 }), badges: ['Heavy Slapshot'] }, 'slap') * MPH;
     expect(v).toBeGreaterThanOrEqual(105); expect(v).toBeLessThanOrEqual(108);
-    expect(shotSpeedOf({ ...def({ shootingPower: 70 }), badges: ['Heavy Slapshot'] }, 'slap')).toBeGreaterThan(shotSpeedOf(def({ shootingPower: 70 }), 'slap') * 1.07);
+    expect(shotSpeedOf({ ...def({ slapPower: 70 }), badges: ['Heavy Slapshot'] }, 'slap')).toBeGreaterThan(shotSpeedOf(def({ slapPower: 70 }), 'slap') * 1.07);
   });
   // Task 14b (controller ruling, section 3: the hardest slapshot read 109.8 mph in 300 games): the cap is on the puck's
   // whole release speed, lift included, not on its speed along the ice.
   it('no shot leaves the stick above 108 mph, its lift included: 300 hard slapshots from the point, many of them high', () => {
-    const me = { ...def({ shootingPower: 99, shootingAccuracy: 30 }), id: 'home-LD', position: 'LD' as const, badges: ['Heavy Slapshot' as const] };
+    const me = { ...def({ slapPower: 99, slapAccuracy: 30 }), id: 'home-LD', position: 'LD' as const, badges: ['Heavy Slapshot' as const] };
     const ds = new Map(defs); ds.set('home-LD', me);
     let most = 0;
     for (let seed = 1; seed <= 300; seed++) {

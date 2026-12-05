@@ -25,11 +25,11 @@
  */
 import { loadOf, tiedChance } from './engage-state';
 import { hasBadge } from './badges';
-import { goalieShade as goalieShade_, hardClearPlan as hardClearPlan_, pressureOn as pressureOn_, shotRush as shotRush_, type HardClearPlan } from './actions';
+import { goalieShade as goalieShade_, hardClearPlan as hardClearPlan_, isOneTimerPass as isOneTimerPass_, pressureOn as pressureOn_, shotRush as shotRush_, shotTypeFor as shotTypeFor_, typeSpeedOf as typeSpeedOf_, type HardClearPlan } from './actions';
 import { interceptChance as interceptChance_, stickInterceptChance as stickInterceptChance_ } from './passing';
 import { ICE_DECAY } from './puck';
 import { GRAVITY } from './util';
-import { composite as composite_ } from './attributes';
+import { accuracyFor as accuracyFor_, composite as composite_, powerFor as powerFor_, type SkaterAttrs } from './attributes';
 import { DT as DT_, PERIOD_SECONDS as PERIOD_SECONDS_, PERIODS as PERIODS_ } from './constants';
 import { planOf as planOf_ } from './commit';
 import { clearPathToNet as clearPathToNet_, laneWidth as laneWidth_, spaceAt as spaceAt_ } from './lanes';
@@ -42,7 +42,7 @@ import { TUNING } from './tuning';
 import { dcos as dcos_, dexp as dexp_, dpow as dpow_, dsin as dsin_ } from './dmath';
 import type { Rng } from './rng';
 import { resolveTactics, entryFactors as entryFactors_, lineHabit as lineHabit_, offenceFactors as offenceFactors_, patienceFactor as patienceFactor_, shade as shade_, type ResolvedTactics } from './tactics';
-import type { CarrierPlan, CarryLane, GameState, PlayerDef, SavePose, Side, SkaterState, Tactics } from './types';
+import type { CarrierPlan, CarryLane, GameState, PlayerDef, SavePose, ShotType, Side, SkaterState, Tactics } from './types';
 import { saveOutcomeChances } from './rebounds';
 import { keepLookInto, keepRawOf as keepRawOf_, type KeepIntent, type KeepLook } from './contact';
 import { handSign as handSign_ } from './blade';
@@ -58,6 +58,11 @@ const stickInterceptChance = stickInterceptChance_;
 const pressureOn = pressureOn_;
 const shotRush = shotRush_;
 const composite = composite_;
+const accuracyFor = accuracyFor_;
+const powerFor = powerFor_;
+const isOneTimerPass = isOneTimerPass_;
+const shotTypeFor = shotTypeFor_;
+const typeSpeedOf = typeSpeedOf_;
 const DT = DT_;
 const PERIOD_SECONDS = PERIOD_SECONDS_;
 const PERIODS = PERIODS_;
@@ -184,7 +189,14 @@ const TRAFFIC_NEAR = O.trafficNear;
 const CARRY_IN_ZONE = 5;
 /** A carry lane is offered only when its end is at least this far (m) from him. */
 const CARRY_MIN = TUNING.builder.carryMin;
-const SHOOTING = { shootingAccuracy: 0.6, shootingPower: 0.4 };
+/** The shooting skill's weights: his accuracy and power for the kind of shot (attributes.ts accuracyFor, powerFor). */
+const SHOOTING = { accuracy: 0.6, power: 0.4 };
+/**
+ * His shooting skill for a shot of `type` (attribute changes, Task 1: slap ratings for a slapshot or one-timer, wrist
+ * ratings for any other): B.shootSkill.base + perPoint * (0.6 accuracy + 0.4 power) of that kind.
+ */
+const shootingOf = (a: SkaterAttrs, type: ShotType): number =>
+  B.shootSkill.base + (accuracyFor(a, type) * SHOOTING.accuracy + powerFor(a, type) * SHOOTING.power) * B.shootSkill.perPoint;
 /** Patience (Task 8b, TUNING.patience). */
 const PT = TUNING.patience;
 /** The best look a possession can realistically still produce: the worth of the puck in the low slot, PT.look m out. */
@@ -582,13 +594,18 @@ export function listOptions(state: GameState, me: PlayerDef, defs: Map<string, P
   const mateOffside = outside && mateInZone(state, s, defs);
 
   // ---- shoot ----
-  const shootSkill = B.shootSkill.base + composite(a, SHOOTING) * B.shootSkill.perPoint;
+  // (Attribute changes, Task 1: the shot at the end of a carry, a breakaway's included, and a wrap read his wrist ratings.)
+  const wristSkill = shootingOf(a, 'wrist');
   let g = 0, shootScore = 1, pBlock = 0, traffic = false;
   const rush = shotRush(state, s, defs);
   const rushed = rush.rushed, rushStick = rush.stick;
   const dNet = hyp(GOAL - rx, ly);
   const shootAllowed = mode === 'break' ? dNet < BREAKAWAY_SHOT : mode !== 'behind';
   if (shootAllowed) {
+    // His own shot is valued by the kind he would take now (actions.ts shotTypeFor, as executeShot picks it) and his
+    // ratings of that kind (attribute changes, Task 1).
+    const shotKind = shotTypeFor(state, s, me.shoots, dNet, pressure);
+    const shootSkill = shootingOf(a, shotKind);
     const q = shotQuality(rx, ly);
     if (q > 0) {
       const open = clamp(Math.abs(goalieShade(state, side)) / B.openNetShade, 0, 1);
@@ -630,7 +647,7 @@ export function listOptions(state: GameState, me: PlayerDef, defs: Map<string, P
     if (hyp(GOAL - srx, postLy - sly) <= WRAP_SHOT) {
       const gl = state.goalies[side === 'home' ? 'away' : 'home'].pos;
       const gd = hyp(gl.x * dir - GOAL, gl.y * dir - postLy);
-      g = Math.max(g, V.goal * O.wrap.goal * clamp(gd / O.wrap.open, 0.1, 1) * shootSkill);
+      g = Math.max(g, V.goal * O.wrap.goal * clamp(gd / O.wrap.open, 0.1, 1) * wristSkill);
     }
     // A shot scores with chance g (xg). One that does not is worth what follows it (Task 7 review, Important 2; Task 8's
     // outcome model), from the same spot values as every other option (shotAfter). Score effects then scale its value as
@@ -638,7 +655,7 @@ export function listOptions(state: GameState, me: PlayerDef, defs: Map<string, P
     // worth TUNING.value.oneTimerBonus more.
     if (g > 0) {
       const gc = clamp(g, 0, 0.97);
-      const fail = shotAfter(state, s, me, defs, gc, pBlock, traffic, dNet, pressure, here, rushed, rushStick);
+      const fail = shotAfter(state, s, me, defs, gc, pBlock, traffic, dNet, pressure, here, rushed, rushStick, shotKind);
       let v = gc * (1 - here) + fail - (1 - gc) * here;
       v = habit(v, tend.shoot);
       v = v >= 0 ? v * shootScore : v / shootScore;
@@ -722,7 +739,9 @@ export function listOptions(state: GameState, me: PlayerDef, defs: Map<string, P
     let to = threat(mrx, mly) * opn;
     if (qm > 0 && rx > BLUE) {
       const rd = defs.get(m.id);
-      const gm = V.goal * qm * (rd ? B.shootSkill.base + composite(rd.attrs, SHOOTING) * B.shootSkill.perPoint : 1);
+      // His shot off it (attribute changes, Task 1): by his slap ratings when it would be a one-timer pass (actions.ts
+      // isOneTimerPass, as executePass marks it), else by his wrist ratings.
+      const gm = V.goal * qm * (rd ? shootingOf(rd.attrs, isOneTimerPass(state, s, pp.aim) ? 'oneTimer' : 'wrist') : 1);
       to = worthAt(to, gm * B.openNetWeight[0] * lookLeft(space, rd ? rd.attrs.poise : 70), mrx);
       to += gm * O.pass.across * clamp(Math.abs(mly - ly) / O.pass.acrossFull, 0, 1);
     } else to = keepAt(to, mrx);
@@ -774,11 +793,11 @@ export function listOptions(state: GameState, me: PlayerDef, defs: Map<string, P
     // square to him), not the threat of the spot.
     // A carry that ends inside DEKE_FROM of the net ends in a deke, with the goalie to beat at close range: V.deke of it.
     // (Task 8 fix round 2: valued as the shot is, so the shot that ends it keeps what a saved shot keeps, not nothing.)
-    const gEnd = V.goal * shotQuality(trx, tly) * shootSkill * B.openNetWeight[0] * (hyp(GOAL - trx, tly) < DEKE_FROM ? V.deke : 1);
+    const gEnd = V.goal * shotQuality(trx, tly) * wristSkill * B.openNetWeight[0] * (hyp(GOAL - trx, tly) < DEKE_FROM ? V.deke : 1);
     let to: number;
     // (Task 8b: what the shot at its end keeps is a share of the possession he has now, `here`, as for the shot option;
     // the worth of the spot at its end counted that shot a second time.)
-    if (mode === 'break') to = gEnd + (1 - gEnd) * endKeep(a.shootingAccuracy, hyp(GOAL - trx, tly)) * here;
+    if (mode === 'break') to = gEnd + (1 - gEnd) * endKeep(accuracyFor(a, 'wrist'), hyp(GOAL - trx, tly)) * here;
     else { const sp = spaceAt(state, side, tw); to = worthAt(threat(trx, tly) * openAt(sp), gEnd * lookLeft(sp, a.poise), trx); }
     let v = valueOf(chance, to);
     v = habit(v, tend.carry);
@@ -828,7 +847,7 @@ export function listOptions(state: GameState, me: PlayerDef, defs: Map<string, P
     const keepWrap = keepTo(tw.x, tw.y, carryCap, null, H.carry), lookWrap = look;
     // (Task 10 review fix round 1: no pressure term: wrap.pressure refitted to nothing with keepThrough in place.)
     const chance = clamp((O.wrap.base - (w < O.wrap.laneFrom ? (O.wrap.laneFrom - w) * O.wrap.laneCost : 0)) * keepWrap, 0.03, 0.97);
-    const wrapG = V.goal * O.wrap.goal * clamp(gd / O.wrap.open, 0.1, 1) * shootSkill;
+    const wrapG = V.goal * O.wrap.goal * clamp(gd / O.wrap.open, 0.1, 1) * wristSkill;
     // A wrap ends in a shot: it scores, or keeps what a shot that does not score keeps of the possession (Task 8b).
     const v = habit(valueOf(chance, wrapG + (1 - wrapG) * (1 - SHOT_GIVES_UP) * here), tend.carry) - moveOn;
     out.push({ kind: 'carry', lane: 'wrap', to: { x: tw.x + 0, y: tw.y + 0 }, value: v, chance, keep: keepWrap, look: lookWrap });
@@ -1069,23 +1088,24 @@ const POSES_ALL: readonly SavePose[] = ['glove', 'blocker', 'pad', 'butterfly'];
  * follow it of its chance times its value. Each outcome keeps a measured share of the possession's continuation (`here`,
  * the same spot value every option uses) and gives the other side a measured share of rushes the other way, worth their
  * threat from centre ice times turnoverCost (TUNING.value.after, measured in play: what follows a carry in the zone is the
- * baseline). The outcomes: blocked (`laneBlock`, or by the stick of the checker rushing him); wide (TUNING.shot.wild's chance for him here; a miss or a post); saved,
+ * baseline). The shot is of `kind` (attribute changes, Task 1): its accuracy and its type's speed (actions.ts typeSpeedOf) are
+ * that kind's. The outcomes: blocked (`laneBlock`, or by the stick of the checker rushing him); wide (TUNING.shot.wild's chance for him here; a miss or a post); saved,
  * split as rebounds.ts saveOutcomeChances does for this goalie (averaged over his poses; screened with a teammate in
  * front): held, steered, or a rebound, whose share is scaled by who is nearer the rebound spot now (0.5 + REBOUND_EDGE
  * per metre, within [0.1, 0.9], against an even 0.5).
  */
-function shotAfter(state: GameState, s: SkaterState, me: PlayerDef, defs: Map<string, PlayerDef>, gc: number, laneBlock: number, traffic: boolean, dNet: number, pressure: number, here: number, rushed: number, rushStick: number): number {
+function shotAfter(state: GameState, s: SkaterState, me: PlayerDef, defs: Map<string, PlayerDef>, gc: number, laneBlock: number, traffic: boolean, dNet: number, pressure: number, here: number, rushed: number, rushStick: number, kind: ShotType): number {
   const side = s.side, opp: Side = side === 'home' ? 'away' : 'home';
   const a = me.attrs, W = TUNING.shot.wild, AF = V.after;
   // A rushed shot (Task 8b): the checker's stick blocks RU.stick.block of the shots it gets on and deflects the rest wide;
   // what gets by him is wilder (RU.wild) and slower (RU.speed).
   const pBlock = rushStick * RU.stick.block + (1 - rushStick) * laneBlock;
   const wide = rushStick * (1 - RU.stick.block)
-    + (1 - rushStick) * (1 - laneBlock) * clamp(W.base + (100 - a.shootingAccuracy) * W.perPoint + pressure * W.pressure + dNet * W.perMetre + rushed * RU.wild, 0.03, 0.97);
+    + (1 - rushStick) * (1 - laneBlock) * clamp(W.base + (100 - accuracyFor(a, kind)) * W.perPoint + pressure * W.pressure + dNet * W.perMetre + rushed * RU.wild, 0.03, 0.97);
   const saved = Math.max(0, 1 - gc - pBlock - wide);
   const gd = defs.get(state.goalies[opp].id);
   const rc = gd?.goalie?.reboundControl ?? 70;
-  const speed = (TUNING.shot.speed.base + TUNING.shot.speed.perPoint * a.shootingPower) * (1 - RU.speed * rushed);
+  const speed = typeSpeedOf(a, kind) * (1 - RU.speed * rushed);
   let held = 0, steered = 0, rebound = 0;
   for (const pose of POSES_ALL) {
     const c = saveOutcomeChances({ pose, speed, screened: traffic, tipped: false, reboundControl: rc });

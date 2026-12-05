@@ -24,10 +24,10 @@ import { at, def, defs, duel, duelStep, g, place, rate, runBattle, skater, slotS
 
 describe('badges are earned (Task 12)', () => {
   it('by being clearly good at one thing: each at its threshold, not a point under', () => {
-    expect(earnedBadges(def({ shootingPower: 88 }))).toEqual(['Heavy Slapshot']); expect(earnedBadges(def({ shootingPower: 87 }))).toEqual([]);
-    expect(earnedBadges(def({ shootingAccuracy: 85, tendencies: { ...def().tendencies, shoot: 0.6 } }))).toEqual(['One-Timer']);
-    expect(earnedBadges(def({ shootingAccuracy: 85, tendencies: { ...def().tendencies, shoot: 0.59 } }))).toEqual([]);
-    expect(earnedBadges(def({ shootingAccuracy: 88, poise: 75 }))).toEqual(['Quick Release']);
+    expect(earnedBadges(def({ slapPower: 88 }))).toEqual(['Heavy Slapshot']); expect(earnedBadges(def({ slapPower: 87 }))).toEqual([]);
+    expect(earnedBadges(def({ slapAccuracy: 85, tendencies: { ...def().tendencies, shoot: 0.6 } }))).toEqual(['One-Timer']);
+    expect(earnedBadges(def({ slapAccuracy: 85, tendencies: { ...def().tendencies, shoot: 0.59 } }))).toEqual([]);
+    expect(earnedBadges(def({ wristAccuracy: 88, poise: 75 }))).toEqual(['Quick Release']);
     expect(earnedBadges(def({ puckHandling: 75, tendencies: { ...def().tendencies, netFront: 0.7 } }))).toEqual(['Net-Front Finisher']);
     expect(earnedBadges(def({ speed: 90 }))).toEqual(['Burner']); expect(earnedBadges(def({ agility: 90 }))).toEqual(['Elusive']);
     expect(earnedBadges(def({ stamina: 90 }))).toEqual(['Tireless']); expect(earnedBadges(def({ vision: 90 }))).toEqual(["Playmaker's Vision"]);
@@ -48,7 +48,7 @@ describe('badges are earned (Task 12)', () => {
     expect(earnedBadges(def({ position: 'C', goalie: g(99) }))).toEqual([]);
   });
   it('at most four, strongest first', () => {
-    const star = def({ position: 'C', shootingPower: 89, speed: 99, agility: 95, vision: 91, puckHandling: 97, faceoffs: 93 });
+    const star = def({ position: 'C', slapPower: 89, speed: 99, agility: 95, vision: 91, puckHandling: 97, faceoffs: 93 });
     expect(earnedBadges(star)).toEqual(['Burner', 'Stickhandler', 'Elusive', 'Faceoff Specialist']);
   });
   it('hasBadge reads the list (none when absent)', () => {

@@ -10,6 +10,8 @@ const cases: [string, Breaker, SetupProblem, RegExp][] = [
   ['duplicate id', (s) => { s.home.players[1]!.id = s.home.players[0]!.id; }, 'duplicate-id', /duplicate/i],
   ['line names a missing player', (s) => { s.home.lines.forwards[0]![0] = 'nobody'; }, 'bad-lines', /nobody/],
   ['attribute out of range', (s) => { s.away.players[3]!.attrs.speed = 140; }, 'bad-attribute', /speed/],
+  // Attribute changes, Task 1: an old setup with the single shooting rating names the first rating it lacks.
+  ['an old setup with shootingAccuracy and no wristAccuracy', (s) => { const a = s.home.players[0]!.attrs as unknown as Record<string, number>; a.shootingAccuracy = 80; delete a.wristAccuracy; }, 'bad-attribute', /wristAccuracy/],
   ['a shooting hand that is not L or R', (s) => { (s.home.players[0]! as { shoots: string }).shoots = 'l'; }, 'bad-player', /shoots/],
   ['a missing shooting hand', (s) => { delete (s.home.players[0]! as { shoots?: string }).shoots; }, 'bad-player', /shoots/],
   ['a catching hand that is not L or R', (s) => { (s.home.players.find((p) => p.position === 'G')! as { catches?: string }).catches = 'X'; }, 'bad-player', /catches/],

@@ -32,7 +32,7 @@ describe('roster-gen', () => {
     const ps = Array.from({ length: 40 }, (_, i) => generateTeam(i, 'T', 'T').players).flat();
     const mean = (type: string, k: keyof SkaterAttrs) =>
       avg(ps.filter((p) => p.type === type).map((p) => p.attrs[k]));
-    expect(mean('Sniper', 'shootingAccuracy')).toBeGreaterThan(mean('Grinder', 'shootingAccuracy') + 10);
+    expect(mean('Sniper', 'wristAccuracy')).toBeGreaterThan(mean('Grinder', 'wristAccuracy') + 10);
     expect(mean('Power Forward', 'strength')).toBeGreaterThan(mean('Speedster', 'strength') + 10);
     expect(avg(ps.filter((p) => p.type === 'Power Forward').map((p) => p.weightKg))).toBeGreaterThan(
       avg(ps.filter((p) => p.type === 'Speedster').map((p) => p.weightKg)) + 8,

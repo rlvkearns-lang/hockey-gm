@@ -114,7 +114,7 @@ const mean = (xs: readonly number[]): number => (xs.length === 0 ? 0 : xs.reduce
  * The tactics that suit a roster, from its players' habits and attributes alone (no random draw: the roster does not
  * change). Forwards are the top nine (the first three lines), defencemen all of `lines.defence` (TUNING.tactics.natural):
  * - zoneEntry: the forwards' mean carry - dump habit over 0.15 'carry', under -0.05 'dump', else 'mixed';
- * - offence: 'pointShots' when the defencemen's mean shootingPower is 74 or more and their mean shoot habit 0.35 or more,
+ * - offence: 'pointShots' when the defencemen's mean slapPower is 74 or more and their mean shoot habit 0.35 or more,
  *   'rush' when the forwards' mean speed is 73 or more and their mean joinRush habit 0.55 or more, else 'cycle';
  * - forecheck: the forwards' mean forecheck habit over 0.62 'aggressive', under 0.48 'passive', else 'balanced';
  * - defence: 'pressure' when the defencemen's mean bodyChecking is 72 or more, else 'collapse';
@@ -133,7 +133,7 @@ export function naturalTactics(players: readonly PlayerDef[], lines: Lines): Pic
   const join = dm((p) => p.tendencies.joinRush);
   return {
     zoneEntry: lean > N.entry.carry ? 'carry' : lean < N.entry.dump ? 'dump' : 'mixed',
-    offence: dm((p) => p.attrs.shootingPower) >= N.pointShots.shootingPower && dm((p) => p.tendencies.shoot) >= N.pointShots.shoot ? 'pointShots'
+    offence: dm((p) => p.attrs.slapPower) >= N.pointShots.slapPower && dm((p) => p.tendencies.shoot) >= N.pointShots.shoot ? 'pointShots'
       : fm((p) => p.attrs.speed) >= N.rush.speed && fm((p) => p.tendencies.joinRush) >= N.rush.joinRush ? 'rush' : 'cycle',
     forecheck: fc > N.forecheck.aggressive ? 'aggressive' : fc < N.forecheck.passive ? 'passive' : 'balanced',
     defence: dm((p) => p.attrs.bodyChecking) >= N.pressure.bodyChecking ? 'pressure' : 'collapse',

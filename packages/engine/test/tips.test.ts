@@ -48,7 +48,7 @@ function tipShare(d: PlayerDef, n: number): number {
   for (let i = 0; i < n; i++) if (pointShot(i + 1, d).tipped) k++;
   return k / n;
 }
-const handy = def({ puckHandling: 95, shootingAccuracy: 95, iq: 95 });
+const handy = def({ puckHandling: 95, wristAccuracy: 95, iq: 95 });
 /** Tipped point shots among `n` with a skilled tipper. */
 const tippedShots = (n: number): PointShot[] => Array.from({ length: n }, (_, i) => pointShot(20_000 + i, handy)).filter((s) => s.tipped);
 /** The same point shots with nobody in front. */
@@ -58,9 +58,9 @@ describe('tips (Task 8)', () => {
   it('a net-front man with his stick in the lane tips 5% to 40% of point shots; hand-eye helps', () => {
     const avg = tipShare(def({}), 2000);
     expect(avg).toBeGreaterThan(0.05); expect(avg).toBeLessThan(0.40);
-    expect(tipShare(handy, 2000)).toBeGreaterThan(tipShare(def({ puckHandling: 40, shootingAccuracy: 40, iq: 40 }), 2000) * 1.5);
-    expect(tipChance(def({ puckHandling: 100, shootingAccuracy: 100, iq: 100 }))).toBeLessThanOrEqual(0.97);
-    expect(tipChance(def({ puckHandling: 1, shootingAccuracy: 1, iq: 1 }))).toBeGreaterThanOrEqual(0.03);
+    expect(tipShare(handy, 2000)).toBeGreaterThan(tipShare(def({ puckHandling: 40, wristAccuracy: 40, iq: 40 }), 2000) * 1.5);
+    expect(tipChance(def({ puckHandling: 100, wristAccuracy: 100, iq: 100 }))).toBeLessThanOrEqual(0.97);
+    expect(tipChance(def({ puckHandling: 1, wristAccuracy: 1, iq: 1 }))).toBeGreaterThanOrEqual(0.03);
   }, 120_000);
   it('a tip changes the path late, is harder to save, and can miss the net', () => {
     const t = tippedShots(3000), plain = untippedShots(3000);

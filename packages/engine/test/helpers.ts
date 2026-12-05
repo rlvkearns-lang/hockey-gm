@@ -262,11 +262,11 @@ export const onIce = (state: GameState, side: Side): SkaterState[] => state.skat
 
 /** A shoot-first winger: Sniper tendencies and shooting attributes. */
 export const sniper: PlayerDef = def({
-  type: 'Sniper', tendencies: PLAYER_TYPES.Sniper!.tendencies, shootingAccuracy: 90, shootingPower: 85, passing: 62, vision: 60,
+  type: 'Sniper', tendencies: PLAYER_TYPES.Sniper!.tendencies, wristAccuracy: 90, wristPower: 85, slapAccuracy: 85, slapPower: 85, passing: 62, vision: 60,
 });
 /** A pass-first centre: Playmaker tendencies and passing attributes. */
 export const playmaker: PlayerDef = def({
-  type: 'Playmaker', tendencies: PLAYER_TYPES.Playmaker!.tendencies, shootingAccuracy: 62, shootingPower: 60, passing: 90, vision: 90,
+  type: 'Playmaker', tendencies: PLAYER_TYPES.Playmaker!.tendencies, wristAccuracy: 62, wristPower: 60, slapAccuracy: 62, slapPower: 60, passing: 90, vision: 90,
 });
 
 /**

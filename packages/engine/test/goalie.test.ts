@@ -46,7 +46,7 @@ describe('the slow-shot term (Task 13b)', () => {
 describe('shots', () => {
   it('a few shots miss the net outright, more for a poor shooter; neither always nor never', () => {
     const wide = (d: PlayerDef) => shareOf(shotsFrom(d, 15, 0, 1500), (s) => Math.abs(s.y) > RINK.netHalfWidth + 0.1);
-    const good = wide(def({ shootingAccuracy: 92 })), poor = wide(def({ shootingAccuracy: 40 }));
+    const good = wide(def({ slapAccuracy: 92 })), poor = wide(def({ slapAccuracy: 40 }));
     expect(poor).toBeGreaterThan(good + 0.05); expect(good).toBeGreaterThan(0.03); expect(poor).toBeLessThan(0.6);
   });
   it('a shot from right beside the net is not launched skyward', () => {
