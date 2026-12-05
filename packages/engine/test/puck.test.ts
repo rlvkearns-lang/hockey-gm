@@ -50,6 +50,34 @@ describe('puck', () => {
     expect(total).toBeGreaterThan(0);
   });
 
+  // Contact and flow, Task 13 fix round (defect A): a net has netting on top. A puck coming down onto it lands on it, as on
+  // the other net surfaces; it never comes to be inside the frame from above, and one that stays on top is out of play.
+  const insideFrame = (k: { pos: { x: number; y: number }; z: number }): boolean =>
+    Math.abs(k.pos.x) > 27.13 && Math.abs(k.pos.x) < 27.13 + 1.0 && Math.abs(k.pos.y) < 0.915 && k.z < 1.22;
+  const neverInside = (k: Parameters<typeof stepPuck>[0], seconds: number): string[] => {
+    const evs: string[] = [];
+    for (let i = 0; i < Math.round(seconds / DT); i++) {
+      for (const e of stepPuck(k, DT)) evs.push(e.kind === 'outOfPlay' ? `outOfPlay:${e.where}` : e.kind);
+      expect(insideFrame(k), `tick ${i}: ${k.pos.x.toFixed(3)}, ${k.pos.y.toFixed(3)} at ${k.z.toFixed(3)} m`).toBe(false);
+      if (evs.some((e) => e.startsWith('outOfPlay'))) break;
+    }
+    return evs;
+  };
+  it('a puck dropping onto the top of the net lands on the netting; left lying there, it is out of play', () => {
+    expect(neverInside(puckAt(27.6, 0, 0, 0, 2, 0), 3)).toContain('outOfPlay:netting');
+    expect(neverInside(puckAt(-27.7, 0.3, 0, 0, 1.6, -1), 3)).toContain('outOfPlay:netting');
+  });
+  it('a puck coming back over the net from behind, low, never drops into the frame (calibration game 30, tick 14372)', () => {
+    const k = puckAt(-28.911, -0.762, 7.17, 3.82, 1.325, 0.21);
+    neverInside(k, 2);
+  });
+  it('a puck crossing the top of the net slides off it and falls outside the frame', () => {
+    const k = puckAt(27.2, 0.2, 4, 0, 1.3, -0.5);
+    const evs = neverInside(k, 2);
+    expect(evs).not.toContain('outOfPlay:netting');
+    expect(k.pos.x).toBeGreaterThan(27.13 + 1.0);
+  });
+
   // Task 13: the puck out of play, by its height where it meets the boards (boards 1.07 m; glass 1.52 m above them on
   // the sides, 2.44 m behind the goal lines with netting above; nothing above the boards in front of the benches).
   it('a lifted puck meeting the side boards above the glass is out of play; below the top of the glass it comes back', () => {

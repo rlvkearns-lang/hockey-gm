@@ -58,6 +58,14 @@ function puckBoards(puck: Puck): boolean {
 const NET_RESTITUTION = 0.3;
 const POST_RESTITUTION = 0.6;
 const POST_RADIUS = 0.03;
+/** On the netting on top of a net: a bounce slower than TOP_SETTLE (m/s) settles it there; it slides off at TOP_SLIDE (m/s) or more. */
+const TOP_SETTLE = 0.5;
+const TOP_SLIDE = 1;
+/** Whether `p` is over the top of a net frame (between the goal line and the back bar, inside the posts). */
+function onNetTop(p: Vec2): boolean {
+  const ax = Math.abs(p.x);
+  return ax > RINK.goalLineX && ax < RINK.goalLineX + RINK.netDepth && Math.abs(p.y) < RINK.netHalfWidth;
+}
 /** A post contact is a `post` (it rings) when the puck's speed into the post is at least this share of its speed. */
 const POST_RING = 0.25;
 /** Maximum travel per sub-step; below the puck+post contact distance so nothing tunnels. */
@@ -115,6 +123,24 @@ export function stepPuck(puck: Puck, dt: number): PuckEvent[] {
     }
     puck.pos.x += puck.vel.x * h;
     puck.pos.y += puck.vel.y * h;
+
+    // The netting on top of a net (Task 13 fix round, defect A): a puck coming down onto it lands on it, as on the
+    // other net surfaces (NET_RESTITUTION); it never comes to be inside the frame from above. Once it no longer bounces
+    // it lies on the netting: with speed along it (TOP_SLIDE m/s or more) it slides off; slower, it stays there and is
+    // out of play (the rules stop play for a puck on top of the net).
+    if (pz >= RINK.netHeight && puck.z < RINK.netHeight && onNetTop(puck.pos)) {
+      puck.z = RINK.netHeight;
+      puck.vz = puck.vz < 0 ? -puck.vz * NET_RESTITUTION : puck.vz;
+      if (puck.vz < TOP_SETTLE) {
+        puck.vz = 0;
+        if (hypot2(puck.vel.x, puck.vel.y) < TOP_SLIDE) {
+          puck.vel.x = 0;
+          puck.vel.y = 0;
+          events.push({ kind: 'outOfPlay', where: 'netting' });
+          return events;
+        }
+      }
+    }
 
     // Nets: posts and netting only stop a puck below the crossbar.
     if (puck.z < RINK.netHeight) {
