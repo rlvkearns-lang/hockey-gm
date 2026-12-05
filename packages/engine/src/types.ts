@@ -636,6 +636,10 @@ export type BenchState = {
    * substitute for a man in the box); null for the plain lines.
    */
   deployed: OnIceEntry[] | null;
+  /** The tick each of the side's skaters last came off the ice (bench.ts comeOff): a man just off is not sent straight back on. */
+  offTick: Record<string, number>;
+  /** The tick each of the side's skaters last stepped on (bench.ts stepOn): a man just on is not sent straight off. */
+  onTick: Record<string, number>;
 };
 
 /** A team's situation, as team play sees it (team-play.ts). */

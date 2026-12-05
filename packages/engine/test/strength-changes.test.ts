@@ -19,31 +19,66 @@ const DT = 1 / 30;
 const liveSeconds = (s: GameState): number => (s.period - 1) * 1200 + (1200 - s.clock);
 const runClock = (s: GameState, seconds: number): void => { s.clock -= seconds; };
 const onIceOf = (s: GameState, side: Side): string[] => s.skaters.filter((k) => k.onIce && k.side === side).map((k) => k.id);
+const changing = (s: GameState, side: Side): boolean => {
+  const b = s.bench[side];
+  return b.forwards.changing || b.defence.changing || b.special.changing;
+};
 
 /**
- * The longest a side may play live with fewer men on the ice than strengthOf gives it (s): a change sends its men off
- * first and the men coming on step on as each one is off, so a side is a man short only while the next man waits for a
- * clear door. Forced-penalty games of seeds 1-6 (two periods each) showed at most 2.7 s; before the fix it was 15 s.
+ * The longest a side may play live with fewer men on the ice than strengthOf gives it (s). A change sends its men off
+ * first and each man coming on steps on when one is off, but only through a clear door (bench.ts doorClear: nobody on
+ * the ice within DOOR_CLEAR of it), so a side is a man short while play crowds its bench door. That is the 5-on-5
+ * change as before the penalties round (the goldens pin it): with no penalty at all it already leaves a side short for
+ * 3.5 s (seed 12) and a plain 5-on-5 change in a forced-penalty game for 4.5 s (seed 6, every third faceoff, on the
+ * unchanged path). 6 s covers that with room; the bugs this file pins were 9 to 15 s and more.
  */
-const SHORT_BOUND = 4;
+const SHORT_BOUND = 6;
+/** A man the bench takes off is not sent back on within this long (s, game time on the tick count) unless he was in the box. */
+const QUICK_SWAP = 3;
+/**
+ * The longest a change (any of a side's changing flags) may run (s, game time on the tick count, stoppages included):
+ * with no penalty a change runs up to 19 s (a carrier who cannot let go of the puck; a man at the far end skating to the
+ * door; a change over a stoppage), 22 s in forced-penalty games. 30 s: a change that never ends (a stuck slot) fails.
+ */
+const CHANGE_BOUND = 30;
 
-/** Per-tick checks: no man in the box on the ice, no side over its count, no side under it for longer than SHORT_BOUND live. */
+/**
+ * Per-tick checks: no man in the box on the ice, no side over its count, no side under it for longer than SHORT_BOUND
+ * live, no man off and back on within QUICK_SWAP (bar a man out of the box), no change running longer than CHANGE_BOUND.
+ */
 class Watch {
   short: Record<Side, number> = { home: 0, away: 0 };
+  changingFor: Record<Side, number> = { home: 0, away: 0 };
   maxShort = 0;
+  maxChange = 0;
   ticks = 0;
+  private on = new Map<string, boolean>();
+  private offAt = new Map<string, number>();
   check(s: GameState): void {
     this.ticks++;
+    for (const k of s.skaters) {
+      const was = this.on.get(k.id);
+      if (was === true && !k.onIce) { if (inBox(s, k.id)) this.offAt.delete(k.id); else this.offAt.set(k.id, s.tick); }
+      if (was === false && k.onIce) {
+        const t = this.offAt.get(k.id);
+        if (t !== undefined && s.tick - t < QUICK_SWAP / DT) expect.fail(`${k.id} back on ${((s.tick - t) * DT).toFixed(2)} s after coming off at ${s.period} ${s.clock.toFixed(2)}`);
+      }
+      this.on.set(k.id, k.onIce);
+    }
     for (const side of SIDES) {
+      const b = s.bench[side];
+      this.changingFor[side] = b.forwards.changing || b.defence.changing || b.special.changing ? this.changingFor[side] + DT : 0;
+      this.maxChange = Math.max(this.maxChange, this.changingFor[side]);
+      if (this.changingFor[side] > CHANGE_BOUND) expect.fail(`${side} changing too long at ${s.period} ${s.clock.toFixed(2)}`);
       const on = s.skaters.filter((k) => k.onIce && k.side === side);
       const n = skatersOf(s, side);
-      for (const k of on) expect(inBox(s, k.id), `${k.id} on the ice from the box`).toBe(false);
-      expect(on.length, `${side} over its count at ${s.period} ${s.clock.toFixed(2)}`).toBeLessThanOrEqual(n);
-      expect(s.onIce[side].length).toBe(on.length);
+      for (const k of on) if (inBox(s, k.id)) expect.fail(`${k.id} on the ice from the box`);
+      if (on.length > n) expect.fail(`${side} over its count at ${s.period} ${s.clock.toFixed(2)}: ${on.length} of ${n}`);
+      if (s.onIce[side].length !== on.length) expect.fail(`${side}: state.onIce disagrees with the skaters`);
       if (s.phase === 'live' && on.length < n) this.short[side] += DT;
       else if (s.phase === 'live') this.short[side] = 0;
       this.maxShort = Math.max(this.maxShort, this.short[side]);
-      expect(this.short[side], `${side} a man short at ${s.period} ${s.clock.toFixed(2)}`).toBeLessThanOrEqual(SHORT_BOUND);
+      if (this.short[side] > SHORT_BOUND) expect.fail(`${side} a man short for ${this.short[side].toFixed(2)} s at ${s.period} ${s.clock.toFixed(2)}`);
     }
   }
 }
@@ -59,11 +94,11 @@ function stepUntil(g: Game, w: Watch, until: (s: GameState) => boolean, limit: n
 }
 
 /**
- * A game of `seed` with a penalty forced at every third faceoff (home and away in turn, a 4-minute one at every
+ * A game of `seed` with a penalty forced at every `every`-th faceoff (default the third) (home and away in turn, a 4-minute one at every
  * seventh; never a fourth man in a side's box), checked every tick, until `stop`. With `wanted`, wantedOnIce is
  * checked to have each side's count every tick too.
  */
-function forcedGame(seed: number, stop: (s: GameState) => boolean, wanted = false): { g: Game; w: Watch; pens: number; released: number } {
+function forcedGame(seed: number, stop: (s: GameState) => boolean, wanted = false, every = 3): { g: Game; w: Watch; pens: number; released: number } {
   const setup = gameSetup(seed);
   const g = createGame(setup);
   const s = g.state;
@@ -73,32 +108,96 @@ function forcedGame(seed: number, stop: (s: GameState) => boolean, wanted = fals
     const before = s.box.home.length + s.box.away.length;
     g.step();
     if (s.box.home.length + s.box.away.length < before) released++;
-    if (s.phase === 'faceoffSetup' && prev !== 'faceoffSetup' && ++fo % 3 === 0) {
+    if (s.phase === 'faceoffSetup' && prev !== 'faceoffSetup' && ++fo % every === 0) {
       const side: Side = fo % 2 ? 'home' : 'away';
       const on = s.skaters.filter((k) => k.onIce && k.side === side);
       if (on.length > 0 && s.box[side].length < 3) { sendToBox(s, side, on[fo % on.length]!.id, 'tripping', fo % 7 === 0 ? 4 : 2); pens++; }
     }
     prev = s.phase;
     w.check(s);
-    if (wanted) for (const side of SIDES) expect(wantedOnIce(s, setup, side).length).toBe(skatersOf(s, side));
+    if (wanted) for (const side of SIDES) if (wantedOnIce(s, setup, side).length !== skatersOf(s, side)) expect.fail(`${side}: wantedOnIce has the wrong count`);
   }
   return { g, w, pens, released };
 }
 
 describe('strength while men change', () => {
-  it('a man released while a change towards the old, smaller deployment is under way stays on: his side has its 5', () => {
-    // The review's case (seed 3, a penalty forced at every third faceoff): at 950.33 of the first period HBR-17's time
-    // ends while a home forward change towards the 4-on-4 deployment is under way and home may not start another.
-    const { g, w } = forcedGame(3, (st) => st.period === 1 && st.clock <= 950.4);
+  it('a man released while a change is under way stays on: the forced-penalty game of round 1 (seed 3), every release mid-change', () => {
+    // Round 1's review: a man out of the box while his side's change towards the old, smaller deployment ran was sent
+    // straight off and his side played a man short for 15 s. Every release in this game that lands mid-change is
+    // followed: the man stays on for 3 s at least, his side has its count once the change is done.
+    const setup = gameSetup(3);
+    const g = createGame(setup);
     const s = g.state;
-    expect(inBox(s, 'HBR-17')).toBe(true);
-    expect(s.bench.home.forwards.changing || s.bench.home.special.changing).toBe(true);
-    expect(stepUntil(g, w, (st) => !inBox(st, 'HBR-17'), 30)).toBe(true);
-    expect(skatersOf(s, 'home')).toBe(5);
-    // 20 s of live clock on: home is never short for longer than SHORT_BOUND (it was for 15 s), never over.
-    const until = liveSeconds(s) + 20;
-    stepUntil(g, w, (st) => liveSeconds(st) >= until, 30 * 200);
-    expect(w.maxShort).toBeLessThanOrEqual(SHORT_BOUND);
+    const w = new Watch();
+    let prev = s.phase, fo = 0, mid = 0;
+    while (!g.done && s.period <= 2) {
+      const changingNow = { home: changing(s, 'home'), away: changing(s, 'away') };
+      const boxed = new Set([...s.box.home, ...s.box.away].map((e) => e.skaterId));
+      g.step();
+      w.check(s);
+      for (const id of boxed) {
+        const k = s.skaters.find((x) => x.id === id)!;
+        if (inBox(s, id) || !k.onIce || !changingNow[k.side]) continue;
+        mid++;
+        const until = s.tick + 3 / DT;
+        while (!g.done && s.tick < until) {
+          g.step();
+          w.check(s);
+          if (!k.onIce || k.leaving) expect.fail(`${id} sent off after his release at ${s.period} ${s.clock.toFixed(2)}`);
+        }
+      }
+      if (s.phase === 'faceoffSetup' && prev !== 'faceoffSetup' && ++fo % 3 === 0) {
+        const side: Side = fo % 2 ? 'home' : 'away';
+        const on = s.skaters.filter((k) => k.onIce && k.side === side);
+        if (on.length > 0 && s.box[side].length < 3) sendToBox(s, side, on[fo % on.length]!.id, 'tripping', fo % 7 === 0 ? 4 : 2);
+      }
+      prev = s.phase;
+    }
+    expect(mid).toBeGreaterThan(0);
+  }, 2 * GAME_TIMEOUT);
+
+  it('A: the kill ends while its unit is changing in its own zone: the man out of the box stays on and the side has 5', () => {
+    // The re-review's case (pkend2, seed 3): home killing from the opening faceoff; when its kill unit is changing with
+    // the puck carried by away in home's zone, the penalty ends. The four-man kill list could not take a fifth man and
+    // he was sent straight off: home played 4 for 9.5 s.
+    const setup = gameSetup(3);
+    const g = createGame(setup);
+    const s = g.state;
+    const man = onIceOf(s, 'home')[0]!;
+    sendToBox(s, 'home', man, 'tripping', 2);
+    const w = new Watch();
+    const found = stepUntil(g, w, (st) => {
+      const sp = st.bench.home.special;
+      const carrier = st.skaters.find((k) => k.id === st.carrierId);
+      return st.phase === 'live' && sp.kind === 'penaltyKill' && changing(st, 'home') && carrier?.side === 'away' && st.puck.pos.x * st.attackDir.home < -12;
+    }, 30 * 120);
+    expect(found).toBe(true);
+    expect(inBox(s, man)).toBe(true);
+    s.box.home[0]!.endsAt = liveSeconds(s);
+    expect(stepUntil(g, w, (st) => !inBox(st, man), 2)).toBe(true);
+    const him = s.skaters.find((k) => k.id === man)!;
+    expect(him.onIce).toBe(true);
+    expect(s.bench.home.deployed?.length ?? 5).toBe(5);
+    const until = s.tick + 3 / DT;
+    while (s.tick < until) { g.step(); w.check(s); expect(him.leaving || !him.onIce, 'sent straight off').toBe(false); }
+    const live = liveSeconds(s) + 20;
+    stepUntil(g, w, (st) => liveSeconds(st) >= live, 30 * 200);
+  }, GAME_TIMEOUT);
+
+  it('B: penalties at every faceoff, seed 12, to the third period\'s 4-on-3 release during a trio change (79.6): every check, every tick', () => {
+    // The re-review's case: HBR-11 out of the box at 4-on-3 while the trio change ran was sent off, the trio's centre
+    // flipped between two men every tick and home played 2 against 3 for 8.5 s.
+    const { w, pens } = forcedGame(12, (st) => st.period === 3 && st.clock < 79, false, 1);
+    expect(pens).toBeGreaterThan(40);
+    console.log(`B seed 12: longest a man short ${w.maxShort.toFixed(2)} s, longest change ${w.maxChange.toFixed(1)} s`);
+  }, 2 * GAME_TIMEOUT);
+
+  it('C: penalties at every faceoff, seed 11, first period: a defence change never waits on its own slot labels', () => {
+    // The re-review's case: from 11.07 home's pair change waited for ever (HBR-14 on at LD, the list wanting him at RD,
+    // HBR-13 waiting for LD), home played 3 against 4 for 11 s.
+    const { w, pens } = forcedGame(11, (st) => st.period > 1, false, 1);
+    expect(pens).toBeGreaterThanOrEqual(10);
+    console.log(`C seed 11: longest a man short ${w.maxShort.toFixed(2)} s, longest change ${w.maxChange.toFixed(1)} s`);
   }, GAME_TIMEOUT);
 
   for (const boxed of SIDES) {

@@ -364,6 +364,8 @@ function fillMissing(state: GameState): void {
     const b = state.bench[side] as Partial<GameState['bench']['home']>;
     b.special ??= initialSpecial();
     b.deployed ??= null;
+    b.offTick ??= {};
+    b.onTick ??= {};
   }
 }
 

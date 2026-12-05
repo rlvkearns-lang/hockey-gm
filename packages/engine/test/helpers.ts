@@ -237,8 +237,8 @@ export function stateWith(o: { carrier: Side | null; puckX: number; puckY?: numb
     noChange: null, delayedOffside: null, icingWatch: null, hardClear: null, lastPlayedAt: null, lastRelease: null, contestCooldowns: [],
     tiedUpUntil: [], reboundEdge: null, turnoverWatch: null, lastSave: null, staggered: [], engagements: [],
     bench: {
-      home: { forwards: { cur: 0, changing: false, shiftStart: 0, toi: [0, 0, 0, 0] }, defence: { cur: 0, changing: false, shiftStart: 0, toi: [0, 0, 0] }, special: initialSpecial(), deployed: null },
-      away: { forwards: { cur: 0, changing: false, shiftStart: 0, toi: [0, 0, 0, 0] }, defence: { cur: 0, changing: false, shiftStart: 0, toi: [0, 0, 0] }, special: initialSpecial(), deployed: null },
+      home: { forwards: { cur: 0, changing: false, shiftStart: 0, toi: [0, 0, 0, 0] }, defence: { cur: 0, changing: false, shiftStart: 0, toi: [0, 0, 0] }, special: initialSpecial(), deployed: null, offTick: {}, onTick: {} },
+      away: { forwards: { cur: 0, changing: false, shiftStart: 0, toi: [0, 0, 0, 0] }, defence: { cur: 0, changing: false, shiftStart: 0, toi: [0, 0, 0] }, special: initialSpecial(), deployed: null, offTick: {}, onTick: {} },
     },
     box: { home: [], away: [] },
     plans: initialPlans(skaters.length), carrierPlan: null, oneTimerTaken: null, teamPhase: initialTeamPhase(),

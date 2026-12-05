@@ -1,5 +1,5 @@
 import { hasBadge } from './badges';
-import { PERIOD_SECONDS as PERIOD_SECONDS_ } from './constants';
+import { DT, PERIOD_SECONDS as PERIOD_SECONDS_ } from './constants';
 import { gameEvent as gameEvent_ } from './events';
 import { faceoffPosition as faceoffPosition_ } from './faceoff';
 import { zoneOf as zoneOf_ } from './rink';
@@ -96,7 +96,7 @@ export const initialSpecial = (): SpecialBench => ({ kind: 'lines', cur: 0, chan
 export function initialBench(setup: GameSetup): Record<Side, BenchState> {
   const unit = (n: number): BenchUnit => ({ cur: 0, changing: false, shiftStart: 0, toi: new Array<number>(n).fill(0) });
   const of = (side: Side): BenchState => ({
-    forwards: unit(setup[side].lines.forwards.length), defence: unit(setup[side].lines.defence.length), special: initialSpecial(), deployed: null,
+    forwards: unit(setup[side].lines.forwards.length), defence: unit(setup[side].lines.defence.length), special: initialSpecial(), deployed: null, offTick: {}, onTick: {},
   });
   return { home: of('home'), away: of('away') };
 }
@@ -328,6 +328,7 @@ function comeOff(state: GameState, off: SkaterState, door: Vec2): void {
   off.contestId = null;
   const ids = state.onIce[off.side];
   ids.splice(ids.indexOf(off.id), 1);
+  state.bench[off.side].offTick[off.id] = state.tick;
 }
 
 /** `on` steps on at the door into `slot` (heading for his faceoff spot if play is stopped). */
@@ -346,6 +347,7 @@ function stepOn(state: GameState, on: SkaterState, slot: Position, door: Vec2, n
   // He steps on set and square, no knock, a full grip; his wind is what the bench gave back.
   onHisFeet(on, state.bodies[indexOf(state, on.id)]!);
   state.onIce[on.side].push(on.id);
+  state.bench[on.side].onTick[on.id] = state.tick;
   // His plan starts afresh: a job from team play at once if play is live, else his place in the line-up.
   holdJob(state, indexOf(state, on.id), state.phase === 'live' ? 'change' : 'lineUp', 'steppedOn');
 }
@@ -436,25 +438,79 @@ function substitute(state: GameState, setup: GameSetup, side: Side, id: string, 
 
 /** substitute's choice among the men of `unit` (forwards or defencemen). */
 function substituteOf(state: GameState, setup: GameSetup, side: Side, unit: Unit, taken: Set<string>): string | null {
+  return pickOf(state, setup, side, unit, taken, 'bench') ?? pickOf(state, setup, side, unit, taken, 'ice') ?? pickOf(state, setup, side, unit, taken, 'justOff');
+}
+
+/** A man who came off the ice less than this long ago (s) is not sent back on by a new choice of men while another will do. */
+const REST_SECONDS = 3;
+const REST_TICKS = Math.round(REST_SECONDS / DT);
+/** `id` is off the ice and came off less than REST_SECONDS ago. */
+function justOff(state: GameState, side: Side, id: string): boolean {
+  const t = state.bench[side].offTick[id];
+  return t !== undefined && state.tick - t < REST_TICKS && !skaterById(state, id).onIce;
+}
+
+/** substituteOf's choice among one pool: men on the bench who have rested, men on the ice, or men just off. */
+function pickOf(state: GameState, setup: GameSetup, side: Side, unit: Unit, taken: Set<string>, pool: 'bench' | 'ice' | 'justOff'): string | null {
   const groups: readonly (readonly string[])[] = setup[side].lines[unit];
   const shares = iceShares(unit, groups.length);
   const toi = (x: string): number => state.skaters[indexOf(state, x)]!.toiTicks;
   let total = 0;
   for (const line of groups) for (const x of line) total += toi(x);
   total /= groups[0]!.length;
-  // A man on the bench first: one on the ice now has just played (he would stay on through the change).
-  for (const bench of [true, false]) {
-    let best: string | null = null, owed = -Infinity;
-    for (let i = 0; i < groups.length; i++) {
-      for (const x of groups[i]!) {
-        if (taken.has(x) || inBox(state, x) || state.skaters[indexOf(state, x)]!.onIce === bench) continue;
-        const o = shares[i]! * total - toi(x);
-        if (o > owed) { owed = o; best = x; }
-      }
+  // A man on the bench first: one on the ice now has just played (he would stay on through the change); a man just off
+  // only when nobody else will do.
+  let best: string | null = null, owed = -Infinity;
+  for (let i = 0; i < groups.length; i++) {
+    for (const x of groups[i]!) {
+      if (taken.has(x) || inBox(state, x)) continue;
+      const on = state.skaters[indexOf(state, x)]!.onIce;
+      if (pool === 'ice' ? !on : on || justOff(state, side, x) !== (pool === 'justOff')) continue;
+      const o = shares[i]! * total - toi(x);
+      if (o > owed) { owed = o; best = x; }
     }
-    if (best !== null) return best;
   }
-  return null;
+  return best;
+}
+
+/**
+ * A new choice of men (freshList, mergeGroup) does not send a man straight off: each man of the side who stepped on
+ * less than REST_SECONDS ago (out of the box, or in a change just made) and is not in `list` takes the place of a man of
+ * his kind in it who is not on the ice (his slot kept), if there is one. Then (sparedJustOff) it does not send a man
+ * straight back on.
+ */
+function keptJustOn(state: GameState, setup: GameSetup, side: Side, list: OnIceEntry[]): OnIceEntry[] {
+  const out = list.map((e) => ({ slot: e.slot, id: e.id }));
+  const listed = new Set(out.map((e) => e.id));
+  const onTick = state.bench[side].onTick;
+  for (const k of state.skaters) {
+    if (k.side !== side || !k.onIce || k.leaving || listed.has(k.id) || inBox(state, k.id)) continue;
+    const t = onTick[k.id];
+    if (t === undefined || state.tick - t >= REST_TICKS) continue;
+    const kind = kindOfMan(setup, side, k.id);
+    const e = out.find((x) => kindOfMan(setup, side, x.id) === kind && !skaterById(state, x.id).onIce);
+    if (e === undefined) continue;
+    listed.delete(e.id);
+    e.id = k.id;
+    listed.add(k.id);
+  }
+  return out;
+}
+
+/**
+ * A new choice of men (freshList, mergeGroup) does not send a man straight back on: each man in `list` who came off
+ * less than REST_SECONDS ago is replaced by substitute's choice of his kind (or the other) among the others, if there is
+ * one who is not just off himself; he keeps the slot.
+ */
+function sparedJustOff(state: GameState, setup: GameSetup, side: Side, list: OnIceEntry[]): OnIceEntry[] {
+  const taken = new Set(list.map((e) => e.id));
+  return list.map((e) => {
+    if (!justOff(state, side, e.id)) return e;
+    const sub = substitute(state, setup, side, e.id, taken);
+    if (sub === null || justOff(state, side, sub)) return e;
+    taken.add(sub);
+    return { slot: e.slot, id: sub };
+  });
 }
 
 /**
@@ -536,20 +592,76 @@ function unitList(state: GameState, setup: GameSetup, side: Side, kind: UnitKind
   return out.sort((a, b) => slotRank(a.slot) - slotRank(b.slot));
 }
 
-/** `side`'s deployment for its current kind (state.bench[side].special.kind) and `n` skaters, worked out afresh; null for the plain lines. */
+/** `side`'s deployment for its current kind (state.bench[side].special.kind) and `n` skaters, worked out afresh (fitList: exactly `n` men); null for the plain lines. */
 function freshList(state: GameState, setup: GameSetup, side: Side, n: number): OnIceEntry[] | null {
   const sp = state.bench[side].special;
-  const list = sp.kind === 'lines' ? linesList(state, setup, side, n) : unitList(state, setup, side, sp.kind, sp.cur, n);
-  return sp.kind === 'lines' && isRaw(state, setup, side, list) ? null : list;
+  const made = sp.kind === 'lines' ? linesList(state, setup, side, n) : unitList(state, setup, side, sp.kind, sp.cur, n);
+  const list = fitList(state, setup, side, sparedJustOff(state, setup, side, keptJustOn(state, setup, side, made)), n);
+  return list;
+}
+
+/**
+ * THE DEPLOYMENT INVARIANT: a side's deployment list (bench.deployed, or the plain line and pair when it is null)
+ * always holds exactly strengthOf's count of skaters for the side, nobody in the box, nobody twice, each in his own
+ * slot. Every list the bench stores goes through fitList, and fitCount restores the invariant on the events that break
+ * it (the count changes, a listed man goes to the box). A list is never rebuilt while it holds, so the choice of men
+ * is stable while nothing happens.
+ *
+ * fitList makes `list` hold that: it keeps every listed man still eligible (not in the box) in his slot. Too many: it
+ * leaves out first men not on the ice, then (last first) a forward while two or more forwards remain, then anyone.
+ * Too few: it adds `prefer` (a man just out of the box, on the ice) first, then men of the side on the ice and not on
+ * their way off (they stay on: nobody is sent off for a list that has room for him), then the man owed most ice time
+ * (substitute) of the kind the list lacks (defencemen up to two, one at three skaters; forwards otherwise), each into
+ * a free slot of his kind. With no centre left, a winger takes the centre's slot.
+ */
+function fitList(state: GameState, setup: GameSetup, side: Side, list: OnIceEntry[], n: number, prefer: string | null = null): OnIceEntry[] {
+  const out = list.filter((e) => !inBox(state, e.id)).map((e) => ({ slot: e.slot, id: e.id }));
+  const forwardsIn = (): number => out.filter((e) => isForward(setup, side, e.id)).length;
+  while (out.length > n) {
+    let k = -1;
+    for (let i = out.length - 1; i >= 0 && k < 0; i--) if (!skaterById(state, out[i]!.id).onIce) k = i;
+    for (let i = out.length - 1; i >= 0 && k < 0; i--) if (forwardsIn() > 1 && isForward(setup, side, out[i]!.id)) k = i;
+    out.splice(k >= 0 ? k : out.length - 1, 1);
+  }
+  const taken = new Set(out.map((e) => e.id));
+  const used = new Set(out.map((e) => e.slot));
+  const add = (id: string): void => {
+    const slot = FREE_SLOTS[kindOfMan(setup, side, id)].find((x) => !used.has(x));
+    if (slot === undefined) return;
+    used.add(slot);
+    taken.add(id);
+    out.push({ slot, id });
+  };
+  if (out.length < n && prefer !== null && !taken.has(prefer) && !inBox(state, prefer) && skaterById(state, prefer).side === side) add(prefer);
+  for (const k of state.skaters) {
+    if (out.length >= n) break;
+    if (k.side === side && k.onIce && !k.leaving && !taken.has(k.id) && !inBox(state, k.id) && k.slot !== null) add(k.id);
+  }
+  while (out.length < n) {
+    const ds = out.length - forwardsIn();
+    const want: Unit = ds < (n >= 4 ? 2 : 1) ? 'defence' : 'forwards';
+    const sub = substituteOf(state, setup, side, want, taken) ?? substituteOf(state, setup, side, want === 'defence' ? 'forwards' : 'defence', taken);
+    if (sub === null) break;
+    add(sub);
+  }
+  if (!out.some((e) => e.slot === 'C')) {
+    const w = out.find((e) => e.slot === 'LW') ?? out.find((e) => e.slot === 'RW');
+    if (w !== undefined) w.slot = 'C';
+  }
+  return out.sort((a, b) => slotRank(a.slot) - slotRank(b.slot));
 }
 
 /** After a line or pair change under special conditions: that group's part of the deployment afresh, the rest as deployed. */
 function mergeGroup(state: GameState, setup: GameSetup, side: Side, unit: Unit): OnIceEntry[] | null {
   const old = listOf(state, setup, side);
-  const fresh = linesList(state, setup, side, skatersOf(state, side));
+  const fresh = sparedJustOff(state, setup, side, keptJustOn(state, setup, side, linesList(state, setup, side, skatersOf(state, side))));
   const inUnitSlot = (e: OnIceEntry): boolean => (unit === 'defence') === isDSlot(e.slot);
-  const list = [...fresh.filter(inUnitSlot), ...old.filter((e) => !inUnitSlot(e))].sort((a, b) => slotRank(a.slot) - slotRank(b.slot));
-  return isRaw(state, setup, side, list) ? null : list;
+  const merged = [...fresh.filter(inUnitSlot), ...old.filter((e) => !inUnitSlot(e))];
+  const seen = new Set<string>();
+  const unique: OnIceEntry[] = [];
+  for (const e of merged) if (!seen.has(e.id)) { seen.add(e.id); unique.push(e); }
+  const list = fitList(state, setup, side, unique, skatersOf(state, side));
+  return list;
 }
 
 /**
@@ -634,10 +746,14 @@ function situationTick(state: GameState, setup: GameSetup, side: Side, dt: numbe
   // deployment step on until the side has its count, change allowed or not; nobody is sent off.
   if (state.onIce[side].length < n) { fillUp(state, setup, side, now); return; }
   if (!valid) return;
-  if (!aligned(state, side, listOf(state, setup, side))) {
+  const list = listOf(state, setup, side);
+  if (!aligned(state, side, list)) {
     if (may) { sp.changing = true; continueList(state, setup, side, 'all', sp, now, false); }
     return;
   }
+  // Back to the plain lines, every man on in his own slot and nothing changing: the rotation as before the penalties
+  // round takes over (benchTick). Only from here: its change mechanics assume every man is in his line's slot.
+  if (bench.deployed !== null && sp.kind === 'lines' && isRaw(state, setup, side, list)) { bench.deployed = null; return; }
   if (sp.kind === 'lines') {
     for (const unit of UNITS) {
       const b = bench[unit];
@@ -649,14 +765,18 @@ function situationTick(state: GameState, setup: GameSetup, side: Side, dt: numbe
 }
 
 /**
- * Keeps `side`'s deployment list at its count: when the list no longer has strengthOf's number of men or holds a man
- * in the box (a penalty called or ended since it was made), it is worked out afresh for the count in the kind deployed
- * now. A change of kind waits for a change to be allowed (situationTick, startSwitch), but a change already under way
- * then goes on towards a list of the right size: it never sends off a man the side needs, nor puts one too many on.
+ * Restores the deployment invariant (fitList) after an event broke it: the list no longer has strengthOf's count or
+ * holds a man in the box. The listed men still eligible are kept (`prefer`, a man just out of the box, is added first
+ * if there is room). A change of kind still waits for a change to be allowed (situationTick, startSwitch); a change
+ * already under way goes on towards a list of the right size, so it never sends off a man the side needs nor puts one
+ * too many on. While the list holds, nothing is rebuilt.
  */
-function fitCount(state: GameState, setup: GameSetup, side: Side): void {
+function fitCount(state: GameState, setup: GameSetup, side: Side, prefer: string | null = null): void {
   const n = skatersOf(state, side);
-  if (!validFor(state, listOf(state, setup, side), n)) state.bench[side].deployed = freshList(state, setup, side, n);
+  const list = listOf(state, setup, side);
+  if (validFor(state, list, n)) return;
+  const fitted = fitList(state, setup, side, list, n, prefer);
+  state.bench[side].deployed = fitted;
 }
 
 /** Men of the deployment not on the ice step on at the door, each into his slot (or a free one of his kind), until `side` has its count. */
@@ -761,8 +881,9 @@ function continueList(state: GameState, setup: GameSetup, side: Side, group: Gro
   let busy = false;
   for (const s of state.skaters) {
     if (!s.onIce || s.side !== side || !inGroup(group, s.slot)) continue;
+    // A man the list wants (in any slot) is never sent off.
     let wanted = false;
-    for (const e of list) if (e.id === s.id && inGroup(group, e.slot)) { wanted = true; break; }
+    for (const e of list) if (e.id === s.id) { wanted = true; break; }
     if (wanted) { if (s.leaving) rejoin(state, s); continue; }
     if (!s.leaving) {
       if ((s.id === state.carrierId || inBoardBattle(state, s)) && !force) { busy = true; continue; }
@@ -779,7 +900,8 @@ function continueList(state: GameState, setup: GameSetup, side: Side, group: Gro
       busy = true;
     }
   }
-  if (group === 'all' && !relabel(state, side, list)) busy = true;
+  // Every group relabels (a defence-only change once waited forever for a slot its own man held).
+  if (!relabel(state, side, list)) busy = true;
   for (const e of list) {
     if (!inGroup(group, e.slot)) continue;
     const on = skaterById(state, e.id);
@@ -791,21 +913,29 @@ function continueList(state: GameState, setup: GameSetup, side: Side, group: Gro
 }
 
 /**
- * The men of `list` on the ice (not leaving) in another slot than the list's take theirs, all at once, once no one else
- * holds those slots (a man on his way off still holds his). Returns false while any is still waiting.
+ * The men of `list` on the ice (not leaving) in another slot than the list's take theirs, together, as soon as no one
+ * else holds those slots (a man on his way off still holds his; men moving into each other's slots swap). Each move
+ * that can be made is made: one blocked man (his slot held by a man who cannot leave yet, a puck carrier) does not
+ * hold up the rest. Returns false while any is still waiting.
  */
 function relabel(state: GameState, side: Side, list: OnIceEntry[]): boolean {
-  const moves: { s: SkaterState; slot: Position }[] = [];
+  let moves: { s: SkaterState; slot: Position }[] = [];
   for (const e of list) {
     const s = skaterById(state, e.id);
     if (s.onIce && !s.leaving && s.slot !== e.slot) moves.push({ s, slot: e.slot });
   }
   if (moves.length === 0) return true;
-  for (const m of moves) {
-    for (const o of state.skaters) if (o.onIce && o.side === side && o.slot === m.slot && !moves.some((x) => x.s === o)) return false;
+  const all = moves.length;
+  for (;;) {
+    const ok = moves.filter((m) => {
+      for (const o of state.skaters) if (o.onIce && o.side === side && o.slot === m.slot && !moves.some((x) => x.s === o)) return false;
+      return true;
+    });
+    if (ok.length === moves.length) break;
+    moves = ok;
   }
   for (const m of moves) m.s.slot = m.slot;
-  return true;
+  return moves.length === all;
 }
 
 /** A man on his way off who is wanted after all stays on: his plan starts afresh, as a man stepping on (stepOn). */
@@ -819,7 +949,8 @@ function rejoin(state: GameState, s: SkaterState): void {
  * ice than it may (strengthOf), he steps on at his box door (BOX_DOORS) as a man stepping on at the bench does (stepOn:
  * set and square, a fresh body, his plan afresh: no job until the next assignment), into an empty slot of his kind
  * (forward: C, LW, RW; defenceman: LD, RD; then any); otherwise (a third penalty starting in his place) he goes to his
- * bench. The deployment then changes round him as soon as it may (situationTick).
+ * bench. The deployment list takes him at once (fitCount: the invariant), and changes round him as soon as a change may
+ * start (situationTick).
  */
 export function leaveBox(state: GameState, setup: GameSetup, id: string): void {
   const s = skaterById(state, id);
@@ -834,4 +965,6 @@ export function leaveBox(state: GameState, setup: GameSetup, id: string): void {
   const slot = FREE_SLOTS[kindOfMan(setup, side, id)].find((x) => !slotTaken(state, side, x));
   if (slot === undefined) return;
   stepOn(state, s, slot, BOX_DOORS[side], gameSeconds(state));
+  // He is on: the deployment, one short now, takes him first (fitList), so no change under way sends him off.
+  fitCount(state, setup, side, id);
 }
