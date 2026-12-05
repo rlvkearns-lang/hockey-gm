@@ -8,8 +8,8 @@ and the Task 13 changes that carry no such line. Read it with `engine-round-2a-c
 for everything not named here.
 
 The public surface is additive again: nothing left `src/index.ts`, no `GameEventType` or `ContestKind` value was added
-beyond `contact`, and `ContestKind` still lists `hit` and `PokeStage` still lists `beaten` in the types (nothing produces
-them). The viewer's typecheck passes against this engine. Its tests that pinned old play do not (section 5). Every
+beyond `contact`, and `ContestKind` still lists `hit`, `PokeStage` still lists `beaten` and the engagement kinds still list `ride` and
+`lean` in the types (nothing produces them). The viewer's typecheck passes against this engine. Its tests that pinned old play do not (section 5). Every
 sample-dependent number and picture hash in the viewer changes: play is different from the first contact of every game.
 
 ## 1. New state a viewer reads
@@ -77,7 +77,7 @@ All of it is plain JSON: a snapshot restored with `restoreGame` carries the same
   A carrier shields while skating (`carrierPlan.kind` `protect` is a moving shield) and the man pressing him plays his
   body.
 - The poke check's `beaten` stage: a beaten checker loses a share of balance (a lunge) and the contest ends at once,
-  with result `beaten`. No `beaten` stage in `ContestStateOf<'pokeCheck'>`; no 0.7 s of helplessness.
+  with result `beaten`. The `beaten` stage remains a member of the types but is never entered; no 0.7 s of helplessness.
 - `staggered`: `state.staggered` is always empty. A stagger is a low balance (`bodies[i].bal` below steady, `legs`
   `stumble`), not a timer. A stagger no longer cuts the target's speed to 0.6 or caps it.
 - The hit's own knock (a push, a speed cut and a bounce reversal): the knock is the contact's `dvx`, `dvy`.
@@ -87,8 +87,8 @@ All of it is plain JSON: a snapshot restored with `restoreGame` carries the same
 - Avoidance: a man not going for another skates round him (`routeAroundMoving` in `bodies.ts`, for men moving or not,
   as `routeAroundDown` did for men down). Paths bend round other skaters without a contact; men no longer run into each
   other at 9 m/s off the puck.  A skater's heading can differ from his line to his target.
-- Board battles on a carrier last about 1.4 s (the owner accepted shorter battles: the stages are protect 0.3 s, arrive
-  0.2 to 0.5 s, pin 0.6 to 1.2 s, dig rounds 0.4 to 0.5 s, resolve 0.15 s). Net-front rounds are 0.8 s with a 1.2 s effect.
+- Board battles on a carrier last under 1.4 s on average (the bar in `play.test.ts`; 1.38 s measured at the end of Task 13; a single battle still lasts at least 1.45 s, `board-battle.test.ts`). The owner accepted shorter battles: the stages are protect 0.3 s, arrive
+  0.2 to 0.5 s, pin 0.6 to 1.2 s, dig rounds 0.4 to 0.5 s, resolve 0.15 s. Net-front rounds are 0.8 s with a 1.2 s effect.
 - A puck that lands on a net's top netting lies there and the play stops with `outOfPlay` `where: 'netting'`; a puck
   coming down on a net never drops inside the frame.
 - A carried puck goes round a net frame to its blade instead of sliding on one face of it, so it can pass round a post
@@ -107,13 +107,13 @@ Short hashes are on `engine-contact-and-flow`; the subject is in `git show <hash
 - `0317104`, `8c69146` The draw shifts each quantity's physical share rather than scaling both men; brushes and teammates under 6 m/s cost nothing but the knock; a man down loses no more balance and skaters steer round him; balance lost grows as the 1.5 power of the velocity change; a man hit from behind is braced less; the man who runs into a man down takes his own knock; `contact` events are recorded by their amounts.
 - `0805076` (Task 6) A contact can knock the puck off the blade (grip runs out or he falls): `turnover` with how `contact` (or `hit`); `takeaway` may be `contact`; `contact` event `puckLoose` is set; `grip` drains in contact and is 1 at every pickup.
 - `213281f`, `573db65` Grip lost depends on where the knock lands against the blade (the shield) and a registered checker is seen; a protecting carrier faces away from the man on him; `grip` also regathers between contacts; the stick-side and spin factors are gone from a contact's grip amount.
-- `a36459d` (Task 7) No engagement of kind `ride` or `lean`; engagement events are box-outs and tie-ups only; `Contact.push` is written every touching tick (0 when not pushing); `Contact` gains `pushA`, `pushB`; an engagement may end `released`; men pressed together push, rub and wear the carrier's grip.
+- `a36459d` (Task 7) No engagement of kind `ride` or `lean`; engagement events are box-outs and tie-ups only; `Contact.push` is written every touching tick (0 when not pushing); `Contact` gains `pushA`, `pushB`; an engagement may end `released`; men pressed together push, rub and wear the carrier's grip. A man's tie readers (shot spread and value, pass reception, tips, loose-puck reach) also read the push on him.
 - `a12ce55` (Task 11) The poke check has no `beaten` stage (the result `beaten` stays); boards battles are shorter and net-front rounds 0.8 s.
 - `987d859`, `169ff18`, `40684ce` (Task 8) `hit.contestId` is -1; `hit.result` and `degree` come from the contact; no `contestStart` or `contestEnd` of kind `hit`; the hit's `pos` is the point of contact; `hit.playerId` is the man finishing the check, whoever drove; `ContactRecord.check` means a check's pair met, and `checker` names him; a finished check delivers more balance loss and exposes the hitter; a contact turnover under hit strength is `contact`, not `hit`.
 - `957652e`, `eb4fedb` (Task 9) No battle has `data.openIce` and no `battle` event has `openIce`; `carrierPlan.kind` `protect` is a moving shield, chosen only with an opponent within reach.
 - `db84fff` A carried puck with a net frame between it and the blade goes round the frame's corner.
 - `8feeb6f`, `b87ace0`, `856b6c6`, `ca105b0`, `7dfd071`, `250d41e`, `1e0f6bb` (Task 10) The carrier values each carry, the hold, the wrap and protect with the contact model's chance of keeping the puck (per option, with a fitted chance it lands, at a fitted closing speed); passes and shots carry no contact term; a pass's chance no longer falls with the passer's pressure; a pressured carry or wrap is valued by its base, its lane and the contact forecast only.
-- Task 13 (`cd45f13`, `888ec6a`, `96fde7f`, `eff6e3e`) Men skate round each other; a puck on a net's top is out of play (`outOfPlay` `netting`); a puck whose path passed a blade over a net frame is taken where the tick left it; the re-tune of patience, shot accuracy, blocks, saves and getting up (goals 2.4 to 3.1 a team, falls 20 to 28 a game across tasks).
+- Task 13 (`cd45f13`, `888ec6a`, `96fde7f`, `eff6e3e`) Men skate round each other; a puck on a net's top is out of play (`outOfPlay` `netting`); a puck whose path passed a blade over a net frame is taken where the tick left it; the re-tune of patience, shot accuracy, blocks, saves and getting up (final figures over 1,000 games: goals 2.47 a team, falls 11.8 a game).
 
 ## 6. Viewer tests expected red at this commit
 
