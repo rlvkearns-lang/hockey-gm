@@ -8,7 +8,8 @@
  *
  * `nextLine` rotates lines by ice-time share (TUNING.shares, scaled by the line's stamina): the line furthest behind its
  * share of the time this rotation has been used goes next, never the same line twice running. The same rotation serves
- * the special-teams units (units.ts). `charge` corrects a unit's time when its stretch ended early.
+ * the special-teams units (units.ts), which may go out again (a power-play or kill unit stays out for more than one
+ * stretch), so with two units each gets its share and not half. `charge` corrects a unit's time when its stretch ended early.
  */
 import type { PlayerDef, Position } from '@hockey/engine';
 import type { SimTeam } from './types';
@@ -127,24 +128,25 @@ export function buildLineup(team: SimTeam, lines = 4, pairs = 3): Lineup {
   return { skaters: list, forwards, defence, goalie, notes };
 }
 
-export type Rotation = { targets: number[]; toi: number[]; last: number; used: number };
+/** `repeat`: the unit just used may go again (special teams); else never the same unit twice running (lines, pairs). */
+export type Rotation = { targets: number[]; toi: number[]; last: number; used: number; repeat: boolean };
 
 /** A rotation over `count` units with base shares `shares` (the first `count`), each scaled by `factors[i]`, renormalised. */
-export function rotation(shares: readonly number[], factors: number[]): Rotation {
+export function rotation(shares: readonly number[], factors: number[], repeat = false): Rotation {
   const n = factors.length;
   const raw: number[] = [];
   for (let i = 0; i < n; i++) raw.push((shares[i] ?? shares[shares.length - 1] ?? 1) * factors[i]!);
   const total = raw.reduce((a, b) => a + b, 0);
-  return { targets: raw.map((x) => x / total), toi: raw.map(() => 0), last: -1, used: 0 };
+  return { targets: raw.map((x) => x / total), toi: raw.map(() => 0), last: -1, used: 0, repeat };
 }
 
-/** The unit to send out for the next `secs` seconds: the one furthest behind its share, not the last one; charged `secs`. */
+/** The unit to send out for the next `secs` seconds: the one furthest behind its share (not the last one unless `repeat`); charged `secs`. */
 export function nextLine(rot: Rotation, secs: number): number {
   let pick = -1, most = -Infinity;
   const n = rot.targets.length;
   const elapsed = rot.used;
   for (let i = 0; i < n; i++) {
-    if (i === rot.last && n > 1) continue;
+    if (i === rot.last && n > 1 && !rot.repeat) continue;
     const behind = rot.targets[i]! * (elapsed + secs) - rot.toi[i]!;
     if (behind > most) { most = behind; pick = i; }
   }

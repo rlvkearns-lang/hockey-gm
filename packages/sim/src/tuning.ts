@@ -158,6 +158,12 @@ export const TUNING = {
     ] as [string, number][],
     /** The call that is a double minor this share of the time (a high stick that draws blood). */
     doubleMinor: { call: 'high-sticking', share: 0.25 },
+    /**
+     * Share of calls at full strength that are coincidental minors (a man a side, no power play). The NHL's minors-only
+     * penalty minutes (6.8 a team a game) less two for each power-play opportunity (2.9) leave about 0.5 coincidental
+     * minors a team a game.
+     */
+    coincidental: 0.08,
     /** A minor is this many seconds; at most `maxServing` men a side serve at once (a third waits). */
     minorSeconds: 120,
     maxServing: 2,

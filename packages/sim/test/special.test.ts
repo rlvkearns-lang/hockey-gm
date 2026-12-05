@@ -7,6 +7,8 @@ import type { PlayerDef, Side } from '@hockey/engine';
 import { coachUnits, simulateQuick } from '../src/index';
 import { buildLineup } from '../src/deploy';
 import { composeUnit, teamUnits } from '../src/units';
+import { trace } from '../src/trace';
+import { TUNING } from '../src/tuning';
 import type { SimResult, SimTeam } from '../src/types';
 import { averageTeam, withAttr } from './helpers';
 
@@ -59,9 +61,28 @@ describe('special teams over 2,000 games between average clubs', () => {
       const mine = r.penalties.filter((p) => p.side === s);
       expect(r.team[s].pim).toBe(mine.reduce((a, p) => a + p.minutes, 0));
       expect(r.skaters.filter((l) => l.side === s).reduce((a, l) => a + l.pim, 0)).toBe(r.team[s].pim);
-      expect(r.team[other(s)].ppOpportunities).toBe(mine.length);
+      // A power-play opportunity as the NHL counts one: each minor not offset by a coincidental minor, a double minor two.
+      expect(r.team[other(s)].ppOpportunities).toBe(mine.filter((p) => !p.coincidental).reduce((a, p) => a + p.minutes / 2, 0));
       for (const p of mine) expect(r.skaters.find((l) => l.id === p.player)?.side).toBe(s);
     }
+  });
+
+  it('calls coincidental minors in pairs: one man a side at the same moment, two minutes each, counting no power play', () => {
+    let pairs = 0, calls = 0;
+    for (const r of games) {
+      calls += r.penalties.length;
+      const co = r.penalties.filter((p) => p.coincidental);
+      expect(co.length % 2).toBe(0);
+      for (let k = 0; k < co.length; k += 2) {
+        const [x, y] = [co[k]!, co[k + 1]!];
+        expect(x.side).not.toBe(y.side);
+        expect([x.period, x.clock, x.minutes]).toEqual([y.period, y.clock, 2]);
+        expect(y.minutes).toBe(2);
+        pairs++;
+      }
+    }
+    console.log(`coincidental pairs ${(pairs / N).toFixed(3)} a game, ${((200 * pairs) / calls).toFixed(1)}% of penalties`);
+    expect(pairs).toBeGreaterThan(0);
   });
 
   it('gives power-play time only to a side the other side gave a power play, and short-handed time only to a side that took a penalty', () => {
@@ -124,6 +145,25 @@ describe('special teams over 2,000 games between average clubs', () => {
 });
 
 describe('special-teams units', () => {
+  it('gives the first power-play and kill units their TUNING share of the special-teams time', () => {
+    const u = coachUnits(HOME);
+    const time = { pp: [0, 0], pk: [0, 0] };
+    /** Which of two units `on` is (the one it shares more men with). */
+    const which = (on: string[], units: string[][]) => (on.filter((id) => units[0]!.includes(id)).length >= on.filter((id) => units[1]!.includes(id)).length ? 0 : 1);
+    trace.hook = (x) => {
+      if (x.homePulled || x.awayPulled) return;
+      if (x.homeStrength === 'powerPlay' && x.home.length === 5) time.pp[which(x.home, u.powerPlay)]! += x.played;
+      if (x.homeStrength === 'shortHanded' && x.home.length === 4) time.pk[which(x.home, u.penaltyKill)]! += x.played;
+    };
+    try {
+      for (let seed = 1; seed <= 1000; seed++) simulateQuick({ home: HOME, away: AWAY, seed, kind: 'regular' });
+    } finally { trace.hook = null; }
+    const pp1 = time.pp[0]! / (time.pp[0]! + time.pp[1]!), pk1 = time.pk[0]! / (time.pk[0]! + time.pk[1]!);
+    console.log(`first unit's share: power play ${pp1.toFixed(3)} (TUNING ${TUNING.units.shares.powerPlay[0]}), kill ${pk1.toFixed(3)} (TUNING ${TUNING.units.shares.penaltyKill[0]})`);
+    expect(Math.abs(pp1 - TUNING.units.shares.powerPlay[0])).toBeLessThan(0.02);
+    expect(Math.abs(pk1 - TUNING.units.shares.penaltyKill[0])).toBeLessThan(0.02);
+  });
+
   it('has the coach pick two power-play units of five, two kill units of four and three overtime trios, nobody twice in a unit', () => {
     const u = coachUnits(HOME);
     const pos = new Map(HOME.players.map((p) => [p.id, p.position]));

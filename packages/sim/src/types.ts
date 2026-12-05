@@ -50,7 +50,11 @@ export type GoalSummary = {
   kind: 'wrist' | 'slap' | 'oneTimer' | 'tip' | 'rebound' | 'backhand';
 };
 
-export type PenaltySummary = { period: number; clock: number; side: Side; player: string; call: string; minutes: 2 | 4 };
+/**
+ * One penalty. `coincidental`: one of a pair of minors called on a man of each side at the same moment at full strength,
+ * served without a power play (present only when true).
+ */
+export type PenaltySummary = { period: number; clock: number; side: Side; player: string; call: string; minutes: 2 | 4; coincidental?: true };
 
 export type SimResult = {
   score: Record<Side, number>;

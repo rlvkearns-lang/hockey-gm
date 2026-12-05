@@ -85,8 +85,8 @@ function prepare(team: SimTeam, side: Side, rng: Rng): Prepared {
     state, forwards: lineup.forwards, defence: lineup.defence, pp: units.pp, pk: units.pk, ot: units.ot,
     fRot: rotation(T.shares.forwards, lineup.forwards.map(stamina)),
     dRot: rotation(T.shares.defence, lineup.defence.map(stamina)),
-    ppRot: rotation(T.units.shares.powerPlay, ones(units.pp)),
-    pkRot: rotation(T.units.shares.penaltyKill, ones(units.pk)),
+    ppRot: rotation(T.units.shares.powerPlay, ones(units.pp), true),
+    pkRot: rotation(T.units.shares.penaltyKill, ones(units.pk), true),
     otRot: rotation(T.units.shares.overtime, ones(units.ot)),
     rank: units.rank, isD: lineup.skaters.map(isDefence), box: newBox(lineup.skaters.length),
     pullAt: [0, 0], charged: [], wanted: [],
@@ -203,7 +203,7 @@ function playPeriod(c: Ctx, period: number, length: number, mode: Mode): void {
       if (goal.strength === 'powerPlay') release((goal.side === 'home' ? A : H).box);
     } else if (g.penaltyOn !== null) {
       const on = g.penaltyOn;
-      callPenalty(g, on, on === h ? a : h, (on === h ? H : A).box, period, now + played, c.penalties);
+      callPenalty(g, on, on === h ? a : h, (on === h ? H : A).box, (on === h ? A : H).box, period, now + played, c.penalties);
     }
     now += played;
   }

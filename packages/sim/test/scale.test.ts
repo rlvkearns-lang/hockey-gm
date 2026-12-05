@@ -26,8 +26,8 @@ describe('TUNING.ratingScale', () => {
     expect(TUNING.ratingScale).toBe(1);
     const h = createHash('sha256');
     for (let seed = 1; seed <= 50; seed++) h.update(JSON.stringify(simulateQuick({ home: HOME, away: AWAY, seed, kind: 'regular' })));
-    // Fingerprint of these 50 games' results as of Task 2 (penalties, special teams, the empty net, overtime, the shootout).
-    expect(h.digest('hex')).toBe('8f04f96c9ba8939f929b1702bf8b2ef36ae026e29a50b52f034db4495f036983');
+    // Fingerprint of these 50 games' results as of Task 3 (NHL power-play count, coincidental minors, unit shares).
+    expect(h.digest('hex')).toBe('30645dac1fef37338c10394e6c435cbb72ee9063a3a732083c2e0d64bd53e2f5');
   });
 
   it('at 0 makes ratings count for nothing; at 0.5 the better club wins between the two', () => {
