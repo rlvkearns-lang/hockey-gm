@@ -154,7 +154,7 @@ Record (box score): `PlayerLine` and `TeamLine` gain `attempts`, `missedShots`, 
   (cycle), `defence: 'collapse' | 'pressure'` (collapse), `pinch: 'often' | 'sometimes' | 'rarely'` (sometimes);
   `forecheck` as before. `resolveTactics` (exported) fills in the defaults. `generateTeam` gives each team the
   tactics that suit its roster.
-- `PlayerDef.style?: { primary, secondary }` (an override of the label), `badges?: Badge[]` (19 badges),
+- `PlayerDef.style?: { primary, secondary }` (an override of the label), `badges?: Badge[]` (19 badges; *2026-12-05: now 20, with the Tip badge*),
   `catches?: 'L' | 'R'`, `tendencies.block?: number`. `validateSetup` now fails a roster with a missing or lower-case
   `shoots`.
 - New exports: `resolveTactics`, `ResolvedTactics`, `STYLES`, `styleOf` (primary and secondary style and the label,

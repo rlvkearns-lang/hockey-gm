@@ -36,6 +36,7 @@ A rating for meeting a moving puck with the stick. Every effect is neutral at 70
 - **One-timer contact.** A one-timer's spread is scaled by hand-eye: 0.4% per point either side of 70 **[my call]**.
 - **Pucks in the air.** The chance to knock down a hard clear in the air is scaled by hand-eye: 0.5% per point either side of 70 **[my call]**.
 - Valuation reads the same functions, so it follows.
+  - *Changed 2026-12-05 (final review I2):* for the one-timer it did not: the shot's valuation read only accuracy and power. It now reads an effective slap accuracy (`actions.ts oneTimerAccuracy`): the accuracy whose spread at a reference distance (`TUNING.handEye.oneTimerRef`, 10 m, unpressured) equals his hand-eye-scaled one-timer spread. The shooter's own one-timer and the pass to a one-timer receiver are valued with it.
 
 ## 4. Durability
 
@@ -45,6 +46,7 @@ A rating for meeting a moving puck with the stick. Every effect is neutral at 70
 
 - Name: `Tip` **[my call: the owner's word]**. Earned with `handEye` 88 and the net-front habit at 0.5 or more **[my call]**.
 - Effect: +0.08 on the tip chance (the same size as Net-Front Finisher's tip bonus; a player with both gets both, inside the usual clamp). Valuation mirrors it wherever the Finisher's tip bonus is valued.
+  - *Changed 2026-12-05 (final review I3):* the screener's lift on a screened point shot is read from his tip chance (`tips.ts tipChance`, the function play draws against), not from his badges alone: `1 + (finisherScreen - 1) / finisherTip * (tipChance(screener) - tip chance of an all-70 man)`. An all-70 Finisher keeps 1.15, a Tip man the same, a man with both is additive as in play, and the lift follows hand-eye with no valued step at 88 beyond the badge's own +0.08.
 - The catalogue grows from 19 to 20 badges; a player still carries at most four.
 
 ## 6. Generated players and styles
@@ -52,6 +54,7 @@ A rating for meeting a moving puck with the stick. Every effect is neutral at 70
 - The generator gives every new attribute a value as it does the others (overall, plus the style's bias, plus noise).
 - Style biases that named the old shooting ratings name the new ones **[my call]**: Sniper wrist accuracy +18, wrist power +12, slap accuracy +10, slap power +8, hand-eye +5; Playmaker wrist power -5, slap power -5, hand-eye +4; Power Forward hand-eye +5; the shoot-first defenceman slap power +14, slap accuracy +8, wrist accuracy +4; every other bias that named shooting accuracy or power applies the same number to both the wrist and the slap rating.
 - Style scoring uses the mean over the list; the list changing may move a few generated players between styles. That is accepted.
+  - *Changed 2026-12-05 (final review M10):* the mean leaves out `durability`, which is not a skill.
 
 ## 7. What this does to the numbers
 
