@@ -4,14 +4,24 @@ import { simulateQuick, createRng } from '../src/index';
 import { buildLineup, type Lineup } from '../src/deploy';
 import type { SimResult, SimSetup, SimTeam } from '../src/types';
 import { averageTeam, renamed } from './helpers';
+import { trace, type TraceStretch } from '../src/trace';
 
 const HOME = averageTeam(1, 'Home', 'HOM');
 const AWAY = averageTeam(2, 'Away', 'AWY');
 const setup = (seed: number, home: SimTeam = HOME, away: SimTeam = AWAY): SimSetup => ({ home, away, seed, kind: 'regular' });
 const SIDES: Side[] = ['home', 'away'];
 
-/** Every invariant one result must hold. */
+/** The game of `s` played again with the stretch trace on. */
+function traced(s: SimSetup): { result: SimResult; stretches: TraceStretch[] } {
+  const stretches: TraceStretch[] = [];
+  trace.hook = (x) => { stretches.push(x); };
+  try { return { result: simulateQuick(s), stretches }; } finally { trace.hook = null; }
+}
+
+/** Every invariant one result must hold; ice time, plus/minus and goalie time are checked exactly against the stretch trace. */
 function checkResult(r: SimResult, s: SimSetup): void {
+  const { result, stretches } = traced(s);
+  expect(result, 'the trace changes nothing').toEqual(r);
   for (const side of SIDES) {
     const team = s[side];
     const dressed = new Set(team.players.filter((p) => !(team.scratches ?? []).includes(p.id)).map((p) => p.id));
@@ -26,13 +36,62 @@ function checkResult(r: SimResult, s: SimSetup): void {
     expect(r.team[side].faceoffsWon).toBe(sum('faceoffsWon'));
     // A shootout win adds one to the score and to no player's goals.
     expect(r.score[side]).toBe(r.team[side].goals + (r.decidedIn === 'shootout' && r.winner === side ? 1 : 0));
-    // Ice time: five men a side at even strength, three to six with penalties, 3-on-3 overtime and an extra attacker.
-    const played = 3600 + (r.periods > 3 ? (s.kind === 'regular' ? 300 : 1200 * (r.periods - 3)) : 0);
-    const toi = lines.reduce((a, l) => a + l.toi, 0);
-    expect(toi).toBeLessThanOrEqual(6 * played + 1e-6);
-    expect(toi).toBeGreaterThanOrEqual(3 * 3600);
-    if (r.penalties.length === 0 && r.decidedIn === 'regulation' && !r.goals.some((g) => g.emptyNet)) expect(Math.abs(toi - 5 * 3600) / (5 * 3600)).toBeLessThan(0.01);
   }
+
+  // From the trace: each stretch has 3 to 6 different men a side; the game's clock adds up.
+  const toi = new Map<string, { all: number; pp: number; sh: number; pm: number }>();
+  for (const l of r.skaters) toi.set(l.id, { all: 0, pp: 0, sh: 0, pm: 0 });
+  const goalieToi = { home: 0, away: 0 };
+  const traceGoals = [];
+  const perPeriod = new Map<number, number>();
+  for (const x of stretches) {
+    expect(x.start).toBeCloseTo(perPeriod.get(x.period) ?? 0, 6);
+    perPeriod.set(x.period, (perPeriod.get(x.period) ?? 0) + x.played);
+    for (const side of SIDES) {
+      const on = x[side];
+      expect(new Set(on).size).toBe(on.length);
+      expect(on.length).toBeGreaterThanOrEqual(3);
+      expect(on.length).toBeLessThanOrEqual(6);
+      const strength = side === 'home' ? x.homeStrength : x.awayStrength;
+      for (const id of on) {
+        const t = toi.get(id)!;
+        expect(t, `${id} on the ice is in the box score`).toBeDefined();
+        t.all += x.played;
+        if (strength === 'powerPlay') t.pp += x.played; else if (strength === 'shortHanded') t.sh += x.played;
+      }
+      if (!(side === 'home' ? x.homePulled : x.awayPulled)) goalieToi[side] += x.played;
+    }
+    if (x.goal !== null) {
+      traceGoals.push(x.goal);
+      const scorers = x[x.goal.side], against = x[x.goal.side === 'home' ? 'away' : 'home'];
+      expect(scorers).toContain(x.goal.scorer);
+      for (const a of x.goal.assists) expect(scorers).toContain(a);
+      expect(x.goal.emptyNet).toBe(x.goal.side === 'home' ? x.awayPulled : x.homePulled);
+      expect(x.goal.strength).toBe(x.goal.side === 'home' ? x.homeStrength : x.awayStrength);
+      if (x.goal.strength !== 'powerPlay') {
+        for (const id of scorers) toi.get(id)!.pm++;
+        for (const id of against) toi.get(id)!.pm--;
+      }
+    }
+  }
+  expect(traceGoals).toEqual(r.goals);
+  // Regulation periods run twenty minutes; regular-season overtime at most five, a playoff one at most twenty, and an
+  // overtime that ended on a goal ended at that goal.
+  expect([...perPeriod.keys()]).toEqual(Array.from({ length: r.periods }, (_, i) => i + 1));
+  for (const [p, secs] of perPeriod) {
+    if (p <= 3) expect(secs).toBeCloseTo(1200, 6);
+    else if (p < r.periods || r.decidedIn === 'shootout') expect(secs).toBeCloseTo(s.kind === 'regular' ? 300 : 1200, 6);
+    else expect(secs).toBeLessThanOrEqual((s.kind === 'regular' ? 300 : 1200) + 1e-6);
+  }
+  for (const l of r.skaters) {
+    const t = toi.get(l.id)!;
+    expect(l.toi).toBeCloseTo(t.all, 6);
+    expect(l.toiPp).toBeCloseTo(t.pp, 6);
+    expect(l.toiSh).toBeCloseTo(t.sh, 6);
+    expect(l.plusMinus, `${l.id} plus/minus`).toBe(t.pm);
+  }
+  for (const g of r.goalies) expect(g.toi).toBeCloseTo(goalieToi[g.side], 6);
+
   const ids = new Map(r.skaters.map((l) => [l.id, l.side]));
   for (const g of r.goals) {
     expect(ids.get(g.scorer)).toBe(g.side);
@@ -42,11 +101,6 @@ function checkResult(r: SimResult, s: SimSetup): void {
     for (const a of g.assists) expect(ids.get(a)).toBe(g.side);
   }
   expect(r.goals.length).toBe(r.score.home + r.score.away - (r.decidedIn === 'shootout' ? 1 : 0));
-  // Plus/minus: none on a power-play goal; every man on for each side on any other goal, so the sum is zero when the
-  // sides had as many men on (no penalties, no goal in the last minutes when a goalie may be out).
-  const evenOnly = r.penalties.length === 0 && r.goals.every((g) => g.period < 3 || g.clock < 900);
-  if (evenOnly) expect(r.skaters.reduce((a, l) => a + l.plusMinus, 0)).toBe(0);
-  for (const l of r.skaters) expect(Math.abs(l.plusMinus)).toBeLessThanOrEqual(r.goals.length);
   for (const g of r.goalies) expect(g.saves + g.goalsAgainst).toBe(g.shotsAgainst);
   expect(r.score[r.winner]).toBeGreaterThan(r.score[r.winner === 'home' ? 'away' : 'home']);
   expect(r.stars).toHaveLength(3);

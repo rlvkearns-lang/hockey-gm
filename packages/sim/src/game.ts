@@ -22,6 +22,7 @@ import { callPenalty, EPS, newBox, nextExpiry, release, tick, type Box } from '.
 import { playStretch, type GameState, type TacticNumbers, type TeamState } from './play';
 import { down, goalieRates, skaterRates, up } from './ratings';
 import { createRng, hashSeed, type Rng } from './rng';
+import { trace } from './trace';
 import { TUNING } from './tuning';
 import type { PenaltySummary, SimGoalieLine, SimResult, SimSetup, SimSkaterLine, SimTeam, SimTeamLine } from './types';
 import { addBest, composeInto, teamUnits, type Rank, type UnitKind } from './units';
@@ -187,6 +188,10 @@ function playPeriod(c: Ctx, period: number, length: number, mode: Mode): void {
     situate(h, a, mH, mA);
     g.rng.reseed(hashSeed(c.seed, ++c.stretch));
     const played = playStretch(g, period, now, secs);
+    if (trace.hook !== null) {
+      const ids = (t: TeamState) => { const out: string[] = []; for (let k = 0; k < t.n; k++) out.push(t.lines[t.on[k]!]!.id); return out; };
+      trace.hook({ period, start: now, played, home: ids(h), away: ids(a), homePulled: h.pulled, awayPulled: a.pulled, homeStrength: h.strength, awayStrength: a.strength, goal: g.scored ? g.goals[g.goals.length - 1]! : null });
+    }
     for (const [rot, i] of H.charged) charge(rot, i, played - secs);
     for (const [rot, i] of A.charged) charge(rot, i, played - secs);
     if (!h.pulled) h.goalieLine.toi += played;
@@ -247,13 +252,13 @@ export function simulateQuick(setup: SimSetup): SimResult {
 
   const winner: Side = h.score > a.score ? 'home' : 'away';
   const win = winner === 'home' ? h : a, lose = winner === 'home' ? a : h;
-  for (const t of [h, a]) t.goalieLine.saves = t.goalieLine.shotsAgainst - t.goalieLine.goalsAgainst;
   // One goalie plays the whole game here, so he is the goalie of record. The NHL keeps no overtime losses in the
-  // playoffs. A shutout: no goal against in regulation and overtime, and the win (a shootout loss is not a shutout:
-  // the shootout winner's goal is in the final score).
+  // playoffs. A shutout, as the NHL credits it: the goalie of record allowed no goal in regulation and overtime. Shootout
+  // goals do not count against him, so in a game 0-0 after overtime both goalies get one, the shootout loser too.
   win.goalieLine.decision = 'W';
   lose.goalieLine.decision = decidedIn === 'regulation' || setup.kind === 'playoff' ? 'L' : 'OTL';
-  win.goalieLine.shutout = lose.totals.goals === 0;
+  h.goalieLine.shutout = a.totals.goals === 0;
+  a.goalieLine.shutout = h.totals.goals === 0;
 
   // The game-winner: the winner's goal that put it ahead for good (one more than the loser's goals in play); none for a shootout.
   if (soWinner === null) {

@@ -100,14 +100,23 @@ describe('regular-season games', () => {
     expect(made / shots).toBeLessThanOrEqual(0.38);
   });
 
-  it('gives a shutout only to a winning goalie who allowed no goal in play', () => {
-    let n = 0;
-    for (const r of regular) for (const g of r.goalies) {
-      const against = inPlay(r, other(g.side));
-      expect(g.shutout).toBe(against === 0 && r.winner === g.side);
-      if (g.shutout) n++;
+  it('gives a shutout to a goalie who allowed no goal in play, both goalies in a game 0-0 after overtime', () => {
+    let n = 0, both = 0;
+    for (const r of regular) {
+      for (const g of r.goalies) {
+        const against = inPlay(r, other(g.side));
+        expect(g.shutout).toBe(against === 0);
+        if (g.shutout) n++;
+      }
+      if (r.decidedIn === 'shootout' && r.goals.length === 0) {
+        both++;
+        for (const g of r.goalies) expect(g.shutout).toBe(true);
+        expect(r.goalies.find((g) => g.side !== r.winner)!.decision).toBe('OTL');
+      }
     }
+    console.log(`${n} shutouts, ${both} games 0-0 to a shootout`);
     expect(n).toBeGreaterThan(0);
+    expect(both).toBeGreaterThan(0);
   });
 });
 

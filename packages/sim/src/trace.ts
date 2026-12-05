@@ -1,0 +1,22 @@
+/**
+ * A test-only trace of the game loop: when `trace.hook` is set, game.ts calls it after every stretch with who was on
+ * the ice for each side, the seconds played, whether each goalie was out, and the goal that ended the stretch (if any).
+ * Not exported from the package index; with no hook set the game pays one null check a stretch.
+ */
+import type { GoalSummary, Strength } from './types';
+
+export type TraceStretch = {
+  period: number;
+  start: number;
+  played: number;
+  /** Skater ids on the ice (extra attacker included). */
+  home: string[];
+  away: string[];
+  homePulled: boolean;
+  awayPulled: boolean;
+  homeStrength: Strength;
+  awayStrength: Strength;
+  goal: GoalSummary | null;
+};
+
+export const trace: { hook: ((s: TraceStretch) => void) | null } = { hook: null };
