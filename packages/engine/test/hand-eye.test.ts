@@ -1,7 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { tipChance } from '../src/tips';
 import { planPass, receiveChance, type PassPlan } from '../src/passing';
-import { hardClearPlan, knockChance, spreadOf, type HardClearPlan } from '../src/actions';
+import { hardClearPlan, isOneTimerPass, knockChance, oneTimerAccuracy, spreadOf, type HardClearPlan } from '../src/actions';
+import { listOptions } from '../src/options';
+import { TUNING } from '../src/tuning';
 import { hardClearOutlook, type HardClearOutlook } from '../src/options';
 import { bladePos } from '../src/blade';
 import type { PlayerDef, ShotType } from '../src/types';
@@ -131,5 +133,59 @@ describe('hand-eye (attribute changes, Task 2)', () => {
     // He is the only man with a try: the valued chance is exactly knockChance for him, stick or body.
     const d95 = { ...defs.get('away-LD')!, attrs: { ...defs.get('away-LD')!.attrs, handEye: 95 } };
     expect([knockChance(d95, hi.speed, true), knockChance(d95, hi.speed, false)]).toContain(hi.knocked);
+  });
+});
+
+describe('hand-eye on a one-timer is valued as it is executed (final review I2)', () => {
+  const REF = TUNING.handEye.oneTimerRef;
+  it('oneTimerAccuracy is the slap accuracy whose one-timer spread at the reference distance, unpressured, equals his hand-eye-scaled spread; his own at hand-eye 70', () => {
+    expect(REF).toBe(10);
+    expect(oneTimerAccuracy(he(70, { slapAccuracy: 63 }).attrs)).toBeCloseTo(63, 12);
+    for (const h of [45, 60, 85, 95]) for (const a of [50, 70, 85]) {
+      const p = he(h, { slapAccuracy: a });
+      const eff = oneTimerAccuracy(p.attrs);
+      expect(spreadOf(he(70, { slapAccuracy: eff }), REF, 0, 'oneTimer', 0, 0)).toBeCloseTo(spreadOf(p, REF, 0, 'oneTimer', 0, 0), 12);
+    }
+    // The review's reading: hand-eye 45 is worth about 11 slap-accuracy points less on a one-timer at 70.
+    expect(70 - oneTimerAccuracy(he(45).attrs)).toBeCloseTo(11.4, 9);
+    // Clamped to the rating scale.
+    expect(oneTimerAccuracy(he(1, { slapAccuracy: 1 }).attrs)).toBe(1);
+    expect(oneTimerAccuracy(he(100, { slapAccuracy: 100 }).attrs)).toBeLessThanOrEqual(100);
+  });
+  it('his own one-timer: two shooters who differ only in hand-eye are valued in the order their spreads give', () => {
+    const value = (h: number): number => {
+      const st = stateWith({ carrier: 'home', puckX: 20, puckY: -4, carrierSlot: 'LW' });
+      for (const k of st.skaters) if (k.side === 'away') k.pos = { x: -20, y: k.pos.y };
+      place(st, 'away:LD', 25, 3); place(st, 'away:RD', 25, -3);
+      st.oneTimerTaken = { id: st.carrierId!, tick: st.tick };
+      const me = { ...he(h), id: st.carrierId!, position: 'LW' as const };
+      const ds = new Map(defs); ds.set(me.id, me);
+      const o = listOptions(st, me, ds, []).find((x) => x.kind === 'shoot');
+      expect(o).toBeDefined();
+      return o!.value;
+    };
+    expect(spreadOf(he(95), 8, 0, 'oneTimer', 0, 0)).toBeLessThan(spreadOf(he(45), 8, 0, 'oneTimer', 0, 0));
+    expect(value(95)).toBeGreaterThan(value(70));
+    expect(value(70)).toBeGreaterThan(value(45));
+  });
+  it('the pass to a one-timer receiver: two receivers whose catch is the same and whose hand-eye differs are valued in the order their one-timer spreads give', () => {
+    // Home RW at (21, 5) passes across the slot to home LW at (22, -3): a one-timer pass, slow enough that no pace penalty
+    // applies. The catch's per-point term reads the mean of puck handling and hand-eye (passing.ts receiveChance), so the
+    // two receivers carry the same mean (95 with 50, 45 with 100) and catch it alike: only the one-timer tells them apart.
+    const st = stateWith({ carrier: 'home', puckX: 21, puckY: 5, carrierSlot: 'RW' });
+    for (const k of st.skaters) if (k.side === 'away') k.pos = { x: -20, y: k.pos.y };
+    place(st, 'home:C', 8, 0); place(st, 'home:LD', 5, 8); place(st, 'home:RD', 5, -8); place(st, 'home:LW', 22, -3);
+    const rw = st.skaters.find((k) => k.id === st.carrierId)!;
+    expect(isOneTimerPass(st, rw, { x: 22, y: -3 })).toBe(true);
+    const value = (h: number, ph: number): { value: number; chance: number } => {
+      const ds = new Map(defs); ds.set('home-LW', { ...he(h, { puckHandling: ph }), id: 'home-LW', position: 'LW' });
+      const o = listOptions(st, ds.get('home-RW')!, ds, []).find((x) => x.kind === 'pass' && x.toId === 'home-LW');
+      expect(o).toBeDefined();
+      return { value: o!.value, chance: o!.chance };
+    };
+    const hi = value(95, 50), lo = value(45, 100);
+    expect(hi.chance).toBe(lo.chance);
+    expect(spreadOf(he(95), 5, 0, 'oneTimer', 0, 0)).toBeLessThan(spreadOf(he(45), 5, 0, 'oneTimer', 0, 0));
+    expect(hi.value).toBeGreaterThan(lo.value);
   });
 });

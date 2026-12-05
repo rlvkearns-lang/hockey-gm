@@ -25,7 +25,7 @@
  */
 import { loadOf, tiedChance } from './engage-state';
 import { hasBadge } from './badges';
-import { goalieShade as goalieShade_, hardClearPlan as hardClearPlan_, isOneTimerPass as isOneTimerPass_, pressureOn as pressureOn_, shotKindAt as shotKindAt_, shotRush as shotRush_, shotTypeFor as shotTypeFor_, typeSpeedOf as typeSpeedOf_, type HardClearPlan } from './actions';
+import { goalieShade as goalieShade_, hardClearPlan as hardClearPlan_, isOneTimerPass as isOneTimerPass_, oneTimerAccuracy as oneTimerAccuracy_, pressureOn as pressureOn_, shotKindAt as shotKindAt_, shotRush as shotRush_, shotTypeFor as shotTypeFor_, typeSpeedOf as typeSpeedOf_, type HardClearPlan } from './actions';
 import { knockChance as knockChance_ } from './passing';
 import { ICE_DECAY } from './puck';
 import { GRAVITY } from './util';
@@ -63,6 +63,7 @@ const powerFor = powerFor_;
 const isOneTimerPass = isOneTimerPass_;
 const shotTypeFor = shotTypeFor_;
 const shotKindAt = shotKindAt_;
+const oneTimerAccuracy = oneTimerAccuracy_;
 const typeSpeedOf = typeSpeedOf_;
 const DT = DT_;
 const PERIOD_SECONDS = PERIOD_SECONDS_;
@@ -194,10 +195,11 @@ const CARRY_MIN = TUNING.builder.carryMin;
 const SHOOTING = { accuracy: 0.6, power: 0.4 };
 /**
  * His shooting skill for a shot of `type` (attribute changes, Task 1: slap ratings for a slapshot or one-timer, wrist
- * ratings for any other): B.shootSkill.base + perPoint * (0.6 accuracy + 0.4 power) of that kind.
+ * ratings for any other): B.shootSkill.base + perPoint * (0.6 accuracy + 0.4 power) of that kind. A one-timer's accuracy
+ * is his hand-eye-scaled one (actions.ts oneTimerAccuracy, final review I2), as spreadOf plays it.
  */
 const shootingOf = (a: SkaterAttrs, type: ShotType): number =>
-  B.shootSkill.base + (accuracyFor(a, type) * SHOOTING.accuracy + powerFor(a, type) * SHOOTING.power) * B.shootSkill.perPoint;
+  B.shootSkill.base + ((type === 'oneTimer' ? oneTimerAccuracy(a) : accuracyFor(a, type)) * SHOOTING.accuracy + powerFor(a, type) * SHOOTING.power) * B.shootSkill.perPoint;
 /** Patience (Task 8b, TUNING.patience). */
 const PT = TUNING.patience;
 /** The best look a possession can realistically still produce: the worth of the puck in the low slot, PT.look m out. */

@@ -978,9 +978,11 @@ export const TUNING = deepFreeze({
    * tip: the tip chance's composite (tips.ts). hardPass: taking a pass, the pace penalty (each m/s over 12, passing.ts
    * receiveChance) times 1 + hardPass * (neutral - handEye). oneTimer: a one-timer's spread (actions.ts spreadOf) times
    * 1 + oneTimer * (neutral - handEye). air: the chance to knock a hard clear down (actions.ts knockChance) times
-   * 1 + air * (handEye - neutral). attributes.ts handEyeFactor / handEyeChance.
+   * 1 + air * (handEye - neutral). attributes.ts handEyeFactor / handEyeChance. oneTimerRef (m): the distance, unpressured,
+   * at which valuation turns a one-timer's hand-eye factor into slap accuracy points (actions.ts oneTimerAccuracy; final
+   * review I2, 2026-12-05: a reference, not a tuned number).
    */
-  handEye: { tip: { handEye: 0.7, iq: 0.3 }, hardPass: 0.01, oneTimer: 0.004, air: 0.005, neutral: 70 },
+  handEye: { tip: { handEye: 0.7, iq: 0.3 }, hardPass: 0.01, oneTimer: 0.004, air: 0.005, neutral: 70, oneTimerRef: 10 },
 
   /**
    * Shot blocks (goalie.ts): below maxZ (m), by a defender within path (m) of its path, more than clearOfShooter (m) from

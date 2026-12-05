@@ -313,6 +313,20 @@ export function spreadOf(me: PlayerDef, d: number, pressure: number, type: ShotT
 }
 
 /**
+ * The slap accuracy a one-timer by a man rated `attrs` is worth once his hand-eye is in it (final review I2, 2026-12-05):
+ * the accuracy whose spread (spreadOf's accuracy, distance and pressure part) at TUNING.handEye.oneTimerRef m,
+ * unpressured, equals his own times his hand-eye factor, which is how spreadOf plays it:
+ * acc - (handEyeFactor - 1) * spread(acc, ref) / perPoint, within 1..100. options.ts values a one-timer with it, so the
+ * valuation sees what hand-eye does to the shot. At hand-eye 70 it is his slap accuracy.
+ */
+export function oneTimerAccuracy(attrs: PlayerDef['attrs']): number {
+  const acc = accuracyFor(attrs, 'oneTimer');
+  const f = handEyeFactor(attrs.handEye, TUNING.handEye.oneTimer);
+  const spread = SHOT.spread.base + (100 - acc) * SHOT.spread.perPoint + TUNING.handEye.oneTimerRef * SHOT.spread.perMetre;
+  return clamp(acc - ((f - 1) * spread) / SHOT.spread.perPoint, 1, 100);
+}
+
+/**
  * A shot's speed (m/s) of `type` by a shooter rated `attrs`, from the type's speed formula alone (TYPE_SPEED for his
  * power of that kind, attributes.ts powerFor): no badge, no cap. options.ts values a shot's aftermath with it.
  */
