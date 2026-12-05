@@ -2,6 +2,10 @@
  * Every constant of the stats sim. A rating r enters through a factor 1 + slope * (r - 70) (`up`) or 1 - slope * (r - 70)
  * (`down`), so 70 is neutral and a rating moves its outcome smoothly and about linearly round there; slopes are per
  * rating point. Rates are per second of play per side at an even share of the play.
+ *
+ * The league-wide rates (attempts, misses, blocks, goal chances, box-score events, penalties, faceoffs, strength factors,
+ * the pull, home ice, the score effect, nights, the shootout) are fitted to the NHL scorecard (Task 3:
+ * packages/sim/scripts/scorecard.ts against data/nhl-reference-2025-26.json, `npm run sim:scorecard`).
  */
 export const TUNING = {
   /** The neutral rating: a factor is 1 here. */
@@ -41,14 +45,14 @@ export const TUNING = {
    * Share of the play for home: 0.5 + perPoint * ((home attack - away defence) - (away attack - home defence)) + home
    * edge + nights + score effect + faceoff tilt + tactics, clamped.
    */
-  possession: { perPoint: 0.006, homeEdge: 0.028, min: 0.25, max: 0.75, scorePerGoal: 0.035, scoreMaxGoals: 2 },
+  possession: { perPoint: 0.006, homeEdge: 0.016, min: 0.25, max: 0.75, scorePerGoal: 0.075, scoreMaxGoals: 2 },
   /** A club's night: its share moves by a normal draw times this. A goalie's night: his goals-against chance times exp(normal * this). */
-  night: { club: 0.035, goalie: 0.12 },
+  night: { club: 0.025, goalie: 0.09 },
 
   /** Shot attempts per second per side at share 0.5 (scaled by 2 * share). */
-  attemptsPerSecond: 0.0142,
+  attemptsPerSecond: 0.0153,
   /** Shooter pick: position weight times (0.5 + shoot habit) times rating factors. */
-  shooter: { forward: 1, defence: 0.8, speed: 0.006, iq: 0.006, acceleration: 0.002, talent: 0.006 },
+  shooter: { forward: 1, defence: 0.7, speed: 0.006, iq: 0.006, acceleration: 0.002, talent: 0.006 },
   /** Kind of an attempt, by position (wrist, backhand, slap, one-timer, tip); tip by net-front habit / 0.5. */
   kinds: {
     forward: [0.58, 0.12, 0.06, 0.1, 0.14],
@@ -57,7 +61,7 @@ export const TUNING = {
   },
   /** Blocked: base by kind (wrist, backhand, slap, oneTimer, tip, rebound) times shooter and blocker factors. */
   block: {
-    base: [0.27, 0.15, 0.4, 0.34, 0.06, 0.05],
+    base: [0.25, 0.14, 0.37, 0.315, 0.056, 0.046],
     shooterPoise: 0.006, shooterIq: 0.003,
     /** Defending unit's mean of up(shotBlocking) * up(compete). */
     shotBlocking: 0.006, compete: 0.002,
@@ -65,12 +69,12 @@ export const TUNING = {
     pickDefence: 2, pickForward: 1, pickShotBlocking: 0.012, pickCompete: 0.004,
   },
   /** Missed the net (of those not blocked): base by kind times down(accuracy for the kind) times down(poise). */
-  miss: { base: [0.27, 0.3, 0.3, 0.28, 0.42, 0.25], accuracy: 0.009, poise: 0.004 },
+  miss: { base: [0.35, 0.39, 0.39, 0.36, 0.54, 0.32], accuracy: 0.009, poise: 0.004 },
   /** Goal chance of a shot on goal: base by kind, then factors. */
   goal: {
-    base: [0.076, 0.067, 0.063, 0.122, 0.136, 0.21],
+    base: [0.0883, 0.0778, 0.0725, 0.1404, 0.1576, 0.2424],
     /** A defenceman's shot: his chance times this (from the point). */
-    defence: 0.55,
+    defence: 0.45,
     accuracy: 0.007, power: 0.005, handEye: 0.009, poise: 0.003,
     /** A rebound reads wristAccuracy at this slope (half the shot's). */
     reboundAccuracy: 0.0035,
@@ -80,7 +84,7 @@ export const TUNING = {
     passerVision: 0.005, passerPassing: 0.003,
   },
   /** Assists: share of shots set up by a pass (one-timers, tips and rebounds always are); the second assist's chance. */
-  assist: { setUp: 0.9, secondary: 0.85, forward: 1, defence: 0.8, passing: 0.012, vision: 0.01 },
+  assist: { setUp: 0.9, secondary: 0.85, forward: 1, defence: 0.35, passing: 0.012, vision: 0.01 },
   /** The goalie's factors on the goal chance (down), by what applies; rebounds and freezes. */
   goalie: {
     reflexes: 0.0045, positioning: 0.0045, poise: 0.002, glove: 0.004, blocker: 0.004, lateral: 0.006,
@@ -102,15 +106,15 @@ export const TUNING = {
   netFront: { defence: 0.25, strength: 0.005, handEye: 0.005 },
   faceoff: {
     /** Chance a stretch opens with a faceoff (the first of a period and the one after a goal always do). */
-    perStretch: 0.42,
+    perStretch: 0.32,
     perPoint: 0.004, strengthWeight: 0.15, min: 0.2, max: 0.8,
     /** The winner of a stretch's opening faceoff gets this much more of the play in it. */
     tilt: 0.03,
   },
   /** Box-score rates per second per side: hits and takeaways while defending (2 * (1 - share)), giveaways while attacking (2 * share). */
-  hits: { perSecond: 0.0058, bodyChecking: 0.012, aggression: 0.008, strength: 0.005 },
-  giveaways: { perSecond: 0.0024, puckHandling: 0.01, agility: 0.005, balance: 0.005, fortitude: 0.004, poise: 0.004 },
-  takeaways: { perSecond: 0.0019, stickChecking: 0.012, compete: 0.006, acceleration: 0.005, iq: 0.003 },
+  hits: { perSecond: 0.00515, bodyChecking: 0.012, aggression: 0.008, strength: 0.005 },
+  giveaways: { perSecond: 0.00425, puckHandling: 0.01, agility: 0.005, balance: 0.005, fortitude: 0.004, poise: 0.004 },
+  takeaways: { perSecond: 0.00103, stickChecking: 0.012, compete: 0.006, acceleration: 0.005, iq: 0.003 },
   /** Tactics' stated nudges. */
   tactics: {
     forecheck: {
@@ -147,7 +151,7 @@ export const TUNING = {
    * in takes more), times its forecheck's tempo. The offender is one of the men on, picked by the same factor.
    */
   penalties: {
-    perSecond: 0.0008,
+    perSecond: 0.000864,
     discipline: 0.014, aggression: 0.004,
     oppAttack: 0.01,
     tempo: { passive: 0.94, balanced: 1, aggressive: 1.06 },
@@ -161,9 +165,9 @@ export const TUNING = {
     /**
      * Share of calls at full strength that are coincidental minors (a man a side, no power play). The NHL's minors-only
      * penalty minutes (6.8 a team a game) less two for each power-play opportunity (2.9) leave about 0.5 coincidental
-     * minors a team a game.
+     * minors a team a game; with perSecond, fitted to both on the scorecard.
      */
-    coincidental: 0.08,
+    coincidental: 0.1,
     /** A minor is this many seconds; at most `maxServing` men a side serve at once (a third waits). */
     minorSeconds: 120,
     maxServing: 2,
@@ -174,9 +178,9 @@ export const TUNING = {
    * factors for both sides when the side with fewer men has 4 or 3 (4-on-4, 3-on-3: more open ice).
    */
   strength: {
-    attempts: [0.2, 0.3, 1, 1.7, 2.3],
-    danger: [0.9, 0.95, 1, 1.32, 1.75],
-    open: { 4: { attempts: 1.06, danger: 1.12 }, 3: { attempts: 1.3, danger: 1.5 } } as Record<number, { attempts: number; danger: number }>,
+    attempts: [0.2, 0.4, 1, 1.7, 2.3],
+    danger: [0.9, 0.9, 1, 1.32, 1.75],
+    open: { 4: { attempts: 1.06, danger: 1.12 }, 3: { attempts: 1.4, danger: 1.55 } } as Record<number, { attempts: number; danger: number }>,
     /** On a power play: its attempts times down(the kill's mean clear composite, clears) (clears cut its time in the zone). */
     clears: 0.012,
     /** Short-handed: its attempts times up(its mean rush composite, rush) (the kill's rare rushes). */
@@ -186,7 +190,7 @@ export const TUNING = {
      * shot's goal chance times `goal` (a screened point shot, not a long shot) and, for a slapshot or one-timer, times
      * up(slapAccuracy, slap) * up(slapPower, slap); a shot he sets up times up(his passing, passing).
      */
-    ppPoint: { pass: 2.5, shoot: 2, goal: 1.5, slap: 0.012, passing: 0.014 },
+    ppPoint: { pass: 1.6, shoot: 2, goal: 1.5, slap: 0.012, passing: 0.014 },
   },
   /** A skater's clearing (kill) and rushing (short-handed attack: speed, and iq read as anticipation) composites. */
   clear: { stickChecking: 0.3, iq: 0.25, puckHandling: 0.15, passing: 0.15, strength: 0.15 },
@@ -197,9 +201,9 @@ export const TUNING = {
    * jitter; he goes back in when the score is level or the deficit grows past maxDeficit. The extra attacker's side
    * has its attempts and danger times these.
    */
-  pull: { oneGoal: 120, twoGoals: 210, maxDeficit: 2, jitter: 15, attempts: 1.45, danger: 1.1 },
+  pull: { oneGoal: 170, twoGoals: 240, maxDeficit: 2, jitter: 15, attempts: 1.45, danger: 1.1 },
   /** Shooting at an empty net: attempts times `attempts` (every clear is a shot), blocked and missed chances times these; on goal is in. */
-  emptyNet: { attempts: 0.7, block: 0.6, miss: 1.4 },
+  emptyNet: { attempts: 0.8, block: 0.6, miss: 1.4 },
   /**
    * Special-teams units (units.ts): the coach's composites (rating weights) and the units' ice-time shares. Power play:
    * forwards by ppForward, defencemen by ppDefence; the kill by penaltyKill (defence and stamina); overtime trios by

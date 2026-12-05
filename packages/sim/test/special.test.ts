@@ -8,6 +8,7 @@ import { coachUnits, simulateQuick } from '../src/index';
 import { buildLineup } from '../src/deploy';
 import { composeUnit, teamUnits } from '../src/units';
 import { trace } from '../src/trace';
+import { referenceRow } from '../src/reference';
 import { TUNING } from '../src/tuning';
 import type { SimResult, SimTeam } from '../src/types';
 import { averageTeam, withAttr } from './helpers';
@@ -51,7 +52,10 @@ describe('special teams over 2,000 games between average clubs', () => {
     expect(perTeam(pp)).toBeLessThanOrEqual(3.6);
     expect(ppGoals / pp).toBeGreaterThanOrEqual(0.15);
     expect(ppGoals / pp).toBeLessThanOrEqual(0.26);
-    expect(perTeam(sh)).toBeLessThan(0.08);
+    // Short-handed goals: the NHL reference band (Task 3 replaced the earlier < 0.08).
+    const shRef = referenceRow('shortHandedGoals');
+    expect(perTeam(sh)).toBeGreaterThanOrEqual(shRef.low);
+    expect(perTeam(sh)).toBeLessThanOrEqual(shRef.high);
     expect(perTeam(en)).toBeGreaterThanOrEqual(0.05);
     expect(perTeam(en)).toBeLessThanOrEqual(0.25);
   });

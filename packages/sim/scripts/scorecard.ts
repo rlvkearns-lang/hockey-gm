@@ -19,7 +19,7 @@ import { averageTeam } from '../test/helpers';
 
 export const CLUBS = 32;
 /** Standard deviation of the clubs' overalls (rating points). */
-export const CLUB_SPREAD = 2;
+export const CLUB_SPREAD = 0.9;
 const SEASON_ROUNDS = 82;
 
 /** Inverse of the standard normal distribution function (Acklam's approximation; plenty for spacing 32 clubs). */
@@ -60,8 +60,11 @@ export function round(r: number, clubs = CLUBS): [number, number][] {
 
 export type Reading = ReferenceRow & { reading: number; inBand: boolean };
 
-/** Plays `n` games (whole rounds, at least n) from seed `seed` on; returns every reference row with the sim's reading. */
-export function playScorecard(n = 5000, seed = 1, spread = CLUB_SPREAD): { games: number; rows: Reading[]; results: SimResult[] } {
+/**
+ * Plays `n` games (whole rounds, at least n) from seed `seed` on; returns every reference row with the sim's reading (and
+ * the results themselves when `keep`).
+ */
+export function playScorecard(n = 5000, seed = 1, spread = CLUB_SPREAD, keep = false): { games: number; rows: Reading[]; results: SimResult[] } {
   const clubs = league(spread);
   const isD = new Map<string, boolean>();
   for (const c of clubs) for (const p of c.players) isD.set(p.id, p.position === 'LD' || p.position === 'RD');
@@ -84,7 +87,7 @@ export function playScorecard(n = 5000, seed = 1, spread = CLUB_SPREAD): { games
   for (let r = 0; r < rounds; r++) {
     for (const [hi, ai] of round(r)) {
       const res = simulateQuick({ home: clubs[hi]!, away: clubs[ai]!, seed: seed + g++, kind: 'regular' });
-      results.push(res);
+      if (keep) results.push(res);
       for (const s of ['home', 'away'] as const) {
         const x = res.team[s];
         t.goals += x.goals; t.shots += x.shots; t.attempts += x.attempts; t.hits += x.hits; t.blocks += x.blocks;
