@@ -45,8 +45,10 @@ function cpuSeconds(f: () => unknown): number {
  * Recorded at Task 13b (2026-11-25, 7f1a4b9's play): 6.9 to 7.5 over four runs, 6.6 to 7.5 with three copies running at
  * once (when the wall clock read 2.27 to 2.48 s): PERF_RATIO_BASELINE. A change that makes the engine more than
  * PERF_RATIO_TOLERANCE slower than that fails; Task 14 and later tasks that change play on purpose re-record it.
+ * Re-recorded at contact and flow Task 13 (2026-12-05, 19e23a9's play): 8.71, 8.43, 8.48 and 8.67 over four runs,
+ * median 8.58 (the contact model, checks, the body and avoidance; the wall clock read 2.72 to 2.81 s).
  */
-const PERF_RATIO_BASELINE = 7.1;
+const PERF_RATIO_BASELINE = 8.58;
 const PERF_RATIO_TOLERANCE = 0.25;
 
 /**
