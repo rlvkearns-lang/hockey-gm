@@ -142,9 +142,10 @@ describe('tactics: generated teams', () => {
     for (const k of ['forecheck', 'zoneEntry', 'offence', 'defence', 'pinch'] as const) expect(new Set(ts.map((t) => t[k])).size).toBeGreaterThanOrEqual(2);
     expect(generateTeam(7, 'T', 'T').tactics).toEqual(generateTeam(7, 'T', 'T').tactics);
     // The roster is a pure function of the seed: a fingerprint (Task 11 took it before tactics; Task 12's styles and
-    // badges changed every generated roster on purpose, so it was taken again then).
-    expect(fnv(JSON.stringify(generateTeam(7, 'T', 'T').players))).toBe('87250e33');
-    expect(fnv(JSON.stringify(generateTeam(1, 'T', 'T').players))).toBe('678acaa5');
+    // badges changed every generated roster on purpose, so it was taken again then; and again for the attribute changes,
+    // Task 1: the attribute list's names and length changed).
+    expect(fnv(JSON.stringify(generateTeam(7, 'T', 'T').players))).toBe('56148a97');
+    expect(fnv(JSON.stringify(generateTeam(1, 'T', 'T').players))).toBe('f78072c5');
     expect(fnv(JSON.stringify(generateTeam(7, 'T', 'T').lines))).toBe('5f189b89');
     const t = generateTeam(7, 'T', 'T');
     expect(t.tactics).toMatchObject(naturalTactics(t.players, t.lines));
