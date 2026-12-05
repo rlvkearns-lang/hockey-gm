@@ -6,6 +6,19 @@
 export const TUNING = {
   /** The neutral rating: a factor is 1 here. */
   neutral: 70,
+  /**
+   * Multiplies every per-rating-point slope (the `up`/`down` slopes and the per-point share, faceoff and goalie puck
+   * handling terms): 1 is the tuned model, 0 makes every rating count for nothing. One constant to fit the spread of
+   * club results. (Typed as a number so a calibration run may set it.)
+   */
+  ratingScale: 1 as number,
+  /**
+   * Habits (0..1) enter a pick weight as (base + habit), so a man with no habit still gets a share; `block` is the block
+   * habit when a player has none. Tip's weight is scaled by net-front habit / tipNetFront (1 at that habit).
+   */
+  habitBase: { shoot: 0.5, pass: 0.4, block: 0.3, netFront: 0.3, hit: 0.3, carry: 0.5, forecheck: 0.4 },
+  habitDefault: { block: 0.5 },
+  tipNetFront: 0.5,
   /** Factors never fall below this. */
   minFactor: 0.2,
   period: { count: 3, seconds: 1200 },
@@ -59,13 +72,15 @@ export const TUNING = {
     /** A defenceman's shot: his chance times this (from the point). */
     defence: 0.55,
     accuracy: 0.007, power: 0.005, handEye: 0.009, poise: 0.003,
+    /** A rebound reads wristAccuracy at this slope (half the shot's). */
+    reboundAccuracy: 0.0035,
     /** (shooting unit's attack - 70) - (defending unit's defence - 70), per point. */
     unitEdge: 0.004,
     /** The passer: up(vision) * up(passing). */
     passerVision: 0.005, passerPassing: 0.003,
   },
   /** Assists: share of shots set up by a pass (one-timers, tips and rebounds always are); the second assist's chance. */
-  assist: { setUp: 0.9, secondary: 0.85, forward: 1, defence: 0.8, passing: 0.012, vision: 0.01, secondaryWeight: 0.6 },
+  assist: { setUp: 0.9, secondary: 0.85, forward: 1, defence: 0.8, passing: 0.012, vision: 0.01 },
   /** The goalie's factors on the goal chance (down), by what applies; rebounds and freezes. */
   goalie: {
     reflexes: 0.0045, positioning: 0.0045, poise: 0.002, glove: 0.004, blocker: 0.004, lateral: 0.006,
@@ -75,6 +90,11 @@ export const TUNING = {
     rebound: 0.08, reboundControl: 0.014,
     /** Without a rebound, he freezes the puck (a faceoff) with this chance. */
     freeze: 0.3,
+    /**
+     * Share of shots on goal that go to the glove side. With no positions on the ice a shot has no location, so the
+     * goalie's catching hand (`catches`) cannot tell which side a shot goes to: half go to each.
+     */
+    gloveSide: 0.5,
     /** A skater standing in net (no goalie dressed) has every goalie rating at this. */
     standIn: 20,
   },
@@ -123,6 +143,8 @@ export const TUNING = {
   },
   /** Task 1's stand-in for overtime: the home side scores the deciding goal with this chance. */
   tieBreakHome: 0.52,
+  /** The drawn deciding goal's clock is uniform over this many seconds of period 4. */
+  tieBreakSeconds: 300,
   /** Three stars: points for each line item. */
   stars: { goal: 3, assist: 2, shot: 0.15, gwg: 1, plusMinus: 0.4, hit: 0.05, block: 0.1, save: 0.1, goalAgainst: -1, win: 1, shutout: 3 },
 } as const;

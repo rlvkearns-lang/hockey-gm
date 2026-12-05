@@ -60,16 +60,12 @@ function prepare(team: SimTeam, side: Side, rng: Rng): Prepared {
   };
 }
 
-/** Puts forward line `f` and pair `d` on the ice (a man in both counts once). */
+/** Puts forward line `f` (LW, C, RW) and pair `d` on the ice (buildLineup lists each man once). */
 function setOn(t: TeamState, f: number[], d: number[]): void {
   t.n = 0;
   for (const i of f) t.on[t.n++] = i;
-  t.centre = f.length >= 2 ? 1 : 0;
-  for (const i of d) {
-    let dup = false;
-    for (let k = 0; k < t.n; k++) if (t.on[k] === i) dup = true;
-    if (!dup) t.on[t.n++] = i;
-  }
+  for (const i of d) t.on[t.n++] = i;
+  t.centre = 1;
 }
 
 /** Task 1's stand-in for overtime: one drawn goal by the first line and pair of the side that wins it (g.rng). */
@@ -96,7 +92,7 @@ function breakTie(g: GameState, h: Prepared, a: Prepared): void {
       assists.push(l.id);
     }
   }
-  g.goals.push({ period: T.period.count + 1, clock: Math.floor(rng.next() * 300), side: t.side, scorer: scorer.id, assists, strength: 'even', emptyNet: false, kind: 'wrist' });
+  g.goals.push({ period: T.period.count + 1, clock: Math.floor(rng.next() * T.tieBreakSeconds), side: t.side, scorer: scorer.id, assists, strength: 'even', emptyNet: false, kind: 'wrist' });
 }
 
 function stars(skaters: SimSkaterLine[], goalies: SimGoalieLine[]): string[] {

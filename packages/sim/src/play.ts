@@ -83,7 +83,7 @@ export function faceoff(g: GameState): TeamState {
   if (h.n === 0 || a.n === 0) return h.n === 0 ? a : h;
   const hc = rateAt(h, h.centre), ac = rateAt(a, a.centre);
   const F = T.faceoff;
-  const p = Math.min(F.max, Math.max(F.min, 0.5 + F.perPoint * (hc.faceoff - ac.faceoff) + hc.faceoffBonus - ac.faceoffBonus));
+  const p = Math.min(F.max, Math.max(F.min, 0.5 + F.perPoint * T.ratingScale * (hc.faceoff - ac.faceoff) + hc.faceoffBonus - ac.faceoffBonus));
   const homeWins = g.rng.next() < p;
   const win = homeWins ? h : a, lose = homeWins ? a : h;
   lineAt(win, win.centre).faceoffsWon++;
@@ -158,7 +158,7 @@ function shotOnGoal(g: GameState, att: TeamState, def: TeamState, shooter: numbe
   if (passer === -2) passer = kind === ONE_TIMER || kind === TIP || rng.next() < T.assist.setUp ? pickOn(g, att, passW, shooter) : -1;
   const s = rateAt(att, shooter);
   const gl = def.goalie;
-  const side = rng.next() < 0.5 ? gl.gloveF : gl.blockerF;
+  const side = rng.next() < T.goalie.gloveSide ? gl.gloveF : gl.blockerF;
   const p = T.goal.base[kind]! * s.goalF[kind]! * (passer >= 0 ? rateAt(att, passer).passDanger : 1) *
     up(T.neutral + att.edge, T.goal.unitEdge) * def.tactics.dangerAgainst * gl.kindF[kind]! * side * def.goalieNight;
   if (rng.next() < p) { goal(g, att, def, shooter, passer, kind, period, clock); return; }
@@ -215,7 +215,7 @@ function homeShare(g: GameState): number {
   a.edge = aA - dH;
   const diff = h.score - a.score;
   const scoreEffect = -Math.sign(diff) * Math.min(Math.abs(diff), P.scoreMaxGoals) * P.scorePerGoal;
-  return 0.5 + P.perPoint * (h.edge - a.edge) + P.homeEdge + h.shareShift - a.shareShift + h.tactics.share - a.tactics.share + scoreEffect;
+  return 0.5 + P.perPoint * T.ratingScale * (h.edge - a.edge) + P.homeEdge + h.shareShift - a.shareShift + h.tactics.share - a.tactics.share + scoreEffect;
 }
 
 /** Plays `secs` seconds from `start` (seconds into `period`) with the units already on the ice. */

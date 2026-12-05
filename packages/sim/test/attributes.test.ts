@@ -1,7 +1,7 @@
 /**
  * Every rating moves an outcome the way its name says (design section 3): one player's rating at 50, then at 95, all
  * else equal, the same 2,000 seeds each time; the named outcome must move in the stated direction. The measured change
- * is printed (the task report's table).
+ * is printed (the task report's table). The change must reach the row's `floor`.
  */
 import { describe, expect, it } from 'vitest';
 import { GOALIE_ATTRS, SKATER_ATTRS } from '@hockey/engine';
@@ -42,41 +42,42 @@ const savePct = ratio((r, id) => goalie(r, id).saves, (r, id) => goalie(r, id).s
 const reboundGoalsAgainst = perGame((r) => r.goals.filter((g) => g.side === 'away' && g.kind === 'rebound').length);
 const shotsAgainst = perGame((r, id) => goalie(r, id).shotsAgainst);
 
-type Row = { rating: string; goalieRating?: true; who: Who; outcome: string; measure: Measure; up: boolean; todo?: true };
+/** `floor`: the least relative change the outcome must show (about half the change measured when the model was tuned, at least 0.5%), so a retune cannot quietly flatten a rating. */
+type Row = { floor: number; rating: string; goalieRating?: true; who: Who; outcome: string; measure: Measure; up: boolean; todo?: true };
 const ROWS: Row[] = [
-  { rating: 'wristAccuracy', who: 'C1', outcome: 'his goals per shot', measure: goalsPerShot, up: true },
-  { rating: 'wristPower', who: 'C1', outcome: 'his goals per shot', measure: goalsPerShot, up: true },
-  { rating: 'slapAccuracy', who: 'LD1', outcome: 'his goals', measure: goals, up: true },
-  { rating: 'slapPower', who: 'LD1', outcome: 'his goals', measure: goals, up: true },
-  { rating: 'passing', who: 'C1', outcome: 'his assists', measure: assists, up: true },
-  { rating: 'vision', who: 'C1', outcome: 'his assists', measure: assists, up: true },
-  { rating: 'iq', who: 'C1', outcome: 'his shot attempts', measure: attempts, up: true },
-  { rating: 'poise', who: 'C1', outcome: 'his shots on goal per attempt', measure: onNet, up: true },
-  { rating: 'speed', who: 'C1', outcome: 'his shot attempts', measure: attempts, up: true },
-  { rating: 'acceleration', who: 'C1', outcome: 'his takeaways', measure: takeaways, up: true },
-  { rating: 'agility', who: 'C1', outcome: 'his giveaways', measure: giveaways, up: false },
-  { rating: 'balance', who: 'C1', outcome: 'his giveaways', measure: giveaways, up: false },
-  { rating: 'strength', who: 'C1', outcome: 'his hits', measure: hits, up: true },
-  { rating: 'fortitude', who: 'C1', outcome: 'his giveaways', measure: giveaways, up: false },
-  { rating: 'compete', who: 'C1', outcome: 'his takeaways', measure: takeaways, up: true },
-  { rating: 'stamina', who: 'C1', outcome: 'his time on ice', measure: toi, up: true },
-  { rating: 'puckHandling', who: 'C1', outcome: 'his giveaways', measure: giveaways, up: false },
-  { rating: 'handEye', who: 'C1', outcome: 'his goals per shot', measure: goalsPerShot, up: true },
-  { rating: 'stickChecking', who: 'C1', outcome: 'his takeaways', measure: takeaways, up: true },
-  { rating: 'bodyChecking', who: 'C1', outcome: 'his hits', measure: hits, up: true },
-  { rating: 'aggression', who: 'C1', outcome: 'his hits', measure: hits, up: true },
-  { rating: 'shotBlocking', who: 'LD1', outcome: 'his blocks', measure: blocks, up: true },
-  { rating: 'faceoffs', who: 'C1', outcome: 'his faceoff share', measure: faceoffShare, up: true },
-  { rating: 'discipline', who: 'C1', outcome: 'his penalty minutes (Task 2)', measure: perGame((r, id) => skater(r, id).pim), up: false, todo: true },
-  { rating: 'defensivePositioning', who: 'LD1', outcome: "opponents' shots", measure: opponentShots, up: false },
-  { rating: 'reflexes', goalieRating: true, who: 'G', outcome: 'his save percentage', measure: savePct, up: true },
-  { rating: 'positioning', goalieRating: true, who: 'G', outcome: 'his save percentage', measure: savePct, up: true },
-  { rating: 'reboundControl', goalieRating: true, who: 'G', outcome: 'rebound goals against', measure: reboundGoalsAgainst, up: false },
-  { rating: 'glove', goalieRating: true, who: 'G', outcome: 'his save percentage', measure: savePct, up: true },
-  { rating: 'blocker', goalieRating: true, who: 'G', outcome: 'his save percentage', measure: savePct, up: true },
-  { rating: 'lateral', goalieRating: true, who: 'G', outcome: 'his save percentage', measure: savePct, up: true },
-  { rating: 'puckHandling', goalieRating: true, who: 'G', outcome: 'shots against him', measure: shotsAgainst, up: false },
-  { rating: 'poise', goalieRating: true, who: 'G', outcome: 'his save percentage', measure: savePct, up: true },
+  { floor: 0.06, rating: 'wristAccuracy', who: 'C1', outcome: 'his goals per shot', measure: goalsPerShot, up: true },
+  { floor: 0.03, rating: 'wristPower', who: 'C1', outcome: 'his goals per shot', measure: goalsPerShot, up: true },
+  { floor: 0.15, rating: 'slapAccuracy', who: 'LD1', outcome: 'his goals', measure: goals, up: true },
+  { floor: 0.04, rating: 'slapPower', who: 'LD1', outcome: 'his goals', measure: goals, up: true },
+  { floor: 0.25, rating: 'passing', who: 'C1', outcome: 'his assists', measure: assists, up: true },
+  { floor: 0.25, rating: 'vision', who: 'C1', outcome: 'his assists', measure: assists, up: true },
+  { floor: 0.14, rating: 'iq', who: 'C1', outcome: 'his shot attempts', measure: attempts, up: true },
+  { floor: 0.09, rating: 'poise', who: 'C1', outcome: 'his shots on goal per attempt', measure: onNet, up: true },
+  { floor: 0.12, rating: 'speed', who: 'C1', outcome: 'his shot attempts', measure: attempts, up: true },
+  { floor: 0.1, rating: 'acceleration', who: 'C1', outcome: 'his takeaways', measure: takeaways, up: true },
+  { floor: 0.1, rating: 'agility', who: 'C1', outcome: 'his giveaways', measure: giveaways, up: false },
+  { floor: 0.1, rating: 'balance', who: 'C1', outcome: 'his giveaways', measure: giveaways, up: false },
+  { floor: 0.1, rating: 'strength', who: 'C1', outcome: 'his hits', measure: hits, up: true },
+  { floor: 0.08, rating: 'fortitude', who: 'C1', outcome: 'his giveaways', measure: giveaways, up: false },
+  { floor: 0.12, rating: 'compete', who: 'C1', outcome: 'his takeaways', measure: takeaways, up: true },
+  { floor: 0.03, rating: 'stamina', who: 'C1', outcome: 'his time on ice', measure: toi, up: true },
+  { floor: 0.18, rating: 'puckHandling', who: 'C1', outcome: 'his giveaways', measure: giveaways, up: false },
+  { floor: 0.14, rating: 'handEye', who: 'C1', outcome: 'his goals per shot', measure: goalsPerShot, up: true },
+  { floor: 0.3, rating: 'stickChecking', who: 'C1', outcome: 'his takeaways', measure: takeaways, up: true },
+  { floor: 0.3, rating: 'bodyChecking', who: 'C1', outcome: 'his hits', measure: hits, up: true },
+  { floor: 0.18, rating: 'aggression', who: 'C1', outcome: 'his hits', measure: hits, up: true },
+  { floor: 0.22, rating: 'shotBlocking', who: 'LD1', outcome: 'his blocks', measure: blocks, up: true },
+  { floor: 0.18, rating: 'faceoffs', who: 'C1', outcome: 'his faceoff share', measure: faceoffShare, up: true },
+  { floor: 0.005, rating: 'discipline', who: 'C1', outcome: 'his penalty minutes (Task 2)', measure: perGame((r, id) => skater(r, id).pim), up: false, todo: true },
+  { floor: 0.01, rating: 'defensivePositioning', who: 'LD1', outcome: "opponents' shots", measure: opponentShots, up: false },
+  { floor: 0.01, rating: 'reflexes', goalieRating: true, who: 'G', outcome: 'his save percentage', measure: savePct, up: true },
+  { floor: 0.01, rating: 'positioning', goalieRating: true, who: 'G', outcome: 'his save percentage', measure: savePct, up: true },
+  { floor: 0.22, rating: 'reboundControl', goalieRating: true, who: 'G', outcome: 'rebound goals against', measure: reboundGoalsAgainst, up: false },
+  { floor: 0.005, rating: 'glove', goalieRating: true, who: 'G', outcome: 'his save percentage', measure: savePct, up: true },
+  { floor: 0.005, rating: 'blocker', goalieRating: true, who: 'G', outcome: 'his save percentage', measure: savePct, up: true },
+  { floor: 0.005, rating: 'lateral', goalieRating: true, who: 'G', outcome: 'his save percentage', measure: savePct, up: true },
+  { floor: 0.025, rating: 'puckHandling', goalieRating: true, who: 'G', outcome: 'shots against him', measure: shotsAgainst, up: false },
+  { floor: 0.005, rating: 'poise', goalieRating: true, who: 'G', outcome: 'his save percentage', measure: savePct, up: true },
 ];
 
 const idOf = (w: Who): string => (w === 'C1' ? C1 : w === 'LD1' ? LD1 : G);
@@ -103,8 +104,8 @@ describe('every rating moves its outcome', () => {
     it(name, () => {
       const lo = measureAt(row, 50), hi = measureAt(row, 95);
       const change = (hi - lo) / lo;
-      console.log(`| ${row.goalieRating ? 'goalie ' : ''}${row.rating} | ${row.who} | ${row.outcome} | ${lo.toPrecision(4)} | ${hi.toPrecision(4)} | ${(change * 100).toFixed(1)}% |`);
-      if (row.up) expect(hi).toBeGreaterThan(lo); else expect(hi).toBeLessThan(lo);
+      console.log(`| ${row.goalieRating ? 'goalie ' : ''}${row.rating} | ${row.who} | ${row.outcome} | ${lo.toPrecision(4)} | ${hi.toPrecision(4)} | ${(change * 100).toFixed(1)}% | ${(row.floor * 100).toFixed(1)}% |`);
+      if (row.up) expect(change).toBeGreaterThanOrEqual(row.floor); else expect(-change).toBeGreaterThanOrEqual(row.floor);
     });
   }
 });

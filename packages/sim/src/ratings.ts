@@ -12,8 +12,8 @@ const T = TUNING;
 export const KINDS = ['wrist', 'backhand', 'slap', 'oneTimer', 'tip', 'rebound'] as const;
 export const WRIST = 0, BACKHAND = 1, SLAP = 2, ONE_TIMER = 3, TIP = 4, REBOUND = 5;
 
-export const up = (r: number, slope: number): number => Math.max(T.minFactor, 1 + slope * (r - T.neutral));
-export const down = (r: number, slope: number): number => Math.max(T.minFactor, 1 - slope * (r - T.neutral));
+export const up = (r: number, slope: number): number => Math.max(T.minFactor, 1 + slope * T.ratingScale * (r - T.neutral));
+export const down = (r: number, slope: number): number => Math.max(T.minFactor, 1 - slope * T.ratingScale * (r - T.neutral));
 const has = (p: PlayerDef, b: Badge): boolean => p.badges?.includes(b) ?? false;
 const bonus = (p: PlayerDef, b: Badge, x: number): number => (has(p, b) ? x : 1);
 
@@ -76,10 +76,10 @@ export function skaterRates(p: PlayerDef): SkaterRates {
   const r = (k: string): number => (a[k] ?? T.neutral) + offset;
   const isD = p.position === 'LD' || p.position === 'RD';
   const tend = p.tendencies;
-  const S = T.shooter, K = T.kinds, G = T.goal, B = T.badges;
+  const S = T.shooter, K = T.kinds, G = T.goal, B = T.badges, HB = T.habitBase;
 
   const talent = (r('wristAccuracy') + r('wristPower') + r('slapAccuracy') + r('slapPower')) / 4;
-  const shootW = (isD ? S.defence : S.forward) * (0.5 + tend.shoot) * up(r('speed'), S.speed) * up(r('iq'), S.iq) *
+  const shootW = (isD ? S.defence : S.forward) * (HB.shoot + tend.shoot) * up(r('speed'), S.speed) * up(r('iq'), S.iq) *
     up(r('acceleration'), S.acceleration) * up(talent, S.talent) * bonus(p, 'Burner', B.burnerShooter);
 
   const base = isD ? K.defence : K.forward;
@@ -88,7 +88,7 @@ export function skaterRates(p: PlayerDef): SkaterRates {
     base[1]!,
     base[2]! * up(r('slapPower'), K.slapPower) * bonus(p, 'Heavy Slapshot', B.heavySlapPick),
     base[3]! * up(r('slapAccuracy'), K.oneTimerSlapAccuracy) * bonus(p, 'One-Timer', B.oneTimerPick),
-    base[4]! * (tend.netFront / 0.5) * up(r('handEye'), K.tipHandEye) * bonus(p, 'Tip', B.tipPick) * bonus(p, 'Net-Front Presence', B.netFrontPresencePick),
+    base[4]! * (tend.netFront / T.tipNetFront) * up(r('handEye'), K.tipHandEye) * bonus(p, 'Tip', B.tipPick) * bonus(p, 'Net-Front Presence', B.netFrontPresencePick),
   ];
 
   const poiseGoal = up(r('poise'), G.poise);
@@ -103,7 +103,7 @@ export function skaterRates(p: PlayerDef): SkaterRates {
     slapGoal * bonus(p, 'Heavy Slapshot', B.heavySlapGoal),
     slapGoal * handEye * bonus(p, 'One-Timer', B.oneTimerGoal),
     handEye * poiseGoal * bonus(p, 'Tip', B.tipGoal) * nff,
-    handEye * up(r('wristAccuracy'), G.accuracy / 2) * poiseGoal * nff,
+    handEye * up(r('wristAccuracy'), G.reboundAccuracy) * poiseGoal * nff,
   ].map((x) => x * pos);
 
   const M = T.miss;
@@ -116,16 +116,16 @@ export function skaterRates(p: PlayerDef): SkaterRates {
   const BL = T.block;
   const blockedF = down(r('poise'), BL.shooterPoise) * down(r('iq'), BL.shooterIq) * bonus(p, 'Quick Release', B.quickReleaseBlocked);
   const blockF = up(r('shotBlocking'), BL.shotBlocking) * up(r('compete'), BL.compete);
-  const blockW = (isD ? BL.pickDefence : BL.pickForward) * (0.3 + (tend.block ?? 0.5)) * up(r('shotBlocking'), BL.pickShotBlocking) *
+  const blockW = (isD ? BL.pickDefence : BL.pickForward) * (HB.block + (tend.block ?? T.habitDefault.block)) * up(r('shotBlocking'), BL.pickShotBlocking) *
     up(r('compete'), BL.pickCompete) * bonus(p, 'Shot Blocker', B.shotBlocker);
 
   const AS = T.assist;
-  const passW = (isD ? AS.defence : AS.forward) * (0.4 + tend.pass) * up(r('passing'), AS.passing) * up(r('vision'), AS.vision) *
+  const passW = (isD ? AS.defence : AS.forward) * (HB.pass + tend.pass) * up(r('passing'), AS.passing) * up(r('vision'), AS.vision) *
     bonus(p, "Playmaker's Vision", B.playmakerAssist);
   const passDanger = up(r('vision'), G.passerVision) * up(r('passing'), G.passerPassing) * bonus(p, "Playmaker's Vision", B.playmakerDanger);
 
   const NF = T.netFront;
-  const netW = (isD ? NF.defence : 1) * (0.3 + tend.netFront) * up(r('strength'), NF.strength) * up(r('handEye'), NF.handEye) *
+  const netW = (isD ? NF.defence : 1) * (HB.netFront + tend.netFront) * up(r('strength'), NF.strength) * up(r('handEye'), NF.handEye) *
     bonus(p, 'Net-Front Presence', B.netFrontPresencePick);
 
   const H = T.hits, GV = T.giveaways, TK = T.takeaways;
@@ -140,9 +140,9 @@ export function skaterRates(p: PlayerDef): SkaterRates {
     attack: composite(r, T.attack) + (has(p, 'Breakout Passer') ? B.breakoutPasser : 0),
     defence: composite(r, T.defence) + (has(p, 'Shutdown') ? B.shutdown : 0),
     shootW, passW, netW, kindW, missF, goalF, blockedF, blockF, blockW, passDanger,
-    hitF, hitW: hitF * (0.3 + tend.hit),
-    giveF, giveW: giveF * (0.5 + tend.carry),
-    takeF, takeW: takeF * (0.4 + tend.forecheck),
+    hitF, hitW: hitF * (HB.hit + tend.hit),
+    giveF, giveW: giveF * (HB.carry + tend.carry),
+    takeF, takeW: takeF * (HB.forecheck + tend.forecheck),
     faceoff: r('faceoffs') + T.faceoff.strengthWeight * (r('strength') - T.neutral),
     faceoffBonus: has(p, 'Faceoff Specialist') ? B.faceoffSpecialist : 0,
     toiF: up(r('stamina'), T.staminaShare) * bonus(p, 'Tireless', B.tirelessShare),
@@ -161,7 +161,7 @@ export function goalieRates(p: PlayerDef): GoalieRates {
     gloveF: down(r('glove'), GL.glove) * bonus(p, 'Glove Hand', T.badges.gloveHand),
     blockerF: down(r('blocker'), GL.blocker),
     rebound: GL.rebound * down(r('reboundControl'), GL.reboundControl) * bonus(p, 'Rebound Control', T.badges.reboundControl),
-    share: GL.puckHandlingShare * (r('puckHandling') - T.neutral),
+    share: GL.puckHandlingShare * T.ratingScale * (r('puckHandling') - T.neutral),
   };
 }
 

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Side } from '@hockey/engine';
 import { simulateQuick, createRng } from '../src/index';
-import { buildLineup } from '../src/deploy';
+import { buildLineup, type Lineup } from '../src/deploy';
 import type { SimResult, SimSetup, SimTeam } from '../src/types';
-import { averageTeam } from './helpers';
+import { averageTeam, renamed } from './helpers';
 
 const HOME = averageTeam(1, 'Home', 'HOM');
 const AWAY = averageTeam(2, 'Away', 'AWY');
@@ -41,7 +41,12 @@ function checkResult(r: SimResult, s: SimSetup): void {
   for (const g of r.goalies) expect(g.saves + g.goalsAgainst).toBe(g.shotsAgainst);
   expect(r.score[r.winner]).toBeGreaterThan(r.score[r.winner === 'home' ? 'away' : 'home']);
   expect(r.stars).toHaveLength(3);
+  const everyone = [...r.skaters.map((l) => l.id), ...r.goalies.map((l) => l.id)];
+  expect(new Set(everyone).size, 'no man listed twice').toBe(everyone.length);
 }
+
+/** The ids of everyone in a line-up (skaters in lines and pairs, and the goalie). */
+const lineupIds = (l: Lineup): string[] => [...l.forwards.flat(), ...l.defence.flat()].map((i) => l.skaters[i]!.id).concat(l.goalie.id);
 
 describe('simulateQuick', () => {
   it('gives the same result for the same setup and seed', () => {
@@ -56,12 +61,14 @@ describe('simulateQuick', () => {
     for (let seed = 1; seed <= 200; seed++) checkResult(simulateQuick(setup(seed)), setup(seed));
   });
 
-  it('gives NHL-like numbers over 500 games between average clubs', () => {
+  it('gives NHL-like numbers over 500 games between two equal clubs', () => {
+    // The same roster on both sides (under different ids), so the home-win band measures home ice, not a roster gap.
+    const twin = renamed(HOME, 'TWN');
     let goals = 0, shots = 0, homeWins = 0, firstToi = 0, fourthToi = 0;
     const toiOf = (r: SimResult, ids: string[]) => ids.reduce((a, id) => a + (r.skaters.find((l) => l.id === id)?.toi ?? 0), 0) / ids.length;
     const N = 500;
     for (let seed = 1; seed <= N; seed++) {
-      const r = simulateQuick(setup(seed));
+      const r = simulateQuick(setup(seed, HOME, twin));
       goals += r.team.home.goals + r.team.away.goals;
       shots += r.team.home.shots + r.team.away.shots;
       if (r.winner === 'home') homeWins++;
@@ -91,8 +98,10 @@ describe('deploy', () => {
     const used = [...lineup.forwards.flat(), ...lineup.defence.flat()].map((i) => lineup.skaters[i]!.id);
     expect(used).not.toContain('ghost-1');
     expect(used).not.toContain(scratched);
+    // 16 skaters left (11 F, 5 D): four lines and two pairs, nobody twice.
     expect(lineup.forwards).toHaveLength(4);
-    expect(lineup.defence).toHaveLength(3);
+    expect(lineup.defence).toHaveLength(2);
+    expect(new Set(lineupIds(lineup)).size).toBe(lineupIds(lineup).length);
     for (const l of lineup.forwards) expect(new Set(l).size).toBe(3);
     for (const p of lineup.defence) expect(new Set(p).size).toBe(2);
     expect(lineup.goalie.goalie).not.toBeNull();
@@ -101,18 +110,55 @@ describe('deploy', () => {
     checkResult(simulateQuick(s), s);
   });
 
-  it('plays a short roster (11 forwards, 5 defencemen, one goalie) and odd positions without crashing', () => {
+  it('plays a short roster (11 forwards, 5 defencemen, one goalie) without listing a man twice', () => {
     const fwd = HOME.players.filter((p) => ['C', 'LW', 'RW'].includes(p.position)).slice(0, 11);
     const def = HOME.players.filter((p) => ['LD', 'RD'].includes(p.position)).slice(0, 5);
     const g = HOME.players.filter((p) => p.position === 'G').slice(0, 1);
     const short: SimTeam = { ...HOME, players: [...fwd, ...def, ...g], lines: { forwards: [], defence: [], goalie: '' } };
-    const s = setup(4, short);
-    const r = simulateQuick(s);
-    expect(r.skaters.filter((l) => l.side === 'home').length).toBe(16);
-    expect(r.score.home + r.score.away).toBeGreaterThan(0);
-    // All skaters, no goalie: someone still stands in net.
-    const noGoalie: SimTeam = { ...HOME, players: HOME.players.filter((p) => p.position !== 'G') };
-    expect(() => simulateQuick(setup(5, noGoalie))).not.toThrow();
+    const lineup = buildLineup(short);
+    const ids = lineupIds(lineup);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids).toHaveLength(17); // four lines and two pairs: all 16 skaters, plus the goalie
+    for (let seed = 1; seed <= 20; seed++) {
+      const s = setup(seed, short);
+      const r = simulateQuick(s);
+      checkResult(r, s);
+      expect(r.skaters.filter((l) => l.side === 'home').length).toBe(16);
+    }
+  });
+
+  it('puts a skater in net when both goalies are scratched, and he does not also skate', () => {
+    const goalies = HOME.players.filter((p) => p.position === 'G').map((p) => p.id);
+    const noGoalie: SimTeam = { ...HOME, scratches: goalies };
+    const lineup = buildLineup(noGoalie);
+    const ids = lineupIds(lineup);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(goalies).not.toContain(lineup.goalie.id);
+    expect(lineup.notes.join(' ')).toMatch(/goalie/);
+    for (let seed = 1; seed <= 20; seed++) {
+      const s = setup(seed, noGoalie);
+      const r = simulateQuick(s);
+      checkResult(r, s);
+      expect(r.goalies.find((g) => g.side === 'home')!.id).toBe(lineup.goalie.id);
+    }
+  });
+
+  it('ices whoever exists (6 defencemen, 2 goalies, no forwards) as a legal line-up', () => {
+    const team: SimTeam = { ...HOME, players: HOME.players.filter((p) => ['LD', 'RD', 'G'].includes(p.position)) };
+    const lineup = buildLineup(team);
+    const ids = lineupIds(lineup);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const l of lineup.forwards) expect(l).toHaveLength(3);
+    for (const p of lineup.defence) expect(p).toHaveLength(2);
+    const s = setup(6, team);
+    checkResult(simulateQuick(s), s);
+  });
+
+  it('throws one clear error naming the club when fewer than five skaters or nobody is dressed', () => {
+    const four: SimTeam = { ...HOME, players: HOME.players.filter((p) => p.position === 'G').concat(HOME.players.filter((p) => p.position === 'C').slice(0, 4)) };
+    expect(() => simulateQuick(setup(1, four))).toThrow(/HOM.*4 skaters/);
+    expect(() => simulateQuick(setup(1, { ...HOME, players: HOME.players.filter((p) => p.position === 'G') }))).toThrow(/HOM.*0 skaters/);
+    expect(() => simulateQuick(setup(1, { ...HOME, scratches: HOME.players.map((p) => p.id) }))).toThrow(/HOM.*nobody dressed/);
   });
 
   it('keeps a club line-up when it is usable', () => {

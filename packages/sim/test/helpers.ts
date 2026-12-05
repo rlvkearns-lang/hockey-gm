@@ -20,3 +20,26 @@ export function withAttr(team: SimTeam, playerId: string, attr: string, value: n
     }),
   };
 }
+
+/** A copy of `team` under the code `abbr`: the same players with ids prefixed by `abbr` (an equal opponent). */
+export function renamed(team: SimTeam, abbr: string): SimTeam {
+  const id = (x: string) => `${abbr}:${x}`;
+  return {
+    ...team,
+    id: abbr.toLowerCase(),
+    abbr,
+    players: team.players.map((p) => ({ ...p, id: id(p.id) })),
+    lines: {
+      forwards: team.lines.forwards.map((l) => l.map(id) as [string, string, string]),
+      defence: team.lines.defence.map((l) => l.map(id) as [string, string]),
+      goalie: id(team.lines.goalie),
+    },
+    scratches: team.scratches?.map(id),
+  };
+}
+
+/** A copy of `team` with every skater rating and every goalie rating raised by `points` (badges and habits unchanged). */
+export function plusAll(team: SimTeam, points: number): SimTeam {
+  const add = <T extends Record<string, number>>(r: T): T => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v + points])) as T;
+  return { ...team, players: team.players.map((p) => ({ ...p, attrs: add(p.attrs), goalie: p.goalie === null ? null : add(p.goalie) })) };
+}
