@@ -164,7 +164,8 @@ export const TUNING = deepFreeze({
     /** Balance regained per second on his feet: base + perPoint * mean(balance, agility); times 1 - speedCost * (speed / top speed), 1 - turnCost * (turn load 0..1), 1 - joltCost while his jolt is over joltLive m/s. */
     recover: { base: 0.36, perPoint: 0.008, speedCost: 0.5, turnCost: 0.4, joltCost: 0.7, joltLive: 0.5 },
     /** Balance regained per second while down: (base + perPoint * mean(balance, agility)) * (energyFloor + (1 - energyFloor) * energy) * (windFloor + (1 - windFloor) * wind). */
-    up: { base: 0.45, perPoint: 0.004, energyFloor: 0.7, windFloor: 0.7 },
+    // Task 13 (re-tune): up.base 0.45 -> 0.5: the longest time down in 200 calibration games read 2.57 s (bar 2.5); 2.33 now.
+    up: { base: 0.5, perPoint: 0.004, energyFloor: 0.7, windFloor: 0.7 },
     /** His jolt fades with this time constant (s); spin decays at spinGrip per second and is capped at spinMax (rad/s). */
     joltFade: 0.3, spinGrip: 6, spinMax: 8,
     /** Wind regained per second: base + perPoint * mean(stamina, fortitude); on the bench benchRate. Low wind: effort and acceleration times floor + (1 - floor) * wind. */
@@ -534,7 +535,14 @@ export const TUNING = deepFreeze({
    * by itself no longer clears a possession valued at patience times the slot look; the screen being set is what he
    * was waiting for.
    */
-  patience: { base: 1.1, perShoot: 0.8, look: 4, setUp: 3, situation: { setUp: 1, rush: 1, alone: 0.5, pointTraffic: 0.35 }, max: 2 },
+  /**
+   * Contact and flow, Task 13 (re-tune; 200 calibration games, after the avoidance commit: attempts 65.5, shots 38.0, goals
+   * 3.15 a team): situation.alone 0.5 -> 0.8 (a carrier with fewer of his men in the zone still waits for something),
+   * rush 1 -> 1.15 and pointTraffic 0.35 -> 0.45 (the odd-man rush and the screened point shot let fewer poor looks go).
+   * setUp and base untouched (options.test's slot patience binds them). With the shot, block and save changes below:
+   * attempts 56.9, shots 30.0, goals 2.49, save % .919 a team.
+   */
+  patience: { base: 1.1, perShoot: 0.8, look: 4, setUp: 3, situation: { setUp: 1, rush: 1.15, alone: 0.8, pointTraffic: 0.45 }, max: 2 },
 
   /**
    * Team tactics (tactics.ts, Task 11). Every factor a tactic applies is here; tactics shade option values and jobs and
@@ -643,7 +651,8 @@ export const TUNING = deepFreeze({
     /** Interception chance: base + perStick * stickChecking + perPositioning * defensivePositioning... */
     // Task 14b: base 0.206 -> 0.18 (pass completion 0.702 -> 0.711 on 1,000 games and 0.700 -> 0.724 on seeds 1-16, against
     // the 0.70 floor; the valuation reads the same interceptChance).
-    intercept: { base: 0.18, perStick: 0.002, perPositioning: 0.0012 },
+    // Contact and flow, Task 13 (re-tune): base 0.18 -> 0.15 (pass completion 0.700 -> 0.714 on 200 calibration games).
+    intercept: { base: 0.15, perStick: 0.002, perPositioning: 0.0012 },
     /** ...falling linearly from full at interceptSpeed[0] m/s to half at interceptSpeed[1] and above, then clamped to [0.03, 0.97]. */
     interceptSpeed: [12, 22] as [number, number],
     /** Below interceptSpeed[0] the chance rises linearly to slowFactor times as much for a dead puck (Task 7 review). */
@@ -656,7 +665,9 @@ export const TUNING = deepFreeze({
     /** After those ticks the passer's checker tries for the pass at this share of the chance (he was tied up with the passer; Task 8b close-out). */
     checkerTry: 0.4,
     /** Share of interceptions that are clean takes; the rest are deflections that leave the puck loose. */
-    interceptTake: 0.6,
+    // Task 13 (re-tune): 0.6 -> 0.45 (more interceptions are a stick on the puck, fewer a clean take): giveaways (clean
+    // takes off an unpressured passer) 7.7 -> 5.7 a team (band 3.52 to 6.54).
+    interceptTake: 0.45,
     /** A deflected pass keeps this share of its speed and turns by a random angle in this range (rad), either way. */
     deflectKeep: 0.35,
     deflectTurn: [0.5, 1.5] as [number, number],
@@ -719,7 +730,9 @@ export const TUNING = deepFreeze({
      * pressure at full pressure + perMetre per metre out, clamped to [0.03, 0.97]. It goes `clear` m plus a half-normal
      * `spread` m wide of the post on his aiming side, or (highShare of them) that far over the bar.
      */
-    wild: { base: 0.06, perPoint: 0.002, pressure: 0.15, perMetre: 0.004, clear: 0.12, spread: 0.6, highShare: 0.3 },
+    // Task 13 (re-tune): base 0.06 -> 0.13: a fifth of attempts went on net more than the NHL's half (shots 38 of 65.5 a
+    // team); the valuation reads the same chance (options.ts shotAfter).
+    wild: { base: 0.13, perPoint: 0.002, pressure: 0.15, perMetre: 0.004, clear: 0.12, spread: 0.6, highShare: 0.3 },
     /**
      * A rushed shot (Task 8b; actions.ts shotRush): with a checker within `reach` m of him the shooter has no time. How
      * rushed, 0 to 1: (reach - the checker's distance) / (reach - full), so fully at `full` m or closer. Fully rushed, it
@@ -870,7 +883,8 @@ export const TUNING = deepFreeze({
      * counted), plus the goalie-skill term, less the penalties. Clamped to [0.03, 0.97].
      */
     save: {
-      base: 2.34, // Task 14b: 2.36 -> 2.34 with the goalie's night 0.38 (1,000 games: save % .9198 -> about .917; task-14b-report.md)
+      // Contact and flow, Task 13 (re-tune): 2.34 -> 2.40 (save % .9163 -> .9193 on 200 calibration games with the shot changes).
+      base: 2.40, // Task 14b: 2.36 -> 2.34 with the goalie's night 0.38 (1,000 games: save % .9198 -> about .917; task-14b-report.md)
       perReactionSecond: 1.75,
       /**
        * Goalie skill: per point below 70 (perPoint) or above it (perPointAbove) near 70, flattening as
@@ -949,7 +963,8 @@ export const TUNING = deepFreeze({
    * willing he is to get in front of it; 0.5, the default, changes nothing).
    */
   block: {
-    maxZ: 1.1, path: 0.55, clearOfShooter: 1.5, base: 0.40, perPoint: 0.004, perHabit: 0.2,
+    // Task 13 (re-tune): base 0.40 -> 0.55: with fewer attempts, blocks fell to 7.6 a team (band 8 to 12); 8.7 now.
+    maxZ: 1.1, path: 0.55, clearOfShooter: 1.5, base: 0.55, perPoint: 0.004, perHabit: 0.2,
     /** A blocked puck stops at the blocker and keeps this share of its speed, turned by up to `spread` (rad) either side of straight back. */
     keep: [0.1, 0.3] as [number, number],
     spread: 1.2,
@@ -1202,7 +1217,8 @@ export const TUNING = deepFreeze({
     /** Breakout Passer: passes from his own zone: direction error times error, forehand range plus range (m). */
     breakoutError: 0.75, breakoutRange: 5,
     /** Shot Blocker: block chance plus this. */
-    shotBlockerChance: 0.08,
+    // Task 13 (re-tune): 0.08 -> 0.095, kept a small real effect (badges.test 1.1 to 1.5 times) with block.base 0.55.
+    shotBlockerChance: 0.095,
     /** Stick Checker: rating points in a poke check's stick rating; stick-in-lane interception factor (TUNING.pass.stickFactor 1.5). */
     stickCheckerStick: 5, stickCheckerLaneFactor: 1.7,
     /** Big Hitter: rating points as the checker in a contact (contact.ts; Task 8: the hit-degree bonus went with the degrees). */
