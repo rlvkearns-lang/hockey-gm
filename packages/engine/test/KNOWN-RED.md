@@ -4,9 +4,9 @@ These tests are red at the head of branch `attributes-shots-handeye` (the attrib
 
 Each line is marked **carried** (in this file before the attribute changes, from the contact-and-flow rulings R13.1 to R13.14, RF.1; ledger `.superpowers/sdd/2026-12-04-contact-and-flow/progress.md`) or **new after the attribute changes** (red since that plan: controller ruling A1.1 for the Task 1 reds, and the Task 2 and Task 3 reports in `.superpowers/sdd/2026-12-05-attributes-shots-handeye/`). Nothing was tuned toward any bar and no bar or measure was changed.
 
-Readings: fast suite from the final fix wave's run (2026-12-05); slow suite from the Task 3 run of `npm run test:calibration` at 0e21a8d.
+Readings: fast suite from the final fix wave's run (2026-12-05; the penalties round's Task 1 run at f4f08d6 reads the same eleven, every reading the same); slow suite from the penalties round's Task 1 run at f4f08d6 (identical to the base 982369e).
 
-## Fast suite (`npm -w packages/engine run test`): eleven red of 815
+## Fast suite (`npm -w packages/engine run test`): eleven red of 818 (815 before the three pool tests of the penalties round, Task 1)
 
 Readings from the final fix wave's run (2026-12-05, after I1, I2, I3, M10 and the golden re-pin; `.superpowers/sdd/2026-12-05-attributes-shots-handeye/final-fix-report.md`). **Carried** means red in this file before the fix wave (with its earlier reading); **new after the final fix wave** means green before it. Nothing was tuned toward any bar and no bar or measure was changed.
 
@@ -35,31 +35,36 @@ Readings from the final fix wave's run (2026-12-05, after I1, I2, I3, M10 and th
 
 ## perf (`npx vitest run test/perf.test.ts`, run on its own)
 
-Not in the fast suite count above. The wall-clock clause (best of five games under 2,500 ms) is red on a 4-core cloud machine and is accepted (R13.1); last reading 2,867 ms (final fix wave). The ratio clause is the gate: five games' CPU against the reference workload, baseline 8.58 with 25% tolerance, so under 10.7. Last ratio reading 8.9 (final fix wave). The ratio is asserted first, so a real slowdown turns the test red for its own reason; read the failure message to tell which clause failed.
+Not in the fast suite count above. The wall-clock clause (best of five games under 2,500 ms) is red on a 4-core cloud machine and is accepted (R13.1); last reading 2,867 ms (final fix wave). The ratio clause is the gate: five games' CPU against the reference workload, baseline 8.58 with 25% tolerance, so under 10.7. Last ratio reading 8.9 (final fix wave); 8.6 and 8.4 after the penalties round's Task 1 (the base read 8.9 and 8.6 in the same session), best game 2,704 to 2,725 ms. The ratio is asserted first, so a real slowdown turns the test red for its own reason; read the failure message to tell which clause failed.
 
-## Slow suite (`npm run test:calibration`): seventeen red of 46
+## Slow suite (`npm run test:calibration`): sixteen red of 46
 
-**Last run at 0e21a8d, before the final fix wave** (I1, I2, I3, M10 changed decisions; the slow suite was not run after them). The scorecard after the fix wave reads `puckJumpsPerGame` 0.003 and `maxPuckJump` 1.24, so `calibration.test.ts`'s puck-jump test (0 jumps, at most 1.2 m) is expected to read red at the next run.
+**Run at f4f08d6 (penalties round, Task 1: the game pool and four play-identical speed wins), 2026-12-05**, wall time 3,149 s. The same suite at the base commit 982369e (after the final fix wave, before Task 1) gives the same sixteen reds with the same readings to the last digit (all but the wall-clock budget), so every change against the previous table (last run at 0e21a8d, before the final fix wave) comes from the final fix wave (I1, I2, I3, M10), not from Task 1. **Carried** means in this table before (its earlier reading in brackets); **new after the final fix wave** means green or not run red before. Nothing was tuned toward any bar and no bar or measure was changed.
 
 | File | Test | Reading | Bar | Status |
 | --- | --- | --- | --- | --- |
-| `calibration.test.ts` | shots, rebounds and the zone: attemptsPerOzonePossession | 0.2712 | at least 0.30 | carried (was 0.2686) |
-| `calibration.test.ts` | a game runs within budget | 3,924 ms | under 2.5 s | carried (R13.1; was 2,744 ms, wall clock on worker threads) |
-| `calibration.test.ts` | style parity: hit (failing pair now Power Forward over Playmaker) | 0.768 of 177 | at most 0.75 | carried (was Power Forward over Speedster 0.767 of 253) |
-| `calibration.test.ts` | no freak scores: few 0-0 games | 16 in 1,000 | at most 15 | carried (was 18) |
-| `valuation-calibration.test.ts` | goal chance by distance (first failing band 0-5 m) | ratio 0.72 (measured 0.068 of 383, valued 0.095) | ratio 0.8 to 1.25 in each band | carried (was 0.54) |
-| `valuation-calibration.test.ts` | contact: valued keep chance within 0.06 of the share kept (low band) | 49 cases | at least 150 | carried (was 84) |
-| `valuation-calibration.test.ts` | low-to-high pass | valued 0.623 v completed 0.722 of 1,415 | within 0.06 | carried (was 0.636 v 0.753) |
-| `tactics-defence.test.ts` | against a carrier behind the net a pressure team chases (failing clause now: a collapse team chases under 0.3) | 0.349 | under 0.3 | carried (was the pressure team's 0.663 v at least 0.671) |
-| `tactics-defence.test.ts` | a pressure team presses the carrier in its zone more than a collapse team | 1.160 | over 1.251 | carried (was 1.260 v over 1.302) |
-| `tactics-slow.test.ts` | a cycle team has a man in low support more (six pairs) | 0.6612 | over 0.6659 | carried (was 0.6546 v 0.6631) |
-| `certainty-entry.test.ts` | zoneEntry carry (six pairs) | 0.1643 | mean under 0.15 | carried (was 0.1539) |
-| `certainty-entry.test.ts` | offence pointShots (six pairs) | 0.1519 | mean under 0.15 | new after the attribute changes |
-| `certainty-entry.test.ts` | offence rush (six pairs; failing clause: one pair) | 0.1748 | every pair under 0.17 | new after the attribute changes |
-| `certainty-jobs.test.ts` | forecheck passive (six pairs) | 0.1727 | mean under 0.15 | carried (was 0.1668) |
-| `certainty-jobs.test.ts` | forecheck aggressive (six pairs) | 0.1513 | mean under 0.15 | new after the attribute changes |
-| `certainty-jobs.test.ts` | defence pressure (six pairs) | 0.1530 | mean under 0.15 | new after the attribute changes |
-| `certainty-jobs.test.ts` | pinch rarely (six pairs) | 0.1558 | mean under 0.15 | new after the attribute changes |
+| `calibration.test.ts` | shots, rebounds and the zone: attemptsPerOzonePossession | 0.2714 | at least 0.30 | carried (was 0.2712) |
+| `calibration.test.ts` | battles, hits and no teleports: puck jumps (failing clause: puckJumpsPerGame) | 0.0033 a game (one jump in 300 games; the scorecard on 100 reads the largest, one hand-over of 1.24 m after a won poke check) | 0 jumps, the largest at most 1.2 m | new after the final fix wave (expected: the scorecard after the fix wave read 0.003 and 1.24) |
+| `calibration.test.ts` | no freak scores (failing clause now: the largest game) | 21 goals | at most 17 | carried (was the 0-0 clause, 16 in 1,000 against at most 15; that clause is not reached now) |
+| `calibration.test.ts` | a game runs within budget | 3,409 ms | under 2.5 s | carried (R13.1; was 3,924 ms, wall clock while the other slow files run) |
+| `valuation-calibration.test.ts` | contact: valued keep chance within 0.06 of the share kept (low band) | 57 cases | at least 150 | carried (was 49) |
+| `valuation-calibration.test.ts` | low-to-high pass | valued 0.620 v completed 0.730 of 1,464 | within 0.06 | carried (was 0.623 v 0.722 of 1,415) |
+| `tactics-defence.test.ts` | against a carrier behind the net a pressure team chases (failing clause: a collapse team chases under 0.3) | 0.327 | under 0.3 | carried (was 0.349) |
+| `tactics-slow.test.ts` | a cycle team has a man in low support more (six pairs) | 0.6590 | over 0.6610 | carried (was 0.6612 v 0.6659) |
+| `certainty-entry.test.ts` | zoneEntry carry (six pairs) | 0.1604 | mean under 0.15 | carried (was 0.1643) |
+| `certainty-entry.test.ts` | offence pointShots (six pairs; failing clause now: one pair) | 0.1718 | every pair under 0.17 | carried (was the mean, 0.1519) |
+| `certainty-entry.test.ts` | offence rush (six pairs; failing clause now: the mean) | 0.1552 | mean under 0.15 | carried (was one pair, 0.1748) |
+| `certainty-jobs.test.ts` | forecheck passive (six pairs) | 0.1755 | mean under 0.15 | carried (was 0.1727) |
+| `certainty-jobs.test.ts` | forecheck aggressive (six pairs) | 0.1521 | mean under 0.15 | carried (was 0.1513) |
+| `certainty-jobs.test.ts` | defence pressure (six pairs) | 0.1502 | mean under 0.15 | carried (was 0.1530) |
+| `certainty-jobs.test.ts` | pinch often (six pairs) | 0.1533 | mean under 0.15 | new after the final fix wave (green at 0e21a8d; red before the attribute changes at 0.1501) |
+| `certainty-jobs.test.ts` | pinch rarely (six pairs) | 0.1581 | mean under 0.15 | carried (was 0.1558) |
+
+### Slow reds before the final fix wave, now green
+
+- `calibration.test.ts` style parity: hit (was Power Forward over Playmaker 0.768 of 177).
+- `valuation-calibration.test.ts` goal chance by distance (was ratio 0.72 in the 0-5 m band).
+- `tactics-defence.test.ts` a pressure team presses the carrier in its zone more than a collapse team (was 1.160 v over 1.251).
 
 ## In this file before the attribute changes, now green
 
