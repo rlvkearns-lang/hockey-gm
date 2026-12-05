@@ -624,11 +624,15 @@ export function listOptions(state: GameState, me: PlayerDef, defs: Map<string, P
     const shotKind = shotTypeFor(state, s, me.shoots, dNet, pressure);
     const shootSkill = shootingOf(a, shotKind);
     const q = shotQuality(rx, ly);
-    // An empty net (penalties round, Task 3): from anywhere, its chance is the one shot resolution plays (shots.ts
-    // emptyNetShot: his spread inside the posts, the checker's stick, the skaters in the lane), no estimate of its own.
+    // An empty net (penalties round, Task 3): from anywhere in front of his own goal line, its chance is the one shot
+    // resolution plays (shots.ts emptyNetShot: his spread inside the posts, the checker's stick, the skaters in the
+    // lane), no estimate of its own. From behind his own goal line there is no shot (his own net is in the way, and
+    // emptyNetShot's lane does not see it). (The icing a long one risks is not valued yet: Task 7.)
     const empty = goalieOf(state, side === 'home' ? 'away' : 'home') === null;
-    const look = empty ? emptyNetShot(state, s, me, defs, shotKind, emptyLook) : null;
-    if (look !== null) {
+    const look = empty && rx > -GOAL ? emptyNetShot(state, s, me, defs, shotKind, emptyLook) : null;
+    if (empty && look === null) {
+      // No shot at an empty net from behind his own goal line (g stays 0).
+    } else if (look !== null) {
       g = look.chance;
       const se = TUNING.scoreEffects, margin = scoreMargin(state, side);
       shootScore = 1 + ((margin === 'ahead' ? se.leaderShoot : margin === 'behind' ? Math.min(se.maxShoot, se.trailerShoot) : 1) - 1) * O.scoreSoft;
@@ -669,8 +673,8 @@ export function listOptions(state: GameState, me: PlayerDef, defs: Map<string, P
     }
     // Near a post (a wraparound's end): the chance comes from how far the goalie is from that post.
     const postLy = sgn(sly) * RINK.netHalfWidth;
-    if (look === null && hyp(GOAL - srx, postLy - sly) <= WRAP_SHOT) {
-      const gl = state.goalies[side === 'home' ? 'away' : 'home'].pos; // (in his net: look is null)
+    if (!empty && hyp(GOAL - srx, postLy - sly) <= WRAP_SHOT) {
+      const gl = state.goalies[side === 'home' ? 'away' : 'home'].pos; // (in his net: not empty)
       const gd = hyp(gl.x * dir - GOAL, gl.y * dir - postLy);
       g = Math.max(g, V.goal * O.wrap.goal * clamp(gd / O.wrap.open, 0.1, 1) * wristSkill);
     }

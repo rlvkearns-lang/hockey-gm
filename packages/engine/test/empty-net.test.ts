@@ -7,14 +7,14 @@ import { describe, it, expect } from 'vitest';
 import { executeShot, shotTypeFor } from '../src/actions';
 import { deploymentFor } from '../src/bench';
 import { createGame, restoreGame, type Game } from '../src/game';
-import { goalieOf } from '../src/goalie';
+import { goalieOf, goalieTick } from '../src/goalie';
 import { listOptions, readSituation, type Option } from '../src/options';
 import { createRng } from '../src/rng';
 import { blockChance, emptyNetShot, laneBlockChance, moveLoosePuck, trackShot } from '../src/shots';
-import { pullGoalie, returnGoalie, situationOf, strengthOf } from '../src/strength';
+import { facedAt, pullGoalie, returnGoalie, situationOf, strengthOf } from '../src/strength';
 import { unitRating } from '../src/units';
 import { RINK } from '../src/rink';
-import type { GameEvent, GameState, PlayerDef } from '../src/types';
+import type { GameEvent, GameState, PlayerDef, ShotType } from '../src/types';
 import { def, defs, g, gameSetup, skater, stateWith } from './helpers';
 
 const GAME_TIMEOUT = 60_000;
@@ -29,12 +29,13 @@ function only(st: GameState, keep: string[]): void {
 }
 
 /** The puck's moves (tips, blocks, the goalie, the step, the net) until the shot has ended and play stopped or 3 s passed. */
-function playShot(st: GameState, ds: Map<string, PlayerDef>, seed: number): GameEvent[] {
+function playShot(st: GameState, ds: Map<string, PlayerDef>, seed: number, type: ShotType = 'wrist', every?: (st: GameState) => void): GameEvent[] {
   const rng = createRng(seed);
   const out: GameEvent[] = [];
-  executeShot(st, st.carrierId!, ds, rng, out, 'wrist');
+  executeShot(st, st.carrierId!, ds, rng, out, type);
   const prev = { x: 0, y: 0 };
-  for (let t = 0; t < 90 && st.phase === 'live'; t++) {
+  for (let t = 0; t < 150 && st.phase === 'live'; t++) {
+    every?.(st);
     st.tick++;
     const { puckEvents, onNet } = moveLoosePuck(st, ds, rng, out, prev);
     if (!onNet) trackShot(st, puckEvents, out, ds, rng);
@@ -140,6 +141,59 @@ describe('a shot at an empty net', () => {
     expect(empty!.chance).toBeCloseTo(look.chance, 12);
     expect(look.chance).toBeGreaterThan(0.5);
     console.log(`own half at an empty net: ${kind}, chance ${look.chance.toFixed(3)}, value ${empty!.value.toFixed(3)} (at a goalie: ${guarded === undefined ? 'no shot option' : guarded.value.toFixed(3)})`);
+  });
+
+  it('valued as it plays (fix round 1): the valued chance of a clean long shot is within 1 point of the share that scores (4,000 seeds each: wrist from 55 m, slap from 50 m)', () => {
+    for (const [d, type] of [[55, 'wrist'], [50, 'slap']] as const) {
+      const n = 4000;
+      let goals = 0, chance = 0;
+      for (let seed = 1; seed <= n; seed++) {
+        const st = emptyNetState(GOAL - d, 0);
+        if (seed === 1) { const c = skater(st, 'home', 'C'); chance = emptyNetShot(st, c, defs.get(c.id)!, defs, type).chance; }
+        if (playShot(st, defs, seed, type).some((e) => e.type === 'goal')) goals++;
+      }
+      console.log(`${type} from ${d} m at an empty net: valued ${chance.toFixed(4)}, scored ${(goals / n).toFixed(4)}`);
+      expect(Math.abs(goals / n - chance)).toBeLessThan(0.01);
+    }
+  });
+
+  it('no shot at an empty net from behind his own goal line (fix round 1); from in front of it there is one', () => {
+    const at = (x: number): Option[] => {
+      const st = stateWith({ carrier: 'home', puckX: x, puckY: 2, carrierSlot: 'C' });
+      for (const o of st.skaters) if (o.side === 'away') o.pos = { x: 10, y: -13 };
+      pullGoalie(st, 'away');
+      const out: Option[] = [];
+      listOptions(st, defs.get('home-C')!, defs, out);
+      return out;
+    };
+    expect(at(-GOAL - 1.5).some((o) => o.kind === 'shoot')).toBe(false);
+    expect(at(-GOAL + 3).some((o) => o.kind === 'shoot')).toBe(true);
+  });
+
+  it('a goalie pulled while a shot he has faced is on its way in stays in for it (fix round 1): its goal is his, not an empty-net goal, and he goes out after it', () => {
+    const withGoalie = new Map(defs);
+    withGoalie.set('away-G', { ...def({ id: 'away-G', position: 'G' }), goalie: g(40) });
+    withGoalie.set('home-G', { ...def({ id: 'home-G', position: 'G' }), goalie: g(40) });
+    // (From 12 m a shot that beats him at his plane is still short of the line at the end of its tick about once in 20.)
+    for (let seed = 1; seed <= 200; seed++) {
+      const st = stateWith({ carrier: 'home', puckX: GOAL - 12, puckY: 1, carrierSlot: 'C' });
+      only(st, ['home:C']);
+      let pulledInWindow = false;
+      const ev = playShot(st, withGoalie, seed, 'wrist', (x) => {
+        if (!pulledInWindow && facedAt(x, 'away')) { pullGoalie(x, 'away'); pulledInWindow = true; expect(x.goalies.away.inNet).toBe(true); }
+      });
+      if (!pulledInWindow) continue;
+      const goal = ev.find((e) => e.type === 'goal');
+      expect(goal).toBeDefined();
+      if (goal === undefined || goal.type !== 'goal') return;
+      expect(goal.detail.emptyNet).toBe(false);
+      expect(goal.otherId).toBe('away-G');
+      expect(st.bench.away.goaliePulled).toBe(true);
+      goalieTick(st, withGoalie, DT);
+      expect(st.goalies.away.inNet).toBe(false);
+      return;
+    }
+    expect.fail('no faced shot in 200 seeds');
   });
 });
 
