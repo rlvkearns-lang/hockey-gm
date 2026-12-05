@@ -20,7 +20,7 @@ draw from it:
 | field | range | what to draw |
 |---|---|---|
 | `bodies[i].bal` | 1 (set and square) down to -1; steady at 0.6 or more, falling at 0 or below, up again at 0.35 | how upright he is: lean and arms out as it falls, the stagger when it is low but above 0, the fall at 0. A man down sits between 0 and -1 while he recovers |
-| `bodies[i].spin` | rad/s, + counter-clockwise; applied turning is capped at 8 | the shoulders turning against the hips; his facing turns by it. The stored value can read above 8 for the tick a contact adds it (measured up to 18.3 on seed 3, on 220 of 1.2 million skater-ticks); clamp it to 8 when drawing |
+| `bodies[i].spin` | rad/s, + counter-clockwise; applied turning is capped at 8 | the shoulders turning against the hips; his facing turns by it. The stored value holds that range: it is clamped to ±8 after each tick's contacts, so draw it as it reads |
 | `bodies[i].wind` | 0 to 1 | breath: bent over and a slower stride when low |
 | `bodies[i].jolt` | m/s, a velocity change, fading with a 0.3 s time constant | the last knock: lean along it, fading out |
 | `bodies[i].grip` | 0 to 1 while he carries the puck; 1 when he picks it up, drains in contact, regathers when not touched | how loosely the puck sits on the blade; a puck at 0 comes off |
@@ -136,8 +136,4 @@ tests (`npm run test:picture`) were not run: every hash changes.
 
 Nine fast-suite engine tests are red at this commit by controller ruling: bench "tired legs are slower"; certainty-fast-jobs
 forecheck passive; certainty-fast zoneEntry carry; options pressured-low shoot; play A1 bursts; play A3 pick cap; play A3
-decisions; play icing seeds 1 to 16; faceoff centres within 10 degrees of square. A tenth, found by this task's interface
-check, is in section 1: the stored `spin` can exceed its cap of 8 rad/s for a tick after a contact adds it (the applied
-turning is capped, so play is right; only the stored value reads high). It is a failing test in `interface.test.ts`
-("bodies stay in range all game"); clamping it where a contact writes it changes the golden games (two contacts on one
-tick), so it is left for the owner.
+decisions; play icing seeds 1 to 16; faceoff centres within 10 degrees of square. The stored `spin` range check in `interface.test.ts` ("bodies stay in range all game") is green: the stored spin is clamped to ±8 after each tick's contacts (play-identical).

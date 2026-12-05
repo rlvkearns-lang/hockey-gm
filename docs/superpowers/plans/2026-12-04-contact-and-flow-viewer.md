@@ -22,7 +22,7 @@
 
 ## Engine facts (check against the changes document before building)
 
-- `state.bodies[i]` for `state.skaters[i]`: `bal` (1 set, 0 falling, down to -1), `spin` (rad/s; applied turning is capped at 8, the stored value can read higher for a tick: clamp it), `wind` (0 to 1), `jolt` (m/s, fading over about 0.3 s), `grip` (0 to 1), `legs` (`'push' | 'glide' | 'brake' | 'stumble' | 'down'`). Steady at `bal` 0.6 or more; up again at 0.35.
+- `state.bodies[i]` for `state.skaters[i]`: `bal` (1 set, 0 falling, down to -1), `spin` (rad/s; the stored value holds ±8: it is clamped after each tick's contacts), `wind` (0 to 1), `jolt` (m/s, fading over about 0.3 s), `grip` (0 to 1), `legs` (`'push' | 'glide' | 'brake' | 'stumble' | 'down'`). Steady at `bal` 0.6 or more; up again at 0.35.
 - `state.contacts[]`: `a`, `b`, `n` (unit, a to b), `point`, `closing`, `impulse`, `boards`, `driver`, `check`, `margin`, `landA`/`landB` (`front`, `side`, `back`, `stickSide`), `amountsA`/`amountsB` (`dvx`, `dvy`, `turn`, `bal`, `wind`, `grip`), `fellA`/`fellB`, `puckLoose`, `sinceTick`, `lastTick`, `push`.
 - `state.checks[]`: `hitterId`, `targetId`, `sinceTick`.
 - Events: `contact` (the record); `hit` keeps `result`, `degree`, `contestId` (now -1) and carries `contact`.

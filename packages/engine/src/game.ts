@@ -451,6 +451,15 @@ function run(setup: GameSetup, state: GameState, rng: Rng, events: GameEvent[], 
       s.speedCap = cap;
     }
     resolveBodies(skaters, move, onIceMoves, engagedPairs, engagedPairsOf(skaters), contact);
+    // The stored spin holds its documented range: stepBody caps it before use, so clamping after the tick's contacts
+    // plays identically (final review I1).
+    if (contact) {
+      const sm = TUNING.body.spinMax;
+      for (let i = 0; i < skaters.length; i++) {
+        const b = state.bodies[onIceIdx[i]!]!;
+        if (b.spin > sm) b.spin = sm; else if (b.spin < -sm) b.spin = -sm;
+      }
+    }
     for (let i = 0; i < skaters.length; i++) {
       const s = skaters[i]!;
       const r = onIceMoves[i]!.radius;
