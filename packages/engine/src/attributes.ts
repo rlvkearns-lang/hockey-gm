@@ -1,3 +1,4 @@
+import { TUNING } from './tuning';
 import type { ShotType } from './types';
 
 /**
@@ -23,6 +24,18 @@ export function accuracyFor(attrs: SkaterAttrs, type: ShotType): number {
 /** His power for a shot of `type`: slapPower for a slapshot or one-timer, else wristPower (wrist, backhand, wraparound). */
 export function powerFor(attrs: SkaterAttrs, type: ShotType): number {
   return slapKind(type) ? attrs.slapPower : attrs.wristPower;
+}
+
+/**
+ * A hand-eye factor on a penalty or a spread (attribute changes, Task 2): 1 + perPoint * (TUNING.handEye.neutral - rating),
+ * 1 at 70, above 1 for a poor rating.
+ */
+export function handEyeFactor(rating: number, perPoint: number): number {
+  return 1 + perPoint * (TUNING.handEye.neutral - rating);
+}
+/** Its mirror for a chance: 1 + perPoint * (rating - TUNING.handEye.neutral), above 1 for a good rating. */
+export function handEyeChance(rating: number, perPoint: number): number {
+  return 1 + perPoint * (rating - TUNING.handEye.neutral);
 }
 
 export const GOALIE_ATTRS = [

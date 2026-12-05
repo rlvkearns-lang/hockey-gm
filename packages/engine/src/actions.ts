@@ -15,7 +15,7 @@ import { datan2 as datan2_, dcos as dcos_, dsin as dsin_ } from './dmath';
 import { clamp as clamp_, GRAVITY as GRAVITY_, skaterById as skaterById_ } from './util';
 import { loadOf } from './engage-state';
 import { hasBadge } from './badges';
-import { accuracyFor as accuracyFor_, powerFor as powerFor_ } from './attributes';
+import { accuracyFor as accuracyFor_, handEyeChance, handEyeFactor, powerFor as powerFor_ } from './attributes';
 // Local bindings of the imports used in hot paths (a call through an imported binding costs more under the test runner).
 const DT = DT_;
 const accuracyFor = accuracyFor_;
@@ -285,10 +285,14 @@ const BADGE = TUNING.badges;
  * `tie` (Task 10: a tied-up shooter's spread is times 1 + TUNING.engage.limits.spread * his tie); `rebound`: a rebound
  * shot. Badges (Task 12, TUNING.badges): Quick Release counts pressure at quickReleasePressure; One-Timer's one-timer
  * spread is times oneTimerSpread instead of the type's; Net-Front Finisher's rebound shot is times finisherReboundSpread.
+ * A one-timer's spread is also times his hand-eye factor (attributes.ts handEyeFactor, TUNING.handEye.oneTimer); no other kind's.
  */
 export function spreadOf(me: PlayerDef, d: number, pressure: number, type: ShotType, rushed: number, tie: number, rebound = false): number {
   const pr = hasBadge(me, 'Quick Release') ? BADGE.quickReleasePressure : 1;
-  const ts = type === 'oneTimer' && hasBadge(me, 'One-Timer') ? BADGE.oneTimerSpread : TYPE_SPREAD[type];
+  // A one-timer's contact (attribute changes, Task 2): times his hand-eye factor (TUNING.handEye.oneTimer per point off 70).
+  const ts = type === 'oneTimer'
+    ? (hasBadge(me, 'One-Timer') ? BADGE.oneTimerSpread : TYPE_SPREAD[type]) * handEyeFactor(me.attrs.handEye, TUNING.handEye.oneTimer)
+    : TYPE_SPREAD[type];
   const rb = rebound && hasBadge(me, 'Net-Front Finisher') ? BADGE.finisherReboundSpread : 1;
   return (SHOT.spread.base + (100 - accuracyFor(me.attrs, type)) * SHOT.spread.perPoint + d * SHOT.spread.perMetre
     + pressure * SHOT.spread.pressure * pr) * ts * rb * (1 + SHOT.rushed.spread * rushed) * (1 + TUNING.engage.limits.spread * tie);
@@ -558,10 +562,20 @@ export function executeHardClear(state: GameState, fromId: string, defs: Map<str
 }
 
 /**
+ * The chance `d` knocks a hard clear going `speed` m/s down: with his stick in its path (`stick`) stickInterceptChance, else
+ * (his body) interceptChance, times TUNING.hardClear.knock.factor, times his hand-eye (attribute changes, Task 2:
+ * attributes.ts handEyeChance with TUNING.handEye.air), clamped to [0.03, 0.97].
+ */
+export function knockChance(d: PlayerDef, speed: number, stick: boolean): number {
+  const c = stick ? stickInterceptChance(d, speed) : interceptChance(d, speed);
+  return clamp(c * HC.knock.factor * handEyeChance(d.attrs.handEye, TUNING.handEye.air), 0.03, 0.97);
+}
+
+/**
  * A hard clear on its way (state.hardClear), below TUNING.hardClear.knock.maxZ and at knock.minSpeed or more: each opponent (on the ice, not
  * leaving, not down, not steered by a contest) whose stick blade came within TUNING.pass.stickLane of its path this tick
  * (from `prev` to now) gets one try with stickInterceptChance, or with his body within TUNING.pass.interceptRange of it
- * one with interceptChance, each times knock.factor. On success it drops dead where its path came nearest his stick (or
+ * one with interceptChance, each times knock.factor and his hand-eye (knockChance). On success it drops dead where its path came nearest his stick (or
  * body) this tick (knock.keep m/s on along its line), his touch (no more icing watch), and a `turnover` (how
  * `deflected`) is returned.
  */
@@ -577,11 +591,11 @@ export function tryKnockDown(state: GameState, defs: Map<string, PlayerDef>, rng
     const d = defs.get(o.id)!;
     const blade = bladePos(o.pos, o.facing, d.shoots, bladeScratch);
     let chance: number, at: Vec2;
-    if (segDistXY(blade.x, blade.y, prev.x, prev.y, p.pos.x, p.pos.y) <= PASS.stickLane) { chance = stickInterceptChance(d, speed); at = blade; }
-    else if (segDistXY(o.pos.x, o.pos.y, prev.x, prev.y, p.pos.x, p.pos.y) <= PASS.interceptRange) { chance = interceptChance(d, speed); at = o.pos; }
+    if (segDistXY(blade.x, blade.y, prev.x, prev.y, p.pos.x, p.pos.y) <= PASS.stickLane) { chance = knockChance(d, speed, true); at = blade; }
+    else if (segDistXY(o.pos.x, o.pos.y, prev.x, prev.y, p.pos.x, p.pos.y) <= PASS.interceptRange) { chance = knockChance(d, speed, false); at = o.pos; }
     else continue;
     hc.tried.push(o.id);
-    if (!rng.chance(clamp(chance * HC.knock.factor, 0.03, 0.97))) continue;
+    if (!rng.chance(chance)) continue;
     // It drops where its path came nearest his stick (or body) this tick, not where it would have flown on to.
     const mx = p.pos.x - prev.x, my = p.pos.y - prev.y, m2 = mx * mx + my * my;
     const t = m2 === 0 ? 0 : clamp(((at.x - prev.x) * mx + (at.y - prev.y) * my) / m2, 0, 1);

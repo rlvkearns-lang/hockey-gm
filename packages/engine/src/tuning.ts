@@ -973,6 +973,14 @@ export const TUNING = deepFreeze({
    * keeping `keep` of its speed.
    */
   tip: { base: 0.22, perPoint: 0.004, reach: 0.9, maxZ: 1.2, minDistance: 9, turn: 0.12, lift: 2.5, keep: 0.85, netRange: 4.5 },
+  /**
+   * Hand-eye (attribute changes, Task 2): meeting a moving puck with the stick, every effect neutral at `neutral` (70).
+   * tip: the tip chance's composite (tips.ts). hardPass: taking a pass, the pace penalty (each m/s over 12, passing.ts
+   * receiveChance) times 1 + hardPass * (neutral - handEye). oneTimer: a one-timer's spread (actions.ts spreadOf) times
+   * 1 + oneTimer * (neutral - handEye). air: the chance to knock a hard clear down (actions.ts knockChance) times
+   * 1 + air * (handEye - neutral). attributes.ts handEyeFactor / handEyeChance.
+   */
+  handEye: { tip: { handEye: 0.7, iq: 0.3 }, hardPass: 0.01, oneTimer: 0.004, air: 0.005, neutral: 70 },
 
   /**
    * Shot blocks (goalie.ts): below maxZ (m), by a defender within path (m) of its path, more than clearOfShooter (m) from

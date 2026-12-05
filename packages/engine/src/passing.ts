@@ -16,6 +16,7 @@ import { ICE_DECAY } from './puck';
 import { slideStopChance } from './slide';
 import { tiedChance } from './engage-state';
 import { hasBadge } from './badges';
+import { handEyeFactor } from './attributes';
 import { RINK as RINK_ } from './rink';
 import { isTiedUp as isTiedUp_, steeredByContest as steeredByContest_ } from './team-play';
 import { TUNING } from './tuning';
@@ -61,7 +62,7 @@ const WEIGHT_PER_METRE = 0.9;
 const WEIGHT_MIN = 10;
 /** A defenceman within this far (m) of the offensive blue line is a point man. */
 const POINT_NEAR = 3;
-/** Receiving: RECEIVE_MAX, less RECEIVE_PER_MS per m/s over RECEIVE_FROM, less RECEIVE_BEHIND from behind him, plus RECEIVE_PER_POINT per point of puckHandling over 70. */
+/** Receiving: RECEIVE_MAX, less RECEIVE_PER_MS per m/s over RECEIVE_FROM (times his hand-eye factor), less RECEIVE_BEHIND from behind him, plus RECEIVE_PER_POINT per point of the mean of puckHandling and handEye over 70. */
 const RECEIVE_MAX = 0.97;
 const RECEIVE_FROM = 12;
 const RECEIVE_PER_MS = 0.02;
@@ -118,14 +119,17 @@ export function stickInterceptChance(d: PlayerDef, speed: number): number {
 }
 
 /**
- * Chance the receiver handles it: 0.97, less 0.02 per m/s over 12, less 0.15 arriving from behind him (over 120 degrees
- * off his facing), plus 0.002 per point of puckHandling over 70, less TUNING.pass.contested times `contested` (0 to 1: an
+ * Chance the receiver handles it: 0.97, less 0.02 per m/s over 12 times his hand-eye factor (attribute changes, Task 2:
+ * attributes.ts handEyeFactor with TUNING.handEye.hardPass, 0.7 at hand-eye 100, 1.3 at 40), less 0.15 arriving from behind
+ * him (over 120 degrees off his facing), plus 0.002 per point of the mean of puckHandling and handEye over 70, less TUNING.pass.contested times `contested` (0 to 1: an
  * opponent on him as it arrives, receiverContest); clamped to [0.03, 0.97].
  */
 export function receiveChance(receiver: PlayerDef, arriveSpeed: number, fromBehind: boolean, contested = 0, tie = 0): number {
   // A tied-up receiver (Task 10, engagements.ts) catches it less often by TUNING.engage.limits.receive per unit of tie, never never.
-  return tiedChance(clamp(RECEIVE_MAX - RECEIVE_PER_MS * Math.max(0, arriveSpeed - RECEIVE_FROM) - (fromBehind ? RECEIVE_BEHIND : 0)
-    + RECEIVE_PER_POINT * (receiver.attrs.puckHandling - 70) - PASS.contested * contested, 0.03, 0.97), tie, TUNING.engage.limits.receive);
+  const a = receiver.attrs;
+  return tiedChance(clamp(RECEIVE_MAX - RECEIVE_PER_MS * Math.max(0, arriveSpeed - RECEIVE_FROM) * handEyeFactor(a.handEye, TUNING.handEye.hardPass)
+    - (fromBehind ? RECEIVE_BEHIND : 0)
+    + RECEIVE_PER_POINT * ((a.puckHandling + a.handEye) / 2 - 70) - PASS.contested * contested, 0.03, 0.97), tie, TUNING.engage.limits.receive);
 }
 
 /**
