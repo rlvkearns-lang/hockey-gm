@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { len } from '../src/vec';
 import { DT } from '../src/constants';
 import { stepPuck } from '../src/puck';
-import { puckAt, run, runUntilEvent } from './helpers';
+import { playRecord, puckAt, run, runUntilEvent } from './helpers';
 
 describe('puck', () => {
   it('a sliding puck slows and stops', () => {
@@ -71,6 +71,10 @@ describe('puck', () => {
     const k = puckAt(-28.911, -0.762, 7.17, 3.82, 1.325, 0.21);
     neverInside(k, 2);
   });
+  it('calibration game 30: the puck sliding off the top of the net is taken without a jump (it was 2.1 m at tick 14380)', () => {
+    const r = playRecord(30);
+    expect(r.play.puckJumpTicks).toBe(0);
+  }, 60_000);
   it('a puck crossing the top of the net slides off it and falls outside the frame', () => {
     const k = puckAt(27.2, 0.2, 4, 0, 1.3, -0.5);
     const evs = neverInside(k, 2);

@@ -143,6 +143,7 @@ const CARRY_TURN = 0.2;
 // his travel plus 0.024 m: the cap binds only on a blade swinging round (CARRY_TURN), never on straight skating.
 const CARRY_STEP = 0.4;
 const takenScratch = { x: 0, y: 0 };
+const overFrameScratch = { x: 0, y: 0 };
 const goalieLeg = { x: 0, y: 0 };
 /** The point of the segment (ax, ay)-(bx, by) nearest (px, py), written into `out`. */
 function nearestOnSeg(px: number, py: number, ax: number, ay: number, bx: number, by: number, out: { x: number; y: number }): { x: number; y: number } {
@@ -648,9 +649,15 @@ function run(setup: GameSetup, state: GameState, rng: Rng, events: GameEvent[], 
         const b = bladePos(s.pos, s.facing, bodyById.get(s.id)!.def.shoots, bladeScratch);
         // (Task 14: not with his blade inside a net frame: the puck he took there was put outside the frame, a metre away.)
         if (inFrame(b)) continue;
-        const db = segDistXY(b.x, b.y, prev.x, prev.y, p.pos.x, p.pos.y), dc = dist(s.pos, p.pos);
+        let db = segDistXY(b.x, b.y, prev.x, prev.y, p.pos.x, p.pos.y);
+        const dc = dist(s.pos, p.pos);
         // A tied-up man (Task 10) reaches less far for it: times 1 - TUNING.engage.limits.reach * his tie.
         const reach = pickupReachOf(state, s.id, false);
+        // (Task 13 fix round, defect A: where its path this tick passed his blade over a net frame (sliding off the netting
+        // on top), it cannot be taken there: only where the tick left it, off the frame. Taken over the frame it was put
+        // outside the side netting, 2.1 m from him, in calibration game 30.)
+        let atEnd = false;
+        if (db <= reach && inFrame(nearestOnSeg(b.x, b.y, prev.x, prev.y, p.pos.x, p.pos.y, overFrameScratch))) { db = dist(b, p.pos); atEnd = true; }
         // In his feet he kicks it up to his stick: only when the blade is within MAX_KICK of it.
         const d = db <= reach ? db : dc <= IN_FEET && dist(b, p.pos) <= MAX_KICK ? dc : Infinity;
         if (d < bestD) {
@@ -658,7 +665,7 @@ function run(setup: GameSetup, state: GameState, rng: Rng, events: GameEvent[], 
           // Task 14 (thin guard, hand-overs at the 1.2 m bar): a puck his blade reached on its way this tick is taken
           // where it passed his blade, the point of its path nearest it, not where the tick would have left it (a puck
           // coming off the boards at speed was "taken" up to 1.3 m past his blade and then carried back).
-          takenAt = db <= reach ? nearestOnSeg(b.x, b.y, prev.x, prev.y, p.pos.x, p.pos.y, takenScratch) : null;
+          takenAt = db <= reach && !atEnd ? nearestOnSeg(b.x, b.y, prev.x, prev.y, p.pos.x, p.pos.y, takenScratch) : null;
         }
       }
     }
