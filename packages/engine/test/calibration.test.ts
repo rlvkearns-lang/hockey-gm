@@ -118,10 +118,18 @@ describe('calibration', () => {
     expect(p.balBinsFilled).toBeGreaterThanOrEqual(7); expect(p.balMaxBinShare).toBeLessThanOrEqual(0.35); expect(p.knockBinsFilled).toBeGreaterThanOrEqual(7);
     expect(p.strongerWinsShare).toBeGreaterThanOrEqual(0.60); expect(p.strongerWinsShare).toBeLessThanOrEqual(0.75);
     expect(p.fallsPerGame).toBeGreaterThanOrEqual(6); expect(p.fallsPerGame).toBeLessThanOrEqual(16); expect(p.fallClusterShare).toBeLessThanOrEqual(0.10); expect(p.maxDownSeconds).toBeLessThanOrEqual(2.5);
-    const [lo, mid, hi] = p.puckLossByImpulse; expect(lo).toBeGreaterThanOrEqual(0.03); expect(mid).toBeGreaterThan(lo); expect(hi).toBeGreaterThan(mid); expect(hi).toBeLessThanOrEqual(0.90);
+    // Task 13 rulings (controller, 2026-12-05): the low band of puckLossByImpulse is 0 to 0.03 (was at least 0.03); the
+    // grip bars in contact.test stand.
+    const [lo, mid, hi] = p.puckLossByImpulse; expect(lo).toBeGreaterThanOrEqual(0); expect(lo).toBeLessThanOrEqual(0.03); expect(mid).toBeGreaterThan(lo); expect(hi).toBeGreaterThan(mid); expect(hi).toBeLessThanOrEqual(0.90);
   }, GAMES_TIMEOUT);
-  it('cherry picking: a forward beyond the red line at most 12% of the time their carrier is in our half, 8% in our zone, at most 25 spells of 2 s a game', () => {
-    const p = summarise(even()).play; expect(p.cherryHalfShare).toBeLessThanOrEqual(0.12); expect(p.cherryZoneShare).toBeLessThanOrEqual(0.08); expect(p.cherrySpells2sPerGame).toBeLessThanOrEqual(25);
+  // Task 13 rulings (controller, 2026-12-05): the 12% bar sits on the loiter share (Task 2's ruling; the brief wrote the
+  // raw share in error). cherryHalfShare stays measured and printed, with no bar.
+  it('cherry picking: a forward loitering beyond the red line at most 12% of the time their carrier is in our half, 8% in our zone, at most 25 spells of 2 s a game', () => {
+    const p = summarise(even()).play; expect(p.cherryLoiterShare).toBeLessThanOrEqual(0.12); expect(p.cherryZoneShare).toBeLessThanOrEqual(0.08); expect(p.cherrySpells2sPerGame).toBeLessThanOrEqual(25);
+  }, GAMES_TIMEOUT);
+  // Task 13 rulings (controller, 2026-12-05): a new bar, at most 0.15 (0.179 at the start of the plan; 0.122 at Task 13).
+  it('a carrier in contact keeps playing: engaged at most 15% of live time', () => {
+    expect(summarise(even()).play.carrierEngagedShare).toBeLessThanOrEqual(0.15);
   }, GAMES_TIMEOUT);
   // Task 14b: at most 2 a game ratified by the controller (section 3).
   it('whistles: live stretches over four minutes are rare (at most 2 a game; no timer stops play)', () => {
@@ -142,7 +150,9 @@ describe('calibration', () => {
     expect(Math.max(...totals)).toBeLessThanOrEqual(17);
     // Task 14b (section 4): the count in 300 games has a standard error of about 2 (read 4 to 7 in the first 300 across
     // this task's tunings, 4.5 to 5.7 per 300 over the 1,000); left on the first 300, reported as not robust.
-    expect(even300().filter((r) => r.score.home === 0 && r.score.away === 0).length).toBeLessThanOrEqual(5);
+    // Task 13 rulings (controller, 2026-12-05; the owner's "closer to NHL numbers" rule): at most 15 in the 1,000 (at 2.46
+    // goals a team exp(-4.92) = 0.73%, about 7 expected). Was at most 5 in the first 300. The 17-goal bar is unchanged.
+    expect(even().filter((r) => r.score.home === 0 && r.score.away === 0).length).toBeLessThanOrEqual(15);
   }, GAMES_TIMEOUT);
   it('the 76 still beats the 66 about three quarters of the time, and loses plenty', () => {
     // Task 14b (section 4): read on 1,000 games (se of the 76's share 0.023 and of the 66's 0.016 at 300: 1.6 se inside

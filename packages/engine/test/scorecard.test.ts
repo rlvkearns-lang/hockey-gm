@@ -39,8 +39,10 @@ describe('scorecard: rows ruled known out of band', () => {
     expect(NHL_REFERENCE.find((r) => r.key === 'takeaways')!.band.map((x) => +x.toFixed(2))).toEqual([4.42, 8.22]);
     for (const r of NHL_REFERENCE.filter((x) => x.knownOut !== undefined)) expect(r.knownOut).toContain('penalties round');
   });
+  // Task 13 rulings (controller, 2026-12-05): the cherry row is the loiter share; carrierEngagedShare at most 0.15; hard
+  // clears 5 to 25.
   it('the contact and flow rows are on the scorecard with their bands', () => {
-    for (const [k, lo, hi] of [['standstillOpenIceShare', 0, 0.016], ['strongerWinsShare', 0.60, 0.75], ['fallsPerGame', 6, 16], ['cherryHalfShare', 0, 0.12], ['knockdownShare', 0.10, 0.35]] as const)
+    for (const [k, lo, hi] of [['standstillOpenIceShare', 0, 0.016], ['strongerWinsShare', 0.60, 0.75], ['fallsPerGame', 6, 16], ['cherryLoiterShare', 0, 0.12], ['knockdownShare', 0.10, 0.35], ['carrierEngagedShare', 0, 0.15], ['hardClearsPerGame', 5, 25]] as const)
       expect(NHL_REFERENCE.find((r) => r.key === k)!.band).toEqual([lo, hi]);
   });
 });
