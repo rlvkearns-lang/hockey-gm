@@ -1,0 +1,43 @@
+season 20262027, 32 teams
+skater/summary: 803
+skater/realtime: 803
+skater/bios: 803
+skater/faceoffpercentages: 803
+skater/timeonice: 803
+skater/penalties: 803
+skater/puckPossessions: 803
+goalie/summary: 80
+goalie/bios: 80
+goalie/advanced: 80
+cap MIN: 35 picks
+cap CAR: 37 picks
+cap EDM: 38 picks
+cap NJD: 37 picks
+cap VGK: 40 picks
+cap COL: 40 picks
+cap OTT: 37 picks
+cap FLA: 38 picks
+cap TBL: 37 picks
+cap NSH: 42 picks
+cap DAL: 37 picks
+cap UTA: 39 picks
+cap BOS: 38 picks
+cap STL: 36 picks
+cap NYI: 37 picks
+cap MTL: 39 picks
+cap WPG: 38 picks
+cap NYR: 38 picks
+cap BUF: 37 picks
+cap SEA: 38 picks
+cap SJS: 37 picks
+cap WSH: 40 picks
+cap ANA: 38 picks
+cap CGY: 40 picks
+cap TOR: 38 picks
+cap CHI: 42 picks
+cap PHI: 40 picks
+cap LAK: 36 picks
+cap CBJ: 38 picks
+cap DET: 40 picks
+cap PIT: 41 picks
+cap VAN: 45 picks
