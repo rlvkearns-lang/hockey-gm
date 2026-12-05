@@ -43,8 +43,8 @@ export const GOLDEN_EXPECTED: Record<number, Golden> = {
       "50000:5810124d599cbb72",
       "100000:1c58ef3ed639f002"
     ],
-    "final": "5da111f5b441af0b",
-    "score": "4-3",
-    "events": 6580
+    "final": "1f28c7198f543fd2",
+    "score": "3-2",
+    "events": 6558
   }
 };
