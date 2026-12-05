@@ -70,6 +70,17 @@ export function styleLabel(primary: Style, secondary: Style | null): string {
 }
 
 /** How well `d` matches style `k` (0 to 1): attributes against its bias and habits against its habits (TUNING.styles). */
+/**
+ * The mean an attribute is compared against: over every skater rating but durability, which is not a skill (final review
+ * M10, 2026-12-05: a real iron man rated 95 durability read a point less skilled on every style).
+ */
+const SKILLS = SKATER_ATTRS.filter((a) => a !== 'durability');
+function skillMean(def: PlayerDef): number {
+  let mean = 0;
+  for (const a of SKILLS) mean += def.attrs[a];
+  return mean / SKILLS.length;
+}
+
 function styleScore(d: PlayerDef, k: Style, mean: number): number {
   const st = STYLES[k];
   let num = 0, den = 0;
@@ -110,9 +121,7 @@ function builtSecondary(def: PlayerDef, primary: Style, group: 'F' | 'D'): Style
 
 /** styleOf's reading of `def` (no override): primary and secondary, their scores, and the declared style's score. */
 function readStyles(def: PlayerDef, group: 'F' | 'D'): { primary: Style; ps: number; next: Style | null; ns: number; declared: Style | null; ds: number; best: Style; bs: number; secondary: Style | null; ss: number; built: Style | null } {
-  let mean = 0;
-  for (const a of SKATER_ATTRS) mean += def.attrs[a];
-  mean /= SKATER_ATTRS.length;
+  const mean = skillMean(def);
   const declared = declaredStyle(def, group);
   let best: Style | null = null, bs = -Infinity, ds = -Infinity;
   const scores: [Style, number][] = [];
@@ -169,7 +178,7 @@ export function styleGaps(def: PlayerDef): { challenger: number; secondaryRatio:
   if (group === null) return { challenger: NaN, secondaryRatio: NaN, secondaryTie: NaN, secondaryFrom: NaN, builtChallenger: NaN };
   const r = readStyles(def, group);
   let other = -Infinity, third = -Infinity;
-  const mean = SKATER_ATTRS.reduce((t, a) => t + def.attrs[a], 0) / SKATER_ATTRS.length;
+  const mean = skillMean(def);
   for (const k of stylesOf(group)) {
     const v = styleScore(def, k, mean);
     if (k !== r.declared) other = Math.max(other, v);

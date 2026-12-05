@@ -113,3 +113,14 @@ describe('style parity, a quick check (Task 12 close-out; the full table is in t
     expect(p).toBeGreaterThan(0.5); expect(p).toBeLessThan(0.75);
   }, 120_000);
 });
+
+describe('durability is not a skill (final review M10)', () => {
+  it('two players who differ only in durability read the same style, at the same scores', () => {
+    const sniper = def({ position: 'LW', wristAccuracy: 92, wristPower: 85, slapAccuracy: 80, handEye: 80, bodyChecking: 50 });
+    for (const base of [sniper, def({ position: 'LD', bodyChecking: 88, shotBlocking: 85, defensivePositioning: 85 })]) {
+      const iron = { ...base, attrs: { ...base.attrs, durability: 99 } }, glass = { ...base, attrs: { ...base.attrs, durability: 5 } };
+      expect(styleOf(iron)).toEqual(styleOf(glass));
+      expect(styleGaps(iron)).toEqual(styleGaps(glass));
+    }
+  });
+});
