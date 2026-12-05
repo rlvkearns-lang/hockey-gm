@@ -454,7 +454,7 @@ function run(setup: GameSetup, state: GameState, rng: Rng, events: GameEvent[], 
       // Task 13 (behaviour change): in play, a man not going for another skates round him (avoidersOf, routeAroundMoving).
       if (!routed && contact !== undefined && body.legs !== 'down') {
         const nAv = avoidedBy(skaters, i);
-        if (nAv > 0 && routeAroundMoving(s.pos, s.vel, t, onIceMoves[i]!.radius, avPos, avVel, avR, nAv, waypoint)) routed = true;
+        if (nAv > 0 && routeAroundMoving(s.pos, s.vel, t, onIceMoves[i]!.radius, avPos, avVel, avR, nAv, waypoint, avT)) routed = true;
       }
       // Out-pushed in a contact (Task 7) he regains no balance.
       const held = nHeld > 0 && heldAt[onIceIdx[i]!] === heldStamp ? heldBy[onIceIdx[i]!]! : 0;
@@ -489,15 +489,16 @@ function run(setup: GameSetup, state: GameState, rng: Rng, events: GameEvent[], 
   const heldAt: number[] = [];
   const heldBy: number[] = [];
   let heldStamp = 0;
-  /** The men skater i skates round this tick (scratch, refilled by avoidedBy): positions, velocities, radii. */
+  /** The men skater i skates round this tick (scratch, refilled by avoidedBy): positions, velocities, radii, and when he meets each (meetTime). */
   const avPos: Vec2[] = [];
   const avVel: Vec2[] = [];
   const avR: number[] = [];
+  const avT: number[] = [];
   /**
    * Task 13 (behaviour change): the on-ice men skater i (on-ice index) goes round if his way meets theirs (TUNING.body.avoid):
    * none when he is the carrier, finishing a check or steered by a contest; else everyone on his feet but the man he
    * marks, the man finishing a check on him, a man he is engaged with, and, for an opponent, the carrier (pressing or
-   * hitting him is the play). Returns how many (avPos, avVel, avR filled).
+   * hitting him is the play). Returns how many (avPos, avVel, avR, avT filled).
    */
   function avoidedBy(skaters: SkaterState[], i: number): number {
     const s = skaters[i]!;
@@ -512,14 +513,15 @@ function run(setup: GameSetup, state: GameState, rng: Rng, events: GameEvent[], 
       if (j === i) continue;
       const o = skaters[j]!;
       // (Task 13 perf: only a man he would meet within the horizon (routeAroundMoving's own test) is looked at further.)
-      if (!(meetTime(s.pos, s.vel, onIceMoves[i]!.radius, o.pos, o.vel, onIceMoves[j]!.radius) < horizon)) continue;
+      const tm = meetTime(s.pos, s.vel, onIceMoves[i]!.radius, o.pos, o.vel, onIceMoves[j]!.radius);
+      if (!(tm < horizon)) continue;
       if (o.id === mark || state.bodies[onIceIdx[j]!]!.legs === 'down') continue;
       if (o.side !== s.side && o.id === state.carrierId) continue;
       let skip = false;
       for (const k of state.checks) if (k.hitterId === o.id && k.targetId === s.id) { skip = true; break; }
       if (!skip) for (const e of state.engagements) if ((e.a === s.id && e.b === o.id) || (e.b === s.id && e.a === o.id)) { skip = true; break; }
       if (skip) continue;
-      avPos[n] = o.pos; avVel[n] = o.vel; avR[n] = onIceMoves[j]!.radius; n++;
+      avPos[n] = o.pos; avVel[n] = o.vel; avR[n] = onIceMoves[j]!.radius; avT[n] = tm; n++;
     }
     return n;
   }

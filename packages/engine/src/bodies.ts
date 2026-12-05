@@ -336,12 +336,14 @@ export function meetTime(from: Vec2, vel: Vec2, radius: number, o: Vec2, w: Vec2
  * TUNING.body.avoid.horizon s and closing faster than avoid.minClosing m/s, is gone round: a waypoint beside where that
  * man will be when they meet, avoid.round m clear, on the side of his line to `to` away from him. Bodies already
  * touching, and a meeting at or beyond his target, are left to the contact model. Returns true when it routes.
+ * `tO[k]`, when given, is meetTime(from, vel, radius, pos[k], velO[k], rO[k]) already worked out by the caller (speed: it
+ * is not worked out twice).
  */
-export function routeAroundMoving(from: Vec2, vel: Vec2, to: Vec2, radius: number, pos: readonly Vec2[], velO: readonly Vec2[], rO: readonly number[], n: number, out: Vec2): boolean {
+export function routeAroundMoving(from: Vec2, vel: Vec2, to: Vec2, radius: number, pos: readonly Vec2[], velO: readonly Vec2[], rO: readonly number[], n: number, out: Vec2, tO?: readonly number[]): boolean {
   const A = TUNING.body.avoid;
   let best = -1, tBest = A.horizon;
   for (let k = 0; k < n; k++) {
-    const t = meetTime(from, vel, radius, pos[k]!, velO[k]!, rO[k]!);
+    const t = tO !== undefined ? tO[k]! : meetTime(from, vel, radius, pos[k]!, velO[k]!, rO[k]!);
     if (t < tBest) { tBest = t; best = k; }
   }
   if (best < 0) return false;
