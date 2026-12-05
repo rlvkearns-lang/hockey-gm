@@ -4,11 +4,11 @@ These tests are red at the head of branch `attributes-shots-handeye` (the attrib
 
 Each line is marked **carried** (in this file before the attribute changes, from the contact-and-flow rulings R13.1 to R13.14, RF.1; ledger `.superpowers/sdd/2026-12-04-contact-and-flow/progress.md`) or **new after the attribute changes** (red since that plan: controller ruling A1.1 for the Task 1 reds, and the Task 2 and Task 3 reports in `.superpowers/sdd/2026-12-05-attributes-shots-handeye/`). Nothing was tuned toward any bar and no bar or measure was changed.
 
-Readings: fast suite from the penalties round's Task 4 run (before it: the final fix wave's eleven, read the same through Tasks 1 to 3); slow suite not re-run since Task 1 (Task 4 changes every game, so its readings are stale until the next slow run); slow suite from the penalties round's Task 1 run at f4f08d6 (identical to the base 982369e).
+Readings: fast suite from the penalties round's Task 4 fix round 1 run (before it: the final fix wave's eleven, read the same through Tasks 1 to 3); slow suite not re-run since Task 1 (Task 4 changes every game, so its readings are stale until the next slow run); slow suite from the penalties round's Task 1 run at f4f08d6 (identical to the base 982369e).
 
-## Fast suite (`npm -w packages/engine run test`): twenty-one red of 887 (penalties round, Task 4)
+## Fast suite (`npm -w packages/engine run test`): thirteen red of 896 (penalties round, Task 4 fix round 1)
 
-**Task 4 (real penalties, 2026-12-05, at 1968bee).** Every game now has penalties called out of play, so every whole-game reading moves. Twenty-one red of 887 (twenty-four before the golden re-pin; the three golden games are green again after it). **Carried** means red in this table before Task 4 (its reading then, from the final fix wave and Tasks 1 to 3, in brackets); **new after Task 4** means green before it. Nothing was tuned toward any bar and no bar or measure was changed. Ten of the new reds are scenario tests (a forced penalty, a set piece, a bench rule or a seeded decision) that a real penalty or the hit decision's foul cost now reaches; the controller is to rule whether the existing 5-on-5 tests run with `strictness` 0 (Task 4 report).
+**Task 4 fix round 1 (2026-12-05, at 6b81a1e).** Thirteen red of 896: the eleven carried from before Task 4 and two certainty readings new after it. **Carried** means red in this table before Task 4 (its reading then, from the final fix wave and Tasks 1 to 3, in brackets); **new after Task 4** means green before it. Nothing was tuned toward any bar and no bar or measure was changed.
 
 | File | Test | Reading | Bar | Status |
 | --- | --- | --- | --- | --- |
@@ -16,7 +16,7 @@ Readings: fast suite from the penalties round's Task 4 run (before it: the final
 | `certainty-fast-jobs.test.ts` | tactics shade, they never decide: forecheck aggressive | 0.1635 | mean under 0.15 | carried (was 0.1514) |
 | `certainty-fast-jobs.test.ts` | tactics shade, they never decide: defence pressure | 0.1574 | mean under 0.15 | new after Task 4 |
 | `certainty-fast-jobs.test.ts` | tactics shade, they never decide: pinch often | 0.1624 | mean under 0.15 | carried (was 0.1541) |
-| `certainty-fast-jobs.test.ts` | tactics shade, they never decide: pinch rarely | 0.1557 | mean under 0.15 | carried (was 0.1570) |
+| `certainty-fast-jobs.test.ts` | tactics shade, they never decide: pinch rarely | 0.1560 | mean under 0.15 | carried (was 0.1570) |
 | `certainty-fast.test.ts` | tactics shade, they never decide: zoneEntry carry | 0.1589 | mean under 0.15 | carried (was 0.1585) |
 | `certainty-fast.test.ts` | tactics shade, they never decide: offence pointShots | 0.15038 | mean under 0.15 | new after Task 4 |
 | `certainty-fast.test.ts` | tactics shade, they never decide: offence rush | 0.1594 | mean under 0.15 | carried (was 0.1552) |
@@ -25,16 +25,18 @@ Readings: fast suite from the penalties round's Task 4 run (before it: the final
 | `play.test.ts` | A3: the carrier decides at most 3,200 times a game | 3,666.7 | at most 3,200 | carried (was 3,724.7) |
 | `play.test.ts` | icing is called 4 to 12 times a game (seeds 1-16) | 2.75 | at least 4 | carried (was 3.875) |
 | `tactics-play.test.ts` | an aggressive forecheck has two men deep; a trap has at most one (failing clause: passive two-deep share) | 0.1155 | under 0.10 | carried (was 0.1557) |
-| `bench.test.ts` | ice time follows the line order | 959.8 | over 1,001.5 (the next line's) | new after Task 4 |
-| `bench.test.ts` | changes go through the bench door, a stoppage change is done before the drop | 6 violations | none | new after Task 4 (a man to or from the penalty box goes on and off at the box door) |
-| `check.test.ts` | a glancing finish under 220 kg m/s is a contact and no hit | no contact on one seed | a check contact on every seed | new after Task 4 (the hit decision is scaled by its foul cost: a seeded decision no longer comes) |
-| `strength-changes.test.ts` | A: the kill ends while its unit is changing in its own zone | scene not found | found | new after Task 4 (a real penalty changes the scene) |
-| `strength-changes.test.ts` | pulled while short-handed (seeds 3, 5, 8) | scene not found | found | new after Task 4 |
-| `strength-changes.test.ts` | a penalty to the side while its goalie is pulled (seeds 3, 5, 8) | scene not found | found | new after Task 4 |
-| `strength.test.ts` | his side has 4 skaters for the 120 s of live clock | 3 | 4 | new after Task 4 (a second, real penalty to the same side) |
-| `strength.test.ts` | save and load mid-penalty resumes to the same log (failing clause: one man in the box at 60 s) | 2 | 1 | new after Task 4 (a real penalty) |
 
 No test red before Task 4 is green after it.
+
+### Red after Task 4 (at 1968bee), green after fix round 1
+
+The Task 4 table listed eight more reds. None was a bar change; each was fixed in its test's setup or scene:
+
+- `bench.test.ts` ice time follows the line order (959.8): runs at `penalties.strictness` 0 in that test (controller ruling T4.1).
+- `bench.test.ts` changes go through the bench door (6 violations): the test now knows that a man going to or out of the penalty box steps off and on at the box door (BOX_DOORS); it runs with real penalties.
+- `check.test.ts` a glancing finish under 220 kg m/s: strictness 0 in that test (T4.1).
+- `strength.test.ts` his side has 4 skaters for the 120 s, and save and load mid-penalty: strictness 0 in those tests (T4.1).
+- `strength-changes.test.ts` A, pulled while short-handed, and a penalty while pulled. The Task 4 reading "scene not found" was wrong: they were red at strictness 0 too, and the box assertion failed, not the scene. In the pulled tests the power-play side scored into the empty net and release on goal let the man out. In A, a kill may now ice the puck, so the forced penalty was served before the scene came up. A now plays seed 4. The pulled tests accept a release by a goal against the side and need three seeds that stay short-handed throughout. They still check the goalie is back within RETURN_BOUND.
 
 ### Red before the final fix wave, now green
 
