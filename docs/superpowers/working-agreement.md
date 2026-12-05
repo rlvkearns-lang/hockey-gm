@@ -40,3 +40,18 @@ Update (owner, 2026-12-03): "you can make the cost higher, I've got more credits
 ## 3D viewer parked (owner, 2026-12-04)
 
 The owner asked to move on from the 3D viewer for now and work on the sim and the game itself; the viewer is picked up again later. Order from here **[my call, told to the owner]**: (1) contact and flow in the engine only (fewer standstills, physical contact, cherry picking), watched through the top-down view and the numbers; (2) penalties and special teams, overtime and shootout, because a league's standings and scoring need them; (3) the league; (4) the GM job; then people and the friends league. Viewer work waiting: drawing the new contact, milestones 4 and 5.
+
+## Play sooner, with the real league (owner, 2026-12-05)
+
+The owner: "I guess I want to play sooner. You don't have to work on the viewer if the simulation is good. Like if you take a few players and sim a season or two and it looks like NHL numbers, that's what I want." He also asked for a faster sim, the real NHL teams and players, their most recent contracts, trades and traded picks, an option to restart the season, an expansion-team start with an expansion draft, and some attribute changes. On test bars that disagree: "Whatever is closer to NHL numbers."
+
+Order from here **[my call, told to the owner]**:
+
+1. Finish the contact-and-flow round (re-tune, close-out, whole-branch review), then ask before merging into `main`.
+2. Attributes: shooting split into wrist-shot accuracy and power and slap-shot accuracy and power (snap shots and backhands read the wrist ratings, one-timers the slap ratings); a new hand-eye attribute (taking hard passes, tips, one-timer contact, pucks in the air); injury proneness renamed durability, high is good; a Tip badge. Done before the real players are rated, so the ratings are made for the final list.
+3. Penalties, power plays, overtime and shootout, kept lean, with the re-tune they need. That re-tune starts with the goal-chance refit held over from contact and flow (V.goal x0.82 and the shot-distance scale, which break the slot-patience unit bar), and looks at breakaway frequency, a backchecking answer to cherry picking, and pulling a goalie on a bad night.
+4. A playable season: the 32 real clubs and rosters, ratings worked out from real stats (per-minute rates, ranked within position, small samples pulled to the average, checked by simulating and comparing stat lines), an overall from a position- and style-weighted mean; schedule, standings, playoffs, player and team stat lines; a scorecard against real NHL season numbers; run one team (lines, sim a day, a week, the rest of the season, box scores); a plain tables-and-text page with the top-down view for any one game; a new-game button that returns to the snapshot. Schedule and standings take 33 teams from the start. Games run side by side on all cores; then profile the engine.
+5. The GM job: trades, the draft, contracts and the cap, on the real contracts and traded picks; the expansion start (a 33rd club the owner names; expansion draft on the Vegas and Seattle rules: each club protects 7 forwards, 3 defencemen and a goalie, or 8 skaters and a goalie; first- and second-year pros exempt; one player from each club; computer clubs choose their own lists).
+6. People, then the friends league. The 3D viewer stays parked until he asks.
+
+The real-league snapshot is taken: branch `nhl-data-snapshot`, `data/nhl/2026-12-05/` (NHL stats service for teams, rosters and stats of 2026-27 to date and all of 2025-26; capwages.com for contracts, cap figures, acquisitions and draft picks). The cloud environment `hockey-gm` allows those hosts. No logos are stored.
