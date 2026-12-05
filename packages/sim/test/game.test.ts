@@ -1,0 +1,140 @@
+import { describe, expect, it } from 'vitest';
+import type { Side } from '@hockey/engine';
+import { simulateQuick, createRng } from '../src/index';
+import { buildLineup } from '../src/deploy';
+import type { SimResult, SimSetup, SimTeam } from '../src/types';
+import { averageTeam } from './helpers';
+
+const HOME = averageTeam(1, 'Home', 'HOM');
+const AWAY = averageTeam(2, 'Away', 'AWY');
+const setup = (seed: number, home: SimTeam = HOME, away: SimTeam = AWAY): SimSetup => ({ home, away, seed, kind: 'regular' });
+const SIDES: Side[] = ['home', 'away'];
+
+/** Every invariant one result must hold. */
+function checkResult(r: SimResult, s: SimSetup): void {
+  for (const side of SIDES) {
+    const team = s[side];
+    const dressed = new Set(team.players.filter((p) => !(team.scratches ?? []).includes(p.id)).map((p) => p.id));
+    const lines = r.skaters.filter((l) => l.side === side);
+    for (const l of lines) expect(dressed.has(l.id), `${l.id} dressed`).toBe(true);
+    const sum = (k: 'goals' | 'shots' | 'hits' | 'blocks' | 'attempts' | 'giveaways' | 'takeaways' | 'faceoffsWon') => lines.reduce((a, l) => a + l[k], 0);
+    expect(r.team[side].goals).toBe(sum('goals'));
+    expect(r.team[side].shots).toBe(sum('shots'));
+    expect(r.team[side].hits).toBe(sum('hits'));
+    expect(r.team[side].blocks).toBe(sum('blocks'));
+    expect(r.team[side].attempts).toBe(sum('attempts'));
+    expect(r.team[side].faceoffsWon).toBe(sum('faceoffsWon'));
+    expect(r.score[side]).toBe(r.team[side].goals);
+    const toi = lines.reduce((a, l) => a + l.toi, 0);
+    expect(Math.abs(toi - 5 * 3600) / (5 * 3600)).toBeLessThan(0.01);
+  }
+  const ids = new Map(r.skaters.map((l) => [l.id, l.side]));
+  for (const g of r.goals) {
+    expect(ids.get(g.scorer)).toBe(g.side);
+    expect(g.assists.length).toBeLessThanOrEqual(2);
+    expect(new Set(g.assists).size).toBe(g.assists.length);
+    expect(g.assists).not.toContain(g.scorer);
+    for (const a of g.assists) expect(ids.get(a)).toBe(g.side);
+  }
+  expect(r.goals.length).toBe(r.score.home + r.score.away);
+  expect(r.skaters.reduce((a, l) => a + l.plusMinus, 0)).toBe(0);
+  for (const g of r.goalies) expect(g.saves + g.goalsAgainst).toBe(g.shotsAgainst);
+  expect(r.score[r.winner]).toBeGreaterThan(r.score[r.winner === 'home' ? 'away' : 'home']);
+  expect(r.stars).toHaveLength(3);
+}
+
+describe('simulateQuick', () => {
+  it('gives the same result for the same setup and seed', () => {
+    expect(simulateQuick(setup(7))).toEqual(simulateQuick(setup(7)));
+  });
+
+  it('gives different games for different seeds', () => {
+    expect(simulateQuick(setup(7))).not.toEqual(simulateQuick(setup(8)));
+  });
+
+  it('keeps its box score consistent', () => {
+    for (let seed = 1; seed <= 200; seed++) checkResult(simulateQuick(setup(seed)), setup(seed));
+  });
+
+  it('gives NHL-like numbers over 500 games between average clubs', () => {
+    let goals = 0, shots = 0, homeWins = 0, firstToi = 0, fourthToi = 0;
+    const toiOf = (r: SimResult, ids: string[]) => ids.reduce((a, id) => a + (r.skaters.find((l) => l.id === id)?.toi ?? 0), 0) / ids.length;
+    const N = 500;
+    for (let seed = 1; seed <= N; seed++) {
+      const r = simulateQuick(setup(seed));
+      goals += r.team.home.goals + r.team.away.goals;
+      shots += r.team.home.shots + r.team.away.shots;
+      if (r.winner === 'home') homeWins++;
+      firstToi += toiOf(r, HOME.lines.forwards[0]!);
+      fourthToi += toiOf(r, HOME.lines.forwards[3]!);
+    }
+    const perTeam = (x: number) => x / (2 * N);
+    expect(perTeam(goals)).toBeGreaterThanOrEqual(2.6);
+    expect(perTeam(goals)).toBeLessThanOrEqual(3.4);
+    expect(perTeam(shots)).toBeGreaterThanOrEqual(27);
+    expect(perTeam(shots)).toBeLessThanOrEqual(32);
+    expect(firstToi).toBeGreaterThan(fourthToi);
+    expect(homeWins / N).toBeGreaterThanOrEqual(0.5);
+    expect(homeWins / N).toBeLessThanOrEqual(0.58);
+  });
+});
+
+describe('deploy', () => {
+  it('falls back to a coach-built line-up when the club lines name missing or scratched players', () => {
+    const scratched = HOME.lines.forwards[0]![1];
+    const broken: SimTeam = {
+      ...HOME,
+      scratches: [scratched, HOME.lines.defence[1]![0]],
+      lines: { ...HOME.lines, forwards: [['ghost-1', ...HOME.lines.forwards[0]!.slice(1)] as [string, string, string], ...HOME.lines.forwards.slice(1)], goalie: 'nobody' },
+    };
+    const lineup = buildLineup(broken);
+    const used = [...lineup.forwards.flat(), ...lineup.defence.flat()].map((i) => lineup.skaters[i]!.id);
+    expect(used).not.toContain('ghost-1');
+    expect(used).not.toContain(scratched);
+    expect(lineup.forwards).toHaveLength(4);
+    expect(lineup.defence).toHaveLength(3);
+    for (const l of lineup.forwards) expect(new Set(l).size).toBe(3);
+    for (const p of lineup.defence) expect(new Set(p).size).toBe(2);
+    expect(lineup.goalie.goalie).not.toBeNull();
+    expect(lineup.notes.length).toBeGreaterThan(0);
+    const s = setup(3, broken);
+    checkResult(simulateQuick(s), s);
+  });
+
+  it('plays a short roster (11 forwards, 5 defencemen, one goalie) and odd positions without crashing', () => {
+    const fwd = HOME.players.filter((p) => ['C', 'LW', 'RW'].includes(p.position)).slice(0, 11);
+    const def = HOME.players.filter((p) => ['LD', 'RD'].includes(p.position)).slice(0, 5);
+    const g = HOME.players.filter((p) => p.position === 'G').slice(0, 1);
+    const short: SimTeam = { ...HOME, players: [...fwd, ...def, ...g], lines: { forwards: [], defence: [], goalie: '' } };
+    const s = setup(4, short);
+    const r = simulateQuick(s);
+    expect(r.skaters.filter((l) => l.side === 'home').length).toBe(16);
+    expect(r.score.home + r.score.away).toBeGreaterThan(0);
+    // All skaters, no goalie: someone still stands in net.
+    const noGoalie: SimTeam = { ...HOME, players: HOME.players.filter((p) => p.position !== 'G') };
+    expect(() => simulateQuick(setup(5, noGoalie))).not.toThrow();
+  });
+
+  it('keeps a club line-up when it is usable', () => {
+    const lineup = buildLineup(HOME);
+    expect(lineup.notes).toEqual([]);
+    expect(lineup.forwards.map((l) => l.map((i) => lineup.skaters[i]!.id))).toEqual(HOME.lines.forwards);
+  });
+});
+
+describe('createRng', () => {
+  it('is deterministic and in range', () => {
+    const a = createRng(42), b = createRng(42);
+    for (let i = 0; i < 100; i++) {
+      const x = a.next();
+      expect(x).toBe(b.next());
+      expect(x).toBeGreaterThanOrEqual(0);
+      expect(x).toBeLessThan(1);
+    }
+    expect(a.int(5)).toBeLessThan(5);
+    expect(a.pick(['x', 'y'], [0, 1])).toBe('y');
+    let sum = 0;
+    for (let i = 0; i < 20000; i++) sum += a.poisson(2.5);
+    expect(sum / 20000).toBeCloseTo(2.5, 1);
+  });
+});
