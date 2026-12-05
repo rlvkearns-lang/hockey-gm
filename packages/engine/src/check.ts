@@ -1,5 +1,7 @@
 import { DT } from './constants';
-import { contactOf as contactOf_, skaterIndex as skaterIndex_ } from './contact';
+import { contactOf as contactOf_, hitFoulSource, skaterIndex as skaterIndex_ } from './contact';
+import { drawScale, foulChance, foulCtxOf } from './penalties';
+import { distToBoards } from './rink';
 import { isFree as isFree_, onCooldown as onCooldown_, setCooldown as setCooldown_ } from './contests/core';
 import type { Rng } from './rng';
 import { TUNING as TUNING_ } from './tuning';
@@ -28,6 +30,16 @@ const WINDOW_TICKS = Math.round(T.releaseWindowSeconds / DT);
 /** Chance a skater goes for a hit when one is on: tendencies.hit * aggression / 100, within [0.03, 0.97]. */
 export function hitAttemptChance(d: PlayerDef): number {
   return Math.max(0.03, Math.min(0.97, (d.tendencies.hit * d.attrs.aggression) / 100));
+}
+
+/**
+ * Penalties round, Task 4: the factor on the hit decision for the foul it risks (penalties.ts drawScale): the source and
+ * its weight as the hit would be read if it landed now (contact.ts hitFoulSource: `t` hittable now, so never late;
+ * near the boards facing them, else high; his distance to the boards for the contact's), its foulChance for `h`, times the cost of a penalty and the weight of the moment.
+ */
+function hitFoulScale(state: GameState, defs: Map<string, PlayerDef>, d: PlayerDef, h: SkaterState, t: SkaterState): number {
+  const f = hitFoulSource(state, defs, h, t, distToBoards(t.pos));
+  return drawScale(state, h.side, foulChance(f.source, d, foulCtxOf(state, h, f.beaten)));
 }
 
 /** The check `id` is finishing, or null. */
@@ -124,7 +136,10 @@ export function checkTick(state: GameState, defs: Map<string, PlayerDef>, rng: R
     const t = inReach(state, h, carrier) ? carrier : inReach(state, h, released) ? released : null;
     if (t === null || !onFeet(state, h) || checkOf(state, h.id) !== null || onCooldown(state, h.id, KIND)) continue;
     setCooldown(state, h.id, KIND, T.decideSeconds);
-    if (rng.next() >= hitAttemptChance(defs.get(h.id)!)) continue;
+    // (Penalties round, Task 4: times hitFoulScale, exactly 1 at strictness 0.)
+    const d = defs.get(h.id)!;
+    const p = TUNING.penalties.strictness > 0 ? hitAttemptChance(d) * hitFoulScale(state, defs, d, h, t) : hitAttemptChance(d);
+    if (rng.next() >= p) continue;
     ks.push({ hitterId: h.id, targetId: t.id, sinceTick: state.tick });
     steerHitter(h, t);
   }

@@ -10,6 +10,7 @@ import { dist, hypot2, segDistXY, type Vec2 } from '../vec';
 import { datan2, dcos, dsin } from '../dmath';
 import { wrapAngle } from '../skating';
 import { engagementOf } from '../engage-state';
+import { tryFoul } from '../penalties';
 import {
   carrierNow, carrierOf, contestEvent, contestRating, enterStage, isFree, onCooldown, setCooldown, skaterById, STAGE_EPS, winProb,
   type Contest, type ContestCtx,
@@ -136,7 +137,11 @@ function round(c: ContestStateOf<'netFront'>, ctx: ContestCtx, att: SkaterState,
     + (inside === att.id ? TUNING.engage.insideEdge : inside === def.id ? -TUNING.engage.insideEdge : 0);
   const effectTick = state.tick + Math.round(EFFECT_SECONDS / DT);
   c.data.rounds++;
-  if (ctx.rng.next() < winProb(edge)) {
+  const attWon = ctx.rng.next() < winProb(edge);
+  // Penalties round, Task 4: the defender leaning on him may cross-check, slash or hold him up, the more likely when
+  // he loses the round (penalties.ts tryFoul; the referee calls it later this tick).
+  tryFoul(state, ctx.defs, ctx.rng, 'netFront', state.skaters.indexOf(def), state.skaters.indexOf(att), attWon ? 1 : 0);
+  if (attWon) {
     // (Task 14: no timer flag screens the goalie; the attacker who held his ground screens him by standing in his sight line: shots.ts watchSight.)
     state.reboundEdge = { id: att.id, untilTick: state.tick + Math.round(REBOUND_EDGE_SECONDS / DT) };
     c.leader = att.id;

@@ -6,6 +6,7 @@ import { bladePos } from '../blade';
 import { carryRouteLength, clipToNets } from '../rink';
 import { movementOf } from '../skating';
 import { sitBack } from '../team-play';
+import { drawScale, foulChance, foulCtxOf, tryFoul } from '../penalties';
 import { TUNING } from '../tuning';
 import { heldSeconds, watchTurnover } from '../turnovers';
 import type { ContestStateOf, GameState, PlayerDef, SkaterState } from '../types';
@@ -94,8 +95,10 @@ export const pokeCheckContest: Contest<'pokeCheck'> = {
     if (onCooldown(state, s.id, KIND)) return null;
     // He makes up his mind once per cooldown: poke now, or keep his position.
     setCooldown(state, s.id, KIND, T.cooldownSeconds);
-    // A team comfortably ahead (sitBack) gambles for the puck a little less; never always or never.
-    const p = Math.max(0.03, Math.min(0.97, pokeAttemptChance(ctx.defs.get(s.id)!) * sitBack(state, s.side)));
+    // A team comfortably ahead (sitBack) gambles for the puck a little less; never always or never. And (penalties round,
+    // Task 4) everyone a little less as the penalty it risks would cost more (pokeFoulRisk; exactly 1 at strictness 0).
+    const me = ctx.defs.get(s.id)!;
+    const p = Math.max(0.03, Math.min(0.97, pokeAttemptChance(me) * sitBack(state, s.side) * drawScale(state, s.side, pokeFoulRisk(state, me, s, carrier))));
     return ctx.rng.next() < p ? [s.id, carrier.id] : null;
   },
 
@@ -142,6 +145,30 @@ export const pokeCheckContest: Contest<'pokeCheck'> = {
     return finish(c, ctx, checker, carrier);
   },
 };
+
+/**
+ * How far behind the carrier `checker` reaches from (0 to 1; penalties round, Task 4): 0 from in front of him (within 60
+ * degrees of his facing), rising to 1 from straight behind; beside him (90 degrees) about a third.
+ */
+export function reachedFromBehind(checker: SkaterState, carrier: SkaterState): number {
+  const dx = checker.pos.x - carrier.pos.x, dy = checker.pos.y - carrier.pos.y, d = hypot2(dx, dy);
+  if (d === 0) return 0;
+  const cos = (dcos(carrier.facing) * dx + dsin(carrier.facing) * dy) / d;
+  return Math.max(0, Math.min(1, (0.5 - cos) / 1.5));
+}
+/** Behind square (reachedFromBehind over this): a poke that does not take the puck clean may be a hook or a trip (pokeBehind). */
+export const BEHIND_SQUARE = 1 / 3;
+
+/**
+ * The foul a poke attempt by `s` on `carrier` risks (penalties round, Task 4), as finish draws it: from behind square,
+ * pokeBehind (drawn on every poke that does not take it clean); else pokeBeaten times TUNING.poke.beatenChance (drawn only
+ * when he is beaten, about that often at an even contest).
+ */
+export function pokeFoulRisk(state: GameState, d: PlayerDef, s: SkaterState, carrier: SkaterState): number {
+  const behind = reachedFromBehind(s, carrier);
+  const ctx = foulCtxOf(state, s, behind);
+  return behind > BEHIND_SQUARE ? foulChance('pokeBehind', d, ctx) : foulChance('pokeBeaten', d, ctx) * T.beatenChance;
+}
 
 /** Chance a defender in range goes for the puck when he makes up his mind: attemptBase + attemptPerPoint * (stickChecking - 50), within [0.03, 0.97]. */
 export function pokeAttemptChance(d: PlayerDef): number {
@@ -216,6 +243,14 @@ function finish(c: ContestStateOf<'pokeCheck'>, ctx: ContestCtx, checker: Skater
   const blade = bladePos(checker.pos, checker.facing, ctx.defs.get(checker.id)!.shoots, bladeScratch);
   const far = outcome === 'take' && takeDistance(ctx, checker, blade, rakeScratch) > TAKE_REACH;
   if (far) { outcome = 'loose'; c.data.outcome = 'loose'; }
+  // Penalties round, Task 4: he lunged and missed (a trip or a hook, the more likely from behind), or reached from
+  // behind square and did not take it clean. The referee calls it later this tick (penalties.ts tryFoul).
+  if (outcome === 'beaten' || outcome === 'kept' || outcome === 'loose') {
+    const behind = reachedFromBehind(checker, carrier);
+    const ci = state.skaters.indexOf(checker), ki = state.skaters.indexOf(carrier);
+    if (outcome === 'beaten') tryFoul(state, ctx.defs, ctx.rng, 'pokeBeaten', ci, ki, behind);
+    else if (behind > BEHIND_SQUARE) tryFoul(state, ctx.defs, ctx.rng, 'pokeBehind', ci, ki, behind);
+  }
   if (outcome === 'beaten') {
     // Contact and flow, Task 11: he lunged and missed. It costs him his balance (TUNING.poke.lungeBal: he is slow or down
     // as his body says, skating.ts stepBody), and it is over at once: no `beaten` stage, no time at a speed cap.

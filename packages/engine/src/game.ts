@@ -3,7 +3,7 @@ import { blockPickup as blockPickup_, recordTouch as recordTouch_, tryIntercept 
 import { bladePos as bladePos_ } from './blade';
 import { comesFromBehind as comesFromBehind_, receiveChance as receiveChance_, receiverContest as receiverContest_ } from './passing';
 import { BENCH_DOORS as BENCH_DOORS_, benchTick as benchTick_, finishChanges as finishChanges_, initialBench as initialBench_, initialSpecial, leaveBox as leaveBox_ } from './bench';
-import { boxTick as boxTick_ } from './strength';
+import { BOX_DOORS, boxTick as boxTick_ } from './strength';
 import { netPushOn as netPushOn_, pruneContacts as pruneContacts_, regather as regather_, type ContactCtx } from './contact';
 import { type EngagedPair, resolveBodies as resolveBodies_, resolveGoalies as resolveGoalies_, routeAroundDown as routeAroundDown_, routeAroundGoalies as routeAroundGoalies_, routeAroundMoving as routeAroundMoving_, meetTime as meetTime_ } from './bodies';
 import { brainTick as brainTick_ } from './brain';
@@ -19,7 +19,7 @@ import { loadOf as loadOf_ } from './engage-state';
 import { goaliePlaysPass as goaliePlaysPass_, goalieTick as goalieTick_, putInCrease, scoreFacedShot as scoreFacedShot_, whistleFacedShot as whistleFacedShot_ } from './goalie';
 import { moveLoosePuck as moveLoosePuck_, trackShot as trackShot_ } from './shots';
 import type { PuckEvent } from './puck';
-import { puckOutOfPlay as puckOutOfPlay_, refereeTick as refereeTick_ } from './referee';
+import { callFoul as callFoul_, puckOutOfPlay as puckOutOfPlay_, refereeTick as refereeTick_ } from './referee';
 import { carryStep as carryStep_, clipToNets as clipToNets_, FACEOFF_DOTS as FACEOFF_DOTS_, inNetFrame as inNetFrame_, RINK as RINK_, resolveBoards as resolveBoards_, resolveNets as resolveNets_, routeAroundNets as routeAroundNets_ } from './rink';
 import { createRng as createRng_, restoreRng as restoreRng_, type Rng } from './rng';
 import { TUNING as TUNING_ } from './tuning';
@@ -83,6 +83,7 @@ const trackShot = trackShot_;
 const moveLoosePuck = moveLoosePuck_;
 const refereeTick = refereeTick_;
 const puckOutOfPlay = puckOutOfPlay_;
+const callFoul = callFoul_;
 const clipToNets = clipToNets_;
 const FACEOFF_DOTS = FACEOFF_DOTS_;
 const RINK = RINK_;
@@ -224,7 +225,7 @@ function initialState(setup: GameSetup): GameState {
     contests: [], score: { home: 0, away: 0 }, faceoffSpot: { x: 0, y: 0 }, onIce, pickupBlock: null, pendingPass: null,
     shotInFlight: null, teamJump: { home: 0, away: 0 }, goalieNight: { home: 0, away: 0 }, screenedUntilTick: { home: 0, away: 0 }, touches: { side: null, ids: [], ticks: [] },
     lastAttackTouch: { home: null, away: null }, noChange: null, delayedOffside: null, icingWatch: null, hardClear: null, lastPlayedAt: null,
-    lastRelease: null, contestCooldowns: [], tiedUpUntil: [], staggered: [], engagements: [], reboundEdge: null, turnoverWatch: null, lastSave: null,
+    lastRelease: null, foul: null, contestCooldowns: [], tiedUpUntil: [], staggered: [], engagements: [], reboundEdge: null, turnoverWatch: null, lastSave: null,
     bench: initialBench(setup),
     box: { home: [], away: [] },
     plans: initialPlans(skaters.length),
@@ -363,6 +364,8 @@ function fillMissing(state: GameState): void {
   for (const c of s.contacts) { c.pushA ??= 0; c.pushB ??= 0; c.checker ??= c.check ? c.driver : null; }
   s.checks ??= [];
   s.strip ??= null;
+  // (Penalties round, Task 4: a foul seen and not yet called.)
+  s.foul ??= null;
   // (Penalties round, Task 2: the box, and the bench's deployment.)
   s.box ??= { home: [], away: [] };
   for (const side of SIDES) {
@@ -733,6 +736,20 @@ function run(setup: GameSetup, state: GameState, rng: Rng, events: GameEvent[], 
   }
 
 
+  /**
+   * The referee calls the foul seen this tick (referee.ts callFoul: the `penalty` event, play stopped, the man to the
+   * box). A shot on its way is ended as at any whistle: a miss, or (past the goalie) no goal (whistleFacedShot).
+   */
+  function whistleFoul(): void {
+    const flying = state.shotInFlight;
+    const e = callFoul(state);
+    if (e === null) return;
+    if (flying !== null && state.shotInFlight === null) {
+      if (flying.faced) { state.shotInFlight = flying; whistleFacedShot(state, defs, events); } else missAtWhistle(flying);
+    }
+    events.push(e);
+  }
+
   /** A shot cut short by a whistle or the horn ends as a `miss` (Task 7 review: every shot release has one outcome). */
   function missAtWhistle(shot: ShotInFlight): void {
     const g = goalieOf(state, shot.side === 'home' ? 'away' : 'home'); // (Task 3: against an empty net, nobody)
@@ -785,6 +802,9 @@ function run(setup: GameSetup, state: GameState, rng: Rng, events: GameEvent[], 
     // whistle earlier in this tick (a contest's freeze) leaves the bodies to separate as at any stoppage: no contact.
     if (state.contacts.length > 0) pruneContacts(state);
     moveSkaters(skaters, state.phase === 'live' ? contactCtx : undefined);
+    // A foul seen this tick (in a check, a contest or a hit: penalties.ts tryFoul) is called now: play stops at once
+    // (penalties round, Task 4; Task 5 turns this into a delayed call in referee.ts callFoul).
+    if (state.foul !== null) whistleFoul();
     // Between contacts the carrier regathers the puck (Task 6 fix round 2).
     if (state.phase === 'live') regather(state, defs);
     goalieTick(state, defs, DT, events);
@@ -809,6 +829,8 @@ function run(setup: GameSetup, state: GameState, rng: Rng, events: GameEvent[], 
         if (out !== null && state.phase === 'live') {
           trackShot(state, puckEvents, events, defs, rng);
           events.push(puckOutOfPlay(state, out));
+          // Over the glass from his own zone: a delay of game (referee.ts puckOutOfPlay records it).
+          if (state.foul !== null) whistleFoul();
         }
         // A pass through the goalie's crease: he gets one try at it (Task 8b review, Important 2).
         if (!onNet && state.phase === 'live') goaliePlaysPass(state, defs, rng, prevPuck, events);
@@ -847,7 +869,13 @@ function run(setup: GameSetup, state: GameState, rng: Rng, events: GameEvent[], 
     const liveTicks = Math.round((PERIOD_SECONDS - state.clock) / DT) + 1;
     state.clock = Math.max(0, (PERIOD_TICKS - liveTicks) * DT);
     // The box clock runs with the game clock (penalties round, Task 2): a man whose time is up steps out of the box door.
-    if (state.box.home.length !== 0 || state.box.away.length !== 0) for (const id of boxTick(state)) leaveBox(state, setup, id);
+    if (state.box.home.length !== 0 || state.box.away.length !== 0) {
+      for (const id of boxTick(state)) {
+        const k = indexOfId.get(id)!;
+        events.push(gameEvent(state, { type: 'penaltyEnd', side: state.skaters[k]!.side, playerId: id, otherId: null, pos: BOX_DOORS[state.skaters[k]!.side], detail: { skaterId: id, reason: 'served' } }));
+        leaveBox(state, setup, id);
+      }
+    }
 
     if (liveTicks >= PERIOD_TICKS) {
       // A shot still on its way at the horn is a miss (Task 7 review: every shot release has exactly one outcome).
@@ -888,6 +916,12 @@ function run(setup: GameSetup, state: GameState, rng: Rng, events: GameEvent[], 
     const mark = events.length;
     stepOnce();
     endCutContests(before, mark);
+    // A goal against a short-handed side let a man out of the box (goalie.ts scoreGoal, strength.ts releaseOnGoal): he
+    // steps out of the box door (bench.ts leaveBox; the setup is needed for that, so it is done here).
+    for (let i = mark; i < events.length; i++) {
+      const e = events[i]!;
+      if (e.type === 'penaltyEnd' && e.detail.reason === 'goal') leaveBox(state, setup, e.detail.skaterId);
+    }
     // Engagements a whistle or the period's end cleared this step (a new list) end `whistle` (Task 10).
     if (state.engagements !== engaged && engaged.length > 0) whistleEngagements(state, engaged, events);
     noNegativeZero(state, normWasOn);

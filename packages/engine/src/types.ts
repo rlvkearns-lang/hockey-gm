@@ -99,6 +99,22 @@ export type PenaltyCall =
 export type BoxEntry = { skaterId: string; call: PenaltyCall; minutes: 2 | 4; startsAt: number | null; endsAt: number | null };
 
 /**
+ * The action a penalty came out of (penalties round, Task 4; penalties.ts): a poke check that missed (`pokeBeaten`) or
+ * reached from behind (`pokeBehind`); a stick lift (hung on the board battle's dig: `stickLift`); a hit near the boards on a
+ * man facing them (`hitBoards`), on a man who had not had the puck inside the release window (`hitLate`), or landed high
+ * (`hitHigh`); a pin in a board battle (`pin`); a net-front round (`netFront`).
+ */
+export type PenaltySource = 'pokeBeaten' | 'pokeBehind' | 'stickLift' | 'hitBoards' | 'hitLate' | 'hitHigh' | 'pin' | 'netFront';
+
+/**
+ * A foul the referee has seen and not yet called (penalties.ts tryFoul records it; referee.ts callFoul calls it): the
+ * offender of `side`, the man fouled (null: a delay of game), the call, its minutes, the action it came from and where.
+ */
+export type Foul = {
+  side: Side; offender: string; victim: string | null; call: PenaltyCall; minutes: 2 | 4; source: PenaltySource | 'delayOfGame'; pos: Vec2;
+};
+
+/**
  * A team's tactics (Task 11, tactics.ts). They shade the carrier's option values and the jobs; they never decide a play.
  * The four optional fields default as noted (tactics.ts resolveTactics); with the defaults the carrier values his options
  * as before tactics existed, but three job rules are new for every team (pinching, collapse holding the front of the
@@ -526,6 +542,11 @@ export type GameState = {
   strip: { by: string; from: string; tick: number; held: number } | null;
   /** The last skater to let the puck go (pass, shot, dump) and the tick he did; a hit on him counts for a moment after. */
   lastRelease: { id: string; tick: number } | null;
+  /**
+   * A foul seen this tick and not yet called (penalties round, Task 4: penalties.ts tryFoul records it, referee.ts
+   * callFoul calls it later in the same tick: play stops at once). At most one at a time; null otherwise.
+   */
+  foul: Foul | null;
   /** Skater `id` may not start a contest of `kind` before tick `untilTick` (expired entries are dropped). */
   contestCooldowns: { id: string; kind: string; untilTick: number }[];
   shotInFlight: ShotInFlight | null;
@@ -754,6 +775,13 @@ export type EventDetails = {
     /** Final-review fix 1: true for a board battle away from the boards (a shielding carrier battled in open ice; ContestData boardBattle.openIce); absent otherwise. */
     openIce?: boolean;
   };
+  /**
+   * Penalties round, Task 4: `offender` (playerId, of `side`) is called for `call` (`minutes`: 2, or 4 for a double-minor
+   * high stick) on `victim` (otherId; null for a delay of game), out of the action `source`. pos: where it happened.
+   */
+  penalty: { offender: string; victim: string | null; call: PenaltyCall; minutes: 2 | 4; source: PenaltySource | 'delayOfGame' };
+  /** `skaterId` (playerId, of `side`) leaves the box: his time `served` (strength.ts boxTick), or a power-play `goal` against his side (releaseOnGoal). */
+  penaltyEnd: { skaterId: string; reason: 'served' | 'goal' };
   /** Offside against `side`; faceoff at `spot`. */
   offside: { spot: Vec2 };
   /** Icing by `side`; faceoff at `spot`. */

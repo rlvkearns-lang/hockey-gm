@@ -26,6 +26,10 @@ const ENGAGE_HOW = { heldPosition: 'held his spot', foughtThrough: 'fought throu
 /** What a lineChange changed (penalties round: a deployment for the situation, or a special-teams unit). */
 const UNIT_TEXT = { forwards: 'forward line', defence: 'defence pair', lines: 'to its lines', powerPlay: 'power-play unit', penaltyKill: 'penalty-kill unit', overtime: 'overtime trio' } as const;
 const OUT_WHERE = { glass: 'over the glass', netting: 'into the netting', bench: 'into a bench' } as const;
+const CALL_TEXT = {
+  tripping: 'tripping', hooking: 'hooking', slashing: 'slashing', highSticking: 'high-sticking', holding: 'holding', interference: 'interference',
+  roughing: 'roughing', boarding: 'boarding', crossChecking: 'cross-checking', delayOfGame: 'delay of game',
+} as const;
 const SAVE_HOW = { pad: 'with the pad', glove: 'with the glove', blocker: 'with the blocker', butterfly: 'in the butterfly' } as const;
 
 /** What a contact did to one man, in order: put down, spun, knocked off line, staggered, winded, lost the puck. */
@@ -111,6 +115,11 @@ export function describe(e: GameEvent, defs: Map<string, PlayerDef>, abbr: Recor
       case 'offside': return `Offside: ${me}`;
       case 'icing': return `Icing: ${me}`;
       case 'outOfPlay': return `Whistle: the puck went ${OUT_WHERE[e.detail.where]} (last played by ${me})`;
+      case 'penalty': {
+        const mins = e.detail.minutes === 4 ? 'double minor' : 'two minutes';
+        return `Penalty: ${me}, ${mins} for ${CALL_TEXT[e.detail.call]}${e.detail.victim === null ? '' : ` on ${other}`}`;
+      }
+      case 'penaltyEnd': return e.detail.reason === 'goal' ? `${me} is out of the box: the power-play goal ends his penalty` : `${me} is out of the box`;
       case 'freeze': return e.detail.cause === 'trapped'
         ? `Whistle: the puck was trapped along the boards between ${name(e.playerId)} and ${other}`
         : `Whistle: ${me} covered the puck`;

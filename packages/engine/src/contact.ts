@@ -6,12 +6,13 @@ import { effective, winProb } from './contests/core';
 import { DT } from './constants';
 import { dcos, dlog, dsin, dexp, normalCdf } from './dmath';
 import { gameEvent } from './events';
-import { distToBoards } from './rink';
+import { boardsNormal, distToBoards } from './rink';
 import type { Rng } from './rng';
 import { movementOf, stepBody, turnLoad, type Movement } from './skating';
 import { TUNING } from './tuning';
 import { heldSeconds } from './turnovers';
 import { contactLoad } from './engage-state';
+import { tryFoul } from './penalties';
 import type { BodyState, Contact, ContactAmounts, ContactRecord, GameEvent, GameState, HitDegree, Landing, PlayerDef, SkaterState } from './types';
 import { hypot2, type Vec2 } from './vec';
 
@@ -465,6 +466,8 @@ export function resolveOnset(ctx: ContactCtx, sa: SkaterState, sb: SkaterState, 
     const h = c.checker === sa.id ? sa : sb, t = h === sa ? sb : sa;
     const rec = recordOf(c);
     ctx.out.push(gameEvent(state, { type: 'hit', side: h.side, playerId: h.id, otherId: t.id, pos: { x: c.point.x, y: c.point.y }, detail: { ...hitResultOf(rec, h === sa), contestId: -1, contact: rec } }));
+    // Penalties round, Task 4: the hit may be a foul (hitFoul; the referee calls it later this tick).
+    if (TUNING.penalties.strictness > 0) hitFoul(ctx, h, t, c.boards);
   }
   const hit = c.checker !== null && c.impulse >= TUNING.check.hitImpulse;
   if (lost === sa) losePuck(ctx, sa, sb, looseVel(sa, c.amountsA, loose), hit && c.checker === sb.id ? 'hit' : 'contact');
@@ -473,6 +476,43 @@ export function resolveOnset(ctx: ContactCtx, sa: SkaterState, sb: SkaterState, 
 }
 
 const loose: Vec2 = { x: 0, y: 0 };
+
+/** A hit within this far (m) of the boards on a man facing them (his facing toward the nearest boards), may be boarding. */
+export const BOARDS_WITHIN = 2;
+const boardsOut: Vec2 = { x: 0, y: 0 };
+/** A hit on a man without the puck later than this share of the release window after he let it go (or on a man who never had it) may be interference. */
+export const LATE_FROM = 0.5;
+/** Height (cm) the hitter has over the man he hits for a hit landed high (hitHigh's `beaten` 1). */
+const HIGH_CM = 20;
+const RELEASE_TICKS = TUNING.check.releaseWindowSeconds / DT;
+
+/**
+ * The source of a foul in a hit by `h` on `t` (penalties round, Task 4), and how much it counts against him (0 to 1):
+ * on a man who no longer has the puck, late (the share of the release window gone, over LATE_FROM): hitLate; within
+ * BOARDS_WITHIN of the boards with him facing them: hitBoards (how squarely he faces them, the cosine); else hitHigh
+ * (the hitter's height over his, per HIGH_CM). `boards`: the hit's distance to the boards.
+ */
+export function hitFoulSource(state: GameState, defs: Map<string, PlayerDef>, h: SkaterState, t: SkaterState, boards: number): { source: 'hitLate' | 'hitBoards' | 'hitHigh'; beaten: number } {
+  if (state.carrierId !== t.id) {
+    const r = state.lastRelease;
+    const late = r !== null && r.id === t.id ? Math.min(1, (state.tick - r.tick) / RELEASE_TICKS) : 1;
+    if (late > LATE_FROM) return { source: 'hitLate', beaten: late };
+  }
+  if (boards <= BOARDS_WITHIN) {
+    const n = boardsNormal(t.pos, boardsOut);
+    const facing = dcos(t.facing) * n.x + dsin(t.facing) * n.y;
+    if (facing > 0) return { source: 'hitBoards', beaten: Math.min(1, facing) };
+  }
+  const tall = (defs.get(h.id)!.heightCm - defs.get(t.id)!.heightCm) / HIGH_CM;
+  return { source: 'hitHigh', beaten: Math.max(0, Math.min(1, tall)) };
+}
+
+/** The hit by `h` on `t` may be a foul: one draw (penalties.ts tryFoul) for the source hitFoulSource gives. */
+function hitFoul(ctx: ContactCtx, h: SkaterState, t: SkaterState, boards: number): void {
+  const state = ctx.state;
+  const f = hitFoulSource(state, ctx.defs, h, t, boards);
+  tryFoul(state, ctx.defs, ctx.rng, f.source, skaterIndex(state, h.id), skaterIndex(state, t.id), f.beaten);
+}
 
 /**
  * The velocity of a puck knocked off `s` by amounts `x` (written into `out`): TUNING.contact.looseCarry of his velocity

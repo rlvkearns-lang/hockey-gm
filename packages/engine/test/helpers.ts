@@ -7,7 +7,7 @@ import { stepPuck } from '../src/puck';
 import type { Puck, PuckEvent } from '../src/puck';
 import type { ContestState, ContestStateOf, GameEvent, GameEventOf, GameEventType, GameResult, GameSetup, GameState, PlayerDef, Side, SkaterState, Tactics, TeamDef } from '../src/types';
 import { PLAYER_TYPES } from '../src/player-types';
-import { RINK, resolveBoards } from '../src/rink';
+import { distToBoards, RINK, resolveBoards } from '../src/rink';
 import { createRng, type Rng } from '../src/rng';
 import { driveOf, supportTarget } from '../src/team-play';
 import { netFrontSpot } from '../src/job-targets';
@@ -234,7 +234,7 @@ export function stateWith(o: { carrier: Side | null; puckX: number; puckY?: numb
     onIce: { home: SKATER_SLOTS.map((s) => skaterId('home', s)), away: SKATER_SLOTS.map((s) => skaterId('away', s)) },
     pickupBlock: null, pendingPass: null, shotInFlight: null, teamJump: { home: 0, away: 0 }, goalieNight: { home: 0, away: 0 }, screenedUntilTick: { home: 0, away: 0 },
     touches: { side: null, ids: [], ticks: [] }, lastAttackTouch: { home: null, away: null },
-    noChange: null, delayedOffside: null, icingWatch: null, hardClear: null, lastPlayedAt: null, lastRelease: null, contestCooldowns: [],
+    noChange: null, delayedOffside: null, icingWatch: null, hardClear: null, lastPlayedAt: null, lastRelease: null, foul: null, contestCooldowns: [],
     tiedUpUntil: [], reboundEdge: null, turnoverWatch: null, lastSave: null, staggered: [], engagements: [],
     bench: {
       home: { forwards: { cur: 0, changing: false, shiftStart: 0, toi: [0, 0, 0, 0] }, defence: { cur: 0, changing: false, shiftStart: 0, toi: [0, 0, 0] }, special: initialSpecial(), deployed: null, offTick: {}, onTick: {}, goaliePulled: false },
@@ -1257,12 +1257,14 @@ export function detailKey(e: GameEvent): string {
     case 'pass': return e.detail.kind;
     case 'lineChange': return e.detail.onTheFly ? 'onTheFly' : 'stoppage';
     case 'contestEnd': return e.detail.result;
+    case 'penalty': return e.detail.call;
+    case 'penaltyEnd': return e.detail.reason;
     default: return '';
   }
 }
 
 /** Event types whose detail is counted too (e.g. `hit:landed`, `freeze:trapped`, `takeaway:poke`, `outOfPlay:glass`). */
-const DETAILED = new Set(['hit', 'freeze', 'takeaway', 'giveaway', 'turnover', 'battle', 'save', 'pass', 'lineChange', 'outOfPlay']);
+const DETAILED = new Set(['hit', 'freeze', 'takeaway', 'giveaway', 'turnover', 'battle', 'save', 'pass', 'lineChange', 'outOfPlay', 'penalty', 'penaltyEnd']);
 
 /**
  * Calibration game `i`: two generated teams (home roster seed 2i + 1 at `homeOverall`, away 2i + 2 at `awayOverall`,
@@ -1292,8 +1294,29 @@ export function playRecord(i: number, o: CalibrationOpts = {}): GameRecord {
   const r = game.result();
   const ms = performance.now() - t0;
   const counts: Record<string, number> = {};
+  const add = (k: string): void => { counts[k] = (counts[k] ?? 0) + 1; };
+  // Penalties round, Task 4: the last hard clear by each man (tick, off the glass or flipped) and whether it left the rink over the glass.
+  const lastClear = new Map<string, { tick: number; glass: boolean }>();
+  const HCW = TUNING.hardClear.glassWall;
   for (const e of r.events) {
     counts[e.type] = (counts[e.type] ?? 0) + 1;
+    if (e.type === 'penalty') {
+      add(`penaltySource:${e.detail.source}`);
+      add(`penalty:${e.side}`);
+    }
+    if (e.type === 'goal' && e.onIce !== undefined && !e.detail.emptyNet) {
+      const mine = e.onIce[e.side!].length, theirs = e.onIce[e.side === 'home' ? 'away' : 'home'].length;
+      if (mine > theirs) add('goal:manUp'); else if (mine < theirs) add('goal:manDown');
+    }
+    if (e.type === 'pass' && e.detail.hard === true && e.playerId !== null) {
+      const glass = distToBoards(e.pos) <= HCW && Math.abs(e.pos.y) > RINK.halfWidth - 2 * HCW;
+      lastClear.set(e.playerId, { tick: e.tick, glass });
+      add(glass ? 'hardClear:glass' : 'hardClear:flip');
+    }
+    if (e.type === 'outOfPlay' && e.detail.where === 'glass' && e.playerId !== null) {
+      const c = lastClear.get(e.playerId);
+      if (c !== undefined && e.tick - c.tick <= 4 / DT) add(c.glass ? 'hardClearOut:glass' : 'hardClearOut:flip');
+    }
     // Task 14: goals off a rebound, off a tip, and from the point (11 m or more) through traffic (screened or tipped).
     if (e.type === 'goal') {
       const d = e.detail;

@@ -11,6 +11,7 @@ import { TUNING } from '../tuning';
 import { heldSeconds, watchTurnover } from '../turnovers';
 import { PUCK_RADIUS } from '../util';
 import { engagementOf } from '../engage-state';
+import { drawScale, foulChance, foulCtxOf, tryFoul } from '../penalties';
 import type { ContestStateOf, GameEvent, GameState, SkaterState } from '../types';
 import { dist, hypot2, type Vec2 } from '../vec';
 import {
@@ -425,7 +426,21 @@ function pin(c: Battle, ctx: ContestCtx): void {
     const edge = sideEdge(c, ctx, T.pin) + (ma - mb) / T.massPerPoint;
     d.balance += ctx.rng.next() < winProb(edge) ? 1 : -1;
     d.nextAt += PIN_ROUND;
-    if (Math.abs(d.balance) >= PIN_MARGIN) r.pinned = d.balance > 0 ? r.b : r.a;
+    if (Math.abs(d.balance) >= PIN_MARGIN) {
+      const pinner = d.balance > 0 ? r.a : r.b, pinned = pinner === r.a ? r.b : r.a;
+      // Penalties round, Task 4: a pin risks a holding call. The man who has him beaten eases off rather than pin him
+      // as often as the penalty would cost (penalties.ts drawScale; a draw only then: none at strictness 0), and the
+      // pin is then drawn as a foul (tryFoul).
+      const state = ctx.state;
+      const pi = state.skaters.indexOf(skaterById(state, pinner)), vi = state.skaters.indexOf(skaterById(state, pinned));
+      const ps = state.skaters[pi]!;
+      const scale = drawScale(state, ps.side, foulChance('pin', ctx.defs.get(pinner)!, foulCtxOf(state, ps, 0)));
+      if (scale < 1 && ctx.rng.next() >= scale) d.balance -= Math.sign(d.balance);
+      else {
+        r.pinned = pinned;
+        tryFoul(state, ctx.defs, ctx.rng, 'pin', pi, vi);
+      }
+    }
   }
   c.leader = d.balance > 0 ? r.a : d.balance < 0 ? r.b : null;
   const decided = r.pinned !== null;
@@ -448,6 +463,13 @@ function dig(c: Battle, ctx: ContestCtx): ContestResult | null {
       if (w !== pinned || last === pinned) r.winner = idOf(c, w);
     } else if (last === w) r.winner = idOf(c, w);
     else if (d.digRounds >= T.digMaxRounds) return trapped(c, ctx);
+    if (r.winner !== null) {
+      // Penalties round, Task 4: the man who lost the dig went at the other's stick (a hook, a slash, a high stick:
+      // the stick lift, which has no action of its own), the more likely if he was the one pinned.
+      const state = ctx.state;
+      const li = state.skaters.indexOf(skaterById(state, idOf(c, other(w)))), wi = state.skaters.indexOf(skaterById(state, idOf(c, w)));
+      tryFoul(state, ctx.defs, ctx.rng, 'stickLift', li, wi, other(w) === pinned ? 1 : 0);
+    }
     r.digLast = idOf(c, w);
     if (r.winner === null) d.nextAt += ctx.rng.range(DIG_ROUND[0], DIG_ROUND[1]);
   }

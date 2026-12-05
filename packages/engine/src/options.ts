@@ -46,6 +46,8 @@ import type { CarrierPlan, CarryLane, GameState, PlayerDef, SavePose, ShotType, 
 import { saveOutcomeChances } from './rebounds';
 import { emptyNetShot, type EmptyNetLook } from './shots';
 import { goalieOf } from './util';
+import { foulCost } from './penalties';
+import { situationOf } from './strength';
 import { TIP_AT_NEUTRAL, tipChance } from './tips';
 import { keepLookInto, keepRawOf as keepRawOf_, type KeepIntent, type KeepLook } from './contact';
 import { bladePos as bladePos_, handSign as handSign_ } from './blade';
@@ -938,7 +940,8 @@ export function listOptions(state: GameState, me: PlayerDef, defs: Map<string, P
     tw.y = -tw.y;
     chance = (chance + race(state, s, tw, null)) / 2;
     let v = valueOf(chance, threat(D.x, D.y), here + V.turnoverCost * threat(-D.x, D.y));
-    if (rx < 0) v -= V.icing;
+    // (Penalties round, Task 4: a short-handed team may ice it.)
+    if (rx < 0 && !shortHanded(state, side)) v -= V.icing;
     out.push({ kind: 'dump', value: shade(habit(v, tend.dump), dumpK, T0) });
   }
   if (mode === 'normal' && sit.zone === 'D') {
@@ -1103,9 +1106,20 @@ export function hardClearOutlook(state: GameState, s: SkaterState, me: PlayerDef
   return out;
 }
 
+/** `side` is short-handed now (strength.ts situationOf; penalties round, Task 4): it may ice the puck. */
+function shortHanded(state: GameState, side: Side): boolean {
+  return state.box[side].length > 0 && situationOf(state, side) === 'shortHanded';
+}
+
 function hardClearValue(state: GameState, s: SkaterState, me: PlayerDef, defs: Map<string, PlayerDef>, here: number, tired: number): number {
   const side = s.side;
   const o = hardClearOutlook(state, s, me, defs);
+  // Penalties round, Task 4: short-handed it cannot be iced (referee.ts: no race starts), so no ICING_LOSS: it is played
+  // at the far end as a clear that is not iced. And fired from his own zone it may leave the rink over the glass, a delay
+  // of game, always called: TUNING.penalties.glassOut of the time (off the glass, or flipped; hcPlan is the plan the
+  // outlook just read), at the cost of a penalty (penalties.ts foulCost). Nothing at strictness 0.
+  const ice = shortHanded(state, side) ? 0 : o.ice;
+  const out = TUNING.penalties.strictness > 0 ? (hcPlan.glass ? TUNING.penalties.glassOut.glass : TUNING.penalties.glassOut.flip) : 0;
   // Task 14 (Task 13b review Minor 5): every losing branch gives up what he has here too, as valueOf charges a loss
   // (they left `here` out, so both clears were valued above passes and carries by about a third of a pick temperature).
   const knockCost = o.knocked > 0 ? here + V.turnoverCost * threat(-o.knockRx, -o.knockLy) * (1 + HC.tiredLoss * tired) : 0;
@@ -1115,7 +1129,7 @@ function hardClearValue(state: GameState, s: SkaterState, me: PlayerDef, defs: M
   const clean = HC.change * tired + HC.lateLead * late;
   const played = o.win * (threat(o.rx, o.ly) - here + clean) - (1 - o.win) * (here + V.turnoverCost * threat(-o.rx, -o.ly) - clean);
   // Iced: a faceoff in his end (ICING_LOSS), defended by the same men (no change).
-  return (1 - o.knocked) * ((1 - o.ice) * played - o.ice * (here + ICING_LOSS * (1 + HC.tiredLoss * tired))) - o.knocked * knockCost;
+  return (1 - o.knocked) * ((1 - ice) * played - ice * (here + ICING_LOSS * (1 + HC.tiredLoss * tired))) - o.knocked * knockCost - foulCost(state, side, out);
 }
 
 /** Whether a teammate of `s` with job netFront stands within TRAFFIC_NEAR (m) of the centre of the net `s` attacks. */

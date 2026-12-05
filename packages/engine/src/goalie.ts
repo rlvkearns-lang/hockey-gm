@@ -9,7 +9,7 @@ import { wrapAngle as wrapAngle_ } from './skating';
 import { TUNING as TUNING_ } from './tuning';
 import { saveOutcome as saveOutcome_, type SaveFacts } from './rebounds';
 import { hasBadge } from './badges';
-import { takeOut } from './strength';
+import { BOX_DOORS, releaseOnGoal, takeOut } from './strength';
 import { slideStopChance } from './slide';
 import type { Crossing, EventDetails, GameEvent, GameState, GoaliePose, GoalieState, PlayerDef, ShotInFlight, ShotType, Side } from './types';
 import { dist as dist_, hypot2 as hypot2_, segDistXY as segDistXY_, type Vec2 } from './vec';
@@ -571,6 +571,13 @@ function scoreGoal(state: GameState, attSide: Side, shooterId: string, detail: E
   state.score[attSide]++;
   out.push(gameEvent(state, { type: 'goal', side: attSide, playerId: shooterId, otherId: g === null ? null : g.id, assistIds: assists, pos: state.puck.pos, detail, onIce: onIceIds(state) }));
   stopPlay(state, FACEOFF_DOTS.centre);
+  // Penalties round, Task 4: a goal against a short-handed side ends the minor with the least time left (strength.ts
+  // releaseOnGoal); a man whose last entry it was leaves the box (game.ts step lets him out on this event).
+  const against = other(attSide);
+  if (state.box[against].length > 0) {
+    const freed = releaseOnGoal(state, against);
+    if (freed !== null) out.push(gameEvent(state, { type: 'penaltyEnd', side: against, playerId: freed, otherId: null, pos: BOX_DOORS[against], detail: { skaterId: freed, reason: 'goal' } }));
+  }
 }
 
 /** The `goal` detail of a shot that beat the goalie at `cross`. */

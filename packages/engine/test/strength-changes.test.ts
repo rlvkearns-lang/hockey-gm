@@ -450,6 +450,41 @@ describe('strength while men change', () => {
     expect(fo.length).toBe(1);
     expect(fo[0]!.playerId).not.toBeNull();
   }, GAME_TIMEOUT);
+
+  it('real penalties (Task 4): three whole games, checked every tick; every call puts its man in the box, every release lets one out', () => {
+    // No forced penalty: the fouls come out of play (penalties.ts). Per tick the Watch's checks; at each `penalty` the
+    // offender is off the ice and in the box, play is stopped and the faceoff is in his end; at each `penaltyEnd` the man
+    // has no box entry left; at the end of the game the calls are counted.
+    let pens = 0, ends = 0, goalEnds = 0;
+    for (const seed of [2, 8, 13]) {
+      const g = createGame(gameSetup(seed));
+      const s = g.state;
+      const w = new Watch();
+      let p = 0;
+      while (!g.done) {
+        g.step();
+        w.check(s);
+        for (const e of g.drainEvents()) {
+          if (e.type === 'penalty') {
+            p++;
+            const k = s.skaters.find((x) => x.id === e.detail.offender)!;
+            if (k.onIce || !inBox(s, k.id)) expect.fail(`${k.id} called for ${e.detail.call} and not in the box`);
+            if (s.phase === 'live') expect.fail('play goes on after a call');
+            if (s.faceoffSpot.x * s.attackDir[k.side] >= 0) expect.fail(`the faceoff after ${k.id}'s call is not in his end`);
+          } else if (e.type === 'penaltyEnd') {
+            ends++;
+            if (e.detail.reason === 'goal') goalEnds++;
+            if (inBox(s, e.detail.skaterId)) expect.fail(`${e.detail.skaterId} still in the box after penaltyEnd`);
+          }
+        }
+      }
+      pens += p;
+      console.log(`real penalties seed ${seed}: ${p} calls, score ${s.score.home}-${s.score.away}, longest a man short ${w.maxShort.toFixed(2)} s, longest change ${w.maxChange.toFixed(1)} s`);
+    }
+    console.log(`real penalties: ${pens} calls, ${ends} released (${goalEnds} by a goal)`);
+    expect(pens).toBeGreaterThanOrEqual(6);
+    expect(ends).toBeGreaterThan(0);
+  }, 3 * GAME_TIMEOUT);
 });
 
 describe('the draw with no centre on the ice', () => {

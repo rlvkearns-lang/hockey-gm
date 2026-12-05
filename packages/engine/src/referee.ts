@@ -3,6 +3,7 @@ import { stopPlay as stopPlay_ } from './faceoff';
 import { FACEOFF_DOTS as FACEOFF_DOTS_, RINK as RINK_ } from './rink';
 import { bodyRadius as bodyRadius_, movementOf as movementOf_ } from './skating';
 import type { GameEvent, GameEventOf, GameState, PlayerDef, Side, SkaterState } from './types';
+import { sendToBox, situationOf } from './strength';
 import type { Vec2 } from './vec';
 import { findSkater as findSkater_, PUCK_RADIUS as PUCK_RADIUS_, SIDES as SIDES_ } from './util';
 import { TUNING } from './tuning';
@@ -84,6 +85,8 @@ export function refereeTick(state: GameState, prevPuckX: number, defs?: Map<stri
     const watch = state.icingWatch;
     if (watch !== null && watch.side === side && prev <= GOAL + PUCK_RADIUS && now > GOAL + PUCK_RADIUS) {
       state.icingWatch = null;
+      // A short-handed team may ice the puck (penalties round, Task 4): no race starts for it.
+      if (situationOf(state, side) === 'shortHanded') continue;
       const call = hybridIcing(state, side, dir, watch.fromY, defs);
       if (call) return call;
     }
@@ -172,8 +175,12 @@ function nearestDot(dots: Vec2[], p: Vec2): Vec2 {
  * Where it was last played: where it was when last touched (state.lastPlayedAt: a release, a deflection, a save; Task
  * 13b), or else where its last toucher (a skater or a goalie) is. Put out by an attacker from the zone he
  * attacks: the neutral-zone dot outside that blue line on the side it was played. Otherwise the dot nearest where it was
- * last played: in an end zone that zone's dot, in the neutral zone a neutral-zone dot (never the centre dot). (A
- * defender putting it over the glass from his own zone is a delay-of-game penalty in the rules: Part B.)
+ * last played: in an end zone that zone's dot, in the neutral zone a neutral-zone dot (never the centre dot).
+ *
+ * Delay of game (penalties round, Task 4): over the glass, last played by a skater from his own defensive zone and
+ * untouched on the way (the last touch and where it was played are still his), it is always called: the foul is
+ * recorded in `state.foul` (source `delayOfGame`, no victim) for callFoul, which the caller runs next. Not at strictness
+ * 0 (the referee calls nothing), and never on a goalie (none is penalised in this round).
  */
 export function puckOutOfPlay(state: GameState, where: 'glass' | 'netting' | 'bench'): GameEventOf<'outOfPlay'> {
   const t = state.lastTouch;
@@ -189,9 +196,38 @@ export function puckOutOfPlay(state: GameState, where: 'glass' | 'netting' | 'be
   if (t !== null && zoneEnd !== 0 && zoneEnd === state.attackDir[t.side]) spot = dotNear(FACEOFF_DOTS.neutral, zoneEnd, at.y);
   else if (zoneEnd !== 0) spot = dotNear(FACEOFF_DOTS.end, zoneEnd, at.y);
   else spot = nearestDot(FACEOFF_DOTS.neutral, at);
+  if (where === 'glass' && TUNING.penalties.strictness > 0 && t !== null && state.foul === null && zoneEnd !== 0 && zoneEnd === -state.attackDir[t.side]) {
+    const s = findSkater(state, t.id);
+    if (s && s.onIce) {
+      state.foul = { side: t.side, offender: t.id, victim: null, call: 'delayOfGame', minutes: 2, source: 'delayOfGame', pos: { x: at.x, y: at.y } };
+    }
+  }
   const e = gameEvent(state, {
     type: 'outOfPlay', side: t?.side ?? null, playerId: t?.id ?? null, otherId: null, pos: state.puck.pos, detail: { spot: { x: spot.x, y: spot.y }, where },
   });
   stopPlay(state, spot);
+  return e;
+}
+
+/**
+ * The referee calls the foul seen this tick (`state.foul`, penalties.ts tryFoul or a delay of game), if any: a `penalty`
+ * event, play stopped at once (if it is not already) for a faceoff at the dot in the offender's end nearest where it
+ * happened, and the offender to the box (strength.ts sendToBox). Returns the event, or null with no foul.
+ *
+ * The one place a seen foul becomes a call: Task 5 (the delayed penalty) turns "stop now" into "pending" here.
+ * A shot cut short by the whistle is the caller's to end (game.ts, as for any whistle).
+ */
+export function callFoul(state: GameState): GameEventOf<'penalty'> | null {
+  const f = state.foul;
+  if (f === null) return null;
+  state.foul = null;
+  const e = gameEvent(state, {
+    type: 'penalty', side: f.side, playerId: f.offender, otherId: f.victim, pos: f.pos,
+    detail: { offender: f.offender, victim: f.victim, call: f.call, minutes: f.minutes, source: f.source },
+  });
+  const spot = dotNear(FACEOFF_DOTS.end, (-state.attackDir[f.side]) as 1 | -1, f.pos.y);
+  if (state.phase === 'live') stopPlay(state, spot);
+  else state.faceoffSpot = { x: spot.x, y: spot.y };
+  sendToBox(state, f.side, f.offender, f.call, f.minutes);
   return e;
 }

@@ -1,5 +1,5 @@
 import type { GoalieAttrs, SkaterAttrs } from './attributes';
-import type { SavePose } from './types';
+import type { PenaltyCall, PenaltySource, SavePose } from './types';
 
 type SkaterWeights = Partial<Record<keyof SkaterAttrs, number>>;
 /** Read-only all the way down (tuples stay tuples). */
@@ -1307,4 +1307,41 @@ export const TUNING = deepFreeze({
    * rink at the red line (home at -x, away at +x; the bench doors are at x -7 and 7 on the same boards).
    */
   box: { door: { x: 1.5, y: -12.2 } },
+
+  /**
+   * Penalties (penalties round, Task 4; penalties.ts). A penalty is a second outcome of an action the engine already
+   * resolves: each PenaltySource has a base chance per time that action happens, and foulChance is
+   * strictness * base * the offender's terms (each a factor round 1, none below 0.1):
+   * - discipline: 1 + discipline * (50 - his discipline) / 50 (the main term; the first use of the rating);
+   * - aggression (the hit rows only): 1 + aggression * (his aggression - 50) / 50;
+   * - tired: 1 + tired * (1 - his energy);
+   * - beaten: 1 + beaten * how beaten he was (0 to 1: reaching from behind, losing the round, how late the hit);
+   * - poise: 1 + poise * the threat near his own net (0 to 1) * (100 - his poise) / 100.
+   * `strictness` is the referee's one number [owner]: 0 calls nothing at all (no draw is made, no delay of game). `calls`:
+   * the calls each source gives, by weight (callFor); `doubleMinorHighStick` is the share of high sticks that are 4
+   * minutes. `cost`: what a penalty costs the offender's team (goals against over a kill); a check, hit, pin or hard clear
+   * that risks one is valued with foulChance * cost * the weight of the moment (1, or `lateClose` in a close third period:
+   * team-play.ts scoreMargin, as sitBack reads it). Hand-set for a working start (Task 4: 2 to 4 power plays a team a
+   * game); Task 10 fits them. `glassOut`: the share of hard clears off the glass (and of flipped ones) fired from his own
+   * zone that leave the rink over the glass (a delay of game: always called), measured (Task 4 report).
+   */
+  penalties: {
+    strictness: 1,
+    base: { pokeBeaten: 0.07, pokeBehind: 0.0125, stickLift: 0.0075, hitBoards: 0.07, hitLate: 0.057, hitHigh: 0.015, pin: 0.03, netFront: 0.004 } as Record<PenaltySource, number>,
+    discipline: 0.8, aggression: 0.5, tired: 1, beaten: 1.5, poise: 1,
+    doubleMinorHighStick: 0.25,
+    cost: 0.2,
+    lateClose: 1.5,
+    glassOut: { glass: 0.015, flip: 0.002 },
+    calls: {
+      pokeBeaten: { tripping: 0.7, hooking: 0.3 },
+      pokeBehind: { hooking: 0.5, tripping: 0.3, slashing: 0.2 },
+      stickLift: { hooking: 0.4, slashing: 0.4, highSticking: 0.2 },
+      hitBoards: { boarding: 1 },
+      hitLate: { interference: 1 },
+      hitHigh: { roughing: 1 },
+      pin: { holding: 1 },
+      netFront: { crossChecking: 0.5, slashing: 0.3, interference: 0.2 },
+    } as Record<PenaltySource, Partial<Record<PenaltyCall, number>>>,
+  },
 });
