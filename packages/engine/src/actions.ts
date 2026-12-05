@@ -238,6 +238,18 @@ export function atWrapPost(state: GameState, s: SkaterState): boolean {
 }
 
 /**
+ * The kind of shot a man would take `d` m from the net under `pressure` (final review I1, 2026-12-05): `oneTimer` when
+ * `oneTimer` (he takes a one-timer pass), `slap` from slapFrom m or more under slapPressure, else `wrist`. shotTypeFor
+ * calls it (and then tells a backhand from a wrist shot by his facing), and options.ts values a pass receiver's shot and a
+ * carry lane's end shot with it, so execution and valuation cannot drift apart.
+ */
+export function shotKindAt(d: number, pressure: number, oneTimer: boolean): 'oneTimer' | 'slap' | 'wrist' {
+  if (oneTimer) return 'oneTimer';
+  if (d >= SHOT.types.slapFrom && pressure < SHOT.types.slapPressure) return 'slap';
+  return 'wrist';
+}
+
+/**
  * The type of a shot `s` lets go now, when none is given (a wraparound is given by brain.ts: atWrapPost): `oneTimer` (he took a one-timer pass at most oneTimerTicks ago), `slap` (slapFrom
  * m or more out, pressure under slapPressure), `backhand` (the net centre is not on his forehand even once
  * he has turned TUNING.shot.types.setTurn per metre out toward it: blade.ts forehandWithin), else `wrist`.
@@ -246,8 +258,8 @@ export function shotTypeFor(state: GameState, s: SkaterState, shoots: 'L' | 'R',
   const T = SHOT.types;
   const dir = state.attackDir[s.side];
   const ot = state.oneTimerTaken;
-  if (ot !== null && ot.id === s.id && state.tick - ot.tick <= T.oneTimerTicks) return 'oneTimer';
-  if (d >= T.slapFrom && pressure < T.slapPressure) return 'slap';
+  const k = shotKindAt(d, pressure, ot !== null && ot.id === s.id && state.tick - ot.tick <= T.oneTimerTicks);
+  if (k !== 'wrist') return k;
   netScratch.x = dir * RINK.goalLineX; netScratch.y = 0;
   // He turns toward his forehand as he winds up, more the more room he has (setTurn per metre out): only a shooter in
   // tight with the net off his forehand, or one turned well away from it, shoots off the backhand.

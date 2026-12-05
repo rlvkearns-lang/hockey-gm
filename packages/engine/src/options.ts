@@ -25,7 +25,7 @@
  */
 import { loadOf, tiedChance } from './engage-state';
 import { hasBadge } from './badges';
-import { goalieShade as goalieShade_, hardClearPlan as hardClearPlan_, isOneTimerPass as isOneTimerPass_, pressureOn as pressureOn_, shotRush as shotRush_, shotTypeFor as shotTypeFor_, typeSpeedOf as typeSpeedOf_, type HardClearPlan } from './actions';
+import { goalieShade as goalieShade_, hardClearPlan as hardClearPlan_, isOneTimerPass as isOneTimerPass_, pressureOn as pressureOn_, shotKindAt as shotKindAt_, shotRush as shotRush_, shotTypeFor as shotTypeFor_, typeSpeedOf as typeSpeedOf_, type HardClearPlan } from './actions';
 import { knockChance as knockChance_ } from './passing';
 import { ICE_DECAY } from './puck';
 import { GRAVITY } from './util';
@@ -62,6 +62,7 @@ const accuracyFor = accuracyFor_;
 const powerFor = powerFor_;
 const isOneTimerPass = isOneTimerPass_;
 const shotTypeFor = shotTypeFor_;
+const shotKindAt = shotKindAt_;
 const typeSpeedOf = typeSpeedOf_;
 const DT = DT_;
 const PERIOD_SECONDS = PERIOD_SECONDS_;
@@ -292,12 +293,20 @@ export function patienceOf(state: GameState, s: SkaterState, me: PlayerDef, oddM
  * carry that leads to a covered man's look is worth that look, not a free one.
  */
 function lookLeft(space: number, poise: number): number {
-  const PR = TUNING.builder.pressure;
-  if (space >= PR.from) return 1;
-  const pressure = clamp((PR.from - space) / PR.over, 0, 1);
+  if (space >= TUNING.builder.pressure.from) return 1;
+  const pressure = pressureFromSpace(space);
   const calm = 1 - pressure * (B.calm.base - poise * B.calm.perPoise);
   const r = clamp((RU.reach - space) / (RU.reach - RU.full), 0, 1);
   return dpow(calm, B.shootPressure) * (1 - RU.stick.base * r) * (1 - RU.value * r);
+}
+
+/**
+ * The pressure a man with `space` m to his nearest opponent is under, as the valuation reads it (lookLeft): 0 from
+ * TUNING.builder.pressure.from m, rising to 1 over `over` m nearer.
+ */
+function pressureFromSpace(space: number): number {
+  const PR = TUNING.builder.pressure;
+  return space >= PR.from ? 0 : clamp((PR.from - space) / PR.over, 0, 1);
 }
 
 /** Whether a teammate of `s` is wholly in the zone he attacks, or will be within TUNING.brain.offsideLookahead s at his speed. */
@@ -594,7 +603,8 @@ export function listOptions(state: GameState, me: PlayerDef, defs: Map<string, P
   const mateOffside = outside && mateInZone(state, s, defs);
 
   // ---- shoot ----
-  // (Attribute changes, Task 1: the shot at the end of a carry, a breakaway's included, and a wrap read his wrist ratings.)
+  // (Attribute changes, Task 1: a wrap reads his wrist ratings. Final review I1: the shot at the end of a carry reads the
+  // ratings of the kind he would take there, below.)
   const wristSkill = shootingOf(a, 'wrist');
   let g = 0, shootScore = 1, pBlock = 0, traffic = false;
   const rush = shotRush(state, s, defs);
@@ -739,9 +749,11 @@ export function listOptions(state: GameState, me: PlayerDef, defs: Map<string, P
     let to = threat(mrx, mly) * opn;
     if (qm > 0 && rx > BLUE) {
       const rd = defs.get(m.id);
-      // His shot off it (attribute changes, Task 1): by his slap ratings when it would be a one-timer pass (actions.ts
-      // isOneTimerPass, as executePass marks it), else by his wrist ratings.
-      const gm = V.goal * qm * (rd ? shootingOf(rd.attrs, isOneTimerPass(state, s, pp.aim) ? 'oneTimer' : 'wrist') : 1);
+      // His shot off it (attribute changes, Task 1; final review I1): by his ratings of the kind he would take there
+      // (actions.ts shotKindAt, as shotTypeFor picks it): a one-timer when it would be a one-timer pass (isOneTimerPass, as
+      // executePass marks it), else a slapshot or a wrist shot by his distance and the pressure his space implies.
+      const kind = shotKindAt(hyp(GOAL - mrx, mly), pressureFromSpace(space), isOneTimerPass(state, s, pp.aim));
+      const gm = V.goal * qm * (rd ? shootingOf(rd.attrs, kind) : 1);
       to = worthAt(to, gm * B.openNetWeight[0] * lookLeft(space, rd ? rd.attrs.poise : 70), mrx);
       to += gm * O.pass.across * clamp(Math.abs(mly - ly) / O.pass.acrossFull, 0, 1);
     } else to = keepAt(to, mrx);
@@ -793,12 +805,16 @@ export function listOptions(state: GameState, me: PlayerDef, defs: Map<string, P
     // square to him), not the threat of the spot.
     // A carry that ends inside DEKE_FROM of the net ends in a deke, with the goalie to beat at close range: V.deke of it.
     // (Task 8 fix round 2: valued as the shot is, so the shot that ends it keeps what a saved shot keeps, not nothing.)
-    const gEnd = V.goal * shotQuality(trx, tly) * wristSkill * B.openNetWeight[0] * (hyp(GOAL - trx, tly) < DEKE_FROM ? V.deke : 1);
+    // (Final review I1: the shot at its end is valued by his ratings of the kind he would take there, actions.ts
+    // shotKindAt, from its distance and the pressure the space there implies.)
+    const sp = spaceAt(state, side, tw), endD = hyp(GOAL - trx, tly);
+    const endKind = shotKindAt(endD, pressureFromSpace(sp), false);
+    const gEnd = V.goal * shotQuality(trx, tly) * shootingOf(a, endKind) * B.openNetWeight[0] * (endD < DEKE_FROM ? V.deke : 1);
     let to: number;
     // (Task 8b: what the shot at its end keeps is a share of the possession he has now, `here`, as for the shot option;
     // the worth of the spot at its end counted that shot a second time.)
-    if (mode === 'break') to = gEnd + (1 - gEnd) * endKeep(accuracyFor(a, 'wrist'), hyp(GOAL - trx, tly)) * here;
-    else { const sp = spaceAt(state, side, tw); to = worthAt(threat(trx, tly) * openAt(sp), gEnd * lookLeft(sp, a.poise), trx); }
+    if (mode === 'break') to = gEnd + (1 - gEnd) * endKeep(accuracyFor(a, endKind), endD) * here;
+    else to = worthAt(threat(trx, tly) * openAt(sp), gEnd * lookLeft(sp, a.poise), trx);
     let v = valueOf(chance, to);
     v = habit(v, tend.carry);
     // Tactics: a carry toward the zone from the neutral zone (entry), the office (the cycle).

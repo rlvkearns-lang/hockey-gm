@@ -4,7 +4,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { SKATER_ATTRS, accuracyFor, powerFor } from '../src/attributes';
-import { hardClearPlan, pressureOn, shotSpeedOf, shotTypeFor, spreadOf, type HardClearPlan } from '../src/actions';
+import { hardClearPlan, isOneTimerPass, pressureOn, shotKindAt, shotSpeedOf, shotTypeFor, spreadOf, type HardClearPlan } from '../src/actions';
 import { earnedBadges } from '../src/badges';
 import { listOptions } from '../src/options';
 import { RINK } from '../src/rink';
@@ -138,5 +138,64 @@ describe('the shooting ratings split by kind', () => {
       expect(v(def({ slapPower: 95 }))).toBeGreaterThan(v(def({ slapPower: 40 })));
       expect(v(def({ wristPower: 95 }))).toBe(v(def({ wristPower: 40 })));
     }
+  });
+});
+
+/**
+ * Home LD with the puck at (9, 9) just inside the blue line, home RD at (9, -9), every opponent far up ice (final review I1:
+ * the reviewer's blue-line case). The pass along the line is no one-timer, and RD 20 m out, unpressured, would take a slapshot.
+ */
+function dToD(): GameState {
+  const st = stateWith({ carrier: 'home', puckX: 9, puckY: 9, carrierSlot: 'LD' });
+  for (const s of st.skaters) if (s.side === 'away') s.pos = { x: -20, y: s.pos.y };
+  place(st, 'home:RD', 9, -9); place(st, 'home:C', 3, 0); place(st, 'home:LW', 2, 8); place(st, 'home:RW', 2, -8);
+  place(st, 'away:LD', 25, 3); place(st, 'away:RD', 25, -3);
+  return st;
+}
+/** The value of the pass from home LD to home RD in `st`, with `recv` as the RD. */
+function dPassValue(st: GameState, recv: PlayerDef): number {
+  const ds = new Map(defs); ds.set('home-RD', { ...recv, id: 'home-RD', position: 'RD' });
+  const me = { ...ds.get('home-LD')!, id: st.carrierId! };
+  const o = listOptions(st, me, ds, []).find((x) => x.kind === 'pass' && x.toId === 'home-RD');
+  expect(o).toBeDefined();
+  return o!.value;
+}
+
+describe('the kind that would be taken is the kind valued (final review I1)', () => {
+  it('shotKindAt: a one-timer when it is one; a slapshot from slapFrom m or more under slapPressure; else a wrist shot', () => {
+    expect(shotKindAt(5, 0, true)).toBe('oneTimer');
+    expect(shotKindAt(20, 0, true)).toBe('oneTimer');
+    expect(shotKindAt(11, 0.29, false)).toBe('slap');
+    expect(shotKindAt(10.99, 0, false)).toBe('wrist');
+    expect(shotKindAt(20, 0.3, false)).toBe('wrist');
+  });
+  it('a D-to-D pass along the blue line is valued by the slapshot the receiver would take: a slap-rated point man above a wrist-rated one', () => {
+    const st = dToD();
+    const ld = st.skaters.find((k) => k.id === st.carrierId)!;
+    expect(isOneTimerPass(st, ld, { x: 9, y: -9 })).toBe(false);
+    expect(shotKindAt(Math.hypot(RINK.goalLineX - 9, -9), 0, false)).toBe('slap');
+    expect(dPassValue(st, slapRated)).toBeGreaterThan(dPassValue(st, wristRated));
+  });
+  it('a breakaway carry lane is valued by the kind he would take at its end: a slapshot 11 m or more out, unpressured; a wrist shot in close', () => {
+    /** The breakaway carry's value and its end's distance from the net, with home LD (`d`) alone with the puck at (x, y). */
+    const breakCarry = (x: number, y: number, d: PlayerDef): { value: number; endD: number } => {
+      const st = stateWith({ carrier: 'home', puckX: x, puckY: y, carrierSlot: 'LD' });
+      for (const k of st.skaters) if (k.side === 'away') k.pos = { x: -20, y: k.pos.y };
+      for (const k of st.skaters) if (k.side === 'home' && k.slot !== 'LD') k.pos = { x: x - 10, y: k.pos.y };
+      const id = st.carrierId!;
+      const me = { ...d, id, position: 'LD' as const };
+      const ds = new Map(defs); ds.set(id, me);
+      const opts = listOptions(st, me, ds, []);
+      const c = opts.find((o) => o.kind === 'carry' && o.lane === 'net');
+      expect(c).toBeDefined();
+      const to = (c as { to: { x: number; y: number } }).to;
+      return { value: c!.value, endD: Math.hypot(RINK.goalLineX - to.x, to.y) };
+    };
+    const far = breakCarry(9, 9, slapRated);
+    expect(far.endD).toBeGreaterThanOrEqual(11);
+    expect(far.value).toBeGreaterThan(breakCarry(9, 9, wristRated).value);
+    const near = breakCarry(20, 2, wristRated);
+    expect(near.endD).toBeLessThan(11);
+    expect(near.value).toBeGreaterThan(breakCarry(20, 2, slapRated).value);
   });
 });
