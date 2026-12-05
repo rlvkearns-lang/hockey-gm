@@ -198,3 +198,11 @@ Proposed and not objected to **[my call]**: the game moves a day at a time; adva
 Owner on training camp and pre-season: much of it can be handled by the assistant GM, with a report afterwards. The GM can leave instructions beforehand in plain terms (for example "give this prospect some NHL minutes, and send him down unless he truly surprises"), and the report says what happened and why (who made the team, who was sent to the AHL or back to junior or college, who surprised, who disappointed).
 
 Proposed shape **[my call]**: camp exists as a short phase that can be played in full (watch pre-season games, make the cuts) or handed off. Handed off, the GM sets a few standing instructions per player or leaves it to the assistant GM's judgement, and gets one camp report with decisions he can overrule before opening night.
+
+## Owner's answers, 2026-12-05
+
+- Penalties design: minors only for now is fine; majors and fights are added later. The shootout worked out from ratings makes sense. One fixed referee strictness for now.
+- Hand-eye on hard passes: he is not sure; "whatever is closer to NHL". **[my call]** It stays small unless real numbers at the re-tune say otherwise.
+- Playing a team: he is a Canucks fan, but wants to be able to play any team. **[my call]** The new-game screen lists all 32 clubs (and the expansion start), with Vancouver picked by default.
+- Home screen: he was not sure; suggested the next week, a notification box, a stats box, "whatever you think". **[my call]** Home page: the coming week's games for his club, a news and notifications box (injuries, results, streaks, later trade offers), a standings strip and a league-leaders box, his club's top scorers; from it, the roster and lines, the full standings, stats tables, box scores, and the sim buttons.
+- Expansion team: a few colours to choose from; "maybe even a logo editor with colourable shapes would be nice". **[my call]** First version: a name, a city, a three-letter code and a pick from a set of colour pairs. The logo editor (a few shapes, each colourable) is a later nice-to-have with the expansion start, not before the first playable season.
