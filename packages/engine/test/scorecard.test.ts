@@ -38,6 +38,8 @@ describe('scorecard: rows ruled known out of band', () => {
     expect(NHL_REFERENCE.find((r) => r.key === 'takeaways')!.knownOut).toBeUndefined();
     expect(NHL_REFERENCE.find((r) => r.key === 'takeaways')!.band.map((x) => +x.toFixed(2))).toEqual([4.42, 8.22]);
     for (const r of NHL_REFERENCE.filter((x) => x.knownOut !== undefined)) expect(r.knownOut).toContain('penalties round');
+    // (Task 13 review, Minor 6: kept from the replaced test; the brief keeps this band.)
+    expect(NHL_REFERENCE.find((r) => r.key === 'attemptsPerOzonePossession')!.band[0]).toBe(0.30);
   });
   // Task 13 rulings (controller, 2026-12-05): the cherry row is the loiter share; carrierEngagedShare at most 0.15; hard
   // clears 5 to 25.

@@ -421,7 +421,9 @@ export const TUNING = deepFreeze({
     // (Task 10 fix round 1: scripts/fit-valuation.ts reads V.goal x 0.82 (0.13) on seeds 1-128, free shots, V.goal alone.
     // Held for a ruling, not set: set, options.test's slot patience reads 0.41 against at least 0.6; see
     // task-10-report.md, fix round 1. Review fix round 1: read again x 0.83 (0.131, seeds 1-32); set, slot patience reads
-    // 0.4425: still held, carried to Task 13.)
+    // 0.4425: still held, carried to Task 13. Contact and flow, Task 13 fix round: with fit-valuation's refit repaired (a
+    // goal from a shot valued 0 had stalled it at x 1.00), seeds 1-128 read x 0.82 (0.1296); set, slot patience reads 0.426
+    // against at least 0.6. Not set: the controller carried the refit to the penalties round (ruling R13.11).)
     goal: 0.158, habitShift: 0.03, offside: 0.03, icing: 0.05, raceBase: 0.35, racePerMetre: 0.06, raceMax: 0.85,
   },
 
@@ -896,7 +898,8 @@ export const TUNING = deepFreeze({
     save: {
       // Contact and flow, Task 13 (re-tune): 2.34 -> 2.41 (1,000 calibration games: save % .9146 at 2.40, .9204 at 2.425,
       // .9193 at 2.41 with goals 2.46 a team).
-      base: 2.41, // Task 14b: 2.36 -> 2.34 with the goalie's night 0.38 (1,000 games: save % .9198 -> about .917; task-14b-report.md)
+      // (Earlier: Task 14b 2.36 -> 2.34 with the goalie's night 0.38; 1,000 games: save % .9198 -> about .917; task-14b-report.md.)
+      base: 2.41,
       perReactionSecond: 1.75,
       /**
        * Goalie skill: per point below 70 (perPoint) or above it (perPointAbove) near 70, flattening as
