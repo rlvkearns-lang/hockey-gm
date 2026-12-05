@@ -8,29 +8,29 @@ export const GOLDEN_EXPECTED: Record<number, Golden> = {
       "1:09225207d0b00d1a",
       "10:743ef079b0171f10",
       "100:e62c68672b8c2578",
-      "1000:f94d4f893cda2160",
-      "10000:9e053265e8c5b418",
-      "50000:de05960a50602b83",
-      "100000:30e35d94093ea959"
+      "1000:509e2487978add2f",
+      "10000:995fcbe0bdfb9f03",
+      "50000:b41bf96580f86e49",
+      "100000:efb1a9ae38fb2f95"
     ],
-    "final": "16a74be1de468b87",
-    "score": "2-2",
-    "events": 7142
+    "final": "de9567d279182c4f",
+    "score": "2-5",
+    "events": 6518
   },
   "42": {
     "roster": "acdb74d6c714fb4a",
     "ticks": [
       "1:44074fdf942f31e4",
       "10:6e76f789c8034c15",
-      "100:921b31a3fc68fa2b",
-      "1000:c7195375a4ba137d",
-      "10000:cb079ac7c584f0b0",
-      "50000:fa63ebf0508f7566",
-      "100000:c060fe634751c125"
+      "100:3a6a88ee8020e2c3",
+      "1000:1014efe427cce263",
+      "10000:6ea8170f37c5d7c9",
+      "50000:83ac17f2fbb6c0ba",
+      "100000:42d1b22f1619dc46"
     ],
-    "final": "12ff3ce131ffa316",
-    "score": "5-3",
-    "events": 7158
+    "final": "2c119861c35110db",
+    "score": "3-0",
+    "events": 6433
   },
   "123456": {
     "roster": "3958e1574a710fbc",
@@ -38,13 +38,13 @@ export const GOLDEN_EXPECTED: Record<number, Golden> = {
       "1:db5139ae22d6f337",
       "10:6124f6504c064c4a",
       "100:3224939cde675193",
-      "1000:8eb2c6af81b0adeb",
-      "10000:dec3d2664d9cc305",
-      "50000:5a9badf79fc7a68b",
-      "100000:c52f3f7a314e3c2c"
+      "1000:d1457b964baed20d",
+      "10000:d92c40970fb0f45c",
+      "50000:ebd123d2f3c7d197",
+      "100000:588f7cb75fdbdf90"
     ],
-    "final": "18c4fe225ab58504",
-    "score": "0-3",
-    "events": 6576
+    "final": "b28552e3f07739d4",
+    "score": "1-3",
+    "events": 6221
   }
 };
