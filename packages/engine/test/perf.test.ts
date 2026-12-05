@@ -70,6 +70,6 @@ it('a game runs within budget: best of five under 2.5 s wall clock, and five gam
   }
   const ratio = cpu / ref;
   console.log(`perf: best game ${Math.min(...ms).toFixed(0)} ms, five games ${cpu.toFixed(2)} s CPU, reference ${ref.toFixed(2)} s CPU, ratio ${ratio.toFixed(1)} (baseline ${PERF_RATIO_BASELINE})`);
-  expect(Math.min(...ms)).toBeLessThan(2500);
   expect(ratio).toBeLessThan(PERF_RATIO_BASELINE * (1 + PERF_RATIO_TOLERANCE));
+  expect(Math.min(...ms)).toBeLessThan(2500);
 }, 120_000);
