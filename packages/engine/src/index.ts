@@ -23,7 +23,7 @@ export { resolveTactics, type ResolvedTactics } from './tactics';
 export { PLAYER_TYPES, type PlayerTypeDef } from './player-types';
 export { STYLES, styleLabel, styleOf, type StyleDef } from './styles';
 export { BADGES } from './badges';
-export { GOALIE_ATTRS, SKATER_ATTRS, type GoalieAttrs, type SkaterAttrs } from './attributes';
+export { accuracyFor, GOALIE_ATTRS, powerFor, SKATER_ATTRS, type GoalieAttrs, type SkaterAttrs } from './attributes';
 export * from './types';
 export type { Vec2 } from './vec';
 export type { Puck } from './puck';
