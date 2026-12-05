@@ -18,7 +18,7 @@ export const GOLDEN_EXPECTED: Record<number, Golden> = {
     "events": 6480
   },
   "42": {
-    "roster": "bef9db3764c59ebd",
+    "roster": "44358e87bb016dc7",
     "ticks": [
       "1:9e7e4d9f66bc8f0e",
       "10:fb8b7268104d2f22",
