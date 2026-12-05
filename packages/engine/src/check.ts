@@ -1,5 +1,5 @@
 import { DT } from './constants';
-import { contactOf as contactOf_ } from './contact';
+import { contactOf as contactOf_, skaterIndex as skaterIndex_ } from './contact';
 import { isFree as isFree_, onCooldown as onCooldown_, setCooldown as setCooldown_ } from './contests/core';
 import type { Rng } from './rng';
 import { TUNING as TUNING_ } from './tuning';
@@ -8,6 +8,7 @@ import { hypot2 as hypot2_ } from './vec';
 
 // (Task 13 perf: imports read through local bindings, as game.ts does: an imported binding is a getter call.)
 const contactOf = contactOf_;
+const skaterIndex = skaterIndex_;
 const isFree = isFree_;
 const onCooldown = onCooldown_;
 const setCooldown = setCooldown_;
@@ -57,14 +58,15 @@ function steered(state: GameState, s: SkaterState): boolean {
   return false;
 }
 
+/** Skater `id` (null: none), through the skaters' index cache (contact.ts skaterIndex). */
 function skaterOf(state: GameState, id: string): SkaterState | null {
-  for (const s of state.skaters) if (s.id === id) return s;
-  return null;
+  const i = skaterIndex(state, id);
+  return i < 0 ? null : state.skaters[i]!;
 }
 
 /** `s`'s body is on the ice (not down). */
 function onFeet(state: GameState, s: SkaterState): boolean {
-  return s.downT === 0 && state.bodies[state.skaters.indexOf(s)]!.legs !== 'down';
+  return s.downT === 0 && state.bodies[skaterIndex(state, s.id)]!.legs !== 'down';
 }
 
 /** The check is over: contact made, the target no longer hittable, down or off the ice, the hitter down, off or no longer closing, or a contest steers either. */
