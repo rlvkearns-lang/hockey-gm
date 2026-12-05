@@ -181,7 +181,7 @@ describe('hand-eye on a one-timer is valued as it is executed (final review I2)'
       const ds = new Map(defs); ds.set('home-LW', { ...he(h, { puckHandling: ph }), id: 'home-LW', position: 'LW' });
       const o = listOptions(st, ds.get('home-RW')!, ds, []).find((x) => x.kind === 'pass' && x.toId === 'home-LW');
       expect(o).toBeDefined();
-      return { value: o!.value, chance: o!.chance };
+      return { value: o!.value, chance: (o as { chance: number }).chance };
     };
     const hi = value(95, 50), lo = value(45, 100);
     expect(hi.chance).toBe(lo.chance);
