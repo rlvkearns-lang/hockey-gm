@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { tipChance } from '../src/tips';
 import { planPass, receiveChance, type PassPlan } from '../src/passing';
-import { knockChance, spreadOf } from '../src/actions';
+import { hardClearPlan, knockChance, spreadOf, type HardClearPlan } from '../src/actions';
+import { hardClearOutlook, type HardClearOutlook } from '../src/options';
 import { bladePos } from '../src/blade';
 import type { PlayerDef, ShotType } from '../src/types';
 import { def, defs, place, skater, stateWith } from './helpers';
@@ -108,5 +109,27 @@ describe('hand-eye (attribute changes, Task 2)', () => {
     expect(hi.chance).toBeGreaterThan(lo.chance);
     // The same function execution draws against (game.ts): valuation and execution read one rating the same way.
     expect(hi.chance).toBe(receiveChance({ ...def({ handEye: 95 }) }, hi.arriveSpeed, false, hi.contest, NO_TIE));
+  });
+  it('valuation follows: a hard clear\'s knock-down is valued with the chance execution draws against, hand-eye in it (fix round 1)', () => {
+    // hard-clear.test.ts's knock-down scene: home LD deep in his zone flips it up the middle; the away LD stands in its
+    // path 4.5 m out, the away C on the passer (no try: within clearOfPasser), the away RW wide.
+    const knockedWith = (h: number): { knocked: number; speed: number } => {
+      const st = stateWith({ carrier: 'home', puckX: -24, puckY: 0.6, carrierSlot: 'LD' });
+      place(st, 'home:LD', -24, 0.6); st.puck.pos = { x: -23.4, y: 0.6 }; place(st, 'away:C', -23, 2);
+      place(st, 'away:LD', -19.5, 1); place(st, 'away:RW', -17, 6);
+      const c = st.skaters.find((k) => k.id === st.carrierId)!;
+      c.facing = 0;
+      const ds = new Map(defs);
+      ds.set('away-LD', { ...defs.get('away-LD')!, attrs: { ...defs.get('away-LD')!.attrs, handEye: h } });
+      const out = hardClearOutlook(st, c, ds.get(c.id)!, ds, {} as HardClearOutlook);
+      return { knocked: out.knocked, speed: hardClearPlan(st, c, ds.get(c.id)!, {} as HardClearPlan).speed };
+    };
+    const hi = knockedWith(95), mid = knockedWith(70), lo = knockedWith(45);
+    expect(mid.knocked).toBeGreaterThan(0);
+    expect(hi.knocked).toBeGreaterThan(mid.knocked);
+    expect(mid.knocked).toBeGreaterThan(lo.knocked);
+    // He is the only man with a try: the valued chance is exactly knockChance for him, stick or body.
+    const d95 = { ...defs.get('away-LD')!, attrs: { ...defs.get('away-LD')!.attrs, handEye: 95 } };
+    expect([knockChance(d95, hi.speed, true), knockChance(d95, hi.speed, false)]).toContain(hi.knocked);
   });
 });

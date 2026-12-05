@@ -16,7 +16,7 @@ import { ICE_DECAY } from './puck';
 import { slideStopChance } from './slide';
 import { tiedChance } from './engage-state';
 import { hasBadge } from './badges';
-import { handEyeFactor } from './attributes';
+import { handEyeChance, handEyeFactor } from './attributes';
 import { RINK as RINK_ } from './rink';
 import { isTiedUp as isTiedUp_, steeredByContest as steeredByContest_ } from './team-play';
 import { TUNING } from './tuning';
@@ -116,6 +116,17 @@ export function interceptChance(d: PlayerDef, speed: number): number {
 /** Interception chance for an opponent whose stick blade is within TUNING.pass.stickLane (0.75 m) of the path: interceptChance * TUNING.pass.stickFactor (1.5; a Stick Checker's TUNING.badges.stickCheckerLaneFactor, Task 12), clamped to [0.03, 0.97]. A body within interceptRange but no stick in the lane keeps interceptChance. */
 export function stickInterceptChance(d: PlayerDef, speed: number): number {
   return clamp(interceptChance(d, speed) * (hasBadge(d, 'Stick Checker') ? TUNING.badges.stickCheckerLaneFactor : PASS.stickFactor), 0.03, 0.97);
+}
+
+/**
+ * The chance `d` knocks a hard clear going `speed` m/s down: with his stick in its path (`stick`) stickInterceptChance, else
+ * (his body) interceptChance, times TUNING.hardClear.knock.factor, times his hand-eye (attribute changes, Task 2:
+ * attributes.ts handEyeChance with TUNING.handEye.air), clamped to [0.03, 0.97]. Execution (actions.ts tryKnockDown) and valuation (options.ts
+ * hardClearOutlook) both read it.
+ */
+export function knockChance(d: PlayerDef, speed: number, stick: boolean): number {
+  const c = stick ? stickInterceptChance(d, speed) : interceptChance(d, speed);
+  return clamp(c * TUNING.hardClear.knock.factor * handEyeChance(d.attrs.handEye, TUNING.handEye.air), 0.03, 0.97);
 }
 
 /**

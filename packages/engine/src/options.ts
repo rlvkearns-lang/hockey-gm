@@ -26,7 +26,7 @@
 import { loadOf, tiedChance } from './engage-state';
 import { hasBadge } from './badges';
 import { goalieShade as goalieShade_, hardClearPlan as hardClearPlan_, isOneTimerPass as isOneTimerPass_, pressureOn as pressureOn_, shotRush as shotRush_, shotTypeFor as shotTypeFor_, typeSpeedOf as typeSpeedOf_, type HardClearPlan } from './actions';
-import { interceptChance as interceptChance_, stickInterceptChance as stickInterceptChance_ } from './passing';
+import { knockChance as knockChance_ } from './passing';
 import { ICE_DECAY } from './puck';
 import { GRAVITY } from './util';
 import { accuracyFor as accuracyFor_, composite as composite_, powerFor as powerFor_, type SkaterAttrs } from './attributes';
@@ -45,7 +45,7 @@ import { resolveTactics, entryFactors as entryFactors_, lineHabit as lineHabit_,
 import type { CarrierPlan, CarryLane, GameState, PlayerDef, SavePose, ShotType, Side, SkaterState, Tactics } from './types';
 import { saveOutcomeChances } from './rebounds';
 import { keepLookInto, keepRawOf as keepRawOf_, type KeepIntent, type KeepLook } from './contact';
-import { handSign as handSign_ } from './blade';
+import { bladePos as bladePos_, handSign as handSign_ } from './blade';
 import { datan2 as datan2_ } from './dmath';
 import { movementOf as movementOf_ } from './skating';
 import type { Vec2 } from './vec';
@@ -53,8 +53,8 @@ import type { Vec2 } from './vec';
 // in a module on an import cycle: this one is not on one (options imports nothing that imports it).
 const goalieShade = goalieShade_;
 const hardClearPlan = hardClearPlan_;
-const interceptChance = interceptChance_;
-const stickInterceptChance = stickInterceptChance_;
+const knockChance = knockChance_;
+const bladePos = bladePos_;
 const pressureOn = pressureOn_;
 const shotRush = shotRush_;
 const composite = composite_;
@@ -952,8 +952,8 @@ function lineTired(state: GameState, side: Side): number {
 }
 const hcPlan: HardClearPlan = { glass: false, aim: { x: 0, y: 0 }, speed: 0, vz: 0 };
 const PICKUP_SPEED = HC.knock.minSpeed;
-/** A man knocks it down when his stick or glove gets to it: his blade's reach (TUNING.blade.forward) plus TUNING.pass.stickLane off its line. */
-const KNOCK_REACH = TUNING.blade.forward + TUNING.pass.stickLane;
+/** Scratch for a knocker's blade (hardClearOutlook). */
+const knockBlade: Vec2 = { x: 0, y: 0 };
 /** The end-zone faceoff dots (rx, |ly|): the line the hybrid-icing race is to (referee.ts), and the icing faceoff. */
 const DOT_LINE = Math.abs(FACEOFF_DOTS.end[0]!.x), DOT_LY = Math.abs(FACEOFF_DOTS.end[0]!.y);
 /** Icing (Task 13b): a faceoff at his own end's dot that the other team wins half the time, valued from there. */
@@ -966,7 +966,9 @@ const ICING_LOSS = 0.5 * V.turnoverCost * threat(DOT_LINE, DOT_LY);
  * far along it gets that far, `stop` how far it would go untouched (off the glass, along the boards at
  * TUNING.boards.along of its speed after it meets them). Before that:
  * - knocked down: each opponent within his reach of its line (not over his head on a flip, not the checkers within
- *   TUNING.pass.clearOfPasser of him) tries with stickInterceptChance times knock.factor, as tryKnockDown does; then it
+ *   TUNING.pass.clearOfPasser of him) whose blade is within TUNING.pass.stickLane of its line tries off the stick, else
+ *   one whose body is within TUNING.pass.interceptRange tries with the body, with passing.ts knockChance (hand-eye in
+ *   it), as tryKnockDown does; then it
  *   is theirs where he stands (the turnover cost from there).
  * - icing: when it would stop beyond the far goal line, the other team's nearest man to the dot line against his team's
  *   nearest (0.5 + V.racePerMetre per metre between them, read through TUNING.hardClear.fit.ice, set from play); it costs a faceoff at his own end's dot
@@ -1012,19 +1014,30 @@ export function hardClearOutlook(state: GameState, s: SkaterState, me: PlayerDef
   const lowFrom = plan.glass ? Infinity : air - lowUntil;
   // Off the glass it runs to the boards, then along them (up ice) from where it meets them.
   const toBoards = plan.glass ? al : Infinity;
+  // How far (m) the point (x, y) is off its path where it is low enough to knock down, or Infinity where it is not.
+  const offPath = (x: number, y: number): number => {
+    const ox = x - p.x, oy = y - p.y;
+    let along = ox * ux + oy * uy, off = Math.abs(ox * uy - oy * ux);
+    if (along > toBoards) { const bx = (x - plan.aim.x) * dir; along = toBoards + bx; off = Math.abs(y - plan.aim.y); if (bx < 0) return Infinity; }
+    // A stick at the puck as it leaves his blade reaches it too (along a little below 0).
+    if (along <= -TUNING.pass.stickLane || along > pickD || (along > lowUntil && along < lowFrom)) return Infinity;
+    return off;
+  };
   for (const o of state.skaters) {
     if (!o.onIce || o.side === side || o.downT > 0) continue;
     // (The checkers within clearOfPasser of him as he lets it go get no try: actions.ts checkersOf.)
     if (hyp(o.pos.x - s.pos.x, o.pos.y - s.pos.y) <= TUNING.pass.clearOfPasser) continue;
-    const ox = o.pos.x - p.x, oy = o.pos.y - p.y;
-    let along = ox * ux + oy * uy, off = Math.abs(ox * uy - oy * ux);
-    if (along > toBoards) { const bx = (o.pos.x - plan.aim.x) * dir; along = toBoards + bx; off = Math.abs(o.pos.y - plan.aim.y); if (bx < 0) continue; }
-    // A stick at the puck as it leaves his blade reaches it too (along a little below 0).
-    if (along <= -TUNING.pass.stickLane || along > pickD || (along > lowUntil && along < lowFrom)) continue;
-    if (off > KNOCK_REACH) continue;
     const d = defs.get(o.id);
     if (d === undefined) continue;
-    const c = clamp(stickInterceptChance(d, h) * HC.knock.factor, 0.03, 0.97);
+    // As tryKnockDown decides it (attribute changes, Task 2 fix round 1): his stick blade within TUNING.pass.stickLane of
+    // its path tries off the stick, else his body within TUNING.pass.interceptRange of it tries with the body, else no try;
+    // the chance is the one execution draws against (passing.ts knockChance, his hand-eye in it).
+    const b = bladePos(o.pos, o.facing, d.shoots, knockBlade);
+    let stick: boolean;
+    if (offPath(b.x, b.y) <= TUNING.pass.stickLane) stick = true;
+    else if (offPath(o.pos.x, o.pos.y) <= TUNING.pass.interceptRange) stick = false;
+    else continue;
+    const c = knockChance(d, h, stick);
     knockW += through * c; knockRx += through * c * o.pos.x * dir; knockLy += through * c * o.pos.y * dir;
     through *= 1 - c;
   }

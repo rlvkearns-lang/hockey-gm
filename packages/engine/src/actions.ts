@@ -1,6 +1,6 @@
 import { DT as DT_ } from './constants';
 import { bladePos as bladePos_, forehandWithin as forehandWithin_ } from './blade';
-import { forcedPass as forcedPass_, passErrorOf as passErrorOf_, HAND_ERROR as HAND_ERROR_, interceptChance as interceptChance_, laneReach as laneReach_, planPass as planPass_, stickInterceptChance as stickInterceptChance_, type PassPlan } from './passing';
+import { forcedPass as forcedPass_, passErrorOf as passErrorOf_, HAND_ERROR as HAND_ERROR_, interceptChance as interceptChance_, laneReach as laneReach_, knockChance as knockChance_, planPass as planPass_, stickInterceptChance as stickInterceptChance_, type PassPlan } from './passing';
 import { crossesEndBox as crossesEndBox_ } from './lanes';
 import { boardsNormal as boardsNormal_, distToBoards as distToBoards_, RINK as RINK_ } from './rink';
 import type { Rng } from './rng';
@@ -15,7 +15,7 @@ import { datan2 as datan2_, dcos as dcos_, dsin as dsin_ } from './dmath';
 import { clamp as clamp_, GRAVITY as GRAVITY_, skaterById as skaterById_ } from './util';
 import { loadOf } from './engage-state';
 import { hasBadge } from './badges';
-import { accuracyFor as accuracyFor_, handEyeChance, handEyeFactor, powerFor as powerFor_ } from './attributes';
+import { accuracyFor as accuracyFor_, handEyeFactor, powerFor as powerFor_ } from './attributes';
 // Local bindings of the imports used in hot paths (a call through an imported binding costs more under the test runner).
 const DT = DT_;
 const accuracyFor = accuracyFor_;
@@ -25,6 +25,7 @@ const forcedPass = forcedPass_;
 const HAND_ERROR = HAND_ERROR_;
 const passErrorOf = passErrorOf_;
 const interceptChance = interceptChance_;
+const knockChance = knockChance_;
 const laneReach = laneReach_;
 const planPass = planPass_;
 const stickInterceptChance = stickInterceptChance_;
@@ -63,6 +64,7 @@ const recvBlade: Vec2 = { x: 0, y: 0 };
 const bladeScratch: Vec2 = { x: 0, y: 0 };
 
 export { interceptChance } from './passing';
+export { knockChance } from './passing';
 
 
 /** 0 (nobody within TUNING.builder.pressure.from, 5 m) to 1 (an opponent on top of him). */
@@ -559,16 +561,6 @@ export function executeHardClear(state: GameState, fromId: string, defs: Map<str
   out.push(gameEvent(state, { type: 'pass', side: s.side, playerId: fromId, otherId: null, pos: p, detail: { kind: 'clear', distance: null, hand: null, hard: true } }));
   release(state, s, dcos(angle) * plan.speed, dsin(angle) * plan.speed, plan.vz, out, 'dump');
   state.hardClear = { side: s.side, fromId, tried: checkersOf(state, s) };
-}
-
-/**
- * The chance `d` knocks a hard clear going `speed` m/s down: with his stick in its path (`stick`) stickInterceptChance, else
- * (his body) interceptChance, times TUNING.hardClear.knock.factor, times his hand-eye (attribute changes, Task 2:
- * attributes.ts handEyeChance with TUNING.handEye.air), clamped to [0.03, 0.97].
- */
-export function knockChance(d: PlayerDef, speed: number, stick: boolean): number {
-  const c = stick ? stickInterceptChance(d, speed) : interceptChance(d, speed);
-  return clamp(c * HC.knock.factor * handEyeChance(d.attrs.handEye, TUNING.handEye.air), 0.03, 0.97);
 }
 
 /**
