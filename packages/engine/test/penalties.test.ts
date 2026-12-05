@@ -32,7 +32,8 @@ const STRICT = TUNING.penalties.strictness;
 afterEach(() => { PEN.strictness = STRICT; });
 
 const ctx0 = { energy: 1, beaten: 0, ownNetThreat: 0 };
-const box2 = (st: GameState, side: Side, slot: string): void => sendToBox(st, side, skater(st, side, slot).id, 'tripping', 2);
+type Slot = Parameters<typeof skater>[2];
+const box2 = (st: GameState, side: Side, slot: Slot): void => sendToBox(st, side, skater(st, side, slot).id, 'tripping', 2);
 
 describe('foulChance', () => {
   it('falls as discipline rises, for every source', () => {
@@ -117,7 +118,7 @@ describe('a poke check that misses', () => {
 
   it('tryFoul draws nothing and records nothing: a second foul in the tick, on a teammate, or by or on a man off the ice', () => {
     const st = live({ carrier: 'home:RW', carrierX: 0 });
-    const idx = (side: Side, slot: string): number => st.skaters.indexOf(skater(st, side, slot));
+    const idx = (side: Side, slot: Slot): number => st.skaters.indexOf(skater(st, side, slot));
     const ci = idx('away', 'C'), ki = idx('home', 'RW');
     const rng = createRng(3), ref = createRng(3);
     const untouched = (): void => { expect(rng.next()).toBe(ref.next()); };
@@ -145,7 +146,8 @@ describe('a poke check that misses', () => {
     let fouled = false;
     for (let i = 0; i < 50 && !fouled; i++) { fouled = tryFoul(st, defs, rng, 'pokeBeaten', ci, ki, 1); }
     expect(fouled).toBe(true);
-    expect(st.foul?.offender).toBe(st.skaters[ci]!.id);
+    const seen = (s2: GameState): GameState['foul'] => s2.foul; // (tryFoul set it: past the narrowing above)
+    expect(seen(st)?.offender).toBe(st.skaters[ci]!.id);
   });
 });
 
@@ -256,7 +258,7 @@ describe('the box on a goal (goalie.ts scoreGoal)', () => {
   };
   const ends = (out: GameEvent[]): GameEvent[] => out.filter((e) => e.type === 'penaltyEnd');
   const fresh = (): GameState => live({ carrier: 'home:C', carrierX: 0 });
-  const box = (st: GameState, side: Side, slot: string): string => { const id = skater(st, side, slot).id; sendToBox(st, side, id, 'tripping', 2); return id; };
+  const box = (st: GameState, side: Side, slot: Slot): string => { const id = skater(st, side, slot).id; sendToBox(st, side, id, 'tripping', 2); return id; };
 
   it('a goal against the short-handed side lets his man out (penaltyEnd goal)', () => {
     const st = fresh();
