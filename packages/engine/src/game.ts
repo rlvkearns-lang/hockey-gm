@@ -16,7 +16,7 @@ import { gameEvent as gameEvent_ } from './events';
 import { dropPuck as dropPuck_, FACEOFF_MAX_SECONDS as FACEOFF_MAX_SECONDS_, FACEOFF_MIN_SECONDS as FACEOFF_MIN_SECONDS_, linedUp as linedUp_, lineupTick as lineupTick_, restPuck as restPuck_, setupFaceoff as setupFaceoff_, snapToLineup as snapToLineup_ } from './faceoff';
 import { engagementTick as engagementTick_, engageSpeedFactor as engageSpeedFactor_, whistleEngagements as whistleEngagements_ } from './engagements';
 import { loadOf as loadOf_ } from './engage-state';
-import { goaliePlaysPass as goaliePlaysPass_, goalieTick as goalieTick_, scoreFacedShot as scoreFacedShot_, whistleFacedShot as whistleFacedShot_ } from './goalie';
+import { goaliePlaysPass as goaliePlaysPass_, goalieTick as goalieTick_, putInCrease, scoreFacedShot as scoreFacedShot_, whistleFacedShot as whistleFacedShot_ } from './goalie';
 import { moveLoosePuck as moveLoosePuck_, trackShot as trackShot_ } from './shots';
 import type { PuckEvent } from './puck';
 import { puckOutOfPlay as puckOutOfPlay_, refereeTick as refereeTick_ } from './referee';
@@ -34,7 +34,7 @@ import type {
 import { validateSetup as validateSetup_ } from './validate';
 import { dist as dist_, hypot2 as hypot2_, segDistXY as segDistXY_, type Vec2 } from './vec';
 import { datan2 as datan2_, dcos as dcos_, dsin as dsin_ } from './dmath';
-import { PUCK_RADIUS as PUCK_RADIUS_, SIDES as SIDES_ } from './util';
+import { goalieOf, PUCK_RADIUS as PUCK_RADIUS_, SIDES as SIDES_ } from './util';
 // Local bindings of the imports used in hot paths (a call through an imported binding costs more under the test runner).
 const blockPickup = blockPickup_;
 const bladePos = bladePos_;
@@ -191,7 +191,7 @@ const legs = (energy: number): number => (energy >= 0.5 ? 1 : Math.round(energy 
 const homeDirFor = (period: number): 1 | -1 => (period % 2 === 1 ? 1 : -1);
 
 function goalieAt(id: string, dir: 1 | -1, tick: number): GoalieState {
-  return { id, pos: { x: -dir * (RINK.goalLineX - 0.6), y: 0 }, vel: { x: 0, y: 0 }, facing: dir === 1 ? 0 : Math.PI, pose: 'stance', poseT: 0, poseSince: tick };
+  return { id, pos: { x: -dir * (RINK.goalLineX - 0.6), y: 0 }, vel: { x: 0, y: 0 }, facing: dir === 1 ? 0 : Math.PI, pose: 'stance', poseT: 0, poseSince: tick, inNet: true };
 }
 
 function initialState(setup: GameSetup): GameState {
@@ -246,8 +246,13 @@ function startPeriod(state: GameState, period: number): void {
   state.period = period;
   state.clock = PERIOD_SECONDS;
   state.attackDir = { home: dir, away: dir === 1 ? -1 : 1 };
-  state.goalies.home = goalieAt(state.goalies.home.id, dir, state.tick);
-  state.goalies.away = goalieAt(state.goalies.away.id, state.attackDir.away, state.tick);
+  for (const side of SIDES) {
+    // A pulled goalie (penalties round, Task 3) stays out over the break, at his bench door; the coach puts him back.
+    const was = state.goalies[side];
+    const g = goalieAt(was.id, state.attackDir[side], state.tick);
+    if (!was.inNet) { g.inNet = false; g.pos = { x: BENCH_DOORS[side].x, y: BENCH_DOORS[side].y }; }
+    state.goalies[side] = g;
+  }
   state.lastTouch = null;
   state.pickupBlock = null;
   state.pendingPass = null;
@@ -366,6 +371,9 @@ function fillMissing(state: GameState): void {
     b.deployed ??= null;
     b.offTick ??= {};
     b.onTick ??= {};
+    // (Task 3: the pulled goalie.)
+    b.goaliePulled ??= false;
+    (state.goalies[side] as Partial<GoalieState>).inNet ??= true;
   }
 }
 
@@ -727,7 +735,8 @@ function run(setup: GameSetup, state: GameState, rng: Rng, events: GameEvent[], 
 
   /** A shot cut short by a whistle or the horn ends as a `miss` (Task 7 review: every shot release has one outcome). */
   function missAtWhistle(shot: ShotInFlight): void {
-    events.push(gameEvent(state, { type: 'miss', side: shot.side, playerId: shot.tippedBy ?? shot.shooterId, otherId: state.goalies[shot.side === 'home' ? 'away' : 'home'].id, pos: state.puck.pos, detail: { distance: shot.fromDist, releaseTick: shot.tick, tippedFrom: shot.tippedBy !== null ? shot.shooterId : null } }));
+    const g = goalieOf(state, shot.side === 'home' ? 'away' : 'home'); // (Task 3: against an empty net, nobody)
+    events.push(gameEvent(state, { type: 'miss', side: shot.side, playerId: shot.tippedBy ?? shot.shooterId, otherId: g === null ? null : g.id, pos: state.puck.pos, detail: { distance: shot.fromDist, releaseTick: shot.tick, tippedFrom: shot.tippedBy !== null ? shot.shooterId : null } }));
   }
 
   /**
@@ -930,6 +939,9 @@ function run(setup: GameSetup, state: GameState, rng: Rng, events: GameEvent[], 
         // (FACEOFF_MAX_SECONDS) drops it anyway if someone cannot get to his spot, a change still under way finished then.
         if (state.phaseT >= FACEOFF_MIN_SECONDS - EPS && (linedUp(state) || state.phaseT >= FACEOFF_MAX_SECONDS - EPS)) {
           finishChanges(state, setup);
+          // A goalie back from his bench (Task 3) is in his crease for the drop.
+          putInCrease(state, 'home');
+          putInCrease(state, 'away');
           const e = dropPuck(state, defs, rng);
           events.push(e);
           const ids = [e.playerId, e.otherId].filter((id): id is string => id !== null);

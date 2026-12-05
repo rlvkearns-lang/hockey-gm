@@ -875,6 +875,11 @@ export const TUNING = deepFreeze({
     screen: { off: 0.6, near: 0.8, far: 4, pad: 0.1, react: 1, flag: 0.5 },
     /** Top speed along his arc (m/s): base plus per point of lateral. */
     speed: { base: 1.5, perPoint: 0.035 },
+    /**
+     * Penalties round, Task 3: his skating speed (m/s) out of his net to his bench door when pulled, and back to his net
+     * from more than `far` m away (after returning; in play he is never that far from where he wants to be).
+     */
+    skate: { speed: 6, far: 3 },
     /** How fast he turns square to the puck (rad/s): base plus per point of positioning. */
     squareRate: { base: 2, perPoint: 0.06 },
     /** Depth out from the goal line (m): min with the puck `near` m away or closer, growing perMetre per metre, at most max. */

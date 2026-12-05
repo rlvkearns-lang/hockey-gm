@@ -6,6 +6,7 @@
 import { dexp as dexp_ } from './dmath';
 import { RINK as RINK_ } from './rink';
 import { TUNING } from './tuning';
+import { goalieOf } from './util';
 import type { GameState, Side, SkaterState } from './types';
 import type { Vec2 } from './vec';
 // Local bindings of hot imports: a call through an imported binding costs more under the test runner's module wrapper.
@@ -72,13 +73,16 @@ export function crossesNet(a: Vec2, b: Vec2): boolean {
 }
 
 /**
- * laneWidth for a pass: the goalies count as bodies too (his distance to the lane less TUNING.goalieBody.radius), and a
- * lane through a net frame has no width (0).
+ * laneWidth for a pass: the goalie in his net counts as a body too (his distance to the lane less
+ * TUNING.goalieBody.radius; a pulled one does not, Task 3), and a lane through a net frame has no width (0).
  */
 export function passLaneWidth(state: GameState, side: Side, from: Vec2, to: Vec2): number {
   if (crossesNet(from, to)) return 0;
   let w = laneWidth(state, side, from, to);
-  const g = state.goalies[side === 'home' ? 'away' : 'home'].pos;
+  // (An empty net, Task 3: no goalie in the way.)
+  const goalie = goalieOf(state, side === 'home' ? 'away' : 'home');
+  if (goalie === null) return w;
+  const g = goalie.pos;
   const gd = segD(g.x, g.y, from.x, from.y, to.x, to.y) - GOALIE_BODY;
   if (gd < w) w = gd < 0 ? 0 : gd;
   return w;

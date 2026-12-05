@@ -2,14 +2,14 @@ import { hasBadge } from './badges';
 import { DT, PERIOD_SECONDS as PERIOD_SECONDS_ } from './constants';
 import { gameEvent as gameEvent_ } from './events';
 import { faceoffPosition as faceoffPosition_ } from './faceoff';
-import { zoneOf as zoneOf_ } from './rink';
+import { BENCH_DOORS, zoneOf as zoneOf_ } from './rink';
 import { movementOf as movementOf_, onHisFeet } from './skating';
 import { phaseFor as phaseFor_ } from './team-play';
 import { holdJob as holdJob_, indexOf as indexOf_ } from './commit';
-import { BOX_DOORS, inBox, skatersOf } from './strength';
+import { BOX_DOORS, inBox, skaterCount, skatersOf } from './strength';
 import { TUNING as TUNING_ } from './tuning';
 import type { BenchState, BenchUnit, Deployment, GameEvent, GameSetup, GameState, OnIceEntry, PlayerDef, Position, Side, SkaterState, SpecialBench } from './types';
-import { unitsFor, type UnitKind } from './units';
+import { unitRating, unitsFor, type UnitKind } from './units';
 import { hypot2 as hypot2_, type Vec2 } from './vec';
 import { dexp as dexp_, dlog as dlog_ } from './dmath';
 import { other, SIDES as SIDES_, skaterById as skaterById_ } from './util';
@@ -32,8 +32,8 @@ const skaterById = skaterById_;
 
 export type Unit = 'forwards' | 'defence';
 
-/** Where each team's skaters come off and step on (the benches do not move when the teams switch ends). */
-export const BENCH_DOORS: Record<Side, Vec2> = { home: { x: -7, y: -12.2 }, away: { x: 7, y: -12.2 } };
+/** Where each team's skaters come off and step on (rink.ts; the benches do not move when the teams switch ends). */
+export { BENCH_DOORS };
 /** A leaving skater comes off, and his replacement steps on at the door, once he is this close to it (m). */
 const DOOR_REACH = 1.5;
 /** A replacement steps on only when no one on the ice is this close to the door (m): two body radii and a margin. */
@@ -96,7 +96,7 @@ export const initialSpecial = (): SpecialBench => ({ kind: 'lines', cur: 0, chan
 export function initialBench(setup: GameSetup): Record<Side, BenchState> {
   const unit = (n: number): BenchUnit => ({ cur: 0, changing: false, shiftStart: 0, toi: new Array<number>(n).fill(0) });
   const of = (side: Side): BenchState => ({
-    forwards: unit(setup[side].lines.forwards.length), defence: unit(setup[side].lines.defence.length), special: initialSpecial(), deployed: null, offTick: {}, onTick: {},
+    forwards: unit(setup[side].lines.forwards.length), defence: unit(setup[side].lines.defence.length), special: initialSpecial(), deployed: null, offTick: {}, onTick: {}, goaliePulled: false,
   });
   return { home: of('home'), away: of('away') };
 }
@@ -176,7 +176,8 @@ export function benchTick(state: GameState, setup: GameSetup, dt: number, out: G
     const bench = state.bench[side];
     // The plain lines at full strength with nobody in either box: the rotation as before the penalties round. Anything
     // else (a man in a box, a special-teams unit, fewer men, a deployment change under way) is situationTick's.
-    if (!boxEmpty || bench.deployed !== null || bench.special.kind !== 'lines' || bench.special.changing) {
+    // (Task 3: so is a side whose goalie is out of his net, or wanted out.)
+    if (!boxEmpty || bench.deployed !== null || bench.special.kind !== 'lines' || bench.special.changing || bench.goaliePulled || !state.goalies[side].inNet) {
       situationTick(state, setup, side, dt, now, carrierSide, out);
       continue;
     }
@@ -195,6 +196,8 @@ export function benchTick(state: GameState, setup: GameSetup, dt: number, out: G
 export function finishChanges(state: GameState, setup: GameSetup): void {
   const now = gameSeconds(state);
   for (const side of SIDES) {
+    // A goalie wanted back (Task 3): the extra man comes off now and he is in his net (game.ts puts him in his crease).
+    if (!state.goalies[side].inNet && !state.bench[side].goaliePulled) extraOff(state, setup, side, true);
     const sp = state.bench[side].special;
     if (sp.changing) continueList(state, setup, side, 'all', sp, now, true);
     for (const unit of UNITS) {
@@ -374,8 +377,9 @@ const kindOfMan = (setup: GameSetup, side: Side, id: string): Unit => (isForward
 
 /**
  * What `side` should deploy now, by skater counts only: more than the other side, the power play; fewer, the kill;
- * equal, the lines (5-on-5 and 4-on-4) or the trios (3-on-3). (Task 3's extra attacker, Task 8's overtime: their own
- * rules come in here.)
+ * equal, the lines (5-on-5 and 4-on-4) or the trios (3-on-3). The counts are the box's (skatersOf): a sixth skater for a
+ * pulled goalie (Task 3) is no power play; he is the extra man in slot X on top of whatever the box calls for (the
+ * plain line and pair, or the special unit), added by fitList (extraMan). (Task 8's overtime: its own rules come in here.)
  */
 export function deploymentFor(state: GameState, side: Side): Deployment {
   const n = skatersOf(state, side), m = skatersOf(state, other(side));
@@ -615,7 +619,19 @@ function freshList(state: GameState, setup: GameSetup, side: Side, n: number): O
  * a free slot of his kind. With no centre left, a winger takes the centre's slot.
  */
 function fitList(state: GameState, setup: GameSetup, side: Side, list: OnIceEntry[], n: number, prefer: string | null = null): OnIceEntry[] {
-  const out = list.filter((e) => !inBox(state, e.id)).map((e) => ({ slot: e.slot, id: e.id }));
+  // (Task 3: the extra man on his way off for his goalie keeps only his own slot X; no new choice takes him.)
+  let goingOff: string | null = null;
+  for (const k of state.skaters) if (k.side === side && k.onIce && extraGoingOff(state, k)) goingOff = k.id;
+  const out = list.filter((e) => !inBox(state, e.id) && (e.id !== goingOff || e.slot === 'X')).map((e) => ({ slot: e.slot, id: e.id }));
+  // (Task 3: with no extra man wanted, the man listed in slot X is listed in a free slot of his kind if he is on the ice
+  // and staying on, else not at all: he has come off, or is on his way, for his goalie.)
+  const xi = n > skatersOf(state, side) ? -1 : out.findIndex((e) => e.slot === 'X');
+  if (xi >= 0) {
+    const x = out.splice(xi, 1)[0]!;
+    const man = skaterById(state, x.id);
+    const slot = FREE_SLOTS[kindOfMan(setup, side, x.id)].find((p) => !out.some((e) => e.slot === p));
+    if (slot !== undefined && man.onIce && !man.leaving) out.push({ slot, id: x.id });
+  }
   const forwardsIn = (): number => out.filter((e) => isForward(setup, side, e.id)).length;
   while (out.length > n) {
     let k = -1;
@@ -624,6 +640,7 @@ function fitList(state: GameState, setup: GameSetup, side: Side, list: OnIceEntr
     out.splice(k >= 0 ? k : out.length - 1, 1);
   }
   const taken = new Set(out.map((e) => e.id));
+  if (goingOff !== null) taken.add(goingOff);
   const used = new Set(out.map((e) => e.slot));
   const add = (id: string): void => {
     const slot = FREE_SLOTS[kindOfMan(setup, side, id)].find((x) => !used.has(x));
@@ -635,7 +652,12 @@ function fitList(state: GameState, setup: GameSetup, side: Side, list: OnIceEntr
   if (out.length < n && prefer !== null && !taken.has(prefer) && !inBox(state, prefer) && skaterById(state, prefer).side === side) add(prefer);
   for (const k of state.skaters) {
     if (out.length >= n) break;
-    if (k.side === side && k.onIce && !k.leaving && !taken.has(k.id) && !inBox(state, k.id) && k.slot !== null) add(k.id);
+    if (k.side === side && k.onIce && !k.leaving && !taken.has(k.id) && !inBox(state, k.id) && k.slot !== null && k.slot !== 'X') add(k.id);
+  }
+  // Task 3: a skater more than the box allows (the goalie out) is the extra man, in slot X (extraMan).
+  if (out.length < n && !used.has('X') && n > skatersOf(state, side)) {
+    const x = extraMan(state, setup, side, taken);
+    if (x !== null) { used.add('X'); taken.add(x); out.push({ slot: 'X', id: x }); }
   }
   while (out.length < n) {
     const ds = out.length - forwardsIn();
@@ -651,16 +673,92 @@ function fitList(state: GameState, setup: GameSetup, side: Side, list: OnIceEntr
   return out.sort((a, b) => slotRank(a.slot) - slotRank(b.slot));
 }
 
+/**
+ * The extra man for a pulled goalie (Task 3): the man of `side` on the ice in slot X if there is one (he stays, even
+ * on his way off for the goalie's return), else the forward (a man on the forward lines) with the best power-play
+ * rating (units.ts unitRating) not in `taken` (the deployment: the line on) and not in the box; a rested man on the
+ * bench before a man on the ice, a man just off only when nobody else will do (as substitute picks); ties to the
+ * earlier line, then the earlier place in it. Null if nobody is free.
+ */
+function extraMan(state: GameState, setup: GameSetup, side: Side, taken: Set<string>): string | null {
+  for (const k of state.skaters) if (k.side === side && k.onIce && k.slot === 'X' && !taken.has(k.id) && !inBox(state, k.id)) return k.id;
+  const byId = new Map(setup[side].players.map((p) => [p.id, p]));
+  for (const pool of ['bench', 'ice', 'justOff'] as const) {
+    let best: string | null = null, bestR = -Infinity;
+    for (const line of setup[side].lines.forwards) {
+      for (const x of line) {
+        if (taken.has(x) || inBox(state, x)) continue;
+        const on = skaterById(state, x).onIce;
+        if (pool === 'ice' ? !on : on || justOff(state, side, x) !== (pool === 'justOff')) continue;
+        const r = unitRating(byId.get(x)!, 'powerPlay');
+        if (r > bestR) { bestR = r; best = x; }
+      }
+    }
+    if (best !== null) return best;
+  }
+  return null;
+}
+
+/**
+ * How many of `side` may be on the ice now (Task 3): skaterCount, less the extra man while its goalie is out of his net
+ * and not yet within DOOR_REACH of its bench door (the extra man steps on once he is, as a man coming on for a man
+ * coming off does).
+ */
+function onIceCap(state: GameState, side: Side): number {
+  const n = skaterCount(state, side);
+  const g = state.goalies[side];
+  if (g.inNet) return n;
+  const door = BENCH_DOORS[side];
+  return hypot2(g.pos.x - door.x, g.pos.y - door.y) <= DOOR_REACH ? n : n - 1;
+}
+
+/** `s` is the extra man going off for his goalie's return (Task 3): the goalie is out and no longer wanted out. */
+const extraGoingOff = (state: GameState, s: SkaterState): boolean =>
+  s.slot === 'X' && !state.goalies[s.side].inNet && !state.bench[s.side].goaliePulled;
+
+/**
+ * The goalie of `side` is wanted back (strength.ts returnGoalie) and still out (Task 3): the extra man (the man in slot
+ * X) goes to the door and comes off as a man coming off for a change does (the carrier and a man in a board battle once
+ * they are done; with `force`, at once), and the goalie is back in his net (inNet) once nobody is in slot X and `side`
+ * has no more men on the ice than the box allows (a change under way may still have men on their way off). The
+ * deployment then drops the extra man (fitCount).
+ */
+function extraOff(state: GameState, setup: GameSetup, side: Side, force: boolean): void {
+  const g = state.goalies[side];
+  const door = BENCH_DOORS[side];
+  let x: SkaterState | null = null;
+  for (const k of state.skaters) if (k.side === side && k.onIce && k.slot === 'X') { x = k; break; }
+  if (x !== null) {
+    if (!x.leaving) {
+      if ((x.id === state.carrierId || inBoardBattle(state, x)) && !force) return;
+      x.leaving = true;
+      holdJob(state, indexOf(state, x.id), 'change', null, 'stop');
+      if (state.pendingPass !== null && state.pendingPass.toId === x.id) state.pendingPass = null;
+    }
+    if (force || hypot2(x.pos.x - door.x, x.pos.y - door.y) <= DOOR_REACH) comeOff(state, x, door);
+    else {
+      x.target.x = door.x;
+      x.target.y = door.y;
+      x.faceTarget = null;
+      x.speedCap = TUNING.effort.sprint;
+      return;
+    }
+  }
+  if (state.onIce[side].length > skatersOf(state, side)) return;
+  g.inNet = true;
+  fitCount(state, setup, side);
+}
+
 /** After a line or pair change under special conditions: that group's part of the deployment afresh, the rest as deployed. */
 function mergeGroup(state: GameState, setup: GameSetup, side: Side, unit: Unit): OnIceEntry[] | null {
   const old = listOf(state, setup, side);
-  const fresh = sparedJustOff(state, setup, side, keptJustOn(state, setup, side, linesList(state, setup, side, skatersOf(state, side))));
+  const fresh = sparedJustOff(state, setup, side, keptJustOn(state, setup, side, linesList(state, setup, side, skaterCount(state, side))));
   const inUnitSlot = (e: OnIceEntry): boolean => (unit === 'defence') === isDSlot(e.slot);
   const merged = [...fresh.filter(inUnitSlot), ...old.filter((e) => !inUnitSlot(e))];
   const seen = new Set<string>();
   const unique: OnIceEntry[] = [];
   for (const e of merged) if (!seen.has(e.id)) { seen.add(e.id); unique.push(e); }
-  const list = fitList(state, setup, side, unique, skatersOf(state, side));
+  const list = fitList(state, setup, side, unique, skaterCount(state, side));
   return list;
 }
 
@@ -673,7 +771,7 @@ function mergeGroup(state: GameState, setup: GameSetup, side: Side, unit: Unit):
  */
 export function wantedOnIce(state: GameState, setup: GameSetup, side: Side): OnIceEntry[] {
   const b = state.bench[side];
-  const n = skatersOf(state, side);
+  const n = skaterCount(state, side);
   const kind = deploymentFor(state, side);
   const list = listOf(state, setup, side);
   if (b.special.kind === kind && validFor(state, list, n)) return list.map((e) => ({ slot: e.slot, id: e.id }));
@@ -691,10 +789,10 @@ function switched(b: BenchState, kind: Deployment): BenchState {
   return { ...b, deployed: null, special: { ...b.special, kind, cur: 0 } };
 }
 
-/** `list` has `n` men and nobody in the box. */
+/** `list` has `n` men and nobody in the box, and a man in slot X only when `n` is more than the box allows (Task 3). */
 function validFor(state: GameState, list: OnIceEntry[], n: number): boolean {
   if (list.length !== n) return false;
-  for (const e of list) if (inBox(state, e.id)) return false;
+  for (const e of list) if (inBox(state, e.id) || (e.slot === 'X' && n <= skatersOf(state, skaterById(state, e.id).side))) return false;
   return true;
 }
 
@@ -729,8 +827,10 @@ function situationTick(state: GameState, setup: GameSetup, side: Side, dt: numbe
   const bench = state.bench[side], sp = bench.special;
   const live = state.phase === 'live';
   if (live && sp.kind === 'lines') { bench.forwards.toi[bench.forwards.cur]! += dt; bench.defence.toi[bench.defence.cur]! += dt; }
+  // The goalie wanted back (Task 3): the extra man goes off first, and the goalie goes in when he is off.
+  if (!state.goalies[side].inNet && !bench.goaliePulled) extraOff(state, setup, side, false);
   const kind = deploymentFor(state, side);
-  const n = skatersOf(state, side);
+  const n = skaterCount(state, side);
   fitCount(state, setup, side);
   const valid = sp.kind === kind && validFor(state, listOf(state, setup, side), n);
   const may = maySwitch(state, side, carrierSide);
@@ -772,7 +872,7 @@ function situationTick(state: GameState, setup: GameSetup, side: Side, dt: numbe
  * too many on. While the list holds, nothing is rebuilt.
  */
 function fitCount(state: GameState, setup: GameSetup, side: Side, prefer: string | null = null): void {
-  const n = skatersOf(state, side);
+  const n = skaterCount(state, side);
   const list = listOf(state, setup, side);
   if (validFor(state, list, n)) return;
   const fitted = fitList(state, setup, side, list, n, prefer);
@@ -781,7 +881,7 @@ function fitCount(state: GameState, setup: GameSetup, side: Side, prefer: string
 
 /** Men of the deployment not on the ice step on at the door, each into his slot (or a free one of his kind), until `side` has its count. */
 function fillUp(state: GameState, setup: GameSetup, side: Side, now: number): void {
-  const n = skatersOf(state, side);
+  const n = onIceCap(state, side);
   const door = BENCH_DOORS[side];
   for (const e of listOf(state, setup, side)) {
     if (state.onIce[side].length >= n || !doorClear(state, door)) return;
@@ -845,7 +945,7 @@ function startSpecial(state: GameState, setup: GameSetup, side: Side, now: numbe
   const from = sp.cur;
   sp.cur = (from + 1) % unitsFor(setup[side])[sp.kind].length;
   sp.shiftStart = now;
-  const next = freshList(state, setup, side, skatersOf(state, side));
+  const next = freshList(state, setup, side, skaterCount(state, side));
   // With men in the box the next unit can come out as the same men (its own men replaced by the ones on now): no
   // change, the shift starts again.
   const cur = listOf(state, setup, side);
@@ -876,7 +976,7 @@ function continueAny(state: GameState, setup: GameSetup, side: Side, unit: Unit,
 function continueList(state: GameState, setup: GameSetup, side: Side, group: Group, b: { changing: boolean }, now: number, force: boolean): void {
   fitCount(state, setup, side);
   const list = listOf(state, setup, side);
-  const cap = Math.min(list.length, skatersOf(state, side));
+  const cap = Math.min(list.length, onIceCap(state, side));
   const door = BENCH_DOORS[side];
   let busy = false;
   for (const s of state.skaters) {
@@ -884,7 +984,8 @@ function continueList(state: GameState, setup: GameSetup, side: Side, group: Gro
     // A man the list wants (in any slot) is never sent off.
     let wanted = false;
     for (const e of list) if (e.id === s.id) { wanted = true; break; }
-    if (wanted) { if (s.leaving) rejoin(state, s); continue; }
+    // (Not the extra man going off for his goalie, Task 3: extraOff has him.)
+    if (wanted) { if (s.leaving && !extraGoingOff(state, s)) rejoin(state, s); continue; }
     if (!s.leaving) {
       if ((s.id === state.carrierId || inBoardBattle(state, s)) && !force) { busy = true; continue; }
       s.leaving = true;
@@ -956,7 +1057,7 @@ export function leaveBox(state: GameState, setup: GameSetup, id: string): void {
   const s = skaterById(state, id);
   if (s.onIce || inBox(state, id)) return;
   const side = s.side;
-  if (state.onIce[side].length >= skatersOf(state, side)) {
+  if (state.onIce[side].length >= onIceCap(state, side)) {
     const door = BENCH_DOORS[side];
     s.pos = { x: door.x, y: door.y };
     s.target = { x: door.x, y: door.y };

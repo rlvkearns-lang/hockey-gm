@@ -1,5 +1,12 @@
 import { hypot2, type Vec2 } from './vec';
 
+/**
+ * Where each team's skaters come off and step on, and a pulled goalie goes to (the benches do not move when the teams
+ * switch ends). Re-exported by bench.ts, whose doors they are; here so that goalie.ts and strength.ts can read them
+ * without importing the bench.
+ */
+export const BENCH_DOORS: Record<'home' | 'away', Vec2> = { home: { x: -7, y: -12.2 }, away: { x: 7, y: -12.2 } };
+
 export const RINK = {
   halfLength: 30.48,
   halfWidth: 12.955,

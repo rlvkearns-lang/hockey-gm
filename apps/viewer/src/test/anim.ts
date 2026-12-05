@@ -37,6 +37,6 @@ export function contextWith(o: { phase?: GameState['phase']; faceoffSpot?: { x: 
 
 /** A goalie in his stance at the left net, facing up the ice, standing still. */
 export function goalieSample(): GoalieSample {
-  const state = { id: 'g1', pos: { x: -26, y: 0 }, vel: { x: 0, y: 0 }, facing: 0, pose: 'stance', poseT: 0 } as GoalieState;
+  const state = { id: 'g1', pos: { x: -26, y: 0 }, vel: { x: 0, y: 0 }, facing: 0, pose: 'stance', poseT: 0, inNet: true } as GoalieState;
   return { id: 'g1', side: 'home', dims: bodyDims(188, 88), catches: 'R', pos: { x: -26, y: 0 }, facing: 0, state };
 }

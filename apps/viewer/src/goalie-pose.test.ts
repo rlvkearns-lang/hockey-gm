@@ -133,7 +133,7 @@ describe('goalie pose', () => {
   });
 
   it('reads the save pose, poseT and sideways speed from a goalie state', () => {
-    const s: GoalieState = { id: 'g', pos: { x: -27, y: 0 }, vel: { x: 0, y: 2 }, facing: 0, pose: 'glove', poseT: 0.3 };
+    const s: GoalieState = { id: 'g', pos: { x: -27, y: 0 }, vel: { x: 0, y: 2 }, facing: 0, pose: 'glove', poseT: 0.3, inNet: true };
     const m = goalieMotion(s);
     expect(m.pose).toBe('glove'); expect(m.poseT).toBe(0.3);
     expect(m.lateral).toBeCloseTo(2); expect(m.speed).toBeCloseTo(2);

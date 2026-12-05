@@ -32,7 +32,7 @@ describe('bodies', () => {
     expect(a.vel).toEqual({ x: 6, y: 1 }); expect(b.vel).toEqual({ x: -3, y: 0.5 });
   });
   it('a goalie on his line is gone round on the far side of it; one off his line is not', () => {
-    const goalie = { pos: { x: 26.5, y: 0 } } as never;
+    const goalie = { pos: { x: 26.5, y: 0 }, inNet: true } as never;
     const out = { x: 0, y: 0 };
     expect(routeAroundGoalies({ x: 27, y: 0.1 }, { x: 20, y: 0 }, 0.38, [goalie], out)).toBe(true);
     expect(out.y).toBeGreaterThan(0.55 + 0.38); expect(Math.abs(out.x - 26.5)).toBeLessThan(0.3);   // beside him, on the skater's side

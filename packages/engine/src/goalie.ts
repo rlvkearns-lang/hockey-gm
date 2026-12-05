@@ -3,7 +3,7 @@ import { DT as DT_ } from './constants';
 import { gameEvent as gameEvent_ } from './events';
 import { stopPlay as stopPlay_ } from './faceoff';
 import type { PuckEvent } from './puck';
-import { FACEOFF_DOTS as FACEOFF_DOTS_, RINK as RINK_ } from './rink';
+import { BENCH_DOORS, FACEOFF_DOTS as FACEOFF_DOTS_, RINK as RINK_ } from './rink';
 import type { Rng } from './rng';
 import { wrapAngle as wrapAngle_ } from './skating';
 import { TUNING as TUNING_ } from './tuning';
@@ -13,7 +13,9 @@ import { slideStopChance } from './slide';
 import type { Crossing, EventDetails, GameEvent, GameState, GoaliePose, GoalieState, PlayerDef, ShotInFlight, ShotType, Side } from './types';
 import { dist as dist_, hypot2 as hypot2_, segDistXY as segDistXY_, type Vec2 } from './vec';
 import { datan2 as datan2_, dexp as dexp_, dtanh as dtanh_, hypot3 as hypot3_ } from './dmath';
-import { clamp as clamp_, GRAVITY as GRAVITY_, other as other_, PUCK_RADIUS as PUCK_RADIUS_, SIDES as SIDES_ } from './util';
+import { clamp as clamp_, goalieOf as goalieOf_, GRAVITY as GRAVITY_, other as other_, PUCK_RADIUS as PUCK_RADIUS_, SIDES as SIDES_ } from './util';
+/** The goalie of a side while he is in his net, else null (penalties round, Task 3; defined in util.ts, which imports nothing). */
+export { goalieOf } from './util';
 // Local bindings of the imports used in hot paths (a call through an imported binding costs more under the test runner).
 const DT = DT_;
 const gameEvent = gameEvent_;
@@ -35,6 +37,7 @@ const clamp = clamp_;
 const other = other_;
 const PUCK_RADIUS = PUCK_RADIUS_;
 const SIDES = SIDES_;
+const goalieOf = goalieOf_;
 
 const GOAL = RINK.goalLineX;
 
@@ -164,8 +167,8 @@ export function goaliePlaysPass(state: GameState, defs: Map<string, PlayerDef>, 
   for (const s of state.skaters) if (s.id === pass.fromId) { passer = s.side; break; }
   if (passer === null) return false;
   const defSide = other(passer);
-  const g = state.goalies[defSide];
-  if (pass.tried.includes(g.id)) return false;
+  const g = goalieOf(state, defSide);
+  if (g === null || pass.tried.includes(g.id)) return false;
   const off = segDistXY(g.pos.x, g.pos.y, prev.x, prev.y, pk.pos.x, pk.pos.y);
   if (off > G.slide.reach) return false;
   pass.tried.push(g.id);
@@ -228,7 +231,8 @@ function stepGoalie(g: GoalieState, a: GoalieAttrs, to: Vec2, want: number, dt: 
   }
   const dx = to.x - g.pos.x, dy = to.y - g.pos.y;
   const d = hypot2(dx, dy);
-  const top = (G.speed.base + a.lateral * G.speed.perPoint) * (g.poseT > 0 ? POSE_SPEED_FACTOR : 1);
+  // (Task 3: from his bench door back to his net he skates; in play he is never G.skate.far from where he wants to be.)
+  const top = d > G.skate.far ? G.skate.speed : (G.speed.base + a.lateral * G.speed.perPoint) * (g.poseT > 0 ? POSE_SPEED_FACTOR : 1);
   const step = Math.min(d, top * dt);
   const k = d > 0 ? step / d : 0;
   g.vel.x = (dx * k) / dt;
@@ -242,6 +246,44 @@ function stepGoalie(g: GoalieState, a: GoalieAttrs, to: Vec2, want: number, dt: 
 
 /** How far out from his goal line (m) he stands in the middle of his crease while play is stopped. */
 const CREASE_MIDDLE = LINE_GAP + 0.6;
+
+/**
+ * Penalties round, Task 3: a pulled goalie (GoalieState.inNet false) skates to his bench door at G.skate.speed, facing
+ * where he goes, and stays there.
+ */
+function toBench(g: GoalieState, side: Side, dt: number, tick: number): void {
+  if (g.poseT > 0) {
+    g.poseT = Math.max(0, g.poseT - dt);
+    if (g.poseT === 0 && g.pose !== 'stance') setPose(g, 'stance', tick);
+  }
+  const door = BENCH_DOORS[side];
+  const dx = door.x - g.pos.x, dy = door.y - g.pos.y;
+  const d = hypot2(dx, dy);
+  const step = Math.min(d, G.skate.speed * dt);
+  const k = d > 0 ? step / d : 0;
+  g.vel.x = (dx * k) / dt;
+  g.vel.y = (dy * k) / dt;
+  g.pos.x += dx * k;
+  g.pos.y += dy * k;
+  if (d > 1e-9) g.facing = datan2(dy, dx);
+}
+
+/**
+ * Penalties round, Task 3: the goalie of `side`, back in his net (inNet) but more than G.skate.far from the middle of
+ * his crease (he came back from his bench), is put there, still, facing the faceoff spot: the puck drops with him in
+ * his crease. Called at the drop (game.ts); a goalie in his net in play is never that far from it.
+ */
+export function putInCrease(state: GameState, side: Side): void {
+  const g = goalieOf(state, side);
+  if (g === null) return;
+  const end = -state.attackDir[side];
+  const x = end * (GOAL - CREASE_MIDDLE);
+  if (hypot2(g.pos.x - x, g.pos.y) <= G.skate.far) return;
+  g.pos = { x, y: 0 };
+  g.vel = { x: 0, y: 0 };
+  const f = state.faceoffSpot;
+  g.facing = datan2(f.y, f.x - x);
+}
 
 /**
  * Play stopped: he skates to the middle of his crease and faces straight up ice (phase `stopped`) or the faceoff spot
@@ -316,6 +358,8 @@ function tryCover(state: GameState, side: Side, g: GoalieState, end: 1 | -1, out
 export function goalieTick(state: GameState, defs: Map<string, PlayerDef>, dt: number, out: GameEvent[] = []): void {
   for (const side of SIDES) {
     const g = state.goalies[side];
+    // Pulled (Task 3): he goes to his bench and plays no part.
+    if (!g.inNet) { toBench(g, side, dt, state.tick); continue; }
     const end = (-state.attackDir[side]) as 1 | -1;
     // Against a shot on its way he plays where it was released from, not the puck in flight.
     if (state.phase !== 'live') { settleGoalie(state, g, goalieAttrs(defs, g.id), end, dt); continue; }
@@ -327,7 +371,8 @@ export function goalieTick(state: GameState, defs: Map<string, PlayerDef>, dt: n
   }
   if (state.phase !== 'live' || state.carrierId !== null || state.shotInFlight !== null) return;
   for (const side of SIDES) {
-    if (tryCover(state, side, state.goalies[side], (-state.attackDir[side]) as 1 | -1, out)) return;
+    const g = goalieOf(state, side);
+    if (g !== null && tryCover(state, side, g, (-state.attackDir[side]) as 1 | -1, out)) return;
   }
 }
 
@@ -421,7 +466,9 @@ export function faceShot(state: GameState, defs: Map<string, PlayerDef>, rng: Rn
   const vx = pk.vel.x, vy = pk.vel.y;
   if (vx * end <= 0) return false;
   const defSide = other(shot.side);
-  const g = state.goalies[defSide];
+  // An empty net (Task 3): nobody to face it; it goes on to the line (resolveOnNet).
+  const g = goalieOf(state, defSide);
+  if (g === null) return false;
   const gx = g.pos.x;
   const x0 = pk.pos.x, y0 = pk.pos.y;
   if ((x0 - gx) * end >= 0 || (x0 + vx * DT - gx) * end < 0) return false;
@@ -497,7 +544,9 @@ export function faceShot(state: GameState, defs: Map<string, PlayerDef>, rng: Rn
  * centre-ice faceoff.
  */
 function scoreGoal(state: GameState, attSide: Side, shooterId: string, detail: EventDetails['goal'], out: GameEvent[]): void {
-  const g = state.goalies[other(attSide)];
+  // An empty net (Task 3): no goalie is charged with it (otherId null) and the goal says so.
+  const g = goalieOf(state, other(attSide));
+  detail.emptyNet = g === null;
   const t = state.touches;
   const assists: string[] = [];
   if (t.side === attSide) {
@@ -509,13 +558,13 @@ function scoreGoal(state: GameState, attSide: Side, shooterId: string, detail: E
     }
   }
   state.score[attSide]++;
-  out.push(gameEvent(state, { type: 'goal', side: attSide, playerId: shooterId, otherId: g.id, assistIds: assists, pos: state.puck.pos, detail, onIce: onIceIds(state) }));
+  out.push(gameEvent(state, { type: 'goal', side: attSide, playerId: shooterId, otherId: g === null ? null : g.id, assistIds: assists, pos: state.puck.pos, detail, onIce: onIceIds(state) }));
   stopPlay(state, FACEOFF_DOTS.centre);
 }
 
 /** The `goal` detail of a shot that beat the goalie at `cross`. */
 function shotGoalDetail(shot: ShotInFlight, cross: Crossing): EventDetails['goal'] {
-  return { distance: shot.fromDist, releaseTick: shot.tick, cross, shotType: shot.shotType, tippedFrom: shot.tippedBy !== null ? shot.shooterId : null, screened: shot.screened, rebound: shot.rebound };
+  return { distance: shot.fromDist, releaseTick: shot.tick, cross, shotType: shot.shotType, tippedFrom: shot.tippedBy !== null ? shot.shooterId : null, screened: shot.screened, rebound: shot.rebound, emptyNet: false };
 }
 
 /**
@@ -541,6 +590,7 @@ export function whistleFacedShot(state: GameState, defs: Map<string, PlayerDef> 
   if (shot === null || !shot.faced) return;
   state.shotInFlight = null;
   const defSide = other(shot.side);
+  // (A faced shot met the goalie in his net: the save is his, read from the goalie object whether or not he is in now.)
   const g = state.goalies[defSide];
   const end = (-state.attackDir[defSide]) as 1 | -1;
   const cross = shot.cross ?? { side: 0, height: 0 };
@@ -563,10 +613,11 @@ export function resolveOnNet(
   const end = ev.end;
   const defSide = defenderOf(state, end);
   const attSide = other(defSide);
-  const g = state.goalies[defSide];
+  // An empty net (Task 3): where it crossed is read against the middle of the net.
+  const g = goalieOf(state, defSide);
   const shot = state.shotInFlight !== null && state.shotInFlight.side === attSide ? state.shotInFlight : null;
   state.shotInFlight = null;
-  const cross: Crossing = { side: (ev.y - g.pos.y) * -end, height: ev.z };
+  const cross: Crossing = { side: (ev.y - (g === null ? 0 : g.pos.y)) * -end, height: ev.z };
   if (shot !== null && shot.faced) {
     scoreGoal(state, attSide, shot.tippedBy ?? shot.shooterId, shotGoalDetail(shot, shot.cross ?? cross), out);
     return 'goal';
@@ -575,13 +626,12 @@ export function resolveOnNet(
     // It beat him at his plane by the post and went in: its `shot` and `goal` now, at the line.
     const sid = shot.tippedBy ?? shot.shooterId;
     out.push(gameEvent(state, {
-      type: 'shot', side: attSide, playerId: sid, otherId: g.id, pos: state.puck.pos,
+      type: 'shot', side: attSide, playerId: sid, otherId: g === null ? null : g.id, pos: state.puck.pos,
       detail: { distance: shot.fromDist, releaseTick: shot.tick, speed: ev.speed, cross, shotType: shot.shotType, tippedFrom: shot.tippedBy !== null ? shot.shooterId : null, screened: shot.screened, rebound: shot.rebound, screen: screenShareOf(shot, shot.screened) },
     }));
     scoreGoal(state, attSide, sid, shotGoalDetail(shot, cross), out);
     return 'goal';
   }
-  const ga = goalieAttrs(defs, g.id);
   const t = state.touches;
   const shooterId = shot ? shot.tippedBy ?? shot.shooterId : t.side === attSide ? t.ids[t.ids.length - 1] ?? creditFor(state, attSide) : creditFor(state, attSide);
   const netX = end * GOAL;
@@ -593,6 +643,22 @@ export function resolveOnNet(
   // had that long to see it coming.
   const rel = state.lastRelease;
   const reactDistance = shot || rel === null ? distance : Math.max(distance, (state.tick - rel.tick) * DT * ev.speed);
+
+  if (g === null) {
+    // An empty net (Task 3): nothing between the puck and the net but the skaters, who have had their chance on its way
+    // (shots.ts tryBlock). A shot is a shot on goal (against nobody: otherId null) and a goal; a puck that was not shot
+    // is a goal with releaseTick null.
+    if (shot) {
+      out.push(gameEvent(state, {
+        type: 'shot', side: attSide, playerId: shooterId, otherId: null, pos: state.puck.pos,
+        detail: { distance: shot.fromDist, releaseTick: shot.tick, speed: ev.speed, cross, shotType: shot.shotType, tippedFrom: shot.tippedBy !== null ? shot.shooterId : null, screened: false, rebound: shot.rebound, screen: 0 },
+      }));
+    }
+    scoreGoal(state, attSide, shooterId, shot ? shotGoalDetail(shot, cross)
+      : { distance, releaseTick: null, cross, shotType: null, tippedFrom: null, screened: false, rebound: false, emptyNet: true }, out);
+    return 'goal';
+  }
+  const ga = goalieAttrs(defs, g.id);
 
   // How far the shot's line passes from his centre, plus how far he is from square to where it came from.
   const lx = netX - fx, ly = ev.y - fy;
@@ -643,7 +709,7 @@ export function resolveOnNet(
   }
 
   scoreGoal(state, attSide, shooterId, shot ? shotGoalDetail(shot, cross)
-    : { distance, releaseTick: null, cross, shotType: null, tippedFrom: null, screened: false, rebound: false }, out);
+    : { distance, releaseTick: null, cross, shotType: null, tippedFrom: null, screened: false, rebound: false, emptyNet: false }, out);
   return 'goal';
 }
 
@@ -657,6 +723,7 @@ export function lateSave(state: GameState, defs: Map<string, PlayerDef> | undefi
   if (shot === null || !shot.faced) return;
   state.shotInFlight = null;
   const defSide = other(shot.side);
+  // (A faced shot met the goalie in his net: the save is his, read from the goalie object whether or not he is in now.)
   const g = state.goalies[defSide];
   const end = (-state.attackDir[defSide]) as 1 | -1;
   const cross = shot.cross ?? { side: 0, height: 0 };

@@ -214,6 +214,8 @@ export function resolveGoalies(skaters: SkaterState[], moves: readonly Movement[
     if (!s.onIce) continue;
     const min = gr + moves[i]!.radius;
     for (const g of goalies) {
+      // (A pulled goalie, Task 3, has no body in play.)
+      if (!g.inNet) continue;
       const dx = s.pos.x - g.pos.x, dy = s.pos.y - g.pos.y;
       if (dx >= min || dx <= -min || dx * dx + dy * dy >= min * min) continue;
       pushed++;
@@ -261,6 +263,7 @@ const FRONT_SIDE = 0.05;
 export function routeAroundGoalies(from: Vec2, to: Vec2, radius: number, goalies: readonly GoalieState[], out: Vec2): boolean {
   const reach = TUNING.goalieBody.radius + radius;
   for (const g of goalies) {
+    if (!g.inNet) continue; // (a pulled goalie, Task 3: no body in play)
     const gx = g.pos.x - from.x, gy = g.pos.y - from.y;
     if (gx * gx + gy * gy > (reach + GOALIE_NEAR) * (reach + GOALIE_NEAR)) continue;
     const dx = to.x - from.x, dy = to.y - from.y, l = Math.sqrt(dx * dx + dy * dy);

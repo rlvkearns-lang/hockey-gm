@@ -12,7 +12,7 @@ import { threat as threat_ } from './threat';
 import type { GameEvent, GameState, PlayerDef, ShotInFlight, ShotType, Side, SkaterState } from './types';
 import { hypot2 as hypot2_, segDistXY as segDistXY_, type Vec2 } from './vec';
 import { datan2 as datan2_, dcos as dcos_, dsin as dsin_ } from './dmath';
-import { clamp as clamp_, GRAVITY as GRAVITY_, skaterById as skaterById_ } from './util';
+import { clamp as clamp_, goalieOf, GRAVITY as GRAVITY_, other, skaterById as skaterById_ } from './util';
 import { loadOf } from './engage-state';
 import { hasBadge } from './badges';
 import { accuracyFor as accuracyFor_, handEyeFactor, powerFor as powerFor_ } from './attributes';
@@ -211,7 +211,10 @@ export function isOneTimerPass(state: GameState, from: SkaterState, aim: Vec2): 
  */
 export function goalieShade(state: GameState, attackingSide: Side): number {
   const dir = state.attackDir[attackingSide];
-  const g = state.goalies[attackingSide === 'home' ? 'away' : 'home'].pos;
+  // An empty net (penalties round, Task 3): nobody stands in the way.
+  const goalie = goalieOf(state, attackingSide === 'home' ? 'away' : 'home');
+  if (goalie === null) return 0;
+  const g = goalie.pos;
   const p = state.puck.pos;
   const netX = dir * RINK.goalLineX;
   const gx = (g.x - p.x) * dir, nx = (netX - p.x) * dir;
@@ -342,7 +345,7 @@ export function shotSpeedOf(me: PlayerDef, type: ShotType): number {
 }
 
 /** Whether a shot `side` lets go now is a rebound shot: within TUNING.rebound.windowSeconds of a save on the net it attacks (Task 8). */
-function reboundNow(state: GameState, side: Side): boolean {
+export function reboundNow(state: GameState, side: Side): boolean {
   const ls = state.lastSave;
   return ls !== null && ls.side !== side && (state.tick - ls.tick) * DT <= TUNING.rebound.windowSeconds;
 }
@@ -394,6 +397,21 @@ export function executeShot(state: GameState, shooterId: string, defs: Map<strin
   const sticked = checker !== null && rng.chance(rush.stick);
   const stickBlock = sticked && rng.chance(SHOT.rushed.stick.block);
   const sigma = spreadOf(me, d, pressure, type, rushed, loadOf(state, shooterId), reboundNow(state, s.side));
+  const W = SHOT.wild;
+  if (goalieOf(state, other(s.side)) === null) {
+    // An empty net (penalties round, Task 3): there is no corner to pick, and no reason to lift it. He slides it along
+    // the ice at the middle of the net, off by his normal spread (spreadOf); no wild shot wide of a post he aimed beside
+    // (he aimed at none). A checker's stick that gets on it without blocking it deflects it wide, as at a goalie.
+    // shots.ts emptyNetShot values this shot from the same spread and the same blocks.
+    let ey = rng.gauss() * sigma;
+    if (sticked && !stickBlock) ey = (rng.chance(0.5) ? 1 : -1) * (RINK.netHalfWidth + W.clear + Math.abs(rng.gauss()) * W.spread);
+    const espeed = Math.min(SHOT.maxSpeed, shotSpeedOf(me, type) * (1 - SHOT.rushed.speed * rushed) * (sticked ? SHOT.rushed.stick.keep : 1));
+    const edx = netX - p.x, edy = ey - p.y;
+    const el = hypot2(edx, edy) || 1;
+    release(state, s, (edx / el) * espeed, (edy / el) * espeed, 0, out, 'shot', null, type);
+    afterShotRelease(state, newShot(state, shooterId, s.side, from, d, type), shooterId, stickBlock ? checker : null, espeed, rng, out);
+    return;
+  }
   const shade = goalieShade(state, s.side);
   const openSide = shade > 0 ? -1 : 1;
   const aimSide = rng.chance(clamp(0.5 + Math.abs(shade) * SHOT.openSidePull, 0.5, SHOT.openSideMax)) ? openSide : -openSide;
@@ -404,7 +422,6 @@ export function executeShot(state: GameState, shooterId: string, defs: Map<strin
   let z = Math.max(0.02, aimZ + rng.gauss() * sigma * 0.7);
   // Besides that spread, some shots are mishit or rushed and miss the net outright, wide of the post he aimed beside
   // or over the bar (more often for a poor shooter under pressure, from far out): most missed shots come from here.
-  const W = SHOT.wild;
   if (rng.chance(clamp(W.base + (100 - acc) * W.perPoint + pressure * W.pressure + d * W.perMetre + rushed * SHOT.rushed.wild, 0.03, 0.97)) || (sticked && !stickBlock)) {
     const by = W.clear + Math.abs(rng.gauss()) * W.spread;
     if (rng.chance(W.highShare)) z = RINK.netHeight + by;
@@ -424,8 +441,16 @@ export function executeShot(state: GameState, shooterId: string, defs: Map<strin
     if (total > SHOT.maxSpeed) { speed *= SHOT.maxSpeed / total; vz *= SHOT.maxSpeed / total; }
   }
   release(state, s, (dx / l) * speed, (dy / l) * speed, vz, out, 'shot', null, type);
-  const shot = newShot(state, shooterId, s.side, from, d, type);
-  if (stickBlock && checker !== null) {
+  afterShotRelease(state, newShot(state, shooterId, s.side, from, d, type), shooterId, stickBlock ? checker : null, speed, rng, out);
+}
+
+/**
+ * After a shot's release: blocked at `blocker`'s stick as it leaves his blade (executeShot: a rushed shot whose checker's
+ * stick blocks it), the attempt ends there; else `shot` is the shot in flight.
+ */
+function afterShotRelease(state: GameState, shot: ShotInFlight, shooterId: string, blocker: SkaterState | null, speed: number, rng: Rng, out: GameEvent[]): void {
+  const checker = blocker, d = shot.fromDist;
+  if (checker !== null) {
     // Blocked at the checker's stick as it leaves his blade: the puck stays where it was let go and comes off the stick
     // loose, as off a blocker's body (TUNING.block.keep and spread); the attempt ends here.
     const pk = state.puck;

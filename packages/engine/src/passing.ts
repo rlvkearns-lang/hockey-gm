@@ -22,6 +22,7 @@ import { isTiedUp as isTiedUp_, steeredByContest as steeredByContest_ } from './
 import { TUNING } from './tuning';
 import type { GameState, PassHand, PlayerDef, SkaterState } from './types';
 import { segDistXY as segDistXY_, type Vec2 } from './vec';
+import { goalieOf } from './util';
 // Local bindings of hot imports (a call through an imported binding costs more under the test runner). Not on an
 // import cycle: nothing passing.ts imports imports it.
 const bladePos = bladePos_;
@@ -269,8 +270,10 @@ function planInto(state: GameState, from: SkaterState, to: SkaterState, defs: Ma
     }
     // The goalie defending against the passer: a lane through his reach (a feed across his crease) is covered by his stick,
     // as goalie.ts goaliePlaysPass plays it (Task 8b review, Important 2).
-    {
-      const gl = state.goalies[from.side === 'home' ? 'away' : 'home'].pos;
+    // (A pulled goalie, Task 3, covers nothing.)
+    const goalie = goalieOf(state, from.side === 'home' ? 'away' : 'home');
+    if (goalie !== null) {
+      const gl = goalie.pos;
       const u = l2 === 0 ? 0 : ((gl.x - p.x) * ax + (gl.y - p.y) * ay) / l2;
       if (u > 0 && u < 1) {
         const off = hyp(gl.x - (p.x + ax * u), gl.y - (p.y + ay * u));

@@ -44,6 +44,8 @@ import type { Rng } from './rng';
 import { resolveTactics, entryFactors as entryFactors_, lineHabit as lineHabit_, offenceFactors as offenceFactors_, patienceFactor as patienceFactor_, shade as shade_, type ResolvedTactics } from './tactics';
 import type { CarrierPlan, CarryLane, GameState, PlayerDef, SavePose, ShotType, Side, SkaterState, Tactics } from './types';
 import { saveOutcomeChances } from './rebounds';
+import { emptyNetShot, type EmptyNetLook } from './shots';
+import { goalieOf } from './util';
 import { TIP_AT_NEUTRAL, tipChance } from './tips';
 import { keepLookInto, keepRawOf as keepRawOf_, type KeepIntent, type KeepLook } from './contact';
 import { bladePos as bladePos_, handSign as handSign_ } from './blade';
@@ -622,7 +624,15 @@ export function listOptions(state: GameState, me: PlayerDef, defs: Map<string, P
     const shotKind = shotTypeFor(state, s, me.shoots, dNet, pressure);
     const shootSkill = shootingOf(a, shotKind);
     const q = shotQuality(rx, ly);
-    if (q > 0) {
+    // An empty net (penalties round, Task 3): from anywhere, its chance is the one shot resolution plays (shots.ts
+    // emptyNetShot: his spread inside the posts, the checker's stick, the skaters in the lane), no estimate of its own.
+    const empty = goalieOf(state, side === 'home' ? 'away' : 'home') === null;
+    const look = empty ? emptyNetShot(state, s, me, defs, shotKind, emptyLook) : null;
+    if (look !== null) {
+      g = look.chance;
+      const se = TUNING.scoreEffects, margin = scoreMargin(state, side);
+      shootScore = 1 + ((margin === 'ahead' ? se.leaderShoot : margin === 'behind' ? Math.min(se.maxShoot, se.trailerShoot) : 1) - 1) * O.scoreSoft;
+    } else if (q > 0) {
       const open = clamp(Math.abs(goalieShade(state, side)) / B.openNetShade, 0, 1);
       const calm = 1 - pressure * (B.calm.base - a.poise * B.calm.perPoise);
       const se = TUNING.scoreEffects;
@@ -636,7 +646,7 @@ export function listOptions(state: GameState, me: PlayerDef, defs: Map<string, P
       g *= (1 - rushStick) * (1 - RU.value * rushed);
       // A goalie still in his last save's pose is easier to beat (goalie.ts saveChance `recovering`; Task 8b: the
       // valuation did not see it, so a rebound in front was valued as any shot).
-      const gs = state.goalies[side === 'home' ? 'away' : 'home'];
+      const gs = state.goalies[side === 'home' ? 'away' : 'home']; // (in his net: an empty net is valued above)
       if (gs.pose !== 'stance' && gs.pose !== 'cover') g *= 1 + O.recovering * clamp(gs.poseT / TUNING.goalie.poseSeconds, 0, 1);
       tw.x = GOAL * dir; tw.y = 0;
       // (The men within TUNING.block.clearOfShooter of him cannot block it in flight: the checker on him is in `rush`.)
@@ -659,8 +669,8 @@ export function listOptions(state: GameState, me: PlayerDef, defs: Map<string, P
     }
     // Near a post (a wraparound's end): the chance comes from how far the goalie is from that post.
     const postLy = sgn(sly) * RINK.netHalfWidth;
-    if (hyp(GOAL - srx, postLy - sly) <= WRAP_SHOT) {
-      const gl = state.goalies[side === 'home' ? 'away' : 'home'].pos;
+    if (look === null && hyp(GOAL - srx, postLy - sly) <= WRAP_SHOT) {
+      const gl = state.goalies[side === 'home' ? 'away' : 'home'].pos; // (in his net: look is null)
       const gd = hyp(gl.x * dir - GOAL, gl.y * dir - postLy);
       g = Math.max(g, V.goal * O.wrap.goal * clamp(gd / O.wrap.open, 0.1, 1) * wristSkill);
     }
@@ -669,8 +679,9 @@ export function listOptions(state: GameState, me: PlayerDef, defs: Map<string, P
     // a habit does (more eager when behind, less when comfortably ahead); on his first touch of a one-timer pass it is
     // worth TUNING.value.oneTimerBonus more.
     if (g > 0) {
-      const gc = clamp(g, 0, 0.97);
-      const fail = shotAfter(state, s, me, defs, gc, pBlock, traffic, dNet, pressure, here, rushed, rushStick, shotKind);
+      // (At an empty net the chance is execution's own, unclamped.)
+      const gc = look !== null ? g : clamp(g, 0, 0.97);
+      const fail = look !== null ? emptyNetAfter(look, here) : shotAfter(state, s, me, defs, gc, pBlock, traffic, dNet, pressure, here, rushed, rushStick, shotKind);
       let v = gc * (1 - here) + fail - (1 - gc) * here;
       v = habit(v, tend.shoot);
       v = v >= 0 ? v * shootScore : v / shootScore;
@@ -831,8 +842,9 @@ export function listOptions(state: GameState, me: PlayerDef, defs: Map<string, P
   const ps = sgn(sly);
   if (mode === 'break') {
     if (dNet < DEKE_FROM) {
-      const gl = state.goalies[side === 'home' ? 'away' : 'home'].pos;
-      const gly = gl.y * dir;
+      // (Round the goalie; at an empty net, Task 3, round the middle of it.)
+      const gn = goalieOf(state, side === 'home' ? 'away' : 'home');
+      const gly = gn === null ? 0 : gn.pos.y * dir;
       carry('net', GOAL - 1.2, gly + (sly >= gly ? -DEKE_ACROSS : DEKE_ACROSS));
     } else {
       const tx = GOAL - 1.5, l = hyp(tx - srx, -sly) || 1, k = Math.min(1, 6 / l);
@@ -859,10 +871,11 @@ export function listOptions(state: GameState, me: PlayerDef, defs: Map<string, P
     const kept = passValues.length > 0 ? Math.max(0, bestPass - passOn) * O.hold.keep : 0;
     out.push({ kind: 'carry', lane: 'hold', to: { x: tw.x + 0, y: tw.y + 0 }, value: shade(keep * kept - (1 - keep) * loss, off.hold, T0) - moveOn, chance: keep, keep: keepHold, look: lookHold });
     // Wrap: to the post the goalie is further from, worth what a shot from there would be.
-    const gl = state.goalies[side === 'home' ? 'away' : 'home'].pos;
-    const grx = gl.x * dir, gly = gl.y * dir;
+    // (At an empty net, Task 3, either post is open: the wrap's chance is its most, O.wrap.open or more from a goalie.)
+    const gn = goalieOf(state, side === 'home' ? 'away' : 'home');
+    const grx = gn === null ? GOAL : gn.pos.x * dir, gly = gn === null ? 0 : gn.pos.y * dir;
     const wy = hyp(grx - GOAL, gly - RINK.netHalfWidth) >= hyp(grx - GOAL, gly + RINK.netHalfWidth) ? 1 : -1;
-    const gd = hyp(grx - GOAL, gly - wy * RINK.netHalfWidth);
+    const gd = gn === null ? O.wrap.open : hyp(grx - GOAL, gly - wy * RINK.netHalfWidth);
     tw.x = WRAP_RX * dir; tw.y = wy * WRAP_LY * dir;
     const w = laneWidth(state, side, s.pos, tw);
     const keepWrap = keepTo(tw.x, tw.y, carryCap, null, H.carry), lookWrap = look;
@@ -1137,7 +1150,7 @@ function shotAfter(state: GameState, s: SkaterState, me: PlayerDef, defs: Map<st
   const wide = rushStick * (1 - RU.stick.block)
     + (1 - rushStick) * (1 - laneBlock) * clamp(W.base + (100 - accuracyFor(a, kind)) * W.perPoint + pressure * W.pressure + dNet * W.perMetre + rushed * RU.wild, 0.03, 0.97);
   const saved = Math.max(0, 1 - gc - pBlock - wide);
-  const gd = defs.get(state.goalies[opp].id);
+  const gd = defs.get(state.goalies[opp].id); // (shotAfter values a shot at a goalie in his net; an empty net: emptyNetAfter)
   const rc = gd?.goalie?.reboundControl ?? 70;
   const speed = typeSpeedOf(a, kind) * (1 - RU.speed * rushed);
   let held = 0, steered = 0, rebound = 0;
@@ -1150,6 +1163,23 @@ function shotAfter(state: GameState, s: SkaterState, me: PlayerDef, defs: Map<st
   const ours = clamp(0.5 + REBOUND_EDGE * (nearestTo(state, opp, side, GOAL - REBOUND_OUT, 0) - nearestTo(state, side, side, GOAL - REBOUND_OUT, 0)), 0.1, 0.9);
   return pBlock * val(AF.blocked) + wide * val(AF.wide)
     + saved * (held * val(AF.held) + steered * val(AF.steered) + rebound * val(AF.rebound, ours / 0.5));
+}
+
+const emptyLook: EmptyNetLook = { sigma: 0, stick: 0, onNet: 0, block: 0, chance: 0 };
+
+/**
+ * What a shot at an empty net that does not score is worth (penalties round, Task 3), from shotAfter's outcome values:
+ * blocked (the checker's stick, RU.stick.block of the shots it gets on, or a skater in the lane) or wide (the rest of
+ * what the stick gets on, and what is off line between the posts). Nothing is saved. (The icing a long one risks is
+ * the late pull's to value, Task 7.)
+ */
+function emptyNetAfter(look: EmptyNetLook, here: number): number {
+  const AF = V.after;
+  const blocked = look.stick * RU.stick.block + (1 - look.stick) * look.block;
+  const wide = look.stick * (1 - RU.stick.block) + (1 - look.stick) * (1 - look.block) * (1 - look.onNet);
+  const rushCost = V.turnoverCost * threat(0, 0);
+  const val = (o: { keep: number; rush: number }): number => here * Math.min(1, o.keep / AF.carry.keep) - o.rush * rushCost;
+  return blocked * val(AF.blocked) + wide * val(AF.wide);
 }
 
 function netFrontMate(state: GameState, s: SkaterState): SkaterState | null {

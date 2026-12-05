@@ -1,4 +1,4 @@
-import type { GameState, Side, SkaterState } from './types';
+import type { GameState, GoalieState, Side, SkaterState } from './types';
 
 /** Small helpers and constants shared across the engine. */
 
@@ -30,3 +30,14 @@ export function skaterById(state: GameState, id: string): SkaterState {
 
 /** The skater carrying the puck, or null. */
 export const carrierOf = (state: GameState): SkaterState | null => findSkater(state, state.carrierId);
+
+/**
+ * The goalie of `side` while he is in his net, or null while he is pulled (penalties round, Task 3: GoalieState.inNet).
+ * Every read of where the goalie is, or what he does, goes through this (re-exported by goalie.ts). It lives here, in a
+ * module that imports nothing, so that every module can read it without an import cycle (goalie.ts is on one through
+ * faceoff.ts and actions.ts).
+ */
+export function goalieOf(state: GameState, side: Side): GoalieState | null {
+  const g = state.goalies[side];
+  return g.inNet ? g : null;
+}

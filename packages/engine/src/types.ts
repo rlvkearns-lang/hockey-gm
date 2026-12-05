@@ -243,6 +243,12 @@ export type GoalieState = {
   id: string; pos: Vec2; vel: Vec2; facing: number; pose: GoaliePose; poseT: number;
   /** The tick his pose last changed. */
   poseSince?: number;
+  /**
+   * Penalties round, Task 3: he is playing goal. False from the moment he is pulled (strength.ts pullGoalie) until he is
+   * back (the extra man off after returnGoalie): he is on his way to his bench door or at it, and takes no part in
+   * saves, covers, body contact or lanes (util.ts goalieOf answers null). He stays in `state.goalies` all the while.
+   */
+  inNet: boolean;
 };
 
 /** What his legs are doing this tick (skating.ts): for a viewer's gait. */
@@ -640,6 +646,12 @@ export type BenchState = {
   offTick: Record<string, number>;
   /** The tick each of the side's skaters last stepped on (bench.ts stepOn): a man just on is not sent straight off. */
   onTick: Record<string, number>;
+  /**
+   * Penalties round, Task 3: the coach wants the goalie out for an extra skater (strength.ts pullGoalie; false again at
+   * returnGoalie). While it is false and the goalie is still out, the extra man is on his way off: the goalie goes back
+   * in once he is off (GoalieState.inNet).
+   */
+  goaliePulled: boolean;
 };
 
 /** A team's situation, as team play sees it (team-play.ts). */
@@ -674,7 +686,7 @@ export type EventDetails = {
     hard?: boolean;
   };
   /**
-   * A shot on goal reached the goalie (otherId: the goalie): `pos` is where it met him (at his plane; for a shot that beat him by a post, or that he played on the goal line, the puck at the goal line), `cross` where on
+   * A shot on goal reached the goalie (otherId: the goalie; null at an empty net, penalties round Task 3, where `pos` is the puck at the goal line): `pos` is where it met him (at his plane; for a shot that beat him by a post, or that he played on the goal line, the puck at the goal line), `cross` where on
    * him, `speed` its speed then (m/s). Followed by `save` (same tick) or `goal` (up to 4 ticks later, when it crosses the
    * line). After a tip, playerId is the tipper and `tippedFrom` the shooter; `releaseTick` is the shooter's release.
    * `screened`: the goalie's sight of it was blocked for half its flight or more (TUNING.goalie.screen.flag) by a
@@ -689,7 +701,11 @@ export type EventDetails = {
   /** The goalie (playerId) stopped otherId's shot with `pose`, where it met him (`cross`, `pos`), and held it, steered it to a corner or left a rebound (`kind`). */
   save: { pose: SavePose; kind: SaveKind; cross: Crossing };
   /** releaseTick null: it went in with no shot (a pass or loose puck): then `cross` is where it crossed the line, against the goalie. */
-  goal: { distance: number; releaseTick: number | null; cross: Crossing; shotType: ShotType | null; tippedFrom: string | null; screened: boolean; rebound: boolean };
+  /**
+   * `emptyNet` (penalties round, Task 3): nobody was in the net (its goalie pulled, GoalieState.inNet false); otherId is
+   * then null and no goalie is charged with it.
+   */
+  goal: { distance: number; releaseTick: number | null; cross: Crossing; shotType: ShotType | null; tippedFrom: string | null; screened: boolean; rebound: boolean; emptyNet: boolean };
   miss: { distance: number; releaseTick: number; tippedFrom: string | null };
   post: { distance: number; releaseTick: number; tippedFrom: string | null };
   /** playerId deflected otherId's shot in front (pos: where); `vel` is the puck's velocity after it (m/s, z up). */

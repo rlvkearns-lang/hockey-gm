@@ -227,8 +227,8 @@ export function stateWith(o: { carrier: Side | null; puckX: number; puckY?: numb
     puck: { pos: { x: o.puckX, y: puckY }, z: 0, vel: { x: 0, y: 0 }, vz: 0 },
     carrierId, lastTouch: o.carrier === null ? null : { id: carrierId!, side: o.carrier }, possession: o.carrier, skaters,
     goalies: {
-      home: { id: 'home-G', pos: { x: -26.5, y: 0 }, vel: { x: 0, y: 0 }, facing: 0, pose: 'stance', poseT: 0 },
-      away: { id: 'away-G', pos: { x: 26.5, y: 0 }, vel: { x: 0, y: 0 }, facing: Math.PI, pose: 'stance', poseT: 0 },
+      home: { id: 'home-G', pos: { x: -26.5, y: 0 }, vel: { x: 0, y: 0 }, facing: 0, pose: 'stance', poseT: 0, inNet: true },
+      away: { id: 'away-G', pos: { x: 26.5, y: 0 }, vel: { x: 0, y: 0 }, facing: Math.PI, pose: 'stance', poseT: 0, inNet: true },
     },
     contests: [], score: { home: 0, away: 0 }, faceoffSpot: { x: 0, y: 0 },
     onIce: { home: SKATER_SLOTS.map((s) => skaterId('home', s)), away: SKATER_SLOTS.map((s) => skaterId('away', s)) },
@@ -237,8 +237,8 @@ export function stateWith(o: { carrier: Side | null; puckX: number; puckY?: numb
     noChange: null, delayedOffside: null, icingWatch: null, hardClear: null, lastPlayedAt: null, lastRelease: null, contestCooldowns: [],
     tiedUpUntil: [], reboundEdge: null, turnoverWatch: null, lastSave: null, staggered: [], engagements: [],
     bench: {
-      home: { forwards: { cur: 0, changing: false, shiftStart: 0, toi: [0, 0, 0, 0] }, defence: { cur: 0, changing: false, shiftStart: 0, toi: [0, 0, 0] }, special: initialSpecial(), deployed: null, offTick: {}, onTick: {} },
-      away: { forwards: { cur: 0, changing: false, shiftStart: 0, toi: [0, 0, 0, 0] }, defence: { cur: 0, changing: false, shiftStart: 0, toi: [0, 0, 0] }, special: initialSpecial(), deployed: null, offTick: {}, onTick: {} },
+      home: { forwards: { cur: 0, changing: false, shiftStart: 0, toi: [0, 0, 0, 0] }, defence: { cur: 0, changing: false, shiftStart: 0, toi: [0, 0, 0] }, special: initialSpecial(), deployed: null, offTick: {}, onTick: {}, goaliePulled: false },
+      away: { forwards: { cur: 0, changing: false, shiftStart: 0, toi: [0, 0, 0, 0] }, defence: { cur: 0, changing: false, shiftStart: 0, toi: [0, 0, 0] }, special: initialSpecial(), deployed: null, offTick: {}, onTick: {}, goaliePulled: false },
     },
     box: { home: [], away: [] },
     plans: initialPlans(skaters.length), carrierPlan: null, oneTimerTaken: null, teamPhase: initialTeamPhase(),

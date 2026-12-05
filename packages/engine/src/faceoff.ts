@@ -7,6 +7,7 @@ import { datan2, dcos, dsin } from './dmath';
 import { resolveBoards, RINK } from './rink';
 import type { Rng } from './rng';
 import { wrapAngle } from './skating';
+import { skaterCount } from './strength';
 import { TUNING } from './tuning';
 import type { GameEventOf, GameState, PlayerDef, Position, Side, SkaterState } from './types';
 import { SIDES } from './util';
@@ -227,6 +228,8 @@ export function linedUp(state: GameState): boolean {
   for (const side of SIDES) {
     const b = state.bench[side];
     if (b.forwards.changing || b.defence.changing || b.special.changing) return false;
+    // A side with its goalie out (Task 3) waits for its extra man (he steps on once the goalie is at the bench door).
+    if (!state.goalies[side].inNet && state.onIce[side].length < skaterCount(state, side)) return false;
   }
   const spot = state.faceoffSpot;
   for (const s of state.skaters) {

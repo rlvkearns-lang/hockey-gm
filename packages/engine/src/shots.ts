@@ -2,7 +2,7 @@
  * A shot on its way (Task 7, moved out of goalie.ts): blocks, which stop the puck at the blocker, and the end of a shot
  * that does not reach the net (a miss or a post). A shot that reaches the net is goalie.ts resolveOnNet's.
  */
-import { recordTouch as recordTouch_ } from './actions';
+import { pressureOn, recordTouch as recordTouch_, reboundNow, shotRush, spreadOf, type ShotRush } from './actions';
 import { DT as DT_ } from './constants';
 import { gameEvent as gameEvent_ } from './events';
 import { stepPuck as stepPuck_, type PuckEvent } from './puck';
@@ -11,10 +11,11 @@ import { tryTip as tryTip_ } from './tips';
 import { RINK as RINK_ } from './rink';
 import type { Rng } from './rng';
 import { TUNING as TUNING_ } from './tuning';
-import type { GameEvent, GameState, PlayerDef } from './types';
+import type { GameEvent, GameState, PlayerDef, ShotType, Side, SkaterState } from './types';
 import { dist as dist_, hypot2 as hypot2_, type Vec2 } from './vec';
-import { datan2 as datan2_, dcos as dcos_, dsin as dsin_ } from './dmath';
-import { clamp as clamp_, findSkater as findSkater_, other as other_ } from './util';
+import { datan2 as datan2_, dcos as dcos_, dexp, dsin as dsin_ } from './dmath';
+import { clamp as clamp_, findSkater as findSkater_, goalieOf, other as other_, PUCK_RADIUS } from './util';
+import { loadOf } from './engage-state';
 import { hasBadge } from './badges';
 import { bodyRadius } from './skating';
 // Local bindings of the imports used in hot paths (a call through an imported binding costs more under the test runner).
@@ -94,6 +95,81 @@ export function tryBlock(state: GameState, defs: Map<string, PlayerDef>, rng: Rn
   return false;
 }
 
+/** The standard normal distribution function (Abramowitz and Stegun 7.1.26: within 1.5e-7). */
+function normalCdf(x: number): number {
+  const z = Math.abs(x) / Math.SQRT2;
+  const t = 1 / (1 + 0.3275911 * z);
+  const erf = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * dexp(-z * z);
+  return x >= 0 ? 0.5 * (1 + erf) : 0.5 * (1 - erf);
+}
+
+/**
+ * The chance a shot of `side` along the ice from `from`, aimed at `to` and off it there by a normal error of `sigma` (m,
+ * across), is blocked in flight (penalties round, Task 3): tryBlock as it plays a shot below BLOCK.maxZ. Each standing,
+ * not-leaving opponent between the two ends, more than BLOCK.clearOfShooter from `shooterPos`, gets his one try
+ * (blockChance) if the shot's line passes within BLOCK.path of him: the error at his distance along the line is that
+ * share of `sigma`, so that chance is a normal one round his offset from the aimed line. Against the rest, every one
+ * missed it: 1 - the product of (1 - pass chance * block chance).
+ */
+export function laneBlockChance(state: GameState, side: Side, from: Vec2, to: Vec2, sigma: number, defs: Map<string, PlayerDef>, shooterPos: Vec2): number {
+  const ax = to.x - from.x, ay = to.y - from.y, l2 = ax * ax + ay * ay;
+  if (l2 === 0) return 0;
+  const l = Math.sqrt(l2);
+  let through = 1;
+  for (const o of state.skaters) {
+    if (!o.onIce || o.leaving || o.side === side || o.downT > 0) continue;
+    if (dist(o.pos, shooterPos) <= BLOCK.clearOfShooter) continue;
+    const u = ((o.pos.x - from.x) * ax + (o.pos.y - from.y) * ay) / l2;
+    if (u <= 0 || u >= 1) continue;
+    const off = ((o.pos.y - from.y) * ax - (o.pos.x - from.x) * ay) / l;
+    const sd = sigma * u;
+    const pass = sd < 1e-9 ? (Math.abs(off) <= BLOCK.path ? 1 : 0) : normalCdf((BLOCK.path - off) / sd) - normalCdf((-BLOCK.path - off) / sd);
+    if (pass <= 0) continue;
+    through *= 1 - pass * blockChance(defs.get(o.id)!);
+  }
+  return 1 - through;
+}
+
+/** A shot at an empty net, as shot resolution will play it (emptyNetShot). */
+export type EmptyNetLook = {
+  /** His spread at the net (m, actions.ts spreadOf), as executeShot reads it. */
+  sigma: number;
+  /** The chance the checker in stick reach gets his stick on it (blocked or deflected wide; shotRush). */
+  stick: number;
+  /** The chance it is on line between the posts (its spread inside the posts, less the puck's radius). */
+  onNet: number;
+  /** The chance a skater in the lane blocks it (laneBlockChance). */
+  block: number;
+  /** The chance it goes in: (1 - stick) * onNet * (1 - block). */
+  chance: number;
+};
+const rushLook: ShotRush = { rushed: 0, checker: null, stick: 0 };
+
+/**
+ * A shot of `type` by `s` (`me`) from the puck now at the net he attacks with its goalie pulled (penalties round, Task
+ * 3), as executeShot plays it: along the ice at the middle of the net, off by his spread (spreadOf, from the same
+ * distance, pressure, rush, tie and rebound), the checker's stick on it with shotRush's chance (blocked, or deflected
+ * wide), the skaters in its lane each with their one try (laneBlockChance), and in if it is on line between the posts:
+ * with no goalie nothing else stops it (goalie.ts resolveOnNet). The valuation (options.ts) reads `chance` from here,
+ * not an estimate of its own. Written into `out`.
+ */
+export function emptyNetShot(state: GameState, s: SkaterState, me: PlayerDef, defs: Map<string, PlayerDef>, type: ShotType, out: EmptyNetLook = { sigma: 0, stick: 0, onNet: 0, block: 0, chance: 0 }): EmptyNetLook {
+  const dir = state.attackDir[s.side];
+  const p = state.puck.pos;
+  const netX = dir * GOAL;
+  const d = hypot2(netX - p.x, p.y);
+  const rush = shotRush(state, s, defs, rushLook);
+  out.sigma = spreadOf(me, d, pressureOn(state, s), type, rush.rushed, loadOf(state, s.id), reboundNow(state, s.side));
+  out.stick = rush.checker === null ? 0 : rush.stick;
+  const h = RINK.netHalfWidth - PUCK_RADIUS;
+  out.onNet = 2 * normalCdf(h / out.sigma) - 1;
+  netAim.x = netX; netAim.y = 0;
+  out.block = laneBlockChance(state, s.side, p, netAim, out.sigma, defs, s.pos);
+  out.chance = (1 - out.stick) * out.onNet * (1 - out.block);
+  return out;
+}
+const netAim: Vec2 = { x: 0, y: 0 };
+
 /**
  * Ends a shot in flight that did not reach the net this tick: `post` when it hit a post of the attacked net, `miss`
  * when it went wide or over, hit the boards, turned away from the net, slowed below 3 m/s, was picked up, or is still
@@ -122,8 +198,9 @@ export function trackShot(state: GameState, puckEvents: PuckEvent[], out: GameEv
     if (!gone) return;
   }
   state.shotInFlight = null;
-  // After a tip it is the tipper's, from the shooter (Task 8).
-  const e = { side: shot.side, playerId: shot.tippedBy ?? shot.shooterId, otherId: state.goalies[other(shot.side)].id, pos: pk.pos, detail: { distance: shot.fromDist, releaseTick: shot.tick, tippedFrom: shot.tippedBy !== null ? shot.shooterId : null } };
+  // After a tip it is the tipper's, from the shooter (Task 8). (Against an empty net, Task 3, against nobody.)
+  const g = goalieOf(state, other(shot.side));
+  const e = { side: shot.side, playerId: shot.tippedBy ?? shot.shooterId, otherId: g === null ? null : g.id, pos: pk.pos, detail: { distance: shot.fromDist, releaseTick: shot.tick, tippedFrom: shot.tippedBy !== null ? shot.shooterId : null } };
   out.push(post ? gameEvent(state, { type: 'post', ...e }) : gameEvent(state, { type: 'miss', ...e }));
 }
 
@@ -146,7 +223,10 @@ const SCREEN = TUNING.goalie.screen;
 export function watchSight(state: GameState, defs: Map<string, PlayerDef>): void {
   const shot = state.shotInFlight;
   if (shot === null || shot.faced || shot.beat === true) return;
-  const g = state.goalies[other(shot.side)].pos, p = state.puck.pos;
+  // (An empty net, Task 3: nobody's sight to block.)
+  const goalie = goalieOf(state, other(shot.side));
+  if (goalie === null) return;
+  const g = goalie.pos, p = state.puck.pos;
   const lx = p.x - g.x, ly = p.y - g.y, l = hypot2(lx, ly);
   const sight = shot.sight ?? (shot.sight = { ticks: 0, blocked: 0 });
   sight.ticks++;

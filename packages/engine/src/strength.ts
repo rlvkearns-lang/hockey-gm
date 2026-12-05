@@ -54,15 +54,59 @@ export function skatersOf(state: GameState, side: Side): number {
   return box.length === 0 ? REGULATION_SKATERS : REGULATION_SKATERS - runningCount(state, side);
 }
 
-/** Each side's skaters and whether its goalie is in his net (always, until the pulled goalie of Task 3). */
-export function strengthOf(state: GameState): Record<Side, { skaters: number; goalie: boolean }> {
-  return { home: { skaters: skatersOf(state, 'home'), goalie: true }, away: { skaters: skatersOf(state, 'away'), goalie: true } };
+/**
+ * Skaters `side` plays with now: skatersOf (the box) plus one while its goalie is out of his net (Task 3: the extra
+ * man; GoalieState.inNet). The count the bench deploys (bench.ts fitList's invariant).
+ */
+export function skaterCount(state: GameState, side: Side): number {
+  return skatersOf(state, side) + (state.goalies[side].inNet ? 0 : 1);
 }
 
-/** `side`'s situation by skater count only: more than the other side is a power play, fewer short-handed, equal even. */
+/** Each side's skaters (skaterCount: the box, and the extra man while its goalie is out) and whether its goalie is in his net. */
+export function strengthOf(state: GameState): Record<Side, { skaters: number; goalie: boolean }> {
+  return {
+    home: { skaters: skaterCount(state, 'home'), goalie: state.goalies.home.inNet },
+    away: { skaters: skaterCount(state, 'away'), goalie: state.goalies.away.inNet },
+  };
+}
+
+/**
+ * `side`'s situation by skater count only (the box: skatersOf): more than the other side is a power play, fewer
+ * short-handed, equal even. A sixth skater for a pulled goalie does not make a power play (Task 3).
+ */
 export function situationOf(state: GameState, side: Side): 'even' | 'powerPlay' | 'shortHanded' {
   const n = skatersOf(state, side), m = skatersOf(state, other(side));
   return n > m ? 'powerPlay' : n < m ? 'shortHanded' : 'even';
+}
+
+/**
+ * The goalie of `side` comes out of his net for an extra skater (Task 3; design section 7). From now he takes no part
+ * in play (util.ts goalieOf answers null) and skates to his bench door (goalie.ts goalieTick); `side` has one skater
+ * more (skaterCount), and the bench sends the extra man on in slot X (bench.ts) once the goalie is within a change's
+ * reach of the door, as a line change does. A goalie already out stays out (and is wanted out again).
+ */
+export function pullGoalie(state: GameState, side: Side): void {
+  state.bench[side].goaliePulled = true;
+  const g = state.goalies[side];
+  if (!g.inNet) return;
+  g.inNet = false;
+  g.pose = 'stance';
+  g.poseSince = state.tick;
+  g.poseT = 0;
+}
+
+/**
+ * The goalie of `side` is wanted back (Task 3): the extra man comes off as a man coming off for a change does (bench.ts),
+ * and the goalie is back in his net (GoalieState.inNet) as soon as nobody of `side` is in slot X and it has no more
+ * skaters on the ice than the box allows (at once when the extra man is not on). He skates back to his crease; at a faceoff he is put in it
+ * (bench.ts finishChanges).
+ */
+export function returnGoalie(state: GameState, side: Side): void {
+  state.bench[side].goaliePulled = false;
+  const g = state.goalies[side];
+  if (g.inNet || state.onIce[side].length > skatersOf(state, side)) return;
+  for (const id of state.onIce[side]) if (state.skaters[indexOf(state, id)]!.slot === 'X') return;
+  g.inNet = true;
 }
 
 /** Whether `skaterId` has a box entry (running or waiting). */

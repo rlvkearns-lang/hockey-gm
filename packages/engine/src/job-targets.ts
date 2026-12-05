@@ -18,7 +18,9 @@ import { ICE_DECAY as PUCK_DECAY } from './puck';
 import type { GameState, Job, PlayerDef, Side, SkaterState, Tactics } from './types';
 import type { Want } from './commit';
 import { indexOf as indexOf_ } from './commit';
-import { carrierOf as carrierOf_, clamp as clamp_ } from './util';
+import { carrierOf as carrierOf_, clamp as clamp_, goalieOf } from './util';
+/** Where no goalie is (a pulled one, Task 3): every spot is clear of him. */
+const FAR_AWAY: Vec2 = { x: 1e6, y: 1e6 };
 import type { Vec2 } from './vec';
 // Local bindings of hot imports: a call through an imported binding costs more under the test runner's module wrapper.
 const composite = composite_;
@@ -1138,7 +1140,9 @@ function jobWantOwn(state: GameState, s: SkaterState, job: Job, defs: Map<string
       const mx = m.pos.x + m.vel.x * NET_FRONT_LEAD, my = m.pos.y + m.vel.y * NET_FRONT_LEAD;
       const dx = nx - mx, dy = -my, l = hyp(dx, dy) || 1;
       // On that line, or beside it (away from his goalie) where the goalie's body leaves no room on it.
-      const gl = state.goalies[s.side].pos;
+      // (His goalie pulled, Task 3: no body in the way; the first spot on the line is clear of nothing.)
+      const goalie = goalieOf(state, s.side);
+      const gl = goalie === null ? FAR_AWAY : goalie.pos;
       // Beside it, the puck's side first: his stick is then in the lane from the puck to his man as well.
       const pk = state.puck.pos;
       const toward = (pk.y - my) * dx - (pk.x - mx) * dy >= 0 ? 1 : -1;
