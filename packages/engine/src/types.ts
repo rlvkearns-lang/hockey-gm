@@ -2,7 +2,11 @@ import type { Vec2 } from './vec';
 import type { Puck } from './puck';
 import type { GoalieAttrs, SkaterAttrs } from './attributes';
 
-export type Position = 'C' | 'LW' | 'RW' | 'LD' | 'RD' | 'G';
+/**
+ * A player's position, and the slot a skater fills on the ice. `X` is the extra attacker's slot (a sixth skater with the
+ * goalie on the bench, penalties round): a slot only, never a player's position (validate.ts rejects it).
+ */
+export type Position = 'C' | 'LW' | 'RW' | 'LD' | 'RD' | 'G' | 'X';
 export type Side = 'home' | 'away';
 
 /** Each value 0 to 1. */
@@ -73,7 +77,26 @@ export type Lines = {
   /** Pairs in LD, RD order. */
   defence: [string, string][];
   goalie: string;
+  /**
+   * Special-teams units (penalties round, Task 2), each optional: when absent the coach picks them (units.ts unitsFor).
+   * Power-play units of five, penalty-kill units of four, overtime trios of three; every man a dressed skater (on a
+   * forward line or a defence pair), nobody twice in a unit.
+   */
+  powerPlay?: string[][];
+  penaltyKill?: string[][];
+  overtime?: string[][];
 };
+
+/** The calls of the penalties round (minors; a high stick may be a double minor). */
+export type PenaltyCall =
+  | 'tripping' | 'hooking' | 'slashing' | 'highSticking' | 'holding' | 'interference' | 'roughing' | 'boarding'
+  | 'crossChecking' | 'delayOfGame';
+
+/**
+ * A man in the penalty box (strength.ts): his call and minutes, and when his time runs on the live game clock (seconds
+ * since the opening faceoff, stopped with the whistle). `startsAt` and `endsAt` are null while it waits behind two others.
+ */
+export type BoxEntry = { skaterId: string; call: PenaltyCall; minutes: 2 | 4; startsAt: number | null; endsAt: number | null };
 
 /**
  * A team's tactics (Task 11, tactics.ts). They shade the carrier's option values and the jobs; they never decide a play.
@@ -552,6 +575,8 @@ export type GameState = {
   lastPlayedAt: Vec2 | null;
   /** Each team's line rotation (see bench.ts). */
   bench: Record<Side, BenchState>;
+  /** Each side's penalty box, oldest first (strength.ts; penalties round, Task 2). Strength is derived from it. */
+  box: Record<Side, BoxEntry[]>;
   /** What each skater has committed to: `plans[i]` belongs to `skaters[i]` (commit.ts). */
   plans: SkaterPlan[];
   /** What the carrier has committed to and when he last decided (brain.ts); null while nobody carries. */
@@ -582,7 +607,36 @@ export type BenchUnit = {
   toi: number[];
 };
 
-export type BenchState = { forwards: BenchUnit; defence: BenchUnit };
+/**
+ * What a team deploys (penalties round, Task 2): its forward lines and defence pairs (`lines`, at 5-on-5 and 4-on-4), or a
+ * special-teams kind (units.ts unitsFor): the power play, the kill, the 3-on-3 trios.
+ */
+export type Deployment = 'lines' | 'powerPlay' | 'penaltyKill' | 'overtime';
+
+/** The special-teams side of the bench: the deployment on now and, for a special-teams kind, which of its units. */
+export type SpecialBench = {
+  kind: Deployment;
+  /** Index into that kind's units (unused for `lines`). */
+  cur: number;
+  /** True from the start of a change of the whole team (a new deployment, or the next unit) until it is done. */
+  changing: boolean;
+  /** Game clock seconds when the current special-teams unit's shift began. */
+  shiftStart: number;
+};
+
+/** One man the bench wants on the ice, and his slot (bench.ts wantedOnIce). */
+export type OnIceEntry = { slot: Position; id: string };
+
+export type BenchState = {
+  forwards: BenchUnit;
+  defence: BenchUnit;
+  special: SpecialBench;
+  /**
+   * Who is deployed, when it is not the plain current forward line and defence pair (a special-teams unit, fewer men, a
+   * substitute for a man in the box); null for the plain lines.
+   */
+  deployed: OnIceEntry[] | null;
+};
 
 /** A team's situation, as team play sees it (team-play.ts). */
 export type TeamPhase = 'breakout' | 'rush' | 'ozone' | 'forecheck' | 'neutralDefence' | 'dzone' | 'looseChase';
@@ -694,7 +748,12 @@ export type EventDetails = {
   /** Play stopped: the goalie (playerId) held a save or covered a loose puck, or the puck was trapped in a board battle. */
   freeze: { cause: 'save' | 'cover' | 'trapped' };
   /** `side` started changing a unit from line/pair `from` to `to` (0-based), on the fly or at a stoppage. */
-  lineChange: { unit: 'forwards' | 'defence'; from: number; to: number; onTheFly: boolean; phase: TeamPhase };
+  /**
+   * `unit` is the forward lines or the defence pairs; or (penalties round, Task 2) a change of what the team deploys for
+   * its situation, `lines` back to even strength or a special-teams kind (`from`/`to` index that kind's units; a change
+   * of kind has `from` -1), or one special-teams unit for the next of its kind.
+   */
+  lineChange: { unit: 'forwards' | 'defence' | Deployment; from: number; to: number; onTheFly: boolean; phase: TeamPhase };
   periodEnd: { period: number };
   /** A contest began (pos: its spot). */
   contestStart: { contestId: number; kind: ContestKind; participants: string[] };

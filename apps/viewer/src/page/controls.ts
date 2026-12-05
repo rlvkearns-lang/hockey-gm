@@ -105,8 +105,9 @@ export function createControls(act: ControlActions, page: ControlState): Control
       document.querySelectorAll<HTMLButtonElement>('[data-marker]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.marker === mode)));
     },
     fillFollow(setup) {
-      const order = { G: 0, C: 1, LW: 2, RW: 3, LD: 4, RD: 5 } as const;
-      const posName = { G: 'Goalie', C: 'Centre', LW: 'Left wing', RW: 'Right wing', LD: 'Defence', RD: 'Defence' } as const;
+      // (X, the extra attacker's slot, is never a player's position: listed so the tables cover every Position.)
+      const order = { G: 0, C: 1, LW: 2, RW: 3, LD: 4, RD: 5, X: 6 } as const;
+      const posName = { G: 'Goalie', C: 'Centre', LW: 'Left wing', RW: 'Right wing', LD: 'Defence', RD: 'Defence', X: 'Extra attacker' } as const;
       const none = document.createElement('option');
       none.value = '';
       none.textContent = 'Choose a player…';

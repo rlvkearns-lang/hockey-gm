@@ -2,7 +2,8 @@ import { clearPlayerCaches } from './caches';
 import { blockPickup as blockPickup_, recordTouch as recordTouch_, tryIntercept as tryIntercept_, tryKnockDown as tryKnockDown_ } from './actions';
 import { bladePos as bladePos_ } from './blade';
 import { comesFromBehind as comesFromBehind_, receiveChance as receiveChance_, receiverContest as receiverContest_ } from './passing';
-import { BENCH_DOORS as BENCH_DOORS_, benchTick as benchTick_, finishChanges as finishChanges_, initialBench as initialBench_ } from './bench';
+import { BENCH_DOORS as BENCH_DOORS_, benchTick as benchTick_, finishChanges as finishChanges_, initialBench as initialBench_, initialSpecial, leaveBox as leaveBox_ } from './bench';
+import { boxTick as boxTick_ } from './strength';
 import { netPushOn as netPushOn_, pruneContacts as pruneContacts_, regather as regather_, type ContactCtx } from './contact';
 import { type EngagedPair, resolveBodies as resolveBodies_, resolveGoalies as resolveGoalies_, routeAroundDown as routeAroundDown_, routeAroundGoalies as routeAroundGoalies_, routeAroundMoving as routeAroundMoving_, meetTime as meetTime_ } from './bodies';
 import { brainTick as brainTick_ } from './brain';
@@ -47,6 +48,8 @@ const BENCH_DOORS = BENCH_DOORS_;
 const benchTick = benchTick_;
 const finishChanges = finishChanges_;
 const initialBench = initialBench_;
+const leaveBox = leaveBox_;
+const boxTick = boxTick_;
 const resolveBodies = resolveBodies_;
 const resolveGoalies = resolveGoalies_;
 const routeAroundGoalies = routeAroundGoalies_;
@@ -223,6 +226,7 @@ function initialState(setup: GameSetup): GameState {
     lastAttackTouch: { home: null, away: null }, noChange: null, delayedOffside: null, icingWatch: null, hardClear: null, lastPlayedAt: null,
     lastRelease: null, contestCooldowns: [], tiedUpUntil: [], staggered: [], engagements: [], reboundEdge: null, turnoverWatch: null, lastSave: null,
     bench: initialBench(setup),
+    box: { home: [], away: [] },
     plans: initialPlans(skaters.length),
     carrierPlan: null,
     bodies: skaters.map(() => initialBody()),
@@ -354,6 +358,13 @@ function fillMissing(state: GameState): void {
   for (const c of s.contacts) { c.pushA ??= 0; c.pushB ??= 0; c.checker ??= c.check ? c.driver : null; }
   s.checks ??= [];
   s.strip ??= null;
+  // (Penalties round, Task 2: the box, and the bench's deployment.)
+  s.box ??= { home: [], away: [] };
+  for (const side of SIDES) {
+    const b = state.bench[side] as Partial<GameState['bench']['home']>;
+    b.special ??= initialSpecial();
+    b.deployed ??= null;
+  }
 }
 
 function run(setup: GameSetup, state: GameState, rng: Rng, events: GameEvent[], opts: GameOptions = {}): Game {
@@ -824,6 +835,8 @@ function run(setup: GameSetup, state: GameState, rng: Rng, events: GameEvent[], 
     for (const s of skaters) s.toiTicks++;
     const liveTicks = Math.round((PERIOD_SECONDS - state.clock) / DT) + 1;
     state.clock = Math.max(0, (PERIOD_TICKS - liveTicks) * DT);
+    // The box clock runs with the game clock (penalties round, Task 2): a man whose time is up steps out of the box door.
+    if (state.box.home.length !== 0 || state.box.away.length !== 0) for (const id of boxTick(state)) leaveBox(state, setup, id);
 
     if (liveTicks >= PERIOD_TICKS) {
       // A shot still on its way at the horn is a miss (Task 7 review: every shot release has exactly one outcome).

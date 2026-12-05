@@ -23,6 +23,8 @@ const TURNOVER_HOW = {
 const BATTLE_HOW = { protect: 'He kept the puck', pinned: 'He pinned him on the boards', stick: 'He won it with his stick', scramble: 'In the scramble', support: 'His teammate came to help', netFront: '' } as const;
 const HIT_DEGREE = { knockdown: ' and put him down', stagger: ' and staggered him', bump: ' (a bump)' } as const;
 const ENGAGE_HOW = { heldPosition: 'held his spot', foughtThrough: 'fought through', spunOff: 'spun off', released: 'they came apart', contest: 'it became a battle', whistle: 'the whistle went' } as const;
+/** What a lineChange changed (penalties round: a deployment for the situation, or a special-teams unit). */
+const UNIT_TEXT = { forwards: 'forward line', defence: 'defence pair', lines: 'to its lines', powerPlay: 'power-play unit', penaltyKill: 'penalty-kill unit', overtime: 'overtime trio' } as const;
 const OUT_WHERE = { glass: 'over the glass', netting: 'into the netting', bench: 'into a bench' } as const;
 const SAVE_HOW = { pad: 'with the pad', glove: 'with the glove', blocker: 'with the blocker', butterfly: 'in the butterfly' } as const;
 
@@ -112,7 +114,7 @@ export function describe(e: GameEvent, defs: Map<string, PlayerDef>, abbr: Recor
       case 'freeze': return e.detail.cause === 'trapped'
         ? `Whistle: the puck was trapped along the boards between ${name(e.playerId)} and ${other}`
         : `Whistle: ${me} covered the puck`;
-      case 'lineChange': return `${e.side === null ? '' : abbr[e.side]} changed ${e.detail.unit === 'defence' ? 'defence pair' : 'forward line'}`;
+      case 'lineChange': return `${e.side === null ? '' : abbr[e.side]} changed ${UNIT_TEXT[e.detail.unit]}`;
       case 'periodEnd': return `End of period ${e.detail.period}`;
       case 'contact': return listed(e) ? contactWords(e.detail, name as (id: string) => string) : null;
       case 'release': case 'contestStart': case 'contestEnd': return null;

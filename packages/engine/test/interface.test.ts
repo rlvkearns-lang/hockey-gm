@@ -27,10 +27,12 @@ function play(seed: number, onState?: (s: GameState) => void): GameResult {
 describe('the interface a viewer builds on', () => {
   it('exports a deliberate surface: the game functions, setup checks, rosters, types\' runtime parts, geometry, constants', () => {
     expect(Object.keys(engine).sort()).toEqual([
-      'BADGES', 'BENCH_DOORS', 'BLADE', 'BRAIN_INTERVAL_TICKS', 'DT', 'FACEOFF_DOTS', 'GOALIE_ATTRS', 'PERIODS', 'PERIOD_SECONDS', 'PLAYER_TYPES', 'RINK',
-      'SKATER_ATTRS', 'STYLES', 'SetupError', 'accuracyFor', 'bodyRadius', 'clearPlayerCaches', 'createGame', 'generateTeam', 'powerFor', 'resolveTactics', 'restoreGame', 'simulateGame', 'styleLabel', 'styleOf',
-      'validateSetup', 'zoneOf',
+      'BADGES', 'BENCH_DOORS', 'BLADE', 'BOX_DOORS', 'BRAIN_INTERVAL_TICKS', 'DT', 'FACEOFF_DOTS', 'GOALIE_ATTRS', 'PERIODS', 'PERIOD_SECONDS', 'PLAYER_TYPES', 'RINK',
+      'SKATER_ATTRS', 'STYLES', 'SetupError', 'accuracyFor', 'bodyRadius', 'clearPlayerCaches', 'createGame', 'generateTeam', 'inBox', 'powerFor', 'resolveTactics', 'restoreGame', 'simulateGame',
+      'situationOf', 'strengthOf', 'styleLabel', 'styleOf', 'unitsFor', 'validateSetup', 'wantedOnIce', 'zoneOf',
     ]);
+    // (Penalties round, Task 2: strength and the box, the special-teams units and who should be on now are read by a
+    // viewer and the GM layer: BOX_DOORS, inBox, situationOf, strengthOf, unitsFor, wantedOnIce.)
     // (Final review M11: the shooting ratings of a kind of shot, for the tables page and the ratings import.)
     expect(engine.accuracyFor(engine.SKATER_ATTRS.reduce((a, k) => ({ ...a, [k]: 50 }), {} as engine.SkaterAttrs), 'slap')).toBe(50);
   });

@@ -51,13 +51,19 @@ const LINEUP: Record<Exclude<Position, 'G'>, Spot> = {
   RW: { back: 0.9, left: -4.6 },
   LD: { back: 5, left: 2.5 },
   RD: { back: 5, left: -2.5 },
+  // The extra attacker (penalties round; nobody holds the slot before Task 3): between the wingers and the defencemen.
+  X: { back: 3, left: 0 },
 };
 /**
  * At a circle (centre ice and the end zones; Task 13b, Task 13 review Minors 1 and 7) only the centres are inside it:
  * the wingers stand on the hash marks HASH_OUT m to the side, outside it by more than the line-up tolerance (0.6 m).
  */
 const HASH_OUT = 5.2;
-const CENTRE_LINEUP: Record<Exclude<Position, 'G'>, Spot> = { ...LINEUP, LW: { back: 0.9, left: HASH_OUT }, RW: { back: 0.9, left: -HASH_OUT } };
+const CENTRE_LINEUP: Record<Exclude<Position, 'G'>, Spot> = {
+  ...LINEUP, LW: { back: 0.9, left: HASH_OUT }, RW: { back: 0.9, left: -HASH_OUT },
+  // (Outside the circle, behind the centre.)
+  X: { back: 5.4, left: 0 },
+};
 /**
  * An end-zone draw (Task 13b): attack-relative across (`ly`, + toward the boards nearest the dot) for the defencemen.
  * Attacking: the defencemen at the points, ATTACK_D_RX (rx) just inside the blue line, the one on the draw's side at
@@ -218,7 +224,10 @@ function lineUp(state: GameState, i: number): void {
  * centre within CENTRE_TOLERANCE), slower than LINEUP_SPEED and within LINEUP_FACING of his faceoffFacing.
  */
 export function linedUp(state: GameState): boolean {
-  for (const side of SIDES) if (state.bench[side].forwards.changing || state.bench[side].defence.changing) return false;
+  for (const side of SIDES) {
+    const b = state.bench[side];
+    if (b.forwards.changing || b.defence.changing || b.special.changing) return false;
+  }
   const spot = state.faceoffSpot;
   for (const s of state.skaters) {
     if (!s.onIce) continue;
@@ -249,6 +258,32 @@ const onIceIn = (state: GameState, side: Side, slots: Position[]): SkaterState[]
 
 const FACEOFFS = { faceoffs: 1 };
 
+/** A skater's rating for a draw: his effective faceoffs rating, a Faceoff Specialist's TUNING.badges.faceoffRating higher. */
+const drawRating = (s: SkaterState, d: PlayerDef): number =>
+  effective(d, s, FACEOFFS) + (hasBadge(d, 'Faceoff Specialist') ? TUNING.badges.faceoffRating : 0);
+
+/**
+ * Who takes `side`'s draw and at what rating: its centre (the man in slot C); with no centre on the ice (penalties round,
+ * Task 2: fewer men, or the centre in the box with nobody moved into his slot) the man on the ice with the best rating
+ * for it (ties: the first in state.skaters); with nobody, no one at NO_CENTRE_RATING.
+ */
+function drawTaker(state: GameState, defs: Map<string, PlayerDef>, side: Side): { s: SkaterState | null; rating: number } {
+  const c = onIceIn(state, side, ['C'])[0];
+  if (c !== undefined) {
+    const d = defs.get(c.id);
+    return { s: c, rating: d ? drawRating(c, d) : NO_CENTRE_RATING };
+  }
+  let best: SkaterState | null = null, rating = NO_CENTRE_RATING;
+  for (const s of state.skaters) {
+    if (!s.onIce || s.side !== side || s.leaving) continue;
+    const d = defs.get(s.id);
+    if (d === undefined) continue;
+    const r = drawRating(s, d);
+    if (best === null || r > rating) { best = s; rating = r; }
+  }
+  return { s: best, rating };
+}
+
 /**
  * Chance that home wins the draw: winProb of the difference between the centres' effective faceoffs ratings, scaled by
  * TUNING.faceoff.edgeScale. The team's jump on the night is left out, and the edge is scaled down, because a draw is
@@ -256,13 +291,8 @@ const FACEOFFS = { faceoffs: 1 };
  * shares too far.
  */
 export function drawChance(state: GameState, defs: Map<string, PlayerDef>): number {
-  const rating = (side: Side): number => {
-    const c = onIceIn(state, side, ['C'])[0];
-    const d = c ? defs.get(c.id) : undefined;
-    // (Task 12: a Faceoff Specialist's rating is TUNING.badges.faceoffRating higher.)
-    return c && d ? effective(d, c, FACEOFFS) + (hasBadge(d, 'Faceoff Specialist') ? TUNING.badges.faceoffRating : 0) : NO_CENTRE_RATING;
-  };
-  return winProb((rating('home') - rating('away')) * TUNING.faceoff.edgeScale);
+  // (Task 12: a Faceoff Specialist's rating is TUNING.badges.faceoffRating higher.)
+  return winProb((drawTaker(state, defs, 'home').rating - drawTaker(state, defs, 'away').rating) * TUNING.faceoff.edgeScale);
 }
 
 /**
@@ -273,8 +303,8 @@ export function drawChance(state: GameState, defs: Map<string, PlayerDef>): numb
 export function dropPuck(state: GameState, defs: Map<string, PlayerDef>, rng: Rng): GameEventOf<'faceoff'> {
   const winner: Side = rng.chance(drawChance(state, defs)) ? 'home' : 'away';
   const loser: Side = winner === 'home' ? 'away' : 'home';
-  const winC = onIceIn(state, winner, ['C'])[0] ?? null;
-  const loseC = onIceIn(state, loser, ['C'])[0] ?? null;
+  const winC = drawTaker(state, defs, winner).s;
+  const loseC = drawTaker(state, defs, loser).s;
   const ds = onIceIn(state, winner, ['LD', 'RD']);
   const spot = state.faceoffSpot;
   const to = ds.length > 0 ? rng.pick(ds).pos : { x: spot.x - state.attackDir[winner] * 8, y: spot.y };

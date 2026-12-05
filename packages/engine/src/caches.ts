@@ -13,6 +13,7 @@ import { clearBenchInfo } from './bench';
 import { clearContactMoves } from './contact';
 import { clearRaceMoves } from './contests/loose-race';
 import { clearOptionCaches } from './options';
+import { clearUnits } from './units';
 
 /** Forgets every cached Movement, resolved Tactics and bench reading (each is rebuilt on its next use). */
 export function clearPlayerCaches(): void {
@@ -20,4 +21,5 @@ export function clearPlayerCaches(): void {
   clearOptionCaches();
   clearRaceMoves();
   clearBenchInfo();
+  clearUnits();
 }

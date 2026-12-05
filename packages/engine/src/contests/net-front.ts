@@ -29,7 +29,8 @@ const LEAVE_RANGE = 2.5;
 /** How hard each skates (fraction of top speed): the defender leaning on him, the attacker being moved out. */
 const DEFENDER_SPEED_CAP = 0.7;
 const PUSHED_SPEED_CAP = 0.5;
-const FORWARDS = ['LW', 'C', 'RW'];
+/** Forwards' slots (the extra attacker, X, is one: penalties round). */
+const FORWARDS = ['LW', 'C', 'RW', 'X'];
 /** A round is drawn only with the defender within BETWEEN (m) of the segment from the attacker to the net centre (Task 9). */
 const BETWEEN = 0.8;
 /** Further round the attacker than ORBIT (rad) from that line, the defender works round him a step at a time, ORBIT_OUT (m) wider. */

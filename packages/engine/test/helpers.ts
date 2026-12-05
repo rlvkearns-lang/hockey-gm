@@ -2,7 +2,7 @@ import { generateTeam } from '../src/roster-gen';
 import { styleOf } from '../src/styles';
 import { GOALIE_ATTRS, SKATER_ATTRS, type GoalieAttrs, type SkaterAttrs } from '../src/attributes';
 import { DT, PERIOD_SECONDS } from '../src/constants';
-import { drainEnergy, recoverEnergy } from '../src/bench';
+import { drainEnergy, initialSpecial, recoverEnergy } from '../src/bench';
 import { stepPuck } from '../src/puck';
 import type { Puck, PuckEvent } from '../src/puck';
 import type { ContestState, ContestStateOf, GameEvent, GameEventOf, GameEventType, GameResult, GameSetup, GameState, PlayerDef, Side, SkaterState, Tactics, TeamDef } from '../src/types';
@@ -237,9 +237,10 @@ export function stateWith(o: { carrier: Side | null; puckX: number; puckY?: numb
     noChange: null, delayedOffside: null, icingWatch: null, hardClear: null, lastPlayedAt: null, lastRelease: null, contestCooldowns: [],
     tiedUpUntil: [], reboundEdge: null, turnoverWatch: null, lastSave: null, staggered: [], engagements: [],
     bench: {
-      home: { forwards: { cur: 0, changing: false, shiftStart: 0, toi: [0, 0, 0, 0] }, defence: { cur: 0, changing: false, shiftStart: 0, toi: [0, 0, 0] } },
-      away: { forwards: { cur: 0, changing: false, shiftStart: 0, toi: [0, 0, 0, 0] }, defence: { cur: 0, changing: false, shiftStart: 0, toi: [0, 0, 0] } },
+      home: { forwards: { cur: 0, changing: false, shiftStart: 0, toi: [0, 0, 0, 0] }, defence: { cur: 0, changing: false, shiftStart: 0, toi: [0, 0, 0] }, special: initialSpecial(), deployed: null },
+      away: { forwards: { cur: 0, changing: false, shiftStart: 0, toi: [0, 0, 0, 0] }, defence: { cur: 0, changing: false, shiftStart: 0, toi: [0, 0, 0] }, special: initialSpecial(), deployed: null },
     },
+    box: { home: [], away: [] },
     plans: initialPlans(skaters.length), carrierPlan: null, oneTimerTaken: null, teamPhase: initialTeamPhase(),
     bodies: skaters.map(() => initialBody()), contacts: [], checks: [], strip: null,
     seed: 1, rng: [1, 2, 3, 4],

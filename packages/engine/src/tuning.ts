@@ -1278,4 +1278,28 @@ export const TUNING = deepFreeze({
      */
     value: { oneTimer: 1.05, heavySlap: 1.08, quickReleaseCalm: 1.06, quickRelease: 0.02, finisherRebound: 1.0, finisherScreen: 1.15 },
   },
+
+  /**
+   * Special-teams units (penalties round, Task 2; units.ts unitsFor), hand-set, not fitted. The coach ranks his dressed
+   * forwards and defencemen for each kind by a rating, each the weights below over the player's attributes divided by
+   * their sum: the power play by shooting, passing, vision, hands and sense; the kill by defensive positioning, stick
+   * and shot blocking, sense, stamina, speed and discipline; the 3-on-3 trios by an overall of skating, hands, sense and
+   * defence. `shiftSeconds`: how long a unit of each kind stays on before the next of its kind (as tactics.shiftSeconds
+   * for a line; half of it at a stoppage).
+   */
+  units: {
+    powerPlay: { wristAccuracy: 3, wristPower: 1, slapAccuracy: 1, slapPower: 1, passing: 3, vision: 2, puckHandling: 2, handEye: 1, iq: 2 } as SkaterWeights,
+    penaltyKill: { defensivePositioning: 3, stickChecking: 2, shotBlocking: 2, iq: 1, stamina: 1, speed: 1, discipline: 1 } as SkaterWeights,
+    overall: {
+      speed: 2, acceleration: 1, agility: 1, puckHandling: 2, passing: 2, vision: 1, iq: 2, wristAccuracy: 1, wristPower: 1,
+      defensivePositioning: 2, stickChecking: 1, compete: 1, stamina: 1,
+    } as SkaterWeights,
+    shiftSeconds: { powerPlay: 60, penaltyKill: 40, overtime: 40 },
+  },
+
+  /**
+   * The penalty box (penalties round, Task 2; strength.ts). `door`: where a man leaves the box, on his bench side of the
+   * rink at the red line (home at -x, away at +x; the bench doors are at x -7 and 7 on the same boards).
+   */
+  box: { door: { x: 1.5, y: -12.2 } },
 });

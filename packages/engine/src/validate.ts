@@ -1,6 +1,7 @@
 import { GOALIE_ATTRS, SKATER_ATTRS } from './attributes';
 import { BADGES, GOALIE_BADGES } from './badges';
 import { groupOf, STYLES } from './styles';
+import { UNIT_KINDS, unitProblem } from './units';
 import type { Badge, GameSetup, PlayerDef, Style, TeamDef, Tendencies } from './types';
 
 /** What is wrong with a setup (SetupError.code). */
@@ -23,6 +24,7 @@ const fail = (code: SetupProblem, message: string): never => { throw new SetupEr
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null;
 
+/** A player's positions: not the extra attacker's slot X (penalties round), which is a slot on the ice, never a position. */
 const POSITIONS = ['C', 'LW', 'RW', 'LD', 'RD', 'G'];
 const FORECHECKS = ['passive', 'balanced', 'aggressive'];
 /** Task 11: the optional tactics and their values (each may be absent: tactics.ts resolveTactics fills it in). */
@@ -136,6 +138,13 @@ function checkLines(team: TeamDef): void {
     pair.forEach((id) => use(id, `defence pair ${i + 1}`, true));
   });
   use(goalie, 'goalie slot', false);
+  // Special-teams units (penalties round, Task 2), each optional: every man a dressed skater, the kind's size, nobody twice.
+  for (const kind of UNIT_KINDS) {
+    const units = (team.lines as Record<string, unknown>)[kind];
+    if (units === undefined) continue;
+    const problem = unitProblem(team, kind, units);
+    if (problem !== null) fail('bad-lines', `${team.abbr}: ${problem}`);
+  }
 }
 
 /**
