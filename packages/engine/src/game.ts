@@ -260,12 +260,23 @@ const z = (v: { x: number; y: number }): void => { v.x += 0; v.y += 0; };
  * Turns every -0 in the moving parts of the state into +0 (velocities pick up -0 from products like 0 * -0.4). JSON
  * drops the sign of zero, so this keeps a state that has been through JSON identical to the one that has not.
  */
-function noNegativeZero(state: GameState): void {
-  for (const s of state.skaters) { z(s.pos); z(s.vel); s.facing += 0; }
+function noNegativeZero(state: GameState, wasOn: boolean[]): void {
+  const sk = state.skaters, bodies = state.bodies;
+  for (let k = 0; k < sk.length; k++) {
+    // Speed (Task 1 of the penalties round): an off-ice man does not move. Only men on the ice now, or at the last pass
+    // (who left this tick), are turned: once off he is left as the pass he went off on left him (his wind only climbs
+    // on the bench, never to -0). `wasOn` starts all true, so the first pass of a game, new or restored, turns everyone.
+    const s = sk[k]!;
+    if (!s.onIce && !wasOn[k]) continue;
+    wasOn[k] = s.onIce;
+    z(s.pos); z(s.vel); s.facing += 0;
+    const b = bodies[k]!;
+    b.bal += 0; b.spin += 0; b.wind += 0; b.grip += 0; z(b.jolt);
+  }
   const p = state.puck;
   z(p.pos); z(p.vel); p.z += 0; p.vz += 0;
-  for (const g of [state.goalies.home, state.goalies.away]) { z(g.pos); z(g.vel); g.facing += 0; }
-  for (const b of state.bodies) { b.bal += 0; b.spin += 0; b.wind += 0; b.grip += 0; z(b.jolt); }
+  z(state.goalies.home.pos); z(state.goalies.home.vel); state.goalies.home.facing += 0;
+  z(state.goalies.away.pos); z(state.goalies.away.vel); state.goalies.away.facing += 0;
   for (const c of state.contacts) {
     z(c.n); z(c.point);
     c.closing += 0; c.impulse += 0; c.boards += 0; c.margin += 0; c.push += 0; c.pushA += 0; c.pushB += 0; c.u += 0; c.p += 0;
@@ -355,6 +366,8 @@ function run(setup: GameSetup, state: GameState, rng: Rng, events: GameEvent[], 
   // Movement is rebuilt only when the skater's legs change (see legs()).
   const bodies = state.skaters.map((sk) => ({ def: defs.get(sk.id)!, legs: legs(sk.energy), move: movementOf(defs.get(sk.id)!, legs(sk.energy)) }));
   const bodyById = new Map(state.skaters.map((sk, i) => [sk.id, bodies[i]!]));
+  /** noNegativeZero's record of who was on the ice at its last pass (all at first: the first pass turns everyone). */
+  const normWasOn: boolean[] = state.skaters.map(() => true);
   const move = (id: string): Movement => bodyById.get(id)!.move;
   /** On-ice skaters, refilled in place each tick, their Movements and their indexes in state.skaters (same order). */
   const onIceList: SkaterState[] = [];
@@ -849,7 +862,7 @@ function run(setup: GameSetup, state: GameState, rng: Rng, events: GameEvent[], 
     endCutContests(before, mark);
     // Engagements a whistle or the period's end cleared this step (a new list) end `whistle` (Task 10).
     if (state.engagements !== engaged && engaged.length > 0) whistleEngagements(state, engaged, events);
-    noNegativeZero(state);
+    noNegativeZero(state, normWasOn);
     state.rng = rng.getState();
   }
 
