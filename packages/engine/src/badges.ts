@@ -9,7 +9,7 @@ import type { Badge, PlayerDef, Position } from './types';
 export const BADGES: readonly Badge[] = [
   'Heavy Slapshot', 'One-Timer', 'Quick Release', 'Net-Front Finisher', 'Burner', 'Elusive', 'Tireless',
   "Playmaker's Vision", 'Stickhandler', 'Breakout Passer', 'Shot Blocker', 'Stick Checker', 'Big Hitter', 'Shutdown',
-  'Board Battler', 'Net-Front Presence', 'Faceoff Specialist', 'Rebound Control', 'Glove Hand',
+  'Board Battler', 'Net-Front Presence', 'Faceoff Specialist', 'Tip', 'Rebound Control', 'Glove Hand',
 ];
 
 /** The goalies' badges (only a goalie may have them). */
@@ -46,6 +46,8 @@ const RULES: readonly Rule[] = [
   { badge: 'Board Battler', needs: [attr('strength', 85), attr('compete', 85)] },
   { badge: 'Net-Front Presence', needs: [attr('strength', 88), attr('balance', 80)] },
   { badge: 'Faceoff Specialist', needs: [attr('faceoffs', 88)] },
+  // Attribute changes, Task 3: good hands in front of the net (hand-eye) and a man who goes there.
+  { badge: 'Tip', needs: [attr('handEye', 88), habit('netFront', 0.5)] },
   // (Task 12 close-out: 78, not the brief's 85: a generated goalie's attributes spread 6 points round his overall, so at
   // 85 one in 200 held one; at 78 about one goalie in five holds one.)
   { badge: 'Rebound Control', needs: [goalie('reboundControl', 78)], goalie: true },

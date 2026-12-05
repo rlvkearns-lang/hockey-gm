@@ -89,3 +89,14 @@ describe('tips (Task 8)', () => {
     for (const e of shots) if (e.type === 'shot') { expect(e.detail.tippedFrom).not.toBeNull(); expect(e.detail.screened).toBe(false); }
   }, 60_000);
 });
+
+describe('the Tip badge (attribute changes, Task 3)', () => {
+  it('Tip adds 0.08 to the tip chance; with Net-Front Finisher as well the chance is higher still and at most 0.97', () => {
+    const base = def({});
+    expect(tipChance(def({ badges: ['Tip'] })) - tipChance(base)).toBeCloseTo(0.08, 9);
+    const both = def({ badges: ['Net-Front Finisher', 'Tip'] });
+    expect(tipChance(both)).toBeGreaterThan(tipChance(def({ badges: ['Tip'] })));
+    expect(tipChance(both)).toBeGreaterThan(tipChance(def({ badges: ['Net-Front Finisher'] })));
+    expect(tipChance(def({ handEye: 100, iq: 100, badges: ['Net-Front Finisher', 'Tip'] }))).toBeLessThanOrEqual(0.97);
+  });
+});

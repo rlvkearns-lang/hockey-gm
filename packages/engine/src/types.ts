@@ -32,7 +32,7 @@ export type Style = ForwardStyle | DefenceStyle;
 export type Badge =
   | 'Heavy Slapshot' | 'One-Timer' | 'Quick Release' | 'Net-Front Finisher' | 'Burner' | 'Elusive' | 'Tireless'
   | "Playmaker's Vision" | 'Stickhandler' | 'Breakout Passer' | 'Shot Blocker' | 'Stick Checker' | 'Big Hitter' | 'Shutdown'
-  | 'Board Battler' | 'Net-Front Presence' | 'Faceoff Specialist' | 'Rebound Control' | 'Glove Hand';
+  | 'Board Battler' | 'Net-Front Presence' | 'Faceoff Specialist' | 'Tip' | 'Rebound Control' | 'Glove Hand';
 
 export type PlayerDef = {
   id: string;

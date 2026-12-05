@@ -1145,7 +1145,7 @@ function netFrontMate(state: GameState, s: SkaterState): SkaterState | null {
  * is the badge's measured lift in the chance a shot scores (TUNING.badges.value, set from executed shots): a One-Timer
  * man's one-timer, a Heavy Slapshot man's slapshot (from slapFrom m or more under slapPressure), a Quick Release man's
  * shot (Task 13b: quickReleaseCalm with nobody near him, the goalie's slower reaction, times 1 + quickRelease * pressure), a Net-Front Finisher's rebound shot, and a shot from the point with a Net-Front Finisher
- * screening in front (his tips).
+ * or a Tip man screening in front (his tips).
  */
 function shotBadgeFactor(state: GameState, s: SkaterState, me: PlayerDef, defs: Map<string, PlayerDef>, dNet: number, pressure: number, front: SkaterState | null): number {
   const BV = TUNING.badges.value, ST = TUNING.shot.types;
@@ -1158,7 +1158,13 @@ function shotBadgeFactor(state: GameState, s: SkaterState, me: PlayerDef, defs: 
     const ls = state.lastSave;
     if (ls !== null && ls.side !== s.side && (state.tick - ls.tick) * DT <= TUNING.rebound.windowSeconds && hasBadge(me, 'Net-Front Finisher')) k *= BV.finisherRebound;
   }
-  if (front !== null && dNet >= FAR_SHOT) { const fd = defs.get(front.id); if (fd !== undefined && hasBadge(fd, 'Net-Front Finisher')) k *= BV.finisherScreen; }
+  // finisherScreen is the Finisher's measured lift on a point shot he screens, where his only badge effect is his tip
+  // bonus (+finisherTip); a Tip man's tip bonus is the same size (tipBadge), so it is valued by the same factor (attribute
+  // changes, Task 3). A man with both gets both.
+  if (front !== null && dNet >= FAR_SHOT) {
+    const fd = defs.get(front.id);
+    if (fd !== undefined) { if (hasBadge(fd, 'Net-Front Finisher')) k *= BV.finisherScreen; if (hasBadge(fd, 'Tip')) k *= BV.finisherScreen; }
+  }
   return k;
 }
 

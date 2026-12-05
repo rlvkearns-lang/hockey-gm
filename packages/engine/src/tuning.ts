@@ -1229,6 +1229,8 @@ export const TUNING = deepFreeze({
     quickReleasePressure: 0.6, quickReleaseReaction: 0.9,
     /** Net-Front Finisher: tip chance plus tip; spread on a rebound shot times reboundSpread. */
     finisherTip: 0.08, finisherReboundSpread: 0.85,
+    /** Tip (attribute changes, Task 3): tip chance plus this (the Finisher's size; a man with both gets both, inside the clamp). */
+    tipBadge: 0.08,
     /** Burner: top speed times this. */
     burnerSpeed: 1.03,
     /** Elusive: carve times carve; the poke checker's carrier edge (TUNING.poke.carrierEdge) plus pokeEdge against him. */

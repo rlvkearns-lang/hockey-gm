@@ -19,8 +19,9 @@ import { pokeCheckContest } from '../src/contests/poke-check';
 import { planOf } from '../src/commit';
 import { SKATER_ATTRS } from '../src/attributes';
 import { TUNING } from '../src/tuning';
+import { SetupError, validateSetup } from '../src/validate';
 import type { Badge, GameState, PlayerDef, SavePose, ShotType } from '../src/types';
-import { at, def, defs, duel, duelStep, g, place, rate, runBattle, skater, slotState, st, stateWith } from './helpers';
+import { at, def, defs, duel, duelStep, g, place, rate, runBattle, skater, slotState, st, stateWith, validSetup } from './helpers';
 
 describe('badges are earned (Task 12)', () => {
   it('by being clearly good at one thing: each at its threshold, not a point under', () => {
@@ -53,7 +54,7 @@ describe('badges are earned (Task 12)', () => {
   });
   it('hasBadge reads the list (none when absent)', () => {
     expect(hasBadge(def({ badges: ['Burner'] }), 'Burner')).toBe(true); expect(hasBadge(def({}), 'Burner')).toBe(false);
-    expect(BADGES.length).toBe(19);
+    expect(BADGES.length).toBe(20);
   });
 });
 
@@ -110,6 +111,7 @@ const CASES: [Badge, (d: PlayerDef) => number, { atLeast: number; atMost: number
   ['One-Timer', (d) => 1 / shotSpreadFor(d, 'oneTimer'), { atLeast: 1.3, atMost: 1.7 }],
   ['Quick Release', (d) => 1 / shotSpreadFor(d, 'wrist', 1), { atLeast: 1.03, atMost: 1.3 }],
   ['Net-Front Finisher', (d) => tipChance(d), { atLeast: 1.2, atMost: 1.6 }],
+  ['Tip', (d) => tipChance(d), { atLeast: 1.2, atMost: 1.6 }],
   ['Burner', (d) => movementOf(d, 1).topSpeed, { atLeast: 1.02, atMost: 1.04 }],
   ['Elusive', (d) => movementOf(d, 1).carve, { atLeast: 1.05, atMost: 1.15 }],
   ['Tireless', (d) => 1 / fullDrainOf(d), { atLeast: 1.1, atMost: 1.25 }],
@@ -218,4 +220,48 @@ describe('the block habit (Task 12 close-out)', () => {
     expect(at(0.85) - at(0.2)).toBeCloseTo(0.13, 9);
     expect(at(1, 100)).toBeLessThanOrEqual(0.97); expect(at(0, 1)).toBeGreaterThanOrEqual(0.03);
   });
+});
+
+describe('the Tip badge (attribute changes, Task 3)', () => {
+  const nf = (netFront: number) => ({ ...def().tendencies, netFront });
+  it('Tip is earned at hand-eye 88 with the net-front habit at 0.5, not at 87 and not at habit 0.49', () => {
+    expect(earnedBadges(def({ handEye: 88, tendencies: nf(0.5) }))).toEqual(['Tip']);
+    expect(earnedBadges(def({ handEye: 87, tendencies: nf(0.5) }))).toEqual([]);
+    expect(earnedBadges(def({ handEye: 88, tendencies: nf(0.49) }))).toEqual([]);
+  });
+  it('the catalogue has 20 badges and a player still carries at most four', () => {
+    expect(BADGES.length).toBe(20); expect(BADGES).toContain('Tip');
+    const star = def({ position: 'C', handEye: 95, slapPower: 95, speed: 99, agility: 95, vision: 95, puckHandling: 97, faceoffs: 93, tendencies: nf(0.8) });
+    expect(earnedBadges(star).length).toBe(4);
+  });
+  it('a setup naming the badge Tip validates; an unknown badge still fails with bad-badge', () => {
+    const s = validSetup(); s.home.players.find((x) => x.position === 'C')!.badges = ['Tip'];
+    expect(() => validateSetup(s)).not.toThrow();
+    const b = validSetup(); b.home.players[0]!.badges = ['Tipper' as never];
+    let err: unknown = null;
+    try { validateSetup(b); } catch (e) { err = e; }
+    expect(err).toBeInstanceOf(SetupError); expect((err as SetupError).code).toBe('bad-badge');
+  });
+  it('valuation: where a net-front man\'s tip is valued, the Tip badge raises it by the same rule as the Finisher\'s tip bonus', () => {
+    // A point shot with home LW (job netFront) in front: shotBadgeFactor values the screener's tips with
+    // TUNING.badges.value.finisherScreen (measured as the Finisher's lift on such a shot, his tips the only badge effect in
+    // it); the Tip badge's tip bonus is the same +0.08, so it is valued by the same factor.
+    const st = (() => {
+      const s = stateWith({ carrier: 'home', puckX: 13, puckY: 6, carrierSlot: 'LD' });
+      const put = (side: 'home' | 'away', slot: 'LW' | 'RW' | 'C' | 'LD' | 'RD', x: number, y: number): void => { const k = skater(s, side, slot); k.pos = { x, y }; k.target = { x, y }; };
+      put('home', 'LW', 24.6, 0.6); put('home', 'RW', 23, -7); put('home', 'C', 20, 6); put('home', 'RD', 12, -7);
+      put('away', 'LD', 25, -1.5); put('away', 'RD', 23, 5); put('away', 'C', 21, -2); put('away', 'LW', 16, 8); put('away', 'RW', 16, -8);
+      planOf(s, 'home-LW').job = 'netFront';
+      return s;
+    })();
+    const shotValue = (front: Badge[]): number => {
+      const me = { ...def({}), id: st.carrierId!, position: 'LD' as const }; const ds = new Map(defs); ds.set(me.id, me);
+      ds.set('home-LW', { ...ds.get('home-LW')!, badges: front });
+      return listOptions(st, me, ds, []).find((o) => o.kind === 'shoot')!.value;
+    };
+    const none = shotValue([]), tip = shotValue(['Tip']), fin = shotValue(['Net-Front Finisher']), both = shotValue(['Net-Front Finisher', 'Tip']);
+    expect(tip).toBeGreaterThan(none);
+    expect(tip).toBeCloseTo(fin, 9);
+    expect(both).toBeGreaterThan(tip);
+  }, 120_000);
 });
