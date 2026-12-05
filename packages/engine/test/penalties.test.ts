@@ -15,20 +15,24 @@ vi.mock('../src/tuning', async (importOriginal) => {
 import { TUNING } from '../src/tuning';
 import { createGame } from '../src/game';
 import { BEHIND_SQUARE, reachedFromBehind } from '../src/contests/poke-check';
+import { recordTouch } from '../src/actions';
 import { callFor, foulChance, tryFoul } from '../src/penalties';
 import { callFoul, puckOutOfPlay } from '../src/referee';
 import { createRng } from '../src/rng';
 import { FACEOFF_DOTS } from '../src/rink';
-import { inBox, sendToBox, situationOf } from '../src/strength';
+import { inBox, pullGoalie, sendToBox, situationOf } from '../src/strength';
+import { scoreFacedShot } from '../src/goalie';
+import { hardClearOutlook, listOptions } from '../src/options';
 import type { GameEvent, GameState, PenaltyCall, Side } from '../src/types';
 import { goldenRun, GOLDEN_SEEDS, type Golden } from './golden';
-import { def, defs, gameSetup, icingAfter, letGo, live, place, shotFrom, skater } from './helpers';
+import { def, defs, gameSetup, icingAfter, letGo, live, place, skater, stateWith } from './helpers';
 
 const PEN = TUNING.penalties as { strictness: number };
 const STRICT = TUNING.penalties.strictness;
 afterEach(() => { PEN.strictness = STRICT; });
 
 const ctx0 = { energy: 1, beaten: 0, ownNetThreat: 0 };
+const box2 = (st: GameState, side: Side, slot: string): void => sendToBox(st, side, skater(st, side, slot).id, 'tripping', 2);
 
 describe('foulChance', () => {
   it('falls as discipline rises, for every source', () => {
@@ -109,6 +113,39 @@ describe('a poke check that misses', () => {
     st.phase = 'stopped';
     for (let i = 0; i < 50; i++) expect(tryFoul(st, defs, rng, 'pokeBeaten', ci, ki, 1)).toBe(false);
     expect(rng.next()).toBe(ref.next());
+  });
+
+  it('tryFoul draws nothing and records nothing: a second foul in the tick, on a teammate, or by or on a man off the ice', () => {
+    const st = live({ carrier: 'home:RW', carrierX: 0 });
+    const idx = (side: Side, slot: string): number => st.skaters.indexOf(skater(st, side, slot));
+    const ci = idx('away', 'C'), ki = idx('home', 'RW');
+    const rng = createRng(3), ref = createRng(3);
+    const untouched = (): void => { expect(rng.next()).toBe(ref.next()); };
+    // A foul already seen this tick: no second one (one call per tick, the first stands).
+    const first = { side: 'away' as Side, offender: 'x', victim: null, call: 'hooking' as PenaltyCall, minutes: 2 as const, source: 'pin' as const, pos: { x: 0, y: 0 } };
+    st.foul = first;
+    for (let i = 0; i < 50; i++) expect(tryFoul(st, defs, rng, 'pokeBeaten', ci, ki, 1)).toBe(false);
+    expect(st.foul).toBe(first);
+    untouched();
+    st.foul = null;
+    // On a teammate.
+    for (let i = 0; i < 50; i++) expect(tryFoul(st, defs, rng, 'pokeBeaten', idx('home', 'C'), ki, 1)).toBe(false);
+    expect(st.foul).toBeNull();
+    untouched();
+    // By a man off the ice, and on a man off the ice.
+    st.skaters[ci]!.onIce = false;
+    for (let i = 0; i < 50; i++) expect(tryFoul(st, defs, rng, 'pokeBeaten', ci, ki, 1)).toBe(false);
+    st.skaters[ci]!.onIce = true;
+    st.skaters[ki]!.onIce = false;
+    for (let i = 0; i < 50; i++) expect(tryFoul(st, defs, rng, 'pokeBeaten', ci, ki, 1)).toBe(false);
+    expect(st.foul).toBeNull();
+    untouched();
+    // The same pair on the ice, nothing seen yet: it draws (and over 50 tries, fouls).
+    st.skaters[ki]!.onIce = true;
+    let fouled = false;
+    for (let i = 0; i < 50 && !fouled; i++) { fouled = tryFoul(st, defs, rng, 'pokeBeaten', ci, ki, 1); }
+    expect(fouled).toBe(true);
+    expect(st.foul?.offender).toBe(st.skaters[ci]!.id);
   });
 });
 
@@ -205,13 +242,129 @@ describe('a foul in play', () => {
   }, 60_000);
 });
 
+describe('the box on a goal (goalie.ts scoreGoal)', () => {
+  /** `side` scores now: a shot past the goalie (or into the empty net) put in as the engine does (scoreFacedShot). */
+  const goalBy = (st: GameState, side: Side): GameEvent[] => {
+    const out: GameEvent[] = [];
+    st.shotInFlight = {
+      shooterId: skater(st, side, 'C').id, side, from: { x: 0, y: 0 }, fromDist: 7, tick: st.tick, blockTried: [], shotType: 'wrist',
+      tippedBy: null, tipTried: [], rebound: false, screened: false, faced: true, cross: { side: 0, height: 0 },
+    };
+    scoreFacedShot(st, out);
+    expect(out.some((e) => e.type === 'goal')).toBe(true);
+    return out;
+  };
+  const ends = (out: GameEvent[]): GameEvent[] => out.filter((e) => e.type === 'penaltyEnd');
+  const fresh = (): GameState => live({ carrier: 'home:C', carrierX: 0 });
+  const box = (st: GameState, side: Side, slot: string): string => { const id = skater(st, side, slot).id; sendToBox(st, side, id, 'tripping', 2); return id; };
+
+  it('a goal against the short-handed side lets his man out (penaltyEnd goal)', () => {
+    const st = fresh();
+    const man = box(st, 'home', 'LW');
+    const e = ends(goalBy(st, 'away'));
+    expect(e.length).toBe(1);
+    expect(e[0]!.detail).toEqual({ skaterId: man, reason: 'goal' });
+    expect(inBox(st, man)).toBe(false);
+  });
+
+  it('no release on a short-handed goal: the side a man short scores, its man stays in', () => {
+    const st = fresh();
+    const man = box(st, 'home', 'LW');
+    expect(ends(goalBy(st, 'home'))).toEqual([]);
+    expect(inBox(st, man)).toBe(true);
+  });
+
+  it('no release at 4-on-4', () => {
+    const st = fresh();
+    const h = box(st, 'home', 'LW'), a = box(st, 'away', 'RW');
+    expect(ends(goalBy(st, 'away'))).toEqual([]);
+    expect(inBox(st, h) && inBox(st, a)).toBe(true);
+  });
+
+  it('no release on an empty-net goal against a side short only because its goalie is out', () => {
+    // Home's goalie pulled, nobody in its box: the empty-net goal against it lets nobody out.
+    let st = fresh();
+    pullGoalie(st, 'home');
+    expect(st.goalies.home.inNet).toBe(false);
+    const out = goalBy(st, 'away');
+    expect((out.find((e) => e.type === 'goal') as Extract<GameEvent, { type: 'goal' }>).detail.emptyNet).toBe(true);
+    expect(ends(out)).toEqual([]);
+    // Away a man short, home's goalie pulled for the extra man (6 on 4): away scores into the empty net short-handed;
+    // its man stays in.
+    st = fresh();
+    const a = box(st, 'away', 'RW');
+    pullGoalie(st, 'home');
+    expect(ends(goalBy(st, 'away'))).toEqual([]);
+    expect(inBox(st, a)).toBe(true);
+    // Home a man short by the box and its goalie pulled too (5 skaters on each side): it is short-handed by the box, so the
+    // empty-net goal against it lets its man out.
+    st = fresh();
+    const h = box(st, 'home', 'LW');
+    pullGoalie(st, 'home');
+    expect(ends(goalBy(st, 'away')).map((e) => e.detail)).toEqual([{ skaterId: h, reason: 'goal' }]);
+  });
+});
+
 describe('short-handed and over the glass', () => {
+  it('the hard clear is valued with no icing loss short-handed (the same clear at even strength risks one)', () => {
+    PEN.strictness = 0; // no delay-of-game cost in either: only the icing term differs
+    // Home LD pinned deep in his own corner with nobody open (hard-clear.test pinned(), a metre nearer the boards, so it
+    // goes off the glass to the far end and may be iced).
+    const st = stateWith({ carrier: 'home', puckX: -24, puckY: 10, carrierSlot: 'LD' });
+    place(st, 'home:LD', -24, 10.6);
+    place(st, 'away:C', -23.2, 11.6);
+    place(st, 'home:RD', -24, -6); place(st, 'away:LW', -23, -5.6);
+    place(st, 'home:C', -18, 2); place(st, 'away:RW', -17.2, 1.6);
+    place(st, 'home:LW', -12, 11); place(st, 'away:LD', -11, 10.6);
+    place(st, 'home:RW', -12, -10); place(st, 'away:RD', -11, -9.6);
+    for (const k of st.skaters) if (k.side === 'home') k.energy = 0.85;
+    const c = st.skaters.find((k) => k.id === st.carrierId)!;
+    c.facing = 0;
+    st.touches = { side: c.side, ids: [c.id], ticks: [st.tick - 60] };
+    const me = defs.get(c.id)!;
+    const value = (): number => listOptions(st, me, defs, []).find((o) => o.kind === 'hardClear')!.value;
+    const ice = hardClearOutlook(st, c, me, defs).ice;
+    const even = value();
+    expect(ice).toBeGreaterThan(0.1);
+    // Home's right defenceman, deep in his own end and no part of the race to the far end, goes to the box.
+    box2(st, 'home', 'RD');
+    expect(situationOf(st, 'home')).toBe('shortHanded');
+    expect(hardClearOutlook(st, c, me, defs).ice).toBe(ice);
+    const short = value();
+    console.log(`hard clear value: even ${even.toFixed(4)}, short-handed ${short.toFixed(4)} (icing chance ${ice.toFixed(3)})`);
+    expect(short).toBeGreaterThan(even);
+  });
+
+  /** Home's left defenceman clears it from x down the ice wide of the net (as shotFrom), with `before` done first. */
+  const clearFrom = (x: number, before: (st: GameState) => void): GameState => {
+    const st = live({ carrier: 'home:LD', carrierX: x });
+    before(st);
+    const p = st.puck.pos, tx = 27.13, ty = 6, l = Math.hypot(tx - p.x, ty - p.y);
+    letGo(st, st.carrierId!, ((tx - p.x) / l) * 25, ((ty - p.y) / l) * 25, 0);
+    return st;
+  };
+  const boxLW = (st: GameState): void => sendToBox(st, 'home', skater(st, 'home', 'LW').id, 'hooking', 2);
+
   it('a short-handed clear down the ice gives no icing event (the same clear at even strength does)', () => {
-    expect(icingAfter(shotFrom(-5))?.type).toBe('icing');
-    const st = shotFrom(-5);
-    sendToBox(st, 'home', skater(st, 'home', 'LW').id, 'hooking', 2);
+    expect(icingAfter(clearFrom(-5, () => {}))?.type).toBe('icing');
+    const st = clearFrom(-5, boxLW);
     expect(situationOf(st, 'home')).toBe('shortHanded');
     expect(icingAfter(st)).toBeNull();
+  });
+
+  it('icing is judged by the strength at the clear: a minor that ends while the clear is in flight gives no icing', () => {
+    const st = clearFrom(-5, boxLW);
+    expect(st.icingWatch?.shortHanded).toBe(true);
+    st.box.home.length = 0; // his minor is over before the puck reaches the far goal line
+    expect(situationOf(st, 'home')).toBe('even');
+    expect(icingAfter(st)).toBeNull();
+  });
+
+  it('a clear made at even strength is icing even if the side is short-handed when it crosses the line', () => {
+    const st = clearFrom(-5, () => {});
+    expect(st.icingWatch?.shortHanded).toBe(false);
+    boxLW(st);
+    expect(icingAfter(st)?.type).toBe('icing');
   });
 
   const overTheGlass = (x: number): GameState => {
@@ -234,6 +387,35 @@ describe('short-handed and over the glass', () => {
     expect(inBox(st, e.detail.offender)).toBe(true);
     expect(st.phase).toBe('stopped');
     expect(st.faceoffSpot.x).toBeLessThan(0);
+  });
+
+  it('no delay of game for a puck blocked or deflected on its way out: only one untouched from his own stick', () => {
+    // An away shot from home's end, blocked at a home defenceman's stick as it leaves the blade (actions.ts: the puck
+    // stays where it was let go, so where it was last played is in home's zone and home touched it last).
+    let st = live({ carrier: 'away:C', carrierX: -20 });
+    letGo(st, st.carrierId!, -10, 25, 10);
+    const ld = skater(st, 'home', 'LD');
+    st.lastTouch = { id: ld.id, side: 'home' };
+    recordTouch(st, ld.id, 'home');
+    puckOutOfPlay(st, 'glass');
+    expect(st.foul).toBeNull();
+    // Home's clear from its own end, deflected over the glass off a teammate's stick in that end.
+    st = overTheGlass(-20);
+    const lw = skater(st, 'home', 'LW');
+    st.tick += 2;
+    st.puck.pos = { x: -18, y: 8 };
+    st.lastTouch = { id: lw.id, side: 'home' };
+    recordTouch(st, lw.id, 'home');
+    puckOutOfPlay(st, 'glass');
+    expect(st.foul).toBeNull();
+    // A body block of a home clear by a home man (it came off him): not from his stick either.
+    st = overTheGlass(-20);
+    st.tick += 1;
+    const rd = skater(st, 'home', 'RD');
+    st.lastTouch = { id: rd.id, side: 'home' };
+    recordTouch(st, rd.id, 'home');
+    puckOutOfPlay(st, 'glass');
+    expect(st.foul).toBeNull();
   });
 
   it('no delay of game from the neutral zone, into the netting, or at strictness 0', () => {

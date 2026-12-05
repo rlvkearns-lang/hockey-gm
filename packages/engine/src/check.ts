@@ -34,8 +34,10 @@ export function hitAttemptChance(d: PlayerDef): number {
 
 /**
  * Penalties round, Task 4: the factor on the hit decision for the foul it risks (penalties.ts drawScale): the source and
- * its weight as the hit would be read if it landed now (contact.ts hitFoulSource: `t` hittable now, so never late;
- * near the boards facing them, else high; his distance to the boards for the contact's), its foulChance for `h`, times the cost of a penalty and the weight of the moment.
+ * its weight as the hit would be read if it landed now (contact.ts hitFoulSource with his distance to the boards for the
+ * contact's: late on a man who let the puck go more than LATE_FROM of the release window ago, as the hit on him would be
+ * read; else near the boards facing them; else high), its foulChance for `h`, times the cost of a penalty and the weight
+ * of the moment.
  */
 function hitFoulScale(state: GameState, defs: Map<string, PlayerDef>, d: PlayerDef, h: SkaterState, t: SkaterState): number {
   const f = hitFoulSource(state, defs, h, t, distToBoards(t.pos));

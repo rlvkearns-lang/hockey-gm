@@ -366,6 +366,7 @@ function fillMissing(state: GameState): void {
   s.strip ??= null;
   // (Penalties round, Task 4: a foul seen and not yet called.)
   s.foul ??= null;
+  if (state.icingWatch !== null) state.icingWatch.shortHanded ??= false;
   // (Penalties round, Task 2: the box, and the bench's deployment.)
   s.box ??= { home: [], away: [] };
   for (const side of SIDES) {

@@ -588,8 +588,11 @@ export type GameState = {
    * (waved off). `y` is where the puck went in, for the faceoff dot.
    */
   delayedOffside: { side: Side; y: number } | null;
-  /** A puck released by `side` from its own half at y = fromY, untouched since: icing if it crosses the far goal line. */
-  icingWatch: { side: Side; fromY: number } | null;
+  /**
+   * A puck released by `side` from its own half at y = fromY, untouched since: icing if it crosses the far goal line,
+   * unless `side` was short-handed when it let the puck go (Task 4: judged at the clear, not at the line).
+   */
+  icingWatch: { side: Side; fromY: number; shortHanded: boolean } | null;
   /**
    * A hard clear (Task 13b) by `side` (fromId) still on its way, untouched: each opponent whose stick or glove it passes
    * within reach gets one try to knock it down (`tried`). Cleared at any touch and at a whistle.

@@ -26,6 +26,7 @@ import { resolveOnNet } from '../src/goalie';
 import { tryBlock } from '../src/shots';
 import { initialBody, movementOf, stepSkater } from '../src/skating';
 import { refereeTick } from '../src/referee';
+import { situationOf } from '../src/strength';
 import { TUNING } from '../src/tuning';
 import type { Drive, Movement } from '../src/skating';
 import { availableParallelism } from 'node:os';
@@ -41,7 +42,8 @@ export function letGo(state: GameState, fromId: string, vx: number, vy: number, 
   const from = state.skaters.find((s) => s.id === fromId)!;
   const p = state.puck;
   recordTouch(state, from.id, from.side);
-  state.icingWatch = p.pos.x * state.attackDir[from.side] < 0 ? { side: from.side, fromY: p.pos.y } : null;
+  state.icingWatch = p.pos.x * state.attackDir[from.side] < 0
+    ? { side: from.side, fromY: p.pos.y, shortHanded: situationOf(state, from.side) === 'shortHanded' } : null;
   p.vel = { x: vx, y: vy }; p.z = 0; p.vz = vz;
   state.carrierId = null;
   state.lastTouch = { id: from.id, side: from.side };

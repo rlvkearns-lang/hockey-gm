@@ -14,6 +14,7 @@ import { hypot2 as hypot2_, segDistXY as segDistXY_, type Vec2 } from './vec';
 import { datan2 as datan2_, dcos as dcos_, dsin as dsin_ } from './dmath';
 import { clamp as clamp_, goalieOf, GRAVITY as GRAVITY_, other, skaterById as skaterById_ } from './util';
 import { loadOf } from './engage-state';
+import { situationOf } from './strength';
 import { hasBadge } from './badges';
 import { accuracyFor as accuracyFor_, handEyeFactor, powerFor as powerFor_ } from './attributes';
 // Local bindings of the imports used in hot paths (a call through an imported binding costs more under the test runner).
@@ -118,7 +119,8 @@ function release(
   const p = state.puck;
   if (out) out.push(gameEvent(state, { type: 'release', side: from.side, playerId: from.id, otherId: toId, pos: p.pos, detail: { kind, toId, vel: { x: vx, y: vy, z: vz }, shotType } }));
   recordTouch(state, from.id, from.side); // his touch lasts until he lets it go
-  state.icingWatch = p.pos.x * state.attackDir[from.side] < 0 ? { side: from.side, fromY: p.pos.y } : null;
+  state.icingWatch = p.pos.x * state.attackDir[from.side] < 0
+    ? { side: from.side, fromY: p.pos.y, shortHanded: situationOf(state, from.side) === 'shortHanded' } : null;
   state.hardClear = null;
   p.vel.x = vx;
   p.vel.y = vy;

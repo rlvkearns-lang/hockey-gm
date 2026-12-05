@@ -3,7 +3,7 @@ import { stopPlay as stopPlay_ } from './faceoff';
 import { FACEOFF_DOTS as FACEOFF_DOTS_, RINK as RINK_ } from './rink';
 import { bodyRadius as bodyRadius_, movementOf as movementOf_ } from './skating';
 import type { GameEvent, GameEventOf, GameState, PlayerDef, Side, SkaterState } from './types';
-import { sendToBox, situationOf } from './strength';
+import { sendToBox } from './strength';
 import type { Vec2 } from './vec';
 import { findSkater as findSkater_, PUCK_RADIUS as PUCK_RADIUS_, SIDES as SIDES_ } from './util';
 import { TUNING } from './tuning';
@@ -85,8 +85,9 @@ export function refereeTick(state: GameState, prevPuckX: number, defs?: Map<stri
     const watch = state.icingWatch;
     if (watch !== null && watch.side === side && prev <= GOAL + PUCK_RADIUS && now > GOAL + PUCK_RADIUS) {
       state.icingWatch = null;
-      // A short-handed team may ice the puck (penalties round, Task 4): no race starts for it.
-      if (situationOf(state, side) === 'shortHanded') continue;
+      // A short-handed team may ice the puck (penalties round, Task 4): no race starts for it. Its strength is the one
+      // at the clear (icingWatch), so a minor that ends while the puck is on its way changes nothing.
+      if (watch.shortHanded) continue;
       const call = hybridIcing(state, side, dir, watch.fromY, defs);
       if (call) return call;
     }
@@ -196,7 +197,8 @@ export function puckOutOfPlay(state: GameState, where: 'glass' | 'netting' | 'be
   if (t !== null && zoneEnd !== 0 && zoneEnd === state.attackDir[t.side]) spot = dotNear(FACEOFF_DOTS.neutral, zoneEnd, at.y);
   else if (zoneEnd !== 0) spot = dotNear(FACEOFF_DOTS.end, zoneEnd, at.y);
   else spot = nearestDot(FACEOFF_DOTS.neutral, at);
-  if (where === 'glass' && TUNING.penalties.strictness > 0 && t !== null && state.foul === null && zoneEnd !== 0 && zoneEnd === -state.attackDir[t.side]) {
+  if (where === 'glass' && TUNING.penalties.strictness > 0 && t !== null && state.foul === null && zoneEnd !== 0 && zoneEnd === -state.attackDir[t.side]
+    && untouchedSinceRelease(state, t.id)) {
     const s = findSkater(state, t.id);
     if (s && s.onIce) {
       state.foul = { side: t.side, offender: t.id, victim: null, call: 'delayOfGame', minutes: 2, source: 'delayOfGame', pos: { x: at.x, y: at.y } };
@@ -207,6 +209,18 @@ export function puckOutOfPlay(state: GameState, where: 'glass' | 'netting' | 'be
   });
   stopPlay(state, spot);
   return e;
+}
+
+/**
+ * Whether the puck left `id`'s own stick (a release: actions.ts release) and nobody has touched it since: his release
+ * is the last one and his touch at it is the last in the chain. A puck blocked (at the stick or off the body),
+ * deflected or tipped records a touch by that man after the release, so it is never a delay of game (Task 4 fix 1).
+ */
+function untouchedSinceRelease(state: GameState, id: string): boolean {
+  const r = state.lastRelease, k = state.touches;
+  if (r === null || r.id !== id) return false;
+  const n = k.ids.length;
+  return n > 0 && k.ids[n - 1] === id && k.ticks[n - 1] === r.tick;
 }
 
 /**

@@ -1323,7 +1323,9 @@ export const TUNING = deepFreeze({
    * that risks one is valued with foulChance * cost * the weight of the moment (1, or `lateClose` in a close third period:
    * team-play.ts scoreMargin, as sitBack reads it). Hand-set for a working start (Task 4: 2 to 4 power plays a team a
    * game); Task 10 fits them. `glassOut`: the share of hard clears off the glass (and of flipped ones) fired from his own
-   * zone that leave the rink over the glass (a delay of game: always called), measured (Task 4 report).
+   * zone that leave the rink over the glass (a delay of game: always called). Hand-set, not measured: the 100-game run of
+   * Task 4 measured about 0.028 off the glass (0.04 of 1.44 a game) and 0.0011 flipped (0.01 of 8.89), before fix round 1
+   * stopped calling a clear blocked or deflected on its way out; Task 10 fits them. Read only above strictness 0.
    */
   penalties: {
     strictness: 1,
