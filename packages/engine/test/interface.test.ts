@@ -3,7 +3,7 @@ import * as engine from '../src/index';
 import { createGame } from '../src/game';
 import { TUNING } from '../src/tuning';
 import { RINK } from '../src/rink';
-import type { ContestKind, ContestStages, GameEvent, GameResult, GameState } from '../src/types';
+import type { Contact, ContestKind, ContestStages, GameEvent, GameResult, GameState } from '../src/types';
 import { gameSetup, stateWith } from './helpers';
 import { stopPlay } from '../src/faceoff';
 
@@ -89,10 +89,28 @@ describe('the interface a viewer builds on', () => {
   }, GAME_TIMEOUT);
 
   describe('a whole game (seed 3)', () => {
-    const seen = { contests: 0, kinds: new Set<string>(), bad: [] as string[] };
+    const seen = { contests: 0, kinds: new Set<string>(), bad: [] as string[], contacts: [] as Contact[], touching: 0, bodyBad: [] as string[], staggered: 0, bodiesSeen: 0 };
     let r: GameResult | null = null;
     const result = (): GameResult => {
       r ??= play(3, (s) => {
+        // Contact and flow, Task 14: what a viewer reads from the new state, sampled as it goes.
+        if (s.staggered.length > 0) seen.staggered++;
+        if (s.tick % 30 === 0) {
+          for (const c of s.contacts) {
+            if (c.lastTick === s.tick) { seen.touching++; seen.contacts.push(JSON.parse(JSON.stringify(c)) as Contact); }
+          }
+        }
+        s.skaters.forEach((k, i) => {
+          if (!k.onIce) return;
+          const b = s.bodies[i]!;
+          seen.bodiesSeen++;
+          const bad = (m: string): void => { if (seen.bodyBad.length < 5) seen.bodyBad.push(`${m} at tick ${s.tick} (${k.id}: bal ${b.bal}, wind ${b.wind}, grip ${b.grip}, spin ${b.spin}, downT ${k.downT}, legs ${b.legs})`); };
+          if (!(b.bal >= -1 && b.bal <= 1)) bad('bal out of -1..1');
+          if (!(b.wind >= 0 && b.wind <= 1)) bad('wind out of 0..1');
+          if (!(b.grip >= 0 && b.grip <= 1)) bad('grip out of 0..1');
+          if (!(Math.abs(b.spin) <= TUNING.body.spinMax + 1e-9)) bad('spin beyond spinMax');
+          if ((k.downT > 0) !== (b.legs === 'down')) bad('downT and legs disagree');
+        });
         for (const c of s.contests) {
           seen.contests++;
           seen.kinds.add(`${c.kind}:${c.stage}`);
@@ -120,6 +138,38 @@ describe('the interface a viewer builds on', () => {
         expect(c.check).toBe(true); expect(c.checker).toBe(e.playerId); expect([c.a, c.b].sort()).toEqual([e.playerId, e.otherId].sort());
         expect(c.impulse).toBeGreaterThanOrEqual(TUNING.check.hitImpulse); expect(e.pos).toEqual(c.point);
       }
+    }, GAME_TIMEOUT);
+    // Contact and flow, Task 14.
+    it('contacts are plain data a viewer can draw from: every touching contact names two on-ice skaters, a unit line, a point between them and finite amounts', () => {
+      result();
+      expect(seen.touching).toBeGreaterThan(50);
+      const ids = new Set(createGame(gameSetup(3)).state.skaters.map((k) => k.id));
+      for (const c of seen.contacts) {
+        expect(ids.has(c.a) && ids.has(c.b) && c.a !== c.b).toBe(true);
+        expect(Math.abs(Math.hypot(c.n.x, c.n.y) - 1)).toBeLessThan(1e-9);
+        expect(Number.isFinite(c.point.x) && Number.isFinite(c.point.y)).toBe(true);
+        for (const v of [c.closing, c.impulse, c.boards, c.margin, c.push, c.pushA, c.pushB, ...Object.values(c.amountsA), ...Object.values(c.amountsB)]) expect(Number.isFinite(v)).toBe(true);
+        expect(JSON.stringify(c)).not.toMatch(/null,null|NaN/);
+        expect(JSON.parse(JSON.stringify(c))).toEqual(c);
+      }
+    }, GAME_TIMEOUT);
+    it('every hit carries the old fields and its contact; no contest of kind hit, no engagement of kind ride or lean, no battle with openIce', () => {
+      const events = result().events;
+      const hits = events.filter((e): e is GameEvent & { type: 'hit' } => e.type === 'hit');
+      expect(hits.length).toBeGreaterThan(10);
+      for (const e of hits) { expect(e.detail.contestId).toBe(-1); expect(e.detail.contact).toBeDefined(); expect(e.detail.result === 'landed').toBe(e.detail.degree !== null); }
+      expect(events.some((e) => e.type === 'contestStart' && e.detail.kind === 'hit')).toBe(false);
+      expect(events.some((e) => e.type === 'engagement' && (e.detail.kind === 'ride' || e.detail.kind === 'lean'))).toBe(false);
+      expect(events.some((e) => e.type === 'battle' && e.detail.openIce === true)).toBe(false);
+    }, GAME_TIMEOUT);
+    it('bodies stay in range all game: balance -1 to 1, wind 0 to 1, grip 0 to 1, spin within 8 rad/s, and downT is above 0 exactly when legs is down', () => {
+      result();
+      expect(seen.bodiesSeen).toBeGreaterThan(100_000);
+      expect(seen.bodyBad).toEqual([]);
+    }, GAME_TIMEOUT);
+    it('state.staggered is always empty', () => {
+      result();
+      expect(seen.staggered).toBe(0);
     }, GAME_TIMEOUT);
     it('every event has a structured detail and a position on (or just off) the ice', () => {
       const bad = result().events.filter((e) => typeof e.detail !== 'object' || e.detail === null

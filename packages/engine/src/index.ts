@@ -8,6 +8,12 @@
  *   suit them), resolveTactics (a team's tactics with their defaults filled in), PLAYER_TYPES.
  * - Players (Task 12): STYLES (each style's habits and bias), styleOf (a skater's primary and secondary style and his
  *   label, worked out unless set by hand), styleLabel, BADGES (the badges a player may have).
+ * - Contact and flow (Task 14): `state.bodies` (balance, spin, wind, jolt, grip and legs of each skater, same index as
+ *   `state.skaters`), `state.contacts` (pairs touching: a unit line, a point, amounts per man), `state.checks` (a man finishing
+ *   a check), `GoalieState.poseSince`; events `contact` (new), `hit` (with its `contact`, `contestId` -1), turnovers and
+ *   takeaways with how `contact`, `outOfPlay` where `netting` for a puck at rest on a net's top. Gone: hit contests, `ride`
+ *   and `lean` engagements, open-ice battles, the poke's `beaten` stage, `state.staggered` (always empty). See
+ *   docs/superpowers/specs/contact-and-flow-changes-for-viewer.md.
  * - Data: the types (GameSetup in; GameState, GameEvent and GameResult out), rink geometry, the clock constants.
  */
 export { createGame, restoreGame, simulateGame, type Game } from './game';
