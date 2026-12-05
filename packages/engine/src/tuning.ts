@@ -488,9 +488,11 @@ export const TUNING = deepFreeze({
      * log-likelihood unit of no term at all (n 903): fitted to nothing, gone.
      */
     carry: { base: 0.95, laneFrom: 2.5, laneCost: 0.5 },
-    // Contact and flow, Task 13: hold.pressure refitted by scripts/fit-valuation.ts after the re-tune (332ebab, seeds
-    // 1-32): 0.055 (log-likelihood -1174.5 against -1200.6 at 0.1; n 4,802).
-    hold: { base: 0.97, pressure: 0.055, keep: 0.8 },
+    // Contact and flow, Task 13: hold.pressure refitted by scripts/fit-valuation.ts. Readings: after the re-tune (332ebab,
+    // seeds 1-32) 0.055 (log-likelihood -1174.5 against -1200.6 at 0.1; n 4,802), set at 1aa9b71; at 23c7c2e's play seeds
+    // 1-32 read 0.090 and seeds 1-128 0.115 (n 19,649); at 96fde7f's play seeds 1-128 (the slow check's sample) 0.120
+    // (log-likelihood -6823.3 against -7077.7 at 0.055; n 18,496). Task 13 review (Important 2): set to the seeds 1-128 fit.
+    hold: { base: 0.97, pressure: 0.12, keep: 0.8 },
     wrap: { base: 0.9, laneFrom: 1.5, laneCost: 0.3, goal: 0.55, open: 1.2 },
     protect: { base: 0.97, loss: 0.275, lossOut: 0.4, lossPerPoint: 0.0025, idle: 0.01 },
     /**
