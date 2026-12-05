@@ -99,7 +99,9 @@ const gameSeconds = (state: GameState): number => (state.period - 1) * PERIOD_SE
 
 /** Full-effort drain (per second) and fresh top speed of each skater, parallel to the `state.skaters` array they were built for. */
 type Info = { fullDrain: number; topSpeed: number };
-const infoCache = new WeakMap<SkaterState[], Info[]>();
+let infoCache = new WeakMap<SkaterState[], Info[]>();
+/** Forgets every skater list's bench info (clearPlayerCaches, index.ts). */
+export function clearBenchInfo(): void { infoCache = new WeakMap(); }
 function infoFor(setup: GameSetup, skaters: SkaterState[]): Info[] {
   let a = infoCache.get(skaters);
   if (!a) {

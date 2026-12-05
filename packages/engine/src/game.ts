@@ -1,3 +1,4 @@
+import { clearPlayerCaches } from './caches';
 import { blockPickup as blockPickup_, recordTouch as recordTouch_, tryIntercept as tryIntercept_, tryKnockDown as tryKnockDown_ } from './actions';
 import { bladePos as bladePos_ } from './blade';
 import { comesFromBehind as comesFromBehind_, receiveChance as receiveChance_, receiverContest as receiverContest_ } from './passing';
@@ -289,6 +290,8 @@ export function createGame(setup: GameSetup): Game {
 /** createGame with engine-internal options (test/play.test.ts: the result does not depend on the look interval). */
 export function createGameWith(setup: GameSetup, opts: GameOptions): Game {
   validateSetup(setup);
+  // A new game starts from fresh derived caches (a def changed in place since the last game is read anew; caches.ts).
+  clearPlayerCaches();
   const rng = createRng(setup.seed);
   const state = initialState(setup);
   // How each side comes out on the night: a team's jump and its goalie's form (no game is decided by ratings alone).
@@ -308,6 +311,7 @@ export function createGameWith(setup: GameSetup, opts: GameOptions): Game {
  */
 export function restoreGame(setup: GameSetup, state: GameState, eventsSoFar: readonly GameEvent[]): Game {
   validateSetup(setup);
+  clearPlayerCaches();
   const own = JSON.parse(JSON.stringify(state)) as GameState;
   checkStateFits(setup, own);
   fillMissing(own);

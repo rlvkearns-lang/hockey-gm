@@ -690,7 +690,9 @@ function indexOf(state: GameState, id: string): number {
 }
 
 /** Each def's Movement for the contact (its mass, radius and carve: none of them depends on his energy), kept per def (derived). */
-const contactMoves = new WeakMap<PlayerDef, Movement>();
+let contactMoves = new WeakMap<PlayerDef, Movement>();
+/** Forgets every def's contact Movement (clearPlayerCaches, index.ts). */
+export function clearContactMoves(): void { contactMoves = new WeakMap(); }
 function contactMove(d: PlayerDef): Movement {
   let m = contactMoves.get(d);
   if (m === undefined) { m = movementOf(d, 1); contactMoves.set(d, m); }

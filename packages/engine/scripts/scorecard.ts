@@ -9,7 +9,8 @@
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
-import { runGames, summarise, winShare, type GameRecord, type Summary } from '../test/helpers';
+import { summarise, winShare, type CalibrationOpts, type GameRecord, type Summary } from '../test/helpers';
+import { runGames } from './pool';
 import { NHL_REFERENCE, type Reference } from './nhl-reference';
 import type { PlayMeasures } from '../test/measures';
 import type { Tactics } from '../src/types';
@@ -134,19 +135,28 @@ export function scorecardMarkdown(o: { label: string; games: number; summary: Su
   return `${lines.join('\n')}\n`;
 }
 
-function main(): void {
+/** `n` calibration games (game seeds 1 .. n) with `o`, as jobs for the pool. */
+const calibrationJobs = (n: number, o: CalibrationOpts = {}): { seed: number; args: CalibrationOpts }[] => Array.from({ length: n }, (_, i) => ({ seed: i + 1, args: o }));
+
+async function main(): Promise<void> {
   const argv = process.argv;
   const at = (name: string): string | undefined => { const i = argv.indexOf(`--${name}`); return i >= 0 ? argv[i + 1] : undefined; };
   const label = at('label');
   if (label === undefined || !/^[a-z0-9][a-z0-9-]*$/.test(label)) throw new Error('--label <label> is required (lower case, digits and dashes)');
   const games = Number(at('games') ?? 300);
   if (!Number.isInteger(games) || games <= 0) throw new Error('--games needs a positive whole number');
-  const summary = summarise(runGames(games));
-  const favouriteWinShare = winShare(runGames(games, { homeOverall: 76, awayOverall: 66 })).home;
   // --tactics <games>: the tactics table (games per variant; 0 or absent: none).
   const tg = Number(at('tactics') ?? 0);
   if (!Number.isInteger(tg) || tg < 0) throw new Error('--tactics needs a whole number of games per variant');
-  const tactics = tg > 0 ? TACTIC_VARIANTS.map((v) => tacticRow(v.label, runGames(tg, { homeTactics: v.t }))) : undefined;
+  // Every set in one pool call (the cores stay busy across sets); each set is read back in game order.
+  const sets = [calibrationJobs(games), calibrationJobs(games, { homeOverall: 76, awayOverall: 66 }), ...(tg > 0 ? TACTIC_VARIANTS.map((v) => calibrationJobs(tg, { homeTactics: v.t })) : [])];
+  const all = await runGames<GameRecord>(sets.flat(), 'measure');
+  const records: GameRecord[][] = [];
+  let from = 0;
+  for (const set of sets) { records.push(all.slice(from, from + set.length)); from += set.length; }
+  const summary = summarise(records[0]!);
+  const favouriteWinShare = winShare(records[1]!).home;
+  const tactics = tg > 0 ? TACTIC_VARIANTS.map((v, k) => tacticRow(v.label, records[2 + k]!)) : undefined;
   const md = scorecardMarkdown({ label, games, summary, favouriteWinShare, date: new Date().toISOString().slice(0, 10), tactics });
   console.log(md);
   const out = resolve(fileURLToPath(new URL('../../../docs/superpowers/reviews/', import.meta.url)), `engine-scorecard-${label}.md`);
@@ -154,4 +164,4 @@ function main(): void {
   console.log(`written to ${out}`);
 }
 
-if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main();

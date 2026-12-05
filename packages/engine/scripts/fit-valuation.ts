@@ -3,40 +3,22 @@
  * (TUNING.value.traffic), what follows a shot (TUNING.value.after), the shot badges (TUNING.badges.value) and the goal
  * chance by distance; and (Task 10) the carrier's keep through contact by valued band, and the pressured low-to-high
  * point pass's valued completion, each beside what play realized; (Task 10 fix round 2) the chance a predicted contact
- * lands (TUNING.options.contact.lands) refitted by likelihood. Runs gameSetup(seed) for the seeds given, in four processes.
+ * lands (TUNING.options.contact.lands) refitted by likelihood. Runs gameSetup(seed) for the seeds given on the game pool
+ * (one worker thread per core; the parts are read in seed order).
  * Usage: npx tsx scripts/fit-valuation.ts [1-32] [--contact: the contact readings only]
  */
-import { spawn } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
-import { gameSetup } from '../test/helpers';
 import { TUNING } from '../src/tuning';
-import { afterShares, attemptsOf, badgeLifts, screenTipCohorts, contactReadsOf, distanceFit, fitGoalScale, GOAL_FIT_FLOOR, passesOf, trafficLift, type Attempt, type CarryRead, type ContactKeep, type LandRead, type PassRead } from '../test/valuation-fit';
-
-type Part = { as: Attempt[]; keeps: ContactKeep[]; lands: LandRead[]; carries: CarryRead[]; ps: PassRead[] };
+import { afterShares, badgeLifts, screenTipCohorts, distanceFit, fitGoalScale, GOAL_FIT_FLOOR, trafficLift, type CarryRead, type LandRead } from '../test/valuation-fit';
+import { runGames } from './pool';
+import type { FitArgs, FitPart } from './pool-worker';
 
 const args = process.argv.slice(2);
-if (args[0] === '--worker') {
-  // (Exit only once the pipe has taken it all: a large write is flushed asynchronously.)
-  const seeds = args[1]!.split(',').map(Number), all = args[2] !== '--contact';
-  const reads = seeds.map((s) => contactReadsOf(gameSetup(s)));
-  const part: Part = {
-    as: all ? seeds.flatMap((s) => attemptsOf(gameSetup(s))) : [], keeps: reads.flatMap((r) => r.keeps), lands: reads.flatMap((r) => r.lands), carries: reads.flatMap((r) => r.carries),
-    ps: all ? seeds.flatMap((s) => passesOf(gameSetup(s))) : [],
-  };
-  process.stdout.write(JSON.stringify(part), () => process.exit(0));
-} else {
+{
 const contactOnly = args.includes('--contact');
 const [a, b] = (args.find((x) => !x.startsWith('--')) ?? '1-32').split('-').map(Number);
 const seeds = Array.from({ length: b! - a! + 1 }, (_, i) => a! + i);
-const groups: number[][] = [[], [], [], []];
-seeds.forEach((s, i) => groups[i % 4]!.push(s));
-const self = fileURLToPath(import.meta.url);
-const parts = await Promise.all(groups.filter((g) => g.length).map((g) => new Promise<Part>((res, rej) => {
-  const p = spawn('npx', ['tsx', self, '--worker', g.join(','), ...(contactOnly ? ['--contact'] : [])], { stdio: ['ignore', 'pipe', 'inherit'] });
-  let out = '';
-  p.stdout.on('data', (d) => { out += d; });
-  p.on('close', (code) => (code === 0 ? res(JSON.parse(out)) : rej(new Error(`worker ${code}`))));
-})));
+// One part per seed, in seed order (the game pool, scripts/pool.ts).
+const parts = await runGames<FitPart>(seeds.map((seed) => ({ seed, args: { contactOnly } satisfies FitArgs })), 'fit');
 const as = parts.flatMap((p) => p.as);
 console.log(`${seeds.length} games, ${as.length} attempts`);
 if (!contactOnly) {

@@ -29,7 +29,7 @@ import { refereeTick } from '../src/referee';
 import { TUNING } from '../src/tuning';
 import type { Drive, Movement } from '../src/skating';
 import { availableParallelism } from 'node:os';
-import { MessageChannel, receiveMessageOnPort, Worker, type MessagePort } from 'node:worker_threads';
+import { runGamesSync } from '../scripts/pool';
 import { createObserver, measuresOf, type PlayCounters, type PlayMeasures } from './measures';
 
 /**
@@ -1233,6 +1233,8 @@ export type GameRecord = {
    * wins when it lands, the target when it is absorbed or bounces).
    */
   styleDuels: Record<string, number>;
+  /** FNV-1a of the game's whole event log as JSON (Task 1 of the penalties round: the pool's same-game check). */
+  eventHash: string;
 };
 
 /**
@@ -1308,7 +1310,14 @@ export function playRecord(i: number, o: CalibrationOpts = {}): GameRecord {
   }
   const types: Record<string, string> = {};
   for (const p of [...s.home.players, ...s.away.players]) types[p.id] = p.type;
-  return { index: i, ms, score: r.score, team: r.team, players: r.players, types, counts, contests, play: obs.counters(), maxPuckJump: obs.maxPuckJump(), styleDuels: styleDuelsOf(s, r.events) };
+  return { index: i, ms, score: r.score, team: r.team, players: r.players, types, counts, contests, play: obs.counters(), maxPuckJump: obs.maxPuckJump(), styleDuels: styleDuelsOf(s, r.events), eventHash: fnv1a(JSON.stringify(r.events)) };
+}
+
+/** FNV-1a (32 bits, hex) of a string's UTF-16 code units. */
+function fnv1a(s: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h.toString(16).padStart(8, '0');
 }
 
 /** GameRecord.styleDuels for one game's events. */
@@ -1357,45 +1366,15 @@ export function styleParity(duels: Record<string, number>, min: number): { judge
 const recordCache = new Map<string, GameRecord[]>();
 
 /**
- * `n` calibration games (playRecord 0 .. n-1), played on worker threads (one per core, at most 8) while this thread
- * waits, so the call stays synchronous. Results are cached per (n, opts) for the life of the test file.
+ * `n` calibration games (playRecord 0 .. n-1, game seeds 1 .. n), played on the game pool's worker threads (scripts/pool.ts;
+ * one per core, at most 8) while this thread waits, so the call stays synchronous. Results come back in game order and are
+ * cached per (n, opts) for the life of the test file.
  */
 export function runGames(n: number, o: CalibrationOpts = {}): GameRecord[] {
   const key = JSON.stringify([n, o.homeOverall ?? 70, o.awayOverall ?? 70, o.homeTactics ?? null]);
   const hit = recordCache.get(key);
   if (hit) return hit;
-  const nWorkers = Math.max(1, Math.min(8, availableParallelism(), n));
-  const done = new Int32Array(new SharedArrayBuffer(4));
-  const jobs = Array.from({ length: nWorkers }, (_, w) => Array.from({ length: n }, (_, i) => i).filter((i) => i % nWorkers === w));
-  const ports: MessagePort[] = [];
-  const workers: Worker[] = [];
-  for (const indices of jobs) {
-    const { port1, port2 } = new MessageChannel();
-    ports.push(port1);
-    workers.push(new Worker(new URL('./calibration-worker.ts', import.meta.url), {
-      execArgv: ['--import', 'tsx'], workerData: { indices, opts: o, port: port2, done }, transferList: [port2],
-    }));
-  }
-  const out: GameRecord[] = [];
-  try {
-    for (const port of ports) {
-      let msg: ReturnType<typeof receiveMessageOnPort>;
-      while ((msg = receiveMessageOnPort(port)) === undefined) {
-        const now = Atomics.load(done, 0);
-        if (now < 0) {
-          for (const q of ports) { const m = receiveMessageOnPort(q)?.message as { error?: string } | undefined; if (m?.error !== undefined) throw new Error(`calibration worker: ${m.error}`); }
-          throw new Error('a calibration worker failed');
-        }
-        Atomics.wait(done, 0, now, 1000);
-      }
-      const m = msg.message as { records?: GameRecord[]; error?: string };
-      if (m.error !== undefined) throw new Error(`calibration worker: ${m.error}`);
-      out.push(...m.records!);
-    }
-  } finally {
-    for (const w of workers) void w.terminate();
-  }
-  out.sort((a, b) => a.index - b.index);
+  const out = runGamesSync<GameRecord>(Array.from({ length: n }, (_, i) => ({ seed: i + 1, args: o })), 'measure', { threads: Math.min(8, availableParallelism()) });
   recordCache.set(key, out);
   return out;
 }

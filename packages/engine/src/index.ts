@@ -17,6 +17,7 @@
  * - Data: the types (GameSetup in; GameState, GameEvent and GameResult out), rink geometry, the clock constants.
  */
 export { createGame, restoreGame, simulateGame, type Game } from './game';
+export { clearPlayerCaches } from './caches';
 export { SetupError, validateSetup, type SetupProblem } from './validate';
 export { generateTeam } from './roster-gen';
 export { resolveTactics, type ResolvedTactics } from './tactics';

@@ -58,7 +58,9 @@ export function timeToReach(s: SkaterState, m: Movement, p: Vec2): number {
 }
 
 /** Each player's Movement, rebuilt only when his legs change (energy matters to it only below 0.5). */
-const moves = new WeakMap<PlayerDef, { legs: number; m: Movement }>();
+let moves = new WeakMap<PlayerDef, { legs: number; m: Movement }>();
+/** Forgets every def's race Movement (clearPlayerCaches, index.ts). */
+export function clearRaceMoves(): void { moves = new WeakMap(); }
 
 function etaOf(ctx: ContestCtx, s: SkaterState): number {
   const d = ctx.defs.get(s.id)!;

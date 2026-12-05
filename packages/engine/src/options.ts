@@ -345,7 +345,7 @@ export function readSituation(state: GameState, s: SkaterState): Situation {
 /** The tactics listOptions plays without a team's: the defaults (shiftSeconds is not read). */
 const NO_TACTICS: Tactics = { forecheck: 'balanced', shiftSeconds: { forwards: 45, defence: 55 } };
 /** A team's tactics resolved, kept per Tactics object (they never change during a game). */
-const resolved = new WeakMap<Tactics, ResolvedTactics>();
+let resolved = new WeakMap<Tactics, ResolvedTactics>();
 function resolvedOf(t: Tactics): ResolvedTactics {
   let r = resolved.get(t);
   if (r === undefined) {
@@ -403,7 +403,9 @@ export function carrySpeedCap(me: PlayerDef, sit: Situation, lane: CarryLane): n
 }
 
 /** Each def's Movement at full energy (its top speed for an option's intent), kept per def (derived). */
-const intentMoves = new WeakMap<PlayerDef, ReturnType<typeof movementOf>>();
+let intentMoves = new WeakMap<PlayerDef, ReturnType<typeof movementOf>>();
+/** Forgets every def's intent Movement and every team's resolved tactics (clearPlayerCaches, index.ts). */
+export function clearOptionCaches(): void { intentMoves = new WeakMap(); resolved = new WeakMap(); }
 function topSpeedOf(d: PlayerDef): number {
   let m = intentMoves.get(d);
   if (m === undefined) { m = movementOf(d, 1); intentMoves.set(d, m); }

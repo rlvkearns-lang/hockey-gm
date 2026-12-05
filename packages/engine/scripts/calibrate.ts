@@ -2,7 +2,8 @@
  * Calibration report: plays N games between two generated overall-70 teams (fresh rosters every game) and prints
  * per-team-per-game means. Usage: npm run calibrate -- --games 1000 [--home 70] [--away 70]
  */
-import { runGames, summarise, winShare, goalsPer60ByType, battleWinShareByType, type GameRecord } from '../test/helpers';
+import { summarise, winShare, goalsPer60ByType, battleWinShareByType, type GameRecord } from '../test/helpers';
+import { runGames } from './pool';
 
 function arg(name: string, fallback: number): number {
   const i = process.argv.indexOf(`--${name}`);
@@ -14,7 +15,7 @@ function arg(name: string, fallback: number): number {
 const games = Math.round(arg('games', 300));
 const homeOverall = arg('home', 70), awayOverall = arg('away', 70);
 const t0 = performance.now();
-const rs = runGames(games, { homeOverall, awayOverall });
+const rs = await runGames<GameRecord>(Array.from({ length: games }, (_, i) => ({ seed: i + 1, args: { homeOverall, awayOverall } })), 'measure');
 const wall = performance.now() - t0;
 const m = summarise(rs);
 const w = winShare(rs);
