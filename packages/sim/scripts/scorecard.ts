@@ -1,9 +1,9 @@
 /**
- * The stats sim's scorecard: plays N games (default 5,000) in a league of 32 generated clubs (test/helpers averageTeam)
+ * The stats sim's scorecard: plays N games (default 20,000) in a league of 32 generated clubs (test/helpers averageTeam)
  * whose overalls are spread round 70, and prints each NHL reference row (src/reference.ts): the sim's reading, the
  * band, in or out.
  *
- *   npm run sim:scorecard -- [games=5000]
+ *   npm run sim:scorecard -- [games=20000]
  *
  * The clubs meet in rounds (the circle method: every club plays once a round, everyone once every 31 rounds, home and
  * away swapped each cycle); a season is 82 rounds, and the points spread is read over each whole season played (scaled
@@ -64,7 +64,7 @@ export type Reading = ReferenceRow & { reading: number; inBand: boolean };
  * Plays `n` games (whole rounds, at least n) from seed `seed` on; returns every reference row with the sim's reading (and
  * the results themselves when `keep`).
  */
-export function playScorecard(n = 5000, seed = 1, spread = CLUB_SPREAD, keep = false): { games: number; rows: Reading[]; results: SimResult[] } {
+export function playScorecard(n = 20000, seed = 1, spread = CLUB_SPREAD, keep = false): { games: number; rows: Reading[]; results: SimResult[] } {
   const clubs = league(spread);
   const isD = new Map<string, boolean>();
   for (const c of clubs) for (const p of c.players) isD.set(p.id, p.position === 'LD' || p.position === 'RD');
@@ -141,7 +141,7 @@ export function table(rows: Reading[]): string {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
-  const n = Number(process.argv[2] ?? 5000);
+  const n = Number(process.argv[2] ?? 20000);
   const spread = process.argv[3] === undefined ? CLUB_SPREAD : Number(process.argv[3]);
   const t0 = performance.now();
   const { games, rows } = playScorecard(n, 1, spread);

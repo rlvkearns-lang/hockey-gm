@@ -23,15 +23,26 @@ const STATS = 'https://api.nhle.com/stats/rest/en';
 const WEB = 'https://api-web.nhle.com/v1';
 const filter = `cayenneExp=seasonId=${season}%20and%20gameTypeId=2`;
 
+/**
+ * All rows of a report, paged. The service's order is unstable without a sort (pages overlap and rows go missing), so
+ * every request sorts by the row's id (and team for players, whose rows are one a club), and the rows must be unique
+ * and as many as `total`.
+ */
 async function report(kind, name) {
+  const keys = kind === 'team' ? ['teamId'] : ['playerId', 'teamAbbrevs'];
+  const sort = encodeURIComponent(JSON.stringify(keys.map((property) => ({ property, direction: 'ASC' }))));
   const rows = [];
+  let total = 0;
   for (let start = 0; ; start += 100) {
-    const d = get(`${STATS}/${kind}/${name}?isAggregate=false&isGame=false&start=${start}&limit=100&${filter}`);
+    const d = get(`${STATS}/${kind}/${name}?isAggregate=false&isGame=false&sort=${sort}&start=${start}&limit=100&${filter}`);
+    total = d.total;
     rows.push(...d.data);
     if (rows.length >= d.total || d.data.length === 0) break;
     await sleep(300);
   }
-  log(`${kind}/${name}: ${rows.length} rows`);
+  const ids = new Set(rows.map((r) => keys.map((k) => r[k]).join('|')));
+  if (ids.size !== rows.length || rows.length !== total) throw new Error(`${kind}/${name}: ${rows.length} rows, ${ids.size} unique, total ${total}`);
+  log(`${kind}/${name}: ${rows.length} rows (unique, = total)`);
   return rows;
 }
 
@@ -55,7 +66,7 @@ function round(x, d) { const f = 10 ** d; return Math.round(x * f) / f; }
 const R = team.realtime, P = team.penalties, S = team.summary;
 rate('goals', perTeamGame(sum(S, 'goalsFor')), 'team/summary goalsFor / games played; shootout winners are not in it (sum of goalsFor = sum of goals by period, P1-OT)');
 rate('shots', perTeamGame(sum(R, 'shots')), 'team/realtime shots on goal');
-rate('shotAttempts', perTeamGame(sum(R, 'totalShotAttempts')), 'team/realtime totalShotAttempts: shots on goal + missed + blocked, all situations');
+rate('shotAttempts', perTeamGame(sum(R, 'totalShotAttempts')), `team/realtime totalShotAttempts: shots on goal + missed + blocked, all situations. The service's attempts blocked (${round(perTeamGame(sum(R, 'shotAttemptsBlocked')), 2)}) and blocked shots (${round(perTeamGame(sum(R, 'blockedShots')), 2)}) differ, and the sim has one number for both, so with attempts and blocks in band its missed shots read about 16.6 against the NHL's ${round(perTeamGame(sum(R, 'missedShots')), 2)}`);
 const saves = sum(goalies, 'saves'), shotsAgainst = sum(goalies, 'shotsAgainst');
 pct('savePct', saves / shotsAgainst, 'goalie/summary: sum of saves / sum of shots against (empty-net goals and shots excluded)');
 const ppOpp = sum(team.powerplay, 'ppOpportunities');
