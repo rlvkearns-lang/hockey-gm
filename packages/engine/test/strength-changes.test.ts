@@ -199,23 +199,26 @@ describe('strength while men change', () => {
   }, 2 * GAME_TIMEOUT);
 
   it('A: the kill ends while its unit is changing in its own zone: the man out of the box stays on and the side has 5', () => {
-    // The re-review's case (pkend2, seed 3): home killing from the opening faceoff; when its kill unit is changing with
-    // the puck carried by away in home's zone, the penalty ends. The four-man kill list could not take a fifth man and
+    // The re-review's case (pkend2, seed 3 before Task 4): home killing from the opening faceoff; when its kill unit is
+    // changing with the puck carried by away in home's zone, the penalty ends. The four-man kill list could not take a fifth man and
     // he was sent straight off: home played 4 for 9.5 s.
-    const setup = gameSetup(3);
+    const setup = gameSetup(4);
     const g = createGame(setup);
     const s = g.state;
+    // Task 4: a kill may ice the puck, so it clears and changes in the neutral zone more often, and in seed 3 the penalty
+    // was served before the scene came up (a scan of seeds 1 to 20: the scene comes up within a 2-minute penalty in seeds
+    // 4 and 14 only). Seed 4; the scene is looked for only while he is in the box.
     const man = onIceOf(s, 'home')[0]!;
     sendToBox(s, 'home', man, 'tripping', 2);
     const w = new Watch();
     const found = stepUntil(g, w, (st) => {
       const sp = st.bench.home.special;
       const carrier = st.skaters.find((k) => k.id === st.carrierId);
-      return st.phase === 'live' && sp.kind === 'penaltyKill' && changing(st, 'home') && carrier?.side === 'away' && st.puck.pos.x * st.attackDir.home < -12;
+      return inBox(st, man) && st.phase === 'live' && sp.kind === 'penaltyKill' && changing(st, 'home') && carrier?.side === 'away' && st.puck.pos.x * st.attackDir.home < -12;
     }, 30 * 120);
     expect(found).toBe(true);
     expect(inBox(s, man)).toBe(true);
-    s.box.home[0]!.endsAt = liveSeconds(s);
+    s.box.home.find((e) => e.skaterId === man)!.endsAt = liveSeconds(s);
     expect(stepUntil(g, w, (st) => !inBox(st, man), 2)).toBe(true);
     const him = s.skaters.find((k) => k.id === man)!;
     expect(him.onIce).toBe(true);
@@ -338,8 +341,22 @@ describe('strength while men change', () => {
     if (xs !== (s.goalies[side].inNet ? 0 : 1)) expect.fail(`${side}: ${xs} men in slot X with the goalie ${s.goalies[side].inNet ? 'in' : 'out'} at ${s.period} ${s.clock.toFixed(2)}`);
   };
 
-  it('pulled while short-handed (fix round 1): the extra man is in slot X, and returnGoalie has him back in his net within RETURN_BOUND, the penalty still running (seeds 3, 5, 8)', () => {
-    for (const seed of [3, 5, 8]) {
+  /** Why `id` came out of the box so far: the reasons of his penaltyEnd events, in order. */
+  const releasesOf = (g: Game, id: string): string[] =>
+    g.result().events.flatMap((e) => (e.type === 'penaltyEnd' && e.detail.skaterId === id ? [e.detail.reason] : []));
+  /**
+   * Task 4: a goal against a side with fewer skaters by the box lets its man out (releaseOnGoal), and in these scenes the
+   * power-play side, playing against an empty net, often scores (seeds 3, 5 and 8 at round 1). Each seed: the goalie is
+   * back within RETURN_BOUND; the man is still in the box with no release, or was let out once, by that goal. The scene
+   * is the side short-handed from the call to the goalie's return in at least three seeds (`kept`): seeds 3, 5 and 8,
+   * then more until three kept it (with the away goalie out for 15 s against a power play most seeds concede).
+   */
+  const SCENE_SEEDS = [3, 5, 8, ...Array.from({ length: 30 }, (_, i) => i + 1).filter((x) => x !== 3 && x !== 5 && x !== 8)];
+
+  it('pulled while short-handed (fix round 1): the extra man is in slot X, and returnGoalie has him back in his net within RETURN_BOUND, the penalty still running unless a goal against the side ended it', () => {
+    let kept = 0;
+    const log: string[] = [];
+    for (const seed of SCENE_SEEDS) {
       const setup = gameSetup(seed);
       const g = createGame(setup);
       const s = g.state;
@@ -354,15 +371,21 @@ describe('strength while men change', () => {
       returnGoalie(s, 'away');
       const t0 = s.tick;
       expect(stepUntil(g, w, (st) => st.goalies.away.inNet, RETURN_BOUND / DT), `seed ${seed}: goalie not back within ${RETURN_BOUND} s`).toBe(true);
-      // The box did not change to let him back.
-      expect(inBox(s, victim.id)).toBe(true);
-      console.log(`short-handed pull, seed ${seed}: back in ${((s.tick - t0) * DT).toFixed(1)} s`);
+      // The box did not change to let him back: he is still in it, or a goal against his side let him out.
+      const why = releasesOf(g, victim.id);
+      if (inBox(s, victim.id)) { expect(why).toEqual([]); kept++; } else expect(why, `seed ${seed}`).toEqual(['goal']);
+      log.push(`${seed}: back in ${((s.tick - t0) * DT).toFixed(1)} s${inBox(s, victim.id) ? '' : ', released by a goal'}`);
       expect(onIceOf(s, 'away').length).toBeLessThanOrEqual(skatersOf(s, 'away'));
+      if (kept >= 3 && seed !== 3 && seed !== 5 && seed !== 8) break;
     }
-  }, 3 * GAME_TIMEOUT);
+    console.log(`short-handed pull: ${log.join('; ')}`);
+    expect(kept).toBeGreaterThanOrEqual(3);
+  }, 4 * GAME_TIMEOUT);
 
-  it('a penalty to the side while its goalie is pulled (fix round 1): the kill keeps the extra man in slot X, and returnGoalie has the goalie back within RETURN_BOUND (seeds 3, 5, 8)', () => {
-    for (const seed of [3, 5, 8]) {
+  it('a penalty to the side while its goalie is pulled (fix round 1): the kill keeps the extra man in slot X, and returnGoalie has the goalie back within RETURN_BOUND, the penalty still running unless a goal against the side ended it', () => {
+    let kept = 0;
+    const log: string[] = [];
+    for (const seed of SCENE_SEEDS) {
       const setup = gameSetup(seed);
       const g = createGame(setup);
       const s = g.state;
@@ -376,12 +399,20 @@ describe('strength while men change', () => {
       returnGoalie(s, 'home');
       const t0 = s.tick;
       expect(stepUntil(g, w, (st) => st.goalies.home.inNet, RETURN_BOUND / DT), `seed ${seed}: goalie not back within ${RETURN_BOUND} s`).toBe(true);
-      expect(inBox(s, victim.id)).toBe(true);
-      console.log(`penalty while pulled, seed ${seed}: back in ${((s.tick - t0) * DT).toFixed(1)} s`);
+      const why = releasesOf(g, victim.id);
+      if (inBox(s, victim.id)) { expect(why).toEqual([]); kept++; } else expect(why, `seed ${seed}`).toEqual(['goal']);
+      log.push(`${seed}: back in ${((s.tick - t0) * DT).toFixed(1)} s${inBox(s, victim.id) ? '' : ', released by a goal'}`);
+      if (kept >= 3 && seed !== 3 && seed !== 5 && seed !== 8) break;
     }
-  }, 3 * GAME_TIMEOUT);
+    console.log(`penalty while pulled: ${log.join('; ')}`);
+    expect(kept).toBeGreaterThanOrEqual(3);
+  }, 4 * GAME_TIMEOUT);
 
   it('stress (fix round 1): random pulls and returns (one in 250 ticks a side, some returned within 20 ticks) with penalties forced at every third faceoff, two periods of seed 1, checked every tick', () => {
+    // Runs with real penalties (strictness 1). At strictness 0 it fails RETURN_BOUND (12.03 s): from the first goal against
+    // a short-handed side (tick 5280) Task 4's release on goal makes it another game, in which home's extra man, wanted off,
+    // carries the puck 5.17 s out of the far end, is in a board battle 2.70 s, then skates 27.2 m to the door in 4.37 s
+    // (12.23 s in all). That is the documented door wait (carrier, battle, skate), rolled longer; no new path.
     const setup = gameSetup(1);
     const g = createGame(setup);
     const s = g.state;

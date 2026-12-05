@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { checkTick, hitAttemptChance } from '../src/check';
 import { contactChance, deliveryOf, exposureOf, hitResultOf, pruneContacts, pushedOn, rawContact, regather, shareOf, type ContactCtx } from '../src/contact';
 import { contestTick } from '../src/contests/core';
@@ -9,9 +9,18 @@ import { simulateGame } from '../src/game';
 import { stepPuck } from '../src/puck';
 import { stepSkater } from '../src/skating';
 import { driveOf } from '../src/team-play';
-import { TUNING } from '../src/tuning';
 import type { ContactAmounts, ContactRecord, GameEvent, PlayerDef, SkaterState } from '../src/types';
 import { def, duel, gameSetup, hitsPer60, type Duel } from './helpers';
+
+// TUNING is frozen; this gives the tests a mutable penalties block, so a scene test can run without penalties (T4.1).
+vi.mock('../src/tuning', async (importOriginal) => {
+  const m = await importOriginal<typeof import('../src/tuning')>();
+  return { ...m, TUNING: { ...m.TUNING, penalties: { ...m.TUNING.penalties } } };
+});
+import { TUNING } from '../src/tuning';
+const PEN = TUNING.penalties as { strictness: number };
+const STRICT = TUNING.penalties.strictness;
+afterEach(() => { PEN.strictness = STRICT; });
 
 /** Task 8: finishing a check. A hit is a skater's decision plus the contact model (contact.ts). */
 
@@ -242,6 +251,8 @@ describe('a hit is intent plus the contact (contact and flow, Task 8)', () => {
   });
 
   it('a glancing finish under 220 kg m/s is a contact and no hit', () => {
+    // A replayed seeded scene: written against a game with no foul draws in it (T4.1).
+    PEN.strictness = 0;
     // He has decided; the man skates off at 6 m/s as he comes (0.3 m off his line), so he only catches him from behind.
     for (const s of seeds(20)) {
       const r = decided(even, even, 9, { seed: s, y: 0.3 });

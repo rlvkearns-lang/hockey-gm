@@ -1,10 +1,20 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { wantedOnIce } from '../src/bench';
 import { drawChance } from '../src/faceoff';
 import { createGame, restoreGame, type Game } from '../src/game';
 import { boxTick, inBox, releaseOnGoal, sendToBox, situationOf, strengthOf } from '../src/strength';
 import type { GameEvent, GameState, PlayerDef, Side } from '../src/types';
 import { def, gameSetup, stateWith } from './helpers';
+
+// TUNING is frozen; this gives the tests a mutable penalties block, so a scene test can run without penalties (T4.1).
+vi.mock('../src/tuning', async (importOriginal) => {
+  const m = await importOriginal<typeof import('../src/tuning')>();
+  return { ...m, TUNING: { ...m.TUNING, penalties: { ...m.TUNING.penalties } } };
+});
+import { TUNING } from '../src/tuning';
+const PEN = TUNING.penalties as { strictness: number };
+const STRICT = TUNING.penalties.strictness;
+afterEach(() => { PEN.strictness = STRICT; });
 
 const GAME_TIMEOUT = 60_000;
 /** Live game seconds since the opening faceoff (the box clock). */
@@ -197,6 +207,8 @@ const changing = (s: GameState, side: Side): boolean => {
 
 describe('a game with a man in the box', () => {
   it('his side has 4 skaters for the 120 s of live clock, he is never on, then he steps on within 5 s and the side is back to 5', () => {
+    // It forces its own penalty: a real one on top would change the scene it was written against (T4.1).
+    PEN.strictness = 0;
     const { g, boxed, setup } = penaltyGame();
     const s = g.state;
     let checked = 0;
@@ -238,6 +250,8 @@ describe('a game with a man in the box', () => {
   }, GAME_TIMEOUT);
 
   it('save and load mid-penalty resumes to the same log', () => {
+    // It forces its own penalty: a real one on top would change the scene it was written against (T4.1).
+    PEN.strictness = 0;
     const straight = penaltyGame();
     while (!straight.g.done) straight.g.step();
     const all = straight.g.result().events;

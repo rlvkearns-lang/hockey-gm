@@ -1,8 +1,18 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { createGame, simulateGame } from '../src/game';
 import { BENCH_DOORS, iceShares } from '../src/bench';
 import { DT } from '../src/constants';
+import { BOX_DOORS, inBox } from '../src/strength';
+
+// TUNING is frozen; this gives the tests a mutable penalties block, so one test can run a game without penalties.
+vi.mock('../src/tuning', async (importOriginal) => {
+  const m = await importOriginal<typeof import('../src/tuning')>();
+  return { ...m, TUNING: { ...m.TUNING, penalties: { ...m.TUNING.penalties } } };
+});
 import { TUNING } from '../src/tuning';
+const PEN = TUNING.penalties as { strictness: number };
+const STRICT = TUNING.penalties.strictness;
+afterEach(() => { PEN.strictness = STRICT; });
 import {
   afterIcingBy, def, energyAfterRest, energyAfterShift, lineChangeEvents, median, runThroughFaceoff, setup, shiftLengths,
 } from './helpers';
@@ -14,6 +24,8 @@ describe('fatigue and line changes', () => {
   it('skating hard drains energy; stamina slows the drain', () => { expect(energyAfterShift(def({ stamina: 50 }), 45)).toBeLessThan(0.65); expect(energyAfterShift(def({ stamina: 95 }), 45)).toBeGreaterThan(energyAfterShift(def({ stamina: 50 }), 45) + 0.05); });
   it('the bench restores energy', () => { expect(energyAfterRest(0.5, 90)).toBeGreaterThan(0.85); });
   it('ice time follows the line order', () => {
+    // Written against even-strength games: the line order is the coach's, not the referee's (T4.1).
+    PEN.strictness = 0;
     const r = simulateGame(setup(2)), toi = (id: string) => r.players.find(p => p.id === id)!.toiSeconds, L = setup(2).home.lines;
     expect(toi(L.forwards[0]![1])).toBeGreaterThan(toi(L.forwards[3]![1]) + 240);
     expect(toi(L.forwards[0]![1])).toBeGreaterThan(15 * 60); expect(toi(L.forwards[0]![1])).toBeLessThan(23 * 60);
@@ -56,6 +68,8 @@ describe('fatigue and line changes', () => {
   it('changes go through the bench door, a stoppage change is done before the drop, and everyone tires and recovers', () => {
     const g = createGame(setup(4)); const violations: string[] = []; let minEnergy = 1, changes = 0;
     const was = new Map(g.state.skaters.map((s) => [s.id, s.onIce]));
+    // A man sent to the box leaves the ice at the box door, and one let out steps on there (Task 4).
+    const boxed = new Set<string>();
     while (!g.done) {
       const before = g.state.phase; g.step(); const st = g.state;
       if (before !== 'live' && st.phase === 'live' && st.skaters.some((s) => s.leaving)) violations.push(`tick ${st.tick}: drop with a change on`);
@@ -63,12 +77,14 @@ describe('fatigue and line changes', () => {
         minEnergy = Math.min(minEnergy, s.energy);
         if (s.onIce !== was.get(s.id)) {
           changes++;
-          const door = BENCH_DOORS[s.side];
-          if (Math.hypot(s.pos.x - door.x, s.pos.y - door.y) > 1.5 + 1e-9) violations.push(`tick ${st.tick}: ${s.id} on/off away from the door`);
+          const box = s.onIce ? boxed.has(s.id) : inBox(st, s.id);
+          const door = box ? BOX_DOORS[s.side] : BENCH_DOORS[s.side];
+          if (Math.hypot(s.pos.x - door.x, s.pos.y - door.y) > 1.5 + 1e-9) violations.push(`tick ${st.tick}: ${s.id} on/off away from the ${box ? 'box' : 'bench'} door`);
           was.set(s.id, s.onIce);
         }
         if (s.onIce && s.leaving && st.carrierId === s.id) violations.push(`tick ${st.tick}: ${s.id} carries while leaving`);
       }
+      boxed.clear(); for (const s of st.skaters) if (inBox(st, s.id)) boxed.add(s.id);
       for (const side of ['home', 'away'] as const) if (st.onIce[side].length > 5 || st.onIce[side].length !== st.skaters.filter((s) => s.onIce && s.side === side).length) violations.push(`tick ${st.tick}: ${side} on-ice count`);
     }
     expect(violations).toEqual([]); expect(changes).toBeGreaterThan(100);
