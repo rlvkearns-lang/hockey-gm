@@ -131,10 +131,14 @@ describe('the shooting ratings split by kind', () => {
   });
   it('a hard clear\'s speed rises with slap power and not with wrist power', () => {
     const out: HardClearPlan = { glass: false, aim: { x: 0, y: 0 }, speed: 0, vz: 0 };
-    for (const [x, y] of [[-20, 13.5], [-20, 0]] as const) {
+    // (Final review M2: the glass case's puck at y 11.5, inside the rink and within glassWall of the boards; it was 13.5,
+    // outside it. Each case asserts the branch it takes.)
+    for (const [x, y, glass] of [[-20, 11.5, true], [-20, 0, false]] as const) {
       const st = stateWith({ carrier: 'home', puckX: x, puckY: y, carrierSlot: 'LD' });
       const s = skater(st, 'home', 'LD');
       const v = (d: PlayerDef): number => hardClearPlan(st, s, d, out).speed;
+      hardClearPlan(st, s, def(), out);
+      expect(out.glass).toBe(glass);
       expect(v(def({ slapPower: 95 }))).toBeGreaterThan(v(def({ slapPower: 40 })));
       expect(v(def({ wristPower: 95 }))).toBe(v(def({ wristPower: 40 })));
     }
