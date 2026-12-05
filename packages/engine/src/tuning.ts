@@ -404,6 +404,10 @@ export const TUNING = deepFreeze({
       // 0.326, wide 0.265 / 0.171 (they were 0.43 / 0.11, 0.36 / 0.12, 0.19 / 0.08, 0.30 / 0.23, 0.31 / 0.14). Set to two
       // places, not consistently (0.375 and 0.175 down, 0.265 up; Task 10 review, Minor 3): each is well inside the
       // calibration check's 0.05, so they are left as set.
+      // Contact and flow, Task 13: scripts/fit-valuation.ts (seeds 1-32) after the re-tune (332ebab) reads held 0.339 /
+      // 0.276, steered 0.289 / 0.193, rebound 0.150 / 0.115, blocked 0.220 / 0.348, wide 0.247 / 0.202: all inside the
+      // calibration check's 0.05 but held's rush (0.066 off). Held for a ruling, not set: held 0.34 / 0.28 set, options.test's
+      // slot patience reads 0.582 against at least 0.6 (all five refitted: 0.5305).
       held: { keep: 0.37, rush: 0.21 },
       steered: { keep: 0.32, rush: 0.17 },
       rebound: { keep: 0.17, rush: 0.11 },
@@ -479,7 +483,9 @@ export const TUNING = deepFreeze({
      * log-likelihood unit of no term at all (n 903): fitted to nothing, gone.
      */
     carry: { base: 0.95, laneFrom: 2.5, laneCost: 0.5 },
-    hold: { base: 0.97, pressure: 0.1, keep: 0.8 },
+    // Contact and flow, Task 13: hold.pressure refitted by scripts/fit-valuation.ts after the re-tune (332ebab, seeds
+    // 1-32): 0.055 (log-likelihood -1174.5 against -1200.6 at 0.1; n 4,802).
+    hold: { base: 0.97, pressure: 0.055, keep: 0.8 },
     wrap: { base: 0.9, laneFrom: 1.5, laneCost: 0.3, goal: 0.55, open: 1.2 },
     protect: { base: 0.97, loss: 0.275, lossOut: 0.4, lossPerPoint: 0.0025, idle: 0.01 },
     /**
@@ -500,7 +506,9 @@ export const TUNING = deepFreeze({
      * scripts/fit-valuation.ts as the actual over the predicted closing speed of predicted contacts that landed (ratio of
      * the means; seeds 1-32: 4.35 / 6.42 = 0.678, n 7,026; coming 0.663, free 0.696, too close for two values).
      */
-    contact: { protect: 1.0, carry: 0.6, lands: { free: 0.8, coming: 1.18, perSecond: -4.77 }, closing: 0.67 },
+    // Contact and flow, Task 13: lands and closing refitted by scripts/fit-valuation.ts (seeds 1-32) after the re-tune
+    // (332ebab): free 0.827, coming 1.137, perSecond -4.618 (n 16,279); closing 0.658 (n 7,576).
+    contact: { protect: 1.0, carry: 0.6, lands: { free: 0.83, coming: 1.14, perSecond: -4.62 }, closing: 0.66 },
     clearIdle: 0.04,
     blindRim: 0.6,
     /** A rim's chance is rimFit.base + rimFit.slope * its race chance (Task 8b close-out, set from play: see options.ts). */
