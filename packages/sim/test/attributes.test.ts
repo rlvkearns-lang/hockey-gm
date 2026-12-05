@@ -68,7 +68,7 @@ const ROWS: Row[] = [
   { floor: 0.18, rating: 'aggression', who: 'C1', outcome: 'his hits', measure: hits, up: true },
   { floor: 0.22, rating: 'shotBlocking', who: 'LD1', outcome: 'his blocks', measure: blocks, up: true },
   { floor: 0.18, rating: 'faceoffs', who: 'C1', outcome: 'his faceoff share', measure: faceoffShare, up: true },
-  { floor: 0.005, rating: 'discipline', who: 'C1', outcome: 'his penalty minutes (Task 2)', measure: perGame((r, id) => skater(r, id).pim), up: false, todo: true },
+  { floor: 0.24, rating: 'discipline', who: 'C1', outcome: 'his penalty minutes', measure: perGame((r, id) => skater(r, id).pim), up: false },
   { floor: 0.01, rating: 'defensivePositioning', who: 'LD1', outcome: "opponents' shots", measure: opponentShots, up: false },
   { floor: 0.01, rating: 'reflexes', goalieRating: true, who: 'G', outcome: 'his save percentage', measure: savePct, up: true },
   { floor: 0.01, rating: 'positioning', goalieRating: true, who: 'G', outcome: 'his save percentage', measure: savePct, up: true },

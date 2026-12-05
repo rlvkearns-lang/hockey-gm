@@ -41,12 +41,12 @@ export const TUNING = {
    * Share of the play for home: 0.5 + perPoint * ((home attack - away defence) - (away attack - home defence)) + home
    * edge + nights + score effect + faceoff tilt + tactics, clamped.
    */
-  possession: { perPoint: 0.006, homeEdge: 0.028, min: 0.25, max: 0.75, scorePerGoal: 0.012, scoreMaxGoals: 2 },
+  possession: { perPoint: 0.006, homeEdge: 0.028, min: 0.25, max: 0.75, scorePerGoal: 0.035, scoreMaxGoals: 2 },
   /** A club's night: its share moves by a normal draw times this. A goalie's night: his goals-against chance times exp(normal * this). */
   night: { club: 0.035, goalie: 0.12 },
 
   /** Shot attempts per second per side at share 0.5 (scaled by 2 * share). */
-  attemptsPerSecond: 0.015,
+  attemptsPerSecond: 0.0142,
   /** Shooter pick: position weight times (0.5 + shoot habit) times rating factors. */
   shooter: { forward: 1, defence: 0.8, speed: 0.006, iq: 0.006, acceleration: 0.002, talent: 0.006 },
   /** Kind of an attempt, by position (wrist, backhand, slap, one-timer, tip); tip by net-front habit / 0.5. */
@@ -68,7 +68,7 @@ export const TUNING = {
   miss: { base: [0.27, 0.3, 0.3, 0.28, 0.42, 0.25], accuracy: 0.009, poise: 0.004 },
   /** Goal chance of a shot on goal: base by kind, then factors. */
   goal: {
-    base: [0.087, 0.077, 0.072, 0.14, 0.155, 0.24],
+    base: [0.076, 0.067, 0.063, 0.122, 0.136, 0.21],
     /** A defenceman's shot: his chance times this (from the point). */
     defence: 0.55,
     accuracy: 0.007, power: 0.005, handEye: 0.009, poise: 0.003,
@@ -141,10 +141,82 @@ export const TUNING = {
     breakoutPasser: 2, shutdown: 2,
     reboundControl: 0.8, gloveHand: 0.9,
   },
-  /** Task 1's stand-in for overtime: the home side scores the deciding goal with this chance. */
-  tieBreakHome: 0.52,
-  /** The drawn deciding goal's clock is uniform over this many seconds of period 4. */
-  tieBreakSeconds: 300,
+  /**
+   * Penalties (penalties.ts). A side's rate per second is perSecond times the sum of its on-ice men's penalty factors
+   * (down(discipline) * up(aggression)) over five, times up(70 + the other side's attack edge, oppAttack) (a side hemmed
+   * in takes more), times its forecheck's tempo. The offender is one of the men on, picked by the same factor.
+   */
+  penalties: {
+    perSecond: 0.0008,
+    discipline: 0.014, aggression: 0.004,
+    oppAttack: 0.01,
+    tempo: { passive: 0.94, balanced: 1, aggressive: 1.06 },
+    /** The calls and their shares (about the NHL's mix of minors). */
+    calls: [
+      ['tripping', 0.2], ['hooking', 0.12], ['slashing', 0.1], ['holding', 0.09], ['interference', 0.1],
+      ['high-sticking', 0.1], ['roughing', 0.1], ['boarding', 0.03], ['cross-checking', 0.08], ['delay of game', 0.08],
+    ] as [string, number][],
+    /** The call that is a double minor this share of the time (a high stick that draws blood). */
+    doubleMinor: { call: 'high-sticking', share: 0.25 },
+    /** A minor is this many seconds; at most `maxServing` men a side serve at once (a third waits). */
+    minorSeconds: 120,
+    maxServing: 2,
+  },
+  /**
+   * Strength (play.ts). By the manpower difference d = own skaters - other's (penalties only, not a pulled goalie),
+   * index d + 2 for d = -2..2: a factor on a side's shot attempts and on the goal chance of its shots. `open`: both
+   * factors for both sides when the side with fewer men has 4 or 3 (4-on-4, 3-on-3: more open ice).
+   */
+  strength: {
+    attempts: [0.2, 0.3, 1, 1.7, 2.3],
+    danger: [0.9, 0.95, 1, 1.32, 1.75],
+    open: { 4: { attempts: 1.06, danger: 1.12 }, 3: { attempts: 1.3, danger: 1.5 } } as Record<number, { attempts: number; danger: number }>,
+    /** On a power play: its attempts times down(the kill's mean clear composite, clears) (clears cut its time in the zone). */
+    clears: 0.012,
+    /** Short-handed: its attempts times up(its mean rush composite, rush) (the kill's rare rushes). */
+    rush: 0.015,
+    /**
+     * The power play's point man: a defenceman's weight to set up a shot (pass) and to take it (shoot) times these, his
+     * shot's goal chance times `goal` (a screened point shot, not a long shot) and, for a slapshot or one-timer, times
+     * up(slapAccuracy, slap) * up(slapPower, slap); a shot he sets up times up(his passing, passing).
+     */
+    ppPoint: { pass: 2.5, shoot: 2, goal: 1.5, slap: 0.012, passing: 0.014 },
+  },
+  /** A skater's clearing (kill) and rushing (short-handed attack: speed, and iq read as anticipation) composites. */
+  clear: { stickChecking: 0.3, iq: 0.25, puckHandling: 0.15, passing: 0.15, strength: 0.15 },
+  rush: { speed: 0.45, acceleration: 0.2, iq: 0.35 },
+  /**
+   * The pulled goalie (game.ts): in the last regulation period the trailing side pulls its goalie with oneGoal seconds
+   * left down one, twoGoals seconds left down two (not when further behind), each moved by a per-game normal draw times
+   * jitter; he goes back in when the score is level or the deficit grows past maxDeficit. The extra attacker's side
+   * has its attempts and danger times these.
+   */
+  pull: { oneGoal: 120, twoGoals: 210, maxDeficit: 2, jitter: 15, attempts: 1.45, danger: 1.1 },
+  /** Shooting at an empty net: attempts times `attempts` (every clear is a shot), blocked and missed chances times these; on goal is in. */
+  emptyNet: { attempts: 0.7, block: 0.6, miss: 1.4 },
+  /**
+   * Special-teams units (units.ts): the coach's composites (rating weights) and the units' ice-time shares. Power play:
+   * forwards by ppForward, defencemen by ppDefence; the kill by penaltyKill (defence and stamina); overtime trios by
+   * overtime (overall skill and speed).
+   */
+  units: {
+    ppForward: { wristAccuracy: 0.2, wristPower: 0.1, passing: 0.15, vision: 0.15, iq: 0.1, puckHandling: 0.15, handEye: 0.1, poise: 0.05 },
+    ppDefence: { passing: 0.25, vision: 0.15, slapAccuracy: 0.15, slapPower: 0.15, iq: 0.1, puckHandling: 0.15, poise: 0.05 },
+    penaltyKill: { defensivePositioning: 0.25, stickChecking: 0.15, shotBlocking: 0.15, iq: 0.15, compete: 0.1, speed: 0.05, stamina: 0.15 },
+    overtime: { speed: 0.2, acceleration: 0.1, puckHandling: 0.15, passing: 0.15, iq: 0.15, wristAccuracy: 0.1, defensivePositioning: 0.1, stamina: 0.05 },
+    shares: { powerPlay: [0.6, 0.4], penaltyKill: [0.55, 0.45], overtime: [0.4, 0.33, 0.27] },
+  },
+  /** Overtime: the regular season plays `regularSeconds` of 3-on-3, then a shootout; the playoffs play 5-on-5 periods until a goal. */
+  overtime: { regularSeconds: 300, regularSkaters: 3 },
+  /**
+   * The shootout (overtime.ts): three rounds, then sudden death; shooters by the shootout composite, best first, nobody
+   * twice before everyone eligible has shot. A shot scores with base * up(composite, slope) times the goalie's wrist-shot
+   * factor and his mean glove and blocker factor and his night, clamped to [min, max]. The home club shoots second.
+   */
+  shootout: {
+    rounds: 3, base: 0.31, slope: 0.012, min: 0.03, max: 0.9,
+    rating: { wristAccuracy: 0.35, puckHandling: 0.3, handEye: 0.2, poise: 0.15 },
+  },
   /** Three stars: points for each line item. */
   stars: { goal: 3, assist: 2, shot: 0.15, gwg: 1, plusMinus: 0.4, hit: 0.05, block: 0.1, save: 0.1, goalAgainst: -1, win: 1, shutout: 3 },
 } as const;

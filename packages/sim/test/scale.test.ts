@@ -22,12 +22,12 @@ function winShare(home: SimTeam, away: SimTeam, n: number): number {
 }
 
 describe('TUNING.ratingScale', () => {
-  it('at 1 gives exactly the results of the model before the scale existed', () => {
+  it('at 1 gives exactly the pinned results of the tuned model', () => {
     expect(TUNING.ratingScale).toBe(1);
     const h = createHash('sha256');
     for (let seed = 1; seed <= 50; seed++) h.update(JSON.stringify(simulateQuick({ home: HOME, away: AWAY, seed, kind: 'regular' })));
-    // Fingerprint of commit 8ae7dba's results for these 50 games.
-    expect(h.digest('hex')).toBe('31501a8fdba67982e0b568e379957d46827abdbcfe69307b3fbf911bd2a1d744');
+    // Fingerprint of these 50 games' results as of Task 2 (penalties, special teams, the empty net, overtime, the shootout).
+    expect(h.digest('hex')).toBe('8f04f96c9ba8939f929b1702bf8b2ef36ae026e29a50b52f034db4495f036983');
   });
 
   it('at 0 makes ratings count for nothing; at 0.5 the better club wins between the two', () => {

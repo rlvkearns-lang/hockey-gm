@@ -24,9 +24,14 @@ function checkResult(r: SimResult, s: SimSetup): void {
     expect(r.team[side].blocks).toBe(sum('blocks'));
     expect(r.team[side].attempts).toBe(sum('attempts'));
     expect(r.team[side].faceoffsWon).toBe(sum('faceoffsWon'));
-    expect(r.score[side]).toBe(r.team[side].goals);
+    // A shootout win adds one to the score and to no player's goals.
+    expect(r.score[side]).toBe(r.team[side].goals + (r.decidedIn === 'shootout' && r.winner === side ? 1 : 0));
+    // Ice time: five men a side at even strength, three to six with penalties, 3-on-3 overtime and an extra attacker.
+    const played = 3600 + (r.periods > 3 ? (s.kind === 'regular' ? 300 : 1200 * (r.periods - 3)) : 0);
     const toi = lines.reduce((a, l) => a + l.toi, 0);
-    expect(Math.abs(toi - 5 * 3600) / (5 * 3600)).toBeLessThan(0.01);
+    expect(toi).toBeLessThanOrEqual(6 * played + 1e-6);
+    expect(toi).toBeGreaterThanOrEqual(3 * 3600);
+    if (r.penalties.length === 0 && r.decidedIn === 'regulation' && !r.goals.some((g) => g.emptyNet)) expect(Math.abs(toi - 5 * 3600) / (5 * 3600)).toBeLessThan(0.01);
   }
   const ids = new Map(r.skaters.map((l) => [l.id, l.side]));
   for (const g of r.goals) {
@@ -36,8 +41,12 @@ function checkResult(r: SimResult, s: SimSetup): void {
     expect(g.assists).not.toContain(g.scorer);
     for (const a of g.assists) expect(ids.get(a)).toBe(g.side);
   }
-  expect(r.goals.length).toBe(r.score.home + r.score.away);
-  expect(r.skaters.reduce((a, l) => a + l.plusMinus, 0)).toBe(0);
+  expect(r.goals.length).toBe(r.score.home + r.score.away - (r.decidedIn === 'shootout' ? 1 : 0));
+  // Plus/minus: none on a power-play goal; every man on for each side on any other goal, so the sum is zero when the
+  // sides had as many men on (no penalties, no goal in the last minutes when a goalie may be out).
+  const evenOnly = r.penalties.length === 0 && r.goals.every((g) => g.period < 3 || g.clock < 900);
+  if (evenOnly) expect(r.skaters.reduce((a, l) => a + l.plusMinus, 0)).toBe(0);
+  for (const l of r.skaters) expect(Math.abs(l.plusMinus)).toBeLessThanOrEqual(r.goals.length);
   for (const g of r.goalies) expect(g.saves + g.goalsAgainst).toBe(g.shotsAgainst);
   expect(r.score[r.winner]).toBeGreaterThan(r.score[r.winner === 'home' ? 'away' : 'home']);
   expect(r.stars).toHaveLength(3);

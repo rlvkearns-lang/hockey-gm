@@ -7,7 +7,8 @@
  * Fewer than five skaters, or nobody dressed, is an error naming the club.
  *
  * `nextLine` rotates lines by ice-time share (TUNING.shares, scaled by the line's stamina): the line furthest behind its
- * share goes next, never the same line twice running.
+ * share of the time this rotation has been used goes next, never the same line twice running. The same rotation serves
+ * the special-teams units (units.ts). `charge` corrects a unit's time when its stretch ended early.
  */
 import type { PlayerDef, Position } from '@hockey/engine';
 import type { SimTeam } from './types';
@@ -28,11 +29,11 @@ const FORWARD_SLOTS: Position[] = ['LW', 'C', 'RW'];
 const PAIR_SLOTS: Position[] = ['LD', 'RD'];
 /** The fewest skaters a line-up can be built from: one line and one pair. */
 export const MIN_SKATERS = FORWARD_SLOTS.length + PAIR_SLOTS.length;
-const isForward = (p: PlayerDef) => p.position === 'C' || p.position === 'LW' || p.position === 'RW';
-const isDefence = (p: PlayerDef) => p.position === 'LD' || p.position === 'RD';
+export const isForward = (p: PlayerDef) => p.position === 'C' || p.position === 'LW' || p.position === 'RW';
+export const isDefence = (p: PlayerDef) => p.position === 'LD' || p.position === 'RD';
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
-const forwardValue = (p: PlayerDef) => mean([p.attrs.wristAccuracy, p.attrs.wristPower, p.attrs.passing, p.attrs.vision, p.attrs.iq, p.attrs.puckHandling, p.attrs.speed]);
-const defenceValue = (p: PlayerDef) => mean([p.attrs.defensivePositioning, p.attrs.stickChecking, p.attrs.shotBlocking, p.attrs.passing, p.attrs.iq, p.attrs.strength]);
+export const forwardValue = (p: PlayerDef) => mean([p.attrs.wristAccuracy, p.attrs.wristPower, p.attrs.passing, p.attrs.vision, p.attrs.iq, p.attrs.puckHandling, p.attrs.speed]);
+export const defenceValue = (p: PlayerDef) => mean([p.attrs.defensivePositioning, p.attrs.stickChecking, p.attrs.shotBlocking, p.attrs.passing, p.attrs.iq, p.attrs.strength]);
 const goalieValue = (p: PlayerDef) => (p.goalie === null ? -1 : mean(Object.values(p.goalie)));
 
 /** How many lines and pairs `skaters` men (`f` forwards, `d` defencemen) can fill: the most men, then the fewest out of position. */
@@ -126,7 +127,7 @@ export function buildLineup(team: SimTeam, lines = 4, pairs = 3): Lineup {
   return { skaters: list, forwards, defence, goalie, notes };
 }
 
-export type Rotation = { targets: number[]; toi: number[]; last: number };
+export type Rotation = { targets: number[]; toi: number[]; last: number; used: number };
 
 /** A rotation over `count` units with base shares `shares` (the first `count`), each scaled by `factors[i]`, renormalised. */
 export function rotation(shares: readonly number[], factors: number[]): Rotation {
@@ -134,19 +135,27 @@ export function rotation(shares: readonly number[], factors: number[]): Rotation
   const raw: number[] = [];
   for (let i = 0; i < n; i++) raw.push((shares[i] ?? shares[shares.length - 1] ?? 1) * factors[i]!);
   const total = raw.reduce((a, b) => a + b, 0);
-  return { targets: raw.map((x) => x / total), toi: raw.map(() => 0), last: -1 };
+  return { targets: raw.map((x) => x / total), toi: raw.map(() => 0), last: -1, used: 0 };
 }
 
-/** The unit to send out for the next `secs` seconds after `elapsed`: the one furthest behind its share, not the last one. */
-export function nextLine(rot: Rotation, elapsed: number, secs: number): number {
+/** The unit to send out for the next `secs` seconds: the one furthest behind its share, not the last one; charged `secs`. */
+export function nextLine(rot: Rotation, secs: number): number {
   let pick = -1, most = -Infinity;
   const n = rot.targets.length;
+  const elapsed = rot.used;
   for (let i = 0; i < n; i++) {
     if (i === rot.last && n > 1) continue;
     const behind = rot.targets[i]! * (elapsed + secs) - rot.toi[i]!;
     if (behind > most) { most = behind; pick = i; }
   }
   rot.toi[pick] = rot.toi[pick]! + secs;
+  rot.used += secs;
   rot.last = pick;
   return pick;
+}
+
+/** Adds `delta` seconds (negative when a stretch ended early) to unit `i` of `rot`. */
+export function charge(rot: Rotation, i: number, delta: number): void {
+  rot.toi[i] = rot.toi[i]! + delta;
+  rot.used += delta;
 }

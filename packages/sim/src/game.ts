@@ -1,20 +1,30 @@
 /**
- * A whole game: two line-ups (deploy.ts), the clubs' and goalies' nights, three periods of stretches (play.ts) with lines
- * rotating by ice-time share, then the result: decision, game-winning goal, three stars.
+ * A whole game: two line-ups (deploy.ts) and their special-teams units (units.ts), the clubs' and goalies' nights, then
+ * periods played as a run of stretches (play.ts), and the result: decision, game-winning goal, three stars.
+ *
+ * The clock is event-driven: a stretch runs at most TUNING.stretchSeconds and ends early at the end of the period, when
+ * a serving penalty runs out, when a trailing side's time to pull its goalie comes, at a goal and at a penalty call. At
+ * the start of each stretch both sides' manpower is worked out from the box (5 less the men serving, at least 3; in
+ * 3-on-3 overtime a penalty adds a man to the other side instead), the units are chosen for it (even strength: the next
+ * line and pair; 4-on-4: two and two of them; 3-on-3: an overtime trio; power play and kill: the next unit; a pulled
+ * goalie adds an extra attacker), and the strength factors are set (TUNING.strength, pull, emptyNet).
+ *
+ * Tied after regulation: in the regular season five minutes of 3-on-3, first goal wins, then the shootout (overtime.ts);
+ * in the playoffs twenty-minute 5-on-5 periods until a goal. Penalties carry over into overtime.
  *
  * Each stretch draws from its own stream (the game seed hashed with the stretch's number), so a change that alters one
- * stretch leaves every other stretch's draws as they were.
- *
- * Task 1 plays only even strength: no penalties, no empty net, and a game tied after sixty minutes is decided by one
- * drawn goal (`decidedIn: 'overtime'`, period 4). Task 2 replaces `breakTie` with overtime and the shootout.
+ * stretch leaves the draws of the others as they were (though not where they fall: stretch ends move with the events).
  */
 import type { Side } from '@hockey/engine';
-import { buildLineup, nextLine, rotation, type Rotation } from './deploy';
-import { pickOn, playStretch, type GameState, type TacticNumbers, type TeamState } from './play';
-import { goalieRates, skaterRates } from './ratings';
+import { buildLineup, charge, isDefence, nextLine, rotation, type Rotation } from './deploy';
+import { shootout } from './overtime';
+import { callPenalty, EPS, newBox, nextExpiry, release, tick, type Box } from './penalties';
+import { playStretch, type GameState, type TacticNumbers, type TeamState } from './play';
+import { down, goalieRates, skaterRates, up } from './ratings';
 import { createRng, hashSeed, type Rng } from './rng';
 import { TUNING } from './tuning';
-import type { SimGoalieLine, SimResult, SimSetup, SimSkaterLine, SimTeam, SimTeamLine } from './types';
+import type { PenaltySummary, SimGoalieLine, SimResult, SimSetup, SimSkaterLine, SimTeam, SimTeamLine } from './types';
+import { addBest, composeInto, teamUnits, type Rank, type UnitKind } from './units';
 
 const T = TUNING;
 
@@ -31,17 +41,32 @@ const emptyTeamLine = (): SimTeamLine => ({
 function tacticNumbers(team: SimTeam): TacticNumbers {
   const fc = T.tactics.forecheck[team.tactics.forecheck] ?? T.tactics.forecheck.balanced;
   const d = team.tactics.defence === 'pressure' ? T.tactics.pressure : T.tactics.collapse;
-  return { share: fc.share, hits: fc.hits, takeaways: fc.takeaways * d.takeaways, dangerAgainst: fc.dangerAgainst, block: d.block };
+  const tempo = T.penalties.tempo[team.tactics.forecheck] ?? 1;
+  return { share: fc.share, hits: fc.hits, takeaways: fc.takeaways * d.takeaways, dangerAgainst: fc.dangerAgainst, block: d.block, tempo };
 }
 
-type Prepared = { state: TeamState; forwards: number[][]; defence: number[][]; fRot: Rotation; dRot: Rotation };
+type Prepared = {
+  state: TeamState;
+  forwards: number[][]; defence: number[][];
+  pp: number[][]; pk: number[][]; ot: number[][];
+  fRot: Rotation; dRot: Rotation; ppRot: Rotation; pkRot: Rotation; otRot: Rotation;
+  rank: Record<UnitKind, Rank>;
+  isD: boolean[];
+  box: Box;
+  /** Seconds left in regulation at which it pulls its goalie down one and down two. */
+  pullAt: [number, number];
+  /** Units charged this stretch (rotation, unit), to correct when the stretch ends early; and a scratch list. */
+  charged: [Rotation, number][];
+  wanted: number[];
+};
 
 function prepare(team: SimTeam, side: Side, rng: Rng): Prepared {
   const lineup = buildLineup(team);
   const rates = lineup.skaters.map(skaterRates);
-  if (team.tactics.offence === 'pointShots') for (const r of rates) if (r.isD) r.shootW *= T.tactics.pointShots;
+  if (team.tactics.offence === 'pointShots') for (const r of rates) if (r.isD) { r.shootW *= T.tactics.pointShots; r.ppShootW *= T.tactics.pointShots; }
   const stamina = (unit: number[]) => (unit.length === 0 ? 1 : unit.reduce((s, i) => s + rates[i]!.toiF, 0) / unit.length);
   const goalie = goalieRates(lineup.goalie);
+  const units = teamUnits(team, lineup);
   const state: TeamState = {
     side, rates,
     lines: lineup.skaters.map((p) => emptySkaterLine(p.id, side)),
@@ -51,48 +76,134 @@ function prepare(team: SimTeam, side: Side, rng: Rng): Prepared {
     tactics: tacticNumbers(team),
     shareShift: rng.gauss() * T.night.club + goalie.share,
     goalieNight: Math.exp(rng.gauss() * T.night.goalie),
-    score: 0, on: [0, 0, 0, 0, 0], n: 0, centre: 0, edge: 0,
+    score: 0, on: [0, 0, 0, 0, 0, 0], n: 0, centre: 0, edge: 0,
+    strength: 'even', attemptF: 1, dangerF: 1, pulled: false,
   };
+  const ones = (u: number[][]) => u.map(() => 1);
   return {
-    state, forwards: lineup.forwards, defence: lineup.defence,
+    state, forwards: lineup.forwards, defence: lineup.defence, pp: units.pp, pk: units.pk, ot: units.ot,
     fRot: rotation(T.shares.forwards, lineup.forwards.map(stamina)),
     dRot: rotation(T.shares.defence, lineup.defence.map(stamina)),
+    ppRot: rotation(T.units.shares.powerPlay, ones(units.pp)),
+    pkRot: rotation(T.units.shares.penaltyKill, ones(units.pk)),
+    otRot: rotation(T.units.shares.overtime, ones(units.ot)),
+    rank: units.rank, isD: lineup.skaters.map(isDefence), box: newBox(lineup.skaters.length),
+    pullAt: [0, 0], charged: [], wanted: [],
   };
 }
 
-/** Puts forward line `f` (LW, C, RW) and pair `d` on the ice (buildLineup lists each man once). */
-function setOn(t: TeamState, f: number[], d: number[]): void {
-  t.n = 0;
-  for (const i of f) t.on[t.n++] = i;
-  for (const i of d) t.on[t.n++] = i;
-  t.centre = 1;
+/** Skaters a side ices with `own` and `opp` men serving penalties: 5 less its own (at least 3); in 3-on-3, 3 plus the other side's extra. */
+function manpower(own: number, opp: number, base: number): number {
+  return base === T.overtime.regularSkaters ? base + Math.max(0, opp - own) : Math.max(3, base - own);
 }
 
-/** Task 1's stand-in for overtime: one drawn goal by the first line and pair of the side that wins it (g.rng). */
-function breakTie(g: GameState, h: Prepared, a: Prepared): void {
-  const rng = g.rng;
-  const att = rng.next() < T.tieBreakHome ? h : a;
-  const def = att === h ? a : h;
-  setOn(h.state, h.forwards[0] ?? [], h.defence[0] ?? []);
-  setOn(a.state, a.forwards[0] ?? [], a.defence[0] ?? []);
-  const t = att.state;
-  const slot = Math.max(0, pickOn(g, t, (p) => p.shootW));
-  const scorer = t.lines[t.on[slot]!]!;
-  scorer.goals++; scorer.shots++; scorer.attempts++;
-  t.totals.goals++; t.totals.shots++; t.totals.attempts++;
-  t.score++;
-  def.state.goalieLine.shotsAgainst++;
-  def.state.goalieLine.goalsAgainst++;
-  const assists: string[] = [];
-  if (rng.next() < T.assist.setUp) {
-    const first = pickOn(g, t, (p) => p.passW, slot);
-    if (first >= 0) {
-      const l = t.lines[t.on[first]!]!;
-      l.assists++;
-      assists.push(l.id);
-    }
+/** Sends out P's men for `m` skaters a side when it has `d` more than the other (plus an extra attacker when pulled). */
+function setUnits(P: Prepared, m: number, d: number, secs: number): void {
+  const t = P.state;
+  P.charged.length = 0;
+  let kind: UnitKind, wanted: number[], centre = -1;
+  const use = (rot: Rotation, units: number[][]): number[] => { const u = nextLine(rot, secs); P.charged.push([rot, u]); return units[u]!; };
+  if (d > 0 && P.pp.length > 0) { kind = 'pp'; wanted = use(P.ppRot, P.pp); }
+  else if (d < 0 && P.pk.length > 0) { kind = 'pk'; wanted = use(P.pkRot, P.pk); }
+  else if (m >= 4 || P.ot.length === 0) {
+    kind = 'even';
+    const f = use(P.fRot, P.forwards), pair = use(P.dRot, P.defence);
+    wanted = P.wanted;
+    wanted.length = 0;
+    for (const i of f) wanted.push(i);
+    for (const i of pair) wanted.push(i);
+    centre = f[1] ?? -1;
+  } else { kind = 'ot'; wanted = use(P.otRot, P.ot); }
+  let n = composeInto(t.on, wanted, m, P.box.count, P.rank[kind], P.isD, kind);
+  if (t.pulled) n = addBest(t.on, n, n + 1, P.box.count, P.rank.pp);
+  t.n = n;
+  // The centre: the line's centre if he is on, else the best man on the draw (forwards first).
+  t.centre = 0;
+  let best = -Infinity;
+  for (let k = 0; k < n; k++) {
+    const i = t.on[k]!;
+    if (i === centre) { t.centre = k; best = Infinity; break; }
+    const v = t.rates[i]!.faceoff - (P.isD[i] ? 1000 : 0);
+    if (v > best) { best = v; t.centre = k; }
   }
-  g.goals.push({ period: T.period.count + 1, clock: Math.floor(rng.next() * T.tieBreakSeconds), side: t.side, scorer: scorer.id, assists, strength: 'even', emptyNet: false, kind: 'wrist' });
+}
+
+function onMean(t: TeamState, f: (k: number) => number): number {
+  if (t.n === 0) return T.neutral;
+  let s = 0;
+  for (let k = 0; k < t.n; k++) s += f(t.on[k]!);
+  return s / t.n;
+}
+
+/** Sets each side's strength and its factors on attempts and danger for `mH` against `mA` skaters (not counting extra attackers). */
+function situate(h: TeamState, a: TeamState, mH: number, mA: number): void {
+  const S = T.strength;
+  const open = S.open[Math.min(mH, mA)];
+  for (const [t, o, d] of [[h, a, mH - mA], [a, h, mA - mH]] as const) {
+    const i = Math.max(-2, Math.min(2, d)) + 2;
+    t.strength = d > 0 ? 'powerPlay' : d < 0 ? 'shortHanded' : 'even';
+    let af = (open?.attempts ?? 1) * S.attempts[i]!, df = (open?.danger ?? 1) * S.danger[i]!;
+    if (d > 0) af *= down(onMean(o, (k) => o.rates[k]!.clear), S.clears);
+    if (d < 0) af *= up(onMean(t, (k) => t.rates[k]!.rush), S.rush);
+    if (t.pulled) { af *= T.pull.attempts; df *= T.pull.danger; }
+    if (o.pulled) af *= T.emptyNet.attempts;
+    t.attemptF = af;
+    t.dangerF = df;
+  }
+}
+
+/** Whether `t` (trailing `opp`) has its goalie out at `now` of a period of `length`; returns when that next changes (Infinity: not this period). */
+function pullCheck(P: Prepared, opp: TeamState, now: number, length: number): number {
+  const t = P.state;
+  const deficit = opp.score - t.score;
+  const at = deficit === 1 ? P.pullAt[0] : deficit >= 2 && deficit <= T.pull.maxDeficit ? P.pullAt[1] : 0;
+  if (!(at > 0)) { t.pulled = false; return Infinity; }
+  if (length - now <= at + EPS) { t.pulled = true; return Infinity; }
+  t.pulled = false;
+  return length - at;
+}
+
+type Ctx = { seed: number; g: GameState; H: Prepared; A: Prepared; penalties: PenaltySummary[]; stretch: number };
+type Mode = 'regulation' | 'threeOnThree' | 'suddenDeath';
+
+/** Plays `period` of `length` seconds (overtime modes stop at the first goal). */
+function playPeriod(c: Ctx, period: number, length: number, mode: Mode): void {
+  const { g, H, A } = c;
+  const h = H.state, a = A.state;
+  const base = mode === 'threeOnThree' ? T.overtime.regularSkaters : 5;
+  const last = mode === 'regulation' && period === T.period.count;
+  g.faceoffNext = true;
+  let now = 0;
+  while (length - now > EPS) {
+    if (mode !== 'regulation' && h.score !== a.score) break;
+    let end = Math.min(now + T.stretchSeconds, length);
+    if (last) end = Math.min(end, pullCheck(H, a, now, length), pullCheck(A, h, now, length));
+    end = Math.min(end, now + nextExpiry(H.box), now + nextExpiry(A.box));
+    const secs = end - now;
+    const kH = H.box.serving.length, kA = A.box.serving.length;
+    const mH = manpower(kH, kA, base), mA = manpower(kA, kH, base);
+    setUnits(H, mH, mH - mA, secs);
+    setUnits(A, mA, mA - mH, secs);
+    situate(h, a, mH, mA);
+    g.rng.reseed(hashSeed(c.seed, ++c.stretch));
+    const played = playStretch(g, period, now, secs);
+    for (const [rot, i] of H.charged) charge(rot, i, played - secs);
+    for (const [rot, i] of A.charged) charge(rot, i, played - secs);
+    if (!h.pulled) h.goalieLine.toi += played;
+    if (!a.pulled) a.goalieLine.toi += played;
+    tick(H.box, played);
+    tick(A.box, played);
+    if (g.scored) {
+      const goal = g.goals[g.goals.length - 1]!;
+      if (goal.strength === 'powerPlay') release((goal.side === 'home' ? A : H).box);
+    } else if (g.penaltyOn !== null) {
+      const on = g.penaltyOn;
+      callPenalty(g, on, on === h ? a : h, (on === h ? H : A).box, period, now + played, c.penalties);
+    }
+    now += played;
+  }
+  h.pulled = false;
+  a.pulled = false;
 }
 
 function stars(skaters: SimSkaterLine[], goalies: SimGoalieLine[]): string[] {
@@ -106,56 +217,65 @@ function stars(skaters: SimSkaterLine[], goalies: SimGoalieLine[]): string[] {
 
 export function simulateQuick(setup: SimSetup): SimResult {
   const rng = createRng(setup.seed);
-  const h = prepare(setup.home, 'home', rng);
-  const a = prepare(setup.away, 'away', rng);
-  const g: GameState = { home: h.state, away: a.state, goals: [], rng: createRng(0), faceoffNext: true, w: [0, 0, 0, 0, 0] };
-  const secs = T.stretchSeconds;
-  const perPeriod = Math.round(T.period.seconds / secs);
-  let stretch = 0;
-  for (let period = 1; period <= T.period.count; period++) {
-    g.faceoffNext = true;
-    for (let s = 0; s < perPeriod; s++) {
-      const elapsed = stretch * secs;
-      setOn(h.state, h.forwards[nextLine(h.fRot, elapsed, secs)] ?? [], h.defence[nextLine(h.dRot, elapsed, secs)] ?? []);
-      setOn(a.state, a.forwards[nextLine(a.fRot, elapsed, secs)] ?? [], a.defence[nextLine(a.dRot, elapsed, secs)] ?? []);
-      g.rng.reseed(hashSeed(setup.seed, stretch + 1));
-      playStretch(g, period, s * secs, secs);
-      stretch++;
+  const H = prepare(setup.home, 'home', rng);
+  const A = prepare(setup.away, 'away', rng);
+  for (const P of [H, A]) P.pullAt = [T.pull.oneGoal + rng.gauss() * T.pull.jitter, T.pull.twoGoals + rng.gauss() * T.pull.jitter];
+  const h = H.state, a = A.state;
+  const g: GameState = { home: h, away: a, goals: [], rng: createRng(0), faceoffNext: true, w: [0, 0, 0, 0, 0, 0], scored: false, penaltyOn: null };
+  const c: Ctx = { seed: setup.seed, g, H, A, penalties: [], stretch: 0 };
+  for (let period = 1; period <= T.period.count; period++) playPeriod(c, period, T.period.seconds, 'regulation');
+
+  let decidedIn: SimResult['decidedIn'] = 'regulation';
+  let periods = T.period.count;
+  const so: SimResult['shootout'] = [];
+  let soWinner: Side | null = null;
+  if (h.score === a.score) {
+    decidedIn = 'overtime';
+    if (setup.kind === 'regular') {
+      periods++;
+      playPeriod(c, periods, T.overtime.regularSeconds, 'threeOnThree');
+      if (h.score === a.score) {
+        decidedIn = 'shootout';
+        g.rng.reseed(hashSeed(setup.seed, ++c.stretch));
+        soWinner = shootout(g.rng, h, a, H.box.count, A.box.count, so);
+        (soWinner === 'home' ? h : a).score++;
+      }
+    } else {
+      while (h.score === a.score) playPeriod(c, ++periods, T.period.seconds, 'suddenDeath');
     }
   }
-  const regulation = h.state.score !== a.state.score;
-  if (!regulation) {
-    g.rng.reseed(hashSeed(setup.seed, stretch + 1));
-    breakTie(g, h, a);
-  }
 
-  const winner: Side = h.state.score > a.state.score ? 'home' : 'away';
-  const win = winner === 'home' ? h.state : a.state, lose = winner === 'home' ? a.state : h.state;
-  const played = T.period.count * T.period.seconds;
-  for (const t of [h.state, a.state]) { t.goalieLine.toi = played; t.goalieLine.saves = t.goalieLine.shotsAgainst - t.goalieLine.goalsAgainst; }
+  const winner: Side = h.score > a.score ? 'home' : 'away';
+  const win = winner === 'home' ? h : a, lose = winner === 'home' ? a : h;
+  for (const t of [h, a]) t.goalieLine.saves = t.goalieLine.shotsAgainst - t.goalieLine.goalsAgainst;
+  // One goalie plays the whole game here, so he is the goalie of record. The NHL keeps no overtime losses in the
+  // playoffs. A shutout: no goal against in regulation and overtime, and the win (a shootout loss is not a shutout:
+  // the shootout winner's goal is in the final score).
   win.goalieLine.decision = 'W';
-  lose.goalieLine.decision = regulation ? 'L' : 'OTL';
-  win.goalieLine.shutout = win.goalieLine.goalsAgainst === 0;
+  lose.goalieLine.decision = decidedIn === 'regulation' || setup.kind === 'playoff' ? 'L' : 'OTL';
+  win.goalieLine.shutout = lose.totals.goals === 0;
 
-  // The game-winner: the winner's goal that put it one ahead of the loser's final score.
-  let n = 0;
-  for (const goal of g.goals) {
-    if (goal.side !== winner) continue;
-    if (++n === lose.score + 1) { const l = win.lines.find((x) => x.id === goal.scorer); if (l) l.gwg++; break; }
+  // The game-winner: the winner's goal that put it ahead for good (one more than the loser's goals in play); none for a shootout.
+  if (soWinner === null) {
+    let n = 0;
+    for (const goal of g.goals) {
+      if (goal.side !== winner) continue;
+      if (++n === lose.totals.goals + 1) { const l = win.lines.find((x) => x.id === goal.scorer); if (l) l.gwg++; break; }
+    }
   }
 
-  const skaters = [...h.state.lines, ...a.state.lines];
-  const goalies = [h.state.goalieLine, a.state.goalieLine];
+  const skaters = [...h.lines, ...a.lines];
+  const goalies = [h.goalieLine, a.goalieLine];
   return {
-    score: { home: h.state.score, away: a.state.score },
+    score: { home: h.score, away: a.score },
     winner,
-    decidedIn: regulation ? 'regulation' : 'overtime',
-    periods: regulation ? T.period.count : T.period.count + 1,
-    team: { home: h.state.totals, away: a.state.totals },
+    decidedIn,
+    periods,
+    team: { home: h.totals, away: a.totals },
     skaters, goalies,
     goals: g.goals,
-    penalties: [],
-    shootout: [],
+    penalties: c.penalties,
+    shootout: so,
     stars: stars(skaters, goalies),
     seed: setup.seed,
   };

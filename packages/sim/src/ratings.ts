@@ -48,6 +48,18 @@ export type SkaterRates = {
   faceoffBonus: number;
   /** Factor on his line's ice-time share. */
   toiF: number;
+  /** Penalties: his factor on his side's rate and his weight to be the offender (down(discipline) * up(aggression)). */
+  penF: number;
+  /** Clearing (on the kill) and rushing (short-handed) composites, rating points. */
+  clear: number;
+  rush: number;
+  /** Shootout composite, rating points. */
+  so: number;
+  /** On the power play: his pick weights to set up and to take a shot, his goal factor, his set-up danger factor (TUNING.strength.ppPoint). */
+  ppPassW: number;
+  ppShootW: number;
+  ppGoalF: number[];
+  ppPassDanger: number;
 };
 
 export type GoalieRates = {
@@ -64,7 +76,7 @@ export type GoalieRates = {
 };
 
 /** Weighted mean of ratings `w` of `attr` (a rating getter). */
-function composite(attr: (k: string) => number, w: Record<string, number>): number {
+export function composite(attr: (k: string) => number, w: Record<string, number>): number {
   let s = 0, t = 0;
   for (const k in w) { s += attr(k) * w[k]!; t += w[k]!; }
   return s / t;
@@ -135,7 +147,7 @@ export function skaterRates(p: PlayerDef): SkaterRates {
   const takeF = up(r('stickChecking'), TK.stickChecking) * up(r('compete'), TK.compete) * up(r('acceleration'), TK.acceleration) *
     up(r('iq'), TK.iq) * bonus(p, 'Stick Checker', B.stickChecker) * bonus(p, 'Board Battler', B.boardBattler);
 
-  return {
+  const out: SkaterRates = {
     def: p, isD,
     attack: composite(r, T.attack) + (has(p, 'Breakout Passer') ? B.breakoutPasser : 0),
     defence: composite(r, T.defence) + (has(p, 'Shutdown') ? B.shutdown : 0),
@@ -146,7 +158,19 @@ export function skaterRates(p: PlayerDef): SkaterRates {
     faceoff: r('faceoffs') + T.faceoff.strengthWeight * (r('strength') - T.neutral),
     faceoffBonus: has(p, 'Faceoff Specialist') ? B.faceoffSpecialist : 0,
     toiF: up(r('stamina'), T.staminaShare) * bonus(p, 'Tireless', B.tirelessShare),
+    penF: down(r('discipline'), T.penalties.discipline) * up(r('aggression'), T.penalties.aggression),
+    clear: composite(r, T.clear),
+    rush: composite(r, T.rush),
+    so: composite(r, T.shootout.rating),
+    ppPassW: 0, ppShootW: 0, ppGoalF: [], ppPassDanger: 1,
   };
+  const PP = T.strength.ppPoint;
+  out.ppPassW = out.passW * (isD ? PP.pass : 1);
+  out.ppShootW = out.shootW * (isD ? PP.shoot : 1);
+  const point = up(r('slapAccuracy'), PP.slap) * up(r('slapPower'), PP.slap);
+  out.ppGoalF = KINDS.map((_, k) => (isD ? PP.goal * (k === SLAP || k === ONE_TIMER ? point : 1) : 1));
+  out.ppPassDanger = out.passDanger * (isD ? up(r('passing'), PP.passing) : 1);
+  return out;
 }
 
 export function goalieRates(p: PlayerDef): GoalieRates {
