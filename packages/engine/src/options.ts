@@ -44,6 +44,7 @@ import type { Rng } from './rng';
 import { resolveTactics, entryFactors as entryFactors_, lineHabit as lineHabit_, offenceFactors as offenceFactors_, patienceFactor as patienceFactor_, shade as shade_, type ResolvedTactics } from './tactics';
 import type { CarrierPlan, CarryLane, GameState, PlayerDef, SavePose, ShotType, Side, SkaterState, Tactics } from './types';
 import { saveOutcomeChances } from './rebounds';
+import { TIP_AT_NEUTRAL, tipChance } from './tips';
 import { keepLookInto, keepRawOf as keepRawOf_, type KeepIntent, type KeepLook } from './contact';
 import { bladePos as bladePos_, handSign as handSign_ } from './blade';
 import { datan2 as datan2_ } from './dmath';
@@ -1162,8 +1163,8 @@ function netFrontMate(state: GameState, s: SkaterState): SkaterState | null {
  * Task 12 close-out: the shot badges as execution plays them, so that the carrier's valuation matches it. Each factor
  * is the badge's measured lift in the chance a shot scores (TUNING.badges.value, set from executed shots): a One-Timer
  * man's one-timer, a Heavy Slapshot man's slapshot (from slapFrom m or more under slapPressure), a Quick Release man's
- * shot (Task 13b: quickReleaseCalm with nobody near him, the goalie's slower reaction, times 1 + quickRelease * pressure), a Net-Front Finisher's rebound shot, and a shot from the point with a Net-Front Finisher
- * or a Tip man screening in front (his tips).
+ * shot (Task 13b: quickReleaseCalm with nobody near him, the goalie's slower reaction, times 1 + quickRelease * pressure), a Net-Front Finisher's rebound shot, and a shot from the point with a man
+ * screening in front (his tips: final review I3, read from his tip chance).
  */
 function shotBadgeFactor(state: GameState, s: SkaterState, me: PlayerDef, defs: Map<string, PlayerDef>, dNet: number, pressure: number, front: SkaterState | null): number {
   const BV = TUNING.badges.value, ST = TUNING.shot.types;
@@ -1176,12 +1177,14 @@ function shotBadgeFactor(state: GameState, s: SkaterState, me: PlayerDef, defs: 
     const ls = state.lastSave;
     if (ls !== null && ls.side !== s.side && (state.tick - ls.tick) * DT <= TUNING.rebound.windowSeconds && hasBadge(me, 'Net-Front Finisher')) k *= BV.finisherRebound;
   }
-  // finisherScreen is the Finisher's measured lift on a point shot he screens, where his only badge effect is his tip
-  // bonus (+finisherTip); a Tip man's tip bonus is the same size (tipBadge), so it is valued by the same factor (attribute
-  // changes, Task 3). A man with both gets both.
+  // A man screening a point shot tips it with his tip chance (tips.ts tipChance, the function play draws against: hand-eye,
+  // iq, the Finisher's and the Tip badge's bonus, his tie). finisherScreen is the Finisher's measured lift on such a shot,
+  // where his only badge effect is +finisherTip on that chance, so each point of tip chance over an all-70 man's is worth
+  // (finisherScreen - 1) / finisherTip of lift (final review I3, 2026-12-05): an all-70 Finisher keeps finisherScreen, a
+  // Tip man the same, a man with both twice the step (+0.16 in play), and the lift follows his hand-eye.
   if (front !== null && dNet >= FAR_SHOT) {
     const fd = defs.get(front.id);
-    if (fd !== undefined) { if (hasBadge(fd, 'Net-Front Finisher')) k *= BV.finisherScreen; if (hasBadge(fd, 'Tip')) k *= BV.finisherScreen; }
+    if (fd !== undefined) k *= 1 + ((BV.finisherScreen - 1) / TUNING.badges.finisherTip) * (tipChance(fd, loadOf(state, front.id)) - TIP_AT_NEUTRAL);
   }
   return k;
 }

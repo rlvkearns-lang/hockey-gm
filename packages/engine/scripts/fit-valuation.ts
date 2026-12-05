@@ -10,7 +10,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { gameSetup } from '../test/helpers';
 import { TUNING } from '../src/tuning';
-import { afterShares, attemptsOf, badgeLifts, contactReadsOf, distanceFit, fitGoalScale, GOAL_FIT_FLOOR, passesOf, trafficLift, type Attempt, type CarryRead, type ContactKeep, type LandRead, type PassRead } from '../test/valuation-fit';
+import { afterShares, attemptsOf, badgeLifts, screenTipCohorts, contactReadsOf, distanceFit, fitGoalScale, GOAL_FIT_FLOOR, passesOf, trafficLift, type Attempt, type CarryRead, type ContactKeep, type LandRead, type PassRead } from '../test/valuation-fit';
 
 type Part = { as: Attempt[]; keeps: ContactKeep[]; lands: LandRead[]; carries: CarryRead[]; ps: PassRead[] };
 
@@ -43,6 +43,7 @@ if (!contactOnly) {
   console.log('traffic lift', JSON.stringify(trafficLift(as)));
   console.log('after', JSON.stringify(afterShares(as)));
   console.log('badges', JSON.stringify(badgeLifts(as)));
+  console.log('screener tip chance', JSON.stringify(screenTipCohorts(as)));
   console.log('distance', JSON.stringify(distanceFit(as)));
 }
 // Task 10 fix round 2: TUNING.options.contact.lands, the chance a predicted contact happens (logit = free or coming +

@@ -13,6 +13,8 @@ import { RINK } from '../src/rink';
 import { TUNING } from '../src/tuning';
 import { shotQuality } from '../src/threat';
 import { accuracyFor, powerFor, type SkaterAttrs } from '../src/attributes';
+import { oneTimerAccuracy } from '../src/actions';
+import { TIP_AT_NEUTRAL, tipChance } from '../src/tips';
 import { lastPickedLook, lastPickedOption, listOptions, readSituation, type Option } from '../src/options';
 import type { GameSetup, GameState, PlayerDef, ShotType, Side, SkaterState } from '../src/types';
 import { KEPT_IN_RX, POINT_PASS_BEHIND, POINT_PASS_FROM_RX } from './measures';
@@ -20,14 +22,16 @@ import { KEPT_IN_RX, POINT_PASS_BEHIND, POINT_PASS_FROM_RX } from './measures';
 const B = TUNING.brain;
 /** options.ts SHOOTING: the shooting skill's weights, of his accuracy and power for the kind of shot (attribute changes, Task 1). */
 const SHOOTING = { accuracy: 0.6, power: 0.4 };
-/** options.ts shootingOf: his shooting skill for a shot of `type`. */
+/** options.ts shootingOf: his shooting skill for a shot of `type` (a one-timer's accuracy hand-eye-scaled, final review I2). */
 const shootingOf = (a: SkaterAttrs, type: ShotType): number =>
-  B.shootSkill.base + (accuracyFor(a, type) * SHOOTING.accuracy + powerFor(a, type) * SHOOTING.power) * B.shootSkill.perPoint;
+  B.shootSkill.base + ((type === 'oneTimer' ? oneTimerAccuracy(a) : accuracyFor(a, type)) * SHOOTING.accuracy + powerFor(a, type) * SHOOTING.power) * B.shootSkill.perPoint;
 
 export type Attempt = {
   side: Side; shooter: string; tick: number; dNet: number; traffic: boolean; type: ShotType; pressure: number; rebound: boolean;
   /** Badges of the shooter, and whether the man in front (traffic) is a Net-Front Finisher. */
   oneTimerBadge: boolean; heavySlap: boolean; quickRelease: boolean; finisher: boolean; screenerFinisher: boolean;
+  /** The man in front's tip chance over an all-70 man's (tips.ts tipChance - TIP_AT_NEUTRAL; null with nobody in front). */
+  screenerTipExcess: number | null;
   /** The valuation's chance a free shot from there scores (V.goal * shot quality * his shooting skill * the closed-net weight). */
   g0: number;
   outcome: 'blocked' | 'wide' | 'held' | 'steered' | 'rebound' | 'goal' | 'other';
@@ -105,6 +109,7 @@ function attempt(st: GameState, defs: Map<string, PlayerDef>, side: Side, shoote
     rebound: ls !== null && ls.side !== side && (st.tick - ls.tick) * DT <= TUNING.rebound.windowSeconds,
     oneTimerBadge: hasBadge(me, 'One-Timer'), heavySlap: hasBadge(me, 'Heavy Slapshot'), quickRelease: hasBadge(me, 'Quick Release'),
     finisher: hasBadge(me, 'Net-Front Finisher'), screenerFinisher: screener !== null && hasBadge(defs.get(screener)!, 'Net-Front Finisher'),
+    screenerTipExcess: screener === null ? null : tipChance(defs.get(screener)!) - TIP_AT_NEUTRAL,
     g0: TUNING.value.goal * shotQuality(pos.x * dir, pos.y * dir) * shootingOf(me.attrs, type) * B.openNetWeight[0],
     outcome: 'other', keep: false, rush: false,
   };
@@ -161,6 +166,25 @@ export function badgeLifts(as: readonly Attempt[]): Record<string, Lift> {
     finisherScreen: lift(as, (a) => a.dNet >= TUNING.options.farShot && a.traffic, (a) => a.screenerFinisher, BV.finisherScreen),
   };
 }
+/**
+ * Final review I3: far shots with a man in front, binned by his tip chance over an all-70 man's. Each bin's goals per
+ * attempt over the middle bin's (around zero) against the lift the valuation gives at the bin's mean excess
+ * (options.ts shotBadgeFactor: 1 + (finisherScreen - 1) / finisherTip * excess), so the re-tune can measure the slope.
+ */
+export function screenTipCohorts(as: readonly Attempt[]): { from: number; to: number; n: number; factor: number; valued: number }[] {
+  const BV = TUNING.badges.value;
+  const bins = [[-1, -0.03], [-0.03, 0.03], [0.03, 0.09], [0.09, 1]] as const;
+  const on = (a: Attempt, from: number, to: number): boolean =>
+    a.dNet >= TUNING.options.farShot && a.screenerTipExcess !== null && a.screenerTipExcess >= from && a.screenerTipExcess < to;
+  const mid = rate(as, (a) => on(a, -0.03, 0.03));
+  return bins.map(([from, to]) => {
+    const xs = as.filter((a) => on(a, from, to));
+    const r = rate(as, (a) => on(a, from, to));
+    const mean = xs.reduce((t, a) => t + a.screenerTipExcess!, 0) / Math.max(1, xs.length);
+    return { from, to, n: r.n, factor: mid.p > 0 ? r.p / mid.p : NaN, valued: 1 + ((BV.finisherScreen - 1) / TUNING.badges.finisherTip) * mean };
+  });
+}
+
 /** The valuation's Quick Release factor at `pressure` (options.ts shotBadgeFactor). */
 function quickReleaseValued(pressure: number): number { return TUNING.badges.value.quickReleaseCalm * (1 + TUNING.badges.value.quickRelease * pressure); }
 

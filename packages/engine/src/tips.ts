@@ -33,7 +33,13 @@ const T = TUNING.tip;
 const HAND_EYE = TUNING.handEye.tip;
 const blade: Vec2 = { x: 0, y: 0 };
 
-/** Hand-eye for a tip: TUNING.handEye.tip, handEye .7 and iq .3 (attribute changes, Task 2; it was puckHandling .5, wristAccuracy .3, iq .2). Chance: TUNING.tip.base (0.10) + TUNING.tip.perPoint (0.004) * (handEye - 50) (+ TUNING.badges.finisherTip for a Net-Front Finisher, Task 12; + TUNING.badges.tipBadge for a Tip man, attribute changes Task 3), clamped to [0.03, 0.97]. */
+/**
+ * The tip chance of a man rated 70 throughout, with no badge and not tied up (final review I3): options.ts measures a
+ * screener's tips from it. (The composite's weights sum to 1, so his composite is TUNING.handEye.neutral.)
+ */
+export const TIP_AT_NEUTRAL = clamp(T.base + T.perPoint * (TUNING.handEye.neutral - 50), 0.03, 0.97);
+
+/** Hand-eye for a tip: TUNING.handEye.tip, handEye .7 and iq .3 (attribute changes, Task 2; it was puckHandling .5, wristAccuracy .3, iq .2). Chance: TUNING.tip.base (0.22) + TUNING.tip.perPoint (0.004) * (handEye - 50) (+ TUNING.badges.finisherTip for a Net-Front Finisher, Task 12; + TUNING.badges.tipBadge for a Tip man, attribute changes Task 3), clamped to [0.03, 0.97]. */
 export function tipChance(d: PlayerDef, tie = 0): number {
   // A tied-up man (Task 10) tips it less often: times 1 - TUNING.engage.limits.tip * his tie, never never.
   return tiedChance(clamp(T.base + T.perPoint * (composite(d.attrs, HAND_EYE) - 50) + (hasBadge(d, 'Net-Front Finisher') ? TUNING.badges.finisherTip : 0)

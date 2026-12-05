@@ -242,10 +242,13 @@ describe('the Tip badge (attribute changes, Task 3)', () => {
     try { validateSetup(b); } catch (e) { err = e; }
     expect(err).toBeInstanceOf(SetupError); expect((err as SetupError).code).toBe('bad-badge');
   });
-  it('valuation: where a net-front man\'s tip is valued, the Tip badge raises it by the same rule as the Finisher\'s tip bonus', () => {
-    // A point shot with home LW (job netFront) in front: shotBadgeFactor values the screener's tips with
-    // TUNING.badges.value.finisherScreen (measured as the Finisher's lift on such a shot, his tips the only badge effect in
-    // it); the Tip badge's tip bonus is the same +0.08, so it is valued by the same factor.
+  it('valuation: a screened point shot is lifted by the screener\'s tip chance (the function play draws against), not by his badges alone (final review I3)', () => {
+    // A point shot with home LW (job netFront) in front. shotBadgeFactor lifts it by
+    // 1 + (finisherScreen - 1) / finisherTip * (tipChance(screener) - tipChance of an all-70 man): an all-70 Finisher
+    // keeps the measured 1.15; the Tip badge's +0.08 is worth the same; Finisher and Tip add, as in play; and the lift
+    // follows his hand-eye, with no step at hand-eye 88 beyond the badge's own +0.08.
+    // (Final fix wave, 2026-12-05: this replaces the Task 3 test, which priced each badge as a factor of 1.15 and read
+    // nothing else.)
     const st = (() => {
       const s = stateWith({ carrier: 'home', puckX: 13, puckY: 6, carrierSlot: 'LD' });
       const put = (side: 'home' | 'away', slot: 'LW' | 'RW' | 'C' | 'LD' | 'RD', x: number, y: number): void => { const k = skater(s, side, slot); k.pos = { x, y }; k.target = { x, y }; };
@@ -254,14 +257,25 @@ describe('the Tip badge (attribute changes, Task 3)', () => {
       planOf(s, 'home-LW').job = 'netFront';
       return s;
     })();
-    const shotValue = (front: Badge[]): number => {
+    const shotValue = (front: Badge[], handEye = 70): number => {
       const me = { ...def({}), id: st.carrierId!, position: 'LD' as const }; const ds = new Map(defs); ds.set(me.id, me);
-      ds.set('home-LW', { ...ds.get('home-LW')!, badges: front });
+      const lw = ds.get('home-LW')!;
+      ds.set('home-LW', { ...lw, attrs: { ...def({}).attrs, handEye }, badges: front });
       return listOptions(st, me, ds, []).find((o) => o.kind === 'shoot')!.value;
     };
     const none = shotValue([]), tip = shotValue(['Tip']), fin = shotValue(['Net-Front Finisher']), both = shotValue(['Net-Front Finisher', 'Tip']);
     expect(tip).toBeGreaterThan(none);
     expect(tip).toBeCloseTo(fin, 9);
     expect(both).toBeGreaterThan(tip);
+    // Finisher plus Tip is additive (+0.16 on the tip chance in play): the second badge adds what the first did.
+    expect((both - fin) / (fin - none)).toBeCloseTo(1, 6);
+    // The lift follows the screener's hand-eye through his tip chance.
+    const h45 = shotValue([], 45), h95 = shotValue([], 95);
+    expect(h95).toBeGreaterThan(none);
+    expect(none).toBeGreaterThan(h45);
+    // No valued cliff at hand-eye 88: one point of hand-eye is worth 0.7 * 0.004 of tip chance, the badge 0.08, as in play.
+    const h87 = shotValue([], 87), h88 = shotValue([], 88), h88t = shotValue(['Tip'], 88);
+    expect((h88 - h87) / (tip - none)).toBeCloseTo((0.7 * 0.004) / 0.08, 6);
+    expect((h88t - h88) / (tip - none)).toBeCloseTo(1, 6);
   }, 120_000);
 });
