@@ -33,7 +33,10 @@ export const BOX_DOORS: Record<Side, Vec2> = {
   away: { x: TUNING.box.door.x, y: TUNING.box.door.y },
 };
 
-/** Live game seconds since the opening faceoff: the box clock (it runs only while play is live). */
+/**
+ * Live game seconds since the opening faceoff: the box clock (it runs only while play is live). It counts every period
+ * as PERIOD_SECONDS long; Task 8 (overtime periods are shorter) must count an overtime period from its own length.
+ */
 export const liveSeconds = (state: GameState): number => (state.period - 1) * PERIOD_SECONDS + (PERIOD_SECONDS - state.clock);
 
 const running = (e: BoxEntry): boolean => e.startsAt !== null;
@@ -141,24 +144,30 @@ export function boxTick(state: GameState): string[] {
   return out.filter((id) => !inBox(state, id));
 }
 
+/** When `e`'s current minor ends: a double minor in its first two minutes, at the end of the first; else at its end. */
+function minorEnds(e: BoxEntry, now: number): number {
+  return e.minutes === 4 && now - e.startsAt! < 120 - EPS ? e.startsAt! + 120 : e.endsAt!;
+}
+
 /**
- * A goal scored against `scoredAgainst`: if it was short-handed (fewer skaters than the scorers), its oldest running
- * minor ends and that man's id is returned (the caller lets him out). A double minor in its first two minutes is not
- * released: it becomes its second minor with exactly 2:00 left, and null is returned. Null at even strength or on the
- * power play.
+ * A goal scored against `scoredAgainst`: if it was short-handed (fewer skaters than the scorers), the running minor
+ * that would expire first ends (NHL rule 16.2: of several, the one with the least time left; a double minor counts as
+ * its current minor; ties to the first called) and that man's id is returned (the caller lets him out). A double minor
+ * in its first two minutes is not released: its first minor is wiped and it becomes its second, with exactly 2:00
+ * left, and null is returned. Null at even strength or on the power play.
  */
 export function releaseOnGoal(state: GameState, scoredAgainst: Side): string | null {
   if (skatersOf(state, scoredAgainst) >= skatersOf(state, other(scoredAgainst))) return null;
-  let oldest: BoxEntry | null = null;
-  for (const e of state.box[scoredAgainst]) if (running(e) && (oldest === null || e.startsAt! < oldest.startsAt!)) oldest = e;
-  if (oldest === null) return null;
   const now = liveSeconds(state);
-  if (oldest.minutes === 4 && now - oldest.startsAt! < 120 - EPS) {
-    oldest.minutes = 2;
-    oldest.startsAt = now;
-    oldest.endsAt = now + 120;
+  let first: BoxEntry | null = null;
+  for (const e of state.box[scoredAgainst]) if (running(e) && (first === null || minorEnds(e, now) < minorEnds(first, now) - EPS)) first = e;
+  if (first === null) return null;
+  if (first.minutes === 4 && now - first.startsAt! < 120 - EPS) {
+    first.minutes = 2;
+    first.startsAt = now;
+    first.endsAt = now + 120;
     return null;
   }
-  end(state, scoredAgainst, oldest, now);
-  return inBox(state, oldest.skaterId) ? null : oldest.skaterId;
+  end(state, scoredAgainst, first, now);
+  return inBox(state, first.skaterId) ? null : first.skaterId;
 }

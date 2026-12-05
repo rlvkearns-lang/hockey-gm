@@ -422,10 +422,20 @@ function behind(unit: Unit, b: BenchUnit): number {
  * the box, not in `taken`) is owed his line's (pair's) share (iceShares) of the kind's ice time so far, counted in
  * line-equivalents (the kind's men's time on ice, toiTicks, summed and divided by a line's or pair's size), less his own
  * time on ice (all of it, special teams too); the man owed most comes on (ties: the earlier line, then the earlier
- * place in it), a man on the bench before a man on the ice. Null if nobody is free.
+ * place in it), a man on the bench before a man on the ice. With no man of his kind free (every one in the box or
+ * already taken), the same choice among the other kind (a forward plays defence, or the reverse). Null if nobody is free.
  */
 function substitute(state: GameState, setup: GameSetup, side: Side, id: string, taken: Set<string>): string | null {
-  const unit = kindOfMan(setup, side, id);
+  const own = kindOfMan(setup, side, id);
+  for (const unit of [own, own === 'forwards' ? 'defence' : 'forwards'] as const) {
+    const sub = substituteOf(state, setup, side, unit, taken);
+    if (sub !== null) return sub;
+  }
+  return null;
+}
+
+/** substitute's choice among the men of `unit` (forwards or defencemen). */
+function substituteOf(state: GameState, setup: GameSetup, side: Side, unit: Unit, taken: Set<string>): string | null {
   const groups: readonly (readonly string[])[] = setup[side].lines[unit];
   const shares = iceShares(unit, groups.length);
   const toi = (x: string): number => state.skaters[indexOf(state, x)]!.toiTicks;
@@ -609,6 +619,7 @@ function situationTick(state: GameState, setup: GameSetup, side: Side, dt: numbe
   if (live && sp.kind === 'lines') { bench.forwards.toi[bench.forwards.cur]! += dt; bench.defence.toi[bench.defence.cur]! += dt; }
   const kind = deploymentFor(state, side);
   const n = skatersOf(state, side);
+  fitCount(state, setup, side);
   const valid = sp.kind === kind && validFor(state, listOf(state, setup, side), n);
   const may = maySwitch(state, side, carrierSide);
   if (!valid && may) { startSwitch(state, setup, side, kind, n, now, out); return; }
@@ -618,7 +629,11 @@ function situationTick(state: GameState, setup: GameSetup, side: Side, dt: numbe
     const b = bench[unit];
     if (b.changing) { continueAny(state, setup, side, unit, b, now, false); changing = true; }
   }
-  if (changing || !valid) return;
+  if (changing) return;
+  // A man short with no change running (a man out of the box who went to his bench, a change cut short): men of the
+  // deployment step on until the side has its count, change allowed or not; nobody is sent off.
+  if (state.onIce[side].length < n) { fillUp(state, setup, side, now); return; }
+  if (!valid) return;
   if (!aligned(state, side, listOf(state, setup, side))) {
     if (may) { sp.changing = true; continueList(state, setup, side, 'all', sp, now, false); }
     return;
@@ -631,6 +646,30 @@ function situationTick(state: GameState, setup: GameSetup, side: Side, dt: numbe
       }
     }
   } else if (isDueSpecial(state, setup, side, sp, now, carrierSide)) startSpecial(state, setup, side, now, out);
+}
+
+/**
+ * Keeps `side`'s deployment list at its count: when the list no longer has strengthOf's number of men or holds a man
+ * in the box (a penalty called or ended since it was made), it is worked out afresh for the count in the kind deployed
+ * now. A change of kind waits for a change to be allowed (situationTick, startSwitch), but a change already under way
+ * then goes on towards a list of the right size: it never sends off a man the side needs, nor puts one too many on.
+ */
+function fitCount(state: GameState, setup: GameSetup, side: Side): void {
+  const n = skatersOf(state, side);
+  if (!validFor(state, listOf(state, setup, side), n)) state.bench[side].deployed = freshList(state, setup, side, n);
+}
+
+/** Men of the deployment not on the ice step on at the door, each into his slot (or a free one of his kind), until `side` has its count. */
+function fillUp(state: GameState, setup: GameSetup, side: Side, now: number): void {
+  const n = skatersOf(state, side);
+  const door = BENCH_DOORS[side];
+  for (const e of listOf(state, setup, side)) {
+    if (state.onIce[side].length >= n || !doorClear(state, door)) return;
+    const man = skaterById(state, e.id);
+    if (man.onIce || inBox(state, e.id)) continue;
+    const slot = slotTaken(state, side, e.slot) ? FREE_SLOTS[kindOfMan(setup, side, e.id)].find((x) => !slotTaken(state, side, x)) : e.slot;
+    if (slot !== undefined) stepOn(state, man, slot, door, now);
+  }
 }
 
 /**
@@ -711,10 +750,13 @@ function continueAny(state: GameState, setup: GameSetup, side: Side, unit: Unit,
  * on the ice in the group but not in the list goes to the door and comes off as there; a man in the list who was
  * leaving stays on; men in the list already on the ice take their slots in it (all at once, once nobody else holds
  * them); a man in the list on the bench steps on at the door into his slot as there, but never one in the box, and never
- * one too many: only while fewer of `side` are on the ice than the list holds.
+ * one too many: only while fewer of `side` are on the ice than the list holds and strengthOf allows. The list is first
+ * kept at the count (fitCount).
  */
 function continueList(state: GameState, setup: GameSetup, side: Side, group: Group, b: { changing: boolean }, now: number, force: boolean): void {
+  fitCount(state, setup, side);
   const list = listOf(state, setup, side);
+  const cap = Math.min(list.length, skatersOf(state, side));
   const door = BENCH_DOORS[side];
   let busy = false;
   for (const s of state.skaters) {
@@ -742,7 +784,7 @@ function continueList(state: GameState, setup: GameSetup, side: Side, group: Gro
     if (!inGroup(group, e.slot)) continue;
     const on = skaterById(state, e.id);
     if (on.onIce || inBox(state, e.id)) continue;
-    if (state.onIce[side].length >= list.length || slotTaken(state, side, e.slot) || (!force && !doorClear(state, door))) { busy = true; continue; }
+    if (state.onIce[side].length >= cap || slotTaken(state, side, e.slot) || (!force && !doorClear(state, door))) { busy = true; continue; }
     stepOn(state, on, e.slot, door, now);
   }
   if (!busy) b.changing = false;

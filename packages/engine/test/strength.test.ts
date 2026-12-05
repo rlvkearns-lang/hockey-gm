@@ -161,8 +161,13 @@ describe('who should be on now (wantedOnIce)', () => {
     sendToBox(s, 'home', setup.home.lines.forwards[0]![0], 'hooking', 2);
     sendToBox(s, 'home', setup.home.lines.forwards[0]![1], 'tripping', 2);
     expect(slots(s, setup, 'home')).toEqual(['C', 'LD', 'RD']);
-    expect(wantedOnIce(s, setup, 'away').length).toBe(5);
-    expect(wantedOnIce(s, setup, 'away')).toEqual(expect.arrayContaining([expect.objectContaining({ slot: 'C' })]));
+    expect(slots(s, setup, 'away')).toEqual(['C', 'LD', 'LW', 'RD', 'RW']);
+    // The kill: one forward (in the centre's slot) and two defencemen; nobody from the box. (strength-changes.test.ts
+    // checks the men are the first units'.)
+    const home = wantedOnIce(s, setup, 'home');
+    const ds = new Set(setup.home.lines.defence.flat());
+    expect(home.filter((w) => ds.has(w.id)).map((w) => w.slot).sort()).toEqual(['LD', 'RD']);
+    expect(home.some((w) => inBox(s, w.id))).toBe(false);
   });
   it('3-on-3: a trio of two forwards and a defenceman', () => {
     const setup = gameSetup(3);

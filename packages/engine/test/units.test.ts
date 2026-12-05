@@ -69,6 +69,23 @@ describe('special-teams units', () => {
     expect(() => validateSetup(t)).toThrow(/power-play unit/);
   });
 
+  it('a unit\'s make-up is the GM\'s call: five forwards on a power play is valid; a goalie or a man twice is not', () => {
+    const s: GameSetup = validSetup();
+    const f = s.home.lines.forwards;
+    const five = [f[0]![0], f[0]![1], f[0]![2], f[1]![0], f[1]![1]];
+    s.home.lines = { ...s.home.lines, powerPlay: [five] };
+    expect(() => validateSetup(s)).not.toThrow();
+    expect(unitsFor(s.home).powerPlay).toEqual([five]);
+    const g: GameSetup = validSetup();
+    const gf = g.home.lines.forwards;
+    g.home.lines = { ...g.home.lines, powerPlay: [[gf[0]![0], gf[0]![1], gf[0]![2], gf[1]![0], g.home.lines.goalie]] };
+    expect(() => validateSetup(g)).toThrow(/names goalie/);
+    const d: GameSetup = validSetup();
+    const df = d.home.lines.forwards;
+    d.home.lines = { ...d.home.lines, powerPlay: [[df[0]![0], df[0]![1], df[0]![2], df[1]![0], df[0]![0]]] };
+    expect(() => validateSetup(d)).toThrow(/twice/);
+  });
+
   it('a player may not have the extra-attacker slot X as his position', () => {
     const s: GameSetup = validSetup();
     (s.home.players[0] as { position: string }).position = 'X';
