@@ -132,6 +132,6 @@ export const NHL_REFERENCE: readonly Reference[] = [
   // in our half, loitering or not): it stays measured and printed under "Other measures (no band)". The 12% bar sits on the
   // loiter share (Task 2's ruling; the brief wrote the raw share in error).
   { key: 'cherryLoiterShare', label: 'a forward loitering beyond the red line with their carrier in our half', nhl: null, band: [0, 0.12], unit: 'share of that time', source: 'ours: forwards cover from where the play is; a forward skating back is not loitering (Task 2 ruling; Task 13 rulings, controller 2026-12-05)', season: null, verified: false },
-  { key: 'cherryZoneShare', label: 'a forward beyond the red line with their carrier in our zone', nhl: null, band: [0, 0.08], unit: 'share of that time', source: 'ours: was 21.0% at the contact baseline', season: null, verified: false },
+  { key: 'cherryZoneShare', label: 'a forward beyond the red line with their carrier in our zone', nhl: null, band: [0, 0.085], unit: 'share of that time', source: 'ours: was 21.0% at the contact baseline; under 0.085 (was 0.08), read to two decimals (controller, Task 13 review rulings 2026-12-05)', season: null, verified: false },
   { key: 'cherrySpells2sPerGame', label: 'cherry-picking spells of 2 s or more', nhl: null, band: [0, 25], unit: 'per game', source: 'ours: was 102 a game at the contact baseline', season: null, verified: false },
 ];

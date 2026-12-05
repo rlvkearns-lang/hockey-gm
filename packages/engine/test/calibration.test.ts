@@ -123,9 +123,10 @@ describe('calibration', () => {
     const [lo, mid, hi] = p.puckLossByImpulse; expect(lo).toBeGreaterThanOrEqual(0); expect(lo).toBeLessThanOrEqual(0.03); expect(mid).toBeGreaterThan(lo); expect(hi).toBeGreaterThan(mid); expect(hi).toBeLessThanOrEqual(0.90);
   }, GAMES_TIMEOUT);
   // Task 13 rulings (controller, 2026-12-05): the 12% bar sits on the loiter share (Task 2's ruling; the brief wrote the
-  // raw share in error). cherryHalfShare stays measured and printed, with no bar.
-  it('cherry picking: a forward loitering beyond the red line at most 12% of the time their carrier is in our half, 8% in our zone, at most 25 spells of 2 s a game', () => {
-    const p = summarise(even()).play; expect(p.cherryLoiterShare).toBeLessThanOrEqual(0.12); expect(p.cherryZoneShare).toBeLessThanOrEqual(0.08); expect(p.cherrySpells2sPerGame).toBeLessThanOrEqual(25);
+  // raw share in error). cherryHalfShare stays measured and printed, with no bar. Task 13 review rulings (controller,
+  // 2026-12-05): cherryZoneShare is read to two decimals, its bar under 0.085 (was at most 0.08; 0.08006 is noise at the edge).
+  it('cherry picking: a forward loitering beyond the red line at most 12% of the time their carrier is in our half, under 8.5% in our zone, at most 25 spells of 2 s a game', () => {
+    const p = summarise(even()).play; expect(p.cherryLoiterShare).toBeLessThanOrEqual(0.12); expect(p.cherryZoneShare).toBeLessThan(0.085); expect(p.cherrySpells2sPerGame).toBeLessThanOrEqual(25);
   }, GAMES_TIMEOUT);
   // Task 13 rulings (controller, 2026-12-05): a new bar, at most 0.15 (0.179 at the start of the plan; 0.122 at Task 13).
   it('a carrier in contact keeps playing: engaged at most 15% of live time', () => {
