@@ -45,9 +45,14 @@ const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
  * on his left: the other man to his left, sine above 0, is on his stick side).
  */
 export function landingOf(s: SkaterState, shoots: 'L' | 'R', nx: number, ny: number): Landing {
+  return landingInto(s, shoots, nx, ny, emptyLanding());
+}
+/** landingOf written into `out` (speed: rawContact fills its own landings, no new object a call). */
+function landingInto(s: SkaterState, shoots: 'L' | 'R', nx: number, ny: number, out: Landing): Landing {
   const fx = dcos(s.facing), fy = dsin(s.facing);
   const cos = nx * fx + ny * fy, sin = ny * fx - nx * fy;
-  return { front: Math.max(0, cos) + 0, side: Math.abs(sin) + 0, back: Math.max(0, -cos) + 0, stickSide: shoots === 'L' ? sin > 0 : sin < 0 };
+  out.front = Math.max(0, cos) + 0; out.side = Math.abs(sin) + 0; out.back = Math.max(0, -cos) + 0; out.stickSide = shoots === 'L' ? sin > 0 : sin < 0;
+  return out;
 }
 
 /** The sign of the sine in a landing (+1: the other man is to his left), from its stickSide and his shot. */
@@ -181,15 +186,14 @@ function zeroInto(x: ContactAmounts): void { x.dvx = 0; x.dvy = 0; x.turn = 0; x
  * impulse is (1 + restitution) * closing * mA * mB / (mA + mB), equal and opposite on the two. Each man's brace absorbs
  * a brush (TUNING.contact.brush times his brace); two teammates absorb at least what they would bring at mateClosing
  * (they give way). A man who is down takes his knock and loses no more balance; the man who meets him takes his own
- * knock. Pure: reads its arguments only, writes `out`.
+ * knock. Pure: reads its arguments only, writes `out` (its landings in place).
  */
 export function rawContact(
   a: PlayerDef, sa: SkaterState, ba: BodyState, ma: Movement, checkingA: boolean, carrierA: boolean,
   b: PlayerDef, sb: SkaterState, bb: BodyState, mb: Movement, checkingB: boolean, carrierB: boolean, nx: number, ny: number, out: RawContact = emptyRaw(),
   seenA = false, seenB = false,
 ): RawContact {
-  const la = landingOf(sa, a.shoots, nx, ny), lb = landingOf(sb, b.shoots, -nx, -ny);
-  out.landA = la; out.landB = lb;
+  const la = landingInto(sa, a.shoots, nx, ny, out.landA), lb = landingInto(sb, b.shoots, -nx, -ny, out.landB);
   out.braceA = braceOf(sa, ba, ma, la, checkingA, seenA);
   out.braceB = braceOf(sb, bb, mb, lb, checkingB, seenB);
   const closing = Math.max(0, (sa.vel.x - sb.vel.x) * nx + (sa.vel.y - sb.vel.y) * ny);
