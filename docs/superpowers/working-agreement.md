@@ -55,3 +55,7 @@ Order from here **[my call, told to the owner]**:
 6. People, then the friends league. The 3D viewer stays parked until he asks.
 
 The real-league snapshot is taken: branch `nhl-data-snapshot`, `data/nhl/2026-12-05/` (NHL stats service for teams, rosters and stats of 2026-27 to date and all of 2025-26; capwages.com for contracts, cap figures, acquisitions and draft picks). The cloud environment `hockey-gm` allows those hosts. No logos are stored.
+
+## Auto-run back on (owner, 2026-12-05)
+
+The owner: "turn the scheduled run back on." The scheduled check-in "Keep building hockey-gm" is enabled again and wakes this session every three hours to carry on. The stop points are unchanged: anything irreversible (merging into `main`, deleting) waits for him.
