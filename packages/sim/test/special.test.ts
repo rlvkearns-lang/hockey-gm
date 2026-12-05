@@ -8,7 +8,9 @@ import { coachUnits, simulateQuick } from '../src/index';
 import { buildLineup } from '../src/deploy';
 import { composeUnit, teamUnits } from '../src/units';
 import { trace } from '../src/trace';
-import { referenceRow } from '../src/reference';
+import { referenceRow, type ReferenceKey } from '../src/reference';
+import { league, round } from '../scripts/scorecard';
+import { newBox, release, type Penalty } from '../src/penalties';
 import { TUNING } from '../src/tuning';
 import type { SimResult, SimTeam } from '../src/types';
 import { averageTeam, withAttr } from './helpers';
@@ -42,22 +44,31 @@ function powerPlay(home: SimTeam, n: number): { opp: number; goals: number; pct:
 
 describe('special teams over 2,000 games between average clubs', () => {
   it('gives NHL-like power plays, short-handed and empty-net goals', () => {
-    let pp = 0, ppGoals = 0, sh = 0, en = 0, pim = 0;
-    for (const r of games) for (const s of SIDES) {
-      pp += r.team[s].ppOpportunities; ppGoals += r.team[s].ppGoals; sh += r.team[s].shGoals; en += r.team[s].enGoals; pim += r.team[s].pim;
+    // Task 3 fix round 1: this check ran on HOME against AWAY, a pair that draws 7% more power plays than the league; it
+    // now runs on 20,000 games of the scorecard's league of average clubs (the scorecard's spread), with the NHL
+    // reference bands. 20,000 games because at 2,000 short-handed goals vary by about as much as their band. The other
+    // tests here stay on the HOME-AWAY games.
+    const clubs = league();
+    let pp = 0, ppGoals = 0, sh = 0, en = 0, pim = 0, n = 0;
+    for (let k = 0; n < 20000; k++) {
+      for (const [hi, ai] of round(k)) {
+        const r = simulateQuick({ home: clubs[hi]!, away: clubs[ai]!, seed: ++n, kind: 'regular' });
+        for (const s of SIDES) {
+          pp += r.team[s].ppOpportunities; ppGoals += r.team[s].ppGoals; sh += r.team[s].shGoals; en += r.team[s].enGoals; pim += r.team[s].pim;
+        }
+      }
     }
-    const perTeam = (x: number) => x / (2 * N);
-    console.log(`power plays ${perTeam(pp).toFixed(2)}, PP% ${((100 * ppGoals) / pp).toFixed(1)}, SH goals ${perTeam(sh).toFixed(3)}, EN goals ${perTeam(en).toFixed(3)}, PIM ${perTeam(pim).toFixed(2)} a team a game`);
-    expect(perTeam(pp)).toBeGreaterThanOrEqual(2.4);
-    expect(perTeam(pp)).toBeLessThanOrEqual(3.6);
-    expect(ppGoals / pp).toBeGreaterThanOrEqual(0.15);
-    expect(ppGoals / pp).toBeLessThanOrEqual(0.26);
-    // Short-handed goals: the NHL reference band (Task 3 replaced the earlier < 0.08).
-    const shRef = referenceRow('shortHandedGoals');
-    expect(perTeam(sh)).toBeGreaterThanOrEqual(shRef.low);
-    expect(perTeam(sh)).toBeLessThanOrEqual(shRef.high);
-    expect(perTeam(en)).toBeGreaterThanOrEqual(0.05);
-    expect(perTeam(en)).toBeLessThanOrEqual(0.25);
+    const perTeam = (x: number) => x / (2 * n);
+    console.log(`league: power plays ${perTeam(pp).toFixed(2)}, PP% ${((100 * ppGoals) / pp).toFixed(1)}, SH goals ${perTeam(sh).toFixed(3)}, EN goals ${perTeam(en).toFixed(3)}, PIM ${perTeam(pim).toFixed(2)} a team a game over ${n} games`);
+    const inBand = (key: ReferenceKey, x: number) => {
+      const ref = referenceRow(key);
+      expect(x, key).toBeGreaterThanOrEqual(ref.low);
+      expect(x, key).toBeLessThanOrEqual(ref.high);
+    };
+    inBand('powerPlays', perTeam(pp));
+    inBand('powerPlayPct', (100 * ppGoals) / pp);
+    inBand('shortHandedGoals', perTeam(sh));
+    inBand('emptyNetGoals', perTeam(en));
   });
 
   it('keeps penalty minutes equal to the penalties called', () => {
@@ -87,6 +98,28 @@ describe('special teams over 2,000 games between average clubs', () => {
     }
     console.log(`coincidental pairs ${(pairs / N).toFixed(3)} a game, ${((200 * pairs) / calls).toFixed(1)}% of penalties`);
     expect(pairs).toBeGreaterThan(0);
+  });
+
+  it('never ends a coincidental minor on a power-play goal: the newer minor ends', () => {
+    // A coincidental pair (one man a side), then a second home minor (4-on-3 for away), then an away power-play goal:
+    // the NHL ends the second home minor (back to 4-on-4), not the home coincidental minor (which would give 4-on-4 and
+    // then an extra 5-on-4 when the away coincidental minor ran out).
+    const home = newBox(18);
+    const pair: Penalty = { who: 3, left: 90, coincidental: true };
+    const second: Penalty = { who: 7, left: 115 };
+    home.serving.push(pair, second);
+    home.count[3] = 1;
+    home.count[7] = 1;
+    release(home);
+    expect(home.serving).toEqual([pair]);
+    expect(home.count[7]).toBe(0);
+    expect(home.count[3]).toBe(1);
+    // With only coincidental minors serving there is no power play, so nothing to release: it stays as it was.
+    const only = newBox(18);
+    only.serving.push({ who: 2, left: 50, coincidental: true });
+    only.count[2] = 1;
+    release(only);
+    expect(only.serving).toHaveLength(1);
   });
 
   it('gives power-play time only to a side the other side gave a power play, and short-handed time only to a side that took a penalty', () => {

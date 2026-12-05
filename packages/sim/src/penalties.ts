@@ -9,7 +9,7 @@
  *
  * The box: at most TUNING.penalties.maxServing men a side serve at once; a third waits and starts serving when one of
  * them comes out. A power-play goal ends the serving minor with the least time left (the running half of a double
- * minor). The box holds skater indices; `count[i]` is how many penalties skater i has in it, serving or waiting.
+ * minor), never a coincidental minor. The box holds skater indices; `count[i]` is how many penalties skater i has in it, serving or waiting.
  */
 import type { GameState, TeamState } from './play';
 import { pickOn } from './play';
@@ -20,7 +20,8 @@ const P = TUNING.penalties;
 /** Penalty clocks are floats: a minor with less than this left is over. */
 export const EPS = 1e-6;
 
-export type Penalty = { who: number; left: number };
+/** `coincidental`: one of a pair of coincidental minors (a power-play goal never ends it). */
+export type Penalty = { who: number; left: number; coincidental?: true };
 export type Box = { serving: Penalty[]; waiting: Penalty[]; count: number[] };
 
 export const newBox = (skaters: number): Box => ({ serving: [], waiting: [], count: new Array<number>(skaters).fill(0) });
@@ -32,12 +33,12 @@ const CALL_W = P.calls.map((c) => c[1]);
 const empty = (box: Box): boolean => box.serving.length === 0 && box.waiting.length === 0;
 
 /** Sends on-ice slot `slot` of `t` to `box` for `minutes`; returns the summary. */
-function serve(t: TeamState, box: Box, slot: number, call: string, minutes: 2 | 4, period: number, clock: number): PenaltySummary {
+function serve(t: TeamState, box: Box, slot: number, call: string, minutes: 2 | 4, period: number, clock: number, coincidental = false): PenaltySummary {
   const who = t.on[slot]!;
   const line = t.lines[who]!;
   line.pim += minutes;
   t.totals.pim += minutes;
-  const pen = { who, left: minutes * 60 };
+  const pen: Penalty = coincidental ? { who, left: minutes * 60, coincidental: true } : { who, left: minutes * 60 };
   box.count[who]!++;
   if (box.serving.length < P.maxServing) box.serving.push(pen); else box.waiting.push(pen);
   return { period, clock: Math.round(clock), side: t.side, player: line.id, call, minutes };
@@ -50,8 +51,8 @@ export function callPenalty(g: GameState, t: TeamState, opp: TeamState, box: Box
   if (empty(box) && empty(oppBox) && g.rng.next() < P.coincidental) {
     const other = pickOn(g, opp, penW);
     if (other >= 0) {
-      const a = serve(t, box, slot, g.rng.pick(CALLS, CALL_W), 2, period, clock);
-      const b = serve(opp, oppBox, other, g.rng.pick(CALLS, CALL_W), 2, period, clock);
+      const a = serve(t, box, slot, g.rng.pick(CALLS, CALL_W), 2, period, clock, true);
+      const b = serve(opp, oppBox, other, g.rng.pick(CALLS, CALL_W), 2, period, clock, true);
       out.push({ ...a, coincidental: true }, { ...b, coincidental: true });
       return;
     }
@@ -83,10 +84,17 @@ export function tick(box: Box, secs: number): void {
   for (let k = box.serving.length - 1; k >= 0; k--) if (box.serving[k]!.left <= EPS) remove(box, k);
 }
 
-/** A power-play goal against this box: the serving minor with the least time left ends (a double minor's running half). */
+/**
+ * A power-play goal against this box: the serving minor with the least time left ends (a double minor's running half).
+ * Coincidental minors are not what gave the power play and never end on a goal.
+ */
 export function release(box: Box): void {
   let k = -1;
-  for (let j = 0; j < box.serving.length; j++) if (k < 0 || box.serving[j]!.left < box.serving[k]!.left) k = j;
+  for (let j = 0; j < box.serving.length; j++) {
+    const p = box.serving[j]!;
+    if (p.coincidental) continue;
+    if (k < 0 || p.left < box.serving[k]!.left) k = j;
+  }
   if (k < 0) return;
   const p = box.serving[k]!;
   if (p.left > P.minorSeconds + EPS) p.left = P.minorSeconds;

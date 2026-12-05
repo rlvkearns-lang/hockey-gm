@@ -5,6 +5,8 @@ import { buildLineup, type Lineup } from '../src/deploy';
 import type { SimResult, SimSetup, SimTeam } from '../src/types';
 import { averageTeam, renamed } from './helpers';
 import { trace, type TraceStretch } from '../src/trace';
+import { referenceRow, type ReferenceKey } from '../src/reference';
+import { league, round } from '../scripts/scorecard';
 
 const HOME = averageTeam(1, 'Home', 'HOM');
 const AWAY = averageTeam(2, 'Away', 'AWY');
@@ -124,28 +126,37 @@ describe('simulateQuick', () => {
     for (let seed = 1; seed <= 200; seed++) checkResult(simulateQuick(setup(seed)), setup(seed));
   });
 
-  it('gives NHL-like numbers over 500 games between two equal clubs', () => {
-    // The same roster on both sides (under different ids), so the home-win band measures home ice, not a roster gap.
-    const twin = renamed(HOME, 'TWN');
-    let goals = 0, shots = 0, homeWins = 0, firstToi = 0, fourthToi = 0;
+  it('gives NHL-like numbers over 20,000 games in the scorecard league', () => {
+    // Task 3 fix round 1: this check ran on HOME against its twin, the most high-event of 40 generated clubs (twin pairs
+    // run 2.64 to 3.67 goals a team a game, median 3.15); it now runs on the scorecard's league of average clubs with the
+    // scorecard's spread, with the NHL reference bands. 20,000 games because at fewer the home-win share's sampling
+    // noise is as wide as its band. The schedule gives every club as many home as away games, so the home-win share
+    // still measures home ice.
+    const clubs = league();
+    let goals = 0, shots = 0, homeWins = 0, firstToi = 0, fourthToi = 0, n = 0;
     const toiOf = (r: SimResult, ids: string[]) => ids.reduce((a, id) => a + (r.skaters.find((l) => l.id === id)?.toi ?? 0), 0) / ids.length;
-    const N = 500;
-    for (let seed = 1; seed <= N; seed++) {
-      const r = simulateQuick(setup(seed, HOME, twin));
-      goals += r.team.home.goals + r.team.away.goals;
-      shots += r.team.home.shots + r.team.away.shots;
-      if (r.winner === 'home') homeWins++;
-      firstToi += toiOf(r, HOME.lines.forwards[0]!);
-      fourthToi += toiOf(r, HOME.lines.forwards[3]!);
+    const N = 20000;
+    for (let k = 0; n < N; k++) {
+      for (const [hi, ai] of round(k)) {
+        const home = clubs[hi]!, away = clubs[ai]!;
+        const r = simulateQuick(setup(++n, home, away));
+        goals += r.team.home.goals + r.team.away.goals;
+        shots += r.team.home.shots + r.team.away.shots;
+        if (r.winner === 'home') homeWins++;
+        if (n <= 500) for (const c of [home, away]) { firstToi += toiOf(r, c.lines.forwards[0]!); fourthToi += toiOf(r, c.lines.forwards[3]!); }
+      }
     }
-    const perTeam = (x: number) => x / (2 * N);
-    expect(perTeam(goals)).toBeGreaterThanOrEqual(2.6);
-    expect(perTeam(goals)).toBeLessThanOrEqual(3.4);
-    expect(perTeam(shots)).toBeGreaterThanOrEqual(27);
-    expect(perTeam(shots)).toBeLessThanOrEqual(32);
+    const perTeam = (x: number) => x / (2 * n);
+    const inBand = (key: ReferenceKey, x: number) => {
+      const ref = referenceRow(key);
+      expect(x, key).toBeGreaterThanOrEqual(ref.low);
+      expect(x, key).toBeLessThanOrEqual(ref.high);
+    };
+    console.log(`league: goals ${perTeam(goals).toFixed(3)}, shots ${perTeam(shots).toFixed(2)}, home wins ${((100 * homeWins) / n).toFixed(1)}% over ${n} games`);
+    inBand('goals', perTeam(goals));
+    inBand('shots', perTeam(shots));
     expect(firstToi).toBeGreaterThan(fourthToi);
-    expect(homeWins / N).toBeGreaterThanOrEqual(0.5);
-    expect(homeWins / N).toBeLessThanOrEqual(0.58);
+    inBand('homeWins', (100 * homeWins) / n);
   });
 });
 
