@@ -6,7 +6,7 @@ Each line is marked **carried** (in this file before the attribute changes, from
 
 Readings: fast suite from the final fix wave's run (2026-12-05; the penalties round's Task 1 run at f4f08d6 reads the same eleven, every reading the same); slow suite from the penalties round's Task 1 run at f4f08d6 (identical to the base 982369e).
 
-## Fast suite (`npm -w packages/engine run test`): eleven red of 818 (815 before the three pool tests of the penalties round, Task 1)
+## Fast suite (`npm -w packages/engine run test`): eleven red of 819 (815 before the four pool tests of the penalties round, Task 1)
 
 Readings from the final fix wave's run (2026-12-05, after I1, I2, I3, M10 and the golden re-pin; `.superpowers/sdd/2026-12-05-attributes-shots-handeye/final-fix-report.md`). **Carried** means red in this file before the fix wave (with its earlier reading); **new after the final fix wave** means green before it. Nothing was tuned toward any bar and no bar or measure was changed.
 
@@ -72,5 +72,5 @@ Not in the fast suite count above. The wall-clock clause (best of five games und
 - Fast: `play.test.ts` A1: real effort: bursts over 22 mph (was 10.125 v under 10).
 - Fast: `play.test.ts` icing is called 4 to 12 times a game (was 3.75 v at least 4).
 - Fast: `faceoff.test.ts` at every drop the two centres are within 10 degrees of square, seeds 4 and 5 (was 12.8 degrees).
-- Slow: `certainty-jobs.test.ts` pinch often (was 0.1501 v under 0.15).
+- Slow: `certainty-jobs.test.ts` pinch often (was 0.1501 v under 0.15): green at 0e21a8d, red again after the final fix wave (0.1533; see the slow table above).
 - Slow: `look-interval.test.ts` A3: halving or doubling the look interval changes shots and passes a game by under 10% (was 0.149).

@@ -267,6 +267,8 @@ function noNegativeZero(state: GameState, wasOn: boolean[]): void {
     // (who left this tick), are turned: once off he is left as the pass he went off on left him (his wind only climbs
     // on the bench, never to -0). `wasOn` starts all true, so the first pass of a game, new or restored, turns everyone.
     const s = sk[k]!;
+    // (Checked: a man steps on through stepOn and onHisFeet, which set bal, spin, jolt and grip afresh, so he carries no
+    // -0 onto the ice. Any other way back to the ice (later: from the penalty box) must turn his fields too.)
     if (!s.onIce && !wasOn[k]) continue;
     wasOn[k] = s.onIce;
     z(s.pos); z(s.vel); s.facing += 0;
