@@ -1233,8 +1233,6 @@ export type GameRecord = {
    * wins when it lands, the target when it is absorbed or bounces).
    */
   styleDuels: Record<string, number>;
-  /** FNV-1a of the game's whole event log as JSON (Task 1 of the penalties round: the pool's same-game check). */
-  eventHash: string;
 };
 
 /**
@@ -1310,14 +1308,7 @@ export function playRecord(i: number, o: CalibrationOpts = {}): GameRecord {
   }
   const types: Record<string, string> = {};
   for (const p of [...s.home.players, ...s.away.players]) types[p.id] = p.type;
-  return { index: i, ms, score: r.score, team: r.team, players: r.players, types, counts, contests, play: obs.counters(), maxPuckJump: obs.maxPuckJump(), styleDuels: styleDuelsOf(s, r.events), eventHash: fnv1a(JSON.stringify(r.events)) };
-}
-
-/** FNV-1a (32 bits, hex) of a string's UTF-16 code units. */
-function fnv1a(s: string): string {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
-  return h.toString(16).padStart(8, '0');
+  return { index: i, ms, score: r.score, team: r.team, players: r.players, types, counts, contests, play: obs.counters(), maxPuckJump: obs.maxPuckJump(), styleDuels: styleDuelsOf(s, r.events) };
 }
 
 /** GameRecord.styleDuels for one game's events. */
