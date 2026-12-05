@@ -355,3 +355,20 @@ export function passesOf(setup: GameSetup): PassRead[] {
 export function lowHighPassesOf(setup: GameSetup): { valued: number; completed: boolean }[] {
   return passesOf(setup).filter((p) => p.lowHigh).map((p) => ({ valued: p.valued, completed: p.lowHighCompleted }));
 }
+
+/**
+ * Free shots' goal chance refitted by likelihood with V.goal alone: the k (0.2 to 3 by 0.01) that best explains which
+ * of `as` scored with chance k * g0, held within GOAL_FIT_FLOOR and 0.999. (Task 13 fix round, defect B: without the
+ * floor one goal from a shot valued 0 (from beside or behind the goal line, shotQuality's cosine) made every candidate's
+ * log-likelihood -Infinity, no candidate beat the start, and the refit read x 1.00 whatever play did.)
+ */
+export const GOAL_FIT_FLOOR = 1e-4;
+export function fitGoalScale(as: readonly Pick<Attempt, 'g0' | 'outcome'>[]): number {
+  let bk = { ll: -Infinity, k: 1 };
+  for (let k = 0.2; k <= 3; k += 0.01) {
+    let ll = 0;
+    for (const a of as) { const g = Math.min(0.999, Math.max(GOAL_FIT_FLOOR, k * a.g0)); ll += a.outcome === 'goal' ? Math.log(g) : Math.log(1 - g); }
+    if (ll > bk.ll) bk = { ll, k };
+  }
+  return bk.k;
+}

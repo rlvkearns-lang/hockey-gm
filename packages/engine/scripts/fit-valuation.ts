@@ -10,7 +10,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { gameSetup } from '../test/helpers';
 import { TUNING } from '../src/tuning';
-import { afterShares, attemptsOf, badgeLifts, contactReadsOf, distanceFit, passesOf, trafficLift, type Attempt, type CarryRead, type ContactKeep, type LandRead, type PassRead } from '../test/valuation-fit';
+import { afterShares, attemptsOf, badgeLifts, contactReadsOf, distanceFit, fitGoalScale, GOAL_FIT_FLOOR, passesOf, trafficLift, type Attempt, type CarryRead, type ContactKeep, type LandRead, type PassRead } from '../test/valuation-fit';
 
 type Part = { as: Attempt[]; keeps: ContactKeep[]; lands: LandRead[]; carries: CarryRead[]; ps: PassRead[] };
 
@@ -155,18 +155,16 @@ for (const [lo, hi] of [[0, 0.25], [0.25, 0.5], [0.5, 0.75], [0.75, 1.01]] as co
 {
   const free = as.filter((a) => a.pressure === 0 && !a.rebound && !a.traffic && a.outcome !== 'blocked');
   const s0 = TUNING.brain.shotDistanceScale;
+  // (Task 13 fix round, defect B: each chance is held above GOAL_FIT_FLOOR (test/valuation-fit.ts fitGoalScale).)
+  const G_FLOOR = GOAL_FIT_FLOOR;
+  console.log(`goal chance refit: ${free.filter((a) => a.outcome === 'goal' && a.g0 <= 0).length} free-shot goals valued 0`);
   let best = { ll: -Infinity, k: 1, s: s0 };
   for (let s = 4; s <= 80; s += 0.5) for (let k = 0.2; k <= 3; k += 0.01) {
     let ll = 0;
-    for (const a of free) { const g = Math.min(0.999, k * a.g0 * Math.exp(-a.dNet * (1 / s - 1 / s0))); ll += a.outcome === 'goal' ? Math.log(g) : Math.log(1 - g); }
+    for (const a of free) { const g = Math.min(0.999, Math.max(G_FLOOR, k * a.g0 * Math.exp(-a.dNet * (1 / s - 1 / s0)))); ll += a.outcome === 'goal' ? Math.log(g) : Math.log(1 - g); }
     if (ll > best.ll) best = { ll, k, s };
   }
-  let bk = { ll: -Infinity, k: 1 };
-  for (let k = 0.2; k <= 3; k += 0.01) {
-    let ll = 0;
-    for (const a of free) { const g = Math.min(0.999, k * a.g0); ll += a.outcome === 'goal' ? Math.log(g) : Math.log(1 - g); }
-    if (ll > bk.ll) bk = { ll, k };
-  }
+  const bk = { k: fitGoalScale(free) };
   console.log(`goal chance refit, V.goal alone: x ${bk.k.toFixed(2)} (${(TUNING.value.goal * bk.k).toFixed(4)})`);
   console.log(`goal chance refit: V.goal x ${best.k.toFixed(2)} (${(TUNING.value.goal * best.k).toFixed(4)}), shotDistanceScale ${best.s} (was ${s0}); n ${free.length}`);
   const bands = [[0, 5], [5, 8], [8, 11], [11, 16], [16, 30]] as const;
