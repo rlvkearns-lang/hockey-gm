@@ -71,6 +71,12 @@ export async function autosave(s: Summary): Promise<boolean> {
   }
 }
 
+/** The save format version a saved text declares (the page opens version 2 only); null when the text has none. */
+export function saveVersion(json: string): number | null {
+  const m = /"version"\s*:\s*(\d+)/.exec(json.slice(0, 200)) ?? /"version"\s*:\s*(\d+)/.exec(json);
+  return m === null ? null : Number(m[1]);
+}
+
 export async function loadAutosave(): Promise<{ meta: SaveMeta; json: string } | null> {
   if (!(await storageAvailable())) return null;
   try {

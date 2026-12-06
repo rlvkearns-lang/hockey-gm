@@ -1,7 +1,7 @@
 /** New game: the 32 clubs by conference and division (Vancouver picked), a seed, Start; or load a save file. */
 import { dateShort } from '../format';
 import type { ClubTag } from '../protocol';
-import { importSave, loadAutosave, autosave } from '../store';
+import { importSave, loadAutosave, autosave, clearAutosave, saveVersion, type SaveMeta } from '../store';
 import type { App } from './app';
 import { chip, h, section } from './dom';
 
@@ -66,13 +66,7 @@ export async function newGamePage(app: App, root: HTMLElement): Promise<void> {
     }
   });
   const auto = await loadAutosave();
-  const cont = auto !== null && app.summary === null
-    ? h('p', null, h('button', {
-      type: 'button', onclick: async () => {
-        try { app.setSummary(await app.client.load(auto.json)); app.go('#/home'); } catch (err) { app.status(`Could not load the autosave: ${(err as Error).message}`); }
-      },
-    }, `Continue: ${auto.meta.club}, ${dateShort(auto.meta.date)}`))
-    : null;
+  const cont = auto !== null && app.summary === null ? savedGameRow(app, auto) : null;
 
   root.append(
     h('h1', null, 'New game'),
@@ -83,4 +77,19 @@ export async function newGamePage(app: App, root: HTMLElement): Promise<void> {
       h('p', null, h('a', { href: '#/saves' }, 'Paste save text')),
       app.storage ? null : h('p', { class: 'muted' }, 'No autosave here. Keep your game from Saves.')),
   );
+}
+
+/** The autosave as a row: a Continue button when the page can open it; an old save, with Delete, when it cannot. */
+export function savedGameRow(app: App, auto: { meta: SaveMeta; json: string }): HTMLElement {
+  const label = `${auto.meta.club}, ${dateShort(auto.meta.date)}`;
+  if (saveVersion(auto.json) === 2) {
+    return h('p', { class: 'saved-game' }, h('button', {
+      type: 'button', onclick: async () => {
+        try { app.setSummary(await app.client.load(auto.json)); app.go('#/home'); } catch (err) { app.status(`Could not load the autosave: ${(err as Error).message}`); }
+      },
+    }, `Continue: ${label}`));
+  }
+  const row = h('p', { class: 'saved-game old' }, h('span', { class: 'muted' }, `Old save: ${label}`), ' ',
+    h('button', { type: 'button', class: 'delete-old', onclick: async () => { await clearAutosave(); row.remove(); } }, 'Delete'));
+  return row;
 }
