@@ -150,7 +150,7 @@ describe('the owner\'s pages', () => {
     location.hash = '#/lines';
     await until(() => $('[data-coach="forwards"]'));
     $<HTMLInputElement>('[data-coach="forwards"]')!.click();
-    await until(() => /Forward lines: yours now/.test($('.status')!.textContent ?? '') && !$<HTMLButtonElement>('.chip[data-group="forwards"]')!.disabled);
+    await until(() => /Forward lines: yours/.test($('.status')!.textContent ?? '') && !$<HTMLButtonElement>('.chip[data-group="forwards"]')!.disabled);
     const before = chip('forwards', 0, 1).dataset.player;
     // Click the slot, then the scratched man in the tray: refused with the league's words, the old line kept.
     chip('forwards', 0, 1).click();
@@ -171,7 +171,7 @@ describe('the Lines page by hand', () => {
     location.hash = '#/lines';
     await until(() => $('[data-coach="forwards"]'));
     $<HTMLInputElement>('[data-coach="forwards"]')!.click();
-    await until(() => /yours now/.test($('.status')!.textContent ?? '') && !chip('forwards', 0, 1).disabled && chip('forwards', 0, 1).dataset.player !== '');
+    await until(() => /yours/.test($('.status')!.textContent ?? '') && !chip('forwards', 0, 1).disabled && chip('forwards', 0, 1).dataset.player !== '');
   }
   const all = () => [...document.querySelectorAll<HTMLButtonElement>('.chip[data-group="forwards"]')].map((s) => s.dataset.player);
 
@@ -198,7 +198,7 @@ describe('the Lines page by hand', () => {
     await until(() => chip('forwards', 0, 1).dataset.player === fourth && chip('forwards', 3, 1).dataset.player === top);
     expect($('.alert:not([hidden])')).toBeNull();
     expect($('.chip.picked')).toBeNull();
-    expect($('.status')!.textContent).toMatch(/Line 1 C.+Line 4 C.+Counts from the next game/);
+    expect($('.status')!.textContent).toMatch(/Line 1 C.+Line 4 C/);
     // Each man is in the forward lines once.
     expect(new Set(all()).size).toBe(all().length);
   });
@@ -244,7 +244,7 @@ describe('the Lines page by hand', () => {
   it('a defenceman at forward is allowed, marked on the page and in the status', async () => {
     await ownForwards();
     $<HTMLInputElement>('[data-coach="defence"]')!.click();
-    await until(() => /Defence pairs: yours now/.test($('.status')!.textContent ?? '') && !$<HTMLButtonElement>('.chip[data-group="defence"]')!.disabled);
+    await until(() => /Defence pairs: yours/.test($('.status')!.textContent ?? '') && !$<HTMLButtonElement>('.chip[data-group="defence"]')!.disabled);
     const d = $<HTMLButtonElement>('.chip[data-group="defence"][data-unit="2"][data-slot="1"]')!.dataset.player!;
     chip('forwards', 0, 0).click();
     $<HTMLButtonElement>('.chip[data-group="defence"][data-unit="2"][data-slot="1"]')!.click();
@@ -263,7 +263,7 @@ describe('the Lines page by hand', () => {
     expect(goalies[0]!.getAttribute('aria-pressed')).toBe('true');
     const g = goalies.find((c) => c.dataset.goalie !== '')!.dataset.goalie!;
     $<HTMLButtonElement>(`.chip[data-goalie="${g}"]`)!.click();
-    await until(() => $(`.chip[data-goalie="${g}"]`)!.getAttribute('aria-pressed') === 'true' && /starts every game/.test($('.status')!.textContent ?? ''));
+    await until(() => $(`.chip[data-goalie="${g}"]`)!.getAttribute('aria-pressed') === 'true' && /Starter: /.test($('.status')!.textContent ?? ''));
     $<HTMLButtonElement>('.chip[data-goalie=""]')!.click();
     await until(() => $('.chip[data-goalie=""]')!.getAttribute('aria-pressed') === 'true');
   });
@@ -285,7 +285,7 @@ describe('the Lines page when the page cannot redraw', () => {
       location.hash = '#/lines';
       await until(() => $('[data-coach="forwards"]'));
       $<HTMLInputElement>('[data-coach="forwards"]')!.click();
-      await until(() => /yours now/.test($('.status')!.textContent ?? '') && !$<HTMLButtonElement>('.chip[data-group="forwards"]')!.disabled);
+      await until(() => /yours/.test($('.status')!.textContent ?? '') && !$<HTMLButtonElement>('.chip[data-group="forwards"]')!.disabled);
       // From here the lines cannot be fetched.
       const c = client();
       const get = c.get.bind(c);

@@ -97,10 +97,10 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
   }
   function swap(a: SlotRef, b: SlotRef): void {
     const A = shown(lineup, a), B = shown(lineup, b);
-    commit(swapSlots(lineup, a, b), `${slotName(a)}: ${manText(a.group, B)}; ${slotName(b)}: ${manText(b.group, A)}. Counts from the next game.`);
+    commit(swapSlots(lineup, a, b), `${slotName(a)}: ${manText(a.group, B)} · ${slotName(b)}: ${manText(b.group, A)}`);
   }
   function place(s: SlotRef, id: string): void {
-    commit(placePlayer(lineup, s, id), `${slotName(s)}: ${manText(s.group, id)}. Counts from the next game.`);
+    commit(placePlayer(lineup, s, id), `${slotName(s)}: ${manText(s.group, id)}`);
   }
 
   const refOf = (el: HTMLElement): SlotRef => ({ group: el.dataset.group as LineGroupKey, unit: Number(el.dataset.unit), slot: Number(el.dataset.slot) });
@@ -183,7 +183,7 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
       // Taking a group over starts from the coach's current choice.
       if (!box.checked) next[g.key].units = g.units.map((u) => u.slots.map((s) => s.playing));
       picked = null;
-      void send(patchOf(next, v.goalie.own), box.checked ? `${g.label}: left to the coach.` : `${g.label}: yours now (starting from the coach's choice).`);
+      void send(patchOf(next, v.goalie.own), box.checked ? `${g.label}: coach` : `${g.label}: yours`);
     });
     const grid = h('div', { class: `slots slots-${g.key}` }, ...g.units.map((u, ui) => h('div', { class: 'unit' },
       h('span', { class: 'unit-label' }, u.label),
@@ -205,7 +205,7 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
       type: 'button', class: `chip goalie-chip${id === null ? ' rotate' : ''}`, 'data-goalie': id ?? '', 'aria-pressed': v.goalie.own === id ? 'true' : 'false',
       onclick: () => {
         picked = null;
-        void send({ goalie: id }, id === null ? 'The coach picks the starter again.' : `${o?.name ?? id} starts every game he can.`);
+        void send({ goalie: id }, id === null ? 'Starter: coach rotates' : `Starter: ${o?.name ?? id}`);
       },
     }, id === null
       ? [h('span', { class: 'chip-row' }, h('span', { class: 'chip-name' }, 'Coach rotates')), h('span', { class: 'chip-style' }, `${starter?.name ?? '—'} starts${backup ? `, ${backup.name} one in ${v.goalie.backupEvery}` : ''}`)]
@@ -220,7 +220,7 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
     const allCoach = v.groups.every((g) => g.coach) && v.goalie.own === null;
     const reset = h('button', {
       type: 'button', id: 'all-coach', disabled: allCoach,
-      onclick: () => { picked = null; void send({ lines: null, units: null, goalie: null }, 'The coach decides everything again.'); },
+      onclick: () => { picked = null; void send({ lines: null, units: null, goalie: null }, 'All lines: coach'); },
     }, 'Let the coach decide everything');
     const notes = v.notes.length === 0 ? null : h('div', { class: 'note' }, h('b', null, 'For the next game the coach changed: '), h('ul', { class: 'plain' }, ...v.notes.map((n) => h('li', null, n))));
     // Keep the keyboard where it was: the redraw replaces every control.
