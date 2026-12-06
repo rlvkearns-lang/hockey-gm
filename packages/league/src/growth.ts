@@ -14,10 +14,7 @@ import type { Dev, LeaguePlayer } from './types';
 export type Kind = 'legs' | 'hands' | 'body' | 'head' | 'goalie' | 'fixed' | 'durability';
 
 const group = (kind: Kind, keys: string[]): [string, Kind][] => keys.map((k) => [k, kind]);
-/**
- * The kind of every attribute. A goalie's `puckHandling` and `poise` share names with a skater's: here they are the
- * skater's kind; a goalie's own ratings are all 'goalie' (see kindOf).
- */
+/** The kind of each of the 27 skater attributes (a goalie's own ratings are in GOALIE_KIND). */
 export const KIND_OF: Record<string, Kind> = Object.fromEntries([
   ...group('legs', ['speed', 'acceleration', 'agility', 'stamina']),
   ...group('hands', ['wristAccuracy', 'wristPower', 'slapAccuracy', 'slapPower', 'passing', 'puckHandling', 'handEye']),
@@ -25,19 +22,22 @@ export const KIND_OF: Record<string, Kind> = Object.fromEntries([
   ...group('head', ['vision', 'iq', 'defensivePositioning', 'faceoffs', 'poise', 'stickChecking', 'shotBlocking', 'discipline']),
   ...group('fixed', ['aggression', 'fighting', 'compete', 'fortitude']),
   ...group('durability', ['durability']),
-  ...group('goalie', ['reflexes', 'positioning', 'reboundControl', 'glove', 'blocker', 'lateral']),
 ]);
+/** The kind of each of the 8 goalie ratings: all 'goalie' (his `puckHandling` and `poise` are not the skater's kinds). */
+export const GOALIE_KIND: Record<string, Kind> = Object.fromEntries(group('goalie', [...GOALIE_ATTRS]));
 
 const G = TUNING.growth;
 const KINDS_WITH_PEAK = ['legs', 'hands', 'body', 'head', 'goalie'] as const;
 const hasPeak = (k: Kind): k is (typeof KINDS_WITH_PEAK)[number] => k in G.peak;
 const round1 = (x: number): number => Math.round(x * 10) / 10;
+/** Never -0 (a save writes 0, so a reloaded -0 would not equal the original). */
+const nz = (x: number): number => x + 0;
 const clamp = (x: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, x));
 
 const isG = (p: LeaguePlayer): boolean => p.position === 'G' && p.goalie !== null;
 const keysOf = (p: LeaguePlayer): readonly string[] => (isG(p) ? GOALIE_ATTRS : SKATER_ATTRS);
 const valuesOf = (p: LeaguePlayer): number[] => (isG(p) ? GOALIE_ATTRS.map((k) => p.goalie![k]) : SKATER_ATTRS.map((k) => p.attrs[k]));
-const kindOf = (p: LeaguePlayer, key: string): Kind => (isG(p) ? 'goalie' : KIND_OF[key]!);
+const kindOf = (p: LeaguePlayer, key: string): Kind => (isG(p) ? GOALIE_KIND[key]! : KIND_OF[key]!);
 
 /** The stream for a player: from the seed, his id and a label. */
 const streamOf = (seed: number, id: string, label: string) => rng(mix32(seed) ^ hashString(`${label}:${id}`));
@@ -54,31 +54,36 @@ function tunedDef(p: LeaguePlayer): PlayerDef {
 }
 const shownOverall = (p: LeaguePlayer): number => mapLevel(overallRaw(tunedDef(p)));
 
-export function makeDev(p: LeaguePlayer, seed: number): Dev {
+function build(p: LeaguePlayer, seed: number): { dev: Dev; tool: { key: string; gain: number } | null } {
   const r = streamOf(seed, p.id, 'dev');
-  const timing = clamp(Math.round(gauss(r) * G.timing.sd * 2) / 2, -G.timing.limit, G.timing.limit);
-  const fade = clamp(1 + gauss(r) * G.fade.sd, G.fade.min, G.fade.max);
-  const drive = clamp(1 + gauss(r) * G.drive.sd, G.drive.min, G.drive.max);
+  const timing = nz(clamp(Math.round(gauss(r) * G.timing.sd * 2) / 2, -G.timing.limit, G.timing.limit));
+  // Symmetric clamp of the drawn deviation, so fade's mean is 1.
+  const fadeLimit = Math.min(1 - G.fade.min, G.fade.max - 1);
+  const fade = nz(1 + clamp(gauss(r) * G.fade.sd, -fadeLimit, fadeLimit));
+  const drive = nz(clamp(1 + gauss(r) * G.drive.sd, G.drive.min, G.drive.max));
   const ceiling = uniform(r, G.ceiling.min, G.ceiling.max);
   const keys = keysOf(p), values = valuesOf(p);
   const age = p.age - timing;
   // A tool: one legs, hands or head attribute (skaters under the age only) with a lot more room.
   const toolRoll = r(), toolPick = r(), toolGain = uniform(r, G.tool.min, G.tool.max);
   const toolKeys = keys.filter((k) => ['legs', 'hands', 'head'].includes(kindOf(p, k)));
-  const tool = !isG(p) && p.age < G.tool.under && toolRoll < G.tool.share ? toolKeys[Math.floor(toolPick * toolKeys.length)] : undefined;
+  const toolKey = !isG(p) && p.age < G.tool.under && toolRoll < G.tool.share ? toolKeys[Math.floor(toolPick * toolKeys.length)] : undefined;
   const pot = keys.map((k, i) => {
     const v = values[i]!;
     const noise = uniform(r, G.noise.min, G.noise.max);
     const kind = kindOf(p, k);
-    if (!hasPeak(kind)) return v;
+    if (!hasPeak(kind)) return nz(v);
     const years = Math.max(0, G.peak[kind] - age);
-    const gap = years * G.gapPerYear * ceiling * noise + (k === tool ? toolGain : 0);
-    return Math.max(v, Math.min(G.ceil, round1(v + gap)));
+    const gap = years * G.gapPerYear * ceiling * noise + (k === toolKey ? toolGain : 0);
+    return nz(Math.max(v, Math.min(G.ceil, round1(v + gap))));
   });
-  const dev: Dev = { pot, timing, fade, drive, offset: 0 };
-  dev.offset = p.overall - shownOverall(p);
-  return dev;
+  const dev: Dev = { pot, timing, fade, drive, offset: nz(p.overall - shownOverall(p)) };
+  return { dev, tool: toolKey === undefined ? null : { key: toolKey, gain: toolGain } };
 }
+
+export const makeDev = (p: LeaguePlayer, seed: number): Dev => build(p, seed).dev;
+/** The attribute that got a tool (extra potential) and the extra amount before the cap, or null. */
+export const toolOf = (p: LeaguePlayer, seed: number): { key: string; gain: number } | null => build(p, seed).tool;
 
 /** One step: `share` of a year's change. `played`: 0 to 1. His attributes only; the caller runs `rerate`. */
 export function growthStep(p: LeaguePlayer, dev: Dev, share: number, played: number, seed: number, stamp: string): LeaguePlayer {
@@ -104,8 +109,8 @@ export function growthStep(p: LeaguePlayer, dev: Dev, share: number, played: num
     const u = r();
     if (delta === 0) return v;
     const out = Math.floor((v + delta) * 10 + u) / 10;
-    const hi = hasPeak(kind) && delta > 0 ? Math.min(G.ceil, Math.max(v, dev.pot[i]!)) : G.ceil;
-    return round1(clamp(out, Math.min(G.floor, v), hi));
+    const hi = hasPeak(kind) && delta > 0 ? Math.max(v, Math.min(G.ceil, dev.pot[i]!)) : Math.max(G.ceil, v);
+    return nz(round1(clamp(out, Math.min(G.floor, v), hi)));
   });
   if (isG(p)) return { ...p, goalie: Object.fromEntries(GOALIE_ATTRS.map((k, i) => [k, next[i]!])) as LeaguePlayer['goalie'] };
   return { ...p, attrs: Object.fromEntries(SKATER_ATTRS.map((k, i) => [k, next[i]!])) as LeaguePlayer['attrs'] };
@@ -114,5 +119,5 @@ export function growthStep(p: LeaguePlayer, dev: Dev, share: number, played: num
 /** Overall (shown scale, one decimal) and badges from his attributes; style and habits stay. */
 export function rerate(p: LeaguePlayer, dev: Dev): LeaguePlayer {
   const overall = round1(clamp(shownOverall(p) + dev.offset, G.floor, G.ceil));
-  return { ...p, overall: Math.min(overall, G.ceil), badges: earnedBadges(tunedDef(p)) };
+  return { ...p, overall: nz(overall), badges: earnedBadges(tunedDef(p)) };
 }

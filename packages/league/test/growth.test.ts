@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GOALIE_ATTRS, SKATER_ATTRS } from '@hockey/engine';
-import { KIND_OF, growthStep, makeDev, rerate } from '../src/growth';
+import { GOALIE_KIND, KIND_OF, growthStep, makeDev, rerate, toolOf } from '../src/growth';
 import type { Dev, LeaguePlayer } from '../src/types';
 import { leagueFile } from './helpers';
 
@@ -26,10 +26,12 @@ describe('growth', () => {
   const vet = skaters.find((p) => p.age === 36)!;
 
   it('names a kind for every attribute', () => {
-    for (const k of [...SKATER_ATTRS, ...GOALIE_ATTRS]) expect(KIND_OF[k], k).toBeDefined();
+    for (const k of SKATER_ATTRS) expect(KIND_OF[k], k).toBeDefined();
+    for (const k of GOALIE_ATTRS) expect(GOALIE_KIND[k], k).toBe('goalie');
+    expect(Object.keys(KIND_OF)).toHaveLength(27);
+    expect(Object.keys(GOALIE_KIND)).toHaveLength(8);
     expect(KIND_OF.speed).toBe('legs');
     expect(KIND_OF.iq).toBe('head');
-    expect(KIND_OF.reflexes).toBe('goalie');
   });
 
   it('makeDev is the same for the same seed and differs by seed', () => {
@@ -120,5 +122,79 @@ describe('growth', () => {
     expect(q.tendencies).toEqual(g.tendencies);
     expect(q.goalie).not.toEqual(g.goalie);
     expect(q.id).toBe(g.id);
+  });
+
+  it('a Dev and a player after a year of steps survive a JSON round trip exactly (no -0)', () => {
+    const json = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
+    for (const p of all) {
+      const d = makeDev(p, 7);
+      expect(json(d), p.name).toEqual(d);
+      const q = yearOf(p, 1, d);
+      expect(json(q), p.name).toEqual(q);
+    }
+    expect(all.some((p) => makeDev(p, 7).timing === 0)).toBe(true);
+  });
+
+  it('an attribute above 99 moves only by the step on a loss; one under 40 neither rises nor falls', () => {
+    const base = skaters.find((p) => p.age >= 33)!;
+    const p = withAge({ ...base, attrs: { ...base.attrs, strength: 99.7, fighting: 31.8, durability: 31.8 } }, 40);
+    const dev: Dev = { ...makeDev(p, 7), timing: 0, fade: 1 };
+    const q = growthStep(p, dev, 0.08, 1, 7, 'a');
+    expect([99.7, 99.6]).toContain(q.attrs.strength);
+    expect(q.attrs.fighting).toBe(31.8);
+    expect(q.attrs.durability).toBe(31.8);
+    const young2 = withAge({ ...base, attrs: { ...base.attrs, speed: 31.8 } }, 19);
+    const d2 = makeDev(young2, 7);
+    for (let i = 0; i < 20; i++) expect(growthStep(young2, d2, 0.5, 1, 7, `g${i}`).attrs.speed).toBeLessThanOrEqual(Math.max(31.8, d2.pot[IDX.speed]!));
+  });
+
+  it('twenty years with a 31.8 and a 99.7 attribute stay finite and never jump to the clamp', () => {
+    const base = skaters.find((p) => p.age >= 30 && startsInRange(p))!;
+    const p = { ...base, attrs: { ...base.attrs, strength: 99.7, fighting: 31.8 } };
+    const dev = makeDev(p, 7);
+    let q = p;
+    for (let y = 0; y < 20; y++) { q = withAge(yearOf(q, 1, dev, 7, `y${y}-`), q.age + 1); expect(Object.values(q.attrs).every((v) => Number.isFinite(v) && v <= 99.7 && v >= 31.8)).toBe(true); }
+    expect(q.attrs.fighting).toBe(31.8);
+  });
+
+  it('two different stamps give different results; the stochastic rounding is unbiased', () => {
+    const d = makeDev(vet, 7);
+    const results = new Set(Array.from({ length: 20 }, (_, i) => JSON.stringify(growthStep(vet, d, 0.52, 1, 7, `s${i}`).attrs)));
+    expect(results.size).toBeGreaterThan(1);
+    // A fading veteran, one tiny step: speed's unrounded delta is the loss formula.
+    const age = vet.age - d.timing, G = { base: 0.55, per: 0.22, from: 29 };
+    const share = 0.02, expected = G.base * (1 + G.per * (age - G.from)) * d.fade * share;
+    let sum = 0;
+    const n = 2000;
+    for (let i = 0; i < n; i++) sum += vet.attrs.speed - growthStep(vet, d, share, 1, 7, `t${i}`).attrs.speed;
+    expect(sum / n).toBeGreaterThan(expected * 0.95);
+    expect(sum / n).toBeLessThan(expected * 1.05);
+  });
+
+  it('a tool: about 15% of skaters under 23 get one legs/hands/head attribute with 8 to 14 more potential', () => {
+    const youths = skaters.filter((p) => p.age < 23);
+    const tooled = youths.filter((p) => toolOf(p, 7) !== null);
+    expect(tooled.length).toBeGreaterThan(0);
+    // The share over ten seeds (one seed of about 100 players is too few to pin).
+    let n = 0;
+    for (let seed = 1; seed <= 10; seed++) n += youths.filter((p) => toolOf(p, seed) !== null).length;
+    expect(n / (10 * youths.length)).toBeGreaterThan(0.1);
+    expect(n / (10 * youths.length)).toBeLessThan(0.2);
+    for (const p of tooled) {
+      const t = toolOf(p, 7)!;
+      expect(['legs', 'hands', 'head']).toContain(KIND_OF[t.key]);
+      expect(t.gain).toBeGreaterThanOrEqual(8); expect(t.gain).toBeLessThanOrEqual(14);
+      const i = SKATER_ATTRS.indexOf(t.key as (typeof SKATER_ATTRS)[number]);
+      expect(makeDev(p, 7).pot[i]! - p.attrs[t.key as (typeof SKATER_ATTRS)[number]]).toBeGreaterThanOrEqual(Math.min(t.gain, 99 - p.attrs[t.key as (typeof SKATER_ATTRS)[number]]) - 0.1);
+    }
+    expect(all.filter((p) => p.age >= 23 || p.position === 'G').every((p) => toolOf(p, 7) === null)).toBe(true);
+  });
+
+  it('fade has mean 1 and a goalie pot lists the goalie ratings in order', () => {
+    expect(Math.abs(meanOf(all.map((p) => makeDev(p, 7).fade)) - 1)).toBeLessThan(0.02);
+    const g = all.find((p) => p.position === 'G' && p.age <= 22)!;
+    const d = makeDev(g, 7);
+    expect(d.pot).toHaveLength(GOALIE_ATTRS.length);
+    GOALIE_ATTRS.forEach((k, i) => expect(d.pot[i]).toBeGreaterThanOrEqual(g.goalie![k]));
   });
 });
