@@ -147,29 +147,38 @@ describe('trayIds', () => {
     expect(trayIds(lu, v, 'forwards')).toEqual(['x', 'dx', 's1', 'sd']);
     expect(trayIds(lu, v, 'defence')).toEqual(['dx', 'x', 'sd', 's1']);
   });
-  it('a unit group lists every dressed skater, those in no unit first, and never a scratched man', () => {
+  it('a unit group lists the dressed skaters who are in no unit of it, never a scratched or an undressed man', () => {
     const v = view();
     v.skaters = [...v.skaters, opt('x', 'C'), opt('s1', 'C', true), ...['D1', 'D2', 'D3', 'D4', 'D5', 'D6'].map((d) => opt(d, 'LD'))];
     const lu = lineupOf(v);
     for (const g of ['powerPlay', 'penaltyKill', 'overtime'] as const) {
       const t = trayIds(lu, v, g);
-      expect(t).toContain('a');
-      expect(t).toContain('d');
       expect(t).not.toContain('s1');
       expect(t).not.toContain('x');
-      expect(t.length).toBe(18);
+      for (const id of t) expect(unitsOf(lu, g, id)).toEqual([]);
+      expect(t.length).toBe(18 - new Set(lu.own[g].units.flat()).size);
     }
-    const pp = trayIds(lu, v, 'powerPlay');
-    expect(pp.indexOf('k')).toBeLessThan(pp.indexOf('a'));
-    expect(unitsOf(lu, 'powerPlay', 'a')).toEqual([0]);
-    expect(unitsOf(lu, 'powerPlay', 'k')).toEqual([]);
+    expect(trayIds(lu, v, 'powerPlay')).toContain('k');
+    expect(trayIds(lu, v, 'powerPlay')).not.toContain('a');
   });
-  it('a man in PP1 can be placed into PP2 from the tray (the tray holds him)', () => {
+  it('tray-first placing works for any man the tray lists, in every unit; a man in PP1 reaches PP2 by a slot swap', () => {
     const v = view();
     const lu = lineupOf(v);
-    expect(trayIds(lu, v, 'powerPlay')).toContain('a');
-    const o = placePlayer(lu, at('powerPlay', 1, 0), 'a')!;
+    const spare = 'k';
+    for (const u of [0, 1]) expect(placePlayer(lu, at('powerPlay', u, 2), spare)!.powerPlay.units[u]![2]).toBe(spare);
+    const o = swapSlots(lu, at('powerPlay', 0, 0), at('powerPlay', 1, 0))!;
     expect(o.powerPlay.units[1]![0]).toBe('a');
+    for (const unit of o.powerPlay.units) expect(new Set(unit).size).toBe(unit.length);
+  });
+  it('the duplicate scan on a unit swap goes by what the chips show, not by the owner\'s hidden picks', () => {
+    const lu = l();
+    lu.own.powerPlay.units[0]![1] = 'hidden'; // the coach plays 'b' in PP1 slot 1
+    lu.playing.powerPlay[1]![0] = 'b'; // and PP2 slot 0 shows 'b' too
+    lu.own.powerPlay.units[1]![0] = 'b';
+    const o = swapSlots(lu, at('powerPlay', 0, 0), at('powerPlay', 1, 0))!;
+    // 'b' lands in PP1 slot 0 while PP1 slot 1 shows 'b': that slot takes 'a'.
+    expect(o.powerPlay.units[0]![0]).toBe('b');
+    expect(o.powerPlay.units[0]![1]).toBe('a');
   });
 });
 
@@ -186,15 +195,26 @@ describe('locks in a group the coach decides', () => {
     const m = placeMoved(lu, at('forwards', 0, 1), 'k')!;
     expect(m.locks).toEqual({ 'forwards:0:1': 'k' });
   });
-  it('a swap locks both men where they land', () => {
+  it('a swap locks only the man moved (the first slot\'s), where he lands; the other is the coach\'s', () => {
     const m = swapMoved(lc(), at('forwards', 0, 1), at('forwards', 3, 1))!;
-    expect(m.locks).toEqual({ 'forwards:0:1': 'k', 'forwards:3:1': 'b' });
+    expect(m.locks).toEqual({ 'forwards:3:1': 'b' });
+    const back = swapMoved(lc(), at('forwards', 3, 1), at('forwards', 0, 1))!;
+    expect(back.locks).toEqual({ 'forwards:0:1': 'k' });
+  });
+  it('a swap takes the moved man\'s old lock with him and drops the lock of the man who leaves the other slot', () => {
+    const lu = lc();
+    lu.locks = { 'forwards:0:1': 'b', 'forwards:3:1': 'k' };
+    const m = swapMoved(lu, at('forwards', 0, 1), at('forwards', 3, 1))!;
+    expect(m.locks).toEqual({ 'forwards:3:1': 'b' });
   });
   it('a swap between a coach group and a group the owner sets locks in one and writes in the other', () => {
     const lu = l({ forwards: true });
     const m = swapMoved(lu, at('forwards', 0, 0), at('defence', 0, 1))!;
-    expect(m.locks).toEqual({ 'forwards:0:0': 'D2' });
+    expect(m.locks).toEqual({});
     expect(m.own.defence.units[0]![1]).toBe('a');
+    const back = swapMoved(lu, at('defence', 0, 1), at('forwards', 0, 0))!;
+    expect(back.locks).toEqual({ 'forwards:0:0': 'D2' });
+    expect(back.own.defence.units[0]![1]).toBe('a');
   });
   it('lock and unlock a slot, a lock on an empty slot refused', () => {
     const lu = lc();

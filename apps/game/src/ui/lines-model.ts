@@ -47,25 +47,29 @@ function pool(l: Lineup, s: SlotRef): SlotRef[] {
 const same = (a: SlotRef, b: SlotRef) => a.group === b.group && a.unit === b.unit && a.slot === b.slot;
 
 /** A slot takes a man: in a group the owner sets he is written there; in a group the coach decides he is locked there. */
-function put(l: Lineup, m: Moved, s: SlotRef, id: string): void {
+function put(l: Lineup, m: Moved, s: SlotRef, id: string, lock = true): void {
   if (l.own[s.group].coach) {
     // A man is locked once in his line-up (or unit).
     for (const t of pool(l, s)) if (!same(t, s) && m.locks[keyOf(t)] === id) delete m.locks[keyOf(t)];
-    if (id === '') delete m.locks[keyOf(s)]; else m.locks[keyOf(s)] = id;
+    if (id === '' || !lock) delete m.locks[keyOf(s)]; else m.locks[keyOf(s)] = id;
   } else m.own[s.group].units[s.unit]![s.slot] = id;
 }
 const start = (l: Lineup): Moved => ({ own: copy(l.own), locks: { ...l.locks } });
 
-/** Two slots swap what they show (each man moved is locked in a group the coach decides). Null for one slot. */
+/**
+ * Two slots swap what they show. `a` is the slot of the man the owner moved (picked first, or dragged): in a group the
+ * coach decides he is locked where he lands (`b`); the other man goes to `a` unlocked, to the coach. Null for one slot.
+ */
 export function swapSlots(l: Lineup, a: SlotRef, b: SlotRef): Moved | null {
   if (same(a, b)) return null;
   const m = start(l), va = shown(l, a), vb = shown(l, b);
-  put(l, m, a, vb);
+  put(l, m, a, vb, false);
   put(l, m, b, va);
   // A unit holds a man once: the man already in the unit he is swapped into takes the place the other man leaves.
   if (!isLineGroup(a.group) && a.unit !== b.unit && !l.own[a.group].coach) {
     const u = m.own[a.group].units[a.unit]!, w = m.own[b.group].units[b.unit]!;
-    const ia = u.findIndex((id, k) => id === vb && k !== a.slot), ib = w.findIndex((id, k) => id === va && k !== b.slot);
+    // By what the chips show (`shown`), not by the owner's picks the coach may have replaced.
+    const ia = u.findIndex((_, k) => k !== a.slot && shown(l, { group: a.group, unit: a.unit, slot: k }) === vb), ib = w.findIndex((_, k) => k !== b.slot && shown(l, { group: b.group, unit: b.unit, slot: k }) === va);
     if (ia >= 0) u[ia] = va;
     if (ib >= 0) w[ib] = vb;
   }
@@ -118,17 +122,16 @@ export function unitsOf(l: Lineup, group: LineGroupKey, id: string): number[] {
 
 /**
  * The men a group's tray lists. Lines and pairs: skaters not in the line-up, the dressed before the scratched, natural
- * position first. A special-teams group: every dressed skater (the men in the lines and pairs; never a scratched man), those in no unit first, so a man
- * in one unit can be put into another from the tray.
+ * position first. A special-teams group: the dressed skaters (the men in the
+ * lines and pairs) in no unit of the group; a man already in a unit is moved by a slot swap.
  */
 export function trayIds(l: Lineup, v: LinesView, group: LineGroupKey): string[] {
   const isD = (p: string) => p === 'LD' || p === 'RD';
   if (!isLineGroup(group)) {
-    const inUnit = (id: string) => unitsOf(l, group, id).length > 0;
-    // Dressed: the men in the lines and pairs as they play.
+    // Dressed: the men in the lines and pairs as they play. In no unit of this group: a man already in one is moved by a slot swap.
     const dressed = new Set<string>();
     for (const g of LINE_GROUPS) l.own[g].units.forEach((u, unit) => u.forEach((_, slot) => dressed.add(shown(l, { group: g, unit, slot }))));
-    return v.skaters.filter((o) => !o.scratched && dressed.has(o.id)).sort((a, b) => Number(inUnit(a.id)) - Number(inUnit(b.id))).map((o) => o.id);
+    return v.skaters.filter((o) => !o.scratched && dressed.has(o.id) && unitsOf(l, group, o.id).length === 0).map((o) => o.id);
   }
   const used = new Set<string>();
   for (const g of LINE_GROUPS) l.own[g].units.forEach((u, ui) => u.forEach((_, slot) => { const id = shown(l, { group: g, unit: ui, slot }); if (id !== '') used.add(id); }));

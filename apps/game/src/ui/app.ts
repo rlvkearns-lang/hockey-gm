@@ -14,6 +14,8 @@ export type App = {
   storage: boolean;
   /** Shows a short status line (role=status). */
   status(text: string): void;
+  /** The status line's element: a page may move it into its own row (it goes back to its place on the next page). */
+  statusEl: HTMLElement;
   busy: boolean;
 };
 

@@ -565,11 +565,14 @@ rmSync(join(out, '_save.json'), { force: true });
   const t17 = log.checks.locks = {};
   t17.enabledInCoachGroup = await pg.$eval(slot(0, 1), (e) => !e.disabled);
   const first = await pg.$eval(slot(0, 1), (e) => e.dataset.player), fourth = await pg.$eval(slot(3, 1), (e) => e.dataset.player);
-  await pg.click(slot(0, 1));
+  // The man picked first is the one moved: the fourth-line centre is locked onto line 1; the other is the coach's.
   await pg.click(slot(3, 1));
+  await pg.click(slot(0, 1));
   await pg.waitForFunction(([s, id]) => document.querySelector(s)?.dataset.player === id, [slot(0, 1), fourth]);
   await pg.waitForFunction((s) => document.querySelector(s)?.getAttribute('aria-pressed') === 'true', lockBtn(0, 1));
+  t17.otherNotLocked = await pg.$eval(lockBtn(3, 1), (e) => e.getAttribute('aria-pressed') === 'false');
   t17.lockedOnLine1 = { player: await pg.$eval(slot(0, 1), (e) => e.dataset.player) === fourth, mark: await pg.$eval(slot(0, 1), (e) => e.classList.contains('locked')), status: await pg.textContent('.status') };
+  t17.statusInRow = await pg.evaluate(() => document.querySelector('.lines-bar .status') !== null && getComputedStyle(document.querySelector('.status')).position !== 'fixed');
   await pg.evaluate(() => window.scrollTo(0, 0));
   await pg.waitForTimeout(150);
   await pg.screenshot({ path: join(dir, 'lines-locked-1280.png'), fullPage: true });

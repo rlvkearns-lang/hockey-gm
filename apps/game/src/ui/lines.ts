@@ -11,7 +11,7 @@ import type { LineGroup, LineGroupKey, LineOption, LinesView } from '../protocol
 import { autosave } from '../store';
 import type { App } from './app';
 import { h, playerLink, teamTabs } from './dom';
-import { isLineGroup, lineupOf, patchOf, lockSlot, placePlayer, shown, swapSlots, trayIds, unitsOf, unlockSlot, type Moved, type Own, type SlotRef } from './lines-model';
+import { isLineGroup, lineupOf, patchOf, lockSlot, placePlayer, shown, swapSlots, trayIds, unlockSlot, type Moved, type Own, type SlotRef } from './lines-model';
 
 const HELP: Record<LineGroupKey, string> = {
   forwards: 'Four lines of three',
@@ -156,8 +156,8 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
     const ref: SlotRef = { group: g.key, unit: ui, slot: si };
     const on = picked?.kind === 'slot' && sameRef(picked.ref, ref);
     return h('button', {
-      type: 'button', class: `chip${on ? ' picked' : ''}${slot.off ? ' off' : ''}${slot.lock !== '' ? ' locked' : ''}`,
-      'aria-label': `${g.label}, ${g.units[ui]!.label}, ${slot.label}: ${o ? `${o.name}, ${faceMeta(o)}` : 'empty'}${slot.lock !== '' ? ', locked' : ''}`,
+      type: 'button', class: `chip${on ? ' picked' : ''}${slot.off ? ' off' : ''}${slot.lock !== '' && slot.lock === slot.playing ? ' locked' : ''}`,
+      'aria-label': `${g.label}, ${g.units[ui]!.label}, ${slot.label}: ${o ? `${o.name}, ${faceMeta(o)}` : 'empty'}${slot.lock !== '' && slot.lock === slot.playing ? ', locked' : ''}`,
       'aria-pressed': on ? 'true' : 'false',
       'data-group': g.key, 'data-unit': ui, 'data-slot': si, 'data-player': slot.playing, 'data-own': slot.own, 'data-lock': slot.lock,
     }, ...chipFace(o, '—'));
@@ -169,8 +169,7 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
       type: 'button', class: `chip tray-chip${o.scratched ? ' scratched' : ''}${on ? ' picked' : ''}`,
       'aria-label': `${o.name}, ${faceMeta(o)}${o.scratched ? ', scratched' : ''}, on the bench for ${g.label}`,
       'aria-pressed': on ? 'true' : 'false', 'data-tray': g.key, 'data-player': o.id,
-    }, ...chipFace(o, o.id, o.scratched ? h('span', { class: 'chip-tag' }, 'Scratched') : null,
-      ...(isLineGroup(g.key) ? [] : unitsOf(lineup, g.key, o.id).map((u) => h('span', { class: 'chip-tag in-unit' }, g.units[u]!.label)))));
+    }, ...chipFace(o, o.id, o.scratched ? h('span', { class: 'chip-tag' }, 'Scratched') : null));
   }
 
   /** The lock mark beside a chip in a group the coach decides: pressed = locked; clicking toggles. */
@@ -185,6 +184,7 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
   function groupPanel(g: LineGroup): HTMLElement {
     const box = h('input', { type: 'checkbox', checked: g.coach, 'data-coach': g.key, id: `coach-${g.key}` });
     box.addEventListener('change', () => {
+      if (busy) { box.checked = g.coach; return; }
       const next: Own = JSON.parse(JSON.stringify(lineup.own)) as Own;
       // Taking a group over drops its locks (it is all the owner's); handing it back starts with none.
       const locks = Object.fromEntries(Object.entries(lineup.locks).filter(([k]) => !k.startsWith(`${g.key}:`)));
@@ -213,6 +213,7 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
     const choose = (id: string | null, o: LineOption | undefined) => h('button', {
       type: 'button', class: `chip goalie-chip${id === null ? ' rotate' : ''}`, 'data-goalie': id ?? '', 'aria-pressed': v.goalie.own === id ? 'true' : 'false',
       onclick: () => {
+        if (busy) return;
         picked = null;
         void send({ goalie: id }, id === null ? 'Starter: coach rotates' : `Starter: ${o?.name ?? id}`);
       },
@@ -229,20 +230,21 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
     const allCoach = v.groups.every((g) => g.coach) && v.goalie.own === null && Object.keys(lineup.locks).length === 0;
     const reset = h('button', {
       type: 'button', id: 'all-coach', disabled: allCoach,
-      onclick: () => { picked = null; void send({ lines: null, units: null, goalie: null, locks: {} }, 'All lines: coach'); },
+      onclick: () => { if (busy) return; picked = null; void send({ lines: null, units: null, goalie: null, locks: {} }, 'All lines: coach'); },
     }, 'Let the coach decide everything');
     const notes = v.notes.length === 0 ? null : h('div', { class: 'note' }, h('b', null, 'For the next game the coach changed: '), h('ul', { class: 'plain' }, ...v.notes.map((n) => h('li', null, n))));
     // Keep the keyboard where it was: the redraw replaces every control.
     const a = document.activeElement as HTMLElement | null;
     const key = a !== null && body.contains(a)
       ? a.dataset.coach !== undefined ? `[data-coach="${a.dataset.coach}"]`
+        : a.dataset.lockSlot !== undefined ? `button.lock[data-lock-group="${a.dataset.lockGroup}"][data-lock-unit="${a.dataset.lockUnit}"][data-lock-slot="${a.dataset.lockSlot}"]`
         : a.dataset.slot !== undefined ? `.chip[data-group="${a.dataset.group}"][data-unit="${a.dataset.unit}"][data-slot="${a.dataset.slot}"]`
           : a.dataset.tray !== undefined ? `.chip[data-tray="${a.dataset.tray}"][data-player="${a.dataset.player ?? ''}"]`
             : a.dataset.goalie !== undefined ? `.chip[data-goalie="${a.dataset.goalie}"]` : a.id ? `#${a.id}` : null
       : null;
     const scratched = v.skaters.filter((o) => o.scratched);
     body.replaceChildren(
-      h('div', { class: 'row' }, reset, h('a', { class: 'btn', href: '#/roster' }, 'Scratch or dress on the roster')),
+      h('div', { class: 'lines-bar' }, reset, h('a', { class: 'btn', href: '#/roster' }, 'Scratch or dress on the roster'), app.statusEl),
       notes ?? '',
       scratched.length === 0 ? '' : h('p', { class: 'small' }, h('b', null, 'Scratched: '), ...scratched.flatMap((o, i) => [i > 0 ? ', ' : '', playerLink(o.id, o.name, o.position)])),
       groups[0]!,

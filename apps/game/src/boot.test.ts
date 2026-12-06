@@ -278,25 +278,45 @@ describe('locks on the Lines page', () => {
     await until(() => $('.chip[data-group="forwards"]'));
     expect(chip('forwards', 0, 1).disabled).toBe(false);
     expect(lock('forwards', 0, 1).getAttribute('aria-label')).toMatch(/^Lock/);
-    const a = chip('forwards', 0, 1).dataset.player, b = chip('forwards', 3, 1).dataset.player;
+    const a = chip('forwards', 0, 1).dataset.player;
+    // The man picked first is the one moved: he is locked on line 4; the man he swaps with is the coach's, not locked.
     chip('forwards', 0, 1).click();
     chip('forwards', 3, 1).click();
-    await until(() => chip('forwards', 0, 1).dataset.player === b && lock('forwards', 0, 1).getAttribute('aria-pressed') === 'true');
-    expect(lock('forwards', 0, 1).getAttribute('aria-label')).toMatch(/^Unlock/);
-    expect(chip('forwards', 0, 1).classList.contains('locked')).toBe(true);
-    expect(chip('forwards', 3, 1).dataset.player).toBe(a);
-    expect($('.alert:not([hidden])')).toBeNull();
-    // Unlock the first: the slot is the coach's again, the other lock stays.
-    lock('forwards', 0, 1).click();
-    await until(() => lock('forwards', 0, 1).getAttribute('aria-pressed') === 'false');
+    await until(() => chip('forwards', 3, 1).dataset.player === a && lock('forwards', 3, 1).getAttribute('aria-pressed') === 'true');
+    expect(lock('forwards', 3, 1).getAttribute('aria-label')).toMatch(/^Unlock/);
+    expect(chip('forwards', 3, 1).classList.contains('locked')).toBe(true);
+    expect(lock('forwards', 0, 1).getAttribute('aria-pressed')).toBe('false');
     expect(chip('forwards', 0, 1).classList.contains('locked')).toBe(false);
-    expect(lock('forwards', 3, 1).getAttribute('aria-pressed')).toBe('true');
-    expect(chip('forwards', 3, 1).dataset.player).toBe(a);
+    expect($('.alert:not([hidden])')).toBeNull();
+    // Unlock: the slot is the coach's again.
+    lock('forwards', 3, 1).click();
+    await until(() => lock('forwards', 3, 1).getAttribute('aria-pressed') === 'false');
+    expect(chip('forwards', 3, 1).classList.contains('locked')).toBe(false);
     // Lock a slot as it stands.
     lock('forwards', 1, 0).click();
     await until(() => lock('forwards', 1, 0).getAttribute('aria-pressed') === 'true');
     $<HTMLButtonElement>('#all-coach')!.click();
     await until(() => document.querySelectorAll('button.lock[aria-pressed="true"]').length === 0);
+  });
+
+  it('the keyboard stays on the lock mark after a press, and while a change is on its way the coach box, the goalie chips and the reset are ignored', async () => {
+    await start();
+    await newGame();
+    location.hash = '#/lines';
+    await until(() => lock('forwards', 1, 0));
+    lock('forwards', 1, 0).focus();
+    lock('forwards', 1, 0).click();
+    await until(() => lock('forwards', 1, 0).getAttribute('aria-pressed') === 'true');
+    expect(document.activeElement).toBe(lock('forwards', 1, 0));
+    // A change is on its way (the lock above was answered; send another and poke the controls before the reply).
+    lock('forwards', 2, 0).click();
+    const box = $<HTMLInputElement>('[data-coach="defence"]')!;
+    box.click();
+    expect(box.checked).toBe(true); // put back at once: ignored
+    $<HTMLButtonElement>('.chip[data-goalie]:not([data-goalie=""])')!.click();
+    await until(() => lock('forwards', 2, 0).getAttribute('aria-pressed') === 'true');
+    expect($('.chip[data-goalie=""]')!.getAttribute('aria-pressed')).toBe('true');
+    expect($<HTMLInputElement>('[data-coach="defence"]')!.checked).toBe(true);
   });
 
   it('a group the owner sets shows no lock marks', async () => {
