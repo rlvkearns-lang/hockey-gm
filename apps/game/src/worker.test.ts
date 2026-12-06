@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { goalieTotals, loadFromJson, skaterTotals, standings, type LeagueState } from '@hockey/league';
 import type { BoxView, ClubTag, DayView, FromWorker, HomeView, Request, StandingsView, Summary, ClubScheduleView } from './protocol';
 import { createHandler } from './worker';
+import { addDays } from './format';
 import leagueJson from '@hockey/data/league.json';
 import type { LeagueFile } from '@hockey/league';
 
@@ -53,18 +54,17 @@ describe('the worker', () => {
     const home = call<HomeView>({ type: 'get', view: { kind: 'home' } });
     expect(home.last?.id).toBe(played[played.length - 1]!.id);
     expect(home.last?.score).toBeDefined();
-    expect(home.recent.map((g) => g.id)).toEqual(played.slice(-5).reverse().map((s) => s.id));
-    const upcoming = mine.filter((s) => s.day >= st.day && s.day < st.day + 7);
-    expect(home.next.map((g) => g.id)).toEqual(upcoming.map((s) => s.id));
-    for (const g of home.next) expect(g.score).toBeUndefined();
     expect(home.division.map((r) => r.club)).toEqual(standings(st).filter((r) => r.division === 'Pacific').map((r) => r.club));
     expect(home.leaders.points[0]!.id).toBe(skaterTotals(st)[0]!.id);
     expect(home.leaders.points.length).toBe(5);
     expect(home.topScorers.every((p) => p.club === 'VAN')).toBe(true);
     expect(home.news.length).toBeGreaterThan(0);
-    // The results Recent shows are not repeated in the news.
-    const recent = new Set(home.recent.map((g) => g.id));
-    expect(home.news.some((n) => n.kind === 'result' && recent.has(n.game!))).toBe(false);
+    // The news keeps the club's own results of the week (only the last game, shown as the headline, is left out).
+    const inNews = new Set(home.news.filter((n) => n.kind === 'result').map((n) => n.game));
+    const week = played.filter((s) => s.id !== home.last!.id);
+    expect(week.length).toBeGreaterThan(0);
+    for (const s of week) expect(inNews.has(s.id), s.id).toBe(true);
+    expect(inNews.has(home.last!.id)).toBe(false);
   });
 
   it('home: the week strip lists every game of the club in the seven days from the current date, and the matchup is its next game with both records', () => {
@@ -75,9 +75,8 @@ describe('the worker', () => {
       const home = call<HomeView>({ type: 'get', view: { kind: 'home' } });
       const mine = st.schedule.filter((s) => s.home === 'VAN' || s.away === 'VAN');
       expect(home.week.map((g) => g.id)).toEqual(mine.filter((s) => s.day >= st.day && s.day < st.day + 7).map((s) => s.id));
-      for (const g of home.week) expect(g.date >= home.from && g.date <= home.to).toBe(true);
-      // The games still to play in the week are the ones `next` lists; a played one carries its score.
-      expect(home.week.filter((g) => g.score === undefined).map((g) => g.id)).toEqual(home.next.map((g) => g.id));
+      for (const g of home.week) expect(g.date >= home.from && g.date <= addDays(home.from, 6)).toBe(true);
+      for (const g of home.week) expect(g.score).toBeUndefined();
       const ahead = mine.find((s) => st.results[s.id] === undefined);
       if (ahead === undefined) { expect(home.matchup).toBeNull(); return; }
       expect(home.matchup!.game.id).toBe(ahead.id);

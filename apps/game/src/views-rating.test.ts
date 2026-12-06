@@ -3,14 +3,14 @@ import { describe, expect, it } from 'vitest';
 import type { LeagueFile } from '@hockey/league';
 import leagueJson from '@hockey/data/league.json';
 import type { FromWorker, PlayerView, Request, RosterView } from './protocol';
-import { shownRating } from './views';
+import { wholeRating } from './views';
 import { createHandler } from './worker';
 
 const FILE = leagueJson as unknown as LeagueFile;
 
 describe('shown ratings', () => {
   it('round to a whole number', () => {
-    expect([65.4, 65.5, 78.7, 99, 97.6].map(shownRating)).toEqual([65, 66, 79, 99, 98]);
+    expect([65.4, 65.5, 78.7, 99, 97.6].map(wholeRating)).toEqual([65, 66, 79, 99, 98]);
   });
   it('are Math.round of the stored value on the roster and the player page', () => {
     const handler = createHandler(undefined, FILE);

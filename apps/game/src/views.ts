@@ -8,7 +8,7 @@ import { addDays, clock, periodLabel, pct3 } from './format';
 import type { BoxGoal, BoxGoalie, BoxSkater, BoxView, ClubScheduleView, ClubTag, DayView, GameLine, HomeView, Leader, StandingsView, StopButton, Summary } from './protocol';
 
 /** A rating as the page shows it: a whole number (the league file stores ratings to one decimal on the raised scale, ruling T12.2). */
-export const shownRating = (x: number): number => Math.round(x);
+export const wholeRating = (x: number): number => Math.round(x);
 
 export const clubTags = (clubs: { id: string; name: string; colour: string; conference: string; division: string }[]): ClubTag[] =>
   clubs.map((c) => ({ id: c.id, name: c.name, colour: c.colour, conference: c.conference, division: c.division }));
@@ -64,13 +64,13 @@ export function home(st: LeagueState): HomeView {
   const mine = st.schedule.filter((s) => isUser(st, s));
   const played = mine.filter((s) => st.results[s.id] !== undefined);
   const week = mine.filter((s) => s.day >= st.day && s.day < st.day + 7);
-  const next = week.filter((s) => st.results[s.id] === undefined);
   const ahead = mine.find((s) => st.results[s.id] === undefined);
   const rec = (c: string) => { const r = st.records[c]!; return `${r.w}-${r.l}-${r.otl}`; };
   const rows = standings(st);
   const division = st.clubs.find((c) => c.id === st.userClub)!.division;
   const sk = skaterTotals(st);
-  const shown = new Set(played.slice(-5).map((s) => s.id));
+  // The headline panel already is the last game; every other result of the club stays in the news.
+  const shown = new Set(played.length > 0 ? [played[played.length - 1]!.id] : []);
   const who = players(st);
   const lead = (list: typeof sk, value: (x: (typeof sk)[number]) => number): Leader[] =>
     list.slice(0, 5).map((x) => ({ id: x.id, name: x.name, club: x.club, position: x.position, gp: x.gp, value: String(value(x)) }));
@@ -82,11 +82,9 @@ export function home(st: LeagueState): HomeView {
   return {
     summary: sum,
     last: played.length > 0 ? gameLine(st, played[played.length - 1]!) : null,
-    recent: played.slice(-5).reverse().map((s) => gameLine(st, s)),
-    next: next.map((s) => gameLine(st, s)),
     week: week.map((s) => gameLine(st, s)),
     matchup: ahead === undefined ? null : { game: gameLine(st, ahead), homeRecord: rec(ahead.home), awayRecord: rec(ahead.away) },
-    from: sum.date, to: addDays(sum.date, 6),
+    from: sum.date,
     news: rankNews(st).filter((n) => !(n.kind === 'result' && n.game !== undefined && shown.has(n.game)))
       .map((n) => (n.player !== undefined && who.has(n.player) ? { ...n, playerName: who.get(n.player)!.p.name } : n)),
     lastNight: lastNight(st),

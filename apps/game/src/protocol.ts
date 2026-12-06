@@ -101,17 +101,15 @@ export type Leader = { id: string; name: string; club: string; position: string;
 
 export type HomeView = {
   summary: Summary;
-  /** The user club's last game played, and its last five (newest first). */
-  last: GameLine | null; recent: GameLine[];
-  /** The user club's games in the next seven days (from `summary.date`). */
-  next: GameLine[];
-  /** All of the user club's games in those seven days, played or not (the week strip). */
+  /** The user club's last game played. */
+  last: GameLine | null;
+  /** The user club's games in the next seven days (from `summary.date`): the week strip. */
   week: GameLine[];
   /** The user club's next game still to play, with both clubs' records (win-loss-overtime loss); null when none is left. */
   matchup: { game: GameLine; homeRecord: string; awayRecord: string } | null;
-  /** The days the next-seven list covers. */
-  from: string; to: string;
-  /** Ranked: the user club's items first (see views.ts rankNews), without the results Recent already shows. */
+  /** The first day of the week strip. */
+  from: string;
+  /** Ranked: the user club's items first (see views.ts rankNews), without the last game (the headline shows it). */
   news: (NewsItem & { playerName?: string })[];
   /** The last day's scores around the league. */
   lastNight: { date: string; games: GameLine[] } | null;

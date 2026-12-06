@@ -38,18 +38,11 @@ function weekStrip(v: HomeView, me: string): HTMLElement {
     const g = v.week.find((x) => x.date === date);
     const today = i === 0;
     const home = g !== undefined && g.home === me;
-    const r = g === undefined ? null : resultFor(g, me);
-    let under = '';
-    if (g !== undefined) {
-      if (g.score !== undefined) {
-        const mine = home ? g.score.home : g.score.away, theirs = home ? g.score.away : g.score.home;
-        under = `${r === 'W' ? 'W' : 'L'} ${mine}-${theirs}${suffix(g)}`;
-      } else under = g.label ?? (home ? 'home' : '');
-    }
-    return h('a', { class: `wd${today ? ' today' : ''}${g === undefined ? ' idle' : ''}`, href: g?.score !== undefined ? boxHref(g.id) : '#/schedule' },
+    const under = g === undefined ? '' : g.label ?? (home ? 'home' : '');
+    return h('a', { class: `wd${today ? ' today' : ''}${g === undefined ? ' idle' : ''}`, href: '#/schedule' },
       h('span', { class: 'dn' }, today ? `${dayHead(date)} · today` : dayHead(date)),
       h('b', null, g === undefined ? 'No game' : `${home ? '' : 'at '}${shortName(home ? g.away : g.home)}`),
-      h('span', { class: `de${r === 'W' ? ' won' : ''}` }, under));
+      h('span', { class: 'de' }, under));
   }));
 }
 
