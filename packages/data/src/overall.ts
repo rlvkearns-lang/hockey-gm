@@ -92,15 +92,20 @@ function weightedMean(def: PlayerDef, w: SW): number {
  * skater's reading at TUNING.production.share of his group before the stretch. Without it, the reading alone.
  */
 export function overall(def: PlayerDef, production?: number): number {
+  return clampOverall(overallRaw(def, production));
+}
+
+/** `overall` before rounding and clamping (tuned scale). `overall(def, p) === clampOverall(overallRaw(def, p))`. */
+export function overallRaw(def: PlayerDef, production?: number): number {
   if (def.position === 'G' && def.goalie) {
     let s = 0, t = 0;
     for (const [k, w] of Object.entries(GOALIE) as [keyof GoalieAttrs, number][]) { s += def.goalie[k] * w; t += w; }
-    return clampOverall(stretch(s / t, O.goalieStretch));
+    return stretch(s / t, O.goalieStretch);
   }
   const isD = def.position === 'LD' || def.position === 'RD';
   const best = reading(def);
   const share = production === undefined ? 0 : TUNING.production.share[isD ? 'D' : 'F'];
-  return clampOverall(stretch(best + share * ((production ?? best) - best), isD ? O.defenceStretch : O.stretch));
+  return stretch(best + share * ((production ?? best) - best), isD ? O.defenceStretch : O.stretch);
 }
 
 /** A skater's reading before the stretch: the weighted mean of his ratings in his better role. */
