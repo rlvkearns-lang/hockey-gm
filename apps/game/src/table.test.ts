@@ -49,4 +49,14 @@ describe('sortableTable', () => {
     const empty = sortableTable(columns, [], { empty: 'No games yet' });
     expect(empty.textContent).toContain('No games yet');
   });
+
+  it('group headings: rows fall under their group, a sort reorders inside each group only', () => {
+    const grouped: Row[] = [{ name: 'Ann', g: 3, pct: 0 }, { name: 'Bo', g: 7, pct: 0 }, { name: 'Cy', g: 10, pct: 0 }, { name: 'Di', g: 1, pct: 0 }];
+    const el = sortableTable(columns, grouped, { group: (r) => (r.g >= 7 ? 'HIGH' : 'LOW'), groupLabel: (k, n) => `${k} · ${n}` });
+    const order = () => [...el.querySelectorAll('tbody tr')].map((tr) => (tr.classList.contains('group') ? `#${tr.textContent}` : tr.querySelector('td')!.textContent));
+    expect(order()).toEqual(['#LOW · 2', 'Ann', 'Di', '#HIGH · 2', 'Bo', 'Cy']);
+    (el.querySelector('th[data-key="g"] button') as HTMLElement).click();
+    expect(order()).toEqual(['#LOW · 2', 'Ann', 'Di', '#HIGH · 2', 'Cy', 'Bo']);
+    expect(el.querySelector('tr.group th')!.getAttribute('colspan')).toBe('3');
+  });
 });

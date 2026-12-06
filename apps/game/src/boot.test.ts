@@ -57,7 +57,7 @@ describe('the page', () => {
     expect($('.lede')!.textContent).toContain(`${FILE.season}: ${per} games a club`);
     $<HTMLButtonElement>('#start')!.click();
     await until(() => $('.home-grid'));
-    expect($('.brand')!.textContent).toContain('VAN');
+    expect($('.brand')!.textContent).toContain('Canucks');
     $<HTMLButtonElement>('.sim button[data-stop="nextUserGame"]')!.click();
     await until(() => !$('.topbar')!.classList.contains('busy') && /Played \d+ game/.test($('.status')!.textContent ?? ''));
     await until(() => $('.home-grid') && $('.res-link'));
@@ -104,7 +104,7 @@ describe('the page', () => {
     await until(() => location.hash === '#/home' && $('.home-grid'));
     const after = await client().get({ kind: 'save' });
     expect(loadFromJson(after)).toEqual(loadFromJson(before));
-    expect($('.brand')!.textContent).toContain('VAN');
+    expect($('.brand')!.textContent).toContain('Canucks');
   });
 
   it('a bad paste is refused with a message and the game kept', async () => {

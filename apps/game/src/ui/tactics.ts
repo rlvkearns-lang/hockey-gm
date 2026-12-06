@@ -16,7 +16,7 @@ export async function tacticsPage(app: App, root: HTMLElement): Promise<void> {
   const body = h('div', { class: 'tactics' });
   const alert = h('div', { class: 'alert', role: 'alert', hidden: true });
   root.append(h('div', { class: 'page-head' }, h('h1', null, 'Tactics'), teamTabs('tactics')),
-    h('p', { class: 'muted small' }, 'Counts from the next game'), alert, body);
+    h('p', { class: 'mono-line' }, 'Counts from the next game'), alert, body);
 
   const current = (): Tactics => v.own ?? v.defaults;
   const valueOf = (c: TacticChoice): string => (current() as unknown as Record<string, string | undefined>)[c.key] ?? c.default;
@@ -73,7 +73,7 @@ export async function tacticsPage(app: App, root: HTMLElement): Promise<void> {
     const a = document.activeElement as HTMLInputElement | null;
     const key = a !== null && body.contains(a) ? (a.id ? `#${a.id}` : a.name ? `input[name="${a.name}"][value="${a.value}"]` : null) : null;
     body.replaceChildren(
-      section('Whose tactics', h('p', null, v.own === null ? 'The coach\'s (the defaults the sim was calibrated with).' : 'Yours.'),
+      section('Whose tactics', h('p', { class: 'strong-line' }, v.own === null ? 'Coach\'s' : 'Yours'),
         h('button', { type: 'button', id: 'coach-tactics', disabled: v.own === null, onclick: () => { void send(null, 'Back to the coach\'s tactics.'); } }, 'Use the coach\'s tactics')),
       h('div', { class: 'tactics-grid' }, ...v.choices.map(choice), shift()));
     if (key !== null) (body.querySelector(key) as HTMLElement | null)?.focus();

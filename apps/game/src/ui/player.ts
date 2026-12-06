@@ -6,17 +6,17 @@ import type { GoalieTotal, SkaterTotal } from '@hockey/league';
 import { dateShort, decimal, pct3, signed, toi } from '../format';
 import type { GameLogRow, PlayerView } from '../protocol';
 import type { App } from './app';
-import { chip, clubLink, clubName, h, section } from './dom';
+import { clubLink, clubName, h, kv, section } from './dom';
 import { boxHref } from './games';
 import { sortableTable, type Column } from './table';
 
 const POS: Record<string, string> = { C: 'Centre', LW: 'Left wing', RW: 'Right wing', LD: 'Defence (left)', RD: 'Defence (right)', G: 'Goalie' };
-const height = (cm: number) => { const inches = Math.round(cm / 2.54); return `${Math.floor(inches / 12)}′${inches % 12}″ (${cm} cm)`; };
+const height = (cm: number) => { const inches = Math.round(cm / 2.54); return `${Math.floor(inches / 12)}′${inches % 12}″`; };
 
+/** A thin bar on the scale 40 to 99: an outlined track filled in the text colour. */
 function bar(value: number): HTMLElement {
-  const tier = value >= 85 ? 'hi' : value >= 70 ? 'mid' : value >= 55 ? 'lo' : 'low';
-  const fill = h('span', { class: `rb-fill ${tier}` });
-  fill.style.width = `${Math.max(0, Math.min(100, value))}%`;
+  const fill = h('span', { class: 'rb-fill' });
+  fill.style.width = `${Math.round(Math.max(0, Math.min(1, (value - 40) / 59)) * 100)}%`;
   return h('span', { class: 'rb', 'aria-hidden': 'true' }, fill);
 }
 
@@ -28,27 +28,19 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
   const goalie = v.position === 'G';
 
   const status = v.status === 'scratched' ? 'Scratched' : v.status === 'reserve' ? 'Not dressed' : v.slot ?? 'Dressed';
-  const facts = h('dl', { class: 'facts' },
-    ...[
-      ['Club', clubLink(v.club, true)],
-      ['Position', POS[v.position] ?? v.position],
-      ['Age', String(v.age)],
-      [goalie ? 'Catches' : 'Shoots', goalie ? (v.catches === 'R' ? 'Right' : 'Left') : v.shoots === 'R' ? 'Right' : 'Left'],
-      ['Height', height(v.heightCm)],
-      ['Weight', `${Math.round(v.weightKg * 2.2046)} lb (${v.weightKg} kg)`],
-      ['Next game', status],
-    ].flatMap(([k, val]) => [h('dt', null, k as string), h('dd', null, val as string | HTMLElement)]));
-  const head = h('div', { class: 'player-head panel' },
-    h('div', { class: 'ph-ovr' }, h('span', { class: 'ovr-num num' }, v.overall), h('span', { class: 'muted small' }, 'overall')),
-    h('div', { class: 'ph-main' },
-      h('h1', null, v.name, ' ', h('span', { class: 'muted num' }, `#${v.number}`), ' ', h('span', { class: 'pos-tag' }, v.position)),
-      v.style !== null ? h('p', { class: 'style' }, h('b', null, v.style.primary), v.style.secondary ? h('span', { class: 'muted' }, ` with a touch of ${v.style.secondary}`) : null) : null,
-      v.badges.length > 0 ? h('p', { class: 'badges' }, ...v.badges.map((b) => h('span', { class: 'badge' }, b))) : null,
-      facts));
+  const hand = goalie ? (v.catches === 'R' ? 'Catches R' : 'Catches L') : v.shoots === 'R' ? 'Shoots R' : 'Shoots L';
+  const head = h('div', { class: 'pl-id' },
+    h('div', { class: 'mono-line' }, `#${v.number} · ${POS[v.position] ?? v.position} · ${hand}`),
+    h('h1', null, v.name),
+    h('div', { class: 'mono-line' }, `${v.age} · ${height(v.heightCm)} · ${Math.round(v.weightKg * 2.2046)} lb`),
+    h('div', { class: 'big-ovr num', title: 'Overall' }, v.overall),
+    v.style !== null ? h('p', { class: 'style' }, h('b', null, v.style.primary), v.style.secondary ? h('span', { class: 'muted' }, ` · ${v.style.secondary}`) : null) : null,
+    v.badges.length > 0 ? h('p', { class: 'badges' }, ...v.badges.map((b) => h('span', { class: 'badge' }, b))) : null,
+    h('div', { class: 'kvs' }, kv('Club', clubLink(v.club, true)), kv('Next game', status)));
 
-  const ratings = section('Ratings', h('div', { class: 'ratings' }, ...v.ratings.map((g) => h('div', { class: 'rgroup' },
-    h('h3', null, g.group, h('span', { class: 'muted num' }, ` ${Math.round(g.items.reduce((s, x) => s + x.value, 0) / Math.max(1, g.items.length))}`)),
-    h('ul', { class: 'rlist' }, ...g.items.map((it) => h('li', null, h('span', { class: 'rname' }, it.label), h('span', { class: 'rval num' }, it.value), bar(it.value))))))));
+  const ratings = h('section', { class: 'panel' }, h('div', { class: 'ratings' }, ...v.ratings.map((g) => h('div', { class: 'rgroup' },
+    h('h2', null, g.group, h('span', { class: 'num' }, Math.round(g.items.reduce((s, x) => s + x.value, 0) / Math.max(1, g.items.length)))),
+    h('div', { class: 'rlist' }, ...g.items.map((it) => h('div', { class: 'at' }, h('span', { class: 'rname' }, it.label), h('b', { class: 'rval num' }, it.value), bar(it.value))))))));
 
   // Real last season beside this season's simulated lines.
   const real = v.real;
@@ -73,7 +65,7 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
     { key: 'label', label: '', value: (r) => r.label, align: 'left', sortable: false },
     ...heads.map(([l, t], i) => ({ key: l!, label: l!, title: t, value: (r: Line) => r.cells[i] ?? '', align: 'right' as const, sortable: false })),
   ], lines, { class: 'compact', empty: 'No games yet' });
-  const seasons = section('Season', seasonTable, real === null ? h('p', { class: 'muted small' }, 'No NHL games last season') : null);
+  const seasons = section('Season', seasonTable, real === null ? h('p', { class: 'empty' }, 'No NHL games last season') : null);
 
   const logCols: Column<GameLogRow>[] = [
     { key: 'date', label: 'Date', value: (r) => r.date, align: 'left', ascFirst: true, render: (r) => h('a', { href: boxHref(r.id) }, dateShort(r.date)) },
@@ -98,10 +90,10 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
     { key: 'toi', label: 'TOI', value: (r) => r.toi, render: (r) => toi(r.toi) },
   ];
   const log = section('Game log',
-    v.logCovers === 'all' ? null : h('p', { class: 'muted small' }, 'Last seven days'),
+    v.logCovers === 'all' ? null : h('p', { class: 'empty' }, 'Last seven days'),
     sortableTable(logCols, v.log, { class: 'compact', empty: v.logCovers === 'all' ? 'No games played yet.' : 'No games in the last seven days.' }));
 
   root.append(
-    h('p', { class: 'back' }, h('a', { href: v.mine ? '#/roster' : `#/club/${v.club}` }, '‹ ', chip(v.club), ` ${v.mine ? 'Your roster' : clubName(v.club)}`)),
-    head, h('div', { class: 'box-grid' }, ratings, h('div', { class: 'col' }, seasons, log)));
+    h('p', { class: 'back' }, h('a', { href: v.mine ? '#/roster' : `#/club/${v.club}` }, '‹ ', v.mine ? 'Your team' : clubName(v.club))),
+    h('div', { class: 'pl-grid' }, head, h('div', { class: 'pl-main' }, ratings, seasons, log)));
 }

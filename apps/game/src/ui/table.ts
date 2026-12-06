@@ -32,6 +32,9 @@ export type TableOptions<R> = {
    * `sort` then says which column the rows are sorted by.
    */
   onSort?: (key: string, desc: boolean) => void;
+  /** Rows under group headings (in the order the groups first appear); a sort reorders inside each group. */
+  group?: (row: R) => string;
+  groupLabel?: (key: string, count: number) => string;
 };
 
 export function sortableTable<R>(columns: Column<R>[], rows: R[], opts: TableOptions<R> = {}): HTMLElement {
@@ -83,15 +86,23 @@ export function sortableTable<R>(columns: Column<R>[], rows: R[], opts: TableOpt
       if (col !== undefined && c.key === col.key) ths[i]!.setAttribute('aria-sort', sort!.desc ? 'descending' : 'ascending');
       else ths[i]!.removeAttribute('aria-sort');
     });
-    body.replaceChildren(...order.map(([r]) => {
+    const rowOf = (r: R) => {
       const tr = h('tr', { class: opts.rowClass?.(r) || null });
       columns.forEach((c, i) => {
         const cls = [left[i] ? '' : 'num', c.class ?? ''].join(' ').trim() || null;
         const content = c.render ? c.render(r) : c.value(r);
-        tr.appendChild(h(i === 0 ? 'td' : 'td', { class: cls }, ...(Array.isArray(content) ? content : [content])));
+        tr.appendChild(h('td', { class: cls }, ...(Array.isArray(content) ? content : [content])));
       });
       return tr;
-    }));
+    };
+    if (opts.group === undefined) { body.replaceChildren(...order.map(([r]) => rowOf(r))); return; }
+    const groups = new Map<string, R[]>();
+    for (const r of rows) groups.set(opts.group(r), []);
+    for (const [r] of order) { const k = opts.group(r); groups.get(k)!.push(r); }
+    body.replaceChildren(...[...groups].flatMap(([k, list]) => [
+      h('tr', { class: 'group' }, h('th', { colspan: columns.length, scope: 'colgroup' }, opts.groupLabel?.(k, list.length) ?? k)),
+      ...list.map(rowOf),
+    ]));
   };
   draw();
   wrap.appendChild(table);

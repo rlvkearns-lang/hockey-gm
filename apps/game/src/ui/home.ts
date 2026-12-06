@@ -1,13 +1,17 @@
 /**
- * Home: the club's last result and next seven days, its recent form, the news, the division standings strip, the
- * league leaders (points, goals, assists, save %) and the club's top scorers.
+ * Home, the night edition: a strip of the next seven days, then three columns (the next game as a headline, the last
+ * result and the news; the division; the club's scoring and the league leaders) and last night's finals as a ticker.
  */
-import { dateShort, signed } from '../format';
+import { dayHead, initialName, monthDay, record } from '../format';
 import type { HomeView, Leader } from '../protocol';
 import type { App } from './app';
-import { chip, clubHref, clubLink, clubName, h, playerLink, section } from './dom';
-import { boxHref, opponent, resultCell, scoreboard } from './games';
-import { sortableTable } from './table';
+import { clubHref, clubName, h, playerLink, shortName } from './dom';
+import { boxHref, resultFor, suffix } from './games';
+
+const KIND: Record<string, string> = {
+  champion: 'Champion', series: 'Series', playoffs: 'Playoffs', clinch: 'Clinched', eliminated: 'Out', stars: 'Stars', hatTrick: 'Hat trick',
+  streak: 'Streak', shutout: 'Shutout', milestone: 'Milestone', result: 'Result', lineup: 'Line-up',
+};
 
 /** A news line: the player's name links to him, the rest of the sentence to the box score. */
 function newsText(n: HomeView['news'][number]): (HTMLElement | string)[] {
@@ -17,63 +21,119 @@ function newsText(n: HomeView['news'][number]): (HTMLElement | string)[] {
   return [rest(n.text.slice(0, at)), playerLink(n.player!, n.playerName!), rest(n.text.slice(at + n.playerName!.length))];
 }
 
+/** "Vancouver 4, Edmonton 3": the winner first. */
+function finalText(g: NonNullable<HomeView['last']>): string {
+  const s = g.score!;
+  const [a, b] = s.home > s.away ? [[g.home, s.home], [g.away, s.away]] as const : [[g.away, s.away], [g.home, s.home]] as const;
+  return `${shortName(a[0] as string)} ${a[1]}, ${shortName(b[0] as string)} ${b[1]}`;
+}
+
+function weekStrip(v: HomeView, me: string): HTMLElement {
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(`${v.from}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + i);
+    return d.toISOString().slice(0, 10);
+  });
+  return h('nav', { class: 'week', 'aria-label': 'The next seven days' }, ...days.map((date, i) => {
+    const g = v.week.find((x) => x.date === date);
+    const today = i === 0;
+    const home = g !== undefined && g.home === me;
+    const r = g === undefined ? null : resultFor(g, me);
+    let under = '';
+    if (g !== undefined) {
+      if (g.score !== undefined) {
+        const mine = home ? g.score.home : g.score.away, theirs = home ? g.score.away : g.score.home;
+        under = `${r === 'W' ? 'W' : 'L'} ${mine}-${theirs}${suffix(g)}`;
+      } else under = g.label ?? (home ? 'home' : '');
+    }
+    return h('a', { class: `wd${today ? ' today' : ''}${g === undefined ? ' idle' : ''}`, href: g?.score !== undefined ? boxHref(g.id) : '#/schedule' },
+      h('span', { class: 'dn' }, today ? `${dayHead(date)} · today` : dayHead(date)),
+      h('b', null, g === undefined ? 'No game' : `${home ? '' : 'at '}${shortName(home ? g.away : g.home)}`),
+      h('span', { class: `de${r === 'W' ? ' won' : ''}` }, under));
+  }));
+}
+
+function headline(v: HomeView): HTMLElement {
+  const m = v.matchup;
+  if (m !== null) {
+    const when = m.game.date === v.summary.date ? 'Today' : `Next game · ${dayHead(m.game.date)}`;
+    return h('section', { class: 'panel next-game' },
+      h('h2', null, m.game.label ? `${when} · ${m.game.label}` : when),
+      h('a', { class: 'headline', href: '#/schedule' }, shortName(m.game.away), h('br'), h('span', { class: 'at' }, 'at'), ' ', shortName(m.game.home)),
+      h('div', { class: 'records' },
+        h('span', { class: 'k' }, m.game.away), h('span', null, m.awayRecord),
+        h('span', { class: 'k' }, m.game.home), h('span', null, m.homeRecord)));
+  }
+  if (v.last === null) return h('section', { class: 'panel next-game' }, h('h2', null, 'Next game'), h('div', { class: 'headline small' }, 'No game left'));
+  return h('section', { class: 'panel next-game' },
+    h('h2', null, `Last game · ${monthDay(v.last.date)}`),
+    h('a', { class: 'headline', href: boxHref(v.last.id) }, finalText(v.last)),
+    h('div', { class: 'records' }, h('span', { class: 'k' }, 'Final'), h('span', null, suffix(v.last).trim() || 'Regulation')));
+}
+
+function lastGame(v: HomeView): HTMLElement | null {
+  // The headline already is the last game when no game is left.
+  if (v.last === null || v.matchup === null) return null;
+  const g = v.last;
+  const r = resultFor(g, v.summary.userClub);
+  return h('section', { class: 'panel last-game' },
+    h('h2', null, `Last game · ${monthDay(g.date)}`),
+    h('a', { class: `lastline${r === 'W' ? '' : ' lost'}`, href: boxHref(g.id) }, finalText(g), suffix(g)));
+}
+
+function news(v: HomeView): HTMLElement {
+  return h('section', { class: 'panel' }, h('h2', null, 'News'),
+    v.news.length === 0 ? h('p', { class: 'empty' }, 'Nothing yet') : h('ul', { class: 'news' }, ...v.news.map((n) => h('li', { class: `news-${n.kind}` },
+      h('span', { class: 'when' }, monthDay(n.date)),
+      h('span', { class: 'news-text' }, ...newsText(n)),
+      h('span', { class: 'kind' }, KIND[n.kind] ?? n.kind)))));
+}
+
+function division(v: HomeView, me: string): HTMLElement {
+  return h('section', { class: 'panel' }, h('h2', null, v.divisionName),
+    h('div', { class: 'rows' }, ...v.division.map((r) => h('a', { class: `r r-div${r.club === me ? ' mine' : ''}`, href: clubHref(r.club), title: clubName(r.club) },
+      h('span', { class: 'nm' }, shortName(r.club)), h('span', { class: 'm' }, record(r.w, r.l, r.otl)), h('span', { class: 'b' }, r.pts)))),
+    h('p', { class: 'more' }, h('a', { href: '#/standings' }, 'Standings')));
+}
+
+function scoring(v: HomeView, me: string): HTMLElement {
+  return h('section', { class: 'panel' }, h('h2', null, `${shortName(me, true)} scoring`),
+    v.topScorers.length === 0 ? h('p', { class: 'empty' }, 'No games yet') : h('div', { class: 'rows' }, ...v.topScorers.slice(0, 5).map((p) => h('div', { class: 'r r-pl' },
+      h('span', { class: 'nm' }, playerLink(p.id, initialName(p.name))), h('span', { class: 'm' }, `${p.g} G ${p.a} A`), h('span', { class: 'b' }, p.p)))));
+}
+
+function leaders(v: HomeView, me: string): HTMLElement {
+  const board = (title: string, list: Leader[]) => h('div', { class: 'board' },
+    h('h2', null, title),
+    list.length === 0 ? h('p', { class: 'empty' }, '—')
+      : h('div', { class: 'rows' }, ...list.map((l) => h('div', { class: `r r-lead${l.club === me ? ' mine' : ''}` },
+        h('span', { class: 'nm' }, playerLink(l.id, initialName(l.name))), h('a', { class: 'm', href: clubHref(l.club) }, l.club), h('span', { class: 'b' }, l.value)))));
+  return h('section', { class: 'panel leaders' }, board('League scoring', v.leaders.points), board('Goals', v.leaders.goals), board('Assists', v.leaders.assists), board('Save %', v.leaders.savePct));
+}
+
+function ticker(v: HomeView, me: string): HTMLElement | null {
+  const n = v.lastNight;
+  if (n === null) return null;
+  return h('div', { class: 'ticker', role: 'region', 'aria-label': 'Last night\'s scores', tabindex: 0 },
+    h('span', { class: 'tk-label' }, `Final · ${monthDay(n.date)}`),
+    ...n.games.filter((g) => g.score !== undefined).map((g) => {
+      const s = g.score!;
+      const homeWon = s.home > s.away;
+      const [w, l] = homeWon ? [[g.home, s.home], [g.away, s.away]] as const : [[g.away, s.away], [g.home, s.home]] as const;
+      return h('a', { class: `tk-game${g.home === me || g.away === me ? ' mine' : ''}`, href: boxHref(g.id) },
+        `${w[0]} ${w[1]} `, h('span', { class: 'l' }, `${l[0]} ${l[1]}${suffix(g)}`));
+    }),
+    h('a', { class: 'tk-all', href: `#/schedule/${n.date}` }, 'All scores'));
+}
+
 export async function homePage(app: App, root: HTMLElement): Promise<void> {
   const v: HomeView = await app.client.get({ kind: 'home' });
   const me = v.summary.userClub;
-
-  const last = section('Last game', v.last === null ? h('p', { class: 'muted' }, 'No game played yet.') : scoreboard(v.last, me));
-  const next = section(`Next seven days`,
-    h('p', { class: 'muted small' }, `${dateShort(v.from)} to ${dateShort(v.to)}`),
-    v.next.length === 0
-      ? h('p', { class: 'muted' }, v.summary.phase === 'done' ? 'The season is over.' : 'No games in the next seven days.')
-      : h('ul', { class: 'list' }, ...v.next.map((g) => h('li', null, h('span', { class: 'when' }, dateShort(g.date)), opponent(g, me), g.label ? h('span', { class: 'muted small' }, g.label) : null))));
-  const form = section('Recent',
-    v.recent.length === 0 ? h('p', { class: 'muted' }, 'No games yet.')
-      : h('ul', { class: 'list' }, ...v.recent.map((g) => h('li', null, h('span', { class: 'when' }, dateShort(g.date)), opponent(g, me, true), h('a', { href: boxHref(g.id), class: 'res-link' }, resultCell(g, me))))));
-
-  const night = v.lastNight === null ? null : section(`Last night · ${dateShort(v.lastNight.date)}`,
-    h('ul', { class: 'night' }, ...v.lastNight.games.map((g) => h('li', { class: g.home === me || g.away === me ? 'mine' : null },
-      h('a', { href: boxHref(g.id) },
-        chip(g.away), h('span', { class: 'num nscore' }, `${g.score?.away ?? ''}`), h('span', { class: 'at' }, '@'),
-        chip(g.home), h('span', { class: 'num nscore' }, `${g.score?.home ?? ''}`),
-        h('span', { class: 'muted small' }, g.decidedIn === 'overtime' ? 'OT' : g.decidedIn === 'shootout' ? 'SO' : ''))))),
-    h('p', { class: 'more' }, h('a', { href: `#/schedule/${v.lastNight.date}` }, 'All scores')));
-  const news = section('News', v.news.length === 0 ? h('p', { class: 'muted' }, 'Nothing yet: play a game.')
-    : h('ul', { class: 'news' }, ...v.news.map((n) => h('li', { class: `news-${n.kind}` },
-      h('span', { class: 'when' }, dateShort(n.date)),
-      n.club ? clubLink(n.club) : null,
-      h('span', { class: 'news-text' }, ...newsText(n))))));
-
-  const division = section(`${v.divisionName} Division`, sortableTable([
-    { key: 'rank', label: '#', value: (r) => r.divisionRank, ascFirst: true },
-    { key: 'club', label: 'Club', value: (r) => r.name, render: (r) => h('a', { href: clubHref(r.club), class: 'club clink' }, chip(r.club), h('span', { class: 'club-name' }, r.name)), align: 'left' },
-    { key: 'gp', label: 'GP', title: 'Games played', value: (r) => r.gp },
-    { key: 'w', label: 'W', title: 'Wins', value: (r) => r.w },
-    { key: 'l', label: 'L', title: 'Losses', value: (r) => r.l },
-    { key: 'otl', label: 'OT', title: 'Overtime and shootout losses', value: (r) => r.otl },
-    { key: 'pts', label: 'PTS', title: 'Points', value: (r) => r.pts },
-    { key: 'diff', label: 'DIFF', title: 'Goal difference', value: (r) => r.diff, render: (r) => signed(r.diff) },
-    { key: 'strk', label: 'STRK', title: 'Streak', value: (r) => r.streak, align: 'right', sortable: false },
-  ], v.division, { rowClass: (r) => (r.club === me ? 'mine' : ''), class: 'compact chip-only' }), h('p', { class: 'more' }, h('a', { href: '#/standings' }, 'Full standings')));
-
-  const board = (title: string, list: Leader[]) => h('div', { class: 'leader-board' },
-    h('h3', null, title),
-    list.length === 0 ? h('p', { class: 'muted small' }, '—')
-      : h('ol', null, ...list.map((l) => h('li', { class: l.club === me ? 'mine' : null }, clubLink(l.club), h('span', { class: 'lname' }, playerLink(l.id, l.name)), h('span', { class: 'num lval' }, l.value)))));
-  const leaders = section('League leaders', h('div', { class: 'leaders' },
-    board('Points', v.leaders.points), board('Goals', v.leaders.goals), board('Assists', v.leaders.assists), board('Save %', v.leaders.savePct)));
-
-  const top = section(`${clubName(me)} scoring`, sortableTable([
-    { key: 'name', label: 'Player', value: (r) => r.name, align: 'left', render: (r) => playerLink(r.id, r.name) },
-    { key: 'pos', label: 'Pos', value: (r) => r.position, align: 'left' },
-    { key: 'gp', label: 'GP', value: (r) => r.gp },
-    { key: 'g', label: 'G', value: (r) => r.g },
-    { key: 'a', label: 'A', value: (r) => r.a },
-    { key: 'p', label: 'P', value: (r) => r.p },
-    { key: 'pm', label: '+/−', value: (r) => r.plusMinus, render: (r) => signed(r.plusMinus) },
-  ], v.topScorers, { empty: 'No games yet.', class: 'compact tight' }));
-
-  root.append(h('h1', { class: 'sr-only' }, 'Home'), h('div', { class: 'home-grid' },
-    h('div', { class: 'col' }, last, next, form, news),
-    h('div', { class: 'col' }, division, night ?? '', leaders, top)));
+  root.append(h('h1', { class: 'sr-only' }, 'Home'),
+    weekStrip(v, me),
+    h('div', { class: 'home-grid' },
+      h('div', { class: 'col' }, headline(v), lastGame(v), news(v)),
+      h('div', { class: 'col' }, division(v, me)),
+      h('div', { class: 'col' }, scoring(v, me), leaders(v, me))),
+    ticker(v, me) ?? '');
 }

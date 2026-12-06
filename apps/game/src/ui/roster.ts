@@ -6,7 +6,7 @@ import { dateShort, decimal, pct3, record, signed, toi } from '../format';
 import type { RosterRow, RosterView } from '../protocol';
 import { autosave } from '../store';
 import type { App } from './app';
-import { chip, clubName, h, playerLink, section, teamTabs } from './dom';
+import { clubName, h, kv, playerLink, teamTabs } from './dom';
 import { boxHref, opponent, resultCell } from './games';
 import { sortableTable, type Column } from './table';
 
@@ -64,7 +64,9 @@ export async function rosterPage(app: App, root: HTMLElement, args: string[], ro
   ];
   // The scratch control comes first, so it is in reach at phone width without scrolling the table.
   const act: Column<RosterRow>[] = editable ? [{ key: 'act', label: 'Dress', title: 'Scratch or dress', value: (r) => (r.status === 'scratched' ? 1 : 0), align: 'left', render: (r: RosterRow) => toggle(r) }] : [];
-  const skaters = v.rows.filter((r) => r.position !== 'G'), goalies = v.rows.filter((r) => r.position === 'G');
+  const isD = (r: RosterRow) => r.position === 'LD' || r.position === 'RD';
+  const skaters = [...v.rows.filter((r) => r.position !== 'G' && !isD(r)), ...v.rows.filter(isD)], goalies = v.rows.filter((r) => r.position === 'G');
+  const rowClass = (r: RosterRow) => (r.status === 'scratched' ? 'out' : r.status === 'reserve' ? 'reserve' : '');
   // Where he plays and the scratch button come early, so they show without scrolling at phone width.
   const skaterTable = sortableTable<RosterRow>([
     ...act, num, name, pos, ovr, ...status, age,
@@ -78,7 +80,7 @@ export async function rosterPage(app: App, root: HTMLElement, args: string[], ro
     { key: 'pim', label: 'PIM', title: 'Penalty minutes', value: (r) => r.pim },
     { key: 's', label: 'S', title: 'Shots on goal', value: (r) => r.shots },
     { key: 'toi', label: 'TOI/GP', title: 'Ice time a game', value: (r) => r.toiPerGame, render: (r) => (r.gp > 0 ? toi(r.toiPerGame) : '') },
-  ], skaters, { class: 'compact roster', rowClass: (r) => (r.status === 'scratched' ? 'out' : r.status === 'reserve' ? 'reserve' : '') });
+  ], skaters, { class: 'compact roster', rowClass, group: (r) => (isD(r) ? 'DEFENCE' : 'FORWARDS'), groupLabel: (k, n) => `${k} · ${n}` });
   const goalieTable = sortableTable<RosterRow>([
     ...act, num, name, ovr, ...status, age,
     { key: 'gp', label: 'GP', title: 'Games played', value: (r) => r.gp, class: 'sep' },
@@ -88,29 +90,31 @@ export async function rosterPage(app: App, root: HTMLElement, args: string[], ro
     { key: 'svp', label: 'SV%', title: 'Save percentage', value: (r) => r.savePct, render: (r) => (r.gp > 0 ? pct3(r.savePct) : '') },
     { key: 'gaa', label: 'GAA', title: 'Goals against a game', value: (r) => r.gaa, render: (r) => (r.gp > 0 ? decimal(r.gaa, 2) : ''), ascFirst: true },
     { key: 'so', label: 'SO', title: 'Shutouts', value: (r) => r.shutouts },
-  ], goalies, { class: 'compact roster', rowClass: (r) => (r.status === 'scratched' ? 'out' : r.status === 'reserve' ? 'reserve' : '') });
+  ], goalies, { class: 'compact roster', rowClass, group: () => 'GOALIES', groupLabel: (k, n) => `${k} · ${n}` });
 
   const head = h('div', { class: 'page-head' },
-    h('h1', { class: 'club-title' }, chip(v.club), ` ${clubName(v.club)}`),
-    editable ? teamTabs('roster') : v.mine ? h('a', { href: '#/roster', class: 'btn' }, 'Your roster and lines') : null);
-  const recLine = h('p', { class: 'rec-line' },
-    h('b', { class: 'num' }, `${record(rec.w, rec.l, rec.otl)}, ${rec.pts} pts`),
-    rec.gp > 0 ? ` · ${ord(rec.divisionRank)} in the ${rec.division}, ${ord(rec.conferenceRank)} in the ${rec.conference} · GF ${rec.gf}, GA ${rec.ga}` : ' · no games yet',
-    rec.streak ? ` · streak ${rec.streak}` : '');
-  const intro = editable ? h('p', { class: 'muted small' }, v.lineup === 'coach' ? 'Coach picks the line-up · ' : 'Your lines · ', h('a', { href: '#/lines' }, 'Set the lines')) : null;
+    h('h1', null, editable ? 'Team' : clubName(v.club)),
+    editable ? teamTabs('roster') : v.mine ? h('a', { href: '#/roster', class: 'btn' }, 'Your team') : null);
   const short = shortBench(v.dressed);
-  const dressedLine = h('p', { class: short === null ? 'dressed muted small' : 'dressed alert small' }, short !== null ? h('b', null, `${short}. `) : null,
-    `Dressed for the next game: ${count(v.dressed.skaters, 'skater')} and ${count(v.dressed.goalies, 'goalie')}.`);
-  const notes = v.notes.length === 0 ? null : h('div', { class: 'note' }, h('b', null, 'For the next game the coach changed: '), h('ul', { class: 'plain' }, ...v.notes.map((n) => h('li', null, n))));
-  const games = h('div', { class: 'box-grid' },
-    section('Recent', v.recent.length === 0 ? h('p', { class: 'muted' }, 'No games yet.')
-      : h('ul', { class: 'list' }, ...v.recent.map((g) => h('li', null, h('span', { class: 'when' }, dateShort(g.date)), opponent(g, v.club, true), h('a', { href: boxHref(g.id), class: 'res-link' }, resultCell(g, v.club)))))),
-    section('Next', v.next.length === 0 ? h('p', { class: 'muted' }, 'No games left.')
-      : h('ul', { class: 'list' }, ...v.next.map((g) => h('li', null, h('span', { class: 'when' }, dateShort(g.date)), opponent(g, v.club), g.label ? h('span', { class: 'muted small' }, g.label) : null)))));
-  root.append(head, recLine, intro ?? '', dressedLine, notes ?? '',
-    section('Skaters', skaterTable), section('Goalies', goalieTable),
-    route === 'club' ? games : '',
-    route === 'club' ? h('p', { class: 'more' }, h('a', { href: '#/standings' }, 'Standings'), ' · ', h('a', { href: `#/stats` }, 'League stats')) : '');
+  const lineup = v.mine ? kv('Line-up', editable ? h('a', { href: '#/lines' }, v.lineup === 'coach' ? 'Coach picks' : 'Your lines') : v.lineup === 'coach' ? 'Coach picks' : 'Your lines') : null;
+  const notes = v.notes.length === 0 ? null : h('section', { class: 'panel' }, h('h2', null, 'Coach changed'), h('ul', { class: 'plain' }, ...v.notes.map((n) => h('li', null, n))));
+  const side = h('aside', { class: 'side' },
+    h('section', { class: 'panel' }, h('h2', null, 'Record'),
+      kv('Record', `${record(rec.w, rec.l, rec.otl)}, ${rec.pts} pts`),
+      rec.gp > 0 ? kv(rec.division, ord(rec.divisionRank)) : null,
+      rec.gp > 0 ? kv(`${rec.conference} Conference`, ord(rec.conferenceRank)) : null,
+      kv('Goals for and against', `${rec.gf}, ${rec.ga}`),
+      rec.streak ? kv('Streak', rec.streak) : null),
+    v.mine ? h('section', { class: 'panel' }, h('h2', null, 'Next game'),
+      lineup,
+      kv('Dressed', `${count(v.dressed.skaters, 'skater')}, ${count(v.dressed.goalies, 'goalie')}`),
+      short === null ? null : h('p', { class: 'alert small' }, h('b', null, short))) : null,
+    notes,
+    route === 'club' ? h('section', { class: 'panel' }, h('h2', null, 'Recent'), v.recent.length === 0 ? h('p', { class: 'empty' }, 'No games yet')
+      : h('ul', { class: 'list' }, ...v.recent.map((g) => h('li', null, h('span', { class: 'when' }, dateShort(g.date)), opponent(g, v.club, true), h('a', { href: boxHref(g.id), class: 'res-link' }, resultCell(g, v.club)))))) : null,
+    route === 'club' ? h('section', { class: 'panel' }, h('h2', null, 'Next'), v.next.length === 0 ? h('p', { class: 'empty' }, 'No games left')
+      : h('ul', { class: 'list' }, ...v.next.map((g) => h('li', null, h('span', { class: 'when' }, dateShort(g.date)), opponent(g, v.club), g.label ? h('span', { class: 'muted small' }, g.label) : null)))) : null);
+  root.append(head, h('div', { class: 'team-grid' }, h('div', { class: 'team-main' }, skaterTable, goalieTable), side));
 }
 
 export function clubPage(app: App, root: HTMLElement, args: string[]): Promise<void> {

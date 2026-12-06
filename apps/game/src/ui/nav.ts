@@ -1,18 +1,19 @@
 /**
- * The persistent top bar (club chip and record, the date, the sim buttons as the phase allows, a progress bar while a
- * sim runs) and the nav. Hash routes: #/home, #/standings[/division|wildcard|league], #/schedule[/YYYY-MM-DD|/club],
- * #/game/<id>, #/new, and the pages the next task fills (#/roster, #/stats, #/playoffs, #/saves).
+ * The persistent top bar (the club's name, record, place and the date; the menu; the sim buttons as the phase allows;
+ * a progress bar while a sim runs). Hash routes: #/home, #/standings[/division|wildcard|league],
+ * #/schedule[/YYYY-MM|/YYYY-MM-DD|/day|/club] (the Calendar), #/game/<id>, #/new, #/roster (the Team), #/lines,
+ * #/tactics, #/stats, #/playoffs, #/saves.
  */
 import type { SimStop } from '@hockey/league';
-import { dateLong, dateShort, record } from '../format';
+import { monthDay, record, splitClub } from '../format';
 import type { Summary } from '../protocol';
-import { chip, clubName, h } from './dom';
+import { clubName, clubTag, h, shortName } from './dom';
 
 export const NAV: { route: string; label: string }[] = [
   { route: 'home', label: 'Home' },
+  { route: 'schedule', label: 'Calendar' },
+  { route: 'roster', label: 'Team' },
   { route: 'standings', label: 'Standings' },
-  { route: 'schedule', label: 'Schedule' },
-  { route: 'roster', label: 'Roster' },
   { route: 'stats', label: 'Stats' },
   { route: 'playoffs', label: 'Playoffs' },
   { route: 'saves', label: 'Saves' },
@@ -20,25 +21,27 @@ export const NAV: { route: string; label: string }[] = [
 
 const ord = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
 
-function phaseText(s: Summary): string {
-  if (s.phase === 'done') return s.champion !== null ? `${clubName(s.champion)} win the championship` : '';
-  if (s.phase === 'playoffs') return `Playoffs, round ${s.round} of ${s.rounds}${s.userAlive ? '' : ` (${s.userClub} out)`}`;
-  return `${s.season} regular season`;
+/** The grey line after the record: the place in the division, or the playoff round, or the end of the season; then the date. */
+function whereText(s: Summary): string {
+  if (s.phase === 'done') return s.champion !== null ? `Season over · ${splitClub(clubName(s.champion)).nick} win` : 'Season over';
+  const date = monthDay(s.date);
+  if (s.phase === 'playoffs') return `Playoffs, round ${s.round} of ${s.rounds}${s.userAlive ? '' : ' · out'} · ${date}`;
+  const division = clubTag(s.userClub)?.division ?? '';
+  return `${s.record.gp > 0 ? `${ord(s.divisionRank)} ${division} · ` : ''}${date}`;
 }
 
 export type TopBar = { el: HTMLElement; update(s: Summary | null, route: string): void; progress(done: number, total: number | null): void; setBusy(b: boolean): void };
 
 export function topBar(onSim: (stop: SimStop) => void): TopBar {
   const club = h('a', { class: 'brand', href: '#/home' });
-  const date = h('div', { class: 'bar-date' });
+  const date = h('span', { class: 'bar-date' });
   const sims = h('div', { class: 'sim', role: 'group', 'aria-label': 'Simulate' });
   const fill = h('div', { class: 'fill' });
   const bar = h('div', { class: 'progress', role: 'progressbar', 'aria-label': 'Simulating', 'aria-valuemin': 0, 'aria-valuemax': 100, hidden: true }, fill);
   const nav = h('nav', { class: 'nav', 'aria-label': 'Pages' });
   const el = h('header', { class: 'topbar' },
-    h('div', { class: 'bar' }, club, date, sims),
+    h('div', { class: 'bar' }, h('div', { class: 'id' }, club, date), nav, sims),
     bar,
-    nav,
   );
   let buttons: HTMLButtonElement[] = [];
   return {
@@ -49,14 +52,12 @@ export function topBar(onSim: (stop: SimStop) => void): TopBar {
       sims.replaceChildren();
       buttons = [];
       if (s === null) {
-        club.append(h('span', { class: 'brand-title' }, 'Hockey GM'));
-        date.append(h('span', { class: 'muted' }, 'No game yet'));
+        club.append(h('span', { class: 'brand-name' }, 'Hockey GM'));
+        date.append('No game yet');
       } else {
-        const rank = s.phase === 'regular' && s.record.gp > 0 ? ` · ${ord(s.divisionRank)} in division` : '';
-        club.append(chip(s.userClub), h('span', { class: 'brand-text' },
-          h('span', { class: 'brand-name' }, clubName(s.userClub)),
-          h('span', { class: 'brand-rec' }, `${record(s.record.w, s.record.l, s.record.otl)}, ${s.record.pts} pts${rank}`)));
-        date.append(s.phase === 'done' ? h('span', { class: 'bar-day' }, 'Season over') : h('span', { class: 'bar-day' }, h('span', { class: 'long' }, dateLong(s.date)), h('span', { class: 'short' }, dateShort(s.date))), h('span', { class: 'bar-phase' }, phaseText(s)));
+        club.append(h('span', { class: 'brand-name', title: clubName(s.userClub) }, shortName(s.userClub, true)),
+          h('span', { class: 'brand-rec' }, `${record(s.record.w, s.record.l, s.record.otl)}, ${s.record.pts} pts`));
+        date.append(whereText(s));
         for (const b of s.stops) {
           const btn = h('button', { type: 'button', class: b.stop === 'nextUserGame' ? 'primary' : '', 'data-stop': b.stop, onclick: () => onSim(b.stop) }, b.label);
           buttons.push(btn);

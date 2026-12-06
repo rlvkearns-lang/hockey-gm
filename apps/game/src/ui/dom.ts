@@ -1,5 +1,5 @@
 /** A small DOM helper: h(tag, attrs, ...children). No framework. */
-import { inkOn } from '../format';
+import { inkOn, splitClub } from '../format';
 import type { ClubTag } from '../protocol';
 
 export type Child = Node | string | number | null | undefined | false;
@@ -40,6 +40,17 @@ export function setClubTags(list: ClubTag[]): void {
 export const clubTag = (id: string): ClubTag | undefined => tags.get(id);
 export const clubName = (id: string): string => tags.get(id)?.name ?? id;
 
+/**
+ * The club as a headline or a table row names it: its city ("Edmonton"), or its nickname ("Oilers") with `nick`; the
+ * two New York clubs, which share a city, always go by nickname ("NY Rangers" as a city form).
+ */
+export function shortName(id: string, nick = false): string {
+  const name = clubName(id);
+  const { city, nick: n } = splitClub(name);
+  if (nick) return n;
+  return city === 'New York' ? `NY ${n}` : city;
+}
+
 /** The three-letter code in the club's colour (ink chosen for contrast). */
 export function chip(id: string): HTMLElement {
   const c = tags.get(id);
@@ -64,6 +75,11 @@ export function section(title: string, ...children: (Child | Child[])[]): HTMLEl
   return h('section', { class: 'panel' }, h('h2', null, title), ...children);
 }
 
+/** A key and value row ("Record", "8-9-2"): the side panels' list. */
+export function kv(key: Child, value: Child, cls?: string): HTMLElement {
+  return h('div', { class: `kv${cls ? ` ${cls}` : ''}` }, h('span', null, key), h('b', null, value));
+}
+
 export const playerHref = (id: string) => `#/player/${encodeURIComponent(id)}`;
 export const clubHref = (id: string) => `#/club/${encodeURIComponent(id)}`;
 
@@ -78,8 +94,8 @@ export function clubLink(id: string, withName = false): HTMLElement {
   return h('a', { href: clubHref(id), class: 'club clink', title: clubName(id) }, chip(id), withName ? h('span', { class: 'club-name' }, clubName(id)) : null);
 }
 
-/** The Roster / Lines / Tactics tabs for the user club's pages. */
+/** The Team / Lines / Tactics tabs for the user club's pages. */
 export function teamTabs(current: 'roster' | 'lines' | 'tactics'): HTMLElement {
   const tab = (r: string, label: string) => h('a', { href: `#/${r}`, 'aria-current': r === current ? 'page' : null }, label);
-  return h('nav', { class: 'tabs', 'aria-label': 'Club pages' }, tab('roster', 'Roster'), tab('lines', 'Lines'), tab('tactics', 'Tactics'));
+  return h('nav', { class: 'tabs', 'aria-label': 'Club pages' }, tab('roster', 'Team'), tab('lines', 'Lines'), tab('tactics', 'Tactics'));
 }

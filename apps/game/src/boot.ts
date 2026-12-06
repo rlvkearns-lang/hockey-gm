@@ -40,7 +40,7 @@ const ROUTES: Record<string, Page> = {
 /** The nav item a route sits under. */
 const NAV_OF: Record<string, string> = { lines: 'roster', tactics: 'roster', game: 'schedule' };
 const TITLES: Record<string, string> = {
-  home: 'Home', standings: 'Standings', schedule: 'Schedule', game: 'Box score', roster: 'Roster', club: 'Club', lines: 'Lines', tactics: 'Tactics',
+  home: 'Home', standings: 'Standings', schedule: 'Calendar', game: 'Box score', roster: 'Team', club: 'Club', lines: 'Lines', tactics: 'Tactics',
   player: 'Player', stats: 'Stats', playoffs: 'Playoffs', saves: 'Saves', new: 'New game',
 };
 const NEEDS_NO_GAME = new Set(['new', 'saves']);
