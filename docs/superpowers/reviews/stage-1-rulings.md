@@ -16,7 +16,11 @@ is redone.
 - **Tactics page** (TF.1, TF.3, TF.4): only choices that are built and are a real trade are shown. Today that is
   Forecheck. Pressure and point shots come back when a tactic's effect depends on your players.
 - **Play next game** (T15.0): plays only your game, then opens its box score.
-- **Lines page** (T16.0): click to switch and drag and drop, both.
+- **Lines page** (T16.0, T17.0, T17.2, T17.3): click to switch and drag and drop, both. In a group the coach decides,
+  moving a player locks him there and the coach fills the rest; a lock mark on each player does the same. The type
+  under a name reads like "Sniping Power Forward".
+- **Potential** (T17.1): not in the game yet; your rule (moves each summer, grey at 26 or 27) is in the next
+  stage's design. I chose 26 for early developers and 27 for the rest.
 - **Contracts** (T14.0): real contracts from CapWages, shown only. Its data files would sit in the repository; if the
   repository is public and you would rather not keep a copy of that site's data there, say so.
 - **Known to be off, left for the next stage**: club points are spread too wide (15.1 against the NHL's 13.0), and
@@ -60,3 +64,10 @@ is redone.
 - Ruling T15.0: Task 15 — `nextUserGame` plays full days up to his game day, then only his club's game; the day stays open and is finished by the next sim action; after it the page opens that game's box score — why: his words; the league must still be caught up to his game day; box score because he just played it — cost if wrong: he may have meant something narrower (e.g. only not skipping ahead); the box-score landing is one line to remove. Brief: task-15-brief.md. Order after the fix wave: Task 15, then Task 14 (contracts).
 - Ruling T16.0: Task 16 — Lines page: chips moved by click-to-switch AND drag (pointer events, works by touch), trays for spares, same ClubPatch and rules — why: his words; click is the base because it works on a phone, drag on top — cost if wrong: more page code than one of the two alone. Runs in the side worktree (season-page ff'd to 0075f64) in parallel with Task 15. Brief: task-16-brief.md.
 - Ruling TF.4 (residual, no second wave): Forecheck Passive stays offered — it trades fewer penalties (fewer times shorthanded) for more shots against, a real trade, unlike pressure/pointShots which only cost — cost if wrong: one flag to hide it, and Tactics would then be empty until tactics depend on the roster.
+- Ruling T15.1: the score ticker stays finals-only on an open day (amends my brief's item 6) — a ticker of finals is what the look calls for; unplayed games are on the day view — cost if wrong: one filter to change.
+- Ruling T17.0: Task 17 — per-slot locks (ClubState.locks; the coach fills around them; in a coach-decided group, placing a player locks him; an impossible lock is skipped with a named news line; no locks = today's plan exactly) — why: his words — cost if wrong: he may have wanted locks only as an explicit toggle, not on every move; that is one rule on the page. Brief: task-17-brief.md. Dispatch by resuming the Task 16 builder once Task 16 is reviewed.
+- Ruling T17.1: type goes on the Lines chips now (Task 17 builder told); potential is Stage 2 — design and notes updated (lock at 26 early developer / 27 others; tier moves at most one step a summer; new bar 35–65% end on a different tier than shown at 20) — game shows only what is built — if wrong, the lock age and the bar are one-line changes in the design.
+- Ruling T14.1: contracts stay in the save (0.2 MB of 4.13) — they will change at rollover in Stage 2 — if wrong, Stage 2's save-size bound catches it.
+- Ruling T14.2: clause folds to NMC / M-NMC / NTC / M-NTC, strongest wins — matches the brief — if wrong, the raw string is still in the fetched files.
+- Ruling T17.2 (mine, from the screenshots): chip type label uses an adjective for the secondary ("Sniping Power Forward", owner's example in notes-engine-play.md) — the plain join reads badly — if wrong, one map.
+- Ruling T17.3: special-teams trays list only dressed skaters in no unit of the group; men in units move by swapping slot chips (reverses the "either way" in I-2: the full list makes the page three screens taller) — if wrong, restore the tagged list.
