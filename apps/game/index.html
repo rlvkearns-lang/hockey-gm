@@ -369,12 +369,13 @@ table.data tr.out a.plink { color: var(--muted); text-decoration: line-through; 
 body.chip-dragging { cursor: grabbing; user-select: none; -webkit-user-select: none; }
 body.chip-dragging .chip { cursor: grabbing; }
 .chip.scratched { border-style: dotted; color: var(--muted); }
+.slots-powerPlay .slot .chip, .slots-penaltyKill .slot .chip, .slots-overtime .slot .chip { width: auto; flex: 1 1 0; }
 .slot.off .chip { border-color: var(--accent); }
 .tray { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 10px; }
 .tray .chip { width: auto; flex: 0 1 auto; max-width: 100%; }
-.goalies { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 10px; }
-.goalies .chip { width: auto; flex: 1 1 8em; flex-wrap: wrap; }
-.chip.rotate .chip-meta { flex-basis: 100%; white-space: normal; }
+.goalies { display: flex; flex-direction: column; gap: 6px; padding-top: 10px; }
+.chip.rotate { flex-wrap: wrap; }
+.chip.rotate .chip-meta { white-space: normal; text-align: right; }
 
 /* Tactics */
 .tactics-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 44px; align-items: start; }
@@ -499,6 +500,7 @@ h2.conf { margin: 26px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var
   .slots-forwards .unit, .slots-defence .unit { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .slots-forwards .slot, .slots-defence .slot { flex-direction: row; align-items: center; gap: 8px; }
   .slots-forwards .slot-pos, .slots-defence .slot-pos { width: 2.4em; flex: none; }
+  .slots-forwards .slot .chip, .slots-defence .slot .chip { width: auto; flex: 1 1 0; }
   .ratings { grid-template-columns: minmax(0, 1fr); }
   .pl-id h1 { font-size: 36px; }
   .big-ovr { font-size: 56px; margin: 10px 0; }
