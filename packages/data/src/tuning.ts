@@ -74,7 +74,7 @@ export const TUNING = {
    * `k`: minutes pulling his real attempts and assists a minute, and attempts pulling his goals per attempt, to the prior
    * for the targets (lighter than the ranks': a star's real production is the target).
    */
-  calibrate: { rounds: [100, 100, 150, 200, 250, 300], step: [1, 0.8, 0.6, 0.45, 0.35, 0.25], seed: 7_000_001, perPoint: 0.012, accuracy: { min: 25, max: 99 }, k: { attempts: 60, goalsPerAttempt: 150, assists: 200 } },
+  calibrate: { rounds: [100, 100, 150, 200, 250, 300], step: [1, 0.8, 0.6, 0.45, 0.35, 0.25], seed: 7_000_001, perPoint: 0.012, accuracy: { min: 25, max: 99 }, k: { attempts: 30, goalsPerAttempt: 60, assists: 100 } },
   /**
    * The overall (overall.ts): a weighted mean of his ratings (position weights plus his styles' attribute bias at
    * `styleWeight` a bias point), stretched about `centre` by `stretch` (skaters) or `goalieStretch` (goalies), clamped 1..99.
