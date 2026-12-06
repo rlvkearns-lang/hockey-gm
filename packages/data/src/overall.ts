@@ -1,57 +1,98 @@
 /**
- * A player's overall, 1 to 99: a weighted mean of his ratings, stretched about TUNING.overall.centre so the overalls
- * spread about as the ratings do (a mean of many ratings is narrower than any one).
+ * A player's overall, 1 to 99: a weighted mean of his ratings, stretched about TUNING.overall.centre (`above` times the
+ * distance above it, `below` times the distance below, so the bottom is not pulled down as far as the top is pushed up).
  *
- * Skaters: the weights of his position group (forwards, defencemen; a centre adds faceoffs), plus his styles' attribute
- * bias (his primary's, and secondaryShare of his secondary's) at styleWeight a bias point where the bias is positive: a
- * Sniper's overall leans on his shooting, a Shutdown Defenceman's on his defending. Fighting and durability count for
- * nothing. Goalies: their save ratings, puck handling a little, with their own stretch.
+ * Skaters: the weights of his position group (forwards lean on playmaking, puck skill and finishing; defencemen on
+ * playmaking, sense and defending; a centre adds faceoffs), plus his styles' attribute bias at styleWeight a bias point
+ * where the bias is positive (a Grinder's overall leans on his compete, stamina and checking; a Shutdown man's on his
+ * defending). He is rated in his better role: his primary style leading, or his secondary; a defenceman whose styles
+ * include Offensive or Defensive Defenceman also roleShare of the way to that role's profile. Fighting and durability
+ * count for nothing. Goalies: their save ratings, puck handling a little, with their own stretch (the best near 90).
  */
-import { STYLES, styleOf, type PlayerDef, type SkaterAttrs, type GoalieAttrs } from '@hockey/engine';
+import { STYLES, styleOf, type PlayerDef, type SkaterAttrs, type GoalieAttrs, type Style } from '@hockey/engine';
 import { TUNING } from './tuning';
 
 type SW = Partial<Record<keyof SkaterAttrs, number>>;
 const FORWARD: SW = {
-  wristAccuracy: 1.2, wristPower: 1, slapAccuracy: 0.2, slapPower: 0.2, passing: 1.4, vision: 1.3, iq: 2, poise: 0.8,
-  speed: 0.6, acceleration: 0.4, agility: 0.4, balance: 0.2, strength: 0.3, fortitude: 0.2, compete: 0.2, stamina: 0.2,
-  puckHandling: 1.5, handEye: 0.5, stickChecking: 0.2, bodyChecking: 0.1, shotBlocking: 0.1, faceoffs: 0.1, discipline: 0.1,
+  wristAccuracy: 1.2, wristPower: 0.6, slapAccuracy: 0.2, slapPower: 0.1, passing: 2.2, vision: 2.2, iq: 0.5, poise: 0.2,
+  speed: 0.6, acceleration: 0.3, agility: 0.3, balance: 0.2, strength: 0.3, fortitude: 0.2, compete: 0.2, stamina: 0.2,
+  puckHandling: 3.2, handEye: 0.2, stickChecking: 0.2, bodyChecking: 0.1, shotBlocking: 0.1, faceoffs: 0.1, discipline: 0.1,
   defensivePositioning: 0.3,
 };
 const DEFENCE: SW = {
-  wristAccuracy: 0.4, wristPower: 0.3, slapAccuracy: 0.6, slapPower: 0.6, passing: 1, vision: 0.8, iq: 1.2, poise: 0.8,
-  speed: 0.5, acceleration: 0.4, agility: 0.5, balance: 0.4, strength: 0.7, fortitude: 0.3, compete: 0.6, stamina: 0.5,
-  puckHandling: 0.7, handEye: 0.2, stickChecking: 0.9, bodyChecking: 0.5, shotBlocking: 0.8, discipline: 0.3,
-  defensivePositioning: 1.4,
+  wristAccuracy: 0.2, wristPower: 0.2, slapAccuracy: 0.3, slapPower: 0.3, passing: 2, vision: 2, iq: 2, poise: 1.2,
+  speed: 0.6, acceleration: 0.5, agility: 0.5, balance: 0.2, strength: 0.4, fortitude: 0.3, compete: 0.1, stamina: 0.6,
+  puckHandling: 2, handEye: 0.2, stickChecking: 0.4, bodyChecking: 0.15, shotBlocking: 0.3, discipline: 0.3,
+  defensivePositioning: 0.7,
 };
+/**
+ * A defenceman's role profiles: one whose styles include the role is also rated `roleShare` of the way from his general
+ * reading to its profile, and keeps the better (an elite puck-mover is elite though he blocks few shots; a shutdown man
+ * though he scores little).
+ */
+const D_ROLES: Partial<Record<Style, SW>> = {
+  'Offensive Defenceman': {
+    passing: 2, vision: 2, iq: 2, poise: 1.2, puckHandling: 2, speed: 0.8, acceleration: 0.6, agility: 0.6, stamina: 0.6,
+    fortitude: 0.3, wristAccuracy: 0.3, slapAccuracy: 0.3, slapPower: 0.3, wristPower: 0.2, defensivePositioning: 0.3,
+    stickChecking: 0.2, discipline: 0.2,
+  },
+  'Defensive Defenceman': {
+    defensivePositioning: 2, stickChecking: 1.2, shotBlocking: 1.2, bodyChecking: 0.8, strength: 0.8, compete: 0.8, iq: 1.2,
+    passing: 0.6, vision: 0.4, poise: 0.6, puckHandling: 0.4, speed: 0.4, acceleration: 0.3, agility: 0.3, balance: 0.4,
+    stamina: 0.6, discipline: 0.3, fortitude: 0.3,
+  },
+};
+
 const GOALIE: Record<keyof GoalieAttrs, number> = { reflexes: 1, positioning: 1, reboundControl: 0.5, glove: 0.5, blocker: 0.5, lateral: 0.6, puckHandling: 0.2, poise: 0.4 };
 
 const O = TUNING.overall;
 const clampOverall = (x: number): number => Math.max(1, Math.min(99, Math.round(x)));
 
-/** The weights for skater `def` (position group, centre's faceoffs, his styles' positive bias). */
-export function overallWeights(def: PlayerDef): SW {
+/**
+ * The weights for skater `def` as style `lead` with `other` (position group, centre's faceoffs, the positive bias of
+ * `lead` in full and of `other` at secondaryShare).
+ */
+export function overallWeights(def: PlayerDef, lead?: Style, other?: Style | null): SW {
   const isD = def.position === 'LD' || def.position === 'RD';
   const w: SW = { ...(isD ? DEFENCE : FORWARD) };
   if (def.position === 'C') w.faceoffs = 0.3;
   const style = styleOf(def);
-  if (style) {
-    const add = (bias: Partial<SkaterAttrs>, share: number) => {
-      for (const [k, b] of Object.entries(bias) as [keyof SkaterAttrs, number][]) if (b > 0 && w[k] !== undefined) w[k] = w[k]! + O.styleWeight * share * b;
-    };
-    add(STYLES[style.primary].attrBias, 1);
-    if (style.secondary) add(STYLES[style.secondary].attrBias, O.secondaryShare);
-  }
+  const primary = lead ?? style?.primary, secondary = lead ? other ?? null : style?.secondary ?? null;
+  const add = (bias: Partial<SkaterAttrs>, share: number) => {
+    for (const [k, b] of Object.entries(bias) as [keyof SkaterAttrs, number][]) if (b > 0 && w[k] !== undefined) w[k] = w[k]! + O.styleWeight * share * b;
+  };
+  if (primary) add(STYLES[primary].attrBias, 1);
+  if (secondary) add(STYLES[secondary].attrBias, O.secondaryShare);
   return w;
+}
+
+function weightedMean(def: PlayerDef, w: SW): number {
+  let s = 0, t = 0;
+  for (const [k, x] of Object.entries(w) as [keyof SkaterAttrs, number][]) { s += def.attrs[k] * x; t += x; }
+  return s / t;
 }
 
 export function overall(def: PlayerDef): number {
   if (def.position === 'G' && def.goalie) {
     let s = 0, t = 0;
     for (const [k, w] of Object.entries(GOALIE) as [keyof GoalieAttrs, number][]) { s += def.goalie[k] * w; t += w; }
-    return clampOverall(O.centre + O.goalieStretch * (s / t - O.centre));
+    return clampOverall(stretch(s / t, O.goalieStretch));
   }
-  const w = overallWeights(def);
-  let s = 0, t = 0;
-  for (const [k, x] of Object.entries(w) as [keyof SkaterAttrs, number][]) { s += def.attrs[k] * x; t += x; }
-  return clampOverall(O.centre + O.stretch * (s / t - O.centre));
+  // Rated in his better role: his primary style leading, or his secondary leading (an elite offensive defenceman read as
+  // two-way first is still rated as the offensive defenceman he also is).
+  const style = styleOf(def);
+  const isD = def.position === 'LD' || def.position === 'RD';
+  const general = weightedMean(def, overallWeights(def));
+  let best = general;
+  if (style?.secondary) best = Math.max(best, weightedMean(def, overallWeights(def, style.secondary, style.primary)));
+  for (const k of [style?.primary, style?.secondary]) {
+    const role = k ? D_ROLES[k] : undefined;
+    if (role) best = Math.max(best, general + O.roleShare * (weightedMean(def, role) - general));
+  }
+  return clampOverall(stretch(best, isD ? O.defenceStretch : O.stretch));
+}
+
+/** A weighted mean stretched about the centre: `above` times its distance above, `below` times its distance below. */
+function stretch(x: number, k: { above: number; below: number }): number {
+  return O.centre + (x >= O.centre ? k.above : k.below) * (x - O.centre);
 }

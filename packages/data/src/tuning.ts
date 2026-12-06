@@ -17,11 +17,13 @@ export const TUNING = {
    */
   k: {
     goals60: 900, assists60: 400, primary60: 500, points60: 300, attempts60: 150, shots60: 150,
-    ppPoints60: 150, tipGoals60: 1500, slapGoals60: 1500,
+    ppPoints60: 150, tipGoals60: 1500, tipShots60: 600, slapGoals60: 1500,
     shPct: 400, wristPct: 400, goalsPerAttempt: 500, slapPct: 80, onNet: 250,
     hits60: 120, blocks60: 150, takeaways60: 300, giveaways60: 300, drawn60: 500, minors60: 500, majors60: 800,
     faceoffPct: 250,
     toiPerGame: 4, ppPerGame: 8, shPerGame: 8,
+    /** Tracking: top skating and shot speed in games, bursts per 60 in minutes, shot speed in shots, hard shots in attempts. */
+    speedMax: 15, bursts22: 600, bursts20: 400, topShot: 15, avgShot: 100, hardShots: 150,
   },
   /**
    * Who sets the scale of a rank: a roster player of the group with at least this many weighted games (this season's
@@ -36,6 +38,8 @@ export const TUNING = {
    */
   build: {
     base: 68,
+    /** Speed and acceleration of a man the tracking service has no number for (below the tracked regulars' 68). */
+    untracked: 62,
     speed: { height: -1.5, weight: -1.5 },
     acceleration: { height: -1.5, weight: -2 },
     agility: { height: -2.5, weight: -1 },
@@ -46,8 +50,11 @@ export const TUNING = {
     styleShare: 0.5,
     noise: 5,
   },
-  /** Fighting (skater-ratings.ts fighting()): a man with a major from the curve at percentile from..1; a man with none at `none`. */
-  fighting: { from: 0.6, none: 40, noise: 6 },
+  /**
+   * Fighting (skater-ratings.ts fighting()): majors per 60 pulled towards none with `k` minutes, `none` with no major up
+   * to `top` at `full` majors per 60, seeded noise.
+   */
+  fighting: { k: 600, none: 25, top: 95, full: 0.6, noise: 3 },
   /** Durability: share of his clubs' games played in the seasons he was a regular (`regularToi` minutes a game, `minGames` games). */
   durability: { regularToi: { F: 12, D: 15 }, minGames: 20, noise: 5 },
   /**
@@ -55,12 +62,22 @@ export const TUNING = {
    * later pick (an undrafted or unknown pick reads as `unknownPick`), plus `perYear` a year of age over 19 up to `ageCap`
    * years (development), his styles' bias at `styleShare`, and noise. Clearly below the regulars (median 68).
    */
-  rookie: { top: 60, perLog: 5, unknownPick: 150, perYear: 0.6, ageCap: 26, styleShare: 0.5, noise: 5 },
+  rookie: { top: 56, perLog: 5, unknownPick: 150, perYear: 0.6, ageCap: 26, styleShare: 0.5, noise: 5 },
   /** Goalies: save percentage pulled to the league's with k shots; each rating that sv% sets gets seeded noise. */
   goalie: { k: 1500, noise: 2, puckHandlingNoise: 6, centre: 68, skaterAttrs: 20, skaterNoise: 5 },
+  /**
+   * The calibration through the sim (calibrate.ts): passes of `rounds` rounds each (every club a game a round), seeds
+   * from `seed`; pass i moves a habit by step[i] of the log of its gap (smaller steps later, so the sim's noise and the
+   * coach's line changes as ratings move average out) and accuracy by `step` of the log of the gap in
+   * goals per attempt over `perPoint` (about the sim's change in goals per attempt a point of accuracy: goal chance and
+   * misses), solved accuracy held to `accuracy` (a readable rating; a finisher beyond it keeps the rest of his gap).
+   * `k`: minutes pulling his real attempts and assists a minute, and attempts pulling his goals per attempt, to the prior
+   * for the targets (lighter than the ranks': a star's real production is the target).
+   */
+  calibrate: { rounds: [100, 100, 150, 200, 250, 300], step: [1, 0.8, 0.6, 0.45, 0.35, 0.25], seed: 7_000_001, perPoint: 0.012, accuracy: { min: 25, max: 99 }, k: { attempts: 60, goalsPerAttempt: 150, assists: 200 } },
   /**
    * The overall (overall.ts): a weighted mean of his ratings (position weights plus his styles' attribute bias at
    * `styleWeight` a bias point), stretched about `centre` by `stretch` (skaters) or `goalieStretch` (goalies), clamped 1..99.
    */
-  overall: { centre: 68, stretch: 1.4, goalieStretch: 2, styleWeight: 0.04, secondaryShare: 0.5 },
+  overall: { centre: 68, stretch: { above: 1.4, below: 0.9 }, defenceStretch: { above: 1.25, below: 0.9 }, goalieStretch: { above: 3.2, below: 1.5 }, styleWeight: 0.1, secondaryShare: 0.5, roleShare: 0.8 },
 } as const;
