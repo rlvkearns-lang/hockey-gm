@@ -11,7 +11,12 @@
  * - 100-point players a season (mean over the seasons, 82-game pace) within 5 to 15: the NHL had 8 in 2025-26 and 10
  *   on an 82-game pace among men with 40+ games (the sim's men miss no games);
  * - ice time a game: the top forward within 1.5 minutes of the NHL's (22.99), the 30th forward within 1.5 (20.18), the
- *   top defenceman within 2 (27.74), the 30th defenceman within 1.5 (23.09).
+ *   top defenceman within 2 (27.74), the 30th defenceman within 1.5 (23.09); the 90th forward within 1 (18.23), the
+ *   180th within 1.5 (15.89), the 60th and 120th defencemen within 1 (21.62, 18.75);
+ * - 50-goal players a season 1 to 4 (NHL 2), 40-goal players 10 to 22 (NHL 15; 19 on an 82-game pace);
+ * - the best and worst save % among goalies with 30+ games each within .010 of the NHL's (.921, .870);
+ * - each position's share of the goals (C, LW, RW, D) within 2.5 points of the NHL's.
+ * The NHL readings are the snapshot's 2025-26 season (data/nhl/2026-12-05; scripts/season-scorecard.ts readNhl).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { playSeasons, readNhl, scorecard, type Scorecard } from '../scripts/season-scorecard';
@@ -62,5 +67,30 @@ describe(`the real league over ${SEASONS} seasons`, () => {
     near('forward ice time a game, 30th (min)', 1.5);
     near('defenceman ice time a game, top (min)', 2);
     near('defenceman ice time a game, 30th (min)', 1.5);
+    near('forward ice time a game, 90th (min)', 1);
+    near('forward ice time a game, 180th (min)', 1.5);
+    near('defenceman ice time a game, 60th (min)', 1);
+    near('defenceman ice time a game, 120th (min)', 1);
+  });
+
+  it('has 1 to 4 fifty-goal and 10 to 22 forty-goal players a season', () => {
+    expect(shape('50-goal players').sim).toBeGreaterThanOrEqual(1);
+    expect(shape('50-goal players').sim).toBeLessThanOrEqual(4);
+    expect(shape('40-goal players').sim).toBeGreaterThanOrEqual(10);
+    expect(shape('40-goal players').sim).toBeLessThanOrEqual(22);
+  });
+
+  it("spans the NHL's range of starters' save % (best and worst with 30+ games within .010)", () => {
+    for (const key of ['best save % (30+ games)', 'worst save % (30+ games)']) {
+      const s = shape(key);
+      expect(Math.abs(s.sim - s.nhl), `${key}: sim ${s.sim.toFixed(3)}, NHL ${s.nhl.toFixed(3)}`).toBeLessThanOrEqual(0.01);
+    }
+  });
+
+  it("shares the goals by position as the NHL does (within 2.5 points)", () => {
+    for (const pos of ['C', 'LW', 'RW', 'D']) {
+      const s = shape(`share of goals: ${pos}`);
+      expect(Math.abs(s.sim - s.nhl), `${pos}: sim ${s.sim.toFixed(1)}, NHL ${s.nhl.toFixed(1)}`).toBeLessThanOrEqual(2.5);
+    }
   });
 });
