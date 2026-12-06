@@ -1,0 +1,150 @@
+/**
+ * The season's state and what the page reads from it. Everything here is plain JSON: a save is `JSON.stringify` of a
+ * LeagueState. `packages/league` imports only types from `@hockey/sim` (plus `coachUnits`, see coach.ts) and plays games
+ * through the `GameSimulator` it is handed.
+ */
+import type { SimResult, SimTeam } from '@hockey/sim';
+import type { PlayerDef } from '@hockey/engine';
+
+/**
+ * The league file (packages/data, `@hockey/data` LeagueFile), restated here so the season layer and the page do not pull
+ * in the data package's build code (it reads files with node:fs); test/types.test.ts checks the two stay the same.
+ */
+export type RealLine = { gp: number; goals: number; assists: number; shots: number; toi: number; shotsAgainst?: number; saves?: number };
+/** The league file's player: the engine's PlayerDef plus nhlId, age, overall and his real stats line (or null). */
+export type LeaguePlayer = PlayerDef & { nhlId: number; age: number; overall: number; real: RealLine | null };
+export type ClubFile = { id: string; name: string; conference: string; division: string; colour: string; players: LeaguePlayer[] };
+export type LeagueFile = { season: string; snapshot: string; clubs: ClubFile[]; schedule: { id: string; date: string; home: string; away: string }[] | null };
+
+export type ClubState = {
+  id: string; name: string; conference: string; division: string; colour: string;
+  players: LeaguePlayer[];
+  /** The owner's lines; null = the coach decides. */
+  lines: SimTeam['lines'] | null;
+  /** The owner's special-teams units; null = the coach decides. */
+  units: SimTeam['units'] | null;
+  tactics: SimTeam['tactics'] | null;
+  /** The owner's starting goalie; null = the coach rotates. */
+  goalie: string | null;
+  /** Players the owner sits (never dressed). */
+  scratches: string[];
+};
+
+/** One game on the calendar. `day` counts calendar days from the season's first day (day 0 = `LeagueState.start`). */
+export type GameSlot = { id: string; day: number; date: string; home: string; away: string; round?: number; series?: string };
+
+/**
+ * A played game. Kept in full for the user's club and for the last 7 days; older games are trimmed (`trimmed: true`) to
+ * the score, winner, how it was decided, the goals, the stars and the seed (TrimmedResult).
+ */
+export type TrimmedResult = Pick<SimResult, 'score' | 'winner' | 'decidedIn' | 'periods' | 'goals' | 'stars' | 'seed'>;
+export type GameRecord = { id: string; result: SimResult; trimmed?: undefined } | { id: string; result: TrimmedResult; trimmed: true };
+
+/** A club's regular-season record, kept as running sums. `last`: one letter a game, oldest first (W, L, O). */
+export type ClubRecord = {
+  gp: number; w: number; l: number; otl: number;
+  /** Regulation wins; regulation plus overtime wins (not shootout). */
+  rw: number; row: number;
+  gf: number; ga: number;
+  homeW: number; homeL: number; homeOtl: number; awayW: number; awayL: number; awayOtl: number;
+  last: string;
+};
+
+export type StandingRow = {
+  club: string; name: string; conference: string; division: string;
+  gp: number; w: number; l: number; otl: number; pts: number;
+  /** Points over points available (0 when no game played). */
+  pointsPct: number;
+  rw: number; row: number; gf: number; ga: number; diff: number;
+  home: string; away: string;
+  /** Last ten as W-L-OTL, and the current streak like "W3" ("" before the first game). */
+  last10: string; streak: string;
+  /** 1-based places, by the NHL order (points, then the tie-breakers in standings.ts). */
+  leagueRank: number; conferenceRank: number; divisionRank: number;
+  /** Where he would stand if the season ended now: a top-three division place, a wild card, or out (null). */
+  place: 'division' | 'wildcard' | 'top16' | null;
+  /** Wild-card order among the conference's non-division clubs (1-based; null for a division place). */
+  wildcardRank: number | null;
+};
+
+/** Raw running sums for one skater in one phase (regular season or playoffs). Seconds for ice time. */
+export type SkaterSums = {
+  club: string; gp: number; g: number; a: number; pm: number; pim: number;
+  ppg: number; ppa: number; shg: number; sha: number; gwg: number;
+  s: number; hits: number; blk: number; fow: number; fol: number; gv: number; tk: number;
+  toi: number; toiPp: number; toiSh: number;
+};
+export type GoalieSums = { club: string; gp: number; gs: number; w: number; l: number; otl: number; ga: number; sa: number; sv: number; so: number; toi: number };
+export type StatBook = { skaters: Record<string, SkaterSums>; goalies: Record<string, GoalieSums> };
+
+/** A skater's line as an NHL stats page shows it. `toiPerGame` in seconds. */
+export type SkaterTotal = {
+  id: string; name: string; number: number; position: string; club: string;
+  gp: number; g: number; a: number; p: number; plusMinus: number; pim: number;
+  ppg: number; ppp: number; shg: number; shp: number; gwg: number;
+  shots: number; shootingPct: number; hits: number; blocks: number;
+  faceoffsWon: number; faceoffsLost: number; faceoffPct: number;
+  giveaways: number; takeaways: number;
+  toi: number; toiPerGame: number;
+};
+
+/** A goalie's line as an NHL stats page shows it. `toi` in seconds; GAA per 60 minutes. */
+export type GoalieTotal = {
+  id: string; name: string; number: number; club: string;
+  gp: number; gs: number; w: number; l: number; otl: number;
+  ga: number; sa: number; saves: number; savePct: number; gaa: number; shutouts: number; toi: number;
+};
+
+/** One best-of-seven. `high` has home ice (games 1, 2, 5 and 7). */
+export type Series = {
+  id: string; round: number;
+  /** The conference for an NHL-format series in rounds 1 to 3; null in the final and in the top-sixteen format. */
+  conference: string | null;
+  high: string; low: string;
+  /** Seed labels like "A1", "WC2" or "3" (top-sixteen). */
+  highSeed: string; lowSeed: string;
+  winsHigh: number; winsLow: number;
+  /** Game ids in order. */
+  games: string[];
+  winner: string | null;
+};
+
+export type PlayoffState = {
+  format: 'nhl' | 'top16';
+  /** The round being played (1-based); `rounds` in all. */
+  round: number; rounds: number;
+  /** Series of every round so far; within a round in bracket order (the winners of 2k and 2k+1 meet next). */
+  series: Series[];
+  /** Regular-season order of the qualifiers (best first): home ice after the first round. */
+  order: string[];
+  champion: string | null;
+};
+
+export type NewsItem = {
+  day: number; date: string;
+  kind: 'result' | 'hatTrick' | 'shutout' | 'milestone' | 'lineup' | 'playoffs' | 'series' | 'champion';
+  text: string;
+  club?: string; player?: string; game?: string;
+};
+
+export type LeagueState = {
+  version: 1;
+  season: string;
+  seed: number;
+  userClub: string;
+  /** The next calendar day to play: every game on an earlier day has been played. */
+  day: number;
+  /** The date of day 0 (YYYY-MM-DD). */
+  start: string;
+  clubs: ClubState[];
+  schedule: GameSlot[];
+  results: Record<string, GameRecord>;
+  playoffs: PlayoffState | null;
+  phase: 'regular' | 'playoffs' | 'done';
+  /** Newest first, at most TUNING.newsCap items. */
+  news: NewsItem[];
+  /** Regular-season records, running sums. */
+  records: Record<string, ClubRecord>;
+  /** Player totals, running sums. */
+  stats: { regular: StatBook; playoffs: StatBook };
+};

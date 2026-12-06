@@ -1,0 +1,202 @@
+/**
+ * The coach: who dresses, the lines, the starter. Without the owner's lines it deploys as the ratings were calibrated
+ * (packages/data season.ts `simTeam`, reproduced here so the league does not depend on the data package's build code;
+ * test/coach.test.ts checks the two agree for every real club): the twelve forwards, six defencemen and two goalies with
+ * the best overall (real ice time, then the NHL id, break ties); forwards by overall in threes (the centre slot to a
+ * centre of the three, the wings on their side where they can), defencemen by overall in pairs (a right shot on the
+ * right). A club short in one group dresses the best of the other out of position rather than leaving a slot empty, and
+ * a club short of men plays fewer lines or pairs (the most men, then the fewest out of position, as the sim's
+ * buildLineup sizes them).
+ *
+ * The owner's lines are kept slot by slot where they name a man who can play; a slot naming a scratched, missing or
+ * already-used man (or a goalie) is filled by the coach with the best unused man of the slot's position, then of its
+ * group, then anyone, and noted. The owner's goalie starts every game he can play.
+ *
+ * The starter: the best goalie by overall; the backup (second best) on the second day of a back-to-back and one start in
+ * TUNING.backupEvery otherwise (drawn from the game's seed). Special-teams units: the owner's when set (the sim replaces a
+ * man who is not dressed); otherwise left to the sim's coach (`units` absent), which is exactly `coachUnits` (ruling S1).
+ */
+import { coachUnits, type SimTeam } from '@hockey/sim';
+import { TUNING } from './tuning';
+import type { ClubState, LeaguePlayer } from './types';
+import { mix32 } from './util';
+
+export type CoachContext = { backToBack: boolean; gameSeed: number };
+
+const isForward = (p: { position: string }) => p.position === 'C' || p.position === 'LW' || p.position === 'RW';
+const isDefence = (p: { position: string }) => p.position === 'LD' || p.position === 'RD';
+const isGoalie = (p: { position: string }) => p.position === 'G';
+const toi = (p: LeaguePlayer) => p.real?.toi ?? 0;
+const byOverall = (a: LeaguePlayer, b: LeaguePlayer) => b.overall - a.overall || toi(b) - toi(a) || a.nhlId - b.nhlId;
+
+/** Whether the coach's rotation gives the backup this start (besides back-to-backs). */
+export function startsBackup(ctx: CoachContext): boolean {
+  return ctx.backToBack || mix32(ctx.gameSeed ^ 0x2545f491) % TUNING.backupEvery === 0;
+}
+
+/** A forward trio as [LW, C, RW] (data season.ts `trio`). */
+function trio(three: LeaguePlayer[]): [string, string, string] {
+  const rest = [...three];
+  const ci = rest.findIndex((p) => p.position === 'C');
+  const centre = rest.splice(ci >= 0 ? ci : 0, 1)[0]!;
+  const li = Math.max(0, rest.findIndex((p) => p.position === 'LW') >= 0 ? rest.findIndex((p) => p.position === 'LW') : rest.findIndex((p) => p.position !== 'RW'));
+  const left = rest[li]!, right = rest[1 - li]!;
+  return [left.id, centre.id, right.id];
+}
+
+/** A pair as [LD, RD] (data season.ts `lines`). */
+function pair(a: LeaguePlayer, b: LeaguePlayer): [string, string] {
+  return a.position === 'RD' && b.position !== 'RD' ? [b.id, a.id] : [a.id, b.id];
+}
+
+/** How many lines and pairs `n` skaters (`f` forwards, `d` defencemen) fill: the most men, then the fewest out of position. */
+function shape(n: number, f: number, d: number): { lines: number; pairs: number } {
+  let best = { lines: 1, pairs: 1 }, bestUsed = -1, bestMisfit = Infinity;
+  for (let l = TUNING.lines; l >= 1; l--) {
+    for (let p = TUNING.pairs; p >= 1; p--) {
+      const used = l * 3 + p * 2;
+      if (used > n) continue;
+      const misfit = Math.max(0, l * 3 - f) + Math.max(0, p * 2 - d);
+      if (used > bestUsed || (used === bestUsed && misfit < bestMisfit)) { best = { lines: l, pairs: p }; bestUsed = used; bestMisfit = misfit; }
+    }
+  }
+  return best;
+}
+
+/** The coach's own lines from the available skaters. */
+function coachLines(skaters: LeaguePlayer[]): { forwards: [string, string, string][]; defence: [string, string][] } {
+  const F = skaters.filter(isForward).sort(byOverall), D = skaters.filter(isDefence).sort(byOverall);
+  const others = skaters.filter((p) => !isForward(p) && !isDefence(p)).sort(byOverall);
+  const size = shape(skaters.length, F.length, D.length);
+  const nf = size.lines * 3, nd = size.pairs * 2;
+  const fwd = F.slice(0, nf), def = D.slice(0, nd);
+  // Short in one group: the best of the rest (the other group's spares, then anyone) out of position.
+  const spare = [...F.slice(nf), ...D.slice(nd), ...others].sort(byOverall);
+  while (fwd.length < nf && spare.length > 0) fwd.push(spare.shift()!);
+  while (def.length < nd && spare.length > 0) def.push(spare.shift()!);
+  const f = [...fwd].sort((a, b) => (isForward(b) ? 1 : 0) - (isForward(a) ? 1 : 0) || byOverall(a, b));
+  const d = [...def].sort((a, b) => (isDefence(b) ? 1 : 0) - (isDefence(a) ? 1 : 0) || byOverall(a, b));
+  const forwards: [string, string, string][] = [];
+  for (let i = 0; i + 3 <= f.length; i += 3) forwards.push(trio(f.slice(i, i + 3)));
+  const defence: [string, string][] = [];
+  for (let i = 0; i + 2 <= d.length; i += 2) defence.push(pair(d[i]!, d[i + 1]!));
+  return { forwards, defence };
+}
+
+/** The owner's lines, slot by slot, with the coach filling what cannot stand. */
+function ownerLines(own: NonNullable<ClubState['lines']>, skaters: LeaguePlayer[], roster: Map<string, LeaguePlayer>, scratched: Set<string>, notes: string[]): { forwards: [string, string, string][]; defence: [string, string][] } | null {
+  const pool = new Map(skaters.map((p) => [p.id, p]));
+  const used = new Set<string>();
+  const size = shape(skaters.length, skaters.filter(isForward).length, skaters.filter(isDefence).length);
+  const keep = (id: string | undefined, what: string): LeaguePlayer | null => {
+    if (id === undefined) return null;
+    const p = roster.get(id);
+    const why = p === undefined ? 'is not on the roster' : scratched.has(id) ? 'is scratched' : isGoalie(p) ? 'is a goalie' : !pool.has(id) ? 'cannot play' : used.has(id) ? 'is already in the line-up' : null;
+    if (why !== null) { notes.push(`${what}: ${id} ${why}; the coach filled the slot`); return null; }
+    used.add(id);
+    return p!;
+  };
+  const FS = ['LW', 'C', 'RW'] as const, DS = ['LD', 'RD'] as const;
+  const fwd: (LeaguePlayer | null)[][] = [], def: (LeaguePlayer | null)[][] = [];
+  for (let i = 0; i < size.lines; i++) {
+    const given = own.forwards[i];
+    if (given === undefined) notes.push(`forward line ${i + 1}: none given; the coach built it`);
+    fwd.push(FS.map((pos, k) => keep(given?.[k], `forward line ${i + 1} ${pos}`)));
+  }
+  for (let i = 0; i < size.pairs; i++) {
+    const given = own.defence[i];
+    if (given === undefined) notes.push(`defence pair ${i + 1}: none given; the coach built it`);
+    def.push(DS.map((pos, k) => keep(given?.[k], `defence pair ${i + 1} ${pos}`)));
+  }
+  const sorted = [...skaters].sort(byOverall);
+  const fill = (units: (LeaguePlayer | null)[][], slots: readonly string[], ok: (p: LeaguePlayer, pos: string) => boolean) => {
+    for (const unit of units) for (let k = 0; k < unit.length; k++) {
+      if (unit[k] !== null) continue;
+      const pick = sorted.find((p) => !used.has(p.id) && ok(p, slots[k]!));
+      if (pick !== undefined) { used.add(pick.id); unit[k] = pick; }
+    }
+  };
+  fill(fwd, FS, (p, pos) => p.position === pos);
+  fill(def, DS, (p, pos) => p.position === pos);
+  fill(fwd, FS, isForward);
+  fill(def, DS, isDefence);
+  fill(fwd, FS, () => true);
+  fill(def, DS, () => true);
+  if ([...fwd, ...def].some((u) => u.some((p) => p === null))) return null;
+  return {
+    forwards: fwd.map((u) => u.map((p) => p!.id) as [string, string, string]),
+    defence: def.map((u) => u.map((p) => p!.id) as [string, string]),
+  };
+}
+
+/** The club's SimTeam for one game and what the coach changed from the owner's choices. */
+export function coachPlan(club: ClubState, ctx: CoachContext): { team: SimTeam; notes: string[] } {
+  const notes: string[] = [];
+  const roster = new Map(club.players.map((p) => [p.id, p]));
+  const scratched = new Set(club.scratches);
+  let avail = club.players.filter((p) => !scratched.has(p.id));
+  // Never fewer than five skaters: the coach dresses the best of the scratched (the owner is told).
+  const skaterCount = () => avail.filter((p) => !isGoalie(p)).length;
+  if (skaterCount() < 5) {
+    for (const p of club.players.filter((q) => scratched.has(q.id) && !isGoalie(q)).sort(byOverall)) {
+      if (skaterCount() >= 5) break;
+      scratched.delete(p.id);
+      avail = [...avail, p];
+      notes.push(`${p.id} is scratched but the club has fewer than five skaters; the coach dressed him`);
+    }
+  }
+
+  const skatersAll = avail.filter((p) => !isGoalie(p));
+  // Dress the best by overall within each group, up to the dressed numbers, then fill from the rest.
+  const D = TUNING.dress;
+  const F = skatersAll.filter(isForward).sort(byOverall), Dd = skatersAll.filter(isDefence).sort(byOverall);
+  let dressedSk: LeaguePlayer[] = [];
+  let lines: { forwards: [string, string, string][]; defence: [string, string][] } | null = null;
+  if (club.lines !== null) {
+    lines = ownerLines(club.lines, skatersAll, roster, scratched, notes);
+    if (lines === null) notes.push('the owner lines could not be filled; the coach built them');
+  }
+  if (lines === null) {
+    const fwd = F.slice(0, D.forwards), def = Dd.slice(0, D.defence);
+    // With no goalie a skater stands in net (the sim takes the weakest dressed): dress one more.
+    const want = D.forwards + D.defence + (avail.some(isGoalie) ? 0 : 1);
+    const rest = [...F.slice(D.forwards), ...Dd.slice(D.defence), ...skatersAll.filter((p) => !isForward(p) && !isDefence(p))].sort(byOverall);
+    dressedSk = [...fwd, ...def];
+    while (dressedSk.length < want && rest.length > 0) dressedSk.push(rest.shift()!);
+    lines = coachLines(dressedSk);
+  }
+  const onLines = new Set([...lines.forwards.flat(), ...lines.defence.flat(), ...dressedSk.map((p) => p.id)]);
+
+  const goalies = avail.filter(isGoalie).sort(byOverall);
+  let starter: LeaguePlayer | undefined;
+  if (club.goalie !== null) {
+    starter = goalies.find((g) => g.id === club.goalie);
+    if (starter === undefined) notes.push(`goalie: ${club.goalie} ${roster.has(club.goalie) ? (scratched.has(club.goalie) ? 'is scratched' : 'cannot play') : 'is not on the roster'}; the coach chose the starter`);
+  }
+  if (starter === undefined) starter = startsBackup(ctx) && goalies.length > 1 ? goalies[1] : goalies[0];
+  const dressedG = starter === undefined ? [] : [starter, ...goalies.filter((g) => g !== starter)].slice(0, D.goalies);
+  const on = new Set([...onLines, ...dressedG.map((g) => g.id)]);
+
+  const team: SimTeam = {
+    id: club.id.toLowerCase(), name: club.name, abbr: club.id, players: club.players,
+    lines: { forwards: lines.forwards, defence: lines.defence, goalie: starter?.id ?? '' },
+    tactics: club.tactics ?? { forecheck: TUNING.tactics.forecheck, shiftSeconds: { ...TUNING.tactics.shiftSeconds } },
+    scratches: club.players.filter((p) => !on.has(p.id)).map((p) => p.id),
+  };
+  if (starter === undefined) notes.push('goalie: no goalie can play; a skater stands in net');
+  if (club.units !== null && club.units !== undefined) {
+    team.units = club.units;
+    for (const [kind, units] of Object.entries(club.units)) for (const u of units) for (const id of u) if (!onLines.has(id)) notes.push(`${kind}: ${id} is not dressed; the sim's coach took his place`);
+  }
+  return { team, notes };
+}
+
+/** The club's SimTeam for one game: a legal line-up from whoever is available. */
+export function coachSetup(club: ClubState, ctx: CoachContext): SimTeam {
+  return coachPlan(club, ctx).team;
+}
+
+/** The special-teams units the club would play with (the owner's, fixed; or the coach's), for the page to show. */
+export function clubUnits(club: ClubState): NonNullable<SimTeam['units']> {
+  return coachUnits(coachSetup(club, { backToBack: false, gameSeed: 0 }));
+}

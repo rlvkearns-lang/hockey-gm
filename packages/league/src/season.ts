@@ -1,0 +1,300 @@
+/**
+ * Running the season. `simDay` copies the state once and plays the next day with games; `simUntil` copies once and
+ * plays day after day on its copy, so neither copies per game. Phase changes happen at the end of the day that causes
+ * them (the last regular-season day seeds the playoffs and schedules their first games; a round's last game schedules
+ * the next round; the final ends the season), so a state is always either finished or has its next games on the
+ * schedule. Invariant: every game on a day before `state.day` has been played, and none on a later day.
+ *
+ * Each game's seed comes from the league seed and the game id only (util.ts gameSeed), so results do not depend on the
+ * order of play or on how the season was chunked.
+ */
+import type { GameSimulator, SimResult } from '@hockey/sim';
+import { coachPlan } from './coach';
+import { advance, firstGames, roundOf, scoreSeries, seedPlayoffs } from './playoffs';
+import { generateSchedule, scheduleFromFile } from './schedule';
+import { emptyRecord, places } from './standings';
+import { addGame, emptyBook } from './stats';
+import { TUNING } from './tuning';
+import type { ClubState, GameRecord, GameSlot, LeagueFile, LeagueState, NewsItem, StatBook } from './types';
+import { addDays, dayNumber, gameSeed } from './util';
+
+export function newLeague(file: LeagueFile, userClub: string, seed: number): LeagueState {
+  const clubs: ClubState[] = file.clubs.map((c) => ({
+    id: c.id, name: c.name, conference: c.conference, division: c.division, colour: c.colour,
+    players: c.players, lines: null, units: null, tactics: null, goalie: null, scratches: [],
+  }));
+  if (!clubs.some((c) => c.id === userClub)) throw new Error(`no club ${userClub} in the league file`);
+  const ids = new Set(clubs.map((c) => c.id));
+  let start: string;
+  let schedule: GameSlot[];
+  if (file.schedule !== null && file.schedule.length > 0) {
+    start = file.schedule.reduce((m, g) => (g.date < m ? g.date : m), file.schedule[0]!.date);
+    const z = dayNumber(start);
+    schedule = scheduleFromFile(file.schedule, (d) => dayNumber(d) - z);
+  } else {
+    const year = /^\d{4}/.exec(file.season)?.[0];
+    start = year !== undefined ? `${year}-10-07` : TUNING.defaultStart;
+    schedule = generateSchedule(clubs, seed, 84, { start });
+  }
+  for (const s of schedule) if (!ids.has(s.home) || !ids.has(s.away)) throw new Error(`game ${s.id}: ${s.home} v ${s.away} names a club not in the league`);
+  const records: LeagueState['records'] = {};
+  for (const c of clubs) records[c.id] = emptyRecord();
+  return {
+    version: 1, season: file.season, seed, userClub, day: 0, start, clubs, schedule, results: {},
+    playoffs: null, phase: 'regular', news: [], records, stats: { regular: emptyBook(), playoffs: emptyBook() },
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The day index: games by day and the sorted game days, cached per schedule array (rebuilt when it grows).
+
+type DayIndex = { len: number; byDay: Map<number, GameSlot[]>; days: number[] };
+const indexCache = new WeakMap<GameSlot[], DayIndex>();
+
+function dayIndex(schedule: GameSlot[]): DayIndex {
+  const hit = indexCache.get(schedule);
+  if (hit !== undefined && hit.len === schedule.length) return hit;
+  const byDay = new Map<number, GameSlot[]>();
+  for (const s of schedule) { const l = byDay.get(s.day); if (l) l.push(s); else byDay.set(s.day, [s]); }
+  const idx = { len: schedule.length, byDay, days: [...byDay.keys()].sort((a, b) => a - b) };
+  indexCache.set(schedule, idx);
+  return idx;
+}
+
+/** The first game day at or after `day`, or null. */
+function firstDayFrom(idx: DayIndex, day: number): number | null {
+  let lo = 0, hi = idx.days.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (idx.days[mid]! < day) lo = mid + 1; else hi = mid; }
+  return lo < idx.days.length ? idx.days[lo]! : null;
+}
+
+/** The next day with games to play, or null when the season is over. */
+export function nextGameDay(state: LeagueState): number | null {
+  return state.phase === 'done' ? null : firstDayFrom(dayIndex(state.schedule), state.day);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Copying: once per simDay or simUntil call. Clubs and played game records are never mutated, so they are shared.
+
+const copyBook = (b: StatBook): StatBook => {
+  const skaters: StatBook['skaters'] = {}, goalies: StatBook['goalies'] = {};
+  for (const k in b.skaters) skaters[k] = { ...b.skaters[k]! };
+  for (const k in b.goalies) goalies[k] = { ...b.goalies[k]! };
+  return { skaters, goalies };
+};
+
+function copy(state: LeagueState): LeagueState {
+  const records: LeagueState['records'] = {};
+  for (const k in state.records) records[k] = { ...state.records[k]! };
+  return {
+    ...state,
+    clubs: state.clubs.slice(),
+    schedule: state.schedule.slice(),
+    results: { ...state.results },
+    playoffs: state.playoffs === null ? null : { ...state.playoffs, order: state.playoffs.order.slice(), series: state.playoffs.series.map((s) => ({ ...s, games: s.games.slice() })) },
+    news: state.news.slice(),
+    records,
+    stats: { regular: copyBook(state.stats.regular), playoffs: copyBook(state.stats.playoffs) },
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// One day, on a working copy (mutates it).
+
+function pushNews(st: LeagueState, day: number, item: Omit<NewsItem, 'day' | 'date'>): void {
+  st.news.unshift({ day, date: addDays(st.start, day), ...item });
+  if (st.news.length > TUNING.newsCap) st.news.length = TUNING.newsCap;
+}
+
+const trim = (g: GameRecord): GameRecord => ({
+  id: g.id, trimmed: true,
+  result: {
+    score: g.result.score, winner: g.result.winner, decidedIn: g.result.decidedIn, periods: g.result.periods,
+    goals: g.result.goals, stars: g.result.stars, seed: g.result.seed,
+  },
+});
+
+function playGame(st: LeagueState, slot: GameSlot, sim: GameSimulator, clubs: Map<string, ClubState>, playedYesterday: Set<string>): void {
+  const playoff = slot.round !== undefined;
+  const seed = gameSeed(st.seed, slot.id);
+  const home = clubs.get(slot.home)!, away = clubs.get(slot.away)!;
+  const hp = coachPlan(home, { backToBack: playedYesterday.has(home.id), gameSeed: seed });
+  const ap = coachPlan(away, { backToBack: playedYesterday.has(away.id), gameSeed: seed ^ 0x68e31da4 });
+  for (const [club, plan] of [[home, hp], [away, ap]] as const) {
+    if (club.id !== st.userClub || plan.notes.length === 0) continue;
+    const text = `Lines: ${plan.notes.join('; ')}`;
+    if (!st.news.some((n) => n.kind === 'lineup' && n.text === text && n.day >= slot.day - 7)) pushNews(st, slot.day, { kind: 'lineup', text, club: club.id, game: slot.id });
+  }
+  const result = sim({ home: hp.team, away: ap.team, seed, kind: playoff ? 'playoff' : 'regular' });
+  st.results[slot.id] = { id: slot.id, result };
+  const winner = result.winner === 'home' ? slot.home : slot.away;
+
+  if (!playoff) {
+    for (const side of ['home', 'away'] as const) {
+      const id = slot[side], r = st.records[id]!;
+      const won = result.winner === side, ot = result.decidedIn !== 'regulation';
+      r.gp++; r.gf += result.score[side]; r.ga += result.score[side === 'home' ? 'away' : 'home'];
+      if (won) { r.w++; if (!ot) r.rw++; if (result.decidedIn !== 'shootout') r.row++; r.last += 'W'; if (side === 'home') r.homeW++; else r.awayW++; }
+      else if (ot) { r.otl++; r.last += 'O'; if (side === 'home') r.homeOtl++; else r.awayOtl++; }
+      else { r.l++; r.last += 'L'; if (side === 'home') r.homeL++; else r.awayL++; }
+    }
+  }
+  const book = playoff ? st.stats.playoffs : st.stats.regular;
+  addGame(book, result, { home: slot.home, away: slot.away }, playoff);
+  newsForGame(st, slot, result, book, playoff, clubs);
+
+  if (playoff) {
+    const s = scoreSeries(st.playoffs!, slot, winner);
+    if (s.winner !== null) {
+      const n = s.winsHigh + s.winsLow, lose = s.winner === s.high ? s.low : s.high;
+      const text = `${clubs.get(s.winner)!.name} beat ${clubs.get(lose)!.name} in ${n} (${Math.max(s.winsHigh, s.winsLow)}-${Math.min(s.winsHigh, s.winsLow)}), round ${s.round}`;
+      pushNews(st, slot.day, { kind: 'series', text, club: s.winner, game: slot.id });
+      if (lose === st.userClub) pushNews(st, slot.day, { kind: 'playoffs', text: `${clubs.get(lose)!.name} are out of the playoffs`, club: lose });
+    }
+  }
+}
+
+function newsForGame(st: LeagueState, slot: GameSlot, r: SimResult, book: StatBook, playoff: boolean, clubs: Map<string, ClubState>): void {
+  const name = (id: string) => clubs.get(id)?.name ?? id;
+  const player = new Map<string, string>();
+  const who = (id: string) => {
+    if (player.size === 0) for (const c of [clubs.get(slot.home)!, clubs.get(slot.away)!]) for (const p of c.players) player.set(p.id, p.name);
+    return player.get(id) ?? id;
+  };
+  if (slot.home === st.userClub || slot.away === st.userClub) {
+    const extra = r.decidedIn === 'overtime' ? ' (OT)' : r.decidedIn === 'shootout' ? ' (SO)' : '';
+    const [w, l] = r.winner === 'home' ? [slot.home, slot.away] : [slot.away, slot.home];
+    const [ws, ls] = r.winner === 'home' ? [r.score.home, r.score.away] : [r.score.away, r.score.home];
+    pushNews(st, slot.day, { kind: 'result', text: `${name(w)} ${ws}, ${name(l)} ${ls}${extra}${playoff ? `, ${slot.series} game ${slot.id.split('-G')[1]}` : ''}`, club: st.userClub, game: slot.id });
+  }
+  for (const l of r.skaters) {
+    if (l.goals >= 3) pushNews(st, slot.day, { kind: 'hatTrick', text: `${who(l.id)} scores ${l.goals === 3 ? 'a hat trick' : `${l.goals} goals`} for the ${name(slot[l.side])}`, club: slot[l.side], player: l.id, game: slot.id });
+    if (playoff || (l.goals === 0 && l.assists === 0)) continue;
+    const s = book.skaters[l.id]!;
+    for (const t of TUNING.milestones.goals) if (s.g >= t && s.g - l.goals < t) pushNews(st, slot.day, { kind: 'milestone', text: `${who(l.id)} reaches ${t} goals`, club: slot[l.side], player: l.id, game: slot.id });
+    const p = s.g + s.a, before = p - l.goals - l.assists;
+    for (const t of TUNING.milestones.points) if (p >= t && before < t) pushNews(st, slot.day, { kind: 'milestone', text: `${who(l.id)} reaches ${t} points`, club: slot[l.side], player: l.id, game: slot.id });
+  }
+  for (const g of r.goalies) if (g.shutout) pushNews(st, slot.day, { kind: 'shutout', text: `${who(g.id)} shuts out the ${name(slot[g.side === 'home' ? 'away' : 'home'])}`, club: slot[g.side], player: g.id, game: slot.id });
+}
+
+/** Plays the next day with games on `st` (a working copy). False when there is nothing left to play. */
+function playDay(st: LeagueState, sim: GameSimulator): boolean {
+  const idx = dayIndex(st.schedule);
+  const d = st.phase === 'done' ? null : firstDayFrom(idx, st.day);
+  if (d === null) return false;
+  const prev = st.day - 1;
+  const clubs = new Map(st.clubs.map((c) => [c.id, c]));
+  const yesterday = new Set<string>();
+  for (const s of idx.byDay.get(d - 1) ?? []) { yesterday.add(s.home); yesterday.add(s.away); }
+  const today = idx.byDay.get(d)!.slice();
+  for (const slot of today) playGame(st, slot, sim, clubs, yesterday);
+  st.day = d + 1;
+
+  // Trim box scores older than the last TUNING.keepFullDays days (never the user's club's).
+  const keep = TUNING.keepFullDays;
+  for (const day of idx.days) {
+    if (day <= prev - keep) continue;
+    if (day > d - keep) break;
+    for (const s of idx.byDay.get(day)!) {
+      if (s.home === st.userClub || s.away === st.userClub) continue;
+      const g = st.results[s.id];
+      if (g !== undefined && g.trimmed !== true) st.results[s.id] = trim(g);
+    }
+  }
+
+  const name = (id: string) => clubs.get(id)?.name ?? id;
+  if (st.phase === 'regular' && firstDayFrom(idx, st.day) === null) {
+    // The regular season is over: seed the playoffs and schedule their first games.
+    const pl = places(st);
+    const user = pl.get(st.userClub)!;
+    st.playoffs = seedPlayoffs(st);
+    st.phase = 'playoffs';
+    pushNews(st, d, { kind: 'playoffs', text: `The regular season is over. Playoff clubs: ${st.playoffs.order.map(name).join(', ')}` });
+    pushNews(st, d, { kind: 'playoffs', text: user.place === null ? `${name(st.userClub)} miss the playoffs` : `${name(st.userClub)} make the playoffs`, club: st.userClub });
+    const first = firstGames(st.playoffs, d + TUNING.playoffGap, st.start);
+    st.schedule.push(...first);
+  } else if (st.phase === 'playoffs' && firstDayFrom(idx, st.day) === null) {
+    const step = advance(st.playoffs!, d, st.start, name);
+    st.schedule.push(...step.slots);
+    for (const n of step.news) pushNews(st, d, n);
+    if (st.playoffs!.champion !== null) st.phase = 'done';
+  }
+  return true;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Plays the next day with games (a new state; the given one is not changed). Nothing left: the same state back. */
+export function simDay(state: LeagueState, sim: GameSimulator): LeagueState {
+  if (nextGameDay(state) === null) return state;
+  const st = copy(state);
+  playDay(st, sim);
+  return st;
+}
+
+export type SimStop = 'nextUserGame' | 'day' | 'week' | 'seasonEnd' | 'roundEnd' | 'end';
+
+/** Unplayed games left in the schedule, plus an estimate of playoff games not yet scheduled. */
+function remaining(st: LeagueState, stop: SimStop): number {
+  let left = 0;
+  for (let i = st.schedule.length - 1; i >= 0 && st.schedule[i]!.day >= st.day; i--) left++;
+  if (stop === 'seasonEnd' || (stop === 'roundEnd' && st.phase === 'regular')) return st.phase === 'regular' ? left : 0;
+  if (stop !== 'end' && stop !== 'roundEnd') return left;
+  // About six games a series still to come.
+  const p = st.playoffs;
+  if (st.phase === 'regular') return left + (stop === 'end' ? 6 * 15 : 0);
+  if (p === null || st.phase === 'done') return left;
+  const open = roundOf(p, p.round).filter((s) => s.winner === null).length;
+  const later = stop === 'end' ? Math.pow(2, p.rounds - p.round) - 1 : 0;
+  return left + open * 3 + later * 6;
+}
+
+/**
+ * Plays on until `stop`: 'day' one game day; 'week' every game day within seven days of the next one (stopping at the end of the regular season); 'nextUserGame'
+ * through the user's next game (to the end if he has none left); 'seasonEnd' to the end of the regular season (the
+ * playoffs are then seeded); 'roundEnd' to the end of the current playoff round (in the regular season, its end);
+ * 'end' to the end of the playoffs. Stops cleanly when nothing is left. `onProgress(done, total)` after each day, in
+ * games (total is an estimate when it includes playoff games not yet scheduled).
+ */
+export function simUntil(state: LeagueState, sim: GameSimulator, stop: SimStop, onProgress?: (done: number, total: number) => void): LeagueState {
+  if (nextGameDay(state) === null) return state;
+  const st = copy(state);
+  let done = 0;
+  const step = (): boolean => {
+    const d = firstDayFrom(dayIndex(st.schedule), st.day);
+    const ok = playDay(st, sim);
+    if (ok) {
+      done += dayIndex(st.schedule).byDay.get(d!)!.length;
+      onProgress?.(done, done + remaining(st, stop));
+    }
+    return ok;
+  };
+  switch (stop) {
+    case 'day': step(); break;
+    case 'week': {
+      const first = nextGameDay(st)!, phase = st.phase;
+      while (st.phase === phase) { const d = nextGameDay(st); if (d === null || d >= first + 7) break; step(); }
+      break;
+    }
+    case 'nextUserGame': {
+      for (;;) {
+        const d = nextGameDay(st);
+        if (d === null) break;
+        const mine = dayIndex(st.schedule).byDay.get(d)!.some((s) => s.home === st.userClub || s.away === st.userClub);
+        step();
+        if (mine) break;
+      }
+      break;
+    }
+    case 'seasonEnd': while (st.phase === 'regular' && step()); break;
+    case 'roundEnd': {
+      if (st.phase === 'regular') { while (st.phase === 'regular' && step()); break; }
+      const r = st.playoffs!.round;
+      while (st.phase === 'playoffs' && st.playoffs!.round === r && step());
+      break;
+    }
+    case 'end': while (step()); break;
+  }
+  return st;
+}
