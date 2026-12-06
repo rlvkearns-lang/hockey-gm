@@ -1,42 +1,50 @@
 /**
  * A skater's 27 ratings and his habits from his real stats (packages/sim reads each rating as noted in TUNING and
- * ratings.ts there; the map below sends each real stat to the ratings that produce it in the sim).
+ * ratings.ts there). Each real count enters the sim once: his scoring through his finishing and his shoot and pass habits,
+ * which the build solves through the sim (calibrate.ts); the other ratings read other evidence.
  *
- * Stat ratings (rates.ts: two seasons blended, pulled to the group mean, ranked within forwards or defencemen, curve):
- *   wristAccuracy  goals per attempt .4, wrist/snap/backhand shooting % .35, goals per 60 .25
- *   wristPower     goals per 60 .5, shots per 60 .3, wrist shooting % .2
- *   slapAccuracy   slapshot shooting % .4, goals per 60 .2, all shooting % .2, on net per attempt .2
- *   slapPower      slapshot goals per 60 .4, shots per 60 .3, all shooting % .3
+ * Stat ratings (rates.ts: two seasons blended, pulled to the replacement-level prior, ranked within forwards or
+ * defencemen, curve):
+ *   wristAccuracy  wrist/snap/backhand shooting % .5, goals per attempt .5 (the starting point: the calibration solves it)
+ *   slapAccuracy   slapshot shooting % .5, on net per attempt .5 (likewise solved, with wristAccuracy)
+ *   wristPower     tracking: average shot speed .5, top shot speed .5
+ *   slapPower      tracking: top shot speed .6, share of attempts over 80 mph .4
  *   passing        primary assists per 60 .6, assists per 60 .4
  *   vision         assists per 60 .5, power-play points per 60 of power-play time .3, primary assists per 60 .2
- *   iq             points per 60 .4, ice time a game .4, takeaways per 60 .2
- *   poise          power-play time a game .4, on net per attempt .3, points per 60 .3
+ *   iq             ice time a game .4, power-play time a game .2, takeaways per 60 .2, giveaways per 60 (fewer) .2
+ *   poise          power-play time a game .4, on net per attempt .3, giveaways per 60 (fewer) .3
  *   fortitude      penalties drawn per 60 .6, ice time a game .4
  *   compete        takeaways per 60 .3, blocks per 60 .2, hits per 60 .2, short-handed time a game .3
  *   stamina        ice time a game
- *   puckHandling   points per 60 .7, giveaways per 60 (fewer is better) .3
- *   handEye        tip and deflection goals per 60 .35, goals per 60 .4, shooting % .25
+ *   puckHandling   points per 60 .85, giveaways per 60 (fewer) .15
+ *   handEye        tip and deflection shots per 60 .6, on net per attempt .4
  *   stickChecking  takeaways per 60 .7, short-handed time a game .3
  *   bodyChecking   hits per 60
  *   aggression     hits per 60 .5, minors per 60 .3, majors per 60 .2
  *   shotBlocking   blocks per 60
- *   faceoffs       faceoff share (a man who takes none sits at the mean)
+ *   faceoffs       faceoff share (a man who takes none sits at the prior)
  *   discipline     minors per 60 (fewer is better)
  *   defensivePositioning  forwards: short-handed time a game .5, ice time a game .3, takeaways per 60 .2;
  *                  defencemen: ice time a game .4, short-handed time a game .4, blocks per 60 .2
- *   fighting       majors per 60 among the men with a major (fighting()); a man with none sits low (TUNING.fighting)
- * Build ratings (no stat): speed, acceleration, agility, balance, strength from height, weight, age and style, with noise
+ *   speed          tracking: top skating speed .7, bursts over 22 mph per 60 .3
+ *   acceleration   tracking: bursts over 20 mph per 60 .6, top skating speed .4
+ *   fighting       majors per 60 pulled towards none (fighting())
+ * A man the tracking service never measured gets speed and acceleration from his build, centred at
+ * TUNING.build.untracked. Build ratings (agility, balance, strength; no stat) from height, weight, age and style, with noise
  * seeded by his NHL id (TUNING.build). Durability from games missed (durability()).
  *
- * Habits: his styles' blend (engine blendHabits), with shoot, hit and block set so that his pick weight in the sim
- * (habit plus base, times the rating factors the sim multiplies in) stands to the group's reference as his real attempts,
- * hits and blocks per 60 stand to the mean (solveHabit).
+ * His style is read once (engine styleOf, no declared type), from his stat ratings, his build ratings without noise or
+ * style, and his habits; its bias then shades the build ratings. Habits: his styles' blend (engine blendHabits), with
+ * shoot, hit and block set so that his pick weight in the sim (habit plus base, times the rating factors the sim
+ * multiplies in) stands to the group's reference as his real attempts, hits and blocks per 60 stand to the regulars'
+ * mean (solveHabit); the calibration then solves shoot and pass for the men who dress.
  */
 import { SKATER_ATTRS, STYLES, styleOf, type PlayerDef, type SkaterAttrs, type Style, type Tendencies } from '@hockey/engine';
 import { blendHabits, stylesOf } from '@hockey/engine/src/styles';
 import { TUNING as SIM, createRng } from '@hockey/sim';
 import type { SkaterSeason } from './load';
-import { blend, curve, percentiles, rateGroup, rating, shrunkAll, type Stat, type Two } from './rates';
+import type { Target } from './calibrate';
+import { blend, curve, percentiles, prior, rateGroup, rating, shrunk, shrunkAll, type Stat, type Two } from './rates';
 import { TUNING } from './tuning';
 
 const K = TUNING.k;
@@ -52,6 +60,7 @@ export const STATS = {
   attempts60: per60((s) => s.attempts, K.attempts60),
   shots60: per60((s) => s.shots, K.shots60),
   tipGoals60: per60((s) => s.goalsTip, K.tipGoals60),
+  tipShots60: per60((s) => s.shotsTip, K.tipShots60),
   slapGoals60: per60((s) => s.goalsSlap, K.slapGoals60),
   hits60: per60((s) => s.hits, K.hits60),
   blocks60: per60((s) => s.blocks, K.blocks60),
@@ -71,37 +80,50 @@ export const STATS = {
   toiPerGame: { num: min, den: (s) => s.gp, k: K.toiPerGame } as Stat,
   ppPerGame: { num: (s) => s.ppToi / 60, den: (s) => s.gp, k: K.ppPerGame } as Stat,
   shPerGame: { num: (s) => s.shToi / 60, den: (s) => s.gp, k: K.shPerGame } as Stat,
+  // Tracking (EDGE): a season counts only where the service gave the number.
+  speedMax: { num: (s) => (s.edge?.speedMax ?? 0) * s.gp, den: (s) => (s.edge?.speedMax != null ? s.gp : 0), k: K.speedMax } as Stat,
+  bursts22: { num: (s) => s.edge?.bursts22 ?? 0, den: (s) => (s.edge?.bursts22 != null ? min(s) : 0), k: K.bursts22 } as Stat,
+  bursts20: { num: (s) => (s.edge?.bursts22 ?? 0) + (s.edge?.bursts20To22 ?? 0), den: (s) => (s.edge?.bursts20To22 != null ? min(s) : 0), k: K.bursts20 } as Stat,
+  topShot: { num: (s) => (s.edge?.topShotSpeed ?? 0) * s.gp, den: (s) => (s.edge?.topShotSpeed != null ? s.gp : 0), k: K.topShot } as Stat,
+  avgShot: { num: (s) => (s.edge?.avgShotSpeed ?? 0) * s.shots, den: (s) => (s.edge?.avgShotSpeed != null ? s.shots : 0), k: K.avgShot } as Stat,
+  hardShots: { num: (s) => s.edge?.shots80Plus ?? 0, den: (s) => (s.edge?.shots80Plus != null ? s.attempts : 0), k: K.hardShots } as Stat,
 } satisfies Record<string, Stat>;
 type StatName = keyof typeof STATS;
 
 type Parts = [StatName, number][];
 const BOTH: Partial<Record<keyof SkaterAttrs, Parts>> = {
-  wristAccuracy: [['goalsPerAttempt', 0.4], ['wristPct', 0.35], ['goals60', 0.25]],
-  wristPower: [['goals60', 0.5], ['shots60', 0.3], ['wristPct', 0.2]],
-  slapAccuracy: [['slapPct', 0.4], ['goals60', 0.2], ['shPct', 0.2], ['onNet', 0.2]],
-  slapPower: [['slapGoals60', 0.4], ['shots60', 0.3], ['shPct', 0.3]],
+  wristAccuracy: [['wristPct', 0.5], ['goalsPerAttempt', 0.5]],
+  wristPower: [['avgShot', 0.5], ['topShot', 0.5]],
+  slapAccuracy: [['slapPct', 0.5], ['onNet', 0.5]],
+  slapPower: [['topShot', 0.6], ['hardShots', 0.4]],
   passing: [['primary60', 0.6], ['assists60', 0.4]],
   vision: [['assists60', 0.5], ['ppPoints60', 0.3], ['primary60', 0.2]],
-  iq: [['points60', 0.4], ['toiPerGame', 0.4], ['takeaways60', 0.2]],
-  poise: [['ppPerGame', 0.4], ['onNet', 0.3], ['points60', 0.3]],
+  iq: [['toiPerGame', 0.4], ['ppPerGame', 0.2], ['takeaways60', 0.2], ['giveawaysFew', 0.2]],
+  poise: [['ppPerGame', 0.4], ['onNet', 0.3], ['giveawaysFew', 0.3]],
   fortitude: [['drawn60', 0.6], ['toiPerGame', 0.4]],
   compete: [['takeaways60', 0.3], ['blocks60', 0.2], ['hits60', 0.2], ['shPerGame', 0.3]],
   stamina: [['toiPerGame', 1]],
-  puckHandling: [['points60', 0.7], ['giveawaysFew', 0.3]],
-  handEye: [['tipGoals60', 0.35], ['goals60', 0.4], ['shPct', 0.25]],
+  puckHandling: [['points60', 0.85], ['giveawaysFew', 0.15]],
+  handEye: [['tipShots60', 0.6], ['onNet', 0.4]],
   stickChecking: [['takeaways60', 0.7], ['shPerGame', 0.3]],
   bodyChecking: [['hits60', 1]],
   aggression: [['hits60', 0.5], ['minors60', 0.3], ['majors60', 0.2]],
   shotBlocking: [['blocks60', 1]],
   faceoffs: [['faceoffPct', 1]],
   discipline: [['minorsFew', 1]],
+  speed: [['speedMax', 0.7], ['bursts22', 0.3]],
+  acceleration: [['bursts20', 0.6], ['speedMax', 0.4]],
 };
+/** Ratings read from tracking: a man the service never tracked gets the build estimate instead (TUNING.build.untracked). */
+const TRACKED = ['speed', 'acceleration'] as const;
 /** Stat parts of each stat rating, by group. */
 export const PARTS: Record<'F' | 'D', Partial<Record<keyof SkaterAttrs, Parts>>> = {
   F: { ...BOTH, defensivePositioning: [['shPerGame', 0.5], ['toiPerGame', 0.3], ['takeaways60', 0.2]] },
   D: { ...BOTH, defensivePositioning: [['toiPerGame', 0.4], ['shPerGame', 0.4], ['blocks60', 0.2]] },
 };
 export const BUILD_ATTRS = ['speed', 'acceleration', 'agility', 'balance', 'strength'] as const;
+/** Whether the tracking service has his skating in either season. */
+const tracked = (t: Two): boolean => t.cur?.edge?.speedMax != null || t.prev?.edge?.speedMax != null;
 
 /** One skater going into the group rating: his seasons, build and age, his NHL id (the noise seed). */
 export type SkaterIn = { nhlId: number; two: Two; heightCm: number; weightKg: number; age: number; clubGames: number; position: PlayerDef['position'] };
@@ -161,19 +183,34 @@ function meanHabits(group: 'F' | 'D'): Required<Tendencies> {
 }
 
 /** Build ratings: base plus height and weight terms (z within the group), age, style bias and seeded noise. */
-function buildRatings(p: SkaterIn, hz: number, wz: number, bias: Partial<SkaterAttrs>, noise: number[]): Record<(typeof BUILD_ATTRS)[number], number> {
+function buildRatings(p: SkaterIn, hz: number, wz: number, bias: Partial<SkaterAttrs>, noise: number[], base: number = TUNING.build.base): Record<(typeof BUILD_ATTRS)[number], number> {
   const B = TUNING.build;
   const ageTerm = -B.age.perYear * (Math.max(0, p.age - B.age.peak) + Math.max(0, B.age.young - p.age));
   const out = {} as Record<(typeof BUILD_ATTRS)[number], number>;
   BUILD_ATTRS.forEach((a, i) => {
     const t = B[a];
     const age = a === 'strength' || a === 'balance' ? 0 : ageTerm;
-    out[a] = B.base + t.height * hz + t.weight * wz + age + B.styleShare * (bias[a] ?? 0) + B.noise * noise[i]!;
+    out[a] = (a === 'speed' || a === 'acceleration' ? base : B.base) + t.height * hz + t.weight * wz + age + B.styleShare * (bias[a] ?? 0) + B.noise * noise[i]!;
   });
   return out;
 }
 
-export type SkaterOut = { attrs: SkaterAttrs; tendencies: Required<Tendencies>; style: { primary: Style; secondary: Style | null } };
+export type SkaterOut = { attrs: SkaterAttrs; tendencies: Required<Tendencies>; style: { primary: Style; secondary: Style | null }; target: Target };
+
+/**
+ * His real attempts, goals and assists a minute on the ice for the calibration (calibrate.ts): attempts and assists a
+ * minute pulled to their replacement-level priors with TUNING.calibrate.k minutes, goals as those attempts times his
+ * goals per attempt pulled to its prior with k attempts (one goal in three hundred attempts is mostly luck); his goals
+ * per attempt pulled as the ranks pull it (`finish`, to place a man the calibration does not move); and his minutes a
+ * game (two seasons, this one weighted).
+ */
+function targets(two: Two[], regular: boolean[]): Target[] {
+  const C = TUNING.calibrate.k;
+  const of = (stat: Stat, k: number) => { const st = { ...stat, k }; const to = prior(two, regular, st); return two.map((t) => shrunk(t, st, to)); };
+  const a = of(STATS.attempts60, C.attempts), g = of(STATS.goalsPerAttempt, C.goalsPerAttempt), s = of(STATS.assists60, C.assists);
+  const finish = of(STATS.goalsPerAttempt, STATS.goalsPerAttempt.k);
+  return two.map((t, i) => ({ attempts: a[i]!, goals: a[i]! * g[i]!, assists: s[i]!, finish: finish[i]!, toi: blend(t, (x) => x.toi / 60) / Math.max(1e-9, blend(t, (x) => x.gp)) }));
+}
 
 /**
  * Ratings and habits of one group (all forwards or all defencemen with a game in either season). `durability` is filled
@@ -187,7 +224,7 @@ export function rateSkaters(players: SkaterIn[], group: 'F' | 'D'): SkaterOut[] 
     const r = rateGroup(two, regular, parts.map(([s, w]) => ({ stat: STATS[s], w })));
     r.forEach((x, i) => { attrs[i]![attr] = x; });
   }
-  const fight = fighting(players, regular);
+  const fight = fighting(players);
   fight.forEach((x, i) => { attrs[i]!.fighting = x; });
   // Build: z of height and weight within the group's regulars.
   const zOf = (f: (p: SkaterIn) => number) => {
@@ -206,24 +243,29 @@ export function rateSkaters(players: SkaterIn[], group: 'F' | 'D'): SkaterOut[] 
   const base = meanHabits(group);
   const refShoot = shootFactor(flat(TUNING.build.base)), refHit = hitFactor(flat(TUNING.build.base)), refBlock = blockFactor(flat(TUNING.build.base));
   const hitRef = styleMean('hit');
+  const target = targets(two, regular);
 
   return players.map((p, i) => {
     const a = attrs[i]!;
-    const pre = buildRatings(p, hz(p), wz(p), {}, noise[i]!);
-    for (const k of BUILD_ATTRS) a[k] = pre[k];
+    const isTracked = tracked(p.two);
+    // Build ratings: agility, balance and strength always; speed and acceleration only for a man never tracked (centred
+    // at TUNING.build.untracked, below the tracked regulars). His style is read once, from his stat ratings, the build
+    // ratings without noise or bias, and his own habits; its bias then shades the build ratings, with his noise.
+    const builtNow = (bias: Partial<SkaterAttrs>, nz: number[]) => {
+      const b = buildRatings(p, hz(p), wz(p), bias, nz, TUNING.build.untracked);
+      for (const k of BUILD_ATTRS) if (!isTracked || !(TRACKED as readonly string[]).includes(k)) a[k] = b[k];
+    };
+    const zero = BUILD_ATTRS.map(() => 0);
+    builtNow({}, zero);
     const habits = (): Required<Tendencies> => ({
       shoot: solveHabit(attempts.values[i]! / attempts.mean, HB.shoot, base.shoot, shootFactor(roundAll(a)), refShoot),
       hit: solveHabit(hits.values[i]! / hits.mean, HB.hit, hitRef, hitFactor(roundAll(a)), refHit),
       block: solveHabit(blocks.values[i]! / blocks.mean, HB.block, base.block, blockFactor(roundAll(a)), refBlock),
     } as Required<Tendencies>);
-    // First read of his style with the group's mean habits and the build ratings without style; then the build ratings
-    // with his style's bias, and his style read again with his own habits.
-    let style = readStyle(p.position, roundAll(a), { ...base, ...habits() });
-    const built = buildRatings(p, hz(p), wz(p), styleBias(style.primary, style.secondary), noise[i]!);
-    for (const k of BUILD_ATTRS) a[k] = built[k];
-    style = readStyle(p.position, roundAll(a), { ...blendHabits(style.primary, style.secondary), ...habits() });
+    const style = readStyle(p.position, roundAll(a), { ...base, ...habits() });
+    builtNow(styleBias(style.primary, style.secondary), noise[i]!);
     const tendencies = { ...blendHabits(style.primary, style.secondary), ...habits() };
-    return { attrs: roundAll(a), tendencies: roundHabits(tendencies), style };
+    return { attrs: roundAll(a), tendencies: roundHabits(tendencies), style, target: target[i]! };
   });
 }
 
@@ -267,20 +309,17 @@ export function durability(players: SkaterIn[], group: 'F' | 'D'): number[] {
 }
 
 /**
- * Fighting: most men never fight, so a rank over everyone would set the non-fighters at the middle. A man with a major in
- * either season is ranked by majors per 60 (pulled to the fighters' mean) among the regulars with one, onto the top of
- * the curve from TUNING.fighting.from; a man with none gets TUNING.fighting.none with seeded noise.
+ * Fighting: most men never fight, and one fight says little. His majors per 60 are pulled towards none with
+ * TUNING.fighting.k minutes (so a heavyweight's dozen fights in a few hundred minutes reads high and one scrap in two
+ * seasons reads near nothing), then mapped linearly from `none` (no fight) to `top` at `full` majors per 60 and beyond;
+ * seeded noise of `noise` points.
  */
-function fighting(players: SkaterIn[], regular: boolean[]): number[] {
+function fighting(players: SkaterIn[]): number[] {
   const F = TUNING.fighting;
-  const majors = (p: SkaterIn) => (p.two.cur?.majors ?? 0) + (p.two.prev?.majors ?? 0);
-  const fighter = players.map((p) => majors(p) > 0);
-  const two = players.map((p) => p.two);
-  const { values } = shrunkAll(two, fighter.map((f, i) => f && regular[i]!), STATS.majors60);
-  const ref = values.filter((_, i) => fighter[i] && regular[i]);
-  const pct = percentiles(values, ref.length > 0 ? ref : values);
-  return players.map((p, i) => {
-    if (fighter[i]) return curve(F.from + (1 - F.from) * pct[i]!);
-    return F.none + F.noise * createRng(p.nhlId + 0.25).gauss();
+  return players.map((p) => {
+    const majors = (p.two.cur?.majors ?? 0) + (p.two.prev?.majors ?? 0);
+    const minutes = ((p.two.cur?.toi ?? 0) + (p.two.prev?.toi ?? 0)) / 60;
+    const v = (60 * majors) / (minutes + F.k);
+    return F.none + (F.top - F.none) * Math.min(1, v / F.full) + F.noise * createRng(p.nhlId + 0.25).gauss();
   });
 }
