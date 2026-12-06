@@ -194,9 +194,11 @@ export function capDate(born: string): string | null {
 }
 
 /**
- * Each roster player's contracts-site entry: on his club by full name, then anywhere by full name and birth date, then
- * anywhere by last name and birth date (a first name written another way: Alex and Alexander), then on his club by first
- * name and birth date (a last name transliterated another way: Silaev and Silayev). An unjoined player maps to null.
+ * Each roster player's contracts-site entry, by name and birth date: on his club by full name, then anywhere by full name
+ * (a man traded since the pages were read), then anywhere by last name (a first name written another way: Alex and
+ * Alexander), then on his club by first name (a last name transliterated another way: Silaev and Silayev); last, on his
+ * club by full name alone when the birth date does not read. Two men of one name on a club (Vancouver's two Elias
+ * Petterssons) are told apart by the date. An unjoined player maps to null.
  */
 export function joinCap(roster: RosterEntry[], cap: CapEntry[]): Map<number, CapEntry | null> {
   const full = (e: CapEntry) => { const [last, first] = e.name.split(',').map((s) => s.trim()); return nameKey(`${first ?? ''} ${last ?? ''}`); };
@@ -207,10 +209,11 @@ export function joinCap(roster: RosterEntry[], cap: CapEntry[]): Map<number, Cap
     const key = nameKey(`${p.first} ${p.last}`), last = nameKey(p.last), first = nameKey(p.first);
     const sameBirth = (e: CapEntry) => capDate(e.born) === p.birthDate;
     const hit =
-      cap.find((e) => e.club === p.club && full(e) === key) ??
+      cap.find((e) => e.club === p.club && full(e) === key && sameBirth(e)) ??
       cap.find((e) => full(e) === key && sameBirth(e)) ??
       cap.find((e) => lastOf(e) === last && sameBirth(e)) ??
       cap.find((e) => e.club === p.club && firstOf(e) === first && sameBirth(e)) ??
+      cap.find((e) => e.club === p.club && full(e) === key && capDate(e.born) === null) ??
       null;
     out.set(p.id, hit);
   }

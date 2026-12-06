@@ -62,5 +62,5 @@ export const TUNING = {
    * The overall (overall.ts): a weighted mean of his ratings (position weights plus his styles' attribute bias at
    * `styleWeight` a bias point), stretched about `centre` by `stretch` (skaters) or `goalieStretch` (goalies), clamped 1..99.
    */
-  overall: { centre: 68, stretch: 1.45, goalieStretch: 1.6, styleWeight: 0.04, secondaryShare: 0.5 },
+  overall: { centre: 68, stretch: 1.4, goalieStretch: 2, styleWeight: 0.04, secondaryShare: 0.5 },
 } as const;

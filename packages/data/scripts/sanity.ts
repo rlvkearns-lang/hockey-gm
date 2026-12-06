@@ -15,6 +15,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { simulateQuick, TUNING as SIM, type SimResult, type SimTeam } from '@hockey/sim';
 import type { ClubFile, LeagueFile, LeaguePlayer } from '../src/build';
+import { loadSnapshot } from '../src/load';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const league = JSON.parse(readFileSync(join(here, '..', 'league.json'), 'utf8')) as LeagueFile;
@@ -48,7 +49,7 @@ function round(r: number): [number, number][] {
   return out;
 }
 
-type Tally = { gp: number; goals: number; assists: number; shots: number };
+type Tally = { gp: number; goals: number; assists: number; shots: number; hits: number; blocks: number; pim: number; toi: number };
 const skaters = new Map<string, Tally>();
 const clubPts = new Array<number>(n).fill(0), clubGp = new Array<number>(n).fill(0);
 let goals = 0, teamGames = 0, shots = 0, saves = 0, sa = 0, ppGoals = 0, ppOpp = 0;
@@ -64,8 +65,8 @@ for (let r = 0; r < GAMES; r++) {
     }
     for (const g of res.goalies) { saves += g.saves; sa += g.shotsAgainst; }
     for (const l of res.skaters) {
-      const s = skaters.get(l.id) ?? { gp: 0, goals: 0, assists: 0, shots: 0 };
-      s.gp++; s.goals += l.goals; s.assists += l.assists; s.shots += l.shots;
+      const s = skaters.get(l.id) ?? { gp: 0, goals: 0, assists: 0, shots: 0, hits: 0, blocks: 0, pim: 0, toi: 0 };
+      s.gp++; s.goals += l.goals; s.assists += l.assists; s.shots += l.shots; s.hits += l.hits; s.blocks += l.blocks; s.pim += l.pim; s.toi += l.toi;
       skaters.set(l.id, s);
     }
   }
@@ -94,3 +95,28 @@ console.log(`    dressed regulars (${reg.length}): real P/82 mean ${mx.toFixed(1
 const pct = teams.map((t, i) => ({ club: t.abbr, pct: clubPts[i]! / (2 * clubGp[i]!) })).sort((a, b) => b.pct - a.pct);
 const ptsSd = Math.sqrt(pct.reduce((a, x) => a + (82 * 2 * x.pct - mean(pct.map((y) => 82 * 2 * y.pct))) ** 2, 0) / n);
 console.log(`(c) points %: best ${pct[0]!.club} ${pct[0]!.pct.toFixed(3)}, worst ${pct[n - 1]!.club} ${pct[n - 1]!.pct.toFixed(3)}; sd of 82-game points ${ptsSd.toFixed(1)} (NHL 2025-26 13.0, with luck); all: ${pct.map((x) => `${x.club} ${x.pct.toFixed(3)}`).join(', ')}`);
+
+// (d) Beyond the three readings: defencemen's shares, and other stats per 82 against the real ones (two seasons, from the
+// snapshot) over the dressed regulars.
+const snap = loadSnapshot(join(here, '../../../data/nhl', league.snapshot));
+const realOf = (id: number, f: (s: NonNullable<ReturnType<typeof snap.skaters.cur.get>>) => number) => {
+  const a = snap.skaters.cur.get(id), b = snap.skaters.prev.get(id);
+  return ((a ? f(a) : 0) + (b ? f(b) : 0)) / ((a?.gp ?? 0) + (b?.gp ?? 0));
+};
+const sd = (v: number[]) => Math.sqrt(mean(v.map((x) => (x - mean(v)) ** 2)));
+const corr = (a: number[], b: number[]) => { const ma = mean(a), mb = mean(b); return mean(a.map((x, i) => (x - ma) * (b[i]! - mb))) / (sd(a) * sd(b)); };
+const dRows = rows.filter((r) => r.p.position === 'LD' || r.p.position === 'RD');
+const sumOf = (list: typeof rows, f: (t: Tally) => number) => list.reduce((x, r) => x + f(r.s), 0);
+console.log(`(d) defencemen's share of goals ${(100 * sumOf(dRows, (t) => t.goals) / sumOf(rows, (t) => t.goals)).toFixed(1)}% (NHL 15.2), of assists ${(100 * sumOf(dRows, (t) => t.assists) / sumOf(rows, (t) => t.assists)).toFixed(1)}% (NHL 31.3)`);
+const lines: [string, (t: Tally) => number, (id: number) => number][] = [
+  ['goals per 82', (t) => (82 * t.goals) / t.gp, (id) => 82 * realOf(id, (s) => s.goals)],
+  ['assists per 82', (t) => (82 * t.assists) / t.gp, (id) => 82 * realOf(id, (s) => s.assists)],
+  ['shots per 82', (t) => (82 * t.shots) / t.gp, (id) => 82 * realOf(id, (s) => s.shots)],
+  ['hits per 82', (t) => (82 * t.hits) / t.gp, (id) => 82 * realOf(id, (s) => s.hits)],
+  ['blocks per 82', (t) => (82 * t.blocks) / t.gp, (id) => 82 * realOf(id, (s) => s.blocks)],
+  ['ice time a game (min)', (t) => t.toi / t.gp / 60, (id) => realOf(id, (s) => s.toi / 60)],
+];
+for (const [what, sim, real] of lines) {
+  const a = reg.map((r) => real(r.p.nhlId)), b = reg.map((r) => sim(r.s));
+  console.log(`    ${what}: real mean ${mean(a).toFixed(1)} sd ${sd(a).toFixed(1)}, sim mean ${mean(b).toFixed(1)} sd ${sd(b).toFixed(1)}, correlation ${corr(a, b).toFixed(3)}`);
+}
