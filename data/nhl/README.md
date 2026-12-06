@@ -7,3 +7,5 @@
 - `cap/XXX.json`: each club's page data from capwages.com: contracts (cap hit, clause, expiry), how each player was acquired, draft picks with trades and conditions, reserve list, cap summary.
 
 Re-take it with `node scripts/fetch-nhl-snapshot.mjs <out-dir>` and `node scripts/fetch-nhl-season.mjs <out-dir> <seasonId>`, then re-read the stat reports with `fetch-nhl-player-stats.mjs` (the first two page without a sort) (one request per team page, with a pause between). No logos are stored.
+
+- `edge-skaters.json`: the NHL's player-tracking numbers (EDGE, api-web.nhle.com/v1/edge) for every rostered skater, regular season 2025-26 and 2026-27: top skating speed, speed bursts over 22, 20-22 and 18-20 mph, top and average shot speed and shots over 80 mph (mph). Read with `node scripts/fetch-nhl-edge.mjs <dir>` on 2026-12-06; the service has no date filter, so 2026-27 runs to the games of 2026-12-05 (one day past the stat reports). A skater the service does not track (no NHL game in the season) has no row: 729 of 732 skaters have at least one.
