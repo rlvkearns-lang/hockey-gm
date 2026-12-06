@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, clock, dateLong, dateShort, decimal, inkOn, pct3, periodLabel, record, signed, toi } from './format';
+import { addDays, clock, dateLong, dateShort, decimal, inkOn, pct3, periodLabel, ratingTier, record, signed, toi } from './format';
 
 describe('format', () => {
+  // Task 12: the tiers were 85 / 70 / 55 on the scale before it was raised; they move with it (RATING_MAP: 89.2 / 78.7 / 68.2).
+  it('colours a rating by tier on the raised scale', () => {
+    expect([99, 90, 89.2].map(ratingTier)).toEqual(['hi', 'hi', 'hi']);
+    expect([89, 80, 78.7].map(ratingTier)).toEqual(['mid', 'mid', 'mid']);
+    expect([78, 70, 68.2].map(ratingTier)).toEqual(['lo', 'lo', 'lo']);
+    expect([68, 65, 40].map(ratingTier)).toEqual(['low', 'low', 'low']);
+  });
+
   it('records, signs and rates', () => {
     expect(record(10, 5, 2)).toBe('10-5-2');
     expect(signed(3)).toBe('+3');

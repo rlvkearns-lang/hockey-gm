@@ -1,4 +1,9 @@
 /** Formatting for the page: records, rates, times, periods and dates (dates as YYYY-MM-DD, worked in UTC). */
+import { mapLevel } from '@hockey/sim/src/tuning';
+
+/** The colour tier of a rating's bar: 85, 70 and 55 on the scale the model was tuned on, moved by the sim's RATING_MAP. */
+export const ratingTier = (value: number): 'hi' | 'mid' | 'lo' | 'low' =>
+  value >= mapLevel(85) ? 'hi' : value >= mapLevel(70) ? 'mid' : value >= mapLevel(55) ? 'lo' : 'low';
 
 export const record = (w: number, l: number, otl: number): string => `${w}-${l}-${otl}`;
 

@@ -3,7 +3,7 @@
  * season's real line beside this season's simulated one (and the playoffs'); the game log from the kept box scores.
  */
 import type { GoalieTotal, SkaterTotal } from '@hockey/league';
-import { dateShort, decimal, pct3, signed, toi } from '../format';
+import { dateShort, decimal, pct3, ratingTier, signed, toi } from '../format';
 import type { GameLogRow, PlayerView } from '../protocol';
 import type { App } from './app';
 import { chip, clubLink, clubName, h, section } from './dom';
@@ -14,8 +14,7 @@ const POS: Record<string, string> = { C: 'Centre', LW: 'Left wing', RW: 'Right w
 const height = (cm: number) => { const inches = Math.round(cm / 2.54); return `${Math.floor(inches / 12)}′${inches % 12}″ (${cm} cm)`; };
 
 function bar(value: number): HTMLElement {
-  const tier = value >= 85 ? 'hi' : value >= 70 ? 'mid' : value >= 55 ? 'lo' : 'low';
-  const fill = h('span', { class: `rb-fill ${tier}` });
+  const fill = h('span', { class: `rb-fill ${ratingTier(value)}` });
   fill.style.width = `${Math.max(0, Math.min(100, value))}%`;
   return h('span', { class: 'rb', 'aria-hidden': 'true' }, fill);
 }
