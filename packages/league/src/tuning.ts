@@ -50,7 +50,7 @@ export const TUNING = {
     noise: { min: 0.6, max: 1.4 },
     /** A tool: this share of skaters under `under` get one legs, hands or head attribute with `min` to `max` more potential. */
     tool: { share: 0.15, under: 23, min: 8, max: 14 },
-    /** Hidden traits: timing (standard deviation, rounded to halves, limit), fade, drive (mean 1, standard deviation, range). */
+    /** Hidden traits: timing (standard deviation, rounded to halves, limit), fade (log-normal with mean 1, sd of its log, redrawn inside min..max), drive (mean 1, standard deviation, range). */
     timing: { sd: 1, limit: 2 },
     fade: { sd: 0.25, min: 0.6, max: 1.6 },
     drive: { sd: 0.2, min: 0.5, max: 1.5 },

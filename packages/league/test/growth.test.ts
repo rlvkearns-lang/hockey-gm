@@ -191,7 +191,13 @@ describe('growth', () => {
   });
 
   it('fade has mean 1 and a goalie pot lists the goalie ratings in order', () => {
-    expect(Math.abs(meanOf(all.map((p) => makeDev(p, 7).fade)) - 1)).toBeLessThan(0.02);
+    const fades = all.map((p) => makeDev(p, 7).fade);
+    for (const f of fades) { expect(f).toBeGreaterThanOrEqual(0.6); expect(f).toBeLessThanOrEqual(1.6); }
+    const pooled = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].flatMap((seed) => all.map((p) => makeDev(p, seed).fade));
+    expect(meanOf(pooled)).toBeGreaterThan(0.97);
+    expect(meanOf(pooled)).toBeLessThan(1.03);
+    expect(pooled.filter((f) => f > 1.4).length / pooled.length).toBeGreaterThanOrEqual(0.03);
+    expect(pooled.filter((f) => f < 0.75).length / pooled.length).toBeGreaterThanOrEqual(0.03);
     const g = all.find((p) => p.position === 'G' && p.age <= 22)!;
     const d = makeDev(g, 7);
     expect(d.pot).toHaveLength(GOALIE_ATTRS.length);

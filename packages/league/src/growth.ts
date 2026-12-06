@@ -57,9 +57,13 @@ const shownOverall = (p: LeaguePlayer): number => mapLevel(overallRaw(tunedDef(p
 function build(p: LeaguePlayer, seed: number): { dev: Dev; tool: { key: string; gain: number } | null } {
   const r = streamOf(seed, p.id, 'dev');
   const timing = nz(clamp(Math.round(gauss(r) * G.timing.sd * 2) / 2, -G.timing.limit, G.timing.limit));
-  // Symmetric clamp of the drawn deviation, so fade's mean is 1.
-  const fadeLimit = Math.min(1 - G.fade.min, G.fade.max - 1);
-  const fade = nz(1 + clamp(gauss(r) * G.fade.sd, -fadeLimit, fadeLimit));
+  // Right-skewed (log-normal with mean 1), redrawn from the same stream while outside the range.
+  let fade = 0;
+  for (let tries = 0; tries < 100; tries++) {
+    fade = Math.exp(G.fade.sd * gauss(r) - (G.fade.sd * G.fade.sd) / 2);
+    if (fade >= G.fade.min && fade <= G.fade.max) break;
+  }
+  fade = nz(clamp(fade, G.fade.min, G.fade.max));
   const drive = nz(clamp(1 + gauss(r) * G.drive.sd, G.drive.min, G.drive.max));
   const ceiling = uniform(r, G.ceiling.min, G.ceiling.max);
   const keys = keysOf(p), values = valuesOf(p);
