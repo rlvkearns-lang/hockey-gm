@@ -98,7 +98,7 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
     { key: 'toi', label: 'TOI', value: (r) => r.toi, render: (r) => toi(r.toi) },
   ];
   const log = section('Game log',
-    v.logCovers === 'all' ? '' : h('p', { class: 'muted small' }, 'Last seven days'),
+    v.logCovers === 'all' ? null : h('p', { class: 'muted small' }, 'Last seven days'),
     sortableTable(logCols, v.log, { class: 'compact', empty: v.logCovers === 'all' ? 'No games played yet.' : 'No games in the last seven days.' }));
 
   root.append(

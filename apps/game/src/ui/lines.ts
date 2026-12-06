@@ -26,7 +26,7 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
   const alert = h('div', { class: 'alert', role: 'alert', hidden: true });
   root.append(
     h('div', { class: 'page-head' }, h('h1', null, 'Lines'), teamTabs('lines')),
-        alert, body);
+    alert, body);
 
   const byId = () => new Map([...v.skaters, ...v.goalies].map((o) => [o.id, o]));
 

@@ -81,7 +81,7 @@ export async function newGamePage(app: App, root: HTMLElement): Promise<void> {
     section('Or load a saved game',
       cont,
       h('p', null, h('label', { for: 'load-file' }, 'Save file '), loadInput),
-      h('p', null, 'Have save text you copied? ', h('a', { href: '#/saves' }, 'Paste it on the Saves page'), '.'),
+      h('p', null, h('a', { href: '#/saves' }, 'Paste save text')),
       app.storage ? null : h('p', { class: 'muted' }, 'No autosave here. Keep your game from Saves.')),
   );
 }
