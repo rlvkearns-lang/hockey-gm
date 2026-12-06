@@ -87,12 +87,24 @@ function weightedMean(def: PlayerDef, w: SW): number {
   return s / t;
 }
 
-export function overall(def: PlayerDef): number {
+/**
+ * `production`: his production on the scale of his group's readings (build.ts productionReadings), blended into a
+ * skater's reading at TUNING.production.share of his group before the stretch. Without it, the reading alone.
+ */
+export function overall(def: PlayerDef, production?: number): number {
   if (def.position === 'G' && def.goalie) {
     let s = 0, t = 0;
     for (const [k, w] of Object.entries(GOALIE) as [keyof GoalieAttrs, number][]) { s += def.goalie[k] * w; t += w; }
     return clampOverall(stretch(s / t, O.goalieStretch));
   }
+  const isD = def.position === 'LD' || def.position === 'RD';
+  const best = reading(def);
+  const share = production === undefined ? 0 : TUNING.production.share[isD ? 'D' : 'F'];
+  return clampOverall(stretch(best + share * ((production ?? best) - best), isD ? O.defenceStretch : O.stretch));
+}
+
+/** A skater's reading before the stretch: the weighted mean of his ratings in his better role. */
+export function reading(def: PlayerDef): number {
   // Rated in his better role: his primary style leading, or his secondary leading (an elite offensive defenceman read as
   // two-way first is still rated as the offensive defenceman he also is).
   const style = styleOf(def);
@@ -104,7 +116,7 @@ export function overall(def: PlayerDef): number {
     const role = k ? (isD ? D_ROLES[k] : F_ROLES[k]) : undefined;
     if (role) best = Math.max(best, general + (isD ? O.roleShare : O.forwardRoleShare) * (weightedMean(def, role) - general));
   }
-  return clampOverall(stretch(best, isD ? O.defenceStretch : O.stretch));
+  return best;
 }
 
 /** A weighted mean stretched about the centre: `above` times its distance above, `below` times its distance below. */

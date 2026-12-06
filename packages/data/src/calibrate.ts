@@ -61,7 +61,8 @@ function quantile(xs: number[], q: number): number {
   return s.length === 0 ? 0 : s[Math.min(s.length - 1, Math.floor(q * s.length))]!;
 }
 
-export function calibrate(clubs: ClubFile[], targets: Map<string, Target>): CalibrationReport {
+/** `production`: each skater's production rating for his overall (build.ts productionRatings). */
+export function calibrate(clubs: ClubFile[], targets: Map<string, Target>, production: Map<string, number> = new Map()): CalibrationReport {
   const C = TUNING.calibrate;
   const HB = SIM.habitBase;
   const skaters = clubs.flatMap((c) => c.players).filter((p) => p.position !== 'G');
@@ -99,7 +100,7 @@ export function calibrate(clubs: ClubFile[], targets: Map<string, Target>): Cali
       bands.set(p.id, { shoot: band(t.attempts, at), pass: band(t.assists, as) });
     }
   }
-  const refresh = () => { for (const p of skaters) { p.badges = earnedBadges(p); p.overall = overall(p); } };
+  const refresh = () => { for (const p of skaters) { p.badges = earnedBadges(p); p.overall = overall(p, production.get(p.id)); } };
 
   let tally = new Map<string, { toi: number; attempts: number; goals: number; assists: number }>();
   C.rounds.forEach((rounds, pass) => {

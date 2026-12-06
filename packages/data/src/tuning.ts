@@ -110,5 +110,13 @@ export const TUNING = {
    * The overall (overall.ts): a weighted mean of his ratings (position weights plus his styles' attribute bias at
    * `styleWeight` a bias point), stretched about `centre` by `stretch` (skaters) or `goalieStretch` (goalies), clamped 1..99.
    */
+  /**
+   * Production in the overall (Task 11 fix round 2, overall.ts): a skater's scoring a 60 minutes as the calibration
+   * chases it (calibrate.ts targets: his real goals and assists a minute, pulled to the prior), goals counting `goals`
+   * and assists `assists` (secondary assists carry less of a scorer's worth than his goals), ranked among his group's
+   * regulars and put on the rating curve; the overall blends that rating in at `share` of the way from his ratings'
+   * weighted mean (by group: forwards, defencemen). A man with no NHL game has no production and keeps the mean.
+   */
+  production: { goals: 1, assists: 0.7, share: { F: 0.4, D: 0 } },
   overall: { centre: 68, stretch: { above: 1.4, below: 0.9 }, defenceStretch: { above: 1.25, below: 0.9 }, goalieStretch: { above: 3.2, below: 1.5 }, styleWeight: 0.1, secondaryShare: 0.5, roleShare: 0.8, forwardRoleShare: 0.5 },
 } as const;

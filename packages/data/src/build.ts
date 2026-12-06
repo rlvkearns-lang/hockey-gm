@@ -11,9 +11,9 @@ import { earnedBadges } from '@hockey/engine/src/badges';
 import { blendHabits, stylesOf } from '@hockey/engine/src/styles';
 import { createRng } from '@hockey/sim';
 import { joinCap, loadSnapshot, type RosterEntry, type Snapshot } from './load';
-import { overall } from './overall';
-import { rating, withOlder, type Two } from './rates';
-import { durability, finishingScale, rateSkaters, readStyle, roundAll, roundHabits, styleBias, type SkaterIn, type SkaterOut } from './skater-ratings';
+import { overall, reading } from './overall';
+import { percentiles, rating, withOlder, type Two } from './rates';
+import { durability, finishingScale, isRegular, rateSkaters, readStyle, roundAll, roundHabits, styleBias, type SkaterIn, type SkaterOut } from './skater-ratings';
 import { leagueSavePct, rateGoalie, withOlderGoalie, type GoalieIn } from './goalie-ratings';
 import { TUNING } from './tuning';
 import { calibrate, type CalibrationReport, type Target } from './calibrate';
@@ -88,6 +88,30 @@ function numbers(roster: RosterEntry[]): Map<number, number> {
   return out;
 }
 
+/**
+ * Production percentiles of one group (TUNING.production): goals and assists a 60 minutes as the calibration's targets
+ * read them (pulled to the prior, eased for proven men), weighted, ranked among the group's regulars.
+ */
+export function productionPercentiles(targets: Target[], regular: boolean[]): number[] {
+  const P = TUNING.production;
+  const v = targets.map((t) => 60 * (P.goals * t.goals + P.assists * t.assists));
+  return percentiles(v, v.filter((_, i) => regular[i]));
+}
+
+/**
+ * Production on the scale of the overall's readings: the group's regulars' readings (overall.ts reading) at his
+ * production percentile (linear between ranks), so blending it in reorders the group without moving its scale.
+ */
+export function productionReadings(pct: Map<string, number>, readings: Map<string, number>, regulars: string[]): Map<string, number> {
+  const sorted = regulars.map((id) => readings.get(id)!).sort((a, b) => a - b);
+  const at = (p: number) => {
+    const x = Math.max(0, Math.min(sorted.length - 1, p * sorted.length - 0.5));
+    const i = Math.floor(x), f = x - i;
+    return sorted[i]! + f * ((sorted[Math.min(i + 1, sorted.length - 1)] ?? sorted[i]!) - sorted[i]!);
+  };
+  return new Map([...pct].map(([id, p]) => [id, at(p)]));
+}
+
 /** The league file of `snap`; `report` receives what the calibration could not reach. */
 export function buildFrom(snap: Snapshot, report?: (r: CalibrationReport) => void): LeagueFile {
   const cap = joinCap(snap.roster, snap.cap);
@@ -113,10 +137,15 @@ export function buildFrom(snap: Snapshot, report?: (r: CalibrationReport) => voi
   });
   // Finishing on one scale for forwards and defencemen.
   const finish = finishingScale(groups.map((g) => g.ins));
+  const productionPct = groups.map(() => new Map<string, number>());
+  const regularIds = groups.map(() => [] as string[]);
   for (const [gi, { group, ins }] of groups.entries()) {
     const out = rateSkaters(ins, group, finish[gi]);
     const dur = durability(ins, group);
     ins.forEach((p, i) => { out[i]!.attrs.durability = dur[i]!; rated.set(p.nhlId, out[i]!); targets.set(String(p.nhlId), out[i]!.target); });
+    const regular = ins.map((p) => isRegular(p.two));
+    const prod = productionPercentiles(out.map((o) => o.target), regular);
+    ins.forEach((p, i) => { productionPct[gi]!.set(String(p.nhlId), prod[i]!); if (regular[i]) regularIds[gi]!.push(String(p.nhlId)); });
   }
 
   // Goalies: the league's save percentage over every goalie who played (not only those on a roster).
@@ -148,9 +177,12 @@ export function buildFrom(snap: Snapshot, report?: (r: CalibrationReport) => voi
     clubOf.get(p.club)!.players.push({ ...def, nhlId: p.id, age: ages.get(p.id)!, overall: overall(def), real });
   }
   // Finishing, shooting and passing through the sim, then badges and overalls from the final ratings.
-  const cal = calibrate(clubs, targets);
+  // Production on each group's scale of readings (from the ratings before the calibration's finishing nudge).
+  const readings = new Map(clubs.flatMap((c) => c.players).filter((p) => p.position !== 'G').map((p) => [p.id, reading(p)]));
+  const production = new Map(groups.flatMap((_, gi) => [...productionReadings(productionPct[gi]!, readings, regularIds[gi]!)]));
+  const cal = calibrate(clubs, targets, production);
   report?.(cal);
-  for (const c of clubs) c.players = c.players.map((p) => { const q = { ...p, badges: earnedBadges(p) }; return { ...q, overall: overall(q) }; });
+  for (const c of clubs) c.players = c.players.map((p) => { const q = { ...p, badges: earnedBadges(p) }; return { ...q, overall: overall(q, production.get(q.id)) }; });
   const y = Math.floor(snap.season / 10000);
   return { season: `${y}-${String((y + 1) % 100).padStart(2, '0')}`, snapshot: snap.date, clubs, schedule: snap.schedule };
 }
