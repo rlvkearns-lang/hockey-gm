@@ -108,6 +108,18 @@ describe('the season (fake simulator)', () => {
     expect(saveToJson(wk)).toBe(saveToJson(once));
   });
 
+  it('reports progress after each day: done counts the games played, total never below done', () => {
+    const start = newLeague(leagueFile(), 'TOR', 8);
+    const seen: [number, number][] = [];
+    const st = simUntil(start, sim, 'end', (d, t) => seen.push([d, t]));
+    expect(seen.length).toBe(new Set(st.schedule.map((s) => s.day)).size);
+    for (let i = 0; i < seen.length; i++) {
+      expect(seen[i]![1]).toBeGreaterThanOrEqual(seen[i]![0]);
+      if (i > 0) expect(seen[i]![0]).toBeGreaterThan(seen[i - 1]![0]);
+    }
+    expect(seen[seen.length - 1]).toEqual([st.schedule.length, st.schedule.length]);
+  });
+
   it('nextUserGame stops right after the user club plays; roundEnd at the end of a round', () => {
     let st = newLeague(leagueFile(), 'TOR', 5);
     for (let k = 0; k < 5; k++) {

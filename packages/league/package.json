@@ -5,7 +5,8 @@
   "type": "module",
   "main": "src/index.ts",
   "scripts": {
-    "test": "vitest run"
+    "test": "vitest run",
+    "season": "tsx scripts/season.ts"
   },
   "dependencies": {
     "@hockey/engine": "*",

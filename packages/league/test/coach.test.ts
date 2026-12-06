@@ -4,9 +4,9 @@
  * filled by the coach, with a note, where they name a man who cannot play (Review Focus 2).
  */
 import { describe, expect, it } from 'vitest';
-import { simulateQuick, type SimTeam } from '@hockey/sim';
+import { coachUnits, simulateQuick, type SimTeam } from '@hockey/sim';
 import { simTeam } from '../../data/src/season';
-import { coachPlan, coachSetup, startsBackup } from '../src/coach';
+import { clubUnits, coachPlan, coachSetup, startsBackup } from '../src/coach';
 import { newLeague } from '../src/season';
 import type { ClubState, LeaguePlayer } from '../src/types';
 import { leagueFile } from './helpers';
@@ -110,6 +110,21 @@ describe('the coach', () => {
     const p3 = coachPlan({ ...base, goalie: g.id, scratches: [g.id] }, { backToBack: false, gameSeed: starterSeed() });
     expect(p3.team.lines.goalie).not.toBe(g.id);
     expect(p3.notes.some((n) => n.includes(g.id))).toBe(true);
+  });
+
+  it('leaves the units to the sim, which plays exactly the coachUnits units (ruling S1)', () => {
+    const st = league();
+    for (const [h, a] of [['TOR', 'MTL'], ['EDM', 'CGY'], ['COL', 'DAL']] as const) {
+      const home = coachSetup(st.clubs.find((c) => c.id === h)!, { backToBack: false, gameSeed: 9 });
+      const away = coachSetup(st.clubs.find((c) => c.id === a)!, { backToBack: false, gameSeed: 10 });
+      expect(home.units).toBeUndefined();
+      const implicit = simulateQuick({ home, away, seed: 77, kind: 'regular' });
+      const explicit = simulateQuick({ home: { ...home, units: coachUnits(home) }, away: { ...away, units: coachUnits(away) }, seed: 77, kind: 'regular' });
+      expect(explicit).toEqual(implicit);
+    }
+    const tor = st.clubs.find((c) => c.id === 'TOR')!;
+    expect(clubUnits(tor).powerPlay.length).toBe(2);
+    expect(clubUnits(tor).penaltyKill[0]!.length).toBe(4);
   });
 
   it('never dresses more than 12 forwards, 6 defencemen and 2 goalies', () => {
