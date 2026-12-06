@@ -31,7 +31,7 @@ export async function newGamePage(app: App, root: HTMLElement): Promise<void> {
   const start = h('button', { type: 'button', class: 'primary big', id: 'start' }, 'Start the season');
   const warn = app.summary !== null ? h('p', { class: 'note' }, 'Starting a new game replaces the game in progress (export it from Saves first to keep it).') : null;
   form.append(
-    h('p', { class: 'lede' }, 'Pick the club you will run. You play the 2026-27 schedule with real rosters; every other club is run by its coach.'),
+    h('p', { class: 'lede' }, 'Pick the club you will run. 2026-27: 84 games a club, on the real schedule with real rosters; every other club is run by its coach.'),
     grid,
     h('div', { class: 'start-row' },
       h('label', { for: 'seed', class: 'seed' }, 'Seed ', seed),

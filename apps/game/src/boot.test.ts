@@ -52,6 +52,9 @@ describe('the page', () => {
     expect(document.querySelector('form')).toBeNull();
     // Vancouver is picked; the Start button works by click (no submit event involved).
     expect($<HTMLInputElement>('input[name=club]:checked')!.value).toBe('VAN');
+    // The season length the page states is the data's.
+    const per = FILE.schedule!.filter((g) => g.home === 'VAN' || g.away === 'VAN').length;
+    expect($('.lede')!.textContent).toContain(`${FILE.season}: ${per} games a club`);
     $<HTMLButtonElement>('#start')!.click();
     await until(() => $('.home-grid'));
     expect($('.brand')!.textContent).toContain('VAN');
@@ -146,14 +149,76 @@ describe('the owner\'s pages', () => {
     location.hash = '#/lines';
     await until(() => $('[data-coach="forwards"]'));
     $<HTMLInputElement>('[data-coach="forwards"]')!.click();
-    await until(() => !$<HTMLSelectElement>('select[data-group="forwards"]')!.disabled);
+    await until(() => /Forward lines: yours now/.test($('.status')!.textContent ?? '') && !$<HTMLSelectElement>('select[data-group="forwards"]')!.disabled);
     const sel = $<HTMLSelectElement>('select[data-group="forwards"][data-unit="0"][data-slot="1"]')!;
     const before = sel.value;
+    const dbg = () => JSON.stringify({ vals: [...document.querySelectorAll<HTMLSelectElement>('select[data-group="forwards"]')].map((x) => x.value), st: $('.status')!.textContent, pages: document.querySelectorAll('.page').length, id });
+    const d0 = dbg();
     sel.value = id;
     sel.dispatchEvent(new Event('change'));
     await until(() => $('.alert:not([hidden])'));
     expect($('.alert')!.textContent).toMatch(/is scratched but is in forward line 1 C/);
-    expect($<HTMLSelectElement>('select[data-group="forwards"][data-unit="0"][data-slot="1"]')!.value).toBe(before);
+    expect($<HTMLSelectElement>('select[data-group="forwards"][data-unit="0"][data-slot="1"]')!.value, d0 + '\n' + dbg()).toBe(before);
+  });
+});
+
+describe('the Lines page by hand', () => {
+  const sel = (g: string, u: number, s: number) => $<HTMLSelectElement>(`select[data-group="${g}"][data-unit="${u}"][data-slot="${s}"]`)!;
+  async function ownForwards(): Promise<void> {
+    await start();
+    await newGame();
+    location.hash = '#/lines';
+    await until(() => $('[data-coach="forwards"]'));
+    $<HTMLInputElement>('[data-coach="forwards"]')!.click();
+    await until(() => /yours now/.test($('.status')!.textContent ?? '') && !sel('forwards', 0, 1).disabled && sel('forwards', 0, 1).value !== '');
+  }
+
+  it('picking a man who is already in another line swaps the two', async () => {
+    await ownForwards();
+    const top = sel('forwards', 0, 1).value, fourth = sel('forwards', 3, 1).value;
+    expect(top).not.toBe(fourth);
+    sel('forwards', 0, 1).value = fourth;
+    sel('forwards', 0, 1).dispatchEvent(new Event('change'));
+    await until(() => sel('forwards', 0, 1).value === fourth && sel('forwards', 3, 1).value === top);
+    expect($('.alert:not([hidden])')).toBeNull();
+    expect($('.status')!.textContent).toMatch(/Line 1 C: .+ Counts from the next game/);
+    // Each man is in the forward lines once.
+    const all = [...document.querySelectorAll<HTMLSelectElement>('select[data-group="forwards"]')].map((s) => s.value);
+    expect(new Set(all).size).toBe(all.length);
+  });
+
+  it('a defenceman at forward is allowed, listed under "out of position", and marked on the page and in the status', async () => {
+    await ownForwards();
+    const s = sel('forwards', 0, 0);
+    const groups = [...s.querySelectorAll('optgroup')].map((g) => g.label);
+    expect(groups).toEqual(['Forwards', 'Out of position: defencemen']);
+    const d = s.querySelector<HTMLOptionElement>('optgroup:nth-of-type(2) option')!.value;
+    s.value = d;
+    s.dispatchEvent(new Event('change'));
+    await until(() => sel('forwards', 0, 0).value === d && $('.slot.off .oop'));
+    expect($('.slot.off .oop')!.textContent).toBe('Out of position');
+    expect($('.status')!.textContent).toContain('out of position (a defenceman at forward)');
+    expect($('.alert:not([hidden])')).toBeNull();
+  });
+});
+
+describe('the Stats page', () => {
+  it('keeps the club filter between skaters and goalies', async () => {
+    await start();
+    await newGame();
+    $<HTMLButtonElement>('.sim button[data-stop="week"]')!.click();
+    await until(() => !$('.topbar')!.classList.contains('busy') && /Played/.test($('.status')!.textContent ?? ''));
+    location.hash = '#/stats';
+    await until(() => $('.stats-out table'));
+    const club = $<HTMLSelectElement>('#st-club')!;
+    club.value = 'TOR';
+    club.dispatchEvent(new Event('change'));
+    await until(() => [...document.querySelectorAll('.stats-out tbody tr')].length > 0 && [...document.querySelectorAll('.stats-out tbody tr')].every((tr) => tr.textContent!.includes('TOR')));
+    location.hash = '#/stats/goalies';
+    await until(() => $('.stats-out table') && $<HTMLSelectElement>('#st-pos') === null);
+    expect($<HTMLSelectElement>('#st-club')!.value).toBe('TOR');
+    await until(() => [...document.querySelectorAll('.stats-out tbody tr')].length > 0);
+    expect([...document.querySelectorAll('.stats-out tbody tr')].every((tr) => tr.textContent!.includes('TOR'))).toBe(true);
   });
 });
 
