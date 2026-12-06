@@ -64,3 +64,24 @@ Decisions the owner made while looking at screen designs on the design canvas. T
 - "Make a promise" is not a button on the player screen. It is something said inside a talk with that player.
 - A promise made to a player can be passed on to the coach in a talk with the coach. **[my call]** Each open promise shows whether the coach knows. While the coach sets the lines, a promise about ice time that he was never told about is likely to be broken by accident; told, he reacts by his own personality (agrees, agrees with conditions, pushes back), and it counts as a request to him.
 - A scout sends a short scouting report on a few players he has just watched: for each, why he likes him, his worry, his opinion on where to take him, and how sure he is. It arrives in the talk with that scout (and links to the draft board). **[my call]** Reports come after a trip or a set of viewings, in that scout's own voice, and are built from the same findings as the draft board's report.
+
+## Trades (owner, 2026-12-06; screen not drawn yet)
+
+- Trade blocks, player values, incoming offers.
+- Start a chat with the other GM or with an agent from the trade screen.
+- Ask a player to waive his no-trade for this team and this deal.
+- Three-way trades, salary retention, and a "find a trade" helper.
+
+## Team and staff (owner, 2026-12-06; screen not drawn yet)
+
+- "Roster" in the top menu becomes "Team", with a switch to Staff.
+- Staff: hire scouts, medical staff and coaches. Options for auto-scouting and auto-hiring of medical staff.
+
+## Calendar (owner, 2026-12-06)
+
+- Important dates and key events must stand out: colour, outline, highlight or bold.
+
+## Ratings scale (owner, 2026-12-06)
+
+- Everyone gets a bump: the worst NHL players sit around 65 and up, the best stay at 99, the average player about 79.
+
