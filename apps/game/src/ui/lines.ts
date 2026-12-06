@@ -96,10 +96,11 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
   }
   function swap(a: SlotRef, b: SlotRef): void {
     const A = shown(lineup, a), B = shown(lineup, b);
-    commit(swapSlots(lineup, a, b), `${slotName(a)}: ${manText(a.group, B)} · ${slotName(b)}: ${manText(b.group, A)}`);
+    // In a group the coach decides only the man moved is locked (where he lands); the other is the coach's to place.
+    commit(swapSlots(lineup, a, b), lineup.own[b.group].coach ? `Locked: ${slotName(b)}: ${manText(b.group, A)}` : `${slotName(a)}: ${manText(a.group, B)} · ${slotName(b)}: ${manText(b.group, A)}`);
   }
   function place(s: SlotRef, id: string): void {
-    commit(placePlayer(lineup, s, id), `${slotName(s)}: ${manText(s.group, id)}`);
+    commit(placePlayer(lineup, s, id), `${lineup.own[s.group].coach ? 'Locked: ' : ''}${slotName(s)}: ${manText(s.group, id)}`);
   }
 
   const refOf = (el: HTMLElement): SlotRef => ({ group: el.dataset.group as LineGroupKey, unit: Number(el.dataset.unit), slot: Number(el.dataset.slot) });

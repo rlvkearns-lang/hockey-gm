@@ -54,6 +54,8 @@ export async function boot(opts: BootOptions): Promise<() => void> {
   const statusEl = h('div', { class: 'status', role: 'status', 'aria-live': 'polite' });
   // The status line is in the page flow under the top bar (a page may take it into its own row, as Lines does).
   const statusHome = h('div', { class: 'status-home' }, statusEl);
+  /** The home takes room only while there is something to say. */
+  const setStatusText = (text: string) => { statusEl.textContent = text; statusHome.classList.toggle('has-status', text !== ''); };
   const noticeEl = h('div', { class: 'notice', hidden: true });
   const engineEl = h('div', { class: 'notice engine', role: 'status', hidden: true });
   resetStorageCheck();
@@ -93,9 +95,9 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     },
     statusEl,
     status(text: string) {
-      statusEl.textContent = text;
+      setStatusText(text);
       clearTimeout(statusTimer);
-      statusTimer = setTimeout(() => { statusEl.textContent = ''; }, 6000);
+      statusTimer = setTimeout(() => setStatusText(''), 6000);
     },
   };
 

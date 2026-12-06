@@ -269,6 +269,22 @@ describe('the Lines page by hand', () => {
   });
 });
 
+describe('the status line', () => {
+  it('takes no room on a page while there is nothing to say, and shows when there is', async () => {
+    await start();
+    await newGame();
+    const home = () => $('.status-home')!;
+    expect(home().classList.contains('has-status')).toBe(false);
+    $<HTMLButtonElement>('.sim button[data-stop="week"]')!.click();
+    await until(() => /Played/.test($('.status')!.textContent ?? ''));
+    expect(home().classList.contains('has-status')).toBe(true);
+    expect($('.status')!.parentElement).toBe(home());
+    location.hash = '#/lines';
+    await until(() => $('.lines-bar .status'));
+    expect($('.lines-bar .status')).not.toBeNull();
+  });
+});
+
 describe('locks on the Lines page', () => {
   const lock = (g: string, u: number, k: number) => $<HTMLButtonElement>(`button.lock[data-lock-group="${g}"][data-lock-unit="${u}"][data-lock-slot="${k}"]`)!;
   it('in a group the coach decides, a move by click locks the man, the mark shows it, unlocking gives the slot back, and "Let the coach decide everything" clears the locks', async () => {
@@ -284,6 +300,8 @@ describe('locks on the Lines page', () => {
     chip('forwards', 3, 1).click();
     await until(() => chip('forwards', 3, 1).dataset.player === a && lock('forwards', 3, 1).getAttribute('aria-pressed') === 'true');
     expect(lock('forwards', 3, 1).getAttribute('aria-label')).toMatch(/^Unlock/);
+    // The label names only the man locked and his slot (the coach places the other).
+    expect($('.status')!.textContent).toMatch(/^Locked: Line 4 C: [^·]+$/);
     expect(chip('forwards', 3, 1).classList.contains('locked')).toBe(true);
     expect(lock('forwards', 0, 1).getAttribute('aria-pressed')).toBe('false');
     expect(chip('forwards', 0, 1).classList.contains('locked')).toBe(false);
