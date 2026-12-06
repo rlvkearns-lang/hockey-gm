@@ -55,3 +55,9 @@ Decisions the owner made while looking at screen designs on the design canvas. T
 
 - A separate socials screen. Posts react to what happens: a draft pick, a trade, a signing. Fan mood, approval of the GM's recent moves.
 - Handles, scouts and prospects on mock-ups are invented; no made-up quotes from real people.
+
+## Talks
+
+- One Talks screen for talking to anyone: players, the coach, the assistant GM, scouts, agents, other GMs, the team owner.
+- "Make a promise" is not a button on the player screen. It is something said inside a talk with that player.
+- A promise made to a player can be passed on to the coach in a talk with the coach. **[my call]** Each open promise shows whether the coach knows. While the coach sets the lines, a promise about ice time that he was never told about is likely to be broken by accident; told, he reacts by his own personality (agrees, agrees with conditions, pushes back), and it counts as a request to him.
