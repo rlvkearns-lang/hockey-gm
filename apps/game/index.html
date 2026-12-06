@@ -376,7 +376,7 @@ body.chip-dragging .chip { cursor: grabbing; }
 .chip.scratched { border-style: dotted; color: var(--muted); }
 .slots-powerPlay .slot .chip, .slots-penaltyKill .slot .chip, .slots-overtime .slot .chip { width: auto; flex: 1 1 0; }
 .slot.off .chip { border-color: var(--accent); }
-.slot-body { display: flex; gap: 4px; min-width: 0; align-items: stretch; }
+.slot-body { flex: 1 1 0; display: flex; gap: 4px; min-width: 0; align-items: stretch; }
 .slot-body .chip { flex: 1 1 0; width: auto; }
 .lock { flex: none; width: 30px; padding: 0; display: flex; align-items: center; justify-content: center; background: transparent; border: 1px solid var(--line); color: var(--faint); }
 .lock:hover:not(:disabled) { color: var(--text); }
@@ -387,6 +387,8 @@ body.chip-dragging .chip { cursor: grabbing; }
 .lock.on .lock-mark { background: currentColor; }
 .chip.locked { border-left: 3px solid var(--accent); }
 .tray { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 10px; }
+.tray-compact .chip-style { display: none; }
+.tray-compact .chip { padding: 5px 8px; }
 .tray .chip { width: auto; flex: 0 1 auto; max-width: 100%; }
 .goalies { display: flex; flex-direction: column; gap: 6px; padding-top: 10px; }
 

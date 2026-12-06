@@ -200,7 +200,7 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
         h('span', { class: 'slot-pos' }, s.label), h('div', { class: 'slot-body' }, slotChip$(g, ui, si), g.coach ? lockButton(g, ui, si) : null), s.off ? h('span', { class: 'oop' }, 'Out of position') : null)))));
     const opts = byId();
     const bench = trayIds(lineup, v, g.key).map((id) => opts.get(id)!);
-    const tray = bench.length === 0 ? null : h('div', { class: 'tray', role: 'group', 'aria-label': `${g.label}: on the bench` }, ...bench.map((o) => trayChip$(g, o)));
+    const tray = bench.length === 0 ? null : h('div', { class: `tray${isLineGroup(g.key) ? '' : ' tray-compact'}`, role: 'group', 'aria-label': `${g.label}: on the bench` }, ...bench.map((o) => trayChip$(g, o)));
     return h('section', { class: `panel group${g.coach ? ' coach' : ''}`, 'data-group': g.key },
       h('div', { class: 'group-head' }, h('h2', null, g.label), h('label', { class: 'coach-toggle', for: `coach-${g.key}` }, box, ' Coach decides')),
       h('p', { class: 'muted small' }, HELP[g.key]),

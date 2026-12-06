@@ -545,6 +545,57 @@ rmSync(join(out, '_save.json'), { force: true });
   }
 }
 
+// 4. Locks: in a group the coach decides, move the fourth-line centre to line 1 by click (he is locked there), play
+// three games, check on the Lines page that he is still there and, in the box scores, that he played more even-strength
+// minutes than the man he displaced; unlock; lock marks off in a group the owner sets. Shots: lines-locked-1280/390
+// (into LOCKS_SHOTS, or <out>/locks).
+{
+  const dir = process.env.LOCKS_SHOTS ?? join(out, 'locks');
+  mkdirSync(dir, { recursive: true });
+  const slot = (u, k) => `.chip[data-group="forwards"][data-unit="${u}"][data-slot="${k}"]`;
+  const lockBtn = (u, k) => `button.lock[data-lock-group="forwards"][data-lock-unit="${u}"][data-lock-slot="${k}"]`;
+  const { ctx: c, p: pg } = await open({ viewport: { width: 1280, height: 900 }, colorScheme: 'dark' });
+  await pg.goto(url);
+  await pg.waitForSelector('.new-game');
+  await pg.click('#start');
+  await pg.waitForSelector('.home-grid');
+  await pg.click('.nav a[href="#/roster"]');
+  await pg.click('a[href="#/lines"]');
+  await pg.waitForSelector(slot(0, 1));
+  const t17 = log.checks.locks = {};
+  t17.enabledInCoachGroup = await pg.$eval(slot(0, 1), (e) => !e.disabled);
+  const first = await pg.$eval(slot(0, 1), (e) => e.dataset.player), fourth = await pg.$eval(slot(3, 1), (e) => e.dataset.player);
+  await pg.click(slot(0, 1));
+  await pg.click(slot(3, 1));
+  await pg.waitForFunction(([s, id]) => document.querySelector(s)?.dataset.player === id, [slot(0, 1), fourth]);
+  await pg.waitForFunction((s) => document.querySelector(s)?.getAttribute('aria-pressed') === 'true', lockBtn(0, 1));
+  t17.lockedOnLine1 = { player: await pg.$eval(slot(0, 1), (e) => e.dataset.player) === fourth, mark: await pg.$eval(slot(0, 1), (e) => e.classList.contains('locked')), status: await pg.textContent('.status') };
+  await pg.evaluate(() => window.scrollTo(0, 0));
+  await pg.waitForTimeout(150);
+  await pg.screenshot({ path: join(dir, 'lines-locked-1280.png'), fullPage: true });
+  t17.effect = await lineTakesEffect(pg, 3, fourth, first);
+  await pg.click('.nav a[href="#/roster"]');
+  await go(pg, '#/lines', slot(0, 1));
+  t17.stillThere = (await pg.$eval(slot(0, 1), (e) => e.dataset.player)) === fourth;
+  t17.noteAfterGames = await pg.$$eval('.lines .note li', (x) => x.map((e) => e.textContent));
+  await pg.click(lockBtn(0, 1));
+  await pg.waitForFunction((s) => document.querySelector(s)?.getAttribute('aria-pressed') === 'false', lockBtn(0, 1));
+  t17.unlocked = await pg.$eval(slot(0, 1), (e) => !e.classList.contains('locked'));
+  // Lock one again for the narrow shot.
+  await pg.click(lockBtn(1, 0));
+  await pg.waitForFunction((s) => document.querySelector(s)?.getAttribute('aria-pressed') === 'true', lockBtn(1, 0));
+  await pg.setViewportSize({ width: 390, height: 844 });
+  await pg.waitForTimeout(150);
+  await pg.evaluate(() => window.scrollTo(0, 0));
+  await pg.screenshot({ path: join(dir, 'lines-locked-390.png'), fullPage: true });
+  t17.overflow390 = await pg.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  await pg.setViewportSize({ width: 1280, height: 900 });
+  await pg.click('[data-coach="forwards"]');
+  await pg.waitForFunction(() => document.querySelectorAll('section[data-group="forwards"] button.lock').length === 0);
+  t17.noMarksWhenOwnerSets = true;
+  await c.close();
+}
+
 await browser.close();
 writeFileSync(join(out, 'log.json'), JSON.stringify(log, null, 2));
 console.log(JSON.stringify(log, null, 2));

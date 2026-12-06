@@ -149,19 +149,20 @@ describe('trayIds', () => {
   });
   it('a unit group lists every dressed skater, those in no unit first, and never a scratched man', () => {
     const v = view();
-    v.skaters = [...v.skaters, opt('x', 'C'), opt('s1', 'C', true)];
+    v.skaters = [...v.skaters, opt('x', 'C'), opt('s1', 'C', true), ...['D1', 'D2', 'D3', 'D4', 'D5', 'D6'].map((d) => opt(d, 'LD'))];
     const lu = lineupOf(v);
     for (const g of ['powerPlay', 'penaltyKill', 'overtime'] as const) {
       const t = trayIds(lu, v, g);
       expect(t).toContain('a');
       expect(t).toContain('d');
       expect(t).not.toContain('s1');
-      expect(t.length).toBe(v.skaters.length - 1);
+      expect(t).not.toContain('x');
+      expect(t.length).toBe(18);
     }
     const pp = trayIds(lu, v, 'powerPlay');
-    expect(pp.indexOf('x')).toBeLessThan(pp.indexOf('a'));
+    expect(pp.indexOf('k')).toBeLessThan(pp.indexOf('a'));
     expect(unitsOf(lu, 'powerPlay', 'a')).toEqual([0]);
-    expect(unitsOf(lu, 'powerPlay', 'x')).toEqual([]);
+    expect(unitsOf(lu, 'powerPlay', 'k')).toEqual([]);
   });
   it('a man in PP1 can be placed into PP2 from the tray (the tray holds him)', () => {
     const v = view();

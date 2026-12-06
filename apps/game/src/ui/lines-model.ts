@@ -118,14 +118,17 @@ export function unitsOf(l: Lineup, group: LineGroupKey, id: string): number[] {
 
 /**
  * The men a group's tray lists. Lines and pairs: skaters not in the line-up, the dressed before the scratched, natural
- * position first. A special-teams group: every dressed skater (never a scratched man), those in no unit first, so a man
+ * position first. A special-teams group: every dressed skater (the men in the lines and pairs; never a scratched man), those in no unit first, so a man
  * in one unit can be put into another from the tray.
  */
 export function trayIds(l: Lineup, v: LinesView, group: LineGroupKey): string[] {
   const isD = (p: string) => p === 'LD' || p === 'RD';
   if (!isLineGroup(group)) {
     const inUnit = (id: string) => unitsOf(l, group, id).length > 0;
-    return v.skaters.filter((o) => !o.scratched).sort((a, b) => Number(inUnit(a.id)) - Number(inUnit(b.id))).map((o) => o.id);
+    // Dressed: the men in the lines and pairs as they play.
+    const dressed = new Set<string>();
+    for (const g of LINE_GROUPS) l.own[g].units.forEach((u, unit) => u.forEach((_, slot) => dressed.add(shown(l, { group: g, unit, slot }))));
+    return v.skaters.filter((o) => !o.scratched && dressed.has(o.id)).sort((a, b) => Number(inUnit(a.id)) - Number(inUnit(b.id))).map((o) => o.id);
   }
   const used = new Set<string>();
   for (const g of LINE_GROUPS) l.own[g].units.forEach((u, ui) => u.forEach((_, slot) => { const id = shown(l, { group: g, unit: ui, slot }); if (id !== '') used.add(id); }));
