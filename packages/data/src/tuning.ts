@@ -88,10 +88,15 @@ export const TUNING = {
    * `k`: minutes pulling his real attempts and assists a minute, and attempts pulling his goals per attempt, toward the
    * regulars' mean (a regular) or the replacement prior (anyone else) for the targets. Heavy (Task 6): one season's
    * hot shooting is partly luck, and the sim adds its own, so unshrunk targets crowd the top (20 hundred-point men).
-   * A man with more than `kGames` games over the two seasons has his goals per attempt pulled with k times kGames over
-   * his games (fix round 1: a proven finisher keeps more of his level).
+   * A man with more than `kGames` games over the two seasons has the stats marked in `ease` pulled with k times kGames
+   * over his games (fix round 1: a proven finisher keeps more of his level; fix round 2: a proven set-up man too, with
+   * the assists' k lighter: the heavier pull held the elite scorers some 15-20% under their real pace).
+   * accuracy.reach (fix round 2: 8 -> 10): a man whose ratings shoot more than his real attempts even at the shoot
+   * habit's floor is held nearer his real goals by a lower finishing offset; at 8 such men (high-rated forwards who
+   * shoot little) scored some 12% over their real rates and crowded the 100-point row. Further (12) and the shown
+   * accuracy strays from the stats' ranks (face.test.ts reads it against goals a game).
    */
-  calibrate: { rounds: [100, 100, 150, 200, 250, 300], step: [1, 0.8, 0.6, 0.45, 0.35, 0.25], seed: 7_000_001, perPoint: 0.012, goalsOffset: -0.04, accuracy: { reach: 8, elite: 0.95, topTenth: 0.9, ordinary: 89, cap: 99 }, habits: { band: [0.1, 0.9] as [number, number], tail: 0.03 }, k: { attempts: 60, goalsPerAttempt: 600, assists: 900 }, kGames: 60 },
+  calibrate: { rounds: [100, 100, 150, 200, 250, 300], step: [1, 0.8, 0.6, 0.45, 0.35, 0.25], seed: 7_000_001, perPoint: 0.012, goalsOffset: -0.04, accuracy: { reach: 10, elite: 0.95, topTenth: 0.9, ordinary: 89, cap: 99 }, habits: { band: [0.1, 0.9] as [number, number], tail: 0.03 }, k: { attempts: 60, goalsPerAttempt: 600, assists: 100 }, kGames: 60, ease: { attempts: false, goalsPerAttempt: true, assists: true } },
   /**
    * The overall (overall.ts): a weighted mean of his ratings (position weights plus his styles' attribute bias at
    * `styleWeight` a bias point), stretched about `centre` by `stretch` (skaters) or `goalieStretch` (goalies), clamped 1..99.

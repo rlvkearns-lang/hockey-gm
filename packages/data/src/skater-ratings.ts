@@ -218,9 +218,9 @@ function targets(two: Two[], regular: boolean[]): Target[] {
   const hits = shrunkAll(two, regular, STATS.hits60), take = shrunkAll(two, regular, STATS.takeaways60);
   // A regular's rate is pulled to the regulars' pooled rate (what a regular does), anyone else's to the
   // replacement-level prior (a man the stats say little about is a depth man).
-  // Finishing's k eases with the evidence: a man with more than calibrate.kGames games over the two seasons has his goals
-  // per attempt pulled with k times kGames over his games (a proven finisher keeps more of his level). Attempts and
-  // assists keep their k (a set-up man's assists already rest on many minutes).
+  // The k of the stats in calibrate.ease eases with the evidence: a man with more than calibrate.kGames games over the
+  // two seasons has them pulled with k times kGames over his games (a proven finisher or set-up man keeps more of his
+  // level). Attempts keep their k.
   const of = (stat: Stat, k: number, ease = false) => {
     const st = { ...stat, k };
     const to = prior(two, regular, st), mean = groupMean(two.filter((_, i) => regular[i]), st);
@@ -229,7 +229,8 @@ function targets(two: Two[], regular: boolean[]): Target[] {
       return shrunk(t, { ...st, k: ease ? k * Math.min(1, TUNING.calibrate.kGames / Math.max(1, games)) : k }, regular[i] ? mean : to);
     });
   };
-  const a = of(STATS.attempts60, C.attempts), g = of(STATS.goalsPerAttempt, C.goalsPerAttempt, true), s = of(STATS.assists60, C.assists);
+  const E = TUNING.calibrate.ease;
+  const a = of(STATS.attempts60, C.attempts, E.attempts), g = of(STATS.goalsPerAttempt, C.goalsPerAttempt, E.goalsPerAttempt), s = of(STATS.assists60, C.assists, E.assists);
   const plain = (t: Two, f: (x: SkaterSeason) => number) => (t.cur ? f(t.cur) : 0) + (t.prev ? f(t.prev) : 0);
   return two.map((t, i) => ({
     attempts: a[i]!, goals: a[i]! * g[i]!, assists: s[i]!, toi: blend(t, (x) => x.toi / 60) / Math.max(1e-9, blend(t, (x) => x.gp)),
