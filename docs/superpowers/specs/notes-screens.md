@@ -1,0 +1,57 @@
+# Working notes: how the game looks (owner, 2026-12-06)
+
+Decisions the owner made while looking at screen designs on the design canvas. The canvas shows the finished game, not what is built today. Lines marked **[my call]** are Claude's choices.
+
+## Standing rules
+
+- The design screens show the full intended game. Do not trim a screen to what is built, and do not tell the owner a thing "does nothing yet".
+- Before asking the owner anything, check these notes files. Majors and fighting are wanted; "minors only" was a build-order decision, never a no.
+- No over-explaining text on screens ("claudeisms"): labels and numbers, not sentences about what the screen is.
+
+## Look
+
+- Chosen look: the "sports page, night edition": dark page, serif headlines (Newsreader), IBM Plex Sans and Mono, one accent colour (#e8b84a).
+- Home has a strip of the next week's days with that day's events, and there is a separate calendar page (month grid, the day's events, season dates).
+
+## Ratings on screen
+
+- A player's rating moves only with form and performance, health and how he is feeling. It never moves with chemistry or with the slot he plays.
+- Chemistry is a separate add-on number for a line or unit.
+- Show one number: the current rating, with a green up arrow or red down arrow when it has moved. Do not show the old number beside it. A flame marks a hot player.
+
+## Attributes (28 skater attributes)
+
+- Wrist shot accuracy, wrist shot power, slap shot accuracy, slap shot power (one-timers read the slap ratings; there is no one-timer attribute), passing, puck handling, deking (new: beating a man one-on-one), hand-eye, vision, faceoffs.
+- Offensive awareness (the owner confirmed this is the same thing as hockey IQ; it replaces `iq`), defensive awareness (replaces `defensivePositioning`), poise, compete, fortitude, discipline, stick checking, shot blocking, aggression.
+- Speed, acceleration, agility, balance, stamina, strength, body checking, fighting, durability.
+- To do when attributes are next touched: `SKATER_ATTRS` in `packages/engine/src/attributes.ts` and the ratings build in `packages/data`.
+
+## Potential
+
+- Shown as a tier with stars, a certainty (high, medium, low) and an overall range that narrows with age and games played. The owner's examples: "high top 6, medium elite, medium franchise".
+- **[my call]** Tiers: Franchise, Elite, Top line forward / Top pair defenceman / Starter, Top 6 / Top 4, Top 9 / Bottom pair / Backup, Depth. The true ceiling is hidden.
+
+## Player profile
+
+- Opens from a click on a player anywhere (roster, lines, trades).
+- Shows: attributes (each with current and potential as a two-part bar), badges, development over time, stats over time, contract, how he feels (as the "what we know" card from `notes-people.md`, read through people, not a number), his role, and dated updates.
+- Badges: the agreed list in `notes-engine-play.md`; no gold, silver or bronze levels unless the owner asks.
+
+## Lines
+
+- Separate screens for even strength, power play and penalty kill.
+- Even strength: chemistry per line and pair with the reason, rating arrows, hot and cold markers.
+- Power play and penalty kill: an on-ice view showing where each player will be. The owner or the coach can change who is on each unit, who plays each spot, and who is the quarterback (the distributor).
+
+## Draft
+
+- Columns: player type, league, games and points, ceiling, potential, range, whether our scouts have seen him.
+- Gems are marked. A scouted player opens a report: traits, likes, worries, character.
+- Some players have one scout's personal word in a small box under the character section, separate from likes and worries; those players carry a small yellow marker in the list.
+- A stats view (GP, G, A, S and so on) with a letter grade for how hard his league is.
+- Filters are dropdowns, not a row of buttons. A social panel that can be closed or minimised.
+
+## Socials
+
+- A separate socials screen. Posts react to what happens: a draft pick, a trade, a signing. Fan mood, approval of the GM's recent moves.
+- Handles, scouts and prospects on mock-ups are invented; no made-up quotes from real people.
