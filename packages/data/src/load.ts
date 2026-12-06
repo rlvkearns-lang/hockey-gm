@@ -20,6 +20,14 @@ export type SkaterSeason = {
   faceoffs: number; faceoffsWon: number;
   minors: number; majors: number; pim: number; drawn: number;
   teams: string[];
+  /** The NHL's tracking numbers for the season (edge-skaters.json), when it tracked him. */
+  edge?: EdgeSeason;
+};
+
+/** A season's tracking numbers (mph; null where the service gave none): top speed, speed bursts, shot speeds. */
+export type EdgeSeason = {
+  speedMax: number | null; bursts22: number | null; bursts20To22: number | null; bursts18To20: number | null;
+  topShotSpeed: number | null; avgShotSpeed: number | null; shots80Plus: number | null;
 };
 
 export type GoalieSeason = { gp: number; shotsAgainst: number; saves: number; toi: number; teams: string[] };
@@ -62,7 +70,21 @@ function byId(list: Row[], what: string): Map<number, Row> {
   return m;
 }
 
-function skaterSeasons(dir: string): Map<number, SkaterSeason> {
+/** The tracking rows of one season (edge-skaters.json in the snapshot directory) by player id. */
+function edgeSeasons(dataDir: string, season: number): Map<number, EdgeSeason> {
+  const out = new Map<number, EdgeSeason>();
+  const path = join(dataDir, 'edge-skaters.json');
+  if (!existsSync(path)) return out;
+  for (const r of (readJson(path) as { rows: (EdgeSeason & { playerId: number; season: number })[] }).rows) {
+    if (r.season !== season) continue;
+    if (out.has(r.playerId)) throw new Error(`edge: player ${r.playerId} has two rows for ${season}`);
+    const { playerId: _id, season: _s, ...e } = r;
+    out.set(r.playerId, e);
+  }
+  return out;
+}
+
+function skaterSeasons(dir: string, edge: Map<number, EdgeSeason>): Map<number, SkaterSeason> {
   const summary = byId(rows(dir, 'skater-summary.json'), `${dir} summary`);
   const realtime = byId(rows(dir, 'skater-realtime.json'), 'realtime');
   const toi = byId(rows(dir, 'skater-timeonice.json'), 'timeonice');
@@ -89,6 +111,7 @@ function skaterSeasons(dir: string): Map<number, SkaterSeason> {
       faceoffs, faceoffsWon: Math.round(num(f.faceoffWinPct) * faceoffs),
       minors: num(p.minorPenalties), majors: num(p.majorPenalties), pim: num(s.penaltyMinutes), drawn: num(p.penaltiesDrawn),
       teams: String(s.teamAbbrevs ?? '').split(',').filter((x) => x !== ''),
+      ...(edge.has(id) ? { edge: edge.get(id)! } : {}),
     });
   }
   return out;
@@ -166,7 +189,7 @@ export function loadSnapshot(dataDir: string): Snapshot {
   const date = dataDir.replace(/\/+$/, '').split('/').pop() ?? '';
   return {
     date, season: teams.season, clubs, roster,
-    skaters: { cur: skaterSeasons(dataDir), prev: skaterSeasons(prevDir) },
+    skaters: { cur: skaterSeasons(dataDir, edgeSeasons(dataDir, teams.season)), prev: skaterSeasons(prevDir, edgeSeasons(dataDir, teams.season - 10001)) },
     goalies: { cur: goalieSeasons(dataDir), prev: goalieSeasons(prevDir) },
     bioDraft, cap, schedule,
   };
