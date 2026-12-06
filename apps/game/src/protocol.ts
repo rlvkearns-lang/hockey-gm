@@ -233,7 +233,7 @@ export type TacticsView = {
   choices: TacticChoice[];
 };
 
-export type RatingGroup = { group: string; items: { key: string; label: string; value: number }[] };
+export type RatingGroup = { group: string; stars: number; items: { key: string; label: string; value: number }[] };
 export type GameLogRow = {
   id: string; date: string; label: string | null; opp: string; home: boolean; result: string; outcome: 'W' | 'L' | 'OTL';
   g: number; a: number; plusMinus: number; shots: number; pim: number; hits: number; blocks: number; toi: number;

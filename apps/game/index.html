@@ -384,6 +384,13 @@ fieldset.tactic > p { margin: 8px 0 6px; }
 .ratings { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 44px; }
 .rgroup h2 { display: flex; justify-content: space-between; border-bottom: 1px solid var(--text); padding-bottom: 8px; margin-bottom: 4px; }
 .rgroup h2 .num { color: var(--text); font-size: 12px; letter-spacing: 0; }
+.rgroup h2 .rhead { display: inline-flex; align-items: baseline; gap: 8px; white-space: nowrap; flex: none; }
+.stars { display: inline-flex; font-size: 12px; line-height: 1; letter-spacing: 0; }
+.stars .st { display: inline-block; width: 1em; text-align: center; }
+.stars .full { color: #e8b84a; }
+.stars .empty { color: #2c2f33; }
+.stars .half { color: #2c2f33; position: relative; }
+.stars .half::before { content: '\2605'; color: #e8b84a; position: absolute; left: 0; top: 0; width: 1em; clip-path: inset(0 50% 0 0); }
 .rlist { margin: 0 0 22px; }
 .attr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px 10px; align-items: baseline; padding: 9px 0 10px; font: 14.5px/1 var(--sans); }
 .rname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

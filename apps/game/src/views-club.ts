@@ -8,7 +8,7 @@ import {
   type ClubPatch, type ClubState, type GoalieTotal, type LeaguePlayer, type LeagueState, type SkaterTotal,
 } from '@hockey/league';
 import type { SimTeam } from '@hockey/sim';
-import { untilYear } from './format';
+import { starsOf, untilYear } from './format';
 import { gameLine, wholeRating } from './views';
 import type { TacticChoice, TacticDef, TacticStat, GameLogRow, LineGroup, LineGroupKey, LineOption, LinesView, PlayerView, RatingGroup, RosterRow, RosterView, TacticsView } from './protocol';
 
@@ -286,9 +286,10 @@ const GOALIE_GROUPS: [string, string[]][] = [
 
 export function ratingGroups(p: LeaguePlayer): RatingGroup[] {
   const src = (isGoalie(p) && p.goalie !== null ? p.goalie : p.attrs) as unknown as Record<string, number>;
-  return (isGoalie(p) ? GOALIE_GROUPS : SKATER_GROUPS).map(([group, keys]) => ({
-    group, items: keys.filter((k) => typeof src[k] === 'number').map((k) => ({ key: k, label: LABELS[k] ?? k, value: wholeRating(src[k]!) })),
-  }));
+  return (isGoalie(p) ? GOALIE_GROUPS : SKATER_GROUPS).map(([group, keys]) => {
+    const items = keys.filter((k) => typeof src[k] === 'number').map((k) => ({ key: k, label: LABELS[k] ?? k, value: wholeRating(src[k]!) }));
+    return { group, stars: starsOf(Math.round(items.reduce((s, x) => s + x.value, 0) / Math.max(1, items.length))), items };
+  });
 }
 
 export function playerView(st: LeagueState, id: string): PlayerView {

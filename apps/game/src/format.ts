@@ -106,3 +106,9 @@ export function untilYear(through: string): number {
   const start = Number(through.slice(0, 4));
   return start + 1;
 }
+
+/** The game's one star scale: 0.5 at 66 or less, 5 at 96 or more, a straight line between, to the nearest half. */
+export function starsOf(value: number): number {
+  const s = 0.5 + ((value - 66) * 4.5) / 30;
+  return Math.min(5, Math.max(0.5, Math.round(s * 2) / 2));
+}

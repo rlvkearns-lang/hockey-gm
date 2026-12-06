@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, clock, dateLong, dateShort, decimal, dayHead, initialName, inkOn, money, monthDay, pct3, periodLabel, record, signed, splitClub, toi, untilYear } from './format';
+import { addDays, clock, dateLong, dateShort, decimal, dayHead, initialName, inkOn, money, monthDay, pct3, periodLabel, record, signed, splitClub, starsOf, toi, untilYear } from './format';
 
 describe('format', () => {
   it('records, signs and rates', () => {
@@ -77,5 +77,15 @@ describe('money', () => {
     expect(untilYear('2031-32')).toBe(2032);
     expect(untilYear('2026-27')).toBe(2027);
   });
-});
 
+  it('starsOf: one scale for the game, 66 or less is half a star, 96 or more is five, rounded to a half', () => {
+    const table: [number, number][] = [[79, 2.5], [85, 3.5], [90, 4], [93, 4.5], [96, 5], [40, 0.5], [66, 0.5], [99, 5]];
+    for (const [v, s] of table) expect(starsOf(v), String(v)).toBe(s);
+    for (let v = 0; v <= 100; v++) {
+      const s = starsOf(v);
+      expect(s * 2 % 1, String(v)).toBe(0);
+      expect(s).toBeGreaterThanOrEqual(0.5);
+      expect(s).toBeLessThanOrEqual(5);
+    }
+  });
+});

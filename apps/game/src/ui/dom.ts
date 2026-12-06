@@ -99,3 +99,13 @@ export function teamTabs(current: 'roster' | 'lines' | 'tactics'): HTMLElement {
   const tab = (r: string, label: string) => h('a', { href: `#/${r}`, 'aria-current': r === current ? 'page' : null }, label);
   return h('nav', { class: 'tabs', 'aria-label': 'Club pages' }, tab('roster', 'Team'), tab('lines', 'Lines'), tab('tactics', 'Tactics'));
 }
+
+/** Five star places for a count in halves (0.5..5): full stars accent, a half star clipped by CSS, the rest dim. Text only. */
+export function stars(count: number): HTMLElement {
+  const places: HTMLElement[] = [];
+  for (let i = 0; i < 5; i++) {
+    const cls = count >= i + 1 ? 'full' : count >= i + 0.5 ? 'half' : 'empty';
+    places.push(h('span', { class: `st ${cls}`, 'aria-hidden': 'true' }, '\u2605'));
+  }
+  return h('span', { class: 'stars', role: 'img', 'aria-label': `${count} stars` }, ...places);
+}
