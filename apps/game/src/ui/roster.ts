@@ -101,7 +101,7 @@ export async function rosterPage(app: App, root: HTMLElement, args: string[], ro
     v.lineup === 'coach' ? 'The coach picks the line-up: the best twelve forwards, six defencemen and two goalies by overall. ' : 'Your lines set the line-up (groups you left to the coach are his). ',
     'Scratch a man to keep him out; the change counts from the next game. ', h('a', { href: '#/lines' }, 'Set the lines'), '.') : null;
   const short = shortBench(v.dressed);
-  const dressedLine = h('p', { class: short === null ? 'muted small' : 'alert small' }, short !== null ? h('b', null, `${short}. `) : null,
+  const dressedLine = h('p', { class: short === null ? 'dressed muted small' : 'dressed alert small' }, short !== null ? h('b', null, `${short}. `) : null,
     `Dressed for the next game: ${count(v.dressed.skaters, 'skater')} and ${count(v.dressed.goalies, 'goalie')} (a full bench is 18 and 2).`);
   const notes = v.notes.length === 0 ? null : h('div', { class: 'note' }, h('b', null, 'For the next game the coach changed: '), h('ul', { class: 'plain' }, ...v.notes.map((n) => h('li', null, n))));
   const games = h('div', { class: 'box-grid' },
