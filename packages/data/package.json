@@ -1,0 +1,16 @@
+{
+  "name": "@hockey/data",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "scripts": {
+    "test": "vitest run",
+    "build": "tsx scripts/build-league.ts",
+    "sanity": "tsx scripts/sanity.ts"
+  },
+  "dependencies": {
+    "@hockey/engine": "*",
+    "@hockey/sim": "*"
+  }
+}

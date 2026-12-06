@@ -1,0 +1,164 @@
+/**
+ * The league file: every club of the snapshot with every player on its roster file, rated (skater-ratings.ts,
+ * goalie-ratings.ts), styled and badged by the engine (styleOf, earnedBadges), with an overall (overall.ts), his age at
+ * the snapshot's date and his real line over the two seasons; and the real schedule. No lines or units: the sim's coach
+ * makes them.
+ *
+ * A player belongs to the club whose roster file lists him (a traded man's stat rows name every club he played for).
+ */
+import { STYLES, SKATER_ATTRS, PLAYER_TYPES, type PlayerDef, type Position, type SkaterAttrs, type Style } from '@hockey/engine';
+import { earnedBadges } from '@hockey/engine/src/badges';
+import { blendHabits, stylesOf } from '@hockey/engine/src/styles';
+import { createRng } from '@hockey/sim';
+import { joinCap, loadSnapshot, type RosterEntry, type Snapshot } from './load';
+import { overall } from './overall';
+import { rating, type Two } from './rates';
+import { durability, rateSkaters, readStyle, roundAll, roundHabits, styleBias, type SkaterIn, type SkaterOut } from './skater-ratings';
+import { leagueSavePct, rateGoalie, type GoalieIn } from './goalie-ratings';
+import { TUNING } from './tuning';
+
+export type RealLine = { gp: number; goals: number; assists: number; shots: number; toi: number; shotsAgainst?: number; saves?: number };
+export type LeaguePlayer = PlayerDef & { nhlId: number; age: number; overall: number; real: RealLine | null };
+export type ClubFile = { id: string; name: string; conference: string; division: string; colour: string; players: LeaguePlayer[] };
+export type LeagueFile = { season: string; snapshot: string; clubs: ClubFile[]; schedule: { id: string; date: string; home: string; away: string }[] | null };
+
+/** Whole years between `birth` and `on` (both YYYY-MM-DD). */
+export function ageOn(birth: string, on: string): number {
+  const [by, bm, bd] = birth.split('-').map(Number) as [number, number, number];
+  const [y, m, d] = on.split('-').map(Number) as [number, number, number];
+  return y - by - (m < bm || (m === bm && d < bd) ? 1 : 0);
+}
+
+function positionOf(p: RosterEntry): Position {
+  if (p.positionCode === 'G') return 'G';
+  if (p.positionCode === 'D') return p.shootsCatches === 'R' ? 'RD' : 'LD';
+  return p.positionCode === 'C' ? 'C' : p.positionCode === 'L' ? 'LW' : 'RW';
+}
+
+/** Base rating of a player with no NHL game in either season (TUNING.rookie). */
+export function rookieBase(pick: number | null, age: number): number {
+  const R = TUNING.rookie;
+  return R.top - R.perLog * Math.log10(pick ?? R.unknownPick) + R.perYear * (Math.min(age, R.ageCap) - 19);
+}
+
+function rookieSkater(nhlId: number, position: Position, base: number): SkaterOut {
+  const R = TUNING.rookie;
+  const rng = createRng(nhlId + 0.75);
+  const noise = SKATER_ATTRS.map(() => rng.gauss());
+  const make = (bias: Partial<SkaterAttrs>): SkaterAttrs => roundAll(Object.fromEntries(SKATER_ATTRS.map((k, i) => [k, base + R.styleShare * (bias[k] ?? 0) + R.noise * noise[i]!])) as SkaterAttrs);
+  const group = position === 'LD' || position === 'RD' ? 'D' : 'F';
+  const mean = Object.fromEntries(['shoot', 'pass', 'carry', 'dump', 'hit', 'forecheck', 'netFront', 'joinRush', 'block'].map((h) => [h, stylesOf(group).reduce((a, k) => a + (STYLES[k].habits as Record<string, number>)[h]!, 0) / stylesOf(group).length]));
+  let style = readStyle(position, make({}), mean as never);
+  const attrs = make(styleBias(style.primary, style.secondary));
+  attrs.durability = rating(TUNING.build.base + TUNING.durability.noise * noise[0]!);
+  style = readStyle(position, attrs, blendHabits(style.primary, style.secondary));
+  return { attrs, tendencies: roundHabits(blendHabits(style.primary, style.secondary)), style };
+}
+
+function realSkater(t: Two): RealLine | null {
+  const ss = [t.cur, t.prev].filter((s) => s !== undefined);
+  if (ss.length === 0) return null;
+  const sum = (f: (s: NonNullable<Two['cur']>) => number) => ss.reduce((a, s) => a + f(s!), 0);
+  return { gp: sum((s) => s.gp), goals: sum((s) => s.goals), assists: sum((s) => s.assists), shots: sum((s) => s.shots), toi: sum((s) => s.toi) };
+}
+
+function realGoalie(g: GoalieIn): RealLine | null {
+  const ss = [g.cur, g.prev].filter((s) => s !== undefined);
+  if (ss.length === 0) return null;
+  const sum = (f: (s: NonNullable<GoalieIn['cur']>) => number) => ss.reduce((a, s) => a + f(s!), 0);
+  return { gp: sum((s) => s.gp), goals: 0, assists: 0, shots: 0, toi: sum((s) => s.toi), shotsAgainst: sum((s) => s.shotsAgainst), saves: sum((s) => s.saves) };
+}
+
+/** Sweater numbers: his own, else the lowest free number from 2 (goalies from 30). */
+function numbers(roster: RosterEntry[]): Map<number, number> {
+  const out = new Map<number, number>();
+  const byClub = new Map<string, RosterEntry[]>();
+  for (const p of roster) byClub.set(p.club, [...(byClub.get(p.club) ?? []), p]);
+  for (const list of byClub.values()) {
+    const used = new Set(list.map((p) => p.number).filter((n): n is number => n !== null));
+    for (const p of list) {
+      if (p.number !== null) { out.set(p.id, p.number); continue; }
+      let n = p.positionCode === 'G' ? 30 : 2;
+      while (used.has(n)) n++;
+      used.add(n);
+      out.set(p.id, n);
+    }
+  }
+  return out;
+}
+
+export function buildFrom(snap: Snapshot): LeagueFile {
+  const cap = joinCap(snap.roster, snap.cap);
+  const clubGames = new Map(snap.clubs.map((c) => [c.abbrev, c.gamesPlayed]));
+  const num = numbers(snap.roster);
+  const ages = new Map(snap.roster.map((p) => [p.id, ageOn(p.birthDate, snap.date)]));
+  const pickOf = (p: RosterEntry): number | null => snap.bioDraft.get(p.id) ?? cap.get(p.id)?.draftOverall ?? null;
+
+  // Skaters by group, rated together.
+  const rated = new Map<number, SkaterOut>();
+  for (const group of ['F', 'D'] as const) {
+    const ins: SkaterIn[] = [];
+    for (const p of snap.roster) {
+      if (p.positionCode === 'G' || (group === 'D') !== (p.positionCode === 'D')) continue;
+      const two: Two = { cur: snap.skaters.cur.get(p.id), prev: snap.skaters.prev.get(p.id) };
+      const position = positionOf(p);
+      if (!two.cur && !two.prev) { rated.set(p.id, rookieSkater(p.id, position, rookieBase(pickOf(p), ages.get(p.id)!))); continue; }
+      ins.push({ nhlId: p.id, two, heightCm: p.heightCm, weightKg: p.weightKg, age: ages.get(p.id)!, clubGames: clubGames.get(p.club) ?? 0, position });
+    }
+    const out = rateSkaters(ins, group);
+    const dur = durability(ins, group);
+    ins.forEach((p, i) => { out[i]!.attrs.durability = dur[i]!; rated.set(p.nhlId, out[i]!); });
+  }
+
+  // Goalies: the league's save percentage over every goalie who played (not only those on a roster).
+  const goalieIds = new Set([...snap.goalies.cur.keys(), ...snap.goalies.prev.keys()]);
+  const league = leagueSavePct([...goalieIds].map((id) => ({ nhlId: id, cur: snap.goalies.cur.get(id), prev: snap.goalies.prev.get(id) })));
+
+  const clubs: ClubFile[] = snap.clubs.map((c) => ({ id: c.abbrev, name: c.name, conference: c.conference, division: c.division, colour: c.colour, players: [] }));
+  const clubOf = new Map(clubs.map((c) => [c.id, c]));
+  for (const p of snap.roster) {
+    const position = positionOf(p);
+    const base = {
+      id: String(p.id), name: `${p.first} ${p.last}`, number: num.get(p.id)!, position,
+      heightCm: p.heightCm, weightKg: p.weightKg, subType: null, form: 0, morale: 0, fatigue: 0,
+    };
+    let def: PlayerDef, real: RealLine | null;
+    if (position === 'G') {
+      const g: GoalieIn = { nhlId: p.id, cur: snap.goalies.cur.get(p.id), prev: snap.goalies.prev.get(p.id) };
+      const played = g.cur !== undefined || g.prev !== undefined;
+      const r = rateGoalie(g, league, played ? undefined : rookieBase(pickOf(p), ages.get(p.id)!));
+      def = { ...base, shoots: 'L', catches: p.shootsCatches, type: 'Goalie', attrs: r.attrs, goalie: r.goalie, tendencies: { ...PLAYER_TYPES.Goalie!.tendencies } };
+      real = realGoalie(g);
+    } else {
+      const s = rated.get(p.id)!;
+      def = { ...base, shoots: p.shootsCatches, type: STYLES[s.style.primary as Style].typeKey, style: s.style, attrs: s.attrs, goalie: null, tendencies: s.tendencies };
+      real = realSkater({ cur: snap.skaters.cur.get(p.id), prev: snap.skaters.prev.get(p.id) });
+    }
+    def.badges = earnedBadges(def);
+    clubOf.get(p.club)!.players.push({ ...def, nhlId: p.id, age: ages.get(p.id)!, overall: overall(def), real });
+  }
+  const y = Math.floor(snap.season / 10000);
+  return { season: `${y}-${String((y + 1) % 100).padStart(2, '0')}`, snapshot: snap.date, clubs, schedule: snap.schedule };
+}
+
+export function buildLeague(dataDir: string): LeagueFile {
+  return buildFrom(loadSnapshot(dataDir));
+}
+
+/** Clubs short of 12 forwards, 6 defencemen or 2 goalies, one line each. */
+export function shortfalls(league: LeagueFile): string[] {
+  const out: string[] = [];
+  for (const c of league.clubs) {
+    const f = c.players.filter((p) => p.position === 'C' || p.position === 'LW' || p.position === 'RW').length;
+    const d = c.players.filter((p) => p.position === 'LD' || p.position === 'RD').length;
+    const g = c.players.filter((p) => p.position === 'G').length;
+    if (f < 12 || d < 6 || g < 2) out.push(`${c.id}: ${f} forwards, ${d} defencemen, ${g} goalies (needs 12, 6, 2)`);
+  }
+  return out;
+}
+
+/** Roster players the contracts site's pages could not be joined to, as "CLUB First Last". */
+export function unjoined(snap: Snapshot): string[] {
+  const cap = joinCap(snap.roster, snap.cap);
+  return snap.roster.filter((p) => cap.get(p.id) === null).map((p) => `${p.club} ${p.first} ${p.last}`);
+}

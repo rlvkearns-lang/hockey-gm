@@ -7,14 +7,16 @@
     "apps/*"
   ],
   "scripts": {
-    "test": "npm -w packages/engine run test && npm -w apps/debug run test && npm -w apps/viewer run test && npm -w packages/sim run test",
+    "test": "npm -w packages/engine run test && npm -w apps/debug run test && npm -w apps/viewer run test && npm -w packages/sim run test && npm -w packages/data run test",
     "test:picture": "npm -w apps/viewer run test:picture",
     "test:calibration": "npm -w packages/engine run test:calibration",
     "bench": "tsx packages/engine/scripts/bench.ts",
-    "typecheck": "tsc --noEmit -p packages/engine/tsconfig.json && tsc --noEmit -p packages/engine/tsconfig.test.json && npm -w apps/debug run typecheck && npm -w apps/viewer run typecheck && tsc --noEmit -p packages/sim/tsconfig.json && tsc --noEmit -p packages/sim/tsconfig.test.json",
+    "typecheck": "tsc --noEmit -p packages/engine/tsconfig.json && tsc --noEmit -p packages/engine/tsconfig.test.json && npm -w apps/debug run typecheck && npm -w apps/viewer run typecheck && tsc --noEmit -p packages/sim/tsconfig.json && tsc --noEmit -p packages/sim/tsconfig.test.json && tsc --noEmit -p packages/data/tsconfig.json",
     "calibrate": "tsx packages/engine/scripts/calibrate.ts",
     "scorecard": "tsx packages/engine/scripts/scorecard.ts",
     "sim:scorecard": "tsx packages/sim/scripts/scorecard.ts",
+    "data:build": "npm -w packages/data run build --",
+    "data:sanity": "npm -w packages/data run sanity --",
     "debug": "npm -w apps/debug run dev",
     "viewer": "npm -w apps/viewer run dev",
     "test:browser": "npm -w packages/engine run test:browser",
