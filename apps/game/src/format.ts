@@ -90,3 +90,18 @@ export function initialName(name: string): string {
   const first = name.slice(0, at);
   return first.includes('.') ? name : `${first[0]}. ${name.slice(at + 1)}`;
 }
+
+/** Money in whole dollars as the page shows it: $11.6M from a million up (one decimal), $925K below; a minus for a debt; "—" for none. */
+export function money(dollars: number | null | undefined): string {
+  if (dollars === null || dollars === undefined || !Number.isFinite(dollars)) return '—';
+  const sign = dollars < 0 ? '−' : '';
+  const a = Math.abs(dollars);
+  const k = Math.round(a / 1000);
+  return k >= 1000 || a >= 999_500 ? `${sign}$${(Math.round(a / 1e5) / 10).toFixed(1)}M` : `${sign}$${k}K`;
+}
+
+/** The year a contract's last season ends in: "2031-32" -> 2032 ("2099-00" -> 2100). */
+export function untilYear(through: string): number {
+  const start = Number(through.slice(0, 4));
+  return start + 1;
+}

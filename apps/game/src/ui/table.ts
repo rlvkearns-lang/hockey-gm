@@ -19,6 +19,11 @@ export type Column<R> = {
   /** Sort ascending on the first press (e.g. a rank). */
   ascFirst?: boolean;
   class?: string;
+  /**
+   * Stays put while the rest of the table scrolls sideways: its width in px. Only the leading columns can; they keep their
+   * background. At phone width only the column that also has the class `stick-name` stays (see index.html).
+   */
+  stick?: number;
 };
 
 export type TableOptions<R> = {
@@ -33,18 +38,31 @@ export type TableOptions<R> = {
    */
   onSort?: (key: string, desc: boolean) => void;
   /** Rows under group headings (in the order the groups first appear); a sort reorders inside each group. */
+  /** Show the cue that the table scrolls sideways (a shadow on the edge that has more behind it) at every width. */
+  scroll?: boolean;
   group?: (row: R) => string;
   groupLabel?: (key: string, count: number) => string;
 };
 
 export function sortableTable<R>(columns: Column<R>[], rows: R[], opts: TableOptions<R> = {}): HTMLElement {
-  const wrap = h('div', { class: 'table-wrap' });
+  const wrap = h('div', { class: `table-wrap${opts.scroll ? ' xscroll' : ''}` });
   if (rows.length === 0 && opts.empty !== undefined) {
     wrap.appendChild(h('p', { class: 'empty' }, opts.empty));
     return wrap;
   }
   const isLeft = (c: Column<R>) => (c.align ?? (rows.length > 0 && typeof c.value(rows[0]!) === 'string' ? 'left' : 'right')) === 'left';
   const left = columns.map(isLeft);
+  // Sticky leading columns: each sits at the sum of the widths before it; the last one carries the edge.
+  const stickLeft: (number | null)[] = [];
+  let acc = 0, leading = true;
+  const lastStick = columns.reduce((n, c, i) => (c.stick !== undefined ? i : n), -1);
+  columns.forEach((c) => { if (leading && c.stick !== undefined) { stickLeft.push(acc); acc += c.stick; } else { leading = false; stickLeft.push(null); } });
+  const stuck = (i: number, el: HTMLElement) => {
+    if (stickLeft[i] === null) return;
+    const w = columns[i]!.stick!;
+    el.style.left = `${stickLeft[i]}px`; el.style.width = el.style.minWidth = el.style.maxWidth = `${w}px`;
+  };
+  const cls = (i: number, ...more: (string | undefined)[]) => [...more, stickLeft[i] !== null ? `stick${i === lastStick ? ' stick-last' : ''}` : ''].filter((x) => x).join(' ') || null;
   let sort = opts.sort ?? null;
   const table = h('table', { class: `data ${opts.class ?? ''}`.trim() });
   if (opts.caption !== undefined) table.appendChild(h('caption', null, opts.caption));
@@ -54,7 +72,8 @@ export function sortableTable<R>(columns: Column<R>[], rows: R[], opts: TableOpt
   table.appendChild(body);
 
   const ths = columns.map((c, i) => {
-    const th = h('th', { scope: 'col', 'data-key': c.key, title: c.title, class: [left[i] ? '' : 'num', c.class ?? ''].join(' ').trim() || null });
+    const th = h('th', { scope: 'col', 'data-key': c.key, title: c.title, class: cls(i, left[i] ? '' : 'num', c.class) });
+    stuck(i, th);
     if (c.sortable === false) th.textContent = c.label;
     else {
       th.appendChild(h('button', {
@@ -89,9 +108,10 @@ export function sortableTable<R>(columns: Column<R>[], rows: R[], opts: TableOpt
     const rowOf = (r: R) => {
       const tr = h('tr', { class: opts.rowClass?.(r) || null });
       columns.forEach((c, i) => {
-        const cls = [left[i] ? '' : 'num', c.class ?? ''].join(' ').trim() || null;
         const content = c.render ? c.render(r) : c.value(r);
-        tr.appendChild(h('td', { class: cls }, ...(Array.isArray(content) ? content : [content])));
+        const td = h('td', { class: cls(i, left[i] ? '' : 'num', c.class) }, ...(Array.isArray(content) ? content : [content]));
+        stuck(i, td);
+        tr.appendChild(td);
       });
       return tr;
     };
@@ -100,7 +120,7 @@ export function sortableTable<R>(columns: Column<R>[], rows: R[], opts: TableOpt
     for (const r of rows) groups.set(opts.group(r), []);
     for (const [r] of order) { const k = opts.group(r); groups.get(k)!.push(r); }
     body.replaceChildren(...[...groups].flatMap(([k, list]) => [
-      h('tr', { class: 'group' }, h('th', { colspan: columns.length, scope: 'colgroup' }, opts.groupLabel?.(k, list.length) ?? k)),
+      h('tr', { class: 'group' }, h('th', { colspan: columns.length, scope: 'colgroup' }, h('span', { class: 'glabel' }, opts.groupLabel?.(k, list.length) ?? k))),
       ...list.map(rowOf),
     ]));
   };

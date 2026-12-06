@@ -14,6 +14,17 @@ export function resultFor(g: GameLine, club: string): 'W' | 'L' | 'OTL' | null {
   return g.decidedIn !== 'regulation' && g.label === undefined ? 'OTL' : 'L';
 }
 
+/** The user club's result of a played game: its letter and the class that colours it (win green, loss and overtime loss red). */
+export type Outcome = { letter: 'W' | 'L' | 'OTL'; cls: 'rl-w' | 'rl-l' | 'rl-otl' };
+export function outcomeOf(g: GameLine, club: string): Outcome | null {
+  const r = resultFor(g, club);
+  return r === null ? null : { letter: r, cls: r === 'W' ? 'rl-w' : r === 'L' ? 'rl-l' : 'rl-otl' };
+}
+/** The coloured letter itself (the letter is always there: colour is never the only signal). `big`: the headline-sized one. */
+export function resultLetter(o: Outcome, big = false): HTMLElement {
+  return h('b', { class: `rl ${o.cls}${big ? ' rl-big' : ''}` }, o.letter);
+}
+
 export const boxHref = (id: string) => `#/game/${encodeURIComponent(id)}`;
 
 /** "@ CGY Calgary Flames" or "vs CGY Calgary Flames" from `club`'s side. */
@@ -26,11 +37,11 @@ export function opponent(g: GameLine, club: string, short = false): HTMLElement 
 
 /** The user's result as "W 4-2 OT" (his score first) with a class for colour. */
 export function resultCell(g: GameLine, club: string): Child {
-  const r = resultFor(g, club);
-  if (r === null || g.score === undefined) return '';
+  const o = outcomeOf(g, club);
+  if (o === null || g.score === undefined) return '';
   const home = g.home === club;
   const a = home ? g.score.home : g.score.away, b = home ? g.score.away : g.score.home;
-  return h('span', { class: `res res-${r.toLowerCase()}` }, h('b', null, r), ` ${a}-${b}${suffix(g)}`);
+  return h('span', { class: 'res' }, resultLetter(o), ` ${a}-${b}${suffix(g)}`);
 }
 
 /** A scoreboard line: away and home with chips, scores, final note and box score link. */

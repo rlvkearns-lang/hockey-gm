@@ -8,6 +8,7 @@ import {
   type ClubPatch, type ClubState, type GoalieTotal, type LeaguePlayer, type LeagueState, type SkaterTotal,
 } from '@hockey/league';
 import type { SimTeam } from '@hockey/sim';
+import { untilYear } from './format';
 import { gameLine, wholeRating } from './views';
 import type { TacticChoice, TacticDef, TacticStat, GameLogRow, LineGroup, LineGroupKey, LineOption, LinesView, PlayerView, RatingGroup, RosterRow, RosterView, TacticsView } from './protocol';
 
@@ -71,6 +72,7 @@ export function rosterView(st: LeagueState, clubId?: string): RosterView {
   const mine = club.id === st.userClub;
   const sk = new Map(skaterTotals(st, { club: club.id }).map((x) => [x.id, x]));
   const gk = new Map(goalieTotals(st, { club: club.id }).map((x) => [x.id, x]));
+  const sums = st.stats.regular.skaters;
   const dep = deployment(club);
   const scratched = new Set(club.scratches);
   const rows: RosterRow[] = club.players.map((p): RosterRow => {
@@ -81,7 +83,13 @@ export function rosterView(st: LeagueState, clubId?: string): RosterView {
       status: scratched.has(p.id) ? 'scratched' : dep.reserve.has(p.id) ? 'reserve' : 'dressed',
       slot: dep.slot.get(p.id) ?? null,
       gp: s?.gp ?? g?.gp ?? 0, g: s?.g ?? 0, a: s?.a ?? 0, p: s?.p ?? 0, plusMinus: s?.plusMinus ?? 0, pim: s?.pim ?? 0, shots: s?.shots ?? 0, toiPerGame: s?.toiPerGame ?? 0,
+      shootingPct: s?.shootingPct ?? 0, hits: s?.hits ?? 0, blocks: s?.blocks ?? 0, takeaways: s?.takeaways ?? 0, giveaways: s?.giveaways ?? 0,
+      faceoffPct: s?.faceoffPct ?? 0, faceoffs: (s?.faceoffsWon ?? 0) + (s?.faceoffsLost ?? 0),
+      ppg: s?.ppg ?? 0, ppp: s?.ppp ?? 0, shg: s?.shg ?? 0, gwg: s?.gwg ?? 0,
+      toiPpPerGame: s !== undefined && s.gp > 0 ? (sums[p.id]?.toiPp ?? 0) / s.gp : 0, toiShPerGame: s !== undefined && s.gp > 0 ? (sums[p.id]?.toiSh ?? 0) / s.gp : 0,
       w: g?.w ?? 0, l: g?.l ?? 0, otl: g?.otl ?? 0, savePct: g?.savePct ?? 0, gaa: g?.gaa ?? 0, shutouts: g?.shutouts ?? 0,
+      gs: g?.gs ?? 0, shotsAgainst: g?.sa ?? 0, saves: g?.saves ?? 0,
+      cap: p.contract?.capHit ?? null, until: p.contract === null || p.contract === undefined ? null : untilYear(p.contract.through),
     };
   }).sort((a, b) => groupOrder(a.position) - groupOrder(b.position) || b.overall - a.overall || a.name.localeCompare(b.name));
   const games = st.schedule.filter((s) => s.home === club.id || s.away === club.id);
@@ -89,6 +97,7 @@ export function rosterView(st: LeagueState, clubId?: string): RosterView {
   return {
     club: club.id, mine,
     record: standings(st).find((r) => r.club === club.id)!,
+    cap: club.cap, capLimit: st.capLimits.upper,
     rows,
     lineup: club.lines === null ? 'coach' : 'owner',
     notes: mine ? dep.notes.map((n) => named(club, n)) : [],
@@ -316,6 +325,7 @@ export function playerView(st: LeagueState, id: string): PlayerView {
     style: p.style ? { primary: p.style.primary, secondary: p.style.secondary } : null, badges: p.badges ?? [],
     status: club.scratches.includes(p.id) ? 'scratched' : dep.reserve.has(p.id) ? 'reserve' : 'dressed',
     slot: dep.slot.get(p.id) ?? null,
+    contract: p.contract ?? null,
     ratings: ratingGroups(p),
     real: p.real,
     regular: line(false), playoffs: line(true),

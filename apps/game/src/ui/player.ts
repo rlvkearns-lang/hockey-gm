@@ -3,11 +3,12 @@
  * season's real line beside this season's simulated one (and the playoffs'); the game log from the kept box scores.
  */
 import type { GoalieTotal, SkaterTotal } from '@hockey/league';
-import { dateShort, decimal, pct3, signed, toi } from '../format';
+import { dateShort, decimal, money, pct3, signed, toi } from '../format';
+import type { Contract, ContractYear } from '@hockey/league';
 import type { GameLogRow, PlayerView } from '../protocol';
 import type { App } from './app';
 import { clubLink, clubName, h, kv, section } from './dom';
-import { boxHref } from './games';
+import { boxHref, resultLetter } from './games';
 import { sortableTable, type Column } from './table';
 
 const POS: Record<string, string> = { C: 'Centre', LW: 'Left wing', RW: 'Right wing', LD: 'Defence (left)', RD: 'Defence (right)', G: 'Goalie' };
@@ -21,6 +22,25 @@ function bar(value: number): HTMLElement {
 }
 
 type Line = { label: string; cells: string[] };
+
+/** His contract under Club / Next game: the headline numbers, then each season. Labels and numbers only. */
+function contractBlock(c: Contract | null): HTMLElement {
+  if (c === null) return h('div', { class: 'contract' }, h('h2', null, 'Contract'), h('p', { class: 'empty small' }, 'Contract — not on file'));
+  const cols: Column<ContractYear>[] = [
+    { key: 'season', label: 'Season', value: (y) => y.season, align: 'left', sortable: false },
+    { key: 'cap', label: 'Cap hit', value: (y) => y.capHit, render: (y) => money(y.capHit), sortable: false },
+    { key: 'salary', label: 'Salary', value: (y) => y.salary, render: (y) => money(y.salary), sortable: false },
+    { key: 'clause', label: 'Clause', value: (y) => y.clause ?? '', align: 'left', render: (y) => y.clause ?? '', sortable: false },
+  ];
+  return h('div', { class: 'contract' },
+    h('h2', null, 'Contract'),
+    h('div', { class: 'kvs' },
+      kv('Cap hit', money(c.capHit)),
+      kv('Through', c.through),
+      c.clause === null ? null : kv('Clause', c.clause),
+      kv('After', c.expiry)),
+    sortableTable<ContractYear>(cols, c.years, { class: 'compact contract-years' }));
+}
 
 export async function playerPage(app: App, root: HTMLElement, args: string[]): Promise<void> {
   const id = decodeURIComponent(args[0] ?? '');
@@ -36,7 +56,8 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
     h('div', { class: 'big-ovr num', title: 'Overall' }, v.overall),
     v.style !== null ? h('p', { class: 'style' }, h('b', null, v.style.primary), v.style.secondary ? h('span', { class: 'muted' }, ` · ${v.style.secondary}`) : null) : null,
     v.badges.length > 0 ? h('p', { class: 'badges' }, ...v.badges.map((b) => h('span', { class: 'badge' }, b))) : null,
-    h('div', { class: 'kvs' }, kv('Club', clubLink(v.club, true)), kv('Next game', status)));
+    h('div', { class: 'kvs' }, kv('Club', clubLink(v.club, true)), kv('Next game', status)),
+    contractBlock(v.contract));
 
   const ratings = h('section', { class: 'panel' }, h('div', { class: 'ratings' }, ...v.ratings.map((g) => h('div', { class: 'rgroup' },
     h('h2', null, g.group, h('span', { class: 'num' }, Math.round(g.items.reduce((s, x) => s + x.value, 0) / Math.max(1, g.items.length)))),
@@ -70,7 +91,7 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
   const logCols: Column<GameLogRow>[] = [
     { key: 'date', label: 'Date', value: (r) => r.date, align: 'left', ascFirst: true, render: (r) => h('a', { href: boxHref(r.id) }, dateShort(r.date)) },
     { key: 'opp', label: 'Opp', value: (r) => r.opp, align: 'left', render: (r) => h('span', { class: 'opp' }, h('span', { class: 'vs' }, r.home ? 'vs' : '@'), clubLink(r.opp)) },
-    { key: 'res', label: 'Result', value: (r) => r.result, align: 'left', render: (r) => h('a', { href: boxHref(r.id), class: `res res-${r.outcome.toLowerCase()}` }, h('b', null, r.outcome), ` ${r.result.slice(2)}`) },
+    { key: 'res', label: 'Result', value: (r) => r.result, align: 'left', render: (r) => h('a', { href: boxHref(r.id), class: 'res' }, resultLetter({ letter: r.outcome, cls: r.outcome === 'W' ? 'rl-w' : r.outcome === 'L' ? 'rl-l' : 'rl-otl' }), ` ${r.result.slice(2)}`) },
     ...(goalie ? [
       { key: 'dec', label: 'Dec', value: (r: GameLogRow) => r.decision ?? '', align: 'left' as const },
       { key: 'sa', label: 'SA', value: (r: GameLogRow) => r.sa },

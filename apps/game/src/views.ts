@@ -85,7 +85,7 @@ export function home(st: LeagueState): HomeView {
     week: week.map((s) => gameLine(st, s)),
     matchup: ahead === undefined ? null : { game: gameLine(st, ahead), homeRecord: rec(ahead.home), awayRecord: rec(ahead.away) },
     from: sum.date,
-    news: rankNews(st).filter((n) => !(n.kind === 'result' && n.game !== undefined && shown.has(n.game)))
+    news: rankNews(st, 12, shown)
       .map((n) => (n.player !== undefined && who.has(n.player) ? { ...n, playerName: who.get(n.player)!.p.name } : n)),
     lastNight: lastNight(st),
     division: rows.filter((r) => r.division === division),
@@ -109,13 +109,19 @@ const BIG = /reaches (40|50|60) goals|reaches (100|125) points|wins his 40th/;
  * The news box: the user club's items of the last ten days first (newest first), then the league's of the last three
  * days by weight (only the bigger milestones), then by date; twelve in all.
  */
-export function rankNews(st: LeagueState, n = 12): NewsItem[] {
+export function rankNews(st: LeagueState, n = 12, omit: ReadonlySet<string> = new Set()): NewsItem[] {
   if (st.news.length === 0) return [];
   const latest = st.news[0]!.day;
-  const mine = st.news.filter((x) => x.club === st.userClub && x.day > latest - 10);
-  const rest = st.news.filter((x) => x.club !== st.userClub && x.day > latest - 3 && (x.kind !== 'milestone' || BIG.test(x.text)));
+  // `omit`: games whose result is shown elsewhere (the last game): dropped before anything is cut, so they cannot cost a place.
+  const news = st.news.filter((x) => !(x.kind === 'result' && x.game !== undefined && omit.has(x.game)));
+  const mine = news.filter((x) => x.club === st.userClub && x.day > latest - 10);
+  const rest = news.filter((x) => x.club !== st.userClub && x.day > latest - 3 && (x.kind !== 'milestone' || BIG.test(x.text)));
   rest.sort((a, b) => WEIGHT[b.kind] - WEIGHT[a.kind] || b.day - a.day);
-  return [...mine.slice(0, Math.max(6, n - rest.length)), ...rest].slice(0, n);
+  // The club's results of the last week always show; the other club items fill what is left of the places.
+  const week = new Set(mine.filter((x) => x.kind === 'result' && x.day > latest - 7));
+  let free = Math.max(0, Math.max(6, n - rest.length) - week.size);
+  const own = mine.filter((x) => week.has(x) || free-- > 0);
+  return [...own, ...rest].slice(0, n);
 }
 
 /** The scores of the last day played, around the league. */

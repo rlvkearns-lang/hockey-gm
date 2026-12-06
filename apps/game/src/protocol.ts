@@ -3,7 +3,7 @@
  * simulator: it sends a request with an id, gets progress messages while a sim runs, then one reply with that id. Every
  * view-model is plain data (structured-clone safe), already trimmed to what a page shows, with players by name.
  */
-import type { ClubPatch, GoalieTotal, LeagueFile, NewsItem, RealLine, SimStop, SkaterTotal, StandingRow } from '@hockey/league';
+import type { ClubCap, ClubPatch, Contract, GoalieTotal, LeagueFile, NewsItem, RealLine, SimStop, SkaterTotal, StandingRow } from '@hockey/league';
 import type { SimTeam } from '@hockey/sim';
 
 export type ClubTag = { id: string; name: string; colour: string; conference: string; division: string };
@@ -176,11 +176,19 @@ export type RosterRow = {
   /** Where he plays: "Line 1 C", "Pair 2 RD", "Starter", "Backup". */
   slot: string | null;
   gp: number; g: number; a: number; p: number; plusMinus: number; pim: number; shots: number; toiPerGame: number;
+  /** The skater's other counts: shooting and faceoff percentages are 0..1 (0 with no shot or faceoff); power-play and short-handed ice time are seconds a game. */
+  shootingPct: number; hits: number; blocks: number; takeaways: number; giveaways: number; faceoffPct: number; faceoffs: number;
+  ppg: number; ppp: number; shg: number; gwg: number; toiPpPerGame: number; toiShPerGame: number;
   w: number; l: number; otl: number; savePct: number; gaa: number; shutouts: number;
+  gs: number; shotsAgainst: number; saves: number;
+  /** The contract's cap hit in dollars and the year it ends in (2032 for "2031-32"); null with none on file. */
+  cap: number | null; until: number | null;
 };
 export type RosterView = {
   club: string; mine: boolean;
   record: StandingRow;
+  /** The club's cap summary and the season's cap limit, in dollars. */
+  cap: ClubCap; capLimit: number;
   rows: RosterRow[];
   /** Whose line-up: the owner's lines (some groups may be the coach's) or all the coach's. */
   lineup: 'owner' | 'coach';
@@ -236,6 +244,8 @@ export type PlayerView = {
   heightCm: number; weightKg: number; overall: number; club: string; mine: boolean;
   style: { primary: string; secondary: string | null } | null; badges: string[];
   status: RosterRow['status']; slot: string | null;
+  /** His real contract (display only), or null: not on file. */
+  contract: Contract | null;
   ratings: RatingGroup[];
   real: RealLine | null;
   regular: SkaterTotal | GoalieTotal | null; playoffs: SkaterTotal | GoalieTotal | null;

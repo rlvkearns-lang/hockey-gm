@@ -7,7 +7,7 @@ import type { ClubScheduleView, DayView, GameLine } from '../protocol';
 import type { App } from './app';
 import { monthCells, monthName, monthOf, monthsFrom, monthStats, shiftMonth } from './calendar';
 import { h, shortName } from './dom';
-import { boxHref, opponent, resultCell, resultFor, scoreboard, suffix } from './games';
+import { boxHref, opponent, outcomeOf, resultCell, resultFor, resultLetter, scoreboard, suffix } from './games';
 import { sortableTable } from './table';
 
 type View = 'month' | 'day' | 'club';
@@ -37,11 +37,13 @@ export async function schedulePage(app: App, root: HTMLElement, args: string[]):
 }
 
 /** "W 4-1", "L 2-3 OT": the club's result as the calendar prints it (an overtime loss is an L here). */
-function resultText(g: GameLine, me: string): string {
-  if (g.score === undefined) return '';
+/** "W 4-1", "L 2-3 OT" (an overtime or shootout loss reads L with its OT or SO): the letter bold and coloured; a game to come shows its round label. */
+function resultText(g: GameLine, me: string): HTMLElement {
+  const o = outcomeOf(g, me);
+  if (g.score === undefined || o === null) return h('span', { class: 'res' }, g.label ?? '');
   const home = g.home === me;
   const mine = home ? g.score.home : g.score.away, theirs = home ? g.score.away : g.score.home;
-  return `${resultFor(g, me) === 'W' ? 'W' : 'L'} ${mine}-${theirs}${suffix(g)}`;
+  return h('span', { class: 'res' }, resultLetter(o.letter === 'OTL' ? { letter: 'L', cls: 'rl-otl' } : o), ` ${mine}-${theirs}${suffix(g)}`);
 }
 
 const oppText = (g: GameLine, me: string) => (g.home === me ? shortName(g.away) : `at ${shortName(g.home)}`);
@@ -69,10 +71,9 @@ async function monthPage(app: App, root: HTMLElement, wanted: string | undefined
     const day = Number(date.slice(8));
     const num = isToday ? `${day} · today` : inMonth ? String(day) : `${monthName(monthOf(date)).name.slice(0, 3)} ${day}`;
     const played = g?.score !== undefined;
-    const r = g === undefined ? null : resultFor(g, me);
     const body = g === undefined ? [] : [
       h('b', { class: `opp${g.home === me ? ' home' : ''}` }, oppText(g, me)),
-      h('span', { class: `res${r === 'W' ? ' won' : r !== null ? ' lost' : ''}` }, played ? resultText(g, me) : g.label ?? ''),
+      resultText(g, me),
     ];
     return h('div', { class: `cell${isToday ? ' today' : ''}${inMonth ? '' : ' out'}${played ? ' past' : ''}`, 'data-date': date },
       h('a', { class: 'n cover', href: `#/schedule/${date}`, 'aria-label': `${dateLong(date)}: scores` }, num),
@@ -80,12 +81,11 @@ async function monthPage(app: App, root: HTMLElement, wanted: string | undefined
   });
 
   const list = h('ul', { class: 'cal-list' }, ...v.games.filter((g) => monthOf(g.date) === ym).map((g) => {
-    const r = resultFor(g, me);
     return h('li', { class: `${g.date === today ? 'today' : ''}${g.score !== undefined ? ' past' : ''}`.trim() || null },
       h('a', { href: g.score !== undefined ? boxHref(g.id) : `#/schedule/${g.date}` },
         h('span', { class: 'n' }, g.date === today ? `${dayHead(g.date)} · today` : dayHead(g.date)),
         h('b', { class: `opp${g.home === me ? ' home' : ''}` }, oppText(g, me)),
-        h('span', { class: `res${r === 'W' ? ' won' : r !== null ? ' lost' : ''}` }, g.score !== undefined ? resultText(g, me) : g.label ?? '')));
+        resultText(g, me)));
   }));
 
   // The side: today's game (or the next one, or the last when the season is over), and the month so far.
@@ -100,7 +100,8 @@ async function monthPage(app: App, root: HTMLElement, wanted: string | undefined
         h('div', { class: 'sub' }, ahead.label ?? (ahead.home === me ? 'Home' : 'Road')))
       : lastPlayed !== undefined
         ? h('section', { class: 'panel' }, h('h2', null, `Last game · ${monthDay(lastPlayed.date)}`),
-          h('a', { class: 'headline s', href: boxHref(lastPlayed.id) }, shortName(lastPlayed.away), ' ', lastPlayed.score!.away, ', ', shortName(lastPlayed.home), ' ', lastPlayed.score!.home),
+          h('div', { class: 'result-line' }, resultLetter(outcomeOf(lastPlayed, me)!, true),
+            h('a', { class: 'headline s', href: boxHref(lastPlayed.id) }, shortName(lastPlayed.away), ' ', lastPlayed.score!.away, ', ', shortName(lastPlayed.home), ' ', lastPlayed.score!.home)),
           h('div', { class: 'sub' }, `Final${suffix(lastPlayed)}`))
         : null,
     h('section', { class: 'panel' }, h('h2', null, name),

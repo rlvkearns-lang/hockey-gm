@@ -6,7 +6,7 @@ import { dayHead, initialName, monthDay, record } from '../format';
 import type { HomeView, Leader } from '../protocol';
 import type { App } from './app';
 import { clubHref, clubName, h, playerLink, shortName } from './dom';
-import { boxHref, resultCell, resultFor, suffix } from './games';
+import { boxHref, outcomeOf, resultCell, resultLetter, suffix } from './games';
 
 const KIND: Record<string, string> = {
   champion: 'Champion', series: 'Series', playoffs: 'Playoffs', clinch: 'Clinched', eliminated: 'Out', stars: 'Stars', hatTrick: 'Hat trick',
@@ -58,9 +58,10 @@ function headline(v: HomeView): HTMLElement {
         h('span', { class: 'k' }, m.game.home), h('span', null, m.homeRecord)));
   }
   if (v.last === null) return h('section', { class: 'panel next-game' }, h('h2', null, 'Next game'), h('div', { class: 'headline small' }, 'No game left'));
+  const o = outcomeOf(v.last, v.summary.userClub);
   return h('section', { class: 'panel next-game' },
     h('h2', null, `Last game · ${monthDay(v.last.date)}`),
-    h('a', { class: 'headline', href: boxHref(v.last.id) }, finalText(v.last)),
+    h('div', { class: 'result-line' }, o === null ? null : resultLetter(o, true), h('a', { class: 'headline', href: boxHref(v.last.id) }, finalText(v.last))),
     h('div', { class: 'records' }, h('span', { class: 'k' }, 'Final'), h('span', null, suffix(v.last).trim() || 'Regulation')));
 }
 
@@ -68,10 +69,11 @@ function lastGame(v: HomeView): HTMLElement | null {
   // The headline already is the last game when no game is left.
   if (v.last === null || v.matchup === null) return null;
   const g = v.last;
-  const r = resultFor(g, v.summary.userClub);
+  const o = outcomeOf(g, v.summary.userClub);
   return h('section', { class: 'panel last-game' },
     h('h2', null, `Last game · ${monthDay(g.date)}`),
-    h('a', { class: `lastline${r === 'W' ? '' : ' lost'}`, href: boxHref(g.id) }, finalText(g), suffix(g)));
+    h('div', { class: 'result-line' }, o === null ? null : resultLetter(o, true),
+      h('a', { class: 'lastline', href: boxHref(g.id) }, finalText(g), suffix(g))));
 }
 
 function news(v: HomeView): HTMLElement {

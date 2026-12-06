@@ -17,7 +17,7 @@ const pct1 = (x: number) => decimal(100 * x, 1);
 
 function skaterColumns(): Column<SkaterTotal>[] {
   return [
-    { key: 'name', label: 'Player', value: (r) => r.name, align: 'left', render: (r) => playerLink(r.id, r.name) },
+    { key: 'name', label: 'Player', value: (r) => r.name, align: 'left', render: (r) => playerLink(r.id, r.name), stick: 170, class: 'stick-name' },
     { key: 'club', label: 'Club', value: (r) => r.club, align: 'left', render: (r) => clubLink(r.club) },
     { key: 'position', label: 'Pos', value: (r) => r.position, align: 'left' },
     { key: 'gp', label: 'GP', title: 'Games played', value: (r) => r.gp },
@@ -45,7 +45,7 @@ function skaterColumns(): Column<SkaterTotal>[] {
 
 function goalieColumns(): Column<GoalieTotal>[] {
   return [
-    { key: 'name', label: 'Goalie', value: (r) => r.name, align: 'left', render: (r) => playerLink(r.id, r.name) },
+    { key: 'name', label: 'Goalie', value: (r) => r.name, align: 'left', render: (r) => playerLink(r.id, r.name), stick: 170, class: 'stick-name' },
     { key: 'club', label: 'Club', value: (r) => r.club, align: 'left', render: (r) => clubLink(r.club) },
     { key: 'gp', label: 'GP', title: 'Games played', value: (r) => r.gp },
     { key: 'gs', label: 'GS', title: 'Games started', value: (r) => r.gs },
@@ -110,8 +110,8 @@ export async function statsPage(app: App, root: HTMLElement, args: string[]): Pr
     const onSort = (key: string, desc: boolean) => { q = { ...q, sort: key, desc, page: 0 }; void load(key); };
     const me = app.summary?.userClub;
     const table = who === 'goalies'
-      ? sortableTable(goalieColumns(), v.rows as GoalieTotal[], { sort: { key: v.query.sort, desc: v.query.desc }, onSort, rowClass: (r) => (r.club === me ? 'mine' : ''), class: 'compact stats', empty: 'No games yet.' })
-      : sortableTable(skaterColumns(), v.rows as SkaterTotal[], { sort: { key: v.query.sort, desc: v.query.desc }, onSort, rowClass: (r) => (r.club === me ? 'mine' : ''), class: 'compact stats', empty: 'No games yet.' });
+      ? sortableTable(goalieColumns(), v.rows as GoalieTotal[], { sort: { key: v.query.sort, desc: v.query.desc }, onSort, rowClass: (r) => (r.club === me ? 'mine' : ''), class: 'compact stats', scroll: true, empty: 'No games yet.' })
+      : sortableTable(skaterColumns(), v.rows as SkaterTotal[], { sort: { key: v.query.sort, desc: v.query.desc }, onSort, rowClass: (r) => (r.club === me ? 'mine' : ''), class: 'compact stats', scroll: true, empty: 'No games yet.' });
     // A rank column: the row's place in this sort.
     const first = v.query.page * PAGE_SIZE;
     table.querySelectorAll('tbody tr').forEach((tr, i) => tr.prepend(h('td', { class: 'num muted rank' }, first + i + 1)));

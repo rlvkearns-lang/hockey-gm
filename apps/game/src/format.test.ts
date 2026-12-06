@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, clock, dateLong, dateShort, decimal, dayHead, initialName, inkOn, monthDay, pct3, periodLabel, record, signed, splitClub, toi } from './format';
+import { addDays, clock, dateLong, dateShort, decimal, dayHead, initialName, inkOn, money, monthDay, pct3, periodLabel, record, signed, splitClub, toi, untilYear } from './format';
 
 describe('format', () => {
   it('records, signs and rates', () => {
@@ -56,3 +56,26 @@ describe('format', () => {
     expect(initialName('Jean-Gabriel Pageau')).toBe('J. Pageau');
   });
 });
+
+describe('money', () => {
+  it('shows millions with one decimal and thousands as K', () => {
+    expect(money(11_600_000)).toBe('$11.6M');
+    expect(money(104_000_000)).toBe('$104.0M');
+    expect(money(1_000_000)).toBe('$1.0M');
+    expect(money(925_000)).toBe('$925K');
+    expect(money(913_333)).toBe('$913K');
+    expect(money(953_750)).toBe('$954K');
+    expect(money(999_600)).toBe('$1.0M');
+    expect(money(0)).toBe('$0K');
+  });
+  it('writes a debt with a minus sign and a missing amount as a dash', () => {
+    expect(money(-821_473)).toBe('−$821K');
+    expect(money(-1_250_000)).toBe('−$1.3M');
+    expect(money(null)).toBe('—');
+  });
+  it('reads the end year of a season span', () => {
+    expect(untilYear('2031-32')).toBe(2032);
+    expect(untilYear('2026-27')).toBe(2027);
+  });
+});
+
