@@ -136,10 +136,19 @@ type Row = Record<string, unknown>;
 const json = (p: string): unknown => JSON.parse(readFileSync(p, 'utf8'));
 const num = (x: unknown): number => (typeof x === 'number' && Number.isFinite(x) ? x : 0);
 
-export type RealSkater = { id: string; name: string; position: string; gp: number; g: number; a: number; s: number; toi: number };
+/** A real 2025-26 skater; toi, toiPp and toiEs are seconds over the season. */
+export type RealSkater = {
+  id: string; name: string; position: string; gp: number; g: number; a: number; s: number; toi: number; toiPp: number; toiEs: number;
+  /** This season to the snapshot's date (2026-27): games, goals, assists, ice time a game (all, power play; minutes). */
+  cur: { gp: number; g: number; a: number; toi: number; pp: number };
+  /** Ice time a game (minutes; all, power play, even strength) over both seasons, this season's games weighted CUR_WEIGHT (as the ratings blend them), and the weighted games. */
+  blend: { gp: number; toi: number; pp: number; es: number };
+};
+/** This season's games count this much against last season's in the blended ice time (packages/data blends the ratings so). */
+export const CUR_WEIGHT = 1.5;
 export type Nhl = {
   skaters: RealSkater[];
-  goalies: { id: string; name: string; gp: number; gs: number; savePct: number; shutouts: number }[];
+  goalies: { id: string; name: string; gp: number; gs: number; savePct: number; shutouts: number; club: string }[];
   /** Club id -> points pace over 84 games (this season to the snapshot's date) and games played. */
   pace: Record<string, { pts: number; gp: number }>;
 };
@@ -149,10 +158,31 @@ export function readNhl(dir = SNAPSHOT): Nhl {
   const sum = json(resolve(dir, 'season-20252026/skater-summary.json')) as Row[];
   const skaters = sum.map((r) => ({
     id: String(r.playerId), name: String(r.skaterFullName), position: String(r.positionCode), gp: num(r.gamesPlayed),
-    g: num(r.goals), a: num(r.assists), s: num(r.shots), toi: num(r.timeOnIcePerGame) * num(r.gamesPlayed),
+    g: num(r.goals), a: num(r.assists), s: num(r.shots), toi: num(r.timeOnIcePerGame) * num(r.gamesPlayed), toiPp: 0, toiEs: 0,
+    cur: { gp: 0, g: 0, a: 0, toi: 0, pp: 0 }, blend: { gp: 0, toi: 0, pp: 0, es: 0 },
   }));
+  const byId = new Map(skaters.map((k) => [k.id, k]));
+  for (const r of json(resolve(dir, 'season-20252026/skater-timeonice.json')) as Row[]) {
+    const k = byId.get(String(r.playerId));
+    if (k) { k.toiPp = num(r.ppTimeOnIcePerGame) * num(r.gamesPlayed); k.toiEs = num(r.evTimeOnIcePerGame) * num(r.gamesPlayed); }
+  }
+  // This season (the snapshot's top-level files), and the blend.
+  const curSum = new Map((json(resolve(dir, 'skater-summary.json')) as Row[]).map((r) => [String(r.playerId), r]));
+  const curToi = new Map((json(resolve(dir, 'skater-timeonice.json')) as Row[]).map((r) => [String(r.playerId), r]));
+  for (const k of skaters) {
+    const c = curSum.get(k.id), t = curToi.get(k.id);
+    const cgp = num(t?.gamesPlayed);
+    if (c) k.cur = { gp: num(c.gamesPlayed), g: num(c.goals), a: num(c.assists), toi: num(t?.timeOnIcePerGame) / 60, pp: num(t?.ppTimeOnIcePerGame) / 60 };
+    const w = k.gp + CUR_WEIGHT * cgp;
+    if (w > 0) k.blend = {
+      gp: w,
+      toi: (k.toi + CUR_WEIGHT * num(t?.timeOnIcePerGame) * cgp) / w / 60,
+      pp: (k.toiPp + CUR_WEIGHT * num(t?.ppTimeOnIcePerGame) * cgp) / w / 60,
+      es: (k.toiEs + CUR_WEIGHT * num(t?.evTimeOnIcePerGame) * cgp) / w / 60,
+    };
+  }
   const gs = json(resolve(dir, 'season-20252026/goalie-summary.json')) as Row[];
-  const goalies = gs.map((r) => ({ id: String(r.playerId), name: String(r.goalieFullName), gp: num(r.gamesPlayed), gs: num(r.gamesStarted), savePct: num(r.savePct), shutouts: num(r.shutouts) }));
+  const goalies = gs.map((r) => ({ id: String(r.playerId), name: String(r.goalieFullName), gp: num(r.gamesPlayed), gs: num(r.gamesStarted), savePct: num(r.savePct), shutouts: num(r.shutouts), club: String(r.teamAbbrevs).split(',').pop()!.trim() }));
   const st = json(resolve(dir, 'standings.json')) as { standings: Row[] };
   const pace: Nhl['pace'] = {};
   for (const s of st.standings) pace[String((s.teamAbbrev as Row).default)] = { pts: (84 * num(s.points)) / Math.max(1, num(s.gamesPlayed)), gp: num(s.gamesPlayed) };
@@ -175,10 +205,37 @@ const isD = (p: string) => p === 'D' || p === 'LD' || p === 'RD';
 const kth = (xs: number[], k: number) => [...xs].sort((a, b) => b - a)[k - 1] ?? NaN;
 
 export const TOI_RANKS = { F: [1, 30, 90, 180], D: [1, 30, 60, 120] } as const;
+/** Ranks read of power-play ice time a game among the regulars (forwards and defencemen together). */
+export const PP_RANKS = [1, 10, 30, 60, 120] as const;
+/** The names a fan checks first (the document's table; none of them is special to the sim). */
+export const FAN_NAMES = ['Connor McDavid', 'Nathan MacKinnon', 'Leon Draisaitl', 'Nikita Kucherov', 'Auston Matthews', 'David Pastrnak', 'Cale Makar', 'Quinn Hughes', 'Brady Tkachuk', 'Sidney Crosby', 'Alex Ovechkin', 'Nazem Kadri', 'Elias Pettersson', 'Macklin Celebrini'] as const;
+/** The deployment examples the Task 6 review named (veterans and promoted men), read the same way. */
+export const REVIEW_NAMES = ['Alex Ovechkin', 'Nazem Kadri', 'Zach Hyman', 'Trevor Zegras', 'Corey Perry', 'Sidney Crosby', 'Vasily Podkolzin', 'Ryan Leonard', 'Jamie Oleksiak'] as const;
+
+/** Mean over clubs of the club's most-used goalie's share of its games (percent). */
+function starterShare(t: SeasonTally, file: LeagueFile): number {
+  const v = file.clubs.map((c) => {
+    const gs = c.players.filter((p) => p.position === 'G').map((p) => t.goalies[p.id]?.[0] ?? 0);
+    const all = gs.reduce((a, b) => a + b, 0);
+    return all > 0 ? (100 * Math.max(...gs)) / all : NaN;
+  }).filter(Number.isFinite);
+  return mean(v);
+}
+/** The NHL's: each club's goalie with the most starts over its games (standings), the mean over clubs (percent). */
+function realStarterShare(nhl: Nhl): number {
+  const v = Object.keys(nhl.pace).map((club) => {
+    const gs = nhl.goalies.filter((g) => g.club === club).map((g) => g.gs);
+    const all = gs.reduce((a, b) => a + b, 0);
+    return all > 0 ? (100 * Math.max(...gs)) / all : NaN;
+  }).filter(Number.isFinite);
+  return mean(v);
+}
 
 /** One reported row with its NHL value: `sim` is the mean over seasons, `lo`..`hi` the range over seasons. */
 export type Shape = { key: string; nhl: number; sim: number; lo: number; hi: number; note: string };
 export type Miss = { name: string; club: string; position: string; realGp: number; real: number[]; sim: number[] };
+/** A named man: G-A-P per 82 and ice time, power-play ice time a game (minutes), real against sim. */
+export type Named = Miss & { toi: [number, number]; toiPp: [number, number]; last: { toi: number; pp: number }; cur: RealSkater['cur'] };
 
 export type Scorecard = {
   seasons: number; games: number;
@@ -186,6 +243,14 @@ export type Scorecard = {
   shape: Shape[];
   regulars: { n: number; corr: { g: number; a: number; p: number; s: number }; realMean: number; simMean: number; realSd: number; simSd: number };
   misses: Miss[];
+  /** Over the regulars: correlation of simulated and real ice time a game (all, even strength) among forwards and among
+   * defencemen, power-play ice time a game over all of them; and the gaps' links: the correlation of the points gap with
+   * the ice-time gap and with the power-play ice-time gap. */
+  deployment: { fToi: number; fEs: number; dToi: number; dEs: number; pp: number; gapToi: number; gapPp: number };
+  /** Seasons whose scoring leader is over 150 points (82-game pace), and their share. */
+  leaderOver150: { n: number; share: number };
+  named: Named[];
+  examples: Named[];
   clubs: { id: string; sim: number; lo: number; hi: number; pace: number; gp: number }[];
   bestClub: { id: string; pts: number }; worstClub: { id: string; pts: number };
 };
@@ -236,9 +301,11 @@ export function scorecard(file: LeagueFile, tallies: SeasonTally[], nhl: Nhl = r
     { key: 'goal leader', nhl: Math.max(...R.map((r) => r.g)), ...per((t) => Math.max(...Object.values(t.skaters).map(gls))), note: '' },
     ...TOI_RANKS.F.map((k) => ({ key: `forward ice time a game, ${k === 1 ? 'top' : `${k}th`} (min)`, nhl: kth(RF.map((r) => r.toi / r.gp / 60), k), ...per((t) => kth(toi(t, false), k)), note: `${REGULAR_GAMES}+ games` })),
     ...TOI_RANKS.D.map((k) => ({ key: `defenceman ice time a game, ${k === 1 ? 'top' : `${k}th`} (min)`, nhl: kth(RD.map((r) => r.toi / r.gp / 60), k), ...per((t) => kth(toi(t, true), k)), note: `${REGULAR_GAMES}+ games` })),
+    ...PP_RANKS.map((k) => ({ key: `power-play ice time a game, ${k === 1 ? 'top' : `${k}th`} (min)`, nhl: kth(R.filter((r) => r.gp >= REGULAR_GAMES).map((r) => r.toiPp / r.gp / 60), k), ...per((t) => kth(sk(t).filter(([, r]) => r[0] >= REGULAR_GAMES).map(([, r]) => r[5] / r[0] / 60), k)), note: `${REGULAR_GAMES}+ games` })),
     { key: 'best save % (30+ games)', nhl: Math.max(...realStarters), ...per((t) => Math.max(...starters(t))), note: '' },
     { key: 'worst save % (30+ games)', nhl: Math.min(...realStarters), ...per((t) => Math.min(...starters(t))), note: '' },
     { key: 'goalies with 30+ games', nhl: realStarters.length, ...per((t) => starters(t).length), note: '' },
+    { key: "club's busiest goalie, share of starts (%)", nhl: realStarterShare(nhl), ...per((t) => starterShare(t, file)), note: 'mean over clubs' },
     { key: 'most shutouts', nhl: Math.max(...nhl.goalies.map((g) => g.shutouts)), ...per((t) => Math.max(...Object.values(t.goalies).map((g) => g[3])) * PACE), note: '' },
     ...(['C', 'LW', 'RW', 'D'] as const).map((p) => ({
       key: `share of goals: ${p}`, nhl: realPos(p === 'LW' ? 'L' : p === 'RW' ? 'R' : p),
@@ -258,6 +325,32 @@ export function scorecard(file: LeagueFile, tallies: SeasonTally[], nhl: Nhl = r
     real: realPg[i]!.map((x) => 82 * x), sim: simPg[i]!.map((x) => 82 * x),
   })).sort((a, b) => Math.abs(b.sim[2]! - b.real[2]!) - Math.abs(a.sim[2]! - a.real[2]!)).slice(0, 20);
 
+  // Deployment: each regular's ice time a game over all seasons, against his real.
+  const toiOf = new Map<string, number[]>();
+  for (const t of tallies) for (const [id, r] of sk(t)) { const s = toiOf.get(id) ?? [0, 0, 0, 0]; s[0]! += r[0]; s[1]! += r[4]; s[2]! += r[5]; s[3]! += r[6]; toiOf.set(id, s); }
+  const simToi = (id: string) => { const s = toiOf.get(id)!; return { all: s[1]! / s[0]! / 60, pp: s[2]! / s[0]! / 60, es: (s[1]! - s[2]! - s[3]!) / s[0]! / 60 }; };
+  // Against the blended real ice time (both seasons, this one weighted CUR_WEIGHT), as the ratings read a man.
+  const realToi = (r: RealSkater) => ({ all: r.blend.toi, pp: r.blend.pp, es: r.blend.es });
+  const cOf = (rs: RealSkater[], k: 'all' | 'pp' | 'es') => corr(rs.map((r) => realToi(r)[k]), rs.map((r) => simToi(r.id)[k]));
+  const rF = regs.filter((r) => !isD(r.position)), rD = regs.filter((r) => isD(r.position));
+  const gapP = regs.map((_, i) => simPg[i]![2]! - realPg[i]![2]!);
+  const deployment = {
+    fToi: cOf(rF, 'all'), fEs: cOf(rF, 'es'), dToi: cOf(rD, 'all'), dEs: cOf(rD, 'es'), pp: cOf(regs, 'pp'),
+    gapToi: corr(gapP, regs.map((r) => simToi(r.id).all - realToi(r).all)), gapPp: corr(gapP, regs.map((r) => simToi(r.id).pp - realToi(r).pp)),
+  };
+  const over = tallies.filter((t) => Math.max(...Object.values(t.skaters).map(pts)) > 150).length;
+  const namedOf = (names: readonly string[]) => { const named: Named[] = [];
+  for (const name of names) for (const r of R.filter((x) => x.name === name && players.has(x.id) && toiOf.has(x.id) && x.gp > 0)) {
+    const s = simOf.get(r.id)!;
+    named.push({
+      name: r.name, club: players.get(r.id)!.club, position: players.get(r.id)!.p.position, realGp: r.gp,
+      real: [r.g, r.a, r.g + r.a, r.s].map((x) => (82 * x) / r.gp), sim: [s[1]!, s[2]!, s[1]! + s[2]!, s[3]!].map((x) => (82 * x) / s[0]!),
+      toi: [realToi(r).all, simToi(r.id).all], toiPp: [realToi(r).pp, simToi(r.id).pp], last: { toi: r.toi / r.gp / 60, pp: r.toiPp / r.gp / 60 }, cur: r.cur,
+    });
+  }
+  return named; };
+  const named = namedOf(FAN_NAMES), examples = namedOf(REVIEW_NAMES);
+
   // Clubs.
   const clubs = file.clubs.map((c) => {
     const v = tallies.map((t) => t.points[c.id]!);
@@ -271,7 +364,7 @@ export function scorecard(file: LeagueFile, tallies: SeasonTally[], nhl: Nhl = r
       corr: { g: corr(col(realPg, 0), col(simPg, 0)), a: corr(col(realPg, 1), col(simPg, 1)), p: corr(col(realPg, 2), col(simPg, 2)), s: corr(col(realPg, 3), col(simPg, 3)) },
       realMean: 82 * mean(col(realPg, 2)), simMean: 82 * mean(col(simPg, 2)), realSd: 82 * sdOf(col(realPg, 2)), simSd: 82 * sdOf(col(simPg, 2)),
     },
-    misses, clubs,
+    misses, clubs, deployment, leaderOver150: { n: over, share: over / tallies.length }, named, examples,
     bestClub: { id: clubs[0]!.id, pts: clubs[0]!.sim }, worstClub: { id: clubs[clubs.length - 1]!.id, pts: clubs[clubs.length - 1]!.sim },
   };
 }
@@ -300,6 +393,12 @@ export function report(c: Scorecard): string {
   out.push('Twenty worst misses (points per 82, then goals-assists-points-shots per 82, real -> sim):', '', '| player | club | pos | real GP | real G-A-P-S | sim G-A-P-S | points gap |', '|---|---|---|---:|---|---|---:|');
   const gaps = (v: number[]) => v.map((x) => x.toFixed(0)).join('-');
   for (const m of c.misses) out.push(`| ${m.name} | ${m.club} | ${m.position} | ${m.realGp} | ${gaps(m.real)} | ${gaps(m.sim)} | ${(m.sim[2]! - m.real[2]!).toFixed(0)} |`);
+  const D = c.deployment;
+  out.push('', `Deployment over the regulars: correlation of simulated and blended real ice time a game (2025-26 and 2026-27 to date, this season's games weighted 1.5), forwards ${f3(D.fToi)} (even strength ${f3(D.fEs)}), defencemen ${f3(D.dToi)} (even strength ${f3(D.dEs)}); power-play ice time a game ${f3(D.pp)}. The points gap correlates ${f3(D.gapToi)} with the ice-time gap and ${f3(D.gapPp)} with the power-play ice-time gap.`);
+  out.push('', `Seasons with a scoring leader over 150 points: ${c.leaderOver150.n} of ${c.seasons} (${f1(100 * c.leaderOver150.share)}%).`);
+  out.push('', '### Names a fan checks', '', 'Per 82 games: G-A-P (2025-26, and 2026-27 to date: games, then G-A-P as counted). Ice time and power-play ice time a game in minutes: 2025-26, 2026-27 to date, the blend (this season weighted 1.5, as the ratings are), and the sim.', '', '| player | club | pos | 2025-26 GP, G-A-P/82 | 2026-27 GP, G-A-P | sim G-A-P/82 | ice time 25-26 / 26-27 / blend / sim | PP time 25-26 / 26-27 / blend / sim |', '|---|---|---|---|---|---|---|---|');
+  const g3 = (v: number[]) => v.slice(0, 3).map((x) => x.toFixed(0)).join('-');
+  for (const m of [...c.named, { name: '**The review\'s examples**' } as Named, ...c.examples]) if (!m.cur) out.push(`| ${m.name} | | | | | | | |`); else out.push(`| ${m.name} | ${m.club} | ${m.position} | ${m.realGp}, ${g3(m.real)} | ${m.cur.gp}, ${m.cur.g}-${m.cur.a}-${m.cur.g + m.cur.a} | ${g3(m.sim)} | ${f2(m.last.toi)} / ${f2(m.cur.toi)} / ${f2(m.toi[0])} / ${f2(m.toi[1])} | ${f2(m.last.pp)} / ${f2(m.cur.pp)} / ${f2(m.toiPp[0])} / ${f2(m.toiPp[1])} |`);
   out.push('', '### Clubs: mean simulated points (84 games) beside the real pace (this season to date, scaled to 84)', '', '| club | sim | sim range | real pace | real GP |', '|---|---:|---:|---:|---:|');
   for (const k of c.clubs) out.push(`| ${k.id} | ${f1(k.sim)} | ${k.lo}–${k.hi} | ${f1(k.pace)} | ${k.gp} |`);
   const ok = c.clubs.filter((k) => Number.isFinite(k.pace));
