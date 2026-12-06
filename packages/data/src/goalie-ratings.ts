@@ -46,9 +46,9 @@ export type GoalieIn = { nhlId: number; cur: GoalieSeason | undefined; prev: Goa
  * TUNING.older.goalieShots, at TUNING.older.weights (rates.ts olderWeights).
  */
 export function withOlderGoalie(g: GoalieIn, older: (GoalieSeason | undefined)[]): GoalieIn {
-  const ss = older.filter((s): s is GoalieSeason => s !== undefined && s.shotsAgainst > 0);
-  const w = olderWeights((g.cur?.shotsAgainst ?? 0) + (g.prev?.shotsAgainst ?? 0), TUNING.older.goalieShots, ss.map((s) => s.shotsAgainst));
-  const list = ss.map((s, i) => ({ s, w: w[i]! })).filter((x) => x.w > 0);
+  // Weights by position first (a missing season keeps its place), then the empty seasons dropped.
+  const w = olderWeights((g.cur?.shotsAgainst ?? 0) + (g.prev?.shotsAgainst ?? 0), TUNING.older.goalieShots, older.map((s) => s?.shotsAgainst ?? 0));
+  const list = older.flatMap((s, i) => (s !== undefined && s.shotsAgainst > 0 && w[i]! > 0 ? [{ s, w: w[i]! }] : []));
   return list.length > 0 ? { ...g, older: list } : { nhlId: g.nhlId, cur: g.cur, prev: g.prev };
 }
 

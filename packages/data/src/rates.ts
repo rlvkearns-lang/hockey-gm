@@ -48,13 +48,11 @@ export function olderWeights(recent: number, target: number, evidence: number[])
 
 /** `t` with its older seasons (the season before last first) filling a thin recent sample (TUNING.older.games). */
 export function withOlder(t: Two, older: (SkaterSeason | undefined)[]): Two {
-  const ss = older.filter((s): s is SkaterSeason => s !== undefined && s.gp > 0);
-  const w = olderWeights((t.cur?.gp ?? 0) + (t.prev?.gp ?? 0), TUNING.older.games, ss.map((s) => s.gp));
-  const list = ss.map((s, i) => ({ s, w: w[i]! })).filter((x) => x.w > 0);
+  // Weights by position first (a missing season is no evidence but keeps its place), then the empty seasons dropped.
+  const w = olderWeights((t.cur?.gp ?? 0) + (t.prev?.gp ?? 0), TUNING.older.games, older.map((s) => s?.gp ?? 0));
+  const list = older.flatMap((s, i) => (s !== undefined && s.gp > 0 && w[i]! > 0 ? [{ s, w: w[i]! }] : []));
   return list.length > 0 ? { ...t, older: list } : { cur: t.cur, prev: t.prev };
 }
-
-const plainOf = (t: Two, f: (s: SkaterSeason) => number): number => plain(t, f);
 
 /** The older seasons' weighted sum of `f`. */
 const olderSum = (t: Two, f: (s: SkaterSeason) => number): number => (t.older ?? []).reduce((a, o) => a + o.w * f(o.s), 0);
@@ -95,23 +93,24 @@ export function prior(group: Two[], regular: boolean[], stat: Stat): number {
   const regToi = toiPerGame.filter((_, i) => regular[i]).sort((a, b) => a - b);
   const low = regToi.length > 0 ? regToi[Math.floor(regToi.length / 4)]! : 0;
   const rates: number[] = [];
-  let n = 0, d = 0, plain = 0;
+  let n = 0, d = 0, evidence = 0;
   group.forEach((t, i) => {
     const den = blend(t, stat.den);
     if (regular[i] && den > 0) rates.push(blend(t, stat.num) / den);
     if (!(toiPerGame[i]! > 0) || toiPerGame[i]! >= low) return;
     n += blend(t, stat.num); d += den;
-    plain += plainOf(t, stat.den);
+    evidence += plain(t, stat.den);
   });
   const med = median(rates);
-  if (!(d > 0) || plain < stat.k) return med;
+  if (!(d > 0) || evidence < stat.k) return med;
   const pooled = n / d;
   return sign > 0 ? Math.min(pooled, med) : Math.max(pooled, med);
 }
 
 /**
  * His rate pulled towards `mean` by n / (n + k): the rate is the blend's (this season weighted), n the plain sum of the
- * two seasons' denominators (the weight says which season counts more, not that there is more evidence).
+ * two recent seasons' denominators plus the older seasons' at their weight (plain(); this season's 1.5 says which season
+ * counts more, not that there is more evidence).
  */
 export function shrunk(t: Two, stat: Stat, mean: number): number {
   const d = blend(t, stat.den);
@@ -196,9 +195,9 @@ export function shrunkAll(group: Two[], regular: boolean[], stat: Stat): { value
  */
 export function rateFinish(group: Two[], regular: boolean[], stat: Stat, floor: number): number[] {
   const P = TUNING.accuracyPool;
-  const plain = group.map((t) => plainOf(t, stat.den));
+  const dens = group.map((t) => plain(t, stat.den));
   const to = prior(group, regular, stat);
-  const thin = plain.map((n) => n < floor);
+  const thin = dens.map((n) => n < floor);
   const vals = group.map((t, i) => shrunk(t, thin[i] ? { ...stat, k: stat.k * P.thinK } : stat, to));
   const pool = vals.filter((_, i) => regular[i] && !thin[i]);
   return percentiles(vals, pool).map((p, i) => curve(thin[i] ? Math.min(p, P.thinCap) : p));
@@ -217,11 +216,11 @@ export function rateFinishPooled(groups: { two: Two[]; regular: boolean[] }[], s
   const P = TUNING.accuracyPool;
   const ref = groupMean(groups[0]!.two.filter((_, i) => groups[0]!.regular[i]), stat);
   const per = groups.map(({ two, regular }) => {
-    const plain = two.map((t) => plainOf(t, stat.den));
+    const dens = two.map((t) => plain(t, stat.den));
     const k = stat.k * ref / groupMean(two.filter((_, i) => regular[i]), stat);
     const st = { ...stat, k };
     const to = prior(two, regular, st);
-    const thin = plain.map((n) => n < floor);
+    const thin = dens.map((n) => n < floor);
     const vals = two.map((t, i) => shrunk(t, thin[i] ? { ...st, k: k * P.thinK } : st, to));
     const pool = vals.filter((_, i) => regular[i] && !thin[i]);
     return { vals, thin, pool };
