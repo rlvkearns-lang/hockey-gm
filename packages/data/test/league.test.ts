@@ -65,7 +65,6 @@ describe('the league file', () => {
     const best = new Set([...regulars].sort((a, b) => ppg(b) - ppg(a)).slice(0, 15).map((p) => p.id));
     const top = [...players().filter(isSkater)].sort((a, b) => b.overall - a.overall).slice(0, 10);
     const hits = top.filter((p) => best.has(p.id));
-    console.log(`top ten by overall: ${top.map((p) => `${p.name} ${p.overall}`).join(', ')}; ${hits.length} of the fifteen best point-a-game regulars`);
     expect(hits.length).toBeGreaterThanOrEqual(7);
   });
 
@@ -81,7 +80,6 @@ describe('the league file', () => {
   it("ranks goalies' overalls with their real save percentage (Spearman >= 0.5, 20+ games)", () => {
     const g = players().filter((p) => p.position === 'G' && p.real !== null && p.real.gp >= 20);
     const rho = spearman(g.map((p) => p.overall), g.map((p) => p.real!.saves! / p.real!.shotsAgainst!));
-    console.log(`goalies with 20+ games: ${g.length}, Spearman ${rho.toFixed(3)}`);
     expect(g.length).toBeGreaterThanOrEqual(30);
     expect(rho).toBeGreaterThanOrEqual(0.5);
   });
@@ -113,7 +111,6 @@ describe('the league file', () => {
     const median = ratings[Math.floor(ratings.length / 2)]!;
     const forwards = built.filter((p) => p.position === 'C' || p.position === 'LW' || p.position === 'RW').map((p) => p.attrs.wristAccuracy).sort((a, b) => b - a);
     const topTenth = forwards[Math.floor(forwards.length / 10)]!;
-    console.log(`five-game start: wristAccuracy ${start.attrs.wristAccuracy}; forty-goal regulars (median ${median}): ${forty.map((p) => `${p.name} ${p.attrs.wristAccuracy}`).join(', ')}; forwards' top tenth from ${topTenth}`);
     expect(forty.length).toBeGreaterThanOrEqual(10);
     expect(start.attrs.wristAccuracy).toBeLessThanOrEqual(median);
     expect(start.attrs.wristAccuracy).toBeLessThan(topTenth);
