@@ -342,7 +342,6 @@ table.data tr.out a.plink { color: var(--muted); text-decoration: line-through; 
 .coach-toggle { font: 500 12px/1 var(--mono); text-transform: uppercase; display: inline-flex; align-items: center; gap: 7px; cursor: pointer; white-space: nowrap; color: var(--muted); }
 .coach-toggle input { margin: 0; }
 .group > p.muted { margin: 6px 0 4px; font: 400 11px/1.3 var(--mono); text-transform: uppercase; color: var(--faint); }
-.group.coach .slots select { color: var(--muted); }
 .slots { display: flex; flex-direction: column; }
 .unit { display: grid; grid-template-columns: 5.4em repeat(auto-fit, minmax(0, 1fr)); gap: 8px 14px; align-items: end; border-bottom: 1px solid var(--line); padding: 12px 0; }
 .slots-forwards .unit { grid-template-columns: 5.4em repeat(3, minmax(0, 1fr)); }
@@ -352,14 +351,30 @@ table.data tr.out a.plink { color: var(--muted); text-decoration: line-through; 
 .slots-powerPlay .unit-label, .slots-penaltyKill .unit-label, .slots-overtime .unit-label { font-size: 17px; margin-bottom: 4px; }
 .slot { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .slot-pos { font: 600 10px/1 var(--sans); color: var(--muted); letter-spacing: .12em; text-transform: uppercase; }
-.slot select { width: 100%; min-width: 0; padding: 7px 8px; font-size: 13px; text-overflow: ellipsis; }
 .slots-powerPlay .slot, .slots-penaltyKill .slot, .slots-overtime .slot { flex-direction: row; align-items: center; gap: 8px; }
 .slots-powerPlay .slot-pos, .slots-penaltyKill .slot-pos, .slots-overtime .slot-pos { width: 1.6em; flex: none; }
-.slot.wide select { max-width: 100%; }
-select option.scratched { color: var(--loss); }
 .slot .oop { color: var(--accent); font: 500 10.5px/1 var(--mono); text-transform: uppercase; flex-basis: 100%; }
 .slot.off { flex-wrap: wrap; }
-.slot.off select { border-color: var(--accent); }
+/* A chip: a player in a slot, in a tray or as the goalie. Picked: accent outline. Drag target: dashed accent. */
+.chip { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; width: 100%; min-width: 0; text-align: left; background: var(--raised); border: 1px solid var(--line-strong); padding: 8px 10px; font-size: 13px; white-space: nowrap; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.chip-name { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.chip-meta { font: 400 11px/1 var(--mono); color: var(--muted); flex: none; }
+.chip-tag { font: 500 10px/1 var(--mono); text-transform: uppercase; color: var(--loss); flex: none; }
+.chip.coach-pick { color: var(--muted); background: transparent; border-style: dashed; }
+.chip:disabled { opacity: .6; }
+.chip.picked, .chip[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.chip.drop { border-color: var(--accent); border-style: dashed; background: var(--hover); box-shadow: inset 0 0 0 1px var(--accent); }
+.chip.dragging { opacity: .45; }
+.chip-ghost { position: fixed; left: 0; top: 0; z-index: 50; pointer-events: none; opacity: .95; border-color: var(--accent); box-shadow: 0 6px 18px #000a; }
+body.chip-dragging { cursor: grabbing; user-select: none; -webkit-user-select: none; }
+body.chip-dragging .chip { cursor: grabbing; }
+.chip.scratched { border-style: dotted; color: var(--muted); }
+.slot.off .chip { border-color: var(--accent); }
+.tray { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 10px; }
+.tray .chip { width: auto; flex: 0 1 auto; max-width: 100%; }
+.goalies { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 10px; }
+.goalies .chip { width: auto; flex: 1 1 8em; flex-wrap: wrap; }
+.chip.rotate .chip-meta { flex-basis: 100%; white-space: normal; }
 
 /* Tactics */
 .tactics-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 44px; align-items: start; }

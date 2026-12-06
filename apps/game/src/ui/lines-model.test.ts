@@ -123,8 +123,8 @@ describe('trayIds', () => {
     const v = view();
     v.skaters = [...v.skaters, opt('s1', 'C', true), opt('x', 'C'), opt('dx', 'LD'), opt('sd', 'LD', true)];
     const lu = lineupOf(v);
-    expect(trayIds(lu, v, 'forwards')).toEqual(['x', 'dx', 's1']);
-    expect(trayIds(lu, v, 'defence')).toEqual(['dx', 'x', 'sd']);
+    expect(trayIds(lu, v, 'forwards')).toEqual(['x', 'dx', 's1', 'sd']);
+    expect(trayIds(lu, v, 'defence')).toEqual(['dx', 'x', 'sd', 's1']);
   });
   it('a unit group lists every dressed skater not in the unit', () => {
     const v = view();

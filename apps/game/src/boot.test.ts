@@ -118,13 +118,15 @@ describe('the page', () => {
   });
 });
 
+const chip = (g: string, u: number, k: number) => $<HTMLButtonElement>(`.chip[data-group="${g}"][data-unit="${u}"][data-slot="${k}"]`)!;
+
 describe('the owner\'s pages', () => {
   it('roster, lines, tactics, a player, a club, stats and playoffs all draw; the heading takes the focus on a new page', async () => {
     await start();
     await newGame();
     $<HTMLButtonElement>('.sim button[data-stop="week"]')!.click();
     await until(() => !$('.topbar')!.classList.contains('busy') && /Played/.test($('.status')!.textContent ?? ''));
-    for (const [hash, sel] of [['#/roster', '.page-roster table'], ['#/lines', '.lines select'], ['#/tactics', '.tactic input'], ['#/stats', '.stats-out table'], ['#/stats/goalies', '.stats-out table'], ['#/playoffs', '.series'], ['#/club/TOR', '.page-club table']] as const) {
+    for (const [hash, sel] of [['#/roster', '.page-roster table'], ['#/lines', '.lines .chip'], ['#/tactics', '.tactic input'], ['#/stats', '.stats-out table'], ['#/stats/goalies', '.stats-out table'], ['#/playoffs', '.series'], ['#/club/TOR', '.page-club table']] as const) {
       location.hash = hash;
       await until(() => $(sel));
       expect(document.body.textContent).not.toContain('Something went wrong');
@@ -148,58 +150,103 @@ describe('the owner\'s pages', () => {
     location.hash = '#/lines';
     await until(() => $('[data-coach="forwards"]'));
     $<HTMLInputElement>('[data-coach="forwards"]')!.click();
-    await until(() => /Forward lines: yours now/.test($('.status')!.textContent ?? '') && !$<HTMLSelectElement>('select[data-group="forwards"]')!.disabled);
-    const sel = $<HTMLSelectElement>('select[data-group="forwards"][data-unit="0"][data-slot="1"]')!;
-    const before = sel.value;
-    const dbg = () => JSON.stringify({ vals: [...document.querySelectorAll<HTMLSelectElement>('select[data-group="forwards"]')].map((x) => x.value), st: $('.status')!.textContent, pages: document.querySelectorAll('.page').length, id });
-    const d0 = dbg();
-    sel.value = id;
-    sel.dispatchEvent(new Event('change'));
+    await until(() => /Forward lines: yours now/.test($('.status')!.textContent ?? '') && !$<HTMLButtonElement>('.chip[data-group="forwards"]')!.disabled);
+    const before = chip('forwards', 0, 1).dataset.player;
+    // Click the slot, then the scratched man in the tray: refused with the league's words, the old line kept.
+    chip('forwards', 0, 1).click();
+    expect(chip('forwards', 0, 1).classList.contains('picked')).toBe(true);
+    $<HTMLButtonElement>(`.chip[data-tray="forwards"][data-player="${id}"]`)!.click();
     await until(() => $('.alert:not([hidden])'));
     // The alert comes only after the redraw: the refused name is never beside it.
-    expect($<HTMLSelectElement>('select[data-group="forwards"][data-unit="0"][data-slot="1"]')!.value).not.toBe(id);
+    expect(chip('forwards', 0, 1).dataset.player).not.toBe(id);
     expect($('.alert')!.textContent).toMatch(/is scratched but is in forward line 1 C/);
-    expect($<HTMLSelectElement>('select[data-group="forwards"][data-unit="0"][data-slot="1"]')!.value, d0 + '\n' + dbg()).toBe(before);
+    expect(chip('forwards', 0, 1).dataset.player).toBe(before);
   });
 });
 
 describe('the Lines page by hand', () => {
-  const sel = (g: string, u: number, s: number) => $<HTMLSelectElement>(`select[data-group="${g}"][data-unit="${u}"][data-slot="${s}"]`)!;
   async function ownForwards(): Promise<void> {
     await start();
     await newGame();
     location.hash = '#/lines';
     await until(() => $('[data-coach="forwards"]'));
     $<HTMLInputElement>('[data-coach="forwards"]')!.click();
-    await until(() => /yours now/.test($('.status')!.textContent ?? '') && !sel('forwards', 0, 1).disabled && sel('forwards', 0, 1).value !== '');
+    await until(() => /yours now/.test($('.status')!.textContent ?? '') && !chip('forwards', 0, 1).disabled && chip('forwards', 0, 1).dataset.player !== '');
   }
+  const all = () => [...document.querySelectorAll<HTMLButtonElement>('.chip[data-group="forwards"]')].map((s) => s.dataset.player);
 
-  it('picking a man who is already in another line swaps the two', async () => {
+  it('a slot is picked up by a click, put down by a second click on it and by Escape; no select is left on the page', async () => {
     await ownForwards();
-    const top = sel('forwards', 0, 1).value, fourth = sel('forwards', 3, 1).value;
-    expect(top).not.toBe(fourth);
-    sel('forwards', 0, 1).value = fourth;
-    sel('forwards', 0, 1).dispatchEvent(new Event('change'));
-    await until(() => sel('forwards', 0, 1).value === fourth && sel('forwards', 3, 1).value === top);
+    expect($('.lines select')).toBeNull();
+    chip('forwards', 0, 1).click();
+    expect(chip('forwards', 0, 1).classList.contains('picked')).toBe(true);
+    expect(chip('forwards', 0, 1).getAttribute('aria-pressed')).toBe('true');
+    chip('forwards', 0, 1).click();
+    expect($('.chip.picked')).toBeNull();
+    chip('forwards', 0, 1).click();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect($('.chip.picked')).toBeNull();
     expect($('.alert:not([hidden])')).toBeNull();
-    expect($('.status')!.textContent).toMatch(/Line 1 C: .+ Counts from the next game/);
-    // Each man is in the forward lines once.
-    const all = [...document.querySelectorAll<HTMLSelectElement>('select[data-group="forwards"]')].map((s) => s.value);
-    expect(new Set(all).size).toBe(all.length);
   });
 
-  it('a defenceman at forward is allowed, listed under "out of position", and marked on the page and in the status', async () => {
+  it('clicking two slots swaps the two men and the page is redrawn with them swapped', async () => {
     await ownForwards();
-    const s = sel('forwards', 0, 0);
-    const groups = [...s.querySelectorAll('optgroup')].map((g) => g.label);
-    expect(groups).toEqual(['Forwards', 'Out of position: defencemen']);
-    const d = s.querySelector<HTMLOptionElement>('optgroup:nth-of-type(2) option')!.value;
-    s.value = d;
-    s.dispatchEvent(new Event('change'));
-    await until(() => sel('forwards', 0, 0).value === d && $('.slot.off .oop'));
-    expect($('.slot.off .oop')!.textContent).toBe('Out of position');
-    expect($('.status')!.textContent).toContain('out of position (a defenceman at forward)');
+    const top = chip('forwards', 0, 1).dataset.player, fourth = chip('forwards', 3, 1).dataset.player;
+    expect(top).not.toBe(fourth);
+    chip('forwards', 0, 1).click();
+    chip('forwards', 3, 1).click();
+    await until(() => chip('forwards', 0, 1).dataset.player === fourth && chip('forwards', 3, 1).dataset.player === top);
     expect($('.alert:not([hidden])')).toBeNull();
+    expect($('.chip.picked')).toBeNull();
+    expect($('.status')!.textContent).toMatch(/Line 1 C.+Line 4 C.+Counts from the next game/);
+    // Each man is in the forward lines once.
+    expect(new Set(all()).size).toBe(all().length);
+  });
+
+  it('a tray man takes the slot picked first, and a tray man picked first takes the slot clicked after; the man replaced goes to the tray', async () => {
+    await ownForwards();
+    const tray = () => [...document.querySelectorAll<HTMLButtonElement>('.chip[data-tray="forwards"]')];
+    const spare = tray().find((c) => !c.classList.contains('scratched'))?.dataset.player;
+    if (spare === undefined) throw new Error('no dressed spare in the forward tray');
+    const out = chip('forwards', 1, 0).dataset.player!;
+    chip('forwards', 1, 0).click();
+    $<HTMLButtonElement>(`.chip[data-tray="forwards"][data-player="${spare}"]`)!.click();
+    await until(() => chip('forwards', 1, 0).dataset.player === spare);
+    expect($(`.chip[data-tray="forwards"][data-player="${out}"]`)).not.toBeNull();
+    expect($(`.chip[data-tray="forwards"][data-player="${spare}"]`)).toBeNull();
+    // The other way round: the man who went to the tray comes back.
+    $<HTMLButtonElement>(`.chip[data-tray="forwards"][data-player="${out}"]`)!.click();
+    expect($(`.chip[data-tray="forwards"][data-player="${out}"]`)!.classList.contains('picked')).toBe(true);
+    chip('forwards', 1, 0).click();
+    await until(() => chip('forwards', 1, 0).dataset.player === out);
+    expect($('.alert:not([hidden])')).toBeNull();
+  });
+
+  it('a defenceman at forward is allowed, marked on the page and in the status', async () => {
+    await ownForwards();
+    $<HTMLInputElement>('[data-coach="defence"]')!.click();
+    await until(() => /Defence pairs: yours now/.test($('.status')!.textContent ?? '') && !$<HTMLButtonElement>('.chip[data-group="defence"]')!.disabled);
+    const d = $<HTMLButtonElement>('.chip[data-group="defence"][data-unit="2"][data-slot="1"]')!.dataset.player!;
+    chip('forwards', 0, 0).click();
+    $<HTMLButtonElement>('.chip[data-group="defence"][data-unit="2"][data-slot="1"]')!.click();
+    await until(() => chip('forwards', 0, 0).dataset.player === d && $('.slot.off .oop'));
+    expect($('.slot.off .oop')!.textContent).toBe('Out of position');
+    expect($('.alert:not([hidden])')).toBeNull();
+  });
+
+  it('the starting goalie is a row of chips: a click chooses, "Coach rotates" gives it back', async () => {
+    await start();
+    await newGame();
+    location.hash = '#/lines';
+    await until(() => $('.chip[data-goalie]'));
+    const goalies = [...document.querySelectorAll<HTMLButtonElement>('.chip[data-goalie]')];
+    expect(goalies[0]!.dataset.goalie).toBe('');
+    expect(goalies[0]!.getAttribute('aria-pressed')).toBe('true');
+    const g = goalies.find((c) => c.dataset.goalie !== '')!.dataset.goalie!;
+    $<HTMLButtonElement>(`.chip[data-goalie="${g}"]`)!.click();
+    await until(() => $(`.chip[data-goalie="${g}"]`)!.getAttribute('aria-pressed') === 'true' && /starts every game/.test($('.status')!.textContent ?? ''));
+    $<HTMLButtonElement>('.chip[data-goalie=""]')!.click();
+    await until(() => $('.chip[data-goalie=""]')!.getAttribute('aria-pressed') === 'true');
   });
 });
 
@@ -219,15 +266,14 @@ describe('the Lines page when the page cannot redraw', () => {
       location.hash = '#/lines';
       await until(() => $('[data-coach="forwards"]'));
       $<HTMLInputElement>('[data-coach="forwards"]')!.click();
-      await until(() => /yours now/.test($('.status')!.textContent ?? '') && !$<HTMLSelectElement>('select[data-group="forwards"]')!.disabled);
+      await until(() => /yours now/.test($('.status')!.textContent ?? '') && !$<HTMLButtonElement>('.chip[data-group="forwards"]')!.disabled);
       // From here the lines cannot be fetched.
       const c = client();
       const get = c.get.bind(c);
       c.get = ((view: { kind: string }) => (view.kind === 'lines' ? Promise.reject(new Error('worker gone')) : get(view as never))) as typeof c.get;
       try {
-        const sel = $<HTMLSelectElement>('select[data-group="forwards"][data-unit="0"][data-slot="1"]')!;
-        sel.value = id;
-        sel.dispatchEvent(new Event('change'));
+        chip('forwards', 0, 1).click();
+        $<HTMLButtonElement>(`.chip[data-tray="forwards"][data-player="${id}"]`)!.click();
         await until(() => $('.alert:not([hidden])'));
         expect($('.alert')!.textContent).toMatch(/Not saved: .*is scratched/);
         expect($('.alert')!.textContent).toMatch(/could not update the lines/);

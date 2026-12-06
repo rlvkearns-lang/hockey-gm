@@ -81,7 +81,7 @@ export function trayIds(l: Lineup, v: LinesView, group: LineGroupKey, unit: numb
   const isD = (p: string) => p === 'LD' || p === 'RD';
   const natural = (p: string) => group === 'defence' ? isD(p) : group === 'forwards' ? !isD(p) : true;
   const rest = v.skaters.filter((o) => !used.has(o.id));
-  // Natural position first, the dressed before the scratched; a scratched man of the other position is left out.
+  // The dressed before the scratched, natural position first (the sort is stable: the view's own order within each).
   const rank = (o: LinesView['skaters'][number]) => (o.scratched ? 2 : 0) + (natural(o.position) ? 0 : 1);
-  return rest.filter((o) => !(o.scratched && !natural(o.position))).sort((a, b) => rank(a) - rank(b)).map((o) => o.id);
+  return rest.sort((a, b) => rank(a) - rank(b)).map((o) => o.id);
 }
