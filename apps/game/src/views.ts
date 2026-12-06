@@ -113,7 +113,16 @@ export function rankNews(st: LeagueState, n = 12, omit: ReadonlySet<string> = ne
   if (st.news.length === 0) return [];
   const latest = st.news[0]!.day;
   // `omit`: games whose result is shown elsewhere (the last game): dropped before anything is cut, so they cannot cost a place.
-  const news = st.news.filter((x) => !(x.kind === 'result' && x.game !== undefined && omit.has(x.game)));
+  const lastPlayed = new Map<string, number>();
+  for (const g of st.schedule) {
+    if (st.results[g.id] === undefined) continue;
+    for (const c of [g.home, g.away]) if ((lastPlayed.get(c) ?? -1) < g.day) lastPlayed.set(c, g.day);
+  }
+  // A streak is news while it is true: the club's newest streak item, and only if it has not played since.
+  const newestStreak = new Map<string, NewsItem>();
+  for (const x of st.news) if (x.kind === 'streak' && x.club !== undefined && (newestStreak.get(x.club)?.day ?? -1) < x.day) newestStreak.set(x.club, x);
+  const news = st.news.filter((x) => !(x.kind === 'result' && x.game !== undefined && omit.has(x.game))
+    && !(x.kind === 'streak' && x.club !== undefined && (newestStreak.get(x.club) !== x || (lastPlayed.get(x.club) ?? -1) > x.day)));
   const mine = news.filter((x) => x.club === st.userClub && x.day > latest - 10);
   const rest = news.filter((x) => x.club !== st.userClub && x.day > latest - 3 && (x.kind !== 'milestone' || BIG.test(x.text)));
   rest.sort((a, b) => WEIGHT[b.kind] - WEIGHT[a.kind] || b.day - a.day);
