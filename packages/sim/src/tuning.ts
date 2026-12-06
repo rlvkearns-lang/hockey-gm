@@ -28,10 +28,14 @@ export const TUNING = {
   period: { count: 3, seconds: 1200 },
   /** A stretch of play (one shift for both benches); divides a period exactly. */
   stretchSeconds: 40,
-  /** Ice-time shares, top line and top pair first (before stamina). */
-  shares: { forwards: [0.275, 0.26, 0.245, 0.22], defence: [0.36, 0.335, 0.305] },
-  /** A line's share is scaled by 1 + stamina * (its mean stamina - 70), then all are renormalised. */
-  staminaShare: 0.006,
+  /**
+   * Ice-time shares, top line and top pair first (before stamina). Task 6 fix round 2: the forwards' base is flatter
+   * and staminaShare steeper, so a club rides its lines by its men's stamina (the data build reads it from their real
+   * minutes): a club whose top line plays the most in the NHL gets more of it here, a balanced club less.
+   */
+  shares: { forwards: [0.26, 0.255, 0.25, 0.235], defence: [0.36, 0.335, 0.305] },
+  /** A line's (pair's) share is scaled by 1 + staminaShare * (its mean stamina - 70), then all are renormalised. */
+  staminaShare: 0.012,
   /** Form and morale (-1..1 each) add their mean times this many rating points to every skater rating. */
   formPoints: 4,
 
@@ -187,7 +191,7 @@ export const TUNING = {
   strength: {
     attempts: [0.2, 0.395, 1, 1.7, 2.3],
     danger: [0.9, 0.9, 1, 1.32, 1.75],
-    open: { 4: { attempts: 1.06, danger: 1.12 }, 3: { attempts: 1.4, danger: 1.48 } } as Record<number, { attempts: number; danger: number }>,
+    open: { 4: { attempts: 1.06, danger: 1.12 }, 3: { attempts: 1.4, danger: 1.5 } } as Record<number, { attempts: number; danger: number }>,
     /** On a power play: its attempts times down(the kill's mean clear composite, clears) (clears cut its time in the zone). */
     clears: 0.024,
     /** Short-handed: its attempts times up(its mean rush composite, rush) (the kill's rare rushes). */
