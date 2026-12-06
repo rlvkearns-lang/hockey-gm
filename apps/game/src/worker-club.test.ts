@@ -4,10 +4,11 @@
  * a particular player's numbers: men are picked by the coach's order and by position.
  */
 import { describe, expect, it } from 'vitest';
-import { backupEvery, saveToJson, skaterTotals, type GoalieTotal, type LeagueFile, type SkaterTotal } from '@hockey/league';
+import { backupEvery, newLeague, saveToJson, skaterTotals, type GoalieTotal, type LeagueFile, type SkaterTotal } from '@hockey/league';
 import leagueJson from '@hockey/data/league.json';
 import type { FromWorker, LinesView, PlayerView, PlayoffsView, Request, RosterView, ScratchReply, StatsQuery, StatsView, Summary, TacticsView } from './protocol';
 import { createHandler } from './worker';
+import { TACTIC_CHOICES, tacticsView } from './views-club';
 
 const FILE = leagueJson as unknown as LeagueFile;
 
@@ -264,5 +265,34 @@ describe('saves keep the owner\'s choices', () => {
     a.call({ type: 'sim', stop: 'seasonEnd' });
     b.call({ type: 'sim', stop: 'seasonEnd' });
     expect(saveToJson(b.handler.state()!)).toBe(saveToJson(a.handler.state()!));
+  });
+});
+
+describe('the Tactics view draws only what is built and worth choosing', () => {
+  const view = (own: Record<string, unknown> | null) => {
+    const st = newLeague(leagueJson as unknown as LeagueFile, 'VAN', 1);
+    const club = st.clubs.find((c) => c.id === 'VAN')!;
+    return tacticsView({ ...st, clubs: st.clubs.map((c) => (c === club ? { ...c, tactics: own as never } : c)) });
+  };
+  it('with no saved tactics: only Forecheck, three options, each with a short marker row and no sentence', () => {
+    const v = view(null);
+    expect(v.choices.map((c) => c.key)).toEqual(['forecheck']);
+    expect(v.choices[0]!.options.map((o) => o.value)).toEqual(['passive', 'balanced', 'aggressive']);
+    expect(v.choices[0]!.options.map((o) => o.marks)).toEqual(['Hits ↓ · Takeaways ↓ · PIM ↓ · SA ↑', '', 'Hits ↑ · Takeaways ↑ · Shots ↑ · SA ↓ · PIM ↑ · GA ↑']);
+    expect('shiftNote' in v).toBe(false);
+  });
+  it('no offered option only costs goals: a goals-against rise or goals-for fall needs a gain on the goal side (goals or shots)', () => {
+    for (const c of TACTIC_CHOICES) for (const o of c.options) {
+      const worse = o.claims.some((x) => (x.stat === 'goalsAgainst' && x.dir === 'up') || (x.stat === 'goalsFor' && x.dir === 'down'));
+      const better = o.claims.some((x) => (x.stat === 'goalsFor' && x.dir === 'up') || (x.stat === 'goalsAgainst' && x.dir === 'down') || (x.stat === 'shotsFor' && x.dir === 'up') || (x.stat === 'shotsAgainst' && x.dir === 'down'));
+      const drawn = view(null).choices.find((v) => v.key === c.key)?.options.some((d) => d.value === o.value) ?? false;
+      if (drawn && o.value !== c.default) expect(!worse || better, `${c.key} ${o.value}`).toBe(true);
+    }
+  });
+  it('a saved value that is no longer drawn still shows, with the default beside it', () => {
+    const v = view({ forecheck: 'balanced', defence: 'pressure', shiftSeconds: { forwards: 45, defence: 55 } });
+    expect(v.own).toMatchObject({ defence: 'pressure', shiftSeconds: { forwards: 45, defence: 55 } });
+    const d = v.choices.find((c) => c.key === 'defence')!;
+    expect(d.options.map((o) => o.value).sort()).toEqual(['collapse', 'pressure']);
   });
 });

@@ -1,7 +1,7 @@
 /**
- * Tactics (#/tactics): the engine's tactic choices for the user club, each choice with a line on what it does in the
- * stats sim today (the worker writes these from the sim's own numbers, and says "no effect yet" where the sim does not
- * read a choice). A change is sent at once and counts from the next game.
+ * Tactics (#/tactics): the choices the stats sim reads, each with a short marker row of what it moves (built from the
+ * sim's tested claims). Choices it does not read, and shift length, are not drawn. A change is sent at once and counts
+ * from the next game.
  */
 import type { SimTeam } from '@hockey/sim';
 import type { TacticChoice, TacticsView } from '../protocol';
@@ -41,32 +41,15 @@ export async function tacticsPage(app: App, root: HTMLElement): Promise<void> {
     return h('fieldset', { class: 'panel tactic', 'data-tactic': c.key },
       h('legend', null, c.label),
       ...c.options.map((o) => {
-        // A choice the quick sim does not read yet is shown, but cannot be picked (unless it is already set).
-        const off = !o.active && o.value !== now;
-        const input = h('input', { type: 'radio', name: `t-${c.key}`, value: o.value, checked: o.value === now, disabled: off });
+        const input = h('input', { type: 'radio', name: `t-${c.key}`, value: o.value, checked: o.value === now });
         input.addEventListener('change', () => {
           if (!input.checked) return;
           void send({ ...current(), [c.key]: o.value } as Tactics, `${c.label}: ${o.label}. Counts from the next game.`);
         });
-        return h('label', { class: `choice${o.value === now ? ' on' : ''}${off ? ' off' : ''}` }, input,
+        return h('label', { class: `choice${o.value === now ? ' on' : ''}` }, input,
           h('span', null, h('b', null, o.label), o.value === c.default ? h('span', { class: 'muted' }, ' (default)') : null,
-            h('span', { class: `effect${o.active ? '' : ' none'}` }, o.effect)));
+            o.marks === '' ? null : h('span', { class: 'effect' }, o.marks)));
       }));
-  }
-
-  function shift(): HTMLElement {
-    const s = current().shiftSeconds;
-    const input = (k: 'forwards' | 'defence') => {
-      const el = h('input', { type: 'number', min: 20, max: 120, step: 5, value: s[k], id: `shift-${k}`, inputmode: 'numeric', disabled: true });
-      el.addEventListener('change', () => {
-        const n = Math.round(Number(el.value));
-        void send({ ...current(), shiftSeconds: { ...current().shiftSeconds, [k]: n } }, `Shift length for ${k}: ${n} s.`);
-      });
-      return h('label', { class: 'shift', for: `shift-${k}` }, k === 'forwards' ? 'Forwards ' : 'Defence ', el, ' s');
-    };
-    return h('fieldset', { class: 'panel tactic' }, h('legend', null, 'Shift length'),
-      h('div', { class: 'row' }, input('forwards'), input('defence')),
-      h('p', { class: 'effect none' }, v.shiftNote));
   }
 
   function draw(): void {
@@ -75,7 +58,7 @@ export async function tacticsPage(app: App, root: HTMLElement): Promise<void> {
     body.replaceChildren(
       section('Whose tactics', h('p', { class: 'strong-line' }, v.own === null ? 'Coach\'s' : 'Yours'),
         h('button', { type: 'button', id: 'coach-tactics', disabled: v.own === null, onclick: () => { void send(null, 'Back to the coach\'s tactics.'); } }, 'Use the coach\'s tactics')),
-      h('div', { class: 'tactics-grid' }, ...v.choices.map(choice), shift()));
+      h('div', { class: 'tactics-grid' }, ...v.choices.map(choice)));
     if (key !== null) (body.querySelector(key) as HTMLElement | null)?.focus();
   }
   draw();

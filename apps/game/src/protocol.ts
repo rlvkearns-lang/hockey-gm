@@ -207,19 +207,21 @@ export type LinesView = {
   notes: string[];
 };
 export type TacticKey = 'forecheck' | 'defence' | 'offence' | 'zoneEntry' | 'pinch';
-/** One tactic: its choices, each with what it does in the stats sim (from the sim's own numbers), and the default. */
-/** A team stat a tactic's text says it moves (see views-club.ts TACTIC_CHOICES and tactics.test.ts). */
+/** A team stat a tactic's marker row names (see views-club.ts TACTIC_CHOICES and tactics.test.ts). */
 export type TacticStat = 'hits' | 'takeaways' | 'blocks' | 'pim' | 'shotsFor' | 'shotsAgainst' | 'goalsFor' | 'goalsAgainst' | 'defenceShots' | 'forwardShots';
+/** One tactic as the sim reads it: each option's tested claims. `active: false`: the stats sim does not read it. `offered: false`: worse on goals, never drawn unless saved. */
+export type TacticDef = {
+  key: TacticKey; label: string; default: string;
+  options: { value: string; label: string; active: boolean; offered?: boolean; claims: { stat: TacticStat; dir: 'up' | 'down' }[] }[];
+};
+/** One tactic as the page draws it: `marks` is the short row built from the claims ('' for the default). */
 export type TacticChoice = {
-  key: TacticKey; label: string; help: string; default: string;
-  /** `active: false`: the stats sim does not read it yet (the page shows it disabled). */
-  options: { value: string; label: string; effect: string; active: boolean; claims: { stat: TacticStat; dir: 'up' | 'down' }[] }[];
+  key: TacticKey; label: string; default: string;
+  options: { value: string; label: string; marks: string }[];
 };
 export type TacticsView = {
   club: string; own: SimTeam['tactics'] | null; defaults: SimTeam['tactics'];
   choices: TacticChoice[];
-  /** What shift length does (nothing yet in the stats sim). */
-  shiftNote: string;
 };
 
 export type RatingGroup = { group: string; items: { key: string; label: string; value: number }[] };
