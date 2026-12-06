@@ -151,3 +151,20 @@ export function shrunkAll(group: Two[], regular: boolean[], stat: Stat): { value
   const to = prior(group, regular, stat);
   return { values: group.map((t) => shrunk(t, stat, to)), mean };
 }
+
+/**
+ * A shooting percentage's rating, ranked among a pool with enough shots (TUNING.accuracyPool): the pool is the regulars
+ * with at least `floor` shots of the kind over the two seasons (the stat's plain denominator); each value is pulled to
+ * the replacement-level prior with the stat's k, and the rating is its percentile among the pool's values, on the
+ * curve. A man under the floor is pulled with `thinK` times k and placed among the pool by that value, at most at the
+ * pool's `thinCap` percentile. Unrounded.
+ */
+export function rateFinish(group: Two[], regular: boolean[], stat: Stat, floor: number): number[] {
+  const P = TUNING.accuracyPool;
+  const plain = group.map((t) => (t.cur ? stat.den(t.cur) : 0) + (t.prev ? stat.den(t.prev) : 0));
+  const to = prior(group, regular, stat);
+  const thin = plain.map((n) => n < floor);
+  const vals = group.map((t, i) => shrunk(t, thin[i] ? { ...stat, k: stat.k * P.thinK } : stat, to));
+  const pool = vals.filter((_, i) => regular[i] && !thin[i]);
+  return percentiles(vals, pool).map((p, i) => curve(thin[i] ? Math.min(p, P.thinCap) : p));
+}

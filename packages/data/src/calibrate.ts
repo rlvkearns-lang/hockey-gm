@@ -9,7 +9,9 @@
  * the sanity check's) and, for every man dressed, moves:
  *   - his shoot habit until his attempts a minute are his real ones;
  *   - his wristAccuracy and slapAccuracy by one offset, at most `accuracy.reach` from their ranked values, until his
- *     goals per attempt are his real ones; the gap the offset cannot reach goes into his shoot habit (more or fewer
+ *     goals per attempt are his real ones (above the curve's top only for a man ranked at the `accuracy.elite`
+ *     percentile of the pool or above, never above `accuracy.cap`, and for a man under the pool's floor of shots
+ *     never above TUNING.accuracyPool.thinCap's rating); the gap the offset cannot reach goes into his shoot habit (more or fewer
  *     attempts, for his goals), and what is left stays as a residual;
  *   - his pass habit until his assists a minute are his real ones;
  * each by step[i] of the log of the gap in pass i (accuracy at `perPoint` of the log of goals per attempt a point).
@@ -22,11 +24,12 @@ import { earnedBadges } from '@hockey/engine/src/badges';
 import { TUNING as SIM } from '@hockey/sim';
 import type { ClubFile, LeaguePlayer } from './build';
 import { overall } from './overall';
+import { curve } from './rates';
 import { isDefence, isForward, playRounds } from './season';
 import { TUNING } from './tuning';
 
 /** A man's real line the sim is moved to: attempts, goals and assists a minute on the ice, and minutes a game. */
-export type Target = { attempts: number; goals: number; assists: number; toi: number };
+export type Target = { attempts: number; goals: number; assists: number; toi: number; shots: { wrist: number; slap: number } };
 
 /** What the calibration could not reach, over the men it moved (last pass). */
 export type CalibrationReport = {
@@ -52,6 +55,14 @@ export function calibrate(clubs: ClubFile[], targets: Map<string, Target>): Cali
   const skaters = clubs.flatMap((c) => c.players).filter((p) => p.position !== 'G');
   const ranked = new Map(skaters.map((p) => [p.id, { wrist: p.attrs.wristAccuracy, slap: p.attrs.slapAccuracy }]));
   const offset = new Map<string, number>();
+  // The nudge goes past the curve's top only for a man ranked at the pool's `accuracy.elite` percentile or above, and
+  // never past `accuracy.cap`.
+  const top = TUNING.curve[TUNING.curve.length - 1]![1];
+  // A man under the rank pool's floor of shots (TUNING.accuracyPool) stays at or under the pool's thinCap rating.
+  const P = TUNING.accuracyPool;
+  const thinTop = curve(P.thinCap);
+  const ceiling = (r: number, shots: number, floor: number) =>
+    shots < floor ? Math.max(r, Math.round(thinTop)) : r >= curve(C.accuracy.elite) ? C.accuracy.cap : Math.max(r, top);
   const gaps = new Map<string, number>();
 
   // Habit bands by group: 0..1 for a man whose real rate is in the outer tails of his group's, else the band.
@@ -96,7 +107,8 @@ export function calibrate(clubs: ClubFile[], targets: Map<string, Target>): Cali
       const pass2 = (HB.pass + p.tendencies.pass!) * (want.assists / per(t.assists)) ** step - HB.pass;
       p.tendencies = { ...p.tendencies, shoot: r3(clamp(shoot, ...band.shoot)), pass: r3(clamp(pass2, ...band.pass)) };
       const r = ranked.get(p.id)!;
-      p.attrs = { ...p.attrs, wristAccuracy: clamp(Math.round(r.wrist + after), 1, 100), slapAccuracy: clamp(Math.round(r.slap + after), 1, 100) };
+      const cw = ceiling(r.wrist, want.shots.wrist, P.floor.wrist), cs = ceiling(r.slap, want.shots.slap, P.floor.slap);
+      p.attrs = { ...p.attrs, wristAccuracy: clamp(Math.round(r.wrist + after), 1, cw), slapAccuracy: clamp(Math.round(r.slap + after), 1, cs) };
     }
   });
 

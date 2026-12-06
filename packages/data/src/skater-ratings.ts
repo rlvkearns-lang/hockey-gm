@@ -5,8 +5,10 @@
  *
  * Stat ratings (rates.ts: two seasons blended, pulled to the replacement-level prior, ranked within forwards or
  * defencemen, curve):
- *   wristAccuracy  wrist/snap/backhand shooting % (the calibration nudges it at most TUNING.calibrate.accuracy.reach)
- *   slapAccuracy   slapshot shooting %, thin evidence pulled to the prior (nudged with wristAccuracy)
+ *   wristAccuracy  wrist/snap/backhand shooting %, ranked among the men with TUNING.accuracyPool.floor shots
+ *                  (rateFinish: a man under it pulled harder and capped); the calibration nudges it at most
+ *                  TUNING.calibrate.accuracy.reach, above the curve's top only for the pool's top twentieth
+ *   slapAccuracy   slapshot shooting %, the same way (nudged with wristAccuracy)
  *   wristPower     tracking: average shot speed .5, top shot speed .5
  *   slapPower      tracking: top shot speed .6, share of attempts over 80 mph .4
  *   passing        primary assists per 60 .6, assists per 60 .4
@@ -33,8 +35,9 @@
  * TUNING.build.untracked. Build ratings (agility, balance, strength; no stat) from height, weight, age and style, with noise
  * seeded by his NHL id (TUNING.build). Durability from games missed (durability()).
  *
- * His style is read once (engine styleOf, no declared type), from his stat ratings, his build ratings without noise or
- * style, and his habits; its bias then shades the build ratings. Habits: his styles' blend (engine blendHabits), with
+ * His style is read once (engine styleOf, no declared type), from his stat ratings (finishing ranked among all the
+ * group's regulars, the other ratings' scale), his build ratings without noise or style, and his habits; its bias then
+ * shades the build ratings. Habits: his styles' blend (engine blendHabits), with
  * shoot, hit and block set so that his pick weight in the sim (habit plus base, times the rating factors the sim
  * multiplies in) stands to the group's reference as his real attempts, hits and blocks per 60 stand to the regulars'
  * mean (solveHabit); the calibration then solves shoot and pass for the men who dress.
@@ -44,7 +47,7 @@ import { blendHabits, stylesOf } from '@hockey/engine/src/styles';
 import { TUNING as SIM, createRng } from '@hockey/sim';
 import type { SkaterSeason } from './load';
 import type { Target } from './calibrate';
-import { blend, curve, percentiles, prior, rateGroup, rating, shrunk, shrunkAll, type Stat, type Two } from './rates';
+import { blend, curve, percentiles, prior, rateFinish, rateGroup, rating, shrunk, shrunkAll, type Stat, type Two } from './rates';
 import { TUNING } from './tuning';
 
 const K = TUNING.k;
@@ -92,9 +95,7 @@ type StatName = keyof typeof STATS;
 
 type Parts = [StatName, number][];
 const BOTH: Partial<Record<keyof SkaterAttrs, Parts>> = {
-  wristAccuracy: [['wristPct', 1]],
   wristPower: [['avgShot', 0.5], ['topShot', 0.5]],
-  slapAccuracy: [['slapPct', 1]],
   slapPower: [['topShot', 0.6], ['hardShots', 0.4]],
   passing: [['primary60', 0.6], ['assists60', 0.4]],
   vision: [['assists60', 0.5], ['ppPoints60', 0.3], ['primary60', 0.2]],
@@ -200,14 +201,18 @@ export type SkaterOut = { attrs: SkaterAttrs; tendencies: Required<Tendencies>; 
 /**
  * His real attempts, goals and assists a minute on the ice for the calibration (calibrate.ts): attempts and assists a
  * minute pulled to their replacement-level priors with TUNING.calibrate.k minutes, goals as those attempts times his
- * goals per attempt pulled to its prior with k attempts (one goal in three hundred attempts is mostly luck); and his
- * minutes a game (two seasons, this one weighted).
+ * goals per attempt pulled to its prior with k attempts (one goal in three hundred attempts is mostly luck); his
+ * minutes a game (two seasons, this one weighted); and his wrist and slap shots on goal over the two seasons (plain).
  */
 function targets(two: Two[], regular: boolean[]): Target[] {
   const C = TUNING.calibrate.k;
   const of = (stat: Stat, k: number) => { const st = { ...stat, k }; const to = prior(two, regular, st); return two.map((t) => shrunk(t, st, to)); };
   const a = of(STATS.attempts60, C.attempts), g = of(STATS.goalsPerAttempt, C.goalsPerAttempt), s = of(STATS.assists60, C.assists);
-  return two.map((t, i) => ({ attempts: a[i]!, goals: a[i]! * g[i]!, assists: s[i]!, toi: blend(t, (x) => x.toi / 60) / Math.max(1e-9, blend(t, (x) => x.gp)) }));
+  const plain = (t: Two, f: (x: SkaterSeason) => number) => (t.cur ? f(t.cur) : 0) + (t.prev ? f(t.prev) : 0);
+  return two.map((t, i) => ({
+    attempts: a[i]!, goals: a[i]! * g[i]!, assists: s[i]!, toi: blend(t, (x) => x.toi / 60) / Math.max(1e-9, blend(t, (x) => x.gp)),
+    shots: { wrist: plain(t, (x) => x.shotsWrist), slap: plain(t, (x) => x.shotsSlap) },
+  }));
 }
 
 /**
@@ -222,6 +227,15 @@ export function rateSkaters(players: SkaterIn[], group: 'F' | 'D'): SkaterOut[] 
     const r = rateGroup(two, regular, parts.map(([s, w]) => ({ stat: STATS[s], w })));
     r.forEach((x, i) => { attrs[i]![attr] = x; });
   }
+  // Finishing: each shooting percentage ranked among the men with enough shots of its kind (TUNING.accuracyPool).
+  const F = TUNING.accuracyPool.floor;
+  rateFinish(two, regular, STATS.wristPct, F.wrist).forEach((x, i) => { attrs[i]!.wristAccuracy = x; });
+  rateFinish(two, regular, STATS.slapPct, F.slap).forEach((x, i) => { attrs[i]!.slapAccuracy = x; });
+  // The style matcher reads each rating against his own mean, so it reads finishing on the scale of the other ratings
+  // (ranked among all the group's regulars): the pool's scale puts the many men with no slapshots low, a matter of
+  // evidence, not a sign of an Enforcer.
+  const scaleWrist = rateGroup(two, regular, [{ stat: STATS.wristPct, w: 1 }]);
+  const scaleSlap = rateGroup(two, regular, [{ stat: STATS.slapPct, w: 1 }]);
   const fight = fighting(players);
   fight.forEach((x, i) => { attrs[i]!.fighting = x; });
   // Build: z of height and weight within the group's regulars.
@@ -260,7 +274,7 @@ export function rateSkaters(players: SkaterIn[], group: 'F' | 'D'): SkaterOut[] 
       hit: solveHabit(hits.values[i]! / hits.mean, HB.hit, hitRef, hitFactor(roundAll(a)), refHit),
       block: solveHabit(blocks.values[i]! / blocks.mean, HB.block, base.block, blockFactor(roundAll(a)), refBlock),
     } as Required<Tendencies>);
-    const style = readStyle(p.position, roundAll(a), { ...base, ...habits() });
+    const style = readStyle(p.position, roundAll({ ...a, wristAccuracy: scaleWrist[i]!, slapAccuracy: scaleSlap[i]! }), { ...base, ...habits() });
     builtNow(styleBias(style.primary, style.secondary), noise[i]!);
     const tendencies = { ...blendHabits(style.primary, style.secondary), ...habits() };
     return { attrs: roundAll(a), tendencies: roundHabits(tendencies), style, target: target[i]! };

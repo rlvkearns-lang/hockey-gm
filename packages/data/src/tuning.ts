@@ -32,6 +32,13 @@ export const TUNING = {
    */
   regularGames: 30,
   /**
+   * The rank pool of the two shooting percentages (rates.ts rateFinish): only regulars with at least `floor` shots of
+   * that kind over the two seasons (plain sum) are ranked; a man under the floor is pulled to the prior with `thinK`
+   * times the stat's k and placed among the pool by that value, no higher than the pool's `thinCap` percentile (a
+   * handful of shots says little; the calibration's nudge does not take him past that rating either).
+   */
+  accuracyPool: { floor: { wrist: 75, slap: 25 }, thinK: 3, thinCap: 0.75 },
+  /**
    * Ratings with no stat (speed, acceleration, agility, balance, strength): `base` plus build terms per standard deviation
    * of height and weight in the group (z), an age term, `styleShare` of his styles' attribute bias, and seeded noise of
    * `noise` points.
@@ -70,12 +77,14 @@ export const TUNING = {
    * from `seed`; pass i moves a habit by step[i] of the log of its gap (smaller steps later, so the sim's noise and the
    * coach's line changes as ratings move average out) and the accuracy offset by step[i] of the log of the gap in
    * goals per attempt over `perPoint` (about the sim's change in goals per attempt a point of accuracy: goal chance and
-   * misses), the offset held to +/- accuracy.reach of the ranked rating (what it cannot reach goes to the shoot habit).
+   * misses), the offset held to +/- accuracy.reach of the ranked rating (what it cannot reach goes to the shoot habit),
+   * and the shown accuracy above the curve's top only for a man ranked at the accuracy.elite percentile, never above
+   * accuracy.cap.
    * Shoot and pass habits are held to habits.band unless his real rate is in his group's outer habits.tail.
    * `k`: minutes pulling his real attempts and assists a minute, and attempts pulling his goals per attempt, to the prior
    * for the targets (lighter than the ranks': a star's real production is the target).
    */
-  calibrate: { rounds: [100, 100, 150, 200, 250, 300], step: [1, 0.8, 0.6, 0.45, 0.35, 0.25], seed: 7_000_001, perPoint: 0.012, accuracy: { reach: 8 }, habits: { band: [0.1, 0.9] as [number, number], tail: 0.03 }, k: { attempts: 30, goalsPerAttempt: 60, assists: 100 } },
+  calibrate: { rounds: [100, 100, 150, 200, 250, 300], step: [1, 0.8, 0.6, 0.45, 0.35, 0.25], seed: 7_000_001, perPoint: 0.012, accuracy: { reach: 8, elite: 0.95, cap: 99 }, habits: { band: [0.1, 0.9] as [number, number], tail: 0.03 }, k: { attempts: 30, goalsPerAttempt: 60, assists: 100 } },
   /**
    * The overall (overall.ts): a weighted mean of his ratings (position weights plus his styles' attribute bias at
    * `styleWeight` a bias point), stretched about `centre` by `stretch` (skaters) or `goalieStretch` (goalies), clamped 1..99.

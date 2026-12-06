@@ -8,6 +8,7 @@ import { join, resolve } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { LeagueFile, LeaguePlayer } from '../src/build';
 import { loadSnapshot, type Snapshot } from '../src/load';
+import { TUNING } from '../src/tuning';
 
 const DATA = resolve(__dirname, '../../../data/nhl/2026-12-05');
 let league: LeagueFile;
@@ -134,6 +135,23 @@ describe('shooting ratings a fan can read', () => {
     const slap = (p: LeaguePlayer) => two(p.nhlId, (s) => s.goalsSlap) / Math.max(1, two(p.nhlId, (s) => s.shotsSlap));
     const sorted = d.map(slap).sort((a, b) => b - a);
     const topDecile = sorted[Math.floor(sorted.length / 10)]!;
-    for (const p of d.filter((x) => x.real!.goals < 10 && slap(x) < topDecile)) expect(p.attrs.slapAccuracy, p.name).toBeLessThan(95);
+    // Top-decile evidence only counts with at least the rank pool's floor of slap shots (3 goals on 9 shots is not evidence).
+    const enough = (p: LeaguePlayer) => two(p.nhlId, (s) => s.shotsSlap) >= TUNING.accuracyPool.floor.slap;
+    for (const p of d.filter((x) => x.real!.goals < 10 && !(slap(x) >= topDecile && enough(x)))) expect(p.attrs.slapAccuracy, p.name).toBeLessThan(95);
+  });
+
+  it('rates no skater with under 20 slap shots over the two seasons at slapAccuracy 90 or more', () => {
+    for (const p of all.filter((x) => x.position !== 'G' && two(x.nhlId, (s) => s.shotsSlap) < 20)) expect(p.attrs.slapAccuracy, p.name).toBeLessThan(90);
+  });
+
+  it('rates no skater with under 60 wrist, snap and backhand shots over the two seasons at wristAccuracy 90 or more', () => {
+    for (const p of all.filter((x) => x.position !== 'G' && two(x.nhlId, (s) => s.shotsWrist) < 60)) expect(p.attrs.wristAccuracy, p.name).toBeLessThan(90);
+  });
+
+  it('caps shown accuracy at 99', () => {
+    for (const p of all.filter((x) => x.position !== 'G')) {
+      expect(p.attrs.wristAccuracy, p.name).toBeLessThanOrEqual(99);
+      expect(p.attrs.slapAccuracy, p.name).toBeLessThanOrEqual(99);
+    }
   });
 });
