@@ -6,15 +6,16 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-export type ContractYear = { season: string; capHit: number; salary: number; clause: string | null };
+export type Clause = 'NMC' | 'M-NMC' | 'NTC' | 'M-NTC';
+export type ContractYear = { season: string; capHit: number; salary: number; clause: Clause | null };
 export type Contract = {
   capHit: number;
   /** What he is after the last season: UFA or RFA. */
   expiry: 'UFA' | 'RFA';
   /** The last season of the contract, "2031-32". */
   through: string;
-  /** The trade protection in the season, as the site writes it ("NMC", "NTC", "M-NTC", "M-NTC, NMC"...); null when none. */
-  clause: string | null;
+  /** The trade protection in the first season: NMC, M-NMC, NTC or M-NTC (see foldClause); null when none. */
+  clause: Clause | null;
   /** Each season from the league's season on. */
   years: ContractYear[];
 };
@@ -30,6 +31,18 @@ function amount(x: unknown): number | null {
   if (typeof x === 'number') return Number.isFinite(x) ? x : null;
   if (typeof x === 'string' && /^-?\d+(\.\d+)?$/.test(x.trim())) return Number(x);
   return null;
+}
+
+/**
+ * The site's clause text as one short form: NMC, M-NMC, NTC, M-NTC or null. A combined string ("M-NTC, NMC") takes the
+ * strongest (NMC > M-NMC > NTC > M-NTC); a list form ("15-team NTC") is a modified no-trade (M-NTC).
+ */
+export function foldClause(raw: unknown): 'NMC' | 'M-NMC' | 'NTC' | 'M-NTC' | null {
+  if (typeof raw !== 'string') return null;
+  const rank = (t: string): number => (t === 'NMC' ? 4 : t === 'M-NMC' ? 3 : t === 'NTC' ? 2 : /NTC/.test(t) ? 1 : 0);
+  let best = 0;
+  for (const t of raw.split(',').map((x) => x.trim())) best = Math.max(best, rank(t));
+  return best === 0 ? null : (['M-NTC', 'NTC', 'M-NMC', 'NMC'] as const)[best - 1]!;
 }
 
 /** "UFA (Group 6)" -> "UFA", "RFA (Arb)" -> "RFA"; null for anything else. */
@@ -49,7 +62,7 @@ export function currentContract(contracts: Row[], season: string): Contract | nu
       if (s < season || hit === null) continue;
       const base = amount(d.baseSalary), bonus = amount(d.signingBonuses);
       const salary = amount(d.totalSalary) ?? (base !== null ? base + (bonus ?? 0) : hit);
-      const clause = typeof d.clause === 'string' && d.clause.trim() !== '' ? d.clause.trim() : null;
+      const clause = foldClause(d.clause);
       years.push({ season: s, capHit: Math.round(hit), salary: Math.round(salary), clause });
     }
     const expiry = expiryOf(c.expiryStatus);
@@ -60,18 +73,20 @@ export function currentContract(contracts: Row[], season: string): Contract | nu
   return null;
 }
 
-/** The newest data/contracts/<date> folder beside the snapshot folder's parent (data/nhl/<date> -> data/contracts), or null. */
-export function contractsDir(snapshotDir: string): string | null {
-  const root = join(snapshotDir, '..', '..', 'contracts');
-  if (!existsSync(root)) return null;
-  const dates = readdirSync(root).filter((d) => /^\d{4}-\d\d-\d\d$/.test(d)).sort();
-  return dates.length === 0 ? null : join(root, dates[dates.length - 1]!);
-}
+/** The date of the contracts fetch the build reads (data/contracts/<date>/, written by scripts/fetch-contracts.mjs), beside the snapshot's date. */
+export const CONTRACTS_DATE = '2026-12-06';
 
-export function loadContracts(dir: string | null): ContractData {
+/** data/contracts/<CONTRACTS_DATE> beside the snapshot folder's parent (data/nhl/<date> -> data/contracts). */
+export const contractsDir = (snapshotDir: string): string => join(snapshotDir, '..', '..', 'contracts', CONTRACTS_DATE);
+
+/** Reads one file per club in `clubs`; throws a plain message when the folder is missing or a club's file is not in it. */
+export function loadContracts(dir: string, clubs: string[]): ContractData {
   const out: ContractData = { entries: [], caps: new Map(), limits: null };
-  if (dir === null) return out;
-  for (const f of readdirSync(dir).filter((x) => x.endsWith('.json')).sort()) {
+  if (!existsSync(dir)) throw new Error(`contracts folder ${dir} is missing: run node scripts/fetch-contracts.mjs or change CONTRACTS_DATE (packages/data/src/contracts.ts)`);
+  const have = new Set(readdirSync(dir).filter((x) => x.endsWith('.json')).map((x) => x.replace(/\.json$/, '')));
+  const missing = clubs.filter((c) => !have.has(c));
+  if (missing.length > 0) throw new Error(`contracts folder ${dir} holds ${clubs.length - missing.length} of ${clubs.length} club files (missing ${missing.join(', ')}): fetch again`);
+  for (const f of [...clubs].sort().map((c) => `${c}.json`)) {
     const club = f.replace(/\.json$/, '');
     const page = JSON.parse(readFileSync(join(dir, f), 'utf8')) as { data: Row; teamSummary: { capHit: { total: number; deadCap: number }; capSpace: number; upperLimit: number; lowerLimit: number } };
     const walk = (o: unknown): void => {

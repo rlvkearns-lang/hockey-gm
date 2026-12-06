@@ -201,7 +201,7 @@ export function loadSnapshot(dataDir: string): Snapshot {
       skaters: olderDirs.map(({ dir, season }) => skaterSeasons(dir, edgeSeasons(dataDir, season))),
       goalies: olderDirs.map(({ dir }) => goalieSeasons(dir)),
     },
-    bioDraft, cap, schedule, contracts: loadContracts(contractsDir(dataDir)),
+    bioDraft, cap, schedule, contracts: loadContracts(contractsDir(dataDir), clubs.map((c) => c.abbrev)),
   };
 }
 

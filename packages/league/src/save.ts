@@ -51,20 +51,22 @@ export function loadFromJson(text: string, file?: LeagueFile): LeagueState {
 /**
  * A version 2 save made before contracts has no `contract` on a player, no `cap` on a club and no `capLimits`: they are
  * filled from the league file by player and club id (a man the file does not know gets null; with no file, null and zeros).
- * Not a version change: nothing the sim reads is touched, and a save that already has them is returned as it is.
+ * A save that was once filled that way (cap limit 0) is filled again when a file is at hand. Not a version change: nothing
+ * the sim reads is touched, and a save that already has them is returned as it is.
  */
 export function withContracts(state: LeagueState, file?: LeagueFile): LeagueState {
-  const missing = state.capLimits === undefined || state.clubs.some((c) => c.cap === undefined || c.players.some((p) => p.contract === undefined));
-  if (!missing) return state;
+  const absent = state.capLimits === undefined || state.clubs.some((c) => c.cap === undefined || c.players.some((p) => p.contract === undefined));
+  const stuck = !absent && state.capLimits.upper === 0 && file !== undefined;
+  if (!absent && !stuck) return state;
   const byId = new Map((file?.clubs ?? []).flatMap((c) => c.players.map((p) => [p.id, p.contract] as const)));
   const caps = new Map((file?.clubs ?? []).map((c) => [c.id, c.cap] as const));
   return {
     ...state,
-    capLimits: state.capLimits ?? file?.capLimits ?? { upper: 0, lower: 0 },
+    capLimits: stuck || state.capLimits === undefined ? file?.capLimits ?? { upper: 0, lower: 0 } : state.capLimits,
     clubs: state.clubs.map((c) => ({
       ...c,
-      cap: c.cap ?? caps.get(c.id) ?? { hit: 0, dead: 0, space: 0 },
-      players: c.players.map((p) => (p.contract !== undefined ? p : { ...p, contract: byId.get(p.id) ?? null })),
+      cap: (stuck ? caps.get(c.id) : undefined) ?? c.cap ?? caps.get(c.id) ?? { hit: 0, dead: 0, space: 0 },
+      players: c.players.map((p) => (p.contract !== undefined && !(stuck && p.contract === null) ? p : { ...p, contract: byId.get(p.id) ?? null })),
     })),
   };
 }

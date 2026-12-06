@@ -39,6 +39,17 @@ describe('contracts in the season', () => {
     expect(loaded.clubs[0]!.players[0]!.contract).toBeNull();
   });
 
+  it('a save once loaded without a league file (zeros and nulls) is repaired on the next load with it', () => {
+    const st = newLeague(leagueFile(), 'TOR', 7);
+    const first = loadFromJson(oldSave(st));
+    expect(first.capLimits.upper).toBe(0);
+    const second = loadFromJson(saveToJson(first), leagueFile());
+    expect(second).toEqual(st);
+    // And a save already filled is left exactly as it is (the same object).
+    const full = loadFromJson(saveToJson(st), leagueFile());
+    expect(full).toEqual(st);
+  });
+
   it("a game's result does not depend on contracts", () => {
     const a = newLeague(leagueFile(), 'TOR', 3);
     const stripped = loadFromJson(oldSave(a));

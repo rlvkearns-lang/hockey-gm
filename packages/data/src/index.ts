@@ -3,4 +3,4 @@ export { buildLeague, buildFrom, shortfalls, unjoined, withoutContract, type Lea
 export { overall } from './overall';
 export { loadSnapshot, type Snapshot } from './load';
 export { TUNING } from './tuning';
-export type { Contract, ContractYear, ClubCap } from './contracts';
+export type { Clause, Contract, ContractYear, ClubCap } from './contracts';

@@ -17,9 +17,10 @@ export type ClubFile = { id: string; name: string; conference: string; division:
 export type LeagueFile = { season: string; snapshot: string; clubs: ClubFile[]; schedule: { id: string; date: string; home: string; away: string }[] | null; capLimits: { upper: number; lower: number } };
 
 /** One season of a contract (whole dollars): cap hit, salary paid, the clause that season (null when none). */
-export type ContractYear = { season: string; capHit: number; salary: number; clause: string | null };
+export type Clause = 'NMC' | 'M-NMC' | 'NTC' | 'M-NTC';
+export type ContractYear = { season: string; capHit: number; salary: number; clause: Clause | null };
 /** A real contract, display only (the sim never reads it): this season's cap hit, UFA or RFA after it, the last season, the clause now, every season from now on. */
-export type Contract = { capHit: number; expiry: 'UFA' | 'RFA'; through: string; clause: string | null; years: ContractYear[] };
+export type Contract = { capHit: number; expiry: 'UFA' | 'RFA'; through: string; clause: Clause | null; years: ContractYear[] };
 /** A club's cap summary in whole dollars: total hit, dead cap inside it, space left (negative when over). */
 export type ClubCap = { hit: number; dead: number; space: number };
 
