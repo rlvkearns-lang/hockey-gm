@@ -207,6 +207,27 @@ fieldset.division legend { font-weight: 700; padding: 0 4px; }
 .seed { color: var(--muted); }
 .seed input { width: 9.5em; margin-left: 6px; }
 
+/* Last night, decisions, saves */
+.night { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 2px 14px; }
+.night li a { display: flex; align-items: center; gap: 5px; padding: 4px 0; color: var(--text); border-bottom: 1px solid var(--line); }
+.night li a:hover { text-decoration: none; background: var(--hover); }
+.night li.mine a { font-weight: 700; }
+.nscore { min-width: 1.2em; text-align: right; font-weight: 700; }
+.at { color: var(--muted); font-size: 11px; padding: 0 2px; }
+.back { margin: 0 0 8px; font-size: 13px; }
+.decisions { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: -6px 0 14px; font-size: 13px; }
+.dec { display: inline-flex; align-items: center; gap: 5px; }
+.tag.gwg { color: var(--accent); border-color: var(--accent); }
+table.data td.sep, table.data th.sep { border-left: 1px solid var(--line-strong); }
+.ways { margin: 0; padding-left: 18px; }
+.ways li { margin: 3px 0; }
+.ok { color: var(--win); font-weight: 600; }
+.bad { color: var(--loss); font-weight: 600; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.save-text { display: block; width: 100%; font: 12px/1.35 ui-monospace, "SF Mono", Menlo, Consolas, monospace; margin-top: 8px; resize: vertical; word-break: break-all; }
+.save-text[hidden], button[hidden] { display: none; }
+.notice.engine { border-color: var(--accent); }
+
 @media (max-width: 900px) {
   .home-grid, .box-grid { grid-template-columns: minmax(0, 1fr); }
   .club-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -227,7 +248,15 @@ fieldset.division legend { font-weight: 700; padding: 0 4px; }
   .stepper .day { font-size: 13px; }
   .bar-day .long { display: none; }
   .bar-day .short { display: inline; }
-  .brand-name { font-size: 14px; }
+  .brand-name { display: none; }
+  .brand .chip { font-size: 12px; }
+  .brand-rec { font-size: 13px; color: var(--bar-ink); font-weight: 600; }
+  .bar-phase { font-size: 11px; }
+  .nav { padding: 0 6px; }
+  .nav a, .nav span.off { padding: 8px 5px 7px; font-size: 12px; }
+  .chip-only .club-name { display: none; }
+  .chip-only tr.mine .chip { outline: 2px solid var(--mine-edge); outline-offset: 1px; }
+  table.tight th, table.tight td { padding: 4px 5px; }
   .sim { gap: 4px; }
   .sim button { padding: 5px 6px; font-size: 12px; }
   .standings .club-name { display: none; }

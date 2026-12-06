@@ -1,21 +1,26 @@
 /**
- * The simulation worker: the only file that imports the stats sim (`simulateQuick`) and the league file. It holds the
+ * The simulation worker: the only file that imports the stats sim (`simulateQuick`). It holds the
  * LeagueState and answers the messages in protocol.ts (`new`, `load`, `sim`, `setClub`, `get`), posting progress while a
  * sim runs and a trimmed view-model as the reply, so the main thread never holds the simulator or the state.
  *
- * `createHandler` is a plain function (the tests drive it directly); the bottom of the file wires it to the worker's
- * message port when this runs as a Web Worker.
+ * The league file arrives in the first message (`init`): the page bundles it once. `createHandler` is a plain function
+ * (the tests drive it directly, and the page's fallback runs it on the main thread when no worker can start, see
+ * client.ts); the bottom of the file wires it to the worker's message port when this runs as a Web Worker.
  */
 import { loadFromJson, newLeague, saveToJson, setClub, simUntil, type LeagueFile, type LeagueState } from '@hockey/league';
 import { simulateQuick, type GameSimulator } from '@hockey/sim';
-import leagueJson from '@hockey/data/league.json';
 import type { FromWorker, Request, SimReply, ToWorker, ViewRequest } from './protocol';
 import { boxView, clubScheduleView, clubTags, dayView, home, standingsView, summary } from './views';
 
 const now = (): number => (typeof performance !== 'undefined' ? performance.now() : 0);
 
-export function createHandler(sim: GameSimulator = simulateQuick, file: LeagueFile = leagueJson as unknown as LeagueFile) {
+export function createHandler(sim: GameSimulator = simulateQuick, initial: LeagueFile | null = null) {
   let state: LeagueState | null = null;
+  let file: LeagueFile | null = initial;
+  const league = (): LeagueFile => {
+    if (file === null) throw new Error('the league file has not arrived');
+    return file;
+  };
   const need = (): LeagueState => {
     if (state === null) throw new Error('no game loaded: start a new game or load a save');
     return state;
@@ -23,7 +28,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, file: LeagueFi
 
   function view(v: ViewRequest): unknown {
     switch (v.kind) {
-      case 'clubs': return clubTags(file.clubs);
+      case 'clubs': return clubTags(league().clubs);
       case 'summary': return summary(need());
       case 'home': return home(need());
       case 'standings': return standingsView(need());
@@ -36,7 +41,8 @@ export function createHandler(sim: GameSimulator = simulateQuick, file: LeagueFi
 
   function run(msg: Request, progress: (done: number, total: number) => void): unknown {
     switch (msg.type) {
-      case 'new': state = newLeague(file, msg.club, msg.seed); return summary(state);
+      case 'init': file = msg.file; return null;
+      case 'new': state = newLeague(league(), msg.club, msg.seed); return summary(state);
       case 'load': state = loadFromJson(msg.json); return summary(state);
       case 'setClub': state = setClub(need(), msg.club, msg.patch); return summary(state);
       case 'get': return view(msg.view);

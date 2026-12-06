@@ -2,7 +2,7 @@
  * Box score (#/game/<id>): the line score by period, the scoring summary by period, penalties, the shootout, team
  * totals, each club's skaters and goalies, and the three stars. An older game kept only in summary shows what is left.
  */
-import { dateLong, pct3, signed, toi } from '../format';
+import { dateLong, dateShort, pct3, signed, toi } from '../format';
 import type { BoxGoalie, BoxSkater, BoxView } from '../protocol';
 import type { App } from './app';
 import { chip, clubName, h, section } from './dom';
@@ -20,11 +20,12 @@ export async function boxScorePage(app: App, root: HTMLElement, args: string[]):
     h('div', { class: 'bh-mid' }, h('span', { class: 'bh-final' }, final), h('span', { class: 'muted small' }, v.label ?? dateLong(v.date)), v.label ? h('span', { class: 'muted small' }, dateLong(v.date)) : null),
     h('div', { class: `bh-team home${won('home')}` }, h('span', { class: 'bh-score num' }, v.score.home), h('span', { class: 'club-name' }, clubName(v.home)), chip(v.home)));
 
-  const lineRows = (['away', 'home'] as const).map((side) => ({ side, club: v[side], cols: v.byPeriod[side], total: v.score[side] }));
+  const lineRows = (['away', 'home'] as const).map((side) => ({ side, club: v[side], cols: v.byPeriod[side], total: v.score[side], sog: v.shots?.[side] ?? 0 }));
   const lineScore = sortableTable([
     { key: 'club', label: 'Goals', value: (r) => r.club, align: 'left', sortable: false, render: (r) => h('span', { class: 'club' }, chip(r.club)) },
     ...v.periods.map((p, i) => ({ key: p, label: p, value: (r: (typeof lineRows)[number]) => r.cols[i]!, sortable: false })),
     { key: 'T', label: 'T', title: 'Total', value: (r) => r.total, sortable: false, class: 'strong' },
+    ...(v.shots === null ? [] : [{ key: 'SOG', label: 'SOG', title: 'Shots on goal (the game; no per-period shots are kept)', value: (r: (typeof lineRows)[number]) => r.sog, sortable: false, class: 'sep' }]),
   ], lineRows, { class: 'compact line-score' });
 
   const scoring = section('Scoring',
@@ -36,11 +37,15 @@ export async function boxScorePage(app: App, root: HTMLElement, args: string[]):
           chip(g.club),
           h('span', { class: 'goal-text' }, h('b', null, g.scorer), g.assists.length > 0 ? h('span', { class: 'muted' }, ` (${g.assists.join(', ')})`) : h('span', { class: 'muted' }, ' (unassisted)')),
           g.strength !== 'EV' ? h('span', { class: 'tag' }, g.strength) : null,
+          g.gwg ? h('span', { class: 'tag gwg', title: 'Game-winning goal' }, 'GWG') : null,
           h('span', { class: 'num run' }, g.score)))))));
 
   const stars = section('Three stars', h('ol', { class: 'stars' }, ...v.stars.map((s) => h('li', null, chip(s.club), h('b', null, s.name), s.line ? h('span', { class: 'muted' }, ` ${s.line}`) : null))));
 
-  root.append(h('h1', { class: 'sr-only' }, `${clubName(v.away)} at ${clubName(v.home)}`), head, section('Line score', lineScore));
+  const back = h('p', { class: 'back' }, h('a', { href: `#/schedule/${v.date}` }, `‹ All scores, ${dateShort(v.date)}`));
+  const dec = v.decisions.length === 0 ? null : h('p', { class: 'decisions' }, ...v.decisions.map((d) => h('span', { class: 'dec' },
+    h('b', null, `${d.decision === 'OTL' ? 'OT' : d.decision}: `), chip(d.club), ` ${d.name}`, d.record ? h('span', { class: 'muted' }, ` (${d.record})`) : null)));
+  root.append(h('h1', { class: 'sr-only' }, `${clubName(v.away)} at ${clubName(v.home)}`), back, head, dec ?? '', section('Line score', lineScore));
   if (v.trimmed) {
     root.append(h('div', { class: 'box-grid' }, scoring, stars),
       h('p', { class: 'note' }, 'Only the scoring summary and the stars are kept for games more than a week old that your club did not play in.'));

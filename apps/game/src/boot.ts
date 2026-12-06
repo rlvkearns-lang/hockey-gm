@@ -1,0 +1,145 @@
+/**
+ * The page: starts the league engine (a worker, or the in-thread fallback), restores the autosave, draws the top bar
+ * and routes the hash to a page. `boot` builds everything inside one call, so the tests can boot a page per test.
+ */
+import type { LeagueFile, SimStop } from '@hockey/league';
+import { Client, useClient } from './client';
+import type { Summary } from './protocol';
+import { autosave, loadAutosave, resetStorageCheck, storageAvailable } from './store';
+import type { App, Page } from './ui/app';
+import { boxScorePage } from './ui/box-score';
+import { clear, h, setClubTags } from './ui/dom';
+import { homePage } from './ui/home';
+import { topBar } from './ui/nav';
+import { newGamePage } from './ui/new-game';
+import { placeholderPage, savesPage } from './ui/saves';
+import { schedulePage } from './ui/schedule';
+import { standingsPage } from './ui/standings';
+
+const ROUTES: Record<string, Page> = {
+  new: newGamePage,
+  home: homePage,
+  standings: standingsPage,
+  schedule: schedulePage,
+  game: boxScorePage,
+  roster: placeholderPage('Roster', 'Roster and lines come next: the roster with ratings and season lines, and lines, pairs, units and the goalie set by picking players into slots.'),
+  stats: placeholderPage('Stats', 'League stats come next: skaters and goalies, sortable, by club and position.'),
+  playoffs: placeholderPage('Playoffs', 'The playoff bracket comes next.'),
+  saves: savesPage,
+};
+const NEEDS_NO_GAME = new Set(['new', 'saves']);
+
+export type BootOptions = { file: LeagueFile; makeWorker?: () => Worker; startTimeoutMs?: number; root?: HTMLElement };
+
+/** Starts the page in `root` (document.body). Returns a function that stops it (tests). */
+export async function boot(opts: BootOptions): Promise<() => void> {
+
+  const main = h('main', { id: 'main', tabindex: -1 });
+  const statusEl = h('div', { class: 'status', role: 'status', 'aria-live': 'polite' });
+  const noticeEl = h('div', { class: 'notice', hidden: true });
+  const engineEl = h('div', { class: 'notice engine', role: 'status', hidden: true });
+  resetStorageCheck();
+  const engine = new Client({
+    file: opts.file, makeWorker: opts.makeWorker, startTimeoutMs: opts.startTimeoutMs,
+    onFallback: () => {
+      engineEl.hidden = false;
+      engineEl.textContent = 'No background worker can run here, so the season is simulated on the page itself: the page pauses while it plays (a full season takes a second or two).';
+    },
+  });
+  useClient(engine);
+
+  function parse(): { route: string; args: string[] } {
+    const parts = location.hash.replace(/^#\/?/, '').split('/').filter((x) => x !== '');
+    return { route: parts[0] ?? '', args: parts.slice(1) };
+  }
+
+  let statusTimer: ReturnType<typeof setTimeout> | undefined;
+  const app: App = {
+    client: engine,
+    summary: null,
+    storage: false,
+    busy: false,
+    setSummary(s: Summary | null) { app.summary = s; bar.update(s, parse().route); },
+    refresh: () => { void route(); },
+    status(text: string) {
+      statusEl.textContent = text;
+      clearTimeout(statusTimer);
+      statusTimer = setTimeout(() => { statusEl.textContent = ''; }, 6000);
+    },
+  };
+
+  const bar = topBar((stop) => { void sim(stop); });
+
+  async function sim(stop: SimStop): Promise<void> {
+    if (app.busy || app.summary === null) return;
+    app.busy = true;
+    bar.setBusy(true);
+    bar.progress(0, 1);
+    try {
+      const r = await app.client.sim(stop, (done, total) => bar.progress(done, total));
+      app.setSummary(r.summary);
+      app.status(r.played === 0 ? 'Nothing left to play.' : `Played ${r.played} game${r.played === 1 ? '' : 's'} in ${r.ms < 1000 ? `${r.ms} ms` : `${(r.ms / 1000).toFixed(1)} s`}.`);
+      void autosave(r.summary);
+    } catch (e) {
+      app.status(`The sim stopped: ${(e as Error).message}`);
+    } finally {
+      app.busy = false;
+      bar.setBusy(false);
+      bar.progress(0, null);
+      await route();
+    }
+  }
+
+  let drawing = 0;
+  async function route(): Promise<void> {
+    const { route: r, args } = parse();
+    if (app.summary === null && !NEEDS_NO_GAME.has(r)) { if (r !== 'new') { location.replace('#/new'); return; } }
+    if (app.summary !== null && (r === '' || ROUTES[r] === undefined)) { location.replace('#/home'); return; }
+    const page = ROUTES[r] ?? newGamePage;
+    bar.update(app.summary, r);
+    const n = ++drawing;
+    const root = h('div', { class: `page page-${r}` });
+    try {
+      await page(app, root, args);
+    } catch (e) {
+      root.replaceChildren(h('h1', null, 'Something went wrong'), h('p', null, (e as Error).message), h('p', null, h('a', { href: '#/home' }, 'Back to home')));
+    }
+    if (n !== drawing) return;
+    const keepScroll = r === 'home' || r === 'standings';
+    clear(main);
+    main.append(root);
+    document.title = r === 'game' ? 'Box score · Hockey GM' : 'Hockey GM';
+    if (!keepScroll) { try { window.scrollTo(0, 0); } catch { /* not every host scrolls */ } }
+  }
+
+  const onHash = () => { void route(); };
+  async function start(): Promise<void> {
+    (opts.root ?? document.body).append(
+      h('a', { class: 'skip', href: '#main', onclick: (e: Event) => { e.preventDefault(); main.focus(); } }, 'Skip to content'),
+      bar.el, engineEl, noticeEl, main, statusEl);
+    bar.update(null, '');
+    main.append(h('p', { class: 'muted loading' }, 'Loading the league…'));
+    try {
+      setClubTags(await app.client.get({ kind: 'clubs' }));
+    } catch (e) {
+      clear(main);
+      main.append(h('h1', null, 'The game could not start'), h('p', null, (e as Error).message), h('p', null, 'Try reloading the page; if it keeps failing, this browser may be blocking scripts the page needs.'));
+      return;
+    }
+    app.storage = await storageAvailable();
+    if (!app.storage) {
+      noticeEl.hidden = false;
+      noticeEl.append(h('span', null, 'This browser does not let the page store anything here, so your game is not saved automatically. '), h('a', { href: '#/saves' }, 'Keep it from Saves (as a file or as text).'),
+        h('button', { type: 'button', class: 'link', onclick: () => { noticeEl.hidden = true; } }, 'Dismiss'));
+    }
+    const auto = await loadAutosave();
+    if (auto !== null) {
+      try { app.summary = await app.client.load(auto.json); } catch { app.summary = null; }
+    }
+    window.addEventListener('hashchange', onHash);
+    await route();
+  }
+
+  await start();
+  return () => { window.removeEventListener('hashchange', onHash); useClient(null); };
+}

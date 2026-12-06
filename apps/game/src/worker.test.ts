@@ -6,9 +6,13 @@ import { describe, expect, it } from 'vitest';
 import { goalieTotals, loadFromJson, skaterTotals, standings, type LeagueState } from '@hockey/league';
 import type { BoxView, ClubTag, DayView, FromWorker, HomeView, Request, StandingsView, Summary, ClubScheduleView } from './protocol';
 import { createHandler } from './worker';
+import leagueJson from '@hockey/data/league.json';
+import type { LeagueFile } from '@hockey/league';
+
+const FILE = leagueJson as unknown as LeagueFile;
 
 function setup() {
-  const handler = createHandler();
+  const handler = createHandler(undefined, FILE);
   const posted: FromWorker[] = [];
   let id = 0;
   const call = <T,>(msg: Request): T => {
@@ -174,5 +178,76 @@ describe('the worker', () => {
     expect(home.leaders.savePct.length).toBeGreaterThan(0);
     const ids = new Set(goalieTotals(handler.state()!).map((x) => x.id));
     for (const g of home.leaders.savePct) expect(ids.has(g.id)).toBe(true);
+  });
+});
+
+describe('box scores of games decided after regulation', () => {
+  // Constructed games: a real league state, with one scheduled game given a result built here.
+  function withResult(decidedIn: 'overtime' | 'shootout') {
+    const handler = createHandler(undefined, FILE);
+    handler.handle({ id: 1, type: 'new', club: 'VAN', seed: 4 }, () => {});
+    const st = handler.state()!;
+    const slot = st.schedule[0]!;
+    const home = st.clubs.find((c) => c.id === slot.home)!.players.filter((p) => p.position !== 'G');
+    const away = st.clubs.find((c) => c.id === slot.away)!.players.filter((p) => p.position !== 'G');
+    const hg = st.clubs.find((c) => c.id === slot.home)!.players.find((p) => p.position === 'G')!;
+    const ag = st.clubs.find((c) => c.id === slot.away)!.players.find((p) => p.position === 'G')!;
+    const line = (id: string, side: 'home' | 'away', goals: number) => ({
+      id, side, goals, assists: 0, shots: goals + 2, attempts: goals + 4, hits: 1, blocks: 0, giveaways: 0, takeaways: 0, faceoffsWon: 0, faceoffsLost: 0,
+      plusMinus: 0, pim: 0, ppGoals: 0, ppAssists: 0, shGoals: 0, shAssists: 0, gwg: 0, toi: 1200, toiPp: 0, toiSh: 0, soAttempts: 0, soGoals: 0,
+    });
+    const team = (goals: number, shots: number) => ({ goals, shots, attempts: shots + 10, hits: 10, blocks: 5, giveaways: 3, takeaways: 3, faceoffsWon: 30, pim: 0, ppOpportunities: 0, ppGoals: 0, shGoals: 0, enGoals: 0 });
+    // 2-2 after regulation; overtime: home scores in period 4; shootout: none in play, the home side wins it.
+    const goals = [
+      { period: 1, clock: 300, side: 'away' as const, scorer: away[0]!.id, assists: [], strength: 'even' as const, emptyNet: false, kind: 'wrist' as const },
+      { period: 2, clock: 100, side: 'home' as const, scorer: home[0]!.id, assists: [home[1]!.id], strength: 'powerPlay' as const, emptyNet: false, kind: 'slap' as const },
+      { period: 3, clock: 900, side: 'away' as const, scorer: away[0]!.id, assists: [], strength: 'even' as const, emptyNet: false, kind: 'tip' as const },
+      { period: 3, clock: 1100, side: 'home' as const, scorer: home[1]!.id, assists: [], strength: 'even' as const, emptyNet: false, kind: 'wrist' as const },
+      ...(decidedIn === 'overtime' ? [{ period: 4, clock: 140, side: 'home' as const, scorer: home[2]!.id, assists: [], strength: 'even' as const, emptyNet: false, kind: 'wrist' as const }] : []),
+    ];
+    const homeGoals = decidedIn === 'overtime' ? 3 : 2;
+    st.results[slot.id] = {
+      id: slot.id,
+      result: {
+        score: { home: 3, away: 2 }, winner: 'home', decidedIn, periods: 4,
+        team: { home: team(homeGoals, 30), away: team(2, 25) },
+        skaters: [line(home[0]!.id, 'home', 1), line(home[1]!.id, 'home', 1), line(home[2]!.id, 'home', homeGoals - 2), line(away[0]!.id, 'away', 2)],
+        goalies: [
+          { id: hg.id, side: 'home', shotsAgainst: 25, saves: 23, goalsAgainst: 2, toi: 3900, decision: 'W', shutout: false },
+          { id: ag.id, side: 'away', shotsAgainst: 30, saves: 30 - homeGoals, goalsAgainst: homeGoals, toi: 3900, decision: 'OTL', shutout: false },
+        ],
+        goals, penalties: [],
+        shootout: decidedIn === 'shootout' ? [{ side: 'away', shooter: away[0]!.id, goal: false }, { side: 'home', shooter: home[0]!.id, goal: true }] : [],
+        stars: [home[0]!.id, hg.id, away[0]!.id], seed: 1,
+      },
+    };
+    const posted: FromWorker[] = [];
+    handler.handle({ id: 2, type: 'get', view: { kind: 'box', id: slot.id } }, (m) => posted.push(m));
+    const r = posted[0]!;
+    if (r.type !== 'reply' || !r.ok) throw new Error('no box');
+    return r.data as BoxView;
+  }
+
+  it('overtime: an OT column, totals equal the score, the overtime goal is the winner', () => {
+    const box = withResult('overtime');
+    expect(box.periods).toEqual(['1st', '2nd', '3rd', 'OT']);
+    expect(box.byPeriod).toEqual({ home: [0, 1, 1, 1], away: [1, 0, 1, 0] });
+    expect(box.scoring.map((p) => p.period)).toEqual(['1st', '2nd', '3rd', 'OT']);
+    const all = box.scoring.flatMap((p) => p.goals);
+    expect(all.filter((g) => g.gwg).map((g) => g.clock)).toEqual(['2:20']);
+    expect(all.at(-1)!.score).toBe('2-3');
+    expect(all[1]!.strength).toBe('PP');
+    expect(box.decisions.map((d) => d.decision).sort()).toEqual(['OTL', 'W']);
+    expect(box.shots).toEqual({ home: 30, away: 25 });
+  });
+
+  it('shootout: an OT and an SO column, the winner\'s score is goals in play plus one, no game-winner', () => {
+    const box = withResult('shootout');
+    expect(box.periods).toEqual(['1st', '2nd', '3rd', 'OT', 'SO']);
+    expect(box.byPeriod).toEqual({ home: [0, 1, 1, 0, 1], away: [1, 0, 1, 0, 0] });
+    expect(box.byPeriod.home.reduce((a, b) => a + b, 0)).toBe(box.score.home);
+    expect(box.byPeriod.away.reduce((a, b) => a + b, 0)).toBe(box.score.away);
+    expect(box.scoring.flatMap((p) => p.goals).some((g) => g.gwg)).toBe(false);
+    expect(box.shootout.map((s) => s.goal)).toEqual([false, true]);
   });
 });

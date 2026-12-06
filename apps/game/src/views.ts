@@ -2,7 +2,7 @@
  * View-model builders: plain functions from a LeagueState to what one page shows (see protocol.ts). Run in the worker,
  * so the main thread only ever receives these trimmed, named, structured-clone-safe objects.
  */
-import { goalieTotals, skaterTotals, standings, type GameSlot, type LeaguePlayer, type LeagueState, type SimStop } from '@hockey/league';
+import { goalieTotals, skaterTotals, standings, userGameAhead, type GameSlot, type LeaguePlayer, type LeagueState, type NewsItem, type SimStop } from '@hockey/league';
 import type { SimResult } from '@hockey/sim';
 import { addDays, clock, periodLabel, pct3 } from './format';
 import type { BoxGoal, BoxGoalie, BoxSkater, BoxView, ClubScheduleView, ClubTag, DayView, GameLine, HomeView, Leader, StandingsView, StopButton, Summary } from './protocol';
@@ -16,21 +16,10 @@ const LABEL: Record<SimStop, string> = {
 
 const isUser = (st: LeagueState, s: GameSlot) => s.home === st.userClub || s.away === st.userClub;
 
-/** Whether the user club has a game to come (scheduled, or a playoff series still open or won with rounds left). */
-export function userAlive(st: LeagueState): boolean {
-  if (st.phase === 'done') return false;
-  for (let i = st.schedule.length - 1; i >= 0 && st.schedule[i]!.day >= st.day; i--) if (isUser(st, st.schedule[i]!)) return true;
-  const p = st.playoffs;
-  if (st.phase !== 'playoffs' || p === null) return false;
-  const mine = p.series.filter((s) => s.high === st.userClub || s.low === st.userClub);
-  const last = mine[mine.length - 1];
-  return last !== undefined && (last.winner === null || (last.winner === st.userClub && last.round < p.rounds));
-}
-
 export function summary(st: LeagueState): Summary {
   const r = st.records[st.userClub]!;
   const row = standings(st).find((x) => x.club === st.userClub)!;
-  const alive = userAlive(st);
+  const alive = userGameAhead(st);
   const stops: SimStop[] =
     st.phase === 'regular' ? ['nextUserGame', 'day', 'week', 'seasonEnd']
       : st.phase === 'playoffs' ? ['nextUserGame', 'day', 'week', 'roundEnd', 'end']
@@ -88,7 +77,8 @@ export function home(st: LeagueState): HomeView {
     recent: played.slice(-5).reverse().map((s) => gameLine(st, s)),
     next: next.map((s) => gameLine(st, s)),
     from: sum.date, to: addDays(sum.date, 6),
-    news: st.news.slice(0, 12),
+    news: rankNews(st),
+    lastNight: lastNight(st),
     division: rows.filter((r) => r.division === division),
     divisionName: division,
     leaders: {
@@ -98,6 +88,33 @@ export function home(st: LeagueState): HomeView {
     topScorers: skaterTotals(st, { club: st.userClub }).slice(0, 8)
       .map((x) => ({ id: x.id, name: x.name, club: x.club, position: x.position, gp: x.gp, g: x.g, a: x.a, p: x.p, plusMinus: x.plusMinus })),
   };
+}
+
+/** How much a league item matters on the home page (higher first); the user club's items come before all of them. */
+const WEIGHT: Record<NewsItem['kind'], number> = {
+  champion: 9, series: 8, playoffs: 8, clinch: 7, eliminated: 6, stars: 5, hatTrick: 4, streak: 4, shutout: 3, milestone: 2, result: 1, lineup: 1,
+};
+const BIG = /reaches (40|50|60) goals|reaches (100|125) points|wins his 40th/;
+
+/**
+ * The news box: the user club's items of the last ten days first (newest first), then the league's of the last three
+ * days by weight (only the bigger milestones), then by date; twelve in all.
+ */
+export function rankNews(st: LeagueState, n = 12): NewsItem[] {
+  if (st.news.length === 0) return [];
+  const latest = st.news[0]!.day;
+  const mine = st.news.filter((x) => x.club === st.userClub && x.day > latest - 10);
+  const rest = st.news.filter((x) => x.club !== st.userClub && x.day > latest - 3 && (x.kind !== 'milestone' || BIG.test(x.text)));
+  rest.sort((a, b) => WEIGHT[b.kind] - WEIGHT[a.kind] || b.day - a.day);
+  return [...mine.slice(0, Math.max(6, n - rest.length)), ...rest].slice(0, n);
+}
+
+/** The scores of the last day played, around the league. */
+export function lastNight(st: LeagueState): { date: string; games: GameLine[] } | null {
+  let last: GameSlot | undefined;
+  for (const s of st.schedule) if (st.results[s.id] !== undefined && (last === undefined || s.day > last.day)) last = s;
+  if (last === undefined) return null;
+  return { date: last.date, games: st.schedule.filter((s) => s.day === last!.day).map((s) => gameLine(st, s)) };
 }
 
 export function standingsView(st: LeagueState): StandingsView {
@@ -159,6 +176,10 @@ export function boxView(st: LeagueState, id: string): BoxView {
   for (const g of r.goals) byPeriod[g.side][g.period - 1]!++;
   if (so) byPeriod[r.winner][periods.length - 1] = 1;
 
+  // The game-winner: the winner's goal that put it ahead for good (none for a shootout).
+  const loserGoals = r.goals.filter((g) => g.side !== r.winner).length;
+  const ordered = [...r.goals].sort((a, b) => a.period - b.period || a.clock - b.clock);
+  const gwg = so ? undefined : ordered.filter((g) => g.side === r.winner)[loserGoals];
   const running = { home: 0, away: 0 };
   const scoring: BoxView['scoring'] = [];
   for (let p = 1; p <= r.periods; p++) {
@@ -167,7 +188,7 @@ export function boxView(st: LeagueState, id: string): BoxView {
       running[g.side]++;
       goals.push({
         clock: clock(g.clock), side: g.side, club: clubOf(g.side), scorer: name(g.scorer), scorerId: g.scorer,
-        assists: g.assists.map(name), strength: strengthOf(g), score: `${running.away}-${running.home}`,
+        assists: g.assists.map(name), strength: strengthOf(g), score: `${running.away}-${running.home}`, gwg: g === gwg,
       });
     }
     scoring.push({ period: periodLabel(p, playoff), goals });
@@ -180,7 +201,7 @@ export function boxView(st: LeagueState, id: string): BoxView {
   const starOf = (sid: string) => ({ id: sid, name: name(sid), club: who.get(sid)?.club ?? '', line: '' });
   if (rec.trimmed === true) {
     return {
-      ...base, trimmed: true, penalties: [], shootout: [], team: [],
+      ...base, trimmed: true, penalties: [], shootout: [], team: [], decisions: [], shots: null,
       skaters: { home: [], away: [] }, goalies: { home: [], away: [] }, stars: r.stars.map(starOf),
     };
   }
@@ -232,8 +253,14 @@ export function boxView(st: LeagueState, id: string): BoxView {
     }
     return s;
   });
+  const book = playoff ? st.stats.playoffs : st.stats.regular;
+  const decisions = full.goalies.filter((g) => g.decision !== null).map((g) => {
+    const s = book.goalies[g.id];
+    const rec = s === undefined ? '' : playoff ? `${s.w}-${s.l}` : `${s.w}-${s.l}-${s.otl}`;
+    return { side: g.side, club: clubOf(g.side), name: name(g.id), decision: g.decision!, record: rec };
+  });
   return {
-    ...base, trimmed: false, penalties,
+    ...base, trimmed: false, penalties, decisions, shots: { home: t.home.shots, away: t.away.shots },
     shootout: full.shootout.map((x) => ({ club: clubOf(x.side), shooter: name(x.shooter), goal: x.goal })),
     team, skaters, goalies, stars,
   };

@@ -3,7 +3,7 @@
  * simulator: it sends a request with an id, gets progress messages while a sim runs, then one reply with that id. Every
  * view-model is plain data (structured-clone safe), already trimmed to what a page shows, with players by name.
  */
-import type { ClubPatch, NewsItem, SimStop, StandingRow } from '@hockey/league';
+import type { ClubPatch, LeagueFile, NewsItem, SimStop, StandingRow } from '@hockey/league';
 
 export type ClubTag = { id: string; name: string; colour: string; conference: string; division: string };
 
@@ -20,6 +20,8 @@ export type ViewRequest =
   | { kind: 'save' };
 
 export type Request =
+  /** First message: the league file (the page bundles it once and hands it over). */
+  | { type: 'init'; file: LeagueFile }
   | { type: 'new'; club: string; seed: number }
   | { type: 'load'; json: string }
   | { type: 'sim'; stop: SimStop }
@@ -74,7 +76,10 @@ export type HomeView = {
   next: GameLine[];
   /** The days the next-seven list covers. */
   from: string; to: string;
+  /** Ranked: the user club's items first (see views.ts rankNews). */
   news: NewsItem[];
+  /** The last day's scores around the league. */
+  lastNight: { date: string; games: GameLine[] } | null;
   division: StandingRow[];
   divisionName: string;
   leaders: { points: Leader[]; goals: Leader[]; assists: Leader[]; savePct: Leader[] };
@@ -100,6 +105,8 @@ export type BoxGoal = {
   strength: string;
   /** The score after the goal, away first ("1-2"). */
   score: string;
+  /** The game-winning goal. */
+  gwg: boolean;
 };
 export type BoxView = {
   id: string; date: string; label: string | null;
@@ -120,6 +127,10 @@ export type BoxView = {
   skaters: { home: BoxSkater[]; away: BoxSkater[] };
   goalies: { home: BoxGoalie[]; away: BoxGoalie[] };
   stars: { id: string; name: string; club: string; line: string }[];
+  /** The goalies of record with their record this season (or these playoffs) after the game. */
+  decisions: { side: 'home' | 'away'; club: string; name: string; decision: 'W' | 'L' | 'OTL'; record: string }[];
+  /** Shots on goal for the game (the sim keeps no per-period shots); null for a trimmed game. */
+  shots: { home: number; away: number } | null;
 };
 
 export type Views = {

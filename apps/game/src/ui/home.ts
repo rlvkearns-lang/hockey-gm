@@ -23,6 +23,13 @@ export async function homePage(app: App, root: HTMLElement): Promise<void> {
     v.recent.length === 0 ? h('p', { class: 'muted' }, 'No games yet.')
       : h('ul', { class: 'list' }, ...v.recent.map((g) => h('li', null, h('span', { class: 'when' }, dateShort(g.date)), opponent(g, me, true), h('a', { href: boxHref(g.id), class: 'res-link' }, resultCell(g, me))))));
 
+  const night = v.lastNight === null ? null : section(`Last night · ${dateShort(v.lastNight.date)}`,
+    h('ul', { class: 'night' }, ...v.lastNight.games.map((g) => h('li', { class: g.home === me || g.away === me ? 'mine' : null },
+      h('a', { href: boxHref(g.id) },
+        chip(g.away), h('span', { class: 'num nscore' }, `${g.score?.away ?? ''}`), h('span', { class: 'at' }, '@'),
+        chip(g.home), h('span', { class: 'num nscore' }, `${g.score?.home ?? ''}`),
+        h('span', { class: 'muted small' }, g.decidedIn === 'overtime' ? 'OT' : g.decidedIn === 'shootout' ? 'SO' : ''))))),
+    h('p', { class: 'more' }, h('a', { href: `#/schedule/${v.lastNight.date}` }, 'All scores')));
   const news = section('News', v.news.length === 0 ? h('p', { class: 'muted' }, 'Nothing yet: play a game.')
     : h('ul', { class: 'news' }, ...v.news.map((n) => h('li', { class: `news-${n.kind}` },
       h('span', { class: 'when' }, dateShort(n.date)),
@@ -39,7 +46,7 @@ export async function homePage(app: App, root: HTMLElement): Promise<void> {
     { key: 'pts', label: 'PTS', title: 'Points', value: (r) => r.pts },
     { key: 'diff', label: 'DIFF', title: 'Goal difference', value: (r) => r.diff, render: (r) => signed(r.diff) },
     { key: 'strk', label: 'STRK', title: 'Streak', value: (r) => r.streak, align: 'right', sortable: false },
-  ], v.division, { rowClass: (r) => (r.club === me ? 'mine' : ''), class: 'compact' }), h('p', { class: 'more' }, h('a', { href: '#/standings' }, 'Full standings')));
+  ], v.division, { rowClass: (r) => (r.club === me ? 'mine' : ''), class: 'compact chip-only' }), h('p', { class: 'more' }, h('a', { href: '#/standings' }, 'Full standings')));
 
   const board = (title: string, list: Leader[]) => h('div', { class: 'leader-board' },
     h('h3', null, title),
@@ -56,9 +63,9 @@ export async function homePage(app: App, root: HTMLElement): Promise<void> {
     { key: 'a', label: 'A', value: (r) => r.a },
     { key: 'p', label: 'P', value: (r) => r.p },
     { key: 'pm', label: '+/−', value: (r) => r.plusMinus, render: (r) => signed(r.plusMinus) },
-  ], v.topScorers, { empty: 'No games yet.', class: 'compact' }));
+  ], v.topScorers, { empty: 'No games yet.', class: 'compact tight' }));
 
   root.append(h('h1', { class: 'sr-only' }, 'Home'), h('div', { class: 'home-grid' },
     h('div', { class: 'col' }, last, next, form, news),
-    h('div', { class: 'col' }, division, leaders, top)));
+    h('div', { class: 'col' }, division, night ?? '', leaders, top)));
 }
