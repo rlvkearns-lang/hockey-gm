@@ -20,7 +20,7 @@ import { emptyRecord, places, playoffCertainty } from './standings';
 import { addGame, emptyBook } from './stats';
 import { TUNING } from './tuning';
 import type { ClubState, GameRecord, GameSlot, LeagueFile, LeagueState, NewsItem, StatBook } from './types';
-import { addDays, dayNumber, gameSeed } from './util';
+import { addDays, dateOf, dayNumber, gameSeed } from './util';
 
 export function newLeague(file: LeagueFile, userClub: string, seed: number): LeagueState {
   const clubs: ClubState[] = file.clubs.map((c) => ({
@@ -317,7 +317,7 @@ export function simDay(state: LeagueState, sim: GameSimulator): LeagueState {
   return st;
 }
 
-export type SimStop = 'nextUserGame' | 'day' | 'week' | 'seasonEnd' | 'roundEnd' | 'end';
+export type SimStop = 'nextUserGame' | 'day' | 'week' | 'seasonEnd' | 'roundEnd' | 'end' | { date: string };
 
 /** Unplayed games left in the schedule, plus an estimate of playoff games not yet scheduled. */
 function remaining(st: LeagueState, stop: SimStop, until?: number): number {
@@ -367,10 +367,17 @@ export function userGameAhead(st: LeagueState): boolean {
  * games (total is an estimate when it includes playoff games not yet scheduled).
  */
 export function simUntil(state: LeagueState, sim: GameSimulator, stop: SimStop, onProgress?: (done: number, total: number) => void): LeagueState {
+  // A date: every day before it is played and it becomes the current day, its games unplayed. Playoff games count once scheduled.
+  let target: number | undefined;
+  if (typeof stop === 'object') {
+    if (!/^\d{4}-\d\d-\d\d$/.test(stop.date) || dateOf(dayNumber(stop.date)) !== stop.date) throw new Error(`${JSON.stringify(stop.date)} is not a valid date (YYYY-MM-DD)`);
+    target = dayNumber(stop.date) - dayNumber(state.start);
+    if (target <= state.day) return state;
+  }
   if (nextGameDay(state) === null) return state;
   const st = copy(state);
   let done = 0;
-  let until: number | undefined;
+  let until: number | undefined = target === undefined ? undefined : target - 1;
   const first = nextGameDay(st)!;
   if (stop === 'day') until = first;
   else if (stop === 'week') until = first + 6;
@@ -386,6 +393,11 @@ export function simUntil(state: LeagueState, sim: GameSimulator, stop: SimStop, 
     }
     return n > 0;
   };
+  if (typeof stop === 'object') {
+    for (;;) { const d = nextGameDay(st); if (d === null || d >= target!) break; step(); }
+    if (st.phase !== 'done' && st.day < target!) st.day = target!;
+    return done === 0 && st.day === state.day ? state : st;
+  }
   switch (stop) {
     case 'day': step(); break;
     case 'week': {
