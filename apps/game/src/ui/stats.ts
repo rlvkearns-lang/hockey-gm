@@ -10,8 +10,8 @@ import type { App } from './app';
 import { clubLink, h, playerLink } from './dom';
 import { sortableTable, type Column } from './table';
 
-/** The last query, so coming back to Stats keeps the view. */
-let last: StatsQuery | null = null;
+/** The last query of each tab, so coming back to Stats keeps the view; the club and season filters are shared. */
+const last: { skaters: StatsQuery | null; goalies: StatsQuery | null; club?: string; playoffs: boolean } = { skaters: null, goalies: null, playoffs: false };
 
 const pct1 = (x: number) => decimal(100 * x, 1);
 
@@ -66,8 +66,10 @@ export async function statsPage(app: App, root: HTMLElement, args: string[]): Pr
   const clubs: ClubTag[] = await app.client.get({ kind: 'clubs' });
   const who = args[0] === 'goalies' ? 'goalies' : 'skaters';
   const inPlayoffs = app.summary !== null && app.summary.phase !== 'regular';
-  let q: StatsQuery = last !== null && last.who === who ? { ...last } : {
-    who, playoffs: last?.playoffs ?? false, club: last?.club, pos: undefined, sort: who === 'goalies' ? 'w' : 'p', desc: true, page: 0,
+  const mine = last[who];
+  const same = mine !== null && mine.club === last.club && mine.playoffs === last.playoffs;
+  let q: StatsQuery = mine !== null ? { ...mine, club: last.club, playoffs: last.playoffs, page: same ? mine.page : 0 } : {
+    who, playoffs: last.playoffs, club: last.club, pos: undefined, sort: who === 'goalies' ? 'w' : 'p', desc: true, page: 0,
   };
   if (!inPlayoffs) q.playoffs = false;
 
@@ -94,9 +96,13 @@ export async function statsPage(app: App, root: HTMLElement, args: string[]): Pr
   const pager = h('div', { class: 'pager' });
   root.append(h('div', { class: 'page-head' }, h('h1', null, 'Stats'), tabs), filters, note, out, pager);
 
+  // Replies can land out of order (two quick clicks): only the newest request's reply is drawn.
+  let asked = 0;
   async function load(focusKey?: string): Promise<void> {
-    last = q;
+    last[who] = q; last.club = q.club; last.playoffs = q.playoffs;
+    const n = ++asked;
     const v: StatsView = await app.client.get({ kind: 'stats', query: q });
+    if (n !== asked) return;
     q = { ...v.query, minGp: q.minGp };
     if (q.minGp === undefined) minGp.placeholder = String(v.query.minGp);
     minGp.value = q.minGp === undefined ? '' : String(q.minGp);
