@@ -119,7 +119,7 @@ describe('the coach', () => {
     expect(coachSetup({ ...base, goalie: g.id }, { backToBack: true, gameSeed: 1 }).lines.goalie).toBe(g.id);
     const p3 = coachPlan({ ...base, goalie: g.id, scratches: [g.id] }, { backToBack: false, gameSeed: starterSeed() });
     expect(p3.team.lines.goalie).not.toBe(g.id);
-    expect(p3.notes.some((n) => n.includes(g.id))).toBe(true);
+    expect(p3.notes.some((n) => n.includes(g.name) && !n.includes(g.id))).toBe(true);
   });
 
   it('leaves the units to the sim, which plays exactly the coachUnits units (ruling S1)', () => {
