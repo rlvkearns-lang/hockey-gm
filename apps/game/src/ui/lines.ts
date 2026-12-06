@@ -11,11 +11,11 @@ import type { App } from './app';
 import { h, playerLink, section, teamTabs } from './dom';
 
 const HELP: Record<LineGroupKey, string> = {
-  forwards: 'Four lines of three (left wing, centre, right wing). The top line plays the most even-strength minutes, the fourth the least.',
-  defence: 'Three pairs (left, right). The top pair plays the most.',
-  powerPlay: 'Two units of five; the first gets most of each power play.',
-  penaltyKill: 'Two units of four.',
-  overtime: 'Three trios for 3-on-3 overtime in the regular season.',
+  forwards: 'Four lines of three',
+  defence: 'Three pairs',
+  powerPlay: 'Two units of five',
+  penaltyKill: 'Two units of four',
+  overtime: 'Three trios, 3-on-3',
 };
 
 const label = (o: LineOption) => `${o.name} · ${o.position} ${o.overall} · ${o.points} pts${o.scratched ? ' · scratched' : ''}`;
@@ -26,8 +26,7 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
   const alert = h('div', { class: 'alert', role: 'alert', hidden: true });
   root.append(
     h('div', { class: 'page-head' }, h('h1', null, 'Lines'), teamTabs('lines')),
-    h('p', { class: 'muted small' }, 'Pick a man for each slot, or leave a group to the coach. Changes count from the next game. Picking a man who is already in another slot of the same line-up swaps the two.'),
-    alert, body);
+        alert, body);
 
   const byId = () => new Map([...v.skaters, ...v.goalies].map((o) => [o.id, o]));
 
@@ -151,7 +150,7 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
       void send({ goalie: g }, g === null ? 'The coach picks the starter again.' : `${opts.get(g)?.name ?? g} starts every game he can.`);
     });
     return h('section', { class: 'panel group', 'data-group': 'goalie' }, h('h2', null, 'Starting goalie'),
-      h('p', { class: 'muted small' }, 'Pick a starter to play every game, or let the coach rest him on back-to-backs.'), h('label', { class: 'slot wide' }, sel));
+      h('label', { class: 'slot wide' }, sel));
   }
 
   function draw(): void {

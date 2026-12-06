@@ -97,12 +97,10 @@ export async function rosterPage(app: App, root: HTMLElement, args: string[], ro
     h('b', { class: 'num' }, `${record(rec.w, rec.l, rec.otl)}, ${rec.pts} pts`),
     rec.gp > 0 ? ` · ${ord(rec.divisionRank)} in the ${rec.division}, ${ord(rec.conferenceRank)} in the ${rec.conference} · GF ${rec.gf}, GA ${rec.ga}` : ' · no games yet',
     rec.streak ? ` · streak ${rec.streak}` : '');
-  const intro = editable ? h('p', { class: 'muted small' },
-    v.lineup === 'coach' ? 'The coach picks the line-up: the best twelve forwards, six defencemen and two goalies by overall. ' : 'Your lines set the line-up (groups you left to the coach are his). ',
-    'Scratch a man to keep him out; the change counts from the next game. ', h('a', { href: '#/lines' }, 'Set the lines'), '.') : null;
+  const intro = editable ? h('p', { class: 'muted small' }, v.lineup === 'coach' ? 'Coach picks the line-up · ' : 'Your lines · ', h('a', { href: '#/lines' }, 'Set the lines')) : null;
   const short = shortBench(v.dressed);
   const dressedLine = h('p', { class: short === null ? 'dressed muted small' : 'dressed alert small' }, short !== null ? h('b', null, `${short}. `) : null,
-    `Dressed for the next game: ${count(v.dressed.skaters, 'skater')} and ${count(v.dressed.goalies, 'goalie')} (a full bench is 18 and 2).`);
+    `Dressed for the next game: ${count(v.dressed.skaters, 'skater')} and ${count(v.dressed.goalies, 'goalie')}.`);
   const notes = v.notes.length === 0 ? null : h('div', { class: 'note' }, h('b', null, 'For the next game the coach changed: '), h('ul', { class: 'plain' }, ...v.notes.map((n) => h('li', null, n))));
   const games = h('div', { class: 'box-grid' },
     section('Recent', v.recent.length === 0 ? h('p', { class: 'muted' }, 'No games yet.')

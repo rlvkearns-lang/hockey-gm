@@ -59,7 +59,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     file: opts.file, makeWorker: opts.makeWorker, startTimeoutMs: opts.startTimeoutMs,
     onFallback: () => {
       engineEl.hidden = false;
-      engineEl.textContent = 'No background worker can run here, so the season is simulated on the page itself: the page pauses while it plays (a full season takes a second or two).';
+      engineEl.textContent = 'No background worker: the page pauses while it plays.';
     },
   });
   useClient(engine);
@@ -171,13 +171,13 @@ export async function boot(opts: BootOptions): Promise<() => void> {
       setClubTags(await app.client.get({ kind: 'clubs' }));
     } catch (e) {
       clear(main);
-      main.append(h('h1', null, 'The game could not start'), h('p', null, (e as Error).message), h('p', null, 'Try reloading the page; if it keeps failing, this browser may be blocking scripts the page needs.'));
+      main.append(h('h1', null, 'The game could not start'), h('p', null, (e as Error).message), h('p', null, 'Try reloading the page.'));
       return;
     }
     app.storage = await storageAvailable();
     if (!app.storage) {
       noticeEl.hidden = false;
-      noticeEl.append(h('span', null, 'This browser does not let the page store anything here, so your game is not saved automatically. '), h('a', { href: '#/saves' }, 'Keep it from Saves (as a file or as text).'),
+      noticeEl.append(h('span', null, 'No autosave here. '), h('a', { href: '#/saves' }, 'Keep it from Saves.'),
         h('button', { type: 'button', class: 'link', onclick: () => { noticeEl.hidden = true; } }, 'Dismiss'));
     }
     const auto = await loadAutosave();

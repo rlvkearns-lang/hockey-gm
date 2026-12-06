@@ -29,9 +29,9 @@ export async function newGamePage(app: App, root: HTMLElement): Promise<void> {
   }
   const seed = h('input', { type: 'number', name: 'seed', id: 'seed', min: 0, step: 1, value: Math.floor(Math.random() * 1e9), inputmode: 'numeric' });
   const start = h('button', { type: 'button', class: 'primary big', id: 'start' }, 'Start the season');
-  const warn = app.summary !== null ? h('p', { class: 'note' }, 'Starting a new game replaces the game in progress (export it from Saves first to keep it).') : null;
+  const warn = app.summary !== null ? h('p', { class: 'note' }, 'Starting a new game replaces the game in progress.') : null;
   form.append(
-    h('p', { class: 'lede' }, 'Pick the club you will run. 2026-27: 84 games a club, on the real schedule with real rosters; every other club is run by its coach.'),
+    h('p', { class: 'lede' }, 'Pick your club. 2026-27: 84 games a club'),
     grid,
     h('div', { class: 'start-row' },
       h('label', { for: 'seed', class: 'seed' }, 'Seed ', seed),
@@ -82,6 +82,6 @@ export async function newGamePage(app: App, root: HTMLElement): Promise<void> {
       cont,
       h('p', null, h('label', { for: 'load-file' }, 'Save file '), loadInput),
       h('p', null, 'Have save text you copied? ', h('a', { href: '#/saves' }, 'Paste it on the Saves page'), '.'),
-      app.storage ? null : h('p', { class: 'muted' }, 'This browser does not let the page store anything here, so there is no autosave: keep your game from Saves (as a file or as text).')),
+      app.storage ? null : h('p', { class: 'muted' }, 'No autosave here. Keep your game from Saves.')),
   );
 }

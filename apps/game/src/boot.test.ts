@@ -75,7 +75,7 @@ describe('the page', () => {
     await start();
     await until(() => $('#start'));
     expect($('.notice:not(.engine)')!.hidden).toBe(false);
-    expect($('.notice:not(.engine)')!.textContent).toContain('not saved automatically');
+    expect($('.notice:not(.engine)')!.textContent).toContain('No autosave here');
     await newGame('TOR');
     location.hash = '#/saves';
     await until(() => $('.ways'));

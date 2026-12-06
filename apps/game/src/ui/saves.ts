@@ -22,12 +22,12 @@ export async function savesPage(app: App, root: HTMLElement): Promise<void> {
   const blocked = downloadsLikelyBlocked();
   const ways = h('ul', { class: 'ways' },
     h('li', null, h('b', null, 'Autosave in this browser: '), app.storage
-      ? h('span', { class: 'ok' }, 'on', auto !== null ? ` (last saved ${savedAt(auto.meta.savedAt)}: ${auto.meta.club}, ${dateShort(auto.meta.date)}; it saves after every sim and every change to your lines or tactics)` : ' (nothing saved yet)')
-      : h('span', { class: 'bad' }, 'off: this browser does not let the page store anything here; a reload loses the game unless you save it below')),
+      ? h('span', { class: 'ok' }, 'on', auto !== null ? ` (last saved ${savedAt(auto.meta.savedAt)}: ${auto.meta.club}, ${dateShort(auto.meta.date)})` : ' (nothing saved yet)')
+      : h('span', { class: 'bad' }, 'off: a reload loses the game unless you save it below')),
     h('li', null, h('b', null, 'Download a file: '), blocked
-      ? h('span', { class: 'bad' }, 'probably blocked here (the page is in a sandboxed frame); use the text below')
+      ? h('span', { class: 'bad' }, 'probably blocked: use the text below')
       : h('span', { class: 'ok' }, 'available')),
-    h('li', null, h('b', null, 'Copy as text: '), h('span', { class: 'ok' }, 'always works'), canCompress() ? ' (compressed)' : ' (plain JSON)'));
+    h('li', null, h('b', null, 'Copy as text: '), h('span', { class: 'ok' }, 'always works')));
 
   const out = h('textarea', { id: 'save-text', class: 'save-text', readonly: true, rows: 5, spellcheck: 'false', 'aria-label': 'Save text', hidden: true });
   const outNote = h('p', { class: 'muted small', role: 'status' });
@@ -35,7 +35,7 @@ export async function savesPage(app: App, root: HTMLElement): Promise<void> {
   const copyBtn = h('button', {
     type: 'button', hidden: true,
     onclick: async () => {
-      outNote.textContent = (await copyText(out.value, out)) ? 'Copied. Keep it somewhere safe (a note, a file, an email to yourself).' : 'Copying is blocked here: the text is selected, press Ctrl+C (or ⌘C) to copy it.';
+      outNote.textContent = (await copyText(out.value, out)) ? 'Copied.' : 'Copying is blocked here: the text is selected, press Ctrl+C (or ⌘C) to copy it.';
       out.focus(); out.select();
     },
   }, 'Copy');
@@ -106,5 +106,5 @@ export async function savesPage(app: App, root: HTMLElement): Promise<void> {
     section('Load', h('p', null, h('label', { for: 'import-file' }, 'From a file '), file), paste, h('div', { class: 'row' }, loadBtn), inNote),
     section('New game', h('div', { class: 'row' }, restart ?? '', h('a', { class: 'btn', href: '#/new' }, 'Start a new game')),
       restart !== null ? h('p', null, h('label', { for: 'restart-keep', class: 'coach-toggle' }, keep, ' Keep my lines, scratches and tactics')) : null,
-      restart !== null ? h('p', { class: 'muted small' }, 'Restarting keeps your club and the seed: the same season from day one. Unless you tick the box, your lines, scratches and tactics go back to the coach\'s. Either button replaces the game in progress (save it above first to keep it).') : null));
+      restart !== null ? h('p', { class: 'muted small' }, 'Replaces the game in progress.') : null));
 }

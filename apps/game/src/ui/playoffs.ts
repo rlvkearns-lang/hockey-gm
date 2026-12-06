@@ -40,7 +40,7 @@ export async function playoffsPage(app: App, root: HTMLElement, args: string[]):
 
   root.append(h('div', { class: 'page-head' }, h('h1', null, 'Playoffs')));
   if (!v.started) {
-    root.append(h('p', { class: 'lede' }, 'The playoffs start after the regular season. If it ended today:'));
+    root.append(h('p', { class: 'lede' }, 'If the season ended today'));
     for (const c of v.picture ?? []) {
       const series = v.series.filter((s) => s.conference === c.conference || c.conference === 'League');
       const cols = [
@@ -76,7 +76,7 @@ export async function playoffsPage(app: App, root: HTMLElement, args: string[]):
   }
   if (nhl) {
     const final = v.series.filter((s) => s.round === v.rounds);
-    bracket.append(section('Final', final.length === 0 ? h('p', { class: 'muted small' }, 'The two conference winners meet in the final.') : h('div', { class: 'round-list' }, ...final.map((s) => seriesCard(s, me, true)))));
+    bracket.append(section('Final', final.length === 0 ? h('p', { class: 'muted small tbd' }, 'To come') : h('div', { class: 'round-list' }, ...final.map((s) => seriesCard(s, me, true)))));
   }
   root.append(bracket);
 }
