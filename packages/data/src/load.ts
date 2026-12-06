@@ -1,6 +1,6 @@
 /**
  * Reading the real-league snapshot (data/nhl/<date>/): clubs, rosters, each season's stat reports merged into one line a
- * player, the contracts site's club pages (joined to players by name), the schedule.
+ * player (this season, last season and the two before it), the contracts site's club pages (joined to players by name), the schedule.
  *
  * A stat row is one a player a season (his clubs joined by commas in `teamAbbrevs` when he was traded); the reports are
  * merged on the NHL player id.
@@ -49,6 +49,8 @@ export type Snapshot = {
   roster: RosterEntry[];
   skaters: { cur: Map<number, SkaterSeason>; prev: Map<number, SkaterSeason> };
   goalies: { cur: Map<number, GoalieSeason>; prev: Map<number, GoalieSeason> };
+  /** The two seasons before last (season-<id>/ beside last season's), the season before last first; empty maps when not in the snapshot. */
+  older: { skaters: Map<number, SkaterSeason>[]; goalies: Map<number, GoalieSeason>[] };
   /** Draft position from the stats service's bios (players with a game this season). */
   bioDraft: Map<number, number | null>;
   cap: CapEntry[];
@@ -180,6 +182,7 @@ export function loadSnapshot(dataDir: string): Snapshot {
     }
   }
   const prevDir = join(dataDir, `season-${teams.season - 10001}`);
+  const olderDirs = [2, 3].map((n) => ({ dir: join(dataDir, `season-${teams.season - 10001 * n}`), season: teams.season - 10001 * n }));
   const bioDraft = new Map<number, number | null>();
   for (const b of [...rows(dataDir, 'skater-bios.json'), ...rows(dataDir, 'goalie-bios.json')]) bioDraft.set(num(b.playerId), typeof b.draftOverall === 'number' ? b.draftOverall : null);
   const schedPath = join(dataDir, 'schedule.json');
@@ -191,6 +194,10 @@ export function loadSnapshot(dataDir: string): Snapshot {
     date, season: teams.season, clubs, roster,
     skaters: { cur: skaterSeasons(dataDir, edgeSeasons(dataDir, teams.season)), prev: skaterSeasons(prevDir, edgeSeasons(dataDir, teams.season - 10001)) },
     goalies: { cur: goalieSeasons(dataDir), prev: goalieSeasons(prevDir) },
+    older: {
+      skaters: olderDirs.map(({ dir, season }) => skaterSeasons(dir, edgeSeasons(dataDir, season))),
+      goalies: olderDirs.map(({ dir }) => goalieSeasons(dir)),
+    },
     bioDraft, cap, schedule,
   };
 }

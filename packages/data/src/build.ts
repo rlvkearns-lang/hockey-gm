@@ -12,9 +12,9 @@ import { blendHabits, stylesOf } from '@hockey/engine/src/styles';
 import { createRng } from '@hockey/sim';
 import { joinCap, loadSnapshot, type RosterEntry, type Snapshot } from './load';
 import { overall } from './overall';
-import { rating, type Two } from './rates';
+import { rating, withOlder, type Two } from './rates';
 import { durability, finishingScale, rateSkaters, readStyle, roundAll, roundHabits, styleBias, type SkaterIn, type SkaterOut } from './skater-ratings';
-import { leagueSavePct, rateGoalie, type GoalieIn } from './goalie-ratings';
+import { leagueSavePct, rateGoalie, withOlderGoalie, type GoalieIn } from './goalie-ratings';
 import { TUNING } from './tuning';
 import { calibrate, type CalibrationReport, type Target } from './calibrate';
 
@@ -103,9 +103,10 @@ export function buildFrom(snap: Snapshot, report?: (r: CalibrationReport) => voi
     const ins: SkaterIn[] = [];
     for (const p of snap.roster) {
       if (p.positionCode === 'G' || (group === 'D') !== (p.positionCode === 'D')) continue;
-      const two: Two = { cur: snap.skaters.cur.get(p.id), prev: snap.skaters.prev.get(p.id) };
+      // Older seasons fill a thin recent sample (TUNING.older); a man with only older seasons is rated from them.
+      const two: Two = withOlder({ cur: snap.skaters.cur.get(p.id), prev: snap.skaters.prev.get(p.id) }, snap.older.skaters.map((m) => m.get(p.id)));
       const position = positionOf(p);
-      if (!two.cur && !two.prev) { rated.set(p.id, rookieSkater(p.id, position, rookieBase(pickOf(p), ages.get(p.id)!))); continue; }
+      if (!two.cur && !two.prev && !two.older) { rated.set(p.id, rookieSkater(p.id, position, rookieBase(pickOf(p), ages.get(p.id)!))); continue; }
       ins.push({ nhlId: p.id, two, heightCm: p.heightCm, weightKg: p.weightKg, age: ages.get(p.id)!, clubGames: clubGames.get(p.club) ?? 0, position });
     }
     return { group, ins };
@@ -120,7 +121,8 @@ export function buildFrom(snap: Snapshot, report?: (r: CalibrationReport) => voi
 
   // Goalies: the league's save percentage over every goalie who played (not only those on a roster).
   const goalieIds = new Set([...snap.goalies.cur.keys(), ...snap.goalies.prev.keys()]);
-  const league = leagueSavePct([...goalieIds].map((id) => ({ nhlId: id, cur: snap.goalies.cur.get(id), prev: snap.goalies.prev.get(id) })));
+  const goalieIn = (id: number): GoalieIn => withOlderGoalie({ nhlId: id, cur: snap.goalies.cur.get(id), prev: snap.goalies.prev.get(id) }, snap.older.goalies.map((m) => m.get(id)));
+  const league = leagueSavePct([...goalieIds].map(goalieIn));
 
   const clubs: ClubFile[] = snap.clubs.map((c) => ({ id: c.abbrev, name: c.name, conference: c.conference, division: c.division, colour: c.colour, players: [] }));
   const clubOf = new Map(clubs.map((c) => [c.id, c]));
@@ -132,8 +134,8 @@ export function buildFrom(snap: Snapshot, report?: (r: CalibrationReport) => voi
     };
     let def: PlayerDef, real: RealLine | null;
     if (position === 'G') {
-      const g: GoalieIn = { nhlId: p.id, cur: snap.goalies.cur.get(p.id), prev: snap.goalies.prev.get(p.id) };
-      const played = g.cur !== undefined || g.prev !== undefined;
+      const g = goalieIn(p.id);
+      const played = g.cur !== undefined || g.prev !== undefined || g.older !== undefined;
       const r = rateGoalie(g, league, played ? undefined : rookieBase(pickOf(p), ages.get(p.id)!));
       def = { ...base, shoots: 'L', catches: p.shootsCatches, type: 'Goalie', attrs: r.attrs, goalie: r.goalie, tendencies: { ...PLAYER_TYPES.Goalie!.tendencies } };
       real = realGoalie(g);

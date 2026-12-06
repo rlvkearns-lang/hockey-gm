@@ -13,7 +13,7 @@
 import { GOALIE_ATTRS, SKATER_ATTRS, type GoalieAttrs, type SkaterAttrs } from '@hockey/engine';
 import { TUNING as SIM, createRng } from '@hockey/sim';
 import type { GoalieSeason } from './load';
-import { rating } from './rates';
+import { olderWeights, rating } from './rates';
 import { TUNING } from './tuning';
 
 const W = TUNING.thisSeasonWeight;
@@ -39,13 +39,25 @@ export function ratingForRatio(ratio: number): number {
   return (lo + hi) / 2;
 }
 
-export type GoalieIn = { nhlId: number; cur: GoalieSeason | undefined; prev: GoalieSeason | undefined };
+export type GoalieIn = { nhlId: number; cur: GoalieSeason | undefined; prev: GoalieSeason | undefined; older?: { s: GoalieSeason; w: number }[] };
 
-/** Weighted saves and shots over the two seasons. */
+/**
+ * `g` with his older seasons (the season before last first) filling a thin recent sample of shots against up to
+ * TUNING.older.goalieShots, at TUNING.older.weights (rates.ts olderWeights).
+ */
+export function withOlderGoalie(g: GoalieIn, older: (GoalieSeason | undefined)[]): GoalieIn {
+  const ss = older.filter((s): s is GoalieSeason => s !== undefined && s.shotsAgainst > 0);
+  const w = olderWeights((g.cur?.shotsAgainst ?? 0) + (g.prev?.shotsAgainst ?? 0), TUNING.older.goalieShots, ss.map((s) => s.shotsAgainst));
+  const list = ss.map((s, i) => ({ s, w: w[i]! })).filter((x) => x.w > 0);
+  return list.length > 0 ? { ...g, older: list } : { nhlId: g.nhlId, cur: g.cur, prev: g.prev };
+}
+
+/** Weighted saves and shots over the two seasons (and older seasons at their weight). */
 export function goalieTotals(g: GoalieIn): { saves: number; shots: number } {
+  const older = (f: (s: GoalieSeason) => number) => (g.older ?? []).reduce((a, o) => a + o.w * f(o.s), 0);
   return {
-    saves: (g.cur ? W * g.cur.saves : 0) + (g.prev ? g.prev.saves : 0),
-    shots: (g.cur ? W * g.cur.shotsAgainst : 0) + (g.prev ? g.prev.shotsAgainst : 0),
+    saves: (g.cur ? W * g.cur.saves : 0) + (g.prev ? g.prev.saves : 0) + older((s) => s.saves),
+    shots: (g.cur ? W * g.cur.shotsAgainst : 0) + (g.prev ? g.prev.shotsAgainst : 0) + older((s) => s.shotsAgainst),
   };
 }
 

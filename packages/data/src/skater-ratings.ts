@@ -49,7 +49,7 @@ import { blendHabits, stylesOf } from '@hockey/engine/src/styles';
 import { TUNING as SIM, createRng } from '@hockey/sim';
 import type { SkaterSeason } from './load';
 import type { Target } from './calibrate';
-import { blend, curve, groupMean, percentiles, prior, rateFinish, rateFinishPooled, rateGroup, rating, shrunk, shrunkAll, type Stat, type Two } from './rates';
+import { blend, curve, groupMean, percentiles, plain, prior, rateFinish, rateFinishPooled, rateGroup, rating, shrunk, shrunkAll, type Stat, type Two } from './rates';
 import { TUNING } from './tuning';
 
 const K = TUNING.k;
@@ -225,13 +225,12 @@ function targets(two: Two[], regular: boolean[]): Target[] {
     const st = { ...stat, k };
     const to = prior(two, regular, st), mean = groupMean(two.filter((_, i) => regular[i]), st);
     return two.map((t, i) => {
-      const games = (t.cur?.gp ?? 0) + (t.prev?.gp ?? 0);
+      const games = plain(t, (x) => x.gp);
       return shrunk(t, { ...st, k: ease ? k * Math.min(1, TUNING.calibrate.kGames / Math.max(1, games)) : k }, regular[i] ? mean : to);
     });
   };
   const E = TUNING.calibrate.ease;
   const a = of(STATS.attempts60, C.attempts, E.attempts), g = of(STATS.goalsPerAttempt, C.goalsPerAttempt, E.goalsPerAttempt), s = of(STATS.assists60, C.assists, E.assists);
-  const plain = (t: Two, f: (x: SkaterSeason) => number) => (t.cur ? f(t.cur) : 0) + (t.prev ? f(t.prev) : 0);
   return two.map((t, i) => ({
     attempts: a[i]!, goals: a[i]! * g[i]!, assists: s[i]!, toi: blend(t, (x) => x.toi / 60) / Math.max(1e-9, blend(t, (x) => x.gp)),
     shots: { wrist: plain(t, (x) => x.shotsWrist), slap: plain(t, (x) => x.shotsSlap) },

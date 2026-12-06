@@ -44,7 +44,10 @@ describe('small samples', () => {
 
 describe('the overall', () => {
   it('rates every skater with 60+ games above the median player with no NHL game', () => {
-    const rookies = median(all.filter((p) => p.real === null).map((p) => p.overall));
+    // No NHL game in any season of the snapshot: `real` (the two recent seasons) is null also for a man who played only
+    // in the two seasons before them (Task 11), and he is rated from those.
+    const noGame = (p: LeaguePlayer) => p.real === null && snap.older.skaters.every((m) => !m.has(p.nhlId)) && snap.older.goalies.every((m) => !m.has(p.nhlId));
+    const rookies = median(all.filter(noGame).map((p) => p.overall));
     for (const p of all.filter((x) => x.position !== 'G' && gp(x) >= 60)) expect(p.overall, p.name).toBeGreaterThan(rookies);
   });
 

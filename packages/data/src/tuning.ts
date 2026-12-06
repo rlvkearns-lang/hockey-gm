@@ -32,6 +32,15 @@ export const TUNING = {
    */
   regularGames: 30,
   /**
+   * Older seasons as a lower-weight prior (Task 11, ruling T6.6): the two seasons before last fill a man's recent sample
+   * (this season's games plus last season's, plain) up to `games`, a goalie's (shots against) up to `goalieShots`. Each
+   * older season counts at `weights` (the season before last first, last season being 1), all scaled down together
+   * when they hold more than the gap; a man with a full recent sample takes nothing from them. The filled seasons count
+   * in every rate, in the pull to the prior (as evidence at their weight) and in whether he is a regular. A goalie's
+   * target is higher than one season: a season's save percentage is mostly noise (about .007 on 1,800 shots).
+   */
+  older: { games: 82, goalieShots: 3000, weights: [0.6, 0.35] as [number, number] },
+  /**
    * The rank pool of the two shooting percentages (rates.ts rateFinish): only regulars with at least `floor` shots of
    * that kind over the two seasons (plain sum) are ranked; a man under the floor is pulled to the prior with `thinK`
    * times the stat's k and placed among the pool by that value, no higher than the pool's `thinCap` percentile (a

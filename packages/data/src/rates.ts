@@ -3,7 +3,8 @@
  *
  * A stat is a numerator and a denominator over a player's season (goals over minutes, goals over shots, faceoffs won over
  * faceoffs). Over two seasons each sums this season's times TUNING.thisSeasonWeight and last season's. The rate is then
- * pulled towards a replacement-level prior by n / (n + k), n the two seasons' plain denominator:
+ * pulled towards a replacement-level prior by n / (n + k), n the two seasons' plain denominator (a man with a thin
+ * recent sample also has older seasons at a lower weight, withOlder and TUNING.older):
  * (n * rate + k * prior) / (n + k). The prior (`prior`) is what the group's low-ice-time men do (their pooled rate:
  * depth men and call-ups), but never better than the regulars' median: a man the stats say little about is taken for a
  * depth man, not for an average regular.
@@ -24,14 +25,48 @@ export type Stat = {
   sign?: 1 | -1;
 };
 
-/** A player's two seasons (either may be missing). */
-export type Two = { cur: SkaterSeason | undefined; prev: SkaterSeason | undefined };
+/**
+ * A player's two recent seasons (either may be missing) and, when they hold few games, older seasons at a weight
+ * (withOlder).
+ */
+export type Two = { cur: SkaterSeason | undefined; prev: SkaterSeason | undefined; older?: { s: SkaterSeason; w: number }[] };
 
 const W = TUNING.thisSeasonWeight;
 
-/** Sum over the two seasons, this season weighted. */
+/**
+ * The weights of older seasons that fill a recent sample of `recent` up to `target` (TUNING.older): each season's
+ * `weights` share, all scaled down together when they hold more than the gap (`evidence` is each season's sample in the
+ * same unit, games or shots). Nothing when the recent sample is full.
+ */
+export function olderWeights(recent: number, target: number, evidence: number[]): number[] {
+  const d = TUNING.older.weights;
+  const gap = Math.max(0, target - recent);
+  const raw = evidence.reduce((a, e, i) => a + (d[i] ?? 0) * e, 0);
+  const c = raw > 0 ? Math.min(1, gap / raw) : 0;
+  return evidence.map((_, i) => c * (d[i] ?? 0));
+}
+
+/** `t` with its older seasons (the season before last first) filling a thin recent sample (TUNING.older.games). */
+export function withOlder(t: Two, older: (SkaterSeason | undefined)[]): Two {
+  const ss = older.filter((s): s is SkaterSeason => s !== undefined && s.gp > 0);
+  const w = olderWeights((t.cur?.gp ?? 0) + (t.prev?.gp ?? 0), TUNING.older.games, ss.map((s) => s.gp));
+  const list = ss.map((s, i) => ({ s, w: w[i]! })).filter((x) => x.w > 0);
+  return list.length > 0 ? { ...t, older: list } : { cur: t.cur, prev: t.prev };
+}
+
+const plainOf = (t: Two, f: (s: SkaterSeason) => number): number => plain(t, f);
+
+/** The older seasons' weighted sum of `f`. */
+const olderSum = (t: Two, f: (s: SkaterSeason) => number): number => (t.older ?? []).reduce((a, o) => a + o.w * f(o.s), 0);
+
+/** Sum over the seasons, this season weighted (older seasons at their weight). */
 export function blend(t: Two, f: (s: SkaterSeason) => number): number {
-  return (t.cur ? W * f(t.cur) : 0) + (t.prev ? f(t.prev) : 0);
+  return (t.cur ? W * f(t.cur) : 0) + (t.prev ? f(t.prev) : 0) + olderSum(t, f);
+}
+
+/** Plain sum over the two recent seasons, plus older seasons at their weight (the evidence a rate is pulled by). */
+export function plain(t: Two, f: (s: SkaterSeason) => number): number {
+  return (t.cur ? f(t.cur) : 0) + (t.prev ? f(t.prev) : 0) + olderSum(t, f);
 }
 
 /** Pooled mean of `stat` over `group`. */
@@ -66,7 +101,7 @@ export function prior(group: Two[], regular: boolean[], stat: Stat): number {
     if (regular[i] && den > 0) rates.push(blend(t, stat.num) / den);
     if (!(toiPerGame[i]! > 0) || toiPerGame[i]! >= low) return;
     n += blend(t, stat.num); d += den;
-    plain += (t.cur ? stat.den(t.cur) : 0) + (t.prev ? stat.den(t.prev) : 0);
+    plain += plainOf(t, stat.den);
   });
   const med = median(rates);
   if (!(d > 0) || plain < stat.k) return med;
@@ -80,7 +115,7 @@ export function prior(group: Two[], regular: boolean[], stat: Stat): number {
  */
 export function shrunk(t: Two, stat: Stat, mean: number): number {
   const d = blend(t, stat.den);
-  const n = (t.cur ? stat.den(t.cur) : 0) + (t.prev ? stat.den(t.prev) : 0);
+  const n = plain(t, stat.den);
   if (!(d > 0) || !(n > 0)) return mean;
   const rate = blend(t, stat.num) / d;
   return (n * rate + stat.k * mean) / (n + stat.k);
@@ -161,7 +196,7 @@ export function shrunkAll(group: Two[], regular: boolean[], stat: Stat): { value
  */
 export function rateFinish(group: Two[], regular: boolean[], stat: Stat, floor: number): number[] {
   const P = TUNING.accuracyPool;
-  const plain = group.map((t) => (t.cur ? stat.den(t.cur) : 0) + (t.prev ? stat.den(t.prev) : 0));
+  const plain = group.map((t) => plainOf(t, stat.den));
   const to = prior(group, regular, stat);
   const thin = plain.map((n) => n < floor);
   const vals = group.map((t, i) => shrunk(t, thin[i] ? { ...stat, k: stat.k * P.thinK } : stat, to));
@@ -182,7 +217,7 @@ export function rateFinishPooled(groups: { two: Two[]; regular: boolean[] }[], s
   const P = TUNING.accuracyPool;
   const ref = groupMean(groups[0]!.two.filter((_, i) => groups[0]!.regular[i]), stat);
   const per = groups.map(({ two, regular }) => {
-    const plain = two.map((t) => (t.cur ? stat.den(t.cur) : 0) + (t.prev ? stat.den(t.prev) : 0));
+    const plain = two.map((t) => plainOf(t, stat.den));
     const k = stat.k * ref / groupMean(two.filter((_, i) => regular[i]), stat);
     const st = { ...stat, k };
     const to = prior(two, regular, st);
