@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Night edition home</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#ece7da;text-decoration:none}a:hover{color:#fff}
+h2{margin:0 0 10px;font:600 11px/1 'IBM Plex Sans',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#a39f92}
+.r{display:grid;align-items:center;padding:8px 0;border-bottom:1px solid #2c2f33;font:14px/1 'IBM Plex Sans',sans-serif}
+.m{font:13px/1 'IBM Plex Mono',monospace;text-align:right;color:#a39f92}
+.b{font:500 14px/1 'IBM Plex Mono',monospace;text-align:right}
+.d{display:flex;flex-direction:column;gap:7px;padding:12px 14px;border-right:1px solid #2c2f33;min-height:74px}
+.d b{font:600 16px/1 'IBM Plex Sans',sans-serif;color:#ece7da}
+.d b.off{font-weight:400;color:#6f7276}
+.dn{font:500 11px/1 'IBM Plex Mono',monospace;color:#a39f92}
+.de{font:400 12.5px/1.2 'IBM Plex Sans',sans-serif;color:#a39f92}
+.al{font:500 12px/1 'IBM Plex Mono',monospace;padding:10px 12px;background:transparent;border:1px solid #55585c;color:#a39f92;border-radius:2px;cursor:pointer}
+.al b{display:inline-block;margin-left:6px;min-width:18px;padding:3px 0;background:#f08a7a;color:#15171a;border-radius:9px;font-weight:600;text-align:center}
+.ts{position:absolute;right:48px;bottom:62px;width:372px;display:flex;flex-direction:column;gap:10px}
+.t{display:grid;grid-template-columns:1fr 26px;background:#1f2226;border:1px solid #55585c;border-left-width:4px;box-shadow:0 10px 30px rgba(0,0,0,.55)}
+.t a{display:block;padding:13px 6px 13px 14px}
+.t .tk{font:600 10px/1 'IBM Plex Sans',sans-serif;letter-spacing:.14em}
+.t .tt{margin-top:7px;font:600 15px/1.3 'IBM Plex Sans',sans-serif;color:#ece7da}
+.t .tg{margin-top:8px;font:500 11px/1 'IBM Plex Mono',monospace;color:#a39f92}
+.t button{background:none;border:0;color:#a39f92;font:400 18px/1 'IBM Plex Sans',sans-serif;cursor:pointer;padding:10px 8px 0 0;align-self:start}
+</style>
+</helmet>
+<div style="width: 1440px; height: 900px; box-sizing: border-box; background: #15171a; color: #ece7da; font-family: 'IBM Plex Sans', sans-serif; padding: 26px 48px 0; display: flex; flex-direction: column; gap: 22px; overflow: hidden; position: relative">
+<header style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #ece7da; padding-bottom: 14px">
+<div style="display: flex; align-items: baseline; gap: 16px"><span style="font: 700 26px/1 'Newsreader', serif">Canucks</span><span style="font: 500 13px/1 'IBM Plex Mono', monospace; color: #a39f92">8-9-2 · 6TH PACIFIC · NOV 17</span></div>
+<nav style="display: flex; gap: 26px; font: 500 14px/1 'IBM Plex Sans', sans-serif">
+<a href="#" style="color: {{accent}}">Home</a><a href="NightCalendar.dc.html" style="color:#a39f92">Calendar</a><a href="NightTeam.dc.html" style="color:#a39f92">Team</a><a href="NightLines.dc.html" style="color:#a39f92">Lines</a><a href="NightTrade.dc.html" style="color:#a39f92">Trades</a><a href="NightTalk.dc.html" style="color:#a39f92">Talks</a><a href="#" style="color:#a39f92">Standings</a><a href="#" style="color:#a39f92">Stats</a><a href="NightDraft.dc.html" style="color:#a39f92">Draft</a><a href="NightSocial.dc.html" style="color:#a39f92">Socials</a>
+</nav>
+<div style="display: flex; gap: 8px; align-items: center">
+<button class="al" onClick="{{showAll}}" aria-label="Notifications">ALERTS <b>{{count}}</b></button>
+<button style="font: 500 13px/1 'IBM Plex Sans', sans-serif; padding: 10px 14px; background: transparent; border: 1px solid #55585c; color: #ece7da; border-radius: 2px">Sim week</button>
+<button style="font: 600 13px/1 'IBM Plex Sans', sans-serif; padding: 10px 18px; background: {{accent}}; border: 1px solid {{accent}}; color: #15171a; border-radius: 2px">Play</button>
+</div>
+</header>
+<a href="NightCalendar.dc.html" style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border: 1px solid #2c2f33">
+<div class="d" style="background: #1f2226; box-shadow: inset 0 3px 0 {{accent}}"><span class="dn" style="color:{{accent}}">TUE 17 · TODAY</span><b>Edmonton</b><span class="de">7:00 · home</span><span class="de">Garland offer, 2 days left</span></div>
+<div class="d"><span class="dn">WED 18</span><b class="off">No game</b><span class="de">Practice</span><span class="de">Kartye clears waivers</span></div>
+<div class="d"><span class="dn">THU 19</span><b>at Seattle</b><span class="de">7:00</span><span class="de">Garland offer expires</span></div>
+<div class="d"><span class="dn">FRI 20</span><b class="off">No game</b><span class="de">Travel</span><span class="de">Boeser re-checked</span></div>
+<div class="d"><span class="dn">SAT 21</span><b>at San Jose</b><span class="de">7:30</span></div>
+<div class="d"><span class="dn">SUN 22</span><b>at Anaheim</b><span class="de">5:00 · back to back</span></div>
+<div class="d" style="border-right: 0"><span class="dn">MON 23</span><b class="off">No game</b><span class="de">Scouting report: WHL</span></div>
+</a>
+<div style="display: grid; grid-template-columns: 1.6fr 1fr 1fr; gap: 44px; flex-grow: 1; min-height: 0">
+<div style="display: flex; flex-direction: column; gap: 26px">
+<section>
+<h2>Tonight · 7:00 · Rogers Arena</h2>
+<div style="font: 700 64px/.95 'Newsreader', serif; letter-spacing: -.02em">Edmonton<br><span style="color:#a39f92;font-weight:400;font-style:italic;font-size:44px">at</span> Vancouver</div>
+<div style="margin-top: 18px; display: grid; grid-template-columns: repeat(4, auto); justify-content: start; gap: 6px 36px; font: 13px/1 'IBM Plex Mono', monospace">
+<span style="color:#a39f92">EDM</span><span>12-5-2</span><span>PP 27.3%</span><span>Skinner .902</span>
+<span style="color:#a39f92">VAN</span><span>8-9-2</span><span>PP 23.1%</span><span>Demko .911</span>
+</div>
+</section>
+<section>
+<h2>Front office</h2>
+<a href="#" class="r" style="grid-template-columns: 1fr auto"><span><b style="font-weight:600">Calgary</b> offers a 2027 2nd for Garland</span><span class="m" style="color:{{accent}}">TRADE</span></a>
+<a href="#" class="r" style="grid-template-columns: 1fr auto"><span><b style="font-weight:600">Hronek</b> wants 6 years, $7.4M</span><span class="m">CONTRACT</span></a>
+<a href="#" class="r" style="grid-template-columns: 1fr auto"><span><b style="font-weight:600">Boeser</b> day to day, lower body</span><span class="m">INJURY</span></a>
+<a href="#" class="r" style="grid-template-columns: 1fr auto; border-bottom: 0"><span><b style="font-weight:600">Willander</b> has 9 points in 8 games in Abbotsford</span><span class="m">SCOUT</span></a>
+</section>
+<section>
+<h2>Last night</h2>
+<div style="font: 500 24px/1.2 'Newsreader', serif">Canucks 4, Flames 3. Pettersson scored twice; Demko stopped 31.</div>
+</section>
+</div>
+<section>
+<h2>Pacific</h2>
+<div class="r" style="grid-template-columns: 1fr 70px 34px"><span>Edmonton</span><span class="m">12-5-2</span><span class="b">26</span></div>
+<div class="r" style="grid-template-columns: 1fr 70px 34px"><span>Vegas</span><span class="m">11-5-2</span><span class="b">24</span></div>
+<div class="r" style="grid-template-columns: 1fr 70px 34px"><span>Los Angeles</span><span class="m">10-6-3</span><span class="b">23</span></div>
+<div class="r" style="grid-template-columns: 1fr 70px 34px"><span>Anaheim</span><span class="m">10-7-1</span><span class="b">21</span></div>
+<div class="r" style="grid-template-columns: 1fr 70px 34px"><span>Seattle</span><span class="m">8-8-3</span><span class="b">19</span></div>
+<div class="r" style="grid-template-columns: 1fr 70px 34px; color: {{accent}}"><span style="font-weight:600">Vancouver</span><span class="m" style="color:{{accent}}">8-9-2</span><span class="b">18</span></div>
+<div class="r" style="grid-template-columns: 1fr 70px 34px"><span>San Jose</span><span class="m">7-9-2</span><span class="b">16</span></div>
+<div class="r" style="grid-template-columns: 1fr 70px 34px"><span>Calgary</span><span class="m">6-11-2</span><span class="b">14</span></div>
+</section>
+<section>
+<h2>Canucks scoring</h2>
+<div class="r" style="grid-template-columns: 1fr 80px 34px"><span>E. Pettersson</span><span class="m">8 G 13 A</span><span class="b">21</span></div>
+<div class="r" style="grid-template-columns: 1fr 80px 34px"><span>Q. Hughes</span><span class="m">3 G 17 A</span><span class="b">20</span></div>
+<div class="r" style="grid-template-columns: 1fr 80px 34px"><span>B. Boeser</span><span class="m">9 G 6 A</span><span class="b">15</span></div>
+<div class="r" style="grid-template-columns: 1fr 80px 34px"><span>C. Garland</span><span class="m">5 G 9 A</span><span class="b">14</span></div>
+<div class="r" style="grid-template-columns: 1fr 80px 34px"><span>J. DeBrusk</span><span class="m">7 G 4 A</span><span class="b">11</span></div>
+<h2 style="margin-top: 28px">League scoring</h2>
+<div class="r" style="grid-template-columns: 1fr 44px 34px"><span>C. McDavid</span><span class="m">EDM</span><span class="b">35</span></div>
+<div class="r" style="grid-template-columns: 1fr 44px 34px"><span>N. MacKinnon</span><span class="m">COL</span><span class="b">32</span></div>
+<div class="r" style="grid-template-columns: 1fr 44px 34px"><span>N. Kucherov</span><span class="m">TBL</span><span class="b">31</span></div>
+<div class="r" style="grid-template-columns: 1fr 44px 34px"><span>M. Celebrini</span><span class="m">SJS</span><span class="b">28</span></div>
+<div class="r" style="grid-template-columns: 1fr 44px 34px; border-bottom: 0"><span>L. Draisaitl</span><span class="m">EDM</span><span class="b">27</span></div>
+</section>
+</div>
+<div style="margin: 0 -48px; padding: 13px 48px; background: #0e1012; display: flex; gap: 34px; font: 13px/1 'IBM Plex Mono', monospace; white-space: nowrap; overflow: hidden">
+<span style="color:#a39f92">FINAL</span><span>TOR 5 <span style="color:#a39f92">MTL 2</span></span><span>COL 3 <span style="color:#a39f92">DAL 2 OT</span></span><span>VGK 4 <span style="color:#a39f92">SEA 1</span></span><span>NYR 2 <span style="color:#a39f92">NJD 1 SO</span></span><span>FLA 6 <span style="color:#a39f92">TBL 3</span></span><span>WPG 3 <span style="color:#a39f92">MIN 0</span></span><span>CAR 4 <span style="color:#a39f92">BOS 3</span></span><span>SJS 5 <span style="color:#a39f92">ANA 4 OT</span></span>
+</div>
+<div class="ts">
+<sc-for list="{{toasts}}" as="t" hint-placeholder-count="3">
+<div class="t" style="{{t.box}}"><a href="{{t.href}}"><div class="tk" style="{{t.kc}}">{{t.kind}}</div><div class="tt">{{t.text}}</div><div class="tg">{{t.go}} →</div></a><button onClick="{{t.close}}" aria-label="Dismiss">×</button></div>
+</sc-for>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#e8b84a","options":["#e8b84a","#7ec4f0","#8fd6a0","#f08a7a"]},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+constructor(props) { super(props); this.state = { gone: {} }; }
+renderVals() {
+const accent = this.props.accent ?? '#e8b84a', st = this.state;
+const all = [
+['offer', 'TRADE OFFER · NEEDS YOU', 'Calgary raised its offer for Garland: a 2027 1st', 'OPEN THE OFFER', 'NightTrade.dc.html', accent],
+['mile', 'MILESTONE', 'Pettersson is 4 points from 550 in the NHL', 'OPEN HIS PAGE', 'NightPlayer.dc.html', '#8fd6a0'],
+['talk', 'PLAYER · NEEDS YOU', 'Ahlberg has asked to talk about his ice time', 'OPEN THE TALK', 'NightTalk.dc.html', '#f08a7a']
+];
+const toasts = all.filter((t) => !st.gone[t[0]]).map((t) => ({ kind: t[1], text: t[2], go: t[3], href: t[4], kc: 'color:' + t[5], box: 'border-left-color:' + t[5], close: () => this.setState({ gone: Object.assign({}, st.gone, { [t[0]]: true }) }) }));
+return { accent, toasts, count: toasts.length, showAll: () => this.setState({ gone: {} }) };
+}
+}
+</script>
+</body>
+</html>

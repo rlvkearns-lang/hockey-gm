@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Night edition team</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#ece7da;text-decoration:none}a:hover{color:#fff}
+h2{margin:0 0 10px;font:600 11px/1 'IBM Plex Sans',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#a39f92}
+.m{font:12px/1 'IBM Plex Mono',monospace;color:#a39f92}
+.bt{font:500 13px/1 'IBM Plex Sans',sans-serif;padding:10px 13px;background:transparent;border:1px solid #55585c;color:#ece7da;border-radius:2px;cursor:pointer;white-space:nowrap}
+.sg{font:500 13px/1 'IBM Plex Sans',sans-serif;padding:10px 14px;background:#15171a;color:#ece7da;border:1px solid #55585c;cursor:pointer}
+.tb{background:none;border:0;padding:0 0 8px;font:700 30px/1 'Newsreader',serif;cursor:pointer}
+select{font:500 13px/1 'IBM Plex Sans',sans-serif;padding:8px 10px;background:#15171a;border:1px solid #55585c;color:#ece7da;border-radius:2px;max-width:100%}
+.ph,.pl{display:grid;grid-template-columns:26px minmax(0,1fr) 30px 30px 50px 92px 28px 28px 28px 30px 48px 56px 42px 150px;gap:12px;align-items:center}
+.ph{padding:0 8px 9px;border-bottom:1px solid #ece7da;font:600 10px/1 'IBM Plex Sans',sans-serif;letter-spacing:.1em;color:#a39f92}
+.pl{padding:10px 8px;border-bottom:1px solid #2c2f33;font:14.5px/1 'IBM Plex Sans',sans-serif}
+.pl:hover{background:#1b1e22}
+.n{font:13px/1 'IBM Plex Mono',monospace;text-align:right;color:#a39f92}
+.gh{margin:22px 0 0;padding:0 8px 8px;font:600 11px/1 'IBM Plex Sans',sans-serif;letter-spacing:.14em;color:#a39f92;border-bottom:1px solid #2c2f33}
+.sh,.sl{display:grid;grid-template-columns:minmax(0,1.1fr) 150px 44px minmax(0,1.5fr) 118px 56px 42px;gap:14px;align-items:center}
+.sh{padding:0 8px 9px;border-bottom:1px solid #ece7da;font:600 10px/1 'IBM Plex Sans',sans-serif;letter-spacing:.1em;color:#a39f92}
+.sl{padding:12px 8px;border-bottom:1px solid #2c2f33;font:14.5px/1.25 'IBM Plex Sans',sans-serif}
+.gr{font:700 20px/1 'Newsreader',serif}
+.kv{display:grid;grid-template-columns:1fr auto;gap:10px;padding:11px 0;border-bottom:1px solid #2c2f33;font:14px/1.25 'IBM Plex Sans',sans-serif}
+.kv b{font:500 12px/1.4 'IBM Plex Mono',monospace}
+.au{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center;padding:13px 0;border-bottom:1px solid #2c2f33;font:14.5px/1.25 'IBM Plex Sans',sans-serif}
+.au span i{display:block;margin-top:5px;font:500 11px/1.3 'IBM Plex Mono',monospace;font-style:normal;color:#a39f92}
+.sw{width:74px;padding:8px 0;font:600 11px/1 'IBM Plex Mono',monospace;border:1px solid #55585c;background:transparent;color:#a39f92;border-radius:2px;cursor:pointer}
+.cd{padding:13px 0;border-bottom:1px solid #2c2f33}
+.cd b{font:600 14.5px/1.2 'IBM Plex Sans',sans-serif}
+.cd p{margin:6px 0 10px;font:13.5px/1.4 'IBM Plex Sans',sans-serif;color:#a39f92}
+</style>
+</helmet>
+<div style="width: 1440px; height: 1340px; box-sizing: border-box; background: #15171a; color: #ece7da; font-family: 'IBM Plex Sans', sans-serif; padding: 26px 48px 40px; display: flex; flex-direction: column; gap: 28px; overflow: hidden">
+<header style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #ece7da; padding-bottom: 14px">
+<div style="display: flex; align-items: baseline; gap: 16px"><span style="font: 700 26px/1 'Newsreader', serif">Canucks</span><span style="font: 500 13px/1 'IBM Plex Mono', monospace; color: #a39f92">8-9-2 · 6TH PACIFIC · NOV 17</span></div>
+<nav style="display: flex; gap: 24px; font: 500 14px/1 'IBM Plex Sans', sans-serif">
+<a href="Night.dc.html" style="color:#a39f92">Home</a><a href="NightCalendar.dc.html" style="color:#a39f92">Calendar</a><a href="#" style="color: {{accent}}">Team</a><a href="NightLines.dc.html" style="color:#a39f92">Lines</a><a href="NightTrade.dc.html" style="color:#a39f92">Trades</a><a href="#" style="color:#a39f92">Prospects</a><a href="#" style="color:#a39f92">Stats</a><a href="NightDraft.dc.html" style="color:#a39f92">Draft</a><a href="NightSocial.dc.html" style="color:#a39f92">Socials</a><a href="NightTalk.dc.html" style="color:#a39f92">Talks</a>
+</nav>
+<div style="display: flex"><button class="sg" style="{{segNhl}}" onClick="{{toNhl}}">Vancouver · NHL</button><button class="sg" style="{{segAhl}}" onClick="{{toAhl}}">Abbotsford · AHL</button></div>
+</header>
+<div style="display: flex; align-items: flex-end; justify-content: space-between">
+<div>
+<div class="m">{{c.line}}</div>
+<div style="margin-top: 14px; display: flex; gap: 30px"><button class="tb" style="{{tabPlayers}}" onClick="{{showPlayers}}">Players</button><button class="tb" style="{{tabStaff}}" onClick="{{showStaff}}">Staff</button></div>
+</div>
+<div class="m" style="text-align: right; line-height: 1.7">{{c.right1}}<br>{{c.right2}}</div>
+</div>
+<div style="flex-grow: 1; min-height: 0">
+<sc-if value="{{isPlayers}}" hint-placeholder-val="{{ true }}">
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 44px">
+<div style="min-width: 0">
+<div class="ph"><span>#</span><span>Player</span><span>Pos</span><span>Age</span><span style="text-align:right">Ovr</span><span>Potential</span><span style="text-align:right">GP</span><span style="text-align:right">G</span><span style="text-align:right">A</span><span style="text-align:right">P</span><span style="text-align:right">TOI</span><span style="text-align:right">Cap</span><span style="text-align:right">Until</span><span>Status</span></div>
+<sc-for list="{{groups}}" as="g" hint-placeholder-count="3">
+<div class="gh" style="{{g.hs}}">{{g.name}}</div>
+<sc-for list="{{g.rows}}" as="p" hint-placeholder-count="8">
+<a class="pl" href="NightPlayer.dc.html"><span class="m">{{p.num}}</span><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600">{{p.name}}</span><span class="m">{{p.pos}}</span><span class="m">{{p.age}}</span><span style="{{p.os}}">{{p.ovr}}</span><span style="{{p.stc}}">{{p.on}}<span style="color:#3a3d41">{{p.off}}</span></span><span class="n">{{p.gp}}</span><span class="n">{{p.g}}</span><span class="n">{{p.a}}</span><span class="n" style="color:#ece7da;font-weight:500">{{p.p}}</span><span class="n">{{p.toi}}</span><span class="n">{{p.cap}}</span><span class="n">{{p.until}}</span><span style="{{p.ss}}">{{p.status}}</span></a>
+</sc-for>
+</sc-for>
+</div>
+<aside style="display: flex; flex-direction: column; gap: 32px; border-left: 1px solid #2c2f33; padding-left: 28px; min-width: 0">
+<section>
+<h2>{{c.boxTitle}}</h2>
+<sc-for list="{{c.facts}}" as="f" hint-placeholder-count="4"><div class="kv"><span>{{f.k}}</span><b style="{{f.s}}">{{f.v}}</b></div></sc-for>
+</section>
+<section>
+<h2>{{c.reportTitle}}</h2>
+<div style="font: 500 19px/1.35 'Newsreader', serif">{{c.report}}</div>
+<div class="m" style="margin-top: 10px">{{c.reportBy}}</div>
+<div style="margin-top: 14px; display: flex; gap: 8px; flex-wrap: wrap"><button class="bt" style="border-color:{{accent}};color:{{accent}}">{{c.move1}}</button><button class="bt">{{c.move2}}</button></div>
+</section>
+<section>
+<h2>{{c.runTitle}}</h2>
+<select aria-label="{{c.runTitle}}"><option>{{c.run1}}</option><option>{{c.run2}}</option><option>{{c.run3}}</option></select>
+<div class="m" style="margin-top: 12px; line-height: 1.6">{{c.runNote}}</div>
+<a class="bt" href="NightTalk.dc.html" style="display: inline-block; margin-top: 14px">{{c.talk}}</a>
+</section>
+<section>
+<h2>Out and coming back</h2>
+<sc-for list="{{c.out}}" as="o" hint-placeholder-count="2"><div class="kv"><span>{{o.k}}</span><b style="{{o.s}}">{{o.v}}</b></div></sc-for>
+</section>
+</aside>
+</div>
+</sc-if>
+<sc-if value="{{isStaff}}" hint-placeholder-val="{{ false }}">
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 44px">
+<div style="min-width: 0">
+<div class="sh"><span>Name</span><span>Job</span><span>Grade</span><span>{{noteHead}}</span><span>Record</span><span style="text-align:right">Pay</span><span style="text-align:right">Until</span></div>
+<sc-for list="{{staff}}" as="g" hint-placeholder-count="4">
+<div class="gh" style="{{g.hs}}">{{g.name}}</div>
+<sc-for list="{{g.rows}}" as="s" hint-placeholder-count="4">
+<div class="sl" style="{{s.box}}"><span style="font-weight:600;{{s.ns}}">{{s.name}}</span><span class="m" style="line-height:1.3">{{s.job}}</span><span class="gr" style="{{s.gs}}">{{s.grade}}</span><span style="color:#a39f92;font-size:13.5px">{{s.note}}</span><span class="m" style="line-height:1.3;{{s.rs}}">{{s.rec}}</span><span class="n">{{s.pay}}</span><span class="n">{{s.until}}</span></div>
+</sc-for>
+</sc-for>
+</div>
+<aside style="display: flex; flex-direction: column; gap: 32px; border-left: 1px solid #2c2f33; padding-left: 28px; min-width: 0">
+<section>
+<h2>Hand off</h2>
+<div class="au"><span>Scouting trips<i>{{scoutNote}}</i></span><button class="sw" style="{{scoutSw}}" onClick="{{flipScout}}">{{scoutLbl}}</button></div>
+<div class="au"><span>Hiring medical staff<i>{{medNote}}</i></span><button class="sw" style="{{medSw}}" onClick="{{flipMed}}">{{medLbl}}</button></div>
+<div class="au"><span>Hiring scouts<i>{{hireNote}}</i></span><button class="sw" style="{{hireSw}}" onClick="{{flipHire}}">{{hireLbl}}</button></div>
+<div class="au" style="border-bottom: 0"><span>Hiring coaches<i>YOU DECIDE</i></span><button class="sw" style="opacity:.5">YOU</button></div>
+</section>
+<section>
+<h2>Staff budget</h2>
+<div style="display: flex; align-items: baseline; gap: 10px"><span style="font: 700 30px/1 'Newsreader', serif">$6.2M</span><span class="m">OF $7.0M · OWNER'S LIMIT</span></div>
+<div style="margin-top: 10px; height: 6px; background: #2c2f33"><div style="width: 89%; height: 6px; background: {{accent}}"></div></div>
+</section>
+<section style="min-height: 0">
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px"><h2 style="margin: 0">Looking for work</h2><select aria-label="Job"><option>All jobs</option><option>Coaches</option><option>Scouts</option><option>Medical</option></select></div>
+<sc-for list="{{hires}}" as="h" hint-placeholder-count="4"><div class="cd"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><b>{{h.name}}</b><span class="gr" style="{{h.gs}}">{{h.grade}}</span></div><div class="m" style="margin-top:6px">{{h.job}} · {{h.ask}}</div><p>{{h.note}}</p><div style="display:flex;gap:8px"><button class="bt" style="{{h.bs}}">Offer the job</button><a class="bt" href="NightTalk.dc.html">Talk first</a></div></div></sc-for>
+</section>
+</aside>
+</div>
+</sc-if>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#e8b84a","options":["#e8b84a","#7ec4f0","#8fd6a0","#f08a7a"]},"$preview":{"width":1440,"height":1340}}'>
+class Component extends DCLogic {
+constructor(props) { super(props); this.state = { club: 'nhl', view: 'players', autoScout: true, autoMed: true, autoHire: false }; }
+renderVals() {
+const accent = this.props.accent ?? '#e8b84a', UP = '#8fd6a0', DN = '#f08a7a', st = this.state, nhl = st.club === 'nhl';
+// num, name, pos, age, overall, move, stars, gp, g, a, toi, cap, until, status, status colour
+const P = (num, name, pos, age, ovr, mv, stars, gp, g, a, toi, cap, until, status = '', sc = '#a39f92') => ({
+num, name, pos, age, ovr: (mv > 0 ? '▲' : mv < 0 ? '▼' : '') + ovr, os: 'font:500 14px/1 \'IBM Plex Mono\',monospace;text-align:right;color:' + (mv > 0 ? UP : mv < 0 ? DN : '#ece7da'),
+stc: 'font-size:13px;letter-spacing:1.5px;color:' + accent, on: '★'.repeat(stars), off: '★'.repeat(5 - stars), gp, g, a: pos === 'G' ? '' : a, p: pos === 'G' ? a : g + a, toi, cap, until, status, ss: 'font:500 11px/1.2 \'IBM Plex Mono\',monospace;color:' + sc
+});
+const head = (name, first) => ({ name, hs: first ? 'margin-top:14px' : '' });
+const NHL = [
+Object.assign(head('FORWARDS · 14', true), { rows: [
+P(40, 'Elias Pettersson', 'C', 28, 90, 1, 4, 19, 9, 12, '19:52', '$11.6M', 2032, 'HOT · 5 G IN 5', UP),
+P(6, 'Brock Boeser', 'RW', 29, 85, -1, 3, 16, 9, 6, '18:10', '$7.3M', 2032, 'HURT · DAY TO DAY', DN),
+P(8, 'Conor Garland', 'RW', 30, 83, 0, 3, 19, 5, 9, '17:31', '$6.0M', 2032, 'ON THE BLOCK', accent),
+P(88, 'Jonathan Lekkerimäki', 'RW', 22, 80, 1, 4, 19, 6, 5, '14:40', '$0.9M', 2027, 'RFA IN JULY'),
+P(23, 'Marco Rossi', 'C', 25, 79, 0, 3, 19, 4, 8, '17:02', '$5.0M', 2028),
+P(74, 'Jake DeBrusk', 'LW', 30, 79, 0, 3, 19, 7, 4, '16:22', '$5.5M', 2031),
+P(94, 'Linus Karlsson', 'C', 27, 79, 0, 3, 19, 4, 5, '13:48', '$2.3M', 2028),
+P(92, 'Liam Öhgren', 'LW', 22, 78, 0, 3, 18, 3, 4, '13:05', '$0.9M', 2027),
+P(21, 'Nils Höglander', 'LW', 26, 78, 0, 3, 17, 2, 3, '12:30', '$3.0M', 2028, 'ON THE BLOCK', accent),
+P(77, 'Filip Chytil', 'C', 27, 77, -2, 3, 9, 1, 2, '14:12', '$4.4M', 2027, 'COLD · BACK FROM INJURY', '#7ec4f0'),
+P(47, 'Paul Cotter', 'LW', 27, 76, 0, 2, 19, 3, 2, '11:40', '$2.8M', 2029),
+P(7, 'Brendan Gallagher', 'RW', 34, 75, 0, 2, 15, 2, 3, '10:55', '$1.2M', 2027, 'UFA IN JULY'),
+P(18, 'Drew O\'Connor', 'LW', 28, 74, 0, 2, 19, 2, 2, '11:18', '$2.5M', 2028),
+P(63, 'Niklas Ahlberg', 'C', 20, 73, 1, 4, 6, 1, 1, '9:14', '$0.9M', 2029, 'WANTS TO TALK', DN)
+] }),
+Object.assign(head('DEFENCE · 7'), { rows: [
+P(17, 'Filip Hronek', 'RD', 29, 90, 0, 4, 19, 3, 14, '24:48', '$7.3M', 2032),
+P(4, 'Jamie Oleksiak', 'LD', 33, 79, 0, 2, 19, 1, 3, '19:02', '$3.8M', 2028),
+P(9, 'Zeev Buium', 'LD', 20, 77, 2, 5, 19, 2, 8, '20:15', '$1.0M', 2028, 'RISING', UP),
+P(55, 'Guillaume Brisebois', 'LD', 29, 75, 0, 2, 12, 0, 1, '14:20', '$0.8M', 2027),
+P(25, 'Elias Pettersson', 'LD', 22, 74, 0, 3, 17, 0, 2, '15:44', '$0.8M', 2027),
+P(2, 'Luke Schenn', 'RD', 37, 74, -1, 1, 14, 0, 1, '13:02', '$2.0M', 2027, 'UFA IN JULY'),
+P(27, 'Derek Forbort', 'LD', 34, 74, 0, 1, 8, 0, 0, '12:10', '$2.0M', 2027, 'ON THE BLOCK', accent)
+] }),
+Object.assign(head('GOALIES · 2'), { rows: [
+P(35, 'Thatcher Demko', 'G', 30, 83, 0, 3, 12, '6W', '.911', '', '$8.5M', 2029),
+P(32, 'Kevin Lankinen', 'G', 31, 81, 0, 2, 8, '2W', '.898', '', '$4.5M', 2030, 'UTAH ASKED', accent)
+] })
+];
+const AHL = [
+Object.assign(head('FORWARDS · 8', true), { rows: [
+P(62, 'Jacob Quillan', 'C', 24, 76, 0, 3, 14, 5, 8, '18:40', '$0.8M', 2027, 'NEEDS WAIVERS'),
+P(29, 'Cole Reinhardt', 'LW', 26, 76, 0, 2, 14, 6, 4, '17:12', '$1.0M', 2028, 'NEEDS WAIVERS'),
+P(13, 'Arshdeep Bains', 'LW', 25, 74, 0, 2, 14, 4, 7, '17:55', '$0.8M', 2027, 'NEEDS WAIVERS'),
+P(34, 'Owen Pritchard', 'RW', 20, 72, 2, 4, 14, 7, 5, '16:30', '$0.9M', 2029, 'RISING', UP),
+P(21, 'Chase Wouters', 'C', 26, 72, 0, 1, 14, 2, 5, '15:10', '$0.8M', 2027, 'CAPTAIN'),
+P(39, 'Ty Mueller', 'C', 23, 71, 0, 2, 13, 3, 3, '14:02', '$0.8M', 2027),
+P(45, 'Davis Kerrigan', 'LW', 21, 70, -1, 3, 11, 1, 2, '11:20', '$0.9M', 2028, 'STALLED · WANTS MORE ICE', DN),
+P(52, 'Anders Holm', 'RW', 22, 69, 0, 2, 12, 2, 2, '12:44', '$0.8M', 2028)
+] }),
+Object.assign(head('DEFENCE · 4'), { rows: [
+P(5, 'Tom Willander', 'RD', 21, 76, 2, 4, 8, 2, 7, '23:10', '$0.9M', 2028, 'READY', UP),
+P(59, 'Kirill Kudryavtsev', 'LD', 22, 76, 1, 3, 14, 1, 6, '21:05', '$0.8M', 2027),
+P(51, 'Cameron Crotty', 'RD', 27, 69, 0, 1, 14, 0, 2, '17:30', '$0.8M', 2027, 'NEEDS WAIVERS'),
+P(44, 'Ben Aldous', 'LD', 20, 68, 1, 3, 10, 0, 1, '14:48', '$0.9M', 2029)
+] }),
+Object.assign(head('GOALIES · 2'), { rows: [
+P(31, 'Leevi Meriläinen', 'G', 24, 73, 0, 3, 9, '6W', '.914', '', '$0.8M', 2027, 'NEEDS WAIVERS'),
+P(1, 'Ilya Morozov', 'G', 22, 70, 1, 4, 5, '3W', '.921', '', '$0.9M', 2028, 'RISING', UP)
+] })
+];
+const fact = (k, v, s = '') => ({ k, v, s });
+const c = nhl ? {
+line: 'VANCOUVER CANUCKS · NHL', right1: '23 OF 23 ON THE ROSTER', right2: 'CAP $93.4M OF $95.5M',
+boxTitle: 'Roster and cap', facts: [fact('On the roster', '23 OF 23'), fact('Cap space', '$2.1M', 'color:' + UP), fact('Contracts', '47 OF 50'), fact('Salary kept on the books', '1 OF 3')],
+reportTitle: 'From the farm', report: 'Willander is ready. Nine points in eight games, and he is playing 23 minutes a night.', reportBy: 'PRIYA NAIR · ASSISTANT GM · TODAY',
+move1: 'Call up Willander', move2: 'Who goes down?',
+runTitle: 'Who sets the lines', run1: 'You set them', run2: 'Coach decides', run3: 'Full manual', runNote: 'DALE RENNER · HEAD COACH · HE WENT ALONG WITH 3 OF YOUR LAST 4 CHANGES', talk: 'Talk to the coach',
+out: [fact('Boeser · lower body', 'RE-CHECKED FRI', 'color:' + DN), fact('Kartye · on waivers', 'CLEARS WED')]
+} : {
+line: 'ABBOTSFORD CANUCKS · AHL · 9-4-1 · 2ND PACIFIC', right1: '14 SHOWN OF 26', right2: 'NEXT: AT CALGARY WRANGLERS · WED',
+boxTitle: 'Abbotsford', facts: [fact('Record', '9-4-1'), fact('On the roster', '26'), fact('Need waivers to come up or go down', '5'), fact('On NHL contracts', '18')],
+reportTitle: 'Coach\'s report', report: 'Pritchard has taken a step. Kerrigan has stalled on the fourth line and is asking for more.', reportBy: 'MANNY OKORO · HEAD COACH, ABBOTSFORD · NOV 15',
+move1: 'Call up a player', move2: 'Send a player down',
+runTitle: 'Who runs the farm team', run1: 'Priya Nair runs it', run2: 'You run it', run3: 'Coach decides the lines, you make the moves', runNote: 'SHE BRINGS YOU CALL-UPS AND INJURY REPLACEMENTS ONLY', talk: 'Ask the coach for something',
+out: [fact('Aldous · upper body', 'BACK NOV 24', 'color:' + DN), fact('Holm · healthy scratch', '3 STRAIGHT')]
+};
+// name, job, grade, note, record, pay, until
+const S = (name, job, grade, note, rec, pay, until, good) => ({ name, job, grade, note, rec, pay, until,
+gs: 'color:' + (grade[0] === 'A' ? '#ece7da' : grade[0] === 'B' ? '#9fb4c4' : grade === '' ? 'transparent' : '#8a8f95'), rs: good === true ? 'color:' + UP : good === false ? 'color:' + DN : '',
+ns: name === 'Vacant' ? 'color:' + accent : '', box: name === 'Vacant' ? 'background:#25220f' : '' });
+const trip = (t) => st.autoScout ? t : t + ' · YOUR CALL';
+const STAFF_NHL = [
+Object.assign(head('COACHES', true), { rows: [
+S('Dale Renner', 'HEAD COACH', 'B+', 'Defence first. Good with veterans, slow to trust rookies.', '8-9-2 · YEAR 2', '$3.0M', 2028),
+S('Sam Whitlock', 'ASSISTANT · POWER PLAY', 'B', 'Runs a 1-3-1. Players like him.', 'PP 23.1% · 11TH', '$0.6M', 2027, true),
+S('Joe Marchetti', 'ASSISTANT · DEFENCE AND PK', 'B−', 'Old school. Hard on young defencemen.', 'PK 77.4% · 24TH', '$0.5M', 2027, false),
+S('Anna Lindqvist', 'GOALIE COACH', 'A−', 'Rebuilt Demko\'s stance after the injury.', 'TEAM SV% .908', '$0.4M', 2029, true),
+S('Vacant', 'SKILLS AND DEVELOPMENT', '', 'Nobody is working with the young players on their weak spots.', 'SINCE OCT 30', '', '')
+] }),
+Object.assign(head('SCOUTS'), { rows: [
+S('Jari Koskinen', 'HEAD SCOUT · EUROPE', 'A', trip('Finland and Sweden until Nov 30'), 'GEMS 5 OF 7 HIT', '$0.4M', 2029, true),
+S('Lars Ekdahl', 'EUROPE', 'B+', trip('Sweden: J20 and SHL'), 'GEMS 3 OF 5 HIT', '$0.2M', 2028, true),
+S('Dale Hrycuik', 'WESTERN CANADA', 'B', trip('WHL: Saskatoon, Kelowna'), 'GEMS 2 OF 6 HIT', '$0.2M', 2027),
+S('Meg Sullivan', 'UNITED STATES', 'B+', trip('NCAA: Boston, then the NTDP'), 'GEMS 3 OF 4 HIT', '$0.2M', 2028, true),
+S('Luc Garnier', 'QUEBEC AND MARITIMES', 'C+', trip('QMJHL: Halifax, Rimouski'), 'GEMS 1 OF 5 HIT · SURE TOO EASILY', '$0.1M', 2027, false),
+S('Vacant', 'PRO SCOUT · OTHER NHL CLUBS', '', 'Rival needs and trade values are guesses without one.', 'SINCE JULY', '', '')
+] }),
+Object.assign(head('MEDICAL AND TRAINING'), { rows: [
+S('Dr. Helen Okafor', 'TEAM DOCTOR', 'A−', 'Careful. Her return dates hold.', '2 SETBACKS IN 3 YEARS', '$0.5M', 2030, true),
+S('Marc Pelletier', 'HEAD ATHLETIC THERAPIST', 'B', 'Soft-tissue injuries. Hired by Priya Nair.', 'MAN-GAMES LOST · 14TH', '$0.2M', 2028),
+S('Tyrone Banks', 'STRENGTH AND CONDITIONING', 'B+', 'Third periods have been better this year.', 'STAMINA UP FOR 9 PLAYERS', '$0.2M', 2028, true)
+] }),
+Object.assign(head('FRONT OFFICE'), { rows: [
+S('Priya Nair', 'ASSISTANT GM', 'A−', 'Runs Abbotsford, waivers, and contracts under $1.5M.', 'YOU STEPPED IN ON 2 OF 31', '$0.6M', 2029, true),
+S('Colin Reyes', 'CAP AND CONTRACTS', 'B+', 'Knows every clause in the agreement.', '', '$0.3M', 2028)
+] })
+];
+const STAFF_AHL = [
+Object.assign(head('COACHES', true), { rows: [
+S('Manny Okoro', 'HEAD COACH', 'B+', 'Teaches. Plays the kids in every situation.', '9-4-1 · YEAR 1', '$0.4M', 2028, true),
+S('Pete Lasko', 'ASSISTANT', 'C+', 'Veteran minor-league assistant.', 'PK 80.1%', '$0.1M', 2027),
+S('Vacant', 'GOALIE COACH', '', 'Anna Lindqvist visits once a month.', 'SINCE JUNE', '', '')
+] }),
+Object.assign(head('MEDICAL AND TRAINING'), { rows: [
+S('Sarah Whitcombe', 'ATHLETIC THERAPIST', 'B−', 'Hired by Priya Nair in August.', 'MAN-GAMES LOST · 9TH', '$0.1M', 2027),
+S('Dev Malhotra', 'STRENGTH AND CONDITIONING', 'B', 'Works to the plan Tyrone Banks sets.', '', '$0.1M', 2027)
+] })
+];
+const H = (name, job, grade, ask, note) => ({ name, job, grade, ask, note, bs: 'border-color:' + accent + ';color:' + accent, gs: 'color:' + (grade[0] === 'A' ? '#ece7da' : grade[0] === 'B' ? '#9fb4c4' : '#8a8f95') });
+const sw = (on) => on ? 'border-color:' + accent + ';color:' + accent : '';
+const tab = (on) => 'color:' + (on ? '#ece7da' : '#6f7276') + ';box-shadow:inset 0 -3px 0 ' + (on ? accent : 'transparent');
+const seg = (on) => on ? 'background:#ece7da;color:#15171a;border-color:#ece7da;font-weight:600' : '';
+return {
+accent, c, groups: nhl ? NHL : AHL, staff: nhl ? STAFF_NHL : STAFF_AHL,
+isPlayers: st.view === 'players', isStaff: st.view === 'staff',
+tabPlayers: tab(st.view === 'players'), tabStaff: tab(st.view === 'staff'),
+showPlayers: () => this.setState({ view: 'players' }), showStaff: () => this.setState({ view: 'staff' }),
+segNhl: seg(nhl), segAhl: seg(!nhl), toNhl: () => this.setState({ club: 'nhl' }), toAhl: () => this.setState({ club: 'ahl' }),
+noteHead: 'What we know',
+scoutSw: sw(st.autoScout), scoutLbl: st.autoScout ? 'AUTO' : 'YOU', scoutNote: st.autoScout ? 'JARI KOSKINEN SENDS THE SCOUTS' : 'YOU SEND EACH SCOUT', flipScout: () => this.setState({ autoScout: !st.autoScout }),
+medSw: sw(st.autoMed), medLbl: st.autoMed ? 'AUTO' : 'YOU', medNote: st.autoMed ? 'PRIYA NAIR HIRES · YOU GET A NOTE' : 'YOU PICK FROM THE LIST', flipMed: () => this.setState({ autoMed: !st.autoMed }),
+hireSw: sw(st.autoHire), hireLbl: st.autoHire ? 'AUTO' : 'YOU', hireNote: st.autoHire ? 'JARI KOSKINEN HIRES · YOU GET A NOTE' : 'YOU PICK FROM THE LIST', flipHire: () => this.setState({ autoHire: !st.autoHire }),
+hires: [
+H('Ruth Castellanos', 'PRO SCOUT', 'A−', 'ASKS $0.3M · 3 YEARS', 'Twelve years with Tampa. Knows every front office in the East.'),
+H('Bo Hendricks', 'SKILLS AND DEVELOPMENT', 'B+', 'ASKS $0.3M · 2 YEARS', 'Former winger. Good with shooters; has two other offers.'),
+H('Viktor Sandahl', 'SKILLS AND DEVELOPMENT', 'B', 'ASKS $0.2M · 1 YEAR', 'Skating coach from the Swedish junior system.'),
+H('Gary Pruitt', 'PRO SCOUT', 'C+', 'ASKS $0.1M · 1 YEAR', 'Cheap and sure of himself. Was let go by Ottawa.')
+]
+};
+}
+}
+</script>
+</body>
+</html>

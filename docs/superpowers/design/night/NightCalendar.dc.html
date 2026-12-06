@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Night edition calendar</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#ece7da;text-decoration:none}a:hover{color:#fff}
+h2{margin:0 0 10px;font:600 11px/1 'IBM Plex Sans',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#a39f92}
+.c{display:flex;flex-direction:column;gap:6px;padding:9px 11px;border-right:1px solid #2c2f33;border-bottom:1px solid #2c2f33;min-width:0}
+.c .n{font:500 12px/1 'IBM Plex Mono',monospace}
+.c b{font:600 14.5px/1 'IBM Plex Sans',sans-serif}
+.c .s{font:500 12px/1 'IBM Plex Mono',monospace}
+.c .e{font:400 12px/1.25 'IBM Plex Sans',sans-serif;color:#a39f92;display:flex;gap:6px;align-items:baseline}
+.c .e i{flex:none;width:7px;height:7px;border-radius:50%;transform:translateY(-1px)}
+.lg{display:flex;gap:18px;align-items:center;font:500 11px/1 'IBM Plex Mono',monospace;color:#a39f92}
+.lg i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+.k b{font-weight:600}
+.cd{float:right;font:500 11px/1.7 'IBM Plex Mono',monospace;font-style:normal;color:#a39f92}
+.k{display:grid;grid-template-columns:64px 1fr;gap:10px;padding:9px 0;border-bottom:1px solid #2c2f33;font:14px/1.25 'IBM Plex Sans',sans-serif}
+.k span:first-child{font:500 12px/1.5 'IBM Plex Mono',monospace;color:#a39f92}
+</style>
+</helmet>
+<div style="width: 1440px; height: 900px; box-sizing: border-box; background: #15171a; color: #ece7da; font-family: 'IBM Plex Sans', sans-serif; padding: 26px 48px 30px; display: flex; flex-direction: column; gap: 20px; overflow: hidden">
+<header style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #ece7da; padding-bottom: 14px">
+<div style="display: flex; align-items: baseline; gap: 16px"><span style="font: 700 26px/1 'Newsreader', serif">Canucks</span><span style="font: 500 13px/1 'IBM Plex Mono', monospace; color: #a39f92">8-9-2 · 6TH PACIFIC · NOV 17</span></div>
+<nav style="display: flex; gap: 26px; font: 500 14px/1 'IBM Plex Sans', sans-serif">
+<a href="Night.dc.html" style="color:#a39f92">Home</a><a href="#" style="color: {{accent}}">Calendar</a><a href="NightTeam.dc.html" style="color:#a39f92">Team</a><a href="NightLines.dc.html" style="color:#a39f92">Lines</a><a href="NightTrade.dc.html" style="color:#a39f92">Trades</a><a href="#" style="color:#a39f92">Prospects</a><a href="#" style="color:#a39f92">Standings</a><a href="#" style="color:#a39f92">Stats</a><a href="NightDraft.dc.html" style="color:#a39f92">Draft</a>
+</nav>
+<div style="display: flex; gap: 8px">
+<button style="font: 500 13px/1 'IBM Plex Sans', sans-serif; padding: 10px 14px; background: transparent; border: 1px solid #55585c; color: #ece7da; border-radius: 2px">Sim week</button>
+<button style="font: 600 13px/1 'IBM Plex Sans', sans-serif; padding: 10px 18px; background: {{accent}}; border: 1px solid {{accent}}; color: #15171a; border-radius: 2px">Play</button>
+</div>
+</header>
+<div style="display: grid; grid-template-columns: 1fr 290px; gap: 40px; flex-grow: 1; min-height: 0">
+<div style="display: flex; flex-direction: column; gap: 14px; min-width: 0">
+<div style="display: flex; align-items: baseline; justify-content: space-between">
+<div style="font: 700 44px/1 'Newsreader', serif; letter-spacing: -.01em">November <span style="color:#a39f92;font-weight:400">2026</span></div>
+<div style="display: flex; gap: 22px; font: 500 14px/1 'IBM Plex Sans', sans-serif"><a href="#" style="color:#a39f92">October</a><a href="#" style="color:#a39f92">December</a><a href="#" style="color:#a39f92">Whole season</a></div>
+</div>
+<div class="lg"><span><i style="background:{{accent}}"></i>NEEDS YOU</span><span><i style="background:#7ec4f0"></i>LEAGUE DATE</span><span><i style="background:#f08a7a"></i>INJURY</span><span><i style="background:#8fd6a0"></i>ROSTER</span><span><i style="background:#a39f92"></i>NEWS</span><span style="margin-left:auto;color:#ece7da;font-weight:600">HOME GAME</span><span>at ROAD GAME</span></div>
+<div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); font: 600 11px/1 'IBM Plex Sans', sans-serif; letter-spacing: .14em; color: #a39f92"><span>SUN</span><span>MON</span><span>TUE</span><span>WED</span><span>THU</span><span>FRI</span><span>SAT</span></div>
+<div style="display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-auto-rows: 1fr; border-top: 1px solid #2c2f33; border-left: 1px solid #2c2f33; flex-grow: 1; min-height: 0">
+<sc-for list="{{days}}" as="d" hint-placeholder-count="35">
+<div class="c" style="{{d.box}}"><span class="n" style="{{d.num}}">{{d.n}}</span><b style="{{d.opp}}">{{d.g}}</b><span class="s" style="{{d.res}}">{{d.r}}</span><span class="e" style="{{d.ev}}"><i style="{{d.dot}}"></i><span>{{d.e}}</span></span></div>
+</sc-for>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 24px">
+<section>
+<h2>Tue Nov 17</h2>
+<div style="font: 700 30px/1.05 'Newsreader', serif">Edmonton at Vancouver</div>
+<div style="margin-top: 8px; font: 13px/1 'IBM Plex Mono', monospace; color: #a39f92">7:00 · ROGERS ARENA</div>
+<a href="NightTrade.dc.html" class="k" style="margin-top: 12px; border: 1px solid {{accent}}; padding: 10px 11px; background: #25220f"><span style="color:{{accent}}">TRADE</span><span><b>Garland offer from Calgary</b>, 2 days left</span></a>
+<div class="k" style="border-bottom: 0"><span style="color:#f08a7a">INJURY</span><span>Boeser out tonight</span></div>
+</section>
+<section>
+<h2>November</h2>
+<div style="display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; font: 700 34px/1 'Newsreader', serif"><span>4-3-1<i style="display:block;margin-top:6px;font:600 10px/1 'IBM Plex Sans',sans-serif;letter-spacing:.12em;color:#a39f92;font-style:normal">SO FAR</i></span><span>7<i style="display:block;margin-top:6px;font:600 10px/1 'IBM Plex Sans',sans-serif;letter-spacing:.12em;color:#a39f92;font-style:normal">LEFT</i></span><span>4<i style="display:block;margin-top:6px;font:600 10px/1 'IBM Plex Sans',sans-serif;letter-spacing:.12em;color:#a39f92;font-style:normal">ON THE ROAD</i></span></div>
+</section>
+<section>
+<h2>Season dates</h2>
+<div class="k"><span>DEC 19</span><span>Holiday roster freeze <i class="cd">32 DAYS</i></span></div>
+<div class="k"><span>JAN 1</span><span>Extensions open for 2028 free agents</span></div>
+<div class="k" style="border: 1px solid #7ec4f0; padding: 10px 11px; margin: 6px 0"><span style="color:#7ec4f0">MAR 5</span><span><b>Trade deadline</b> <i class="cd" style="color:#7ec4f0">108 DAYS</i></span></div>
+<div class="k"><span>APR 15</span><span>Regular season ends</span></div>
+<div class="k"><span>JUN 25</span><span><b>Draft, round 1</b></span></div>
+<div class="k" style="border-bottom: 0"><span>JUL 1</span><span><b>Free agency</b></span></div>
+</section>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#e8b84a","options":["#e8b84a","#7ec4f0","#8fd6a0","#f08a7a"]},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+renderVals() {
+const accent = this.props.accent ?? '#e8b84a';
+const G = {
+1: ['at Minnesota', 'L 2-3 OT'], 3: ['Nashville', 'W 4-1'], 5: ['Chicago', 'W 3-2'], 6: ['at Utah', 'L 1-4'],
+8: ['Colorado', 'L 1-4'], 10: ['St. Louis', 'W 5-2'], 12: ['at Calgary', 'W 3-1'], 14: ['at Edmonton', 'L 2-5'],
+16: ['Calgary', 'W 4-3'], 17: ['Edmonton', '7:00'], 19: ['at Seattle', '7:00'], 21: ['at San Jose', '7:30'],
+22: ['at Anaheim', '5:00'], 25: ['Colorado', '7:00'], 27: ['Winnipeg', '7:00'], 29: ['at Los Angeles', '6:00'],
+32: ['Dallas', '7:00'], 34: ['at Vegas', '7:00']
+};
+// kind: act (needs you), key (league date), inj, ros (roster), news
+const E = {
+4: ['Lekkerimäki called up', 'ros'], 9: ['Chytil back from injury', 'inj'], 13: ['Boeser hurt', 'inj'], 16: ['Kartye on waivers', 'ros'],
+17: ['Garland offer, 2 days left', 'act'], 18: ['Kartye clears waivers', 'ros'], 19: ['Garland offer expires', 'act'], 20: ['Boeser re-checked', 'inj'],
+23: ['Scouting report: WHL', 'news'], 26: ['U.S. Thanksgiving standings', 'key'], 30: ['Monthly owner review', 'act'], 33: ['Hronek deadline to reply', 'act']
+};
+const KC = { act: accent, key: '#7ec4f0', inj: '#f08a7a', ros: '#8fd6a0', news: '#a39f92' };
+const days = [];
+for (let i = 1; i <= 35; i++) {
+const dec = i > 30, past = i < 17, today = i === 17, g = G[i];
+const win = g && g[1][0] === 'W', ev = E[i], kind = ev ? ev[1] : '', home = g && g[0].indexOf('at ') !== 0;
+const mark = !past && kind === 'act' ? 'box-shadow:inset 0 0 0 2px ' + accent + ';background:#25220f' : !past && kind === 'key' ? 'box-shadow:inset 0 0 0 2px #7ec4f0' : '';
+days.push({
+n: dec ? 'DEC ' + (i - 30) : (today ? '17 · TODAY' : String(i)),
+g: g ? g[0] : '', r: g ? g[1] : '', e: ev ? ev[0] : '',
+ev: ev ? (past ? '' : kind === 'act' ? 'color:' + accent + ';font-weight:600' : kind === 'key' ? 'color:#7ec4f0;font-weight:600' : 'color:#ece7da') : 'display:none',
+dot: 'background:' + (KC[kind] || 'transparent') + (past ? ';opacity:.55' : ''),
+box: today ? 'background:#1f2226;box-shadow:inset 0 3px 0 ' + accent + ',inset 0 0 0 2px ' + accent : (dec ? 'opacity:.6;' + mark : mark),
+num: 'color:' + (today ? accent : '#a39f92'),
+opp: 'color:' + (past ? '#a39f92' : '#ece7da') + ';font-weight:' + (home ? 700 : 400),
+res: 'color:' + (past ? (win ? '#ece7da' : '#6f7276') : '#a39f92')
+});
+}
+return { accent, days };
+}
+}
+</script>
+</body>
+</html>

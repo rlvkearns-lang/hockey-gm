@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Night edition trades</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#ece7da;text-decoration:none}a:hover{color:#fff}
+h2{margin:0 0 12px;font:600 11px/1 'IBM Plex Sans',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#a39f92}
+.m{font:12px/1 'IBM Plex Mono',monospace;color:#a39f92}
+.bt{font:500 13px/1 'IBM Plex Sans',sans-serif;padding:10px 13px;background:transparent;border:1px solid #55585c;color:#ece7da;border-radius:2px;cursor:pointer;white-space:nowrap}
+.bt.go{background:#e8b84a;border-color:#e8b84a;color:#15171a;font-weight:600}
+select{font:500 13px/1 'IBM Plex Sans',sans-serif;padding:7px 9px;background:#15171a;border:1px solid #55585c;color:#ece7da;border-radius:2px}
+.of{display:block;width:100%;box-sizing:border-box;text-align:left;padding:14px 14px 13px;margin-bottom:10px;background:none;border:1px solid #2c2f33;border-left-width:4px;color:#ece7da;cursor:pointer;font:14.5px/1.3 'IBM Plex Sans',sans-serif}
+.of b{display:block;font:600 15px/1.2 'IBM Plex Sans',sans-serif}
+.of span{display:block;margin-top:5px;color:#a39f92}
+.of i{display:block;margin-top:9px;font:500 11px/1 'IBM Plex Mono',monospace;font-style:normal}
+.rw{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:baseline;padding:11px 0;border-bottom:1px solid #2c2f33;font:14.5px/1.2 'IBM Plex Sans',sans-serif}
+.rw span.m{grid-column:1/3}
+.rw b{font:500 12px/1 'IBM Plex Mono',monospace;color:#a39f92}
+.col{border:1px solid #2c2f33;padding:18px 18px 16px;min-width:0;display:flex;flex-direction:column}
+.as{display:grid;grid-template-columns:1fr 44px;gap:5px 10px;align-items:baseline;padding:13px 0;border-bottom:1px solid #2c2f33}
+.as b{font:600 15.5px/1.2 'IBM Plex Sans',sans-serif}
+.as em{font:500 20px/1 'Newsreader',serif;font-style:normal;text-align:right}
+.as .m{grid-column:1/3;line-height:1.5}
+.vb{height:6px;background:#2c2f33}
+.vb u{display:block;height:6px}
+.nt{margin-top:10px;padding:11px 12px;border:1px solid #f08a7a;font:13.5px/1.35 'IBM Plex Sans',sans-serif}
+.pp{display:grid;grid-template-columns:38px 1fr;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid #2c2f33}
+.av{width:38px;height:38px;border-radius:50%;background:#2c2f33;font:600 12px/38px 'IBM Plex Sans',sans-serif;text-align:center}
+.pp b{display:block;font:600 14.5px/1.2 'IBM Plex Sans',sans-serif}
+.pp span{display:block;margin-top:4px;font:500 11px/1 'IBM Plex Mono',monospace;color:#a39f92}
+.fd{display:grid;grid-template-columns:1fr auto;gap:4px 10px;padding:11px 0;border-bottom:1px solid #2c2f33;font:14px/1.3 'IBM Plex Sans',sans-serif}
+.fd i{font:500 11px/1.6 'IBM Plex Mono',monospace;font-style:normal}
+</style>
+</helmet>
+<div style="width: 1440px; height: 1300px; box-sizing: border-box; background: #15171a; color: #ece7da; font-family: 'IBM Plex Sans', sans-serif; padding: 26px 48px 40px; display: flex; flex-direction: column; gap: 30px; overflow: hidden">
+<header style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #ece7da; padding-bottom: 14px">
+<div style="display: flex; align-items: baseline; gap: 16px"><span style="font: 700 26px/1 'Newsreader', serif">Canucks</span><span style="font: 500 13px/1 'IBM Plex Mono', monospace; color: #a39f92">8-9-2 · 6TH PACIFIC · NOV 17</span></div>
+<nav style="display: flex; gap: 24px; font: 500 14px/1 'IBM Plex Sans', sans-serif">
+<a href="Night.dc.html" style="color:#a39f92">Home</a><a href="NightCalendar.dc.html" style="color:#a39f92">Calendar</a><a href="NightTeam.dc.html" style="color:#a39f92">Team</a><a href="NightLines.dc.html" style="color:#a39f92">Lines</a><a href="#" style="color: {{accent}}">Trades</a><a href="#" style="color:#a39f92">Prospects</a><a href="#" style="color:#a39f92">Stats</a><a href="NightDraft.dc.html" style="color:#a39f92">Draft</a><a href="NightSocial.dc.html" style="color:#a39f92">Socials</a><a href="NightTalk.dc.html" style="color:#a39f92">Talks</a>
+</nav>
+<div class="m" style="color:#7ec4f0">DEADLINE MAR 5 · 108 DAYS</div>
+</header>
+<div style="display: grid; grid-template-columns: 290px minmax(0, 1fr) 300px; gap: 44px; flex-grow: 1; min-height: 0">
+<div style="display: flex; flex-direction: column; gap: 34px; min-width: 0">
+<section>
+<h2>Offers to you · {{offerCount}}</h2>
+<sc-for list="{{offers}}" as="o" hint-placeholder-count="3"><button class="of" style="{{o.box}}" onClick="{{o.pick}}"><b>{{o.club}}</b><span>{{o.line}}</span><i style="{{o.ts}}">{{o.tag}}</i></button></sc-for>
+</section>
+<section>
+<div style="display: flex; justify-content: space-between; align-items: baseline"><h2>Your trade block</h2><a href="#" class="m" style="color:{{accent}}">+ ADD</a></div>
+<div class="rw"><span>C. Garland · RW · 83</span><b>5 CLUBS ASKED</b><span class="m">ASKING: A 1ST</span></div>
+<div class="rw"><span>N. Höglander · LW · 78</span><b>2 CLUBS ASKED</b><span class="m">ASKING: A 2ND</span></div>
+<div class="rw" style="border-bottom: 0"><span>D. Forbort · LD · 74</span><b>NO CALLS</b><span class="m">ASKING: ANYTHING</span></div>
+</section>
+<section>
+<div style="display: flex; justify-content: space-between; align-items: baseline"><h2>On other blocks</h2><select aria-label="Position"><option>All</option><option>F</option><option>D</option><option>G</option></select></div>
+<div class="rw"><span>R. Andersson · RD · 86</span><b>CGY</b><span class="m">WANTS A 1ST AND MORE</span></div>
+<div class="rw"><span>N. Schmaltz · C · 85</span><b>UTA</b><span class="m">WANTS A YOUNG D</span></div>
+<div class="rw"><span>J. Marchessault · RW · 84</span><b>NSH</b><span class="m">WILL KEEP 25%</span></div>
+<div class="rw" style="border-bottom: 0"><span>E. Karlsson · RD · 85</span><b>PIT</b><span class="m">WILL KEEP 50% · NO-MOVE</span></div>
+</section>
+</div>
+<div style="display: flex; flex-direction: column; gap: 26px; min-width: 0">
+<div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 20px">
+<div><div class="m" style="{{d.fromStyle}}">{{d.from}}</div><div style="margin-top: 10px; font: 700 44px/1 'Newsreader', serif; letter-spacing: -.01em">{{d.title}}</div></div>
+<div style="display: flex; gap: 8px; flex: none"><button class="bt" onClick="{{toggleThree}}">{{threeBtn}}</button><button class="bt">Clear</button></div>
+</div>
+<div style="display: grid; grid-template-columns: {{cols}}; gap: 14px">
+<div class="col">
+<div style="display: flex; justify-content: space-between; align-items: baseline"><h2 style="margin: 0; color: {{accent}}">Vancouver gives</h2><span class="m">VALUE {{d.give}}</span></div>
+<sc-for list="{{d.ours}}" as="a" hint-placeholder-count="1">
+<div class="as"><b>{{a.name}}</b><em>{{a.val}}</em><span class="m">{{a.sub}}</span></div>
+</sc-for>
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 0; border-bottom: 1px solid #2c2f33"><label class="m" for="keep">WE KEEP</label><select id="keep" value="{{keep}}" onChange="{{setKeep}}"><option value="0">None of his salary</option><option value="25">25% of his salary</option><option value="50">50% of his salary</option></select></div>
+<sc-if value="{{d.clause}}" hint-placeholder-val="{{ true }}">
+<div class="nt" style="{{waiveBox}}"><div style="font-weight: 600">{{waiveHead}}</div><div style="margin-top: 4px; color: #a39f92">{{waiveText}}</div><div style="margin-top: 10px; display: flex; gap: 8px"><button class="bt" style="{{waiveBtnStyle}}" onClick="{{askWaive}}">Ask him to waive for this deal</button><a class="bt" href="NightTalk.dc.html">Talk to him</a></div></div>
+</sc-if>
+<a href="#" class="m" style="margin-top: 14px; color: {{accent}}">+ ADD A PLAYER, PROSPECT OR PICK</a>
+<div class="m" style="margin-top: auto; padding-top: 18px; line-height: 1.6">CAP SPACE $2.1M → <span style="color:#8fd6a0">{{capAfter}}</span><br>SALARY KEPT ON THE BOOKS · {{slots}} OF 3</div>
+</div>
+<div class="col">
+<div style="display: flex; justify-content: space-between; align-items: baseline"><h2 style="margin: 0">{{d.club}} gives</h2><span class="m">VALUE {{d.get}}</span></div>
+<sc-for list="{{d.theirs}}" as="a" hint-placeholder-count="2"><div class="as"><b>{{a.name}}</b><em>{{a.val}}</em><span class="m">{{a.sub}}</span></div></sc-for>
+<a href="#" class="m" style="margin-top: 14px; color: {{accent}}">+ ASK FOR MORE</a>
+<div class="m" style="margin-top: auto; padding-top: 18px; line-height: 1.6">{{d.capLine}}<br>{{d.needs}}</div>
+</div>
+<sc-if value="{{three}}" hint-placeholder-val="{{ false }}">
+<div class="col" style="border-style: dashed">
+<div style="display: flex; justify-content: space-between; align-items: baseline"><h2 style="margin: 0">Third club</h2><select aria-label="Third club"><option>Nashville</option><option>Chicago</option><option>San Jose</option><option>Anaheim</option></select></div>
+<div class="as"><b>Keeps 25% of Garland</b><em>−9</em><span class="m">$1.5M A YEAR · 4 YEARS · THEN SENDS HIM ON</span></div>
+<div class="as"><b>Gets a 2028 4th-round pick</b><em>9</em><span class="m">FROM VANCOUVER</span></div>
+<div class="m" style="margin-top: auto; padding-top: 18px; line-height: 1.6">NASHVILLE HAS $11.4M IN SPACE<br><span style="color:#8fd6a0">LIKELY YES</span> · FAIRLY SURE</div>
+</div>
+</sc-if>
+</div>
+<div style="border: 1px solid #2c2f33; padding: 18px 20px">
+<div style="display: grid; grid-template-columns: 1fr auto 1fr; gap: 16px; align-items: center">
+<div><div class="m">YOU GIVE</div><div style="margin-top: 6px; font: 700 34px/1 'Newsreader', serif">{{d.give}}</div></div>
+<div style="text-align: center"><div style="font: 600 15px/1 'IBM Plex Sans', sans-serif; {{balStyle}}">{{balText}}</div><div class="m" style="margin-top: 7px">BY OUR VALUES</div></div>
+<div style="text-align: right"><div class="m">YOU GET</div><div style="margin-top: 6px; font: 700 34px/1 'Newsreader', serif">{{d.get}}</div></div>
+</div>
+<div class="vb" style="margin-top: 14px; display: flex"><u style="{{barGive}}"></u><u style="{{barGet}}"></u></div>
+<div style="margin-top: 16px; display: flex; align-items: baseline; justify-content: space-between; gap: 16px; font: 14.5px/1.35 'IBM Plex Sans', sans-serif"><span><span class="m">{{d.short}}'S SIDE </span><b style="{{verdictStyle}}">{{verdict}}</b></span><span class="m">{{d.sure}}</span></div>
+</div>
+<div style="display: flex; gap: 8px; flex-wrap: wrap">
+<button class="bt go" style="{{goStyle}}">{{goLabel}}</button><button class="bt">Ask what it would take</button><button class="bt">Give the others a last call</button><button class="bt">Decline</button>
+</div>
+<section>
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px"><h2 style="margin: 0">Find a trade</h2><div style="display: flex; gap: 8px; align-items: center"><select aria-label="Player to shop"><option>C. Garland</option><option>N. Höglander</option><option>D. Forbort</option><option>A need: top-four D</option></select><button class="bt" onClick="{{find}}">{{findBtn}}</button></div></div>
+<sc-if value="{{found}}" hint-placeholder-val="{{ true }}">
+<sc-for list="{{finds}}" as="f" hint-placeholder-count="4"><div class="fd"><span><b style="font-weight:600">{{f.club}}</b> {{f.t}}</span><i style="{{f.s}}">{{f.tag}}</i></div></sc-for>
+</sc-if>
+</section>
+</div>
+<aside style="display: flex; flex-direction: column; gap: 34px; border-left: 1px solid #2c2f33; padding-left: 28px; min-width: 0">
+<section>
+<h2>Talk</h2>
+<a class="pp" href="NightTalk.dc.html"><div class="av">{{d.gmIni}}</div><div><b>{{d.gm}}</b><span>{{d.gmSub}}</span></div></a>
+<a class="pp" href="NightTalk.dc.html"><div class="av">MB</div><div><b>Marcus Bell</b><span>{{d.agentSub}}</span></div></a>
+<a class="pp" href="NightTalk.dc.html" style="border-bottom: 0"><div class="av" style="background:{{accent}};color:#15171a">PN</div><div><b>Priya Nair</b><span>ASSISTANT GM · {{d.agm}}</span></div></a>
+</section>
+<section>
+<h2>What {{d.club}} needs</h2>
+<sc-for list="{{d.need}}" as="n" hint-placeholder-count="3"><div class="rw"><span>{{n.t}}</span><b style="{{n.s}}">{{n.sure}}</b></div></sc-for>
+<div class="m" style="margin-top: 10px; line-height: 1.5">{{d.direction}}</div>
+</section>
+<section>
+<h2>What you need</h2>
+<div class="rw"><span>Top-four right defenceman</span><b style="color:#f08a7a">NOW</b></div>
+<div class="rw"><span>Second-line centre</span><b>SOON</b></div>
+<div class="rw" style="border-bottom: 0"><span>Picks in rounds 1 and 2</span><b>2027</b></div>
+</section>
+<section>
+<h2>Word around the league</h2>
+<div style="font: 14.5px/1.45 'IBM Plex Sans', sans-serif">Rink Rat Radio says Calgary called about Garland again this morning.</div>
+<a href="NightSocial.dc.html" class="m" style="display: block; margin-top: 10px; color: {{accent}}">OPEN SOCIALS</a>
+</section>
+</aside>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#e8b84a","options":["#e8b84a","#7ec4f0","#8fd6a0","#f08a7a"]},"$preview":{"width":1440,"height":1300}}'>
+class Component extends DCLogic {
+constructor(props) { super(props); this.state = { sel: 'cgy', keep: '0', three: false, asked: false, found: true }; }
+renderVals() {
+const accent = this.props.accent ?? '#e8b84a', UP = '#8fd6a0', DN = '#f08a7a', st = this.state;
+const need = (t, sure) => ({ t, sure, s: sure === 'SURE' ? 'color:#ece7da' : '' });
+const DEALS = {
+cgy: { club: 'Calgary', short: 'CALGARY', from: 'OFFER FROM CALGARY · RAISED THIS MORNING · STANDS UNTIL THU', title: 'Garland to Calgary',
+ours: [['Conor Garland', 62, 'RW · 30 · 83 OVERALL · $6.0M UNTIL 2032', true]], theirs: [['2027 1st-round pick', 58, 'CALGARY\'S OWN · TOP-10 PROTECTED'], ['2028 3rd-round pick', 13, 'CALGARY\'S OWN']],
+like: 8, clause: true, capLine: 'CALGARY HAS $7.8M IN SPACE', needs: 'ROOM FOR HIS FULL SALARY',
+gm: 'Don Wexler', gmIni: 'DW', gmSub: 'CALGARY GM · STRAIGHT DEALER · TRUSTS YOU', agentSub: 'GARLAND\'S AGENT · WANTS HIM SOMEWHERE HE PLAYS 18 MINUTES', agm: '"TAKE IT IF HE KEEPS THE 3RD IN"',
+need: [need('Top-six winger', 'SURE'), need('Power-play scoring', 'FAIRLY SURE'), need('A backup goalie', 'A GUESS')], direction: 'ON THE BUBBLE · BUYING · OWNER WANTS THE PLAYOFFS' },
+nsh: { club: 'Nashville', short: 'NASHVILLE', from: 'OFFER FROM NASHVILLE · YESTERDAY · NO DEADLINE', title: 'Höglander to Nashville',
+ours: [['Nils Höglander', 34, 'LW · 26 · 78 OVERALL · $3.0M UNTIL 2028', false]], theirs: [['2027 2nd-round pick', 30, 'NASHVILLE\'S OWN']],
+like: 0, clause: false, capLine: 'NASHVILLE HAS $11.4M IN SPACE', needs: 'NO CAP TROUBLE',
+gm: 'Ray Hollis', gmIni: 'RH', gmSub: 'NASHVILLE GM · DRIVES A HARD BARGAIN · NEUTRAL', agentSub: 'HÖGLANDER\'S AGENT · HE WOULD GO', agm: '"ASK FOR A PROSPECT ON TOP"',
+need: [need('Young forwards with speed', 'SURE'), need('Cheap contracts', 'FAIRLY SURE')], direction: 'RETOOLING · PATIENT OWNER' },
+uta: { club: 'Utah', short: 'UTAH', from: 'UTAH ASKED · NO OFFER YET', title: 'Lankinen to Utah',
+ours: [['Kevin Lankinen', 41, 'G · 31 · 81 OVERALL · $4.5M UNTIL 2030', false]], theirs: [],
+like: -4, clause: false, capLine: 'UTAH HAS $3.2M IN SPACE', needs: 'YOU WOULD HAVE TO KEEP SALARY',
+gm: 'Tom Brandt', gmIni: 'TB', gmSub: 'UTAH GM · NEW IN THE JOB · DOES NOT KNOW YOU YET', agentSub: 'LANKINEN\'S AGENT · HE WANTS TO START', agm: '"NAME A PRICE: A 2ND AND A GOALIE BACK"',
+need: [need('A goalie who can start 45', 'SURE'), need('Depth on defence', 'A GUESS')], direction: 'CONTENDING · BUYING' }
+};
+const base = DEALS[st.sel], keep = Number(st.keep), hit = st.sel === 'cgy' ? 6.0 : st.sel === 'nsh' ? 3.0 : 4.5;
+const bonus = Math.round(keep * hit * 0.08), thirdCost = st.three && st.sel === 'cgy' ? 9 : 0;
+const give = base.ours.reduce((s, a) => s + a[1], 0) + bonus + thirdCost, get = base.theirs.reduce((s, a) => s + a[1], 0);
+const changed = keep > 0 || st.three, theirDiff = (give - thirdCost + base.like + (st.three && st.sel === 'cgy' ? 12 : 0)) - get, noOffer = base.theirs.length === 0;
+const d = Object.assign({}, base, {
+give, get, fromStyle: 'color:' + accent,
+ours: base.ours.map((a) => ({ name: a[0], val: a[1] + bonus, sub: a[2] })), theirs: base.theirs.map((a) => ({ name: a[0], val: a[1], sub: a[2] })),
+sure: st.sel === 'uta' ? 'A GUESS · HE DOES NOT KNOW YOU' : 'FAIRLY SURE · YOU HAVE DEALT WITH HIM BEFORE'
+});
+const tot = Math.max(1, give + get), diff = get - give;
+const offers = [['cgy', 'Calgary', 'A 2027 1st and a 2028 3rd for Garland', 'RAISED · EXPIRES THU', accent], ['nsh', 'Nashville', 'A 2027 2nd for Höglander', 'YESTERDAY', '#a39f92'], ['uta', 'Utah', 'Asked what Lankinen would cost', 'WAITING ON YOU', DN]]
+.map(([id, club, line, tag, c]) => ({ club, line, tag, ts: 'color:' + c, box: 'border-left-color:' + c + (id === st.sel ? ';background:#1f2226' : ''), pick: () => this.setState({ sel: id, keep: '0', three: false, asked: false }) }));
+const waived = st.asked;
+return {
+accent, d, offers, offerCount: offers.length, keep: st.keep, three: st.three && st.sel === 'cgy',
+cols: st.three && st.sel === 'cgy' ? 'repeat(3, minmax(0, 1fr))' : 'repeat(2, minmax(0, 1fr))',
+threeBtn: st.three ? 'Back to two clubs' : 'Add a third club',
+toggleThree: () => this.setState({ three: !st.three, sel: 'cgy' }),
+setKeep: (e) => this.setState({ keep: e.target.value }),
+capAfter: '$' + (2.1 + hit * (1 - keep / 100)).toFixed(1) + 'M',
+slots: 1 + (keep > 0 ? 1 : 0),
+balText: noOffer ? 'NO OFFER YET' : diff >= 4 ? '+' + diff + ' FOR YOU' : diff <= -4 ? Math.abs(diff) + ' SHORT FOR YOU' : 'EVEN', balStyle: 'color:' + (noOffer ? '#a39f92' : diff >= 4 ? UP : diff <= -4 ? DN : '#ece7da'),
+barGive: 'width:' + (give / tot * 100).toFixed(1) + '%;background:#6f7276', barGet: 'width:' + (get / tot * 100).toFixed(1) + '%;background:' + accent,
+verdict: noOffer ? 'WAITING FOR YOUR PRICE' : !changed ? 'THEIR OFFER, AS SENT' : theirDiff >= 0 ? 'LIKELY YES' : theirDiff >= -8 ? 'CLOSE' : 'LIKELY NO',
+verdictStyle: 'font-weight:600;color:' + (noOffer ? '#a39f92' : !changed ? '#ece7da' : theirDiff >= 0 ? UP : theirDiff >= -8 ? accent : DN),
+goLabel: noOffer ? 'Name a price' : changed ? 'Send as a counter' : base.clause && !waived ? 'Accept · needs his yes' : 'Accept the offer',
+goStyle: base.clause && !waived && !changed ? 'opacity:.55' : '',
+waiveHead: waived ? 'Asked. He wants a day.' : 'No-trade list · Calgary is on it',
+waiveText: waived ? 'His agent says Calgary is a place he would think about. Answer by tomorrow night.' : 'He has to agree before this can go through.',
+waiveBox: 'border-color:' + (waived ? accent : DN), waiveBtnStyle: waived ? 'display:none' : '',
+askWaive: () => this.setState({ asked: true }),
+found: st.found, findBtn: st.found ? 'Call around again' : 'Find a trade', find: () => this.setState({ found: true }),
+finds: [['Calgary', 'a 2027 1st and a 2028 3rd', 'BEST SO FAR', accent], ['Nashville', 'a 2027 2nd and a prospect of their choosing', 'ON THE TABLE', '#ece7da'], ['Dallas', 'would do a 1st if you keep half his salary', 'ON THE TABLE', '#ece7da'], ['Utah', 'is thinking it over', 'ANSWER TOMORROW', '#a39f92'], ['Toronto', 'has no room for him', 'OUT', '#6f7276']].map(([club, t, tag, c]) => ({ club, t, tag, s: 'color:' + c }))
+};
+}
+}
+</script>
+</body>
+</html>
