@@ -96,7 +96,7 @@ export const TUNING = {
    * shoot little) scored some 12% over their real rates and crowded the 100-point row. Further (12) and the shown
    * accuracy strays from the stats' ranks (face.test.ts reads it against goals a game).
    */
-  calibrate: { rounds: [100, 100, 150, 200, 250, 300], step: [1, 0.8, 0.6, 0.45, 0.35, 0.25], seed: 7_000_001, perPoint: 0.012, goalsOffset: -0.04, accuracy: { reach: 10, elite: 0.95, topTenth: 0.9, ordinary: 89, cap: 99 }, habits: { band: [0.1, 0.9] as [number, number], tail: 0.03 }, k: { attempts: 60, goalsPerAttempt: 600, assists: 100 }, kGames: 60, ease: { attempts: false, goalsPerAttempt: true, assists: true } },
+  calibrate: { rounds: [100, 100, 150, 200, 250, 300], step: [1, 0.8, 0.6, 0.45, 0.35, 0.25], seed: 7_000_001, perPoint: 0.012, goalsOffset: -0.04, accuracy: { reach: 10, elite: 0.95, topTenth: 0.9, ordinary: 89, cap: 99 }, habits: { band: [0.1, 0.9] as [number, number], tail: 0.03 }, k: { attempts: 60, goalsPerAttempt: 600, assists: 300 }, kGames: 60, ease: { attempts: false, goalsPerAttempt: true, assists: true } },
   /**
    * The overall (overall.ts): a weighted mean of his ratings (position weights plus his styles' attribute bias at
    * `styleWeight` a bias point), stretched about `centre` by `stretch` (skaters) or `goalieStretch` (goalies), clamped 1..99.
