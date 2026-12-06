@@ -207,9 +207,11 @@ export type SkaterOut = { attrs: SkaterAttrs; tendencies: Required<Tendencies>; 
 
 /**
  * His real attempts, goals and assists a minute on the ice for the calibration (calibrate.ts): attempts and assists a
- * minute pulled to their replacement-level priors with TUNING.calibrate.k minutes, goals as those attempts times his
- * goals per attempt pulled to its prior with k attempts (one goal in three hundred attempts is mostly luck); his
- * minutes a game (two seasons, this one weighted); and his wrist and slap shots on goal over the two seasons (plain).
+ * minute pulled with TUNING.calibrate.k minutes (a regular's to the regulars' mean, anyone else's to the
+ * replacement-level prior), goals as those attempts times his goals per attempt pulled the same way with k attempts
+ * (one season's hot shooting is partly luck); his minutes a game (two seasons, this one weighted); his wrist and slap
+ * shots on goal over the two seasons (plain); and his hits and takeaways a minute, shrunk as the ranks are, over the
+ * league's mean (for the hit and forecheck habits).
  */
 function targets(two: Two[], regular: boolean[]): Target[] {
   const C = TUNING.calibrate.k;

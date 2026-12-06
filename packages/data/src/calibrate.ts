@@ -14,10 +14,12 @@
  *     never above TUNING.accuracyPool.thinCap's rating); the gap the offset cannot reach goes into his shoot habit (more or fewer
  *     attempts, for his goals), and what is left stays as a residual;
  *   - his pass habit until his assists a minute are his real ones;
- * each by step[i] of the log of the gap in pass i (accuracy at `perPoint` of the log of goals per attempt a point).
+ * each by his gap less the league's common gap (Task 6: relative), the league's finishing set by one level of rating
+ * points on every man, chased to the NHL's goals a game (past 89 only for a man ranked in the pool's top tenth). Each moves
+ * by step[i] of the log of the gap in pass i (accuracy at `perPoint` of the log of goals per attempt a point).
  * Habits are held to `habits.band` unless his real rate is in the group's outer `habits.tail` (then 0..1).
- * The targets are his real rates pulled to the replacement-level prior with TUNING.calibrate.k. Badges and overalls
- * are worked out again before each pass (the lines follow them). A man not dressed (call-up, scratch) gets his shoot
+ * The targets are his real rates pulled with TUNING.calibrate.k (a regular to the regulars' mean, anyone else to the
+ * replacement-level prior). Badges and overalls are worked out again before each pass (the lines follow them). A man not dressed (call-up, scratch) gets his shoot
  * and pass habits from the dressed men of his group: the straight line of solved habit on the log of the real rate.
  */
 import { earnedBadges } from '@hockey/engine/src/badges';
