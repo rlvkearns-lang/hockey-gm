@@ -13,7 +13,11 @@ export const TUNING = {
   /** The news list's length. */
   newsCap: 200,
   /** Season milestones (regular season): goals and points. */
-  milestones: { goals: [20, 30, 40, 50, 60], points: [50, 75, 100, 125] },
+  milestones: { goals: [20, 30, 40, 50, 60], points: [50, 75, 100, 125], goalieWins: [30, 40] },
+  /** The user club's win or winless streaks are news from this length. */
+  streakNews: 4,
+  /** The day's three stars: a skater scores goals and assists, a goalie saves (per save), a shutout and a win. */
+  dayStars: { goal: 3, assist: 2, gwg: 1, save: 0.125, shutout: 3, win: 1 },
   /** Days between a club's playoff games, and from the end of one round to the start of the next. */
   playoffGap: 2,
   /** First day of a generated schedule, when the season string does not give a year. */

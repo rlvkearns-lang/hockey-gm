@@ -1,0 +1,52 @@
+import { describe, expect, it } from 'vitest';
+import { sortableTable, type Column } from './ui/table';
+
+type Row = { name: string; g: number; pct: number };
+const rows: Row[] = [
+  { name: 'Ann', g: 3, pct: 0.5 },
+  { name: 'Cy', g: 10, pct: 0.25 },
+  { name: 'Bo', g: 7, pct: 0.75 },
+];
+const columns: Column<Row>[] = [
+  { key: 'name', label: 'Player', value: (r) => r.name, align: 'left' },
+  { key: 'g', label: 'G', title: 'Goals', value: (r) => r.g },
+  { key: 'pct', label: 'Pct', value: (r) => r.pct, render: (r) => r.pct.toFixed(2) },
+];
+const names = (el: HTMLElement) => [...el.querySelectorAll('tbody tr')].map((tr) => tr.querySelector('td')!.textContent);
+
+describe('sortableTable', () => {
+  it('renders a scrolling wrapper with a header and a row per item, numbers right-aligned', () => {
+    const el = sortableTable(columns, rows);
+    expect(el.classList.contains('table-wrap')).toBe(true);
+    expect(el.querySelectorAll('thead th').length).toBe(3);
+    expect(el.querySelectorAll('tbody tr').length).toBe(3);
+    expect(el.querySelector('th[title="Goals"]')).not.toBeNull();
+    expect(el.querySelector('tbody td:nth-child(2)')!.classList.contains('num')).toBe(true);
+    expect(el.querySelector('tbody td:nth-child(1)')!.classList.contains('num')).toBe(false);
+    expect(el.querySelector('tbody tr td:nth-child(3)')!.textContent).toBe('0.50');
+    expect(names(el)).toEqual(['Ann', 'Cy', 'Bo']);
+  });
+
+  it('sorts by a header button: numbers high first, text A to Z, a second press reverses', () => {
+    const el = sortableTable(columns, rows);
+    const button = (i: number) => el.querySelectorAll<HTMLButtonElement>('thead th button')[i]!;
+    button(1).click();
+    expect(names(el)).toEqual(['Cy', 'Bo', 'Ann']);
+    expect(el.querySelectorAll('thead th')[1]!.getAttribute('aria-sort')).toBe('descending');
+    button(1).click();
+    expect(names(el)).toEqual(['Ann', 'Bo', 'Cy']);
+    expect(el.querySelectorAll('thead th')[1]!.getAttribute('aria-sort')).toBe('ascending');
+    button(0).click();
+    expect(names(el)).toEqual(['Ann', 'Bo', 'Cy']);
+    expect(el.querySelectorAll('thead th')[1]!.hasAttribute('aria-sort')).toBe(false);
+  });
+
+  it('takes an initial sort, a row class and an empty message; unsortable columns have no button', () => {
+    const el = sortableTable(columns.map((c) => (c.key === 'name' ? { ...c, sortable: false } : c)), rows, { sort: { key: 'pct', desc: true }, rowClass: (r) => (r.name === 'Bo' ? 'mine' : '') });
+    expect(names(el)).toEqual(['Bo', 'Ann', 'Cy']);
+    expect(el.querySelector('tr.mine td')!.textContent).toBe('Bo');
+    expect(el.querySelectorAll('thead th')[0]!.querySelector('button')).toBeNull();
+    const empty = sortableTable(columns, [], { empty: 'No games yet' });
+    expect(empty.textContent).toContain('No games yet');
+  });
+});

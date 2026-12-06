@@ -1,0 +1,263 @@
+/**
+ * The worker's message protocol and the view-models it sends. The main thread never holds the league state or the
+ * simulator: it sends a request with an id, gets progress messages while a sim runs, then one reply with that id. Every
+ * view-model is plain data (structured-clone safe), already trimmed to what a page shows, with players by name.
+ */
+import type { ClubPatch, GoalieTotal, LeagueFile, NewsItem, RealLine, SimStop, SkaterTotal, StandingRow } from '@hockey/league';
+import type { SimTeam } from '@hockey/sim';
+
+export type ClubTag = { id: string; name: string; colour: string; conference: string; division: string };
+
+export type ViewRequest =
+  | { kind: 'clubs' }
+  | { kind: 'summary' }
+  | { kind: 'home' }
+  | { kind: 'standings' }
+  /** Games on a date (YYYY-MM-DD); without one, the last day played (or the first day, before any). */
+  | { kind: 'day'; date?: string }
+  | { kind: 'clubSchedule' }
+  | { kind: 'box'; id: string }
+  /** The save, as JSON text. */
+  | { kind: 'save' }
+  /** A club's roster and record (any club; the user club's with its line-up). */
+  | { kind: 'roster'; club?: string }
+  /** The user club's lines, units and goalie: the owner's choices and who plays. */
+  | { kind: 'lines' }
+  | { kind: 'tactics' }
+  | { kind: 'player'; id: string }
+  | { kind: 'stats'; query: StatsQuery }
+  | { kind: 'playoffs' };
+
+export type StatsQuery = {
+  who: 'skaters' | 'goalies';
+  playoffs: boolean;
+  club?: string;
+  /** F (forwards), D (defencemen), or one position. */
+  pos?: string;
+  /** Minimum games for a rate stat to rank (default: about a third of the most games a club has played). */
+  minGp?: number;
+  sort: string;
+  desc: boolean;
+  /** 0-based; PAGE_SIZE rows a page. */
+  page: number;
+};
+export const PAGE_SIZE = 50;
+
+export type Request =
+  /** First message: the league file (the page bundles it once and hands it over). */
+  | { type: 'init'; file: LeagueFile }
+  | { type: 'new'; club: string; seed: number }
+  | { type: 'load'; json: string }
+  | { type: 'sim'; stop: SimStop }
+  | { type: 'setClub'; club: string; patch: ClubPatch }
+  /** Scratch or dress one of the user club's men; a scratched man's slots are left to the coach. */
+  | { type: 'scratch'; player: string; scratched: boolean }
+  | { type: 'get'; view: ViewRequest };
+export type ToWorker = Request & { id: number };
+
+export type FromWorker =
+  | { type: 'progress'; id: number; done: number; total: number }
+  | { type: 'reply'; id: number; ok: true; data: unknown }
+  | { type: 'reply'; id: number; ok: false; error: string };
+
+export type StopButton = { stop: SimStop; label: string };
+
+/** The top bar: the user club's record, the date, the phase and the sim buttons it allows. */
+export type Summary = {
+  season: string; seed: number; userClub: string;
+  record: { gp: number; w: number; l: number; otl: number; pts: number };
+  /** The next day to play (YYYY-MM-DD); after the final, the day after it. */
+  date: string;
+  phase: 'regular' | 'playoffs' | 'done';
+  /** The current playoff round (1-based) and how many there are; null in the regular season. */
+  round: number | null; rounds: number | null;
+  /** Whether the user club has a game still to come. */
+  userAlive: boolean;
+  champion: string | null;
+  stops: StopButton[];
+  /** Place in the division and the conference (1-based). */
+  divisionRank: number; conferenceRank: number;
+};
+
+export type SimReply = { summary: Summary; played: number; ms: number };
+/** After a scratch: where he was (now the coach's to fill). */
+export type ScratchReply = { summary: Summary; freed: string[] };
+
+/** One game as a schedule line. `score` only once played. */
+export type GameLine = {
+  id: string; date: string; home: string; away: string;
+  score?: { home: number; away: number };
+  decidedIn?: 'regulation' | 'overtime' | 'shootout';
+  /** "Round 1, game 3" for a playoff game. */
+  label?: string;
+  /** A full box score is kept (otherwise only the scoring summary). */
+  full?: boolean;
+};
+
+export type Leader = { id: string; name: string; club: string; position: string; gp: number; value: string };
+
+export type HomeView = {
+  summary: Summary;
+  /** The user club's last game played, and its last five (newest first). */
+  last: GameLine | null; recent: GameLine[];
+  /** The user club's games in the next seven days (from `summary.date`). */
+  next: GameLine[];
+  /** The days the next-seven list covers. */
+  from: string; to: string;
+  /** Ranked: the user club's items first (see views.ts rankNews), without the results Recent already shows. */
+  news: (NewsItem & { playerName?: string })[];
+  /** The last day's scores around the league. */
+  lastNight: { date: string; games: GameLine[] } | null;
+  division: StandingRow[];
+  divisionName: string;
+  leaders: { points: Leader[]; goals: Leader[]; assists: Leader[]; savePct: Leader[] };
+  /** The user club's top scorers (regular season). */
+  topScorers: { id: string; name: string; club: string; position: string; gp: number; g: number; a: number; p: number; plusMinus: number }[];
+};
+
+export type StandingsView = {
+  rows: StandingRow[];
+  format: 'nhl' | 'top16';
+  conferences: { name: string; divisions: string[] }[];
+};
+
+export type DayView = { date: string; prev: string | null; next: string | null; games: GameLine[] };
+export type ClubScheduleView = { club: string; games: GameLine[] };
+
+export type BoxSkater = { id: string; name: string; number: number; position: string; g: number; a: number; p: number; plusMinus: number; pim: number; s: number; hits: number; blocks: number; fow: number; fol: number; toi: number; ppToi: number; shToi: number };
+export type BoxGoalie = { id: string; name: string; number: number; shotsAgainst: number; saves: number; goalsAgainst: number; savePct: number; toi: number; decision: 'W' | 'L' | 'OTL' | null };
+export type BoxGoal = {
+  clock: string; side: 'home' | 'away'; club: string;
+  scorer: string; scorerId: string; assists: string[]; assistIds: string[];
+  /** PP, SH, EN or EV (as a box score shows them). */
+  strength: string;
+  /** The score after the goal, away first ("1-2"). */
+  score: string;
+  /** The game-winning goal. */
+  gwg: boolean;
+};
+export type BoxView = {
+  id: string; date: string; label: string | null;
+  home: string; away: string;
+  score: { home: number; away: number };
+  decidedIn: 'regulation' | 'overtime' | 'shootout';
+  /** Only the score, goals and stars are kept for this game. */
+  trimmed: boolean;
+  /** Column labels: 1st, 2nd, 3rd, OT…, SO. */
+  periods: string[];
+  /** Goals a column (the shootout column: 1 for its winner). */
+  byPeriod: { home: number[]; away: number[] };
+  scoring: { period: string; goals: BoxGoal[] }[];
+  penalties: { period: string; items: { clock: string; club: string; player: string; playerId: string; call: string; minutes: number }[] }[];
+  shootout: { club: string; shooter: string; shooterId: string; goal: boolean }[];
+  /** Team totals: [label, away, home] as strings. */
+  team: { label: string; away: string; home: string }[];
+  skaters: { home: BoxSkater[]; away: BoxSkater[] };
+  goalies: { home: BoxGoalie[]; away: BoxGoalie[] };
+  stars: { id: string; name: string; club: string; line: string }[];
+  /** The goalies of record with their record this season (or these playoffs) after the game. */
+  decisions: { side: 'home' | 'away'; club: string; id: string; name: string; decision: 'W' | 'L' | 'OTL'; record: string }[];
+  /** Shots on goal for the game (the sim keeps no per-period shots); null for a trimmed game. */
+  shots: { home: number; away: number } | null;
+};
+
+/** A man's season line on the roster: skaters' numbers, or a goalie's. */
+export type RosterRow = {
+  id: string; name: string; number: number; position: string; age: number; overall: number; shoots: string;
+  style: string | null; secondary: string | null; badges: string[];
+  /** Scratched by the owner; dressed (in the line-up); or not dressed (the coach or the owner's lines leave him out). */
+  status: 'dressed' | 'scratched' | 'reserve';
+  /** Where he plays: "Line 1 C", "Pair 2 RD", "Starter", "Backup". */
+  slot: string | null;
+  gp: number; g: number; a: number; p: number; plusMinus: number; pim: number; shots: number; toiPerGame: number;
+  w: number; l: number; otl: number; savePct: number; gaa: number; shutouts: number;
+};
+export type RosterView = {
+  club: string; mine: boolean;
+  record: StandingRow;
+  rows: RosterRow[];
+  /** Whose line-up: the owner's lines (some groups may be the coach's) or all the coach's. */
+  lineup: 'owner' | 'coach';
+  /** What the coach changed from the owner's choices for the next game. */
+  notes: string[];
+  recent: GameLine[];
+  next: GameLine[];
+};
+
+export type LineOption = { id: string; name: string; position: string; overall: number; points: number; scratched: boolean };
+export type LineSlot = { label: string; own: string; playing: string };
+export type LineGroupKey = 'forwards' | 'defence' | 'powerPlay' | 'penaltyKill' | 'overtime';
+export type LineGroup = { key: LineGroupKey; label: string; coach: boolean; units: { label: string; slots: LineSlot[] }[] };
+export type LinesView = {
+  club: string;
+  skaters: LineOption[]; goalies: LineOption[];
+  groups: LineGroup[];
+  /** The owner's starter (null: the coach rotates), and the coach's choice. */
+  goalie: { own: string | null; starter: string; backup: string | null; backupEvery: number };
+  notes: string[];
+};
+export type TacticKey = 'forecheck' | 'defence' | 'offence' | 'zoneEntry' | 'pinch';
+/** One tactic: its choices, each with what it does in the stats sim (from the sim's own numbers), and the default. */
+export type TacticChoice = { key: TacticKey; label: string; help: string; default: string; options: { value: string; label: string; effect: string }[] };
+export type TacticsView = {
+  club: string; own: SimTeam['tactics'] | null; defaults: SimTeam['tactics'];
+  choices: TacticChoice[];
+  /** What shift length does (nothing yet in the stats sim). */
+  shiftNote: string;
+};
+
+export type RatingGroup = { group: string; items: { key: string; label: string; value: number }[] };
+export type GameLogRow = {
+  id: string; date: string; label: string | null; opp: string; home: boolean; result: string; outcome: 'W' | 'L' | 'OTL';
+  g: number; a: number; plusMinus: number; shots: number; pim: number; hits: number; blocks: number; toi: number;
+  sa: number; sv: number; ga: number; decision: string | null;
+};
+export type PlayerView = {
+  id: string; name: string; number: number; position: string; age: number; shoots: string; catches: string | null;
+  heightCm: number; weightKg: number; overall: number; club: string; mine: boolean;
+  style: { primary: string; secondary: string | null } | null; badges: string[];
+  status: RosterRow['status']; slot: string | null;
+  ratings: RatingGroup[];
+  real: RealLine | null;
+  regular: SkaterTotal | GoalieTotal | null; playoffs: SkaterTotal | GoalieTotal | null;
+  log: GameLogRow[];
+  /** 'all': every game (the user club's box scores are all kept); 'recent': only the last seven days. */
+  logCovers: 'all' | 'recent';
+};
+
+export type StatsView = {
+  query: StatsQuery & { minGp: number };
+  rows: (SkaterTotal | GoalieTotal)[];
+  total: number; pages: number;
+  /** Rate stats: they rank only men with at least minGp games. */
+  rates: string[];
+};
+
+export type SeriesView = {
+  id: string; round: number; conference: string | null;
+  high: string; low: string; highSeed: string; lowSeed: string; winsHigh: number; winsLow: number; winner: string | null;
+  status: string; games: GameLine[];
+};
+export type PlayoffsView = {
+  started: boolean; format: 'nhl' | 'top16'; rounds: number; round: number; champion: string | null;
+  series: SeriesView[];
+  /** Before the playoffs: who is in if the season ended today, and the closest clubs out, by conference. */
+  picture: { conference: string; in: StandingRow[]; out: StandingRow[] }[] | null;
+};
+
+export type Views = {
+  clubs: ClubTag[];
+  summary: Summary;
+  home: HomeView;
+  standings: StandingsView;
+  day: DayView;
+  clubSchedule: ClubScheduleView;
+  box: BoxView;
+  save: string;
+  roster: RosterView;
+  lines: LinesView;
+  tactics: TacticsView;
+  player: PlayerView;
+  stats: StatsView;
+  playoffs: PlayoffsView;
+};

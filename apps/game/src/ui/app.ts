@@ -1,0 +1,20 @@
+/** What every page gets: the worker client, the current summary and a way to move or redraw. */
+import type { Client } from '../client';
+import type { Summary } from '../protocol';
+
+export type App = {
+  client: Client;
+  /** The current game's top-bar summary; null before a game is started or loaded. */
+  summary: Summary | null;
+  setSummary(s: Summary | null): void;
+  /** Redraws the current route. */
+  refresh(): void;
+  /** Goes to a hash route (draws it even where the host will not let the address change). */
+  go(hash: string): void;
+  storage: boolean;
+  /** Shows a short status line (role=status). */
+  status(text: string): void;
+  busy: boolean;
+};
+
+export type Page = (app: App, root: HTMLElement, args: string[]) => Promise<void> | void;

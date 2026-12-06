@@ -83,13 +83,17 @@ function coachLines(skaters: LeaguePlayer[]): { forwards: [string, string, strin
   return { forwards, defence };
 }
 
+/** A group the owner left to the coach: no lines given, or every slot left empty (''). */
+const leftToCoach = (units: string[][]) => units.length === 0 || units.every((u) => u.every((id) => id === ''));
+
 /** The owner's lines, slot by slot, with the coach filling what cannot stand. */
 function ownerLines(own: NonNullable<ClubState['lines']>, skaters: LeaguePlayer[], roster: Map<string, LeaguePlayer>, scratched: Set<string>, notes: string[]): { forwards: [string, string, string][]; defence: [string, string][] } | null {
   const pool = new Map(skaters.map((p) => [p.id, p]));
   const used = new Set<string>();
   const size = shape(skaters.length, skaters.filter(isForward).length, skaters.filter(isDefence).length);
   const keep = (id: string | undefined, what: string): LeaguePlayer | null => {
-    if (id === undefined) return null;
+    // '' is a slot the owner left to the coach: filled below, no note.
+    if (id === undefined || id === '') return null;
     const p = roster.get(id);
     const why = p === undefined ? 'is not on the roster' : scratched.has(id) ? 'is scratched' : isGoalie(p) ? 'is a goalie' : !pool.has(id) ? 'cannot play' : used.has(id) ? 'is already in the line-up' : null;
     if (why !== null) { notes.push(`${what}: ${id} ${why}; the coach filled the slot`); return null; }
@@ -97,18 +101,36 @@ function ownerLines(own: NonNullable<ClubState['lines']>, skaters: LeaguePlayer[
     return p!;
   };
   const FS = ['LW', 'C', 'RW'] as const, DS = ['LD', 'RD'] as const;
+  const coachF = leftToCoach(own.forwards), coachD = leftToCoach(own.defence);
   const fwd: (LeaguePlayer | null)[][] = [], def: (LeaguePlayer | null)[][] = [];
   for (let i = 0; i < size.lines; i++) {
-    const given = own.forwards[i];
-    if (given === undefined) notes.push(`forward line ${i + 1}: none given; the coach built it`);
+    const given = coachF ? undefined : own.forwards[i];
+    if (given === undefined && !coachF) notes.push(`forward line ${i + 1}: none given; the coach built it`);
     fwd.push(FS.map((pos, k) => keep(given?.[k], `forward line ${i + 1} ${pos}`)));
   }
   for (let i = 0; i < size.pairs; i++) {
-    const given = own.defence[i];
-    if (given === undefined) notes.push(`defence pair ${i + 1}: none given; the coach built it`);
+    const given = coachD ? undefined : own.defence[i];
+    if (given === undefined && !coachD) notes.push(`defence pair ${i + 1}: none given; the coach built it`);
     def.push(DS.map((pos, k) => keep(given?.[k], `defence pair ${i + 1} ${pos}`)));
   }
   const sorted = [...skaters].sort(byOverall);
+  // A group the owner left to the coach is built the coach's way (coachLines) from the men the owner's group left.
+  if (coachF || coachD) {
+    const free = sorted.filter((p) => !used.has(p.id));
+    const build = <T extends unknown[]>(units: (LeaguePlayer | null)[][], ofGroup: (p: LeaguePlayer) => boolean, make: (men: LeaguePlayer[]) => T) => {
+      const k = units[0]?.length ?? 0, n = units.length * k;
+      const mine = free.filter((p) => ofGroup(p) && !used.has(p.id)).slice(0, n);
+      for (const p of free) { if (mine.length >= n) break; if (!used.has(p.id) && !mine.includes(p)) mine.push(p); }
+      const men = [...mine].sort((a, b) => (ofGroup(b) ? 1 : 0) - (ofGroup(a) ? 1 : 0) || byOverall(a, b));
+      for (const p of men) used.add(p.id);
+      for (let i = 0; i + k <= men.length; i += k) {
+        const ids = make(men.slice(i, i + k)) as unknown as string[];
+        units[i / k] = ids.map((id) => pool.get(id)!);
+      }
+    };
+    if (coachF) build(fwd, isForward, trio);
+    if (coachD) build(def, isDefence, (m) => pair(m[0]!, m[1]!));
+  }
   const fill = (units: (LeaguePlayer | null)[][], slots: readonly string[], ok: (p: LeaguePlayer, pos: string) => boolean) => {
     for (const unit of units) for (let k = 0; k < unit.length; k++) {
       if (unit[k] !== null) continue;
@@ -152,7 +174,8 @@ export function coachPlan(club: ClubState, ctx: CoachContext): { team: SimTeam; 
   const F = skatersAll.filter(isForward).sort(byOverall), Dd = skatersAll.filter(isDefence).sort(byOverall);
   let dressedSk: LeaguePlayer[] = [];
   let lines: { forwards: [string, string, string][]; defence: [string, string][] } | null = null;
-  if (club.lines !== null) {
+  // Lines with both groups left to the coach are the coach's lines.
+  if (club.lines !== null && !(leftToCoach(club.lines.forwards) && leftToCoach(club.lines.defence))) {
     lines = ownerLines(club.lines, skatersAll, roster, scratched, notes);
     if (lines === null) notes.push('the owner lines could not be filled; the coach built them');
   }
@@ -186,7 +209,7 @@ export function coachPlan(club: ClubState, ctx: CoachContext): { team: SimTeam; 
   if (starter === undefined) notes.push('goalie: no goalie can play; a skater stands in net');
   if (club.units !== null && club.units !== undefined) {
     team.units = club.units;
-    for (const [kind, units] of Object.entries(club.units)) for (const u of units) for (const id of u) if (!onLines.has(id)) notes.push(`${kind}: ${id} is not dressed; the sim's coach took his place`);
+    for (const [kind, units] of Object.entries(club.units)) for (const u of units) for (const id of u) if (id !== '' && !onLines.has(id)) notes.push(`${kind}: ${id} is not dressed; the sim's coach took his place`);
   }
   return { team, notes };
 }

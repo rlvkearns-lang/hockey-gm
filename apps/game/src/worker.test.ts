@@ -1,0 +1,255 @@
+/**
+ * The worker's message handler as a plain function, with the real stats sim and the bundled league file. No test reads
+ * a particular player's numbers or a particular game's score: ratings and the league file change under this package.
+ */
+import { describe, expect, it } from 'vitest';
+import { goalieTotals, loadFromJson, skaterTotals, standings, type LeagueState } from '@hockey/league';
+import type { BoxView, ClubTag, DayView, FromWorker, HomeView, Request, StandingsView, Summary, ClubScheduleView } from './protocol';
+import { createHandler } from './worker';
+import leagueJson from '@hockey/data/league.json';
+import type { LeagueFile } from '@hockey/league';
+
+const FILE = leagueJson as unknown as LeagueFile;
+
+function setup() {
+  const handler = createHandler(undefined, FILE);
+  const posted: FromWorker[] = [];
+  let id = 0;
+  const call = <T,>(msg: Request): T => {
+    const n = ++id;
+    handler.handle({ ...msg, id: n }, (m) => posted.push(m));
+    const reply = posted.find((m) => m.type === 'reply' && m.id === n);
+    if (reply === undefined || reply.type !== 'reply') throw new Error('no reply');
+    if (!reply.ok) throw new Error(reply.error);
+    return reply.data as T;
+  };
+  return { handler, posted, call };
+}
+
+describe('the worker', () => {
+  it('lists the clubs before any game exists; other views need a game', () => {
+    const { call } = setup();
+    const clubs = call<ClubTag[]>({ type: 'get', view: { kind: 'clubs' } });
+    expect(clubs.length).toBe(32);
+    expect(clubs.find((c) => c.id === 'VAN')).toMatchObject({ name: 'Vancouver Canucks', division: 'Pacific' });
+    expect(() => call({ type: 'get', view: { kind: 'home' } })).toThrow(/no game/);
+  });
+
+  it('new game, sim a week: the home view lists the club\'s results and next games', () => {
+    const { call, posted, handler } = setup();
+    const s0 = call<Summary>({ type: 'new', club: 'VAN', seed: 12345 });
+    expect(s0.userClub).toBe('VAN');
+    expect(s0.record).toMatchObject({ gp: 0, w: 0, l: 0, otl: 0, pts: 0 });
+    expect(s0.stops.map((b) => b.label)).toEqual(['Play next game', 'Day', 'Week', 'To end of season']);
+    const s1 = call<{ summary: Summary; played: number }>({ type: 'sim', stop: 'week' });
+    expect(s1.played).toBeGreaterThan(0);
+    expect(posted.some((m) => m.type === 'progress')).toBe(true);
+    const st = handler.state()!;
+    const mine = st.schedule.filter((s) => s.home === 'VAN' || s.away === 'VAN');
+    const played = mine.filter((s) => st.results[s.id] !== undefined);
+    expect(played.length).toBeGreaterThan(0);
+    expect(s1.summary.record.gp).toBe(played.length);
+
+    const home = call<HomeView>({ type: 'get', view: { kind: 'home' } });
+    expect(home.last?.id).toBe(played[played.length - 1]!.id);
+    expect(home.last?.score).toBeDefined();
+    expect(home.recent.map((g) => g.id)).toEqual(played.slice(-5).reverse().map((s) => s.id));
+    const upcoming = mine.filter((s) => s.day >= st.day && s.day < st.day + 7);
+    expect(home.next.map((g) => g.id)).toEqual(upcoming.map((s) => s.id));
+    for (const g of home.next) expect(g.score).toBeUndefined();
+    expect(home.division.map((r) => r.club)).toEqual(standings(st).filter((r) => r.division === 'Pacific').map((r) => r.club));
+    expect(home.leaders.points[0]!.id).toBe(skaterTotals(st)[0]!.id);
+    expect(home.leaders.points.length).toBe(5);
+    expect(home.topScorers.every((p) => p.club === 'VAN')).toBe(true);
+    expect(home.news.length).toBeGreaterThan(0);
+    // The results Recent shows are not repeated in the news.
+    const recent = new Set(home.recent.map((g) => g.id));
+    expect(home.news.some((n) => n.kind === 'result' && recent.has(n.game!))).toBe(false);
+  });
+
+  it('standings rows match standings()', () => {
+    const { call, handler } = setup();
+    call({ type: 'new', club: 'TOR', seed: 3 });
+    call({ type: 'sim', stop: 'week' });
+    const v = call<StandingsView>({ type: 'get', view: { kind: 'standings' } });
+    expect(v.rows).toEqual(standings(handler.state()!));
+    expect(v.format).toBe('nhl');
+    expect(v.conferences.map((c) => c.name).sort()).toEqual(['Eastern', 'Western']);
+    expect(v.conferences.flatMap((c) => c.divisions).sort()).toEqual(['Atlantic', 'Central', 'Metropolitan', 'Pacific']);
+  });
+
+  it('a box score view\'s totals match the SimResult', () => {
+    const { call, handler } = setup();
+    call({ type: 'new', club: 'VAN', seed: 77 });
+    call({ type: 'sim', stop: 'week' });
+    const st = handler.state()!;
+    for (const [id, rec] of Object.entries(st.results)) {
+      if (rec.trimmed) continue;
+      const r = rec.result;
+      const box = call<BoxView>({ type: 'get', view: { kind: 'box', id } });
+      expect(box.trimmed).toBe(false);
+      for (const side of ['home', 'away'] as const) {
+        expect(box.byPeriod[side].reduce((a, b) => a + b, 0)).toBe(r.score[side]);
+        const sk = box.skaters[side];
+        expect(sk.reduce((a, p) => a + p.g, 0)).toBe(r.team[side].goals);
+        expect(sk.reduce((a, p) => a + p.s, 0)).toBe(r.team[side].shots);
+        expect(sk.reduce((a, p) => a + p.pim, 0)).toBe(r.team[side].pim);
+        expect(box.goalies[side].reduce((a, g) => a + g.saves, 0)).toBe(r.goalies.filter((g) => g.side === side).reduce((a, g) => a + g.saves, 0));
+        expect(box.team.find((t) => t.label === 'Shots')![side]).toBe(String(r.team[side].shots));
+      }
+      expect(box.scoring.flatMap((p) => p.goals).length).toBe(r.goals.length);
+      expect(box.penalties.flatMap((p) => p.items).length).toBe(r.penalties.length);
+      expect(box.stars.length).toBe(3);
+      expect(box.periods.length).toBe(box.byPeriod.home.length);
+      // The running score after the last goal in play equals the score less any shootout winner.
+      const last = box.scoring.flatMap((p) => p.goals).at(-1);
+      if (last !== undefined && r.decidedIn !== 'shootout') expect(last.score).toBe(`${r.score.away}-${r.score.home}`);
+    }
+  });
+
+  it('a trimmed game still has its scoring summary; an unknown game is an error', () => {
+    const { call, handler } = setup();
+    call({ type: 'new', club: 'VAN', seed: 5 });
+    call({ type: 'sim', stop: 'week' });
+    call({ type: 'sim', stop: 'week' });
+    const st = handler.state()!;
+    const trimmed = Object.values(st.results).find((g) => g.trimmed === true)!;
+    expect(trimmed).toBeDefined();
+    const box = call<BoxView>({ type: 'get', view: { kind: 'box', id: trimmed.id } });
+    expect(box.trimmed).toBe(true);
+    expect(box.scoring.flatMap((p) => p.goals).length).toBe(trimmed.result.goals.length);
+    expect(box.skaters.home).toEqual([]);
+    expect(() => call({ type: 'get', view: { kind: 'box', id: 'nope' } })).toThrow(/no game nope/);
+  });
+
+  it('the day view and the club schedule', () => {
+    const { call, handler } = setup();
+    call({ type: 'new', club: 'VAN', seed: 9 });
+    const before = call<DayView>({ type: 'get', view: { kind: 'day' } });
+    expect(before.games.length).toBeGreaterThan(0);
+    expect(before.games.every((g) => g.score === undefined)).toBe(true);
+    expect(before.prev).toBeNull();
+    call({ type: 'sim', stop: 'day' });
+    const st = handler.state()!;
+    const d = call<DayView>({ type: 'get', view: { kind: 'day' } });
+    // Default: the last day played.
+    const lastPlayed = st.schedule.filter((s) => st.results[s.id] !== undefined).at(-1)!;
+    expect(d.date).toBe(lastPlayed.date);
+    expect(d.games.every((g) => g.score !== undefined)).toBe(true);
+    expect(d.next).not.toBeNull();
+    const n = call<DayView>({ type: 'get', view: { kind: 'day', date: d.next! } });
+    expect(n.prev).toBe(d.date);
+    const cs = call<ClubScheduleView>({ type: 'get', view: { kind: 'clubSchedule' } });
+    expect(cs.games.length).toBe(84);
+    expect(cs.games.filter((g) => g.score !== undefined).length).toBe(st.records.VAN!.gp);
+  });
+
+  it('setClub, save and load through messages; a bad file is refused and the game kept', () => {
+    const { call, handler } = setup();
+    call({ type: 'new', club: 'VAN', seed: 1 });
+    call({ type: 'sim', stop: 'day' });
+    const van = handler.state()!.clubs.find((c) => c.id === 'VAN')!;
+    const sit = van.players.find((p) => p.position !== 'G')!.id;
+    call({ type: 'setClub', club: 'VAN', patch: { scratches: [sit] } });
+    expect(handler.state()!.clubs.find((c) => c.id === 'VAN')!.scratches).toEqual([sit]);
+    expect(() => call({ type: 'setClub', club: 'VAN', patch: { scratches: van.players.map((p) => p.id) } })).toThrow(/five skaters/);
+    const json = call<string>({ type: 'get', view: { kind: 'save' } });
+    const before: LeagueState = handler.state()!;
+    expect(loadFromJson(json)).toEqual(before);
+    expect(() => call({ type: 'load', json: '{"x":1}' })).toThrow(/not a hockey-gm save/);
+    expect(handler.state()).toBe(before);
+    const fresh = setup();
+    const s = fresh.call<Summary>({ type: 'load', json });
+    expect(s.userClub).toBe('VAN');
+    expect(fresh.handler.state()).toEqual(before);
+  });
+
+  it('the buttons follow the phase: playoffs offer the next round and the end; nothing after the final', () => {
+    const { call, handler } = setup();
+    call({ type: 'new', club: 'VAN', seed: 2 });
+    const s = call<{ summary: Summary }>({ type: 'sim', stop: 'seasonEnd' }).summary;
+    expect(s.phase).toBe('playoffs');
+    expect(s.stops.map((b) => b.stop)).toEqual([...(s.userAlive ? ['nextUserGame'] : []), 'day', 'week', 'roundEnd', 'end']);
+    const done = call<{ summary: Summary }>({ type: 'sim', stop: 'end' }).summary;
+    expect(done.phase).toBe('done');
+    expect(done.stops).toEqual([]);
+    expect(done.champion).not.toBeNull();
+    const again = call<{ summary: Summary; played: number }>({ type: 'sim', stop: 'end' });
+    expect(again.played).toBe(0);
+    const home = call<HomeView>({ type: 'get', view: { kind: 'home' } });
+    expect(home.leaders.savePct.length).toBeGreaterThan(0);
+    const ids = new Set(goalieTotals(handler.state()!).map((x) => x.id));
+    for (const g of home.leaders.savePct) expect(ids.has(g.id)).toBe(true);
+  });
+});
+
+describe('box scores of games decided after regulation', () => {
+  // Constructed games: a real league state, with one scheduled game given a result built here.
+  function withResult(decidedIn: 'overtime' | 'shootout') {
+    const handler = createHandler(undefined, FILE);
+    handler.handle({ id: 1, type: 'new', club: 'VAN', seed: 4 }, () => {});
+    const st = handler.state()!;
+    const slot = st.schedule[0]!;
+    const home = st.clubs.find((c) => c.id === slot.home)!.players.filter((p) => p.position !== 'G');
+    const away = st.clubs.find((c) => c.id === slot.away)!.players.filter((p) => p.position !== 'G');
+    const hg = st.clubs.find((c) => c.id === slot.home)!.players.find((p) => p.position === 'G')!;
+    const ag = st.clubs.find((c) => c.id === slot.away)!.players.find((p) => p.position === 'G')!;
+    const line = (id: string, side: 'home' | 'away', goals: number) => ({
+      id, side, goals, assists: 0, shots: goals + 2, attempts: goals + 4, hits: 1, blocks: 0, giveaways: 0, takeaways: 0, faceoffsWon: 0, faceoffsLost: 0,
+      plusMinus: 0, pim: 0, ppGoals: 0, ppAssists: 0, shGoals: 0, shAssists: 0, gwg: 0, toi: 1200, toiPp: 0, toiSh: 0, soAttempts: 0, soGoals: 0,
+    });
+    const team = (goals: number, shots: number) => ({ goals, shots, attempts: shots + 10, hits: 10, blocks: 5, giveaways: 3, takeaways: 3, faceoffsWon: 30, pim: 0, ppOpportunities: 0, ppGoals: 0, shGoals: 0, enGoals: 0 });
+    // 2-2 after regulation; overtime: home scores in period 4; shootout: none in play, the home side wins it.
+    const goals = [
+      { period: 1, clock: 300, side: 'away' as const, scorer: away[0]!.id, assists: [], strength: 'even' as const, emptyNet: false, kind: 'wrist' as const },
+      { period: 2, clock: 100, side: 'home' as const, scorer: home[0]!.id, assists: [home[1]!.id], strength: 'powerPlay' as const, emptyNet: false, kind: 'slap' as const },
+      { period: 3, clock: 900, side: 'away' as const, scorer: away[0]!.id, assists: [], strength: 'even' as const, emptyNet: false, kind: 'tip' as const },
+      { period: 3, clock: 1100, side: 'home' as const, scorer: home[1]!.id, assists: [], strength: 'even' as const, emptyNet: false, kind: 'wrist' as const },
+      ...(decidedIn === 'overtime' ? [{ period: 4, clock: 140, side: 'home' as const, scorer: home[2]!.id, assists: [], strength: 'even' as const, emptyNet: false, kind: 'wrist' as const }] : []),
+    ];
+    const homeGoals = decidedIn === 'overtime' ? 3 : 2;
+    st.results[slot.id] = {
+      id: slot.id,
+      result: {
+        score: { home: 3, away: 2 }, winner: 'home', decidedIn, periods: 4,
+        team: { home: team(homeGoals, 30), away: team(2, 25) },
+        skaters: [line(home[0]!.id, 'home', 1), line(home[1]!.id, 'home', 1), line(home[2]!.id, 'home', homeGoals - 2), line(away[0]!.id, 'away', 2)],
+        goalies: [
+          { id: hg.id, side: 'home', shotsAgainst: 25, saves: 23, goalsAgainst: 2, toi: 3900, decision: 'W', shutout: false },
+          { id: ag.id, side: 'away', shotsAgainst: 30, saves: 30 - homeGoals, goalsAgainst: homeGoals, toi: 3900, decision: 'OTL', shutout: false },
+        ],
+        goals, penalties: [],
+        shootout: decidedIn === 'shootout' ? [{ side: 'away', shooter: away[0]!.id, goal: false }, { side: 'home', shooter: home[0]!.id, goal: true }] : [],
+        stars: [home[0]!.id, hg.id, away[0]!.id], seed: 1,
+      },
+    };
+    const posted: FromWorker[] = [];
+    handler.handle({ id: 2, type: 'get', view: { kind: 'box', id: slot.id } }, (m) => posted.push(m));
+    const r = posted[0]!;
+    if (r.type !== 'reply' || !r.ok) throw new Error('no box');
+    return r.data as BoxView;
+  }
+
+  it('overtime: an OT column, totals equal the score, the overtime goal is the winner', () => {
+    const box = withResult('overtime');
+    expect(box.periods).toEqual(['1st', '2nd', '3rd', 'OT']);
+    expect(box.byPeriod).toEqual({ home: [0, 1, 1, 1], away: [1, 0, 1, 0] });
+    expect(box.scoring.map((p) => p.period)).toEqual(['1st', '2nd', '3rd', 'OT']);
+    const all = box.scoring.flatMap((p) => p.goals);
+    expect(all.filter((g) => g.gwg).map((g) => g.clock)).toEqual(['2:20']);
+    expect(all.at(-1)!.score).toBe('2-3');
+    expect(all[1]!.strength).toBe('PP');
+    expect(box.decisions.map((d) => d.decision).sort()).toEqual(['OTL', 'W']);
+    expect(box.shots).toEqual({ home: 30, away: 25 });
+  });
+
+  it('shootout: an OT and an SO column, the winner\'s score is goals in play plus one, no game-winner', () => {
+    const box = withResult('shootout');
+    expect(box.periods).toEqual(['1st', '2nd', '3rd', 'OT', 'SO']);
+    expect(box.byPeriod).toEqual({ home: [0, 1, 1, 0, 1], away: [1, 0, 1, 0, 0] });
+    expect(box.byPeriod.home.reduce((a, b) => a + b, 0)).toBe(box.score.home);
+    expect(box.byPeriod.away.reduce((a, b) => a + b, 0)).toBe(box.score.away);
+    expect(box.scoring.flatMap((p) => p.goals).some((g) => g.gwg)).toBe(false);
+    expect(box.shootout.map((s) => s.goal)).toEqual([false, true]);
+  });
+});

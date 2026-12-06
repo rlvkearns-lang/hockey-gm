@@ -1,0 +1,110 @@
+/**
+ * The page's side of the league engine. Normally the engine runs in a Web Worker (see main.ts for how the worker is
+ * made); requests carry ids, progress goes to the caller's callback, errors come back as rejected promises.
+ *
+ * When no worker can start (the constructor throws, the worker errors or stays silent before its first reply, as a
+ * strict content policy or a sandboxed frame can make it), the client falls back to running the same handler on the
+ * main thread: it loads the worker module (`./worker`, the only other place `simulateQuick` is reached from) with a
+ * dynamic import and replays the requests still waiting. The page then pauses while it sims, and says so.
+ */
+import type { ClubPatch, LeagueFile, SimStop } from '@hockey/league';
+import type { FromWorker, Request, ScratchReply, SimReply, Summary, ToWorker, ViewRequest, Views } from './protocol';
+
+type Pending = { req: ToWorker; resolve: (v: unknown) => void; reject: (e: Error) => void; progress?: (done: number, total: number) => void };
+export type Mode = 'starting' | 'worker' | 'local';
+export type ClientOptions = {
+  file: LeagueFile;
+  /** Makes the worker; may throw. Absent: run on the main thread from the start. */
+  makeWorker?: () => Worker;
+  /** How long the worker may stay silent after start before the fallback takes over. */
+  startTimeoutMs?: number;
+  /** Told once when the fallback takes over, with the reason. */
+  onFallback?: (why: string) => void;
+};
+
+export class Client {
+  mode: Mode = 'starting';
+  private worker: Worker | null = null;
+  private local: ((m: ToWorker) => void) | null = null;
+  private next = 1;
+  private pending = new Map<number, Pending>();
+  private heard = false;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private falling: Promise<void> | null = null;
+
+  constructor(private opts: ClientOptions) {
+    if (opts.makeWorker === undefined) void this.fallBack('no worker was asked for');
+    else {
+      try {
+        const w = opts.makeWorker();
+        this.worker = w;
+        w.addEventListener('message', (e: MessageEvent<FromWorker>) => {
+          if (!this.heard) { this.heard = true; this.mode = 'worker'; clearTimeout(this.timer); }
+          this.deliver(e.data);
+        });
+        w.addEventListener('error', (e) => {
+          e.preventDefault?.();
+          if (!this.heard) { void this.fallBack(`the worker failed to start (${e.message || 'error'})`); return; }
+          const err = new Error(`the simulation worker failed: ${e.message || 'unknown error'}`);
+          for (const p of this.pending.values()) p.reject(err);
+          this.pending.clear();
+        });
+        this.timer = setTimeout(() => { if (!this.heard) void this.fallBack('the worker did not answer'); }, opts.startTimeoutMs ?? 6000);
+      } catch (e) {
+        void this.fallBack(`the worker could not be created (${(e as Error).message})`);
+      }
+    }
+    void this.send({ type: 'init', file: opts.file });
+  }
+
+  private deliver(m: FromWorker): void {
+    const p = this.pending.get(m.id);
+    if (p === undefined) return;
+    if (m.type === 'progress') { p.progress?.(m.done, m.total); return; }
+    this.pending.delete(m.id);
+    if (m.ok) p.resolve(m.data); else p.reject(new Error(m.error));
+  }
+
+  private fallBack(why: string): Promise<void> {
+    if (this.falling !== null) return this.falling;
+    clearTimeout(this.timer);
+    try { this.worker?.terminate(); } catch { /* ignore */ }
+    this.worker = null;
+    this.falling = (async () => {
+      const { createHandler } = await import('./worker');
+      const handler = createHandler(undefined, this.opts.file);
+      // Each request runs on a later task, so the page can paint the status line first.
+      this.local = (m) => { setTimeout(() => handler.handle(m, (r) => this.deliver(r)), 0); };
+      this.mode = 'local';
+      this.opts.onFallback?.(why);
+      for (const p of [...this.pending.values()].sort((a, b) => a.req.id - b.req.id)) this.local(p.req);
+    })();
+    return this.falling;
+  }
+
+  private send<T>(req: Request, progress?: (done: number, total: number) => void): Promise<T> {
+    const id = this.next++;
+    const msg = { ...req, id } as ToWorker;
+    return new Promise<T>((resolve, reject) => {
+      this.pending.set(id, { req: msg, resolve: resolve as (v: unknown) => void, reject, progress });
+      if (this.local !== null) this.local(msg);
+      else if (this.worker !== null) this.worker.postMessage(msg);
+      // Otherwise the fallback is loading and replays it.
+    });
+  }
+
+  newGame(club: string, seed: number): Promise<Summary> { return this.send({ type: 'new', club, seed }); }
+  load(json: string): Promise<Summary> { return this.send({ type: 'load', json }); }
+  sim(stop: SimStop, progress?: (done: number, total: number) => void): Promise<SimReply> { return this.send({ type: 'sim', stop }, progress); }
+  setClub(club: string, patch: ClubPatch): Promise<Summary> { return this.send({ type: 'setClub', club, patch }); }
+  scratch(player: string, scratched: boolean): Promise<ScratchReply> { return this.send({ type: 'scratch', player, scratched }); }
+  get<K extends ViewRequest['kind']>(view: Extract<ViewRequest, { kind: K }>): Promise<Views[K]> { return this.send({ type: 'get', view }); }
+}
+
+let shared: Client | null = null;
+/** The page's one client, set by boot. */
+export function client(): Client {
+  if (shared === null) throw new Error('the page has not started');
+  return shared;
+}
+export function useClient(c: Client | null): void { shared = c; }

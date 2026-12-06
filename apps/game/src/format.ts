@@ -1,0 +1,63 @@
+/** Formatting for the page: records, rates, times, periods and dates (dates as YYYY-MM-DD, worked in UTC). */
+
+export const record = (w: number, l: number, otl: number): string => `${w}-${l}-${otl}`;
+
+/** +3, −2 (a true minus sign), 0. */
+export const signed = (n: number): string => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
+
+/** A rate the hockey way: .912, 1.000. */
+export function pct3(x: number): string {
+  const s = x.toFixed(3);
+  return s.startsWith('0') ? s.slice(1) : s;
+}
+
+export const decimal = (x: number, places: number): string => x.toFixed(places);
+
+/** Seconds as m:ss (ice time, rounded to the second). */
+export function toi(seconds: number): string {
+  const s = Math.round(seconds);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+/** Seconds into a period as m:ss. */
+export const clock = (seconds: number): string => toi(Math.floor(seconds));
+
+/** 1st, 2nd, 3rd; OT; 2OT, 3OT… for playoff overtimes. */
+export function periodLabel(period: number, playoff: boolean): string {
+  if (period <= 3) return ['1st', '2nd', '3rd'][period - 1]!;
+  const n = period - 3;
+  return !playoff || n === 1 ? 'OT' : `${n}OT`;
+}
+
+const DAY = 86_400_000;
+const utc = (date: string): Date => new Date(`${date}T00:00:00Z`);
+
+export function addDays(date: string, days: number): string {
+  return new Date(utc(date).getTime() + days * DAY).toISOString().slice(0, 10);
+}
+
+const WEEKDAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+/** "Tue Oct 6". */
+export function dateShort(date: string): string {
+  const d = utc(date);
+  return `${WEEKDAY[d.getUTCDay()]!.slice(0, 3)} ${MONTH[d.getUTCMonth()]!.slice(0, 3)} ${d.getUTCDate()}`;
+}
+
+/** "Tuesday, October 6, 2026". */
+export function dateLong(date: string): string {
+  const d = utc(date);
+  return `${WEEKDAY[d.getUTCDay()]}, ${MONTH[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`;
+}
+
+/** Ink (text colour) that reads on a chip of colour `hex`: near-black on light colours, white on dark. */
+export function inkOn(hex: string): string {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+  if (m === null) return '#fff';
+  const n = parseInt(m[1]!, 16);
+  const lin = (c: number) => { const x = c / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; };
+  const L = 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
+  // Contrast against white v against #111 (L ≈ 0.0056): pick the larger.
+  return (1.05 / (L + 0.05)) >= ((L + 0.05) / 0.0556) ? '#fff' : '#111';
+}

@@ -2,8 +2,10 @@
 export * from './types';
 export { coachSetup, coachPlan, clubUnits, startsBackup, type CoachContext } from './coach';
 export { generateSchedule } from './schedule';
-export { standings, leagueOrder, nhlStructure } from './standings';
+export { standings, leagueOrder, nhlStructure, playoffCertainty } from './standings';
 export { skaterTotals, goalieTotals } from './stats';
-export { newLeague, simDay, simUntil, nextGameDay, type SimStop } from './season';
+export { newLeague, simDay, simUntil, nextGameDay, userGameAhead, type SimStop } from './season';
 export { saveToJson, loadFromJson } from './save';
+export { setClub, type ClubPatch } from './club';
+export { seedPlayoffs } from './playoffs';
 export { TUNING } from './tuning';

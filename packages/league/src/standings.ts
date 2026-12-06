@@ -138,3 +138,46 @@ export function standings(state: LeagueState): StandingRow[] {
     };
   });
 }
+
+/**
+ * Clubs certain of a playoff place ('in') or certain to miss ('out') whatever happens in their remaining regular-season
+ * games (null: still open). Sufficient conditions only, so it never claims what is not settled:
+ * - NHL format: a club misses only with at least three division rivals and two more wild-card rivals above it, so it is
+ *   in when fewer than five conference rivals can still reach its points; it is out when at least three division rivals
+ *   already have more points than it can reach and, beyond the three of each division that could take its places, two
+ *   more conference rivals do too.
+ * - Top-sixteen format: in when fewer than k clubs can reach its points; out when k clubs already have more than it can.
+ */
+export function playoffCertainty(state: LeagueState): Map<string, 'in' | 'out' | null> {
+  const left = new Map(state.clubs.map((c) => [c.id, 0]));
+  for (const s of state.schedule) {
+    if (s.round !== undefined || s.day < state.day) continue;
+    left.set(s.home, left.get(s.home)! + 1);
+    left.set(s.away, left.get(s.away)! + 1);
+  }
+  const now = new Map(state.clubs.map((c) => [c.id, points(state.records[c.id]!)]));
+  const max = new Map(state.clubs.map((c) => [c.id, now.get(c.id)! + 2 * left.get(c.id)!]));
+  const out = new Map<string, 'in' | 'out' | null>();
+  const nhl = nhlStructure(state.clubs);
+  for (const c of state.clubs) {
+    const P = now.get(c.id)!, M = max.get(c.id)!;
+    const rivals = state.clubs.filter((x) => x.id !== c.id && (nhl === null || x.conference === c.conference));
+    const canReach = rivals.filter((x) => max.get(x.id)! >= P).length;
+    const surelyAbove = rivals.filter((x) => now.get(x.id)! > M);
+    let status: 'in' | 'out' | null = null;
+    if (nhl === null) {
+      const k = bracketSize(state.clubs.length);
+      if (canReach < k) status = 'in';
+      else if (surelyAbove.length >= k) status = 'out';
+    } else {
+      if (canReach < 5) status = 'in';
+      else {
+        const a = surelyAbove.filter((x) => x.division === c.division).length;
+        const b = surelyAbove.length - a;
+        if (a >= 3 && (a - 3) + Math.max(0, b - 3) >= 2) status = 'out';
+      }
+    }
+    out.set(c.id, status);
+  }
+  return out;
+}

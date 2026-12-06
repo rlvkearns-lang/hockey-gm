@@ -1,0 +1,95 @@
+/**
+ * The simulation worker: the only file that imports the stats sim (`simulateQuick`). It holds the
+ * LeagueState and answers the messages in protocol.ts (`new`, `load`, `sim`, `setClub`, `get`), posting progress while a
+ * sim runs and a trimmed view-model as the reply, so the main thread never holds the simulator or the state.
+ *
+ * The league file arrives in the first message (`init`): the page bundles it once. `createHandler` is a plain function
+ * (the tests drive it directly, and the page's fallback runs it on the main thread when no worker can start, see
+ * client.ts); the bottom of the file wires it to the worker's message port when this runs as a Web Worker.
+ */
+import { loadFromJson, newLeague, saveToJson, setClub, simUntil, type LeagueFile, type LeagueState } from '@hockey/league';
+import { simulateQuick, type GameSimulator } from '@hockey/sim';
+import type { FromWorker, Request, ScratchReply, SimReply, ToWorker, ViewRequest } from './protocol';
+import { boxView, clubScheduleView, clubTags, dayView, home, standingsView, summary } from './views';
+import { linesView, playerView, rosterView, scratch, tacticsView } from './views-club';
+import { playoffsView, statsView } from './views-stats';
+
+const now = (): number => (typeof performance !== 'undefined' ? performance.now() : 0);
+
+export function createHandler(sim: GameSimulator = simulateQuick, initial: LeagueFile | null = null) {
+  let state: LeagueState | null = null;
+  let file: LeagueFile | null = initial;
+  const league = (): LeagueFile => {
+    if (file === null) throw new Error('the league file has not arrived');
+    return file;
+  };
+  const need = (): LeagueState => {
+    if (state === null) throw new Error('no game loaded: start a new game or load a save');
+    return state;
+  };
+
+  function view(v: ViewRequest): unknown {
+    switch (v.kind) {
+      case 'clubs': return clubTags(league().clubs);
+      case 'summary': return summary(need());
+      case 'home': return home(need());
+      case 'standings': return standingsView(need());
+      case 'day': return dayView(need(), v.date);
+      case 'clubSchedule': return clubScheduleView(need());
+      case 'box': return boxView(need(), v.id);
+      case 'save': return saveToJson(need());
+      case 'roster': return rosterView(need(), v.club);
+      case 'lines': return linesView(need());
+      case 'tactics': return tacticsView(need());
+      case 'player': return playerView(need(), v.id);
+      case 'stats': return statsView(need(), v.query);
+      case 'playoffs': return playoffsView(need());
+    }
+  }
+
+  function run(msg: Request, progress: (done: number, total: number) => void): unknown {
+    switch (msg.type) {
+      case 'init': file = msg.file; return null;
+      case 'new': state = newLeague(league(), msg.club, msg.seed); return summary(state);
+      case 'load': state = loadFromJson(msg.json); return summary(state);
+      case 'setClub': state = setClub(need(), msg.club, msg.patch); return summary(state);
+      case 'scratch': {
+        const r = scratch(need(), msg.player, msg.scratched);
+        state = r.state;
+        const reply: ScratchReply = { summary: summary(state), freed: r.freed };
+        return reply;
+      }
+      case 'get': return view(msg.view);
+      case 'sim': {
+        const before = need();
+        const t0 = now();
+        const played0 = Object.keys(before.results).length;
+        state = simUntil(before, sim, msg.stop, progress);
+        const reply: SimReply = { summary: summary(state), played: Object.keys(state.results).length - played0, ms: Math.round(now() - t0) };
+        return reply;
+      }
+    }
+  }
+
+  return {
+    /** The current state (tests only; never posted). */
+    state: (): LeagueState | null => state,
+    handle(msg: ToWorker, post: (m: FromWorker) => void): void {
+      try {
+        const data = run(msg, (done, total) => post({ type: 'progress', id: msg.id, done, total }));
+        post({ type: 'reply', id: msg.id, ok: true, data });
+      } catch (e) {
+        post({ type: 'reply', id: msg.id, ok: false, error: e instanceof Error ? e.message : String(e) });
+      }
+    },
+  };
+}
+
+// Running as a Web Worker: answer messages from the page.
+type Port = { postMessage(m: unknown): void; addEventListener(t: 'message', f: (e: MessageEvent<ToWorker>) => void): void };
+const scope = globalThis as unknown as Partial<Port> & { document?: unknown; importScripts?: unknown };
+if (scope.document === undefined && typeof scope.importScripts === 'function' && typeof scope.postMessage === 'function') {
+  const port = scope as Port;
+  const handler = createHandler();
+  port.addEventListener('message', (e) => handler.handle(e.data, (m) => port.postMessage(m)));
+}
