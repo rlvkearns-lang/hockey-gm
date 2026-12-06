@@ -62,11 +62,15 @@ describe('simUntil edges', () => {
   });
 
   it('nextUserGame in the regular season after the user club\'s last game stops at the end of the regular season', () => {
-    let st = newLeague(leagueFile(), 'TOR', 6);
+    // Every real club plays on the last day: drop the user club's last two games so it finishes early.
+    const real = leagueFile();
+    const torGames = real.schedule!.filter((s) => s.home === 'TOR' || s.away === 'TOR');
+    const drop = new Set(torGames.slice(-2).map((s) => s.id));
+    let st = newLeague({ ...real, schedule: real.schedule!.filter((s) => !drop.has(s.id)) }, 'TOR', 6);
     const mine = st.schedule.filter((s) => s.home === 'TOR' || s.away === 'TOR');
     const lastDay = Math.max(...mine.map((s) => s.day));
     const seasonLast = Math.max(...st.schedule.map((s) => s.day));
-    if (lastDay === seasonLast) return; // nothing to check with this schedule
+    expect(lastDay).toBeLessThan(seasonLast);
     while (st.day <= lastDay) st = simUntil(st, sim, 'day');
     expect(st.phase).toBe('regular');
     st = simUntil(st, sim, 'nextUserGame');
