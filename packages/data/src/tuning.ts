@@ -68,13 +68,14 @@ export const TUNING = {
   /**
    * The calibration through the sim (calibrate.ts): passes of `rounds` rounds each (every club a game a round), seeds
    * from `seed`; pass i moves a habit by step[i] of the log of its gap (smaller steps later, so the sim's noise and the
-   * coach's line changes as ratings move average out) and accuracy by `step` of the log of the gap in
+   * coach's line changes as ratings move average out) and the accuracy offset by step[i] of the log of the gap in
    * goals per attempt over `perPoint` (about the sim's change in goals per attempt a point of accuracy: goal chance and
-   * misses), solved accuracy held to `accuracy` (a readable rating; a finisher beyond it keeps the rest of his gap).
+   * misses), the offset held to +/- accuracy.reach of the ranked rating (what it cannot reach goes to the shoot habit).
+   * Shoot and pass habits are held to habits.band unless his real rate is in his group's outer habits.tail.
    * `k`: minutes pulling his real attempts and assists a minute, and attempts pulling his goals per attempt, to the prior
    * for the targets (lighter than the ranks': a star's real production is the target).
    */
-  calibrate: { rounds: [100, 100, 150, 200, 250, 300], step: [1, 0.8, 0.6, 0.45, 0.35, 0.25], seed: 7_000_001, perPoint: 0.012, accuracy: { min: 25, max: 99 }, k: { attempts: 30, goalsPerAttempt: 60, assists: 100 } },
+  calibrate: { rounds: [100, 100, 150, 200, 250, 300], step: [1, 0.8, 0.6, 0.45, 0.35, 0.25], seed: 7_000_001, perPoint: 0.012, accuracy: { reach: 8 }, habits: { band: [0.1, 0.9] as [number, number], tail: 0.03 }, k: { attempts: 30, goalsPerAttempt: 60, assists: 100 } },
   /**
    * The overall (overall.ts): a weighted mean of his ratings (position weights plus his styles' attribute bias at
    * `styleWeight` a bias point), stretched about `centre` by `stretch` (skaters) or `goalieStretch` (goalies), clamped 1..99.

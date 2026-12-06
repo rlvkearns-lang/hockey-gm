@@ -1,96 +1,126 @@
 /**
- * Finishing, shooting and passing solved through the sim (Task 4 fix round 1, I-2): each real count enters the sim once.
+ * Shooting and passing solved through the sim, finishing nudged (Task 4 fix rounds 1 and 2, I-2): each real count
+ * enters the sim once, and the ratings a fan reads stay the stats' ranks.
  *
- * The sim multiplies many ratings into a man's shot attempts (his shoot habit, speed, iq, acceleration, shooting talent,
- * and his line's share of the play), into his goals per attempt (accuracy, power, poise, hand-eye, his passer's vision
- * and passing, his unit's edge) and into his assists (pass habit, passing, vision, his linemates' finishing). A rank for
- * each rating from his scoring would count his scoring once in every one of them. So the build plays the league in the
- * sim (season.ts: every club's dressed men, `rounds` rounds a pass, seeds from `seed`, not the sanity check's) and moves,
- * for every man dressed:
- *   - his shoot habit, until his attempts a game in the sim are his real ones;
- *   - his wristAccuracy and slapAccuracy together (his finishing), until his goals per attempt are his real ones;
- *   - his pass habit, until his assists a game are his real ones;
- * each by `step` of the log of the gap a pass (accuracy at `perPoint` of the log of goals per attempt a rating point),
- * habits held to 0..1 and ratings to 1..100. The real numbers are per game, two seasons blended (this season weighted),
- * each per-60 rate pulled to its replacement-level prior with TUNING.calibrate.k minutes, times his ice time a game.
- * Badges are earned again from his ratings before each pass. Men not dressed keep the habits they had; their accuracy
- * is read off the dressed men of their group: the straight line of solved accuracy on the log of goals per attempt.
+ * The sim multiplies many ratings into a man's attempts (his shoot habit, speed, iq, acceleration, shooting talent, his
+ * line's share of the play), his goals per attempt (accuracy, power, poise, hand-eye, his passer, his unit's edge) and
+ * his assists (pass habit, passing, vision, his linemates' finishing). So the build plays the league in the sim
+ * (season.ts: dressed and lined up by overall, as the season layer will; `rounds` rounds a pass, seeds from `seed`, not
+ * the sanity check's) and, for every man dressed, moves:
+ *   - his shoot habit until his attempts a minute are his real ones;
+ *   - his wristAccuracy and slapAccuracy by one offset, at most `accuracy.reach` from their ranked values, until his
+ *     goals per attempt are his real ones; the gap the offset cannot reach goes into his shoot habit (more or fewer
+ *     attempts, for his goals), and what is left stays as a residual;
+ *   - his pass habit until his assists a minute are his real ones;
+ * each by step[i] of the log of the gap in pass i (accuracy at `perPoint` of the log of goals per attempt a point).
+ * Habits are held to `habits.band` unless his real rate is in the group's outer `habits.tail` (then 0..1).
+ * The targets are his real rates pulled to the replacement-level prior with TUNING.calibrate.k. Badges and overalls
+ * are worked out again before each pass (the lines follow them). A man not dressed (call-up, scratch) gets his shoot
+ * and pass habits from the dressed men of his group: the straight line of solved habit on the log of the real rate.
  */
 import { earnedBadges } from '@hockey/engine/src/badges';
 import { TUNING as SIM } from '@hockey/sim';
 import type { ClubFile, LeaguePlayer } from './build';
-import { dressed, isDefence, isForward, playRounds } from './season';
+import { overall } from './overall';
+import { isDefence, isForward, playRounds } from './season';
 import { TUNING } from './tuning';
 
-/**
- * A man's real line the sim is moved to: attempts, goals and assists a minute on the ice, minutes a game, and his goals
- * per attempt as the ranks read it (`finish`).
- */
-export type Target = { attempts: number; goals: number; assists: number; toi: number; finish: number };
+/** A man's real line the sim is moved to: attempts, goals and assists a minute on the ice, and minutes a game. */
+export type Target = { attempts: number; goals: number; assists: number; toi: number };
+
+/** What the calibration could not reach, over the men it moved (last pass). */
+export type CalibrationReport = {
+  moved: number;
+  /** Men whose accuracy offset sits at the reach (either way). */
+  atReach: number;
+  /** Mean and largest |log(sim goals per attempt / real)| left, and the mean signed. */
+  goalGap: { meanAbs: number; max: number; mean: number };
+};
 
 const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));
+const r3 = (x: number) => Math.round(x * 1000) / 1000;
 
-/**
- * Moves the dressed men of `clubs` (in place) towards their `targets` (by player id); returns the gaps of the last pass
- * (sim over real, summed over the men moved).
- */
-export function calibrate(clubs: ClubFile[], targets: Map<string, Target>): { attempts: number; goals: number; assists: number } {
+/** The q-quantile of xs. */
+function quantile(xs: number[], q: number): number {
+  const s = [...xs].sort((a, b) => a - b);
+  return s.length === 0 ? 0 : s[Math.min(s.length - 1, Math.floor(q * s.length))]!;
+}
+
+export function calibrate(clubs: ClubFile[], targets: Map<string, Target>): CalibrationReport {
   const C = TUNING.calibrate;
   const HB = SIM.habitBase;
-  const moved: LeaguePlayer[] = [];
-  for (const c of clubs) { const d = dressed(c); for (const p of [...d.forwards, ...d.defence]) if (targets.has(p.id)) moved.push(p); }
-  // Accuracy is moved as a real number and rounded for each pass, so small steps add up.
-  const acc = new Map(moved.map((p) => [p.id, { wrist: p.attrs.wristAccuracy, slap: p.attrs.slapAccuracy }]));
-  let last = { attempts: 0, goals: 0, assists: 0 };
+  const skaters = clubs.flatMap((c) => c.players).filter((p) => p.position !== 'G');
+  const ranked = new Map(skaters.map((p) => [p.id, { wrist: p.attrs.wristAccuracy, slap: p.attrs.slapAccuracy }]));
+  const offset = new Map<string, number>();
+  const gaps = new Map<string, number>();
+
+  // Habit bands by group: 0..1 for a man whose real rate is in the outer tails of his group's, else the band.
+  const withTarget = skaters.filter((p) => targets.has(p.id));
+  const bands = new Map<string, { shoot: [number, number]; pass: [number, number] }>();
+  for (const group of [isForward, isDefence]) {
+    const g = withTarget.filter(group);
+    const tails = (f: (t: Target) => number) => [quantile(g.map((p) => f(targets.get(p.id)!)), C.habits.tail), quantile(g.map((p) => f(targets.get(p.id)!)), 1 - C.habits.tail)] as const;
+    const at = tails((t) => t.attempts), as = tails((t) => t.assists);
+    for (const p of g) {
+      const t = targets.get(p.id)!;
+      const band = (x: number, [lo, hi]: readonly [number, number]): [number, number] => [x <= lo ? 0 : C.habits.band[0], x >= hi ? 1 : C.habits.band[1]];
+      bands.set(p.id, { shoot: band(t.attempts, at), pass: band(t.assists, as) });
+    }
+  }
+  const refresh = () => { for (const p of skaters) { p.badges = earnedBadges(p); p.overall = overall(p); } };
+
   C.rounds.forEach((rounds, pass) => {
     const step = C.step[pass]!;
-    for (const p of moved) p.badges = earnedBadges(p);
-    const tally = new Map<string, { gp: number; toi: number; attempts: number; goals: number; assists: number }>();
+    refresh();
+    const tally = new Map<string, { toi: number; attempts: number; goals: number; assists: number }>();
     playRounds(clubs, rounds, C.seed + pass * 100_000_000, (res) => {
       for (const l of res.skaters) {
-        const t = tally.get(l.id) ?? { gp: 0, toi: 0, attempts: 0, goals: 0, assists: 0 };
-        t.gp++; t.toi += l.toi / 60; t.attempts += l.attempts; t.goals += l.goals; t.assists += l.assists;
+        const t = tally.get(l.id) ?? { toi: 0, attempts: 0, goals: 0, assists: 0 };
+        t.toi += l.toi / 60; t.attempts += l.attempts; t.goals += l.goals; t.assists += l.assists;
         tally.set(l.id, t);
       }
     });
-    last = { attempts: 0, goals: 0, assists: 0 };
-    let ra = 0, rg = 0, rs = 0;
-    for (const p of moved) {
-      const t = tally.get(p.id), real = targets.get(p.id)!;
-      if (!t || t.toi === 0) continue;
-      const want = real;
-      last.attempts += t.attempts / t.toi; last.goals += t.goals / t.toi; last.assists += t.assists / t.toi;
-      ra += want.attempts; rg += want.goals; rs += want.assists;
+    for (const p of skaters) {
+      const t = tally.get(p.id), want = targets.get(p.id);
+      if (!t || !want || t.toi === 0) continue;
       // A count of nought is read as half an event (the log needs a number).
       const per = (x: number) => Math.max(x, 0.5) / t.toi;
-      const shoot = (HB.shoot + p.tendencies.shoot!) * (want.attempts / per(t.attempts)) ** step - HB.shoot;
-      const pass2 = (HB.pass + p.tendencies.pass!) * (want.assists / per(t.assists)) ** step - HB.pass;
       const gap = Math.log((want.goals / want.attempts) / (per(t.goals) / per(t.attempts)));
-      const a = acc.get(p.id)!;
-      a.wrist = clamp(a.wrist + (step * gap) / C.perPoint, C.accuracy.min, C.accuracy.max);
-      a.slap = clamp(a.slap + (step * gap) / C.perPoint, C.accuracy.min, C.accuracy.max);
-      p.tendencies = { ...p.tendencies, shoot: Math.round(clamp(shoot, 0, 1) * 1000) / 1000, pass: Math.round(clamp(pass2, 0, 1) * 1000) / 1000 };
-      p.attrs = { ...p.attrs, wristAccuracy: Math.round(a.wrist), slapAccuracy: Math.round(a.slap) };
+      gaps.set(p.id, -gap);
+      const before = offset.get(p.id) ?? 0;
+      const after = clamp(before + (step * gap) / C.perPoint, -C.accuracy.reach, C.accuracy.reach);
+      offset.set(p.id, after);
+      const residual = step * gap - (after - before) * C.perPoint;
+      const band = bands.get(p.id)!;
+      const shoot = (HB.shoot + p.tendencies.shoot!) * (want.attempts / per(t.attempts)) ** step * Math.exp(residual) - HB.shoot;
+      const pass2 = (HB.pass + p.tendencies.pass!) * (want.assists / per(t.assists)) ** step - HB.pass;
+      p.tendencies = { ...p.tendencies, shoot: r3(clamp(shoot, ...band.shoot)), pass: r3(clamp(pass2, ...band.pass)) };
+      const r = ranked.get(p.id)!;
+      p.attrs = { ...p.attrs, wristAccuracy: clamp(Math.round(r.wrist + after), 1, 100), slapAccuracy: clamp(Math.round(r.slap + after), 1, 100) };
     }
-    last = { attempts: last.attempts / ra, goals: last.goals / rg, assists: last.assists / rs };
   });
-  // A man with NHL games who was not moved (not dressed) gets his accuracy on the same scale: the straight line (least
-  // squares) through the moved men of his group (forwards, defencemen) of solved accuracy on the log of their goals per
-  // attempt as the ranks read it (pulled to the prior with the ranks' k), read at his own.
-  const movedIds = new Set(moved.map((p) => p.id));
-  const all = clubs.flatMap((c) => c.players).filter((p) => p.position !== 'G' && targets.has(p.id));
-  const lgpa = (p: LeaguePlayer) => Math.log(targets.get(p.id)!.finish);
+
+  // Men not moved: shoot and pass habits from the moved men of their group (least squares of habit on log real rate).
+  const moved = skaters.filter((p) => offset.has(p.id));
   for (const group of [isForward, isDefence]) {
-    const fit = moved.filter(group), rest = all.filter((p) => group(p) && !movedIds.has(p.id));
-    for (const key of ['wristAccuracy', 'slapAccuracy'] as const) {
-      const x = fit.map(lgpa), y = fit.map((p) => p.attrs[key]);
+    const fit = moved.filter(group), rest = withTarget.filter((p) => group(p) && !offset.has(p.id));
+    for (const [habit, rate] of [['shoot', 'attempts'], ['pass', 'assists']] as const) {
+      const x = fit.map((p) => Math.log(targets.get(p.id)![rate])), y = fit.map((p) => p.tendencies[habit]!);
       const mx = x.reduce((a, b) => a + b, 0) / x.length, my = y.reduce((a, b) => a + b, 0) / y.length;
       let sxy = 0, sxx = 0;
       x.forEach((v, i) => { sxy += (v - mx) * (y[i]! - my); sxx += (v - mx) ** 2; });
       const b = sxx > 0 ? sxy / sxx : 0;
-      for (const p of rest) p.attrs = { ...p.attrs, [key]: Math.round(clamp(my + b * (lgpa(p) - mx), C.accuracy.min, C.accuracy.max)) };
+      for (const p of rest) {
+        const h = my + b * (Math.log(targets.get(p.id)![rate]) - mx);
+        p.tendencies = { ...p.tendencies, [habit]: r3(clamp(h, ...bands.get(p.id)![habit])) };
+      }
     }
   }
-  for (const c of clubs) for (const p of c.players) if (p.position !== 'G') p.badges = earnedBadges(p);
-  return last;
+  refresh();
+  const g = moved.map((p) => gaps.get(p.id)!);
+  return {
+    moved: moved.length,
+    atReach: moved.filter((p) => Math.abs(offset.get(p.id)!) >= C.accuracy.reach).length,
+    goalGap: { meanAbs: g.reduce((a, b) => a + Math.abs(b), 0) / g.length, max: Math.max(...g.map(Math.abs)), mean: g.reduce((a, b) => a + b, 0) / g.length },
+  };
 }

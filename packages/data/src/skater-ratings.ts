@@ -5,8 +5,8 @@
  *
  * Stat ratings (rates.ts: two seasons blended, pulled to the replacement-level prior, ranked within forwards or
  * defencemen, curve):
- *   wristAccuracy  wrist/snap/backhand shooting % .5, goals per attempt .5 (the starting point: the calibration solves it)
- *   slapAccuracy   slapshot shooting % .5, on net per attempt .5 (likewise solved, with wristAccuracy)
+ *   wristAccuracy  wrist/snap/backhand shooting % (the calibration nudges it at most TUNING.calibrate.accuracy.reach)
+ *   slapAccuracy   slapshot shooting %, thin evidence pulled to the prior (nudged with wristAccuracy)
  *   wristPower     tracking: average shot speed .5, top shot speed .5
  *   slapPower      tracking: top shot speed .6, share of attempts over 80 mph .4
  *   passing        primary assists per 60 .6, assists per 60 .4
@@ -92,9 +92,9 @@ type StatName = keyof typeof STATS;
 
 type Parts = [StatName, number][];
 const BOTH: Partial<Record<keyof SkaterAttrs, Parts>> = {
-  wristAccuracy: [['wristPct', 0.5], ['goalsPerAttempt', 0.5]],
+  wristAccuracy: [['wristPct', 1]],
   wristPower: [['avgShot', 0.5], ['topShot', 0.5]],
-  slapAccuracy: [['slapPct', 0.5], ['onNet', 0.5]],
+  slapAccuracy: [['slapPct', 1]],
   slapPower: [['topShot', 0.6], ['hardShots', 0.4]],
   passing: [['primary60', 0.6], ['assists60', 0.4]],
   vision: [['assists60', 0.5], ['ppPoints60', 0.3], ['primary60', 0.2]],
@@ -200,16 +200,14 @@ export type SkaterOut = { attrs: SkaterAttrs; tendencies: Required<Tendencies>; 
 /**
  * His real attempts, goals and assists a minute on the ice for the calibration (calibrate.ts): attempts and assists a
  * minute pulled to their replacement-level priors with TUNING.calibrate.k minutes, goals as those attempts times his
- * goals per attempt pulled to its prior with k attempts (one goal in three hundred attempts is mostly luck); his goals
- * per attempt pulled as the ranks pull it (`finish`, to place a man the calibration does not move); and his minutes a
- * game (two seasons, this one weighted).
+ * goals per attempt pulled to its prior with k attempts (one goal in three hundred attempts is mostly luck); and his
+ * minutes a game (two seasons, this one weighted).
  */
 function targets(two: Two[], regular: boolean[]): Target[] {
   const C = TUNING.calibrate.k;
   const of = (stat: Stat, k: number) => { const st = { ...stat, k }; const to = prior(two, regular, st); return two.map((t) => shrunk(t, st, to)); };
   const a = of(STATS.attempts60, C.attempts), g = of(STATS.goalsPerAttempt, C.goalsPerAttempt), s = of(STATS.assists60, C.assists);
-  const finish = of(STATS.goalsPerAttempt, STATS.goalsPerAttempt.k);
-  return two.map((t, i) => ({ attempts: a[i]!, goals: a[i]! * g[i]!, assists: s[i]!, finish: finish[i]!, toi: blend(t, (x) => x.toi / 60) / Math.max(1e-9, blend(t, (x) => x.gp)) }));
+  return two.map((t, i) => ({ attempts: a[i]!, goals: a[i]! * g[i]!, assists: s[i]!, toi: blend(t, (x) => x.toi / 60) / Math.max(1e-9, blend(t, (x) => x.gp)) }));
 }
 
 /**

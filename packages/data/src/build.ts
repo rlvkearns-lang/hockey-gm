@@ -16,7 +16,7 @@ import { rating, type Two } from './rates';
 import { durability, rateSkaters, readStyle, roundAll, roundHabits, styleBias, type SkaterIn, type SkaterOut } from './skater-ratings';
 import { leagueSavePct, rateGoalie, type GoalieIn } from './goalie-ratings';
 import { TUNING } from './tuning';
-import { calibrate, type Target } from './calibrate';
+import { calibrate, type CalibrationReport, type Target } from './calibrate';
 
 export type RealLine = { gp: number; goals: number; assists: number; shots: number; toi: number; shotsAgainst?: number; saves?: number };
 export type LeaguePlayer = PlayerDef & { nhlId: number; age: number; overall: number; real: RealLine | null };
@@ -88,7 +88,8 @@ function numbers(roster: RosterEntry[]): Map<number, number> {
   return out;
 }
 
-export function buildFrom(snap: Snapshot): LeagueFile {
+/** The league file of `snap`; `report` receives what the calibration could not reach. */
+export function buildFrom(snap: Snapshot, report?: (r: CalibrationReport) => void): LeagueFile {
   const cap = joinCap(snap.roster, snap.cap);
   const clubGames = new Map(snap.clubs.map((c) => [c.abbrev, c.gamesPlayed]));
   const num = numbers(snap.roster);
@@ -140,7 +141,8 @@ export function buildFrom(snap: Snapshot): LeagueFile {
     clubOf.get(p.club)!.players.push({ ...def, nhlId: p.id, age: ages.get(p.id)!, overall: overall(def), real });
   }
   // Finishing, shooting and passing through the sim, then badges and overalls from the final ratings.
-  calibrate(clubs, targets);
+  const cal = calibrate(clubs, targets);
+  report?.(cal);
   for (const c of clubs) c.players = c.players.map((p) => { const q = { ...p, badges: earnedBadges(p) }; return { ...q, overall: overall(q) }; });
   const y = Math.floor(snap.season / 10000);
   return { season: `${y}-${String((y + 1) % 100).padStart(2, '0')}`, snapshot: snap.date, clubs, schedule: snap.schedule };
