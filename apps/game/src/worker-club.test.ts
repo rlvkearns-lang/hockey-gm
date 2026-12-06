@@ -4,7 +4,7 @@
  * a particular player's numbers: men are picked by the coach's order and by position.
  */
 import { describe, expect, it } from 'vitest';
-import { saveToJson, skaterTotals, type GoalieTotal, type LeagueFile, type SkaterTotal } from '@hockey/league';
+import { backupEvery, saveToJson, skaterTotals, type GoalieTotal, type LeagueFile, type SkaterTotal } from '@hockey/league';
 import leagueJson from '@hockey/data/league.json';
 import type { FromWorker, LinesView, PlayerView, PlayoffsView, Request, RosterView, ScratchReply, StatsQuery, StatsView, Summary, TacticsView } from './protocol';
 import { createHandler } from './worker';
@@ -103,6 +103,10 @@ describe('lines', () => {
     }
     expect(v.goalie.own).toBeNull();
     expect(v.goalies.map((g) => g.id)).toContain(v.goalie.starter);
+    // The rotation shown is this club's: one game in backupEvery(the two goalies' overall gap).
+    const ovr = (id: string | null) => v.goalies.find((g) => g.id === id)!.overall;
+    expect(v.goalie.backupEvery).toBe(backupEvery(ovr(v.goalie.starter) - ovr(v.goalie.backup)));
+    expect(ovr(v.goalie.starter)).toBeGreaterThanOrEqual(ovr(v.goalie.backup));
     // The owner sets the forwards; the defence stays the coach's.
     const lines = { ...playing(v), defence: [] };
     call({ type: 'setClub', club: 'VAN', patch: { lines } });

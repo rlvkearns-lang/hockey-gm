@@ -197,7 +197,10 @@ export type LinesView = {
   club: string;
   skaters: LineOption[]; goalies: LineOption[];
   groups: LineGroup[];
-  /** The owner's starter (null: the coach rotates), and the coach's choice. */
+  /**
+   * The owner's starter (null: the coach rotates), and the coach's choice; `backupEvery`: the backup starts one game in
+   * this many besides back-to-backs (the league's backupEvery for the gap between the two goalies' overalls).
+   */
   goalie: { own: string | null; starter: string; backup: string | null; backupEvery: number };
   notes: string[];
 };

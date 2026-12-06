@@ -4,7 +4,7 @@
  * name); names come with positions wherever a list could be ambiguous.
  */
 import {
-  clubUnits, coachPlan, goalieTotals, setClub, skaterTotals, standings, startsBackup, TUNING,
+  backupEvery, clubUnits, coachPlan, goalieTotals, setClub, skaterTotals, standings, startsBackup, TUNING,
   type ClubPatch, type ClubState, type GoalieTotal, type LeaguePlayer, type LeagueState, type SkaterTotal,
 } from '@hockey/league';
 import type { SimTeam } from '@hockey/sim';
@@ -18,10 +18,15 @@ const UNITS: { key: Exclude<LineGroupKey, 'forwards' | 'defence'>; label: string
   { key: 'overtime', label: 'Overtime (3-on-3)', unit: 'OT', count: 3, size: 3 },
 ];
 
-/** A game context in which the coach's starter (not the backup) is in net: the line-up the page shows. */
+/**
+ * A game context in which the coach's starter (not the backup) is in net, whatever the gap between the club's goalies
+ * (every rotation of TUNING.backupRotation and the widest): the line-up the page shows.
+ */
 let showSeed = 0;
 function shownCtx() {
-  if (showSeed === 0) { let s = 1; while (startsBackup({ backToBack: false, gameSeed: s })) s++; showSeed = s; }
+  const gaps = [...TUNING.backupRotation.map((r) => r.gap), Infinity];
+  const any = (s: number) => gaps.some((gap) => startsBackup({ backToBack: false, gameSeed: s }, gap));
+  if (showSeed === 0) { let s = 1; while (any(s)) s++; showSeed = s; }
   return { backToBack: false, gameSeed: showSeed };
 }
 
@@ -137,9 +142,12 @@ export function linesView(st: LeagueState): LinesView {
   const coachTeam = coachPlan({ ...club, goalie: null }, shownCtx()).team;
   const out = new Set(coachTeam.scratches ?? []);
   const backup = club.players.find((p) => isGoalie(p) && !out.has(p.id) && p.id !== coachTeam.lines.goalie);
+  const starter = club.players.find((p) => p.id === coachTeam.lines.goalie);
+  // The coach's rotation for these two goalies: the closer their overalls, the more the backup plays (coach.ts backupEvery).
+  const every = backup !== undefined && starter !== undefined ? backupEvery(starter.overall - backup.overall) : TUNING.backupEvery;
   return {
     club: club.id, skaters, goalies, groups,
-    goalie: { own: club.goalie, starter: coachTeam.lines.goalie, backup: backup?.id ?? null, backupEvery: TUNING.backupEvery },
+    goalie: { own: club.goalie, starter: coachTeam.lines.goalie, backup: backup?.id ?? null, backupEvery: every },
     notes: dep.notes.map((n) => named(club, n)),
   };
 }
