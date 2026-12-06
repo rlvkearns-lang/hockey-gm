@@ -2,7 +2,7 @@
  * Special-teams units and who is on the ice in each situation.
  *
  * The coach's units (`coachUnits`): two power-play units of five (the first four forwards and a defenceman, the second
- * three and two) by an offensive composite (TUNING.units.ppForward for forwards, ppDefence for defencemen); two kill
+ * three and two) by their power-play value (roles.ts `ppValue`); two kill
  * units of four (two forwards, two defencemen) by a defensive composite with stamina (penaltyKill); three overtime
  * trios (two forwards, a defenceman) by overall skill and speed (overtime). Each unit takes the best men not already in
  * an earlier unit of its kind, then the best of its group again, then the other group (a short or odd roster still
@@ -16,7 +16,8 @@
  * other group; a pulled goalie's extra attacker is the best free power-play forward (`addBest`).
  */
 import type { PlayerDef } from '@hockey/engine';
-import { buildLineup, defenceValue, forwardValue, isDefence, type Lineup } from './deploy';
+import { buildLineup, isDefence, type Lineup } from './deploy';
+import { evenValue, ppValue } from './roles';
 import { TUNING } from './tuning';
 import type { SimTeam } from './types';
 
@@ -33,10 +34,9 @@ function weighted(p: PlayerDef, w: Record<string, number>): number {
   for (const k in w) { s += (a[k] ?? TUNING.neutral) * w[k]!; t += w[k]!; }
   return s / t;
 }
-export const ppValue = (p: PlayerDef): number => weighted(p, isDefence(p) ? U.ppDefence : U.ppForward);
+export { ppValue };
 export const pkValue = (p: PlayerDef): number => weighted(p, U.penaltyKill);
 export const otValue = (p: PlayerDef): number => weighted(p, U.overtime);
-const evenValue = (p: PlayerDef): number => (isDefence(p) ? defenceValue(p) : forwardValue(p));
 
 function rankBy(skaters: PlayerDef[], value: (p: PlayerDef) => number): Rank {
   const v = skaters.map(value);

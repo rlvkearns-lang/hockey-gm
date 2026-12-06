@@ -26,9 +26,10 @@ describe('TUNING.ratingScale', () => {
     expect(TUNING.ratingScale).toBe(1);
     const h = createHash('sha256');
     for (let seed = 1; seed <= 50; seed++) h.update(JSON.stringify(simulateQuick({ home: HOME, away: AWAY, seed, kind: 'regular' })));
-    // Fingerprint of these 50 games' results as of Task 6 (flatter line shares, the top power-play unit's share, hits and
-    // takeaways by the unit's habit-weighted mean, the short-handed side's attempts, 3-on-3 danger, the shootout's slope and base).
-    expect(h.digest('hex')).toBe('793b1e4d77f506ffc2c277c7661b633e9e8265b336f9f534c5625e5b9b4e4492');
+    // Fingerprint of these 50 games' results as of Task 6 fix round 1 (line shares .275/.26/.245/.22; the power play's
+    // units by the role value at .76/.24; the kill's composite and clears slope; short-handed attempts .395; blocks,
+    // 3-on-3 danger and the shootout's base).
+    expect(h.digest('hex')).toBe('76c5e552d0cbddd45a8ea4ae81444f1fb8380d8224e71837b4cb2a357f93d405');
   });
 
   it('at 0 makes ratings count for nothing; at 0.5 the better club wins between the two', () => {

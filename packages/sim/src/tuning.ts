@@ -29,7 +29,7 @@ export const TUNING = {
   /** A stretch of play (one shift for both benches); divides a period exactly. */
   stretchSeconds: 40,
   /** Ice-time shares, top line and top pair first (before stamina). */
-  shares: { forwards: [0.29, 0.265, 0.24, 0.205], defence: [0.36, 0.335, 0.305] },
+  shares: { forwards: [0.275, 0.26, 0.245, 0.22], defence: [0.36, 0.335, 0.305] },
   /** A line's share is scaled by 1 + stamina * (its mean stamina - 70), then all are renormalised. */
   staminaShare: 0.006,
   /** Form and morale (-1..1 each) add their mean times this many rating points to every skater rating. */
@@ -61,7 +61,7 @@ export const TUNING = {
   },
   /** Blocked: base by kind (wrist, backhand, slap, oneTimer, tip, rebound) times shooter and blocker factors. */
   block: {
-    base: [0.25, 0.14, 0.37, 0.315, 0.056, 0.046],
+    base: [0.245, 0.137, 0.363, 0.309, 0.055, 0.045],
     shooterPoise: 0.006, shooterIq: 0.003,
     /** Defending unit's mean of up(shotBlocking) * up(compete). */
     shotBlocking: 0.006, compete: 0.002,
@@ -185,11 +185,11 @@ export const TUNING = {
    * factors for both sides when the side with fewer men has 4 or 3 (4-on-4, 3-on-3: more open ice).
    */
   strength: {
-    attempts: [0.2, 0.38, 1, 1.7, 2.3],
+    attempts: [0.2, 0.395, 1, 1.7, 2.3],
     danger: [0.9, 0.9, 1, 1.32, 1.75],
-    open: { 4: { attempts: 1.06, danger: 1.12 }, 3: { attempts: 1.4, danger: 1.5 } } as Record<number, { attempts: number; danger: number }>,
+    open: { 4: { attempts: 1.06, danger: 1.12 }, 3: { attempts: 1.4, danger: 1.48 } } as Record<number, { attempts: number; danger: number }>,
     /** On a power play: its attempts times down(the kill's mean clear composite, clears) (clears cut its time in the zone). */
-    clears: 0.012,
+    clears: 0.024,
     /** Short-handed: its attempts times up(its mean rush composite, rush) (the kill's rare rushes). */
     rush: 0.006,
     /**
@@ -212,16 +212,30 @@ export const TUNING = {
   /** Shooting at an empty net: attempts times `attempts` (every clear is a shot), blocked and missed chances times these; on goal is in. */
   emptyNet: { attempts: 0.8, block: 0.6, miss: 1.4 },
   /**
+   * Role values (roles.ts), what the coaches rank men by: weighted means of ratings. `even`: the order of the forward
+   * lines and defence pairs; `powerPlay`: the power-play units. Fitted on the NHL's 2025-26 deployment (each club's men
+   * ordered by the value into lines and units against their real even-strength and power-play ice time).
+   */
+  roles: {
+    even: {
+      forward: { puckHandling: 2, iq: 3, vision: 1, passing: 0.5, wristAccuracy: 1, defensivePositioning: 1, stamina: 3.5 },
+      defence: { iq: 2, defensivePositioning: 2, passing: 1, vision: 1, stickChecking: 1, agility: 1, slapPower: 1, stamina: 5.5 },
+    },
+    powerPlay: {
+      forward: { puckHandling: 1, vision: 1, passing: 0.5, wristAccuracy: 0.5, iq: 0.5, wristPower: 0.3 },
+      defence: { vision: 1, passing: 0.5, slapAccuracy: 0.3, slapPower: 0.3, iq: 0.3 },
+    },
+  },
+  /**
    * Special-teams units (units.ts): the coach's composites (rating weights) and the units' ice-time shares. Power play:
-   * forwards by ppForward, defencemen by ppDefence; the kill by penaltyKill (defence and stamina); overtime trios by
+   * by the men's power-play value (roles); the kill by penaltyKill (positioning above all, then blocking, the stick,
+   * strength, compete and the draw: fitted on the NHL's 2025-26 short-handed ice time, fix round 1); overtime trios by
    * overtime (overall skill and speed).
    */
   units: {
-    ppForward: { wristAccuracy: 0.2, wristPower: 0.1, passing: 0.15, vision: 0.15, iq: 0.1, puckHandling: 0.15, handEye: 0.1, poise: 0.05 },
-    ppDefence: { passing: 0.25, vision: 0.15, slapAccuracy: 0.15, slapPower: 0.15, iq: 0.1, puckHandling: 0.15, poise: 0.05 },
-    penaltyKill: { defensivePositioning: 0.25, stickChecking: 0.15, shotBlocking: 0.15, iq: 0.15, compete: 0.1, speed: 0.05, stamina: 0.15 },
+    penaltyKill: { defensivePositioning: 5, shotBlocking: 1, stickChecking: 0.5, strength: 0.5, compete: 0.5, faceoffs: 0.5 },
     overtime: { speed: 0.2, acceleration: 0.1, puckHandling: 0.15, passing: 0.15, iq: 0.15, wristAccuracy: 0.1, defensivePositioning: 0.1, stamina: 0.05 },
-    shares: { powerPlay: [0.66, 0.34], penaltyKill: [0.55, 0.45], overtime: [0.4, 0.33, 0.27] },
+    shares: { powerPlay: [0.76, 0.24], penaltyKill: [0.55, 0.45], overtime: [0.4, 0.33, 0.27] },
   },
   /** Overtime: the regular season plays `regularSeconds` of 3-on-3, then a shootout; the playoffs play 5-on-5 periods until a goal. */
   overtime: { regularSeconds: 300, regularSkaters: 3 },
@@ -231,7 +245,7 @@ export const TUNING = {
    * factor and his mean glove and blocker factor and his night, clamped to [min, max]. The home club shoots second.
    */
   shootout: {
-    rounds: 3, base: 0.315, slope: 0.006, min: 0.03, max: 0.9,
+    rounds: 3, base: 0.31, slope: 0.006, min: 0.03, max: 0.9,
     rating: { wristAccuracy: 0.35, puckHandling: 0.3, handEye: 0.2, poise: 0.15 },
   },
   /** Three stars: points for each line item. */

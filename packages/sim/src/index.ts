@@ -5,3 +5,4 @@ export { createRng, type Rng } from './rng';
 export { TUNING } from './tuning';
 export { buildLineup, type Lineup } from './deploy';
 export { coachUnits } from './units';
+export { evenValue, ppValue } from './roles';
