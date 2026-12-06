@@ -33,7 +33,7 @@ const byEven = (a: LeaguePlayer, b: LeaguePlayer) => evenValue(b) - evenValue(a)
 
 /** One start in this many goes to the backup when his overall is `gap` below the starter's (TUNING.backupRotation). */
 export function backupEvery(gap: number): number {
-  for (const r of TUNING.backupRotation) if (gap <= r.gap) return r.every;
+  for (const r of TUNING.backupRotation) if (gap <= r.gap + 1e-9) return r.every; // overalls hold one decimal: 0.7 * 5 may come out a hair over
   return TUNING.backupEvery;
 }
 

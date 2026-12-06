@@ -22,7 +22,9 @@ const G = TUNING.goalie;
 /** Share of shots on goal of the kinds that read lateral (one-timers, tips, rebounds), about the sim's mix. */
 export const LATERAL_SHARE = 0.3;
 
-const down = (r: number, slope: number): number => Math.max(SIM.minFactor, 1 - slope * SIM.ratingScale * (r - SIM.neutral));
+/** The sim's neutral rating on the tuned scale the build works on (ratings leave the build through the rating map: build.ts). */
+const TUNED_NEUTRAL = 70;
+const down = (r: number, slope: number): number => Math.max(SIM.minFactor, 1 - slope * SIM.ratingScale * (r - TUNED_NEUTRAL));
 
 /** The sim's factor on a shot's goal chance for a goalie with every rating at r. */
 export function goalFactor(r: number): number {

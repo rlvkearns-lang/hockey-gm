@@ -14,14 +14,14 @@
  * units, against their real even-strength and power-play ice time (Task 6 fix round 1 report).
  */
 import type { PlayerDef } from '@hockey/engine';
-import { TUNING } from './tuning';
+import { TUNING, tuned } from './tuning';
 
 const isD = (p: PlayerDef) => p.position === 'LD' || p.position === 'RD';
 
 function weighted(p: PlayerDef, w: Record<string, number>): number {
   const a = p.attrs as Record<string, number>;
   let s = 0, t = 0;
-  for (const k in w) { s += (a[k] ?? TUNING.neutral) * w[k]!; t += w[k]!; }
+  for (const k in w) { s += (a[k] === undefined ? TUNING.neutral : tuned(a[k]!)) * w[k]!; t += w[k]!; }
   return s / t;
 }
 

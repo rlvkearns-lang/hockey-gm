@@ -18,7 +18,7 @@
 import type { PlayerDef } from '@hockey/engine';
 import { buildLineup, isDefence, type Lineup } from './deploy';
 import { evenValue, ppValue } from './roles';
-import { TUNING } from './tuning';
+import { TUNING, tuned } from './tuning';
 import type { SimTeam } from './types';
 
 const U = TUNING.units;
@@ -31,7 +31,7 @@ export type TeamUnits = { pp: number[][]; pk: number[][]; ot: number[][]; rank: 
 function weighted(p: PlayerDef, w: Record<string, number>): number {
   const a = p.attrs as Record<string, number>;
   let s = 0, t = 0;
-  for (const k in w) { s += (a[k] ?? TUNING.neutral) * w[k]!; t += w[k]!; }
+  for (const k in w) { s += (a[k] === undefined ? TUNING.neutral : tuned(a[k]!)) * w[k]!; t += w[k]!; }
   return s / t;
 }
 export { ppValue };

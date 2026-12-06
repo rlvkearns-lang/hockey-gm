@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { GOALIE_ATTRS, SKATER_ATTRS } from '@hockey/engine';
+import { mapLevel } from '@hockey/sim';
 import { buildFrom, buildLeague, shortfalls, type LeagueFile, type LeaguePlayer } from '../src/build';
 import { loadSnapshot, type SkaterSeason, type Snapshot } from '../src/load';
 
@@ -51,11 +52,13 @@ describe('the league file', () => {
     for (const p of players()) expect(p.id).toBe(String(p.nhlId));
   });
 
-  it('rates every player with integers 1..100 and an overall 1..99', () => {
+  const oneDecimal = (x: number) => Math.abs(x * 10 - Math.round(x * 10)) < 1e-9;
+  // Task 12 fix round 1 (T12.2): ratings are stored to one decimal on the raised scale and shown as whole numbers.
+  it('rates every player with ratings of at most one decimal (1..100) and an overall (1..99)', () => {
     for (const p of players()) {
-      for (const k of SKATER_ATTRS) { expect(Number.isInteger(p.attrs[k]), `${p.name} ${k}`).toBe(true); expect(p.attrs[k]).toBeGreaterThanOrEqual(1); expect(p.attrs[k]).toBeLessThanOrEqual(100); }
-      if (p.position === 'G') for (const k of GOALIE_ATTRS) { const v = p.goalie![k]; expect(Number.isInteger(v) && v >= 1 && v <= 100, `${p.name} ${k} ${v}`).toBe(true); }
-      expect(Number.isInteger(p.overall) && p.overall >= 1 && p.overall <= 99, `${p.name} overall ${p.overall}`).toBe(true);
+      for (const k of SKATER_ATTRS) { expect(oneDecimal(p.attrs[k]), `${p.name} ${k}`).toBe(true); expect(p.attrs[k]).toBeGreaterThanOrEqual(1); expect(p.attrs[k]).toBeLessThanOrEqual(100); }
+      if (p.position === 'G') for (const k of GOALIE_ATTRS) { const v = p.goalie![k]; expect(oneDecimal(v) && v >= 1 && v <= 100, `${p.name} ${k} ${v}`).toBe(true); }
+      expect(oneDecimal(p.overall) && p.overall >= 1 && p.overall <= 99, `${p.name} overall ${p.overall}`).toBe(true);
     }
   });
 
@@ -68,12 +71,12 @@ describe('the league file', () => {
     expect(hits.length).toBeGreaterThanOrEqual(7);
   });
 
-  it("gives each club's twelve most-used forwards a mean overall between 62 and 82", () => {
+  it("gives each club's twelve most-used forwards a mean overall between 62 and 82 (on the raised scale: mapLevel)", () => {
     for (const c of league.clubs) {
       const f = c.players.filter(isForward).sort((a, b) => (b.real?.toi ?? 0) - (a.real?.toi ?? 0)).slice(0, 12);
       const mean = f.reduce((a, p) => a + p.overall, 0) / f.length;
-      expect(mean, c.id).toBeGreaterThanOrEqual(62);
-      expect(mean, c.id).toBeLessThanOrEqual(82);
+      expect(mean, c.id).toBeGreaterThanOrEqual(mapLevel(62));
+      expect(mean, c.id).toBeLessThanOrEqual(mapLevel(82));
     }
   });
 
@@ -114,6 +117,25 @@ describe('the league file', () => {
     expect(forty.length).toBeGreaterThanOrEqual(10);
     expect(start.attrs.wristAccuracy).toBeLessThanOrEqual(median);
     expect(start.attrs.wristAccuracy).toBeLessThan(topTenth);
+  });
+
+  // Task 12 (owner: "the worst players in the NHL around 65+"): the scale is raised by the sim's RATING_MAP, for everyone,
+  // including men with no NHL game.
+  it('gives no skater or goalie an overall under 65, and keeps the best skater at 99 or within a point', () => {
+    for (const p of players()) expect(p.overall, `${p.name} ${p.position}`).toBeGreaterThanOrEqual(65);
+    const best = Math.max(...players().filter(isSkater).map((p) => p.overall));
+    expect(best).toBeGreaterThanOrEqual(98);
+  });
+
+  // The 20 best skaters by overall before the scale was raised (ties at the cut kept: exactly 20 men at 91 and over): the
+  // order of players does not change, so all of them are still in the top group (ties at the new cut kept).
+  it('has the same twenty skaters at the top by overall as before the scale was raised', () => {
+    const before = ['8475913', '8476453', '8476460', '8477492', '8477934', '8477956', '8478402', '8478403', '8478420', '8478864', '8479314', '8480018', '8480027', '8480039', '8480069', '8480800', '8480803', '8481559', '8481605', '8484801'];
+    const sorted = [...players().filter(isSkater)].sort((a, b) => b.overall - a.overall);
+    const cut = sorted[19]!.overall;
+    const top = new Set(sorted.filter((p) => p.overall >= cut).map((p) => p.id));
+    for (const id of before) expect(top.has(id), id).toBe(true);
+    expect(top.size).toBeLessThanOrEqual(30);
   });
 
   it('is deterministic: two builds deep-equal', () => {

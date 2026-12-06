@@ -4,7 +4,7 @@
  * filled by the coach, with a note, where they name a man who cannot play (Review Focus 2).
  */
 import { describe, expect, it } from 'vitest';
-import { coachUnits, simulateQuick, type SimTeam } from '@hockey/sim';
+import { coachUnits, mapDiff, simulateQuick, type SimTeam } from '@hockey/sim';
 import { simTeam } from '../../data/src/season';
 import { backupEvery, clubUnits, coachPlan, coachSetup, startsBackup } from '../src/coach';
 import { newLeague } from '../src/season';
@@ -15,7 +15,7 @@ const league = () => newLeague(leagueFile(), 'TOR', 1);
 
 /** A seed on which the coach's rotation keeps the starter in net, whatever the gap between the club's goalies. */
 function starterSeed(): number {
-  const any = (s: number) => [0, 12, Infinity].some((gap) => startsBackup({ backToBack: false, gameSeed: s }, gap));
+  const any = (s: number) => [0, mapDiff(12), Infinity].some((gap) => startsBackup({ backToBack: false, gameSeed: s }, gap));
   let s = 1; while (any(s)) s++; return s;
 }
 
@@ -64,7 +64,8 @@ describe('the coach', () => {
   });
 
   it('rotates a close pair more: one in 3 within 5 points of overall, one in 4 within 12, else one in 5', () => {
-    expect([0, 5, 6, 12, 13, 40].map(backupEvery)).toEqual([3, 3, 4, 4, 5, 5]);
+    // Gaps of 5 and 12 overall points on the tuned scale, moved by the sim's RATING_MAP (Task 12, ruling T12.1).
+    expect([0, 5, 6, 12, 13, 40].map(mapDiff).map(backupEvery)).toEqual([3, 3, 4, 4, 5, 5]);
   });
 
   it('ices a legal line-up from a short or odd roster, and the game plays (Review Focus 1)', () => {

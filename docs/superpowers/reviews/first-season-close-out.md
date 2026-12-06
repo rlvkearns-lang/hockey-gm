@@ -1,15 +1,15 @@
 # First season: close-out
 
-Branch `season`, code at commit `c6fbe0a`. A statistics sim, a season on the 32 real clubs and the real 84-game schedule, and a plain game page. Playing the whole season works in the browser.
+Branch `season`, code at commit `c6fbe0a`; ratings moved to the raised scale on 2026-12-06 (Task 12, rulings T12.0 to T12.2 at the end; no game number changed). A statistics sim, a season on the 32 real clubs and the real 84-game schedule, and a plain game page. Playing the whole season works in the browser.
 
 ## What runs
 
 | check | result |
 |---|---|
-| Tests: sim | 91 passed |
-| Tests: data | 49 passed |
+| Tests: sim | 94 passed |
+| Tests: data | 51 passed |
 | Tests: league | 64 passed |
-| Tests: game page | 49 passed |
+| Tests: game page | 52 passed |
 | Typecheck, all packages | clean |
 | Sim scorecard, 20,000 games | 23 of 23 rows in band |
 | Season scorecard, 100 seasons | 22 of 23 league rows in band; points spread out (see below) |
@@ -122,8 +122,8 @@ Sim points for the 84 games run from 67.6 (CGY) to 113.6 (COL) on average. The s
 - 3rd scorer 116.8 v 127; 30th forward ice time 21.34 v 20.18; goalies' busiest starter 62.9% v 59.4%.
 - Every dressed man runs about 10% under his real per-minute rate: the sim has no injuries or call-ups.
 - Stats: penalty minutes are low by design (minors only; PIM leaders about 84). Missed shots about 16.6 v NHL 14.87 (padded to fit shot attempts). Goals offset -0.04 is a fudge for shutouts.
-- Ratings: players with few games read low (the 48 skaters aged 24+ with under 30 games in the window; Barkov 63 was the example). A player with only older seasons is rated from them. No age adjustment (Hedman +6, Danforth +10, Wallstedt -4). Hellebuyck 69 and Matthews 89 v O'Reilly 94 were the oddities flagged; O'Reilly/Stone 93 and LaCombe 90 read generous. E. Pettersson (C) reads Shutdown Forward.
-- Accuracy oddities: B. Tkachuk 52 to 56, Mittelstadt 99, Amadio 97, MacKinnon 70. Star scorers lean on goals (41.9% v 37.5% of points).
+- Ratings (every figure here is on the raised scale, new = 99 - 0.7 * (99 - old); the old figure is in brackets where it was written before): players with few games read low (the 48 skaters aged 24+ with under 30 games in the window; Barkov 74 [63] was the example). A player with only older seasons is rated from them. No age adjustment (Hedman +4 [+6], Danforth +7 [+10], Wallstedt -3 [-4]). Hellebuyck 78 [69] and Matthews 92 [89] v O'Reilly 96 [94] were the oddities flagged; O'Reilly/Stone 95 [93] and LaCombe 93 [90] read generous. E. Pettersson (C) reads Shutdown Forward.
+- Accuracy oddities (raised scale): B. Tkachuk 66 to 69 [52 to 56], Mittelstadt 99 [99], Amadio 98 [97], MacKinnon 79 [70]. Star scorers lean on goals (41.9% v 37.5% of points).
 - Oleksiak plays 22.9 minutes (real 17.1). Players on new clubs: a traded goalie's starts go to his last club.
 - The page still prints "one game in N" about goalie rest although rotation now follows the overall gap (ui/lines.ts, views-club.ts, protocol.ts).
 - Walk-through log: one browser warning, "Not allowed to load local resource ... index.html#/new", from opening the built file from disk. No network requests, no page errors.
@@ -140,9 +140,12 @@ Sim points for the 84 games run from 67.6 (CGY) to 113.6 (COL) on average. The s
 | T4.3 | The "five-game start" test is read as: not above a typical 40-goal regular. |
 | T5.1 | The league uses the real 84-game schedule, not 82. |
 | T6.3, T6.5 | Leader bar: mean 125 to 145, at most 20% of seasons over 150. |
-| T11.1 | Goalies are rated on about 3,000 shots over several seasons. One season moves them less. Swayman -3, Knight -3, Wallstedt -4, Hellebuyck +6. |
+| T11.1 | Goalies are rated on about 3,000 shots over several seasons. One season moves them less. Swayman -2, Knight -2, Wallstedt -3, Hellebuyck +4 (raised scale; -3, -3, -4, +6 before). |
 | T11.3 | The face test is re-scoped, slightly stricter. |
 | T11.4 | Scorers' overall now counts production. The seven-of-fifteen bar did not move. |
+| T12.0 | Owner's request: every rating (each attribute, each goalie attribute, the overall) moved through new = 99 - 0.7 * (99 - old). 99 stays 99, 97 becomes 97.6, 70 becomes 78.7, 51 becomes 65.4; the worst player in the league is 65 (65.4). The order of players does not change. The map's two numbers live in one place (`RATING_MAP`, packages/sim/src/tuning.ts). Old saves (version 1) are refused; saves are version 2. |
+| T12.1 | Test bars stated in rating points were restated through the same map (a level by the map, a difference times 0.7); bars not in rating points were left alone. |
+| T12.2 | Ratings are stored to one decimal and shown as whole numbers, so raising the scale changed no game. The map of a whole old rating is exact to one decimal; the sim reads a stored rating back to the scale it was fitted on. Both scorecards read the same, digit for digit, as before the change. |
 
 ## Left for the GM-job stage
 

@@ -135,7 +135,9 @@ export type SkaterIn = { nhlId: number; two: Two; heightCm: number; weightKg: nu
 export const weightedGames = (t: Two): number => blend(t, (s) => s.gp);
 export const isRegular = (t: Two): boolean => weightedGames(t) >= TUNING.regularGames;
 
-const SIM_UP = (r: number, slope: number): number => Math.max(SIM.minFactor, 1 + slope * SIM.ratingScale * (r - SIM.neutral));
+/** The sim's neutral rating on the tuned scale the build works on (ratings leave the build through the rating map: build.ts). */
+const TUNED_NEUTRAL = 70;
+const SIM_UP = (r: number, slope: number): number => Math.max(SIM.minFactor, 1 + slope * SIM.ratingScale * (r - TUNED_NEUTRAL));
 
 /** The habit h (0..1) with (base + h) * factor = ratio * (base + ref) * refFactor. */
 export function solveHabit(ratio: number, base: number, ref: number, factor: number, refFactor: number): number {

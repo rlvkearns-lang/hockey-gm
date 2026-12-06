@@ -4,7 +4,7 @@
  * smoothly and about linearly round 70; badges multiply by their stated bonus (TUNING.badges).
  */
 import type { Badge, PlayerDef } from '@hockey/engine';
-import { TUNING } from './tuning';
+import { TUNING, tuned } from './tuning';
 
 const T = TUNING;
 
@@ -85,7 +85,7 @@ export function composite(attr: (k: string) => number, w: Record<string, number>
 export function skaterRates(p: PlayerDef): SkaterRates {
   const offset = ((p.form + p.morale) / 2) * T.formPoints;
   const a = p.attrs as Record<string, number>;
-  const r = (k: string): number => (a[k] ?? T.neutral) + offset;
+  const r = (k: string): number => (a[k] === undefined ? T.neutral : tuned(a[k]!)) + offset;
   const isD = p.position === 'LD' || p.position === 'RD';
   const tend = p.tendencies;
   const S = T.shooter, K = T.kinds, G = T.goal, B = T.badges, HB = T.habitBase;
@@ -176,7 +176,7 @@ export function skaterRates(p: PlayerDef): SkaterRates {
 export function goalieRates(p: PlayerDef): GoalieRates {
   const GL = T.goalie;
   const g = (p.goalie ?? {}) as Record<string, number>;
-  const r = (k: string): number => g[k] ?? GL.standIn;
+  const r = (k: string): number => (g[k] === undefined ? GL.standIn : tuned(g[k]!));
   const all = down(r('reflexes'), GL.reflexes) * down(r('positioning'), GL.positioning) * down(r('poise'), GL.poise);
   const lateral = down(r('lateral'), GL.lateral);
   return {

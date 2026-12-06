@@ -12,6 +12,7 @@
  * stretch), so with two units each gets its share and not half. `charge` corrects a unit's time when its stretch ended early.
  */
 import type { PlayerDef, Position } from '@hockey/engine';
+import { tuned } from './tuning';
 import type { SimTeam } from './types';
 
 export type Lineup = {
@@ -32,7 +33,7 @@ const PAIR_SLOTS: Position[] = ['LD', 'RD'];
 export const MIN_SKATERS = FORWARD_SLOTS.length + PAIR_SLOTS.length;
 export const isForward = (p: PlayerDef) => p.position === 'C' || p.position === 'LW' || p.position === 'RW';
 export const isDefence = (p: PlayerDef) => p.position === 'LD' || p.position === 'RD';
-const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+const mean = (xs: number[]) => xs.reduce((a, b) => a + tuned(b), 0) / xs.length;
 export const forwardValue = (p: PlayerDef) => mean([p.attrs.wristAccuracy, p.attrs.wristPower, p.attrs.passing, p.attrs.vision, p.attrs.iq, p.attrs.puckHandling, p.attrs.speed]);
 export const defenceValue = (p: PlayerDef) => mean([p.attrs.defensivePositioning, p.attrs.stickChecking, p.attrs.shotBlocking, p.attrs.passing, p.attrs.iq, p.attrs.strength]);
 const goalieValue = (p: PlayerDef) => (p.goalie === null ? -1 : mean(Object.values(p.goalie)));

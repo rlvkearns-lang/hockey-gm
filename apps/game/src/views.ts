@@ -7,6 +7,9 @@ import type { SimResult } from '@hockey/sim';
 import { addDays, clock, periodLabel, pct3 } from './format';
 import type { BoxGoal, BoxGoalie, BoxSkater, BoxView, ClubScheduleView, ClubTag, DayView, GameLine, HomeView, Leader, StandingsView, StopButton, Summary } from './protocol';
 
+/** A rating as the page shows it: a whole number (the league file stores ratings to one decimal on the raised scale, ruling T12.2). */
+export const shownRating = (x: number): number => Math.round(x);
+
 export const clubTags = (clubs: { id: string; name: string; colour: string; conference: string; division: string }[]): ClubTag[] =>
   clubs.map((c) => ({ id: c.id, name: c.name, colour: c.colour, conference: c.conference, division: c.division }));
 

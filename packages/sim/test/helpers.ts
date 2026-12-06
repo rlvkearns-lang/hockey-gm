@@ -1,9 +1,18 @@
 import { generateTeam, GOALIE_ATTRS } from '@hockey/engine';
+import { mapLevel } from '../src/tuning';
+
+const stored = (old: number): number => Math.round(mapLevel(old) * 10) / 10;
 import type { SimTeam } from '../src/types';
 
-/** A generated club of `overall` (the engine's generateTeam: 12 forwards, 6 defencemen, 2 goalies). */
+/**
+ * A generated club of `overall` (the engine's generateTeam: 12 forwards, 6 defencemen, 2 goalies). The engine generates on
+ * the scale the model was tuned on (overall 70 is average), so every rating is moved to the shown scale (RATING_MAP, one decimal, as the league file stores them) here:
+ * `overall` is still given in the old points, and the games are the ones the model was tuned on.
+ */
 export function averageTeam(seed: number, name: string, abbr: string, overall = 70): SimTeam {
-  return generateTeam(seed, name, abbr, overall);
+  const t = generateTeam(seed, name, abbr, overall);
+  const move = <T extends Record<string, number>>(r: T): T => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, stored(v)])) as T;
+  return { ...t, players: t.players.map((p) => ({ ...p, attrs: move(p.attrs), goalie: p.goalie === null ? null : move(p.goalie) })) };
 }
 
 /**

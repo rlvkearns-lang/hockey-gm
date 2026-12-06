@@ -7,6 +7,23 @@
  * the pull, home ice, the score effect, nights, the shootout) are fitted to the NHL scorecard (Task 3:
  * packages/sim/scripts/scorecard.ts against data/nhl-reference-2025-26.json, `npm run sim:scorecard`).
  */
+/**
+ * The rating scale's map (Task 12, owner request 2026-12-06): every rating moved from the scale the model was tuned on
+ * (old) to the shown one (new) by new = anchor - factor * (anchor - old), so 99 stays 99 and the order of players does
+ * not change: 97 -> 97.6, 85 -> 89.2, 70 -> 78.7, 60 -> 71.7. These two numbers are the only knob: the sim, the ratings
+ * build (packages/data) and the league read the scale from here. Moving the scale again is changing them (and
+ * rebuilding packages/data/league.json). The league file stores ratings on the shown scale to one decimal (the map of a
+ * whole tuned rating is exact to one decimal); the sim reads each back to the tuned scale it was fitted on (`tuned`), so
+ * the games are exactly the tuned ones, and every constant below stays in tuned points.
+ */
+export const RATING_MAP = { anchor: 99, factor: 0.7 } as const;
+/** A level on the tuned (old) scale as a level on the shown (new) scale. */
+export function mapLevel(old: number): number { return RATING_MAP.anchor - RATING_MAP.factor * (RATING_MAP.anchor - old); }
+/** A level on the shown scale as a level on the tuned scale (to 1e-6: a stored one-decimal rating gives its whole tuned rating exactly). */
+export function tuned(shown: number): number { return Math.round((RATING_MAP.anchor - (RATING_MAP.anchor - shown) / RATING_MAP.factor) * 1e6) / 1e6; }
+/** A difference or a size in points of the tuned scale as points of the shown scale. */
+export function mapDiff(old: number): number { return RATING_MAP.factor * old; }
+
 export const TUNING = {
   /** The neutral rating: a factor is 1 here. */
   neutral: 70,

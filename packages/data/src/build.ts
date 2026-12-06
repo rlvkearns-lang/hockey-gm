@@ -16,6 +16,7 @@ import { percentiles, rating, withOlder, type Two } from './rates';
 import { durability, finishingScale, isRegular, rateSkaters, readStyle, roundAll, roundHabits, styleBias, type SkaterIn, type SkaterOut } from './skater-ratings';
 import { leagueSavePct, rateGoalie, withOlderGoalie, type GoalieIn } from './goalie-ratings';
 import { TUNING } from './tuning';
+import { shownRating } from './season';
 import { calibrate, type CalibrationReport, type Target } from './calibrate';
 
 export type RealLine = { gp: number; goals: number; assists: number; shots: number; toi: number; shotsAgainst?: number; saves?: number };
@@ -183,6 +184,11 @@ export function buildFrom(snap: Snapshot, report?: (r: CalibrationReport) => voi
   const cal = calibrate(clubs, targets, production);
   report?.(cal);
   for (const c of clubs) c.players = c.players.map((p) => { const q = { ...p, badges: earnedBadges(p) }; return { ...q, overall: overall(q, production.get(q.id)) }; });
+  // Ratings leave the build on the shown scale (the sim's RATING_MAP), to one decimal: the map of a whole tuned rating is exact
+  // to one decimal, so the games are exactly the tuned ones. The build itself, badges and styles included, works on the
+  // tuned scale.
+  const shown = <T extends Record<string, number>>(r: T): T => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, shownRating(v)])) as T;
+  for (const c of clubs) c.players = c.players.map((p) => ({ ...p, attrs: shown(p.attrs), goalie: p.goalie === null ? null : shown(p.goalie), overall: shownRating(p.overall) }));
   const y = Math.floor(snap.season / 10000);
   return { season: `${y}-${String((y + 1) % 100).padStart(2, '0')}`, snapshot: snap.date, clubs, schedule: snap.schedule };
 }
