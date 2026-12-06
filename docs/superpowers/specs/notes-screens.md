@@ -50,6 +50,8 @@ Decisions the owner made while looking at screen designs on the design canvas. T
 - Some players have one scout's personal word in a small box under the character section, separate from likes and worries; those players carry a small yellow marker in the list.
 - A stats view (GP, G, A, S and so on) with a letter grade for how hard his league is.
 - Filters are dropdowns, not a row of buttons. A social panel that can be closed or minimised.
+- A player can be saved with a star. Saved players show the star in the list, and the filter has a "Saved" choice.
+- Tapping a player also gives his games: season line, last few games, which ones our scout was at, and how hard his league is.
 
 ## Socials
 
