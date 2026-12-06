@@ -11,7 +11,7 @@ export type Playing = Record<LineGroupKey, string[][]>;
 export type Lineup = { own: Own; playing: Playing };
 export type SlotRef = { group: LineGroupKey; unit: number; slot: number };
 
-export const LINE_GROUPS: LineGroupKey[] = ['forwards', 'defence'];
+const LINE_GROUPS: LineGroupKey[] = ['forwards', 'defence'];
 export const isLineGroup = (k: LineGroupKey): boolean => k === 'forwards' || k === 'defence';
 
 export function lineupOf(v: LinesView): Lineup {
@@ -25,8 +25,8 @@ export function lineupOf(v: LinesView): Lineup {
 
 const copy = (o: Own): Own => Object.fromEntries(Object.entries(o).map(([k, g]) => [k, { coach: g.coach, units: g.units.map((u) => [...u]) }])) as Own;
 
-/** The man a slot shows: the owner's, or the coach's pick when the owner left it empty. */
-export const shown = (l: Lineup, s: SlotRef): string => l.own[s.group].units[s.unit]?.[s.slot] || l.playing[s.group][s.unit]?.[s.slot] || '';
+/** The man a slot shows (the coach's line-up as it plays, else the owner's pick): a move always reads this, never a hidden pick. */
+export const shown = (l: Lineup, s: SlotRef): string => l.playing[s.group][s.unit]?.[s.slot] || l.own[s.group].units[s.unit]?.[s.slot] || '';
 
 /** Every slot a man may appear in once beside this one: the whole line-up (lines and pairs) or this one unit. */
 function pool(l: Lineup, s: SlotRef): SlotRef[] {
@@ -48,6 +48,13 @@ export function swapSlots(l: Lineup, a: SlotRef, b: SlotRef): Own | null {
   const o = copy(l.own), va = shown(l, a), vb = shown(l, b);
   set(o, a, vb);
   set(o, b, va);
+  // A unit holds a man once: the man already in the unit he is swapped into takes the place the other man leaves.
+  if (!isLineGroup(a.group) && a.unit !== b.unit) {
+    const u = o[a.group].units[a.unit]!, w = o[b.group].units[b.unit]!;
+    const ia = u.findIndex((id, k) => id === vb && k !== a.slot), ib = w.findIndex((id, k) => id === va && k !== b.slot);
+    if (ia >= 0) u[ia] = va;
+    if (ib >= 0) w[ib] = vb;
+  }
   return o;
 }
 
@@ -73,15 +80,27 @@ export function patchOf(o: Own, goalie: string | null): ClubPatch {
   return { lines, units, goalie };
 }
 
-/** The men a group's tray lists: skaters not shown in the group's slots (in `unit` only, for a unit group, when given). */
-export function trayIds(l: Lineup, v: LinesView, group: LineGroupKey, unit: number | null = null): string[] {
-  const used = new Set<string>();
-  const groups = isLineGroup(group) ? LINE_GROUPS : [group];
-  for (const g of groups) l.own[g].units.forEach((u, ui) => { if (isLineGroup(group) || unit === null || ui === unit) u.forEach((_, slot) => { const id = shown(l, { group: g, unit: ui, slot }); if (id !== '') used.add(id); }); });
+/** The units (0-based) of a special-teams group a man is in. */
+export function unitsOf(l: Lineup, group: LineGroupKey, id: string): number[] {
+  const out: number[] = [];
+  l.own[group].units.forEach((u, unit) => { if (u.some((_, slot) => shown(l, { group, unit, slot }) === id)) out.push(unit); });
+  return out;
+}
+
+/**
+ * The men a group's tray lists. Lines and pairs: skaters not in the line-up, the dressed before the scratched, natural
+ * position first. A special-teams group: every dressed skater (never a scratched man), those in no unit first, so a man
+ * in one unit can be put into another from the tray.
+ */
+export function trayIds(l: Lineup, v: LinesView, group: LineGroupKey): string[] {
   const isD = (p: string) => p === 'LD' || p === 'RD';
-  const natural = (p: string) => group === 'defence' ? isD(p) : group === 'forwards' ? !isD(p) : true;
-  const rest = v.skaters.filter((o) => !used.has(o.id));
-  // The dressed before the scratched, natural position first (the sort is stable: the view's own order within each).
+  if (!isLineGroup(group)) {
+    const inUnit = (id: string) => unitsOf(l, group, id).length > 0;
+    return v.skaters.filter((o) => !o.scratched).sort((a, b) => Number(inUnit(a.id)) - Number(inUnit(b.id))).map((o) => o.id);
+  }
+  const used = new Set<string>();
+  for (const g of LINE_GROUPS) l.own[g].units.forEach((u, ui) => u.forEach((_, slot) => { const id = shown(l, { group: g, unit: ui, slot }); if (id !== '') used.add(id); }));
+  const natural = (p: string) => group === 'defence' ? isD(p) : !isD(p);
   const rank = (o: LinesView['skaters'][number]) => (o.scratched ? 2 : 0) + (natural(o.position) ? 0 : 1);
-  return rest.sort((a, b) => rank(a) - rank(b)).map((o) => o.id);
+  return v.skaters.filter((o) => !used.has(o.id)).sort((a, b) => rank(a) - rank(b)).map((o) => o.id);
 }

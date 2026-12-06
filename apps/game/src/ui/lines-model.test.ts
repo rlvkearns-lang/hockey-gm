@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LinesView } from '../protocol';
-import { lineupOf, patchOf, placePlayer, shown, swapSlots, trayIds } from './lines-model';
+import { lineupOf, patchOf, placePlayer, shown, swapSlots, trayIds, unitsOf } from './lines-model';
 
 const opt = (id: string, position: string, scratched = false) => ({ id, name: id, position, overall: 70, points: 0, record: '', scratched });
 const slots = (ids: string[], own = true) => ids.map((id, i) => ({ label: String(i), own: own ? id : '', playing: id, off: false }));
@@ -49,6 +49,26 @@ describe('swapSlots', () => {
     expect(swapSlots(l({ forwards: true }), at('forwards', 0, 0), at('forwards', 1, 0))).toBeNull();
     expect(swapSlots(l(), at('forwards', 0, 0), at('forwards', 0, 0))).toBeNull();
   });
+  for (const g of ['powerPlay', 'penaltyKill', 'overtime'] as const) {
+    it(`${g}: swapping across units never leaves a man twice in a unit (the man already there changes places within it)`, () => {
+      const lu = l();
+      const u = lu.own[g].units;
+      u[0]![1] = u[1]![0]!; // PP1 = [X, Y, ...], PP2 = [Y, Z, ...]
+      lu.playing[g] = u.map((x) => [...x]);
+      const x = u[0]![0]!, y = u[1]![0]!;
+      const o = swapSlots(lu, { group: g, unit: 0, slot: 0 }, { group: g, unit: 1, slot: 0 })!;
+      for (const unit of o[g].units) expect(new Set(unit).size).toBe(unit.length);
+      expect(o[g].units[0]!.slice(0, 2)).toEqual([y, x]);
+      expect(o[g].units[1]![0]).toBe(x);
+    });
+  }
+  it('uses the man the chip shows, never a hidden own pick the coach replaced', () => {
+    const lu = l();
+    lu.own.forwards.units[0]![0] = 'zz'; // the coach plays 'a' there instead
+    const o = swapSlots(lu, at('forwards', 0, 0), at('forwards', 1, 0))!;
+    expect(o.forwards.units[1]![0]).toBe('a');
+    expect(o.forwards.units[0]![0]).toBe('d');
+  });
   it('does not edit the line-up it was given', () => {
     const lu = l();
     swapSlots(lu, at('forwards', 0, 0), at('forwards', 0, 2));
@@ -63,7 +83,7 @@ describe('placePlayer', () => {
     const lu = lineupOf(v);
     const o = placePlayer(lu, at('forwards', 1, 1), 'x')!;
     expect(o.forwards.units[1]).toEqual(['d', 'x', 'f']);
-    expect(trayIds({ own: o, playing: lu.playing }, v, 'forwards')).toEqual(['e']);
+    expect(trayIds(lineupOf({ ...v, groups: v.groups.map((g) => ({ ...g, units: g.units.map((u, i) => ({ ...u, slots: u.slots.map((sl, k) => ({ ...sl, own: o[g.key].units[i]![k]!, playing: o[g.key].units[i]![k]! })) })) })) }), v, 'forwards')).toEqual(['e']);
   });
   it('a man already in another line swaps with the man he replaces', () => {
     const o = placePlayer(l(), at('forwards', 0, 0), 'k')!;
@@ -126,10 +146,27 @@ describe('trayIds', () => {
     expect(trayIds(lu, v, 'forwards')).toEqual(['x', 'dx', 's1', 'sd']);
     expect(trayIds(lu, v, 'defence')).toEqual(['dx', 'x', 'sd', 's1']);
   });
-  it('a unit group lists every dressed skater not in the unit', () => {
+  it('a unit group lists every dressed skater, those in no unit first, and never a scratched man', () => {
+    const v = view();
+    v.skaters = [...v.skaters, opt('x', 'C'), opt('s1', 'C', true)];
+    const lu = lineupOf(v);
+    for (const g of ['powerPlay', 'penaltyKill', 'overtime'] as const) {
+      const t = trayIds(lu, v, g);
+      expect(t).toContain('a');
+      expect(t).toContain('d');
+      expect(t).not.toContain('s1');
+      expect(t.length).toBe(v.skaters.length - 1);
+    }
+    const pp = trayIds(lu, v, 'powerPlay');
+    expect(pp.indexOf('x')).toBeLessThan(pp.indexOf('a'));
+    expect(unitsOf(lu, 'powerPlay', 'a')).toEqual([0]);
+    expect(unitsOf(lu, 'powerPlay', 'x')).toEqual([]);
+  });
+  it('a man in PP1 can be placed into PP2 from the tray (the tray holds him)', () => {
     const v = view();
     const lu = lineupOf(v);
-    expect(trayIds(lu, v, 'powerPlay', 0)).toContain('d');
-    expect(trayIds(lu, v, 'powerPlay', 0)).not.toContain('a');
+    expect(trayIds(lu, v, 'powerPlay')).toContain('a');
+    const o = placePlayer(lu, at('powerPlay', 1, 0), 'a')!;
+    expect(o.powerPlay.units[1]![0]).toBe('a');
   });
 });

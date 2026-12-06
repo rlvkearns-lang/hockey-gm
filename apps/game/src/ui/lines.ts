@@ -11,7 +11,7 @@ import type { LineGroup, LineGroupKey, LineOption, LinesView } from '../protocol
 import { autosave } from '../store';
 import type { App } from './app';
 import { h, playerLink, teamTabs } from './dom';
-import { isLineGroup, lineupOf, patchOf, placePlayer, shown, swapSlots, trayIds, type Own, type SlotRef } from './lines-model';
+import { isLineGroup, lineupOf, patchOf, placePlayer, shown, swapSlots, trayIds, unitsOf, type Own, type SlotRef } from './lines-model';
 
 const HELP: Record<LineGroupKey, string> = {
   forwards: 'Four lines of three',
@@ -159,7 +159,8 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
       type: 'button', class: `chip tray-chip${o.scratched ? ' scratched' : ''}${on ? ' picked' : ''}`,
       'aria-label': `${o.name}, ${faceMeta(o)}${o.scratched ? ', scratched' : ''}, on the bench for ${g.label}`,
       'aria-pressed': on ? 'true' : 'false', 'data-tray': g.key, 'data-player': o.id, disabled: g.coach,
-    }, ...chipFace(o, o.id), o.scratched ? h('span', { class: 'chip-tag' }, 'Scratched') : null);
+    }, ...chipFace(o, o.id), o.scratched ? h('span', { class: 'chip-tag' }, 'Scratched') : null,
+      ...(isLineGroup(g.key) ? [] : unitsOf(lineup, g.key, o.id).map((u) => h('span', { class: 'chip-tag in-unit' }, g.units[u]!.label))));
   }
 
   function groupPanel(g: LineGroup): HTMLElement {
@@ -177,10 +178,8 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
       h('span', { class: 'unit-label' }, u.label),
       ...u.slots.map((s, si) => h('div', { class: `slot${s.off ? ' off' : ''}` },
         h('span', { class: 'slot-pos' }, s.label), slotChip$(g, ui, si), s.off ? h('span', { class: 'oop' }, 'Out of position') : null)))));
-    // A picked slot of a unit group narrows the tray to the men not in that unit.
-    const unit = picked?.kind === 'slot' && picked.ref.group === g.key && !isLineGroup(g.key) ? picked.ref.unit : null;
     const opts = byId();
-    const bench = g.coach ? [] : trayIds(lineup, v, g.key, unit).map((id) => opts.get(id)!);
+    const bench = g.coach ? [] : trayIds(lineup, v, g.key).map((id) => opts.get(id)!);
     const tray = bench.length === 0 ? null : h('div', { class: 'tray', role: 'group', 'aria-label': `${g.label}: on the bench` }, ...bench.map((o) => trayChip$(g, o)));
     return h('section', { class: `panel group${g.coach ? ' coach' : ''}`, 'data-group': g.key },
       h('div', { class: 'group-head' }, h('h2', null, g.label), h('label', { class: 'coach-toggle', for: `coach-${g.key}` }, box, ' Coach decides')),
