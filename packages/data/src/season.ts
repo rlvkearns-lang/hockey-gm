@@ -1,12 +1,12 @@
 /**
  * Playing the league file in the stats sim (the build's calibration and the sanity script), as the season layer will:
  * each club dresses its twelve forwards, six defencemen and two goalies with the best overall (real ice time breaks
- * ties), and hands the sim its lines: forwards by overall in threes (line 1 the best three, and so on; the centre slot to
- * a centre of the three if there is one, the wings by their side where they can), defencemen by overall in pairs (a
- * right shot on the right), the goalie with the best overall starting every game. The sim's coach makes the special
+ * ties), and hands the sim its lines: forwards in threes by the sim's even-strength value (roles.ts: line 1 the best
+ * three, and so on; the centre slot to a centre of the three if there is one, the wings by their side where they can),
+ * defencemen in pairs by it (a right shot on the right), the goalie with the best overall starting every game. The sim's coach makes the special
  * units. The clubs meet in rotation by the circle method, home and away alternating.
  */
-import { simulateQuick, type SimResult, type SimTeam } from '@hockey/sim';
+import { evenValue, simulateQuick, type SimResult, type SimTeam } from '@hockey/sim';
 import type { ClubFile, LeaguePlayer } from './build';
 
 const toi = (p: LeaguePlayer) => p.real?.toi ?? 0;
@@ -14,6 +14,8 @@ export const isForward = (p: { position: string }) => p.position === 'C' || p.po
 export const isDefence = (p: { position: string }) => p.position === 'LD' || p.position === 'RD';
 
 const byOverall = (a: LeaguePlayer, b: LeaguePlayer) => b.overall - a.overall || toi(b) - toi(a) || a.nhlId - b.nhlId;
+/** Line order: the sim's even-strength value (offence and defence, packages/sim roles.ts), then as byOverall. */
+const byEven = (a: LeaguePlayer, b: LeaguePlayer) => evenValue(b) - evenValue(a) || byOverall(a, b);
 
 /** The players a club dresses: twelve forwards, six defencemen, two goalies by overall (real ice time breaks ties). */
 export function dressed(c: ClubFile): { forwards: LeaguePlayer[]; defence: LeaguePlayer[]; goalies: LeaguePlayer[] } {
@@ -42,9 +44,9 @@ function trio(three: LeaguePlayer[]): [string, string, string] {
   return [left.id, centre.id, right.id];
 }
 
-/** Lines by overall (forwards sorted best first in threes, defencemen in pairs as [LD, RD]) and the starter. */
+/** Lines by the even-strength value (forwards best first in threes, defencemen in pairs as [LD, RD]) and the starter. */
 export function lines(forwards: LeaguePlayer[], defence: LeaguePlayer[], goalie: LeaguePlayer): SimTeam['lines'] {
-  const f = [...forwards].sort(byOverall), d = [...defence].sort(byOverall);
+  const f = [...forwards].sort(byEven), d = [...defence].sort(byEven);
   const fl: [string, string, string][] = [];
   for (let i = 0; i + 3 <= f.length; i += 3) fl.push(trio(f.slice(i, i + 3)));
   const dl: [string, string][] = [];

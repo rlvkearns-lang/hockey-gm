@@ -1,6 +1,6 @@
 /** The season layer: coach, schedule, standings, stats, playoffs, save and load. Plays games only through the GameSimulator it is handed. */
 export * from './types';
-export { coachSetup, coachPlan, clubUnits, startsBackup, type CoachContext } from './coach';
+export { backupEvery, coachSetup, coachPlan, clubUnits, startsBackup, type CoachContext } from './coach';
 export { generateSchedule } from './schedule';
 export { standings, leagueOrder, nhlStructure, playoffCertainty } from './standings';
 export { skaterTotals, goalieTotals } from './stats';

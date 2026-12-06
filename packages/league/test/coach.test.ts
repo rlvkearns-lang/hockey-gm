@@ -6,15 +6,18 @@
 import { describe, expect, it } from 'vitest';
 import { coachUnits, simulateQuick, type SimTeam } from '@hockey/sim';
 import { simTeam } from '../../data/src/season';
-import { clubUnits, coachPlan, coachSetup, startsBackup } from '../src/coach';
+import { backupEvery, clubUnits, coachPlan, coachSetup, startsBackup } from '../src/coach';
 import { newLeague } from '../src/season';
 import type { ClubState, LeaguePlayer } from '../src/types';
 import { leagueFile } from './helpers';
 
 const league = () => newLeague(leagueFile(), 'TOR', 1);
 
-/** A seed on which the coach's rotation keeps the starter in net. */
-function starterSeed(): number { let s = 1; while (startsBackup({ backToBack: false, gameSeed: s })) s++; return s; }
+/** A seed on which the coach's rotation keeps the starter in net, whatever the gap between the club's goalies. */
+function starterSeed(): number {
+  const any = (s: number) => [0, 12, Infinity].some((gap) => startsBackup({ backToBack: false, gameSeed: s }, gap));
+  let s = 1; while (any(s)) s++; return s;
+}
 
 /** The line-up is legal: each dressed man once, nobody scratched or missing in a slot, 4 lines and 3 pairs when possible. */
 function expectLegal(team: SimTeam, club: ClubState) {
@@ -48,14 +51,20 @@ describe('the coach', () => {
     }
   });
 
-  it('starts the backup on the second day of a back-to-back and about one game in five otherwise', () => {
-    const club = league().clubs.find((c) => c.id === 'TOR')!;
-    const g = club.players.filter((p) => p.position === 'G').sort((a, b) => b.overall - a.overall);
-    expect(coachSetup(club, { backToBack: true, gameSeed: 7 }).lines.goalie).toBe(g[1]!.id);
-    let backup = 0;
-    for (let s = 0; s < 1000; s++) if (coachSetup(club, { backToBack: false, gameSeed: s }).lines.goalie === g[1]!.id) backup++;
-    expect(backup).toBeGreaterThan(150);
-    expect(backup).toBeLessThan(250);
+  it('starts the backup on the second day of a back-to-back and one game in backupEvery(gap) otherwise (every club)', () => {
+    for (const club of league().clubs) {
+      // The coach's order: overall, then real ice time, then the NHL id.
+      const g = club.players.filter((p) => p.position === 'G').sort((a, b) => b.overall - a.overall || (b.real?.toi ?? 0) - (a.real?.toi ?? 0) || a.nhlId - b.nhlId);
+      expect(coachSetup(club, { backToBack: true, gameSeed: 7 }).lines.goalie, club.id).toBe(g[1]!.id);
+      let backup = 0;
+      for (let s = 0; s < 1000; s++) if (coachSetup(club, { backToBack: false, gameSeed: s }).lines.goalie === g[1]!.id) backup++;
+      const want = 1000 / backupEvery(g[0]!.overall - g[1]!.overall);
+      expect(Math.abs(backup - want), club.id).toBeLessThan(50);
+    }
+  });
+
+  it('rotates a close pair more: one in 3 within 5 points of overall, one in 4 within 12, else one in 5', () => {
+    expect([0, 5, 6, 12, 13, 40].map(backupEvery)).toEqual([3, 3, 4, 4, 5, 5]);
   });
 
   it('ices a legal line-up from a short or odd roster, and the game plays (Review Focus 1)', () => {

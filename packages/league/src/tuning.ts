@@ -4,8 +4,13 @@ export const TUNING = {
   dress: { forwards: 12, defence: 6, goalies: 2 },
   /** Lines and pairs a full line-up plays. */
   lines: 4, pairs: 3,
-  /** The backup starts one game in this many (besides the second day of a back-to-back). */
+  /**
+   * The backup starts one game in this many (besides the second day of a back-to-back) when the starter's overall is
+   * more than the last `backupRotation` gap above his; one in `every` of the first entry whose `gap` the two goalies'
+   * overalls are within (a close pair splits the net more, as NHL clubs do: about 59% of the starts to the busiest).
+   */
   backupEvery: 5,
+  backupRotation: [{ gap: 5, every: 3 }, { gap: 12, every: 4 }],
   /** Default tactics: the ones the ratings were calibrated under (packages/data season.ts). */
   tactics: { forecheck: 'balanced', shiftSeconds: { forwards: 45, defence: 55 } } as const,
   /** Full box scores are kept for this many days back (and always for the user's club). */

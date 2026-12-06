@@ -2,9 +2,9 @@
  * The coach: who dresses, the lines, the starter. Without the owner's lines it deploys as the ratings were calibrated
  * (packages/data season.ts `simTeam`, reproduced here so the league does not depend on the data package's build code;
  * test/coach.test.ts checks the two agree for every real club): the twelve forwards, six defencemen and two goalies with
- * the best overall (real ice time, then the NHL id, break ties); forwards by overall in threes (the centre slot to a
- * centre of the three, the wings on their side where they can), defencemen by overall in pairs (a right shot on the
- * right). A club short in one group dresses the best of the other out of position rather than leaving a slot empty, and
+ * the best overall (real ice time, then the NHL id, break ties); forwards in threes by the sim's even-strength value
+ * (offence and defence, packages/sim roles.ts; the centre slot to a centre of the three, the wings on their side where
+ * they can), defencemen in pairs by it (a right shot on the right). A club short in one group dresses the best of the other out of position rather than leaving a slot empty, and
  * a club short of men plays fewer lines or pairs (the most men, then the fewest out of position, as the sim's
  * buildLineup sizes them).
  *
@@ -13,10 +13,10 @@
  * group, then anyone, and noted. The owner's goalie starts every game he can play.
  *
  * The starter: the best goalie by overall; the backup (second best) on the second day of a back-to-back and one start in
- * TUNING.backupEvery otherwise (drawn from the game's seed). Special-teams units: the owner's when set (the sim replaces a
+ * backupEvery(the gap between their overalls) otherwise (TUNING.backupRotation; drawn from the game's seed). Special-teams units: the owner's when set (the sim replaces a
  * man who is not dressed); otherwise left to the sim's coach (`units` absent), which is exactly `coachUnits` (ruling S1).
  */
-import { coachUnits, type SimTeam } from '@hockey/sim';
+import { coachUnits, evenValue, type SimTeam } from '@hockey/sim';
 import { TUNING } from './tuning';
 import type { ClubState, LeaguePlayer } from './types';
 import { mix32 } from './util';
@@ -28,10 +28,18 @@ const isDefence = (p: { position: string }) => p.position === 'LD' || p.position
 const isGoalie = (p: { position: string }) => p.position === 'G';
 const toi = (p: LeaguePlayer) => p.real?.toi ?? 0;
 const byOverall = (a: LeaguePlayer, b: LeaguePlayer) => b.overall - a.overall || toi(b) - toi(a) || a.nhlId - b.nhlId;
+/** Line order: the sim's even-strength value (offence and defence, packages/sim roles.ts), then as byOverall. */
+const byEven = (a: LeaguePlayer, b: LeaguePlayer) => evenValue(b) - evenValue(a) || byOverall(a, b);
 
-/** Whether the coach's rotation gives the backup this start (besides back-to-backs). */
-export function startsBackup(ctx: CoachContext): boolean {
-  return ctx.backToBack || mix32(ctx.gameSeed ^ 0x2545f491) % TUNING.backupEvery === 0;
+/** One start in this many goes to the backup when his overall is `gap` below the starter's (TUNING.backupRotation). */
+export function backupEvery(gap: number): number {
+  for (const r of TUNING.backupRotation) if (gap <= r.gap) return r.every;
+  return TUNING.backupEvery;
+}
+
+/** Whether the coach's rotation gives the backup this start: a back-to-back, or one in backupEvery(gap) drawn from the seed (no gap given: the widest rotation). */
+export function startsBackup(ctx: CoachContext, gap = Infinity): boolean {
+  return ctx.backToBack || mix32(ctx.gameSeed ^ 0x2545f491) % backupEvery(gap) === 0;
 }
 
 /** A forward trio as [LW, C, RW] (data season.ts `trio`). */
@@ -74,8 +82,8 @@ function coachLines(skaters: LeaguePlayer[]): { forwards: [string, string, strin
   const spare = [...F.slice(nf), ...D.slice(nd), ...others].sort(byOverall);
   while (fwd.length < nf && spare.length > 0) fwd.push(spare.shift()!);
   while (def.length < nd && spare.length > 0) def.push(spare.shift()!);
-  const f = [...fwd].sort((a, b) => (isForward(b) ? 1 : 0) - (isForward(a) ? 1 : 0) || byOverall(a, b));
-  const d = [...def].sort((a, b) => (isDefence(b) ? 1 : 0) - (isDefence(a) ? 1 : 0) || byOverall(a, b));
+  const f = [...fwd].sort((a, b) => (isForward(b) ? 1 : 0) - (isForward(a) ? 1 : 0) || byEven(a, b));
+  const d = [...def].sort((a, b) => (isDefence(b) ? 1 : 0) - (isDefence(a) ? 1 : 0) || byEven(a, b));
   const forwards: [string, string, string][] = [];
   for (let i = 0; i + 3 <= f.length; i += 3) forwards.push(trio(f.slice(i, i + 3)));
   const defence: [string, string][] = [];
@@ -121,7 +129,7 @@ function ownerLines(own: NonNullable<ClubState['lines']>, skaters: LeaguePlayer[
       const k = units[0]?.length ?? 0, n = units.length * k;
       const mine = free.filter((p) => ofGroup(p) && !used.has(p.id)).slice(0, n);
       for (const p of free) { if (mine.length >= n) break; if (!used.has(p.id) && !mine.includes(p)) mine.push(p); }
-      const men = [...mine].sort((a, b) => (ofGroup(b) ? 1 : 0) - (ofGroup(a) ? 1 : 0) || byOverall(a, b));
+      const men = [...mine].sort((a, b) => (ofGroup(b) ? 1 : 0) - (ofGroup(a) ? 1 : 0) || byEven(a, b));
       for (const p of men) used.add(p.id);
       for (let i = 0; i + k <= men.length; i += k) {
         const ids = make(men.slice(i, i + k)) as unknown as string[];
@@ -196,7 +204,7 @@ export function coachPlan(club: ClubState, ctx: CoachContext): { team: SimTeam; 
     starter = goalies.find((g) => g.id === club.goalie);
     if (starter === undefined) notes.push(`goalie: ${club.goalie} ${roster.has(club.goalie) ? (scratched.has(club.goalie) ? 'is scratched' : 'cannot play') : 'is not on the roster'}; the coach chose the starter`);
   }
-  if (starter === undefined) starter = startsBackup(ctx) && goalies.length > 1 ? goalies[1] : goalies[0];
+  if (starter === undefined) starter = goalies.length > 1 && startsBackup(ctx, goalies[0]!.overall - goalies[1]!.overall) ? goalies[1] : goalies[0];
   const dressedG = starter === undefined ? [] : [starter, ...goalies.filter((g) => g !== starter)].slice(0, D.goalies);
   const on = new Set([...onLines, ...dressedG.map((g) => g.id)]);
 
