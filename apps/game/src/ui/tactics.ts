@@ -16,7 +16,7 @@ export async function tacticsPage(app: App, root: HTMLElement): Promise<void> {
   const body = h('div', { class: 'tactics' });
   const alert = h('div', { class: 'alert', role: 'alert', hidden: true });
   root.append(h('div', { class: 'page-head' }, h('h1', null, 'Tactics'), teamTabs('tactics')),
-    h('p', { class: 'muted small' }, 'Changes count from the next game. Each choice says what goes up and what it costs in the season sim today; the greyed choices are not played by the quick sim yet.'), alert, body);
+    h('p', { class: 'muted small' }, 'Counts from the next game'), alert, body);
 
   const current = (): Tactics => v.own ?? v.defaults;
   const valueOf = (c: TacticChoice): string => (current() as unknown as Record<string, string | undefined>)[c.key] ?? c.default;
@@ -40,7 +40,6 @@ export async function tacticsPage(app: App, root: HTMLElement): Promise<void> {
     const now = valueOf(c);
     return h('fieldset', { class: 'panel tactic', 'data-tactic': c.key },
       h('legend', null, c.label),
-      h('p', { class: 'muted small' }, c.help),
       ...c.options.map((o) => {
         // A choice the quick sim does not read yet is shown, but cannot be picked (unless it is already set).
         const off = !o.active && o.value !== now;

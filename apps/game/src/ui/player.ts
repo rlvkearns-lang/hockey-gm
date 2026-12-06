@@ -48,8 +48,7 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
 
   const ratings = section('Ratings', h('div', { class: 'ratings' }, ...v.ratings.map((g) => h('div', { class: 'rgroup' },
     h('h3', null, g.group, h('span', { class: 'muted num' }, ` ${Math.round(g.items.reduce((s, x) => s + x.value, 0) / Math.max(1, g.items.length))}`)),
-    h('ul', { class: 'rlist' }, ...g.items.map((it) => h('li', null, h('span', { class: 'rname' }, it.label), h('span', { class: 'rval num' }, it.value), bar(it.value))))))),
-  h('p', { class: 'muted small' }, 'Ratings run 1 to 100; the bar shows the number. Group figures are the plain average.'));
+    h('ul', { class: 'rlist' }, ...g.items.map((it) => h('li', null, h('span', { class: 'rname' }, it.label), h('span', { class: 'rval num' }, it.value), bar(it.value))))))));
 
   // Real last season beside this season's simulated lines.
   const real = v.real;
@@ -73,8 +72,8 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
   const seasonTable = sortableTable<Line>([
     { key: 'label', label: '', value: (r) => r.label, align: 'left', sortable: false },
     ...heads.map(([l, t], i) => ({ key: l!, label: l!, title: t, value: (r: Line) => r.cells[i] ?? '', align: 'right' as const, sortable: false })),
-  ], lines, { class: 'compact', empty: 'No games yet, and no real line from last season.' });
-  const seasons = section('Season', seasonTable, real === null ? h('p', { class: 'muted small' }, 'He did not play in the NHL last season.') : null);
+  ], lines, { class: 'compact', empty: 'No games yet' });
+  const seasons = section('Season', seasonTable, real === null ? h('p', { class: 'muted small' }, 'No NHL games last season') : null);
 
   const logCols: Column<GameLogRow>[] = [
     { key: 'date', label: 'Date', value: (r) => r.date, align: 'left', ascFirst: true, render: (r) => h('a', { href: boxHref(r.id) }, dateShort(r.date)) },
@@ -99,9 +98,7 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
     { key: 'toi', label: 'TOI', value: (r) => r.toi, render: (r) => toi(r.toi) },
   ];
   const log = section('Game log',
-    h('p', { class: 'muted small' }, v.logCovers === 'all'
-      ? 'Every game he played for your club this season, newest first.'
-      : `Only the last seven days: full box scores are kept for your club's games and for a week for everyone else. Older games of the ${clubName(v.club)} keep only the score and the goals.`),
+    v.logCovers === 'all' ? null : h('p', { class: 'muted small' }, 'Last seven days'),
     sortableTable(logCols, v.log, { class: 'compact', empty: v.logCovers === 'all' ? 'No games played yet.' : 'No games in the last seven days.' }));
 
   root.append(

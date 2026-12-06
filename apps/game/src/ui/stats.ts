@@ -106,8 +106,7 @@ export async function statsPage(app: App, root: HTMLElement, args: string[]): Pr
     q = { ...v.query, minGp: q.minGp };
     if (q.minGp === undefined) minGp.placeholder = String(v.query.minGp);
     minGp.value = q.minGp === undefined ? '' : String(q.minGp);
-    const rateSorted = v.rates.includes(v.query.sort);
-    note.textContent = `Rate stats (${who === 'goalies' ? 'SV%, GAA' : 'P/GP, S%, TOI/GP, FO%'}) rank only players with at least ${v.query.minGp} game${v.query.minGp === 1 ? '' : 's'}${rateSorted ? ': this list is sorted by one, so it leaves out the rest' : ''}.`;
+    note.textContent = v.rates.includes(v.query.sort) ? `Rate sort: min. ${v.query.minGp} GP` : '';
     const onSort = (key: string, desc: boolean) => { q = { ...q, sort: key, desc, page: 0 }; void load(key); };
     const me = app.summary?.userClub;
     const table = who === 'goalies'

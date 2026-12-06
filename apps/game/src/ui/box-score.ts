@@ -25,7 +25,7 @@ export async function boxScorePage(app: App, root: HTMLElement, args: string[]):
     { key: 'club', label: 'Goals', value: (r) => r.club, align: 'left', sortable: false, render: (r) => h('span', { class: 'club' }, chip(r.club)) },
     ...v.periods.map((p, i) => ({ key: p, label: p, value: (r: (typeof lineRows)[number]) => r.cols[i]!, sortable: false })),
     { key: 'T', label: 'T', title: 'Total', value: (r) => r.total, sortable: false, class: 'strong' },
-    ...(v.shots === null ? [] : [{ key: 'SOG', label: 'SOG', title: 'Shots on goal (the game; no per-period shots are kept)', value: (r: (typeof lineRows)[number]) => r.sog, sortable: false, class: 'sep' }]),
+    ...(v.shots === null ? [] : [{ key: 'SOG', label: 'SOG', title: 'Shots on goal', value: (r: (typeof lineRows)[number]) => r.sog, sortable: false, class: 'sep' }]),
   ], lineRows, { class: 'compact line-score' });
 
   const scoring = section('Scoring',
@@ -50,7 +50,7 @@ export async function boxScorePage(app: App, root: HTMLElement, args: string[]):
   root.append(h('h1', { class: 'sr-only' }, `${clubName(v.away)} at ${clubName(v.home)}`), back, head, dec ?? '', section('Line score', lineScore));
   if (v.trimmed) {
     root.append(h('div', { class: 'box-grid' }, scoring, stars),
-      h('p', { class: 'note' }, 'Only the scoring summary and the stars are kept for games more than a week old that your club did not play in.'));
+      h('p', { class: 'note' }, 'Summary only'));
     return;
   }
   const pens = section('Penalties', v.penalties.length === 0 ? h('p', { class: 'muted small' }, 'No penalties') : h('div', null, ...v.penalties.map((p) => h('div', { class: 'period' },

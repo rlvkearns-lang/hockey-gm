@@ -64,6 +64,6 @@ export async function standingsPage(app: App, root: HTMLElement, args: string[])
   root.append(
     h('div', { class: 'page-head' }, h('h1', null, 'Standings'), tabs),
     body,
-    h('p', { class: 'muted small legend' }, '2026-27: 84 games a club. 2 points a win, 1 for an overtime or shootout loss. Ties: points %, regulation wins, ROW, wins, head-to-head, goal difference, goals for. A line marks the playoff cut', nhl ? '; wc: in a wild-card place.' : '.'),
+    h('p', { class: 'muted small legend' }, '2026-27: 84 games a club · Line: playoff cut', nhl ? ' · wc: wild card' : ''),
   );
 }
