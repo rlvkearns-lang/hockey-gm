@@ -103,17 +103,21 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     app.busy = true;
     bar.setBusy(true);
     bar.progress(0, 1);
+    let box: string | null = null;
     try {
       const r = await app.client.sim(stop, (done, total) => bar.progress(done, total));
       app.setSummary(r.summary);
       app.status(r.played === 0 ? 'Nothing left to play.' : `Played ${r.played} game${r.played === 1 ? '' : 's'} in ${r.ms < 1000 ? `${r.ms} ms` : `${(r.ms / 1000).toFixed(1)} s`}.`);
       void autosave(r.summary);
+      // Play next game: he has just played it, so show its box score. The other buttons stay where they are.
+      if (stop === 'nextUserGame' && r.game !== undefined) box = `#/game/${encodeURIComponent(r.game)}`;
     } catch (e) {
       app.status(`The sim stopped: ${(e as Error).message}`);
     } finally {
       app.busy = false;
       bar.setBusy(false);
       bar.progress(0, null);
+      if (box !== null) app.go(box);
       await route();
     }
   }

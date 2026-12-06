@@ -59,8 +59,17 @@ describe('the page', () => {
     expect($('.brand')!.textContent).toContain('Canucks');
     $<HTMLButtonElement>('.sim button[data-stop="nextUserGame"]')!.click();
     await until(() => !$('.topbar')!.classList.contains('busy') && /Played \d+ game/.test($('.status')!.textContent ?? ''));
-    await until(() => $('.home-grid') && $('.lastline'));
+    // Play next game opens the box score of the game just played (he has just played it).
+    await until(() => $('.box-head'));
+    expect(location.hash).toMatch(/^#\/game\//);
     expect($('.brand-rec')!.textContent).toMatch(/^\d+-\d+-\d+, \d+ pts/);
+    $<HTMLAnchorElement>('.nav a[href="#/home"]')!.click();
+    await until(() => $('.home-grid') && $('.lastline'));
+    // The other sim buttons do not navigate.
+    $<HTMLButtonElement>('.sim button[data-stop="day"]')!.click();
+    await until(() => !$('.topbar')!.classList.contains('busy') && /Played \d+ game/.test($('.status')!.textContent ?? ''));
+    await until(() => $('.home-grid'));
+    expect(location.hash).toBe('#/home');
   });
 
   it('Enter on the club list starts the game too', async () => {

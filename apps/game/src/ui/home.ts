@@ -6,7 +6,7 @@ import { dayHead, initialName, monthDay, record } from '../format';
 import type { HomeView, Leader } from '../protocol';
 import type { App } from './app';
 import { clubHref, clubName, h, playerLink, shortName } from './dom';
-import { boxHref, resultFor, suffix } from './games';
+import { boxHref, resultCell, resultFor, suffix } from './games';
 
 const KIND: Record<string, string> = {
   champion: 'Champion', series: 'Series', playoffs: 'Playoffs', clinch: 'Clinched', eliminated: 'Out', stars: 'Stars', hatTrick: 'Hat trick',
@@ -42,7 +42,7 @@ function weekStrip(v: HomeView, me: string): HTMLElement {
     return h('a', { class: `wd${today ? ' today' : ''}${g === undefined ? ' idle' : ''}`, href: '#/schedule' },
       h('span', { class: 'dn' }, today ? `${dayHead(date)} · today` : dayHead(date)),
       h('b', null, g === undefined ? 'No game' : `${home ? '' : 'at '}${shortName(home ? g.away : g.home)}`),
-      h('span', { class: 'de' }, under));
+      h('span', { class: 'de' }, g !== undefined && g.score !== undefined ? resultCell(g, me) : under));
   }));
 }
 

@@ -196,7 +196,13 @@ await p.waitForSelector('.home-grid');
 log.checks.buttonsRegular = await p.$$eval('.sim button', (b) => b.map((x) => x.textContent));
 log.timings.week = await sim(p, 'week');
 log.timings.nextGame = await sim(p, 'nextUserGame');
+// Play next game lands on the box score of the game just played; the day stays open on home.
+await p.waitForSelector('.box-head');
+log.checks.nextGameHash = await p.evaluate(() => location.hash);
+await both(p, '02a-box-after-next-game');
+await p.click('.nav a[href="#/home"]');
 await p.waitForSelector('.home-grid');
+log.checks.openDayToday = await p.$eval('.week .wd.today', (e) => e.textContent);
 await both(p, '02-home');
 
 // 2b. The owner's pages: roster, a scratch, lines (a swap that takes effect, a refused pick), tactics, stats, a player,

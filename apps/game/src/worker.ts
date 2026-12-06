@@ -7,7 +7,7 @@
  * (the tests drive it directly, and the page's fallback runs it on the main thread when no worker can start, see
  * client.ts); the bottom of the file wires it to the worker's message port when this runs as a Web Worker.
  */
-import { loadFromJson, newLeague, saveToJson, setClub, simUntil, type LeagueFile, type LeagueState } from '@hockey/league';
+import { loadFromJson, newLeague, saveToJson, setClub, simUntil, type GameSlot, type LeagueFile, type LeagueState } from '@hockey/league';
 import { simulateQuick, type GameSimulator } from '@hockey/sim';
 import type { FromWorker, Request, ScratchReply, SimReply, ToWorker, ViewRequest } from './protocol';
 import { boxView, clubScheduleView, clubTags, dayView, home, standingsView, summary } from './views';
@@ -72,6 +72,15 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
         const played0 = Object.keys(before.results).length;
         state = simUntil(before, sim, msg.stop, progress);
         const reply: SimReply = { summary: summary(state), played: Object.keys(state.results).length - played0, ms: Math.round(now() - t0) };
+        if (msg.stop === 'nextUserGame') {
+          // The user's game this stop played: the latest of his that has a result now and had none before.
+          let game: GameSlot | undefined;
+          for (const s of state.schedule) {
+            if ((s.home !== state.userClub && s.away !== state.userClub) || state.results[s.id] === undefined || before.results[s.id] !== undefined) continue;
+            if (game === undefined || s.day >= game.day) game = s;
+          }
+          if (game !== undefined) reply.game = game.id;
+        }
         return reply;
       }
     }

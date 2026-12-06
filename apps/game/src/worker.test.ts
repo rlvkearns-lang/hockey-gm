@@ -95,6 +95,36 @@ describe('the worker', () => {
     check();
   });
 
+  it('Play next game: the reply names his game; the open day shows on home, the ticker, the day and the calendar', () => {
+    const { call, handler } = setup();
+    call<Summary>({ type: 'new', club: 'VAN', seed: 12345 });
+    const r = call<{ played: number; game?: string }>({ type: 'sim', stop: 'nextUserGame' });
+    const st = handler.state()!;
+    const slot = st.schedule.find((s) => s.id === r.game)!;
+    expect(slot.home === 'VAN' || slot.away === 'VAN').toBe(true);
+    expect(st.results[slot.id]).toBeDefined();
+    // The day is open: other games of that day are not played.
+    const rest = st.schedule.filter((s) => s.day === slot.day && s.id !== slot.id);
+    expect(rest.length).toBeGreaterThan(0);
+    for (const s of rest) expect(st.results[s.id]).toBeUndefined();
+    const home = call<HomeView>({ type: 'get', view: { kind: 'home' } });
+    expect(home.summary.date).toBe(slot.date);
+    expect(home.week[0]!.id).toBe(slot.id);
+    expect(home.week[0]!.score).toBeDefined();
+    expect(home.last!.id).toBe(slot.id);
+    expect(home.matchup === null || home.matchup.game.id !== slot.id).toBe(true);
+    const night = home.lastNight!;
+    expect(night.date).toBe(slot.date);
+    expect(night.games.filter((g) => g.score !== undefined).map((g) => g.id)).toEqual([slot.id]);
+    expect(night.games.length).toBe(rest.length + 1);
+    const day = call<DayView>({ type: 'get', view: { kind: 'day' } });
+    expect(day.date).toBe(slot.date);
+    expect(day.games.filter((g) => g.score === undefined).length).toBe(rest.length);
+    // The other stops reply without a game to open.
+    expect(call<{ game?: string }>({ type: 'sim', stop: 'day' }).game).toBeUndefined();
+    expect(handler.state()!.day).toBe(slot.day + 1);
+  });
+
   it('standings rows match standings()', () => {
     const { call, handler } = setup();
     call({ type: 'new', club: 'TOR', seed: 3 });

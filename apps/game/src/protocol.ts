@@ -80,7 +80,8 @@ export type Summary = {
   divisionRank: number; conferenceRank: number;
 };
 
-export type SimReply = { summary: Summary; played: number; ms: number };
+/** `game`: after Play next game, the id of the user's game it just played (the page opens its box score). */
+export type SimReply = { summary: Summary; played: number; ms: number; game?: string };
 /** After a scratch: where he was (now the coach's to fill). */
 export type ScratchReply = { summary: Summary; freed: string[]; dressed: Dressed };
 /** How many dress for the next game (a full bench: 18 skaters and 2 goalies). */
