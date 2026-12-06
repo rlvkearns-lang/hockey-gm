@@ -120,6 +120,36 @@ describe('the season (fake simulator)', () => {
     expect(seen[seen.length - 1]).toEqual([st.schedule.length, st.schedule.length]);
   });
 
+  it('a goalie who lost a 0-0 shootout game gets no "shuts out" news; the stat stays', () => {
+    const base = fakeSim();
+    const scoreless: typeof base = (setup) => {
+      const r = structuredClone(base(setup));
+      r.score = { home: 0, away: 0 }; r.winner = 'home'; r.decidedIn = 'shootout'; r.periods = 4; r.goals = [];
+      for (const g of r.goalies) { g.shotsAgainst = 28; g.saves = 28; g.goalsAgainst = 0; g.shutout = true; g.decision = g.side === 'home' ? 'W' : 'OTL'; }
+      return r;
+    };
+    const st = simUntil(newLeague(leagueFile(), 'TOR', 8), scoreless, 'day');
+    const items = st.news.filter((n) => n.kind === 'shutout');
+    expect(items.length).toBeGreaterThan(0);
+    const lost = items.filter((n) => /shootout loss/.test(n.text));
+    expect(lost.length).toBeGreaterThan(0);
+    for (const n of lost) { expect(n.text).toMatch(/ stopped all 28 shots in a shootout loss/); expect(n.text).not.toMatch(/shuts out/); }
+    for (const n of items.filter((x) => !/shootout loss/.test(x.text))) expect(n.text).toMatch(/shuts out/);
+    expect(goalieTotals(st).reduce((a, g) => a + g.shutouts, 0)).toBe(2 * Object.keys(st.results).length);
+  });
+
+  it('short stops report a total of the games they will play, so the bar fills', () => {
+    const start = newLeague(leagueFile(), 'TOR', 8);
+    for (const stop of ['day', 'week', 'nextUserGame'] as const) {
+      const seen: [number, number][] = [];
+      const st = simUntil(start, sim, stop, (d, t) => seen.push([d, t]));
+      const played = Object.keys(st.results).length;
+      expect(seen.length, stop).toBeGreaterThan(0);
+      for (const [, t] of seen) expect(t, stop).toBe(played);
+      expect(seen[seen.length - 1], stop).toEqual([played, played]);
+    }
+  });
+
   it('nextUserGame stops right after the user club plays; roundEnd at the end of a round', () => {
     let st = newLeague(leagueFile(), 'TOR', 5);
     for (let k = 0; k < 5; k++) {

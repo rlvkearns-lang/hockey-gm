@@ -191,7 +191,13 @@ function newsForGame(st: LeagueState, slot: GameSlot, r: SimResult, book: StatBo
       }
     }
   }
-  for (const g of r.goalies) if (g.shutout) pushNews(st, slot.day, { kind: 'shutout', text: `${who(g.id)} shuts out the ${name(slot[g.side === 'home' ? 'away' : 'home'])}`, club: slot[g.side], player: g.id, game: slot.id });
+  for (const g of r.goalies) {
+    if (!g.shutout) continue;
+    const other = name(slot[g.side === 'home' ? 'away' : 'home']);
+    // A 0-0 game decided in a shootout: the loser stopped everything too, but his club lost.
+    const text = g.decision === 'W' || g.decision === null ? `${who(g.id)} shuts out the ${other}` : `${who(g.id)} stopped all ${g.saves} shots in a shootout loss to the ${other}`;
+    pushNews(st, slot.day, { kind: 'shutout', text, club: slot[g.side], player: g.id, game: slot.id });
+  }
 }
 
 /** The day's news across the league: its three stars, and clubs that clinched a playoff place or were eliminated. */
@@ -288,9 +294,11 @@ export function simDay(state: LeagueState, sim: GameSimulator): LeagueState {
 export type SimStop = 'nextUserGame' | 'day' | 'week' | 'seasonEnd' | 'roundEnd' | 'end';
 
 /** Unplayed games left in the schedule, plus an estimate of playoff games not yet scheduled. */
-function remaining(st: LeagueState, stop: SimStop): number {
+function remaining(st: LeagueState, stop: SimStop, until?: number): number {
   let left = 0;
-  for (let i = st.schedule.length - 1; i >= 0 && st.schedule[i]!.day >= st.day; i--) left++;
+  // A short stop (a day, a week, the user's next game) counts only the games on the days it will cover.
+  for (let i = st.schedule.length - 1; i >= 0 && st.schedule[i]!.day >= st.day; i--) if (until === undefined || st.schedule[i]!.day <= until) left++;
+  if (until !== undefined) return left;
   if (stop === 'seasonEnd' || (stop === 'roundEnd' && st.phase === 'regular')) return st.phase === 'regular' ? left : 0;
   if (stop !== 'end' && stop !== 'roundEnd') return left;
   // About six games a series still to come.
@@ -330,19 +338,27 @@ export function simUntil(state: LeagueState, sim: GameSimulator, stop: SimStop, 
   if (nextGameDay(state) === null) return state;
   const st = copy(state);
   let done = 0;
+  let until: number | undefined;
+  const first = nextGameDay(st)!;
+  if (stop === 'day') until = first;
+  else if (stop === 'week') until = first + 6;
+  else if (stop === 'nextUserGame') {
+    const mine = st.schedule.find((s) => s.day >= st.day && st.results[s.id] === undefined && (s.home === st.userClub || s.away === st.userClub));
+    until = mine?.day;
+  }
   const step = (): boolean => {
     const d = firstDayFrom(dayIndex(st.schedule), st.day);
     const ok = playDay(st, sim);
     if (ok) {
       done += dayIndex(st.schedule).byDay.get(d!)!.length;
-      onProgress?.(done, done + remaining(st, stop));
+      onProgress?.(done, done + remaining(st, stop, until));
     }
     return ok;
   };
   switch (stop) {
     case 'day': step(); break;
     case 'week': {
-      const first = nextGameDay(st)!, phase = st.phase;
+      const phase = st.phase;
       while (st.phase === phase) { const d = nextGameDay(st); if (d === null || d >= first + 7) break; step(); }
       break;
     }
