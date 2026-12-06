@@ -18,7 +18,7 @@ const HELP: Record<LineGroupKey, string> = {
   overtime: 'Three trios for 3-on-3 overtime in the regular season.',
 };
 
-const label = (o: LineOption) => `${o.name} · ${o.position} · ${o.overall} · ${o.points} pts${o.scratched ? ' · scratched' : ''}`;
+const label = (o: LineOption) => `${o.name} · ${o.position} ${o.overall} · ${o.points} pts${o.scratched ? ' · scratched' : ''}`;
 
 export async function linesPage(app: App, root: HTMLElement): Promise<void> {
   let v: LinesView = await app.client.get({ kind: 'lines' });
@@ -152,7 +152,8 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
       h('div', { class: 'row' }, reset, h('a', { class: 'btn', href: '#/roster' }, 'Scratch or dress on the roster')),
       notes ?? '',
       scratched.length === 0 ? '' : h('p', { class: 'small' }, h('b', null, 'Scratched: '), ...scratched.flatMap((o, i) => [i > 0 ? ', ' : '', playerLink(o.id, o.name, o.position)])),
-      h('div', { class: 'lines-grid' }, groups[0]!, h('div', { class: 'col' }, groups[1]!, goaliePanel())),
+      groups[0]!,
+      h('div', { class: 'lines-grid' }, groups[1]!, goaliePanel()),
       h('div', { class: 'lines-grid three' }, ...groups.slice(2)));
     if (key !== null) (body.querySelector(key) as HTMLElement | null)?.focus();
   }

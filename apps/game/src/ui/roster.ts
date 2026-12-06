@@ -46,23 +46,20 @@ export async function rosterPage(app: App, root: HTMLElement, args: string[], ro
   }, r.status === 'scratched' ? 'Dress' : 'Scratch');
 
   const name: Column<RosterRow> = { key: 'name', label: 'Player', value: (r) => r.name, align: 'left', render: (r) => playerLink(r.id, r.name) };
-  const common: Column<RosterRow>[] = [
-    { key: 'num', label: '#', value: (r) => r.number },
-    name,
-    { key: 'pos', label: 'Pos', value: (r) => r.position, align: 'left' },
-    { key: 'age', label: 'Age', value: (r) => r.age },
-    { key: 'ovr', label: 'OVR', title: 'Overall rating', value: (r) => r.overall, class: 'strong' },
-  ];
+  const num: Column<RosterRow> = { key: 'num', label: '#', value: (r) => r.number };
+  const pos: Column<RosterRow> = { key: 'pos', label: 'Pos', value: (r) => r.position, align: 'left' };
+  const ovr: Column<RosterRow> = { key: 'ovr', label: 'OVR', title: 'Overall rating', value: (r) => r.overall, class: 'strong' };
+  const age: Column<RosterRow> = { key: 'age', label: 'Age', value: (r) => r.age };
   const status: Column<RosterRow>[] = [
     { key: 'status', label: 'Next game', value: (r) => (r.status === 'scratched' ? 'zz' : r.status === 'reserve' ? 'z' : r.slot ?? ''), align: 'left', render: (r) => statusCell(r) },
     ...(editable ? [{ key: 'act', label: '', value: () => '', sortable: false, render: (r: RosterRow) => toggle(r) } as Column<RosterRow>] : []),
   ];
   const skaters = v.rows.filter((r) => r.position !== 'G'), goalies = v.rows.filter((r) => r.position === 'G');
+  // Where he plays and the scratch button come early, so they show without scrolling at phone width.
   const skaterTable = sortableTable<RosterRow>([
-    ...common,
+    num, name, pos, ovr, ...status, age,
     { key: 'style', label: 'Style', value: (r) => r.style ?? '', align: 'left', render: (r) => (r.style === null ? '' : h('span', { title: r.secondary ? `Secondary: ${r.secondary}` : null }, r.style)) },
     { key: 'badges', label: 'Badges', value: (r) => r.badges.length, align: 'left', render: (r) => h('span', { class: 'badges' }, ...r.badges.map((b) => h('span', { class: 'badge' }, b))) },
-    ...status,
     { key: 'gp', label: 'GP', title: 'Games played', value: (r) => r.gp, class: 'sep' },
     { key: 'g', label: 'G', title: 'Goals', value: (r) => r.g },
     { key: 'a', label: 'A', title: 'Assists', value: (r) => r.a },
@@ -73,8 +70,7 @@ export async function rosterPage(app: App, root: HTMLElement, args: string[], ro
     { key: 'toi', label: 'TOI/GP', title: 'Ice time a game', value: (r) => r.toiPerGame, render: (r) => (r.gp > 0 ? toi(r.toiPerGame) : '') },
   ], skaters, { class: 'compact roster', rowClass: (r) => (r.status === 'scratched' ? 'out' : r.status === 'reserve' ? 'reserve' : '') });
   const goalieTable = sortableTable<RosterRow>([
-    ...common,
-    ...status,
+    num, name, ovr, ...status, age,
     { key: 'gp', label: 'GP', title: 'Games played', value: (r) => r.gp, class: 'sep' },
     { key: 'w', label: 'W', title: 'Wins', value: (r) => r.w },
     { key: 'l', label: 'L', title: 'Losses', value: (r) => r.l },

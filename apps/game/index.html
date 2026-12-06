@@ -258,7 +258,7 @@ button.mini { padding: 2px 8px; font-size: 12px; border-radius: 5px; }
 .alert[hidden] { display: none; }
 
 /* Lines */
-.lines-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 14px; align-items: start; }
+.lines-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
 .lines-grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .group-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
 .group-head h2 { margin: 0; }
@@ -340,6 +340,7 @@ a.series:hover { text-decoration: none; border-color: var(--accent); }
 .ser-team.lost { color: var(--muted); }
 .ser-team.mine .club-name { text-decoration: underline; text-decoration-color: var(--mine-edge); text-underline-offset: 3px; }
 .ser-status { border-top: 1px solid var(--line); margin-top: 3px; padding-top: 3px; }
+.bracket > .panel:last-child .round-list { max-width: 420px; }
 .champion { font-size: 17px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
 h2.conf { margin-top: 10px; }
 
@@ -379,6 +380,9 @@ h2.conf { margin-top: 10px; }
   .standings tr.mine .chip { outline: 2px solid var(--mine-edge); outline-offset: 1px; }
   h1 { font-size: 19px; }
   .bracket .rounds { grid-template-columns: minmax(0, 1fr); }
+  .slots-forwards .unit, .slots-defence .unit { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .slots-forwards .slot, .slots-defence .slot { flex-direction: row; align-items: center; gap: 6px; }
+  .slots-forwards .slot-pos, .slots-defence .slot-pos { width: 2em; flex: none; }
   .ratings { grid-template-columns: minmax(0, 1fr); }
   .facts { grid-template-columns: auto minmax(0, 1fr); }
   .player-head { grid-template-columns: minmax(0, 1fr); gap: 10px; }
