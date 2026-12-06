@@ -251,10 +251,27 @@ function remaining(st: LeagueState, stop: SimStop): number {
 }
 
 /**
+ * Whether the user club has a game still to come: one on the schedule not yet played, or (in the playoffs) a series
+ * still open, or one won with a later round to come.
+ */
+function userGameAhead(st: LeagueState): boolean {
+  const u = st.userClub;
+  for (let i = st.schedule.length - 1; i >= 0 && st.schedule[i]!.day >= st.day; i--) {
+    const s = st.schedule[i]!;
+    if (s.home === u || s.away === u) return true;
+  }
+  const p = st.playoffs;
+  if (st.phase !== 'playoffs' || p === null) return false;
+  const mine = p.series.filter((s) => s.high === u || s.low === u);
+  const last = mine[mine.length - 1];
+  return last !== undefined && (last.winner === null || (last.winner === u && last.round < p.rounds));
+}
+
+/**
  * Plays on until `stop`: 'day' one game day; 'week' every game day within seven days of the next one (stopping at the end of the regular season); 'nextUserGame'
- * through the user's next game (to the end if he has none left); 'seasonEnd' to the end of the regular season (the
+ * through the user's next game day (when he has no game to come, to the end of the current round, or of the regular season); 'seasonEnd' to the end of the regular season (the
  * playoffs are then seeded); 'roundEnd' to the end of the current playoff round (in the regular season, its end);
- * 'end' to the end of the playoffs. Stops cleanly when nothing is left. `onProgress(done, total)` after each day, in
+ * 'end' to the end of the playoffs. Stops cleanly when nothing is left; when no game was played, the same state comes back. `onProgress(done, total)` after each day, in
  * games (total is an estimate when it includes playoff games not yet scheduled).
  */
 export function simUntil(state: LeagueState, sim: GameSimulator, stop: SimStop, onProgress?: (done: number, total: number) => void): LeagueState {
@@ -278,6 +295,13 @@ export function simUntil(state: LeagueState, sim: GameSimulator, stop: SimStop, 
       break;
     }
     case 'nextUserGame': {
+      if (!userGameAhead(st)) {
+        // No game of his to come: on to the end of the current round (in the regular season, its end).
+        if (st.phase === 'regular') { while (st.phase === 'regular' && step()); break; }
+        const r = st.playoffs!.round;
+        while (st.phase === 'playoffs' && st.playoffs!.round === r && step());
+        break;
+      }
       for (;;) {
         const d = nextGameDay(st);
         if (d === null) break;
@@ -296,5 +320,5 @@ export function simUntil(state: LeagueState, sim: GameSimulator, stop: SimStop, 
     }
     case 'end': while (step()); break;
   }
-  return st;
+  return done === 0 ? state : st;
 }

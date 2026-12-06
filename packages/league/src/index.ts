@@ -6,4 +6,5 @@ export { standings, leagueOrder, nhlStructure } from './standings';
 export { skaterTotals, goalieTotals } from './stats';
 export { newLeague, simDay, simUntil, nextGameDay, type SimStop } from './season';
 export { saveToJson, loadFromJson } from './save';
+export { setClub, type ClubPatch } from './club';
 export { TUNING } from './tuning';
