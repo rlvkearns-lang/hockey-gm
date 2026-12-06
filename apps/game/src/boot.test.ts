@@ -60,7 +60,7 @@ describe('the page', () => {
     expect($('.brand')!.textContent).toContain('Canucks');
     $<HTMLButtonElement>('.sim button[data-stop="nextUserGame"]')!.click();
     await until(() => !$('.topbar')!.classList.contains('busy') && /Played \d+ game/.test($('.status')!.textContent ?? ''));
-    await until(() => $('.home-grid') && $('.res-link'));
+    await until(() => $('.home-grid') && $('.lastline'));
     expect($('.brand-rec')!.textContent).toMatch(/^\d+-\d+-\d+, \d+ pts/);
   });
 

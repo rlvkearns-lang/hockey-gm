@@ -59,7 +59,7 @@ function headline(v: HomeView): HTMLElement {
     const when = m.game.date === v.summary.date ? 'Today' : `Next game · ${dayHead(m.game.date)}`;
     return h('section', { class: 'panel next-game' },
       h('h2', null, m.game.label ? `${when} · ${m.game.label}` : when),
-      h('a', { class: 'headline', href: '#/schedule' }, shortName(m.game.away), h('br'), h('span', { class: 'at' }, 'at'), ' ', shortName(m.game.home)),
+      h('a', { class: 'headline', href: '#/schedule' }, shortName(m.game.away), h('br'), h('span', { class: 'pre' }, 'at'), ' ', shortName(m.game.home)),
       h('div', { class: 'records' },
         h('span', { class: 'k' }, m.game.away), h('span', null, m.awayRecord),
         h('span', { class: 'k' }, m.game.home), h('span', null, m.homeRecord)));
