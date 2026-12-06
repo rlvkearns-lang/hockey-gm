@@ -8,6 +8,7 @@ import { join, resolve } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { LeagueFile, LeaguePlayer } from '../src/build';
 import { loadSnapshot, type Snapshot } from '../src/load';
+import { mapDiff, mapLevel } from '@hockey/sim';
 import { TUNING } from '../src/tuning';
 
 const DATA = resolve(__dirname, '../../../data/nhl/2026-12-05');
@@ -51,11 +52,11 @@ describe('the overall', () => {
     for (const p of all.filter((x) => x.position !== 'G' && gp(x) >= 60)) expect(p.overall, p.name).toBeGreaterThan(rookies);
   });
 
-  it('puts depth forwards (60+ games, under 0.2 points a game) at a median between 58 and 68', () => {
+  it('puts depth forwards (60+ games, under 0.2 points a game) at a median between 58 and 68 (shown on the raised scale: mapLevel)', () => {
     const depth = all.filter((p) => isF(p) && gp(p) >= 60 && (p.real!.goals + p.real!.assists) / gp(p) < 0.2).map((p) => p.overall);
     expect(depth.length).toBeGreaterThanOrEqual(10);
-    expect(median(depth)).toBeGreaterThanOrEqual(58);
-    expect(median(depth)).toBeLessThanOrEqual(68);
+    expect(median(depth)).toBeGreaterThanOrEqual(mapLevel(58));
+    expect(median(depth)).toBeLessThanOrEqual(mapLevel(68));
   });
 
   it('has Quinn Hughes and Cale Makar among the top five defencemen', () => {
@@ -66,8 +67,8 @@ describe('the overall', () => {
 
   it("puts the best goalies' overalls in the best skaters' range (high 80s to mid 90s)", () => {
     const g = all.filter((p) => p.position === 'G').map((p) => p.overall).sort((a, b) => b - a);
-    expect(g[0]!).toBeGreaterThanOrEqual(86);
-    expect(g[0]!).toBeLessThanOrEqual(96);
+    expect(g[0]!).toBeGreaterThanOrEqual(mapLevel(86));
+    expect(g[0]!).toBeLessThanOrEqual(mapLevel(96));
   });
 });
 
@@ -120,13 +121,13 @@ describe('shooting ratings a fan can read', () => {
   });
 
   it('rates no skater with fewer than 10 goals over the two seasons at wristAccuracy 95 or more', () => {
-    for (const p of all.filter((x) => x.position !== 'G' && x.real !== null && x.real.goals < 10)) expect(p.attrs.wristAccuracy, p.name).toBeLessThan(95);
+    for (const p of all.filter((x) => x.position !== 'G' && x.real !== null && x.real.goals < 10)) expect(p.attrs.wristAccuracy, p.name).toBeLessThan(mapLevel(95));
   });
 
   it('rates every forward with 35+ goals in a season at wristAccuracy 60 or more', () => {
     const big = all.filter((p) => isF(p) && ((snap.skaters.cur.get(p.nhlId)?.goals ?? 0) >= 35 || (snap.skaters.prev.get(p.nhlId)?.goals ?? 0) >= 35));
     expect(big.length).toBeGreaterThanOrEqual(10);
-    for (const p of big) expect(p.attrs.wristAccuracy, p.name).toBeGreaterThanOrEqual(60);
+    for (const p of big) expect(p.attrs.wristAccuracy, p.name).toBeGreaterThanOrEqual(mapLevel(60));
   });
 
   it('puts no more than 10 skaters at wristAccuracy 99', () => {
@@ -140,27 +141,27 @@ describe('shooting ratings a fan can read', () => {
     const topDecile = sorted[Math.floor(sorted.length / 10)]!;
     // Top-decile evidence only counts with at least the rank pool's floor of slap shots (3 goals on 9 shots is not evidence).
     const enough = (p: LeaguePlayer) => two(p.nhlId, (s) => s.shotsSlap) >= TUNING.accuracyPool.floor.slap;
-    for (const p of d.filter((x) => x.real!.goals < 10 && !(slap(x) >= topDecile && enough(x)))) expect(p.attrs.slapAccuracy, p.name).toBeLessThan(95);
+    for (const p of d.filter((x) => x.real!.goals < 10 && !(slap(x) >= topDecile && enough(x)))) expect(p.attrs.slapAccuracy, p.name).toBeLessThan(mapLevel(95));
   });
 
   it('rates no skater with under 20 slap shots over the two seasons at slapAccuracy 90 or more', () => {
-    for (const p of all.filter((x) => x.position !== 'G' && two(x.nhlId, (s) => s.shotsSlap) < 20)) expect(p.attrs.slapAccuracy, p.name).toBeLessThan(90);
+    for (const p of all.filter((x) => x.position !== 'G' && two(x.nhlId, (s) => s.shotsSlap) < 20)) expect(p.attrs.slapAccuracy, p.name).toBeLessThan(mapLevel(90));
   });
 
   it('rates no skater with under 60 wrist, snap and backhand shots over the two seasons at wristAccuracy 90 or more', () => {
-    for (const p of all.filter((x) => x.position !== 'G' && two(x.nhlId, (s) => s.shotsWrist) < 60)) expect(p.attrs.wristAccuracy, p.name).toBeLessThan(90);
+    for (const p of all.filter((x) => x.position !== 'G' && two(x.nhlId, (s) => s.shotsWrist) < 60)) expect(p.attrs.wristAccuracy, p.name).toBeLessThan(mapLevel(90));
   });
 
   // One scale for all skaters (Task 6): a defenceman's finishing is read on the forwards' scale, the point's distance
   // carried by the sim, so a defenceman who scores little does not read as an elite shooter.
   it('rates no defenceman with under 12 goals a season (per 82 games, two seasons) at wristAccuracy 90 or more', () => {
-    for (const p of all.filter((x) => isD(x) && x.real !== null && x.real.gp > 0 && (82 * x.real.goals) / x.real.gp < 12)) expect(p.attrs.wristAccuracy, p.name).toBeLessThan(90);
+    for (const p of all.filter((x) => isD(x) && x.real !== null && x.real.gp > 0 && (82 * x.real.goals) / x.real.gp < 12)) expect(p.attrs.wristAccuracy, p.name).toBeLessThan(mapLevel(90));
   });
 
   it('puts the median regular defenceman within 6 points of the median regular forward in wristAccuracy (one scale)', () => {
     const f = median(all.filter((p) => isF(p) && gp(p) >= 60).map((p) => p.attrs.wristAccuracy));
     const d = median(all.filter((p) => isD(p) && gp(p) >= 60).map((p) => p.attrs.wristAccuracy));
-    expect(Math.abs(f - d)).toBeLessThanOrEqual(6);
+    expect(Math.abs(f - d)).toBeLessThanOrEqual(mapDiff(6));
   });
 
   it('caps shown accuracy at 99', () => {

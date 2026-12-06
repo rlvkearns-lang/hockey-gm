@@ -22,12 +22,12 @@
  * replacement-level prior). Badges and overalls are worked out again before each pass (the lines follow them). A man not dressed (call-up, scratch) gets his shoot
  * and pass habits from the dressed men of his group: the straight line of solved habit on the log of the real rate.
  */
-import { earnedBadges } from '@hockey/engine/src/badges';
 import { TUNING as SIM } from '@hockey/sim';
 import { skaterRates } from '@hockey/sim/src/ratings';
 import { referenceRow } from '@hockey/sim/src/reference';
 import type { ClubFile, LeaguePlayer } from './build';
 import { overall } from './overall';
+import { badgesOf } from './scale';
 import { curve } from './rates';
 import { isDefence, isForward, playRounds } from './season';
 import { TUNING } from './tuning';
@@ -61,7 +61,7 @@ function quantile(xs: number[], q: number): number {
   return s.length === 0 ? 0 : s[Math.min(s.length - 1, Math.floor(q * s.length))]!;
 }
 
-/** `production`: each skater's production rating for his overall (build.ts productionRatings). */
+/** `production`: each skater's production rating for his overall (build.ts productionReadings). */
 export function calibrate(clubs: ClubFile[], targets: Map<string, Target>, production: Map<string, number> = new Map()): CalibrationReport {
   const C = TUNING.calibrate;
   const HB = SIM.habitBase;
@@ -100,7 +100,7 @@ export function calibrate(clubs: ClubFile[], targets: Map<string, Target>, produ
       bands.set(p.id, { shoot: band(t.attempts, at), pass: band(t.assists, as) });
     }
   }
-  const refresh = () => { for (const p of skaters) { p.badges = earnedBadges(p); p.overall = overall(p, production.get(p.id)); } };
+  const refresh = () => { for (const p of skaters) { p.badges = badgesOf(p); p.overall = overall(p, production.get(p.id)); } };
 
   let tally = new Map<string, { toi: number; attempts: number; goals: number; assists: number }>();
   C.rounds.forEach((rounds, pass) => {

@@ -15,7 +15,10 @@ export function loadFromJson(text: string): LeagueState {
   let s: unknown;
   try { s = JSON.parse(text); } catch { throw new Error('not a hockey-gm save: the file is not JSON'); }
   if (!isObj(s) || !('version' in s) || !('clubs' in s) || !('userClub' in s)) throw new Error('not a hockey-gm save');
-  if (s.version !== 1) throw new Error(`unknown save version ${String(s.version)} (this page reads version 1)`);
+  // Version 1 holds every rating on the scale before it was raised (Task 12, the sim's RATING_MAP): played on the new
+  // scale it would be a league of much weaker men, so it is refused.
+  if (s.version === 1) throw new Error('this save is version 1, from before the rating scale was raised (this page reads version 2): start a new season');
+  if (s.version !== 2) throw new Error(`unknown save version ${String(s.version)} (this page reads version 2)`);
   const bad = (field: string, why: string): never => { throw new Error(`damaged save: ${field} ${why}`); };
   if (typeof s.season !== 'string') bad('season', 'is not a string');
   if (typeof s.seed !== 'number') bad('seed', 'is not a number');

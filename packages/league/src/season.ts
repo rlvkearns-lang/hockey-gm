@@ -40,7 +40,7 @@ export function newLeague(file: LeagueFile, userClub: string, seed: number): Lea
   const records: LeagueState['records'] = {};
   for (const c of clubs) records[c.id] = emptyRecord();
   return {
-    version: 1, season: file.season, seed, userClub, day: 0, start, clubs, schedule, results: {},
+    version: 2, season: file.season, seed, userClub, day: 0, start, clubs, schedule, results: {},
     playoffs: null, phase: 'regular', news: [], records, stats: { regular: emptyBook(), playoffs: emptyBook() },
   };
 }

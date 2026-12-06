@@ -128,7 +128,8 @@ export type NewsItem = {
 };
 
 export type LeagueState = {
-  version: 1;
+  /** 2: ratings on the raised scale (Task 12); a version 1 save holds the old one and is refused. */
+  version: 2;
   season: string;
   seed: number;
   userClub: string;

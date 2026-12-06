@@ -1,15 +1,17 @@
 /** The pieces of a rating: the curve, the pull to the mean, percentiles, and the goalie mapping. */
 import { describe, expect, it } from 'vitest';
+import { mapLevel } from '@hockey/sim';
 import { curve, percentiles, prior, shrunk, type Stat } from '../src/rates';
 import { goalFactor, ratingForRatio } from '../src/goalie-ratings';
 import type { SkaterSeason } from '../src/load';
 
 describe('the rating curve', () => {
   it('puts the median at 68, the 90th percentile at 85 and the best at about 97', () => {
-    expect(curve(0.5)).toBe(68);
-    expect(curve(0.9)).toBe(85);
-    expect(curve(499.5 / 500)).toBeGreaterThan(96);
-    expect(curve(1)).toBe(97);
+    // On the tuned scale; the shown one is moved by the sim's RATING_MAP (Task 12).
+    expect(curve(0.5)).toBeCloseTo(mapLevel(68), 10);
+    expect(curve(0.9)).toBeCloseTo(mapLevel(85), 10);
+    expect(curve(499.5 / 500)).toBeGreaterThan(mapLevel(96));
+    expect(curve(1)).toBeCloseTo(mapLevel(97), 10);
     for (let p = 0; p < 1; p += 0.01) expect(curve(p + 0.01)).toBeGreaterThanOrEqual(curve(p));
   });
 });
@@ -52,9 +54,9 @@ describe('percentiles', () => {
 
 describe('the goalie mapping', () => {
   it('gives the centre at the league save percentage and falls as the rating rises', () => {
-    expect(ratingForRatio(1)).toBeCloseTo(68, 6);
-    expect(ratingForRatio(0.9)).toBeGreaterThan(68);
-    expect(ratingForRatio(1.1)).toBeLessThan(68);
-    expect(goalFactor(80)).toBeLessThan(goalFactor(60));
+    expect(ratingForRatio(1)).toBeCloseTo(mapLevel(68), 6);
+    expect(ratingForRatio(0.9)).toBeGreaterThan(mapLevel(68));
+    expect(ratingForRatio(1.1)).toBeLessThan(mapLevel(68));
+    expect(goalFactor(mapLevel(80))).toBeLessThan(goalFactor(mapLevel(60)));
   });
 });
