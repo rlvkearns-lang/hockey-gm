@@ -7,8 +7,11 @@
  * Bars (the brief's, and the scorecard document's held rows):
  * - every Task 3 league row read from the NHL's service inside its band (pointsSd has its own bar);
  * - club points' standard deviation within 20% of the reference (12.97);
- * - the scoring leader (82-game pace): his mean over the seasons 120 to 145 points, and at most 10% of the seasons above
- *   150 (ruling T6.3; the NHL's leader passed 150 in 2022-23);
+ * - the scoring leader (82-game pace): his mean over the seasons 125 to 145 points, and at most 20% of the seasons above
+ *   150 (ruling T6.5, which replaced T6.3's 120-145 and 10%: one NHL leader in the last five seasons passed 150);
+ * - the 2nd, 3rd and 5th scorers' mean points (82-game pace) each within 10% of the NHL's 2nd, 3rd and 5th in 2025-26,
+ *   and the mean count of 100-point players within 2 of the NHL's (ruling T6.5; the NHL's values read from the
+ *   snapshot's skater table by the scorecard, not typed here);
  * - over the regulars (40+ NHL games in 2025-26, dressed in the sim), the correlation of simulated and real points a
  *   game at least 0.80, of goals a game at least 0.70;
  * - 100-point players a season (mean over the seasons, 82-game pace) within 5 to 15: the NHL had 8 in 2025-26 and 10
@@ -55,11 +58,20 @@ describe(`the real league over ${SEASONS} seasons (seeds ${FIRST}-${FIRST + SEAS
     expect(r.reading).toBeLessThanOrEqual(1.2 * r.value);
   });
 
-  it('crowns a scoring leader with 120 to 145 points on average, over 150 in at most 10% of the seasons', () => {
+  it('crowns a scoring leader with 125 to 145 points on average, over 150 in at most 20% of the seasons', () => {
     const s = shape('scoring leader (points)');
-    expect(s.sim).toBeGreaterThanOrEqual(120);
+    expect(s.sim).toBeGreaterThanOrEqual(125);
     expect(s.sim).toBeLessThanOrEqual(145);
-    expect(card.leaderOver150.share).toBeLessThanOrEqual(0.1);
+    expect(card.leaderOver150.share).toBeLessThanOrEqual(0.2);
+  });
+
+  it("scores its 2nd, 3rd and 5th men within 10% of the NHL's, and has the NHL's count of 100-point players within 2", () => {
+    for (const key of ['2nd scorer (points)', '3rd scorer (points)', '5th scorer (points)']) {
+      const s = shape(key);
+      expect(Math.abs(s.sim - s.nhl), `${key}: sim ${s.sim.toFixed(1)}, NHL ${s.nhl}`).toBeLessThanOrEqual(0.1 * s.nhl);
+    }
+    const h = shape('100-point players');
+    expect(Math.abs(h.sim - h.nhl), `100-point players: sim ${h.sim.toFixed(2)}, NHL ${h.nhl}`).toBeLessThanOrEqual(2);
   });
 
   it("follows the regulars' real scoring: points a game correlation >= 0.80, goals >= 0.70", () => {

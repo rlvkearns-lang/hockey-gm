@@ -207,6 +207,10 @@ const kth = (xs: number[], k: number) => [...xs].sort((a, b) => b - a)[k - 1] ??
 export const TOI_RANKS = { F: [1, 30, 90, 180], D: [1, 30, 60, 120] } as const;
 /** Ranks read of power-play ice time a game among the regulars (forwards and defencemen together). */
 export const PP_RANKS = [1, 10, 30, 60, 120] as const;
+/** Ranks of the scoring table read beside the leader (ruling T6.5: the 2nd, 3rd and 5th scorers). */
+export const SCORER_RANKS = [2, 3, 5] as const;
+/** The real scoring table's top this many (2025-26) are read man by man against their blended real pace (ruling T6.5). */
+export const TOP_SCORERS = 10;
 /** The names a fan checks first (the document's table; none of them is special to the sim). */
 export const FAN_NAMES = ['Connor McDavid', 'Nathan MacKinnon', 'Leon Draisaitl', 'Nikita Kucherov', 'Auston Matthews', 'David Pastrnak', 'Cale Makar', 'Quinn Hughes', 'Brady Tkachuk', 'Sidney Crosby', 'Alex Ovechkin', 'Nazem Kadri', 'Elias Pettersson', 'Macklin Celebrini'] as const;
 /** The deployment examples the Task 6 review named (veterans and promoted men), read the same way. */
@@ -251,6 +255,9 @@ export type Scorecard = {
   leaderOver150: { n: number; share: number };
   named: Named[];
   examples: Named[];
+  /** The real 2025-26 top scorers: points per 82 (2025-26; blended over both seasons, this one weighted CUR_WEIGHT) and
+   * points a 60 minutes (blended real; sim), ice time a game (blended real; sim), against the sim's per 82. */
+  topScorers: { name: string; club: string; real: number; blend: number; sim: number; per60: [number, number]; toi: [number, number]; pp: [number, number] }[];
   clubs: { id: string; sim: number; lo: number; hi: number; pace: number; gp: number }[];
   bestClub: { id: string; pts: number }; worstClub: { id: string; pts: number };
 };
@@ -295,6 +302,7 @@ export function scorecard(file: LeagueFile, tallies: SeasonTally[], nhl: Nhl = r
   const realPos = (code: string) => (100 * R.filter((r) => r.position === code).reduce((a, r) => a + r.g, 0)) / realGoals;
   const shape: Shape[] = [
     { key: 'scoring leader (points)', nhl: Math.max(...R.map((r) => r.g + r.a)), ...per((t) => Math.max(...Object.values(t.skaters).map(pts))), note: 'most points, 82-game pace' },
+    ...SCORER_RANKS.map((k) => ({ key: `${k === 2 ? '2nd' : k === 3 ? '3rd' : `${k}th`} scorer (points)`, nhl: kth(R.map((r) => r.g + r.a), k), ...per((t) => kth(Object.values(t.skaters).map(pts), k)), note: '82-game pace' })),
     { key: '100-point players', nhl: R.filter((r) => r.g + r.a >= 100).length, ...per((t) => Object.values(t.skaters).filter((r) => pts(r) >= 100).length), note: '' },
     { key: '50-goal players', nhl: R.filter((r) => r.g >= 50).length, ...per((t) => Object.values(t.skaters).filter((r) => gls(r) >= 50).length), note: '' },
     { key: '40-goal players', nhl: R.filter((r) => r.g >= 40).length, ...per((t) => Object.values(t.skaters).filter((r) => gls(r) >= 40).length), note: '' },
@@ -350,6 +358,14 @@ export function scorecard(file: LeagueFile, tallies: SeasonTally[], nhl: Nhl = r
   }
   return named; };
   const named = namedOf(FAN_NAMES), examples = namedOf(REVIEW_NAMES);
+  const topScorers = [...R].sort((a, b) => b.g + b.a - (a.g + a.a)).slice(0, TOP_SCORERS).filter((r) => toiOf.has(r.id)).map((r) => {
+    const s = simOf.get(r.id)!, w = r.gp + CUR_WEIGHT * r.cur.gp, wp = r.g + r.a + CUR_WEIGHT * (r.cur.g + r.cur.a);
+    const simP = s[1]! + s[2]!, simMin = toiOf.get(r.id)![1]! / 60;
+    return {
+      name: r.name, club: players.get(r.id)?.club ?? '', real: (82 * (r.g + r.a)) / r.gp, blend: (82 * wp) / w, sim: (82 * simP) / s[0]!,
+      per60: [(60 * wp) / (w * r.blend.toi), (60 * simP) / simMin] as [number, number], toi: [r.blend.toi, simToi(r.id).all] as [number, number], pp: [r.blend.pp, simToi(r.id).pp] as [number, number],
+    };
+  });
 
   // Clubs.
   const clubs = file.clubs.map((c) => {
@@ -364,7 +380,7 @@ export function scorecard(file: LeagueFile, tallies: SeasonTally[], nhl: Nhl = r
       corr: { g: corr(col(realPg, 0), col(simPg, 0)), a: corr(col(realPg, 1), col(simPg, 1)), p: corr(col(realPg, 2), col(simPg, 2)), s: corr(col(realPg, 3), col(simPg, 3)) },
       realMean: 82 * mean(col(realPg, 2)), simMean: 82 * mean(col(simPg, 2)), realSd: 82 * sdOf(col(realPg, 2)), simSd: 82 * sdOf(col(simPg, 2)),
     },
-    misses, clubs, deployment, leaderOver150: { n: over, share: over / tallies.length }, named, examples,
+    misses, clubs, deployment, leaderOver150: { n: over, share: over / tallies.length }, named, examples, topScorers,
     bestClub: { id: clubs[0]!.id, pts: clubs[0]!.sim }, worstClub: { id: clubs[clubs.length - 1]!.id, pts: clubs[clubs.length - 1]!.sim },
   };
 }
@@ -399,6 +415,11 @@ export function report(c: Scorecard): string {
   out.push('', '### Names a fan checks', '', 'Per 82 games: G-A-P (2025-26, and 2026-27 to date: games, then G-A-P as counted). Ice time and power-play ice time a game in minutes: 2025-26, 2026-27 to date, the blend (this season weighted 1.5, as the ratings are), and the sim.', '', '| player | club | pos | 2025-26 GP, G-A-P/82 | 2026-27 GP, G-A-P | sim G-A-P/82 | ice time 25-26 / 26-27 / blend / sim | PP time 25-26 / 26-27 / blend / sim |', '|---|---|---|---|---|---|---|---|');
   const g3 = (v: number[]) => v.slice(0, 3).map((x) => x.toFixed(0)).join('-');
   for (const m of [...c.named, { name: '**The review\'s examples**' } as Named, ...c.examples]) if (!m.cur) out.push(`| ${m.name} | | | | | | | |`); else out.push(`| ${m.name} | ${m.club} | ${m.position} | ${m.realGp}, ${g3(m.real)} | ${m.cur.gp}, ${m.cur.g}-${m.cur.a}-${m.cur.g + m.cur.a} | ${g3(m.sim)} | ${f2(m.last.toi)} / ${f2(m.cur.toi)} / ${f2(m.toi[0])} / ${f2(m.toi[1])} | ${f2(m.last.pp)} / ${f2(m.cur.pp)} / ${f2(m.toiPp[0])} / ${f2(m.toiPp[1])} |`);
+  out.push('', '### The real top ten scorers (face check, ruling T6.5)', '', 'Points per 82: 2025-26, the blend of both seasons (this one weighted 1.5), and the sim; points a 60 minutes and ice time a game (minutes), blended real against the sim. The aim is each within about 15% of the blend.', '', '| player | club | 2025-26 /82 | blend /82 | sim /82 | sim v blend | points/60 blend / sim | ice time blend / sim | PP time blend / sim |', '|---|---|---:|---:|---:|---:|---|---|---|');
+  for (const t of c.topScorers) {
+    const gap = 100 * (t.sim / t.blend - 1);
+    out.push(`| ${t.name} | ${t.club} | ${f1(t.real)} | ${f1(t.blend)} | ${f1(t.sim)} | ${Math.abs(gap) > 15 ? '**' : ''}${gap >= 0 ? '+' : ''}${f1(gap)}%${Math.abs(gap) > 15 ? '**' : ''} | ${f2(t.per60[0])} / ${f2(t.per60[1])} | ${f2(t.toi[0])} / ${f2(t.toi[1])} | ${f2(t.pp[0])} / ${f2(t.pp[1])} |`);
+  }
   out.push('', '### Clubs: mean simulated points (84 games) beside the real pace (this season to date, scaled to 84)', '', '| club | sim | sim range | real pace | real GP |', '|---|---:|---:|---:|---:|');
   for (const k of c.clubs) out.push(`| ${k.id} | ${f1(k.sim)} | ${k.lo}–${k.hi} | ${f1(k.pace)} | ${k.gp} |`);
   const ok = c.clubs.filter((k) => Number.isFinite(k.pace));
