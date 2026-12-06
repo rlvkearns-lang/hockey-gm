@@ -29,7 +29,7 @@ export const TUNING = {
   /** A stretch of play (one shift for both benches); divides a period exactly. */
   stretchSeconds: 40,
   /** Ice-time shares, top line and top pair first (before stamina). */
-  shares: { forwards: [0.34, 0.29, 0.21, 0.16], defence: [0.39, 0.33, 0.28] },
+  shares: { forwards: [0.29, 0.265, 0.24, 0.205], defence: [0.36, 0.335, 0.305] },
   /** A line's share is scaled by 1 + stamina * (its mean stamina - 70), then all are renormalised. */
   staminaShare: 0.006,
   /** Form and morale (-1..1 each) add their mean times this many rating points to every skater rating. */
@@ -111,10 +111,17 @@ export const TUNING = {
     /** The winner of a stretch's opening faceoff gets this much more of the play in it. */
     tilt: 0.03,
   },
-  /** Box-score rates per second per side: hits and takeaways while defending (2 * (1 - share)), giveaways while attacking (2 * share). */
-  hits: { perSecond: 0.00515, bodyChecking: 0.012, aggression: 0.008, strength: 0.005 },
+  /**
+   * Box-score rates per second per side: hits and takeaways while defending (2 * (1 - share)), giveaways while attacking
+   * (2 * share). Hits and takeaways: perSecond times the unit's mean pick weight (factor times (habit base + habit)) over
+   * `reference`, times the tactics' factor, so a club of men at the reference weight playing the default tactics
+   * (balanced forecheck, collapse) has the NHL's rate (packages/data solves the real men's hit and forecheck habits
+   * against the reference). Fitted on the generated clubs (time-weighted mean weight 0.8215 and 1.0483, tactics mix
+   * 1.0375 and 1.0485 against the default's 1 and 0.95). Giveaways: perSecond times the unit's mean factor.
+   */
+  hits: { perSecond: 0.005588, reference: 0.8523, bodyChecking: 0.012, aggression: 0.008, strength: 0.005 },
   giveaways: { perSecond: 0.00425, puckHandling: 0.01, agility: 0.005, balance: 0.005, fortitude: 0.004, poise: 0.004 },
-  takeaways: { perSecond: 0.00103, stickChecking: 0.012, compete: 0.006, acceleration: 0.005, iq: 0.003 },
+  takeaways: { perSecond: 0.0013264, reference: 1.157, stickChecking: 0.012, compete: 0.006, acceleration: 0.005, iq: 0.003 },
   /** Tactics' stated nudges. */
   tactics: {
     forecheck: {
@@ -178,13 +185,13 @@ export const TUNING = {
    * factors for both sides when the side with fewer men has 4 or 3 (4-on-4, 3-on-3: more open ice).
    */
   strength: {
-    attempts: [0.2, 0.4, 1, 1.7, 2.3],
+    attempts: [0.2, 0.38, 1, 1.7, 2.3],
     danger: [0.9, 0.9, 1, 1.32, 1.75],
     open: { 4: { attempts: 1.06, danger: 1.12 }, 3: { attempts: 1.4, danger: 1.55 } } as Record<number, { attempts: number; danger: number }>,
     /** On a power play: its attempts times down(the kill's mean clear composite, clears) (clears cut its time in the zone). */
     clears: 0.012,
     /** Short-handed: its attempts times up(its mean rush composite, rush) (the kill's rare rushes). */
-    rush: 0.015,
+    rush: 0.006,
     /**
      * The power play's point man: a defenceman's weight to set up a shot (pass) and to take it (shoot) times these, his
      * shot's goal chance times `goal` (a screened point shot, not a long shot) and, for a slapshot or one-timer, times
@@ -214,7 +221,7 @@ export const TUNING = {
     ppDefence: { passing: 0.25, vision: 0.15, slapAccuracy: 0.15, slapPower: 0.15, iq: 0.1, puckHandling: 0.15, poise: 0.05 },
     penaltyKill: { defensivePositioning: 0.25, stickChecking: 0.15, shotBlocking: 0.15, iq: 0.15, compete: 0.1, speed: 0.05, stamina: 0.15 },
     overtime: { speed: 0.2, acceleration: 0.1, puckHandling: 0.15, passing: 0.15, iq: 0.15, wristAccuracy: 0.1, defensivePositioning: 0.1, stamina: 0.05 },
-    shares: { powerPlay: [0.6, 0.4], penaltyKill: [0.55, 0.45], overtime: [0.4, 0.33, 0.27] },
+    shares: { powerPlay: [0.66, 0.34], penaltyKill: [0.55, 0.45], overtime: [0.4, 0.33, 0.27] },
   },
   /** Overtime: the regular season plays `regularSeconds` of 3-on-3, then a shootout; the playoffs play 5-on-5 periods until a goal. */
   overtime: { regularSeconds: 300, regularSkaters: 3 },
@@ -224,7 +231,7 @@ export const TUNING = {
    * factor and his mean glove and blocker factor and his night, clamped to [min, max]. The home club shoots second.
    */
   shootout: {
-    rounds: 3, base: 0.31, slope: 0.012, min: 0.03, max: 0.9,
+    rounds: 3, base: 0.315, slope: 0.006, min: 0.03, max: 0.9,
     rating: { wristAccuracy: 0.35, puckHandling: 0.3, handEye: 0.2, poise: 0.15 },
   },
   /** Three stars: points for each line item. */

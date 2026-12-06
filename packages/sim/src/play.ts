@@ -15,8 +15,9 @@
  * 5. A shot on goal scores with goal.base by kind times his goalF, the set-up man's passDanger, the units' edge, the
  *    side's dangerF, the goalie's factors and night. A save gives a rebound (the goalie's rebound chance) or a freeze
  *    and a faceoff. With the goalie pulled, a shot on goal is in.
- * 6. Hits and takeaways by the side without the puck, giveaways by the side with it: Poisson counts from the unit's mean
- *    factor, each to a man picked by his weight. Ice time to the men on, by strength.
+ * 6. Hits and takeaways by the side without the puck, giveaways by the side with it: Poisson counts, each to a man picked
+ *    by his weight. Hits and takeaways come at the unit's mean pick weight (rating factors times habit) over the
+ *    reference weight (a club of hitters hits more), giveaways at its mean factor. Ice time to the men on, by strength.
  */
 import type { Side } from '@hockey/engine';
 import type { Rng } from './rng';
@@ -121,9 +122,7 @@ const hitW = (p: SkaterRates) => p.hitW;
 const giveW = (p: SkaterRates) => p.giveW;
 const takeW = (p: SkaterRates) => p.takeW;
 const blockF = (p: SkaterRates) => p.blockF;
-const hitF = (p: SkaterRates) => p.hitF;
 const giveF = (p: SkaterRates) => p.giveF;
-const takeF = (p: SkaterRates) => p.takeF;
 
 function pickKind(g: GameState, p: SkaterRates): number {
   const w = p.kindW;
@@ -300,9 +299,9 @@ export function playStretch(g: GameState, period: number, start: number, secs: n
 
 /** Hits, giveaways and takeaways of `t` with `own` of the play, and its skaters' ice time. */
 function boxScore(g: GameState, t: TeamState, own: number, secs: number): void {
-  boxDraw(g, t, T.hits.perSecond * secs * 2 * (1 - own) * unitMean(t, hitF) * t.tactics.hits, hitW, 'hits');
+  boxDraw(g, t, T.hits.perSecond * secs * 2 * (1 - own) * (unitMean(t, hitW) / T.hits.reference) * t.tactics.hits, hitW, 'hits');
   boxDraw(g, t, T.giveaways.perSecond * secs * 2 * own * unitMean(t, giveF), giveW, 'giveaways');
-  boxDraw(g, t, T.takeaways.perSecond * secs * 2 * (1 - own) * unitMean(t, takeF) * t.tactics.takeaways, takeW, 'takeaways');
+  boxDraw(g, t, T.takeaways.perSecond * secs * 2 * (1 - own) * (unitMean(t, takeW) / T.takeaways.reference) * t.tactics.takeaways, takeW, 'takeaways');
   for (let i = 0; i < t.n; i++) {
     const l = lineAt(t, i);
     l.toi += secs;
