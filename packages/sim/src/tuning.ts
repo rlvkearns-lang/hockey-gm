@@ -187,7 +187,7 @@ export const TUNING = {
   strength: {
     attempts: [0.2, 0.38, 1, 1.7, 2.3],
     danger: [0.9, 0.9, 1, 1.32, 1.75],
-    open: { 4: { attempts: 1.06, danger: 1.12 }, 3: { attempts: 1.4, danger: 1.55 } } as Record<number, { attempts: number; danger: number }>,
+    open: { 4: { attempts: 1.06, danger: 1.12 }, 3: { attempts: 1.4, danger: 1.5 } } as Record<number, { attempts: number; danger: number }>,
     /** On a power play: its attempts times down(the kill's mean clear composite, clears) (clears cut its time in the zone). */
     clears: 0.012,
     /** Short-handed: its attempts times up(its mean rush composite, rush) (the kill's rare rushes). */
