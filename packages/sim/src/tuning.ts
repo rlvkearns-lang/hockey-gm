@@ -34,8 +34,11 @@ export const TUNING = {
    * minutes): a club whose top line plays the most in the NHL gets more of it here, a balanced club less.
    */
   shares: { forwards: [0.26, 0.255, 0.25, 0.235], defence: [0.36, 0.335, 0.305] },
-  /** A line's (pair's) share is scaled by 1 + staminaShare * (its mean stamina - 70), then all are renormalised. */
-  staminaShare: 0.012,
+  /**
+   * A line's (a pair's) share is scaled by 1 + staminaShare.forwards (.defence) * (its mean stamina - 70), then all are
+   * renormalised (fix round 2: the forwards' steeper; the pairs' as before, which already hold the NHL's spread).
+   */
+  staminaShare: { forwards: 0.012, defence: 0.006 },
   /** Form and morale (-1..1 each) add their mean times this many rating points to every skater rating. */
   formPoints: 4,
 

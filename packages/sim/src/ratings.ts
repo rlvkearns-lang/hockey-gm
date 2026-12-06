@@ -157,7 +157,7 @@ export function skaterRates(p: PlayerDef): SkaterRates {
     takeF, takeW: takeF * (HB.forecheck + tend.forecheck),
     faceoff: r('faceoffs') + T.faceoff.strengthWeight * (r('strength') - T.neutral),
     faceoffBonus: has(p, 'Faceoff Specialist') ? B.faceoffSpecialist : 0,
-    toiF: up(r('stamina'), T.staminaShare) * bonus(p, 'Tireless', B.tirelessShare),
+    toiF: up(r('stamina'), isD ? T.staminaShare.defence : T.staminaShare.forwards) * bonus(p, 'Tireless', B.tirelessShare),
     penF: down(r('discipline'), T.penalties.discipline) * up(r('aggression'), T.penalties.aggression),
     clear: composite(r, T.clear),
     rush: composite(r, T.rush),
