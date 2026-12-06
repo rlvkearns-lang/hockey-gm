@@ -30,4 +30,33 @@ export const TUNING = {
   playoffGap: 2,
   /** First day of a generated schedule, when the season string does not give a year. */
   defaultStart: '2026-10-07',
+  /**
+   * Growth and ageing (growth.ts). Starting values: a later task fits them to multi-season bars. Ratings are on the shown
+   * scale. `peak`: the effective age growth ends, by kind; `fadeFrom`: the effective age decline starts (effective age =
+   * age - the player's timing).
+   */
+  growth: {
+    peak: { legs: 24, hands: 26, body: 27, head: 29, goalie: 28.5 },
+    fadeFrom: { legs: 29, hands: 31, body: 32, head: 34, goalie: 34, fixed: 33, durability: 30 },
+    /** Share of the gap to potential closed in a year: `far` at `farYears` or more before the peak, falling in a line to `near` at the peak. */
+    close: { far: 0.34, near: 0.10, farYears: 5 },
+    /** Points a year lost after `fadeFrom`: `base` times (1 + `perYear` * years past) times his `fade`. Fixed kinds lose `fixed` a year. */
+    lose: { base: 0.55, perYear: 0.22, fixed: 0.1 },
+    /** A step's luck factor (growth only). */
+    luck: { min: 0.6, max: 1.4 },
+    /** Potential above current per year left before the peak, times his ceiling factor and a per-attribute noise. */
+    gapPerYear: 1.5,
+    ceiling: { min: 0.3, max: 2.2 },
+    noise: { min: 0.6, max: 1.4 },
+    /** A tool: this share of skaters under `under` get one legs, hands or head attribute with `min` to `max` more potential. */
+    tool: { share: 0.15, under: 23, min: 8, max: 14 },
+    /** Hidden traits: timing (standard deviation, rounded to halves, limit), fade, drive (mean 1, standard deviation, range). */
+    timing: { sd: 1, limit: 2 },
+    fade: { sd: 0.25, min: 0.6, max: 1.6 },
+    drive: { sd: 0.2, min: 0.5, max: 1.5 },
+    /** Growth is scaled by `playedFloor` + (1 - `playedFloor`) * played (0 to 1). */
+    playedFloor: 0.4,
+    /** Ratings stay in this range (an attribute already below `floor` is never lifted by the clamp). */
+    floor: 40, ceil: 99,
+  },
 } as const;

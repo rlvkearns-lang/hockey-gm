@@ -24,6 +24,19 @@ export type Contract = { capHit: number; expiry: 'UFA' | 'RFA'; through: string;
 /** A club's cap summary in whole dollars: total hit, dead cap inside it, space left (negative when over). */
 export type ClubCap = { hit: number; dead: number; space: number };
 
+/** Hidden. `pot`: a ceiling per attribute on the shown scale, one decimal, in SKATER_ATTRS order (GOALIE_ATTRS for a goalie). */
+export type Dev = {
+  pot: number[];
+  /** Years his peak ages shift: -2 (early) to +2 (late). */
+  timing: number;
+  /** 0.6 (ages gracefully) to 1.6 (falls off a cliff). */
+  fade: number;
+  /** 0.5 to 1.5: how much of the gap he closes in a year. */
+  drive: number;
+  /** Shown overall minus the formula's value at the start (his production share and rounding), kept through growth. */
+  offset: number;
+};
+
 export type ClubState = {
   id: string; name: string; conference: string; division: string; colour: string;
   players: LeaguePlayer[];
