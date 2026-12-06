@@ -67,9 +67,28 @@ describe('the goalie line on the Lines page', () => {
 });
 
 describe('the type on a Lines chip', () => {
-  it('is the secondary then the primary, the primary alone when pure, nothing for none', () => {
-    expect(styleLabel({ primary: 'Sniper', secondary: 'Two-Way' })).toBe('Two-Way Sniper');
-    expect(styleLabel({ primary: 'Two-Way Defenceman', secondary: null })).toBe('Two-Way Defenceman');
+  const ADJ: Record<string, string> = {
+    Sniper: 'Sniping', Playmaker: 'Playmaking', 'Power Forward': 'Power', 'Two-Way Forward': 'Two-Way', Speedster: 'Speedy', Grinder: 'Grinding',
+    Enforcer: 'Physical', 'Shutdown Forward': 'Shutdown', 'Offensive Defenceman': 'Offensive', 'Defensive Defenceman': 'Defensive', 'Two-Way Defenceman': 'Two-Way',
+  };
+  it('reads secondary adjective then primary, for every pair in the league file; the primary alone when pure, none, unknown or the two offensive/defensive defencemen', () => {
+    const pairs = new Set<string>();
+    for (const c of FILE.clubs) for (const p of c.players) if (p.style) pairs.add(`${p.style.primary}|${p.style.secondary ?? ''}`);
+    expect(pairs.size).toBeGreaterThan(10);
+    for (const pair of pairs) {
+      const [primary, secondary] = pair.split('|') as [string, string];
+      const both = new Set([primary, secondary]);
+      const pure = secondary === '' || (both.size === 2 && both.has('Offensive Defenceman') && both.has('Defensive Defenceman'));
+      expect(ADJ[primary], `${primary} has an adjective in the oracle`).toBeDefined();
+      if (secondary !== '') expect(ADJ[secondary], `${secondary} has an adjective in the oracle`).toBeDefined();
+      expect(styleLabel({ primary, secondary: secondary === '' ? null : secondary }), pair).toBe(pure ? primary : `${ADJ[secondary]} ${primary}`);
+    }
+    expect(styleLabel({ primary: 'Power Forward', secondary: 'Sniper' })).toBe('Sniping Power Forward');
+    expect(styleLabel({ primary: 'Sniper', secondary: 'Two-Way Forward' })).toBe('Two-Way Sniper');
+    expect(styleLabel({ primary: 'Two-Way Defenceman', secondary: 'Offensive Defenceman' })).toBe('Offensive Two-Way Defenceman');
+    expect(styleLabel({ primary: 'Offensive Defenceman', secondary: 'Defensive Defenceman' })).toBe('Offensive Defenceman');
+    expect(styleLabel({ primary: 'Defensive Defenceman', secondary: 'Offensive Defenceman' })).toBe('Defensive Defenceman');
+    expect(styleLabel({ primary: 'Sniper', secondary: 'Wizard' })).toBe('Sniper');
     expect(styleLabel(null)).toBeNull();
     expect(styleLabel(undefined)).toBeNull();
   });
@@ -106,6 +125,32 @@ describe('locks through the worker', () => {
     // The coach decides everything again: no locks.
     call({ type: 'setClub', club: 'VAN', patch: { lines: null, units: null, goalie: null, locks: {} } });
     expect(call<LinesView>({ type: 'get', view: { kind: 'lines' } }).groups.every((g) => g.units.every((u) => u.slots.every((s) => s.lock === '')))).toBe(true);
+  });
+});
+
+describe('locks and a new game that keeps the lines', () => {
+  it('a lock on a man who is then scratched is carried over without an error, and the coach still skips it', () => {
+    const { call } = setup();
+    call({ type: 'new', club: 'VAN', seed: 5 });
+    const f = call<LinesView>({ type: 'get', view: { kind: 'lines' } }).groups.find((g) => g.key === 'forwards')!;
+    const x = f.units[3]!.slots[1]!.playing;
+    call({ type: 'setClub', club: 'VAN', patch: { locks: { 'forwards:0:1': x } } });
+    call({ type: 'scratch', player: x, scratched: true });
+    expect(() => call({ type: 'new', club: 'VAN', seed: 6, keep: true })).not.toThrow();
+    const v = call<LinesView>({ type: 'get', view: { kind: 'lines' } });
+    const slot = v.groups.find((g) => g.key === 'forwards')!.units[0]!.slots[1]!;
+    expect(slot.lock).toBe(x);
+    expect(slot.playing).not.toBe(x);
+  });
+  it('a forward locked on defence plays there and the slot says out of position', () => {
+    const { call } = setup();
+    call({ type: 'new', club: 'VAN', seed: 5 });
+    const v0 = call<LinesView>({ type: 'get', view: { kind: 'lines' } });
+    const x = v0.groups.find((g) => g.key === 'forwards')!.units[3]!.slots[1]!.playing;
+    call({ type: 'setClub', club: 'VAN', patch: { locks: { 'defence:0:0': x } } });
+    const slot = call<LinesView>({ type: 'get', view: { kind: 'lines' } }).groups.find((g) => g.key === 'defence')!.units[0]!.slots[0]!;
+    expect(slot.playing).toBe(x);
+    expect(slot.off).toBe(true);
   });
 });
 

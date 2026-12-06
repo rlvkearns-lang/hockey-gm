@@ -7,6 +7,7 @@ import {
   backupEvery, clubUnits, lockKey, coachPlan, goalieTotals, setClub, skaterTotals, standings, startsBackup, TUNING,
   type ClubPatch, type ClubState, type GoalieTotal, type LeaguePlayer, type LeagueState, type SkaterTotal,
 } from '@hockey/league';
+import { STYLES, styleLabel as engineStyleLabel, type Style } from '@hockey/engine';
 import type { SimTeam } from '@hockey/sim';
 import { gameLine, wholeRating } from './views';
 import type { TacticChoice, TacticDef, TacticStat, GameLogRow, LineGroup, LineGroupKey, LineOption, LinesView, PlayerView, RatingGroup, RosterRow, RosterView, TacticsView } from './protocol';
@@ -103,10 +104,16 @@ export function goalieLine(g: { gp: number; w: number; l: number; otl: number; s
   return g === undefined || g.gp === 0 ? '' : `${g.w}-${g.l}-${g.otl} · ${g.savePct.toFixed(3).replace(/^0/, '')}`;
 }
 
-/** A skater's type for a chip: the secondary style then the primary ("Playmaker Sniper"); the primary alone when pure; null with none. */
+/**
+ * A skater's type for a chip: the engine's label (the secondary's adjective then the primary: "Sniping Power Forward"; the
+ * primary alone when pure). Offensive and Defensive Defenceman together (either order) read as the primary alone.
+ */
 export function styleLabel(style: { primary: string; secondary: string | null } | null | undefined): string | null {
   if (style === null || style === undefined) return null;
-  return style.secondary ? `${style.secondary} ${style.primary}` : style.primary;
+  const { primary, secondary } = style;
+  if (secondary === null || !(secondary in STYLES)) return primary;
+  if (new Set([primary, secondary]).size === 2 && [primary, secondary].every((x) => x === 'Offensive Defenceman' || x === 'Defensive Defenceman')) return primary;
+  return engineStyleLabel(primary as Style, secondary as Style);
 }
 
 export function linesView(st: LeagueState): LinesView {
