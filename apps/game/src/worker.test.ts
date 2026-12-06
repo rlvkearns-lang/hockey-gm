@@ -40,7 +40,7 @@ describe('the worker', () => {
     const s0 = call<Summary>({ type: 'new', club: 'VAN', seed: 12345 });
     expect(s0.userClub).toBe('VAN');
     expect(s0.record).toMatchObject({ gp: 0, w: 0, l: 0, otl: 0, pts: 0 });
-    expect(s0.stops.map((b) => b.label)).toEqual(['Play next game', 'Day', 'Week', 'To end of season']);
+    expect(s0.stops.map((b) => b.label)).toEqual(['Play next game', 'Day', 'Week', 'End of season']);
     const s1 = call<{ summary: Summary; played: number }>({ type: 'sim', stop: 'week' });
     expect(s1.played).toBeGreaterThan(0);
     expect(posted.some((m) => m.type === 'progress')).toBe(true);

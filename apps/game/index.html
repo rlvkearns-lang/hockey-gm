@@ -42,6 +42,7 @@ h3 { font: 600 11px/1.2 var(--sans); letter-spacing: .14em; text-transform: uppe
 .bar { max-width: 1440px; margin: 0 auto; padding: 22px var(--pad) 14px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 26px; border-bottom: 1px solid var(--text); }
 .bar-wrap { max-width: 1440px; margin: 0 auto; }
 .id { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px; min-width: 0; }
+.id.stack { flex-direction: column; align-items: flex-start; gap: 4px; }
 .brand { display: flex; align-items: baseline; gap: 14px; color: var(--text); min-width: 0; }
 .brand:hover { color: var(--text); }
 .brand-name { font: 700 26px/1 var(--serif); white-space: nowrap; }
@@ -429,8 +430,6 @@ h2.conf { margin: 26px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var
 }
 @media (max-width: 1100px) {
   .nav { order: 3; width: 100%; }
-}
-@media (max-width: 1100px) {
   :root { --pad: 28px; }
   .home-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 36px; }
   .home-grid > .col:first-child { grid-column: 1 / 3; }

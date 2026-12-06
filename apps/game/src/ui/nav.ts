@@ -39,8 +39,9 @@ export function topBar(onSim: (stop: SimStop) => void): TopBar {
   const fill = h('div', { class: 'fill' });
   const bar = h('div', { class: 'progress', role: 'progressbar', 'aria-label': 'Simulating', 'aria-valuemin': 0, 'aria-valuemax': 100, hidden: true }, fill);
   const nav = h('nav', { class: 'nav', 'aria-label': 'Pages' });
+  const idEl = h('div', { class: 'id' }, club, date);
   const el = h('header', { class: 'topbar' },
-    h('div', { class: 'bar' }, h('div', { class: 'id' }, club, date), nav, sims),
+    h('div', { class: 'bar' }, idEl, nav, sims),
     bar,
   );
   let buttons: HTMLButtonElement[] = [];
@@ -48,6 +49,8 @@ export function topBar(onSim: (stop: SimStop) => void): TopBar {
     el,
     update(s, route) {
       club.replaceChildren();
+      // The playoff line is long: below the name, not beside it, so the menu and the buttons keep the row.
+      idEl.classList.toggle('stack', s !== null && s.phase === 'playoffs');
       date.replaceChildren();
       sims.replaceChildren();
       buttons = [];

@@ -11,7 +11,7 @@ export const clubTags = (clubs: { id: string; name: string; colour: string; conf
   clubs.map((c) => ({ id: c.id, name: c.name, colour: c.colour, conference: c.conference, division: c.division }));
 
 const LABEL: Record<SimStop, string> = {
-  nextUserGame: 'Play next game', day: 'Day', week: 'Week', seasonEnd: 'To end of season', roundEnd: 'To end of round', end: 'To end of playoffs',
+  nextUserGame: 'Play next game', day: 'Day', week: 'Week', seasonEnd: 'End of season', roundEnd: 'End of round', end: 'End of playoffs',
 };
 
 const isUser = (st: LeagueState, s: GameSlot) => s.home === st.userClub || s.away === st.userClub;
