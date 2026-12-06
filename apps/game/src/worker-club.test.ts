@@ -8,7 +8,7 @@ import { backupEvery, newLeague, saveToJson, skaterTotals, type GoalieTotal, typ
 import leagueJson from '@hockey/data/league.json';
 import type { FromWorker, LinesView, PlayerView, PlayoffsView, Request, RosterView, ScratchReply, StatsQuery, StatsView, Summary, TacticsView } from './protocol';
 import { createHandler } from './worker';
-import { goalieLine } from './views-club';
+import { goalieLine, styleLabel } from './views-club';
 import { TACTIC_CHOICES, tacticsView } from './views-club';
 
 const FILE = leagueJson as unknown as LeagueFile;
@@ -63,6 +63,22 @@ describe('the goalie line on the Lines page', () => {
     const v = call<LinesView>({ type: 'get', view: { kind: 'lines' } });
     expect(v.skaters.every((o) => o.overall > 0 && o.points === 0)).toBe(true);
     expect(v.goalies.every((o) => o.overall > 0 && o.record === '')).toBe(true);
+  });
+});
+
+describe('the type on a Lines chip', () => {
+  it('is the secondary then the primary, the primary alone when pure, nothing for none', () => {
+    expect(styleLabel({ primary: 'Sniper', secondary: 'Two-Way' })).toBe('Two-Way Sniper');
+    expect(styleLabel({ primary: 'Two-Way Defenceman', secondary: null })).toBe('Two-Way Defenceman');
+    expect(styleLabel(null)).toBeNull();
+    expect(styleLabel(undefined)).toBeNull();
+  });
+  it('the view carries it for skaters who have one and never for a goalie', () => {
+    const { call } = setup();
+    call({ type: 'new', club: 'VAN', seed: 1 });
+    const v = call<LinesView>({ type: 'get', view: { kind: 'lines' } });
+    expect(v.skaters.some((o) => o.style !== null && o.style !== '')).toBe(true);
+    expect(v.goalies.every((o) => o.style === null)).toBe(true);
   });
 });
 

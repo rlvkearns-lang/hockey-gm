@@ -190,8 +190,8 @@ export type RosterView = {
   next: GameLine[];
 };
 
-/** `record`: a goalie's "W-L-OTL · .917" once he has played, else ''. */
-export type LineOption = { id: string; name: string; position: string; overall: number; points: number; record: string; scratched: boolean };
+/** `style`: his type, "secondary primary" ("Playmaker Sniper"), the primary alone when pure, null for a goalie or a man with none. `record`: a goalie's "W-L-OTL · .917" once he has played, else ''. */
+export type LineOption = { id: string; name: string; position: string; overall: number; points: number; record: string; style: string | null; scratched: boolean };
 /** `off`: the man playing it is out of position (a defenceman at forward or a forward on defence). */
 export type LineSlot = { label: string; own: string; playing: string; off: boolean };
 export type LineGroupKey = 'forwards' | 'defence' | 'powerPlay' | 'penaltyKill' | 'overtime';

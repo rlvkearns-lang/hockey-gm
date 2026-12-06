@@ -103,12 +103,18 @@ export function goalieLine(g: { gp: number; w: number; l: number; otl: number; s
   return g === undefined || g.gp === 0 ? '' : `${g.w}-${g.l}-${g.otl} · ${g.savePct.toFixed(3).replace(/^0/, '')}`;
 }
 
+/** A skater's type for a chip: the secondary style then the primary ("Playmaker Sniper"); the primary alone when pure; null with none. */
+export function styleLabel(style: { primary: string; secondary: string | null } | null | undefined): string | null {
+  if (style === null || style === undefined) return null;
+  return style.secondary ? `${style.secondary} ${style.primary}` : style.primary;
+}
+
 export function linesView(st: LeagueState): LinesView {
   const club = clubOf(st, st.userClub);
   const pts = new Map(skaterTotals(st, { club: club.id }).map((x) => [x.id, x.p]));
   const scratched = new Set(club.scratches);
   const gt = new Map(goalieTotals(st, { club: club.id }).map((x) => [x.id, x]));
-  const option = (p: LeaguePlayer): LineOption => ({ id: p.id, name: p.name, position: p.position, overall: wholeRating(p.overall), points: pts.get(p.id) ?? 0, record: goalieLine(gt.get(p.id)), scratched: scratched.has(p.id) });
+  const option = (p: LeaguePlayer): LineOption => ({ id: p.id, name: p.name, position: p.position, overall: wholeRating(p.overall), points: pts.get(p.id) ?? 0, record: goalieLine(gt.get(p.id)), style: isGoalie(p) ? null : styleLabel(p.style), scratched: scratched.has(p.id) });
   const order = (a: LeaguePlayer, b: LeaguePlayer) => groupOrder(a.position) - groupOrder(b.position) || b.overall - a.overall || a.name.localeCompare(b.name);
   const skaters = club.players.filter((p) => !isGoalie(p)).sort(order).map(option);
   const goalies = club.players.filter(isGoalie).sort(order).map(option);

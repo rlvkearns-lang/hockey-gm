@@ -145,9 +145,10 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
 
   /** Position and overall, then a skater's points or a goalie's record once he has one: "C 79 · 2 pts", "G 81 · 7-3-2 · .917". */
   const faceMeta = (o: LineOption) => `${o.position} ${o.overall}${o.position === 'G' ? (o.record === '' ? '' : ` · ${o.record}`) : ` · ${o.points} pts`}`;
-  const chipFace = (o: LineOption | undefined, fallback: string) => [
-    h('span', { class: 'chip-name' }, o?.name ?? fallback),
-    o === undefined ? null : h('span', { class: 'chip-meta' }, faceMeta(o)),
+  /** A chip's inside: a row (name, numbers, tags) and, under it, the man's type in small grey text. */
+  const chipFace = (o: LineOption | undefined, fallback: string, ...tags: (Node | null)[]) => [
+    h('span', { class: 'chip-row' }, h('span', { class: 'chip-name' }, o?.name ?? fallback), o === undefined ? null : h('span', { class: 'chip-meta' }, faceMeta(o)), ...tags),
+    o?.style ? h('span', { class: 'chip-style' }, o.style) : null,
   ];
 
   function slotChip$(g: LineGroup, ui: number, si: number): HTMLButtonElement {
@@ -169,8 +170,8 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
       type: 'button', class: `chip tray-chip${o.scratched ? ' scratched' : ''}${on ? ' picked' : ''}`,
       'aria-label': `${o.name}, ${faceMeta(o)}${o.scratched ? ', scratched' : ''}, on the bench for ${g.label}`,
       'aria-pressed': on ? 'true' : 'false', 'data-tray': g.key, 'data-player': o.id, disabled: g.coach,
-    }, ...chipFace(o, o.id), o.scratched ? h('span', { class: 'chip-tag' }, 'Scratched') : null,
-      ...(isLineGroup(g.key) ? [] : unitsOf(lineup, g.key, o.id).map((u) => h('span', { class: 'chip-tag in-unit' }, g.units[u]!.label))));
+    }, ...chipFace(o, o.id, o.scratched ? h('span', { class: 'chip-tag' }, 'Scratched') : null,
+      ...(isLineGroup(g.key) ? [] : unitsOf(lineup, g.key, o.id).map((u) => h('span', { class: 'chip-tag in-unit' }, g.units[u]!.label)))));
   }
 
   function groupPanel(g: LineGroup): HTMLElement {
@@ -207,8 +208,8 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
         void send({ goalie: id }, id === null ? 'The coach picks the starter again.' : `${o?.name ?? id} starts every game he can.`);
       },
     }, id === null
-      ? [h('span', { class: 'chip-name' }, 'Coach rotates'), h('span', { class: 'chip-meta' }, `${starter?.name ?? '—'} starts${backup ? `, ${backup.name} one in ${v.goalie.backupEvery}` : ''}`)]
-      : [...chipFace(o, id!), o?.scratched ? h('span', { class: 'chip-tag' }, 'Scratched') : null]);
+      ? [h('span', { class: 'chip-row' }, h('span', { class: 'chip-name' }, 'Coach rotates')), h('span', { class: 'chip-style' }, `${starter?.name ?? '—'} starts${backup ? `, ${backup.name} one in ${v.goalie.backupEvery}` : ''}`)]
+      : chipFace(o, id!, o?.scratched ? h('span', { class: 'chip-tag' }, 'Scratched') : null));
     return h('section', { class: 'panel group', 'data-group': 'goalie' }, h('h2', null, 'Starting goalie'),
       h('div', { class: 'goalies', role: 'group', 'aria-label': 'Starting goalie' }, choose(null, undefined), ...v.goalies.map((o) => choose(o.id, o))));
   }
