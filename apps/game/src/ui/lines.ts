@@ -42,7 +42,14 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
   let lineup = lineupOf(v);
   let picked: Picked | null = null;
 
+  /** True from the moment a change is sent until the page has redrawn from the league's answer: chips take no moves meanwhile. */
+  let busy = false;
+
   async function send(patch: ClubPatch, done: string): Promise<boolean> {
+    busy = true;
+    try { return await sendNow(patch, done); } finally { busy = false; }
+  }
+  async function sendNow(patch: ClubPatch, done: string): Promise<boolean> {
     let refused: Error | null = null;
     try {
       const s = await app.client.setClub(v.club, patch);
@@ -85,6 +92,7 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
   function commit(o: Own | null, done: string): void {
     picked = null;
     if (o === null) { draw(); return; }
+    draw();
     void send(patchOf(o, v.goalie.own), done);
   }
   function swap(a: SlotRef, b: SlotRef): void {
@@ -102,6 +110,8 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
 
   /** From a chip to a slot chip: a swap, or a tray man placed. Returns false when the two do not go together. */
   function move(from: HTMLElement, to: HTMLElement): boolean {
+    // Both chips must still be on the page and usable: a redraw in between made any other pair stale.
+    if (busy || !from.isConnected || !to.isConnected || (from as HTMLButtonElement).disabled) return false;
     if (!isSlot(to) || (to as HTMLButtonElement).disabled) return false;
     const target = refOf(to);
     if (isSlot(from)) {
@@ -235,7 +245,7 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
   let ignoreClick = false;
   body.addEventListener('click', (e) => {
     const chip = (e.target as Element).closest<HTMLElement>('.chip');
-    if (chip === null || ignoreClick || (chip as HTMLButtonElement).disabled) return;
+    if (chip === null || ignoreClick || busy || (chip as HTMLButtonElement).disabled) return;
     click(chip);
   });
   body.addEventListener('contextmenu', (e) => { if ((e.target as Element).closest('.chip') !== null) e.preventDefault(); });
@@ -245,14 +255,19 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
     if (e.key === 'Escape' && picked !== null) { picked = null; draw(); }
   };
   document.addEventListener('keydown', onKey);
+  // Leaving the page takes the listener with it.
+  const onLeave = () => { document.removeEventListener('keydown', onKey); window.removeEventListener('hashchange', onLeave); };
+  window.addEventListener('hashchange', onLeave);
 
   // Drag: pointer events, so a mouse and a finger do the same. A mouse drags after a few pixels; a finger after a short
   // hold (a swipe before that is the page scrolling). While a chip is dragged the page does not scroll.
   body.addEventListener('pointerdown', (e) => {
     const chip = (e.target as Element).closest<HTMLButtonElement>('.chip');
-    if (chip === null || chip.disabled || (!isSlot(chip) && !isTray(chip))) return;
+    if (chip === null || busy || chip.disabled || (!isSlot(chip) && !isTray(chip))) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     const touch = e.pointerType !== 'mouse';
+    // No text is selected from the first press, before the drag has begun.
+    if (!touch) document.body.classList.add('chip-down');
     const st = { x: e.clientX, y: e.clientY, started: false, ghost: null as HTMLElement | null, over: null as HTMLElement | null, timer: 0 };
     const targetAt = (x: number, y: number): HTMLElement | null => {
       const t = document.elementFromPoint(x, y)?.closest<HTMLElement>('.chip[data-slot]') ?? null;
@@ -283,7 +298,7 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
       st.over?.classList.remove('drop');
       st.ghost?.remove();
       chip.classList.remove('dragging');
-      document.body.classList.remove('chip-dragging');
+      document.body.classList.remove('chip-dragging', 'chip-down');
     };
     const onMove = (m: PointerEvent) => {
       if (m.pointerId !== e.pointerId) return;

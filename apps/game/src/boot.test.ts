@@ -203,6 +203,25 @@ describe('the Lines page by hand', () => {
     expect(new Set(all()).size).toBe(all().length);
   });
 
+  it('while a change is on its way, clicks on chips are ignored: a second move is never computed from the stale line-up', async () => {
+    await ownForwards();
+    const a = chip('forwards', 0, 1).dataset.player, b = chip('forwards', 3, 1).dataset.player;
+    const c = chip('forwards', 1, 1).dataset.player, d = chip('forwards', 2, 1).dataset.player;
+    chip('forwards', 0, 1).click();
+    chip('forwards', 3, 1).click();
+    // The reply has not come: these two go nowhere.
+    chip('forwards', 1, 1).click();
+    chip('forwards', 2, 1).click();
+    expect($('.chip.picked')).toBeNull();
+    await until(() => chip('forwards', 0, 1).dataset.player === b && chip('forwards', 3, 1).dataset.player === a);
+    expect(chip('forwards', 1, 1).dataset.player).toBe(c);
+    expect(chip('forwards', 2, 1).dataset.player).toBe(d);
+    // Once the page has redrawn, a move works again.
+    chip('forwards', 1, 1).click();
+    chip('forwards', 2, 1).click();
+    await until(() => chip('forwards', 1, 1).dataset.player === d && chip('forwards', 2, 1).dataset.player === c);
+  });
+
   it('a tray man takes the slot picked first, and a tray man picked first takes the slot clicked after; the man replaced goes to the tray', async () => {
     await ownForwards();
     const tray = () => [...document.querySelectorAll<HTMLButtonElement>('.chip[data-tray="forwards"]')];

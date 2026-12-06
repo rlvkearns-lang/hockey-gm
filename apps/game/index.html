@@ -367,7 +367,8 @@ table.data tr.out a.plink { color: var(--muted); text-decoration: line-through; 
 .chip.drop { border-color: var(--accent); border-style: dashed; background: var(--hover); box-shadow: inset 0 0 0 1px var(--accent); }
 .chip.dragging { opacity: .45; }
 .chip-ghost { position: fixed; left: 0; top: 0; z-index: 50; pointer-events: none; opacity: .95; border-color: var(--accent); box-shadow: 0 6px 18px #000a; }
-body.chip-dragging { cursor: grabbing; user-select: none; -webkit-user-select: none; }
+body.chip-dragging, body.chip-down { user-select: none; -webkit-user-select: none; }
+body.chip-dragging { cursor: grabbing; }
 body.chip-dragging .chip { cursor: grabbing; }
 .chip.scratched { border-style: dotted; color: var(--muted); }
 .slots-powerPlay .slot .chip, .slots-penaltyKill .slot .chip, .slots-overtime .slot .chip { width: auto; flex: 1 1 0; }
