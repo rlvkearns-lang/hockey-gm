@@ -187,7 +187,7 @@ export function starsOf(overall: number): number;
 /** The estimate for this season: truth plus an error that shrinks with age and NHL games; `prev` holds the tier within one step. */
 export function showPotential(p: LeaguePlayer, dev: Dev, games: number, seed: number, season: string, prev?: ShownPotential): ShownPotential;
 ```
-`TUNING.potential` starting values: tier floors on shown overall: Franchise 94, Elite 90, Top line / Top pair / Starter 86, Top 6 / Top 4 82, Top 9 / Bottom pair / Backup 78, Depth below; stars = 0.5 at 72 or less, 5 at 96 or more, straight line between, rounded to a half; error (shown overall points, one standard deviation) 6 at 18 with no games, falling 0.6 a year of age and 0.5 per 82 games, floor 1; sure: high under 2, medium under 4, else low; range = estimate ± 1.5 errors, never below his overall, top 99. `pot` in the result is the per-attribute estimate (truth plus the same error scaled per attribute, never below current) for the two-part bars; null when locked.
+`TUNING.potential` starting values: tier floors on shown overall: Franchise 94, Elite 90, Top line / Top pair / Starter 86, Top 6 / Top 4 82, Top 9 / Bottom pair / Backup 78, Depth below; stars = 0.5 at 66 or less, 5 at 96 or more, straight line between, rounded to a half (the same scale as the page's `starsOf` in `apps/game/src/format.ts`, which the player page already uses for category stars); error (shown overall points, one standard deviation) 6 at 18 with no games, falling 0.6 a year of age and 0.5 per 82 games, floor 1; sure: high under 2, medium under 4, else low; range = estimate ± 1.5 errors, never below his overall, top 99. `pot` in the result is the per-attribute estimate (truth plus the same error scaled per attribute, never below current) for the two-part bars; null when locked.
 
 - [ ] **Step 1: Failing tests:**
 ```ts
@@ -363,7 +363,7 @@ Read first: `docs/superpowers/design/night/NightPlayer.dc.html` (potential block
 - Player page: a POTENTIAL block under the overall: stars, the tier, "HIGH / MEDIUM / LOW" and the range `82–88`; when locked the stars and tier are grey (#6f7276) and there is no certainty or range. Each attribute bar is two-part: filled to the value (text colour), outlined (1px #55585c) to the potential when there is one. ▲ (#8fd6a0) or ▼ (#f08a7a) beside the big overall when `trend` is set.
 - Team table: a POT column of stars after OVR (grey when locked), sortable by stars; ▲/▼ beside OVR. At 900px and below OVR and POT do not stick (only Player does, as now).
 - Lines chips: the stars at the right end of the type line (grey when locked).
-- Stars are drawn with text characters (★ and ½ as a half-width ★ clipped by CSS), `aria-label="3.5 stars"`.
+- Stars are drawn with the existing `stars()` helper (the one the player page's category headings use); a locked potential passes a grey colour.
 - With growth off (an old habit of tests) none of this is drawn.
 
 - [ ] **Step 1: DOM tests** in `boot.test.ts`: after the final the page is on `#/offseason` and shows the champion; the top bar has "Start 2027-28" and no "Day" button; pressing it shows season "2027-28" on Home with a 0-0-0 record; the player page of a locked player has `.pot.locked` and no range; a Team row has a `.pot` cell with an `aria-label` ending in "stars".
