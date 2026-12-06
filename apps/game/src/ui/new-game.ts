@@ -46,7 +46,7 @@ export async function newGamePage(app: App, root: HTMLElement): Promise<void> {
       const s = await app.client.newGame(picked, Math.max(0, Math.floor(Number(seed.value) || 0)));
       app.setSummary(s);
       await autosave(s);
-      location.hash = '#/home';
+      app.go('#/home');
     } catch (err) {
       app.status(`Could not start: ${(err as Error).message}`);
       start.disabled = false;
@@ -61,7 +61,7 @@ export async function newGamePage(app: App, root: HTMLElement): Promise<void> {
     if (f === undefined) return;
     try {
       app.setSummary(await importSave(f));
-      location.hash = '#/home';
+      app.go('#/home');
     } catch (err) {
       app.status(`Could not load ${f.name}: ${(err as Error).message}`);
     }
@@ -70,7 +70,7 @@ export async function newGamePage(app: App, root: HTMLElement): Promise<void> {
   const cont = auto !== null && app.summary === null
     ? h('p', null, h('button', {
       type: 'button', onclick: async () => {
-        try { app.setSummary(await app.client.load(auto.json)); location.hash = '#/home'; } catch (err) { app.status(`Could not load the autosave: ${(err as Error).message}`); }
+        try { app.setSummary(await app.client.load(auto.json)); app.go('#/home'); } catch (err) { app.status(`Could not load the autosave: ${(err as Error).message}`); }
       },
     }, `Continue: ${auto.meta.club}, ${dateShort(auto.meta.date)}`))
     : null;

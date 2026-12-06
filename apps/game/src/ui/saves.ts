@@ -52,7 +52,7 @@ export async function savesPage(app: App, root: HTMLElement): Promise<void> {
   }, 'Download .json');
 
   const file = h('input', { type: 'file', accept: '.json,.txt,application/json,text/plain', id: 'import-file' });
-  const loaded = (s: { userClub: string; date: string }) => { app.status(`Loaded: ${s.userClub}, ${dateShort(s.date)}`); location.hash = '#/home'; };
+  const loaded = (s: { userClub: string; date: string }) => { app.status(`Loaded: ${s.userClub}, ${dateShort(s.date)}`); app.go('#/home'); };
   file.addEventListener('change', async () => {
     const f = file.files?.[0];
     if (f === undefined) return;

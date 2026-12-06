@@ -9,6 +9,8 @@ export type App = {
   setSummary(s: Summary | null): void;
   /** Redraws the current route. */
   refresh(): void;
+  /** Goes to a hash route (draws it even where the host will not let the address change). */
+  go(hash: string): void;
   storage: boolean;
   /** Shows a short status line (role=status). */
   status(text: string): void;

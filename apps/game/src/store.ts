@@ -195,8 +195,14 @@ export function downloadsLikelyBlocked(): boolean {
 
 /** Copies text: the clipboard API, else a selected textarea and the copy command. False when neither worked. */
 export async function copyText(text: string, area?: HTMLTextAreaElement): Promise<boolean> {
+  // Ask the permissions policy first: a frame without clipboard-write would log a violation for a plain attempt.
+  let allowed = true;
   try {
-    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') { await navigator.clipboard.writeText(text); return true; }
+    const policy = (document as unknown as { featurePolicy?: { allowsFeature(f: string): boolean } }).featurePolicy;
+    if (policy !== undefined) allowed = policy.allowsFeature('clipboard-write');
+  } catch { allowed = false; }
+  try {
+    if (allowed && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') { await navigator.clipboard.writeText(text); return true; }
   } catch { /* fall through */ }
   try {
     if (area !== undefined) { area.focus(); area.select(); }

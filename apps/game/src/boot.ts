@@ -48,8 +48,12 @@ export async function boot(opts: BootOptions): Promise<() => void> {
   });
   useClient(engine);
 
+  /** The address the page shows; `shown` stands in when the host will not let the address change. */
+  let shown: string | null = null;
+  /** Set once the host has refused to change the address: stop asking (each refusal is logged as an error). */
+  let stuck = false;
   function parse(): { route: string; args: string[] } {
-    const parts = location.hash.replace(/^#\/?/, '').split('/').filter((x) => x !== '');
+    const parts = (shown ?? location.hash).replace(/^#\/?/, '').split('/').filter((x) => x !== '');
     return { route: parts[0] ?? '', args: parts.slice(1) };
   }
 
@@ -61,6 +65,10 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     busy: false,
     setSummary(s: Summary | null) { app.summary = s; bar.update(s, parse().route); },
     refresh: () => { void route(); },
+    go(hash: string) {
+      if (!stuck) { try { location.hash = hash; } catch { /* the host refused */ } }
+      if (location.hash !== hash) { stuck = true; shown = hash; void route(); }
+    },
     status(text: string) {
       statusEl.textContent = text;
       clearTimeout(statusTimer);
@@ -92,9 +100,16 @@ export async function boot(opts: BootOptions): Promise<() => void> {
 
   let drawing = 0;
   async function route(): Promise<void> {
-    const { route: r, args } = parse();
-    if (app.summary === null && !NEEDS_NO_GAME.has(r)) { if (r !== 'new') { location.replace('#/new'); return; } }
-    if (app.summary !== null && (r === '' || ROUTES[r] === undefined)) { location.replace('#/home'); return; }
+    let { route: r, args } = parse();
+    // Redirects draw the target at once: some hosts (an opaque-origin frame) refuse to change the address, and then no
+    // hashchange would ever come.
+    const redirect = (to: string) => {
+      if (!stuck) { try { location.replace(`#/${to}`); } catch { /* keep the address */ } }
+      if (location.hash !== `#/${to}`) { stuck = true; shown = `#/${to}`; }
+      r = to; args = [];
+    };
+    if (app.summary === null && !NEEDS_NO_GAME.has(r)) redirect('new');
+    else if (app.summary !== null && (r === '' || ROUTES[r] === undefined)) redirect('home');
     const page = ROUTES[r] ?? newGamePage;
     bar.update(app.summary, r);
     const n = ++drawing;
@@ -112,7 +127,14 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     if (!keepScroll) { try { window.scrollTo(0, 0); } catch { /* not every host scrolls */ } }
   }
 
-  const onHash = () => { void route(); };
+  const onHash = () => { shown = null; void route(); };
+  // In-page links go through app.go, so they work where the host will not change the address.
+  const onClick = (e: MouseEvent) => {
+    const a = (e.target as Element | null)?.closest?.('a[href^="#/"]');
+    if (a === null || a === undefined || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    app.go(a.getAttribute('href')!);
+  };
   async function start(): Promise<void> {
     (opts.root ?? document.body).append(
       h('a', { class: 'skip', href: '#main', onclick: (e: Event) => { e.preventDefault(); main.focus(); } }, 'Skip to content'),
@@ -137,9 +159,10 @@ export async function boot(opts: BootOptions): Promise<() => void> {
       try { app.summary = await app.client.load(auto.json); } catch { app.summary = null; }
     }
     window.addEventListener('hashchange', onHash);
+    document.addEventListener('click', onClick);
     await route();
   }
 
   await start();
-  return () => { window.removeEventListener('hashchange', onHash); useClient(null); };
+  return () => { window.removeEventListener('hashchange', onHash); document.removeEventListener('click', onClick); useClient(null); };
 }
