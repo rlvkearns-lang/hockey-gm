@@ -7,7 +7,7 @@ import {
   clubUnits, coachPlan, goalieTotals, setClub, skaterTotals, standings, startsBackup, TUNING,
   type ClubPatch, type ClubState, type GoalieTotal, type LeaguePlayer, type LeagueState, type SkaterTotal,
 } from '@hockey/league';
-import { TUNING as SIM, type SimTeam } from '@hockey/sim';
+import type { SimTeam } from '@hockey/sim';
 import { gameLine } from './views';
 import type { TacticChoice, GameLogRow, LineGroup, LineGroupKey, LineOption, LinesView, PlayerView, RatingGroup, RosterRow, RosterView, TacticsView } from './protocol';
 
@@ -164,79 +164,80 @@ export function scratch(st: LeagueState, id: string, out: boolean): { state: Lea
   return { state: setClub(st, club.id, patch), freed: [...new Set(freed)] };
 }
 
-const NO_EFFECT = 'No effect yet in the stats sim (only the full game engine reads it).';
+const NO_EFFECT = 'No effect yet in the quick sim (only the full game engine reads it).';
+const DEFAULT = 'The default: the sim plays it as calibrated.';
 
-/** "12% more hits" from a multiplier (null when it is 1). */
-function change(x: number | undefined, what: string, more = 'more', less = 'fewer'): string | null {
-  if (x === undefined || Math.abs(x - 1) < 1e-9) return null;
-  return `${Math.round(Math.abs(x - 1) * 100)}% ${x > 1 ? more : less} ${what}`;
-}
-const sentence = (parts: (string | null)[], none: string) => { const p = parts.filter((x): x is string => x !== null); return p.length === 0 ? none : `${p.join(', ')}.`.replace(/^./, (c) => c.toUpperCase()); };
-
-/** The tactics the owner can pick, each choice described by what the stats sim does with it today (sim TUNING). */
-function tacticChoices(): TacticChoice[] {
-  const T = SIM.tactics as unknown as {
-    forecheck: Record<string, { share: number; hits: number; takeaways: number; dangerAgainst: number }>;
-    pointShots: number; collapse: { block: number; takeaways: number }; pressure: { block: number; takeaways: number };
-  };
-  const tempo = (SIM.penalties as unknown as { tempo?: Record<string, number> }).tempo ?? {};
-  const fc = (k: string) => {
-    const f = T.forecheck[k];
-    if (f === undefined) return NO_EFFECT;
-    const share = f.share === 0 ? null : `${f.share > 0 ? '+' : '−'}${Math.abs(f.share * 100).toFixed(1)} points of possession`;
-    return sentence([share, change(f.hits, 'hits'), change(f.takeaways, 'takeaways'), change(f.dangerAgainst, 'dangerous chances against', 'more', 'less'), change(tempo[k], 'penalties taken')], 'The default: the sim plays it as calibrated.');
-  };
-  // Pressure against the default (collapse): the change a switch makes.
-  const dz = sentence([change(T.pressure.block / T.collapse.block, 'shots blocked'), change(T.pressure.takeaways / T.collapse.takeaways, 'takeaways')], NO_EFFECT);
-  return [
-    {
-      key: 'forecheck', label: 'Forecheck', help: 'How hard the forwards chase the puck in the other zone.', default: 'balanced',
-      options: [
-        { value: 'passive', label: 'Passive', effect: fc('passive') },
-        { value: 'balanced', label: 'Balanced', effect: fc('balanced') },
-        { value: 'aggressive', label: 'Aggressive', effect: fc('aggressive') },
-      ],
-    },
-    {
-      key: 'defence', label: 'Own zone', help: 'What the club does without the puck in its own end.', default: 'collapse',
-      options: [
-        { value: 'collapse', label: 'Collapse to the net', effect: 'The default: the sim plays it as calibrated.' },
-        { value: 'pressure', label: 'Pressure the puck', effect: dz === NO_EFFECT ? dz : `Against collapsing: ${dz.replace(/^./, (c) => c.toLowerCase())}` },
-      ],
-    },
-    {
-      key: 'offence', label: 'In the offensive zone', help: 'How the club looks for its shots.', default: 'cycle',
-      options: [
-        { value: 'cycle', label: 'Cycle low', effect: 'The default: the sim plays it as calibrated.' },
-        { value: 'pointShots', label: 'Shots from the point', effect: T.pointShots === undefined || T.pointShots === 1 ? NO_EFFECT : `Defencemen shoot ${Math.round(Math.abs(T.pointShots - 1) * 100)}% ${T.pointShots > 1 ? 'more' : 'less'} often, on the power play too.` },
-        { value: 'rush', label: 'Attack off the rush', effect: NO_EFFECT },
-      ],
-    },
-    {
-      key: 'zoneEntry', label: 'Zone entry', help: 'How the club gets into the offensive zone.', default: 'mixed',
-      options: [
-        { value: 'carry', label: 'Carry it in', effect: NO_EFFECT },
-        { value: 'mixed', label: 'Mixed', effect: NO_EFFECT },
-        { value: 'dump', label: 'Dump and chase', effect: NO_EFFECT },
-      ],
-    },
-    {
-      key: 'pinch', label: 'Defencemen pinch', help: 'How readily the point men go down the wall for a loose puck.', default: 'sometimes',
-      options: [
-        { value: 'often', label: 'Often', effect: NO_EFFECT },
-        { value: 'sometimes', label: 'Sometimes', effect: NO_EFFECT },
-        { value: 'rarely', label: 'Rarely', effect: NO_EFFECT },
-      ],
-    },
-  ];
-}
+/**
+ * The tactics the owner can pick. Each choice that does something in the stats sim says what goes up and what it costs,
+ * in words of direction and rough size (the sim's constants are re-tuned from time to time); `claims` lists the team
+ * stats the text names, and test/tactics.test.ts plays 1,000 games against the default to check each moves that way.
+ * A choice the stats sim does not read is `active: false` (the page shows it disabled) and the test checks it changes
+ * nothing at all.
+ */
+export const TACTIC_CHOICES: TacticChoice[] = [
+  {
+    key: 'forecheck', label: 'Forecheck', help: 'How hard the forwards chase the puck in the other zone.', default: 'balanced',
+    options: [
+      {
+        value: 'passive', label: 'Passive', active: true,
+        effect: 'Sits back: noticeably fewer hits, and a few fewer takeaways and penalties. The cost: a few more shots against (if anything slightly less dangerous ones).',
+        claims: [{ stat: 'hits', dir: 'down' }, { stat: 'takeaways', dir: 'down' }, { stat: 'pim', dir: 'down' }, { stat: 'shotsAgainst', dir: 'up' }],
+      },
+      { value: 'balanced', label: 'Balanced', active: true, effect: DEFAULT, claims: [] },
+      {
+        value: 'aggressive', label: 'Aggressive', active: true,
+        effect: 'Chases the puck: noticeably more hits, a few more takeaways and shots, and a few fewer shots against. The cost: more penalties, and the chances it allows are more dangerous, so slightly more goals against.',
+        claims: [{ stat: 'hits', dir: 'up' }, { stat: 'takeaways', dir: 'up' }, { stat: 'shotsFor', dir: 'up' }, { stat: 'shotsAgainst', dir: 'down' }, { stat: 'pim', dir: 'up' }, { stat: 'goalsAgainst', dir: 'up' }],
+      },
+    ],
+  },
+  {
+    key: 'defence', label: 'Own zone', help: 'What the club does without the puck in its own end.', default: 'collapse',
+    options: [
+      { value: 'collapse', label: 'Collapse to the net', active: true, effect: `${DEFAULT} It blocks the most shots.`, claims: [] },
+      {
+        value: 'pressure', label: 'Pressure the puck', active: true,
+        effect: 'Goes at the puck carrier: a few more takeaways. The cost: far fewer shots blocked, about one more shot against a game, and slightly more goals against.',
+        claims: [{ stat: 'takeaways', dir: 'up' }, { stat: 'blocks', dir: 'down' }, { stat: 'shotsAgainst', dir: 'up' }, { stat: 'goalsAgainst', dir: 'up' }],
+      },
+    ],
+  },
+  {
+    key: 'offence', label: 'In the offensive zone', help: 'How the club looks for its shots.', default: 'cycle',
+    options: [
+      { value: 'cycle', label: 'Cycle low', active: true, effect: DEFAULT, claims: [] },
+      {
+        value: 'pointShots', label: 'Shots from the point', active: true,
+        effect: 'Defencemen take noticeably more of the shots and forwards fewer; the total hardly changes. The cost: shots from the point go in less often, so the club scores slightly less.',
+        claims: [{ stat: 'defenceShots', dir: 'up' }, { stat: 'forwardShots', dir: 'down' }, { stat: 'goalsFor', dir: 'down' }],
+      },
+      { value: 'rush', label: 'Attack off the rush', active: false, effect: NO_EFFECT, claims: [] },
+    ],
+  },
+  {
+    key: 'zoneEntry', label: 'Zone entry', help: 'How the club gets into the offensive zone.', default: 'mixed',
+    options: [
+      { value: 'carry', label: 'Carry it in', active: false, effect: NO_EFFECT, claims: [] },
+      { value: 'mixed', label: 'Mixed', active: true, effect: 'The default.', claims: [] },
+      { value: 'dump', label: 'Dump and chase', active: false, effect: NO_EFFECT, claims: [] },
+    ],
+  },
+  {
+    key: 'pinch', label: 'Defencemen pinch', help: 'How readily the point men go down the wall for a loose puck.', default: 'sometimes',
+    options: [
+      { value: 'often', label: 'Often', active: false, effect: NO_EFFECT, claims: [] },
+      { value: 'sometimes', label: 'Sometimes', active: true, effect: 'The default.', claims: [] },
+      { value: 'rarely', label: 'Rarely', active: false, effect: NO_EFFECT, claims: [] },
+    ],
+  },
+];
 
 export function tacticsView(st: LeagueState): TacticsView {
   const club = clubOf(st, st.userClub);
   return {
     club: club.id, own: club.tactics, defaults: { forecheck: TUNING.tactics.forecheck, shiftSeconds: { ...TUNING.tactics.shiftSeconds } },
-    choices: tacticChoices(),
-    shiftNote: 'No effect yet in the stats sim: it shares ice time out by line (the top line plays most), not by shift length. The full game engine reads it.',
+    choices: TACTIC_CHOICES,
+    shiftNote: 'No effect yet in the quick sim: it shares ice time out by line (the top line plays most), not by shift length. The full game engine reads it.',
   };
 }
 

@@ -198,7 +198,13 @@ export type LinesView = {
 };
 export type TacticKey = 'forecheck' | 'defence' | 'offence' | 'zoneEntry' | 'pinch';
 /** One tactic: its choices, each with what it does in the stats sim (from the sim's own numbers), and the default. */
-export type TacticChoice = { key: TacticKey; label: string; help: string; default: string; options: { value: string; label: string; effect: string }[] };
+/** A team stat a tactic's text says it moves (see views-club.ts TACTIC_CHOICES and tactics.test.ts). */
+export type TacticStat = 'hits' | 'takeaways' | 'blocks' | 'pim' | 'shotsFor' | 'shotsAgainst' | 'goalsFor' | 'goalsAgainst' | 'defenceShots' | 'forwardShots';
+export type TacticChoice = {
+  key: TacticKey; label: string; help: string; default: string;
+  /** `active: false`: the stats sim does not read it yet (the page shows it disabled). */
+  options: { value: string; label: string; effect: string; active: boolean; claims: { stat: TacticStat; dir: 'up' | 'down' }[] }[];
+};
 export type TacticsView = {
   club: string; own: SimTeam['tactics'] | null; defaults: SimTeam['tactics'];
   choices: TacticChoice[];
