@@ -79,7 +79,9 @@ export const TUNING = {
    * goals per attempt over `perPoint` (about the sim's change in goals per attempt a point of accuracy: goal chance and
    * misses), the offset held to +/- accuracy.reach of the ranked rating (what it cannot reach goes to the shoot habit).
    * Each man is moved by his gap less the league's common gap (minute-weighted, attempt-weighted for finishing): the
-   * league's level of finishing is one number of rating points on every man, chased to the NHL's goals a game.
+   * league's level of finishing is one number of rating points on every man, chased to the NHL's goals a game plus
+   * `goalsOffset` (the sim gives fewer shutouts than the NHL at a level of scoring: a little under the NHL's goals
+   * holds both rows).
    * The shown accuracy goes past the curve's top only for a man ranked at the accuracy.elite percentile, past
    * accuracy.ordinary only for one ranked at the accuracy.topTenth percentile, and never above accuracy.cap.
    * Shoot and pass habits are held to habits.band unless his real rate is in his group's outer habits.tail.
@@ -87,7 +89,7 @@ export const TUNING = {
    * regulars' mean (a regular) or the replacement prior (anyone else) for the targets. Heavy (Task 6): one season's
    * hot shooting is partly luck, and the sim adds its own, so unshrunk targets crowd the top (20 hundred-point men).
    */
-  calibrate: { rounds: [100, 100, 150, 200, 250, 300], step: [1, 0.8, 0.6, 0.45, 0.35, 0.25], seed: 7_000_001, perPoint: 0.012, accuracy: { reach: 8, elite: 0.95, topTenth: 0.9, ordinary: 89, cap: 99 }, habits: { band: [0.1, 0.9] as [number, number], tail: 0.03 }, k: { attempts: 60, goalsPerAttempt: 400, assists: 400 } },
+  calibrate: { rounds: [100, 100, 150, 200, 250, 300], step: [1, 0.8, 0.6, 0.45, 0.35, 0.25], seed: 7_000_001, perPoint: 0.012, goalsOffset: -0.04, accuracy: { reach: 8, elite: 0.95, topTenth: 0.9, ordinary: 89, cap: 99 }, habits: { band: [0.1, 0.9] as [number, number], tail: 0.03 }, k: { attempts: 60, goalsPerAttempt: 600, assists: 600 } },
   /**
    * The overall (overall.ts): a weighted mean of his ratings (position weights plus his styles' attribute bias at
    * `styleWeight` a bias point), stretched about `centre` by `stretch` (skaters) or `goalieStretch` (goalies), clamped 1..99.

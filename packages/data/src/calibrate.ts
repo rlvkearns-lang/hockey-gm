@@ -131,7 +131,7 @@ export function calibrate(clubs: ClubFile[], targets: Map<string, Target>): Cali
     common = { goals: wmean((x) => x.goals, (x) => x.t.attempts), attempts: wmean((x) => x.attempts, (x) => x.t.toi), assists: wmean((x) => x.assists, (x) => x.t.toi) };
     // Finishing's common part is chased only as far as the NHL's goals a game (league row 'goals', a club's), through
     // the league's level: the league scores as the NHL does, each man's offset shares it out.
-    level += (step * Math.log(referenceRow('goals').value / (leagueGoals / sides))) / C.perPoint;
+    level += (step * Math.log((referenceRow('goals').value + C.goalsOffset) / (leagueGoals / sides))) / C.perPoint;
     for (const p of skaters) {
       const lg = logGaps(p);
       if (lg === null) continue;
