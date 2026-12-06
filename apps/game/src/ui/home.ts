@@ -92,8 +92,7 @@ function news(v: HomeView): HTMLElement {
 function division(v: HomeView, me: string): HTMLElement {
   return h('section', { class: 'panel' }, h('h2', null, v.divisionName),
     h('div', { class: 'rows' }, ...v.division.map((r) => h('a', { class: `r r-div${r.club === me ? ' mine' : ''}`, href: clubHref(r.club), title: clubName(r.club) },
-      h('span', { class: 'nm' }, shortName(r.club)), h('span', { class: 'm' }, record(r.w, r.l, r.otl)), h('span', { class: 'b' }, r.pts)))),
-    h('p', { class: 'more' }, h('a', { href: '#/standings' }, 'Standings')));
+      h('span', { class: 'nm' }, shortName(r.club)), h('span', { class: 'm' }, record(r.w, r.l, r.otl)), h('span', { class: 'b' }, r.pts)))));
 }
 
 function scoring(v: HomeView, me: string): HTMLElement {

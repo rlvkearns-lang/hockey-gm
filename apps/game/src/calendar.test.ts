@@ -27,6 +27,11 @@ describe('calendar months', () => {
     expect(c[0]! <= '2026-11-01').toBe(true);
     expect(c[c.length - 1]! >= '2026-11-30').toBe(true);
     expect(c.length).toBeLessThanOrEqual(42);
+    // October 2026 starts on a Thursday: the grid opens on Sunday Sept 27 and ends on Saturday Oct 31.
+    const o = monthCells('2026-10');
+    expect(o[0]).toBe('2026-09-27');
+    expect(o[o.length - 1]).toBe('2026-10-31');
+    expect(o.length).toBe(35);
     // February 2026 starts on a Sunday and has 28 days: exactly four weeks.
     expect(monthCells('2026-02').length).toBe(28);
   });

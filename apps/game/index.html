@@ -24,6 +24,7 @@ a { color: var(--text); text-decoration: none; }
 a:hover { color: #fff; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 2px; }
 h1 { font: 700 32px/1.1 var(--serif); letter-spacing: -.01em; margin: 0; }
+.page > h1 { margin-bottom: 20px; }
 h2 { font: 600 11px/1.2 var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 0 0 10px; }
 h3 { font: 600 11px/1.2 var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin: 14px 0 6px; }
 .muted { color: var(--muted); }
@@ -45,14 +46,14 @@ h3 { font: 600 11px/1.2 var(--sans); letter-spacing: .14em; text-transform: uppe
 .brand:hover { color: var(--text); }
 .brand-name { font: 700 26px/1 var(--serif); white-space: nowrap; }
 .brand-rec, .bar-date { font: 500 13px/1.2 var(--mono); color: var(--muted); text-transform: uppercase; white-space: nowrap; }
-.nav { display: flex; flex-wrap: wrap; gap: 8px 22px; font: 500 14px/1 var(--sans); }
+.nav { display: flex; flex-wrap: wrap; gap: 8px 18px; font: 500 14px/1 var(--sans); }
 .nav a { color: var(--muted); padding: 4px 0; }
 .nav a:hover { color: var(--text); }
 .nav a[aria-current="page"] { color: var(--accent); }
 .nav span.off { color: var(--faint); padding: 4px 0; }
-.sim { display: flex; flex-wrap: wrap; gap: 8px; }
-.sim button { padding: 8px 12px; }
-.sim button.primary { padding: 8px 16px; }
+.sim { display: flex; flex-wrap: wrap; gap: 6px; }
+.sim button { padding: 8px 10px; }
+.sim button.primary { padding: 8px 13px; }
 .progress { height: 3px; background: var(--line); max-width: 1440px; margin: 0 auto; }
 .progress[hidden] { display: block; visibility: hidden; }
 .progress .fill { height: 100%; width: 0; background: var(--accent); transition: width .12s linear; }
@@ -421,7 +422,12 @@ a.series:hover { background: var(--hover); color: var(--text); }
 h2.conf { margin: 26px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--text); }
 .seed.muted { color: var(--faint); }
 
-@media (max-width: 1400px) {
+@media (max-width: 1500px) {
+  :root { --pad: 32px; }
+  .team-grid { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .team-grid .side { order: -1; border-left: 0; padding-left: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 0 36px; margin-bottom: 8px; }
+}
+@media (max-width: 1100px) {
   .nav { order: 3; width: 100%; }
 }
 @media (max-width: 1100px) {

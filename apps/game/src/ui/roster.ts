@@ -107,9 +107,10 @@ export async function rosterPage(app: App, root: HTMLElement, args: string[], ro
       rec.streak ? kv('Streak', rec.streak) : null),
     v.mine ? h('section', { class: 'panel' }, h('h2', null, 'Next game'),
       lineup,
-      kv('Dressed', `${count(v.dressed.skaters, 'skater')}, ${count(v.dressed.goalies, 'goalie')}`),
+      kv('Dressed', `${count(v.dressed.skaters, 'skater')}, ${count(v.dressed.goalies, 'goalie')}`, 'dressed'),
       short === null ? null : h('p', { class: 'alert small' }, h('b', null, short))) : null,
     notes,
+    route === 'club' ? h('p', { class: 'more' }, h('a', { href: '#/standings' }, 'Standings'), ' · ', h('a', { href: '#/stats' }, 'League stats'), ' · ', h('a', { href: '#/home' }, 'Home')) : null,
     route === 'club' ? h('section', { class: 'panel' }, h('h2', null, 'Recent'), v.recent.length === 0 ? h('p', { class: 'empty' }, 'No games yet')
       : h('ul', { class: 'list' }, ...v.recent.map((g) => h('li', null, h('span', { class: 'when' }, dateShort(g.date)), opponent(g, v.club, true), h('a', { href: boxHref(g.id), class: 'res-link' }, resultCell(g, v.club)))))) : null,
     route === 'club' ? h('section', { class: 'panel' }, h('h2', null, 'Next'), v.next.length === 0 ? h('p', { class: 'empty' }, 'No games left')
