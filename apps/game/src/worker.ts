@@ -57,7 +57,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
         state = next;
         return summary(state);
       }
-      case 'load': state = loadFromJson(msg.json); return summary(state);
+      case 'load': state = loadFromJson(msg.json, file ?? undefined); return summary(state);
       case 'setClub': state = setClub(need(), msg.club, msg.patch); return summary(state);
       case 'scratch': {
         const r = scratch(need(), msg.player, msg.scratched);

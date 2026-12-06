@@ -5,7 +5,7 @@ export { generateSchedule } from './schedule';
 export { standings, leagueOrder, nhlStructure, playoffCertainty } from './standings';
 export { skaterTotals, goalieTotals } from './stats';
 export { newLeague, simDay, simUntil, nextGameDay, userGameAhead, type SimStop } from './season';
-export { saveToJson, loadFromJson } from './save';
+export { saveToJson, loadFromJson, withContracts } from './save';
 export { setClub, type ClubPatch } from './club';
 export { seedPlayoffs } from './playoffs';
 export { TUNING } from './tuning';

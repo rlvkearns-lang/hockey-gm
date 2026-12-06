@@ -12,13 +12,21 @@ import type { PlayerDef } from '@hockey/engine';
  */
 export type RealLine = { gp: number; goals: number; assists: number; shots: number; toi: number; shotsAgainst?: number; saves?: number };
 /** The league file's player: the engine's PlayerDef plus nhlId, age, overall and his real stats line (or null). */
-export type LeaguePlayer = PlayerDef & { nhlId: number; age: number; overall: number; real: RealLine | null };
-export type ClubFile = { id: string; name: string; conference: string; division: string; colour: string; players: LeaguePlayer[] };
-export type LeagueFile = { season: string; snapshot: string; clubs: ClubFile[]; schedule: { id: string; date: string; home: string; away: string }[] | null };
+export type LeaguePlayer = PlayerDef & { nhlId: number; age: number; overall: number; real: RealLine | null; contract: Contract | null };
+export type ClubFile = { id: string; name: string; conference: string; division: string; colour: string; players: LeaguePlayer[]; cap: ClubCap };
+export type LeagueFile = { season: string; snapshot: string; clubs: ClubFile[]; schedule: { id: string; date: string; home: string; away: string }[] | null; capLimits: { upper: number; lower: number } };
+
+/** One season of a contract (whole dollars): cap hit, salary paid, the clause that season (null when none). */
+export type ContractYear = { season: string; capHit: number; salary: number; clause: string | null };
+/** A real contract, display only (the sim never reads it): this season's cap hit, UFA or RFA after it, the last season, the clause now, every season from now on. */
+export type Contract = { capHit: number; expiry: 'UFA' | 'RFA'; through: string; clause: string | null; years: ContractYear[] };
+/** A club's cap summary in whole dollars: total hit, dead cap inside it, space left (negative when over). */
+export type ClubCap = { hit: number; dead: number; space: number };
 
 export type ClubState = {
   id: string; name: string; conference: string; division: string; colour: string;
   players: LeaguePlayer[];
+  cap: ClubCap;
   /** The owner's lines; null = the coach decides. */
   lines: SimTeam['lines'] | null;
   /** The owner's special-teams units; null = the coach decides. */
@@ -138,6 +146,8 @@ export type LeagueState = {
   /** The date of day 0 (YYYY-MM-DD). */
   start: string;
   clubs: ClubState[];
+  /** The cap limits of the season (whole dollars). */
+  capLimits: { upper: number; lower: number };
   schedule: GameSlot[];
   results: Record<string, GameRecord>;
   playoffs: PlayoffState | null;

@@ -25,7 +25,7 @@ import { addDays, dayNumber, gameSeed } from './util';
 export function newLeague(file: LeagueFile, userClub: string, seed: number): LeagueState {
   const clubs: ClubState[] = file.clubs.map((c) => ({
     id: c.id, name: c.name, conference: c.conference, division: c.division, colour: c.colour,
-    players: c.players, lines: null, units: null, tactics: null, goalie: null, scratches: [],
+    players: c.players, cap: c.cap, lines: null, units: null, tactics: null, goalie: null, scratches: [],
   }));
   if (!clubs.some((c) => c.id === userClub)) throw new Error(`no club ${userClub} in the league file`);
   const ids = new Set(clubs.map((c) => c.id));
@@ -44,7 +44,7 @@ export function newLeague(file: LeagueFile, userClub: string, seed: number): Lea
   const records: LeagueState['records'] = {};
   for (const c of clubs) records[c.id] = emptyRecord();
   return {
-    version: 2, season: file.season, seed, userClub, day: 0, start, clubs, schedule, results: {},
+    version: 2, season: file.season, seed, userClub, day: 0, start, clubs, capLimits: file.capLimits, schedule, results: {},
     playoffs: null, phase: 'regular', news: [], records, stats: { regular: emptyBook(), playoffs: emptyBook() },
   };
 }

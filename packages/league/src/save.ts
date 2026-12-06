@@ -1,5 +1,5 @@
 /** Saving and loading: a save is `JSON.stringify` of the state. */
-import type { LeagueState } from './types';
+import type { LeagueFile, LeagueState } from './types';
 
 export function saveToJson(state: LeagueState): string {
   return JSON.stringify(state);
@@ -11,7 +11,7 @@ const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object
  * A state from a save. Throws "not a hockey-gm save" for text that is not JSON or not a saved league, and names the
  * field for a save that is damaged (checks the fields the season layer and the page rely on, not every game record).
  */
-export function loadFromJson(text: string): LeagueState {
+export function loadFromJson(text: string, file?: LeagueFile): LeagueState {
   let s: unknown;
   try { s = JSON.parse(text); } catch { throw new Error('not a hockey-gm save: the file is not JSON'); }
   if (!isObj(s) || !('version' in s) || !('clubs' in s) || !('userClub' in s)) throw new Error('not a hockey-gm save');
@@ -45,5 +45,26 @@ export function loadFromJson(text: string): LeagueState {
   const st = s.stats;
   if (!isObj(st) || !isObj(st.regular) || !isObj(st.playoffs) || !isObj(st.regular.skaters) || !isObj(st.regular.goalies) || !isObj(st.playoffs.skaters) || !isObj(st.playoffs.goalies)) bad('stats', 'is missing its regular and playoff books');
   if (s.playoffs === undefined) bad('playoffs', 'is missing');
-  return s as unknown as LeagueState;
+  return withContracts(s as unknown as LeagueState, file);
+}
+
+/**
+ * A version 2 save made before contracts has no `contract` on a player, no `cap` on a club and no `capLimits`: they are
+ * filled from the league file by player and club id (a man the file does not know gets null; with no file, null and zeros).
+ * Not a version change: nothing the sim reads is touched, and a save that already has them is returned as it is.
+ */
+export function withContracts(state: LeagueState, file?: LeagueFile): LeagueState {
+  const missing = state.capLimits === undefined || state.clubs.some((c) => c.cap === undefined || c.players.some((p) => p.contract === undefined));
+  if (!missing) return state;
+  const byId = new Map((file?.clubs ?? []).flatMap((c) => c.players.map((p) => [p.id, p.contract] as const)));
+  const caps = new Map((file?.clubs ?? []).map((c) => [c.id, c.cap] as const));
+  return {
+    ...state,
+    capLimits: state.capLimits ?? file?.capLimits ?? { upper: 0, lower: 0 },
+    clubs: state.clubs.map((c) => ({
+      ...c,
+      cap: c.cap ?? caps.get(c.id) ?? { hit: 0, dead: 0, space: 0 },
+      players: c.players.map((p) => (p.contract !== undefined ? p : { ...p, contract: byId.get(p.id) ?? null })),
+    })),
+  };
 }
