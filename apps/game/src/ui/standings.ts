@@ -64,6 +64,6 @@ export async function standingsPage(app: App, root: HTMLElement, args: string[])
   root.append(
     h('div', { class: 'page-head' }, h('h1', null, 'Standings'), tabs),
     body,
-    h('p', { class: 'muted small legend' }, '2026-27: 84 games a club · Line: playoff cut', nhl ? ' · wc: wild card' : ''),
+    h('p', { class: 'muted small legend' }, 'Line: playoff cut', nhl ? ' · wc: wild card' : ''),
   );
 }

@@ -52,9 +52,8 @@ describe('the page', () => {
     expect(document.querySelector('form')).toBeNull();
     // Vancouver is picked; the Start button works by click (no submit event involved).
     expect($<HTMLInputElement>('input[name=club]:checked')!.value).toBe('VAN');
-    // The season length the page states is the data's.
-    const per = FILE.schedule!.filter((g) => g.home === 'VAN' || g.away === 'VAN').length;
-    expect($('.lede')!.textContent).toContain(`${FILE.season}: ${per} games a club`);
+    // The page does not state the season's length (owner, 2026-12-06: "no need for 84 games a club").
+    expect(document.body.textContent).not.toContain('games a club');
     $<HTMLButtonElement>('#start')!.click();
     await until(() => $('.home-grid'));
     expect($('.brand')!.textContent).toContain('Canucks');

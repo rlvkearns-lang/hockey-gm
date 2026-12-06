@@ -31,7 +31,6 @@ export async function newGamePage(app: App, root: HTMLElement): Promise<void> {
   const start = h('button', { type: 'button', class: 'primary big', id: 'start' }, 'Start the season');
   const warn = app.summary !== null ? h('p', { class: 'note' }, 'Starting a new game replaces the game in progress.') : null;
   form.append(
-    h('p', { class: 'lede' }, '2026-27: 84 games a club'),
     grid,
     h('div', { class: 'start-row' },
       h('label', { for: 'seed', class: 'seed' }, 'Seed ', seed),
