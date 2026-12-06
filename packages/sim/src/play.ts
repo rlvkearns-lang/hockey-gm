@@ -21,7 +21,7 @@
  */
 import type { Side } from '@hockey/engine';
 import type { Rng } from './rng';
-import { KINDS, ONE_TIMER, REBOUND, TIP, unitAttack, unitDefence, up, type GoalieRates, type SkaterRates } from './ratings';
+import { KINDS, ONE_TIMER, REBOUND, TIP, perPoint, unitAttack, unitDefence, up, type GoalieRates, type SkaterRates } from './ratings';
 import { TUNING } from './tuning';
 import type { GoalSummary, SimGoalieLine, SimSkaterLine, SimTeamLine, Strength } from './types';
 
@@ -46,7 +46,7 @@ export type TeamState = {
   on: number[];
   n: number;
   centre: number;
-  /** This stretch's attack minus the opponent's defence (rating points from 70). */
+  /** This stretch's attack minus the opponent's defence (rating points). */
   edge: number;
   /** This stretch's strength (by penalties) and the factors on the side's attempts and the goal chance of its shots. */
   strength: Strength;
@@ -96,7 +96,7 @@ export function faceoff(g: GameState): TeamState {
   if (h.n === 0 || a.n === 0) return h.n === 0 ? a : h;
   const hc = rateAt(h, h.centre), ac = rateAt(a, a.centre);
   const F = T.faceoff;
-  const p = Math.min(F.max, Math.max(F.min, 0.5 + F.perPoint * T.ratingScale * (hc.faceoff - ac.faceoff) + hc.faceoffBonus - ac.faceoffBonus));
+  const p = Math.min(F.max, Math.max(F.min, 0.5 + F.perPoint * perPoint() * (hc.faceoff - ac.faceoff) + hc.faceoffBonus - ac.faceoffBonus));
   const homeWins = g.rng.next() < p;
   const win = homeWins ? h : a, lose = homeWins ? a : h;
   lineAt(win, win.centre).faceoffsWon++;
@@ -245,7 +245,7 @@ function homeShare(g: GameState): number {
   a.edge = aA - dH;
   const diff = h.score - a.score;
   const scoreEffect = -Math.sign(diff) * Math.min(Math.abs(diff), P.scoreMaxGoals) * P.scorePerGoal;
-  return 0.5 + P.perPoint * T.ratingScale * (h.edge - a.edge) + P.homeEdge + h.shareShift - a.shareShift + h.tactics.share - a.tactics.share + scoreEffect;
+  return 0.5 + P.perPoint * perPoint() * (h.edge - a.edge) + P.homeEdge + h.shareShift - a.shareShift + h.tactics.share - a.tactics.share + scoreEffect;
 }
 
 const penF = (p: SkaterRates) => p.penF;

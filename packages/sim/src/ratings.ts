@@ -1,19 +1,28 @@
 /**
  * Ratings into the numbers the sim draws with, worked out once per player per game. Every rating enters through
- * `up(r, slope)` = 1 + slope * (r - 70) or `down(r, slope)` = 1 - slope * (r - 70), so a rating moves its outcome
- * smoothly and about linearly round 70; badges multiply by their stated bonus (TUNING.badges).
+ * `up(r, slope)` = 1 + slope * (r - neutral) or `down(r, slope)` = 1 - slope * (r - neutral) (neutral is 70 on the scale the
+ * model was tuned on, carried to the shown scale by TUNING.neutral and perPoint), so a rating moves its outcome
+ * smoothly and about linearly round it; badges multiply by their stated bonus (TUNING.badges).
  */
 import type { Badge, PlayerDef } from '@hockey/engine';
-import { TUNING } from './tuning';
+import { RATING_MAP, TUNING } from './tuning';
 
 const T = TUNING;
+
+/**
+ * The scale of every per-rating-point slope: TUNING.ratingScale over the rating map's factor. The slopes in TUNING are per
+ * point of the scale the model was tuned on, and a point of the shown scale is `factor` of one of those, so a rating's
+ * effect (and a difference of two composites, and a slope applied to one) is divided by the factor; a level goes
+ * through TUNING.neutral, which is the map of 70.
+ */
+export const perPoint = (): number => T.ratingScale / RATING_MAP.factor;
 
 /** Shot kinds by index: wrist, backhand, slap, oneTimer, tip, rebound. */
 export const KINDS = ['wrist', 'backhand', 'slap', 'oneTimer', 'tip', 'rebound'] as const;
 export const WRIST = 0, BACKHAND = 1, SLAP = 2, ONE_TIMER = 3, TIP = 4, REBOUND = 5;
 
-export const up = (r: number, slope: number): number => Math.max(T.minFactor, 1 + slope * T.ratingScale * (r - T.neutral));
-export const down = (r: number, slope: number): number => Math.max(T.minFactor, 1 - slope * T.ratingScale * (r - T.neutral));
+export const up = (r: number, slope: number): number => Math.max(T.minFactor, 1 + slope * perPoint() * (r - T.neutral));
+export const down = (r: number, slope: number): number => Math.max(T.minFactor, 1 - slope * perPoint() * (r - T.neutral));
 const has = (p: PlayerDef, b: Badge): boolean => p.badges?.includes(b) ?? false;
 const bonus = (p: PlayerDef, b: Badge, x: number): number => (has(p, b) ? x : 1);
 
@@ -185,7 +194,7 @@ export function goalieRates(p: PlayerDef): GoalieRates {
     gloveF: down(r('glove'), GL.glove) * bonus(p, 'Glove Hand', T.badges.gloveHand),
     blockerF: down(r('blocker'), GL.blocker),
     rebound: GL.rebound * down(r('reboundControl'), GL.reboundControl) * bonus(p, 'Rebound Control', T.badges.reboundControl),
-    share: GL.puckHandlingShare * T.ratingScale * (r('puckHandling') - T.neutral),
+    share: GL.puckHandlingShare * perPoint() * (r('puckHandling') - T.neutral),
   };
 }
 
