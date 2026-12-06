@@ -8,69 +8,43 @@
  *   npm -w packages/data run sanity -- [games=200] [ratingScale]
  *
  * A second argument sets the sim's TUNING.ratingScale for this run only (the knob Task 6 fits), to see how far the
- * spread of the readings comes from the ratings' spread.
+ * spread of the readings comes from the ratings' spread. LEAGUE=<path> reads another league file (a run-only build).
  */
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { simulateQuick, TUNING as SIM, type SimResult, type SimTeam } from '@hockey/sim';
-import type { ClubFile, LeagueFile, LeaguePlayer } from '../src/build';
+import { TUNING as SIM } from '@hockey/sim';
+import type { LeagueFile } from '../src/build';
+import { playRounds, simTeam } from '../src/season';
 import { loadSnapshot } from '../src/load';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const league = JSON.parse(readFileSync(join(here, '..', 'league.json'), 'utf8')) as LeagueFile;
+const league = JSON.parse(readFileSync(process.env.LEAGUE ?? join(here, '..', 'league.json'), 'utf8')) as LeagueFile;
 const GAMES = Number(process.argv[2] ?? 200);
 if (process.argv[3] !== undefined) (SIM as { ratingScale: number }).ratingScale = Number(process.argv[3]);
 
-const toi = (p: LeaguePlayer) => p.real?.toi ?? 0;
-const isF = (p: LeaguePlayer) => p.position === 'C' || p.position === 'LW' || p.position === 'RW';
-const isD = (p: LeaguePlayer) => p.position === 'LD' || p.position === 'RD';
-
-function simTeam(c: ClubFile): SimTeam {
-  const most = (f: (p: LeaguePlayer) => boolean, n: number) => c.players.filter(f).sort((a, b) => toi(b) - toi(a) || b.overall - a.overall).slice(0, n);
-  const goalies = most((p) => p.position === 'G', 2);
-  const dressed = new Set([...most(isF, 12), ...most(isD, 6), ...goalies].map((p) => p.id));
-  return {
-    id: c.id.toLowerCase(), name: c.name, abbr: c.id, players: c.players,
-    lines: { forwards: [], defence: [], goalie: goalies[0]!.id },
-    tactics: { forecheck: 'balanced', shiftSeconds: { forwards: 45, defence: 55 } },
-    scratches: c.players.filter((p) => !dressed.has(p.id)).map((p) => p.id),
-  };
-}
-
 const teams = league.clubs.map(simTeam);
 const n = teams.length;
-/** Round r of the circle method: [home, away] pairs (n even). */
-function round(r: number): [number, number][] {
-  const m = n - 1, k = r % m;
-  const at = (j: number) => (j === 0 ? 0 : 1 + ((j - 1 + k) % m));
-  const out: [number, number][] = [];
-  for (let j = 0; j < n / 2; j++) { const x = at(j), y = at(n - 1 - j); out.push((j + r) % 2 === 0 ? [x, y] : [y, x]); }
-  return out;
-}
 
 type Tally = { gp: number; goals: number; assists: number; shots: number; hits: number; blocks: number; pim: number; toi: number };
 const skaters = new Map<string, Tally>();
 const clubPts = new Array<number>(n).fill(0), clubGp = new Array<number>(n).fill(0);
 let goals = 0, teamGames = 0, shots = 0, saves = 0, sa = 0, ppGoals = 0, ppOpp = 0;
 const t0 = performance.now();
-for (let r = 0; r < GAMES; r++) {
-  for (const [h, a] of round(r)) {
-    const res: SimResult = simulateQuick({ home: teams[h]!, away: teams[a]!, seed: 1 + r * 1000 + h, kind: 'regular' });
-    for (const [side, i] of [['home', h], ['away', a]] as const) {
-      const t = res.team[side];
-      goals += t.goals; shots += t.shots; ppGoals += t.ppGoals; ppOpp += t.ppOpportunities; teamGames++;
-      clubGp[i]!++;
-      clubPts[i]! += res.winner === side ? 2 : res.decidedIn === 'regulation' ? 0 : 1;
-    }
-    for (const g of res.goalies) { saves += g.saves; sa += g.shotsAgainst; }
-    for (const l of res.skaters) {
-      const s = skaters.get(l.id) ?? { gp: 0, goals: 0, assists: 0, shots: 0, hits: 0, blocks: 0, pim: 0, toi: 0 };
-      s.gp++; s.goals += l.goals; s.assists += l.assists; s.shots += l.shots; s.hits += l.hits; s.blocks += l.blocks; s.pim += l.pim; s.toi += l.toi;
-      skaters.set(l.id, s);
-    }
+playRounds(league.clubs, GAMES, 1, (res, h, a) => {
+  for (const [side, i] of [['home', h], ['away', a]] as const) {
+    const t = res.team[side];
+    goals += t.goals; shots += t.shots; ppGoals += t.ppGoals; ppOpp += t.ppOpportunities; teamGames++;
+    clubGp[i]!++;
+    clubPts[i]! += res.winner === side ? 2 : res.decidedIn === 'regulation' ? 0 : 1;
   }
-}
+  for (const g of res.goalies) { saves += g.saves; sa += g.shotsAgainst; }
+  for (const l of res.skaters) {
+    const s = skaters.get(l.id) ?? { gp: 0, goals: 0, assists: 0, shots: 0, hits: 0, blocks: 0, pim: 0, toi: 0 };
+    s.gp++; s.goals += l.goals; s.assists += l.assists; s.shots += l.shots; s.hits += l.hits; s.blocks += l.blocks; s.pim += l.pim; s.toi += l.toi;
+    skaters.set(l.id, s);
+  }
+});
 const secs = (performance.now() - t0) / 1000;
 const byId = new Map(league.clubs.flatMap((c) => c.players.map((p) => [p.id, { p, club: c.id }] as const)));
 const per82 = (x: number, gp: number) => (gp > 0 ? (82 * x) / gp : 0);

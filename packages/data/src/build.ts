@@ -16,6 +16,7 @@ import { rating, type Two } from './rates';
 import { durability, rateSkaters, readStyle, roundAll, roundHabits, styleBias, type SkaterIn, type SkaterOut } from './skater-ratings';
 import { leagueSavePct, rateGoalie, type GoalieIn } from './goalie-ratings';
 import { TUNING } from './tuning';
+import { calibrate, type Target } from './calibrate';
 
 export type RealLine = { gp: number; goals: number; assists: number; shots: number; toi: number; shotsAgainst?: number; saves?: number };
 export type LeaguePlayer = PlayerDef & { nhlId: number; age: number; overall: number; real: RealLine | null };
@@ -41,7 +42,7 @@ export function rookieBase(pick: number | null, age: number): number {
   return R.top - R.perLog * Math.log10(pick ?? R.unknownPick) + R.perYear * (Math.min(age, R.ageCap) - 19);
 }
 
-function rookieSkater(nhlId: number, position: Position, base: number): SkaterOut {
+function rookieSkater(nhlId: number, position: Position, base: number): Omit<SkaterOut, 'target'> {
   const R = TUNING.rookie;
   const rng = createRng(nhlId + 0.75);
   const noise = SKATER_ATTRS.map(() => rng.gauss());
@@ -95,7 +96,8 @@ export function buildFrom(snap: Snapshot): LeagueFile {
   const pickOf = (p: RosterEntry): number | null => snap.bioDraft.get(p.id) ?? cap.get(p.id)?.draftOverall ?? null;
 
   // Skaters by group, rated together.
-  const rated = new Map<number, SkaterOut>();
+  const rated = new Map<number, Omit<SkaterOut, 'target'>>();
+  const targets = new Map<string, Target>();
   for (const group of ['F', 'D'] as const) {
     const ins: SkaterIn[] = [];
     for (const p of snap.roster) {
@@ -107,7 +109,7 @@ export function buildFrom(snap: Snapshot): LeagueFile {
     }
     const out = rateSkaters(ins, group);
     const dur = durability(ins, group);
-    ins.forEach((p, i) => { out[i]!.attrs.durability = dur[i]!; rated.set(p.nhlId, out[i]!); });
+    ins.forEach((p, i) => { out[i]!.attrs.durability = dur[i]!; rated.set(p.nhlId, out[i]!); targets.set(String(p.nhlId), out[i]!.target); });
   }
 
   // Goalies: the league's save percentage over every goalie who played (not only those on a roster).
@@ -137,6 +139,9 @@ export function buildFrom(snap: Snapshot): LeagueFile {
     def.badges = earnedBadges(def);
     clubOf.get(p.club)!.players.push({ ...def, nhlId: p.id, age: ages.get(p.id)!, overall: overall(def), real });
   }
+  // Finishing, shooting and passing through the sim, then badges and overalls from the final ratings.
+  calibrate(clubs, targets);
+  for (const c of clubs) c.players = c.players.map((p) => { const q = { ...p, badges: earnedBadges(p) }; return { ...q, overall: overall(q) }; });
   const y = Math.floor(snap.season / 10000);
   return { season: `${y}-${String((y + 1) % 100).padStart(2, '0')}`, snapshot: snap.date, clubs, schedule: snap.schedule };
 }
