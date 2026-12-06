@@ -112,9 +112,9 @@ export async function statsPage(app: App, root: HTMLElement, args: string[]): Pr
     const table = who === 'goalies'
       ? sortableTable(goalieColumns(), v.rows as GoalieTotal[], { sort: { key: v.query.sort, desc: v.query.desc }, onSort, rowClass: (r) => (r.club === me ? 'mine' : ''), class: 'compact stats', scroll: true, empty: 'No games yet.' })
       : sortableTable(skaterColumns(), v.rows as SkaterTotal[], { sort: { key: v.query.sort, desc: v.query.desc }, onSort, rowClass: (r) => (r.club === me ? 'mine' : ''), class: 'compact stats', scroll: true, empty: 'No games yet.' });
-    // A rank column: the row's place in this sort.
+    // A rank column: the row's place in this sort (in the whole league when a club is picked).
     const first = v.query.page * PAGE_SIZE;
-    table.querySelectorAll('tbody tr').forEach((tr, i) => tr.prepend(h('td', { class: 'num muted rank' }, first + i + 1)));
+    table.querySelectorAll('tbody tr').forEach((tr, i) => tr.prepend(h('td', { class: 'num muted rank' }, v.ranks[i] ?? first + i + 1)));
     table.querySelector('thead tr')?.prepend(h('th', { class: 'num', scope: 'col' }, '#'));
     out.replaceChildren(table);
     const from = v.total === 0 ? 0 : first + 1, to = Math.min(v.total, first + PAGE_SIZE);

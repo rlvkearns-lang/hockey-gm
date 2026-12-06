@@ -257,6 +257,8 @@ export type PlayerView = {
 export type StatsView = {
   query: StatsQuery & { minGp: number };
   rows: (SkaterTotal | GoalieTotal)[];
+  /** The first-column number of each row: its place in the whole league for the sorted column (every filter but the club's applies). */
+  ranks: number[];
   total: number; pages: number;
   /** Rate stats: they rank only men with at least minGp games. */
   rates: string[];

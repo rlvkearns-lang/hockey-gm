@@ -25,25 +25,28 @@ export function statsView(st: LeagueState, q: StatsQuery): StatsView {
   const maxGp = Math.max(0, ...all.map((r) => r.gp));
   const minGp = q.minGp !== undefined && Number.isFinite(q.minGp) ? Math.max(0, Math.floor(q.minGp)) : Math.max(1, Math.ceil(maxGp * 0.3));
   const rates = goalies ? RATES.goalies : RATES.skaters;
-  let rows = all.filter((r) => q.club === undefined || q.club === '' || r.club === q.club);
+  // The ranking pool: every filter but the club's. A club's list takes its numbers from the league's order.
+  let pool = all;
   if (!goalies && q.pos !== undefined && q.pos !== '') {
     const pos = q.pos;
-    rows = rows.filter((r) => { const p = (r as SkaterTotal).position; return pos === 'F' ? FORWARD.has(p) : pos === 'D' ? DEFENCE.has(p) : p === pos; });
+    pool = pool.filter((r) => { const p = (r as SkaterTotal).position; return pos === 'F' ? FORWARD.has(p) : pos === 'D' ? DEFENCE.has(p) : p === pos; });
   }
   // A rate stat ranks only men with enough games.
-  if (rates.includes(sort)) rows = rows.filter((r) => r.gp >= minGp);
+  if (rates.includes(sort)) pool = pool.filter((r) => r.gp >= minGp);
   const dir = q.desc ? -1 : 1;
-  const order = rows.map((r, i) => [r, i] as const).sort(([a, ia], [b, ib]) => {
+  const order = pool.map((r, i) => [r, i] as const).sort(([a, ia], [b, ib]) => {
     const x = value(a, sort), y = value(b, sort);
     const c = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y));
     return c * dir || ia - ib;
-  });
-  const total = order.length;
+  }).map(([r], place) => ({ r, place: place + 1 }));
+  const shown = q.club === undefined || q.club === '' ? order : order.filter((o) => o.r.club === q.club);
+  const total = shown.length;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const page = Math.min(Math.max(0, Math.floor(q.page) || 0), pages - 1);
+  const slice = shown.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
   return {
     query: { ...q, sort, page, minGp },
-    rows: order.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE).map(([r]) => r),
+    rows: slice.map((o) => o.r), ranks: slice.map((o) => o.place),
     total, pages, rates,
   };
 }
