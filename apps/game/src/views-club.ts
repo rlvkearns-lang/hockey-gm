@@ -188,7 +188,7 @@ export const TACTIC_CHOICES: TacticChoice[] = [
     options: [
       {
         value: 'passive', label: 'Passive', active: true,
-        effect: 'Sits back: noticeably fewer hits, and a few fewer takeaways and penalties. The cost: a few more shots against (if anything slightly less dangerous ones).',
+        effect: 'Sits back: noticeably fewer hits, and a few fewer takeaways and penalties. The cost: a few more shots against.',
         claims: [{ stat: 'hits', dir: 'down' }, { stat: 'takeaways', dir: 'down' }, { stat: 'pim', dir: 'down' }, { stat: 'shotsAgainst', dir: 'up' }],
       },
       { value: 'balanced', label: 'Balanced', active: true, effect: DEFAULT, claims: [] },
@@ -205,7 +205,7 @@ export const TACTIC_CHOICES: TacticChoice[] = [
       { value: 'collapse', label: 'Collapse to the net', active: true, effect: `${DEFAULT} It blocks the most shots.`, claims: [] },
       {
         value: 'pressure', label: 'Pressure the puck', active: true,
-        effect: 'Goes at the puck carrier: a few more takeaways. The cost: far fewer shots blocked, about one more shot against a game, and slightly more goals against.',
+        effect: 'Goes at the puck carrier: a few more takeaways. The cost: far fewer shots blocked, more shots against, and slightly more goals against.',
         claims: [{ stat: 'takeaways', dir: 'up' }, { stat: 'blocks', dir: 'down' }, { stat: 'shotsAgainst', dir: 'up' }, { stat: 'goalsAgainst', dir: 'up' }],
       },
     ],
@@ -216,7 +216,7 @@ export const TACTIC_CHOICES: TacticChoice[] = [
       { value: 'cycle', label: 'Cycle low', active: true, effect: DEFAULT, claims: [] },
       {
         value: 'pointShots', label: 'Shots from the point', active: true,
-        effect: 'Defencemen take noticeably more of the shots and forwards fewer; the total hardly changes. The cost: shots from the point go in less often, so the club scores slightly less.',
+        effect: 'Defencemen take noticeably more of the shots and forwards fewer. The cost: shots from the point go in less often, so the club scores slightly less.',
         claims: [{ stat: 'defenceShots', dir: 'up' }, { stat: 'forwardShots', dir: 'down' }, { stat: 'goalsFor', dir: 'down' }],
       },
       { value: 'rush', label: 'Attack off the rush', active: false, effect: NO_EFFECT, claims: [] },

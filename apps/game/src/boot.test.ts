@@ -157,6 +157,8 @@ describe('the owner\'s pages', () => {
     sel.value = id;
     sel.dispatchEvent(new Event('change'));
     await until(() => $('.alert:not([hidden])'));
+    // The alert comes only after the redraw: the refused name is never beside it.
+    expect($<HTMLSelectElement>('select[data-group="forwards"][data-unit="0"][data-slot="1"]')!.value).not.toBe(id);
     expect($('.alert')!.textContent).toMatch(/is scratched but is in forward line 1 C/);
     expect($<HTMLSelectElement>('select[data-group="forwards"][data-unit="0"][data-slot="1"]')!.value, d0 + '\n' + dbg()).toBe(before);
   });

@@ -49,21 +49,25 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
   }
 
   async function send(patch: ClubPatch, done: string): Promise<boolean> {
+    let refused: Error | null = null;
     try {
       const s = await app.client.setClub(v.club, patch);
       app.setSummary(s);
       void autosave(s);
+    } catch (e) {
+      refused = e as Error;
+    }
+    // Redraw from the lines as kept first, so a refused pick is never on screen beside the message.
+    v = await app.client.get({ kind: 'lines' });
+    draw();
+    if (refused === null) {
       alert.hidden = true;
       app.status(done);
       return true;
-    } catch (e) {
-      alert.hidden = false;
-      alert.replaceChildren(h('b', null, 'Not saved: '), (e as Error).message, '. Your lines are as they were.');
-      return false;
-    } finally {
-      v = await app.client.get({ kind: 'lines' });
-      draw();
     }
+    alert.replaceChildren(h('b', null, 'Not saved: '), refused.message, '. Your lines are as they were.');
+    alert.hidden = false;
+    return false;
   }
 
   function slotSelect(g: LineGroup, ui: number, si: number): HTMLSelectElement {
