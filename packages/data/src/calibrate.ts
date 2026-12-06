@@ -22,14 +22,14 @@
  * replacement-level prior). Badges and overalls are worked out again before each pass (the lines follow them). A man not dressed (call-up, scratch) gets his shoot
  * and pass habits from the dressed men of his group: the straight line of solved habit on the log of the real rate.
  */
+import { earnedBadges } from '@hockey/engine/src/badges';
 import { TUNING as SIM } from '@hockey/sim';
 import { skaterRates } from '@hockey/sim/src/ratings';
 import { referenceRow } from '@hockey/sim/src/reference';
 import type { ClubFile, LeaguePlayer } from './build';
 import { overall } from './overall';
-import { badgesOf } from './scale';
 import { curve } from './rates';
-import { isDefence, isForward, playRounds } from './season';
+import { isDefence, isForward, playRounds, shownPlayer } from './season';
 import { TUNING } from './tuning';
 
 /** A man's real line the sim is moved to: attempts, goals and assists a minute on the ice, and minutes a game. */
@@ -100,7 +100,7 @@ export function calibrate(clubs: ClubFile[], targets: Map<string, Target>, produ
       bands.set(p.id, { shoot: band(t.attempts, at), pass: band(t.assists, as) });
     }
   }
-  const refresh = () => { for (const p of skaters) { p.badges = badgesOf(p); p.overall = overall(p, production.get(p.id)); } };
+  const refresh = () => { for (const p of skaters) { p.badges = earnedBadges(p); p.overall = overall(p, production.get(p.id)); } };
 
   let tally = new Map<string, { toi: number; attempts: number; goals: number; assists: number }>();
   C.rounds.forEach((rounds, pass) => {
@@ -115,7 +115,7 @@ export function calibrate(clubs: ClubFile[], targets: Map<string, Target>, produ
         t.toi += l.toi / 60; t.attempts += l.attempts; t.goals += l.goals; t.assists += l.assists;
         tally.set(l.id, t);
       }
-    });
+    }, true);
     // A count of nought is read as half an event (the log needs a number).
     const logGaps = (p: LeaguePlayer) => {
       const t = tally.get(p.id), want = targets.get(p.id);
@@ -183,8 +183,8 @@ export function calibrate(clubs: ClubFile[], targets: Map<string, Target>, produ
   // their minutes in the last pass is the reference: the league's totals are the NHL's, the heaviest hitters held at 1.
   const minutes = new Map([...tally].map(([id, t]) => [id, t.toi]));
   for (const [habit, ratio, ref, factor] of [
-    ['hit', (t: Target) => t.hits, SIM.hits.reference, (p: LeaguePlayer) => skaterRates(p).hitF],
-    ['forecheck', (t: Target) => t.takeaways, SIM.takeaways.reference, (p: LeaguePlayer) => skaterRates(p).takeF],
+    ['hit', (t: Target) => t.hits, SIM.hits.reference, (p: LeaguePlayer) => skaterRates(shownPlayer(p)).hitF],
+    ['forecheck', (t: Target) => t.takeaways, SIM.takeaways.reference, (p: LeaguePlayer) => skaterRates(shownPlayer(p)).takeF],
   ] as const) {
     const base = HB[habit];
     const men = withTarget.map((p) => ({ p, r: ratio(targets.get(p.id)!), f: factor(p), m: minutes.get(p.id) ?? 0 }));

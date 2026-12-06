@@ -6,7 +6,7 @@
  * defencemen in pairs by it (a right shot on the right), the goalie with the best overall starting every game. The sim's coach makes the special
  * units. The clubs meet in rotation by the circle method, home and away alternating.
  */
-import { evenValue, simulateQuick, type SimResult, type SimTeam } from '@hockey/sim';
+import { evenValue, mapLevel, simulateQuick, type SimResult, type SimTeam } from '@hockey/sim';
 import type { ClubFile, LeaguePlayer } from './build';
 
 const toi = (p: LeaguePlayer) => p.real?.toi ?? 0;
@@ -66,9 +66,21 @@ export function round(n: number, r: number): [number, number][] {
   return out;
 }
 
-/** Plays `rounds` rounds (each club one game a round) with seeds from `seed`; calls `each` with every result. */
-export function playRounds(clubs: ClubFile[], rounds: number, seed: number, each: (res: SimResult, home: number, away: number) => void): void {
-  const teams = clubs.map(simTeam);
+/** A rating on the tuned scale as the shown scale stores it: through the map, to one decimal (exact for a whole old rating). */
+export const shownRating = (old: number): number => Math.round(mapLevel(old) * 10) / 10;
+/** A man with his ratings on the shown scale (the sim reads those; it moves them back to the tuned scale it was fitted on). */
+export function shownPlayer<T extends { attrs: object; goalie: object | null }>(p: T): T {
+  const move = <R extends object>(r: R): R => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, shownRating(v as number)])) as R;
+  return { ...p, attrs: move(p.attrs), goalie: p.goalie === null ? null : move(p.goalie) };
+}
+
+/**
+ * Plays `rounds` rounds (each club one game a round) with seeds from `seed`; calls `each` with every result. `fromTuned`: the
+ * clubs hold ratings on the tuned scale (the build's calibration), moved to the shown one before they play; else they are the
+ * league file's.
+ */
+export function playRounds(clubs: ClubFile[], rounds: number, seed: number, each: (res: SimResult, home: number, away: number) => void, fromTuned = false): void {
+  const teams = clubs.map((c) => (fromTuned ? simTeam({ ...c, players: c.players.map(shownPlayer) }) : simTeam(c)));
   for (let r = 0; r < rounds; r++) {
     for (const [h, a] of round(teams.length, r)) each(simulateQuick({ home: teams[h]!, away: teams[a]!, seed: seed + r * 1000 + h, kind: 'regular' }), h, a);
   }

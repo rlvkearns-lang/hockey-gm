@@ -2,8 +2,7 @@
 export * from './types';
 export { simulateQuick } from './game';
 export { createRng, type Rng } from './rng';
-export { TUNING, RATING_MAP, mapLevel, unmapLevel, mapDiff } from './tuning';
-export { perPoint } from './ratings';
+export { TUNING, RATING_MAP, mapLevel, mapDiff, tuned } from './tuning';
 export { buildLineup, type Lineup } from './deploy';
 export { coachUnits } from './units';
 export { evenValue, ppValue } from './roles';

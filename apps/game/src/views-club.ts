@@ -8,7 +8,7 @@ import {
   type ClubPatch, type ClubState, type GoalieTotal, type LeaguePlayer, type LeagueState, type SkaterTotal,
 } from '@hockey/league';
 import type { SimTeam } from '@hockey/sim';
-import { gameLine } from './views';
+import { gameLine, shownRating } from './views';
 import type { TacticChoice, GameLogRow, LineGroup, LineGroupKey, LineOption, LinesView, PlayerView, RatingGroup, RosterRow, RosterView, TacticsView } from './protocol';
 
 const FS = ['LW', 'C', 'RW'] as const, DS = ['LD', 'RD'] as const;
@@ -76,7 +76,7 @@ export function rosterView(st: LeagueState, clubId?: string): RosterView {
   const rows: RosterRow[] = club.players.map((p): RosterRow => {
     const s = sk.get(p.id), g = gk.get(p.id);
     return {
-      id: p.id, name: p.name, number: p.number, position: p.position, age: p.age, overall: p.overall, shoots: isGoalie(p) ? (p.catches ?? 'L') : p.shoots,
+      id: p.id, name: p.name, number: p.number, position: p.position, age: p.age, overall: shownRating(p.overall), shoots: isGoalie(p) ? (p.catches ?? 'L') : p.shoots,
       style: p.style?.primary ?? null, secondary: p.style?.secondary ?? null, badges: p.badges ?? [],
       status: scratched.has(p.id) ? 'scratched' : dep.reserve.has(p.id) ? 'reserve' : 'dressed',
       slot: dep.slot.get(p.id) ?? null,
@@ -102,7 +102,7 @@ export function linesView(st: LeagueState): LinesView {
   const club = clubOf(st, st.userClub);
   const pts = new Map(skaterTotals(st, { club: club.id }).map((x) => [x.id, x.p]));
   const scratched = new Set(club.scratches);
-  const option = (p: LeaguePlayer): LineOption => ({ id: p.id, name: p.name, position: p.position, overall: p.overall, points: pts.get(p.id) ?? 0, scratched: scratched.has(p.id) });
+  const option = (p: LeaguePlayer): LineOption => ({ id: p.id, name: p.name, position: p.position, overall: shownRating(p.overall), points: pts.get(p.id) ?? 0, scratched: scratched.has(p.id) });
   const order = (a: LeaguePlayer, b: LeaguePlayer) => groupOrder(a.position) - groupOrder(b.position) || b.overall - a.overall || a.name.localeCompare(b.name);
   const skaters = club.players.filter((p) => !isGoalie(p)).sort(order).map(option);
   const goalies = club.players.filter(isGoalie).sort(order).map(option);
@@ -282,7 +282,7 @@ const GOALIE_GROUPS: [string, string[]][] = [
 export function ratingGroups(p: LeaguePlayer): RatingGroup[] {
   const src = (isGoalie(p) && p.goalie !== null ? p.goalie : p.attrs) as unknown as Record<string, number>;
   return (isGoalie(p) ? GOALIE_GROUPS : SKATER_GROUPS).map(([group, keys]) => ({
-    group, items: keys.filter((k) => typeof src[k] === 'number').map((k) => ({ key: k, label: LABELS[k] ?? k, value: src[k]! })),
+    group, items: keys.filter((k) => typeof src[k] === 'number').map((k) => ({ key: k, label: LABELS[k] ?? k, value: shownRating(src[k]!) })),
   }));
 }
 
@@ -316,7 +316,7 @@ export function playerView(st: LeagueState, id: string): PlayerView {
   }
   return {
     id: p.id, name: p.name, number: p.number, position: p.position, age: p.age, shoots: p.shoots, catches: goalie ? (p.catches ?? 'L') : null,
-    heightCm: p.heightCm, weightKg: p.weightKg, overall: p.overall, club: club.id, mine: club.id === st.userClub,
+    heightCm: p.heightCm, weightKg: p.weightKg, overall: shownRating(p.overall), club: club.id, mine: club.id === st.userClub,
     style: p.style ? { primary: p.style.primary, secondary: p.style.secondary } : null, badges: p.badges ?? [],
     status: club.scratches.includes(p.id) ? 'scratched' : dep.reserve.has(p.id) ? 'reserve' : 'dressed',
     slot: dep.slot.get(p.id) ?? null,

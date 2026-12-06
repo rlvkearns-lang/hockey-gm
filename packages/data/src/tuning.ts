@@ -4,22 +4,13 @@
  * shots, faceoffs, games; `k` below in the same unit), ranked within the group (forwards, defencemen) and mapped to a
  * rating by `curve`.
  */
-import { mapDiff, mapLevel, RATING_MAP } from '@hockey/sim';
-
-/**
- * Every constant in rating points below is the one the build was tuned with on the scale the sim was tuned on, moved to
- * the shown scale by the sim's RATING_MAP (Task 12: new = 99 - 0.7 * (99 - old), packages/sim tuning.ts): a level (a
- * rating, a knot of the curve, a centre) through `mapLevel(old)`, a size or a difference (noise, points a year, a reach)
- * through `mapDiff(old)`, so the old number stays in view. Change the map there, not the numbers here.
- */
 export const TUNING = {
   thisSeasonWeight: 1.5,
   /**
-   * Rank to rating: percentile (rank + 0.5) / N, linear between these knots. On the tuned scale: median 68, 90th
-   * percentile 85, best about 97 (the brief's curve); the bottom tenth from 52 down to 30. Shown: median 77.3, 90th
-   * 89.2, best 97.6, the bottom tenth from 66.1 down to 50.7.
+   * Rank to rating: percentile (rank + 0.5) / N, linear between these knots. Median 68, 90th percentile 85, best about
+   * 97 (the brief's curve); the bottom tenth from 52 down to 30.
    */
-  curve: ([[0, 30], [0.1, 52], [0.25, 61], [0.5, 68], [0.75, 76], [0.9, 85], [0.97, 91], [1, 97]] as [number, number][]).map(([p, r]): [number, number] => [p, mapLevel(r)]),
+  curve: [[0, 30], [0.1, 52], [0.25, 61], [0.5, 68], [0.75, 76], [0.9, 85], [0.97, 91], [1, 97]] as [number, number][],
   /**
    * k of each stat, in its denominator's unit: per-60 rates in minutes on the ice, shooting percentages in shots on goal,
    * goals per attempt and the on-net share in attempts, faceoff share in faceoffs, ice time a game in games.
@@ -62,34 +53,34 @@ export const TUNING = {
    * `noise` points.
    */
   build: {
-    base: mapLevel(68),
-    /** Speed and acceleration of a man the tracking service has no number for (below the tracked regulars' median: 62 against 68 before the map). */
-    untracked: mapLevel(62),
-    speed: { height: mapDiff(-1.5), weight: mapDiff(-1.5) },
-    acceleration: { height: mapDiff(-1.5), weight: mapDiff(-2) },
-    agility: { height: mapDiff(-2.5), weight: mapDiff(-1) },
-    balance: { height: mapDiff(0.5), weight: mapDiff(2.5) },
-    strength: { height: mapDiff(1.5), weight: mapDiff(5) },
+    base: 68,
+    /** Speed and acceleration of a man the tracking service has no number for (below the tracked regulars' 68). */
+    untracked: 62,
+    speed: { height: -1.5, weight: -1.5 },
+    acceleration: { height: -1.5, weight: -2 },
+    agility: { height: -2.5, weight: -1 },
+    balance: { height: 0.5, weight: 2.5 },
+    strength: { height: 1.5, weight: 5 },
     /** Skating ratings lose this many points a year past `peak` years of age, and as many a year under `young`. */
-    age: { peak: 28, perYear: mapDiff(0.8), young: 21 },
-    styleShare: mapDiff(0.5),
-    noise: mapDiff(5),
+    age: { peak: 28, perYear: 0.8, young: 21 },
+    styleShare: 0.5,
+    noise: 5,
   },
   /**
    * Fighting (skater-ratings.ts fighting()): majors per 60 pulled towards none with `k` minutes, `none` with no major up
    * to `top` at `full` majors per 60, seeded noise.
    */
-  fighting: { k: 600, none: mapLevel(25), top: mapLevel(95), full: 0.6, noise: mapDiff(3) },
+  fighting: { k: 600, none: 25, top: 95, full: 0.6, noise: 3 },
   /** Durability: share of his clubs' games played in the seasons he was a regular (`regularToi` minutes a game, `minGames` games). */
-  durability: { regularToi: { F: 12, D: 15 }, minGames: 20, noise: mapDiff(5) },
+  durability: { regularToi: { F: 12, D: 15 }, minGames: 20, noise: 5 },
   /**
    * A player with no NHL game in either season: base `top` for the first pick, falling `perLog` points for each tenfold
    * later pick (an undrafted or unknown pick reads as `unknownPick`), plus `perYear` a year of age over 19 up to `ageCap`
-   * years (development), his styles' bias at `styleShare`, and noise. Clearly below the regulars (median 77.3 shown, 68 before the map).
+   * years (development), his styles' bias at `styleShare`, and noise. Clearly below the regulars (median 68).
    */
-  rookie: { top: mapLevel(56), perLog: mapDiff(5), unknownPick: 150, perYear: mapDiff(0.6), ageCap: 26, styleShare: mapDiff(0.5), noise: mapDiff(5) },
+  rookie: { top: 56, perLog: 5, unknownPick: 150, perYear: 0.6, ageCap: 26, styleShare: 0.5, noise: 5 },
   /** Goalies: save percentage pulled to the league's with k shots; each rating that sv% sets gets seeded noise. */
-  goalie: { k: 1500, noise: mapDiff(2), puckHandlingNoise: mapDiff(6), centre: mapLevel(68), skaterAttrs: mapLevel(20), skaterNoise: mapDiff(5) },
+  goalie: { k: 1500, noise: 2, puckHandlingNoise: 6, centre: 68, skaterAttrs: 20, skaterNoise: 5 },
   /**
    * The calibration through the sim (calibrate.ts): passes of `rounds` rounds each (every club a game a round), seeds
    * from `seed`; pass i moves a habit by step[i] of the log of its gap (smaller steps later, so the sim's noise and the
@@ -114,7 +105,7 @@ export const TUNING = {
    * shoot little) scored some 12% over their real rates and crowded the 100-point row. Further (12) and the shown
    * accuracy strays from the stats' ranks (face.test.ts reads it against goals a game).
    */
-  calibrate: { rounds: [100, 100, 150, 200, 250, 300], step: [1, 0.8, 0.6, 0.45, 0.35, 0.25], seed: 7_000_001, perPoint: 0.012 / RATING_MAP.factor, goalsOffset: -0.04, accuracy: { reach: mapDiff(10), elite: 0.95, topTenth: 0.9, ordinary: mapLevel(89), cap: mapLevel(99) }, habits: { band: [0.1, 0.9] as [number, number], tail: 0.03 }, k: { attempts: 60, goalsPerAttempt: 600, assists: 300 }, kGames: 60, ease: { attempts: false, goalsPerAttempt: true, assists: true } },
+  calibrate: { rounds: [100, 100, 150, 200, 250, 300], step: [1, 0.8, 0.6, 0.45, 0.35, 0.25], seed: 7_000_001, perPoint: 0.012, goalsOffset: -0.04, accuracy: { reach: 10, elite: 0.95, topTenth: 0.9, ordinary: 89, cap: 99 }, habits: { band: [0.1, 0.9] as [number, number], tail: 0.03 }, k: { attempts: 60, goalsPerAttempt: 600, assists: 300 }, kGames: 60, ease: { attempts: false, goalsPerAttempt: true, assists: true } },
   /**
    * Production in the overall (Task 11 fix round 2, overall.ts): a skater's scoring a 60 minutes as the calibration
    * chases it (calibrate.ts targets: his real goals and assists a minute, pulled to the prior), goals counting `goals`
@@ -127,5 +118,5 @@ export const TUNING = {
    * The overall (overall.ts): a weighted mean of his ratings (position weights plus his styles' attribute bias at
    * `styleWeight` a bias point), stretched about `centre` by `stretch` (skaters) or `goalieStretch` (goalies), clamped 1..99.
    */
-  overall: { centre: mapLevel(68), stretch: { above: 1.4, below: 0.9 }, defenceStretch: { above: 1.25, below: 0.9 }, goalieStretch: { above: 3.2, below: 1.5 }, styleWeight: 0.1, secondaryShare: 0.5, roleShare: 0.8, forwardRoleShare: 0.5 },
+  overall: { centre: 68, stretch: { above: 1.4, below: 0.9 }, defenceStretch: { above: 1.25, below: 0.9 }, goalieStretch: { above: 3.2, below: 1.5 }, styleWeight: 0.1, secondaryShare: 0.5, roleShare: 0.8, forwardRoleShare: 0.5 },
 } as const;

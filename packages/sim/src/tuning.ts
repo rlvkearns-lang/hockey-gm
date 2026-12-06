@@ -1,19 +1,4 @@
 /**
- * The rating scale's map (Task 12, owner request 2026-12-06): every rating moved from the scale the model was tuned on
- * (old) to the shown one (new) by new = anchor - factor * (anchor - old), so 99 stays 99 and the order of players does
- * not change: 97 -> 97.6, 85 -> 89.2, 70 -> 78.7, 60 -> 71.7. These two numbers are the only knob: the sim, the ratings
- * build (packages/data) and the league read the scale from here. Moving the scale again is changing them (and
- * rebuilding packages/data/league.json).
- */
-export const RATING_MAP = { anchor: 99, factor: 0.7 } as const;
-/** A level on the tuned (old) scale as a level on the shown (new) scale. */
-export function mapLevel(old: number): number { return RATING_MAP.anchor - RATING_MAP.factor * (RATING_MAP.anchor - old); }
-/** A level on the shown scale as a level on the tuned scale (the engine's thresholds, badges and styles, read in those points). */
-export function unmapLevel(shown: number): number { return RATING_MAP.anchor - (RATING_MAP.anchor - shown) / RATING_MAP.factor; }
-/** A difference or a size in points of the tuned scale as points of the shown scale. */
-export function mapDiff(old: number): number { return RATING_MAP.factor * old; }
-
-/**
  * Every constant of the stats sim. A rating r enters through a factor 1 + slope * (r - 70) (`up`) or 1 - slope * (r - 70)
  * (`down`), so 70 is neutral and a rating moves its outcome smoothly and about linearly round there; slopes are per
  * rating point. Rates are per second of play per side at an even share of the play.
@@ -22,15 +7,30 @@ export function mapDiff(old: number): number { return RATING_MAP.factor * old; }
  * the pull, home ice, the score effect, nights, the shootout) are fitted to the NHL scorecard (Task 3:
  * packages/sim/scripts/scorecard.ts against data/nhl-reference-2025-26.json, `npm run sim:scorecard`).
  */
+/**
+ * The rating scale's map (Task 12, owner request 2026-12-06): every rating moved from the scale the model was tuned on
+ * (old) to the shown one (new) by new = anchor - factor * (anchor - old), so 99 stays 99 and the order of players does
+ * not change: 97 -> 97.6, 85 -> 89.2, 70 -> 78.7, 60 -> 71.7. These two numbers are the only knob: the sim, the ratings
+ * build (packages/data) and the league read the scale from here. Moving the scale again is changing them (and
+ * rebuilding packages/data/league.json). The league file stores ratings on the shown scale to one decimal (the map of a
+ * whole tuned rating is exact to one decimal); the sim reads each back to the tuned scale it was fitted on (`tuned`), so
+ * the games are exactly the tuned ones, and every constant below stays in tuned points.
+ */
+export const RATING_MAP = { anchor: 99, factor: 0.7 } as const;
+/** A level on the tuned (old) scale as a level on the shown (new) scale. */
+export function mapLevel(old: number): number { return RATING_MAP.anchor - RATING_MAP.factor * (RATING_MAP.anchor - old); }
+/** A level on the shown scale as a level on the tuned scale (to 1e-6: a stored one-decimal rating gives its whole tuned rating exactly). */
+export function tuned(shown: number): number { return Math.round((RATING_MAP.anchor - (RATING_MAP.anchor - shown) / RATING_MAP.factor) * 1e6) / 1e6; }
+/** A difference or a size in points of the tuned scale as points of the shown scale. */
+export function mapDiff(old: number): number { return RATING_MAP.factor * old; }
+
 export const TUNING = {
-  /** The neutral rating: a factor is 1 here (70 on the scale the model was tuned on, carried through RATING_MAP). */
-  neutral: mapLevel(70),
+  /** The neutral rating: a factor is 1 here. */
+  neutral: 70,
   /**
    * Multiplies every per-rating-point slope (the `up`/`down` slopes and the per-point share, faceoff and goalie puck
    * handling terms): 1 is the tuned model, 0 makes every rating count for nothing. One constant to fit the spread of
-   * club results. (Typed as a number so a calibration run may set it.) The slopes below are per point of the scale the
-   * model was tuned on; `perPoint()` (ratings.ts) divides this by RATING_MAP.factor, so a point of the shown scale
-   * counts as it should.
+   * club results. (Typed as a number so a calibration run may set it.)
    */
   ratingScale: 1 as number,
   /**
@@ -57,7 +57,7 @@ export const TUNING = {
    */
   staminaShare: { forwards: 0.012, defence: 0.006 },
   /** Form and morale (-1..1 each) add their mean times this many rating points to every skater rating. */
-  formPoints: mapDiff(4),
+  formPoints: 4,
 
   /** Composites (weighted means of ratings) of a skater's part in attack and defence. */
   attack: { passing: 0.2, vision: 0.15, puckHandling: 0.2, speed: 0.15, acceleration: 0.1, iq: 0.2 },
@@ -124,7 +124,7 @@ export const TUNING = {
      */
     gloveSide: 0.5,
     /** A skater standing in net (no goalie dressed) has every goalie rating at this. */
-    standIn: mapLevel(20),
+    standIn: 20,
   },
   /** Rebound shooter pick: forward 1, defence this, times (0.3 + net-front habit) times up(strength) and up(handEye). */
   netFront: { defence: 0.25, strength: 0.005, handEye: 0.005 },
@@ -173,7 +173,7 @@ export const TUNING = {
     faceoffSpecialist: 0.03,
     burnerShooter: 1.08, elusiveGiveaways: 0.9, stickhandlerGiveaways: 0.88, tirelessShare: 1.03,
     /** Rating points added to his attack (Breakout Passer) or defence (Shutdown) composite. */
-    breakoutPasser: mapDiff(2), shutdown: mapDiff(2),
+    breakoutPasser: 2, shutdown: 2,
     reboundControl: 0.8, gloveHand: 0.9,
   },
   /**

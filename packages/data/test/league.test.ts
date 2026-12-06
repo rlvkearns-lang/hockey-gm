@@ -52,11 +52,13 @@ describe('the league file', () => {
     for (const p of players()) expect(p.id).toBe(String(p.nhlId));
   });
 
-  it('rates every player with integers 1..100 and an overall 1..99', () => {
+  const oneDecimal = (x: number) => Math.abs(x * 10 - Math.round(x * 10)) < 1e-9;
+  // Task 12 fix round 1 (T12.2): ratings are stored to one decimal on the raised scale and shown as whole numbers.
+  it('rates every player with ratings of at most one decimal (1..100) and an overall (1..99)', () => {
     for (const p of players()) {
-      for (const k of SKATER_ATTRS) { expect(Number.isInteger(p.attrs[k]), `${p.name} ${k}`).toBe(true); expect(p.attrs[k]).toBeGreaterThanOrEqual(1); expect(p.attrs[k]).toBeLessThanOrEqual(100); }
-      if (p.position === 'G') for (const k of GOALIE_ATTRS) { const v = p.goalie![k]; expect(Number.isInteger(v) && v >= 1 && v <= 100, `${p.name} ${k} ${v}`).toBe(true); }
-      expect(Number.isInteger(p.overall) && p.overall >= 1 && p.overall <= 99, `${p.name} overall ${p.overall}`).toBe(true);
+      for (const k of SKATER_ATTRS) { expect(oneDecimal(p.attrs[k]), `${p.name} ${k}`).toBe(true); expect(p.attrs[k]).toBeGreaterThanOrEqual(1); expect(p.attrs[k]).toBeLessThanOrEqual(100); }
+      if (p.position === 'G') for (const k of GOALIE_ATTRS) { const v = p.goalie![k]; expect(oneDecimal(v) && v >= 1 && v <= 100, `${p.name} ${k} ${v}`).toBe(true); }
+      expect(oneDecimal(p.overall) && p.overall >= 1 && p.overall <= 99, `${p.name} overall ${p.overall}`).toBe(true);
     }
   });
 

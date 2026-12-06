@@ -4,14 +4,14 @@
  * the one at which the sim's goal-chance factors (packages/sim ratings.ts goalieRates: reflexes, positioning, poise, the
  * mean of glove and blocker, lateral on one-timers, tips and rebounds) stand to a goalie at TUNING.goalie.centre as his
  * goals against per shot stand to the league's: a goalie keeps his real save percentage in the sim, and the league's
- * save percentage sits at the centre (TUNING.goalie.centre, where the skaters' median is). Each save rating is that plus seeded noise;
+ * save percentage sits at the centre (68, where the skaters' median is). Each save rating is that plus seeded noise;
  * puck handling, which no stat shows, is the centre with wider noise.
  *
- * (Not the skaters' rank curve: the sim's goalie factors are steep, about 1.7% of the goal chance a point of the scale the
- * model was tuned on (2.4% a point of the shown one), so the curve's best goalie, at the top of its range, would stop 94% in the sim against a real best of 92%.)
+ * (Not the skaters' rank curve: the sim's goalie factors are steep, about 1.7% of the goal chance a rating point, so the
+ * curve's best goalie at 97 would stop 94% in the sim against a real best of 92%.)
  */
 import { GOALIE_ATTRS, SKATER_ATTRS, type GoalieAttrs, type SkaterAttrs } from '@hockey/engine';
-import { TUNING as SIM, createRng, perPoint } from '@hockey/sim';
+import { TUNING as SIM, createRng } from '@hockey/sim';
 import type { GoalieSeason } from './load';
 import { olderWeights, rating } from './rates';
 import { TUNING } from './tuning';
@@ -22,7 +22,9 @@ const G = TUNING.goalie;
 /** Share of shots on goal of the kinds that read lateral (one-timers, tips, rebounds), about the sim's mix. */
 export const LATERAL_SHARE = 0.3;
 
-const down = (r: number, slope: number): number => Math.max(SIM.minFactor, 1 - slope * perPoint() * (r - SIM.neutral));
+/** The sim's neutral rating on the tuned scale the build works on (ratings leave the build through the rating map: build.ts). */
+const TUNED_NEUTRAL = 70;
+const down = (r: number, slope: number): number => Math.max(SIM.minFactor, 1 - slope * SIM.ratingScale * (r - TUNED_NEUTRAL));
 
 /** The sim's factor on a shot's goal chance for a goalie with every rating at r. */
 export function goalFactor(r: number): number {

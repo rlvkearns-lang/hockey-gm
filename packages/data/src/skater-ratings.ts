@@ -46,11 +46,10 @@
  */
 import { SKATER_ATTRS, STYLES, styleOf, type PlayerDef, type SkaterAttrs, type Style, type Tendencies } from '@hockey/engine';
 import { blendHabits, stylesOf } from '@hockey/engine/src/styles';
-import { TUNING as SIM, createRng, perPoint } from '@hockey/sim';
+import { TUNING as SIM, createRng } from '@hockey/sim';
 import type { SkaterSeason } from './load';
 import type { Target } from './calibrate';
 import { blend, curve, groupMean, percentiles, plain, prior, rateFinish, rateFinishPooled, rateGroup, rating, shrunk, shrunkAll, type Stat, type Two } from './rates';
-import { onTunedScale } from './scale';
 import { TUNING } from './tuning';
 
 const K = TUNING.k;
@@ -136,7 +135,9 @@ export type SkaterIn = { nhlId: number; two: Two; heightCm: number; weightKg: nu
 export const weightedGames = (t: Two): number => blend(t, (s) => s.gp);
 export const isRegular = (t: Two): boolean => weightedGames(t) >= TUNING.regularGames;
 
-const SIM_UP = (r: number, slope: number): number => Math.max(SIM.minFactor, 1 + slope * perPoint() * (r - SIM.neutral));
+/** The sim's neutral rating on the tuned scale the build works on (ratings leave the build through the rating map: build.ts). */
+const TUNED_NEUTRAL = 70;
+const SIM_UP = (r: number, slope: number): number => Math.max(SIM.minFactor, 1 + slope * SIM.ratingScale * (r - TUNED_NEUTRAL));
 
 /** The habit h (0..1) with (base + h) * factor = ratio * (base + ref) * refFactor. */
 export function solveHabit(ratio: number, base: number, ref: number, factor: number, refFactor: number): number {
@@ -179,7 +180,7 @@ export function styleBias(primary: Style, secondary: Style | null): Partial<Skat
 
 /** His style as styleOf reads it from `attrs` and `tendencies` (no declared type, so the best match). */
 export function readStyle(position: PlayerDef['position'], attrs: SkaterAttrs, tendencies: Tendencies): { primary: Style; secondary: Style | null } {
-  const def = onTunedScale({ position, type: '', attrs, tendencies } as unknown as PlayerDef);
+  const def = { position, type: '', attrs, tendencies } as unknown as PlayerDef;
   const s = styleOf(def)!;
   return { primary: s.primary, secondary: s.secondary };
 }

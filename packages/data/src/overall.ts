@@ -10,7 +10,6 @@
  * count for nothing. Goalies: their save ratings, puck handling a little, with their own stretch (the best near 90).
  */
 import { STYLES, styleOf, type PlayerDef, type SkaterAttrs, type GoalieAttrs, type Style } from '@hockey/engine';
-import { onTunedScale } from './scale';
 import { TUNING } from './tuning';
 
 type SW = Partial<Record<keyof SkaterAttrs, number>>;
@@ -72,7 +71,7 @@ export function overallWeights(def: PlayerDef, lead?: Style, other?: Style | nul
   const isD = def.position === 'LD' || def.position === 'RD';
   const w: SW = { ...(isD ? DEFENCE : FORWARD) };
   if (def.position === 'C') w.faceoffs = 0.3;
-  const style = styleOf(onTunedScale(def));
+  const style = styleOf(def);
   const primary = lead ?? style?.primary, secondary = lead ? other ?? null : style?.secondary ?? null;
   const add = (bias: Partial<SkaterAttrs>, share: number) => {
     for (const [k, b] of Object.entries(bias) as [keyof SkaterAttrs, number][]) if (b > 0 && w[k] !== undefined) w[k] = w[k]! + O.styleWeight * share * b;
@@ -108,7 +107,7 @@ export function overall(def: PlayerDef, production?: number): number {
 export function reading(def: PlayerDef): number {
   // Rated in his better role: his primary style leading, or his secondary leading (an elite offensive defenceman read as
   // two-way first is still rated as the offensive defenceman he also is).
-  const style = styleOf(onTunedScale(def));
+  const style = styleOf(def);
   const isD = def.position === 'LD' || def.position === 'RD';
   const general = weightedMean(def, overallWeights(def));
   let best = general;

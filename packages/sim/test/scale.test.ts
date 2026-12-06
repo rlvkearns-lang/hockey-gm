@@ -29,11 +29,7 @@ describe('TUNING.ratingScale', () => {
     // Fingerprint of these 50 games' results as of Task 6 fix round 2 (line shares .26/.255/.25/.235, staminaShare .012
     // for the forwards and .006 for the pairs; 3-on-3 danger 1.5; fix round 1: the power play's units by the role value
     // at .76/.24; the kill's composite and clears slope; short-handed attempts .395; blocks and the shootout's base).
-    // Task 12 (rating scale raised, new = 99 - 0.7 * (99 - old)): the clubs' ratings are moved by the map and the sim reads
-    // them through neutral 78.7 and a slope over 0.7. The fingerprint changed only in the last digit of the ice times
-    // (floating point: 1713.7161771471106 against ...108); every score, shot, goal time and star of the 50 games is the
-    // same as at e37d6059... (checked game by game against the commit before the change).
-    expect(h.digest('hex')).toBe('1814c79e586ccf86055128c7cb61d25ac702628d76ccab3cb6a868d852e49f49');
+    expect(h.digest('hex')).toBe('e37d6059aef38c6ab9638a90aaebe284f011339e29949e286f7070370fed7e26');
   });
 
   it('at 0 makes ratings count for nothing; at 0.5 the better club wins between the two', () => {

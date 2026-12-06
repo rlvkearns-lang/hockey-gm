@@ -12,7 +12,6 @@
  */
 import { describe, expect, it } from 'vitest';
 import { STYLES, type PlayerDef, type Style } from '@hockey/engine';
-import { mapDiff } from '@hockey/sim';
 import type { GoalieSeason, SkaterSeason } from '../src/load';
 import { withOlder, type Two } from '../src/rates';
 import { rateSkaters, type SkaterIn } from '../src/skater-ratings';
@@ -26,7 +25,7 @@ import { TUNING } from '../src/tuning';
  * 62 (the 12 filled games are an eighth of his weighted sample, and the style read can flip with it). Held at the
  * measured 4 pending the controller's ruling: see the Task 11 report, fix round 1.
  */
-const NEARLY_FULL_BOUND = mapDiff(4);
+const NEARLY_FULL_BOUND = 4;
 
 function season(gp: number, q: number): SkaterSeason {
   const min = gp * (12 + 6 * q);
@@ -69,16 +68,16 @@ describe('older seasons as a prior', () => {
       man(1, { cur: undefined, prev: strong[0] }),
       man(1, recent),
     ]);
-    expect(Math.abs(vet! - twin!), `veteran ${vet}, twin ${twin}`).toBeLessThanOrEqual(mapDiff(2));
+    expect(Math.abs(vet! - twin!), `veteran ${vet}, twin ${twin}`).toBeLessThanOrEqual(2);
     // Without the older seasons he reads far lower: the test tells the two apart.
-    expect(twin! - without!).toBeGreaterThanOrEqual(mapDiff(8));
+    expect(twin! - without!).toBeGreaterThanOrEqual(8);
   });
 
   it('moves a man with 152 recent games (70 + 82) by at most 1 overall, even with very different older seasons', () => {
     const recent: Two = { cur: season(70, 1.0), prev: season(82, 1.0) };
     for (const older of [[season(82, 1.6), season(82, 1.6)], [season(82, 0.6), season(82, 0.6)]]) {
       const [a, b] = rate([man(1, withOlder(recent, older))]).concat(rate([man(1, recent)]));
-      expect(Math.abs(a! - b!)).toBeLessThanOrEqual(mapDiff(1));
+      expect(Math.abs(a! - b!)).toBeLessThanOrEqual(1);
     }
   });
 
@@ -120,8 +119,8 @@ describe("a goalie's older seasons", () => {
     const vet = withOlderGoalie(recent, [g(60, 0.92), g(60, 0.92)]);
     const twin: GoalieIn = { nhlId: 2, cur: undefined, prev: g(60, 0.92) };
     const all = [...field, vet, twin, recent];
-    expect(Math.abs(baseOf(vet, all) - baseOf(twin, all))).toBeLessThanOrEqual(mapDiff(3));
-    expect(baseOf(twin, all) - baseOf(recent, all)).toBeGreaterThanOrEqual(mapDiff(5));
+    expect(Math.abs(baseOf(vet, all) - baseOf(twin, all))).toBeLessThanOrEqual(3);
+    expect(baseOf(twin, all) - baseOf(recent, all)).toBeGreaterThanOrEqual(5);
   });
   it('does not move a goalie at the 3,000-shot target at all (108 games, 3,024 shots)', () => {
     const recent: GoalieIn = { nhlId: 1, cur: g(30, 0.905), prev: g(78, 0.905) };
@@ -138,8 +137,8 @@ describe("a goalie's older seasons", () => {
     for (const sv of [0.93, 0.88]) {
       const moved = withOlderGoalie(recent, [g(60, sv), g(60, sv)]);
       const d = baseOf(moved, [...field, moved]) - alone;
-      expect(Math.abs(d), `older at ${sv}: ${d.toFixed(2)}`).toBeLessThanOrEqual(mapDiff(3.5));
-      expect(Math.abs(d)).toBeGreaterThan(mapDiff(1));
+      expect(Math.abs(d), `older at ${sv}: ${d.toFixed(2)}`).toBeLessThanOrEqual(3.5);
+      expect(Math.abs(d)).toBeGreaterThan(1);
     }
   });
   it('counts the season two back at its own weight when the season before last is missing (fix round 1, I1)', () => {
