@@ -279,9 +279,35 @@ describe('the status line', () => {
     await until(() => /Played/.test($('.status')!.textContent ?? ''));
     expect(home().classList.contains('has-status')).toBe(true);
     expect($('.status')!.parentElement).toBe(home());
+    // The live region is never taken out of the page (no display:none, no hidden): it only collapses while empty.
+    expect(home().hidden).toBe(false);
+    expect($('.status')!.isConnected).toBe(true);
     location.hash = '#/lines';
     await until(() => $('.lines-bar .status'));
     expect($('.lines-bar .status')).not.toBeNull();
+    // On Lines the status is in the button row, so the home stays collapsed whatever the text.
+    expect(home().classList.contains('has-status')).toBe(false);
+  });
+
+  it('a status shown and then cleared collapses again, and the live region stays in the page in both states', async () => {
+    await start();
+    await newGame();
+    const real = globalThis.setTimeout;
+    let clear: (() => void) | null = null;
+    globalThis.setTimeout = ((fn: () => void, ms?: number, ...a: unknown[]) => (ms === 6000 ? ((clear = fn), 0 as never) : real(fn, ms, ...a))) as typeof setTimeout;
+    try {
+      $<HTMLButtonElement>('.sim button[data-stop="week"]')!.click();
+      await until(() => /Played/.test($('.status')!.textContent ?? ''));
+    } finally { globalThis.setTimeout = real; }
+    const home = $('.status-home')!, live = $('.status')!;
+    expect(home.classList.contains('has-status')).toBe(true);
+    expect(live.getAttribute('role')).toBe('status');
+    expect(clear).not.toBeNull();
+    clear!();
+    expect(live.textContent).toBe('');
+    expect(home.classList.contains('has-status')).toBe(false);
+    expect(live.isConnected).toBe(true);
+    expect(home.hidden).toBe(false);
   });
 });
 

@@ -89,9 +89,9 @@ main { display: block; max-width: 1440px; margin: 0 auto; padding: 26px var(--pa
 .notice a { color: var(--accent); }
 .notice[hidden] { display: none; }
 .status { color: var(--text); font: 500 13px/1.3 var(--sans); min-height: 1.3em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.status-home { display: none; padding: 6px var(--pad) 0; }
-.status-home.has-status { display: block; }
-.status-home:has(.status:empty) { display: none; }
+.status-home { max-height: 0; overflow: hidden; padding: 0 var(--pad); }
+.status-home.has-status { max-height: 3em; padding-top: 6px; }
+.status-home:has(.status:empty) { max-height: 0; padding-top: 0; }
 .lines-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 16px; }
 .lines-bar .status { flex: 1 1 14em; text-align: right; }
 .note { border-left: 2px solid var(--accent); padding: 2px 0 2px 12px; color: var(--muted); margin: 0 0 18px; }
