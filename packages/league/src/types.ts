@@ -122,7 +122,7 @@ export type PlayoffState = {
 
 export type NewsItem = {
   day: number; date: string;
-  kind: 'result' | 'hatTrick' | 'shutout' | 'milestone' | 'lineup' | 'playoffs' | 'series' | 'champion';
+  kind: 'result' | 'hatTrick' | 'shutout' | 'milestone' | 'lineup' | 'playoffs' | 'series' | 'champion' | 'streak' | 'stars' | 'clinch' | 'eliminated';
   text: string;
   club?: string; player?: string; game?: string;
 };

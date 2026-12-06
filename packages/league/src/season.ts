@@ -12,7 +12,7 @@ import type { GameSimulator, SimResult } from '@hockey/sim';
 import { coachPlan } from './coach';
 import { advance, firstGames, roundOf, scoreSeries, seedPlayoffs } from './playoffs';
 import { generateSchedule, scheduleFromFile } from './schedule';
-import { emptyRecord, places } from './standings';
+import { emptyRecord, places, playoffCertainty } from './standings';
 import { addGame, emptyBook } from './stats';
 import { TUNING } from './tuning';
 import type { ClubState, GameRecord, GameSlot, LeagueFile, LeagueState, NewsItem, StatBook } from './types';
@@ -175,7 +175,57 @@ function newsForGame(st: LeagueState, slot: GameSlot, r: SimResult, book: StatBo
     const p = s.g + s.a, before = p - l.goals - l.assists;
     for (const t of TUNING.milestones.points) if (p >= t && before < t) pushNews(st, slot.day, { kind: 'milestone', text: `${who(l.id)} reaches ${t} points`, club: slot[l.side], player: l.id, game: slot.id });
   }
+  if (!playoff) {
+    for (const g of r.goalies) {
+      if (g.decision !== 'W') continue;
+      const w = book.goalies[g.id]!.w;
+      if ((TUNING.milestones.goalieWins as readonly number[]).includes(w)) pushNews(st, slot.day, { kind: 'milestone', text: `${who(g.id)} wins his ${w}th game`, club: slot[g.side], player: g.id, game: slot.id });
+    }
+    for (const side of ['home', 'away'] as const) {
+      const id = slot[side];
+      if (id !== st.userClub) continue;
+      const tail = /(W+|[LO]+)$/.exec(st.records[id]!.last)?.[1] ?? '';
+      if (tail.length >= TUNING.streakNews) {
+        const text = tail[0] === 'W' ? `${name(id)} have won ${tail.length} straight` : `${name(id)} are winless in ${tail.length}`;
+        pushNews(st, slot.day, { kind: 'streak', text, club: id, game: slot.id });
+      }
+    }
+  }
   for (const g of r.goalies) if (g.shutout) pushNews(st, slot.day, { kind: 'shutout', text: `${who(g.id)} shuts out the ${name(slot[g.side === 'home' ? 'away' : 'home'])}`, club: slot[g.side], player: g.id, game: slot.id });
+}
+
+/** The day's news across the league: its three stars, and clubs that clinched a playoff place or were eliminated. */
+function newsForDay(st: LeagueState, d: number, today: GameSlot[], clubs: Map<string, ClubState>, certainBefore: Map<string, 'in' | 'out' | null> | null): void {
+  const W = TUNING.dayStars;
+  const cand: { id: string; club: string; score: number; line: string; game: string }[] = [];
+  for (const slot of today) {
+    const g = st.results[slot.id];
+    if (g === undefined || g.trimmed === true) continue;
+    const r = g.result;
+    for (const l of r.skaters) {
+      const score = W.goal * l.goals + W.assist * l.assists + W.gwg * l.gwg;
+      if (score > 0) cand.push({ id: l.id, club: slot[l.side], score, line: [l.goals > 0 ? `${l.goals} G` : '', l.assists > 0 ? `${l.assists} A` : ''].filter(Boolean).join(', '), game: slot.id });
+    }
+    for (const l of r.goalies) {
+      const score = W.save * l.saves + (l.shutout ? W.shutout : 0) + (l.decision === 'W' ? W.win : 0);
+      cand.push({ id: l.id, club: slot[l.side], score, line: `${l.saves} saves${l.shutout ? ', shutout' : ''}`, game: slot.id });
+    }
+  }
+  cand.sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const top = cand.slice(0, 3);
+  if (top.length === 3) {
+    const name = (c: (typeof top)[number]) => clubs.get(c.club)?.players.find((p) => p.id === c.id)?.name ?? c.id;
+    pushNews(st, d, { kind: 'stars', text: `Three stars: ${top.map((c) => `${name(c)} (${c.club}, ${c.line})`).join('; ')}`, player: top[0]!.id, club: top[0]!.club, game: top[0]!.game });
+  }
+  if (certainBefore === null) return;
+  const after = playoffCertainty(st);
+  for (const c of st.clubs) {
+    const now = after.get(c.id)!;
+    if (now === certainBefore.get(c.id) || now === null) continue;
+    pushNews(st, d, now === 'in'
+      ? { kind: 'clinch', text: `${c.name} clinch a playoff place`, club: c.id }
+      : { kind: 'eliminated', text: `${c.name} are eliminated from playoff contention`, club: c.id });
+  }
 }
 
 /** Plays the next day with games on `st` (a working copy). False when there is nothing left to play. */
@@ -188,8 +238,10 @@ function playDay(st: LeagueState, sim: GameSimulator): boolean {
   const yesterday = new Set<string>();
   for (const s of idx.byDay.get(d - 1) ?? []) { yesterday.add(s.home); yesterday.add(s.away); }
   const today = idx.byDay.get(d)!.slice();
+  const certainBefore = st.phase === 'regular' ? playoffCertainty(st) : null;
   for (const slot of today) playGame(st, slot, sim, clubs, yesterday);
   st.day = d + 1;
+  newsForDay(st, d, today, clubs, certainBefore);
 
   // Trim box scores older than the last TUNING.keepFullDays days (never the user's club's).
   const keep = TUNING.keepFullDays;
@@ -254,7 +306,7 @@ function remaining(st: LeagueState, stop: SimStop): number {
  * Whether the user club has a game still to come: one on the schedule not yet played, or (in the playoffs) a series
  * still open, or one won with a later round to come.
  */
-function userGameAhead(st: LeagueState): boolean {
+export function userGameAhead(st: LeagueState): boolean {
   const u = st.userClub;
   for (let i = st.schedule.length - 1; i >= 0 && st.schedule[i]!.day >= st.day; i--) {
     const s = st.schedule[i]!;
