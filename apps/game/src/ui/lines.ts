@@ -57,17 +57,26 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
     } catch (e) {
       refused = e as Error;
     }
-    // Redraw from the lines as kept first, so a refused pick is never on screen beside the message.
-    v = await app.client.get({ kind: 'lines' });
-    draw();
-    if (refused === null) {
+    // Redraw from the lines as kept first, so a refused pick is never on screen beside the message. Nothing is thrown
+    // out of here (the callers do not wait): a failed redraw still ends in a message.
+    let redrawn = true;
+    try {
+      v = await app.client.get({ kind: 'lines' });
+      draw();
+    } catch {
+      redrawn = false;
+    }
+    if (refused === null && redrawn) {
       alert.hidden = true;
       app.status(done);
       return true;
     }
-    alert.replaceChildren(h('b', null, 'Not saved: '), refused.message, '. Your lines are as they were.');
+    const parts: (string | Node)[] = refused !== null
+      ? [h('b', null, 'Not saved: '), refused.message, redrawn ? '. Your lines are as they were.' : '. Your lines are as they were, but the page could not update the lines: reload it to see them.']
+      : [h('b', null, 'Saved, '), 'but the page could not update the lines: reload it to see them.'];
+    alert.replaceChildren(...parts);
     alert.hidden = false;
-    return false;
+    return refused === null;
   }
 
   function slotSelect(g: LineGroup, ui: number, si: number): HTMLSelectElement {

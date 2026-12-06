@@ -194,7 +194,7 @@ export const TACTIC_CHOICES: TacticChoice[] = [
       { value: 'balanced', label: 'Balanced', active: true, effect: DEFAULT, claims: [] },
       {
         value: 'aggressive', label: 'Aggressive', active: true,
-        effect: 'Chases the puck: noticeably more hits, a few more takeaways and shots, and a few fewer shots against. The cost: more penalties, and the chances it allows are more dangerous, so slightly more goals against.',
+        effect: 'Chases the puck: noticeably more hits, a few more takeaways and shots, and a few fewer shots against. The cost: more penalties, and slightly more goals against.',
         claims: [{ stat: 'hits', dir: 'up' }, { stat: 'takeaways', dir: 'up' }, { stat: 'shotsFor', dir: 'up' }, { stat: 'shotsAgainst', dir: 'down' }, { stat: 'pim', dir: 'up' }, { stat: 'goalsAgainst', dir: 'up' }],
       },
     ],
@@ -216,7 +216,7 @@ export const TACTIC_CHOICES: TacticChoice[] = [
       { value: 'cycle', label: 'Cycle low', active: true, effect: DEFAULT, claims: [] },
       {
         value: 'pointShots', label: 'Shots from the point', active: true,
-        effect: 'Defencemen take noticeably more of the shots and forwards fewer. The cost: shots from the point go in less often, so the club scores slightly less.',
+        effect: 'Defencemen take noticeably more of the shots and forwards fewer. The cost: the club scores slightly less.',
         claims: [{ stat: 'defenceShots', dir: 'up' }, { stat: 'forwardShots', dir: 'down' }, { stat: 'goalsFor', dir: 'down' }],
       },
       { value: 'rush', label: 'Attack off the rush', active: false, effect: NO_EFFECT, claims: [] },

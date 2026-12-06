@@ -204,6 +204,45 @@ describe('the Lines page by hand', () => {
   });
 });
 
+describe('the Lines page when the page cannot redraw', () => {
+  it('a refused change whose redraw fails still shows the refusal, and nothing is left unhandled', async () => {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (e: unknown) => { unhandled.push(e); };
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      await start();
+      await newGame();
+      location.hash = '#/roster';
+      await until(() => $('button[data-scratch]'));
+      const id = $<HTMLButtonElement>('button[data-scratch]')!.dataset.scratch!;
+      $<HTMLButtonElement>('button[data-scratch]')!.click();
+      await until(() => $(`button[data-scratch="${id}"]`)?.textContent === 'Dress');
+      location.hash = '#/lines';
+      await until(() => $('[data-coach="forwards"]'));
+      $<HTMLInputElement>('[data-coach="forwards"]')!.click();
+      await until(() => /yours now/.test($('.status')!.textContent ?? '') && !$<HTMLSelectElement>('select[data-group="forwards"]')!.disabled);
+      // From here the lines cannot be fetched.
+      const c = client();
+      const get = c.get.bind(c);
+      c.get = ((view: { kind: string }) => (view.kind === 'lines' ? Promise.reject(new Error('worker gone')) : get(view as never))) as typeof c.get;
+      try {
+        const sel = $<HTMLSelectElement>('select[data-group="forwards"][data-unit="0"][data-slot="1"]')!;
+        sel.value = id;
+        sel.dispatchEvent(new Event('change'));
+        await until(() => $('.alert:not([hidden])'));
+        expect($('.alert')!.textContent).toMatch(/Not saved: .*is scratched/);
+        expect($('.alert')!.textContent).toMatch(/could not update the lines/);
+        await new Promise((r) => setTimeout(r, 50));
+        expect(unhandled).toEqual([]);
+      } finally {
+        c.get = get;
+      }
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
+  });
+});
+
 describe('the Stats page', () => {
   it('keeps the club filter between skaters and goalies', async () => {
     await start();
