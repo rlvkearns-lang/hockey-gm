@@ -10,6 +10,7 @@ import { STYLES, SKATER_ATTRS, PLAYER_TYPES, type PlayerDef, type Position, type
 import { earnedBadges } from '@hockey/engine/src/badges';
 import { blendHabits, stylesOf } from '@hockey/engine/src/styles';
 import { createRng } from '@hockey/sim';
+import { currentContract, type ClubCap, type Contract } from './contracts';
 import { joinCap, loadSnapshot, type RosterEntry, type Snapshot } from './load';
 import { overall, reading } from './overall';
 import { percentiles, rating, withOlder, type Two } from './rates';
@@ -20,9 +21,9 @@ import { shownRating } from './season';
 import { calibrate, type CalibrationReport, type Target } from './calibrate';
 
 export type RealLine = { gp: number; goals: number; assists: number; shots: number; toi: number; shotsAgainst?: number; saves?: number };
-export type LeaguePlayer = PlayerDef & { nhlId: number; age: number; overall: number; real: RealLine | null };
-export type ClubFile = { id: string; name: string; conference: string; division: string; colour: string; players: LeaguePlayer[] };
-export type LeagueFile = { season: string; snapshot: string; clubs: ClubFile[]; schedule: { id: string; date: string; home: string; away: string }[] | null };
+export type LeaguePlayer = PlayerDef & { nhlId: number; age: number; overall: number; real: RealLine | null; contract: Contract | null };
+export type ClubFile = { id: string; name: string; conference: string; division: string; colour: string; players: LeaguePlayer[]; cap: ClubCap };
+export type LeagueFile = { season: string; snapshot: string; clubs: ClubFile[]; schedule: { id: string; date: string; home: string; away: string }[] | null; capLimits: { upper: number; lower: number } };
 
 /** Whole years between `birth` and `on` (both YYYY-MM-DD). */
 export function ageOn(birth: string, on: string): number {
@@ -154,7 +155,7 @@ export function buildFrom(snap: Snapshot, report?: (r: CalibrationReport) => voi
   const goalieIn = (id: number): GoalieIn => withOlderGoalie({ nhlId: id, cur: snap.goalies.cur.get(id), prev: snap.goalies.prev.get(id) }, snap.older.goalies.map((m) => m.get(id)));
   const league = leagueSavePct([...goalieIds].map(goalieIn));
 
-  const clubs: ClubFile[] = snap.clubs.map((c) => ({ id: c.abbrev, name: c.name, conference: c.conference, division: c.division, colour: c.colour, players: [] }));
+  const clubs: ClubFile[] = snap.clubs.map((c) => ({ id: c.abbrev, name: c.name, conference: c.conference, division: c.division, colour: c.colour, players: [], cap: { hit: 0, dead: 0, space: 0 } }));
   const clubOf = new Map(clubs.map((c) => [c.id, c]));
   for (const p of snap.roster) {
     const position = positionOf(p);
@@ -175,7 +176,7 @@ export function buildFrom(snap: Snapshot, report?: (r: CalibrationReport) => voi
       real = realSkater({ cur: snap.skaters.cur.get(p.id), prev: snap.skaters.prev.get(p.id) });
     }
     def.badges = earnedBadges(def);
-    clubOf.get(p.club)!.players.push({ ...def, nhlId: p.id, age: ages.get(p.id)!, overall: overall(def), real });
+    clubOf.get(p.club)!.players.push({ ...def, nhlId: p.id, age: ages.get(p.id)!, overall: overall(def), real, contract: null });
   }
   // Finishing, shooting and passing through the sim, then badges and overalls from the final ratings.
   // Production on each group's scale of readings (from the ratings before the calibration's finishing nudge).
@@ -190,7 +191,15 @@ export function buildFrom(snap: Snapshot, report?: (r: CalibrationReport) => voi
   const shown = <T extends Record<string, number>>(r: T): T => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, shownRating(v)])) as T;
   for (const c of clubs) c.players = c.players.map((p) => ({ ...p, attrs: shown(p.attrs), goalie: p.goalie === null ? null : shown(p.goalie), overall: shownRating(p.overall) }));
   const y = Math.floor(snap.season / 10000);
-  return { season: `${y}-${String((y + 1) % 100).padStart(2, '0')}`, snapshot: snap.date, clubs, schedule: snap.schedule };
+  const season = `${y}-${String((y + 1) % 100).padStart(2, '0')}`;
+  // Contracts (display only; the sim never reads them): each man's current contract, each club's cap summary.
+  const contracts = joinCap(snap.roster, snap.contracts.entries);
+  for (const c of clubs) {
+    const cap = snap.contracts.caps.get(c.id);
+    if (cap !== undefined) c.cap = cap;
+    c.players = c.players.map((p) => ({ ...p, contract: currentContract(contracts.get(p.nhlId)?.contracts ?? [], season) }));
+  }
+  return { season, snapshot: snap.date, clubs, schedule: snap.schedule, capLimits: snap.contracts.limits ?? { upper: 0, lower: 0 } };
 }
 
 export function buildLeague(dataDir: string): LeagueFile {
@@ -213,4 +222,12 @@ export function shortfalls(league: LeagueFile): string[] {
 export function unjoined(snap: Snapshot): string[] {
   const cap = joinCap(snap.roster, snap.cap);
   return snap.roster.filter((p) => cap.get(p.id) === null).map((p) => `${p.club} ${p.first} ${p.last}`);
+}
+
+/** Roster players with no contract in the league file, as "CLUB First Last (reason)": no page entry, or none covering the season. */
+export function withoutContract(league: LeagueFile, snap: Snapshot): string[] {
+  const entry = joinCap(snap.roster, snap.contracts.entries);
+  const out: string[] = [];
+  for (const c of league.clubs) for (const p of c.players) if (p.contract === null) out.push(`${c.id} ${p.name} (${entry.get(p.nhlId) === null ? 'no page entry' : 'no contract for the season'})`);
+  return out;
 }

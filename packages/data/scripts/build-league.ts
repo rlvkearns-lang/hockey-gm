@@ -11,7 +11,7 @@ import { writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TUNING as SIM } from '@hockey/sim';
-import { buildFrom, shortfalls, unjoined } from '../src/build';
+import { buildFrom, shortfalls, unjoined, withoutContract } from '../src/build';
 import { loadSnapshot } from '../src/load';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -31,3 +31,5 @@ const short = shortfalls(league);
 console.log(short.length === 0 ? 'every club has 12 forwards, 6 defencemen and 2 goalies' : `shortfalls:\n  ${short.join('\n  ')}`);
 const un = unjoined(snap);
 console.log(un.length === 0 ? 'every roster player joined to the contracts pages' : `not joined to the contracts pages:\n  ${un.join('\n  ')}`);
+const nc = withoutContract(league, snap);
+console.log(`contracts: ${players - nc.length} of ${players} players (${(100 * (players - nc.length) / players).toFixed(1)}%)${nc.length > 0 ? `; none for:\n  ${nc.join('\n  ')}` : ''}`);

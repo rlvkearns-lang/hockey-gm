@@ -7,6 +7,7 @@
  */
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { contractsDir, loadContracts, type ContractData } from './contracts';
 
 type Row = Record<string, unknown>;
 
@@ -54,6 +55,8 @@ export type Snapshot = {
   /** Draft position from the stats service's bios (players with a game this season). */
   bioDraft: Map<number, number | null>;
   cap: CapEntry[];
+  /** The contracts pages (data/contracts/<date>/), empty when the snapshot has none. */
+  contracts: ContractData;
   schedule: { id: string; date: string; home: string; away: string }[] | null;
 };
 
@@ -198,7 +201,7 @@ export function loadSnapshot(dataDir: string): Snapshot {
       skaters: olderDirs.map(({ dir, season }) => skaterSeasons(dir, edgeSeasons(dataDir, season))),
       goalies: olderDirs.map(({ dir }) => goalieSeasons(dir)),
     },
-    bioDraft, cap, schedule,
+    bioDraft, cap, schedule, contracts: loadContracts(contractsDir(dataDir)),
   };
 }
 
@@ -230,14 +233,14 @@ export function capDate(born: string): string | null {
  * club by full name alone when the birth date does not read. Two men of one name on a club (Vancouver's two Elias
  * Petterssons) are told apart by the date. An unjoined player maps to null.
  */
-export function joinCap(roster: RosterEntry[], cap: CapEntry[]): Map<number, CapEntry | null> {
-  const full = (e: CapEntry) => { const [last, first] = e.name.split(',').map((s) => s.trim()); return nameKey(`${first ?? ''} ${last ?? ''}`); };
-  const lastOf = (e: CapEntry) => nameKey(e.name.split(',')[0] ?? '');
-  const firstOf = (e: CapEntry) => nameKey(e.name.split(',')[1] ?? '');
-  const out = new Map<number, CapEntry | null>();
+export function joinCap<E extends { name: string; born: string; club: string }>(roster: RosterEntry[], cap: E[]): Map<number, E | null> {
+  const full = (e: E) => { const [last, first] = e.name.split(',').map((s) => s.trim()); return nameKey(`${first ?? ''} ${last ?? ''}`); };
+  const lastOf = (e: E) => nameKey(e.name.split(',')[0] ?? '');
+  const firstOf = (e: E) => nameKey(e.name.split(',')[1] ?? '');
+  const out = new Map<number, E | null>();
   for (const p of roster) {
     const key = nameKey(`${p.first} ${p.last}`), last = nameKey(p.last), first = nameKey(p.first);
-    const sameBirth = (e: CapEntry) => capDate(e.born) === p.birthDate;
+    const sameBirth = (e: E) => capDate(e.born) === p.birthDate;
     const hit =
       cap.find((e) => e.club === p.club && full(e) === key && sameBirth(e)) ??
       cap.find((e) => full(e) === key && sameBirth(e)) ??

@@ -1,5 +1,6 @@
 /** The real league: ratings from real stats, the overall, the league file (packages/data/league.json). */
-export { buildLeague, buildFrom, shortfalls, unjoined, type LeagueFile, type ClubFile, type LeaguePlayer, type RealLine } from './build';
+export { buildLeague, buildFrom, shortfalls, unjoined, withoutContract, type LeagueFile, type ClubFile, type LeaguePlayer, type RealLine } from './build';
 export { overall } from './overall';
 export { loadSnapshot, type Snapshot } from './load';
 export { TUNING } from './tuning';
+export type { Contract, ContractYear, ClubCap } from './contracts';
