@@ -40,7 +40,6 @@ export async function playoffsPage(app: App, root: HTMLElement, args: string[]):
 
   root.append(h('div', { class: 'page-head' }, h('h1', null, 'Playoffs')));
   if (!v.started) {
-    root.append(h('p', { class: 'lede' }, 'If the season ended today'));
     for (const c of v.picture ?? []) {
       const series = v.series.filter((s) => s.conference === c.conference || c.conference === 'League');
       const cols = [
