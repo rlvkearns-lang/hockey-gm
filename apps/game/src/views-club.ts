@@ -98,11 +98,17 @@ export function rosterView(st: LeagueState, clubId?: string): RosterView {
   };
 }
 
+/** A goalie's season line for the Lines page: "W-L-OTL · .917", or '' before he has played. */
+export function goalieLine(g: { gp: number; w: number; l: number; otl: number; savePct: number } | undefined): string {
+  return g === undefined || g.gp === 0 ? '' : `${g.w}-${g.l}-${g.otl} · ${g.savePct.toFixed(3).replace(/^0/, '')}`;
+}
+
 export function linesView(st: LeagueState): LinesView {
   const club = clubOf(st, st.userClub);
   const pts = new Map(skaterTotals(st, { club: club.id }).map((x) => [x.id, x.p]));
   const scratched = new Set(club.scratches);
-  const option = (p: LeaguePlayer): LineOption => ({ id: p.id, name: p.name, position: p.position, overall: wholeRating(p.overall), points: pts.get(p.id) ?? 0, scratched: scratched.has(p.id) });
+  const gt = new Map(goalieTotals(st, { club: club.id }).map((x) => [x.id, x]));
+  const option = (p: LeaguePlayer): LineOption => ({ id: p.id, name: p.name, position: p.position, overall: wholeRating(p.overall), points: pts.get(p.id) ?? 0, record: goalieLine(gt.get(p.id)), scratched: scratched.has(p.id) });
   const order = (a: LeaguePlayer, b: LeaguePlayer) => groupOrder(a.position) - groupOrder(b.position) || b.overall - a.overall || a.name.localeCompare(b.name);
   const skaters = club.players.filter((p) => !isGoalie(p)).sort(order).map(option);
   const goalies = club.players.filter(isGoalie).sort(order).map(option);

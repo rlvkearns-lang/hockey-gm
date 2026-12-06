@@ -133,20 +133,21 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
   const slotChip = (r: SlotRef) => body.querySelector<HTMLElement>(`.chip[data-group="${r.group}"][data-unit="${r.unit}"][data-slot="${r.slot}"]`);
   const trayChip = (g: LineGroupKey, id: string) => body.querySelector<HTMLElement>(`.chip[data-tray="${g}"][data-player="${id}"]`);
 
+  /** Position and overall, then a skater's points or a goalie's record once he has one: "C 79 · 2 pts", "G 81 · 7-3-2 · .917". */
+  const faceMeta = (o: LineOption) => `${o.position} ${o.overall}${o.position === 'G' ? (o.record === '' ? '' : ` · ${o.record}`) : ` · ${o.points} pts`}`;
   const chipFace = (o: LineOption | undefined, fallback: string) => [
     h('span', { class: 'chip-name' }, o?.name ?? fallback),
-    o === undefined ? null : h('span', { class: 'chip-meta' }, `${o.position} ${o.overall}`),
+    o === undefined ? null : h('span', { class: 'chip-meta' }, faceMeta(o)),
   ];
 
   function slotChip$(g: LineGroup, ui: number, si: number): HTMLButtonElement {
     const slot = g.units[ui]!.slots[si]!;
     const o = byId().get(slot.playing);
-    const mine = !g.coach && slot.own !== '';
     const ref: SlotRef = { group: g.key, unit: ui, slot: si };
     const on = picked?.kind === 'slot' && sameRef(picked.ref, ref);
     return h('button', {
-      type: 'button', class: `chip${mine ? '' : ' coach-pick'}${on ? ' picked' : ''}${slot.off ? ' off' : ''}`,
-      'aria-label': `${g.label}, ${g.units[ui]!.label}, ${slot.label}: ${o ? `${o.name}, ${o.position} ${o.overall}` : 'empty'}${mine ? '' : ", coach's pick"}`,
+      type: 'button', class: `chip${on ? ' picked' : ''}${slot.off ? ' off' : ''}`,
+      'aria-label': `${g.label}, ${g.units[ui]!.label}, ${slot.label}: ${o ? `${o.name}, ${faceMeta(o)}` : 'empty'}`,
       'aria-pressed': on ? 'true' : 'false',
       'data-group': g.key, 'data-unit': ui, 'data-slot': si, 'data-player': slot.playing, 'data-own': slot.own, disabled: g.coach,
     }, ...chipFace(o, '—'));
@@ -156,7 +157,7 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
     const on = picked?.kind === 'tray' && picked.group === g.key && picked.id === o.id;
     return h('button', {
       type: 'button', class: `chip tray-chip${o.scratched ? ' scratched' : ''}${on ? ' picked' : ''}`,
-      'aria-label': `${o.name}, ${o.position} ${o.overall}${o.scratched ? ', scratched' : ''}, on the bench for ${g.label}`,
+      'aria-label': `${o.name}, ${faceMeta(o)}${o.scratched ? ', scratched' : ''}, on the bench for ${g.label}`,
       'aria-pressed': on ? 'true' : 'false', 'data-tray': g.key, 'data-player': o.id, disabled: g.coach,
     }, ...chipFace(o, o.id), o.scratched ? h('span', { class: 'chip-tag' }, 'Scratched') : null);
   }

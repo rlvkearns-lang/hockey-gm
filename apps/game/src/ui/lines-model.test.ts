@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { LinesView } from '../protocol';
 import { lineupOf, patchOf, placePlayer, shown, swapSlots, trayIds } from './lines-model';
 
-const opt = (id: string, position: string, scratched = false) => ({ id, name: id, position, overall: 70, points: 0, scratched });
+const opt = (id: string, position: string, scratched = false) => ({ id, name: id, position, overall: 70, points: 0, record: '', scratched });
 const slots = (ids: string[], own = true) => ids.map((id, i) => ({ label: String(i), own: own ? id : '', playing: id, off: false }));
 function view(coach: Partial<Record<string, boolean>> = {}): LinesView {
   const g = (key: LinesView['groups'][number]['key'], units: string[][]) => ({ key, label: key, coach: coach[key] ?? false, units: units.map((u, i) => ({ label: `U${i}`, slots: slots(u, !(coach[key] ?? false)) })) });

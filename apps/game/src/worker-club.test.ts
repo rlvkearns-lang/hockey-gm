@@ -8,6 +8,7 @@ import { backupEvery, newLeague, saveToJson, skaterTotals, type GoalieTotal, typ
 import leagueJson from '@hockey/data/league.json';
 import type { FromWorker, LinesView, PlayerView, PlayoffsView, Request, RosterView, ScratchReply, StatsQuery, StatsView, Summary, TacticsView } from './protocol';
 import { createHandler } from './worker';
+import { goalieLine } from './views-club';
 import { TACTIC_CHOICES, tacticsView } from './views-club';
 
 const FILE = leagueJson as unknown as LeagueFile;
@@ -49,6 +50,21 @@ function meanToi(st: ReturnType<ReturnType<typeof createHandler>['state']>, ids:
 }
 const userGames = (st: NonNullable<ReturnType<ReturnType<typeof createHandler>['state']>>) =>
   st.schedule.filter((s) => (s.home === st.userClub || s.away === st.userClub) && st.results[s.id] !== undefined).map((s) => s.id);
+
+describe('the goalie line on the Lines page', () => {
+  it('shows record and save percentage once he has played, nothing before', () => {
+    expect(goalieLine(undefined)).toBe('');
+    expect(goalieLine({ gp: 0, w: 0, l: 0, otl: 0, savePct: 0 })).toBe('');
+    expect(goalieLine({ gp: 12, w: 7, l: 3, otl: 2, savePct: 0.9174 })).toBe('7-3-2 · .917');
+  });
+  it('every option on a fresh page carries overall and points, and a goalie\'s record is empty', () => {
+    const { call } = setup();
+    call({ type: 'new', club: 'VAN', seed: 1 });
+    const v = call<LinesView>({ type: 'get', view: { kind: 'lines' } });
+    expect(v.skaters.every((o) => o.overall > 0 && o.points === 0)).toBe(true);
+    expect(v.goalies.every((o) => o.overall > 0 && o.record === '')).toBe(true);
+  });
+});
 
 describe('lines', () => {
   it('a line change through the worker changes who plays: the new first-line centre plays more a game than before and more than the man he displaced, over the next 20 games', () => {
