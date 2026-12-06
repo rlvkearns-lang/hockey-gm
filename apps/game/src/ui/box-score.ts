@@ -46,7 +46,7 @@ export async function boxScorePage(app: App, root: HTMLElement, args: string[]):
 
   const back = h('p', { class: 'back' }, h('a', { href: `#/schedule/${v.date}` }, `‹ All scores, ${dateShort(v.date)}`));
   const dec = v.decisions.length === 0 ? null : h('p', { class: 'decisions' }, ...v.decisions.map((d) => h('span', { class: 'dec' },
-    h('b', null, `${d.decision === 'OTL' ? (v.decidedIn === 'shootout' ? 'SOL' : 'OTL') : d.decision}: `), clubLink(d.club), ' ', playerLink(d.id, d.name), d.record ? h('span', { class: 'muted' }, ` (${d.record})`) : null)));
+    h('b', null, `${d.decision === 'OTL' ? (v.decidedIn === 'shootout' ? 'SOL' : 'OTL') : d.decision}: `), clubLink(d.club), ' ', playerLink(d.id, d.name))));
   root.append(h('h1', { class: 'sr-only' }, `${clubName(v.away)} at ${clubName(v.home)}`), back, head, dec ?? '', section('Line score', lineScore));
   if (v.trimmed) {
     root.append(h('div', { class: 'box-grid' }, scoring, stars),

@@ -264,6 +264,8 @@ describe('box scores of games decided after regulation', () => {
     expect(all.at(-1)!.score).toBe('2-3');
     expect(all[1]!.strength).toBe('PP');
     expect(box.decisions.map((d) => d.decision).sort()).toEqual(['OTL', 'W']);
+    // The decision is that game's: no season record rides along, whenever the box is opened.
+    for (const d of box.decisions) expect(Object.keys(d).sort()).toEqual(['club', 'decision', 'id', 'name', 'side']);
     expect(box.shots).toEqual({ home: 30, away: 25 });
   });
 

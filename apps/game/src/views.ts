@@ -262,12 +262,8 @@ export function boxView(st: LeagueState, id: string): BoxView {
     }
     return s;
   });
-  const book = playoff ? st.stats.playoffs : st.stats.regular;
-  const decisions = full.goalies.filter((g) => g.decision !== null).map((g) => {
-    const s = book.goalies[g.id];
-    const rec = s === undefined ? '' : playoff ? `${s.w}-${s.l}` : `${s.w}-${s.l}-${s.otl}`;
-    return { side: g.side, club: clubOf(g.side), id: g.id, name: name(g.id), decision: g.decision!, record: rec };
-  });
+  const decisions = full.goalies.filter((g) => g.decision !== null)
+    .map((g) => ({ side: g.side, club: clubOf(g.side), id: g.id, name: name(g.id), decision: g.decision! }));
   return {
     ...base, trimmed: false, penalties, decisions, shots: { home: t.home.shots, away: t.away.shots },
     shootout: full.shootout.map((x) => ({ club: clubOf(x.side), shooter: name(x.shooter), shooterId: x.shooter, goal: x.goal })),

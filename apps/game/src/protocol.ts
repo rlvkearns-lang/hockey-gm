@@ -160,8 +160,8 @@ export type BoxView = {
   skaters: { home: BoxSkater[]; away: BoxSkater[] };
   goalies: { home: BoxGoalie[]; away: BoxGoalie[] };
   stars: { id: string; name: string; club: string; line: string }[];
-  /** The goalies of record with their record this season (or these playoffs) after the game. */
-  decisions: { side: 'home' | 'away'; club: string; id: string; name: string; decision: 'W' | 'L' | 'OTL'; record: string }[];
+  /** The goalies of record, with that game's decision. */
+  decisions: { side: 'home' | 'away'; club: string; id: string; name: string; decision: 'W' | 'L' | 'OTL' }[];
   /** Shots on goal for the game (the sim keeps no per-period shots); null for a trimmed game. */
   shots: { home: number; away: number } | null;
 };
