@@ -30,6 +30,9 @@ Decisions the owner made while looking at screen designs on the design canvas. T
 
 - Shown as a tier with stars, a certainty (high, medium, low) and an overall range that narrows with age and games played. The owner's examples: "high top 6, medium elite, medium franchise".
 - **[my call]** Tiers: Franchise, Elite, Top line forward / Top pair defenceman / Starter, Top 6 / Top 4, Top 9 / Bottom pair / Backup, Depth. The true ceiling is hidden.
+- Owner, 2026-12-06 (comment on the Lines page): the lines page shows each player's type and his potential beside him.
+- Owner, 2026-12-06: potential goes grey "maybe at 26 or 27": from then it reads as what he is now ("they have either reached their potential or not"). Before that a player's potential "can go up or down ... based on a few factors". His example: a 25-year-old shown as low elite who is 70 overall may still read low elite; when he turns 26 or 27 the potential turns grey at what he is now. "his ratings can still change" after that.
+- **[my call]** Grey at 26 for an early developer, 27 for everyone else. Until then the shown potential is looked at again each summer and can move a tier up or down with how he played, how much he played and his growth that year.
 
 ## Player profile
 

@@ -125,7 +125,13 @@ younger he is. A few young players get one attribute with a much higher ceiling 
   Top 6 / Top 4, Top 9 / Bottom pair / Backup, Depth), how sure (high, medium, low) and an overall range. The estimate
   is the truth plus an error that shrinks with age and NHL games; it is fixed for a season, so it does not flicker.
 - Each attribute as a two-part bar: filled to what he is, outlined to the estimate of what he could be.
-- A player at or past his peak shows no outline: he is what he is.
+- Potential can move (owner, 2026-12-06): each summer, until it locks, a player's true ceiling shifts a little up or
+  down with the year he had (points against what his ratings predict, how much he played, how much of the gap he
+  closed, luck), and the shown tier follows. A tier moves at most one step a year.
+- Potential locks and goes grey (owner: "maybe at 26 or 27"): at 26 for an early developer, 27 for everyone else.
+  From then the tier and stars are drawn grey and read as what he is now, whether or not he got there; no outline on
+  the attribute bars, no range, no certainty mark. His ratings still move with growth, form and age.
+- Type and potential sit beside the player wherever he is listed with a rating: Team table, Lines chips, player page.
 
 ### Bars (10 seasons, several seeds, computer clubs only)
 
@@ -144,6 +150,7 @@ younger he is. A few young players get one attribute with a much higher ceiling 
 | ages 31 to 34 | −1.5 to −0.3 |
 | ages 35 and up | −3 to −1 |
 | Rookies whose best season ends 8 or more overall away from the first estimate | 5% to 20% |
+| Players whose shown tier at the lock differs from the tier shown at 20 | 35% to 65% |
 
 ## 6. The off-season
 
@@ -168,7 +175,8 @@ label and dates move on a year.
 - Inbox (`#/inbox`). Off-season (`#/offseason`). History (`#/history`, in the menu once a season is finished).
 - Player: potential block, two-part bars, ▲/▼, Achievements (next, with bars; then the list), a career table by
   season (real seasons from the snapshot, then the save's).
-- Team: a POT column of stars; ▲/▼ beside OVR.
+- Team: a POT column of stars (grey once locked); ▲/▼ beside OVR.
+- Lines: each chip shows the player's type and his potential stars (grey once locked).
 - Home: milestone and award items in News; in the off-season the headline is the off-season page.
 - No explaining sentences; labels and numbers.
 
