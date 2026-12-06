@@ -27,6 +27,11 @@ export type TableOptions<R> = {
   empty?: string;
   caption?: string;
   class?: string;
+  /**
+   * Sorting done elsewhere (the worker): a header press calls this with the new sort and the rows are drawn as given.
+   * `sort` then says which column the rows are sorted by.
+   */
+  onSort?: (key: string, desc: boolean) => void;
 };
 
 export function sortableTable<R>(columns: Column<R>[], rows: R[], opts: TableOptions<R> = {}): HTMLElement {
@@ -46,7 +51,7 @@ export function sortableTable<R>(columns: Column<R>[], rows: R[], opts: TableOpt
   table.appendChild(body);
 
   const ths = columns.map((c, i) => {
-    const th = h('th', { scope: 'col', title: c.title, class: [left[i] ? '' : 'num', c.class ?? ''].join(' ').trim() || null });
+    const th = h('th', { scope: 'col', 'data-key': c.key, title: c.title, class: [left[i] ? '' : 'num', c.class ?? ''].join(' ').trim() || null });
     if (c.sortable === false) th.textContent = c.label;
     else {
       th.appendChild(h('button', {
@@ -54,6 +59,7 @@ export function sortableTable<R>(columns: Column<R>[], rows: R[], opts: TableOpt
         onclick: () => {
           const first = !(c.ascFirst ?? left[i]);
           sort = sort !== null && sort.key === c.key ? { key: c.key, desc: !sort.desc } : { key: c.key, desc: first };
+          if (opts.onSort !== undefined) { opts.onSort(sort.key, sort.desc); return; }
           draw();
         },
       }, c.label));
@@ -65,7 +71,7 @@ export function sortableTable<R>(columns: Column<R>[], rows: R[], opts: TableOpt
   const draw = () => {
     const order = rows.map((r, i) => [r, i] as const);
     const col = sort === null ? undefined : columns.find((c) => c.key === sort!.key);
-    if (col !== undefined && sort !== null) {
+    if (col !== undefined && sort !== null && opts.onSort === undefined) {
       const dir = sort.desc ? -1 : 1;
       order.sort(([a, ia], [b, ib]) => {
         const x = col.value(a), y = col.value(b);

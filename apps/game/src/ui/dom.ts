@@ -63,3 +63,23 @@ export function link(href: string, ...children: Child[]): HTMLAnchorElement {
 export function section(title: string, ...children: (Child | Child[])[]): HTMLElement {
   return h('section', { class: 'panel' }, h('h2', null, title), ...children);
 }
+
+export const playerHref = (id: string) => `#/player/${encodeURIComponent(id)}`;
+export const clubHref = (id: string) => `#/club/${encodeURIComponent(id)}`;
+
+/** A player's name linking to his page; `pos` adds his position (two men can share a name). */
+export function playerLink(id: string, name: string, pos?: string): HTMLElement {
+  const a = h('a', { href: playerHref(id), class: 'plink' }, name);
+  return pos === undefined ? a : h('span', { class: 'pname' }, a, h('span', { class: 'pos' }, pos));
+}
+
+/** The club's chip (and name) linking to its club page. */
+export function clubLink(id: string, withName = false): HTMLElement {
+  return h('a', { href: clubHref(id), class: 'club clink', title: clubName(id) }, chip(id), withName ? h('span', { class: 'club-name' }, clubName(id)) : null);
+}
+
+/** The Roster / Lines / Tactics tabs for the user club's pages. */
+export function teamTabs(current: 'roster' | 'lines' | 'tactics'): HTMLElement {
+  const tab = (r: string, label: string) => h('a', { href: `#/${r}`, 'aria-current': r === current ? 'page' : null }, label);
+  return h('nav', { class: 'tabs', 'aria-label': 'Club pages' }, tab('roster', 'Roster'), tab('lines', 'Lines'), tab('tactics', 'Tactics'));
+}

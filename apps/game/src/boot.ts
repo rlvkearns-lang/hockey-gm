@@ -12,7 +12,13 @@ import { clear, h, setClubTags } from './ui/dom';
 import { homePage } from './ui/home';
 import { topBar } from './ui/nav';
 import { newGamePage } from './ui/new-game';
-import { placeholderPage, savesPage } from './ui/saves';
+import { linesPage } from './ui/lines';
+import { playerPage } from './ui/player';
+import { playoffsPage } from './ui/playoffs';
+import { clubPage, rosterPage } from './ui/roster';
+import { savesPage } from './ui/saves';
+import { statsPage } from './ui/stats';
+import { tacticsPage } from './ui/tactics';
 import { schedulePage } from './ui/schedule';
 import { standingsPage } from './ui/standings';
 
@@ -22,10 +28,20 @@ const ROUTES: Record<string, Page> = {
   standings: standingsPage,
   schedule: schedulePage,
   game: boxScorePage,
-  roster: placeholderPage('Roster', 'Roster and lines come next: the roster with ratings and season lines, and lines, pairs, units and the goalie set by picking players into slots.'),
-  stats: placeholderPage('Stats', 'League stats come next: skaters and goalies, sortable, by club and position.'),
-  playoffs: placeholderPage('Playoffs', 'The playoff bracket comes next.'),
+  roster: (app, root, args) => rosterPage(app, root, args),
+  club: clubPage,
+  lines: linesPage,
+  tactics: tacticsPage,
+  player: playerPage,
+  stats: statsPage,
+  playoffs: playoffsPage,
   saves: savesPage,
+};
+/** The nav item a route sits under. */
+const NAV_OF: Record<string, string> = { lines: 'roster', tactics: 'roster', game: 'schedule' };
+const TITLES: Record<string, string> = {
+  home: 'Home', standings: 'Standings', schedule: 'Schedule', game: 'Box score', roster: 'Roster', club: 'Club', lines: 'Lines', tactics: 'Tactics',
+  player: 'Player', stats: 'Stats', playoffs: 'Playoffs', saves: 'Saves', new: 'New game',
 };
 const NEEDS_NO_GAME = new Set(['new', 'saves']);
 
@@ -63,7 +79,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     summary: null,
     storage: false,
     busy: false,
-    setSummary(s: Summary | null) { app.summary = s; bar.update(s, parse().route); },
+    setSummary(s: Summary | null) { app.summary = s; const r = parse().route; bar.update(s, NAV_OF[r] ?? r); },
     refresh: () => { void route(); },
     go(hash: string) {
       if (!stuck) { try { location.hash = hash; } catch { /* the host refused */ } }
@@ -111,7 +127,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     if (app.summary === null && !NEEDS_NO_GAME.has(r)) redirect('new');
     else if (app.summary !== null && (r === '' || ROUTES[r] === undefined)) redirect('home');
     const page = ROUTES[r] ?? newGamePage;
-    bar.update(app.summary, r);
+    bar.update(app.summary, NAV_OF[r] ?? r);
     const n = ++drawing;
     const root = h('div', { class: `page page-${r}` });
     try {
@@ -120,12 +136,22 @@ export async function boot(opts: BootOptions): Promise<() => void> {
       root.replaceChildren(h('h1', null, 'Something went wrong'), h('p', null, (e as Error).message), h('p', null, h('a', { href: '#/home' }, 'Back to home')));
     }
     if (n !== drawing) return;
-    const keepScroll = r === 'home' || r === 'standings';
+    const where = [r, ...args].join('/');
+    // A redraw of the same page (after a sim or a change on it) keeps the scroll and the focus; a new page starts at
+    // the top with the focus on its heading, so a screen reader announces it.
+    const moved = where !== drawn;
+    const keepScroll = !moved || r === 'home' || r === 'standings';
     clear(main);
     main.append(root);
-    document.title = r === 'game' ? 'Box score · Hockey GM' : 'Hockey GM';
+    document.title = `${TITLES[r] ?? 'Hockey GM'} · Hockey GM`;
     if (!keepScroll) { try { window.scrollTo(0, 0); } catch { /* not every host scrolls */ } }
+    if (moved && drawn !== null) {
+      const h1 = root.querySelector('h1');
+      if (h1 !== null) { h1.setAttribute('tabindex', '-1'); try { h1.focus({ preventScroll: true }); } catch { /* ignore */ } }
+    }
+    drawn = where;
   }
+  let drawn: string | null = null;
 
   const onHash = () => { shown = null; void route(); };
   // In-page links go through app.go, so they work where the host will not change the address.

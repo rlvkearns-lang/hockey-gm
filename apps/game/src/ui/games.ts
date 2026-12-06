@@ -1,7 +1,7 @@
 /** Shared bits for game lines: a matchup with chips, the score, the user club's result letter. */
 import { dateShort } from '../format';
 import type { GameLine } from '../protocol';
-import { chip, clubName, h, type Child } from './dom';
+import { chip, clubHref, clubName, h, type Child } from './dom';
 
 export const suffix = (g: Pick<GameLine, 'decidedIn'>) => (g.decidedIn === 'overtime' ? ' OT' : g.decidedIn === 'shootout' ? ' SO' : '');
 
@@ -20,7 +20,8 @@ export const boxHref = (id: string) => `#/game/${encodeURIComponent(id)}`;
 export function opponent(g: GameLine, club: string, short = false): HTMLElement {
   const home = g.home === club;
   const opp = home ? g.away : g.home;
-  return h('span', { class: 'opp' }, h('span', { class: 'vs' }, home ? 'vs' : '@'), chip(opp), short ? null : h('span', { class: 'club-name' }, clubName(opp)));
+  return h('span', { class: 'opp' }, h('span', { class: 'vs' }, home ? 'vs' : '@'),
+    h('a', { href: clubHref(opp), class: 'club clink', title: clubName(opp) }, chip(opp), short ? null : h('span', { class: 'club-name' }, clubName(opp))));
 }
 
 /** The user's result as "W 4-2 OT" (his score first) with a class for colour. */
@@ -36,7 +37,7 @@ export function resultCell(g: GameLine, club: string): Child {
 export function scoreboard(g: GameLine, highlight?: string): HTMLElement {
   const played = g.score !== undefined;
   const side = (id: string, score: number | undefined, won: boolean) =>
-    h('div', { class: `sb-team${won ? ' won' : ''}${id === highlight ? ' mine' : ''}` }, chip(id), h('span', { class: 'club-name' }, clubName(id)), h('span', { class: 'sb-score num' }, score ?? ''));
+    h('div', { class: `sb-team${won ? ' won' : ''}${id === highlight ? ' mine' : ''}` }, h('a', { href: clubHref(id), class: 'club clink sb-club' }, chip(id), h('span', { class: 'club-name' }, clubName(id))), h('span', { class: 'sb-score num' }, score ?? ''));
   const awayWon = played && g.score!.away > g.score!.home, homeWon = played && g.score!.home > g.score!.away;
   const status = played ? `Final${suffix(g)} · ${dateShort(g.date)}` : dateShort(g.date);
   return h('div', { class: 'scoreboard' },

@@ -5,9 +5,17 @@
 import { dateShort, signed } from '../format';
 import type { HomeView, Leader } from '../protocol';
 import type { App } from './app';
-import { chip, clubName, h, section } from './dom';
+import { chip, clubHref, clubLink, clubName, h, playerLink, section } from './dom';
 import { boxHref, opponent, resultCell, scoreboard } from './games';
 import { sortableTable } from './table';
+
+/** A news line: the player's name links to him, the rest of the sentence to the box score. */
+function newsText(n: HomeView['news'][number]): (HTMLElement | string)[] {
+  const rest = (t: string) => (t === '' ? '' : n.game ? h('a', { href: boxHref(n.game) }, t) : t);
+  const at = n.playerName !== undefined && n.player !== undefined ? n.text.indexOf(n.playerName) : -1;
+  if (at < 0) return [rest(n.text)];
+  return [rest(n.text.slice(0, at)), playerLink(n.player!, n.playerName!), rest(n.text.slice(at + n.playerName!.length))];
+}
 
 export async function homePage(app: App, root: HTMLElement): Promise<void> {
   const v: HomeView = await app.client.get({ kind: 'home' });
@@ -33,12 +41,12 @@ export async function homePage(app: App, root: HTMLElement): Promise<void> {
   const news = section('News', v.news.length === 0 ? h('p', { class: 'muted' }, 'Nothing yet: play a game.')
     : h('ul', { class: 'news' }, ...v.news.map((n) => h('li', { class: `news-${n.kind}` },
       h('span', { class: 'when' }, dateShort(n.date)),
-      n.club ? chip(n.club) : null,
-      n.game ? h('a', { href: boxHref(n.game) }, n.text) : h('span', null, n.text)))));
+      n.club ? clubLink(n.club) : null,
+      h('span', { class: 'news-text' }, ...newsText(n))))));
 
   const division = section(`${v.divisionName} Division`, sortableTable([
     { key: 'rank', label: '#', value: (r) => r.divisionRank, ascFirst: true },
-    { key: 'club', label: 'Club', value: (r) => r.name, render: (r) => h('span', { class: 'club' }, chip(r.club), h('span', { class: 'club-name' }, r.name)), align: 'left' },
+    { key: 'club', label: 'Club', value: (r) => r.name, render: (r) => h('a', { href: clubHref(r.club), class: 'club clink' }, chip(r.club), h('span', { class: 'club-name' }, r.name)), align: 'left' },
     { key: 'gp', label: 'GP', title: 'Games played', value: (r) => r.gp },
     { key: 'w', label: 'W', title: 'Wins', value: (r) => r.w },
     { key: 'l', label: 'L', title: 'Losses', value: (r) => r.l },
@@ -51,12 +59,12 @@ export async function homePage(app: App, root: HTMLElement): Promise<void> {
   const board = (title: string, list: Leader[]) => h('div', { class: 'leader-board' },
     h('h3', null, title),
     list.length === 0 ? h('p', { class: 'muted small' }, '—')
-      : h('ol', null, ...list.map((l) => h('li', { class: l.club === me ? 'mine' : null }, chip(l.club), h('span', { class: 'lname' }, l.name), h('span', { class: 'num lval' }, l.value)))));
+      : h('ol', null, ...list.map((l) => h('li', { class: l.club === me ? 'mine' : null }, clubLink(l.club), h('span', { class: 'lname' }, playerLink(l.id, l.name)), h('span', { class: 'num lval' }, l.value)))));
   const leaders = section('League leaders', h('div', { class: 'leaders' },
     board('Points', v.leaders.points), board('Goals', v.leaders.goals), board('Assists', v.leaders.assists), board('Save %', v.leaders.savePct)));
 
   const top = section(`${clubName(me)} scoring`, sortableTable([
-    { key: 'name', label: 'Player', value: (r) => r.name, align: 'left' },
+    { key: 'name', label: 'Player', value: (r) => r.name, align: 'left', render: (r) => playerLink(r.id, r.name) },
     { key: 'pos', label: 'Pos', value: (r) => r.position, align: 'left' },
     { key: 'gp', label: 'GP', value: (r) => r.gp },
     { key: 'g', label: 'G', value: (r) => r.g },

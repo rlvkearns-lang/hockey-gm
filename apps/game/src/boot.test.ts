@@ -116,6 +116,47 @@ describe('the page', () => {
   });
 });
 
+describe('the owner\'s pages', () => {
+  it('roster, lines, tactics, a player, a club, stats and playoffs all draw; the heading takes the focus on a new page', async () => {
+    await start();
+    await newGame();
+    $<HTMLButtonElement>('.sim button[data-stop="week"]')!.click();
+    await until(() => !$('.topbar')!.classList.contains('busy') && /Played/.test($('.status')!.textContent ?? ''));
+    for (const [hash, sel] of [['#/roster', '.page-roster table'], ['#/lines', '.lines select'], ['#/tactics', '.tactic input'], ['#/stats', '.stats-out table'], ['#/stats/goalies', '.stats-out table'], ['#/playoffs', '.series'], ['#/club/TOR', '.page-club table']] as const) {
+      location.hash = hash;
+      await until(() => $(sel));
+      expect(document.body.textContent).not.toContain('Something went wrong');
+      expect(document.activeElement?.tagName).toBe('H1');
+    }
+    const link = $<HTMLAnchorElement>('.page-club a.plink')!;
+    location.hash = link.getAttribute('href')!;
+    await until(() => $('.ratings'));
+    expect($('.ratings')!.textContent).toContain('Shooting');
+    expect($('.nav a[aria-current="page"]')).toBeNull();
+  });
+
+  it('a scratched man picked into a line is refused with the league\'s words, and the old line kept', async () => {
+    await start();
+    await newGame();
+    location.hash = '#/roster';
+    await until(() => $('button[data-scratch]'));
+    const id = $<HTMLButtonElement>('button[data-scratch]')!.dataset.scratch!;
+    $<HTMLButtonElement>('button[data-scratch]')!.click();
+    await until(() => /scratched/.test($('.status')!.textContent ?? '') && $(`button[data-scratch="${id}"]`)?.textContent === 'Dress');
+    location.hash = '#/lines';
+    await until(() => $('[data-coach="forwards"]'));
+    $<HTMLInputElement>('[data-coach="forwards"]')!.click();
+    await until(() => !$<HTMLSelectElement>('select[data-group="forwards"]')!.disabled);
+    const sel = $<HTMLSelectElement>('select[data-group="forwards"][data-unit="0"][data-slot="1"]')!;
+    const before = sel.value;
+    sel.value = id;
+    sel.dispatchEvent(new Event('change'));
+    await until(() => $('.alert:not([hidden])'));
+    expect($('.alert')!.textContent).toMatch(/is scratched but is in forward line 1 C/);
+    expect($<HTMLSelectElement>('select[data-group="forwards"][data-unit="0"][data-slot="1"]')!.value).toBe(before);
+  });
+});
+
 describe('save text', () => {
   it('compressed or plain, decodeSave gives back the JSON', async () => {
     const json = JSON.stringify({ version: 1, x: 'é'.repeat(1000) });

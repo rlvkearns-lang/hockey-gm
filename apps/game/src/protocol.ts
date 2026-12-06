@@ -196,7 +196,15 @@ export type LinesView = {
   goalie: { own: string | null; starter: string; backup: string | null; backupEvery: number };
   notes: string[];
 };
-export type TacticsView = { club: string; own: SimTeam['tactics'] | null; defaults: SimTeam['tactics'] };
+export type TacticKey = 'forecheck' | 'defence' | 'offence' | 'zoneEntry' | 'pinch';
+/** One tactic: its choices, each with what it does in the stats sim (from the sim's own numbers), and the default. */
+export type TacticChoice = { key: TacticKey; label: string; help: string; default: string; options: { value: string; label: string; effect: string }[] };
+export type TacticsView = {
+  club: string; own: SimTeam['tactics'] | null; defaults: SimTeam['tactics'];
+  choices: TacticChoice[];
+  /** What shift length does (nothing yet in the stats sim). */
+  shiftNote: string;
+};
 
 export type RatingGroup = { group: string; items: { key: string; label: string; value: number }[] };
 export type GameLogRow = {
