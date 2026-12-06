@@ -88,11 +88,13 @@ export const TUNING = {
    * `k`: minutes pulling his real attempts and assists a minute, and attempts pulling his goals per attempt, toward the
    * regulars' mean (a regular) or the replacement prior (anyone else) for the targets. Heavy (Task 6): one season's
    * hot shooting is partly luck, and the sim adds its own, so unshrunk targets crowd the top (20 hundred-point men).
+   * A man with more than `kGames` games over the two seasons has his goals per attempt pulled with k times kGames over
+   * his games (fix round 1: a proven finisher keeps more of his level).
    */
-  calibrate: { rounds: [100, 100, 150, 200, 250, 300], step: [1, 0.8, 0.6, 0.45, 0.35, 0.25], seed: 7_000_001, perPoint: 0.012, goalsOffset: -0.04, accuracy: { reach: 8, elite: 0.95, topTenth: 0.9, ordinary: 89, cap: 99 }, habits: { band: [0.1, 0.9] as [number, number], tail: 0.03 }, k: { attempts: 60, goalsPerAttempt: 600, assists: 600 } },
+  calibrate: { rounds: [100, 100, 150, 200, 250, 300], step: [1, 0.8, 0.6, 0.45, 0.35, 0.25], seed: 7_000_001, perPoint: 0.012, goalsOffset: -0.04, accuracy: { reach: 8, elite: 0.95, topTenth: 0.9, ordinary: 89, cap: 99 }, habits: { band: [0.1, 0.9] as [number, number], tail: 0.03 }, k: { attempts: 60, goalsPerAttempt: 600, assists: 900 }, kGames: 60 },
   /**
    * The overall (overall.ts): a weighted mean of his ratings (position weights plus his styles' attribute bias at
    * `styleWeight` a bias point), stretched about `centre` by `stretch` (skaters) or `goalieStretch` (goalies), clamped 1..99.
    */
-  overall: { centre: 68, stretch: { above: 1.4, below: 0.9 }, defenceStretch: { above: 1.25, below: 0.9 }, goalieStretch: { above: 3.2, below: 1.5 }, styleWeight: 0.1, secondaryShare: 0.5, roleShare: 0.8 },
+  overall: { centre: 68, stretch: { above: 1.4, below: 0.9 }, defenceStretch: { above: 1.25, below: 0.9 }, goalieStretch: { above: 3.2, below: 1.5 }, styleWeight: 0.1, secondaryShare: 0.5, roleShare: 0.8, forwardRoleShare: 0.5 },
 } as const;

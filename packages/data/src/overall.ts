@@ -43,6 +43,21 @@ const D_ROLES: Partial<Record<Style, SW>> = {
   },
 };
 
+/**
+ * A forward's scoring role profiles (Task 6 fix round 1): one whose styles include Sniper or Playmaker is also rated
+ * `forwardRoleShare` of the way from his general reading to the profile, and keeps the better (a finisher or a set-up
+ * man is rated on what he produces, not dragged down by the checking and skating the general weights also read).
+ */
+const F_ROLES: Partial<Record<Style, SW>> = {
+  Sniper: {
+    wristAccuracy: 2.5, wristPower: 1.5, slapAccuracy: 0.5, slapPower: 0.3, handEye: 1, poise: 1, iq: 1, puckHandling: 1.5,
+    passing: 0.5, vision: 0.5, speed: 0.3, acceleration: 0.3,
+  },
+  Playmaker: {
+    passing: 2.5, vision: 2.5, puckHandling: 2, iq: 1.5, poise: 0.7, wristAccuracy: 0.7, agility: 0.4, speed: 0.3, handEye: 0.3,
+  },
+};
+
 const GOALIE: Record<keyof GoalieAttrs, number> = { reflexes: 1, positioning: 1, reboundControl: 0.5, glove: 0.5, blocker: 0.5, lateral: 0.6, puckHandling: 0.2, poise: 0.4 };
 
 const O = TUNING.overall;
@@ -86,8 +101,8 @@ export function overall(def: PlayerDef): number {
   let best = general;
   if (style?.secondary) best = Math.max(best, weightedMean(def, overallWeights(def, style.secondary, style.primary)));
   for (const k of [style?.primary, style?.secondary]) {
-    const role = k ? D_ROLES[k] : undefined;
-    if (role) best = Math.max(best, general + O.roleShare * (weightedMean(def, role) - general));
+    const role = k ? (isD ? D_ROLES[k] : F_ROLES[k]) : undefined;
+    if (role) best = Math.max(best, general + (isD ? O.roleShare : O.forwardRoleShare) * (weightedMean(def, role) - general));
   }
   return clampOverall(stretch(best, isD ? O.defenceStretch : O.stretch));
 }
