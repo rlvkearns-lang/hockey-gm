@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Night edition inbox</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#ece7da;text-decoration:none}a:hover{color:#fff}
+button{font-family:'IBM Plex Sans',sans-serif;cursor:pointer}
+h2{margin:0 0 10px;font:600 11px/1 'IBM Plex Sans',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#a39f92}
+.m{font:500 12px/1 'IBM Plex Mono',monospace;color:#a39f92}
+.al{font:500 12px/1 'IBM Plex Mono',monospace;padding:10px 12px;background:transparent;border:1px solid #55585c;border-radius:2px}
+.al b{display:inline-block;margin-left:6px;min-width:18px;padding:3px 0;background:#f08a7a;color:#15171a;border-radius:9px;font-weight:600;text-align:center}
+.fl{display:grid;grid-template-columns:1fr auto;align-items:center;width:100%;padding:11px 12px;background:transparent;border:0;border-bottom:1px solid #2c2f33;border-left:3px solid transparent;color:#ece7da;font:500 14px/1 'IBM Plex Sans',sans-serif;text-align:left}
+.fl:hover{background:#1b1e22}
+.fl span{font:500 12px/1 'IBM Plex Mono',monospace;color:#a39f92}
+.sw{display:grid;grid-template-columns:1fr 38px;align-items:center;gap:10px;width:100%;padding:10px 0;background:transparent;border:0;border-bottom:1px solid #2c2f33;color:#ece7da;font:400 13.5px/1.25 'IBM Plex Sans',sans-serif;text-align:left}
+.sw i{display:block;width:34px;height:18px;border-radius:9px;border:1px solid #55585c;position:relative;box-sizing:border-box}
+.sw i:after{content:"";position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:6px;background:#6f7276}
+.sw i.on{border-color:#e8b84a;background:#3a3215}
+.sw i.on:after{left:18px;background:#e8b84a}
+.gh{display:flex;justify-content:space-between;align-items:baseline;margin:22px 0 0;padding-bottom:8px;border-bottom:1px solid #ece7da;font:600 11px/1 'IBM Plex Sans',sans-serif;letter-spacing:.14em;text-transform:uppercase}
+.gh:first-child{margin-top:0}
+.gh span{font:500 11px/1 'IBM Plex Mono',monospace;letter-spacing:0;color:#a39f92;text-transform:none}
+.it{display:grid;grid-template-columns:10px 96px 1fr auto;gap:14px;align-items:center;width:100%;padding:13px 12px 13px 0;background:transparent;border:0;border-bottom:1px solid #2c2f33;color:#ece7da;text-align:left}
+.it:hover{background:#1b1e22}
+.it u{display:block;width:7px;height:7px;border-radius:4px;margin-left:3px;text-decoration:none}
+.it em{font:600 10px/1 'IBM Plex Sans',sans-serif;letter-spacing:.14em;font-style:normal}
+.it b{display:block;font:500 15px/1.3 'IBM Plex Sans',sans-serif}
+.it small{display:block;margin-top:5px;font:400 12.5px/1.2 'IBM Plex Sans',sans-serif;color:#a39f92}
+.it i{font:500 11px/1 'IBM Plex Mono',monospace;font-style:normal;color:#a39f92;white-space:nowrap}
+.kv{display:grid;grid-template-columns:1fr auto;gap:12px;padding:10px 0;border-bottom:1px solid #2c2f33;font:14px/1.2 'IBM Plex Sans',sans-serif}
+.kv span{color:#a39f92}
+.kv b{font:500 13px/1.2 'IBM Plex Mono',monospace;text-align:right}
+.bt{font:500 13px/1 'IBM Plex Sans',sans-serif;padding:10px 14px;background:transparent;border:1px solid #55585c;color:#ece7da;border-radius:2px}
+.bt:hover{border-color:#ece7da}
+.go{display:block;margin-top:18px;padding:14px 16px;border:1px solid #55585c;font:600 12px/1 'IBM Plex Mono',monospace;letter-spacing:.06em}
+.go:hover{background:#1b1e22}
+.hd{margin-top:14px;padding:12px 14px;background:#1f2226;border-left:3px solid #7ec4f0;font:13.5px/1.35 'IBM Plex Sans',sans-serif}
+.hd b{font-weight:600}
+.hd span{display:block;margin-top:5px;font:500 11px/1 'IBM Plex Mono',monospace;color:#a39f92}
+.pr{height:4px;background:#2c2f33;margin-top:8px}
+.pr i{display:block;height:100%;background:#8fd6a0}
+</style>
+</helmet>
+<div style="width: 1440px; min-height: 1180px; box-sizing: border-box; background: #15171a; color: #ece7da; font-family: 'IBM Plex Sans', sans-serif; padding: 26px 48px 48px; display: flex; flex-direction: column; gap: 26px">
+<header style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #ece7da; padding-bottom: 14px">
+<div style="display: flex; align-items: baseline; gap: 16px"><span style="font: 700 26px/1 'Newsreader', serif">Canucks</span><span style="font: 500 13px/1 'IBM Plex Mono', monospace; color: #a39f92">8-9-2 · 6TH PACIFIC · NOV 17</span></div>
+<nav style="display: flex; gap: 26px; font: 500 14px/1 'IBM Plex Sans', sans-serif">
+<a href="Night.dc.html" style="color:#a39f92">Home</a><a href="NightCalendar.dc.html" style="color:#a39f92">Calendar</a><a href="NightTeam.dc.html" style="color:#a39f92">Team</a><a href="NightLines.dc.html" style="color:#a39f92">Lines</a><a href="NightTrade.dc.html" style="color:#a39f92">Trades</a><a href="NightTalk.dc.html" style="color:#a39f92">Talks</a><a href="#" style="color:#a39f92">Standings</a><a href="#" style="color:#a39f92">Stats</a><a href="NightDraft.dc.html" style="color:#a39f92">Draft</a><a href="NightSocial.dc.html" style="color:#a39f92">Socials</a>
+</nav>
+<div style="display: flex; gap: 8px; align-items: center">
+<button class="al" style="{{alertStyle}}" aria-label="Notifications">ALERTS <b>{{needCount}}</b></button>
+<button style="font: 500 13px/1 'IBM Plex Sans', sans-serif; padding: 10px 14px; background: transparent; border: 1px solid #55585c; color: #ece7da; border-radius: 2px">Sim week</button>
+<button style="font: 600 13px/1 'IBM Plex Sans', sans-serif; padding: 10px 18px; background: {{accent}}; border: 1px solid {{accent}}; color: #15171a; border-radius: 2px">Play</button>
+</div>
+</header>
+<div style="display: flex; align-items: flex-end; justify-content: space-between">
+<div style="font: 700 54px/1 'Newsreader', serif; letter-spacing: -.02em">Inbox</div>
+<div class="m" style="{{holdStyle}}">{{holdText}}</div>
+</div>
+<div style="display: grid; grid-template-columns: 250px minmax(0, 1fr) 400px; gap: 44px; align-items: start">
+
+<aside>
+<h2>Show</h2>
+<sc-for list="{{tabs}}" as="t" hint-placeholder-count="6"><button class="fl" style="{{t.box}}" onClick="{{t.pick}}">{{t.name}}<span>{{t.n}}</span></button></sc-for>
+<h2 style="margin-top: 34px">Hand off to Priya Nair</h2>
+<sc-for list="{{rules}}" as="r" hint-placeholder-count="5"><button class="sw" onClick="{{r.flip}}" aria-pressed="{{r.on}}">{{r.name}}<i class="{{r.cls}}"></i></button></sc-for>
+<h2 style="margin-top: 34px">Pop up for</h2>
+<sc-for list="{{pops}}" as="r" hint-placeholder-count="4"><button class="sw" onClick="{{r.flip}}" aria-pressed="{{r.on}}">{{r.name}}<i class="{{r.cls}}"></i></button></sc-for>
+</aside>
+
+<main style="min-width: 0">
+<sc-for list="{{groups}}" as="g" hint-placeholder-count="3">
+<div class="gh" style="{{g.hs}}">{{g.name}}<span>{{g.note}}</span></div>
+<sc-for list="{{g.items}}" as="it" hint-placeholder-count="4">
+<button class="it" style="{{it.box}}" onClick="{{it.pick}}"><u style="{{it.dot}}"></u><em style="{{it.kc}}">{{it.kind}}</em><span><b>{{it.text}}</b><small>{{it.sub}}</small></span><i>{{it.when}}</i></button>
+</sc-for>
+</sc-for>
+</main>
+
+<aside style="position: sticky; top: 20px">
+<div style="font: 600 10px/1 'IBM Plex Sans', sans-serif; letter-spacing: .14em; {{cur.kc}}">{{cur.kind}} · {{cur.level}}</div>
+<div style="margin-top: 12px; font: 600 30px/1.12 'Newsreader', serif">{{cur.text}}</div>
+<div style="margin-top: 18px">
+<sc-for list="{{cur.facts}}" as="f" hint-placeholder-count="4"><div class="kv"><span>{{f.k}}</span><b style="{{f.s}}">{{f.v}}</b></div></sc-for>
+</div>
+<sc-if value="{{cur.hasBar}}" hint-placeholder-val="{{ false }}">
+<div class="pr"><i style="{{cur.bar}}"></i></div>
+</sc-if>
+<sc-if value="{{cur.hasHand}}" hint-placeholder-val="{{ false }}">
+<div class="hd"><b>{{cur.hand}}</b><span>{{cur.handWhen}}</span></div>
+</sc-if>
+<div style="margin-top: 18px; display: flex; flex-wrap: wrap; gap: 8px">
+<sc-for list="{{cur.acts}}" as="a" hint-placeholder-count="3"><button class="bt" style="{{a.s}}" onClick="{{a.do}}">{{a.t}}</button></sc-for>
+</div>
+<a class="go" href="{{cur.href}}" style="{{cur.goStyle}}">{{cur.go}} →</a>
+<h2 style="margin-top: 34px">Handled for you</h2>
+<sc-for list="{{handled}}" as="x" hint-placeholder-count="3"><div class="kv" style="grid-template-columns: 1fr"><span style="color:#ece7da">{{x.t}}</span><b style="text-align:left;color:#a39f92">{{x.w}}</b></div></sc-for>
+</aside>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#e8b84a","options":["#e8b84a","#7ec4f0","#8fd6a0","#f08a7a"]},"$preview":{"width":1440,"height":1180}}'>
+class Component extends DCLogic {
+constructor(props) {
+super(props);
+this.state = { sel: 'offer', tab: 'all', done: {}, taken: {}, rules: { depth: true, ahl: true, waiv: true, small: false, trips: true }, pops: { need: true, yours: false, mile: true, league: false } };
+}
+renderVals() {
+const accent = this.props.accent ?? '#e8b84a', st = this.state;
+const RED = '#f08a7a', BLUE = '#7ec4f0', GREEN = '#8fd6a0', GREY = '#a39f92';
+// id, level (need | yours | info), kind, text, sub, when, facts, actions, go label, href, hand-off line, hand-off time, progress %
+const all = [
+['offer', 'need', 'TRADE', 'Calgary raised its offer for Garland: a 2027 1st', 'Expires Thursday', '2 DAYS LEFT',
+[['Calgary gives', '2027 1st'], ['Vancouver gives', 'C. Garland, RW'], ['Was', '2027 2nd'], ['Their side', 'Likes it']], ['Accept', 'Counter', 'Decline'], 'OPEN THE OFFER', 'NightTrade.dc.html'],
+['talk', 'need', 'PLAYER', 'Ahlberg has asked to talk about his ice time', 'Mood falling', 'TODAY',
+[['Ice time, last 5', '9:42'], ['Promised in October', '12:00'], ['Mood', 'Unhappy ▼', RED], ['Agent', 'Marcus Bell']], ['Book the talk', 'Send Dale Renner'], 'OPEN THE TALK', 'NightTalk.dc.html'],
+['callup', 'need', 'ROSTER', 'Boeser is day to day: 12 healthy forwards for Thursday', 'Call-up or play short', 'BY THU',
+[['Boeser', 'Lower body, re-checked Fri'], ['Healthy forwards', '12'], ['Best in Abbotsford', 'A. Bains, LW 74'], ['Cap room', '$1.9M']], ['Call up Bains', 'Play short'], 'OPEN THE TEAM', 'NightTeam.dc.html'],
+['waiv', 'yours', 'WAIVERS', 'Kartye is on waivers', 'Clears Wednesday 12:00', 'TOMORROW',
+[['Player', 'T. Kartye, LW 72'], ['Clubs with a claim ahead', '3'], ['If he clears', 'To Abbotsford']], ['Take it yourself', 'Pull him back'], 'OPEN THE TEAM', 'NightTeam.dc.html', 'Priya Nair lets him clear', 'ACTS WED 12:00'],
+['ext', 'yours', 'CONTRACT', 'Marcus Bell wants to open talks on a Hronek extension', 'Deal ends 2028', '3 DAYS',
+[['Asking', '6 years, $7.4M'], ['Now', '$7.25M to 2028'], ['Cap room next year', '$11.2M']], ['Take it yourself', 'Not this season'], 'OPEN THE TALK', 'NightTalk.dc.html', 'Priya Nair books it for next week', 'ACTS THU'],
+['farm', 'yours', 'AHL', 'Abbotsford line-up: Willander to the first pair', '9 points in 8 games', 'TONIGHT',
+[['Player', 'T. Willander, RD 76'], ['Abbotsford', '9-4-1, 2nd Pacific'], ['Next game', 'Tonight, at Calgary']], ['Take it yourself'], 'OPEN ABBOTSFORD', 'NightTeam.dc.html', 'The farm coach sets it', 'ACTS TONIGHT 5:00'],
+['trip', 'yours', 'SCOUTING', 'Next scouting trip is unassigned', 'WHL report due Monday', 'THIS WEEK',
+[['Free scout', 'Lars Ekdahl'], ['Saved players in Sweden', '2'], ['Budget left', '$410K']], ['Take it yourself'], 'OPEN THE DRAFT BOARD', 'NightDraft.dc.html', 'Lars Ekdahl picks Sweden, under-20', 'ACTS WED'],
+['m550', 'info', 'MILESTONE', 'Pettersson is 4 points from 550 in the NHL', '546 points in 571 games', 'SOON',
+[['Points', '546'], ['Next', '550th point'], ['Also close', '225th goal, 7 away']], ['Mark as read'], 'OPEN HIS PAGE', 'NightPlayer.dc.html', null, null, 60],
+['m150', 'info', 'MILESTONE', 'Demko won his 150th game last night', '31 saves against Calgary', 'NOV 16',
+[['Wins', '150'], ['Games', '281'], ['Club record', '4th all time']], ['Mark as read'], 'OPEN HIS PAGE', 'NightPlayer.dc.html'],
+['star', 'info', 'AWARD', 'Hughes is the second star of the week', '1 goal, 6 assists in 3 games', 'NOV 16',
+[['Week', '1 G, 6 A, +4'], ['Stars this season', '2']], ['Mark as read'], 'OPEN HIS PAGE', 'NightPlayer.dc.html'],
+['lg', 'info', 'LEAGUE', 'Dallas gets a goalie from Nashville for a 2027 2nd', 'Breaking', 'TODAY',
+[['Dallas gets', 'Goalie, 2 years left'], ['Nashville gets', '2027 2nd'], ['Nashville', 'Selling']], ['Mark as read'], 'OPEN TRADES', 'NightTrade.dc.html'],
+['inj', 'info', 'INJURY', 'Boeser will be re-checked on Friday', 'Lower body', 'FRI',
+[['Out', 'Day to day'], ['Missed', '0 games']], ['Mark as read'], 'OPEN HIS PAGE', 'NightPlayer.dc.html']
+];
+const kc = { need: accent, yours: BLUE, info: GREY };
+const kindC = { MILESTONE: GREEN, AWARD: GREEN, INJURY: RED };
+const lvName = { need: 'NEEDS YOU', yours: 'YOURS IF YOU WANT IT', info: 'NEWS' };
+const levelOf = (x) => (st.taken[x[0]] ? 'need' : x[1]);
+const live = all.filter((x) => !st.done[x[0]]);
+const isMile = (x) => x[2] === 'MILESTONE' || x[2] === 'AWARD';
+const inTab = (x) => st.tab === 'all' || (st.tab === 'mile' ? isMile(x) : levelOf(x) === st.tab);
+const shown = live.filter(inTab);
+const cur0 = shown.find((x) => x[0] === st.sel) || shown[0] || live[0] || all[0];
+const col = (x) => kindC[x[2]] || kc[levelOf(x)];
+const row = (x) => ({ kind: x[2], text: x[3], sub: x[4], when: x[5], kc: 'color:' + col(x), dot: 'background:' + (levelOf(x) === 'info' ? 'transparent' : col(x)), box: x[0] === cur0[0] ? 'background:#1f2226;box-shadow:inset 3px 0 0 ' + accent : '', pick: () => this.setState({ sel: x[0] }) });
+const groupDefs = [['need', 'Needs you', 'stops the sim'], ['yours', 'Yours if you want it', 'handled for you at the time shown'], ['info', 'News', '']];
+const groups = groupDefs.map((g) => ({ name: g[1], note: g[2], hs: g[0] === 'need' ? 'color:' + accent + ';border-bottom-color:' + accent : '', items: shown.filter((x) => levelOf(x) === g[0]).map(row) })).filter((g) => g.items.length);
+const count = (k) => live.filter((x) => (k === 'all' ? true : k === 'mile' ? isMile(x) : levelOf(x) === k)).length;
+const tabs = [['all', 'Everything'], ['need', 'Needs you'], ['yours', 'Yours if you want it'], ['info', 'News'], ['mile', 'Milestones and awards']].map((t) => ({ name: t[1], n: count(t[0]), box: st.tab === t[0] ? 'border-left-color:' + accent + ';background:#1f2226' : '', pick: () => this.setState({ tab: t[0] }) }));
+const flip = (key, k) => () => this.setState({ [key]: Object.assign({}, st[key], { [k]: !st[key][k] }) });
+const sw = (key, list) => list.map((r) => ({ name: r[1], on: String(!!st[key][r[0]]), cls: st[key][r[0]] ? 'on' : '', flip: flip(key, r[0]) }));
+const rules = sw('rules', [['depth', 'Complaints from depth players'], ['ahl', 'AHL line-ups and moves'], ['waiv', 'Waivers'], ['small', 'Contracts under $1.5M'], ['trips', 'Scouting trips']]);
+const pops = sw('pops', [['need', 'Needs you'], ['yours', 'Yours if you want it'], ['mile', 'Milestones and awards'], ['league', 'League news']]);
+const lv = levelOf(cur0), id = cur0[0];
+const finish = () => this.setState({ done: Object.assign({}, st.done, { [id]: true }) });
+const acts = cur0[7].map((t, i) => ({ t, s: i === 0 && lv === 'need' ? 'background:' + accent + ';border-color:' + accent + ';color:#15171a;font-weight:600' : '', do: t === 'Take it yourself' ? () => this.setState({ taken: Object.assign({}, st.taken, { [id]: true }) }) : finish }));
+const cur = { kind: cur0[2], level: lvName[lv], text: cur0[3], kc: 'color:' + col(cur0), facts: cur0[6].map((f) => ({ k: f[0], v: f[1], s: f[2] ? 'color:' + f[2] : '' })), acts: st.taken[id] ? acts.filter((a) => a.t !== 'Take it yourself') : acts, go: cur0[8], href: cur0[9], goStyle: lv === 'need' ? 'border-color:' + accent + ';color:' + accent : '', hasHand: !!cur0[10] && !st.taken[id], hand: cur0[10], handWhen: cur0[11], hasBar: cur0[12] != null, bar: 'width:' + (cur0[12] || 0) + '%' };
+const needCount = count('need');
+const handled = [['Bains sent to Abbotsford', 'PRIYA NAIR · NOV 15 · AHL MOVES'], ['Told Mueller his role has not changed', 'DALE RENNER · NOV 14 · DEPTH PLAYERS'], ['Jari Koskinen sent to the OHL for a week', 'LARS EKDAHL · NOV 12 · SCOUTING TRIPS']].map((x) => ({ t: x[0], w: x[1] }));
+return { accent, tabs, rules, pops, groups, cur, handled, needCount, alertStyle: 'color:' + accent + ';border-color:' + accent, holdText: needCount ? needCount + ' TO DECIDE BEFORE THE NEXT GAME' : 'NOTHING IS WAITING ON YOU', holdStyle: 'color:' + (needCount ? accent : GREEN) };
+}
+}
+</script>
+</body>
+</html>

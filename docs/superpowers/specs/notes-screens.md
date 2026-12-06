@@ -85,15 +85,17 @@ Decisions the owner made while looking at screen designs on the design canvas. T
 
 - Everyone gets a bump: the worst NHL players sit around 65 and up, the best stay at 99, the average player about 79.
 
-## Notifications (owner, 2026-12-06; not drawn yet)
+## Notifications (owner, 2026-12-06; drawn: pop-ups on the night home, Inbox board)
 
 - Important things pop up. Clicking one takes you to the screen it came from, or to where you need to act.
+- **[my call]** The ALERTS button opens the Inbox. Three groups, as in notes-league.md: Needs you (stops the sim), Yours if you want it (handled for you at the time shown; "Take it yourself" moves it up), News. A filter for milestones and awards. Each item opens on the right with its facts, its actions and a link to its screen.
+- **[my call]** Two sets of switches on the Inbox: what is handed off to the assistant GM (complaints from depth players, AHL line-ups and moves, waivers, contracts under a set value, scouting trips) and what pops up (needs you, yours, milestones and awards, league news). A short "Handled for you" list shows what was done and under which rule.
 
-## Achievements (owner, 2026-12-06; not drawn yet)
+## Achievements (owner, 2026-12-06; drawn: player page, Inbox filter)
 
 - Player achievements are tracked: milestones (a 500th point and the like) and awards (the Calder and so on).
 
-## NHL and AHL (owner, 2026-12-06; not drawn yet)
+## NHL and AHL (owner, 2026-12-06; drawn: switch on the Team board)
 
 - A switch between the NHL club and its AHL team.
 
