@@ -3,8 +3,10 @@
  *
  * A stat is a numerator and a denominator over a player's season (goals over minutes, goals over shots, faceoffs won over
  * faceoffs). Over two seasons each sums this season's times TUNING.thisSeasonWeight and last season's. The rate is then
- * pulled towards the group's pooled mean (sum of numerators over sum of denominators, so per-60 rates are weighted by
- * ice time) by n / (n + k), n the two seasons' plain denominator: (n * rate + k * mean) / (n + k).
+ * pulled towards a replacement-level prior by n / (n + k), n the two seasons' plain denominator:
+ * (n * rate + k * prior) / (n + k). The prior (`prior`) is what the group's low-ice-time men do (their pooled rate:
+ * depth men and call-ups), but never better than the regulars' median: a man the stats say little about is taken for a
+ * depth man, not for an average regular.
  *
  * A rating made of several stats combines their normal scores (the inverse normal of each one's percentile among the
  * group's regulars) with weights, and its own percentile among the regulars sets the rating on TUNING.curve. Anyone who
@@ -37,6 +39,39 @@ export function groupMean(group: Two[], stat: Stat): number {
   let n = 0, d = 0;
   for (const t of group) { n += blend(t, stat.num); d += blend(t, stat.den); }
   return d > 0 ? n / d : 0;
+}
+
+/** The median of `xs` (0 for none). */
+export function median(xs: number[]): number {
+  if (xs.length === 0) return 0;
+  const s = [...xs].sort((a, b) => a - b), m = s.length >> 1;
+  return s.length % 2 ? s[m]! : (s[m - 1]! + s[m]!) / 2;
+}
+
+/**
+ * The replacement-level prior of `stat` over `group`: the pooled rate of the group's low-ice-time men (ice time a game
+ * under the regulars' lower quartile: fourth-liners, third-pair men, call-ups), capped at the regulars' median rate (the
+ * worse of the two: lower, or higher for a stat where low is good); the regulars' median when the low-ice-time men's
+ * plain denominator is under `stat.k` (too little to read). `regular[i]` marks the regulars.
+ */
+export function prior(group: Two[], regular: boolean[], stat: Stat): number {
+  const sign = stat.sign ?? 1;
+  const toiPerGame = group.map((t) => { const gp = blend(t, (s) => s.gp); return gp > 0 ? blend(t, (s) => s.toi) / gp : 0; });
+  const regToi = toiPerGame.filter((_, i) => regular[i]).sort((a, b) => a - b);
+  const low = regToi.length > 0 ? regToi[Math.floor(regToi.length / 4)]! : 0;
+  const rates: number[] = [];
+  let n = 0, d = 0, plain = 0;
+  group.forEach((t, i) => {
+    const den = blend(t, stat.den);
+    if (regular[i] && den > 0) rates.push(blend(t, stat.num) / den);
+    if (!(toiPerGame[i]! > 0) || toiPerGame[i]! >= low) return;
+    n += blend(t, stat.num); d += den;
+    plain += (t.cur ? stat.den(t.cur) : 0) + (t.prev ? stat.den(t.prev) : 0);
+  });
+  const med = median(rates);
+  if (!(d > 0) || plain < stat.k) return med;
+  const pooled = n / d;
+  return sign > 0 ? Math.min(pooled, med) : Math.max(pooled, med);
 }
 
 /**
@@ -91,15 +126,15 @@ export function curve(p: number): number {
 export const rating = (x: number): number => Math.max(1, Math.min(100, Math.round(x)));
 
 /**
- * Ratings of `group` from weighted stats: each stat's shrunk value, its normal score among the regulars, the weighted
+ * Ratings of `group` from weighted stats: each stat's value pulled to its prior, its normal score among the regulars, the weighted
  * sum, then its percentile among the regulars' sums on the curve. `regular[i]` marks the regulars. Returns unrounded
  * ratings and each player's shrunk values (by stat name) for later use.
  */
 export function rateGroup(group: Two[], regular: boolean[], parts: { stat: Stat; w: number }[]): number[] {
   const scores = new Array<number>(group.length).fill(0);
   for (const { stat, w } of parts) {
-    const mean = groupMean(group.filter((_, i) => regular[i]), stat);
-    const vals = group.map((t) => (stat.sign ?? 1) * shrunk(t, stat, mean));
+    const to = prior(group, regular, stat);
+    const vals = group.map((t) => (stat.sign ?? 1) * shrunk(t, stat, to));
     const p = percentiles(vals, vals.filter((_, i) => regular[i]));
     p.forEach((x, i) => { scores[i] = scores[i]! + w * normalQuantile(x); });
   }
@@ -107,8 +142,12 @@ export function rateGroup(group: Two[], regular: boolean[], parts: { stat: Stat;
   return p.map(curve);
 }
 
-/** The shrunk values of one stat over `group` (pooled mean of the regulars). */
+/**
+ * The values of one stat over `group` pulled to its replacement-level prior, and the regulars' pooled mean (the
+ * reference a habit's ratio is taken against).
+ */
 export function shrunkAll(group: Two[], regular: boolean[], stat: Stat): { values: number[]; mean: number } {
   const mean = groupMean(group.filter((_, i) => regular[i]), stat);
-  return { values: group.map((t) => shrunk(t, stat, mean)), mean };
+  const to = prior(group, regular, stat);
+  return { values: group.map((t) => shrunk(t, stat, to)), mean };
 }
