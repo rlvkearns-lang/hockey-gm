@@ -106,8 +106,8 @@ describe('the coach', () => {
     expect(plan.team.lines.forwards[0]![2]).toBe(own.forwards[0]![2]);
     expect(plan.team.lines.forwards[0]![1]).not.toBe(scratchedMan);
     expect(plan.team.lines.defence[2]![0]).not.toBe('nobody-123');
-    expect(plan.notes.some((n) => n.includes(scratchedMan) && n.includes('scratched'))).toBe(true);
-    expect(plan.notes.some((n) => n.includes('nobody-123') && n.includes('not on the roster'))).toBe(true);
+    expect(plan.notes.some((n) => n.includes(base.players.find((q) => q.id === scratchedMan)!.name) && n.includes('scratched') && !n.includes(scratchedMan))).toBe(true);
+    expect(plan.notes.some((n) => !n.includes('nobody-123') && n.includes('not on the roster'))).toBe(true);
     // A man named twice is kept once.
     const twice = structuredClone(coach.lines);
     twice.forwards[3]![0] = twice.forwards[0]![0];

@@ -115,6 +115,31 @@ describe('the coach fills what the owner leaves to him', () => {
   });
 });
 
+describe('line-up notes use names and plain words', () => {
+  const extra = (club: ClubState) => {
+    const dressed = new Set(coachLines(club).forwards.flat().concat(coachLines(club).defence.flat()));
+    return club.players.find((p) => p.position !== 'G' && !dressed.has(p.id))!;
+  };
+  it('a man in a unit who is not dressed', () => {
+    const club = van(fresh());
+    const sk = coachLines(club).forwards.flat();
+    const out = extra(club);
+    const plan = coachPlan({ ...club, units: { powerPlay: [sk.slice(0, 5), [out.id, ...sk.slice(1, 5)]], penaltyKill: [], overtime: [] } }, ctx);
+    expect(plan.notes).toEqual([`Power play 2: ${out.name} is not dressed; the coach filled his place`]);
+  });
+  it('the news line carries no raw id or code key', () => {
+    const st0 = fresh();
+    const club = van(st0);
+    const sk = coachLines(club).forwards.flat();
+    const out = extra(club);
+    const st = setClub(st0, 'VAN', { units: { powerPlay: [[out.id, ...sk.slice(1, 5)], sk.slice(5, 10)], penaltyKill: [], overtime: [] } });
+    const after = simUntil(st, fakeSim(), 'nextUserGame');
+    const item = after.news.find((n) => n.kind === 'lineup');
+    expect(item?.text).toBe(`Lines: Power play 1: ${out.name} is not dressed; the coach filled his place`);
+    expect(item!.text).not.toMatch(/\d{5,}|powerPlay/);
+  });
+});
+
 describe('seedPlayoffs', () => {
   it('is exported: the first round if the season ended now, any time in the regular season', () => {
     const st = simUntil(fresh(), fakeSim(), 'week');

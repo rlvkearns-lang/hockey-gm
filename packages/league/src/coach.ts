@@ -104,7 +104,7 @@ function ownerLines(own: NonNullable<ClubState['lines']>, skaters: LeaguePlayer[
     if (id === undefined || id === '') return null;
     const p = roster.get(id);
     const why = p === undefined ? 'is not on the roster' : scratched.has(id) ? 'is scratched' : isGoalie(p) ? 'is a goalie' : !pool.has(id) ? 'cannot play' : used.has(id) ? 'is already in the line-up' : null;
-    if (why !== null) { notes.push(`${what}: ${id} ${why}; the coach filled the slot`); return null; }
+    if (why !== null) { notes.push(`${what}: ${p === undefined ? 'a player' : p.name} ${why}; the coach filled the slot`); return null; }
     used.add(id);
     return p!;
   };
@@ -172,7 +172,7 @@ export function coachPlan(club: ClubState, ctx: CoachContext): { team: SimTeam; 
       if (skaterCount() >= 5) break;
       scratched.delete(p.id);
       avail = [...avail, p];
-      notes.push(`${p.id} is scratched but the club has fewer than five skaters; the coach dressed him`);
+      notes.push(`${p.name} is scratched but the club has fewer than five skaters; the coach dressed him`);
     }
   }
 
@@ -185,7 +185,7 @@ export function coachPlan(club: ClubState, ctx: CoachContext): { team: SimTeam; 
   // Lines with both groups left to the coach are the coach's lines.
   if (club.lines !== null && !(leftToCoach(club.lines.forwards) && leftToCoach(club.lines.defence))) {
     lines = ownerLines(club.lines, skatersAll, roster, scratched, notes);
-    if (lines === null) notes.push('the owner lines could not be filled; the coach built them');
+    if (lines === null) notes.push('The lines could not be filled; the coach built them');
   }
   if (lines === null) {
     const fwd = F.slice(0, D.forwards), def = Dd.slice(0, D.defence);
@@ -202,7 +202,7 @@ export function coachPlan(club: ClubState, ctx: CoachContext): { team: SimTeam; 
   let starter: LeaguePlayer | undefined;
   if (club.goalie !== null) {
     starter = goalies.find((g) => g.id === club.goalie);
-    if (starter === undefined) notes.push(`goalie: ${club.goalie} ${roster.has(club.goalie) ? (scratched.has(club.goalie) ? 'is scratched' : 'cannot play') : 'is not on the roster'}; the coach chose the starter`);
+    if (starter === undefined) notes.push(`Goalie: ${roster.get(club.goalie)?.name ?? 'the chosen goalie'} ${roster.has(club.goalie) ? (scratched.has(club.goalie) ? 'is scratched' : 'cannot play') : 'is not on the roster'}; the coach chose the starter`);
   }
   if (starter === undefined) starter = goalies.length > 1 && startsBackup(ctx, goalies[0]!.overall - goalies[1]!.overall) ? goalies[1] : goalies[0];
   const dressedG = starter === undefined ? [] : [starter, ...goalies.filter((g) => g !== starter)].slice(0, D.goalies);
@@ -217,7 +217,10 @@ export function coachPlan(club: ClubState, ctx: CoachContext): { team: SimTeam; 
   if (starter === undefined) notes.push('goalie: no goalie can play; a skater stands in net');
   if (club.units !== null && club.units !== undefined) {
     team.units = club.units;
-    for (const [kind, units] of Object.entries(club.units)) for (const u of units) for (const id of u) if (id !== '' && !onLines.has(id)) notes.push(`${kind}: ${id} is not dressed; the sim's coach took his place`);
+    const KIND: Record<string, string> = { powerPlay: 'Power play', penaltyKill: 'Penalty kill', overtime: 'Overtime' };
+    for (const [kind, units] of Object.entries(club.units)) units.forEach((u, i) => {
+      for (const id of u) if (id !== '' && !onLines.has(id)) notes.push(`${KIND[kind] ?? kind} ${i + 1}: ${roster.get(id)?.name ?? 'A player'} is not dressed; the coach filled his place`);
+    });
   }
   return { team, notes };
 }
