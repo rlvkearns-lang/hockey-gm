@@ -91,7 +91,7 @@ function division(v: HomeView, me: string): HTMLElement {
 function scoring(v: HomeView, me: string): HTMLElement {
   return h('section', { class: 'panel' }, h('h2', null, `${shortName(me, true)} scoring`),
     v.topScorers.length === 0 ? h('p', { class: 'empty' }, 'No games yet') : h('div', { class: 'rows' }, ...v.topScorers.slice(0, 5).map((p) => h('div', { class: 'r r-pl' },
-      h('span', { class: 'nm' }, playerLink(p.id, initialName(p.name))), h('span', { class: 'm' }, `${p.g} G ${p.a} A`), h('span', { class: 'b' }, p.p)))));
+      h('span', { class: 'nm' }, playerLink(p.id, initialName(p.name))), h('span', { class: 'm' }, `${p.gp} GP · ${p.g} G ${p.a} A`), h('span', { class: 'b' }, p.p)))));
 }
 
 function leaders(v: HomeView, me: string): HTMLElement {
@@ -99,7 +99,7 @@ function leaders(v: HomeView, me: string): HTMLElement {
     h('h2', null, title),
     list.length === 0 ? h('p', { class: 'empty' }, '—')
       : h('div', { class: 'rows' }, ...list.map((l) => h('div', { class: `r r-lead${l.club === me ? ' mine' : ''}` },
-        h('span', { class: 'nm' }, playerLink(l.id, initialName(l.name))), h('a', { class: 'm', href: clubHref(l.club) }, l.club), h('span', { class: 'b' }, l.value)))));
+        h('span', { class: 'nm' }, playerLink(l.id, initialName(l.name))), h('span', { class: 'm' }, h('a', { href: clubHref(l.club) }, l.club), ` · ${l.gp} GP`), h('span', { class: 'b' }, l.value)))));
   return h('section', { class: 'panel leaders' }, board('League scoring', v.leaders.points), board('Goals', v.leaders.goals), board('Assists', v.leaders.assists), board('Save %', v.leaders.savePct));
 }
 

@@ -154,11 +154,11 @@ table.compact th, table.compact td { padding: 8px 9px; }
 .r { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--line); font: 14px/1.2 var(--sans); color: var(--text); }
 a.r:hover { background: var(--hover); color: var(--text); }
 .r .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.r .m { font: 400 13px/1 var(--mono); text-align: right; color: var(--muted); }
+.r .m { font: 400 13px/1 var(--mono); text-align: right; white-space: nowrap; color: var(--muted); }
 .r .b { font: 500 14px/1 var(--mono); text-align: right; min-width: 2ch; }
 .r-div { grid-template-columns: minmax(0, 1fr) 70px 34px; }
-.r-pl { grid-template-columns: minmax(0, 1fr) 80px 34px; }
-.r-lead { grid-template-columns: minmax(0, 1fr) 44px 44px; }
+.r-pl { grid-template-columns: minmax(0, 1fr) auto 34px; }
+.r-lead { grid-template-columns: minmax(0, 1fr) auto 44px; }
 .r.mine, .r.mine .m, .r.mine a { color: var(--accent); }
 .r.mine .nm { font-weight: 600; }
 .rows a { color: inherit; }
@@ -435,6 +435,8 @@ h2.conf { margin: 26px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var
   .lines-grid.three { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 900px) {
+  /* A cue that a table scrolls sideways: a shadow on the edge that has more behind it. */
+  .table-wrap { background: linear-gradient(90deg, var(--bg) 30%, #0000) 0 0 / 40px 100% no-repeat local, linear-gradient(270deg, var(--bg) 30%, #0000) 100% 0 / 40px 100% no-repeat local, linear-gradient(90deg, rgba(0,0,0,.55), #0000) 0 0 / 14px 100% no-repeat scroll, linear-gradient(270deg, rgba(0,0,0,.55), #0000) 100% 0 / 14px 100% no-repeat scroll; }
   .home-grid, .box-grid, .lines-grid, .lines-grid.three, .tactics-grid, .cal, .team-grid, .pl-grid { grid-template-columns: minmax(0, 1fr); }
   .home-grid > .col:first-child { grid-column: auto; }
   .side { border-left: 0; padding-left: 0; border-top: 1px solid var(--line); padding-top: 24px; }

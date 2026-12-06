@@ -25,7 +25,7 @@ export async function savesPage(app: App, root: HTMLElement): Promise<void> {
       ? h('span', { class: 'ok' }, 'on', auto !== null ? ` (last saved ${savedAt(auto.meta.savedAt)}: ${auto.meta.club}, ${dateShort(auto.meta.date)})` : ' (nothing saved yet)')
       : h('span', { class: 'bad' }, 'off: a reload loses the game unless you save it below')),
     h('li', null, h('b', null, 'Download a file: '), blocked
-      ? h('span', { class: 'bad' }, 'probably blocked: use the text below')
+      ? h('span', { class: 'bad' }, 'may be blocked')
       : h('span', { class: 'ok' }, 'available')),
     h('li', null, h('b', null, 'Copy as text: '), h('span', { class: 'ok' }, 'always works')));
 

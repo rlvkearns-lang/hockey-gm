@@ -57,6 +57,10 @@ describe('the worker', () => {
     expect(home.division.map((r) => r.club)).toEqual(standings(st).filter((r) => r.division === 'Pacific').map((r) => r.club));
     expect(home.leaders.points[0]!.id).toBe(skaterTotals(st)[0]!.id);
     expect(home.leaders.points.length).toBe(5);
+    // Games played ride along on the scoring rows (owner comment: GP on home scoring).
+    const gpOf = new Map(skaterTotals(st).map((x) => [x.id, x.gp]));
+    for (const l of [...home.leaders.points, ...home.leaders.goals, ...home.leaders.assists]) expect(l.gp).toBe(gpOf.get(l.id));
+    for (const p of home.topScorers) expect(p.gp).toBe(gpOf.get(p.id));
     expect(home.topScorers.every((p) => p.club === 'VAN')).toBe(true);
     expect(home.news.length).toBeGreaterThan(0);
     // The news keeps the club's own results of the week (only the last game, shown as the headline, is left out).
