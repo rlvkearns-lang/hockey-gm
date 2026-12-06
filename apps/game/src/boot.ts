@@ -61,6 +61,10 @@ export async function boot(opts: BootOptions): Promise<() => void> {
       engineEl.hidden = false;
       engineEl.textContent = 'No background worker: the page pauses while it plays.';
     },
+    onDead: () => {
+      engineEl.hidden = false;
+      engineEl.replaceChildren(h('span', null, 'The simulation stopped. '), h('button', { type: 'button', class: 'reload', onclick: () => { location.reload(); } }, 'Reload'));
+    },
   });
   useClient(engine);
 

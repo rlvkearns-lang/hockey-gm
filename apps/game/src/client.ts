@@ -20,6 +20,8 @@ export type ClientOptions = {
   startTimeoutMs?: number;
   /** Told once when the fallback takes over, with the reason. */
   onFallback?: (why: string) => void;
+  /** Told once when the worker dies after it has started (the page can only be reloaded then). */
+  onDead?: (why: string) => void;
 };
 
 export class Client {
@@ -31,6 +33,8 @@ export class Client {
   private heard = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private falling: Promise<void> | null = null;
+  /** Set when the worker died after it started: every request is refused with it. */
+  private dead: Error | null = null;
 
   constructor(private opts: ClientOptions) {
     if (opts.makeWorker === undefined) void this.fallBack('no worker was asked for');
@@ -46,8 +50,12 @@ export class Client {
           e.preventDefault?.();
           if (!this.heard) { void this.fallBack(`the worker failed to start (${e.message || 'error'})`); return; }
           const err = new Error(`the simulation worker failed: ${e.message || 'unknown error'}`);
+          this.dead = err;
+          try { w.terminate(); } catch { /* ignore */ }
+          this.worker = null;
           for (const p of this.pending.values()) p.reject(err);
           this.pending.clear();
+          this.opts.onDead?.(err.message);
         });
         this.timer = setTimeout(() => { if (!this.heard) void this.fallBack('the worker did not answer'); }, opts.startTimeoutMs ?? 6000);
       } catch (e) {
@@ -85,6 +93,7 @@ export class Client {
   private send<T>(req: Request, progress?: (done: number, total: number) => void): Promise<T> {
     const id = this.next++;
     const msg = { ...req, id } as ToWorker;
+    if (this.dead !== null) return Promise.reject(this.dead);
     return new Promise<T>((resolve, reject) => {
       this.pending.set(id, { req: msg, resolve: resolve as (v: unknown) => void, reject, progress });
       if (this.local !== null) this.local(msg);
