@@ -85,3 +85,15 @@ Decisions the owner made while looking at screen designs on the design canvas. T
 
 - Everyone gets a bump: the worst NHL players sit around 65 and up, the best stay at 99, the average player about 79.
 
+## Notifications (owner, 2026-12-06; not drawn yet)
+
+- Important things pop up. Clicking one takes you to the screen it came from, or to where you need to act.
+
+## Achievements (owner, 2026-12-06; not drawn yet)
+
+- Player achievements are tracked: milestones (a 500th point and the like) and awards (the Calder and so on).
+
+## NHL and AHL (owner, 2026-12-06; not drawn yet)
+
+- A switch between the NHL club and its AHL team.
+
