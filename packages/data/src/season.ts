@@ -1,8 +1,10 @@
 /**
- * Playing the league file in the stats sim (the build's calibration and the sanity script): each club dresses its twelve
- * forwards, six defencemen and two goalies with the most real ice time over the two seasons, the goalie with the most
- * starting every game (the sim's coach makes the lines and units), and the clubs meet in rotation by the circle method,
- * home and away alternating.
+ * Playing the league file in the stats sim (the build's calibration and the sanity script), as the season layer will:
+ * each club dresses its twelve forwards, six defencemen and two goalies with the best overall (real ice time breaks
+ * ties), and hands the sim its lines: forwards by overall in threes (line 1 the best three, and so on; the centre slot to
+ * a centre of the three if there is one, the wings by their side where they can), defencemen by overall in pairs (a
+ * right shot on the right), the goalie with the best overall starting every game. The sim's coach makes the special
+ * units. The clubs meet in rotation by the circle method, home and away alternating.
  */
 import { simulateQuick, type SimResult, type SimTeam } from '@hockey/sim';
 import type { ClubFile, LeaguePlayer } from './build';
@@ -11,9 +13,11 @@ const toi = (p: LeaguePlayer) => p.real?.toi ?? 0;
 export const isForward = (p: { position: string }) => p.position === 'C' || p.position === 'LW' || p.position === 'RW';
 export const isDefence = (p: { position: string }) => p.position === 'LD' || p.position === 'RD';
 
-/** The players a club dresses: twelve forwards, six defencemen, two goalies by real ice time (overall breaks ties). */
+const byOverall = (a: LeaguePlayer, b: LeaguePlayer) => b.overall - a.overall || toi(b) - toi(a) || a.nhlId - b.nhlId;
+
+/** The players a club dresses: twelve forwards, six defencemen, two goalies by overall (real ice time breaks ties). */
 export function dressed(c: ClubFile): { forwards: LeaguePlayer[]; defence: LeaguePlayer[]; goalies: LeaguePlayer[] } {
-  const most = (f: (p: LeaguePlayer) => boolean, n: number) => c.players.filter(f).sort((a, b) => toi(b) - toi(a) || b.overall - a.overall || a.nhlId - b.nhlId).slice(0, n);
+  const most = (f: (p: LeaguePlayer) => boolean, n: number) => c.players.filter(f).sort(byOverall).slice(0, n);
   return { forwards: most(isForward, 12), defence: most(isDefence, 6), goalies: most((p) => p.position === 'G', 2) };
 }
 
@@ -22,10 +26,33 @@ export function simTeam(c: ClubFile): SimTeam {
   const on = new Set([...d.forwards, ...d.defence, ...d.goalies].map((p) => p.id));
   return {
     id: c.id.toLowerCase(), name: c.name, abbr: c.id, players: c.players,
-    lines: { forwards: [], defence: [], goalie: d.goalies[0]!.id },
+    lines: lines(d.forwards, d.defence, d.goalies[0]!),
     tactics: { forecheck: 'balanced', shiftSeconds: { forwards: 45, defence: 55 } },
     scratches: c.players.filter((p) => !on.has(p.id)).map((p) => p.id),
   };
+}
+
+/** A forward trio as [LW, C, RW]: a centre in the middle (the best if two), the others on their own side where they can. */
+function trio(three: LeaguePlayer[]): [string, string, string] {
+  const rest = [...three];
+  const ci = rest.findIndex((p) => p.position === 'C');
+  const centre = rest.splice(ci >= 0 ? ci : 0, 1)[0]!;
+  const li = Math.max(0, rest.findIndex((p) => p.position === 'LW') >= 0 ? rest.findIndex((p) => p.position === 'LW') : rest.findIndex((p) => p.position !== 'RW'));
+  const left = rest[li]!, right = rest[1 - li]!;
+  return [left.id, centre.id, right.id];
+}
+
+/** Lines by overall (forwards sorted best first in threes, defencemen in pairs as [LD, RD]) and the starter. */
+export function lines(forwards: LeaguePlayer[], defence: LeaguePlayer[], goalie: LeaguePlayer): SimTeam['lines'] {
+  const f = [...forwards].sort(byOverall), d = [...defence].sort(byOverall);
+  const fl: [string, string, string][] = [];
+  for (let i = 0; i + 3 <= f.length; i += 3) fl.push(trio(f.slice(i, i + 3)));
+  const dl: [string, string][] = [];
+  for (let i = 0; i + 2 <= d.length; i += 2) {
+    const [a, b] = [d[i]!, d[i + 1]!];
+    dl.push(a.position === 'RD' && b.position !== 'RD' ? [b.id, a.id] : [a.id, b.id]);
+  }
+  return { forwards: fl, defence: dl, goalie: goalie.id };
 }
 
 /** Round r of the circle method over n clubs (n even): [home, away] index pairs. */

@@ -82,3 +82,58 @@ describe('skating and style', () => {
     for (const p of enforcers) expect(fights(p.nhlId), p.name).toBeGreaterThanOrEqual(3);
   });
 });
+
+/** Spearman rank correlation (average ranks for ties). */
+function spearman(x: number[], y: number[]): number {
+  const rank = (v: number[]) => {
+    const idx = v.map((_, i) => i).sort((a, b) => v[a]! - v[b]!);
+    const r = new Array<number>(v.length);
+    for (let i = 0; i < idx.length; ) {
+      let j = i;
+      while (j + 1 < idx.length && v[idx[j + 1]!] === v[idx[i]!]) j++;
+      for (let k = i; k <= j; k++) r[idx[k]!] = (i + j) / 2;
+      i = j + 1;
+    }
+    return r;
+  };
+  const rx = rank(x), ry = rank(y), n = x.length;
+  const mx = rx.reduce((a, b) => a + b, 0) / n, my = ry.reduce((a, b) => a + b, 0) / n;
+  let sxy = 0, sxx = 0, syy = 0;
+  for (let i = 0; i < n; i++) { sxy += (rx[i]! - mx) * (ry[i]! - my); sxx += (rx[i]! - mx) ** 2; syy += (ry[i]! - my) ** 2; }
+  return sxy / Math.sqrt(sxx * syy);
+}
+
+describe('shooting ratings a fan can read', () => {
+  const two = (id: number, f: (s: NonNullable<ReturnType<Snapshot['skaters']['cur']['get']>>) => number) => {
+    const a = snap.skaters.cur.get(id), b = snap.skaters.prev.get(id);
+    return (a ? f(a) : 0) + (b ? f(b) : 0);
+  };
+  it('ranks forwards (60+ games) by wristAccuracy with their goals a game (Spearman >= 0.5) and shooting % (>= 0.7)', () => {
+    const f = all.filter((p) => isF(p) && gp(p) >= 60);
+    const acc = f.map((p) => p.attrs.wristAccuracy);
+    expect(spearman(acc, f.map((p) => p.real!.goals / p.real!.gp))).toBeGreaterThanOrEqual(0.5);
+    expect(spearman(acc, f.map((p) => p.real!.goals / Math.max(1, p.real!.shots)))).toBeGreaterThanOrEqual(0.7);
+  });
+
+  it('rates no skater with fewer than 10 goals over the two seasons at wristAccuracy 95 or more', () => {
+    for (const p of all.filter((x) => x.position !== 'G' && x.real !== null && x.real.goals < 10)) expect(p.attrs.wristAccuracy, p.name).toBeLessThan(95);
+  });
+
+  it('rates every forward with 35+ goals in a season at wristAccuracy 60 or more', () => {
+    const big = all.filter((p) => isF(p) && ((snap.skaters.cur.get(p.nhlId)?.goals ?? 0) >= 35 || (snap.skaters.prev.get(p.nhlId)?.goals ?? 0) >= 35));
+    expect(big.length).toBeGreaterThanOrEqual(10);
+    for (const p of big) expect(p.attrs.wristAccuracy, p.name).toBeGreaterThanOrEqual(60);
+  });
+
+  it('puts no more than 10 skaters at wristAccuracy 99', () => {
+    expect(all.filter((p) => p.position !== 'G' && p.attrs.wristAccuracy >= 99).length).toBeLessThanOrEqual(10);
+  });
+
+  it('does not rate a defenceman with under 10 goals in 100+ games at slapAccuracy 95+ unless his slapshot finishing is top-decile', () => {
+    const d = all.filter((p) => isD(p) && gp(p) >= 100);
+    const slap = (p: LeaguePlayer) => two(p.nhlId, (s) => s.goalsSlap) / Math.max(1, two(p.nhlId, (s) => s.shotsSlap));
+    const sorted = d.map(slap).sort((a, b) => b - a);
+    const topDecile = sorted[Math.floor(sorted.length / 10)]!;
+    for (const p of d.filter((x) => x.real!.goals < 10 && slap(x) < topDecile)) expect(p.attrs.slapAccuracy, p.name).toBeLessThan(95);
+  });
+});
