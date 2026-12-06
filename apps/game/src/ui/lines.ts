@@ -11,7 +11,7 @@ import type { LineGroup, LineGroupKey, LineOption, LinesView } from '../protocol
 import { autosave } from '../store';
 import type { App } from './app';
 import { h, playerLink, teamTabs } from './dom';
-import { isLineGroup, lineupOf, patchOf, placePlayer, shown, swapSlots, trayIds, unitsOf, type Own, type SlotRef } from './lines-model';
+import { isLineGroup, lineupOf, patchOf, lockSlot, placePlayer, shown, swapSlots, trayIds, unitsOf, unlockSlot, type Moved, type Own, type SlotRef } from './lines-model';
 
 const HELP: Record<LineGroupKey, string> = {
   forwards: 'Four lines of three',
@@ -89,11 +89,10 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
   const manText = (group: LineGroupKey, id: string) => { const o = byId().get(id); return o === undefined ? 'the coach' : `${o.name} (${o.position})${offNote(group, id)}`; };
 
   /** Applies a move: the new line-up goes to the league; what is picked is put down. */
-  function commit(o: Own | null, done: string): void {
+  function commit(m: Moved | null, done: string): void {
     picked = null;
-    if (o === null) { draw(); return; }
     draw();
-    void send(patchOf(o, v.goalie.own), done);
+    if (m !== null) void send(patchOf(m.own, v.goalie.own, m.locks), done);
   }
   function swap(a: SlotRef, b: SlotRef): void {
     const A = shown(lineup, a), B = shown(lineup, b);
@@ -157,10 +156,10 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
     const ref: SlotRef = { group: g.key, unit: ui, slot: si };
     const on = picked?.kind === 'slot' && sameRef(picked.ref, ref);
     return h('button', {
-      type: 'button', class: `chip${on ? ' picked' : ''}${slot.off ? ' off' : ''}`,
-      'aria-label': `${g.label}, ${g.units[ui]!.label}, ${slot.label}: ${o ? `${o.name}, ${faceMeta(o)}` : 'empty'}`,
+      type: 'button', class: `chip${on ? ' picked' : ''}${slot.off ? ' off' : ''}${slot.lock !== '' ? ' locked' : ''}`,
+      'aria-label': `${g.label}, ${g.units[ui]!.label}, ${slot.label}: ${o ? `${o.name}, ${faceMeta(o)}` : 'empty'}${slot.lock !== '' ? ', locked' : ''}`,
       'aria-pressed': on ? 'true' : 'false',
-      'data-group': g.key, 'data-unit': ui, 'data-slot': si, 'data-player': slot.playing, 'data-own': slot.own, disabled: g.coach,
+      'data-group': g.key, 'data-unit': ui, 'data-slot': si, 'data-player': slot.playing, 'data-own': slot.own, 'data-lock': slot.lock,
     }, ...chipFace(o, '—'));
   }
 
@@ -169,28 +168,38 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
     return h('button', {
       type: 'button', class: `chip tray-chip${o.scratched ? ' scratched' : ''}${on ? ' picked' : ''}`,
       'aria-label': `${o.name}, ${faceMeta(o)}${o.scratched ? ', scratched' : ''}, on the bench for ${g.label}`,
-      'aria-pressed': on ? 'true' : 'false', 'data-tray': g.key, 'data-player': o.id, disabled: g.coach,
+      'aria-pressed': on ? 'true' : 'false', 'data-tray': g.key, 'data-player': o.id,
     }, ...chipFace(o, o.id, o.scratched ? h('span', { class: 'chip-tag' }, 'Scratched') : null,
       ...(isLineGroup(g.key) ? [] : unitsOf(lineup, g.key, o.id).map((u) => h('span', { class: 'chip-tag in-unit' }, g.units[u]!.label)))));
+  }
+
+  /** The lock mark beside a chip in a group the coach decides: pressed = locked; clicking toggles. */
+  function lockButton(g: LineGroup, ui: number, si: number): HTMLButtonElement {
+    const slot = g.units[ui]!.slots[si]!, locked = slot.lock !== '';
+    return h('button', {
+      type: 'button', class: `lock${locked ? ' on' : ''}`, 'aria-label': `${locked ? 'Unlock' : 'Lock'}: ${g.units[ui]!.label} ${slot.label}`, 'aria-pressed': locked ? 'true' : 'false',
+      'data-lock-group': g.key, 'data-lock-unit': ui, 'data-lock-slot': si, disabled: !locked && slot.playing === '',
+    }, h('span', { class: 'lock-mark', 'aria-hidden': 'true' }));
   }
 
   function groupPanel(g: LineGroup): HTMLElement {
     const box = h('input', { type: 'checkbox', checked: g.coach, 'data-coach': g.key, id: `coach-${g.key}` });
     box.addEventListener('change', () => {
-      const o = lineup.own;
-      const next: Own = JSON.parse(JSON.stringify(o)) as Own;
+      const next: Own = JSON.parse(JSON.stringify(lineup.own)) as Own;
+      // Taking a group over drops its locks (it is all the owner's); handing it back starts with none.
+      const locks = Object.fromEntries(Object.entries(lineup.locks).filter(([k]) => !k.startsWith(`${g.key}:`)));
       next[g.key].coach = box.checked;
       // Taking a group over starts from the coach's current choice.
       if (!box.checked) next[g.key].units = g.units.map((u) => u.slots.map((s) => s.playing));
       picked = null;
-      void send(patchOf(next, v.goalie.own), box.checked ? `${g.label}: coach` : `${g.label}: yours`);
+      void send(patchOf(next, v.goalie.own, locks), box.checked ? `${g.label}: coach` : `${g.label}: yours`);
     });
     const grid = h('div', { class: `slots slots-${g.key}` }, ...g.units.map((u, ui) => h('div', { class: 'unit' },
       h('span', { class: 'unit-label' }, u.label),
       ...u.slots.map((s, si) => h('div', { class: `slot${s.off ? ' off' : ''}` },
-        h('span', { class: 'slot-pos' }, s.label), slotChip$(g, ui, si), s.off ? h('span', { class: 'oop' }, 'Out of position') : null)))));
+        h('span', { class: 'slot-pos' }, s.label), h('div', { class: 'slot-body' }, slotChip$(g, ui, si), g.coach ? lockButton(g, ui, si) : null), s.off ? h('span', { class: 'oop' }, 'Out of position') : null)))));
     const opts = byId();
-    const bench = g.coach ? [] : trayIds(lineup, v, g.key).map((id) => opts.get(id)!);
+    const bench = trayIds(lineup, v, g.key).map((id) => opts.get(id)!);
     const tray = bench.length === 0 ? null : h('div', { class: 'tray', role: 'group', 'aria-label': `${g.label}: on the bench` }, ...bench.map((o) => trayChip$(g, o)));
     return h('section', { class: `panel group${g.coach ? ' coach' : ''}`, 'data-group': g.key },
       h('div', { class: 'group-head' }, h('h2', null, g.label), h('label', { class: 'coach-toggle', for: `coach-${g.key}` }, box, ' Coach decides')),
@@ -217,10 +226,10 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
   function draw(): void {
     lineup = lineupOf(v);
     const groups = v.groups.map(groupPanel);
-    const allCoach = v.groups.every((g) => g.coach) && v.goalie.own === null;
+    const allCoach = v.groups.every((g) => g.coach) && v.goalie.own === null && Object.keys(lineup.locks).length === 0;
     const reset = h('button', {
       type: 'button', id: 'all-coach', disabled: allCoach,
-      onclick: () => { picked = null; void send({ lines: null, units: null, goalie: null }, 'All lines: coach'); },
+      onclick: () => { picked = null; void send({ lines: null, units: null, goalie: null, locks: {} }, 'All lines: coach'); },
     }, 'Let the coach decide everything');
     const notes = v.notes.length === 0 ? null : h('div', { class: 'note' }, h('b', null, 'For the next game the coach changed: '), h('ul', { class: 'plain' }, ...v.notes.map((n) => h('li', null, n))));
     // Keep the keyboard where it was: the redraw replaces every control.
@@ -248,6 +257,17 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
     const chip = (e.target as Element).closest<HTMLElement>('.chip');
     if (chip === null || ignoreClick || busy || (chip as HTMLButtonElement).disabled) return;
     click(chip);
+  });
+  // The lock mark: lock the man the slot shows, or give the slot back to the coach.
+  body.addEventListener('click', (e) => {
+    const b = (e.target as Element).closest<HTMLButtonElement>('button.lock');
+    if (b === null || busy || b.disabled) return;
+    const r: SlotRef = { group: b.dataset.lockGroup as LineGroupKey, unit: Number(b.dataset.lockUnit), slot: Number(b.dataset.lockSlot) };
+    picked = null;
+    const m = b.getAttribute('aria-pressed') === 'true' ? unlockSlot(lineup, r) : lockSlot(lineup, r);
+    if (m === null) return;
+    draw();
+    void send(patchOf(m.own, v.goalie.own, m.locks), b.getAttribute('aria-pressed') === 'true' ? `${slotName(r)}: coach` : `${slotName(r)}: locked`);
   });
   body.addEventListener('contextmenu', (e) => { if ((e.target as Element).closest('.chip') !== null) e.preventDefault(); });
   // Escape puts the picked one down.

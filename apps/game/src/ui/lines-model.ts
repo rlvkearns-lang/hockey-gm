@@ -8,19 +8,25 @@ import type { LineGroupKey, LinesView } from '../protocol';
 
 export type Own = Record<LineGroupKey, { coach: boolean; units: string[][] }>;
 export type Playing = Record<LineGroupKey, string[][]>;
-export type Lineup = { own: Own; playing: Playing };
+/** Locked slots: `group:unit:slot` (the league's lockKey) to the man locked there. */
+export type Locks = Record<string, string>;
+export type Lineup = { own: Own; playing: Playing; locks: Locks };
 export type SlotRef = { group: LineGroupKey; unit: number; slot: number };
+/** What a move changes: the owner's slots (groups the owner sets) and the locks (groups the coach decides). */
+export type Moved = { own: Own; locks: Locks };
 
 const LINE_GROUPS: LineGroupKey[] = ['forwards', 'defence'];
 export const isLineGroup = (k: LineGroupKey): boolean => k === 'forwards' || k === 'defence';
+export const keyOf = (s: SlotRef): string => `${s.group}:${s.unit}:${s.slot}`;
 
 export function lineupOf(v: LinesView): Lineup {
-  const own = {} as Own, playing = {} as Playing;
+  const own = {} as Own, playing = {} as Playing, locks: Locks = {};
   for (const g of v.groups) {
     own[g.key] = { coach: g.coach, units: g.units.map((u) => u.slots.map((s) => s.own)) };
     playing[g.key] = g.units.map((u) => u.slots.map((s) => s.playing));
+    g.units.forEach((u, ui) => u.slots.forEach((s, si) => { if (s.lock !== '') locks[`${g.key}:${ui}:${si}`] = s.lock; }));
   }
-  return { own, playing };
+  return { own, playing, locks };
 }
 
 const copy = (o: Own): Own => Object.fromEntries(Object.entries(o).map(([k, g]) => [k, { coach: g.coach, units: g.units.map((u) => [...u]) }])) as Own;
@@ -33,41 +39,64 @@ function pool(l: Lineup, s: SlotRef): SlotRef[] {
   const groups = isLineGroup(s.group) ? LINE_GROUPS : [s.group];
   const out: SlotRef[] = [];
   for (const group of groups) {
-    if (l.own[group].coach) continue;
     l.own[group].units.forEach((u, unit) => { if (isLineGroup(s.group) || unit === s.unit) u.forEach((_, slot) => out.push({ group, unit, slot })); });
   }
   return out;
 }
 
 const same = (a: SlotRef, b: SlotRef) => a.group === b.group && a.unit === b.unit && a.slot === b.slot;
-const set = (o: Own, s: SlotRef, id: string) => { o[s.group].units[s.unit]![s.slot] = id; };
 
-/** Two slots swap what they show. Null when either is in a group left to the coach. */
-export function swapSlots(l: Lineup, a: SlotRef, b: SlotRef): Own | null {
-  if (l.own[a.group].coach || l.own[b.group].coach || same(a, b)) return null;
-  const o = copy(l.own), va = shown(l, a), vb = shown(l, b);
-  set(o, a, vb);
-  set(o, b, va);
+/** A slot takes a man: in a group the owner sets he is written there; in a group the coach decides he is locked there. */
+function put(l: Lineup, m: Moved, s: SlotRef, id: string): void {
+  if (l.own[s.group].coach) {
+    // A man is locked once in his line-up (or unit).
+    for (const t of pool(l, s)) if (!same(t, s) && m.locks[keyOf(t)] === id) delete m.locks[keyOf(t)];
+    if (id === '') delete m.locks[keyOf(s)]; else m.locks[keyOf(s)] = id;
+  } else m.own[s.group].units[s.unit]![s.slot] = id;
+}
+const start = (l: Lineup): Moved => ({ own: copy(l.own), locks: { ...l.locks } });
+
+/** Two slots swap what they show (each man moved is locked in a group the coach decides). Null for one slot. */
+export function swapSlots(l: Lineup, a: SlotRef, b: SlotRef): Moved | null {
+  if (same(a, b)) return null;
+  const m = start(l), va = shown(l, a), vb = shown(l, b);
+  put(l, m, a, vb);
+  put(l, m, b, va);
   // A unit holds a man once: the man already in the unit he is swapped into takes the place the other man leaves.
-  if (!isLineGroup(a.group) && a.unit !== b.unit) {
-    const u = o[a.group].units[a.unit]!, w = o[b.group].units[b.unit]!;
+  if (!isLineGroup(a.group) && a.unit !== b.unit && !l.own[a.group].coach) {
+    const u = m.own[a.group].units[a.unit]!, w = m.own[b.group].units[b.unit]!;
     const ia = u.findIndex((id, k) => id === vb && k !== a.slot), ib = w.findIndex((id, k) => id === va && k !== b.slot);
     if (ia >= 0) u[ia] = va;
     if (ib >= 0) w[ib] = vb;
   }
-  return o;
+  return m;
 }
 
-/** A man takes a slot; if he is already in the same line-up (or unit) his old slot gets the man he replaces. */
-export function placePlayer(l: Lineup, s: SlotRef, id: string): Own | null {
-  if (l.own[s.group].coach) return null;
-  const o = copy(l.own), old = shown(l, s);
-  for (const t of pool(l, s)) if (!same(t, s) && shown(l, t) === id) set(o, t, old);
-  set(o, s, id);
-  return o;
+/** A man takes a slot; if he is already in the same line-up (or unit) his old slot gets the man he replaces (a coach's group refills it). */
+export function placePlayer(l: Lineup, s: SlotRef, id: string): Moved | null {
+  const m = start(l), old = shown(l, s);
+  for (const t of pool(l, s)) if (!same(t, s) && shown(l, t) === id && !l.own[t.group].coach) m.own[t.group].units[t.unit]![t.slot] = old;
+  put(l, m, s, id);
+  return m;
 }
 
-export function patchOf(o: Own, goalie: string | null): ClubPatch {
+/** A slot goes back to the coach. */
+export function unlockSlot(l: Lineup, s: SlotRef): Moved {
+  const m = start(l);
+  delete m.locks[keyOf(s)];
+  return m;
+}
+
+/** A slot locked to the man it shows. Null when it shows nobody. */
+export function lockSlot(l: Lineup, s: SlotRef): Moved | null {
+  const id = shown(l, s);
+  if (id === '') return null;
+  const m = start(l);
+  put(l, m, s, id);
+  return m;
+}
+
+export function patchOf(o: Own, goalie: string | null, locks: Locks = {}): ClubPatch {
   const lines = o.forwards.coach && o.defence.coach ? null : {
     forwards: o.forwards.coach ? [] : o.forwards.units as [string, string, string][],
     defence: o.defence.coach ? [] : o.defence.units as [string, string][],
@@ -77,7 +106,7 @@ export function patchOf(o: Own, goalie: string | null): ClubPatch {
   const units = kinds.every((k) => o[k].coach) ? null : {
     powerPlay: o.powerPlay.coach ? [] : o.powerPlay.units, penaltyKill: o.penaltyKill.coach ? [] : o.penaltyKill.units, overtime: o.overtime.coach ? [] : o.overtime.units,
   };
-  return { lines, units, goalie };
+  return { lines, units, goalie, locks };
 }
 
 /** The units (0-based) of a special-teams group a man is in. */

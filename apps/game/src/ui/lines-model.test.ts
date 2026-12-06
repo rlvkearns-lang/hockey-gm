@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { LinesView } from '../protocol';
-import { lineupOf, patchOf, placePlayer, shown, swapSlots, trayIds, unitsOf } from './lines-model';
+import { lineupOf, lockSlot, patchOf, placePlayer as placeMoved, shown, swapSlots as swapMoved, trayIds, unitsOf, unlockSlot, type Lineup, type SlotRef } from './lines-model';
+
+/** The owner's slots after a move (the locks are tested apart). */
+const swapSlots = (l: Lineup, a: SlotRef, b: SlotRef) => swapMoved(l, a, b)?.own ?? null;
+const placePlayer = (l: Lineup, s: SlotRef, id: string) => placeMoved(l, s, id)?.own ?? null;
 
 const opt = (id: string, position: string, scratched = false) => ({ id, name: id, position, overall: 70, points: 0, record: '', style: null, scratched });
-const slots = (ids: string[], own = true) => ids.map((id, i) => ({ label: String(i), own: own ? id : '', playing: id, off: false }));
+const slots = (ids: string[], own = true) => ids.map((id, i) => ({ label: String(i), own: own ? id : '', playing: id, off: false, lock: '' }));
 function view(coach: Partial<Record<string, boolean>> = {}): LinesView {
   const g = (key: LinesView['groups'][number]['key'], units: string[][]) => ({ key, label: key, coach: coach[key] ?? false, units: units.map((u, i) => ({ label: `U${i}`, slots: slots(u, !(coach[key] ?? false)) })) });
   return {
@@ -45,8 +49,7 @@ describe('swapSlots', () => {
     expect(o.forwards.units[0]![0]).toBe('d');
     expect(o.forwards.units[1]![0]).toBe('a');
   });
-  it('is refused in a group left to the coach, and for one slot', () => {
-    expect(swapSlots(l({ forwards: true }), at('forwards', 0, 0), at('forwards', 1, 0))).toBeNull();
+  it('is refused for one slot', () => {
     expect(swapSlots(l(), at('forwards', 0, 0), at('forwards', 0, 0))).toBeNull();
   });
   for (const g of ['powerPlay', 'penaltyKill', 'overtime'] as const) {
@@ -111,9 +114,7 @@ describe('placePlayer', () => {
     expect(o.forwards.units[0]![0]).toBe('k');
     expect(o.forwards.units[3]![1]).toBe('a');
   });
-  it('is refused in a group left to the coach', () => {
-    expect(placePlayer(l({ defence: true }), at('defence', 0, 0), 'a')).toBeNull();
-  });
+
 });
 
 describe('patchOf and the goalie', () => {
@@ -168,5 +169,53 @@ describe('trayIds', () => {
     expect(trayIds(lu, v, 'powerPlay')).toContain('a');
     const o = placePlayer(lu, at('powerPlay', 1, 0), 'a')!;
     expect(o.powerPlay.units[1]![0]).toBe('a');
+  });
+});
+
+describe('locks in a group the coach decides', () => {
+  const lc = () => l({ forwards: true });
+  it('placing a man locks him in the slot and leaves the owner\'s slots alone', () => {
+    const m = placeMoved(lc(), at('forwards', 0, 1), 'k')!;
+    expect(m.locks).toEqual({ 'forwards:0:1': 'k' });
+    expect(m.own.forwards.units.flat().every((x) => x === '')).toBe(true);
+  });
+  it('a man locked in another line moves his lock (once in the line-up)', () => {
+    const lu = lc();
+    lu.locks = { 'forwards:3:1': 'k' };
+    const m = placeMoved(lu, at('forwards', 0, 1), 'k')!;
+    expect(m.locks).toEqual({ 'forwards:0:1': 'k' });
+  });
+  it('a swap locks both men where they land', () => {
+    const m = swapMoved(lc(), at('forwards', 0, 1), at('forwards', 3, 1))!;
+    expect(m.locks).toEqual({ 'forwards:0:1': 'k', 'forwards:3:1': 'b' });
+  });
+  it('a swap between a coach group and a group the owner sets locks in one and writes in the other', () => {
+    const lu = l({ forwards: true });
+    const m = swapMoved(lu, at('forwards', 0, 0), at('defence', 0, 1))!;
+    expect(m.locks).toEqual({ 'forwards:0:0': 'D2' });
+    expect(m.own.defence.units[0]![1]).toBe('a');
+  });
+  it('lock and unlock a slot, a lock on an empty slot refused', () => {
+    const lu = lc();
+    const m = lockSlot(lu, at('forwards', 2, 0))!;
+    expect(m.locks).toEqual({ 'forwards:2:0': 'g' });
+    lu.locks = m.locks;
+    expect(unlockSlot(lu, at('forwards', 2, 0)).locks).toEqual({});
+    lu.playing.forwards[2]![0] = '';
+    expect(lockSlot(lu, at('forwards', 2, 0))).toBeNull();
+  });
+  it('a locked man in a unit group is locked once in the unit, and may be locked in another unit', () => {
+    const lu = l({ powerPlay: true });
+    lu.locks = { 'powerPlay:0:0': 'x' };
+    const m = placeMoved(lu, at('powerPlay', 0, 3), 'x')!;
+    expect(m.locks).toEqual({ 'powerPlay:0:3': 'x' });
+    lu.locks = { 'powerPlay:1:0': 'x' };
+    expect(placeMoved(lu, at('powerPlay', 0, 3), 'x')!.locks).toEqual({ 'powerPlay:1:0': 'x', 'powerPlay:0:3': 'x' });
+  });
+  it('the patch carries the locks', () => {
+    const lu = lc();
+    const m = placeMoved(lu, at('forwards', 0, 1), 'k')!;
+    expect(patchOf(m.own, null, m.locks).locks).toEqual({ 'forwards:0:1': 'k' });
+    expect(patchOf(m.own, null).locks).toEqual({});
   });
 });

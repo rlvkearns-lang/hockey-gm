@@ -53,7 +53,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
       case 'new': {
         const old = msg.keep === true && state !== null ? state.clubs.find((c) => c.id === msg.club) : undefined;
         let next = newLeague(league(), msg.club, msg.seed);
-        if (old !== undefined) next = setClub(next, msg.club, { lines: old.lines, units: old.units, goalie: old.goalie, scratches: old.scratches, tactics: old.tactics });
+        if (old !== undefined) next = setClub(next, msg.club, { lines: old.lines, units: old.units, goalie: old.goalie, scratches: old.scratches, tactics: old.tactics, locks: old.locks ?? {} });
         state = next;
         return summary(state);
       }

@@ -82,6 +82,33 @@ describe('the type on a Lines chip', () => {
   });
 });
 
+describe('locks through the worker', () => {
+  it('a lock puts the man in the slot, the view says so, a later scratch keeps the lock and the coach skips it', () => {
+    const { call } = setup();
+    call({ type: 'new', club: 'VAN', seed: 5 });
+    const v0 = call<LinesView>({ type: 'get', view: { kind: 'lines' } });
+    const f = v0.groups.find((g) => g.key === 'forwards')!;
+    expect(f.units.every((u) => u.slots.every((s) => s.lock === ''))).toBe(true);
+    const x = f.units[3]!.slots[1]!.playing;
+    call({ type: 'setClub', club: 'VAN', patch: { locks: { 'forwards:0:1': x } } });
+    const v1 = call<LinesView>({ type: 'get', view: { kind: 'lines' } });
+    const slot = v1.groups.find((g) => g.key === 'forwards')!.units[0]!.slots[1]!;
+    expect(slot.playing).toBe(x);
+    expect(slot.lock).toBe(x);
+    expect(v1.notes).toEqual([]);
+    call({ type: 'scratch', player: x, scratched: true });
+    const v2 = call<LinesView>({ type: 'get', view: { kind: 'lines' } });
+    const after = v2.groups.find((g) => g.key === 'forwards')!.units[0]!.slots[1]!;
+    expect(after.lock).toBe(x);
+    expect(after.playing).not.toBe(x);
+    const name = v2.skaters.find((o) => o.id === x)!.name;
+    expect(v2.notes.some((n) => n.includes(name) && /forward line 1 C/.test(n))).toBe(true);
+    // The coach decides everything again: no locks.
+    call({ type: 'setClub', club: 'VAN', patch: { lines: null, units: null, goalie: null, locks: {} } });
+    expect(call<LinesView>({ type: 'get', view: { kind: 'lines' } }).groups.every((g) => g.units.every((u) => u.slots.every((s) => s.lock === '')))).toBe(true);
+  });
+});
+
 describe('lines', () => {
   it('a line change through the worker changes who plays: the new first-line centre plays more a game than before and more than the man he displaced, over the next 20 games', () => {
     const { call, handler } = setup();
@@ -96,7 +123,7 @@ describe('lines', () => {
     lines.forwards[3]![1] = top;
     call<Summary>({ type: 'setClub', club: 'VAN', patch: { lines } });
     const after = call<LinesView>({ type: 'get', view: { kind: 'lines' } });
-    expect(after.groups.find((g) => g.key === 'forwards')!.units[0]!.slots[1]).toEqual({ label: 'C', own: fourth, playing: fourth, off: false });
+    expect(after.groups.find((g) => g.key === 'forwards')!.units[0]!.slots[1]).toEqual({ label: 'C', own: fourth, playing: fourth, off: false, lock: '' });
     expect(after.notes).toEqual([]);
     for (let i = 0; i < 20; i++) call({ type: 'sim', stop: 'nextUserGame' });
     const all = userGames(handler.state()!);

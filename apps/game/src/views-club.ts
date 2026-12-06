@@ -4,7 +4,7 @@
  * name); names come with positions wherever a list could be ambiguous.
  */
 import {
-  backupEvery, clubUnits, coachPlan, goalieTotals, setClub, skaterTotals, standings, startsBackup, TUNING,
+  backupEvery, clubUnits, lockKey, coachPlan, goalieTotals, setClub, skaterTotals, standings, startsBackup, TUNING,
   type ClubPatch, type ClubState, type GoalieTotal, type LeaguePlayer, type LeagueState, type SkaterTotal,
 } from '@hockey/league';
 import type { SimTeam } from '@hockey/sim';
@@ -128,14 +128,14 @@ export function linesView(st: LeagueState): LinesView {
       key: 'forwards', label: 'Forward lines', coach: coachF,
       units: Array.from({ length: TUNING.lines }, (_, i) => ({
         label: `Line ${i + 1}`,
-        slots: FS.map((pos, k) => { const playing = play.forwards[i]?.[k] ?? ''; return { label: pos, own: coachF ? '' : own!.forwards[i]?.[k] ?? '', playing, off: isDefencePos(posOf.get(playing) ?? '') }; }),
+        slots: FS.map((pos, k) => { const playing = play.forwards[i]?.[k] ?? ''; return { label: pos, own: coachF ? '' : own!.forwards[i]?.[k] ?? '', playing, off: isDefencePos(posOf.get(playing) ?? ''), lock: club.locks?.[lockKey('forwards', i, k)] ?? '' }; }),
       })),
     },
     {
       key: 'defence', label: 'Defence pairs', coach: coachD,
       units: Array.from({ length: TUNING.pairs }, (_, i) => ({
         label: `Pair ${i + 1}`,
-        slots: DS.map((pos, k) => { const playing = play.defence[i]?.[k] ?? ''; const p = posOf.get(playing) ?? 'LD'; return { label: pos, own: coachD ? '' : own!.defence[i]?.[k] ?? '', playing, off: !isDefencePos(p) }; }),
+        slots: DS.map((pos, k) => { const playing = play.defence[i]?.[k] ?? ''; const p = posOf.get(playing) ?? 'LD'; return { label: pos, own: coachD ? '' : own!.defence[i]?.[k] ?? '', playing, off: !isDefencePos(p), lock: club.locks?.[lockKey('defence', i, k)] ?? '' }; }),
       })),
     },
   ];
@@ -147,7 +147,7 @@ export function linesView(st: LeagueState): LinesView {
       key: u.key, label: u.label, coach,
       units: Array.from({ length: u.count }, (_, i) => ({
         label: `${u.unit}${i + 1}`,
-        slots: Array.from({ length: u.size }, (_, k) => ({ label: String(k + 1), own: coach ? '' : mineU?.[i]?.[k] ?? '', playing: playingUnits[u.key][i]?.[k] ?? '', off: false })),
+        slots: Array.from({ length: u.size }, (_, k) => ({ label: String(k + 1), own: coach ? '' : mineU?.[i]?.[k] ?? '', playing: playingUnits[u.key][i]?.[k] ?? '', off: false, lock: club.locks?.[lockKey(u.key, i, k)] ?? '' })),
       })),
     });
   }

@@ -193,7 +193,7 @@ export type RosterView = {
 /** `style`: his type, "secondary primary" ("Playmaker Sniper"), the primary alone when pure, null for a goalie or a man with none. `record`: a goalie's "W-L-OTL · .917" once he has played, else ''. */
 export type LineOption = { id: string; name: string; position: string; overall: number; points: number; record: string; style: string | null; scratched: boolean };
 /** `off`: the man playing it is out of position (a defenceman at forward or a forward on defence). */
-export type LineSlot = { label: string; own: string; playing: string; off: boolean };
+export type LineSlot = { label: string; own: string; playing: string; off: boolean; /** The man locked into this slot ('' none). The coach may skip a lock he cannot honour: `playing` is who plays. */ lock: string };
 export type LineGroupKey = 'forwards' | 'defence' | 'powerPlay' | 'penaltyKill' | 'overtime';
 export type LineGroup = { key: LineGroupKey; label: string; coach: boolean; units: { label: string; slots: LineSlot[] }[] };
 export type LinesView = {

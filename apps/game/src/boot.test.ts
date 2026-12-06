@@ -269,6 +269,48 @@ describe('the Lines page by hand', () => {
   });
 });
 
+describe('locks on the Lines page', () => {
+  const lock = (g: string, u: number, k: number) => $<HTMLButtonElement>(`button.lock[data-lock-group="${g}"][data-lock-unit="${u}"][data-lock-slot="${k}"]`)!;
+  it('in a group the coach decides, a move by click locks the man, the mark shows it, unlocking gives the slot back, and "Let the coach decide everything" clears the locks', async () => {
+    await start();
+    await newGame();
+    location.hash = '#/lines';
+    await until(() => $('.chip[data-group="forwards"]'));
+    expect(chip('forwards', 0, 1).disabled).toBe(false);
+    expect(lock('forwards', 0, 1).getAttribute('aria-label')).toMatch(/^Lock/);
+    const a = chip('forwards', 0, 1).dataset.player, b = chip('forwards', 3, 1).dataset.player;
+    chip('forwards', 0, 1).click();
+    chip('forwards', 3, 1).click();
+    await until(() => chip('forwards', 0, 1).dataset.player === b && lock('forwards', 0, 1).getAttribute('aria-pressed') === 'true');
+    expect(lock('forwards', 0, 1).getAttribute('aria-label')).toMatch(/^Unlock/);
+    expect(chip('forwards', 0, 1).classList.contains('locked')).toBe(true);
+    expect(chip('forwards', 3, 1).dataset.player).toBe(a);
+    expect($('.alert:not([hidden])')).toBeNull();
+    // Unlock the first: the slot is the coach's again, the other lock stays.
+    lock('forwards', 0, 1).click();
+    await until(() => lock('forwards', 0, 1).getAttribute('aria-pressed') === 'false');
+    expect(chip('forwards', 0, 1).classList.contains('locked')).toBe(false);
+    expect(lock('forwards', 3, 1).getAttribute('aria-pressed')).toBe('true');
+    expect(chip('forwards', 3, 1).dataset.player).toBe(a);
+    // Lock a slot as it stands.
+    lock('forwards', 1, 0).click();
+    await until(() => lock('forwards', 1, 0).getAttribute('aria-pressed') === 'true');
+    $<HTMLButtonElement>('#all-coach')!.click();
+    await until(() => document.querySelectorAll('button.lock[aria-pressed="true"]').length === 0);
+  });
+
+  it('a group the owner sets shows no lock marks', async () => {
+    await start();
+    await newGame();
+    location.hash = '#/lines';
+    await until(() => $('[data-coach="forwards"]'));
+    $<HTMLInputElement>('[data-coach="forwards"]')!.click();
+    await until(() => /Forward lines: yours/.test($('.status')!.textContent ?? ''));
+    expect(document.querySelectorAll('[data-group="forwards"] button.lock').length).toBe(0);
+    expect(document.querySelectorAll('section[data-group="defence"] button.lock').length).toBeGreaterThan(0);
+  });
+});
+
 describe('the Lines page when the page cannot redraw', () => {
   it('a refused change whose redraw fails still shows the refusal, and nothing is left unhandled', async () => {
     const unhandled: unknown[] = [];
