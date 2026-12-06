@@ -105,6 +105,10 @@ export type HomeView = {
   last: GameLine | null; recent: GameLine[];
   /** The user club's games in the next seven days (from `summary.date`). */
   next: GameLine[];
+  /** All of the user club's games in those seven days, played or not (the week strip). */
+  week: GameLine[];
+  /** The user club's next game still to play, with both clubs' records (win-loss-overtime loss); null when none is left. */
+  matchup: { game: GameLine; homeRecord: string; awayRecord: string } | null;
   /** The days the next-seven list covers. */
   from: string; to: string;
   /** Ranked: the user club's items first (see views.ts rankNews), without the results Recent already shows. */

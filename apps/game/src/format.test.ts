@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, clock, dateLong, dateShort, decimal, inkOn, pct3, periodLabel, record, signed, toi } from './format';
+import { addDays, clock, dateLong, dateShort, decimal, dayHead, initialName, inkOn, monthDay, pct3, periodLabel, record, signed, splitClub, toi } from './format';
 
 describe('format', () => {
   it('records, signs and rates', () => {
@@ -39,5 +39,20 @@ describe('format', () => {
     expect(inkOn('#FFB81C')).toBe('#111');
     expect(inkOn('#00205B')).toBe('#fff');
     expect(inkOn('#CFCFCF')).toBe('#111');
+  });
+
+  it('night-edition short forms: day heads, month and day, club city and nickname, initials', () => {
+    expect(dayHead('2026-11-17')).toBe('Tue 17');
+    expect(monthDay('2026-11-07')).toBe('Nov 7');
+    expect(splitClub('Vancouver Canucks')).toEqual({ city: 'Vancouver', nick: 'Canucks' });
+    expect(splitClub('Toronto Maple Leafs')).toEqual({ city: 'Toronto', nick: 'Maple Leafs' });
+    expect(splitClub('Vegas Golden Knights')).toEqual({ city: 'Vegas', nick: 'Golden Knights' });
+    expect(splitClub('St. Louis Blues')).toEqual({ city: 'St. Louis', nick: 'Blues' });
+    expect(splitClub('Tampa Bay Lightning')).toEqual({ city: 'Tampa Bay', nick: 'Lightning' });
+    expect(splitClub('Columbus Blue Jackets')).toEqual({ city: 'Columbus', nick: 'Blue Jackets' });
+    expect(initialName('Elias Pettersson')).toBe('E. Pettersson');
+    expect(initialName('A.J. Greer')).toBe('A.J. Greer');
+    expect(initialName('Madonna')).toBe('Madonna');
+    expect(initialName('Jean-Gabriel Pageau')).toBe('J. Pageau');
   });
 });

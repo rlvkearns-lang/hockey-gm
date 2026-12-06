@@ -67,6 +67,31 @@ describe('the worker', () => {
     expect(home.news.some((n) => n.kind === 'result' && recent.has(n.game!))).toBe(false);
   });
 
+  it('home: the week strip lists every game of the club in the seven days from the current date, and the matchup is its next game with both records', () => {
+    const { call, handler } = setup();
+    call<Summary>({ type: 'new', club: 'VAN', seed: 12345 });
+    const check = () => {
+      const st = handler.state()!;
+      const home = call<HomeView>({ type: 'get', view: { kind: 'home' } });
+      const mine = st.schedule.filter((s) => s.home === 'VAN' || s.away === 'VAN');
+      expect(home.week.map((g) => g.id)).toEqual(mine.filter((s) => s.day >= st.day && s.day < st.day + 7).map((s) => s.id));
+      for (const g of home.week) expect(g.date >= home.from && g.date <= home.to).toBe(true);
+      // The games still to play in the week are the ones `next` lists; a played one carries its score.
+      expect(home.week.filter((g) => g.score === undefined).map((g) => g.id)).toEqual(home.next.map((g) => g.id));
+      const ahead = mine.find((s) => st.results[s.id] === undefined);
+      if (ahead === undefined) { expect(home.matchup).toBeNull(); return; }
+      expect(home.matchup!.game.id).toBe(ahead.id);
+      const rec = (c: string) => { const r = st.records[c]!; return `${r.w}-${r.l}-${r.otl}`; };
+      expect(home.matchup!.homeRecord).toBe(rec(ahead.home));
+      expect(home.matchup!.awayRecord).toBe(rec(ahead.away));
+    };
+    check();
+    call({ type: 'sim', stop: 'week' });
+    check();
+    call({ type: 'sim', stop: 'seasonEnd' });
+    check();
+  });
+
   it('standings rows match standings()', () => {
     const { call, handler } = setup();
     call({ type: 'new', club: 'TOR', seed: 3 });

@@ -61,3 +61,32 @@ export function inkOn(hex: string): string {
   // Contrast against white v against #111 (L ≈ 0.0056): pick the larger.
   return (1.05 / (L + 0.05)) >= ((L + 0.05) / 0.0556) ? '#fff' : '#111';
 }
+
+/** "Tue 17": the weekday and day of the month (the strip and the month list). */
+export function dayHead(date: string): string {
+  const d = utc(date);
+  return `${WEEKDAY[d.getUTCDay()]!.slice(0, 3)} ${d.getUTCDate()}`;
+}
+
+/** "Nov 7". */
+export function monthDay(date: string): string {
+  const d = utc(date);
+  return `${MONTH[d.getUTCMonth()]!.slice(0, 3)} ${d.getUTCDate()}`;
+}
+
+const TWO_WORD_NICKS = ['Maple Leafs', 'Red Wings', 'Blue Jackets', 'Golden Knights'];
+
+/** "Vancouver Canucks" into its city and nickname. */
+export function splitClub(name: string): { city: string; nick: string } {
+  for (const n of TWO_WORD_NICKS) if (name.endsWith(` ${n}`)) return { city: name.slice(0, name.length - n.length - 1), nick: n };
+  const at = name.lastIndexOf(' ');
+  return at < 0 ? { city: name, nick: name } : { city: name.slice(0, at), nick: name.slice(at + 1) };
+}
+
+/** "E. Pettersson": the first name as an initial (a first name already given as initials stays). */
+export function initialName(name: string): string {
+  const at = name.indexOf(' ');
+  if (at < 0) return name;
+  const first = name.slice(0, at);
+  return first.includes('.') ? name : `${first[0]}. ${name.slice(at + 1)}`;
+}

@@ -60,7 +60,10 @@ export function home(st: LeagueState): HomeView {
   const sum = summary(st);
   const mine = st.schedule.filter((s) => isUser(st, s));
   const played = mine.filter((s) => st.results[s.id] !== undefined);
-  const next = mine.filter((s) => st.results[s.id] === undefined && s.day >= st.day && s.day < st.day + 7);
+  const week = mine.filter((s) => s.day >= st.day && s.day < st.day + 7);
+  const next = week.filter((s) => st.results[s.id] === undefined);
+  const ahead = mine.find((s) => st.results[s.id] === undefined);
+  const rec = (c: string) => { const r = st.records[c]!; return `${r.w}-${r.l}-${r.otl}`; };
   const rows = standings(st);
   const division = st.clubs.find((c) => c.id === st.userClub)!.division;
   const sk = skaterTotals(st);
@@ -78,6 +81,8 @@ export function home(st: LeagueState): HomeView {
     last: played.length > 0 ? gameLine(st, played[played.length - 1]!) : null,
     recent: played.slice(-5).reverse().map((s) => gameLine(st, s)),
     next: next.map((s) => gameLine(st, s)),
+    week: week.map((s) => gameLine(st, s)),
+    matchup: ahead === undefined ? null : { game: gameLine(st, ahead), homeRecord: rec(ahead.home), awayRecord: rec(ahead.away) },
     from: sum.date, to: addDays(sum.date, 6),
     news: rankNews(st).filter((n) => !(n.kind === 'result' && n.game !== undefined && shown.has(n.game)))
       .map((n) => (n.player !== undefined && who.has(n.player) ? { ...n, playerName: who.get(n.player)!.p.name } : n)),
