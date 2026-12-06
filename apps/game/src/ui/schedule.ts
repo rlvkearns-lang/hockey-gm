@@ -178,7 +178,7 @@ async function monthPage(app: App, root: HTMLElement, wanted: string | undefined
   };
   // Escape clears the selection and puts focus back on its day.
   cal.addEventListener('keydown', (e) => {
-    if (e.key !== 'Escape' || pick.date === null) return;
+    if (e.key !== 'Escape' || pick.date === null || e.target instanceof HTMLInputElement) return;
     const was = pick.date;
     pick.date = null;
     draw(was);

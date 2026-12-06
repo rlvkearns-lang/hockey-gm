@@ -100,12 +100,13 @@ export function teamTabs(current: 'roster' | 'lines' | 'tactics'): HTMLElement {
   return h('nav', { class: 'tabs', 'aria-label': 'Club pages' }, tab('roster', 'Team'), tab('lines', 'Lines'), tab('tactics', 'Tactics'));
 }
 
-/** Five star places for a count in halves (0.5..5): full stars accent, a half star clipped by CSS, the rest dim. Text only. */
+/** Five star places for a count in halves (0.5..5). Every place is a dim star; a full or half star lays an accent star over it, the half one clipped to half the glyph box by CSS. Text only. */
 export function stars(count: number): HTMLElement {
   const places: HTMLElement[] = [];
   for (let i = 0; i < 5; i++) {
-    const cls = count >= i + 1 ? 'full' : count >= i + 0.5 ? 'half' : 'empty';
-    places.push(h('span', { class: `st ${cls}`, 'aria-hidden': 'true' }, '\u2605'));
+    const kind = count >= i + 1 ? 'full' : count >= i + 0.5 ? 'half' : null;
+    places.push(h('span', { class: 'st', 'aria-hidden': 'true' }, '\u2605', kind === null ? null : h('span', { class: `on ${kind}` }, '\u2605')));
   }
-  return h('span', { class: 'stars', role: 'img', 'aria-label': `${count} stars` }, ...places);
+  const label = count === 1 ? '1 star' : `${count} stars`;
+  return h('span', { class: 'stars', role: 'img', 'aria-label': label }, ...places);
 }

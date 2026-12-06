@@ -145,7 +145,7 @@ describe('Calendar: sim to a date', () => {
     input.value = input.min;
     input.dispatchEvent(new Event('input', { bubbles: true }));
     $<HTMLButtonElement>('.cal-pick button')!.click();
-    await until(() => /Played|Nothing/.test($('.status')!.textContent ?? ''));
+    await until(() => $('.bar-date')!.textContent!.includes(monthDay(input.min)));
     expect((await client().get({ kind: 'summary' })).date).toBe(input.min);
   });
 
@@ -179,5 +179,43 @@ describe('Calendar: sim to a date', () => {
     expect($$('.cell.pickable')).toHaveLength(0);
     expect($('.cal-pick')).toBeNull();
     expect($('.cal-list li.pickable')).toBeNull();
+  });
+
+  it('a date stop that only crosses a day with no games says nothing; "Season over" only when the season is over', async () => {
+    await newGame();
+    await calendar('#/schedule/2026-11');
+    const go = async (date: string) => {
+      const input = $<HTMLInputElement>('.cal-pick input[type=date]')!;
+      input.value = date;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      $<HTMLButtonElement>('.cal-pick button')!.click();
+      await until(() => $('.bar-date')!.textContent!.includes(monthDay(date)));
+      await idle();
+    };
+    await go('2026-11-20'); // a day with no games anywhere: it becomes today
+    await calendar('#/schedule/2026-11');
+    await go('2026-11-21'); // plays nothing
+    expect((await client().get({ kind: 'summary' })).date).toBe('2026-11-21');
+    expect($('.status')!.textContent).toBe('');
+    $<HTMLButtonElement>('.sim button[data-stop="seasonEnd"]')!.click();
+    await until(() => /Played/.test($('.status')!.textContent ?? ''));
+    await idle();
+    $<HTMLButtonElement>('.sim button[data-stop="end"]')!.click();
+    await until(() => $('.bar-date')!.textContent!.startsWith('Season over'));
+    await idle();
+    expect($('.status')!.textContent).not.toMatch(/Nothing left/);
+  });
+
+  it('Escape inside the date input leaves the selection alone', async () => {
+    await newGame();
+    await calendar();
+    const date = futureGame().dataset.date!;
+    pick(date).click();
+    await until(() => $('.cell.sel'));
+    const input = $<HTMLInputElement>('.cal-pick input[type=date]')!;
+    const cell = $('.cell.sel')!;
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect($('.cell.sel')).toBe(cell);
+    expect($('.cell.sel')!.dataset.date).toBe(date);
   });
 });
