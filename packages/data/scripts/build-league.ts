@@ -20,7 +20,7 @@ const dataDir = resolve(root, process.argv[2] ?? 'data/nhl/2026-12-05');
 if (process.env.RATING_SCALE !== undefined) (SIM as { ratingScale: number }).ratingScale = Number(process.env.RATING_SCALE);
 const snap = loadSnapshot(dataDir);
 const league = buildFrom(snap, (r) => {
-  console.log(`calibration: ${r.moved} men moved, ${r.atReach} with accuracy at the reach; goals per attempt left over (log, sim/real): mean ${r.goalGap.mean.toFixed(3)}, mean abs ${r.goalGap.meanAbs.toFixed(3)}, largest ${r.goalGap.max.toFixed(3)}`);
+  console.log(`calibration: ${r.moved} men moved, ${r.atReach} with accuracy at the reach; goals per attempt left over (log, sim/real): mean ${r.goalGap.mean.toFixed(3)}, mean abs ${r.goalGap.meanAbs.toFixed(3)}, largest ${r.goalGap.max.toFixed(3)}; league level of finishing ${r.level.toFixed(2)} points; common gaps (log) goals ${r.common.goals.toFixed(3)}, attempts ${r.common.attempts.toFixed(3)}, assists ${r.common.assists.toFixed(3)}`);
 });
 const out = process.env.OUT ?? join(here, '..', 'league.json');
 const text = JSON.stringify(league);

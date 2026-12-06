@@ -168,3 +168,35 @@ export function rateFinish(group: Two[], regular: boolean[], stat: Stat, floor: 
   const pool = vals.filter((_, i) => regular[i] && !thin[i]);
   return percentiles(vals, pool).map((p, i) => curve(thin[i] ? Math.min(p, P.thinCap) : p));
 }
+
+/**
+ * Shooting percentages on one scale for all skaters (Task 6). Each group's values are pulled to its replacement-level
+ * prior as in rateFinish, with k counted in goals, not shots (k times the first group's regulars' pooled rate over the
+ * group's: a defenceman's hundred shots at six per cent are half the evidence of a forward's at thirteen); then shifted
+ * so the median of the group's pool sits on the first group's (the point's distance is the sim's to carry, TUNING
+ * goal.defence there, so a defenceman reads as a shooter among shooters, not among defencemen); every man is ranked
+ * among the pool of all groups (regulars with at least `floor` shots of the kind), on the curve. A man under the floor
+ * is pulled with thinK times k and capped at the pool's thinCap percentile. Unrounded, by group.
+ */
+export function rateFinishPooled(groups: { two: Two[]; regular: boolean[] }[], stat: Stat, floor: number): number[][] {
+  const P = TUNING.accuracyPool;
+  const ref = groupMean(groups[0]!.two.filter((_, i) => groups[0]!.regular[i]), stat);
+  const per = groups.map(({ two, regular }) => {
+    const plain = two.map((t) => (t.cur ? stat.den(t.cur) : 0) + (t.prev ? stat.den(t.prev) : 0));
+    const k = stat.k * ref / groupMean(two.filter((_, i) => regular[i]), stat);
+    const st = { ...stat, k };
+    const to = prior(two, regular, st);
+    const thin = plain.map((n) => n < floor);
+    const vals = two.map((t, i) => shrunk(t, thin[i] ? { ...st, k: k * P.thinK } : st, to));
+    const pool = vals.filter((_, i) => regular[i] && !thin[i]);
+    return { vals, thin, pool };
+  });
+  const centre = median(per[0]!.pool);
+  for (const g of per) {
+    const shift = centre - median(g.pool);
+    g.vals = g.vals.map((v) => v + shift);
+    g.pool = g.pool.map((v) => v + shift);
+  }
+  const pool = per.flatMap((g) => g.pool);
+  return per.map((g) => percentiles(g.vals, pool).map((p, i) => curve(g.thin[i] ? Math.min(p, P.thinCap) : p)));
+}

@@ -5,10 +5,12 @@
  *
  * Stat ratings (rates.ts: two seasons blended, pulled to the replacement-level prior, ranked within forwards or
  * defencemen, curve):
- *   wristAccuracy  wrist/snap/backhand shooting %, ranked among the men with TUNING.accuracyPool.floor shots
- *                  (rateFinish: a man under it pulled harder and capped); the calibration nudges it at most
- *                  TUNING.calibrate.accuracy.reach, above the curve's top only for the pool's top twentieth
- *   slapAccuracy   slapshot shooting %, the same way (nudged with wristAccuracy)
+ *   wristAccuracy  wrist/snap/backhand shooting %, on one scale for forwards and defencemen (rateFinishPooled:
+ *                  ranked among the men of both groups with TUNING.accuracyPool.floor shots, a defenceman's value
+ *                  shrunk by goals' worth of evidence and centred on the forwards; a man under the floor pulled
+ *                  harder and capped); the calibration nudges it at most TUNING.calibrate.accuracy.reach from that
+ *                  plus the league's level, above the curve's top only for the pool's top twentieth
+ *   slapAccuracy   slapshot shooting %, ranked within the group (rateFinish), nudged with wristAccuracy
  *   wristPower     tracking: average shot speed .5, top shot speed .5
  *   slapPower      tracking: top shot speed .6, share of attempts over 80 mph .4
  *   passing        primary assists per 60 .6, assists per 60 .4
@@ -47,7 +49,7 @@ import { blendHabits, stylesOf } from '@hockey/engine/src/styles';
 import { TUNING as SIM, createRng } from '@hockey/sim';
 import type { SkaterSeason } from './load';
 import type { Target } from './calibrate';
-import { blend, curve, percentiles, prior, rateFinish, rateGroup, rating, shrunk, shrunkAll, type Stat, type Two } from './rates';
+import { blend, curve, groupMean, percentiles, prior, rateFinish, rateFinishPooled, rateGroup, rating, shrunk, shrunkAll, type Stat, type Two } from './rates';
 import { TUNING } from './tuning';
 
 const K = TUNING.k;
@@ -156,6 +158,11 @@ export function hitFactor(a: SkaterAttrs): number {
   const H = SIM.hits;
   return SIM_UP(a.bodyChecking, H.bodyChecking) * SIM_UP(a.aggression, H.aggression) * SIM_UP(a.strength, H.strength);
 }
+/** The sim's takeaway factor (ratings.ts skaterRates takeF, without badges). */
+export function takeFactor(a: SkaterAttrs): number {
+  const T = SIM.takeaways;
+  return SIM_UP(a.stickChecking, T.stickChecking) * SIM_UP(a.compete, T.compete) * SIM_UP(a.acceleration, T.acceleration) * SIM_UP(a.iq, T.iq);
+}
 export function blockFactor(a: SkaterAttrs): number {
   const B = SIM.block;
   return SIM_UP(a.shotBlocking, B.pickShotBlocking) * SIM_UP(a.compete, B.pickCompete);
@@ -206,12 +213,20 @@ export type SkaterOut = { attrs: SkaterAttrs; tendencies: Required<Tendencies>; 
  */
 function targets(two: Two[], regular: boolean[]): Target[] {
   const C = TUNING.calibrate.k;
-  const of = (stat: Stat, k: number) => { const st = { ...stat, k }; const to = prior(two, regular, st); return two.map((t) => shrunk(t, st, to)); };
+  const hits = shrunkAll(two, regular, STATS.hits60), take = shrunkAll(two, regular, STATS.takeaways60);
+  // A regular's rate is pulled to the regulars' pooled rate (what a regular does), anyone else's to the
+  // replacement-level prior (a man the stats say little about is a depth man).
+  const of = (stat: Stat, k: number) => {
+    const st = { ...stat, k };
+    const to = prior(two, regular, st), mean = groupMean(two.filter((_, i) => regular[i]), st);
+    return two.map((t, i) => shrunk(t, st, regular[i] ? mean : to));
+  };
   const a = of(STATS.attempts60, C.attempts), g = of(STATS.goalsPerAttempt, C.goalsPerAttempt), s = of(STATS.assists60, C.assists);
   const plain = (t: Two, f: (x: SkaterSeason) => number) => (t.cur ? f(t.cur) : 0) + (t.prev ? f(t.prev) : 0);
   return two.map((t, i) => ({
     attempts: a[i]!, goals: a[i]! * g[i]!, assists: s[i]!, toi: blend(t, (x) => x.toi / 60) / Math.max(1e-9, blend(t, (x) => x.gp)),
     shots: { wrist: plain(t, (x) => x.shotsWrist), slap: plain(t, (x) => x.shotsSlap) },
+    hits: hits.values[i]! / hits.mean, takeaways: take.values[i]! / take.mean,
   }));
 }
 
@@ -219,7 +234,7 @@ function targets(two: Two[], regular: boolean[]): Target[] {
  * Ratings and habits of one group (all forwards or all defencemen with a game in either season). `durability` is filled
  * by the caller's durability(); here it is left at the curve's centre.
  */
-export function rateSkaters(players: SkaterIn[], group: 'F' | 'D'): SkaterOut[] {
+export function rateSkaters(players: SkaterIn[], group: 'F' | 'D', finish?: { wrist: number[]; slap: number[] }): SkaterOut[] {
   const two = players.map((p) => p.two);
   const regular = two.map(isRegular);
   const attrs: SkaterAttrs[] = players.map(() => flat(TUNING.build.base));
@@ -227,10 +242,11 @@ export function rateSkaters(players: SkaterIn[], group: 'F' | 'D'): SkaterOut[] 
     const r = rateGroup(two, regular, parts.map(([s, w]) => ({ stat: STATS[s], w })));
     r.forEach((x, i) => { attrs[i]![attr] = x; });
   }
-  // Finishing: each shooting percentage ranked among the men with enough shots of its kind (TUNING.accuracyPool).
+  // Finishing: each shooting percentage ranked among the men with enough shots of its kind (TUNING.accuracyPool), on
+  // one scale for all skaters when the caller gives it (finishingScale), else within the group.
   const F = TUNING.accuracyPool.floor;
-  rateFinish(two, regular, STATS.wristPct, F.wrist).forEach((x, i) => { attrs[i]!.wristAccuracy = x; });
-  rateFinish(two, regular, STATS.slapPct, F.slap).forEach((x, i) => { attrs[i]!.slapAccuracy = x; });
+  (finish?.wrist ?? rateFinish(two, regular, STATS.wristPct, F.wrist)).forEach((x, i) => { attrs[i]!.wristAccuracy = x; });
+  (finish?.slap ?? rateFinish(two, regular, STATS.slapPct, F.slap)).forEach((x, i) => { attrs[i]!.slapAccuracy = x; });
   // The style matcher reads each rating against his own mean, so it reads finishing on the scale of the other ratings
   // (ranked among all the group's regulars): the pool's scale puts the many men with no slapshots low, a matter of
   // evidence, not a sign of an Enforcer.
@@ -251,6 +267,7 @@ export function rateSkaters(players: SkaterIn[], group: 'F' | 'D'): SkaterOut[] 
   // Real rates for the habits: attempts and blocks against the group's regulars, hits against every regular skater
   // (the sim picks a hitter from all five men by weight alone).
   const attempts = shrunkAll(two, regular, STATS.attempts60), blocks = shrunkAll(two, regular, STATS.blocks60), hits = shrunkAll(two, regular, STATS.hits60);
+  const takeaways = shrunkAll(two, regular, STATS.takeaways60);
   const HB = SIM.habitBase;
   const base = meanHabits(group);
   const refShoot = shootFactor(flat(TUNING.build.base)), refHit = hitFactor(flat(TUNING.build.base)), refBlock = blockFactor(flat(TUNING.build.base));
@@ -276,9 +293,31 @@ export function rateSkaters(players: SkaterIn[], group: 'F' | 'D'): SkaterOut[] 
     } as Required<Tendencies>);
     const style = readStyle(p.position, roundAll({ ...a, wristAccuracy: scaleWrist[i]!, slapAccuracy: scaleSlap[i]! }), { ...base, ...habits() });
     builtNow(styleBias(style.primary, style.secondary), noise[i]!);
-    const tendencies = { ...blendHabits(style.primary, style.secondary), ...habits() };
+    // The sim's club hit and takeaway rates read the men's pick weights (factor times habit base plus habit) over its
+    // reference weight, so the hit and forecheck habits are solved against that: a man who hits (takes the puck) at
+    // his group's regular rate has the reference weight, and the league's totals come out at the NHL's.
+    const weight = (ratio: number, base: number, ref: number, factor: number) => Math.max(0, Math.min(1, (ratio * ref) / factor - base));
+    const ra = roundAll(a);
+    const tendencies = {
+      ...blendHabits(style.primary, style.secondary), ...habits(),
+      hit: weight(hits.values[i]! / hits.mean, HB.hit, SIM.hits.reference, hitFactor(ra)),
+      forecheck: weight(takeaways.values[i]! / takeaways.mean, HB.forecheck, SIM.takeaways.reference, takeFactor(ra)),
+    };
     return { attrs: roundAll(a), tendencies: roundHabits(tendencies), style, target: target[i]! };
   });
+}
+
+/**
+ * Wrist accuracy of the forwards and the defencemen on one scale (rates.ts rateFinishPooled): a defenceman's shooting
+ * percentage is read against the forwards' (the point's distance is the sim's), so a defenceman who scores little does
+ * not read as an elite shooter. Slap accuracy stays ranked within the group: the slapshot is the defencemen's shot, and
+ * most forwards have too few for a common pool (their slap evidence sits at the prior either way).
+ */
+export function finishingScale(groups: SkaterIn[][]): { wrist: number[]; slap: number[] }[] {
+  const g = groups.map((ps) => { const two = ps.map((p) => p.two); return { two, regular: two.map(isRegular) }; });
+  const F = TUNING.accuracyPool.floor;
+  const wrist = rateFinishPooled(g, STATS.wristPct, F.wrist);
+  return g.map(({ two, regular }, i) => ({ wrist: wrist[i]!, slap: rateFinish(two, regular, STATS.slapPct, F.slap) }));
 }
 
 /** Ratings rounded to integers 1..100. */

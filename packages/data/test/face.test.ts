@@ -148,6 +148,18 @@ describe('shooting ratings a fan can read', () => {
     for (const p of all.filter((x) => x.position !== 'G' && two(x.nhlId, (s) => s.shotsWrist) < 60)) expect(p.attrs.wristAccuracy, p.name).toBeLessThan(90);
   });
 
+  // One scale for all skaters (Task 6): a defenceman's finishing is read on the forwards' scale, the point's distance
+  // carried by the sim, so a defenceman who scores little does not read as an elite shooter.
+  it('rates no defenceman with under 12 goals a season (per 82 games, two seasons) at wristAccuracy 90 or more', () => {
+    for (const p of all.filter((x) => isD(x) && x.real !== null && x.real.gp > 0 && (82 * x.real.goals) / x.real.gp < 12)) expect(p.attrs.wristAccuracy, p.name).toBeLessThan(90);
+  });
+
+  it('puts the median regular defenceman within 6 points of the median regular forward in wristAccuracy (one scale)', () => {
+    const f = median(all.filter((p) => isF(p) && gp(p) >= 60).map((p) => p.attrs.wristAccuracy));
+    const d = median(all.filter((p) => isD(p) && gp(p) >= 60).map((p) => p.attrs.wristAccuracy));
+    expect(Math.abs(f - d)).toBeLessThanOrEqual(6);
+  });
+
   it('caps shown accuracy at 99', () => {
     for (const p of all.filter((x) => x.position !== 'G')) {
       expect(p.attrs.wristAccuracy, p.name).toBeLessThanOrEqual(99);

@@ -13,7 +13,7 @@ import { createRng } from '@hockey/sim';
 import { joinCap, loadSnapshot, type RosterEntry, type Snapshot } from './load';
 import { overall } from './overall';
 import { rating, type Two } from './rates';
-import { durability, rateSkaters, readStyle, roundAll, roundHabits, styleBias, type SkaterIn, type SkaterOut } from './skater-ratings';
+import { durability, finishingScale, rateSkaters, readStyle, roundAll, roundHabits, styleBias, type SkaterIn, type SkaterOut } from './skater-ratings';
 import { leagueSavePct, rateGoalie, type GoalieIn } from './goalie-ratings';
 import { TUNING } from './tuning';
 import { calibrate, type CalibrationReport, type Target } from './calibrate';
@@ -99,7 +99,7 @@ export function buildFrom(snap: Snapshot, report?: (r: CalibrationReport) => voi
   // Skaters by group, rated together.
   const rated = new Map<number, Omit<SkaterOut, 'target'>>();
   const targets = new Map<string, Target>();
-  for (const group of ['F', 'D'] as const) {
+  const groups = (['F', 'D'] as const).map((group) => {
     const ins: SkaterIn[] = [];
     for (const p of snap.roster) {
       if (p.positionCode === 'G' || (group === 'D') !== (p.positionCode === 'D')) continue;
@@ -108,7 +108,12 @@ export function buildFrom(snap: Snapshot, report?: (r: CalibrationReport) => voi
       if (!two.cur && !two.prev) { rated.set(p.id, rookieSkater(p.id, position, rookieBase(pickOf(p), ages.get(p.id)!))); continue; }
       ins.push({ nhlId: p.id, two, heightCm: p.heightCm, weightKg: p.weightKg, age: ages.get(p.id)!, clubGames: clubGames.get(p.club) ?? 0, position });
     }
-    const out = rateSkaters(ins, group);
+    return { group, ins };
+  });
+  // Finishing on one scale for forwards and defencemen.
+  const finish = finishingScale(groups.map((g) => g.ins));
+  for (const [gi, { group, ins }] of groups.entries()) {
+    const out = rateSkaters(ins, group, finish[gi]);
     const dur = durability(ins, group);
     ins.forEach((p, i) => { out[i]!.attrs.durability = dur[i]!; rated.set(p.nhlId, out[i]!); targets.set(String(p.nhlId), out[i]!.target); });
   }
