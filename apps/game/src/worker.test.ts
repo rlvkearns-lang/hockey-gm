@@ -62,7 +62,9 @@ describe('the worker', () => {
     expect(home.leaders.points.length).toBe(5);
     expect(home.topScorers.every((p) => p.club === 'VAN')).toBe(true);
     expect(home.news.length).toBeGreaterThan(0);
-    expect(home.news.some((n) => n.kind === 'result')).toBe(true);
+    // The results Recent shows are not repeated in the news.
+    const recent = new Set(home.recent.map((g) => g.id));
+    expect(home.news.some((n) => n.kind === 'result' && recent.has(n.game!))).toBe(false);
   });
 
   it('standings rows match standings()', () => {

@@ -8,7 +8,7 @@
  * dynamic import and replays the requests still waiting. The page then pauses while it sims, and says so.
  */
 import type { ClubPatch, LeagueFile, SimStop } from '@hockey/league';
-import type { FromWorker, Request, SimReply, Summary, ToWorker, ViewRequest, Views } from './protocol';
+import type { FromWorker, Request, ScratchReply, SimReply, Summary, ToWorker, ViewRequest, Views } from './protocol';
 
 type Pending = { req: ToWorker; resolve: (v: unknown) => void; reject: (e: Error) => void; progress?: (done: number, total: number) => void };
 export type Mode = 'starting' | 'worker' | 'local';
@@ -97,6 +97,7 @@ export class Client {
   load(json: string): Promise<Summary> { return this.send({ type: 'load', json }); }
   sim(stop: SimStop, progress?: (done: number, total: number) => void): Promise<SimReply> { return this.send({ type: 'sim', stop }, progress); }
   setClub(club: string, patch: ClubPatch): Promise<Summary> { return this.send({ type: 'setClub', club, patch }); }
+  scratch(player: string, scratched: boolean): Promise<ScratchReply> { return this.send({ type: 'scratch', player, scratched }); }
   get<K extends ViewRequest['kind']>(view: Extract<ViewRequest, { kind: K }>): Promise<Views[K]> { return this.send({ type: 'get', view }); }
 }
 

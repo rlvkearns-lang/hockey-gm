@@ -50,7 +50,7 @@ export function gameLine(st: LeagueState, s: GameSlot): GameLine {
   return line;
 }
 
-function players(st: LeagueState): Map<string, { p: LeaguePlayer; club: string }> {
+export function players(st: LeagueState): Map<string, { p: LeaguePlayer; club: string }> {
   const m = new Map<string, { p: LeaguePlayer; club: string }>();
   for (const c of st.clubs) for (const p of c.players) m.set(p.id, { p, club: c.id });
   return m;
@@ -64,6 +64,8 @@ export function home(st: LeagueState): HomeView {
   const rows = standings(st);
   const division = st.clubs.find((c) => c.id === st.userClub)!.division;
   const sk = skaterTotals(st);
+  const shown = new Set(played.slice(-5).map((s) => s.id));
+  const who = players(st);
   const lead = (list: typeof sk, value: (x: (typeof sk)[number]) => number): Leader[] =>
     list.slice(0, 5).map((x) => ({ id: x.id, name: x.name, club: x.club, position: x.position, gp: x.gp, value: String(value(x)) }));
   const byGoals = [...sk].sort((a, b) => b.g - a.g || b.p - a.p);
@@ -77,7 +79,8 @@ export function home(st: LeagueState): HomeView {
     recent: played.slice(-5).reverse().map((s) => gameLine(st, s)),
     next: next.map((s) => gameLine(st, s)),
     from: sum.date, to: addDays(sum.date, 6),
-    news: rankNews(st),
+    news: rankNews(st).filter((n) => !(n.kind === 'result' && n.game !== undefined && shown.has(n.game)))
+      .map((n) => (n.player !== undefined && who.has(n.player) ? { ...n, playerName: who.get(n.player)!.p.name } : n)),
     lastNight: lastNight(st),
     division: rows.filter((r) => r.division === division),
     divisionName: division,
@@ -188,7 +191,7 @@ export function boxView(st: LeagueState, id: string): BoxView {
       running[g.side]++;
       goals.push({
         clock: clock(g.clock), side: g.side, club: clubOf(g.side), scorer: name(g.scorer), scorerId: g.scorer,
-        assists: g.assists.map(name), strength: strengthOf(g), score: `${running.away}-${running.home}`, gwg: g === gwg,
+        assists: g.assists.map(name), assistIds: g.assists, strength: strengthOf(g), score: `${running.away}-${running.home}`, gwg: g === gwg,
       });
     }
     scoring.push({ period: periodLabel(p, playoff), goals });
@@ -209,7 +212,7 @@ export function boxView(st: LeagueState, id: string): BoxView {
   const penalties: BoxView['penalties'] = [];
   for (let p = 1; p <= full.periods; p++) {
     const items = full.penalties.filter((x) => x.period === p).sort((a, b) => a.clock - b.clock)
-      .map((x) => ({ clock: clock(x.clock), club: clubOf(x.side), player: name(x.player), call: x.call, minutes: x.minutes }));
+      .map((x) => ({ clock: clock(x.clock), club: clubOf(x.side), player: name(x.player), playerId: x.player, call: x.call, minutes: x.minutes }));
     if (items.length > 0) penalties.push({ period: periodLabel(p, playoff), items });
   }
   const fwd = (pos: string) => (pos === 'LD' || pos === 'RD' ? 1 : pos === 'G' ? 2 : 0);
@@ -257,11 +260,11 @@ export function boxView(st: LeagueState, id: string): BoxView {
   const decisions = full.goalies.filter((g) => g.decision !== null).map((g) => {
     const s = book.goalies[g.id];
     const rec = s === undefined ? '' : playoff ? `${s.w}-${s.l}` : `${s.w}-${s.l}-${s.otl}`;
-    return { side: g.side, club: clubOf(g.side), name: name(g.id), decision: g.decision!, record: rec };
+    return { side: g.side, club: clubOf(g.side), id: g.id, name: name(g.id), decision: g.decision!, record: rec };
   });
   return {
     ...base, trimmed: false, penalties, decisions, shots: { home: t.home.shots, away: t.away.shots },
-    shootout: full.shootout.map((x) => ({ club: clubOf(x.side), shooter: name(x.shooter), goal: x.goal })),
+    shootout: full.shootout.map((x) => ({ club: clubOf(x.side), shooter: name(x.shooter), shooterId: x.shooter, goal: x.goal })),
     team, skaters, goalies, stars,
   };
 }

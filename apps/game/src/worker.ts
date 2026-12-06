@@ -9,8 +9,10 @@
  */
 import { loadFromJson, newLeague, saveToJson, setClub, simUntil, type LeagueFile, type LeagueState } from '@hockey/league';
 import { simulateQuick, type GameSimulator } from '@hockey/sim';
-import type { FromWorker, Request, SimReply, ToWorker, ViewRequest } from './protocol';
+import type { FromWorker, Request, ScratchReply, SimReply, ToWorker, ViewRequest } from './protocol';
 import { boxView, clubScheduleView, clubTags, dayView, home, standingsView, summary } from './views';
+import { linesView, playerView, rosterView, scratch, tacticsView } from './views-club';
+import { playoffsView, statsView } from './views-stats';
 
 const now = (): number => (typeof performance !== 'undefined' ? performance.now() : 0);
 
@@ -36,6 +38,12 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
       case 'clubSchedule': return clubScheduleView(need());
       case 'box': return boxView(need(), v.id);
       case 'save': return saveToJson(need());
+      case 'roster': return rosterView(need(), v.club);
+      case 'lines': return linesView(need());
+      case 'tactics': return tacticsView(need());
+      case 'player': return playerView(need(), v.id);
+      case 'stats': return statsView(need(), v.query);
+      case 'playoffs': return playoffsView(need());
     }
   }
 
@@ -45,6 +53,12 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
       case 'new': state = newLeague(league(), msg.club, msg.seed); return summary(state);
       case 'load': state = loadFromJson(msg.json); return summary(state);
       case 'setClub': state = setClub(need(), msg.club, msg.patch); return summary(state);
+      case 'scratch': {
+        const r = scratch(need(), msg.player, msg.scratched);
+        state = r.state;
+        const reply: ScratchReply = { summary: summary(state), freed: r.freed };
+        return reply;
+      }
       case 'get': return view(msg.view);
       case 'sim': {
         const before = need();
