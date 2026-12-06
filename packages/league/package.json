@@ -9,10 +9,8 @@
     "season": "tsx scripts/season.ts"
   },
   "dependencies": {
+    "@hockey/data": "*",
     "@hockey/engine": "*",
     "@hockey/sim": "*"
-  },
-  "devDependencies": {
-    "@hockey/data": "*"
   }
 }
