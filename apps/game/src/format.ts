@@ -94,6 +94,7 @@ export function initialName(name: string): string {
 /** Money in whole dollars as the page shows it: $11.6M from a million up (one decimal), $925K below; a minus for a debt; "—" for none. */
 export function money(dollars: number | null | undefined): string {
   if (dollars === null || dollars === undefined || !Number.isFinite(dollars)) return '—';
+  if (dollars === 0) return '$0';
   const sign = dollars < 0 ? '−' : '';
   const a = Math.abs(dollars);
   const k = Math.round(a / 1000);

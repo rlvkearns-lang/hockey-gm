@@ -63,8 +63,8 @@ export async function rosterPage(app: App, root: HTMLElement, args: string[], ro
   const age: Column<RosterRow> = { key: 'age', label: 'Age', value: (r) => r.age };
   const next: Column<RosterRow> = { key: 'status', label: 'Next game', value: (r) => (r.status === 'scratched' ? 'zz' : r.status === 'reserve' ? 'z' : r.slot ?? ''), align: 'left', render: (r) => statusCell(r) };
   // Cap hit and the year the contract ends in; a man with none on file sorts last either way.
-  const cap: Column<RosterRow> = { key: 'cap', label: 'CAP', title: 'Cap hit', value: (r) => r.cap ?? -1, render: (r) => (r.cap === null ? '—' : money(r.cap)) };
-  const until: Column<RosterRow> = { key: 'until', label: 'UNTIL', title: 'Last season of the contract (the year it ends in)', value: (r) => r.until ?? 0, render: (r) => (r.until === null ? '—' : String(r.until)), ascFirst: true };
+  const cap: Column<RosterRow> = { key: 'cap', label: 'CAP', title: 'Cap hit', value: (r) => r.cap ?? 0, last: (r) => r.cap === null, render: (r) => (r.cap === null ? '—' : money(r.cap)) };
+  const until: Column<RosterRow> = { key: 'until', label: 'UNTIL', title: 'Contract ends', value: (r) => r.until ?? 0, last: (r) => r.until === null, render: (r) => (r.until === null ? '—' : String(r.until)), ascFirst: true };
   const isD = (r: RosterRow) => r.position === 'LD' || r.position === 'RD';
   const skaters = [...v.rows.filter((r) => r.position !== 'G' && !isD(r)), ...v.rows.filter(isD)], goalies = v.rows.filter((r) => r.position === 'G');
   const rowClass = (r: RosterRow) => (r.status === 'scratched' ? 'out' : r.status === 'reserve' ? 'reserve' : '');

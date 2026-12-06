@@ -66,7 +66,7 @@ describe('money', () => {
     expect(money(913_333)).toBe('$913K');
     expect(money(953_750)).toBe('$954K');
     expect(money(999_600)).toBe('$1.0M');
-    expect(money(0)).toBe('$0K');
+    expect(money(0)).toBe('$0');
   });
   it('writes a debt with a minus sign and a missing amount as a dash', () => {
     expect(money(-821_473)).toBe('−$821K');

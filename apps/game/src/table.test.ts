@@ -59,4 +59,15 @@ describe('sortableTable', () => {
     expect(order()).toEqual(['#LOW · 2', 'Ann', 'Di', '#HIGH · 2', 'Cy', 'Bo']);
     expect(el.querySelector('tr.group th')!.getAttribute('colspan')).toBe('3');
   });
+
+  it('rows a column marks as `last` (no value) sort after the others in both directions', () => {
+    const data: (Row & { none?: boolean })[] = [{ name: 'Ann', g: 3, pct: 0, none: false }, { name: 'None', g: -1, pct: 0, none: true }, { name: 'Bo', g: 7, pct: 0, none: false }];
+    const cols: Column<Row & { none?: boolean }>[] = [columns[0]!, { key: 'g', label: 'G', value: (r) => r.g, last: (r) => r.none === true }];
+    const el = sortableTable(cols, data);
+    const button = el.querySelectorAll<HTMLButtonElement>('thead th button')[1]!;
+    button.click();
+    expect(names(el)).toEqual(['Bo', 'Ann', 'None']);
+    button.click();
+    expect(names(el)).toEqual(['Ann', 'Bo', 'None']);
+  });
 });

@@ -16,6 +16,8 @@ export type Column<R> = {
   /** Text columns left, numbers right (default: right unless `value` gives strings for the first row). */
   align?: 'left' | 'right';
   sortable?: boolean;
+  /** Rows with no value in this column (a man with no contract): they sort after the others, whichever way the sort goes. */
+  last?: (row: R) => boolean;
   /** Sort ascending on the first press (e.g. a rank). */
   ascFirst?: boolean;
   class?: string;
@@ -96,6 +98,8 @@ export function sortableTable<R>(columns: Column<R>[], rows: R[], opts: TableOpt
     if (col !== undefined && sort !== null && opts.onSort === undefined) {
       const dir = sort.desc ? -1 : 1;
       order.sort(([a, ia], [b, ib]) => {
+        const la = col.last?.(a) === true, lb = col.last?.(b) === true;
+        if (la !== lb) return la ? 1 : -1;
         const x = col.value(a), y = col.value(b);
         const c = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y));
         return c * dir || ia - ib;

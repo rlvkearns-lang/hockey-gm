@@ -499,7 +499,12 @@ table.data .stick-last { border-right: 1px solid var(--line-strong); box-shadow:
 table.data .stick, table.data td.stick-name { overflow: hidden; text-overflow: ellipsis; }
 table.data tr.group th { background: var(--bg); }
 table.data tr.group .glabel { position: sticky; left: 0; display: inline-block; padding-right: 12px; }
-.table-wrap.xscroll { background: linear-gradient(270deg, rgba(0,0,0,.6), #0000) 100% 0 / 16px 100% no-repeat scroll; }
+/* The same cue as at phone width (a shadow only on an edge with more behind it: local layers hide it at each end), at every width. */
+.table-wrap.xscroll { background: linear-gradient(90deg, var(--bg) 30%, #0000) 0 0 / 40px 100% no-repeat local, linear-gradient(270deg, var(--bg) 30%, #0000) 100% 0 / 40px 100% no-repeat local, linear-gradient(90deg, rgba(0,0,0,.55), #0000) 0 0 / 14px 100% no-repeat scroll, linear-gradient(270deg, rgba(0,0,0,.55), #0000) 100% 0 / 14px 100% no-repeat scroll; }
+/* Sticky cells in a collapsed-border table lose their borders; separate borders keep the edge line with the stuck column. */
+.table-wrap.xscroll table.data { border-collapse: separate; border-spacing: 0; }
+/* In a calendar cell the result letter is the first thing read. */
+.cell .res .rl, .cal-list .res .rl { font: 700 16px/1 var(--mono); }
 .contract { margin-top: 26px; }
 .contract h2 { margin: 0 0 4px; }
 .contract .kvs { margin-top: 0; border-top: 1px solid var(--line); }
@@ -509,9 +514,11 @@ table.data tr.group .glabel { position: sticky; left: 0; display: inline-block; 
 .contract-years th:first-child, .contract-years td:first-child { padding-left: 0; }
 .cal-side .rl-big { font-size: 44px; }
 .result-line .headline { min-width: 0; }
-@media (max-width: 700px) {
+@media (max-width: 900px) {
   table.data .stick { position: static; box-shadow: none; border-right: 0; width: auto !important; min-width: 0 !important; max-width: none !important; }
   table.data .stick.stick-name { position: sticky; left: 0 !important; width: 140px !important; min-width: 140px !important; max-width: 140px !important; border-right: 1px solid var(--line-strong); box-shadow: 8px 0 8px -8px rgba(0, 0, 0, .8); }
+}
+@media (max-width: 700px) {
   .rl-big { font-size: 40px; }
 }
 </style>
