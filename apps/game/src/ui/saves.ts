@@ -78,6 +78,7 @@ export async function savesPage(app: App, root: HTMLElement): Promise<void> {
     },
   }, 'Load pasted save');
 
+  const keep = h('input', { type: 'checkbox', id: 'restart-keep' });
   // Restart: two presses (no confirm dialog: a sandboxed frame blocks them).
   let armed = false;
   const restart = app.summary === null ? null : h('button', {
@@ -88,10 +89,11 @@ export async function savesPage(app: App, root: HTMLElement): Promise<void> {
       if (!armed) { armed = true; restart!.textContent = `Press again to restart the ${s0.season} season with ${s0.userClub}`; restart!.classList.add('primary'); return; }
       restart!.disabled = true;
       try {
-        const s = await app.client.newGame(s0.userClub, s0.seed);
+        const keepIt = keep.checked;
+        const s = await app.client.newGame(s0.userClub, s0.seed, keepIt);
         app.setSummary(s);
         await autosave(s);
-        app.status(`Restarted: ${s.userClub}, ${dateShort(s.date)}.`);
+        app.status(`Restarted: ${s.userClub}, ${dateShort(s.date)}. ${keepIt ? 'Your lines, scratches and tactics were kept.' : 'Lines, scratches and tactics are back to the coach\'s.'}`);
         app.go('#/home');
       } catch (e) { app.status(`Could not restart: ${(e as Error).message}`); restart!.disabled = false; }
     },
@@ -103,5 +105,6 @@ export async function savesPage(app: App, root: HTMLElement): Promise<void> {
       : section('Save', h('div', { class: 'row' }, show, download), out, h('div', { class: 'row' }, selectBtn, copyBtn), outNote),
     section('Load', h('p', null, h('label', { for: 'import-file' }, 'From a file '), file), paste, h('div', { class: 'row' }, loadBtn), inNote),
     section('New game', h('div', { class: 'row' }, restart ?? '', h('a', { class: 'btn', href: '#/new' }, 'Start a new game')),
-      restart !== null ? h('p', { class: 'muted small' }, 'Restarting keeps your club and the seed: the same season from day one, with the coach\'s lines and tactics. Either replaces the game in progress (save it above first to keep it).') : null));
+      restart !== null ? h('p', null, h('label', { for: 'restart-keep', class: 'coach-toggle' }, keep, ' Keep my lines, scratches and tactics')) : null,
+      restart !== null ? h('p', { class: 'muted small' }, 'Restarting keeps your club and the seed: the same season from day one. Unless you tick the box, your lines, scratches and tactics go back to the coach\'s. Either button replaces the game in progress (save it above first to keep it).') : null));
 }

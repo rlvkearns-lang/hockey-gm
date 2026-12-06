@@ -34,17 +34,21 @@ export function clubOf(st: LeagueState, id: string): ClubState {
 const leftToCoach = (units: string[][] | undefined | null) => units === undefined || units === null || units.length === 0 || units.every((u) => u.every((id) => id === ''));
 
 /** Who plays where in the next game (as the page shows it), and who is not dressed. */
-function deployment(club: ClubState): { team: SimTeam; notes: string[]; slot: Map<string, string>; reserve: Set<string> } {
+export function deployment(club: ClubState): { team: SimTeam; notes: string[]; slot: Map<string, string>; reserve: Set<string>; dressed: { skaters: number; goalies: number } } {
   const { team, notes } = coachPlan(club, shownCtx());
   const slot = new Map<string, string>();
-  team.lines.forwards.forEach((l, i) => l.forEach((id, k) => slot.set(id, `Line ${i + 1} ${FS[k]}`)));
-  team.lines.defence.forEach((l, i) => l.forEach((id, k) => slot.set(id, `Pair ${i + 1} ${DS[k]}`)));
+  const pos = new Map(club.players.map((p) => [p.id, p.position]));
+  const off = (id: string, forward: boolean) => (isDefencePos(pos.get(id) ?? '') === forward ? ' (out of position)' : '');
+  team.lines.forwards.forEach((l, i) => l.forEach((id, k) => slot.set(id, `Line ${i + 1} ${FS[k]}${off(id, true)}`)));
+  team.lines.defence.forEach((l, i) => l.forEach((id, k) => slot.set(id, `Pair ${i + 1} ${DS[k]}${off(id, false)}`)));
   const out = new Set(team.scratches ?? []);
   if (team.lines.goalie !== '') slot.set(team.lines.goalie, 'Starter');
   for (const p of club.players) if (p.position === 'G' && !out.has(p.id) && p.id !== team.lines.goalie) slot.set(p.id, 'Backup');
   const scratched = new Set(club.scratches);
   const reserve = new Set([...out].filter((id) => !scratched.has(id)));
-  return { team, notes, slot, reserve };
+  const on = club.players.filter((p) => !out.has(p.id));
+  const dressed = { skaters: on.filter((p) => !isGoalie(p)).length, goalies: on.filter(isGoalie).length };
+  return { team, notes, slot, reserve, dressed };
 }
 
 /** Raw player ids in a coach's note, as "Name (POS)". */
@@ -54,6 +58,7 @@ function named(club: ClubState, text: string): string {
 }
 
 const isGoalie = (p: { position: string }) => p.position === 'G';
+const isDefencePos = (pos: string) => pos === 'LD' || pos === 'RD';
 const groupOrder = (pos: string) => ['C', 'LW', 'RW', 'LD', 'RD', 'G'].indexOf(pos);
 
 export function rosterView(st: LeagueState, clubId?: string): RosterView {
@@ -82,6 +87,7 @@ export function rosterView(st: LeagueState, clubId?: string): RosterView {
     rows,
     lineup: club.lines === null ? 'coach' : 'owner',
     notes: mine ? dep.notes.map((n) => named(club, n)) : [],
+    dressed: dep.dressed,
     recent: played.slice(-5).reverse().map((s) => gameLine(st, s)),
     next: games.filter((s) => st.results[s.id] === undefined).slice(0, 3).map((s) => gameLine(st, s)),
   };
@@ -97,6 +103,7 @@ export function linesView(st: LeagueState): LinesView {
   const goalies = club.players.filter(isGoalie).sort(order).map(option);
   const dep = deployment(club);
   const play = dep.team.lines;
+  const posOf = new Map(club.players.map((p) => [p.id, p.position]));
   const own = club.lines;
   const coachF = own === null || leftToCoach(own.forwards), coachD = own === null || leftToCoach(own.defence);
   const groups: LineGroup[] = [
@@ -104,14 +111,14 @@ export function linesView(st: LeagueState): LinesView {
       key: 'forwards', label: 'Forward lines', coach: coachF,
       units: Array.from({ length: TUNING.lines }, (_, i) => ({
         label: `Line ${i + 1}`,
-        slots: FS.map((pos, k) => ({ label: pos, own: coachF ? '' : own!.forwards[i]?.[k] ?? '', playing: play.forwards[i]?.[k] ?? '' })),
+        slots: FS.map((pos, k) => { const playing = play.forwards[i]?.[k] ?? ''; return { label: pos, own: coachF ? '' : own!.forwards[i]?.[k] ?? '', playing, off: isDefencePos(posOf.get(playing) ?? '') }; }),
       })),
     },
     {
       key: 'defence', label: 'Defence pairs', coach: coachD,
       units: Array.from({ length: TUNING.pairs }, (_, i) => ({
         label: `Pair ${i + 1}`,
-        slots: DS.map((pos, k) => ({ label: pos, own: coachD ? '' : own!.defence[i]?.[k] ?? '', playing: play.defence[i]?.[k] ?? '' })),
+        slots: DS.map((pos, k) => { const playing = play.defence[i]?.[k] ?? ''; const p = posOf.get(playing) ?? 'LD'; return { label: pos, own: coachD ? '' : own!.defence[i]?.[k] ?? '', playing, off: !isDefencePos(p) }; }),
       })),
     },
   ];
@@ -123,7 +130,7 @@ export function linesView(st: LeagueState): LinesView {
       key: u.key, label: u.label, coach,
       units: Array.from({ length: u.count }, (_, i) => ({
         label: `${u.unit}${i + 1}`,
-        slots: Array.from({ length: u.size }, (_, k) => ({ label: String(k + 1), own: coach ? '' : mineU?.[i]?.[k] ?? '', playing: playingUnits[u.key][i]?.[k] ?? '' })),
+        slots: Array.from({ length: u.size }, (_, k) => ({ label: String(k + 1), own: coach ? '' : mineU?.[i]?.[k] ?? '', playing: playingUnits[u.key][i]?.[k] ?? '', off: false })),
       })),
     });
   }
@@ -138,7 +145,7 @@ export function linesView(st: LeagueState): LinesView {
 }
 
 /** Scratches or dresses one of the user club's men. A scratched man's slots go to the coach; returns where he was. */
-export function scratch(st: LeagueState, id: string, out: boolean): { state: LeagueState; freed: string[] } {
+export function scratch(st: LeagueState, id: string, out: boolean): { state: LeagueState; freed: string[]; dressed: { skaters: number; goalies: number } } {
   const club = clubOf(st, st.userClub);
   const p = club.players.find((x) => x.id === id);
   if (p === undefined) throw new Error(`no player ${id} on the ${club.name}`);
@@ -161,7 +168,8 @@ export function scratch(st: LeagueState, id: string, out: boolean): { state: Lea
     }
     if (club.goalie === id) { patch.goalie = null; freed.push('starting goalie'); }
   }
-  return { state: setClub(st, club.id, patch), freed: [...new Set(freed)] };
+  const state = setClub(st, club.id, patch);
+  return { state, freed: [...new Set(freed)], dressed: deployment(clubOf(state, club.id)).dressed };
 }
 
 const NO_EFFECT = 'No effect yet in the quick sim (only the full game engine reads it).';

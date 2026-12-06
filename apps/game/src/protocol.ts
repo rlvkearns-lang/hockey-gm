@@ -46,7 +46,8 @@ export const PAGE_SIZE = 50;
 export type Request =
   /** First message: the league file (the page bundles it once and hands it over). */
   | { type: 'init'; file: LeagueFile }
-  | { type: 'new'; club: string; seed: number }
+  /** `keep`: carry the user club's lines, units, goalie, scratches and tactics over from the game in progress. */
+  | { type: 'new'; club: string; seed: number; keep?: boolean }
   | { type: 'load'; json: string }
   | { type: 'sim'; stop: SimStop }
   | { type: 'setClub'; club: string; patch: ClubPatch }
@@ -81,7 +82,9 @@ export type Summary = {
 
 export type SimReply = { summary: Summary; played: number; ms: number };
 /** After a scratch: where he was (now the coach's to fill). */
-export type ScratchReply = { summary: Summary; freed: string[] };
+export type ScratchReply = { summary: Summary; freed: string[]; dressed: Dressed };
+/** How many dress for the next game (a full bench: 18 skaters and 2 goalies). */
+export type Dressed = { skaters: number; goalies: number };
 
 /** One game as a schedule line. `score` only once played. */
 export type GameLine = {
@@ -180,12 +183,14 @@ export type RosterView = {
   lineup: 'owner' | 'coach';
   /** What the coach changed from the owner's choices for the next game. */
   notes: string[];
+  dressed: Dressed;
   recent: GameLine[];
   next: GameLine[];
 };
 
 export type LineOption = { id: string; name: string; position: string; overall: number; points: number; scratched: boolean };
-export type LineSlot = { label: string; own: string; playing: string };
+/** `off`: the man playing it is out of position (a defenceman at forward or a forward on defence). */
+export type LineSlot = { label: string; own: string; playing: string; off: boolean };
 export type LineGroupKey = 'forwards' | 'defence' | 'powerPlay' | 'penaltyKill' | 'overtime';
 export type LineGroup = { key: LineGroupKey; label: string; coach: boolean; units: { label: string; slots: LineSlot[] }[] };
 export type LinesView = {
