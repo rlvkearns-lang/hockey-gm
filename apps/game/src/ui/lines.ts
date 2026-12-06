@@ -49,21 +49,34 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
   }
 
   async function send(patch: ClubPatch, done: string): Promise<boolean> {
+    let refused: Error | null = null;
     try {
       const s = await app.client.setClub(v.club, patch);
       app.setSummary(s);
       void autosave(s);
+    } catch (e) {
+      refused = e as Error;
+    }
+    // Redraw from the lines as kept first, so a refused pick is never on screen beside the message. Nothing is thrown
+    // out of here (the callers do not wait): a failed redraw still ends in a message.
+    let redrawn = true;
+    try {
+      v = await app.client.get({ kind: 'lines' });
+      draw();
+    } catch {
+      redrawn = false;
+    }
+    if (refused === null && redrawn) {
       alert.hidden = true;
       app.status(done);
       return true;
-    } catch (e) {
-      alert.hidden = false;
-      alert.replaceChildren(h('b', null, 'Not saved: '), (e as Error).message, '. Your lines are as they were.');
-      return false;
-    } finally {
-      v = await app.client.get({ kind: 'lines' });
-      draw();
     }
+    const parts: (string | Node)[] = refused !== null
+      ? [h('b', null, 'Not saved: '), refused.message, redrawn ? '. Your lines are as they were.' : '. Your lines are as they were, but the page could not update the lines: reload it to see them.']
+      : [h('b', null, 'Saved, '), 'but the page could not update the lines: reload it to see them.'];
+    alert.replaceChildren(...parts);
+    alert.hidden = false;
+    return refused === null;
   }
 
   function slotSelect(g: LineGroup, ui: number, si: number): HTMLSelectElement {
@@ -76,8 +89,11 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
     sel.append(h('option', { value: '' }, playing ? `Coach's pick: ${playing.name} (${playing.position})` : "Coach's pick"));
     const fwd = v.skaters.filter((o) => o.position !== 'LD' && o.position !== 'RD'), def = v.skaters.filter((o) => o.position === 'LD' || o.position === 'RD');
     const group = (name: string, list: LineOption[]) => h('optgroup', { label: name }, ...list.map((o) => h('option', { value: o.id, class: o.scratched ? 'scratched' : null }, label(o))));
-    // Forwards first for a forward slot, defencemen first for a pair.
-    sel.append(...(g.key === 'defence' ? [group('Defence', def), group('Forwards', fwd)] : [group('Forwards', fwd), group('Defence', def)]));
+    // A line slot offers its own group first and the other under "out of position" (allowed, and marked); a unit
+    // slot (power play, kill, overtime) takes anyone.
+    sel.append(...(g.key === 'defence' ? [group('Defence', def), group('Out of position: forwards', fwd)]
+      : g.key === 'forwards' ? [group('Forwards', fwd), group('Out of position: defencemen', def)]
+        : [group('Forwards', fwd), group('Defence', def)]));
     sel.value = g.coach ? '' : slot.own;
     sel.addEventListener('change', () => {
       const o = own();
@@ -95,7 +111,10 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
         }
       }
       units[ui]![si] = pick;
-      const man = pick === '' ? 'the coach' : `${opts.get(pick)?.name ?? pick} (${opts.get(pick)?.position ?? ''})`;
+      const pp = opts.get(pick)?.position ?? '';
+      const isD = pp === 'LD' || pp === 'RD';
+      const offNote = pick !== '' && ((g.key === 'forwards' && isD) || (g.key === 'defence' && !isD)) ? `, out of position (${isD ? 'a defenceman at forward' : 'a forward on defence'})` : '';
+      const man = pick === '' ? 'the coach' : `${opts.get(pick)?.name ?? pick} (${pp})${offNote}`;
       void send(patchOf(o, v.goalie.own), `${g.units[ui]!.label} ${slot.label}: ${man}. Counts from the next game.`);
     });
     return sel;
@@ -112,7 +131,8 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
     });
     const grid = h('div', { class: `slots slots-${g.key}` }, ...g.units.map((u, ui) => h('div', { class: 'unit' },
       h('span', { class: 'unit-label' }, u.label),
-      ...u.slots.map((s, si) => h('label', { class: 'slot' }, h('span', { class: 'slot-pos' }, s.label), slotSelect(g, ui, si))))));
+      ...u.slots.map((s, si) => h('label', { class: `slot${s.off ? ' off' : ''}` },
+        h('span', { class: 'slot-pos' }, s.label), slotSelect(g, ui, si), s.off ? h('span', { class: 'oop' }, 'Out of position') : null)))));
     return h('section', { class: `panel group${g.coach ? ' coach' : ''}`, 'data-group': g.key },
       h('div', { class: 'group-head' }, h('h2', null, g.label), h('label', { class: 'coach-toggle', for: `coach-${g.key}` }, box, ' Coach decides')),
       h('p', { class: 'muted small' }, HELP[g.key]),

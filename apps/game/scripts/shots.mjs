@@ -30,14 +30,14 @@ async function open(opts, init) {
 }
 const shot = async (p, name, width) => {
   await p.setViewportSize({ width, height: width < 600 ? 844 : 900 });
-  await p.evaluate(() => { const s = document.querySelector('.status'); if (s) s.textContent = ''; });
+  await p.evaluate(() => { const s = document.querySelector('.status'); if (s) s.textContent = ''; window.scrollTo(0, 0); });
   await p.waitForTimeout(150);
   await p.screenshot({ path: join(out, `${name}-${width}.png`), fullPage: true });
 };
 const both = async (p, name) => { await shot(p, name, 1280); await shot(p, name, 390); await p.setViewportSize({ width: 1280, height: 900 }); };
 const idle = (p) => p.waitForFunction(() => !document.querySelector('.topbar')?.classList.contains('busy'));
 async function sim(p, stop) {
-  await p.evaluate(() => { const s = document.querySelector('.status'); if (s) s.textContent = ''; });
+  await p.evaluate(() => { const s = document.querySelector('.status'); if (s) s.textContent = ''; window.scrollTo(0, 0); });
   const t0 = Date.now();
   await p.click(`.sim button[data-stop="${stop}"]`);
   await p.waitForFunction(() => document.querySelector('.topbar')?.classList.contains('busy') === false && document.querySelector('.status')?.textContent !== '', null, { timeout: 120_000 });
@@ -79,12 +79,40 @@ async function ownerPages(f, shots) {
   t.refused = await f.textContent('.alert');
   t.refusedKeptOld = (await f.$eval(slot(1, 1), (e) => e.value)) !== victim.id;
   if (shots) await shots('15-lines-refused');
+  // A defenceman at forward: allowed, and marked on the page and in the status. Put back after.
+  const rw4 = await f.$eval(slot(3, 2), (e) => e.value);
+  const d = await f.$eval(slot(3, 2), (e) => e.querySelector('optgroup[label^="Out of position"] option').value);
+  await f.selectOption(slot(3, 2), d);
+  await f.waitForSelector('.slot.off .oop');
+  t.outOfPosition = { mark: await f.textContent('.slot.off .oop'), status: await f.textContent('.status'), groups: await f.$eval(slot(3, 2), (e) => [...e.querySelectorAll('optgroup')].map((g) => g.label)) };
+  if (shots) await shots('15b-lines-out-of-position');
+  await f.selectOption(slot(3, 2), rw4);
+  await f.waitForFunction(() => document.querySelector('.slot.off .oop') === null);
 
   await go(f, '#/tactics', '.tactic input');
   await f.click('input[name="t-forecheck"][value="aggressive"]');
   await f.waitForFunction(() => document.querySelector('input[name="t-forecheck"][value="aggressive"]')?.checked && /Counts from the next game/.test(document.querySelector('.status').textContent));
   t.tactics = await f.$$eval('.tactic', (x) => x.map((e) => `${e.querySelector('legend').textContent}: ${[...e.querySelectorAll('.choice')].map((c) => c.textContent).join(' | ')}`));
   if (shots) await shots('16-tactics');
+
+  // A short bench: the warning, then everyone dressed again.
+  await go(f, '#/roster', 'button[data-scratch]');
+  // Out of 26 skaters (one already scratched), scratch until 16 are left: the coach cannot fill 18.
+  const out = await f.$eval('.page-roster table', (table) => {
+    const can = [...table.querySelectorAll('tbody tr')].map((r) => r.querySelector('button[data-scratch]')).filter((b) => b?.textContent === 'Scratch');
+    const left = can.length;
+    return can.slice(-(left - 16)).map((b) => b.dataset.scratch);
+  });
+  for (const id of out) {
+    await f.click(`button[data-scratch="${id}"]`);
+    await f.waitForFunction((x) => document.querySelector(`button[data-scratch="${x}"]`)?.textContent === 'Dress', id);
+  }
+  t.shortBench = { status: await f.textContent('.status'), dressed: await f.textContent('.dressed') };
+  if (shots) await shots('13b-roster-short-bench');
+  for (const id of out) {
+    await f.click(`button[data-scratch="${id}"]`);
+    await f.waitForFunction((x) => document.querySelector(`button[data-scratch="${x}"]`)?.textContent === 'Scratch', id);
+  }
   return t;
 }
 

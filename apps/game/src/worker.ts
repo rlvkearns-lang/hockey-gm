@@ -50,13 +50,19 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
   function run(msg: Request, progress: (done: number, total: number) => void): unknown {
     switch (msg.type) {
       case 'init': file = msg.file; return null;
-      case 'new': state = newLeague(league(), msg.club, msg.seed); return summary(state);
+      case 'new': {
+        const old = msg.keep === true && state !== null ? state.clubs.find((c) => c.id === msg.club) : undefined;
+        let next = newLeague(league(), msg.club, msg.seed);
+        if (old !== undefined) next = setClub(next, msg.club, { lines: old.lines, units: old.units, goalie: old.goalie, scratches: old.scratches, tactics: old.tactics });
+        state = next;
+        return summary(state);
+      }
       case 'load': state = loadFromJson(msg.json); return summary(state);
       case 'setClub': state = setClub(need(), msg.club, msg.patch); return summary(state);
       case 'scratch': {
         const r = scratch(need(), msg.player, msg.scratched);
         state = r.state;
-        const reply: ScratchReply = { summary: summary(state), freed: r.freed };
+        const reply: ScratchReply = { summary: summary(state), freed: r.freed, dressed: r.dressed };
         return reply;
       }
       case 'get': return view(msg.view);

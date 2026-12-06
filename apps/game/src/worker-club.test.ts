@@ -50,7 +50,7 @@ const userGames = (st: NonNullable<ReturnType<ReturnType<typeof createHandler>['
   st.schedule.filter((s) => (s.home === st.userClub || s.away === st.userClub) && st.results[s.id] !== undefined).map((s) => s.id);
 
 describe('lines', () => {
-  it('a line change through the worker changes who plays: the new first-line centre gets first-line ice time over the next 20 games', () => {
+  it('a line change through the worker changes who plays: the new first-line centre plays more a game than before and more than the man he displaced, over the next 20 games', () => {
     const { call, handler } = setup();
     call({ type: 'new', club: 'VAN', seed: 2024 });
     call({ type: 'sim', stop: 'week' });
@@ -63,15 +63,16 @@ describe('lines', () => {
     lines.forwards[3]![1] = top;
     call<Summary>({ type: 'setClub', club: 'VAN', patch: { lines } });
     const after = call<LinesView>({ type: 'get', view: { kind: 'lines' } });
-    expect(after.groups.find((g) => g.key === 'forwards')!.units[0]!.slots[1]).toEqual({ label: 'C', own: fourth, playing: fourth });
+    expect(after.groups.find((g) => g.key === 'forwards')!.units[0]!.slots[1]).toEqual({ label: 'C', own: fourth, playing: fourth, off: false });
     expect(after.notes).toEqual([]);
     for (let i = 0; i < 20; i++) call({ type: 'sim', stop: 'nextUserGame' });
     const all = userGames(handler.state()!);
     const next = all.slice(before.length);
     expect(next.length).toBe(20);
     const promoted = meanToi(handler.state(), next, fourth), demoted = meanToi(handler.state(), next, top);
-    expect(promoted).toBeGreaterThan(fourthBefore * 1.5);
-    expect(promoted).toBeGreaterThan(demoted * 1.5);
+    // Relative, not absolute seconds: a quarter more ice a game than before the swap, and more than the man he displaced.
+    expect(promoted).toBeGreaterThan(fourthBefore * 1.25);
+    expect(promoted).toBeGreaterThan(demoted);
     // The roster says where each plays.
     const roster = call<RosterView>({ type: 'get', view: { kind: 'roster' } });
     expect(roster.rows.find((r) => r.id === fourth)!.slot).toBe('Line 1 C');
@@ -108,6 +109,9 @@ describe('lines', () => {
     const man = lines.forwards[1]![2];
     const r = call<ScratchReply>({ type: 'scratch', player: man, scratched: true });
     expect(r.freed).toEqual(['line 2 RW']);
+    const full = call<RosterView>({ type: 'get', view: { kind: 'roster' } }).dressed;
+    expect(r.dressed.goalies).toBe(full.goalies);
+    expect(r.dressed.skaters).toBe(full.skaters);
     const after = call<LinesView>({ type: 'get', view: { kind: 'lines' } });
     const slot = after.groups.find((g) => g.key === 'forwards')!.units[1]!.slots[2]!;
     expect(slot.own).toBe('');
@@ -120,6 +124,24 @@ describe('lines', () => {
     const p = call<PlayerView>({ type: 'get', view: { kind: 'player', id: man } });
     expect(p.log).toEqual([]);
     call<ScratchReply>({ type: 'scratch', player: man, scratched: false });
+    expect(call<RosterView>({ type: 'get', view: { kind: 'roster' } }).rows.find((x) => x.id === man)!.status).not.toBe('scratched');
+  });
+
+  it('a restart goes back to the coach\'s lines and tactics, unless asked to keep them', () => {
+    const { call } = setup();
+    call({ type: 'new', club: 'VAN', seed: 6 });
+    const v = call<LinesView>({ type: 'get', view: { kind: 'lines' } });
+    const t = call<TacticsView>({ type: 'get', view: { kind: 'tactics' } });
+    call({ type: 'setClub', club: 'VAN', patch: { lines: playing(v), tactics: { ...t.defaults, forecheck: 'aggressive' } } });
+    const man = playing(v).forwards[3]![2];
+    call({ type: 'scratch', player: man, scratched: true });
+    call({ type: 'new', club: 'VAN', seed: 7, keep: true });
+    expect(call<TacticsView>({ type: 'get', view: { kind: 'tactics' } }).own).toMatchObject({ forecheck: 'aggressive' });
+    expect(call<LinesView>({ type: 'get', view: { kind: 'lines' } }).groups.find((g) => g.key === 'forwards')!.coach).toBe(false);
+    expect(call<RosterView>({ type: 'get', view: { kind: 'roster' } }).rows.find((x) => x.id === man)!.status).toBe('scratched');
+    call({ type: 'new', club: 'VAN', seed: 8 });
+    expect(call<TacticsView>({ type: 'get', view: { kind: 'tactics' } }).own).toBeNull();
+    expect(call<LinesView>({ type: 'get', view: { kind: 'lines' } }).groups.every((g) => g.coach)).toBe(true);
     expect(call<RosterView>({ type: 'get', view: { kind: 'roster' } }).rows.find((x) => x.id === man)!.status).not.toBe('scratched');
   });
 

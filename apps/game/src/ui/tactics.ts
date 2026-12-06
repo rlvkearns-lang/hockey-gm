@@ -16,7 +16,7 @@ export async function tacticsPage(app: App, root: HTMLElement): Promise<void> {
   const body = h('div', { class: 'tactics' });
   const alert = h('div', { class: 'alert', role: 'alert', hidden: true });
   root.append(h('div', { class: 'page-head' }, h('h1', null, 'Tactics'), teamTabs('tactics')),
-    h('p', { class: 'muted small' }, 'Changes count from the next game. Each choice says what it does in the season sim today.'), alert, body);
+    h('p', { class: 'muted small' }, 'Changes count from the next game. Each choice says what goes up and what it costs in the season sim today; the greyed choices are not played by the quick sim yet.'), alert, body);
 
   const current = (): Tactics => v.own ?? v.defaults;
   const valueOf = (c: TacticChoice): string => (current() as unknown as Record<string, string | undefined>)[c.key] ?? c.default;
@@ -42,21 +42,23 @@ export async function tacticsPage(app: App, root: HTMLElement): Promise<void> {
       h('legend', null, c.label),
       h('p', { class: 'muted small' }, c.help),
       ...c.options.map((o) => {
-        const input = h('input', { type: 'radio', name: `t-${c.key}`, value: o.value, checked: o.value === now });
+        // A choice the quick sim does not read yet is shown, but cannot be picked (unless it is already set).
+        const off = !o.active && o.value !== now;
+        const input = h('input', { type: 'radio', name: `t-${c.key}`, value: o.value, checked: o.value === now, disabled: off });
         input.addEventListener('change', () => {
           if (!input.checked) return;
           void send({ ...current(), [c.key]: o.value } as Tactics, `${c.label}: ${o.label}. Counts from the next game.`);
         });
-        return h('label', { class: `choice${o.value === now ? ' on' : ''}` }, input,
+        return h('label', { class: `choice${o.value === now ? ' on' : ''}${off ? ' off' : ''}` }, input,
           h('span', null, h('b', null, o.label), o.value === c.default ? h('span', { class: 'muted' }, ' (default)') : null,
-            h('span', { class: `effect${/^No effect/.test(o.effect) ? ' none' : ''}` }, o.effect)));
+            h('span', { class: `effect${o.active ? '' : ' none'}` }, o.effect)));
       }));
   }
 
   function shift(): HTMLElement {
     const s = current().shiftSeconds;
     const input = (k: 'forwards' | 'defence') => {
-      const el = h('input', { type: 'number', min: 20, max: 120, step: 5, value: s[k], id: `shift-${k}`, inputmode: 'numeric' });
+      const el = h('input', { type: 'number', min: 20, max: 120, step: 5, value: s[k], id: `shift-${k}`, inputmode: 'numeric', disabled: true });
       el.addEventListener('change', () => {
         const n = Math.round(Number(el.value));
         void send({ ...current(), shiftSeconds: { ...current().shiftSeconds, [k]: n } }, `Shift length for ${k}: ${n} s.`);
