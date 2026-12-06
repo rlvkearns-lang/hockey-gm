@@ -2,7 +2,7 @@
  * Calendar (#/schedule): the club's month as a grid (#/schedule or #/schedule/YYYY-MM), one day's scores around the
  * league (#/schedule/day, #/schedule/YYYY-MM-DD), or the club's whole season as a table (#/schedule/club).
  */
-import { dateLong, dateShort, dayHead, monthDay } from '../format';
+import { addDays, dateLong, dateShort, dayHead, monthDay } from '../format';
 import type { ClubScheduleView, DayView, GameLine } from '../protocol';
 import type { App } from './app';
 import { monthCells, monthName, monthOf, monthsFrom, monthStats, shiftMonth } from './calendar';
@@ -31,7 +31,15 @@ export async function schedulePage(app: App, root: HTMLElement, args: string[]):
     h('h2', { class: 'day' }, dateLong(v.date)),
     v.next !== null ? h('a', { class: 'btn', href: `#/schedule/${v.next}`, 'aria-label': `Next game day, ${dateLong(v.next)}` }, dateShort(v.next), ' ›') : h('span', { class: 'btn off' }, '›'));
   const mine = v.games.filter((g) => g.home === me || g.away === me), rest = v.games.filter((g) => g.home !== me && g.away !== me);
-  root.append(stepper,
+  // After today, the day shown can be simmed to (until the season is over).
+  const today = app.summary?.date ?? '';
+  let simDay: HTMLElement | null = null;
+  if (app.summary?.phase !== 'done' && v.date > today) {
+    const cs: ClubScheduleView = await app.client.get({ kind: 'clubSchedule' });
+    const lastDay = cs.games.reduce((m, g) => (g.date > m ? g.date : m), v.date);
+    simDay = simToDate(app, addDays(today, 1), lastDay > v.date ? lastDay : v.date, v.date, true, 'sim-day');
+  }
+  root.append(simDay ?? '', stepper,
     v.games.length === 0 ? h('p', { class: 'empty' }, 'No games this day')
       : h('div', { class: 'scores' }, ...[...mine, ...rest].map((g) => scoreboard(g, me))));
 }
@@ -47,6 +55,21 @@ function resultText(g: GameLine, me: string): HTMLElement {
 }
 
 const oppText = (g: GameLine, me: string) => (g.home === me ? shortName(g.away) : `at ${shortName(g.home)}`);
+
+/** Sim-to-date state of the Month tab: the selected day (null: none). Lives for one visit to the page. */
+type Pick = { date: string | null };
+
+/** A date input and a button that sims to its date. `follow`: the button reads "Sim to <the input's date>" (else "Sim to date"). */
+function simToDate(app: App, first: string, last: string, initial: string | null, follow: boolean, cls: string): HTMLElement {
+  const input = h('input', { type: 'date', min: first, max: last, 'aria-label': 'Date', value: initial });
+  const button = h('button', { type: 'button', class: 'primary' }, follow && initial !== null ? `Sim to ${monthDay(initial)}` : 'Sim to date');
+  const valid = () => /^\d{4}-\d\d-\d\d$/.test(input.value) && input.value >= first && input.value <= last;
+  input.addEventListener('input', () => { if (follow && valid()) button.textContent = `Sim to ${monthDay(input.value)}`; });
+  button.addEventListener('click', () => { if (valid()) void app.sim({ date: input.value }); });
+  return h('div', { class: cls }, input, button);
+}
+
+const simButton = (app: App, date: string) => h('button', { type: 'button', class: 'primary', onclick: () => { void app.sim({ date }); } }, `Sim to ${monthDay(date)}`);
 
 async function monthPage(app: App, root: HTMLElement, wanted: string | undefined): Promise<void> {
   const v: ClubScheduleView = await app.client.get({ kind: 'clubSchedule' });
@@ -64,60 +87,104 @@ async function monthPage(app: App, root: HTMLElement, wanted: string | undefined
     prev !== null ? h('a', { href: `#/schedule/${prev}`, 'aria-label': `${monthName(prev).name} ${monthName(prev).year}` }, monthName(prev).name) : null,
     next !== null ? h('a', { href: `#/schedule/${next}`, 'aria-label': `${monthName(next).name} ${monthName(next).year}` }, monthName(next).name) : null);
 
-  const cells = monthCells(ym).map((date) => {
-    const g = byDate.get(date);
-    const inMonth = monthOf(date) === ym;
-    const isToday = date === today;
-    const day = Number(date.slice(8));
-    const num = isToday ? `${day} · today` : inMonth ? String(day) : `${monthName(monthOf(date)).name.slice(0, 3)} ${day}`;
-    const played = g?.score !== undefined;
-    const body = g === undefined ? [] : [
-      h('b', { class: `opp${g.home === me ? ' home' : ''}` }, oppText(g, me)),
-      resultText(g, me),
-    ];
-    return h('div', { class: `cell${isToday ? ' today' : ''}${inMonth ? '' : ' out'}${played ? ' past' : ''}`, 'data-date': date },
-      h('a', { class: 'n cover', href: `#/schedule/${date}`, 'aria-label': `${dateLong(date)}: scores` }, num),
-      g === undefined ? null : played ? h('a', { class: 'game', href: boxHref(g.id), 'aria-label': `Box score, ${dateLong(date)}` }, ...body) : h('div', { class: 'game' }, ...body));
-  });
-
-  const list = h('ul', { class: 'cal-list' }, ...v.games.filter((g) => monthOf(g.date) === ym).map((g) => {
-    return h('li', { class: `${g.date === today ? 'today' : ''}${g.score !== undefined ? ' past' : ''}`.trim() || null },
-      h('a', { href: g.score !== undefined ? boxHref(g.id) : `#/schedule/${g.date}` },
-        h('span', { class: 'n' }, g.date === today ? `${dayHead(g.date)} · today` : dayHead(g.date)),
-        h('b', { class: `opp${g.home === me ? ' home' : ''}` }, oppText(g, me)),
-        resultText(g, me)));
-  }));
-
-  // The side: today's game (or the next one, or the last when the season is over), and the month so far.
-  const ahead = v.games.find((g) => g.score === undefined && g.date >= today);
+  // Days after today up to the last scheduled game can be simmed to, until the season is over.
+  const lastDay = v.games.reduce((m, g) => (g.date > m ? g.date : m), '');
+  const open = app.summary?.phase !== 'done';
+  const pickable = (date: string) => open && date > today && date <= lastDay;
+  const pick: Pick = { date: null };
   const lastPlayed = [...v.games].reverse().find((g) => g.score !== undefined);
   const stats = monthStats(v.games, me, ym);
   const big = (n: string, label: string) => h('span', null, n, h('i', null, label));
-  const side = h('aside', { class: 'cal-side' },
-    ahead !== undefined
-      ? h('section', { class: 'panel' }, h('h2', null, ahead.date === today ? `Today · ${monthDay(ahead.date)}` : dateShort(ahead.date)),
-        h('a', { class: 'headline s', href: `#/schedule/${ahead.date}` }, shortName(ahead.away), ' at ', shortName(ahead.home)),
-        h('div', { class: 'sub' }, ahead.label ?? (ahead.home === me ? 'Home' : 'Road')))
-      : lastPlayed !== undefined
-        ? h('section', { class: 'panel' }, h('h2', null, `Last game · ${monthDay(lastPlayed.date)}`),
-          h('div', { class: 'result-line' }, resultLetter(outcomeOf(lastPlayed, me)!, true),
-            h('a', { class: 'headline s', href: boxHref(lastPlayed.id) }, shortName(lastPlayed.away), ' ', lastPlayed.score!.away, ', ', shortName(lastPlayed.home), ' ', lastPlayed.score!.home)),
-          h('div', { class: 'sub' }, `Final${suffix(lastPlayed)}`))
-        : null,
-    h('section', { class: 'panel' }, h('h2', null, name),
-      h('div', { class: 'bigs' },
-        big(stats.playoffs ? `${stats.w}-${stats.l}` : `${stats.w}-${stats.l}-${stats.otl}`, 'So far'),
-        big(String(stats.left), 'Left'),
-        big(String(stats.road), 'On the road'))));
 
-  root.append(h('div', { class: 'cal' },
-    h('div', { class: 'cal-main' },
-      h('div', { class: 'cal-title' }, h('div', { class: 'month-name' }, name, ' ', h('span', null, year)), nav),
-      h('div', { class: 'cal-legend' }, h('span', { class: 'lg-home' }, 'Home game'), h('span', null, 'at Road game')),
-      h('div', { class: 'dows', 'aria-hidden': 'true' }, ...['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => h('span', null, d))),
-      h('div', { class: 'cal-grid' }, ...cells),
-      list),
-    side));
+  const cal = h('div', { class: 'cal' });
+  const draw = (focus?: string) => {
+    const select = (date: string | null) => { pick.date = date; draw(date ?? undefined); };
+    const cells = monthCells(ym).map((date) => {
+      const g = byDate.get(date);
+      const inMonth = monthOf(date) === ym;
+      const isToday = date === today;
+      const day = Number(date.slice(8));
+      const num = isToday ? `${day} · today` : inMonth ? String(day) : `${monthName(monthOf(date)).name.slice(0, 3)} ${day}`;
+      const played = g?.score !== undefined;
+      const can = pickable(date);
+      const body = g === undefined ? [] : [
+        h('b', { class: `opp${g.home === me ? ' home' : ''}` }, oppText(g, me)),
+        resultText(g, me),
+      ];
+      const cover = can
+        ? h('button', { type: 'button', class: 'n cover', 'data-pick': date, 'aria-pressed': pick.date === date ? 'true' : 'false', 'aria-label': `${dateLong(date)}: select`, onclick: () => select(date) }, num)
+        : h('a', { class: 'n cover', href: `#/schedule/${date}`, 'aria-label': `${dateLong(date)}: scores` }, num);
+      return h('div', { class: `cell${isToday ? ' today' : ''}${inMonth ? '' : ' out'}${played ? ' past' : ''}${can ? ' pick' : ''}${pick.date === date ? ' sel' : ''}`, 'data-date': date },
+        cover,
+        g === undefined ? null : played ? h('a', { class: 'game', href: boxHref(g.id), 'aria-label': `Box score, ${dateLong(date)}` }, ...body) : h('div', { class: 'game' }, ...body));
+    });
+
+    const row = (g: GameLine) => {
+      const can = pickable(g.date);
+      const inner = [
+        h('span', { class: 'n' }, g.date === today ? `${dayHead(g.date)} · today` : dayHead(g.date)),
+        h('b', { class: `opp${g.home === me ? ' home' : ''}` }, oppText(g, me)),
+        resultText(g, me)];
+      const cls = `${g.date === today ? 'today' : ''}${g.score !== undefined ? ' past' : ''}${can ? ' pick' : ''}${pick.date === g.date ? ' sel' : ''}`.trim();
+      return h('li', { class: cls || null, 'data-date': g.date },
+        can ? h('button', { type: 'button', class: 'row', 'data-pick': g.date, 'aria-pressed': pick.date === g.date ? 'true' : 'false', onclick: () => select(g.date) }, ...inner)
+          : h('a', { href: g.score !== undefined ? boxHref(g.id) : `#/schedule/${g.date}` }, ...inner),
+        pick.date === g.date ? h('div', { class: 'sim-to' }, simButton(app, g.date)) : null);
+    };
+    const list = h('ul', { class: 'cal-list' }, ...v.games.filter((g) => monthOf(g.date) === ym).map(row));
+
+    // The side: the selected day, else today's game (or the next one, or the last when the season is over), and the month so far.
+    const ahead = v.games.find((g) => g.score === undefined && g.date >= today);
+    const chosen = pick.date === null ? undefined : byDate.get(pick.date);
+    const headPanel = pick.date !== null
+      ? h('section', { class: 'panel' }, h('h2', null, dateShort(pick.date)),
+        chosen === undefined ? h('div', { class: 'headline s muted-head' }, 'No game')
+          : h('div', { class: 'headline s' }, shortName(chosen.away), ' at ', shortName(chosen.home)),
+        h('div', { class: 'sim-to' }, simButton(app, pick.date)))
+      : ahead !== undefined
+        ? h('section', { class: 'panel' }, h('h2', null, ahead.date === today ? `Today · ${monthDay(ahead.date)}` : dateShort(ahead.date)),
+          h('a', { class: 'headline s', href: `#/schedule/${ahead.date}` }, shortName(ahead.away), ' at ', shortName(ahead.home)),
+          h('div', { class: 'sub' }, ahead.label ?? (ahead.home === me ? 'Home' : 'Road')))
+        : lastPlayed !== undefined
+          ? h('section', { class: 'panel' }, h('h2', null, `Last game · ${monthDay(lastPlayed.date)}`),
+            h('div', { class: 'result-line' }, resultLetter(outcomeOf(lastPlayed, me)!, true),
+              h('a', { class: 'headline s', href: boxHref(lastPlayed.id) }, shortName(lastPlayed.away), ' ', lastPlayed.score!.away, ', ', shortName(lastPlayed.home), ' ', lastPlayed.score!.home)),
+            h('div', { class: 'sub' }, `Final${suffix(lastPlayed)}`))
+          : null;
+    const side = h('aside', { class: 'cal-side' },
+      headPanel,
+      h('section', { class: 'panel' }, h('h2', null, name),
+        h('div', { class: 'bigs' },
+          big(stats.playoffs ? `${stats.w}-${stats.l}` : `${stats.w}-${stats.l}-${stats.otl}`, 'So far'),
+          big(String(stats.left), 'Left'),
+          big(String(stats.road), 'On the road'))));
+
+    // Tomorrow to the last scheduled day: the phone's way to reach a day without a game.
+    const tomorrow = addDays(today, 1);
+    cal.replaceChildren(
+      h('div', { class: 'cal-main' },
+        h('div', { class: 'cal-title' }, h('div', { class: 'month-name' }, name, ' ', h('span', null, year)), nav),
+        open && tomorrow <= lastDay ? simToDate(app, tomorrow, lastDay, null, false, 'cal-pick') : null,
+        h('div', { class: 'cal-legend' }, h('span', { class: 'lg-home' }, 'Home game'), h('span', null, 'at Road game')),
+        h('div', { class: 'dows', 'aria-hidden': 'true' }, ...['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => h('span', null, d))),
+        h('div', { class: 'cal-grid' }, ...cells),
+        list),
+      side);
+    if (focus !== undefined) {
+      // The grid is hidden at phone width and the list at desktop width: focus the one that shows.
+      const both = [...cal.querySelectorAll<HTMLElement>(`.cell[data-date="${focus}"] button.n, .cal-list li[data-date="${focus}"] button.row`)];
+      (both.find((el) => el.offsetParent !== null) ?? both[0])?.focus();
+    }
+  };
+  // Escape clears the selection and puts focus back on its day.
+  cal.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || pick.date === null) return;
+    const was = pick.date;
+    pick.date = null;
+    draw(was);
+  });
+  draw();
+  root.append(cal);
 }
 
 async function clubSchedule(app: App, root: HTMLElement): Promise<void> {

@@ -3,7 +3,7 @@
  * simulator: it sends a request with an id, gets progress messages while a sim runs, then one reply with that id. Every
  * view-model is plain data (structured-clone safe), already trimmed to what a page shows, with players by name.
  */
-import type { ClubCap, ClubPatch, Contract, GoalieTotal, LeagueFile, NewsItem, RealLine, SimStop, SkaterTotal, StandingRow } from '@hockey/league';
+import type { ClubCap, ClubPatch, Contract, GoalieTotal, LeagueFile, NewsItem, NamedStop, RealLine, SimStop, SkaterTotal, StandingRow } from '@hockey/league';
 import type { SimTeam } from '@hockey/sim';
 
 export type ClubTag = { id: string; name: string; colour: string; conference: string; division: string };
@@ -61,7 +61,7 @@ export type FromWorker =
   | { type: 'reply'; id: number; ok: true; data: unknown }
   | { type: 'reply'; id: number; ok: false; error: string };
 
-export type StopButton = { stop: SimStop; label: string };
+export type StopButton = { stop: NamedStop; label: string };
 
 /** The top bar: the user club's record, the date, the phase and the sim buttons it allows. */
 export type Summary = {

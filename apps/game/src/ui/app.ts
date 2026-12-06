@@ -1,4 +1,5 @@
 /** What every page gets: the worker client, the current summary and a way to move or redraw. */
+import type { SimStop } from '@hockey/league';
 import type { Client } from '../client';
 import type { Summary } from '../protocol';
 
@@ -15,6 +16,8 @@ export type App = {
   /** Shows a short status line (role=status). */
   status(text: string): void;
   busy: boolean;
+  /** Runs a sim like the top-bar buttons (progress bar, status line, redraw). A date stop ends on the Calendar's month of the new day. */
+  sim(stop: SimStop): Promise<void>;
 };
 
 export type Page = (app: App, root: HTMLElement, args: string[]) => Promise<void> | void;

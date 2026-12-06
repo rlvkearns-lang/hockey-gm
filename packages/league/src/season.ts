@@ -317,7 +317,10 @@ export function simDay(state: LeagueState, sim: GameSimulator): LeagueState {
   return st;
 }
 
-export type SimStop = 'nextUserGame' | 'day' | 'week' | 'seasonEnd' | 'roundEnd' | 'end' | { date: string };
+/** The stops with a name (the top-bar buttons). */
+export type NamedStop = 'nextUserGame' | 'day' | 'week' | 'seasonEnd' | 'roundEnd' | 'end';
+/** Where a sim stops: a named stop, or the start of a date (YYYY-MM-DD): every day before it is played. */
+export type SimStop = NamedStop | { date: string };
 
 /** Unplayed games left in the schedule, plus an estimate of playoff games not yet scheduled. */
 function remaining(st: LeagueState, stop: SimStop, until?: number): number {

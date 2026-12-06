@@ -85,6 +85,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     busy: false,
     setSummary(s: Summary | null) { app.summary = s; const r = parse().route; bar.update(s, NAV_OF[r] ?? r); },
     refresh: () => { void route(); },
+    sim: (stop) => sim(stop),
     go(hash: string) {
       if (!stuck) { try { location.hash = hash; } catch { /* the host refused */ } }
       if (location.hash !== hash) { stuck = true; shown = hash; void route(); }
@@ -111,6 +112,8 @@ export async function boot(opts: BootOptions): Promise<() => void> {
       void autosave(r.summary);
       // Play next game: he has just played it, so show its box score. The other buttons stay where they are.
       if (stop === 'nextUserGame' && r.game !== undefined) box = `#/game/${encodeURIComponent(r.game)}`;
+      // Sim to a date: the calendar on the month of the new day, nothing selected.
+      if (typeof stop === 'object') box = '#/schedule';
     } catch (e) {
       app.status(`The sim stopped: ${(e as Error).message}`);
     } finally {

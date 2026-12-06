@@ -2,7 +2,7 @@
  * View-model builders: plain functions from a LeagueState to what one page shows (see protocol.ts). Run in the worker,
  * so the main thread only ever receives these trimmed, named, structured-clone-safe objects.
  */
-import { goalieTotals, skaterTotals, standings, userGameAhead, type GameSlot, type LeaguePlayer, type LeagueState, type NewsItem, type SimStop } from '@hockey/league';
+import { goalieTotals, skaterTotals, standings, userGameAhead, type GameSlot, type LeaguePlayer, type LeagueState, type NewsItem, type NamedStop } from '@hockey/league';
 import type { SimResult } from '@hockey/sim';
 import { addDays, clock, periodLabel, pct3 } from './format';
 import type { BoxGoal, BoxGoalie, BoxSkater, BoxView, ClubScheduleView, ClubTag, DayView, GameLine, HomeView, Leader, StandingsView, StopButton, Summary } from './protocol';
@@ -13,7 +13,7 @@ export const wholeRating = (x: number): number => Math.round(x);
 export const clubTags = (clubs: { id: string; name: string; colour: string; conference: string; division: string }[]): ClubTag[] =>
   clubs.map((c) => ({ id: c.id, name: c.name, colour: c.colour, conference: c.conference, division: c.division }));
 
-const LABEL: Record<SimStop, string> = {
+const LABEL: Record<NamedStop, string> = {
   nextUserGame: 'Play next game', day: 'Day', week: 'Week', seasonEnd: 'End of season', roundEnd: 'End of round', end: 'End of playoffs',
 };
 
@@ -23,7 +23,7 @@ export function summary(st: LeagueState): Summary {
   const r = st.records[st.userClub]!;
   const row = standings(st).find((x) => x.club === st.userClub)!;
   const alive = userGameAhead(st);
-  const stops: SimStop[] =
+  const stops: NamedStop[] =
     st.phase === 'regular' ? ['nextUserGame', 'day', 'week', 'seasonEnd']
       : st.phase === 'playoffs' ? ['nextUserGame', 'day', 'week', 'roundEnd', 'end']
         : [];

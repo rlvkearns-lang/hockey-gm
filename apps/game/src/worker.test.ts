@@ -27,6 +27,20 @@ function setup() {
   return { handler, posted, call };
 }
 
+describe('the worker: sim to a date', () => {
+  it('a sim request with a date replies with a summary on that date, and plays the days before it', () => {
+    const { call, handler } = setup();
+    const s0 = call<Summary>({ type: 'new', club: 'VAN', seed: 7 });
+    const date = addDays(s0.date, 20);
+    const r = call<{ summary: Summary; played: number }>({ type: 'sim', stop: { date } });
+    expect(r.summary.date).toBe(date);
+    expect(r.played).toBeGreaterThan(0);
+    const st = handler.state()!;
+    for (const g of st.schedule) expect(st.results[g.id] !== undefined, g.id).toBe(g.day < st.day);
+    expect(() => call({ type: 'sim', stop: { date: 'Oct 24' } })).toThrow(/not a valid date/);
+  });
+});
+
 describe('the worker', () => {
   it('lists the clubs before any game exists; other views need a game', () => {
     const { call } = setup();
