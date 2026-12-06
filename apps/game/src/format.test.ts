@@ -1,0 +1,43 @@
+import { describe, expect, it } from 'vitest';
+import { addDays, clock, dateLong, dateShort, decimal, inkOn, pct3, periodLabel, record, signed, toi } from './format';
+
+describe('format', () => {
+  it('records, signs and rates', () => {
+    expect(record(10, 5, 2)).toBe('10-5-2');
+    expect(signed(3)).toBe('+3');
+    expect(signed(-2)).toBe('−2');
+    expect(signed(0)).toBe('0');
+    expect(pct3(0.9123)).toBe('.912');
+    expect(pct3(1)).toBe('1.000');
+    expect(pct3(0)).toBe('.000');
+    expect(decimal(2.456, 2)).toBe('2.46');
+  });
+
+  it('times: ice time and game clock as m:ss', () => {
+    expect(toi(1265)).toBe('21:05');
+    expect(toi(59.6)).toBe('1:00');
+    expect(clock(0)).toBe('0:00');
+    expect(clock(1199)).toBe('19:59');
+  });
+
+  it('periods: 1st to 3rd, OT, 2OT in the playoffs, SO', () => {
+    expect(periodLabel(1, false)).toBe('1st');
+    expect(periodLabel(3, false)).toBe('3rd');
+    expect(periodLabel(4, false)).toBe('OT');
+    expect(periodLabel(4, true)).toBe('OT');
+    expect(periodLabel(5, true)).toBe('2OT');
+  });
+
+  it('dates without the local time zone', () => {
+    expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
+    expect(addDays('2027-03-01', -1)).toBe('2027-02-28');
+    expect(dateShort('2026-10-06')).toBe('Tue Oct 6');
+    expect(dateLong('2026-10-06')).toBe('Tuesday, October 6, 2026');
+  });
+
+  it('picks dark or light ink for a chip colour', () => {
+    expect(inkOn('#FFB81C')).toBe('#111');
+    expect(inkOn('#00205B')).toBe('#fff');
+    expect(inkOn('#CFCFCF')).toBe('#111');
+  });
+});
