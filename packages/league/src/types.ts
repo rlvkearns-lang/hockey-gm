@@ -37,6 +37,8 @@ export type ClubState = {
   goalie: string | null;
   /** Players the owner sits (never dressed). */
   scratches: string[];
+  /** Players pinned to a slot of a group the coach decides: `lockKey(group, unit, slot)` -> player id. Absent = none. */
+  locks?: Record<string, string>;
 };
 
 /** One game on the calendar. `day` counts calendar days from the season's first day (day 0 = `LeagueState.start`). */

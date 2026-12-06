@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@hockey/data": "*",
+    "@hockey/engine": "*",
     "@hockey/league": "*",
     "@hockey/sim": "*"
   },

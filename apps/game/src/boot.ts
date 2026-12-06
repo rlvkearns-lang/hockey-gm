@@ -52,6 +52,11 @@ export async function boot(opts: BootOptions): Promise<() => void> {
 
   const main = h('main', { id: 'main', tabindex: -1 });
   const statusEl = h('div', { class: 'status', role: 'status', 'aria-live': 'polite' });
+  // The status line is in the page flow under the top bar (a page may take it into its own row, as Lines does).
+  const statusHome = h('div', { class: 'status-home' }, statusEl);
+  /** The home takes room only while there is something to say. */
+  const syncStatusHome = () => statusHome.classList.toggle('has-status', statusEl.parentElement === statusHome && statusEl.textContent !== '');
+  const setStatusText = (text: string) => { statusEl.textContent = text; syncStatusHome(); };
   const noticeEl = h('div', { class: 'notice', hidden: true });
   const engineEl = h('div', { class: 'notice engine', role: 'status', hidden: true });
   resetStorageCheck();
@@ -90,10 +95,11 @@ export async function boot(opts: BootOptions): Promise<() => void> {
       if (!stuck) { try { location.hash = hash; } catch { /* the host refused */ } }
       if (location.hash !== hash) { stuck = true; shown = hash; void route(); }
     },
+    statusEl,
     status(text: string) {
-      statusEl.textContent = text;
+      setStatusText(text);
       clearTimeout(statusTimer);
-      statusTimer = setTimeout(() => { statusEl.textContent = ''; }, 6000);
+      statusTimer = setTimeout(() => setStatusText(''), 6000);
     },
   };
 
@@ -141,6 +147,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     bar.update(app.summary, NAV_OF[r] ?? r);
     const n = ++drawing;
     const root = h('div', { class: `page page-${r}` });
+    statusHome.append(statusEl);
     try {
       await page(app, root, args);
     } catch (e) {
@@ -154,6 +161,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     const keepScroll = !moved || r === 'home' || r === 'standings';
     clear(main);
     main.append(root);
+    syncStatusHome(); // a page that took the status line into its own row leaves the home empty
     document.title = `${TITLES[r] ?? 'Hockey GM'} · Hockey GM`;
     if (!keepScroll) { try { window.scrollTo(0, 0); } catch { /* not every host scrolls */ } }
     if (moved && drawn !== null) {
@@ -175,7 +183,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
   async function start(): Promise<void> {
     (opts.root ?? document.body).append(
       h('a', { class: 'skip', href: '#main', onclick: (e: Event) => { e.preventDefault(); main.focus(); } }, 'Skip to content'),
-      bar.el, engineEl, noticeEl, main, statusEl);
+      bar.el, engineEl, noticeEl, statusHome, main);
     bar.update(null, '');
     main.append(h('p', { class: 'muted loading' }, 'Loading the league…'));
     try {

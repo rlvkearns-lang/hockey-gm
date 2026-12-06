@@ -4,9 +4,10 @@
  * name); names come with positions wherever a list could be ambiguous.
  */
 import {
-  backupEvery, clubUnits, coachPlan, goalieTotals, setClub, skaterTotals, standings, startsBackup, TUNING,
+  backupEvery, clubUnits, lockKey, coachPlan, goalieTotals, setClub, skaterTotals, standings, startsBackup, TUNING,
   type ClubPatch, type ClubState, type GoalieTotal, type LeaguePlayer, type LeagueState, type SkaterTotal,
 } from '@hockey/league';
+import { STYLES, styleLabel as engineStyleLabel, type Style } from '@hockey/engine';
 import type { SimTeam } from '@hockey/sim';
 import { starsOf, untilYear } from './format';
 import { gameLine, wholeRating } from './views';
@@ -107,11 +108,29 @@ export function rosterView(st: LeagueState, clubId?: string): RosterView {
   };
 }
 
+/** A goalie's season line for the Lines page: "W-L-OTL · .917", or '' before he has played. */
+export function goalieLine(g: { gp: number; w: number; l: number; otl: number; savePct: number } | undefined): string {
+  return g === undefined || g.gp === 0 ? '' : `${g.w}-${g.l}-${g.otl} · ${g.savePct.toFixed(3).replace(/^0/, '')}`;
+}
+
+/**
+ * A skater's type for a chip: the engine's label (the secondary's adjective then the primary: "Sniping Power Forward"; the
+ * primary alone when pure). Offensive and Defensive Defenceman together (either order) read as the primary alone.
+ */
+export function styleLabel(style: { primary: string; secondary: string | null } | null | undefined): string | null {
+  if (style === null || style === undefined) return null;
+  const { primary, secondary } = style;
+  if (secondary === null || !(secondary in STYLES)) return primary;
+  if (new Set([primary, secondary]).size === 2 && [primary, secondary].every((x) => x === 'Offensive Defenceman' || x === 'Defensive Defenceman')) return primary;
+  return engineStyleLabel(primary as Style, secondary as Style);
+}
+
 export function linesView(st: LeagueState): LinesView {
   const club = clubOf(st, st.userClub);
   const pts = new Map(skaterTotals(st, { club: club.id }).map((x) => [x.id, x.p]));
   const scratched = new Set(club.scratches);
-  const option = (p: LeaguePlayer): LineOption => ({ id: p.id, name: p.name, position: p.position, overall: wholeRating(p.overall), points: pts.get(p.id) ?? 0, scratched: scratched.has(p.id) });
+  const gt = new Map(goalieTotals(st, { club: club.id }).map((x) => [x.id, x]));
+  const option = (p: LeaguePlayer): LineOption => ({ id: p.id, name: p.name, position: p.position, overall: wholeRating(p.overall), points: pts.get(p.id) ?? 0, record: goalieLine(gt.get(p.id)), style: isGoalie(p) ? null : styleLabel(p.style), scratched: scratched.has(p.id) });
   const order = (a: LeaguePlayer, b: LeaguePlayer) => groupOrder(a.position) - groupOrder(b.position) || b.overall - a.overall || a.name.localeCompare(b.name);
   const skaters = club.players.filter((p) => !isGoalie(p)).sort(order).map(option);
   const goalies = club.players.filter(isGoalie).sort(order).map(option);
@@ -125,14 +144,14 @@ export function linesView(st: LeagueState): LinesView {
       key: 'forwards', label: 'Forward lines', coach: coachF,
       units: Array.from({ length: TUNING.lines }, (_, i) => ({
         label: `Line ${i + 1}`,
-        slots: FS.map((pos, k) => { const playing = play.forwards[i]?.[k] ?? ''; return { label: pos, own: coachF ? '' : own!.forwards[i]?.[k] ?? '', playing, off: isDefencePos(posOf.get(playing) ?? '') }; }),
+        slots: FS.map((pos, k) => { const playing = play.forwards[i]?.[k] ?? ''; return { label: pos, own: coachF ? '' : own!.forwards[i]?.[k] ?? '', playing, off: isDefencePos(posOf.get(playing) ?? ''), lock: club.locks?.[lockKey('forwards', i, k)] ?? '' }; }),
       })),
     },
     {
       key: 'defence', label: 'Defence pairs', coach: coachD,
       units: Array.from({ length: TUNING.pairs }, (_, i) => ({
         label: `Pair ${i + 1}`,
-        slots: DS.map((pos, k) => { const playing = play.defence[i]?.[k] ?? ''; const p = posOf.get(playing) ?? 'LD'; return { label: pos, own: coachD ? '' : own!.defence[i]?.[k] ?? '', playing, off: !isDefencePos(p) }; }),
+        slots: DS.map((pos, k) => { const playing = play.defence[i]?.[k] ?? ''; const p = posOf.get(playing) ?? 'LD'; return { label: pos, own: coachD ? '' : own!.defence[i]?.[k] ?? '', playing, off: !isDefencePos(p), lock: club.locks?.[lockKey('defence', i, k)] ?? '' }; }),
       })),
     },
   ];
@@ -144,7 +163,7 @@ export function linesView(st: LeagueState): LinesView {
       key: u.key, label: u.label, coach,
       units: Array.from({ length: u.count }, (_, i) => ({
         label: `${u.unit}${i + 1}`,
-        slots: Array.from({ length: u.size }, (_, k) => ({ label: String(k + 1), own: coach ? '' : mineU?.[i]?.[k] ?? '', playing: playingUnits[u.key][i]?.[k] ?? '', off: false })),
+        slots: Array.from({ length: u.size }, (_, k) => ({ label: String(k + 1), own: coach ? '' : mineU?.[i]?.[k] ?? '', playing: playingUnits[u.key][i]?.[k] ?? '', off: false, lock: club.locks?.[lockKey(u.key, i, k)] ?? '' })),
       })),
     });
   }

@@ -8,6 +8,7 @@ import { backupEvery, newLeague, saveToJson, skaterTotals, type GoalieTotal, typ
 import leagueJson from '@hockey/data/league.json';
 import type { FromWorker, LinesView, PlayerView, PlayoffsView, Request, RosterView, ScratchReply, StatsQuery, StatsView, Summary, TacticsView } from './protocol';
 import { createHandler } from './worker';
+import { goalieLine, styleLabel } from './views-club';
 import { TACTIC_CHOICES, tacticsView } from './views-club';
 
 const FILE = leagueJson as unknown as LeagueFile;
@@ -50,6 +51,109 @@ function meanToi(st: ReturnType<ReturnType<typeof createHandler>['state']>, ids:
 const userGames = (st: NonNullable<ReturnType<ReturnType<typeof createHandler>['state']>>) =>
   st.schedule.filter((s) => (s.home === st.userClub || s.away === st.userClub) && st.results[s.id] !== undefined).map((s) => s.id);
 
+describe('the goalie line on the Lines page', () => {
+  it('shows record and save percentage once he has played, nothing before', () => {
+    expect(goalieLine(undefined)).toBe('');
+    expect(goalieLine({ gp: 0, w: 0, l: 0, otl: 0, savePct: 0 })).toBe('');
+    expect(goalieLine({ gp: 12, w: 7, l: 3, otl: 2, savePct: 0.9174 })).toBe('7-3-2 · .917');
+  });
+  it('every option on a fresh page carries overall and points, and a goalie\'s record is empty', () => {
+    const { call } = setup();
+    call({ type: 'new', club: 'VAN', seed: 1 });
+    const v = call<LinesView>({ type: 'get', view: { kind: 'lines' } });
+    expect(v.skaters.every((o) => o.overall > 0 && o.points === 0)).toBe(true);
+    expect(v.goalies.every((o) => o.overall > 0 && o.record === '')).toBe(true);
+  });
+});
+
+describe('the type on a Lines chip', () => {
+  const ADJ: Record<string, string> = {
+    Sniper: 'Sniping', Playmaker: 'Playmaking', 'Power Forward': 'Power', 'Two-Way Forward': 'Two-Way', Speedster: 'Speedy', Grinder: 'Grinding',
+    Enforcer: 'Physical', 'Shutdown Forward': 'Shutdown', 'Offensive Defenceman': 'Offensive', 'Defensive Defenceman': 'Defensive', 'Two-Way Defenceman': 'Two-Way',
+  };
+  it('reads secondary adjective then primary, for every pair in the league file; the primary alone when pure, none, unknown or the two offensive/defensive defencemen', () => {
+    const pairs = new Set<string>();
+    for (const c of FILE.clubs) for (const p of c.players) if (p.style) pairs.add(`${p.style.primary}|${p.style.secondary ?? ''}`);
+    expect(pairs.size).toBeGreaterThan(10);
+    for (const pair of pairs) {
+      const [primary, secondary] = pair.split('|') as [string, string];
+      const both = new Set([primary, secondary]);
+      const pure = secondary === '' || (both.size === 2 && both.has('Offensive Defenceman') && both.has('Defensive Defenceman'));
+      expect(ADJ[primary], `${primary} has an adjective in the oracle`).toBeDefined();
+      if (secondary !== '') expect(ADJ[secondary], `${secondary} has an adjective in the oracle`).toBeDefined();
+      expect(styleLabel({ primary, secondary: secondary === '' ? null : secondary }), pair).toBe(pure ? primary : `${ADJ[secondary]} ${primary}`);
+    }
+    expect(styleLabel({ primary: 'Power Forward', secondary: 'Sniper' })).toBe('Sniping Power Forward');
+    expect(styleLabel({ primary: 'Sniper', secondary: 'Two-Way Forward' })).toBe('Two-Way Sniper');
+    expect(styleLabel({ primary: 'Two-Way Defenceman', secondary: 'Offensive Defenceman' })).toBe('Offensive Two-Way Defenceman');
+    expect(styleLabel({ primary: 'Offensive Defenceman', secondary: 'Defensive Defenceman' })).toBe('Offensive Defenceman');
+    expect(styleLabel({ primary: 'Defensive Defenceman', secondary: 'Offensive Defenceman' })).toBe('Defensive Defenceman');
+    expect(styleLabel({ primary: 'Sniper', secondary: 'Wizard' })).toBe('Sniper');
+    expect(styleLabel(null)).toBeNull();
+    expect(styleLabel(undefined)).toBeNull();
+  });
+  it('the view carries it for skaters who have one and never for a goalie', () => {
+    const { call } = setup();
+    call({ type: 'new', club: 'VAN', seed: 1 });
+    const v = call<LinesView>({ type: 'get', view: { kind: 'lines' } });
+    expect(v.skaters.some((o) => o.style !== null && o.style !== '')).toBe(true);
+    expect(v.goalies.every((o) => o.style === null)).toBe(true);
+  });
+});
+
+describe('locks through the worker', () => {
+  it('a lock puts the man in the slot, the view says so, a later scratch keeps the lock and the coach skips it', () => {
+    const { call } = setup();
+    call({ type: 'new', club: 'VAN', seed: 5 });
+    const v0 = call<LinesView>({ type: 'get', view: { kind: 'lines' } });
+    const f = v0.groups.find((g) => g.key === 'forwards')!;
+    expect(f.units.every((u) => u.slots.every((s) => s.lock === ''))).toBe(true);
+    const x = f.units[3]!.slots[1]!.playing;
+    call({ type: 'setClub', club: 'VAN', patch: { locks: { 'forwards:0:1': x } } });
+    const v1 = call<LinesView>({ type: 'get', view: { kind: 'lines' } });
+    const slot = v1.groups.find((g) => g.key === 'forwards')!.units[0]!.slots[1]!;
+    expect(slot.playing).toBe(x);
+    expect(slot.lock).toBe(x);
+    expect(v1.notes).toEqual([]);
+    call({ type: 'scratch', player: x, scratched: true });
+    const v2 = call<LinesView>({ type: 'get', view: { kind: 'lines' } });
+    const after = v2.groups.find((g) => g.key === 'forwards')!.units[0]!.slots[1]!;
+    expect(after.lock).toBe(x);
+    expect(after.playing).not.toBe(x);
+    const name = v2.skaters.find((o) => o.id === x)!.name;
+    expect(v2.notes.some((n) => n.includes(name) && /forward line 1 C/.test(n))).toBe(true);
+    // The coach decides everything again: no locks.
+    call({ type: 'setClub', club: 'VAN', patch: { lines: null, units: null, goalie: null, locks: {} } });
+    expect(call<LinesView>({ type: 'get', view: { kind: 'lines' } }).groups.every((g) => g.units.every((u) => u.slots.every((s) => s.lock === '')))).toBe(true);
+  });
+});
+
+describe('locks and a new game that keeps the lines', () => {
+  it('a lock on a man who is then scratched is carried over without an error, and the coach still skips it', () => {
+    const { call } = setup();
+    call({ type: 'new', club: 'VAN', seed: 5 });
+    const f = call<LinesView>({ type: 'get', view: { kind: 'lines' } }).groups.find((g) => g.key === 'forwards')!;
+    const x = f.units[3]!.slots[1]!.playing;
+    call({ type: 'setClub', club: 'VAN', patch: { locks: { 'forwards:0:1': x } } });
+    call({ type: 'scratch', player: x, scratched: true });
+    expect(() => call({ type: 'new', club: 'VAN', seed: 6, keep: true })).not.toThrow();
+    const v = call<LinesView>({ type: 'get', view: { kind: 'lines' } });
+    const slot = v.groups.find((g) => g.key === 'forwards')!.units[0]!.slots[1]!;
+    expect(slot.lock).toBe(x);
+    expect(slot.playing).not.toBe(x);
+  });
+  it('a forward locked on defence plays there and the slot says out of position', () => {
+    const { call } = setup();
+    call({ type: 'new', club: 'VAN', seed: 5 });
+    const v0 = call<LinesView>({ type: 'get', view: { kind: 'lines' } });
+    const x = v0.groups.find((g) => g.key === 'forwards')!.units[3]!.slots[1]!.playing;
+    call({ type: 'setClub', club: 'VAN', patch: { locks: { 'defence:0:0': x } } });
+    const slot = call<LinesView>({ type: 'get', view: { kind: 'lines' } }).groups.find((g) => g.key === 'defence')!.units[0]!.slots[0]!;
+    expect(slot.playing).toBe(x);
+    expect(slot.off).toBe(true);
+  });
+});
+
 describe('lines', () => {
   it('a line change through the worker changes who plays: the new first-line centre plays more a game than before and more than the man he displaced, over the next 20 games', () => {
     const { call, handler } = setup();
@@ -64,7 +168,7 @@ describe('lines', () => {
     lines.forwards[3]![1] = top;
     call<Summary>({ type: 'setClub', club: 'VAN', patch: { lines } });
     const after = call<LinesView>({ type: 'get', view: { kind: 'lines' } });
-    expect(after.groups.find((g) => g.key === 'forwards')!.units[0]!.slots[1]).toEqual({ label: 'C', own: fourth, playing: fourth, off: false });
+    expect(after.groups.find((g) => g.key === 'forwards')!.units[0]!.slots[1]).toEqual({ label: 'C', own: fourth, playing: fourth, off: false, lock: '' });
     expect(after.notes).toEqual([]);
     for (let i = 0; i < 20; i++) call({ type: 'sim', stop: 'nextUserGame' });
     const all = userGames(handler.state()!);

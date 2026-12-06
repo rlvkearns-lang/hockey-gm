@@ -1,4 +1,5 @@
 /** Changing one club (the owner's lines, units, tactics, goalie, scratches): a new state, the old one untouched. */
+import { slotWords } from './coach';
 import { TUNING } from './tuning';
 import type { ClubState, LeaguePlayer, LeagueState } from './types';
 
@@ -28,7 +29,7 @@ const words = (xs: readonly string[]) => (xs.length < 2 ? xs.join('') : `${xs.sl
  * the coach's to fill; an empty group is the coach's to build. Throws the first problem, in plain words, naming the man
  * with his position (two men on a club can share a name).
  */
-function validate(club: ClubState, patch: ClubPatch): void {
+function validate(club: ClubState, patch: ClubPatch, before: ClubState): void {
   const roster = new Map(club.players.map((p) => [p.id, p]));
   const out = new Set(club.scratches);
   const who = (p: LeaguePlayer) => `${p.name} (${p.position})`;
@@ -91,6 +92,24 @@ function validate(club: ClubState, patch: ClubPatch): void {
     }
   }
 
+  // Locks: every key a real slot; a lock the owner adds or changes must name a skater who can be dressed. One already
+  // there stays when its man is scratched later (the coach skips it for the game and says so).
+  if ('locks' in patch && club.locks != null) {
+    const sizes: Record<string, { units: number; slots: number }> = {
+      forwards: { units: TUNING.lines, slots: 3 }, defence: { units: TUNING.pairs, slots: 2 },
+      ...Object.fromEntries(UNITS.map((u) => [u.key, { units: u.most, slots: u.size }])),
+    };
+    for (const [key, id] of Object.entries(club.locks)) {
+      if (before.locks?.[key] === id) continue; // already there (a stale key too): never blocks a patch
+      const m = /^(\w+):(\d+):(\d+)$/.exec(key), sz = m === null ? undefined : sizes[m[1]!];
+      if (m === null || sz === undefined || Number(m[2]) >= sz.units || Number(m[3]) >= sz.slots) throw new Error(`Locks: ${key} is not a slot`);
+      const p = roster.get(id);
+      if (p === undefined) throw new Error(`Locks: no player ${id} on the ${club.name}`);
+      if (p.position === 'G') throw new Error(`${who(p)} is a goalie and cannot be locked into ${slotWords(key)}`);
+      if (out.has(id)) throw new Error(`${who(p)} is scratched and cannot be locked into ${slotWords(key)}: dress him first`);
+    }
+  }
+
   if (touches('goalie') && club.goalie !== null) {
     const g = roster.get(club.goalie);
     if (g === undefined) throw new Error(`Starting goalie: no player ${club.goalie} on the ${club.name}`);
@@ -130,7 +149,7 @@ export function setClub(state: LeagueState, clubId: string, patch: ClubPatch): L
   const goalies = avail.length - skaters;
   if (skaters < 5) throw new Error(`The ${club.name} must keep at least five skaters available (${skaters} left after scratches)`);
   if (goalies < 1) throw new Error(`The ${club.name} must keep a goalie available`);
-  validate(club, patch);
+  validate(club, patch, state.clubs[i]!);
   const clubs = state.clubs.slice();
   clubs[i] = club;
   return { ...state, clubs };

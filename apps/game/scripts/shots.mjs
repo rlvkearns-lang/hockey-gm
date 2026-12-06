@@ -51,6 +51,19 @@ async function sim(p, stop) {
 // swap the first- and fourth-line centres; pick the scratched man into a line (refused, old line kept); tactics; stats
 // sorted and filtered; a player page. Returns what it saw.
 const go = async (f, hash, sel) => { await f.click(`a[href="${hash}"]`); await f.waitForSelector(sel); };
+/** A mouse drag from one chip to another: down, a few moves, up. `f` is a page or a frame. */
+async function dragChip(f, from, to, during) {
+  const m = (f.page ? f.page() : f).mouse;
+  await f.evaluate(([x, y]) => { const a = document.querySelector(x), b = document.querySelector(y); (a.getBoundingClientRect().top < b.getBoundingClientRect().top ? a : b).scrollIntoView({ block: 'start' }); window.scrollBy(0, -140); }, [from, to]);
+  const a = await (await f.$(from)).boundingBox();
+  await m.move(a.x + a.width / 2, a.y + a.height / 2);
+  await m.down();
+  await m.move(a.x + a.width / 2 + 12, a.y + a.height / 2 + 12, { steps: 3 });
+  const b = await (await f.$(to)).boundingBox();
+  await m.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 8 });
+  if (during) await during();
+  await m.up();
+}
 async function ownerPages(f, shots) {
   const t = {};
   await go(f, '#/roster', 'button[data-scratch]');
@@ -68,26 +81,46 @@ async function ownerPages(f, shots) {
   await go(f, '#/lines', '[data-coach="forwards"]');
   if (shots) await shots('14-lines-coach');
   await f.click('[data-coach="forwards"]');
-  await f.waitForFunction(() => !document.querySelector('select[data-group="forwards"]').disabled);
-  const slot = (u, k) => `select[data-group="forwards"][data-unit="${u}"][data-slot="${k}"]`;
-  const c1 = await f.$eval(slot(0, 1), (e) => e.value), c4 = await f.$eval(slot(3, 1), (e) => e.value);
-  await f.selectOption(slot(0, 1), c4);
-  await f.waitForFunction(([a, b]) => document.querySelector(a)?.value === b, [slot(3, 1), c1]);
-  t.swap = { firstLineCentreNow: await f.$eval(slot(0, 1), (e) => e.value), fourthLineCentreNow: await f.$eval(slot(3, 1), (e) => e.value), promoted: c4, demoted: c1 };
-  await f.selectOption(slot(1, 1), victim.id);
+  await f.waitForFunction(() => !document.querySelector('.chip[data-group="forwards"]').disabled);
+  const slot = (u, k) => `.chip[data-group="forwards"][data-unit="${u}"][data-slot="${k}"]`;
+  const who = (sel) => f.$eval(sel, (e) => e.dataset.player);
+  const c1 = await who(slot(0, 1)), c4 = await who(slot(3, 1));
+  // Click to switch: pick up the first-line centre (accent outline), click the fourth-line centre.
+  await f.click(slot(0, 1));
+  t.pickedMark = await f.$eval(slot(0, 1), (e) => e.classList.contains('picked') && e.getAttribute('aria-pressed') === 'true');
+  if (shots) await shots('15a-lines-picked');
+  await f.click(slot(3, 1));
+  await f.waitForFunction(([a, b]) => document.querySelector(a)?.dataset.player === b, [slot(3, 1), c1]);
+  t.swap = { firstLineCentreNow: await who(slot(0, 1)), fourthLineCentreNow: await who(slot(3, 1)), promoted: c4, demoted: c1 };
+  // Drag and drop: the two wingers swap by a mouse drag and back again.
+  const w1 = await who(slot(0, 0)), w4 = await who(slot(3, 0));
+  await dragChip(f, slot(0, 0), slot(3, 0));
+  await f.waitForFunction(([a, b]) => document.querySelector(a)?.dataset.player === b, [slot(3, 0), w1]);
+  t.drag = { swapped: (await who(slot(0, 0))) === w4 && (await who(slot(3, 0))) === w1, status: await f.textContent('.status') };
+  await dragChip(f, slot(0, 0), slot(3, 0));
+  await f.waitForFunction(([a, b]) => document.querySelector(a)?.dataset.player === b, [slot(0, 0), w1]);
+  t.dragBack = (await who(slot(0, 0))) === w1;
+  // The scratched man, picked into a line from the tray: refused, old line kept.
+  await f.click(slot(1, 1));
+  await f.click(`.chip[data-tray="forwards"][data-player="${victim.id}"]`);
   await f.waitForSelector('.alert:not([hidden])');
   t.refused = await f.textContent('.alert');
-  t.refusedKeptOld = (await f.$eval(slot(1, 1), (e) => e.value)) !== victim.id;
+  t.refusedKeptOld = (await who(slot(1, 1))) !== victim.id;
   if (shots) await shots('15-lines-refused');
   // A defenceman at forward: allowed, and marked on the page and in the status. Put back after.
-  const rw4 = await f.$eval(slot(3, 2), (e) => e.value);
-  const d = await f.$eval(slot(3, 2), (e) => e.querySelector('optgroup[label^="Out of position"] option').value);
-  await f.selectOption(slot(3, 2), d);
+  await f.click('[data-coach="defence"]');
+  await f.waitForFunction(() => !document.querySelector('.chip[data-group="defence"]').disabled);
+  const dslot = '.chip[data-group="defence"][data-unit="2"][data-slot="1"]';
+  const rw4 = await who(slot(3, 2));
+  await f.click(slot(3, 2));
+  await f.click(dslot);
   await f.waitForSelector('.slot.off .oop');
-  t.outOfPosition = { mark: await f.textContent('.slot.off .oop'), status: await f.textContent('.status'), groups: await f.$eval(slot(3, 2), (e) => [...e.querySelectorAll('optgroup')].map((g) => g.label)) };
+  t.outOfPosition = { mark: await f.textContent('.slot.off .oop'), status: await f.textContent('.status') };
   if (shots) await shots('15b-lines-out-of-position');
-  await f.selectOption(slot(3, 2), rw4);
+  await f.click(slot(3, 2));
+  await f.click(dslot);
   await f.waitForFunction(() => document.querySelector('.slot.off .oop') === null);
+  t.putBack = (await who(slot(3, 2))) === rw4;
 
   await go(f, '#/tactics', '.tactic input');
   await f.click('input[name="t-forecheck"][value="aggressive"]');
@@ -312,7 +345,7 @@ await shot(p, '09-home-season-over', 1280);
 await p.click('.nav a[href="#/saves"]');
 await p.waitForSelector('#show-save');
 await both(p, '24-saves');
-const linesBefore = await (async () => { await p.click('.nav a[href="#/roster"]'); await p.click('a[href="#/lines"]'); await p.waitForSelector('.lines select'); return p.$$eval('select[data-group="forwards"]', (x) => x.map((e) => e.value).join(',')); })();
+const linesBefore = await (async () => { await p.click('.nav a[href="#/roster"]'); await p.click('a[href="#/lines"]'); await p.waitForSelector('.lines .chip'); return p.$$eval('.chip[data-group="forwards"]', (x) => x.map((e) => e.dataset.player).join(',')); })();
 const recBefore = await p.textContent('.brand-rec');
 await p.click('.nav a[href="#/saves"]');
 await p.waitForSelector('#show-save');
@@ -328,8 +361,8 @@ await p.click('.nav a[href="#/saves"]');
 await p.waitForSelector('#import-file');
 await p.setInputFiles('#import-file', savePath);
 await p.waitForSelector('.home-grid');
-await p.click('.nav a[href="#/roster"]'); await p.click('a[href="#/lines"]'); await p.waitForSelector('.lines select');
-const linesAfter = await p.$$eval('select[data-group="forwards"]', (x) => x.map((e) => e.value).join(','));
+await p.click('.nav a[href="#/roster"]'); await p.click('a[href="#/lines"]'); await p.waitForSelector('.lines .chip');
+const linesAfter = await p.$$eval('.chip[data-group="forwards"]', (x) => x.map((e) => e.dataset.player).join(','));
 log.checks.exportLoad = { sameRecord: recBefore === (await p.textContent('.brand-rec')), sameLines: linesBefore === linesAfter && linesAfter.split(',').some((x) => x !== ''), club: await p.textContent('.brand-name') };
 // An older, trimmed game: the first day's.
 await p.goto(`${url}#/schedule/2026-10-01`);
@@ -391,8 +424,8 @@ async function flow(f, label, shotPage) {
   await f.waitForSelector('.home-grid');
   const after = await f.evaluate(() => document.querySelector('.brand-rec')?.textContent);
   t.roundTrip = before === after && (await f.textContent('.brand')).includes('Canucks') ? 'same club and record' : `DIFFERENT: ${before} / ${after}`;
-  await f.click('.nav a[href="#/roster"]'); await f.click('a[href="#/lines"]'); await f.waitForSelector('.lines select');
-  t.linesKept = await f.$eval('select[data-group="forwards"][data-unit="0"][data-slot="1"]', (e, id) => e.value === id, t.owner.swap.promoted);
+  await f.click('.nav a[href="#/roster"]'); await f.click('a[href="#/lines"]'); await f.waitForSelector('.lines .chip');
+  t.linesKept = await f.$eval('.chip[data-group="forwards"][data-unit="0"][data-slot="1"]', (e, id) => e.dataset.player === id, t.owner.swap.promoted);
   t.pageErrors = log.errors.slice(errors0);
   log.variants[label] = t;
 }
@@ -449,6 +482,157 @@ server.close();
 await sandboxed('sandboxedIframeFile', null, url);
 rmSync(join(out, '_sandbox-host.html'), { force: true });
 rmSync(join(out, '_save.json'), { force: true });
+
+// 3. The Lines page by click and by drag on a fresh game: a mouse click-swap and drag-swap at 1280, a finger tap and a
+// finger long-press drag at 390 (no sideways scroll, no page scroll while dragging). Shots: lines-1280, lines-picked-1280,
+// lines-390, lines-picked-390 (into LINES_SHOTS, or <out>/lines).
+{
+  const dir = process.env.LINES_SHOTS ?? join(out, 'lines');
+  mkdirSync(dir, { recursive: true });
+  const slot = (u, k) => `.chip[data-group="forwards"][data-unit="${u}"][data-slot="${k}"]`;
+  const startLines = async (p) => {
+    await p.goto(url);
+    await p.waitForSelector('.new-game');
+    await p.click('#start');
+    await p.waitForSelector('.home-grid');
+    await p.click('.nav a[href="#/roster"]');
+    await p.click('a[href="#/lines"]');
+    await p.waitForSelector('[data-coach="forwards"]');
+    await p.click('[data-coach="forwards"]');
+    await p.waitForFunction(() => !document.querySelector('.chip[data-group="forwards"]').disabled && document.querySelector('.chip[data-group="forwards"]').dataset.player !== '');
+  };
+  const who = (p, sel) => p.$eval(sel, (e) => e.dataset.player);
+  const pageShot = async (p, name) => { await p.evaluate(() => window.scrollTo(0, 0)); await p.waitForTimeout(100); await p.screenshot({ path: join(dir, name), fullPage: true }); };
+  const t16 = log.checks.linesByHand = {};
+
+  // Mouse, 1280.
+  {
+    const { ctx: c, p: pg } = await open({ viewport: { width: 1280, height: 900 }, colorScheme: 'dark' });
+    await startLines(pg);
+    const a = await who(pg, slot(0, 1)), b = await who(pg, slot(3, 1));
+    await pg.click(slot(0, 1));
+    await pageShot(pg, 'lines-picked-1280.png');
+    await pg.click(slot(3, 1));
+    await pg.waitForFunction(([s, id]) => document.querySelector(s)?.dataset.player === id, [slot(0, 1), b]);
+    t16.click1280 = { swapped: (await who(pg, slot(3, 1))) === a, status: await pg.textContent('.status'), alert: await pg.$eval('.alert', (e) => e.hidden) };
+    await pg.click('body', { position: { x: 5, y: 5 } });
+    const w1 = await who(pg, slot(0, 0)), w4 = await who(pg, slot(3, 0));
+    let over = null;
+    await dragChip(pg, slot(0, 0), slot(3, 0), async () => { over = await pg.$eval(slot(3, 0), (e) => e.classList.contains('drop')); });
+    await pg.waitForFunction(([s, id]) => document.querySelector(s)?.dataset.player === id, [slot(0, 0), w4]);
+    t16.drag1280 = { swapped: (await who(pg, slot(3, 0))) === w1, targetMarkedWhileDragging: over };
+    // A tray man dragged onto a slot: he takes it, the man replaced is in the tray.
+    const spare = await pg.$eval('.chip[data-tray="forwards"]:not(.scratched)', (e) => e.dataset.player);
+    const out2 = await who(pg, slot(2, 2));
+    await dragChip(pg, `.chip[data-tray="forwards"][data-player="${spare}"]`, slot(2, 2));
+    await pg.waitForFunction(([s, id]) => document.querySelector(s)?.dataset.player === id, [slot(2, 2), spare]);
+    t16.trayDrag1280 = { took: true, replacedInTray: (await pg.$(`.chip[data-tray="forwards"][data-player="${out2}"]`)) !== null };
+    // Keyboard: Tab to a chip, Enter picks it up, Escape puts it down.
+    await pg.focus(slot(1, 0));
+    await pg.keyboard.press('Enter');
+    t16.keyboard = { pickedByEnter: await pg.$eval(slot(1, 0), (e) => e.classList.contains('picked')), focusKept: await pg.evaluate(() => document.activeElement?.dataset.slot === '0') };
+    await pg.keyboard.press('Escape');
+    t16.keyboard.putDownByEscape = await pg.$eval(slot(1, 0), (e) => !e.classList.contains('picked'));
+    await pageShot(pg, 'lines-1280.png');
+    // The same page at 390.
+    await pg.setViewportSize({ width: 390, height: 844 });
+    await pg.waitForTimeout(150);
+    await pageShot(pg, 'lines-390.png');
+    t16.overflow390 = await pg.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    await c.close();
+  }
+
+  // A finger, 390.
+  {
+    const { ctx: c, p: pg } = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2, colorScheme: 'dark' });
+    await startLines(pg);
+    const a = await who(pg, slot(0, 1)), b = await who(pg, slot(3, 1));
+    await pg.tap(slot(0, 1));
+    t16.tapPicked = await pg.$eval(slot(0, 1), (e) => e.classList.contains('picked'));
+    await pageShot(pg, 'lines-picked-390.png');
+    await pg.tap(slot(3, 1));
+    await pg.waitForFunction(([s, id]) => document.querySelector(s)?.dataset.player === id, [slot(0, 1), b]);
+    t16.tap390 = { swapped: (await who(pg, slot(3, 1))) === a, alert: await pg.$eval('.alert', (e) => e.hidden) };
+    // A long press and a drag by finger (CDP touch events): the page does not scroll, the two swap.
+    const cdp = await c.newCDPSession(pg);
+    const w1 = await who(pg, slot(0, 0)), w2 = await who(pg, slot(1, 0));
+    await pg.$eval(slot(0, 0), (e) => e.scrollIntoView({ block: 'start' }));
+    const r1 = await (await pg.$(slot(0, 0))).boundingBox(), r2 = await (await pg.$(slot(1, 0))).boundingBox();
+    const y0 = await pg.evaluate(() => window.scrollY);
+    const pt = (r) => ({ x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) });
+    const A = pt(r1), B = pt(r2);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [A] });
+    await pg.waitForTimeout(450);
+    for (let i = 1; i <= 8; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: A.x + ((B.x - A.x) * i) / 8, y: A.y + ((B.y - A.y) * i) / 8 }] });
+    const dragging = await pg.evaluate(() => ({ ghost: document.querySelector('.chip-ghost') !== null, over: document.querySelector('.chip.drop') !== null }));
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await pg.waitForFunction(([s, id]) => document.querySelector(s)?.dataset.player === id, [slot(0, 0), w2]);
+    t16.touchDrag390 = { swapped: (await who(pg, slot(1, 0))) === w1, scrolled: (await pg.evaluate(() => window.scrollY)) - y0, ...dragging };
+    // A swipe over a chip is a scroll, not a drag.
+    const before = await who(pg, slot(0, 0));
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 200, y: 600 }] });
+    for (let i = 1; i <= 6; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 200, y: 600 - i * 40 }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await pg.waitForTimeout(300);
+    t16.swipeDoesNotDrag = { noGhost: await pg.evaluate(() => document.querySelector('.chip-ghost') === null), same: (await who(pg, slot(0, 0))) === before };
+    t16.overflow390touch = await pg.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    await c.close();
+  }
+}
+
+// 4. Locks: in a group the coach decides, move the fourth-line centre to line 1 by click (he is locked there), play
+// three games, check on the Lines page that he is still there and, in the box scores, that he played more even-strength
+// minutes than the man he displaced; unlock; lock marks off in a group the owner sets. Shots: lines-locked-1280/390
+// (into LOCKS_SHOTS, or <out>/locks).
+{
+  const dir = process.env.LOCKS_SHOTS ?? join(out, 'locks');
+  mkdirSync(dir, { recursive: true });
+  const slot = (u, k) => `.chip[data-group="forwards"][data-unit="${u}"][data-slot="${k}"]`;
+  const lockBtn = (u, k) => `button.lock[data-lock-group="forwards"][data-lock-unit="${u}"][data-lock-slot="${k}"]`;
+  const { ctx: c, p: pg } = await open({ viewport: { width: 1280, height: 900 }, colorScheme: 'dark' });
+  await pg.goto(url);
+  await pg.waitForSelector('.new-game');
+  await pg.click('#start');
+  await pg.waitForSelector('.home-grid');
+  await pg.click('.nav a[href="#/roster"]');
+  await pg.click('a[href="#/lines"]');
+  await pg.waitForSelector(slot(0, 1));
+  const t17 = log.checks.locks = {};
+  t17.enabledInCoachGroup = await pg.$eval(slot(0, 1), (e) => !e.disabled);
+  const first = await pg.$eval(slot(0, 1), (e) => e.dataset.player), fourth = await pg.$eval(slot(3, 1), (e) => e.dataset.player);
+  // The man picked first is the one moved: the fourth-line centre is locked onto line 1; the other is the coach's.
+  await pg.click(slot(3, 1));
+  await pg.click(slot(0, 1));
+  await pg.waitForFunction(([s, id]) => document.querySelector(s)?.dataset.player === id, [slot(0, 1), fourth]);
+  await pg.waitForFunction((s) => document.querySelector(s)?.getAttribute('aria-pressed') === 'true', lockBtn(0, 1));
+  t17.otherNotLocked = await pg.$eval(lockBtn(3, 1), (e) => e.getAttribute('aria-pressed') === 'false');
+  t17.lockedOnLine1 = { player: await pg.$eval(slot(0, 1), (e) => e.dataset.player) === fourth, mark: await pg.$eval(slot(0, 1), (e) => e.classList.contains('locked')), status: await pg.textContent('.status') };
+  t17.statusInRow = await pg.evaluate(() => document.querySelector('.lines-bar .status') !== null && getComputedStyle(document.querySelector('.status')).position !== 'fixed');
+  await pg.evaluate(() => window.scrollTo(0, 0));
+  await pg.waitForTimeout(150);
+  await pg.screenshot({ path: join(dir, 'lines-locked-1280.png'), fullPage: true });
+  t17.effect = await lineTakesEffect(pg, 3, fourth, first);
+  await pg.click('.nav a[href="#/roster"]');
+  await go(pg, '#/lines', slot(0, 1));
+  t17.stillThere = (await pg.$eval(slot(0, 1), (e) => e.dataset.player)) === fourth;
+  t17.noteAfterGames = await pg.$$eval('.lines .note li', (x) => x.map((e) => e.textContent));
+  await pg.click(lockBtn(0, 1));
+  await pg.waitForFunction((s) => document.querySelector(s)?.getAttribute('aria-pressed') === 'false', lockBtn(0, 1));
+  t17.unlocked = await pg.$eval(slot(0, 1), (e) => !e.classList.contains('locked'));
+  // Lock one again for the narrow shot.
+  await pg.click(lockBtn(1, 0));
+  await pg.waitForFunction((s) => document.querySelector(s)?.getAttribute('aria-pressed') === 'true', lockBtn(1, 0));
+  await pg.setViewportSize({ width: 390, height: 844 });
+  await pg.waitForTimeout(150);
+  await pg.evaluate(() => window.scrollTo(0, 0));
+  await pg.screenshot({ path: join(dir, 'lines-locked-390.png'), fullPage: true });
+  t17.overflow390 = await pg.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  await pg.setViewportSize({ width: 1280, height: 900 });
+  await pg.click('[data-coach="forwards"]');
+  await pg.waitForFunction(() => document.querySelectorAll('section[data-group="forwards"] button.lock').length === 0);
+  t17.noMarksWhenOwnerSets = true;
+  await c.close();
+}
 
 await browser.close();
 writeFileSync(join(out, 'log.json'), JSON.stringify(log, null, 2));
