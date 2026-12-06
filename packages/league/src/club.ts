@@ -94,15 +94,15 @@ function validate(club: ClubState, patch: ClubPatch, before: ClubState): void {
 
   // Locks: every key a real slot; a lock the owner adds or changes must name a skater who can be dressed. One already
   // there stays when its man is scratched later (the coach skips it for the game and says so).
-  if ('locks' in patch && club.locks !== undefined) {
+  if ('locks' in patch && club.locks != null) {
     const sizes: Record<string, { units: number; slots: number }> = {
       forwards: { units: TUNING.lines, slots: 3 }, defence: { units: TUNING.pairs, slots: 2 },
       ...Object.fromEntries(UNITS.map((u) => [u.key, { units: u.most, slots: u.size }])),
     };
     for (const [key, id] of Object.entries(club.locks)) {
+      if (before.locks?.[key] === id) continue; // already there (a stale key too): never blocks a patch
       const m = /^(\w+):(\d+):(\d+)$/.exec(key), sz = m === null ? undefined : sizes[m[1]!];
       if (m === null || sz === undefined || Number(m[2]) >= sz.units || Number(m[3]) >= sz.slots) throw new Error(`Locks: ${key} is not a slot`);
-      if (before.locks?.[key] === id) continue;
       const p = roster.get(id);
       if (p === undefined) throw new Error(`Locks: no player ${id} on the ${club.name}`);
       if (p.position === 'G') throw new Error(`${who(p)} is a goalie and cannot be locked into ${slotWords(key)}`);

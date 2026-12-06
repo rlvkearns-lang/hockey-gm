@@ -127,6 +127,36 @@ describe('the coach with locks', () => {
   });
 });
 
+describe('odd locks', () => {
+  it('a forward locked on a defence pair is honoured', () => {
+    const c = toronto();
+    const f = coachPlan(c, ctx).team.lines.forwards[3]![1];
+    const plan = coachPlan({ ...c, locks: { [lockKey('defence', 0, 0)]: f } }, ctx);
+    expect(plan.team.lines.defence[0]![0]).toBe(f);
+    const all = [...plan.team.lines.forwards.flat(), ...plan.team.lines.defence.flat()];
+    expect(new Set(all).size).toBe(all.length);
+    expect(plan.notes).toEqual([]);
+  });
+
+  it('a lock on a slot that does not exist is ignored by the coach, and a missing map or null means no locks', () => {
+    const c = toronto();
+    const base = coachPlan(c, ctx);
+    const x = base.team.lines.forwards[3]![1];
+    expect(coachPlan({ ...c, locks: { 'forwards:9:9': x, 'powerPlay:5:0': x, 'nonsense': x } }, ctx)).toEqual(base);
+    expect(coachPlan({ ...c, locks: null as never }, ctx)).toEqual(base);
+  });
+
+  it('setClub takes locks: null as none, and a stale bad key never blocks a patch that leaves locks alone', () => {
+    const st = league();
+    const x = coachPlan(toronto(st), ctx).team.lines.forwards[3]![1];
+    const odd = { ...st, clubs: st.clubs.map((c) => (c.id === 'TOR' ? { ...c, locks: { 'forwards:9:9': x } } : c)) };
+    expect(() => setClub(odd, 'TOR', { tactics: null })).not.toThrow();
+    expect(() => setClub(odd, 'TOR', { locks: { 'forwards:9:9': x } })).not.toThrow();
+    expect(toronto(setClub(odd, 'TOR', { locks: { [lockKey('forwards', 0, 1)]: x } })).locks).toEqual({ [lockKey('forwards', 0, 1)]: x });
+    expect(() => setClub(st, 'TOR', { locks: null as never })).not.toThrow();
+  });
+});
+
 describe('setClub and the save with locks', () => {
   it('stores locks, and a patch without locks leaves them', () => {
     const st = league();

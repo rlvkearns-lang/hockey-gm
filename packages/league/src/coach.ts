@@ -211,7 +211,7 @@ export function coachPlan(club: ClubState, ctx: CoachContext): { team: SimTeam; 
   let lines: { forwards: [string, string, string][]; defence: [string, string][] } | null = null;
   // Lines with both groups left to the coach are the coach's lines.
   const locks = club.locks ?? {};
-  const inCoachGroup = (key: string) => (key.startsWith('forwards:') || key.startsWith('defence:')) && (club.lines === null || leftToCoach(club.lines[key.startsWith('forwards:') ? 'forwards' : 'defence']));
+  const inCoachGroup = (key: string) => /^(forwards|defence):\d+:\d+$/.test(key) && (club.lines === null || leftToCoach(club.lines[key.startsWith('forwards:') ? 'forwards' : 'defence']));
   const lineLocks = Object.keys(locks).some(inCoachGroup);
   if ((club.lines !== null && !(leftToCoach(club.lines.forwards) && leftToCoach(club.lines.defence))) || lineLocks) {
     lines = ownerLines(club.lines ?? { forwards: [], defence: [], goalie: '' }, skatersAll, roster, scratched, notes, locks);
