@@ -525,7 +525,7 @@ table.data tr.group .glabel { position: sticky; left: 0; display: inline-block; 
 /* Task 18: sim to a date */
 .cell button.n.cover { all: unset; display: block; font: 500 12px/1 var(--mono); color: var(--muted); text-transform: uppercase; cursor: pointer; }
 .cell button.n.cover:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.cell.pick .game { pointer-events: none; }
+.cell.pickable .game { pointer-events: none; }
 .cell.sel { box-shadow: inset 0 0 0 1px var(--accent); }
 .cell.sel .n { color: var(--accent); }
 .cal-side .sim-to { margin-top: 16px; }
@@ -538,7 +538,7 @@ table.data tr.group .glabel { position: sticky; left: 0; display: inline-block; 
 .cal-list li button.row:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .cal-list li.sel button.row { box-shadow: inset 0 0 0 1px var(--accent); padding-left: 8px; padding-right: 8px; }
 .cal-list li .sim-to { padding: 10px 0 12px; border-bottom: 1px solid var(--line); }
-@media (max-width: 700px) { .cal-pick { display: flex; } }
+@media (max-width: 700px) { .cal-pick { display: flex; } .cal-side .sim-to { display: none; } }
 </style>
 </head>
 <body>

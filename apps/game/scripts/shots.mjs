@@ -204,6 +204,23 @@ await p.click('.nav a[href="#/home"]');
 await p.waitForSelector('.home-grid');
 log.checks.openDayToday = await p.$eval('.week .wd.today', (e) => e.textContent);
 await both(p, '02-home');
+await p.click('.nav a[href="#/schedule"]');
+await p.waitForSelector('.cal-grid');
+// Task 18: select a future day with a game (outlined cell, side-panel button; at 390 the row and its button), press the button.
+{
+  const target = await p.$eval('.cell.pickable:has(.game)', (c) => c.getAttribute('data-date'));
+  await p.click(`.cell[data-date="${target}"] button.n`);
+  await p.waitForSelector('.cell.sel');
+  await both(p, '06c-calendar-selected');
+  log.checks.selected = await p.$eval('.cal-side', (e) => e.textContent);
+  await p.click('.cal-side button.primary');
+  await p.waitForFunction(() => document.querySelector('.topbar')?.classList.contains('busy') === false && /Played/.test(document.querySelector('.status')?.textContent ?? ''), null, { timeout: 60_000 });
+  await p.waitForSelector('.cal-grid');
+  log.checks.afterSimToDate = { wanted: target, bar: await p.textContent('.bar-date'), selected: await p.$$eval('.cell.sel', (c) => c.length) };
+  await both(p, '06d-calendar-after-sim');
+}
+await p.click('.nav a[href="#/home"]');
+await p.waitForSelector('.home-grid');
 
 // 2b. The owner's pages: roster, a scratch, lines (a swap that takes effect, a refused pick), tactics, stats, a player,
 // a club page, the playoff picture.
@@ -242,6 +259,18 @@ log.checks.sortedByGf = await p.$eval('.standings table thead th:nth-child(11)',
 await p.click('.nav a[href="#/schedule"]');
 await p.waitForSelector('.cal-grid');
 await both(p, '06-calendar-month');
+// Owner comment: Stats filtered to one club numbers the rows by league place.
+{
+  await p.click('.nav a[href="#/stats"]');
+  await p.waitForSelector('.stats-out table');
+  await p.selectOption('#st-club', 'VAN');
+  await p.waitForFunction(() => [...document.querySelectorAll('.stats-out tbody tr')].every((tr) => tr.textContent.includes('VAN')));
+  log.checks.statsRanksVan = await p.$$eval('.stats-out tbody tr td.rank', (c) => c.map((x) => x.textContent).slice(0, 8));
+  await both(p, '18b-stats-club');
+  await p.selectOption('#st-club', '');
+  await p.click('.nav a[href="#/schedule"]');
+  await p.waitForSelector('.cal-grid');
+}
 await p.click('.tabs a[href="#/schedule/day"]');
 await p.waitForSelector('.scores');
 await both(p, '06b-calendar-day');

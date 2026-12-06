@@ -38,7 +38,7 @@ async function calendar(hash = '#/schedule'): Promise<void> {
 }
 const pick = (date: string) => $<HTMLButtonElement>(`.cell[data-date="${date}"] button.n`)!;
 /** The first future cell (after today) that has a game of the club. */
-const futureGame = () => $$('.cell.pick').find((c) => c.querySelector('.game'))!;
+const futureGame = () => $$('.cell.pickable').find((c) => c.querySelector('.game'))!;
 
 beforeEach(() => {
   window.scrollTo = () => {};
@@ -70,7 +70,7 @@ describe('Calendar: sim to a date', () => {
   it('a day with no game shows "No game" and the button', async () => {
     await newGame();
     await calendar();
-    const empty = $$('.cell.pick').find((c) => !c.querySelector('.game'));
+    const empty = $$('.cell.pickable').find((c) => !c.querySelector('.game'));
     if (empty === undefined) return; // every day of the month has a game: nothing to check
     pick(empty.dataset.date!).click();
     await until(() => $('.cell.sel'));
@@ -126,7 +126,7 @@ describe('Calendar: sim to a date', () => {
     expect(input.min > '2026-01-01').toBe(true);
     expect(input.max >= input.min).toBe(true);
     expect($('.cal-pick button')!.textContent).toBe('Sim to date');
-    const row = $$<HTMLButtonElement>('.cal-list li.pick button.row')[0]!;
+    const row = $$<HTMLButtonElement>('.cal-list li.pickable button.row')[0]!;
     const date = row.closest('li')!.dataset.date!;
     row.click();
     await until(() => $('.cal-list li.sel'));
@@ -176,8 +176,8 @@ describe('Calendar: sim to a date', () => {
     await until(() => $('.bar-date')!.textContent!.startsWith('Season over'));
     await idle();
     await calendar();
-    expect($$('.cell.pick')).toHaveLength(0);
+    expect($$('.cell.pickable')).toHaveLength(0);
     expect($('.cal-pick')).toBeNull();
-    expect($('.cal-list li.pick')).toBeNull();
+    expect($('.cal-list li.pickable')).toBeNull();
   });
 });

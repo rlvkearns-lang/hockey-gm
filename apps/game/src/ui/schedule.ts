@@ -114,7 +114,7 @@ async function monthPage(app: App, root: HTMLElement, wanted: string | undefined
       const cover = can
         ? h('button', { type: 'button', class: 'n cover', 'data-pick': date, 'aria-pressed': pick.date === date ? 'true' : 'false', 'aria-label': `${dateLong(date)}: select`, onclick: () => select(date) }, num)
         : h('a', { class: 'n cover', href: `#/schedule/${date}`, 'aria-label': `${dateLong(date)}: scores` }, num);
-      return h('div', { class: `cell${isToday ? ' today' : ''}${inMonth ? '' : ' out'}${played ? ' past' : ''}${can ? ' pick' : ''}${pick.date === date ? ' sel' : ''}`, 'data-date': date },
+      return h('div', { class: `cell${isToday ? ' today' : ''}${inMonth ? '' : ' out'}${played ? ' past' : ''}${can ? ' pickable' : ''}${pick.date === date ? ' sel' : ''}`, 'data-date': date },
         cover,
         g === undefined ? null : played ? h('a', { class: 'game', href: boxHref(g.id), 'aria-label': `Box score, ${dateLong(date)}` }, ...body) : h('div', { class: 'game' }, ...body));
     });
@@ -125,7 +125,7 @@ async function monthPage(app: App, root: HTMLElement, wanted: string | undefined
         h('span', { class: 'n' }, g.date === today ? `${dayHead(g.date)} · today` : dayHead(g.date)),
         h('b', { class: `opp${g.home === me ? ' home' : ''}` }, oppText(g, me)),
         resultText(g, me)];
-      const cls = `${g.date === today ? 'today' : ''}${g.score !== undefined ? ' past' : ''}${can ? ' pick' : ''}${pick.date === g.date ? ' sel' : ''}`.trim();
+      const cls = `${g.date === today ? 'today' : ''}${g.score !== undefined ? ' past' : ''}${can ? ' pickable' : ''}${pick.date === g.date ? ' sel' : ''}`.trim();
       return h('li', { class: cls || null, 'data-date': g.date },
         can ? h('button', { type: 'button', class: 'row', 'data-pick': g.date, 'aria-pressed': pick.date === g.date ? 'true' : 'false', onclick: () => select(g.date) }, ...inner)
           : h('a', { href: g.score !== undefined ? boxHref(g.id) : `#/schedule/${g.date}` }, ...inner),
