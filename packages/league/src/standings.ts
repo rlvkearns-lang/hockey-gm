@@ -151,7 +151,7 @@ export function standings(state: LeagueState): StandingRow[] {
 export function playoffCertainty(state: LeagueState): Map<string, 'in' | 'out' | null> {
   const left = new Map(state.clubs.map((c) => [c.id, 0]));
   for (const s of state.schedule) {
-    if (s.round !== undefined || s.day < state.day) continue;
+    if (s.round !== undefined || s.day < state.day || state.results[s.id] !== undefined) continue;
     left.set(s.home, left.get(s.home)! + 1);
     left.set(s.away, left.get(s.away)! + 1);
   }

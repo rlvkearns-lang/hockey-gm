@@ -133,7 +133,7 @@ export type LeagueState = {
   season: string;
   seed: number;
   userClub: string;
-  /** The next calendar day to play: every game on an earlier day has been played. */
+  /** The next calendar day to play: every game on an earlier day has been played. The day itself is open when only some of its games are (the user's game alone). */
   day: number;
   /** The date of day 0 (YYYY-MM-DD). */
   start: string;

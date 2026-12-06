@@ -3,7 +3,11 @@
  * plays day after day on its copy, so neither copies per game. Phase changes happen at the end of the day that causes
  * them (the last regular-season day seeds the playoffs and schedules their first games; a round's last game schedules
  * the next round; the final ends the season), so a state is always either finished or has its next games on the
- * schedule. Invariant: every game on a day before `state.day` has been played, and none on a later day.
+ * schedule. Invariant: every game on a day before `state.day` has been played, and none on a later day. The day
+ * `state.day` itself may be open: "Play next game" plays the user's game on his day and nothing else, so some of that
+ * day's games are played and some are not, and `state.day` is that day. Everything that belongs to the end of a day (the
+ * day's three stars, trimming old box scores, the end of the regular season and the playoff seeding, a playoff series'
+ * next games, the next round, the champion) happens when the day's last game is played, never while it is open.
  *
  * Each game's seed comes from the league seed and the game id only (util.ts gameSeed), so results do not depend on the
  * order of play or on how the season was chunked.
@@ -200,8 +204,8 @@ function newsForGame(st: LeagueState, slot: GameSlot, r: SimResult, book: StatBo
   }
 }
 
-/** The day's news across the league: its three stars, and clubs that clinched a playoff place or were eliminated. */
-function newsForDay(st: LeagueState, d: number, today: GameSlot[], clubs: Map<string, ClubState>, certainBefore: Map<string, 'in' | 'out' | null> | null): void {
+/** The day's three stars across the league (once its last game is played). */
+function starsNews(st: LeagueState, d: number, today: GameSlot[], clubs: Map<string, ClubState>): void {
   const W = TUNING.dayStars;
   const cand: { id: string; club: string; score: number; line: string; game: string }[] = [];
   for (const slot of today) {
@@ -223,6 +227,10 @@ function newsForDay(st: LeagueState, d: number, today: GameSlot[], clubs: Map<st
     const name = (c: (typeof top)[number]) => clubs.get(c.club)?.players.find((p) => p.id === c.id)?.name ?? c.id;
     pushNews(st, d, { kind: 'stars', text: `Three stars: ${top.map((c) => `${name(c)} (${c.club}, ${c.line})`).join('; ')}`, player: top[0]!.id, club: top[0]!.club, game: top[0]!.game });
   }
+}
+
+/** Clubs that clinched a playoff place or were eliminated by the games played since `certainBefore`. */
+function clinchNews(st: LeagueState, d: number, clubs: Map<string, ClubState>, certainBefore: Map<string, 'in' | 'out' | null> | null): void {
   if (certainBefore === null) return;
   const after = playoffCertainty(st);
   for (const c of st.clubs) {
@@ -234,30 +242,48 @@ function newsForDay(st: LeagueState, d: number, today: GameSlot[], clubs: Map<st
   }
 }
 
-/** Plays the next day with games on `st` (a working copy). False when there is nothing left to play. */
-function playDay(st: LeagueState, sim: GameSimulator): boolean {
+const isMine = (st: LeagueState, s: GameSlot) => s.home === st.userClub || s.away === st.userClub;
+
+/**
+ * Plays the unplayed games of the next day with games on `st` (a working copy): all of them, or with `mineOnly` the user
+ * club's game alone when he has one that day (the day then stays open unless his was the last left). Returns the number
+ * of games played; 0 when there is nothing left to play.
+ */
+function playDay(st: LeagueState, sim: GameSimulator, mineOnly = false): number {
   const idx = dayIndex(st.schedule);
   const d = st.phase === 'done' ? null : firstDayFrom(idx, st.day);
-  if (d === null) return false;
-  const prev = st.day - 1;
+  if (d === null) return 0;
   const clubs = new Map(st.clubs.map((c) => [c.id, c]));
   const yesterday = new Set<string>();
   for (const s of idx.byDay.get(d - 1) ?? []) { yesterday.add(s.home); yesterday.add(s.away); }
   const today = idx.byDay.get(d)!.slice();
+  const unplayed = today.filter((s) => st.results[s.id] === undefined);
+  const mine = unplayed.filter((s) => isMine(st, s));
+  const todo = mineOnly && mine.length > 0 ? mine : unplayed;
   const certainBefore = st.phase === 'regular' ? playoffCertainty(st) : null;
-  for (const slot of today) playGame(st, slot, sim, clubs, yesterday);
+  for (const slot of todo) playGame(st, slot, sim, clubs, yesterday);
+  if (todo.length < unplayed.length) {
+    // The day stays open: no stars, no trimming, nothing scheduled. Only the clinch news, which follows from what has been played.
+    st.day = d;
+    clinchNews(st, d, clubs, certainBefore);
+    return todo.length;
+  }
   st.day = d + 1;
-  newsForDay(st, d, today, clubs, certainBefore);
+  starsNews(st, d, today, clubs);
+  clinchNews(st, d, clubs, certainBefore);
 
-  // Trim box scores older than the last TUNING.keepFullDays days (never the user's club's).
+  // Trim box scores older than the last TUNING.keepFullDays days (never the user's club's): newest first, down to the
+  // first day already trimmed (trimming only ever goes forward through the days).
   const keep = TUNING.keepFullDays;
-  for (const day of idx.days) {
-    if (day <= prev - keep) continue;
-    if (day > d - keep) break;
+  trimming: for (let i = idx.days.length - 1; i >= 0; i--) {
+    const day = idx.days[i]!;
+    if (day > d - keep) continue;
     for (const s of idx.byDay.get(day)!) {
-      if (s.home === st.userClub || s.away === st.userClub) continue;
+      if (isMine(st, s)) continue;
       const g = st.results[s.id];
-      if (g !== undefined && g.trimmed !== true) st.results[s.id] = trim(g);
+      if (g === undefined) continue;
+      if (g.trimmed === true) break trimming;
+      st.results[s.id] = trim(g);
     }
   }
 
@@ -278,7 +304,7 @@ function playDay(st: LeagueState, sim: GameSimulator): boolean {
     for (const n of step.news) pushNews(st, d, n);
     if (st.playoffs!.champion !== null) st.phase = 'done';
   }
-  return true;
+  return todo.length;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -296,8 +322,14 @@ export type SimStop = 'nextUserGame' | 'day' | 'week' | 'seasonEnd' | 'roundEnd'
 /** Unplayed games left in the schedule, plus an estimate of playoff games not yet scheduled. */
 function remaining(st: LeagueState, stop: SimStop, until?: number): number {
   let left = 0;
-  // A short stop (a day, a week, the user's next game) counts only the games on the days it will cover.
-  for (let i = st.schedule.length - 1; i >= 0 && st.schedule[i]!.day >= st.day; i--) if (until === undefined || st.schedule[i]!.day <= until) left++;
+  // A short stop (a day, a week, the user's next game) counts only the games on the days it will cover; the user's next
+  // game stops after his game alone on his day. Games already played (on an open day) are not left.
+  for (let i = st.schedule.length - 1; i >= 0 && st.schedule[i]!.day >= st.day; i--) {
+    const s = st.schedule[i]!;
+    if (st.results[s.id] !== undefined || (until !== undefined && s.day > until)) continue;
+    if (stop === 'nextUserGame' && s.day === until && !isMine(st, s)) continue;
+    left++;
+  }
   if (until !== undefined) return left;
   if (stop === 'seasonEnd' || (stop === 'roundEnd' && st.phase === 'regular')) return st.phase === 'regular' ? left : 0;
   if (stop !== 'end' && stop !== 'roundEnd') return left;
@@ -318,7 +350,7 @@ export function userGameAhead(st: LeagueState): boolean {
   const u = st.userClub;
   for (let i = st.schedule.length - 1; i >= 0 && st.schedule[i]!.day >= st.day; i--) {
     const s = st.schedule[i]!;
-    if (s.home === u || s.away === u) return true;
+    if ((s.home === u || s.away === u) && st.results[s.id] === undefined) return true;
   }
   const p = st.playoffs;
   if (st.phase !== 'playoffs' || p === null) return false;
@@ -328,8 +360,8 @@ export function userGameAhead(st: LeagueState): boolean {
 }
 
 /**
- * Plays on until `stop`: 'day' one game day; 'week' every game day within seven days of the next one (stopping at the end of the regular season); 'nextUserGame'
- * through the user's next game day (when he has no game to come, to the end of the current round, or of the regular season); 'seasonEnd' to the end of the regular season (the
+ * Plays on until `stop`: 'day' one game day (the rest of it when one is open); 'week' every game day within seven days of the next one (stopping at the end of the regular season); 'nextUserGame'
+ * every day before the user's next game day in full and then his game alone, which leaves that day open (when he has no game to come, to the end of the current round, or of the regular season); 'seasonEnd' to the end of the regular season (the
  * playoffs are then seeded); 'roundEnd' to the end of the current playoff round (in the regular season, its end);
  * 'end' to the end of the playoffs. Stops cleanly when nothing is left; when no game was played, the same state comes back. `onProgress(done, total)` after each day, in
  * games (total is an estimate when it includes playoff games not yet scheduled).
@@ -346,14 +378,13 @@ export function simUntil(state: LeagueState, sim: GameSimulator, stop: SimStop, 
     const mine = st.schedule.find((s) => s.day >= st.day && st.results[s.id] === undefined && (s.home === st.userClub || s.away === st.userClub));
     until = mine?.day;
   }
-  const step = (): boolean => {
-    const d = firstDayFrom(dayIndex(st.schedule), st.day);
-    const ok = playDay(st, sim);
-    if (ok) {
-      done += dayIndex(st.schedule).byDay.get(d!)!.length;
+  const step = (mineOnly = false): boolean => {
+    const n = playDay(st, sim, mineOnly);
+    if (n > 0) {
+      done += n;
       onProgress?.(done, done + remaining(st, stop, until));
     }
-    return ok;
+    return n > 0;
   };
   switch (stop) {
     case 'day': step(); break;
@@ -373,8 +404,9 @@ export function simUntil(state: LeagueState, sim: GameSimulator, stop: SimStop, 
       for (;;) {
         const d = nextGameDay(st);
         if (d === null) break;
-        const mine = dayIndex(st.schedule).byDay.get(d)!.some((s) => s.home === st.userClub || s.away === st.userClub);
-        step();
+        // Days before his are played in full (an open day is finished first); on his day, his game alone.
+        const mine = dayIndex(st.schedule).byDay.get(d)!.some((s) => st.results[s.id] === undefined && isMine(st, s));
+        step(mine);
         if (mine) break;
       }
       break;
