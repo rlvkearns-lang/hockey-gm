@@ -147,3 +147,4 @@ Decisions the owner made while looking at screen designs on the design canvas. T
 
 ## Home: rookie scoring (owner, 2026-12-07)
 - "Add rookie scoring as well": a "Rookie scoring" board beside the other leader boards; its heading opens Stats with rookies only.
+- Category star changes (owner, 2026-12-07, after Version 30): "Instead of the number for the stars, just add it to the stars with a green star or half star or whatever, same if it regresses": gained stars drawn green, lost stars drawn red in place; no "▲ ½" mark.
