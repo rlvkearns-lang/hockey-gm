@@ -6,6 +6,7 @@
  */
 import type { LeagueState, NewsItem } from '@hockey/league';
 import { addDays, splitClub } from './format';
+import { fightCount } from './penalty-words';
 import type { SocialPost } from './protocol';
 
 export type Kind =
@@ -207,7 +208,8 @@ function events(st: LeagueState): Ev[] {
           const pens = rec.result.penalties;
           const fighters = pens.filter((x) => x.kind === 'fight' && x.player !== '');
           const fct = { t, o: nickOf(slot[other]) };
-          if (fighters.length >= 2 && pens.filter((x) => x.kind === 'fight').length >= 2) out.push({ id: `brawl:${n.game}`, kind: 'brawl', ...base, mine: true, ctx: { ...fct, n: pens.filter((x) => x.kind === 'fight').length } });
+          const fights = fightCount(pens);
+          if (fighters.length >= 2 && fights >= 2) out.push({ id: `brawl:${n.game}`, kind: 'brawl', ...base, mine: true, ctx: { ...fct, n: fights } });
           else if (fighters.length >= 1) {
             const f = fighters.find((x) => x.side === side) ?? fighters[0]!;
             const nm = nameOf(f.player);

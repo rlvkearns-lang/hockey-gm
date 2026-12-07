@@ -37,3 +37,22 @@ export function penaltyItem(p: PenaltySummary, goals: GoalSummary[], club: strin
 export function penaltyLine(x: PenaltyItem): string {
   return [x.player, x.call, x.servedBy === null ? '' : `served by ${x.servedBy.name}`, x.ejected ? 'ejected' : '', x.answered ? 'answered the hit' : '', x.shot ?? '', x.minutes].filter(Boolean).join(' ');
 }
+
+/**
+ * A game's fights: the sim writes one fighting major to each side for every fight, so at each whistle (same period and
+ * second) a fight is the larger of the two sides' counts of fighting majors; the whistles add up. A list from an old
+ * save (no `kind`) has none.
+ */
+export function fightCount(pens: readonly PenaltySummary[]): number {
+  const at = new Map<string, { home: number; away: number }>();
+  for (const p of pens) {
+    if (p.kind !== 'fight') continue;
+    const key = `${p.period}:${p.clock}`;
+    const c = at.get(key) ?? { home: 0, away: 0 };
+    c[p.side] += 1;
+    at.set(key, c);
+  }
+  let n = 0;
+  for (const c of at.values()) n += Math.max(c.home, c.away);
+  return n;
+}

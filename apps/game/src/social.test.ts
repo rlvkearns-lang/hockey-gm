@@ -5,6 +5,7 @@ import type { LeagueFile, LeagueState, NewsItem } from '@hockey/league';
 import { createHandler } from './worker';
 import { splitClub } from './format';
 import { socialPosts, VOICES } from './social';
+import { fightCount } from './penalty-words';
 import { tickersView } from './views';
 
 const FILE = leagueJson as unknown as LeagueFile;
@@ -335,16 +336,28 @@ describe('posts about penalties', () => {
   it('a fight in the user\'s game makes a fight post that names a fighter; two fights make a brawl post, not both', () => {
     const { st: s0, id } = made({});
     const [a, b] = people(s0, id);
-    const one = made({ penalties: [pen(a!.id), pen(b!.id, { side: 'away' })].slice(0, 1) });
+    const pair = (x: string, y: string, over: Partial<Pen> = {}): Pen[] => [pen(x, over), pen(y, { ...over, side: 'away' })];
+    const one = made({ penalties: pair(a!.id, b!.id) });
     const posts = socialPosts(one.st, 10);
     expect(posts.some((x) => x.id === `fight:${one.id}`)).toBe(true);
     expect(posts.some((x) => x.id.startsWith('brawl'))).toBe(false);
-    const two = made({ penalties: [pen(a!.id), pen(b!.id, { side: 'away' })] });
-    const p2 = socialPosts(two.st, 10);
-    expect(p2.some((x) => x.id === `brawl:${two.id}`)).toBe(true);
-    expect(p2.some((x) => x.id.startsWith('fight'))).toBe(false);
-    for (const t of texts({ penalties: [pen(a!.id)] }, 'fight')) expect(t.text, t.text).toContain(a!.name);
-    for (const t of texts({ penalties: [pen(a!.id), pen(b!.id, { side: 'away' })] }, 'brawl')) expect(t.text, t.text).toContain('2');
+    for (const penalties of [[...pair(a!.id, b!.id), ...pair(b!.id, a!.id, { clock: 900 })], [...pair(a!.id, b!.id), ...pair(b!.id, a!.id)]]) {
+      const two = made({ penalties });
+      const p2 = socialPosts(two.st, 10);
+      expect(p2.some((x) => x.id === `brawl:${two.id}`), JSON.stringify(penalties)).toBe(true);
+      expect(p2.some((x) => x.id.startsWith('fight'))).toBe(false);
+    }
+    for (const t of texts({ penalties: pair(a!.id, b!.id) }, 'fight')) expect(t.text, t.text).toContain(a!.name);
+    for (const t of texts({ penalties: [...pair(a!.id, b!.id), ...pair(b!.id, a!.id, { clock: 900 })] }, 'brawl')) expect(t.text, t.text).toContain('2');
+  });
+  it('counts a game\'s fights as the larger side at each whistle, summed', () => {
+    const f = (side: 'home' | 'away', clock = 100, period = 1): Pen => pen('x', { side, clock, period });
+    expect(fightCount([f('home'), f('away')])).toBe(1);
+    expect(fightCount([f('home'), f('away'), f('home', 900), f('away', 900)])).toBe(2);
+    expect(fightCount([f('home'), f('away'), f('home'), f('away')])).toBe(2);
+    expect(fightCount([f('home'), f('away'), f('home', 100, 2), f('away', 100, 2)])).toBe(2);
+    expect(fightCount([f('home')])).toBe(1);
+    expect(fightCount([{ period: 1, clock: 5, side: 'home', player: 'x', call: 'Fighting', minutes: 5 }, { period: 1, clock: 5, side: 'away', player: 'y', call: 'Fighting', minutes: 5 }] as Pen[])).toBe(0);
   });
   it('an old box score (no kind), minors and a misconduct alone make none of these posts', () => {
     const { st: s0, id } = made({});
@@ -406,7 +419,7 @@ describe('posts about penalties', () => {
     // Posts as they read: the player is the subject, and the text begins with an account's own words.
     const { st: s0, id } = made({});
     const a = people(s0, id)[0]!;
-    for (const t of texts({ penalties: [pen(a.id), pen(a.id, { side: 'away' })] }, 'brawl')) { expect(HANDLES).toContain(t.handle); expect(t.text).not.toMatch(/["“”]/); }
+    for (const t of texts({ penalties: [pen(a.id), pen(a.id, { side: 'away' }), pen(a.id, { clock: 900 }), pen(a.id, { side: 'away', clock: 900 })] }, 'brawl')) { expect(HANDLES).toContain(t.handle); expect(t.text).not.toMatch(/["“”]/); }
   });
   it('a playoff game gets the same posts, in wordings free of points and standings', () => {
     const g = userSlots(playoffs).find((s) => s.round !== undefined && playoffs.results[s.id]!.trimmed !== true)!;
