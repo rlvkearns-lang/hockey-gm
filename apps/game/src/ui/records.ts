@@ -25,7 +25,7 @@ function champions(v: RecordsView): HTMLElement {
     { key: 'team', label: 'Champion', value: (r) => r.team, align: 'left', sortable: false },
     { key: 'finalist', label: 'Finalist', value: (r) => r.finalist ?? '', align: 'left', sortable: false },
   ];
-  return sortableTable(cols, v.champions, { class: 'compact records', scroll: true, rowClass: (r) => (r.sim ? 'sim' : '') });
+  return sortableTable(cols, v.champions, { class: 'compact rec-table', scroll: true, rowClass: (r) => (r.sim ? 'in-save' : '') });
 }
 
 function awards(v: RecordsView): HTMLElement {
@@ -44,7 +44,7 @@ function awards(v: RecordsView): HTMLElement {
       ...(president ? [] : [{ key: 'team', label: 'Team', value: (r: Y) => r.team, align: 'left' as const, sortable: false, render: (r: Y) => team(r.team, r.sim) }]),
       ...(a.years.some((y) => y.finalists.length > 0) ? [{ key: 'finalists', label: 'Finalists', value: (r: Y) => r.finalists.join(', '), align: 'left' as const, sortable: false }] : []),
     ];
-    out.replaceChildren(sortableTable(cols, a.years, { class: 'compact records', scroll: true, rowClass: (r) => (r.sim ? 'sim' : '') }));
+    out.replaceChildren(sortableTable(cols, a.years, { class: 'compact rec-table', scroll: true, rowClass: (r) => (r.sim ? 'in-save' : '') }));
   };
   pick.addEventListener('change', show);
   show();
@@ -66,7 +66,7 @@ function lists(v: RecordsView): HTMLElement {
         { key: 'value', label: l.label, value: (r) => r.value, class: 'strong', sortable: false },
       ];
       return h('section', { class: 'panel' }, h('h2', null, l.label),
-        sortableTable(cols, l.rows as S[], { class: 'compact records', scroll: true, rowClass: (r) => (r.sim ? 'sim' : '') }));
+        sortableTable(cols, l.rows as S[], { class: 'compact rec-table', scroll: true, rowClass: (r) => (r.sim ? 'in-save' : '') }));
     }));
   };
   const btns = ([['Single season', false], ['Career', true]] as const).map(([label, career]) => h('button', {
