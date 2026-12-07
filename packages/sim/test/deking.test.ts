@@ -4,9 +4,9 @@
  * Average teams as the scorecard makes them; one side's skaters at deking 90, the other's at 50, everything else equal.
  */
 import { describe, expect, it } from 'vitest';
-import type { Side } from '@hockey/engine';
+import type { PlayerDef, Side } from '@hockey/engine';
 import { simulateQuick, createRng } from '../src/index';
-import type { PlayerDef, SimTeam } from '../src/types';
+import type { SimTeam } from '../src/types';
 import type { TeamState } from '../src/play';
 import { shootout, shotChance } from '../src/overtime';
 import { goalieRates, skaterRates } from '../src/ratings';
