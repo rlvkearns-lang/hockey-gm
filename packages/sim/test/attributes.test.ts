@@ -91,10 +91,10 @@ function measureAt(row: Row, value: number): number {
 }
 
 describe('every rating moves its outcome', () => {
-  it('covers every skater rating but fighting and durability, and every goalie rating', () => {
+  it('covers every skater rating but fighting, durability and deking (the sim reads deking from the next task on), and every goalie rating', () => {
     const skaterRows = ROWS.filter((r) => !r.goalieRating).map((r) => r.rating);
     const goalieRows = ROWS.filter((r) => r.goalieRating).map((r) => r.rating);
-    expect(new Set(skaterRows)).toEqual(new Set(SKATER_ATTRS.filter((a) => a !== 'fighting' && a !== 'durability')));
+    expect(new Set(skaterRows)).toEqual(new Set(SKATER_ATTRS.filter((a) => a !== 'fighting' && a !== 'durability' && a !== 'deking')));
     expect(new Set(goalieRows)).toEqual(new Set(GOALIE_ATTRS));
   });
 

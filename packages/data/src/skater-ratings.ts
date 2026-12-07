@@ -1,5 +1,5 @@
 /**
- * A skater's 27 ratings and his habits from his real stats (packages/sim reads each rating as noted in TUNING and
+ * A skater's 28 ratings and his habits from his real stats (packages/sim reads each rating as noted in TUNING and
  * ratings.ts there). Each real count enters the sim once: his scoring through his finishing and his shoot and pass habits,
  * which the build solves through the sim (calibrate.ts); the other ratings read other evidence.
  *
@@ -21,6 +21,10 @@
  *   compete        takeaways per 60 .3, blocks per 60 .2, hits per 60 .2, short-handed time a game .3
  *   stamina        ice time a game
  *   puckHandling   points per 60 .85, giveaways per 60 (fewer) .15
+ *   deking         shootout shots a shootout game .30 (picked for the shootout), shootout shooting % pulled to the league's with
+ *                  TUNING.deking.soK shots .15, shots on net of the dekes' kinds (backhand, wraparound, between the legs, cradle)
+ *                  per 60 .25, penalties drawn per 60 .20, share of attempts not blocked .10 (TUNING.deking.weights); the shootout
+ *                  numbers are his career's (the NHL's shootout report, read on his newest season)
  *   handEye        tip and deflection shots per 60 .6, on net per attempt .4
  *   stickChecking  takeaways per 60 .7, short-handed time a game .3
  *   bodyChecking   hits per 60
@@ -91,6 +95,11 @@ export const STATS = {
   bursts20: { num: (s) => (s.edge?.bursts22 ?? 0) + (s.edge?.bursts20To22 ?? 0), den: (s) => (s.edge?.bursts20To22 != null ? min(s) : 0), k: K.bursts20 } as Stat,
   topShot: { num: (s) => (s.edge?.topShotSpeed ?? 0) * s.gp, den: (s) => (s.edge?.topShotSpeed != null ? s.gp : 0), k: K.topShot } as Stat,
   avgShot: { num: (s) => (s.edge?.avgShotSpeed ?? 0) * s.shots, den: (s) => (s.edge?.avgShotSpeed != null ? s.shots : 0), k: K.avgShot } as Stat,
+  // Deking. The shootout counts are his career's, held on his newest season alone (load.ts), so a blend counts them once.
+  soPicked: { num: (s) => s.shootout?.shots ?? 0, den: (s) => s.shootout?.games ?? 0, k: K.soPicked } as Stat,
+  soRate: { num: (s) => s.shootout?.goals ?? 0, den: (s) => s.shootout?.shots ?? 0, k: TUNING.deking.soK } as Stat,
+  dekeShots60: per60((s) => s.shotsDeke, K.dekeShots60),
+  unblocked: { num: (s) => s.attempts - s.blockedAttempts, den: (s) => s.attempts, k: K.unblocked } as Stat,
   hardShots: { num: (s) => s.edge?.shots80Plus ?? 0, den: (s) => (s.edge?.shots80Plus != null ? s.attempts : 0), k: K.hardShots } as Stat,
 } satisfies Record<string, Stat>;
 type StatName = keyof typeof STATS;
@@ -108,6 +117,7 @@ const BOTH: Partial<Record<keyof SkaterAttrs, Parts>> = {
   stamina: [['toiPerGame', 1]],
   puckHandling: [['points60', 0.85], ['giveawaysFew', 0.15]],
   handEye: [['tipShots60', 0.6], ['onNet', 0.4]],
+  deking: [['soPicked', TUNING.deking.weights.soPicked], ['soRate', TUNING.deking.weights.soRate], ['dekeShots60', TUNING.deking.weights.dekeShots], ['drawn60', TUNING.deking.weights.drawn], ['unblocked', TUNING.deking.weights.unblocked]],
   stickChecking: [['takeaways60', 0.7], ['shPerGame', 0.3]],
   bodyChecking: [['hits60', 1]],
   aggression: [['hits60', 0.5], ['minors60', 0.3], ['majors60', 0.2]],
@@ -241,15 +251,18 @@ function targets(two: Two[], regular: boolean[]): Target[] {
 }
 
 /**
- * Ratings and habits of one group (all forwards or all defencemen with a game in either season). `durability` is filled
+ * Ratings and habits of one group (all forwards or all defencemen with a game in either season). `shootoutRate`: the league's
+ * career shootout rate (load.ts). `durability` is filled
  * by the caller's durability(); here it is left at the curve's centre.
  */
-export function rateSkaters(players: SkaterIn[], group: 'F' | 'D', finish?: { wrist: number[]; slap: number[] }): SkaterOut[] {
+export function rateSkaters(players: SkaterIn[], group: 'F' | 'D', finish?: { wrist: number[]; slap: number[] }, shootoutRate?: number): SkaterOut[] {
   const two = players.map((p) => p.two);
   const regular = two.map(isRegular);
   const attrs: SkaterAttrs[] = players.map(() => flat(TUNING.build.base));
+  const league = shootoutRate ?? groupMean(two, STATS.soRate);
   for (const [attr, parts] of Object.entries(PARTS[group]) as [keyof SkaterAttrs, Parts][]) {
-    const r = rateGroup(two, regular, parts.map(([s, w]) => ({ stat: STATS[s], w })));
+    // The shootout rate is pulled to the league's rate (the snapshot's; else the pooled rate of these men), not to the prior.
+    const r = rateGroup(two, regular, parts.map(([s, w]) => ({ stat: STATS[s], w, ...(s === 'soRate' ? { to: league } : {}) })));
     r.forEach((x, i) => { attrs[i]![attr] = x; });
   }
   // Finishing: each shooting percentage ranked among the men with enough shots of its kind (TUNING.accuracyPool), on

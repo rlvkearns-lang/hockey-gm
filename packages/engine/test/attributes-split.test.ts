@@ -63,11 +63,12 @@ function passFrom(lwX: number, lwY: number): GameState {
 }
 
 describe('the shooting ratings split by kind', () => {
-  it('the list has 27 ratings, the four shooting ratings first, hand-eye after puck handling, durability last', () => {
-    expect(SKATER_ATTRS.length).toBe(27);
+  it('the list has 28 ratings, the four shooting ratings first, hand-eye after puck handling, durability then deking last', () => {
+    expect(SKATER_ATTRS.length).toBe(28);
     expect(SKATER_ATTRS.slice(0, 4)).toEqual(['wristAccuracy', 'wristPower', 'slapAccuracy', 'slapPower']);
     expect(SKATER_ATTRS[SKATER_ATTRS.indexOf('puckHandling') + 1]).toBe('handEye');
     expect(SKATER_ATTRS[26]).toBe('durability');
+    expect(SKATER_ATTRS[27]).toBe('deking');
     for (const gone of ['shootingAccuracy', 'shootingPower', 'injuryProneness']) expect(SKATER_ATTRS as readonly string[]).not.toContain(gone);
   });
   it('each shot kind reads its own rating', () => {

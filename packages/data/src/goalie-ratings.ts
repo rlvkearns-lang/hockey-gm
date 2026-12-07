@@ -84,7 +84,9 @@ export function rateGoalie(g: GoalieIn, league: number, baseOverride?: number): 
   const goalie = {} as GoalieAttrs;
   for (const k of GOALIE_ATTRS) goalie[k] = rating(k === 'puckHandling' ? G.centre + G.puckHandlingNoise * rng.gauss() : base + G.noise * rng.gauss());
   const attrs = {} as SkaterAttrs;
-  for (const k of SKATER_ATTRS) attrs[k] = rating(G.skaterAttrs + G.skaterNoise * rng.gauss());
+  for (const k of SKATER_ATTRS) if (k !== 'deking') attrs[k] = rating(G.skaterAttrs + G.skaterNoise * rng.gauss());
   attrs.durability = rating(TUNING.build.base + TUNING.durability.noise * rng.gauss());
+  // Deking is made as his other skater attributes are; drawn last so none of the draws above moves.
+  attrs.deking = rating(G.skaterAttrs + G.skaterNoise * rng.gauss());
   return { goalie, attrs, base };
 }

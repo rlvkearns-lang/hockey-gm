@@ -14,10 +14,10 @@ import type { Dev, HabitFit, HabitLine, LeaguePlayer } from './types';
 export type Kind = 'legs' | 'hands' | 'body' | 'head' | 'goalie' | 'fixed' | 'durability';
 
 const group = (kind: Kind, keys: string[]): [string, Kind][] => keys.map((k) => [k, kind]);
-/** The kind of each of the 27 skater attributes (a goalie's own ratings are in GOALIE_KIND). */
+/** The kind of each of the 28 skater attributes (a goalie's own ratings are in GOALIE_KIND). */
 export const KIND_OF: Record<string, Kind> = Object.fromEntries([
   ...group('legs', ['speed', 'acceleration', 'agility', 'stamina']),
-  ...group('hands', ['wristAccuracy', 'wristPower', 'slapAccuracy', 'slapPower', 'passing', 'puckHandling', 'handEye']),
+  ...group('hands', ['wristAccuracy', 'wristPower', 'slapAccuracy', 'slapPower', 'passing', 'puckHandling', 'deking', 'handEye']),
   ...group('body', ['strength', 'balance', 'bodyChecking']),
   ...group('head', ['vision', 'iq', 'defensivePositioning', 'faceoffs', 'poise', 'stickChecking', 'shotBlocking', 'discipline']),
   ...group('fixed', ['aggression', 'fighting', 'compete', 'fortitude']),
@@ -109,7 +109,7 @@ export function growthStep(p: LeaguePlayer, dev: Dev, share: number, played: num
     if (hasPeak(kind) && age < G.peak[kind]) {
       const t = Math.min(1, (G.peak[kind] - age) / G.close.farYears);
       const close = G.close.near + (G.close.far - G.close.near) * t;
-      delta += close * Math.max(0, dev.pot[i]! - v) * dev.drive * luck * playedFactor * share;
+      delta += close * Math.max(0, (dev.pot[i] ?? v) - v) * dev.drive * luck * playedFactor * share;
     }
     const from = G.fadeFrom[kind];
     if (age >= from) {
@@ -119,7 +119,7 @@ export function growthStep(p: LeaguePlayer, dev: Dev, share: number, played: num
     const u = r();
     if (delta === 0) return v;
     const out = Math.floor((v + delta) * 10 + u) / 10;
-    const hi = hasPeak(kind) && delta > 0 ? Math.max(v, Math.min(G.ceil, dev.pot[i]!)) : Math.max(G.ceil, v);
+    const hi = hasPeak(kind) && delta > 0 ? Math.max(v, Math.min(G.ceil, dev.pot[i] ?? v)) : Math.max(G.ceil, v);
     return nz(round1(clamp(out, Math.min(G.floor, v), hi)));
   });
   if (isG(p)) return { ...p, goalie: Object.fromEntries(GOALIE_ATTRS.map((k, i) => [k, next[i]!])) as LeaguePlayer['goalie'] };

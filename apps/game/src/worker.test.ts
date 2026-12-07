@@ -401,9 +401,10 @@ describe('the worker: seasons roll over', () => {
     expect(b.handler.state()!.history.length).toBe(1);
   });
 
+  // TOR seed 13 (was 12 until the deking plan Task 1: with that league file seed 12's rookie right defenceman already stood in pair 3, so the test's own edit put him in two slots).
   it('New game, keep lines still works in season 2, even when the lines name a rookie the league file does not have', () => {
     const { call, handler } = setup();
-    call({ type: 'new', club: 'TOR', seed: 12 });
+    call({ type: 'new', club: 'TOR', seed: 13 });
     call({ type: 'sim', stop: 'end' });
     call({ type: 'nextSeason' });
     const club = handler.state()!.clubs.find((c) => c.id === 'TOR')!;

@@ -15,12 +15,19 @@ type Row = Record<string, unknown>;
 export type SkaterSeason = {
   gp: number; toi: number; evToi: number; ppToi: number; shToi: number;
   goals: number; assists: number; primaryAssists: number; points: number; ppGoals: number; ppPoints: number;
-  shots: number; attempts: number; missed: number;
+  shots: number; attempts: number; missed: number; blockedAttempts: number;
+  /** Shots on net of the dekes' kinds: backhand, wraparound, between the legs, cradle. */
+  shotsDeke: number;
   goalsSlap: number; shotsSlap: number; goalsWrist: number; shotsWrist: number; goalsTip: number; shotsTip: number;
   hits: number; blocks: number; giveaways: number; takeaways: number;
   faceoffs: number; faceoffsWon: number;
   minors: number; majors: number; pim: number; drawn: number;
   teams: string[];
+  /**
+   * His career shootout (shots, goals, games) as the NHL's shootout report gives it. The report's career counts are the same
+   * in every season's file for one man, so only the newest season he has has them (the loader keeps them there alone).
+   */
+  shootout?: Shootout;
   /** The NHL's tracking numbers for the season (edge-skaters.json), when it tracked him. */
   edge?: EdgeSeason;
 };
@@ -30,6 +37,9 @@ export type EdgeSeason = {
   speedMax: number | null; bursts22: number | null; bursts20To22: number | null; bursts18To20: number | null;
   topShotSpeed: number | null; avgShotSpeed: number | null; shots80Plus: number | null;
 };
+
+/** A man's career shootout shots, goals and games played. */
+export type Shootout = { shots: number; goals: number; games: number };
 
 export type GoalieSeason = { gp: number; shotsAgainst: number; saves: number; toi: number; teams: string[] };
 
@@ -58,6 +68,8 @@ export type Snapshot = {
   /** The contracts pages (data/contracts/<date>/), empty when the snapshot has none. */
   contracts: ContractData;
   schedule: { id: string; date: string; home: string; away: string }[] | null;
+  /** The league's career shootout rate: every goal over every shot of the newest season's shootout report (0.3 when there is none). */
+  shootoutRate: number;
 };
 
 const num = (x: unknown): number => (typeof x === 'number' && Number.isFinite(x) ? x : 0);
@@ -90,6 +102,7 @@ function edgeSeasons(dataDir: string, season: number): Map<number, EdgeSeason> {
 }
 
 function skaterSeasons(dir: string, edge: Map<number, EdgeSeason>): Map<number, SkaterSeason> {
+  const shootout = byId(rows(dir, 'skater-shootout.json'), 'shootout');
   const summary = byId(rows(dir, 'skater-summary.json'), `${dir} summary`);
   const realtime = byId(rows(dir, 'skater-realtime.json'), 'realtime');
   const toi = byId(rows(dir, 'skater-timeonice.json'), 'timeonice');
@@ -101,13 +114,15 @@ function skaterSeasons(dir: string, edge: Map<number, EdgeSeason>): Map<number, 
   for (const [id, s] of summary) {
     const rt = realtime.get(id) ?? {}, t = toi.get(id) ?? {}, f = fo.get(id) ?? {}, p = pen.get(id) ?? {}, k = kinds.get(id) ?? {}, a = spg.get(id) ?? {};
     const gp = num(s.gamesPlayed);
+    const so = shootout.get(id);
     const total = num(t.timeOnIce) || Math.round(num(s.timeOnIcePerGame) * gp);
     const faceoffs = num(f.totalFaceoffs);
     out.set(id, {
       gp, toi: total, evToi: num(t.evTimeOnIce), ppToi: num(t.ppTimeOnIce), shToi: num(t.shTimeOnIce),
       goals: num(s.goals), assists: num(s.assists), primaryAssists: num(a.totalPrimaryAssists), points: num(s.points),
       ppGoals: num(s.ppGoals), ppPoints: num(s.ppPoints),
-      shots: num(s.shots), attempts: num(rt.totalShotAttempts), missed: num(rt.missedShots),
+      shots: num(s.shots), attempts: num(rt.totalShotAttempts), missed: num(rt.missedShots), blockedAttempts: num(rt.shotAttemptsBlocked),
+      shotsDeke: num(k.shotsOnNetBackhand) + num(k.shotsOnNetWrapAround) + num(k.shotsOnNetBetweenLegs) + num(k.shotsOnNetCradle),
       goalsSlap: num(k.goalsSlap), shotsSlap: num(k.shotsOnNetSlap),
       goalsWrist: num(k.goalsWrist) + num(k.goalsSnap) + num(k.goalsBackhand) + num(k.goalsWrapAround),
       shotsWrist: num(k.shotsOnNetWrist) + num(k.shotsOnNetSnap) + num(k.shotsOnNetBackhand) + num(k.shotsOnNetWrapAround),
@@ -116,6 +131,7 @@ function skaterSeasons(dir: string, edge: Map<number, EdgeSeason>): Map<number, 
       faceoffs, faceoffsWon: Math.round(num(f.faceoffWinPct) * faceoffs),
       minors: num(p.minorPenalties), majors: num(p.majorPenalties), pim: num(s.penaltyMinutes), drawn: num(p.penaltiesDrawn),
       teams: String(s.teamAbbrevs ?? '').split(',').filter((x) => x !== ''),
+      ...(so ? { shootout: { shots: num(so.careerShootoutShots), goals: num(so.careerShootoutGoals), games: num(so.careerShootoutGamesPlayed) } } : {}),
       ...(edge.has(id) ? { edge: edge.get(id)! } : {}),
     });
   }
@@ -159,6 +175,28 @@ function capEntries(dir: string, club: string): { colour: string; entries: CapEn
   return { colour: page.team.primary_color ?? '#808080', entries };
 }
 
+/**
+ * The shootout report's career counts are the same in every season's file for one man: keep them on his newest season
+ * alone (seasons newest first), so a rate over his blended seasons counts them once. Returns the league's career shootout
+ * rate (every goal over every shot) of the newest season's file that has rows.
+ */
+function newestShootout(seasons: Map<number, SkaterSeason>[]): number {
+  const seen = new Set<number>();
+  for (const m of seasons) {
+    for (const [id, s] of m) {
+      if (s.shootout === undefined) continue;
+      if (seen.has(id)) delete s.shootout;
+      else seen.add(id);
+    }
+  }
+  for (const m of seasons) {
+    let shots = 0, goals = 0;
+    for (const s of m.values()) { shots += s.shootout?.shots ?? 0; goals += s.shootout?.goals ?? 0; }
+    if (shots > 0) return goals / shots;
+  }
+  return 0;
+}
+
 export function loadSnapshot(dataDir: string): Snapshot {
   const teams = readJson(join(dataDir, 'teams.json')) as { season: number; teams: { abbrev: string; name: string; conference: string; division: string }[] };
   const standings = readJson(join(dataDir, 'standings.json')) as { standings: Row[] };
@@ -193,15 +231,20 @@ export function loadSnapshot(dataDir: string): Snapshot {
     ? (readJson(schedPath) as { games: { id: number; date: string; home: string; away: string }[] }).games.map((g) => ({ id: String(g.id), date: g.date, home: g.home, away: g.away }))
     : null;
   const date = dataDir.replace(/\/+$/, '').split('/').pop() ?? '';
+  const skaters = {
+    cur: skaterSeasons(dataDir, edgeSeasons(dataDir, teams.season)), prev: skaterSeasons(prevDir, edgeSeasons(dataDir, teams.season - 10001)),
+  };
+  const older = {
+    skaters: olderDirs.map(({ dir, season }) => skaterSeasons(dir, edgeSeasons(dataDir, season))),
+    goalies: olderDirs.map(({ dir }) => goalieSeasons(dir)),
+  };
+  const shootoutRate = newestShootout([skaters.cur, skaters.prev, ...older.skaters]);
   return {
     date, season: teams.season, clubs, roster,
-    skaters: { cur: skaterSeasons(dataDir, edgeSeasons(dataDir, teams.season)), prev: skaterSeasons(prevDir, edgeSeasons(dataDir, teams.season - 10001)) },
+    skaters,
     goalies: { cur: goalieSeasons(dataDir), prev: goalieSeasons(prevDir) },
-    older: {
-      skaters: olderDirs.map(({ dir, season }) => skaterSeasons(dir, edgeSeasons(dataDir, season))),
-      goalies: olderDirs.map(({ dir }) => goalieSeasons(dir)),
-    },
-    bioDraft, cap, schedule, contracts: loadContracts(contractsDir(dataDir), clubs.map((c) => c.abbrev)),
+    older,
+    bioDraft, cap, schedule, shootoutRate, contracts: loadContracts(contractsDir(dataDir), clubs.map((c) => c.abbrev)),
   };
 }
 

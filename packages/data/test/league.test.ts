@@ -96,7 +96,7 @@ describe('the league file', () => {
     // A forward added to a club: five games this season, five goals on fifteen shots, 15 minutes a game, nothing last season.
     const s: SkaterSeason = {
       gp: 5, toi: 5 * 900, evToi: 5 * 800, ppToi: 5 * 100, shToi: 0, goals: 5, assists: 1, primaryAssists: 1, points: 6, ppGoals: 1, ppPoints: 1,
-      shots: 15, attempts: 25, missed: 6, goalsSlap: 0, shotsSlap: 1, goalsWrist: 5, shotsWrist: 13, goalsTip: 0, shotsTip: 1,
+      shots: 15, attempts: 25, missed: 6, blockedAttempts: 5, shotsDeke: 1, goalsSlap: 0, shotsSlap: 1, goalsWrist: 5, shotsWrist: 13, goalsTip: 0, shotsTip: 1,
       hits: 5, blocks: 2, giveaways: 2, takeaways: 2, faceoffs: 0, faceoffsWon: 0, minors: 1, majors: 0, pim: 2, drawn: 1, teams: ['ANA'],
     };
     const hot: Snapshot = {

@@ -3,7 +3,7 @@ import type { Golden } from './golden';
 /** Written by scripts/golden-update.ts; every runtime must reproduce these exactly. */
 export const GOLDEN_EXPECTED: Record<number, Golden> = {
   "7": {
-    "roster": "0b090610110cbefd",
+    "roster": "066f707a07296c06",
     "ticks": [
       "1:76f794624cb4c58f",
       "10:fb4f0123010eb64c",
@@ -18,7 +18,7 @@ export const GOLDEN_EXPECTED: Record<number, Golden> = {
     "events": 6509
   },
   "42": {
-    "roster": "44358e87bb016dc7",
+    "roster": "5e7033a7d3a89899",
     "ticks": [
       "1:9e7e4d9f66bc8f0e",
       "10:fb8b7268104d2f22",
@@ -33,7 +33,7 @@ export const GOLDEN_EXPECTED: Record<number, Golden> = {
     "events": 6269
   },
   "123456": {
-    "roster": "8bace99d987e0c08",
+    "roster": "2d6d16ff778e7a18",
     "ticks": [
       "1:7b9fd6b12cd1202f",
       "10:db78872a8d8b013c",

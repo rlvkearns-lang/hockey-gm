@@ -23,7 +23,9 @@ const attrValues = (p: LeaguePlayer): number[] => (isG(p) ? GOALIE_ATTRS.map((k)
 /** His overall with every attribute at its hidden potential. */
 export function potentialOverall(p: LeaguePlayer, dev: Dev): number {
   const keys = attrKeys(p);
-  const at = (k: string, i: number): number => dev.pot[i] ?? 0;
+  // A save from before deking has one entry too few: the missing one reads as no room to grow (his rating as it stands).
+  const cur = attrValues(p);
+  const at = (k: string, i: number): number => dev.pot[i] ?? cur[i]!;
   const q: LeaguePlayer = isG(p)
     ? { ...p, goalie: Object.fromEntries(keys.map((k, i) => [k, at(k, i)])) as LeaguePlayer['goalie'] }
     : { ...p, attrs: Object.fromEntries(keys.map((k, i) => [k, at(k, i)])) as LeaguePlayer['attrs'] };

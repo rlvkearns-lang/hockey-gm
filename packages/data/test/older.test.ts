@@ -35,7 +35,7 @@ function season(gp: number, q: number): SkaterSeason {
   return {
     gp, toi: min * 60, evToi: min * 48, ppToi: gp * 60 * 2 * q, shToi: gp * 60 * q,
     goals: per(0.9 * q), assists: per(1.3), primaryAssists: per(0.8), points: per(0.9 * q) + per(1.3), ppGoals: per(0.2), ppPoints: per(0.5),
-    shots: per(7 * (0.8 + 0.2 * q)), attempts: per(13), missed: per(4),
+    shots: per(7 * (0.8 + 0.2 * q)), attempts: per(13), missed: per(4), blockedAttempts: per(3), shotsDeke: per(0.3),
     goalsSlap: per(0.05 * q), shotsSlap: per(0.6), goalsWrist: per(0.7 * q), shotsWrist: per(5.5), goalsTip: per(0.15 * q), shotsTip: per(0.9),
     hits: per(4), blocks: per(1.5), giveaways: min / 60, takeaways: per(1),
     faceoffs: per(10), faceoffsWon: per(10) * (0.4 + 0.1 * q),

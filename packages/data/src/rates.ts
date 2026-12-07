@@ -162,12 +162,13 @@ export const rating = (x: number): number => Math.max(1, Math.min(100, Math.roun
 /**
  * Ratings of `group` from weighted stats: each stat's value pulled to its prior, its normal score among the regulars, the weighted
  * sum, then its percentile among the regulars' sums on the curve. `regular[i]` marks the regulars. Returns unrounded
- * ratings and each player's shrunk values (by stat name) for later use.
+ * ratings and each player's shrunk values (by stat name) for later use. A part's `to` (the mean its stat is pulled to)
+ * replaces the replacement-level prior where the stat has a better one (the shootout rate: the league's).
  */
-export function rateGroup(group: Two[], regular: boolean[], parts: { stat: Stat; w: number }[]): number[] {
+export function rateGroup(group: Two[], regular: boolean[], parts: { stat: Stat; w: number; to?: number }[]): number[] {
   const scores = new Array<number>(group.length).fill(0);
-  for (const { stat, w } of parts) {
-    const to = prior(group, regular, stat);
+  for (const { stat, w, to: pull } of parts) {
+    const to = pull ?? prior(group, regular, stat);
     const vals = group.map((t) => (stat.sign ?? 1) * shrunk(t, stat, to));
     const p = percentiles(vals, vals.filter((_, i) => regular[i]));
     p.forEach((x, i) => { scores[i] = scores[i]! + w * normalQuantile(x); });

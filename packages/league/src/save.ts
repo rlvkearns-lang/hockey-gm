@@ -52,7 +52,18 @@ export function loadFromJson(text: string, file?: LeagueFile): LeagueState {
     if (!isObj(s.dev)) bad('dev', 'is missing');
     if (s.trend !== null && !(isObj(s.trend) && typeof s.trend.day === 'number' && isObj(s.trend.overall))) bad('trend', 'is not null or a day with overalls');
   }
-  return withContracts(toVersion3(s as unknown as LeagueState), file);
+  return withContracts(toVersion3(withDeking(s as unknown as LeagueState)), file);
+}
+
+/**
+ * A save from before deking (the 28th skater attribute): a skater without `attrs.deking` gets his `puckHandling`. The
+ * per-attribute arrays of such a save (`dev.pot`, `trend.attrs`, a shown `pot`) are one entry short: they are left as they
+ * are, the missing last entry reading as "none" for deking (growth.ts, potential.ts), and never shifted. A state that has
+ * deking everywhere is returned as it is.
+ */
+export function withDeking(state: LeagueState): LeagueState {
+  if (!state.clubs.some((c) => c.players.some((p) => p.attrs.deking === undefined))) return state;
+  return { ...state, clubs: state.clubs.map((c) => ({ ...c, players: c.players.map((p) => (p.attrs.deking === undefined ? { ...p, attrs: { ...p.attrs, deking: p.attrs.puckHandling } } : p)) })) };
 }
 
 /**

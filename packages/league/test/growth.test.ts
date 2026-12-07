@@ -29,7 +29,7 @@ describe('growth', () => {
   it('names a kind for every attribute', () => {
     for (const k of SKATER_ATTRS) expect(KIND_OF[k], k).toBeDefined();
     for (const k of GOALIE_ATTRS) expect(GOALIE_KIND[k], k).toBe('goalie');
-    expect(Object.keys(KIND_OF)).toHaveLength(27);
+    expect(Object.keys(KIND_OF)).toHaveLength(28);
     expect(Object.keys(GOALIE_KIND)).toHaveLength(8);
     expect(KIND_OF.speed).toBe('legs');
     expect(KIND_OF.iq).toBe('head');

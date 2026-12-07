@@ -24,7 +24,10 @@ function biasOf(primary: Style, secondary: Style | null): Partial<SkaterAttrs> {
 
 function makeSkaterAttrs(rng: Rng, overall: number, bias: Partial<SkaterAttrs>): SkaterAttrs {
   const attrs = {} as SkaterAttrs;
-  for (const k of SKATER_ATTRS) attrs[k] = rating(overall + (bias[k] ?? 0) + rng.gauss() * 7);
+  // Deking (the 28th) is drawn by nothing here: it equals his puck handling, so the stream of draws (and every generated
+  // team) is what it was before deking existed; the engine reads deking nowhere.
+  for (const k of SKATER_ATTRS) if (k !== 'deking') attrs[k] = rating(overall + (bias[k] ?? 0) + rng.gauss() * 7);
+  attrs.deking = attrs.puckHandling;
   return attrs;
 }
 

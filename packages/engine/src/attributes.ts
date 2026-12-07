@@ -2,7 +2,7 @@ import { TUNING } from './tuning';
 import type { ShotType } from './types';
 
 /**
- * The skater ratings, 1 to 100 (attribute changes, Task 1: shooting is split into wrist and slap accuracy and power, read
+ * The skater ratings, 1 to 100 (28; deking, beating a man one-on-one, is the last: arrays in saves are indexed by this list) (attribute changes, Task 1: shooting is split into wrist and slap accuracy and power, read
  * by the kind of shot through accuracyFor / powerFor; handEye is meeting a moving puck with the stick; durability, high
  * is good, is read by nothing yet: there are no injuries).
  */
@@ -11,7 +11,7 @@ export const SKATER_ATTRS = [
   'passing', 'vision', 'iq', 'poise',
   'speed', 'acceleration', 'agility', 'balance', 'strength', 'fortitude',
   'compete', 'stamina', 'puckHandling', 'handEye', 'stickChecking', 'bodyChecking', 'aggression',
-  'shotBlocking', 'faceoffs', 'discipline', 'defensivePositioning', 'fighting', 'durability',
+  'shotBlocking', 'faceoffs', 'discipline', 'defensivePositioning', 'fighting', 'durability', 'deking',
 ] as const;
 export type SkaterAttrs = Record<(typeof SKATER_ATTRS)[number], number>;
 

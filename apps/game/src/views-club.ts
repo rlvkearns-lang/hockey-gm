@@ -308,7 +308,7 @@ export function tacticsView(st: LeagueState): TacticsView {
 
 const LABELS: Record<string, string> = {
   wristAccuracy: 'Wrist shot accuracy', wristPower: 'Wrist shot power', slapAccuracy: 'Slap shot accuracy', slapPower: 'Slap shot power',
-  passing: 'Passing', vision: 'Vision', puckHandling: 'Puck handling', handEye: 'Hand-eye', faceoffs: 'Faceoffs',
+  passing: 'Passing', vision: 'Vision', puckHandling: 'Puck handling', deking: 'Deking', handEye: 'Hand-eye', faceoffs: 'Faceoffs',
   speed: 'Speed', acceleration: 'Acceleration', agility: 'Agility', balance: 'Balance', stamina: 'Stamina',
   strength: 'Strength', bodyChecking: 'Body checking', aggression: 'Aggression', fighting: 'Fighting', durability: 'Durability',
   defensivePositioning: 'Defensive awareness', stickChecking: 'Stick checking', shotBlocking: 'Shot blocking',

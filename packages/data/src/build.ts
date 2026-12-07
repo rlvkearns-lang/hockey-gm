@@ -160,7 +160,7 @@ export function buildFrom(snap: Snapshot, report?: (r: CalibrationReport) => voi
   const productionPct = groups.map(() => new Map<string, number>());
   const regularIds = groups.map(() => [] as string[]);
   for (const [gi, { group, ins }] of groups.entries()) {
-    const out = rateSkaters(ins, group, finish[gi]);
+    const out = rateSkaters(ins, group, finish[gi], snap.shootoutRate);
     const dur = durability(ins, group);
     ins.forEach((p, i) => { out[i]!.attrs.durability = dur[i]!; rated.set(p.nhlId, out[i]!); targets.set(String(p.nhlId), out[i]!.target); });
     const regular = ins.map((p) => isRegular(p.two));

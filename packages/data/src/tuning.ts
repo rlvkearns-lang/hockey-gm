@@ -24,7 +24,15 @@ export const TUNING = {
     toiPerGame: 4, ppPerGame: 8, shPerGame: 8,
     /** Tracking: top skating and shot speed in games, bursts per 60 in minutes, shot speed in shots, hard shots in attempts. */
     speedMax: 15, bursts22: 600, bursts20: 400, topShot: 15, avgShot: 100, hardShots: 150,
+    /** Deking: career shootout shots a game in games, dekes' kinds of shot per 60 in minutes, shots not blocked in attempts. */
+    soPicked: 30, dekeShots60: 400, unblocked: 250,
   },
+  /**
+   * Deking (skater-ratings.ts): the weights of its five parts (picked for the shootout, shootout shooting percentage,
+   * shots of the dekes' kinds, penalties drawn, share of attempts not blocked) and `soK`, the shots of evidence the
+   * shootout rate is pulled to the league's rate with.
+   */
+  deking: { weights: { soPicked: 0.30, soRate: 0.15, dekeShots: 0.25, drawn: 0.20, unblocked: 0.10 }, soK: 15 },
   /**
    * Who sets the scale of a rank: a roster player of the group with at least this many weighted games (this season's
    * games times thisSeasonWeight plus last season's) is a regular; the curve's percentiles are read against the regulars,
