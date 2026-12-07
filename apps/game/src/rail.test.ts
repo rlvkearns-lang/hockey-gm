@@ -43,16 +43,16 @@ afterEach(() => { stop?.(); stop = null; forget(); });
 const rail = () => $('nav[aria-label="Pages"]')!;
 const railLinks = () => [...rail().querySelectorAll<HTMLElement>('.rail-top, .rail-sub')];
 const head = (g: string) => rail().querySelector<HTMLButtonElement>(`button[data-group="${g}"]`)!;
-const NINE: [string, string][] = [['Home', '#/home'], ['Calendar', '#/schedule'], ['Lineup', '#/lines'], ['Roster', '#/roster'], ['Tactics', '#/tactics'],
-  ['Standings', '#/standings'], ['Stats', '#/stats'], ['Records', '#/records'], ['Playoffs', '#/playoffs'], ['Saves', '#/saves']];
+const ALL: [string, string][] = [['Home', '#/home'], ['Calendar', '#/schedule'], ['Lineup', '#/lines'], ['Roster', '#/roster'], ['Prospects', '#/prospects'], ['Tactics', '#/tactics'],
+  ['Standings', '#/standings'], ['Stats', '#/stats'], ['Records', '#/records'], ['Draft', '#/draft'], ['Playoffs', '#/playoffs'], ['Saves', '#/saves']];
 
 describe('the side rail and the bottom bar', () => {
-  it('the rail has the ten entries in order with their addresses, and nothing for a page that does not exist', async () => {
+  it('the rail has the twelve entries in order with their addresses, and nothing for a page that does not exist', async () => {
     await start();
     await newGame();
-    expect(railLinks().map((a) => [a.textContent, a.getAttribute('href')])).toEqual(NINE);
+    expect(railLinks().map((a) => [a.textContent, a.getAttribute('href')])).toEqual(ALL);
     expect($$('.rail-head').map((b) => b.firstChild!.textContent)).toEqual(['TEAM', 'LEAGUE', 'MORE']);
-    expect(rail().textContent).not.toMatch(/Trade|Talk|Staff|Contracts|Free agents|Waivers|Draft|Injuries|Development|Socials|Inbox|Menu/);
+    expect(rail().textContent).not.toMatch(/Trade|Talk|Staff|Contracts|Free agents|Waivers|Injuries|Development|Socials|Inbox|Menu/);
     expect($('.rail')!.contains(rail())).toBe(true);
     expect($('.rail .brand')!.textContent).toContain('Canucks');
     expect(document.body.textContent).not.toMatch(/\bclubs?\b/i);
@@ -128,7 +128,7 @@ describe('the side rail and the bottom bar', () => {
     try {
       await start();
       await newGame();
-      expect(railLinks()).toHaveLength(10);
+      expect(railLinks()).toHaveLength(12);
       expect($$('.rail-head').map((b) => b.getAttribute('aria-expanded'))).toEqual(['true', 'true', 'true']);
       head('MORE').click();
       expect(head('MORE').getAttribute('aria-expanded')).toBe('false');
@@ -159,7 +159,7 @@ describe('the side rail and the bottom bar', () => {
     location.hash = '#/menu';
     await until(() => $('.page-menu .menu-row'));
     expect($$('.page-menu h2').map((x) => x.textContent)).toEqual(['TEAM', 'LEAGUE', 'MORE']);
-    expect($$('.page-menu .menu-row').map((a) => [a.textContent, a.getAttribute('href')])).toEqual(NINE.slice(3));
+    expect($$('.page-menu .menu-row').map((a) => [a.textContent, a.getAttribute('href')])).toEqual(ALL.slice(3));
     $<HTMLAnchorElement>('.page-menu a[href="#/standings"]')!.click();
     await until(() => $('.page-standings'));
     expect(location.hash).toBe('#/standings');
@@ -171,11 +171,11 @@ describe('the side rail and the bottom bar', () => {
     expect($('.brand-name')!.textContent).toBe('Hockey GM');
     expect($('.bar-date')!.textContent).toBe('No game yet');
     expect(railLinks().filter((e) => e.tagName === 'A').map((e) => e.textContent)).toEqual(['Saves']);
-    expect(railLinks().filter((e) => e.getAttribute('aria-disabled') === 'true')).toHaveLength(9);
+    expect(railLinks().filter((e) => e.getAttribute('aria-disabled') === 'true')).toHaveLength(11);
     location.hash = '#/menu';
     await until(() => $('.page-menu .menu-row'));
     expect($$('.page-menu a').map((e) => e.textContent)).toEqual(['Saves']);
-    expect($$('.page-menu [aria-disabled="true"]')).toHaveLength(6);
+    expect($$('.page-menu [aria-disabled="true"]')).toHaveLength(8);
     expect($$('nav[aria-label="Main"] a').map((e) => e.textContent)).toEqual(['Menu']);
     $<HTMLAnchorElement>('.page-menu a[href="#/saves"]')!.click();
     await until(() => $('.ways'));

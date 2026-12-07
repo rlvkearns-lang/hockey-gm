@@ -148,7 +148,8 @@ export async function rosterPage(app: App, root: HTMLElement, args: string[], ro
 
   const head = h('div', { class: 'page-head' },
     h('h1', null, editable ? 'Team' : clubName(v.club)),
-    editable ? teamTabs('roster') : v.mine ? h('a', { href: '#/roster', class: 'btn' }, 'Your team') : null);
+    editable ? teamTabs('roster') : v.mine ? h('a', { href: '#/roster', class: 'btn' }, 'Your team') : null,
+    h('a', { href: `#/prospects/${encodeURIComponent(v.club)}`, class: 'btn small' }, 'Prospects'));
   const short = shortBench(v.dressed);
   const lineup = v.mine ? kv('Line-up', editable ? h('a', { href: '#/lines' }, v.lineup === 'coach' ? 'Coach picks' : 'Your lines') : v.lineup === 'coach' ? 'Coach picks' : 'Your lines') : null;
   const notes = v.notes.length === 0 ? null : h('section', { class: 'panel' }, h('h2', null, 'Coach changed'), h('ul', { class: 'plain' }, ...v.notes.map((n) => h('li', null, n))));

@@ -18,10 +18,12 @@ export const NAV: NavItem[] = [
   { route: 'schedule', label: 'Calendar', group: null },
   { route: 'lines', label: 'Lineup', group: null },
   { route: 'roster', label: 'Roster', group: 'TEAM' },
+  { route: 'prospects', label: 'Prospects', group: 'TEAM' },
   { route: 'tactics', label: 'Tactics', group: 'TEAM' },
   { route: 'standings', label: 'Standings', group: 'LEAGUE' },
   { route: 'stats', label: 'Stats', group: 'LEAGUE' },
   { route: 'records', label: 'Records', group: 'LEAGUE' },
+  { route: 'draft', label: 'Draft', group: 'LEAGUE' },
   { route: 'playoffs', label: 'Playoffs', group: 'LEAGUE' },
   { route: 'saves', label: 'Saves', group: 'MORE' },
 ];

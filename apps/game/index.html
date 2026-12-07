@@ -10,7 +10,7 @@
 :root {
   color-scheme: dark;
   --bg: #15171a; --text: #ece7da; --muted: #a39f92; --faint: #6f7276; --line: #2c2f33; --line-strong: #55585c;
-  --accent: #e8b84a; --accent-ink: #15171a; --win: #8fd6a0; --loss: #f08a7a; --blue: #7ec4f0;
+  --accent: #e8b84a; --accent-ink: #15171a; --win: #8fd6a0; --loss: #f08a7a; --blue: #7ec4f0; --sure: #5b9dff;
   --raised: #1f2226; --hover: #1b1e22; --band: #0e1012; --focus: #7ec4f0; --track: #8a8d91;
   --serif: Newsreader, Georgia, "Times New Roman", serif;
   --sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
@@ -841,6 +841,33 @@ table.data tr.group .glabel { position: sticky; left: 0; display: inline-block; 
 .pc-num { text-align: right; font: 500 12px/1 var(--mono); color: #ece7da; }
 a.plink { -webkit-touch-callout: none; }
 @media (hover: none) { a.plink { -webkit-user-select: none; user-select: none; } }
+
+/* Prospects: the Draft board, a team's Prospects, the card. Confidence runs from --loss (1) to --sure (5). */
+.draft-year { font: 500 22px/1 var(--mono); color: var(--muted); }
+.head-picker { margin: 0; }
+.board .filters { margin-bottom: 22px; }
+table.prospects td, table.prospects th { padding-top: 11px; padding-bottom: 11px; }
+table.prospects th.star-col, table.prospects td.star-col { width: 44px; padding-left: 4px; padding-right: 4px; text-align: center; }
+table.prospects td.rank { width: 44px; }
+.star-btn { all: unset; box-sizing: border-box; cursor: pointer; font: 400 20px/1 var(--sans); color: var(--faint); min-width: 36px; min-height: 36px; display: inline-flex; align-items: center; justify-content: center; }
+.star-btn[aria-pressed="true"] { color: var(--accent); }
+.star-btn:hover:not(:disabled) { color: var(--text); }
+.star-btn[aria-pressed="true"]:hover:not(:disabled) { color: var(--accent); }
+.star-btn:focus-visible { outline: 2px solid var(--focus); }
+.page-head .star-btn { font-size: 26px; }
+.conf { display: inline-flex; gap: 1px; font: 400 12px/1 var(--sans); vertical-align: middle; --conf: var(--loss); }
+.conf i { font-style: normal; color: var(--line-strong); }
+.conf i.on { color: var(--conf); }
+.conf-1 { --conf: var(--loss); }
+.conf-2 { --conf: color-mix(in srgb, var(--loss) 70%, var(--sure)); }
+.conf-3 { --conf: color-mix(in srgb, var(--loss) 40%, var(--sure)); }
+.conf-4 { --conf: color-mix(in srgb, var(--loss) 15%, var(--sure)); }
+.conf-5 { --conf: var(--sure); }
+.grade { font: 500 10px/1 var(--mono); color: var(--muted); border: 1px solid var(--line-strong); border-radius: 2px; padding: 1px 4px; margin-left: 4px; vertical-align: middle; }
+.prospect-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 48px; margin-bottom: 14px; }
+.prospect-grid .kv b { text-transform: none; }
+.btn.small { font-size: 12px; padding: 6px 11px; }
+@media (max-width: 760px) { .prospect-grid { grid-template-columns: minmax(0, 1fr); } }
 </style>
 </head>
 <body>

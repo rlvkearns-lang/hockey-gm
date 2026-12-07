@@ -33,6 +33,12 @@ export type ViewRequest =
   | { kind: 'offseason' }
   /** Cup champions, award winners, best seasons and careers: the real ones with the save's own among them. */
   | { kind: 'records' }
+  /** The Draft board: this summer's undrafted class by public rank, with the user's staff's estimate. */
+  | { kind: 'draftBoard' }
+  /** One team's prospects (the user's team without an id). */
+  | { kind: 'prospects'; club?: string }
+  /** A prospect's card. */
+  | { kind: 'prospect'; id: string }
   /** The top bar's two tickers: the next seven days of the user's team and the social posts. */
   | { kind: 'tickers' };
 
@@ -65,6 +71,8 @@ export type Request =
   | { type: 'setClub'; club: string; patch: ClubPatch }
   /** Scratch or dress one of the user club's men; a scratched man's slots are left to the coach. */
   | { type: 'scratch'; player: string; scratched: boolean }
+  /** Star or unstar a prospect (a toggle); replies with where it stands. */
+  | { type: 'star'; prospect: string }
   | { type: 'get'; view: ViewRequest };
 export type ToWorker = Request & { id: number };
 
@@ -101,6 +109,8 @@ export type Summary = {
 
 /** `game`: after Play next game, the id of the user's game it just played (the page opens its box score). */
 export type SimReply = { summary: Summary; played: number; ms: number; game?: string };
+/** After a star: whether he is starred now. */
+export type StarReply = { starred: boolean };
 /** After a scratch: where he was (now the coach's to fill). */
 export type ScratchReply = { summary: Summary; freed: string[]; dressed: Dressed };
 /** How many dress for the next game (a full bench: 18 skaters and 2 goalies). */
@@ -402,6 +412,9 @@ export type Views = {
   playoffs: PlayoffsView;
   offseason: OffseasonView;
   records: RecordsView;
+  draftBoard: DraftBoardView;
+  prospects: ProspectsView;
+  prospect: ProspectView;
   tickers: TickersView;
 };
 
@@ -413,4 +426,27 @@ export type RecordsView = {
   awards: { key: string; label: string; years: { season: string; winner: string; id: string | null; team: string; finalists: string[]; sim: boolean }[] }[];
   season: { stat: string; label: string; rows: { rank: number; name: string; id: string | null; value: number; season: string; team: string; sim: boolean }[] }[];
   career: { stat: string; label: string; rows: { rank: number; name: string; id: string | null; value: number; sim: boolean }[] }[];
+};
+
+/** One prospect as a table row: facts, this season's line and the user's staff's estimate. Nothing hidden: no level, no ceiling. */
+export type ProspectRow = {
+  id: string; name: string; position: string; age: number; country: string;
+  team: string; league: string; grade: 'A' | 'B' | 'C' | 'D';
+  /** This season: a skater's games, goals, assists and points; a goalie's games and save percentage. gp 0: no line yet. */
+  gp: number; g: number; a: number; p: number; savePct: number | null;
+  /** Public rank in his class; null once drafted. */
+  rank: number | null;
+  /** The GM's staff's estimate of his ceiling. */
+  stars: number; range: [number, number]; sure: 1 | 2 | 3 | 4 | 5; role: string;
+  /** Who holds his rights (a team id); null: not picked. */
+  club: string | null; picked: { year: number; round: number; overall: number } | null;
+  starred: boolean; mine: boolean;
+};
+/** The class of this summer's draft, undrafted, by public rank. */
+export type DraftBoardView = { year: number; rows: ProspectRow[]; leagues: string[] };
+/** One team's prospects, best estimate first. */
+export type ProspectsView = { club: string; name: string; rows: ProspectRow[] };
+export type ProspectView = ProspectRow & {
+  born: string; birthplace: string; height: number; weight: number; shoots: 'L' | 'R';
+  lines: { season: string; league: string; gp: number; g: number; a: number; p: number; savePct: number | null }[];
 };

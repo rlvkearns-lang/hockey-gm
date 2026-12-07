@@ -24,6 +24,9 @@ import { statsPage } from './ui/stats';
 import { tacticsPage } from './ui/tactics';
 import { schedulePage } from './ui/schedule';
 import { recordsPage } from './ui/records';
+import { draftPage } from './ui/draft';
+import { prospectsPage } from './ui/prospects';
+import { prospectPage } from './ui/prospect';
 import { standingsPage } from './ui/standings';
 
 const ROUTES: Record<string, Page> = {
@@ -39,16 +42,19 @@ const ROUTES: Record<string, Page> = {
   player: playerPage,
   stats: statsPage,
   records: recordsPage,
+  draft: draftPage,
+  prospects: prospectsPage,
+  prospect: prospectPage,
   playoffs: playoffsPage,
   saves: savesPage,
   offseason: offseasonPage,
   menu: menuPage,
 };
 /** The nav item a route sits under. */
-const NAV_OF: Record<string, string> = { game: 'schedule', offseason: 'home' };
+const NAV_OF: Record<string, string> = { game: 'schedule', offseason: 'home', prospect: 'draft' };
 const TITLES: Record<string, string> = {
   home: 'Home', standings: 'Standings', schedule: 'Calendar', game: 'Box score', roster: 'Team', club: 'Team', lines: 'Lines', tactics: 'Tactics', menu: 'Menu',
-  player: 'Player', stats: 'Stats', records: 'Records', playoffs: 'Playoffs', saves: 'Saves', new: 'New game', offseason: 'Off-season',
+  player: 'Player', stats: 'Stats', records: 'Records', playoffs: 'Playoffs', saves: 'Saves', new: 'New game', offseason: 'Off-season', draft: 'Draft', prospects: 'Prospects', prospect: 'Prospect',
 };
 const NEEDS_NO_GAME = new Set(['new', 'saves', 'menu']);
 
@@ -190,7 +196,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     if (app.summary === null && !NEEDS_NO_GAME.has(r)) redirect('new');
     else if (app.summary !== null && (r === '' || ROUTES[r] === undefined || (r === 'offseason' && app.summary.phase !== 'offseason'))) redirect('home');
     const page = ROUTES[r] ?? newGamePage;
-    if (r !== 'player' && r !== 'new') {
+    if (r !== 'player' && r !== 'prospect' && r !== 'new') {
       const label = r === 'club' ? 'Roster' : NAV.find((n) => n.route === r)?.label ?? TITLES[r] ?? r;
       app.from = { hash: `#/${[r, ...args].join('/')}`, label };
     }

@@ -9,9 +9,10 @@
  */
 import { closeSeason, loadFromJson, newLeague, saveToJson, setClub, simUntil, startNextSeason, type GameSlot, type CareersFile, type ProspectsFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
 import { simulateQuick, type GameSimulator } from '@hockey/sim';
-import type { FromWorker, Request, ScratchReply, SimReply, ToWorker, ViewRequest } from './protocol';
+import type { FromWorker, Request, ScratchReply, SimReply, StarReply, ToWorker, ViewRequest } from './protocol';
 import { boxView, clubScheduleView, clubTags, dayView, home, standingsView, summary, tickersView } from './views';
 import { recordsView } from './views-records';
+import { draftBoardView, prospectView, prospectsView, toggleStar } from './views-prospects';
 import { offseasonView } from './views-growth';
 import { linesView, playerCard, playerView, rosterView, scratch, tacticsView } from './views-club';
 import { playoffsView, statsView } from './views-stats';
@@ -59,6 +60,9 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
       case 'stats': return statsView(need(), v.query);
       case 'playoffs': return playoffsView(need());
       case 'offseason': return offseasonView(need());
+      case 'draftBoard': return draftBoardView(need());
+      case 'prospects': return prospectsView(need(), v.club ?? need().userClub);
+      case 'prospect': return prospectView(need(), v.id);
       case 'tickers': return tickersView(need());
     }
   }
@@ -97,6 +101,11 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
         const r = scratch(need(), msg.player, msg.scratched);
         state = r.state;
         const reply: ScratchReply = { summary: summary(state), freed: r.freed, dressed: r.dressed };
+        return reply;
+      }
+      case 'star': {
+        state = toggleStar(need(), msg.prospect);
+        const reply: StarReply = { starred: state.starred?.includes(msg.prospect) === true };
         return reply;
       }
       case 'get': return view(msg.view);
