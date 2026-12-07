@@ -37,21 +37,15 @@ function normalQuantile(p: number): number {
 }
 
 /**
- * The fighting ratings of each real club's dressed skaters (packages/data/league.json: forwards then defencemen, each by
- * overall, best first, as the league's coach lines them up: 12 and 6). The engine's generated clubs have no such
- * distribution (their fighting is about as high as their other ratings), and fights are drawn by it, so the scorecard's
- * clubs take the real clubs' ratings line by line (club i the real club i, wrapping): a few heavyweights on third and
- * fourth lines, nearly everyone else average.
+ * The fighting ratings of each real club's dressed skaters (real-fighting.json: one entry a club, forwards then
+ * defencemen, each by overall, best first, as the league's coach lines them up: 12 and 6). The engine's generated clubs
+ * have no such distribution (their fighting is about as high as their other ratings), and fights are drawn by it, so the
+ * scorecard's clubs take the real clubs' ratings line by line (club i the real club i, wrapping): a few heavyweights on
+ * third and fourth lines, nearly everyone else average. The file holds each real club's top 12 forwards and top 6
+ * defencemen by overall, their fighting rating; regenerate it by hand when the real fighting ratings change.
  */
 function realFighting(): { F: number[]; D: number[] }[] {
-  const file = JSON.parse(readFileSync(fileURLToPath(new URL('../../data/league.json', import.meta.url)), 'utf8')) as {
-    clubs: { players: { position: string; overall: number; id: string; attrs: { fighting: number } }[] }[];
-  };
-  const top = (ps: typeof file.clubs[number]['players'], n: number) => ps.sort((x, y) => y.overall - x.overall || (x.id < y.id ? -1 : 1)).slice(0, n).map((p) => p.attrs.fighting);
-  return file.clubs.map((c) => ({
-    F: top(c.players.filter((p) => ['C', 'LW', 'RW'].includes(p.position)), 12),
-    D: top(c.players.filter((p) => ['LD', 'RD'].includes(p.position)), 6),
-  }));
+  return JSON.parse(readFileSync(fileURLToPath(new URL('./real-fighting.json', import.meta.url)), 'utf8')) as { F: number[]; D: number[] }[];
 }
 
 /** The league: CLUBS generated clubs, overalls 70 + spread * z; skaters' fighting from the real clubs' lines. */
