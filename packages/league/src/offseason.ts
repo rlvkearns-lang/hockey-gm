@@ -8,7 +8,7 @@
 import { firstYear, flatContract, nextSeasonLabel } from './labels';
 import { generateSchedule } from './schedule';
 import { playedShare } from './season';
-import { growthStep, habitsAt, makeDev, ownHabits, rerate, streamOf } from './growth';
+import { attrsBefore, growthStep, habitsAt, makeDev, ownHabits, rerate, streamOf } from './growth';
 import { makeRookie, drawNumber, rookieLevel, takeHabits } from './rookies';
 import { gamesOf, potentialOverall, shiftPotential, showPotential } from './potential';
 import { emptyRecord, leagueOrder } from './standings';
@@ -34,6 +34,7 @@ function historyEntry(st: LeagueState): HistoryEntry {
 /** One summer of growth for everyone (the whole season's games set `played`); `trend` holds the overalls before it. */
 function summerGrowth(st: LeagueState): void {
   const before: Record<string, number> = {};
+  const attrs: Record<string, number[]> = {};
   const book = st.stats.regular;
   st.clubs = st.clubs.map((c) => {
     const gp = st.records[c.id]?.gp ?? 0;
@@ -41,6 +42,7 @@ function summerGrowth(st: LeagueState): void {
       ...c,
       players: c.players.map((p) => {
         before[p.id] = p.overall;
+        attrs[p.id] = attrsBefore(p);
         const d = st.dev[p.id];
         if (d === undefined) return p;
         const dressed = (p.position === 'G' ? book.goalies[p.id]?.gp : book.skaters[p.id]?.gp) ?? 0;
@@ -49,7 +51,7 @@ function summerGrowth(st: LeagueState): void {
       }),
     };
   });
-  st.trend = { day: st.day, overall: before };
+  st.trend = { day: st.day, overall: before, attrs };
 }
 
 const isF = (p: { position: string }): boolean => p.position === 'C' || p.position === 'LW' || p.position === 'RW';

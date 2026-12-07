@@ -540,6 +540,10 @@ fieldset.tactic > p { margin: 8px 0 6px; }
 .attr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px 10px; align-items: baseline; padding: 9px 0 10px; font: 14.5px/1 var(--sans); }
 .rname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rval { font: 500 14.5px/1 var(--mono); text-align: right; }
+.rpair { display: inline-flex; align-items: baseline; justify-content: flex-end; gap: 8px; white-space: nowrap; }
+.was { font: 400 13px/1 var(--mono); color: var(--faint); }
+.rval.up { color: var(--win); }
+.rval.down { color: var(--loss); }
 .rb { grid-column: 1 / 3; display: block; height: 6px; border: 1px solid var(--track); }
 .rb-fill { display: block; height: 100%; background: var(--text); position: relative; }
 /* Two-part bar: filled to the value, outlined to the potential. */

@@ -17,7 +17,7 @@ import { coachPlan } from './coach';
 import { advance, firstGames, roundOf, scoreSeries, seedPlayoffs } from './playoffs';
 import { generateSchedule, scheduleFromFile } from './schedule';
 import { emptyRecord, places, playoffCertainty } from './standings';
-import { growthStep, habitLineOf, habitsAt, makeDev, rerate } from './growth';
+import { attrsBefore, growthStep, habitLineOf, habitsAt, makeDev, rerate } from './growth';
 import { firstYear } from './labels';
 import { initialGames, shownFor } from './potential';
 import { addGame, emptyBook } from './stats';
@@ -98,6 +98,7 @@ function growStep(st: LeagueState, fromDay: number, toDay: number): void {
   for (const day of stepDays(st.start, Math.max(fromDay, last), toDay)) {
     const stamp = `${st.season}:${addDays(st.start, day).slice(0, 7)}`;
     const before: Record<string, number> = {};
+    const attrs: Record<string, number[]> = {};
     const book = st.stats.regular;
     st.clubs = st.clubs.map((c) => {
       const gp = st.records[c.id]?.gp ?? 0;
@@ -105,6 +106,7 @@ function growStep(st: LeagueState, fromDay: number, toDay: number): void {
         ...c,
         players: c.players.map((p) => {
           before[p.id] = p.overall;
+          attrs[p.id] = attrsBefore(p);
           const d = st.dev[p.id];
           if (d === undefined) return p;
           const dressed = (p.position === 'G' ? book.goalies[p.id]?.gp : book.skaters[p.id]?.gp) ?? 0;
@@ -114,7 +116,7 @@ function growStep(st: LeagueState, fromDay: number, toDay: number): void {
         }),
       };
     });
-    st.trend = { day, overall: before };
+    st.trend = { day, overall: before, attrs };
   }
 }
 

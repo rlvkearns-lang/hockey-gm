@@ -220,7 +220,7 @@ export type LeagueState = {
   /** The usual habit by overall (growth on only; absent when growth is off). */
   habitLine?: HabitLine;
   /** Overalls before the latest growth step and the day it ran (the first of that month): the page's up and down marks. */
-  trend: { day: number; overall: Record<string, number> } | null;
+  trend: { day: number; overall: Record<string, number>; /** Each player's ratings just before that step (one decimal, SKATER_ATTRS order, GOALIE_ATTRS for a goalie); absent in a save made before it was kept. */ attrs?: Record<string, number[]> } | null;
   /** What the page shows of each player's potential, by id, fixed for the season (empty when growth is off). */
   shown: Record<string, ShownPotential>;
   /** The summer after the final, from `closeSeason` until `startNextSeason` (null otherwise). */

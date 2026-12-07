@@ -53,6 +53,24 @@ export function trendOf(st: LeagueState, id: string): Trend {
   return b > a ? 'up' : b < a ? 'down' : null;
 }
 
+/**
+ * The whole-number rating each attribute had before the latest growth step, by key, for those whose whole number differs
+ * now and whose step is within 30 days; empty when there is none (an old save keeps no `attrs`, growth off, too long ago).
+ */
+export function attributeWas(st: LeagueState, p: LeaguePlayer): Map<string, number> {
+  const out = new Map<string, number>();
+  const before = st.growth && st.trend !== null && st.day - st.trend.day <= TREND_DAYS ? st.trend.attrs?.[p.id] : undefined;
+  if (before === undefined) return out;
+  const goalie = p.position === 'G' && p.goalie !== null;
+  const keys: readonly string[] = goalie ? GOALIE_ATTRS : SKATER_ATTRS;
+  const now = (goalie ? p.goalie : p.attrs) as unknown as Record<string, number>;
+  keys.forEach((k, i) => {
+    const was = before[i], cur = now[k];
+    if (was !== undefined && cur !== undefined && wholeRating(was) !== wholeRating(cur)) out.set(k, wholeRating(was));
+  });
+  return out;
+}
+
 /** The outline value of each attribute by key: whole numbers above the current one; empty when locked or growth is off. */
 export function attributePotentials(st: LeagueState, p: LeaguePlayer): Map<string, number> {
   const out = new Map<string, number>();

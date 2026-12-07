@@ -12,7 +12,7 @@ import { overallWeights, GOALIE as goalieWeights } from '@hockey/data/src/overal
 import type { SimTeam } from '@hockey/sim';
 import { decimal, monthDay, pct3, starsOf, untilYear } from './format';
 import { gameLine, retiredOf, wholeRating } from './views';
-import { attributePotentials, potentialOf, trendOf } from './views-growth';
+import { attributePotentials, attributeWas, potentialOf, trendOf } from './views-growth';
 import type { TacticChoice, TacticDef, TacticStat, GameLogRow, LineGroup, LineGroupKey, LineOption, LinesView, PlayerCard, PlayerView, RatingGroup, RosterRow, RosterStats, RosterView, TacticsView } from './protocol';
 
 const FS = ['LW', 'C', 'RW'] as const, DS = ['LD', 'RD'] as const;
@@ -389,10 +389,10 @@ function shareAbove(st: LeagueState, p: LeaguePlayer, group: string, value: numb
   return (list.length - lo) / list.length;
 }
 
-export function ratingGroups(st: LeagueState, p: LeaguePlayer, outline: ReadonlyMap<string, number> = new Map()): RatingGroup[] {
+export function ratingGroups(st: LeagueState, p: LeaguePlayer, outline: ReadonlyMap<string, number> = new Map(), was: ReadonlyMap<string, number> = new Map()): RatingGroup[] {
   const src = sourceOf(p), w = weightsOf(p);
   return groupsOf(p).map(([group, keys]) => {
-    const items = keys.filter((k) => typeof src[k] === 'number').map((k) => ({ key: k, label: LABELS[k] ?? k, value: wholeRating(src[k]!), potential: outline.get(k) ?? null }));
+    const items = keys.filter((k) => typeof src[k] === 'number').map((k) => ({ key: k, label: LABELS[k] ?? k, value: wholeRating(src[k]!), potential: outline.get(k) ?? null, was: was.get(k) ?? null }));
     const average = groupAverage(keys, src, w);
     return { group, stars: starsForShare(shareAbove(st, p, group, average)), average, items };
   });
@@ -460,7 +460,7 @@ export function playerView(st: LeagueState, id: string): PlayerView {
     slot: dep.slot.get(p.id) ?? null,
     contract: p.contract ?? null,
     potential: potentialOf(st, p.id), trend: trendOf(st, p.id),
-    ratings: ratingGroups(st, p, attributePotentials(st, p)),
+    ratings: ratingGroups(st, p, attributePotentials(st, p), attributeWas(st, p)),
     real: p.real, realRows: realRows(st, p),
     regular: line(false), playoffs: line(true),
     log: log.reverse(),

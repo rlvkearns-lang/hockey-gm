@@ -37,6 +37,8 @@ const clamp = (x: number, lo: number, hi: number): number => Math.max(lo, Math.m
 const isG = (p: LeaguePlayer): boolean => p.position === 'G' && p.goalie !== null;
 const keysOf = (p: LeaguePlayer): readonly string[] => (isG(p) ? GOALIE_ATTRS : SKATER_ATTRS);
 const valuesOf = (p: LeaguePlayer): number[] => (isG(p) ? GOALIE_ATTRS.map((k) => p.goalie![k]) : SKATER_ATTRS.map((k) => p.attrs[k]));
+/** His ratings as they stand: SKATER_ATTRS order (GOALIE_ATTRS for a goalie). */
+export const attrsBefore = (p: LeaguePlayer): number[] => valuesOf(p);
 const kindOf = (p: LeaguePlayer, key: string): Kind => (isG(p) ? GOALIE_KIND[key]! : KIND_OF[key]!);
 
 /** The stream for a player: from the seed, his id and a label. */

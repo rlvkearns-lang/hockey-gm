@@ -273,7 +273,7 @@ export type TacticsView = {
 };
 
 /** `potential`: his estimated attribute, a whole number above `value` (the outline of the two-part bar); null when he is locked, growth is off or it is not above the value. */
-export type RatingGroup = { group: string; stars: number; /** The whole-number mean of the items: the number beside the group's heading (the one source; the card uses it too). */ average: number; items: { key: string; label: string; value: number; potential: number | null }[] };
+export type RatingGroup = { group: string; stars: number; /** The whole-number mean of the items: the number beside the group's heading (the one source; the card uses it too). */ average: number; items: { key: string; label: string; value: number; potential: number | null; /** His whole-number rating before the latest growth step when that was within 30 days and it differs now; else null. */ was: number | null }[] };
 export type GameLogRow = {
   id: string; date: string; label: string | null; opp: string; home: boolean; result: string; outcome: 'W' | 'L' | 'OTL';
   g: number; a: number; plusMinus: number; shots: number; pim: number; hits: number; blocks: number; toi: number;

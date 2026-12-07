@@ -26,6 +26,14 @@ function bar(value: number, potential: number | null = null): HTMLElement {
   return h('span', { class: 'rb has-pot', 'aria-hidden': 'true' }, outline, fill);
 }
 
+/** One attribute's number: alone, or the old one in grey then the new one in green (up) or red (down) with the words for those who do not see colour. */
+function rating(it: { value: number; was: number | null }): HTMLElement {
+  if (it.was === null) return h('b', { class: 'rval num' }, it.value);
+  const up = it.value > it.was;
+  const label = `${it.value}, ${up ? 'up' : 'down'} from ${it.was}`;
+  return h('span', { class: 'rpair' }, h('span', { class: 'was num', 'aria-hidden': 'true' }, it.was), h('b', { class: `rval num ${up ? 'up' : 'down'}`, title: label, 'aria-label': label }, it.value));
+}
+
 /** The POTENTIAL block under the overall: stars, the tier, how sure and the range; grey with the tier alone when locked. */
 function potentialBlock(p: PlayerView['potential']): HTMLElement | null {
   if (p === null) return null;
@@ -90,7 +98,7 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
 
   const ratings = h('section', { class: 'panel' }, h('div', { class: 'ratings' }, ...v.ratings.map((g) => h('div', { class: 'rgroup' },
     h('h2', null, h('span', { class: 'rname' }, g.group), h('span', { class: 'rhead' }, stars(g.stars), h('span', { class: 'num' }, g.average))),
-    h('div', { class: 'rlist' }, ...g.items.map((it) => h('div', { class: 'attr' }, h('span', { class: 'rname' }, it.label), h('b', { class: 'rval num' }, it.value), bar(it.value, it.potential))))))));
+    h('div', { class: 'rlist' }, ...g.items.map((it) => h('div', { class: 'attr' }, h('span', { class: 'rname' }, it.label), rating(it), bar(it.value, it.potential))))))));
 
   // Real last season beside this season's simulated lines.
   const lines: Line[] = [];

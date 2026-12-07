@@ -1,8 +1,9 @@
 /** Growth through the season (fake simulator): a step on the first of each month from November to April; saves are version 3. */
 import { describe, expect, it } from 'vitest';
-import { loadFromJson, monthSteps, newLeague, saveToJson, simDay, simUntil, type LeagueState } from '../src/index';
+import { closeSeason, loadFromJson, monthSteps, newLeague, saveToJson, simDay, simUntil, type LeagueState } from '../src/index';
 import { playedShare } from '../src/season';
 import { gameSeed, hashString } from '../src/util';
+import { GOALIE_ATTRS, SKATER_ATTRS } from '@hockey/engine';
 import { fakeSim, leagueFile } from './helpers';
 
 const sim = fakeSim();
@@ -227,5 +228,37 @@ describe('growth through the season', () => {
         expect(ratingsOf(stop)).not.toBe(ratingsOf(start));
       });
     }
+  });
+});
+
+const PINNED_TEN = '[["8484153",93.1],["8481538",77.7],["8482118",77.9],["8483445",92.8],["8475798",88.3],["8478421",82.2],["8473986",75.3],["8482408",78],["8485400",75.9],["8481754",77.6]]';
+
+describe('trend.attrs: every attribute as it was just before the step (Task 17)', () => {
+  const attrList = (p: LeagueState['clubs'][number]['players'][number]): number[] =>
+    p.position === 'G' && p.goalie !== null ? GOALIE_ATTRS.map((k) => p.goalie![k]) : SKATER_ATTRS.map((k) => p.attrs[k]);
+  it('holds every player, in SKATER_ATTRS (goalies GOALIE_ATTRS) order, as they stood before the monthly step', () => {
+    const start = newLeague(leagueFile(), 'TOR', 7, { growth: true });
+    const after = simUntil(start, sim, { date: '2026-11-01' });
+    const attrs = after.trend!.attrs!;
+    expect(Object.keys(attrs).length).toBe(players(start).length);
+    for (const p of players(start)) expect(attrs[p.id]).toEqual(attrList(p));
+    expect(players(start).some((p) => p.position === 'G' && attrs[p.id]!.length === GOALIE_ATTRS.length)).toBe(true);
+    // The next step replaces them with the ratings just before that step.
+    const dec = simUntil(after, sim, { date: '2026-12-01' });
+    const mid = simUntil(after, sim, { date: '2026-11-30' });
+    for (const p of players(mid)) expect(dec.trend!.attrs![p.id]).toEqual(attrList(p));
+  });
+  it('the summer step keeps them too', () => {
+    let st = simUntil(newLeague(leagueFile(), 'TOR', 7, { growth: true }), sim, 'end');
+    const pre = st;
+    st = closeSeason(st);
+    expect(Object.keys(st.trend!.attrs!).length).toBeGreaterThan(0);
+    const p = players(pre)[0]!;
+    expect(st.trend!.attrs![p.id]).toEqual(attrList(p));
+  });
+  it('does not change the ratings: ten players\' final overalls at seed 8 are the committed ones', () => {
+    const st = simUntil(newLeague(leagueFile(), 'TOR', 8, { growth: true }), sim, 'end');
+    const ten = players(st).slice(0, 10).map((p) => [p.id, p.overall]);
+    expect(JSON.stringify(ten)).toBe(PINNED_TEN);
   });
 });
