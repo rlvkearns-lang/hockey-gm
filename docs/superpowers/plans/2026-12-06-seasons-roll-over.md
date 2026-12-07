@@ -460,7 +460,7 @@ export type TickersView = { days: TickerDay[]; posts: SocialPost[] };   // days:
 
 ---
 
-### Task 10: Lineup chips show GP, G, A and flip to the contract
+### Task 10: Lineup chips show GP, G, A and flip to the contract; potential stars coloured by certainty
 
 The owner asked, on the Lineup page (Forward lines): "add more info, GP, G, A. make a way to see their contract. maybe by swiping or something."
 
@@ -500,3 +500,12 @@ export function swipeOf(start: Touch, end: Touch): 'left' | 'right' | null;
 - [ ] **Step 2: Run, see them fail. Step 3: Implement. Step 4: `npm -w apps/game run test`, `npm run typecheck`, `npm -w apps/game run build:single`.**
 - [ ] **Step 5: `shots.mjs`:** after a week of games screenshot the Lineup page on each side at 1280 and 390. Look at every screenshot: no chip text cut off or overlapping, chips no wider than before, the switch reachable, sideways overflow 0 at 390 (report the number for each).
 - [ ] **Step 6: Commit and push.**
+
+**Part 2: potential stars are coloured by how sure the estimate is** (owner, 2026-12-07: "add a colour system to potential, red stars is low, yellow medium, green high, grey is still locked in.")
+
+- Everywhere potential stars are drawn (the player page's POTENTIAL block, the Roster's POT column, the Lineup chips and trays, the off-season's NEW PLAYERS, and any other caller of `potStars` in `ui/dom.ts`): LOW red `#f08a7a`, MEDIUM yellow `#e8b84a`, HIGH green `#8fd6a0`, locked grey `#6f7276` (as now). The empty part of the stars keeps its present colour.
+- `potStars` takes the certainty (`'high' | 'medium' | 'low' | null`, null = locked) instead of only `locked`, and sets a class `pot-high` / `pot-medium` / `pot-low` / `locked` (keep `locked`: tests and CSS use it). Every view that feeds it must carry `sure` (`Potential` already has it; add it where a row only carried stars and locked).
+- Colour is never the only signal: the stars' `aria-label` and `title` end with the certainty, `4 stars, medium` (locked: `4 stars, locked`). On the player page the word HIGH / MEDIUM / LOW beside the tier takes the same colour.
+- The rating stars beside the category headings on the player page (Shooting, Playmaking, …) are NOT potential: they stay gold.
+- Tests: a DOM test for each of the four states on the player page (class and label); a Roster row and a Lineup chip whose `.pot` carries the class matching the view's `sure`; the category stars carry none of the four classes. An existing test that reads an `aria-label` ending in "stars" may be restated to the new label: list each in the report.
+- Screenshots: the Roster and a young player's page at 1280 and 390; look for all four colours on the Roster (say in the report which you saw).
