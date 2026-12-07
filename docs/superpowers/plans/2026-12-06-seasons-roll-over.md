@@ -370,3 +370,44 @@ Read first: `docs/superpowers/design/night/NightPlayer.dc.html` (potential block
 - [ ] **Step 2: Run, fail. Step 3: Implement. Step 4: Tests, typecheck, `npm -w apps/game run build:single`.**
 - [ ] **Step 5: Extend `shots.mjs`:** play to the final, screenshot off-season (1280 and 390), start the next season, screenshot Home, Team, a young player and a locked player (1280 and 390), then sim to the end of season 2 and screenshot the off-season again. Look at every screenshot; fix overlap, text off the edge, sentences where labels belong. Report the sideways overflow at 390 for each new page (must be 0).
 - [ ] **Step 6: Commit.**
+
+### Task 8: The side rail menu (menu C)
+
+The owner chose this menu (notes: `docs/superpowers/specs/notes-screens.md`, "Menu"). The drawing is `docs/superpowers/design/night/NightRail.dc.html`: read it first for sizes, spacing and colours. The drawing shows the finished game; **the real game shows only the pages that exist**: no Trade, Talk, Staff, Contracts, Free agents, Waivers, Draft, Injuries, Development, Socials, Inbox or Records book entry, and no placeholder for them.
+
+**Files:**
+- Modify: `apps/game/src/ui/nav.ts`, `apps/game/src/boot.ts` (the shell around `main`; route `#/menu`), `apps/game/index.html` (CSS), `apps/game/scripts/shots.mjs`, `apps/game/src/boot.test.ts`
+- Create: `apps/game/src/ui/menu.ts` (the phone's Menu page)
+
+**The menu's contents** (one list, exported from `nav.ts`, used by the rail, the bottom bar and the Menu page):
+
+| Where | Label | Route |
+| --- | --- | --- |
+| top | Home | `#/home` |
+| top | Calendar | `#/schedule` |
+| top | Lineup | `#/lines` |
+| group TEAM | Roster | `#/roster` |
+| group TEAM | Tactics | `#/tactics` |
+| group LEAGUE | Standings | `#/standings` |
+| group LEAGUE | Stats | `#/stats` |
+| group LEAGUE | Playoffs | `#/playoffs` |
+| group MORE | Saves | `#/saves` |
+
+**Wide screens (901px and up):**
+- A rail 224px wide at the left, full height, fixed while the page scrolls (its own scroll if it is taller than the window), 1px line (#2c2f33) at its right. At its top the team's short name (Newsreader 700, 22px) linking Home, the record and points under it, then the place and date line (the texts the top bar shows now; keep the classes `brand`, `brand-name`, `brand-rec`, `bar-date`).
+- Then the three top links, then each group: a heading button (10px, letter-spaced, upper case, #6f7276, `aria-expanded`, a `–` or `+` at the right) and its links under it. A group folds when its heading is pressed. The group that holds the current page is always open. Which groups are folded is remembered in `localStorage` (key `hockey-gm.rail`), every read and write inside try/catch; with nothing stored, all groups are open.
+- The current page's link: text #ece7da, a 3px gold (#e8b84a) line at its left, background #1b1e22, `aria-current="page"`. Other links #a39f92.
+- The page sits to the right of the rail. Above it a slim bar holds only the sim buttons (right-aligned; same buttons, classes and `data-stop` as now; in the off-season the one "Start 2027-28" button from Task 7 and the "OFF-SEASON" status), the status text and the progress bar. It stays sticky at the top.
+- Before a game exists (`s === null`): the rail shows "Hockey GM", "No game yet", and every entry but Saves is greyed (`aria-disabled="true"`, not a link), as the menu does now.
+
+**Narrow screens (900px and down):**
+- No rail. The top bar keeps the team's name, record, place/date and the sim buttons (as now, without the row of page links).
+- A bar fixed at the bottom of the window: Home, Calendar, Lineup, Menu, four equal parts, 56px tall plus `env(safe-area-inset-bottom)`, background #15171a, 1px line at its top; the current one gold. `main` gets bottom padding so nothing hides behind it. "Menu" is current on `#/menu` and on any page that is not one of the other three.
+- `#/menu`: a page listing the groups (TEAM, LEAGUE, MORE) as headings with their links as rows (at least 44px tall, a 1px line between rows). On wide screens `#/menu` shows the same page (reachable only by typing the address); the rail has no "Menu" entry.
+
+**Rules:** labels only, no sentences. "Team", never "club", in any text a person reads. `h()` builder, never innerHTML. No new dependency. Keyboard: every entry is a link or a button, focus is visible, the rail is `nav` with `aria-label="Pages"`, the bottom bar `nav` with `aria-label="Main"`.
+
+- [ ] **Step 1: DOM tests** in `boot.test.ts` (jsdom has no layout: test the structure, not the widths): the rail has the nine entries in the table's order with the right `href`s and no entry for a page that does not exist; on `#/standings` the Standings link has `aria-current="page"` and the LEAGUE heading has `aria-expanded="true"`; pressing the TEAM heading hides Roster and Tactics and sets `aria-expanded="false"`, pressing it again shows them; with `localStorage` throwing, the rail still draws with every group open; the bottom bar has exactly Home, Calendar, Lineup, Menu; `#/menu` lists the three groups and its links work; before a game every entry but Saves is `aria-disabled`; the sim buttons still carry `data-stop` and still play (the existing sim tests pass unchanged).
+- [ ] **Step 2: Run, fail. Step 3: Implement. Step 4: `npm -w apps/game run test`, `npm run typecheck`, `npm -w apps/game run build:single`.** An existing test that finds the page links through `.topbar .nav` may be pointed at the rail's `nav`; list each such change in the report. No other test changes.
+- [ ] **Step 5: `shots.mjs`:** screenshot Home, Roster, Lineup, Standings and a player page at 1280 and at 390, and `#/menu` at 390. Look at every screenshot: nothing under the rail or the bottom bar, no text off the edge, the page body does not scroll sideways at 390 (report the overflow for each: must be 0), the sim buttons reachable on both. At 1280 the page's content must not be narrower than it needs: tables that were full width keep their columns readable.
+- [ ] **Step 6: Commit.**
