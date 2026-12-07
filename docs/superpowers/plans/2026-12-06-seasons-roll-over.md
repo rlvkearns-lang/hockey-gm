@@ -509,3 +509,8 @@ export function swipeOf(start: Touch, end: Touch): 'left' | 'right' | null;
 - The rating stars beside the category headings on the player page (Shooting, Playmaking, …) are NOT potential: they become white (the text colour `#ece7da`, owner 2026-12-07: "for the rating stars, make those white"); their empty part keeps its present colour.
 - Tests: a DOM test for each of the four states on the player page (class and label); a Roster row and a Lineup chip whose `.pot` carries the class matching the view's `sure`; the category stars carry none of the four classes and are drawn in `#ece7da`. An existing test that reads an `aria-label` ending in "stars" may be restated to the new label: list each in the report.
 - Screenshots: the Roster and a young player's page at 1280 and 390; look for all four colours on the Roster (say in the report which you saw).
+
+**Part 3: the box score's back link goes Home** (owner comment cc65c127, 2026-12-07: "have this button go back to home instead of all games and calender.")
+
+- `apps/game/src/ui/box-score.ts`: the link at the top of a box score (`p.back`, now `‹ All scores, Wed Nov 25` to `#/schedule/<date>`) becomes `‹ Home` to `#/home`. Nothing else on the page changes.
+- Test: a DOM test that the box score's `.back a` has `href="#/home"` and the text `‹ Home`. An existing test that reads the old text or href may be restated: list each in the report.

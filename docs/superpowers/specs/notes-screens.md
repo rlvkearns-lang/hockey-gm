@@ -128,3 +128,4 @@ Decisions the owner made while looking at screen designs on the design canvas. T
 - Three stars on the box score: "fix it" (the list had taken the star-rating style). Fixed.
 - Potential colours (owner, 2026-12-07): "add a colour system to potential, red stars is low, yellow medium, green high, grey is still locked in." Applies wherever potential stars show. **[my call]** The certainty is also in the label, so colour is not the only signal.
 - Rating stars (owner, 2026-12-07): "for the rating stars, make those white." The stars beside each category on the player page are white, so gold/red/green/grey only ever means potential.
+- Box score back link (owner, 2026-12-07): "have this button go back to home instead of all games and calender." The link reads "‹ Home".
