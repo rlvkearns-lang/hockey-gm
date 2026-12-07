@@ -13,6 +13,7 @@ import { playedShare } from './season';
 import { attrsBefore, growthStep, habitsAt, makeDev, ownHabits, rerate, streamOf } from './growth';
 import { makeRookie, drawNumber, rookieLevel, takeFighting, takeHabits } from './rookies';
 import { gamesOf, potentialOverall, shiftPotential, showPotential } from './potential';
+import { makeClass, refreshPlaces, takenNames } from './prospects';
 import { emptyRecord, leagueOrder } from './standings';
 import { goalieTotals, skaterTotals } from './stats';
 import { emptyBook } from './stats';
@@ -162,9 +163,10 @@ function retire(st: LeagueState): { retired: OffseasonPlayer[]; holes: string[] 
   const dev = { ...st.dev }, shown = { ...st.shown };
   const base = { ...st.careerBase }, alumni: Record<string, Alumnus> = { ...st.alumni };
   const nhl = new Map(st.clubs.length === 0 ? [] : before.flatMap((c) => c.players.map((p) => [p.id, p.nhlId] as const)));
+  const slots = new Map(before.flatMap((c) => c.players.flatMap((p) => (p.drafted === undefined ? [] : [[p.id, p.drafted] as const]))));
   for (const r of retired) {
     delete dev[r.id]; delete shown[r.id]; delete base[r.id];
-    alumni[r.id] = { name: r.name, position: r.position, nhlId: nhl.get(r.id) ?? 0, club: r.club, last: st.season };
+    alumni[r.id] = { name: r.name, position: r.position, nhlId: nhl.get(r.id) ?? 0, club: r.club, last: st.season, ...(slots.has(r.id) ? { drafted: slots.get(r.id)! } : {}) };
   }
   st.dev = dev; st.shown = shown; st.careerBase = base; st.alumni = alumni;
   return { retired, holes };
@@ -363,8 +365,16 @@ export function startNextSeason(state: LeagueState): LeagueState {
   const schedule = generateSchedule(clubs, mix32(state.seed ^ year), 84, { start }).map((g) => ({ ...g, id: `${year}-${g.id}` }));
   const records: LeagueState['records'] = {};
   for (const c of clubs) records[c.id] = emptyRecord();
+  // Prospects: the class just drafted that nobody holds is dropped, the next class is made; ages follow from the birth dates.
+  let prospects = state.prospects;
+  if (prospects !== undefined) {
+    const kept = prospects.filter((p) => !(p.year === year && p.club === null));
+    const moved = refreshPlaces(kept, o.next, clubs);
+    prospects = [...moved, ...makeClass(state.seed, year + 1, undefined, takenNames({ clubs, alumni: state.alumni, prospects: moved }))];
+  }
   return {
     ...state,
+    ...(prospects !== undefined ? { prospects } : {}),
     season: o.next, start, day: 0, clubs, schedule, results: {}, playoffs: null, phase: 'regular',
     news: o.holes.map((text) => ({ day: 0, date: start, kind: 'lineup' as const, text, club: state.userClub })),
     records, stats: { regular: emptyBook(), playoffs: emptyBook() },

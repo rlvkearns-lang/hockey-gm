@@ -164,4 +164,49 @@ export const TUNING = {
     smythe: { goals: 0.25, wins: 0.5, goalie: 1.5, champion: 1.3 },
     defD: { blocks: 1, hits: 0.4, takeaways: 1, killMinutes: 0.3, pm: 0.5, minGames: 60 },
   },
+  /**
+   * Prospects (prospects.ts). `classSize`: a draft class. `ceilAt`: the ceiling (shown overall) by true rank in the class,
+   * straight lines between the points, plus a draw of `ceilSd`; a real prospect's rank is his overall pick. `stale`: points
+   * a real prospect's ceiling is pulled down for each year since his draft. `gap`: ceiling minus level at 18 (mean, sd,
+   * least); `close`: the share of that gap closed a year (a prospect's own speed times it, 0.7 to 1.3). `estimate`: the error
+   * (one standard deviation, overall points) is `max(floor, errAt18 - perYear * (age - 18))` times `seen` for his league's
+   * grade, times `publicError` for the 'public' viewer (the consensus of many services reads tighter than one team's staff); `sure` is 5 at an error up to the first mark, then 4, 3, 2, and 1 above the last. `roles`: the lowest estimated ceiling
+   * for each role, by group (best first). (a league's grade lives in places.ts) `pool.perTeam`: a generated pool's size for a save with no file. `line`: a
+   * season's games by grade, points a game at level 60 by grade, the growth of points a game per level point, the spread of a
+   * month's points, a defenceman's share of a forward's points, the share of points that are goals by position, a goalie's
+   * games as a share of a skater's, his save percentage (x 1000) at level 60 and its slope, and `monthShare`: the share of a
+   * season one monthly step plays. `build`: height (inches) and weight (pounds) mean and sd by position, and their correlation.
+   * `shootsLeft`: the share of each position who shoot left. `fallbackShares`: the real shares, used when no file is given.
+   */
+  prospects: {
+    classSize: 300,
+    ceilAt: [[1, 90], [5, 85], [15, 81], [32, 78], [64, 75], [100, 72.5], [160, 70], [224, 68], [300, 66]],
+    ceilSd: 2.5,
+    stale: 0.5,
+    gap: { mean: 17, sd: 3, min: 8 },
+    close: 0.2,
+    estimate: { publicError: 0.5, errAt18: 6, perYear: 1.2, floor: 1.5, seen: { A: 0.75, B: 0.9, C: 1.05, D: 1.2 }, sure: [2, 3.2, 4.4, 5.6] },
+    roles: {
+      franchise: 88,
+      F: [[82, 'Top-line forward'], [78, 'Top-six forward'], [74, 'Middle-six forward'], [70, 'Depth forward']],
+      D: [[83, 'Top-pair defenceman'], [77, 'Top-four defenceman'], [71, 'Depth defenceman']],
+      G: [[80, 'Starting goalie'], [72, 'Backup goalie']],
+    },
+    pool: { perTeam: 18 },
+    line: {
+      games: { A: 55, B: 62, C: 46, D: 30 }, ppg: { A: 0.45, B: 1.0, C: 0.85, D: 1.2 }, slope: 0.045, sd: 0.3, defence: 0.5,
+      goals: { C: 0.38, LW: 0.45, RW: 0.45, LD: 0.18, RD: 0.18 }, goalieGames: 0.55, sv: { at60: 890, slope: 1.1, A: -6, B: 0, C: 0, D: 4, sd: 9, min: 840, max: 940 },
+      monthShare: 1 / 6,
+    },
+    build: { C: [72.9, 2.25, 185, 14.2], LW: [72.9, 2.2, 185.4, 15.8], RW: [72.8, 2.1, 186.2, 15.5], LD: [74.3, 2.2, 191.5, 16.7], RD: [74, 2.2, 193.3, 14.9], G: [75.1, 1.8, 186.4, 15.6], r: 0.65 },
+    shootsLeft: { C: 0.7, LW: 0.91, RW: 0.21, LD: 1, RD: 0, G: 0.93 },
+    fallbackShares: {
+      leagues: [['OHL', 0.1543], ['WHL', 0.1427], ['USHL', 0.107], ['SWEDEN-JR.', 0.0955], ['QMJHL', 0.0794], ['RUSSIA-JR.', 0.0767], ['FINLAND-JR.', 0.0428], ['NTDP', 0.0366], ['NTDP - USHL', 0.0232], ['FINLAND', 0.0223], ['HIGH-MN', 0.0223], ['SWEDEN', 0.0187], ['RUSSIA', 0.0169], ['BCHL', 0.0152], ['BIG10', 0.0125], ['Other', 0.1338]],
+      countries: [['CAN', 0.3836], ['USA', 0.2123], ['SWE', 0.1097], ['RUS', 0.1079], ['FIN', 0.0616], ['CZE', 0.0393], ['SVK', 0.0152], ['BLR', 0.0134], ['DEU', 0.0134], ['CHE', 0.0116], ['Other', 0.0321]],
+      positions: [['C', 0.2721], ['LD', 0.1989], ['RW', 0.1552], ['LW', 0.1409], ['RD', 0.1302], ['G', 0.1026]],
+      ages: [[18, 0.818], [19, 0.1106], [20, 0.0642], [21, 0.0071]],
+    },
+  },
+  /** The draft (Task 3 reads the rest): `goalieEase` points a goalie's public ranking score is eased down by, as real rankings do. */
+  draft: { goalieEase: 3 },
 } as const;

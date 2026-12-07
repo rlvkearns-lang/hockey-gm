@@ -14,7 +14,7 @@ export type RealLine = { gp: number; goals: number; assists: number; shots: numb
 /** One real season's line: the season ("2025-26"); the season in progress when the data was taken also says the date it runs to. */
 export type RealSeason = RealLine & { season: string; through?: string };
 /** The league file's player: the engine's PlayerDef plus nhlId, age, overall and his real stats line (or null). */
-export type LeaguePlayer = PlayerDef & { nhlId: number; age: number; overall: number; real: RealLine | null; realSeasons?: RealSeason[]; contract: Contract | null };
+export type LeaguePlayer = PlayerDef & { nhlId: number; age: number; overall: number; real: RealLine | null; realSeasons?: RealSeason[]; contract: Contract | null; /** Where he was drafted ([year, round, pick (overall), team id]); set from the prospects file only. */ drafted?: [year: number, round: number, pick: number, club: string] };
 export type ClubFile = { id: string; name: string; conference: string; division: string; colour: string; players: LeaguePlayer[]; cap: ClubCap };
 export type LeagueFile = { season: string; snapshot: string; clubs: ClubFile[]; schedule: { id: string; date: string; home: string; away: string }[] | null; capLimits: { upper: number; lower: number } };
 
@@ -223,7 +223,7 @@ export type OffseasonPlayer = {
   career?: { gp: number; g: number; a: number; p: number; w?: number };
 };
 /** A man who retired in this save, kept for good. `last`: the last season he played ("2031-32"). */
-export type Alumnus = { name: string; position: string; nhlId: number; club: string; last: string };
+export type Alumnus = { name: string; position: string; nhlId: number; club: string; last: string; drafted?: [year: number, round: number, pick: number, club: string] };
 export type Mover = { id: string; name: string; from: number; to: number };
 /** What the summer did, kept from `closeSeason` until `startNextSeason`. Clubs are ids. */
 export type OffseasonSummary = {
@@ -309,4 +309,25 @@ export type LeagueState = {
   careerBase?: Record<string, number[]>;
   /** One entry for each finished season of this save, oldest first. Absent reads as empty. */
   awards?: AwardYear[];
+  /** Every prospect (real and generated; the next draft's class too). Absent in a save from before the draft; `withProspects` fills it on load. */
+  prospects?: Prospect[];
+  /** Prospect ids the user has starred. */
+  starred?: string[];
 };
+
+/** [first year of the season, league, games, goals, assists]; a goalie: [year, league, games, save percentage × 1000, 0]. */
+export type ProspectLine = [number, string, number, number, number];
+export type Prospect = {
+  id: string;                 // String(nhlId) for a real one; `p${year}-${n}` for a generated one
+  name: string; position: string; shoots: 'L' | 'R';
+  born: string; country: string; birthplace: string; height: number; weight: number;   // born 'YYYY-MM-DD'; inches and pounds
+  team: string; league: string;                       // where he plays now (as a person reads it)
+  club: string | null;        // who holds his rights; null: in the class, not picked
+  year: number;               // his draft class
+  picked: [round: number, overall: number] | null;
+  level: number; ceil: number;                        // hidden: read only inside packages/league (one decimal)
+  lines: ProspectLine[];      // seasons played inside the save, oldest first
+};
+/** What the page may read of a prospect: everything but the hidden `level` and `ceil`. */
+export type ProspectFacts = Omit<Prospect, 'level' | 'ceil'>;
+export type Estimate = { stars: number; range: [number, number]; sure: 1 | 2 | 3 | 4 | 5; role: string };

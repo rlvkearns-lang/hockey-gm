@@ -3,10 +3,12 @@ import { habitLineOf, makeDev, ownHabits } from './growth';
 import { initialGames, shownFor } from './potential';
 import { SKATER_ATTRS } from '@hockey/engine';
 import { withCareers } from './careers';
-import type { CareersFile, Dev, LeagueFile, LeaguePlayer, LeagueState } from './types';
+import { prospectRows, prospectsFromSaved, withProspects } from './prospects';
+import type { CareersFile, Dev, LeagueFile, LeaguePlayer, LeagueState, ProspectsFile } from './types';
 
+/** The save's text: prospects are written as rows (one list of keys, then one array of values a prospect). */
 export function saveToJson(state: LeagueState): string {
-  return JSON.stringify(state);
+  return JSON.stringify(state.prospects === undefined ? state : { ...state, prospects: prospectRows(state.prospects) });
 }
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
@@ -15,7 +17,7 @@ const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object
  * A state from a save. Throws "not a hockey-gm save" for text that is not JSON or not a saved league, and names the
  * field for a save that is damaged (checks the fields the season layer and the page rely on, not every game record).
  */
-export function loadFromJson(text: string, file?: LeagueFile, careers?: CareersFile): LeagueState {
+export function loadFromJson(text: string, file?: LeagueFile, careers?: CareersFile, prospects?: ProspectsFile): LeagueState {
   let s: unknown;
   try { s = JSON.parse(text); } catch { throw new Error('not a hockey-gm save: the file is not JSON'); }
   if (!isObj(s) || !('version' in s) || !('clubs' in s) || !('userClub' in s)) throw new Error('not a hockey-gm save');
@@ -49,12 +51,13 @@ export function loadFromJson(text: string, file?: LeagueFile, careers?: CareersF
   const st = s.stats;
   if (!isObj(st) || !isObj(st.regular) || !isObj(st.playoffs) || !isObj(st.regular.skaters) || !isObj(st.regular.goalies) || !isObj(st.playoffs.skaters) || !isObj(st.playoffs.goalies)) bad('stats', 'is missing its regular and playoff books');
   if (s.playoffs === undefined) bad('playoffs', 'is missing');
+  if (s.prospects !== undefined) s.prospects = prospectsFromSaved(s.prospects);
   if (s.version === 3) {
     if (typeof s.growth !== 'boolean') bad('growth', 'is not true or false');
     if (!isObj(s.dev)) bad('dev', 'is missing');
     if (s.trend !== null && !(isObj(s.trend) && typeof s.trend.day === 'number' && isObj(s.trend.overall))) bad('trend', 'is not null or a day with overalls');
   }
-  return withCareers(withContracts(toVersion3(withDeking(s as unknown as LeagueState)), file), careers);
+  return withProspects(withCareers(withContracts(toVersion3(withDeking(s as unknown as LeagueState)), file), careers), prospects);
 }
 
 /**

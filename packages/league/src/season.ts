@@ -23,14 +23,16 @@ import { careerBaseFrom, marksPassed, ordinal } from './careers';
 import { initialGames, shownFor } from './potential';
 import { addGame, emptyBook } from './stats';
 import { TUNING } from './tuning';
-import type { CareersFile, ClubState, GameRecord, GameSlot, LeagueFile, LeagueState, NewsItem, StatBook } from './types';
+import { makeClass, prospectMonth, seedProspects, takenNames, withDraftSlots } from './prospects';
+import type { CareersFile, ClubState, GameRecord, GameSlot, LeagueFile, LeagueState, NewsItem, ProspectsFile, StatBook } from './types';
 import { addDays, dateOf, dayNumber, gameSeed } from './util';
 
-export function newLeague(file: LeagueFile, userClub: string, seed: number, opts?: { growth?: boolean; careers?: CareersFile }): LeagueState {
-  const clubs: ClubState[] = file.clubs.map((c) => ({
+export function newLeague(file: LeagueFile, userClub: string, seed: number, opts?: { growth?: boolean; careers?: CareersFile; prospects?: ProspectsFile }): LeagueState {
+  let clubs: ClubState[] = file.clubs.map((c) => ({
     id: c.id, name: c.name, conference: c.conference, division: c.division, colour: c.colour,
     players: c.players, cap: c.cap, lines: null, units: null, tactics: null, goalie: null, scratches: [],
   }));
+  if (opts?.prospects !== undefined) clubs = withDraftSlots(clubs, opts.prospects);
   if (!clubs.some((c) => c.id === userClub)) throw new Error(`no team ${userClub} in the league file`);
   const ids = new Set(clubs.map((c) => c.id));
   let start: string;
@@ -53,12 +55,22 @@ export function newLeague(file: LeagueFile, userClub: string, seed: number, opts
   const stats = { regular: emptyBook(), playoffs: emptyBook() };
   const gamesBefore = growth ? initialGames(clubs) : {};
   const shown = growth ? shownFor({ clubs, dev, stats, seed, season: file.season, gamesBefore }) : {};
+  // The draft's pools and the first class (the real picks when a file is given, else generated pools); only with growth on.
+  const prospects = growth ? firstProspects(clubs, seed, file.season, opts?.prospects) : undefined;
   return {
     version: 3, season: file.season, seed, userClub, day: 0, start, clubs, capLimits: file.capLimits, schedule, results: {},
     playoffs: null, phase: 'regular', news: [], records, stats,
     growth, dev, trend: null, shown, gamesBefore, offseason: null, history: [],
     ...(growth ? { habitLine: habitLineOf(clubs.flatMap((c) => c.players)), careerBase: careerBaseFrom(clubs, opts?.careers, undefined) } : {}),
+    ...(prospects !== undefined ? { prospects } : {}),
   };
+}
+
+/** A new league's prospects: the real pools (or generated ones) and the class of the draft that ends the season. */
+function firstProspects(clubs: ClubState[], seed: number, season: string, file: ProspectsFile | undefined) {
+  const year = firstYear(season) + 1;
+  const real = seedProspects(file, clubs, seed, year);
+  return [...real, ...makeClass(seed, year, file?.shares, takenNames({ clubs, prospects: real }))];
 }
 
 /** Playoff game ids of a later season start with its first year (the regular season's ids do too), so no game id or seed repeats across seasons. */
@@ -118,6 +130,7 @@ function growStep(st: LeagueState, fromDay: number, toDay: number): void {
       };
     });
     st.trend = { day, overall: before, attrs };
+    if (st.prospects !== undefined) st.prospects = prospectMonth(st, TUNING.prospects.line.monthShare);
   }
 }
 

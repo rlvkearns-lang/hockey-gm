@@ -83,3 +83,39 @@ export function drawName(rnd: () => number, shares: readonly number[], taken?: R
   // Every combination of every country taken: number the last draw.
   for (let k = 2; ; k++) if (!taken!.has(`${name} ${k}`)) return `${name} ${k}`;
 }
+
+/** The pools of the countries under the "Other" share (a dozen names each), by country code. */
+export const OTHER_POOLS: Record<string, Country> = {
+  LVA: { name: 'Latvia', first: words(`Arturs Davis Edgars Janis Kristaps Martins Niks Rihards Roberts Sandis Toms Valters`), last: words(`Balodis Berzins Bumbulis Dzintars Kalnins Kruze Liepins Ozolins Petersons Sprogis Vitols Zarins`) },
+  DNK: { name: 'Denmark', first: words(`Anders Christian Frederik Jesper Kasper Lasse Mads Mikkel Morten Nikolaj Rasmus Simon`), last: words(`Andersen Christensen Hansen Jensen Jorgensen Kristensen Larsen Madsen Moller Nielsen Pedersen Rasmussen`) },
+  NOR: { name: 'Norway', first: words(`Andreas Eirik Henrik Jonas Kristian Magnus Mats Ole Sander Sebastian Thomas Trond`), last: words(`Berg Bakke Dahl Eriksen Haugen Hansen Johansen Kristiansen Larsen Nilsen Olsen Solberg`) },
+  AUT: { name: 'Austria', first: words(`Alexander Dominik Florian Lukas Manuel Marco Mario Matthias Paul Patrick Stefan Thomas`), last: words(`Bauer Gruber Hofer Huber Leitner Maier Moser Pichler Steiner Wagner Wimmer Winkler`) },
+};
+
+/** The name pool for a country code (BLR draws from Russia's pool; "Other" codes from OTHER_POOLS). */
+export function poolFor(code: string): Country {
+  const by = (n: string): Country => COUNTRIES.find((c) => c.name === n)!;
+  switch (code) {
+    case 'CAN': return by('Canada');
+    case 'USA': return by('USA');
+    case 'SWE': return by('Sweden');
+    case 'FIN': return by('Finland');
+    case 'CZE': return by('Czechia');
+    case 'RUS': case 'BLR': return by('Russia');
+    case 'SVK': return by('Slovakia');
+    case 'DEU': return by('Germany');
+    case 'CHE': return by('Switzerland');
+    default: return OTHER_POOLS[code] ?? by('Canada');
+  }
+}
+
+/** A full name from one country's pool, not in `taken` (the same stream gives the same name; a taken name is redrawn, then the pool is walked, then numbered). */
+export function drawNameFrom(rnd: () => number, country: Country, taken: ReadonlySet<string>): string {
+  let name = '';
+  for (let tries = 0; tries < 100; tries++) {
+    name = `${country.first[Math.floor(rnd() * country.first.length)]!} ${country.last[Math.floor(rnd() * country.last.length)]!}`;
+    if (!taken.has(name)) return name;
+  }
+  for (const f of country.first) for (const l of country.last) if (!taken.has(`${f} ${l}`)) return `${f} ${l}`;
+  for (let k = 2; ; k++) if (!taken.has(`${name} ${k}`)) return `${name} ${k}`;
+}

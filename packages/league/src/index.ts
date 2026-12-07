@@ -15,3 +15,5 @@ export { makeRookie } from './rookies';
 export { TUNING } from './tuning';
 export { seasonLines, careerBaseFrom, withCareers, ordinal } from './careers';
 export { seasonAwards, isRookie } from './awards';
+export { prospectAge, isRealProspect, seedProspects, makeClass, prospectMonth, estimate, publicRank, leagueGrade, withProspects, prospectFacts } from './prospects';
+export { displayLeague, displayTeam } from './places';

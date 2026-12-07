@@ -45,22 +45,27 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { PENALTY_FACTS, simulateQuick, type SimResult, type SimSetup } from '@hockey/sim';
-import { closeSeason, goalieTotals, lockAge, newLeague, potentialOverall, saveToJson, simUntil, skaterTotals, startNextSeason, TUNING, type AwardPick, type CareersFile, type LeagueFile, type LeagueState, type Tier } from '../src/index';
+import { closeSeason, goalieTotals, lockAge, newLeague, potentialOverall, saveToJson, simUntil, skaterTotals, startNextSeason, TUNING, type AwardPick, type CareersFile, type LeagueFile, type LeagueState, type ProspectsFile, type Tier } from '../src/index';
 import { gauss, streamOf } from '../src/growth';
 import { SEASON_ROWS } from '@hockey/sim/scripts/penalty-scorecard';
 
 const ROOT = resolve(import.meta.dirname, '../../..');
 const LEAGUE_PATH = process.env.LEAGUE ?? resolve(ROOT, 'packages/data/league.json');
 const CAREERS_PATH = resolve(ROOT, 'packages/data/careers.json');
-/** The fields the careers and awards plans add to the save: the size rows read the closed-season save without them, and one row measures them. */
+const PROSPECTS_PATH = resolve(ROOT, 'packages/data/prospects.json');
+/** The fields the careers and awards plans add to the save: the size rows read the closed-season save without them, and one row measures them (the prospects, which have their own row, are left out the same way). */
 const CAREER_FIELDS = ['careers', 'alumni', 'careerBase', 'awards'] as const;
 /** The closed state's save size in bytes: whole, without the career fields, and the career fields alone. */
-function saveSizes(st: LeagueState): { whole: number; plain: number; career: number } {
+function saveSizes(st: LeagueState): { whole: number; plain: number; career: number; prospects: number } {
   const whole = saveToJson(st).length;
+  // The prospects as the save writes them (rows), key and all.
+  const prospects = whole - saveToJson({ ...st, prospects: undefined }).length;
   const rest: Record<string, unknown> = { ...st };
   const career: Record<string, unknown> = {};
   for (const k of CAREER_FIELDS) { if (k in rest) career[k] = rest[k]; delete rest[k]; }
-  return { whole, plain: JSON.stringify(rest).length, career: JSON.stringify(career).length };
+  // Prospects have a row of their own too (their season lines only ever grow while nobody leaves the pool): not in the plain save.
+  delete rest.prospects; delete rest.starred;
+  return { whole, plain: JSON.stringify(rest).length, career: JSON.stringify(career).length, prospects };
 }
 const PACE = 82 / 84;
 /** The NHL's fights a game (0.233, the data file's; penalty-leaders.ts prints the same figure). */
@@ -80,6 +85,8 @@ export type SeasonRec = {
   maxPoints: number; maxGoals: number; saveClosed: number;
   /** The closed-season save without careers, alumni, careerBase and awards; those four fields alone (bytes). */
   savePlain: number; careerBytes: number;
+  /** The prospects in the closed-season save, written as rows (bytes). */
+  prospectBytes: number;
   /** Over the men at this season's start and the next: the largest gain, and the change by age band [sum, men]. */
   maxGain: number; change: Record<BandKey, [number, number]>;
   /** The season's award winners against the bars (true = the winner passes), and the winners' lines for reading. */
@@ -145,7 +152,7 @@ function readAwards(st: LeagueState, closed: LeagueState, start: Map<string, { a
 }
 
 /** Plays `seasons` seasons of `file` on league seed `seed`. `onDayZero` sees the state at the start of every season (the first, and each after `startNextSeason`, the last included). */
-export function playSeed(file: LeagueFile, seed: number, seasons: number, onDayZero?: (st: LeagueState) => void, careers?: CareersFile): SeedRec {
+export function playSeed(file: LeagueFile, seed: number, seasons: number, onDayZero?: (st: LeagueState) => void, careers?: CareersFile, prospects?: ProspectsFile): SeedRec {
   const t0 = performance.now();
   let goals = 0, teamGames = 0;
   const sim = (setup: SimSetup): SimResult => {
@@ -153,7 +160,7 @@ export function playSeed(file: LeagueFile, seed: number, seasons: number, onDayZ
     if (setup.kind === 'regular') { goals += r.score.home + r.score.away; teamGames += 2; }
     return r;
   };
-  let st = newLeague(file, file.clubs[0]!.id, seed, { growth: true, careers });
+  let st = newLeague(file, file.clubs[0]!.id, seed, { growth: true, careers, prospects });
   const tiers = newTiers(st);
   const change = Object.fromEntries(BANDS.map(([k]) => [k, { all: [0, 0], skaters: [0, 0], goalies: [0, 0] }])) as SeedRec['change'];
   const recs: SeasonRec[] = [];
@@ -202,7 +209,7 @@ export function playSeed(file: LeagueFile, seed: number, seasons: number, onDayZ
       top50age: mean(top50.map((t) => start.get(t.id)?.age ?? NaN)), retired: o.retired.length, rookies: o.rookies.length,
       withFight: totals.filter((t) => t.fights >= 1).length, withFive: totals.filter((t) => t.fights >= 5).length,
       fightsAGame: totals.reduce((a, t) => a + t.fights, 0) / teamGames,
-      maxPoints: Math.max(...totals.map((t) => t.p)), maxGoals: Math.max(...totals.map((t) => t.g)), saveClosed, savePlain: sizes.plain, careerBytes: sizes.career,
+      maxPoints: Math.max(...totals.map((t) => t.p)), maxGoals: Math.max(...totals.map((t) => t.g)), saveClosed, savePlain: sizes.plain, careerBytes: sizes.career, prospectBytes: sizes.prospects,
       maxGain: -Infinity, change: Object.fromEntries(BANDS.map(([k]) => [k, [0, 0]])) as SeasonRec['change'], awardRead, winners,
     };
     recs.push(rec);
@@ -283,6 +290,7 @@ export function rows(recs: SeedRec[]): Row[] {
   per('Closed-season save, largest of every season (MB)', 'under 6', 0, 6, (r) => Math.max(...r.seasons.map((s) => s.saveClosed)) / 1e6);
   if (recs.every((r) => r.seasons.length >= TEN)) {
     per('Closed-season save after season 10 against season 1 (%)', 'at most +3', -Infinity, 3, (r) => 100 * (r.seasons[TEN - 1]!.savePlain / r.seasons[0]!.savePlain - 1), (x) => sg(x, 1));
+    per('Prospects in the save (KB)', 'at most 300', -Infinity, 300, (r) => r.seasons[TEN - 1]!.prospectBytes / 1000, (x) => f(x, 1));
     per('Careers and awards a season (KB)', 'at most 90', -Infinity, 90, (r) => (r.seasons[TEN - 1]!.careerBytes - r.seasons[0]!.careerBytes) / (TEN - 1) / 1000, (x) => f(x, 1));
   }
   // Awards: every season of every seed pooled.
@@ -386,7 +394,8 @@ if (!isMainThread && workerData?.seasonsScorecard === true) {
   applyTune();
   const file = JSON.parse(readFileSync(workerData.leaguePath, 'utf8')) as LeagueFile;
   const careers = JSON.parse(readFileSync(CAREERS_PATH, 'utf8')) as CareersFile;
-  parentPort!.postMessage((workerData.seeds as number[]).map((s) => playSeed(file, s, workerData.seasons as number, undefined, careers)));
+  const prospects = JSON.parse(readFileSync(PROSPECTS_PATH, 'utf8')) as ProspectsFile;
+  parentPort!.postMessage((workerData.seeds as number[]).map((s) => playSeed(file, s, workerData.seasons as number, undefined, careers, prospects)));
 } else if (isMainThread && import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const n = Number(process.argv[2] ?? 3), seasons = Number(process.argv[3] ?? 10), workers = Number(process.argv[4] ?? 4), first = Number(process.argv[5] ?? 1);
   applyTune();
