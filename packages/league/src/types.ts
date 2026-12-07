@@ -337,6 +337,8 @@ export type DraftState = {
   auto: boolean;
   /** The summer after the draft has been run. */
   done: boolean;
+  /** How many places of the lottery the user has turned over, from the 16th up (absent: none). */
+  shown?: number;
 };
 
 /** [first year of the season, league, games, goals, assists]; a goalie: [year, league, games, save percentage × 1000, 0]. */

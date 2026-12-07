@@ -220,19 +220,34 @@ export function draftPick(st: LeagueState, prospectId: string): LeagueState {
 }
 
 /**
- * Rivals pick until the user's team is on the clock ('mine': it stops there, unless the staff are making his picks) or until the last pick ('end': the
- * staff make his picks too). The summer's rest runs when the last pick is made. A draft that is over (or none) is returned as it is.
+ * Rivals pick until the user's team is on the clock ('mine': it stops there, unless the staff are making his picks), until the last pick ('end': the
+ * staff make his picks too) or one pick ('next': the staff of the team on the clock make exactly one; with the user on the clock and auto off it does
+ * nothing). The summer's rest runs when the last pick is made. A draft that is over (or none) is returned as it is.
  */
-export function draftSim(st: LeagueState, until: 'mine' | 'end'): LeagueState {
+export function draftSim(st: LeagueState, until: 'mine' | 'end' | 'next'): LeagueState {
   const d = st.draft;
   if (d === undefined || d === null || d.done || d.at >= d.picks.length) return st;
   const { run } = open(st);
   while (!run.over) {
     const pk = run.picks[run.at]!;
-    if (until === 'mine' && pk.club === st.userClub && !run.d.auto) break;
+    if (until !== 'end' && pk.club === st.userClub && !run.d.auto) break;
     run.take(run.choose(pk.club, pk.round));
+    if (until === 'next') break;
   }
   return run.at === d.at ? st : run.result();
+}
+
+/** How many places of the lottery show (from the 16th up): all once the draft has begun or is done, else the count the user has turned over (none in a save that has no count). */
+export function lotteryShown(d: DraftState): number {
+  return d.done || d.at > 0 ? d.lottery.length : Math.min(d.shown ?? 0, d.lottery.length);
+}
+
+/** The lottery shown up to `count` places (never fewer than before; more than there are shows all). A new state; the same one when nothing changes or there is no draft. */
+export function revealLottery(st: LeagueState, count: number): LeagueState {
+  const d = st.draft;
+  if (d === undefined || d === null) return st;
+  const next = Math.min(Math.max(Math.floor(count), d.shown ?? 0), d.lottery.length);
+  return next === (d.shown ?? 0) ? st : { ...st, draft: { ...d, shown: next } };
 }
 
 /** The staff make the user's picks (on) or he does (off). */

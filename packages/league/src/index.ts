@@ -10,7 +10,7 @@ export { setClub, type ClubPatch } from './club';
 export { seedPlayoffs } from './playoffs';
 export { lockAge, potentialOverall, tierOf, starsOf, showPotential } from './potential';
 export { closeSeason, openSummer, finishSummer, startNextSeason, retireChance } from './offseason';
-export { lotteryOrder, draftOrder, onClock, draftPick, draftSim, setDraftAuto, draftYear } from './draft';
+export { lotteryOrder, draftOrder, onClock, draftPick, draftSim, setDraftAuto, draftYear, lotteryShown, revealLottery } from './draft';
 export { nextSeasonLabel } from './labels';
 export { makeRookie } from './rookies';
 export { TUNING } from './tuning';

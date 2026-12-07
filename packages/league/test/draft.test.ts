@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
 import prospectsJson from '@hockey/data/prospects.json';
-import { closeSeason, draftOrder, draftPick, draftSim, finishSummer, loadFromJson, lotteryOrder, newLeague, onClock, openSummer, saveToJson, setDraftAuto, simUntil, startNextSeason, TUNING, type LeagueState, type ProspectsFile } from '../src/index';
+import { closeSeason, draftOrder, draftPick, draftSim, finishSummer, loadFromJson, lotteryOrder, lotteryShown, newLeague, onClock, openSummer, revealLottery, saveToJson, setDraftAuto, simUntil, startNextSeason, TUNING, type LeagueState, type ProspectsFile } from '../src/index';
 import { drawLottery, draftYear } from '../src/draft';
 import { estimatedCeil, growProspects, makeClass, prospectAge, publicRank, takenNames } from '../src/prospects';
 import { fakeSim, leagueFile } from './helpers';
@@ -471,4 +471,63 @@ describe('what the teams make of the class', () => {
     expect(reach / N).toBeGreaterThanOrEqual(4);
     expect(highShare).toBeLessThan(0.5);
   }, 300000);
+});
+
+describe('draft day: the reveal and one pick at a time', () => {
+  it('revealLottery shows places one at a time, returns a new state, never lowers the count, and an old save shows nothing', () => {
+    expect(lotteryShown(open.draft!)).toBe(0);
+    const a = revealLottery(open, 3);
+    expect(a).not.toBe(open);
+    expect(open.draft!.shown).toBeUndefined();
+    expect(lotteryShown(a.draft!)).toBe(3);
+    expect(lotteryShown(revealLottery(a, 1).draft!)).toBe(3);
+    expect(revealLottery(a, 1)).toBe(a);
+    expect(lotteryShown(revealLottery(a, 99).draft!)).toBe(16);
+    expect(lotteryShown(revealLottery(a, 4).draft!)).toBe(4);
+  });
+  it('shows all of it once the draft has begun or is done, whatever the count', () => {
+    const begun = draftSim(open, 'next');
+    expect(lotteryShown(begun.draft!)).toBe(16);
+    expect(lotteryShown(draftSim(setDraftAuto(open, true), 'end').draft!)).toBe(16);
+  });
+  it('a revealed count survives a save round trip', () => {
+    const a = revealLottery(open, 5);
+    const back = loadFromJson(saveToJson(a), leagueFile(), undefined, file);
+    expect(lotteryShown(back.draft!)).toBe(5);
+    expect(back.draft!.shown).toBe(5);
+  });
+  it('a state with no draft is returned as it is', () => {
+    const { draft: _d, ...rest } = open;
+    expect(revealLottery(rest as LeagueState, 4)).toBe(rest);
+  });
+  it('draftSim "next" makes exactly one pick, by the staff of the team on the clock', () => {
+    const a = draftSim(open, 'next');
+    expect(a.draft!.at).toBe(1);
+    expect(a.draft!.picks[0]!.prospect).not.toBeNull();
+    expect(a.draft!.picks[1]!.prospect).toBeNull();
+    const b = draftSim(a, 'next');
+    expect(b.draft!.at).toBe(2);
+    expect(open.draft!.at).toBe(0);
+  });
+  it('"next" stops at the user\'s pick and does nothing there with auto off; with auto on the staff pick for him', () => {
+    let s = draftSim(open, 'mine');
+    expect(clock(s).club).toBe(s.userClub);
+    expect(draftSim(s, 'next')).toBe(s);
+    const auto = draftSim(setDraftAuto(s, true), 'next');
+    expect(auto.draft!.at).toBe(s.draft!.at + 1);
+    expect(auto.draft!.picks[s.draft!.at]!.prospect).not.toBeNull();
+  });
+  it('one "next" at a time makes the same picks as "mine" would', () => {
+    const viaMine = draftSim(open, 'mine');
+    let s = open;
+    while (onClock(s) !== null && !(clock(s).club === s.userClub)) s = draftSim(s, 'next');
+    expect(s.draft!.at).toBe(viaMine.draft!.at);
+    expect(s.draft!.picks).toEqual(viaMine.draft!.picks);
+  });
+  it('"next" on the last pick finishes the summer', () => {
+    let s = setDraftAuto(open, true);
+    s = draftSim(s, 'end');
+    expect(s.draft!.done).toBe(true);
+    expect(draftSim(s, 'next')).toBe(s);
+  });
 });
