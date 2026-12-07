@@ -13,6 +13,8 @@ import { GOALIE_KIND, KIND_OF, gauss, makeDev, rerate, streamOf } from './growth
 import { potentialOverall } from './potential';
 import { prospectAge } from './prospects';
 import { drawName } from './names';
+import type { Makeup } from './makeup';
+import { makeupOf } from './makeup';
 import { TUNING } from './tuning';
 import type { ClubState, Dev, LeaguePlayer, Prospect } from './types';
 
@@ -35,15 +37,17 @@ const NO_DEV: Dev = { pot: [], timing: 0, fade: 1, drive: 1, offset: 0 };
 /**
  * A rookie of `position` whose overall is within 1 of `level` (clamped inside 40..99 attribute by attribute, so a level at
  * the edge may differ more). `taken`: full names already in the league (his is not one). The jersey number is a
- * placeholder (the caller gives him one free on his club).
+ * placeholder (the caller gives him one free on his club). `makeup` (a prospect's hidden style and attribute pattern): used in place of the style
+ * and attribute-noise draws, which are then not made from `rnd`.
  */
-export function makeRookie(rnd: () => number, club: string, position: Position, level: number, id: string, season: string, taken?: ReadonlySet<string>): LeaguePlayer {
+export function makeRookie(rnd: () => number, club: string, position: Position, level: number, id: string, season: string, taken?: ReadonlySet<string>, makeup?: Makeup): LeaguePlayer {
   void club;
   const isG = position === 'G';
   const age = R.age.min + Math.floor(rnd() * (R.age.max - R.age.min + 1));
   const name = drawName(rnd, R.countries, taken);
   let primary: Style | null = null, secondary: Style | null = null;
-  if (!isG) {
+  if (makeup !== undefined) { primary = makeup.primary; secondary = makeup.secondary; }
+  else if (!isG) {
     const styles = stylesFor(position);
     primary = styles[Math.floor(rnd() * styles.length)]!;
     const others = stylesOf(groupOf(position)!).filter((k) => k !== primary);
@@ -57,8 +61,8 @@ export function makeRookie(rnd: () => number, club: string, position: Position, 
     if (secondary !== null) for (const [k, v] of Object.entries(STYLES[secondary].attrBias)) bias[k] = (bias[k] ?? 0) + ENGINE.styles.secondaryBias * (v as number);
   }
   const dekingBias = isG ? 0 : R.dekingBias[groupOf(position) === 'D' ? 'D' : 'F'];
-  const noise = SKATER_ATTRS.map(() => 7 * gauss(rnd));
-  const gNoise = GOALIE_ATTRS.map(() => 6 * gauss(rnd));
+  const noise = makeup?.noise ?? SKATER_ATTRS.map(() => 7 * gauss(rnd));
+  const gNoise = makeup?.gNoise ?? GOALIE_ATTRS.map(() => 6 * gauss(rnd));
   const lowNoise = SKATER_ATTRS.map(() => 3 * gauss(rnd));
   const [h0, h1] = def.build.heightCm, [w0, w1] = def.build.weightKg;
   const shoots: 'L' | 'R' = position === 'LW' || position === 'LD' ? (rnd() < 0.8 ? 'L' : 'R') : position === 'G' ? 'L' : rnd() < 0.8 ? 'R' : 'L';
@@ -161,7 +165,7 @@ export function takeFighting(p: LeaguePlayer, rnd: () => number, shares: { F: nu
 export function arrive(p: Prospect, club: ClubState, season: string, seed: number): LeaguePlayer {
   const A = TUNING.prospects.arrive;
   const rnd = streamOf(seed, p.id, `arrive:${season}`);
-  let q = makeRookie(rnd, club.id, p.position as Position, p.level, p.id, season);
+  let q = makeRookie(rnd, club.id, p.position as Position, p.level, p.id, season, undefined, makeupOf(p, seed));
   const isG = p.position === 'G';
   q = {
     ...q, name: p.name, age: Math.max(A.minAge, prospectAge(p, season)), shoots: p.shoots,
@@ -170,7 +174,7 @@ export function arrive(p: Prospect, club: ClubState, season: string, seed: numbe
     nhlId: /^\d+$/.test(p.id) ? Number(p.id) : 0,
     ...(p.picked === null ? {} : { drafted: [p.year, p.picked[0], p.picked[1], p.club ?? club.id] as [number, number, number, string] }),
   };
-  q = takeFighting(q, streamOf(seed, p.id, `rookie-fighting:${season}`), A.enforcerShare);
+  q = takeFighting(q, streamOf(seed, p.id, `rookie-fighting`), A.enforcerShare);
   const used = new Set(club.players.map((m) => m.number));
   return { ...q, number: drawNumber(streamOf(seed, p.id, `number:${season}`), p.position, used) };
 }

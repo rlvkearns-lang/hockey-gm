@@ -95,11 +95,11 @@ describe('the lottery', () => {
     let blockedWon = 0, fresh = 0, oneWin = 0, edgeBlocked = 0, edgeOut = 0;
     for (let i = 0; i < 1500; i++) {
       const seed = 5000 + i;
-      if (drawLottery(order, seed, year, { [worst]: [year - 1, year - 3] }).find((x) => x.club === worst)!.after < 5) blockedWon++;
-      if (drawLottery(order, seed, year, { [worst]: [year - 5, year - 6] }).find((x) => x.club === worst)!.after < 5) fresh++;
-      if (drawLottery(order, seed, year, { [worst]: [year - 4, year - 1] }).find((x) => x.club === worst)!.after < 5) edgeBlocked++;
-      if (drawLottery(order, seed, year, { [worst]: [year - 5, year - 1] }).find((x) => x.club === worst)!.after < 5) edgeOut++;
-      if (drawLottery(order, seed, year, { [worst]: [year - 2] }).find((x) => x.club === worst)!.after < 5) oneWin++;
+      if (drawLottery(order, seed, year, { [worst]: [year - 1, year - 3] }).order.find((x) => x.club === worst)!.after < 5) blockedWon++;
+      if (drawLottery(order, seed, year, { [worst]: [year - 5, year - 6] }).order.find((x) => x.club === worst)!.after < 5) fresh++;
+      if (drawLottery(order, seed, year, { [worst]: [year - 4, year - 1] }).order.find((x) => x.club === worst)!.after < 5) edgeBlocked++;
+      if (drawLottery(order, seed, year, { [worst]: [year - 5, year - 1] }).order.find((x) => x.club === worst)!.after < 5) edgeOut++;
+      if (drawLottery(order, seed, year, { [worst]: [year - 2] }).order.find((x) => x.club === worst)!.after < 5) oneWin++;
     }
     expect(blockedWon).toBe(0);
     expect(fresh).toBeGreaterThan(0);
@@ -108,9 +108,10 @@ describe('the lottery', () => {
     expect(edgeOut).toBeGreaterThan(0);
   });
 
-  it('records the draw wins of the summer: the teams that moved up', () => {
+  it('records the draw wins of the summer: every team that won a draw, moved up or not', () => {
     const l = open.draft!.lottery;
-    for (const x of l) expect(open.lotteryWins?.[x.club]?.includes(open.draft!.year) ?? false).toBe(x.after < x.before);
+    const { winners } = drawLottery(l.slice().sort((a, b) => a.before - b.before).map((x) => x.club), done.seed, open.draft!.year, {});
+    for (const x of l) expect(open.lotteryWins?.[x.club]?.includes(open.draft!.year) ?? false).toBe(winners.includes(x.club));
   });
 });
 
@@ -412,7 +413,7 @@ describe('the summer', () => {
     expect(out.map((x) => x.split(';').length)).toEqual([119, 39, 46, 49, 82, 44, 53, 54, 53, 45]);
   }, 300000);
 
-  it('makes these new players in ten seasons with the prospects (seed 31, arrivals and free agents; regenerated when drafted players began to arrive and again in the fix round: per-group `over`, late bloom, the refit)', () => {
+  it('makes these new players in ten seasons with the prospects (seed 31, arrivals and free agents; regenerated when drafted players began to arrive and again in the fix round: per-group `over`, late bloom, the refit; and again for the make-up, class ceilings by rank, bloom 0.09, keep 66)', () => {
     let st = newLeague(leagueFile(), 'TOR', 31, { growth: true, prospects: file });
     const out: string[] = [];
     for (let s = 0; s < 10; s++) {
@@ -421,8 +422,8 @@ describe('the summer', () => {
       st = startNextSeason(st);
     }
     const hash = createHash('sha256').update(out.join('\n')).digest('hex');
-    expect(hash).toBe('849170d47c154460b464fb948c77bbd0ad671bba8a2644fd0674ed5ffdfcb750');
-    expect(out.map((x) => x.split(';').length)).toEqual([130, 76, 85, 81, 80, 71, 63, 73, 66, 53]);
+    expect(hash).toBe('b66cc14fa277fbfc16c3b2efb90e0eda9b3f3b59efdfd63e31be3ca22f522db0');
+    expect(out.map((x) => x.split(';').length)).toEqual([131, 79, 70, 75, 83, 67, 63, 65, 71, 70]);
   }, 300000);
 });
 

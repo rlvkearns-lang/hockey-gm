@@ -31,6 +31,7 @@
  * - the closed-season save (JSON right after `closeSeason`, the season's results still in it; the careers file is passed to `newLeague`, and the "after season 10 against season 1" row reads the save without `careers`, `alumni`, `careerBase` and `awards`, which have a row of their own, KB a season): every season under
  *   6 MB, and after season 10 no more than 3% larger than after season 1 (the prospects and the draft are in it);
  * - the draft lottery (every season of every seed pooled): the worst team picks first in 12 to 40% of the lotteries, nobody moves up more than ten places;
+ * - the first overall pick's league grade (the first ten drafts of a seed): A or B in at least 7 of 10, never D;
  * - fights (season 10, the mean over the seeds; the first season's are printed beside them in the details): players
  *   with a fight and with five or more against the ranges of the sim's SEASON_ROWS, fights a game within 15% of 0.233;
  * - runaway guards (every season): the largest one-year gain in overall, the most points and the most goals by one
@@ -48,6 +49,7 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 import { PENALTY_FACTS, simulateQuick, type SimResult, type SimSetup } from '@hockey/sim';
 import { closeSeason, goalieTotals, prospectAge, lockAge, newLeague, potentialOverall, saveToJson, simUntil, skaterTotals, startNextSeason, TUNING, type AwardPick, type CareersFile, type LeagueFile, type LeagueState, type Prospect, type ProspectsFile, type Tier } from '../src/index';
 import { gauss, streamOf } from '../src/growth';
+import { gradeOfLeague } from '../src/places';
 import { SEASON_ROWS } from '@hockey/sim/scripts/penalty-scorecard';
 
 const ROOT = resolve(import.meta.dirname, '../../..');
@@ -91,7 +93,7 @@ export type SeasonRec = {
   /** The prospects in the closed-season save, written as rows (bytes). */
   prospectBytes: number;
   /** The summer's draft lottery: the worst team got the first pick; the most places any team moved up. */
-  lottery?: { worstFirst: boolean; maxJump: number };
+  lottery?: { worstFirst: boolean; maxJump: number; firstGrade: string };
   /** Over the men at this season's start and the next: the largest gain, and the change by age band [sum, men]. */
   maxGain: number; change: Record<BandKey, [number, number]>;
   /** The season's award winners against the bars (true = the winner passes), and the winners' lines for reading. */
@@ -231,7 +233,7 @@ export function playSeed(file: LeagueFile, seed: number, seasons: number, onDayZ
       withFight: totals.filter((t) => t.fights >= 1).length, withFive: totals.filter((t) => t.fights >= 5).length,
       fightsAGame: totals.reduce((a, t) => a + t.fights, 0) / teamGames,
       maxPoints: Math.max(...totals.map((t) => t.p)), maxGoals: Math.max(...totals.map((t) => t.g)), saveClosed, savePlain: sizes.plain, careerBytes: sizes.career, prospectBytes: sizes.prospects,
-      lottery: { worstFirst: closed.draft!.lottery.find((l) => l.after === 1)!.before === 1, maxJump: Math.max(...closed.draft!.lottery.map((l) => l.before - l.after)) },
+      lottery: { firstGrade: gradeOfLeague(st.prospects?.find((q) => q.id === closed.draft!.picks[0]!.prospect)?.league ?? ''), worstFirst: closed.draft!.lottery.find((l) => l.after === 1)!.before === 1, maxJump: Math.max(...closed.draft!.lottery.map((l) => l.before - l.after)) },
       maxGain: -Infinity, change: Object.fromEntries(BANDS.map(([k]) => [k, [0, 0]])) as SeasonRec['change'], awardRead, winners,
     };
     recs.push(rec);
@@ -345,6 +347,10 @@ export function rows(recs: SeedRec[]): Row[] {
   out.push({ key: `The worst team picks first (${lotteries.length} lotteries, %)`, band: '12 to 40', readings: [f(worstShare, 1)], ok: lotteries.length > 0 && worstShare >= 12 && worstShare <= 40 });
   const jumps = lotteries.filter((x) => x.lottery!.maxJump > TUNING.draft.maxJump).length;
   out.push({ key: `A team moves up more than ten places (${lotteries.length} lotteries)`, band: '0', readings: [String(jumps)], ok: jumps === 0 });
+  {
+    const reads = recs.map((r) => { const g = ten(r).filter((x) => x.lottery !== undefined).map((x) => x.lottery!.firstGrade); return { n: g.length, ab: g.filter((x) => x === 'A' || x === 'B').length, d: g.filter((x) => x === 'D').length }; });
+    out.push({ key: "First overall pick's league grade (A or B, drafts of ten)", band: 'at least 7 of 10, never D', readings: reads.map((x) => `${x.ab}/${x.n}${x.d > 0 ? ` (${x.d} D)` : ''}`), ok: reads.every((x) => x.n > 0 && x.ab >= Math.ceil(0.7 * x.n) && x.d === 0) });
+  }
   const awardShare = (pick: (a: AwardRead) => boolean) => (100 * seasonsAll.filter((x) => pick(x.awardRead)).length) / seasonsAll.length;
   const awardRow = (key: string, band: string, pick: (a: AwardRead) => boolean, lo: number, hi: number) => {
     const v = awardShare(pick);

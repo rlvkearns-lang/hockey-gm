@@ -31,7 +31,7 @@ const groupOf = (position: string): 'F' | 'D' | 'G' => (position === 'G' ? 'G' :
  * Draw 1: the winner moves up to place max(1, place - `maxJump`). Draw 2: the winner moves up to max(2, place - `maxJump`), and below the first winner
  * (a draw never takes a pick the first winner holds, nor moves a team down). The others keep their order and slide down past the winners.
  */
-export function drawLottery(worstFirst: readonly string[], seed: number, year: number, wins: Record<string, number[]>): DraftState['lottery'] {
+export function drawLottery(worstFirst: readonly string[], seed: number, year: number, wins: Record<string, number[]>): { order: DraftState['lottery']; winners: string[] } {
   const r = streamOf(seed, 'draw', `lottery:${year}`);
   const blocked = (club: string): boolean => (wins[club] ?? []).filter((y) => y < year && y > year - D.winsIn.years).length >= D.winsIn.count;
   const weight = (i: number): number => D.odds[i] ?? D.odds[D.odds.length - 1]!;
@@ -53,7 +53,7 @@ export function drawLottery(worstFirst: readonly string[], seed: number, year: n
     order = order.filter((i) => i !== chosen);
     order.splice(spot - 1, 0, chosen);
   }
-  return order.map((i, k) => ({ club: worstFirst[i]!, before: i + 1, after: k + 1 }));
+  return { order: order.map((i, k) => ({ club: worstFirst[i]!, before: i + 1, after: k + 1 })), winners: winners.map((i) => worstFirst[i]!) };
 }
 
 /** The teams that missed the playoffs, worst first. */
@@ -64,7 +64,7 @@ function missed(st: LeagueState): string[] {
 
 /** The 16 teams that missed the playoffs by pick after the draws (the two draws read this save's earlier lottery wins). */
 export function lotteryOrder(st: LeagueState): DraftState['lottery'] {
-  return drawLottery(missed(st), st.seed, draftYear(st), st.lotteryWins ?? {});
+  return drawLottery(missed(st), st.seed, draftYear(st), st.lotteryWins ?? {}).order;
 }
 
 /** The playoff teams in draft order: out in the first round first, the champion last; within a round, the fewer points first. */
@@ -96,9 +96,9 @@ const nameOf = (st: LeagueState, id: string): string => st.clubs.find((c) => c.i
 export function openDraft(state: LeagueState): LeagueState {
   const st: LeagueState = { ...state, news: state.news.slice() };
   const year = draftYear(st);
-  const lottery = lotteryOrder(st);
+  const { order: lottery, winners } = drawLottery(missed(st), st.seed, year, st.lotteryWins ?? {});
   const wins = { ...st.lotteryWins };
-  for (const l of lottery) if (l.after < l.before) wins[l.club] = [...(wins[l.club] ?? []), year];
+  for (const club of winners) wins[club] = [...(wins[club] ?? []), year];
   st.lotteryWins = wins;
   st.draft = { year, lottery, picks: draftOrder(st, lottery), at: 0, auto: false, done: false };
   const top = lottery.find((l) => l.after === 1);

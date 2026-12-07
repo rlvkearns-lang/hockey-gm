@@ -182,6 +182,8 @@ export const TUNING = {
     classSize: 300,
     ceilAt: [[1, 90], [5, 85], [15, 81.5], [32, 79], [64, 74], [100, 73.5], [160, 73], [224, 72.5], [300, 69.5]],
     ceilSd: 3,
+    /** The class's ceilings are handed out best first by a weighted draw among the members left (prospects.ts `makeClass`): the weight of a league grade by rank band (`to`: the last rank of the band; the last band has none). */
+    rankByGrade: [{ to: 32, A: 1, B: 1, C: 0.15, D: 0 }, { to: 100, A: 1, B: 1, C: 0.8, D: 0.3 }, { to: 300, A: 1, B: 1, C: 1, D: 1 }],
     stale: 0.5,
     gap: { mean: 17, sd: 3, min: 8 },
     close: 0.2,
@@ -200,9 +202,9 @@ export const TUNING = {
      * `release`: the age (next season) at which a skater or a goalie leaves; `keep`: from `age` next season, he leaves when his own team's
      * estimate of his ceiling is under `below`.
      */
-    grow: { at18: 0.3, fall: 0.04, min: 0.08, luckSd: 0.35, slip: { per: 0.6, most: 2 }, bloom: { chance: 0.1, min: 4.5, max: 8, top: 87 } },
+    grow: { at18: 0.3, fall: 0.04, min: 0.08, luckSd: 0.35, slip: { per: 0.6, most: 2 }, bloom: { chance: 0.09, min: 4.5, max: 8, top: 87 } },
     release: { skater: 23, goalie: 24 },
-    keep: { age: 20, below: 64 },
+    keep: { age: 20, below: 66 },
     /**
      * Arrivals (rookies.ts `arrive`, offseason.ts): a team short of its `rookies.minimum` in a group takes its best prospect of the group of at least `floor`
      * (else a free agent is made); then a prospect whose level is at least the weakest dressed man's overall in his group plus `margin` arrives too,

@@ -239,9 +239,23 @@ export function makeClass(seed: number, year: number, shares: Shares | undefined
   const bodies = draw(seed, `class:${year}`, year, n, shares ?? (P.fallbackShares as unknown as Shares), new Set(taken));
   const r = rng(mix32(seed) ^ hashString(`classrank:${year}`));
   const ranks = shuffle(bodies.map((_, i) => i + 1), r);
+  const ceils = bodies.map((_, i) => round1(clamp(ceilAtRank(ranks[i]!) + P.ceilSd * gauss(r), 40, 99)));
+  // The ceilings are handed out best first by a weighted draw among the members left, by league grade and rank band (a stream of its own): the draws above are unchanged.
+  const hand = rng(mix32(seed) ^ hashString(`classhand:${year}`));
+  const left = bodies.map((_, i) => i);
+  const given = new Array<number>(bodies.length).fill(0);
+  ceils.slice().sort((a, b) => b - a).forEach((c, k) => {
+    const band = P.rankByGrade.find((x) => k + 1 <= x.to) ?? P.rankByGrade[P.rankByGrade.length - 1]!;
+    const w: number[] = left.map((i) => band[gradeOfLeague(bodies[i]!.league)]);
+    const total = w.reduce((s, x) => s + x, 0);
+    let j = left.length - 1;
+    if (total > 0) { let x = hand() * total; for (let m = 0; m < left.length; m++) { x -= w[m]!; if (x < 0) { j = m; break; } } } else j = Math.floor(hand() * left.length);
+    given[left[j]!] = c;
+    left.splice(j, 1);
+  });
   return bodies.map((b, i) => {
     const id = `p${year}-${i + 1}`;
-    const ceil = round1(clamp(ceilAtRank(ranks[i]!) + P.ceilSd * gauss(r), 40, 99));
+    const ceil = given[i]!;
     return { id, ...b, club: null, year, picked: null, level: levelAt(seed, id, ceil, ageOn(b.born, year - 1)), ceil, lines: [] };
   });
 }

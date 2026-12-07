@@ -284,7 +284,7 @@ describe('a season on', () => {
   it('drops the old class nobody holds (the draft picks 224 of it now), makes the next, keeps held men and the draft slots of the retired', () => {
     let st = fresh(9, false);
     // The class of 2027 is held by nobody except one man a team picked (the draft then picks 224 of the other 299).
-    const held = st.prospects!.find((p) => p.year === 2027)!;
+    const held = st.prospects!.filter((p) => p.year === 2027).sort((a, b) => a.level - b.level)[0]!; // the weakest: he does not arrive in the NHL this summer
     st = { ...st, prospects: st.prospects!.map((p) => (p === held ? { ...p, club: 'TOR', picked: [1, 1] } : p)) };
     const next = startNextSeason(closeSeason(simUntil(st, fakeSim(), 'end')));
     const ps = next.prospects!;
