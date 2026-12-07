@@ -401,10 +401,9 @@ describe('the worker: seasons roll over', () => {
     expect(b.handler.state()!.history.length).toBe(1);
   });
 
-  // TOR seed 13 (was 12 until the deking plan Task 1: with that league file seed 12's rookie right defenceman already stood in pair 3, so the test's own edit put him in two slots).
   it('New game, keep lines still works in season 2, even when the lines name a rookie the league file does not have', () => {
     const { call, handler } = setup();
-    call({ type: 'new', club: 'TOR', seed: 13 });
+    call({ type: 'new', club: 'TOR', seed: 12 });
     call({ type: 'sim', stop: 'end' });
     call({ type: 'nextSeason' });
     const club = handler.state()!.clubs.find((c) => c.id === 'TOR')!;
@@ -414,6 +413,9 @@ describe('the worker: seasons roll over', () => {
     const v0 = call<LinesView>({ type: 'get', view: { kind: 'lines' } });
     const own = (key: string) => v0.groups.find((g) => g.key === key)!.units.map((u) => u.slots.map((s) => s.playing));
     const forwards = own('forwards'), defence = own('defence');
+    // No man listed twice: when the rookie already stands in the lines, he and the man in pair 1's second slot swap places.
+    const at = defence.flatMap((pair, u) => pair.map((id, k) => [u, k, id] as const)).find(([, , id]) => id === rookie.id);
+    if (at !== undefined) defence[at[0]]![at[1]] = defence[0]![1]!;
     defence[0]![1] = rookie.id;
     const stay = forwards[0]![0]!;
     call({ type: 'setClub', club: 'TOR', patch: { lines: { forwards, defence } as never, locks: { 'forwards:0:1': rookie.id } } });
@@ -425,7 +427,7 @@ describe('the worker: seasons roll over', () => {
     if (rookieG !== undefined) call({ type: 'setClub', club: 'TOR', patch: { goalie: rookieG.id } });
     call({ type: 'sim', stop: 'week' });
     expect(handler.state()!.clubs.find((c) => c.id === 'TOR')!.locks).toEqual({ 'forwards:0:1': rookie.id });
-    expect(() => call({ type: 'new', club: 'TOR', seed: 13, keep: true })).not.toThrow();
+    expect(() => call({ type: 'new', club: 'TOR', seed: 12, keep: true })).not.toThrow();
     expect(call<Summary>({ type: 'get', view: { kind: 'summary' } }).season).toBe('2026-27');
     const v = call<LinesView>({ type: 'get', view: { kind: 'lines' } });
     expect(v.groups.find((g) => g.key === 'defence')!.units[0]!.slots[1]!.own).toBe('');
