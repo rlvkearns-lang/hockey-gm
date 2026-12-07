@@ -2,9 +2,11 @@ import { GOALIE_ATTRS, SKATER_ATTRS } from '@hockey/engine';
 import { describe, expect, it } from 'vitest';
 import { makeRookie } from '../src/index';
 import { COUNTRIES } from '../src/names';
-import { gauss, streamOf } from '../src/growth';
-import { rookieLevel } from '../src/rookies';
+import { gauss, makeDev, streamOf } from '../src/growth';
+import { potentialOverall } from '../src/potential';
+import { rookieLevel, takeHabits } from '../src/rookies';
 import { TUNING } from '../src/tuning';
+import { leagueFile } from './helpers';
 
 const POSITIONS = ['C', 'LW', 'RW', 'LD', 'RD', 'G'] as const;
 const stream = (i: number) => streamOf(7, `rk${i}`, 'test');
@@ -71,11 +73,7 @@ describe('makeRookie', () => {
 });
 
 describe('a rookie shoots and passes like the league\'s men of his potential', () => {
-  it('his shoot and pass are those of one of the `habits.near` skaters of his group whose overall is nearest his potential; nothing else moves', async () => {
-    const { takeHabits } = await import('../src/rookies');
-    const { makeDev } = await import('../src/growth');
-    const { potentialOverall } = await import('../src/potential');
-    const { leagueFile } = await import('./helpers');
+  it('his shoot and pass are those of one of the `habits.near` skaters of his group whose overall is nearest his potential; nothing else moves', () => {
     const pool = leagueFile().clubs.flatMap((c) => c.players);
     const fwd = pool.filter((q) => ['C', 'LW', 'RW'].includes(q.position));
     let changed = 0;

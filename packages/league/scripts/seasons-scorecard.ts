@@ -218,7 +218,7 @@ export function rows(recs: SeedRec[]): Row[] {
   const share = (x: [number, number]) => (100 * x[0]) / x[1];
   per('Rookies whose best season ends 8+ overall from the first estimate (%)', '5 to 20', 5, 20, (r) => share(r.rookieMiss), (x) => f(x, 1));
   per('Players whose shown tier at the lock differs from the tier at 20 (%)', '35 to 65', 35, 65, (r) => share(r.tierDiff), (x) => f(x, 1));
-  per('Retirements a year (summers 2 to 10)', '50 to 110', 50, 110, (r) => mean(ten(r).slice(1).map((s) => s.retired)), (x) => f(x, 1));
+  per(`Retirements a year (summers 2 to ${Math.min(...recs.map((r) => r.seasons.length))})`, '50 to 110', 50, 110, (r) => mean(r.seasons.slice(1).map((s) => s.retired)), (x) => f(x, 1));
   per('Closed-season save, largest of every season (MB)', 'under 4.8', 0, 4.8, (r) => Math.max(...r.seasons.map((s) => s.saveClosed)) / 1e6);
   if (recs.every((r) => r.seasons.length >= TEN)) {
     per('Closed-season save after season 10 against season 1 (%)', 'at most +3', -Infinity, 3, (r) => 100 * (r.seasons[TEN - 1]!.saveClosed / r.seasons[0]!.saveClosed - 1), (x) => sg(x, 1));

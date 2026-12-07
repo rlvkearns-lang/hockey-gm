@@ -153,7 +153,12 @@ export function habitLineOf(players: readonly LeaguePlayer[]): HabitLine {
     const ov = xs.map((p) => p.overall);
     return { shoot: fit(ov, xs.map((p) => p.tendencies.shoot)), pass: fit(ov, xs.map((p) => p.tendencies.pass)) };
   };
-  return { F: of('F'), D: of('D') };
+  // A group with no men (a tiny test league) takes the other group's fit, or flat habits of 0.5 when there are none.
+  const flat: HabitFit = { at: 0, mean: 0.5, slope: 0, min: 0, max: 1 };
+  const F = of('F'), D = of('D');
+  const ok = (x: { shoot: HabitFit }) => Number.isFinite(x.shoot.mean);
+  const none = { shoot: flat, pass: flat };
+  return { F: ok(F) ? F : ok(D) ? D : none, D: ok(D) ? D : ok(F) ? F : none };
 }
 
 /** The usual habit for a man of this group at this overall. */
@@ -164,7 +169,9 @@ export function usualHabit(line: HabitLine, g: 'F' | 'D', k: 'shoot' | 'pass', o
 
 /**
  * His shoot and pass habits for his overall now: his own at or below the remembered overall; above it, moved from his own
- * toward the usual habit for his level by (rise / `rise`, at most 1) times (1 - `floor`). No random draw.
+ * toward the usual habit for his level by (rise / `rise`, at most 1) times (1 - `floor`). No random draw. His habits
+ * are always worked from `dev.habits`, never from his tendencies now: code that changes a man's habits by hand must also
+ * change `dev.habits`, or the next step puts them back.
  */
 export function habitsAt(p: LeaguePlayer, dev: Dev, line: HabitLine): LeaguePlayer {
   const h = dev.habits;

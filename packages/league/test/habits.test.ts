@@ -32,6 +32,14 @@ describe('habits follow growth', () => {
     for (const p of st.clubs.flatMap((c) => c.players).filter((q) => q.position === 'G')) expect(st.dev[p.id]!.habits).toBeUndefined();
   });
 
+  it('a league with no defencemen gets the forwards\' line for them (never NaN)', () => {
+    const fwd = leagueFile().clubs.flatMap((c) => c.players).filter((p) => ['C', 'LW', 'RW'].includes(p.position));
+    const line = habitLineOf(fwd);
+    expect(line.D).toEqual(line.F);
+    expect(habitLineOf([]).F.shoot.mean).toBe(0.5);
+    expect(JSON.parse(JSON.stringify(line))).toEqual(line);
+  });
+
   it('the usual habit is a line per group on overall, inside the habits seen', () => {
     const line = habitLineOf(leagueFile().clubs.flatMap((c) => c.players));
     // Forwards shoot less often the better they are (their ratings make the chances); the line falls.
