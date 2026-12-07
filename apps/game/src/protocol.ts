@@ -28,7 +28,9 @@ export type ViewRequest =
   | { kind: 'stats'; query: StatsQuery }
   | { kind: 'playoffs' }
   /** The summer after the final: who retired, who moved, the team's rookies and re-signings. Only in the off-season. */
-  | { kind: 'offseason' };
+  | { kind: 'offseason' }
+  /** The top bar's two tickers: the next seven days of the user's team and the social posts. */
+  | { kind: 'tickers' };
 
 export type StatsQuery = {
   who: 'skaters' | 'goalies';
@@ -316,6 +318,14 @@ export type OffseasonView = {
   holes: string[];
 };
 
+/** One day of the calendar ticker. `opp` is a team abbreviation; `result` reads "W 4-2" once played. */
+export type TickerDay = { date: string; label: string;
+  today: boolean; game: { id: string; opp: string; home: boolean; played: boolean; result?: string } | null };
+/** A post of the social ticker. `mine`: about the user's team. */
+export type SocialPost = { id: string; handle: string; text: string; date: string; mine: boolean };
+/** `days`: today and the next six (none in the off-season, after the season, or once the team is out of the playoffs); `posts`: newest first, at most 20. */
+export type TickersView = { days: TickerDay[]; posts: SocialPost[] };
+
 export type Views = {
   clubs: ClubTag[];
   summary: Summary;
@@ -332,4 +342,5 @@ export type Views = {
   stats: StatsView;
   playoffs: PlayoffsView;
   offseason: OffseasonView;
+  tickers: TickersView;
 };

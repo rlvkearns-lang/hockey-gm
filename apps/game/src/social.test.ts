@@ -1,0 +1,112 @@
+/** The social ticker's posts: made from the save's news and games by a pure function; a fixed seed builds the league. */
+import { beforeAll, describe, expect, it } from 'vitest';
+import leagueJson from '@hockey/data/league.json';
+import type { LeagueFile, LeagueState, NewsItem } from '@hockey/league';
+import { createHandler } from './worker';
+import { socialPosts, VOICES } from './social';
+
+const FILE = leagueJson as unknown as LeagueFile;
+const HANDLES = ['@BlueLineBanter', '@SinBinSally', '@FourthLineGrind', '@PuckOverGlass', '@RinkRatRadio', '@CreaseCrasher', '@NeutralZoneNed', '@LateChangeLou'];
+
+let month: LeagueState;
+let summer: LeagueState;
+
+function play(stops: ('week' | 'seasonEnd' | 'end')[], seed: number): LeagueState {
+  const hd = createHandler(undefined, FILE);
+  const post = () => {};
+  hd.handle({ id: 1, type: 'new', club: 'VAN', seed }, post);
+  stops.forEach((stop, i) => hd.handle({ id: 2 + i, type: 'sim', stop }, post));
+  return hd.state()!;
+}
+
+beforeAll(() => {
+  const hd = createHandler(undefined, FILE);
+  const post = () => {};
+  hd.handle({ id: 1, type: 'new', club: 'VAN', seed: 20260101 }, post);
+  for (let i = 0; i < 5; i++) hd.handle({ id: 2 + i, type: 'sim', stop: 'week' }, post);
+  month = hd.state()!;
+  summer = play(['seasonEnd', 'end'], 20260101);
+}, 120_000);
+
+const mineGames = (st: LeagueState) => st.schedule.filter((s) => (s.home === st.userClub || s.away === st.userClub) && st.results[s.id] !== undefined);
+
+describe('socialPosts', () => {
+  it('gives the same posts for the same state, and none before a game is played', () => {
+    expect(socialPosts(month, 20)).toEqual(socialPosts(month, 20));
+    const fresh = createHandler(undefined, FILE);
+    fresh.handle({ id: 1, type: 'new', club: 'VAN', seed: 20260101 }, () => {});
+    expect(socialPosts(fresh.state()!, 20)).toEqual([]);
+  });
+
+  it('a different save seed words things differently', () => {
+    const other = { ...month, seed: month.seed + 1 } as LeagueState;
+    expect(socialPosts(other, 40).map((p) => p.text)).not.toEqual(socialPosts(month, 40).map((p) => p.text));
+  });
+
+  it('after a played month there is a post about each of the user\'s games, newest first, at most the limit', () => {
+    const all = socialPosts(month, 500);
+    const games = mineGames(month);
+    expect(games.length).toBeGreaterThan(10);
+    for (const g of games) expect(all.some((p) => p.id.startsWith(`result:${g.id}`) && p.mine), g.id).toBe(true);
+    expect(socialPosts(month, 20)).toHaveLength(20);
+    const dates = all.map((p) => p.date);
+    expect([...dates].sort().reverse()).toEqual(dates);
+  });
+
+  it('every handle is one of the eight, every post is short and plain', () => {
+    expect(VOICES.map((v) => v.handle)).toEqual(HANDLES);
+    for (const p of [...socialPosts(month, 500), ...socialPosts(summer, 500)]) {
+      expect(HANDLES, p.text).toContain(p.handle);
+      expect(p.text.length, p.text).toBeLessThanOrEqual(120);
+      expect(p.text, p.text).not.toMatch(/["“”‘’`]|\bclubs?\b|#|\p{Extended_Pictographic}|\{|\}/iu);
+      expect(p.text).not.toMatch(/undefined|NaN|\[object/);
+    }
+  });
+
+  it('no more than one post in three is about another team, at any point of the list', () => {
+    const all = socialPosts(month, 500);
+    let other = 0;
+    all.forEach((p, i) => { if (!p.mine) other++; expect(other * 3, `after ${i + 1}`).toBeLessThanOrEqual(i + 1); });
+  });
+
+  it('a hat trick and a shutout in the news each produce a post that names the player', () => {
+    const slot = mineGames(month)[0]!;
+    const who = month.clubs.find((c) => c.id === 'VAN')!.players;
+    const skater = who.find((p) => p.position !== 'G')!;
+    const goalie = who.find((p) => p.position === 'G')!;
+    const news: NewsItem[] = [
+      { day: 40, date: '2099-01-02', kind: 'hatTrick', text: 'x', club: 'VAN', player: skater.id, game: slot.id },
+      { day: 40, date: '2099-01-02', kind: 'shutout', text: 'x', club: 'VAN', player: goalie.id, game: slot.id },
+    ];
+    const posts = socialPosts({ ...month, news } as LeagueState, 20);
+    expect(posts.find((p) => p.id.startsWith('hatTrick'))!.text).toContain(skater.name);
+    expect(posts.find((p) => p.id.startsWith('shutout'))!.text).toContain(goalie.name);
+  });
+
+  it('a winning and a losing streak, a milestone, a clinch, a series and the champion each make a post', () => {
+    const slot = mineGames(month)[0]!;
+    const p = month.clubs.find((c) => c.id === 'VAN')!.players[0]!;
+    const n = (kind: NewsItem['kind'], text: string, club = 'VAN', extra: Partial<NewsItem> = {}): NewsItem => ({ day: 41, date: '2099-01-03', kind, text, club, game: slot.id, ...extra });
+    const news = [
+      n('streak', 'Vancouver Canucks have won 4 straight'), n('streak', 'Vancouver Canucks are winless in 5', 'VAN', { game: mineGames(month)[1]!.id }),
+      n('milestone', `${p.name} reaches 40 goals`, 'VAN', { player: p.id }), n('clinch', 'Vancouver Canucks clinch a playoff place'),
+      n('eliminated', 'Vancouver Canucks are eliminated from playoff contention'),
+      n('series', 'Vancouver Canucks beat X in 6 (4-2), round 1'), n('champion', 'Vancouver Canucks win the championship'),
+    ];
+    const posts = socialPosts({ ...month, news } as LeagueState, 50);
+    for (const k of ['streak', 'milestone', 'clinch', 'eliminated', 'series', 'champion']) expect(posts.some((x) => x.id.startsWith(k)), k).toBe(true);
+    expect(posts.filter((x) => x.id.startsWith('streak'))).toHaveLength(2);
+  });
+
+  it('the off-season gives a post for each of the user\'s retired men', () => {
+    const o = summer.offseason!;
+    const mine = o.retired.filter((r) => r.club === summer.userClub);
+    const posts = socialPosts(summer, 500);
+    for (const r of mine) expect(posts.some((x) => x.id.startsWith('retire') && x.text.includes(r.name) && x.mine), r.name).toBe(true);
+    for (const r of o.rookies.filter((x) => x.club === summer.userClub)) expect(posts.some((x) => x.id.startsWith('rookie') && x.text.includes(r.name)), r.name).toBe(true);
+  });
+
+  it('has at least four wordings for every kind an account speaks about', () => {
+    for (const v of VOICES) for (const [kind, words] of Object.entries(v.says)) expect(words!.length, `${v.handle} ${kind}`).toBeGreaterThanOrEqual(4);
+  });
+});

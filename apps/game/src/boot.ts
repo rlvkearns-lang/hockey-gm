@@ -92,7 +92,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     summary: null,
     storage: false,
     busy: false,
-    setSummary(s: Summary | null) { app.summary = s; const r = parse().route; bar.update(s, NAV_OF[r] ?? r); },
+    setSummary(s: Summary | null) { app.summary = s; const r = parse().route; bar.update(s, NAV_OF[r] ?? r); void syncTickers(); },
     refresh: () => { void route(); },
     sim: (stop) => sim(stop),
     startSeason: () => startSeason(),
@@ -109,6 +109,18 @@ export async function boot(opts: BootOptions): Promise<() => void> {
   };
 
   const bar = topBar((stop) => { void sim(stop); }, () => { void startSeason(); });
+
+  /** The tickers follow the state: asked for after every change of the summary (the worker owns the state). */
+  let tickerAsk = 0;
+  async function syncTickers(): Promise<void> {
+    const n = ++tickerAsk;
+    if (app.summary === null) { bar.setTickers(null); return; }
+    try {
+      const v = await app.client.get({ kind: 'tickers' });
+      if (n === tickerAsk && !stopped) bar.setTickers(v);
+    } catch { /* the tickers stay as they were */ }
+  }
+  let stopped = false;
 
   async function sim(stop: SimStop): Promise<void> {
     if (app.busy || app.summary === null) return;
@@ -229,6 +241,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     const auto = await loadAutosave();
     if (auto !== null) {
       try { app.summary = await app.client.load(auto.json); } catch { app.summary = null; }
+      void syncTickers();
     }
     window.addEventListener('hashchange', onHash);
     document.addEventListener('click', onClick);
@@ -236,5 +249,5 @@ export async function boot(opts: BootOptions): Promise<() => void> {
   }
 
   await start();
-  return () => { window.removeEventListener('hashchange', onHash); document.removeEventListener('click', onClick); useClient(null); };
+  return () => { stopped = true; bar.stop(); window.removeEventListener('hashchange', onHash); document.removeEventListener('click', onClick); useClient(null); };
 }

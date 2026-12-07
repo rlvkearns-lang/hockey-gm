@@ -6,8 +6,9 @@
  */
 import type { SimStop } from '@hockey/league';
 import { monthDay, ord, record, splitClub } from '../format';
-import type { Summary } from '../protocol';
+import type { Summary, TickersView } from '../protocol';
 import { clubName, clubTag, h, shortName } from './dom';
+import { tickers } from './tickers';
 
 /** One page of the menu: a top link (group null) or a link under a group heading. */
 export type NavItem = { route: string; label: string; group: string | null };
@@ -57,7 +58,7 @@ function whereText(s: Summary): string {
   return `${s.record.gp > 0 ? `${ord(s.divisionRank)} ${division} · ` : ''}${date}`;
 }
 
-export type TopBar = { el: HTMLElement; rail: HTMLElement; bbar: HTMLElement; update(s: Summary | null, route: string): void; progress(done: number, total: number | null): void; setBusy(b: boolean): void };
+export type TopBar = { el: HTMLElement; rail: HTMLElement; bbar: HTMLElement; update(s: Summary | null, route: string): void; setTickers(v: TickersView | null): void; stop(): void; progress(done: number, total: number | null): void; setBusy(b: boolean): void };
 
 /** The team's name, record and place/date: drawn in the rail (wide) and in the top bar (narrow); CSS shows one. */
 function idBlock(): { el: HTMLElement; set(s: Summary | null): void } {
@@ -89,8 +90,10 @@ export function topBar(onSim: (stop: SimStop) => void, onStart: () => void): Top
   const sims = h('div', { class: 'sim', role: 'group', 'aria-label': 'Simulate' });
   const fill = h('div', { class: 'fill' });
   const bar = h('div', { class: 'progress', role: 'progressbar', 'aria-label': 'Simulating', 'aria-valuemin': 0, 'aria-valuemax': 100, hidden: true }, fill);
+  const tk = tickers();
   const el = h('header', { class: 'topbar' },
-    h('div', { class: 'bar' }, barId.el, sims),
+    h('div', { class: 'bar' }, barId.el, tk.cal, tk.chips, sims),
+    tk.band,
     bar,
   );
   const railNav = h('nav', { class: 'nav rail-nav', 'aria-label': 'Pages' });
@@ -128,6 +131,7 @@ export function topBar(onSim: (stop: SimStop) => void, onStart: () => void): Top
     el, rail, bbar,
     update(s, route) {
       last = { s, route };
+      tk.setSummary(s);
       barId.set(s);
       railId.set(s);
       sims.replaceChildren();
@@ -152,6 +156,8 @@ export function topBar(onSim: (stop: SimStop) => void, onStart: () => void): Top
         ? h('span', { class: 'bbar-tab rail-off', 'aria-disabled': 'true', title: 'Start a game first' }, t.label)
         : h('a', { class: 'bbar-tab', href: `#/${t.route}`, 'aria-current': t.route === here ? 'page' : null }, t.label))));
     },
+    setTickers: (v) => tk.setView(v),
+    stop: () => tk.stop(),
     progress(done, total) {
       if (total === null) { bar.hidden = true; fill.style.width = '0'; return; }
       const p = total <= 0 ? 0 : Math.min(100, Math.round((100 * done) / total));

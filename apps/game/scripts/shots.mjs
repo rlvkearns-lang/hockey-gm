@@ -772,6 +772,73 @@ rmSync(join(out, '_save.json'), { force: true });
   await c.close();
 }
 
+// Task 9: the two tickers in the top bar. Home, a box score and the Roster at 1280, 1000 and 390 with both tickers showing,
+// with each minimised and with both minimised; the off-season Home at 1280 and 390. Reports the sideways overflow of each,
+// whether the sim button can be reached, and the twenty posts of a played month as they appear. Shots: tk-<state>-<page>-<width>.png.
+{
+  const { ctx: c, p: pg } = await open({ viewport: { width: 1280, height: 900 }, colorScheme: 'dark' });
+  await pg.goto(url);
+  await pg.waitForSelector('.new-game');
+  await pg.click('#start');
+  await pg.waitForSelector('.home-grid');
+  for (let i = 0; i < 4; i++) await sim(pg, 'week');
+  log.checks.tickers = { overflow: {}, reach: {}, posts: [] };
+  // The posts of the month, as the band shows them one by one.
+  await pg.waitForSelector('.tkr-social:not([hidden]) .tkr-post');
+  for (let i = 0; i < 20; i++) {
+    log.checks.tickers.posts.push(await pg.$eval('.tkr-post', (e) => e.textContent));
+    await pg.click('button[aria-label="Next post"]');
+  }
+  const setHidden = async (cal, soc) => {
+    for (const [what, want] of [['calendar', cal], ['social', soc]]) {
+      const hide = await pg.$(`button[aria-label="Hide ${what} ticker"]:visible`);
+      const show = await pg.$(`button[aria-label="Show ${what} ticker"]:visible`);
+      if (want && hide) await hide.click();
+      if (!want && show) await show.click();
+    }
+  };
+  const states = [['both', false, false], ['no-cal', true, false], ['no-social', false, true], ['none', true, true]];
+  const boxHref = await pg.$eval('a[href^="#/game/"]', (a) => a.getAttribute('href')).catch(() => null);
+  const pages = [['home', '#/home', '.home-grid'], ['box', boxHref ?? '#/home', boxHref ? '.box-head' : '.home-grid'], ['roster', '#/roster', '.page-roster table']];
+  for (const [state, cal, soc] of states) {
+    await setHidden(cal, soc);
+    for (const [name, hash, sel] of pages) {
+      await pg.evaluate((h) => { location.hash = h; }, hash);
+      await pg.waitForSelector(sel);
+      for (const width of [1280, 1000, 390]) {
+        await pg.setViewportSize({ width, height: width < 600 ? 844 : 900 });
+        await pg.evaluate(() => { const s = document.querySelector('.status'); if (s) s.textContent = ''; window.scrollTo(0, 0); });
+        await pg.waitForTimeout(200);
+        const key = `${state}-${name}-${width}`;
+        log.checks.tickers.overflow[key] = await pg.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+        log.checks.tickers.reach[key] = await pg.evaluate(() => {
+          const btn = document.querySelector('.sim button[data-stop="nextUserGame"]');
+          const b = btn?.getBoundingClientRect();
+          const hit = b ? document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2) : null;
+          return hit === btn;
+        });
+        await pg.screenshot({ path: join(out, `tk-${state}-${name}-${width}.png`), fullPage: false });
+      }
+    }
+  }
+  await setHidden(false, false);
+  await pg.setViewportSize({ width: 1280, height: 900 });
+  await pg.evaluate(() => { location.hash = '#/home'; });
+  await sim(pg, 'seasonEnd');
+  await sim(pg, 'end');
+  await pg.waitForSelector('.page-offseason');
+  await pg.evaluate(() => { location.hash = '#/home'; });
+  await pg.waitForSelector('.home-grid');
+  log.checks.tickers.offseasonLabel = await pg.$eval('.tkr-cal', (e) => e.textContent);
+  for (const width of [1280, 390]) {
+    await pg.setViewportSize({ width, height: width < 600 ? 844 : 900 });
+    await pg.waitForTimeout(200);
+    log.checks.tickers.overflow[`offseason-home-${width}`] = await pg.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    await pg.screenshot({ path: join(out, `tk-offseason-home-${width}.png`), fullPage: false });
+  }
+  await c.close();
+}
+
 await browser.close();
 writeFileSync(join(out, 'log.json'), JSON.stringify(log, null, 2));
 console.log(JSON.stringify(log, null, 2));

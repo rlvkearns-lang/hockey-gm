@@ -78,7 +78,7 @@ a.rail-top:hover, a.rail-sub:hover { background: var(--hover); color: var(--text
   .page-roster table.data th:not(.stick), .page-roster table.data td:not(.stick) { padding-left: 5px; padding-right: 5px; }
   .rail { display: block; }
   .topbar .id { display: none; }
-  .bar { justify-content: flex-end; padding: 12px var(--pad); border-bottom-color: var(--line); }
+  .bar { justify-content: flex-end; padding: 12px var(--pad); border-bottom-color: var(--line); flex-wrap: nowrap; }
 }
 @media (max-width: 900px) {
   .bbar { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; box-sizing: border-box; height: calc(56px + env(safe-area-inset-bottom, 0px)); padding-bottom: env(safe-area-inset-bottom, 0px); background: var(--bg); border-top: 1px solid var(--line-strong); }
@@ -87,6 +87,13 @@ a.rail-top:hover, a.rail-sub:hover { background: var(--hover); color: var(--text
   .bbar-tab[aria-current="page"]::before { content: ''; position: absolute; top: 8px; left: 50%; width: 18px; margin-left: -9px; height: 3px; border-radius: 2px; background: var(--accent); }
   .bbar-tab.rail-off { color: var(--faint); }
   body main { padding-bottom: calc(56px + env(safe-area-inset-bottom, 0px) + 32px); }
+  .bar .id { order: 0; }
+  .bar .sim { order: 1; }
+  .bar .tkr-chips { order: 2; }
+  .bar .tkr-cal { order: 3; flex: 1 0 100%; }
+  .tkr-social .tkr-post { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; min-height: 2.7em; }
+  .tkr-social { align-items: flex-start; }
+  .tkr-social .tkr-min, .tkr-social .tkr-step { height: 32px; min-width: 32px; }
 }
 .sim { display: flex; flex-wrap: wrap; gap: 6px; }
 .sim button { padding: 8px 10px; }
@@ -95,6 +102,27 @@ a.rail-top:hover, a.rail-sub:hover { background: var(--hover); color: var(--text
 .progress[hidden] { display: block; visibility: hidden; }
 .progress .fill { height: 100%; width: 0; background: var(--accent); transition: width .12s linear; }
 .topbar.busy .sim button { opacity: .6; cursor: progress; }
+
+/* The two tickers in the top bar: the calendar row beside the sim buttons, the social band under the bar's main row. */
+.tkr-cal, .tkr-social, .tkr-chips { min-width: 0; }
+.tkr-cal[hidden], .tkr-social[hidden], .tkr-chips[hidden], .tkr-days[hidden], .tkr-label[hidden] { display: none; }
+.tkr-cal { display: flex; align-items: center; gap: 8px; flex: 1 1 0; }
+.tkr-days { display: flex; gap: 6px; flex: 1 1 0; min-width: 0; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+.tkr-day { flex: none; display: inline-flex; align-items: baseline; gap: 6px; padding: 6px 9px; border: 1px solid var(--line); border-radius: 2px; font: 500 12px/1.2 var(--mono); color: var(--text); white-space: nowrap; }
+a.tkr-day:hover { border-color: var(--text); }
+.tkr-dl { color: var(--muted); letter-spacing: .02em; }
+.tkr-today .tkr-dl { color: var(--accent); font-weight: 600; }
+.tkr-opp b { font-weight: 700; }
+.tkr-res { color: var(--muted); }
+.tkr-none { color: var(--faint); }
+.tkr-label { font: 500 12px/1.2 var(--mono); letter-spacing: .08em; color: var(--muted); padding: 6px 0; }
+.tkr-chips { display: flex; gap: 6px; flex: none; }
+.tkr-chip, .tkr-min, .tkr-step { font: 600 11px/1 var(--mono); letter-spacing: .06em; color: var(--muted); }
+.tkr-chip { padding: 7px 9px; }
+.tkr-min, .tkr-step { flex: none; min-width: 30px; height: 28px; padding: 0 8px; font-size: 14px; }
+.tkr-social { display: flex; align-items: center; gap: 6px; box-sizing: border-box; max-width: 1440px; padding: 6px var(--pad); background: var(--band); border-bottom: 1px solid var(--line); }
+.tkr-post { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: 400 13px/1.35 var(--sans); color: var(--text); }
+.tkr-handle { font: 500 12px/1 var(--mono); color: var(--accent); margin-right: 10px; }
 
 /* Buttons and inputs */
 button, .btn, input, select, textarea { font: 500 13px/1.2 var(--sans); color: var(--text); background: transparent; border: 1px solid var(--line-strong); border-radius: 2px; padding: 9px 13px; }

@@ -10,7 +10,7 @@
 import { closeSeason, loadFromJson, newLeague, saveToJson, setClub, simUntil, startNextSeason, type GameSlot, type LeagueFile, type LeagueState } from '@hockey/league';
 import { simulateQuick, type GameSimulator } from '@hockey/sim';
 import type { FromWorker, Request, ScratchReply, SimReply, ToWorker, ViewRequest } from './protocol';
-import { boxView, clubScheduleView, clubTags, dayView, home, standingsView, summary } from './views';
+import { boxView, clubScheduleView, clubTags, dayView, home, standingsView, summary, tickersView } from './views';
 import { offseasonView } from './views-growth';
 import { linesView, playerView, rosterView, scratch, tacticsView } from './views-club';
 import { playoffsView, statsView } from './views-stats';
@@ -49,6 +49,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
       case 'stats': return statsView(need(), v.query);
       case 'playoffs': return playoffsView(need());
       case 'offseason': return offseasonView(need());
+      case 'tickers': return tickersView(need());
     }
   }
 

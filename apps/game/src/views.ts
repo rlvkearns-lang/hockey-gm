@@ -4,8 +4,9 @@
  */
 import { goalieTotals, skaterTotals, standings, userGameAhead, type GameSlot, type LeaguePlayer, type LeagueState, type NewsItem, type NamedStop } from '@hockey/league';
 import type { SimResult } from '@hockey/sim';
-import { addDays, clock, periodLabel, pct3 } from './format';
-import type { BoxGoal, BoxGoalie, BoxSkater, BoxView, ClubScheduleView, ClubTag, DayView, GameLine, HomeView, Leader, ScorerRow, StandingsView, StopButton, Summary } from './protocol';
+import { addDays, clock, dayHead, periodLabel, pct3 } from './format';
+import { socialPosts } from './social';
+import type { BoxGoal, BoxGoalie, BoxSkater, BoxView, ClubScheduleView, ClubTag, DayView, GameLine, HomeView, Leader, ScorerRow, StandingsView, StopButton, Summary, TickerDay, TickersView } from './protocol';
 
 /** A rating as the page shows it: a whole number (the league file stores ratings to one decimal on the raised scale, ruling T12.2). */
 export const wholeRating = (x: number): number => Math.round(x);
@@ -319,4 +320,32 @@ export function boxView(st: LeagueState, id: string): BoxView {
     shootout: full.shootout.map((x) => ({ club: clubOf(x.side), shooter: name(x.shooter), shooterId: x.shooter, goal: x.goal })),
     team, skaters, goalies, stars,
   };
+}
+
+/** The top bar's tickers: the user's team's next seven days (today first), and the social posts. */
+export function tickersView(st: LeagueState): TickersView {
+  const sum = summary(st);
+  const posts = socialPosts(st, 20);
+  // The summer, the end of the season and a team that is out of the playoffs have no days to show.
+  const none = sum.phase === 'offseason' || sum.phase === 'done' || (sum.phase === 'playoffs' && !sum.userAlive);
+  if (none) return { days: [], posts };
+  const mine = st.schedule.filter((s) => isUser(st, s) && s.day >= st.day && s.day < st.day + 7);
+  const days: TickerDay[] = Array.from({ length: 7 }, (_, i) => {
+    const date = addDays(st.start, st.day + i);
+    const s = mine.find((x) => x.date === date);
+    let game: TickerDay['game'] = null;
+    if (s !== undefined) {
+      const home = s.home === st.userClub;
+      const rec = st.results[s.id];
+      game = { id: s.id, opp: home ? s.away : s.home, home, played: rec !== undefined };
+      if (rec !== undefined) {
+        const side = home ? 'home' : 'away';
+        const r = rec.result;
+        const extra = r.decidedIn === 'overtime' ? ' OT' : r.decidedIn === 'shootout' ? ' SO' : '';
+        game.result = `${r.winner === side ? 'W' : 'L'} ${Math.max(r.score.home, r.score.away)}-${Math.min(r.score.home, r.score.away)}${extra}`;
+      }
+    }
+    return { date, label: dayHead(date).toUpperCase(), today: i === 0, game };
+  });
+  return { days, posts };
 }
