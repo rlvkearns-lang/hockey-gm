@@ -83,3 +83,21 @@ Spec: docs/superpowers/specs/2026-12-07-draft-design.md. Branch `season`. Builde
 - Ruling C.8 [my call]: the summer trims any over-full roster group (min + over), the user's team included, listed under "Released" — a roster cap needs it, and the owner controls who goes once contracts/cap arrive — if wrong, the owner sees a man released he would have kept; revisit at the contracts stage (let the GM choose).
 - Task 4: minor (deferred): always-true `bloomed >= 0` assertion in draft.test.ts; chance-1 test mutates shared TUNING via cast; `prospects: []` would trim; thin headroom rounds 4–7 (5.5–5.6 vs 5) and dressed overall (+0.90..+0.92 vs 1.0).
 - Task 4: complete (commits cabc050..b85a85d, review clean after fix round 1).
+- Side task B: fix round 1/5 (commit 25327d8, builder aff99915): ignoreClick set in the 650 ms callback, cleared 400 ms after the lift; 3 new tests (game 492); holdcheck2 15/15. Scoped re-review dispatched (a889124).
+- Version 40 built from 25327d8 (2,616 KB), smoke clean, play test running (playall40.out).
+- Task 5: dispatched (builder a1a63cb3, sonnet, base 25327d8).
+- Side task B fix round 1 re-review: approved with minors (side-B-fix1-review.md).
+- Side task B: minor (deferred): release listener ignores pointerId; no fallback timeout for a lost lift (flag could stick); test 3 does not fail without the fix.
+- Side task B: complete (commits fcf67b1..25327d8, review clean after fix round 1).
+- Version 40 published (build of 25327d8: side B fix + Task 4 fix round 1). Play test clean at 1280 and 390, old save loads. Thread 0b70ce97 answered.
+- Task 5: review in (task-5-review.md): approved with minors, 1 Important (goalie display untested). Controller's look adds: rows 59 px, Confidence clipped at 1280, Franchise label too common.
+- Ruling C.9: `roles.franchise` 88 → 91 — four of the top eleven read "Franchise player" on a fresh board; the label should be rare (about one a class) — display only; if wrong the label is too rare, one number to move back.
+- Task 5: minor (deferred): filter/sort module state carries across saves; O(n·m) rank search; a 20-year-old junior shows his NHL team's name with league AHL (no farm-team names until the farm stage).
+- Task 5: fix round 1/5 dispatched (resumed builder a1a63cb3; task-5-fix1-brief.md).
+- Task 5: fix round 1/5 (commit 57f3db7): all eleven items; rows 59 → 37 px at 1280, every column fits at 1280, franchise rows on a fresh board 0/0/2 on seeds 1–3; game 523, league 355. Scoped re-review dispatched (a3fb4f70). Version 41 rebuilt from 57f3db7 (2,632 KB), play test running.
+- Ruling C.10 [my call]: Task 6 also adds `draftSim(st, 'next')` (one staff pick; a "Next pick" button) and remembers the lottery reveal in the save (`draft.shown?`) — watching picks come in one at a time is what makes it feel like draft day; localStorage is unreliable in the published page — two small league functions with tests; if wrong, remove the button.
+- Task 6: dispatched (builder ae4a18b1, sonnet, base 57f3db7).
+- Task 5 fix round 1 re-review: approved with minors (task-5-fix1-review.md).
+- Task 5: minor (deferred): renamed dash test asserts only the P column; `club` parameter reassigned in prospectsView.
+- Task 5: complete (commits 25327d8..57f3db7, review clean after fix round 1).
+- Version 41 published (build of 57f3db7: Draft board, Prospects page, prospect card, star). Play test clean at 1280 and 390, old save loads.
