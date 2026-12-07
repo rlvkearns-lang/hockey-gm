@@ -4,7 +4,8 @@
  * season, the playoffs, `closeSeason` and `startNextSeason` (scripts/seasons-scorecard.ts `playSeed`, the scorecard's
  * own reading). Bars: goals a game 2.90 to 3.25 each season; the mean overall of dressed players within 1.0 of season
  * 1's; every team dresses a legal line-up on each day 0 (twelve forwards, six defencemen and a goalie of its own, no man
- * twice; after a summer, at least 14 forwards, 8 defencemen and 3 goalies).
+ * twice; after a summer, at least 14 forwards, 8 defencemen and 3 goalies); the runaway guards each season: no player
+ * gains more than 16 overall in a year, scores more than 165 points or more than 80 goals.
  */
 import { describe, expect, it } from 'vitest';
 import { coachSetup } from '../src/coach';
@@ -15,7 +16,7 @@ import { leagueFile } from './helpers';
 const SEASONS = 3;
 
 describe('three seasons on the real file', () => {
-  it('goals a game in band each season, the dressed overall holds, a legal line-up every day 0', () => {
+  it('goals a game in band each season, the dressed overall holds, a legal line-up every day 0, no runaway player', () => {
     let day0 = 0;
     const legal = (st: LeagueState) => {
       for (const c of st.clubs) {
@@ -44,6 +45,9 @@ describe('three seasons on the real file', () => {
       expect(gpg, `season ${i + 1} goals a game`).toBeGreaterThanOrEqual(2.9);
       expect(gpg, `season ${i + 1} goals a game`).toBeLessThanOrEqual(3.25);
       expect(Math.abs(s.dressedOverall - first), `season ${i + 1} dressed overall`).toBeLessThanOrEqual(1);
+      expect(s.maxGain, `season ${i + 1} largest one-year gain`).toBeLessThanOrEqual(16);
+      expect(s.maxPoints, `season ${i + 1} most points`).toBeLessThanOrEqual(165);
+      expect(s.maxGoals, `season ${i + 1} most goals`).toBeLessThanOrEqual(80);
     });
   }, 300_000);
 });
