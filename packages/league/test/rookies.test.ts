@@ -69,3 +69,29 @@ describe('makeRookie', () => {
     void gauss;
   });
 });
+
+describe('a rookie shoots and passes like the league\'s men of his potential', () => {
+  it('his shoot and pass are those of one of the `habits.near` skaters of his group whose overall is nearest his potential; nothing else moves', async () => {
+    const { takeHabits } = await import('../src/rookies');
+    const { makeDev } = await import('../src/growth');
+    const { potentialOverall } = await import('../src/potential');
+    const { leagueFile } = await import('./helpers');
+    const pool = leagueFile().clubs.flatMap((c) => c.players);
+    const fwd = pool.filter((q) => ['C', 'LW', 'RW'].includes(q.position));
+    let changed = 0;
+    for (let i = 0; i < 60; i++) {
+      const p = makeRookie(stream(i), 'TOR', i % 2 ? 'C' : 'LW', 70 + (i % 12), `r2027-${i}`, '2027-28');
+      const d = makeDev(p, 7, TUNING.rookies.ceiling);
+      const q = takeHabits(p, d, pool, streamOf(7, p.id, 'habits'));
+      const pot = potentialOverall(p, d);
+      const near = [...fwd].sort((a, b) => Math.abs(a.overall - pot) - Math.abs(b.overall - pot) || (a.id < b.id ? -1 : 1)).slice(0, TUNING.rookies.habits.near);
+      expect(near.some((n) => n.tendencies.shoot === q.tendencies.shoot && n.tendencies.pass === q.tendencies.pass), p.id).toBe(true);
+      expect({ ...q.tendencies, shoot: 0, pass: 0 }).toEqual({ ...p.tendencies, shoot: 0, pass: 0 });
+      expect({ ...q, tendencies: null }).toEqual({ ...p, tendencies: null });
+      if (q.tendencies.shoot !== p.tendencies.shoot) changed++;
+    }
+    expect(changed).toBeGreaterThan(30);
+    const g = makeRookie(stream(3), 'TOR', 'G', 70, 'r2027-g', '2027-28');
+    expect(takeHabits(g, makeDev(g, 7), pool, streamOf(7, g.id, 'habits'))).toEqual(g);
+  });
+});

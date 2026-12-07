@@ -9,7 +9,7 @@ import { firstYear, flatContract, nextSeasonLabel } from './labels';
 import { generateSchedule } from './schedule';
 import { playedShare } from './season';
 import { growthStep, makeDev, rerate, streamOf } from './growth';
-import { makeRookie, numbersFor, rookieLevel } from './rookies';
+import { makeRookie, numbersFor, rookieLevel, takeHabits } from './rookies';
 import { gamesOf, shiftPotential, showPotential } from './potential';
 import { emptyRecord, leagueOrder } from './standings';
 import { goalieTotals, skaterTotals } from './stats';
@@ -187,6 +187,8 @@ function signRookies(st: LeagueState, retiredNames: readonly string[]): { rookie
   const byId = new Map(st.clubs.map((c) => [c.id, c]));
   const rookies: OffseasonPlayer[] = [];
   const dev = { ...st.dev };
+  // The men whose habits a rookie can take: the league's skaters before any rookie is signed this summer.
+  const pool = st.clubs.flatMap((c) => c.players);
   let n = 0;
   const shortOf = (c: ClubState) => {
     const have = { F: 0, D: 0, G: 0 };
@@ -211,6 +213,7 @@ function signRookies(st: LeagueState, retiredNames: readonly string[]): { rookie
       p = { ...p, number: numbersFor(position).find((k) => !used.has(k)) ?? p.number };
       taken.add(p.name);
       dev[rid] = makeDev(p, st.seed, R.ceiling);
+      p = takeHabits(p, dev[rid]!, pool, streamOf(st.seed, rid, `rookie-habits:${st.season}`));
       byId.set(id, { ...c, players: [...c.players, p] });
       rookies.push({ id: rid, name: p.name, club: c.id, age: p.age, position, overall: p.overall });
     }

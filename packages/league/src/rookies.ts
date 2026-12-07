@@ -9,6 +9,7 @@ import { STYLES, blendHabits, groupOf, stylesFor, stylesOf } from '@hockey/engin
 import { TUNING as ENGINE } from '@hockey/engine/src/tuning';
 import { flatContract } from './labels';
 import { gauss, rerate } from './growth';
+import { potentialOverall } from './potential';
 import { drawName } from './names';
 import { TUNING } from './tuning';
 import type { Dev, LeaguePlayer } from './types';
@@ -90,4 +91,22 @@ export function makeRookie(rnd: () => number, club: string, position: Position, 
 export function numbersFor(position: string): number[] {
   const skaters = Array.from({ length: 97 }, (_, i) => i + 2).filter((k) => !GOALIE_NUMBERS.includes(k));
   return position === 'G' ? [...GOALIE_NUMBERS, ...skaters] : [...skaters, ...GOALIE_NUMBERS];
+}
+
+/**
+ * His shooting habits (`shoot`, `pass`) taken from one of the `habits.near` skaters of his group (forwards or
+ * defencemen) in `pool` whose overall is nearest his potential overall (ties by id), picked by `rnd`. A generated man's
+ * style habits are not fitted to the league the way the file's are (a sniper style shoots far more than the file's best
+ * forwards do), so a rookie who grows into a star scores like the league's men of that level. A goalie is unchanged.
+ */
+export function takeHabits(p: LeaguePlayer, dev: Dev, pool: readonly LeaguePlayer[], rnd: () => number): LeaguePlayer {
+  if (p.position === 'G') return p;
+  const g = groupOf(p.position);
+  const pot = potentialOverall(p, dev);
+  const near = pool.filter((q) => q.position !== 'G' && groupOf(q.position) === g)
+    .sort((a, b) => Math.abs(a.overall - pot) - Math.abs(b.overall - pot) || (a.id < b.id ? -1 : 1))
+    .slice(0, R.habits.near);
+  if (near.length === 0) return p;
+  const donor = near[Math.floor(rnd() * near.length)]!;
+  return { ...p, tendencies: { ...p.tendencies, shoot: donor.tendencies.shoot, pass: donor.tendencies.pass } };
 }
