@@ -4,7 +4,7 @@ export { backupEvery, coachSetup, coachPlan, clubUnits, startsBackup, lockKey, s
 export { generateSchedule } from './schedule';
 export { standings, leagueOrder, nhlStructure, playoffCertainty } from './standings';
 export { skaterTotals, goalieTotals } from './stats';
-export { newLeague, simDay, simUntil, nextGameDay, userGameAhead, type NamedStop, type SimStop } from './season';
+export { newLeague, monthSteps, simDay, simUntil, nextGameDay, userGameAhead, type NamedStop, type SimStop } from './season';
 export { saveToJson, loadFromJson, withContracts } from './save';
 export { setClub, type ClubPatch } from './club';
 export { seedPlayoffs } from './playoffs';

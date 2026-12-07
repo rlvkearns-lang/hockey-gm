@@ -1,0 +1,171 @@
+/** Growth through the season (fake simulator): a step on the first of each month from November to April; saves are version 3. */
+import { describe, expect, it } from 'vitest';
+import { loadFromJson, monthSteps, newLeague, saveToJson, simDay, simUntil, type LeagueState } from '../src/index';
+import { hashString } from '../src/util';
+import { fakeSim, leagueFile } from './helpers';
+
+const sim = fakeSim();
+const players = (st: LeagueState) => st.clubs.flatMap((c) => c.players);
+const dayOf = (st: LeagueState, date: string) => Math.round((Date.parse(date) - Date.parse(st.start)) / 86400000);
+const ratingsOf = (st: LeagueState) => JSON.stringify(players(st).map((p) => [p.id, p.overall, p.attrs, p.goalie, p.badges]));
+const meanOverall = (st: LeagueState) => players(st).reduce((a, p) => a + p.overall, 0) / players(st).length;
+/** A version 2 save as stage 1 wrote it: no growth, dev or trend. */
+function asV2(st: LeagueState): string {
+  const { growth: _g, dev: _d, trend: _t, ...rest } = st;
+  return JSON.stringify({ ...rest, version: 2 });
+}
+
+describe('growth through the season', () => {
+  it('newLeague without options has growth off and no dev', () => {
+    const s = newLeague(leagueFile(), 'TOR', 7);
+    expect(s.version).toBe(3);
+    expect(s.growth).toBe(false);
+    expect(s.dev).toEqual({});
+    expect(s.trend).toBeNull();
+    const g = newLeague(leagueFile(), 'TOR', 7, { growth: true });
+    expect(g.growth).toBe(true);
+    expect(Object.keys(g.dev).length).toBe(players(g).length);
+  });
+
+  it('with growth off a season is the season stage 1 plays', () => {
+    const st = simUntil(newLeague(leagueFile(), 'TOR', 7), sim, 'end');
+    const { growth, dev, trend, ...rest } = st;
+    expect([growth, dev, trend]).toEqual([false, {}, null]);
+    const t = JSON.stringify({ ...rest, version: 2 });
+    // Hash and length of the stage 1 state (fake simulator, TOR, seed 7, to the end), measured before growth existed.
+    expect([hashString(t), t.length]).toEqual([426141766, 3756669]);
+  });
+
+  it('monthSteps counts the firsts of November to April', () => {
+    expect(monthSteps('2026-09-29', 0, 32)).toBe(0);
+    expect(monthSteps('2026-09-29', 32, 34)).toBe(1);
+    expect(monthSteps('2026-09-29', 0, 250)).toBe(6);
+    expect(monthSteps('2026-09-29', 34, 250)).toBe(5);
+  });
+
+  it('ratings are unchanged until 1 November, then a step runs once', () => {
+    const start = newLeague(leagueFile(), 'TOR', 7, { growth: true });
+    const nov1 = dayOf(start, '2026-11-01');
+    const before = simUntil(start, sim, { date: '2026-10-31' });
+    expect(before.day).toBe(nov1 - 1);
+    expect(before.trend).toBeNull();
+    expect(ratingsOf(before)).toBe(ratingsOf(start));
+    // The step is taken as the counter reaches 1 November, so its games are played on the new ratings.
+    const after = simUntil(before, sim, { date: '2026-11-01' });
+    expect(after.day).toBe(nov1);
+    expect(after.trend!.day).toBe(nov1);
+    expect(ratingsOf(after)).not.toBe(ratingsOf(start));
+    expect(after.dev).toBe(start.dev);
+    for (const p of players(start)) expect(after.trend!.overall[p.id]).toBe(p.overall);
+    // Played on through November: the step is not run twice.
+    const later = simUntil(after, sim, { date: '2026-11-20' });
+    expect(later.trend).toEqual(after.trend);
+    expect(ratingsOf(later)).toBe(ratingsOf(after));
+  });
+
+  it('six steps have run by the end of the regular season; trend holds the overalls before the last one', () => {
+    let st = newLeague(leagueFile(), 'TOR', 8, { growth: true });
+    const start = meanOverall(st);
+    const seen: number[] = [];
+    let beforeStep = st;
+    while (st.phase === 'regular') {
+      const next = simDay(st, sim);
+      if (next.trend !== null && next.trend !== st.trend) { seen.push(next.trend.day); beforeStep = st; }
+      st = next;
+    }
+    expect(seen).toEqual(['2026-11-01', '2026-12-01', '2027-01-01', '2027-02-01', '2027-03-01', '2027-04-01'].map((d) => dayOf(st, d)));
+    for (const p of players(beforeStep)) expect(st.trend!.overall[p.id]).toBe(p.overall);
+    expect(Object.keys(st.trend!.overall).length).toBe(players(st).length);
+    console.log(`mean overall ${start.toFixed(2)} -> ${meanOverall(st).toFixed(2)} after six steps`);
+    // No -0 anywhere, a JSON round trip is the same state.
+    expect(JSON.parse(JSON.stringify(st))).toEqual(st);
+    expect(JSON.stringify(st)).not.toContain('-0,');
+  });
+
+  it('a split season (save, load, play on) equals a straight one with growth on', () => {
+    const start = newLeague(leagueFile(), 'TOR', 9, { growth: true });
+    const straight = saveToJson(simUntil(start, sim, 'end'));
+    // Stops on dates around 1 November and 1 December, then a week at a time, saving and loading at each.
+    let st = start;
+    for (const stop of [{ date: '2026-10-31' }, { date: '2026-11-01' }, { date: '2026-11-02' }, { date: '2026-12-01' }] as const) {
+      st = loadFromJson(saveToJson(simUntil(st, sim, stop)));
+    }
+    for (let i = 0; i < 40; i++) st = loadFromJson(saveToJson(simUntil(st, sim, 'week')));
+    expect(saveToJson(simUntil(st, sim, 'end'))).toBe(straight);
+  });
+
+  it('a stop that leaves the user\'s day open across 1 November takes the step when the day closes', () => {
+    // TOR play on 31 October in the real schedule: stop before it, play his game alone, save and load.
+    const start = newLeague(leagueFile(), 'TOR', 10, { growth: true });
+    const straight = simUntil(start, sim, 'end');
+    const eve = simUntil(start, sim, { date: '2026-10-31' });
+    const open = simUntil(eve, sim, 'nextUserGame');
+    expect(open.day).toBe(dayOf(start, '2026-10-31'));
+    expect(open.trend).toBeNull();
+    const loaded = loadFromJson(saveToJson(open));
+    const closed = simUntil(loaded, sim, 'day');
+    expect(closed.trend!.day).toBe(dayOf(start, '2026-11-01'));
+    expect(saveToJson(simUntil(closed, sim, 'end'))).toBe(saveToJson(straight));
+    expect(saveToJson(simUntil(loaded, sim, 'end'))).toBe(saveToJson(straight));
+  });
+
+  it('a version 2 save converts: growth on, dev for every player, same dev on a second load', () => {
+    const grown = simUntil(newLeague(leagueFile(), 'MTL', 12), sim, { date: '2026-11-10' });
+    const text = asV2(grown);
+    const a = loadFromJson(text), b = loadFromJson(text);
+    expect(a.version).toBe(3);
+    expect(a.growth).toBe(true);
+    expect(a.trend).toBeNull();
+    expect(Object.keys(a.dev).sort()).toEqual(players(grown).map((p) => p.id).sort());
+    expect(a.dev).toEqual(b.dev);
+    // Ratings, stats, lines and locks are the save's own.
+    expect(a.clubs).toEqual(grown.clubs);
+    expect(a.stats).toEqual(grown.stats);
+    expect(a.results).toEqual(grown.results);
+    expect(JSON.parse(JSON.stringify(a))).toEqual(a);
+    // Saved again it is a version 3 save that loads as it is.
+    expect(loadFromJson(saveToJson(a))).toEqual(a);
+  });
+
+  it('a version 2 save from mid-season, mid-playoffs and after the final each convert and play on', () => {
+    const base = newLeague(leagueFile(), 'TOR', 13);
+    const mid = simUntil(base, sim, { date: '2027-01-15' });
+    const po = simUntil(simUntil(base, sim, 'seasonEnd'), sim, 'day');
+    const done = simUntil(base, sim, 'end');
+    expect(mid.phase).toBe('regular');
+    expect(po.phase).toBe('playoffs');
+    expect(done.phase).toBe('done');
+    for (const st of [mid, po, done]) {
+      const l = loadFromJson(asV2(st));
+      expect(l.version).toBe(3);
+      expect(l.growth).toBe(true);
+      expect(Object.keys(l.dev).length).toBe(players(l).length);
+      const end = simUntil(l, sim, 'end');
+      expect(end.phase).toBe('done');
+      expect(end.playoffs!.champion).not.toBeNull();
+      expect(JSON.parse(JSON.stringify(end))).toEqual(end);
+    }
+    // Played on from mid-season the remaining firsts bring steps; in the playoffs none.
+    expect(simUntil(loadFromJson(asV2(mid)), sim, 'seasonEnd').trend!.day).toBe(dayOf(mid, '2027-04-01'));
+    expect(simUntil(loadFromJson(asV2(po)), sim, 'end').trend).toBeNull();
+  });
+
+  it('a version 1 save is still refused', () => {
+    const good = JSON.parse(saveToJson(newLeague(leagueFile(), 'VAN', 3))) as Record<string, unknown>;
+    expect(() => loadFromJson(JSON.stringify({ ...good, version: 1 }))).toThrow(/version 1.*rating scale/);
+    expect(() => loadFromJson(JSON.stringify({ ...good, version: 4 }))).toThrow(/version 4/);
+    expect(() => loadFromJson(JSON.stringify({ ...good, dev: 'x' }))).toThrow(/dev/);
+  });
+
+  it('a month step on the real file takes under 100 ms', () => {
+    const start = newLeague(leagueFile(), 'TOR', 14, { growth: true });
+    const off = newLeague(leagueFile(), 'TOR', 14);
+    const eveOn = simUntil(start, sim, { date: '2026-10-31' }), eveOff = simUntil(off, sim, { date: '2026-10-31' });
+    const time = (s: LeagueState) => { const t = performance.now(); simUntil(s, sim, 'day'); return performance.now() - t; };
+    // The day that closes on 31 October brings the step; the same day with growth off is the games alone.
+    const withStep = Math.min(time(eveOn), time(eveOn), time(eveOn)), without = Math.min(time(eveOff), time(eveOff), time(eveOff));
+    console.log(`day with step ${withStep.toFixed(1)} ms, same day without ${without.toFixed(1)} ms`);
+    expect(withStep - without).toBeLessThan(100);
+    expect(withStep).toBeLessThan(100);
+  });
+});

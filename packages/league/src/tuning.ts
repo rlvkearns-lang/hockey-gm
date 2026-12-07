@@ -54,6 +54,8 @@ export const TUNING = {
     timing: { sd: 1, limit: 2 },
     fade: { sd: 0.25, min: 0.6, max: 1.6 },
     drive: { sd: 0.2, min: 0.5, max: 1.5 },
+    /** One month step is this share of a year's change; `played` is 1 at `playedFull` of his club's games, a line below, `playedAtLeast` at the least. */
+    monthShare: 0.08, playedFull: 0.6, playedAtLeast: 0.3,
     /** Growth is scaled by `playedFloor` + (1 - `playedFloor`) * played (0 to 1). */
     playedFloor: 0.4,
     /** Ratings stay in this range (an attribute already below `floor` is never lifted by the clamp). */

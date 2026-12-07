@@ -1,5 +1,6 @@
 /** Saving and loading: a save is `JSON.stringify` of the state. */
-import type { LeagueFile, LeagueState } from './types';
+import { makeDev } from './growth';
+import type { Dev, LeagueFile, LeagueState } from './types';
 
 export function saveToJson(state: LeagueState): string {
   return JSON.stringify(state);
@@ -17,8 +18,8 @@ export function loadFromJson(text: string, file?: LeagueFile): LeagueState {
   if (!isObj(s) || !('version' in s) || !('clubs' in s) || !('userClub' in s)) throw new Error('not a hockey-gm save');
   // Version 1 holds every rating on the scale before it was raised (Task 12, the sim's RATING_MAP): played on the new
   // scale it would be a league of much weaker men, so it is refused.
-  if (s.version === 1) throw new Error('this save is version 1, from before the rating scale was raised (this page reads version 2): start a new season');
-  if (s.version !== 2) throw new Error(`unknown save version ${String(s.version)} (this page reads version 2)`);
+  if (s.version === 1) throw new Error('this save is version 1, from before the rating scale was raised (this page reads version 3): start a new season');
+  if (s.version !== 2 && s.version !== 3) throw new Error(`unknown save version ${String(s.version)} (this page reads version 3)`);
   const bad = (field: string, why: string): never => { throw new Error(`damaged save: ${field} ${why}`); };
   if (typeof s.season !== 'string') bad('season', 'is not a string');
   if (typeof s.seed !== 'number') bad('seed', 'is not a number');
@@ -45,7 +46,24 @@ export function loadFromJson(text: string, file?: LeagueFile): LeagueState {
   const st = s.stats;
   if (!isObj(st) || !isObj(st.regular) || !isObj(st.playoffs) || !isObj(st.regular.skaters) || !isObj(st.regular.goalies) || !isObj(st.playoffs.skaters) || !isObj(st.playoffs.goalies)) bad('stats', 'is missing its regular and playoff books');
   if (s.playoffs === undefined) bad('playoffs', 'is missing');
-  return withContracts(s as unknown as LeagueState, file);
+  if (s.version === 3) {
+    if (typeof s.growth !== 'boolean') bad('growth', 'is not true or false');
+    if (!isObj(s.dev)) bad('dev', 'is missing');
+    if (s.trend !== null && !(isObj(s.trend) && typeof s.trend.day === 'number' && isObj(s.trend.overall))) bad('trend', 'is not null or a day with overalls');
+  }
+  return withContracts(toVersion3(s as unknown as LeagueState), file);
+}
+
+/**
+ * A version 2 save becomes version 3: growth on, a `dev` for every player (drawn from the save's own seed, so the same
+ * save always gives the same values), `trend` null. His ratings, stats, lines and locks are not touched. A version 3
+ * save is returned as it is.
+ */
+function toVersion3(state: LeagueState): LeagueState {
+  if ((state.version as number) === 3) return state;
+  const dev: Record<string, Dev> = {};
+  for (const c of state.clubs) for (const p of c.players) dev[p.id] = makeDev(p, state.seed);
+  return { ...state, version: 3, growth: true, dev, trend: null };
 }
 
 /**

@@ -152,8 +152,8 @@ export type NewsItem = {
 };
 
 export type LeagueState = {
-  /** 2: ratings on the raised scale (Task 12); a version 1 save holds the old one and is refused. */
-  version: 2;
+  /** 3: growth fields added (a version 2 save is converted on load); a version 1 save holds the old rating scale and is refused. */
+  version: 3;
   season: string;
   seed: number;
   userClub: string;
@@ -174,4 +174,10 @@ export type LeagueState = {
   records: Record<string, ClubRecord>;
   /** Player totals, running sums. */
   stats: { regular: StatBook; playoffs: StatBook };
+  /** Growth, ageing and the off-season are on (off: the season plays as stage 1 did). */
+  growth: boolean;
+  /** Hidden values by player id (empty when growth is off). */
+  dev: Record<string, Dev>;
+  /** Overalls before the latest growth step and the day it ran (the first of that month): the page's up and down marks. */
+  trend: { day: number; overall: Record<string, number> } | null;
 };

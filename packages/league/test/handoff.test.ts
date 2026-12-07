@@ -114,10 +114,10 @@ describe('loadFromJson', () => {
     expect(() => loadFromJson('[1,2]')).toThrow(/not a hockey-gm save/);
     expect(() => loadFromJson('{"name":"something else"}')).toThrow(/not a hockey-gm save/);
     const good = JSON.parse(saveToJson(newLeague(leagueFile(), 'VAN', 3))) as Record<string, unknown>;
-    expect(() => loadFromJson(JSON.stringify({ ...good, version: 3 }))).toThrow(/version 3/);
+    expect(() => loadFromJson(JSON.stringify({ ...good, version: 4 }))).toThrow(/version 4/);
     // Task 12: a version 1 save holds ratings on the scale before it was raised (RATING_MAP); it is refused, not read as new.
     expect(() => loadFromJson(JSON.stringify({ ...good, version: 1 }))).toThrow(/version 1.*rating scale/);
-    expect(good.version).toBe(2);
+    expect(good.version).toBe(3);
     expect(() => loadFromJson(JSON.stringify({ ...good, clubs: 'x' }))).toThrow(/clubs/);
     expect(() => loadFromJson(JSON.stringify({ ...good, userClub: 'XXX' }))).toThrow(/userClub/);
     expect(() => loadFromJson(JSON.stringify({ ...good, day: 'x' }))).toThrow(/day/);

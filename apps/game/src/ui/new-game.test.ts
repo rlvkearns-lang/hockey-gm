@@ -9,12 +9,12 @@ const app = {} as App;
 
 describe('the autosave row', () => {
   it('reads the version a save declares', () => {
-    expect(saveVersion('{"version":2,"clubs":[]}')).toBe(2);
+    expect(saveVersion('{"version":3,"clubs":[]}')).toBe(3);
     expect(saveVersion('{"clubs":[],"version": 1}')).toBe(1);
     expect(saveVersion('nonsense')).toBeNull();
   });
-  it('a version 2 save is offered as Continue', () => {
-    const row = savedGameRow(app, { meta, json: '{"version":2,"clubs":[]}' });
+  it('a version 3 save is offered as Continue', () => {
+    const row = savedGameRow(app, { meta, json: '{"version":3,"clubs":[]}' });
     expect(row.querySelector('button')!.textContent).toMatch(/^Continue: VAN/);
   });
   it('a version 1 save is an old save with Delete, no Continue; Delete takes the row away', async () => {

@@ -229,7 +229,7 @@ describe('the day invariant for an open day', () => {
     const at = toUserDay(newLeague(leagueFile(), USER, 23));
     const open = simUntil(at, sim, 'nextUserGame');
     const loaded = loadFromJson(saveToJson(open));
-    expect(loaded.version).toBe(2);
+    expect(loaded.version).toBe(3);
     expect(saveToJson(loaded)).toBe(saveToJson(open));
     expect(saveToJson(simUntil(loaded, sim, 'day'))).toBe(saveToJson(simUntil(open, sim, 'day')));
     expect(saveToJson(simUntil(loaded, sim, 'nextUserGame'))).toBe(saveToJson(simUntil(open, sim, 'nextUserGame')));

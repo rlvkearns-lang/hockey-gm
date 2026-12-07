@@ -17,12 +17,13 @@ import { coachPlan } from './coach';
 import { advance, firstGames, roundOf, scoreSeries, seedPlayoffs } from './playoffs';
 import { generateSchedule, scheduleFromFile } from './schedule';
 import { emptyRecord, places, playoffCertainty } from './standings';
+import { growthStep, makeDev, rerate } from './growth';
 import { addGame, emptyBook } from './stats';
 import { TUNING } from './tuning';
 import type { ClubState, GameRecord, GameSlot, LeagueFile, LeagueState, NewsItem, StatBook } from './types';
 import { addDays, dateOf, dayNumber, gameSeed } from './util';
 
-export function newLeague(file: LeagueFile, userClub: string, seed: number): LeagueState {
+export function newLeague(file: LeagueFile, userClub: string, seed: number, opts?: { growth?: boolean }): LeagueState {
   const clubs: ClubState[] = file.clubs.map((c) => ({
     id: c.id, name: c.name, conference: c.conference, division: c.division, colour: c.colour,
     players: c.players, cap: c.cap, lines: null, units: null, tactics: null, goalie: null, scratches: [],
@@ -43,10 +44,62 @@ export function newLeague(file: LeagueFile, userClub: string, seed: number): Lea
   for (const s of schedule) if (!ids.has(s.home) || !ids.has(s.away)) throw new Error(`game ${s.id}: ${s.home} v ${s.away} names a club not in the league`);
   const records: LeagueState['records'] = {};
   for (const c of clubs) records[c.id] = emptyRecord();
+  const growth = opts?.growth === true;
+  const dev: LeagueState['dev'] = {};
+  if (growth) for (const c of clubs) for (const p of c.players) dev[p.id] = makeDev(p, seed);
   return {
-    version: 2, season: file.season, seed, userClub, day: 0, start, clubs, capLimits: file.capLimits, schedule, results: {},
+    version: 3, season: file.season, seed, userClub, day: 0, start, clubs, capLimits: file.capLimits, schedule, results: {},
     playoffs: null, phase: 'regular', news: [], records, stats: { regular: emptyBook(), playoffs: emptyBook() },
+    growth, dev, trend: null,
   };
+}
+
+/** The days (counted from `start`) of the firsts of November to April that fall after `fromDay` and on or before `toDay`. */
+export function stepDays(start: string, fromDay: number, toDay: number): number[] {
+  const z = dayNumber(start);
+  const [y0, m0] = start.split('-').map(Number) as [number, number];
+  const out: number[] = [];
+  for (let i = 0; i < 1200; i++) {
+    const y = y0 + Math.floor((m0 - 1 + i) / 12), m = ((m0 - 1 + i) % 12) + 1;
+    const day = dayNumber(`${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-01`) - z;
+    if (day > toDay) break;
+    if (day > fromDay && (m >= 11 || m <= 4)) out.push(day);
+  }
+  return out;
+}
+
+/** The steps due between two days: one for each first of the month from November to April passed (after `fromDay`, up to `toDay`). */
+export const monthSteps = (start: string, fromDay: number, toDay: number): number => stepDays(start, fromDay, toDay).length;
+
+/**
+ * Growth steps due as the day counter moves to `toDay` (on a working copy: it replaces clubs, dev stays, trend is set).
+ * `fromDay`: the steps already taken reach this day. `played`: games dressed so far over his club's games so far (1 at 60%
+ * or more, a straight line below, at least 0.3; 1 for a club with no game yet).
+ */
+function growStep(st: LeagueState, fromDay: number, toDay: number): void {
+  if (!st.growth) return;
+  const G = TUNING.growth;
+  const last = st.trend?.day ?? -1;
+  for (const day of stepDays(st.start, Math.max(fromDay, last), toDay)) {
+    const stamp = `${st.season}:${addDays(st.start, day).slice(0, 7)}`;
+    const before: Record<string, number> = {};
+    const book = st.stats.regular;
+    st.clubs = st.clubs.map((c) => {
+      const gp = st.records[c.id]?.gp ?? 0;
+      return {
+        ...c,
+        players: c.players.map((p) => {
+          before[p.id] = p.overall;
+          const d = st.dev[p.id];
+          if (d === undefined) return p;
+          const dressed = (p.position === 'G' ? book.goalies[p.id]?.gp : book.skaters[p.id]?.gp) ?? 0;
+          const played = gp === 0 ? 1 : Math.min(1, Math.max(G.playedAtLeast, dressed / gp / G.playedFull));
+          return rerate(growthStep(p, d, G.monthShare, played, st.seed, stamp), d);
+        }),
+      };
+    });
+    st.trend = { day, overall: before };
+  }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -268,7 +321,11 @@ function playDay(st: LeagueState, sim: GameSimulator, mineOnly = false): number 
     clinchNews(st, d, clubs, certainBefore);
     return todo.length;
   }
+  // Growth: the firsts passed since the last closed game day (an open day was left with the same last closed day).
+  let lastClosed = -1;
+  for (let i = idx.days.length - 1; i >= 0; i--) if (idx.days[i]! < d) { lastClosed = idx.days[i]!; break; }
   st.day = d + 1;
+  growStep(st, lastClosed + 1, d + 1);
   starsNews(st, d, today, clubs);
   clinchNews(st, d, clubs, certainBefore);
 
@@ -398,7 +455,11 @@ export function simUntil(state: LeagueState, sim: GameSimulator, stop: SimStop, 
   };
   if (typeof stop === 'object') {
     for (;;) { const d = nextGameDay(st); if (d === null || d >= target!) break; step(); }
-    if (st.phase !== 'done' && st.day < target!) st.day = target!;
+    if (st.phase !== 'done' && st.day < target!) {
+      // The days before the date are played; the counter jumps over days without games: steps for firsts passed.
+      growStep(st, st.day, target!);
+      st.day = target!;
+    }
     return done === 0 && st.day === state.day ? state : st;
   }
   switch (stop) {
