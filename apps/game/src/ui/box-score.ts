@@ -2,7 +2,7 @@
  * Box score (#/game/<id>): the line score by period, the scoring summary by period, penalties, the shootout, team
  * totals, each club's skaters and goalies, and the three stars. An older game kept only in summary shows what is left.
  */
-import { dateLong, dateShort, pct3, signed, toi } from '../format';
+import { dateLong, pct3, signed, toi } from '../format';
 import type { BoxGoalie, BoxSkater, BoxView } from '../protocol';
 import type { App } from './app';
 import { chip, clubHref, clubLink, clubName, h, playerLink, section } from './dom';
@@ -44,7 +44,7 @@ export async function boxScorePage(app: App, root: HTMLElement, args: string[]):
 
   const stars = section('Three stars', h('ol', { class: 'three-stars' }, ...v.stars.map((s) => h('li', null, clubLink(s.club), h('b', null, playerLink(s.id, s.name)), s.line ? h('span', { class: 'muted' }, ` ${s.line}`) : null))));
 
-  const back = h('p', { class: 'back' }, h('a', { href: `#/schedule/${v.date}` }, `‹ All scores, ${dateShort(v.date)}`));
+  const back = h('p', { class: 'back' }, h('a', { href: '#/home' }, '‹ Home'));
   const dec = v.decisions.length === 0 ? null : h('p', { class: 'decisions' }, ...v.decisions.map((d) => h('span', { class: 'dec' },
     h('b', null, `${d.decision === 'OTL' ? (v.decidedIn === 'shootout' ? 'SOL' : 'OTL') : d.decision}: `), clubLink(d.club), ' ', playerLink(d.id, d.name))));
   root.append(h('h1', { class: 'sr-only' }, `${clubName(v.away)} at ${clubName(v.home)}`), back, head, dec ?? '', section('Line score', lineScore));

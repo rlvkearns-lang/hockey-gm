@@ -45,3 +45,18 @@ describe('box score # column', () => {
     }
   });
 });
+
+describe('box score back link', () => {
+  it('goes Home', async () => {
+    const view = {
+      id: 'g1', date: '2027-10-10', label: null, home: 'TOR', away: 'VAN', score: { home: 2, away: 1 }, decidedIn: 'regulation', trimmed: false,
+      periods: ['1st'], byPeriod: { home: [2], away: [1] }, scoring: [], penalties: [], shootout: [], team: [],
+      skaters: { home: [], away: [] }, goalies: { home: [], away: [] }, decisions: [], shots: null, stars: [],
+    } as unknown as BoxView;
+    const root = document.createElement('div');
+    await boxScorePage({ client: { get: async () => view } } as unknown as App, root, ['g1']);
+    const a = root.querySelector('.back a')!;
+    expect(a.getAttribute('href')).toBe('#/home');
+    expect(a.textContent).toBe('‹ Home');
+  });
+});
