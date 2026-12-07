@@ -187,7 +187,7 @@ export const TUNING = {
     close: 0.2,
     estimate: { spread: 0.5, shared: 0.6, own: 0.8, errAt18: 6, perYear: 1.2, floor: 1.5, seen: { A: 0.75, B: 0.9, C: 1.05, D: 1.2 }, sure: [2, 3.2, 4.4, 5.6] },
     roles: {
-      franchise: 88,
+      franchise: 91,
       F: [[82, 'Top-line forward'], [78, 'Top-six forward'], [74, 'Middle-six forward'], [70, 'Depth forward']],
       D: [[83, 'Top-pair defenceman'], [77, 'Top-four defenceman'], [71, 'Depth defenceman']],
       G: [[80, 'Starting goalie'], [72, 'Backup goalie']],

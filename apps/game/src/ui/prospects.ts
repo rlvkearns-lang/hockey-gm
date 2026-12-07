@@ -50,7 +50,7 @@ function starButton(app: App, row: ProspectRow, onChange: () => void): HTMLButto
 }
 
 /** Everything the board needs of the page around it: a first column of its own (a later page adds buttons here) and the pick or rank column. */
-export type BoardOptions = { mode: 'rank' | 'pick'; leagues: string[]; extra?: Column<ProspectRow>[]; tableClass?: string };
+export type BoardOptions = { mode: 'rank' | 'pick'; leagues: string[]; extra?: Column<ProspectRow>[] };
 
 /** The filters and the table, as one element. `state` is the page's module state. */
 export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, opts: BoardOptions): HTMLElement {
@@ -84,7 +84,7 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
   const draw = (): void => {
     const shown = rows.filter((r) => (state.pos === 'All' || GROUP(r.position) === state.pos) && (state.league === 'All' || r.league === state.league) && (!state.saved || r.starred));
     out.replaceChildren(sortableTable(cols(), shown, {
-      class: `compact prospects ${opts.tableClass ?? ''}`.trim(), scroll: true, rowClass: (r) => (r.mine ? 'mine' : ''),
+      class: 'compact prospects', scroll: true, rowClass: (r) => (r.mine ? 'mine' : ''),
       ...(state.sort !== undefined ? { sort: state.sort } : {}),
       onSorted: (key, desc) => { state.sort = { key, desc }; },
     }));

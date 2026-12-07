@@ -51,7 +51,9 @@ const ROUTES: Record<string, Page> = {
   menu: menuPage,
 };
 /** The nav item a route sits under. */
-const NAV_OF: Record<string, string> = { game: 'schedule', offseason: 'home', prospect: 'draft' };
+const NAV_OF: Record<string, string> = { game: 'schedule', offseason: 'home' };
+/** The rail entry a route sits under; a prospect card sits under the page he was opened from (a team's Prospects, else the Draft board). */
+const navFor = (r: string, from: { hash: string } | null | undefined): string => (r === 'prospect' ? (from?.hash.startsWith('#/prospects') === true ? 'prospects' : 'draft') : NAV_OF[r] ?? r);
 const TITLES: Record<string, string> = {
   home: 'Home', standings: 'Standings', schedule: 'Calendar', game: 'Box score', roster: 'Team', club: 'Team', lines: 'Lines', tactics: 'Tactics', menu: 'Menu',
   player: 'Player', stats: 'Stats', records: 'Records', playoffs: 'Playoffs', saves: 'Saves', new: 'New game', offseason: 'Off-season', draft: 'Draft', prospects: 'Prospects', prospect: 'Prospect',
@@ -104,7 +106,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     storage: false,
     busy: false,
     from: null,
-    setSummary(s: Summary | null) { app.summary = s; cards.invalidate(); const r = parse().route; bar.update(s, NAV_OF[r] ?? r); void syncTickers(); },
+    setSummary(s: Summary | null) { app.summary = s; cards.invalidate(); const r = parse().route; bar.update(s, navFor(r, app.from)); void syncTickers(); },
     refresh: () => { void route(); },
     sim: (stop) => sim(stop),
     startSeason: () => startSeason(),
@@ -200,7 +202,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
       const label = r === 'club' ? 'Roster' : NAV.find((n) => n.route === r)?.label ?? TITLES[r] ?? r;
       app.from = { hash: `#/${[r, ...args].join('/')}`, label };
     }
-    bar.update(app.summary, NAV_OF[r] ?? r);
+    bar.update(app.summary, navFor(r, app.from));
     const n = ++drawing;
     const root = h('div', { class: `page page-${r}` });
     statusHome.append(statusEl);

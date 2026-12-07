@@ -8,7 +8,7 @@ import { newBoardState, prospectBoard } from './prospects';
 
 const state = newBoardState({ key: 'rank', desc: false });
 
-export async function draftPage(app: App, root: HTMLElement, _args: string[]): Promise<void> {
+export async function draftPage(app: App, root: HTMLElement): Promise<void> {
   const v = await app.client.get({ kind: 'draftBoard' });
   root.append(
     h('div', { class: 'page-head' }, h('h1', null, 'Draft'), h('span', { class: 'draft-year num' }, String(v.year))),

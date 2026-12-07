@@ -48,7 +48,7 @@ export async function prospectPage(app: App, root: HTMLElement, args: string[]):
       section('Player',
         kv('Position', POS[v.position] ?? v.position), kv('Age', v.age), kv('Born', v.born), kv('Birthplace', v.birthplace), kv('Country', v.country),
         kv('Height', feet(v.height)), kv('Weight', `${v.weight} lb`), kv(goalie ? 'Catches' : 'Shoots', v.shoots === 'L' ? 'Left' : 'Right'),
-        kv('Team', v.team), kv('League', h('span', null, v.league, ' ', h('span', { class: 'grade', title: `Grade ${v.grade}` }, v.grade))),
+        kv('Plays for', v.team), kv('League', h('span', null, v.league, ' ', h('span', { class: 'grade', title: `Grade ${v.grade}` }, v.grade))),
         v.club === null ? null : kv('Rights', clubLink(v.club, true)),
         drafted, v.rank === null ? null : kv('Rank', v.rank)),
       section('Estimate',

@@ -44,8 +44,9 @@ export function draftBoardView(st: LeagueState): DraftBoardView {
 
 /** One team's prospects (the rights it holds), best estimate first. */
 export function prospectsView(st: LeagueState, club: string): ProspectsView {
-  const team = st.clubs.find((c) => c.id === club);
-  if (team === undefined) throw new Error(`no team ${club}`);
+  // A team that does not exist (an old address) shows the user's own.
+  const team = st.clubs.find((c) => c.id === club) ?? st.clubs.find((c) => c.id === st.userClub)!;
+  club = team.id;
   const mid = (r: ProspectRow): number => r.range[0] + r.range[1];
   const rows = (st.prospects ?? []).filter((p) => p.club === club).map((p) => rowOf(st, p, null))
     .sort((a, b) => b.stars - a.stars || mid(b) - mid(a) || a.name.localeCompare(b.name));

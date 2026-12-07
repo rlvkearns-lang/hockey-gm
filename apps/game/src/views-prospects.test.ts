@@ -51,6 +51,18 @@ describe('draftBoardView', () => {
   });
 });
 
+describe('this season\'s line', () => {
+  it('a goalie\'s save percentage is a fraction, a skater\'s is null, and points are goals plus assists', () => {
+    const st0 = fresh();
+    const rows = draftBoardView(st0).rows;
+    const g = rows.find((r) => r.position === 'G')!, sk = rows.find((r) => r.position !== 'G')!;
+    const st = { ...st0, prospects: st0.prospects!.map((p) => (p.id === g.id ? { ...p, lines: [[2026, 'OHL', 20, 912, 0] as [number, string, number, number, number]] } : p.id === sk.id ? { ...p, lines: [[2026, 'OHL', 20, 5, 7] as [number, string, number, number, number]] } : p)) };
+    const b = draftBoardView(st).rows;
+    expect(b.find((r) => r.id === g.id)).toMatchObject({ gp: 20, savePct: 0.912 });
+    expect(b.find((r) => r.id === sk.id)).toMatchObject({ gp: 20, g: 5, a: 7, p: 12, savePct: null });
+  });
+});
+
 describe('starring', () => {
   it('toggles an id in the state, marks the row and survives a save round trip', () => {
     let st = fresh();
@@ -82,7 +94,7 @@ describe('prospectsView', () => {
     expect(prospectsView(st, 'VAN').rows.every((r) => r.mine)).toBe(true);
     expect(JSON.stringify(v)).not.toMatch(/"(level|ceil)"/);
   });
-  it('a team of no id is refused', () => { expect(() => prospectsView(st, 'XXX')).toThrow(); });
+  it('a team of no id gives the user\'s own team', () => { expect(prospectsView(st, 'XXX').club).toBe('VAN'); });
 });
 
 describe('prospectView', () => {
