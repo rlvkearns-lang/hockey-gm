@@ -118,3 +118,4 @@ Decisions the owner made while looking at screen designs on the design canvas. T
 ## Words (owner, 2026-12-07)
 
 - "hockey teams are teams, not clubs": every word a person reads says team.
+- Owner, 2026-12-07, after seeing the three options: "hmm. maybe C" (the side rail; not final). **[my call]** On a phone the rail becomes a bar along the bottom (Home, Calendar, Lineup, Trade, Talk, Menu) and Menu opens the grouped list. Drawn on the canvas as "Night: side rail (menu C) with Home, and on a phone".
