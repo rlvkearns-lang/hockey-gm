@@ -6,13 +6,16 @@
  * player id, so the same save always has the same summer.
  */
 import { firstYear, flatContract, nextSeasonLabel } from './labels';
+import { generateSchedule } from './schedule';
 import { playedShare } from './season';
 import { growthStep, makeDev, rerate, streamOf } from './growth';
 import { makeRookie, numbersFor, rookieLevel } from './rookies';
 import { gamesOf, shiftPotential, showPotential } from './potential';
-import { leagueOrder } from './standings';
+import { emptyRecord, leagueOrder } from './standings';
 import { goalieTotals, skaterTotals } from './stats';
+import { emptyBook } from './stats';
 import { TUNING } from './tuning';
+import { mix32 } from './util';
 import type { ClubState, Contract, HistoryEntry, LeaguePlayer, LeagueState, Mover, OffseasonPlayer, OffseasonSummary } from './types';
 
 function historyEntry(st: LeagueState): HistoryEntry {
@@ -265,4 +268,29 @@ export function closeSeason(state: LeagueState): LeagueState {
   st.offseason = summary;
   st.shown = shownNext(st, signed.added);
   return st;
+}
+
+/**
+ * From a closed season: everyone a year older (the summer's rookies are not: they are signed for the coming season at
+ * 19 to 23), books and records cleared, a new 84-game schedule starting 7 October of the new year with ids that start with
+ * the year, the label a year on. The owner's lines stay; each slot a retirement emptied is a news line on his team.
+ */
+export function startNextSeason(state: LeagueState): LeagueState {
+  if (!state.growth) throw new Error('growth is off: there is no off-season');
+  const o = state.offseason;
+  if (o === null) throw new Error('the season has not been closed: call closeSeason first');
+  const year = firstYear(o.next);
+  const start = `${year}-10-07`;
+  const rookies = new Set(o.rookies.map((r) => r.id));
+  const clubs = state.clubs.map((c) => ({ ...c, players: c.players.map((p) => (rookies.has(p.id) ? p : { ...p, age: p.age + 1 })) }));
+  const schedule = generateSchedule(clubs, mix32(state.seed ^ year), 84, { start }).map((g) => ({ ...g, id: `${year}-${g.id}` }));
+  const records: LeagueState['records'] = {};
+  for (const c of clubs) records[c.id] = emptyRecord();
+  return {
+    ...state,
+    season: o.next, start, day: 0, clubs, schedule, results: {}, playoffs: null, phase: 'regular',
+    news: o.holes.map((text) => ({ day: 0, date: start, kind: 'lineup' as const, text, club: state.userClub })),
+    records, stats: { regular: emptyBook(), playoffs: emptyBook() },
+    trend: null, offseason: null,
+  };
 }

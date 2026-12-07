@@ -9,7 +9,7 @@ export { saveToJson, loadFromJson, withContracts } from './save';
 export { setClub, type ClubPatch } from './club';
 export { seedPlayoffs } from './playoffs';
 export { lockAge, potentialOverall, tierOf, starsOf, showPotential } from './potential';
-export { closeSeason } from './offseason';
+export { closeSeason, startNextSeason } from './offseason';
 export { nextSeasonLabel } from './labels';
 export { makeRookie } from './rookies';
 export { TUNING } from './tuning';

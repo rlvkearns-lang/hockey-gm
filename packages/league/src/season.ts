@@ -18,6 +18,7 @@ import { advance, firstGames, roundOf, scoreSeries, seedPlayoffs } from './playo
 import { generateSchedule, scheduleFromFile } from './schedule';
 import { emptyRecord, places, playoffCertainty } from './standings';
 import { growthStep, makeDev, rerate } from './growth';
+import { firstYear } from './labels';
 import { shownFor } from './potential';
 import { addGame, emptyBook } from './stats';
 import { TUNING } from './tuning';
@@ -56,6 +57,9 @@ export function newLeague(file: LeagueFile, userClub: string, seed: number, opts
     growth, dev, trend: null, shown, offseason: null, history: [],
   };
 }
+
+/** Playoff game ids of a later season start with its first year (the regular season's ids do too), so no game id or seed repeats across seasons. */
+const gameIdPrefix = (st: LeagueState): string => (st.history.length > 0 ? `${firstYear(st.season)}-` : '');
 
 /** The days (counted from `start`) of the firsts of November to April that fall after `fromDay` and on or before `toDay`. */
 export function stepDays(start: string, fromDay: number, toDay: number): number[] {
@@ -370,10 +374,10 @@ function playDay(st: LeagueState, sim: GameSimulator, mineOnly = false): number 
     st.phase = 'playoffs';
     pushNews(st, d, { kind: 'playoffs', text: `The regular season is over. Playoff teams: ${st.playoffs.order.map(name).join(', ')}` });
     pushNews(st, d, { kind: 'playoffs', text: user.place === null ? `${name(st.userClub)} miss the playoffs` : `${name(st.userClub)} make the playoffs`, club: st.userClub });
-    const first = firstGames(st.playoffs, d + TUNING.playoffGap, st.start);
+    const first = firstGames(st.playoffs, d + TUNING.playoffGap, st.start, gameIdPrefix(st));
     st.schedule.push(...first);
   } else if (st.phase === 'playoffs' && firstDayFrom(idx, st.day) === null) {
-    const step = advance(st.playoffs!, d, st.start, name);
+    const step = advance(st.playoffs!, d, st.start, name, gameIdPrefix(st));
     st.schedule.push(...step.slots);
     for (const n of step.news) pushNews(st, d, n);
     if (st.playoffs!.champion !== null) st.phase = 'done';

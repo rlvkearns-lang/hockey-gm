@@ -1,7 +1,8 @@
 /** The off-season: closeSeason and startNextSeason (fake simulator, growth on, the real league file). */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { GOALIE_ATTRS, SKATER_ATTRS } from '@hockey/engine';
-import { TUNING, closeSeason, loadFromJson, lockAge, newLeague, saveToJson, simUntil, type LeagueState, type LeaguePlayer } from '../src/index';
+import { simulateQuick } from '@hockey/sim';
+import { TUNING, closeSeason, coachSetup, startNextSeason, standings, loadFromJson, lockAge, newLeague, saveToJson, simUntil, type LeagueState, type LeaguePlayer } from '../src/index';
 import { resignHit } from '../src/offseason';
 import { fakeSim, leagueFile } from './helpers';
 
@@ -298,4 +299,193 @@ describe('the new fields are filled everywhere (P2)', () => {
     const old = loadFromJson(JSON.stringify(v3), leagueFile());
     expect([old.offseason, old.history]).toEqual([null, []]);
   });
+});
+
+/** Every club can dress 12 forwards, 6 defencemen and 2 goalies from lines of its own men. */
+function expectLegal(st: LeagueState, why: string, minimums = true): void {
+  for (const c of st.clubs) {
+    const n = counts(c);
+    if (minimums) {
+      expect(n.F, `${why} ${c.id} F`).toBeGreaterThanOrEqual(14);
+      expect(n.D, `${why} ${c.id} D`).toBeGreaterThanOrEqual(8);
+      expect(n.G, `${why} ${c.id} G`).toBeGreaterThanOrEqual(3);
+    }
+    const team = coachSetup(c, { backToBack: false, gameSeed: 1 });
+    const ids = new Set(c.players.map((p) => p.id));
+    const f = team.lines.forwards.flat(), d = team.lines.defence.flat();
+    expect([f.length, d.length], `${why} ${c.id}`).toEqual([12, 6]);
+    expect(new Set([...f, ...d]).size).toBe(18);
+    for (const id of [...f, ...d, team.lines.goalie]) expect(ids.has(id), `${why} ${c.id} ${id}`).toBe(true);
+    expect(c.players.filter((p) => p.position === 'G').length).toBeGreaterThanOrEqual(2);
+  }
+}
+
+describe('startNextSeason', () => {
+  it('needs a closed season; with growth off it throws', () => {
+    expect(() => startNextSeason(done)).toThrow();
+    const off = simUntil(newLeague(leagueFile(), 'TOR', 7), sim, 'end');
+    expect(() => startNextSeason(off)).toThrow(/growth is off/);
+  });
+
+  it('ages +1, 84 games a team, empty books and records, season label and start a year on', () => {
+    const closed = closeSeason(done);
+    const next = startNextSeason(closed);
+    expect(next.season).toBe('2027-28');
+    expect(next.start).toBe('2027-10-07');
+    expect(next.day).toBe(0);
+    expect(next.phase).toBe('regular');
+    expect(next.playoffs).toBeNull();
+    expect(next.offseason).toBeNull();
+    expect(next.trend).toBeNull();
+    expect(next.results).toEqual({});
+    expect(next.stats.regular).toEqual({ skaters: {}, goalies: {} });
+    expect(next.stats.playoffs).toEqual({ skaters: {}, goalies: {} });
+    for (const c of next.clubs) {
+      expect(next.records[c.id]).toEqual({ gp: 0, w: 0, l: 0, otl: 0, rw: 0, row: 0, gf: 0, ga: 0, homeW: 0, homeL: 0, homeOtl: 0, awayW: 0, awayL: 0, awayOtl: 0, last: '' });
+      expect(next.schedule.filter((g) => g.home === c.id || g.away === c.id)).toHaveLength(84);
+    }
+    expect(next.schedule[0]!.date >= '2027-10-07').toBe(true);
+    expect(next.schedule.every((g) => g.id.startsWith('2027-G'))).toBe(true);
+    const was = new Map(players(closed).map((p) => [p.id, p.age]));
+    const fresh = new Set(closed.offseason!.rookies.map((r) => r.id));
+    for (const p of players(next)) expect(p.age, p.id).toBe(fresh.has(p.id) ? was.get(p.id)! : was.get(p.id)! + 1);
+    expect(next.history).toEqual(closed.history);
+    expect(next.capLimits).toEqual(closed.capLimits);
+    expect(next.shown).toEqual(closed.shown);
+    expect(next.dev).toEqual(closed.dev);
+  });
+
+  it('the owner’s lines keep the men still there; a hole gets a news line naming the man', () => {
+    const club = done.clubs.find((c) => c.id === 'TOR')!;
+    const F = club.players.filter((p) => ['C', 'LW', 'RW'].includes(p.position)).map((p) => p.id);
+    const D = club.players.filter((p) => ['LD', 'RD'].includes(p.position)).map((p) => p.id);
+    const G = club.players.filter((p) => p.position === 'G').map((p) => p.id);
+    const crafted: LeagueState = {
+      ...done,
+      clubs: done.clubs.map((c) => c.id !== 'TOR' ? c : { ...c, lines: { forwards: [[F[0]!, F[1]!, F[2]!], [F[3]!, F[4]!, F[5]!]], defence: [[D[0]!, D[1]!]], goalie: G[0]! }, goalie: G[0]! }),
+    };
+    const closed = closeSeason(withAges(crafted, { [F[1]!]: 45 }));
+    const next = startNextSeason(closed);
+    const t = next.clubs.find((c) => c.id === 'TOR')!;
+    expect(t.lines!.forwards[0]).toEqual([F[0], '', F[2]]);
+    expect(t.lines!.forwards[1]).toEqual([F[3], F[4], F[5]]);
+    const name = club.players.find((p) => p.id === F[1])!.name;
+    expect(next.news).toContainEqual({ day: 0, date: '2027-10-07', kind: 'lineup', text: `Line 1 C: ${name} retired`, club: 'TOR' });
+    expect(next.news.every((n) => n.kind === 'lineup' && n.club === 'TOR' && n.text.endsWith(' retired'))).toBe(true);
+    // The coach fills the slot and the team plays.
+    const team = coachSetup(t, { backToBack: false, gameSeed: 3 });
+    expect(team.lines.forwards[0]).toContain(F[0]!);
+    expect(team.lines.forwards.flat()).not.toContain(F[1]!);
+    expect(team.lines.forwards).toHaveLength(4);
+  });
+
+  it('a team whose goalies all retired, or left with nine forwards, dresses a legal line-up on day 0', () => {
+    const tor = done.clubs.find((c) => c.id === 'TOR')!;
+    const fw = tor.players.filter((p) => ['C', 'LW', 'RW'].includes(p.position));
+    const out = [...tor.players.filter((p) => p.position === 'G'), ...fw.slice(0, fw.length - 9)];
+    const next = startNextSeason(closeSeason(withAges(done, Object.fromEntries(out.map((p) => [p.id, 45])))));
+    expectLegal(next, 'short');
+  });
+
+  it('game ids of the new season do not repeat the old ones', () => {
+    const next = startNextSeason(closeSeason(done));
+    const old = new Set(done.schedule.map((g) => g.id));
+    expect(next.schedule.some((g) => old.has(g.id))).toBe(false);
+  });
+
+  it('save in the off-season, load, start: equals starting straight away', () => {
+    const closed = closeSeason(done);
+    const loaded = loadFromJson(saveToJson(closed), leagueFile());
+    expect(loaded).toEqual(closed);
+    expect(saveToJson(startNextSeason(loaded))).toBe(saveToJson(startNextSeason(closed)));
+  });
+
+  it('closeSeason and startNextSeason together take under 2 s on the real file', () => {
+    const t0 = performance.now();
+    startNextSeason(closeSeason(done));
+    const secs = (performance.now() - t0) / 1000;
+    console.log(`closeSeason + startNextSeason: ${secs.toFixed(2)} s`);
+    expect(secs).toBeLessThan(2);
+  });
+
+  it('a player past his lock age has a locked shown potential; a 20-year-old’s tier moved at most one step', () => {
+    const closed = closeSeason(done);
+    const next = startNextSeason(closed);
+    let locked = 0;
+    for (const p of players(next)) {
+      const d = next.dev[p.id]!, sh = next.shown[p.id]!;
+      if (p.age >= lockAge(d)) { locked++; expect(sh.locked, p.id).toBe(true); expect(sh.pot).toBeNull(); expect(sh.tier).toBeDefined(); } else expect(sh.locked, `${p.id} age ${p.age}`).toBe(false);
+      if (p.age === 20 && done.shown[p.id] !== undefined && !done.shown[p.id]!.locked) expect(Math.abs(rungOf(p, done.shown[p.id]!.tier) - rungOf(p, sh.tier))).toBeLessThanOrEqual(1);
+    }
+    expect(locked).toBeGreaterThan(300);
+  });
+});
+
+describe('seasons in a row (the real sim)', () => {
+  it('three seasons run without a throw; every team can dress 12 F, 6 D, 2 G on day 0 of each', () => {
+    let st = newLeague(leagueFile(), 'TOR', 7, { growth: true });
+    const seen = new Set<string>();
+    for (let season = 0; season < 3; season++) {
+      expectLegal(st, `season ${season + 1}`, season > 0);
+      st = simUntil(st, simulateQuick, 'end');
+      expect(st.phase).toBe('done');
+      for (const id of Object.keys(st.results)) { expect(seen.has(id), id).toBe(false); seen.add(id); }
+      for (const g of st.schedule) { expect(g.id).toBeDefined(); }
+      const seeds = new Set(Object.values(st.results).map((r) => r.result.seed));
+      expect(seeds.size).toBe(Object.keys(st.results).length);
+      st = startNextSeason(closeSeason(st));
+    }
+    expect(st.season).toBe('2029-30');
+    expect(st.history.map((h) => h.season)).toEqual(['2026-27', '2027-28', '2028-29']);
+    expectLegal(st, 'after three');
+  }, 120000);
+});
+
+describe('twenty summers', () => {
+  /** A done state with nothing played (growth reads a club with no game yet as played in full). */
+  const shell = (st: LeagueState): LeagueState => ({
+    ...st, phase: 'done', day: 1,
+    playoffs: { format: 'top16', round: 1, rounds: 1, order: [], champion: 'TOR', series: [{ id: 'R1-1', round: 1, conference: null, high: 'TOR', low: 'BOS', highSeed: '1', lowSeed: '2', winsHigh: 4, winsLow: 0, games: [], winner: 'TOR' }] },
+  });
+
+  it('an 18-year-old, a 41-year-old, a goalie and a rookie: attributes stay in 40..99 (or no further out than they began), finite, the shown range never below the overall', () => {
+    const base = newLeague(leagueFile(), 'TOR', 11, { growth: true });
+    const tor = base.clubs.find((c) => c.id === 'TOR')!;
+    const young = tor.players.find((p) => p.position === 'C')!.id, old = tor.players.find((p) => p.position === 'LD')!.id;
+    let st = withAges(base, { [young]: 18, [old]: 41 });
+    const bounds = new Map<string, [number, number]>();
+    const note = (p: LeaguePlayer) => {
+      const vals = [...SKATER_ATTRS.map((k) => p.attrs[k]), ...(p.goalie === null ? [] : GOALIE_ATTRS.map((k) => p.goalie![k]))];
+      vals.forEach((v, i) => { const key = `${p.id}:${i}`; if (!bounds.has(key)) bounds.set(key, [Math.min(40, v), Math.max(99, v)]); });
+    };
+    const check = (p: LeaguePlayer, d: typeof st.dev[string]) => {
+      const vals = [...SKATER_ATTRS.map((k) => p.attrs[k]), ...(p.goalie === null ? [] : GOALIE_ATTRS.map((k) => p.goalie![k]))];
+      vals.forEach((v, i) => { const [lo, hi] = bounds.get(`${p.id}:${i}`)!; expect(Number.isFinite(v)).toBe(true); expect(v, `${p.id}:${i}`).toBeGreaterThanOrEqual(lo); expect(v).toBeLessThanOrEqual(hi); });
+      expect(Number.isFinite(p.overall)).toBe(true);
+      d.pot.forEach((x) => expect(Number.isFinite(x)).toBe(true));
+    };
+    for (const p of players(st)) note(p);
+    let rookieId: string | null = null;
+    for (let summer = 0; summer < 20; summer++) {
+      const closed = closeSeason(shell(st));
+      if (rookieId === null) rookieId = closed.offseason!.rookies.find((r) => r.position === 'C')?.id ?? null;
+      for (const p of players(closed)) { if (!bounds.has(`${p.id}:0`)) note(p); check(p, closed.dev[p.id]!); const sh = closed.shown[p.id]!; if (sh.range !== null) expect(sh.range[0]).toBeGreaterThanOrEqual(p.overall); }
+      st = startNextSeason(closed);
+      if (summer === 4) expectLegal(st, 'summer 5');
+    }
+    expect(rookieId).not.toBeNull();
+    expectLegal(st, 'after twenty');
+  }, 120000);
+
+  it('twenty seasons of history entries serialise under 150 KB', () => {
+    let st = newLeague(leagueFile(), 'TOR', 13, { growth: true });
+    for (let summer = 0; summer < 20; summer++) {
+      const sk = Object.fromEntries(players(st).filter((p) => p.position !== 'G').slice(0, 12).map((p, i) => [p.id, { club: 'TOR', gp: 82, g: 40 - i, a: 60 - i, pm: 0, pim: 0, ppg: 0, ppa: 0, shg: 0, sha: 0, gwg: 0, s: 0, hits: 0, blk: 0, fow: 0, fol: 0, gv: 0, tk: 0, toi: 0, toiPp: 0, toiSh: 0 }]));
+      st = startNextSeason(closeSeason(shell({ ...st, stats: { ...st.stats, regular: { skaters: sk, goalies: {} } }, records: Object.fromEntries(st.clubs.map((c) => [c.id, { gp: 84, w: 40, l: 30, otl: 14, rw: 30, row: 35, gf: 250, ga: 240, homeW: 20, homeL: 15, homeOtl: 7, awayW: 20, awayL: 15, awayOtl: 7, last: '' }])) })));
+    }
+    expect(st.history).toHaveLength(20);
+    const size = JSON.stringify(st.history).length;
+    console.log(`20 seasons of history: ${(size / 1000).toFixed(1)} KB`);
+    expect(size).toBeLessThan(150000);
+  }, 120000);
 });
