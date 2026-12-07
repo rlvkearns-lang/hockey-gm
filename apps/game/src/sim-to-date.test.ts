@@ -219,3 +219,33 @@ describe('Calendar: sim to a date', () => {
     expect($('.cell.sel')!.dataset.date).toBe(date);
   });
 });
+
+describe('Home: the next seven days', () => {
+  it('a future day is selected in place (no change of page) and "Sim to <date>" plays up to it', async () => {
+    await newGame();
+    const days = $$<HTMLButtonElement>('.week button.wd');
+    expect(days).toHaveLength(6);
+    expect($('.week .wd.today')!.tagName).toBe('DIV');
+    expect($$('.week a')).toHaveLength(0);
+    const day = days[2]!, date = day.dataset.date!;
+    day.click();
+    expect(location.hash).toBe('#/home');
+    expect(day.getAttribute('aria-pressed')).toBe('true');
+    expect($$('.week button[aria-pressed="true"]')).toHaveLength(1);
+    expect($<HTMLButtonElement>('.week-act button')!.textContent).toBe(`Sim to ${monthDay(date)}`);
+    // Another day moves the selection; the same day again clears it.
+    days[4]!.click();
+    expect($$('.week button[aria-pressed="true"]')).toHaveLength(1);
+    expect($('.week-act button')!.textContent).toBe(`Sim to ${monthDay(days[4]!.dataset.date!)}`);
+    days[4]!.click();
+    expect($('.week-act button')).toBeNull();
+    day.click();
+    $<HTMLButtonElement>('.week-act button')!.click();
+    await idle();
+    expect((await client().get({ kind: 'summary' })).date).toBe(date);
+    await until(() => !document.contains(day));
+    expect(location.hash).toBe('#/home');
+    expect($('.home-grid')).not.toBeNull();
+    expect($$('.week button[aria-pressed="true"]')).toHaveLength(0);
+  });
+});

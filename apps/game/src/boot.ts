@@ -118,8 +118,8 @@ export async function boot(opts: BootOptions): Promise<() => void> {
       void autosave(r.summary);
       // Play next game: he has just played it, so show its box score. The other buttons stay where they are.
       if (stop === 'nextUserGame' && r.game !== undefined) box = `#/game/${encodeURIComponent(r.game)}`;
-      // Sim to a date: the calendar on the month of the new day, nothing selected.
-      if (typeof stop === 'object') box = '#/schedule';
+      // Sim to a date from the calendar: the calendar on the month of the new day, nothing selected. From Home: Home stays.
+      if (typeof stop === 'object' && (stuck ? shown ?? '' : location.hash).startsWith('#/schedule')) box = '#/schedule';
     } catch (e) {
       app.status(`The sim stopped: ${(e as Error).message}`);
     } finally {

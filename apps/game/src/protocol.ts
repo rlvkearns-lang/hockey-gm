@@ -110,6 +110,8 @@ export type HomeView = {
   matchup: { game: GameLine; homeRecord: string; awayRecord: string } | null;
   /** The first day of the week strip. */
   from: string;
+  /** The date of the last game on the schedule: days after it cannot be simmed to. */
+  lastDate: string;
   /** Ranked: the user club's items first (see views.ts rankNews), without the last game (the headline shows it). */
   news: (NewsItem & { playerName?: string })[];
   /** The last day's scores around the league. */

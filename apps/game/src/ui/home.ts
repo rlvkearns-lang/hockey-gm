@@ -28,22 +28,39 @@ function finalText(g: NonNullable<HomeView['last']>): string {
   return `${shortName(a[0] as string)} ${a[1]}, ${shortName(b[0] as string)} ${b[1]}`;
 }
 
-function weekStrip(v: HomeView, me: string): HTMLElement {
+/**
+ * The next seven days. A day after today (up to the last scheduled game) is a button: it is selected in place and a
+ * "Sim to <date>" button appears under the strip; pressing it again, or Escape, clears it.
+ */
+function weekStrip(app: App, v: HomeView, me: string): HTMLElement {
   const days = Array.from({ length: 7 }, (_, i) => {
     const d = new Date(`${v.from}T00:00:00Z`);
     d.setUTCDate(d.getUTCDate() + i);
     return d.toISOString().slice(0, 10);
   });
-  return h('nav', { class: 'week', 'aria-label': 'The next seven days' }, ...days.map((date, i) => {
+  const open = v.summary.phase !== 'done';
+  let picked: string | null = null;
+  const act = h('div', { class: 'week-act' });
+  const cells = days.map((date, i) => {
     const g = v.week.find((x) => x.date === date);
     const today = i === 0;
     const home = g !== undefined && g.home === me;
     const under = g === undefined ? '' : g.label ?? (home ? 'home' : '');
-    return h('a', { class: `wd${today ? ' today' : ''}${g === undefined ? ' idle' : ''}`, href: '#/schedule' },
+    const inside = [
       h('span', { class: 'dn' }, today ? `${dayHead(date)} · today` : dayHead(date)),
       h('b', null, g === undefined ? 'No game' : `${home ? '' : 'at '}${shortName(home ? g.away : g.home)}`),
-      h('span', { class: 'de' }, g !== undefined && g.score !== undefined ? resultCell(g, me) : under));
-  }));
+      h('span', { class: 'de' }, g !== undefined && g.score !== undefined ? resultCell(g, me) : under)];
+    const cls = `wd${today ? ' today' : ''}${g === undefined ? ' idle' : ''}`;
+    if (today || !open || date > v.lastDate) return { date, el: h('div', { class: cls }, ...inside) };
+    return { date, el: h('button', { type: 'button', class: cls, 'aria-pressed': 'false', 'data-date': date, onclick: () => select(picked === date ? null : date) }, ...inside) };
+  });
+  const select = (date: string | null) => {
+    picked = date;
+    for (const c of cells) if (c.el.tagName === 'BUTTON') c.el.setAttribute('aria-pressed', String(c.date === date));
+    act.replaceChildren(...(date === null ? [] : [h('button', { type: 'button', class: 'primary', onclick: () => { void app.sim({ date }); } }, `Sim to ${monthDay(date)}`)]));
+  };
+  return h('div', { class: 'week-wrap', onkeydown: (e: KeyboardEvent) => { if (e.key === 'Escape' && picked !== null) select(null); } },
+    h('nav', { class: 'week', 'aria-label': 'The next seven days' }, ...cells.map((c) => c.el)), act);
 }
 
 function headline(v: HomeView): HTMLElement {
@@ -145,7 +162,7 @@ export async function homePage(app: App, root: HTMLElement): Promise<void> {
   const v: HomeView = await app.client.get({ kind: 'home' });
   const me = v.summary.userClub;
   root.append(h('h1', { class: 'sr-only' }, 'Home'),
-    weekStrip(v, me),
+    weekStrip(app, v, me),
     h('div', { class: 'home-grid' },
       h('div', { class: 'col' }, headline(v), lastGame(v), news(v)),
       h('div', { class: 'col' }, division(v, me)),
