@@ -27,6 +27,25 @@ export type CareerBook = { r: (SkaterLine | GoalieLine)[]; p: (SkaterLine | Goal
 /** The real careers of the league file's players through `through` ("2025-26"), by NHL id (packages/data restates this; test/types.test.ts checks they match). */
 export type CareersFile = { through: string; players: Record<string, CareerBook> };
 
+/** A real drafted player who is not in the league file (packages/data restates this; test/types.test.ts checks they match). */
+export type RealProspect = {
+  nhlId: number; name: string; position: string;        // position as the league file writes positions (C, LW, RW, LD, RD, G)
+  born: string;                                          // 'YYYY-MM-DD'
+  country: string; birthplace: string;                   // 'CAN', 'Hamilton, ON'
+  height: number; weight: number;                        // inches, pounds
+  shoots: 'L' | 'R';
+  club: string;                                          // the drafting team's id in the league file ('ARI' becomes 'UTA')
+  team: string; league: string;                          // junior team and league at the draft
+  year: number; round: number; pick: number;             // pick = overall number
+};
+export type ProspectsFile = {
+  through: number;                                       // 2026
+  players: RealProspect[];                               // by year, then pick
+  /** Every league-file player who was drafted (1995 to 2026), by NHL id: [year, round, overall pick, drafting team's id]. Undrafted players have no entry. */
+  drafted: Record<string, [year: number, round: number, pick: number, club: string]>;
+  shares: { leagues: [string, number][]; countries: [string, number][]; positions: [string, number][]; ages: [number, number][] };   // from the real 2021 to 2025 drafts, shares summing to 1, largest first
+};
+
 export type RecordStat = 'goals' | 'assists' | 'points' | 'pim' | 'wins' | 'shutouts';
 /** A real mark: the man, his NHL id, the value; `season` (first year) and `team` for a single season. */
 export type RealMark = { name: string; nhlId: number; value: number; season?: number; team?: string };
