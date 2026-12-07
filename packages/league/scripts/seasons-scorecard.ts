@@ -1,0 +1,240 @@
+/**
+ * The multi-season scorecard (seasons roll over, Task 5): the real league file (packages/data/league.json), the real
+ * stats sim, growth on, every team left to the coach (the user team is the first and gets no hand-set lines). Each
+ * season: the regular season, the playoffs, `closeSeason`, `startNextSeason`. One seed a worker. Prints a row per
+ * measure with its band and IN or OUT, and exits 1 if any is OUT.
+ *
+ *   npm run seasons:scorecard -- [seeds=3] [seasons=10] [workers=4] [firstSeed=1]
+ *   LEAGUE=<path> reads another league file.
+ *
+ * How each row is read (per seed; a row is IN when every seed is IN):
+ * - goals a game: every season's regular-season goals over team-games (both teams), each season in band;
+ * - scoring leader: the regular season's most points on an 82-game pace (times 82/84), the mean over the seasons;
+ * - dressed players: every man with regular-season games, weighted by his games, with his overall and age at the
+ *   season's start; the mean overall each season against season 1 (the worst season is the reading), the mean age and
+ *   the share 35 or older as the mean over the seasons;
+ * - the ten best skaters: the ten highest overalls among skaters at the season's start, each season against season 1;
+ * - the 50 top scorers: the regular season's 50 most points, mean age, the mean over the seasons;
+ * - yearly change in overall: every man (skaters and goalies) at the start of a season and of the next, by his age in
+ *   the first, pooled over the seasons;
+ * - rookies (generated men) who played a season at or past their lock age: their first shown estimate (made when they
+ *   were signed) against the best overall they ended a season with; the share 8 or more away;
+ * - the shown tier at 20 (unlocked) against the tier shown the first season he is locked, for every man seen at both;
+ * - retirements a year: the mean over the summers;
+ * - the save (JSON) after the last season is closed;
+ * - shown tiers of a new league (growth on, the seeds run, averaged over them): of unlocked men, Franchise 1% to 5%,
+ *   Franchise and Elite at most 15%, and in each group no tier above Top line / Top pair / Starter over a quarter.
+ */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
+import { simulateQuick, type SimResult, type SimSetup } from '@hockey/sim';
+import { closeSeason, lockAge, newLeague, potentialOverall, saveToJson, simUntil, skaterTotals, startNextSeason, TUNING, type LeagueFile, type LeagueState, type Tier } from '../src/index';
+import { gauss, streamOf } from '../src/growth';
+
+const ROOT = resolve(import.meta.dirname, '../../..');
+const LEAGUE_PATH = process.env.LEAGUE ?? resolve(ROOT, 'packages/data/league.json');
+const PACE = 82 / 84;
+export const BANDS = [['19-22', 19, 22], ['23-26', 23, 26], ['27-30', 27, 30], ['31-34', 31, 34], ['35+', 35, 99]] as const;
+type BandKey = (typeof BANDS)[number][0];
+
+export type SeasonRec = {
+  goals: number; teamGames: number; leader: number;
+  dressedOverall: number; dressedAge: number; share35: number; top10: number; top50age: number;
+  retired: number; rookies: number;
+};
+export type SeedRec = {
+  seed: number; seasons: SeasonRec[];
+  /** Per band: [sum of changes, men] for all, skaters, goalies. */
+  change: Record<BandKey, { all: [number, number]; skaters: [number, number]; goalies: [number, number] }>;
+  rookieMiss: [number, number]; tierDiff: [number, number]; saveBytes: number; secs: number;
+  /** Shown tiers of the new league: group -> tier -> count of unlocked men. */
+  tiers: Record<'F' | 'D' | 'G', Record<string, number>>;
+};
+
+const groupOf = (pos: string): 'F' | 'D' | 'G' => (pos === 'G' ? 'G' : pos === 'LD' || pos === 'RD' ? 'D' : 'F');
+const mean = (v: number[]) => (v.length === 0 ? NaN : v.reduce((a, b) => a + b, 0) / v.length);
+const players = (st: LeagueState) => st.clubs.flatMap((c) => c.players);
+const round1 = (x: number) => Math.round(x * 10) / 10;
+
+/** The shown estimate a man gets with no `prev` (what potential.ts showPotential draws before any one-rung hold). */
+function firstEstimate(st: LeagueState, id: string, season: string): number {
+  const p = players(st).find((q) => q.id === id)!, d = st.dev[id]!, P = TUNING.potential;
+  const err = Math.max(P.err.min, P.err.base - P.err.perYear * Math.max(0, p.age - 18));
+  const z0 = gauss(streamOf(st.seed, id, `shown:${season}`));
+  return round1(Math.min(99, Math.max(p.overall, potentialOverall(p, d) + z0 * err)));
+}
+
+function newTiers(st: LeagueState): SeedRec['tiers'] {
+  const out: SeedRec['tiers'] = { F: {}, D: {}, G: {} };
+  for (const p of players(st)) { const s = st.shown[p.id]; if (s === undefined || s.locked) continue; const g = out[groupOf(p.position)]; g[s.tier] = (g[s.tier] ?? 0) + 1; }
+  return out;
+}
+
+/** Plays `seasons` seasons of `file` on league seed `seed`. */
+export function playSeed(file: LeagueFile, seed: number, seasons: number): SeedRec {
+  const t0 = performance.now();
+  let goals = 0, teamGames = 0;
+  const sim = (setup: SimSetup): SimResult => {
+    const r = simulateQuick(setup);
+    if (setup.kind === 'regular') { goals += r.score.home + r.score.away; teamGames += 2; }
+    return r;
+  };
+  let st = newLeague(file, file.clubs[0]!.id, seed, { growth: true });
+  const tiers = newTiers(st);
+  const change = Object.fromEntries(BANDS.map(([k]) => [k, { all: [0, 0], skaters: [0, 0], goalies: [0, 0] }])) as SeedRec['change'];
+  const recs: SeasonRec[] = [];
+  const estimate = new Map<string, number>(), best = new Map<string, number>(), lockedPlayed = new Set<string>();
+  const at20 = new Map<string, Tier>(), atLock = new Map<string, Tier>();
+  let saveBytes = 0;
+  for (let s = 0; s < seasons; s++) {
+    const start = new Map(players(st).map((p) => [p.id, { overall: p.overall, age: p.age, pos: p.position }]));
+    for (const p of players(st)) {
+      const sh = st.shown[p.id];
+      if (sh === undefined) continue;
+      if (!sh.locked && p.age === 20 && !at20.has(p.id)) at20.set(p.id, sh.tier);
+      if (sh.locked && at20.has(p.id) && !atLock.has(p.id)) atLock.set(p.id, sh.tier);
+      if (estimate.has(p.id) && p.age >= lockAge(st.dev[p.id]!)) lockedPlayed.add(p.id);
+    }
+    goals = 0; teamGames = 0;
+    st = simUntil(st, sim, 'end');
+    for (const p of players(st)) if (estimate.has(p.id)) best.set(p.id, Math.max(best.get(p.id) ?? -Infinity, p.overall));
+    const book = st.stats.regular;
+    let w = 0, wo = 0, wa = 0, w35 = 0;
+    for (const [id, x] of start) {
+      const gp = (x.pos === 'G' ? book.goalies[id]?.gp : book.skaters[id]?.gp) ?? 0;
+      if (gp === 0) continue;
+      w += gp; wo += gp * x.overall; wa += gp * x.age; if (x.age >= 35) w35 += gp;
+    }
+    const top10 = mean([...start.values()].filter((x) => x.pos !== 'G').map((x) => x.overall).sort((a, b) => b - a).slice(0, 10));
+    const totals = skaterTotals(st);
+    const top50 = [...totals].sort((a, b) => b.p - a.p || (a.id < b.id ? -1 : 1)).slice(0, 50);
+    const leader = Math.max(...totals.map((t) => t.p)) * PACE;
+    const closed = closeSeason(st);
+    if (s === seasons - 1) saveBytes = saveToJson(closed).length;
+    const o = closed.offseason!;
+    for (const r of o.rookies) estimate.set(r.id, firstEstimate(closed, r.id, o.next));
+    recs.push({
+      goals, teamGames, leader, dressedOverall: wo / w, dressedAge: wa / w, share35: w35 / w, top10,
+      top50age: mean(top50.map((t) => start.get(t.id)?.age ?? NaN)), retired: o.retired.length, rookies: o.rookies.length,
+    });
+    st = startNextSeason(closed);
+    for (const p of players(st)) {
+      const x = start.get(p.id);
+      if (x === undefined) continue;
+      const band = BANDS.find(([, lo, hi]) => x.age >= lo && x.age <= hi);
+      if (band === undefined) continue;
+      const c = change[band[0]], d = p.overall - x.overall;
+      c.all[0] += d; c.all[1]++;
+      const k = x.pos === 'G' ? c.goalies : c.skaters; k[0] += d; k[1]++;
+    }
+  }
+  const rk = [...lockedPlayed].filter((id) => best.has(id));
+  const rookieMiss: [number, number] = [rk.filter((id) => Math.abs(best.get(id)! - estimate.get(id)!) >= 8).length, rk.length];
+  const both = [...atLock.keys()];
+  const tierDiff: [number, number] = [both.filter((id) => atLock.get(id) !== at20.get(id)).length, both.length];
+  return { seed, seasons: recs, change, rookieMiss, tierDiff, saveBytes, secs: (performance.now() - t0) / 1000, tiers };
+}
+
+/** Plays the seeds on worker threads (one seed a worker at a time); the records in seed order. */
+export async function playSeedsParallel(seeds: number[], seasons: number, workers: number, leaguePath = LEAGUE_PATH): Promise<SeedRec[]> {
+  const parts: number[][] = Array.from({ length: Math.max(1, Math.min(workers, seeds.length)) }, () => []);
+  seeds.forEach((s, i) => parts[i % parts.length]!.push(s));
+  const out = await Promise.all(parts.map((part) => new Promise<SeedRec[]>((ok, fail) => {
+    const w = new Worker(new URL(import.meta.url), { workerData: { seasonsScorecard: true, seeds: part, seasons, leaguePath } });
+    w.once('message', ok);
+    w.once('error', fail);
+  })));
+  return out.flat().sort((a, b) => a.seed - b.seed);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The rows.
+
+export type Row = { key: string; band: string; readings: string[]; ok: boolean };
+
+export function rows(recs: SeedRec[]): Row[] {
+  const out: Row[] = [];
+  const f = (x: number, d = 2) => (Number.isFinite(x) ? x.toFixed(d) : 'n/a');
+  const sg = (x: number, d = 2) => (x >= 0 ? '+' : '') + f(x, d);
+  const per = (key: string, band: string, lo: number, hi: number, read: (r: SeedRec) => number, fmt: (x: number) => string = (x) => f(x)) => {
+    const v = recs.map(read);
+    out.push({ key, band, readings: v.map((x) => fmt(x)), ok: v.every((x) => x >= lo && x <= hi) });
+  };
+  // Goals a game: each season.
+  const gpg = recs.map((r) => r.seasons.map((s) => s.goals / s.teamGames));
+  out.push({ key: 'Goals a game, each season', band: '2.90 to 3.25', readings: gpg.map((v) => `${f(Math.min(...v))}–${f(Math.max(...v))}`), ok: gpg.every((v) => v.every((x) => x >= 2.9 && x <= 3.25)) });
+  per('Mean scoring leader (82-game pace)', '120 to 145', 120, 145, (r) => mean(r.seasons.map((s) => s.leader)), (x) => f(x, 1));
+  const worst = (v: number[]) => v.slice(1).reduce((a, x) => (Math.abs(x - v[0]!) > Math.abs(a) ? x - v[0]! : a), 0);
+  per('Mean overall of dressed players, against season 1 (worst season)', 'within 1.0', -1, 1, (r) => worst(r.seasons.map((s) => s.dressedOverall)), sg);
+  per('Mean overall of the ten best skaters, against season 1 (worst season)', 'within 1.5', -1.5, 1.5, (r) => worst(r.seasons.map((s) => s.top10)), sg);
+  per('Mean age of dressed players', '26.5 to 28.5', 26.5, 28.5, (r) => mean(r.seasons.map((s) => s.dressedAge)));
+  per('Share of dressed players 35 or older (%)', '3 to 8', 3, 8, (r) => 100 * mean(r.seasons.map((s) => s.share35)), (x) => f(x, 1));
+  per('Mean age of the 50 top scorers', '25 to 29', 25, 29, (r) => mean(r.seasons.map((s) => s.top50age)));
+  const ch = (band: BandKey) => (r: SeedRec) => r.change[band].all[0] / r.change[band].all[1];
+  per('Mean yearly change in overall, ages 19 to 22', '+1.5 to +4', 1.5, 4, ch('19-22'), sg);
+  per('Mean yearly change in overall, ages 23 to 26', '0 to +1.5', 0, 1.5, ch('23-26'), sg);
+  per('Mean yearly change in overall, ages 27 to 30', '−0.5 to +0.5', -0.5, 0.5, ch('27-30'), sg);
+  per('Mean yearly change in overall, ages 31 to 34', '−1.5 to −0.3', -1.5, -0.3, ch('31-34'), sg);
+  per('Mean yearly change in overall, ages 35 and up', '−3 to −1', -3, -1, ch('35+'), sg);
+  const share = (x: [number, number]) => (100 * x[0]) / x[1];
+  per('Rookies whose best season ends 8+ overall from the first estimate (%)', '5 to 20', 5, 20, (r) => share(r.rookieMiss), (x) => f(x, 1));
+  per('Players whose shown tier at the lock differs from the tier at 20 (%)', '35 to 65', 35, 65, (r) => share(r.tierDiff), (x) => f(x, 1));
+  per('Retirements a year', '60 to 110', 60, 110, (r) => mean(r.seasons.map((s) => s.retired)), (x) => f(x, 1));
+  per('Save after the last season, as JSON (MB)', 'under 4.5', 0, 4.5, (r) => r.saveBytes / 1e6);
+  // Shown tiers of a new league, averaged over the seeds.
+  const avg = (fn: (r: SeedRec) => number) => mean(recs.map(fn));
+  const unlocked = (r: SeedRec) => (['F', 'D', 'G'] as const).reduce((a, g) => a + Object.values(r.tiers[g]).reduce((x, y) => x + y, 0), 0);
+  const count = (r: SeedRec, tier: string) => (['F', 'D', 'G'] as const).reduce((a, g) => a + (r.tiers[g][tier] ?? 0), 0);
+  const fr = avg((r) => (100 * count(r, 'Franchise')) / unlocked(r));
+  out.push({ key: 'New league, shown Franchise of unlocked (%, mean over seeds)', band: '1 to 5', readings: [f(fr, 1)], ok: fr >= 1 && fr <= 5 });
+  const fe = avg((r) => (100 * (count(r, 'Franchise') + count(r, 'Elite'))) / unlocked(r));
+  out.push({ key: 'New league, shown Franchise + Elite of unlocked (%, mean over seeds)', band: 'at most 15', readings: [f(fe, 1)], ok: fe <= 15 });
+  for (const [g, name] of [['F', 'forwards'], ['D', 'defencemen'], ['G', 'goalies']] as const) {
+    const n = (r: SeedRec) => Object.values(r.tiers[g]).reduce((x, y) => x + y, 0);
+    const parts = ['Franchise', 'Elite'].map((t) => [t, avg((r) => (100 * (r.tiers[g][t] ?? 0)) / n(r))] as const);
+    const top = Math.max(...parts.map(([, x]) => x));
+    out.push({ key: `New league, ${name}: largest tier above ${g === 'F' ? 'Top line' : g === 'D' ? 'Top pair' : 'Starter'} (%, mean over seeds)`, band: 'at most 25', readings: [parts.map(([t, x]) => `${t} ${f(x, 1)}`).join(', ')], ok: top <= 25 });
+  }
+  return out;
+}
+
+/** Extra readings (not bars): per-season series and splits, for fitting. */
+export function details(recs: SeedRec[]): string {
+  const out: string[] = [];
+  const f = (x: number, d = 2) => x.toFixed(d);
+  for (const r of recs) {
+    out.push(`seed ${r.seed} (${f(r.secs, 1)} s): goals ${r.seasons.map((s) => f(s.goals / s.teamGames)).join(' ')}`);
+    out.push(`  leader ${r.seasons.map((s) => f(s.leader, 0)).join(' ')}; dressed overall ${r.seasons.map((s) => f(s.dressedOverall, 1)).join(' ')}; top10 ${r.seasons.map((s) => f(s.top10, 1)).join(' ')}`);
+    out.push(`  dressed age ${r.seasons.map((s) => f(s.dressedAge, 1)).join(' ')}; 35+ % ${r.seasons.map((s) => f(100 * s.share35, 1)).join(' ')}; top50 age ${r.seasons.map((s) => f(s.top50age, 1)).join(' ')}`);
+    out.push(`  retired ${r.seasons.map((s) => s.retired).join(' ')}; rookies ${r.seasons.map((s) => s.rookies).join(' ')}`);
+    out.push(`  change skaters ${BANDS.map(([k]) => `${k} ${f(r.change[k].skaters[0] / r.change[k].skaters[1])}`).join(', ')}; goalies ${BANDS.map(([k]) => `${k} ${f(r.change[k].goalies[0] / r.change[k].goalies[1])} (${r.change[k].goalies[1]})`).join(', ')}`);
+    out.push(`  rookies 8+ ${r.rookieMiss[0]}/${r.rookieMiss[1]}; tier differs ${r.tierDiff[0]}/${r.tierDiff[1]}; tiers ${(['F', 'D', 'G'] as const).map((g) => `${g} ${JSON.stringify(r.tiers[g])}`).join(' ')}`);
+  }
+  return out.join('\n');
+}
+
+export function report(recs: SeedRec[]): { text: string; ok: boolean } {
+  const rs = rows(recs);
+  const lines = [`| measure | band | ${recs.map((r) => `seed ${r.seed}`).join(' | ')} | |`, `|---|---|${recs.map(() => '---:|').join('')}:-:|`];
+  for (const r of rs) {
+    const cells = r.readings.length === recs.length ? r.readings : [r.readings[0]!, ...recs.slice(1).map(() => '')];
+    lines.push(`| ${r.key} | ${r.band} | ${cells.join(' | ')} | ${r.ok ? 'IN' : '**OUT**'} |`);
+  }
+  return { text: lines.join('\n'), ok: rs.every((r) => r.ok) };
+}
+
+if (!isMainThread && workerData?.seasonsScorecard === true) {
+  const file = JSON.parse(readFileSync(workerData.leaguePath, 'utf8')) as LeagueFile;
+  parentPort!.postMessage((workerData.seeds as number[]).map((s) => playSeed(file, s, workerData.seasons as number)));
+} else if (isMainThread && import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  const n = Number(process.argv[2] ?? 3), seasons = Number(process.argv[3] ?? 10), workers = Number(process.argv[4] ?? 4), first = Number(process.argv[5] ?? 1);
+  const t0 = performance.now();
+  const recs = await playSeedsParallel(Array.from({ length: n }, (_, i) => first + i), seasons, workers);
+  console.log(`Multi-season scorecard: ${LEAGUE_PATH}; ${n} seeds from ${first}, ${seasons} seasons each, ${workers} workers, ${((performance.now() - t0) / 1000).toFixed(1)} s\n`);
+  const { text, ok } = report(recs);
+  console.log(text);
+  console.log('\n' + details(recs));
+  process.exit(ok ? 0 : 1);
+}
