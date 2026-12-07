@@ -67,7 +67,7 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
     { key: 'star', label: '', title: 'Saved', value: (r) => (r.starred ? 1 : 0), sortable: false, class: 'star-col', render: (r) => starButton(app, r, () => { if (state.saved) draw(); }) },
     opts.mode === 'rank'
       ? { key: 'rank', label: '#', title: 'Public rank', value: (r) => r.rank ?? 0, ascFirst: true, class: 'muted rank' }
-      : { key: 'pick', label: 'Pick', title: 'Where he was picked', value: (r) => (r.picked === null ? 1e9 : r.picked.year * 1000 + r.picked.overall), ascFirst: true, class: 'muted pick', render: (r) => (r.picked === null ? DASH : pickText(r.picked)), align: 'left' },
+      : { key: 'pick', label: 'Pick', title: 'Where he was picked', value: (r) => (r.picked === null ? 1e9 : r.picked.year * 1000 + r.picked.overall), ascFirst: true, class: 'muted pickcol', render: (r) => (r.picked === null ? DASH : pickText(r.picked)), align: 'left' },
     { key: 'name', label: 'Name', value: (r) => r.name, align: 'left', class: 'pname-col', render: (r) => h('a', { href: prospectHref(r.id), class: 'plink' }, r.name) },
     { key: 'pos', label: 'Pos', value: (r) => r.position, align: 'left' },
     { key: 'age', label: 'Age', value: (r) => r.age },
