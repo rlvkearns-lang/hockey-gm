@@ -102,3 +102,19 @@ Decisions the owner made while looking at screen designs on the design canvas. T
 
 - A switch between the NHL club and its AHL team.
 
+
+## Records book and awards (owner, 2026-12-07)
+
+- A records book: every NHL award, year by year, plus one more award: defensive defenceman of the year.
+- Past Stanley Cup winners can be looked up.
+- **[my call]** The History page of stage 2 becomes the Records book: Cup winners (the real past ones from the NHL's public data, then the save's own), award winners by year (the same way), and records (single season and career). The new award is called "Defensive Defenceman of the Year" until the owner names it; it goes to a defenceman on defensive play (shot blocks, hits, takeaways, penalty-kill time, goals against while on the ice), not points.
+
+## Menu (owner, 2026-12-07)
+
+- Try different menu layouts "so it doesnt get too crazy looking".
+- His first idea: Home, Calendar, Lineup, Trade, Talk, and then Menu. Inside Menu, pages or boxes to click: roster moves, staff, contracts, free agents, waivers, injuries, development ("maybe"), and socials "somewhere".
+- **[my call]** Standings, Stats, Playoffs, the Records book, Draft, Inbox and Saves also live inside Menu unless a layout he picks says otherwise. Options are drawn on the design canvas for him to choose.
+
+## Words (owner, 2026-12-07)
+
+- "hockey teams are teams, not clubs": every word a person reads says team.
