@@ -144,3 +144,6 @@ Decisions the owner made while looking at screen designs on the design canvas. T
 - Player page back link (owner, 2026-12-07, on "‹ Your team"): "after clicking this from the lines page, take me back to the lines page, clicking this after clicking roster page, take me back to roster". **[my call]** The link goes to the last page shown that was not a player page and is labelled with it ("‹ Lineup", "‹ Roster", "‹ Stats"); player to player keeps the first origin; a page opened cold keeps "‹ Your team".
 - Attribute groups on the player page (owner, 2026-12-07): "keep the six" (Shooting, Playmaking, Skating, Physical, Defence, Mental). Not to be asked again.
 - Category changes (owner, 2026-12-07, on a player page's rating category): "allow me to see the changes in stars and overall for each category". **[my call]** The category heading gets the attributes' treatment: old number in grey, new in green or red, and a mark after the stars when the star count moved ("▲ ½", "▼ 1"), for the same 30 days.
+
+## Home: rookie scoring (owner, 2026-12-07)
+- "Add rookie scoring as well": a "Rookie scoring" board beside the other leader boards; its heading opens Stats with rookies only.
