@@ -1,7 +1,7 @@
 /**
- * The persistent top bar (the club's name, record, place and the date; the menu; the sim buttons as the phase allows;
- * a progress bar while a sim runs). Hash routes: #/home, #/standings[/division|wildcard|league],
- * #/schedule[/YYYY-MM|/YYYY-MM-DD|/day|/club] (the Calendar), #/game/<id>, #/new, #/roster (the Team), #/lines,
+ * The persistent chrome: the side rail (wide) with the team's name, record, place and date and the menu; the top bar with the sim
+ * buttons as the phase allows and a progress bar while a sim runs; the bottom bar on a phone. Hash routes: #/home, #/standings[/division|wildcard|league],
+ * #/schedule[/YYYY-MM|/YYYY-MM-DD|/day|/club] (the Calendar), #/menu, #/game/<id>, #/new, #/roster (the Team), #/lines,
  * #/tactics, #/stats, #/playoffs, #/saves.
  */
 import type { SimStop } from '@hockey/league';
@@ -9,16 +9,43 @@ import { monthDay, ord, record, splitClub } from '../format';
 import type { Summary } from '../protocol';
 import { clubName, clubTag, h, shortName } from './dom';
 
-export const NAV: { route: string; label: string }[] = [
-  { route: 'home', label: 'Home' },
-  { route: 'schedule', label: 'Calendar' },
-  { route: 'roster', label: 'Team' },
-  { route: 'standings', label: 'Standings' },
-  { route: 'stats', label: 'Stats' },
-  { route: 'playoffs', label: 'Playoffs' },
-  { route: 'saves', label: 'Saves' },
+/** One page of the menu: a top link (group null) or a link under a group heading. */
+export type NavItem = { route: string; label: string; group: string | null };
+/** The menu, in order: the rail, the Menu page and (the first three) the bottom bar all read this one list. */
+export const NAV: NavItem[] = [
+  { route: 'home', label: 'Home', group: null },
+  { route: 'schedule', label: 'Calendar', group: null },
+  { route: 'lines', label: 'Lineup', group: null },
+  { route: 'roster', label: 'Roster', group: 'TEAM' },
+  { route: 'tactics', label: 'Tactics', group: 'TEAM' },
+  { route: 'standings', label: 'Standings', group: 'LEAGUE' },
+  { route: 'stats', label: 'Stats', group: 'LEAGUE' },
+  { route: 'playoffs', label: 'Playoffs', group: 'LEAGUE' },
+  { route: 'saves', label: 'Saves', group: 'MORE' },
 ];
+export const GROUPS: string[] = ['TEAM', 'LEAGUE', 'MORE'];
+/** The four places of the bottom bar. */
+export const TABS: { route: string; label: string }[] = [
+  { route: 'home', label: 'Home' }, { route: 'schedule', label: 'Calendar' }, { route: 'lines', label: 'Lineup' }, { route: 'menu', label: 'Menu' },
+];
+const RAIL_KEY = 'hockey-gm.rail';
 
+/** Every entry but Saves needs a game; before one exists it is a greyed label, not a link. */
+export function navEntry(n: { route: string; label: string }, s: Summary | null, route: string, cls: string): HTMLElement {
+  return s === null && n.route !== 'saves'
+    ? h('span', { class: `${cls} off`, 'aria-disabled': 'true', title: 'Start a game first' }, n.label)
+    : h('a', { class: cls, href: `#/${n.route}`, 'aria-current': n.route === route ? 'page' : null }, n.label);
+}
+
+function loadFolded(): Set<string> {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(RAIL_KEY) ?? '[]');
+    return new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+  } catch { return new Set(); }
+}
+function saveFolded(f: Set<string>): void {
+  try { localStorage.setItem(RAIL_KEY, JSON.stringify([...f])); } catch { /* storage blocked: the folds last for this visit */ }
+}
 
 /** The grey line after the record: the place in the division, or the playoff round, or the end of the season; then the date. */
 function whereText(s: Summary): string {
@@ -30,30 +57,20 @@ function whereText(s: Summary): string {
   return `${s.record.gp > 0 ? `${ord(s.divisionRank)} ${division} · ` : ''}${date}`;
 }
 
-export type TopBar = { el: HTMLElement; update(s: Summary | null, route: string): void; progress(done: number, total: number | null): void; setBusy(b: boolean): void };
+export type TopBar = { el: HTMLElement; rail: HTMLElement; tabbar: HTMLElement; update(s: Summary | null, route: string): void; progress(done: number, total: number | null): void; setBusy(b: boolean): void };
 
-export function topBar(onSim: (stop: SimStop) => void, onStart: () => void): TopBar {
+/** The team's name, record and place/date: drawn in the rail (wide) and in the top bar (narrow); CSS shows one. */
+function idBlock(): { el: HTMLElement; set(s: Summary | null): void } {
   const club = h('a', { class: 'brand', href: '#/home' });
   const date = h('span', { class: 'bar-date' });
-  const sims = h('div', { class: 'sim', role: 'group', 'aria-label': 'Simulate' });
-  const fill = h('div', { class: 'fill' });
-  const bar = h('div', { class: 'progress', role: 'progressbar', 'aria-label': 'Simulating', 'aria-valuemin': 0, 'aria-valuemax': 100, hidden: true }, fill);
-  const nav = h('nav', { class: 'nav', 'aria-label': 'Pages' });
-  const idEl = h('div', { class: 'id' }, club, date);
-  const el = h('header', { class: 'topbar' },
-    h('div', { class: 'bar' }, idEl, nav, sims),
-    bar,
-  );
-  let buttons: HTMLButtonElement[] = [];
+  const el = h('div', { class: 'id' }, club, date);
   return {
     el,
-    update(s, route) {
+    set(s) {
       club.replaceChildren();
-      // The playoff line is long: below the name, not beside it, so the menu and the buttons keep the row.
-      idEl.classList.toggle('stack', s !== null && s.phase === 'playoffs');
       date.replaceChildren();
-      sims.replaceChildren();
-      buttons = [];
+      // The playoff line is long: below the name, not beside it.
+      el.classList.toggle('stack', s !== null && s.phase === 'playoffs');
       if (s === null) {
         club.append(h('span', { class: 'brand-name' }, 'Hockey GM'));
         date.append('No game yet');
@@ -61,6 +78,60 @@ export function topBar(onSim: (stop: SimStop) => void, onStart: () => void): Top
         club.append(h('span', { class: 'brand-name', title: clubName(s.userClub) }, shortName(s.userClub, true)),
           h('span', { class: 'brand-rec' }, `${record(s.record.w, s.record.l, s.record.otl)}, ${s.record.pts} pts`));
         date.append(whereText(s));
+      }
+    },
+  };
+}
+
+export function topBar(onSim: (stop: SimStop) => void, onStart: () => void): TopBar {
+  const barId = idBlock();
+  const railId = idBlock();
+  const sims = h('div', { class: 'sim', role: 'group', 'aria-label': 'Simulate' });
+  const fill = h('div', { class: 'fill' });
+  const bar = h('div', { class: 'progress', role: 'progressbar', 'aria-label': 'Simulating', 'aria-valuemin': 0, 'aria-valuemax': 100, hidden: true }, fill);
+  const el = h('header', { class: 'topbar' },
+    h('div', { class: 'bar' }, barId.el, sims),
+    bar,
+  );
+  const railNav = h('nav', { class: 'nav rail-nav', 'aria-label': 'Pages' });
+  const rail = h('aside', { class: 'rail' }, railId.el, railNav);
+  const tabbar = h('nav', { class: 'tabbar', 'aria-label': 'Main' });
+  const folded = loadFolded();
+  let last: { s: Summary | null; route: string } = { s: null, route: '' };
+  let buttons: HTMLButtonElement[] = [];
+
+  function drawRail(focusGroup?: string): void {
+    const { s, route } = last;
+    const current = NAV.find((n) => n.route === route)?.group ?? null;
+    const parts: HTMLElement[] = NAV.filter((n) => n.group === null).map((n) => navEntry(n, s, route, 'rl'));
+    for (const g of GROUPS) {
+      // The group holding the page being shown stays open, whatever was folded.
+      const open = g === current || !folded.has(g);
+      const items = h('div', { class: 'rg', id: `rail-${g}`, hidden: !open },
+        NAV.filter((n) => n.group === g).map((n) => navEntry(n, s, route, 'rs')));
+      const head = h('button', {
+        type: 'button', class: 'rh', 'data-group': g, 'aria-expanded': open ? 'true' : 'false', 'aria-controls': `rail-${g}`,
+        onclick: () => {
+          if (folded.has(g)) folded.delete(g); else folded.add(g);
+          saveFolded(folded);
+          drawRail(g);
+        },
+      }, g, h('span', { 'aria-hidden': 'true' }, open ? '\u2013' : '+'));
+      parts.push(head, items);
+    }
+    railNav.replaceChildren(...parts);
+    if (focusGroup !== undefined) railNav.querySelector<HTMLElement>(`button[data-group="${focusGroup}"]`)?.focus();
+  }
+
+  return {
+    el, rail, tabbar,
+    update(s, route) {
+      last = { s, route };
+      barId.set(s);
+      railId.set(s);
+      sims.replaceChildren();
+      buttons = [];
+      if (s !== null) {
         // The summer: one filled button in place of the sim buttons.
         if (s.phase === 'offseason' && s.nextSeason !== null) {
           const btn = h('button', { type: 'button', class: 'primary', 'data-start': '', onclick: () => onStart() }, `Start ${s.nextSeason}`);
@@ -73,9 +144,12 @@ export function topBar(onSim: (stop: SimStop) => void, onStart: () => void): Top
           sims.append(btn);
         }
       }
-      nav.replaceChildren(...NAV.map((n) => (s === null && n.route !== 'saves'
-        ? h('span', { class: 'off', 'aria-disabled': 'true', title: 'Start a game first' }, n.label)
-        : h('a', { href: `#/${n.route}`, 'aria-current': n.route === route ? 'page' : null }, n.label))));
+      drawRail();
+      // Menu is current on the Menu page and on any page the other three do not hold.
+      const here = TABS.some((t) => t.route === route) ? route : s === null ? '' : 'menu';
+      tabbar.replaceChildren(...TABS.map((t) => (s === null && t.route !== 'menu'
+        ? h('span', { class: 'tb off', 'aria-disabled': 'true', title: 'Start a game first' }, t.label)
+        : h('a', { class: 'tb', href: `#/${t.route}`, 'aria-current': t.route === here ? 'page' : null }, t.label))));
     },
     progress(done, total) {
       if (total === null) { bar.hidden = true; fill.style.width = '0'; return; }

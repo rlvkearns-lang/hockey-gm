@@ -10,6 +10,7 @@ import type { App, Page } from './ui/app';
 import { boxScorePage } from './ui/box-score';
 import { clear, h, setClubTags } from './ui/dom';
 import { homePage } from './ui/home';
+import { menuPage } from './ui/menu';
 import { topBar } from './ui/nav';
 import { newGamePage } from './ui/new-game';
 import { offseasonPage } from './ui/offseason';
@@ -38,14 +39,15 @@ const ROUTES: Record<string, Page> = {
   playoffs: playoffsPage,
   saves: savesPage,
   offseason: offseasonPage,
+  menu: menuPage,
 };
 /** The nav item a route sits under. */
-const NAV_OF: Record<string, string> = { lines: 'roster', tactics: 'roster', game: 'schedule', offseason: 'home' };
+const NAV_OF: Record<string, string> = { game: 'schedule', offseason: 'home' };
 const TITLES: Record<string, string> = {
-  home: 'Home', standings: 'Standings', schedule: 'Calendar', game: 'Box score', roster: 'Team', club: 'Team', lines: 'Lines', tactics: 'Tactics',
+  home: 'Home', standings: 'Standings', schedule: 'Calendar', game: 'Box score', roster: 'Team', club: 'Team', lines: 'Lines', tactics: 'Tactics', menu: 'Menu',
   player: 'Player', stats: 'Stats', playoffs: 'Playoffs', saves: 'Saves', new: 'New game', offseason: 'Off-season',
 };
-const NEEDS_NO_GAME = new Set(['new', 'saves']);
+const NEEDS_NO_GAME = new Set(['new', 'saves', 'menu']);
 
 export type BootOptions = { file: LeagueFile; makeWorker?: () => Worker; startTimeoutMs?: number; root?: HTMLElement };
 
@@ -208,7 +210,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
   async function start(): Promise<void> {
     (opts.root ?? document.body).append(
       h('a', { class: 'skip', href: '#main', onclick: (e: Event) => { e.preventDefault(); main.focus(); } }, 'Skip to content'),
-      bar.el, engineEl, noticeEl, statusHome, main);
+      bar.rail, bar.el, bar.tabbar, engineEl, noticeEl, statusHome, main);
     bar.update(null, '');
     main.append(h('p', { class: 'muted loading' }, 'Loading the league…'));
     try {

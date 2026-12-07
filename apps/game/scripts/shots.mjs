@@ -35,6 +35,14 @@ const shot = async (p, name, width) => {
   await p.screenshot({ path: join(out, `${name}-${width}.png`), fullPage: true });
 };
 const both = async (p, name) => { await shot(p, name, 1280); await shot(p, name, 390); await p.setViewportSize({ width: 1280, height: 900 }); };
+/** Goes to a page by the menu: the rail's link on a wide window, else the bottom bar (or the Menu page) on a narrow one. */
+async function navTo(f, hash) {
+  const wide = await f.evaluate(() => { const r = document.querySelector('.rail'); return r !== null && getComputedStyle(r).display !== 'none'; });
+  if (wide) { await f.click(`.rail a[href="${hash}"]`); return; }
+  if (await f.$(`.tabbar a[href="${hash}"]`)) { await f.click(`.tabbar a[href="${hash}"]`); return; }
+  await f.click('.tabbar a[href="#/menu"]');
+  await f.click(`.menu-row[href="${hash}"]`);
+}
 const idle = (p) => p.waitForFunction(() => !document.querySelector('.topbar')?.classList.contains('busy'));
 async function sim(p, stop) {
   await p.evaluate(() => { const s = document.querySelector('.status'); if (s) s.textContent = ''; window.scrollTo(0, 0); });
@@ -50,11 +58,15 @@ async function sim(p, stop) {
 // The owner's pages, on a page or a frame: scratch a fourth-liner from the roster; take the forwards from the coach and
 // swap the first- and fourth-line centres; pick the scratched man into a line (refused, old line kept); tactics; stats
 // sorted and filtered; a player page. Returns what it saw.
-const go = async (f, hash, sel) => { await f.click(`a[href="${hash}"]`); await f.waitForSelector(sel); };
+const go = async (f, hash, sel) => {
+  const link = f.locator(`a[href="${hash}"]:visible`);
+  if (await link.count() > 0) await link.first().click(); else await navTo(f, hash);
+  await f.waitForSelector(sel);
+};
 /** A mouse drag from one chip to another: down, a few moves, up. `f` is a page or a frame. */
 async function dragChip(f, from, to, during) {
   const m = (f.page ? f.page() : f).mouse;
-  await f.evaluate(([x, y]) => { const a = document.querySelector(x), b = document.querySelector(y); (a.getBoundingClientRect().top < b.getBoundingClientRect().top ? a : b).scrollIntoView({ block: 'start' }); window.scrollBy(0, -140); }, [from, to]);
+  await f.evaluate(([x, y]) => { const a = document.querySelector(x), b = document.querySelector(y); (a.getBoundingClientRect().top < b.getBoundingClientRect().top ? a : b).scrollIntoView({ block: 'start' }); window.scrollBy(0, innerWidth > 900 ? -140 : -50); }, [from, to]);
   const a = await (await f.$(from)).boundingBox();
   await m.move(a.x + a.width / 2, a.y + a.height / 2);
   await m.down();
@@ -233,11 +245,11 @@ log.timings.nextGame = await sim(p, 'nextUserGame');
 await p.waitForSelector('.box-head');
 log.checks.nextGameHash = await p.evaluate(() => location.hash);
 await both(p, '02a-box-after-next-game');
-await p.click('.nav a[href="#/home"]');
+await navTo(p, '#/home');
 await p.waitForSelector('.home-grid');
 log.checks.openDayToday = await p.$eval('.week .wd.today', (e) => e.textContent);
 await both(p, '02-home');
-await p.click('.nav a[href="#/schedule"]');
+await navTo(p, '#/schedule');
 await p.waitForSelector('.cal-grid');
 // Task 18: select a future day with a game (outlined cell, side-panel button; at 390 the row and its button), press the button.
 {
@@ -252,7 +264,7 @@ await p.waitForSelector('.cal-grid');
   log.checks.afterSimToDate = { wanted: target, bar: await p.textContent('.bar-date'), selected: await p.$$eval('.cell.sel', (c) => c.length) };
   await both(p, '06d-calendar-after-sim');
 }
-await p.click('.nav a[href="#/home"]');
+await navTo(p, '#/home');
 await p.waitForSelector('.home-grid');
 
 // 2b. The owner's pages: roster, a scratch, lines (a swap that takes effect, a refused pick), tactics, stats, a player,
@@ -278,7 +290,7 @@ log.checks.buttonsPlayoffs = await p.$$eval('.sim button', (b) => b.map((x) => x
 log.checks.topbar = await p.textContent('.bar');
 
 // 4. Standings (division, wild card, league), schedule, a box score; the back button.
-await p.click('.nav a[href="#/standings"]');
+await navTo(p, '#/standings');
 await p.waitForSelector('.standings');
 await both(p, '04-standings-division');
 await p.click('.tabs a[href="#/standings/wildcard"]');
@@ -289,19 +301,19 @@ await p.setViewportSize({ width: 1280, height: 900 });
 await p.focus('.standings table thead th:nth-child(11) button');
 await p.keyboard.press('Enter');
 log.checks.sortedByGf = await p.$eval('.standings table thead th:nth-child(11)', (e) => e.getAttribute('aria-sort'));
-await p.click('.nav a[href="#/schedule"]');
+await navTo(p, '#/schedule');
 await p.waitForSelector('.cal-grid');
 await both(p, '06-calendar-month');
 // Owner comment: Stats filtered to one club numbers the rows by league place.
 {
-  await p.click('.nav a[href="#/stats"]');
+  await navTo(p, '#/stats');
   await p.waitForSelector('.stats-out table');
   await p.selectOption('#st-club', 'VAN');
   await p.waitForFunction(() => [...document.querySelectorAll('.stats-out tbody tr')].every((tr) => tr.textContent.includes('VAN')));
   log.checks.statsRanksVan = await p.$$eval('.stats-out tbody tr td.rank', (c) => c.map((x) => x.textContent).slice(0, 8));
   await both(p, '18b-stats-club');
   await p.selectOption('#st-club', '');
-  await p.click('.nav a[href="#/schedule"]');
+  await navTo(p, '#/schedule');
   await p.waitForSelector('.cal-grid');
 }
 await p.click('.tabs a[href="#/schedule/day"]');
@@ -329,7 +341,7 @@ log.timings.round = await sim(p, 'roundEnd');
 log.timings.toEnd = await sim(p, 'end');
 log.checks.buttonsDone = await p.$$eval('.sim button', (b) => b.map((x) => x.textContent));
 log.checks.done = await p.textContent('.bar-date');
-await p.click('.nav a[href="#/playoffs"]');
+await navTo(p, '#/playoffs');
 await p.waitForSelector('.bracket');
 log.checks.bracket = { series: await p.$$eval('.bracket a.series', (x) => x.length), champion: await p.textContent('.champion').catch(() => null) };
 await both(p, '21-bracket');
@@ -338,16 +350,16 @@ await p.waitForSelector('.page-playoffs .scores');
 log.checks.seriesGames = await p.$$eval('.page-playoffs .scoreboard', (x) => x.length);
 await shot(p, '22-series', 1280);
 await p.setViewportSize({ width: 1280, height: 900 });
-await p.click('.nav a[href="#/home"]');
+await navTo(p, '#/home');
 await p.waitForSelector('.home-grid');
 await shot(p, '09-home-season-over', 1280);
 // Export to a file, start another game, load the file: the same club, record and lines.
-await p.click('.nav a[href="#/saves"]');
+await navTo(p, '#/saves');
 await p.waitForSelector('#show-save');
 await both(p, '24-saves');
-const linesBefore = await (async () => { await p.click('.nav a[href="#/roster"]'); await p.click('a[href="#/lines"]'); await p.waitForSelector('.lines .chip'); return p.$$eval('.chip[data-group="forwards"]', (x) => x.map((e) => e.dataset.player).join(',')); })();
+const linesBefore = await (async () => { await navTo(p, '#/roster'); await navTo(p, '#/lines'); await p.waitForSelector('.lines .chip'); return p.$$eval('.chip[data-group="forwards"]', (x) => x.map((e) => e.dataset.player).join(',')); })();
 const recBefore = await p.textContent('.brand-rec');
-await p.click('.nav a[href="#/saves"]');
+await navTo(p, '#/saves');
 await p.waitForSelector('#show-save');
 const [download] = await Promise.all([p.waitForEvent('download'), p.click('button:text("Download .json")')]);
 const savePath = join(out, '_save.json');
@@ -357,11 +369,11 @@ await p.waitForSelector('#start');
 await p.click('input[name=club][value=TOR]');
 await p.click('#start');
 await p.waitForSelector('.home-grid');
-await p.click('.nav a[href="#/saves"]');
+await navTo(p, '#/saves');
 await p.waitForSelector('#import-file');
 await p.setInputFiles('#import-file', savePath);
 await p.waitForSelector('.home-grid');
-await p.click('.nav a[href="#/roster"]'); await p.click('a[href="#/lines"]'); await p.waitForSelector('.lines .chip');
+await navTo(p, '#/roster'); await navTo(p, '#/lines'); await p.waitForSelector('.lines .chip');
 const linesAfter = await p.$$eval('.chip[data-group="forwards"]', (x) => x.map((e) => e.dataset.player).join(','));
 log.checks.exportLoad = { sameRecord: recBefore === (await p.textContent('.brand-rec')), sameLines: linesBefore === linesAfter && linesAfter.split(',').some((x) => x !== ''), club: await p.textContent('.brand-name') };
 // An older, trimmed game: the first day's.
@@ -389,17 +401,17 @@ async function flow(f, label, shotPage) {
   t.stats = await statsChecks(f, null);
   t.toEndOfSeason = await sim(f, 'seasonEnd');
   t.toEndOfPlayoffs = await sim(f, 'end');
-  await f.click('.nav a[href="#/playoffs"]');
+  await navTo(f, '#/playoffs');
   await f.waitForSelector('.bracket a.series');
   t.bracketSeries = await f.$$eval('.bracket a.series', (x) => x.length);
-  await f.click('.nav a[href="#/standings"]');
+  await navTo(f, '#/standings');
   await f.waitForSelector('.standings table');
-  await f.click('.nav a[href="#/schedule"]');
+  await navTo(f, '#/schedule');
   await f.waitForSelector('.cal-grid a.game:visible, .cal-list a[href^="#/game/"]:visible');
   await f.click('.cal-grid a.game:visible, .cal-list a[href^="#/game/"]:visible');
   await f.waitForSelector('.box-head');
   const before = await f.evaluate(() => document.querySelector('.brand-rec')?.textContent);
-  await f.click('.nav a[href="#/saves"]');
+  await navTo(f, '#/saves');
   await f.waitForSelector('#show-save');
   t.ways = await f.textContent('.ways');
   await f.click('#show-save');
@@ -417,14 +429,14 @@ async function flow(f, label, shotPage) {
   await f.click('input[name=club][value=TOR]');
   await f.click('#start');
   await f.waitForSelector('.home-grid');
-  await f.click('.nav a[href="#/saves"]');
+  await navTo(f, '#/saves');
   await f.waitForSelector('#load-text');
   await f.fill('#load-text', text);
   await f.click('#load-pasted');
   await f.waitForSelector('.home-grid');
   const after = await f.evaluate(() => document.querySelector('.brand-rec')?.textContent);
   t.roundTrip = before === after && (await f.textContent('.brand')).includes('Canucks') ? 'same club and record' : `DIFFERENT: ${before} / ${after}`;
-  await f.click('.nav a[href="#/roster"]'); await f.click('a[href="#/lines"]'); await f.waitForSelector('.lines .chip');
+  await navTo(f, '#/roster'); await navTo(f, '#/lines'); await f.waitForSelector('.lines .chip');
   t.linesKept = await f.$eval('.chip[data-group="forwards"][data-unit="0"][data-slot="1"]', (e, id) => e.dataset.player === id, t.owner.swap.promoted);
   t.pageErrors = log.errors.slice(errors0);
   log.variants[label] = t;
@@ -495,8 +507,8 @@ rmSync(join(out, '_save.json'), { force: true });
     await p.waitForSelector('.new-game');
     await p.click('#start');
     await p.waitForSelector('.home-grid');
-    await p.click('.nav a[href="#/roster"]');
-    await p.click('a[href="#/lines"]');
+    await navTo(p, '#/roster');
+    await navTo(p, '#/lines');
     await p.waitForSelector('[data-coach="forwards"]');
     await p.click('[data-coach="forwards"]');
     await p.waitForFunction(() => !document.querySelector('.chip[data-group="forwards"]').disabled && document.querySelector('.chip[data-group="forwards"]').dataset.player !== '');
@@ -594,8 +606,8 @@ rmSync(join(out, '_save.json'), { force: true });
   await pg.waitForSelector('.new-game');
   await pg.click('#start');
   await pg.waitForSelector('.home-grid');
-  await pg.click('.nav a[href="#/roster"]');
-  await pg.click('a[href="#/lines"]');
+  await navTo(pg, '#/roster');
+  await navTo(pg, '#/lines');
   await pg.waitForSelector(slot(0, 1));
   const t17 = log.checks.locks = {};
   t17.enabledInCoachGroup = await pg.$eval(slot(0, 1), (e) => !e.disabled);
@@ -612,7 +624,7 @@ rmSync(join(out, '_save.json'), { force: true });
   await pg.waitForTimeout(150);
   await pg.screenshot({ path: join(dir, 'lines-locked-1280.png'), fullPage: true });
   t17.effect = await lineTakesEffect(pg, 3, fourth, first);
-  await pg.click('.nav a[href="#/roster"]');
+  await navTo(pg, '#/roster');
   await go(pg, '#/lines', slot(0, 1));
   t17.stillThere = (await pg.$eval(slot(0, 1), (e) => e.dataset.player)) === fourth;
   t17.noteAfterGames = await pg.$$eval('.lines .note li', (x) => x.map((e) => e.textContent));
@@ -656,11 +668,11 @@ rmSync(join(out, '_save.json'), { force: true });
   await pg.click('#start');
   await pg.waitForSelector('.home-grid');
   // Potential on the first season's pages.
-  await pg.click('.nav a[href="#/roster"]');
+  await navTo(pg, '#/roster');
   await pg.waitForSelector('.page-roster .pot');
   await both(pg, '30-team-potential');
   await overflow('team');
-  await pg.click('a[href="#/lines"]');
+  await navTo(pg, '#/lines');
   await pg.waitForSelector('.chip-pot');
   await both(pg, '31-lines-potential');
   await overflow('lines');
@@ -668,11 +680,11 @@ rmSync(join(out, '_save.json'), { force: true });
   log.checks.afterFinal = { hash: await pg.evaluate(() => location.hash), buttons: await pg.$$eval('.sim button', (b) => b.map((x) => x.textContent)), bar: await pg.textContent('.bar-date') };
   await both(pg, '32-offseason');
   await overflow('offseason');
-  await pg.click('.nav a[href="#/home"]');
+  await navTo(pg, '#/home');
   await pg.waitForSelector('.home-grid');
   await both(pg, '33-home-offseason');
   await overflow('home-offseason');
-  await pg.click('.nav a[href="#/schedule"]');
+  await navTo(pg, '#/schedule');
   await pg.waitForSelector('.cal-grid');
   await both(pg, '34-calendar-offseason');
   await overflow('calendar-offseason');
@@ -682,7 +694,7 @@ rmSync(join(out, '_save.json'), { force: true });
   log.checks.afterStart = { hash: await pg.evaluate(() => location.hash), season: await pg.textContent('.season-tag'), record: await pg.textContent('.brand-rec'), buttons: await pg.$$eval('.sim button', (b) => b.map((x) => x.textContent)) };
   await both(pg, '35-home-next-season');
   await overflow('home-next-season');
-  await pg.click('.nav a[href="#/roster"]');
+  await navTo(pg, '#/roster');
   await pg.waitForSelector('.page-roster .pot');
   await both(pg, '36-team-next-season');
   await overflow('team-next-season');
@@ -706,6 +718,57 @@ rmSync(join(out, '_save.json'), { force: true });
   log.checks.secondFinal = { hash: await pg.evaluate(() => location.hash), season: await pg.textContent('.page-offseason .mono-line'), start: await pg.textContent('.sim button') };
   await both(pg, '39-offseason-season-2');
   await overflow('offseason-season-2');
+  await c.close();
+}
+
+// Task 8: the side rail (901px and up) and the bottom bar. Home, Roster, Lineup, Standings and a player page at 1280 and
+// 390, the Menu page at 390, and Home, Roster and Standings at 1000 (the narrow end of the rail). Prints how far each
+// page runs past the window sideways (must be 0), whether the rail / bottom bar is the one that shows, and whether the
+// sim buttons can be reached. Shots: rail-<page>-<width>.png.
+{
+  const { ctx: c, p: pg } = await open({ viewport: { width: 1280, height: 900 }, colorScheme: 'dark' });
+  await pg.goto(url);
+  await pg.waitForSelector('.new-game');
+  await pg.click('#start');
+  await pg.waitForSelector('.home-grid');
+  await sim(pg, 'week');
+  log.checks.rail = { overflow: {}, chrome: {} };
+  const railShot = async (name, width) => {
+    await pg.setViewportSize({ width, height: width < 600 ? 844 : 900 });
+    await pg.evaluate(() => { const s = document.querySelector('.status'); if (s) s.textContent = ''; window.scrollTo(0, 0); });
+    await pg.waitForTimeout(250);
+    log.checks.rail.overflow[`${name}-${width}`] = await pg.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    log.checks.rail.chrome[`${name}-${width}`] = await pg.evaluate(() => {
+      const vis = (s) => { const e = document.querySelector(s); if (!e) return false; const r = e.getBoundingClientRect(); return getComputedStyle(e).display !== 'none' && r.width > 0; };
+      const btn = document.querySelector('.sim button[data-stop="nextUserGame"]');
+      const b = btn?.getBoundingClientRect();
+      const hit = b ? document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2) : null;
+      return { rail: vis('.rail'), tabbar: vis('.tabbar'), simReachable: hit === btn };
+    });
+    await pg.screenshot({ path: join(out, `rail-${name}-${width}.png`), fullPage: true });
+  };
+  const pages = [['home', '#/home', '.home-grid'], ['roster', '#/roster', '.page-roster table'], ['lines', '#/lines', '.lines .chip'], ['standings', '#/standings', '.standings table']];
+  for (const [name, hash, sel] of pages) {
+    await pg.setViewportSize({ width: 1280, height: 900 });
+    await navTo(pg, hash);
+    await pg.waitForSelector(sel);
+    await railShot(name, 1280);
+    await railShot(name, 390);
+    if (name !== 'lines') { await railShot(name, 1000); }
+  }
+  await pg.setViewportSize({ width: 1280, height: 900 });
+  await navTo(pg, '#/roster');
+  await pg.waitForSelector('.page-roster table');
+  const href = await pg.$eval('.page-roster a.plink', (a) => a.getAttribute('href'));
+  await pg.goto(`${url}${href}`);
+  await pg.waitForSelector('.ratings');
+  await railShot('player', 1280);
+  await railShot('player', 390);
+  await pg.setViewportSize({ width: 390, height: 844 });
+  await pg.click('.tabbar a[href="#/menu"]');
+  await pg.waitForSelector('.page-menu .menu-row');
+  await railShot('menu', 390);
+  await pg.setViewportSize({ width: 1280, height: 900 });
   await c.close();
 }
 
