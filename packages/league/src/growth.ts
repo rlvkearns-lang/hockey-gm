@@ -40,9 +40,9 @@ const valuesOf = (p: LeaguePlayer): number[] => (isG(p) ? GOALIE_ATTRS.map((k) =
 const kindOf = (p: LeaguePlayer, key: string): Kind => (isG(p) ? GOALIE_KIND[key]! : KIND_OF[key]!);
 
 /** The stream for a player: from the seed, his id and a label. */
-const streamOf = (seed: number, id: string, label: string) => rng(mix32(seed) ^ hashString(`${label}:${id}`));
+export const streamOf = (seed: number, id: string, label: string) => rng(mix32(seed) ^ hashString(`${label}:${id}`));
 const uniform = (r: () => number, lo: number, hi: number): number => lo + (hi - lo) * r();
-function gauss(r: () => number): number {
+export function gauss(r: () => number): number {
   const u = Math.max(r(), 1e-12), v = r();
   return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
 }

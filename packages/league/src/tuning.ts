@@ -61,4 +61,25 @@ export const TUNING = {
     /** Ratings stay in this range (an attribute already below `floor` is never lifted by the clamp). */
     floor: 40, ceil: 99,
   },
+  /**
+   * Potential as shown (potential.ts). `ladders`: tiers best first with the lowest shown overall each needs (the last is
+   * the floor tier); a goalie has no rung at 86. Stars: 0.5 at `starsFrom` or less to 5 at `starsTo` or more, halves.
+   * Error (one standard deviation, overall points): `err.base` at 18 with no games, less `err.perYear` a year of age and
+   * `err.per82` per 82 games, never under `err.min`. Sure: high under `sure.high`, medium under `sure.medium`, else low.
+   * Range: the estimate plus and minus `rangeErrors` errors. `lockEarly`/`lockAge`: age he is locked (timing at or under `lockTiming`).
+   * `attr`: the per-attribute error is `attr.scale` times the error, `attr.shared` of it the same draw as the overall's.
+   */
+  potential: {
+    ladders: {
+      F: [['Franchise', 94], ['Elite', 90], ['Top line', 86], ['Top 6', 82], ['Top 9', 78], ['Depth', 0]],
+      D: [['Franchise', 94], ['Elite', 90], ['Top pair', 86], ['Top 4', 82], ['Bottom pair', 78], ['Depth', 0]],
+      G: [['Franchise', 94], ['Elite', 90], ['Starter', 82], ['Backup', 78], ['Depth', 0]],
+    },
+    starsFrom: 66, starsTo: 96,
+    err: { base: 6, perYear: 0.6, per82: 0.5, min: 1 },
+    sure: { high: 2, medium: 4 },
+    rangeErrors: 1.5,
+    lock: { early: 26, late: 27, timing: -1 },
+    attr: { scale: 0.7, shared: 0.6 },
+  },
 } as const;

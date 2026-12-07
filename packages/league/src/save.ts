@@ -1,5 +1,6 @@
 /** Saving and loading: a save is `JSON.stringify` of the state. */
 import { makeDev } from './growth';
+import { shownFor } from './potential';
 import type { Dev, LeagueFile, LeagueState } from './types';
 
 export function saveToJson(state: LeagueState): string {
@@ -60,10 +61,15 @@ export function loadFromJson(text: string, file?: LeagueFile): LeagueState {
  * save is returned as it is.
  */
 function toVersion3(state: LeagueState): LeagueState {
-  if ((state.version as number) === 3) return state;
+  if ((state.version as number) === 3) {
+    // A version 3 save written before `shown` existed: fill it when growth is on.
+    if (state.shown === undefined) return { ...state, shown: state.growth ? shownFor(state) : {} };
+    return state;
+  }
   const dev: Record<string, Dev> = {};
   for (const c of state.clubs) for (const p of c.players) dev[p.id] = makeDev(p, state.seed);
-  return { ...state, version: 3, growth: true, dev, trend: null };
+  const v3 = { ...state, version: 3 as const, growth: true, dev, trend: null, shown: {} };
+  return { ...v3, shown: shownFor(v3) };
 }
 
 /**

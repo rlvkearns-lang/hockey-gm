@@ -18,6 +18,7 @@ import { advance, firstGames, roundOf, scoreSeries, seedPlayoffs } from './playo
 import { generateSchedule, scheduleFromFile } from './schedule';
 import { emptyRecord, places, playoffCertainty } from './standings';
 import { growthStep, makeDev, rerate } from './growth';
+import { shownFor } from './potential';
 import { addGame, emptyBook } from './stats';
 import { TUNING } from './tuning';
 import type { ClubState, GameRecord, GameSlot, LeagueFile, LeagueState, NewsItem, StatBook } from './types';
@@ -47,10 +48,12 @@ export function newLeague(file: LeagueFile, userClub: string, seed: number, opts
   const growth = opts?.growth === true;
   const dev: LeagueState['dev'] = {};
   if (growth) for (const c of clubs) for (const p of c.players) dev[p.id] = makeDev(p, seed);
+  const stats = { regular: emptyBook(), playoffs: emptyBook() };
+  const shown = growth ? shownFor({ clubs, dev, stats, seed, season: file.season }) : {};
   return {
     version: 3, season: file.season, seed, userClub, day: 0, start, clubs, capLimits: file.capLimits, schedule, results: {},
-    playoffs: null, phase: 'regular', news: [], records, stats: { regular: emptyBook(), playoffs: emptyBook() },
-    growth, dev, trend: null,
+    playoffs: null, phase: 'regular', news: [], records, stats,
+    growth, dev, trend: null, shown,
   };
 }
 

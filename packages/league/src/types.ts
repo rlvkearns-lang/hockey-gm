@@ -37,6 +37,10 @@ export type Dev = {
   offset: number;
 };
 
+export type Tier = 'Franchise' | 'Elite' | 'Top line' | 'Top pair' | 'Starter' | 'Top 6' | 'Top 4' | 'Top 9' | 'Bottom pair' | 'Backup' | 'Depth';
+/** What the page shows, fixed for a season. `stars` 0.5 to 5 in halves; `range` shown overalls; `locked`: grey, reads as what he is now. `pot`: the per-attribute estimate, in `dev.pot` order. */
+export type ShownPotential = { stars: number; tier: Tier; sure: 'high' | 'medium' | 'low' | null; range: [number, number] | null; locked: boolean; pot: number[] | null };
+
 export type ClubState = {
   id: string; name: string; conference: string; division: string; colour: string;
   players: LeaguePlayer[];
@@ -180,4 +184,6 @@ export type LeagueState = {
   dev: Record<string, Dev>;
   /** Overalls before the latest growth step and the day it ran (the first of that month): the page's up and down marks. */
   trend: { day: number; overall: Record<string, number> } | null;
+  /** What the page shows of each player's potential, by id, fixed for the season (empty when growth is off). */
+  shown: Record<string, ShownPotential>;
 };

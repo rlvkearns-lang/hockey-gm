@@ -30,8 +30,8 @@ describe('growth through the season', () => {
 
   it('with growth off a season is the season stage 1 plays', () => {
     const st = simUntil(newLeague(leagueFile(), 'TOR', 7), sim, 'end');
-    const { growth, dev, trend, ...rest } = st;
-    expect([growth, dev, trend]).toEqual([false, {}, null]);
+    const { growth, dev, trend, shown, ...rest } = st;
+    expect([growth, dev, trend, shown]).toEqual([false, {}, null, {}]);
     // The one wording change since ("Playoff clubs:" became "Playoff teams:") is put back so the stage 1 number stands.
     const t = JSON.stringify({ ...rest, version: 2 }).replace('Playoff teams:', 'Playoff clubs:');
     // Hash and length of the stage 1 state (fake simulator, TOR, seed 7, to the end), measured before growth existed.
