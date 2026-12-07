@@ -4,6 +4,7 @@ import { makeRookie } from '../src/index';
 import { streamOf } from '../src/growth';
 import { takeFighting } from '../src/rookies';
 import TABLE from '../src/fighting-table.json';
+import { TUNING } from '../src/tuning';
 import { leagueFile } from './helpers';
 
 const skaters = () => leagueFile().clubs.flatMap((c) => c.players).filter((p) => p.position !== 'G');
@@ -33,6 +34,21 @@ describe("a rookie's fighting is drawn from the league file's ratings of his gro
       expect(share).toBeLessThanOrEqual(7);
     });
   }
+
+  it('rookie Enforcers among 9,000 forwards: median fighting 65 or more; the forwards\' whole spread is still the table\'s', () => {
+    const all = Array.from({ length: 9000 }, (_, i) => {
+      const id = `r2027-${i}`;
+      const p = makeRookie(streamOf(7, id, 'rookie:test'), 'TOR', (['C', 'LW', 'RW'] as const)[i % 3]!, 66 + (i % 12), id, '2027-28');
+      return takeFighting(p, streamOf(7, id, 'rookie-fighting:test'));
+    });
+    const enf = all.filter((p) => p.style?.primary === 'Enforcer').map((p) => p.attrs.fighting).sort((a, b) => a - b);
+    expect(enf.length).toBeGreaterThan(500);
+    expect(at(enf, 0.5)).toBeGreaterThanOrEqual(65);
+    const rest = all.filter((p) => p.style?.primary !== 'Enforcer').map((p) => p.attrs.fighting).sort((a, b) => a - b);
+    expect(at(rest, 0.99)).toBeLessThan(at(TABLE.F, 1 - TUNING.rookies.enforcerShare.F) + 1);
+    const got = all.map((p) => p.attrs.fighting).sort((a, b) => a - b);
+    for (const q of [0.5, 0.95]) expect(Math.abs(at(got, q) - at(TABLE.F, q)), `quantile ${q}`).toBeLessThanOrEqual(3);
+  });
 
   it('leaves his overall, a goalie and the other attributes alone, and the same stream gives the same rating', () => {
     const p = makeRookie(streamOf(7, 'a', 'x'), 'TOR', 'C', 70, 'r1', '2027-28');

@@ -132,14 +132,21 @@ export function takeHabits(p: LeaguePlayer, dev: Dev, pool: readonly LeaguePlaye
 /**
  * His fighting rating drawn from the league file's own ratings of his group (forwards or defencemen; `fighting-table.json`,
  * sorted, checked against packages/data/league.json by test/rookie-fighting.test.ts): `rnd`'s one uniform draw picks a
- * quantile (a straight line between neighbours, one decimal). Fighting does not grow or age, and a generated man's attribute
- * noise would otherwise spread it far wider than the league's, so the sim's enforcers would multiply as rookies replace the
- * retired. The table is fixed, so it does not drift as old enforcers retire. A goalie is unchanged.
+ * quantile (a straight line between neighbours, one decimal). An Enforcer (primary style) takes it from the top
+ * `TUNING.rookies.enforcerShare` of the table, everyone else from below that, so the group's whole spread is the table's
+ * and the fighters are the Enforcers. Fighting does not grow, only fades (0.1 a year after 33), and a generated man's
+ * attribute noise would otherwise spread it far wider than the league's, so the sim's enforcers would multiply as rookies
+ * replace the retired. The table is fixed, so it does not drift as old enforcers retire. A goalie is unchanged.
+ *
+ * To regenerate the table after `npm run data:build` moves any fighting rating: `npx tsx packages/league/scripts/fighting-table.ts`
+ * (it rewrites the file from packages/data/league.json; test/rookie-fighting.test.ts then passes again).
  */
 export function takeFighting(p: LeaguePlayer, rnd: () => number): LeaguePlayer {
   if (p.position === 'G') return p;
-  const sorted = FIGHTING[groupOf(p.position) === 'D' ? 'D' : 'F'];
-  const x = rnd() * (sorted.length - 1), i = Math.floor(x);
+  const g = groupOf(p.position) === 'D' ? 'D' : 'F';
+  const sorted = FIGHTING[g], share = R.enforcerShare[g];
+  const u = p.style?.primary === 'Enforcer' ? 1 - share * rnd() : (1 - share) * rnd();
+  const x = u * (sorted.length - 1), i = Math.floor(x);
   const v = sorted[i]! + (x - i) * (sorted[Math.min(i + 1, sorted.length - 1)]! - sorted[i]!);
   return { ...p, attrs: { ...p.attrs, fighting: round1(v) } };
 }

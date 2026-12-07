@@ -136,5 +136,10 @@ export const TUNING = {
      *  forwards deke above their hands, its defencemen well below), added to a rookie's deking like a style bias
      *  (rookies.ts makeRookie). */
     dekingBias: { F: 4.9, D: -9.8 },
+    /** The top share of the table an Enforcer draws from, by group (the measured share of Enforcer primaries among rookies is
+     *  0.095 for forwards, 0 for defencemen; the forwards' is cut to 0.08 so that the season-10 "five or more fights" row
+     *  holds, 24.3 at 0.095, 29.3 at 0.08): an Enforcer draws his fighting quantile from the top `enforcerShare` of the table, everyone else from below it,
+     *  so the group's whole spread stays the table's (rookies.ts takeFighting). */
+    enforcerShare: { F: 0.08, D: 0 },
   },
 } as const;
