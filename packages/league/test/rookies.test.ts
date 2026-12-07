@@ -86,6 +86,11 @@ describe('a rookie shoots and passes like the league\'s men of his potential', (
       const pot = potentialOverall(p, d);
       const near = [...fwd].sort((a, b) => Math.abs(a.overall - pot) - Math.abs(b.overall - pot) || (a.id < b.id ? -1 : 1)).slice(0, TUNING.rookies.habits.near);
       expect(near.some((n) => n.tendencies.shoot === q.tendencies.shoot && n.tendencies.pass === q.tendencies.pass), p.id).toBe(true);
+      // Never one of the outer quarters by shoot habit: no rookie copies the league's rarest sniper.
+      const shoots = near.map((n) => n.tendencies.shoot).sort((a, b) => a - b);
+      const cut = Math.floor(shoots.length * TUNING.rookies.habits.outer);
+      expect(q.tendencies.shoot, p.id).toBeGreaterThanOrEqual(shoots[cut]!);
+      expect(q.tendencies.shoot, p.id).toBeLessThanOrEqual(shoots[shoots.length - 1 - cut]!);
       expect({ ...q.tendencies, shoot: 0, pass: 0 }).toEqual({ ...p.tendencies, shoot: 0, pass: 0 });
       expect({ ...q, tendencies: null }).toEqual({ ...p, tendencies: null });
       if (q.tendencies.shoot !== p.tendencies.shoot) changed++;

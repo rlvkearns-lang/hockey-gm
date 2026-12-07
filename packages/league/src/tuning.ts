@@ -123,9 +123,10 @@ export const TUNING = {
     age: { min: 19, max: 23 },
     level: { mean: 70.5, sd: 4, floor: 64, top: 82, bonusOneIn: 25, bonus: 6 },
     contract: { years: 3, capHit: 975_000 },
-    ceiling: { min: 2.0, max: 2.8 },
+    ceiling: { min: 1.8, max: 3.3 },
     countries: [42, 28, 9, 7, 5, 5, 2, 1, 1],
-    /** His shoot and pass habits are one of the `near` league skaters' of his group nearest his potential overall (rookies.ts takeHabits). */
-    habits: { near: 15 },
+    /** His shoot and pass habits are one of the `near` league skaters' of his group nearest his potential overall,
+     *  leaving out the `outer` share at each end by shoot habit (rookies.ts takeHabits). */
+    habits: { near: 15, outer: 0.25 },
   },
 } as const;

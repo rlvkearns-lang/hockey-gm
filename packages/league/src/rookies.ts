@@ -107,6 +107,10 @@ export function takeHabits(p: LeaguePlayer, dev: Dev, pool: readonly LeaguePlaye
     .sort((a, b) => Math.abs(a.overall - pot) - Math.abs(b.overall - pot) || (a.id < b.id ? -1 : 1))
     .slice(0, R.habits.near);
   if (near.length === 0) return p;
-  const donor = near[Math.floor(rnd() * near.length)]!;
+  // Leave out the outer quarters by shoot habit, so no rookie copies the league's rarest sniper or passer.
+  const bySh = [...near].sort((a, b) => a.tendencies.shoot - b.tendencies.shoot || (a.id < b.id ? -1 : 1));
+  const cut = Math.floor(bySh.length * R.habits.outer);
+  const mid = bySh.slice(cut, bySh.length - cut);
+  const donor = mid[Math.floor(rnd() * mid.length)]!;
   return { ...p, tendencies: { ...p.tendencies, shoot: donor.tendencies.shoot, pass: donor.tendencies.pass } };
 }
