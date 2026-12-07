@@ -131,3 +131,4 @@ Decisions the owner made while looking at screen designs on the design canvas. T
 - Box score back link (owner, 2026-12-07): "have this button go back to home instead of all games and calender." The link reads "‹ Home".
 - Lineup chips (owner, 2026-12-07): "add their ages as well". Age shows beside position and overall.
 - Player card on hover (owner, 2026-12-07): "any time you hover over any name, it should show a small player profile popup type thing. shows potential, contract, stats, atrributes. player info, age, etc". **[my call]** The card shows the six category ratings rather than every attribute (the full list stays on his page); on a phone, press and hold a name.
+- Social ticker (owner, 2026-12-07): "have these have dots and one coloured instead of the left and right buttons. allow a scrolling transition instead of immedietly jumping to the next thing". Dots, the current one gold; posts slide.
