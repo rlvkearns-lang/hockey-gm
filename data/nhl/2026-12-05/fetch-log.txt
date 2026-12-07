@@ -41,3 +41,8 @@ cap CBJ: 38 picks
 cap DET: 40 picks
 cap PIT: 41 picks
 cap VAN: 45 picks
+skater/shootout (deking plan Task 1, read 2026-12-07 with `node scripts/fetch-nhl-player-stats.mjs <dir> <seasonId> [lastGameDate] shootout`):
+skater/shootout 20262027 (lastGameDate 2026-12-04, the report honours it: the career counts are as of that day): 803 rows (unique, = total)
+skater/shootout 20252026 (no date limit, as the other reports of that folder): 940 rows (unique, = total)
+skater/shootout 20242025 (no date limit): 920 rows (unique, = total)
+skater/shootout 20232024 (no date limit): 924 rows (unique, = total)
