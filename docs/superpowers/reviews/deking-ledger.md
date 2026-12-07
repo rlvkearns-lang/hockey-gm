@@ -58,3 +58,4 @@
 - Final fix wave: scoped re-review (sonnet) dispatched on review-fix-98735d2..33e0152-code.diff. Version 28 built from 33e0152, play test running.
 - Final fix wave: scoped re-review clean (final-fix-review.md): I1, I2, I3 addressed, no new Critical or Important. Minor (deferred): the enforcerShare comment is one run-on sentence; the dekingBias comment names the wrong scale (rookie forwards end +3.8 against the file's +4.9, inside the test's 1.5); the fix report summarises test output. Final-review minors M1-M4 deferred (sim tuning teams carry no forward/defence deking gap; a league script imports a sim script; fetch usage text; shootout files' day).
 - Deking plan: complete at 33e0152. Workspace kept (deleting is the owner's call).
+- Version 28 published (build of 33e0152): two-season play test clean at 1280 and 390 (overflow 0, raw ids 0, errors []), old saves load.
