@@ -2,7 +2,7 @@
  * The page: starts the league engine (a worker, or the in-thread fallback), restores the autosave, draws the top bar
  * and routes the hash to a page. `boot` builds everything inside one call, so the tests can boot a page per test.
  */
-import type { CareersFile, LeagueFile, RecordsFile, SimStop } from '@hockey/league';
+import type { CareersFile, LeagueFile, ProspectsFile, RecordsFile, SimStop } from '@hockey/league';
 import { Client, useClient } from './client';
 import type { Summary } from './protocol';
 import { autosave, loadAutosave, resetStorageCheck, storageAvailable } from './store';
@@ -52,7 +52,7 @@ const TITLES: Record<string, string> = {
 };
 const NEEDS_NO_GAME = new Set(['new', 'saves', 'menu']);
 
-export type BootOptions = { file: LeagueFile; careers?: CareersFile; records?: RecordsFile; makeWorker?: () => Worker; startTimeoutMs?: number; root?: HTMLElement };
+export type BootOptions = { file: LeagueFile; careers?: CareersFile; prospects?: ProspectsFile; records?: RecordsFile; makeWorker?: () => Worker; startTimeoutMs?: number; root?: HTMLElement };
 
 /** Starts the page in `root` (document.body). Returns a function that stops it (tests). */
 export async function boot(opts: BootOptions): Promise<() => void> {
@@ -68,7 +68,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
   const engineEl = h('div', { class: 'notice engine', role: 'status', hidden: true });
   resetStorageCheck();
   const engine = new Client({
-    file: opts.file, careers: opts.careers, records: opts.records, makeWorker: opts.makeWorker, startTimeoutMs: opts.startTimeoutMs,
+    file: opts.file, careers: opts.careers, prospects: opts.prospects, records: opts.records, makeWorker: opts.makeWorker, startTimeoutMs: opts.startTimeoutMs,
     onFallback: () => {
       engineEl.hidden = false;
       engineEl.textContent = 'No background worker: the page pauses while it plays.';

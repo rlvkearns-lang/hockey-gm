@@ -54,6 +54,12 @@ function potentialBlock(p: PlayerView['potential']): HTMLElement | null {
       !p.locked && p.range !== null ? h('span', { class: 'pot-range num' }, `${p.range[0]}\u2013${p.range[1]}`) : null));
 }
 
+/** One fact: "2015 · Round 1 · Pick 1 · EDM", or "Undrafted"; nothing when the save does not know. */
+function draftedFact(d: PlayerView['drafted']): HTMLElement | null {
+  if (d === undefined) return null;
+  return kv('Drafted', d === null ? 'Undrafted' : `${d.year} \u00b7 Round ${d.round} \u00b7 Pick ${d.pick} \u00b7 ${d.club}`);
+}
+
 /** His contract under Club / Next game: the headline numbers, then each season. Labels and numbers only. */
 function contractBlock(c: Contract | null): HTMLElement {
   if (c === null) return h('div', { class: 'contract' }, h('h2', null, 'Contract'), h('p', { class: 'empty small' }, 'Contract — not on file'));
@@ -128,7 +134,7 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
           h('h1', null, v.name),
           v.age > 0 ? h('div', { class: 'mono-line' }, `${v.age}`) : null,
           v.overall > 0 ? h('div', { class: 'big-ovr num', title: 'Overall' }, v.overall) : null,
-          h('div', { class: 'kvs' }, kv('Status', 'Retired'), kv('Team', clubLink(v.club, true)))),
+          h('div', { class: 'kvs' }, kv('Status', 'Retired'), kv('Team', clubLink(v.club, true)), draftedFact(v.drafted))),
         h('div', { class: 'pl-main' }, section('Seasons', careerBlock(v)), awardsBlock(v))));
     return;
   }
@@ -143,7 +149,7 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
     potentialBlock(v.potential),
     v.style !== null ? h('p', { class: 'style' }, h('b', null, v.style.primary), v.style.secondary ? h('span', { class: 'muted' }, ` · ${v.style.secondary}`) : null) : null,
     v.badges.length > 0 ? h('p', { class: 'badges' }, ...v.badges.map((b) => h('span', { class: 'badge' }, b))) : null,
-    h('div', { class: 'kvs' }, kv('Team', clubLink(v.club, true)), kv('Next game', status)),
+    h('div', { class: 'kvs' }, kv('Team', clubLink(v.club, true)), kv('Next game', status), draftedFact(v.drafted)),
     contractBlock(v.contract));
 
   const ratings = h('section', { class: 'panel' }, h('div', { class: 'ratings' }, ...v.ratings.map((g) => h('div', { class: 'rgroup' },

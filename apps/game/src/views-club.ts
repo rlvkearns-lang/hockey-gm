@@ -405,12 +405,19 @@ export function ratingGroups(st: LeagueState, p: LeaguePlayer, outline: Readonly
   });
 }
 
+/** The draft fact: the slot when known; null for a real player (an NHL id) with none; nothing for a man the save invented. */
+function draftedOf(d: LeaguePlayer['drafted'] | undefined, id: string): { drafted?: PlayerView['drafted'] } {
+  if (d !== undefined) return { drafted: { year: d[0], round: d[1], pick: d[2], club: d[3] } };
+  return /^\d+$/.test(id) ? { drafted: null } : {};
+}
+
 /** What the Player page shows of a man who retired this summer: what the summary knows, nothing of ratings or lines. */
 function retiredView(st: LeagueState, r: OffseasonPlayer, real?: CareersFile, records?: RecordsFile): PlayerView {
   return {
     id: r.id, name: r.name, number: 0, position: r.position, age: r.age, shoots: 'L', catches: null, heightCm: 0, weightKg: 0,
     overall: wholeRating(r.overall), club: r.club, mine: r.club === st.userClub, style: null, badges: [], status: 'reserve', slot: null,
     potential: null, trend: null, contract: null, ratings: [], real: null, career: careerRows(st, real, r.id), retired: true, awards: [...awardRows(st.awards, r.id), ...realAwardRows(records, st.alumni?.[r.id]?.nhlId ?? (/^\d+$/.test(r.id) ? Number(r.id) : undefined))],
+    ...draftedOf(st.alumni?.[r.id]?.drafted, r.id),
     regular: null, playoffs: null, log: [], logCovers: 'recent',
   };
 }
@@ -454,6 +461,7 @@ export function playerView(st: LeagueState, id: string, real?: CareersFile, reco
     status: club.scratches.includes(p.id) ? 'scratched' : dep.reserve.has(p.id) ? 'reserve' : 'dressed',
     slot: dep.slot.get(p.id) ?? null,
     contract: p.contract ?? null,
+    ...draftedOf(p.drafted, p.id),
     potential: potentialOf(st, p.id), trend: trendOf(st, p.id),
     ratings: ratingGroups(st, p, attributePotentials(st, p), attributeWas(st, p), ratingsBefore(st, p)),
     real: p.real, career: careerRows(st, real, p.id), awards: [...awardRows(st.awards, p.id), ...realAwardRows(records, p.nhlId)],

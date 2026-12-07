@@ -5,13 +5,15 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import leagueJson from '@hockey/data/league.json';
 import careersJson from '@hockey/data/careers.json';
-import { loadFromJson, type CareersFile, type LeagueFile } from '@hockey/league';
+import prospectsJson from '@hockey/data/prospects.json';
+import { loadFromJson, type CareersFile, type LeagueFile, type ProspectsFile } from '@hockey/league';
 import { boot } from './boot';
 import { client } from './client';
 import { decodeSave, encodeSave } from './store';
 
 const FILE = leagueJson as unknown as LeagueFile;
 const REAL = careersJson as unknown as CareersFile;
+const PROSPECTS = prospectsJson as unknown as ProspectsFile;
 let stop: (() => void) | null = null;
 
 async function until<T>(f: () => T | null | undefined | false, ms = 20_000): Promise<T> {
@@ -30,7 +32,7 @@ const throwing = () => { throw new Error('Worker is blocked'); };
 async function start(): Promise<void> {
   document.body.replaceChildren();
   location.hash = '';
-  stop = await boot({ file: FILE, careers: REAL, makeWorker: throwing });
+  stop = await boot({ file: FILE, careers: REAL, prospects: PROSPECTS, makeWorker: throwing });
 }
 
 async function newGame(club = 'VAN'): Promise<void> {
