@@ -615,3 +615,42 @@ The owner looked at Connor McDavid's page (wrist shot accuracy 92, wrist shot po
 - [ ] **Step 2: Run, see them fail. Step 3: Implement. Step 4: `npm -w apps/game run test`, `npm run typecheck`, `npm -w apps/game run build:single`.**
 - [ ] **Step 5:** In the report give the Shooting number before and after for: Connor McDavid, Leon Draisaitl, Auston Matthews, Alex Ovechkin (if in the file), Cale Makar, Evan Bouchard, and the league's top ten forwards by goals last season (name, the four ratings, old number, new number, stars).
 - [ ] **Step 6: Commit and push.**
+
+---
+
+(The Task 12 above is replaced by this revision.)
+
+### Task 12 (revised): Category numbers weigh each rating by what it counts for; category stars compare him with his position
+
+The owner looked at two pages. Connor McDavid: SHOOTING 73, one and a half stars ("i feel like mcdavids shooting shouldn't be a one and a half star"). Tom Willander, a defenceman rated 76: DEFENCE 67, half a star ("can you make that average change for each stat? like tom willanders defence being a half star seems odd"). The single ratings are from real data and stay as they are. Two things are wrong with how the page sums them up:
+
+1. A category's number is a flat mean, so a rating that matters little for the player (a forward's slap shot, anyone's fighting) counts as much as one that matters a lot.
+2. The category stars use the scale made for overalls (79 is two and a half stars). Single ratings sit lower than overalls (a player rated 76 overall has ratings around 70), so nearly everyone's categories read as one star.
+
+This replaces the first version of this task (the Shooting-only rule from the sim's shot kinds): one rule for every category now.
+
+**Files:**
+- Modify: `apps/game/src/views-club.ts` (`groupAverage`, `ratingGroups`, the player view and the card), `apps/game/src/protocol.ts` if the group's shape needs a field, `apps/game/src/ui/player.ts` and `apps/game/src/ui/player-card.ts` only if they work a star count out themselves, and their tests
+- Read, do not change: `packages/data/src/overall.ts` (`overallWeights(def)`), `apps/game/src/ui/dom.ts` (`stars()`, `starsOf`)
+
+**Part 1: the category number.**
+
+- A skater's category number is the weighted mean of the category's ratings (as stored, one decimal), with each rating's weight taken from his overall: `overallWeights(def)` from `@hockey/data` (his position group's weights, a centre's faceoffs, and his styles' bias: the same weights `overall()` reads). A rating in the category that has no weight there, or a weight under 0.1, counts 0.1 (so fighting, durability, aggression and the like still count a little, never nothing).
+- The result is rounded to a whole number the way categories are now.
+- A goalie's categories use the goalie weights in `overall.ts` in the same way (export what is needed from `packages/data/src/overall.ts`: a small export is allowed there, no change to any number or to `overall()`'s results; `packages/data`'s tests must pass unchanged and `packages/data/league.json` must still equal a fresh build).
+- One helper does this for the player page's number, the stars and the hover card.
+
+**Part 2: the category stars.**
+
+- A category's stars no longer come from `starsOf(number)`. They come from where the player's category number stands among the league's players of his position group (forwards LW/C/RW together, defencemen LD/RD together, goalies together), counting every player on the 32 teams' rosters in the current state.
+- `share` = the share of his group whose number in that category is higher than his (0 for the best). Stars by `share`: under 0.015 → 5; under 0.05 → 4.5; under 0.12 → 4; under 0.25 → 3.5; under 0.40 → 3; under 0.60 → 2.5; under 0.78 → 2; under 0.90 → 1.5; under 0.97 → 1; else 0.5. Put the table in one constant.
+- The stars' `aria-label` and `title` read `3.5 stars` as now. The stars stay white. Potential stars are untouched (still `starsOf` of the estimate, in the certainty colours).
+- The league-wide numbers are worked out once per state, not once per player or per hover: build the per-group sorted lists the first time a view needs them and keep them until the state changes (the worker replaces its state object on every change: key the cache on the state object, a `WeakMap` is fine). A hover card must not walk every player's ratings each time.
+- A retired man has no categories (as now).
+
+**Rules:** labels and numbers only. Nothing in the sim or the league changes: no rating, no overall, no potential. `packages/engine` is not touched.
+
+- [ ] **Step 1: Tests** (a league at a fixed seed; write the arithmetic out in the test, do not call the helper): for a forward, a centre, a defenceman and a goalie, each category number equals the weighted mean from his stored ratings and his `overallWeights` with the 0.1 floor; a forward whose wrist ratings are above his slap ratings has a Shooting number above the plain mean; the best forward in the league at Playmaking has five stars there and the median defenceman at Defence has two and a half or three; the star count for a given `share` follows the table at each edge (0.0149 and 0.015, 0.0499 and 0.05, and so on); the hover card's numbers equal the page's; the category stars carry no potential colour class; asking for two players' pages in the same state builds the league-wide lists once (spy on the builder).
+- [ ] **Step 2: Run, see them fail. Step 3: Implement. Step 4: `npm -w apps/game run test`, `npm -w packages/data run test`, `npm run typecheck`, `npm -w apps/game run build:single`.**
+- [ ] **Step 5:** In the report, a table for: Connor McDavid, Leon Draisaitl, Auston Matthews, Nathan MacKinnon, Cale Makar, Quinn Hughes, Tom Willander, Jaccob Slavin, a fourth-line forward and a third-pair defenceman of your choice, and one starting goalie: each category's old number and stars, new number and stars. And for each position group, how many players hold each star count in each category (to show the spread is sensible).
+- [ ] **Step 6:** Screenshots of McDavid's and Willander's pages at 1280 and 390 and one hover card; look at them. **Step 7: Commit and push.**
