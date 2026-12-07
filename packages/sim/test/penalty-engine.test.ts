@@ -371,3 +371,32 @@ describe('applyCalls: the carried-over fixes of Task 1\'s review', () => {
     expect('box' in c).toBe(false);
   });
 });
+
+describe('applyCalls: Task 3 (answers, and majors a side beside a pair of minors)', () => {
+  it('marks every call of an answer moment as an answer, the hit as well as the fights', () => {
+    const fight = item('fighting', 'MAJ', 5);
+    const { out } = play((h, a) => [call(h, item('boarding', 'MIN', 2), 3), call(h, fight, 1), call(a, fight, 2)], undefined, { answer: true });
+    expect(out.map((o) => o.kind)).toEqual(['minor', 'fight', 'fight']);
+    expect(out.every((o) => o.answer === true)).toBe(true);
+    const plain = play((h, a) => [call(h, item('boarding', 'MIN', 2), 3), call(h, fight, 1), call(a, fight, 2)]);
+    expect(plain.out.some((o) => o.answer !== undefined)).toBe(false);
+  });
+
+  it('lets majors on both sides offset even beside one minor a side at full strength (the minors cancel, nobody is short)', () => {
+    const maj = item('slashing', 'MAJ', 5);
+    const { h, a, out } = play((h, a) => [call(h, MIN(), 1), call(h, maj, 2), call(a, MIN('hooking'), 3), call(a, maj, 4)]);
+    expect(h.box.serving).toEqual([]); expect(a.box.serving).toEqual([]);
+    expect(h.t.totals.ppOpportunities + a.t.totals.ppOpportunities).toBe(0);
+    expect(out.some((o) => o.coincidental)).toBe(false);
+    expect(whos(h.box.out).sort()).toEqual([1, 2]); expect(whos(a.box.out).sort()).toEqual([3, 4]);
+  });
+
+  it('still serves one minor a side as a coincidental pair when only one side also has a major', () => {
+    const maj = item('slashing', 'MAJ', 5);
+    const { h, a } = play((h, a) => [call(h, MIN(), 1), call(h, maj, 2), call(a, MIN('hooking'), 3)]);
+    expect(a.t.totals.ppOpportunities).toBe(1);
+    expect(h.t.totals.ppOpportunities).toBe(0);
+    expect(h.box.serving.map((p) => p.who).sort()).toEqual([1, 2]);
+    expect(a.box.serving).toEqual([{ who: 3, left: 120, coincidental: true }]);
+  });
+});

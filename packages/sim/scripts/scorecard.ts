@@ -11,7 +11,8 @@
  * quantiles, so the clubs' overalls have a standard deviation of about CLUB_SPREAD. The spread is a stand-in for the
  * real clubs' (Task 6 fits TUNING.ratingScale with the real rosters).
  */
-import { pathToFileURL } from 'node:url';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { simulateQuick } from '../src/game';
 import { PERCENT_KEYS, REFERENCE, type ReferenceKey, type ReferenceRow } from '../src/reference';
 import type { SimResult, SimTeam } from '../src/types';
@@ -35,13 +36,37 @@ function normalQuantile(p: number): number {
   return ((((((a[0]! * r + a[1]!) * r + a[2]!) * r + a[3]!) * r + a[4]!) * r + a[5]!) * q) / (((((b[0]! * r + b[1]!) * r + b[2]!) * r + b[3]!) * r + b[4]!) * r + 1);
 }
 
-/** The league: CLUBS generated clubs, overalls 70 + spread * z. */
+/**
+ * The fighting ratings of each real club's dressed skaters (packages/data/league.json: forwards then defencemen, each by
+ * overall, best first, as the league's coach lines them up: 12 and 6). The engine's generated clubs have no such
+ * distribution (their fighting is about as high as their other ratings), and fights are drawn by it, so the scorecard's
+ * clubs take the real clubs' ratings line by line (club i the real club i, wrapping): a few heavyweights on third and
+ * fourth lines, nearly everyone else average.
+ */
+function realFighting(): { F: number[]; D: number[] }[] {
+  const file = JSON.parse(readFileSync(fileURLToPath(new URL('../../data/league.json', import.meta.url)), 'utf8')) as {
+    clubs: { players: { position: string; overall: number; id: string; attrs: { fighting: number } }[] }[];
+  };
+  const top = (ps: typeof file.clubs[number]['players'], n: number) => ps.sort((x, y) => y.overall - x.overall || (x.id < y.id ? -1 : 1)).slice(0, n).map((p) => p.attrs.fighting);
+  return file.clubs.map((c) => ({
+    F: top(c.players.filter((p) => ['C', 'LW', 'RW'].includes(p.position)), 12),
+    D: top(c.players.filter((p) => ['LD', 'RD'].includes(p.position)), 6),
+  }));
+}
+
+/** The league: CLUBS generated clubs, overalls 70 + spread * z; skaters' fighting from the real clubs' lines. */
 export function league(spread = CLUB_SPREAD, clubs = CLUBS): SimTeam[] {
+  const real = realFighting();
   const out: SimTeam[] = [];
   for (let i = 0; i < clubs; i++) {
     const z = normalQuantile((i + 0.5) / clubs);
     const abbr = `C${String(i + 1).padStart(2, '0')}`;
-    out.push(averageTeam(1000 + i, `Club ${i + 1}`, abbr, 70 + spread * z));
+    const t = averageTeam(1000 + i, `Club ${i + 1}`, abbr, 70 + spread * z);
+    const r = real[i % real.length]!;
+    const fighting = new Map<string, number>();
+    t.lines.forwards.flat().forEach((id, k) => { if (r.F[k] !== undefined) fighting.set(id, r.F[k]!); });
+    t.lines.defence.flat().forEach((id, k) => { if (r.D[k] !== undefined) fighting.set(id, r.D[k]!); });
+    out.push({ ...t, players: t.players.map((p) => (fighting.has(p.id) ? { ...p, attrs: { ...p.attrs, fighting: fighting.get(p.id)! } } : p)) });
   }
   return out;
 }

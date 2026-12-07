@@ -15,7 +15,11 @@ export type SimTeam = TeamDef & {
   scratches?: string[];
 };
 
-export type SimSetup = { home: SimTeam; away: SimTeam; seed: number; kind: 'regular' | 'playoff' };
+/**
+ * `heat`: how much hotter than usual the game starts (rivals, a playoff series): 0 or absent for none; the game starts at
+ * 1 + heat (TUNING.heat), and heat makes scrums and fights likelier.
+ */
+export type SimSetup = { home: SimTeam; away: SimTeam; seed: number; kind: 'regular' | 'playoff'; heat?: number };
 
 export type SimSkaterLine = {
   id: string; side: Side;

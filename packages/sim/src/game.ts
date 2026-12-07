@@ -20,7 +20,7 @@ import type { Side } from '@hockey/engine';
 import { buildLineup, charge, isDefence, nextLine, rotation, type Rotation } from './deploy';
 import { shootout } from './overtime';
 import { EPS, newBox, nextExpiry, periodFactors, release, tick, whistle, type Box } from './penalties';
-import { playStretch, type GameState, type TacticNumbers, type TeamState } from './play';
+import { cool, playStretch, type GameState, type TacticNumbers, type TeamState } from './play';
 import { down, goalieRates, skaterRates, up } from './ratings';
 import { createRng, hashSeed, type Rng } from './rng';
 import { trace } from './trace';
@@ -190,21 +190,23 @@ function playPeriod(c: Ctx, period: number, length: number, mode: Mode): void {
     situate(h, a, mH, mA);
     g.rng.reseed(hashSeed(c.seed, ++c.stretch));
     const played = playStretch(g, period, now, secs);
-    if (trace.hook !== null) {
-      const ids = (t: TeamState) => { const out: string[] = []; for (let k = 0; k < t.n; k++) out.push(t.lines[t.on[k]!]!.id); return out; };
-      trace.hook({ period, start: now, played, home: ids(h), away: ids(a), homePulled: h.pulled, awayPulled: a.pulled, homeStrength: h.strength, awayStrength: a.strength, goal: g.scored ? g.goals[g.goals.length - 1]! : null });
-    }
     for (const [rot, i] of H.charged) charge(rot, i, played - secs);
     for (const [rot, i] of A.charged) charge(rot, i, played - secs);
     if (!h.pulled) h.goalieLine.toi += played;
     if (!a.pulled) a.goalieLine.toi += played;
     tick(H.box, played);
     tick(A.box, played);
-    if (g.scored) {
-      const goal = g.goals[g.goals.length - 1]!;
+    cool(g, played);
+    const goal = g.scored ? g.goals[g.goals.length - 1]! : null;
+    const callsBefore = c.penalties.length;
+    if (goal !== null) {
       if (goal.strength === 'powerPlay') release((goal.side === 'home' ? A : H).box);
     } else if (g.whistle !== null) {
       whistle(g, { H, A }, period, now + played, c.penalties);
+    }
+    if (trace.hook !== null) {
+      const ids = (t: TeamState) => { const out: string[] = []; for (let k = 0; k < t.n; k++) out.push(t.lines[t.on[k]!]!.id); return out; };
+      trace.hook({ period, start: now, played, home: ids(h), away: ids(a), homePulled: h.pulled, awayPulled: a.pulled, homeStrength: h.strength, awayStrength: a.strength, goal, penalties: c.penalties.slice(callsBefore) });
     }
     now += played;
   }
@@ -227,7 +229,11 @@ export function simulateQuick(setup: SimSetup): SimResult {
   const A = prepare(setup.away, 'away', rng);
   for (const P of [H, A]) P.pullAt = [T.pull.oneGoal + rng.gauss() * T.pull.jitter, T.pull.twoGoals + rng.gauss() * T.pull.jitter];
   const h = H.state, a = A.state;
-  const g: GameState = { home: h, away: a, goals: [], rng: createRng(0), faceoffNext: true, w: [0, 0, 0, 0, 0, 0], scored: false, whistle: null, periodF: { call: 1, rough: 1, idx: 0 } };
+  const heat = Math.min(T.heat.max, 1 + (setup.heat ?? 0));
+  const g: GameState = {
+    home: h, away: a, goals: [], rng: createRng(0), faceoffNext: true, w: [0, 0, 0, 0, 0, 0], scored: false, whistle: null,
+    periodF: { call: 1, rough: 1, fight: 1, idx: 0 }, heat, heatStart: heat, playoff: setup.kind === 'playoff',
+  };
   const c: Ctx = { seed: setup.seed, g, H, A, penalties: [], stretch: 0 };
   for (let period = 1; period <= T.period.count; period++) playPeriod(c, period, T.period.seconds, 'regulation');
 

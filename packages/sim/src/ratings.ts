@@ -52,6 +52,8 @@ export type SkaterRates = {
   penF: number;
   /** How rough he is in a scrum: up(aggression, rough.aggression) * down(discipline, rough.discipline). */
   roughF: number;
+  /** His weight to be the man who fights: exp(fights.slope * (min(fighting, fights.cap) - 50)). */
+  fightF: number;
   /** Clearing (on the kill) and rushing (short-handed) composites, rating points. */
   clear: number;
   rush: number;
@@ -162,6 +164,7 @@ export function skaterRates(p: PlayerDef): SkaterRates {
     toiF: up(r('stamina'), isD ? T.staminaShare.defence : T.staminaShare.forwards) * bonus(p, 'Tireless', B.tirelessShare),
     penF: down(r('discipline'), T.penalties.discipline) * up(r('aggression'), T.penalties.aggression),
     roughF: up(r('aggression'), T.penalties.rough.aggression) * down(r('discipline'), T.penalties.rough.discipline),
+    fightF: Math.exp(T.fights.slope * T.ratingScale * (Math.min(r('fighting'), T.fights.cap) - 50)),
     clear: composite(r, T.clear),
     rush: composite(r, T.rush),
     so: composite(r, T.shootout.rating),

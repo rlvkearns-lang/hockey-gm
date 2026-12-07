@@ -12,7 +12,7 @@
  * Each game's seed comes from the league seed and the game id only (util.ts gameSeed), so results do not depend on the
  * order of play or on how the season was chunked.
  */
-import type { GameSimulator, SimResult } from '@hockey/sim';
+import { TUNING as SIM_TUNING, type GameSimulator, type SimResult } from '@hockey/sim';
 import { coachPlan } from './coach';
 import { advance, firstGames, roundOf, scoreSeries, seedPlayoffs } from './playoffs';
 import { generateSchedule, scheduleFromFile } from './schedule';
@@ -195,6 +195,16 @@ const trim = (g: GameRecord): GameRecord => ({
   },
 });
 
+/**
+ * The heat a game starts with (the sim's TUNING.heat): `rival` for two clubs of one division, plus `series` for each game
+ * already played of a playoff series between the two (the n-th game of a series, ids end in -G<n>, has n - 1 behind it).
+ */
+function gameHeat(slot: GameSlot, home: ClubState, away: ClubState): number {
+  let heat = home.division === away.division ? SIM_TUNING.heat.rival : 0;
+  if (slot.round !== undefined) heat += SIM_TUNING.heat.series * Math.max(0, Number(slot.id.split('-G')[1]) - 1);
+  return heat;
+}
+
 function playGame(st: LeagueState, slot: GameSlot, sim: GameSimulator, clubs: Map<string, ClubState>, playedYesterday: Set<string>): void {
   const playoff = slot.round !== undefined;
   const seed = gameSeed(st.seed, slot.id);
@@ -206,7 +216,7 @@ function playGame(st: LeagueState, slot: GameSlot, sim: GameSimulator, clubs: Ma
     const text = `Lines: ${plan.notes.join('; ')}`;
     if (!st.news.some((n) => n.kind === 'lineup' && n.text === text && n.day >= slot.day - 7)) pushNews(st, slot.day, { kind: 'lineup', text, club: club.id, game: slot.id });
   }
-  const result = sim({ home: hp.team, away: ap.team, seed, kind: playoff ? 'playoff' : 'regular' });
+  const result = sim({ home: hp.team, away: ap.team, seed, kind: playoff ? 'playoff' : 'regular', heat: gameHeat(slot, home, away) });
   st.results[slot.id] = { id: slot.id, result };
   const winner = result.winner === 'home' ? slot.home : slot.away;
 

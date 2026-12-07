@@ -29,7 +29,7 @@
  * minor), never a coincidental minor or a major. The box holds skater indices; `count[i]` is how many penalties skater i
  * has in it, serving, waiting or out. Only `serving` changes a side's manpower.
  */
-import type { GameState, TeamState } from './play';
+import { penaltyShot, warm, type GameState, type TeamState } from './play';
 import { CALL_SPLIT, MOMENTS, type CallItem, type Moment } from './penalty-data';
 import type { Rng } from './rng';
 import type { SkaterRates } from './ratings';
@@ -72,7 +72,7 @@ const unitsOf = (it: CallItem): number => (it.type === 'MIN' || it.type === 'BEN
 
 /**
  * Applies the calls of one whistle (`period`, `clock` seconds in) to the boxes and books; the summaries go to `out`.
- * `h` and `a` are the two sides; every call names its own side by `t`. `opts.answer`: the fights are answers to a hit.
+ * `h` and `a` are the two sides; every call names its own side by `t`. `opts.answer`: every call of the moment is marked as an answer to a hit.
  */
 export function applyCalls(calls: Assigned[], h: Pair, a: Pair, period: number, clock: number, out: PenaltySummary[], opts?: { answer?: boolean }): void {
   const sides = [h, a];
@@ -111,13 +111,17 @@ export function applyCalls(calls: Assigned[], h: Pair, a: Pair, period: number, 
     const sit = sitter(c);
     if (sit >= 0 && sit !== c.who) s.servedBy = t.lines[sit]!.id;
     if (c.who >= 0 && ejected[of(c)]!.has(c.who) && (item.type === 'GAM' || item.type === 'MAT')) s.ejected = true;
-    if (opts?.answer && s.kind === 'fight') s.answer = true;
+    if (opts?.answer) s.answer = true;
     out.push(s);
   }
 
   // Which sides give a power play at this whistle: by a minor left after the cancelling, or by a major.
   const isMajor = (c: Assigned): boolean => (c.item.type === 'MAJ' && c.item.key !== 'fighting') || c.item.type === 'MAT';
-  const coincidental = units[0] === 1 && units[1] === 1 && empty(h.box) && empty(a.box);
+  // One minor a side at full strength is a coincidental pair (four on four), unless both sides also have a major: those
+  // offset, and the minors cancel with them.
+  const majorGives = [false, false];
+  for (const c of calls) if (isMajor(c) && sitter(c) >= 0) majorGives[of(c)] = true;
+  const coincidental = units[0] === 1 && units[1] === 1 && empty(h.box) && empty(a.box) && !(majorGives[0] && majorGives[1]);
   const cancel = coincidental ? 0 : Math.min(units[0]!, units[1]!);
   const gives = [units[0]! - cancel > 0, units[1]! - cancel > 0];
   for (const c of calls) if (isMajor(c) && sitter(c) >= 0) gives[of(c)] = true;
@@ -154,27 +158,36 @@ export function applyCalls(calls: Assigned[], h: Pair, a: Pair, period: number, 
 
 // --- The table of moments, drawn by period -----------------------------------------------------------------------------
 
-/** A family of moments with the weight of each by period column (0..2 the periods, 3 overtime). A penalty shot is not drawn yet (Task 3). */
+/** A family of moments with the weight of each by period column (0..2 the periods, 3 overtime). */
 type Table = { moments: Moment[]; weights: number[][]; totals: number[] };
-const hasShot = (m: Moment): boolean => m.a.some((c) => c.type === 'PS') || m.b.some((c) => c.type === 'PS');
 function table(list: Moment[]): Table {
-  const moments = list.filter((m) => !hasShot(m));
-  const weights = [0, 1, 2, 3].map((i) => moments.map((m) => m.byPeriod[i]!));
-  return { moments, weights, totals: weights.map((w) => w.reduce((x, y) => x + y, 0)) };
+  const weights = [0, 1, 2, 3].map((i) => list.map((m) => m.byPeriod[i]!));
+  return { moments: list, weights, totals: weights.map((w) => w.reduce((x, y) => x + y, 0)) };
 }
-const CALLS = table(MOMENTS.call), SCRUMS = table(MOMENTS.scrum);
+const CALLS = table(MOMENTS.call), SCRUMS = table(MOMENTS.scrum), FIGHTS = table(MOMENTS.fight);
 const factorsOf = (t: Table): number[] => { const mean = (t.totals[0]! + t.totals[1]! + t.totals[2]!) / 3; return [0, 1, 2].map((i) => t.totals[i]! / mean); };
-const CALL_FACTOR = factorsOf(CALLS), ROUGH_FACTOR = factorsOf(SCRUMS);
+const CALL_FACTOR = factorsOf(CALLS);
+/** The rough clock fires for a scrum or a fight: its period factor is the table's scrums plus fights in the period over the mean of the three. */
+const ROUGH_FACTOR: number[] = (() => {
+  const fires = [0, 1, 2].map((i) => SCRUMS.totals[i]! + FIGHTS.totals[i]!);
+  const mean = (fires[0]! + fires[1]! + fires[2]!) / 3;
+  return fires.map((x) => x / mean);
+})();
+/** The share of a period's rough-clock fires that are fights in the table (column 3, overtime, has none). */
+const FIGHT_FACTOR: number[] = [0, 1, 2, 3].map((i) => {
+  const f = FIGHTS.totals[i]!, all = f + SCRUMS.totals[i]!;
+  return all > 0 ? f / all : 0;
+});
 
 /**
- * The factors on the call clock and the rough clock in `period`, and the table column of the period: the table's moments in
- * that period over the mean of the three regulation periods; regular-season overtime (`regularOt`) TUNING.penalties.overtime
- * on both and column 3; any later period (playoff overtime) the third period's.
+ * The factors on the call clock and the rough clock in `period`, the chance of a rough-clock fire being a fight (before `fights.chance`), and the
+ * table column of the period: the table's moments in that period over the mean of the three regulation periods (rough: the scrums plus fights; fight: its share fights make of them); regular-season overtime (`regularOt`)
+ * TUNING.penalties.overtime on both clocks and table column 3; any later period (playoff overtime) the third period's.
  */
-export function periodFactors(period: number, regularOt: boolean): { call: number; rough: number; idx: number } {
-  if (period <= 3) return { call: CALL_FACTOR[period - 1]!, rough: ROUGH_FACTOR[period - 1]!, idx: period - 1 };
-  if (regularOt) return { call: P.overtime, rough: P.overtime, idx: 3 };
-  return { call: CALL_FACTOR[2]!, rough: ROUGH_FACTOR[2]!, idx: 2 };
+export function periodFactors(period: number, regularOt: boolean): { call: number; rough: number; fight: number; idx: number } {
+  if (period <= 3) return { call: CALL_FACTOR[period - 1]!, rough: ROUGH_FACTOR[period - 1]!, fight: FIGHT_FACTOR[period - 1]!, idx: period - 1 };
+  if (regularOt) return { call: P.overtime, rough: P.rough.overtime, fight: FIGHT_FACTOR[3]!, idx: 3 };
+  return { call: CALL_FACTOR[2]!, rough: ROUGH_FACTOR[2]!, fight: FIGHT_FACTOR[2]!, idx: 2 };
 }
 
 const drawMoment = (rng: Rng, t: Table, idx: number): Moment => rng.pick(t.moments, t.weights[idx]!);
@@ -199,16 +212,18 @@ function pickSlot(g: GameState, t: TeamState, weight: (p: SkaterRates) => number
   return last;
 }
 
-/** The skater index of a forward on the ice picked evenly, not in `used` (else any man not in it, else any man); -1 with no man on. */
-function server(g: GameState, t: TeamState, used: number[]): number {
+/** The slot (index into t.on) of a forward on the ice picked evenly, not in `used` (else any man not in it, else any man); -1 with no man on. */
+function serverSlot(g: GameState, t: TeamState, used: number[]): number {
   let slot = pickSlot(g, t, (p) => (p.isD ? 0 : 1), used);
   if (slot < 0) slot = pickSlot(g, t, () => 1, used);
   if (slot < 0) slot = pickSlot(g, t, () => 1, []);
-  return slot < 0 ? -1 : t.on[slot]!;
+  return slot;
 }
 
 const penF = (p: SkaterRates): number => p.penF;
 const roughF = (p: SkaterRates): number => p.roughF;
+const fightF = (p: SkaterRates): number => p.fightF;
+const isFighting = (it: CallItem): boolean => it.key === 'fighting' && it.type === 'MAJ';
 
 /** A call's group by its real split (a defenceman's share times group.D); a call with no split (a coach's) is a forward's. */
 function groupOf(rng: Rng, item: CallItem): 'F' | 'D' | 'G' {
@@ -224,26 +239,53 @@ const timed = (it: CallItem): boolean => it.type === 'MIN' || it.type === 'BEN' 
 
 /**
  * Gives the calls of one side at one whistle to men of `t` (see the file's header). `mode` 'scrum': a man by roughF, no
- * group; 'call': the group by the call's split, then penF.
+ * group; 'call': the group by the call's split, then penF; 'fight': each fighting major to a different man by fightF,
+ * the instigator's items to the first fighter, the rest to other men by roughF. A man who serves for another (a bench or
+ * goalie minor, an ejected man's minor) is picked after the men are called, a forward not called at this whistle.
  */
-export function assignSide(g: GameState, t: TeamState, items: CallItem[], mode: 'call' | 'scrum' = 'call'): Assigned[] {
+export function assignSide(g: GameState, t: TeamState, items: CallItem[], mode: 'call' | 'scrum' | 'fight' = 'call'): Assigned[] {
   const out: Assigned[] = [];
   const used: number[] = [];
+  const needsServer: number[] = [];
   let first = -1, firstWho = -1;
   const ejected = new Set<number>();
-  let ejServer = -2;
-  for (const item of items) {
-    const follows = (item.type === 'MIS' || item.type === 'GAM' || item.type === 'MAT') && firstWho !== -1;
+  // In a fight the fighting majors go first, so that the side's first man is its first fighter.
+  const fighters = new Map<number, number>();
+  if (mode === 'fight') {
+    for (const [k, item] of items.entries()) {
+      if (!isFighting(item)) continue;
+      let slot = pickSlot(g, t, fightF, used);
+      if (slot < 0) slot = pickSlot(g, t, fightF, []);
+      if (slot < 0) continue;
+      fighters.set(k, slot);
+      if (!used.includes(slot)) used.push(slot);
+      if (first < 0) { first = slot; firstWho = t.on[slot]!; }
+    }
+  }
+  for (const [k, item] of items.entries()) {
+    const follows = (item.type === 'MIS' || item.type === 'GAM' || item.type === 'MAT' || item.key === 'instigator') && firstWho !== -1;
     const group = follows ? (firstWho === -2 ? 'G' : 'S') : item.bench ? 'B' : mode === 'call' ? groupOf(g.rng, item) : 'S';
     if (group === 'B' || group === 'G') {
-      out.push({ t, item, who: group === 'B' ? -1 : -2, servedBy: timed(item) ? server(g, t, used) : -1 });
+      out.push({ t, item, who: group === 'B' ? -1 : -2, servedBy: -1 });
+      if (timed(item)) needsServer.push(out.length - 1);
       if (group === 'G' && firstWho === -1) firstWho = -2;
       continue;
     }
     let slot = -1;
-    if (follows) slot = first;
+    if (fighters.has(k)) slot = fighters.get(k)!;
+    else if (follows) {
+      // The side's first man, unless he already has an item of this type at this whistle (a man is ejected once, and sits one
+      // misconduct a type): then another man by roughF.
+      const has = (s: number): boolean => out.some((c) => c.who === t.on[s] && c.item.type === item.type);
+      slot = first;
+      if (item.key !== 'instigator' && has(first)) {
+        const held = used.filter(has);
+        slot = pickSlot(g, t, roughF, held);
+        if (slot < 0) slot = first;
+      }
+    }
     else {
-      const w = mode === 'scrum' ? roughF : penF;
+      const w = mode === 'call' ? penF : roughF;
       if (group !== 'S') slot = pickSlot(g, t, (p) => ((p.isD === (group === 'D')) ? w(p) : 0), used);
       if (slot < 0) slot = pickSlot(g, t, w, used);
       if (slot < 0) slot = pickSlot(g, t, w, []);
@@ -255,10 +297,22 @@ export function assignSide(g: GameState, t: TeamState, items: CallItem[], mode: 
     if (item.type === 'GAM' || item.type === 'MAT') ejected.add(who);
     out.push({ t, item, who, servedBy: -1 });
   }
-  // A man ejected at this whistle cannot sit his own minor or major: a forward does.
+  // The servers: for a bench or goalie minor, each a different forward not called at this whistle; one for the men ejected
+  // at this whistle (they cannot sit their own minor or major).
+  for (const k of needsServer) {
+    const slot = serverSlot(g, t, used);
+    if (slot < 0) continue;
+    used.push(slot);
+    out[k]!.servedBy = t.on[slot]!;
+  }
+  let ejServer = -2;
   for (const c of out) {
     if (c.who < 0 || !ejected.has(c.who) || !timed(c.item)) continue;
-    if (ejServer === -2) ejServer = server(g, t, used);
+    if (ejServer === -2) {
+      const slot = serverSlot(g, t, used);
+      ejServer = slot < 0 ? -1 : t.on[slot]!;
+      if (slot >= 0) used.push(slot);
+    }
     c.servedBy = ejServer;
   }
   return out;
@@ -267,10 +321,26 @@ export function assignSide(g: GameState, t: TeamState, items: CallItem[], mode: 
 /** One side of the game as the whistle sees it: its state and its box. */
 export type Bench = { state: TeamState; box: Box };
 
+const H = TUNING.heat, FT = TUNING.fights;
+/** A major other than fighting, or a match penalty, in a moment (it heats the game). */
+const hasMajor = (m: Moment): boolean => [...m.a, ...m.b].some((c) => (c.type === 'MAJ' && !isFighting(c)) || c.type === 'MAT');
+/** The largest fightF on the ice of `t` over the reference (what `fights.reference` is the mean of), to the power `fights.reach`. */
+export function fightWeight(t: TeamState): number {
+  let m = 0;
+  for (let i = 0; i < t.n; i++) m = Math.max(m, t.rates[t.on[i]!]!.fightF);
+  return Math.pow(m / FT.reference, FT.reach);
+}
+/** The chance that a fire of the rough clock is a fight, in the period `g.periodF` is set for. */
+export function fightChance(g: GameState, h: TeamState, a: TeamState): number {
+  return Math.min(1, FT.chance * g.periodF.fight * fightWeight(h) * fightWeight(a) * (g.playoff ? FT.playoff.fights : 1));
+}
+
 /**
- * Makes the whistle `g.whistle` set at `clock` of `period`: a side called (a `call` moment of the table, all to that side)
- * or a scrum (a `scrum` moment, which of its two sides is home by a coin flip). Every call goes to a man, then the engine
- * puts them in the boxes; the summaries are added to `out`.
+ * Makes the whistle `g.whistle` set at `clock` of `period`: a side called (a `call` moment of the table, all to that side;
+ * a penalty shot in it is taken at once by the other side), or the rough clock's: a fight with chance `fightChance`, else a
+ * scrum (the moments of those families, which of the two sides is home by a coin flip). Every call goes to a man, then the
+ * engine puts them in the boxes; the summaries are added to `out`. The game heats up after a scrum, a fight, and a major
+ * other than fighting or a match penalty.
  */
 export function whistle(g: GameState, c: { H: Bench; A: Bench }, period: number, clock: number, out: PenaltySummary[]): void {
   const w = g.whistle;
@@ -278,14 +348,20 @@ export function whistle(g: GameState, c: { H: Bench; A: Bench }, period: number,
   const h = { t: c.H.state, box: c.H.box }, a = { t: c.A.state, box: c.A.box };
   if (w.kind === 'call') {
     const m = drawMoment(g.rng, CALLS, g.periodF.idx);
-    const mine = w.on === c.H.state ? h : a;
+    const mine = w.on === c.H.state ? h : a, other = mine === h ? a : h;
     applyCalls(assignSide(g, mine.t, m.a), h, a, period, clock, out);
+    for (const it of m.a) if (it.type === 'PS') penaltyShot(g, other.t, mine.t, period, clock);
+    if (hasMajor(m)) warm(g, H.major);
     return;
   }
-  const m = drawMoment(g.rng, SCRUMS, g.periodF.idx);
+  const fight = g.rng.next() < fightChance(g, h.t, a.t);
+  const m = drawMoment(g.rng, fight ? FIGHTS : SCRUMS, g.periodF.idx);
   const homeIsA = g.rng.next() < 0.5;
-  const calls = [...assignSide(g, (homeIsA ? h : a).t, m.a, 'scrum'), ...assignSide(g, (homeIsA ? a : h).t, m.b, 'scrum')];
-  applyCalls(calls, h, a, period, clock, out);
+  const mode = fight ? 'fight' : 'scrum';
+  const calls = [...assignSide(g, (homeIsA ? h : a).t, m.a, mode), ...assignSide(g, (homeIsA ? a : h).t, m.b, mode)];
+  applyCalls(calls, h, a, period, clock, out, m.answer ? { answer: true } : undefined);
+  warm(g, fight ? H.fight : H.scrum);
+  if (hasMajor(m)) warm(g, H.major);
 }
 
 /** Seconds until the next serving or out penalty ends (Infinity when none will). */

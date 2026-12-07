@@ -7,14 +7,14 @@ import type { GoalieSums, GoalieTotal, LeaguePlayer, LeagueState, SkaterSums, Sk
 
 export const emptyBook = (): StatBook => ({ skaters: {}, goalies: {} });
 
-const newSkater = (club: string): SkaterSums => ({ club, gp: 0, g: 0, a: 0, pm: 0, pim: 0, ppg: 0, ppa: 0, shg: 0, sha: 0, gwg: 0, s: 0, hits: 0, blk: 0, fow: 0, fol: 0, gv: 0, tk: 0, toi: 0, toiPp: 0, toiSh: 0 });
+const newSkater = (club: string): SkaterSums => ({ club, gp: 0, g: 0, a: 0, pm: 0, pim: 0, fights: 0, ppg: 0, ppa: 0, shg: 0, sha: 0, gwg: 0, s: 0, hits: 0, blk: 0, fow: 0, fol: 0, gv: 0, tk: 0, toi: 0, toiPp: 0, toiSh: 0 });
 const newGoalie = (club: string): GoalieSums => ({ club, gp: 0, gs: 0, w: 0, l: 0, otl: 0, ga: 0, sa: 0, sv: 0, so: 0, toi: 0 });
 
 /** Adds one game to `book` (mutates it). `club` maps a side to its club id. */
 export function addGame(book: StatBook, r: SimResult, club: { home: string; away: string }, playoff: boolean): void {
   for (const l of r.skaters) {
     const s = (book.skaters[l.id] ??= newSkater(club[l.side]));
-    s.gp++; s.g += l.goals; s.a += l.assists; s.pm += l.plusMinus; s.pim += l.pim;
+    s.gp++; s.g += l.goals; s.a += l.assists; s.pm += l.plusMinus; s.pim += l.pim; s.fights = (s.fights ?? 0) + l.fights;
     s.ppg += l.ppGoals; s.ppa += l.ppAssists; s.shg += l.shGoals; s.sha += l.shAssists; s.gwg += l.gwg;
     s.s += l.shots; s.hits += l.hits; s.blk += l.blocks; s.fow += l.faceoffsWon; s.fol += l.faceoffsLost;
     s.gv += l.giveaways; s.tk += l.takeaways; s.toi += l.toi; s.toiPp += l.toiPp; s.toiSh += l.toiSh;
@@ -50,7 +50,7 @@ export function skaterTotals(state: LeagueState, opts: { club?: string; playoffs
     const p = who.get(id);
     out.push({
       id, name: p?.name ?? id, number: p?.number ?? 0, position: p?.position ?? '', club: s.club,
-      gp: s.gp, g: s.g, a: s.a, p: s.g + s.a, plusMinus: s.pm, pim: s.pim,
+      gp: s.gp, g: s.g, a: s.a, p: s.g + s.a, plusMinus: s.pm, pim: s.pim, fights: s.fights ?? 0,
       ppg: s.ppg, ppp: s.ppg + s.ppa, shg: s.shg, shp: s.shg + s.sha, gwg: s.gwg,
       shots: s.s, shootingPct: pct(s.g, s.s), hits: s.hits, blocks: s.blk,
       faceoffsWon: s.fow, faceoffsLost: s.fol, faceoffPct: pct(s.fow, s.fow + s.fol),

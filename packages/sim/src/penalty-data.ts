@@ -96,7 +96,7 @@ function parseCall(s: string): CallItem {
   const m = /^(.+):([A-Z]+)(\d+)$/.exec(s);
   if (m === null || !TYPES.includes(m[2]!)) throw new Error(`NHL penalties: bad call ${s}`);
   const key = m[1]!, type = m[2] as CallType, minutes = Number(m[3]);
-  return { key, type, minutes, label: callLabel(key, type, minutes), bench: type === 'BEN' || isBench(`${key}|${type}|${minutes}`) };
+  return { key, type, minutes, label: callLabel(key, type, minutes), bench: type === 'BEN' || key.includes('coach') || isBench(`${key}|${type}|${minutes}`) };
 }
 
 const HITS = ['boarding', 'charging', 'elbowing', 'kneeing', 'clipping', 'checking-from-behind', 'illegal-check-to-head'];

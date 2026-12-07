@@ -183,9 +183,11 @@ export const TUNING = {
    * period over the mean of the three regulation periods, `overtime` in regular-season overtime, the third period's in
    * playoff overtime). When it fires, a whole `call` moment of the NHL's table is drawn for that side (penalty-data.ts):
    * each call of it goes to a man by his group's real split (CALL_SPLIT), then by his penalty factor.
-   * The rough clock (scrums): `rough.perSecond` times the period's factor for scrums times the mean of the ten men's roughF
+   * The rough clock (scrums and fights): `rough.perSecond` times the period's factor (the table's scrums plus fights in that
+   * period over the mean of the three; `rough.overtime` in regular-season overtime, where the table has one scrum in 1,312
+   * games, a brawl of eight misconducts, and a rate of about 0.15 of a period's gives it as often as the NHL had it) times the mean of the ten men's roughF
    * (up(aggression, rough.aggression) * down(discipline, rough.discipline)); it draws a `scrum` moment (both sides called,
-   * no fight; fights are Task 3's), each side's men picked by roughF. `group.D`: a defenceman's weight in the choice of the
+   * no fight) or, see `fights` below, a fight, each side's men picked by roughF. `group.D`: a defenceman's weight in the choice of the
    * group of a call (forward, defenceman, goalie), times his split's share: 1 leaves the NHL's split as it is.
    */
   penalties: {
@@ -193,8 +195,9 @@ export const TUNING = {
     discipline: 0.014, aggression: 0.004,
     oppAttack: 0.01,
     tempo: { passive: 0.94, balanced: 1, aggressive: 1.06 },
-    rough: { perSecond: 0.00011, aggression: 0.01, discipline: 0.008 },
-    /** The factor on both clocks in regular-season overtime (3-on-3, five minutes). */
+    // overtime: the rough clock's factor in regular-season overtime (the call clock's is penalties.overtime).
+    rough: { perSecond: 0.00017, overtime: 0.15, aggression: 0.01, discipline: 0.008 },
+    /** The factor on the call clock in regular-season overtime (3-on-3, five minutes; the rough clock's is `rough.overtime`). */
     overtime: 0.65,
     group: { D: 1 },
     /** A minor is this many seconds; at most `maxServing` men a side serve at once (a third waits). */
@@ -204,6 +207,44 @@ export const TUNING = {
     misconductSeconds: 600,
     maxServing: 2,
   },
+  /**
+   * The game's heat (play.ts, penalties.ts; the owner's "game temperature"). A game starts at 1 + the heat the league gives
+   * it (`SimSetup.heat`: `rival` for two clubs of one division, `series` for each game already played in a playoff series
+   * between them). It multiplies the rough clock's rate. After a scrum it rises by `scrum`, after a fight by `fight`, after
+   * a major other than fighting or a match penalty by `major`; it cools back towards its start with a half-life of
+   * `halfLife` seconds; in a third period or later with the score three goals apart or more the rate uses `blowout` times
+   * it; neither the heat nor the rate passes `max`. `blowout` is fitted to the NHL's third periods (the file's `third`
+   * numbers: rough calls, roughing and fights, a second at a gap of three goals or more over the rate at a gap of 0 or 1,
+   * 7.52e-4 over 2.99e-4 = 2.51; with the misconducts that go with them 3.38). The sim's number is lower than the data's
+   * ratio on purpose: the period's factor (the third's) is already the average over every third period, blowouts included,
+   * so the multiplier counts them a second time; the sim's third-period scrum and fight counts and the misconducts (all in
+   * the third period's scrums) are what bound it (at 2.0 the third period had 27.8% of the fights, the band's edge 28.4,
+   * at 1.5, 25.7%), and the heat's own rise after a scrum adds to it. `npm run sim:penalties` prints the sim's own ratio (1.55 at 1.5, the data's is 2.51).
+   * `rival`, `series` and `halfLife` are set by hand: the data has no split by division or by series game.
+   */
+  heat: { rival: 0.15, series: 0.1, scrum: 0.08, fight: 0.12, major: 0.08, halfLife: 600, blowout: 1.5, max: 4 },
+  /**
+   * Fights (penalties.ts). When the rough clock fires it is a fight with chance `chance` times the period's factor (the
+   * table's fights over its fires, scrums and fights, in that period) times, for each side, the largest
+   * fightF on its ice over `reference`, capped at 1; else a scrum. fightF = exp(slope * (min(fighting, cap) - 50)): steep,
+   * so the enforcers fight. The `cap` is a departure from the plan's plain exp(slope * (fighting - 50)): the file's rating
+   * is linear in a man's fights per 60 and stops at 95 for 0.6 majors an hour (packages/data tuning `fighting`), so the
+   * men of 60 and over (some 40 of them) all fight and the heaviest are only a little likelier; with no cap the best man
+   * on a line took every fight (the season's players with five fights or more were 13 to 14 of the design's 25 to 50).
+   * Fitted to the real league's lines (the scorecard clubs take their fighting from them): cap 50 on the sim's scale (the
+   * rating after the ratingScale mapping), so the men below it are the ones who fight less and every man at or above it
+   * fights alike; `reach` (the exponent on largest-fightF over `reference`) keeps the period shapes (44/32/24) from flattening
+   * when the chance saturates at 1.
+   * `reference`: the mean of the largest fightF over a side's ice (time-weighted, the real league's lines) so `chance` is
+   * the chance for an average line-up (about 2.2 because the real league's lines' mean weight is under 1 of the table's share). Playoffs: the real rates a game are fights 0.2329 (regular season) and 0.0488
+   * (playoffs, 4 in 82 games), scrums 0.4322 and 1.0488 (86 in 82 games); a fire of the rough clock is a fight or a scrum,
+   * so the regular season fires 0.6651 a game (0.2329 + 0.4322) and the playoffs 1.0976 (0.0488 + 1.0488): the clock
+   * runs `scrums` = 1.0976 / 0.6651 = 1.65 times as fast, and a fire is a fight with chance times `fights` = (0.0488 /
+   * 1.0976) / (0.2329 / 0.6651) = 0.127 of the regular season's.
+   */
+  // cap: fighting above it counts as it (flat); reach: the exponent on a line's largest fightF over `reference`; reference: the
+  // mean of that largest fightF over the real league's lines; the playoff pair is the real rates (see above).
+  fights: { chance: 2.2, slope: 0.2, cap: 50, reference: 0.45, reach: 0.2, playoff: { fights: 0.127, scrums: 1.65 } },
   /**
    * Strength (play.ts). By the manpower difference d = own skaters - other's (penalties only, not a pulled goalie),
    * index d + 2 for d = -2..2: a factor on a side's shot attempts and on the goal chance of its shots. `open`: both

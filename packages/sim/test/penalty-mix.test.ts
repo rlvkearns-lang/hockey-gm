@@ -1,12 +1,10 @@
 /**
- * Penalties-real Task 2: the sim draws whole calls and scrums from the NHL's table of moments (penalty-data.ts). This file
- * checks (1) how a moment's calls are given to men, on a hand-made side; (2) the mix over 20,000 games between the
- * scorecard's average clubs against the real numbers; (3) that discipline and aggression act as they should.
- *
- * What is drawn in this task: moments of the `call` and `scrum` families, without a penalty shot (Task 3 adds fights, their
- * heat and the penalty shot). So the bars are read on that part of the real table ("the basis"): the real count of a call is
- * its count in call and scrum moments with no penalty shot. Bars that need fights (all penalty minutes, fights, misconducts
- * a game, game misconducts, penalty shots, the season rows) are not asserted here: `npm run sim:penalties` prints them.
+ * Penalties-real Tasks 2 and 3: the sim draws whole calls, scrums and fights from the NHL's table of moments
+ * (penalty-data.ts). This file checks (1) how a moment's calls are given to men, on a hand-made side; (2) the mix over
+ * 20,000 games between the scorecard's average clubs against every bar of the design's table (the tally and the bands are
+ * the scorecard's, scripts/penalty-scorecard.ts: `npm run sim:penalties` prints them); (3) that discipline and aggression
+ * act as they should. The season rows of the table (a player's fights and minutes) are read from the real league by
+ * packages/league/scripts/penalty-leaders.ts (`npm run season:penalties`).
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { PlayerDef } from '@hockey/engine';
@@ -14,10 +12,10 @@ import { simulateQuick } from '../src/index';
 import { CALL_SPLIT, callLabel, MOMENTS, PENALTY_FACTS, type CallItem, type CallType } from '../src/penalty-data';
 import { assignSide, periodFactors } from '../src/penalties';
 import type { GameState, TeamState } from '../src/play';
-import { referenceRow } from '../src/reference';
 import { createRng } from '../src/rng';
-import { league, round } from '../scripts/scorecard';
-import type { SimResult, SimTeam } from '../src/types';
+import { TUNING } from '../src/tuning';
+import { inBand, playPenalties, scrumsIn } from '../scripts/penalty-scorecard';
+import type { SimTeam } from '../src/types';
 import { averageTeam } from './helpers';
 
 // --- 1. Giving a moment's calls to men ----------------------------------------------------------------------------------
@@ -25,8 +23,8 @@ import { averageTeam } from './helpers';
 const item = (key: string, type: CallType, minutes: number, bench = false): CallItem => ({ key, type, minutes, label: callLabel(key, type, minutes), bench });
 
 /** A side with `n` men on: the first `d` are defencemen. Every man has the same penalty factor unless `penF` says. */
-function fake(n: number, d: number, penF: (i: number) => number = () => 1): TeamState {
-  const rates = Array.from({ length: 8 }, (_, i) => ({ isD: i < d, penF: penF(i), roughF: 1 }));
+function fake(n: number, d: number, penF: (i: number) => number = () => 1, fightF: (i: number) => number = () => 1): TeamState {
+  const rates = Array.from({ length: 8 }, (_, i) => ({ isD: i < d, penF: penF(i), roughF: 1, fightF: fightF(i) }));
   return {
     side: 'home', n, on: [0, 1, 2, 3, 4, 5, 6, 7], rates,
     lines: rates.map((_, i) => ({ id: `h${i}` })),
@@ -68,6 +66,29 @@ describe('assignSide: whom a call goes to', () => {
       expect(out[0]!.servedBy).toBeLessThan(5);
       expect(out[1]!.servedBy).toBe(-1);
       expect(out[2]!.servedBy).toBe(-1);
+    }
+  });
+
+  it('(d) never has a bench minor served by a man called at the same whistle (a forward who is free is chosen)', () => {
+    for (let seed = 1; seed <= 400; seed++) {
+      const out = assignSide(gs(seed), fake(5, 2), [item('too-many-men-on-the-ice', 'BEN', 2, true), item('slashing', 'MIN', 2), item('hooking', 'MIN', 2)]);
+      const called = out.filter((c) => c.who >= 0).map((c) => c.who);
+      // (A call's group split can give one of the two to the goalie, who is no man of the ten.)
+      expect(called.length).toBeGreaterThanOrEqual(1);
+      expect(new Set(called).size).toBe(called.length);
+      expect(called).not.toContain(out[0]!.servedBy);
+      expect(out[0]!.servedBy).toBeGreaterThanOrEqual(2);
+    }
+    // Two bench minors at one whistle have two different servers while forwards are free.
+    for (let seed = 1; seed <= 100; seed++) {
+      const out = assignSide(gs(seed), fake(5, 2), [item('too-many-men-on-the-ice', 'BEN', 2, true), item('delaying-game-unsuccessful-challenge', 'BEN', 2, true)]);
+      expect(out[0]!.servedBy).not.toBe(out[1]!.servedBy);
+    }
+    // The server of an ejected man's minor is not a called man either.
+    for (let seed = 1; seed <= 200; seed++) {
+      const out = assignSide(gs(seed), fake(5, 2), [item('slashing', 'MIN', 2), item('game-misconduct', 'GAM', 10), item('hooking', 'MIN', 2)]);
+      const called = out.filter((c) => c.who >= 0).map((c) => c.who);
+      expect(called).not.toContain(out[0]!.servedBy);
     }
   });
 
@@ -123,140 +144,98 @@ describe('assignSide: whom a call goes to', () => {
   });
 });
 
+describe('assignSide in a fight: fighters by fightF, an instigator on the same man, the rest by roughF', () => {
+  const fight = item('fighting', 'MAJ', 5);
+  it('gives the fighting major to the man with the big fightF, steeply', () => {
+    let hi = 0;
+    for (let seed = 1; seed <= 2000; seed++) if (assignSide(gs(seed), fake(5, 2, undefined, (i) => (i === 4 ? 20 : 1)), [fight], 'fight')[0]!.who === 4) hi++;
+    expect(hi / 2000).toBeGreaterThan(0.75);
+  });
+
+  it('puts an instigator minor and misconduct on the fighter, and the other calls on other men', () => {
+    for (let seed = 1; seed <= 300; seed++) {
+      const out = assignSide(gs(seed), fake(5, 2), [item('roughing', 'MIN', 2), fight, item('instigator', 'MIN', 2), item('instigator-misconduct', 'MIS', 10)], 'fight');
+      expect(out).toHaveLength(4);
+      expect(out[0]!.item.key).toBe('roughing');
+      expect(out[1]!.who).toBe(out[2]!.who);
+      expect(out[1]!.who).toBe(out[3]!.who);
+      expect(out[0]!.who).not.toBe(out[1]!.who);
+    }
+  });
+
+  it('gives two fighting majors of one side to two different men, and a game misconduct to the first fighter', () => {
+    for (let seed = 1; seed <= 300; seed++) {
+      const out = assignSide(gs(seed), fake(5, 2), [fight, fight, item('game-misconduct', 'GAM', 10)], 'fight');
+      expect(out[0]!.who).not.toBe(out[1]!.who);
+      expect(out[2]!.who).toBe(out[0]!.who);
+    }
+  });
+});
+
 describe('periodFactors', () => {
   it('gives the period\'s calls over the mean of the three, the overtime factor in regular-season overtime, the third\'s in playoff overtime', () => {
     const f = [1, 2, 3].map((p) => periodFactors(p, false));
     expect((f[0]!.call + f[1]!.call + f[2]!.call) / 3).toBeCloseTo(1, 9);
+    // The rough clock's factor is the period's scrums plus fights over the mean of the three periods.
     expect((f[0]!.rough + f[1]!.rough + f[2]!.rough) / 3).toBeCloseTo(1, 9);
     expect(f[1]!.call).toBeGreaterThan(f[0]!.call);
     expect(f[2]!.rough).toBeGreaterThan(f[0]!.rough);
-    expect(periodFactors(4, true).call).toBe(periodFactors(4, true).rough);
+    expect(periodFactors(4, true).call).toBe(TUNING.penalties.overtime);
+    expect(periodFactors(4, true).rough).toBe(TUNING.penalties.rough.overtime);
     expect(periodFactors(4, false)).toEqual(f[2]);
     expect(periodFactors(5, false)).toEqual(f[2]);
+    // The share of the rough clock's fires that are fights, by period: first period high, third low; none in regular-season overtime.
+    expect(f[0]!.fight).toBeGreaterThan(f[1]!.fight);
+    expect(f[1]!.fight).toBeGreaterThan(f[2]!.fight);
+    expect(periodFactors(4, true).fight).toBe(0);
   });
 });
 
 // --- 2. The mix over 20,000 games -----------------------------------------------------------------------------------
 
-const GAMES = 20000;
-const SIDES = ['home', 'away'] as const;
-const KEYS_NOT_ASSERTED = new Set(['fighting|MAJ|5', 'instigator|MIN|2', 'instigator-misconduct|MIS|10', 'misconduct|MIS|10']);
+/** One play of 20,000 games between the scorecard's clubs; the bars (every row of the design's table that one run of games can read) are the scorecard's. */
+let played: ReturnType<typeof playPenalties>;
+beforeAll(() => { played = playPenalties(20000); }, 900000);
 
-const hasPs = (m: { a: CallItem[]; b: CallItem[] }): boolean => [...m.a, ...m.b].some((c) => c.type === 'PS');
-const BASIS = [...MOMENTS.call, ...MOMENTS.scrum].filter((m) => !hasPs(m));
-const keyOf = (c: CallItem): string => `${c.key}|${c.type}|${c.minutes}`;
-const REAL: Record<string, number> = {};
-let REAL_CALLS = 0;
-const REAL_PERIOD = [0, 0, 0, 0];
-for (const m of BASIS) for (const c of [...m.a, ...m.b]) {
-  REAL[keyOf(c)] = (REAL[keyOf(c)] ?? 0) + m.n; REAL_CALLS += m.n;
-  for (let i = 0; i < 4; i++) REAL_PERIOD[i]! += m.byPeriod[i]!;
+/** Every bar whose name matches is in its band (and at least `min` of them exist). */
+function expectInBand(match: RegExp, min = 1): void {
+  const bars = played.bars.filter((b) => match.test(b.name));
+  expect(bars.length, `bars matching ${match}`).toBeGreaterThanOrEqual(min);
+  for (const b of bars) expect(inBand(b), `${b.name}: ${b.sim} not in ${b.low}..${b.high}`).toBe(true);
 }
-
-type Mix = {
-  n: number; teamGames: number; ppOpp: number; minorMinutes: number; calls: number;
-  byLabel: Map<string, number>; byPeriod: number[]; d: number; f: number; goalies: number; bench: number; benchMinors: number; doubles: number; majors: number;
-  scrums: number; moments: number; pim: number; ejected: number;
-};
-const mix: Mix = { n: 0, teamGames: 0, ppOpp: 0, minorMinutes: 0, calls: 0, byLabel: new Map(), byPeriod: [0, 0, 0, 0], d: 0, f: 0, goalies: 0, bench: 0, benchMinors: 0, doubles: 0, majors: 0, scrums: 0, moments: 0, pim: 0, ejected: 0 };
-
-/** Scrums (whistles with both sides called and no fight) and whistles in one game. */
-function momentsOf(r: SimResult): { scrums: number; whistles: number } {
-  const seen = new Map<string, Set<string>>();
-  for (const p of r.penalties) {
-    const k = `${p.period}:${p.clock}`;
-    if (!seen.has(k)) seen.set(k, new Set());
-    seen.get(k)!.add(p.side);
-  }
-  let scrums = 0;
-  for (const s of seen.values()) if (s.size === 2) scrums++;
-  return { scrums, whistles: seen.size };
-}
-
-beforeAll(() => {
-  const clubs = league();
-  const goalie = new Set<string>(), defence = new Set<string>();
-  for (const c of clubs) for (const p of c.players) {
-    if (p.position === 'G') goalie.add(p.id);
-    if (p.position === 'LD' || p.position === 'RD') defence.add(p.id);
-  }
-  for (let k = 0; mix.n < GAMES; k++) {
-    for (const [hi, ai] of round(k)) {
-      const r = simulateQuick({ home: clubs[hi]!, away: clubs[ai]!, seed: ++mix.n, kind: 'regular' });
-      mix.teamGames += 2;
-      for (const s of SIDES) { mix.ppOpp += r.team[s].ppOpportunities; mix.pim += r.team[s].pim; }
-      for (const p of r.penalties) {
-        mix.calls++;
-        mix.byLabel.set(p.call, (mix.byLabel.get(p.call) ?? 0) + 1);
-        mix.byPeriod[Math.min(p.period, 4) - 1]!++;
-        const kind = p.kind ?? 'minor';
-        if (kind === 'minor' || kind === 'double' || kind === 'bench') mix.minorMinutes += p.minutes;
-        if (p.player === '') mix.bench++;
-        else if (goalie.has(p.player)) mix.goalies++;
-        else if (defence.has(p.player)) mix.d++;
-        else mix.f++;
-        if (kind === 'bench') mix.benchMinors++;
-        if (kind === 'double') mix.doubles++;
-        if (kind === 'major' || kind === 'match') mix.majors++;
-        if (p.ejected) mix.ejected++;
-      }
-      const m = momentsOf(r);
-      mix.scrums += m.scrums; mix.moments += m.whistles;
-    }
-  }
-}, 600000);
-
-const within = (x: number, low: number, high: number, what: string) => {
-  expect(x, `${what} ${x} not in ${low}..${high}`).toBeGreaterThanOrEqual(low);
-  expect(x, `${what} ${x} not in ${low}..${high}`).toBeLessThanOrEqual(high);
-};
 
 describe('the penalty mix over 20,000 games between the scorecard\'s clubs', () => {
-  it('has the NHL\'s power plays and minor minutes (the existing rows)', () => {
-    const pp = referenceRow('powerPlays'), mm = referenceRow('penaltyMinutes');
-    console.log(`power plays ${(mix.ppOpp / mix.teamGames).toFixed(3)} (${pp.low}..${pp.high}), minor minutes ${(mix.minorMinutes / mix.teamGames).toFixed(3)} (${mm.low}..${mm.high}), all minutes ${(mix.pim / mix.teamGames).toFixed(3)} a team a game`);
-    within(mix.ppOpp / mix.teamGames, pp.low, pp.high, 'power plays');
-    within(mix.minorMinutes / mix.teamGames, mm.low, mm.high, 'minor minutes');
+  it('has the NHL\'s power plays and minor minutes (the existing rows) and all penalty minutes (within 6%)', () => {
+    expectInBand(/^Power plays/);
+    expectInBand(/^Minor minutes/);
+    expectInBand(/^All penalty minutes/);
   });
 
-  it('calls each call of 1.5% or more of all calls at its share of the calls drawn (within 12%)', () => {
-    const rows: string[] = [];
-    for (const key of Object.keys(PENALTY_FACTS.callShares)) {
-      if (KEYS_NOT_ASSERTED.has(key)) continue;
-      const [k, type, min] = key.split('|') as [string, CallType, string];
-      const label = callLabel(k, type, Number(min));
-      const real = (100 * (REAL[key] ?? 0)) / REAL_CALLS, sim = (100 * (mix.byLabel.get(label) ?? 0)) / mix.calls;
-      rows.push(`${label} ${sim.toFixed(2)} (real ${real.toFixed(2)})`);
-      within(sim, real * 0.88, real * 1.12, label);
-    }
-    console.log(rows.join('; '));
+  it('has the NHL\'s fights: a game, games with one, with two or more, and by period', () => {
+    expectInBand(/^Fights a game/);
+    expectInBand(/^Games with a fight/);
+    expectInBand(/^Games with two or more fights/);
+    expectInBand(/^Fights in period/, 3);
   });
 
-  it('spreads calls by period as the NHL does (within 1.5 points)', () => {
-    const sim = mix.byPeriod.map((x) => (100 * x) / mix.calls);
-    console.log(`calls by period ${sim.map((x) => x.toFixed(1)).join(" / ")} (real ${PENALTY_FACTS.callsByPeriod.slice(0, 3).map((x) => x.toFixed(1)).join(' / ')})`);
-    for (let p = 0; p < 3; p++) within(sim[p]!, PENALTY_FACTS.callsByPeriod[p]! - 1.5, PENALTY_FACTS.callsByPeriod[p]! + 1.5, `period ${p + 1}`);
+  it('has the NHL\'s misconducts, game misconducts, bench minors, double minors, other majors, penalty shots and goalies\' penalties', () => {
+    expectInBand(/^Misconducts a game/);
+    expectInBand(/^Game misconducts/);
+    expectInBand(/^Bench minors/);
+    expectInBand(/^Double minors/);
+    expectInBand(/^Majors other than fighting/);
+    expectInBand(/^Penalty shots/);
+    expectInBand(/^Goalies/);
   });
 
-  it('has the NHL\'s share of defencemen among players\' calls (within 2 points)', () => {
-    const d = (100 * mix.d) / (mix.d + mix.f);
-    console.log(`defencemen ${d.toFixed(1)}% of players' calls (real ${PENALTY_FACTS.defenceShare.toFixed(1)})`);
-    within(d, PENALTY_FACTS.defenceShare - 2, PENALTY_FACTS.defenceShare + 2, 'defence share');
-  });
-
-  it('calls bench minors, double minors, goalies\' penalties and other majors as the NHL does', () => {
-    const per = (x: number) => x / mix.n;
-    console.log(`bench minors ${per(mix.benchMinors).toFixed(3)} a game (real ${PENALTY_FACTS.benchMinors.toFixed(3)}), double minors ${per(mix.doubles).toFixed(3)} (${PENALTY_FACTS.doubleMinors.toFixed(3)}), goalies ${(100 * per(mix.goalies)).toFixed(2)} a 100 games (${PENALTY_FACTS.goalieCallsPer100.toFixed(2)}), other majors and match ${(100 * per(mix.majors)).toFixed(2)} a 100 (${PENALTY_FACTS.otherMajorsPer100.toFixed(2)}), bench items ${per(mix.bench).toFixed(3)} a game`);
-    within(per(mix.benchMinors), PENALTY_FACTS.benchMinors * 0.88, PENALTY_FACTS.benchMinors * 1.12, 'bench minors');
-    within(per(mix.doubles), PENALTY_FACTS.doubleMinors * 0.8, PENALTY_FACTS.doubleMinors * 1.2, 'double minors');
-    within(100 * per(mix.goalies), PENALTY_FACTS.goalieCallsPer100 * 0.65, PENALTY_FACTS.goalieCallsPer100 * 1.35, 'goalies\' penalties a 100 games');
-    within(100 * per(mix.majors), PENALTY_FACTS.otherMajorsPer100 * 0.65, PENALTY_FACTS.otherMajorsPer100 * 1.35, 'other majors a 100 games');
-  });
+  it('calls each call of 1.5% or more of all calls at its share (within 12%)', () => expectInBand(/^Call: /, Object.keys(PENALTY_FACTS.callShares).length));
+  it('spreads calls by period as the NHL does (within 1.5 points)', () => expectInBand(/^Calls in period/, 3));
+  it('has the NHL\'s share of defencemen among players\' calls (within 2 points)', () => expectInBand(/^Defencemen/));
 
   it('draws scrums at a plausible rate: the real table has 567 of them in 1,312 games', () => {
     const real = MOMENTS.scrum.reduce((s, m) => s + m.n, 0) / PENALTY_FACTS.games;
-    console.log(`scrums ${(mix.scrums / mix.n).toFixed(3)} a game (real ${real.toFixed(3)})`);
-    within(mix.scrums / mix.n, real * 0.85, real * 1.15, 'scrums a game');
+    expect(played.scrums).toBeGreaterThan(real * 0.85);
+    expect(played.scrums).toBeLessThan(real * 1.15);
   });
 });
 
@@ -276,18 +255,16 @@ describe('discipline and aggression', () => {
       return c / 2000;
     };
     const lo = count(withAll(HOME, 'discipline', 30)), hi = count(withAll(HOME, 'discipline', 90));
-    console.log(`penalties a game: discipline 30 ${lo.toFixed(2)}, 90 ${hi.toFixed(2)}`);
     expect(lo).toBeGreaterThan(hi * 1.15);
   });
 
   it('puts a club of all-90 aggression in more scrums than one of all-30', () => {
     const scrums = (home: SimTeam) => {
       let c = 0;
-      for (let seed = 1; seed <= 6000; seed++) c += momentsOf(simulateQuick({ home, away: AWAY, seed, kind: 'regular' })).scrums;
+      for (let seed = 1; seed <= 6000; seed++) c += scrumsIn(simulateQuick({ home, away: AWAY, seed, kind: 'regular' }));
       return c / 6000;
     };
     const lo = scrums(withAll(HOME, 'aggression', 30)), hi = scrums(withAll(HOME, 'aggression', 90));
-    console.log(`scrums a game: aggression 30 ${lo.toFixed(3)}, 90 ${hi.toFixed(3)}`);
     expect(hi).toBeGreaterThan(lo * 1.1);
   });
 });

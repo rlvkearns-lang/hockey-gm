@@ -7,7 +7,7 @@ import type { PlayerDef, Side } from '@hockey/engine';
 import { coachUnits, simulateQuick } from '../src/index';
 import { buildLineup } from '../src/deploy';
 import { composeUnit, teamUnits } from '../src/units';
-import { trace } from '../src/trace';
+import { trace, type TraceStretch } from '../src/trace';
 import { referenceRow, type ReferenceKey } from '../src/reference';
 import { league, round } from '../scripts/scorecard';
 import { newBox, release, type Penalty } from '../src/penalties';
@@ -79,25 +79,48 @@ describe('special teams over 2,000 games between average clubs', () => {
       const skaters = r.skaters.filter((l) => l.side === s).reduce((a, l) => a + l.pim, 0);
       const goalies = r.goalies.filter((l) => l.side === s).reduce((a, l) => a + l.pim, 0);
       expect(skaters + goalies + r.team[s].benchPim).toBe(r.team[s].pim);
-      // A power-play opportunity as the NHL counts one (each minor not offset by a minor of the other side, a double minor
-      // two, a major one): at a whistle where only this side was called, for minors, double minors and bench minors only,
-      // every minute pair is an opportunity; with offsets and majors in the game the total lies between that and the most
-      // the side's calls can give.
-      const whistles = new Map<string, typeof mine>();
-      for (const p of r.penalties) { const k = `${p.period}:${p.clock}`; whistles.set(k, [...(whistles.get(k) ?? []), p]); }
-      let sure = 0, most = 0;
-      for (const w of whistles.values()) {
-        const pure = w.every((p) => p.side === s && (p.kind ?? 'minor') !== 'major' && p.kind !== 'match' && ['minor', 'double', 'bench', undefined].includes(p.kind) && !p.coincidental);
-        if (pure) sure += w.reduce((a, p) => a + p.minutes / 2, 0);
-      }
-      for (const p of mine) most += p.kind === 'major' || p.kind === 'match' ? 1 : ['minor', 'double', 'bench', undefined].includes(p.kind) && !p.coincidental ? p.minutes / 2 : 0;
-      expect(r.team[other(s)].ppOpportunities).toBeGreaterThanOrEqual(sure);
-      expect(r.team[other(s)].ppOpportunities).toBeLessThanOrEqual(most);
       for (const p of mine) {
         if (p.player === '') continue; // the bench
         expect([...r.skaters, ...r.goalies].find((l) => l.id === p.player)?.side).toBe(s);
       }
     }
+  });
+
+  it('counts power-play opportunities exactly as the design\'s rules give them, whistle by whistle', () => {
+    // Computed here from the calls of each whistle (the trace's), not from the engine's books. Per whistle: each side's
+    // minor units (a minor and a bench minor one, a double minor two) cancel one for one against the other side's; what is
+    // left, and each major other than fighting and each match penalty, is a power play for the other side, unless both
+    // sides have one (then nobody is short). One minor a side cancels (four on four, no opportunity). A fighting major, a
+    // misconduct, a game misconduct and a penalty shot give none.
+    let compared = 0, withMajor = 0;
+    for (let seed = 1; seed <= N; seed++) {
+      const setup = { home: HOME, away: AWAY, seed, kind: 'regular' as const };
+      const stretches: TraceStretch[] = [];
+      trace.hook = (x) => { stretches.push(x); };
+      let r: SimResult;
+      try { r = simulateQuick(setup); } finally { trace.hook = null; }
+      const expected = { home: 0, away: 0 };
+      for (const x of stretches) {
+        if (x.penalties.length === 0) continue;
+        const units = { home: 0, away: 0 }, majors = { home: 0, away: 0 };
+        for (const p of x.penalties) {
+          const k = p.kind ?? 'minor';
+          if (k === 'minor' || k === 'double' || k === 'bench') units[p.side] += p.minutes / 2;
+          else if (k === 'major' || k === 'match') majors[p.side]++;
+        }
+        const cancel = Math.min(units.home, units.away);
+        const left = { home: units.home - cancel + majors.home, away: units.away - cancel + majors.away };
+        if (majors.home + majors.away > 0) withMajor++;
+        if (left.home > 0 && left.away > 0) continue;
+        expected.away += left.home;
+        expected.home += left.away;
+      }
+      expect(r.team.home.ppOpportunities, `seed ${seed} home`).toBe(expected.home);
+      expect(r.team.away.ppOpportunities, `seed ${seed} away`).toBe(expected.away);
+      compared++;
+    }
+    expect(compared).toBe(N);
+    expect(withMajor).toBeGreaterThan(0);
   });
 
   it('calls coincidental minors in pairs: one man a side at the same moment, two minutes each, counting no power play', () => {

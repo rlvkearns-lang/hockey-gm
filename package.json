@@ -17,6 +17,7 @@
     "sim:scorecard": "tsx packages/sim/scripts/scorecard.ts",
     "sim:penalties": "tsx packages/sim/scripts/penalty-scorecard.ts",
     "season:scorecard": "tsx packages/league/scripts/season-scorecard.ts",
+    "season:penalties": "tsx packages/league/scripts/penalty-leaders.ts",
     "seasons:scorecard": "tsx packages/league/scripts/seasons-scorecard.ts",
     "data:build": "npm -w packages/data run build --",
     "data:sanity": "npm -w packages/data run sanity --",

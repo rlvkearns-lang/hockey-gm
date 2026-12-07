@@ -23,6 +23,9 @@ import { calibrate, type CalibrationReport, type Target } from './calibrate';
 export type RealLine = { gp: number; goals: number; assists: number; shots: number; toi: number; shotsAgainst?: number; saves?: number };
 /** One real season's line: the season ("2025-26"); the season in progress when the data was taken also says the date it runs to. */
 export type RealSeason = RealLine & { season: string; through?: string };
+/** The owner's rule (Task 12): no man shows an overall under 65. A sim change that moves the calibrated accuracy by a point must not break it. */
+const OVERALL_FLOOR = 65;
+
 export type LeaguePlayer = PlayerDef & { nhlId: number; age: number; overall: number; real: RealLine | null; realSeasons?: RealSeason[]; contract: Contract | null };
 export type ClubFile = { id: string; name: string; conference: string; division: string; colour: string; players: LeaguePlayer[]; cap: ClubCap };
 export type LeagueFile = { season: string; snapshot: string; clubs: ClubFile[]; schedule: { id: string; date: string; home: string; away: string }[] | null; capLimits: { upper: number; lower: number } };
@@ -207,7 +210,7 @@ export function buildFrom(snap: Snapshot, report?: (r: CalibrationReport) => voi
   // to one decimal, so the games are exactly the tuned ones. The build itself, badges and styles included, works on the
   // tuned scale.
   const shown = <T extends Record<string, number>>(r: T): T => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, shownRating(v)])) as T;
-  for (const c of clubs) c.players = c.players.map((p) => ({ ...p, attrs: shown(p.attrs), goalie: p.goalie === null ? null : shown(p.goalie), overall: shownRating(p.overall) }));
+  for (const c of clubs) c.players = c.players.map((p) => ({ ...p, attrs: shown(p.attrs), goalie: p.goalie === null ? null : shown(p.goalie), overall: Math.max(OVERALL_FLOOR, shownRating(p.overall)) }));
   // Contracts (display only; the sim never reads them): each man's current contract, each club's cap summary.
   const contracts = joinCap(snap.roster, snap.contracts.entries);
   for (const c of clubs) {

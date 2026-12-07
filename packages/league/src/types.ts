@@ -108,6 +108,8 @@ export type StandingRow = {
 /** Raw running sums for one skater in one phase (regular season or playoffs). Seconds for ice time. */
 export type SkaterSums = {
   club: string; gp: number; g: number; a: number; pm: number; pim: number;
+  /** Fighting majors; absent in a save from before fights (read as 0). */
+  fights?: number;
   ppg: number; ppa: number; shg: number; sha: number; gwg: number;
   s: number; hits: number; blk: number; fow: number; fol: number; gv: number; tk: number;
   toi: number; toiPp: number; toiSh: number;
@@ -119,6 +121,8 @@ export type StatBook = { skaters: Record<string, SkaterSums>; goalies: Record<st
 export type SkaterTotal = {
   id: string; name: string; number: number; position: string; club: string;
   gp: number; g: number; a: number; p: number; plusMinus: number; pim: number;
+  /** Fighting majors (FGT). */
+  fights: number;
   ppg: number; ppp: number; shg: number; shp: number; gwg: number;
   shots: number; shootingPct: number; hits: number; blocks: number;
   faceoffsWon: number; faceoffsLost: number; faceoffPct: number;
