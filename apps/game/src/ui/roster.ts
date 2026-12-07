@@ -6,7 +6,7 @@ import { dateShort, decimal, money, ord, pct3, record, signed, toi } from '../fo
 import type { RosterRow, RosterView } from '../protocol';
 import { autosave } from '../store';
 import type { App } from './app';
-import { clubName, h, kv, playerLink, potStars, sureOf, teamTabs, trendMark } from './dom';
+import { clubName, h, kv, playerLink, potStars, teamTabs, trendMark } from './dom';
 import { boxHref, opponent, resultCell } from './games';
 import { sortableTable, type Column } from './table';
 
@@ -61,7 +61,7 @@ export async function rosterPage(app: App, root: HTMLElement, args: string[], ro
   const ovr: Column<RosterRow> = { key: 'ovr', label: 'OVR', title: 'Overall rating', value: (r) => r.overall, render: (r) => [trendMark(r.trend), r.overall], class: 'strong', stick: 64 };
   // Potential in stars after OVR, grey once it has stopped moving; only when the save grows its men. At 900px and below only the name sticks.
   const growth = v.rows.some((r) => r.potential !== null);
-  const pot: Column<RosterRow>[] = growth ? [{ key: 'pot', label: 'POT', title: 'Potential', value: (r) => r.potential?.stars ?? 0, render: (r) => (r.potential === null ? '' : potStars(r.potential.stars, sureOf(r.potential))), stick: 84 }] : [];
+  const pot: Column<RosterRow>[] = growth ? [{ key: 'pot', label: 'POT', title: 'Potential', value: (r) => r.potential?.stars ?? 0, render: (r) => (r.potential === null ? '' : potStars(r.potential.stars, r.potential)), stick: 84 }] : [];
   const age: Column<RosterRow> = { key: 'age', label: 'Age', value: (r) => r.age };
   const next: Column<RosterRow> = { key: 'status', label: 'Next game', value: (r) => (r.status === 'scratched' ? 'zz' : r.status === 'reserve' ? 'z' : r.slot ?? ''), align: 'left', render: (r) => statusCell(r) };
   // Cap hit and the year the contract ends in; a man with none on file sorts last either way.

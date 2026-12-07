@@ -50,12 +50,21 @@ async function forced(): Promise<{ id: string; name: string; sure: 'high' | 'med
 describe('potStars', () => {
   it('sets the class and ends the label and title with the certainty', () => {
     for (const [sure, cls, word] of [['high', 'pot-high', 'high'], ['medium', 'pot-medium', 'medium'], ['low', 'pot-low', 'low'], [null, 'locked', 'locked']] as const) {
-      const el = potStars(4, sure);
+      const el = potStars(4, { locked: sure === null, sure });
       expect(el.classList.contains(cls), cls).toBe(true);
       expect(STATES.filter((c) => el.classList.contains(c))).toEqual([cls]);
       expect(el.getAttribute('aria-label')).toBe(`4 stars, ${word}`);
       expect(el.getAttribute('title')).toBe(`4 stars, ${word}`);
     }
+  });
+});
+
+describe('an open estimate with no certainty', () => {
+  it('is never labelled locked: no certainty word, none of the four classes', () => {
+    const el = potStars(4, { locked: false, sure: null });
+    expect(el.getAttribute('aria-label')).toBe('4 stars');
+    expect(el.getAttribute('title')).toBe('4 stars');
+    expect(STATES.some((c) => el.classList.contains(c))).toBe(false);
   });
 });
 

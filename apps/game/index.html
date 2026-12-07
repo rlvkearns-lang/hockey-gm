@@ -94,7 +94,12 @@ a.rail-top:hover, a.rail-sub:hover { background: var(--hover); color: var(--text
   .tkr-social .tkr-post { white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; min-height: 2.7em; }
   .tkr-social { align-items: flex-start; }
   .topbar .tkr-min, .topbar .tkr-chip { min-height: 44px; min-width: 44px; }
-  .topbar .tkr-dot { height: 44px; }
+  /* The dots go on their own line under the post (left under the handle); the minimise button stays top right. */
+  .tkr-social { flex-wrap: wrap; row-gap: 0; }
+  .tkr-social .tkr-stage { order: 1; }
+  .tkr-social .tkr-min { order: 2; }
+  .tkr-social .tkr-dots { order: 3; flex: 1 0 100%; margin-left: -8px; }
+  .tkr-dot { width: 24px; height: 28px; }
 }
 .sim { display: flex; flex-wrap: wrap; gap: 6px; }
 .sim button { padding: 8px 10px; }

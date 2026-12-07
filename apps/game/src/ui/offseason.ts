@@ -5,7 +5,7 @@
 import { money, splitClub } from '../format';
 import type { OffseasonView } from '../protocol';
 import type { App } from './app';
-import { chip, clubLink, h, kv, playerLink, potStars, section, sureOf } from './dom';
+import { chip, clubLink, h, kv, playerLink, potStars, section } from './dom';
 import { sortableTable, type Column } from './table';
 
 type Retired = OffseasonView['retired'][number];
@@ -51,7 +51,7 @@ function rookieTable(list: Rookie[]): HTMLElement {
     { key: 'age', label: 'Age', value: (r) => r.age },
     { key: 'pos', label: 'Pos', value: (r) => r.position, align: 'left' },
     { key: 'ovr', label: 'OVR', title: 'Overall rating', value: (r) => r.overall, class: 'strong' },
-    { key: 'pot', label: 'POT', title: 'Potential', value: (r) => r.potential.stars, render: (r) => potStars(r.potential.stars, sureOf(r.potential)) },
+    { key: 'pot', label: 'POT', title: 'Potential', value: (r) => r.potential.stars, render: (r) => potStars(r.potential.stars, r.potential) },
   ];
   return sortableTable<Rookie>(cols, list, { class: 'compact os-rookies' });
 }

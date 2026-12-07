@@ -113,15 +113,15 @@ export function stars(count: number, opts: { label?: string; cls?: string; locke
 
 export type Sure = 'high' | 'medium' | 'low' | null;
 /** The certainty a potential's stars are drawn with: null (grey) when he has stopped growing or the estimate is not given. */
-export const sureOf = (p: { locked: boolean; sure: Sure }): Sure => (p.locked ? null : p.sure);
 
 /**
  * A potential in stars (smaller than a heading's, `cls` sets where it sits), coloured by how sure the estimate is: low red,
- * medium yellow, high green, grey (`locked`) when `sure` is null. Labelled "3.5 stars, medium"; the colour is never the only signal.
+ * medium yellow, high green, grey (`locked`) when he has stopped growing; plain yellow, with no certainty word, if an open estimate has none. Labelled "3.5 stars, medium"; the colour is never the only signal.
  */
-export function potStars(count: number, sure: Sure, cls = 'pot'): HTMLElement {
-  const label = `${count === 1 ? '1 star' : `${count} stars`}, ${sure ?? 'locked'}`;
-  const el = stars(count, { label, cls: sure === null ? cls : `${cls} pot-${sure}`, locked: sure === null });
+export function potStars(count: number, p: { locked: boolean; sure: Sure }, cls = 'pot'): HTMLElement {
+  const word = p.locked ? 'locked' : p.sure;
+  const label = `${count === 1 ? '1 star' : `${count} stars`}${word === null ? '' : `, ${word}`}`;
+  const el = stars(count, { label, cls: p.locked || p.sure === null ? cls : `${cls} pot-${p.sure}`, locked: p.locked });
   el.setAttribute('title', label);
   return el;
 }
