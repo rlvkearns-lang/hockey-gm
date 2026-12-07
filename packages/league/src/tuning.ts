@@ -158,7 +158,7 @@ export const TUNING = {
     hart: { lean: 0.1 },
     norris: { goals: 0.25, toi: 1.5, base: 20, pm: 0.25 },
     vezina: { wins: 0.5, minGames: 25 },
-    calder: { defence: 1.3, goalie: 1.5, maxAge: 26, maxGames: 25 },
+    calder: { defence: 1.15, goalie: 1.5, maxAge: 26, maxGames: 25 },
     selke: { takeaways: 1, blocks: 0.5, killMinutes: 0.15, faceoffs: 2, pm: 0.5, points: 0.4, minGames: 60 },
     byng: { pim: 2, top: 50, minGames: 60 },
     smythe: { goals: 0.25, wins: 0.5, goalie: 1.5, champion: 1.3 },

@@ -75,6 +75,13 @@ describe('Calder', () => {
   });
 });
 
+describe('Calder: forward against defenceman', () => {
+  const ps: P[] = [{ id: '1', position: 'C', age: 20, club: 'A' }, { id: '2', position: 'LD', age: 20, club: 'A' }];
+  const run = (dPoints: number) => seasonAwards(made(ps, { skaters: { '1': sk('A', { g: 10, a: 40 }), '2': sk('A', { g: 10, a: dPoints - 10 }) } }, {}, { gamesBefore: { '1': 0, '2': 0 } })).awards.calder[0]!.id;
+  it('a defenceman 9 points behind loses (the 1.15 decides; 1.3 would give him the award)', () => { expect(run(41)).toBe('1'); });
+  it('a defenceman well ahead wins', () => { expect(run(48)).toBe('2'); });
+});
+
 describe('Conn Smythe', () => {
   it('never leaves the finalists, and the champion gets the lean', () => {
     const ps: P[] = [{ id: '1', position: 'C', club: 'A' }, { id: '2', position: 'C', club: 'B' }, { id: '3', position: 'C', club: 'C' }];
