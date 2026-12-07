@@ -120,3 +120,9 @@ Decisions the owner made while looking at screen designs on the design canvas. T
 - "hockey teams are teams, not clubs": every word a person reads says team.
 - Owner, 2026-12-07, after seeing the three options: "hmm. maybe C" (the side rail; not final). **[my call]** On a phone the rail becomes a bar along the bottom (Home, Calendar, Lineup, Trade, Talk, Menu) and Menu opens the grouped list. Drawn on the canvas as "Night: side rail (menu C) with Home, and on a phone".
 - Owner, 2026-12-07, on the side rail board: "Looks great." Menu C (side rail; bottom bar on a phone) is the menu to build. He noted the board lacked things already in the game (the W or L); mock-ups of a screen that exists must carry what the game already shows.
+
+## Top bar tickers and lineup chips (owner, 2026-12-07, comments on the game)
+
+- Top bar: "add a calender ticker and social ticker here, be able to minimize either". **[my call]** Calendar ticker = the next seven days; social ticker = short posts from invented accounts about what just happened; each minimises to a small chip and the game remembers it.
+- Lineup chips: "add more info, GP, G, A. make a way to see their contract. maybe by swiping or something." **[my call]** A Stats / Contract switch flips every chip (cap hit, years left, UFA or RFA); a quick sideways swipe flips it too.
+- Three stars on the box score: "fix it" (the list had taken the star-rating style). Fixed.

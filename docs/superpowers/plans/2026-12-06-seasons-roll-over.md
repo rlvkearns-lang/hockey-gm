@@ -411,3 +411,92 @@ The owner chose this menu (notes: `docs/superpowers/specs/notes-screens.md`, "Me
 - [ ] **Step 2: Run, fail. Step 3: Implement. Step 4: `npm -w apps/game run test`, `npm run typecheck`, `npm -w apps/game run build:single`.** An existing test that finds the page links through `.topbar .nav` may be pointed at the rail's `nav`; list each such change in the report. No other test changes.
 - [ ] **Step 5: `shots.mjs`:** screenshot Home, Roster, Lineup, Standings and a player page at 1280 and at 390, and `#/menu` at 390. Look at every screenshot: nothing under the rail or the bottom bar, no text off the edge, the page body does not scroll sideways at 390 (report the overflow for each: must be 0), the sim buttons reachable on both. At 1280 the page's content must not be narrower than it needs: tables that were full width keep their columns readable.
 - [ ] **Step 6: Commit.**
+
+---
+
+### Task 9: Two tickers in the top bar (calendar and social)
+
+The owner asked for this on the game (comment on the bar that holds "Play next game / Day / Week / End of season"): "add a calendar ticker and social ticker here, be able to minimize either". They sit in the top bar, on every page, at every width.
+
+**Files:**
+- Create: `apps/game/src/ui/tickers.ts`, `apps/game/src/social.ts` (the posts), `apps/game/src/social.test.ts`, `apps/game/src/tickers.test.ts`
+- Modify: `apps/game/src/protocol.ts` (a view `{ kind: 'tickers' }` → `TickersView`), `worker.ts`, `client.ts`, `views.ts`, `ui/nav.ts`, `boot.ts`, `apps/game/index.html`, `apps/game/scripts/shots.mjs`
+
+**Interfaces (produce exactly these):**
+```ts
+// protocol.ts
+export type TickerDay = { date: string; label: string;            // "THU 8"
+  today: boolean; game: { id: string; opp: string; home: boolean; played: boolean; result?: string } | null };  // opp = team abbreviation; result like "W 4-2" when played
+export type SocialPost = { id: string; handle: string; text: string; date: string; mine: boolean };  // mine: about the user's team
+export type TickersView = { days: TickerDay[]; posts: SocialPost[] };   // days: today and the next six; posts: newest first, at most 20
+// ViewRequest gains
+| { kind: 'tickers' }
+```
+
+**The calendar ticker**
+- One row of seven compact items: today and the next six days. An item: the day label ("THU 8", "TODAY" in gold for today), then "at CAR" / "vs CAR", or a dim "—" when the team does not play. Home games in bold. An item with a game links to that day on the Calendar (`#/schedule/<date>`).
+- In the playoffs it shows the user's team's series games the same way; when the team is out or the season is over, and in the off-season, it shows the single label "OFF-SEASON" or the round being played ("ROUND 2"), no days.
+- Scrolls sideways inside itself if it does not fit; never widens the page.
+
+**The social ticker**
+- One thin band (background #0e1012) under the bar's main row: one post at a time: the handle in gold (#e8b84a, mono), the text after it. It moves to the next post every 8 seconds; hovering or focusing it pauses it; two small buttons step back and forward ("‹" "›", with `aria-label` "Previous post" / "Next post"). With `prefers-reduced-motion: reduce` it does not move by itself. No sliding animation is needed: swap the text.
+- Posts are made in `social.ts` by a pure function `socialPosts(state, limit): SocialPost[]` from what the league already records (the news list and game records): a result of the user's team (win, loss, overtime, a blowout either way), the game's first star, a hat trick, a shutout, a winning or losing streak of 3 or more, a milestone, clinching or being eliminated, a playoff series won or lost, the champion, and in the off-season each retirement of the user's team and each of its new players. League-wide posts (not about the user's team) are allowed for hat tricks, shutouts and the champion, at most one in three.
+- Voices: 8 invented accounts, each with a handle and a temperament that picks its wording: `@BlueLineBanter` (analyst, dry), `@SinBinSally` (fan, loud), `@FourthLineGrind` (fan, loves depth players), `@PuckOverGlass` (pessimist), `@RinkRatRadio` (radio host), `@CreaseCrasher` (goalie fan), `@NeutralZoneNed` (stats), `@LateChangeLou` (optimist). No real person, outlet or account is named or imitated as a poster. A post states what happened in the sim and reacts to it; it may name players and teams (they are facts of the save), but it never puts words in a player's, coach's or any real person's mouth: no quotation marks around anything a person "said".
+- At least 4 wordings per event kind and temperament where the account speaks about that kind (not every account speaks about every kind); which account and which wording is chosen from a seeded stream (`hashString('social:' + item id) ^ state.seed`), so the same save shows the same posts. No `Math.random`, no `Date`. Posts are short: at most 120 characters. "team", never "club". No hashtags, no emoji.
+- A post about a game links nowhere in this task (plain text).
+- Before any game is played: the band shows nothing and takes no height.
+
+**Minimise**
+- Each ticker has its own small button at its right end ("–", `aria-label` "Hide calendar ticker" / "Hide social ticker", `aria-expanded`). Hidden, a ticker leaves only a small chip in the bar's main row ("CALENDAR +" / "SOCIAL +", a button with `aria-label` "Show calendar ticker" / "Show social ticker") that brings it back. Which are hidden is remembered in `localStorage` (key `hockey-gm.tickers`), every read and write inside try/catch; with nothing stored both show.
+- Wide screens (901px and up, beside the rail): main row = calendar ticker at the left, the sim buttons at the right; the social band under it; the bar stays sticky. Narrow screens: the top bar keeps the name, record and sim buttons; the calendar ticker is a row under them, the social band under that; both scroll away with the bar as it does now below 700px.
+- Before a game exists neither ticker nor chip shows.
+
+**Rules:** `h()` builder, never innerHTML. No new dependency. The worker owns the state: the page asks for `{ kind: 'tickers' }` after every summary change (new game, load, sim, scratch, start of a season), on both the worker path and the page-fallback path in `client.ts`. Existing classes that tests use (`.topbar`, `.sim button[data-stop]`, `.status`, `.bar-date`, `.brand`) stay. The page must work in a sandboxed iframe with storage blocked. Timers are cleared when the page is torn down (the `stop()` that `boot` returns) so tests do not leak.
+
+- [ ] **Step 1: Tests first.** `social.test.ts`: the same state gives the same posts; after a played week there is a post about each of the user's games; every handle is one of the eight; no post is longer than 120 characters; no post contains a quotation mark, "club", "#" or an emoji; a hat trick and a shutout in the news each produce a post that names the player; the off-season gives a post for each of the user's retired men. `tickers.test.ts` (DOM, as `rail.test.ts` does): the bar shows seven days after a new game with today marked; a day with a game links to `#/schedule/<date>`; pressing "–" on the calendar ticker leaves a "CALENDAR +" chip and pressing the chip brings it back; the same for social; with `localStorage` throwing both still draw; the social band steps with "›" and "‹"; nothing shows before a game; in the off-season the calendar ticker reads "OFF-SEASON".
+- [ ] **Step 2: Run, fail. Step 3: Implement. Step 4: `npm -w apps/game run test`, `npm run typecheck`, `npm -w apps/game run build:single`.**
+- [ ] **Step 5: `shots.mjs`:** Home, a box score and the Roster at 1280, 1000 and 390 with both tickers showing, with each minimised, and with both minimised; the off-season Home at 1280 and 390. Look at every screenshot: nothing overlaps, the sim buttons stay reachable, no sideways scroll of the page body (report the overflow for each: must be 0), the social text is readable and not cut mid-word without an ellipsis. Read 20 posts from a played month and put them in the report as they appear.
+- [ ] **Step 6: Commit.**
+
+---
+
+### Task 10: Lineup chips show GP, G, A and flip to the contract
+
+The owner asked, on the Lineup page (Forward lines): "add more info, GP, G, A. make a way to see their contract. maybe by swiping or something."
+
+**Files:**
+- Modify: `apps/game/src/protocol.ts` (`LineOption`), `apps/game/src/views-club.ts` (`option`), `apps/game/src/ui/lines.ts`, `apps/game/index.html` (CSS), `apps/game/scripts/shots.mjs`
+- Create: `apps/game/src/ui/swipe.ts` (the pure gesture test), `apps/game/src/ui/swipe.test.ts`
+- Test: the existing lines DOM tests (find them with `grep -l "linesPage\|#/lines" apps/game/src/*.test.ts apps/game/src/ui/*.test.ts`) and `views-club` tests
+
+**Interfaces:**
+
+```ts
+// protocol.ts: LineOption gains
+gp: number; g: number; a: number;          // this season, regular season or playoffs as the Stats page counts now; 0 before a game
+wins: number; svPct: string;               // goalies: wins, save % as ".917" ('' before a shot faced); skaters 0 and ''
+contract: { capHit: number; yearsLeft: number; expiry: 'UFA' | 'RFA' } | null;   // yearsLeft counts this season as 1; null when the player has no contract
+// swipe.ts
+export type Touch = { x: number; y: number; t: number };
+/** 'left' | 'right' for a quick sideways flick, null for anything else (a tap, a scroll, a hold, a drag). */
+export function swipeOf(start: Touch, end: Touch): 'left' | 'right' | null;
+```
+
+`swipeOf` is a swipe when: at least 60px sideways, the sideways move at least twice the up/down move, and under 400 ms from start to end.
+
+**What the page shows:**
+
+- Chip, Stats side (the default). First row as now: name, then `C 79`. Under it the type and the stars as now. A new last row in mono 11px grey (#a39f92): `12 GP · 4 G · 7 A` for a skater; `9 GP · 6 W · .917` for a goalie (no save % part before a shot faced). The `· 11 pts` part leaves the first row (G and A carry it) and a goalie's record leaves the first row too.
+- Chip, Contract side: the same first row and type row; the last row reads `$7.5M · 3 yrs · UFA` (cap hit through the existing money formatter in `format.ts`; `1 yr`, not `1 yrs`); `—` when there is no contract.
+- A switch at the top of the page, right of the page head: two buttons `Stats` and `Contract` in one group (`role="group"`, `aria-label="Chip shows"`, the chosen one `aria-pressed="true"`, gold text #e8b84a). It flips every chip on the page at once, trays included. Use the look of the Home scoring panel's Season / Last 5 switch.
+- Swipe: a quick sideways flick anywhere on the lines area (`swipeOf` not null) flips the side, left or right alike. It must never fire during or after a chip drag or a hold: a touch that started a drag, or lasted past the hold time (`HOLD_MS`), is not a swipe. A flick must not also count as a click on a chip (no pick-up).
+- The side is remembered in `localStorage` key `hockey-gm.chips` (`'stats'` or `'contract'`), every read and write inside try/catch; nothing stored means Stats.
+- The chip's `aria-label` names what is on screen: `…: Elias Pettersson, C 79, 12 GP, 4 G, 7 A` or `…, $11.6M, 6 yrs, UFA`.
+- Compact trays (`.tray-compact`) keep hiding the type row; they show the new last row.
+
+**Rules:** labels and numbers only, no sentences. "Team", never "club". `h()` builder, never innerHTML. No new dependency. Dragging, click-to-move, locks and the coach switches work exactly as before (their tests pass unchanged; a test that reads the old `· N pts` text may be restated to the new row: list each in the report).
+
+- [ ] **Step 1: Tests.** `swipe.test.ts`: 80px right in 200 ms → 'right'; 80px left → 'left'; 40px → null; 80px sideways with 60px down → null; 80px in 600 ms → null. View test: a skater's option carries his season GP, G, A equal to the Stats page's totals for him after some games; a goalie's wins and save %; `contract.yearsLeft` 1 for a man whose contract ends this season; null contract → null. DOM tests: the chip's last row reads `N GP · N G · N A`; pressing `Contract` changes a chip's last row to start with `$` and sets `aria-pressed`; the choice survives a redraw and is read back from `localStorage`; with `localStorage` throwing the page still draws on Stats; a simulated flick (touchstart/touchend 80px apart, 150 ms) flips the side and picks nothing up; a touch held past `HOLD_MS` does not flip.
+- [ ] **Step 2: Run, see them fail. Step 3: Implement. Step 4: `npm -w apps/game run test`, `npm run typecheck`, `npm -w apps/game run build:single`.**
+- [ ] **Step 5: `shots.mjs`:** after a week of games screenshot the Lineup page on each side at 1280 and 390. Look at every screenshot: no chip text cut off or overlapping, chips no wider than before, the switch reachable, sideways overflow 0 at 390 (report the number for each).
+- [ ] **Step 6: Commit and push.**
