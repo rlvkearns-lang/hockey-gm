@@ -514,3 +514,9 @@ export function swipeOf(start: Touch, end: Touch): 'left' | 'right' | null;
 
 - `apps/game/src/ui/box-score.ts`: the link at the top of a box score (`p.back`, now `‹ All scores, Wed Nov 25` to `#/schedule/<date>`) becomes `‹ Home` to `#/home`. Nothing else on the page changes.
 - Test: a DOM test that the box score's `.back a` has `href="#/home"` and the text `‹ Home`. An existing test that reads the old text or href may be restated: list each in the report.
+
+**Part 4: the chip shows the player's age** (owner comment 3680456a, 2026-12-07, on a Lineup chip: "add their ages as well")
+
+- `LineOption` gains `age: number`. On both sides of the switch the chip's first row reads the name, then `LW 74 · 24y` (position, overall, age). The age is also in the `aria-label` as `age 24`. Trays included.
+- Tests: the view's option carries the player's age; a chip's first row ends with `· <age>y`.
+- Check in the screenshots that the first row still fits at 390 and in the narrowest chip (a long name shortens with an ellipsis; the numbers never wrap or cut).
