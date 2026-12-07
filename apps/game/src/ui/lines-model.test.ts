@@ -6,7 +6,7 @@ import { lineupOf, lockSlot, patchOf, placePlayer as placeMoved, shown, swapSlot
 const swapSlots = (l: Lineup, a: SlotRef, b: SlotRef) => swapMoved(l, a, b)?.own ?? null;
 const placePlayer = (l: Lineup, s: SlotRef, id: string) => placeMoved(l, s, id)?.own ?? null;
 
-const opt = (id: string, position: string, scratched = false) => ({ id, name: id, position, overall: 70, points: 0, record: '', style: null, scratched, potential: null, trend: null });
+const opt = (id: string, position: string, scratched = false) => ({ id, name: id, position, overall: 70, points: 0, record: '', style: null, scratched, potential: null, trend: null, gp: 0, g: 0, a: 0, wins: 0, svPct: '', contract: null });
 const slots = (ids: string[], own = true) => ids.map((id, i) => ({ label: String(i), own: own ? id : '', playing: id, off: false, lock: '' }));
 function view(coach: Partial<Record<string, boolean>> = {}): LinesView {
   const g = (key: LinesView['groups'][number]['key'], units: string[][]) => ({ key, label: key, coach: coach[key] ?? false, units: units.map((u, i) => ({ label: `U${i}`, slots: slots(u, !(coach[key] ?? false)) })) });

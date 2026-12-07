@@ -8,9 +8,11 @@
  */
 import type { ClubPatch } from '@hockey/league';
 import type { LineGroup, LineGroupKey, LineOption, LinesView } from '../protocol';
+import { money } from '../format';
 import { autosave } from '../store';
 import type { App } from './app';
 import { h, playerLink, potStars, teamTabs } from './dom';
+import { swipeOf, type Touch } from './swipe';
 import { isLineGroup, lineupOf, patchOf, lockSlot, placePlayer, shown, swapSlots, trayIds, unlockSlot, type Moved, type Own, type SlotRef } from './lines-model';
 
 const HELP: Record<LineGroupKey, string> = {
@@ -29,15 +31,44 @@ const together = (a: LineGroupKey, b: LineGroupKey) => a === b || (isLineGroup(a
 const isD = (pos: string) => pos === 'LD' || pos === 'RD';
 const DRAG_PX = 6, HOLD_MS = 260, TOUCH_SLOP_PX = 9;
 
+/** What the chips' last row shows: the season's numbers or the contract. Remembered in localStorage (`hockey-gm.chips`). */
+type Side = 'stats' | 'contract';
+const SIDE_KEY = 'hockey-gm.chips';
+function readSide(): Side {
+  try { return localStorage.getItem(SIDE_KEY) === 'contract' ? 'contract' : 'stats'; } catch { return 'stats'; }
+}
+function writeSide(s: Side): void {
+  try { localStorage.setItem(SIDE_KEY, s); } catch { /* storage blocked: the choice lasts for this visit */ }
+}
+const yrs = (n: number) => `${n} ${n === 1 ? 'yr' : 'yrs'}`;
+/** The chip's last row, as parts: "12 GP", "4 G", "7 A"; a goalie's "9 GP", "6 W", ".917"; the contract's "$7.5M", "3 yrs", "UFA". */
+function lastParts(o: LineOption, side: Side): string[] {
+  if (side === 'contract') return o.contract === null ? ['—'] : [money(o.contract.capHit), yrs(o.contract.yearsLeft), o.contract.expiry];
+  return o.position === 'G' ? [`${o.gp} GP`, `${o.wins} W`, ...(o.svPct === '' ? [] : [o.svPct])] : [`${o.gp} GP`, `${o.g} G`, `${o.a} A`];
+}
+
 export async function linesPage(app: App, root: HTMLElement): Promise<void> {
   let v: LinesView = await app.client.get({ kind: 'lines' });
   const body = h('div', { class: 'lines' });
   const alert = h('div', { class: 'alert', role: 'alert', hidden: true });
-  root.append(
-    h('div', { class: 'page-head' }, h('h1', null, 'Lines'), teamTabs('lines')),
-    alert, body);
+  const head = h('div', { class: 'page-head' }, h('h1', null, 'Lines'), teamTabs('lines'));
+  root.append(head, alert, body);
 
   const byId = () => new Map([...v.skaters, ...v.goalies].map((o) => [o.id, o]));
+
+  let side: Side = readSide();
+  const sideBtn = (s: Side, label: string) => h('button', { type: 'button', 'aria-pressed': 'false', onclick: () => setSide(s) }, label);
+  const sideBtns: [Side, HTMLElement][] = [['stats', sideBtn('stats', 'Stats')], ['contract', sideBtn('contract', 'Contract')]];
+  const markSide = () => { for (const [s, b] of sideBtns) b.setAttribute('aria-pressed', String(s === side)); };
+  function setSide(s: Side): void {
+    if (s === side) return;
+    side = s;
+    writeSide(s);
+    markSide();
+    draw();
+  }
+  markSide();
+  head.append(h('div', { class: 'seg chips-switch', role: 'group', 'aria-label': 'Chip shows' }, ...sideBtns.map(([, b]) => b)));
 
   let lineup = lineupOf(v);
   let picked: Picked | null = null;
@@ -143,12 +174,15 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
   const slotChip = (r: SlotRef) => body.querySelector<HTMLElement>(`.chip[data-group="${r.group}"][data-unit="${r.unit}"][data-slot="${r.slot}"]`);
   const trayChip = (g: LineGroupKey, id: string) => body.querySelector<HTMLElement>(`.chip[data-tray="${g}"][data-player="${id}"]`);
 
-  /** Position and overall, then a skater's points or a goalie's record once he has one: "C 79 · 2 pts", "G 81 · 7-3-2 · .917". */
-  const faceMeta = (o: LineOption) => `${o.position} ${o.overall}${o.position === 'G' ? (o.record === '' ? '' : ` · ${o.record}`) : ` · ${o.points} pts`}`;
+  /** Position and overall: "C 79". */
+  const faceMeta = (o: LineOption) => `${o.position} ${o.overall}`;
+  /** What the chip's last row says, for a screen reader: "12 GP, 4 G, 7 A" or "$7.5M, 3 yrs, UFA". */
+  const ariaOf = (o: LineOption) => `${faceMeta(o)}, ${lastParts(o, side).join(', ')}`;
   /** A chip's inside: a row (name, numbers, tags) and, under it, the man's type in small grey text. */
   const chipFace = (o: LineOption | undefined, fallback: string, ...tags: (Node | null)[]) => [
     h('span', { class: 'chip-row' }, h('span', { class: 'chip-name' }, o?.name ?? fallback), o === undefined ? null : h('span', { class: 'chip-meta' }, faceMeta(o)), ...tags),
     o?.style || o?.potential ? h('span', { class: 'chip-sub' }, h('span', { class: 'chip-style' }, o.style ?? ''), o.potential ? potStars(o.potential.stars, o.potential.locked, 'chip-pot') : null) : null,
+    o === undefined ? null : h('span', { class: 'chip-last' }, lastParts(o, side).join(' · ')),
   ];
 
   function slotChip$(g: LineGroup, ui: number, si: number): HTMLButtonElement {
@@ -158,7 +192,7 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
     const on = picked?.kind === 'slot' && sameRef(picked.ref, ref);
     return h('button', {
       type: 'button', class: `chip${on ? ' picked' : ''}${slot.off ? ' off' : ''}${slot.lock !== '' && slot.lock === slot.playing ? ' locked' : ''}`,
-      'aria-label': `${g.label}, ${g.units[ui]!.label}, ${slot.label}: ${o ? `${o.name}, ${faceMeta(o)}` : 'empty'}${slot.lock !== '' && slot.lock === slot.playing ? ', locked' : ''}`,
+      'aria-label': `${g.label}, ${g.units[ui]!.label}, ${slot.label}: ${o ? `${o.name}, ${ariaOf(o)}` : 'empty'}${slot.lock !== '' && slot.lock === slot.playing ? ', locked' : ''}`,
       'aria-pressed': on ? 'true' : 'false',
       'data-group': g.key, 'data-unit': ui, 'data-slot': si, 'data-player': slot.playing, 'data-own': slot.own, 'data-lock': slot.lock,
     }, ...chipFace(o, '—'));
@@ -168,7 +202,7 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
     const on = picked?.kind === 'tray' && picked.group === g.key && picked.id === o.id;
     return h('button', {
       type: 'button', class: `chip tray-chip${o.scratched ? ' scratched' : ''}${on ? ' picked' : ''}`,
-      'aria-label': `${o.name}, ${faceMeta(o)}${o.scratched ? ', scratched' : ''}, on the bench for ${g.label}`,
+      'aria-label': `${o.name}, ${ariaOf(o)}${o.scratched ? ', scratched' : ''}, on the bench for ${g.label}`,
       'aria-pressed': on ? 'true' : 'false', 'data-tray': g.key, 'data-player': o.id,
     }, ...chipFace(o, o.id, o.scratched ? h('span', { class: 'chip-tag' }, 'Scratched') : null));
   }
@@ -254,6 +288,27 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
     if (key !== null) (body.querySelector(key) as HTMLElement | null)?.focus();
   }
 
+  // Swipe: a quick sideways flick anywhere on the lines area flips the side. Not during or after a chip drag or a hold.
+  let swipeFrom: Touch | null = null, dragged = false;
+  body.addEventListener('touchstart', (e) => {
+    dragged = false;
+    const t = e.touches[0];
+    swipeFrom = e.touches.length === 1 && t !== undefined ? { x: t.clientX, y: t.clientY, t: Date.now() } : null;
+  }, { passive: true });
+  body.addEventListener('touchend', (e) => {
+    const from = swipeFrom, t = e.changedTouches[0];
+    swipeFrom = null;
+    if (from === null || t === undefined || dragged) return;
+    const end: Touch = { x: t.clientX, y: t.clientY, t: Date.now() };
+    if (end.t - from.t >= HOLD_MS || swipeOf(from, end) === null) return;
+    // The flick is not a click on the chip it ends on.
+    ignoreClick = true;
+    setTimeout(() => { ignoreClick = false; }, 400);
+    if (e.cancelable) e.preventDefault();
+    setSide(side === 'stats' ? 'contract' : 'stats');
+  });
+  body.addEventListener('touchcancel', () => { swipeFrom = null; });
+
   // Click (and Enter or Space on a focused chip, which the browser turns into a click).
   let ignoreClick = false;
   body.addEventListener('click', (e) => {
@@ -299,6 +354,7 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
     };
     const begin = () => {
       st.started = true;
+      dragged = true;
       chip.classList.add('dragging');
       document.body.classList.add('chip-dragging');
       const r = chip.getBoundingClientRect();

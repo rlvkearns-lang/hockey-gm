@@ -221,7 +221,13 @@ export type RosterView = {
 };
 
 /** `style`: his type, "secondary primary" ("Playmaker Sniper"), the primary alone when pure, null for a goalie or a man with none. `record`: a goalie's "W-L-OTL · .917" once he has played, else ''. */
-export type LineOption = { id: string; name: string; position: string; overall: number; points: number; record: string; style: string | null; scratched: boolean; potential: Potential | null; trend: Trend };
+export type LineOption = {
+  id: string; name: string; position: string; overall: number; points: number; record: string; style: string | null; scratched: boolean; potential: Potential | null; trend: Trend;
+  /** This season as the Stats page counts it (0 before a game); a goalie's `gp` is his games, `wins` his wins and `svPct` his save % (".917", '' before a shot faced); skaters have wins 0 and ''. */
+  gp: number; g: number; a: number; wins: number; svPct: string;
+  /** `yearsLeft` counts this season as 1; null: no contract on file. */
+  contract: { capHit: number; yearsLeft: number; expiry: 'UFA' | 'RFA' } | null;
+};
 /** `off`: the man playing it is out of position (a defenceman at forward or a forward on defence). */
 export type LineSlot = { label: string; own: string; playing: string; off: boolean; /** The man locked into this slot ('' none). The coach may skip a lock he cannot honour: `playing` is who plays. */ lock: string };
 export type LineGroupKey = 'forwards' | 'defence' | 'powerPlay' | 'penaltyKill' | 'overtime';

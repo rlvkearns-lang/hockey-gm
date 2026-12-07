@@ -9,7 +9,7 @@ import {
 } from '@hockey/league';
 import { STYLES, styleLabel as engineStyleLabel, type Style } from '@hockey/engine';
 import type { SimTeam } from '@hockey/sim';
-import { starsOf, untilYear } from './format';
+import { pct3, starsOf, untilYear } from './format';
 import { gameLine, retiredOf, wholeRating } from './views';
 import { attributePotentials, potentialOf, trendOf } from './views-growth';
 import type { TacticChoice, TacticDef, TacticStat, GameLogRow, LineGroup, LineGroupKey, LineOption, LinesView, PlayerView, RatingGroup, RosterRow, RosterView, TacticsView } from './protocol';
@@ -129,10 +129,18 @@ export function styleLabel(style: { primary: string; secondary: string | null } 
 
 export function linesView(st: LeagueState): LinesView {
   const club = clubOf(st, st.userClub);
-  const pts = new Map(skaterTotals(st, { club: club.id }).map((x) => [x.id, x.p]));
+  const sk = new Map(skaterTotals(st, { club: club.id }).map((x) => [x.id, x]));
   const scratched = new Set(club.scratches);
   const gt = new Map(goalieTotals(st, { club: club.id }).map((x) => [x.id, x]));
-  const option = (p: LeaguePlayer): LineOption => ({ id: p.id, name: p.name, position: p.position, overall: wholeRating(p.overall), points: pts.get(p.id) ?? 0, record: goalieLine(gt.get(p.id)), style: isGoalie(p) ? null : styleLabel(p.style), scratched: scratched.has(p.id), potential: potentialOf(st, p.id), trend: trendOf(st, p.id) });
+  const firstYear = Number(st.season.slice(0, 4));
+  const option = (p: LeaguePlayer): LineOption => {
+    const s = sk.get(p.id), g = gt.get(p.id), c = p.contract;
+    return {
+      id: p.id, name: p.name, position: p.position, overall: wholeRating(p.overall), points: s?.p ?? 0, record: goalieLine(g), style: isGoalie(p) ? null : styleLabel(p.style), scratched: scratched.has(p.id), potential: potentialOf(st, p.id), trend: trendOf(st, p.id),
+      gp: s?.gp ?? g?.gp ?? 0, g: s?.g ?? 0, a: s?.a ?? 0, wins: g?.w ?? 0, svPct: g === undefined || g.sa === 0 ? '' : pct3(g.savePct),
+      contract: c === null || c === undefined ? null : { capHit: c.capHit, yearsLeft: Math.max(1, Number(c.through.slice(0, 4)) - firstYear + 1), expiry: c.expiry },
+    };
+  };
   const order = (a: LeaguePlayer, b: LeaguePlayer) => groupOrder(a.position) - groupOrder(b.position) || b.overall - a.overall || a.name.localeCompare(b.name);
   const skaters = club.players.filter((p) => !isGoalie(p)).sort(order).map(option);
   const goalies = club.players.filter(isGoalie).sort(order).map(option);

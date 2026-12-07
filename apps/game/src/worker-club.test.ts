@@ -400,3 +400,56 @@ describe('the Tactics view draws only what is built and worth choosing', () => {
     expect(d.options.map((o) => o.value).sort()).toEqual(['collapse', 'pressure']);
   });
 });
+
+describe('the numbers on a Lines chip', () => {
+  it('a skater carries his GP, G and A from the Stats page, a goalie his wins and save %, zero before a game', () => {
+    const { handler, call } = setup();
+    call({ type: 'new', club: 'VAN', seed: 1 });
+    const v0 = call<LinesView>({ type: 'get', view: { kind: 'lines' } });
+    expect(v0.skaters.every((o) => o.gp === 0 && o.g === 0 && o.a === 0)).toBe(true);
+    expect(v0.goalies.every((o) => o.gp === 0 && o.wins === 0 && o.svPct === '')).toBe(true);
+    call({ type: 'sim', stop: 'week' });
+    const v = call<LinesView>({ type: 'get', view: { kind: 'lines' } });
+    const st = handler.state()!;
+    const tot = new Map(skaterTotals(st, { club: 'VAN' }).map((x) => [x.id, x]));
+    expect(tot.size).toBeGreaterThan(10);
+    for (const o of v.skaters) {
+      const t = tot.get(o.id);
+      expect([o.gp, o.g, o.a]).toEqual(t === undefined ? [0, 0, 0] : [t.gp, t.g, t.a]);
+    }
+    expect(v.skaters.some((o) => o.gp > 0 && o.g + o.a > 0)).toBe(true);
+    const played = v.goalies.filter((o) => o.gp > 0);
+    expect(played.length).toBeGreaterThan(0);
+    for (const o of played) {
+      expect(o.svPct).toMatch(/^\.\d{3}$|^1\.000$/);
+      expect(o.wins).toBeGreaterThanOrEqual(0);
+    }
+  });
+  it('the contract: years left count this season as 1, expiry as filed, null with none', () => {
+    const { handler, call } = setup();
+    call({ type: 'new', club: 'VAN', seed: 1 });
+    const v = call<LinesView>({ type: 'get', view: { kind: 'lines' } });
+    const st = handler.state()!;
+    const club = st.clubs.find((c) => c.id === 'VAN')!;
+    const start = Number(st.season.slice(0, 4));
+    let ending = 0;
+    for (const o of [...v.skaters, ...v.goalies]) {
+      const p = club.players.find((x) => x.id === o.id)!;
+      if (p.contract === null || p.contract === undefined) { expect(o.contract).toBeNull(); continue; }
+      expect(o.contract).toEqual({ capHit: p.contract.capHit, yearsLeft: Number(p.contract.through.slice(0, 4)) - start + 1, expiry: p.contract.expiry });
+      if (o.contract!.yearsLeft === 1) ending++;
+    }
+    expect(ending).toBeGreaterThan(0);
+  });
+  it('a man with no contract has none in the option', () => {
+    const { handler, call } = setup();
+    call({ type: 'new', club: 'VAN', seed: 1 });
+    const st = handler.state()!;
+    const club = st.clubs.find((c) => c.id === 'VAN')!;
+    const id = club.players.find((p) => p.position !== 'G')!.id;
+    const bare = { ...st, clubs: st.clubs.map((c) => (c.id !== 'VAN' ? c : { ...c, players: c.players.map((p) => (p.id === id ? { ...p, contract: null } : p)) })) };
+    call({ type: 'load', json: JSON.stringify(bare) } as never);
+    const v = call<LinesView>({ type: 'get', view: { kind: 'lines' } });
+    expect(v.skaters.find((o) => o.id === id)!.contract).toBeNull();
+  });
+});
