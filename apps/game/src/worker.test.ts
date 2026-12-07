@@ -178,7 +178,8 @@ describe('the worker', () => {
         const sk = box.skaters[side];
         expect(sk.reduce((a, p) => a + p.g, 0)).toBe(r.team[side].goals);
         expect(sk.reduce((a, p) => a + p.s, 0)).toBe(r.team[side].shots);
-        expect(sk.reduce((a, p) => a + p.pim, 0)).toBe(r.team[side].pim);
+        // The team's minutes are the skaters', the goalies' and the bench's (penalties-real Task 2: goalies and the bench are called now).
+        expect(sk.reduce((a, p) => a + p.pim, 0) + r.goalies.filter((g) => g.side === side).reduce((a, g) => a + g.pim, 0) + r.team[side].benchPim).toBe(r.team[side].pim);
         expect(box.goalies[side].reduce((a, g) => a + g.saves, 0)).toBe(r.goalies.filter((g) => g.side === side).reduce((a, g) => a + g.saves, 0));
         expect(box.team.find((t) => t.label === 'Shots')![side]).toBe(String(r.team[side].shots));
       }
