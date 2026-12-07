@@ -321,12 +321,13 @@ export function ratingGroups(p: LeaguePlayer, outline: ReadonlyMap<string, numbe
   const src = (isGoalie(p) && p.goalie !== null ? p.goalie : p.attrs) as unknown as Record<string, number>;
   return (isGoalie(p) ? GOALIE_GROUPS : SKATER_GROUPS).map(([group, keys]) => {
     const items = keys.filter((k) => typeof src[k] === 'number').map((k) => ({ key: k, label: LABELS[k] ?? k, value: wholeRating(src[k]!), potential: outline.get(k) ?? null }));
-    return { group, stars: starsOf(Math.round(items.reduce((s, x) => s + x.value, 0) / Math.max(1, items.length))), items };
+    const average = groupAverage(items);
+    return { group, stars: starsOf(average), average, items };
   });
 }
 
 /** A category's number, as the Player page heads its group: the whole-number mean of its attributes. */
-export const groupAverage = (g: RatingGroup): number => Math.round(g.items.reduce((s, x) => s + x.value, 0) / Math.max(1, g.items.length));
+export const groupAverage = (items: { value: number }[]): number => Math.round(items.reduce((s, x) => s + x.value, 0) / Math.max(1, items.length));
 
 /** What the Player page shows of a man who retired this summer: what the summary knows, nothing of ratings or lines. */
 function retiredView(st: LeagueState, r: OffseasonPlayer): PlayerView {
@@ -410,7 +411,7 @@ export function playerCard(st: LeagueState, id: string): PlayerCard {
     return {
       id: p.id, name: p.name, number: p.number, position: p.position, age: p.age, club: club.id, overall: wholeRating(p.overall), trend: trendOf(st, p.id),
       retired: false, potential: potentialOf(st, p.id), contract: contractShape(p.contract), season,
-      categories: ratingGroups(p).map((g) => [g.group, groupAverage(g)]),
+      categories: ratingGroups(p).map((g) => [g.group, g.average]),
     };
   }
   const gone = retiredOf(st, id);

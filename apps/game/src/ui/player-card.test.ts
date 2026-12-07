@@ -49,12 +49,19 @@ describe('the card view-model', () => {
     expect(c.season).toMatchObject({ gp: row.gp, g: (row as { g: number }).g, a: (row as { a: number }).a });
   });
 
-  it('its categories are the player page group headings, in order, with the page\'s average', () => {
-    const o = lines.skaters[0]!;
-    const c = get<PlayerCard>({ kind: 'playerCard', id: o.id });
-    const pv = get<PlayerView>({ kind: 'player', id: o.id });
-    expect(c.categories).toEqual(pv.ratings.map((g) => [g.group, Math.round(g.items.reduce((s, x) => s + x.value, 0) / g.items.length)]));
-    expect(c.categories.map(([l]) => l)).toEqual(['Shooting', 'Playmaking', 'Skating', 'Physical', 'Defence', 'Mental']);
+  it("its categories are what the player page draws for the same man, in the page's order", async () => {
+    const { playerPage } = await import('./player');
+    for (const o of [lines.skaters[0]!, lines.skaters[5]!, lines.goalies[0]!]) {
+      const c = get<PlayerCard>({ kind: 'playerCard', id: o.id });
+      const root = document.createElement('div');
+      const app = { client: { get: async (v: unknown) => get(v) } } as never;
+      await playerPage(app, root, [o.id]);
+      const drawn = [...root.querySelectorAll('.rgroup h2')].map((e) => [e.querySelector('.rname')!.textContent!, Number(e.querySelector('.rhead .num')!.textContent)]);
+      expect(c.categories).toEqual(drawn);
+      const pv = get<PlayerView>({ kind: 'player', id: o.id });
+      expect(c.categories).toEqual(pv.ratings.map((g) => [g.group, g.average]));
+    }
+    expect(get<PlayerCard>({ kind: 'playerCard', id: lines.skaters[0]!.id }).categories.map(([l]) => l)).toEqual(['Shooting', 'Playmaking', 'Skating', 'Physical', 'Defence', 'Mental']);
   });
 
   it("a goalie's card has games, wins, save percentage and goals against, as the Stats table counts them", () => {
@@ -260,8 +267,8 @@ describe('the card on the page', () => {
   });
 
   it('a mouse button held down shows nothing, and a press hides a card that is up', async () => {
-    fire(a, 'mousedown');
-    fire(a, 'mouseover');
+    fire(a, 'mousedown', { buttons: 1 });
+    fire(a, 'mouseover', { buttons: 1 });
     await at(1000);
     expect(cards()).toHaveLength(0);
     fire(a, 'mouseup');
@@ -404,6 +411,131 @@ describe('the card on the page', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it('a card is not hidden by a scroll inside itself, a ticker strip or a table that does not hold the name; the page, or a scroller holding the name, hides it', async () => {
+    const strip = h('div', { class: 'tkr-days' }), wrap = h('div', { class: 'table-wrap' }, h('table'));
+    const holder = h('div', { class: 'table-wrap' }, h('span', null, 'x'));
+    document.body.append(strip, wrap, holder);
+    fire(a, 'mouseover');
+    await at(351);
+    fire(cards()[0]!, 'scroll');
+    fire(strip, 'scroll');
+    fire(wrap, 'scroll');
+    expect(cards()).toHaveLength(1);
+    fire(document, 'scroll');
+    expect(cards()).toHaveLength(0);
+    holder.append(a);
+    fire(a, 'mouseover');
+    await at(351);
+    expect(cards()).toHaveLength(1);
+    fire(holder, 'scroll');
+    expect(cards()).toHaveLength(0);
+  });
+
+  it('a resize that changes only the height (a phone toolbar) keeps the card; a new width hides it', async () => {
+    fire(a, 'mouseover');
+    await at(351);
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: window.innerHeight - 60 });
+    fire(window, 'resize');
+    expect(cards()).toHaveLength(1);
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: window.innerWidth - 100 });
+    fire(window, 'resize');
+    expect(cards()).toHaveLength(0);
+  });
+
+  it('a button released outside the window does not leave the card blocked: blur, the pointer leaving the document, or a mouseover with no button clears it', async () => {
+    for (const reset of [() => fire(window, 'blur'), () => fire(document.documentElement, 'mouseleave'), () => fire(a, 'mouseover', { buttons: 0 })]) {
+      fire(a, 'mousedown');
+      reset();
+      fire(a, 'mouseover', { buttons: 0 });
+      await at(351);
+      expect(cards()).toHaveLength(1);
+      pc.hide();
+    }
+  });
+
+  it('Escape is taken only when it hid a card', async () => {
+    const seen = vi.fn();
+    document.addEventListener('keydown', seen);
+    fire(document, 'keydown', { key: 'Escape' });
+    expect(seen).toHaveBeenCalledTimes(1);
+    fire(a, 'mouseover');
+    await at(351);
+    fire(document, 'keydown', { key: 'Escape' });
+    expect(seen).toHaveBeenCalledTimes(1);
+    expect(cards()).toHaveLength(0);
+    document.removeEventListener('keydown', seen);
+  });
+
+  it('a held touch whose answer fails does not swallow the next tap', async () => {
+    ask.mockImplementationOnce(() => Promise.reject(new Error('no player')));
+    const anchor = link(a) as HTMLElement;
+    touch(anchor, 'touchstart');
+    await at(500);
+    expect(cards()).toHaveLength(0);
+    const end = touch(anchor, 'touchend');
+    expect(end.defaultPrevented).toBe(false);
+    expect(fire(anchor, 'click', { button: 0 }).defaultPrevented).toBe(false);
+  });
+
+  it('a touch that moves more than the slop is a scroll: no hold', async () => {
+    const anchor = link(a) as HTMLElement;
+    touch(anchor, 'touchstart', 50, 50);
+    touch(anchor, 'touchmove', 50, 70);
+    await at(1000);
+    expect(cards()).toHaveLength(0);
+    expect(ask).not.toHaveBeenCalled();
+    touch(anchor, 'touchstart', 50, 50);
+    touch(anchor, 'touchmove', 52, 53);
+    await at(500);
+    expect(cards()).toHaveLength(1);
+  });
+
+  it('the click after a hold is swallowed within 800 ms of the lift and not after', async () => {
+    const anchor = link(a) as HTMLElement;
+    const stamp = (e: Event, t: number) => Object.defineProperty(e, 'timeStamp', { value: t });
+    const lift = () => { const e = new Event('touchend', { bubbles: true, cancelable: true }) as Event & { touches: unknown[]; changedTouches: unknown[] }; e.touches = []; e.changedTouches = []; stamp(e, 10_000); anchor.dispatchEvent(e); };
+    touch(anchor, 'touchstart');
+    await at(500);
+    lift();
+    const late = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+    stamp(late, 10_000 + 801);
+    anchor.dispatchEvent(late);
+    expect(late.defaultPrevented).toBe(false);
+    // The unswallowed click followed the link: let its hashchange arrive before the next press.
+    await at(5);
+    touch(anchor, 'touchstart');
+    await at(500);
+    lift();
+    const soon = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+    stamp(soon, 10_000 + 799);
+    anchor.dispatchEvent(soon);
+    expect(soon.defaultPrevented).toBe(true);
+  });
+
+  it('an answer asked before the summary changed draws nothing', async () => {
+    let answer: (c: PlayerCard) => void = () => {};
+    ask.mockImplementationOnce(() => new Promise<PlayerCard>((r) => { answer = r; }));
+    fire(a, 'mouseover');
+    await at(350);
+    pc.invalidate();
+    fire(a, 'mouseover');
+    answer(fixture('1'));
+    await at(0);
+    expect(cards()).toHaveLength(0);
+    expect(vi.getTimerCount()).toBe(1);
+  });
+
+  it('an answer that comes after a sim began draws nothing', async () => {
+    let answer: (c: PlayerCard) => void = () => {};
+    ask.mockImplementationOnce(() => new Promise<PlayerCard>((r) => { answer = r; }));
+    fire(a, 'mouseover');
+    await at(350);
+    document.body.prepend(h('div', { class: 'topbar busy' }));
+    answer(fixture('1'));
+    await at(0);
+    expect(cards()).toHaveLength(0);
+  });
+
   it('a stale answer, the pointer already gone, draws nothing', async () => {
     let answer: (c: PlayerCard) => void = () => {};
     ask.mockImplementationOnce(() => new Promise<PlayerCard>((r) => { answer = r; }));
@@ -492,8 +624,27 @@ describe('the card in the booted page', () => {
     fire(again, 'mouseover');
     await until(() => $('.pc-card'));
     expect(spy.mock.calls.filter(([v]) => v.kind === 'playerCard')).toHaveLength(2);
+    // A change on the Lines page goes through the summary too: the card is asked for again.
+    location.hash = '#/lines';
+    const c1 = await until(() => $<HTMLButtonElement>('.lines .chip[data-slot="0"][data-group="forwards"][data-unit="0"]'));
+    fire(c1, 'mouseover');
+    await until(() => $('.pc-card'));
+    const n1 = spy.mock.calls.filter(([v]) => v.kind === 'playerCard').length;
+    fire(c1, 'mousedown'); fire(c1, 'mouseup');
+    c1.click();
+    $<HTMLButtonElement>('.lines .chip[data-group="forwards"][data-unit="1"][data-slot="0"]')!.click();
+    await until(() => /Locked|Line/.test($('.status')?.textContent ?? ''));
+    expect($('.pc-card')).toBeNull();
+    const c2 = await until(() => $<HTMLButtonElement>('.lines .chip[data-group="forwards"][data-unit="0"][data-slot="0"]:not(.picked)'));
+    fire(c2, 'mouseover');
+    await until(() => $('.pc-card'));
+    expect(spy.mock.calls.filter(([v]) => v.kind === 'playerCard').length).toBe(n1 + 1);
+    fire(c2, 'mouseout', { relatedTarget: document.body });
     // A click on the name opens his page and the card is gone.
-    again.click();
+    location.hash = '#/roster';
+    const again2 = await until(() => $<HTMLAnchorElement>('main a.plink'));
+    again.isConnected;
+    again2.click();
     await until(() => $('.pl-id'));
     expect($('.pc-card')).toBeNull();
     spy.mockRestore();

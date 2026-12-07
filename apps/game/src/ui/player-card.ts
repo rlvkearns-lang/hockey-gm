@@ -94,8 +94,6 @@ export function playerCards(deps: CardDeps): PlayerCards {
   let showT: ReturnType<typeof setTimeout> | undefined, hideT: ReturnType<typeof setTimeout> | undefined, holdT: ReturnType<typeof setTimeout> | undefined;
   /** Bumped by every hide and by a new request: an answer for an older one is dropped. */
   let seq = 0;
-  /** Bumped when the summary changes: an answer asked before it is stale. */
-  let gen = 0;
   let mouseDown = false;
   let lastTouch = -Infinity;
   /** A hold on this name is under way (finger down, not yet moved away). */
@@ -126,13 +124,14 @@ export function playerCards(deps: CardDeps): PlayerCards {
     visible = true;
   }
   /** Asks for the card of `el` and draws it when the answer comes, if that is still the name wanted. */
-  function request(el: HTMLElement): void {
+  function request(el: HTMLElement, drawn?: () => void): void {
     anchor = el;
-    const mine = ++seq, g = gen, id = idOf(el);
+    const mine = ++seq, id = idOf(el);
     const done = (c: PlayerCard) => {
-      if (mine !== seq || g !== gen || anchor !== el || !el.isConnected || blocked()) return;
+      if (mine !== seq || anchor !== el || !el.isConnected || blocked()) return;
       cache.set(id, c);
       draw(el, c);
+      drawn?.();
     };
     const have = cache.get(id);
     if (have !== undefined) { done(have); return; }
@@ -160,6 +159,8 @@ export function playerCards(deps: CardDeps): PlayerCards {
 
   const onOver = (e: MouseEvent) => {
     stale();
+    // A button let go outside the window leaves no mouseup here: the browser's word on the buttons wins.
+    if (e.buttons === 0 && e.timeStamp - lastTouch >= AFTER_TOUCH_MS) mouseDown = false;
     if (e.timeStamp - lastTouch < AFTER_TOUCH_MS) return;
     if (e.target instanceof Node && card.contains(e.target)) { clearTimeout(hideT); hideT = undefined; return; }
     const el = linkOf(e.target);
@@ -200,8 +201,8 @@ export function playerCards(deps: CardDeps): PlayerCards {
     holdT = setTimeout(() => {
       holdT = undefined;
       if (hold === null || hold.el !== el || !el.isConnected || blocked()) return;
-      held = true;
-      request(el);
+      // The press is a hold (and its lift is not a tap) only once the card is up and the finger is still down.
+      request(el, () => { if (hold !== null && hold.el === el) held = true; });
     }, HOLD_MS);
   };
   const onTouchMove = (e: TouchEvent) => {
@@ -237,23 +238,33 @@ export function playerCards(deps: CardDeps): PlayerCards {
     e.stopImmediatePropagation();
   };
   const onGone = () => hideNow();
+  /** The page, or a scroller that holds the name, hides the card; the card's own scroll and any other strip (a ticker, a table without the name) do not. */
+  const onScroll = (e: Event) => {
+    const t = e.target;
+    if (visible && t instanceof Element && (card.contains(t) || anchor === null || !t.contains(anchor))) return;
+    hideNow();
+  };
+  let width = window.innerWidth;
+  /** A phone's toolbar shows or hides: the height changes, the page is the same. */
+  const onResize = () => { if (window.innerWidth !== width) { width = window.innerWidth; hideNow(); } };
+  const onMouseReset = () => { mouseDown = false; };
 
   const doc: [string, EventListener, AddEventListenerOptions | boolean][] = [
     ['mouseover', onOver as EventListener, false], ['mouseout', onOut as EventListener, false],
-    ['mousedown', onDown as EventListener, true], ['mouseup', onUp, true], ['click', onClick as EventListener, true],
+    ['mousedown', onDown as EventListener, true], ['mouseup', onUp, true], ['mouseleave', onMouseReset, true], ['click', onClick as EventListener, true],
     ['touchstart', onTouchStart as EventListener, { capture: true, passive: true }], ['touchmove', onTouchMove as EventListener, { capture: true, passive: true }],
     ['touchend', onTouchEnd as EventListener, { capture: true }], ['touchcancel', onTouchEnd as EventListener, { capture: true }],
     ['contextmenu', onContext, true],
     ['focusin', onFocusIn as EventListener, false], ['focusout', onFocusOut as EventListener, false],
     ['keydown', onKey as EventListener, true],
   ];
-  const win: [string, EventListener, AddEventListenerOptions | boolean][] = [['hashchange', onGone, false], ['scroll', onGone, true], ['resize', onGone, false]];
+  const win: [string, EventListener, AddEventListenerOptions | boolean][] = [['hashchange', onGone, false], ['scroll', onScroll as EventListener, true], ['resize', onResize, false], ['blur', onMouseReset, false]];
   for (const [t, f, o] of doc) document.addEventListener(t, f, o);
   for (const [t, f, o] of win) window.addEventListener(t, f, o);
 
   return {
     hide: hideNow,
-    invalidate() { cache.clear(); gen++; hideNow(); },
+    invalidate() { cache.clear(); hideNow(); },
     stop() {
       hideNow();
       for (const [t, f, o] of doc) document.removeEventListener(t, f, o);
