@@ -200,14 +200,30 @@ describe('career milestones in the news', () => {
     expect(milestones(simDay(st, sim)).every((n) => !/his \d[\d,]*(st|nd|rd|th) goal/.test(n.text))).toBe(true);
   });
   it('the playoffs raise no career milestone', () => {
-    const [id, s] = scorer;
-    const st = simUntil(fresh(), sim, 'seasonEnd');
-    const po = { ...st, careerBase: { ...st.careerBase, [id]: [100000, 100000, 100000] } };
-    const names = new Set(players(po).map((p) => p.name));
-    const after = simUntil(po, sim, 'end');
+    // One base, one short of a game mark and of a goal mark: a regular-season game raises both, a playoff game neither.
+    const base = (): number[] => [999, 499, 0];
     const careerWords = /(his \d[\d,]*(st|nd|rd|th) (goal|game|shutout)|reaches [\d,]{5,} points)/;
-    const fromPlayoffs = after.news.filter((n) => n.kind === 'milestone' && n.day >= st.day && careerWords.test(n.text) && names.has(n.text.split(' ').slice(0, 2).join(' ')));
+    const [rid] = scorer;
+    const reg = fresh();
+    reg.careerBase = { ...reg.careerBase, [rid]: base() };
+    const rname = players(reg).find((p) => p.id === rid)!.name;
+    const regTexts = milestones(simDay(reg, sim)).map((n) => n.text);
+    expect(regTexts).toContain(`${rname} plays his 1,000th game`);
+    expect(regTexts).toContain(`${rname} scores his 500th goal`);
+
+    const st = simUntil(fresh(), sim, 'seasonEnd');
+    const first = simUntil(st, sim, 'end');
+    const pid = Object.entries(first.stats.playoffs.skaters).find(([, t]) => t.g > 0)![0];
+    const po = { ...st, careerBase: { ...st.careerBase, [pid]: base() } };
+    const pname = players(po).find((p) => p.id === pid)!.name;
+    const after = simUntil(po, sim, 'end');
+    expect(after.stats.playoffs.skaters[pid]!.g).toBeGreaterThan(0);
+    const fromPlayoffs = after.news.filter((n) => n.kind === 'milestone' && n.day >= st.day && careerWords.test(n.text) && n.text.startsWith(`${pname} `));
     expect(fromPlayoffs).toEqual([]);
-    void s;
+  });
+  it('a growth-off league raises no career milestone', () => {
+    const st = simUntil(newLeague(leagueFile(), 'TOR', 21), sim, 'end');
+    expect(st.growth).toBe(false);
+    expect(st.news.filter((n) => n.kind === 'milestone' && /(his \d[\d,]*(st|nd|rd|th) (goal|game|shutout)|reaches [\d,]{5,} points)/.test(n.text))).toEqual([]);
   });
 });

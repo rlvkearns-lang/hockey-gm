@@ -301,6 +301,7 @@ function newsForGame(st: LeagueState, slot: GameSlot, r: SimResult, book: StatBo
  * after the game. Skater `[gp, g, p]`, goalie `[gp, w, so]`; a man with no base counts from zero.
  */
 function careerNews(st: LeagueState, slot: GameSlot, id: string, name: string, club: string, goalie: boolean, before: number[], after: number[]): void {
+  if (!st.growth) return; // a growth-off season plays as stage 1 did
   const base = st.careerBase?.[id] ?? [0, 0, 0], M = TUNING.careerMarks;
   const sum = (x: number[]) => [base[0]! + x[0]!, base[1]! + x[1]!, (goalie ? base[2]! : base[1]! + base[2]!) + x[2]!];
   const b = sum(before), a = sum(after);
