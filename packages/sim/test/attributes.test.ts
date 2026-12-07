@@ -37,6 +37,7 @@ const giveaways = perGame((r, id) => skater(r, id).giveaways);
 const takeaways = perGame((r, id) => skater(r, id).takeaways);
 const toi = perGame((r, id) => skater(r, id).toi);
 const faceoffShare = ratio((r, id) => skater(r, id).faceoffsWon, (r, id) => skater(r, id).faceoffsWon + skater(r, id).faceoffsLost);
+const goalsPerAttempt = ratio((r, id) => skater(r, id).goals, (r, id) => skater(r, id).attempts);
 const opponentShots = perGame((r) => r.team.away.shots);
 const savePct = ratio((r, id) => goalie(r, id).saves, (r, id) => goalie(r, id).shotsAgainst);
 const reboundGoalsAgainst = perGame((r) => r.goals.filter((g) => g.side === 'away' && g.kind === 'rebound').length);
@@ -62,6 +63,7 @@ const ROWS: Row[] = [
   { floor: 0.12, rating: 'compete', who: 'C1', outcome: 'his takeaways', measure: takeaways, up: true },
   { floor: 0.03, rating: 'stamina', who: 'C1', outcome: 'his time on ice', measure: toi, up: true },
   { floor: 0.18, rating: 'puckHandling', who: 'C1', outcome: 'his giveaways', measure: giveaways, up: false },
+  { floor: 0.03, rating: 'deking', who: 'C1', outcome: 'his goals per shot attempt', measure: goalsPerAttempt, up: true },
   { floor: 0.14, rating: 'handEye', who: 'C1', outcome: 'his goals per shot', measure: goalsPerShot, up: true },
   { floor: 0.3, rating: 'stickChecking', who: 'C1', outcome: 'his takeaways', measure: takeaways, up: true },
   { floor: 0.3, rating: 'bodyChecking', who: 'C1', outcome: 'his hits', measure: hits, up: true },
@@ -91,10 +93,10 @@ function measureAt(row: Row, value: number): number {
 }
 
 describe('every rating moves its outcome', () => {
-  it('covers every skater rating but fighting, durability and deking (the sim reads deking from the next task on), and every goalie rating', () => {
+  it('covers every skater rating but fighting and durability, and every goalie rating', () => {
     const skaterRows = ROWS.filter((r) => !r.goalieRating).map((r) => r.rating);
     const goalieRows = ROWS.filter((r) => r.goalieRating).map((r) => r.rating);
-    expect(new Set(skaterRows)).toEqual(new Set(SKATER_ATTRS.filter((a) => a !== 'fighting' && a !== 'durability' && a !== 'deking')));
+    expect(new Set(skaterRows)).toEqual(new Set(SKATER_ATTRS.filter((a) => a !== 'fighting' && a !== 'durability')));
     expect(new Set(goalieRows)).toEqual(new Set(GOALIE_ATTRS));
   });
 

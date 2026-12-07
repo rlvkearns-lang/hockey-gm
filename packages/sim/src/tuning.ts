@@ -60,7 +60,7 @@ export const TUNING = {
   formPoints: 4,
 
   /** Composites (weighted means of ratings) of a skater's part in attack and defence. */
-  attack: { passing: 0.2, vision: 0.15, puckHandling: 0.2, speed: 0.15, acceleration: 0.1, iq: 0.2 },
+  attack: { passing: 0.2, vision: 0.15, puckHandling: 0.1, deking: 0.1, speed: 0.15, acceleration: 0.1, iq: 0.2 },
   defence: { defensivePositioning: 0.4, stickChecking: 0.15, strength: 0.15, compete: 0.15, iq: 0.15 },
   /** A defenceman counts this much in his unit's attack composite (a forward 1); a forward this much in defence. */
   unitWeight: { defenceInAttack: 0.7, forwardInDefence: 0.7 },
@@ -87,6 +87,8 @@ export const TUNING = {
   block: {
     base: [0.245, 0.137, 0.363, 0.309, 0.055, 0.045],
     shooterPoise: 0.006, shooterIq: 0.003,
+    /** A shooter's deking beats the man in front of the shot: his attempts blocked, down(deking). */
+    shooterDeking: 0.002,
     /** Defending unit's mean of up(shotBlocking) * up(compete). */
     shotBlocking: 0.006, compete: 0.002,
     /** Blocker pick: position weight times (0.3 + block habit) times rating factors. */
@@ -100,6 +102,8 @@ export const TUNING = {
     /** A defenceman's shot: his chance times this (from the point). */
     defence: 0.45,
     accuracy: 0.007, power: 0.005, handEye: 0.009, poise: 0.003,
+    /** Deking beats the goalie off the deke: the quick-release and wrist kinds' goal chance, up(deking). */
+    deking: 0.001,
     /** A rebound reads wristAccuracy at this slope (half the shot's). */
     reboundAccuracy: 0.0035,
     /** (shooting unit's attack - 70) - (defending unit's defence - 70), per point. */
@@ -300,7 +304,7 @@ export const TUNING = {
    */
   units: {
     penaltyKill: { defensivePositioning: 5, shotBlocking: 1, stickChecking: 0.5, strength: 0.5, compete: 0.5, faceoffs: 0.5 },
-    overtime: { speed: 0.2, acceleration: 0.1, puckHandling: 0.15, passing: 0.15, iq: 0.15, wristAccuracy: 0.1, defensivePositioning: 0.1, stamina: 0.05 },
+    overtime: { speed: 0.2, acceleration: 0.1, puckHandling: 0.05, deking: 0.1, passing: 0.15, iq: 0.15, wristAccuracy: 0.1, defensivePositioning: 0.1, stamina: 0.05 },
     shares: { powerPlay: [0.76, 0.24], penaltyKill: [0.55, 0.45], overtime: [0.4, 0.33, 0.27] },
   },
   /** Overtime: the regular season plays `regularSeconds` of 3-on-3, then a shootout; the playoffs play 5-on-5 periods until a goal. */
@@ -312,7 +316,7 @@ export const TUNING = {
    */
   shootout: {
     rounds: 3, base: 0.31, slope: 0.006, min: 0.03, max: 0.9,
-    rating: { wristAccuracy: 0.35, puckHandling: 0.3, handEye: 0.2, poise: 0.15 },
+    rating: { deking: 0.4, wristAccuracy: 0.3, handEye: 0.15, poise: 0.15 },
   },
   /** Three stars: points for each line item. */
   stars: { goal: 3, assist: 2, shot: 0.15, gwg: 1, plusMinus: 0.4, hit: 0.05, block: 0.1, save: 0.1, goalAgainst: -1, win: 1, shutout: 3 },

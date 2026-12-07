@@ -111,11 +111,12 @@ export function skaterRates(p: PlayerDef): SkaterRates {
   const wristGoal = up(r('wristAccuracy'), G.accuracy) * up(r('wristPower'), G.power) * poiseGoal;
   const slapGoal = up(r('slapAccuracy'), G.accuracy) * up(r('slapPower'), G.power) * poiseGoal;
   const handEye = up(r('handEye'), G.handEye);
+  const dekeGoal = up(r('deking'), G.deking);
   const nff = bonus(p, 'Net-Front Finisher', B.netFrontFinisherGoal);
   const pos = isD ? G.defence : 1;
   const goalF = [
-    wristGoal * bonus(p, 'Quick Release', B.quickReleaseGoal),
-    wristGoal,
+    wristGoal * dekeGoal * bonus(p, 'Quick Release', B.quickReleaseGoal),
+    wristGoal * dekeGoal,
     slapGoal * bonus(p, 'Heavy Slapshot', B.heavySlapGoal),
     slapGoal * handEye * bonus(p, 'One-Timer', B.oneTimerGoal),
     handEye * poiseGoal * bonus(p, 'Tip', B.tipGoal) * nff,
@@ -130,7 +131,7 @@ export function skaterRates(p: PlayerDef): SkaterRates {
   const missF = [wristMiss, wristMiss, slapMiss, slapMiss, heMiss, heMiss];
 
   const BL = T.block;
-  const blockedF = down(r('poise'), BL.shooterPoise) * down(r('iq'), BL.shooterIq) * bonus(p, 'Quick Release', B.quickReleaseBlocked);
+  const blockedF = down(r('poise'), BL.shooterPoise) * down(r('iq'), BL.shooterIq) * down(r('deking'), BL.shooterDeking) * bonus(p, 'Quick Release', B.quickReleaseBlocked);
   const blockF = up(r('shotBlocking'), BL.shotBlocking) * up(r('compete'), BL.compete);
   const blockW = (isD ? BL.pickDefence : BL.pickForward) * (HB.block + (tend.block ?? T.habitDefault.block)) * up(r('shotBlocking'), BL.pickShotBlocking) *
     up(r('compete'), BL.pickCompete) * bonus(p, 'Shot Blocker', B.shotBlocker);
