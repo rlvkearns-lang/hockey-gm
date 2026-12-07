@@ -21,6 +21,7 @@
     "seasons:scorecard": "tsx packages/league/scripts/seasons-scorecard.ts",
     "data:build": "npm -w packages/data run build --",
     "data:careers": "npm -w packages/data run careers --",
+    "data:records": "npm -w packages/data run records --",
     "data:sanity": "npm -w packages/data run sanity --",
     "debug": "npm -w apps/debug run dev",
     "viewer": "npm -w apps/viewer run dev",

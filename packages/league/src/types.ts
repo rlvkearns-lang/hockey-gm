@@ -27,6 +27,23 @@ export type CareerBook = { r: (SkaterLine | GoalieLine)[]; p: (SkaterLine | Goal
 /** The real careers of the league file's players through `through` ("2025-26"), by NHL id (packages/data restates this; test/types.test.ts checks they match). */
 export type CareersFile = { through: string; players: Record<string, CareerBook> };
 
+export type RecordStat = 'goals' | 'assists' | 'points' | 'pim' | 'wins' | 'shutouts';
+/** A real mark: the man, his NHL id, the value; `season` (first year) and `team` for a single season. */
+export type RealMark = { name: string; nhlId: number; value: number; season?: number; team?: string };
+/** The NHL's real records through 2025-26 (packages/data restates this; test/types.test.ts checks they match). Seasons are first years (2022 is 2022-23). */
+export type RecordsFile = {
+  through: string;
+  /** The champion's full name as it was then, oldest first. */
+  cups: { season: number; team: string }[];
+  /** By AwardKey (not 'defD'), winners only, oldest first; a shared award has an entry for each winner. */
+  awards: Record<string, { season: number; name: string; nhlId: number | null; team: string }[]>;
+  presidents: { season: number; team: string }[];
+  /** The best 25 single seasons, best first (`team` is the report's abbreviation text, "EDM" or "EDM,LAK"). */
+  season: Record<RecordStat, RealMark[]>;
+  /** The best 25 careers, best first. */
+  career: Record<RecordStat, RealMark[]>;
+};
+
 /** One season of a contract (whole dollars): cap hit, salary paid, the clause that season (null when none). */
 export type Clause = 'NMC' | 'M-NMC' | 'NTC' | 'M-NTC';
 export type ContractYear = { season: string; capHit: number; salary: number; clause: Clause | null };
