@@ -9,7 +9,7 @@ import { firstYear, flatContract, nextSeasonLabel } from './labels';
 import { generateSchedule } from './schedule';
 import { playedShare } from './season';
 import { growthStep, habitsAt, makeDev, ownHabits, rerate, streamOf } from './growth';
-import { makeRookie, numbersFor, rookieLevel, takeHabits } from './rookies';
+import { makeRookie, drawNumber, rookieLevel, takeHabits } from './rookies';
 import { gamesOf, potentialOverall, shiftPotential, showPotential } from './potential';
 import { emptyRecord, leagueOrder } from './standings';
 import { goalieTotals, skaterTotals } from './stats';
@@ -211,7 +211,7 @@ function signRookies(st: LeagueState, retiredNames: readonly string[]): { rookie
       const level = rookieLevel(rnd);
       let p = makeRookie(rnd, c.id, position, level, rid, next, taken);
       const used = new Set(c.players.map((q) => q.number));
-      p = { ...p, number: numbersFor(position).find((k) => !used.has(k)) ?? p.number };
+      p = { ...p, number: drawNumber(streamOf(st.seed, rid, `number:${st.season}`), position, used) };
       taken.add(p.name);
       dev[rid] = makeDev(p, st.seed, R.ceiling);
       p = takeHabits(p, dev[rid]!, pool, streamOf(st.seed, rid, `rookie-habits:${st.season}`));
@@ -227,13 +227,16 @@ function signRookies(st: LeagueState, retiredNames: readonly string[]): { rookie
   return { rookies, added: new Set(rookies.map((r) => r.id)) };
 }
 
-/** The user's club's five biggest risers and fallers in overall over the summer (only men whose overall moved). */
+/**
+ * The user's club's five biggest risers and fallers in overall over the summer (only men whose whole-number overall, as
+ * the page shows it, moved: they are picked before the cut to five, so five show when five moved).
+ */
 function movers(st: LeagueState): { risers: Mover[]; fallers: Mover[] } {
   const club = st.clubs.find((c) => c.id === st.userClub)!;
   const all = club.players
     .map((p) => ({ id: p.id, name: p.name, from: st.trend!.overall[p.id] ?? p.overall, to: p.overall }))
     .sort((a, b) => (b.to - b.from) - (a.to - a.from) || (a.id < b.id ? -1 : 1));
-  return { risers: all.filter((m) => m.to > m.from).slice(0, 5), fallers: all.filter((m) => m.to < m.from).reverse().slice(0, 5) };
+  return { risers: all.filter((m) => Math.round(m.to) > Math.round(m.from)).slice(0, 5), fallers: all.filter((m) => Math.round(m.to) < Math.round(m.from)).reverse().slice(0, 5) };
 }
 
 /**

@@ -87,10 +87,22 @@ export function makeRookie(rnd: () => number, club: string, position: Position, 
   return best;
 }
 
-/** The jersey numbers a man in `position` wears, in the order a club tries them (goalies' own first). */
-export function numbersFor(position: string): number[] {
-  const skaters = Array.from({ length: 97 }, (_, i) => i + 2).filter((k) => !GOALIE_NUMBERS.includes(k));
-  return position === 'G' ? [...GOALIE_NUMBERS, ...skaters] : [...skaters, ...GOALIE_NUMBERS];
+/**
+ * A free jersey number for a man in `position`, drawn with `rnd` (a stream of its own, so no other draw moves): skaters
+ * 2 to 98 leaning to 10 to 98 (a number under 10 one time in ten), goalies 1 and 29 to 98; never one in `used`, never a
+ * goalie's usual number on a skater. Falls back to the lowest free number when the drawn range is full.
+ */
+export function drawNumber(rnd: () => number, position: string, used: ReadonlySet<number>): number {
+  const range = (a: number, b: number): number[] => Array.from({ length: b - a + 1 }, (_, i) => a + i);
+  const skater = (a: number): number[] => range(a, 98).filter((k) => !GOALIE_NUMBERS.includes(k) && !used.has(k));
+  let pool: number[];
+  if (position === 'G') pool = [1, ...range(29, 98)].filter((k) => !used.has(k));
+  else {
+    const low = skater(2).filter((k) => k < 10), high = skater(10);
+    pool = high.length > 0 && (low.length === 0 || rnd() >= 0.1) ? high : low;
+  }
+  if (pool.length === 0) pool = range(1, 99).filter((k) => !used.has(k));
+  return pool[Math.floor(rnd() * pool.length)]!;
 }
 
 /**

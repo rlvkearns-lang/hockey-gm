@@ -6,6 +6,8 @@ import { GOALIE_KIND, KIND_OF } from '../src/growth';
 import { TUNING, goalieTotals, skaterTotals, closeSeason, coachSetup, startNextSeason, standings, loadFromJson, lockAge, newLeague, saveToJson, simUntil, type LeagueState, type LeaguePlayer } from '../src/index';
 import { resignHit } from '../src/offseason';
 import { drawName } from '../src/names';
+import { drawNumber } from '../src/rookies';
+import { streamOf } from '../src/growth';
 import { gamesOf, shiftScores } from '../src/potential';
 import { COUNTRIES } from '../src/names';
 import { hashString } from '../src/util';
@@ -300,6 +302,12 @@ describe('rookies', () => {
     }
     // Numbers are free on their team.
     for (const club of c.clubs) expect(new Set(club.players.map((p) => p.number)).size, club.id).toBe(club.players.length);
+    // A rookie's number is drawn from the numbers his kind wears: goalies 1 and 29-98, skaters 2-98 (not a goalie's usual).
+    for (const r of rookies) {
+      const p = players(c).find((q) => q.id === r.id)!;
+      if (p.position === 'G') expect(p.number === 1 || p.number >= 29, p.name).toBe(true);
+      else expect([30, 31, 35, 1, 29, 33, 34, 39, 40, 41, 70]).not.toContain(p.number);
+    }
     // The worst teams pick first: the first round's picks go in reverse order of the standings.
     const reversed = c.history[0]!.clubs.map((x) => x.id).reverse();
     const firstRound = [...new Set(rookies.map((r) => r.club))].map((id) => reversed.indexOf(id));
@@ -608,4 +616,39 @@ describe('fix round 1', () => {
     expect(c.history[0]!.retired).toContain(old.name);
     for (const r of c.offseason!.rookies) expect(r.name).not.toBe(old.name);
   });
+});
+
+describe('drawNumber', () => {
+  it('never returns a worn number, draws goalies from 1 and 29-98 and skaters mostly from 10 up', () => {
+    const used = new Set([2, 3, 10, 11, 29, 1]);
+    const skaters = Array.from({ length: 400 }, (_, i) => drawNumber(streamOf(5, `x${i}`, 'number:t'), 'C', used));
+    const goalies = Array.from({ length: 400 }, (_, i) => drawNumber(streamOf(5, `g${i}`, 'number:t'), 'G', used));
+    for (const n of [...skaters, ...goalies]) expect(used.has(n)).toBe(false);
+    for (const n of skaters) { expect(n).toBeGreaterThanOrEqual(2); expect(n).toBeLessThanOrEqual(98); expect([30, 31, 35, 33, 34, 39, 40, 41, 70]).not.toContain(n); }
+    for (const n of goalies) expect(n >= 29 && n <= 98).toBe(true);
+    expect(skaters.filter((n) => n < 10).length).toBeLessThan(80);
+    expect(skaters.filter((n) => n < 10).length).toBeGreaterThan(0);
+    // The same stream gives the same number.
+    expect(drawNumber(streamOf(5, 'a', 'number:t'), 'C', used)).toBe(drawNumber(streamOf(5, 'a', 'number:t'), 'C', used));
+  });
+  it('falls back to a free number when every usual one is worn', () => {
+    const used = new Set(Array.from({ length: 98 }, (_, i) => i + 1));
+    expect(drawNumber(() => 0, 'C', used)).toBe(99);
+  });
+});
+
+describe('risers and fallers', () => {
+  it('are men whose whole-number overall moved, five of them whenever five did', () => {
+    for (const seed of [7, 8, 9]) {
+      const start = newLeague(leagueFile(), 'TOR', seed, { growth: true });
+      const c = closeSeason(simUntil(start, sim, 'end'));
+      const mine = c.clubs.find((x) => x.id === c.userClub)!.players;
+      const moved = (up: boolean) => mine.filter((p) => { const a = Math.round(c.trend!.overall[p.id] ?? p.overall), b = Math.round(p.overall); return up ? b > a : b < a; }).length;
+      const o = c.offseason!;
+      expect(o.risers.length, `risers ${seed}`).toBe(Math.min(5, moved(true)));
+      expect(o.fallers.length, `fallers ${seed}`).toBe(Math.min(5, moved(false)));
+      for (const m of o.risers) expect(Math.round(m.to)).toBeGreaterThan(Math.round(m.from));
+      for (const m of o.fallers) expect(Math.round(m.to)).toBeLessThan(Math.round(m.from));
+    }
+  }, 120000);
 });

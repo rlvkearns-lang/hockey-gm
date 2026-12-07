@@ -26,13 +26,13 @@ export function loadFromJson(text: string, file?: LeagueFile): LeagueState {
   if (typeof s.seed !== 'number') bad('seed', 'is not a number');
   if (typeof s.day !== 'number' || !Number.isInteger(s.day) || s.day < 0) bad('day', 'is not a day number');
   if (typeof s.start !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(s.start)) bad('start', 'is not a YYYY-MM-DD date');
-  if (!Array.isArray(s.clubs) || s.clubs.length === 0) bad('clubs', 'is not a list of clubs');
+  if (!Array.isArray(s.clubs) || s.clubs.length === 0) bad('clubs', 'is not a list of teams');
   const ids = new Set<string>();
   for (const c of s.clubs as unknown[]) {
     if (!isObj(c) || typeof c.id !== 'string' || typeof c.name !== 'string' || !Array.isArray(c.players) || !Array.isArray(c.scratches)) bad('clubs', 'holds a team without id, name, players or scratches');
     ids.add((c as { id: string }).id);
   }
-  if (typeof s.userClub !== 'string' || !ids.has(s.userClub)) bad('userClub', 'names no club in the save');
+  if (typeof s.userClub !== 'string' || !ids.has(s.userClub)) bad('userClub', 'names no team in the save');
   if (!Array.isArray(s.schedule)) bad('schedule', 'is missing');
   for (const g of s.schedule as unknown[]) {
     if (!isObj(g) || typeof g.id !== 'string' || typeof g.day !== 'number' || !ids.has(g.home as string) || !ids.has(g.away as string)) bad('schedule', 'holds a game without id and day or naming an unknown club');

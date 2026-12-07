@@ -1,7 +1,7 @@
 /**
  * The season's state and what the page reads from it. Everything here is plain JSON: a save is `JSON.stringify` of a
- * LeagueState. `packages/league` imports only types from `@hockey/sim` (plus `coachUnits`, see coach.ts) and plays games
- * through the `GameSimulator` it is handed.
+ * LeagueState. `packages/league` imports types from `@hockey/sim` plus a few values (`coachUnits`, see coach.ts, and the
+ * rating scale's `mapLevel` and `tuned`, used by growth.ts) and plays games through the `GameSimulator` it is handed.
  */
 import type { SimResult, SimTeam } from '@hockey/sim';
 import type { PlayerDef } from '@hockey/engine';
