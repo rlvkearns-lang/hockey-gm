@@ -26,7 +26,7 @@ const all = (): LeaguePlayer[] => handler.state()!.clubs.flatMap((c) => c.player
 const byId = (id: string) => all().find((p) => p.id === id)!;
 
 const SKATER: Record<string, string[]> = {
-  Shooting: ['wristAccuracy', 'wristPower', 'slapAccuracy', 'slapPower'], Playmaking: ['passing', 'vision', 'puckHandling', 'handEye', 'faceoffs'],
+  Shooting: ['wristAccuracy', 'wristPower', 'slapAccuracy', 'slapPower'], Playmaking: ['passing', 'vision', 'puckHandling', 'deking', 'handEye', 'faceoffs'],
   Skating: ['speed', 'acceleration', 'agility', 'balance', 'stamina'], Physical: ['strength', 'bodyChecking', 'aggression', 'fighting', 'durability'],
   Defence: ['defensivePositioning', 'stickChecking', 'shotBlocking'], Mental: ['iq', 'poise', 'compete', 'discipline', 'fortitude'],
 };

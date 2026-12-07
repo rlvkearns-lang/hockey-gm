@@ -316,7 +316,7 @@ describe('player, club and bracket', () => {
     const man = roster.rows.find((r) => r.position === 'C' && r.status === 'dressed')!;
     const p = call<PlayerView>({ type: 'get', view: { kind: 'player', id: man.id } });
     expect(p.ratings.map((g) => g.group)).toEqual(['Shooting', 'Playmaking', 'Skating', 'Physical', 'Defence', 'Mental']);
-    expect(p.ratings.flatMap((g) => g.items).length).toBe(27);
+    expect(p.ratings.flatMap((g) => g.items).length).toBe(28);
     expect(p.logCovers).toBe('all');
     expect(p.log.length).toBe((p.regular as SkaterTotal).gp);
     expect(p.log.reduce((s, x) => s + x.g, 0)).toBe((p.regular as SkaterTotal).g);

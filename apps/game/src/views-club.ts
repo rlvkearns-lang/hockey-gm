@@ -317,7 +317,7 @@ const LABELS: Record<string, string> = {
 };
 const SKATER_GROUPS: [string, string[]][] = [
   ['Shooting', ['wristAccuracy', 'wristPower', 'slapAccuracy', 'slapPower']],
-  ['Playmaking', ['passing', 'vision', 'puckHandling', 'handEye', 'faceoffs']],
+  ['Playmaking', ['passing', 'vision', 'puckHandling', 'deking', 'handEye', 'faceoffs']],
   ['Skating', ['speed', 'acceleration', 'agility', 'balance', 'stamina']],
   ['Physical', ['strength', 'bodyChecking', 'aggression', 'fighting', 'durability']],
   ['Defence', ['defensivePositioning', 'stickChecking', 'shotBlocking']],
