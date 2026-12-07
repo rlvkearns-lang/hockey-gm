@@ -79,13 +79,17 @@ The summer now has steps: the season closes (awards, retirements, re-signings, a
 | Players arriving in the NHL a year | 70 to 130 |
 | Players released a year | at most 60 |
 | First-round picks with an NHL game within five years | 70 to 95% |
-| Picks in rounds 2 and 3, the same | 30 to 60% |
-| Picks in rounds 4 to 7, the same | 8 to 30% |
+| Picks in rounds 2 and 3, the same | 18 to 45% **[my call]** |
+| Picks in rounds 4 to 7, the same | 5 to 20% **[my call]** |
 | First overall pick's overall at 22 | 80 or more, at least 7 times in 10 |
 | The worst team picks first | 12 to 40% of lotteries |
 | A team moves up more than ten places | never |
 | Prospects in the save | at most 300 KB |
 | Every row the ten-season scorecard has today | stays in (talent level, age mix, change by age, retirements, awards, save size) |
+
+- **[my call]** The two lower-round bars were first written as 30 to 60% and 8 to 30%, the real NHL's share of picks who "played a game". That count includes short call-ups. The sim has no call-ups until the farm team stage: playing means holding a roster place. On that basis the bars are 18 to 45% and 5 to 20%. They go back toward the first figures when the farm team is built.
+- A late pick can bloom: a few held prospects aged 19 to 22 gain a higher ceiling each summer, so a few late picks surprise.
+- A roster group holds its minimum plus spare places (forwards 2, defence 1, goalies 0). A team over that in the summer releases its weakest man there; he is listed under "Released".
 
 ## 9. Old saves
 
