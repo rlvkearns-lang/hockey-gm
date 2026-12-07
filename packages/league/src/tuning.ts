@@ -1,0 +1,64 @@
+import { mapDiff } from '@hockey/sim';
+
+/** The season layer's constants (one object, as the plan asks). */
+export const TUNING = {
+  /** Dressed each game. */
+  dress: { forwards: 12, defence: 6, goalies: 2 },
+  /** Lines and pairs a full line-up plays. */
+  lines: 4, pairs: 3,
+  /**
+   * The backup starts one game in this many (besides the second day of a back-to-back) when the starter's overall is
+   * more than the last `backupRotation` gap above his; one in `every` of the first entry whose `gap` the two goalies'
+   * overalls are within (a close pair splits the net more, as NHL clubs do: about 59% of the starts to the busiest). The
+   * gaps are overall points, 5 and 12 on the scale the model was tuned on, moved by the sim's RATING_MAP.
+   */
+  backupEvery: 5,
+  backupRotation: [{ gap: mapDiff(5), every: 3 }, { gap: mapDiff(12), every: 4 }],
+  /** Default tactics: the ones the ratings were calibrated under (packages/data season.ts). */
+  tactics: { forecheck: 'balanced', shiftSeconds: { forwards: 45, defence: 55 } } as const,
+  /** Full box scores are kept for this many days back (and always for the user's club). */
+  keepFullDays: 7,
+  /** The news list's length. */
+  newsCap: 200,
+  /** Season milestones (regular season): goals and points. */
+  milestones: { goals: [20, 30, 40, 50, 60], points: [50, 75, 100, 125], goalieWins: [30, 40] },
+  /** The user club's win or winless streaks are news from this length. */
+  streakNews: 4,
+  /** The day's three stars: a skater scores goals and assists, a goalie saves (per save), a shutout and a win. */
+  dayStars: { goal: 3, assist: 2, gwg: 1, save: 0.125, shutout: 3, win: 1 },
+  /** Days between a club's playoff games, and from the end of one round to the start of the next. */
+  playoffGap: 2,
+  /** First day of a generated schedule, when the season string does not give a year. */
+  defaultStart: '2026-10-07',
+  /**
+   * Growth and ageing (growth.ts). Starting values: a later task fits them to multi-season bars. Ratings are on the shown
+   * scale. `peak`: the effective age growth ends, by kind; `fadeFrom`: the effective age decline starts (effective age =
+   * age - the player's timing).
+   */
+  growth: {
+    peak: { legs: 24, hands: 26, body: 27, head: 29, goalie: 28.5 },
+    fadeFrom: { legs: 29, hands: 31, body: 32, head: 34, goalie: 34, fixed: 33, durability: 30 },
+    /** Share of the gap to potential closed in a year: `far` at `farYears` or more before the peak, falling in a line to `near` at the peak. */
+    close: { far: 0.34, near: 0.10, farYears: 5 },
+    /** Points a year lost after `fadeFrom`: `base` times (1 + `perYear` * years past) times his `fade`. Fixed kinds lose `fixed` a year. */
+    lose: { base: 0.55, perYear: 0.22, fixed: 0.1 },
+    /** A step's luck factor (growth only). */
+    luck: { min: 0.6, max: 1.4 },
+    /** Potential above current per year left before the peak, times his ceiling factor and a per-attribute noise. */
+    gapPerYear: 1.5,
+    ceiling: { min: 0.3, max: 2.2 },
+    noise: { min: 0.6, max: 1.4 },
+    /** A tool: this share of skaters under `under` get one legs, hands or head attribute with `min` to `max` more potential. */
+    tool: { share: 0.15, under: 23, min: 8, max: 14 },
+    /** Hidden traits: timing (standard deviation, rounded to halves, limit), fade (log-normal with mean 1, sd of its log, redrawn inside min..max), drive (mean 1, standard deviation, range). */
+    timing: { sd: 1, limit: 2 },
+    fade: { sd: 0.25, min: 0.6, max: 1.6 },
+    drive: { sd: 0.2, min: 0.5, max: 1.5 },
+    /** One month step is this share of a year's change; `played` is 1 at `playedFull` of his club's games, a line below, `playedAtLeast` at the least. */
+    monthShare: 0.08, playedFull: 0.6, playedAtLeast: 0.3,
+    /** Growth is scaled by `playedFloor` + (1 - `playedFloor`) * played (0 to 1). */
+    playedFloor: 0.4,
+    /** Ratings stay in this range (an attribute already below `floor` is never lifted by the clamp). */
+    floor: 40, ceil: 99,
+  },
+} as const;

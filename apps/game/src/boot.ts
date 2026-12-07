@@ -1,0 +1,213 @@
+/**
+ * The page: starts the league engine (a worker, or the in-thread fallback), restores the autosave, draws the top bar
+ * and routes the hash to a page. `boot` builds everything inside one call, so the tests can boot a page per test.
+ */
+import type { LeagueFile, SimStop } from '@hockey/league';
+import { Client, useClient } from './client';
+import type { Summary } from './protocol';
+import { autosave, loadAutosave, resetStorageCheck, storageAvailable } from './store';
+import type { App, Page } from './ui/app';
+import { boxScorePage } from './ui/box-score';
+import { clear, h, setClubTags } from './ui/dom';
+import { homePage } from './ui/home';
+import { topBar } from './ui/nav';
+import { newGamePage } from './ui/new-game';
+import { linesPage } from './ui/lines';
+import { playerPage } from './ui/player';
+import { playoffsPage } from './ui/playoffs';
+import { clubPage, rosterPage } from './ui/roster';
+import { savesPage } from './ui/saves';
+import { statsPage } from './ui/stats';
+import { tacticsPage } from './ui/tactics';
+import { schedulePage } from './ui/schedule';
+import { standingsPage } from './ui/standings';
+
+const ROUTES: Record<string, Page> = {
+  new: newGamePage,
+  home: homePage,
+  standings: standingsPage,
+  schedule: schedulePage,
+  game: boxScorePage,
+  roster: (app, root, args) => rosterPage(app, root, args),
+  club: clubPage,
+  lines: linesPage,
+  tactics: tacticsPage,
+  player: playerPage,
+  stats: statsPage,
+  playoffs: playoffsPage,
+  saves: savesPage,
+};
+/** The nav item a route sits under. */
+const NAV_OF: Record<string, string> = { lines: 'roster', tactics: 'roster', game: 'schedule' };
+const TITLES: Record<string, string> = {
+  home: 'Home', standings: 'Standings', schedule: 'Calendar', game: 'Box score', roster: 'Team', club: 'Club', lines: 'Lines', tactics: 'Tactics',
+  player: 'Player', stats: 'Stats', playoffs: 'Playoffs', saves: 'Saves', new: 'New game',
+};
+const NEEDS_NO_GAME = new Set(['new', 'saves']);
+
+export type BootOptions = { file: LeagueFile; makeWorker?: () => Worker; startTimeoutMs?: number; root?: HTMLElement };
+
+/** Starts the page in `root` (document.body). Returns a function that stops it (tests). */
+export async function boot(opts: BootOptions): Promise<() => void> {
+
+  const main = h('main', { id: 'main', tabindex: -1 });
+  const statusEl = h('div', { class: 'status', role: 'status', 'aria-live': 'polite' });
+  // The status line is in the page flow under the top bar (a page may take it into its own row, as Lines does).
+  const statusHome = h('div', { class: 'status-home' }, statusEl);
+  /** The home takes room only while there is something to say. */
+  const syncStatusHome = () => statusHome.classList.toggle('has-status', statusEl.parentElement === statusHome && statusEl.textContent !== '');
+  const setStatusText = (text: string) => { statusEl.textContent = text; syncStatusHome(); };
+  const noticeEl = h('div', { class: 'notice', hidden: true });
+  const engineEl = h('div', { class: 'notice engine', role: 'status', hidden: true });
+  resetStorageCheck();
+  const engine = new Client({
+    file: opts.file, makeWorker: opts.makeWorker, startTimeoutMs: opts.startTimeoutMs,
+    onFallback: () => {
+      engineEl.hidden = false;
+      engineEl.textContent = 'No background worker: the page pauses while it plays.';
+    },
+    onDead: () => {
+      engineEl.hidden = false;
+      engineEl.replaceChildren(h('span', null, 'The simulation stopped. '), h('button', { type: 'button', class: 'reload', onclick: () => { location.reload(); } }, 'Reload'));
+    },
+  });
+  useClient(engine);
+
+  /** The address the page shows; `shown` stands in when the host will not let the address change. */
+  let shown: string | null = null;
+  /** Set once the host has refused to change the address: stop asking (each refusal is logged as an error). */
+  let stuck = false;
+  function parse(): { route: string; args: string[] } {
+    const parts = (shown ?? location.hash).replace(/^#\/?/, '').split('/').filter((x) => x !== '');
+    return { route: parts[0] ?? '', args: parts.slice(1) };
+  }
+
+  let statusTimer: ReturnType<typeof setTimeout> | undefined;
+  const app: App = {
+    client: engine,
+    summary: null,
+    storage: false,
+    busy: false,
+    setSummary(s: Summary | null) { app.summary = s; const r = parse().route; bar.update(s, NAV_OF[r] ?? r); },
+    refresh: () => { void route(); },
+    sim: (stop) => sim(stop),
+    go(hash: string) {
+      if (!stuck) { try { location.hash = hash; } catch { /* the host refused */ } }
+      if (location.hash !== hash) { stuck = true; shown = hash; void route(); }
+    },
+    statusEl,
+    status(text: string) {
+      setStatusText(text);
+      clearTimeout(statusTimer);
+      statusTimer = setTimeout(() => setStatusText(''), 6000);
+    },
+  };
+
+  const bar = topBar((stop) => { void sim(stop); });
+
+  async function sim(stop: SimStop): Promise<void> {
+    if (app.busy || app.summary === null) return;
+    app.busy = true;
+    bar.setBusy(true);
+    bar.progress(0, 1);
+    let box: string | null = null;
+    try {
+      const r = await app.client.sim(stop, (done, total) => bar.progress(done, total));
+      app.setSummary(r.summary);
+      app.status(r.played === 0 ? (r.summary.phase === 'done' ? 'Season over' : '') : `Played ${r.played} game${r.played === 1 ? '' : 's'} in ${r.ms < 1000 ? `${r.ms} ms` : `${(r.ms / 1000).toFixed(1)} s`}.`);
+      void autosave(r.summary);
+      // Play next game: he has just played it, so show its box score. The other buttons stay where they are.
+      if (stop === 'nextUserGame' && r.game !== undefined) box = `#/game/${encodeURIComponent(r.game)}`;
+      // Sim to a date: the calendar on the month of the new day, nothing selected.
+      if (typeof stop === 'object') box = '#/schedule';
+    } catch (e) {
+      app.status(`The sim stopped: ${(e as Error).message}`);
+    } finally {
+      app.busy = false;
+      bar.setBusy(false);
+      bar.progress(0, null);
+      if (box !== null) app.go(box);
+      await route();
+    }
+  }
+
+  let drawing = 0;
+  async function route(): Promise<void> {
+    let { route: r, args } = parse();
+    // Redirects draw the target at once: some hosts (an opaque-origin frame) refuse to change the address, and then no
+    // hashchange would ever come.
+    const redirect = (to: string) => {
+      if (!stuck) { try { location.replace(`#/${to}`); } catch { /* keep the address */ } }
+      if (location.hash !== `#/${to}`) { stuck = true; shown = `#/${to}`; }
+      r = to; args = [];
+    };
+    if (app.summary === null && !NEEDS_NO_GAME.has(r)) redirect('new');
+    else if (app.summary !== null && (r === '' || ROUTES[r] === undefined)) redirect('home');
+    const page = ROUTES[r] ?? newGamePage;
+    bar.update(app.summary, NAV_OF[r] ?? r);
+    const n = ++drawing;
+    const root = h('div', { class: `page page-${r}` });
+    statusHome.append(statusEl);
+    try {
+      await page(app, root, args);
+    } catch (e) {
+      root.replaceChildren(h('h1', null, 'Something went wrong'), h('p', null, (e as Error).message), h('p', null, h('a', { href: '#/home' }, 'Back to home')));
+    }
+    if (n !== drawing) return;
+    const where = [r, ...args].join('/');
+    // A redraw of the same page (after a sim or a change on it) keeps the scroll and the focus; a new page starts at
+    // the top with the focus on its heading, so a screen reader announces it.
+    const moved = where !== drawn;
+    const keepScroll = !moved || r === 'home' || r === 'standings';
+    clear(main);
+    main.append(root);
+    syncStatusHome(); // a page that took the status line into its own row leaves the home empty
+    document.title = `${TITLES[r] ?? 'Hockey GM'} · Hockey GM`;
+    if (!keepScroll) { try { window.scrollTo(0, 0); } catch { /* not every host scrolls */ } }
+    if (moved && drawn !== null) {
+      const h1 = root.querySelector('h1');
+      if (h1 !== null) { h1.setAttribute('tabindex', '-1'); try { h1.focus({ preventScroll: true }); } catch { /* ignore */ } }
+    }
+    drawn = where;
+  }
+  let drawn: string | null = null;
+
+  const onHash = () => { shown = null; void route(); };
+  // In-page links go through app.go, so they work where the host will not change the address.
+  const onClick = (e: MouseEvent) => {
+    const a = (e.target as Element | null)?.closest?.('a[href^="#/"]');
+    if (a === null || a === undefined || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    app.go(a.getAttribute('href')!);
+  };
+  async function start(): Promise<void> {
+    (opts.root ?? document.body).append(
+      h('a', { class: 'skip', href: '#main', onclick: (e: Event) => { e.preventDefault(); main.focus(); } }, 'Skip to content'),
+      bar.el, engineEl, noticeEl, statusHome, main);
+    bar.update(null, '');
+    main.append(h('p', { class: 'muted loading' }, 'Loading the league…'));
+    try {
+      setClubTags(await app.client.get({ kind: 'clubs' }));
+    } catch (e) {
+      clear(main);
+      main.append(h('h1', null, 'The game could not start'), h('p', null, (e as Error).message), h('p', null, 'Try reloading the page.'));
+      return;
+    }
+    app.storage = await storageAvailable();
+    if (!app.storage) {
+      noticeEl.hidden = false;
+      noticeEl.append(h('span', null, 'No autosave here. '), h('a', { href: '#/saves' }, 'Keep it from Saves.'),
+        h('button', { type: 'button', class: 'link', onclick: () => { noticeEl.hidden = true; } }, 'Dismiss'));
+    }
+    const auto = await loadAutosave();
+    if (auto !== null) {
+      try { app.summary = await app.client.load(auto.json); } catch { app.summary = null; }
+    }
+    window.addEventListener('hashchange', onHash);
+    document.addEventListener('click', onClick);
+    await route();
+  }
+
+  await start();
+  return () => { window.removeEventListener('hashchange', onHash); document.removeEventListener('click', onClick); useClient(null); };
+}

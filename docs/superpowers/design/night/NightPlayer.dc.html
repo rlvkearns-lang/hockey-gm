@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Night edition player</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#ece7da;text-decoration:none}a:hover{color:#fff}
+h2{margin:0 0 14px;font:600 11px/1 'IBM Plex Sans',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#a39f92}
+.m{font:12px/1 'IBM Plex Mono',monospace;color:#a39f92}
+.at{display:grid;grid-template-columns:1fr auto;gap:7px 10px;align-items:baseline;padding:9px 0 10px;font:14.5px/1 'IBM Plex Sans',sans-serif}
+.at>span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fe{display:grid;grid-template-columns:66px 1fr;gap:10px;padding:12px 0;border-bottom:1px solid #2c2f33;font:15px/1.3 'IBM Plex Sans',sans-serif}
+.fe>span:first-child{font:600 10px/1.7 'IBM Plex Sans',sans-serif;letter-spacing:.1em;color:#a39f92}
+.fe i{display:block;margin-top:6px;font:500 10.5px/1 'IBM Plex Mono',monospace;font-style:normal;color:#6f7276}
+.bg{display:grid;grid-template-columns:26px 1fr;gap:10px;align-items:center;padding:12px 11px;border:1px solid #2c2f33;border-radius:3px}
+.bg svg{width:26px;height:26px}
+.bg b{display:block;font:600 13px/1.15 'IBM Plex Sans',sans-serif}
+.bg span{display:block;margin-top:3px;font:500 10px/1 'IBM Plex Mono',monospace;letter-spacing:.08em}
+.at b{font:500 14.5px/1 'IBM Plex Mono',monospace;text-align:right}
+.at i{display:block;height:6px;border:1px solid #8a8d91;box-sizing:border-box}
+.at i u{display:block;height:100%;background:#ece7da}
+.sr{display:grid;grid-template-columns:70px 34px 52px repeat(8,1fr) 44px;gap:6px;padding:11px 0;border-bottom:1px solid #2c2f33;font:13.5px/1 'IBM Plex Mono',monospace;text-align:right}
+.sr span:first-child,.sr span:nth-child(3){text-align:left}
+.kv{display:grid;grid-template-columns:1fr auto;gap:10px;padding:11px 0;border-bottom:1px solid #2c2f33;font:14px/1.2 'IBM Plex Sans',sans-serif}
+.kv b{font:500 13px/1.3 'IBM Plex Mono',monospace}
+.up{display:grid;grid-template-columns:56px 1fr;gap:12px;padding:14px 0;border-bottom:1px solid #2c2f33;font:15px/1.4 'IBM Plex Sans',sans-serif}
+.up span:first-child{font:500 12px/1.5 'IBM Plex Mono',monospace;color:#a39f92}
+.bt{font:500 13px/1 'IBM Plex Sans',sans-serif;padding:9px 12px;background:transparent;border:1px solid #55585c;color:#ece7da;border-radius:2px;cursor:pointer}
+.tb{background:none;border:0;padding:0 0 5px;font:600 11px/1 'IBM Plex Sans',sans-serif;letter-spacing:.14em;text-transform:uppercase;cursor:pointer}
+.yr{height:8px;background:#2c2f33}
+.nx{padding:10px 0 12px;font:14px/1.2 'IBM Plex Sans',sans-serif}
+.nx b{font:500 11px/1 'IBM Plex Mono',monospace;color:#8fd6a0}
+.nx i{display:block;margin-top:8px;height:5px;background:#2c2f33}
+.nx i u{display:block;height:5px;background:#8fd6a0}
+.ac{display:grid;grid-template-columns:18px 1fr auto;gap:8px;align-items:baseline;padding:11px 0;border-top:1px solid #2c2f33;font:14px/1.25 'IBM Plex Sans',sans-serif}
+.ac b{font:500 11px/1 'IBM Plex Mono',monospace;color:#a39f92}
+</style>
+</helmet>
+<div style="width: 1440px; height: 1560px; box-sizing: border-box; background: #15171a; color: #ece7da; font-family: 'IBM Plex Sans', sans-serif; padding: 26px 48px 40px; display: flex; flex-direction: column; gap: 30px; overflow: hidden">
+<header style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #ece7da; padding-bottom: 14px">
+<div style="display: flex; align-items: baseline; gap: 16px"><span style="font: 700 26px/1 'Newsreader', serif">Canucks</span><span style="font: 500 13px/1 'IBM Plex Mono', monospace; color: #a39f92">8-9-2 · 6TH PACIFIC · NOV 17</span></div>
+<nav style="display: flex; gap: 26px; font: 500 14px/1 'IBM Plex Sans', sans-serif">
+<a href="Night.dc.html" style="color:#a39f92">Home</a><a href="NightCalendar.dc.html" style="color:#a39f92">Calendar</a><a href="NightTeam.dc.html" style="color: {{accent}}">Team</a><a href="NightLines.dc.html" style="color:#a39f92">Lines</a><a href="NightTrade.dc.html" style="color:#a39f92">Trades</a><a href="#" style="color:#a39f92">Prospects</a><a href="#" style="color:#a39f92">Stats</a><a href="NightDraft.dc.html" style="color:#a39f92">Draft</a><a href="NightSocial.dc.html" style="color:#a39f92">Socials</a>
+</nav>
+<div style="display: flex; gap: 8px"><a class="bt" href="NightTalk.dc.html">Talk to him</a><button class="bt">Shop him</button><button class="bt">Trade block</button></div>
+</header>
+<div style="display: grid; grid-template-columns: 290px minmax(0, 1fr) 300px; gap: 48px; flex-grow: 1; min-height: 0">
+<div style="display: flex; flex-direction: column; gap: 34px">
+<section>
+<div class="m">#40 · CENTRE · SHOOTS L</div>
+<div style="margin-top: 8px; font: 700 44px/.95 'Newsreader', serif; letter-spacing: -.01em">Elias Pettersson</div>
+<div class="m" style="margin-top: 10px">28 · 6'2" · 176 LB · SUNDSVALL, SWE</div>
+<div style="display: flex; align-items: baseline; gap: 12px; margin-top: 16px"><span style="font: 700 72px/1 'Newsreader', serif; color: #8fd6a0">90</span><span style="font: 500 14px/1.3 'IBM Plex Mono', monospace; color: #8fd6a0">▲ HOT<br>5 G LAST 5</span></div>
+<div style="margin-top: 10px; display: flex; align-items: center; gap: 10px; font: 600 14px/1 'IBM Plex Sans', sans-serif"><span style="color: {{accent}}; letter-spacing: 2px">★★★★<span style="color:#3a3d41">★</span></span><span>Elite</span><span class="m">TWO-WAY PLAYMAKER</span></div>
+</section>
+<section>
+<h2>Badges</h2>
+<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px">
+<sc-for list="{{badges}}" as="b" hint-placeholder-count="4"><div class="bg" style="{{b.box}}"><svg viewBox="0 0 26 26" role="img" aria-label="{{b.tier}}"><path d="M13 2l9 4v7c0 6-4 9.500-9 11-5-1.500-9-5-9-11V6z" fill="none" stroke="{{b.c}}" stroke-width="1.800"/><circle cx="13" cy="12.500" r="3" fill="{{b.c}}"/></svg><div><b style="{{b.ns}}">{{b.name}}</b><span style="color:{{b.c}}">{{b.tier}}</span></div></div></sc-for>
+</div>
+</section>
+<section>
+<h2>What we know</h2>
+<div style="display: flex; align-items: baseline; gap: 10px; margin-bottom: 4px"><span style="font: 700 30px/1 'Newsreader', serif">Content</span><span class="m" style="color:#f08a7a">▼ SLIPPING</span></div>
+<sc-for list="{{feel}}" as="n" hint-placeholder-count="5"><div class="fe"><span>{{n.k}}</span><span style="{{n.ts}}">{{n.t}}<i>{{n.src}}</i></span></div></sc-for>
+</section>
+</div>
+<div style="display: flex; flex-direction: column; gap: 40px; min-width: 0">
+<section>
+<div style="display: flex; justify-content: flex-end; gap: 14px; margin-bottom: 2px" class="m"><span><span style="display:inline-block;width:14px;height:7px;background:#ece7da;margin-right:5px"></span>NOW</span><span><span style="display:inline-block;width:14px;height:7px;border:1px solid #8a8d91;box-sizing:border-box;margin-right:5px"></span>POTENTIAL</span></div>
+<div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 44px">
+<sc-for list="{{groups}}" as="g" hint-placeholder-count="3">
+<div><h2>{{g.name}}</h2>
+<sc-for list="{{g.rows}}" as="a" hint-placeholder-count="4"><div class="at"><span>{{a.t}}</span><b style="{{a.ds}}">{{a.d}}</b><span style="grid-column:1/3"><i style="{{a.pw}}"><u style="{{a.cw}}"></u></i></span></div></sc-for>
+</div>
+</sc-for>
+</div>
+</section>
+<section>
+<div style="display: flex; justify-content: space-between; align-items: baseline"><h2>Development</h2><span class="m">OVERALL BY AGE · SHADED: WHERE THE SCOUTS SEE HIM GOING</span></div>
+<svg viewBox="0 0 560 150" style="width: 100%; height: auto; display: block; margin-top: 6px" role="img" aria-label="Overall by age, 20 to 32">
+<line x1="0" y1="36" x2="560" y2="36" stroke="#2c2f33"/><line x1="0" y1="88" x2="560" y2="88" stroke="#2c2f33"/><line x1="0" y1="140" x2="560" y2="140" stroke="#2c2f33"/>
+<text x="558" y="32" text-anchor="end" fill="#6f7276" font-family="IBM Plex Mono" font-size="9">90</text><text x="558" y="84" text-anchor="end" fill="#6f7276" font-family="IBM Plex Mono" font-size="9">80</text><text x="558" y="136" text-anchor="end" fill="#6f7276" font-family="IBM Plex Mono" font-size="9">70</text>
+<polygon points="364,46.4 407,36 450,36 493,41.2 536,46.4 536,88 493,77.6 450,67.2 407,56.8" fill="{{accent}}" opacity=".18"/>
+<polyline points="20,98.4 63,82.8 106,77.6 149,62 192,36 235,30.8 278,51.6 321,56.8 364,46.4" fill="none" stroke="#ece7da" stroke-width="2"/>
+<circle cx="364" cy="46.4" r="4" fill="{{accent}}"/>
+<text x="20" y="149" fill="#6f7276" font-family="IBM Plex Mono" font-size="9" text-anchor="middle">20</text><text x="192" y="149" fill="#6f7276" font-family="IBM Plex Mono" font-size="9" text-anchor="middle">24</text><text x="364" y="149" fill="{{accent}}" font-family="IBM Plex Mono" font-size="9" text-anchor="middle">28 · NOW</text><text x="536" y="149" fill="#6f7276" font-family="IBM Plex Mono" font-size="9" text-anchor="middle">32</text>
+</svg>
+</section>
+<section style="min-height: 0">
+<div style="display: flex; gap: 26px; margin-bottom: 10px"><button class="tb" style="color:#ece7da;box-shadow:inset 0 -2px 0 {{accent}}">Career</button><button class="tb" style="color:#6f7276">Game log</button><button class="tb" style="color:#6f7276">Playoffs</button><button class="tb" style="color:#6f7276">Splits</button></div>
+<div class="sr" style="color:#a39f92;font:600 10.5px/1 'IBM Plex Sans',sans-serif;letter-spacing:.1em"><span>SEASON</span><span>AGE</span><span>TEAM</span><span>GP</span><span>G</span><span>A</span><span>P</span><span>+/−</span><span>PPP</span><span>S</span><span>TOI</span><span>OVR</span></div>
+<sc-for list="{{seasons}}" as="s" hint-placeholder-count="9"><div class="sr" style="{{s.rs}}"><span>{{s.y}}</span><span>{{s.age}}</span><span>VAN</span><span>{{s.gp}}</span><span>{{s.g}}</span><span>{{s.a}}</span><span style="color:#ece7da;font-weight:500">{{s.p}}</span><span>{{s.pm}}</span><span>{{s.ppp}}</span><span>{{s.s}}</span><span>{{s.toi}}</span><span>{{s.ovr}}</span></div></sc-for>
+</section>
+</div>
+<aside style="display: flex; flex-direction: column; gap: 36px; border-left: 1px solid #2c2f33; padding-left: 28px">
+<section>
+<h2>Updates</h2>
+<sc-for list="{{updates}}" as="u" hint-placeholder-count="7"><div class="up"><span>{{u.d}}</span><span>{{u.t}}</span></div></sc-for>
+</section>
+<section>
+<h2>Role</h2>
+<div class="kv"><span>Even strength</span><b>LINE 1 · C</b></div>
+<div class="kv"><span>Power play</span><b>UNIT 1 · RIGHT FLANK</b></div>
+<div class="kv"><span>Penalty kill</span><b>UNIT 2 · F</b></div>
+<div class="kv" style="border-bottom: 0"><span>Ice time</span><b>19:52 · 1ST F</b></div>
+</section>
+<section>
+<h2>Contract</h2>
+<div style="display: flex; align-items: baseline; gap: 10px"><span style="font: 700 30px/1 'Newsreader', serif">$11.6M</span><span class="m">THROUGH 2031-32</span></div>
+<div style="display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; margin: 8px 0 4px"><div class="yr" style="background:#6f7276"></div><div class="yr" style="background:#6f7276"></div><div class="yr" style="background:{{accent}}"></div><div class="yr"></div><div class="yr"></div><div class="yr"></div><div class="yr"></div><div class="yr"></div></div>
+<div class="kv"><span>Year</span><b>3 OF 8</b></div>
+<div class="kv" style="border-bottom: 0"><span>Clause</span><b>NO-MOVE</b></div>
+</section>
+<section>
+<h2>Achievements</h2>
+<sc-for list="{{next}}" as="n" hint-placeholder-count="3"><div class="nx"><div style="display:flex;justify-content:space-between;align-items:baseline"><span>{{n.t}}</span><b>{{n.away}}</b></div><i><u style="{{n.w}}"></u></i></div></sc-for>
+<sc-for list="{{feats}}" as="a" hint-placeholder-count="5"><div class="ac"><span style="{{a.c}}">{{a.mark}}</span><span>{{a.t}}</span><b>{{a.d}}</b></div></sc-for>
+</section>
+</aside>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#e8b84a","options":["#e8b84a","#7ec4f0","#8fd6a0","#f08a7a"]},"$preview":{"width":1440,"height":1560}}'>
+class Component extends DCLogic {
+renderVals() {
+const accent = this.props.accent ?? '#e8b84a';
+const UP = '#8fd6a0', DN = '#f08a7a';
+const a = (t, v, d, pot = v) => ({ t, d: (d > 0 ? '▲' : d < 0 ? '▼' : '') + v, ds: 'color:' + (d > 0 ? UP : d < 0 ? DN : '#ece7da'), pw: 'width:' + Math.round((pot - 40) / 60 * 100) + '%', cw: 'width:' + Math.round((v - 40) / (pot - 40) * 100) + '%' });
+const f = (k, t, src, old) => ({ k, t, src, ts: old ? 'color:#a39f92' : '' });
+const k = (t, v, good) => ({ t, v, vs: 'color:' + (good ? UP : DN) });
+const s = (y, age, gp, g, as, pm, ppp, sh, toi, ovr, now) => ({ y, age, gp, g, a: as, p: g + as, pm, ppp, s: sh, toi, ovr, rs: now ? 'color:#ece7da;border-bottom:0' : 'color:#a39f92' });
+return {
+accent,
+groups: [
+{ name: 'Shooting and puck', rows: [a('Wrist shot accuracy', 90, 2), a('Wrist shot power', 84, 0), a('Slap shot accuracy', 82, 0), a('Slap shot power', 80, 0), a('Passing', 93, 1), a('Puck handling', 92, 0), a('Deking', 91, 0), a('Hand-eye', 89, 0), a('Vision', 92, 0), a('Faceoffs', 79, -1, 83)] },
+{ name: 'Mind and defence', rows: [a('Offensive awareness', 92, 0), a('Defensive awareness', 86, 0, 89), a('Poise', 88, 0), a('Compete', 82, 1, 84), a('Fortitude', 76, 0), a('Discipline', 84, 0), a('Stick checking', 85, 1), a('Shot blocking', 72, 0, 75), a('Aggression', 48, 0)] },
+{ name: 'Skating and body', rows: [a('Speed', 86, 0), a('Acceleration', 87, 0), a('Agility', 90, 0), a('Balance', 80, 0), a('Stamina', 85, 0), a('Strength', 73, 2, 76), a('Body checking', 68, 0), a('Fighting', 42, 0), a('Durability', 68, -2)] }
+],
+badges: [["Playmaker's Vision", 'VISION 90+', accent], ['Stickhandler', 'PUCK HANDLING 90+', accent], ['Elusive', 'AGILITY 90+', accent], ['Quick Release', 'WRIST ACC. 88+', accent], ['One-Timer', 'CLOSE · 2 AWAY', '#6f7276'], ['Open slot', 'EARNED IN PLAY', '#55585c']].map(([name, tier, c]) => ({ name, tier, c, ns: name === 'Open slot' ? 'color:#6f7276;font-weight:400' : '', box: name === 'Open slot' ? 'border-style:dashed' : '' })),
+feel: [f('ROLE', 'Happy with his minutes', 'COACH · NOV 14'), f('MONEY', 'Settled', 'AGENT · JUL 2', true), f('WINNING', 'Restless about the start', 'ASSISTANT GM · NOV 10'), f('PEOPLE', 'Close with Boeser. Hurt by the trade talk', 'HIMSELF · OCT 28'), f('PLACE', 'Likes the city', 'COACH · LAST SEASON', true)],
+seasons: [
+s('2018-19', 20, 71, 28, 38, 3, 22, 144, '18:13', 78), s('2019-20', 21, 68, 27, 39, 16, 23, 163, '18:32', 81),
+s('2020-21', 22, 26, 10, 11, 2, 7, 60, '18:45', 82), s('2021-22', 23, 80, 32, 36, 7, 24, 182, '18:24', 85),
+s('2022-23', 24, 80, 39, 63, 16, 31, 257, '20:33', 90), s('2023-24', 25, 82, 34, 55, 20, 31, 207, '19:20', 91),
+s('2024-25', 26, 64, 15, 30, -10, 15, 108, '18:51', 87), s('2025-26', 27, 78, 24, 44, 4, 21, 171, '19:10', 86),
+s('2026-27', 28, 19, 9, 12, 5, 7, 52, '19:52', 88, true)
+],
+next: [['550th NHL point', '4 AWAY', 546 - 500, 50], ['225th NHL goal', '7 AWAY', 218 - 200, 25], ['600th NHL game', '32 AWAY', 568 - 500, 100]].map(([t, away, done, of]) => ({ t, away, w: 'width:' + Math.round(done / of * 100) + '%' })),
+feats: [['★', 'First star of the week', 'NOV 3', accent], ['◆', '200th NHL goal', 'FEB 2026', '#8fd6a0'], ['◆', '500th NHL point', 'JAN 2026', '#8fd6a0'], ['◆', '500th NHL game', 'DEC 2025', '#8fd6a0'], ['★', 'Calder Trophy', '2019', accent]].map(([mark, t, d, c]) => ({ mark, t, d, c: 'color:' + c })),
+updates: [
+{ d: 'NOV 16', t: 'Two goals against Calgary. Five in his last five.' },
+{ d: 'NOV 12', t: 'Shooting up 2 after a month of extra work with the skills coach.' },
+{ d: 'NOV 9', t: 'Asked to stay with Boeser on his wing.' },
+{ d: 'NOV 3', t: 'Named first star of the week.' },
+{ d: 'OCT 28', t: 'Unhappy his name came up in trade talk.' },
+{ d: 'OCT 20', t: 'Missed two games, lower body. Durability down 2.' },
+{ d: 'OCT 7', t: 'Named alternate captain.' }
+]
+};
+}
+}
+</script>
+</body>
+</html>

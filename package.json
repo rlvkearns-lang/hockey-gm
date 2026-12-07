@@ -7,17 +7,22 @@
     "apps/*"
   ],
   "scripts": {
-    "test": "npm -w packages/engine run test && npm -w apps/debug run test && npm -w apps/viewer run test",
+    "test": "npm -w packages/engine run test && npm -w apps/debug run test && npm -w apps/viewer run test && npm -w packages/sim run test && npm -w packages/data run test && npm -w packages/league run test && npm -w apps/game run test",
     "test:picture": "npm -w apps/viewer run test:picture",
     "test:calibration": "npm -w packages/engine run test:calibration",
     "bench": "tsx packages/engine/scripts/bench.ts",
-    "typecheck": "tsc --noEmit -p packages/engine/tsconfig.json && tsc --noEmit -p packages/engine/tsconfig.test.json && npm -w apps/debug run typecheck && npm -w apps/viewer run typecheck",
+    "typecheck": "tsc --noEmit -p packages/engine/tsconfig.json && tsc --noEmit -p packages/engine/tsconfig.test.json && npm -w apps/debug run typecheck && npm -w apps/viewer run typecheck && tsc --noEmit -p packages/sim/tsconfig.json && tsc --noEmit -p packages/sim/tsconfig.test.json && tsc --noEmit -p packages/data/tsconfig.json && tsc --noEmit -p packages/league/tsconfig.json && tsc --noEmit -p packages/league/tsconfig.test.json && npm -w apps/game run typecheck",
     "calibrate": "tsx packages/engine/scripts/calibrate.ts",
     "scorecard": "tsx packages/engine/scripts/scorecard.ts",
+    "sim:scorecard": "tsx packages/sim/scripts/scorecard.ts",
+    "season:scorecard": "tsx packages/league/scripts/season-scorecard.ts",
+    "data:build": "npm -w packages/data run build --",
+    "data:sanity": "npm -w packages/data run sanity --",
     "debug": "npm -w apps/debug run dev",
     "viewer": "npm -w apps/viewer run dev",
     "test:browser": "npm -w packages/engine run test:browser",
-    "golden:update": "npm -w packages/engine run golden:update"
+    "golden:update": "npm -w packages/engine run golden:update",
+    "game": "npm -w apps/game run dev"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

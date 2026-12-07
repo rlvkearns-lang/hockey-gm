@@ -55,3 +55,15 @@ Order from here **[my call, told to the owner]**:
 6. People, then the friends league. The 3D viewer stays parked until he asks.
 
 The real-league snapshot is taken: branch `nhl-data-snapshot`, `data/nhl/2026-12-05/` (NHL stats service for teams, rosters and stats of 2026-27 to date and all of 2025-26; capwages.com for contracts, cap figures, acquisitions and draft picks). The cloud environment `hockey-gm` allows those hosts. No logos are stored.
+
+## Stats sim first (owner, 2026-12-05)
+
+The owner asked: "Do you think you could just create the sim itself and not care about the viewer? ... instead of having the sim decide whether or not this guy scores, we just sim it based off his stats?" Claude recommended it; the owner: "Sure go ahead", and asked that the "real" sim can still be added later, even for games he does not watch.
+
+Decided:
+- The game's main simulator is a fast statistics-based one: each game is a run of events (shifts, shots, saves, penalties) drawn from the players' ratings, lines and tactics. No positions on the ice.
+- Both simulators sit behind one interface (same setup in, same box score out), so the detailed engine can later play one game, the owner's games, or all of them.
+- The detailed engine is parked on the branch `penalties-and-overtime` after its Task 4 (penalties called in real games). Tasks 5 to 10 of that plan, and the 3D viewer, wait until the owner asks. When it returns it needs a tuning pass so both simulators give the same stat lines.
+- The scheduled run is on (owner, same day); work goes on while he is away.
+
+Order from here **[my call, told to the owner]**: (1) the stats sim, tuned to NHL numbers; (2) the season with the 32 real clubs: ratings from real stats, schedule, standings, playoffs, stat lines, run any club (Vancouver by default), sim a day, a week or the rest, a plain tables page, new game; (3) the GM job: trades, draft, contracts and cap on the real data; the expansion start with the colour-in logo picker; (4) people, then the friends league. Work is on the branch `season` (off `main`, with the real-league snapshot merged in).

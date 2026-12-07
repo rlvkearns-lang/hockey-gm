@@ -1,0 +1,112 @@
+/** A small DOM helper: h(tag, attrs, ...children). No framework. */
+import { inkOn, splitClub } from '../format';
+import type { ClubTag } from '../protocol';
+
+export type Child = Node | string | number | null | undefined | false;
+type Attrs = Record<string, string | number | boolean | null | undefined | EventListener>;
+
+export function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Attrs | null = null, ...children: (Child | Child[])[]): HTMLElementTagNameMap[K] {
+  const el = document.createElement(tag);
+  if (attrs !== null) {
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v === null || v === undefined || v === false) continue;
+      if (typeof v === 'function') el.addEventListener(k.replace(/^on/, '').toLowerCase(), v);
+      else if (k === 'class') el.className = String(v);
+      else if (v === true) el.setAttribute(k, '');
+      else el.setAttribute(k, String(v));
+    }
+  }
+  append(el, children);
+  return el;
+}
+
+export function append(el: Node, children: (Child | Child[])[]): void {
+  for (const c of children.flat()) {
+    if (c === null || c === undefined || c === false) continue;
+    el.appendChild(typeof c === 'string' || typeof c === 'number' ? document.createTextNode(String(c)) : c);
+  }
+}
+
+export function clear(el: Element): void {
+  while (el.firstChild) el.removeChild(el.firstChild);
+}
+
+/** Club tags by id, set once the club list arrives. */
+const tags = new Map<string, ClubTag>();
+export function setClubTags(list: ClubTag[]): void {
+  tags.clear();
+  for (const c of list) tags.set(c.id, c);
+}
+export const clubTag = (id: string): ClubTag | undefined => tags.get(id);
+export const clubName = (id: string): string => tags.get(id)?.name ?? id;
+
+/**
+ * The club as a headline or a table row names it: its city ("Edmonton"), or its nickname ("Oilers") with `nick`; the
+ * two New York clubs, which share a city, always go by nickname ("NY Rangers" as a city form).
+ */
+export function shortName(id: string, nick = false): string {
+  const name = clubName(id);
+  const { city, nick: n } = splitClub(name);
+  if (nick) return n;
+  return city === 'New York' ? `NY ${n}` : city;
+}
+
+/** The three-letter code in the club's colour (ink chosen for contrast). */
+export function chip(id: string): HTMLElement {
+  const c = tags.get(id);
+  const colour = c?.colour ?? '#777777';
+  const el = h('span', { class: 'chip', title: c?.name ?? id }, id);
+  el.style.background = colour;
+  el.style.color = inkOn(colour);
+  return el;
+}
+
+/** Chip and name; `short` gives the chip and the code only. */
+export function club(id: string, opts: { short?: boolean; link?: boolean } = {}): HTMLElement {
+  const name = opts.short ? null : h('span', { class: 'club-name' }, clubName(id));
+  return h('span', { class: 'club' }, chip(id), name);
+}
+
+export function link(href: string, ...children: Child[]): HTMLAnchorElement {
+  return h('a', { href }, ...children);
+}
+
+export function section(title: string, ...children: (Child | Child[])[]): HTMLElement {
+  return h('section', { class: 'panel' }, h('h2', null, title), ...children);
+}
+
+/** A key and value row ("Record", "8-9-2"): the side panels' list. */
+export function kv(key: Child, value: Child, cls?: string): HTMLElement {
+  return h('div', { class: `kv${cls ? ` ${cls}` : ''}` }, h('span', null, key), h('b', null, value));
+}
+
+export const playerHref = (id: string) => `#/player/${encodeURIComponent(id)}`;
+export const clubHref = (id: string) => `#/club/${encodeURIComponent(id)}`;
+
+/** A player's name linking to his page; `pos` adds his position (two men can share a name). */
+export function playerLink(id: string, name: string, pos?: string): HTMLElement {
+  const a = h('a', { href: playerHref(id), class: 'plink' }, name);
+  return pos === undefined ? a : h('span', { class: 'pname' }, a, h('span', { class: 'pos' }, pos));
+}
+
+/** The club's chip (and name) linking to its club page. */
+export function clubLink(id: string, withName = false): HTMLElement {
+  return h('a', { href: clubHref(id), class: 'club clink', title: clubName(id) }, chip(id), withName ? h('span', { class: 'club-name' }, clubName(id)) : null);
+}
+
+/** The Team / Lines / Tactics tabs for the user club's pages. */
+export function teamTabs(current: 'roster' | 'lines' | 'tactics'): HTMLElement {
+  const tab = (r: string, label: string) => h('a', { href: `#/${r}`, 'aria-current': r === current ? 'page' : null }, label);
+  return h('nav', { class: 'tabs', 'aria-label': 'Club pages' }, tab('roster', 'Team'), tab('lines', 'Lines'), tab('tactics', 'Tactics'));
+}
+
+/** Five star places for a count in halves (0.5..5). Every place is a dim star; a full or half star lays an accent star over it, the half one clipped to half the glyph box by CSS. Text only. */
+export function stars(count: number): HTMLElement {
+  const places: HTMLElement[] = [];
+  for (let i = 0; i < 5; i++) {
+    const kind = count >= i + 1 ? 'full' : count >= i + 0.5 ? 'half' : null;
+    places.push(h('span', { class: 'st', 'aria-hidden': 'true' }, '\u2605', kind === null ? null : h('span', { class: `on ${kind}` }, '\u2605')));
+  }
+  const label = count === 1 ? '1 star' : `${count} stars`;
+  return h('span', { class: 'stars', role: 'img', 'aria-label': label }, ...places);
+}

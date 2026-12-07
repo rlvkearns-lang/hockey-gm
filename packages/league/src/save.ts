@@ -1,0 +1,90 @@
+/** Saving and loading: a save is `JSON.stringify` of the state. */
+import { makeDev } from './growth';
+import type { Dev, LeagueFile, LeagueState } from './types';
+
+export function saveToJson(state: LeagueState): string {
+  return JSON.stringify(state);
+}
+
+const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
+
+/**
+ * A state from a save. Throws "not a hockey-gm save" for text that is not JSON or not a saved league, and names the
+ * field for a save that is damaged (checks the fields the season layer and the page rely on, not every game record).
+ */
+export function loadFromJson(text: string, file?: LeagueFile): LeagueState {
+  let s: unknown;
+  try { s = JSON.parse(text); } catch { throw new Error('not a hockey-gm save: the file is not JSON'); }
+  if (!isObj(s) || !('version' in s) || !('clubs' in s) || !('userClub' in s)) throw new Error('not a hockey-gm save');
+  // Version 1 holds every rating on the scale before it was raised (Task 12, the sim's RATING_MAP): played on the new
+  // scale it would be a league of much weaker men, so it is refused.
+  if (s.version === 1) throw new Error('this save is version 1, from before the rating scale was raised (this page reads version 3): start a new season');
+  if (s.version !== 2 && s.version !== 3) throw new Error(`unknown save version ${String(s.version)} (this page reads version 3)`);
+  const bad = (field: string, why: string): never => { throw new Error(`damaged save: ${field} ${why}`); };
+  if (typeof s.season !== 'string') bad('season', 'is not a string');
+  if (typeof s.seed !== 'number') bad('seed', 'is not a number');
+  if (typeof s.day !== 'number' || !Number.isInteger(s.day) || s.day < 0) bad('day', 'is not a day number');
+  if (typeof s.start !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(s.start)) bad('start', 'is not a YYYY-MM-DD date');
+  if (!Array.isArray(s.clubs) || s.clubs.length === 0) bad('clubs', 'is not a list of clubs');
+  const ids = new Set<string>();
+  for (const c of s.clubs as unknown[]) {
+    if (!isObj(c) || typeof c.id !== 'string' || typeof c.name !== 'string' || !Array.isArray(c.players) || !Array.isArray(c.scratches)) bad('clubs', 'holds a club without id, name, players or scratches');
+    ids.add((c as { id: string }).id);
+  }
+  if (typeof s.userClub !== 'string' || !ids.has(s.userClub)) bad('userClub', 'names no club in the save');
+  if (!Array.isArray(s.schedule)) bad('schedule', 'is missing');
+  for (const g of s.schedule as unknown[]) {
+    if (!isObj(g) || typeof g.id !== 'string' || typeof g.day !== 'number' || !ids.has(g.home as string) || !ids.has(g.away as string)) bad('schedule', 'holds a game without id and day or naming an unknown club');
+  }
+  if (!isObj(s.results)) bad('results', 'is missing');
+  if (!['regular', 'playoffs', 'done'].includes(s.phase as string)) bad('phase', `is ${JSON.stringify(s.phase)}`);
+  if (s.phase !== 'regular' && !isObj(s.playoffs)) bad('playoffs', 'is missing after the regular season');
+  if (s.playoffs !== null && s.playoffs !== undefined && (!isObj(s.playoffs) || !Array.isArray(s.playoffs.series))) bad('playoffs', 'has no series');
+  if (!Array.isArray(s.news)) bad('news', 'is missing');
+  if (!isObj(s.records)) bad('records', 'is missing');
+  for (const id of ids) if (!isObj((s.records as Record<string, unknown>)[id])) bad('records', `has no record for ${id}`);
+  const st = s.stats;
+  if (!isObj(st) || !isObj(st.regular) || !isObj(st.playoffs) || !isObj(st.regular.skaters) || !isObj(st.regular.goalies) || !isObj(st.playoffs.skaters) || !isObj(st.playoffs.goalies)) bad('stats', 'is missing its regular and playoff books');
+  if (s.playoffs === undefined) bad('playoffs', 'is missing');
+  if (s.version === 3) {
+    if (typeof s.growth !== 'boolean') bad('growth', 'is not true or false');
+    if (!isObj(s.dev)) bad('dev', 'is missing');
+    if (s.trend !== null && !(isObj(s.trend) && typeof s.trend.day === 'number' && isObj(s.trend.overall))) bad('trend', 'is not null or a day with overalls');
+  }
+  return withContracts(toVersion3(s as unknown as LeagueState), file);
+}
+
+/**
+ * A version 2 save becomes version 3: growth on, a `dev` for every player (drawn from the save's own seed, so the same
+ * save always gives the same values), `trend` null. His ratings, stats, lines and locks are not touched. A version 3
+ * save is returned as it is.
+ */
+function toVersion3(state: LeagueState): LeagueState {
+  if ((state.version as number) === 3) return state;
+  const dev: Record<string, Dev> = {};
+  for (const c of state.clubs) for (const p of c.players) dev[p.id] = makeDev(p, state.seed);
+  return { ...state, version: 3, growth: true, dev, trend: null };
+}
+
+/**
+ * A version 2 save made before contracts has no `contract` on a player, no `cap` on a club and no `capLimits`: they are
+ * filled from the league file by player and club id (a man the file does not know gets null; with no file, null and zeros).
+ * A save that was once filled that way (cap limit 0) is filled again when a file is at hand. Not a version change: nothing
+ * the sim reads is touched, and a save that already has them is returned as it is.
+ */
+export function withContracts(state: LeagueState, file?: LeagueFile): LeagueState {
+  const absent = state.capLimits === undefined || state.clubs.some((c) => c.cap === undefined || c.players.some((p) => p.contract === undefined));
+  const stuck = !absent && state.capLimits.upper === 0 && file !== undefined;
+  if (!absent && !stuck) return state;
+  const byId = new Map((file?.clubs ?? []).flatMap((c) => c.players.map((p) => [p.id, p.contract] as const)));
+  const caps = new Map((file?.clubs ?? []).map((c) => [c.id, c.cap] as const));
+  return {
+    ...state,
+    capLimits: stuck || state.capLimits === undefined ? file?.capLimits ?? { upper: 0, lower: 0 } : state.capLimits,
+    clubs: state.clubs.map((c) => ({
+      ...c,
+      cap: (stuck ? caps.get(c.id) : undefined) ?? c.cap ?? caps.get(c.id) ?? { hit: 0, dead: 0, space: 0 },
+      players: c.players.map((p) => (p.contract !== undefined && !(stuck && p.contract === null) ? p : { ...p, contract: byId.get(p.id) ?? null })),
+    })),
+  };
+}

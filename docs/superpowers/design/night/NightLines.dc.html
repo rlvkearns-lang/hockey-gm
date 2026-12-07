@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Night edition lines</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#ece7da;text-decoration:none}a:hover{color:#fff}
+h2{margin:0 0 4px;font:600 11px/1 'IBM Plex Sans',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#a39f92;display:grid;gap:18px}
+.l{display:grid;gap:18px;align-items:center;padding:10px 0;border-bottom:1px solid #2c2f33}
+.no{font:700 30px/1 'Newsreader',serif;color:#6f7276}
+.p{display:grid;grid-template-columns:1fr auto;gap:5px 8px;align-items:baseline;min-width:0}
+.p b{font:600 17px/1 'IBM Plex Sans',sans-serif;white-space:nowrap}
+.p em{font:500 14px/1 'IBM Plex Mono',monospace;font-style:normal;white-space:nowrap}
+.p>span{grid-column:1/3;font:12px/1 'IBM Plex Mono',monospace;color:#a39f92}
+.fl{width:13px;height:15px;margin-left:6px;vertical-align:-2px}
+.t{font:500 14px/1 'IBM Plex Mono',monospace;text-align:right}
+.cm{display:grid;grid-template-columns:38px 1fr;gap:8px;align-items:center}
+.cm b{font:700 22px/1 'Newsreader',serif}
+.cm span{font:12.5px/1.25 'IBM Plex Sans',sans-serif;color:#a39f92}
+.tab{background:none;border:0;padding:0 0 6px;font:700 28px/1 'Newsreader',serif;letter-spacing:-.01em;cursor:pointer}
+.u{display:grid;grid-template-columns:34px 1fr;gap:10px;padding:8px 0;border-bottom:1px solid #2c2f33;font:14.5px/1.3 'IBM Plex Sans',sans-serif}
+.u b{font:600 14px/1.35 'IBM Plex Mono',monospace}
+.v{display:grid;grid-template-columns:1fr auto;gap:10px;padding:8px 0;border-bottom:1px solid #2c2f33;font:14.5px/1.3 'IBM Plex Sans',sans-serif}
+.v b{font:500 13px/1.5 'IBM Plex Mono',monospace}
+.rk{position:relative;height:390px;border:1px solid #2c2f33;border-top:3px solid #3d5a80;background:#181b1f;overflow:hidden}
+.rk .gl{position:absolute;left:0;right:0;bottom:44px;height:1px;background:#6b3a3a}
+.rk .cr{position:absolute;left:50%;bottom:44px;width:84px;height:42px;margin-left:-42px;border:1px solid #3d5a80;border-bottom:0;border-radius:42px 42px 0 0;background:#1c2530}
+.rk .ci{position:absolute;bottom:92px;width:120px;height:120px;margin-left:-60px;border:1px solid #2c2f33;border-radius:50%}
+.nd{position:absolute;transform:translate(-50%,-50%);text-align:center;white-space:nowrap;background:#181b1f;border:1px solid transparent;border-radius:3px;padding:8px 10px;color:#ece7da;cursor:pointer}
+.nd:hover{border-color:#55585c}
+.nd i{display:block;font:600 9.5px/1 'IBM Plex Sans',sans-serif;letter-spacing:.12em;color:#6f7276;font-style:normal;margin-bottom:5px}
+.nd b{display:block;font:600 16px/1 'IBM Plex Sans',sans-serif}
+.nd em{display:block;margin-top:5px;font:500 12.5px/1 'IBM Plex Mono',monospace;font-style:normal;color:#a39f92}
+.cd{display:grid;grid-template-columns:1fr 22px 62px 54px;gap:8px;align-items:center;width:100%;padding:7px 6px;background:none;border:0;border-bottom:1px solid #2c2f33;color:#ece7da;text-align:left;font:14.5px/1 'IBM Plex Sans',sans-serif;cursor:pointer}
+.cd:hover{background:#1f2226}
+.cd span{font:12.5px/1 'IBM Plex Mono',monospace;color:#a39f92}
+.bt{font:500 13px/1 'IBM Plex Sans',sans-serif;padding:9px 12px;background:transparent;border:1px solid #55585c;color:#ece7da;border-radius:2px;cursor:pointer}
+</style>
+</helmet>
+<div style="width: 1440px; height: 900px; box-sizing: border-box; background: #15171a; color: #ece7da; font-family: 'IBM Plex Sans', sans-serif; padding: 26px 48px 26px; display: flex; flex-direction: column; gap: 18px; overflow: hidden">
+<header style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #ece7da; padding-bottom: 14px">
+<div style="display: flex; align-items: baseline; gap: 16px"><span style="font: 700 26px/1 'Newsreader', serif">Canucks</span><span style="font: 500 13px/1 'IBM Plex Mono', monospace; color: #a39f92">8-9-2 · 6TH PACIFIC · NOV 17</span></div>
+<nav style="display: flex; gap: 26px; font: 500 14px/1 'IBM Plex Sans', sans-serif">
+<a href="Night.dc.html" style="color:#a39f92">Home</a><a href="NightCalendar.dc.html" style="color:#a39f92">Calendar</a><a href="NightTeam.dc.html" style="color:#a39f92">Team</a><a href="#" style="color: {{accent}}">Lines</a><a href="NightTrade.dc.html" style="color:#a39f92">Trades</a><a href="#" style="color:#a39f92">Prospects</a><a href="#" style="color:#a39f92">Stats</a><a href="NightDraft.dc.html" style="color:#a39f92">Draft</a><a href="NightSocial.dc.html" style="color:#a39f92">Socials</a>
+</nav>
+<div style="display: flex; gap: 8px">
+<select aria-label="Who sets the lines" style="font: 500 13px/1 'IBM Plex Sans', sans-serif; padding: 9px 10px; background: #15171a; border: 1px solid #55585c; color: #ece7da; border-radius: 2px"><option>Coach decides</option><option selected>You set them</option><option>Full manual</option></select>
+<button class="bt" style="padding: 10px 14px" onClick="{{coach}}">Coach picks</button>
+<button style="font: 600 13px/1 'IBM Plex Sans', sans-serif; padding: 10px 18px; background: {{accent}}; border: 1px solid {{accent}}; color: #15171a; border-radius: 2px">Save</button>
+</div>
+</header>
+<div style="display: flex; gap: 34px; align-items: baseline">
+<button class="tab" style="{{tabEs}}" onClick="{{goEs}}">Even strength</button><button class="tab" style="{{tabPp}}" onClick="{{goPp}}">Power play</button><button class="tab" style="{{tabPk}}" onClick="{{goPk}}">Penalty kill</button>
+<span style="margin-left: auto; font: 500 13px/1 'IBM Plex Mono', monospace; color: #a39f92">{{headStat}}</span>
+</div>
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 44px; flex-grow: 1; min-height: 0">
+<div style="min-width: 0">
+<sc-if value="{{isEs}}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-direction: column; gap: 18px">
+<section>
+<h2 style="grid-template-columns: 36px 1fr 1fr 1fr 190px 50px"><span></span><span>Left wing</span><span>Centre</span><span>Right wing</span><span>Chemistry</span><span style="text-align:right">TOI</span></h2>
+<sc-for list="{{fwd}}" as="l" hint-placeholder-count="4">
+<div class="l" style="grid-template-columns: 36px 1fr 1fr 1fr 190px 50px"><span class="no">{{l.no}}</span>
+<div class="p"><b style="{{l.a.ns}}">{{l.a.name}}<svg class="fl" style="{{l.a.hot}}" viewBox="0 0 24 26" role="img" aria-label="Hot"><path fill="#f59b3a" d="M12 1c1 5 7 7 7 14a7 7 0 0 1-14 0c0-3 1-5 3-6 0 3 1 4 2 4 0-4-1-8 2-12z"/></svg></b><em>{{l.a.ovr}}<span style="{{l.a.ds}}">{{l.a.d}}</span></em><span style="{{l.a.ss}}">{{l.a.sub}}</span></div>
+<div class="p"><b style="{{l.b.ns}}">{{l.b.name}}<svg class="fl" style="{{l.b.hot}}" viewBox="0 0 24 26" role="img" aria-label="Hot"><path fill="#f59b3a" d="M12 1c1 5 7 7 7 14a7 7 0 0 1-14 0c0-3 1-5 3-6 0 3 1 4 2 4 0-4-1-8 2-12z"/></svg></b><em>{{l.b.ovr}}<span style="{{l.b.ds}}">{{l.b.d}}</span></em><span style="{{l.b.ss}}">{{l.b.sub}}</span></div>
+<div class="p"><b style="{{l.c.ns}}">{{l.c.name}}<svg class="fl" style="{{l.c.hot}}" viewBox="0 0 24 26" role="img" aria-label="Hot"><path fill="#f59b3a" d="M12 1c1 5 7 7 7 14a7 7 0 0 1-14 0c0-3 1-5 3-6 0 3 1 4 2 4 0-4-1-8 2-12z"/></svg></b><em>{{l.c.ovr}}<span style="{{l.c.ds}}">{{l.c.d}}</span></em><span style="{{l.c.ss}}">{{l.c.sub}}</span></div>
+<div class="cm"><b style="{{l.cs}}">{{l.chem}}</b><span>{{l.why}}</span></div><span class="t">{{l.toi}}</span></div>
+</sc-for>
+</section>
+<div style="display: grid; grid-template-columns: 1.9fr 1fr; gap: 44px">
+<section>
+<h2 style="grid-template-columns: 36px 1fr 1fr 170px 50px"><span></span><span>Left defence</span><span>Right defence</span><span>Chemistry</span><span style="text-align:right">TOI</span></h2>
+<sc-for list="{{def}}" as="l" hint-placeholder-count="3">
+<div class="l" style="grid-template-columns: 36px 1fr 1fr 170px 50px"><span class="no">{{l.no}}</span>
+<div class="p"><b style="{{l.a.ns}}">{{l.a.name}}<svg class="fl" style="{{l.a.hot}}" viewBox="0 0 24 26" role="img" aria-label="Hot"><path fill="#f59b3a" d="M12 1c1 5 7 7 7 14a7 7 0 0 1-14 0c0-3 1-5 3-6 0 3 1 4 2 4 0-4-1-8 2-12z"/></svg></b><em>{{l.a.ovr}}<span style="{{l.a.ds}}">{{l.a.d}}</span></em><span style="{{l.a.ss}}">{{l.a.sub}}</span></div>
+<div class="p"><b style="{{l.b.ns}}">{{l.b.name}}<svg class="fl" style="{{l.b.hot}}" viewBox="0 0 24 26" role="img" aria-label="Hot"><path fill="#f59b3a" d="M12 1c1 5 7 7 7 14a7 7 0 0 1-14 0c0-3 1-5 3-6 0 3 1 4 2 4 0-4-1-8 2-12z"/></svg></b><em>{{l.b.ovr}}<span style="{{l.b.ds}}">{{l.b.d}}</span></em><span style="{{l.b.ss}}">{{l.b.sub}}</span></div>
+<div class="cm"><b style="{{l.cs}}">{{l.chem}}</b><span>{{l.why}}</span></div><span class="t">{{l.toi}}</span></div>
+</sc-for>
+</section>
+<section>
+<h2><span>Goal</span></h2>
+<div class="l" style="grid-template-columns: 1fr"><div class="p"><b>T. Demko<svg class="fl" viewBox="0 0 24 26" role="img" aria-label="Hot"><path fill="#f59b3a" d="M12 1c1 5 7 7 7 14a7 7 0 0 1-14 0c0-3 1-5 3-6 0 3 1 4 2 4 0-4-1-8 2-12z"/></svg></b><em><span style="color:#8fd6a0">▲88</span></em><span>STARTS TONIGHT · .938 LAST 3</span></div></div>
+<div class="l" style="grid-template-columns: 1fr"><div class="p"><b>K. Lankinen</b><em>80</em><span>.904 · 2.88 · 5 STARTS</span></div></div>
+<div class="l" style="grid-template-columns: 1fr; border-bottom: 0"><div class="p"><b style="color:#a39f92;font-weight:400">D. Forbort</b><em style="color:#a39f92">71</em><span>SCRATCHED · D</span></div></div>
+</section>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{isUnits}}" hint-placeholder-val="{{ false }}">
+<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 28px">
+<section>
+<div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px"><span style="font: 700 22px/1 'Newsreader', serif">Unit 1</span><span style="font: 12px/1 'IBM Plex Mono', monospace; color: #a39f92">{{u1.meta}}</span></div>
+<div class="rk"><div class="ci" style="left:24%"></div><div class="ci" style="left:76%"></div><div class="gl"></div><div class="cr"></div>
+<sc-for list="{{u1.nodes}}" as="n" hint-placeholder-count="5"><button class="nd" style="{{n.at}}" onClick="{{n.pick}}"><i style="{{n.rs}}">{{n.role}}</i><b style="{{n.ns}}">{{n.name}}<svg class="fl" style="{{n.hot}}" viewBox="0 0 24 26" role="img" aria-label="Hot"><path fill="#f59b3a" d="M12 1c1 5 7 7 7 14a7 7 0 0 1-14 0c0-3 1-5 3-6 0 3 1 4 2 4 0-4-1-8 2-12z"/></svg></b><em>{{n.hand}} · {{n.ovr}}<span style="{{n.ds}}">{{n.d}}</span></em></button></sc-for>
+</div>
+<div class="cm" style="margin-top: 12px"><b style="{{u1.cs}}">{{u1.chem}}</b><span>{{u1.why}}</span></div>
+</section>
+<section>
+<div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px"><span style="font: 700 22px/1 'Newsreader', serif">Unit 2</span><span style="font: 12px/1 'IBM Plex Mono', monospace; color: #a39f92">{{u2.meta}}</span></div>
+<div class="rk"><div class="ci" style="left:24%"></div><div class="ci" style="left:76%"></div><div class="gl"></div><div class="cr"></div>
+<sc-for list="{{u2.nodes}}" as="n" hint-placeholder-count="5"><button class="nd" style="{{n.at}}" onClick="{{n.pick}}"><i style="{{n.rs}}">{{n.role}}</i><b style="{{n.ns}}">{{n.name}}<svg class="fl" style="{{n.hot}}" viewBox="0 0 24 26" role="img" aria-label="Hot"><path fill="#f59b3a" d="M12 1c1 5 7 7 7 14a7 7 0 0 1-14 0c0-3 1-5 3-6 0 3 1 4 2 4 0-4-1-8 2-12z"/></svg></b><em>{{n.hand}} · {{n.ovr}}<span style="{{n.ds}}">{{n.d}}</span></em></button></sc-for>
+</div>
+<div class="cm" style="margin-top: 12px"><b style="{{u2.cs}}">{{u2.chem}}</b><span>{{u2.why}}</span></div>
+</section>
+</div>
+</sc-if>
+</div>
+<aside style="display: flex; flex-direction: column; gap: 20px; border-left: 1px solid #2c2f33; padding-left: 28px; min-height: 0">
+<sc-if value="{{isEs}}" hint-placeholder-val="{{ true }}">
+<section>
+<h2><span>Line 1 chemistry</span></h2>
+<div style="display: flex; align-items: baseline; gap: 12px; margin: 6px 0 8px"><span style="font: 700 56px/1 'Newsreader', serif">+4</span><span style="font: 500 13px/1 'IBM Plex Mono', monospace; color: #a39f92">GOOD</span></div>
+<sc-for list="{{notes}}" as="n" hint-placeholder-count="4"><div class="u"><b style="{{n.vs}}">{{n.v}}</b><span>{{n.t}}</span></div></sc-for>
+</section>
+<section>
+<h2><span>Hot and cold</span></h2>
+<sc-for list="{{streaks}}" as="n" hint-placeholder-count="5"><div class="v"><span>{{n.t}}</span><b style="{{n.vs}}">{{n.v}}</b></div></sc-for>
+</section>
+<section>
+<h2><span>Coach</span></h2>
+<div class="v"><span>Wants Höglander on line 3</span><b>ASKED TWICE</b></div>
+<div class="v"><span>Your changes he went along with</span><b>3 OF 4</b></div>
+</section>
+</sc-if>
+<sc-if value="{{isUnits}}" hint-placeholder-val="{{ false }}">
+<section>
+<h2><span>{{spot.where}}</span></h2>
+<div style="display: flex; align-items: baseline; justify-content: space-between; margin-top: 6px"><span style="font: 700 30px/1 'Newsreader', serif">{{spot.name}}</span><span style="font: 500 15px/1 'IBM Plex Mono', monospace">{{spot.ovr}}<span style="{{spot.ds}}">{{spot.d}}</span></span></div>
+<div style="margin-top: 12px; display: flex; gap: 8px"><button class="bt" style="{{spot.qbStyle}}" onClick="{{makeQb}}">{{spot.qbLabel}}</button><button class="bt" onClick="{{coach}}">Coach picks</button></div>
+</section>
+<section style="min-height: 0">
+<h2 style="grid-template-columns: 1fr 22px 62px 54px; gap: 8px; padding: 0 6px 4px"><span>Put here</span><span></span><span>Chem</span><span>Now</span></h2>
+<sc-for list="{{cands}}" as="c" hint-placeholder-count="8"><button class="cd" onClick="{{c.put}}"><b style="{{c.ns}}">{{c.name}}</b><span>{{c.hand}}</span><span style="{{c.fs}}">{{c.eff}}</span><span>{{c.where}}</span></button></sc-for>
+</section>
+<section>
+<h2><span>Set-up</span></h2>
+<sc-for list="{{setup}}" as="n" hint-placeholder-count="3"><div class="v"><span>{{n.t}}</span><b>{{n.v}}</b></div></sc-for>
+</section>
+</sc-if>
+</aside>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#e8b84a","options":["#e8b84a","#7ec4f0","#8fd6a0","#f08a7a"]},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+constructor(props) { super(props); this.state = this.start('es'); }
+start(tab) {
+return { tab, sel: [0, 0],
+pp: [['Q. Hughes', 'B. Boeser', 'C. Garland', 'E. Pettersson', 'J. DeBrusk'], ['F. Hronek', 'N. Höglander', 'F. Chytil', 'T. Willander', 'K. Sherwood']],
+pk: [['T. Blueger', 'D. Joshua', 'M. Pettersson', 'T. Myers'], ['E. Pettersson', 'K. Sherwood', 'Q. Hughes', 'F. Hronek']],
+qb: [0, 0] };
+}
+renderVals() {
+const accent = this.props.accent ?? '#e8b84a';
+const UP = '#8fd6a0', DN = '#f08a7a', GR = '#a39f92';
+const st = this.state, tab = st.tab;
+const P = (name, ovr, _fit, sub, flag, eff = ovr + (flag === 'hot' ? 2 : flag === 'cold' ? -2 : flag === 'hurt' ? -3 : 0)) => ({
+name, sub, ovr: eff === ovr ? ovr : '',
+d: eff > ovr ? '▲' + eff : eff < ovr ? '▼' + eff : '',
+ds: 'font-style:normal;color:' + (eff > ovr ? UP : DN),
+hot: 'display:' + (flag === 'hot' ? 'inline' : 'none'),
+ns: flag === 'hurt' ? 'color:' + DN : '',
+ss: 'color:' + (flag === 'hurt' ? DN : flag === 'cold' ? '#7ec4f0' : GR)
+});
+const chem = (n) => ({ chem: n > 0 ? '+' + n : n < 0 ? '−' + (-n) : '0', cs: 'color:' + (n > 0 ? UP : n < 0 ? DN : GR) });
+const L = (no, toi, c, why, a, b, cc) => Object.assign({ no, toi, why, a, b, c: cc }, chem(c));
+const fwd = [
+L(1, '18:40', 4, 'Playmaker feeds a sniper', P('J. DeBrusk', 79, 81, 'COLD · 0 P LAST 6', 'cold'), P('E. Pettersson', 88, 90, '5 G LAST 5', 'hot'), P('B. Boeser', 83, 85, 'DAY TO DAY', 'hurt')),
+L(2, '16:10', -2, 'Höglander on his off wing', P('N. Höglander', 76, 73, 'COLD · −6 LAST 5', 'cold'), P('F. Chytil', 78, 78, '4 G · 10 P'), P('C. Garland', 81, 80, '5 G · 14 P')),
+L(3, '13:25', 3, 'Three years together', P('D. Joshua', 75, 77, '2 G · 5 P'), P('T. Blueger', 74, 76, '2 G · 6 P'), P('K. Sherwood', 77, 78, '4 G LAST 5', 'hot')),
+L(4, '9:45', 0, 'New line', P('A. Räty', 72, 72, '1 G · 3 P'), P('M. Sasson', 70, 70, '1 G · 2 P'), P('L. Karlsson', 71, 71, '2 G · 4 P'))
+];
+const def = [
+L(1, '25:05', 5, 'Rusher with a stay-home partner', P('Q. Hughes', 93, 95, '8 A LAST 5', 'hot'), P('F. Hronek', 84, 86, '2 G · 11 P')),
+L(2, '20:30', 1, 'Steady', P('M. Pettersson', 78, 79, '0 G · 4 P'), P('T. Myers', 75, 75, '1 G · 3 P')),
+L(3, '14:25', -1, 'Two rookies', P('E. Pettersson', 73, 72, '1 G · 2 P'), P('T. Willander', 72, 71, '0 G · 3 P'))
+];
+const n = (v, t) => ({ v: v > 0 ? '+' + v : '−' + (-v), vs: 'color:' + (v > 0 ? UP : DN), t });
+const k = (t, v, c) => ({ t, v, vs: 'color:' + (c || '#ece7da') });
+// roster: hand, overall, flag, then his rating at the point, on a flank, as bumper, at the net, killing as a forward, killing as a defenceman
+const R = {
+'Q. Hughes': ['L', 93, 'hot', 96, 90, 86, 78, 80, 89], 'F. Hronek': ['R', 84, '', 85, 80, 78, 74, 76, 84],
+'E. Pettersson': ['L', 88, 'hot', 84, 88, 87, 80, 86, 76], 'B. Boeser': ['R', 83, 'hurt', 74, 85, 82, 82, 70, 62],
+'C. Garland': ['R', 81, '', 76, 80, 81, 76, 74, 64], 'J. DeBrusk': ['L', 79, 'cold', 68, 76, 77, 82, 75, 62],
+'N. Höglander': ['L', 76, 'cold', 66, 74, 75, 77, 70, 60], 'F. Chytil': ['L', 78, '', 70, 77, 78, 75, 74, 62],
+'K. Sherwood': ['R', 77, 'hot', 66, 74, 75, 80, 79, 64], 'T. Willander': ['R', 72, '', 73, 68, 66, 62, 66, 74],
+'T. Blueger': ['L', 74, '', 62, 68, 72, 72, 80, 66], 'D. Joshua': ['L', 75, '', 60, 68, 70, 78, 78, 66],
+'M. Pettersson': ['L', 78, '', 72, 66, 64, 62, 68, 82], 'T. Myers': ['R', 75, '', 70, 64, 62, 66, 66, 78],
+'J. Lekkerimäki': ['R', 74, '', 66, 80, 74, 68, 62, 56]
+};
+const isPk = tab === 'pk', key = isPk ? 'pk' : 'pp', units = st[key];
+const roles = isPk ? ['FORWARD', 'FORWARD', 'DEFENCE', 'DEFENCE'] : ['POINT', 'LEFT FLANK', 'BUMPER', 'RIGHT FLANK', 'NET FRONT'];
+const spots = isPk ? [[30, 26], [70, 26], [30, 60], [70, 60]] : [[50, 12], [18, 40], [50, 45], [82, 40], [50, 73]];
+const eff = (name, i) => {
+const r = R[name];
+if (isPk) return i < 2 ? r[7] : r[8];
+if (i === 0) return r[3]; if (i === 2) return r[5]; if (i === 4) return r[6];
+return r[4] + ((i === 1) === (r[0] === 'R') ? 3 : -2);
+};
+const unit = (u) => {
+const names = units[u];
+let sum = 0;
+const nodes = names.map((name, i) => {
+const r = R[name], e = eff(name, i), sel = st.sel[0] === u && st.sel[1] === i, qb = !isPk && st.qb[u] === i;
+sum += e - r[1];
+return Object.assign(P(name, r[1], e, '', r[2]), { hand: r[0], role: roles[i] + (qb ? ' · QB' : ''),
+rs: qb ? 'color:' + accent : '',
+at: 'left:' + spots[i][0] + '%;top:' + spots[i][1] + '%;' + (sel ? 'border-color:' + accent + ';background:#1f2226' : ''),
+pick: () => this.setState({ sel: [u, i] }) });
+});
+const c = Math.round(sum / 3);
+const lf = !isPk && R[names[1]][0] === 'L', rf = !isPk && R[names[3]][0] === 'R';
+const why = isPk ? (c > 2 ? 'Specialists in every spot' : c < 0 ? 'Out of position' : 'Dangerous the other way, tired by the third')
+: lf && rf ? 'No one-timer from either flank' : lf ? 'No one-timer on the left flank' : rf ? 'No one-timer on the right flank' : 'One-timers from both flanks';
+return Object.assign({ nodes, why, meta: isPk ? (u ? '45% OF PENALTY-KILL TIME' : '55% OF PENALTY-KILL TIME') : (u ? '39% OF POWER-PLAY TIME · 3 GOALS' : '61% OF POWER-PLAY TIME · 9 GOALS') }, chem(c));
+};
+const [su, si] = st.sel, cur = units[su] && units[su][si] ? units[su][si] : units[0][0];
+const where = (name) => { for (let u = 0; u < 2; u++) { const i = units[u].indexOf(name); if (i >= 0) return [u, i]; } return null; };
+const put = (name) => () => {
+const next = units.map((a) => a.slice()), w = where(name);
+if (w) next[w[0]][w[1]] = cur;
+next[su][si] = name;
+this.setState({ [key]: next });
+};
+const cands = Object.keys(R).filter((x) => x !== cur).map((name) => {
+const r = R[name], e = eff(name, si), w = where(name);
+return { name, hand: r[0], e, eff: e === r[1] ? '0' : (e > r[1] ? '+' : '−') + Math.abs(e - r[1]), fs: 'color:' + (e > r[1] ? UP : e < r[1] ? DN : GR),
+ns: 'font-weight:500;' + (r[2] === 'hurt' ? 'color:' + DN : ''), where: w ? 'UNIT ' + (w[0] + 1) : '—', put: put(name) };
+}).sort((a, b) => b.e - a.e).slice(0, 8);
+const cr = R[cur], cf = P(cur, cr[1], 0, '', cr[2]), isQb = !isPk && st.qb[su] === si;
+const spot = { where: 'Unit ' + (su + 1) + ' · ' + roles[si].toLowerCase(), name: cur, ovr: cf.ovr, d: cf.d, ds: cf.ds,
+qbLabel: isQb ? 'Quarterback' : 'Make quarterback',
+qbStyle: isPk ? 'display:none' : isQb ? 'border-color:' + accent + ';color:' + accent : '' };
+const ts = (on) => 'color:' + (on ? '#ece7da' : '#6f7276') + ';box-shadow:' + (on ? 'inset 0 -3px 0 ' + accent : 'none');
+const go = (t) => () => this.setState({ tab: t, sel: [0, 0] });
+return {
+accent, fwd, def, spot, cands,
+isEs: tab === 'es', isUnits: tab !== 'es',
+u1: tab === 'es' ? { nodes: [] } : unit(0), u2: tab === 'es' ? { nodes: [] } : unit(1),
+headStat: tab === 'pp' ? 'POWER PLAY 23.1% · 9TH' : tab === 'pk' ? 'PENALTY KILL 78.4% · 21ST' : '',
+notes: [n(2, 'Pettersson and Boeser: 140 games together'), n(2, 'A playmaker at centre with a sniper on his wing'), n(1, 'DeBrusk goes to the net'), n(-1, 'Nobody on the line wins board battles')],
+streaks: [k('E. Pettersson', '5 G LAST 5', '#f59b3a'), k('Q. Hughes', '8 A LAST 5', '#f59b3a'), k('K. Sherwood', '4 G LAST 5', '#f59b3a'), k('J. DeBrusk', '0 P LAST 6', '#7ec4f0'), k('N. Höglander', '−6 LAST 5', '#7ec4f0')],
+setup: isPk ? [k('Formation', 'BOX'), k('Pressure', 'PASSIVE'), k('Clears', 'OFF THE GLASS')] : [k('Formation', '1-3-1'), k('Entry', 'DROP PASS'), k('Shots from', 'LEFT CIRCLE')],
+tabEs: ts(tab === 'es'), tabPp: ts(tab === 'pp'), tabPk: ts(tab === 'pk'),
+goEs: go('es'), goPp: go('pp'), goPk: go('pk'),
+makeQb: () => { const q = st.qb.slice(); q[su] = si; this.setState({ qb: q }); },
+coach: () => this.setState(this.start(tab))
+};
+}
+}
+</script>
+</body>
+</html>

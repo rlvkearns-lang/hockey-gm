@@ -1,0 +1,104 @@
+# Working notes: how the game looks (owner, 2026-12-06)
+
+Decisions the owner made while looking at screen designs on the design canvas. The canvas shows the finished game, not what is built today. Lines marked **[my call]** are Claude's choices.
+
+## Standing rules
+
+- The design screens show the full intended game. Do not trim a screen to what is built, and do not tell the owner a thing "does nothing yet".
+- Before asking the owner anything, check these notes files. Majors and fighting are wanted; "minors only" was a build-order decision, never a no.
+- No over-explaining text on screens ("claudeisms"): labels and numbers, not sentences about what the screen is.
+
+## Look
+
+- Chosen look: the "sports page, night edition": dark page, serif headlines (Newsreader), IBM Plex Sans and Mono, one accent colour (#e8b84a).
+- Home has a strip of the next week's days with that day's events, and there is a separate calendar page (month grid, the day's events, season dates).
+
+## Ratings on screen
+
+- A player's rating moves only with form and performance, health and how he is feeling. It never moves with chemistry or with the slot he plays.
+- Chemistry is a separate add-on number for a line or unit.
+- Show one number: the current rating, with a green up arrow or red down arrow when it has moved. Do not show the old number beside it. A flame marks a hot player.
+
+## Attributes (28 skater attributes)
+
+- Wrist shot accuracy, wrist shot power, slap shot accuracy, slap shot power (one-timers read the slap ratings; there is no one-timer attribute), passing, puck handling, deking (new: beating a man one-on-one), hand-eye, vision, faceoffs.
+- Offensive awareness (the owner confirmed this is the same thing as hockey IQ; it replaces `iq`), defensive awareness (replaces `defensivePositioning`), poise, compete, fortitude, discipline, stick checking, shot blocking, aggression.
+- Speed, acceleration, agility, balance, stamina, strength, body checking, fighting, durability.
+- To do when attributes are next touched: `SKATER_ATTRS` in `packages/engine/src/attributes.ts` and the ratings build in `packages/data`.
+
+## Potential
+
+- Shown as a tier with stars, a certainty (high, medium, low) and an overall range that narrows with age and games played. The owner's examples: "high top 6, medium elite, medium franchise".
+- **[my call]** Tiers: Franchise, Elite, Top line forward / Top pair defenceman / Starter, Top 6 / Top 4, Top 9 / Bottom pair / Backup, Depth. The true ceiling is hidden.
+- Owner, 2026-12-06 (comment on the Lines page): the lines page shows each player's type and his potential beside him.
+- Owner, 2026-12-06: potential goes grey "maybe at 26 or 27": from then it reads as what he is now ("they have either reached their potential or not"). Before that a player's potential "can go up or down ... based on a few factors". His example: a 25-year-old shown as low elite who is 70 overall may still read low elite; when he turns 26 or 27 the potential turns grey at what he is now. "his ratings can still change" after that.
+- **[my call]** Grey at 26 for an early developer, 27 for everyone else. Until then the shown potential is looked at again each summer and can move a tier up or down with how he played, how much he played and his growth that year.
+
+## Player profile
+
+- Opens from a click on a player anywhere (roster, lines, trades).
+- Shows: attributes (each with current and potential as a two-part bar), badges, development over time, stats over time, contract, how he feels (as the "what we know" card from `notes-people.md`, read through people, not a number), his role, and dated updates.
+- Badges: the agreed list in `notes-engine-play.md`; no gold, silver or bronze levels unless the owner asks.
+
+## Lines
+
+- Separate screens for even strength, power play and penalty kill.
+- Even strength: chemistry per line and pair with the reason, rating arrows, hot and cold markers.
+- Power play and penalty kill: an on-ice view showing where each player will be. The owner or the coach can change who is on each unit, who plays each spot, and who is the quarterback (the distributor).
+
+## Draft
+
+- Columns: player type, league, games and points, ceiling, potential, range, whether our scouts have seen him.
+- Gems are marked. A scouted player opens a report: traits, likes, worries, character.
+- Some players have one scout's personal word in a small box under the character section, separate from likes and worries; those players carry a small yellow marker in the list.
+- A stats view (GP, G, A, S and so on) with a letter grade for how hard his league is.
+- Filters are dropdowns, not a row of buttons. A social panel that can be closed or minimised.
+- A player can be saved with a star. Saved players show the star in the list, and the filter has a "Saved" choice.
+- Tapping a player also gives his games: season line, last few games, which ones our scout was at, and how hard his league is.
+
+## Socials
+
+- A separate socials screen. Posts react to what happens: a draft pick, a trade, a signing. Fan mood, approval of the GM's recent moves.
+- Handles, scouts and prospects on mock-ups are invented; no made-up quotes from real people.
+
+## Talks
+
+- One Talks screen for talking to anyone: players, the coach, the assistant GM, scouts, agents, other GMs, the team owner.
+- "Make a promise" is not a button on the player screen. It is something said inside a talk with that player.
+- A promise made to a player can be passed on to the coach in a talk with the coach. **[my call]** Each open promise shows whether the coach knows. While the coach sets the lines, a promise about ice time that he was never told about is likely to be broken by accident; told, he reacts by his own personality (agrees, agrees with conditions, pushes back), and it counts as a request to him.
+- A scout sends a short scouting report on a few players he has just watched: for each, why he likes him, his worry, his opinion on where to take him, and how sure he is. It arrives in the talk with that scout (and links to the draft board). **[my call]** Reports come after a trip or a set of viewings, in that scout's own voice, and are built from the same findings as the draft board's report.
+
+## Trades (owner, 2026-12-06; screen not drawn yet)
+
+- Trade blocks, player values, incoming offers.
+- Start a chat with the other GM or with an agent from the trade screen.
+- Ask a player to waive his no-trade for this team and this deal.
+- Three-way trades, salary retention, and a "find a trade" helper.
+
+## Team and staff (owner, 2026-12-06; screen not drawn yet)
+
+- "Roster" in the top menu becomes "Team", with a switch to Staff.
+- Staff: hire scouts, medical staff and coaches. Options for auto-scouting and auto-hiring of medical staff.
+
+## Calendar (owner, 2026-12-06)
+
+- Important dates and key events must stand out: colour, outline, highlight or bold.
+
+## Ratings scale (owner, 2026-12-06)
+
+- Everyone gets a bump: the worst NHL players sit around 65 and up, the best stay at 99, the average player about 79.
+
+## Notifications (owner, 2026-12-06; drawn: pop-ups on the night home, Inbox board)
+
+- Important things pop up. Clicking one takes you to the screen it came from, or to where you need to act.
+- **[my call]** The ALERTS button opens the Inbox. Three groups, as in notes-league.md: Needs you (stops the sim), Yours if you want it (handled for you at the time shown; "Take it yourself" moves it up), News. A filter for milestones and awards. Each item opens on the right with its facts, its actions and a link to its screen.
+- **[my call]** Two sets of switches on the Inbox: what is handed off to the assistant GM (complaints from depth players, AHL line-ups and moves, waivers, contracts under a set value, scouting trips) and what pops up (needs you, yours, milestones and awards, league news). A short "Handled for you" list shows what was done and under which rule.
+
+## Achievements (owner, 2026-12-06; drawn: player page, Inbox filter)
+
+- Player achievements are tracked: milestones (a 500th point and the like) and awards (the Calder and so on).
+
+## NHL and AHL (owner, 2026-12-06; drawn: switch on the Team board)
+
+- A switch between the NHL club and its AHL team.
+

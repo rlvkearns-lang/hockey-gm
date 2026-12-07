@@ -1,0 +1,355 @@
+/**
+ * View-models for one club and one player: the roster (any club), the user club's lines, units, goalie and tactics,
+ * and a player's page. Run in the worker, like views.ts. Players are always keyed by id (two men on a club can share a
+ * name); names come with positions wherever a list could be ambiguous.
+ */
+import {
+  backupEvery, clubUnits, lockKey, coachPlan, goalieTotals, setClub, skaterTotals, standings, startsBackup, TUNING,
+  type ClubPatch, type ClubState, type GoalieTotal, type LeaguePlayer, type LeagueState, type SkaterTotal,
+} from '@hockey/league';
+import { STYLES, styleLabel as engineStyleLabel, type Style } from '@hockey/engine';
+import type { SimTeam } from '@hockey/sim';
+import { starsOf, untilYear } from './format';
+import { gameLine, wholeRating } from './views';
+import type { TacticChoice, TacticDef, TacticStat, GameLogRow, LineGroup, LineGroupKey, LineOption, LinesView, PlayerView, RatingGroup, RosterRow, RosterView, TacticsView } from './protocol';
+
+const FS = ['LW', 'C', 'RW'] as const, DS = ['LD', 'RD'] as const;
+const UNITS: { key: Exclude<LineGroupKey, 'forwards' | 'defence'>; label: string; unit: string; count: number; size: number }[] = [
+  { key: 'powerPlay', label: 'Power play', unit: 'PP', count: 2, size: 5 },
+  { key: 'penaltyKill', label: 'Penalty kill', unit: 'PK', count: 2, size: 4 },
+  { key: 'overtime', label: 'Overtime (3-on-3)', unit: 'OT', count: 3, size: 3 },
+];
+
+/**
+ * A game context in which the coach's starter (not the backup) is in net, whatever the gap between the club's goalies
+ * (every rotation of TUNING.backupRotation and the widest): the line-up the page shows.
+ */
+let showSeed = 0;
+function shownCtx() {
+  const gaps = [...TUNING.backupRotation.map((r) => r.gap), Infinity];
+  const any = (s: number) => gaps.some((gap) => startsBackup({ backToBack: false, gameSeed: s }, gap));
+  if (showSeed === 0) { let s = 1; while (any(s)) s++; showSeed = s; }
+  return { backToBack: false, gameSeed: showSeed };
+}
+
+export function clubOf(st: LeagueState, id: string): ClubState {
+  const c = st.clubs.find((x) => x.id === id);
+  if (c === undefined) throw new Error(`no club ${id} in the league`);
+  return c;
+}
+
+const leftToCoach = (units: string[][] | undefined | null) => units === undefined || units === null || units.length === 0 || units.every((u) => u.every((id) => id === ''));
+
+/** Who plays where in the next game (as the page shows it), and who is not dressed. */
+export function deployment(club: ClubState): { team: SimTeam; notes: string[]; slot: Map<string, string>; reserve: Set<string>; dressed: { skaters: number; goalies: number } } {
+  const { team, notes } = coachPlan(club, shownCtx());
+  const slot = new Map<string, string>();
+  const pos = new Map(club.players.map((p) => [p.id, p.position]));
+  const off = (id: string, forward: boolean) => (isDefencePos(pos.get(id) ?? '') === forward ? ' (out of position)' : '');
+  team.lines.forwards.forEach((l, i) => l.forEach((id, k) => slot.set(id, `Line ${i + 1} ${FS[k]}${off(id, true)}`)));
+  team.lines.defence.forEach((l, i) => l.forEach((id, k) => slot.set(id, `Pair ${i + 1} ${DS[k]}${off(id, false)}`)));
+  const out = new Set(team.scratches ?? []);
+  if (team.lines.goalie !== '') slot.set(team.lines.goalie, 'Starter');
+  for (const p of club.players) if (p.position === 'G' && !out.has(p.id) && p.id !== team.lines.goalie) slot.set(p.id, 'Backup');
+  const scratched = new Set(club.scratches);
+  const reserve = new Set([...out].filter((id) => !scratched.has(id)));
+  const on = club.players.filter((p) => !out.has(p.id));
+  const dressed = { skaters: on.filter((p) => !isGoalie(p)).length, goalies: on.filter(isGoalie).length };
+  return { team, notes, slot, reserve, dressed };
+}
+
+/** Raw player ids in a coach's note, as "Name (POS)". */
+function named(club: ClubState, text: string): string {
+  const by = new Map(club.players.map((p) => [p.id, p]));
+  return text.replace(/\b\d{5,}\b/g, (id) => { const p = by.get(id); return p === undefined ? id : `${p.name} (${p.position})`; });
+}
+
+const isGoalie = (p: { position: string }) => p.position === 'G';
+const isDefencePos = (pos: string) => pos === 'LD' || pos === 'RD';
+const groupOrder = (pos: string) => ['C', 'LW', 'RW', 'LD', 'RD', 'G'].indexOf(pos);
+
+export function rosterView(st: LeagueState, clubId?: string): RosterView {
+  const club = clubOf(st, clubId ?? st.userClub);
+  const mine = club.id === st.userClub;
+  const sk = new Map(skaterTotals(st, { club: club.id }).map((x) => [x.id, x]));
+  const gk = new Map(goalieTotals(st, { club: club.id }).map((x) => [x.id, x]));
+  const sums = st.stats.regular.skaters;
+  const dep = deployment(club);
+  const scratched = new Set(club.scratches);
+  const rows: RosterRow[] = club.players.map((p): RosterRow => {
+    const s = sk.get(p.id), g = gk.get(p.id);
+    return {
+      id: p.id, name: p.name, number: p.number, position: p.position, age: p.age, overall: wholeRating(p.overall), shoots: isGoalie(p) ? (p.catches ?? 'L') : p.shoots,
+      style: p.style?.primary ?? null, secondary: p.style?.secondary ?? null, badges: p.badges ?? [],
+      status: scratched.has(p.id) ? 'scratched' : dep.reserve.has(p.id) ? 'reserve' : 'dressed',
+      slot: dep.slot.get(p.id) ?? null,
+      gp: s?.gp ?? g?.gp ?? 0, g: s?.g ?? 0, a: s?.a ?? 0, p: s?.p ?? 0, plusMinus: s?.plusMinus ?? 0, pim: s?.pim ?? 0, shots: s?.shots ?? 0, toiPerGame: s?.toiPerGame ?? 0,
+      shootingPct: s?.shootingPct ?? 0, hits: s?.hits ?? 0, blocks: s?.blocks ?? 0, takeaways: s?.takeaways ?? 0, giveaways: s?.giveaways ?? 0,
+      faceoffPct: s?.faceoffPct ?? 0, faceoffs: (s?.faceoffsWon ?? 0) + (s?.faceoffsLost ?? 0),
+      ppg: s?.ppg ?? 0, ppp: s?.ppp ?? 0, shg: s?.shg ?? 0, gwg: s?.gwg ?? 0,
+      toiPpPerGame: s !== undefined && s.gp > 0 ? (sums[p.id]?.toiPp ?? 0) / s.gp : 0, toiShPerGame: s !== undefined && s.gp > 0 ? (sums[p.id]?.toiSh ?? 0) / s.gp : 0,
+      w: g?.w ?? 0, l: g?.l ?? 0, otl: g?.otl ?? 0, savePct: g?.savePct ?? 0, gaa: g?.gaa ?? 0, shutouts: g?.shutouts ?? 0,
+      gs: g?.gs ?? 0, shotsAgainst: g?.sa ?? 0, saves: g?.saves ?? 0,
+      cap: p.contract?.capHit ?? null, until: p.contract === null || p.contract === undefined ? null : untilYear(p.contract.through),
+    };
+  }).sort((a, b) => groupOrder(a.position) - groupOrder(b.position) || b.overall - a.overall || a.name.localeCompare(b.name));
+  const games = st.schedule.filter((s) => s.home === club.id || s.away === club.id);
+  const played = games.filter((s) => st.results[s.id] !== undefined);
+  return {
+    club: club.id, mine,
+    record: standings(st).find((r) => r.club === club.id)!,
+    cap: club.cap, capLimit: st.capLimits.upper,
+    rows,
+    lineup: club.lines === null ? 'coach' : 'owner',
+    notes: mine ? dep.notes.map((n) => named(club, n)) : [],
+    dressed: dep.dressed,
+    recent: played.slice(-5).reverse().map((s) => gameLine(st, s)),
+    next: games.filter((s) => st.results[s.id] === undefined).slice(0, 3).map((s) => gameLine(st, s)),
+  };
+}
+
+/** A goalie's season line for the Lines page: "W-L-OTL · .917", or '' before he has played. */
+export function goalieLine(g: { gp: number; w: number; l: number; otl: number; savePct: number } | undefined): string {
+  return g === undefined || g.gp === 0 ? '' : `${g.w}-${g.l}-${g.otl} · ${g.savePct.toFixed(3).replace(/^0/, '')}`;
+}
+
+/**
+ * A skater's type for a chip: the engine's label (the secondary's adjective then the primary: "Sniping Power Forward"; the
+ * primary alone when pure). Offensive and Defensive Defenceman together (either order) read as the primary alone.
+ */
+export function styleLabel(style: { primary: string; secondary: string | null } | null | undefined): string | null {
+  if (style === null || style === undefined) return null;
+  const { primary, secondary } = style;
+  if (secondary === null || !(secondary in STYLES)) return primary;
+  if (new Set([primary, secondary]).size === 2 && [primary, secondary].every((x) => x === 'Offensive Defenceman' || x === 'Defensive Defenceman')) return primary;
+  return engineStyleLabel(primary as Style, secondary as Style);
+}
+
+export function linesView(st: LeagueState): LinesView {
+  const club = clubOf(st, st.userClub);
+  const pts = new Map(skaterTotals(st, { club: club.id }).map((x) => [x.id, x.p]));
+  const scratched = new Set(club.scratches);
+  const gt = new Map(goalieTotals(st, { club: club.id }).map((x) => [x.id, x]));
+  const option = (p: LeaguePlayer): LineOption => ({ id: p.id, name: p.name, position: p.position, overall: wholeRating(p.overall), points: pts.get(p.id) ?? 0, record: goalieLine(gt.get(p.id)), style: isGoalie(p) ? null : styleLabel(p.style), scratched: scratched.has(p.id) });
+  const order = (a: LeaguePlayer, b: LeaguePlayer) => groupOrder(a.position) - groupOrder(b.position) || b.overall - a.overall || a.name.localeCompare(b.name);
+  const skaters = club.players.filter((p) => !isGoalie(p)).sort(order).map(option);
+  const goalies = club.players.filter(isGoalie).sort(order).map(option);
+  const dep = deployment(club);
+  const play = dep.team.lines;
+  const posOf = new Map(club.players.map((p) => [p.id, p.position]));
+  const own = club.lines;
+  const coachF = own === null || leftToCoach(own.forwards), coachD = own === null || leftToCoach(own.defence);
+  const groups: LineGroup[] = [
+    {
+      key: 'forwards', label: 'Forward lines', coach: coachF,
+      units: Array.from({ length: TUNING.lines }, (_, i) => ({
+        label: `Line ${i + 1}`,
+        slots: FS.map((pos, k) => { const playing = play.forwards[i]?.[k] ?? ''; return { label: pos, own: coachF ? '' : own!.forwards[i]?.[k] ?? '', playing, off: isDefencePos(posOf.get(playing) ?? ''), lock: club.locks?.[lockKey('forwards', i, k)] ?? '' }; }),
+      })),
+    },
+    {
+      key: 'defence', label: 'Defence pairs', coach: coachD,
+      units: Array.from({ length: TUNING.pairs }, (_, i) => ({
+        label: `Pair ${i + 1}`,
+        slots: DS.map((pos, k) => { const playing = play.defence[i]?.[k] ?? ''; const p = posOf.get(playing) ?? 'LD'; return { label: pos, own: coachD ? '' : own!.defence[i]?.[k] ?? '', playing, off: !isDefencePos(p), lock: club.locks?.[lockKey('defence', i, k)] ?? '' }; }),
+      })),
+    },
+  ];
+  const playingUnits = clubUnits(club);
+  for (const u of UNITS) {
+    const mineU = club.units?.[u.key];
+    const coach = leftToCoach(mineU);
+    groups.push({
+      key: u.key, label: u.label, coach,
+      units: Array.from({ length: u.count }, (_, i) => ({
+        label: `${u.unit}${i + 1}`,
+        slots: Array.from({ length: u.size }, (_, k) => ({ label: String(k + 1), own: coach ? '' : mineU?.[i]?.[k] ?? '', playing: playingUnits[u.key][i]?.[k] ?? '', off: false, lock: club.locks?.[lockKey(u.key, i, k)] ?? '' })),
+      })),
+    });
+  }
+  const coachTeam = coachPlan({ ...club, goalie: null }, shownCtx()).team;
+  const out = new Set(coachTeam.scratches ?? []);
+  const backup = club.players.find((p) => isGoalie(p) && !out.has(p.id) && p.id !== coachTeam.lines.goalie);
+  const starter = club.players.find((p) => p.id === coachTeam.lines.goalie);
+  // The coach's rotation for these two goalies: the closer their overalls, the more the backup plays (coach.ts backupEvery).
+  const every = backup !== undefined && starter !== undefined ? backupEvery(starter.overall - backup.overall) : TUNING.backupEvery;
+  return {
+    club: club.id, skaters, goalies, groups,
+    goalie: { own: club.goalie, starter: coachTeam.lines.goalie, backup: backup?.id ?? null, backupEvery: every },
+    notes: dep.notes.map((n) => named(club, n)),
+  };
+}
+
+/** Scratches or dresses one of the user club's men. A scratched man's slots go to the coach; returns where he was. */
+export function scratch(st: LeagueState, id: string, out: boolean): { state: LeagueState; freed: string[]; dressed: { skaters: number; goalies: number } } {
+  const club = clubOf(st, st.userClub);
+  const p = club.players.find((x) => x.id === id);
+  if (p === undefined) throw new Error(`no player ${id} on the ${club.name}`);
+  const freed: string[] = [];
+  const patch: ClubPatch = { scratches: out ? [...new Set([...club.scratches, id])] : club.scratches.filter((x) => x !== id) };
+  if (out) {
+    const free = (units: string[][], label: (i: number, k: number) => string) => units.map((u, i) => u.map((x, k) => { if (x !== id) return x; freed.push(label(i, k)); return ''; }));
+    if (club.lines !== null) {
+      patch.lines = {
+        forwards: free(club.lines.forwards, (i, k) => `line ${i + 1} ${FS[k]}`) as [string, string, string][],
+        defence: free(club.lines.defence, (i, k) => `pair ${i + 1} ${DS[k]}`) as [string, string][],
+        goalie: club.lines.goalie,
+      };
+    }
+    if (club.units !== null && club.units !== undefined) {
+      const u = club.units;
+      patch.units = {
+        powerPlay: free(u.powerPlay, (i) => `PP${i + 1}`), penaltyKill: free(u.penaltyKill, (i) => `PK${i + 1}`), overtime: free(u.overtime, (i) => `OT${i + 1}`),
+      };
+    }
+    if (club.goalie === id) { patch.goalie = null; freed.push('starting goalie'); }
+  }
+  const state = setClub(st, club.id, patch);
+  return { state, freed: [...new Set(freed)], dressed: deployment(clubOf(state, club.id)).dressed };
+}
+
+/**
+ * The tactics the owner can pick, as the stats sim reads them. `claims` lists the team stats an option moves, and
+ * test/tactics.test.ts plays 1,000 games against the default to check each moves that way (the page's marker row is
+ * built from them). `active: false`: the sim does not read the option (never drawn; the test checks it changes nothing).
+ * `offered: false`: worse on goals for every club today; comes back when a tactic's effect depends on the club's players.
+ * The sim still reads it, and a save that holds it loads, plays and saves unchanged.
+ */
+export const TACTIC_CHOICES: TacticDef[] = [
+  {
+    key: 'forecheck', label: 'Forecheck', default: 'balanced',
+    options: [
+      { value: 'passive', label: 'Passive', active: true, claims: [{ stat: 'hits', dir: 'down' }, { stat: 'takeaways', dir: 'down' }, { stat: 'pim', dir: 'down' }, { stat: 'shotsAgainst', dir: 'up' }] },
+      { value: 'balanced', label: 'Balanced', active: true, claims: [] },
+      {
+        value: 'aggressive', label: 'Aggressive', active: true,
+        claims: [{ stat: 'hits', dir: 'up' }, { stat: 'takeaways', dir: 'up' }, { stat: 'shotsFor', dir: 'up' }, { stat: 'shotsAgainst', dir: 'down' }, { stat: 'pim', dir: 'up' }, { stat: 'goalsAgainst', dir: 'up' }],
+      },
+    ],
+  },
+  {
+    key: 'defence', label: 'Own zone', default: 'collapse',
+    options: [
+      { value: 'collapse', label: 'Collapse to the net', active: true, claims: [] },
+      { value: 'pressure', label: 'Pressure the puck', active: true, offered: false, claims: [{ stat: 'takeaways', dir: 'up' }, { stat: 'blocks', dir: 'down' }, { stat: 'shotsAgainst', dir: 'up' }, { stat: 'goalsAgainst', dir: 'up' }] },
+    ],
+  },
+  {
+    key: 'offence', label: 'In the offensive zone', default: 'cycle',
+    options: [
+      { value: 'cycle', label: 'Cycle low', active: true, claims: [] },
+      { value: 'pointShots', label: 'Shots from the point', active: true, offered: false, claims: [{ stat: 'defenceShots', dir: 'up' }, { stat: 'forwardShots', dir: 'down' }, { stat: 'goalsFor', dir: 'down' }] },
+      { value: 'rush', label: 'Attack off the rush', active: false, claims: [] },
+    ],
+  },
+  {
+    key: 'zoneEntry', label: 'Zone entry', default: 'mixed',
+    options: [
+      { value: 'carry', label: 'Carry it in', active: false, claims: [] },
+      { value: 'mixed', label: 'Mixed', active: true, claims: [] },
+      { value: 'dump', label: 'Dump and chase', active: false, claims: [] },
+    ],
+  },
+  {
+    key: 'pinch', label: 'Defencemen pinch', default: 'sometimes',
+    options: [
+      { value: 'often', label: 'Often', active: false, claims: [] },
+      { value: 'sometimes', label: 'Sometimes', active: true, claims: [] },
+      { value: 'rarely', label: 'Rarely', active: false, claims: [] },
+    ],
+  },
+];
+
+const STAT_LABEL: Record<TacticStat, string> = {
+  hits: 'Hits', takeaways: 'Takeaways', blocks: 'Blocks', pim: 'PIM', shotsFor: 'Shots', shotsAgainst: 'SA', goalsFor: 'GF', goalsAgainst: 'GA', defenceShots: 'D shots', forwardShots: 'F shots',
+};
+const marks = (claims: TacticDef['options'][number]['claims']): string => claims.map((c) => `${STAT_LABEL[c.stat]} ${c.dir === 'up' ? '↑' : '↓'}`).join(' · ');
+
+/** What the page draws: options the sim reads and that are worth choosing, in groups of two or more. A saved value that is no longer drawn shows with the default. */
+export function tacticsView(st: LeagueState): TacticsView {
+  const club = clubOf(st, st.userClub);
+  const saved = club.tactics as unknown as Record<string, string | undefined> | null;
+  const choices: TacticChoice[] = [];
+  for (const c of TACTIC_CHOICES) {
+    const now = saved?.[c.key] ?? c.default;
+    const plain = c.options.filter((o) => o.active && o.offered !== false);
+    const extra = c.options.filter((o) => o.value === now && !plain.includes(o));
+    const drawn = new Set([...plain, ...extra, ...(extra.length > 0 ? c.options.filter((o) => o.value === c.default) : [])]);
+    if (drawn.size < 2) continue;
+    choices.push({ key: c.key, label: c.label, default: c.default, options: c.options.filter((o) => drawn.has(o)).map((o) => ({ value: o.value, label: o.label, marks: marks(o.claims) })) });
+  }
+  return { club: club.id, own: club.tactics, defaults: { forecheck: TUNING.tactics.forecheck, shiftSeconds: { ...TUNING.tactics.shiftSeconds } }, choices };
+}
+
+const LABELS: Record<string, string> = {
+  wristAccuracy: 'Wrist shot accuracy', wristPower: 'Wrist shot power', slapAccuracy: 'Slap shot accuracy', slapPower: 'Slap shot power',
+  passing: 'Passing', vision: 'Vision', puckHandling: 'Puck handling', handEye: 'Hand-eye', faceoffs: 'Faceoffs',
+  speed: 'Speed', acceleration: 'Acceleration', agility: 'Agility', balance: 'Balance', stamina: 'Stamina',
+  strength: 'Strength', bodyChecking: 'Body checking', aggression: 'Aggression', fighting: 'Fighting', durability: 'Durability',
+  defensivePositioning: 'Positioning', stickChecking: 'Stick checking', shotBlocking: 'Shot blocking',
+  iq: 'Hockey sense', poise: 'Poise', compete: 'Compete', discipline: 'Discipline', fortitude: 'Fortitude',
+  reflexes: 'Reflexes', positioning: 'Positioning', reboundControl: 'Rebound control', glove: 'Glove', blocker: 'Blocker', lateral: 'Lateral movement',
+};
+const SKATER_GROUPS: [string, string[]][] = [
+  ['Shooting', ['wristAccuracy', 'wristPower', 'slapAccuracy', 'slapPower']],
+  ['Playmaking', ['passing', 'vision', 'puckHandling', 'handEye', 'faceoffs']],
+  ['Skating', ['speed', 'acceleration', 'agility', 'balance', 'stamina']],
+  ['Physical', ['strength', 'bodyChecking', 'aggression', 'fighting', 'durability']],
+  ['Defence', ['defensivePositioning', 'stickChecking', 'shotBlocking']],
+  ['Mental', ['iq', 'poise', 'compete', 'discipline', 'fortitude']],
+];
+const GOALIE_GROUPS: [string, string[]][] = [
+  ['Goaltending', ['reflexes', 'positioning', 'reboundControl', 'glove', 'blocker', 'lateral']],
+  ['Puck and poise', ['puckHandling', 'poise']],
+];
+
+export function ratingGroups(p: LeaguePlayer): RatingGroup[] {
+  const src = (isGoalie(p) && p.goalie !== null ? p.goalie : p.attrs) as unknown as Record<string, number>;
+  return (isGoalie(p) ? GOALIE_GROUPS : SKATER_GROUPS).map(([group, keys]) => {
+    const items = keys.filter((k) => typeof src[k] === 'number').map((k) => ({ key: k, label: LABELS[k] ?? k, value: wholeRating(src[k]!) }));
+    return { group, stars: starsOf(Math.round(items.reduce((s, x) => s + x.value, 0) / Math.max(1, items.length))), items };
+  });
+}
+
+export function playerView(st: LeagueState, id: string): PlayerView {
+  let club: ClubState | undefined, p: LeaguePlayer | undefined;
+  for (const c of st.clubs) { const x = c.players.find((q) => q.id === id); if (x !== undefined) { club = c; p = x; break; } }
+  if (club === undefined || p === undefined) throw new Error(`no player ${id} in the league`);
+  const goalie = isGoalie(p);
+  const line = (playoffs: boolean): SkaterTotal | GoalieTotal | null =>
+    (goalie ? goalieTotals(st, { club: club!.id, playoffs }) : skaterTotals(st, { club: club!.id, playoffs })).find((x) => x.id === id) ?? null;
+  const dep = deployment(club);
+  const log: GameLogRow[] = [];
+  for (const s of st.schedule) {
+    if (s.home !== club.id && s.away !== club.id) continue;
+    const rec = st.results[s.id];
+    if (rec === undefined || rec.trimmed === true) continue;
+    const r = rec.result;
+    const side = s.home === club.id ? 'home' : 'away';
+    const sk = r.skaters.find((x) => x.id === id), gl = r.goalies.find((x) => x.id === id);
+    if (sk === undefined && gl === undefined) continue;
+    const ours = r.score[side], theirs = r.score[side === 'home' ? 'away' : 'home'];
+    const outcome = ours > theirs ? 'W' : r.decidedIn !== 'regulation' && s.round === undefined ? 'OTL' : 'L';
+    const suffix = r.decidedIn === 'overtime' ? ' OT' : r.decidedIn === 'shootout' ? ' SO' : '';
+    log.push({
+      id: s.id, date: s.date, label: s.round !== undefined ? `R${s.round} G${s.id.split('-G')[1] ?? ''}` : null,
+      opp: side === 'home' ? s.away : s.home, home: side === 'home', outcome, result: `${outcome === 'OTL' ? 'L' : outcome} ${ours}-${theirs}${suffix}`,
+      g: sk?.goals ?? 0, a: sk?.assists ?? 0, plusMinus: sk?.plusMinus ?? 0, shots: sk?.shots ?? 0, pim: sk?.pim ?? 0, hits: sk?.hits ?? 0, blocks: sk?.blocks ?? 0,
+      toi: sk?.toi ?? gl?.toi ?? 0,
+      sa: gl?.shotsAgainst ?? 0, sv: gl?.saves ?? 0, ga: gl?.goalsAgainst ?? 0, decision: gl?.decision ?? null,
+    });
+  }
+  return {
+    id: p.id, name: p.name, number: p.number, position: p.position, age: p.age, shoots: p.shoots, catches: goalie ? (p.catches ?? 'L') : null,
+    heightCm: p.heightCm, weightKg: p.weightKg, overall: wholeRating(p.overall), club: club.id, mine: club.id === st.userClub,
+    style: p.style ? { primary: p.style.primary, secondary: p.style.secondary } : null, badges: p.badges ?? [],
+    status: club.scratches.includes(p.id) ? 'scratched' : dep.reserve.has(p.id) ? 'reserve' : 'dressed',
+    slot: dep.slot.get(p.id) ?? null,
+    contract: p.contract ?? null,
+    ratings: ratingGroups(p),
+    real: p.real,
+    regular: line(false), playoffs: line(true),
+    log: log.reverse(),
+    logCovers: club.id === st.userClub ? 'all' : 'recent',
+  };
+}

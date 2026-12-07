@@ -1,0 +1,372 @@
+# Seasons Roll Over Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** After the Cup is won the owner gets an off-season and a new season, for as many years as he likes, with players who grow toward a shown potential, age past it and retire, and rookies who replace them.
+
+**Architecture:** Everything lives in the season layer (`packages/league`) as pure functions over the plain-JSON state: hidden growth values per player (`state.dev`), a growth step run on the first of each month and in the summer, a `closeSeason` that writes the off-season summary, and a `startNextSeason` that rolls the state over. The worker calls them; the page only draws view-models. Ratings are re-read after every step with the build's own overall formula (`packages/data/src/overall.ts`, made importable without the build's file code).
+
+**Tech Stack:** TypeScript (strict, ESM, npm workspaces), vitest, tsx, Vite + vite-plugin-singlefile, Playwright (pre-installed Chromium) for screenshots.
+
+**Spec:** `docs/superpowers/specs/2026-12-06-seasons-roll-over-design.md`, sections 5, 6, 7 (the parts named in Task 7), 8. Sections 1 to 4 (careers, awards, milestones, alerts, the History page) are the next plan; this plan only writes the `history` entry they will read.
+
+## Global Constraints
+
+- Deterministic: everything random comes from the save's seed through named streams (`rng(hashString(name) ^ seed ...)` in `packages/league/src/util.ts`); the same save and the same clicks give the same league. No `Math.random`, no `Date` in `packages/league`.
+- The season state stays plain JSON; a save is `JSON.stringify` of it.
+- Saves move to version 3. A version 2 save is converted when loaded (hidden growth values made from the save's seed), with a test: the owner has a season in progress.
+- Stage 1's tests and both scorecards stay green. `newLeague(file, club, seed)` without options plays exactly as today (growth off); the worker's `new` passes `{ growth: true }`. A test that pins the text "version 2" may be restated to 3 and is listed in the report; no numeric bar moves.
+- The rollover takes under 2 seconds; a month's growth step under 100 ms (both on this machine, real league file).
+- A save after 20 seasons is under 4.8 MB as JSON (the existing real-season test's limit is 5 MB; saves are kept in IndexedDB).
+- Ratings are stored to one decimal on the shown scale; the page rounds (`wholeRating`). The 27 skater and 8 goalie attributes the league file has now; no new rating names.
+- A rating moves only with performance, health and morale (growth and age are performance over time); the page shows one number with ▲ or ▼.
+- No explaining sentences on screens: labels and numbers. Phone width (390px) works on every new page with no sideways scroll of the page body.
+- The game shows only what is built: no awards, milestones, alerts, History page, trades or contract talks in this plan, and no placeholder for them.
+- Plain TS + DOM on the page: `h()` builder, never innerHTML, hash routes, the worker owns the state. No new dependency.
+- Tuning constants for this stage live in `TUNING.growth`, `TUNING.potential`, `TUNING.retire`, `TUNING.rookies` in `packages/league/src/tuning.ts`. The values in this plan are starting values; Task 5 fits them to the bars. The bars themselves never move.
+- Generated players have invented names from lists of common first and last names; never a real player's full name on purpose, and nothing quoted from a real person.
+- Test-first. Commands: `npm -w packages/league run test`, `npm -w packages/data run test`, `npm -w apps/game run test`, `npm run typecheck`, `npm -w apps/game run build:single`. Never `git stash`, amend, rebase, squash or force-push. No pull request. Branch `season`. `packages/engine`, `packages/sim`, `apps/debug`, `apps/viewer` are not modified.
+
+## Review Focus
+
+1. A version 2 save loaded mid-season, mid-playoffs and after the final: it converts, plays on, and reaches the off-season; loading it twice gives the same hidden values.
+2. The owner's lines, units, locks, starting goalie and scratches naming a man who retired: the next season starts, the coach fills the hole, a news line names him.
+3. A club left short by retirements (no goalie, nine forwards): it is filled before the next season and can ice a legal line-up on day 0.
+4. Saving in the off-season, loading, and starting the next season gives exactly the league that starting it straight away gives.
+5. A player aged 18 or 41, a goalie, and a generated rookie each going through twenty summers: ratings stay within 40 to 99, nothing is NaN, and the potential shown never sits below what he is.
+
+## File Structure
+
+- `packages/data/src/overall.ts`: gains `overallRaw` (unrounded). Stays free of `node:fs`.
+- `packages/league/src/growth.ts`: kinds of attribute, hidden values, one growth step, re-rating a player.
+- `packages/league/src/potential.ts`: the shown estimate (stars, tier, how sure, range, locked) and the summer shift.
+- `packages/league/src/rookies.ts`, `names.ts`: generated players.
+- `packages/league/src/offseason.ts`: `closeSeason`, `startNextSeason`, retirements, contracts moving on a year, the history entry.
+- `packages/league/src/season.ts`: calls the monthly step when a day closes.
+- `packages/league/src/save.ts`: version 3 and the version 2 conversion.
+- `packages/league/scripts/seasons-scorecard.ts`: the multi-season bars.
+- `apps/game/src/views-growth.ts`: off-season, potential and trend view-models. `apps/game/src/ui/offseason.ts`: the page.
+
+---
+
+### Task 1: Hidden growth values and the growth step
+
+**Files:**
+- Modify: `packages/data/src/overall.ts`, `packages/league/package.json` (`@hockey/data` becomes a dependency), `packages/league/src/tuning.ts`, `packages/league/src/types.ts`
+- Create: `packages/league/src/growth.ts`, `packages/league/test/growth.test.ts`
+
+**Interfaces (produces):**
+```ts
+// packages/data/src/overall.ts
+/** `overall` before rounding and clamping (tuned scale). `overall(def, p) === clampOverall(overallRaw(def, p))`. */
+export function overallRaw(def: PlayerDef, production?: number): number;
+
+// packages/league/src/types.ts
+/** Hidden. `pot`: a ceiling per attribute on the shown scale, one decimal, in SKATER_ATTRS order (GOALIE_ATTRS for a goalie). */
+export type Dev = {
+  pot: number[];
+  /** Years his peak ages shift: -2 (early) to +2 (late). */
+  timing: number;
+  /** 0.6 (ages gracefully) to 1.6 (falls off a cliff). */
+  fade: number;
+  /** 0.5 to 1.5: how much of the gap he closes in a year. */
+  drive: number;
+  /** Shown overall minus the formula's value at the start (his production share and rounding), kept through growth. */
+  offset: number;
+};
+
+// packages/league/src/growth.ts
+export type Kind = 'legs' | 'hands' | 'body' | 'head' | 'goalie' | 'fixed' | 'durability';
+export const KIND_OF: Record<string, Kind>;            // every SKATER_ATTRS and GOALIE_ATTRS key
+export function makeDev(p: LeaguePlayer, seed: number): Dev;
+/** One step: `share` of a year's change (Task 2: 0.08 a month, 0.52 in the summer). `played`: 0 to 1. */
+export function growthStep(p: LeaguePlayer, dev: Dev, share: number, played: number, seed: number, stamp: string): LeaguePlayer;
+/** Overall (shown scale, one decimal) and badges from his attributes; style and habits stay. */
+export function rerate(p: LeaguePlayer, dev: Dev): LeaguePlayer;
+```
+
+Kinds (spec section 5): legs = speed, acceleration, agility, stamina; hands = wristAccuracy, wristPower, slapAccuracy, slapPower, passing, puckHandling, handEye; body = strength, balance, bodyChecking; head = vision, iq, defensivePositioning, faceoffs, poise, stickChecking, shotBlocking, discipline; fixed = aggression, fighting, compete, fortitude; durability = durability; goalie = every goalie attribute.
+
+`TUNING.growth` starting values: `peak` (age growth ends) legs 24, hands 26, body 27, head 29, goalie 28.5; `fadeFrom` legs 29, hands 31, body 32, head 34, goalie 34, fixed 33, durability 30; `close` (share of the gap to potential closed in a year) 0.34 at five or more years before `peak`, falling in a straight line to 0.10 at `peak`, 0 after; `lose` (shown points a year after `fadeFrom`) 0.55, times `1 + 0.22 * yearsPast`, times `fade`; fixed kinds lose 0.1 a year; `luck` a factor 0.6 to 1.4; `gapPerYear` 1.5 shown points of potential above current per year left before `peak`, times a per-player ceiling factor 0.3 to 2.2, times per-attribute noise 0.6 to 1.4; `tool`: 15% of skaters under 23 get one legs/hands/head attribute with 8 to 14 more. Effective age = age − timing. Everything clamps to 40..99.
+
+- [ ] **Step 1: `overallRaw`.** Test in `packages/data/test/production.test.ts`: for every player of a small fixture, `overall(def, x)` equals `Math.max(1, Math.min(99, Math.round(overallRaw(def, x))))`. Implement by splitting `overall`. Run `npm -w packages/data run test`.
+- [ ] **Step 2: Failing tests in `growth.test.ts`** (real league file through `leagueFile()` in `test/helpers.ts`):
+
+```ts
+it('makeDev is the same for the same seed and differs by seed', () => {
+  expect(makeDev(p, 7)).toEqual(makeDev(p, 7));
+  expect(makeDev(p, 7)).not.toEqual(makeDev(p, 8));
+});
+it('potential is never below what he is, and equals it past the peak of that kind', () => {
+  for (const p of all) { const d = makeDev(p, 7); attrsOf(p).forEach((v, i) => expect(d.pot[i]).toBeGreaterThanOrEqual(v)); }
+  const old = all.find((p) => p.age >= 33 && p.position !== 'G')!;
+  expect(makeDev(old, 7).pot[IDX.speed]).toBe(old.attrs.speed);
+});
+it('rerate of an unchanged player returns his overall', () => {
+  for (const p of all) expect(rerate(p, makeDev(p, 7)).overall).toBe(p.overall);
+});
+it('a 20-year-old regular gains over a full year of steps; a 36-year-old loses', () => {
+  expect(yearOf(young).overall).toBeGreaterThan(young.overall);
+  expect(yearOf(vet).overall).toBeLessThan(vet.overall);
+});
+it('a player who sat grows less than one who played', () => {
+  expect(yearOf(young, 0).overall).toBeLessThan(yearOf(young, 1).overall);
+});
+it('twenty years of steps keep every rating in 40..99 and finite', () => { /* ages 18, 41, a goalie */ });
+it('legs fade before head: at 33 speed has fallen and hockey sense has not', () => {});
+it('a step never lifts an attribute above its potential', () => {});
+```
+`yearOf(p, played = 1)` applies seven steps with shares `[0.08, 0.08, 0.08, 0.08, 0.08, 0.08, 0.52]`.
+- [ ] **Step 3: Run, see them fail** (`npm -w packages/league run test -- growth`).
+- [ ] **Step 4: Implement `growth.ts`.** Import the formula as `@hockey/data/src/overall` (never the package index, which pulls in `node:fs`). `rerate`: overall = `mapLevel(overallRaw(tunedDef))` + `dev.offset`, one decimal, clamped 40..99 (`mapLevel` from `@hockey/sim`; `tunedDef` maps each attribute back with the inverse of `RATING_MAP`); badges from `earnedBadges` (`@hockey/engine/src/badges`). `makeDev` sets `offset` so `rerate` of the untouched player is exact. A goalie's `pot` is over `GOALIE_ATTRS`; his skater attributes do not move.
+- [ ] **Step 5: Run league and data tests, typecheck. Commit.**
+
+### Task 2: Growth through the season
+
+**Files:**
+- Modify: `packages/league/src/types.ts`, `season.ts`, `save.ts`, `index.ts`; tests that pin "version 2" (list them)
+- Create: `packages/league/test/growing.test.ts`
+
+**Interfaces:**
+- Consumes: `makeDev`, `growthStep`, `rerate`.
+- Produces:
+```ts
+// LeagueState
+version: 3;
+/** Growth, ageing and the off-season are on (off: the season plays as stage 1 did). */
+growth: boolean;
+/** Hidden values by player id (empty when growth is off). */
+dev: Record<string, Dev>;
+/** Overalls before the latest growth step and the day it ran: the page's ▲/▼. */
+trend: { day: number; overall: Record<string, number> } | null;
+
+export function newLeague(file: LeagueFile, userClub: string, seed: number, opts?: { growth?: boolean }): LeagueState;
+/** The steps due between two days: one for each first of the month from November to April passed. */
+export function monthSteps(start: string, fromDay: number, toDay: number): number;
+```
+
+- [ ] **Step 1: Failing tests** in `growing.test.ts` (fake simulator from `test/helpers.ts`):
+```ts
+it('newLeague without options has growth off and no dev', () => { expect(s.growth).toBe(false); expect(s.dev).toEqual({}); });
+it('with growth off a season is the season stage 1 plays', () => { /* fingerprint equals the one season.test.ts pins */ });
+it('monthSteps counts the firsts of November to April', () => {
+  expect(monthSteps('2026-09-29', 0, 32)).toBe(0);     // 29 Sep to 31 Oct
+  expect(monthSteps('2026-09-29', 32, 34)).toBe(1);    // passes 1 Nov
+  expect(monthSteps('2026-09-29', 0, 250)).toBe(6);
+});
+it('ratings are unchanged until 1 November, then a step runs once', () => {});
+it('six steps have run by the end of the regular season; trend holds the overalls before the last one', () => {});
+it('a split season (save, load, play on) equals a straight one with growth on', () => {});
+it('a version 2 save converts: growth on, dev for every player, same dev on a second load', () => {});
+it('a version 2 save from mid-season, mid-playoffs and after the final each convert and play on', () => {});
+it('a version 1 save is still refused', () => {});
+it('a month step on the real file takes under 100 ms', () => {});
+```
+- [ ] **Step 2: Run, see them fail.**
+- [ ] **Step 3: Implement.** In the code that closes a day in `season.ts`, when `state.growth` and `monthSteps(...) > 0`: run `growthStep` with share 0.08 for every player (`played` = games dressed so far over his club's games, 1 at 60% or more, straight line below, floor 0.3), then `rerate`; write `trend`. Stream stamp: season + month, so a reload repeats it. `loadFromJson`: version 3 as is; version 2 gains `growth: true`, `dev` from `makeDev(p, seed)` for every player, `trend: null`, then becomes version 3; version 1 refused as now.
+- [ ] **Step 4: Run all league tests; restate "version 2" texts; typecheck. Commit.**
+
+### Task 3: Potential as shown
+
+**Files:**
+- Create: `packages/league/src/potential.ts`, `packages/league/test/potential.test.ts`
+- Modify: `packages/league/src/types.ts`, `tuning.ts`, `index.ts`, `season.ts` (`newLeague` fills `shown`), `save.ts` (conversion fills it)
+
+**Interfaces (produces):**
+```ts
+export type Tier = 'Franchise' | 'Elite' | 'Top line' | 'Top pair' | 'Starter' | 'Top 6' | 'Top 4' | 'Top 9' | 'Bottom pair' | 'Backup' | 'Depth';
+/** What the page shows, fixed for a season. `stars` 0.5 to 5 in halves; `range` shown overalls; `locked`: grey, reads as what he is now. */
+export type ShownPotential = { stars: number; tier: Tier; sure: 'high' | 'medium' | 'low' | null; range: [number, number] | null; locked: boolean; pot: number[] | null };
+// LeagueState
+shown: Record<string, ShownPotential>;
+
+export function lockAge(dev: Dev): number;                       // 26 when timing <= -1, else 27
+export function potentialOverall(p: LeaguePlayer, dev: Dev): number;   // rerate with attributes at dev.pot
+export function tierOf(position: string, overall: number): Tier;
+export function starsOf(overall: number): number;
+/** The estimate for this season: truth plus an error that shrinks with age and NHL games; `prev` holds the tier within one step. */
+export function showPotential(p: LeaguePlayer, dev: Dev, games: number, seed: number, season: string, prev?: ShownPotential): ShownPotential;
+```
+`TUNING.potential` starting values: tier floors on shown overall: Franchise 94, Elite 90, Top line / Top pair / Starter 86, Top 6 / Top 4 82, Top 9 / Bottom pair / Backup 78, Depth below; stars = 0.5 at 66 or less, 5 at 96 or more, straight line between, rounded to a half (the same scale as the page's `starsOf` in `apps/game/src/format.ts`, which the player page already uses for category stars); error (shown overall points, one standard deviation) 6 at 18 with no games, falling 0.6 a year of age and 0.5 per 82 games, floor 1; sure: high under 2, medium under 4, else low; range = estimate ± 1.5 errors, never below his overall, top 99. `pot` in the result is the per-attribute estimate (truth plus the same error scaled per attribute, never below current) for the two-part bars; null when locked.
+
+- [ ] **Step 1: Failing tests:**
+```ts
+it('locks at 26 for an early developer and 27 otherwise', () => {
+  expect(lockAge({ ...d, timing: -1.5 })).toBe(26); expect(lockAge({ ...d, timing: 0 })).toBe(27);
+});
+it('a locked player shows the tier of what he is, no range, no certainty, no bar estimate', () => {
+  const s = showPotential(p28, d, 400, 7, '2026-27');
+  expect(s).toMatchObject({ locked: true, tier: tierOf(p28.position, p28.overall), range: null, sure: null, pot: null });
+});
+it('the estimate is the same all season and can differ the next', () => {});
+it('an 18-year-old with no games is low certainty with a wide range; a 25-year-old with 400 games is high', () => {});
+it('the shown range never starts below his overall and never ends above 99', () => {});
+it('with prev given, the tier moves at most one step', () => {});
+it('tier names follow position: a defenceman is Top pair / Top 4 / Bottom pair, a goalie Starter / Backup', () => {});
+it('every player in a new league has a shown potential', () => {});
+```
+- [ ] **Step 2: Run, fail. Step 3: Implement. Step 4: Run, pass, typecheck. Commit.**
+
+### Task 4: The off-season and the next season
+
+**Files:**
+- Create: `packages/league/src/offseason.ts`, `rookies.ts`, `names.ts`, `packages/league/test/offseason.test.ts`, `rookies.test.ts`
+- Modify: `packages/league/src/types.ts`, `tuning.ts`, `index.ts`, `potential.ts` (the summer shift)
+
+**Interfaces:**
+- Consumes: `growthStep`, `rerate`, `makeDev`, `showPotential`, `generateSchedule`, `leagueOrder`, `skaterTotals`, `goalieTotals`.
+- Produces:
+```ts
+export type Mover = { id: string; name: string; from: number; to: number };
+export type OffseasonSummary = {
+  season: string; next: string;
+  champion: string; finalist: string;
+  retired: { id: string; name: string; club: string; age: number; position: string; overall: number }[];
+  risers: Mover[]; fallers: Mover[];                       // the user's club, five each, by summer change in overall
+  rookies: { id: string; name: string; club: string; age: number; position: string; overall: number }[];
+  resigned: { id: string; name: string; club: string; years: number; capHit: number }[];
+};
+export type HistoryEntry = {
+  season: string; champion: string; finalist: string;
+  clubs: { id: string; w: number; l: number; otl: number; pts: number }[];
+  scorers: { id: string; name: string; club: string; gp: number; g: number; a: number; p: number }[];   // top ten
+  retired: string[];                                                                                    // names
+};
+// LeagueState
+offseason: OffseasonSummary | null;
+history: HistoryEntry[];
+
+/** After the final (phase 'done', offseason null): the history entry, summer growth, potential shift, retirements, contracts, rookies. Idempotent once `offseason` is set. */
+export function closeSeason(state: LeagueState): LeagueState;
+/** From a closed season: everyone a year older, books and results cleared, a new 84-game schedule, the label and dates a year on. */
+export function startNextSeason(state: LeagueState): LeagueState;
+export function makeRookie(rnd: () => number, club: string, position: Position, level: number, id: string, season: string): LeaguePlayer;
+```
+
+Rules (spec section 6 plus the owner's rule on potential):
+- Summer growth: one `growthStep` with share 0.52, `played` from the whole season, then `rerate`; `trend` holds the overalls before it.
+- Potential shift (owner, 2026-12-06: potential "can go up or down ... based on a few factors"), for every player younger than his lock age: `d` = his rank among his position group by points a game (goalies: save %) minus his rank by overall, as a share of the group (−1 to 1), 0 with fewer than 20 games; every `pot[i]` moves by `2.5 * d + noise(±0.8)` shown points, never below the attribute. Then `shown` is made again with `prev`, so a tier moves at most one step. A player at or past his lock age gets `pot` = his attributes and a locked `shown`.
+- Retirements (`TUNING.retire`): at 45 always; from 35 with chance `0.12 + 0.10 * (age − 35) − 0.02 * (overall − 78)` clamped 0.02 to 0.9; from 32 with chance 0.5 when his overall is under the replacement level (the 12th-best spare forward, 6th-best spare defenceman or 2nd-best spare goalie in the league). A retired player leaves `clubs[].players`, `dev`, `shown`, and every line, unit, lock, goalie choice and scratch list.
+- Contracts: every contract drops its first year; its cap hit and clause become the next year's. A player with no year left is re-signed by his club (nobody changes clubs until the contracts stage): years 1 at 33 or older, 2 at 28 to 32, 3 below; cap hit from `TUNING.resign` by overall (under 76: $900K; then a straight line to $13.5M at 95, rounded to $25K); expiry UFA at 27 or older, else RFA; no clause. Club `cap.hit` is the sum of its players' cap hits, `dead` 0, `space` = upper limit − hit. `capLimits.upper` rises 5% a year, rounded to $500K; `lower` is 74% of it.
+- Rookies (`TUNING.rookies`): clubs in reverse order of last season's standings each take one in turn until every club has 14 forwards, 8 defencemen and 3 goalies. Age 19 to 23. Level (shown overall) drawn around 70 (standard deviation 3.5, floor 64, top 82), one in 25 gets +6. Position needed first (C, LW, RW, LD, RD, G by what the club is short of). Style from `stylesFor(position)`, attributes around the level with the style's bias as `packages/engine/src/roster-gen.ts` does it, habits from `blendHabits`, badges from `earnedBadges`, overall from `rerate` with offset 0. Id `r<first year of the new season>-<n>`, `nhlId` 0, `real` null, number free on his club, contract three years at $975K, expiry RFA. His `dev` is made with `makeDev`, with a ceiling factor drawn wider (0.6 to 2.6).
+- Names (`names.ts`): about 60 first and 120 last names for each of Canada, USA, Sweden, Finland, Czechia, Russia, and 25 of each for Slovakia, Germany, Switzerland; country shares 42, 28, 9, 7, 5, 5, 2, 1, 1. No two players in the league with the same full name.
+- `startNextSeason`: `age + 1`; `season` "2027-28" from "2026-27"; `start` = 7 October of the new first year; `schedule` = `generateSchedule(clubs, mix32(seed ^ year), 84, { start })` with ids prefixed by the year (`2027-G0001`), so no game seed repeats across seasons; `results` `{}`, `records` empty, both stat books empty, `playoffs` null, `phase` 'regular', `day` 0, `offseason` null, `trend` null; news cleared except one `lineup` item per hole the coach must fill on the user's club ("Line 2 C: <name> retired"); `shown` kept (made at `closeSeason`).
+- `closeSeason` throws unless `phase === 'done'`; `startNextSeason` throws unless `offseason !== null`. With `growth` off both throw ("growth is off").
+
+- [ ] **Step 1: Failing tests** (`offseason.test.ts`; a season played with the fake simulator, growth on):
+```ts
+it('closeSeason needs the final to be over', () => { expect(() => closeSeason(mid)).toThrow(); });
+it('closeSeason twice is closeSeason once', () => { expect(closeSeason(closeSeason(done))).toEqual(closeSeason(done)); });
+it('writes the history entry: champion, finalist, a line per club, ten scorers', () => {});
+it('retires everyone aged 45 and nobody under 32; league-wide 40 to 130', () => {});
+it('a retired man is in no roster, line, unit, lock, goalie choice or scratch list', () => {});
+it('every club ends with at least 14 forwards, 8 defencemen and 3 goalies', () => {});
+it('a club whose goalies all retired, or left with nine forwards, is filled and dresses a legal line-up on day 0', () => {});
+it('rookies are 19 to 23, unique ids and names, with dev, shown potential and a contract', () => {});
+it('contracts moved a year: through stays, the first year is next season; nobody is without a contract', () => {});
+it('club cap is the sum of cap hits; the upper limit rose 5%', () => {});
+it('startNextSeason: ages +1, 84 games a club, empty books and records, season label and start a year on', () => {
+  expect(next.season).toBe('2027-28'); expect(next.start).toBe('2027-10-07'); expect(next.day).toBe(0); expect(next.phase).toBe('regular');
+});
+it('game ids of the new season do not repeat the old ones', () => {});
+it('the owner’s lines keep the men still there; a hole gets a news line naming the man', () => {});
+it('save in the off-season, load, start: equals starting straight away', () => {});
+it('three seasons in a row run without a throw and every club can dress 12 F, 6 D, 2 G on day 0', () => {});
+it('a player past his lock age has a locked shown potential; a 20-year-old’s tier moved at most one step', () => {});
+it('twenty summers for an 18-year-old, a 41-year-old, a goalie and a rookie: ratings 40..99, finite, the shown range never below his overall', () => {});
+it('closeSeason and startNextSeason together take under 2 s on the real file', () => {});
+```
+`rookies.test.ts`: a rookie's attributes are within 40..99; his overall is within 3 of the level asked; 2,000 rookies have mean level 69 to 71; names come from the lists; the same stream gives the same rookie.
+- [ ] **Step 2: Run, fail. Step 3: Implement. Step 4: Run league tests, typecheck. Commit.**
+
+### Task 5: The multi-season bars
+
+**Files:**
+- Create: `packages/league/scripts/seasons-scorecard.ts`, `packages/league/test/seasons-shape.test.ts`, `docs/superpowers/reviews/seasons-scorecard.md` (the numbers)
+- Modify: root `package.json` (`"seasons:scorecard": "tsx packages/league/scripts/seasons-scorecard.ts"`), `packages/league/src/tuning.ts` (fitted values), `packages/league/package.json` (`test:seasons`)
+
+`npm run seasons:scorecard -- [seeds=3] [seasons=10] [workers=4]`: real league file, real stats sim, computer clubs only (the user club is the first club and is left to the coach), growth on; each season: regular season, playoffs, `closeSeason`, `startNextSeason`. Prints a row per measure with its band and IN or OUT, and exits 1 if any is OUT.
+
+Bars (spec section 5; they do not move):
+
+| Measure | Band |
+| --- | --- |
+| Goals a game, each season | 2.90 to 3.25 |
+| Mean scoring leader | 120 to 145 points |
+| Mean overall of dressed players, against season 1 | within 1.0 |
+| Mean overall of the ten best skaters, against season 1 | within 1.5 |
+| Mean age of dressed players | 26.5 to 28.5 |
+| Share of dressed players 35 or older | 3% to 8% |
+| Mean age of the 50 top scorers | 25 to 29 |
+| Mean yearly change in overall, ages 19 to 22 | +1.5 to +4 |
+| ages 23 to 26 | 0 to +1.5 |
+| ages 27 to 30 | −0.5 to +0.5 |
+| ages 31 to 34 | −1.5 to −0.3 |
+| ages 35 and up | −3 to −1 |
+| Rookies whose best season ends 8 or more overall away from the first estimate | 5% to 20% |
+| Players whose shown tier at the lock differs from the tier shown at 20 | 35% to 65% |
+| Retirements a year | 60 to 110 |
+| Save after season 10, as JSON | under 4.5 MB |
+
+- [ ] **Step 1: Write the script and run it once; record every row in the report.**
+- [ ] **Step 2: Fit `TUNING.growth`, `potential`, `retire`, `rookies` until every row is IN on seeds 1 to 3.** Change only those four blocks. If a row cannot be brought in without moving another out, stop and report the two rows and the values tried; do not change a band, the sim, or stage 1's tuning.
+- [ ] **Step 3: Run seeds 4 to 6 unfitted and record them (fresh seeds must also be IN; one row OUT by under 10% of its band's width on one seed is reported, not fitted).**
+- [ ] **Step 4: `seasons-shape.test.ts`** (run by `npm -w packages/league run test:seasons`, not by the default test run): three seasons on seed 1 through the real sim; goals a game in band each season; mean dressed overall within 1.0 of season 1; every club has a legal line-up each day 0.
+- [ ] **Step 5: `npm run season:scorecard -- 20` and `npm run sim:scorecard` still pass (growth off). Commit with the report.**
+
+### Task 6: The worker, the save and the view-models
+
+**Files:**
+- Modify: `apps/game/src/protocol.ts`, `worker.ts`, `views.ts`, `views-club.ts`, `store.ts` (`savedGameRow` offers Continue for versions 2 and 3), `client.ts`
+- Create: `apps/game/src/views-growth.ts`, `apps/game/src/views-growth.test.ts`; extend `worker.test.ts`
+
+**Interfaces:**
+- Consumes: `closeSeason`, `startNextSeason`, `ShownPotential`, `OffseasonSummary`, `state.trend`.
+- Produces:
+```ts
+// protocol.ts
+export type Potential = { stars: number; tier: string; sure: 'high' | 'medium' | 'low' | null; range: [number, number] | null; locked: boolean };
+export type Trend = 'up' | 'down' | null;     // his whole-number overall changed in the latest step, within 30 days
+// Request gains
+| { type: 'nextSeason' }
+// ViewRequest gains
+| { kind: 'offseason' }
+// Summary gains
+phase: 'regular' | 'playoffs' | 'offseason';  nextSeason: string | null;
+// RosterRow, LineOption and PlayerView gain
+potential: Potential | null;  trend: Trend;
+// each rating row of PlayerView gains
+potential: number | null;       // whole number, the outline of the two-part bar; null when locked or not above the value
+export type OffseasonView = {
+  season: string; next: string; champion: ClubTag; finalist: ClubTag; club: { record: string; rank: string; playoffs: string };
+  retired: { id: string; name: string; club: string; age: number; position: string; overall: number; mine: boolean }[];
+  risers: { id: string; name: string; from: number; to: number }[]; fallers: { id: string; name: string; from: number; to: number }[];
+  rookies: { id: string; name: string; age: number; position: string; overall: number; potential: Potential }[];   // the user's club
+  resigned: { id: string; name: string; years: number; capHit: number }[];                                          // the user's club
+};
+```
+The worker: `new` passes `{ growth: true }`; after any `sim` or `load` that leaves `phase === 'done'` with `offseason === null` and `growth` on, it runs `closeSeason`; `sim` in the off-season is refused ("off-season"); `nextSeason` runs `startNextSeason` and replies with the summary. Potential and trend are null for every row when the save has growth off.
+
+- [ ] **Step 1: Failing tests:** the worker closes the season after the final and reports phase 'offseason'; `sim` is refused then; `nextSeason` gives season "2027-28", day 0; the off-season view lists only the user's rookies and re-signings and marks his retired men; a roster row of a 20-year-old has potential with a range, of a 30-year-old a locked one; trend is 'up' only when the whole-number overall rose in the latest step and that step is within 30 days; a rating row's potential is null when not above the value; a version 2 save loads, plays to the final and reaches the off-season; "New game, keep lines" still works in season 2.
+- [ ] **Step 2: Run, fail. Step 3: Implement. Step 4: `npm -w apps/game test`, typecheck. Commit.**
+
+### Task 7: The page
+
+**Files:**
+- Create: `apps/game/src/ui/offseason.ts`
+- Modify: `apps/game/src/boot.ts` (route `#/offseason`), `ui/nav.ts`, `ui/home.ts`, `ui/player.ts`, `ui/roster.ts`, `ui/lines.ts`, `apps/game/index.html`, `apps/game/scripts/shots.mjs`, `boot.test.ts`
+
+Read first: `docs/superpowers/design/night/NightPlayer.dc.html` (potential block, two-part bars) and `NightTeam.dc.html` (POT column), `docs/superpowers/specs/notes-screens.md` (Potential; standing rules).
+
+- Top bar in the off-season: the sim buttons are replaced by one filled button "Start 2027-28" (sends `nextSeason`, then goes Home) and the status reads "OFF-SEASON". Menu and every page stay usable.
+- `#/offseason` (opened automatically once when the final ends, and Home's headline links to it): in this order: the season (champion over finalist as a serif headline; the user's club's record, rank and playoff line); RETIRED (the user's men first, then the league's, name, club, age, position, overall); RISERS and FALLERS (name, from → to, ▲/▼ in green/red); NEW PLAYERS (name, age, position, overall, stars); RE-SIGNED (name, years, cap hit as `$2.5M`); the "Start 2027-28" button again. Names link to the player page.
+- Player page: a POTENTIAL block under the overall: stars, the tier, "HIGH / MEDIUM / LOW" and the range `82–88`; when locked the stars and tier are grey (#6f7276) and there is no certainty or range. Each attribute bar is two-part: filled to the value (text colour), outlined (1px #55585c) to the potential when there is one. ▲ (#8fd6a0) or ▼ (#f08a7a) beside the big overall when `trend` is set.
+- Team table: a POT column of stars after OVR (grey when locked), sortable by stars; ▲/▼ beside OVR. At 900px and below OVR and POT do not stick (only Player does, as now).
+- Lines chips: the stars at the right end of the type line (grey when locked).
+- Stars are drawn with the existing `stars()` helper (the one the player page's category headings use); a locked potential passes a grey colour.
+- With growth off (an old habit of tests) none of this is drawn.
+
+- [ ] **Step 1: DOM tests** in `boot.test.ts`: after the final the page is on `#/offseason` and shows the champion; the top bar has "Start 2027-28" and no "Day" button; pressing it shows season "2027-28" on Home with a 0-0-0 record; the player page of a locked player has `.pot.locked` and no range; a Team row has a `.pot` cell with an `aria-label` ending in "stars".
+- [ ] **Step 2: Run, fail. Step 3: Implement. Step 4: Tests, typecheck, `npm -w apps/game run build:single`.**
+- [ ] **Step 5: Extend `shots.mjs`:** play to the final, screenshot off-season (1280 and 390), start the next season, screenshot Home, Team, a young player and a locked player (1280 and 390), then sim to the end of season 2 and screenshot the off-season again. Look at every screenshot; fix overlap, text off the edge, sentences where labels belong. Report the sideways overflow at 390 for each new page (must be 0).
+- [ ] **Step 6: Commit.**

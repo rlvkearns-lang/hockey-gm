@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Night edition talks</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#ece7da;text-decoration:none}a:hover{color:#fff}
+h2{margin:0 0 14px;font:600 11px/1 'IBM Plex Sans',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#a39f92}
+.m{font:12px/1 'IBM Plex Mono',monospace;color:#a39f92}
+.pr{display:grid;grid-template-columns:38px 1fr auto;gap:12px;align-items:center;width:100%;padding:11px 10px;background:none;border:0;border-bottom:1px solid #2c2f33;color:#ece7da;text-align:left;cursor:pointer}
+.pr:hover{background:#1c1f23}
+.pr .av{width:38px;height:38px;border-radius:50%;background:#2c2f33;font:600 12px/38px 'IBM Plex Sans',sans-serif;text-align:center}
+.pr b{display:block;font:600 15px/1.1 'IBM Plex Sans',sans-serif}
+.pr span{display:block;margin-top:5px;font:500 11px/1 'IBM Plex Mono',monospace;color:#a39f92}
+.pr em{font:600 10px/1 'IBM Plex Sans',sans-serif;letter-spacing:.1em;font-style:normal}
+.ln{display:grid;grid-template-columns:96px 1fr;gap:18px;padding:16px 0;border-bottom:1px solid #22252a}
+.ln>span:first-child{font:600 10.5px/2 'IBM Plex Sans',sans-serif;letter-spacing:.12em;color:#a39f92}
+.tp{font:500 14px/1 'IBM Plex Sans',sans-serif;padding:11px 14px;background:transparent;border:1px solid #55585c;color:#ece7da;border-radius:2px;cursor:pointer}
+.tp:hover{border-color:#ece7da}
+.fe{display:grid;grid-template-columns:66px 1fr;gap:10px;padding:12px 0;border-bottom:1px solid #2c2f33;font:15px/1.3 'IBM Plex Sans',sans-serif}
+.fe>span:first-child{font:600 10px/1.9 'IBM Plex Sans',sans-serif;letter-spacing:.1em;color:#a39f92}
+.fe i{display:block;margin-top:6px;font:500 10.5px/1 'IBM Plex Mono',monospace;font-style:normal;color:#6f7276}
+.kv{display:grid;grid-template-columns:1fr auto;gap:12px;padding:12px 0;border-bottom:1px solid #2c2f33;font:15px/1.3 'IBM Plex Sans',sans-serif}
+.kv b{font:600 10.5px/1.9 'IBM Plex Sans',sans-serif;letter-spacing:.1em}
+.rp{display:grid;grid-template-columns:180px 1fr 150px;gap:22px;padding:16px 0;border-top:1px solid #2c2f33}
+.rp b{display:block;font:600 16px/1.1 'IBM Plex Sans',sans-serif}
+.rp .m{display:block;margin-top:7px;line-height:1.5}
+.rp em{display:inline-block;margin-top:9px;font:600 10px/1 'IBM Plex Sans',sans-serif;letter-spacing:.1em;font-style:normal;padding:4px 6px;border:1px solid currentColor}
+.rp p{margin:0 0 7px}
+select{font:500 13px/1 'IBM Plex Sans',sans-serif;padding:8px 10px;background:#15171a;border:1px solid #55585c;color:#ece7da;border-radius:2px}
+</style>
+</helmet>
+<div style="width: 1440px; height: 1100px; box-sizing: border-box; background: #15171a; color: #ece7da; font-family: 'IBM Plex Sans', sans-serif; padding: 26px 48px 40px; display: flex; flex-direction: column; gap: 30px; overflow: hidden">
+<header style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #ece7da; padding-bottom: 14px">
+<div style="display: flex; align-items: baseline; gap: 16px"><span style="font: 700 26px/1 'Newsreader', serif">Canucks</span><span style="font: 500 13px/1 'IBM Plex Mono', monospace; color: #a39f92">8-9-2 · 6TH PACIFIC · NOV 17</span></div>
+<nav style="display: flex; gap: 24px; font: 500 14px/1 'IBM Plex Sans', sans-serif">
+<a href="Night.dc.html" style="color:#a39f92">Home</a><a href="NightCalendar.dc.html" style="color:#a39f92">Calendar</a><a href="NightTeam.dc.html" style="color:#a39f92">Team</a><a href="NightLines.dc.html" style="color:#a39f92">Lines</a><a href="NightTrade.dc.html" style="color:#a39f92">Trades</a><a href="#" style="color:#a39f92">Prospects</a><a href="#" style="color:#a39f92">Stats</a><a href="NightDraft.dc.html" style="color:#a39f92">Draft</a><a href="NightSocial.dc.html" style="color:#a39f92">Socials</a><a href="#" style="color: {{accent}}">Talks</a>
+</nav>
+<div class="m">2 WAITING FOR YOU</div>
+</header>
+<div style="display: grid; grid-template-columns: 300px minmax(0, 1fr) 300px; gap: 48px; flex-grow: 1; min-height: 0">
+<div style="min-height: 0">
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px"><h2 style="margin: 0">People</h2><select aria-label="Show"><option>Everyone</option><option>Players</option><option>Coaches</option><option>Front office</option><option>Scouts</option><option>Agents</option><option>Other GMs</option></select></div>
+<sc-for list="{{people}}" as="p" hint-placeholder-count="10"><button class="pr" style="{{p.box}}" onClick="{{p.pick}}"><div class="av" style="{{p.avs}}">{{p.ini}}</div><div><b>{{p.name}}</b><span>{{p.role}}</span></div><em style="{{p.ts}}">{{p.tag}}</em></button></sc-for>
+</div>
+<div style="display: flex; flex-direction: column; min-width: 0; min-height: 0">
+<div style="display: flex; align-items: baseline; justify-content: space-between; border-bottom: 1px solid #2c2f33; padding-bottom: 16px">
+<div><div style="font: 700 40px/1 'Newsreader', serif; letter-spacing: -.01em">{{cur.name}}</div><div class="m" style="margin-top: 10px">{{cur.sub}}</div></div>
+<div class="m">{{cur.last}}</div>
+</div>
+<sc-if value="{{hasReport}}" hint-placeholder-val="{{ false }}">
+<div style="margin-top: 22px; border: 1px solid #2c2f33; border-top: 3px solid {{accent}}; padding: 18px 20px 4px">
+<div style="display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 14px"><h2 style="margin: 0">Scouting report · {{reportTitle}}</h2><a class="m" href="NightDraft.dc.html" style="color: {{accent}}">ON THE DRAFT BOARD</a></div>
+<sc-for list="{{reportRows}}" as="r" hint-placeholder-count="3"><div class="rp"><div><b>{{r.name}}</b><span class="m">{{r.meta}}</span><em style="{{r.ts}}">{{r.tag}}</em></div><div><p style="font: 500 17px/1.35 'Newsreader', serif">{{r.like}}</p><p style="font: 14px/1.4 'IBM Plex Sans', sans-serif; color: #a39f92">{{r.worry}}</p></div><div class="m" style="text-align: right; color: #ece7da; margin-top: 0">{{r.call}}<br><span style="color:#a39f92">{{r.sure}}</span></div></div></sc-for>
+</div>
+</sc-if>
+<div style="flex-grow: 1; min-height: 0; overflow: hidden">
+<sc-for list="{{thread}}" as="l" hint-placeholder-count="4"><div class="ln"><span style="{{l.ws}}">{{l.who}}</span><span style="{{l.ts}}">{{l.text}}</span></div></sc-for>
+</div>
+<div style="border-top: 1px solid #ece7da; padding-top: 18px">
+<h2>Say</h2>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<sc-for list="{{topics}}" as="t" hint-placeholder-count="4"><button class="tp" onClick="{{t.say}}">{{t.label}}</button></sc-for>
+<sc-if value="{{canPromise}}" hint-placeholder-val="{{ true }}"><button class="tp" style="border-color: {{accent}}; color: {{accent}}" onClick="{{togglePromise}}">Make a promise</button></sc-if>
+</div>
+<sc-if value="{{showPromise}}" hint-placeholder-val="{{ false }}">
+<div style="margin-top: 16px; padding: 16px; border: 1px solid {{accent}}; border-radius: 3px">
+<h2 style="color: {{accent}}">Promise him</h2>
+<div style="display: flex; flex-wrap: wrap; gap: 8px"><sc-for list="{{promiseChoices}}" as="t" hint-placeholder-count="4"><button class="tp" onClick="{{t.say}}">{{t.label}}</button></sc-for></div>
+</div>
+</sc-if>
+</div>
+</div>
+<aside style="display: flex; flex-direction: column; gap: 36px; border-left: 1px solid #2c2f33; padding-left: 28px">
+<section>
+<h2>What we know</h2>
+<sc-for list="{{know}}" as="n" hint-placeholder-count="4"><div class="fe"><span>{{n.k}}</span><span>{{n.t}}<i>{{n.src}}</i></span></div></sc-for>
+</section>
+<section>
+<h2>Promises</h2>
+<sc-for list="{{promises}}" as="n" hint-placeholder-count="2"><div class="kv"><span>{{n.t}}</span><b style="{{n.vs}}">{{n.v}}</b></div></sc-for>
+</section>
+<section>
+<h2>How he takes things</h2>
+<div style="font: 500 19px/1.35 'Newsreader', serif">{{cur.read}}</div>
+<div class="m" style="margin-top: 10px">{{cur.readSrc}}</div>
+</section>
+</aside>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#e8b84a","options":["#e8b84a","#7ec4f0","#8fd6a0","#f08a7a"]},"$preview":{"width":1440,"height":1100}}'>
+class Component extends DCLogic {
+constructor(props) { super(props); this.state = { who: 'ahlberg', logs: {}, made: { ahlberg: ['A run of ten games in the line-up'] }, told: {}, open: false }; }
+renderVals() {
+const accent = this.props.accent ?? '#e8b84a';
+const UP = '#8fd6a0', DN = '#f08a7a', GR = '#a39f92';
+const st = this.state;
+const f = (k, t, src) => ({ k, t, src });
+const PLAYER_PROMISES = [
+['A run of ten games in the line-up', 'Ten games. I will hold you to that.'],
+['Power-play time', 'That is all I am asking for.'],
+['No trip to the minors this season', 'Good. Then let me play.'],
+['No trade this season', 'I did not know that was on the table.']
+];
+const COACH_ON = {
+'A run of ten games in the line-up': 'Ten games. Fine. But if he costs us goals, you are the one telling him why it stopped.',
+'Power-play time': 'Second unit. I am not taking anyone off the first for a promise I did not make.',
+'No trip to the minors this season': 'That one is yours to keep, not mine.',
+'No trade this season': 'Nothing to do with me. Good to know, though.'
+};
+const P = {
+ahlberg: { name: 'Niklas Ahlberg', ini: 'NA', role: 'LW · 21 · ROOKIE', tag: 'WANTS TO TALK', hot: true,
+sub: 'LEFT WING · 4TH LINE · SCRATCHED 3 OF THE LAST 5', last: 'LAST TALKED OCT 6',
+open: [['note', 'He asked the coach for a word with you after practice.'], ['him', 'I have sat three of the last five. I am not here to watch.']],
+topics: [['Ask how he is doing', 'Fine. I would be better if I was playing.'], ['Talk about his role', 'Coach says I have to earn it on the fourth line. I think I have earned a look higher up.'], ['Talk about his contract', 'My agent handles that. I just want to play.'], ['Offer big minutes in Abbotsford', 'If it is top-line minutes down there, okay. If I am buried there too, no.']],
+promises: PLAYER_PROMISES,
+know: [f('ROLE', 'Unhappy with his ice time', 'HIMSELF · TODAY'), f('MONEY', 'No complaints', 'AGENT · SEP 30'), f('PEOPLE', 'Close with Räty', 'COACH · NOV 2'), f('PLACE', 'Homesick at times', 'ASSISTANT GM · OCT 18')],
+kept: [['A fair look in camp', 'KEPT']],
+read: 'Proud and quiet. Goes to his agent before he goes to the press.', readSrc: 'COACH · FAIRLY SURE' },
+renner: { name: 'Dale Renner', ini: 'DR', role: 'HEAD COACH', tag: 'NOV 15',
+sub: 'HEAD COACH · 2ND SEASON · TRUSTS YOU', last: 'LAST TALKED NOV 15',
+open: [['him', 'You wanted to talk about the kid?']],
+topics: [['Ask about the room', 'Room is fine. Losing wears on the older guys. The captain is holding it together.'], ['Ask for more minutes for Ahlberg', 'I will give him a look on the third line. If he cheats on defence he is back in the press box.'], ['Ask him to keep an injury quiet', 'I will say day to day. Reporters are not stupid.'], ['Ask who the leaders are', 'The captain, by a mile. And there is always one the room goes to when it is bad. This year it is a fourth-liner.']],
+promises: [['A defenceman before the deadline', 'I will believe it when he is on the ice.'], ['The line-up stays his call', 'Appreciated. That is how it should be.']],
+know: [f('TRUST', 'Does most of what you ask', 'YOUR DEALINGS'), f('VALUES', 'Veterans over kids. Defence first', 'TWO SEASONS'), f('MOOD', 'Tired of the losing', 'ASSISTANT GM · NOV 12')],
+kept: [['Bring in a penalty killer', 'KEPT'], ['A top-four defenceman', 'OPEN']],
+read: 'Straight talker. Says so in public if he thinks you are hurting the team.', readSrc: 'YOUR DEALINGS · SURE' },
+nair: { name: 'Priya Nair', ini: 'PN', role: 'ASSISTANT GM', tag: '2 ITEMS', hot: true,
+sub: 'ASSISTANT GM · HANDLES DEPTH PLAYERS, ABBOTSFORD, WAIVERS', last: 'LAST TALKED TODAY',
+open: [['him', 'Two things need you. Ahlberg wants a word, and the offer for Garland runs out Thursday. I handled the waiver claim.']],
+topics: [['Ask what else is going on', 'Nothing that needs you. Two depth players grumbling about minutes; I have it.'], ['Have her make the rounds', 'I will check in with the room this week and put what I hear on their cards.'], ['Have her shop a player', 'I will make calls. First answers tonight, the rest by Thursday.'], ['Change what she handles', 'Right now: depth complaints, the Abbotsford line-up, waivers, and deals under $1.5M.']],
+promises: [],
+know: [f('ABILITY', 'Good with people. Average on contracts', 'TWO SEASONS'), f('AMBITION', 'Wants a GM job one day', 'HERSELF · JUN')],
+kept: [],
+read: 'Settles most things before they reach you.', readSrc: 'TWO SEASONS · SURE' },
+ekdahl: { name: 'Lars Ekdahl', ini: 'LE', role: 'SCOUT · EUROPE', tag: 'REPORT IN',
+sub: 'EUROPEAN SCOUT · FINLAND AND SWEDEN · 6 OF 10 GEMS HIT', last: 'LAST TALKED NOV 9',
+open: [['him', 'Back from Oulu. Report is above. You need to hear about the defenceman.']],
+report: { title: 'Finland and Sweden, Nov 3 to 9', rows: [
+['Mikko Salonen', 'D · KÄRPÄT · SEEN 9×', 'SLEEPER', 'Never in the wrong place. Kills plays before they start, and the first pass is always on the tape.', 'Worry: light. Needs two summers in the gym.', 'TAKE HIM AT 12', 'SURE'],
+['Eetu Laakso', 'C · ILVES · SEEN 4×', 'LATE BLOOMER', 'Grew three inches this year and the skating is catching up. Thinks the game a step ahead.', 'Worry: has not done it against men yet.', 'ROUND 2', 'FAIRLY SURE'],
+['Viggo Sandell', 'LW · FRÖLUNDA J20 · SEEN 2×', 'BOOM OR BUST', 'Best hands I saw on the trip.', 'Worry: floats when the game gets hard. I only saw him twice.', 'ROUND 3 OR LATER', 'A GUESS']
+] },
+topics: [['Ask who he likes', 'Salonen, the defenceman at Kärpät. I have seen him nine times. He will go top fifteen and he should go top eight.'], ['Ask how sure he is', 'Sure on the player. Less sure he grows into the body.'], ['Send him to the WHL for a month', 'I will go, but I do not know that league. Take what I say with salt.'], ['Ask who he would pass on', 'Whitford. Everyone loves the hands. I do not love the effort.']],
+promises: [],
+know: [f('EYE', 'Strong on defencemen. Overrates small forwards', 'HIS RECORD'), f('REGION', 'Finland, Sweden', 'ASSIGNED')],
+kept: [],
+read: 'Pounds the table for a few players a year, and is usually right.', readSrc: 'HIS RECORD · FAIRLY SURE' }
+};
+const QUIET = (name, ini, role, tag) => ({ name, ini, role, tag, sub: role, last: 'LAST TALKED ' + tag, open: [['note', 'Nothing new since you last spoke.']], topics: [['Ask how things are', 'All good on my end.']], promises: [], know: [], kept: [], read: 'Not enough yet.', readSrc: 'FEW DEALINGS' });
+P.cap = QUIET('Team captain', 'C', 'DEFENCE · CAPTAIN', 'NOV 11');
+P.bell = QUIET('Marcus Bell', 'MB', 'AGENT · 3 OF YOUR PLAYERS', 'OCT 30');
+P.cgy = QUIET('Calgary GM', 'CG', 'OTHER GM · OFFER OPEN', 'NOV 16');
+P.owner = QUIET('The owner', 'O', 'TEAM OWNER', 'OCT 1');
+const order = ['ahlberg', 'nair', 'renner', 'ekdahl', 'cap', 'bell', 'cgy', 'owner'];
+const cur = P[st.who], log = st.logs[st.who] || [], made = st.made[st.who] || [];
+const last = cur.name.split(' ').pop().toUpperCase();
+const line = ([who, text]) => ({
+who: who === 'you' ? 'YOU' : who === 'note' ? '' : last,
+ws: who === 'you' ? 'color:' + accent : '',
+text,
+ts: who === 'him' ? "font:500 21px/1.35 'Newsreader',serif" : who === 'you' ? "font:15px/1.5 'IBM Plex Sans',sans-serif;color:#a39f92" : "font:13px/1.6 'IBM Plex Mono',monospace;color:#6f7276"
+});
+const say = (label, reply, promise, tell) => () => this.setState({
+told: tell ? Object.assign({}, st.told, { [tell]: true }) : st.told,
+logs: Object.assign({}, st.logs, { [st.who]: log.concat([['you', promise ? 'I promise: ' + label.charAt(0).toLowerCase() + label.slice(1) + '.' : label + '.'], ['him', reply]]).slice(-6) }),
+made: promise ? Object.assign({}, st.made, { [st.who]: made.concat([label]) }) : st.made,
+open: false
+});
+const promises = cur.kept.map(([t, v]) => ({ t, v, vs: 'color:' + (v === 'KEPT' ? UP : v === 'BROKEN' ? DN : accent) })).concat(made.map((t) => st.who !== 'ahlberg' ? { t, v: 'OPEN', vs: 'color:' + accent } : { t, v: st.told[t] ? 'OPEN · COACH KNOWS' : 'OPEN · COACH NOT TOLD', vs: 'color:' + (st.told[t] ? accent : DN) }));
+return {
+accent, cur,
+people: order.map((id) => { const p = P[id], on = id === st.who; return { name: p.name, ini: p.ini, role: p.role, tag: p.tag,
+ts: 'color:' + (p.hot ? accent : '#6f7276'), avs: p.hot ? 'background:' + accent + ';color:#15171a' : '',
+box: on ? 'background:#1f2226;box-shadow:inset 3px 0 0 ' + accent : '', pick: () => this.setState({ who: id, open: false }) }; }),
+thread: cur.open.concat(log).slice(cur.report ? -3 : -7).map(line),
+hasReport: !!cur.report, reportTitle: cur.report ? cur.report.title : '',
+reportRows: cur.report ? cur.report.rows.map(([name, meta, tag, like, worry, call, sure]) => ({ name, meta, tag, like, worry, call, sure, ts: 'color:' + (tag === 'BOOM OR BUST' ? DN : accent) })) : [],
+topics: cur.topics.map(([label, reply]) => ({ label, say: say(label, reply) })).concat(st.who === 'renner' ? (st.made.ahlberg || []).filter((p) => !st.told[p]).map((p) => { const label = 'Tell him you promised Ahlberg ' + p.charAt(0).toLowerCase() + p.slice(1); return { label, say: say(label, COACH_ON[p], false, p) }; }) : []),
+canPromise: cur.promises.length > 0, showPromise: st.open && cur.promises.length > 0,
+promiseChoices: cur.promises.filter(([label]) => !made.includes(label)).map(([label, reply]) => ({ label, say: say(label, reply, true) })),
+togglePromise: () => this.setState({ open: !st.open }),
+know: cur.know.length ? cur.know : [f('', 'Nothing on his card yet', '')],
+promises: promises.length ? promises : [{ t: 'None', v: '', vs: '' }]
+};
+}
+}
+</script>
+</body>
+</html>

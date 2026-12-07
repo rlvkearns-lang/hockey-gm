@@ -1,0 +1,13 @@
+{
+  "name": "@hockey/sim",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "scripts": {
+    "test": "vitest run --exclude test/speed.test.ts && vitest run test/speed.test.ts"
+  },
+  "dependencies": {
+    "@hockey/engine": "*"
+  }
+}

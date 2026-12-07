@@ -1,0 +1,309 @@
+/**
+ * View-model builders: plain functions from a LeagueState to what one page shows (see protocol.ts). Run in the worker,
+ * so the main thread only ever receives these trimmed, named, structured-clone-safe objects.
+ */
+import { goalieTotals, skaterTotals, standings, userGameAhead, type GameSlot, type LeaguePlayer, type LeagueState, type NewsItem, type NamedStop } from '@hockey/league';
+import type { SimResult } from '@hockey/sim';
+import { addDays, clock, periodLabel, pct3 } from './format';
+import type { BoxGoal, BoxGoalie, BoxSkater, BoxView, ClubScheduleView, ClubTag, DayView, GameLine, HomeView, Leader, ScorerRow, StandingsView, StopButton, Summary } from './protocol';
+
+/** A rating as the page shows it: a whole number (the league file stores ratings to one decimal on the raised scale, ruling T12.2). */
+export const wholeRating = (x: number): number => Math.round(x);
+
+export const clubTags = (clubs: { id: string; name: string; colour: string; conference: string; division: string }[]): ClubTag[] =>
+  clubs.map((c) => ({ id: c.id, name: c.name, colour: c.colour, conference: c.conference, division: c.division }));
+
+const LABEL: Record<NamedStop, string> = {
+  nextUserGame: 'Play next game', day: 'Day', week: 'Week', seasonEnd: 'End of season', roundEnd: 'End of round', end: 'End of playoffs',
+};
+
+const isUser = (st: LeagueState, s: GameSlot) => s.home === st.userClub || s.away === st.userClub;
+
+export function summary(st: LeagueState): Summary {
+  const r = st.records[st.userClub]!;
+  const row = standings(st).find((x) => x.club === st.userClub)!;
+  const alive = userGameAhead(st);
+  const stops: NamedStop[] =
+    st.phase === 'regular' ? ['nextUserGame', 'day', 'week', 'seasonEnd']
+      : st.phase === 'playoffs' ? ['nextUserGame', 'day', 'week', 'roundEnd', 'end']
+        : [];
+  const buttons: StopButton[] = stops.filter((s) => s !== 'nextUserGame' || alive).map((stop) => ({ stop, label: LABEL[stop] }));
+  return {
+    season: st.season, seed: st.seed, userClub: st.userClub,
+    record: { gp: r.gp, w: r.w, l: r.l, otl: r.otl, pts: 2 * r.w + r.otl },
+    date: addDays(st.start, st.day),
+    phase: st.phase,
+    round: st.playoffs?.round ?? null, rounds: st.playoffs?.rounds ?? null,
+    userAlive: alive,
+    champion: st.playoffs?.champion ?? null,
+    stops: buttons,
+    divisionRank: row.divisionRank, conferenceRank: row.conferenceRank,
+  };
+}
+
+export function gameLine(st: LeagueState, s: GameSlot): GameLine {
+  const g = st.results[s.id];
+  const line: GameLine = { id: s.id, date: s.date, home: s.home, away: s.away };
+  if (s.round !== undefined) line.label = `Round ${s.round}, game ${s.id.split('-G')[1] ?? ''}`;
+  if (g !== undefined) {
+    line.score = { home: g.result.score.home, away: g.result.score.away };
+    line.decidedIn = g.result.decidedIn;
+    line.full = g.trimmed !== true;
+  }
+  return line;
+}
+
+export function players(st: LeagueState): Map<string, { p: LeaguePlayer; club: string }> {
+  const m = new Map<string, { p: LeaguePlayer; club: string }>();
+  for (const c of st.clubs) for (const p of c.players) m.set(p.id, { p, club: c.id });
+  return m;
+}
+
+export function home(st: LeagueState): HomeView {
+  const sum = summary(st);
+  const mine = st.schedule.filter((s) => isUser(st, s));
+  const played = mine.filter((s) => st.results[s.id] !== undefined);
+  const week = mine.filter((s) => s.day >= st.day && s.day < st.day + 7);
+  const ahead = mine.find((s) => st.results[s.id] === undefined);
+  const rec = (c: string) => { const r = st.records[c]!; return `${r.w}-${r.l}-${r.otl}`; };
+  const rows = standings(st);
+  const division = st.clubs.find((c) => c.id === st.userClub)!.division;
+  const sk = skaterTotals(st);
+  // The headline panel already is the last game; every other result of the club stays in the news.
+  const shown = new Set(played.length > 0 ? [played[played.length - 1]!.id] : []);
+  const who = players(st);
+  const lead = (list: typeof sk, value: (x: (typeof sk)[number]) => number): Leader[] =>
+    list.slice(0, 5).map((x) => ({ id: x.id, name: x.name, club: x.club, position: x.position, gp: x.gp, value: String(value(x)) }));
+  const byGoals = [...sk].sort((a, b) => b.g - a.g || b.p - a.p);
+  const byAssists = [...sk].sort((a, b) => b.a - a.a || b.p - a.p);
+  const maxGp = Math.max(0, ...Object.values(st.records).map((r) => r.gp));
+  const minGp = Math.max(1, Math.ceil(maxGp * 0.3));
+  const gk = goalieTotals(st).filter((g) => g.gp >= minGp).sort((a, b) => b.savePct - a.savePct || b.gp - a.gp).slice(0, 5);
+  return {
+    summary: sum,
+    last: played.length > 0 ? gameLine(st, played[played.length - 1]!) : null,
+    week: week.map((s) => gameLine(st, s)),
+    matchup: ahead === undefined ? null : { game: gameLine(st, ahead), homeRecord: rec(ahead.home), awayRecord: rec(ahead.away) },
+    from: sum.date,
+    news: rankNews(st, 12, shown)
+      .map((n) => (n.player !== undefined && who.has(n.player) ? { ...n, playerName: who.get(n.player)!.p.name } : n)),
+    lastNight: lastNight(st),
+    division: rows.filter((r) => r.division === division),
+    divisionName: division,
+    leaders: {
+      points: lead(sk, (x) => x.p), goals: lead(byGoals, (x) => x.g), assists: lead(byAssists, (x) => x.a),
+      savePct: gk.map((g) => ({ id: g.id, name: g.name, club: g.club, position: 'G', gp: g.gp, value: pct3(g.savePct) })),
+    },
+    topScorers: skaterTotals(st, { club: st.userClub }).slice(0, 8)
+      .map((x) => ({ id: x.id, name: x.name, club: x.club, position: x.position, gp: x.gp, g: x.g, a: x.a, p: x.p, plusMinus: x.plusMinus })),
+    last5: lastFive(st, played, who),
+  };
+}
+
+/** The club's last five games played (oldest first) and its skaters' lines summed over them, most points first. */
+function lastFive(st: LeagueState, played: GameSlot[], who: Map<string, { p: LeaguePlayer; club: string }>): HomeView['last5'] {
+  const games = played.slice(-5);
+  const sum = new Map<string, { gp: number; g: number; a: number; pm: number }>();
+  for (const s of games) {
+    const rec = st.results[s.id]!;
+    if (rec.trimmed === true) continue;
+    const side = s.home === st.userClub ? 'home' : 'away';
+    for (const l of rec.result.skaters) {
+      if (l.side !== side) continue;
+      const t = sum.get(l.id) ?? { gp: 0, g: 0, a: 0, pm: 0 };
+      sum.set(l.id, { gp: t.gp + 1, g: t.g + l.goals, a: t.a + l.assists, pm: t.pm + l.plusMinus });
+    }
+  }
+  const scorers: ScorerRow[] = [...sum].map(([id, t]) => {
+    const p = who.get(id)?.p;
+    return { id, name: p?.name ?? id, club: st.userClub, position: p?.position ?? '', gp: t.gp, g: t.g, a: t.a, p: t.g + t.a, plusMinus: t.pm };
+  }).sort((a, b) => b.p - a.p || b.g - a.g || a.gp - b.gp || (a.id < b.id ? -1 : 1)).slice(0, 8);
+  return { games: games.map((s) => gameLine(st, s)), scorers };
+}
+
+/** How much a league item matters on the home page (higher first); the user club's items come before all of them. */
+const WEIGHT: Record<NewsItem['kind'], number> = {
+  champion: 9, series: 8, playoffs: 8, clinch: 7, eliminated: 6, stars: 5, hatTrick: 4, streak: 4, shutout: 3, milestone: 2, result: 1, lineup: 1,
+};
+const BIG = /reaches (40|50|60) goals|reaches (100|125) points|wins his 40th/;
+
+/**
+ * The news box: the user club's items of the last ten days first (newest first), then the league's of the last three
+ * days by weight (only the bigger milestones), then by date; twelve in all.
+ */
+export function rankNews(st: LeagueState, n = 12, omit: ReadonlySet<string> = new Set()): NewsItem[] {
+  if (st.news.length === 0) return [];
+  const latest = st.news[0]!.day;
+  // `omit`: games whose result is shown elsewhere (the last game): dropped before anything is cut, so they cannot cost a place.
+  const lastPlayed = new Map<string, number>();
+  for (const g of st.schedule) {
+    if (st.results[g.id] === undefined) continue;
+    for (const c of [g.home, g.away]) if ((lastPlayed.get(c) ?? -1) < g.day) lastPlayed.set(c, g.day);
+  }
+  // A streak is news while it is true: the club's newest streak item, and only if it has not played since.
+  const newestStreak = new Map<string, NewsItem>();
+  for (const x of st.news) if (x.kind === 'streak' && x.club !== undefined && (newestStreak.get(x.club)?.day ?? -1) < x.day) newestStreak.set(x.club, x);
+  const news = st.news.filter((x) => !(x.kind === 'result' && x.game !== undefined && omit.has(x.game))
+    && !(x.kind === 'streak' && x.club !== undefined && (newestStreak.get(x.club) !== x || (lastPlayed.get(x.club) ?? -1) > x.day)));
+  const mine = news.filter((x) => x.club === st.userClub && x.day > latest - 10);
+  const rest = news.filter((x) => x.club !== st.userClub && x.day > latest - 3 && (x.kind !== 'milestone' || BIG.test(x.text)));
+  rest.sort((a, b) => WEIGHT[b.kind] - WEIGHT[a.kind] || b.day - a.day);
+  // The club's results of the last week always show; the other club items fill what is left of the places.
+  const week = new Set(mine.filter((x) => x.kind === 'result' && x.day > latest - 7));
+  let free = Math.max(0, Math.max(6, n - rest.length) - week.size);
+  const own = mine.filter((x) => week.has(x) || free-- > 0);
+  return [...own, ...rest].slice(0, n);
+}
+
+/** The scores of the last day played, around the league. */
+export function lastNight(st: LeagueState): { date: string; games: GameLine[] } | null {
+  let last: GameSlot | undefined;
+  for (const s of st.schedule) if (st.results[s.id] !== undefined && (last === undefined || s.day > last.day)) last = s;
+  if (last === undefined) return null;
+  return { date: last.date, games: st.schedule.filter((s) => s.day === last!.day).map((s) => gameLine(st, s)) };
+}
+
+export function standingsView(st: LeagueState): StandingsView {
+  const confs = new Map<string, Set<string>>();
+  for (const c of st.clubs) { const s = confs.get(c.conference) ?? new Set<string>(); s.add(c.division); confs.set(c.conference, s); }
+  const rows = standings(st);
+  const nhl = rows.some((r) => r.place === 'division' || r.place === 'wildcard');
+  return {
+    rows,
+    format: nhl ? 'nhl' : 'top16',
+    conferences: [...confs].sort(([a], [b]) => a.localeCompare(b)).map(([name, d]) => ({ name, divisions: [...d].sort() })),
+  };
+}
+
+function gameDates(st: LeagueState): string[] {
+  return [...new Set(st.schedule.map((s) => s.date))].sort();
+}
+
+export function dayView(st: LeagueState, date?: string): DayView {
+  const dates = gameDates(st);
+  let d = date;
+  if (d === undefined) {
+    let last: GameSlot | undefined;
+    for (const s of st.schedule) if (st.results[s.id] !== undefined && (last === undefined || s.day > last.day)) last = s;
+    d = last?.date ?? dates[0] ?? addDays(st.start, st.day);
+  }
+  const prev = [...dates].reverse().find((x) => x < d!) ?? null;
+  const next = dates.find((x) => x > d!) ?? null;
+  return { date: d, prev, next, games: st.schedule.filter((s) => s.date === d).map((s) => gameLine(st, s)) };
+}
+
+export function clubScheduleView(st: LeagueState): ClubScheduleView {
+  return { club: st.userClub, games: st.schedule.filter((s) => isUser(st, s)).map((s) => gameLine(st, s)) };
+}
+
+function strengthOf(g: SimResult['goals'][number]): string {
+  const parts: string[] = [];
+  if (g.strength === 'powerPlay') parts.push('PP');
+  if (g.strength === 'shortHanded') parts.push('SH');
+  if (g.emptyNet) parts.push('EN');
+  return parts.length === 0 ? 'EV' : parts.join(' ');
+}
+
+export function boxView(st: LeagueState, id: string): BoxView {
+  const slot = st.schedule.find((s) => s.id === id);
+  const rec = st.results[id];
+  if (slot === undefined || rec === undefined) throw new Error(`no game ${id} has been played`);
+  const r = rec.result;
+  const who = players(st);
+  const name = (pid: string) => who.get(pid)?.p.name ?? pid;
+  const playoff = slot.round !== undefined;
+  const clubOf = (side: 'home' | 'away') => slot[side];
+
+  const periods: string[] = [];
+  for (let p = 1; p <= r.periods; p++) periods.push(periodLabel(p, playoff));
+  const so = r.decidedIn === 'shootout';
+  if (so) periods.push('SO');
+  const byPeriod = { home: periods.map(() => 0), away: periods.map(() => 0) };
+  for (const g of r.goals) byPeriod[g.side][g.period - 1]!++;
+  if (so) byPeriod[r.winner][periods.length - 1] = 1;
+
+  // The game-winner: the winner's goal that put it ahead for good (none for a shootout).
+  const loserGoals = r.goals.filter((g) => g.side !== r.winner).length;
+  const ordered = [...r.goals].sort((a, b) => a.period - b.period || a.clock - b.clock);
+  const gwg = so ? undefined : ordered.filter((g) => g.side === r.winner)[loserGoals];
+  const running = { home: 0, away: 0 };
+  const scoring: BoxView['scoring'] = [];
+  for (let p = 1; p <= r.periods; p++) {
+    const goals: BoxGoal[] = [];
+    for (const g of r.goals.filter((x) => x.period === p).sort((a, b) => a.clock - b.clock)) {
+      running[g.side]++;
+      goals.push({
+        clock: clock(g.clock), side: g.side, club: clubOf(g.side), scorer: name(g.scorer), scorerId: g.scorer,
+        assists: g.assists.map(name), assistIds: g.assists, strength: strengthOf(g), score: `${running.away}-${running.home}`, gwg: g === gwg,
+      });
+    }
+    scoring.push({ period: periodLabel(p, playoff), goals });
+  }
+  const base = {
+    id, date: slot.date, label: playoff ? `Round ${slot.round}, game ${id.split('-G')[1] ?? ''}` : null,
+    home: slot.home, away: slot.away, score: { home: r.score.home, away: r.score.away }, decidedIn: r.decidedIn,
+    periods, byPeriod, scoring,
+  };
+  const starOf = (sid: string) => ({ id: sid, name: name(sid), club: who.get(sid)?.club ?? '', line: '' });
+  if (rec.trimmed === true) {
+    return {
+      ...base, trimmed: true, penalties: [], shootout: [], team: [], decisions: [], shots: null,
+      skaters: { home: [], away: [] }, goalies: { home: [], away: [] }, stars: r.stars.map(starOf),
+    };
+  }
+  const full = rec.result;
+  const penalties: BoxView['penalties'] = [];
+  for (let p = 1; p <= full.periods; p++) {
+    const items = full.penalties.filter((x) => x.period === p).sort((a, b) => a.clock - b.clock)
+      .map((x) => ({ clock: clock(x.clock), club: clubOf(x.side), player: name(x.player), playerId: x.player, call: x.call, minutes: x.minutes }));
+    if (items.length > 0) penalties.push({ period: periodLabel(p, playoff), items });
+  }
+  const fwd = (pos: string) => (pos === 'LD' || pos === 'RD' ? 1 : pos === 'G' ? 2 : 0);
+  const skaters = { home: [] as BoxSkater[], away: [] as BoxSkater[] };
+  for (const l of full.skaters) {
+    const p = who.get(l.id)?.p;
+    skaters[l.side].push({
+      id: l.id, name: name(l.id), number: p?.number ?? 0, position: p?.position ?? '',
+      g: l.goals, a: l.assists, p: l.goals + l.assists, plusMinus: l.plusMinus, pim: l.pim, s: l.shots, hits: l.hits,
+      blocks: l.blocks, fow: l.faceoffsWon, fol: l.faceoffsLost, toi: l.toi, ppToi: l.toiPp, shToi: l.toiSh,
+    });
+  }
+  for (const side of ['home', 'away'] as const) skaters[side].sort((a, b) => fwd(a.position) - fwd(b.position) || b.toi - a.toi);
+  const goalies = { home: [] as BoxGoalie[], away: [] as BoxGoalie[] };
+  for (const g of full.goalies) {
+    goalies[g.side].push({
+      id: g.id, name: name(g.id), number: who.get(g.id)?.p.number ?? 0, shotsAgainst: g.shotsAgainst, saves: g.saves,
+      goalsAgainst: g.goalsAgainst, savePct: g.shotsAgainst === 0 ? 0 : g.saves / g.shotsAgainst, toi: g.toi, decision: g.decision,
+    });
+  }
+  const t = full.team;
+  const row = (label: string, f: (x: typeof t.home) => string) => ({ label, away: f(t.away), home: f(t.home) });
+  const team = [
+    row('Shots', (x) => String(x.shots)),
+    row('Power play', (x) => `${x.ppGoals}/${x.ppOpportunities}`),
+    row('PIM', (x) => String(x.pim)),
+    row('Hits', (x) => String(x.hits)),
+    row('Blocked shots', (x) => String(x.blocks)),
+    row('Faceoffs won', (x) => String(x.faceoffsWon)),
+    row('Giveaways', (x) => String(x.giveaways)),
+    row('Takeaways', (x) => String(x.takeaways)),
+  ];
+  const stars = full.stars.map((sid) => {
+    const s = starOf(sid);
+    const sk = full.skaters.find((x) => x.id === sid);
+    const gk = full.goalies.find((x) => x.id === sid);
+    if (gk !== undefined) s.line = `${gk.saves} saves on ${gk.shotsAgainst}`;
+    else if (sk !== undefined) {
+      const bits = [sk.goals > 0 ? `${sk.goals} G` : '', sk.assists > 0 ? `${sk.assists} A` : ''].filter(Boolean);
+      s.line = bits.length > 0 ? bits.join(', ') : `${sk.shots} shots, ${sk.hits} hits`;
+    }
+    return s;
+  });
+  const decisions = full.goalies.filter((g) => g.decision !== null)
+    .map((g) => ({ side: g.side, club: clubOf(g.side), id: g.id, name: name(g.id), decision: g.decision! }));
+  return {
+    ...base, trimmed: false, penalties, decisions, shots: { home: t.home.shots, away: t.away.shots },
+    shootout: full.shootout.map((x) => ({ club: clubOf(x.side), shooter: name(x.shooter), shooterId: x.shooter, goal: x.goal })),
+    team, skaters, goalies, stars,
+  };
+}

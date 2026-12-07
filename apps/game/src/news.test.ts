@@ -1,0 +1,48 @@
+/** The home news box: the club's results of the week always show; a streak shows only while it is still true. */
+import type { LeagueState, NewsItem } from '@hockey/league';
+import { describe, expect, it } from 'vitest';
+import { rankNews } from './views';
+
+const item = (day: number, kind: NewsItem['kind'], club: string, game?: string, text?: string): NewsItem => ({ day, date: `2026-10-${10 + day}`, kind, text: text ?? `${kind} ${day} ${game ?? ''}`, club, ...(game ? { game } : {}) });
+type Played = { id: string; day: number; home: string; away: string };
+const league = (news: NewsItem[], played: Played[] = []): LeagueState =>
+  ({ userClub: 'VAN', news, schedule: played, results: Object.fromEntries(played.map((g) => [g.id, {}])) }) as unknown as LeagueState;
+
+describe('rankNews: the club week of results', () => {
+  // Eight league items crowd the list, so the club gets six places: a week of four results plus four other club items.
+  const crowd = Array.from({ length: 8 }, (_, i) => item(9, 'hatTrick', 'TOR', undefined, `crowd ${i}`));
+  const mine = [
+    item(9, 'stars', 'VAN'), item(9, 'lineup', 'VAN'), item(9, 'result', 'VAN', 'g9'), item(8, 'hatTrick', 'VAN'), item(8, 'shutout', 'VAN'),
+    item(8, 'result', 'VAN', 'g8'), item(7, 'result', 'VAN', 'g7'), item(6, 'result', 'VAN', 'g6'),
+  ];
+  it('shows every result of the week once the last game (the headline) is taken out, even when the list is crowded', () => {
+    const out = rankNews(league([...mine, ...crowd]), 12, new Set(['g9']));
+    expect(out.filter((x) => x.kind === 'result').map((x) => x.game)).toEqual(['g8', 'g7', 'g6']);
+    expect(out).toHaveLength(12);
+  });
+  it('without an omission all four results show', () => {
+    expect(rankNews(league([...mine, ...crowd]), 12).filter((x) => x.kind === 'result').map((x) => x.game)).toEqual(['g9', 'g8', 'g7', 'g6']);
+  });
+});
+
+describe('rankNews: a streak shows only while it is true', () => {
+  const lose = item(4, 'streak', 'VAN', undefined, 'Vancouver Canucks are winless in 4');
+  const played = (day: number, id = `g${day}`): Played => ({ id, day, home: 'VAN', away: 'CGY' });
+  it('is kept when the club has not played since', () => {
+    expect(rankNews(league([lose], [played(3), played(4)]), 12)).toEqual([lose]);
+  });
+  it('is dropped once the club has played a later game', () => {
+    expect(rankNews(league([lose], [played(4), played(8)]), 12)).toEqual([]);
+  });
+  it("only the club's own games count (another club's game does not end it)", () => {
+    expect(rankNews(league([lose], [played(4), { id: 'x', day: 8, home: 'TOR', away: 'CGY' }]), 12)).toEqual([lose]);
+  });
+  it('a later streak item of the club replaces an earlier one', () => {
+    const older = item(2, 'streak', 'VAN', undefined, 'won 3'), newer = item(4, 'streak', 'VAN', undefined, 'lost 2');
+    expect(rankNews(league([newer, older], [played(4)]), 12)).toEqual([newer]);
+  });
+  it('applies to the league clubs too', () => {
+    const s = item(9, 'streak', 'TOR', undefined, 'Toronto won 5');
+    expect(rankNews(league([s], [{ id: 't', day: 10, home: 'TOR', away: 'CGY' }]), 12)).toEqual([]);
+  });
+});
