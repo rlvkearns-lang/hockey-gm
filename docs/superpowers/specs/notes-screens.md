@@ -155,3 +155,4 @@ Decisions the owner made while looking at screen designs on the design canvas. T
 - Lineup on a phone (owner, 2026-12-07): "Dont know if the hold to see player popup is working anymore": holding a chip still shows the player card; moving the finger drags the chip.
 
 - Owner, 2026-12-07 (comment on a Lineup chip's last line): "Add points here as well". A skater's line now reads GP · G · A · P.
+- Owner, 2026-12-07 (comment on Home): "These should change to playoff scoring when playoffs start". **[my call]** "These" = the scoring boards (team scoring and the league leaders). They count the playoffs from the first playoff game until the season closes; a team that missed keeps its season's scoring; the division table stays.
