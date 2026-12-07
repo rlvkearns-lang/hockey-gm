@@ -576,3 +576,9 @@ A retired man's card shows his name and `Retired` only.
 - [ ] **Step 2: Run, see them fail. Step 3: Implement. Step 4: `npm -w apps/game run test`, `npm run typecheck`, `npm -w apps/game run build:single`.** Existing tests pass unchanged.
 - [ ] **Step 5: `shots.mjs`:** at 1280 hover a name on Home (scoring panel), in the Stats table (a row near the bottom of the window, so the card flips above), in a box score, on the Roster, and on a Lineup chip; at 390 press and hold a name on Home and on Stats. Screenshot each with the card up. Look at every screenshot: the card fully inside the window, nothing cut, readable; report the sideways overflow with the card up at 390 (must be 0).
 - [ ] **Step 6: Commit and push.**
+
+**Part 5: two leftovers from the tickers review** (`apps/game/src/social.ts`, `apps/game/src/ui/tickers.ts`; details in `.superpowers/sdd/2026-12-06-seasons-roll-over/task-9-rereview-1.md`, Minors 1 to 4)
+
+- A playoff post about the game that ended a series must not say the series goes on ("Round {r} goes on", "far from over", "can answer in the next one" and the like): tell the event whether the game ended the series and give those games their own wordings (the winner moves on, the loser is out). Test over a playoff run at a fixed seed: no series-ending game's post matches /goes on|far from over|next one/i.
+- The saves wordings read clearly: "{sv} saves" for the whole game, never worded as if made only in overtime or "at the back end".
+- The social band pauses when a keyboard user tabs into it from outside, even after earlier mouse use; and a hover does not stick after the band is hidden under the pointer or after a touch tap. Tests for both.
