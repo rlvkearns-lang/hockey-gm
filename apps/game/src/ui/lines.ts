@@ -38,7 +38,7 @@ function writeSide(s: Side): void {
 /** The chip's last row, as parts: "12 GP", "4 G", "7 A"; a goalie's "9 GP", "6 W", ".917"; the contract's "$7.5M", "3 yrs", "UFA". */
 function lastParts(o: LineOption, side: Side): string[] {
   if (side === 'contract') return o.contract === null ? ['—'] : [money(o.contract.capHit), yrs(o.contract.yearsLeft), o.contract.expiry];
-  return o.position === 'G' ? [`${o.gp} GP`, `${o.wins} W`, ...(o.svPct === '' ? [] : [o.svPct])] : [`${o.gp} GP`, `${o.g} G`, `${o.a} A`];
+  return o.position === 'G' ? [`${o.gp} GP`, `${o.wins} W`, ...(o.svPct === '' ? [] : [o.svPct])] : [`${o.gp} GP`, `${o.g} G`, `${o.a} A`, `${o.g + o.a} P`];
 }
 
 export async function linesPage(app: App, root: HTMLElement): Promise<void> {

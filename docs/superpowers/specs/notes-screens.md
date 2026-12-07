@@ -153,3 +153,5 @@ Decisions the owner made while looking at screen designs on the design canvas. T
 - Home leader boards swipe (owner, 2026-12-07): "Make these swipable, so for goals it can be league goals, and than i can swipe and change it to my teams goals, etc": each board has a league page and a team page.
 - Player page: shows where he was drafted: the year, the round and the pick number (owner, 2026-12-07). "Undrafted" when he was not.
 - Lineup on a phone (owner, 2026-12-07): "Dont know if the hold to see player popup is working anymore": holding a chip still shows the player card; moving the finger drags the chip.
+
+- Owner, 2026-12-07 (comment on a Lineup chip's last line): "Add points here as well". A skater's line now reads GP · G · A · P.

@@ -56,12 +56,12 @@ function flick(el: Element, x0: number, x1: number, ms: number, y1 = 100): void 
 }
 
 describe('the numbers on a Lines chip', () => {
-  it('a skater\'s last row reads N GP · N G · N A, a goalie\'s N GP · N W · .917, and the first row no longer has pts', async () => {
+  it('a skater\'s last row reads N GP · N G · N A · N P, a goalie\'s N GP · N W · .917, and the first row no longer has pts', async () => {
     await open();
     const v = await client().get({ kind: 'lines' });
     const c = chip('forwards', 0, 0);
     const o = v.skaters.find((x) => x.id === c.dataset.player)!;
-    expect(last(c)).toBe(`${o.gp} GP · ${o.g} G · ${o.a} A`);
+    expect(last(c)).toBe(`${o.gp} GP · ${o.g} G · ${o.a} A · ${o.g + o.a} P`);
     expect(c.querySelector('.chip-meta')!.textContent).not.toMatch(/pts/);
     const gk = $$('.goalie-chip[data-goalie]').find((b) => b.dataset.goalie !== '')!;
     const go = v.goalies.find((x) => x.id === gk.dataset.goalie)!;
@@ -71,11 +71,11 @@ describe('the numbers on a Lines chip', () => {
   it('trays show the same row', async () => {
     await open();
     expect($$('.tray .chip').length).toBeGreaterThan(0);
-    for (const t of $$('.tray .chip')) expect(last(t)).toMatch(/^\d+ GP · \d+ G · \d+ A$|^\d+ GP · \d+ W/);
+    for (const t of $$('.tray .chip')) expect(last(t)).toMatch(/^\d+ GP · \d+ G · \d+ A · \d+ P$|^\d+ GP · \d+ W/);
   });
   it('the aria-label names what is on screen', async () => {
     await open();
-    expect(chip('forwards', 0, 0).getAttribute('aria-label')).toMatch(/, \d+ GP, \d+ G, \d+ A$/);
+    expect(chip('forwards', 0, 0).getAttribute('aria-label')).toMatch(/, \d+ GP, \d+ G, \d+ A, \d+ P$/);
   });
 });
 
