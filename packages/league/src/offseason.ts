@@ -5,6 +5,7 @@
  * older and sets up the next schedule. Every draw comes from a named stream on the save's seed, the season label and the
  * player id, so the same save always has the same summer.
  */
+import { seasonAwards } from './awards';
 import { seasonLines } from './careers';
 import { firstYear, flatContract, nextSeasonLabel } from './labels';
 import { generateSchedule } from './schedule';
@@ -317,6 +318,7 @@ export function closeSeason(state: LeagueState): LeagueState {
   if (state.phase !== 'done' || state.playoffs === null || state.playoffs.champion === null) throw new Error('the season is not over: play the final first');
   const st: LeagueState = { ...state, clubs: state.clubs.slice(), history: state.history.slice() };
   const entry = historyEntry(st);
+  const awards = seasonAwards(st);
   addCareers(st);
   summerGrowth(st);
   st.dev = shiftPotential(st.clubs, st.dev, st.stats, st.seed, st.season);
@@ -333,6 +335,8 @@ export function closeSeason(state: LeagueState): LeagueState {
   const { risers, fallers } = movers(st);
   summary.risers = risers; summary.fallers = fallers;
   st.history.push(entry);
+  summary.awards = awards;
+  st.awards = [...(st.awards ?? []), awards];
   st.offseason = summary;
   // The season just played joins every man's career games (a retired man is gone, a rookie starts at 0).
   const before: Record<string, number> = {};

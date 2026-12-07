@@ -200,6 +200,8 @@ export type OffseasonSummary = {
   resigned: { id: string; name: string; club: string; years: number; capHit: number }[];
   /** One line for each slot of the user's own lines, units or goalie a retirement left empty ("Line 2 C: Name retired"). */
   holes: string[];
+  /** The season's awards (absent in a summer worked out before they existed). */
+  awards?: AwardYear;
 };
 /** One finished season, kept for good: a few hundred bytes of numbers and names. */
 export type HistoryEntry = {
@@ -207,6 +209,21 @@ export type HistoryEntry = {
   clubs: { id: string; w: number; l: number; otl: number; pts: number }[];
   scorers: { id: string; name: string; club: string; gp: number; g: number; a: number; p: number }[];
   retired: string[];
+};
+
+export type AwardKey = 'artRoss' | 'richard' | 'hart' | 'lindsay' | 'norris' | 'vezina' | 'calder' | 'selke' | 'byng' | 'smythe' | 'jennings' | 'defD';
+/** `line`: a skater's "52-71-123" (goals-assists-points), a goalie's "41 W, .921". */
+export type AwardPick = { id: string; name: string; club: string; position: string; line: string };
+export type AwardYear = {
+  season: string;
+  /** Winner first, then up to two finalists. Jennings: the winning team's goalies with 25+ games, no finalists. */
+  awards: Record<AwardKey, AwardPick[]>;
+  /** Team id of the best regular-season record. */
+  presidents: string;
+  /** Centre, left wing, right wing, two defencemen, goalie, in that order. */
+  allStar: { first: AwardPick[]; second: AwardPick[] };
+  /** Three forwards, two defencemen, a goalie. */
+  allRookie: AwardPick[];
 };
 
 export type LeagueState = {
@@ -254,4 +271,6 @@ export type LeagueState = {
   alumni?: Record<string, Alumnus>;
   /** Regular-season sums before the current season (real seasons plus sim seasons), men on a roster only: skater [gp, g, a], goalie [gp, w, so]. Absent reads as zeros. */
   careerBase?: Record<string, number[]>;
+  /** One entry for each finished season of this save, oldest first. Absent reads as empty. */
+  awards?: AwardYear[];
 };

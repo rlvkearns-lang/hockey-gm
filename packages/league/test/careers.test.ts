@@ -137,10 +137,11 @@ describe('an old save', () => {
 
 describe('same league with and without the careers file', () => {
   it('differs only in the new fields and the milestone news', () => {
-    // The retired men's `career` reads the base, so it differs too.
+    // The retired men's `career` reads the base, so it differs too; so do the awards (the rookie rule reads the base).
     const strip = (s: LeagueState) => {
-      const { careers, alumni, careerBase, news, offseason, ...rest } = s;
-      return { rest, offseason: { ...offseason!, retired: offseason!.retired.map(({ career, ...r }) => r) } };
+      const { careers, alumni, careerBase, news, offseason, awards, ...rest } = s;
+      const { awards: yearAwards, ...summary } = offseason!;
+      return { rest, offseason: { ...summary, retired: offseason!.retired.map(({ career, ...r }) => r) } };
     };
     const a = closeSeason(simUntil(newLeague(leagueFile(), 'TOR', 5, { growth: true, careers: real }), sim, 'end'));
     const b = closeSeason(simUntil(newLeague(leagueFile(), 'TOR', 5, { growth: true }), sim, 'end'));

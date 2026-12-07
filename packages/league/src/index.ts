@@ -14,3 +14,4 @@ export { nextSeasonLabel } from './labels';
 export { makeRookie } from './rookies';
 export { TUNING } from './tuning';
 export { seasonLines, careerBaseFrom, withCareers, ordinal } from './careers';
+export { seasonAwards } from './awards';

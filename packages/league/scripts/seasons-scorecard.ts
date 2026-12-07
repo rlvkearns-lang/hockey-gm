@@ -27,6 +27,7 @@
  * - retired skaters aged 37 or younger with 50+ points in their last season (% of retired skaters) and the yearly retirement rate of skaters rated
  *   84+ aged 34 to 37: pooled over summers 2 to 10;
  * - retirements a year: the mean of summers 2 to 10 (summer 1 clears the real file's old men and is printed alone);
+ * - awards (every season of every seed pooled): the Hart, Norris, Vezina, Calder, Conn Smythe, Selke and Defensive Defenceman winners against the bars of the awards design (a share of the seasons each);
  * - the closed-season save (JSON right after `closeSeason`, the season's results still in it; the careers file is passed to `newLeague`, and the "after season 10 against season 1" row reads the save without `careers`, `alumni`, `careerBase` and `awards`, which have a row of their own, KB a season): every season under
  *   6 MB, and after season 10 no more than 3% larger than after season 1;
  * - fights (season 10, the mean over the seeds; the first season's are printed beside them in the details): players
@@ -44,7 +45,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { PENALTY_FACTS, simulateQuick, type SimResult, type SimSetup } from '@hockey/sim';
-import { closeSeason, lockAge, newLeague, potentialOverall, saveToJson, simUntil, skaterTotals, startNextSeason, TUNING, type CareersFile, type LeagueFile, type LeagueState, type Tier } from '../src/index';
+import { closeSeason, goalieTotals, lockAge, newLeague, potentialOverall, saveToJson, simUntil, skaterTotals, startNextSeason, TUNING, type AwardPick, type CareersFile, type LeagueFile, type LeagueState, type Tier } from '../src/index';
 import { gauss, streamOf } from '../src/growth';
 import { SEASON_ROWS } from '@hockey/sim/scripts/penalty-scorecard';
 
@@ -81,7 +82,10 @@ export type SeasonRec = {
   savePlain: number; careerBytes: number;
   /** Over the men at this season's start and the next: the largest gain, and the change by age band [sum, men]. */
   maxGain: number; change: Record<BandKey, [number, number]>;
+  /** The season's award winners against the bars (true = the winner passes), and the winners' lines for reading. */
+  awardRead: AwardRead; winners: string[];
 };
+export type AwardRead = { hart: boolean; hartGoalie: boolean; norris: boolean; vezina: boolean; calder: boolean; smythe: boolean; selke: boolean; defD: boolean };
 export type SeedRec = {
   seed: number; seasons: SeasonRec[];
   /** Per band: [sum of changes, men] for all, skaters, goalies. */
@@ -116,6 +120,28 @@ function newTiers(st: LeagueState): SeedRec['tiers'] {
   const out: SeedRec['tiers'] = { F: {}, D: {}, G: {} };
   for (const p of players(st)) { const s = st.shown[p.id]; if (s === undefined || s.locked) continue; const g = out[groupOf(p.position)]; g[s.tier] = (g[s.tier] ?? 0) + 1; }
   return out;
+}
+
+/** The season's winners against the bars; `st` is the finished season, `closed` the same after `closeSeason`, `start` the men's age and position at the season's start. */
+function readAwards(st: LeagueState, closed: LeagueState, start: Map<string, { age: number; pos: string }>): { read: AwardRead; winners: string[] } {
+  const y = closed.offseason!.awards!;
+  const sk = skaterTotals(st), gl = goalieTotals(st);
+  const first = (k: keyof typeof y.awards) => y.awards[k][0];
+  const hart = first('hart')!, norris = first('norris')!, vezina = first('vezina')!, calder = first('calder')!, smythe = first('smythe')!, selke = first('selke')!, defD = first('defD')!;
+  const topFive = (list: { id: string }[], id: string) => list.slice(0, 5).some((x) => x.id === id);
+  const sv = gl.filter((g) => g.gp >= TUNING.awards.vezina.minGames).sort((a, b) => b.savePct - a.savePct || (a.id < b.id ? -1 : 1));
+  const line = (p: AwardPick | undefined) => (p === undefined ? '-' : `${p.name} (${p.club} ${p.position}, ${start.get(p.id)?.age ?? '?'}) ${p.line}`);
+  const read: AwardRead = {
+    hart: hart.position === 'G' || topFive(sk, hart.id), hartGoalie: hart.position === 'G',
+    norris: topFive(sk.filter((t) => t.position === 'LD' || t.position === 'RD'), norris.id),
+    vezina: topFive(sv, vezina.id),
+    calder: (start.get(calder.id)?.age ?? 99) <= 24,
+    smythe: smythe.club === closed.offseason!.champion,
+    selke: (sk.find((t) => t.id === selke.id)?.p ?? 0) >= 40,
+    defD: defD.id !== norris.id,
+  };
+  const winners = [`${st.season}`, ...(['hart', 'norris', 'vezina', 'calder', 'selke', 'smythe', 'defD'] as const).map((k) => `${k}: ${line(first(k))}`)];
+  return { read, winners };
 }
 
 /** Plays `seasons` seasons of `file` on league seed `seed`. `onDayZero` sees the state at the start of every season (the first, and each after `startNextSeason`, the last included). */
@@ -160,6 +186,7 @@ export function playSeed(file: LeagueFile, seed: number, seasons: number, onDayZ
     const top50 = [...totals].sort((a, b) => b.p - a.p || (a.id < b.id ? -1 : 1)).slice(0, 50);
     const leader = Math.max(...totals.map((t) => t.p)) * PACE;
     const closed = closeSeason(st);
+    const { read: awardRead, winners } = readAwards(st, closed, start);
     const sizes = saveSizes(closed);
     const saveClosed = sizes.whole;
     if (s === seasons - 1) saveBytes = saveClosed;
@@ -176,7 +203,7 @@ export function playSeed(file: LeagueFile, seed: number, seasons: number, onDayZ
       withFight: totals.filter((t) => t.fights >= 1).length, withFive: totals.filter((t) => t.fights >= 5).length,
       fightsAGame: totals.reduce((a, t) => a + t.fights, 0) / teamGames,
       maxPoints: Math.max(...totals.map((t) => t.p)), maxGoals: Math.max(...totals.map((t) => t.g)), saveClosed, savePlain: sizes.plain, careerBytes: sizes.career,
-      maxGain: -Infinity, change: Object.fromEntries(BANDS.map(([k]) => [k, [0, 0]])) as SeasonRec['change'],
+      maxGain: -Infinity, change: Object.fromEntries(BANDS.map(([k]) => [k, [0, 0]])) as SeasonRec['change'], awardRead, winners,
     };
     recs.push(rec);
     st = startNextSeason(closed);
@@ -258,6 +285,21 @@ export function rows(recs: SeedRec[]): Row[] {
     per('Closed-season save after season 10 against season 1 (%)', 'at most +3', -Infinity, 3, (r) => 100 * (r.seasons[TEN - 1]!.savePlain / r.seasons[0]!.savePlain - 1), (x) => sg(x, 1));
     per('Careers and awards a season (KB)', 'at most 90', -Infinity, 90, (r) => (r.seasons[TEN - 1]!.careerBytes - r.seasons[0]!.careerBytes) / (TEN - 1) / 1000, (x) => f(x, 1));
   }
+  // Awards: every season of every seed pooled.
+  const seasonsAll = recs.flatMap((r) => r.seasons);
+  const awardShare = (pick: (a: AwardRead) => boolean) => (100 * seasonsAll.filter((x) => pick(x.awardRead)).length) / seasonsAll.length;
+  const awardRow = (key: string, band: string, pick: (a: AwardRead) => boolean, lo: number, hi: number) => {
+    const v = awardShare(pick);
+    out.push({ key: `${key} (${seasonsAll.length} seasons, %)`, band, readings: [f(v, 1)], ok: v >= lo && v <= hi });
+  };
+  awardRow('Hart winner a top-five scorer or a goalie', 'at least 80', (a) => a.hart, 80, 100);
+  awardRow('A goalie wins the Hart', 'at most 20', (a) => a.hartGoalie, 0, 20);
+  awardRow('Norris winner a top-five scorer among defencemen', 'at least 70', (a) => a.norris, 70, 100);
+  awardRow('Vezina winner top five in save percentage (25+ games)', 'at least 80', (a) => a.vezina, 80, 100);
+  awardRow('Calder winner 24 or younger', 'at least 80', (a) => a.calder, 80, 100);
+  awardRow('Conn Smythe winner on the champion', 'at least 80', (a) => a.smythe, 80, 100);
+  awardRow('Selke winner has 40 or more points', 'at least 70', (a) => a.selke, 70, 100);
+  awardRow('Defensive Defenceman is not the Norris winner', 'at least 70', (a) => a.defD, 70, 100);
   per('Largest one-year gain in overall, any player (every season)', 'at most 16', -Infinity, 16, (r) => Math.max(...r.seasons.map((s) => s.maxGain)), (x) => f(x, 1));
   per('Most points by one player in a season (raw, every season)', 'at most 165', -Infinity, 165, (r) => Math.max(...r.seasons.map((s) => s.maxPoints)), (x) => f(x, 0));
   per('Most goals by one player in a season (raw, every season)', 'at most 85', -Infinity, 85, (r) => Math.max(...r.seasons.map((s) => s.maxGoals)), (x) => f(x, 0));
@@ -306,6 +348,7 @@ export function details(recs: SeedRec[]): string {
     out.push(`  dressed 32+ % ${r.seasons.map((s) => f(100 * s.share32, 1)).join(' ')}`);
     out.push(`  most points ${r.seasons.map((s) => s.maxPoints).join(' ')}; most goals ${r.seasons.map((s) => s.maxGoals).join(' ')}; largest gain ${r.seasons.map((s) => f(s.maxGain, 1)).join(' ')}`);
     out.push(`  fights: players with one ${r.seasons.map((s) => s.withFight).join(' ')}; with five or more ${r.seasons.map((s) => s.withFive).join(' ')}; a game ${r.seasons.map((s) => f(s.fightsAGame, 3)).join(' ')}`);
+    for (const x of r.seasons) out.push(`  awards ${x.winners.join(' | ')}`);
     out.push(`  closed-season save (MB) ${r.seasons.map((s) => f(s.saveClosed / 1e6)).join(' ')}`);
     out.push(`  yearly gains: largest ${f(r.bigGain.max, 1)}, 8 or more ${r.bigGain.over8} of ${r.bigGain.n}`);
     out.push(`  save (MB): season 1 closed ${f(r.saveFirst / 1e6)}, last season closed ${f(r.saveBytes / 1e6)}, next season's start ${f(r.saveNext / 1e6)}`);

@@ -144,4 +144,24 @@ export const TUNING = {
      *  so the group's whole spread stays the table's (rookies.ts takeFighting). */
     enforcerShare: { F: 0.08, D: 0 },
   },
+  /**
+   * Awards (awards.ts). Scores: `lindsay` = points + `goals` x goals (a defenceman x `defence`); a goalie (`minGames`+) `gsaa` x GSAA + `wins` x
+   * wins. `hart`: the Lindsay score x (1 + `lean`) when his team made the playoffs. `norris`: points + `goals` x goals + `toi` x (minutes a
+   * game - `base`) + `pm` x plus-minus. `vezina`: GSAA + `wins` x wins. `calder`: rookies (under `maxAge`, `maxGames` or fewer games before); a
+   * forward's Lindsay score, a defenceman's x `defence`, a goalie's Vezina score x `goalie`. `selke`: forwards with `minGames`+.
+   * `byng`: the top `top` in points with `minGames`+, points - `pim` x penalty minutes. `smythe`: a skater's playoff points + `goals` x goals,
+   * a goalie's (GSAA + `wins` x wins) x `goalie`; the champion's players x `champion`. `defD`: defencemen with `minGames`+.
+   */
+  awards: {
+    finalists: 2,
+    lindsay: { goals: 0.25, defence: 1.1, gsaa: 2.2, wins: 0.8 },
+    hart: { lean: 0.1 },
+    norris: { goals: 0.25, toi: 1.5, base: 20, pm: 0.25 },
+    vezina: { wins: 0.5, minGames: 25 },
+    calder: { defence: 1.3, goalie: 1.5, maxAge: 26, maxGames: 25 },
+    selke: { takeaways: 1, blocks: 0.5, killMinutes: 0.15, faceoffs: 2, pm: 0.5, points: 0.4, minGames: 60 },
+    byng: { pim: 2, top: 50, minGames: 60 },
+    smythe: { goals: 0.25, wins: 0.5, goalie: 1.5, champion: 1.3 },
+    defD: { blocks: 1, hits: 0.4, takeaways: 1, killMinutes: 0.3, pm: 0.5, minGames: 60 },
+  },
 } as const;
