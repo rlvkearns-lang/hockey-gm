@@ -293,13 +293,13 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
   body.addEventListener('touchstart', (e) => {
     dragged = false;
     const t = e.touches[0];
-    swipeFrom = e.touches.length === 1 && t !== undefined ? { x: t.clientX, y: t.clientY, t: Date.now() } : null;
+    swipeFrom = e.touches.length === 1 && t !== undefined ? { x: t.clientX, y: t.clientY, t: e.timeStamp } : null;
   }, { passive: true });
   body.addEventListener('touchend', (e) => {
     const from = swipeFrom, t = e.changedTouches[0];
     swipeFrom = null;
     if (from === null || t === undefined || dragged) return;
-    const end: Touch = { x: t.clientX, y: t.clientY, t: Date.now() };
+    const end: Touch = { x: t.clientX, y: t.clientY, t: e.timeStamp };
     if (end.t - from.t >= HOLD_MS || swipeOf(from, end) === null) return;
     // The flick is not a click on the chip it ends on.
     ignoreClick = true;

@@ -69,10 +69,10 @@ export function tickers(): Tickers {
   const band = h('div', { class: 'tkr-social', role: 'region', 'aria-label': 'Social ticker', hidden: true },
     stage, dots,
     h('button', { type: 'button', class: 'tkr-min', 'aria-label': 'Hide social ticker', 'aria-expanded': 'true', onclick: (e: Event) => toggle('social', true, e) }, '–'));
-  band.addEventListener('mouseenter', () => { hover = Date.now() - touchAt > 1000; });
+  band.addEventListener('mouseenter', (e) => { hover = e.timeStamp - touchAt > 1000; });
   band.addEventListener('mouseleave', () => { hover = false; });
   band.addEventListener('mousedown', () => { pointer = true; });
-  band.addEventListener('touchstart', () => { pointer = true; hover = false; touchAt = Date.now(); }, { passive: true });
+  band.addEventListener('touchstart', (e) => { pointer = true; hover = false; touchAt = e.timeStamp; }, { passive: true });
   band.addEventListener('keydown', () => { pointer = false; });
   // A key pressed anywhere (tabbing in from outside) makes the next focus a keyboard one.
   const onKey = () => { pointer = false; };
@@ -103,6 +103,7 @@ export function tickers(): Tickers {
   function drawDots(): void {
     const n = posts().length;
     if (dots.children.length !== n) {
+      const held = dots.contains(document.activeElement) ? [...dots.children].indexOf(document.activeElement as Element) : -1;
       dots.replaceChildren(...Array.from({ length: n }, (_, i) => h('button', {
         type: 'button', class: 'tkr-dot', 'aria-label': `Post ${i + 1} of ${n}`,
         onclick: () => go(i),
@@ -114,6 +115,7 @@ export function tickers(): Tickers {
           (dots.children[idx] as HTMLElement | undefined)?.focus();
         },
       })));
+      if (held >= 0) (dots.children[Math.min(held, n - 1)] as HTMLElement | undefined)?.focus();
     }
     [...dots.children].forEach((d, i) => { if (i === idx) d.setAttribute('aria-current', 'true'); else d.removeAttribute('aria-current'); });
   }
@@ -124,16 +126,18 @@ export function tickers(): Tickers {
     const forward = to > idx;
     idx = to;
     drawDots();
+    schedule();
     endSlide();
     if (reduced() || band.hidden) { showPost(); return; }
     const old = post;
     const next = makePost(idx);
     // Both posts are laid over each other while they move, so the band is as tall as the taller of the two.
+    // The incoming post goes into the stage first (laid over the old one, not yet moving) so it can be measured.
+    stage.classList.add('tkr-sliding');
+    stage.prepend(next);
     stage.style.height = `${Math.max(old.offsetHeight, next.offsetHeight)}px`;
     old.classList.add(forward ? 'tkr-out-l' : 'tkr-out-r');
     next.classList.add(forward ? 'tkr-in-r' : 'tkr-in-l');
-    stage.classList.add('tkr-sliding');
-    stage.prepend(next);
     outgoing = old;
     post = next;
     slideTimer = window.setTimeout(endSlide, SLIDE_MS);
@@ -143,10 +147,16 @@ export function tickers(): Tickers {
     if (n === 0) return;
     go((idx + by + n) % n);
   }
-  const timer = setInterval(() => {
-    if (hover || focused || hidden.has('social') || band.hidden || posts().length < 2 || reduced()) return;
-    move(1);
-  }, STEP_MS);
+  /** The next step is eight seconds after the last change, whoever made it (a click on a dot restarts the wait). */
+  let stepTimer = 0;
+  function schedule(): void {
+    window.clearTimeout(stepTimer);
+    stepTimer = window.setTimeout(() => {
+      if (hover || focused || hidden.has('social') || band.hidden || posts().length < 2 || reduced()) { schedule(); return; }
+      move(1);
+    }, STEP_MS);
+  }
+  schedule();
 
   function toggle(which: Which, hide: boolean, e: Event): void {
     // detail 0: the key pressed the button; otherwise a pointer did.
@@ -224,6 +234,6 @@ export function tickers(): Tickers {
       idx = Math.min(idx, Math.max(0, (v?.posts.length ?? 1) - 1));
       render();
     },
-    stop() { clearInterval(timer); window.clearTimeout(slideTimer); document.removeEventListener('keydown', onKey, true); },
+    stop() { window.clearTimeout(stepTimer); window.clearTimeout(slideTimer); document.removeEventListener('keydown', onKey, true); },
   };
 }

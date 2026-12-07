@@ -41,8 +41,9 @@ beforeEach(() => {
 });
 afterEach(() => { stop?.(); stop = null; vi.restoreAllMocks(); });
 
-function touch(el: Element, type: 'touchstart' | 'touchend', x: number, y = 100): void {
+function touch(el: Element, type: 'touchstart' | 'touchend', x: number, y = 100, at = 0): void {
   const e = new Event(type, { bubbles: true, cancelable: true }) as Event & { touches: unknown[]; changedTouches: unknown[] };
+  Object.defineProperty(e, 'timeStamp', { value: at });
   const t = { clientX: x, clientY: y, identifier: 1, target: el };
   e.changedTouches = [t];
   e.touches = type === 'touchend' ? [] : [t];
@@ -50,12 +51,8 @@ function touch(el: Element, type: 'touchstart' | 'touchend', x: number, y = 100)
 }
 /** A flick: touchstart at x0, touchend at x1 after `ms`. */
 function flick(el: Element, x0: number, x1: number, ms: number, y1 = 100): void {
-  let now = 1_000_000;
-  const spy = vi.spyOn(Date, 'now').mockImplementation(() => now);
-  touch(el, 'touchstart', x0);
-  now += ms;
-  touch(el, 'touchend', x1, y1);
-  spy.mockRestore();
+  touch(el, 'touchstart', x0, 100, 5000);
+  touch(el, 'touchend', x1, y1, 5000 + ms);
 }
 
 describe('the numbers on a Lines chip', () => {

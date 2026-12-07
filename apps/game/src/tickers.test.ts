@@ -407,6 +407,32 @@ describe('the social band as a component (fake timers)', () => {
     expect(shown()).toBe('two');
   });
 
+  it('the stage is sized from the incoming post once it is laid out in the page (not from a detached one)', () => {
+    const orig = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight');
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get(this: HTMLElement) { return !this.isConnected ? 0 : this.querySelector('.tkr-text')!.textContent === 'two' ? 70 : 30; } });
+    try {
+      click(dot(1), 1);
+      expect((tk.band.querySelector('.tkr-stage') as HTMLElement).style.height).toBe('70px');
+    } finally { if (orig) Object.defineProperty(HTMLElement.prototype, 'offsetHeight', orig); else delete (HTMLElement.prototype as unknown as Record<string, unknown>).offsetHeight; }
+  });
+
+  it('a click on a dot restarts the eight-second wait', () => {
+    vi.advanceTimersByTime(7000);
+    click(dot(2), 1);
+    expect(shown()).toBe('three');
+    vi.advanceTimersByTime(2000);
+    expect(shown()).toBe('three');
+    vi.advanceTimersByTime(6000);
+    expect(shown()).toBe('one');
+  });
+
+  it('keyboard focus stays on the pressed dot when the dots are redrawn', () => {
+    dot(1).focus();
+    const more = Array.from({ length: 5 }, (_, i) => ({ id: `q${i}`, handle: '@BlueLineBanter', text: `q${i}`, date: '2026-10-10', mine: true }));
+    tk.setView({ days: [], posts: [...posts, ...more] });
+    expect(document.activeElement).toBe(dot(1));
+  });
+
   it('stop() mid-slide leaves no timer', () => {
     click(dot(1), 1);
     expect(tk.band.querySelector('.tkr-sliding')).not.toBeNull();
