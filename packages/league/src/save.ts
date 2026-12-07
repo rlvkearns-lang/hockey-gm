@@ -1,7 +1,8 @@
 /** Saving and loading: a save is `JSON.stringify` of the state. */
 import { habitLineOf, makeDev, ownHabits } from './growth';
 import { initialGames, shownFor } from './potential';
-import type { Dev, LeagueFile, LeagueState } from './types';
+import { SKATER_ATTRS } from '@hockey/engine';
+import type { Dev, LeagueFile, LeaguePlayer, LeagueState } from './types';
 
 export function saveToJson(state: LeagueState): string {
   return JSON.stringify(state);
@@ -56,14 +57,25 @@ export function loadFromJson(text: string, file?: LeagueFile): LeagueState {
 }
 
 /**
- * A save from before deking (the 28th skater attribute): a skater without `attrs.deking` gets his `puckHandling`. The
- * per-attribute arrays of such a save (`dev.pot`, `trend.attrs`, a shown `pot`) are one entry short: they are left as they
- * are, the missing last entry reading as "none" for deking (growth.ts, potential.ts), and never shifted. A state that has
- * deking everywhere is returned as it is.
+ * A save from before deking (the 28th skater attribute): a skater without `attrs.deking` gets his `puckHandling`, and a
+ * skater whose `dev.pot` is one entry short gets a 28th, his puck handling's potential (so deking grows with the hands as
+ * it does for a new man; the old 27 entries are not shifted). The other per-attribute arrays of such a save
+ * (`trend.attrs`, a shown `pot`) stay one entry short, the missing last entry reading as "none" (growth.ts, potential.ts).
+ * A state that has deking and 28 entries everywhere is returned as it is.
  */
 export function withDeking(state: LeagueState): LeagueState {
-  if (!state.clubs.some((c) => c.players.some((p) => p.attrs.deking === undefined))) return state;
-  return { ...state, clubs: state.clubs.map((c) => ({ ...c, players: c.players.map((p) => (p.attrs.deking === undefined ? { ...p, attrs: { ...p.attrs, deking: p.attrs.puckHandling } } : p)) })) };
+  const n = SKATER_ATTRS.length, pi = SKATER_ATTRS.indexOf('puckHandling');
+  const dev = state.dev as LeagueState['dev'] | undefined;
+  const shortPot = (p: LeaguePlayer): boolean => p.position !== 'G' && dev?.[p.id] !== undefined && dev[p.id]!.pot.length === n - 1;
+  const players = state.clubs.flatMap((c) => c.players);
+  if (!players.some((p) => p.attrs.deking === undefined || shortPot(p))) return state;
+  let out: LeagueState = { ...state, clubs: state.clubs.map((c) => ({ ...c, players: c.players.map((p) => (p.attrs.deking === undefined ? { ...p, attrs: { ...p.attrs, deking: p.attrs.puckHandling } } : p)) })) };
+  if (dev !== undefined) {
+    const next = { ...dev };
+    for (const p of players) if (shortPot(p)) next[p.id] = { ...dev[p.id]!, pot: [...dev[p.id]!.pot, dev[p.id]!.pot[pi]!] };
+    out = { ...out, dev: next };
+  }
+  return out;
 }
 
 /**
