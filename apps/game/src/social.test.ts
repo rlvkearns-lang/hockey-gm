@@ -17,7 +17,7 @@ let season: LeagueState;
 let playoffs: LeagueState;
 let run: LeagueState;
 let run1: LeagueState; // COL seed 1: wins round 1, loses round 2 (seed 5 after penalties-real Task 2, seed 1 before it; back to 1 after Task 3's games)
-let run3: LeagueState; // COL seed 5: wins the title (seed 8 until the deking plan Task 1 rebuilt the league file; seed 21 after penalties-real Task 2, seed 3 before it; 8 after Task 3's games)
+let run3: LeagueState; // COL seed 11: wins the title (seed 5 until the deking plan Task 2 changed the games: seeds 1 to 10 do not win the title now; seed 8 until the deking plan Task 1 rebuilt the league file; seed 21 after penalties-real Task 2, seed 3 before it; 8 after Task 3's games)
 
 function play(stops: ('week' | 'seasonEnd' | 'end')[], seed: number): LeagueState {
   const hd = createHandler(undefined, FILE);
@@ -42,7 +42,7 @@ beforeAll(() => {
   playoffs = full.state()!;
   full.handle({ id: 9, type: 'sim', stop: 'end' }, post);
   run = full.state()!;
-  for (const [seed, set] of [[1, (x: LeagueState) => { run1 = x; }], [5, (x: LeagueState) => { run3 = x; }]] as const) {
+  for (const [seed, set] of [[1, (x: LeagueState) => { run1 = x; }], [11, (x: LeagueState) => { run3 = x; }]] as const) {
     const h2 = createHandler(undefined, FILE);
     h2.handle({ id: 1, type: 'new', club: 'COL', seed }, post);
     h2.handle({ id: 2, type: 'sim', stop: 'seasonEnd' }, post);
