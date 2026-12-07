@@ -17,8 +17,8 @@ No stat is called "dekes". Five real numbers each say something about beating a 
 | Share of his shot attempts that are not blocked | .10 | Getting the shot past the first man |
 
 - The shootout numbers are a new file from the NHL's public stats (`skater/shootout`: this season's and career counts). The other three are in the files the build already reads.
-- The three per-60 parts are made like the other stat ratings: blended, pulled to the replacement-level prior, ranked within forwards or defencemen, the same curve.
-- The two shootout parts are on one scale for forwards and defencemen together (revised 2026-12-07 after the first build: ranked within defencemen, a defenceman with one shootout goal topped his group). How often he is sent out is ranked among all skaters. The scoring rate is not ranked (half the league ties at the league's rate, so one shot moved a man 20 points): it is pulled toward the league's rate with 40 shots of evidence and read on a straight line, the prior at the league's rate, 4 rating points for each point of rate above or below.
+- Deking is on one scale for forwards and defencemen together (revised twice on 2026-12-07 after the first builds: ranked within defencemen, defencemen with almost no shootout history sat in the league's top 20; defencemen deke less, and the rating should say so). Every part is ranked among all skaters, and so is the blend; the same curve.
+- The shootout scoring rate is not ranked (half the league ties at the league's rate, so one shot moved a man 20 points): it is pulled toward the league's rate with 50 shots of evidence and read on a straight line, the prior at the league's rate, 4 rating points for each point of rate above or below.
 - A man with no shootout history sits at the prior for the rate part and at the bottom of the tie for how often he is sent out.
 
 ## What it does in a game
@@ -51,7 +51,7 @@ No existing bar moves. New:
 
 | What | Bar |
 |---|---|
-| Deking ratings in the league file | median 66 to 70 among forwards; the top man 95 or more; a known shootout specialist (most career shootout goals among active players) in the top 20 |
+| Deking ratings in the league file | median 66 to 70 among all skaters; the top man 95 or more; a known shootout specialist (most career shootout goals among active players) in the top 20 |
 | Shootout: a team of 90 dekers against 50 | wins 52 to 62% of shootouts |
 | Blocked share of attempts: 90 dekers against 50 | lower by 5 to 15% |
 | Every row of `sim:scorecard`, `sim:penalties`, `season:scorecard` | in band, as now |
