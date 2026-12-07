@@ -4,7 +4,7 @@ import leagueJson from '@hockey/data/league.json';
 import careersJson from '@hockey/data/careers.json';
 import { newLeague, type CareersFile, type LeagueFile, type LeagueState } from '@hockey/league';
 import { careerRows } from './career-rows';
-import { playerView } from './views-club';
+import { playerCard, playerView } from './views-club';
 import { offseasonView } from './views-growth';
 
 const FILE = leagueJson as unknown as LeagueFile;
@@ -108,5 +108,45 @@ describe('the off-season retired list', () => {
     const v = offseasonView({ ...st, offseason: o as unknown as LeagueState['offseason'], phase: 'done' } as LeagueState);
     expect(v.retired.find((r) => r.id === 'y')!.career).toEqual({ gp: 900, g: 300, a: 600, p: 900 });
     expect(v.retired.find((r) => r.id === 'z')!.career).toBeUndefined();
+  });
+});
+
+describe('the off-season released list', () => {
+  const dress = (id: string) => ({ id, name: `Man ${id}`, club: 'VAN', age: 27, position: 'C', overall: 66.4, last: { gp: 10, g: 1, a: 1, p: 2 }, career: { gp: 90, g: 10, a: 20, p: 30 } });
+  const base = { season: '2026-27', next: '2027-28', champion: 'VAN', finalist: 'TOR', retired: [], risers: [], fallers: [], rookies: [], resigned: [], holes: [] };
+  it('lists the men released, as the retired list does, mine marked', () => {
+    const st = st0();
+    const o = { ...base, released: [dress('x'), { ...dress('y'), club: 'TOR' }] };
+    const v = offseasonView({ ...st, offseason: o as unknown as LeagueState['offseason'], phase: 'done' } as LeagueState);
+    expect(v.released!.map((r) => [r.id, r.name, r.club, r.mine, r.overall])).toEqual([['x', 'Man x', 'VAN', true, 66], ['y', 'Man y', 'TOR', false, 66]]);
+    expect(v.released![0]!.career).toEqual({ gp: 90, g: 10, a: 20, p: 30 });
+  });
+  it('has no `released` when nobody was', () => {
+    const st = st0();
+    for (const o of [base, { ...base, released: [] }]) {
+      const v = offseasonView({ ...st, offseason: o as unknown as LeagueState['offseason'], phase: 'done' } as LeagueState);
+      expect(v).not.toHaveProperty('released');
+    }
+  });
+});
+
+describe('a released man\'s page and card', () => {
+  const gone = (left?: 'released'): LeagueState => {
+    const st = st0();
+    const p = all.find((x) => x.position !== 'G' && REAL.players[x.id] !== undefined)!;
+    return { ...st, alumni: { [p.id]: { name: p.name, position: p.position, nhlId: p.nhlId, club: 'VAN', last: '2026-27', ...(left === undefined ? {} : { left }) } }, clubs: st.clubs.map((c) => ({ ...c, players: c.players.filter((q) => q.id !== p.id) })) } as LeagueState;
+  };
+  const id = all.find((x) => x.position !== 'G' && REAL.players[x.id] !== undefined)!.id;
+  it('the page view and the card say released for a released man and neither for a retired one', () => {
+    expect(playerView(gone('released'), id, REAL)).toMatchObject({ retired: true, released: true });
+    expect(playerCard(gone('released'), id)).toMatchObject({ retired: true, released: true });
+    expect(playerView(gone(), id, REAL).released).toBeUndefined();
+    expect(playerCard(gone(), id).released).toBeUndefined();
+  });
+  it('a man released this summer (on the summary) is found with his age and overall', () => {
+    const st = gone('released');
+    const o = { season: '2026-27', next: '2027-28', champion: 'VAN', finalist: 'TOR', retired: [], released: [{ id, name: 'X', club: 'VAN', age: 27, position: 'C', overall: 66.4 }], risers: [], fallers: [], rookies: [], resigned: [], holes: [] };
+    const v = playerView({ ...st, offseason: o as unknown as LeagueState['offseason'] }, id, REAL);
+    expect(v).toMatchObject({ released: true, age: 27, overall: 66 });
   });
 });

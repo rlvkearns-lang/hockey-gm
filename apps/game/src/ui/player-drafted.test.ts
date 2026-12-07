@@ -69,6 +69,16 @@ describe('Drafted on the player page', () => {
     expect(root.textContent).toContain('Retired');
     expect(fact(root)).toBe('2015 · Round 1 · Pick 1 · EDM');
   });
+  it('a released man reads Released, not Retired', async () => {
+    const r = rig(); r.call({ type: 'new', club: 'VAN', seed: 1 } as never);
+    const st = JSON.parse(r.call<string>({ type: 'get', view: { kind: 'save' } } as never)) as { clubs: { players: { id: string }[] }[]; alumni?: Record<string, unknown> };
+    for (const c of st.clubs) c.players = c.players.filter((p) => p.id !== mcdavid.id);
+    st.alumni = { ...(st.alumni ?? {}), [mcdavid.id]: { name: mcdavid.name, position: mcdavid.position, nhlId: mcdavid.nhlId, club: 'EDM', last: '2026-27', left: 'released' } };
+    const r2 = rig(); r2.call({ type: 'load', json: JSON.stringify(st) } as never);
+    const root = await r2.page(mcdavid.id);
+    expect(root.querySelector('.kvs')!.textContent).toContain('Released');
+    expect(root.textContent).not.toContain('Retired');
+  });
   it('a man the save invented shows no Drafted fact', async () => {
     const r = rig(); r.call({ type: 'new', club: 'VAN', seed: 1 } as never);
     const st = JSON.parse(r.call<string>({ type: 'get', view: { kind: 'save' } } as never)) as { clubs: { players: { id: string; nhlId?: number; drafted?: unknown }[] }[] };

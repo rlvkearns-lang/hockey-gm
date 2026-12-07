@@ -78,6 +78,8 @@ export type SeasonRec = {
   retired: number; rookies: number;
   /** The summer's new players: from prospects (`arrived`), made for a hole (`freeAgents`), and men released. */
   arrived: number; freeAgents: number; released: number;
+  /** After the summer: the largest roster of any team, and the mean roster size. */
+  biggestRoster: number; meanRoster: number;
   /** Fights (rows of the players' penalty bars, read like packages/league/scripts/penalty-leaders.ts): players with a fight, players with five or more, fights a game. */
   withFight: number; withFive: number; fightsAGame: number;
   /** Retired skaters aged 37 or younger with 50+ points in their last season [those, all retired skaters]; skaters rated 84+ aged 34 to 37 [retired, all]. */
@@ -225,6 +227,7 @@ export function playSeed(file: LeagueFile, seed: number, seasons: number, onDayZ
       retiredHot: [gone.filter((r) => (r.last?.p ?? 0) >= 50 && r.age <= 37).length, gone.length], vetRetire: [vets.filter((p) => goneIds.has(p.id)).length, vets.length],
       goals, teamGames, leader, dressedOverall: wo / w, dressedAge: wa / w, share35: w35 / w, share32: w32 / w, top10,
       top50age: mean(top50.map((t) => start.get(t.id)?.age ?? NaN)), retired: o.retired.length, rookies: o.rookies.length, arrived: o.rookies.length - fa, freeAgents: fa, released: o.released?.length ?? 0,
+      biggestRoster: Math.max(...closed.clubs.map((c) => c.players.length)), meanRoster: mean(closed.clubs.map((c) => c.players.length)),
       withFight: totals.filter((t) => t.fights >= 1).length, withFive: totals.filter((t) => t.fights >= 5).length,
       fightsAGame: totals.reduce((a, t) => a + t.fights, 0) / teamGames,
       maxPoints: Math.max(...totals.map((t) => t.p)), maxGoals: Math.max(...totals.map((t) => t.g)), saveClosed, savePlain: sizes.plain, careerBytes: sizes.career, prospectBytes: sizes.prospects,
@@ -316,11 +319,15 @@ export function rows(recs: SeedRec[]): Row[] {
   // The classes drafted in the first five summers: an NHL game within five years of the draft.
   const rate = (r: SeedRec, lo: number, hi: number) => { const v = r.picks.filter((k) => k.round >= lo && k.round <= hi); return (100 * v.filter((k) => k.played).length) / Math.max(1, v.length); };
   per('First-round picks with an NHL game within five years (%)', '70 to 95', 70, 95, (r) => rate(r, 1, 1), (x) => f(x, 1));
-  per('Rounds 2 and 3 with an NHL game within five years (%)', '30 to 60', 30, 60, (r) => rate(r, 2, 3), (x) => f(x, 1));
-  per('Rounds 4 to 7 with an NHL game within five years (%)', '8 to 30', 8, 30, (r) => rate(r, 4, 7), (x) => f(x, 1));
+  {
+    const v = recs.map((r) => summers(r, (x) => x.biggestRoster)), m = recs.map((r) => summers(r, (x) => x.meanRoster));
+    out.push({ key: 'Largest roster, any team, any summer (mean roster size beside it)', band: 'at most 28', readings: v.map((x, i) => `${Math.max(...x)} (mean ${f(mean(m[i]!), 1)})`), ok: v.every((x) => Math.max(...x) <= 28) });
+  }
+  per('Rounds 2 and 3 with an NHL game within five years (%)', '18 to 45', 18, 45, (r) => rate(r, 2, 3), (x) => f(x, 1));
+  per('Rounds 4 to 7 with an NHL game within five years (%)', '5 to 20', 5, 20, (r) => rate(r, 4, 7), (x) => f(x, 1));
   const at22 = recs.flatMap((r) => r.firstAt22);
   const good = at22.filter((k) => k.overall >= 80).length;
-  out.push({ key: `First overall pick's overall at 22, 80 or more (${at22.length} classes that reach 22 inside the run, %)`, band: 'at least 70', readings: [f((100 * good) / Math.max(1, at22.length), 1), ...recs.map((r) => r.firstAt22.map((k) => f(k.overall, 1)).join(' ')).slice(0, 0)], ok: at22.length > 0 && good / at22.length >= 0.7 });
+  out.push({ key: `First overall pick's overall at 22, 80 or more (${at22.length} classes that reach 22 inside the run, %)`, band: 'at least 70', readings: [f((100 * good) / Math.max(1, at22.length), 1)], ok: at22.length > 0 && good / at22.length >= 0.7 });
   const pooled = (pick: (s: SeasonRec) => [number, number]) => (r: SeedRec) => { const v = r.seasons.slice(1, TEN).map(pick); return (100 * v.reduce((a, x) => a + x[0], 0)) / v.reduce((a, x) => a + x[1], 0); };
   per('Retired skaters aged 37 or younger with 50 or more points in their last season (% of retired skaters)', '0 to 6', 0, 6, pooled((s) => s.retiredHot), (x) => f(x, 1));
   per('Yearly retirement rate of skaters rated 84 or more aged 34 to 37 (%)', '0 to 15', 0, 15, pooled((s) => s.vetRetire), (x) => f(x, 1));

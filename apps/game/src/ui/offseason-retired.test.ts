@@ -8,10 +8,10 @@ type R = OffseasonView['retired'][number];
 const man = (id: string, club: string, position: string, last: R['last'], mine = false): R => ({ id, name: `Man ${id}`, club, age: 36, position, overall: 70, mine, ...(last === undefined ? {} : { last }) });
 const line = (gp: number, g: number, a: number) => ({ gp, g, a, p: g + a });
 
-async function render(retired: R[]): Promise<HTMLElement> {
+async function render(retired: R[], released?: R[]): Promise<HTMLElement> {
   const view = {
     season: '2026-27', next: '2027-28', champion: { id: 'TOR', name: 'Toronto Team', colour: '#000', conference: '', division: '' }, finalist: { id: 'VAN', name: 'Vancouver Team', colour: '#000', conference: '', division: '' },
-    club: { record: '1-0-0', rank: '1st Atlantic', playoffs: 'Missed' }, retired, risers: [], fallers: [], rookies: [], resigned: [], holes: [],
+    club: { record: '1-0-0', rank: '1st Atlantic', playoffs: 'Missed' }, retired, ...(released === undefined ? {} : { released }), risers: [], fallers: [], rookies: [], resigned: [], holes: [],
   } as unknown as OffseasonView;
   const root = document.createElement('div');
   await offseasonPage({ client: { get: async () => view }, startSeason: async () => {} } as unknown as App, root);
@@ -74,5 +74,24 @@ describe('Retired table by career', () => {
     expect(cells(t, 5)[0]).toBe('900');
     expect(cells(t, 9)[3]).toBe('280');
     expect(root.textContent).not.toMatch(/undefined|NaN/);
+  });
+});
+
+describe('Released list', () => {
+  const heads = (root: Element) => [...root.querySelectorAll('h2')].map((e) => e.textContent);
+  it('is drawn after Retired with the men listed, mine apart from the league', async () => {
+    const root = await render([man('a', 'VAN', 'LW', line(70, 10, 20))], [man('r1', 'TOR', 'C', line(10, 1, 1)), man('r2', 'MTL', 'G', line(5, 0, 0), true)]);
+    expect(heads(root).filter((t) => t === 'Released')).toEqual(['Released']);
+    expect(heads(root).indexOf('Released')).toBe(heads(root).indexOf('Retired') + 1);
+    const tables = [...root.querySelectorAll('table.os-released')];
+    expect(tables.map((t) => names(t))).toEqual([['Man r2'], ['Man r1']]);
+    expect(root.textContent).not.toMatch(/club|undefined|NaN/i);
+  });
+  it('is not drawn for an empty list or none', async () => {
+    for (const released of [[], undefined]) {
+      const root = await render([man('a', 'VAN', 'LW', line(70, 10, 20))], released);
+      expect(heads(root)).not.toContain('Released');
+      expect(root.querySelector('.os-released')).toBeNull();
+    }
   });
 });

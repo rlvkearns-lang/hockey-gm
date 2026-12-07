@@ -387,7 +387,7 @@ export function withDraftSlots(clubs: ClubState[], file: ProspectsFile): ClubSta
 
 /**
  * One summer for every prospect with rights: his level closes a share of the gap to his ceiling (`TUNING.prospects.grow`), with luck from his own stream
- * (id, season); a bad year may lower his ceiling a little (never raise it). Then the ones who would be `release` years old next season leave, and
+ * (id, season); a bad year may lower his ceiling a little, and a late bloom may raise it (`grow.bloom`: the only way it rises). Then the ones who would be `release` years old next season leave, and
  * so do those of `keep.age` or older whose own team's estimate of his ceiling is under `keep.below`. The class's unpicked members are left as they are.
  */
 export function growProspects(st: LeagueState): Prospect[] {
@@ -400,7 +400,13 @@ export function growProspects(st: LeagueState): Prospect[] {
     const timing = clamp(Math.round(gauss(streamOf(st.seed, p.id, 'prospect-grow:timing')) * T.sd * 2) / 2, -T.limit, T.limit);
     const z = gauss(streamOf(st.seed, p.id, `prospect-grow:${st.season}`));
     const share = Math.max(G.min, G.at18 - G.fall * (age - 18 - timing)) * Math.max(0, 1 + G.luckSd * z);
-    const ceil = z < -1 ? round1(Math.max(p.level, p.ceil - Math.min(G.slip.most, G.slip.per * (-z - 1)))) : p.ceil;
+    let ceil = z < -1 ? round1(Math.max(p.level, p.ceil - Math.min(G.slip.most, G.slip.per * (-z - 1)))) : p.ceil;
+    // A late bloom (the one way a ceiling rises): a man who will be 19 to 22 next season, on a stream of its own.
+    const nextAge0 = ageOn(p.born, firstYear(next));
+    if (nextAge0 >= 19 && nextAge0 <= 22) {
+      const r = streamOf(st.seed, p.id, `prospect-grow:bloom:${st.season}`);
+      if (r() < G.bloom.chance) ceil = Math.max(ceil, round1(Math.min(G.bloom.top, ceil + G.bloom.min + (G.bloom.max - G.bloom.min) * r())));
+    }
     const level = round1(Math.min(ceil, p.level + Math.max(0, ceil - p.level) * Math.min(1, share)));
     const q: Prospect = { ...p, level, ceil };
     const nextAge = prospectAge(q, next);

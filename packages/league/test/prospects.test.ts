@@ -124,7 +124,7 @@ describe('a generated class', () => {
     const c = cls(8).map((p) => p.ceil).sort((x, y) => y - x);
     expect(c[0]!).toBeGreaterThan(85); expect(c[0]!).toBeLessThan(96);
     // The 32nd best of a noisy class sits a little above the curve's value at rank 32 (the best of the noise is kept).
-    expect(Math.abs(c[31]! - TUNING.prospects.ceilAt[3]![1])).toBeLessThan(4);
+    expect(Math.abs(c[31]! - TUNING.prospects.ceilAt[3]![1])).toBeLessThan(3);
     expect(c[299]!).toBeLessThan(TUNING.prospects.ceilAt[8]![1] + 1);
     expect(cls(8).every((p) => p.level < p.ceil - 5)).toBe(true);
   });

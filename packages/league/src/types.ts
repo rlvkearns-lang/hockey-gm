@@ -223,7 +223,7 @@ export type OffseasonPlayer = {
   career?: { gp: number; g: number; a: number; p: number; w?: number };
 };
 /** A man who retired in this save, kept for good. `last`: the last season he played ("2031-32"). */
-export type Alumnus = { name: string; position: string; nhlId: number; club: string; last: string; drafted?: [year: number, round: number, pick: number, club: string] };
+export type Alumnus = { name: string; position: string; nhlId: number; club: string; last: string; /** 'released': pushed out by an arrival; absent: retired. */ left?: 'released'; drafted?: [year: number, round: number, pick: number, club: string] };
 export type Mover = { id: string; name: string; from: number; to: number };
 /** What the summer did, kept from `closeSeason` until `startNextSeason`. Clubs are ids. */
 export type OffseasonSummary = {

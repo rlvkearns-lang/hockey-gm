@@ -134,7 +134,7 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
           h('h1', null, v.name),
           v.age > 0 ? h('div', { class: 'mono-line' }, `${v.age}`) : null,
           v.overall > 0 ? h('div', { class: 'big-ovr num', title: 'Overall' }, v.overall) : null,
-          h('div', { class: 'kvs' }, kv('Status', 'Retired'), kv('Team', clubLink(v.club, true)), draftedFact(v.drafted))),
+          h('div', { class: 'kvs' }, kv('Status', v.released === true ? 'Released' : 'Retired'), kv('Team', clubLink(v.club, true)), draftedFact(v.drafted))),
         h('div', { class: 'pl-main' }, section('Seasons', careerBlock(v)), awardsBlock(v))));
     return;
   }

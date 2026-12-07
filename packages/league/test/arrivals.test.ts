@@ -49,14 +49,14 @@ const team = (st: LeagueState, id: string) => st.clubs.find((c) => c.id === id)!
 describe('arrivals', () => {
   it('a prospect above the weakest dressed forward by the margin arrives, the weakest forward who did not arrive is released and listed, a worse prospect stays', () => {
     const club = 'NSH';
-    const before = tweak(club, { F: A.over + R.minimum.F }, [prospect('t-good', club, 'C', 99), prospect('t-weak', club, 'LW', 40, { ceil: 95 })]);
+    const before = tweak(club, { F: A.over.F + R.minimum.F }, [prospect('t-good', club, 'C', 99), prospect('t-weak', club, 'LW', 40, { ceil: 95 })]);
     const weakest = team(before, club).players.filter((p) => group(p) === 'F').sort((a, b) => a.overall - b.overall || (a.id < b.id ? -1 : 1))[0]!;
     const after = finish(before);
     expect(team(after, club).players.some((p) => p.id === 't-good')).toBe(true);
     expect(after.prospects!.some((p) => p.id === 't-good')).toBe(false);
     expect(after.prospects!.some((p) => p.id === 't-weak')).toBe(true);
     expect(team(after, club).players.some((p) => p.id === 't-weak')).toBe(false);
-    expect(count(team(after, club), 'F')).toBe(R.minimum.F + A.over);
+    expect(count(team(after, club), 'F')).toBe(R.minimum.F + A.over.F);
     // The weakest man of the group left: listed as released, in the alumni with his career, not retired.
     expect(team(after, club).players.some((p) => p.id === weakest.id)).toBe(false);
     const rel = after.offseason!.released!.find((r) => r.id === weakest.id)!;
@@ -69,9 +69,58 @@ describe('arrivals', () => {
     expect(after.careerBase![weakest.id]).toBeUndefined();
   });
 
+  it('a goalie who earns a place takes it from the weakest goalie at once: a team always has exactly the minimum of goalies', () => {
+    const club = 'NSH';
+    const before = tweak(club, { F: R.minimum.F + A.over.F, D: R.minimum.D + A.over.D, G: R.minimum.G }, [prospect('t-gk', club, 'G', 99)]);
+    const weakest = team(before, club).players.filter((p) => group(p) === 'G').sort((a, b) => a.overall - b.overall || (a.id < b.id ? -1 : 1))[0]!;
+    const after = finish(before);
+    expect(team(after, club).players.some((p) => p.id === 't-gk')).toBe(true);
+    expect(count(team(after, club), 'G')).toBe(R.minimum.G);
+    expect(team(after, club).players.some((p) => p.id === weakest.id)).toBe(false);
+    expect(after.offseason!.released!.some((r) => r.id === weakest.id)).toBe(true);
+  });
+
+  it('a released man is not also in Re-signed', () => {
+    const club = 'NSH';
+    const before = tweak(club, { F: A.over.F + R.minimum.F }, [prospect('t-good', club, 'C', 99)]);
+    const weakest = team(before, club).players.filter((p) => group(p) === 'F').sort((a, b) => a.overall - b.overall || (a.id < b.id ? -1 : 1))[0]!;
+    // He is on the re-sign list as the summer opens (the list is made before the draft).
+    const listed = { ...before, offseason: { ...before.offseason!, resigned: [...before.offseason!.resigned, { id: weakest.id, name: weakest.name, club, years: 1, capHit: 1 }] } };
+    const after = finish(listed);
+    expect(after.offseason!.released!.some((r) => r.id === weakest.id)).toBe(true);
+    expect(after.offseason!.resigned.some((r) => r.id === weakest.id)).toBe(false);
+    expect(after.offseason!.resigned.length).toBeGreaterThan(0);
+  });
+
+  it('the alumni record of a released man says so; a retired man\'s does not', () => {
+    const club = 'NSH';
+    const before = tweak(club, { F: A.over.F + R.minimum.F }, [prospect('t-good', club, 'C', 99)]);
+    const weakest = team(before, club).players.filter((p) => group(p) === 'F').sort((a, b) => a.overall - b.overall || (a.id < b.id ? -1 : 1))[0]!;
+    const after = finish(before);
+    expect(after.alumni![weakest.id]!.left).toBe('released');
+    for (const r of after.offseason!.retired) expect(after.alumni![r.id]!.left).toBeUndefined();
+  });
+
+  it('`starred` loses the ids of prospects who arrive, are released from the pool or are dropped with their class', () => {
+    const club = 'NSH';
+    const before = tweak(club, { F: A.over.F + R.minimum.F }, [prospect('t-good', club, 'C', 99), prospect('t-stay', club, 'C', 30, { ceil: 60 })]);
+    const old = before.prospects!.find((p) => p.club !== null && p.id !== 't-good' && p.id !== 't-stay')!;
+    const classId = before.prospects!.find((p) => p.club === null && p.year === before.draft!.year)!.id;
+    const after = finish({ ...before, prospects: [...before.prospects!.filter((p) => p.id !== old.id), { ...old, born: '2001-01-01' }], starred: ['t-good', 't-stay', old.id, classId, 'ghost'] });
+    expect(after.prospects!.some((p) => p.id === 't-stay')).toBe(true);
+    expect(after.starred).toContain('t-stay');
+    expect(after.starred).not.toContain('t-good');
+    expect(after.starred).not.toContain(old.id);
+    expect(after.starred).not.toContain('ghost');
+    // The unpicked class goes when the season starts.
+    const left = (after.starred ?? []).filter((id) => after.prospects!.some((p) => p.id === id && p.club === null && p.year === after.draft!.year));
+    const next = startNextSeason({ ...after, starred: [...(after.starred ?? []), ...left] });
+    for (const id of next.starred ?? []) expect(next.prospects!.some((p) => p.id === id)).toBe(true);
+  });
+
   it('a released man keeps his draft slot among the alumni', () => {
     const club = 'NSH';
-    const before = tweak(club, { F: A.over + R.minimum.F }, [prospect('t-good', club, 'C', 99)]);
+    const before = tweak(club, { F: A.over.F + R.minimum.F }, [prospect('t-good', club, 'C', 99)]);
     const weakest = team(before, club).players.filter((p) => group(p) === 'F').sort((a, b) => a.overall - b.overall || (a.id < b.id ? -1 : 1))[0]!;
     const drafted: [number, number, number, string] = [2019, 3, 70, club];
     const marked = { ...before, clubs: before.clubs.map((c) => (c.id !== club ? c : { ...c, players: c.players.map((p) => (p.id === weakest.id ? { ...p, drafted } : p)) })) };
@@ -80,7 +129,7 @@ describe('arrivals', () => {
 
   it('a released man leaves the user\'s lines as a hole in words', () => {
     const club = open.userClub;
-    const before = tweak(club, { F: A.over + R.minimum.F }, [prospect('t-good', club, 'C', 99)]);
+    const before = tweak(club, { F: A.over.F + R.minimum.F }, [prospect('t-good', club, 'C', 99)]);
     const weakest = team(before, club).players.filter((p) => group(p) === 'F').sort((a, b) => a.overall - b.overall || (a.id < b.id ? -1 : 1))[0]!;
     const lines = { forwards: [[weakest.id, '', '']], defence: [], goalie: '' } as unknown as NonNullable<LeagueState['clubs'][number]['lines']>;
     const withLines = { ...before, clubs: before.clubs.map((c) => (c.id !== club ? c : { ...c, lines })) };
@@ -92,7 +141,7 @@ describe('arrivals', () => {
   it('no more than maxPerTeam prospects arrive on one team, and no man who arrived is released', () => {
     const club = 'NSH';
     const many = Array.from({ length: 8 }, (_, i) => prospect(`t-m${i}`, club, i % 2 === 0 ? 'C' : 'LD', 99 - i * 0.1));
-    const after = finish(tweak(club, { F: A.over + R.minimum.F, D: A.over + R.minimum.D }, many));
+    const after = finish(tweak(club, { F: A.over.F + R.minimum.F, D: A.over.D + R.minimum.D }, many));
     const arrived = many.filter((p) => team(after, club).players.some((q) => q.id === p.id));
     expect(arrived).toHaveLength(A.maxPerTeam);
     // Best first: the four highest levels.
@@ -115,15 +164,16 @@ describe('arrivals', () => {
     expect(after.dev[free[0]!.id]).toBeDefined();
   });
 
-  it('leaves no team under the minimums, and no group over its minimum plus `over` unless it was already, after ten summers', () => {
+  it('leaves no team under the minimums, and no group over its minimum plus its own `over` unless it was already, after ten summers', () => {
     let st = newLeague(leagueFile(), 'TOR', 11, { growth: true, prospects: file });
     for (let s = 0; s < 10; s++) {
       const op = openSummer(simUntil(st, fakeSim(), 'end'));
       const was = new Map(op.clubs.map((c) => [c.id, { F: count(c, 'F'), D: count(c, 'D'), G: count(c, 'G') }]));
       const closed = finish(op);
+      for (const c of closed.clubs) expect(count(c, 'G')).toBeLessThanOrEqual(R.minimum.G);
       for (const c of closed.clubs) for (const g of ['F', 'D', 'G'] as const) {
         expect(count(c, g)).toBeGreaterThanOrEqual(R.minimum[g]);
-        expect(count(c, g)).toBeLessThanOrEqual(Math.max(R.minimum[g] + A.over, was.get(c.id)![g]));
+        expect(count(c, g)).toBeLessThanOrEqual(Math.max(R.minimum[g] + A.over[g], was.get(c.id)![g]));
       }
       const per = new Map<string, number>();
       for (const r of closed.offseason!.rookies) if (!/^r\d{4}-\d+$/.test(r.id)) per.set(r.club, (per.get(r.club) ?? 0) + 1);
@@ -137,7 +187,7 @@ describe('arrivals', () => {
     const real = open.prospects!.find((p) => /^\d+$/.test(p.id) && p.club !== null && p.club !== club && p.picked !== null)!;
     const moved = { ...real, club, level: 80, ceil: 94, position: 'C', born: '2007-05-05' };
     const gen = prospect('t-gen', club, 'RW', 80, { ceil: 93, picked: [2, 40], year: 2025, club });
-    const before = tweak(club, { F: A.over + R.minimum.F }, [moved, gen]);
+    const before = tweak(club, { F: A.over.F + R.minimum.F }, [moved, gen]);
     const grown = growProspects(before);
     const after = finish(before);
     for (const [pr, nhl] of [[moved, Number(real.id)], [gen, 0]] as const) {
@@ -169,7 +219,7 @@ describe('arrivals', () => {
   it('keeps the prospect\'s own timing (early or late developer) where the potential has one', () => {
     const club = 'NSH';
     const pr = prospect('t-time', club, 'C', 90, { ceil: 93 });
-    const after = finish(tweak(club, { F: A.over + R.minimum.F }, [pr]));
+    const after = finish(tweak(club, { F: A.over.F + R.minimum.F }, [pr]));
     const T = TUNING.growth.timing;
     expect(Math.abs(after.dev['t-time']!.timing)).toBeLessThanOrEqual(T.limit);
     expect(after.dev['t-time']!.timing % 0.5).toBe(0);

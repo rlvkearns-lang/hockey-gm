@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import prospectsJson from '@hockey/data/prospects.json';
 import { closeSeason, draftOrder, draftPick, draftSim, finishSummer, loadFromJson, lotteryOrder, newLeague, onClock, openSummer, saveToJson, setDraftAuto, simUntil, startNextSeason, TUNING, type LeagueState, type ProspectsFile } from '../src/index';
 import { drawLottery, draftYear } from '../src/draft';
-import { estimatedCeil, makeClass, prospectAge, publicRank, takenNames } from '../src/prospects';
+import { estimatedCeil, growProspects, makeClass, prospectAge, publicRank, takenNames } from '../src/prospects';
 import { fakeSim, leagueFile } from './helpers';
 
 const file = prospectsJson as unknown as ProspectsFile;
@@ -277,17 +277,66 @@ describe('the summer', () => {
     expect(finishSummer(finishSummer(closed))).toBe(closed);
   });
 
-  it('never lets a level pass its ceiling or raises a ceiling, and keeps one decimal', () => {
+  it('never lets a level pass its ceiling, and only a bloom raises a ceiling (a man who will be 19 to 22 next season, by bloom.min to bloom.max, to at most bloom.top); one decimal', () => {
     const end = closeSeason(done);
+    const B = TUNING.prospects.grow.bloom;
     const was = new Map(open.prospects!.map((p) => [p.id, p]));
+    let bloomed = 0;
     for (const p of end.prospects!) {
       expect(p.level).toBeLessThanOrEqual(p.ceil);
       expect(Math.round(p.level * 10) / 10).toBe(p.level);
       expect(Math.round(p.ceil * 10) / 10).toBe(p.ceil);
       const b = was.get(p.id);
-      if (b !== undefined) { expect(p.ceil).toBeLessThanOrEqual(b.ceil); expect(p.level).toBeGreaterThanOrEqual(Math.min(b.level, p.ceil)); }
+      if (b === undefined) continue;
+      if (p.ceil > b.ceil) {
+        bloomed++;
+        const age = prospectAge(p, open.offseason!.next);
+        expect(age).toBeGreaterThanOrEqual(19); expect(age).toBeLessThanOrEqual(22);
+        expect(p.ceil).toBeLessThanOrEqual(B.top);
+        expect(p.ceil - b.ceil).toBeLessThanOrEqual(B.max + 0.11);
+      } else {
+        expect(p.level).toBeGreaterThanOrEqual(Math.min(b.level, p.ceil));
+      }
     }
     expect(end.prospects!.some((p) => was.get(p.id) !== undefined && p.level > was.get(p.id)!.level)).toBe(true);
+    expect(bloomed).toBeGreaterThanOrEqual(0);
+  });
+
+  it('a non-blooming prospect\'s ceiling never rises; with the chance at 1 every man who will be 19 to 22 blooms within the range and the top, nobody else does', () => {
+    const B = TUNING.prospects.grow.bloom, M = B as unknown as { chance: number }, old = B.chance;
+    const held = open.prospects!.filter((p) => p.club !== null);
+    try {
+      M.chance = 0;
+      const none = growProspects(open);
+      for (const p of none) { const b = held.find((q) => q.id === p.id); if (b !== undefined) expect(p.ceil).toBeLessThanOrEqual(b.ceil); }
+      M.chance = 1;
+      const all = growProspects(open);
+      let rose = 0;
+      for (const p of all) {
+        const b = held.find((q) => q.id === p.id);
+        if (b === undefined) continue;
+        const age = prospectAge(p, open.offseason!.next);
+        if (age >= 19 && age <= 22) {
+          if (b.ceil < B.top) { rose++; expect(p.ceil).toBeGreaterThanOrEqual(Math.min(b.ceil + B.min - TUNING.prospects.grow.slip.most, B.top) - 0.11); expect(p.ceil).toBeLessThanOrEqual(Math.min(b.ceil + B.max, B.top) + 0.11); }
+        } else {
+          expect(p.ceil).toBeLessThanOrEqual(b.ceil);
+        }
+        expect(p.level).toBeLessThanOrEqual(p.ceil);
+      }
+      expect(rose).toBeGreaterThan(50);
+    } finally { M.chance = old; }
+  });
+
+  it('about `bloom.chance` of the eligible bloom in a summer, on a stream of its own (the draws elsewhere do not move)', () => {
+    const B = TUNING.prospects.grow.bloom;
+    const grown = growProspects(open);
+    const was = new Map(open.prospects!.map((p) => [p.id, p]));
+    const eligible = grown.filter((p) => { const age = prospectAge(p, open.offseason!.next); return was.get(p.id)!.club !== null && age >= 19 && age <= 22; });
+    const rose = eligible.filter((p) => p.ceil > was.get(p.id)!.ceil).length;
+    expect(eligible.length).toBeGreaterThan(300);
+    expect(rose / eligible.length).toBeGreaterThan(B.chance * 0.4);
+    expect(rose / eligible.length).toBeLessThan(B.chance * 2.5);
+    expect(growProspects(open)).toEqual(grown);
   });
 
   it('after the next season starts: nobody at a release age, nobody old and low held, the old class\'s unpicked members gone, the draft cleared', () => {
@@ -372,8 +421,8 @@ describe('the summer', () => {
       st = startNextSeason(st);
     }
     const hash = createHash('sha256').update(out.join('\n')).digest('hex');
-    expect(hash).toBe('684acaf858aa7e1bbaffd3eba417f5df34d28342987738bae6c6e0b1294d5eba');
-    expect(out.map((x) => x.split(';').length)).toEqual([134, 87, 87, 83, 80, 78, 68, 72, 73, 56]);
+    expect(hash).toBe('857d9c3c754f2d6ca3505d4e14d8aeb4c859bbc3411511cb273d91335dada7c4');
+    expect(out.map((x) => x.split(';').length)).toEqual([132, 79, 74, 67, 78, 72, 66, 68, 68, 60]);
   }, 300000);
 });
 

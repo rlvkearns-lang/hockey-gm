@@ -308,6 +308,8 @@ export type PlayerView = {
   career: { regular: CareerRow[]; playoffs: CareerRow[]; columns: string[] };
   /** A man who retired this summer: the page shows only what the summary knows. */
   retired?: boolean;
+  /** With `retired`: he was released (an arrival pushed him out), not retired. */
+  released?: boolean;
   /** His awards in the save's closed seasons, newest first (empty when none). */
   awards: { season: string; label: string; place: 'winner' | 'finalist' | 'first team' | 'second team' | 'all-rookie' }[];
   regular: SkaterTotal | GoalieTotal | null; playoffs: SkaterTotal | GoalieTotal | null;
@@ -320,6 +322,8 @@ export type PlayerView = {
 export type PlayerCard = {
   id: string; name: string; number: number; position: string; /** His `shoots`; a goalie's catching hand. */ shoots: 'L' | 'R'; age: number; club: string; overall: number; trend: Trend;
   retired: boolean;
+  /** With `retired`: released, not retired. */
+  released?: boolean;
   potential: Potential | null;
   contract: { capHit: number; yearsLeft: number; expiry: 'UFA' | 'RFA' } | null;
   season: { gp: number; g: number; a: number; p: number } | { gp: number; w: number; svPct: string; gaa: string } | null;

@@ -234,6 +234,13 @@ describe('the card on the page', () => {
     expect(cards()[0]!.textContent).toBe('Player 2Retired');
   });
 
+  it('a released man shows his name and Released only', async () => {
+    ask.mockImplementationOnce(() => Promise.resolve({ ...fixture('2'), retired: true, released: true, potential: null, contract: null, season: null, categories: [] }));
+    fire(b.querySelector('a')!, 'mouseover');
+    await at(350);
+    expect(cards()[0]!.textContent).toBe('Player 2Released');
+  });
+
   it('leaving the name hides it after 150 ms', async () => {
     fire(a, 'mouseover');
     await at(350);

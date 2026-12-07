@@ -57,9 +57,9 @@ export function gameLine(st: LeagueState, s: GameSlot): GameLine {
   return line;
 }
 
-/** A man who retired: this summer's list holds him with his age and overall; one from an earlier summer is on file as an alumnus (name, position, last team; age and overall 0, not known). He is on no roster. */
+/** A man who retired or was released: this summer's lists holds him with his age and overall; one from an earlier summer is on file as an alumnus (name, position, last team; age and overall 0, not known). He is on no roster. */
 export const retiredOf = (st: LeagueState, id: string): OffseasonPlayer | undefined => {
-  const now = st.offseason?.retired.find((r) => r.id === id);
+  const now = st.offseason?.retired.find((r) => r.id === id) ?? st.offseason?.released?.find((r) => r.id === id);
   if (now !== undefined) return now;
   const a = st.alumni?.[id];
   return a === undefined ? undefined : { id, name: a.name, club: a.club, age: 0, position: a.position, overall: 0 };

@@ -151,14 +151,14 @@ function leaver(st: LeagueState, p: LeaguePlayer, club: string): OffseasonPlayer
 }
 
 /** The men in `list` leave `dev`, `shown` and `careerBase` and join the alumni (their career lines stay in `careers`; `drafted` is kept); `before` holds the clubs they left. Replaces the objects, never mutates. */
-function archive(st: LeagueState, list: readonly OffseasonPlayer[], before: readonly ClubState[]): void {
+function archive(st: LeagueState, list: readonly OffseasonPlayer[], before: readonly ClubState[], left?: 'released'): void {
   const dev = { ...st.dev }, shown = { ...st.shown };
   const base = { ...st.careerBase }, alumni: Record<string, Alumnus> = { ...st.alumni };
   const nhl = new Map(before.flatMap((c) => c.players.map((p) => [p.id, p.nhlId] as const)));
   const slots = new Map(before.flatMap((c) => c.players.flatMap((p) => (p.drafted === undefined ? [] : [[p.id, p.drafted] as const]))));
   for (const r of list) {
     delete dev[r.id]; delete shown[r.id]; delete base[r.id];
-    alumni[r.id] = { name: r.name, position: r.position, nhlId: nhl.get(r.id) ?? 0, club: r.club, last: st.season, ...(slots.has(r.id) ? { drafted: slots.get(r.id)! } : {}) };
+    alumni[r.id] = { name: r.name, position: r.position, nhlId: nhl.get(r.id) ?? 0, club: r.club, last: st.season, ...(left === undefined ? {} : { left }), ...(slots.has(r.id) ? { drafted: slots.get(r.id)! } : {}) };
   }
   st.dev = dev; st.shown = shown; st.careerBase = base; st.alumni = alumni;
 }
@@ -236,7 +236,7 @@ function dressedOverall(c: ClubState): Record<'F' | 'D' | 'G', number[]> {
  * goalies (the group with the most missing, goalies then defence then forwards on a tie): the team's best prospect of the group of at least `arrive.floor`
  * arrives, else a free agent is made (a rookie as `makeRookie` makes him: id `r{year}-{n}`, his own stream, the wider ceiling). Then, team by team in the same
  * order, a prospect whose level is at least the overall of the team's weakest dressed man of his group plus `arrive.margin` arrives too, best first, at most
- * `arrive.maxPerTeam` prospects a team. A group that took such an arrival and holds more than its minimum plus `arrive.over` releases its weakest men who did not
+ * `arrive.maxPerTeam` prospects a team. A group that took such an arrival and holds more than its minimum plus its `arrive.over` (by group) releases its weakest men who did not
  * arrive this summer (they leave the league like the retired). A league with no prospects only makes free agents.
  */
 function signNew(st: LeagueState, retiredNames: readonly string[]): { rookies: OffseasonPlayer[]; released: OffseasonPlayer[]; added: Set<string>; holes: string[] } {
@@ -333,7 +333,7 @@ function signNew(st: LeagueState, retiredNames: readonly string[]): { rookies: O
     const gone = new Set<string>();
     for (const g of groups) {
       const mine = c.players.filter((p) => groupKey(p) === g);
-      const cap = R.minimum[g] + A.over;
+      const cap = R.minimum[g] + A.over[g];
       const out = mine.filter((p) => !added.has(p.id)).sort((a, b) => a.overall - b.overall || (a.id < b.id ? -1 : 1));
       for (let i = 0; mine.length - i > cap && i < out.length; i++) {
         gone.add(out[i]!.id);
@@ -348,7 +348,7 @@ function signNew(st: LeagueState, retiredNames: readonly string[]): { rookies: O
   st.clubs = st.clubs.map((c) => byId.get(c.id)!);
   st.dev = dev;
   if (st.prospects !== undefined) st.prospects = waiting;
-  if (released.length > 0) archive(st, released, before);
+  if (released.length > 0) archive(st, released, before, 'released');
   return { rookies, released, added, holes };
 }
 
@@ -440,13 +440,25 @@ export function finishSummer(state: LeagueState): LeagueState {
   return completeSummer(state);
 }
 
+/** `starred` keeps only ids of prospects still held (one who arrived, was released from the pool or left with his class is dropped). */
+function dropStarred(st: LeagueState): void {
+  if (st.starred === undefined) return;
+  const held = new Set((st.prospects ?? []).map((p) => p.id));
+  st.starred = st.starred.filter((id) => held.has(id));
+}
+
 function completeSummer(state: LeagueState): LeagueState {
   const st: LeagueState = { ...state, clubs: state.clubs.slice(), careerBase: { ...state.careerBase } };
   if (st.prospects !== undefined) st.prospects = growProspects(st);
   const summary: OffseasonSummary = { ...state.offseason! };
   const signed = signNew(st, summary.retired.map((r) => r.name));
   summary.rookies = signed.rookies;
-  if (signed.released.length > 0) summary.released = signed.released;
+  if (signed.released.length > 0) {
+    summary.released = signed.released;
+    // The re-signing list was made before the draft: a man released since is not on it.
+    const gone = new Set(signed.released.map((r) => r.id));
+    summary.resigned = summary.resigned.filter((x) => !gone.has(x.id));
+  }
   if (state.draft !== undefined && state.draft !== null) {
     const held = new Map((state.prospects ?? []).map((q) => [q.id, q] as const));
     summary.drafted = state.draft.picks.filter((k) => k.club === st.userClub && k.prospect !== null && held.has(k.prospect))
@@ -462,6 +474,7 @@ function completeSummer(state: LeagueState): LeagueState {
   for (const c of st.clubs) for (const p of c.players) before[p.id] = signed.added.has(p.id) ? 0 : gamesOf(p, st.stats, st.gamesBefore[p.id]);
   for (const id of signed.added) st.careerBase![id] = [0, 0, 0];
   st.gamesBefore = before;
+  dropStarred(st);
   st.shown = shownNext(st, signed.added);
   if (st.draft !== undefined && st.draft !== null) st.draft = { ...st.draft, done: true };
   return st;
@@ -502,9 +515,11 @@ export function startNextSeason(input: LeagueState): LeagueState {
     prospects = [...moved, ...makeClass(state.seed, year + 1, undefined, takenNames({ clubs, alumni: state.alumni, prospects: moved }))];
   }
   const { draft: _draft, ...rest } = state;
+  const starred = rest.starred === undefined || prospects === undefined ? undefined : rest.starred.filter((id) => prospects!.some((p) => p.id === id));
   return {
     ...rest,
     ...(prospects !== undefined ? { prospects } : {}),
+    ...(starred !== undefined ? { starred } : {}),
     season: o.next, start, day: 0, clubs, schedule, results: {}, playoffs: null, phase: 'regular',
     news: o.holes.map((text) => ({ day: 0, date: start, kind: 'lineup' as const, text, club: state.userClub })),
     records, stats: { regular: emptyBook(), playoffs: emptyBook() },
