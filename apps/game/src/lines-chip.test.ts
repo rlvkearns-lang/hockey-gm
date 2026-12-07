@@ -82,6 +82,23 @@ describe('the numbers on a Lines chip', () => {
   });
 });
 
+describe('the age on a chip', () => {
+  it('the first row ends with the age on both sides, and the aria-label says age N, trays included', async () => {
+    await open();
+    const v = await client().get({ kind: 'lines' });
+    for (const side of ['Stats', 'Contract']) {
+      [...document.querySelectorAll<HTMLElement>('.chips-switch button')].find((b) => b.textContent === side)!.click();
+      const chips = $$('.chip[data-player]');
+      expect(chips.length).toBeGreaterThan(20);
+      for (const c of chips) {
+        const o = [...v.skaters, ...v.goalies].find((x) => x.id === c.dataset.player)!;
+        expect(c.querySelector('.chip-meta')!.textContent).toBe(`${o.position} ${o.overall} · ${o.age}y`);
+        expect(c.getAttribute('aria-label')).toContain(`age ${o.age}`);
+      }
+    }
+  });
+});
+
 describe('the Stats / Contract switch', () => {
   const sw = () => $('.chips-switch')!;
   const btn = (label: string) => [...sw().querySelectorAll('button')].find((b) => b.textContent === label)!;

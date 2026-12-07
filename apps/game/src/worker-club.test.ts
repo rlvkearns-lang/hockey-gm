@@ -453,3 +453,14 @@ describe('the numbers on a Lines chip', () => {
     expect(v.skaters.find((o) => o.id === id)!.contract).toBeNull();
   });
 });
+
+describe('the age on a Lines chip', () => {
+  it('every option carries the age of the man in the league', () => {
+    const { handler, call } = setup();
+    call({ type: 'new', club: 'VAN', seed: 1 });
+    const v = call<LinesView>({ type: 'get', view: { kind: 'lines' } });
+    const club = handler.state()!.clubs.find((c) => c.id === 'VAN')!;
+    for (const o of [...v.skaters, ...v.goalies]) expect(o.age).toBe((club.players.find((p) => p.id === o.id) as unknown as { age: number }).age);
+    expect(v.skaters.every((o) => o.age >= 17 && o.age <= 45)).toBe(true);
+  });
+});

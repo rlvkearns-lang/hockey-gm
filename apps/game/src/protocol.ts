@@ -225,6 +225,8 @@ export type LineOption = {
   id: string; name: string; position: string; overall: number; points: number; record: string; style: string | null; scratched: boolean; potential: Potential | null; trend: Trend;
   /** This season as the Stats page counts it (0 before a game); a goalie's `gp` is his games, `wins` his wins and `svPct` his save % (".917", '' before a shot faced); skaters have wins 0 and ''. */
   gp: number; g: number; a: number; wins: number; svPct: string;
+  /** His age this season. */
+  age: number;
   /** `yearsLeft` counts this season as 1; null: no contract on file. */
   contract: { capHit: number; yearsLeft: number; expiry: 'UFA' | 'RFA' } | null;
 };

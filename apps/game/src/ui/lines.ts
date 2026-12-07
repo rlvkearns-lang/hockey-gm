@@ -174,10 +174,10 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
   const slotChip = (r: SlotRef) => body.querySelector<HTMLElement>(`.chip[data-group="${r.group}"][data-unit="${r.unit}"][data-slot="${r.slot}"]`);
   const trayChip = (g: LineGroupKey, id: string) => body.querySelector<HTMLElement>(`.chip[data-tray="${g}"][data-player="${id}"]`);
 
-  /** Position and overall: "C 79". */
-  const faceMeta = (o: LineOption) => `${o.position} ${o.overall}`;
+  /** Position, overall and age: "C 79 · 24y". */
+  const faceMeta = (o: LineOption) => `${o.position} ${o.overall} · ${o.age}y`;
   /** What the chip's last row says, for a screen reader: "12 GP, 4 G, 7 A" or "$7.5M, 3 yrs, UFA". */
-  const ariaOf = (o: LineOption) => `${faceMeta(o)}, ${lastParts(o, side).join(', ')}`;
+  const ariaOf = (o: LineOption) => `${o.position} ${o.overall}, age ${o.age}, ${lastParts(o, side).join(', ')}`;
   /** A chip's inside: a row (name, numbers, tags) and, under it, the man's type in small grey text. */
   const chipFace = (o: LineOption | undefined, fallback: string, ...tags: (Node | null)[]) => [
     h('span', { class: 'chip-row' }, h('span', { class: 'chip-name' }, o?.name ?? fallback), o === undefined ? null : h('span', { class: 'chip-meta' }, faceMeta(o)), ...tags),
