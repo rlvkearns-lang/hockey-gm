@@ -1,0 +1,93 @@
+/**
+ * A rookie: a young player of a given level (shown overall), built the way the engine's roster generator builds one (a
+ * style, attributes around the level with the style's bias, habits blended from the styles, badges earned) and then moved
+ * so his overall (`rerate`, offset 0) is the level asked.
+ */
+import { GOALIE_ATTRS, SKATER_ATTRS, type Position, type Style } from '@hockey/engine';
+import { PLAYER_TYPES } from '@hockey/engine/src/player-types';
+import { STYLES, blendHabits, groupOf, stylesFor, stylesOf } from '@hockey/engine/src/styles';
+import { TUNING as ENGINE } from '@hockey/engine/src/tuning';
+import { flatContract } from './labels';
+import { gauss, rerate } from './growth';
+import { drawName } from './names';
+import { TUNING } from './tuning';
+import type { Dev, LeaguePlayer } from './types';
+
+const R = TUNING.rookies;
+const round1 = (x: number): number => Math.round(x * 10) / 10;
+const clamp = (x: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, x));
+
+/** The level (shown overall) of one rookie: around the mean, floored and capped, one in `bonusOneIn` a few points better. */
+export function rookieLevel(rnd: () => number): number {
+  const L = R.level;
+  const base = clamp(L.mean + L.sd * gauss(rnd), L.floor, L.top);
+  return round1(rnd() * L.bonusOneIn < 1 ? base + L.bonus : base);
+}
+
+const GOALIE_NUMBERS = [30, 31, 35, 1, 29, 33, 34, 39, 40, 41, 70];
+
+/** The nothing-hidden dev `rerate` needs (offset 0 means the overall is the formula's). */
+const NO_DEV: Dev = { pot: [], timing: 0, fade: 1, drive: 1, offset: 0 };
+
+/**
+ * A rookie of `position` whose overall is within 1 of `level` (clamped inside 40..99 attribute by attribute, so a level at
+ * the edge may differ more). `taken`: full names already in the league (his is not one). The jersey number is a
+ * placeholder (the caller gives him one free on his club).
+ */
+export function makeRookie(rnd: () => number, club: string, position: Position, level: number, id: string, season: string, taken?: ReadonlySet<string>): LeaguePlayer {
+  void club;
+  const isG = position === 'G';
+  const age = R.age.min + Math.floor(rnd() * (R.age.max - R.age.min + 1));
+  const name = drawName(rnd, R.countries, taken);
+  let primary: Style | null = null, secondary: Style | null = null;
+  if (!isG) {
+    const styles = stylesFor(position);
+    primary = styles[Math.floor(rnd() * styles.length)]!;
+    const others = stylesOf(groupOf(position)!).filter((k) => k !== primary);
+    secondary = rnd() < ENGINE.styles.secondaryChance ? others[Math.floor(rnd() * others.length)]! : null;
+  }
+  const typeKey = primary === null ? 'Goalie' : STYLES[primary].typeKey;
+  const def = PLAYER_TYPES[typeKey]!;
+  const bias: Record<string, number> = {};
+  if (primary !== null) {
+    for (const [k, v] of Object.entries(STYLES[primary].attrBias)) bias[k] = (bias[k] ?? 0) + (v as number);
+    if (secondary !== null) for (const [k, v] of Object.entries(STYLES[secondary].attrBias)) bias[k] = (bias[k] ?? 0) + ENGINE.styles.secondaryBias * (v as number);
+  }
+  const noise = SKATER_ATTRS.map(() => 7 * gauss(rnd));
+  const gNoise = GOALIE_ATTRS.map(() => 6 * gauss(rnd));
+  const lowNoise = SKATER_ATTRS.map(() => 3 * gauss(rnd));
+  const [h0, h1] = def.build.heightCm, [w0, w1] = def.build.weightKg;
+  const shoots: 'L' | 'R' = position === 'LW' || position === 'LD' ? (rnd() < 0.8 ? 'L' : 'R') : position === 'G' ? 'L' : rnd() < 0.8 ? 'R' : 'L';
+  const base: LeaguePlayer = {
+    id, name, number: 2 + Math.floor(rnd() * 97), position, shoots,
+    heightCm: Math.round(h0 + rnd() * (h1 - h0)), weightKg: Math.round(w0 + rnd() * (w1 - w0)),
+    type: typeKey, subType: null,
+    ...(primary === null ? {} : { style: { primary, secondary } }),
+    ...(isG ? { catches: rnd() < 0.88 ? ('L' as const) : ('R' as const) } : {}),
+    attrs: {} as LeaguePlayer['attrs'], goalie: null,
+    tendencies: primary === null ? { ...def.tendencies } : blendHabits(primary, secondary),
+    form: 0, morale: 0, fatigue: 0,
+    nhlId: 0, age, overall: level, real: null,
+    contract: flatContract(season, R.contract.years, R.contract.capHit, 'RFA'),
+  };
+  const make = (shift: number): LeaguePlayer => {
+    const attrs = Object.fromEntries(SKATER_ATTRS.map((k, i) => [k, round1(clamp(isG ? 44 + lowNoise[i]! : shift + (bias[k] ?? 0) + noise[i]!, 40, 99))])) as LeaguePlayer['attrs'];
+    const goalie = isG ? (Object.fromEntries(GOALIE_ATTRS.map((k, i) => [k, round1(clamp(shift + gNoise[i]!, 40, 99))])) as LeaguePlayer['goalie']) : null;
+    return rerate({ ...base, attrs, goalie }, NO_DEV);
+  };
+  // Move every attribute by one shift until the overall is the level: bisection (the overall never falls as the shift
+  // rises; a goalie's climbs steeply near the top, so stepping by the miss would overshoot).
+  let best = make(level), lo = level - 40, hi = level + 40;
+  for (let i = 0; i < 24 && Math.abs(best.overall - level) > 0.3; i++) {
+    const mid = (lo + hi) / 2, p = make(mid);
+    if (Math.abs(p.overall - level) < Math.abs(best.overall - level)) best = p;
+    if (p.overall < level) lo = mid; else hi = mid;
+  }
+  return best;
+}
+
+/** The jersey numbers a man in `position` wears, in the order a club tries them (goalies' own first). */
+export function numbersFor(position: string): number[] {
+  const skaters = Array.from({ length: 97 }, (_, i) => i + 2).filter((k) => !GOALIE_NUMBERS.includes(k));
+  return position === 'G' ? [...GOALIE_NUMBERS, ...skaters] : [...skaters, ...GOALIE_NUMBERS];
+}

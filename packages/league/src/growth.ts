@@ -54,7 +54,7 @@ function tunedDef(p: LeaguePlayer): PlayerDef {
 }
 const shownOverall = (p: LeaguePlayer): number => mapLevel(overallRaw(tunedDef(p)));
 
-function build(p: LeaguePlayer, seed: number): { dev: Dev; tool: { key: string; gain: number } | null } {
+function build(p: LeaguePlayer, seed: number, ceilingRange: { min: number; max: number } = G.ceiling): { dev: Dev; tool: { key: string; gain: number } | null } {
   const r = streamOf(seed, p.id, 'dev');
   const timing = nz(clamp(Math.round(gauss(r) * G.timing.sd * 2) / 2, -G.timing.limit, G.timing.limit));
   // Right-skewed (log-normal with mean 1), redrawn from the same stream while outside the range.
@@ -65,7 +65,7 @@ function build(p: LeaguePlayer, seed: number): { dev: Dev; tool: { key: string; 
   }
   fade = nz(clamp(fade, G.fade.min, G.fade.max));
   const drive = nz(clamp(1 + gauss(r) * G.drive.sd, G.drive.min, G.drive.max));
-  const ceiling = uniform(r, G.ceiling.min, G.ceiling.max);
+  const ceiling = uniform(r, ceilingRange.min, ceilingRange.max);
   const keys = keysOf(p), values = valuesOf(p);
   const age = p.age - timing;
   // A tool: one legs, hands or head attribute (skaters under the age only) with a lot more room.
@@ -85,7 +85,8 @@ function build(p: LeaguePlayer, seed: number): { dev: Dev; tool: { key: string; 
   return { dev, tool: toolKey === undefined ? null : { key: toolKey, gain: toolGain } };
 }
 
-export const makeDev = (p: LeaguePlayer, seed: number): Dev => build(p, seed).dev;
+/** His hidden values; `ceilingRange` (default the league's) is where his ceiling factor is drawn (rookies draw wider). */
+export const makeDev = (p: LeaguePlayer, seed: number, ceilingRange?: { min: number; max: number }): Dev => build(p, seed, ceilingRange).dev;
 /** The attribute that got a tool (extra potential) and the extra amount before the cap, or null. */
 export const toolOf = (p: LeaguePlayer, seed: number): { key: string; gain: number } | null => build(p, seed).tool;
 

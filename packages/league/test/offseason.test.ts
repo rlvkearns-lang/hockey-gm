@@ -103,8 +103,8 @@ describe('the potential shift and the shown potential for next season', () => {
   it('a tier moved at most one rung (rungs taken on the same ladder)', () => {
     const c = closeSeason(done);
     for (const p of players(c)) {
-      const a = done.shown[p.id]!, b = c.shown[p.id]!;
-      if (a.locked || b.locked) continue;
+      const a = done.shown[p.id], b = c.shown[p.id]!;
+      if (a === undefined || a.locked || b.locked) continue;
       expect(Math.abs(rungOf(p, a.tier) - rungOf(p, b.tier)), p.id).toBeLessThanOrEqual(1);
     }
   });
@@ -187,8 +187,8 @@ describe('contracts and the cap', () => {
       expect(k.capHit).toBe(k.years[0]!.capHit);
       expect(k.clause).toBe(k.years[0]!.clause);
       expect(k.through).toBe(k.years[k.years.length - 1]!.season);
-      const old = before.get(p.id)!.contract;
-      if (old !== null && old.years.length > 1) { kept++; expect(k.through).toBe(old.through); expect(k.expiry).toBe(old.expiry); expect(k.years).toEqual(old.years.slice(1)); }
+      const old = before.get(p.id)?.contract;
+      if (old !== undefined && old !== null && old.years.length > 1) { kept++; expect(k.through).toBe(old.through); expect(k.expiry).toBe(old.expiry); expect(k.years).toEqual(old.years.slice(1)); }
     }
     expect(kept).toBeGreaterThan(200);
   });
@@ -226,6 +226,64 @@ describe('contracts and the cap', () => {
       const hit = club.players.reduce((a, p) => a + p.contract!.capHit, 0);
       expect(club.cap).toEqual({ hit, dead: 0, space: c.capLimits.upper - hit });
     }
+  });
+});
+
+const counts = (c: LeagueState['clubs'][number]) => ({
+  F: c.players.filter((p) => ['C', 'LW', 'RW'].includes(p.position)).length,
+  D: c.players.filter((p) => ['LD', 'RD'].includes(p.position)).length,
+  G: c.players.filter((p) => p.position === 'G').length,
+});
+
+describe('rookies', () => {
+  it('every team ends with at least 14 forwards, 8 defencemen and 3 goalies', () => {
+    const c = closeSeason(done);
+    for (const club of c.clubs) { const n = counts(club); expect(n.F, club.id).toBeGreaterThanOrEqual(14); expect(n.D, club.id).toBeGreaterThanOrEqual(8); expect(n.G, club.id).toBeGreaterThanOrEqual(3); }
+  });
+
+  it('a team whose goalies all retired, or left with nine forwards, is filled up', () => {
+    const tor = done.clubs.find((c) => c.id === 'TOR')!;
+    const out = [...tor.players.filter((p) => p.position === 'G'), ...tor.players.filter((p) => ['C', 'LW', 'RW'].includes(p.position)).slice(0, tor.players.filter((p) => ['C', 'LW', 'RW'].includes(p.position)).length - 9)];
+    const c = closeSeason(withAges(done, Object.fromEntries(out.map((p) => [p.id, 45]))));
+    const t = c.clubs.find((x) => x.id === 'TOR')!;
+    const n = counts(t);
+    expect(n.F).toBeGreaterThanOrEqual(14);
+    expect(n.D).toBeGreaterThanOrEqual(8);
+    expect(n.G).toBeGreaterThanOrEqual(3);
+    expect(c.offseason!.rookies.filter((r) => r.club === 'TOR' && r.position === 'G').length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('rookies are 19 to 23, with unique ids and names, a dev, a shown potential and a three-year contract', () => {
+    const c = closeSeason(done);
+    const rookies = c.offseason!.rookies;
+    expect(rookies.length).toBeGreaterThan(20);
+    const ids = players(c).map((p) => p.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    const rookieIds = new Set(rookies.map((r) => r.id));
+    const others = new Set(players(c).filter((p) => !rookieIds.has(p.id)).map((p) => p.name));
+    const seen = new Set<string>();
+    for (const r of rookies) {
+      const p = players(c).find((q) => q.id === r.id)!;
+      expect(r.id).toMatch(/^r2027-\d+$/);
+      expect(p.age).toBeGreaterThanOrEqual(19);
+      expect(p.age).toBeLessThanOrEqual(23);
+      expect(p.nhlId).toBe(0);
+      expect(p.real).toBeNull();
+      expect(c.dev[p.id]).toBeDefined();
+      expect(c.shown[p.id]).toBeDefined();
+      expect(p.contract!.years).toHaveLength(3);
+      expect(p.contract!.expiry).toBe('RFA');
+      expect(others.has(p.name), p.name).toBe(false);
+      expect(seen.has(p.name)).toBe(false);
+      seen.add(p.name);
+      expect(r).toEqual({ id: p.id, name: p.name, club: c.clubs.find((x) => x.players.includes(p))!.id, age: p.age, position: p.position, overall: p.overall });
+    }
+    // Numbers are free on their team.
+    for (const club of c.clubs) expect(new Set(club.players.map((p) => p.number)).size, club.id).toBe(club.players.length);
+    // The worst teams pick first: the first round's picks go in reverse order of the standings.
+    const reversed = c.history[0]!.clubs.map((x) => x.id).reverse();
+    const firstRound = [...new Set(rookies.map((r) => r.club))].map((id) => reversed.indexOf(id));
+    expect(firstRound).toEqual([...firstRound].sort((a, b) => a - b));
   });
 });
 

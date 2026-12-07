@@ -109,4 +109,17 @@ export const TUNING = {
   },
   /** The cap limits rise `raise` a year (the upper rounded to `round`); the lower is `lower` of it (rounded down to $100K). */
   capLimits: { raise: 0.05, round: 500_000, lower: 0.74 },
+  /**
+   * Rookies (rookies.ts): clubs short of `minimum` men take one each in turn (worst record first). Age `age.min` to
+   * `age.max`. Level (shown overall) drawn around `level.mean` (standard deviation `sd`, floor and top), one in `bonusOneIn` gets
+   * `bonus` more. `countries`: the shares of COUNTRIES (names.ts) in order. His ceiling factor is drawn from `ceiling` (wider than the league's).
+   */
+  rookies: {
+    minimum: { F: 14, D: 8, G: 3 },
+    age: { min: 19, max: 23 },
+    level: { mean: 70, sd: 3.5, floor: 64, top: 82, bonusOneIn: 25, bonus: 6 },
+    contract: { years: 3, capHit: 975_000 },
+    ceiling: { min: 0.6, max: 2.6 },
+    countries: [42, 28, 9, 7, 5, 5, 2, 1, 1],
+  },
 } as const;
