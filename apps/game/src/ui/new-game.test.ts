@@ -17,6 +17,13 @@ describe('the autosave row', () => {
     const row = savedGameRow(app, { meta, json: '{"version":3,"clubs":[]}' });
     expect(row.querySelector('button')!.textContent).toMatch(/^Continue: VAN/);
   });
+  it('a version 2 save is offered as Continue', () => {
+    const row = savedGameRow(app, { meta, json: '{"version":2,"clubs":[]}' });
+    expect(row.querySelector('button')!.textContent).toMatch(/^Continue: VAN/);
+  });
+  it('a version 4 text is an old save', () => {
+    expect(savedGameRow(app, { meta, json: '{"version":4,"clubs":[]}' }).textContent).toContain('Old save: VAN');
+  });
   it('a version 1 save is an old save with Delete, no Continue; Delete takes the row away', async () => {
     const row = savedGameRow(app, { meta, json: '{"version":1,"clubs":[]}' });
     document.body.append(row);

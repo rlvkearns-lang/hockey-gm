@@ -82,7 +82,8 @@ export async function newGamePage(app: App, root: HTMLElement): Promise<void> {
 /** The autosave as a row: a Continue button when the page can open it; an old save, with Delete, when it cannot. */
 export function savedGameRow(app: App, auto: { meta: SaveMeta; json: string }): HTMLElement {
   const label = `${auto.meta.club}, ${dateShort(auto.meta.date)}`;
-  if (saveVersion(auto.json) === 3) {
+  const version = saveVersion(auto.json);
+  if (version === 2 || version === 3) {
     return h('p', { class: 'saved-game' }, h('button', {
       type: 'button', onclick: async () => {
         try { app.setSummary(await app.client.load(auto.json)); app.go('#/home'); } catch (err) { app.status(`Could not load the autosave: ${(err as Error).message}`); }

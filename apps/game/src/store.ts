@@ -71,7 +71,7 @@ export async function autosave(s: Summary): Promise<boolean> {
   }
 }
 
-/** The save format version a saved text declares (the page opens version 3 only); null when the text has none. */
+/** The save format version a saved text declares (the page opens versions 2 and 3); null when the text has none. */
 export function saveVersion(json: string): number | null {
   const m = /"version"\s*:\s*(\d+)/.exec(json.slice(0, 200)) ?? /"version"\s*:\s*(\d+)/.exec(json);
   return m === null ? null : Number(m[1]);
