@@ -127,6 +127,13 @@ export function potStars(count: number, p: { locked: boolean; sure: Sure }, cls 
 }
 
 /** The trend mark beside an overall: a green ▲ or a red ▼; nothing when there is none. */
+/** The hand mark: "L" or "R" with its words as title and label ("Shoots left", a goalie's "Catches right"). */
+export const handWords = (position: string, hand: 'L' | 'R'): string => `${position === 'G' ? 'Catches' : 'Shoots'} ${hand === 'L' ? 'left' : 'right'}`;
+export function handMark(position: string, hand: 'L' | 'R'): HTMLElement {
+  const words = handWords(position, hand);
+  return h('span', { class: 'hand', title: words, 'aria-label': words }, hand);
+}
+
 export function trendMark(t: 'up' | 'down' | null): HTMLElement | null {
   return t === null ? null : h('span', { class: `trend ${t}`, role: 'img', 'aria-label': t === 'up' ? 'Rising' : 'Falling' }, t === 'up' ? '\u25B2' : '\u25BC');
 }

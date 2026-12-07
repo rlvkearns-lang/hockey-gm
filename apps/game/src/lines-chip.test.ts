@@ -89,7 +89,7 @@ describe('the age on a chip', () => {
       expect(chips.length).toBeGreaterThan(20);
       for (const c of chips) {
         const o = [...v.skaters, ...v.goalies].find((x) => x.id === c.dataset.player)!;
-        expect(c.querySelector('.chip-meta')!.textContent).toBe(`${o.position} ${o.overall} · ${o.age}y`);
+        expect(c.querySelector('.chip-meta')!.textContent).toBe(`${o.position} ${o.overall} · ${o.shoots} · ${o.age}y`);
         expect(c.getAttribute('aria-label')).toContain(`age ${o.age}`);
       }
     }

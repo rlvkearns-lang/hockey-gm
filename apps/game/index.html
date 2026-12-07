@@ -234,6 +234,10 @@ table.compact th, table.compact td { padding: 8px 9px; }
 .list li, .goals li { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); min-width: 0; }
 .list li:last-child, .goals li:last-child { border-bottom: 0; }
 .when { color: var(--muted); font: 400 12px/1.4 var(--mono); min-width: 5.4em; flex: none; }
+/* A game line with a round label ("Round 2, game 1"): the label sits on its own line under the opponent, never over it. */
+.list li.has-label { flex-wrap: wrap; row-gap: 2px; }
+.list li.has-label .opp { flex: 0 1 auto; }
+.list li.has-label .game-label { flex: 0 0 100%; padding-left: calc(5.4em + 10px); }
 .opp { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 .opp .vs { color: var(--muted); font: 400 11px/1 var(--mono); width: 1.4em; }
 .res b { display: inline-block; min-width: 1.4em; }
@@ -469,7 +473,8 @@ button.chip { display: flex; flex-direction: column; align-items: stretch; gap: 
 .chip-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
 .chip-style { font: 400 11px/1.2 var(--sans); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .chip-name { font: 600 13px/1.2 var(--sans); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.chip-meta { font: 400 11px/1 var(--mono); color: var(--muted); flex: none; }
+.chip-meta { font: 400 11px/1 var(--mono); color: var(--muted); flex: none; word-spacing: -.3em; }
+.hand { cursor: help; }
 .chip-tag { font: 500 10px/1 var(--mono); text-transform: uppercase; color: var(--loss); flex: none; }
 .chip-tag.in-unit { color: var(--muted); }
 .group.coach button.chip { color: var(--muted); background: transparent; }

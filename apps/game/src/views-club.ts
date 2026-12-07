@@ -151,7 +151,7 @@ export function linesView(st: LeagueState): LinesView {
   const option = (p: LeaguePlayer): LineOption => {
     const s = sk.get(p.id), g = gt.get(p.id), c = p.contract;
     return {
-      id: p.id, name: p.name, position: p.position, overall: wholeRating(p.overall), points: s?.p ?? 0, record: goalieLine(g), style: isGoalie(p) ? null : styleLabel(p.style), scratched: scratched.has(p.id), potential: potentialOf(st, p.id), trend: trendOf(st, p.id),
+      id: p.id, name: p.name, position: p.position, shoots: isGoalie(p) ? (p.catches ?? 'L') : p.shoots, overall: wholeRating(p.overall), points: s?.p ?? 0, record: goalieLine(g), style: isGoalie(p) ? null : styleLabel(p.style), scratched: scratched.has(p.id), potential: potentialOf(st, p.id), trend: trendOf(st, p.id),
       age: p.age, gp: s?.gp ?? g?.gp ?? 0, g: s?.g ?? 0, a: s?.a ?? 0, wins: g?.w ?? 0, svPct: g === undefined || g.sa === 0 ? '' : pct3(g.savePct),
       contract: contractShape(c),
     };
@@ -478,12 +478,12 @@ export function playerCard(st: LeagueState, id: string): PlayerCard {
       if (s !== undefined && s.gp > 0) season = { gp: s.gp, g: s.g, a: s.a, p: s.p };
     }
     return {
-      id: p.id, name: p.name, number: p.number, position: p.position, age: p.age, club: club.id, overall: wholeRating(p.overall), trend: trendOf(st, p.id),
+      id: p.id, name: p.name, number: p.number, position: p.position, shoots: goalie ? (p.catches ?? 'L') : p.shoots, age: p.age, club: club.id, overall: wholeRating(p.overall), trend: trendOf(st, p.id),
       retired: false, potential: potentialOf(st, p.id), contract: contractShape(p.contract), season,
       categories: ratingGroups(st, p).map((g) => [g.group, g.average]),
     };
   }
   const gone = retiredOf(st, id);
   if (gone === undefined) throw new Error(`no player ${id} in the league`);
-  return { id: gone.id, name: gone.name, number: 0, position: gone.position, age: gone.age, club: gone.club, overall: wholeRating(gone.overall), trend: null, retired: true, potential: null, contract: null, season: null, categories: [] };
+  return { id: gone.id, name: gone.name, number: 0, position: gone.position, shoots: 'L', age: gone.age, club: gone.club, overall: wholeRating(gone.overall), trend: null, retired: true, potential: null, contract: null, season: null, categories: [] };
 }

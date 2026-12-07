@@ -34,6 +34,17 @@ describe('the card view-model', () => {
   const st = handler.state()!;
   const lines = get<LinesView>({ kind: 'lines' });
 
+  it('shoots on every Lineup option and card equals the league player\'s (a goalie\'s catches)', () => {
+    const club = st.clubs.find((c) => c.id === 'VAN')!;
+    for (const o of [...lines.skaters, ...lines.goalies]) {
+      const p = club.players.find((x) => x.id === o.id)!;
+      const hand = p.position === 'G' ? (p.catches ?? 'L') : p.shoots;
+      expect(o.shoots).toBe(hand);
+      expect(get<PlayerCard>({ kind: 'playerCard', id: o.id }).shoots).toBe(hand);
+    }
+    expect(lines.skaters.some((o) => o.shoots === 'R')).toBe(true);
+  });
+
   it("a skater's card has the player page's potential, the Lines option's contract and the Stats season line", () => {
     const o = lines.skaters.find((x) => x.gp > 0 && x.g + x.a > 0 && x.contract !== null && x.potential !== null && !x.potential.locked)!;
     const c = get<PlayerCard>({ kind: 'playerCard', id: o.id });
@@ -123,7 +134,7 @@ describe('where the card goes', () => {
 
 /** A card the fake worker answers with. */
 const fixture = (id: string): PlayerCard => ({
-  id, name: `Player ${id}`, number: 40, position: 'C', age: 24, club: 'VAN', overall: 79, trend: 'up', retired: false,
+  id, name: `Player ${id}`, number: 40, position: 'C', shoots: 'L', age: 24, club: 'VAN', overall: 79, trend: 'up', retired: false,
   potential: { stars: 4, tier: 'Top-line', sure: 'medium', range: [80, 88], locked: false },
   contract: { capHit: 7_500_000, yearsLeft: 3, expiry: 'UFA' },
   season: { gp: 12, g: 4, a: 7, p: 11 },
@@ -181,12 +192,23 @@ describe('the card on the page', () => {
     expect(ask).toHaveBeenCalledWith('1');
   });
 
+  it('a goalie\'s card says Catches right', async () => {
+    ask.mockImplementationOnce(() => Promise.resolve({ ...fixture('7'), position: 'G', shoots: 'R' }));
+    fire(a, 'mouseover');
+    await at(350);
+    const hand = cards()[0]!.querySelector('.pc-meta .hand')!;
+    expect(hand.textContent).toBe('R');
+    expect(hand.getAttribute('title')).toBe('Catches right');
+    expect(cards()[0]!.textContent).toContain('G · R · 24y');
+  });
+
   it('draws the sections: team, potential, contract, season, categories', async () => {
     fire(a, 'mouseover');
     await at(350);
     const t = cards()[0]!.textContent!;
     expect(t).toContain('VAN');
-    expect(t).toContain('C · 24y · #40');
+    expect(t).toContain('C · L · 24y · #40');
+    expect(cards()[0]!.querySelector('.pc-meta .hand')!.getAttribute('title')).toBe('Shoots left');
     expect(t).toContain('79');
     expect(cards()[0]!.querySelector('.trend.up')).not.toBeNull();
     expect(t).toContain('Top-line');

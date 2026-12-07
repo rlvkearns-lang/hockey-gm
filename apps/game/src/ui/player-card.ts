@@ -1,5 +1,5 @@
 /**
- * The player card: a small card beside a player's name (any `a.plink`, and a Lineup chip that holds a man) with his
+ * The player card: a small card beside a player's name (any `a.plink`, a Lineup chip that holds a man, and a Starting goalie chip) with his
  * potential, contract, season and category ratings. One element, reused; one set of listeners on the document, installed
  * once from boot. Mouse: it shows after the pointer rests on the name for 350 ms and hides 150 ms after the pointer leaves
  * the name and the card. Keyboard: focus shows it, blur and Escape hide it. Touch: a press held 500 ms shows it (and that
@@ -8,7 +8,7 @@
  */
 import { money, yrs } from '../format';
 import type { PlayerCard } from '../protocol';
-import { chip, h, playerHref, potStars, trendMark } from './dom';
+import { chip, h, handMark, playerHref, potStars, trendMark } from './dom';
 import { barWidth } from './player';
 
 export const SHOW_MS = 350, HIDE_MS = 150, HOLD_MS = 500;
@@ -17,7 +17,7 @@ const SLOP_PX = 9;
 /** Mouse events a touch makes after it (and a click after a hold) come within this many ms of the touch. */
 const AFTER_TOUCH_MS = 800;
 const CARD_W = 280, GAP = 6;
-const LINK = 'a.plink, .chip[data-player]';
+const LINK = 'a.plink, .chip[data-player], .chip[data-goalie]';
 
 export type CardDeps = {
   /** The card for a man (through the client). */
@@ -51,9 +51,11 @@ export function cardPlace(r: Rect, size: { w: number; h: number }, win: { w: num
 const linkOf = (t: EventTarget | null): HTMLElement | null => {
   if (!(t instanceof Element)) return null;
   const el = t.closest<HTMLElement>(LINK);
-  return el === null || (el.classList.contains('chip') && (el.dataset.player ?? '') === '') ? null : el;
+  return el === null || (el.classList.contains('chip') && chipId(el) === '') ? null : el;
 };
-const idOf = (el: HTMLElement): string => (el.classList.contains('chip') ? el.dataset.player! : decodeURIComponent((el.getAttribute('href') ?? '').replace(/^.*#\/player\//, '')));
+/** A Lineup chip's man: a skater chip's `data-player`, a Starting goalie chip's `data-goalie` ('' for "Coach rotates" and an empty slot). */
+const chipId = (el: HTMLElement): string => el.dataset.player || el.dataset.goalie || '';
+const idOf = (el: HTMLElement): string => (el.classList.contains('chip') ? chipId(el) : decodeURIComponent((el.getAttribute('href') ?? '').replace(/^.*#\/player\//, '')));
 const focusVisible = (el: Element): boolean => { try { return el.matches(':focus-visible'); } catch { return true; } };
 
 function content(c: PlayerCard): Node[] {
@@ -67,7 +69,7 @@ function content(c: PlayerCard): Node[] {
   return [
     name,
     h('div', { class: 'pc-id' },
-      h('span', { class: 'pc-meta' }, chip(c.club), ` ${c.position} · ${c.age}y · #${c.number}`),
+      h('span', { class: 'pc-meta' }, chip(c.club), ` ${c.position} · `, handMark(c.position, c.shoots), ` · ${c.age}y · #${c.number}`),
       h('span', { class: 'pc-ovr num' }, c.overall, trendMark(c.trend))),
     p === null ? null : sec('Potential', h('div', { class: 'pc-pot' },
       potStars(p.stars, p, 'pc-stars'),
@@ -198,7 +200,9 @@ export function playerCards(deps: CardDeps): PlayerCards {
     const inCard = e.target instanceof Node && card.contains(e.target);
     if (inCard) return;
     hideNow();
-    const el = e.target instanceof Element ? e.target.closest<HTMLElement>('a.plink') : null;
+    // A skater chip is dragged on a press and hold: no card there. A name and a Starting goalie chip (not dragged) get one.
+    const found = linkOf(e.target);
+    const el = found !== null && found.matches('a.plink, .chip[data-goalie]') ? found : null;
     const t = e.touches[0];
     if (el === null || t === undefined || e.touches.length !== 1) return;
     hold = { el, x: t.clientX, y: t.clientY };

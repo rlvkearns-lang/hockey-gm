@@ -231,7 +231,7 @@ export type RosterView = {
 
 /** `style`: his type, "secondary primary" ("Playmaker Sniper"), the primary alone when pure, null for a goalie or a man with none. `record`: a goalie's "W-L-OTL · .917" once he has played, else ''. */
 export type LineOption = {
-  id: string; name: string; position: string; overall: number; points: number; record: string; style: string | null; scratched: boolean; potential: Potential | null; trend: Trend;
+  id: string; name: string; position: string; /** Which hand: his `shoots`; a goalie's catching hand. */ shoots: 'L' | 'R'; overall: number; points: number; record: string; style: string | null; scratched: boolean; potential: Potential | null; trend: Trend;
   /** This season as the Stats page counts it (0 before a game); a goalie's `gp` is his games, `wins` his wins and `svPct` his save % (".917", '' before a shot faced); skaters have wins 0 and ''. */
   gp: number; g: number; a: number; wins: number; svPct: string;
   /** His age this season. */
@@ -301,7 +301,7 @@ export type PlayerView = {
 
 /** What the hover card shows: the player page's own numbers in short. `season` is null before he has played; `categories` are the player page's group headings (label, whole rating). A man who retired this summer has `retired: true` and nothing else to show. */
 export type PlayerCard = {
-  id: string; name: string; number: number; position: string; age: number; club: string; overall: number; trend: Trend;
+  id: string; name: string; number: number; position: string; /** His `shoots`; a goalie's catching hand. */ shoots: 'L' | 'R'; age: number; club: string; overall: number; trend: Trend;
   retired: boolean;
   potential: Potential | null;
   contract: { capHit: number; yearsLeft: number; expiry: 'UFA' | 'RFA' } | null;
