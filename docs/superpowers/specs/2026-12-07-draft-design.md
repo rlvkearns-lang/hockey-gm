@@ -14,12 +14,12 @@ In part 1 the GM sees one estimate of each prospect, from "the staff". Part 2 tu
 A prospect is a player a team holds the rights to, or a draft-eligible player nobody holds yet. He is not on an NHL roster and plays no simulated games.
 
 - He has: name, position, birth date, country and birthplace, height and weight, the league and team he plays for, who drafted him (year, round, pick), and a season line each year (games, goals, assists; goalies: games, save percentage).
-- Underneath **[my call]**: a level now and a ceiling, both on the NHL overall scale, how early or late he develops, and a seed. His full NHL attributes are only made on the day he arrives, from the seed and his level. This keeps a save small (about 0.2 KB a prospect).
+- Underneath **[my call]**: a level now and a ceiling, both on the NHL overall scale, how early or late he develops, and a seed. His full NHL attributes are only made on the day he arrives, from the seed and his level. This keeps a save small (about 0.25 KB a prospect).
 - **Real prospects at the start.** Every real player drafted from 2022 to 2026 who is not already in the league file starts as a prospect of the team that drafted him (from the NHL's public draft records: name, position, birth date, birthplace, height, weight, junior team and league, round and pick). About 900 players.
   - His level and ceiling come from where he was picked and his age, with luck that differs by save, as the notes allow ("ratings derived from draft position").
   - His seasons before the save are not shown (they would be invented). His draft facts are.
   - Limit: rights traded after the draft still sit with the drafting team. Arizona's picks belong to Utah.
-- A new carried file, `packages/data/prospects.json` (about 100 KB), read only when a league is made.
+- A new carried file, `packages/data/prospects.json` (about 250 KB), read only when a league is made.
 
 ## 2. The draft class
 
@@ -60,7 +60,8 @@ The summer now has steps: the season closes (awards, retirements, re-signings, a
 - **Arriving.** In the summer a prospect joins his team's NHL roster when he is good enough to dress for it, or when the team has a hole at his position and he is the best it has. This replaces today's invented rookies. He signs the entry deal rookies sign today.
   - It is automatic for every team for now, the GM's too **[my call]**: there is no farm team to send a player to yet. The farm stage gives the GM that choice.
   - A team with a hole and no prospect ready signs a free agent, as today.
-- A prospect who has not arrived by 23 (a goalie by 24) is let go.
+- A team keeps at most one spare man a position group: when a prospect earns a place on merit, the team's weakest man there is released and leaves the league (no free agency yet) **[my call]**.
+- A prospect who has not arrived by 23 (a goalie by 24) is let go. From 20 on, a team also lets go a prospect its staff no longer believes in (not signed), as real teams do.
 - The player page of a man who came through the draft shows where he was picked.
 
 ## 7. Screens
@@ -75,7 +76,8 @@ The summer now has steps: the season closes (awards, retirements, re-signings, a
 
 | What | Bar |
 |---|---|
-| Players arriving in the NHL a year | 60 to 110 |
+| Players arriving in the NHL a year | 70 to 130 |
+| Players released a year | at most 60 |
 | First-round picks with an NHL game within five years | 70 to 95% |
 | Picks in rounds 2 and 3, the same | 30 to 60% |
 | Picks in rounds 4 to 7, the same | 8 to 30% |
@@ -92,7 +94,7 @@ The summer now has steps: the season closes (awards, retirements, re-signings, a
 
 ## 10. Costs and risks
 
-- The page file grows by about 100 KB.
+- The page file grows by about 250 KB.
 - Arrivals now depend on who was drafted, so a league's talent over ten seasons is fitted again; the existing bars are the guard.
 - Games of a new league's first season stay identical; from the first summer on, results differ from earlier versions, because different players arrive.
 - Rival teams draft simply (their estimate plus need). The AI GM stage (value model, team direction) replaces that later.
