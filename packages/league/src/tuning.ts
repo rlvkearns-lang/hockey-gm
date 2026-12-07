@@ -82,4 +82,10 @@ export const TUNING = {
     lock: { early: 26, late: 27, timing: -1 },
     attr: { scale: 0.7, shared: 0.6 },
   },
+  /**
+   * The summer (offseason.ts): one growth step of `share` of a year. The potential shift: every `pot` moves by `skill`
+   * points times d (his rank by production minus his rank by overall, as a share of the group, -1 to 1) plus uniform
+   * noise of plus or minus `noise`; d is 0 under `minGames` games.
+   */
+  offseason: { share: 0.52, shift: { skill: 2.5, noise: 0.8, minGames: 20 } },
 } as const;

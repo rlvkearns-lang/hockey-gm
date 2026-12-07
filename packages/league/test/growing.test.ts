@@ -12,7 +12,7 @@ const ratingsOf = (st: LeagueState) => JSON.stringify(players(st).map((p) => [p.
 const meanOverall = (st: LeagueState) => players(st).reduce((a, p) => a + p.overall, 0) / players(st).length;
 /** A version 2 save as stage 1 wrote it: no growth, dev or trend. */
 function asV2(st: LeagueState): string {
-  const { growth: _g, dev: _d, trend: _t, ...rest } = st;
+  const { growth: _g, dev: _d, trend: _t, shown: _s, offseason: _o, history: _h, ...rest } = st;
   return JSON.stringify({ ...rest, version: 2 });
 }
 
@@ -30,8 +30,8 @@ describe('growth through the season', () => {
 
   it('with growth off a season is the season stage 1 plays', () => {
     const st = simUntil(newLeague(leagueFile(), 'TOR', 7), sim, 'end');
-    const { growth, dev, trend, shown, ...rest } = st;
-    expect([growth, dev, trend, shown]).toEqual([false, {}, null, {}]);
+    const { growth, dev, trend, shown, offseason, history, ...rest } = st;
+    expect([growth, dev, trend, shown, offseason, history]).toEqual([false, {}, null, {}, null, []]);
     // The one wording change since ("Playoff clubs:" became "Playoff teams:") is put back so the stage 1 number stands.
     const t = JSON.stringify({ ...rest, version: 2 }).replace('Playoff teams:', 'Playoff clubs:');
     // Hash and length of the stage 1 state (fake simulator, TOR, seed 7, to the end), measured before growth existed.

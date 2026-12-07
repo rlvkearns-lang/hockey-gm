@@ -155,6 +155,29 @@ export type NewsItem = {
   club?: string; player?: string; game?: string;
 };
 
+/** A player in the off-season's lists (retired, signed as a rookie). */
+export type OffseasonPlayer = { id: string; name: string; club: string; age: number; position: string; overall: number };
+export type Mover = { id: string; name: string; from: number; to: number };
+/** What the summer did, kept from `closeSeason` until `startNextSeason`. Clubs are ids. */
+export type OffseasonSummary = {
+  season: string; next: string;
+  champion: string; finalist: string;
+  retired: OffseasonPlayer[];
+  /** The user's club, five each by summer change in overall (men who stayed). */
+  risers: Mover[]; fallers: Mover[];
+  rookies: OffseasonPlayer[];
+  resigned: { id: string; name: string; club: string; years: number; capHit: number }[];
+  /** One line for each slot of the user's own lines, units or goalie a retirement left empty ("Line 2 C: Name retired"). */
+  holes: string[];
+};
+/** One finished season, kept for good: a few hundred bytes of numbers and names. */
+export type HistoryEntry = {
+  season: string; champion: string; finalist: string;
+  clubs: { id: string; w: number; l: number; otl: number; pts: number }[];
+  scorers: { id: string; name: string; club: string; gp: number; g: number; a: number; p: number }[];
+  retired: string[];
+};
+
 export type LeagueState = {
   /** 3: growth fields added (a version 2 save is converted on load); a version 1 save holds the old rating scale and is refused. */
   version: 3;
@@ -186,4 +209,8 @@ export type LeagueState = {
   trend: { day: number; overall: Record<string, number> } | null;
   /** What the page shows of each player's potential, by id, fixed for the season (empty when growth is off). */
   shown: Record<string, ShownPotential>;
+  /** The summer after the final, from `closeSeason` until `startNextSeason` (null otherwise). */
+  offseason: OffseasonSummary | null;
+  /** One entry for each finished season, oldest first. */
+  history: HistoryEntry[];
 };

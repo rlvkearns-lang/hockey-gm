@@ -53,7 +53,7 @@ export function newLeague(file: LeagueFile, userClub: string, seed: number, opts
   return {
     version: 3, season: file.season, seed, userClub, day: 0, start, clubs, capLimits: file.capLimits, schedule, results: {},
     playoffs: null, phase: 'regular', news: [], records, stats,
-    growth, dev, trend: null, shown,
+    growth, dev, trend: null, shown, offseason: null, history: [],
   };
 }
 

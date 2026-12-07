@@ -9,4 +9,5 @@ export { saveToJson, loadFromJson, withContracts } from './save';
 export { setClub, type ClubPatch } from './club';
 export { seedPlayoffs } from './playoffs';
 export { lockAge, potentialOverall, tierOf, starsOf, showPotential } from './potential';
+export { closeSeason, nextSeasonLabel } from './offseason';
 export { TUNING } from './tuning';
