@@ -114,3 +114,9 @@ Spec: docs/superpowers/specs/2026-12-07-careers-awards-records-design.md. Branch
 - Side task 5: minor (deferred): the "unchanged equals today" tests compare stars() with stars() (no literal pin); "½ stars" label at 0.5; the stars row has no hover title.
 - Side task 5: complete (commit 6e34c55, review clean).
 - Version 35 published (build of 6e34c55): play tests clean at 1280 and 390, old-save check clean. Replied "Live now (Version 35)" in thread 98e4d002.
+- Owner's artifact comment (thread 114f50c3, Home "Goals" board): boards swipe between league and the user's team -> side task 6 (brief side-6-brief.md). Replied in thread. Builder dispatched (sonnet, BASE 6e34c55).
+- Side task 6: builder DONE_WITH_CONCERNS, commit 1bebac7 (game 468, typecheck clean, page 2,277 KB). Controller looked at the 1280 and 390 screenshots: team pages, dots, arrows at 1280 only.
+- Side task 6: review (a2e06e87442c1dda5) -> Approved, Minor only.
+- Side task 6: minor (deferred): a dead replaceChildren line; scroll ignored up to 700 ms after an arrow click; dead __ls cleanup and a shared boardMemo in tests; no test of the team Save % fallback or an empty team rookie list; heading change not announced to screen readers.
+- Side task 6: complete (commit 1bebac7, review clean).
+- Version 36 published (build of 1bebac7): play tests clean at 1280 and 390, old-save check clean. Replied "Live now (Version 36)" in thread 114f50c3.
