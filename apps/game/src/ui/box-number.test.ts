@@ -23,4 +23,25 @@ describe('box score # column', () => {
     expect(all).not.toContain('0');
     expect(all.filter((x) => x === '').length).toBeGreaterThanOrEqual(2);
   });
+  it('the Three stars list is a three-stars list (not the star-rating class) with a team link, a player link and a line a man', async () => {
+    const view = {
+      id: 'g1', date: '2027-10-10', label: null, home: 'TOR', away: 'VAN', score: { home: 2, away: 1 }, decidedIn: 'regulation', trimmed: false,
+      periods: ['1st'], byPeriod: { home: [2], away: [1] }, scoring: [], penalties: [], shootout: [], team: [],
+      skaters: { home: [], away: [] }, goalies: { home: [], away: [] }, decisions: [], shots: null,
+      stars: [1, 2, 3].map((i) => ({ id: `p${i}`, name: `Star ${i}`, club: i === 2 ? 'VAN' : 'TOR', line: `${i} G, 1 A` })),
+    } as unknown as BoxView;
+    const root = document.createElement('div');
+    await boxScorePage({ client: { get: async () => view } } as unknown as App, root, ['g1']);
+    const ol = [...root.querySelectorAll('ol')].find((o) => o.textContent?.includes('Star 1'))!;
+    expect(ol.classList.contains('three-stars')).toBe(true);
+    expect(ol.classList.contains('stars')).toBe(false);
+    expect(root.querySelector('.stars')).toBeNull();
+    const items = [...ol.querySelectorAll('li')];
+    expect(items).toHaveLength(3);
+    for (const li of items) {
+      expect(li.querySelector('a[href^="#/club"], a.clink, a')).not.toBeNull();
+      expect(li.querySelector('a[href^="#/player/"]')).not.toBeNull();
+      expect(li.textContent).toMatch(/\d G, 1 A/);
+    }
+  });
 });

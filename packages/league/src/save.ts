@@ -35,7 +35,7 @@ export function loadFromJson(text: string, file?: LeagueFile): LeagueState {
   if (typeof s.userClub !== 'string' || !ids.has(s.userClub)) bad('userClub', 'names no team in the save');
   if (!Array.isArray(s.schedule)) bad('schedule', 'is missing');
   for (const g of s.schedule as unknown[]) {
-    if (!isObj(g) || typeof g.id !== 'string' || typeof g.day !== 'number' || !ids.has(g.home as string) || !ids.has(g.away as string)) bad('schedule', 'holds a game without id and day or naming an unknown club');
+    if (!isObj(g) || typeof g.id !== 'string' || typeof g.day !== 'number' || !ids.has(g.home as string) || !ids.has(g.away as string)) bad('schedule', 'holds a game without id and day or naming an unknown team');
   }
   if (!isObj(s.results)) bad('results', 'is missing');
   if (!['regular', 'playoffs', 'done'].includes(s.phase as string)) bad('phase', `is ${JSON.stringify(s.phase)}`);

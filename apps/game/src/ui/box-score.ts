@@ -42,7 +42,7 @@ export async function boxScorePage(app: App, root: HTMLElement, args: string[]):
           g.gwg ? h('span', { class: 'tag gwg', title: 'Game-winning goal' }, 'GWG') : null,
           h('span', { class: 'num run' }, g.score)))))));
 
-  const stars = section('Three stars', h('ol', { class: 'stars' }, ...v.stars.map((s) => h('li', null, clubLink(s.club), h('b', null, playerLink(s.id, s.name)), s.line ? h('span', { class: 'muted' }, ` ${s.line}`) : null))));
+  const stars = section('Three stars', h('ol', { class: 'three-stars' }, ...v.stars.map((s) => h('li', null, clubLink(s.club), h('b', null, playerLink(s.id, s.name)), s.line ? h('span', { class: 'muted' }, ` ${s.line}`) : null))));
 
   const back = h('p', { class: 'back' }, h('a', { href: `#/schedule/${v.date}` }, `‹ All scores, ${dateShort(v.date)}`));
   const dec = v.decisions.length === 0 ? null : h('p', { class: 'decisions' }, ...v.decisions.map((d) => h('span', { class: 'dec' },

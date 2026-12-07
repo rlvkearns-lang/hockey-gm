@@ -152,9 +152,11 @@ export function rankNews(st: LeagueState, n = 12, omit: ReadonlySet<string> = ne
   const newestStreak = new Map<string, NewsItem>();
   for (const x of st.news) if (x.kind === 'streak' && x.club !== undefined && (newestStreak.get(x.club)?.day ?? -1) < x.day) newestStreak.set(x.club, x);
   // More than three hole lines (after retirements) would bury the rest: one item, linking to the Lines page, stands for all.
-  const holes = st.news.filter((x) => x.kind === 'lineup');
+  // Only the roll-over holes count (day 0 of a season, the user's team, recent): the in-season "Lines: ..." coach notes do not.
+  const isHole = (x: NewsItem): boolean => x.kind === 'lineup' && x.day === 0 && x.club === st.userClub && !x.text.startsWith('Lines:') && x.day > latest - 10;
+  const holes = st.news.filter(isHole);
   const fold: (NewsItem & { href?: string }) | null = holes.length > 3 ? { ...holes[0]!, text: `Lineup: ${holes.length} slots to the coach`, href: '#/lines' } : null;
-  const news = (fold === null ? st.news : [fold, ...st.news.filter((x) => x.kind !== 'lineup')]).filter((x) => !(x.kind === 'result' && x.game !== undefined && omit.has(x.game))
+  const news = (fold === null ? st.news : [fold, ...st.news.filter((x) => !isHole(x))]).filter((x) => !(x.kind === 'result' && x.game !== undefined && omit.has(x.game))
     && !(x.kind === 'streak' && x.club !== undefined && (newestStreak.get(x.club) !== x || (lastPlayed.get(x.club) ?? -1) > x.day)));
   const mine = news.filter((x) => x.club === st.userClub && x.day > latest - 10);
   const rest = news.filter((x) => x.club !== st.userClub && x.day > latest - 3 && (x.kind !== 'milestone' || BIG.test(x.text)));
