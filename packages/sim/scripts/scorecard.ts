@@ -42,7 +42,9 @@ function normalQuantile(p: number): number {
  * have no such distribution (their fighting is about as high as their other ratings), and fights are drawn by it, so the
  * scorecard's clubs take the real clubs' ratings line by line (club i the real club i, wrapping): a few heavyweights on
  * third and fourth lines, nearly everyone else average. The file holds each real club's top 12 forwards and top 6
- * defencemen by overall, their fighting rating; regenerate it by hand when the real fighting ratings change.
+ * defencemen by overall, their fighting rating. It is a fixed sample, so the sim's tests do not depend on the built league
+ * file: it does NOT follow the league file's overalls (a rebuild that reorders the lines leaves it alone); it changes only
+ * when the real fighting ratings themselves change, together with a refit of the rough clock.
  */
 function realFighting(): { F: number[]; D: number[] }[] {
   return JSON.parse(readFileSync(fileURLToPath(new URL('./real-fighting.json', import.meta.url)), 'utf8')) as { F: number[]; D: number[] }[];
