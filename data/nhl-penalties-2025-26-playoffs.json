@@ -1,0 +1,1286 @@
+{
+ "season": 2025,
+ "fetched": "2026-12-07",
+ "games": 82,
+ "failed": [],
+ "penalties": 804,
+ "pim": 1969,
+ "byType": {
+  "roughing|MIN|2": 171,
+  "tripping|MIN|2": 98,
+  "interference|MIN|2": 76,
+  "high-sticking|MIN|2": 71,
+  "cross-checking|MIN|2": 67,
+  "slashing|MIN|2": 53,
+  "hooking|MIN|2": 52,
+  "misconduct|MIS|10": 37,
+  "holding|MIN|2": 34,
+  "delaying-game-puck-over-glass|MIN|2": 27,
+  "too-many-men-on-the-ice|BEN|2": 26,
+  "interference-goalkeeper|MIN|2": 12,
+  "unsportsmanlike-conduct|MIN|2": 11,
+  "fighting|MAJ|5": 8,
+  "high-sticking-double-minor|MIN|4": 8,
+  "embellishment|MIN|2": 8,
+  "boarding|MIN|2": 6,
+  "elbowing|MIN|2": 6,
+  "holding-the-stick|MIN|2": 5,
+  "closing-hand-on-puck|MIN|2": 4,
+  "game-misconduct|GAM|10": 3,
+  "ps-hooking-on-breakaway|PS|0": 3,
+  "delaying-game-unsuccessful-challenge|BEN|2": 3,
+  "ps-slash-on-breakaway|PS|0": 2,
+  "cross-checking|MAJ|5": 1,
+  "slashing|MAJ|5": 1,
+  "charging|MIN|2": 1,
+  "delaying-game|MIN|2": 1,
+  "illegal-check-to-head|MIN|2": 1,
+  "roughing-removing-opponents-helmet|MIN|2": 1,
+  "kneeing|MIN|2": 1,
+  "unsportsmanlike-conduct-bench|BEN|2": 1,
+  "butt-ending-double-minor|MIN|4": 1,
+  "delaying-game-illegal-play-by-goalie|MIN|2": 1,
+  "interference|MAJ|5": 1,
+  "goalie-removed-own-mask|MIN|2": 1,
+  "delaying-game-face-off-violation|MIN|2": 1
+ },
+ "byTypePos": {
+  "hooking|MIN|2": {
+   "D": 18,
+   "F": 34
+  },
+  "cross-checking|MIN|2": {
+   "D": 28,
+   "F": 39
+  },
+  "holding|MIN|2": {
+   "F": 24,
+   "D": 10
+  },
+  "slashing|MIN|2": {
+   "F": 38,
+   "D": 13,
+   "G": 2
+  },
+  "roughing|MIN|2": {
+   "F": 115,
+   "D": 56
+  },
+  "tripping|MIN|2": {
+   "F": 60,
+   "D": 36,
+   "G": 2
+  },
+  "delaying-game-puck-over-glass|MIN|2": {
+   "D": 12,
+   "F": 15
+  },
+  "interference|MIN|2": {
+   "F": 36,
+   "D": 39,
+   "G": 1
+  },
+  "fighting|MAJ|5": {
+   "D": 1,
+   "F": 7
+  },
+  "misconduct|MIS|10": {
+   "D": 14,
+   "F": 23
+  },
+  "ps-slash-on-breakaway|PS|0": {
+   "D": 1,
+   "F": 1
+  },
+  "high-sticking|MIN|2": {
+   "F": 54,
+   "D": 17
+  },
+  "too-many-men-on-the-ice|BEN|2": {
+   "bench": 26
+  },
+  "cross-checking|MAJ|5": {
+   "D": 1
+  },
+  "game-misconduct|GAM|10": {
+   "D": 3
+  },
+  "slashing|MAJ|5": {
+   "D": 1
+  },
+  "high-sticking-double-minor|MIN|4": {
+   "D": 5,
+   "F": 3
+  },
+  "charging|MIN|2": {
+   "F": 1
+  },
+  "unsportsmanlike-conduct|MIN|2": {
+   "D": 4,
+   "G": 1,
+   "F": 6
+  },
+  "holding-the-stick|MIN|2": {
+   "F": 5
+  },
+  "boarding|MIN|2": {
+   "F": 4,
+   "D": 2
+  },
+  "interference-goalkeeper|MIN|2": {
+   "F": 10,
+   "D": 2
+  },
+  "delaying-game|MIN|2": {
+   "D": 1
+  },
+  "ps-hooking-on-breakaway|PS|0": {
+   "F": 1,
+   "D": 2
+  },
+  "illegal-check-to-head|MIN|2": {
+   "F": 1
+  },
+  "closing-hand-on-puck|MIN|2": {
+   "D": 2,
+   "F": 2
+  },
+  "embellishment|MIN|2": {
+   "F": 6,
+   "D": 2
+  },
+  "elbowing|MIN|2": {
+   "F": 3,
+   "D": 3
+  },
+  "delaying-game-unsuccessful-challenge|BEN|2": {
+   "bench": 3
+  },
+  "roughing-removing-opponents-helmet|MIN|2": {
+   "F": 1
+  },
+  "kneeing|MIN|2": {
+   "F": 1
+  },
+  "unsportsmanlike-conduct-bench|BEN|2": {
+   "bench": 1
+  },
+  "butt-ending-double-minor|MIN|4": {
+   "D": 1
+  },
+  "delaying-game-illegal-play-by-goalie|MIN|2": {
+   "G": 1
+  },
+  "interference|MAJ|5": {
+   "D": 1
+  },
+  "goalie-removed-own-mask|MIN|2": {
+   "G": 1
+  },
+  "delaying-game-face-off-violation|MIN|2": {
+   "F": 1
+  }
+ },
+ "byTypePeriod": {
+  "hooking|MIN|2": {
+   "1": 22,
+   "2": 21,
+   "3": 8,
+   "4": 1
+  },
+  "cross-checking|MIN|2": {
+   "1": 22,
+   "2": 23,
+   "3": 21,
+   "4": 1
+  },
+  "holding|MIN|2": {
+   "1": 16,
+   "2": 11,
+   "3": 6,
+   "4": 1
+  },
+  "slashing|MIN|2": {
+   "1": 7,
+   "2": 20,
+   "3": 25,
+   "4": 1
+  },
+  "roughing|MIN|2": {
+   "1": 62,
+   "2": 47,
+   "3": 62
+  },
+  "tripping|MIN|2": {
+   "1": 36,
+   "2": 34,
+   "3": 24,
+   "4": 4
+  },
+  "delaying-game-puck-over-glass|MIN|2": {
+   "1": 10,
+   "2": 6,
+   "3": 10,
+   "5": 1
+  },
+  "interference|MIN|2": {
+   "1": 33,
+   "2": 25,
+   "3": 17,
+   "5": 1
+  },
+  "fighting|MAJ|5": {
+   "1": 2,
+   "2": 2,
+   "3": 4
+  },
+  "misconduct|MIS|10": {
+   "1": 1,
+   "3": 36
+  },
+  "ps-slash-on-breakaway|PS|0": {
+   "2": 1,
+   "3": 1
+  },
+  "high-sticking|MIN|2": {
+   "1": 20,
+   "2": 28,
+   "3": 22,
+   "5": 1
+  },
+  "too-many-men-on-the-ice|BEN|2": {
+   "1": 7,
+   "2": 14,
+   "3": 5
+  },
+  "cross-checking|MAJ|5": {
+   "3": 1
+  },
+  "game-misconduct|GAM|10": {
+   "1": 1,
+   "3": 2
+  },
+  "slashing|MAJ|5": {
+   "3": 1
+  },
+  "high-sticking-double-minor|MIN|4": {
+   "1": 4,
+   "2": 2,
+   "3": 2
+  },
+  "charging|MIN|2": {
+   "2": 1
+  },
+  "unsportsmanlike-conduct|MIN|2": {
+   "1": 1,
+   "2": 7,
+   "3": 2,
+   "4": 1
+  },
+  "holding-the-stick|MIN|2": {
+   "1": 2,
+   "2": 2,
+   "3": 1
+  },
+  "boarding|MIN|2": {
+   "1": 2,
+   "2": 4
+  },
+  "interference-goalkeeper|MIN|2": {
+   "1": 5,
+   "2": 4,
+   "3": 3
+  },
+  "delaying-game|MIN|2": {
+   "3": 1
+  },
+  "ps-hooking-on-breakaway|PS|0": {
+   "2": 1,
+   "3": 1,
+   "4": 1
+  },
+  "illegal-check-to-head|MIN|2": {
+   "2": 1
+  },
+  "closing-hand-on-puck|MIN|2": {
+   "1": 1,
+   "2": 1,
+   "3": 2
+  },
+  "embellishment|MIN|2": {
+   "1": 4,
+   "2": 3,
+   "3": 1
+  },
+  "elbowing|MIN|2": {
+   "1": 3,
+   "2": 1,
+   "3": 2
+  },
+  "delaying-game-unsuccessful-challenge|BEN|2": {
+   "1": 1,
+   "2": 1,
+   "3": 1
+  },
+  "roughing-removing-opponents-helmet|MIN|2": {
+   "1": 1
+  },
+  "kneeing|MIN|2": {
+   "2": 1
+  },
+  "unsportsmanlike-conduct-bench|BEN|2": {
+   "2": 1
+  },
+  "butt-ending-double-minor|MIN|4": {
+   "1": 1
+  },
+  "delaying-game-illegal-play-by-goalie|MIN|2": {
+   "2": 1
+  },
+  "interference|MAJ|5": {
+   "1": 1
+  },
+  "goalie-removed-own-mask|MIN|2": {
+   "3": 1
+  },
+  "delaying-game-face-off-violation|MIN|2": {
+   "1": 1
+  }
+ },
+ "byKind": {
+  "MIN": 718,
+  "MAJ": 11,
+  "MIS": 37,
+  "PS": 5,
+  "BEN": 30,
+  "GAM": 3
+ },
+ "byPeriod": {
+  "1": 266,
+  "2": 263,
+  "3": 262,
+  "4": 10,
+  "5": 3
+ },
+ "byPos": {
+  "D": 275,
+  "F": 491,
+  "bench": 30,
+  "G": 8
+ },
+ "byZone": {
+  "D": 373,
+  "O": 291,
+  "N": 140
+ },
+ "minorsByState": {
+  "trail": 234,
+  "lead": 261,
+  "tied": 253
+ },
+ "bySituation": {
+  "1441": 7,
+  "1451": 36,
+  "1460": 3,
+  "1541": 39,
+  "1551": 629,
+  "1560": 55,
+  "0651": 33,
+  "0641": 1,
+  "0551": 1
+ },
+ "groups": {
+  "tripping:MIN2": {
+   "n": 93,
+   "p": [
+    34,
+    33,
+    22,
+    4
+   ]
+  },
+  "high-sticking:MIN2": {
+   "n": 68,
+   "p": [
+    18,
+    27,
+    22,
+    1
+   ]
+  },
+  "interference:MIN2": {
+   "n": 66,
+   "p": [
+    28,
+    22,
+    15,
+    1
+   ]
+  },
+  "hooking:MIN2": {
+   "n": 50,
+   "p": [
+    21,
+    20,
+    8,
+    1
+   ]
+  },
+  "cross-checking:MIN2": {
+   "n": 49,
+   "p": [
+    18,
+    21,
+    10,
+    0
+   ]
+  },
+  "slashing:MIN2": {
+   "n": 37,
+   "p": [
+    6,
+    17,
+    13,
+    1
+   ]
+  },
+  "roughing:MIN2": {
+   "n": 29,
+   "p": [
+    16,
+    9,
+    4,
+    0
+   ]
+  },
+  "holding:MIN2": {
+   "n": 28,
+   "p": [
+    13,
+    10,
+    4,
+    1
+   ]
+  },
+  "delaying-game-puck-over-glass:MIN2": {
+   "n": 27,
+   "p": [
+    10,
+    6,
+    10,
+    1
+   ]
+  },
+  "too-many-men-on-the-ice:BEN2": {
+   "n": 26,
+   "p": [
+    7,
+    14,
+    5,
+    0
+   ]
+  },
+  "roughing:MIN2 vs roughing:MIN2": {
+   "n": 21,
+   "p": [
+    7,
+    5,
+    9,
+    0
+   ]
+  },
+  "interference-goalkeeper:MIN2": {
+   "n": 8,
+   "p": [
+    5,
+    1,
+    2,
+    0
+   ]
+  },
+  "high-sticking-double-minor:MIN4": {
+   "n": 7,
+   "p": [
+    3,
+    2,
+    2,
+    0
+   ]
+  },
+  "boarding:MIN2": {
+   "n": 6,
+   "p": [
+    2,
+    4,
+    0,
+    0
+   ]
+  },
+  "elbowing:MIN2": {
+   "n": 5,
+   "p": [
+    3,
+    1,
+    1,
+    0
+   ]
+  },
+  "cross-checking:MIN2+roughing:MIN2 vs roughing:MIN2": {
+   "n": 4,
+   "p": [
+    3,
+    0,
+    1,
+    0
+   ]
+  },
+  "roughing:MIN2 vs roughing:MIN2+roughing:MIN2": {
+   "n": 4,
+   "p": [
+    3,
+    1,
+    0,
+    0
+   ]
+  },
+  "holding-the-stick:MIN2": {
+   "n": 4,
+   "p": [
+    1,
+    2,
+    1,
+    0
+   ]
+  },
+  "closing-hand-on-puck:MIN2": {
+   "n": 4,
+   "p": [
+    1,
+    1,
+    2,
+    0
+   ]
+  },
+  "roughing:MIN2+roughing:MIN2 vs roughing:MIN2+roughing:MIN2": {
+   "n": 3,
+   "p": [
+    0,
+    1,
+    2,
+    0
+   ]
+  },
+  "fighting:MAJ5 vs fighting:MAJ5": {
+   "n": 3,
+   "p": [
+    1,
+    1,
+    1,
+    0
+   ]
+  },
+  "ps-hooking-on-breakaway:PS0": {
+   "n": 3,
+   "p": [
+    0,
+    1,
+    1,
+    1
+   ]
+  },
+  "misconduct:MIS10": {
+   "n": 3,
+   "p": [
+    0,
+    0,
+    3,
+    0
+   ]
+  },
+  "delaying-game-unsuccessful-challenge:BEN2": {
+   "n": 3,
+   "p": [
+    1,
+    1,
+    1,
+    0
+   ]
+  },
+  "embellishment:MIN2 vs interference:MIN2": {
+   "n": 3,
+   "p": [
+    1,
+    2,
+    0,
+    0
+   ]
+  },
+  "misconduct:MIS10 vs misconduct:MIS10": {
+   "n": 3,
+   "p": [
+    0,
+    0,
+    3,
+    0
+   ]
+  },
+  "holding:MIN2 vs roughing:MIN2": {
+   "n": 2,
+   "p": [
+    1,
+    0,
+    1,
+    0
+   ]
+  },
+  "ps-slash-on-breakaway:PS0": {
+   "n": 2,
+   "p": [
+    0,
+    1,
+    1,
+    0
+   ]
+  },
+  "slashing:MIN2 vs slashing:MIN2": {
+   "n": 2,
+   "p": [
+    0,
+    0,
+    2,
+    0
+   ]
+  },
+  "unsportsmanlike-conduct:MIN2": {
+   "n": 2,
+   "p": [
+    0,
+    1,
+    1,
+    0
+   ]
+  },
+  "unsportsmanlike-conduct:MIN2 vs unsportsmanlike-conduct:MIN2": {
+   "n": 2,
+   "p": [
+    0,
+    2,
+    0,
+    0
+   ]
+  },
+  "roughing:MIN2 vs slashing:MIN2": {
+   "n": 2,
+   "p": [
+    0,
+    1,
+    1,
+    0
+   ]
+  },
+  "cross-checking:MIN2 vs unsportsmanlike-conduct:MIN2": {
+   "n": 2,
+   "p": [
+    0,
+    0,
+    1,
+    1
+   ]
+  },
+  "embellishment:MIN2 vs holding:MIN2": {
+   "n": 2,
+   "p": [
+    1,
+    0,
+    1,
+    0
+   ]
+  },
+  "fighting:MAJ5+roughing:MIN2 vs fighting:MAJ5+roughing:MIN2+tripping:MIN2": {
+   "n": 1,
+   "p": [
+    0,
+    0,
+    1,
+    0
+   ]
+  },
+  "misconduct:MIS10+misconduct:MIS10+roughing:MIN2+roughing:MIN2+roughing:MIN2 vs misconduct:MIS10+misconduct:MIS10+roughing:MIN2+roughing:MIN2+roughing:MIN2": {
+   "n": 1,
+   "p": [
+    0,
+    0,
+    1,
+    0
+   ]
+  },
+  "cross-checking:MIN2 vs roughing:MIN2": {
+   "n": 1,
+   "p": [
+    0,
+    0,
+    1,
+    0
+   ]
+  },
+  "cross-checking:MAJ5+game-misconduct:GAM10+roughing:MIN2+roughing:MIN2 vs misconduct:MIS10+roughing:MIN2+roughing:MIN2": {
+   "n": 1,
+   "p": [
+    0,
+    0,
+    1,
+    0
+   ]
+  },
+  "game-misconduct:GAM10+slashing:MAJ5 vs tripping:MIN2": {
+   "n": 1,
+   "p": [
+    0,
+    0,
+    1,
+    0
+   ]
+  },
+  "high-sticking-double-minor:MIN4 vs interference:MIN2": {
+   "n": 1,
+   "p": [
+    1,
+    0,
+    0,
+    0
+   ]
+  },
+  "charging:MIN2": {
+   "n": 1,
+   "p": [
+    0,
+    1,
+    0,
+    0
+   ]
+  },
+  "high-sticking:MIN2+roughing:MIN2+roughing:MIN2+roughing:MIN2+roughing:MIN2 vs interference:MIN2+roughing:MIN2+roughing:MIN2+roughing:MIN2+roughing:MIN2+roughing:MIN2": {
+   "n": 1,
+   "p": [
+    1,
+    0,
+    0,
+    0
+   ]
+  },
+  "holding-the-stick:MIN2 vs holding:MIN2": {
+   "n": 1,
+   "p": [
+    1,
+    0,
+    0,
+    0
+   ]
+  },
+  "delaying-game:MIN2": {
+   "n": 1,
+   "p": [
+    0,
+    0,
+    1,
+    0
+   ]
+  },
+  "cross-checking:MIN2+cross-checking:MIN2": {
+   "n": 1,
+   "p": [
+    0,
+    0,
+    1,
+    0
+   ]
+  },
+  "illegal-check-to-head:MIN2": {
+   "n": 1,
+   "p": [
+    0,
+    1,
+    0,
+    0
+   ]
+  },
+  "roughing:MIN2 vs roughing:MIN2+unsportsmanlike-conduct:MIN2": {
+   "n": 1,
+   "p": [
+    0,
+    1,
+    0,
+    0
+   ]
+  },
+  "interference:MIN2 vs roughing:MIN2": {
+   "n": 1,
+   "p": [
+    1,
+    0,
+    0,
+    0
+   ]
+  },
+  "cross-checking:MIN2 vs slashing:MIN2": {
+   "n": 1,
+   "p": [
+    0,
+    0,
+    1,
+    0
+   ]
+  },
+  "interference:MIN2+misconduct:MIS10+misconduct:MIS10+roughing:MIN2 vs misconduct:MIS10": {
+   "n": 1,
+   "p": [
+    0,
+    0,
+    1,
+    0
+   ]
+  },
+  "cross-checking:MIN2+misconduct:MIS10+misconduct:MIS10 vs misconduct:MIS10": {
+   "n": 1,
+   "p": [
+    0,
+    0,
+    1,
+    0
+   ]
+  },
+  "embellishment:MIN2 vs high-sticking:MIN2": {
+   "n": 1,
+   "p": [
+    1,
+    0,
+    0,
+    0
+   ]
+  },
+  "roughing:MIN2+roughing:MIN2+roughing:MIN2+roughing:MIN2+roughing:MIN2 vs roughing:MIN2+roughing:MIN2+roughing:MIN2+roughing:MIN2+roughing:MIN2+roughing:MIN2": {
+   "n": 1,
+   "p": [
+    0,
+    1,
+    0,
+    0
+   ]
+  },
+  "cross-checking:MIN2 vs embellishment:MIN2": {
+   "n": 1,
+   "p": [
+    0,
+    1,
+    0,
+    0
+   ]
+  },
+  "elbowing:MIN2 vs roughing:MIN2": {
+   "n": 1,
+   "p": [
+    0,
+    0,
+    1,
+    0
+   ]
+  },
+  "cross-checking:MIN2+roughing:MIN2 vs roughing:MIN2+roughing:MIN2+tripping:MIN2": {
+   "n": 1,
+   "p": [
+    1,
+    0,
+    0,
+    0
+   ]
+  },
+  "misconduct:MIS10+roughing:MIN2+roughing:MIN2 vs roughing:MIN2": {
+   "n": 1,
+   "p": [
+    1,
+    0,
+    0,
+    0
+   ]
+  },
+  "hooking:MIN2 vs interference:MIN2": {
+   "n": 1,
+   "p": [
+    1,
+    0,
+    0,
+    0
+   ]
+  },
+  "roughing:MIN2 vs roughing:MIN2+slashing:MIN2": {
+   "n": 1,
+   "p": [
+    0,
+    1,
+    0,
+    0
+   ]
+  },
+  "interference:MIN2 vs roughing:MIN2+roughing:MIN2": {
+   "n": 1,
+   "p": [
+    0,
+    1,
+    0,
+    0
+   ]
+  },
+  "roughing-removing-opponents-helmet:MIN2": {
+   "n": 1,
+   "p": [
+    1,
+    0,
+    0,
+    0
+   ]
+  },
+  "hooking:MIN2 vs unsportsmanlike-conduct:MIN2": {
+   "n": 1,
+   "p": [
+    0,
+    1,
+    0,
+    0
+   ]
+  },
+  "kneeing:MIN2": {
+   "n": 1,
+   "p": [
+    0,
+    1,
+    0,
+    0
+   ]
+  },
+  "cross-checking:MIN2+misconduct:MIS10": {
+   "n": 1,
+   "p": [
+    0,
+    0,
+    1,
+    0
+   ]
+  },
+  "interference-goalkeeper:MIN2+roughing:MIN2 vs roughing:MIN2": {
+   "n": 1,
+   "p": [
+    0,
+    1,
+    0,
+    0
+   ]
+  },
+  "cross-checking:MIN2+misconduct:MIS10+misconduct:MIS10 vs misconduct:MIS10+misconduct:MIS10+roughing:MIN2+slashing:MIN2": {
+   "n": 1,
+   "p": [
+    0,
+    0,
+    1,
+    0
+   ]
+  },
+  "cross-checking:MIN2 vs cross-checking:MIN2+slashing:MIN2": {
+   "n": 1,
+   "p": [
+    0,
+    0,
+    1,
+    0
+   ]
+  },
+  "slashing:MIN2 vs unsportsmanlike-conduct:MIN2": {
+   "n": 1,
+   "p": [
+    1,
+    0,
+    0,
+    0
+   ]
+  },
+  "embellishment:MIN2 vs tripping:MIN2": {
+   "n": 1,
+   "p": [
+    1,
+    0,
+    0,
+    0
+   ]
+  },
+  "interference:MIN2+misconduct:MIS10": {
+   "n": 1,
+   "p": [
+    0,
+    0,
+    1,
+    0
+   ]
+  },
+  "misconduct:MIS10+misconduct:MIS10+roughing:MIN2 vs misconduct:MIS10+slashing:MIN2": {
+   "n": 1,
+   "p": [
+    0,
+    0,
+    1,
+    0
+   ]
+  },
+  "misconduct:MIS10+roughing:MIN2+roughing:MIN2 vs misconduct:MIS10+roughing:MIN2+roughing:MIN2+slashing:MIN2": {
+   "n": 1,
+   "p": [
+    0,
+    0,
+    1,
+    0
+   ]
+  },
+  "interference-goalkeeper:MIN2 vs slashing:MIN2": {
+   "n": 1,
+   "p": [
+    0,
+    0,
+    1,
+    0
+   ]
+  },
+  "high-sticking:MIN2+unsportsmanlike-conduct-bench:BEN2 vs holding:MIN2": {
+   "n": 1,
+   "p": [
+    0,
+    1,
+    0,
+    0
+   ]
+  },
+  "misconduct:MIS10+roughing:MIN2+slashing:MIN2 vs roughing:MIN2": {
+   "n": 1,
+   "p": [
+    0,
+    0,
+    1,
+    0
+   ]
+  },
+  "roughing:MIN2+roughing:MIN2 vs roughing:MIN2+roughing:MIN2+roughing:MIN2": {
+   "n": 1,
+   "p": [
+    0,
+    0,
+    1,
+    0
+   ]
+  },
+  "butt-ending-double-minor:MIN4": {
+   "n": 1,
+   "p": [
+    1,
+    0,
+    0,
+    0
+   ]
+  },
+  "delaying-game-illegal-play-by-goalie:MIN2": {
+   "n": 1,
+   "p": [
+    0,
+    1,
+    0,
+    0
+   ]
+  },
+  "game-misconduct:GAM10+interference:MAJ5": {
+   "n": 1,
+   "p": [
+    1,
+    0,
+    0,
+    0
+   ]
+  },
+  "goalie-removed-own-mask:MIN2": {
+   "n": 1,
+   "p": [
+    0,
+    0,
+    1,
+    0
+   ]
+  },
+  "interference-goalkeeper:MIN2 vs roughing:MIN2": {
+   "n": 1,
+   "p": [
+    0,
+    1,
+    0,
+    0
+   ]
+  },
+  "misconduct:MIS10+misconduct:MIS10 vs misconduct:MIS10+misconduct:MIS10": {
+   "n": 1,
+   "p": [
+    0,
+    0,
+    1,
+    0
+   ]
+  },
+  "slashing:MIN2+tripping:MIN2": {
+   "n": 1,
+   "p": [
+    0,
+    1,
+    0,
+    0
+   ]
+  },
+  "cross-checking:MIN2 vs interference-goalkeeper:MIN2": {
+   "n": 1,
+   "p": [
+    0,
+    1,
+    0,
+    0
+   ]
+  },
+  "delaying-game-face-off-violation:MIN2": {
+   "n": 1,
+   "p": [
+    1,
+    0,
+    0,
+    0
+   ]
+  }
+ },
+ "third": {
+  "seconds": {
+   "0": 23897,
+   "1": 32123,
+   "2": 21656,
+   "3": 20724
+  },
+  "calls": {
+   "minor": {
+    "0": 25,
+    "1": 42,
+    "2": 43,
+    "3": 44
+   },
+   "roughing": {
+    "0": 12,
+    "1": 6,
+    "2": 10,
+    "3": 34
+   },
+   "fight": {
+    "3": 4
+   },
+   "misconduct": {
+    "2": 2,
+    "3": 34
+   },
+   "other": {
+    "2": 1,
+    "3": 5
+   }
+  }
+ },
+ "fights": {
+  "total": 4,
+  "games": 4,
+  "byPeriod": {
+   "1": 1,
+   "2": 1,
+   "3": 2
+  },
+  "byScoreDiff": {
+   "0": 2,
+   "3": 1,
+   "4": 1
+  },
+  "perGame": {
+   "1": 4
+  }
+ },
+ "players": {
+  "fights": [
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1,
+   1
+  ],
+  "pimTop": [
+   64,
+   46,
+   37,
+   30,
+   28,
+   28,
+   26,
+   26,
+   26,
+   24,
+   24,
+   24,
+   23,
+   22,
+   22,
+   22,
+   22,
+   20,
+   20,
+   20,
+   20,
+   20,
+   20,
+   19,
+   19,
+   18,
+   18,
+   17,
+   16,
+   16,
+   16,
+   16,
+   16,
+   16,
+   14,
+   14,
+   14,
+   14,
+   14,
+   14,
+   14,
+   14,
+   14,
+   13,
+   13,
+   13,
+   12,
+   12,
+   12,
+   12,
+   12,
+   12,
+   11,
+   10,
+   10,
+   10,
+   10,
+   10,
+   10,
+   10
+  ],
+  "withPim": 250
+ },
+ "goals": 486,
+ "kind": "playoffs"
+}

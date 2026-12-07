@@ -762,3 +762,32 @@ The owner, on a Lineup chip: "show me handedness on preview as well".
 - [ ] **Step 2: Run, see them fail. Step 3: Implement. Step 4: `npm -w apps/game run test`, `npm run typecheck`, `npm -w apps/game run build:single`.**
 - [ ] **Step 5:** Screenshot the Lineup page at 1280 and 390 and one hover card into `apps/game/shots-game/`; look at them.
 - [ ] **Step 6: Commit and push.**
+
+---
+
+### Task 17: An attribute that just changed shows its old number and the new one in colour, for 30 days
+
+The owner, on a player's page: "is there something planned for showing what changed in the attributes? like maybe his old number and then a green one to show what it is now, and then over time (i dont know, a few weeks? a month?) the green upgraded number now becomes the og white, without any other number, unless its been developing or declining".
+
+Today the overall shows a green ▲ or red ▼ for 30 days after the latest growth step changed its whole number (`trendOf` in `apps/game/src/views-growth.ts`, `st.trend = { day, overall }`, `TREND_DAYS`). The single attributes show nothing.
+
+**Files:**
+- Modify: `packages/league/src/types.ts` (the `trend` field), `packages/league/src/season.ts` and `packages/league/src/offseason.ts` (where `st.trend` is written at a growth step), the save conversion if `trend` is checked there, `apps/game/src/protocol.ts` (the rating row), `apps/game/src/views-growth.ts`, `apps/game/src/views-club.ts`, `apps/game/src/ui/player.ts`, the stylesheet, and their tests
+
+**What to build.**
+
+- At each growth step (monthly and summer) the league also keeps every player's attributes as they were just before the step: `st.trend.attrs: Record<string, number[]>` (player id to his ratings, one decimal, in `SKATER_ATTRS` order, `GOALIE_ATTRS` for a goalie). The field is optional when read: a save made before this has none and shows nothing until its next step. Nothing else in the step changes: the same seed gives the same players as before (test against the committed behaviour: a season's final overalls for ten named players are unchanged).
+- The player page's attribute row gains `was: number | null`: the whole-number rating before the latest step, when that step is within `TREND_DAYS` and the whole number now differs; otherwise null.
+- A row with `was` shows the old number in the faint grey (#6f7276), then the new number in green (#8fd6a0) when it went up or red (#f08a7a) when it went down: `69 72` reading left to right, old then new, the new one where the number sits today. A row without `was` is as today: one white number.
+- For people who do not see colour: the new number's `title` and `aria-label` read `72, up from 69` or `66, down from 69`.
+- The bar under the row is unchanged (it shows the current rating and the potential outline).
+- Category headings (the number and stars) do not change in this task.
+- After 30 days with no new change the row is back to one white number; if a later step changes it again the old number is the one from just before that later step.
+- Saves grow: report the size of a mid-season save before and after (the play test's old-save check prints `saveChars`).
+
+**Rules:** labels and numbers only, no sentences on the page. `packages/sim`, `packages/engine`, `packages/data` are not touched. No existing bar moves.
+
+- [ ] **Step 1: Tests.** After one month of a season at a fixed seed: `st.trend.attrs` holds every player; for a player whose attribute's whole number rose, his page row has `was` equal to the old whole number and the row is drawn old-grey then new-green with the label `<new>, up from <old>`; one that fell is red with `down from`; one whose whole number did not change has `was: null` and a single number; 31 days after the step with no new step every row has `was: null`; a state whose `trend` has no `attrs` (an old save) renders the page with single numbers and no error; a goalie's rows work the same.
+- [ ] **Step 2: Run, see them fail. Step 3: Implement. Step 4: `npm -w packages/league run test`, `npm -w apps/game run test`, `npm run typecheck`, `npm -w apps/game run build:single`.**
+- [ ] **Step 5:** Screenshot a young player's page a few days after a monthly step, at 1280 and 390, into `apps/game/shots-game/`; look at it: the two numbers do not crowd the label at 390.
+- [ ] **Step 6: Commit and push.**
