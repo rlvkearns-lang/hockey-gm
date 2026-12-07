@@ -69,7 +69,7 @@ export function playScorecard(n = 20000, seed = 1, spread = CLUB_SPREAD, keep = 
   const isD = new Map<string, boolean>();
   for (const c of clubs) for (const p of c.players) isD.set(p.id, p.position === 'LD' || p.position === 'RD');
   const rounds = Math.ceil(n / (CLUBS / 2));
-  const t = { goals: 0, shots: 0, attempts: 0, hits: 0, blocks: 0, giveaways: 0, takeaways: 0, faceoffsWon: 0, pim: 0, pp: 0, ppGoals: 0, sh: 0, en: 0 };
+  const t = { goals: 0, shots: 0, attempts: 0, hits: 0, blocks: 0, giveaways: 0, takeaways: 0, faceoffsWon: 0, pim: 0, minor: 0, pp: 0, ppGoals: 0, sh: 0, en: 0 };
   let saves = 0, shotsAgainst = 0, foLost = 0, past = 0, so = 0, soShots = 0, soGoals = 0, homeWins = 0, shutouts = 0;
   let goalsAll = 0, goalsD = 0, assistsAll = 0, assistsD = 0;
   const sds: number[] = [];
@@ -94,6 +94,8 @@ export function playScorecard(n = 20000, seed = 1, spread = CLUB_SPREAD, keep = 
         t.giveaways += x.giveaways; t.takeaways += x.takeaways; t.faceoffsWon += x.faceoffsWon; t.pim += x.pim;
         t.pp += x.ppOpportunities; t.ppGoals += x.ppGoals; t.sh += x.shGoals; t.en += x.enGoals;
       }
+      // Minor minutes as the row means them: all minutes less majors, misconducts, game misconducts and match penalties.
+      for (const p of res.penalties) { const k = p.kind ?? 'minor'; if (k === 'minor' || k === 'double' || k === 'bench') t.minor += p.minutes; }
       for (const gl of res.goalies) { saves += gl.saves; shotsAgainst += gl.shotsAgainst; if (gl.shutout) shutouts++; }
       for (const l of res.skaters) foLost += l.faceoffsLost;
       for (const goal of res.goals) {
@@ -118,7 +120,7 @@ export function playScorecard(n = 20000, seed = 1, spread = CLUB_SPREAD, keep = 
     goals: t.goals / tg, shots: t.shots / tg, shotAttempts: t.attempts / tg,
     savePct: (100 * saves) / shotsAgainst,
     powerPlays: t.pp / tg, powerPlayPct: (100 * t.ppGoals) / t.pp,
-    shortHandedGoals: t.sh / tg, emptyNetGoals: t.en / tg, penaltyMinutes: t.pim / tg,
+    shortHandedGoals: t.sh / tg, emptyNetGoals: t.en / tg, penaltyMinutes: t.minor / tg,
     hits: t.hits / tg, blocks: t.blocks / tg, giveaways: t.giveaways / tg, takeaways: t.takeaways / tg,
     faceoffsWon: t.faceoffsWon / tg, faceoffShare: (100 * t.faceoffsWon) / (t.faceoffsWon + foLost),
     pastRegulation: (100 * past) / g, toShootout: (100 * so) / past, shootoutSuccess: (100 * soGoals) / soShots,

@@ -78,7 +78,9 @@ export function playSeason(file: LeagueFile, seed: number): SeasonTally {
     for (const s of ['home', 'away'] as const) {
       const x = r.team[s];
       t.team.goals += x.goals; t.team.shots += x.shots; t.team.attempts += x.attempts; t.team.hits += x.hits; t.team.blocks += x.blocks;
-      t.team.giveaways += x.giveaways; t.team.takeaways += x.takeaways; t.team.faceoffsWon += x.faceoffsWon; t.team.pim += x.pim;
+      t.team.giveaways += x.giveaways; t.team.takeaways += x.takeaways; t.team.faceoffsWon += x.faceoffsWon;
+      // The penaltyMinutes row is minor minutes (all minutes less majors, misconducts, game misconducts and match penalties): kinds minor, double, bench.
+      for (const p of r.penalties) if (p.side === s && (p.kind === undefined || p.kind === 'minor' || p.kind === 'double' || p.kind === 'bench')) t.team.pim += p.minutes;
       t.team.pp += x.ppOpportunities; t.team.ppGoals += x.ppGoals; t.team.sh += x.shGoals; t.team.en += x.enGoals;
     }
     for (const g of r.goalies) {

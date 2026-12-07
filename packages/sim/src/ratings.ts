@@ -50,6 +50,8 @@ export type SkaterRates = {
   toiF: number;
   /** Penalties: his factor on his side's rate and his weight to be the offender (down(discipline) * up(aggression)). */
   penF: number;
+  /** How rough he is in a scrum: up(aggression, rough.aggression) * down(discipline, rough.discipline). */
+  roughF: number;
   /** Clearing (on the kill) and rushing (short-handed) composites, rating points. */
   clear: number;
   rush: number;
@@ -159,6 +161,7 @@ export function skaterRates(p: PlayerDef): SkaterRates {
     faceoffBonus: has(p, 'Faceoff Specialist') ? B.faceoffSpecialist : 0,
     toiF: up(r('stamina'), isD ? T.staminaShare.defence : T.staminaShare.forwards) * bonus(p, 'Tireless', B.tirelessShare),
     penF: down(r('discipline'), T.penalties.discipline) * up(r('aggression'), T.penalties.aggression),
+    roughF: up(r('aggression'), T.penalties.rough.aggression) * down(r('discipline'), T.penalties.rough.discipline),
     clear: composite(r, T.clear),
     rush: composite(r, T.rush),
     so: composite(r, T.shootout.rating),

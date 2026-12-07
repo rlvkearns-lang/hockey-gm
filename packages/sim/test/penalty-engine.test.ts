@@ -18,7 +18,7 @@ function side(side: 'home' | 'away'): { t: TeamState; box: Box } {
 
 const item = (key: string, type: CallType, minutes: number, bench = false): CallItem => ({ key, type, minutes, label: callLabel(key, type, minutes), bench });
 const MIN = (key = 'tripping') => item(key, 'MIN', 2);
-const call = (s: { t: TeamState; box: Box }, it: CallItem, who: number, servedBy = -1): Assigned => ({ t: s.t, box: s.box, item: it, who, servedBy });
+const call = (s: { t: TeamState; box: Box }, it: CallItem, who: number, servedBy = -1): Assigned => ({ t: s.t, item: it, who, servedBy });
 
 function play(calls: (h: ReturnType<typeof side>, a: ReturnType<typeof side>) => Assigned[], setup?: (h: ReturnType<typeof side>, a: ReturnType<typeof side>) => void, opts?: { answer?: boolean }) {
   const h = side('home'), a = side('away');
@@ -285,5 +285,89 @@ describe('applyCalls: the moments a season holds once or twice', () => {
     ]);
     expect(h.t.totals.pim).toBe(2 + 2 + 5 + 10);
     identity(h.t); identity(a.t);
+  });
+});
+
+describe('applyCalls: the carried-over fixes of Task 1\'s review', () => {
+  it('(a) books a bench misconduct or game misconduct to the bench and sits nobody, whoever is named to serve it', () => {
+    for (const it of [item('unsportsmanlike-conduct-bench', 'MIS', 10, true), item('game-misconduct-head-coach', 'GAM', 10, true)]) {
+      const { h, a, out } = play((h) => [call(h, it, -1, 5)]);
+      expect(h.box.serving).toEqual([]);
+      expect(h.box.out).toEqual([]);
+      expect(h.box.count.every((c) => c === 0)).toBe(true);
+      expect(h.t.totals.benchPim).toBe(10);
+      expect(a.t.totals.ppOpportunities).toBe(0);
+      expect(out[0]!.servedBy).toBeUndefined();
+      expect(nextExpiry(h.box)).toBe(Infinity);
+      identity(h.t);
+    }
+  });
+
+  it('(b) keeps a goalie in for a game misconduct: no one sits, no one is ejected', () => {
+    const { h, out } = play((h) => [call(h, item('game-misconduct', 'GAM', 10), -2, 5)]);
+    expect(h.box.serving).toEqual([]); expect(h.box.out).toEqual([]);
+    expect(h.t.goalieLine.pim).toBe(10);
+    expect(out[0]!.ejected).toBeUndefined();
+    expect(out[0]!.servedBy).toBeUndefined();
+    identity(h.t);
+  });
+
+  it('(b) keeps a goalie in for a match penalty: a forward serves the five minutes, nobody is ejected', () => {
+    const { h, a, out } = play((h) => [call(h, item('match-penalty', 'MAT', 5), -2, 5)]);
+    expect(h.box.serving).toEqual([{ who: 5, left: 300, major: true }]);
+    expect(h.box.out).toEqual([]);
+    expect(a.t.totals.ppOpportunities).toBe(1);
+    expect(h.t.goalieLine.pim).toBe(5);
+    expect(out[0]).toMatchObject({ player: 'hg', servedBy: 'h5', kind: 'match' });
+    expect(out[0]!.ejected).toBeUndefined();
+    identity(h.t);
+  });
+
+  it('(b) a misconduct of an ejected man sits nobody', () => {
+    const { h } = play((h) => [call(h, item('boarding', 'MAJ', 5), 1, 4), call(h, item('misconduct', 'MIS', 10), 1, 6), call(h, item('game-misconduct', 'GAM', 10), 1)]);
+    expect(h.box.serving).toEqual([{ who: 4, left: 300, major: true }]);
+    expect(h.box.out).toEqual([{ who: 1, left: Infinity }]);
+    expect(h.box.count[6]).toBe(0);
+  });
+
+  it('(c) marks a summary coincidental only when a man was placed', () => {
+    // One minor a side at full strength is a coincidental pair; the bench minor with no one to sit it is placed nowhere.
+    const { h, a, out } = play((h, a) => [call(h, MIN(), 1), call(a, MIN('hooking'), 3), call(h, item('too-many-men-on-the-ice', 'BEN', 2, true), -1, -1)]);
+    expect(h.box.serving).toEqual([{ who: 1, left: 120, coincidental: true }]);
+    expect(a.box.serving).toEqual([{ who: 3, left: 120, coincidental: true }]);
+    expect(out.map((o) => o.coincidental)).toEqual([true, true, undefined]);
+    expect(h.t.totals.benchPim).toBe(2);
+  });
+
+  it('(d) cancels one unit of a double minor against a minor and keeps the other', () => {
+    const { h, a } = play((h, a) => [call(h, item('high-sticking-double-minor', 'MIN', 4), 4), call(a, MIN('slashing'), 3)]);
+    expect(h.box.serving).toEqual([{ who: 4, left: 120 }]);
+    expect(h.box.out).toEqual([{ who: 4, left: 120 }]);
+    expect(h.box.count[4]).toBe(2);
+    expect(a.box.serving).toEqual([]);
+    expect(a.box.out).toEqual([{ who: 3, left: 120 }]);
+    expect(a.t.totals.ppOpportunities).toBe(1);
+    expect(h.t.totals.ppOpportunities).toBe(0);
+    expect(h.t.lines[4]!.pim).toBe(4);
+    tick(h.box, 120); tick(a.box, 120);
+    expect(h.box.count[4]).toBe(0);
+    expect(nextExpiry(h.box)).toBe(Infinity);
+    identity(h.t); identity(a.t);
+  });
+
+  it('(d) offsets two minors a side: all four men sit 120 s, nobody short, no power play', () => {
+    const { h, a } = play((h, a) => [call(h, MIN(), 1), call(h, MIN('hooking'), 2), call(a, MIN('slashing'), 3), call(a, MIN('holding'), 4)]);
+    expect(h.box.serving).toEqual([]); expect(a.box.serving).toEqual([]);
+    expect(h.box.out).toEqual([{ who: 1, left: 120 }, { who: 2, left: 120 }]);
+    expect(a.box.out).toEqual([{ who: 3, left: 120 }, { who: 4, left: 120 }]);
+    expect(h.t.totals.ppOpportunities + a.t.totals.ppOpportunities).toBe(0);
+    tick(h.box, 120); tick(a.box, 120);
+    expect(h.box.count.every((c) => c === 0)).toBe(true);
+    expect(a.box.count.every((c) => c === 0)).toBe(true);
+  });
+
+  it('(e) does not need a box on a call', () => {
+    const c = call(side('home'), MIN(), 0);
+    expect('box' in c).toBe(false);
   });
 });

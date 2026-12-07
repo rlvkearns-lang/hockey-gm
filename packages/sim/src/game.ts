@@ -3,7 +3,8 @@
  * periods played as a run of stretches (play.ts), and the result: decision, game-winning goal, three stars.
  *
  * The clock is event-driven: a stretch runs at most TUNING.stretchSeconds and ends early at the end of the period, when
- * a serving penalty runs out, when a trailing side's time to pull its goalie comes, at a goal and at a penalty call. At
+ * a serving penalty runs out, when a trailing side's time to pull its goalie comes, at a goal and at a whistle (a penalty
+ * call or a scrum: the NHL's moment is drawn and its men sent to the box, penalties.ts `whistle`). At
  * the start of each stretch both sides' manpower is worked out from the box (5 less the men serving, at least 3; in
  * 3-on-3 overtime a penalty adds a man to the other side instead), the units are chosen for it (even strength: the next
  * line and pair; 4-on-4: two and two of them; 3-on-3: an overtime trio; power play and kill: the next unit; a pulled
@@ -18,7 +19,7 @@
 import type { Side } from '@hockey/engine';
 import { buildLineup, charge, isDefence, nextLine, rotation, type Rotation } from './deploy';
 import { shootout } from './overtime';
-import { callPenalty, EPS, newBox, nextExpiry, release, tick, type Box } from './penalties';
+import { EPS, newBox, nextExpiry, periodFactors, release, tick, whistle, type Box } from './penalties';
 import { playStretch, type GameState, type TacticNumbers, type TeamState } from './play';
 import { down, goalieRates, skaterRates, up } from './ratings';
 import { createRng, hashSeed, type Rng } from './rng';
@@ -174,6 +175,7 @@ function playPeriod(c: Ctx, period: number, length: number, mode: Mode): void {
   const base = mode === 'threeOnThree' ? T.overtime.regularSkaters : 5;
   const last = mode === 'regulation' && period === T.period.count;
   g.faceoffNext = true;
+  g.periodF = periodFactors(period, mode === 'threeOnThree');
   let now = 0;
   while (length - now > EPS) {
     if (mode !== 'regulation' && h.score !== a.score) break;
@@ -201,9 +203,8 @@ function playPeriod(c: Ctx, period: number, length: number, mode: Mode): void {
     if (g.scored) {
       const goal = g.goals[g.goals.length - 1]!;
       if (goal.strength === 'powerPlay') release((goal.side === 'home' ? A : H).box);
-    } else if (g.penaltyOn !== null) {
-      const on = g.penaltyOn;
-      callPenalty(g, on, on === h ? a : h, (on === h ? H : A).box, (on === h ? A : H).box, period, now + played, c.penalties);
+    } else if (g.whistle !== null) {
+      whistle(g, { H, A }, period, now + played, c.penalties);
     }
     now += played;
   }
@@ -226,7 +227,7 @@ export function simulateQuick(setup: SimSetup): SimResult {
   const A = prepare(setup.away, 'away', rng);
   for (const P of [H, A]) P.pullAt = [T.pull.oneGoal + rng.gauss() * T.pull.jitter, T.pull.twoGoals + rng.gauss() * T.pull.jitter];
   const h = H.state, a = A.state;
-  const g: GameState = { home: h, away: a, goals: [], rng: createRng(0), faceoffNext: true, w: [0, 0, 0, 0, 0, 0], scored: false, penaltyOn: null };
+  const g: GameState = { home: h, away: a, goals: [], rng: createRng(0), faceoffNext: true, w: [0, 0, 0, 0, 0, 0], scored: false, whistle: null, periodF: { call: 1, rough: 1, idx: 0 } };
   const c: Ctx = { seed: setup.seed, g, H, A, penalties: [], stretch: 0 };
   for (let period = 1; period <= T.period.count; period++) playPeriod(c, period, T.period.seconds, 'regulation');
 

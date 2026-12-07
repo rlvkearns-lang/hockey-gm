@@ -6,8 +6,10 @@
  *    faceoff.perStretch. The centres' faceoff ratings set the winner, who gets faceoff.tilt more of the play in it.
  * 2. Share of the play: 0.5 + possession.perPoint * ((home attack - away defence) - (away attack - home defence)), plus home
  *    ice, both clubs' and goalies' nights and puck handling, tactics, the score (the trailing side presses), the tilt.
- * 3. A penalty: each side is called at its penaltyRate (its men's discipline and aggression, the other side's attack,
- *    its tempo); the first call ends the stretch (the game loop sends the man to the box).
+ * 3. A whistle: each side is called at its penaltyRate (its men's discipline and aggression, the other side's attack,
+ *    its tempo, the period's factor) and the ten men on the ice scrum at roughRate (their roughF, the period's factor);
+ *    the first of these ends the stretch and is left in g.whistle for the game loop (penalties.ts `whistle` draws the
+ *    moment and sends the men to the box).
  * 4. Shot attempts: Poisson with mean attemptsPerSecond * seconds * 2 * share * attemptF per side (attemptF: manpower,
  *    the kill's clears, the short-handed rush, an extra attacker, an empty net to shoot at), played in clock order. Each
  *    picks a shooter (shootW) and a kind (kindW), then is blocked (block.base by kind, his blockedF, the defenders'
@@ -64,9 +66,11 @@ export type GameState = {
   faceoffNext: boolean;
   /** Scratch weights for picks (no allocation in play). */
   w: number[];
-  /** Set by playStretch: a goal ended the stretch; or the side called for a penalty at its end (null for none). */
+  /** Set by playStretch: a goal ended the stretch; or a whistle did: a side called, or a scrum (null for none). */
   scored: boolean;
-  penaltyOn: TeamState | null;
+  whistle: null | { kind: 'call'; on: TeamState } | { kind: 'rough' };
+  /** The period's factors on the call clock and the rough clock, and the index (0..3) of its column in the table of moments; set by the game loop. */
+  periodF: { call: number; rough: number; idx: number };
 };
 
 /** Index into t.on of a man picked by `weight`, skipping on-ice slots `skipA` and `skipB` (-1 for none); -1 if none can be. */
@@ -256,14 +260,23 @@ export function penaltyRate(t: TeamState, opp: TeamState): number {
   return (P.perSecond * unitMean(t, penF) * t.n) / 5 * up(T.neutral + opp.edge, P.oppAttack) * t.tactics.tempo;
 }
 
+const roughF = (p: SkaterRates) => p.roughF;
+
+/** The rate per second of a scrum: the rough clock times the mean roughF of the men on the ice of both sides. */
+export function roughRate(h: TeamState, a: TeamState): number {
+  const n = h.n + a.n;
+  if (n === 0) return 0;
+  return (T.penalties.rough.perSecond * (unitMean(h, roughF) * h.n + unitMean(a, roughF) * a.n)) / n;
+}
+
 /**
  * Plays up to `secs` seconds from `start` (seconds into `period`) with the units already on the ice; returns the seconds
- * played. It ends early at a goal (g.scored) or at a penalty call (g.penaltyOn, the side to call it on).
+ * played. It ends early at a goal (g.scored) or at a whistle (g.whistle: a side to call, or a scrum).
  */
 export function playStretch(g: GameState, period: number, start: number, secs: number): number {
   const rng = g.rng, h = g.home, a = g.away, P = T.possession;
   g.scored = false;
-  g.penaltyOn = null;
+  g.whistle = null;
   let share = homeShare(g);
   if (g.faceoffNext || rng.next() < T.faceoff.perStretch) {
     g.faceoffNext = false;
@@ -271,10 +284,10 @@ export function playStretch(g: GameState, period: number, start: number, secs: n
   }
   share = Math.min(P.max, Math.max(P.min, share));
 
-  const rh = penaltyRate(h, a), ra = penaltyRate(a, h);
+  const rh = penaltyRate(h, a) * g.periodF.call, ra = penaltyRate(a, h) * g.periodF.call, rr = roughRate(h, a) * g.periodF.rough;
   let limit = secs, called = false;
-  if (rh + ra > 0) {
-    const at = -Math.log(1 - rng.next()) / (rh + ra);
+  if (rh + ra + rr > 0) {
+    const at = -Math.log(1 - rng.next()) / (rh + ra + rr);
     if (at < secs) { limit = at; called = true; }
   }
 
@@ -288,7 +301,8 @@ export function playStretch(g: GameState, period: number, start: number, secs: n
     if (g.scored) { played = clock - start; break; }
   }
   if (!g.scored && called) {
-    g.penaltyOn = rng.next() * (rh + ra) < rh ? h : a;
+    const u = rng.next() * (rh + ra + rr);
+    g.whistle = u < rh ? { kind: 'call', on: h } : u < rh + ra ? { kind: 'call', on: a } : { kind: 'rough' };
     g.faceoffNext = true;
   }
 

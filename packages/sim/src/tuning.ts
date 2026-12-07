@@ -177,28 +177,26 @@ export const TUNING = {
     reboundControl: 0.8, gloveHand: 0.9,
   },
   /**
-   * Penalties (penalties.ts). A side's rate per second is perSecond times the sum of its on-ice men's penalty factors
-   * (down(discipline) * up(aggression)) over five, times up(70 + the other side's attack edge, oppAttack) (a side hemmed
-   * in takes more), times its forecheck's tempo. The offender is one of the men on, picked by the same factor.
+   * Penalties (penalties.ts). The call clock: a side's rate per second is perSecond times the sum of its on-ice men's
+   * penalty factors (down(discipline) * up(aggression)) over five, times up(70 + the other side's attack edge, oppAttack)
+   * (a side hemmed in takes more), times its forecheck's tempo, times the period's factor (the table's call moments in that
+   * period over the mean of the three regulation periods, `overtime` in regular-season overtime, the third period's in
+   * playoff overtime). When it fires, a whole `call` moment of the NHL's table is drawn for that side (penalty-data.ts):
+   * each call of it goes to a man by his group's real split (CALL_SPLIT), then by his penalty factor.
+   * The rough clock (scrums): `rough.perSecond` times the period's factor for scrums times the mean of the ten men's roughF
+   * (up(aggression, rough.aggression) * down(discipline, rough.discipline)); it draws a `scrum` moment (both sides called,
+   * no fight; fights are Task 3's), each side's men picked by roughF. `group.D`: a defenceman's weight in the choice of the
+   * group of a call (forward, defenceman, goalie), times his split's share: 1 leaves the NHL's split as it is.
    */
   penalties: {
-    perSecond: 0.000864,
+    perSecond: 0.00082,
     discipline: 0.014, aggression: 0.004,
     oppAttack: 0.01,
     tempo: { passive: 0.94, balanced: 1, aggressive: 1.06 },
-    /** The calls and their shares (about the NHL's mix of minors). */
-    calls: [
-      ['tripping', 0.2], ['hooking', 0.12], ['slashing', 0.1], ['holding', 0.09], ['interference', 0.1],
-      ['high-sticking', 0.1], ['roughing', 0.1], ['boarding', 0.03], ['cross-checking', 0.08], ['delay of game', 0.08],
-    ] as [string, number][],
-    /** The call that is a double minor this share of the time (a high stick that draws blood). */
-    doubleMinor: { call: 'high-sticking', share: 0.25 },
-    /**
-     * Share of calls at full strength that are coincidental minors (a man a side, no power play). The NHL's minors-only
-     * penalty minutes (6.8 a team a game) less two for each power-play opportunity (2.9) leave about 0.5 coincidental
-     * minors a team a game; with perSecond, fitted to both on the scorecard.
-     */
-    coincidental: 0.1,
+    rough: { perSecond: 0.00011, aggression: 0.01, discipline: 0.008 },
+    /** The factor on both clocks in regular-season overtime (3-on-3, five minutes). */
+    overtime: 0.65,
+    group: { D: 1 },
     /** A minor is this many seconds; at most `maxServing` men a side serve at once (a third waits). */
     minorSeconds: 120,
     /** A major is this many seconds, a misconduct this many more (served beside a minor, after it). */

@@ -79,9 +79,24 @@ describe('special teams over 2,000 games between average clubs', () => {
       const skaters = r.skaters.filter((l) => l.side === s).reduce((a, l) => a + l.pim, 0);
       const goalies = r.goalies.filter((l) => l.side === s).reduce((a, l) => a + l.pim, 0);
       expect(skaters + goalies + r.team[s].benchPim).toBe(r.team[s].pim);
-      // A power-play opportunity as the NHL counts one: each minor not offset by a coincidental minor, a double minor two.
-      expect(r.team[other(s)].ppOpportunities).toBe(mine.filter((p) => !p.coincidental).reduce((a, p) => a + p.minutes / 2, 0));
-      for (const p of mine) expect(r.skaters.find((l) => l.id === p.player)?.side).toBe(s);
+      // A power-play opportunity as the NHL counts one (each minor not offset by a minor of the other side, a double minor
+      // two, a major one): at a whistle where only this side was called, for minors, double minors and bench minors only,
+      // every minute pair is an opportunity; with offsets and majors in the game the total lies between that and the most
+      // the side's calls can give.
+      const whistles = new Map<string, typeof mine>();
+      for (const p of r.penalties) { const k = `${p.period}:${p.clock}`; whistles.set(k, [...(whistles.get(k) ?? []), p]); }
+      let sure = 0, most = 0;
+      for (const w of whistles.values()) {
+        const pure = w.every((p) => p.side === s && (p.kind ?? 'minor') !== 'major' && p.kind !== 'match' && ['minor', 'double', 'bench', undefined].includes(p.kind) && !p.coincidental);
+        if (pure) sure += w.reduce((a, p) => a + p.minutes / 2, 0);
+      }
+      for (const p of mine) most += p.kind === 'major' || p.kind === 'match' ? 1 : ['minor', 'double', 'bench', undefined].includes(p.kind) && !p.coincidental ? p.minutes / 2 : 0;
+      expect(r.team[other(s)].ppOpportunities).toBeGreaterThanOrEqual(sure);
+      expect(r.team[other(s)].ppOpportunities).toBeLessThanOrEqual(most);
+      for (const p of mine) {
+        if (p.player === '') continue; // the bench
+        expect([...r.skaters, ...r.goalies].find((l) => l.id === p.player)?.side).toBe(s);
+      }
     }
   });
 

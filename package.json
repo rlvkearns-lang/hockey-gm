@@ -15,6 +15,7 @@
     "calibrate": "tsx packages/engine/scripts/calibrate.ts",
     "scorecard": "tsx packages/engine/scripts/scorecard.ts",
     "sim:scorecard": "tsx packages/sim/scripts/scorecard.ts",
+    "sim:penalties": "tsx packages/sim/scripts/penalty-scorecard.ts",
     "season:scorecard": "tsx packages/league/scripts/season-scorecard.ts",
     "seasons:scorecard": "tsx packages/league/scripts/seasons-scorecard.ts",
     "data:build": "npm -w packages/data run build --",
