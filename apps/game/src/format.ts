@@ -112,3 +112,6 @@ export function starsOf(value: number): number {
   const s = 0.5 + ((value - 66) * 4.5) / 30;
   return Math.min(5, Math.max(0.5, Math.round(s * 2) / 2));
 }
+
+/** 1st, 2nd, 3rd, 4th, 11th, 21st. */
+export const ord = (n: number): string => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;

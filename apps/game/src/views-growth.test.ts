@@ -151,7 +151,8 @@ describe('the off-season view and hidden values', () => {
     expect(o.champion.id).toBe(st.offseason!.champion);
     expect(o.finalist.id).toBe(st.offseason!.finalist);
     expect(o.club.record).toMatch(/^\d+-\d+-\d+$/);
-    expect(o.club.rank.length).toBeGreaterThan(0);
+    expect(o.club.rank).toMatch(/^\d+(st|nd|rd|th) [A-Z][a-z]+$/);
+    expect(o.club.rank).toContain(st.clubs.find((c) => c.id === 'TOR')!.division);
     expect(o.club.playoffs.length).toBeGreaterThan(0);
   });
   it('lists only the user\'s rookies and re-signings, and marks his retired men', () => {

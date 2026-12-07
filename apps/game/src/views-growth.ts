@@ -5,6 +5,7 @@
 import { GOALIE_ATTRS, SKATER_ATTRS } from '@hockey/engine';
 import { standings, type LeaguePlayer, type LeagueState } from '@hockey/league';
 import type { ClubTag, OffseasonView, Potential, Trend } from './protocol';
+import { ord } from './format';
 import { clubTags, wholeRating } from './views';
 
 /** The days a trend mark stays after the growth step that made it. */
@@ -69,7 +70,7 @@ export function offseasonView(st: LeagueState): OffseasonView {
   const dress = (p: { id: string; name: string; age: number; position: string; overall: number }) => ({ id: p.id, name: p.name, age: p.age, position: p.position, overall: wholeRating(p.overall) });
   return {
     season: o.season, next: o.next, champion: tag(o.champion), finalist: tag(o.finalist),
-    club: { record: `${r.w}-${r.l}-${r.otl}`, rank: `${row.division} ${row.divisionRank} · ${row.conference} ${row.conferenceRank}`, playoffs },
+    club: { record: `${r.w}-${r.l}-${r.otl}`, rank: `${ord(row.divisionRank)} ${row.division}`, playoffs },
     retired: o.retired.map((p) => ({ ...dress(p), club: p.club, mine: p.club === mine })),
     // The page shows whole numbers: a mover whose whole number did not change is left out.
     risers: o.risers.map(whole).filter((m) => m.to > m.from),

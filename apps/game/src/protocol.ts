@@ -300,7 +300,7 @@ export type PlayoffsView = {
 
 export type OffseasonView = {
   season: string; next: string; champion: ClubTag; finalist: ClubTag;
-  /** The team's year as labels: "50-25-7", "Pacific 3 · Western 5", "Champions" / "Out in round 2" / "Missed". */
+  /** The team's year as labels: "50-25-7", "6th Pacific" (as the top bar writes it), "Champions" / "Out in round 2" / "Missed". */
   club: { record: string; rank: string; playoffs: string };
   /** Everyone who retired in the league (`mine`: from the user's team). */
   retired: { id: string; name: string; club: string; age: number; position: string; overall: number; mine: boolean }[];
