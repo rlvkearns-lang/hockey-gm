@@ -6,6 +6,7 @@
  *
  *   npm run seasons:scorecard -- [seeds=3] [seasons=10] [workers=4] [firstSeed=1]
  *   LEAGUE=<path> reads another league file.
+ *   TUNE='{"growth":{"gapPerYear":1.2}}' merges values into the league's TUNING first (for fitting; every worker too).
  *
  * How each row is read (per seed; a row is IN when every seed is IN):
  * - goals a game: every season's regular-season goals over team-games (both teams), each season in band;
@@ -49,6 +50,8 @@ export type SeedRec = {
   /** Per band: [sum of changes, men] for all, skaters, goalies. */
   change: Record<BandKey, { all: [number, number]; skaters: [number, number]; goalies: [number, number] }>;
   rookieMiss: [number, number]; tierDiff: [number, number]; saveBytes: number; secs: number;
+  /** Rookies: mean of best minus first estimate; tier at the lock above / below the tier at 20 (rungs counted on the man's ladder). */
+  rookieBias: number; tierMoves: { up: number; down: number };
   /** Shown tiers of the new league: group -> tier -> count of unlocked men. */
   tiers: Record<'F' | 'D' | 'G', Record<string, number>>;
 };
@@ -132,9 +135,12 @@ export function playSeed(file: LeagueFile, seed: number, seasons: number): SeedR
   }
   const rk = [...lockedPlayed].filter((id) => best.has(id));
   const rookieMiss: [number, number] = [rk.filter((id) => Math.abs(best.get(id)! - estimate.get(id)!) >= 8).length, rk.length];
+  const rookieBias = mean(rk.map((id) => best.get(id)! - estimate.get(id)!));
   const both = [...atLock.keys()];
+  const order = ['Franchise', 'Elite', 'Top line', 'Top pair', 'Starter', 'Top 6', 'Top 4', 'Top 9', 'Bottom pair', 'Backup', 'Depth'];
+  const tierMoves = { up: both.filter((id) => order.indexOf(atLock.get(id)!) < order.indexOf(at20.get(id)!)).length, down: both.filter((id) => order.indexOf(atLock.get(id)!) > order.indexOf(at20.get(id)!)).length };
   const tierDiff: [number, number] = [both.filter((id) => atLock.get(id) !== at20.get(id)).length, both.length];
-  return { seed, seasons: recs, change, rookieMiss, tierDiff, saveBytes, secs: (performance.now() - t0) / 1000, tiers };
+  return { seed, seasons: recs, change, rookieMiss, tierDiff, rookieBias, tierMoves, saveBytes, secs: (performance.now() - t0) / 1000, tiers };
 }
 
 /** Plays the seeds on worker threads (one seed a worker at a time); the records in seed order. */
@@ -210,7 +216,7 @@ export function details(recs: SeedRec[]): string {
     out.push(`  dressed age ${r.seasons.map((s) => f(s.dressedAge, 1)).join(' ')}; 35+ % ${r.seasons.map((s) => f(100 * s.share35, 1)).join(' ')}; top50 age ${r.seasons.map((s) => f(s.top50age, 1)).join(' ')}`);
     out.push(`  retired ${r.seasons.map((s) => s.retired).join(' ')}; rookies ${r.seasons.map((s) => s.rookies).join(' ')}`);
     out.push(`  change skaters ${BANDS.map(([k]) => `${k} ${f(r.change[k].skaters[0] / r.change[k].skaters[1])}`).join(', ')}; goalies ${BANDS.map(([k]) => `${k} ${f(r.change[k].goalies[0] / r.change[k].goalies[1])} (${r.change[k].goalies[1]})`).join(', ')}`);
-    out.push(`  rookies 8+ ${r.rookieMiss[0]}/${r.rookieMiss[1]}; tier differs ${r.tierDiff[0]}/${r.tierDiff[1]}; tiers ${(['F', 'D', 'G'] as const).map((g) => `${g} ${JSON.stringify(r.tiers[g])}`).join(' ')}`);
+    out.push(`  rookies 8+ ${r.rookieMiss[0]}/${r.rookieMiss[1]} (best - estimate ${f(r.rookieBias)}); tier differs ${r.tierDiff[0]}/${r.tierDiff[1]} (up ${r.tierMoves.up}, down ${r.tierMoves.down}); tiers ${(['F', 'D', 'G'] as const).map((g) => `${g} ${JSON.stringify(r.tiers[g])}`).join(' ')}`);
   }
   return out.join('\n');
 }
@@ -225,11 +231,27 @@ export function report(recs: SeedRec[]): { text: string; ok: boolean } {
   return { text: lines.join('\n'), ok: rs.every((r) => r.ok) };
 }
 
+/** Deep-merges `TUNE` (JSON) into TUNING: a fitting aid, so a value can be tried without editing tuning.ts. */
+function applyTune(): void {
+  const raw = process.env.TUNE;
+  if (raw === undefined || raw === '') return;
+  const merge = (into: Record<string, unknown>, from: Record<string, unknown>) => {
+    for (const [k, v] of Object.entries(from)) {
+      if (v !== null && typeof v === 'object' && !Array.isArray(v) && typeof into[k] === 'object') merge(into[k] as Record<string, unknown>, v as Record<string, unknown>);
+      else into[k] = v;
+    }
+  };
+  merge(TUNING as unknown as Record<string, unknown>, JSON.parse(raw) as Record<string, unknown>);
+}
+
 if (!isMainThread && workerData?.seasonsScorecard === true) {
+  applyTune();
   const file = JSON.parse(readFileSync(workerData.leaguePath, 'utf8')) as LeagueFile;
   parentPort!.postMessage((workerData.seeds as number[]).map((s) => playSeed(file, s, workerData.seasons as number)));
 } else if (isMainThread && import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const n = Number(process.argv[2] ?? 3), seasons = Number(process.argv[3] ?? 10), workers = Number(process.argv[4] ?? 4), first = Number(process.argv[5] ?? 1);
+  applyTune();
+  if (process.env.TUNE) console.log(`TUNE ${process.env.TUNE}`);
   const t0 = performance.now();
   const recs = await playSeedsParallel(Array.from({ length: n }, (_, i) => first + i), seasons, workers);
   console.log(`Multi-season scorecard: ${LEAGUE_PATH}; ${n} seeds from ${first}, ${seasons} seasons each, ${workers} workers, ${((performance.now() - t0) / 1000).toFixed(1)} s\n`);

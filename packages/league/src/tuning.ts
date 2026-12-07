@@ -39,13 +39,17 @@ export const TUNING = {
     peak: { legs: 24, hands: 26, body: 27, head: 29, goalie: 28.5 },
     fadeFrom: { legs: 29, hands: 31, body: 32, head: 34, goalie: 34, fixed: 33, durability: 30 },
     /** Share of the gap to potential closed in a year: `far` at `farYears` or more before the peak, falling in a line to `near` at the peak. */
-    close: { far: 0.34, near: 0.10, farYears: 5 },
+    close: { far: 0.55, near: 0.4, farYears: 5 },
     /** Points a year lost after `fadeFrom`: `base` times (1 + `perYear` * years past) times his `fade`. Fixed kinds lose `fixed` a year. */
     lose: { base: 0.55, perYear: 0.22, fixed: 0.1 },
     /** A step's luck factor (growth only). */
     luck: { min: 0.6, max: 1.4 },
     /** Potential above current per year left before the peak, times his ceiling factor and a per-attribute noise. */
-    gapPerYear: 1.5,
+    gapPerYear: 1.0,
+    /** The same for a goalie's ratings (his overall climbs far faster than a skater's for the same gap). */
+    goalieGapPerYear: 0.35,
+    /** The gap is scaled by (ceil - attribute) / `headroom` (at most 1; 0 = off): an attribute within `headroom` of 99 has less room to grow. */
+    headroom: 38,
     ceiling: { min: 0.3, max: 2.2 },
     noise: { min: 0.6, max: 1.4 },
     /** A tool: this share of skaters under `under` get one legs, hands or head attribute with `min` to `max` more potential. */
@@ -76,7 +80,7 @@ export const TUNING = {
       G: [['Franchise', 94], ['Elite', 90], ['Starter', 82], ['Backup', 78], ['Depth', 0]],
     },
     starsFrom: 66, starsTo: 96,
-    err: { base: 6, perYear: 0.6, per82: 0.5, min: 1 },
+    err: { base: 6.5, perYear: 0.6, per82: 2, min: 1 },
     sure: { high: 2, medium: 4 },
     rangeErrors: 1.5,
     lock: { early: 26, late: 27, timing: -1 },
@@ -94,9 +98,9 @@ export const TUNING = {
    * overall is under the replacement level (the `replacement` place among the league's spare forwards, defencemen and goalies).
    */
   retire: {
-    always: 45, from: 35, base: 0.12, perYear: 0.10, perOverall: 0.02, centre: 78, min: 0.02, max: 0.9,
-    under: { from: 32, chance: 0.5 },
-    replacement: { F: 12, D: 6, G: 2 },
+    always: 45, from: 34, base: 0.5, perYear: 0.2, perOverall: 0.025, centre: 78, min: 0.02, max: 0.9,
+    under: { from: 32, chance: 1 },
+    replacement: { F: 2, D: 1, G: 1 },
   },
   /**
    * Re-signing (offseason.ts): a man with no contract year left signs again with his own team for `years` (`first.years`
@@ -117,9 +121,9 @@ export const TUNING = {
   rookies: {
     minimum: { F: 14, D: 8, G: 3 },
     age: { min: 19, max: 23 },
-    level: { mean: 70, sd: 3.5, floor: 64, top: 82, bonusOneIn: 25, bonus: 6 },
+    level: { mean: 70.5, sd: 4, floor: 64, top: 82, bonusOneIn: 25, bonus: 6 },
     contract: { years: 3, capHit: 975_000 },
-    ceiling: { min: 0.6, max: 2.6 },
+    ceiling: { min: 0.8, max: 4.5 },
     countries: [42, 28, 9, 7, 5, 5, 2, 1, 1],
   },
 } as const;

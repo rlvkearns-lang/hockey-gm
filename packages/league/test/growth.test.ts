@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { GOALIE_ATTRS, SKATER_ATTRS } from '@hockey/engine';
 import { GOALIE_KIND, KIND_OF, growthStep, makeDev, rerate, toolOf } from '../src/growth';
+import { TUNING } from '../src/tuning';
 import type { Dev, LeaguePlayer } from '../src/types';
 import { leagueFile } from './helpers';
 
@@ -202,5 +203,32 @@ describe('growth', () => {
     const d = makeDev(g, 7);
     expect(d.pot).toHaveLength(GOALIE_ATTRS.length);
     GOALIE_ATTRS.forEach((k, i) => expect(d.pot[i]).toBeGreaterThanOrEqual(g.goalie![k]));
+  });
+
+  /** Runs `f` with TUNING.growth's `key` set to `value`, then puts it back. */
+  const withGrowth = <T,>(key: 'headroom' | 'goalieGapPerYear', value: number, f: () => T): T => {
+    const g = TUNING.growth as unknown as Record<string, number>, old = g[key]!;
+    g[key] = value;
+    try { return f(); } finally { g[key] = old; }
+  };
+
+  it('headroom: an attribute within `headroom` of 99 gets less potential, one further below the same', () => {
+    expect(TUNING.growth.headroom).toBeGreaterThan(0);
+    const base = skaters.find((p) => p.age <= 20 && toolOf(p, 7) === null)!;
+    const p = { ...base, attrs: { ...base.attrs, speed: 92, agility: 99 - TUNING.growth.headroom - 5 } };
+    const on = makeDev(p, 7), off = withGrowth('headroom', 0, () => makeDev(p, 7));
+    const gap = (d: Dev, k: (typeof SKATER_ATTRS)[number]) => d.pot[IDX[k]]! - p.attrs[k];
+    expect(gap(off, 'speed')).toBeGreaterThan(0);
+    expect(gap(on, 'speed')).toBeLessThan(gap(off, 'speed'));
+    expect(gap(on, 'speed')).toBeCloseTo(Math.round(gap(off, 'speed') * (7 / TUNING.growth.headroom) * 10) / 10, 0);
+    expect(gap(on, 'agility')).toBe(gap(off, 'agility'));
+  });
+
+  it("goalieGapPerYear sets a goalie's room; a skater's is unchanged", () => {
+    const g = all.find((p) => p.position === 'G' && p.age <= 22)!;
+    const none = withGrowth('goalieGapPerYear', 0, () => makeDev(g, 7));
+    GOALIE_ATTRS.forEach((k, i) => expect(none.pot[i]).toBe(g.goalie![k]));
+    expect(makeDev(g, 7).pot.some((v, i) => v > g.goalie![GOALIE_ATTRS[i]!])).toBe(true);
+    expect(withGrowth('goalieGapPerYear', 0, () => makeDev(young, 7))).toEqual(makeDev(young, 7));
   });
 });

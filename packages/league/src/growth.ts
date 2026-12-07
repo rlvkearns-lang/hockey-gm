@@ -78,7 +78,9 @@ function build(p: LeaguePlayer, seed: number, ceilingRange: { min: number; max: 
     const kind = kindOf(p, k);
     if (!hasPeak(kind)) return nz(v);
     const years = Math.max(0, G.peak[kind] - age);
-    const gap = years * G.gapPerYear * ceiling * noise + (k === toolKey ? toolGain : 0);
+    // Less room near the top: the gap shrinks in a line once the attribute is within `headroom` of the ceiling (0: never).
+    const room = G.headroom > 0 ? Math.min(1, Math.max(0, G.ceil - v) / G.headroom) : 1;
+    const gap = years * (kind === 'goalie' ? G.goalieGapPerYear : G.gapPerYear) * ceiling * noise * room + (k === toolKey ? toolGain : 0);
     return nz(Math.max(v, Math.min(G.ceil, round1(v + gap))));
   });
   const dev: Dev = { pot, timing, fade, drive, offset: nz(p.overall - shownOverall(p)) };
