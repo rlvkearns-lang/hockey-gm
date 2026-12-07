@@ -70,3 +70,4 @@ Task 3: old builder confirmed stopped. Fresh builder (sonnet) dispatched with ta
 - Final fix wave: builder DONE, commit ccbb5d5 (game tests 391, typecheck clean, no pins moved; also reworded an ejection line that was wrong when the opponent's man is ejected). Scoped re-review dispatched.
 - Final fix wave: re-review clean (3 addressed, 0 open; commits 97d36d7..ccbb5d5). Minor (deferred): an over-long comment line in penalty-words.ts; a redundant `c:` in the penalty-shot post.
 - Plan complete: Tasks 1 to 4 and the final review. The workspace is kept (deleting is the owner's call); this ledger is copied to docs/superpowers/reviews/penalties-real-ledger.md.
+- Published Version 25 from ccbb5d5 (final fix wave): play test at 1280 and 390 through two seasons clean, old-save check clean.
