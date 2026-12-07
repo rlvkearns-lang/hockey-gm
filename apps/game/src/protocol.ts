@@ -3,7 +3,7 @@
  * simulator: it sends a request with an id, gets progress messages while a sim runs, then one reply with that id. Every
  * view-model is plain data (structured-clone safe), already trimmed to what a page shows, with players by name.
  */
-import type { CareersFile, ClubCap, ClubPatch, Contract, GoalieTotal, LeagueFile, NewsItem, NamedStop, RealLine, SimStop, SkaterTotal, StandingRow } from '@hockey/league';
+import type { CareersFile, ClubCap, ClubPatch, Contract, GoalieTotal, LeagueFile, NewsItem, NamedStop, RealLine, RecordsFile, SimStop, SkaterTotal, StandingRow } from '@hockey/league';
 import type { SimTeam } from '@hockey/sim';
 
 export type ClubTag = { id: string; name: string; colour: string; conference: string; division: string };
@@ -31,6 +31,8 @@ export type ViewRequest =
   | { kind: 'playoffs' }
   /** The summer after the final: who retired, who moved, the team's rookies and re-signings. Only in the off-season. */
   | { kind: 'offseason' }
+  /** Cup champions, award winners, best seasons and careers: the real ones with the save's own among them. */
+  | { kind: 'records' }
   /** The top bar's two tickers: the next seven days of the user's team and the social posts. */
   | { kind: 'tickers' };
 
@@ -51,7 +53,7 @@ export const PAGE_SIZE = 50;
 
 export type Request =
   /** First message: the league file (the page bundles it once and hands it over). */
-  | { type: 'init'; file: LeagueFile; careers?: CareersFile }
+  | { type: 'init'; file: LeagueFile; careers?: CareersFile; records?: RecordsFile }
   /** `keep`: carry the user club's lines, units, goalie, scratches and tactics over from the game in progress. */
   | { type: 'new'; club: string; seed: number; keep?: boolean }
   | { type: 'load'; json: string }
@@ -387,5 +389,16 @@ export type Views = {
   stats: StatsView;
   playoffs: PlayoffsView;
   offseason: OffseasonView;
+  records: RecordsView;
   tickers: TickersView;
+};
+
+/** The Records page. Seasons read "1985-86"; `team` is the NHL's text as given (a save's team is its id, drawn as a chip: `sim` rows). Lists are best first. */
+export type RecordsView = {
+  /** Newest first; `finalist` only for the save's years. */
+  champions: { season: string; team: string; finalist: string | null; sim: boolean }[];
+  /** The twelve awards in the page's order, then the Presidents' Trophy; years newest first, a shared award one row a winner. */
+  awards: { key: string; label: string; years: { season: string; winner: string; id: string | null; team: string; finalists: string[]; sim: boolean }[] }[];
+  season: { stat: string; label: string; rows: { rank: number; name: string; id: string | null; value: number; season: string; team: string; sim: boolean }[] }[];
+  career: { stat: string; label: string; rows: { rank: number; name: string; id: string | null; value: number; sim: boolean }[] }[];
 };

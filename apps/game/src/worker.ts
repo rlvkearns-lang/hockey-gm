@@ -7,10 +7,11 @@
  * (the tests drive it directly, and the page's fallback runs it on the main thread when no worker can start, see
  * client.ts); the bottom of the file wires it to the worker's message port when this runs as a Web Worker.
  */
-import { closeSeason, loadFromJson, newLeague, saveToJson, setClub, simUntil, startNextSeason, type GameSlot, type CareersFile, type LeagueFile, type LeagueState } from '@hockey/league';
+import { closeSeason, loadFromJson, newLeague, saveToJson, setClub, simUntil, startNextSeason, type GameSlot, type CareersFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
 import { simulateQuick, type GameSimulator } from '@hockey/sim';
 import type { FromWorker, Request, ScratchReply, SimReply, ToWorker, ViewRequest } from './protocol';
 import { boxView, clubScheduleView, clubTags, dayView, home, standingsView, summary, tickersView } from './views';
+import { recordsView } from './views-records';
 import { offseasonView } from './views-growth';
 import { linesView, playerCard, playerView, rosterView, scratch, tacticsView } from './views-club';
 import { playoffsView, statsView } from './views-stats';
@@ -20,13 +21,18 @@ const now = (): number => (typeof performance !== 'undefined' ? performance.now(
 /** A season that has just ended (the final played, growth on) is closed in the same step: the summer happens, and the autosave holds it. */
 const settle = (st: LeagueState): LeagueState => (st.growth && st.phase === 'done' && st.offseason === null ? closeSeason(st) : st);
 
-export function createHandler(sim: GameSimulator = simulateQuick, initial: LeagueFile | null = null, initialCareers?: CareersFile) {
+export function createHandler(sim: GameSimulator = simulateQuick, initial: LeagueFile | null = null, initialCareers?: CareersFile, initialRecords?: RecordsFile) {
   let state: LeagueState | null = null;
   let file: LeagueFile | null = initial;
   let careers: CareersFile | undefined = initialCareers;
+  let records: RecordsFile | undefined = initialRecords;
   const league = (): LeagueFile => {
     if (file === null) throw new Error('the league file has not arrived');
     return file;
+  };
+  const recordsOrThrow = (): RecordsFile => {
+    if (records === undefined) throw new Error('the records file has not arrived');
+    return records;
   };
   const need = (): LeagueState => {
     if (state === null) throw new Error('no game loaded: start a new game or load a save');
@@ -46,7 +52,8 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
       case 'roster': return rosterView(need(), v.club);
       case 'lines': return linesView(need());
       case 'tactics': return tacticsView(need());
-      case 'player': return playerView(need(), v.id, careers);
+      case 'player': return playerView(need(), v.id, careers, records);
+      case 'records': return recordsView(need(), recordsOrThrow(), careers);
       case 'playerCard': return playerCard(need(), v.id);
       case 'stats': return statsView(need(), v.query);
       case 'playoffs': return playoffsView(need());
@@ -57,7 +64,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
 
   function run(msg: Request, progress: (done: number, total: number) => void): unknown {
     switch (msg.type) {
-      case 'init': file = msg.file; careers = msg.careers; return null;
+      case 'init': file = msg.file; careers = msg.careers; records = msg.records; return null;
       case 'new': {
         const old = msg.keep === true && state !== null ? state.clubs.find((c) => c.id === msg.club) : undefined;
         let next = newLeague(league(), msg.club, msg.seed, { growth: true, careers });

@@ -5,14 +5,14 @@
  */
 import {
   backupEvery, clubUnits, lockKey, coachPlan, goalieTotals, setClub, skaterTotals, standings, startsBackup, TUNING,
-  type ClubPatch, type ClubState, type GoalieTotal, type CareersFile, type OffseasonPlayer, type LeaguePlayer, type LeagueState, type RealLine, type SkaterTotal,
+  type ClubPatch, type ClubState, type GoalieTotal, type CareersFile, type RecordsFile, type OffseasonPlayer, type LeaguePlayer, type LeagueState, type RealLine, type SkaterTotal,
 } from '@hockey/league';
 import { STYLES, styleLabel as engineStyleLabel, type Style } from '@hockey/engine';
 import { overallWeights, GOALIE as goalieWeights } from '@hockey/data/src/overall';
 import type { SimTeam } from '@hockey/sim';
 import { decimal, monthDay, pct3, starsOf, untilYear } from './format';
 import { careerRows } from './career-rows';
-import { awardRows } from './award-words';
+import { awardRows, realAwardRows } from './award-words';
 import { gameLine, retiredOf, wholeRating } from './views';
 import { attributePotentials, attributeWas, potentialOf, ratingsBefore, trendOf } from './views-growth';
 import type { TacticChoice, TacticDef, TacticStat, GameLogRow, LineGroup, LineGroupKey, LineOption, LinesView, PlayerCard, PlayerView, RatingGroup, RosterRow, RosterStats, RosterView, TacticsView } from './protocol';
@@ -406,22 +406,22 @@ export function ratingGroups(st: LeagueState, p: LeaguePlayer, outline: Readonly
 }
 
 /** What the Player page shows of a man who retired this summer: what the summary knows, nothing of ratings or lines. */
-function retiredView(st: LeagueState, r: OffseasonPlayer, real?: CareersFile): PlayerView {
+function retiredView(st: LeagueState, r: OffseasonPlayer, real?: CareersFile, records?: RecordsFile): PlayerView {
   return {
     id: r.id, name: r.name, number: 0, position: r.position, age: r.age, shoots: 'L', catches: null, heightCm: 0, weightKg: 0,
     overall: wholeRating(r.overall), club: r.club, mine: r.club === st.userClub, style: null, badges: [], status: 'reserve', slot: null,
-    potential: null, trend: null, contract: null, ratings: [], real: null, career: careerRows(st, real, r.id), retired: true, awards: awardRows(st.awards, r.id),
+    potential: null, trend: null, contract: null, ratings: [], real: null, career: careerRows(st, real, r.id), retired: true, awards: [...awardRows(st.awards, r.id), ...realAwardRows(records, st.alumni?.[r.id]?.nhlId)],
     regular: null, playoffs: null, log: [], logCovers: 'recent',
   };
 }
 
-export function playerView(st: LeagueState, id: string, real?: CareersFile): PlayerView {
+export function playerView(st: LeagueState, id: string, real?: CareersFile, records?: RecordsFile): PlayerView {
   let club: ClubState | undefined, p: LeaguePlayer | undefined;
   for (const c of st.clubs) { const x = c.players.find((q) => q.id === id); if (x !== undefined) { club = c; p = x; break; } }
   if (club === undefined || p === undefined) {
     const gone = retiredOf(st, id);
     if (gone === undefined) throw new Error(`no player ${id} in the league`);
-    return retiredView(st, gone, real);
+    return retiredView(st, gone, real, records);
   }
   const goalie = isGoalie(p);
   const line = (playoffs: boolean): SkaterTotal | GoalieTotal | null =>
@@ -456,7 +456,7 @@ export function playerView(st: LeagueState, id: string, real?: CareersFile): Pla
     contract: p.contract ?? null,
     potential: potentialOf(st, p.id), trend: trendOf(st, p.id),
     ratings: ratingGroups(st, p, attributePotentials(st, p), attributeWas(st, p), ratingsBefore(st, p)),
-    real: p.real, career: careerRows(st, real, p.id), awards: awardRows(st.awards, p.id),
+    real: p.real, career: careerRows(st, real, p.id), awards: [...awardRows(st.awards, p.id), ...realAwardRows(records, p.nhlId)],
     regular: line(false), playoffs: line(true),
     log: log.reverse(),
     logCovers: club.id === st.userClub ? 'all' : 'recent',

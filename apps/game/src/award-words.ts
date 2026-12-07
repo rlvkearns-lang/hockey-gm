@@ -1,5 +1,6 @@
 /** The words of the awards: the trophy names a person reads, and a man's award rows for his page. */
-import type { AwardKey, AwardPick, AwardYear } from '@hockey/league';
+import type { AwardKey, AwardPick, AwardYear, RecordsFile } from '@hockey/league';
+import { seasonLabel } from './career-rows';
 import type { PlayerView } from './protocol';
 
 /** The awards in the order the page lists them. */
@@ -30,4 +31,14 @@ export function awardRows(years: AwardYear[] | undefined, id: string): Row[] {
     if (at(y.allRookie) >= 0) out.push({ season: y.season, label: 'All-Rookie Team', place: 'all-rookie' });
   }
   return out;
+}
+
+/** A real man's past awards from the records file (by NHL id), newest season first, within a season the award order. Winners only. */
+export function realAwardRows(records: RecordsFile | undefined, nhlId: number | undefined): Row[] {
+  if (records === undefined || nhlId === undefined || nhlId <= 0) return [];
+  const out: (Row & { year: number; k: number })[] = [];
+  AWARD_KEYS.forEach((key, k) => {
+    for (const w of records.awards[key] ?? []) if (w.nhlId === nhlId) out.push({ season: seasonLabel(w.season), label: awardLabel(key), place: 'winner', year: w.season, k });
+  });
+  return out.sort((a, b) => b.year - a.year || a.k - b.k).map(({ season, label, place }) => ({ season, label, place }));
 }
