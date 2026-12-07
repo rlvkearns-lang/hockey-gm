@@ -39,8 +39,8 @@ const both = async (p, name) => { await shot(p, name, 1280); await shot(p, name,
 async function navTo(f, hash) {
   const wide = await f.evaluate(() => { const r = document.querySelector('.rail'); return r !== null && getComputedStyle(r).display !== 'none'; });
   if (wide) { await f.click(`.rail a[href="${hash}"]`); return; }
-  if (await f.$(`.tabbar a[href="${hash}"]`)) { await f.click(`.tabbar a[href="${hash}"]`); return; }
-  await f.click('.tabbar a[href="#/menu"]');
+  if (await f.$(`.bbar a[href="${hash}"]`)) { await f.click(`.bbar a[href="${hash}"]`); return; }
+  await f.click('.bbar a[href="#/menu"]');
   await f.click(`.menu-row[href="${hash}"]`);
 }
 const idle = (p) => p.waitForFunction(() => !document.querySelector('.topbar')?.classList.contains('busy'));
@@ -743,7 +743,7 @@ rmSync(join(out, '_save.json'), { force: true });
       const btn = document.querySelector('.sim button[data-stop="nextUserGame"]');
       const b = btn?.getBoundingClientRect();
       const hit = b ? document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2) : null;
-      return { rail: vis('.rail'), tabbar: vis('.tabbar'), simReachable: hit === btn };
+      return { rail: vis('.rail'), bbar: vis('.bbar'), simReachable: hit === btn };
     });
     await pg.screenshot({ path: join(out, `rail-${name}-${width}.png`), fullPage: true });
   };
@@ -765,7 +765,7 @@ rmSync(join(out, '_save.json'), { force: true });
   await railShot('player', 1280);
   await railShot('player', 390);
   await pg.setViewportSize({ width: 390, height: 844 });
-  await pg.click('.tabbar a[href="#/menu"]');
+  await pg.click('.bbar a[href="#/menu"]');
   await pg.waitForSelector('.page-menu .menu-row');
   await railShot('menu', 390);
   await pg.setViewportSize({ width: 1280, height: 900 });

@@ -41,7 +41,7 @@ beforeEach(() => {
 afterEach(() => { stop?.(); stop = null; forget(); });
 
 const rail = () => $('nav[aria-label="Pages"]')!;
-const railLinks = () => [...rail().querySelectorAll<HTMLElement>('.rl, .rs')];
+const railLinks = () => [...rail().querySelectorAll<HTMLElement>('.rail-top, .rail-sub')];
 const head = (g: string) => rail().querySelector<HTMLButtonElement>(`button[data-group="${g}"]`)!;
 const NINE: [string, string][] = [['Home', '#/home'], ['Calendar', '#/schedule'], ['Lineup', '#/lines'], ['Roster', '#/roster'], ['Tactics', '#/tactics'],
   ['Standings', '#/standings'], ['Stats', '#/stats'], ['Playoffs', '#/playoffs'], ['Saves', '#/saves']];
@@ -51,11 +51,27 @@ describe('the side rail and the bottom bar', () => {
     await start();
     await newGame();
     expect(railLinks().map((a) => [a.textContent, a.getAttribute('href')])).toEqual(NINE);
-    expect($$('.rh').map((b) => b.firstChild!.textContent)).toEqual(['TEAM', 'LEAGUE', 'MORE']);
+    expect($$('.rail-head').map((b) => b.firstChild!.textContent)).toEqual(['TEAM', 'LEAGUE', 'MORE']);
     expect(rail().textContent).not.toMatch(/Trade|Talk|Staff|Contracts|Free agents|Waivers|Draft|Injuries|Development|Socials|Inbox|Records|Menu/);
-    expect($('aside.rail')!.contains(rail())).toBe(true);
+    expect($('.rail')!.contains(rail())).toBe(true);
     expect($('.rail .brand')!.textContent).toContain('Canucks');
     expect(document.body.textContent).not.toMatch(/\bclubs?\b/i);
+  });
+
+  it('the rail adds no class that another page already uses: a result letter carries none of the menu\'s classes', async () => {
+    await start();
+    await newGame();
+    $<HTMLButtonElement>('.sim button[data-stop="nextUserGame"]')!.click();
+    await until(() => !$('.topbar')!.classList.contains('busy') && /Played \d+ game/.test($('.status')!.textContent ?? ''));
+    location.hash = '#/home';
+    const letter = await until(() => $('.page-home .rl'));
+    const mine = /^(rail|bbar|menu)(-|$)/;
+    expect([...letter.classList].filter((c) => mine.test(c))).toEqual([]);
+    // Every class the menu draws is prefixed, so none can collide with a page's own.
+    const used = new Set([...document.querySelectorAll('.rail, .rail *, .bbar, .bbar *, .page-menu *')].flatMap((e) => [...e.classList]));
+    const allowed = /^(rail|bbar|menu|brand|id|stack|bar-date|nav|page|rail-nav)(-|$)|^(brand-name|brand-rec)$/;
+    expect([...used].filter((c) => !allowed.test(c))).toEqual([]);
+    expect(document.querySelectorAll('.page-home .rl.rail-top, .page-home .rl.rail-sub')).toHaveLength(0);
   });
 
   it('on Standings its link is current and the LEAGUE heading is open; no other link is current', async () => {
@@ -71,7 +87,7 @@ describe('the side rail and the bottom bar', () => {
   it('pressing a heading folds its links and remembers it; pressing again opens them; the group of the current page never folds', async () => {
     await start();
     await newGame();
-    const shown = () => ['#/roster', '#/tactics'].map((h) => !rail().querySelector<HTMLElement>(`a[href="${h}"]`)!.closest<HTMLElement>('.rg')!.hidden);
+    const shown = () => ['#/roster', '#/tactics'].map((h) => !rail().querySelector<HTMLElement>(`a[href="${h}"]`)!.closest<HTMLElement>('.rail-group')!.hidden);
     expect(shown()).toEqual([true, true]);
     head('TEAM').click();
     expect(head('TEAM').getAttribute('aria-expanded')).toBe('false');
@@ -87,6 +103,10 @@ describe('the side rail and the bottom bar', () => {
     await until(() => $('.tactic input'));
     expect(head('TEAM').getAttribute('aria-expanded')).toBe('true');
     expect(shown()).toEqual([true, true]);
+    // Pressing the heading of the group that holds this page does nothing and records nothing.
+    head('TEAM').click();
+    expect(head('TEAM').getAttribute('aria-expanded')).toBe('true');
+    expect(JSON.parse(localStorage.getItem('hockey-gm.rail')!)).toEqual(['TEAM']);
   });
 
   it('a folded group is still folded when the page starts again', async () => {
@@ -109,7 +129,7 @@ describe('the side rail and the bottom bar', () => {
       await start();
       await newGame();
       expect(railLinks()).toHaveLength(9);
-      expect($$('.rh').map((b) => b.getAttribute('aria-expanded'))).toEqual(['true', 'true', 'true']);
+      expect($$('.rail-head').map((b) => b.getAttribute('aria-expanded'))).toEqual(['true', 'true', 'true']);
       head('MORE').click();
       expect(head('MORE').getAttribute('aria-expanded')).toBe('false');
     } finally { proto.getItem = orig.get; proto.setItem = orig.set; }

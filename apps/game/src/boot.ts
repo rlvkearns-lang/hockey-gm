@@ -210,7 +210,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
   async function start(): Promise<void> {
     (opts.root ?? document.body).append(
       h('a', { class: 'skip', href: '#main', onclick: (e: Event) => { e.preventDefault(); main.focus(); } }, 'Skip to content'),
-      bar.rail, bar.el, bar.tabbar, engineEl, noticeEl, statusHome, main);
+      bar.rail, bar.el, bar.bbar, engineEl, noticeEl, statusHome, main);
     bar.update(null, '');
     main.append(h('p', { class: 'muted loading' }, 'Loading the league…'));
     try {

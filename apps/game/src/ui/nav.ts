@@ -33,7 +33,7 @@ const RAIL_KEY = 'hockey-gm.rail';
 /** Every entry but Saves needs a game; before one exists it is a greyed label, not a link. */
 export function navEntry(n: { route: string; label: string }, s: Summary | null, route: string, cls: string): HTMLElement {
   return s === null && n.route !== 'saves'
-    ? h('span', { class: `${cls} off`, 'aria-disabled': 'true', title: 'Start a game first' }, n.label)
+    ? h('span', { class: `${cls} rail-off`, 'aria-disabled': 'true', title: 'Start a game first' }, n.label)
     : h('a', { class: cls, href: `#/${n.route}`, 'aria-current': n.route === route ? 'page' : null }, n.label);
 }
 
@@ -57,7 +57,7 @@ function whereText(s: Summary): string {
   return `${s.record.gp > 0 ? `${ord(s.divisionRank)} ${division} · ` : ''}${date}`;
 }
 
-export type TopBar = { el: HTMLElement; rail: HTMLElement; tabbar: HTMLElement; update(s: Summary | null, route: string): void; progress(done: number, total: number | null): void; setBusy(b: boolean): void };
+export type TopBar = { el: HTMLElement; rail: HTMLElement; bbar: HTMLElement; update(s: Summary | null, route: string): void; progress(done: number, total: number | null): void; setBusy(b: boolean): void };
 
 /** The team's name, record and place/date: drawn in the rail (wide) and in the top bar (narrow); CSS shows one. */
 function idBlock(): { el: HTMLElement; set(s: Summary | null): void } {
@@ -94,8 +94,8 @@ export function topBar(onSim: (stop: SimStop) => void, onStart: () => void): Top
     bar,
   );
   const railNav = h('nav', { class: 'nav rail-nav', 'aria-label': 'Pages' });
-  const rail = h('aside', { class: 'rail' }, railId.el, railNav);
-  const tabbar = h('nav', { class: 'tabbar', 'aria-label': 'Main' });
+  const rail = h('div', { class: 'rail' }, railId.el, railNav);
+  const bbar = h('nav', { class: 'bbar', 'aria-label': 'Main' });
   const folded = loadFolded();
   let last: { s: Summary | null; route: string } = { s: null, route: '' };
   let buttons: HTMLButtonElement[] = [];
@@ -103,15 +103,16 @@ export function topBar(onSim: (stop: SimStop) => void, onStart: () => void): Top
   function drawRail(focusGroup?: string): void {
     const { s, route } = last;
     const current = NAV.find((n) => n.route === route)?.group ?? null;
-    const parts: HTMLElement[] = NAV.filter((n) => n.group === null).map((n) => navEntry(n, s, route, 'rl'));
+    const parts: HTMLElement[] = NAV.filter((n) => n.group === null).map((n) => navEntry(n, s, route, 'rail-top'));
     for (const g of GROUPS) {
       // The group holding the page being shown stays open, whatever was folded.
       const open = g === current || !folded.has(g);
-      const items = h('div', { class: 'rg', id: `rail-${g}`, hidden: !open },
-        NAV.filter((n) => n.group === g).map((n) => navEntry(n, s, route, 'rs')));
+      const items = h('div', { class: 'rail-group', id: `rail-${g}`, hidden: !open },
+        NAV.filter((n) => n.group === g).map((n) => navEntry(n, s, route, 'rail-sub')));
       const head = h('button', {
-        type: 'button', class: 'rh', 'data-group': g, 'aria-expanded': open ? 'true' : 'false', 'aria-controls': `rail-${g}`,
+        type: 'button', class: 'rail-head', 'data-group': g, 'aria-expanded': open ? 'true' : 'false', 'aria-controls': `rail-${g}`,
         onclick: () => {
+          if (g === current) return; // the group holding this page stays open: nothing to fold, nothing to record
           if (folded.has(g)) folded.delete(g); else folded.add(g);
           saveFolded(folded);
           drawRail(g);
@@ -124,7 +125,7 @@ export function topBar(onSim: (stop: SimStop) => void, onStart: () => void): Top
   }
 
   return {
-    el, rail, tabbar,
+    el, rail, bbar,
     update(s, route) {
       last = { s, route };
       barId.set(s);
@@ -147,9 +148,9 @@ export function topBar(onSim: (stop: SimStop) => void, onStart: () => void): Top
       drawRail();
       // Menu is current on the Menu page and on any page the other three do not hold.
       const here = TABS.some((t) => t.route === route) ? route : s === null ? '' : 'menu';
-      tabbar.replaceChildren(...TABS.map((t) => (s === null && t.route !== 'menu'
-        ? h('span', { class: 'tb off', 'aria-disabled': 'true', title: 'Start a game first' }, t.label)
-        : h('a', { class: 'tb', href: `#/${t.route}`, 'aria-current': t.route === here ? 'page' : null }, t.label))));
+      bbar.replaceChildren(...TABS.map((t) => (s === null && t.route !== 'menu'
+        ? h('span', { class: 'bbar-tab rail-off', 'aria-disabled': 'true', title: 'Start a game first' }, t.label)
+        : h('a', { class: 'bbar-tab', href: `#/${t.route}`, 'aria-current': t.route === here ? 'page' : null }, t.label))));
     },
     progress(done, total) {
       if (total === null) { bar.hidden = true; fill.style.width = '0'; return; }

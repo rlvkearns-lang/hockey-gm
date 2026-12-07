@@ -74,8 +74,8 @@ export async function rosterPage(app: App, root: HTMLElement, args: string[], ro
     ({ key, label, title, value, ...(render ? { render } : {}), ...more });
   const skaterTable = sortableTable<RosterRow>([
     ...dress, num, name, pos, ovr, ...pot, next, age, cap, until,
-    { key: 'style', label: 'Style', value: (r) => r.style ?? '', align: 'left', render: (r) => (r.style === null ? '' : h('span', { title: r.secondary ? `Secondary: ${r.secondary}` : null }, r.style)) },
-    { key: 'badges', label: 'Badges', value: (r) => r.badges.length, align: 'left', render: (r) => h('span', { class: 'badges' }, ...r.badges.map((b) => h('span', { class: 'badge' }, b))) },
+    { key: 'style', label: 'Style', value: (r) => r.style ?? '', align: 'left', class: 'wrap', render: (r) => (r.style === null ? '' : h('span', { title: r.secondary ? `Secondary: ${r.secondary}` : null }, r.style)) },
+    { key: 'badges', label: 'Badges', value: (r) => r.badges.length, align: 'left', class: 'wrap', render: (r) => h('span', { class: 'badges' }, ...r.badges.map((b) => h('span', { class: 'badge' }, b))) },
     stat('gp', 'GP', 'Games played', (r) => r.gp, undefined, { class: 'sep' }),
     stat('g', 'G', 'Goals', (r) => r.g),
     stat('a', 'A', 'Assists', (r) => r.a),
