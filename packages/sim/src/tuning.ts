@@ -196,7 +196,7 @@ export const TUNING = {
     oppAttack: 0.01,
     tempo: { passive: 0.94, balanced: 1, aggressive: 1.06 },
     // overtime: the rough clock's factor in regular-season overtime (the call clock's is penalties.overtime).
-    rough: { perSecond: 0.00017, overtime: 0.15, aggression: 0.01, discipline: 0.008 },
+    rough: { perSecond: 0.000175, overtime: 0.15, aggression: 0.01, discipline: 0.008 },
     /** The factor on the call clock in regular-season overtime (3-on-3, five minutes; the rough clock's is `rough.overtime`). */
     overtime: 0.65,
     group: { D: 1 },
