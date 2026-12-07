@@ -1,6 +1,7 @@
 /**
- * Player (#/player/<id>): position, age, overall, style and badges; ratings by group as numbers with a small bar; last
- * season's real line beside this season's simulated one (and the playoffs'); the game log from the kept box scores.
+ * Player (#/player/<id>): position, age, overall, style, badges and contract; ratings by group; the Seasons table (real and
+ * simulated, regular season and playoffs); his awards; the game log. A retired man gets the Seasons table and awards only.
+ * The back link returns to the page he was opened from.
  */
 import { dateShort, money, pct3, signed, toi } from '../format';
 import type { Contract, ContractYear } from '@hockey/league';
@@ -135,7 +136,7 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
   const goalie = v.position === 'G';
   if (v.retired === true) {
     root.append(
-      h('p', { class: 'back' }, h('a', { href: '#/home' }, '\u2039 Home')),
+      h('p', { class: 'back' }, h('a', { href: app.from?.hash ?? '#/home' }, '\u2039 ', app.from?.label ?? 'Home')),
       h('div', { class: 'pl-grid' },
         h('div', { class: 'pl-id retired' },
           h('div', { class: 'mono-line' }, `${POS[v.position] ?? v.position}`),

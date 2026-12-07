@@ -29,3 +29,23 @@ describe('player back link with nothing remembered', () => {
     expect(a.getAttribute('href')).toBe('#/roster');
   });
 });
+
+describe('a retired man\'s back link', () => {
+  const retired = { id: '8470000', name: 'Old Man', position: 'C', age: 38, overall: 70, club: 'VAN', mine: false, retired: true, awards: [], career: { columns: ['Season', 'Team', 'GP'], regular: [], playoffs: [] } };
+  const open = async (from: { hash: string; label: string } | null) => {
+    const app = { client: { get: async () => retired }, summary: null, from, setSummary() {}, status() {}, refresh() {} } as unknown as App;
+    const root = document.createElement('div');
+    await playerPage(app, root, [retired.id]);
+    return root.querySelector('p.back a')!;
+  };
+  it('returns to the page he was opened from', async () => {
+    const a = await open({ hash: '#/records/awards', label: 'Records' });
+    expect(a.textContent).toBe('\u2039 Records');
+    expect(a.getAttribute('href')).toBe('#/records/awards');
+  });
+  it('reads Home with nothing remembered', async () => {
+    const a = await open(null);
+    expect(a.textContent).toBe('\u2039 Home');
+    expect(a.getAttribute('href')).toBe('#/home');
+  });
+});

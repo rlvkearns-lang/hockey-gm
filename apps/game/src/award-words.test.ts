@@ -75,6 +75,22 @@ describe('views', () => {
   });
 });
 
+describe('a man retired in an old save\'s summer (no alumni)', () => {
+  const st0 = newLeague(FILE, 'VAN', 1, { growth: true });
+  const man = st0.clubs[0]!.players.find((p) => /^\d+$/.test(p.id))!;
+  const records = { through: '2025-26', cups: [], awards: { hart: [{ season: 2019, name: man.name, nhlId: Number(man.id), team: 'VAN' }] }, presidents: [], season: {}, career: {} } as never;
+  const gone = (id: string): LeagueState => {
+    const st = { ...st0, alumni: undefined, clubs: st0.clubs.map((c) => ({ ...c, players: c.players.filter((p) => p.id !== man.id) })), offseason: { season: st0.season, next: '2027-28', champion: 'TOR', finalist: 'VAN', retired: [{ id, name: man.name, club: 'VAN', age: 38, position: man.position, overall: 70, career: { gp: 1, g: 0, a: 0, p: 0 } }], risers: [], fallers: [], rookies: [], resigned: [], holes: [] } } as unknown as LeagueState;
+    return st;
+  };
+  it('reads his real awards from the id', () => {
+    expect(playerView(gone(man.id), man.id, undefined, records).awards.map((a) => a.label)).toEqual(['Hart Trophy']);
+  });
+  it('a game-made id gets none', () => {
+    expect(playerView(gone('r2026-3'), 'r2026-3', undefined, records).awards).toEqual([]);
+  });
+});
+
 describe('pages', () => {
   const pick1 = { id: 'a', name: 'Man a', team: 'TOR', line: '50-60-110', mine: false, position: 'C' };
   const ov = (over: Partial<OffseasonView>): OffseasonView => ({
