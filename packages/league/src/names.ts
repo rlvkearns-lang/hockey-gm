@@ -63,14 +63,23 @@ export function drawCountry(rnd: () => number, shares: readonly number[]): Count
   return COUNTRIES[0]!;
 }
 
-/** A full name not in `taken` (the same stream gives the same name). */
+/**
+ * A full name not in `taken` (the same stream gives the same name). A country whose combinations are mostly taken is
+ * left for the next one; nothing throws and nothing loops without end.
+ */
 export function drawName(rnd: () => number, shares: readonly number[], taken?: ReadonlySet<string>): string {
-  let name = '';
+  let name = '', last = COUNTRIES[0]!;
   for (let tries = 0; tries < 200; tries++) {
-    const c = drawCountry(rnd, shares);
-    name = `${c.first[Math.floor(rnd() * c.first.length)]!} ${c.last[Math.floor(rnd() * c.last.length)]!}`;
+    last = drawCountry(rnd, shares);
+    name = `${last.first[Math.floor(rnd() * last.first.length)]!} ${last.last[Math.floor(rnd() * last.last.length)]!}`;
     if (taken === undefined || !taken.has(name)) return name;
   }
-  // Practically unreachable (thousands of combinations a country); keep the guarantee anyway.
-  for (let k = 2; ; k++) if (taken === undefined || !taken.has(`${name} ${k}`)) return `${name} ${k}`;
+  // Walk the countries from the last one drawn, every combination in order.
+  const at = COUNTRIES.indexOf(last);
+  for (let k = 0; k < COUNTRIES.length; k++) {
+    const c = COUNTRIES[(at + k) % COUNTRIES.length]!;
+    for (const f of c.first) for (const l of c.last) if (!taken!.has(`${f} ${l}`)) return `${f} ${l}`;
+  }
+  // Every combination of every country taken: number the last draw.
+  for (let k = 2; ; k++) if (!taken!.has(`${name} ${k}`)) return `${name} ${k}`;
 }

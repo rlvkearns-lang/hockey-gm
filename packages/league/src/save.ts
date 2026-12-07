@@ -1,6 +1,6 @@
 /** Saving and loading: a save is `JSON.stringify` of the state. */
 import { makeDev } from './growth';
-import { shownFor } from './potential';
+import { initialGames, shownFor } from './potential';
 import type { Dev, LeagueFile, LeagueState } from './types';
 
 export function saveToJson(state: LeagueState): string {
@@ -64,6 +64,7 @@ function toVersion3(state: LeagueState): LeagueState {
   if ((state.version as number) === 3) {
     // A version 3 save written before `shown` existed: fill it when growth is on.
     let out = state;
+    if (out.gamesBefore === undefined) out = { ...out, gamesBefore: out.growth ? initialGames(out.clubs) : {} };
     if (out.shown === undefined) out = { ...out, shown: out.growth ? shownFor(out) : {} };
     // A version 3 save written before the off-season existed.
     if (out.offseason === undefined || out.history === undefined) out = { ...out, offseason: out.offseason ?? null, history: out.history ?? [] };
@@ -71,7 +72,7 @@ function toVersion3(state: LeagueState): LeagueState {
   }
   const dev: Record<string, Dev> = {};
   for (const c of state.clubs) for (const p of c.players) dev[p.id] = makeDev(p, state.seed);
-  const v3 = { ...state, version: 3 as const, growth: true, dev, trend: null, shown: {}, offseason: null, history: [] };
+  const v3 = { ...state, version: 3 as const, growth: true, dev, trend: null, shown: {}, gamesBefore: initialGames(state.clubs), offseason: null, history: [] };
   return { ...v3, shown: shownFor(v3) };
 }
 

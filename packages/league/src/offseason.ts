@@ -177,11 +177,12 @@ const POSITIONS_OF = { F: ['C', 'LW', 'RW'], D: ['LD', 'RD'], G: ['G'] } as cons
  * (goalies, then defence, then forwards on a tie), and within it the position he has fewest of. Each rookie has his own stream
  * (id, season), a free number on his club, a `dev` with the wider ceiling, and no name already in the league.
  */
-function signRookies(st: LeagueState): { rookies: OffseasonPlayer[]; added: Set<string> } {
+function signRookies(st: LeagueState, retiredNames: readonly string[]): { rookies: OffseasonPlayer[]; added: Set<string> } {
   const R = TUNING.rookies;
   const year = firstYear(nextSeasonLabel(st.season));
   const next = nextSeasonLabel(st.season);
-  const taken = new Set(st.clubs.flatMap((c) => c.players.map((p) => p.name)));
+  // Not a name in the league now, nor one of any man who retired (so a real player's name does not come back).
+  const taken = new Set([...st.clubs.flatMap((c) => c.players.map((p) => p.name)), ...st.history.flatMap((h) => h.retired), ...retiredNames]);
   const order = leagueOrder(st).reverse();
   const byId = new Map(st.clubs.map((c) => [c.id, c]));
   const rookies: OffseasonPlayer[] = [];
@@ -233,12 +234,13 @@ function movers(st: LeagueState): { risers: Mover[]; fallers: Mover[] } {
  * `shown` for next season: made again for everyone with last season's as `prev` (a tier moves at most one rung), on the man
  * as he will be then (a year older, so a man who turns his lock age is locked), from the next label's stream.
  */
+/** (Career games come from `gamesBefore`, already holding the season just played.) */
 function shownNext(st: LeagueState, rookies: ReadonlySet<string>): LeagueState['shown'] {
   const next = nextSeasonLabel(st.season);
   const out: LeagueState['shown'] = {};
   for (const c of st.clubs) for (const p of c.players) {
     const d = st.dev[p.id];
-    if (d !== undefined) out[p.id] = showPotential(rookies.has(p.id) ? p : { ...p, age: p.age + 1 }, d, gamesOf(p, st.stats), st.seed, next, st.shown[p.id]);
+    if (d !== undefined) out[p.id] = showPotential(rookies.has(p.id) ? p : { ...p, age: p.age + 1 }, d, st.gamesBefore[p.id] ?? 0, st.seed, next, st.shown[p.id]);
   }
   return out;
 }
@@ -259,13 +261,17 @@ export function closeSeason(state: LeagueState): LeagueState {
     retired, risers: [], fallers: [], rookies: [], resigned: [], holes,
   };
   summary.resigned = rollContracts(st);
-  const signed = signRookies(st);
+  const signed = signRookies(st, entry.retired);
   summary.rookies = signed.rookies;
   settleCaps(st);
   const { risers, fallers } = movers(st);
   summary.risers = risers; summary.fallers = fallers;
   st.history.push(entry);
   st.offseason = summary;
+  // The season just played joins every man's career games (a retired man is gone, a rookie starts at 0).
+  const before: Record<string, number> = {};
+  for (const c of st.clubs) for (const p of c.players) before[p.id] = signed.added.has(p.id) ? 0 : gamesOf(p, st.stats, st.gamesBefore[p.id]);
+  st.gamesBefore = before;
   st.shown = shownNext(st, signed.added);
   return st;
 }

@@ -211,6 +211,8 @@ export type LeagueState = {
   shown: Record<string, ShownPotential>;
   /** The summer after the final, from `closeSeason` until `startNextSeason` (null otherwise). */
   offseason: OffseasonSummary | null;
+  /** NHL games (regular season and playoffs) before the current season, by player id: the file's games plus every finished season of this save (empty when growth is off). */
+  gamesBefore: Record<string, number>;
   /** One entry for each finished season, oldest first. */
   history: HistoryEntry[];
 };
