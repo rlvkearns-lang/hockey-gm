@@ -13,7 +13,8 @@ import { playedShare } from './season';
 import { attrsBefore, growthStep, habitsAt, makeDev, ownHabits, rerate, streamOf } from './growth';
 import { makeRookie, drawNumber, rookieLevel, takeFighting, takeHabits } from './rookies';
 import { gamesOf, potentialOverall, shiftPotential, showPotential } from './potential';
-import { makeClass, refreshPlaces, takenNames } from './prospects';
+import { growProspects, makeClass, refreshPlaces, takenNames } from './prospects';
+import { draftSim, openDraft, setDraftAuto } from './draft';
 import { emptyRecord, leagueOrder } from './standings';
 import { goalieTotals, skaterTotals } from './stats';
 import { emptyBook } from './stats';
@@ -313,8 +314,11 @@ function addCareers(st: LeagueState): void {
   st.careers = careers; st.careerBase = base;
 }
 
-/** After the final: the summer. Idempotent once `offseason` is set. */
-export function closeSeason(state: LeagueState): LeagueState {
+/**
+ * After the final: the summer, up to the re-signings (history entry, awards, careers, summer growth, retirements, contracts), then the draft opens:
+ * the lottery and the order. A league with no prospects has no draft: the rest of the summer follows at once. Idempotent once `offseason` is set.
+ */
+export function openSummer(state: LeagueState): LeagueState {
   if (!state.growth) throw new Error('growth is off: there is no off-season');
   if (state.offseason !== null) return state;
   if (state.phase !== 'done' || state.playoffs === null || state.playoffs.champion === null) throw new Error('the season is not over: play the final first');
@@ -331,14 +335,29 @@ export function closeSeason(state: LeagueState): LeagueState {
     retired, risers: [], fallers: [], rookies: [], resigned: [], holes,
   };
   summary.resigned = rollContracts(st);
-  const signed = signRookies(st, entry.retired);
+  st.history.push(entry);
+  summary.awards = awards;
+  st.awards = [...(st.awards ?? []), awards];
+  st.offseason = summary;
+  if (st.prospects === undefined) return finishSummer(st);
+  return openDraft(st);
+}
+
+/**
+ * The rest of the summer, once the draft is over (or at once with no draft): prospects grow and some are released, new players are signed, the caps are
+ * settled, the user's risers and fallers, career games and shown potential for next season. `draft.done` is set.
+ */
+export function finishSummer(state: LeagueState): LeagueState {
+  if (state.offseason === null) throw new Error('the season has not been closed: call openSummer first');
+  if (state.draft?.done === true) return state;
+  const st: LeagueState = { ...state, clubs: state.clubs.slice(), careerBase: { ...state.careerBase } };
+  if (st.prospects !== undefined) st.prospects = growProspects(st);
+  const summary: OffseasonSummary = { ...state.offseason! };
+  const signed = signRookies(st, summary.retired.map((r) => r.name));
   summary.rookies = signed.rookies;
   settleCaps(st);
   const { risers, fallers } = movers(st);
   summary.risers = risers; summary.fallers = fallers;
-  st.history.push(entry);
-  summary.awards = awards;
-  st.awards = [...(st.awards ?? []), awards];
   st.offseason = summary;
   // The season just played joins every man's career games (a retired man is gone, a rookie starts at 0).
   const before: Record<string, number> = {};
@@ -346,7 +365,15 @@ export function closeSeason(state: LeagueState): LeagueState {
   for (const id of signed.added) st.careerBase![id] = [0, 0, 0];
   st.gamesBefore = before;
   st.shown = shownNext(st, signed.added);
+  if (st.draft !== undefined && st.draft !== null) st.draft = { ...st.draft, done: true };
   return st;
+}
+
+/** After the final: the whole summer, the staff making the user's picks. Idempotent once `offseason` is set. */
+export function closeSeason(state: LeagueState): LeagueState {
+  if (!state.growth) throw new Error('growth is off: there is no off-season');
+  if (state.offseason !== null) return state;
+  return draftSim(setDraftAuto(openSummer(state), true), 'end');
 }
 
 /**
@@ -354,8 +381,10 @@ export function closeSeason(state: LeagueState): LeagueState {
  * 19 to 23), books and records cleared, a new 84-game schedule starting 7 October of the new year with ids that start with
  * the year, the label a year on. The owner's lines stay; each slot a retirement emptied is a news line on his team.
  */
-export function startNextSeason(state: LeagueState): LeagueState {
-  if (!state.growth) throw new Error('growth is off: there is no off-season');
+export function startNextSeason(input: LeagueState): LeagueState {
+  if (!input.growth) throw new Error('growth is off: there is no off-season');
+  // A draft still open is finished by the staff.
+  const state = input.draft !== undefined && input.draft !== null && !input.draft.done ? draftSim(setDraftAuto(input, true), 'end') : input;
   const o = state.offseason;
   if (o === null) throw new Error('the season has not been closed: call closeSeason first');
   const year = firstYear(o.next);
@@ -372,8 +401,9 @@ export function startNextSeason(state: LeagueState): LeagueState {
     const moved = refreshPlaces(kept, o.next, clubs);
     prospects = [...moved, ...makeClass(state.seed, year + 1, undefined, takenNames({ clubs, alumni: state.alumni, prospects: moved }))];
   }
+  const { draft: _draft, ...rest } = state;
   return {
-    ...state,
+    ...rest,
     ...(prospects !== undefined ? { prospects } : {}),
     season: o.next, start, day: 0, clubs, schedule, results: {}, playoffs: null, phase: 'regular',
     news: o.holes.map((text) => ({ day: 0, date: start, kind: 'lineup' as const, text, club: state.userClub })),

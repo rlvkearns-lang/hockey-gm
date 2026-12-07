@@ -313,6 +313,26 @@ export type LeagueState = {
   prospects?: Prospect[];
   /** Prospect ids the user has starred. */
   starred?: string[];
+  /** The draft that ends the season in progress: set when the season closes (only with prospects), kept until the next season starts. */
+  draft?: DraftState | null;
+  /** The draft years each team won a lottery draw (moved up), by team id. */
+  lotteryWins?: Record<string, number[]>;
+};
+
+/** One pick of the draft; `prospect` is null until it is made. */
+export type DraftPick = { round: number; overall: number; club: string; prospect: string | null };
+export type DraftState = {
+  year: number;
+  /** The 16 teams that missed the playoffs, by pick after the draws; `before` and `after` are pick numbers. */
+  lottery: { club: string; before: number; after: number }[];
+  /** All picks, in order. */
+  picks: DraftPick[];
+  /** Index of the pick on the clock; `picks.length` when the draft is over. */
+  at: number;
+  /** The user's picks are made by the staff. */
+  auto: boolean;
+  /** The summer after the draft has been run. */
+  done: boolean;
 };
 
 /** [first year of the season, league, games, goals, assists]; a goalie: [year, league, games, save percentage × 1000, 0]. */

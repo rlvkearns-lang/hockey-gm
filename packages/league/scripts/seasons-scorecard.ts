@@ -29,7 +29,8 @@
  * - retirements a year: the mean of summers 2 to 10 (summer 1 clears the real file's old men and is printed alone);
  * - awards (every season of every seed pooled): the Hart, Norris, Vezina, Calder, Conn Smythe, Selke and Defensive Defenceman winners against the bars of the awards design (a share of the seasons each);
  * - the closed-season save (JSON right after `closeSeason`, the season's results still in it; the careers file is passed to `newLeague`, and the "after season 10 against season 1" row reads the save without `careers`, `alumni`, `careerBase` and `awards`, which have a row of their own, KB a season): every season under
- *   6 MB, and after season 10 no more than 3% larger than after season 1;
+ *   6 MB, and after season 10 no more than 3% larger than after season 1 (the prospects and the draft are in it);
+ * - the draft lottery (every season of every seed pooled): the worst team picks first in 12 to 40% of the lotteries, nobody moves up more than ten places;
  * - fights (season 10, the mean over the seeds; the first season's are printed beside them in the details): players
  *   with a fight and with five or more against the ranges of the sim's SEASON_ROWS, fights a game within 15% of 0.233;
  * - runaway guards (every season): the largest one-year gain in overall, the most points and the most goals by one
@@ -63,8 +64,6 @@ function saveSizes(st: LeagueState): { whole: number; plain: number; career: num
   const rest: Record<string, unknown> = { ...st };
   const career: Record<string, unknown> = {};
   for (const k of CAREER_FIELDS) { if (k in rest) career[k] = rest[k]; delete rest[k]; }
-  // Prospects have a row of their own too (their season lines only ever grow while nobody leaves the pool): not in the plain save.
-  delete rest.prospects; delete rest.starred;
   return { whole, plain: JSON.stringify(rest).length, career: JSON.stringify(career).length, prospects };
 }
 const PACE = 82 / 84;
@@ -87,6 +86,8 @@ export type SeasonRec = {
   savePlain: number; careerBytes: number;
   /** The prospects in the closed-season save, written as rows (bytes). */
   prospectBytes: number;
+  /** The summer's draft lottery: the worst team got the first pick; the most places any team moved up. */
+  lottery?: { worstFirst: boolean; maxJump: number };
   /** Over the men at this season's start and the next: the largest gain, and the change by age band [sum, men]. */
   maxGain: number; change: Record<BandKey, [number, number]>;
   /** The season's award winners against the bars (true = the winner passes), and the winners' lines for reading. */
@@ -210,6 +211,7 @@ export function playSeed(file: LeagueFile, seed: number, seasons: number, onDayZ
       withFight: totals.filter((t) => t.fights >= 1).length, withFive: totals.filter((t) => t.fights >= 5).length,
       fightsAGame: totals.reduce((a, t) => a + t.fights, 0) / teamGames,
       maxPoints: Math.max(...totals.map((t) => t.p)), maxGoals: Math.max(...totals.map((t) => t.g)), saveClosed, savePlain: sizes.plain, careerBytes: sizes.career, prospectBytes: sizes.prospects,
+      lottery: { worstFirst: closed.draft!.lottery.find((l) => l.after === 1)!.before === 1, maxJump: Math.max(...closed.draft!.lottery.map((l) => l.before - l.after)) },
       maxGain: -Infinity, change: Object.fromEntries(BANDS.map(([k]) => [k, [0, 0]])) as SeasonRec['change'], awardRead, winners,
     };
     recs.push(rec);
@@ -295,6 +297,12 @@ export function rows(recs: SeedRec[]): Row[] {
   }
   // Awards: every season of every seed pooled.
   const seasonsAll = recs.flatMap((r) => r.seasons);
+  // The draft lottery: every season of every seed pooled.
+  const lotteries = seasonsAll.filter((x) => x.lottery !== undefined);
+  const worstShare = (100 * lotteries.filter((x) => x.lottery!.worstFirst).length) / Math.max(1, lotteries.length);
+  out.push({ key: `The worst team picks first (${lotteries.length} lotteries, %)`, band: '12 to 40', readings: [f(worstShare, 1)], ok: lotteries.length > 0 && worstShare >= 12 && worstShare <= 40 });
+  const jumps = lotteries.filter((x) => x.lottery!.maxJump > TUNING.draft.maxJump).length;
+  out.push({ key: `A team moves up more than ten places (${lotteries.length} lotteries)`, band: '0', readings: [String(jumps)], ok: jumps === 0 });
   const awardShare = (pick: (a: AwardRead) => boolean) => (100 * seasonsAll.filter((x) => pick(x.awardRead)).length) / seasonsAll.length;
   const awardRow = (key: string, band: string, pick: (a: AwardRead) => boolean, lo: number, hi: number) => {
     const v = awardShare(pick);

@@ -196,7 +196,7 @@ function copy(state: LeagueState): LeagueState {
 // ---------------------------------------------------------------------------------------------------------------------
 // One day, on a working copy (mutates it).
 
-function pushNews(st: LeagueState, day: number, item: Omit<NewsItem, 'day' | 'date'>): void {
+export function pushNews(st: LeagueState, day: number, item: Omit<NewsItem, 'day' | 'date'>): void {
   st.news.unshift({ day, date: addDays(st.start, day), ...item });
   if (st.news.length > TUNING.newsCap) st.news.length = TUNING.newsCap;
 }

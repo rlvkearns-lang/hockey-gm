@@ -193,6 +193,16 @@ export const TUNING = {
       G: [[80, 'Starting goalie'], [72, 'Backup goalie']],
     },
     pool: { perTeam: 18 },
+    /**
+     * The summer step (prospects.ts `growProspects`): a prospect with rights closes `at18` of the gap from his level to his ceiling at 18, `fall`
+     * less for each year older (his age less his own timing, a half-year step drawn once from his id), never under `min`; the share is scaled by
+     * 1 + `luckSd` x a normal draw (not under 0). A draw under -1 also lowers his ceiling a little (never below his level, never raised).
+     * `release`: the age (next season) at which a skater or a goalie leaves; `keep`: from `age` next season, he leaves when his own team's
+     * estimate of his ceiling is under `below`.
+     */
+    grow: { at18: 0.34, fall: 0.05, min: 0.08, luckSd: 0.35, slip: { per: 0.6, most: 2 } },
+    release: { skater: 23, goalie: 24 },
+    keep: { age: 20, below: 69 },
     line: {
       games: { A: 55, B: 62, C: 46, D: 30 }, ppg: { A: 0.45, B: 1.0, C: 0.85, D: 1.2 }, slope: 0.045, sd: 0.3, defence: 0.5,
       goals: { C: 0.38, LW: 0.45, RW: 0.45, LD: 0.18, RD: 0.18 }, goalieGames: 0.55, sv: { at60: 890, slope: 1.1, A: -6, B: 0, C: 0, D: 4, sd: 9, min: 840, max: 940 },
@@ -207,6 +217,20 @@ export const TUNING = {
       ages: [[18, 0.818], [19, 0.1106], [20, 0.0642], [21, 0.0071]],
     },
   },
-  /** The draft (Task 3 reads the rest): `goalieEase` points a goalie's public ranking score is eased down by, as real rankings do. */
-  draft: { goalieEase: 3 },
+  /**
+   * The draft (draft.ts). `odds`: the lottery's weights for the 16 teams that missed the playoffs, worst first; two draws (picks 1 and 2); a team
+   * moves up at most `maxJump` places; a team that has won `winsIn.count` times in the last `winsIn.years` drafts (this one included) is out
+   * of the draws. A rival picks the prospect with the highest `blend` of its own estimate of his ceiling and his level, plus `need` for the
+   * position group it is thinnest in (rosters and prospects against `rookies.minimum`); a goalie is eased down by `goalieEase` points in rounds 1 and 2
+   * (the public ranking eases him the same).
+   */
+  draft: {
+    rounds: 7,
+    odds: [18.5, 13.5, 11.5, 9.5, 8.5, 7.5, 6.5, 6.0, 5.0, 3.5, 3.0, 2.5, 2.0, 1.5, 0.5, 0.5],
+    maxJump: 10,
+    winsIn: { count: 2, years: 5 },
+    need: 2,
+    goalieEase: 3,
+    blend: { ceil: 0.8, level: 0.2 },
+  },
 } as const;

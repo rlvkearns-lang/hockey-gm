@@ -6,7 +6,7 @@
  * own (labels start with "prospect", "class" or "pool"): nothing here reads a stream the league already reads.
  */
 import { gauss, streamOf } from './growth';
-import { firstYear } from './labels';
+import { firstYear, nextSeasonLabel } from './labels';
 import { BIRTHPLACES, JOINT, NA_JUNIOR, OTHER_COUNTRIES, TEAMS, displayLeague, displayTeam, gradeOfLeague, shareKeyOf, type Grade } from './places';
 import { drawNameFrom, poolFor } from './names';
 import { starsOf } from './potential';
@@ -286,12 +286,12 @@ export function prospectMonth(st: LeagueState, share: number): Prospect[] {
 // ---------------------------------------------------------------------------------------------------------------------
 // What the staff thinks
 
-/** His ceiling as `viewer` reads it, before rounding: the truth plus the viewer's own error (the same all season). */
-function estimatedCeil(p: Prospect, viewer: string, seed: number, season: string): { value: number; err: number } {
+/** His ceiling as `viewer` reads it, before rounding: the truth plus the viewer's own error (one draw for the viewer and the prospect, its scale shrinking with his age). */
+export function estimatedCeil(p: Prospect, viewer: string, seed: number, season: string): { value: number; err: number } {
   const E = P.estimate;
   const age = prospectAge(p, season);
   const err = Math.max(E.floor, E.errAt18 - E.perYear * (age - 18)) * E.seen[gradeOfLeague(p.league)] * (viewer === 'public' ? E.publicError : 1);
-  const z = gauss(streamOf(seed, p.id, `prospect:est:${viewer}:${season}`));
+  const z = gauss(streamOf(seed, p.id, `prospect:est:${viewer}`));
   return { value: clamp(p.ceil + z * err, 30, 99), err };
 }
 
@@ -374,4 +374,33 @@ export function takenNames(st: Pick<LeagueState, 'clubs' | 'alumni' | 'prospects
 /** The league's draft slots for new leagues: `drafted` set on every player the file names. */
 export function withDraftSlots(clubs: ClubState[], file: ProspectsFile): ClubState[] {
   return clubs.map((c) => ({ ...c, players: c.players.map((p) => (file.drafted[String(p.nhlId)] !== undefined ? { ...p, drafted: file.drafted[String(p.nhlId)]! } : p)) }));
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The summer step
+
+/**
+ * One summer for every prospect with rights: his level closes a share of the gap to his ceiling (`TUNING.prospects.grow`), with luck from his own stream
+ * (id, season); a bad year may lower his ceiling a little (never raise it). Then the ones who would be `release` years old next season leave, and
+ * so do those of `keep.age` or older whose own team's estimate of his ceiling is under `keep.below`. The class's unpicked members are left as they are.
+ */
+export function growProspects(st: LeagueState): Prospect[] {
+  const G = P.grow, T = TUNING.growth.timing;
+  const next = nextSeasonLabel(st.season);
+  const out: Prospect[] = [];
+  for (const p of st.prospects ?? []) {
+    if (p.club === null) { out.push(p); continue; }
+    const age = prospectAge(p, st.season);
+    const timing = clamp(Math.round(gauss(streamOf(st.seed, p.id, 'prospect-grow:timing')) * T.sd * 2) / 2, -T.limit, T.limit);
+    const z = gauss(streamOf(st.seed, p.id, `prospect-grow:${st.season}`));
+    const share = Math.max(G.min, G.at18 - G.fall * (age - 18 - timing)) * Math.max(0, 1 + G.luckSd * z);
+    const ceil = z < -1 ? round1(Math.max(p.level, p.ceil - Math.min(G.slip.most, G.slip.per * (-z - 1)))) : p.ceil;
+    const level = round1(Math.min(ceil, p.level + Math.max(0, ceil - p.level) * Math.min(1, share)));
+    const q: Prospect = { ...p, level, ceil };
+    const nextAge = prospectAge(q, next);
+    if (nextAge >= (q.position === 'G' ? P.release.goalie : P.release.skater)) continue;
+    if (nextAge >= P.keep.age && estimatedCeil(refreshPlaces([q], next, st.clubs)[0]!, q.club!, st.seed, next).value < P.keep.below) continue;
+    out.push(q);
+  }
+  return out;
 }
