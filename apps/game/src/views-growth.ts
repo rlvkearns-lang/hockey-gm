@@ -3,9 +3,10 @@
  * what `state.shown` and `state.trend` hold is read here; `dev` (ceilings, growth rates, habits) never leaves the worker.
  */
 import { GOALIE_ATTRS, SKATER_ATTRS } from '@hockey/engine';
-import { TUNING, starsOf as leagueStars, standings, tierOf, type LeaguePlayer, type LeagueState } from '@hockey/league';
-import type { ClubTag, OffseasonView, Potential, Trend } from './protocol';
+import { TUNING, starsOf as leagueStars, standings, tierOf, type AwardPick, type AwardYear, type LeaguePlayer, type LeagueState } from '@hockey/league';
+import type { AwardPickView, ClubTag, OffseasonView, Potential, Trend } from './protocol';
 import { ord } from './format';
+import { AWARD_KEYS, awardLabel } from './award-words';
 import { clubTags, wholeRating } from './views';
 
 /** The days a trend mark stays after the growth step that made it. */
@@ -109,6 +110,17 @@ const shownOrThrow = (st: LeagueState, id: string): Potential => {
   return x;
 };
 
+const pickView = (mine: string) => (p: AwardPick): AwardPickView => ({ id: p.id, name: p.name, team: p.club, position: p.position, line: p.line, mine: p.club === mine });
+function awardsView(a: AwardYear, mine: string): Pick<OffseasonView, 'awards' | 'presidents' | 'allStar' | 'allRookie'> {
+  const v = pickView(mine);
+  return {
+    awards: AWARD_KEYS.map((k) => ({ label: awardLabel(k), winners: k === 'jennings' ? a.awards[k].length : Math.min(1, a.awards[k].length), picks: a.awards[k].map(v) })),
+    presidents: a.presidents,
+    allStar: { first: a.allStar.first.map(v), second: a.allStar.second.map(v) },
+    allRookie: a.allRookie.map(v),
+  };
+}
+
 /** The summer: needs `state.offseason`. The retired list is the league's; rookies and re-signings are the user's team's. */
 export function offseasonView(st: LeagueState): OffseasonView {
   const o = st.offseason;
@@ -134,5 +146,6 @@ export function offseasonView(st: LeagueState): OffseasonView {
     rookies: o.rookies.filter((p) => p.club === mine).map((p) => ({ ...dress(p), potential: shownOrThrow(st, p.id) })),
     resigned: o.resigned.filter((x) => x.club === mine).map((x) => ({ id: x.id, name: x.name, years: x.years, capHit: x.capHit })),
     holes: o.holes.slice(),
+    ...(o.awards === undefined ? {} : awardsView(o.awards, mine)),
   };
 }

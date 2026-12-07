@@ -3,7 +3,7 @@
  * fell, the team's new players and re-signings, and the button that begins the next season. Labels and numbers only.
  */
 import { money, splitClub } from '../format';
-import type { OffseasonView } from '../protocol';
+import type { AwardPickView, OffseasonView } from '../protocol';
 import type { App } from './app';
 import { chip, clubLink, h, kv, playerLink, potStars, section } from './dom';
 import { sortableTable, type Column } from './table';
@@ -84,6 +84,30 @@ function resignedTable(list: OffseasonView['resigned']): HTMLElement {
   return sortableTable<R>(cols, list, { class: 'compact os-resigned' });
 }
 
+/** One man of an award list: name, team, line; the user's own men marked as in every league-wide table. */
+const who = (p: AwardPickView, pos = false): HTMLElement => h('span', { class: `aw-man${p.mine ? ' mine' : ''}` },
+  pos ? h('span', { class: 'pos' }, p.position) : null, playerLink(p.id, p.name), clubLink(p.team), h('span', { class: 'aw-line num' }, p.line));
+
+function awardsBlock(v: OffseasonView): HTMLElement | null {
+  if (v.awards === undefined) return null;
+  const rows = v.awards.flatMap((a) => {
+    if (a.picks.length === 0) return [];
+    const won = a.picks.slice(0, a.winners), fin = a.picks.slice(a.winners);
+    return [
+      ...won.map((p, i) => h('li', { class: `aw-row${p.mine ? ' mine' : ''}` }, h('span', { class: 'aw-name' }, i === 0 ? a.label : ''), who(p))),
+      fin.length === 0 ? null : h('li', { class: 'aw-fin' }, h('span', { class: 'aw-name' }), h('span', { class: 'aw-finlist' }, ...fin.map((p) => h('span', { class: `aw-man${p.mine ? ' mine' : ''}` }, playerLink(p.id, p.name), clubLink(p.team), h('span', { class: 'aw-line num' }, p.line))))),
+    ];
+  });
+  const team = (title: string, list: AwardPickView[]) => h('div', { class: 'aw-team' }, h('h3', null, title), h('ul', { class: 'plain' }, ...list.map((p) => h('li', { class: p.mine ? 'mine' : '' }, who(p, true)))));
+  return section('Awards',
+    h('ul', { class: 'aw-list plain' }, ...rows,
+      v.presidents === undefined ? null : h('li', { class: 'aw-row' }, h('span', { class: 'aw-name' }, "Presidents' Trophy"), clubLink(v.presidents, true))),
+    h('div', { class: 'aw-teams' },
+      v.allStar === undefined ? null : team('All-Star Team \u00B7 First', v.allStar.first),
+      v.allStar === undefined ? null : team('All-Star Team \u00B7 Second', v.allStar.second),
+      v.allRookie === undefined ? null : team('All-Rookie Team', v.allRookie)));
+}
+
 export async function offseasonPage(app: App, root: HTMLElement): Promise<void> {
   const v: OffseasonView = await app.client.get({ kind: 'offseason' });
   const start = () => h('button', { type: 'button', class: 'primary big os-start', onclick: () => { void app.startSeason(); } }, `Start ${v.next}`);
@@ -96,6 +120,7 @@ export async function offseasonPage(app: App, root: HTMLElement): Promise<void> 
       h('span', { class: 'pre' }, 'over'),
       h('span', { class: 'os-finalist' }, chip(v.finalist.id), ' ', nick(v.finalist))));
 
+  const awards = awardsBlock(v);
   const mine = section('Your team',
     h('div', { class: 'kvs' }, kv('Record', v.club.record), kv('Place', v.club.rank), kv('Playoffs', v.club.playoffs)));
 
@@ -105,7 +130,7 @@ export async function offseasonPage(app: App, root: HTMLElement): Promise<void> 
       h('ul', { class: 'plain' }, ...v.holes.map((x) => h('li', null, x))),
       h('p', { class: 'more' }, h('a', { href: '#/lines' }, 'Lineup'))));
 
-  root.append(head, mine, retired,
+  root.append(head, ...(awards === null ? [] : [awards]), mine, retired,
     h('div', { class: 'os-two' }, section('Risers', movers(v.risers, 'up')), section('Fallers', movers(v.fallers, 'down'))),
     section('New players', rookieTable(v.rookies)),
     section('Re-signed', resignedTable(v.resigned)),

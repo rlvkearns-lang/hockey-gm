@@ -487,7 +487,7 @@ describe('the off-season', () => {
     expect(head).toContain(o.champion.name.split(' ').slice(-1)[0]!);
     expect(head).toContain(o.finalist.name.split(' ').slice(-1)[0]!);
     // The sections, in order, then the button again.
-    expect($$('.page-offseason h2').map((e) => e.textContent)).toEqual(['Your team', 'Retired', 'Risers', 'Fallers', 'New players', 'Re-signed']);
+    expect($$('.page-offseason h2').map((e) => e.textContent)).toEqual(['Awards', 'Your team', 'Retired', 'Risers', 'Fallers', 'New players', 'Re-signed']);
     expect($('.page-offseason')!.textContent).toContain(o.club.record);
     expect($('.page-offseason')!.textContent).toContain(o.club.rank);
     expect(o.club.rank).toMatch(/^\d+(st|nd|rd|th) [A-Za-z ]+$/);

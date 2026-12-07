@@ -12,6 +12,7 @@ import { overallWeights, GOALIE as goalieWeights } from '@hockey/data/src/overal
 import type { SimTeam } from '@hockey/sim';
 import { decimal, monthDay, pct3, starsOf, untilYear } from './format';
 import { careerRows } from './career-rows';
+import { awardRows } from './award-words';
 import { gameLine, retiredOf, wholeRating } from './views';
 import { attributePotentials, attributeWas, potentialOf, ratingsBefore, trendOf } from './views-growth';
 import type { TacticChoice, TacticDef, TacticStat, GameLogRow, LineGroup, LineGroupKey, LineOption, LinesView, PlayerCard, PlayerView, RatingGroup, RosterRow, RosterStats, RosterView, TacticsView } from './protocol';
@@ -409,7 +410,7 @@ function retiredView(st: LeagueState, r: OffseasonPlayer, real?: CareersFile): P
   return {
     id: r.id, name: r.name, number: 0, position: r.position, age: r.age, shoots: 'L', catches: null, heightCm: 0, weightKg: 0,
     overall: wholeRating(r.overall), club: r.club, mine: r.club === st.userClub, style: null, badges: [], status: 'reserve', slot: null,
-    potential: null, trend: null, contract: null, ratings: [], real: null, career: careerRows(st, real, r.id), retired: true,
+    potential: null, trend: null, contract: null, ratings: [], real: null, career: careerRows(st, real, r.id), retired: true, awards: awardRows(st.awards, r.id),
     regular: null, playoffs: null, log: [], logCovers: 'recent',
   };
 }
@@ -455,7 +456,7 @@ export function playerView(st: LeagueState, id: string, real?: CareersFile): Pla
     contract: p.contract ?? null,
     potential: potentialOf(st, p.id), trend: trendOf(st, p.id),
     ratings: ratingGroups(st, p, attributePotentials(st, p), attributeWas(st, p), ratingsBefore(st, p)),
-    real: p.real, career: careerRows(st, real, p.id),
+    real: p.real, career: careerRows(st, real, p.id), awards: awardRows(st.awards, p.id),
     regular: line(false), playoffs: line(true),
     log: log.reverse(),
     logCovers: club.id === st.userClub ? 'all' : 'recent',

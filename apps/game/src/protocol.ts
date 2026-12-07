@@ -300,6 +300,8 @@ export type PlayerView = {
   career: { regular: CareerRow[]; playoffs: CareerRow[]; columns: string[] };
   /** A man who retired this summer: the page shows only what the summary knows. */
   retired?: boolean;
+  /** His awards in the save's closed seasons, newest first (empty when none). */
+  awards: { season: string; label: string; place: 'winner' | 'finalist' | 'first team' | 'second team' | 'all-rookie' }[];
   regular: SkaterTotal | GoalieTotal | null; playoffs: SkaterTotal | GoalieTotal | null;
   log: GameLogRow[];
   /** 'all': every game (the user club's box scores are all kept); 'recent': only the last seven days. */
@@ -351,7 +353,14 @@ export type OffseasonView = {
   resigned: { id: string; name: string; years: number; capHit: number }[];
   /** The slots of the owner's lines a retirement left empty. */
   holes: string[];
+  /** The closed season's awards; all four are absent in a summer saved before awards existed. `team` is an abbreviation; `winners`: how many leading picks won (the rest are finalists; a Jennings has several winners). */
+  awards?: { label: string; winners: number; picks: AwardPickView[] }[];
+  /** The team id with the best regular-season record. */
+  presidents?: string;
+  allStar?: { first: AwardPickView[]; second: AwardPickView[] };
+  allRookie?: AwardPickView[];
 };
+export type AwardPickView = { id: string; name: string; team: string; position: string; line: string; mine: boolean };
 
 /** One day of the calendar ticker. `opp` is a team abbreviation; `result` reads "W 4-2" once played. */
 export type TickerDay = { date: string; label: string;
