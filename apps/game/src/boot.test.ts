@@ -618,7 +618,7 @@ describe('potential on the pages', () => {
     await until(() => $('.ratings') && $('.pl-id h1')?.textContent === locked.name);
     const pot = $('.pl-id .pot')!;
     expect(pot.classList.contains('locked')).toBe(true);
-    expect(pot.querySelector('.stars')!.getAttribute('aria-label')).toMatch(/ of 5 stars$/);
+    expect(pot.querySelector('.stars')!.getAttribute('aria-label')).toMatch(/^\d(\.5)? stars, locked$/);
     expect(pot.textContent).toContain(locked.potential!.tier);
     expect(pot.querySelector('.pot-sure')).toBeNull();
     expect(pot.querySelector('.pot-range')).toBeNull();
@@ -636,14 +636,13 @@ describe('potential on the pages', () => {
     expect($$('.rb-pot')).toHaveLength(growing);
   });
 
-  it('a Team row has a .pot cell labelled "of 5 stars", the column sorts by stars, a locked man\'s stars are grey', async () => {
+  it('a Team row has a .pot cell labelled "N stars, certainty", the column sorts by stars, a locked man\'s stars are grey', async () => {
     await start();
     await newGame();
     location.hash = '#/roster';
     await until(() => $('.page-roster table'));
     const pot = $('.page-roster tbody tr:not(.group) .pot')!;
-    expect(pot.getAttribute('aria-label')).toMatch(/stars$/);
-    expect(pot.getAttribute('aria-label')).toMatch(/^\d(\.5)? of 5 stars$/);
+    expect(pot.getAttribute('aria-label')).toMatch(/^\d(\.5)? stars, (high|medium|low|locked)$/);
     expect($$('.page-roster tbody .pot.locked').length).toBeGreaterThan(0);
     const th = $('.page-roster th[data-key="pot"]')!;
     expect(th.previousElementSibling!.getAttribute('data-key')).toBe('ovr');
@@ -664,7 +663,7 @@ describe('potential on the pages', () => {
     location.hash = '#/lines';
     await until(() => $('.lines .chip'));
     const c = chip('forwards', 0, 0);
-    expect(c.querySelector('.chip-sub .chip-pot')!.getAttribute('aria-label')).toMatch(/ of 5 stars$/);
+    expect(c.querySelector('.chip-sub .chip-pot')!.getAttribute('aria-label')).toMatch(/ stars, (high|medium|low|locked)$/);
     expect($('.chip-sub')!.lastElementChild!.classList.contains('chip-pot')).toBe(true);
   });
 

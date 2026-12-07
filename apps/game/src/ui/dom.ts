@@ -111,9 +111,19 @@ export function stars(count: number, opts: { label?: string; cls?: string; locke
   return h('span', { class: `stars${opts.cls ? ` ${opts.cls}` : ''}${opts.locked ? ' locked' : ''}`, role: 'img', 'aria-label': label }, ...places);
 }
 
-/** A potential in stars (smaller than a heading's, `cls` sets where it sits); grey when locked. Labelled "3.5 of 5 stars". */
-export function potStars(count: number, locked: boolean, cls = 'pot'): HTMLElement {
-  return stars(count, { label: `${count} of 5 stars`, cls, locked });
+export type Sure = 'high' | 'medium' | 'low' | null;
+/** The certainty a potential's stars are drawn with: null (grey) when he has stopped growing or the estimate is not given. */
+export const sureOf = (p: { locked: boolean; sure: Sure }): Sure => (p.locked ? null : p.sure);
+
+/**
+ * A potential in stars (smaller than a heading's, `cls` sets where it sits), coloured by how sure the estimate is: low red,
+ * medium yellow, high green, grey (`locked`) when `sure` is null. Labelled "3.5 stars, medium"; the colour is never the only signal.
+ */
+export function potStars(count: number, sure: Sure, cls = 'pot'): HTMLElement {
+  const label = `${count === 1 ? '1 star' : `${count} stars`}, ${sure ?? 'locked'}`;
+  const el = stars(count, { label, cls: sure === null ? cls : `${cls} pot-${sure}`, locked: sure === null });
+  el.setAttribute('title', label);
+  return el;
 }
 
 /** The trend mark beside an overall: a green ▲ or a red ▼; nothing when there is none. */

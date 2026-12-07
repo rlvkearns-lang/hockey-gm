@@ -11,7 +11,7 @@ import type { LineGroup, LineGroupKey, LineOption, LinesView } from '../protocol
 import { money } from '../format';
 import { autosave } from '../store';
 import type { App } from './app';
-import { h, playerLink, potStars, teamTabs } from './dom';
+import { h, playerLink, potStars, sureOf, teamTabs } from './dom';
 import { swipeOf, type Touch } from './swipe';
 import { isLineGroup, lineupOf, patchOf, lockSlot, placePlayer, shown, swapSlots, trayIds, unlockSlot, type Moved, type Own, type SlotRef } from './lines-model';
 
@@ -181,7 +181,7 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
   /** A chip's inside: a row (name, numbers, tags) and, under it, the man's type in small grey text. */
   const chipFace = (o: LineOption | undefined, fallback: string, ...tags: (Node | null)[]) => [
     h('span', { class: 'chip-row' }, h('span', { class: 'chip-name' }, o?.name ?? fallback), o === undefined ? null : h('span', { class: 'chip-meta' }, faceMeta(o)), ...tags),
-    o?.style || o?.potential ? h('span', { class: 'chip-sub' }, h('span', { class: 'chip-style' }, o.style ?? ''), o.potential ? potStars(o.potential.stars, o.potential.locked, 'chip-pot') : null) : null,
+    o?.style || o?.potential ? h('span', { class: 'chip-sub' }, h('span', { class: 'chip-style' }, o.style ?? ''), o.potential ? potStars(o.potential.stars, sureOf(o.potential), 'chip-pot') : null) : null,
     o === undefined ? null : h('span', { class: 'chip-last' }, lastParts(o, side).join(' · ')),
   ];
 

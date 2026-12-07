@@ -7,7 +7,7 @@ import { dateShort, decimal, money, pct3, signed, toi } from '../format';
 import type { Contract, ContractYear } from '@hockey/league';
 import type { GameLogRow, PlayerView } from '../protocol';
 import type { App } from './app';
-import { clubLink, clubName, h, kv, potStars, section, stars, trendMark } from './dom';
+import { clubLink, clubName, h, kv, potStars, section, stars, sureOf, trendMark } from './dom';
 import { boxHref, resultLetter } from './games';
 import { sortableTable, type Column } from './table';
 
@@ -32,9 +32,9 @@ function potentialBlock(p: PlayerView['potential']): HTMLElement | null {
   return h('div', { class: `pot${p.locked ? ' locked' : ''}` },
     h('h2', null, 'Potential'),
     h('div', { class: 'pot-row' },
-      potStars(p.stars, p.locked, 'pot-stars'),
+      potStars(p.stars, sureOf(p), 'pot-stars'),
       h('span', { class: 'pot-tier' }, p.tier),
-      !p.locked && p.sure !== null ? h('span', { class: 'pot-sure' }, p.sure.toUpperCase()) : null,
+      !p.locked && p.sure !== null ? h('span', { class: `pot-sure sure-${p.sure}` }, p.sure.toUpperCase()) : null,
       !p.locked && p.range !== null ? h('span', { class: 'pot-range num' }, `${p.range[0]}\u2013${p.range[1]}`) : null));
 }
 
