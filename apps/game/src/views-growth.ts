@@ -71,6 +71,21 @@ export function attributeWas(st: LeagueState, p: LeaguePlayer): Map<string, numb
   return out;
 }
 
+/**
+ * His ratings (one decimal, by key) as they stood before the latest growth step, within the same 30 days; null when there
+ * is none. An attribute with no old entry (a save from before deking) reads as its current value.
+ */
+export function ratingsBefore(st: LeagueState, p: LeaguePlayer): Record<string, number> | null {
+  const before = st.growth && st.trend !== null && st.day - st.trend.day <= TREND_DAYS ? st.trend.attrs?.[p.id] : undefined;
+  if (before === undefined) return null;
+  const goalie = p.position === 'G' && p.goalie !== null;
+  const keys: readonly string[] = goalie ? GOALIE_ATTRS : SKATER_ATTRS;
+  const now = (goalie ? p.goalie : p.attrs) as unknown as Record<string, number>;
+  const out: Record<string, number> = { ...now };
+  keys.forEach((k, i) => { const w = before[i]; if (typeof w === 'number') out[k] = w; });
+  return out;
+}
+
 /** The outline value of each attribute by key: whole numbers above the current one; empty when locked or growth is off. */
 export function attributePotentials(st: LeagueState, p: LeaguePlayer): Map<string, number> {
   const out = new Map<string, number>();
