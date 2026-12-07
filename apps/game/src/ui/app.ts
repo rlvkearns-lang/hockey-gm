@@ -12,6 +12,8 @@ export type App = {
   refresh(): void;
   /** Goes to a hash route (draws it even where the host will not let the address change). */
   go(hash: string): void;
+  /** The last page shown that was not a player page (full hash and the word for its back link); null until one is. */
+  from?: { hash: string; label: string } | null;
   storage: boolean;
   /** Shows a short status line (role=status). */
   status(text: string): void;

@@ -11,7 +11,7 @@ import { boxScorePage } from './ui/box-score';
 import { clear, h, setClubTags } from './ui/dom';
 import { homePage } from './ui/home';
 import { menuPage } from './ui/menu';
-import { topBar } from './ui/nav';
+import { NAV, topBar } from './ui/nav';
 import { newGamePage } from './ui/new-game';
 import { offseasonPage } from './ui/offseason';
 import { linesPage } from './ui/lines';
@@ -95,6 +95,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     summary: null,
     storage: false,
     busy: false,
+    from: null,
     setSummary(s: Summary | null) { app.summary = s; cards.invalidate(); const r = parse().route; bar.update(s, NAV_OF[r] ?? r); void syncTickers(); },
     refresh: () => { void route(); },
     sim: (stop) => sim(stop),
@@ -187,6 +188,10 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     if (app.summary === null && !NEEDS_NO_GAME.has(r)) redirect('new');
     else if (app.summary !== null && (r === '' || ROUTES[r] === undefined || (r === 'offseason' && app.summary.phase !== 'offseason'))) redirect('home');
     const page = ROUTES[r] ?? newGamePage;
+    if (r !== 'player' && r !== 'new') {
+      const label = r === 'club' ? 'Roster' : NAV.find((n) => n.route === r)?.label ?? TITLES[r] ?? r;
+      app.from = { hash: `#/${[r, ...args].join('/')}`, label };
+    }
     bar.update(app.summary, NAV_OF[r] ?? r);
     const n = ++drawing;
     const root = h('div', { class: `page page-${r}` });

@@ -701,3 +701,31 @@ describe('potential on the pages', () => {
     expect($$('.rb-pot')).toHaveLength(0);
   });
 });
+
+describe('the player page back link', () => {
+  const back = () => $<HTMLAnchorElement>('.page-player p.back a')!;
+  const open = async (hash: string, sel: string) => { location.hash = hash; await until(() => $(sel)); };
+  it('goes to the page he was opened from, labelled with its nav word, and keeps it from player to player', async () => {
+    await start();
+    await newGame();
+    $<HTMLButtonElement>('.sim button[data-stop="week"]')!.click();
+    await until(() => !$('.topbar')!.classList.contains('busy') && /Played/.test($('.status')!.textContent ?? ''));
+    await open('#/roster', '.page-roster a.plink');
+    const pl = $<HTMLAnchorElement>('.page-roster a.plink')!.getAttribute('href')!;
+    const other = $$<HTMLAnchorElement>('.page-roster a.plink').map((a) => a.getAttribute('href')!).find((x) => x !== pl)!;
+    const cases: [string, string, string][] = [['#/lines', '.lines .chip', 'Lineup'], ['#/roster', '.page-roster table', 'Roster'], ['#/stats', '.stats-out table', 'Stats'], ['#/club/TOR', '.page-club table', 'Roster'], ['#/home', '.home-grid', 'Home'], ['#/standings', '.page-standings', 'Standings']];
+    for (const [hash, sel, label] of cases) {
+      await open('#/tactics', '.tactic input');
+      try { await open(hash, sel); } catch (e) { throw new Error(`${hash}: ${(e as Error).message}`); }
+      await open(pl, '.page-player .ratings');
+      expect(back().textContent).toBe(`‹ ${label}`);
+      expect(back().getAttribute('href')).toBe(hash);
+    }
+    // Player to player: the origin stays.
+    await open('#/stats', '.stats-out table');
+    await open(pl, '.page-player .ratings');
+    await open(other, '.page-player .ratings');
+    expect(back().textContent).toBe('‹ Stats');
+    expect(back().getAttribute('href')).toBe('#/stats');
+  });
+});

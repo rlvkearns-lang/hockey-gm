@@ -163,6 +163,6 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
     sortableTable(logCols, v.log, { class: 'compact', empty: v.logCovers === 'all' ? 'No games played yet.' : 'No games in the last seven days.' }));
 
   root.append(
-    h('p', { class: 'back' }, h('a', { href: v.mine ? '#/roster' : `#/club/${v.club}` }, '‹ ', v.mine ? 'Your team' : clubName(v.club))),
+    h('p', { class: 'back' }, h('a', { href: app.from?.hash ?? (v.mine ? '#/roster' : `#/club/${v.club}`) }, '‹ ', app.from?.label ?? (v.mine ? 'Your team' : clubName(v.club)))),
     h('div', { class: 'pl-grid' }, head, h('div', { class: 'pl-main' }, ratings, seasons, log)));
 }
