@@ -16,6 +16,7 @@ import { newGamePage } from './ui/new-game';
 import { offseasonPage } from './ui/offseason';
 import { linesPage } from './ui/lines';
 import { playerPage } from './ui/player';
+import { playerCards } from './ui/player-card';
 import { playoffsPage } from './ui/playoffs';
 import { clubPage, rosterPage } from './ui/roster';
 import { savesPage } from './ui/saves';
@@ -76,6 +77,8 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     },
   });
   useClient(engine);
+  /** The hover card: one set of listeners on the document for every player link and Lineup chip. */
+  const cards = playerCards({ ask: (id) => engine.get({ kind: 'playerCard', id }) });
 
   /** The address the page shows; `shown` stands in when the host will not let the address change. */
   let shown: string | null = null;
@@ -92,7 +95,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     summary: null,
     storage: false,
     busy: false,
-    setSummary(s: Summary | null) { app.summary = s; const r = parse().route; bar.update(s, NAV_OF[r] ?? r); void syncTickers(); },
+    setSummary(s: Summary | null) { app.summary = s; cards.invalidate(); const r = parse().route; bar.update(s, NAV_OF[r] ?? r); void syncTickers(); },
     refresh: () => { void route(); },
     sim: (stop) => sim(stop),
     startSeason: () => startSeason(),
@@ -125,6 +128,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
   async function sim(stop: SimStop): Promise<void> {
     if (app.busy || app.summary === null) return;
     app.busy = true;
+    cards.hide();
     bar.setBusy(true);
     bar.progress(0, 1);
     let box: string | null = null;
@@ -198,6 +202,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     // the top with the focus on its heading, so a screen reader announces it.
     const moved = where !== drawn;
     const keepScroll = !moved || r === 'home' || r === 'standings';
+    cards.hide();
     clear(main);
     main.append(root);
     syncStatusHome(); // a page that took the status line into its own row leaves the home empty
@@ -249,5 +254,5 @@ export async function boot(opts: BootOptions): Promise<() => void> {
   }
 
   await start();
-  return () => { stopped = true; bar.stop(); window.removeEventListener('hashchange', onHash); document.removeEventListener('click', onClick); useClient(null); };
+  return () => { stopped = true; cards.stop(); bar.stop(); window.removeEventListener('hashchange', onHash); document.removeEventListener('click', onClick); useClient(null); };
 }

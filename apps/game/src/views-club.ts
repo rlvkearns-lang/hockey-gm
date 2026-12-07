@@ -9,10 +9,10 @@ import {
 } from '@hockey/league';
 import { STYLES, styleLabel as engineStyleLabel, type Style } from '@hockey/engine';
 import type { SimTeam } from '@hockey/sim';
-import { pct3, starsOf, untilYear } from './format';
+import { decimal, pct3, starsOf, untilYear } from './format';
 import { gameLine, retiredOf, wholeRating } from './views';
 import { attributePotentials, potentialOf, trendOf } from './views-growth';
-import type { TacticChoice, TacticDef, TacticStat, GameLogRow, LineGroup, LineGroupKey, LineOption, LinesView, PlayerView, RatingGroup, RosterRow, RosterView, TacticsView } from './protocol';
+import type { TacticChoice, TacticDef, TacticStat, GameLogRow, LineGroup, LineGroupKey, LineOption, LinesView, PlayerCard, PlayerView, RatingGroup, RosterRow, RosterView, TacticsView } from './protocol';
 
 const FS = ['LW', 'C', 'RW'] as const, DS = ['LD', 'RD'] as const;
 const UNITS: { key: Exclude<LineGroupKey, 'forwards' | 'defence'>; label: string; unit: string; count: number; size: number }[] = [
@@ -127,6 +127,11 @@ export function styleLabel(style: { primary: string; secondary: string | null } 
   return engineStyleLabel(primary as Style, secondary as Style);
 }
 
+/** A contract as a chip and the hover card show it: years left is the contract's own remaining seasons (right in-season, in the off-season and after the next season starts); null when none is on file. */
+export function contractShape(c: LeaguePlayer['contract']): LineOption['contract'] {
+  return c === null || c === undefined ? null : { capHit: c.capHit, yearsLeft: Math.max(1, c.years.length), expiry: c.expiry };
+}
+
 export function linesView(st: LeagueState): LinesView {
   const club = clubOf(st, st.userClub);
   const sk = new Map(skaterTotals(st, { club: club.id }).map((x) => [x.id, x]));
@@ -137,7 +142,7 @@ export function linesView(st: LeagueState): LinesView {
     return {
       id: p.id, name: p.name, position: p.position, overall: wholeRating(p.overall), points: s?.p ?? 0, record: goalieLine(g), style: isGoalie(p) ? null : styleLabel(p.style), scratched: scratched.has(p.id), potential: potentialOf(st, p.id), trend: trendOf(st, p.id),
       age: p.age, gp: s?.gp ?? g?.gp ?? 0, g: s?.g ?? 0, a: s?.a ?? 0, wins: g?.w ?? 0, svPct: g === undefined || g.sa === 0 ? '' : pct3(g.savePct),
-      contract: c === null || c === undefined ? null : { capHit: c.capHit, yearsLeft: Math.max(1, c.years.length), expiry: c.expiry },
+      contract: contractShape(c),
     };
   };
   const order = (a: LeaguePlayer, b: LeaguePlayer) => groupOrder(a.position) - groupOrder(b.position) || b.overall - a.overall || a.name.localeCompare(b.name);
@@ -320,6 +325,9 @@ export function ratingGroups(p: LeaguePlayer, outline: ReadonlyMap<string, numbe
   });
 }
 
+/** A category's number, as the Player page heads its group: the whole-number mean of its attributes. */
+export const groupAverage = (g: RatingGroup): number => Math.round(g.items.reduce((s, x) => s + x.value, 0) / Math.max(1, g.items.length));
+
 /** What the Player page shows of a man who retired this summer: what the summary knows, nothing of ratings or lines. */
 function retiredView(st: LeagueState, r: OffseasonPlayer): PlayerView {
   return {
@@ -383,4 +391,29 @@ export function playerView(st: LeagueState, id: string): PlayerView {
     log: log.reverse(),
     logCovers: club.id === st.userClub ? 'all' : 'recent',
   };
+}
+
+/** The hover card: built from the player page's own helpers (potential, trend, contract, category ratings) and the Stats totals. */
+export function playerCard(st: LeagueState, id: string): PlayerCard {
+  for (const club of st.clubs) {
+    const p = club.players.find((q) => q.id === id);
+    if (p === undefined) continue;
+    const goalie = isGoalie(p);
+    let season: PlayerCard['season'] = null;
+    if (goalie) {
+      const g = goalieTotals(st, { club: club.id }).find((x) => x.id === id);
+      if (g !== undefined && g.gp > 0) season = { gp: g.gp, w: g.w, svPct: g.sa === 0 ? '' : pct3(g.savePct), gaa: decimal(g.gaa, 2) };
+    } else {
+      const s = skaterTotals(st, { club: club.id }).find((x) => x.id === id);
+      if (s !== undefined && s.gp > 0) season = { gp: s.gp, g: s.g, a: s.a, p: s.p };
+    }
+    return {
+      id: p.id, name: p.name, number: p.number, position: p.position, age: p.age, club: club.id, overall: wholeRating(p.overall), trend: trendOf(st, p.id),
+      retired: false, potential: potentialOf(st, p.id), contract: contractShape(p.contract), season,
+      categories: ratingGroups(p).map((g) => [g.group, groupAverage(g)]),
+    };
+  }
+  const gone = retiredOf(st, id);
+  if (gone === undefined) throw new Error(`no player ${id} in the league`);
+  return { id: gone.id, name: gone.name, number: 0, position: gone.position, age: gone.age, club: gone.club, overall: wholeRating(gone.overall), trend: null, retired: true, potential: null, contract: null, season: null, categories: [] };
 }

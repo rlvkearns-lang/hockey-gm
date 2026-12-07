@@ -15,7 +15,7 @@ const POS: Record<string, string> = { C: 'Centre', LW: 'Left wing', RW: 'Right w
 const height = (cm: number) => { const inches = Math.round(cm / 2.54); return `${Math.floor(inches / 12)}′${inches % 12}″`; };
 
 /** A thin bar on the scale 40 to 99: an outlined track filled in the text colour. */
-const barWidth = (value: number) => `${Math.round(Math.max(0, Math.min(1, (value - 40) / 59)) * 100)}%`;
+export const barWidth = (value: number) => `${Math.round(Math.max(0, Math.min(1, (value - 40) / 59)) * 100)}%`;
 /** With a potential the bar has two parts: filled to the value, outlined to the potential. */
 function bar(value: number, potential: number | null = null): HTMLElement {
   const fill = h('span', { class: 'rb-fill' });

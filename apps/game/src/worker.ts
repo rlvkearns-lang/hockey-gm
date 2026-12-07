@@ -12,7 +12,7 @@ import { simulateQuick, type GameSimulator } from '@hockey/sim';
 import type { FromWorker, Request, ScratchReply, SimReply, ToWorker, ViewRequest } from './protocol';
 import { boxView, clubScheduleView, clubTags, dayView, home, standingsView, summary, tickersView } from './views';
 import { offseasonView } from './views-growth';
-import { linesView, playerView, rosterView, scratch, tacticsView } from './views-club';
+import { linesView, playerCard, playerView, rosterView, scratch, tacticsView } from './views-club';
 import { playoffsView, statsView } from './views-stats';
 
 const now = (): number => (typeof performance !== 'undefined' ? performance.now() : 0);
@@ -46,6 +46,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
       case 'lines': return linesView(need());
       case 'tactics': return tacticsView(need());
       case 'player': return playerView(need(), v.id);
+      case 'playerCard': return playerCard(need(), v.id);
       case 'stats': return statsView(need(), v.query);
       case 'playoffs': return playoffsView(need());
       case 'offseason': return offseasonView(need());

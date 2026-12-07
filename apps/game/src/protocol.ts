@@ -25,6 +25,8 @@ export type ViewRequest =
   | { kind: 'lines' }
   | { kind: 'tactics' }
   | { kind: 'player'; id: string }
+  /** The small card shown when a name is hovered. */
+  | { kind: 'playerCard'; id: string }
   | { kind: 'stats'; query: StatsQuery }
   | { kind: 'playoffs' }
   /** The summer after the final: who retired, who moved, the team's rookies and re-signings. Only in the off-season. */
@@ -290,6 +292,16 @@ export type PlayerView = {
   logCovers: 'all' | 'recent';
 };
 
+/** What the hover card shows: the player page's own numbers in short. `season` is null before he has played; `categories` are the player page's group headings (label, whole rating). A man who retired this summer has `retired: true` and nothing else to show. */
+export type PlayerCard = {
+  id: string; name: string; number: number; position: string; age: number; club: string; overall: number; trend: Trend;
+  retired: boolean;
+  potential: Potential | null;
+  contract: { capHit: number; yearsLeft: number; expiry: 'UFA' | 'RFA' } | null;
+  season: { gp: number; g: number; a: number; p: number } | { gp: number; w: number; svPct: string; gaa: string } | null;
+  categories: [string, number][];
+};
+
 export type StatsView = {
   query: StatsQuery & { minGp: number };
   rows: (SkaterTotal | GoalieTotal)[];
@@ -347,6 +359,7 @@ export type Views = {
   lines: LinesView;
   tactics: TacticsView;
   player: PlayerView;
+  playerCard: PlayerCard;
   stats: StatsView;
   playoffs: PlayoffsView;
   offseason: OffseasonView;

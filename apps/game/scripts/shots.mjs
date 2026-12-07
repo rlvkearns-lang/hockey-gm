@@ -944,6 +944,126 @@ rmSync(join(out, '_save.json'), { force: true });
   await c.close();
 }
 
+// Task 11: the player card on hover at 1280 (Home's scoring panel, a Stats row near the bottom so it flips above, a box
+// score, the Roster, a Lineup chip, then a drag with the card code installed) and by a held press at 390 (Home, Stats).
+// Each with the card up; where the card is, whether it is inside the window, the sideways overflow with it up.
+{
+  const t = (log.checks.task11 = { inside: {}, flipped: null, overflow390: {}, held: {}, drag: null });
+  const cardBox = (pg) => pg.evaluate(() => {
+    const c = document.querySelector('.pc-card');
+    if (c === null) return null;
+    const r = c.getBoundingClientRect();
+    return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height), inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, text: c.textContent.slice(0, 160) };
+  });
+  const hoverShot = async (pg, name, sel) => {
+    await pg.mouse.move(2, 2);
+    await pg.waitForTimeout(250);
+    await pg.hover(sel);
+    await pg.waitForSelector('.pc-card', { timeout: 5000 });
+    await pg.waitForTimeout(120);
+    const b = await cardBox(pg);
+    t.inside[name] = b;
+    await pg.screenshot({ path: join(out, `45-card-${name}-1280.png`), fullPage: false });
+    return b;
+  };
+  const { ctx: c, p: pg } = await open({ viewport: { width: 1280, height: 900 }, colorScheme: 'dark' });
+  await pg.goto(url);
+  await pg.waitForSelector('.new-game');
+  await pg.click('#start');
+  await pg.waitForSelector('.home-grid');
+  await sim(pg, 'week');
+  await sim(pg, 'week');
+  await hoverShot(pg, 'home', '.home-grid .nm a.plink');
+  // Stats: a row near the bottom of the window, so the card does not fit below.
+  await navTo(pg, '#/stats');
+  await pg.waitForSelector('table.data tbody a.plink');
+  await pg.evaluate(() => { const a = document.querySelectorAll('table.data tbody a.plink')[12]; const r = a.getBoundingClientRect(); window.scrollBy(0, r.top - 800); });
+  await pg.waitForTimeout(150);
+  const row = await pg.evaluate(() => { const a = [...document.querySelectorAll('table.data tbody a.plink')].find((x) => x.getBoundingClientRect().top > 700 && x.getBoundingClientRect().bottom < 880); a.dataset.pcRow = '1'; return a.getBoundingClientRect().top; });
+  const sb = await hoverShot(pg, 'stats-bottom', 'a.plink[data-pc-row="1"]');
+  t.flipped = { linkTop: Math.round(row), cardBottom: sb.y + sb.h, above: sb.y + sb.h <= row };
+  // A box score.
+  await pg.goto(`${url}#/home`);
+  await pg.waitForSelector('.home-grid');
+  const box = await pg.$eval('a[href^="#/game/"]', (a) => a.getAttribute('href'));
+  await pg.goto(`${url}${box}`);
+  await pg.waitForSelector('.box-head');
+  await pg.waitForSelector('.goals a.plink, .three-stars a.plink');
+  await hoverShot(pg, 'box', '.goals a.plink, .three-stars a.plink');
+  // The Roster.
+  await navTo(pg, '#/roster');
+  await pg.waitForSelector('.page-roster tbody a.plink');
+  await hoverShot(pg, 'roster', '.page-roster tbody tr:nth-child(4) a.plink');
+  // A Lineup chip, then a drag with the card installed: the card is gone during the drag and the two men swap.
+  await navTo(pg, '#/lines');
+  await pg.waitForSelector('[data-coach="forwards"]');
+  await pg.click('[data-coach="forwards"]');
+  await pg.waitForFunction(() => !document.querySelector('.chip[data-group="forwards"]').disabled && document.querySelector('.chip[data-group="forwards"]').dataset.player !== '');
+  const slot = (u, k) => `.chip[data-group="forwards"][data-unit="${u}"][data-slot="${k}"]`;
+  await hoverShot(pg, 'lines-chip', slot(0, 0));
+  const w1 = await pg.$eval(slot(0, 0), (e) => e.dataset.player), w4 = await pg.$eval(slot(3, 0), (e) => e.dataset.player);
+  await pg.mouse.move(2, 2);
+  await pg.waitForTimeout(250);
+  let during = null;
+  await dragChip(pg, slot(0, 0), slot(3, 0), async () => { during = await pg.evaluate(() => ({ card: document.querySelector('.pc-card') !== null, dragging: document.body.classList.contains('chip-dragging') })); });
+  await pg.waitForFunction(([s, id]) => document.querySelector(s)?.dataset.player === id, [slot(0, 0), w4]);
+  t.drag = { cardWhileDragging: during, swapped: (await pg.$eval(slot(3, 0), (e) => e.dataset.player)) === w1, cardAfter: (await pg.$('.pc-card')) !== null };
+  // Click-to-move with the card code installed: pick one up (no card on a picked chip), put it on another.
+  await pg.setViewportSize({ width: 1280, height: 900 });
+  await pg.mouse.move(2, 2);
+  await pg.waitForTimeout(200);
+  const a1 = await pg.$eval(slot(1, 1), (e) => e.dataset.player), b1 = await pg.$eval(slot(2, 1), (e) => e.dataset.player);
+  await pg.click(slot(1, 1));
+  await pg.waitForTimeout(600);
+  t.pickedNoCard = (await pg.$('.pc-card')) === null && await pg.$eval(slot(1, 1), (e) => e.classList.contains('picked'));
+  await pg.click(slot(2, 1));
+  await pg.waitForFunction(([s, id]) => document.querySelector(s)?.dataset.player === id, [slot(1, 1), b1]);
+  t.click = { swapped: (await pg.$eval(slot(2, 1), (e) => e.dataset.player)) === a1 };
+  await c.close();
+
+  // 390: a press held on a name shows the card; letting go does not follow the link.
+  const { ctx: c2, p: pm } = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2, colorScheme: 'dark' });
+  await pm.goto(url);
+  await pm.waitForSelector('.new-game');
+  await pm.click('#start');
+  await pm.waitForSelector('.home-grid');
+  await sim(pm, 'week');
+  await sim(pm, 'week');
+  const cdp = await c2.newCDPSession(pm);
+  const holdShot = async (name, sel, hash) => {
+    await pm.evaluate(() => window.scrollTo(0, 0));
+    const el = await pm.$(sel);
+    await el.scrollIntoViewIfNeeded();
+    const r = await el.boundingBox();
+    const P = { x: Math.round(r.x + Math.min(r.width / 2, 30)), y: Math.round(r.y + r.height / 2) };
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [P] });
+    await pm.waitForTimeout(800);
+    const b = await cardBox(pm);
+    t.held[name] = { ...b, hash: await pm.evaluate(() => location.hash), overflow: await pm.evaluate(() => document.documentElement.scrollWidth - window.innerWidth) };
+    t.overflow390[name] = t.held[name].overflow;
+    await pm.screenshot({ path: join(out, `45-card-${name}-390.png`), fullPage: false });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await pm.waitForTimeout(500);
+    t.held[name].afterHash = await pm.evaluate(() => location.hash);
+    t.held[name].followed = t.held[name].afterHash !== hash;
+    // A touch anywhere else puts it down.
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 5, y: 400 }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await pm.waitForTimeout(200);
+    t.held[name].goneAfterTouch = (await pm.$('.pc-card')) === null;
+  };
+  await holdShot('home', '.home-grid .nm a.plink', '#/home');
+  await navTo(pm, '#/stats');
+  await pm.waitForSelector('table.data tbody a.plink');
+  const hash = await pm.evaluate(() => location.hash);
+  await holdShot('stats', 'table.data tbody tr:nth-child(3) a.plink', hash);
+  // A short tap on a name still follows it.
+  await pm.tap('table.data tbody tr:nth-child(4) a.plink');
+  await pm.waitForSelector('.pl-id');
+  t.tapFollows = (await pm.evaluate(() => location.hash)).startsWith('#/player/');
+  await c2.close();
+}
+
 await browser.close();
 writeFileSync(join(out, 'log.json'), JSON.stringify(log, null, 2));
 console.log(JSON.stringify(log, null, 2));

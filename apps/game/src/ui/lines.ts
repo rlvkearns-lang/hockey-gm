@@ -8,7 +8,7 @@
  */
 import type { ClubPatch } from '@hockey/league';
 import type { LineGroup, LineGroupKey, LineOption, LinesView } from '../protocol';
-import { money } from '../format';
+import { money, yrs } from '../format';
 import { autosave } from '../store';
 import type { App } from './app';
 import { h, playerLink, potStars, teamTabs } from './dom';
@@ -40,7 +40,6 @@ function readSide(): Side {
 function writeSide(s: Side): void {
   try { localStorage.setItem(SIDE_KEY, s); } catch { /* storage blocked: the choice lasts for this visit */ }
 }
-const yrs = (n: number) => `${n} ${n === 1 ? 'yr' : 'yrs'}`;
 /** The chip's last row, as parts: "12 GP", "4 G", "7 A"; a goalie's "9 GP", "6 W", ".917"; the contract's "$7.5M", "3 yrs", "UFA". */
 function lastParts(o: LineOption, side: Side): string[] {
   if (side === 'contract') return o.contract === null ? ['—'] : [money(o.contract.capHit), yrs(o.contract.yearsLeft), o.contract.expiry];
