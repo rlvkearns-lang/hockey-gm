@@ -687,3 +687,55 @@ The owner, on the Team page's table header (`# Player Pos OVR POT Next game Age 
 - [ ] **Step 2: Run, see them fail. Step 3: Implement. Step 4: `npm -w apps/game run test`, `npm run typecheck`, `npm -w apps/game run build:single`.**
 - [ ] **Step 5:** Screenshots into `apps/game/shots-game/`: the Team page at 1280 and 390 in the regular season, and in the playoffs with the switch on Playoffs (sim a season to get there). Look at them: nothing overlaps, the name stays readable while the table scrolls sideways at 390.
 - [ ] **Step 6: Commit and push.**
+
+---
+
+### Task 14: The real NHL numbers on a player's page are shown season by season
+
+A player's page shows a row labelled `2025-26 (real)`. The numbers in it are the sum of two real seasons (2025-26, and 2026-27 up to the day the data was taken), so the row reads wrong: Tom Willander shows 97 games played, Alex Killorn 112. 441 players show more than 82. The sum (`real`) is right for what uses it (ratings, the coach, career games) and must stay; the page needs each season on its own row.
+
+**Files:**
+- Modify: `packages/data/src/build.ts` (the player's real lines), `packages/data/league.json` (rebuilt: `npm run data:build`), the league's player type where `real` is typed (`packages/league/src/types.ts` or where `LeaguePlayer` lives), `apps/game/src/protocol.ts`, `apps/game/src/views-club.ts`, `apps/game/src/ui/player.ts`, `apps/game/src/ui/player-card.ts` if it shows real numbers, and their tests
+
+**What to build.**
+
+- In the data build each player gains `realSeasons`: one entry for each real season he has numbers in, oldest first, each `{ season: string, gp, goals, assists, shots, toi, shotsAgainst?, saves? }` with the same meaning and units as `real` (`season` as `"2025-26"`). `real` itself does not change, and `real` equals the field-by-field sum of `realSeasons` for every player (test this over the whole league file). A man with no real numbers has `realSeasons: []` and `real: null` as now.
+- The league file also gains `snapshot`-aware labelling data only if it is not already there: the file already carries `season` (the season in progress when the data was taken) and `snapshot` (the date). Do not add a second copy.
+- Nothing else in the build changes: every rating, overall, potential and contract in `league.json` is the same as before (test: load the committed file from git `HEAD` before your change and compare every player with `realSeasons` removed).
+- The player page's Season table shows one row for each real season, oldest first, in place of the single real row: a finished season is labelled `2025-26 (real)`; the season in progress when the data was taken is labelled `2026-27 (real, to Dec 5)` (the month and day of the league file's `snapshot` date, formatted the way the page formats dates elsewhere, without the weekday). The cells are the same as the real row has now, for skaters and for goalies.
+- A save made before this change has players without `realSeasons`. For them the page shows the single summed row as now, labelled with both seasons: `2025-27 (real)`. No save conversion.
+- If the hover card or any other place shows the real numbers under a single-season label, apply the same rule there. Name in the report each place you checked.
+
+**Rules:** labels and numbers only, no sentences. Every word a person reads says "team". `packages/sim` and `packages/engine` are not touched. No number in the sim or the league changes: `npm -w packages/data run test`, `npm -w packages/league run test` and `npm -w apps/game run test` pass with no bar moved.
+
+- [ ] **Step 1: Tests** as named above, plus: Willander's page (new game) has two real rows whose GP add up to his `real.gp`, neither over 84; a goalie's rows carry SA, SV and SV% for each season; a state whose players lack `realSeasons` shows one row labelled `2025-27 (real)`.
+- [ ] **Step 2: Run, see them fail. Step 3: Implement and rebuild `league.json`. Step 4: the three test commands above, `npm run typecheck`, `npm -w apps/game run build:single`.**
+- [ ] **Step 5:** Report the size of `league.json` before and after. Screenshot one skater's and one goalie's page at 1280 and 390 into `apps/game/shots-game/` and look at them.
+- [ ] **Step 6: Commit and push.**
+
+---
+
+### Task 15: The Retired list shows each man's last season and sorts by points
+
+The owner, on the off-season page's Retired heading: "retired players should be sorted by points, with the ability to sort between teams, pg, g, a, p, etc. sort between positions as well".
+
+Today the list has Player, Team, Age, Pos and OVR and is in the order the league retired them.
+
+**Files:**
+- Modify: `packages/league/src/types.ts` (`OffseasonPlayer`), `packages/league/src/offseason.ts` (`retire`), `apps/game/src/protocol.ts` (`OffseasonView['retired']`), the view that builds it (`apps/game/src/views.ts` or where `retired` is filled), `apps/game/src/ui/offseason.ts` (`retiredTable`, `retiredBlock`), and their tests
+
+**What to build.**
+
+- When a man retires, the league records his last regular season on his `OffseasonPlayer` entry: `last: { gp, g, a, p }` for a skater, `last: { gp, g: 0, a: 0, p: 0, w, svPct }` for a goalie (`svPct` 0..1, 0 with no shot faced), read from the season's totals the way `skaterTotals` / `goalieTotals` count them. A man who did not play has zeros. The field is optional in the type: a save whose summer was worked out before this change has none.
+- Nothing else about retirement changes: who retires, the holes, the history entry and every seeded draw are the same (test: the same seed retires the same men in the same order as before).
+- The Retired table's columns: Player, Team, Pos, Age, OVR, GP, G, A, P (P in the strong style the other tables use for points). Each heading sorts on a click, as `sortableTable` already does.
+- The first order is by P, highest first; ties by G, then by name. Your team's table and the league's table both.
+- A row without `last` (an old save) shows blanks in the four stat cells and sorts after the rows that have numbers.
+- The layout stays: your team's men first and open, the league's behind the heading that opens.
+
+**Rules:** labels and numbers only, no sentences. Every word a person reads says "team". `packages/sim`, `packages/engine` and `packages/data` are not touched. No existing bar moves.
+
+- [ ] **Step 1: Tests.** After a simulated season at a fixed seed: every retired entry has `last`, and for three of them (a forward, a defenceman, a goalie) it equals that man's line in the season's totals taken just before the summer; the retired ids and their order equal those of the same seed before the change (keep the expected list in the test as taken from `HEAD` before your change); the table's headers are exactly the list above; the first row of the league table has the most points; clicking Team sorts by team, clicking Pos sorts by position; a list whose rows lack `last` renders with blank stat cells and no error.
+- [ ] **Step 2: Run, see them fail. Step 3: Implement. Step 4: `npm -w packages/league run test`, `npm -w apps/game run test`, `npm run typecheck`, `npm -w apps/game run build:single`.**
+- [ ] **Step 5:** Screenshot the off-season page with the league's list open at 1280 and 390 into `apps/game/shots-game/`; look at them (no sideways scroll of the page at 390).
+- [ ] **Step 6: Commit and push.**
