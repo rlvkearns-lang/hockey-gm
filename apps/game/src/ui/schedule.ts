@@ -104,7 +104,7 @@ async function monthPage(app: App, root: HTMLElement, wanted: string | undefined
       const inMonth = monthOf(date) === ym;
       const isToday = date === today;
       const day = Number(date.slice(8));
-      const num = isToday ? `${day} · today` : inMonth ? String(day) : `${monthName(monthOf(date)).name.slice(0, 3)} ${day}`;
+      const num: string | (string | HTMLElement)[] = isToday ? [String(day), h('span', { class: 'tw' }, ' · today')] : inMonth ? String(day) : `${monthName(monthOf(date)).name.slice(0, 3)} ${day}`;
       const played = g?.score !== undefined;
       const can = pickable(date);
       const body = g === undefined ? [] : [
@@ -112,8 +112,8 @@ async function monthPage(app: App, root: HTMLElement, wanted: string | undefined
         resultText(g, me),
       ];
       const cover = can
-        ? h('button', { type: 'button', class: 'n cover', 'data-pick': date, 'aria-pressed': pick.date === date ? 'true' : 'false', 'aria-label': `${dateLong(date)}: select`, onclick: () => select(date) }, num)
-        : h('a', { class: 'n cover', href: `#/schedule/${date}`, 'aria-label': `${dateLong(date)}: scores` }, num);
+        ? h('button', { type: 'button', class: 'n cover', 'data-pick': date, 'aria-pressed': pick.date === date ? 'true' : 'false', 'aria-label': `${dateLong(date)}: select`, onclick: () => select(date) }, ...(Array.isArray(num) ? num : [num]))
+        : h('a', { class: 'n cover', href: `#/schedule/${date}`, 'aria-label': `${dateLong(date)}: scores` }, ...(Array.isArray(num) ? num : [num]));
       return h('div', { class: `cell${isToday ? ' today' : ''}${inMonth ? '' : ' out'}${played ? ' past' : ''}${can ? ' pickable' : ''}${pick.date === date ? ' sel' : ''}`, 'data-date': date },
         cover,
         g === undefined ? null : played ? h('a', { class: 'game', href: boxHref(g.id), 'aria-label': `Box score, ${dateLong(date)}` }, ...body) : h('div', { class: 'game' }, ...body));

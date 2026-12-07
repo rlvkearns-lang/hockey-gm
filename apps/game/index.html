@@ -289,7 +289,9 @@ a.r:hover { text-decoration: none; }
 .cell .res { font: 500 12px/1 var(--mono); color: var(--muted); }
 .cell.out { opacity: .55; }
 .cell.today { background: var(--raised); box-shadow: inset 0 3px 0 var(--accent), inset 0 0 0 2px var(--accent); }
-.cell.today .n { color: var(--accent); }
+.cell.today .n { color: var(--accent); white-space: nowrap; }
+/* Beside the rail a cell is too narrow for the word: the highlight and the side panel say today. */
+@media (max-width: 1399px) { .cell .n .tw { display: none; } }
 .cal-list { display: none; list-style: none; margin: 0; padding: 0; }
 .cal-list li a { display: grid; grid-template-columns: 9.2em minmax(0, 1fr) auto; gap: 12px; align-items: baseline; padding: 11px 0; border-bottom: 1px solid var(--line); }
 .cal-list li.today a { box-shadow: inset 0 2px 0 var(--accent); background: var(--raised); padding-left: 8px; padding-right: 8px; }
@@ -469,7 +471,8 @@ fieldset.tactic > p { margin: 8px 0 6px; }
 .pl-id .kvs { margin-top: 14px; border-top: 1px solid var(--line); }
 .pl-main { min-width: 0; }
 .ratings { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 44px; }
-.rgroup h2 { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--text); padding-bottom: 8px; margin-bottom: 4px; }
+.rgroup h2 { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 12px; border-bottom: 1px solid var(--text); padding-bottom: 8px; margin-bottom: 4px; }
+.rgroup h2 .rname { min-width: 0; white-space: nowrap; }
 .rgroup h2 .num { color: var(--text); font-size: 15px; letter-spacing: 0; }
 .rgroup h2 .rhead { display: inline-flex; align-items: center; line-height: 21px; height: 21px; gap: 10px; white-space: nowrap; flex: none; }
 .stars { display: inline-flex; font-size: 21px; line-height: 1; letter-spacing: 0; }

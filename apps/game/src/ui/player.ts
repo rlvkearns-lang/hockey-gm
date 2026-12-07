@@ -89,7 +89,7 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
     contractBlock(v.contract));
 
   const ratings = h('section', { class: 'panel' }, h('div', { class: 'ratings' }, ...v.ratings.map((g) => h('div', { class: 'rgroup' },
-    h('h2', null, g.group, h('span', { class: 'rhead' }, stars(g.stars), h('span', { class: 'num' }, Math.round(g.items.reduce((s, x) => s + x.value, 0) / Math.max(1, g.items.length))))),
+    h('h2', null, h('span', { class: 'rname' }, g.group), h('span', { class: 'rhead' }, stars(g.stars), h('span', { class: 'num' }, Math.round(g.items.reduce((s, x) => s + x.value, 0) / Math.max(1, g.items.length))))),
     h('div', { class: 'rlist' }, ...g.items.map((it) => h('div', { class: 'attr' }, h('span', { class: 'rname' }, it.label), h('b', { class: 'rval num' }, it.value), bar(it.value, it.potential))))))));
 
   // Real last season beside this season's simulated lines.
