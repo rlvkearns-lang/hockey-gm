@@ -5,7 +5,7 @@
 import { goalieTotals, skaterTotals, standings, userGameAhead, type GameSlot, type LeaguePlayer, type LeagueState, type NewsItem, type NamedStop } from '@hockey/league';
 import type { SimResult } from '@hockey/sim';
 import { addDays, clock, periodLabel, pct3 } from './format';
-import type { BoxGoal, BoxGoalie, BoxSkater, BoxView, ClubScheduleView, ClubTag, DayView, GameLine, HomeView, Leader, StandingsView, StopButton, Summary } from './protocol';
+import type { BoxGoal, BoxGoalie, BoxSkater, BoxView, ClubScheduleView, ClubTag, DayView, GameLine, HomeView, Leader, ScorerRow, StandingsView, StopButton, Summary } from './protocol';
 
 /** A rating as the page shows it: a whole number (the league file stores ratings to one decimal on the raised scale, ruling T12.2). */
 export const wholeRating = (x: number): number => Math.round(x);
@@ -96,7 +96,29 @@ export function home(st: LeagueState): HomeView {
     },
     topScorers: skaterTotals(st, { club: st.userClub }).slice(0, 8)
       .map((x) => ({ id: x.id, name: x.name, club: x.club, position: x.position, gp: x.gp, g: x.g, a: x.a, p: x.p, plusMinus: x.plusMinus })),
+    last5: lastFive(st, played, who),
   };
+}
+
+/** The club's last five games played (oldest first) and its skaters' lines summed over them, most points first. */
+function lastFive(st: LeagueState, played: GameSlot[], who: Map<string, { p: LeaguePlayer; club: string }>): HomeView['last5'] {
+  const games = played.slice(-5);
+  const sum = new Map<string, { gp: number; g: number; a: number; pm: number }>();
+  for (const s of games) {
+    const rec = st.results[s.id]!;
+    if (rec.trimmed === true) continue;
+    const side = s.home === st.userClub ? 'home' : 'away';
+    for (const l of rec.result.skaters) {
+      if (l.side !== side) continue;
+      const t = sum.get(l.id) ?? { gp: 0, g: 0, a: 0, pm: 0 };
+      sum.set(l.id, { gp: t.gp + 1, g: t.g + l.goals, a: t.a + l.assists, pm: t.pm + l.plusMinus });
+    }
+  }
+  const scorers: ScorerRow[] = [...sum].map(([id, t]) => {
+    const p = who.get(id)?.p;
+    return { id, name: p?.name ?? id, club: st.userClub, position: p?.position ?? '', gp: t.gp, g: t.g, a: t.a, p: t.g + t.a, plusMinus: t.pm };
+  }).sort((a, b) => b.p - a.p || b.g - a.g || a.gp - b.gp || (a.id < b.id ? -1 : 1)).slice(0, 8);
+  return { games: games.map((s) => gameLine(st, s)), scorers };
 }
 
 /** How much a league item matters on the home page (higher first); the user club's items come before all of them. */

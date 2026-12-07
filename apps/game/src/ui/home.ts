@@ -3,7 +3,7 @@
  * result and the news; the division; the club's scoring and the league leaders) and last night's finals as a ticker.
  */
 import { dayHead, initialName, monthDay, record } from '../format';
-import type { HomeView, Leader } from '../protocol';
+import type { HomeView, Leader, ScorerRow } from '../protocol';
 import type { App } from './app';
 import { clubHref, clubName, h, playerLink, shortName } from './dom';
 import { boxHref, outcomeOf, resultCell, resultLetter, suffix } from './games';
@@ -90,10 +90,31 @@ function division(v: HomeView, me: string): HTMLElement {
       h('span', { class: 'nm' }, shortName(r.club)), h('span', { class: 'm' }, record(r.w, r.l, r.otl)), h('span', { class: 'b' }, r.pts)))));
 }
 
+/** Which numbers the club's scoring panel shows; kept while the page is open. */
+let scoringMode: 'season' | 'last5' = 'season';
+
 function scoring(v: HomeView, me: string): HTMLElement {
-  return h('section', { class: 'panel' }, h('h2', null, `${shortName(me, true)} scoring`),
-    v.topScorers.length === 0 ? h('p', { class: 'empty' }, 'No games yet') : h('div', { class: 'rows' }, ...v.topScorers.slice(0, 5).map((p) => h('div', { class: 'r r-pl' },
-      h('span', { class: 'nm' }, playerLink(p.id, initialName(p.name))), h('span', { class: 'm' }, `${p.gp} GP · ${p.g} G ${p.a} A`), h('span', { class: 'b' }, p.p)))));
+  const body = h('div', null);
+  const pick = (mode: typeof scoringMode, label: string) => h('button', { type: 'button', 'aria-pressed': 'false', onclick: () => { scoringMode = mode; draw(); } }, label);
+  const buttons: [typeof scoringMode, HTMLElement][] = [['season', pick('season', 'Season')], ['last5', pick('last5', 'Last 5')]];
+  const rows = (list: ScorerRow[]) => (list.length === 0 ? h('p', { class: 'empty' }, 'No games yet') : h('div', { class: 'rows' }, ...list.slice(0, 5).map((p) => h('div', { class: 'r r-pl' },
+    h('span', { class: 'nm' }, playerLink(p.id, initialName(p.name))), h('span', { class: 'm' }, `${p.gp} GP · ${p.g} G ${p.a} A`), h('span', { class: 'b' }, p.p)))));
+  const draw = () => {
+    for (const [mode, b] of buttons) b.setAttribute('aria-pressed', String(mode === scoringMode));
+    const strip = scoringMode === 'last5' && v.last5.games.length > 0
+      ? h('div', { class: 'l5' }, ...v.last5.games.map((g) => {
+          const o = outcomeOf(g, me), home = g.home === me, sc = g.score!;
+          return h('a', { class: 'l5-g', href: boxHref(g.id), title: monthDay(g.date) },
+            o === null ? null : resultLetter(o), h('span', { class: 'l5-sc' }, `${home ? sc.home : sc.away}-${home ? sc.away : sc.home}${suffix(g)}`),
+            h('span', { class: 'l5-opp' }, `${home ? 'vs' : '@'} ${home ? g.away : g.home}`));
+        }))
+      : null;
+    body.replaceChildren(...(strip === null ? [] : [strip]), rows(scoringMode === 'last5' ? v.last5.scorers : v.topScorers));
+  };
+  draw();
+  return h('section', { class: 'panel' },
+    h('div', { class: 'panel-head' }, h('h2', null, `${shortName(me, true)} scoring`), h('div', { class: 'seg', role: 'group', 'aria-label': 'Games counted' }, ...buttons.map(([, b]) => b))),
+    body);
 }
 
 function leaders(v: HomeView, me: string): HTMLElement {

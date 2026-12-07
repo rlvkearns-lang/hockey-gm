@@ -76,6 +76,18 @@ describe('the worker', () => {
     for (const l of [...home.leaders.points, ...home.leaders.goals, ...home.leaders.assists]) expect(l.gp).toBe(gpOf.get(l.id));
     for (const p of home.topScorers) expect(p.gp).toBe(gpOf.get(p.id));
     expect(home.topScorers.every((p) => p.club === 'VAN')).toBe(true);
+    // Last five (owner comment: a way to see the last 5 games): the club's newest games and its scoring over them.
+    const five = played.slice(-5);
+    expect(home.last5.games.map((g) => g.id)).toEqual(five.map((s) => s.id));
+    const pts = new Map<string, number>();
+    for (const s of five) {
+      const rec = st.results[s.id]!;
+      if (rec.trimmed === true) throw new Error('the club\'s own games are kept in full');
+      for (const l of rec.result.skaters) if (l.side === (s.home === 'VAN' ? 'home' : 'away')) pts.set(l.id, (pts.get(l.id) ?? 0) + l.goals + l.assists);
+    }
+    expect(home.last5.scorers.length).toBeGreaterThan(0);
+    for (const p of home.last5.scorers) { expect(p.p).toBe(pts.get(p.id)); expect(p.gp).toBeLessThanOrEqual(five.length); }
+    expect(home.last5.scorers[0]!.p).toBe(Math.max(...pts.values()));
     expect(home.news.length).toBeGreaterThan(0);
     // The news keeps the club's own results of the week (only the last game, shown as the headline, is left out).
     const inNews = new Set(home.news.filter((n) => n.kind === 'result').map((n) => n.game));

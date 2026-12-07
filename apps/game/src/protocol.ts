@@ -118,8 +118,12 @@ export type HomeView = {
   divisionName: string;
   leaders: { points: Leader[]; goals: Leader[]; assists: Leader[]; savePct: Leader[] };
   /** The user club's top scorers (regular season). */
-  topScorers: { id: string; name: string; club: string; position: string; gp: number; g: number; a: number; p: number; plusMinus: number }[];
+  topScorers: ScorerRow[];
+  /** The user club's last five games played (oldest first) and its scorers over them. */
+  last5: { games: GameLine[]; scorers: ScorerRow[] };
 };
+
+export type ScorerRow = { id: string; name: string; club: string; position: string; gp: number; g: number; a: number; p: number; plusMinus: number };
 
 export type StandingsView = {
   rows: StandingRow[];
