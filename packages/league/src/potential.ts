@@ -47,28 +47,50 @@ export function starsOf(overall: number): number {
 /** The error (one standard deviation, overall points) of this season's estimate. */
 const errorOf = (age: number, games: number): number => Math.max(P.err.min, P.err.base - P.err.perYear * Math.max(0, age - 18) - (P.err.per82 * games) / 82);
 
+/** The rung of a tier name on this ladder, else on the ladder that holds it (clamped to this ladder's length); -1 for none. */
+function rungOf(tier: Tier, ladder: readonly (readonly [Tier, number])[]): number {
+  const here = ladder.findIndex(([t]) => t === tier);
+  if (here >= 0) return here;
+  for (const l of [P.ladders.F, P.ladders.D, P.ladders.G] as readonly (readonly (readonly [Tier, number])[])[]) {
+    const i = l.findIndex(([t]) => t === tier);
+    if (i >= 0) return Math.min(i, ladder.length - 1);
+  }
+  return -1;
+}
+
 /** The estimate for this season: truth plus an error that shrinks with age and NHL games; `prev` holds the tier within one step. */
 export function showPotential(p: LeaguePlayer, dev: Dev, games: number, seed: number, season: string, prev?: ShownPotential): ShownPotential {
   if (p.age >= lockAge(dev)) return { stars: starsOf(p.overall), tier: tierOf(p.position, p.overall), sure: null, range: null, locked: true, pot: null };
   const err = errorOf(p.age, games);
   const r = streamOf(seed, p.id, `shown:${season}`);
-  const z = gauss(r);
-  const estimate = round1(clamp(Math.max(p.overall, potentialOverall(p, dev) + z * err), p.overall, 99));
+  const z0 = gauss(r);
+  const truth = potentialOverall(p, dev);
+  let estimate = round1(clamp(Math.max(p.overall, truth + z0 * err), p.overall, 99));
+  let z = z0;
+  if (prev !== undefined) {
+    const ladder = ladderOf(p.position);
+    const natural = ladder.findIndex(([t]) => t === tierOf(p.position, estimate));
+    const from = rungOf(prev.tier, ladder);
+    if (from >= 0) {
+      const rung = clamp(natural, from - 1, from + 1);
+      if (rung !== natural) {
+        const lo = ladder[rung]![1], hi = rung === 0 ? 99 : ladder[rung - 1]![1] - 0.1;
+        // His current overall wins over the band: if he has already passed it, the tier follows him.
+        estimate = round1(clamp(Math.max(clamp(estimate, lo, hi), p.overall), p.overall, 99));
+        z = (estimate - truth) / err;
+      }
+    }
+  }
+  const tier = tierOf(p.position, estimate);
   const keys = attrKeys(p), cur = attrValues(p);
   const pot = keys.map((k, i) => {
     const g = gauss(r);
     const kind = isG(p) ? GOALIE_KIND[k]! : KIND_OF[k]!;
-    const truth = Math.max(cur[i]!, dev.pot[i] ?? cur[i]!);
+    const base = Math.max(cur[i]!, dev.pot[i] ?? cur[i]!);
     if (kind === 'fixed' || kind === 'durability') return nz(round1(cur[i]!));
     const e = err * P.attr.scale * (P.attr.shared * z + Math.sqrt(1 - P.attr.shared * P.attr.shared) * g);
-    return nz(round1(clamp(truth + e, cur[i]!, 99)));
+    return nz(round1(clamp(base + e, cur[i]!, Math.max(99, cur[i]!))));
   });
-  let tier = tierOf(p.position, estimate);
-  if (prev !== undefined) {
-    const names = ladderOf(p.position).map(([t]) => t);
-    const at = names.indexOf(prev.tier), now = names.indexOf(tier);
-    if (at >= 0 && now >= 0) tier = names[clamp(now, at - 1, at + 1)]!;
-  }
   const sure = err < P.sure.high ? 'high' : err < P.sure.medium ? 'medium' : 'low';
   const lo = nz(round1(clamp(estimate - P.rangeErrors * err, p.overall, 99)));
   const hi = nz(round1(clamp(estimate + P.rangeErrors * err, Math.max(lo, p.overall), 99)));

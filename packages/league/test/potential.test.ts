@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { GOALIE_ATTRS, SKATER_ATTRS } from '@hockey/engine';
+import { TUNING } from '../src/tuning';
 import { lockAge, potentialOverall, showPotential, starsOf, tierOf } from '../src/potential';
 import { makeDev } from '../src/growth';
 import { newLeague } from '../src/season';
@@ -64,7 +66,8 @@ describe('potential as shown', () => {
       const prev: ShownPotential = { ...free, tier: 'Depth' };
       const s = showPotential(p, dv, 0, 7, SEASON, !isF(p) ? undefined : prev);
       if (!isF(p)) continue;
-      expect(names.indexOf(s.tier)).toBeGreaterThanOrEqual(names.indexOf('Top 9'));
+      // one step from Depth is Top 9, unless his current overall is already above it (it wins)
+      expect(names.indexOf(s.tier)).toBeGreaterThanOrEqual(Math.min(names.indexOf('Top 9'), names.indexOf(tierOf(p.position, p.overall))));
       if (s.tier !== free.tier) moved++;
     }
     expect(moved).toBeGreaterThan(0);
@@ -88,22 +91,24 @@ describe('potential as shown', () => {
     expect([66, 79, 85, 90, 93, 96, 50, 99].map(starsOf)).toEqual([0.5, 2.5, 3.5, 4, 4.5, 5, 0.5, 5]);
   });
 
-  it('pot has the order and length of dev.pot, never below the current attribute, top 99, one decimal, no -0', () => {
-    for (const p of young) {
-      const dv = devOf(p), s = showPotential(p, dv, 0, 7, SEASON);
-      if (s.pot === null) continue;
-      expect(s.pot.length).toBe(dv.pot.length);
-      const cur = p.position === 'G' ? Object.values(p.goalie!) : Object.values(p.attrs);
-      s.pot.forEach((v, i) => {
-        expect(v).toBeLessThanOrEqual(99);
+  it('pot: same order and length as dev.pot, never below the current attribute, top 99, one decimal, no -0 (new league, real file)', () => {
+    const st = newLeague(leagueFile(), leagueFile().clubs[0]!.id, 7, { growth: true });
+    let n = 0;
+    for (const c of st.clubs) for (const p of c.players) {
+      const s = st.shown[p.id]!;
+      if (s.locked) continue;
+      n++;
+      const cur = p.position === 'G' ? GOALIE_ATTRS.map((k) => p.goalie![k]) : SKATER_ATTRS.map((k) => p.attrs[k]);
+      expect(s.pot!.length).toBe(st.dev[p.id]!.pot.length);
+      expect(cur.length).toBe(s.pot!.length);
+      s.pot!.forEach((v, i) => {
+        expect(v, `${p.id} ${i}`).toBeGreaterThanOrEqual(cur[i]!);
+        expect(v).toBeLessThanOrEqual(Math.max(99, cur[i]!));
         expect(Math.abs(v * 10 - Math.round(v * 10))).toBeLessThan(1e-6);
         expect(Object.is(v, -0)).toBe(false);
-        expect(cur.length).toBe(s.pot!.length);
       });
     }
-    const p = young[0]!, s = showPotential(p, devOf(p), 0, 7, SEASON);
-    expect(potentialOverall(p, devOf(p))).toBeGreaterThanOrEqual(p.overall - 1);
-    expect(s.pot).not.toBeNull();
+    expect(n).toBeGreaterThan(100);
   });
 
   it('the hidden truth is not reachable from shown: the shown pot differs from dev.pot for most unlocked young players', () => {
@@ -143,5 +148,56 @@ describe('potential as shown', () => {
     expect(l.growth).toBe(true);
     expect(Object.keys(l.shown).length).toBe(Object.keys(l.dev).length);
     expect(Object.keys(l.shown).length).toBeGreaterThan(700);
+  });
+
+  describe('prev holds the tier within one rung', () => {
+    const lad = (p: LeaguePlayer) => (p.position === 'G' ? TUNING.potential.ladders.G : p.position === 'LD' || p.position === 'RD' ? TUNING.potential.ladders.D : TUNING.potential.ladders.F);
+    const names = (p: LeaguePlayer) => lad(p).map(([t]) => t as string);
+    const group = (pos: string) => all.filter((p) => p.position === pos && p.age <= 24 && !showPotential(p, devOf(p), 0, 7, SEASON).locked);
+    const withPrev = (p: LeaguePlayer, tier: ShownPotential['tier']) => showPotential(p, devOf(p), 0, 7, SEASON, { ...showPotential(p, devOf(p), 0, 7, SEASON), tier });
+    // One rung of `rung`, except that his current overall wins: he is never shown below what he is.
+    const near = (p: LeaguePlayer, tier: ShownPotential['tier'], rung: number): boolean => { const i = names(p).indexOf(tier); return Math.abs(i - rung) <= 1 || i === names(p).indexOf(tierOf(p.position, p.overall)); };
+    const band = (p: LeaguePlayer, tier: string): [number, number] => { const l = lad(p), i = names(p).indexOf(tier); return [l[i]![1], i === 0 ? 99 : l[i - 1]![1] - 0.1]; };
+
+    for (const pos of ['LD', 'G', 'C']) {
+      it(`${pos}: a prev two rungs away moves exactly one rung, both directions, and the stars agree with the held tier`, () => {
+        let held = 0;
+        for (const p of group(pos)) {
+          const free = showPotential(p, devOf(p), 0, 7, SEASON), ns = names(p), at = ns.indexOf(free.tier);
+          for (const d of [-2, 2]) {
+            const from = at + d;
+            if (from < 0 || from >= ns.length) continue;
+            const s = withPrev(p, ns[from] as ShownPotential['tier']);
+            expect(ns.indexOf(s.tier)).toBe(Math.min(from - Math.sign(d), ns.indexOf(tierOf(p.position, p.overall))));
+            const [lo, hi] = band(p, s.tier);
+            // stars come from the clamped estimate: inside the held tier's band, or at his current overall if he is past it
+            expect(s.stars).toBeLessThanOrEqual(starsOf(Math.max(hi, p.overall)));
+            expect(s.stars).toBeGreaterThanOrEqual(starsOf(Math.min(lo, p.overall)));
+            expect(s.range![0]).toBeGreaterThanOrEqual(p.overall);
+            held++;
+          }
+        }
+        expect(held).toBeGreaterThan(3);
+      });
+    }
+
+    it('a prev from another ladder still limits the move to one rung', () => {
+      let n = 0;
+      for (const p of group('LD')) { const s = withPrev(p, 'Top 6'); expect(near(p, s.tier, 3)).toBe(true); n++; }
+      for (const p of group('C')) { const s = withPrev(p, 'Starter'); expect(near(p, s.tier, 2)).toBe(true); n++; }
+      for (const p of group('G')) { const s = withPrev(p, 'Top 4'); expect(near(p, s.tier, 3)).toBe(true); n++; }
+      expect(n).toBeGreaterThan(20);
+    });
+
+    it('a held player already past the band shows the tier of his current overall', () => {
+      let n = 0;
+      for (const p of all.filter((q) => q.position !== 'G' && q.overall >= 86 && q.age <= 24 && !showPotential(q, devOf(q), 0, 7, SEASON).locked)) {
+        const s = withPrev(p, 'Depth');
+        expect(s.stars).toBeGreaterThanOrEqual(starsOf(p.overall));
+        expect(names(p).indexOf(s.tier)).toBeLessThanOrEqual(names(p).indexOf(tierOf(p.position, p.overall)));
+        n++;
+      }
+      expect(n).toBeGreaterThan(0);
+    });
   });
 });
