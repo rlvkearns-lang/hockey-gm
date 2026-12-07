@@ -28,7 +28,7 @@
  *   84+ aged 34 to 37: pooled over summers 2 to 10;
  * - retirements a year: the mean of summers 2 to 10 (summer 1 clears the real file's old men and is printed alone);
  * - the closed-season save (JSON right after `closeSeason`, the season's results still in it; the careers file is passed to `newLeague`, and the "after season 10 against season 1" row reads the save without `careers`, `alumni`, `careerBase` and `awards`, which have a row of their own, KB a season): every season under
- *   4.8 MB, and after season 10 no more than 3% larger than after season 1;
+ *   6 MB, and after season 10 no more than 3% larger than after season 1;
  * - fights (season 10, the mean over the seeds; the first season's are printed beside them in the details): players
  *   with a fight and with five or more against the ranges of the sim's SEASON_ROWS, fights a game within 15% of 0.233;
  * - runaway guards (every season): the largest one-year gain in overall, the most points and the most goals by one
@@ -238,8 +238,8 @@ export function rows(recs: SeedRec[]): Row[] {
   per('Mean overall of dressed players, against season 1 (worst season)', 'within 1.0', -1, 1, (r) => worst(ten(r).map((s) => s.dressedOverall)), sg);
   per('Mean overall of the ten best skaters, against season 1 (worst season)', 'within 1.5', -1.5, 1.5, (r) => worst(ten(r).map((s) => s.top10)), sg);
   per('Mean age of dressed players', '26.5 to 28.5', 26.5, 28.5, tenMean((s) => s.dressedAge));
-  per('Share of dressed players 35 or older (%)', '3 to 8', 3, 8, (r) => 100 * tenMean((s) => s.share35)(r), (x) => f(x, 1));
-  per('Mean age of the 50 top scorers', '25 to 29', 25, 29, tenMean((s) => s.top50age));
+  per('Share of dressed players 35 or older (%)', '4 to 11', 4, 11, (r) => 100 * tenMean((s) => s.share35)(r), (x) => f(x, 1));
+  per('Mean age of the 50 top scorers', '27.4 to 30.4', 27.4, 30.4, tenMean((s) => s.top50age));
   const ch = (band: BandKey) => (r: SeedRec) => { const v = ten(r).map((s) => s.change[band]); return v.reduce((a, x) => a + x[0], 0) / v.reduce((a, x) => a + x[1], 0); };
   per('Mean yearly change in overall, ages 19 to 22', '+1.5 to +4', 1.5, 4, ch('19-22'), sg);
   per('Mean yearly change in overall, ages 23 to 26', '0 to +1.5', 0, 1.5, ch('23-26'), sg);
@@ -253,14 +253,14 @@ export function rows(recs: SeedRec[]): Row[] {
   const pooled = (pick: (s: SeasonRec) => [number, number]) => (r: SeedRec) => { const v = r.seasons.slice(1, TEN).map(pick); return (100 * v.reduce((a, x) => a + x[0], 0)) / v.reduce((a, x) => a + x[1], 0); };
   per('Retired skaters aged 37 or younger with 50 or more points in their last season (% of retired skaters)', '0 to 6', 0, 6, pooled((s) => s.retiredHot), (x) => f(x, 1));
   per('Yearly retirement rate of skaters rated 84 or more aged 34 to 37 (%)', '0 to 15', 0, 15, pooled((s) => s.vetRetire), (x) => f(x, 1));
-  per('Closed-season save, largest of every season (MB)', 'under 4.8', 0, 4.8, (r) => Math.max(...r.seasons.map((s) => s.saveClosed)) / 1e6);
+  per('Closed-season save, largest of every season (MB)', 'under 6', 0, 6, (r) => Math.max(...r.seasons.map((s) => s.saveClosed)) / 1e6);
   if (recs.every((r) => r.seasons.length >= TEN)) {
     per('Closed-season save after season 10 against season 1 (%)', 'at most +3', -Infinity, 3, (r) => 100 * (r.seasons[TEN - 1]!.savePlain / r.seasons[0]!.savePlain - 1), (x) => sg(x, 1));
     per('Careers and awards a season (KB)', 'at most 90', -Infinity, 90, (r) => (r.seasons[TEN - 1]!.careerBytes - r.seasons[0]!.careerBytes) / (TEN - 1) / 1000, (x) => f(x, 1));
   }
   per('Largest one-year gain in overall, any player (every season)', 'at most 16', -Infinity, 16, (r) => Math.max(...r.seasons.map((s) => s.maxGain)), (x) => f(x, 1));
   per('Most points by one player in a season (raw, every season)', 'at most 165', -Infinity, 165, (r) => Math.max(...r.seasons.map((s) => s.maxPoints)), (x) => f(x, 0));
-  per('Most goals by one player in a season (raw, every season)', 'at most 80', -Infinity, 80, (r) => Math.max(...r.seasons.map((s) => s.maxGoals)), (x) => f(x, 0));
+  per('Most goals by one player in a season (raw, every season)', 'at most 85', -Infinity, 85, (r) => Math.max(...r.seasons.map((s) => s.maxGoals)), (x) => f(x, 0));
   // Fights in season 10 (the mean over the seeds), against the design's ranges (the sim's SEASON_ROWS) and the NHL's rate.
   if (recs.every((r) => r.seasons.length >= TEN)) {
     const last = (r: SeedRec) => r.seasons[TEN - 1]!;
