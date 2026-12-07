@@ -408,6 +408,15 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
       // A man's chip held still: put the chip down where it was (nothing swapped) and let the card show.
       if (chip.dataset.player) st.cardTimer = window.setTimeout(() => {
         stop();
+        // The lift is not a tap on the chip, whether or not the card gets drawn: no click for 400 ms after the finger goes up.
+        ignoreClick = true;
+        const release = () => {
+          window.removeEventListener('pointerup', release);
+          window.removeEventListener('pointercancel', release);
+          window.setTimeout(() => { ignoreClick = false; }, 400);
+        };
+        window.addEventListener('pointerup', release);
+        window.addEventListener('pointercancel', release);
         chip.dispatchEvent(new CustomEvent(CHIP_HOLD, { bubbles: true, detail: { x: st.x, y: st.y } }));
       }, TOUCH_CARD_MS);
     }

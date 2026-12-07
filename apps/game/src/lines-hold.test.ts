@@ -151,6 +151,49 @@ describe('a finger held on a Lineup chip', () => {
     expect(cardName()).toBeNull();
   });
 
+  const click = (el: Element) => { const e = new MouseEvent('click', { bubbles: true, cancelable: true }); el.dispatchEvent(e); return e; };
+  const hold650 = async (el: Element) => { press(el); await wait(750); lift(el); };
+
+  it('the lift after a hold is not a tap even when another chip is picked up (no card can show): the picked one stays picked and nothing swaps', async () => {
+    await open();
+    chip('forwards', 0, 0).click();
+    const picked = () => $('.chip.picked')?.dataset.player;
+    const first = picked();
+    expect(first).toBeTruthy();
+    const before = lineup(), b = chip('forwards', 1, 1);
+    const held: (string | undefined)[] = [];
+    document.addEventListener('chip-hold', (e) => held.push((e.target as HTMLElement).dataset.player), { once: true });
+    await hold650(b);
+    expect(held).toEqual([b.dataset.player]);
+    click(b);
+    await wait(50);
+    expect(lineup()).toEqual(before);
+    expect(picked()).toBe(first);
+  });
+
+  it('the card not drawn yet: hold, lift, click picks nothing up', async () => {
+    await open();
+    document.body.append(Object.assign(document.createElement('div'), { className: 'topbar busy' })); // no card can draw
+    const before = lineup(), b = chip('forwards', 1, 1);
+    await hold650(b);
+    expect(cardName()).toBeNull();
+    click(b);
+    await wait(50);
+    expect($('.chip.picked')).toBeNull();
+    expect(lineup()).toEqual(before);
+  });
+
+  it('a tap 500 ms after such a lift works as before', async () => {
+    await open();
+    document.body.append(Object.assign(document.createElement('div'), { className: 'topbar busy' })); // no card: only the page's own suppression is in play
+    const b = chip('forwards', 1, 1);
+    await hold650(b);
+    await wait(500);
+    click(chip('forwards', 1, 1));
+    await wait(50);
+    expect($('.chip.picked')).not.toBeNull();
+  });
+
   it('a hold on an empty slot shows no card', async () => {
     await open();
     const empty = [...document.querySelectorAll<HTMLButtonElement>('.chip[data-slot]')].find((c) => !c.dataset.player);
