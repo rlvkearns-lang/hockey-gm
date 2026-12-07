@@ -52,6 +52,10 @@ export type SeedRec = {
   rookieMiss: [number, number]; tierDiff: [number, number]; saveBytes: number; secs: number;
   /** Rookies: mean of best minus first estimate; tier at the lock above / below the tier at 20 (rungs counted on the man's ladder). */
   rookieBias: number; tierMoves: { up: number; down: number };
+  /** Save sizes (bytes) for comparison: after season 1 is closed, and at the start of the season after the last. */
+  saveFirst: number; saveNext: number;
+  /** The largest yearly gain in overall, and how many yearly gains were 8 or more. */
+  bigGain: { max: number; over8: number; n: number };
   /** Shown tiers of the new league: group -> tier -> count of unlocked men. */
   tiers: Record<'F' | 'D' | 'G', Record<string, number>>;
 };
@@ -90,7 +94,8 @@ export function playSeed(file: LeagueFile, seed: number, seasons: number): SeedR
   const recs: SeasonRec[] = [];
   const estimate = new Map<string, number>(), best = new Map<string, number>(), lockedPlayed = new Set<string>();
   const at20 = new Map<string, Tier>(), atLock = new Map<string, Tier>();
-  let saveBytes = 0;
+  let saveBytes = 0, saveFirst = 0;
+  const bigGain = { max: 0, over8: 0, n: 0 };
   for (let s = 0; s < seasons; s++) {
     const start = new Map(players(st).map((p) => [p.id, { overall: p.overall, age: p.age, pos: p.position }]));
     for (const p of players(st)) {
@@ -116,6 +121,7 @@ export function playSeed(file: LeagueFile, seed: number, seasons: number): SeedR
     const leader = Math.max(...totals.map((t) => t.p)) * PACE;
     const closed = closeSeason(st);
     if (s === seasons - 1) saveBytes = saveToJson(closed).length;
+    if (s === 0) saveFirst = saveToJson(closed).length;
     const o = closed.offseason!;
     for (const r of o.rookies) estimate.set(r.id, firstEstimate(closed, r.id, o.next));
     recs.push({
@@ -129,6 +135,7 @@ export function playSeed(file: LeagueFile, seed: number, seasons: number): SeedR
       const band = BANDS.find(([, lo, hi]) => x.age >= lo && x.age <= hi);
       if (band === undefined) continue;
       const c = change[band[0]], d = p.overall - x.overall;
+      bigGain.max = Math.max(bigGain.max, d); bigGain.n++; if (d >= 8) bigGain.over8++;
       c.all[0] += d; c.all[1]++;
       const k = x.pos === 'G' ? c.goalies : c.skaters; k[0] += d; k[1]++;
     }
@@ -140,7 +147,7 @@ export function playSeed(file: LeagueFile, seed: number, seasons: number): SeedR
   const order = ['Franchise', 'Elite', 'Top line', 'Top pair', 'Starter', 'Top 6', 'Top 4', 'Top 9', 'Bottom pair', 'Backup', 'Depth'];
   const tierMoves = { up: both.filter((id) => order.indexOf(atLock.get(id)!) < order.indexOf(at20.get(id)!)).length, down: both.filter((id) => order.indexOf(atLock.get(id)!) > order.indexOf(at20.get(id)!)).length };
   const tierDiff: [number, number] = [both.filter((id) => atLock.get(id) !== at20.get(id)).length, both.length];
-  return { seed, seasons: recs, change, rookieMiss, tierDiff, rookieBias, tierMoves, saveBytes, secs: (performance.now() - t0) / 1000, tiers };
+  return { seed, seasons: recs, change, rookieMiss, tierDiff, rookieBias, tierMoves, saveFirst, saveNext: saveToJson(st).length, bigGain, saveBytes, secs: (performance.now() - t0) / 1000, tiers };
 }
 
 /** Plays the seeds on worker threads (one seed a worker at a time); the records in seed order. */
@@ -215,6 +222,8 @@ export function details(recs: SeedRec[]): string {
     out.push(`  leader ${r.seasons.map((s) => f(s.leader, 0)).join(' ')}; dressed overall ${r.seasons.map((s) => f(s.dressedOverall, 1)).join(' ')}; top10 ${r.seasons.map((s) => f(s.top10, 1)).join(' ')}`);
     out.push(`  dressed age ${r.seasons.map((s) => f(s.dressedAge, 1)).join(' ')}; 35+ % ${r.seasons.map((s) => f(100 * s.share35, 1)).join(' ')}; top50 age ${r.seasons.map((s) => f(s.top50age, 1)).join(' ')}`);
     out.push(`  retired ${r.seasons.map((s) => s.retired).join(' ')}; rookies ${r.seasons.map((s) => s.rookies).join(' ')}`);
+    out.push(`  yearly gains: largest ${f(r.bigGain.max, 1)}, 8 or more ${r.bigGain.over8} of ${r.bigGain.n}`);
+    out.push(`  save (MB): season 1 closed ${f(r.saveFirst / 1e6)}, last season closed ${f(r.saveBytes / 1e6)}, next season's start ${f(r.saveNext / 1e6)}`);
     out.push(`  change skaters ${BANDS.map(([k]) => `${k} ${f(r.change[k].skaters[0] / r.change[k].skaters[1])}`).join(', ')}; goalies ${BANDS.map(([k]) => `${k} ${f(r.change[k].goalies[0] / r.change[k].goalies[1])} (${r.change[k].goalies[1]})`).join(', ')}`);
     out.push(`  rookies 8+ ${r.rookieMiss[0]}/${r.rookieMiss[1]} (best - estimate ${f(r.rookieBias)}); tier differs ${r.tierDiff[0]}/${r.tierDiff[1]} (up ${r.tierMoves.up}, down ${r.tierMoves.down}); tiers ${(['F', 'D', 'G'] as const).map((g) => `${g} ${JSON.stringify(r.tiers[g])}`).join(' ')}`);
   }
