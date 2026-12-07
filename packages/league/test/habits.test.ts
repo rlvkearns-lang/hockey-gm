@@ -6,7 +6,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import { habitLineOf, habitsAt, makeDev, usualHabit } from '../src/growth';
-import { loadFromJson, monthSteps, newLeague, saveToJson, simUntil, type LeagueState } from '../src/index';
+import { closeSeason, loadFromJson, newLeague, saveToJson, simUntil, type LeagueState } from '../src/index';
+import { potentialOverall } from '../src/potential';
 import { TUNING } from '../src/tuning';
 import type { LeaguePlayer } from '../src/types';
 import { fakeSim, leagueFile } from './helpers';
@@ -73,7 +74,6 @@ describe('habits follow growth', () => {
   it('the same save gives the same habits; a save without the new fields loads and gets them', () => {
     const sim = fakeSim();
     const st = simUntil(newLeague(leagueFile(), 'TOR', 7, { growth: true }), sim, 'end');
-    void monthSteps;
     const again = loadFromJson(saveToJson(st));
     expect(again.habitLine).toEqual(st.habitLine);
     expect(JSON.stringify(skaters(again).map((p) => p.tendencies))).toBe(JSON.stringify(skaters(st).map((p) => p.tendencies)));
@@ -86,4 +86,36 @@ describe('habits follow growth', () => {
     for (const p of skaters(loaded)) expect(loaded.dev[p.id]!.habits).toEqual({ at: p.overall, shoot: p.tendencies.shoot, pass: p.tendencies.pass });
     expect(saveToJson(loadFromJson(JSON.stringify(old)))).toBe(saveToJson(loaded));
   });
+
+  it('a month step moves a risen skater\'s habits (season.ts wiring)', () => {
+    const st = newLeague(leagueFile(), 'TOR', 7, { growth: true });
+    const p = skaters(st).find((q) => q.position === 'C')!;
+    // His habits remembered 10 points lower and far from usual: every step finds him risen.
+    st.dev = { ...st.dev, [p.id]: { ...st.dev[p.id]!, habits: { at: p.overall - 10, shoot: 0.97, pass: 0.11 } } };
+    const after = simUntil(st, fakeSim(), { date: `${st.start.slice(0, 4)}-11-03` });
+    const q = skaters(after).find((x) => x.id === p.id)!;
+    expect(q.tendencies).toEqual(habitsAt(q, after.dev[p.id]!, after.habitLine!).tendencies);
+    expect(q.tendencies.shoot).not.toBe(p.tendencies.shoot);
+    expect(q.tendencies.shoot).toBeLessThan(0.97);
+  });
+
+  it('a summer step moves a risen skater\'s habits, and signed rookies remember theirs at their potential overall (offseason.ts wiring)', () => {
+    const done = simUntil(newLeague(leagueFile(), 'TOR', 7, { growth: true }), fakeSim(), 'end');
+    const p = skaters(done).find((q) => q.position === 'LW')!;
+    const st = { ...done, dev: { ...done.dev, [p.id]: { ...done.dev[p.id]!, habits: { at: p.overall - 10, shoot: 0.97, pass: 0.11 } } } };
+    const closed = closeSeason(st);
+    const q = skaters(closed).find((x) => x.id === p.id)!;
+    expect(q.tendencies.shoot).not.toBe(p.tendencies.shoot);
+    expect(q.tendencies).toEqual(habitsAt(q, closed.dev[q.id]!, closed.habitLine!).tendencies);
+    const before = new Set(skaters(done).map((y) => y.id));
+    const rookies = skaters(closed).filter((x) => !before.has(x.id));
+    // The men a rookie takes habits from: the league's skaters after the summer step, before any rookie is signed.
+    const pool = skaters(closed).filter((x) => before.has(x.id));
+    expect(rookies.length).toBeGreaterThan(5);
+    for (const r of rookies) {
+      const d = closed.dev[r.id]!;
+      expect(d.habits, r.id).toEqual({ at: potentialOverall(r, d), shoot: r.tendencies.shoot, pass: r.tendencies.pass });
+      expect(pool.some((y) => y.tendencies.shoot === r.tendencies.shoot && y.tendencies.pass === r.tendencies.pass), r.id).toBe(true);
+    }
+  }, 120_000);
 });
