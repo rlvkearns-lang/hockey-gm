@@ -1,9 +1,11 @@
 /** Task 9: the calendar ticker and the social ticker in the top bar. Booted in jsdom as rail.test.ts does (no layout: the structure is tested). */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import leagueJson from '@hockey/data/league.json';
 import type { LeagueFile } from '@hockey/league';
 import { boot } from './boot';
 import { client } from './client';
+import type { Summary, TickersView } from './protocol';
+import { tickers } from './ui/tickers';
 
 const FILE = leagueJson as unknown as LeagueFile;
 const KEY = 'hockey-gm.tickers';
@@ -245,5 +247,102 @@ describe('the social ticker', () => {
     stop = null;
     // Nothing throws or draws after the page is gone (the interval would find no band).
     await new Promise((r) => setTimeout(r, 50));
+  });
+});
+
+describe('the social band as a component (fake timers)', () => {
+  const sum = (over: Partial<Summary> = {}) => ({ season: '2026-27', seed: 1, userClub: 'VAN', record: { gp: 1, w: 1, l: 0, otl: 0, pts: 2 }, date: '2026-10-10', phase: 'regular', nextSeason: null, round: null, rounds: null, userAlive: true, champion: null, stops: [], divisionRank: 1, conferenceRank: 1, ...over }) as Summary;
+  const posts = ['one', 'two', 'three'].map((text, i) => ({ id: `p${i}`, handle: '@BlueLineBanter', text, date: '2026-10-10', mine: true }));
+  const view = (): TickersView => ({ days: [], posts });
+  let tk: ReturnType<typeof tickers>;
+  const shown = () => tk.band.querySelector('.tkr-text')!.textContent;
+  const click = (el: Element, detail: number) => el.dispatchEvent(new MouseEvent('click', { bubbles: true, detail }));
+  beforeEach(() => {
+    vi.useFakeTimers();
+    try { localStorage.removeItem(KEY); } catch { /* none */ }
+    document.body.replaceChildren();
+    tk = tickers();
+    document.body.append(tk.cal, tk.chips, tk.band);
+    tk.setSummary(sum());
+    tk.setView(view());
+  });
+  afterEach(() => { tk.stop(); vi.useRealTimers(); delete (window as unknown as { matchMedia?: unknown }).matchMedia; });
+
+  it('steps to the next post after eight seconds, and round again', () => {
+    expect(shown()).toBe('one');
+    vi.advanceTimersByTime(7999);
+    expect(shown()).toBe('one');
+    vi.advanceTimersByTime(1);
+    expect(shown()).toBe('two');
+    vi.advanceTimersByTime(16000);
+    expect(shown()).toBe('one');
+  });
+
+  it('does not step while the pointer is over it, and goes on when it leaves', () => {
+    tk.band.dispatchEvent(new MouseEvent('mouseenter'));
+    vi.advanceTimersByTime(30000);
+    expect(shown()).toBe('one');
+    tk.band.dispatchEvent(new MouseEvent('mouseleave'));
+    vi.advanceTimersByTime(8000);
+    expect(shown()).toBe('two');
+  });
+
+  it('does not step while a key has focus on it; a mouse press on a button does not hold it', () => {
+    const next = tk.band.querySelector<HTMLButtonElement>('button[aria-label="Next post"]')!;
+    next.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Tab' }));
+    next.focus();
+    vi.advanceTimersByTime(30000);
+    expect(shown()).toBe('one');
+    next.blur();
+    vi.advanceTimersByTime(8000);
+    expect(shown()).toBe('two');
+    next.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    next.focus();
+    click(next, 1);
+    expect(shown()).toBe('three');
+    vi.advanceTimersByTime(8000);
+    expect(shown()).toBe('one');
+  });
+
+  it('bringing the band back with a mouse click on its chip does not freeze it; with the key it holds', () => {
+    click(tk.band.querySelector('button[aria-label="Hide social ticker"]')!, 1);
+    expect(tk.band.hidden).toBe(true);
+    click(tk.chips.querySelector('button[data-show="social"]')!, 1);
+    expect(tk.band.hidden).toBe(false);
+    vi.advanceTimersByTime(8000);
+    expect(shown()).toBe('two');
+    click(tk.band.querySelector('button[aria-label="Hide social ticker"]')!, 0);
+    click(tk.chips.querySelector('button[data-show="social"]')!, 0);
+    vi.advanceTimersByTime(30000);
+    expect(shown()).toBe('two');
+  });
+
+  it('does not step by itself with reduced motion', () => {
+    (window as unknown as { matchMedia: unknown }).matchMedia = (q: string) => ({ matches: /reduce/.test(q), media: q });
+    vi.advanceTimersByTime(40000);
+    expect(shown()).toBe('one');
+  });
+
+  it('stop() leaves no timer', () => {
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+    tk.stop();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('a different game clears the old view at once', () => {
+    expect(tk.band.hidden).toBe(false);
+    tk.setSummary(sum({ seed: 2, userClub: 'TOR' }));
+    expect(tk.band.hidden).toBe(true);
+    expect(tk.cal.hidden).toBe(true);
+    expect(tk.band.querySelector('.tkr-text')!.textContent).toBe('');
+  });
+
+  it('in the playoffs with no game of the team\'s in the week it shows the round, not dashes', () => {
+    tk.setSummary(sum({ phase: 'playoffs', round: 2, rounds: 4 }));
+    const dash = Array.from({ length: 7 }, (_, i) => ({ date: `2027-04-${10 + i}`, label: `D ${i}`, today: i === 0, game: null }));
+    tk.setView({ days: dash, posts });
+    expect(tk.cal.textContent).not.toContain('\u2014');
+    tk.setView({ days: [], posts });
+    expect(tk.cal.textContent).toContain('ROUND 2');
   });
 });

@@ -4,12 +4,15 @@ import leagueJson from '@hockey/data/league.json';
 import type { LeagueFile, LeagueState, NewsItem } from '@hockey/league';
 import { createHandler } from './worker';
 import { socialPosts, VOICES } from './social';
+import { tickersView } from './views';
 
 const FILE = leagueJson as unknown as LeagueFile;
 const HANDLES = ['@BlueLineBanter', '@SinBinSally', '@FourthLineGrind', '@PuckOverGlass', '@RinkRatRadio', '@CreaseCrasher', '@NeutralZoneNed', '@LateChangeLou'];
 
 let month: LeagueState;
 let summer: LeagueState;
+let season: LeagueState;
+let playoffs: LeagueState;
 
 function play(stops: ('week' | 'seasonEnd' | 'end')[], seed: number): LeagueState {
   const hd = createHandler(undefined, FILE);
@@ -26,6 +29,12 @@ beforeAll(() => {
   for (let i = 0; i < 5; i++) hd.handle({ id: 2 + i, type: 'sim', stop: 'week' }, post);
   month = hd.state()!;
   summer = play(['seasonEnd', 'end'], 20260101);
+  const full = createHandler(undefined, FILE);
+  full.handle({ id: 1, type: 'new', club: 'COL', seed: 7 }, post);
+  full.handle({ id: 2, type: 'sim', stop: 'seasonEnd' }, post);
+  season = full.state()!;
+  for (let i = 0; i < 3; i++) full.handle({ id: 3 + i, type: 'sim', stop: 'nextUserGame' }, post);
+  playoffs = full.state()!;
 }, 120_000);
 
 const mineGames = (st: LeagueState) => st.schedule.filter((s) => (s.home === st.userClub || s.away === st.userClub) && st.results[s.id] !== undefined);
@@ -108,5 +117,102 @@ describe('socialPosts', () => {
 
   it('has at least four wordings for every kind an account speaks about', () => {
     for (const v of VOICES) for (const [kind, words] of Object.entries(v.says)) expect(words!.length, `${v.handle} ${kind}`).toBeGreaterThanOrEqual(4);
+  });
+});
+
+/** One result item for a game, through the posts, over many seeds so that every wording of its kind is met. */
+function resultPosts(st: LeagueState, game: string, seeds = 60): string[] {
+  const news: NewsItem[] = [{ day: 1, date: '2099-01-01', kind: 'result', text: 'x', club: st.userClub, game }];
+  const out: string[] = [];
+  for (let k = 0; k < seeds; k++) {
+    const p = socialPosts({ ...st, seed: st.seed + k, news } as LeagueState, 5).find((x) => x.id === `result:${game}`);
+    if (p) out.push(p.text);
+  }
+  return out;
+}
+const userSlots = (st: LeagueState) => st.schedule.filter((s) => (s.home === st.userClub || s.away === st.userClub) && st.results[s.id] !== undefined);
+
+describe('wordings stay true to the game', () => {
+  it('a playoff game never talks about points, the standings or a season to come', () => {
+    const games = userSlots(playoffs).filter((s) => s.round !== undefined);
+    expect(games.length).toBeGreaterThan(0);
+    for (const g of games) for (const t of resultPosts(playoffs, g.id)) expect(t, g.id).not.toMatch(/point|standings|season left|extra/i);
+  });
+
+  it('every playoff wording (win, loss, overtime) is free of points talk', () => {
+    for (const v of VOICES) for (const k of ['pWin', 'pLoss', 'pOtWin', 'pOtLoss'] as const) for (const w of v.says[k] ?? []) expect(w, `${v.handle} ${k}`).not.toMatch(/point|standings|season left|extra/i);
+  });
+
+  it('a shootout game never says overtime, and no win mentions an extra point', () => {
+    const so = userSlots(season).filter((s) => season.results[s.id]!.result.decidedIn === 'shootout');
+    const ot = userSlots(season).filter((s) => season.results[s.id]!.result.decidedIn === 'overtime' && s.round === undefined);
+    expect(so.length).toBeGreaterThan(0);
+    for (const g of so) for (const t of resultPosts(season, g.id)) { expect(t).not.toMatch(/overtime/i); expect(t, t).toMatch(/shootout/i); }
+    for (const g of [...so, ...ot]) {
+      const won = season.results[g.id]!.result.winner === (g.home === season.userClub ? 'home' : 'away');
+      for (const t of resultPosts(season, g.id)) { if (won) expect(t).not.toMatch(/extra point|one point|a point|consolation/i); expect(t).not.toMatch(/\{|undefined/); }
+    }
+  });
+
+  it('a saves count in an overtime win is the winning goalie\'s own', () => {
+    const wins = userSlots(season).filter((s) => {
+      const r = season.results[s.id]!;
+      return r.trimmed !== true && r.result.decidedIn !== 'regulation' && r.result.winner === (s.home === season.userClub ? 'home' : 'away');
+    });
+    expect(wins.length).toBeGreaterThan(0);
+    let seen = 0;
+    for (const g of wins) {
+      const r = season.results[g.id]!.result;
+      const side = g.home === season.userClub ? 'home' : 'away';
+      const sv = (r as unknown as { goalies: { side: string; decision: string | null; saves: number }[] }).goalies.find((x) => x.side === side && x.decision === 'W')!.saves;
+      for (const t of resultPosts(season, g.id)) {
+        const m = /(\d+) (saves|stops|shots)/.exec(t);
+        if (m) { seen++; expect(Number(m[1]), t).toBe(sv); }
+      }
+    }
+    expect(seen).toBeGreaterThan(0);
+  });
+
+  it('a hat trick says so only for three goals; four or more read with the number', () => {
+    const p = month.clubs.find((c) => c.id === 'VAN')!.players.find((x) => x.position !== 'G')!;
+    const slot = mineGames(month)[0]!;
+    const word = (text: string) => {
+      const out: string[] = [];
+      for (let k = 0; k < 40; k++) {
+        const news: NewsItem[] = [{ day: 1, date: '2099-01-01', kind: 'hatTrick', text, club: 'VAN', player: p.id, game: slot.id }];
+        out.push(...socialPosts({ ...month, seed: k, news } as LeagueState, 3).map((x) => x.text));
+      }
+      return out;
+    };
+    for (const t of word('X scores a hat trick for the Canucks')) expect(t).toMatch(/hat|three|3/i);
+    for (const t of word('X scores 4 goals for the Canucks')) { expect(t).not.toMatch(/hat trick|hats/i); expect(t).toContain('4 goals'); }
+  });
+
+  it('a goalie\'s win milestone reads as wins this season', () => {
+    const g = month.clubs.find((c) => c.id === 'VAN')!.players.find((x) => x.position === 'G')!;
+    const slot = mineGames(month)[0]!;
+    const seen: string[] = [];
+    for (let k = 0; k < 40; k++) seen.push(...socialPosts({ ...month, seed: k, news: [{ day: 1, date: '2099-01-01', kind: 'milestone', text: `${g.name} wins his 20th game`, club: 'VAN', player: g.id, game: slot.id }] } as LeagueState, 3).map((x) => x.text));
+    for (const t of seen) { expect(t).toContain('20 wins this season'); expect(t).not.toMatch(/win number/); }
+  });
+});
+
+describe('the calendar ticker in the playoffs', () => {
+  it('through round one it shows a coming game or no days at all (the round label), never seven dashes', () => {
+    const hd = createHandler(undefined, FILE);
+    const post = () => {};
+    hd.handle({ id: 1, type: 'new', club: 'COL', seed: 7 }, post);
+    hd.handle({ id: 2, type: 'sim', stop: 'seasonEnd' }, post);
+    let sawGame = false;
+    for (let i = 0; i < 10; i++) {
+      const st = hd.state()!;
+      const v = tickersView(st);
+      if (st.phase === 'playoffs') {
+        expect(v.days.length === 0 || v.days.some((d) => d.game !== null), `step ${i}`).toBe(true);
+        if (v.days.some((d) => d.game !== null)) sawGame = true;
+      }
+      hd.handle({ id: 10 + i, type: 'sim', stop: 'nextUserGame' }, post);
+    }
+    expect(sawGame).toBe(true);
   });
 });

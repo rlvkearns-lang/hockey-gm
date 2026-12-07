@@ -42,11 +42,14 @@ export function tickers(): Tickers {
   let view: TickersView | null = null;
   let idx = 0;
   let firstId = '';
-  let held = false;
+  let hover = false;
+  let focused = false;
+  /** The last way the band was used: a pointer press does not hold the band still, keyboard focus does. */
+  let pointer = false;
 
   const label = h('span', { class: 'tkr-label' });
   const days = h('div', { class: 'tkr-days', role: 'group', 'aria-label': 'Next seven days' });
-  const calMin = h('button', { type: 'button', class: 'tkr-min', 'aria-label': 'Hide calendar ticker', 'aria-expanded': 'true', onclick: () => toggle('calendar', true) }, '–');
+  const calMin = h('button', { type: 'button', class: 'tkr-min', 'aria-label': 'Hide calendar ticker', 'aria-expanded': 'true', onclick: (e: Event) => toggle('calendar', true, e) }, '–');
   const cal = h('div', { class: 'tkr-cal', hidden: true }, days, label, calMin);
   const chips = h('div', { class: 'tkr-chips' });
 
@@ -58,11 +61,14 @@ export function tickers(): Tickers {
     post,
     h('button', { type: 'button', class: 'tkr-step', 'aria-label': 'Previous post', onclick: () => step(-1) }, '‹'),
     h('button', { type: 'button', class: 'tkr-step', 'aria-label': 'Next post', onclick: () => step(1) }, '›'),
-    h('button', { type: 'button', class: 'tkr-min', 'aria-label': 'Hide social ticker', 'aria-expanded': 'true', onclick: () => toggle('social', true) }, '–'));
-  band.addEventListener('mouseenter', () => { held = true; });
-  band.addEventListener('mouseleave', () => { held = band.contains(document.activeElement); });
-  band.addEventListener('focusin', () => { held = true; });
-  band.addEventListener('focusout', () => { held = false; });
+    h('button', { type: 'button', class: 'tkr-min', 'aria-label': 'Hide social ticker', 'aria-expanded': 'true', onclick: (e: Event) => toggle('social', true, e) }, '–'));
+  band.addEventListener('mouseenter', () => { hover = true; });
+  band.addEventListener('mouseleave', () => { hover = false; });
+  band.addEventListener('mousedown', () => { pointer = true; });
+  band.addEventListener('touchstart', () => { pointer = true; }, { passive: true });
+  band.addEventListener('keydown', () => { pointer = false; });
+  band.addEventListener('focusin', () => { focused = !pointer; });
+  band.addEventListener('focusout', () => { focused = false; });
 
   const posts = () => view?.posts ?? [];
   function showPost(): void {
@@ -77,11 +83,13 @@ export function tickers(): Tickers {
     showPost();
   }
   const timer = setInterval(() => {
-    if (held || hidden.has('social') || band.hidden || posts().length < 2 || reduced()) return;
+    if (hover || focused || hidden.has('social') || band.hidden || posts().length < 2 || reduced()) return;
     move(1);
   }, STEP_MS);
 
-  function toggle(which: Which, hide: boolean): void {
+  function toggle(which: Which, hide: boolean, e: Event): void {
+    // detail 0: the key pressed the button; otherwise a pointer did.
+    pointer = (e as MouseEvent).detail > 0;
     if (hide) hidden.add(which); else hidden.delete(which);
     saveHidden(hidden);
     render();
@@ -92,7 +100,7 @@ export function tickers(): Tickers {
   }
 
   /** No days to show: the summer, the end of the season, or a team that is out of the playoffs. */
-  const noDays = (s: Summary): boolean => s.phase === 'offseason' || s.phase === 'done' || (s.phase === 'playoffs' && !s.userAlive);
+  const noDays = (s: Summary): boolean => s.phase === 'offseason' || s.phase === 'done' || (s.phase === 'playoffs' && (!s.userAlive || (view !== null && view.days.every((d) => d.game === null))));
 
   function drawDays(s: Summary): void {
     if (noDays(s)) {
@@ -125,7 +133,7 @@ export function tickers(): Tickers {
     cal.hidden = !calShown;
     if (calShown && s !== null) drawDays(s); else days.replaceChildren();
     band.hidden = !socialShown;
-    if (socialShown) showPost();
+    if (socialShown) showPost(); else { handle.textContent = ''; text.textContent = ''; }
     const want: HTMLElement[] = [];
     if (shown && hidden.has('calendar')) want.push(chip('calendar', 'CALENDAR +', 'Show calendar ticker'));
     if (socialHas && hidden.has('social')) want.push(chip('social', 'SOCIAL +', 'Show social ticker'));
@@ -133,13 +141,15 @@ export function tickers(): Tickers {
     chips.hidden = want.length === 0;
   }
   function chip(which: Which, textContent: string, aria: string): HTMLElement {
-    return h('button', { type: 'button', class: 'tkr-chip', 'data-show': which, 'aria-label': aria, onclick: () => toggle(which, false) }, textContent);
+    return h('button', { type: 'button', class: 'tkr-chip', 'data-show': which, 'aria-label': aria, onclick: (e: Event) => toggle(which, false, e) }, textContent);
   }
 
   render();
   return {
     cal, chips, band,
     setSummary(s) {
+      // Another game (new game, a load) or an earlier day: nothing of the old one stays on show.
+      if (s === null || summary === null || s.seed !== summary.seed || s.userClub !== summary.userClub || s.season !== summary.season || s.date < summary.date) { view = null; idx = 0; firstId = ''; }
       summary = s;
       if (s === null) { view = null; idx = 0; firstId = ''; }
       render();

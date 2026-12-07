@@ -347,5 +347,7 @@ export function tickersView(st: LeagueState): TickersView {
     }
     return { date, label: dayHead(date).toUpperCase(), today: i === 0, game };
   });
+  // The playoffs with no game of the team's in the next seven days (between rounds): the round label, not seven dashes.
+  if (sum.phase === 'playoffs' && days.every((d) => d.game === null)) return { days: [], posts };
   return { days, posts };
 }
