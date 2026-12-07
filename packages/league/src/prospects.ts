@@ -26,6 +26,8 @@ function ageOn(born: string, year: number): number {
   return year - y - (m > 9 || (m === 9 && d > 15) ? 1 : 0);
 }
 export const prospectAge = (p: Prospect, season: string): number => ageOn(p.born, firstYear(season));
+/** The age a person reads: never younger than his age on September 15 of his draft year (a draft board lists draft-year age). Display only. */
+export const shownAge = (p: Prospect, season: string): number => Math.max(prospectAge(p, season), ageOn(p.born, p.year));
 /** A real prospect's id is his NHL id: all digits. */
 export const isRealProspect = (p: Prospect): boolean => /^\d+$/.test(p.id);
 export const leagueGrade = (league: string): Grade => gradeOfLeague(league);
@@ -362,7 +364,8 @@ export function withProspects(state: LeagueState, file?: ProspectsFile): LeagueS
   }
   if (out.prospects === undefined && out.growth) {
     const year = firstYear(out.season) + 1;
-    const real = seedProspects(file, out.clubs, out.seed, year);
+    // Real names only where the years line up: the file's own season; any other season gets a generated pool.
+    const real = seedProspects(file !== undefined && firstYear(out.season) === file.through ? file : undefined, out.clubs, out.seed, year);
     const taken = namesOf(out.clubs, out.alumni, file);
     for (const p of real) taken.add(p.name);
     out = { ...out, prospects: [...real, ...makeClass(out.seed, year, file?.shares, taken)] };

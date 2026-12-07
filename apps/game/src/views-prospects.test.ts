@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import leagueJson from '@hockey/data/league.json';
 import prospectsJson from '@hockey/data/prospects.json';
-import { estimate, loadFromJson, newLeague, prospectFacts, publicRank, saveToJson, type LeagueFile, type LeagueState, type ProspectsFile } from '@hockey/league';
+import { estimate, loadFromJson, newLeague, prospectAge, prospectFacts, publicRank, saveToJson, type LeagueFile, type LeagueState, type ProspectsFile } from '@hockey/league';
 import { draftBoardView, prospectView, prospectsView, toggleStar } from './views-prospects';
 
 const FILE = leagueJson as unknown as LeagueFile;
@@ -42,6 +42,13 @@ describe('draftBoardView', () => {
     expect(v.leagues.length).toBeGreaterThan(3);
     expect(new Set(v.leagues).size).toBe(v.leagues.length);
     expect(v.rows.every((r) => r.gp === 0 && r.p === 0)).toBe(true);
+  });
+  it('shows no age under 18 on a fresh board, and a held man his real age', () => {
+    expect(v.rows.some((r) => prospectAge(st.prospects!.find((q) => q.id === r.id)!, st.season) === 17)).toBe(true);
+    expect(v.rows.every((r) => r.age >= 18)).toBe(true);
+    const held = prospectsView(st, 'VAN').rows;
+    expect(held.length).toBeGreaterThan(0);
+    for (const r of held) expect(r.age).toBe(prospectAge(st.prospects!.find((q) => q.id === r.id)!, st.season));
   });
   it('a league with no prospects gives an empty board, not an error', () => {
     const none = draftBoardView(bare());

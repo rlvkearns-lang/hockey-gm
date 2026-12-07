@@ -1,7 +1,7 @@
 /** Prospects in the league: the real pools, a generated class, season lines, the staff's estimate, the save. */
 import { beforeAll, describe, expect, expectTypeOf, it } from 'vitest';
 import prospectsJson from '@hockey/data/prospects.json';
-import { closeSeason, estimate, isRealProspect, leagueGrade, loadFromJson, makeClass, newLeague, prospectAge, prospectFacts, prospectMonth, publicRank, saveToJson, seedProspects, simUntil, startNextSeason, withProspects, type LeagueState, type Prospect, type ProspectFacts, type ProspectsFile } from '../src/index';
+import { closeSeason, estimate, isRealProspect, leagueGrade, loadFromJson, makeClass, newLeague, prospectAge, shownAge, prospectFacts, prospectMonth, publicRank, saveToJson, seedProspects, simUntil, startNextSeason, withProspects, type LeagueState, type Prospect, type ProspectFacts, type ProspectsFile } from '../src/index';
 import { BIRTHPLACES, JOINT, NA_JUNIOR, displayLeague, displayTeam } from '../src/places';
 import { prospectRows } from '../src/prospects';
 import { TUNING } from '../src/tuning';
@@ -221,6 +221,38 @@ describe('a new league without the file, and old saves', () => {
     expect(withFile.prospects!.filter(isRealProspect)).toHaveLength(file.players.length);
     expect(withFile.clubs.flatMap((c) => c.players).some((p) => p.drafted !== undefined)).toBe(true);
     expect(withProspects(withFile, file)).toBe(withFile);
+  });
+  it('gives real names only to a save in the file\'s own season; a later old save gets a generated pool and still its drafted slots', () => {
+    const first = JSON.parse(saveToJson(fresh(4, false))) as Record<string, unknown>;
+    delete first.prospects;
+    const inFirst = loadFromJson(JSON.stringify(first), leagueFile(), undefined, file);
+    expect(inFirst.season).toBe('2026-27');
+    expect(inFirst.prospects!.filter(isRealProspect)).toHaveLength(file.players.length);
+    const later = JSON.parse(saveToJson(startNextSeason(closeSeason(simUntil(fresh(4, false), fakeSim(), 'end'))))) as Record<string, unknown>;
+    delete later.prospects;
+    const out = loadFromJson(JSON.stringify(later), leagueFile(), undefined, file);
+    expect(out.season).toBe('2027-28');
+    const real = new Set(file.players.map((p) => String(p.nhlId)));
+    expect(out.prospects!.some((p) => isRealProspect(p) || real.has(p.id))).toBe(false);
+    expect(out.prospects!.filter((p) => p.club !== null).length).toBe(18 * 32);
+    expect(out.prospects!.filter((p) => p.club === null)).toHaveLength(300);
+    expect(out.clubs.flatMap((c) => c.players).some((p) => p.drafted !== undefined)).toBe(true);
+    const ages = out.prospects!.filter((p) => p.club !== null).map((p) => prospectAge(p, out.season));
+    expect(Math.max(...ages)).toBeLessThanOrEqual(23);
+    const kept = loadFromJson(saveToJson(inFirst), leagueFile(), undefined, file);
+    expect(kept.prospects).toEqual(inFirst.prospects);
+    expect(withProspects(inFirst, file).prospects).toBe(inFirst.prospects);
+  }, 120000);
+  it('shows a class member his draft-year age at least, and a drafted man his real age', () => {
+    const st = fresh(1);
+    const cls = st.prospects!.filter((p) => p.club === null);
+    expect(cls.some((p) => prospectAge(p, st.season) === 17)).toBe(true);
+    for (const p of cls) expect(shownAge(p, st.season)).toBe(Math.max(prospectAge(p, st.season), Number(p.born.slice(0, 4)) === 0 ? 0 : p.year - Number(p.born.slice(0, 4)) - (p.born.slice(5) > '09-15' ? 1 : 0)));
+    expect(cls.every((p) => shownAge(p, st.season) >= 18)).toBe(true);
+    const old = st.prospects!.find((p) => p.club !== null && p.year === 2024)!;
+    expect(shownAge(old, st.season)).toBe(prospectAge(old, st.season));
+    const born17 = cls.find((p) => prospectAge(p, st.season) === 17)!;
+    expect(shownAge(born17, st.season)).toBe(18);
   });
   it('is the same league however it is made (the same prospects from the same seed)', () => {
     expect(fresh(4, false).prospects).toEqual(fresh(4, false).prospects);

@@ -3,7 +3,7 @@
  * prospect's card. Everything here is made from `prospectFacts`, `estimate` (the user's team reading him) and `publicRank`: a prospect's hidden
  * `level` and `ceil` never reach a row.
  */
-import { draftYear, estimate, leagueGrade, prospectAge, prospectFacts, publicRank, type LeagueState, type Prospect, type ProspectFacts } from '@hockey/league';
+import { draftYear, estimate, leagueGrade, prospectFacts, publicRank, shownAge, type LeagueState, type Prospect, type ProspectFacts } from '@hockey/league';
 import { draftDayView } from './views-draft';
 import type { DraftBoardView, ProspectRow, ProspectsView, ProspectView } from './protocol';
 
@@ -22,7 +22,7 @@ function rowOf(st: LeagueState, p: Prospect, rank: number | null): ProspectRow {
   const now = f.lines.find((l) => l[0] === seasonYear(st));
   const line: Line = now === undefined ? { gp: 0, g: 0, a: 0, p: 0, savePct: null } : lineOf(now, f.position === 'G');
   return {
-    id: f.id, name: f.name, position: f.position, age: prospectAge(p, st.season), country: f.country,
+    id: f.id, name: f.name, position: f.position, age: shownAge(p, st.season), country: f.country,
     team: f.team, league: f.league, grade: leagueGrade(f.league),
     ...line, rank, stars: e.stars, range: e.range, sure: e.sure, role: e.role,
     club: f.club, picked: f.picked === null ? null : { year: f.year, round: f.picked[0], overall: f.picked[1] },
