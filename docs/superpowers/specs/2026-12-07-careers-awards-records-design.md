@@ -16,7 +16,7 @@ Three parts, built in this order. Each ends in a version he can play.
 ### Sim seasons
 
 - When a season closes, every man who played gets one line for the regular season and one for the playoffs, kept in the save for good (retired men too).
-- About 55 KB a season.
+- About 55 to 70 KB a season, with the retired list and the awards.
 - A save from before this version keeps no lines for seasons it already finished (they were never stored). From its next close on it does.
 
 ### The player page
@@ -86,7 +86,7 @@ A new page, "Records", beside Standings and Stats.
 
 ## Save size
 
-- The ten-season scorecard has two size rows. "After season 10 no more than 3% larger than after season 1" was written so nothing piles up by accident; careers and awards pile up on purpose. **[my call]** That row is read without the careers and awards books, and a new row holds them: at most 70 KB added a season.
+- The ten-season scorecard has two size rows. "After season 10 no more than 3% larger than after season 1" was written so nothing piles up by accident; careers and awards pile up on purpose. **[my call]** That row is read without the careers and awards books, and a new row holds them: at most 90 KB added a season.
 - "Closed-season save under 4.8 MB" already reads about 5.0 (a known thin row). It is not moved here; with ten seasons of careers it will read about 5.5. Whether to raise it is the owner's call. Saves are kept in the browser's database, which has room.
 
 ## Costs and risks

@@ -98,7 +98,7 @@ export function loadFromJson(text: string, file?: LeagueFile, careers?: CareersF
 - `closeSeason`, before anyone retires: append `seasonLines(st)` to `st.careers`; add the season's regular sums to `careerBase` (a rookie signed this summer starts at zeros). `retire`: each retired man goes into `alumni` and his `OffseasonPlayer.career` is his `careerBase` after that addition.
 - `careers` and `alumni` are kept for good; `careerBase` keeps only men on a roster.
 - Milestones in `newsForGame`, regular season only, kind `'milestone'`, when his career total (base plus the season's book) passes a mark in that game. Words: "{name} scores his 500th goal", "{name} reaches 1,000 points", "{name} plays his 1,000th game", "{name} wins his 300th game", "{name} earns his 50th shutout". A man with no base counts from zero.
-- Scorecard: the row "Closed-season save after season 10 against season 1 (%)" is measured on the save with `careers`, `alumni`, `careerBase` and `awards` removed. A new row "Careers and awards a season (KB)", bar at most 70: the size of those four fields after season 10 minus after season 1, over 9.
+- Scorecard: the row "Closed-season save after season 10 against season 1 (%)" is measured on the save with `careers`, `alumni`, `careerBase` and `awards` removed. A new row "Careers and awards a season (KB)", bar at most 90: the size of those four fields after season 10 minus after season 1, over 9.
 
 - [ ] **Step 1: Tests:** after a closed season every man with a game has one `r` line equal to `skaterTotals` / `goalieTotals` for him (gp, g, a, plus-minus, pim, shots; a goalie's w, l, otl, shots against, goals against, shutouts) and a `p` line only if he played in the playoffs; two seasons give two lines, oldest first; a retired man is in `alumni` with his lines kept and his `career` equal to real plus sim; `careerBase` of a new league equals the sums of the careers file's regular lines (McDavid's games, goals and assists against the file); a save with none of the new fields loads, closes a season and has them; a skater at 499 goals who scores gets the news once and not again next game; a goalie's 300th win; the playoffs raise no career milestone; same seed, same state (deep equal) with and without the careers file except the three new fields and the milestone news.
 - [ ] **Step 2:** Run; see them fail. **Step 3:** Implement.
@@ -162,7 +162,7 @@ export function seasonAwards(st: LeagueState): AwardYear;   // pure; needs phase
 // LeagueState gains awards?: AwardYear[] (oldest first); OffseasonSummary gains awards?: AwardYear
 ```
 
-**What to build** (every weight in `TUNING.awards`, starting values in brackets; `GSAA` = shots against × (his save rate − the league's save rate); a rookie is under 26 with 25 or fewer games in `gamesBefore`):
+**What to build** (every weight in `TUNING.awards`, starting values in brackets; `GSAA` = shots against × (his save rate − the league's save rate); a rookie is under 26 with 25 or fewer regular-season games before the season: `careerBase`'s games when he has an entry, else `gamesBefore`):
 - Art Ross: most points, then goals, then fewer games. Richard: most goals, then fewer games.
 - Lindsay score of a skater: points + [0.25] × goals, a defenceman's × [1.1]. Of a goalie with 25+ games: [2.2] × GSAA + [0.8] × wins.
 - Hart: the Lindsay score × (1 + [0.10]) when his team made the playoffs.
