@@ -608,6 +608,20 @@ describe('the trend marks', () => {
 describe('potential on the pages', () => {
   const rowsOf = async () => (await client().get({ kind: 'roster' })).rows;
 
+  it("a category's stars are white: no potential colour class, labelled with the star count", async () => {
+    await start();
+    await newGame();
+    const r = (await rowsOf())[0]!;
+    location.hash = `#/player/${r.id}`;
+    await until(() => $('.ratings') && $('.pl-id h1')?.textContent === r.name);
+    const heads = $$('.ratings .rhead .stars');
+    expect(heads.length).toBeGreaterThan(0);
+    for (const el of heads) {
+      expect(el.getAttribute('aria-label')).toMatch(/^\d(\.5)? stars?$/);
+      expect(el.className).not.toMatch(/pot-|locked/);
+    }
+  });
+
   it('a locked player\'s page has .pot.locked, grey stars and no certainty or range; a young one shows tier, certainty and range', async () => {
     await start();
     await newGame();

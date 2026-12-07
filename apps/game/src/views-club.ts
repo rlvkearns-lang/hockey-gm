@@ -8,6 +8,7 @@ import {
   type ClubPatch, type ClubState, type GoalieTotal, type OffseasonPlayer, type LeaguePlayer, type LeagueState, type SkaterTotal,
 } from '@hockey/league';
 import { STYLES, styleLabel as engineStyleLabel, type Style } from '@hockey/engine';
+import { overallWeights, GOALIE as goalieWeights } from '@hockey/data/src/overall';
 import type { SimTeam } from '@hockey/sim';
 import { decimal, pct3, starsOf, untilYear } from './format';
 import { gameLine, retiredOf, wholeRating } from './views';
@@ -317,17 +318,75 @@ const GOALIE_GROUPS: [string, string[]][] = [
   ['Puck and poise', ['puckHandling', 'poise']],
 ];
 
-export function ratingGroups(p: LeaguePlayer, outline: ReadonlyMap<string, number> = new Map()): RatingGroup[] {
-  const src = (isGoalie(p) && p.goalie !== null ? p.goalie : p.attrs) as unknown as Record<string, number>;
-  return (isGoalie(p) ? GOALIE_GROUPS : SKATER_GROUPS).map(([group, keys]) => {
-    const items = keys.filter((k) => typeof src[k] === 'number').map((k) => ({ key: k, label: LABELS[k] ?? k, value: wholeRating(src[k]!), potential: outline.get(k) ?? null }));
-    const average = groupAverage(items);
-    return { group, stars: starsOf(average), average, items };
-  });
+/** A category's stars from his standing: the share of his position group with a higher number there, below which he earns that many stars. */
+export const STAR_SHARES: readonly (readonly [number, number])[] = [
+  [0.015, 5], [0.05, 4.5], [0.12, 4], [0.25, 3.5], [0.40, 3], [0.60, 2.5], [0.78, 2], [0.90, 1.5], [0.97, 1],
+];
+export const starsForShare = (share: number): number => STAR_SHARES.find(([under]) => share < under)?.[1] ?? 0.5;
+
+type Weights = Partial<Record<string, number>>;
+/** The weights his overall reads (a goalie's own); a rating with none, or under 0.1, counts 0.1. */
+const weightsOf = (p: LeaguePlayer): Weights => (isGoalie(p) ? goalieWeights : overallWeights(p)) as Weights;
+const sourceOf = (p: LeaguePlayer): Record<string, number> => (isGoalie(p) && p.goalie !== null ? p.goalie : p.attrs) as unknown as Record<string, number>;
+const groupsOf = (p: LeaguePlayer): [string, string[]][] => (isGoalie(p) ? GOALIE_GROUPS : SKATER_GROUPS);
+const positionGroup = (p: LeaguePlayer): 'F' | 'D' | 'G' => (isGoalie(p) ? 'G' : p.position === 'LD' || p.position === 'RD' ? 'D' : 'F');
+
+/**
+ * A category's number, as the Player page heads its group and the hover card shows it: the mean of its ratings as stored
+ * (one decimal) weighed by what each counts for in his overall, floor 0.1; rounded to a whole number.
+ */
+export function groupAverage(keys: string[], stored: Record<string, number>, weights: Weights): number {
+  let s = 0, t = 0;
+  for (const k of keys) {
+    if (typeof stored[k] !== 'number') continue;
+    const w = Math.max(0.1, weights[k] ?? 0.1);
+    s += stored[k]! * w; t += w;
+  }
+  return t === 0 ? 0 : Math.round(s / t);
 }
 
-/** A category's number, as the Player page heads its group: the whole-number mean of its attributes. */
-export const groupAverage = (items: { value: number }[]): number => Math.round(items.reduce((s, x) => s + x.value, 0) / Math.max(1, items.length));
+/** Each position group's category numbers over every man on the 32 rosters, ascending; built once per state. */
+type Standing = Map<'F' | 'D' | 'G', Map<string, number[]>>;
+const standings_ = new WeakMap<LeagueState, Standing>();
+/** How many times the league-wide lists were built (a test reads it). */
+export const categoryBuilds = { count: 0 };
+function standingOf(st: LeagueState): Standing {
+  const hit = standings_.get(st);
+  if (hit !== undefined) return hit;
+  categoryBuilds.count++;
+  const out: Standing = new Map();
+  for (const club of st.clubs) for (const p of club.players) {
+    const g = positionGroup(p);
+    const w = weightsOf(p), src = sourceOf(p);
+    const by = out.get(g) ?? new Map<string, number[]>();
+    out.set(g, by);
+    for (const [name, keys] of groupsOf(p)) {
+      const list = by.get(name) ?? [];
+      by.set(name, list);
+      list.push(groupAverage(keys, src, w));
+    }
+  }
+  for (const by of out.values()) for (const list of by.values()) list.sort((a, b) => a - b);
+  standings_.set(st, out);
+  return out;
+}
+/** The share of his position group whose number in the category is higher than `value` (0 for the best). */
+function shareAbove(st: LeagueState, p: LeaguePlayer, group: string, value: number): number {
+  const list = standingOf(st).get(positionGroup(p))?.get(group) ?? [];
+  if (list.length === 0) return 0;
+  let lo = 0, hi = list.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (list[mid]! <= value) lo = mid + 1; else hi = mid; }
+  return (list.length - lo) / list.length;
+}
+
+export function ratingGroups(st: LeagueState, p: LeaguePlayer, outline: ReadonlyMap<string, number> = new Map()): RatingGroup[] {
+  const src = sourceOf(p), w = weightsOf(p);
+  return groupsOf(p).map(([group, keys]) => {
+    const items = keys.filter((k) => typeof src[k] === 'number').map((k) => ({ key: k, label: LABELS[k] ?? k, value: wholeRating(src[k]!), potential: outline.get(k) ?? null }));
+    const average = groupAverage(keys, src, w);
+    return { group, stars: starsForShare(shareAbove(st, p, group, average)), average, items };
+  });
+}
 
 /** What the Player page shows of a man who retired this summer: what the summary knows, nothing of ratings or lines. */
 function retiredView(st: LeagueState, r: OffseasonPlayer): PlayerView {
@@ -386,7 +445,7 @@ export function playerView(st: LeagueState, id: string): PlayerView {
     slot: dep.slot.get(p.id) ?? null,
     contract: p.contract ?? null,
     potential: potentialOf(st, p.id), trend: trendOf(st, p.id),
-    ratings: ratingGroups(p, attributePotentials(st, p)),
+    ratings: ratingGroups(st, p, attributePotentials(st, p)),
     real: p.real, realSeason: realSeason(st),
     regular: line(false), playoffs: line(true),
     log: log.reverse(),
@@ -411,7 +470,7 @@ export function playerCard(st: LeagueState, id: string): PlayerCard {
     return {
       id: p.id, name: p.name, number: p.number, position: p.position, age: p.age, club: club.id, overall: wholeRating(p.overall), trend: trendOf(st, p.id),
       retired: false, potential: potentialOf(st, p.id), contract: contractShape(p.contract), season,
-      categories: ratingGroups(p).map((g) => [g.group, g.average]),
+      categories: ratingGroups(st, p).map((g) => [g.group, g.average]),
     };
   }
   const gone = retiredOf(st, id);

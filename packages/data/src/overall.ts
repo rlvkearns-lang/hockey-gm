@@ -58,7 +58,7 @@ const F_ROLES: Partial<Record<Style, SW>> = {
   },
 };
 
-const GOALIE: Record<keyof GoalieAttrs, number> = { reflexes: 1, positioning: 1, reboundControl: 0.5, glove: 0.5, blocker: 0.5, lateral: 0.6, puckHandling: 0.2, poise: 0.4 };
+export const GOALIE: Record<keyof GoalieAttrs, number> = { reflexes: 1, positioning: 1, reboundControl: 0.5, glove: 0.5, blocker: 0.5, lateral: 0.6, puckHandling: 0.2, poise: 0.4 };
 
 const O = TUNING.overall;
 const clampOverall = (x: number): number => Math.max(1, Math.min(99, Math.round(x)));
