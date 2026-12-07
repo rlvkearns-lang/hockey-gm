@@ -4,3 +4,4 @@ export { overall } from './overall';
 export { loadSnapshot, type Snapshot } from './load';
 export { TUNING } from './tuning';
 export type { Clause, Contract, ContractYear, ClubCap } from './contracts';
+export { buildCareers, type CareersFile, type CareerBook, type SkaterLine, type GoalieLine } from './careers';

@@ -18,6 +18,15 @@ export type LeaguePlayer = PlayerDef & { nhlId: number; age: number; overall: nu
 export type ClubFile = { id: string; name: string; conference: string; division: string; colour: string; players: LeaguePlayer[]; cap: ClubCap };
 export type LeagueFile = { season: string; snapshot: string; clubs: ClubFile[]; schedule: { id: string; date: string; home: string; away: string }[] | null; capLimits: { upper: number; lower: number } };
 
+/** One season of a skater: [first year of the season (2005 for 2005-06), team or teams ("EDM" or "EDM,LAK"), gp, g, a, plus-minus, pim, shots, ice time in seconds]. */
+export type SkaterLine = [number, string, number, number, number, number, number, number, number];
+/** One season of a goalie: [first year, team or teams, gp, w, l, otl (ties in old seasons), shots against, goals against, shutouts, ice time in seconds]. */
+export type GoalieLine = [number, string, number, number, number, number, number, number, number, number];
+/** A man's seasons, oldest first: `r` regular season, `p` playoffs. */
+export type CareerBook = { r: (SkaterLine | GoalieLine)[]; p: (SkaterLine | GoalieLine)[] };
+/** The real careers of the league file's players through `through` ("2025-26"), by NHL id (packages/data restates this; test/types.test.ts checks they match). */
+export type CareersFile = { through: string; players: Record<string, CareerBook> };
+
 /** One season of a contract (whole dollars): cap hit, salary paid, the clause that season (null when none). */
 export type Clause = 'NMC' | 'M-NMC' | 'NTC' | 'M-NTC';
 export type ContractYear = { season: string; capHit: number; salary: number; clause: Clause | null };

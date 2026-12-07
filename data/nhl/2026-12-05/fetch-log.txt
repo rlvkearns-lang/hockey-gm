@@ -46,3 +46,4 @@ skater/shootout 20262027 (lastGameDate 2026-12-04, the report honours it: the ca
 skater/shootout 20252026 (no date limit, as the other reports of that folder): 940 rows (unique, = total)
 skater/shootout 20242025 (no date limit): 920 rows (unique, = total)
 skater/shootout 20232024 (no date limit): 924 rows (unique, = total)
+history (careers plan Task 1, read 2026-12-07 with `node scripts/fetch-nhl-history.mjs`; details in history/fetch-log.txt): skater/summary and goalie/summary, isAggregate=false, gameTypeId 2 and 3, seasonId<=20252026, the league file's 804 players in batches of 40 ids, sorted by playerId, seasonId, teamAbbrevs: 5,136 + 2,513 skater rows and 493 + 181 goalie rows (unique, = total per batch); kept fields only, in history/skaters.json and history/goalies.json.
