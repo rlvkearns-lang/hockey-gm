@@ -654,3 +654,36 @@ This replaces the first version of this task (the Shooting-only rule from the si
 - [ ] **Step 2: Run, see them fail. Step 3: Implement. Step 4: `npm -w apps/game run test`, `npm -w packages/data run test`, `npm run typecheck`, `npm -w apps/game run build:single`.**
 - [ ] **Step 5:** In the report, a table for: Connor McDavid, Leon Draisaitl, Auston Matthews, Nathan MacKinnon, Cale Makar, Quinn Hughes, Tom Willander, Jaccob Slavin, a fourth-line forward and a third-pair defenceman of your choice, and one starting goalie: each category's old number and stars, new number and stars. And for each position group, how many players hold each star count in each category (to show the spread is sensible).
 - [ ] **Step 6:** Screenshots of McDavid's and Willander's pages at 1280 and 390 and one hover card; look at them. **Step 7: Commit and push.**
+
+---
+
+### Task 13: Roster tables show the game stats first, and can show and sort by playoff stats
+
+The owner, on the Team page's table header (`# Player Pos OVR POT Next game Age CAP …`): "switch this around so it shows the game stats first and then the other info, everywhere you can see a player like this, also allow me to sort by playoff stats".
+
+**Files:**
+- Modify: `apps/game/src/ui/roster.ts`, `apps/game/src/protocol.ts` (`RosterRow`, `RosterView`), `apps/game/src/views-club.ts` (the roster view), the stylesheet the roster table uses, and their tests
+- Read: `apps/game/src/ui/table.ts` (`sortableTable`), `apps/game/src/views-stats.ts` (how `skaterTotals(st, { playoffs })` and `goalieTotals` are read), `apps/game/src/ui/stats.ts` (its Regular season / Playoffs control)
+
+**Part 1: column order** (own team and every other team's roster page; it is one view).
+
+- Skaters: the dress control (when shown), `#`, Player, Pos, OVR, POT; then every game-stat column in the order they have now (GP, G, A, P, +/−, PIM, S, S%, HIT, BLK, TK, GV, FO%, PPG, PPP, SHG, GWG, TOI/GP, PP/GP, SH/GP); then Next game, Age, CAP, UNTIL, Style, Badges.
+- Goalies: the dress control, `#`, Player, Pos, OVR, POT; then GP, GS, W, L, OT, SA, SV, SV%, GAA, SO; then Next game, Age, CAP, UNTIL.
+- The thin divider (`sep`) sits before the first stat column and before Next game.
+- The sticky columns stay as they are (at 900px and below only the name sticks).
+- Look for any other table in the game that lists players with info columns before their game stats (search the uses of `sortableTable` and any hand-built player table). Give each the same order: identity and rating, game stats, then the rest. Name in the report each table you looked at and what you did.
+
+**Part 2: playoff stats.**
+
+- `RosterRow` gains `playoffs`: the same stat fields the row has for the regular season (skater and goalie ones), from the playoff totals of the current season; `null` for a man with no playoff game. `RosterView` gains `hasPlayoffs: boolean`: true when any row has playoff numbers.
+- When `hasPlayoffs` is true the page shows one switch above the tables: `Regular season` | `Playoffs` (the same two labels the Stats page uses; a two-button segmented control, 44px touch targets, `aria-pressed`). Otherwise no switch.
+- With Playoffs chosen, every stat column of both tables shows and sorts by the playoff numbers (a man with none shows blanks and sorts last in either direction). The other columns do not change. The sort column and direction are kept when the switch flips.
+- The choice is remembered for the visit in `localStorage` under `hockey-gm.rosterPhase` (try/catch, as the other remembered choices do); when the page has no playoff numbers it shows the regular season whatever was remembered.
+- The default sort of each table stays what it is now.
+
+**Rules:** labels and numbers only, no sentences. Every word a person reads says "team", never "club". Nothing in `packages/` changes unless a total the view needs is not exported (then export it; no number changes).
+
+- [ ] **Step 1: Tests.** The skater header order and the goalie header order are exactly the lists above (with and without POT, with and without the dress control). A state in the playoffs: `hasPlayoffs` is true, a row's `playoffs` numbers equal `skaterTotals(st, { playoffs: true })` for that man, a man without a playoff game has `null`. A state in October: `hasPlayoffs` false and the page has no switch. Clicking Playoffs changes the GP, G, A, P cells to the playoff numbers; sorting by P then orders by playoff points with the blank rows last; clicking Regular season restores the numbers and keeps the sort column. A remembered `Playoffs` with no playoff numbers shows the regular season.
+- [ ] **Step 2: Run, see them fail. Step 3: Implement. Step 4: `npm -w apps/game run test`, `npm run typecheck`, `npm -w apps/game run build:single`.**
+- [ ] **Step 5:** Screenshots into `apps/game/shots-game/`: the Team page at 1280 and 390 in the regular season, and in the playoffs with the switch on Playoffs (sim a season to get there). Look at them: nothing overlaps, the name stays readable while the table scrolls sideways at 390.
+- [ ] **Step 6: Commit and push.**
