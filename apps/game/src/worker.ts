@@ -128,8 +128,13 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
         else if (msg.type === 'draftAuto') st = setDraftAuto(st, msg.on);
         else if (msg.type === 'draftSim') st = unstick(draftSim(st, msg.until));
         else {
-          // A pick the league refuses (not his turn, the man is gone) changes nothing.
-          try { st = unstick(draftPick(st, msg.prospect)); } catch (e) { refused = e instanceof Error ? e.message : String(e); st = before; }
+          // A pick the league refuses (not his turn, the man is gone) changes nothing; a draft already over shows the board as it is; any other error is a real one.
+          try { st = unstick(draftPick(st, msg.prospect)); } catch (e) {
+            const why = e instanceof Error ? e.message : String(e);
+            if (/ are on the clock, not |is not available$/.test(why)) refused = why;
+            else if (why !== 'the draft is over') throw e;
+            st = before;
+          }
         }
         state = st;
         const reply: DraftReply = { summary: summary(state), board: draftBoardView(state), ...(refused === undefined ? {} : { refused }) };

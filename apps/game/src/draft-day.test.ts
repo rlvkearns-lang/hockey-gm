@@ -31,6 +31,7 @@ const off = (r: R) => r.call<OffseasonView>({ type: 'get', view: { kind: 'offsea
 const save = (r: R) => r.call<string>({ type: 'get', view: { kind: 'save' } });
 const reveal = (r: R, all = false) => r.call<DraftReply>({ type: 'lotteryReveal', ...(all ? { all } : {}) });
 const sim = (r: R, until: 'mine' | 'end' | 'next') => r.call<DraftReply>({ type: 'draftSim', until });
+const nameOf = (r: R, id: string): string => r.handler.state()!.clubs.find((c) => c.id === id)!.name;
 const keysDeep = (x: unknown, out = new Set<string>()): Set<string> => {
   if (Array.isArray(x)) x.forEach((e) => keysDeep(e, out));
   else if (x !== null && typeof x === 'object') for (const [k, v] of Object.entries(x)) { out.add(k); keysDeep(v, out); }
@@ -105,7 +106,7 @@ describe('draft day: picks', () => {
     const r = open();
     reveal(r, true);
     const first = day(r).picks[0]!;
-    if (first.mine) return;
+    expect(first.mine).toBe(false);
     const a = sim(r, 'next').board.day!;
     expect(a.at).toBe(1);
     expect(a.picks.filter((p) => p.prospect !== null)).toHaveLength(1);
@@ -168,11 +169,31 @@ describe('draft day: picks', () => {
   it('a pick of his own is refused while a man is gone even with his team on the clock', () => {
     const r = open();
     const a = sim(r, 'mine').board;
+    expect(a.day!.onClock!.mine).toBe(true);
+    expect(a.day!.at).toBeGreaterThan(0);
+    // A man a rival really took: not on the board now.
+    const taken = a.day!.picks[0]!.prospect!;
+    expect(a.rows.some((x) => x.id === taken.id)).toBe(false);
     const before = JSON.stringify(board(r));
-    const reply = r.call<DraftReply>({ type: 'draftPick', prospect: 'nobody-by-that-id' });
+    const stateBefore = JSON.stringify(r.handler.state());
+    const reply = r.call<DraftReply>({ type: 'draftPick', prospect: taken.id });
     expect(reply.refused).toMatch(/not available/);
     expect(JSON.stringify(reply.board)).toBe(before);
-    expect(a.day!.onClock!.mine).toBe(true);
+    expect(JSON.stringify(r.handler.state())).toBe(stateBefore);
+  });
+
+  it('a pick out of turn is refused with the league\'s words; one after the draft is over shows the board with no refusal; an unknown error surfaces', () => {
+    const r = open();
+    const early = r.call<DraftReply>({ type: 'draftPick', prospect: board(r).rows[0]!.id });
+    expect(early.refused).toMatch(/on the clock/);
+    sim(r, 'end');
+    const late = r.call<DraftReply>({ type: 'draftPick', prospect: 'anybody' });
+    expect(late.refused).toBeUndefined();
+    expect(late.board.day!.done).toBe(true);
+    const bad = open();
+    sim(bad, 'mine');
+    (bad.handler.state() as { prospects?: unknown }).prospects = undefined;
+    expect(() => bad.call<DraftReply>({ type: 'draftPick', prospect: 'x' })).toThrow(/^(?!.*(on the clock|not available|draft is over|no draft))/);
   });
 
   it('"Auto draft" then "Sim to my pick" finishes the draft: seven picks of his, the new players listed', () => {
@@ -261,9 +282,9 @@ describe('draft day: the news', () => {
     reveal(r);
     const lines = news(r).filter((t) => /lottery|move up/.test(t));
     expect(lines.length).toBeGreaterThan(0);
-    expect(lines.every((t) => /^[A-Z]{3} (win the lottery|move up to \d+(st|nd|rd|th))$/.test(t))).toBe(true);
+    expect(lines.every((t) => /^[A-Z][A-Za-z.' -]+ (win the lottery|move up to \d+(st|nd|rd|th))$/.test(t))).toBe(true);
     const top = r.handler.state()!.draft!.lottery.find((l) => l.after === 1)!;
-    if (top.before > 1) expect(lines).toContain(`${top.club} win the lottery`);
+    if (top.before > 1) expect(lines).toContain(`${nameOf(r, top.club)} win the lottery`);
   });
 
   it('lines for picks appear only for picks already made', () => {
@@ -272,15 +293,45 @@ describe('draft day: the news', () => {
     expect(news(r).filter((t) => / select /.test(t))).toEqual([]);
     sim(r, 'next');
     const v = day(r);
-    if (v.at === 0) return;
+    expect(v.at).toBe(1);
     const made = v.picks[0]!;
-    expect(news(r)).toContain(`${made.club} select ${made.prospect!.name}, 1st overall`);
+    expect(news(r)).toContain(`${nameOf(r, made.club)} select ${made.prospect!.name}, 1st overall`);
     expect(news(r).filter((t) => / select /.test(t))).toHaveLength(1);
     const not = v.picks[1]!;
-    expect(news(r).some((t) => t.includes(String(not.club)) && / select /.test(t))).toBe(not.club === made.club);
+    expect(news(r).some((t) => t.startsWith(nameOf(r, not.club)) && / select /.test(t))).toBe(not.club === made.club);
     const say = posts(r).filter((p) => p.text.includes(made.prospect!.name));
     expect(say).toHaveLength(1);
     expect(say[0]!.text).not.toMatch(/\bclub\b/i);
     expect(say[0]!.text).not.toMatch(/\b(says?|said|told|according)\b/i);
   });
+});
+
+describe('a save from before the draft', () => {
+  it('loads part-way through a season, plays on, drafts, closes and starts the next season without an error', () => {
+    const maker = rig();
+    maker.call({ type: 'new', club: 'VAN', seed: 11 });
+    const old = JSON.parse(save(maker)) as Record<string, unknown>;
+    for (const k of ['prospects', 'draft', 'starred', 'lotteryWins']) delete old[k];
+    expect(old.version).toBe(3);
+    const r = rig();
+    r.call({ type: 'load', json: JSON.stringify(old) });
+    r.call({ type: 'sim', stop: { date: '2027-01-20' } });
+    expect(r.handler.state()!.prospects!.length).toBeGreaterThan(0);
+    expect(r.call<{ summary: Summary }>({ type: 'sim', stop: 'end' }).summary.phase).toBe('offseason');
+    const v = board(r);
+    expect(v.rows.length).toBeGreaterThan(100);
+    expect(v.day).toMatchObject({ lotteryOf: 16, done: false });
+    reveal(r, true);
+    expect(sim(r, 'end').board.day!.done).toBe(true);
+    expect(off(r).drafted!.length).toBeGreaterThan(0);
+    const next = r.call<{ phase: string }>({ type: 'nextSeason' });
+    expect(next).toBeDefined();
+    expect(r.handler.state()!.offseason).toBeNull();
+    expect(r.handler.state()!.season).toBe('2027-28');
+    const now = board(r);
+    expect(now.year).toBe(2028);
+    expect(now.rows.length).toBeGreaterThan(100);
+    const pools = r.call<{ rows: unknown[] }>({ type: 'get', view: { kind: 'prospects', club: 'VAN' } });
+    expect(pools.rows.length).toBeGreaterThan(0);
+  }, 240000);
 });

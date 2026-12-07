@@ -61,13 +61,13 @@ export function draftLines(st: LeagueState): DraftLine[] {
     const k = d.picks[i]!;
     const p = k.prospect === null ? undefined : men.get(k.prospect);
     if (p === undefined || (k.round > 1 && k.club !== st.userClub)) continue;
-    out.push({ id: `pick:${d.year}:${k.overall}`, kind: 'pick', text: `${k.club} select ${p.name}, ${ord(k.overall)} overall`, club: k.club, date, day: st.day, ctx: { c: k.club, p: p.name, n: ord(k.overall), r: k.round, pos: p.position } });
+    out.push({ id: `pick:${d.year}:${k.overall}`, kind: 'pick', text: `${nameOfClub(st, k.club)} select ${p.name}, ${ord(k.overall)} overall`, club: k.club, date, day: st.day, ctx: { c: k.club, p: p.name, n: ord(k.overall), r: k.round, pos: p.position } });
   }
   for (const l of revealed(st).reverse()) {
     if (l.after >= l.before) continue;
     out.push(l.after === 1
-      ? { id: `lottery:${d.year}:${l.club}`, kind: 'lotteryFirst', text: `${l.club} win the lottery`, club: l.club, date, day: st.day, ctx: { c: l.club } }
-      : { id: `lottery:${d.year}:${l.club}`, kind: 'lotteryUp', text: `${l.club} move up to ${ord(l.after)}`, club: l.club, date, day: st.day, ctx: { c: l.club, n: ord(l.after) } });
+      ? { id: `lottery:${d.year}:${l.club}`, kind: 'lotteryFirst', text: `${nameOfClub(st, l.club)} win the lottery`, club: l.club, date, day: st.day, ctx: { c: l.club } }
+      : { id: `lottery:${d.year}:${l.club}`, kind: 'lotteryUp', text: `${nameOfClub(st, l.club)} move up to ${ord(l.after)}`, club: l.club, date, day: st.day, ctx: { c: l.club, n: ord(l.after) } });
   }
   return out;
 }

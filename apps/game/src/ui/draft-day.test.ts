@@ -171,7 +171,9 @@ describe('the Draft page on draft day', () => {
     btn(root, 'auto')!.click();
     await flush();
     expect(btn(root, 'auto')!.getAttribute('aria-pressed')).toBe('true');
-    btn(root, 'sim-mine')!.click();
+    expect(btn(root, 'sim-mine')).toBeNull();
+    expect(btn(root, 'sim-end')!.textContent).toBe('Sim to end');
+    btn(root, 'sim-end')!.click();
     await flush();
     expect(root.querySelector('.draft-bar')!.textContent).toBe('Draft complete');
     expect(rows(root).length).toBeGreaterThan(0);

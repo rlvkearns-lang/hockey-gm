@@ -21,13 +21,15 @@ function clockBand(app: App, d: DraftDayView, act: (ask: () => ReturnType<App['c
   if (reveal.length > 0) return h('div', { class: 'draft-bar' }, h('div', { class: 'clock' }, h('span', { class: 'clock-k' }, 'Lottery'), h('span', { class: 'clock-main' }, `${d.lottery.length} of ${d.lotteryOf}`)), h('div', { class: 'draft-actions' }, ...reveal));
   const c = d.onClock;
   const mineNow = c !== null && c.mine && !d.auto;
+  // With Auto on, the staff makes his picks too: the run goes to the end.
+  const toEnd = d.mineNext === null || d.auto;
   const auto = h('button', { type: 'button', class: 'switch', 'aria-pressed': String(d.auto), 'data-act': 'auto', onclick: () => { void act(() => app.client.draftAuto(!d.auto)); } }, 'Auto draft');
   return h('div', { class: 'draft-bar' },
     h('div', { class: 'clock' },
       c === null ? null : h('div', { class: `clock-cell${c.mine ? ' mine' : ''}` }, h('span', { class: 'clock-k' }, 'On the clock'), h('span', { class: 'clock-main' }, chip(c.club), ' ', rd(c))),
       d.mineNext === null ? null : h('div', { class: 'clock-cell mine' }, h('span', { class: 'clock-k' }, 'Your next pick'), h('span', { class: 'clock-main' }, rd(d.mineNext)))),
     h('div', { class: 'draft-actions' },
-      h('button', { type: 'button', class: 'primary', 'data-act': d.mineNext === null ? 'sim-end' : 'sim-mine', disabled: mineNow, onclick: () => { void act(() => app.client.draftSim(d.mineNext === null ? 'end' : 'mine')); } }, d.mineNext === null ? 'Sim to end' : 'Sim to my pick'),
+      h('button', { type: 'button', class: 'primary', 'data-act': toEnd ? 'sim-end' : 'sim-mine', disabled: mineNow, onclick: () => { void act(() => app.client.draftSim(toEnd ? 'end' : 'mine')); } }, toEnd ? 'Sim to end' : 'Sim to my pick'),
       h('button', { type: 'button', 'data-act': 'next', disabled: mineNow, onclick: () => { void act(() => app.client.draftSim('next')); } }, 'Next pick'),
       auto));
 }

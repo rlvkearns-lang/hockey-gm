@@ -14,7 +14,7 @@ export async function runDraft(app: App, ask: () => Promise<{ summary: import('.
     const r = await ask();
     app.setSummary(r.summary);
     void autosave(r.summary);
-    if (r.refused !== undefined) app.status(/on the clock/.test(r.refused) ? 'Not your pick' : 'Already picked');
+    if (r.refused !== undefined) app.status(/on the clock/.test(r.refused) ? 'Not your pick' : /not available/.test(r.refused) ? 'Already picked' : `Not done: ${r.refused}`);
     then(r.board);
   } catch (e) {
     app.status(`Not done: ${(e as Error).message}`);
