@@ -339,17 +339,24 @@ export function openSummer(state: LeagueState): LeagueState {
   summary.awards = awards;
   st.awards = [...(st.awards ?? []), awards];
   st.offseason = summary;
-  if (st.prospects === undefined) return finishSummer(st);
+  if (st.prospects === undefined) return completeSummer(st);
   return openDraft(st);
 }
 
 /**
  * The rest of the summer, once the draft is over (or at once with no draft): prospects grow and some are released, new players are signed, the caps are
- * settled, the user's risers and fallers, career games and shown potential for next season. `draft.done` is set.
+ * settled, the user's risers and fallers, career games and shown potential for next season. `draft.done` is set. Throws while the draft has picks to make;
+ * a summer already finished (the draft done, or no draft at all: `openSummer` finishes that one itself) is returned as it is.
  */
 export function finishSummer(state: LeagueState): LeagueState {
   if (state.offseason === null) throw new Error('the season has not been closed: call openSummer first');
-  if (state.draft?.done === true) return state;
+  const d = state.draft;
+  if (d === undefined || d === null || d.done) return state;
+  if (d.at < d.picks.length) throw new Error(`the draft has ${d.picks.length - d.at} picks still to make`);
+  return completeSummer(state);
+}
+
+function completeSummer(state: LeagueState): LeagueState {
   const st: LeagueState = { ...state, clubs: state.clubs.slice(), careerBase: { ...state.careerBase } };
   if (st.prospects !== undefined) st.prospects = growProspects(st);
   const summary: OffseasonSummary = { ...state.offseason! };
@@ -369,11 +376,13 @@ export function finishSummer(state: LeagueState): LeagueState {
   return st;
 }
 
-/** After the final: the whole summer, the staff making the user's picks. Idempotent once `offseason` is set. */
+/** After the final: the whole summer, the staff making the user's picks. A summer opened and not finished (the draft open) is finished the same way; a finished one is returned as it is. */
 export function closeSeason(state: LeagueState): LeagueState {
   if (!state.growth) throw new Error('growth is off: there is no off-season');
-  if (state.offseason !== null) return state;
-  return draftSim(setDraftAuto(openSummer(state), true), 'end');
+  const open = state.offseason !== null ? state : openSummer(state);
+  const d = open.draft;
+  if (open === state && (d === undefined || d === null || d.done)) return state;
+  return draftSim(setDraftAuto(open, true), 'end');
 }
 
 /**

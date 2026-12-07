@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import prospectsJson from '@hockey/data/prospects.json';
 import { closeSeason, draftOrder, draftPick, draftSim, finishSummer, loadFromJson, lotteryOrder, newLeague, onClock, openSummer, saveToJson, setDraftAuto, simUntil, startNextSeason, TUNING, type LeagueState, type ProspectsFile } from '../src/index';
 import { drawLottery, draftYear } from '../src/draft';
-import { estimatedCeil, prospectAge, publicRank } from '../src/prospects';
+import { estimatedCeil, makeClass, prospectAge, publicRank, takenNames } from '../src/prospects';
 import { fakeSim, leagueFile } from './helpers';
 
 const file = prospectsJson as unknown as ProspectsFile;
@@ -31,30 +31,39 @@ const byHand = (st: LeagueState): LeagueState => {
 };
 
 describe('the lottery', () => {
-  it('gives the first pick to each finish place in the rules\' share, nobody moves up more than ten, the second draw never picks the first winner', () => {
-    // Expected by hand from the rules: the first draw is among places 1 to 11 (a team moves up at most ten) in proportion to the odds.
-    const eligible = D.odds.slice(0, 1 + D.maxJump);
-    const total = eligible.reduce((a, b) => a + b, 0);
+  it('follows the NHL: the first pick goes to place k of 2 to 11 with its odds and to place 1 with its odds plus the places 12 to 16, nobody moves up more than ten, the worst team never falls below third', () => {
+    // Expected by hand from the rules: both draws are among all 16 teams by the odds; the first winner moves to max(1, place - 10), so a winner from
+    // places 1 to 11 picks first, and a winner from places 12 to 16 picks second to sixth and leaves the worst team its first pick.
+    const total = D.odds.reduce((a, b) => a + b, 0);
     const N = 20000;
     const first = new Array<number>(16).fill(0), second = new Array<number>(16).fill(0);
     const base = lotteryOrder(done);
     expect(base).toHaveLength(16);
+    let worstLowest = 1;
     for (let i = 0; i < N; i++) {
       const l = lotteryOrder({ ...done, seed: 1000 + i });
       const p1 = l.find((x) => x.after === 1)!, p2 = l.find((x) => x.after === 2)!;
       first[p1.before - 1]!++; second[p2.before - 1]!++;
       expect(p1.club).not.toBe(p2.club);
       expect(new Set(l.map((x) => x.club)).size).toBe(16);
+      expect(l.map((x) => x.after).sort((a, b) => a - b)).toEqual(Array.from({ length: 16 }, (_, k) => k + 1));
       for (const x of l) expect(x.before - x.after).toBeLessThanOrEqual(D.maxJump);
+      // Two winners at most move up; the teams that slide down past them keep their order.
+      expect(l.filter((x) => x.after < x.before).length).toBeLessThanOrEqual(2);
+      const slid = l.filter((x) => x.after > x.before).sort((a, b) => a.after - b.after).map((x) => x.before);
+      expect(slid).toEqual(slid.slice().sort((a, b) => a - b));
+      worstLowest = Math.max(worstLowest, l.find((x) => x.before === 1)!.after);
     }
+    expect(worstLowest).toBeLessThanOrEqual(3);
     const table: string[] = [];
     D.odds.forEach((w, i) => {
-      const want = i < eligible.length ? (100 * w) / total : 0;
+      const want = i === 0 ? (100 * (w + D.odds.slice(1 + D.maxJump).reduce((a, b) => a + b, 0))) / total : i <= D.maxJump ? (100 * w) / total : 0;
       const got = (100 * first[i]!) / N;
       table.push(`place ${i + 1}: odds ${w}, expected first pick ${want.toFixed(2)}%, read ${got.toFixed(2)}%, second pick ${((100 * second[i]!) / N).toFixed(2)}%`);
       expect(Math.abs(got - want)).toBeLessThan(1.0);
     });
     console.log(table.join('\n'));
+    expect(first.slice(1 + D.maxJump).every((n) => n === 0)).toBe(true);
   }, 120000);
 
   it('puts the teams that missed the playoffs in the lottery, the others behind them by round reached, the champion last', () => {
@@ -79,19 +88,24 @@ describe('the lottery', () => {
   });
 
   it('keeps a team with two wins in the last five drafts out of the draws, and counts older wins as nothing', () => {
-    const worst = lotteryOrder(done).find((x) => x.before === 1)!.club;
+    // "Twice in five years" counts this draft and the four before it: the wins of year-1 to year-4 are in the window, the win of year-5 is not.
+    const worst = lotteryOrder(done).find((x) => x.before === 5)!.club; // a team that can win a draw and move up (the worst team keeps pick 1 anyway)
     const year = draftYear(done);
     const order = lotteryOrder(done).sort((a, b) => a.before - b.before).map((x) => x.club);
-    let blockedWon = 0, fresh = 0, oneWin = 0;
+    let blockedWon = 0, fresh = 0, oneWin = 0, edgeBlocked = 0, edgeOut = 0;
     for (let i = 0; i < 1500; i++) {
       const seed = 5000 + i;
-      if (drawLottery(order, seed, year, { [worst]: [year - 1, year - 3] }).find((x) => x.club === worst)!.after < 3) blockedWon++;
-      if (drawLottery(order, seed, year, { [worst]: [year - 5, year - 6] }).find((x) => x.club === worst)!.after < 3) fresh++;
-      if (drawLottery(order, seed, year, { [worst]: [year - 2] }).find((x) => x.club === worst)!.after < 3) oneWin++;
+      if (drawLottery(order, seed, year, { [worst]: [year - 1, year - 3] }).find((x) => x.club === worst)!.after < 5) blockedWon++;
+      if (drawLottery(order, seed, year, { [worst]: [year - 5, year - 6] }).find((x) => x.club === worst)!.after < 5) fresh++;
+      if (drawLottery(order, seed, year, { [worst]: [year - 4, year - 1] }).find((x) => x.club === worst)!.after < 5) edgeBlocked++;
+      if (drawLottery(order, seed, year, { [worst]: [year - 5, year - 1] }).find((x) => x.club === worst)!.after < 5) edgeOut++;
+      if (drawLottery(order, seed, year, { [worst]: [year - 2] }).find((x) => x.club === worst)!.after < 5) oneWin++;
     }
     expect(blockedWon).toBe(0);
     expect(fresh).toBeGreaterThan(0);
     expect(oneWin).toBeGreaterThan(0);
+    expect(edgeBlocked).toBe(0);
+    expect(edgeOut).toBeGreaterThan(0);
   });
 
   it('records the draw wins of the summer: the teams that moved up', () => {
@@ -130,7 +144,9 @@ describe('the draft', () => {
     expect(d.picks.slice(0, d.at).every((p) => p.prospect !== null)).toBe(true);
     expect(d.picks.slice(d.at).every((p) => p.prospect === null)).toBe(true);
     const taken = d.picks[0]!.prospect;
-    if (d.at > 0) expect(() => draftPick(stopped, taken!)).toThrow(/available/);
+    expect(d.at).toBeGreaterThan(0);
+    expect(taken).not.toBeNull();
+    expect(() => draftPick(stopped, taken!)).toThrow(/available/);
     const choice = publicRank(stopped, d.year).find((id) => !d.picks.some((p) => p.prospect === id))!;
     const next = draftPick(stopped, choice);
     expect(next.draft!.at).toBe(d.at + 1);
@@ -177,6 +193,45 @@ describe('the draft', () => {
     expect(firstRound.filter((id) => top.has(id)).length).toBeGreaterThan(22);
   });
 
+  it('lets the user hold the last pick of the draft: taking it finishes the summer', () => {
+    const champion = open.playoffs!.champion!;
+    let s: LeagueState = { ...open, userClub: champion };
+    expect(s.draft!.picks[223]!.club).toBe(champion);
+    for (let guard = 0; guard < 20; guard++) {
+      s = draftSim(s, 'mine');
+      if (s.draft!.at >= 223) break;
+      const taken = new Set(s.draft!.picks.map((p) => p.prospect));
+      s = draftPick(s, publicRank(s, s.draft!.year).find((id) => !taken.has(id))!);
+    }
+    expect(s.draft!.at).toBe(223);
+    expect(s.draft!.done).toBe(false);
+    expect(s.offseason!.rookies).toEqual([]);
+    const taken = new Set(s.draft!.picks.map((p) => p.prospect));
+    const last = publicRank(s, s.draft!.year).find((id) => !taken.has(id))!;
+    const end = draftPick(s, last);
+    expect(end.draft!.done).toBe(true);
+    expect(end.draft!.at).toBe(224);
+    expect(end.draft!.picks[223]!.prospect).toBe(last);
+    expect(end.offseason!.rookies.length).toBeGreaterThan(0);
+    expect(onClock(end)).toBeNull();
+    expect(() => draftPick(end, last)).toThrow(/over/);
+  }, 60000);
+
+  it('lets the staff run a class that is short: the picks left stay empty, nobody is picked twice, the summer finishes', () => {
+    const cls = open.prospects!.filter((p) => p.year === 2027);
+    const drop = new Set(cls.slice(150).map((p) => p.id));
+    const short: LeagueState = { ...open, prospects: open.prospects!.filter((p) => !drop.has(p.id)) };
+    const end = draftSim(short, 'end');
+    const ids = end.draft!.picks.map((p) => p.prospect).filter((x): x is string => x !== null);
+    expect(ids).toHaveLength(150);
+    expect(new Set(ids).size).toBe(150);
+    expect(end.draft!.picks.slice(150).every((p) => p.prospect === null)).toBe(true);
+    expect(end.draft!.at).toBe(224);
+    expect(end.draft!.done).toBe(true);
+    expect(end.offseason!.rookies.length).toBeGreaterThan(0);
+    expect(closeSeason(short)).toEqual(draftSim(setDraftAuto(short, true), 'end'));
+  }, 60000);
+
   it('writes the news: the lottery winner, the first pick and each pick of the user\'s team, never the word club', () => {
     const end = draftSim(setDraftAuto(open, true), 'end');
     const texts = end.news.map((n) => n.text);
@@ -194,6 +249,32 @@ describe('the summer', () => {
     expect(closeSeason(done)).toEqual(draftSim(setDraftAuto(openSummer(done), true), 'end'));
     const once = closeSeason(done);
     expect(closeSeason(once)).toBe(once);
+  });
+
+  it('closeSeason on a summer that openSummer opened finishes it with the staff (also from a half-made draft); on a finished summer it changes nothing', () => {
+    const want = closeSeason(done);
+    expect(closeSeason(open)).toEqual(want);
+    const half = closeSeason(draftSim(open, 'mine'));
+    expect(half.draft!.done).toBe(true);
+    expect(half.draft!.picks.every((p) => p.prospect !== null)).toBe(true);
+    expect(half.offseason!.rookies.length).toBeGreaterThan(0);
+    expect(closeSeason(half)).toBe(half);
+  });
+
+  it('finishSummer refuses a draft with picks still to make, whatever its state', () => {
+    expect(() => finishSummer(open)).toThrow(/picks/);
+    const half = draftSim(open, 'mine');
+    expect(half.draft!.at).toBeLessThan(224);
+    expect(() => finishSummer(half)).toThrow(/picks/);
+    expect(half.draft!.done).toBe(false);
+  });
+
+  it('finishSummer called twice on a save with no prospects signs the rookies once and returns the finished summer as it is', () => {
+    const bare = { ...done };
+    delete bare.prospects;
+    const closed = closeSeason(bare);
+    expect(finishSummer(closed)).toBe(closed);
+    expect(finishSummer(finishSummer(closed))).toBe(closed);
   });
 
   it('never lets a level pass its ceiling or raises a ceiling, and keeps one decimal', () => {
@@ -292,4 +373,36 @@ describe('a team\'s view of a prospect', () => {
       }
     }
   });
+});
+
+describe('what the teams make of the class', () => {
+  it('drafts near the public ranking, reaches now and then, and never reads a man at the top of the scale on a wide view (20 seeded drafts, every pick by the staff)', () => {
+    const N = 20;
+    let top48 = 0, deep = 0, reach = 0, firstOk = 0, highShare = 0;
+    const lines: string[] = [];
+    for (let i = 0; i < N; i++) {
+      const seed = 100 + i;
+      const kept = open.prospects!.filter((p) => p.year !== 2027);
+      const taken = takenNames({ clubs: open.clubs, alumni: open.alumni, prospects: kept });
+      const st: LeagueState = { ...open, seed, prospects: [...kept, ...makeClass(seed, 2027, file.shares, taken)] };
+      const rank = new Map(publicRank(st, 2027).map((id, k) => [id, k + 1] as const));
+      const end = draftSim(st, 'end');
+      const first = end.draft!.picks.slice(0, 32);
+      top48 += first.filter((p) => rank.get(p.prospect!)! <= 48).length;
+      deep += first.filter((p) => rank.get(p.prospect!)! > 100).length;
+      reach += first.filter((p) => Math.abs(rank.get(p.prospect!)! - p.overall) > 10).length;
+      if (rank.get(first[0]!.prospect!)! <= 5) firstOk++;
+      const cls = st.prospects!.filter((p) => p.year === 2027);
+      let hi = 0, all = 0;
+      for (const c of st.clubs) for (const p of cls) { all++; if (estimatedCeil(p, c.id, st.seed, st.season).value >= 97) hi++; }
+      highShare = Math.max(highShare, (100 * hi) / all);
+    }
+    lines.push(`first round, public rank 48 or better: ${(top48 / N).toFixed(2)} of 32 a draft`, `first round, public rank worse than 100: ${(deep / N).toFixed(2)} a draft`, `first overall pick public rank 5 or better: ${firstOk} of ${N}`, `first round, public rank more than 10 from the pick: ${(reach / N).toFixed(2)} a draft`, `estimates of 97 or more, the largest draft: ${highShare.toFixed(3)}%`);
+    console.log(lines.join('\n'));
+    expect(top48 / N).toBeGreaterThanOrEqual(24);
+    expect(deep / N).toBeLessThanOrEqual(1.0);
+    expect(firstOk).toBeGreaterThanOrEqual(16);
+    expect(reach / N).toBeGreaterThanOrEqual(4);
+    expect(highShare).toBeLessThan(0.5);
+  }, 300000);
 });

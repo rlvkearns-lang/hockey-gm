@@ -286,13 +286,19 @@ export function prospectMonth(st: LeagueState, share: number): Prospect[] {
 // ---------------------------------------------------------------------------------------------------------------------
 // What the staff thinks
 
-/** His ceiling as `viewer` reads it, before rounding: the truth plus the viewer's own error (one draw for the viewer and the prospect, its scale shrinking with his age). */
+/**
+ * His ceiling as `viewer` reads it, before rounding: the truth plus an error of `sd = err x spread`, where `err` (age, league grade) is the half-width of the shown range.
+ * The error is made of a draw every viewer shares (one for the prospect: the consensus) and the viewer's own; the public view has only the shared part and a range
+ * that much tighter. Both draws are fixed for a prospect: only `sd` shrinks with age.
+ */
 export function estimatedCeil(p: Prospect, viewer: string, seed: number, season: string): { value: number; err: number } {
   const E = P.estimate;
   const age = prospectAge(p, season);
-  const err = Math.max(E.floor, E.errAt18 - E.perYear * (age - 18)) * E.seen[gradeOfLeague(p.league)] * (viewer === 'public' ? E.publicError : 1);
-  const z = gauss(streamOf(seed, p.id, `prospect:est:${viewer}`));
-  return { value: clamp(p.ceil + z * err, 30, 99), err };
+  const base = Math.max(E.floor, E.errAt18 - E.perYear * (age - 18)) * E.seen[gradeOfLeague(p.league)];
+  const shared = gauss(streamOf(seed, p.id, 'prospect:est:all'));
+  if (viewer === 'public') return { value: clamp(p.ceil + base * E.spread * E.shared * shared, 30, 99), err: base * E.shared };
+  const own = gauss(streamOf(seed, p.id, `prospect:est:${viewer}`));
+  return { value: clamp(p.ceil + base * E.spread * (E.shared * shared + E.own * own), 30, 99), err: base };
 }
 
 function roleOf(position: string, ceil: number): string {

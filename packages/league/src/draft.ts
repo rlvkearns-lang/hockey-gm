@@ -26,24 +26,33 @@ const groupOf = (position: string): 'F' | 'D' | 'G' => (position === 'G' ? 'G' :
 // The lottery and the order
 
 /**
- * The lottery for the teams in `worstFirst` (the teams that missed the playoffs, worst first): two draws, by `odds`, among the teams that may still
- * win (they would move up at most `maxJump` places, and have not won `winsIn.count` times in the last `winsIn.years` drafts); a team already
- * drawn cannot win the second draw. The others keep their order behind the two winners.
+ * The lottery for the teams in `worstFirst` (the teams that missed the playoffs, worst first), by the NHL's rule. Both draws are among all the teams that
+ * may win (not a team with `winsIn.count` wins in the last `winsIn.years` drafts; the first winner is out of the second draw), by `odds`.
+ * Draw 1: the winner moves up to place max(1, place - `maxJump`). Draw 2: the winner moves up to max(2, place - `maxJump`), and below the first winner
+ * (a draw never takes a pick the first winner holds, nor moves a team down). The others keep their order and slide down past the winners.
  */
 export function drawLottery(worstFirst: readonly string[], seed: number, year: number, wins: Record<string, number[]>): DraftState['lottery'] {
   const r = streamOf(seed, 'draw', `lottery:${year}`);
   const blocked = (club: string): boolean => (wins[club] ?? []).filter((y) => y < year && y > year - D.winsIn.years).length >= D.winsIn.count;
   const weight = (i: number): number => D.odds[i] ?? D.odds[D.odds.length - 1]!;
+  let order = worstFirst.map((_, i) => i);
+  let firstSpot = 0;
   const winners: number[] = [];
-  for (let pick = 1; pick <= 2 && pick <= worstFirst.length; pick++) {
-    const eligible = worstFirst.map((_, i) => i).filter((i) => !winners.includes(i) && i + 1 - pick <= D.maxJump && !blocked(worstFirst[i]!));
+  for (let draw = 1; draw <= 2 && draw <= worstFirst.length; draw++) {
+    const eligible = order.filter((i) => !winners.includes(i) && !blocked(worstFirst[i]!));
     if (eligible.length === 0) break;
     let x = r() * eligible.reduce((s, i) => s + weight(i), 0);
     let chosen = eligible[eligible.length - 1]!;
     for (const i of eligible) { x -= weight(i); if (x < 0) { chosen = i; break; } }
     winners.push(chosen);
+    const stands = order.indexOf(chosen) + 1;
+    let spot = Math.max(draw, chosen + 1 - D.maxJump);
+    if (draw === 2 && spot <= firstSpot) spot = firstSpot + 1;
+    if (draw === 1) firstSpot = spot;
+    if (spot >= stands) continue;
+    order = order.filter((i) => i !== chosen);
+    order.splice(spot - 1, 0, chosen);
   }
-  const order = [...winners, ...worstFirst.map((_, i) => i).filter((i) => !winners.includes(i))];
   return order.map((i, k) => ({ club: worstFirst[i]!, before: i + 1, after: k + 1 }));
 }
 
