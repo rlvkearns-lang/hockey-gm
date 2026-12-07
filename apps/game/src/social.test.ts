@@ -13,6 +13,7 @@ let month: LeagueState;
 let summer: LeagueState;
 let season: LeagueState;
 let playoffs: LeagueState;
+let run: LeagueState;
 
 function play(stops: ('week' | 'seasonEnd' | 'end')[], seed: number): LeagueState {
   const hd = createHandler(undefined, FILE);
@@ -35,6 +36,8 @@ beforeAll(() => {
   season = full.state()!;
   for (let i = 0; i < 3; i++) full.handle({ id: 3 + i, type: 'sim', stop: 'nextUserGame' }, post);
   playoffs = full.state()!;
+  full.handle({ id: 9, type: 'sim', stop: 'end' }, post);
+  run = full.state()!;
 }, 120_000);
 
 const mineGames = (st: LeagueState) => st.schedule.filter((s) => (s.home === st.userClub || s.away === st.userClub) && st.results[s.id] !== undefined);
@@ -214,5 +217,46 @@ describe('the calendar ticker in the playoffs', () => {
       hd.handle({ id: 10 + i, type: 'sim', stop: 'nextUserGame' }, post);
     }
     expect(sawGame).toBe(true);
+  });
+});
+
+describe('a game that ends a series, and the saves wordings', () => {
+  const endings = () => (run.news as NewsItem[]).filter((n) => n.kind === 'series' && n.game !== undefined && n.club !== undefined && run.schedule.some((g) => g.id === n.game && (g.home === run.userClub || g.away === run.userClub))).map((n) => ({ game: n.game!, won: n.club === run.userClub }));
+  const postsFor = (game: string) => {
+    const out: string[] = [];
+    for (let k = 0; k < 60; k++) { const p = socialPosts({ ...run, seed: run.seed + k } as LeagueState, 2000).find((x) => x.id === `result:${game}`); if (p) out.push(p.text); }
+    return out;
+  };
+  it('no post about a series-ending game says the series goes on', () => {
+    const ends = endings().filter((e) => run.results[e.game] !== undefined);
+    expect(ends.length).toBeGreaterThan(0);
+    for (const e of ends) {
+      const texts = postsFor(e.game);
+      expect(texts.length).toBeGreaterThan(0);
+      for (const t of texts) expect(t, e.game).not.toMatch(/goes on|far from over|next one|next game|answer|looks heavy|came up short again/i);
+    }
+  });
+  it('the winner moves on and the loser is out, and neither mentions points', () => {
+    const ends = endings();
+    for (const e of ends) for (const t of postsFor(e.game)) {
+      expect(t).not.toMatch(/point|standings|season left|extra|\{|undefined/i);
+      expect(t, t).toMatch(e.won ? /advance|series|moves? on|next round|round \d+ is|done|out|belongs|close/i : /out|over|series|done|eliminated|go home|ends|run|year|close/i);
+    }
+  });
+  it('the series-ending wordings exist for three accounts each and at least four wordings', () => {
+    for (const k of ['pAdvance', 'pOut'] as const) {
+      const v = VOICES.filter((x) => x.says[k] !== undefined);
+      expect(v.length, k).toBeGreaterThanOrEqual(3);
+      for (const x of v) { expect(x.says[k]!.length).toBeGreaterThanOrEqual(4); for (const w of x.says[k]!) expect(w).not.toMatch(/point|standings|season left|extra|goes on|far from over|next one/i); }
+    }
+  });
+  it('every saves wording says "{sv} saves" for the game, never only in overtime or at the back end', () => {
+    let n = 0;
+    for (const v of VOICES) for (const words of Object.values(v.says)) for (const w of words!) if (w.includes('{sv}')) {
+      n++;
+      expect(w, w).toMatch(/\{sv\} saves|made \{sv\} saves/);
+      expect(w, w).not.toMatch(/back end|stops in|\{sv\} stops|stopped \{sv\}/);
+    }
+    expect(n).toBeGreaterThan(5);
   });
 });

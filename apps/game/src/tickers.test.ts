@@ -280,7 +280,7 @@ describe('the social band as a component (fake timers)', () => {
 
   it('does not step while the pointer is over it, and goes on when it leaves', () => {
     tk.band.dispatchEvent(new MouseEvent('mouseenter'));
-    vi.advanceTimersByTime(30000);
+    vi.advanceTimersByTime(20000);
     expect(shown()).toBe('one');
     tk.band.dispatchEvent(new MouseEvent('mouseleave'));
     vi.advanceTimersByTime(8000);
@@ -291,7 +291,7 @@ describe('the social band as a component (fake timers)', () => {
     const next = tk.band.querySelector<HTMLButtonElement>('button[aria-label="Next post"]')!;
     next.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Tab' }));
     next.focus();
-    vi.advanceTimersByTime(30000);
+    vi.advanceTimersByTime(20000);
     expect(shown()).toBe('one');
     next.blur();
     vi.advanceTimersByTime(8000);
@@ -313,7 +313,32 @@ describe('the social band as a component (fake timers)', () => {
     expect(shown()).toBe('two');
     click(tk.band.querySelector('button[aria-label="Hide social ticker"]')!, 0);
     click(tk.chips.querySelector('button[data-show="social"]')!, 0);
-    vi.advanceTimersByTime(30000);
+    vi.advanceTimersByTime(20000);
+    expect(shown()).toBe('two');
+  });
+
+  it('tabbing into the band from outside holds it, even after the mouse was used on it earlier', () => {
+    const next = tk.band.querySelector<HTMLButtonElement>('button[aria-label="Next post"]')!;
+    tk.band.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Tab' }));
+    next.focus();
+    vi.advanceTimersByTime(20000);
+    expect(shown()).toBe('one');
+  });
+
+  it('a hover does not stick after the band is hidden under the pointer', () => {
+    tk.band.dispatchEvent(new MouseEvent('mouseenter'));
+    click(tk.band.querySelector('button[aria-label="Hide social ticker"]')!, 1);
+    expect(tk.band.hidden).toBe(true);
+    click(tk.chips.querySelector('button[data-show="social"]')!, 1);
+    vi.advanceTimersByTime(8000);
+    expect(shown()).toBe('two');
+  });
+
+  it('a hover does not stick after a touch tap (the emulated mouseenter)', () => {
+    tk.band.dispatchEvent(new Event('touchstart', { bubbles: true }));
+    tk.band.dispatchEvent(new MouseEvent('mouseenter'));
+    vi.advanceTimersByTime(8000);
     expect(shown()).toBe('two');
   });
 

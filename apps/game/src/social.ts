@@ -9,14 +9,14 @@ import { addDays, splitClub } from './format';
 import type { SocialPost } from './protocol';
 
 export type Kind =
-  | 'win' | 'otWin' | 'blowoutWin' | 'loss' | 'otLoss' | 'blowoutLoss' | 'pWin' | 'pLoss' | 'pOtWin' | 'pOtLoss'
+  | 'win' | 'otWin' | 'blowoutWin' | 'loss' | 'otLoss' | 'blowoutLoss' | 'pWin' | 'pLoss' | 'pOtWin' | 'pOtLoss' | 'pAdvance' | 'pOut'
   | 'star' | 'hatTrick' | 'bigNight' | 'shutout' | 'winStreak' | 'loseStreak'
   | 'milestone' | 'clinch' | 'eliminated' | 'seriesWon' | 'seriesLost' | 'champion' | 'retire' | 'rookie';
 
 /**
  * An account: a handle, a temperament and, for each kind it speaks about, at least four wordings ({tokens} are filled in;
  * a wording whose token the record cannot supply, such as {sv}, is skipped). The p- kinds are playoff games: no points,
- * no standings, no season to come.
+ * no standings, no season to come; pAdvance and pOut are the game that ended a series (the winner moves on, the loser is out).
  */
 export type Voice = { handle: string; temperament: string; says: Partial<Record<Kind, string[]>> };
 
@@ -27,6 +27,7 @@ export const VOICES: Voice[] = [
     otLoss: ['{t} lose {w}-{l} to the {o} in {how}. One point, a consolation.', '{o} {w}, {t} {l} in {how}. A point is a point.', 'Lost in {how}, {w}-{l}. The {t} take one point from the {o} game.', 'A {w}-{l} loss in {how} for the {t}. Half a result.'],
     pWin: ['Round {r}, game {gm}: the {t} beat the {o} {w}-{l}.', '{t} {w}, {o} {l}. A solid playoff night.', 'The {t} take game {gm} {w}-{l}. Round {r} goes on.', 'Playoff win over the {o}, {w}-{l}. Clean enough.'],
     pOtWin: ['Game {gm} to the {t} in {how}, {w}-{l}.', '{t} {w}, {o} {l} in {how}. Tight playoff hockey.', 'The {t} win in {how}, {w}-{l}. Round {r} goes on.', 'A {w}-{l} win in {how} over the {o}. Narrow margins.'],
+    pAdvance: ['The {t} beat the {o} {w}-{l}{ot} and take round {r}.', '{t} {w}, {o} {l}{ot}. Round {r} is theirs.', 'Game {gm} to the {t}, {w}-{l}{ot}. The series is won.', 'A {w}-{l} win{ot} closes it out. The {t} advance.'],
     pOtLoss: ['{o} {w}, {t} {l} in {how}. Narrow margins.', 'The {t} lose game {gm} in {how}, {w}-{l}.', 'Game {gm} goes to the {o} in {how}, {w}-{l}.', 'A {w}-{l} loss in {how}. Round {r} is not easy.'],
     shutout: ['{p} shuts out the {o}. The {c} defence helped.', 'Shutout for {p} and the {c}. The {o} did not score.', '{p}: shutout against the {o}. Plain and simple.', 'The {o} score none. {p} and the {c} take it.'],
     clinch: ['The {t} clinch a playoff place. Planned for, then delivered.', 'Clinched: the {t} are in. The rest is seeding.', 'The {t} are in the playoffs. The question is where.', 'A playoff place for the {t}, now official.'],
@@ -36,6 +37,7 @@ export const VOICES: Voice[] = [
     otWin: ['The {t} beat the {o} {w}-{l} in {how}!! My heart!', 'WON IN {how}!! {t} {w}, {o} {l}!', 'The {t} steal it from the {o} in {how}, {w}-{l}! Unreal!', 'Huge win. {t} {w}, {o} {l} in {how}!'],
     blowoutWin: ['{t} {w}, {o} {l}!!! Absolute demolition!', '{w}-{l}! The {t} ran the {o} out of the building!', 'Not even close. {t} {w}, {o} {l}!', 'A beatdown! {w}-{l} over the {o}!'],
     pWin: ['{t} WIN game {gm}!! {w}-{l} over the {o}!', 'PLAYOFF WIN! {t} {w}, {o} {l}!!', 'Take that, {o}! {t} win game {gm}, {w}-{l}!', 'Game {gm} belongs to the {t}! {w}-{l}!'],
+    pAdvance: ['{t} WIN {w}-{l}{ot} and the {o} are DONE!! On to the next round!', 'Game {gm} belongs to the {t}!! {w}-{l}{ot} and they ADVANCE!', 'That is the series! {t} {w}, {o} {l}{ot}!!', 'The {t} close out the {o}, {w}-{l}{ot}! Round {r} is ours!'],
     pOtWin: ['The {t} win game {gm} in {how}!! {w}-{l}!', '{w}-{l} in {how}! The {t} beat the {o}!', 'Game {gm} to the {t} in {how}, {w}-{l}! My heart!', '{t} {w}, {o} {l} in {how}! Unreal!'],
     hatTrick: ['{p} with a hat trick for the {c}!! Hats everywhere!', 'A hat trick for {p} against the {o}!! Legend!', '{p}!! Three goals! The {c} have a star on their hands!', 'Hats off to {p}. Three goals against the {o}.'],
     bigNight: ['{p} scores {g} against the {o}!! Absurd!', '{g} in one game for {p}!! Absolutely nuts!', '{p} with {g} for the {c}. The {o} had no answer.', '{g}!! {p} will not forget this one!'],
@@ -51,7 +53,8 @@ export const VOICES: Voice[] = [
   { handle: '@PuckOverGlass', temperament: 'pessimist', says: {
     loss: ['The {t} lose {w}-{l} to the {o}. Of course they do.', '{o} {w}, {t} {l}. I saw that coming.', 'Lost to the {o}, {w}-{l}. The wheels are never far off.', '{w}-{l} loss. The {t} found a new way to disappoint.'],
     blowoutLoss: ['{o} {w}, {t} {l}. Embarrassing.', 'Lost by {m} to the {o}. Nobody is surprised.', '{w}-{l}. This is what the {t} look like when it goes wrong.', 'A {m}-goal loss to the {o}. Pack it in.'],
-    pLoss: ['The {t} lose game {gm} {w}-{l}. Of course they do.', '{o} {w}, {t} {l}. Round {r} looks heavy.', 'Lost game {gm} to the {o}, {w}-{l}. I saw that coming.', 'The {t} came up short again, {w}-{l}.'],
+    pLoss: ['The {t} lose game {gm} {w}-{l}. Of course they do.', '{o} {w}, {t} {l}. Round {r} is not going well.', 'Lost game {gm} to the {o}, {w}-{l}. I saw that coming.', 'The {t} fall {w}-{l}. Another game, another loss.'],
+    pOut: ['The {t} lose game {gm} {w}-{l}{ot} and the series. That is that.', '{o} {w}, {t} {l}{ot}. Season over.', 'Out in round {r}: lost {w}-{l}{ot} to the {o}.', 'The {t} are done. {o} {w}, {t} {l}{ot}.'],
     pOtLoss: ['{o} {w}, {t} {l} in {how}. Of course.', 'Lost game {gm} in {how}, {w}-{l}. That one stings.', 'The {t} lose in {how}, {w}-{l}. Always the way.', 'Lost to the {o} in {how}, {w}-{l}. Painful.'],
     winStreak: ['{n} wins in a row for the {t}. The fall comes next.', 'The {t} have won {n} straight. It cannot last.', '{n} straight wins. Enjoy it, the regression is coming.', 'A {n}-game winning run. I will believe it when it survives a bad week.'],
     loseStreak: ['The {t} are winless in {n}. It is what it is.', '{n} games without a win. Grim.', 'Winless in {n} for the {t}. Brace yourselves.', '{n} straight without a win. The season is slipping.'],
@@ -62,14 +65,16 @@ export const VOICES: Voice[] = [
     star: ['Your first star tonight: {p}, {c}.', 'And the first star goes to {p} of the {c}.', '{p} takes first star honours in the {c} game against the {o}.', 'Star of the night against the {o}: {p}, {c}.'],
     pWin: ['Playoff hockey: the {t} win game {gm} against the {o}, {w}-{l}.', 'Final from round {r}: {t} {w}, {o} {l}.', 'The {t} take game {gm}, {w}-{l}.', 'Game {gm} goes to the {t}, {w}-{l} over the {o}.'],
     pLoss: ['The {o} take game {gm}, {w}-{l} over the {t}.', 'Final from round {r}: {o} {w}, {t} {l}.', 'Game {gm} goes the wrong way for the {t}, {w}-{l}.', 'The {t} fall {w}-{l} to the {o} in game {gm}.'],
+    pAdvance: ['Final from game {gm}: {t} {w}, {o} {l}{ot}. The {t} advance.', 'The {t} close it out, {w}-{l}{ot}, and move on from round {r}.', 'Game {gm} goes to the {t}, {w}-{l}{ot}, and the series with it.', 'The {o} are out. {t} {w}, {o} {l}{ot}.'],
+    pOut: ['Final from game {gm}: {o} {w}, {t} {l}{ot}. The {t} are eliminated.', 'The {o} close it out, {w}-{l}{ot}, and the {t} go home.', 'Game {gm} goes to the {o}, {w}-{l}{ot}, and the series with it.', 'Round {r} ends for the {t}, {w}-{l}{ot}.'],
     seriesWon: ['The {t} beat the {o} in {g} games. On to the next round!', 'Series over: {t} {sc} past the {o} in round {r}.', 'Round {r} belongs to the {t}. {sc} over the {o}.', 'It is done. The {t} take the series {sc} against the {o}.'],
     seriesLost: ['The {t} fall to the {o} {sc}. Season over.', 'That is the series. {o} {sc} over the {t} in round {r}.', 'Round {r} ends for the {t}, {sc} to the {o}.', 'The {o} advance, {sc}. The {t} go home.'],
     retire: ['News from the team: {p} has retired at {a}.', '{p}, {a}, has retired. A good run.', 'End of an era for {p}, retired at {a}.', '{p} retires. {a} years old and done.'],
     blowoutWin: ['The {t} win {w}-{l}. A statement against the {o}.', 'Final: {t} {w}, {o} {l}. It was never close.', 'A big night for the {t}: {w}-{l} over the {o}.', 'The {o} are routed {w}-{l}. Quite a night.'],
   } },
   { handle: '@CreaseCrasher', temperament: 'goalie fan', says: {
-    otWin: ['{sv} saves and the {t} win in {how}, {w}-{l}.', 'The {t} goalie stopped {sv} shots and won it in {how}, {w}-{l}.', '{t} {w}, {o} {l} in {how}. {sv} saves in the win.', 'Won in {how}, {w}-{l}. {sv} stops at the back end.'],
-    pOtWin: ['{sv} saves and the {t} win game {gm} in {how}.', 'Won in {how}, {w}-{l}, with {sv} saves from the {t} goalie.', '{sv} stops in {how} and the {t} take game {gm}.', 'The {t} goalie stopped {sv} shots and won it in {how}, {w}-{l}.'],
+    otWin: ['{sv} saves and the {t} win in {how}, {w}-{l}.', 'The {t} goalie made {sv} saves and won it in {how}, {w}-{l}.', '{t} {w}, {o} {l} in {how}. {sv} saves in the win.', 'Won in {how}, {w}-{l}, with {sv} saves on the night.'],
+    pOtWin: ['{sv} saves and the {t} win game {gm} in {how}.', 'Won in {how}, {w}-{l}, with {sv} saves from the {t} goalie.', '{sv} saves on the night and the {t} take game {gm} in {how}.', 'The {t} goalie made {sv} saves and won it in {how}, {w}-{l}.'],
     blowoutLoss: ['{w}-{l} to the {o}. A bad night to be in net.', 'Lost by {m} to the {o}. Someone check the defence.', 'Lost {w}-{l} to the {o}. A night to forget in the crease.', 'Rough one for the crease: {o} {w}, {t} {l}.'],
     shutout: ['{p} shut out the {o} for the {c}. Perfect crease work.', 'Zero goals against: {p} blanks the {o}.', '{p} with the shutout for the {c}. Pure goalie joy.', 'A clean sheet for {p} against the {o}. Textbook.'],
     seriesWon: ['The {t} win the series {sc}. The {o} could not get past the crease.', '{sc} against the {o} and the {t} move on.', 'Round {r} won, {sc}. The net held.', 'The {o} are done. The {t} take it in {g}.'],
@@ -87,6 +92,7 @@ export const VOICES: Voice[] = [
     loss: ['The {t} lose {w}-{l}, but the {o} had to work for it. Next one is ours!', 'Tough one, {w}-{l} to the {o}. Plenty of season left!', 'One bad night. {o} {w}, {t} {l}. Back at it next game!', 'Lost {w}-{l}. The {t} will bounce back, I can feel it.'],
     otLoss: ['Lost in {how}, {w}-{l}, but we got a point!', 'So close! The {o} win it in {how}, {w}-{l}. Positives everywhere.', 'A point against the {o} in {how}. We take it.', '{w}-{l} in {how}. The {t} showed real fight.'],
     pLoss: ['Game {gm} goes to the {o}, {w}-{l}. The {t} can answer in the next one!', 'One loss, {w}-{l}. Round {r} is far from over!', 'Tough one, {o} {w}, {t} {l}. Back at it for the next game!', 'Lost game {gm}, {w}-{l}. The {t} can bounce back!'],
+    pOut: ['Lost {w}-{l}{ot} and the series ends, but what a run for the {t}!', 'The {t} are out in round {r}, {w}-{l}{ot}. Proud of this team!', 'Game {gm} to the {o}, {w}-{l}{ot}. Thank you, {t}, for a great year.', 'The {o} close it out {w}-{l}{ot}. The {t} gave everything.'],
     pOtLoss: ['Lost in {how}, {w}-{l}, and it could have gone either way!', 'So close in game {gm}! The {o} win in {how}, {w}-{l}.', '{w}-{l} in {how}. The {t} showed real fight in round {r}.', 'Game {gm} to the {o} in {how}, {w}-{l}. Back at it!'],
     loseStreak: ['Winless in {n}, sure, but the turn is coming!', '{n} without a win. The {t} are due, I just know it!', 'Rough {n}-game patch for the {t}. Better days ahead.', 'No wins in {n}, but the effort has been there.'],
     clinch: ['The {t} are IN! Playoffs, here we come!', 'Clinched! Cannot wait for the playoffs with the {t}!', 'Playoffs for the {t}! This team has more to give!', 'We are in! The {t} have a place in the playoffs!'],
@@ -123,6 +129,8 @@ function events(st: LeagueState): Ev[] {
     const s = game === undefined ? undefined : slots.get(game);
     return s === undefined ? 'league' : nickOf(s.home === club ? s.away : s.home);
   };
+  // The games that ended a series (the series item carries its last game).
+  const ends = new Set((st.news as NewsItem[]).filter((n) => n.kind === 'series' && n.game !== undefined).map((n) => n.game!));
   const out: Ev[] = [];
   const today = addDays(st.start, st.day);
 
@@ -147,12 +155,15 @@ function events(st: LeagueState): Ev[] {
         const us = r.score[side], them = r.score[other];
         const won = r.winner === side, ot = r.decidedIn !== 'regulation', m = Math.abs(us - them);
         const playoff = slot.round !== undefined;
-        const kind: Kind = playoff
+        const ended = playoff && n.game !== undefined && ends.has(n.game);
+        const kind: Kind = ended
+          ? (won ? 'pAdvance' : 'pOut')
+          : playoff
           ? (won ? (ot ? 'pOtWin' : 'pWin') : (ot ? 'pOtLoss' : 'pLoss'))
           : won ? (ot ? 'otWin' : m >= 4 ? 'blowoutWin' : 'win') : (ot ? 'otLoss' : m >= 4 ? 'blowoutLoss' : 'loss');
         // The winning goalie's saves, when the record is the full one (a trimmed record has no goalie lines).
         const sv = won && 'goalies' in r ? r.goalies.find((x) => x.side === side && x.decision === 'W')?.saves : undefined;
-        out.push({ id: `result:${n.game}`, kind, ...base, mine: true, ctx: { t, o: nickOf(slot[other]), us, them, w: Math.max(us, them), l: Math.min(us, them), m, how: r.decidedIn === 'shootout' ? 'a shootout' : 'overtime', r: slot.round ?? '', gm: slot.id.split('-G')[1] ?? '', ...(sv === undefined ? {} : { sv }) } });
+        out.push({ id: `result:${n.game}`, kind, ...base, mine: true, ctx: { t, o: nickOf(slot[other]), us, them, w: Math.max(us, them), l: Math.min(us, them), m, how: r.decidedIn === 'shootout' ? 'a shootout' : 'overtime', ot: ot ? ` in ${r.decidedIn === 'shootout' ? 'a shootout' : 'overtime'}` : '', r: slot.round ?? '', gm: slot.id.split('-G')[1] ?? '', ...(sv === undefined ? {} : { sv }) } });
         const star = find(r.stars[0]);
         if (star !== undefined && hashString(`star:${n.game}`) % 2 === 0) out.push({ id: `star:${n.game}`, kind: 'star', ...base, mine: true, ctx: { p: star.name, c: nickOf(star.club), o: against(n.game, star.club), t } });
         break;

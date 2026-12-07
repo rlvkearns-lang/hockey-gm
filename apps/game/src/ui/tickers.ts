@@ -46,6 +46,8 @@ export function tickers(): Tickers {
   let focused = false;
   /** The last way the band was used: a pointer press does not hold the band still, keyboard focus does. */
   let pointer = false;
+  /** When the last touch began: a tap makes the browser send a mouseenter that is not a pointer resting on the band. */
+  let touchAt = -Infinity;
 
   const label = h('span', { class: 'tkr-label' });
   const days = h('div', { class: 'tkr-days', role: 'group', 'aria-label': 'Next seven days' });
@@ -62,11 +64,14 @@ export function tickers(): Tickers {
     h('button', { type: 'button', class: 'tkr-step', 'aria-label': 'Previous post', onclick: () => step(-1) }, '‹'),
     h('button', { type: 'button', class: 'tkr-step', 'aria-label': 'Next post', onclick: () => step(1) }, '›'),
     h('button', { type: 'button', class: 'tkr-min', 'aria-label': 'Hide social ticker', 'aria-expanded': 'true', onclick: (e: Event) => toggle('social', true, e) }, '–'));
-  band.addEventListener('mouseenter', () => { hover = true; });
+  band.addEventListener('mouseenter', () => { hover = Date.now() - touchAt > 1000; });
   band.addEventListener('mouseleave', () => { hover = false; });
   band.addEventListener('mousedown', () => { pointer = true; });
-  band.addEventListener('touchstart', () => { pointer = true; }, { passive: true });
+  band.addEventListener('touchstart', () => { pointer = true; hover = false; touchAt = Date.now(); }, { passive: true });
   band.addEventListener('keydown', () => { pointer = false; });
+  // A key pressed anywhere (tabbing in from outside) makes the next focus a keyboard one.
+  const onKey = () => { pointer = false; };
+  document.addEventListener('keydown', onKey, true);
   band.addEventListener('focusin', () => { focused = !pointer; });
   band.addEventListener('focusout', () => { focused = false; });
 
@@ -90,6 +95,8 @@ export function tickers(): Tickers {
   function toggle(which: Which, hide: boolean, e: Event): void {
     // detail 0: the key pressed the button; otherwise a pointer did.
     pointer = (e as MouseEvent).detail > 0;
+    // The band may vanish under the pointer without a mouseleave.
+    hover = false;
     if (hide) hidden.add(which); else hidden.delete(which);
     saveHidden(hidden);
     render();
@@ -161,6 +168,6 @@ export function tickers(): Tickers {
       idx = Math.min(idx, Math.max(0, (v?.posts.length ?? 1) - 1));
       render();
     },
-    stop() { clearInterval(timer); },
+    stop() { clearInterval(timer); document.removeEventListener('keydown', onKey, true); },
   };
 }
