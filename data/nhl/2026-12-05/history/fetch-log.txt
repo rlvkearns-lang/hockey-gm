@@ -1,0 +1,4 @@
+skater gameTypeId=2: 732 players, 60 requests, 5136 rows (unique per batch, = total)
+skater gameTypeId=3: 732 players, 37 requests, 2513 rows (unique per batch, = total)
+goalie gameTypeId=2: 72 players, 6 requests, 493 rows (unique per batch, = total)
+goalie gameTypeId=3: 72 players, 3 requests, 181 rows (unique per batch, = total)

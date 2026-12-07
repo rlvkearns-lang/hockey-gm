@@ -8,4 +8,9 @@ export { newLeague, monthSteps, simDay, simUntil, nextGameDay, userGameAhead, ty
 export { saveToJson, loadFromJson, withContracts } from './save';
 export { setClub, type ClubPatch } from './club';
 export { seedPlayoffs } from './playoffs';
+export { lockAge, potentialOverall, tierOf, starsOf, showPotential } from './potential';
+export { closeSeason, startNextSeason, retireChance } from './offseason';
+export { nextSeasonLabel } from './labels';
+export { makeRookie } from './rookies';
 export { TUNING } from './tuning';
+export { seasonLines, careerBaseFrom, withCareers, ordinal } from './careers';

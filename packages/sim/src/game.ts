@@ -3,7 +3,8 @@
  * periods played as a run of stretches (play.ts), and the result: decision, game-winning goal, three stars.
  *
  * The clock is event-driven: a stretch runs at most TUNING.stretchSeconds and ends early at the end of the period, when
- * a serving penalty runs out, when a trailing side's time to pull its goalie comes, at a goal and at a penalty call. At
+ * a serving penalty runs out, when a trailing side's time to pull its goalie comes, at a goal and at a whistle (a penalty
+ * call or a scrum: the NHL's moment is drawn and its men sent to the box, penalties.ts `whistle`). At
  * the start of each stretch both sides' manpower is worked out from the box (5 less the men serving, at least 3; in
  * 3-on-3 overtime a penalty adds a man to the other side instead), the units are chosen for it (even strength: the next
  * line and pair; 4-on-4: two and two of them; 3-on-3: an overtime trio; power play and kill: the next unit; a pulled
@@ -18,8 +19,8 @@
 import type { Side } from '@hockey/engine';
 import { buildLineup, charge, isDefence, nextLine, rotation, type Rotation } from './deploy';
 import { shootout } from './overtime';
-import { callPenalty, EPS, newBox, nextExpiry, release, tick, type Box } from './penalties';
-import { playStretch, type GameState, type TacticNumbers, type TeamState } from './play';
+import { EPS, newBox, nextExpiry, periodFactors, release, tick, whistle, type Box } from './penalties';
+import { cool, playStretch, type GameState, type TacticNumbers, type TeamState } from './play';
 import { down, goalieRates, skaterRates, up } from './ratings';
 import { createRng, hashSeed, type Rng } from './rng';
 import { trace } from './trace';
@@ -31,11 +32,11 @@ const T = TUNING;
 
 const emptySkaterLine = (id: string, side: Side): SimSkaterLine => ({
   id, side, goals: 0, assists: 0, shots: 0, attempts: 0, hits: 0, blocks: 0, giveaways: 0, takeaways: 0,
-  faceoffsWon: 0, faceoffsLost: 0, plusMinus: 0, pim: 0, ppGoals: 0, ppAssists: 0, shGoals: 0, shAssists: 0, gwg: 0,
+  faceoffsWon: 0, faceoffsLost: 0, plusMinus: 0, pim: 0, fights: 0, ppGoals: 0, ppAssists: 0, shGoals: 0, shAssists: 0, gwg: 0,
   toi: 0, toiPp: 0, toiSh: 0, soAttempts: 0, soGoals: 0,
 });
 const emptyTeamLine = (): SimTeamLine => ({
-  goals: 0, shots: 0, attempts: 0, hits: 0, blocks: 0, giveaways: 0, takeaways: 0, faceoffsWon: 0, pim: 0,
+  goals: 0, shots: 0, attempts: 0, hits: 0, blocks: 0, giveaways: 0, takeaways: 0, faceoffsWon: 0, pim: 0, benchPim: 0,
   ppOpportunities: 0, ppGoals: 0, shGoals: 0, enGoals: 0,
 });
 
@@ -72,7 +73,7 @@ function prepare(team: SimTeam, side: Side, rng: Rng): Prepared {
     side, rates,
     lines: lineup.skaters.map((p) => emptySkaterLine(p.id, side)),
     goalie,
-    goalieLine: { id: lineup.goalie.id, side, shotsAgainst: 0, saves: 0, goalsAgainst: 0, toi: 0, decision: null, shutout: false },
+    goalieLine: { id: lineup.goalie.id, side, shotsAgainst: 0, saves: 0, goalsAgainst: 0, toi: 0, decision: null, shutout: false, pim: 0 },
     totals: emptyTeamLine(),
     tactics: tacticNumbers(team),
     shareShift: rng.gauss() * T.night.club + goalie.share,
@@ -174,6 +175,7 @@ function playPeriod(c: Ctx, period: number, length: number, mode: Mode): void {
   const base = mode === 'threeOnThree' ? T.overtime.regularSkaters : 5;
   const last = mode === 'regulation' && period === T.period.count;
   g.faceoffNext = true;
+  g.periodF = periodFactors(period, mode === 'threeOnThree');
   let now = 0;
   while (length - now > EPS) {
     if (mode !== 'regulation' && h.score !== a.score) break;
@@ -188,22 +190,23 @@ function playPeriod(c: Ctx, period: number, length: number, mode: Mode): void {
     situate(h, a, mH, mA);
     g.rng.reseed(hashSeed(c.seed, ++c.stretch));
     const played = playStretch(g, period, now, secs);
-    if (trace.hook !== null) {
-      const ids = (t: TeamState) => { const out: string[] = []; for (let k = 0; k < t.n; k++) out.push(t.lines[t.on[k]!]!.id); return out; };
-      trace.hook({ period, start: now, played, home: ids(h), away: ids(a), homePulled: h.pulled, awayPulled: a.pulled, homeStrength: h.strength, awayStrength: a.strength, goal: g.scored ? g.goals[g.goals.length - 1]! : null });
-    }
     for (const [rot, i] of H.charged) charge(rot, i, played - secs);
     for (const [rot, i] of A.charged) charge(rot, i, played - secs);
     if (!h.pulled) h.goalieLine.toi += played;
     if (!a.pulled) a.goalieLine.toi += played;
     tick(H.box, played);
     tick(A.box, played);
-    if (g.scored) {
-      const goal = g.goals[g.goals.length - 1]!;
+    cool(g, played);
+    const goal = g.scored ? g.goals[g.goals.length - 1]! : null;
+    const callsBefore = c.penalties.length;
+    if (goal !== null) {
       if (goal.strength === 'powerPlay') release((goal.side === 'home' ? A : H).box);
-    } else if (g.penaltyOn !== null) {
-      const on = g.penaltyOn;
-      callPenalty(g, on, on === h ? a : h, (on === h ? H : A).box, (on === h ? A : H).box, period, now + played, c.penalties);
+    } else if (g.whistle !== null) {
+      whistle(g, { H, A }, period, now + played, c.penalties);
+    }
+    if (trace.hook !== null) {
+      const ids = (t: TeamState) => { const out: string[] = []; for (let k = 0; k < t.n; k++) out.push(t.lines[t.on[k]!]!.id); return out; };
+      trace.hook({ period, start: now, played, home: ids(h), away: ids(a), homePulled: h.pulled, awayPulled: a.pulled, homeStrength: h.strength, awayStrength: a.strength, goal, penalties: c.penalties.slice(callsBefore) });
     }
     now += played;
   }
@@ -226,7 +229,11 @@ export function simulateQuick(setup: SimSetup): SimResult {
   const A = prepare(setup.away, 'away', rng);
   for (const P of [H, A]) P.pullAt = [T.pull.oneGoal + rng.gauss() * T.pull.jitter, T.pull.twoGoals + rng.gauss() * T.pull.jitter];
   const h = H.state, a = A.state;
-  const g: GameState = { home: h, away: a, goals: [], rng: createRng(0), faceoffNext: true, w: [0, 0, 0, 0, 0, 0], scored: false, penaltyOn: null };
+  const heat = Math.min(T.heat.max, 1 + (setup.heat ?? 0));
+  const g: GameState = {
+    home: h, away: a, goals: [], rng: createRng(0), faceoffNext: true, w: [0, 0, 0, 0, 0, 0], scored: false, whistle: null,
+    periodF: { call: 1, rough: 1, fight: 1, idx: 0 }, heat, heatStart: heat, playoff: setup.kind === 'playoff',
+  };
   const c: Ctx = { seed: setup.seed, g, H, A, penalties: [], stretch: 0 };
   for (let period = 1; period <= T.period.count; period++) playPeriod(c, period, T.period.seconds, 'regulation');
 

@@ -316,7 +316,7 @@ describe('player, club and bracket', () => {
     const man = roster.rows.find((r) => r.position === 'C' && r.status === 'dressed')!;
     const p = call<PlayerView>({ type: 'get', view: { kind: 'player', id: man.id } });
     expect(p.ratings.map((g) => g.group)).toEqual(['Shooting', 'Playmaking', 'Skating', 'Physical', 'Defence', 'Mental']);
-    expect(p.ratings.flatMap((g) => g.items).length).toBe(27);
+    expect(p.ratings.flatMap((g) => g.items).length).toBe(28);
     expect(p.logCovers).toBe('all');
     expect(p.log.length).toBe((p.regular as SkaterTotal).gp);
     expect(p.log.reduce((s, x) => s + x.g, 0)).toBe((p.regular as SkaterTotal).g);
@@ -398,5 +398,97 @@ describe('the Tactics view draws only what is built and worth choosing', () => {
     expect(v.own).toMatchObject({ defence: 'pressure', shiftSeconds: { forwards: 45, defence: 55 } });
     const d = v.choices.find((c) => c.key === 'defence')!;
     expect(d.options.map((o) => o.value).sort()).toEqual(['collapse', 'pressure']);
+  });
+});
+
+describe('the numbers on a Lines chip', () => {
+  it('a skater carries his GP, G and A from the Stats page, a goalie his wins and save %, zero before a game', () => {
+    const { handler, call } = setup();
+    call({ type: 'new', club: 'VAN', seed: 1 });
+    const v0 = call<LinesView>({ type: 'get', view: { kind: 'lines' } });
+    expect(v0.skaters.every((o) => o.gp === 0 && o.g === 0 && o.a === 0)).toBe(true);
+    expect(v0.goalies.every((o) => o.gp === 0 && o.wins === 0 && o.svPct === '')).toBe(true);
+    call({ type: 'sim', stop: 'week' });
+    const v = call<LinesView>({ type: 'get', view: { kind: 'lines' } });
+    const st = handler.state()!;
+    const tot = new Map(skaterTotals(st, { club: 'VAN' }).map((x) => [x.id, x]));
+    expect(tot.size).toBeGreaterThan(10);
+    for (const o of v.skaters) {
+      const t = tot.get(o.id);
+      expect([o.gp, o.g, o.a]).toEqual(t === undefined ? [0, 0, 0] : [t.gp, t.g, t.a]);
+    }
+    expect(v.skaters.some((o) => o.gp > 0 && o.g + o.a > 0)).toBe(true);
+    const played = v.goalies.filter((o) => o.gp > 0);
+    expect(played.length).toBeGreaterThan(0);
+    for (const o of played) {
+      expect(o.svPct).toMatch(/^\.\d{3}$|^1\.000$/);
+      expect(o.wins).toBeGreaterThanOrEqual(0);
+    }
+  });
+  it('the contract: years left count this season as 1, expiry as filed, null with none', () => {
+    const { handler, call } = setup();
+    call({ type: 'new', club: 'VAN', seed: 1 });
+    const v = call<LinesView>({ type: 'get', view: { kind: 'lines' } });
+    const st = handler.state()!;
+    const club = st.clubs.find((c) => c.id === 'VAN')!;
+    const start = Number(st.season.slice(0, 4));
+    let ending = 0;
+    for (const o of [...v.skaters, ...v.goalies]) {
+      const p = club.players.find((x) => x.id === o.id)!;
+      if (p.contract === null || p.contract === undefined) { expect(o.contract).toBeNull(); continue; }
+      expect(o.contract).toEqual({ capHit: p.contract.capHit, yearsLeft: Number(p.contract.through.slice(0, 4)) - start + 1, expiry: p.contract.expiry });
+      if (o.contract!.yearsLeft === 1) ending++;
+    }
+    expect(ending).toBeGreaterThan(0);
+  });
+  it('a man with no contract has none in the option', () => {
+    const { handler, call } = setup();
+    call({ type: 'new', club: 'VAN', seed: 1 });
+    const st = handler.state()!;
+    const club = st.clubs.find((c) => c.id === 'VAN')!;
+    const id = club.players.find((p) => p.position !== 'G')!.id;
+    const bare = { ...st, clubs: st.clubs.map((c) => (c.id !== 'VAN' ? c : { ...c, players: c.players.map((p) => (p.id === id ? { ...p, contract: null } : p)) })) };
+    call({ type: 'load', json: JSON.stringify(bare) } as never);
+    const v = call<LinesView>({ type: 'get', view: { kind: 'lines' } });
+    expect(v.skaters.find((o) => o.id === id)!.contract).toBeNull();
+  });
+});
+
+describe('the age on a Lines chip', () => {
+  it('every option carries the age of the man in the league', () => {
+    const { handler, call } = setup();
+    call({ type: 'new', club: 'VAN', seed: 1 });
+    const v = call<LinesView>({ type: 'get', view: { kind: 'lines' } });
+    const club = handler.state()!.clubs.find((c) => c.id === 'VAN')!;
+    for (const o of [...v.skaters, ...v.goalies]) expect(o.age).toBe((club.players.find((p) => p.id === o.id) as unknown as { age: number }).age);
+    expect(v.skaters.every((o) => o.age >= 17 && o.age <= 45)).toBe(true);
+  });
+});
+
+describe('years left on a chip through the summer', () => {
+  it('a man re-signed for N years shows N in the off-season; three years left in-season is two in the off-season and two after the next season starts', () => {
+    const { handler, call } = setup();
+    call({ type: 'new', club: 'VAN', seed: 1 });
+    const left = (id: string) => {
+      const v = call<LinesView>({ type: 'get', view: { kind: 'lines' } });
+      return [...v.skaters, ...v.goalies].find((o) => o.id === id)?.contract?.yearsLeft;
+    };
+    const club = () => handler.state()!.clubs.find((c) => c.id === 'VAN')!;
+    // Three seasons left, named by their own season list, not by the chip's arithmetic.
+    const three = club().players.filter((p) => p.contract !== null && p.contract.years.length === 3).map((p) => p.id);
+    expect(three.length).toBeGreaterThan(0);
+    for (const id of three) expect(left(id)).toBe(3);
+    call({ type: 'sim', stop: 'seasonEnd' });
+    call({ type: 'sim', stop: 'end' });
+    const st = handler.state()!;
+    expect(st.offseason).not.toBeNull();
+    const signed = st.offseason!.resigned.filter((r) => r.club === 'VAN');
+    expect(signed.length).toBeGreaterThan(0);
+    for (const r of signed) expect(left(r.id), r.name).toBe(r.years);
+    const kept = three.filter((id) => club().players.some((p) => p.id === id));
+    expect(kept.length).toBeGreaterThan(0);
+    for (const id of kept) expect(left(id)).toBe(2);
+    call({ type: 'nextSeason' });
+    for (const id of kept.filter((k) => club().players.some((p) => p.id === k))) expect(left(id)).toBe(2);
   });
 });

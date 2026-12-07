@@ -76,7 +76,21 @@ function checkResult(r: SimResult, s: SimSetup): void {
       }
     }
   }
-  expect(traceGoals).toEqual(r.goals);
+  // Goals of play end a stretch (the trace has them); a penalty shot's goal is scored at a whistle, so it is in r.goals only.
+  expect(traceGoals).toEqual(r.goals.filter((g) => !g.penaltyShot));
+  for (const g of r.goals.filter((x) => x.penaltyShot)) {
+    expect(g.assists).toEqual([]);
+    expect(g.strength).toBe('even');
+  }
+  // Sudden death: an overtime period holds one goal at most (a penalty shot's too), and the game ends with it.
+  for (let p = 4; p <= r.periods; p++) expect(r.goals.filter((g) => g.period === p).length).toBeLessThanOrEqual(1);
+  // A man ejected (game misconduct, match penalty) has no ice time after the whistle that ejected him.
+  const gone = new Set<string>();
+  for (const x of stretches) {
+    for (const id of [...x.home, ...x.away]) expect(gone.has(id), `${id} on the ice after his ejection`).toBe(false);
+    for (const p of x.penalties) if (p.ejected) gone.add(p.player);
+  }
+  expect(gone.size).toBe(r.penalties.filter((p) => p.ejected).length);
   // Regulation periods run twenty minutes; regular-season overtime at most five, a playoff one at most twenty, and an
   // overtime that ended on a goal ended at that goal.
   expect([...perPeriod.keys()]).toEqual(Array.from({ length: r.periods }, (_, i) => i + 1));
@@ -124,6 +138,21 @@ describe('simulateQuick', () => {
 
   it('keeps its box score consistent', () => {
     for (let seed = 1; seed <= 200; seed++) checkResult(simulateQuick(setup(seed)), setup(seed));
+  });
+
+  it('passes every invariant over 2,000 games, ejections, fights and penalty shots included', () => {
+    let fights = 0, ejections = 0, shots = 0;
+    for (let seed = 1; seed <= 2000; seed++) {
+      const s = setup(seed);
+      const r = simulateQuick(s);
+      checkResult(r, s);
+      fights += r.penalties.filter((p) => p.kind === 'fight').length;
+      ejections += r.penalties.filter((p) => p.ejected).length;
+      shots += r.penalties.filter((p) => p.kind === 'shot').length;
+    }
+    expect(fights).toBeGreaterThan(0);
+    expect(ejections).toBeGreaterThan(0);
+    expect(shots).toBeGreaterThan(0);
   });
 
   it('gives NHL-like numbers over 20,000 games in the scorecard league', () => {

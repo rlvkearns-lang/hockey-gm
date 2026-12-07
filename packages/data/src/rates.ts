@@ -156,17 +156,30 @@ export function curve(p: number): number {
   return k[k.length - 1]![1];
 }
 
+/** The percentile that `curve` maps to `rating` (the curve's inverse; a rating outside its range gives 0 or 1). */
+export function curveInverse(rating: number): number {
+  const k = TUNING.curve;
+  if (rating <= k[0]![1]) return k[0]![0];
+  for (let i = 1; i < k.length; i++) {
+    const [x1, y1] = k[i]!, [x0, y0] = k[i - 1]!;
+    if (rating <= y1) return x0 + ((x1 - x0) * (rating - y0)) / (y1 - y0);
+  }
+  return k[k.length - 1]![0];
+}
+
 /** A rating, an integer 1..100. */
 export const rating = (x: number): number => Math.max(1, Math.min(100, Math.round(x)));
 
 /**
  * Ratings of `group` from weighted stats: each stat's value pulled to its prior, its normal score among the regulars, the weighted
  * sum, then its percentile among the regulars' sums on the curve. `regular[i]` marks the regulars. Returns unrounded
- * ratings and each player's shrunk values (by stat name) for later use.
+ * ratings and each player's shrunk values (by stat name) for later use. A part with `scores` (a normal score for each man,
+ * made on a wider scale than this group: the shootout parts, skater-ratings.ts shootoutScale) takes them in place of its stat.
  */
-export function rateGroup(group: Two[], regular: boolean[], parts: { stat: Stat; w: number }[]): number[] {
+export function rateGroup(group: Two[], regular: boolean[], parts: { stat: Stat; w: number; scores?: number[] }[]): number[] {
   const scores = new Array<number>(group.length).fill(0);
-  for (const { stat, w } of parts) {
+  for (const { stat, w, scores: given } of parts) {
+    if (given) { given.forEach((x, i) => { scores[i] = scores[i]! + w * x; }); continue; }
     const to = prior(group, regular, stat);
     const vals = group.map((t) => (stat.sign ?? 1) * shrunk(t, stat, to));
     const p = percentiles(vals, vals.filter((_, i) => regular[i]));

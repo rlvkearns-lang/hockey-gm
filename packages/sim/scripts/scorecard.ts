@@ -11,7 +11,8 @@
  * quantiles, so the clubs' overalls have a standard deviation of about CLUB_SPREAD. The spread is a stand-in for the
  * real clubs' (Task 6 fits TUNING.ratingScale with the real rosters).
  */
-import { pathToFileURL } from 'node:url';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { simulateQuick } from '../src/game';
 import { PERCENT_KEYS, REFERENCE, type ReferenceKey, type ReferenceRow } from '../src/reference';
 import type { SimResult, SimTeam } from '../src/types';
@@ -35,13 +36,33 @@ function normalQuantile(p: number): number {
   return ((((((a[0]! * r + a[1]!) * r + a[2]!) * r + a[3]!) * r + a[4]!) * r + a[5]!) * q) / (((((b[0]! * r + b[1]!) * r + b[2]!) * r + b[3]!) * r + b[4]!) * r + 1);
 }
 
-/** The league: CLUBS generated clubs, overalls 70 + spread * z. */
+/**
+ * The fighting ratings of each real club's dressed skaters (real-fighting.json: one entry a club, forwards then
+ * defencemen, each by overall, best first, as the league's coach lines them up: 12 and 6). The engine's generated clubs
+ * have no such distribution (their fighting is about as high as their other ratings), and fights are drawn by it, so the
+ * scorecard's clubs take the real clubs' ratings line by line (club i the real club i, wrapping): a few heavyweights on
+ * third and fourth lines, nearly everyone else average. The file holds each real club's top 12 forwards and top 6
+ * defencemen by overall, their fighting rating. It is a fixed sample, so the sim's tests do not depend on the built league
+ * file: it does NOT follow the league file's overalls (a rebuild that reorders the lines leaves it alone); it changes only
+ * when the real fighting ratings themselves change, together with a refit of the rough clock.
+ */
+function realFighting(): { F: number[]; D: number[] }[] {
+  return JSON.parse(readFileSync(fileURLToPath(new URL('./real-fighting.json', import.meta.url)), 'utf8')) as { F: number[]; D: number[] }[];
+}
+
+/** The league: CLUBS generated clubs, overalls 70 + spread * z; skaters' fighting from the real clubs' lines. */
 export function league(spread = CLUB_SPREAD, clubs = CLUBS): SimTeam[] {
+  const real = realFighting();
   const out: SimTeam[] = [];
   for (let i = 0; i < clubs; i++) {
     const z = normalQuantile((i + 0.5) / clubs);
     const abbr = `C${String(i + 1).padStart(2, '0')}`;
-    out.push(averageTeam(1000 + i, `Club ${i + 1}`, abbr, 70 + spread * z));
+    const t = averageTeam(1000 + i, `Club ${i + 1}`, abbr, 70 + spread * z);
+    const r = real[i % real.length]!;
+    const fighting = new Map<string, number>();
+    t.lines.forwards.flat().forEach((id, k) => { if (r.F[k] !== undefined) fighting.set(id, r.F[k]!); });
+    t.lines.defence.flat().forEach((id, k) => { if (r.D[k] !== undefined) fighting.set(id, r.D[k]!); });
+    out.push({ ...t, players: t.players.map((p) => (fighting.has(p.id) ? { ...p, attrs: { ...p.attrs, fighting: fighting.get(p.id)! } } : p)) });
   }
   return out;
 }
@@ -69,7 +90,7 @@ export function playScorecard(n = 20000, seed = 1, spread = CLUB_SPREAD, keep = 
   const isD = new Map<string, boolean>();
   for (const c of clubs) for (const p of c.players) isD.set(p.id, p.position === 'LD' || p.position === 'RD');
   const rounds = Math.ceil(n / (CLUBS / 2));
-  const t = { goals: 0, shots: 0, attempts: 0, hits: 0, blocks: 0, giveaways: 0, takeaways: 0, faceoffsWon: 0, pim: 0, pp: 0, ppGoals: 0, sh: 0, en: 0 };
+  const t = { goals: 0, shots: 0, attempts: 0, hits: 0, blocks: 0, giveaways: 0, takeaways: 0, faceoffsWon: 0, pim: 0, minor: 0, pp: 0, ppGoals: 0, sh: 0, en: 0 };
   let saves = 0, shotsAgainst = 0, foLost = 0, past = 0, so = 0, soShots = 0, soGoals = 0, homeWins = 0, shutouts = 0;
   let goalsAll = 0, goalsD = 0, assistsAll = 0, assistsD = 0;
   const sds: number[] = [];
@@ -94,6 +115,8 @@ export function playScorecard(n = 20000, seed = 1, spread = CLUB_SPREAD, keep = 
         t.giveaways += x.giveaways; t.takeaways += x.takeaways; t.faceoffsWon += x.faceoffsWon; t.pim += x.pim;
         t.pp += x.ppOpportunities; t.ppGoals += x.ppGoals; t.sh += x.shGoals; t.en += x.enGoals;
       }
+      // Minor minutes as the row means them: all minutes less majors, misconducts, game misconducts and match penalties.
+      for (const p of res.penalties) { const k = p.kind ?? 'minor'; if (k === 'minor' || k === 'double' || k === 'bench') t.minor += p.minutes; }
       for (const gl of res.goalies) { saves += gl.saves; shotsAgainst += gl.shotsAgainst; if (gl.shutout) shutouts++; }
       for (const l of res.skaters) foLost += l.faceoffsLost;
       for (const goal of res.goals) {
@@ -118,7 +141,7 @@ export function playScorecard(n = 20000, seed = 1, spread = CLUB_SPREAD, keep = 
     goals: t.goals / tg, shots: t.shots / tg, shotAttempts: t.attempts / tg,
     savePct: (100 * saves) / shotsAgainst,
     powerPlays: t.pp / tg, powerPlayPct: (100 * t.ppGoals) / t.pp,
-    shortHandedGoals: t.sh / tg, emptyNetGoals: t.en / tg, penaltyMinutes: t.pim / tg,
+    shortHandedGoals: t.sh / tg, emptyNetGoals: t.en / tg, penaltyMinutes: t.minor / tg,
     hits: t.hits / tg, blocks: t.blocks / tg, giveaways: t.giveaways / tg, takeaways: t.takeaways / tg,
     faceoffsWon: t.faceoffsWon / tg, faceoffShare: (100 * t.faceoffsWon) / (t.faceoffsWon + foLost),
     pastRegulation: (100 * past) / g, toShootout: (100 * so) / past, shootoutSuccess: (100 * soGoals) / soShots,

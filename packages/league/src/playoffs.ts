@@ -59,10 +59,10 @@ export function seedPlayoffs(state: LeagueState): PlayoffState {
 }
 
 /** The next game of `s` on `day`. */
-export function nextGame(s: Series, day: number, start: string): GameSlot {
+export function nextGame(s: Series, day: number, start: string, idPrefix = ''): GameSlot {
   const n = s.games.length + 1;
   const highHome = HIGH_HOME[n - 1]!;
-  const id = `${s.id}-G${n}`;
+  const id = `${idPrefix}${s.id}-G${n}`;
   s.games.push(id);
   return { id, day, date: addDays(start, day), home: highHome ? s.high : s.low, away: highHome ? s.low : s.high, round: s.round, series: s.id };
 }
@@ -82,13 +82,13 @@ export function scoreSeries(p: PlayoffState, slot: GameSlot, winner: string): Se
  * After a playoff day: the next game of each open series, or the next round, or the champion. Returns the new slots
  * and news. Mutates `p`.
  */
-export function advance(p: PlayoffState, day: number, start: string, name: (id: string) => string): { slots: GameSlot[]; news: Omit<NewsItem, 'day' | 'date'>[] } {
+export function advance(p: PlayoffState, day: number, start: string, name: (id: string) => string, idPrefix = ''): { slots: GameSlot[]; news: Omit<NewsItem, 'day' | 'date'>[] } {
   const slots: GameSlot[] = [];
   const news: Omit<NewsItem, 'day' | 'date'>[] = [];
   const current = roundOf(p, p.round);
   if (current.some((s) => s.winner === null)) {
     // Every open series has its last game played (they move together); schedule the next.
-    for (const s of current) if (s.winner === null) slots.push(nextGame(s, day + TUNING.playoffGap, start));
+    for (const s of current) if (s.winner === null) slots.push(nextGame(s, day + TUNING.playoffGap, start, idPrefix));
     return { slots, news };
   }
   if (p.round === p.rounds) {
@@ -107,12 +107,12 @@ export function advance(p: PlayoffState, day: number, start: string, name: (id: 
     const conf = p.format === 'nhl' && p.round < p.rounds ? a.conference : null;
     const s = newSeries(`R${p.round}-${j / 2 + 1}`, p.round, conf, high, low, high === x ? sx : sy, high === x ? sy : sx);
     p.series.push(s);
-    slots.push(nextGame(s, day + TUNING.playoffGap, start));
+    slots.push(nextGame(s, day + TUNING.playoffGap, start, idPrefix));
   }
   return { slots, news };
 }
 
 /** The first games of the first round. */
-export function firstGames(p: PlayoffState, day: number, start: string): GameSlot[] {
-  return roundOf(p, 1).map((s) => nextGame(s, day, start));
+export function firstGames(p: PlayoffState, day: number, start: string, idPrefix = ''): GameSlot[] {
+  return roundOf(p, 1).map((s) => nextGame(s, day, start, idPrefix));
 }

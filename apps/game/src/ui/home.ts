@@ -16,6 +16,7 @@ const KIND: Record<string, string> = {
 /** A news line: the player's name links to him, the rest of the sentence to the box score. */
 function newsText(n: HomeView['news'][number]): (HTMLElement | string)[] {
   const rest = (t: string) => (t === '' ? '' : n.game ? h('a', { href: boxHref(n.game) }, t) : t);
+  if (n.href !== undefined) return [h('a', { href: n.href }, n.text)];
   const at = n.playerName !== undefined && n.player !== undefined ? n.text.indexOf(n.playerName) : -1;
   if (at < 0) return [rest(n.text)];
   return [rest(n.text.slice(0, at)), playerLink(n.player!, n.playerName!), rest(n.text.slice(at + n.playerName!.length))];
@@ -28,26 +29,51 @@ function finalText(g: NonNullable<HomeView['last']>): string {
   return `${shortName(a[0] as string)} ${a[1]}, ${shortName(b[0] as string)} ${b[1]}`;
 }
 
-function weekStrip(v: HomeView, me: string): HTMLElement {
+/**
+ * The next seven days. A day after today (up to the last scheduled game) is a button: it is selected in place and a
+ * "Sim to <date>" button appears under the strip; pressing it again, or Escape, clears it.
+ */
+function weekStrip(app: App, v: HomeView, me: string): HTMLElement {
   const days = Array.from({ length: 7 }, (_, i) => {
     const d = new Date(`${v.from}T00:00:00Z`);
     d.setUTCDate(d.getUTCDate() + i);
     return d.toISOString().slice(0, 10);
   });
-  return h('nav', { class: 'week', 'aria-label': 'The next seven days' }, ...days.map((date, i) => {
+  // A save that ends at 'done' (growth off) and the summer both offer no sim.
+  const open = v.summary.phase !== 'done' && v.summary.phase !== 'offseason';
+  let picked: string | null = null;
+  const act = h('div', { class: 'week-act' });
+  const cells = days.map((date, i) => {
     const g = v.week.find((x) => x.date === date);
     const today = i === 0;
     const home = g !== undefined && g.home === me;
     const under = g === undefined ? '' : g.label ?? (home ? 'home' : '');
-    return h('a', { class: `wd${today ? ' today' : ''}${g === undefined ? ' idle' : ''}`, href: '#/schedule' },
+    const inside = [
       h('span', { class: 'dn' }, today ? `${dayHead(date)} · today` : dayHead(date)),
       h('b', null, g === undefined ? 'No game' : `${home ? '' : 'at '}${shortName(home ? g.away : g.home)}`),
-      h('span', { class: 'de' }, g !== undefined && g.score !== undefined ? resultCell(g, me) : under));
-  }));
+      h('span', { class: 'de' }, g !== undefined && g.score !== undefined ? resultCell(g, me) : under)];
+    const cls = `wd${today ? ' today' : ''}${g === undefined ? ' idle' : ''}`;
+    if (today || !open || date > v.lastDate) return { date, el: h('div', { class: cls }, ...inside) };
+    return { date, el: h('button', { type: 'button', class: cls, 'aria-pressed': 'false', 'data-date': date, onclick: () => select(picked === date ? null : date) }, ...inside) };
+  });
+  const select = (date: string | null) => {
+    picked = date;
+    for (const c of cells) if (c.el.tagName === 'BUTTON') c.el.setAttribute('aria-pressed', String(c.date === date));
+    act.replaceChildren(...(date === null ? [] : [h('button', { type: 'button', class: 'primary', onclick: () => { void app.sim({ date }); } }, `Sim to ${monthDay(date)}`)]));
+  };
+  return h('div', { class: 'week-wrap', onkeydown: ((e: KeyboardEvent) => { if (e.key === 'Escape' && picked !== null) select(null); }) as EventListener },
+    h('nav', { class: 'week', 'aria-label': 'The next seven days' }, ...cells.map((c) => c.el)), act);
 }
 
 function headline(v: HomeView): HTMLElement {
   const m = v.matchup;
+  // The summer: the headline is the champion, and it opens the off-season page.
+  if (v.summary.phase === 'offseason' && v.summary.champion !== null) {
+    return h('section', { class: 'panel next-game' },
+      h('h2', null, 'Off-season'),
+      h('a', { class: 'headline', href: '#/offseason' }, shortName(v.summary.champion)),
+      h('div', { class: 'records' }, h('span', { class: 'k' }, 'Champion'), h('span', null, v.summary.season)));
+  }
   if (m !== null) {
     const when = m.game.date === v.summary.date ? 'Today' : `Next game · ${dayHead(m.game.date)}`;
     return h('section', { class: 'panel next-game' },
@@ -145,7 +171,8 @@ export async function homePage(app: App, root: HTMLElement): Promise<void> {
   const v: HomeView = await app.client.get({ kind: 'home' });
   const me = v.summary.userClub;
   root.append(h('h1', { class: 'sr-only' }, 'Home'),
-    weekStrip(v, me),
+    h('div', { class: 'mono-line season-tag' }, v.summary.season),
+    weekStrip(app, v, me),
     h('div', { class: 'home-grid' },
       h('div', { class: 'col' }, headline(v), lastGame(v), news(v)),
       h('div', { class: 'col' }, division(v, me)),

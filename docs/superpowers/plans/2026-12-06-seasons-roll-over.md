@@ -370,3 +370,450 @@ Read first: `docs/superpowers/design/night/NightPlayer.dc.html` (potential block
 - [ ] **Step 2: Run, fail. Step 3: Implement. Step 4: Tests, typecheck, `npm -w apps/game run build:single`.**
 - [ ] **Step 5: Extend `shots.mjs`:** play to the final, screenshot off-season (1280 and 390), start the next season, screenshot Home, Team, a young player and a locked player (1280 and 390), then sim to the end of season 2 and screenshot the off-season again. Look at every screenshot; fix overlap, text off the edge, sentences where labels belong. Report the sideways overflow at 390 for each new page (must be 0).
 - [ ] **Step 6: Commit.**
+
+### Task 8: The side rail menu (menu C)
+
+The owner chose this menu (notes: `docs/superpowers/specs/notes-screens.md`, "Menu"). The drawing is `docs/superpowers/design/night/NightRail.dc.html`: read it first for sizes, spacing and colours. The drawing shows the finished game; **the real game shows only the pages that exist**: no Trade, Talk, Staff, Contracts, Free agents, Waivers, Draft, Injuries, Development, Socials, Inbox or Records book entry, and no placeholder for them.
+
+**Files:**
+- Modify: `apps/game/src/ui/nav.ts`, `apps/game/src/boot.ts` (the shell around `main`; route `#/menu`), `apps/game/index.html` (CSS), `apps/game/scripts/shots.mjs`, `apps/game/src/boot.test.ts`
+- Create: `apps/game/src/ui/menu.ts` (the phone's Menu page)
+
+**The menu's contents** (one list, exported from `nav.ts`, used by the rail, the bottom bar and the Menu page):
+
+| Where | Label | Route |
+| --- | --- | --- |
+| top | Home | `#/home` |
+| top | Calendar | `#/schedule` |
+| top | Lineup | `#/lines` |
+| group TEAM | Roster | `#/roster` |
+| group TEAM | Tactics | `#/tactics` |
+| group LEAGUE | Standings | `#/standings` |
+| group LEAGUE | Stats | `#/stats` |
+| group LEAGUE | Playoffs | `#/playoffs` |
+| group MORE | Saves | `#/saves` |
+
+**Wide screens (901px and up):**
+- A rail 224px wide at the left, full height, fixed while the page scrolls (its own scroll if it is taller than the window), 1px line (#2c2f33) at its right. At its top the team's short name (Newsreader 700, 22px) linking Home, the record and points under it, then the place and date line (the texts the top bar shows now; keep the classes `brand`, `brand-name`, `brand-rec`, `bar-date`).
+- Then the three top links, then each group: a heading button (10px, letter-spaced, upper case, #6f7276, `aria-expanded`, a `–` or `+` at the right) and its links under it. A group folds when its heading is pressed. The group that holds the current page is always open. Which groups are folded is remembered in `localStorage` (key `hockey-gm.rail`), every read and write inside try/catch; with nothing stored, all groups are open.
+- The current page's link: text #ece7da, a 3px gold (#e8b84a) line at its left, background #1b1e22, `aria-current="page"`. Other links #a39f92.
+- The page sits to the right of the rail. Above it a slim bar holds only the sim buttons (right-aligned; same buttons, classes and `data-stop` as now; in the off-season the one "Start 2027-28" button from Task 7 and the "OFF-SEASON" status), the status text and the progress bar. It stays sticky at the top.
+- Before a game exists (`s === null`): the rail shows "Hockey GM", "No game yet", and every entry but Saves is greyed (`aria-disabled="true"`, not a link), as the menu does now.
+
+**Narrow screens (900px and down):**
+- No rail. The top bar keeps the team's name, record, place/date and the sim buttons (as now, without the row of page links).
+- A bar fixed at the bottom of the window: Home, Calendar, Lineup, Menu, four equal parts, 56px tall plus `env(safe-area-inset-bottom)`, background #15171a, 1px line at its top; the current one gold. `main` gets bottom padding so nothing hides behind it. "Menu" is current on `#/menu` and on any page that is not one of the other three.
+- `#/menu`: a page listing the groups (TEAM, LEAGUE, MORE) as headings with their links as rows (at least 44px tall, a 1px line between rows). On wide screens `#/menu` shows the same page (reachable only by typing the address); the rail has no "Menu" entry.
+
+**Rules:** labels only, no sentences. "Team", never "club", in any text a person reads. `h()` builder, never innerHTML. No new dependency. Keyboard: every entry is a link or a button, focus is visible, the rail is `nav` with `aria-label="Pages"`, the bottom bar `nav` with `aria-label="Main"`.
+
+- [ ] **Step 1: DOM tests** in `boot.test.ts` (jsdom has no layout: test the structure, not the widths): the rail has the nine entries in the table's order with the right `href`s and no entry for a page that does not exist; on `#/standings` the Standings link has `aria-current="page"` and the LEAGUE heading has `aria-expanded="true"`; pressing the TEAM heading hides Roster and Tactics and sets `aria-expanded="false"`, pressing it again shows them; with `localStorage` throwing, the rail still draws with every group open; the bottom bar has exactly Home, Calendar, Lineup, Menu; `#/menu` lists the three groups and its links work; before a game every entry but Saves is `aria-disabled`; the sim buttons still carry `data-stop` and still play (the existing sim tests pass unchanged).
+- [ ] **Step 2: Run, fail. Step 3: Implement. Step 4: `npm -w apps/game run test`, `npm run typecheck`, `npm -w apps/game run build:single`.** An existing test that finds the page links through `.topbar .nav` may be pointed at the rail's `nav`; list each such change in the report. No other test changes.
+- [ ] **Step 5: `shots.mjs`:** screenshot Home, Roster, Lineup, Standings and a player page at 1280 and at 390, and `#/menu` at 390. Look at every screenshot: nothing under the rail or the bottom bar, no text off the edge, the page body does not scroll sideways at 390 (report the overflow for each: must be 0), the sim buttons reachable on both. At 1280 the page's content must not be narrower than it needs: tables that were full width keep their columns readable.
+- [ ] **Step 6: Commit.**
+
+---
+
+### Task 9: Two tickers in the top bar (calendar and social)
+
+The owner asked for this on the game (comment on the bar that holds "Play next game / Day / Week / End of season"): "add a calendar ticker and social ticker here, be able to minimize either". They sit in the top bar, on every page, at every width.
+
+**Files:**
+- Create: `apps/game/src/ui/tickers.ts`, `apps/game/src/social.ts` (the posts), `apps/game/src/social.test.ts`, `apps/game/src/tickers.test.ts`
+- Modify: `apps/game/src/protocol.ts` (a view `{ kind: 'tickers' }` → `TickersView`), `worker.ts`, `client.ts`, `views.ts`, `ui/nav.ts`, `boot.ts`, `apps/game/index.html`, `apps/game/scripts/shots.mjs`
+
+**Interfaces (produce exactly these):**
+```ts
+// protocol.ts
+export type TickerDay = { date: string; label: string;            // "THU 8"
+  today: boolean; game: { id: string; opp: string; home: boolean; played: boolean; result?: string } | null };  // opp = team abbreviation; result like "W 4-2" when played
+export type SocialPost = { id: string; handle: string; text: string; date: string; mine: boolean };  // mine: about the user's team
+export type TickersView = { days: TickerDay[]; posts: SocialPost[] };   // days: today and the next six; posts: newest first, at most 20
+// ViewRequest gains
+| { kind: 'tickers' }
+```
+
+**The calendar ticker**
+- One row of seven compact items: today and the next six days. An item: the day label ("THU 8", "TODAY" in gold for today), then "at CAR" / "vs CAR", or a dim "—" when the team does not play. Home games in bold. An item with a game links to that day on the Calendar (`#/schedule/<date>`).
+- In the playoffs it shows the user's team's series games the same way; when the team is out or the season is over, and in the off-season, it shows the single label "OFF-SEASON" or the round being played ("ROUND 2"), no days.
+- Scrolls sideways inside itself if it does not fit; never widens the page.
+
+**The social ticker**
+- One thin band (background #0e1012) under the bar's main row: one post at a time: the handle in gold (#e8b84a, mono), the text after it. It moves to the next post every 8 seconds; hovering or focusing it pauses it; two small buttons step back and forward ("‹" "›", with `aria-label` "Previous post" / "Next post"). With `prefers-reduced-motion: reduce` it does not move by itself. No sliding animation is needed: swap the text.
+- Posts are made in `social.ts` by a pure function `socialPosts(state, limit): SocialPost[]` from what the league already records (the news list and game records): a result of the user's team (win, loss, overtime, a blowout either way), the game's first star, a hat trick, a shutout, a winning or losing streak of 3 or more, a milestone, clinching or being eliminated, a playoff series won or lost, the champion, and in the off-season each retirement of the user's team and each of its new players. League-wide posts (not about the user's team) are allowed for hat tricks, shutouts and the champion, at most one in three.
+- Voices: 8 invented accounts, each with a handle and a temperament that picks its wording: `@BlueLineBanter` (analyst, dry), `@SinBinSally` (fan, loud), `@FourthLineGrind` (fan, loves depth players), `@PuckOverGlass` (pessimist), `@RinkRatRadio` (radio host), `@CreaseCrasher` (goalie fan), `@NeutralZoneNed` (stats), `@LateChangeLou` (optimist). No real person, outlet or account is named or imitated as a poster. A post states what happened in the sim and reacts to it; it may name players and teams (they are facts of the save), but it never puts words in a player's, coach's or any real person's mouth: no quotation marks around anything a person "said".
+- At least 4 wordings per event kind and temperament where the account speaks about that kind (not every account speaks about every kind); which account and which wording is chosen from a seeded stream (`hashString('social:' + item id) ^ state.seed`), so the same save shows the same posts. No `Math.random`, no `Date`. Posts are short: at most 120 characters. "team", never "club". No hashtags, no emoji.
+- A post about a game links nowhere in this task (plain text).
+- Before any game is played: the band shows nothing and takes no height.
+
+**Minimise**
+- Each ticker has its own small button at its right end ("–", `aria-label` "Hide calendar ticker" / "Hide social ticker", `aria-expanded`). Hidden, a ticker leaves only a small chip in the bar's main row ("CALENDAR +" / "SOCIAL +", a button with `aria-label` "Show calendar ticker" / "Show social ticker") that brings it back. Which are hidden is remembered in `localStorage` (key `hockey-gm.tickers`), every read and write inside try/catch; with nothing stored both show.
+- Wide screens (901px and up, beside the rail): main row = calendar ticker at the left, the sim buttons at the right; the social band under it; the bar stays sticky. Narrow screens: the top bar keeps the name, record and sim buttons; the calendar ticker is a row under them, the social band under that; both scroll away with the bar as it does now below 700px.
+- Before a game exists neither ticker nor chip shows.
+
+**Rules:** `h()` builder, never innerHTML. No new dependency. The worker owns the state: the page asks for `{ kind: 'tickers' }` after every summary change (new game, load, sim, scratch, start of a season), on both the worker path and the page-fallback path in `client.ts`. Existing classes that tests use (`.topbar`, `.sim button[data-stop]`, `.status`, `.bar-date`, `.brand`) stay. The page must work in a sandboxed iframe with storage blocked. Timers are cleared when the page is torn down (the `stop()` that `boot` returns) so tests do not leak.
+
+- [ ] **Step 1: Tests first.** `social.test.ts`: the same state gives the same posts; after a played week there is a post about each of the user's games; every handle is one of the eight; no post is longer than 120 characters; no post contains a quotation mark, "club", "#" or an emoji; a hat trick and a shutout in the news each produce a post that names the player; the off-season gives a post for each of the user's retired men. `tickers.test.ts` (DOM, as `rail.test.ts` does): the bar shows seven days after a new game with today marked; a day with a game links to `#/schedule/<date>`; pressing "–" on the calendar ticker leaves a "CALENDAR +" chip and pressing the chip brings it back; the same for social; with `localStorage` throwing both still draw; the social band steps with "›" and "‹"; nothing shows before a game; in the off-season the calendar ticker reads "OFF-SEASON".
+- [ ] **Step 2: Run, fail. Step 3: Implement. Step 4: `npm -w apps/game run test`, `npm run typecheck`, `npm -w apps/game run build:single`.**
+- [ ] **Step 5: `shots.mjs`:** Home, a box score and the Roster at 1280, 1000 and 390 with both tickers showing, with each minimised, and with both minimised; the off-season Home at 1280 and 390. Look at every screenshot: nothing overlaps, the sim buttons stay reachable, no sideways scroll of the page body (report the overflow for each: must be 0), the social text is readable and not cut mid-word without an ellipsis. Read 20 posts from a played month and put them in the report as they appear.
+- [ ] **Step 6: Commit.**
+
+---
+
+### Task 10: Lineup chips show GP, G, A and flip to the contract; potential stars coloured by certainty
+
+The owner asked, on the Lineup page (Forward lines): "add more info, GP, G, A. make a way to see their contract. maybe by swiping or something."
+
+**Files:**
+- Modify: `apps/game/src/protocol.ts` (`LineOption`), `apps/game/src/views-club.ts` (`option`), `apps/game/src/ui/lines.ts`, `apps/game/index.html` (CSS), `apps/game/scripts/shots.mjs`
+- Create: `apps/game/src/ui/swipe.ts` (the pure gesture test), `apps/game/src/ui/swipe.test.ts`
+- Test: the existing lines DOM tests (find them with `grep -l "linesPage\|#/lines" apps/game/src/*.test.ts apps/game/src/ui/*.test.ts`) and `views-club` tests
+
+**Interfaces:**
+
+```ts
+// protocol.ts: LineOption gains
+gp: number; g: number; a: number;          // this season, regular season or playoffs as the Stats page counts now; 0 before a game
+wins: number; svPct: string;               // goalies: wins, save % as ".917" ('' before a shot faced); skaters 0 and ''
+contract: { capHit: number; yearsLeft: number; expiry: 'UFA' | 'RFA' } | null;   // yearsLeft counts this season as 1; null when the player has no contract
+// swipe.ts
+export type Touch = { x: number; y: number; t: number };
+/** 'left' | 'right' for a quick sideways flick, null for anything else (a tap, a scroll, a hold, a drag). */
+export function swipeOf(start: Touch, end: Touch): 'left' | 'right' | null;
+```
+
+`swipeOf` is a swipe when: at least 60px sideways, the sideways move at least twice the up/down move, and under 400 ms from start to end.
+
+**What the page shows:**
+
+- Chip, Stats side (the default). First row as now: name, then `C 79`. Under it the type and the stars as now. A new last row in mono 11px grey (#a39f92): `12 GP · 4 G · 7 A` for a skater; `9 GP · 6 W · .917` for a goalie (no save % part before a shot faced). The `· 11 pts` part leaves the first row (G and A carry it) and a goalie's record leaves the first row too.
+- Chip, Contract side: the same first row and type row; the last row reads `$7.5M · 3 yrs · UFA` (cap hit through the existing money formatter in `format.ts`; `1 yr`, not `1 yrs`); `—` when there is no contract.
+- A switch at the top of the page, right of the page head: two buttons `Stats` and `Contract` in one group (`role="group"`, `aria-label="Chip shows"`, the chosen one `aria-pressed="true"`, gold text #e8b84a). It flips every chip on the page at once, trays included. Use the look of the Home scoring panel's Season / Last 5 switch.
+- Swipe: a quick sideways flick anywhere on the lines area (`swipeOf` not null) flips the side, left or right alike. It must never fire during or after a chip drag or a hold: a touch that started a drag, or lasted past the hold time (`HOLD_MS`), is not a swipe. A flick must not also count as a click on a chip (no pick-up).
+- The side is remembered in `localStorage` key `hockey-gm.chips` (`'stats'` or `'contract'`), every read and write inside try/catch; nothing stored means Stats.
+- The chip's `aria-label` names what is on screen: `…: Elias Pettersson, C 79, 12 GP, 4 G, 7 A` or `…, $11.6M, 6 yrs, UFA`.
+- Compact trays (`.tray-compact`) keep hiding the type row; they show the new last row.
+
+**Rules:** labels and numbers only, no sentences. "Team", never "club". `h()` builder, never innerHTML. No new dependency. Dragging, click-to-move, locks and the coach switches work exactly as before (their tests pass unchanged; a test that reads the old `· N pts` text may be restated to the new row: list each in the report).
+
+- [ ] **Step 1: Tests.** `swipe.test.ts`: 80px right in 200 ms → 'right'; 80px left → 'left'; 40px → null; 80px sideways with 60px down → null; 80px in 600 ms → null. View test: a skater's option carries his season GP, G, A equal to the Stats page's totals for him after some games; a goalie's wins and save %; `contract.yearsLeft` 1 for a man whose contract ends this season; null contract → null. DOM tests: the chip's last row reads `N GP · N G · N A`; pressing `Contract` changes a chip's last row to start with `$` and sets `aria-pressed`; the choice survives a redraw and is read back from `localStorage`; with `localStorage` throwing the page still draws on Stats; a simulated flick (touchstart/touchend 80px apart, 150 ms) flips the side and picks nothing up; a touch held past `HOLD_MS` does not flip.
+- [ ] **Step 2: Run, see them fail. Step 3: Implement. Step 4: `npm -w apps/game run test`, `npm run typecheck`, `npm -w apps/game run build:single`.**
+- [ ] **Step 5: `shots.mjs`:** after a week of games screenshot the Lineup page on each side at 1280 and 390. Look at every screenshot: no chip text cut off or overlapping, chips no wider than before, the switch reachable, sideways overflow 0 at 390 (report the number for each).
+- [ ] **Step 6: Commit and push.**
+
+**Part 2: potential stars are coloured by how sure the estimate is** (owner, 2026-12-07: "add a colour system to potential, red stars is low, yellow medium, green high, grey is still locked in.")
+
+- Everywhere potential stars are drawn (the player page's POTENTIAL block, the Roster's POT column, the Lineup chips and trays, the off-season's NEW PLAYERS, and any other caller of `potStars` in `ui/dom.ts`): LOW red `#f08a7a`, MEDIUM yellow `#e8b84a`, HIGH green `#8fd6a0`, locked grey `#6f7276` (as now). The empty part of the stars keeps its present colour.
+- `potStars` takes the certainty (`'high' | 'medium' | 'low' | null`, null = locked) instead of only `locked`, and sets a class `pot-high` / `pot-medium` / `pot-low` / `locked` (keep `locked`: tests and CSS use it). Every view that feeds it must carry `sure` (`Potential` already has it; add it where a row only carried stars and locked).
+- Colour is never the only signal: the stars' `aria-label` and `title` end with the certainty, `4 stars, medium` (locked: `4 stars, locked`). On the player page the word HIGH / MEDIUM / LOW beside the tier takes the same colour.
+- The rating stars beside the category headings on the player page (Shooting, Playmaking, …) are NOT potential: they become white (the text colour `#ece7da`, owner 2026-12-07: "for the rating stars, make those white"); their empty part keeps its present colour.
+- Tests: a DOM test for each of the four states on the player page (class and label); a Roster row and a Lineup chip whose `.pot` carries the class matching the view's `sure`; the category stars carry none of the four classes and are drawn in `#ece7da`. An existing test that reads an `aria-label` ending in "stars" may be restated to the new label: list each in the report.
+- Screenshots: the Roster and a young player's page at 1280 and 390; look for all four colours on the Roster (say in the report which you saw).
+
+**Part 3: the box score's back link goes Home** (owner comment cc65c127, 2026-12-07: "have this button go back to home instead of all games and calender.")
+
+- `apps/game/src/ui/box-score.ts`: the link at the top of a box score (`p.back`, now `‹ All scores, Wed Nov 25` to `#/schedule/<date>`) becomes `‹ Home` to `#/home`. Nothing else on the page changes.
+- Test: a DOM test that the box score's `.back a` has `href="#/home"` and the text `‹ Home`. An existing test that reads the old text or href may be restated: list each in the report.
+
+**Part 4: the chip shows the player's age** (owner comment 3680456a, 2026-12-07, on a Lineup chip: "add their ages as well")
+
+- `LineOption` gains `age: number`. On both sides of the switch the chip's first row reads the name, then `LW 74 · 24y` (position, overall, age). The age is also in the `aria-label` as `age 24`. Trays included.
+- Tests: the view's option carries the player's age; a chip's first row ends with `· <age>y`.
+- Check in the screenshots that the first row still fits at 390 and in the narrowest chip (a long name shortens with an ellipsis; the numbers never wrap or cut).
+
+---
+
+### Task 11: A player card on hover, everywhere a player's name shows
+
+The owner asked (comment 76ffd56e, on a name in Home's scoring panel): "any time you hover over any name, it should show a small player profile popup type thing. shows potential, contract, stats, atrributes. player info, age, etc"
+
+**Files:**
+- Create: `apps/game/src/ui/player-card.ts` (the card and its show/hide rules), `apps/game/src/ui/player-card.test.ts`
+- Modify: `apps/game/src/protocol.ts`, `apps/game/src/worker.ts`, `apps/game/src/client.ts`, `apps/game/src/views-club.ts` (or `views.ts`, beside the player view), `apps/game/src/boot.ts` (one set of listeners on the document, installed once), `apps/game/index.html` (CSS, classes prefixed `pc-`), `apps/game/scripts/shots.mjs`
+
+**Interfaces:**
+
+```ts
+// protocol.ts
+export type PlayerCard = {
+  id: string; name: string; number: number; position: string; age: number; club: string; overall: number; trend: Trend;
+  retired: boolean;
+  potential: Potential | null;                                             // as the player page has it (stars, tier, sure, range, locked)
+  contract: { capHit: number; yearsLeft: number; expiry: 'UFA' | 'RFA' } | null;   // the same shape Task 10 gave LineOption
+  /** This season: a skater's or a goalie's line, null before he has played. */
+  season: { gp: number; g: number; a: number; p: number } | { gp: number; w: number; svPct: string; gaa: string } | null;
+  /** The category ratings the player page heads its groups with, in the page's order: [label, whole rating]. */
+  categories: [string, number][];
+};
+// ViewRequest gains | { kind: 'playerCard'; id: string }
+```
+
+Build `PlayerCard` from the same sources the player page uses (do not copy logic: share the helpers; the contract shape and the potential must equal what the player page and the Lineup chip show for the same man).
+
+**What it shows** (a card about 280px wide, background #1b1e22, 1px line #55585c, no sentences):
+
+1. Name (Newsreader 700, 18px), then one grey line: team chip, `C · 24y · #40`, and at the right the overall (large) with ▲/▼ when the trend is set.
+2. POTENTIAL: the stars in the certainty colours from Task 10 (`potStars`), the tier, and HIGH / MEDIUM / LOW with the range; locked: grey stars and tier only.
+3. CONTRACT: `$7.5M · 3 yrs · UFA`, or `—`.
+4. THIS SEASON: `12 GP · 4 G · 7 A · 11 P`; a goalie `9 GP · 6 W · .917 · 2.41`; `—` before a game.
+5. The categories, one row each: label, a thin bar, the number.
+A retired man's card shows his name and `Retired` only.
+
+**How it behaves:**
+
+- It appears for every player link (`a.plink`, made by `playerLink` in `ui/dom.ts`) on every page, and for a Lineup chip that holds a player (`.chip[data-player]`), found by one delegated listener on the document (not one listener per link).
+- Mouse: shows after the pointer rests on the name for 350 ms; hides when the pointer leaves both the name and the card (a 150 ms grace so the pointer can travel onto the card); never shows while a mouse button is down, while a Lineup chip is picked up or being dragged, or while the top bar is busy simulating.
+- Keyboard: shows when the link has keyboard focus (`:focus-visible`), hides on blur and on Escape (Escape does not also put down a picked chip in the same press; if a chip is picked, Escape keeps its existing meaning and the card is already hidden).
+- Touch: a press held 500 ms on a player link shows the card and that press does not follow the link; a tap follows the link as now; a touch anywhere else hides the card. A Lineup chip does not show the card on touch (hold already means drag there).
+- Clicking the name still opens his page, and hides the card. A route change, a sim, or a redraw of the page hides the card.
+- Placed beside the name: below it by default, above when there is no room below, shifted left so it never leaves the window; at 390px wide it is at most the window's width less 16px each side. It never causes the page to scroll sideways. `role="tooltip"`; the link gets `aria-describedby` while the card is up.
+- Data: asked for through the client (`{ kind: 'playerCard', id }`) when the card is about to show; a small spinner is not needed (show the card when the answer comes; drop the answer if the pointer has left or another name is now hovered). Cache answers by id; clear the cache whenever the summary changes (after any sim, lineup change, new game or load).
+- One card at a time; one element reused; all timers cleared when it hides.
+
+**Rules:** labels and numbers only. "Team", never "club". `h()` builder, never innerHTML. No new dependency. Colours: text #ece7da, grey #a39f92, faint #6f7276, gold #e8b84a, up #8fd6a0, down #f08a7a.
+
+- [ ] **Step 1: Tests** (`player-card.test.ts`, jsdom with fake timers, a league at a fixed seed): the view's card for a skater equals the player page's potential and the Lineup option's contract for the same man, and its season line equals the Stats totals; a goalie's card has W and SV%; a retired man's card is `retired: true`. DOM: hovering a `.plink` for 350 ms shows one `.pc-card` with his name, and not before 350 ms; leaving hides it after the grace; moving from the name onto the card keeps it; a second name replaces the first (still one card); keyboard focus shows it and Escape hides it; a mouse button held down shows nothing; a picked Lineup chip shows nothing; a 500 ms touch hold shows it and the following click is swallowed, a short tap is not; a route change hides it; after the summary changes the next hover asks the client again (cache cleared); after hide `vi.getTimerCount()` is 0; a stale answer (pointer already gone) draws nothing.
+- [ ] **Step 2: Run, see them fail. Step 3: Implement. Step 4: `npm -w apps/game run test`, `npm run typecheck`, `npm -w apps/game run build:single`.** Existing tests pass unchanged.
+- [ ] **Step 5: `shots.mjs`:** at 1280 hover a name on Home (scoring panel), in the Stats table (a row near the bottom of the window, so the card flips above), in a box score, on the Roster, and on a Lineup chip; at 390 press and hold a name on Home and on Stats. Screenshot each with the card up. Look at every screenshot: the card fully inside the window, nothing cut, readable; report the sideways overflow with the card up at 390 (must be 0).
+- [ ] **Step 6: Commit and push.**
+
+**Part 5: two leftovers from the tickers review** (`apps/game/src/social.ts`, `apps/game/src/ui/tickers.ts`; details in `.superpowers/sdd/2026-12-06-seasons-roll-over/task-9-rereview-1.md`, Minors 1 to 4)
+
+- A playoff post about the game that ended a series must not say the series goes on ("Round {r} goes on", "far from over", "can answer in the next one" and the like): tell the event whether the game ended the series and give those games their own wordings (the winner moves on, the loser is out). Test over a playoff run at a fixed seed: no series-ending game's post matches /goes on|far from over|next one/i.
+- The saves wordings read clearly: "{sv} saves" for the whole game, never worded as if made only in overtime or "at the back end".
+- The social band pauses when a keyboard user tabs into it from outside, even after earlier mouse use; and a hover does not stick after the band is hidden under the pointer or after a touch tap. Tests for both.
+
+**Part 6: the social ticker steps with dots and slides** (owner comment ea82f6d1, 2026-12-07, on the social band: "have these have dots and one coloured instead of the left and right buttons. allow a scrolling transition instead of immedietly jumping to the next thing")
+
+- `apps/game/src/ui/tickers.ts`, CSS in `apps/game/index.html`: the ‹ and › buttons are removed. In their place a row of dots, one per post in the band (cap the band at 8 posts so the row stays short): each a `<button>` 8px round (the hit area at least 24px wide, 44px tall at 900px and below), faint (#55585c), the current one gold (#e8b84a) with `aria-current="true"`; `aria-label` "Post 3 of 8". The row is a `role="group"` with `aria-label="Social posts"`. Clicking a dot goes to that post. The minimise button stays.
+- The change from one post to the next slides: the old post moves out to the left and the new one comes in from the right over 350 ms (going back to an earlier dot slides the other way); the band's height does not jump while it slides (at 390px a post is up to two lines: size the band to the taller of the two during the move). With `prefers-reduced-motion: reduce` there is no slide (an instant change, as now) and still no automatic stepping.
+- The 8-second step, pause on hover and keyboard focus, and everything else stay as they are. Left and right arrow keys, when a dot has focus, move to the previous and next post.
+- Tests (fake timers): the band has one dot per post and at most 8; exactly one has `aria-current`; clicking the third dot shows the third post and moves `aria-current`; after 8 s the next dot is current; no element with the old ‹ / › labels remains; with reduced motion no slide class is applied; `stop()` still leaves `vi.getTimerCount()` at 0 mid-slide. Existing ticker tests that pressed ‹ or › are restated to use the dots: list each in the report.
+- Screenshots: Home at 1280 and 390 with the band open; look that the dots sit at the right, beside the minimise button, and nothing overlaps the post text.
+
+---
+
+### Task 12: The Shooting category counts each shot by how much the player uses it
+
+The owner looked at Connor McDavid's page (wrist shot accuracy 92, wrist shot power 69, slap shot accuracy 63, slap shot power 67) and saw SHOOTING 73 with one and a half stars: "i feel like mcdavids shooting shouldn't be a one and a half star". The four ratings are from real data and stay as they are. What is wrong is the category number: a flat mean gives the two slap-shot ratings half the weight, and a forward takes few slap shots.
+
+**Files:**
+- Modify: `apps/game/src/views-club.ts` (`groupAverage`, the one category-average helper; `ratingGroups`), its tests (`apps/game/src/ui/player-card.test.ts` and whichever test covers the player page's category numbers)
+
+**What changes:**
+
+- The Shooting category of a skater is a weighted mean of its four ratings. The weights come from the sim's own numbers, not new constants: import `TUNING` from `@hockey/sim`.
+  - Share of his shots that read the wrist ratings and the slap ratings, from `TUNING.kinds.forward` / `TUNING.kinds.defence` (the kinds in order: wrist, backhand, slap, one-timer, tip): wrist-type = wrist + backhand; slap-type = slap + one-timer; tips left out; the two shares scaled to sum to 1. (Forward: 0.70 and 0.16 → about 0.81 and 0.19. Defence: 0.48 and 0.49 → about 0.49 and 0.51.)
+  - Inside each type, accuracy against power by the goal model's slopes `TUNING.goal.accuracy` and `TUNING.goal.power` (0.007 and 0.005 → about 0.58 and 0.42).
+  - So Shooting = wrist share × (0.58 × wrist accuracy + 0.42 × wrist power) + slap share × (0.58 × slap accuracy + 0.42 × slap power), from the ratings as stored (one decimal), then rounded to a whole number the way the other categories are.
+  - A forward is LW, C or RW; a defenceman LD or RD.
+- Every other category, and a goalie's, stays a plain mean.
+- The category's stars, the number beside them, and the hover card's Shooting row all come from this one helper (they already share it: keep it so).
+- Nothing in `packages/` changes: no rating, no overall, no sim number. This is how the page sums four ratings up.
+
+- [ ] **Step 1: Tests** (a league at a fixed seed): for a forward and for a defenceman, the page's Shooting number equals the formula above worked out in the test from the player's four stored ratings and the sim's TUNING (write the arithmetic out in the test; do not call the helper); the forward's number is nearer his wrist ratings than a plain mean is, when his wrist ratings are above his slap ratings; the other five categories still equal the plain mean; the hover card's Shooting equals the page's; a goalie's categories are unchanged.
+- [ ] **Step 2: Run, see them fail. Step 3: Implement. Step 4: `npm -w apps/game run test`, `npm run typecheck`, `npm -w apps/game run build:single`.**
+- [ ] **Step 5:** In the report give the Shooting number before and after for: Connor McDavid, Leon Draisaitl, Auston Matthews, Alex Ovechkin (if in the file), Cale Makar, Evan Bouchard, and the league's top ten forwards by goals last season (name, the four ratings, old number, new number, stars).
+- [ ] **Step 6: Commit and push.**
+
+---
+
+(The Task 12 above is replaced by this revision.)
+
+### Task 12 (revised): Category numbers weigh each rating by what it counts for; category stars compare him with his position
+
+The owner looked at two pages. Connor McDavid: SHOOTING 73, one and a half stars ("i feel like mcdavids shooting shouldn't be a one and a half star"). Tom Willander, a defenceman rated 76: DEFENCE 67, half a star ("can you make that average change for each stat? like tom willanders defence being a half star seems odd"). The single ratings are from real data and stay as they are. Two things are wrong with how the page sums them up:
+
+1. A category's number is a flat mean, so a rating that matters little for the player (a forward's slap shot, anyone's fighting) counts as much as one that matters a lot.
+2. The category stars use the scale made for overalls (79 is two and a half stars). Single ratings sit lower than overalls (a player rated 76 overall has ratings around 70), so nearly everyone's categories read as one star.
+
+This replaces the first version of this task (the Shooting-only rule from the sim's shot kinds): one rule for every category now.
+
+**Files:**
+- Modify: `apps/game/src/views-club.ts` (`groupAverage`, `ratingGroups`, the player view and the card), `apps/game/src/protocol.ts` if the group's shape needs a field, `apps/game/src/ui/player.ts` and `apps/game/src/ui/player-card.ts` only if they work a star count out themselves, and their tests
+- Read, do not change: `packages/data/src/overall.ts` (`overallWeights(def)`), `apps/game/src/ui/dom.ts` (`stars()`, `starsOf`)
+
+**Part 1: the category number.**
+
+- A skater's category number is the weighted mean of the category's ratings (as stored, one decimal), with each rating's weight taken from his overall: `overallWeights(def)` from `@hockey/data` (his position group's weights, a centre's faceoffs, and his styles' bias: the same weights `overall()` reads). A rating in the category that has no weight there, or a weight under 0.1, counts 0.1 (so fighting, durability, aggression and the like still count a little, never nothing).
+- The result is rounded to a whole number the way categories are now.
+- A goalie's categories use the goalie weights in `overall.ts` in the same way (export what is needed from `packages/data/src/overall.ts`: a small export is allowed there, no change to any number or to `overall()`'s results; `packages/data`'s tests must pass unchanged and `packages/data/league.json` must still equal a fresh build).
+- One helper does this for the player page's number, the stars and the hover card.
+
+**Part 2: the category stars.**
+
+- A category's stars no longer come from `starsOf(number)`. They come from where the player's category number stands among the league's players of his position group (forwards LW/C/RW together, defencemen LD/RD together, goalies together), counting every player on the 32 teams' rosters in the current state.
+- `share` = the share of his group whose number in that category is higher than his (0 for the best). Stars by `share`: under 0.015 → 5; under 0.05 → 4.5; under 0.12 → 4; under 0.25 → 3.5; under 0.40 → 3; under 0.60 → 2.5; under 0.78 → 2; under 0.90 → 1.5; under 0.97 → 1; else 0.5. Put the table in one constant.
+- The stars' `aria-label` and `title` read `3.5 stars` as now. The stars stay white. Potential stars are untouched (still `starsOf` of the estimate, in the certainty colours).
+- The league-wide numbers are worked out once per state, not once per player or per hover: build the per-group sorted lists the first time a view needs them and keep them until the state changes (the worker replaces its state object on every change: key the cache on the state object, a `WeakMap` is fine). A hover card must not walk every player's ratings each time.
+- A retired man has no categories (as now).
+
+**Rules:** labels and numbers only. Nothing in the sim or the league changes: no rating, no overall, no potential. `packages/engine` is not touched.
+
+- [ ] **Step 1: Tests** (a league at a fixed seed; write the arithmetic out in the test, do not call the helper): for a forward, a centre, a defenceman and a goalie, each category number equals the weighted mean from his stored ratings and his `overallWeights` with the 0.1 floor; a forward whose wrist ratings are above his slap ratings has a Shooting number above the plain mean; the best forward in the league at Playmaking has five stars there and the median defenceman at Defence has two and a half or three; the star count for a given `share` follows the table at each edge (0.0149 and 0.015, 0.0499 and 0.05, and so on); the hover card's numbers equal the page's; the category stars carry no potential colour class; asking for two players' pages in the same state builds the league-wide lists once (spy on the builder).
+- [ ] **Step 2: Run, see them fail. Step 3: Implement. Step 4: `npm -w apps/game run test`, `npm -w packages/data run test`, `npm run typecheck`, `npm -w apps/game run build:single`.**
+- [ ] **Step 5:** In the report, a table for: Connor McDavid, Leon Draisaitl, Auston Matthews, Nathan MacKinnon, Cale Makar, Quinn Hughes, Tom Willander, Jaccob Slavin, a fourth-line forward and a third-pair defenceman of your choice, and one starting goalie: each category's old number and stars, new number and stars. And for each position group, how many players hold each star count in each category (to show the spread is sensible).
+- [ ] **Step 6:** Screenshots of McDavid's and Willander's pages at 1280 and 390 and one hover card; look at them. **Step 7: Commit and push.**
+
+---
+
+### Task 13: Roster tables show the game stats first, and can show and sort by playoff stats
+
+The owner, on the Team page's table header (`# Player Pos OVR POT Next game Age CAP …`): "switch this around so it shows the game stats first and then the other info, everywhere you can see a player like this, also allow me to sort by playoff stats".
+
+**Files:**
+- Modify: `apps/game/src/ui/roster.ts`, `apps/game/src/protocol.ts` (`RosterRow`, `RosterView`), `apps/game/src/views-club.ts` (the roster view), the stylesheet the roster table uses, and their tests
+- Read: `apps/game/src/ui/table.ts` (`sortableTable`), `apps/game/src/views-stats.ts` (how `skaterTotals(st, { playoffs })` and `goalieTotals` are read), `apps/game/src/ui/stats.ts` (its Regular season / Playoffs control)
+
+**Part 1: column order** (own team and every other team's roster page; it is one view).
+
+- Skaters: the dress control (when shown), `#`, Player, Pos, OVR, POT; then every game-stat column in the order they have now (GP, G, A, P, +/−, PIM, S, S%, HIT, BLK, TK, GV, FO%, PPG, PPP, SHG, GWG, TOI/GP, PP/GP, SH/GP); then Next game, Age, CAP, UNTIL, Style, Badges.
+- Goalies: the dress control, `#`, Player, Pos, OVR, POT; then GP, GS, W, L, OT, SA, SV, SV%, GAA, SO; then Next game, Age, CAP, UNTIL.
+- The thin divider (`sep`) sits before the first stat column and before Next game.
+- The sticky columns stay as they are (at 900px and below only the name sticks).
+- Look for any other table in the game that lists players with info columns before their game stats (search the uses of `sortableTable` and any hand-built player table). Give each the same order: identity and rating, game stats, then the rest. Name in the report each table you looked at and what you did.
+
+**Part 2: playoff stats.**
+
+- `RosterRow` gains `playoffs`: the same stat fields the row has for the regular season (skater and goalie ones), from the playoff totals of the current season; `null` for a man with no playoff game. `RosterView` gains `hasPlayoffs: boolean`: true when any row has playoff numbers.
+- When `hasPlayoffs` is true the page shows one switch above the tables: `Regular season` | `Playoffs` (the same two labels the Stats page uses; a two-button segmented control, 44px touch targets, `aria-pressed`). Otherwise no switch.
+- With Playoffs chosen, every stat column of both tables shows and sorts by the playoff numbers (a man with none shows blanks and sorts last in either direction). The other columns do not change. The sort column and direction are kept when the switch flips.
+- The choice is remembered for the visit in `localStorage` under `hockey-gm.rosterPhase` (try/catch, as the other remembered choices do); when the page has no playoff numbers it shows the regular season whatever was remembered.
+- The default sort of each table stays what it is now.
+
+**Rules:** labels and numbers only, no sentences. Every word a person reads says "team", never "club". Nothing in `packages/` changes unless a total the view needs is not exported (then export it; no number changes).
+
+- [ ] **Step 1: Tests.** The skater header order and the goalie header order are exactly the lists above (with and without POT, with and without the dress control). A state in the playoffs: `hasPlayoffs` is true, a row's `playoffs` numbers equal `skaterTotals(st, { playoffs: true })` for that man, a man without a playoff game has `null`. A state in October: `hasPlayoffs` false and the page has no switch. Clicking Playoffs changes the GP, G, A, P cells to the playoff numbers; sorting by P then orders by playoff points with the blank rows last; clicking Regular season restores the numbers and keeps the sort column. A remembered `Playoffs` with no playoff numbers shows the regular season.
+- [ ] **Step 2: Run, see them fail. Step 3: Implement. Step 4: `npm -w apps/game run test`, `npm run typecheck`, `npm -w apps/game run build:single`.**
+- [ ] **Step 5:** Screenshots into `apps/game/shots-game/`: the Team page at 1280 and 390 in the regular season, and in the playoffs with the switch on Playoffs (sim a season to get there). Look at them: nothing overlaps, the name stays readable while the table scrolls sideways at 390.
+- [ ] **Step 6: Commit and push.**
+
+---
+
+### Task 14: The real NHL numbers on a player's page are shown season by season
+
+A player's page shows a row labelled `2025-26 (real)`. The numbers in it are the sum of two real seasons (2025-26, and 2026-27 up to the day the data was taken), so the row reads wrong: Tom Willander shows 97 games played, Alex Killorn 112. 441 players show more than 82. The sum (`real`) is right for what uses it (ratings, the coach, career games) and must stay; the page needs each season on its own row.
+
+**Files:**
+- Modify: `packages/data/src/build.ts` (the player's real lines), `packages/data/league.json` (rebuilt: `npm run data:build`), the league's player type where `real` is typed (`packages/league/src/types.ts` or where `LeaguePlayer` lives), `apps/game/src/protocol.ts`, `apps/game/src/views-club.ts`, `apps/game/src/ui/player.ts`, `apps/game/src/ui/player-card.ts` if it shows real numbers, and their tests
+
+**What to build.**
+
+- In the data build each player gains `realSeasons`: one entry for each real season he has numbers in, oldest first, each `{ season: string, gp, goals, assists, shots, toi, shotsAgainst?, saves? }` with the same meaning and units as `real` (`season` as `"2025-26"`). `real` itself does not change, and `real` equals the field-by-field sum of `realSeasons` for every player (test this over the whole league file). A man with no real numbers has `realSeasons: []` and `real: null` as now.
+- The league file also gains `snapshot`-aware labelling data only if it is not already there: the file already carries `season` (the season in progress when the data was taken) and `snapshot` (the date). Do not add a second copy.
+- Nothing else in the build changes: every rating, overall, potential and contract in `league.json` is the same as before (test: load the committed file from git `HEAD` before your change and compare every player with `realSeasons` removed).
+- The player page's Season table shows one row for each real season, oldest first, in place of the single real row: a finished season is labelled `2025-26 (real)`; the season in progress when the data was taken is labelled `2026-27 (real, to Dec 5)` (the month and day of the league file's `snapshot` date, formatted the way the page formats dates elsewhere, without the weekday). The cells are the same as the real row has now, for skaters and for goalies.
+- A save made before this change has players without `realSeasons`. For them the page shows the single summed row as now, labelled with both seasons: `2025-27 (real)`. No save conversion.
+- If the hover card or any other place shows the real numbers under a single-season label, apply the same rule there. Name in the report each place you checked.
+
+**Rules:** labels and numbers only, no sentences. Every word a person reads says "team". `packages/sim` and `packages/engine` are not touched. No number in the sim or the league changes: `npm -w packages/data run test`, `npm -w packages/league run test` and `npm -w apps/game run test` pass with no bar moved.
+
+- [ ] **Step 1: Tests** as named above, plus: Willander's page (new game) has two real rows whose GP add up to his `real.gp`, neither over 84; a goalie's rows carry SA, SV and SV% for each season; a state whose players lack `realSeasons` shows one row labelled `2025-27 (real)`.
+- [ ] **Step 2: Run, see them fail. Step 3: Implement and rebuild `league.json`. Step 4: the three test commands above, `npm run typecheck`, `npm -w apps/game run build:single`.**
+- [ ] **Step 5:** Report the size of `league.json` before and after. Screenshot one skater's and one goalie's page at 1280 and 390 into `apps/game/shots-game/` and look at them.
+- [ ] **Step 6: Commit and push.**
+
+---
+
+### Task 15: The Retired list shows each man's last season and sorts by points
+
+The owner, on the off-season page's Retired heading: "retired players should be sorted by points, with the ability to sort between teams, pg, g, a, p, etc. sort between positions as well".
+
+Today the list has Player, Team, Age, Pos and OVR and is in the order the league retired them.
+
+**Files:**
+- Modify: `packages/league/src/types.ts` (`OffseasonPlayer`), `packages/league/src/offseason.ts` (`retire`), `apps/game/src/protocol.ts` (`OffseasonView['retired']`), the view that builds it (`apps/game/src/views.ts` or where `retired` is filled), `apps/game/src/ui/offseason.ts` (`retiredTable`, `retiredBlock`), and their tests
+
+**What to build.**
+
+- When a man retires, the league records his last regular season on his `OffseasonPlayer` entry: `last: { gp, g, a, p }` for a skater, `last: { gp, g: 0, a: 0, p: 0, w, svPct }` for a goalie (`svPct` 0..1, 0 with no shot faced), read from the season's totals the way `skaterTotals` / `goalieTotals` count them. A man who did not play has zeros. The field is optional in the type: a save whose summer was worked out before this change has none.
+- Nothing else about retirement changes: who retires, the holes, the history entry and every seeded draw are the same (test: the same seed retires the same men in the same order as before).
+- The Retired table's columns: Player, Team, Pos, Age, OVR, GP, G, A, P (P in the strong style the other tables use for points). Each heading sorts on a click, as `sortableTable` already does.
+- The first order is by P, highest first; ties by G, then by name. Your team's table and the league's table both.
+- A row without `last` (an old save) shows blanks in the four stat cells and sorts after the rows that have numbers.
+- The layout stays: your team's men first and open, the league's behind the heading that opens.
+
+**Rules:** labels and numbers only, no sentences. Every word a person reads says "team". `packages/sim`, `packages/engine` and `packages/data` are not touched. No existing bar moves.
+
+- [ ] **Step 1: Tests.** After a simulated season at a fixed seed: every retired entry has `last`, and for three of them (a forward, a defenceman, a goalie) it equals that man's line in the season's totals taken just before the summer; the retired ids and their order equal those of the same seed before the change (keep the expected list in the test as taken from `HEAD` before your change); the table's headers are exactly the list above; the first row of the league table has the most points; clicking Team sorts by team, clicking Pos sorts by position; a list whose rows lack `last` renders with blank stat cells and no error.
+- [ ] **Step 2: Run, see them fail. Step 3: Implement. Step 4: `npm -w packages/league run test`, `npm -w apps/game run test`, `npm run typecheck`, `npm -w apps/game run build:single`.**
+- [ ] **Step 5:** Screenshot the off-season page with the league's list open at 1280 and 390 into `apps/game/shots-game/`; look at them (no sideways scroll of the page at 390).
+- [ ] **Step 6: Commit and push.**
+
+---
+
+### Task 16: Handedness on the lineup chips and on the hover card
+
+The owner, on a Lineup chip: "show me handedness on preview as well".
+
+**Files:**
+- Modify: `apps/game/src/protocol.ts` (`LineOption`, `PlayerCard`), `apps/game/src/views-club.ts` (where each is filled), `apps/game/src/ui/lines.ts` (the chip), `apps/game/src/ui/player-card.ts` (the card), the stylesheet if needed, and their tests
+
+**What to build.**
+
+- `LineOption` and `PlayerCard` each gain `shoots: 'L' | 'R'` (the player's `shoots`, as `RosterRow.shoots` already carries it; for a goalie it is his catching hand).
+- Lineup chip, first row: today `LW 76 · 26y`. It becomes `LW 76 · L · 26y` (position, overall, hand, age), in both the Stats and the Contract face. The hand has `title` and `aria-label` "Shoots left" / "Shoots right" (a goalie: "Catches left" / "Catches right"). The chip's own `aria-label` gains the same words.
+- Hover card: the line that gives his position and age gains the hand in the same short form, with the same title. A retired man's card is unchanged.
+- The chip must not grow wider or wrap at 390px: check the longest name on the Lineup page at 390 and 1280.
+
+**Rules:** labels and numbers only, no sentences. Every word a person reads says "team".
+
+- [ ] **Step 1: Tests.** A chip for a left-shooting winger reads `LW`, his overall, `L` and his age in that order and has the title "Shoots left"; a goalie's chip has "Catches left" or "Catches right" by his `shoots`; the card for the same skater shows the hand; the view-model's `shoots` equals the league player's for every chip on the user's Lineup page.
+- [ ] **Step 2: Run, see them fail. Step 3: Implement. Step 4: `npm -w apps/game run test`, `npm run typecheck`, `npm -w apps/game run build:single`.**
+- [ ] **Step 5:** Screenshot the Lineup page at 1280 and 390 and one hover card into `apps/game/shots-game/`; look at them.
+- [ ] **Step 6: Commit and push.**
+
+---
+
+### Task 17: An attribute that just changed shows its old number and the new one in colour, for 30 days
+
+The owner, on a player's page: "is there something planned for showing what changed in the attributes? like maybe his old number and then a green one to show what it is now, and then over time (i dont know, a few weeks? a month?) the green upgraded number now becomes the og white, without any other number, unless its been developing or declining".
+
+Today the overall shows a green ▲ or red ▼ for 30 days after the latest growth step changed its whole number (`trendOf` in `apps/game/src/views-growth.ts`, `st.trend = { day, overall }`, `TREND_DAYS`). The single attributes show nothing.
+
+**Files:**
+- Modify: `packages/league/src/types.ts` (the `trend` field), `packages/league/src/season.ts` and `packages/league/src/offseason.ts` (where `st.trend` is written at a growth step), the save conversion if `trend` is checked there, `apps/game/src/protocol.ts` (the rating row), `apps/game/src/views-growth.ts`, `apps/game/src/views-club.ts`, `apps/game/src/ui/player.ts`, the stylesheet, and their tests
+
+**What to build.**
+
+- At each growth step (monthly and summer) the league also keeps every player's attributes as they were just before the step: `st.trend.attrs: Record<string, number[]>` (player id to his ratings, one decimal, in `SKATER_ATTRS` order, `GOALIE_ATTRS` for a goalie). The field is optional when read: a save made before this has none and shows nothing until its next step. Nothing else in the step changes: the same seed gives the same players as before (test against the committed behaviour: a season's final overalls for ten named players are unchanged).
+- The player page's attribute row gains `was: number | null`: the whole-number rating before the latest step, when that step is within `TREND_DAYS` and the whole number now differs; otherwise null.
+- A row with `was` shows the old number in the faint grey (#6f7276), then the new number in green (#8fd6a0) when it went up or red (#f08a7a) when it went down: `69 72` reading left to right, old then new, the new one where the number sits today. A row without `was` is as today: one white number.
+- For people who do not see colour: the new number's `title` and `aria-label` read `72, up from 69` or `66, down from 69`.
+- The bar under the row is unchanged (it shows the current rating and the potential outline).
+- Category headings (the number and stars) do not change in this task.
+- After 30 days with no new change the row is back to one white number; if a later step changes it again the old number is the one from just before that later step.
+- Saves grow: report the size of a mid-season save before and after (the play test's old-save check prints `saveChars`).
+
+**Rules:** labels and numbers only, no sentences on the page. `packages/sim`, `packages/engine`, `packages/data` are not touched. No existing bar moves.
+
+- [ ] **Step 1: Tests.** After one month of a season at a fixed seed: `st.trend.attrs` holds every player; for a player whose attribute's whole number rose, his page row has `was` equal to the old whole number and the row is drawn old-grey then new-green with the label `<new>, up from <old>`; one that fell is red with `down from`; one whose whole number did not change has `was: null` and a single number; 31 days after the step with no new step every row has `was: null`; a state whose `trend` has no `attrs` (an old save) renders the page with single numbers and no error; a goalie's rows work the same.
+- [ ] **Step 2: Run, see them fail. Step 3: Implement. Step 4: `npm -w packages/league run test`, `npm -w apps/game run test`, `npm run typecheck`, `npm -w apps/game run build:single`.**
+- [ ] **Step 5:** Screenshot a young player's page a few days after a monthly step, at 1280 and 390, into `apps/game/shots-game/`; look at it: the two numbers do not crowd the label at 390.
+- [ ] **Step 6: Commit and push.**
+
+---
+
+### Task 18: Players who are still good do not retire
+
+Found by the controller on the off-season page, now that the Retired list is sorted by points: in one summer Brock Nelson retired at 35 after 71 points, Brad Marchand at 38 after 64, Matt Duchene at 35 after 62, Steven Stamkos at 36 after 59, Zach Hyman at 34 after 53. Real players that good keep playing. The rule (`retires` in `packages/league/src/offseason.ts`, `TUNING.retire` in `packages/league/src/tuning.ts`) gives a man of 35 rated 85 a 45% chance to retire: from 34, `base + perYear × (age − from) − perOverall × (overall − centre)`.
+
+**Files:**
+- Modify: `packages/league/src/tuning.ts` (`retire`), `packages/league/src/offseason.ts` (`retires`, only if the shape must change), `packages/league/scripts/seasons-scorecard.ts` (two new rows), `docs/superpowers/reviews/seasons-scorecard.md` (regenerated by the script if it writes it), and the league tests that pin retirement
+- Read: `docs/superpowers/specs/2026-12-06-seasons-roll-over-design.md` section 9 (why the retirement count's band is 50 to 110)
+
+**What to build.**
+
+- Change the rule so that how good a man still is counts much more than his age until he is old: a man rated well above the middle of the league rarely retires before 38; a man near or under replacement level retires as now. Keep `always` (45) and the `under` rule. You may change the numbers of `TUNING.retire`, and the formula if numbers alone cannot do it (keep it one short formula; say in the report what it is and why).
+- Two new rows in the seasons scorecard (`npm run seasons:scorecard`), measured over summers 2 to 10 of every seed it runs:
+  - "Retired men with 50 or more points in their last season (% of retired skaters)": band 0 to 2.
+  - "Yearly retirement rate of skaters rated 84 or more aged 34 to 37 (%)": band 0 to 8.
+- Every existing row of the seasons scorecard stays in its band, with no band changed: in particular retirements a year (50 to 110), the share of dressed players 35 or older (3 to 8), the mean age of dressed players, the mean overall of dressed players and of the ten best against season 1, the yearly changes by age. If you cannot get the new rows and the old rows in band together, stop and report what you tried and the numbers: do not move a band.
+- Print in the report, before and after: both new rows, retirements a year, share 35 or older, mean age, and the first summer's retired count; and for one seed the ten retired men with the most points in summers 1 and 2 (name, age, overall, points).
+
+**Rules:** deterministic, seeded draws only (the draw stream `retire:<season>` stays; only the chance changes). `packages/sim`, `packages/engine`, `packages/data` and `apps/game` are not touched, except game tests that pinned who retires at a seed (update the expected names and say so). No sentences on screens.
+
+- [ ] **Step 1: Tests** (league): at a fixed seed over three summers no retired skater had 50 or more points in his last season; a man of 36 rated 88 has a chance under 0.05 and a man of 36 rated 74 a chance over 0.5 (call the chance through a small exported helper `retireChance(p, level)` that `retires` uses); a man of 45 always retires; a man of 33 under replacement level retires as before.
+- [ ] **Step 2: Run, see them fail. Step 3: Implement and fit with `npm run seasons:scorecard`.**
+- [ ] **Step 4:** `npm -w packages/league run test`, the `test:seasons` run of `packages/league`, `npm -w apps/game run test`, `npm run typecheck`.
+- [ ] **Step 5: Commit and push.**

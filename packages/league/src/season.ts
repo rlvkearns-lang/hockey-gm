@@ -12,23 +12,26 @@
  * Each game's seed comes from the league seed and the game id only (util.ts gameSeed), so results do not depend on the
  * order of play or on how the season was chunked.
  */
-import type { GameSimulator, SimResult } from '@hockey/sim';
+import { TUNING as SIM_TUNING, type GameSimulator, type SimResult } from '@hockey/sim';
 import { coachPlan } from './coach';
 import { advance, firstGames, roundOf, scoreSeries, seedPlayoffs } from './playoffs';
 import { generateSchedule, scheduleFromFile } from './schedule';
 import { emptyRecord, places, playoffCertainty } from './standings';
-import { growthStep, makeDev, rerate } from './growth';
+import { attrsBefore, growthStep, habitLineOf, habitsAt, makeDev, rerate } from './growth';
+import { firstYear } from './labels';
+import { careerBaseFrom, marksPassed, ordinal } from './careers';
+import { initialGames, shownFor } from './potential';
 import { addGame, emptyBook } from './stats';
 import { TUNING } from './tuning';
-import type { ClubState, GameRecord, GameSlot, LeagueFile, LeagueState, NewsItem, StatBook } from './types';
+import type { CareersFile, ClubState, GameRecord, GameSlot, LeagueFile, LeagueState, NewsItem, StatBook } from './types';
 import { addDays, dateOf, dayNumber, gameSeed } from './util';
 
-export function newLeague(file: LeagueFile, userClub: string, seed: number, opts?: { growth?: boolean }): LeagueState {
+export function newLeague(file: LeagueFile, userClub: string, seed: number, opts?: { growth?: boolean; careers?: CareersFile }): LeagueState {
   const clubs: ClubState[] = file.clubs.map((c) => ({
     id: c.id, name: c.name, conference: c.conference, division: c.division, colour: c.colour,
     players: c.players, cap: c.cap, lines: null, units: null, tactics: null, goalie: null, scratches: [],
   }));
-  if (!clubs.some((c) => c.id === userClub)) throw new Error(`no club ${userClub} in the league file`);
+  if (!clubs.some((c) => c.id === userClub)) throw new Error(`no team ${userClub} in the league file`);
   const ids = new Set(clubs.map((c) => c.id));
   let start: string;
   let schedule: GameSlot[];
@@ -41,18 +44,25 @@ export function newLeague(file: LeagueFile, userClub: string, seed: number, opts
     start = year !== undefined ? `${year}-10-07` : TUNING.defaultStart;
     schedule = generateSchedule(clubs, seed, 84, { start });
   }
-  for (const s of schedule) if (!ids.has(s.home) || !ids.has(s.away)) throw new Error(`game ${s.id}: ${s.home} v ${s.away} names a club not in the league`);
+  for (const s of schedule) if (!ids.has(s.home) || !ids.has(s.away)) throw new Error(`game ${s.id}: ${s.home} v ${s.away} names a team not in the league`);
   const records: LeagueState['records'] = {};
   for (const c of clubs) records[c.id] = emptyRecord();
   const growth = opts?.growth === true;
   const dev: LeagueState['dev'] = {};
   if (growth) for (const c of clubs) for (const p of c.players) dev[p.id] = makeDev(p, seed);
+  const stats = { regular: emptyBook(), playoffs: emptyBook() };
+  const gamesBefore = growth ? initialGames(clubs) : {};
+  const shown = growth ? shownFor({ clubs, dev, stats, seed, season: file.season, gamesBefore }) : {};
   return {
     version: 3, season: file.season, seed, userClub, day: 0, start, clubs, capLimits: file.capLimits, schedule, results: {},
-    playoffs: null, phase: 'regular', news: [], records, stats: { regular: emptyBook(), playoffs: emptyBook() },
-    growth, dev, trend: null,
+    playoffs: null, phase: 'regular', news: [], records, stats,
+    growth, dev, trend: null, shown, gamesBefore, offseason: null, history: [],
+    ...(growth ? { habitLine: habitLineOf(clubs.flatMap((c) => c.players)), careerBase: careerBaseFrom(clubs, opts?.careers, undefined) } : {}),
   };
 }
+
+/** Playoff game ids of a later season start with its first year (the regular season's ids do too), so no game id or seed repeats across seasons. */
+const gameIdPrefix = (st: LeagueState): string => (st.history.length > 0 ? `${firstYear(st.season)}-` : '');
 
 /** The days (counted from `start`) of the firsts of November to April that fall after `fromDay` and on or before `toDay`. */
 export function stepDays(start: string, fromDay: number, toDay: number): number[] {
@@ -71,6 +81,12 @@ export function stepDays(start: string, fromDay: number, toDay: number): number[
 /** The steps due between two days: one for each first of the month from November to April passed (after `fromDay`, up to `toDay`). */
 export const monthSteps = (start: string, fromDay: number, toDay: number): number => stepDays(start, fromDay, toDay).length;
 
+/** `played` for a growth step: games dressed over his club's games: 1 at `playedFull` or more, a line below, at least `playedAtLeast`; 1 when the club has no game yet. */
+export function playedShare(dressed: number, clubGames: number): number {
+  const G = TUNING.growth;
+  return clubGames === 0 ? 1 : Math.min(1, Math.max(G.playedAtLeast, dressed / clubGames / G.playedFull));
+}
+
 /**
  * Growth steps due as the day counter moves to `toDay` (on a working copy: it replaces clubs, dev stays, trend is set).
  * `fromDay`: the steps already taken reach this day. `played`: games dressed so far over his club's games so far (1 at 60%
@@ -83,6 +99,7 @@ function growStep(st: LeagueState, fromDay: number, toDay: number): void {
   for (const day of stepDays(st.start, Math.max(fromDay, last), toDay)) {
     const stamp = `${st.season}:${addDays(st.start, day).slice(0, 7)}`;
     const before: Record<string, number> = {};
+    const attrs: Record<string, number[]> = {};
     const book = st.stats.regular;
     st.clubs = st.clubs.map((c) => {
       const gp = st.records[c.id]?.gp ?? 0;
@@ -90,15 +107,17 @@ function growStep(st: LeagueState, fromDay: number, toDay: number): void {
         ...c,
         players: c.players.map((p) => {
           before[p.id] = p.overall;
+          attrs[p.id] = attrsBefore(p);
           const d = st.dev[p.id];
           if (d === undefined) return p;
           const dressed = (p.position === 'G' ? book.goalies[p.id]?.gp : book.skaters[p.id]?.gp) ?? 0;
-          const played = gp === 0 ? 1 : Math.min(1, Math.max(G.playedAtLeast, dressed / gp / G.playedFull));
-          return rerate(growthStep(p, d, G.monthShare, played, st.seed, stamp), d);
+          const played = playedShare(dressed, gp);
+          const q = rerate(growthStep(p, d, G.monthShare, played, st.seed, stamp), d);
+          return st.habitLine === undefined ? q : habitsAt(q, d, st.habitLine);
         }),
       };
     });
-    st.trend = { day, overall: before };
+    st.trend = { day, overall: before, attrs };
   }
 }
 
@@ -116,6 +135,12 @@ function dayIndex(schedule: GameSlot[]): DayIndex {
   const idx = { len: schedule.length, byDay, days: [...byDay.keys()].sort((a, b) => a - b) };
   indexCache.set(schedule, idx);
   return idx;
+}
+
+/** The last game day before `d` (-1 when none): every game on it has been played. */
+function lastClosedBefore(idx: DayIndex, d: number): number {
+  for (let i = idx.days.length - 1; i >= 0; i--) if (idx.days[i]! < d) return idx.days[i]!;
+  return -1;
 }
 
 /** The first game day at or after `day`, or null. */
@@ -171,6 +196,16 @@ const trim = (g: GameRecord): GameRecord => ({
   },
 });
 
+/**
+ * The heat a game starts with (the sim's TUNING.heat): `rival` for two clubs of one division, plus `series` for each game
+ * already played of a playoff series between the two (the n-th game of a series, ids end in -G<n>, has n - 1 behind it).
+ */
+function gameHeat(slot: GameSlot, home: ClubState, away: ClubState): number {
+  let heat = home.division === away.division ? SIM_TUNING.heat.rival : 0;
+  if (slot.round !== undefined) heat += SIM_TUNING.heat.series * Math.max(0, Number(slot.id.split('-G')[1]) - 1);
+  return heat;
+}
+
 function playGame(st: LeagueState, slot: GameSlot, sim: GameSimulator, clubs: Map<string, ClubState>, playedYesterday: Set<string>): void {
   const playoff = slot.round !== undefined;
   const seed = gameSeed(st.seed, slot.id);
@@ -182,7 +217,7 @@ function playGame(st: LeagueState, slot: GameSlot, sim: GameSimulator, clubs: Ma
     const text = `Lines: ${plan.notes.join('; ')}`;
     if (!st.news.some((n) => n.kind === 'lineup' && n.text === text && n.day >= slot.day - 7)) pushNews(st, slot.day, { kind: 'lineup', text, club: club.id, game: slot.id });
   }
-  const result = sim({ home: hp.team, away: ap.team, seed, kind: playoff ? 'playoff' : 'regular' });
+  const result = sim({ home: hp.team, away: ap.team, seed, kind: playoff ? 'playoff' : 'regular', heat: gameHeat(slot, home, away) });
   st.results[slot.id] = { id: slot.id, result };
   const winner = result.winner === 'home' ? slot.home : slot.away;
 
@@ -226,16 +261,20 @@ function newsForGame(st: LeagueState, slot: GameSlot, r: SimResult, book: StatBo
   }
   for (const l of r.skaters) {
     if (l.goals >= 3) pushNews(st, slot.day, { kind: 'hatTrick', text: `${who(l.id)} scores ${l.goals === 3 ? 'a hat trick' : `${l.goals} goals`} for the ${name(slot[l.side])}`, club: slot[l.side], player: l.id, game: slot.id });
-    if (playoff || (l.goals === 0 && l.assists === 0)) continue;
+    if (playoff) continue;
     const s = book.skaters[l.id]!;
+    careerNews(st, slot, l.id, who(l.id), slot[l.side], false, [s.gp - 1, s.g - l.goals, s.g + s.a - l.goals - l.assists], [s.gp, s.g, s.g + s.a]);
+    if (l.goals === 0 && l.assists === 0) continue;
     for (const t of TUNING.milestones.goals) if (s.g >= t && s.g - l.goals < t) pushNews(st, slot.day, { kind: 'milestone', text: `${who(l.id)} reaches ${t} goals`, club: slot[l.side], player: l.id, game: slot.id });
     const p = s.g + s.a, before = p - l.goals - l.assists;
     for (const t of TUNING.milestones.points) if (p >= t && before < t) pushNews(st, slot.day, { kind: 'milestone', text: `${who(l.id)} reaches ${t} points`, club: slot[l.side], player: l.id, game: slot.id });
   }
   if (!playoff) {
     for (const g of r.goalies) {
+      const b = book.goalies[g.id]!;
+      careerNews(st, slot, g.id, who(g.id), slot[g.side], true, [b.gp - 1, b.w - (g.decision === 'W' ? 1 : 0), b.so - (g.shutout ? 1 : 0)], [b.gp, b.w, b.so]);
       if (g.decision !== 'W') continue;
-      const w = book.goalies[g.id]!.w;
+      const w = b.w;
       if ((TUNING.milestones.goalieWins as readonly number[]).includes(w)) pushNews(st, slot.day, { kind: 'milestone', text: `${who(g.id)} wins his ${w}th game`, club: slot[g.side], player: g.id, game: slot.id });
     }
     for (const side of ['home', 'away'] as const) {
@@ -254,6 +293,26 @@ function newsForGame(st: LeagueState, slot: GameSlot, r: SimResult, book: StatBo
     // A 0-0 game decided in a shootout: the loser stopped everything too, but his club lost.
     const text = g.decision === 'W' || g.decision === null ? `${who(g.id)} shuts out the ${other}` : `${who(g.id)} stopped all ${g.saves} shots in a shootout loss to the ${other}`;
     pushNews(st, slot.day, { kind: 'shutout', text, club: slot[g.side], player: g.id, game: slot.id });
+  }
+}
+
+/**
+ * Career marks passed in this game (regular season): his base from before the season plus the season's book, before and
+ * after the game. Skater `[gp, g, p]`, goalie `[gp, w, so]`; a man with no base counts from zero.
+ */
+function careerNews(st: LeagueState, slot: GameSlot, id: string, name: string, club: string, goalie: boolean, before: number[], after: number[]): void {
+  if (!st.growth) return; // a growth-off season plays as stage 1 did
+  const base = st.careerBase?.[id] ?? [0, 0, 0], M = TUNING.careerMarks;
+  const sum = (x: number[]) => [base[0]! + x[0]!, base[1]! + x[1]!, (goalie ? base[2]! : base[1]! + base[2]!) + x[2]!];
+  const b = sum(before), a = sum(after);
+  const put = (text: string) => pushNews(st, slot.day, { kind: 'milestone', text, club, player: id, game: slot.id });
+  for (const m of marksPassed(b[0]!, a[0]!, { list: M.games })) put(`${name} plays his ${ordinal(m)} game`);
+  if (goalie) {
+    for (const m of marksPassed(b[1]!, a[1]!, { every: M.winsEvery, from: M.winsFrom })) put(`${name} wins his ${ordinal(m)} game`);
+    for (const m of marksPassed(b[2]!, a[2]!, { list: M.shutouts })) put(`${name} earns his ${ordinal(m)} shutout`);
+  } else {
+    for (const m of marksPassed(b[1]!, a[1]!, { every: M.goalsEvery })) put(`${name} scores his ${ordinal(m)} goal`);
+    for (const m of marksPassed(b[2]!, a[2]!, { list: M.points })) put(`${name} reaches ${m.toLocaleString('en-US')} points`);
   }
 }
 
@@ -306,6 +365,10 @@ function playDay(st: LeagueState, sim: GameSimulator, mineOnly = false): number 
   const idx = dayIndex(st.schedule);
   const d = st.phase === 'done' ? null : firstDayFrom(idx, st.day);
   if (d === null) return 0;
+  // Growth: the first of a month is a step when the counter reaches it, before any game of that day: so a first passed
+  // over without games (a gap in the schedule) is stepped here, before the day's games.
+  const lastClosed = st.growth ? lastClosedBefore(idx, d) : -1;
+  if (st.growth) growStep(st, lastClosed + 1, d);
   const clubs = new Map(st.clubs.map((c) => [c.id, c]));
   const yesterday = new Set<string>();
   for (const s of idx.byDay.get(d - 1) ?? []) { yesterday.add(s.home); yesterday.add(s.away); }
@@ -322,8 +385,6 @@ function playDay(st: LeagueState, sim: GameSimulator, mineOnly = false): number 
     return todo.length;
   }
   // Growth: the firsts passed since the last closed game day (an open day was left with the same last closed day).
-  let lastClosed = -1;
-  for (let i = idx.days.length - 1; i >= 0; i--) if (idx.days[i]! < d) { lastClosed = idx.days[i]!; break; }
   st.day = d + 1;
   growStep(st, lastClosed + 1, d + 1);
   starsNews(st, d, today, clubs);
@@ -351,12 +412,12 @@ function playDay(st: LeagueState, sim: GameSimulator, mineOnly = false): number 
     const user = pl.get(st.userClub)!;
     st.playoffs = seedPlayoffs(st);
     st.phase = 'playoffs';
-    pushNews(st, d, { kind: 'playoffs', text: `The regular season is over. Playoff clubs: ${st.playoffs.order.map(name).join(', ')}` });
+    pushNews(st, d, { kind: 'playoffs', text: `The regular season is over. Playoff teams: ${st.playoffs.order.map(name).join(', ')}` });
     pushNews(st, d, { kind: 'playoffs', text: user.place === null ? `${name(st.userClub)} miss the playoffs` : `${name(st.userClub)} make the playoffs`, club: st.userClub });
-    const first = firstGames(st.playoffs, d + TUNING.playoffGap, st.start);
+    const first = firstGames(st.playoffs, d + TUNING.playoffGap, st.start, gameIdPrefix(st));
     st.schedule.push(...first);
   } else if (st.phase === 'playoffs' && firstDayFrom(idx, st.day) === null) {
-    const step = advance(st.playoffs!, d, st.start, name);
+    const step = advance(st.playoffs!, d, st.start, name, gameIdPrefix(st));
     st.schedule.push(...step.slots);
     for (const n of step.news) pushNews(st, d, n);
     if (st.playoffs!.champion !== null) st.phase = 'done';

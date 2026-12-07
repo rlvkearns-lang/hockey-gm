@@ -46,3 +46,40 @@ describe('rankNews: a streak shows only while it is true', () => {
     expect(rankNews(league([s], [{ id: 't', day: 10, home: 'TOR', away: 'CGY' }]), 12)).toEqual([]);
   });
 });
+
+describe('rankNews: lineup holes', () => {
+  const hole = (i: number) => item(0, 'lineup', 'VAN', undefined, `Line ${i} C: Name ${i} retired`);
+  const crowd = Array.from({ length: 12 }, (_, i) => item(0, 'hatTrick', 'TOR', undefined, `crowd ${i}`));
+  it('more than three become one item that links to the Lines page', () => {
+    const out = rankNews(league([...Array.from({ length: 14 }, (_, i) => hole(i)), ...crowd]), 12);
+    const lineup = out.filter((x) => x.kind === 'lineup');
+    expect(lineup).toHaveLength(1);
+    expect(lineup[0]).toMatchObject({ text: 'Lineup: 14 slots to the coach', href: '#/lines' });
+    expect(out.filter((x) => x.kind === 'hatTrick').length).toBe(11);
+  });
+  it('three or fewer show as they are', () => {
+    const out = rankNews(league([hole(1), hole(2), hole(3)]), 12);
+    expect(out.map((x) => x.text)).toEqual(['Line 1 C: Name 1 retired', 'Line 2 C: Name 2 retired', 'Line 3 C: Name 3 retired']);
+    expect(out.every((x) => (x as { href?: string }).href === undefined)).toBe(true);
+  });
+  it('in-season "Lines:" coach notes never fold, however many there are', () => {
+    const notes = Array.from({ length: 5 }, (_, i) => ({ ...item(i + 1, 'lineup', 'VAN', `g${i}`, `Lines: note ${i}`) }));
+    const out = rankNews(league(notes.reverse()), 12);
+    expect(out.map((x) => x.text)).not.toContain('Lineup: 5 slots to the coach');
+    expect(out.filter((x) => x.kind === 'lineup')).toHaveLength(5);
+  });
+  it('holes from long ago are not counted, nor other teams\' items', () => {
+    const old = Array.from({ length: 5 }, (_, i) => hole(i));
+    const later = item(30, 'hatTrick', 'TOR', undefined, 'later');
+    const out = rankNews(league([later, ...old]), 12);
+    expect(out.filter((x) => x.text.startsWith('Lineup:'))).toHaveLength(0);
+    const other = Array.from({ length: 5 }, (_, i) => item(0, 'lineup', 'TOR', undefined, `Line ${i}: retired`));
+    expect(rankNews(league(other), 12).filter((x) => x.text.startsWith('Lineup:'))).toHaveLength(0);
+  });
+  it('counts only the roll-over holes when notes are mixed in', () => {
+    const notes = Array.from({ length: 4 }, (_, i) => item(0, 'lineup', 'VAN', `g${i}`, `Lines: note ${i}`));
+    const out = rankNews(league([...notes, hole(1), hole(2), hole(3), hole(4)]), 12);
+    expect(out.map((x) => x.text)).toContain('Lineup: 4 slots to the coach');
+    expect(out.filter((x) => x.text.startsWith('Lines:'))).toHaveLength(4);
+  });
+});

@@ -1,7 +1,7 @@
 /**
  * The season's state and what the page reads from it. Everything here is plain JSON: a save is `JSON.stringify` of a
- * LeagueState. `packages/league` imports only types from `@hockey/sim` (plus `coachUnits`, see coach.ts) and plays games
- * through the `GameSimulator` it is handed.
+ * LeagueState. `packages/league` imports types from `@hockey/sim` plus a few values (`coachUnits`, see coach.ts, and the
+ * rating scale's `mapLevel`, `mapDiff` and `tuned`, used by growth.ts) and plays games through the `GameSimulator` it is handed.
  */
 import type { SimResult, SimTeam } from '@hockey/sim';
 import type { PlayerDef } from '@hockey/engine';
@@ -11,10 +11,21 @@ import type { PlayerDef } from '@hockey/engine';
  * in the data package's build code (it reads files with node:fs); test/types.test.ts checks the two stay the same.
  */
 export type RealLine = { gp: number; goals: number; assists: number; shots: number; toi: number; shotsAgainst?: number; saves?: number };
+/** One real season's line: the season ("2025-26"); the season in progress when the data was taken also says the date it runs to. */
+export type RealSeason = RealLine & { season: string; through?: string };
 /** The league file's player: the engine's PlayerDef plus nhlId, age, overall and his real stats line (or null). */
-export type LeaguePlayer = PlayerDef & { nhlId: number; age: number; overall: number; real: RealLine | null; contract: Contract | null };
+export type LeaguePlayer = PlayerDef & { nhlId: number; age: number; overall: number; real: RealLine | null; realSeasons?: RealSeason[]; contract: Contract | null };
 export type ClubFile = { id: string; name: string; conference: string; division: string; colour: string; players: LeaguePlayer[]; cap: ClubCap };
 export type LeagueFile = { season: string; snapshot: string; clubs: ClubFile[]; schedule: { id: string; date: string; home: string; away: string }[] | null; capLimits: { upper: number; lower: number } };
+
+/** One season of a skater: [first year of the season (2005 for 2005-06), team or teams ("EDM" or "EDM,LAK"), gp, g, a, plus-minus, pim, shots, ice time in seconds]. */
+export type SkaterLine = [number, string, number, number, number, number, number, number, number];
+/** One season of a goalie: [first year, team or teams, gp, w, l, otl (ties in old seasons), shots against, goals against, shutouts, ice time in seconds]. */
+export type GoalieLine = [number, string, number, number, number, number, number, number, number, number];
+/** A man's seasons, oldest first: `r` regular season, `p` playoffs. */
+export type CareerBook = { r: (SkaterLine | GoalieLine)[]; p: (SkaterLine | GoalieLine)[] };
+/** The real careers of the league file's players through `through` ("2025-26"), by NHL id (packages/data restates this; test/types.test.ts checks they match). */
+export type CareersFile = { through: string; players: Record<string, CareerBook> };
 
 /** One season of a contract (whole dollars): cap hit, salary paid, the clause that season (null when none). */
 export type Clause = 'NMC' | 'M-NMC' | 'NTC' | 'M-NTC';
@@ -35,7 +46,19 @@ export type Dev = {
   drive: number;
   /** Shown overall minus the formula's value at the start (his production share and rounding), kept through growth. */
   offset: number;
+  /** A skater's own shoot and pass habits and the overall they were set at (goalies: none). Above `at` they move toward
+   *  the league's usual habit for his level (growth.ts habitsAt). */
+  habits?: { at: number; shoot: number; pass: number };
 };
+
+/** One habit's usual value on overall: `mean` + `slope` * (overall - `at`), kept inside `min`..`max`. */
+export type HabitFit = { at: number; mean: number; slope: number; min: number; max: number };
+/** The usual shoot and pass habit by overall for forwards and defencemen, fitted on the league's skaters when it was made. */
+export type HabitLine = { F: { shoot: HabitFit; pass: HabitFit }; D: { shoot: HabitFit; pass: HabitFit } };
+
+export type Tier = 'Franchise' | 'Elite' | 'Top line' | 'Top pair' | 'Starter' | 'Top 6' | 'Top 4' | 'Top 9' | 'Bottom pair' | 'Backup' | 'Depth';
+/** What the page shows, fixed for a season. `stars` 0.5 to 5 in halves; `range` shown overalls; `locked`: grey, reads as what he is now. `pot`: the per-attribute estimate, in `dev.pot` order. */
+export type ShownPotential = { stars: number; tier: Tier; sure: 'high' | 'medium' | 'low' | null; range: [number, number] | null; locked: boolean; pot: number[] | null };
 
 export type ClubState = {
   id: string; name: string; conference: string; division: string; colour: string;
@@ -94,6 +117,8 @@ export type StandingRow = {
 /** Raw running sums for one skater in one phase (regular season or playoffs). Seconds for ice time. */
 export type SkaterSums = {
   club: string; gp: number; g: number; a: number; pm: number; pim: number;
+  /** Fighting majors; absent in a save from before fights (read as 0). */
+  fights?: number;
   ppg: number; ppa: number; shg: number; sha: number; gwg: number;
   s: number; hits: number; blk: number; fow: number; fol: number; gv: number; tk: number;
   toi: number; toiPp: number; toiSh: number;
@@ -105,6 +130,8 @@ export type StatBook = { skaters: Record<string, SkaterSums>; goalies: Record<st
 export type SkaterTotal = {
   id: string; name: string; number: number; position: string; club: string;
   gp: number; g: number; a: number; p: number; plusMinus: number; pim: number;
+  /** Fighting majors (FGT). */
+  fights: number;
   ppg: number; ppp: number; shg: number; shp: number; gwg: number;
   shots: number; shootingPct: number; hits: number; blocks: number;
   faceoffsWon: number; faceoffsLost: number; faceoffPct: number;
@@ -151,6 +178,37 @@ export type NewsItem = {
   club?: string; player?: string; game?: string;
 };
 
+/** A player in the off-season's lists (retired, signed as a rookie). */
+/** A retired man's last regular season (a goalie also has `w` and `svPct`, 0..1). Absent in a save whose summer was worked out before it was recorded. */
+export type LastSeason = { gp: number; g: number; a: number; p: number; w?: number; svPct?: number };
+export type OffseasonPlayer = {
+  id: string; name: string; club: string; age: number; position: string; overall: number; last?: LastSeason;
+  /** A retired man's regular-season career, real plus sim, the season just played included (`w`: a goalie's wins). */
+  career?: { gp: number; g: number; a: number; p: number; w?: number };
+};
+/** A man who retired in this save, kept for good. `last`: the last season he played ("2031-32"). */
+export type Alumnus = { name: string; position: string; nhlId: number; club: string; last: string };
+export type Mover = { id: string; name: string; from: number; to: number };
+/** What the summer did, kept from `closeSeason` until `startNextSeason`. Clubs are ids. */
+export type OffseasonSummary = {
+  season: string; next: string;
+  champion: string; finalist: string;
+  retired: OffseasonPlayer[];
+  /** The user's club, five each by summer change in overall (men who stayed). */
+  risers: Mover[]; fallers: Mover[];
+  rookies: OffseasonPlayer[];
+  resigned: { id: string; name: string; club: string; years: number; capHit: number }[];
+  /** One line for each slot of the user's own lines, units or goalie a retirement left empty ("Line 2 C: Name retired"). */
+  holes: string[];
+};
+/** One finished season, kept for good: a few hundred bytes of numbers and names. */
+export type HistoryEntry = {
+  season: string; champion: string; finalist: string;
+  clubs: { id: string; w: number; l: number; otl: number; pts: number }[];
+  scorers: { id: string; name: string; club: string; gp: number; g: number; a: number; p: number }[];
+  retired: string[];
+};
+
 export type LeagueState = {
   /** 3: growth fields added (a version 2 save is converted on load); a version 1 save holds the old rating scale and is refused. */
   version: 3;
@@ -178,6 +236,22 @@ export type LeagueState = {
   growth: boolean;
   /** Hidden values by player id (empty when growth is off). */
   dev: Record<string, Dev>;
+  /** The usual habit by overall (growth on only; absent when growth is off). */
+  habitLine?: HabitLine;
   /** Overalls before the latest growth step and the day it ran (the first of that month): the page's up and down marks. */
-  trend: { day: number; overall: Record<string, number> } | null;
+  trend: { day: number; overall: Record<string, number>; /** Each player's ratings just before that step (one decimal, SKATER_ATTRS order, GOALIE_ATTRS for a goalie); absent in a save made before it was kept. */ attrs?: Record<string, number[]> } | null;
+  /** What the page shows of each player's potential, by id, fixed for the season (empty when growth is off). */
+  shown: Record<string, ShownPotential>;
+  /** The summer after the final, from `closeSeason` until `startNextSeason` (null otherwise). */
+  offseason: OffseasonSummary | null;
+  /** NHL games (regular season and playoffs) before the current season, by player id: the file's games plus every finished season of this save (empty when growth is off). */
+  gamesBefore: Record<string, number>;
+  /** One entry for each finished season, oldest first. */
+  history: HistoryEntry[];
+  /** Each man's sim seasons, one line a season, by player id (kept for good, retired men too). Absent reads as empty. */
+  careers?: Record<string, CareerBook>;
+  /** Every man who retired in this save, by player id. Absent reads as empty. */
+  alumni?: Record<string, Alumnus>;
+  /** Regular-season sums before the current season (real seasons plus sim seasons), men on a roster only: skater [gp, g, a], goalie [gp, w, so]. Absent reads as zeros. */
+  careerBase?: Record<string, number[]>;
 };

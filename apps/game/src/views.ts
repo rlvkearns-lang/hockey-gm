@@ -4,8 +4,10 @@
  */
 import { goalieTotals, skaterTotals, standings, userGameAhead, type GameSlot, type LeaguePlayer, type LeagueState, type NewsItem, type NamedStop } from '@hockey/league';
 import type { SimResult } from '@hockey/sim';
-import { addDays, clock, periodLabel, pct3 } from './format';
-import type { BoxGoal, BoxGoalie, BoxSkater, BoxView, ClubScheduleView, ClubTag, DayView, GameLine, HomeView, Leader, ScorerRow, StandingsView, StopButton, Summary } from './protocol';
+import { penaltyItem } from './penalty-words';
+import { addDays, clock, dayHead, periodLabel, pct3 } from './format';
+import { socialPosts } from './social';
+import type { BoxGoal, BoxGoalie, BoxSkater, BoxView, ClubScheduleView, ClubTag, DayView, GameLine, HomeView, Leader, ScorerRow, StandingsView, StopButton, Summary, TickerDay, TickersView } from './protocol';
 
 /** A rating as the page shows it: a whole number (the league file stores ratings to one decimal on the raised scale, ruling T12.2). */
 export const wholeRating = (x: number): number => Math.round(x);
@@ -32,7 +34,8 @@ export function summary(st: LeagueState): Summary {
     season: st.season, seed: st.seed, userClub: st.userClub,
     record: { gp: r.gp, w: r.w, l: r.l, otl: r.otl, pts: 2 * r.w + r.otl },
     date: addDays(st.start, st.day),
-    phase: st.phase,
+    phase: st.offseason !== null ? 'offseason' : st.phase,
+    nextSeason: st.offseason?.next ?? null,
     round: st.playoffs?.round ?? null, rounds: st.playoffs?.rounds ?? null,
     userAlive: alive,
     champion: st.playoffs?.champion ?? null,
@@ -52,6 +55,9 @@ export function gameLine(st: LeagueState, s: GameSlot): GameLine {
   }
   return line;
 }
+
+/** A man who retired this summer (the off-season summary holds his name; he is on no roster). */
+export const retiredOf = (st: LeagueState, id: string) => st.offseason?.retired.find((r) => r.id === id);
 
 export function players(st: LeagueState): Map<string, { p: LeaguePlayer; club: string }> {
   const m = new Map<string, { p: LeaguePlayer; club: string }>();
@@ -85,7 +91,10 @@ export function home(st: LeagueState): HomeView {
     week: week.map((s) => gameLine(st, s)),
     matchup: ahead === undefined ? null : { game: gameLine(st, ahead), homeRecord: rec(ahead.home), awayRecord: rec(ahead.away) },
     from: sum.date,
+    lastDate: st.schedule.reduce((m, s) => (s.date > m ? s.date : m), ''),
+    // News written by an older version of the game said "club": shown as "team" (owner: hockey teams are teams).
     news: rankNews(st, 12, shown)
+      .map((n) => ({ ...n, text: n.text.replace(/\bclub(s?)\b/g, 'team$1') }))
       .map((n) => (n.player !== undefined && who.has(n.player) ? { ...n, playerName: who.get(n.player)!.p.name } : n)),
     lastNight: lastNight(st),
     division: rows.filter((r) => r.division === division),
@@ -116,7 +125,8 @@ function lastFive(st: LeagueState, played: GameSlot[], who: Map<string, { p: Lea
   }
   const scorers: ScorerRow[] = [...sum].map(([id, t]) => {
     const p = who.get(id)?.p;
-    return { id, name: p?.name ?? id, club: st.userClub, position: p?.position ?? '', gp: t.gp, g: t.g, a: t.a, p: t.g + t.a, plusMinus: t.pm };
+    const gone = p === undefined ? retiredOf(st, id) : undefined;
+    return { id, name: p?.name ?? gone?.name ?? id, club: st.userClub, position: p?.position ?? gone?.position ?? '', gp: t.gp, g: t.g, a: t.a, p: t.g + t.a, plusMinus: t.pm };
   }).sort((a, b) => b.p - a.p || b.g - a.g || a.gp - b.gp || (a.id < b.id ? -1 : 1)).slice(0, 8);
   return { games: games.map((s) => gameLine(st, s)), scorers };
 }
@@ -131,7 +141,7 @@ const BIG = /reaches (40|50|60) goals|reaches (100|125) points|wins his 40th/;
  * The news box: the user club's items of the last ten days first (newest first), then the league's of the last three
  * days by weight (only the bigger milestones), then by date; twelve in all.
  */
-export function rankNews(st: LeagueState, n = 12, omit: ReadonlySet<string> = new Set()): NewsItem[] {
+export function rankNews(st: LeagueState, n = 12, omit: ReadonlySet<string> = new Set()): (NewsItem & { href?: string })[] {
   if (st.news.length === 0) return [];
   const latest = st.news[0]!.day;
   // `omit`: games whose result is shown elsewhere (the last game): dropped before anything is cut, so they cannot cost a place.
@@ -143,7 +153,12 @@ export function rankNews(st: LeagueState, n = 12, omit: ReadonlySet<string> = ne
   // A streak is news while it is true: the club's newest streak item, and only if it has not played since.
   const newestStreak = new Map<string, NewsItem>();
   for (const x of st.news) if (x.kind === 'streak' && x.club !== undefined && (newestStreak.get(x.club)?.day ?? -1) < x.day) newestStreak.set(x.club, x);
-  const news = st.news.filter((x) => !(x.kind === 'result' && x.game !== undefined && omit.has(x.game))
+  // More than three hole lines (after retirements) would bury the rest: one item, linking to the Lines page, stands for all.
+  // Only the roll-over holes count (day 0 of a season, the user's team, recent): the in-season "Lines: ..." coach notes do not.
+  const isHole = (x: NewsItem): boolean => x.kind === 'lineup' && x.day === 0 && x.club === st.userClub && !x.text.startsWith('Lines:') && x.day > latest - 10;
+  const holes = st.news.filter(isHole);
+  const fold: (NewsItem & { href?: string }) | null = holes.length > 3 ? { ...holes[0]!, text: `Lineup: ${holes.length} slots to the coach`, href: '#/lines' } : null;
+  const news = (fold === null ? st.news : [fold, ...st.news.filter((x) => !isHole(x))]).filter((x) => !(x.kind === 'result' && x.game !== undefined && omit.has(x.game))
     && !(x.kind === 'streak' && x.club !== undefined && (newestStreak.get(x.club) !== x || (lastPlayed.get(x.club) ?? -1) > x.day)));
   const mine = news.filter((x) => x.club === st.userClub && x.day > latest - 10);
   const rest = news.filter((x) => x.club !== st.userClub && x.day > latest - 3 && (x.kind !== 'milestone' || BIG.test(x.text)));
@@ -198,6 +213,7 @@ export function clubScheduleView(st: LeagueState): ClubScheduleView {
 
 function strengthOf(g: SimResult['goals'][number]): string {
   const parts: string[] = [];
+  if (g.penaltyShot === true) parts.push('PS');
   if (g.strength === 'powerPlay') parts.push('PP');
   if (g.strength === 'shortHanded') parts.push('SH');
   if (g.emptyNet) parts.push('EN');
@@ -210,7 +226,7 @@ export function boxView(st: LeagueState, id: string): BoxView {
   if (slot === undefined || rec === undefined) throw new Error(`no game ${id} has been played`);
   const r = rec.result;
   const who = players(st);
-  const name = (pid: string) => who.get(pid)?.p.name ?? pid;
+  const name = (pid: string) => who.get(pid)?.p.name ?? retiredOf(st, pid)?.name ?? pid;
   const playoff = slot.round !== undefined;
   const clubOf = (side: 'home' | 'away') => slot[side];
 
@@ -244,7 +260,7 @@ export function boxView(st: LeagueState, id: string): BoxView {
     home: slot.home, away: slot.away, score: { home: r.score.home, away: r.score.away }, decidedIn: r.decidedIn,
     periods, byPeriod, scoring,
   };
-  const starOf = (sid: string) => ({ id: sid, name: name(sid), club: who.get(sid)?.club ?? '', line: '' });
+  const starOf = (sid: string) => ({ id: sid, name: name(sid), club: who.get(sid)?.club ?? retiredOf(st, sid)?.club ?? '', line: '' });
   if (rec.trimmed === true) {
     return {
       ...base, trimmed: true, penalties: [], shootout: [], team: [], decisions: [], shots: null,
@@ -255,7 +271,7 @@ export function boxView(st: LeagueState, id: string): BoxView {
   const penalties: BoxView['penalties'] = [];
   for (let p = 1; p <= full.periods; p++) {
     const items = full.penalties.filter((x) => x.period === p).sort((a, b) => a.clock - b.clock)
-      .map((x) => ({ clock: clock(x.clock), club: clubOf(x.side), player: name(x.player), playerId: x.player, call: x.call, minutes: x.minutes }));
+      .map((x) => penaltyItem(x, full.goals, clubOf(x.side), name));
     if (items.length > 0) penalties.push({ period: periodLabel(p, playoff), items });
   }
   const fwd = (pos: string) => (pos === 'LD' || pos === 'RD' ? 1 : pos === 'G' ? 2 : 0);
@@ -263,7 +279,7 @@ export function boxView(st: LeagueState, id: string): BoxView {
   for (const l of full.skaters) {
     const p = who.get(l.id)?.p;
     skaters[l.side].push({
-      id: l.id, name: name(l.id), number: p?.number ?? 0, position: p?.position ?? '',
+      id: l.id, name: name(l.id), number: p?.number ?? 0, position: p?.position ?? retiredOf(st, l.id)?.position ?? '',
       g: l.goals, a: l.assists, p: l.goals + l.assists, plusMinus: l.plusMinus, pim: l.pim, s: l.shots, hits: l.hits,
       blocks: l.blocks, fow: l.faceoffsWon, fol: l.faceoffsLost, toi: l.toi, ppToi: l.toiPp, shToi: l.toiSh,
     });
@@ -273,7 +289,7 @@ export function boxView(st: LeagueState, id: string): BoxView {
   for (const g of full.goalies) {
     goalies[g.side].push({
       id: g.id, name: name(g.id), number: who.get(g.id)?.p.number ?? 0, shotsAgainst: g.shotsAgainst, saves: g.saves,
-      goalsAgainst: g.goalsAgainst, savePct: g.shotsAgainst === 0 ? 0 : g.saves / g.shotsAgainst, toi: g.toi, decision: g.decision,
+      goalsAgainst: g.goalsAgainst, savePct: g.shotsAgainst === 0 ? 0 : g.saves / g.shotsAgainst, toi: g.toi, decision: g.decision, pim: g.pim ?? 0,
     });
   }
   const t = full.team;
@@ -282,6 +298,7 @@ export function boxView(st: LeagueState, id: string): BoxView {
     row('Shots', (x) => String(x.shots)),
     row('Power play', (x) => `${x.ppGoals}/${x.ppOpportunities}`),
     row('PIM', (x) => String(x.pim)),
+    row('Bench PIM', (x) => String(x.benchPim ?? 0)),
     row('Hits', (x) => String(x.hits)),
     row('Blocked shots', (x) => String(x.blocks)),
     row('Faceoffs won', (x) => String(x.faceoffsWon)),
@@ -306,4 +323,34 @@ export function boxView(st: LeagueState, id: string): BoxView {
     shootout: full.shootout.map((x) => ({ club: clubOf(x.side), shooter: name(x.shooter), shooterId: x.shooter, goal: x.goal })),
     team, skaters, goalies, stars,
   };
+}
+
+/** The top bar's tickers: the user's team's next seven days (today first), and the social posts. */
+export function tickersView(st: LeagueState): TickersView {
+  const sum = summary(st);
+  const posts = socialPosts(st, 20);
+  // The summer, the end of the season and a team that is out of the playoffs have no days to show.
+  const none = sum.phase === 'offseason' || sum.phase === 'done' || (sum.phase === 'playoffs' && !sum.userAlive);
+  if (none) return { days: [], posts };
+  const mine = st.schedule.filter((s) => isUser(st, s) && s.day >= st.day && s.day < st.day + 7);
+  const days: TickerDay[] = Array.from({ length: 7 }, (_, i) => {
+    const date = addDays(st.start, st.day + i);
+    const s = mine.find((x) => x.date === date);
+    let game: TickerDay['game'] = null;
+    if (s !== undefined) {
+      const home = s.home === st.userClub;
+      const rec = st.results[s.id];
+      game = { id: s.id, opp: home ? s.away : s.home, home, played: rec !== undefined };
+      if (rec !== undefined) {
+        const side = home ? 'home' : 'away';
+        const r = rec.result;
+        const extra = r.decidedIn === 'overtime' ? ' OT' : r.decidedIn === 'shootout' ? ' SO' : '';
+        game.result = `${r.winner === side ? 'W' : 'L'} ${Math.max(r.score.home, r.score.away)}-${Math.min(r.score.home, r.score.away)}${extra}`;
+      }
+    }
+    return { date, label: dayHead(date).toUpperCase(), today: i === 0, game };
+  });
+  // The playoffs with no game of the team's in the next seven days (between rounds): the round label, not seven dashes.
+  if (sum.phase === 'playoffs' && days.every((d) => d.game === null)) return { days: [], posts };
+  return { days, posts };
 }

@@ -1,15 +1,17 @@
 // The paged player stat reports of one season, re-read with a stable sort so no row is lost or doubled (the snapshot's
 // first read paged without a sort: the service's order is unstable, pages overlapped and rows went missing).
 //
-//   node scripts/fetch-nhl-player-stats.mjs <out-dir> <seasonId> [lastGameDate]
+//   node scripts/fetch-nhl-player-stats.mjs <out-dir> <seasonId> [lastGameDate] [onlyReport]
 //
 // With `lastGameDate` (YYYY-MM-DD) only games up to that day count (so a re-read matches the day the snapshot was taken).
+// With `onlyReport` (e.g. shootout) only that skater report is read (and the goalie reports are skipped).
 // Every request sorts by player and team; the rows must be unique and as many as the service's `total`. Requests send a
 // generic client name only.
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 
-const [out, season, lastDay] = process.argv.slice(2);
+const [out, season, lastDayArg, only] = process.argv.slice(2);
+const lastDay = lastDayArg === '' || lastDayArg === '-' ? undefined : lastDayArg;
 if (!out || !season) throw new Error('usage: fetch-nhl-player-stats.mjs <out-dir> <seasonId> [lastGameDate]');
 mkdirSync(out, { recursive: true });
 const UA = 'hockey-sim-reference';
@@ -19,8 +21,8 @@ const STATS = 'https://api.nhle.com/stats/rest/en';
 const current = lastDay !== undefined;
 
 const SKATER = current
-  ? ['summary', 'realtime', 'bios', 'faceoffpercentages', 'timeonice', 'penalties', 'puckPossessions', 'shottype', 'scoringpergame']
-  : ['summary', 'realtime', 'timeonice', 'faceoffpercentages', 'penalties', 'shottype', 'scoringpergame'];
+  ? ['summary', 'realtime', 'bios', 'faceoffpercentages', 'timeonice', 'penalties', 'puckPossessions', 'shottype', 'scoringpergame', 'shootout']
+  : ['summary', 'realtime', 'timeonice', 'faceoffpercentages', 'penalties', 'shottype', 'scoringpergame', 'shootout'];
 const GOALIE = current ? ['summary', 'bios', 'advanced'] : ['summary'];
 
 async function report(kind, name) {
@@ -46,5 +48,5 @@ async function report(kind, name) {
   console.log(`${kind}/${name}: ${rows.length} rows (unique, = total)`);
 }
 
-for (const n of SKATER) { await report('skater', n); await sleep(300); }
-for (const n of GOALIE) { await report('goalie', n); await sleep(300); }
+for (const n of SKATER) { if (only && n !== only) continue; await report('skater', n); await sleep(300); }
+for (const n of GOALIE) { if (only) break; await report('goalie', n); await sleep(300); }

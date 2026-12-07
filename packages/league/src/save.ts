@@ -1,6 +1,9 @@
 /** Saving and loading: a save is `JSON.stringify` of the state. */
-import { makeDev } from './growth';
-import type { Dev, LeagueFile, LeagueState } from './types';
+import { habitLineOf, makeDev, ownHabits } from './growth';
+import { initialGames, shownFor } from './potential';
+import { SKATER_ATTRS } from '@hockey/engine';
+import { withCareers } from './careers';
+import type { CareersFile, Dev, LeagueFile, LeaguePlayer, LeagueState } from './types';
 
 export function saveToJson(state: LeagueState): string {
   return JSON.stringify(state);
@@ -12,7 +15,7 @@ const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object
  * A state from a save. Throws "not a hockey-gm save" for text that is not JSON or not a saved league, and names the
  * field for a save that is damaged (checks the fields the season layer and the page rely on, not every game record).
  */
-export function loadFromJson(text: string, file?: LeagueFile): LeagueState {
+export function loadFromJson(text: string, file?: LeagueFile, careers?: CareersFile): LeagueState {
   let s: unknown;
   try { s = JSON.parse(text); } catch { throw new Error('not a hockey-gm save: the file is not JSON'); }
   if (!isObj(s) || !('version' in s) || !('clubs' in s) || !('userClub' in s)) throw new Error('not a hockey-gm save');
@@ -25,16 +28,16 @@ export function loadFromJson(text: string, file?: LeagueFile): LeagueState {
   if (typeof s.seed !== 'number') bad('seed', 'is not a number');
   if (typeof s.day !== 'number' || !Number.isInteger(s.day) || s.day < 0) bad('day', 'is not a day number');
   if (typeof s.start !== 'string' || !/^\d{4}-\d\d-\d\d$/.test(s.start)) bad('start', 'is not a YYYY-MM-DD date');
-  if (!Array.isArray(s.clubs) || s.clubs.length === 0) bad('clubs', 'is not a list of clubs');
+  if (!Array.isArray(s.clubs) || s.clubs.length === 0) bad('clubs', 'is not a list of teams');
   const ids = new Set<string>();
   for (const c of s.clubs as unknown[]) {
-    if (!isObj(c) || typeof c.id !== 'string' || typeof c.name !== 'string' || !Array.isArray(c.players) || !Array.isArray(c.scratches)) bad('clubs', 'holds a club without id, name, players or scratches');
+    if (!isObj(c) || typeof c.id !== 'string' || typeof c.name !== 'string' || !Array.isArray(c.players) || !Array.isArray(c.scratches)) bad('clubs', 'holds a team without id, name, players or scratches');
     ids.add((c as { id: string }).id);
   }
-  if (typeof s.userClub !== 'string' || !ids.has(s.userClub)) bad('userClub', 'names no club in the save');
+  if (typeof s.userClub !== 'string' || !ids.has(s.userClub)) bad('userClub', 'names no team in the save');
   if (!Array.isArray(s.schedule)) bad('schedule', 'is missing');
   for (const g of s.schedule as unknown[]) {
-    if (!isObj(g) || typeof g.id !== 'string' || typeof g.day !== 'number' || !ids.has(g.home as string) || !ids.has(g.away as string)) bad('schedule', 'holds a game without id and day or naming an unknown club');
+    if (!isObj(g) || typeof g.id !== 'string' || typeof g.day !== 'number' || !ids.has(g.home as string) || !ids.has(g.away as string)) bad('schedule', 'holds a game without id and day or naming an unknown team');
   }
   if (!isObj(s.results)) bad('results', 'is missing');
   if (!['regular', 'playoffs', 'done'].includes(s.phase as string)) bad('phase', `is ${JSON.stringify(s.phase)}`);
@@ -51,7 +54,29 @@ export function loadFromJson(text: string, file?: LeagueFile): LeagueState {
     if (!isObj(s.dev)) bad('dev', 'is missing');
     if (s.trend !== null && !(isObj(s.trend) && typeof s.trend.day === 'number' && isObj(s.trend.overall))) bad('trend', 'is not null or a day with overalls');
   }
-  return withContracts(toVersion3(s as unknown as LeagueState), file);
+  return withCareers(withContracts(toVersion3(withDeking(s as unknown as LeagueState)), file), careers);
+}
+
+/**
+ * A save from before deking (the 28th skater attribute): a skater without `attrs.deking` gets his `puckHandling`, and a
+ * skater whose `dev.pot` is one entry short gets a 28th, his puck handling's potential (so deking grows with the hands as
+ * it does for a new man; the old 27 entries are not shifted). The other per-attribute arrays of such a save
+ * (`trend.attrs`, a shown `pot`) stay one entry short, the missing last entry reading as "none" (growth.ts, potential.ts).
+ * A state that has deking and 28 entries everywhere is returned as it is.
+ */
+export function withDeking(state: LeagueState): LeagueState {
+  const n = SKATER_ATTRS.length, pi = SKATER_ATTRS.indexOf('puckHandling');
+  const dev = state.dev as LeagueState['dev'] | undefined;
+  const shortPot = (p: LeaguePlayer): boolean => p.position !== 'G' && dev?.[p.id] !== undefined && dev[p.id]!.pot.length === n - 1;
+  const players = state.clubs.flatMap((c) => c.players);
+  if (!players.some((p) => p.attrs.deking === undefined || shortPot(p))) return state;
+  let out: LeagueState = { ...state, clubs: state.clubs.map((c) => ({ ...c, players: c.players.map((p) => (p.attrs.deking === undefined ? { ...p, attrs: { ...p.attrs, deking: p.attrs.puckHandling } } : p)) })) };
+  if (dev !== undefined) {
+    const next = { ...dev };
+    for (const p of players) if (shortPot(p)) next[p.id] = { ...dev[p.id]!, pot: [...dev[p.id]!.pot, dev[p.id]!.pot[pi]!] };
+    out = { ...out, dev: next };
+  }
+  return out;
 }
 
 /**
@@ -60,10 +85,35 @@ export function loadFromJson(text: string, file?: LeagueFile): LeagueState {
  * save is returned as it is.
  */
 function toVersion3(state: LeagueState): LeagueState {
-  if ((state.version as number) === 3) return state;
+  if ((state.version as number) === 3) {
+    // A version 3 save written before `shown` existed: fill it when growth is on.
+    let out = state;
+    if (out.gamesBefore === undefined) out = { ...out, gamesBefore: out.growth ? initialGames(out.clubs) : {} };
+    if (out.shown === undefined) out = { ...out, shown: out.growth ? shownFor(out) : {} };
+    // A version 3 save written before the off-season existed.
+    if (out.offseason === undefined || out.history === undefined) out = { ...out, offseason: out.offseason ?? null, history: out.history ?? [] };
+    // A version 3 save written before habits followed growth: the usual habit from the men in it, and each skater's
+    // habits remembered as they are, at his overall now.
+    if (out.growth) out = withHabits(out);
+    return out;
+  }
   const dev: Record<string, Dev> = {};
   for (const c of state.clubs) for (const p of c.players) dev[p.id] = makeDev(p, state.seed);
-  return { ...state, version: 3, growth: true, dev, trend: null };
+  const v3 = { ...state, version: 3 as const, growth: true, dev, trend: null, shown: {}, gamesBefore: initialGames(state.clubs), offseason: null, history: [], habitLine: habitLineOf(state.clubs.flatMap((c) => c.players)) };
+  return { ...v3, shown: shownFor(v3) };
+}
+
+/** Fills `habitLine` and each skater's remembered habits when the save lacks them (returned as it is when it has them). */
+function withHabits(state: LeagueState): LeagueState {
+  const players = state.clubs.flatMap((c) => c.players);
+  const missing = players.some((p) => p.position !== 'G' && state.dev[p.id] !== undefined && state.dev[p.id]!.habits === undefined);
+  if (state.habitLine !== undefined && !missing) return state;
+  const dev = { ...state.dev };
+  for (const p of players) {
+    const d = dev[p.id];
+    if (p.position !== 'G' && d !== undefined && d.habits === undefined) dev[p.id] = { ...d, habits: ownHabits(p, p.overall) };
+  }
+  return { ...state, dev, habitLine: state.habitLine ?? habitLineOf(players) };
 }
 
 /**

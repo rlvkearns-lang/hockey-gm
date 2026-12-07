@@ -7,7 +7,7 @@ import type { PlayerDef, Side } from '@hockey/engine';
 import { coachUnits, simulateQuick } from '../src/index';
 import { buildLineup } from '../src/deploy';
 import { composeUnit, teamUnits } from '../src/units';
-import { trace } from '../src/trace';
+import { trace, type TraceStretch } from '../src/trace';
 import { referenceRow, type ReferenceKey } from '../src/reference';
 import { league, round } from '../scripts/scorecard';
 import { newBox, release, type Penalty } from '../src/penalties';
@@ -75,11 +75,52 @@ describe('special teams over 2,000 games between average clubs', () => {
     for (const r of games) for (const s of SIDES) {
       const mine = r.penalties.filter((p) => p.side === s);
       expect(r.team[s].pim).toBe(mine.reduce((a, p) => a + p.minutes, 0));
-      expect(r.skaters.filter((l) => l.side === s).reduce((a, l) => a + l.pim, 0)).toBe(r.team[s].pim);
-      // A power-play opportunity as the NHL counts one: each minor not offset by a coincidental minor, a double minor two.
-      expect(r.team[other(s)].ppOpportunities).toBe(mine.filter((p) => !p.coincidental).reduce((a, p) => a + p.minutes / 2, 0));
-      for (const p of mine) expect(r.skaters.find((l) => l.id === p.player)?.side).toBe(s);
+      // Skaters' minutes, the goalie's and the bench's make up the team's (the last two are zero until goalies and benches are called).
+      const skaters = r.skaters.filter((l) => l.side === s).reduce((a, l) => a + l.pim, 0);
+      const goalies = r.goalies.filter((l) => l.side === s).reduce((a, l) => a + l.pim, 0);
+      expect(skaters + goalies + r.team[s].benchPim).toBe(r.team[s].pim);
+      for (const p of mine) {
+        if (p.player === '') continue; // the bench
+        expect([...r.skaters, ...r.goalies].find((l) => l.id === p.player)?.side).toBe(s);
+      }
     }
+  });
+
+  it('counts power-play opportunities exactly as the design\'s rules give them, whistle by whistle', () => {
+    // Computed here from the calls of each whistle (the trace's), not from the engine's books. Per whistle: each side's
+    // minor units (a minor and a bench minor one, a double minor two) cancel one for one against the other side's; what is
+    // left, and each major other than fighting and each match penalty, is a power play for the other side, unless both
+    // sides have one (then nobody is short). One minor a side cancels (four on four, no opportunity). A fighting major, a
+    // misconduct, a game misconduct and a penalty shot give none.
+    let compared = 0, withMajor = 0;
+    for (let seed = 1; seed <= N; seed++) {
+      const setup = { home: HOME, away: AWAY, seed, kind: 'regular' as const };
+      const stretches: TraceStretch[] = [];
+      trace.hook = (x) => { stretches.push(x); };
+      let r: SimResult;
+      try { r = simulateQuick(setup); } finally { trace.hook = null; }
+      const expected = { home: 0, away: 0 };
+      for (const x of stretches) {
+        if (x.penalties.length === 0) continue;
+        const units = { home: 0, away: 0 }, majors = { home: 0, away: 0 };
+        for (const p of x.penalties) {
+          const k = p.kind ?? 'minor';
+          if (k === 'minor' || k === 'double' || k === 'bench') units[p.side] += p.minutes / 2;
+          else if (k === 'major' || k === 'match') majors[p.side]++;
+        }
+        const cancel = Math.min(units.home, units.away);
+        const left = { home: units.home - cancel + majors.home, away: units.away - cancel + majors.away };
+        if (majors.home + majors.away > 0) withMajor++;
+        if (left.home > 0 && left.away > 0) continue;
+        expected.away += left.home;
+        expected.home += left.away;
+      }
+      expect(r.team.home.ppOpportunities, `seed ${seed} home`).toBe(expected.home);
+      expect(r.team.away.ppOpportunities, `seed ${seed} away`).toBe(expected.away);
+      compared++;
+    }
+    expect(compared).toBe(N);
+    expect(withMajor).toBeGreaterThan(0);
   });
 
   it('calls coincidental minors in pairs: one man a side at the same moment, two minutes each, counting no power play', () => {

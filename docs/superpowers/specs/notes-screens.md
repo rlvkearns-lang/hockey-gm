@@ -102,3 +102,41 @@ Decisions the owner made while looking at screen designs on the design canvas. T
 
 - A switch between the NHL club and its AHL team.
 
+
+## Records book and awards (owner, 2026-12-07)
+
+- A records book: every NHL award, year by year, plus one more award: defensive defenceman of the year.
+- Past Stanley Cup winners can be looked up.
+- **[my call]** The History page of stage 2 becomes the Records book: Cup winners (the real past ones from the NHL's public data, then the save's own), award winners by year (the same way), and records (single season and career). The new award is called "Defensive Defenceman of the Year" until the owner names it; it goes to a defenceman on defensive play (shot blocks, hits, takeaways, penalty-kill time, goals against while on the ice), not points.
+
+## Menu (owner, 2026-12-07)
+
+- Try different menu layouts "so it doesnt get too crazy looking".
+- His first idea: Home, Calendar, Lineup, Trade, Talk, and then Menu. Inside Menu, pages or boxes to click: roster moves, staff, contracts, free agents, waivers, injuries, development ("maybe"), and socials "somewhere".
+- **[my call]** Standings, Stats, Playoffs, the Records book, Draft, Inbox and Saves also live inside Menu unless a layout he picks says otherwise. Options are drawn on the design canvas for him to choose.
+
+## Words (owner, 2026-12-07)
+
+- "hockey teams are teams, not clubs": every word a person reads says team.
+- Owner, 2026-12-07, after seeing the three options: "hmm. maybe C" (the side rail; not final). **[my call]** On a phone the rail becomes a bar along the bottom (Home, Calendar, Lineup, Trade, Talk, Menu) and Menu opens the grouped list. Drawn on the canvas as "Night: side rail (menu C) with Home, and on a phone".
+- Owner, 2026-12-07, on the side rail board: "Looks great." Menu C (side rail; bottom bar on a phone) is the menu to build. He noted the board lacked things already in the game (the W or L); mock-ups of a screen that exists must carry what the game already shows.
+
+## Top bar tickers and lineup chips (owner, 2026-12-07, comments on the game)
+
+- Top bar: "add a calender ticker and social ticker here, be able to minimize either". **[my call]** Calendar ticker = the next seven days; social ticker = short posts from invented accounts about what just happened; each minimises to a small chip and the game remembers it.
+- Lineup chips: "add more info, GP, G, A. make a way to see their contract. maybe by swiping or something." **[my call]** A Stats / Contract switch flips every chip (cap hit, years left, UFA or RFA); a quick sideways swipe flips it too.
+- Three stars on the box score: "fix it" (the list had taken the star-rating style). Fixed.
+- Potential colours (owner, 2026-12-07): "add a colour system to potential, red stars is low, yellow medium, green high, grey is still locked in." Applies wherever potential stars show. **[my call]** The certainty is also in the label, so colour is not the only signal.
+- Rating stars (owner, 2026-12-07): "for the rating stars, make those white." The stars beside each category on the player page are white, so gold/red/green/grey only ever means potential.
+- Box score back link (owner, 2026-12-07): "have this button go back to home instead of all games and calender." The link reads "‹ Home".
+- Lineup chips (owner, 2026-12-07): "add their ages as well". Age shows beside position and overall.
+- Player card on hover (owner, 2026-12-07): "any time you hover over any name, it should show a small player profile popup type thing. shows potential, contract, stats, atrributes. player info, age, etc". **[my call]** The card shows the six category ratings rather than every attribute (the full list stays on his page); on a phone, press and hold a name.
+- Social ticker (owner, 2026-12-07): "have these have dots and one coloured instead of the left and right buttons. allow a scrolling transition instead of immedietly jumping to the next thing". Dots, the current one gold; posts slide.
+- Player card (owner, 2026-12-07): "allow names to be clickable on the dropdown hover thing". The name in the card links to his page.
+- Attribute names (owner, 2026-12-07): "we added offensive awareness and defensive awareness, instead of positioning and hockey sense". Relabelled in the game the same day. Deking was added on 2026-12-07 (design `2026-12-07-deking-design.md`; in the game from Version 26).
+- Category stars (owner, 2026-12-07, on McDavid's page, Shooting 73, one and a half stars): "i feel like mcdavids shooting shouldn't be a one and a half star? i'm not sure." **[my call]** The four ratings stay (real data); the Shooting category weighs wrist and slap ratings by how often a forward or a defenceman takes each shot. Shot power from tracking data is to be looked at again with the attributes work.
+- Category numbers and stars (owner, 2026-12-07, on Tom Willander's Defence 67, half a star): "can you make that average change for each stat? like tom willanders defence being a half star seems odd." **[my call]** Every category is a weighted mean using the weights the player's overall uses. Category stars compare him with the league's players at his position (best 1.5% five stars, the middle two and a half to three), no longer the overall's star scale; potential stars keep the overall scale.
+- Roster table (owner, 2026-12-07, on the Team page's table header): "switch this around so it shows the game stats first and then the other info, everywhere you can see a player like this, also allow me to sort by playoff stats". **[my call]** Order: number, player, position, overall, potential; then the game stats; then next game, age, cap hit, contract end. A Regular season / Playoffs switch changes which numbers the stat columns show and sort by.
+- Retired list (owner, 2026-12-07, on the off-season page): "retired players should be sorted by points, with the ability to sort between teams, pg, g, a, p, etc. sort between positions as well". **[my call]** Points are his last season's until careers are kept; then career points.
+- Handedness (owner, 2026-12-07, on a Lineup chip): "show me handedness on preview as well". **[my call]** L or R on the chip beside position, overall and age, and on the hover card; a goalie's is his catching hand.
+- Attribute changes (owner, 2026-12-07): "maybe his old number and then a green one to show what it is now, and then over time (i dont know, a few weeks? a month?) the green upgraded number now becomes the og white, without any other number, unless its been developing or declining". **[my call]** Old number in grey, new in green (up) or red (down), for 30 days after the monthly or summer step; the overall keeps its one number and arrow.

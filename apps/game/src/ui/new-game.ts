@@ -15,7 +15,7 @@ export async function newGamePage(app: App, root: HTMLElement): Promise<void> {
   }
   const preset = app.summary?.userClub ?? (clubs.some((c) => c.id === 'VAN') ? 'VAN' : clubs[0]!.id);
   // No <form>: a sandboxed frame without allow-forms never fires submit. A button and Enter on the list instead.
-  const form = h('div', { class: 'new-game', role: 'group', 'aria-label': 'Pick your club' });
+  const form = h('div', { class: 'new-game', role: 'group', 'aria-label': 'Pick your team' });
   const grid = h('div', { class: 'club-grid' });
   for (const [conf, divs] of [...confs].sort(([a], [b]) => a.localeCompare(b))) {
     for (const [div, list] of [...divs].sort(([a], [b]) => a.localeCompare(b))) {
@@ -70,7 +70,7 @@ export async function newGamePage(app: App, root: HTMLElement): Promise<void> {
 
   root.append(
     h('h1', null, 'New game'),
-    section('Your club', form),
+    section('Your team', form),
     section('Or load a saved game',
       cont,
       h('p', null, h('label', { for: 'load-file' }, 'Save file '), loadInput),

@@ -101,6 +101,9 @@ export function money(dollars: number | null | undefined): string {
   return k >= 1000 || a >= 999_500 ? `${sign}$${(Math.round(a / 1e5) / 10).toFixed(1)}M` : `${sign}$${k}K`;
 }
 
+/** "1 yr", "3 yrs". */
+export const yrs = (n: number): string => `${n} ${n === 1 ? 'yr' : 'yrs'}`;
+
 /** The year a contract's last season ends in: "2031-32" -> 2032 ("2099-00" -> 2100). */
 export function untilYear(through: string): number {
   const start = Number(through.slice(0, 4));
@@ -112,3 +115,6 @@ export function starsOf(value: number): number {
   const s = 0.5 + ((value - 66) * 4.5) / 30;
   return Math.min(5, Math.max(0.5, Math.round(s * 2) / 2));
 }
+
+/** 1st, 2nd, 3rd, 4th, 11th, 21st. */
+export const ord = (n: number): string => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;

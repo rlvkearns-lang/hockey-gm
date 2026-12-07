@@ -3,8 +3,9 @@
  * a particular player's numbers or a particular game's score: ratings and the league file change under this package.
  */
 import { describe, expect, it } from 'vitest';
-import { goalieTotals, loadFromJson, skaterTotals, standings, type LeagueState } from '@hockey/league';
-import type { BoxView, ClubTag, DayView, FromWorker, HomeView, Request, StandingsView, Summary, ClubScheduleView } from './protocol';
+import { goalieTotals, loadFromJson, newLeague, saveToJson, simUntil, skaterTotals, standings, type LeagueState } from '@hockey/league';
+import { simulateQuick } from '@hockey/sim';
+import type { BoxView, ClubTag, DayView, FromWorker, HomeView, LinesView, Request, StandingsView, Summary, ClubScheduleView } from './protocol';
 import { createHandler } from './worker';
 import { addDays } from './format';
 import leagueJson from '@hockey/data/league.json';
@@ -177,7 +178,8 @@ describe('the worker', () => {
         const sk = box.skaters[side];
         expect(sk.reduce((a, p) => a + p.g, 0)).toBe(r.team[side].goals);
         expect(sk.reduce((a, p) => a + p.s, 0)).toBe(r.team[side].shots);
-        expect(sk.reduce((a, p) => a + p.pim, 0)).toBe(r.team[side].pim);
+        // The team's minutes are the skaters', the goalies' and the bench's (penalties-real Task 2: goalies and the bench are called now).
+        expect(sk.reduce((a, p) => a + p.pim, 0) + r.goalies.filter((g) => g.side === side).reduce((a, g) => a + g.pim, 0) + r.team[side].benchPim).toBe(r.team[side].pim);
         expect(box.goalies[side].reduce((a, g) => a + g.saves, 0)).toBe(r.goalies.filter((g) => g.side === side).reduce((a, g) => a + g.saves, 0));
         expect(box.team.find((t) => t.label === 'Shots')![side]).toBe(String(r.team[side].shots));
       }
@@ -250,7 +252,8 @@ describe('the worker', () => {
 
   it('the buttons follow the phase: playoffs offer the next round and the end; nothing after the final', () => {
     const { call, handler } = setup();
-    call({ type: 'new', club: 'VAN', seed: 2 });
+    // A save with growth off ends at 'done' (with growth on the final is followed by the off-season).
+    call({ type: 'load', json: JSON.stringify(newLeague(FILE, 'VAN', 2)) });
     const s = call<{ summary: Summary }>({ type: 'sim', stop: 'seasonEnd' }).summary;
     expect(s.phase).toBe('playoffs');
     expect(s.stops.map((b) => b.stop)).toEqual([...(s.userAlive ? ['nextUserGame'] : []), 'day', 'week', 'roundEnd', 'end']);
@@ -280,9 +283,9 @@ describe('box scores of games decided after regulation', () => {
     const ag = st.clubs.find((c) => c.id === slot.away)!.players.find((p) => p.position === 'G')!;
     const line = (id: string, side: 'home' | 'away', goals: number) => ({
       id, side, goals, assists: 0, shots: goals + 2, attempts: goals + 4, hits: 1, blocks: 0, giveaways: 0, takeaways: 0, faceoffsWon: 0, faceoffsLost: 0,
-      plusMinus: 0, pim: 0, ppGoals: 0, ppAssists: 0, shGoals: 0, shAssists: 0, gwg: 0, toi: 1200, toiPp: 0, toiSh: 0, soAttempts: 0, soGoals: 0,
+      plusMinus: 0, pim: 0, fights: 0, ppGoals: 0, ppAssists: 0, shGoals: 0, shAssists: 0, gwg: 0, toi: 1200, toiPp: 0, toiSh: 0, soAttempts: 0, soGoals: 0,
     });
-    const team = (goals: number, shots: number) => ({ goals, shots, attempts: shots + 10, hits: 10, blocks: 5, giveaways: 3, takeaways: 3, faceoffsWon: 30, pim: 0, ppOpportunities: 0, ppGoals: 0, shGoals: 0, enGoals: 0 });
+    const team = (goals: number, shots: number) => ({ goals, shots, attempts: shots + 10, hits: 10, blocks: 5, giveaways: 3, takeaways: 3, faceoffsWon: 30, pim: 0, benchPim: 0, ppOpportunities: 0, ppGoals: 0, shGoals: 0, enGoals: 0 });
     // 2-2 after regulation; overtime: home scores in period 4; shootout: none in play, the home side wins it.
     const goals = [
       { period: 1, clock: 300, side: 'away' as const, scorer: away[0]!.id, assists: [], strength: 'even' as const, emptyNet: false, kind: 'wrist' as const },
@@ -299,8 +302,8 @@ describe('box scores of games decided after regulation', () => {
         team: { home: team(homeGoals, 30), away: team(2, 25) },
         skaters: [line(home[0]!.id, 'home', 1), line(home[1]!.id, 'home', 1), line(home[2]!.id, 'home', homeGoals - 2), line(away[0]!.id, 'away', 2)],
         goalies: [
-          { id: hg.id, side: 'home', shotsAgainst: 25, saves: 23, goalsAgainst: 2, toi: 3900, decision: 'W', shutout: false },
-          { id: ag.id, side: 'away', shotsAgainst: 30, saves: 30 - homeGoals, goalsAgainst: homeGoals, toi: 3900, decision: 'OTL', shutout: false },
+          { id: hg.id, side: 'home', shotsAgainst: 25, saves: 23, goalsAgainst: 2, toi: 3900, decision: 'W', shutout: false, pim: 0 },
+          { id: ag.id, side: 'away', shotsAgainst: 30, saves: 30 - homeGoals, goalsAgainst: homeGoals, toi: 3900, decision: 'OTL', shutout: false, pim: 0 },
         ],
         goals, penalties: [],
         shootout: decidedIn === 'shootout' ? [{ side: 'away', shooter: away[0]!.id, goal: false }, { side: 'home', shooter: home[0]!.id, goal: true }] : [],
@@ -337,5 +340,102 @@ describe('box scores of games decided after regulation', () => {
     expect(box.byPeriod.away.reduce((a, b) => a + b, 0)).toBe(box.score.away);
     expect(box.scoring.flatMap((p) => p.goals).some((g) => g.gwg)).toBe(false);
     expect(box.shootout.map((s) => s.goal)).toEqual([false, true]);
+  });
+});
+
+describe('the worker: seasons roll over', () => {
+  it('closes the season after the final, refuses sim in the off-season, and starts the next one', () => {
+    const { call, handler } = setup();
+    call<Summary>({ type: 'new', club: 'TOR', seed: 9 });
+    const r = call<{ summary: Summary }>({ type: 'sim', stop: 'end' });
+    expect(r.summary.phase).toBe('offseason');
+    expect(r.summary.nextSeason).toBe('2027-28');
+    expect(r.summary.stops).toEqual([]);
+    expect(handler.state()!.offseason).not.toBeNull();
+    expect(() => call({ type: 'sim', stop: 'week' })).toThrow(/off-season/);
+    const s = call<Summary>({ type: 'nextSeason' });
+    expect(s.season).toBe('2027-28');
+    expect(s.phase).toBe('regular');
+    expect(s.nextSeason).toBeNull();
+    expect(s.record).toMatchObject({ gp: 0, pts: 0 });
+    expect(handler.state()!.day).toBe(0);
+    expect(() => call({ type: 'nextSeason' })).toThrow(/off-season/);
+    // The new season plays.
+    expect(call<{ played: number }>({ type: 'sim', stop: 'week' }).played).toBeGreaterThan(0);
+  });
+
+  it('a save made in the off-season loads as the off-season; a save with growth off ends at done', () => {
+    const { call, handler } = setup();
+    call({ type: 'new', club: 'TOR', seed: 9 });
+    call({ type: 'sim', stop: 'end' });
+    const json = call<string>({ type: 'get', view: { kind: 'save' } });
+    const b = setup();
+    expect(b.call<Summary>({ type: 'load', json }).phase).toBe('offseason');
+    expect(handler.state()!.growth).toBe(true);
+    const off = setup();
+    off.call({ type: 'load', json: JSON.stringify(newLeague(FILE, 'TOR', 5)) });
+    expect(off.call<{ summary: Summary }>({ type: 'sim', stop: 'end' }).summary).toMatchObject({ phase: 'done', nextSeason: null });
+    expect(off.handler.state()!.offseason).toBeNull();
+  });
+
+  it('a version 2 save loads, plays to the final and reaches the off-season', () => {
+    const base = JSON.parse(JSON.stringify(newLeague(FILE, 'TOR', 6))) as Record<string, unknown>;
+    for (const k of ['growth', 'dev', 'trend', 'shown', 'gamesBefore', 'offseason', 'history', 'habitLine']) delete base[k];
+    base.version = 2;
+    const { call } = setup();
+    expect(call<Summary>({ type: 'load', json: JSON.stringify(base) }).phase).toBe('regular');
+    expect(call<{ summary: Summary }>({ type: 'sim', stop: 'end' }).summary.phase).toBe('offseason');
+  });
+
+  it('a loaded save that already stands at the final is closed on load', () => {
+    // A true 'done' state made by the league itself (growth on, the final played, not yet summered).
+    const done = simUntil(newLeague(FILE, 'TOR', 11, { growth: true }), simulateQuick, 'end');
+    expect(done.phase).toBe('done');
+    expect(done.offseason).toBeNull();
+    expect(done.history.length).toBe(0);
+    const open = done;
+    const b = setup();
+    const s = b.call<Summary>({ type: 'load', json: saveToJson(open) });
+    expect(s.phase).toBe('offseason');
+    expect(b.handler.state()!.offseason).not.toBeNull();
+    expect(b.handler.state()!.history.length).toBe(1);
+  });
+
+  it('New game, keep lines still works in season 2, even when the lines name a rookie the league file does not have', () => {
+    const { call, handler } = setup();
+    call({ type: 'new', club: 'TOR', seed: 12 });
+    call({ type: 'sim', stop: 'end' });
+    call({ type: 'nextSeason' });
+    const club = handler.state()!.clubs.find((c) => c.id === 'TOR')!;
+    const inFile = new Set(FILE.clubs.find((c) => c.id === 'TOR')!.players.map((p) => p.id));
+    const rookie = club.players.find((p) => !inFile.has(p.id) && p.position === 'RD')!;
+    expect(rookie).toBeDefined();
+    const v0 = call<LinesView>({ type: 'get', view: { kind: 'lines' } });
+    const own = (key: string) => v0.groups.find((g) => g.key === key)!.units.map((u) => u.slots.map((s) => s.playing));
+    const forwards = own('forwards'), defence = own('defence');
+    // No man listed twice: when the rookie already stands in the lines, he and the man in pair 1's second slot swap places.
+    const at = defence.flatMap((pair, u) => pair.map((id, k) => [u, k, id] as const)).find(([, , id]) => id === rookie.id);
+    if (at !== undefined) defence[at[0]]![at[1]] = defence[0]![1]!;
+    defence[0]![1] = rookie.id;
+    const stay = forwards[0]![0]!;
+    call({ type: 'setClub', club: 'TOR', patch: { lines: { forwards, defence } as never, locks: { 'forwards:0:1': rookie.id } } });
+    const other = club.players.find((p) => !inFile.has(p.id) && p.id !== rookie.id && p.position !== 'G' && !forwards.flat().includes(p.id) && !defence.flat().includes(p.id));
+    const kept = club.players.find((p) => inFile.has(p.id) && p.position !== 'G' && !forwards.flat().includes(p.id) && !defence.flat().includes(p.id));
+    const scratches = [kept!.id, ...(other === undefined ? [] : [other.id])];
+    call({ type: 'setClub', club: 'TOR', patch: { scratches } });
+    const rookieG = club.players.find((p) => !inFile.has(p.id) && p.position === 'G');
+    if (rookieG !== undefined) call({ type: 'setClub', club: 'TOR', patch: { goalie: rookieG.id } });
+    call({ type: 'sim', stop: 'week' });
+    expect(handler.state()!.clubs.find((c) => c.id === 'TOR')!.locks).toEqual({ 'forwards:0:1': rookie.id });
+    expect(() => call({ type: 'new', club: 'TOR', seed: 12, keep: true })).not.toThrow();
+    expect(call<Summary>({ type: 'get', view: { kind: 'summary' } }).season).toBe('2026-27');
+    const v = call<LinesView>({ type: 'get', view: { kind: 'lines' } });
+    expect(v.groups.find((g) => g.key === 'defence')!.units[0]!.slots[1]!.own).toBe('');
+    expect(v.groups.find((g) => g.key === 'forwards')!.units[0]!.slots[0]!.own).toBe(stay);
+    expect(v.groups.find((g) => g.key === 'forwards')!.units[0]!.slots[1]!.lock).toBe('');
+    // Scratches of men the new league has stay; a rookie's is dropped. A rookie goalie is no longer the owner's starter.
+    const after = handler.state()!.clubs.find((c) => c.id === 'TOR')!;
+    expect(after.scratches).toEqual([kept!.id]);
+    if (rookieG !== undefined) expect(after.goalie).toBeNull();
   });
 });

@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Night edition menu layouts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#ece7da;text-decoration:none}a:hover{color:#fff}
+.opt{font:600 11px/1 'IBM Plex Mono',monospace;letter-spacing:.14em;color:#a39f92;margin:0 0 10px}
+.opt b{color:#e8b84a;font-weight:600}
+.fr{border:1px solid #2c2f33;background:#15171a;box-sizing:border-box;overflow:hidden}
+.bar{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #ece7da;padding:14px 22px}
+.tm{display:flex;align-items:baseline;gap:14px}
+.tm b{font:700 22px/1 'Newsreader',serif}
+.tm span{font:500 12px/1 'IBM Plex Mono',monospace;color:#a39f92}
+.nv{display:flex;gap:26px;font:500 14px/1 'IBM Plex Sans',sans-serif}
+.nv a{color:#a39f92;padding-bottom:5px;border-bottom:2px solid transparent}
+.sm{display:flex;gap:8px}
+.sm span{font:500 12px/1 'IBM Plex Sans',sans-serif;padding:9px 12px;border:1px solid #55585c;border-radius:2px}
+.gh{font:600 11px/1 'IBM Plex Sans',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#a39f92;padding-bottom:8px;border-bottom:1px solid #ece7da;margin:0 0 10px}
+.bx{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:13px 14px;margin-bottom:8px;border:1px solid #2c2f33;background:#1b1e22;font:500 15px/1 'IBM Plex Sans',sans-serif}
+.bx:hover{border-color:#ece7da}
+.bx i{font:500 12px/1 'IBM Plex Mono',monospace;font-style:normal;color:#a39f92;white-space:nowrap}
+.ln{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:9px 0;border-bottom:1px solid #2c2f33;font:400 14px/1 'IBM Plex Sans',sans-serif}
+.ln i{font:500 12px/1 'IBM Plex Mono',monospace;font-style:normal;color:#a39f92}
+.rl{display:block;padding:9px 18px;font:500 14px/1 'IBM Plex Sans',sans-serif;color:#a39f92;border-left:3px solid transparent}
+.rh{padding:16px 18px 7px;font:600 10px/1 'IBM Plex Sans',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#6f7276}
+.ph{background:#1b1e22;border:1px solid #2c2f33}
+</style>
+</helmet>
+<div style="width: 1440px; height: 1640px; box-sizing: border-box; background: #101214; color: #ece7da; font-family: 'IBM Plex Sans', sans-serif; padding: 34px 48px; display: flex; flex-direction: column; gap: 30px; overflow: hidden">
+
+<section>
+<p class="opt"><b>A</b> · SIX IN THE BAR · MENU IS A PAGE OF BOXES</p>
+<div class="fr" style="height: 520px">
+<div class="bar"><div class="tm"><b>Canucks</b><span>8-9-2 · 6TH PACIFIC · NOV 17</span></div>
+<nav class="nv"><sc-for list="{{top}}" as="t" hint-placeholder-count="6"><a href="#" style="{{t.sa}}">{{t.name}}</a></sc-for></nav>
+<div class="sm"><span>Play next game</span><span>Day</span><span>Week</span></div></div>
+<div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 26px; padding: 24px 22px">
+<sc-for list="{{groups}}" as="g" hint-placeholder-count="4"><div><p class="gh">{{g.name}}</p>
+<sc-for list="{{g.items}}" as="it" hint-placeholder-count="4"><a href="#" class="bx">{{it.name}}<i style="{{it.s}}">{{it.n}}</i></a></sc-for></div></sc-for>
+</div>
+</div>
+</section>
+
+<section>
+<p class="opt"><b>B</b> · SIX IN THE BAR · MENU DROPS DOWN OVER THE PAGE</p>
+<div class="fr" style="height: 440px; position: relative">
+<div class="bar"><div class="tm"><b>Canucks</b><span>8-9-2 · 6TH PACIFIC · NOV 17</span></div>
+<nav class="nv"><sc-for list="{{top}}" as="t" hint-placeholder-count="6"><a href="#" style="{{t.sb}}">{{t.name}}</a></sc-for></nav>
+<div class="sm"><span>Play next game</span><span>Day</span><span>Week</span></div></div>
+<div style="display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 22px; padding: 24px 22px; opacity: .35"><div class="ph" style="height: 300px"></div><div class="ph" style="height: 300px"></div><div class="ph" style="height: 300px"></div></div>
+<div style="position: absolute; top: 58px; right: 22px; width: 880px; background: #1b1e22; border: 1px solid #55585c; box-shadow: 0 18px 40px rgba(0,0,0,.5); padding: 20px 22px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px">
+<sc-for list="{{groups}}" as="g" hint-placeholder-count="4"><div><p class="gh" style="border-bottom-color: #55585c">{{g.name}}</p>
+<sc-for list="{{g.items}}" as="it" hint-placeholder-count="4"><a href="#" class="ln">{{it.name}}<i style="{{it.s}}">{{it.n}}</i></a></sc-for></div></sc-for>
+</div>
+</div>
+</section>
+
+<section>
+<p class="opt"><b>C</b> · SIDE RAIL · EVERYTHING ONE CLICK AWAY, GROUPS FOLD</p>
+<div class="fr" style="height: 470px; display: grid; grid-template-columns: 210px 1fr">
+<div style="border-right: 1px solid #2c2f33; padding: 16px 0; overflow: hidden">
+<div style="padding: 0 18px 12px; font: 700 22px/1 'Newsreader', serif">Canucks</div>
+<sc-for list="{{top5}}" as="t" hint-placeholder-count="5"><a href="#" class="rl" style="{{t.sc}}">{{t.name}}</a></sc-for>
+<sc-for list="{{rail}}" as="g" hint-placeholder-count="4"><div class="rh">{{g.name}} <span style="float: right">{{g.mark}}</span></div>
+<sc-for list="{{g.items}}" as="it" hint-placeholder-count="3"><a href="#" class="rl" style="padding-top: 7px; padding-bottom: 7px; font-size: 13px">{{it.name}}</a></sc-for></sc-for>
+</div>
+<div>
+<div class="bar" style="border-bottom-color: #2c2f33"><div class="tm"><span>8-9-2 · 6TH PACIFIC · NOV 17</span></div><div class="sm"><span>Play next game</span><span>Day</span><span>Week</span></div></div>
+<div style="display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 22px; padding: 24px 22px"><div class="ph" style="height: 340px"></div><div class="ph" style="height: 340px"></div><div class="ph" style="height: 340px"></div></div>
+</div>
+</div>
+</section>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#e8b84a","options":["#e8b84a","#7ec4f0","#8fd6a0","#f08a7a"]},"$preview":{"width":1440,"height":1640}}'>
+class Component extends DCLogic {
+renderVals() {
+const accent = this.props.accent ?? '#e8b84a';
+const on = 'color:#ece7da;border-bottom-color:' + accent;
+const names = ['Home', 'Calendar', 'Lineup', 'Trade', 'Talk', 'Menu'];
+const top = names.map((name) => ({ name, sa: name === 'Menu' ? on : '', sb: name === 'Menu' ? on : name === 'Home' ? 'color:#ece7da' : '' }));
+const top5 = names.slice(0, 5).map((name) => ({ name, sc: name === 'Home' ? 'color:#ece7da;border-left-color:' + accent + ';background:#1b1e22' : '' }));
+const red = 'color:#f08a7a', gold = 'color:' + accent;
+const G = [
+['Team', [['Roster moves', '2 TODAY', gold], ['Contracts', '4 EXPIRING', ''], ['Injuries', '2 OUT', red], ['Development', '', ''], ['Staff', '', '']]],
+['Market', [['Free agents', '41', ''], ['Waivers', '1 CLAIM OPEN', gold], ['Draft', 'JUN 26', ''], ['Prospects', '', '']]],
+['League', [['Standings', '6TH PACIFIC', ''], ['Stats', '', ''], ['Playoffs', '', ''], ['Records book', '', '']]],
+['More', [['Socials', '12 NEW', ''], ['Inbox', '3', red], ['Saves', '', '']]],
+];
+const groups = G.map((g) => ({ name: g[0], items: g[1].map((x) => ({ name: x[0], n: x[1], s: x[2] })) }));
+const rail = G.map((g, i) => ({ name: g[0], mark: i === 0 ? '–' : '+', items: i === 0 ? g[1].map((x) => ({ name: x[0] })) : [] }));
+return { accent, top, top5, groups, rail };
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,286 @@
+# Seasons scorecard (seasons roll over, Task 5)
+
+`npm run seasons:scorecard -- [seeds=3] [seasons=10] [workers=4] [firstSeed=1]` plays the real league file
+(packages/data/league.json) with the real stats sim and growth on, every team left to the coach (the user team is the
+first and gets no hand-set lines). Each season: the regular season, the playoffs, `closeSeason`, `startNextSeason`.
+One seed a worker; 3 seeds x 10 seasons take about 28 s on 4 workers, 3 seeds x 20 seasons about 53 s. It prints a row per bar and
+exits 1 if any is OUT. `npm -w packages/league run test:seasons` plays three seasons on seed 1 (about 7 s).
+
+## How each row is read
+
+A row is IN when every seed is IN.
+
+- Goals a game: each season's regular-season goals over team-games; every season must be in band.
+- Scoring leader: the regular season's most points on an 82-game pace (times 82/84), the mean over the seasons.
+- Dressed players: every man with regular-season games, weighted by his games, with his overall and age at the season's
+  start. Overall: each season against season 1 (the worst season is shown). Age and the share 35 or older: the mean over the seasons.
+- Ten best skaters: the ten highest skater overalls at each season's start, against season 1 (the worst season).
+- The 50 top scorers: mean age (at the season's start), the mean over the seasons.
+- Yearly change in overall: every man present at the start of a season and of the next, by his age in the first, pooled.
+- Rookies (generated men) who played a season at or past their lock age: the first shown estimate (made when signed)
+  against the best overall they ended a season with; the share 8 or more away.
+- Tier at the lock against the tier at 20: every man seen unlocked at 20 and later locked; the share whose tier differs.
+- Retirements a year: the mean of summers 2 to the last (gated). Summer 1 (the file's first summer, about 110 men) is
+  printed on its own line and not gated; so is the share of dressed players aged 32 or older each season.
+- Save: `saveToJson` of the state after each season is closed (results still in it: the largest point); the row is the
+  largest of every season, under 4.8 MB. A second row: the save after season 10 against after season 1, at most +3%.
+- Runaway guards (every season, raw totals): the largest one-year gain in overall by any player at most 16, the most
+  points by one player at most 165, the most goals by one player at most 80.
+- Long run (gated only when seasons >= 20): the ten best skaters, mean of the last three seasons, within 1.5 of season
+  1; the mean scoring leader of seasons 11 to 20 in 120 to 145. Every ten-season row is read on seasons 1 to 10.
+- New league (extra bar, rulings of 2026-12-07): the shown tiers of a new league on the real file, growth on, read per
+  league: of unlocked men, Franchise 1% to 6% in each league and 1% to 5% as the mean over the seeds run; Franchise
+  plus Elite at most 15% in each league; and in each group no tier above Top line / Top pair / Starter (Franchise,
+  Elite) over a quarter, in each league.
+- The rookies row leans to rookies signed at 21 to 23: a man must have played a season at or past his lock age (26 or
+  27) inside the run to count, so in ten seasons the 19-year-olds of the late summers do not.
+
+## Fitted values (packages/league/src/tuning.ts)
+
+| block | value | start | final |
+|---|---|---|---|
+| growth | close (far / near) | .34 / .10 | .55 / .55 |
+| growth | gapPerYear | 1.5 | 1.0 |
+| growth | goalieGapPerYear (new knob) | (1.5, shared) | 0.35 |
+| growth | headroom (new knob: gap times (99 - attribute) / headroom, at most 1; 0 = off; the tool bonus is not scaled) | (off) | 35 |
+| growth | playedFloor | 0.4 | 0.7 |
+| growth | habits (new, fix round 2: above the overall his habits were set at, shoot and pass move toward the league's usual habit for his level, fully after `rise` points, keeping `floor` of his own difference) | (habits never moved) | rise 6, floor 0.35 |
+| potential | err (base / per82) | 6 / 0.5 | 7 / 9 (fix round 3; was 7 / 3) |
+| retire | from / base / perYear / perOverall | 35 / .12 / .10 / .02 | 34 / .5 / .2 / .035 |
+| retire | under (from / chance) | 32 / .5 | 32 / 1 |
+| retire | replacement (F / D / G) | 12 / 6 / 2 | 2 / 1 / 1 |
+| rookies | level mean / sd | 70 / 3.5 | 70.5 / 4 |
+| rookies | ceiling | 0.6 to 2.6 | 1.8 to 3.3 (fix round 1; was 2.0 to 2.8) |
+| rookies | habits (new, fix round 1) | (the blend's habits) | shoot and pass from a league skater of his group near his potential overall: one of the 15 nearest, outer quarter at each end by shoot habit left out (`near` 15, `outer` 0.25); remembered at that potential overall, so they are his own until he grows past it |
+
+## Habits follow growth (fix round 2)
+
+The file's shoot and pass habits were solved (packages/data/src/calibrate.ts) so that each man's attempts a minute match
+his real rate at his file ratings. Growth raises the ratings and used to leave the habit alone: a prospect whose habit
+was solved high for weak ratings (Trevor Connelly, shoot 0.88 at overall 85) grew to 94 and scored 90 goals. Now each
+skater's `dev.habits` remembers his habits and the overall they were set at (the file overall for a file man; for a
+rookie, the potential overall `takeHabits` took them for). The state's `habitLine` holds the usual shoot and pass
+habit on overall, a straight line per group (forwards, defencemen) fitted on the league's skaters when it is made
+(kept inside the habits seen). After each growth step, a man above his remembered overall has his habits moved toward
+the usual one for his level by min(1, rise / 6) x (1 - 0.35); at or below it they are exactly his own. A save without
+the fields gets them on load (remembered at the overall in the save). Growth off: no `habitLine`, nothing changes.
+
+## Seeds 1 to 3 (fitted), 10 seasons
+
+`npm run seasons:scorecard -- 3 10`: every row IN.
+
+| measure | band | seed 1 | seed 2 | seed 3 | |
+|---|---|---:|---:|---:|:-:|
+| Goals a game, every season | 2.90 to 3.25 | 3.04–3.18 | 2.97–3.15 | 3.08–3.18 | IN |
+| Mean scoring leader (82-game pace) | 120 to 145 | 126.7 | 125.2 | 129.3 | IN |
+| Mean overall of dressed players, against season 1 (worst season) | within 1.0 | +0.56 | +0.57 | +0.34 | IN |
+| Mean overall of the ten best skaters, against season 1 (worst season) | within 1.5 | -0.62 | -0.45 | -0.75 | IN |
+| Mean age of dressed players | 26.5 to 28.5 | 27.74 | 27.82 | 27.83 | IN |
+| Share of dressed players 35 or older (%) | 3 to 8 | 4.5 | 4.8 | 4.6 | IN |
+| Mean age of the 50 top scorers | 25 to 29 | 28.46 | 28.67 | 28.64 | IN |
+| Mean yearly change in overall, ages 19 to 22 | +1.5 to +4 | +3.29 | +3.21 | +3.27 | IN |
+| Mean yearly change in overall, ages 23 to 26 | 0 to +1.5 | +0.92 | +0.90 | +0.90 | IN |
+| Mean yearly change in overall, ages 27 to 30 | −0.5 to +0.5 | -0.03 | -0.04 | -0.03 | IN |
+| Mean yearly change in overall, ages 31 to 34 | −1.5 to −0.3 | -0.47 | -0.46 | -0.47 | IN |
+| Mean yearly change in overall, ages 35 and up | −3 to −1 | -1.22 | -1.18 | -1.10 | IN |
+| Rookies whose best season ends 8+ overall from the first estimate (%) | 5 to 20 | 14.4 | 13.5 | 11.1 | IN |
+| Players whose shown tier at the lock differs from the tier at 20 (%) | 35 to 65 | 48.2 | 52.6 | 55.8 | IN |
+| Retirements a year (summers 2 to 10) | 50 to 110 | 57.3 | 55.8 | 56.7 | IN |
+| Closed-season save, largest of every season (MB) | under 4.8 | 4.64 | 4.68 | 4.63 | IN |
+| Closed-season save after season 10 against season 1 (%) | at most +3 | -3.2 | +1.2 | -1.6 | IN |
+| Largest one-year gain in overall, any player (every season) | at most 16 | 13.1 | 13.9 | 13.0 | IN |
+| Most points by one player in a season (raw, every season) | at most 165 | 145 | 144 | 158 | IN |
+| Most goals by one player in a season (raw, every season) | at most 80 | 73 | 71 | 64 | IN |
+| New league, shown Franchise of unlocked (%) | 1 to 6 | 3.8 | 3.8 | 3.8 | IN |
+| New league, shown Franchise of unlocked, mean over the seeds (%) | 1 to 5 | 3.8 (all seeds) |  |  | IN |
+| New league, shown Franchise + Elite of unlocked (%) | at most 15 | 11.1 | 12.7 | 12.0 | IN |
+| New league, forwards: Franchise / Elite share (%) | each at most 25 | 4.0 / 7.4 | 4.5 / 9.5 | 4.0 / 9.4 | IN |
+| New league, defencemen: Franchise / Elite share (%) | each at most 25 | 3.2 / 7.5 | 3.2 / 5.3 | 3.2 / 7.4 | IN |
+| New league, goalies: Franchise / Elite share (%) | each at most 25 | 4.8 / 4.8 | 0.0 / 19.0 | 5.3 / 0.0 | IN |
+
+## Seeds 1 to 3 (fitted), 20 seasons
+
+`npm run seasons:scorecard -- 3 20`. The ten-season rows are read on seasons 1 to 10; the tier row reads every man
+who locked inside the run, and the retirements row reads summers 2 to 20.
+
+| measure | band | seed 1 | seed 2 | seed 3 | |
+|---|---|---:|---:|---:|:-:|
+| Goals a game, every season | 2.90 to 3.25 | 3.02–3.18 | 2.95–3.16 | 3.07–3.21 | IN |
+| Mean scoring leader (82-game pace) | 120 to 145 | 126.7 | 125.2 | 129.3 | IN |
+| Mean overall of dressed players, against season 1 (worst season) | within 1.0 | +0.56 | +0.57 | +0.34 | IN |
+| Mean overall of the ten best skaters, against season 1 (worst season) | within 1.5 | -0.62 | -0.45 | -0.75 | IN |
+| Mean age of dressed players | 26.5 to 28.5 | 27.74 | 27.82 | 27.83 | IN |
+| Share of dressed players 35 or older (%) | 3 to 8 | 4.5 | 4.8 | 4.6 | IN |
+| Mean age of the 50 top scorers | 25 to 29 | 28.46 | 28.67 | 28.64 | IN |
+| Mean yearly change in overall, ages 19 to 22 | +1.5 to +4 | +3.29 | +3.21 | +3.27 | IN |
+| Mean yearly change in overall, ages 23 to 26 | 0 to +1.5 | +0.92 | +0.90 | +0.90 | IN |
+| Mean yearly change in overall, ages 27 to 30 | −0.5 to +0.5 | -0.03 | -0.04 | -0.03 | IN |
+| Mean yearly change in overall, ages 31 to 34 | −1.5 to −0.3 | -0.47 | -0.46 | -0.47 | IN |
+| Mean yearly change in overall, ages 35 and up | −3 to −1 | -1.22 | -1.18 | -1.10 | IN |
+| Rookies whose best season ends 8+ overall from the first estimate (%) | 5 to 20 | 13.2 | 14.9 | 13.3 | IN |
+| Players whose shown tier at the lock differs from the tier at 20 (%) | 35 to 65 | 60.1 | 63.4 | 57.9 | IN |
+| Retirements a year (summers 2 to 20) | 50 to 110 | 58.5 | 58.6 | 58.2 | IN |
+| Closed-season save, largest of every season (MB) | under 4.8 | 4.64 | 4.68 | 4.63 | IN |
+| Closed-season save after season 10 against season 1 (%) | at most +3 | -3.2 | +1.2 | -1.6 | IN |
+| Largest one-year gain in overall, any player (every season) | at most 16 | 15.6 | 13.9 | 13.0 | IN |
+| Most points by one player in a season (raw, every season) | at most 165 | 145 | 144 | 158 | IN |
+| Most goals by one player in a season (raw, every season) | at most 80 | 77 | 77 | 72 | IN |
+| New league, shown Franchise of unlocked (%) | 1 to 6 | 3.8 | 3.8 | 3.8 | IN |
+| New league, shown Franchise of unlocked, mean over the seeds (%) | 1 to 5 | 3.8 (all seeds) |  |  | IN |
+| New league, shown Franchise + Elite of unlocked (%) | at most 15 | 11.1 | 12.7 | 12.0 | IN |
+| New league, forwards: Franchise / Elite share (%) | each at most 25 | 4.0 / 7.4 | 4.5 / 9.5 | 4.0 / 9.4 | IN |
+| New league, defencemen: Franchise / Elite share (%) | each at most 25 | 3.2 / 7.5 | 3.2 / 5.3 | 3.2 / 7.4 | IN |
+| New league, goalies: Franchise / Elite share (%) | each at most 25 | 4.8 / 4.8 | 0.0 / 19.0 | 5.3 / 0.0 | IN |
+| Long run: ten best skaters, mean of the last three seasons, against season 1 | within 1.5 | -1.34 | -0.03 | -0.67 | IN |
+| Long run: mean scoring leader, seasons 11 to 20 (82-game pace) | 120 to 145 | 125.3 | 116.6 | 123.3 | **OUT** |
+
+## Seen seeds 4 to 12, 10 seasons
+
+Run in earlier rounds and looked at (and used in the fix round 3 tier trials), so not out of sample.
+`npm run seasons:scorecard -- 9 10 4 4`
+
+| measure | band | seed 4 | seed 5 | seed 6 | seed 7 | seed 8 | seed 9 | seed 10 | seed 11 | seed 12 | |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|:-:|
+| Goals a game, every season | 2.90 to 3.25 | 3.08–3.22 | 3.03–3.12 | 3.06–3.24 | 3.12–3.19 | 3.06–3.23 | 2.99–3.14 | 2.97–3.22 | 3.06–3.17 | 3.05–3.19 | IN |
+| Mean scoring leader (82-game pace) | 120 to 145 | 132.0 | 121.4 | 128.4 | 134.9 | 137.3 | 129.7 | 124.1 | 128.1 | 132.2 | IN |
+| Mean overall of dressed players, against season 1 (worst season) | within 1.0 | +0.46 | +0.39 | +0.72 | +0.60 | +0.35 | +0.27 | +0.37 | +0.29 | +0.52 | IN |
+| Mean overall of the ten best skaters, against season 1 (worst season) | within 1.5 | -0.40 | -1.12 | -0.20 | -0.26 | +0.08 | -0.51 | -0.97 | -1.36 | -0.50 | IN |
+| Mean age of dressed players | 26.5 to 28.5 | 27.85 | 27.78 | 27.79 | 27.71 | 27.68 | 27.85 | 27.89 | 27.86 | 27.73 | IN |
+| Share of dressed players 35 or older (%) | 3 to 8 | 5.2 | 4.4 | 4.9 | 4.6 | 4.0 | 4.5 | 4.9 | 5.0 | 4.5 | IN |
+| Mean age of the 50 top scorers | 25 to 29 | 28.76 | 28.76 | 28.55 | 28.21 | 28.54 | 28.59 | 28.88 | 28.77 | 28.40 | IN |
+| Mean yearly change in overall, ages 19 to 22 | +1.5 to +4 | +3.23 | +3.22 | +3.23 | +3.33 | +3.27 | +3.18 | +3.21 | +3.21 | +3.36 | IN |
+| Mean yearly change in overall, ages 23 to 26 | 0 to +1.5 | +0.88 | +0.92 | +0.87 | +0.90 | +0.90 | +0.92 | +0.91 | +0.85 | +0.90 | IN |
+| Mean yearly change in overall, ages 27 to 30 | −0.5 to +0.5 | -0.04 | -0.04 | -0.04 | -0.03 | -0.04 | -0.04 | -0.03 | -0.04 | -0.04 | IN |
+| Mean yearly change in overall, ages 31 to 34 | −1.5 to −0.3 | -0.47 | -0.46 | -0.46 | -0.46 | -0.47 | -0.49 | -0.47 | -0.45 | -0.46 | IN |
+| Mean yearly change in overall, ages 35 and up | −3 to −1 | -1.16 | -1.16 | -1.19 | -1.23 | -1.15 | -1.29 | -1.19 | -1.15 | -1.16 | IN |
+| Rookies whose best season ends 8+ overall from the first estimate (%) | 5 to 20 | 11.3 | 13.6 | 9.9 | 8.3 | 8.7 | 9.8 | 9.6 | 13.9 | 8.4 | IN |
+| Players whose shown tier at the lock differs from the tier at 20 (%) | 35 to 65 | 53.9 | 62.9 | 54.3 | 46.8 | 50.6 | 57.3 | 48.3 | 56.3 | 46.0 | IN |
+| Retirements a year (summers 2 to 10) | 50 to 110 | 55.9 | 55.2 | 57.0 | 57.1 | 56.3 | 55.3 | 55.3 | 56.2 | 56.3 | IN |
+| Closed-season save, largest of every season (MB) | under 4.8 | 4.65 | 4.63 | 4.68 | 4.65 | 4.69 | 4.63 | 4.68 | 4.62 | 4.73 | IN |
+| Closed-season save after season 10 against season 1 (%) | at most +3 | -4.9 | -2.4 | -1.1 | +0.5 | +4.0 | -2.0 | -0.7 | -4.5 | -5.4 | **OUT** |
+| Largest one-year gain in overall, any player (every season) | at most 16 | 12.7 | 12.6 | 14.2 | 13.0 | 14.1 | 12.5 | 12.4 | 14.1 | 11.9 | IN |
+| Most points by one player in a season (raw, every season) | at most 165 | 153 | 135 | 146 | 156 | 161 | 157 | 155 | 157 | 152 | IN |
+| Most goals by one player in a season (raw, every season) | at most 80 | 77 | 72 | 70 | 67 | 81 | 71 | 89 | 75 | 78 | **OUT** |
+| New league, shown Franchise of unlocked (%) | 1 to 6 | 3.5 | 3.8 | 5.4 | 6.1 | 5.7 | 2.8 | 3.8 | 2.2 | 4.8 | **OUT** |
+| New league, shown Franchise of unlocked, mean over the seeds (%) | 1 to 5 | 4.2 (all seeds) |  |  |  |  |  |  |  |  | IN |
+| New league, shown Franchise + Elite of unlocked (%) | at most 15 | 13.5 | 12.7 | 11.2 | 12.8 | 12.0 | 11.6 | 11.4 | 9.7 | 11.6 | IN |
+| New league, forwards: Franchise / Elite share (%) | each at most 25 | 4.0 / 10.5 | 4.0 / 9.0 | 6.5 / 5.0 | 8.6 / 5.6 | 6.5 / 7.0 | 3.0 / 9.0 | 4.5 / 7.5 | 3.0 / 8.0 | 6.1 / 6.6 | IN |
+| New league, defencemen: Franchise / Elite share (%) | each at most 25 | 3.3 / 7.7 | 3.2 / 8.4 | 3.2 / 6.3 | 2.1 / 8.3 | 4.2 / 5.3 | 2.1 / 8.3 | 3.2 / 7.5 | 1.0 / 7.3 | 2.2 / 8.8 | IN |
+| New league, goalies: Franchise / Elite share (%) | each at most 25 | 0.0 / 15.0 | 5.0 / 10.0 | 5.3 / 10.5 | 0.0 / 10.5 | 4.5 / 4.5 | 4.5 / 9.1 | 0.0 / 9.5 | 0.0 / 4.8 | 4.5 / 0.0 | IN |
+
+## Seeds 13 to 15 and 16 to 18, 10 seasons
+
+Seen in earlier rounds; not used in any fit of fix round 3 (the tier trials read seeds 1 to 12).
+`npm run seasons:scorecard -- 3 10 4 13`, `npm run seasons:scorecard -- 3 10 4 16`
+
+| measure | band | seed 13 | seed 14 | seed 15 | |
+|---|---|---:|---:|---:|:-:|
+| Goals a game, every season | 2.90 to 3.25 | 3.03–3.16 | 3.02–3.22 | 3.08–3.16 | IN |
+| Mean scoring leader (82-game pace) | 120 to 145 | 128.4 | 131.0 | 133.6 | IN |
+| Mean overall of dressed players, against season 1 (worst season) | within 1.0 | +0.82 | +0.24 | +0.36 | IN |
+| Mean overall of the ten best skaters, against season 1 (worst season) | within 1.5 | -0.67 | -0.52 | -0.19 | IN |
+| Mean age of dressed players | 26.5 to 28.5 | 27.67 | 27.81 | 27.82 | IN |
+| Share of dressed players 35 or older (%) | 3 to 8 | 4.4 | 4.7 | 4.7 | IN |
+| Mean age of the 50 top scorers | 25 to 29 | 28.56 | 28.91 | 28.37 | IN |
+| Mean yearly change in overall, ages 19 to 22 | +1.5 to +4 | +3.25 | +3.25 | +3.26 | IN |
+| Mean yearly change in overall, ages 23 to 26 | 0 to +1.5 | +0.88 | +0.87 | +0.90 | IN |
+| Mean yearly change in overall, ages 27 to 30 | −0.5 to +0.5 | -0.03 | -0.04 | -0.04 | IN |
+| Mean yearly change in overall, ages 31 to 34 | −1.5 to −0.3 | -0.44 | -0.47 | -0.48 | IN |
+| Mean yearly change in overall, ages 35 and up | −3 to −1 | -1.20 | -1.15 | -1.20 | IN |
+| Rookies whose best season ends 8+ overall from the first estimate (%) | 5 to 20 | 12.9 | 11.8 | 8.3 | IN |
+| Players whose shown tier at the lock differs from the tier at 20 (%) | 35 to 65 | 46.7 | 54.4 | 51.9 | IN |
+| Retirements a year (summers 2 to 10) | 50 to 110 | 55.2 | 55.4 | 55.4 | IN |
+| Closed-season save, largest of every season (MB) | under 4.8 | 4.68 | 4.70 | 4.72 | IN |
+| Closed-season save after season 10 against season 1 (%) | at most +3 | +0.5 | -0.8 | -3.6 | IN |
+| Largest one-year gain in overall, any player (every season) | at most 16 | 13.3 | 11.9 | 11.7 | IN |
+| Most points by one player in a season (raw, every season) | at most 165 | 166 | 144 | 153 | **OUT** |
+| Most goals by one player in a season (raw, every season) | at most 80 | 68 | 77 | 91 | **OUT** |
+| New league, shown Franchise of unlocked (%) | 1 to 6 | 2.9 | 4.8 | 3.1 | IN |
+| New league, shown Franchise of unlocked, mean over the seeds (%) | 1 to 5 | 3.6 (all seeds) |  |  | IN |
+| New league, shown Franchise + Elite of unlocked (%) | at most 15 | 10.5 | 12.8 | 12.5 | IN |
+| New league, forwards: Franchise / Elite share (%) | each at most 25 | 3.5 / 8.5 | 5.6 / 7.6 | 3.9 / 9.4 | IN |
+| New league, defencemen: Franchise / Elite share (%) | each at most 25 | 2.1 / 5.3 | 4.3 / 7.6 | 2.1 / 9.5 | IN |
+| New league, goalies: Franchise / Elite share (%) | each at most 25 | 0.0 / 10.5 | 0.0 / 13.6 | 0.0 / 9.1 | IN |
+
+| measure | band | seed 16 | seed 17 | seed 18 | |
+|---|---|---:|---:|---:|:-:|
+| Goals a game, every season | 2.90 to 3.25 | 3.10–3.17 | 3.10–3.20 | 3.05–3.13 | IN |
+| Mean scoring leader (82-game pace) | 120 to 145 | 134.1 | 132.6 | 128.2 | IN |
+| Mean overall of dressed players, against season 1 (worst season) | within 1.0 | +0.73 | +0.60 | -0.24 | IN |
+| Mean overall of the ten best skaters, against season 1 (worst season) | within 1.5 | -0.45 | -0.40 | -0.87 | IN |
+| Mean age of dressed players | 26.5 to 28.5 | 27.73 | 27.76 | 27.84 | IN |
+| Share of dressed players 35 or older (%) | 3 to 8 | 4.7 | 4.6 | 4.7 | IN |
+| Mean age of the 50 top scorers | 25 to 29 | 28.56 | 28.48 | 28.75 | IN |
+| Mean yearly change in overall, ages 19 to 22 | +1.5 to +4 | +3.26 | +3.18 | +3.19 | IN |
+| Mean yearly change in overall, ages 23 to 26 | 0 to +1.5 | +0.86 | +0.90 | +0.88 | IN |
+| Mean yearly change in overall, ages 27 to 30 | −0.5 to +0.5 | -0.04 | -0.03 | -0.04 | IN |
+| Mean yearly change in overall, ages 31 to 34 | −1.5 to −0.3 | -0.48 | -0.46 | -0.47 | IN |
+| Mean yearly change in overall, ages 35 and up | −3 to −1 | -1.24 | -1.20 | -1.20 | IN |
+| Rookies whose best season ends 8+ overall from the first estimate (%) | 5 to 20 | 11.2 | 14.6 | 13.6 | IN |
+| Players whose shown tier at the lock differs from the tier at 20 (%) | 35 to 65 | 49.5 | 46.7 | 51.5 | IN |
+| Retirements a year (summers 2 to 10) | 50 to 110 | 55.9 | 54.6 | 56.7 | IN |
+| Closed-season save, largest of every season (MB) | under 4.8 | 4.66 | 4.71 | 4.66 | IN |
+| Closed-season save after season 10 against season 1 (%) | at most +3 | -1.0 | -0.2 | +0.2 | IN |
+| Largest one-year gain in overall, any player (every season) | at most 16 | 11.3 | 11.1 | 14.3 | IN |
+| Most points by one player in a season (raw, every season) | at most 165 | 155 | 162 | 145 | IN |
+| Most goals by one player in a season (raw, every season) | at most 80 | 81 | 72 | 67 | **OUT** |
+| New league, shown Franchise of unlocked (%) | 1 to 6 | 4.1 | 2.9 | 4.2 | IN |
+| New league, shown Franchise of unlocked, mean over the seeds (%) | 1 to 5 | 3.7 (all seeds) |  |  | IN |
+| New league, shown Franchise + Elite of unlocked (%) | at most 15 | 11.5 | 11.3 | 9.9 | IN |
+| New league, forwards: Franchise / Elite share (%) | each at most 25 | 4.0 / 9.6 | 3.6 / 8.7 | 4.0 / 7.0 | IN |
+| New league, defencemen: Franchise / Elite share (%) | each at most 25 | 4.2 / 3.1 | 2.1 / 7.4 | 4.3 / 4.3 | IN |
+| New league, goalies: Franchise / Elite share (%) | each at most 25 | 5.0 / 5.0 | 0.0 / 9.1 | 4.8 / 0.0 | IN |
+
+New league, shown Franchise of unlocked, mean over seeds 1 to 5 (the ruling's reading; the printed mean row averages
+the seeds run): 3.8, 3.8, 3.8, 3.5, 3.8, mean 3.7, IN (1 to 5).
+
+## Every OUT, plainly
+
+Parked by the coordinator's ruling T5.7 (the bars stay as written and keep printing OUT; nothing more fitted):
+- **Seeds 1 to 3, 20 seasons, long-run mean scoring leader of seasons 11 to 20 (120 to 145): OUT on seed 2 (116.6).**
+  Seeds 1 and 3 are 125.3 and 123.3.
+- **Most goals by one player (at most 80): seed 8, 81; seed 10, 89 (Trevor Connelly in season 6: overall 93.2, shoot
+  habit 0.52 after the move from his own 0.88); seed 15, 91 (a generated rookie at 93.1, his own habit 0.49 taken for
+  a potential overall of 93.7, so not moved); seed 16, 81.**
+- **Most points by one player (at most 165): seed 13, 166.**
+- **Closed-season save after season 10 against season 1 (at most +3%): seed 8, +4.0.**
+- **New league, Franchise per league (1 to 6): seed 7, 6.1.** (Seed 6 was 6.1 in fix round 2; it is 5.4 now.)
+
+Every other row is IN on every seed 1 to 18, including the tier row (46.0 to 62.9 at ten seasons, 57.9 to 63.4 at
+twenty) after fix round 3.
+
+## Fix round 3 trials (tier row; `TUNING.potential` only; seeds 1 to 12, 10 seasons; budget 3)
+
+| trial | values | tier at the lock differs (seeds 1 to 12) | rookies 8+ | Franchise per league |
+|---|---|---|---|---|
+| before | err base 7, perYear 0.6, per82 3 | 51.7 to 70.8, mean 58.0; seed 5 OUT | 8.3 to 14.4 | seeds 6, 7 OUT (6.1, 6.4) |
+| 1 | base 5, perYear 0.4 | 49.5 to 56.2 on seeds 1 to 5 | **3.2 to 6.1, OUT** | IN on seeds 1 to 5 |
+| 2 | per82 6 | 47.1 to 67.4, mean 54.8; seed 5 OUT | unchanged | seed 7 6.1 OUT |
+| 3 | per82 9 (**kept**) | 46.0 to 62.9, mean 52.7; all IN | unchanged (rookies have no NHL games) | seed 7 6.1 OUT |
+
+The mean lands a little under the 55 to 60 aimed at; every seed is IN. `per82` only shrinks the shown error of men
+with NHL games, so the rookies row (first estimate at signing, no games) does not move.
+
+## Fix round 2 trials (seeds 1 to 3, 20 seasons; budget 8)
+
+| trial | values | OUT rows |
+|---|---|---|
+| 1 | habits rise 6, floor 0.25; rookie ceiling 1.8 to 3.3 | leader (10 seasons) 119.3; goals 83; long-run leader 117.9 |
+| 2 | rise 6, floor 0.25; ceiling 1.8 to 3.6 | goals a game 3.29; dressed overall +1.24; tier 66.5; save +3.2%; goals 87 |
+| 3 | rise 8, floor 0.4; ceiling 1.8 to 3.4 | tier 65.7; goals 86; long-run leader 113.9 |
+| 4 | rise 10, floor 0.6; ceiling 1.8 to 3.3 | goals 87 (Connelly); long-run top ten -1.64 |
+| 5 | rise 6, floor 0.45; ceiling 1.8 to 3.3 | goals 81; long-run leader 117.7 / 119.6 |
+| 6 | rise 6, floor 0.45; rookie level mean 70, one in 10 +8 | largest gain 16.4; points 168; goals 84 / 86; long-run leader 116.4 |
+| 7 | rise 6, floor 0.35; ceiling 1.8 to 3.5 | dressed overall +1.00 / +1.09; largest gain 16.6 |
+| 8 | rise 6, floor 0.35; ceiling 1.8 to 3.3 (**kept**) | long-run leader 116.6 (seed 2); tier 65.9 (20 seasons) |
+
+The rows that still fight: **the long-run scoring leader (at least 120)** against **the dressed overall (within 1.0)
+and the largest one-year gain (at most 16)**, both moved by the rookie ceiling. The goal and point runaways are IN on
+seeds 1 to 3 at the kept values.
+
+## Notes
+
+- Retirements in summer 1 are 109 to 115 a seed (the file's oldest men going at once); summers 2 to 10 sit at 54.6 to
+  57.3. The share of dressed players aged 32 or older is about 25% in season 1 and 19% to 23% after.
+- The closed-season save is 4.4 to 4.7 MB on every season of every seed, almost all of it the season's results (the
+  user team's full box scores kept by stage 1); at the next season's start it is about 1.44 MB.

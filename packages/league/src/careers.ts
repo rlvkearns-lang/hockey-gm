@@ -1,0 +1,73 @@
+/**
+ * Careers in the save: each man's sim seasons as one line apiece (the same line layouts as the real careers file), the
+ * regular-season sums before the current season (`careerBase`, real plus sim) that career milestones count from, and the
+ * mark words of the news.
+ */
+import { firstYear } from './labels';
+import type { CareerBook, CareersFile, GoalieLine, LeaguePlayer, LeagueState, SkaterLine } from './types';
+
+/** The current books as one line each: `r` for every man with a regular-season game, `p` too when he played in the playoffs. */
+export function seasonLines(st: LeagueState): Record<string, CareerBook> {
+  const year = firstYear(st.season);
+  const out: Record<string, CareerBook> = {};
+  const reg = st.stats.regular, po = st.stats.playoffs;
+  const skater = (b: LeagueState['stats']['regular']['skaters'][string]): SkaterLine => [year, b.club, b.gp, b.g, b.a, b.pm, b.pim, b.s, b.toi];
+  const goalie = (b: LeagueState['stats']['regular']['goalies'][string]): GoalieLine => [year, b.club, b.gp, b.w, b.l, b.otl, b.sa, b.ga, b.so, b.toi];
+  for (const [id, s] of Object.entries(reg.skaters)) {
+    if (s.gp === 0) continue;
+    const q = po.skaters[id];
+    out[id] = { r: [skater(s)], p: q !== undefined && q.gp > 0 ? [skater(q)] : [] };
+  }
+  for (const [id, g] of Object.entries(reg.goalies)) {
+    if (g.gp === 0) continue;
+    const q = po.goalies[id];
+    out[id] = { r: [goalie(g)], p: q !== undefined && q.gp > 0 ? [goalie(q)] : [] };
+  }
+  return out;
+}
+
+/** The regular-season sums of a book: skater [gp, g, a], goalie [gp, w, so]. */
+function sums(book: CareerBook | undefined, goalie: boolean): number[] {
+  const t = [0, 0, 0];
+  for (const l of book?.r ?? []) {
+    t[0]! += l[2]!;
+    if (goalie) { t[1]! += l[3]!; t[2]! += l[8]!; } else { t[1]! += l[3]!; t[2]! += l[4]!; }
+  }
+  return t;
+}
+
+/** Everyone on a roster: the real lines plus the sim lines, summed (a man with none has zeros). */
+export function careerBaseFrom(clubs: { players: LeaguePlayer[] }[], real: CareersFile | undefined, sim: Record<string, CareerBook> | undefined): Record<string, number[]> {
+  const out: Record<string, number[]> = {};
+  for (const c of clubs) for (const p of c.players) {
+    const g = p.position === 'G';
+    const a = sums(real?.players[p.id], g), b = sums(sim?.[p.id], g);
+    out[p.id] = [a[0]! + b[0]!, a[1]! + b[1]!, a[2]! + b[2]!];
+  }
+  return out;
+}
+
+/** A state with `careerBase` filled when it has none and growth is on (real lines plus any sim lines); every field it has is left alone. */
+export function withCareers(state: LeagueState, real?: CareersFile): LeagueState {
+  if (state.careerBase !== undefined || !state.growth) return state;
+  return { ...state, careerBase: careerBaseFrom(state.clubs, real, state.careers) };
+}
+
+/** 500 -> "500th", 1000 -> "1,000th". */
+export function ordinal(n: number): string {
+  const r = n % 100, k = n % 10;
+  const suffix = r >= 11 && r <= 13 ? 'th' : k === 1 ? 'st' : k === 2 ? 'nd' : k === 3 ? 'rd' : 'th';
+  return `${n.toLocaleString('en-US')}${suffix}`;
+}
+
+/** The marks passed going from `before` to `after` (one game moves a total by a few at most). */
+export function marksPassed(before: number, after: number, marks: { list?: readonly number[]; every?: number; from?: number }): number[] {
+  const out: number[] = [];
+  for (const m of marks.list ?? []) if (before < m && after >= m) out.push(m);
+  if (marks.every !== undefined) {
+    const from = marks.from ?? marks.every;
+    for (let m = Math.max(from, Math.floor(before / marks.every) * marks.every + marks.every); m <= after; m += marks.every) if (m > before) out.push(m);
+  }
+  return out;
+}
+

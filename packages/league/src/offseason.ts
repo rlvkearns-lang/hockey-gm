@@ -1,0 +1,369 @@
+/**
+ * The off-season: what happens between the final and the next season's first game. `closeSeason` (growth on, phase
+ * 'done') writes the history entry, grows every player a summer, moves the hidden potential, retires the old and the
+ * spent, rolls contracts, signs rookies and makes the shown potential again; `startNextSeason` makes everyone a year
+ * older and sets up the next schedule. Every draw comes from a named stream on the save's seed, the season label and the
+ * player id, so the same save always has the same summer.
+ */
+import { seasonLines } from './careers';
+import { firstYear, flatContract, nextSeasonLabel } from './labels';
+import { generateSchedule } from './schedule';
+import { playedShare } from './season';
+import { attrsBefore, growthStep, habitsAt, makeDev, ownHabits, rerate, streamOf } from './growth';
+import { makeRookie, drawNumber, rookieLevel, takeFighting, takeHabits } from './rookies';
+import { gamesOf, potentialOverall, shiftPotential, showPotential } from './potential';
+import { emptyRecord, leagueOrder } from './standings';
+import { goalieTotals, skaterTotals } from './stats';
+import { emptyBook } from './stats';
+import { TUNING } from './tuning';
+import { mix32 } from './util';
+import type { Alumnus, CareerBook, LastSeason, ClubState, Contract, HistoryEntry, LeaguePlayer, LeagueState, Mover, OffseasonPlayer, OffseasonSummary } from './types';
+
+function historyEntry(st: LeagueState): HistoryEntry {
+  const p = st.playoffs!;
+  const final = p.series.find((s) => s.round === p.rounds)!;
+  const champion = p.champion!;
+  const finalist = final.high === champion ? final.low : final.high;
+  const clubs = leagueOrder(st).map((id) => {
+    const r = st.records[id]!;
+    return { id, w: r.w, l: r.l, otl: r.otl, pts: 2 * r.w + r.otl };
+  });
+  const scorers = skaterTotals(st).slice(0, 10).map((s) => ({ id: s.id, name: s.name, club: s.club, gp: s.gp, g: s.g, a: s.a, p: s.p }));
+  return { season: st.season, champion, finalist, clubs, scorers, retired: [] };
+}
+
+/** One summer of growth for everyone (the whole season's games set `played`); `trend` holds the overalls before it. */
+function summerGrowth(st: LeagueState): void {
+  const before: Record<string, number> = {};
+  const attrs: Record<string, number[]> = {};
+  const book = st.stats.regular;
+  st.clubs = st.clubs.map((c) => {
+    const gp = st.records[c.id]?.gp ?? 0;
+    return {
+      ...c,
+      players: c.players.map((p) => {
+        before[p.id] = p.overall;
+        attrs[p.id] = attrsBefore(p);
+        const d = st.dev[p.id];
+        if (d === undefined) return p;
+        const dressed = (p.position === 'G' ? book.goalies[p.id]?.gp : book.skaters[p.id]?.gp) ?? 0;
+        const q = rerate(growthStep(p, d, TUNING.offseason.share, playedShare(dressed, gp), st.seed, `${st.season}:summer`), d);
+        return st.habitLine === undefined ? q : habitsAt(q, d, st.habitLine);
+      }),
+    };
+  });
+  st.trend = { day: st.day, overall: before, attrs };
+}
+
+const isF = (p: { position: string }): boolean => p.position === 'C' || p.position === 'LW' || p.position === 'RW';
+const isD = (p: { position: string }): boolean => p.position === 'LD' || p.position === 'RD';
+const groupKey = (p: { position: string }): 'F' | 'D' | 'G' => (p.position === 'G' ? 'G' : isD(p) ? 'D' : 'F');
+const clamp = (x: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, x));
+const byOverallDesc = (a: LeaguePlayer, b: LeaguePlayer): number => b.overall - a.overall || (a.id < b.id ? -1 : 1);
+
+/** The overall of the league's `replacement`-th best spare (a man outside his club's twelve forwards, six defencemen and two goalies) by group; -Infinity when there are not that many. */
+function replacementLevels(clubs: ClubState[]): Record<'F' | 'D' | 'G', number> {
+  const dress = { F: TUNING.dress.forwards, D: TUNING.dress.defence, G: TUNING.dress.goalies };
+  const spares: Record<'F' | 'D' | 'G', number[]> = { F: [], D: [], G: [] };
+  for (const c of clubs) for (const g of ['F', 'D', 'G'] as const) {
+    c.players.filter((p) => groupKey(p) === g).sort(byOverallDesc).slice(dress[g]).forEach((p) => spares[g].push(p.overall));
+  }
+  const level = (g: 'F' | 'D' | 'G'): number => {
+    const l = spares[g].sort((a, b) => b - a);
+    return l[TUNING.retire.replacement[g] - 1] ?? -Infinity;
+  };
+  return { F: level('F'), D: level('D'), G: level('G') };
+}
+
+/** His chance to retire this summer: 1 at `always`; from `from` a line in age and overall (see TUNING.retire); 1 from `under.from` when under the replacement `level` of his group. */
+export function retireChance(p: { age: number; overall: number }, level: number, pointsPerGame = 0): number {
+  const R = TUNING.retire;
+  if (p.age >= R.always) return 1;
+  let chance = 0;
+  if (p.age >= R.from) chance = clamp(R.base + R.perYear * (p.age - R.from) - R.perOverall * (p.overall - R.centre) - R.perPoint * pointsPerGame, R.min, R.max);
+  if (p.age >= R.under.from && p.overall < level) chance = Math.max(chance, R.under.chance);
+  return chance;
+}
+
+/** Whether he retires this summer (his own stream on the save seed and the season label). */
+function retires(p: LeaguePlayer, level: number, seed: number, season: string, pointsPerGame: number): boolean {
+  const chance = retireChance(p, level, pointsPerGame);
+  return chance > 0 && streamOf(seed, p.id, `retire:${season}`)() < chance;
+}
+
+const FS = ['LW', 'C', 'RW'] as const, DS = ['LD', 'RD'] as const;
+const UNIT_WORDS: Record<string, string> = { powerPlay: 'Power play', penaltyKill: 'Penalty kill', overtime: 'Overtime unit' };
+
+/** The club without the men in `gone`: out of the roster, every line, unit, lock, goalie choice and scratch list. A slot of the owner's lines or units he held is left '' for the coach; `holes` says which, in words. */
+function without(c: ClubState, gone: Set<string>, name: (id: string) => string): { club: ClubState; holes: string[] } {
+  const holes: string[] = [];
+  const out: ClubState = { ...c, players: c.players.filter((p) => !gone.has(p.id)), scratches: c.scratches.filter((id) => !gone.has(id)) };
+  const fix = (id: string, where: string): string => {
+    if (!gone.has(id)) return id;
+    holes.push(`${where}: ${name(id)} retired`);
+    return '';
+  };
+  if (c.lines !== null) {
+    out.lines = {
+      ...c.lines,
+      forwards: c.lines.forwards.map((u, i) => u.map((id, k) => fix(id, `Line ${i + 1} ${FS[k] ?? `slot ${k + 1}`}`)) as [string, string, string]),
+      defence: c.lines.defence.map((u, i) => u.map((id, k) => fix(id, `Pair ${i + 1} ${DS[k] ?? `slot ${k + 1}`}`)) as [string, string]),
+      goalie: gone.has(c.lines.goalie) ? (holes.push(`Goalie: ${name(c.lines.goalie)} retired`), '') : c.lines.goalie,
+    };
+  }
+  if (c.goalie !== null && gone.has(c.goalie)) {
+    if (!holes.some((h) => h.startsWith('Goalie:'))) holes.push(`Goalie: ${name(c.goalie)} retired`);
+    out.goalie = null;
+  }
+  if (c.units !== null && c.units !== undefined) {
+    const u = c.units;
+    out.units = Object.fromEntries((Object.keys(u) as (keyof typeof u)[]).map((kind) => [kind, u[kind].map((unit, i) => unit.map((id, k) => fix(id, `${UNIT_WORDS[kind] ?? kind} ${i + 1} slot ${k + 1}`)))])) as typeof u;
+  }
+  if (c.locks !== undefined) out.locks = Object.fromEntries(Object.entries(c.locks).filter(([, id]) => !gone.has(id)));
+  return { club: out, holes };
+}
+
+/** His regular season from the books (zeros if he did not play), counted as `skaterTotals` / `goalieTotals` count it. */
+function lastSeason(st: LeagueState, p: LeaguePlayer): LastSeason {
+  if (p.position === 'G') {
+    const g = st.stats.regular.goalies[p.id];
+    return { gp: g?.gp ?? 0, g: 0, a: 0, p: 0, w: g?.w ?? 0, svPct: g === undefined || g.sa === 0 ? 0 : g.sv / g.sa };
+  }
+  const s = st.stats.regular.skaters[p.id];
+  return { gp: s?.gp ?? 0, g: s?.g ?? 0, a: s?.a ?? 0, p: (s?.g ?? 0) + (s?.a ?? 0) };
+}
+
+/** His points a game in the season just played (0 for a goalie or a man with no games). */
+function ppg(st: LeagueState, p: LeaguePlayer): number {
+  const l = lastSeason(st, p);
+  return p.position === 'G' || l.gp === 0 ? 0 : l.p / l.gp;
+}
+
+/** The retirements of the summer: out of the clubs, `dev` and `shown`; returns who went. */
+function retire(st: LeagueState): { retired: OffseasonPlayer[]; holes: string[] } {
+  const before = st.clubs;
+  const level = replacementLevels(st.clubs);
+  const retired: OffseasonPlayer[] = [];
+  const names = new Map(st.clubs.flatMap((c) => c.players.map((p) => [p.id, p.name] as const)));
+  const holes: string[] = [];
+  st.clubs = st.clubs.map((c) => {
+    const gone = new Set(c.players.filter((p) => retires(p, level[groupKey(p)], st.seed, st.season, ppg(st, p))).map((p) => p.id));
+    if (gone.size === 0) return c;
+    for (const p of c.players) if (gone.has(p.id)) {
+      const b = st.careerBase?.[p.id] ?? [0, 0, 0];
+      const career = p.position === 'G' ? { gp: b[0]!, g: 0, a: 0, p: 0, w: b[1]! } : { gp: b[0]!, g: b[1]!, a: b[2]!, p: b[1]! + b[2]! };
+      retired.push({ id: p.id, name: p.name, club: c.id, age: p.age, position: p.position, overall: p.overall, last: lastSeason(st, p), career });
+    }
+    const r = without(c, gone, (id) => names.get(id) ?? id);
+    if (c.id === st.userClub) holes.push(...r.holes);
+    return r.club;
+  });
+  const dev = { ...st.dev }, shown = { ...st.shown };
+  const base = { ...st.careerBase }, alumni: Record<string, Alumnus> = { ...st.alumni };
+  const nhl = new Map(st.clubs.length === 0 ? [] : before.flatMap((c) => c.players.map((p) => [p.id, p.nhlId] as const)));
+  for (const r of retired) {
+    delete dev[r.id]; delete shown[r.id]; delete base[r.id];
+    alumni[r.id] = { name: r.name, position: r.position, nhlId: nhl.get(r.id) ?? 0, club: r.club, last: st.season };
+  }
+  st.dev = dev; st.shown = shown; st.careerBase = base; st.alumni = alumni;
+  return { retired, holes };
+}
+
+/** The cap hit he signs for, by overall: `floor` under `from`, then a straight line to `top` at `topAt`. */
+export function resignHit(overall: number): number {
+  const R = TUNING.resign;
+  const t = clamp((overall - R.from) / (R.topAt - R.from), 0, 1);
+  return Math.round((R.floor + (R.top - R.floor) * t) / R.round) * R.round;
+}
+
+/** Every contract drops its first year (the cap hit and clause become next year's); a man with none left signs again with his team. Returns who signed. */
+function rollContracts(st: LeagueState): OffseasonSummary['resigned'] {
+  const next = nextSeasonLabel(st.season), R = TUNING.resign;
+  const resigned: OffseasonSummary['resigned'] = [];
+  st.clubs = st.clubs.map((c) => ({
+    ...c,
+    players: c.players.map((p) => {
+      const years = p.contract?.years.filter((y) => y.season >= next) ?? [];
+      if (p.contract !== null && years.length > 0) return { ...p, contract: { ...p.contract, capHit: years[0]!.capHit, clause: years[0]!.clause, years } };
+      const n = p.age >= R.first.age ? R.first.years : p.age >= R.second.age ? R.second.years : R.third;
+      const contract = flatContract(next, n, resignHit(p.overall), p.age >= R.ufaAge ? 'UFA' : 'RFA');
+      resigned.push({ id: p.id, name: p.name, club: c.id, years: n, capHit: contract.capHit });
+      return { ...p, contract };
+    }),
+  }));
+  return resigned;
+}
+
+/** The cap limits a year on, and every club's cap from its players' cap hits (no dead cap carried). */
+function settleCaps(st: LeagueState): void {
+  const L = TUNING.capLimits;
+  const upper = Math.round((st.capLimits.upper * (1 + L.raise)) / L.round) * L.round;
+  st.capLimits = { upper, lower: Math.floor((upper * L.lower) / 100_000) * 100_000 };
+  st.clubs = st.clubs.map((c) => {
+    const hit = c.players.reduce((a, p) => a + (p.contract?.capHit ?? 0), 0);
+    return { ...c, cap: { hit, dead: 0, space: upper - hit } };
+  });
+}
+
+const POSITIONS_OF = { F: ['C', 'LW', 'RW'], D: ['LD', 'RD'], G: ['G'] } as const;
+
+/**
+ * Rookies: the clubs in reverse order of last season's standings each take one in turn until every club has the minimum of
+ * forwards, defencemen and goalies. The position is the one the club is shortest of: the group with the most missing
+ * (goalies, then defence, then forwards on a tie), and within it the position he has fewest of. Each rookie has his own stream
+ * (id, season), a free number on his club, a `dev` with the wider ceiling, and no name already in the league.
+ */
+function signRookies(st: LeagueState, retiredNames: readonly string[]): { rookies: OffseasonPlayer[]; added: Set<string> } {
+  const R = TUNING.rookies;
+  const year = firstYear(nextSeasonLabel(st.season));
+  const next = nextSeasonLabel(st.season);
+  // Not a name in the league now, nor one of any man who retired (so a real player's name does not come back).
+  const taken = new Set([...st.clubs.flatMap((c) => c.players.map((p) => p.name)), ...st.history.flatMap((h) => h.retired), ...retiredNames]);
+  const order = leagueOrder(st).reverse();
+  const byId = new Map(st.clubs.map((c) => [c.id, c]));
+  const rookies: OffseasonPlayer[] = [];
+  const dev = { ...st.dev };
+  // The men whose habits a rookie can take: the league's skaters before any rookie is signed this summer.
+  const pool = st.clubs.flatMap((c) => c.players);
+  let n = 0;
+  const shortOf = (c: ClubState) => {
+    const have = { F: 0, D: 0, G: 0 };
+    for (const p of c.players) have[groupKey(p)]++;
+    return { have, miss: { G: Math.max(0, R.minimum.G - have.G), D: Math.max(0, R.minimum.D - have.D), F: Math.max(0, R.minimum.F - have.F) } };
+  };
+  for (let guard = 0; guard < 100; guard++) {
+    let any = false;
+    for (const id of order) {
+      const c = byId.get(id)!;
+      const { miss } = shortOf(c);
+      if (miss.G + miss.D + miss.F === 0) continue;
+      any = true;
+      const group = (['G', 'D', 'F'] as const).reduce((best, g) => (miss[g] > miss[best] ? g : best), 'G' as 'G' | 'D' | 'F');
+      const position = POSITIONS_OF[group].reduce((best, pos) => (c.players.filter((p) => p.position === pos).length < c.players.filter((p) => p.position === best).length ? pos : best));
+      n++;
+      const rid = `r${year}-${n}`;
+      const rnd = streamOf(st.seed, rid, `rookie:${st.season}`);
+      const level = rookieLevel(rnd);
+      let p = makeRookie(rnd, c.id, position, level, rid, next, taken);
+      // His fighting before his dev is made: `pot` is built from the attributes as they stand.
+      p = takeFighting(p, streamOf(st.seed, rid, `rookie-fighting:${st.season}`));
+      const used = new Set(c.players.map((q) => q.number));
+      p = { ...p, number: drawNumber(streamOf(st.seed, rid, `number:${st.season}`), position, used) };
+      taken.add(p.name);
+      dev[rid] = makeDev(p, st.seed, R.ceiling);
+      p = takeHabits(p, dev[rid]!, pool, streamOf(st.seed, rid, `rookie-habits:${st.season}`));
+      // His habits were taken for his potential overall: they are his own until he grows past it.
+      if (p.position !== 'G') dev[rid] = { ...dev[rid]!, habits: ownHabits(p, potentialOverall(p, dev[rid]!)) };
+      byId.set(id, { ...c, players: [...c.players, p] });
+      rookies.push({ id: rid, name: p.name, club: c.id, age: p.age, position, overall: p.overall });
+    }
+    if (!any) break;
+  }
+  st.clubs = st.clubs.map((c) => byId.get(c.id)!);
+  st.dev = dev;
+  return { rookies, added: new Set(rookies.map((r) => r.id)) };
+}
+
+/**
+ * The user's club's five biggest risers and fallers in overall over the summer (only men whose whole-number overall, as
+ * the page shows it, moved: they are picked before the cut to five, so five show when five moved).
+ */
+function movers(st: LeagueState): { risers: Mover[]; fallers: Mover[] } {
+  const club = st.clubs.find((c) => c.id === st.userClub)!;
+  const all = club.players
+    .map((p) => ({ id: p.id, name: p.name, from: st.trend!.overall[p.id] ?? p.overall, to: p.overall }))
+    .sort((a, b) => (b.to - b.from) - (a.to - a.from) || (a.id < b.id ? -1 : 1));
+  return { risers: all.filter((m) => Math.round(m.to) > Math.round(m.from)).slice(0, 5), fallers: all.filter((m) => Math.round(m.to) < Math.round(m.from)).reverse().slice(0, 5) };
+}
+
+/**
+ * `shown` for next season: made again for everyone with last season's as `prev` (a tier moves at most one rung), on the man
+ * as he will be then (a year older, so a man who turns his lock age is locked), from the next label's stream.
+ */
+/** (Career games come from `gamesBefore`, already holding the season just played.) */
+function shownNext(st: LeagueState, rookies: ReadonlySet<string>): LeagueState['shown'] {
+  const next = nextSeasonLabel(st.season);
+  const out: LeagueState['shown'] = {};
+  for (const c of st.clubs) for (const p of c.players) {
+    const d = st.dev[p.id];
+    if (d !== undefined) out[p.id] = showPotential(rookies.has(p.id) ? p : { ...p, age: p.age + 1 }, d, st.gamesBefore[p.id] ?? 0, st.seed, next, st.shown[p.id]);
+  }
+  return out;
+}
+
+/** The season's lines join `careers`, and its regular sums join `careerBase` (before anyone retires: the books still hold everyone). Replaces both, never mutates. */
+function addCareers(st: LeagueState): void {
+  const lines = seasonLines(st);
+  const careers: Record<string, CareerBook> = { ...st.careers };
+  for (const [id, l] of Object.entries(lines)) {
+    const old = careers[id];
+    careers[id] = { r: [...(old?.r ?? []), ...l.r], p: [...(old?.p ?? []), ...l.p] };
+  }
+  const base: Record<string, number[]> = { ...st.careerBase };
+  const gone = new Set(st.clubs.flatMap((c) => c.players.map((p) => p.id)));
+  for (const c of st.clubs) for (const p of c.players) if (base[p.id] === undefined) base[p.id] = [0, 0, 0];
+  for (const [id, l] of Object.entries(lines)) {
+    if (!gone.has(id)) continue;
+    const b = base[id] ?? [0, 0, 0], r = l.r[0]!;
+    base[id] = [b[0]! + r[2]!, b[1]! + r[3]!, b[2]! + (st.stats.regular.goalies[id] !== undefined ? r[8]! : r[4]!)];
+  }
+  st.careers = careers; st.careerBase = base;
+}
+
+/** After the final: the summer. Idempotent once `offseason` is set. */
+export function closeSeason(state: LeagueState): LeagueState {
+  if (!state.growth) throw new Error('growth is off: there is no off-season');
+  if (state.offseason !== null) return state;
+  if (state.phase !== 'done' || state.playoffs === null || state.playoffs.champion === null) throw new Error('the season is not over: play the final first');
+  const st: LeagueState = { ...state, clubs: state.clubs.slice(), history: state.history.slice() };
+  const entry = historyEntry(st);
+  addCareers(st);
+  summerGrowth(st);
+  st.dev = shiftPotential(st.clubs, st.dev, st.stats, st.seed, st.season);
+  const { retired, holes } = retire(st);
+  entry.retired = retired.map((r) => r.name);
+  const summary: OffseasonSummary = {
+    season: st.season, next: nextSeasonLabel(st.season), champion: entry.champion, finalist: entry.finalist,
+    retired, risers: [], fallers: [], rookies: [], resigned: [], holes,
+  };
+  summary.resigned = rollContracts(st);
+  const signed = signRookies(st, entry.retired);
+  summary.rookies = signed.rookies;
+  settleCaps(st);
+  const { risers, fallers } = movers(st);
+  summary.risers = risers; summary.fallers = fallers;
+  st.history.push(entry);
+  st.offseason = summary;
+  // The season just played joins every man's career games (a retired man is gone, a rookie starts at 0).
+  const before: Record<string, number> = {};
+  for (const c of st.clubs) for (const p of c.players) before[p.id] = signed.added.has(p.id) ? 0 : gamesOf(p, st.stats, st.gamesBefore[p.id]);
+  for (const id of signed.added) st.careerBase![id] = [0, 0, 0];
+  st.gamesBefore = before;
+  st.shown = shownNext(st, signed.added);
+  return st;
+}
+
+/**
+ * From a closed season: everyone a year older (the summer's rookies are not: they are signed for the coming season at
+ * 19 to 23), books and records cleared, a new 84-game schedule starting 7 October of the new year with ids that start with
+ * the year, the label a year on. The owner's lines stay; each slot a retirement emptied is a news line on his team.
+ */
+export function startNextSeason(state: LeagueState): LeagueState {
+  if (!state.growth) throw new Error('growth is off: there is no off-season');
+  const o = state.offseason;
+  if (o === null) throw new Error('the season has not been closed: call closeSeason first');
+  const year = firstYear(o.next);
+  const start = `${year}-10-07`;
+  const rookies = new Set(o.rookies.map((r) => r.id));
+  const clubs = state.clubs.map((c) => ({ ...c, players: c.players.map((p) => (rookies.has(p.id) ? p : { ...p, age: p.age + 1 })) }));
+  const schedule = generateSchedule(clubs, mix32(state.seed ^ year), 84, { start }).map((g) => ({ ...g, id: `${year}-${g.id}` }));
+  const records: LeagueState['records'] = {};
+  for (const c of clubs) records[c.id] = emptyRecord();
+  return {
+    ...state,
+    season: o.next, start, day: 0, clubs, schedule, results: {}, playoffs: null, phase: 'regular',
+    news: o.holes.map((text) => ({ day: 0, date: start, kind: 'lineup' as const, text, club: state.userClub })),
+    records, stats: { regular: emptyBook(), playoffs: emptyBook() },
+    trend: null, offseason: null,
+  };
+}

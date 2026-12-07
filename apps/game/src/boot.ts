@@ -10,10 +10,13 @@ import type { App, Page } from './ui/app';
 import { boxScorePage } from './ui/box-score';
 import { clear, h, setClubTags } from './ui/dom';
 import { homePage } from './ui/home';
+import { menuPage } from './ui/menu';
 import { topBar } from './ui/nav';
 import { newGamePage } from './ui/new-game';
+import { offseasonPage } from './ui/offseason';
 import { linesPage } from './ui/lines';
 import { playerPage } from './ui/player';
+import { playerCards } from './ui/player-card';
 import { playoffsPage } from './ui/playoffs';
 import { clubPage, rosterPage } from './ui/roster';
 import { savesPage } from './ui/saves';
@@ -36,14 +39,16 @@ const ROUTES: Record<string, Page> = {
   stats: statsPage,
   playoffs: playoffsPage,
   saves: savesPage,
+  offseason: offseasonPage,
+  menu: menuPage,
 };
 /** The nav item a route sits under. */
-const NAV_OF: Record<string, string> = { lines: 'roster', tactics: 'roster', game: 'schedule' };
+const NAV_OF: Record<string, string> = { game: 'schedule', offseason: 'home' };
 const TITLES: Record<string, string> = {
-  home: 'Home', standings: 'Standings', schedule: 'Calendar', game: 'Box score', roster: 'Team', club: 'Club', lines: 'Lines', tactics: 'Tactics',
-  player: 'Player', stats: 'Stats', playoffs: 'Playoffs', saves: 'Saves', new: 'New game',
+  home: 'Home', standings: 'Standings', schedule: 'Calendar', game: 'Box score', roster: 'Team', club: 'Team', lines: 'Lines', tactics: 'Tactics', menu: 'Menu',
+  player: 'Player', stats: 'Stats', playoffs: 'Playoffs', saves: 'Saves', new: 'New game', offseason: 'Off-season',
 };
-const NEEDS_NO_GAME = new Set(['new', 'saves']);
+const NEEDS_NO_GAME = new Set(['new', 'saves', 'menu']);
 
 export type BootOptions = { file: LeagueFile; makeWorker?: () => Worker; startTimeoutMs?: number; root?: HTMLElement };
 
@@ -72,6 +77,8 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     },
   });
   useClient(engine);
+  /** The hover card: one set of listeners on the document for every player link and Lineup chip. */
+  const cards = playerCards({ ask: (id) => engine.get({ kind: 'playerCard', id }) });
 
   /** The address the page shows; `shown` stands in when the host will not let the address change. */
   let shown: string | null = null;
@@ -88,9 +95,10 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     summary: null,
     storage: false,
     busy: false,
-    setSummary(s: Summary | null) { app.summary = s; const r = parse().route; bar.update(s, NAV_OF[r] ?? r); },
+    setSummary(s: Summary | null) { app.summary = s; cards.invalidate(); const r = parse().route; bar.update(s, NAV_OF[r] ?? r); void syncTickers(); },
     refresh: () => { void route(); },
     sim: (stop) => sim(stop),
+    startSeason: () => startSeason(),
     go(hash: string) {
       if (!stuck) { try { location.hash = hash; } catch { /* the host refused */ } }
       if (location.hash !== hash) { stuck = true; shown = hash; void route(); }
@@ -103,14 +111,28 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     },
   };
 
-  const bar = topBar((stop) => { void sim(stop); });
+  const bar = topBar((stop) => { void sim(stop); }, () => { void startSeason(); });
+
+  /** The tickers follow the state: asked for after every change of the summary (the worker owns the state). */
+  let tickerAsk = 0;
+  async function syncTickers(): Promise<void> {
+    const n = ++tickerAsk;
+    if (app.summary === null) { bar.setTickers(null); return; }
+    try {
+      const v = await app.client.get({ kind: 'tickers' });
+      if (n === tickerAsk && !stopped) bar.setTickers(v);
+    } catch { /* the tickers stay as they were */ }
+  }
+  let stopped = false;
 
   async function sim(stop: SimStop): Promise<void> {
     if (app.busy || app.summary === null) return;
     app.busy = true;
+    cards.hide();
     bar.setBusy(true);
     bar.progress(0, 1);
     let box: string | null = null;
+    const wasOffseason = app.summary.phase === 'offseason';
     try {
       const r = await app.client.sim(stop, (done, total) => bar.progress(done, total));
       app.setSummary(r.summary);
@@ -118,8 +140,10 @@ export async function boot(opts: BootOptions): Promise<() => void> {
       void autosave(r.summary);
       // Play next game: he has just played it, so show its box score. The other buttons stay where they are.
       if (stop === 'nextUserGame' && r.game !== undefined) box = `#/game/${encodeURIComponent(r.game)}`;
-      // Sim to a date: the calendar on the month of the new day, nothing selected.
-      if (typeof stop === 'object') box = '#/schedule';
+      // Sim to a date from the calendar: the calendar on the month of the new day, nothing selected. From Home: Home stays.
+      if (typeof stop === 'object' && (stuck ? shown ?? '' : location.hash).startsWith('#/schedule')) box = '#/schedule';
+      // The final has just ended: the summer opens by itself, once.
+      if (r.summary.phase === 'offseason' && !wasOffseason) box = '#/offseason';
     } catch (e) {
       app.status(`The sim stopped: ${(e as Error).message}`);
     } finally {
@@ -127,6 +151,25 @@ export async function boot(opts: BootOptions): Promise<() => void> {
       bar.setBusy(false);
       bar.progress(0, null);
       if (box !== null) app.go(box);
+      await route();
+    }
+  }
+
+  /** Begins the next season (the off-season's button, on the bar and on its page) and goes Home. */
+  async function startSeason(): Promise<void> {
+    if (app.busy || app.summary === null || app.summary.phase !== 'offseason') return;
+    app.busy = true;
+    bar.setBusy(true);
+    try {
+      const s = await app.client.nextSeason();
+      app.setSummary(s);
+      void autosave(s);
+      app.go('#/home');
+    } catch (e) {
+      app.status(`The season did not start: ${(e as Error).message}`);
+    } finally {
+      app.busy = false;
+      bar.setBusy(false);
       await route();
     }
   }
@@ -142,7 +185,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
       r = to; args = [];
     };
     if (app.summary === null && !NEEDS_NO_GAME.has(r)) redirect('new');
-    else if (app.summary !== null && (r === '' || ROUTES[r] === undefined)) redirect('home');
+    else if (app.summary !== null && (r === '' || ROUTES[r] === undefined || (r === 'offseason' && app.summary.phase !== 'offseason'))) redirect('home');
     const page = ROUTES[r] ?? newGamePage;
     bar.update(app.summary, NAV_OF[r] ?? r);
     const n = ++drawing;
@@ -159,6 +202,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     // the top with the focus on its heading, so a screen reader announces it.
     const moved = where !== drawn;
     const keepScroll = !moved || r === 'home' || r === 'standings';
+    cards.hide();
     clear(main);
     main.append(root);
     syncStatusHome(); // a page that took the status line into its own row leaves the home empty
@@ -183,7 +227,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
   async function start(): Promise<void> {
     (opts.root ?? document.body).append(
       h('a', { class: 'skip', href: '#main', onclick: (e: Event) => { e.preventDefault(); main.focus(); } }, 'Skip to content'),
-      bar.el, engineEl, noticeEl, statusHome, main);
+      bar.rail, bar.el, bar.bbar, engineEl, noticeEl, statusHome, main);
     bar.update(null, '');
     main.append(h('p', { class: 'muted loading' }, 'Loading the league…'));
     try {
@@ -202,6 +246,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     const auto = await loadAutosave();
     if (auto !== null) {
       try { app.summary = await app.client.load(auto.json); } catch { app.summary = null; }
+      void syncTickers();
     }
     window.addEventListener('hashchange', onHash);
     document.addEventListener('click', onClick);
@@ -209,5 +254,5 @@ export async function boot(opts: BootOptions): Promise<() => void> {
   }
 
   await start();
-  return () => { window.removeEventListener('hashchange', onHash); document.removeEventListener('click', onClick); useClient(null); };
+  return () => { stopped = true; cards.stop(); bar.stop(); window.removeEventListener('hashchange', onHash); document.removeEventListener('click', onClick); useClient(null); };
 }

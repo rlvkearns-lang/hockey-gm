@@ -32,17 +32,17 @@ export function fakeSim(calls?: { seed: number; home: string; away: string; kind
       const sk = team.players.filter((p) => p.position !== 'G' && !scratched.has(p.id)).slice(0, 18);
       sk.forEach((p, i) => skaters.push({
         id: p.id, side, goals: i === 0 ? score : 0, assists: 0, shots: i < 6 ? 3 : 1, attempts: 4, hits: 1, blocks: 1, giveaways: 0, takeaways: 0,
-        faceoffsWon: 0, faceoffsLost: 0, plusMinus: 0, pim: 0, ppGoals: 0, ppAssists: 0, shGoals: 0, shAssists: 0, gwg: 0,
+        faceoffsWon: 0, faceoffsLost: 0, plusMinus: 0, pim: 0, fights: 0, ppGoals: 0, ppAssists: 0, shGoals: 0, shAssists: 0, gwg: 0,
         toi: 1000, toiPp: 0, toiSh: 0, soAttempts: 0, soGoals: 0,
       }));
       const other = side === 'home' ? a : h;
       goalies.push({
         id: team.lines.goalie, side, shotsAgainst: 30, saves: 30 - other, goalsAgainst: other, toi: 3600,
-        decision: winner === side ? 'W' : decidedIn === 'regulation' || setup.kind === 'playoff' ? 'L' : 'OTL', shutout: other === 0,
+        decision: winner === side ? 'W' : decidedIn === 'regulation' || setup.kind === 'playoff' ? 'L' : 'OTL', shutout: other === 0, pim: 0,
       });
       for (let g = 0; g < score; g++) goals.push({ period: 1, clock: 60 * g, side, scorer: sk[0]!.id, assists: [], strength: 'even', emptyNet: false, kind: 'wrist' });
     }
-    const line = (goalsFor: number) => ({ goals: goalsFor, shots: 30, attempts: 50, hits: 20, blocks: 12, giveaways: 8, takeaways: 6, faceoffsWon: 28, pim: 6, ppOpportunities: 3, ppGoals: 0, shGoals: 0, enGoals: 0 });
+    const line = (goalsFor: number) => ({ goals: goalsFor, shots: 30, attempts: 50, hits: 20, blocks: 12, giveaways: 8, takeaways: 6, faceoffsWon: 28, pim: 6, benchPim: 0, ppOpportunities: 3, ppGoals: 0, shGoals: 0, enGoals: 0 });
     return {
       score: { home: h, away: a }, winner, decidedIn, periods: decidedIn === 'regulation' ? 3 : 4,
       team: { home: line(h), away: line(a) }, skaters, goalies, goals, penalties: [], shootout: [],

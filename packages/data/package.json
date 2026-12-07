@@ -7,6 +7,7 @@
   "scripts": {
     "test": "vitest run",
     "build": "tsx scripts/build-league.ts",
+    "careers": "tsx scripts/build-careers.ts",
     "sanity": "tsx scripts/sanity.ts"
   },
   "dependencies": {

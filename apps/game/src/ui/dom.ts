@@ -97,16 +97,43 @@ export function clubLink(id: string, withName = false): HTMLElement {
 /** The Team / Lines / Tactics tabs for the user club's pages. */
 export function teamTabs(current: 'roster' | 'lines' | 'tactics'): HTMLElement {
   const tab = (r: string, label: string) => h('a', { href: `#/${r}`, 'aria-current': r === current ? 'page' : null }, label);
-  return h('nav', { class: 'tabs', 'aria-label': 'Club pages' }, tab('roster', 'Team'), tab('lines', 'Lines'), tab('tactics', 'Tactics'));
+  return h('nav', { class: 'tabs', 'aria-label': 'Team pages' }, tab('roster', 'Team'), tab('lines', 'Lines'), tab('tactics', 'Tactics'));
 }
 
 /** Five star places for a count in halves (0.5..5). Every place is a dim star; a full or half star lays an accent star over it, the half one clipped to half the glyph box by CSS. Text only. */
-export function stars(count: number): HTMLElement {
+export function stars(count: number, opts: { label?: string; cls?: string; locked?: boolean } = {}): HTMLElement {
   const places: HTMLElement[] = [];
   for (let i = 0; i < 5; i++) {
     const kind = count >= i + 1 ? 'full' : count >= i + 0.5 ? 'half' : null;
     places.push(h('span', { class: 'st', 'aria-hidden': 'true' }, '\u2605', kind === null ? null : h('span', { class: `on ${kind}` }, '\u2605')));
   }
-  const label = count === 1 ? '1 star' : `${count} stars`;
-  return h('span', { class: 'stars', role: 'img', 'aria-label': label }, ...places);
+  const label = opts.label ?? (count === 1 ? '1 star' : `${count} stars`);
+  return h('span', { class: `stars${opts.cls ? ` ${opts.cls}` : ''}${opts.locked ? ' locked' : ''}`, role: 'img', 'aria-label': label }, ...places);
+}
+
+export type Sure = 'high' | 'medium' | 'low' | null;
+/** The certainty a potential's stars are drawn with: null (grey) when he has stopped growing or the estimate is not given. */
+
+/**
+ * A potential in stars (smaller than a heading's, `cls` sets where it sits), coloured by how sure the estimate is: low red,
+ * medium yellow, high green, grey (`locked`) when he has stopped growing; plain yellow, with no certainty word, if an open estimate has none. Labelled "3.5 stars, medium"; the colour is never the only signal.
+ */
+export function potStars(count: number, p: { locked: boolean; sure: Sure }, cls = 'pot'): HTMLElement {
+  const word = p.locked ? 'locked' : p.sure;
+  const label = `${count === 1 ? '1 star' : `${count} stars`}${word === null ? '' : `, ${word}`}`;
+  const el = stars(count, { label, cls: p.locked || p.sure === null ? cls : `${cls} pot-${p.sure}`, locked: p.locked });
+  el.setAttribute('title', label);
+  return el;
+}
+
+/** The trend mark beside an overall: a green ▲ or a red ▼; nothing when there is none. */
+/** The hand mark: "L" or "R" with its words as title and label ("Shoots left", a goalie's "Catches right"). */
+export const handWords = (position: string, hand: 'L' | 'R'): string => `${position === 'G' ? 'Catches' : 'Shoots'} ${hand === 'L' ? 'left' : 'right'}`;
+export function handMark(position: string, hand: 'L' | 'R'): HTMLElement {
+  const words = handWords(position, hand);
+  return h('span', { class: 'hand', title: words, 'aria-label': words }, hand);
+}
+
+export function trendMark(t: 'up' | 'down' | null): HTMLElement | null {
+  return t === null ? null : h('span', { class: `trend ${t}`, role: 'img', 'aria-label': t === 'up' ? 'Rising' : 'Falling' }, t === 'up' ? '\u25B2' : '\u25BC');
 }

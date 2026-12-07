@@ -34,7 +34,7 @@ export async function schedulePage(app: App, root: HTMLElement, args: string[]):
   // After today, the day shown can be simmed to (until the season is over).
   const today = app.summary?.date ?? '';
   let simDay: HTMLElement | null = null;
-  if (app.summary?.phase !== 'done' && v.date > today) {
+  if (app.summary?.phase !== 'done' && app.summary?.phase !== 'offseason' && v.date > today) {
     const cs: ClubScheduleView = await app.client.get({ kind: 'clubSchedule' });
     const lastDay = cs.games.reduce((m, g) => (g.date > m ? g.date : m), v.date);
     simDay = simToDate(app, addDays(today, 1), lastDay > v.date ? lastDay : v.date, v.date, true, 'sim-day');
@@ -89,7 +89,7 @@ async function monthPage(app: App, root: HTMLElement, wanted: string | undefined
 
   // Days after today up to the last scheduled game can be simmed to, until the season is over.
   const lastDay = v.games.reduce((m, g) => (g.date > m ? g.date : m), '');
-  const open = app.summary?.phase !== 'done';
+  const open = app.summary?.phase !== 'done' && app.summary?.phase !== 'offseason';
   const pickable = (date: string) => open && date > today && date <= lastDay;
   const pick: Pick = { date: null };
   const lastPlayed = [...v.games].reverse().find((g) => g.score !== undefined);
@@ -104,7 +104,7 @@ async function monthPage(app: App, root: HTMLElement, wanted: string | undefined
       const inMonth = monthOf(date) === ym;
       const isToday = date === today;
       const day = Number(date.slice(8));
-      const num = isToday ? `${day} · today` : inMonth ? String(day) : `${monthName(monthOf(date)).name.slice(0, 3)} ${day}`;
+      const num: string | (string | HTMLElement)[] = isToday ? [String(day), h('span', { class: 'tw' }, ' · today')] : inMonth ? String(day) : `${monthName(monthOf(date)).name.slice(0, 3)} ${day}`;
       const played = g?.score !== undefined;
       const can = pickable(date);
       const body = g === undefined ? [] : [
@@ -112,8 +112,8 @@ async function monthPage(app: App, root: HTMLElement, wanted: string | undefined
         resultText(g, me),
       ];
       const cover = can
-        ? h('button', { type: 'button', class: 'n cover', 'data-pick': date, 'aria-pressed': pick.date === date ? 'true' : 'false', 'aria-label': `${dateLong(date)}: select`, onclick: () => select(date) }, num)
-        : h('a', { class: 'n cover', href: `#/schedule/${date}`, 'aria-label': `${dateLong(date)}: scores` }, num);
+        ? h('button', { type: 'button', class: 'n cover', 'data-pick': date, 'aria-pressed': pick.date === date ? 'true' : 'false', 'aria-label': `${dateLong(date)}: select`, onclick: () => select(date) }, ...(Array.isArray(num) ? num : [num]))
+        : h('a', { class: 'n cover', href: `#/schedule/${date}`, 'aria-label': `${dateLong(date)}: scores` }, ...(Array.isArray(num) ? num : [num]));
       return h('div', { class: `cell${isToday ? ' today' : ''}${inMonth ? '' : ' out'}${played ? ' past' : ''}${can ? ' pickable' : ''}${pick.date === date ? ' sel' : ''}`, 'data-date': date },
         cover,
         g === undefined ? null : played ? h('a', { class: 'game', href: boxHref(g.id), 'aria-label': `Box score, ${dateLong(date)}` }, ...body) : h('div', { class: 'game' }, ...body));

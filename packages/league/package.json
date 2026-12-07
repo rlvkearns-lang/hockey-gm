@@ -6,6 +6,7 @@
   "main": "src/index.ts",
   "scripts": {
     "test": "vitest run",
+    "test:seasons": "vitest run --config vitest.seasons.config.ts",
     "season": "tsx scripts/season.ts"
   },
   "dependencies": {

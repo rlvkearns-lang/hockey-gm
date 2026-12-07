@@ -2,15 +2,24 @@
  * Roster (#/roster: the user club, with a scratch / dress toggle) and a club page (#/club/<id>: any club, read-only):
  * the record, skaters and goalies with position, age, overall, style, badges, where each plays and the season line.
  */
-import { dateShort, decimal, money, pct3, record, signed, toi } from '../format';
-import type { RosterRow, RosterView } from '../protocol';
+import { dateShort, decimal, money, ord, pct3, record, signed, toi } from '../format';
+import type { RosterRow, RosterStats, RosterView } from '../protocol';
 import { autosave } from '../store';
 import type { App } from './app';
-import { clubName, h, kv, playerLink, teamTabs } from './dom';
+import { clubName, h, kv, playerLink, potStars, teamTabs, trendMark } from './dom';
 import { boxHref, opponent, resultCell } from './games';
 import { sortableTable, type Column } from './table';
 
-const ord = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
+
+/** Which season the stat columns show; remembered for the visit (localStorage `hockey-gm.rosterPhase`). */
+type Phase = 'regular' | 'playoffs';
+const PHASE_KEY = 'hockey-gm.rosterPhase';
+function readPhase(): Phase {
+  try { return localStorage.getItem(PHASE_KEY) === 'playoffs' ? 'playoffs' : 'regular'; } catch { return 'regular'; }
+}
+function writePhase(p: Phase): void {
+  try { localStorage.setItem(PHASE_KEY, p); } catch { /* storage blocked: the choice lasts for this visit */ }
+}
 
 const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
 
@@ -59,7 +68,10 @@ export async function rosterPage(app: App, root: HTMLElement, args: string[], ro
   const name: Column<RosterRow> = { key: 'name', label: 'Player', value: (r) => r.name, align: 'left', render: (r) => playerLink(r.id, r.name), stick: 168, class: 'stick-name' };
   const num: Column<RosterRow> = { key: 'num', label: '#', value: (r) => r.number, stick: 44 };
   const pos: Column<RosterRow> = { key: 'pos', label: 'Pos', value: (r) => r.position, align: 'left', stick: 48 };
-  const ovr: Column<RosterRow> = { key: 'ovr', label: 'OVR', title: 'Overall rating', value: (r) => r.overall, class: 'strong', stick: 52 };
+  const ovr: Column<RosterRow> = { key: 'ovr', label: 'OVR', title: 'Overall rating', value: (r) => r.overall, render: (r) => [trendMark(r.trend), r.overall], class: 'strong', stick: 64 };
+  // Potential in stars after OVR, grey once it has stopped moving; only when the save grows its men. At 900px and below only the name sticks.
+  const growth = v.rows.some((r) => r.potential !== null);
+  const pot: Column<RosterRow>[] = growth ? [{ key: 'pot', label: 'POT', title: 'Potential', value: (r) => r.potential?.stars ?? 0, render: (r) => (r.potential === null ? '' : potStars(r.potential.stars, r.potential)), stick: 84 }] : [];
   const age: Column<RosterRow> = { key: 'age', label: 'Age', value: (r) => r.age };
   const next: Column<RosterRow> = { key: 'status', label: 'Next game', value: (r) => (r.status === 'scratched' ? 'zz' : r.status === 'reserve' ? 'z' : r.slot ?? ''), align: 'left', render: (r) => statusCell(r) };
   // Cap hit and the year the contract ends in; a man with none on file sorts last either way.
@@ -68,46 +80,71 @@ export async function rosterPage(app: App, root: HTMLElement, args: string[], ro
   const isD = (r: RosterRow) => r.position === 'LD' || r.position === 'RD';
   const skaters = [...v.rows.filter((r) => r.position !== 'G' && !isD(r)), ...v.rows.filter(isD)], goalies = v.rows.filter((r) => r.position === 'G');
   const rowClass = (r: RosterRow) => (r.status === 'scratched' ? 'out' : r.status === 'reserve' ? 'reserve' : '');
-  const stat = (key: string, label: string, title: string, value: (r: RosterRow) => number, render?: (r: RosterRow) => string, more: Partial<Column<RosterRow>> = {}): Column<RosterRow> =>
-    ({ key, label, title, value, ...(render ? { render } : {}), ...more });
-  const skaterTable = sortableTable<RosterRow>([
-    ...dress, num, name, pos, ovr, next, age, cap, until,
-    { key: 'style', label: 'Style', value: (r) => r.style ?? '', align: 'left', render: (r) => (r.style === null ? '' : h('span', { title: r.secondary ? `Secondary: ${r.secondary}` : null }, r.style)) },
-    { key: 'badges', label: 'Badges', value: (r) => r.badges.length, align: 'left', render: (r) => h('span', { class: 'badges' }, ...r.badges.map((b) => h('span', { class: 'badge' }, b))) },
-    stat('gp', 'GP', 'Games played', (r) => r.gp, undefined, { class: 'sep' }),
-    stat('g', 'G', 'Goals', (r) => r.g),
-    stat('a', 'A', 'Assists', (r) => r.a),
-    stat('p', 'P', 'Points', (r) => r.p, undefined, { class: 'strong' }),
-    stat('pm', '+/−', 'Plus-minus', (r) => r.plusMinus, (r) => signed(r.plusMinus)),
-    stat('pim', 'PIM', 'Penalty minutes', (r) => r.pim),
-    stat('s', 'S', 'Shots on goal', (r) => r.shots),
-    stat('sp', 'S%', 'Shooting percentage', (r) => r.shootingPct, (r) => (r.shots === 0 ? '' : decimal(100 * r.shootingPct, 1))),
-    stat('hit', 'HIT', 'Hits', (r) => r.hits),
-    stat('blk', 'BLK', 'Blocked shots', (r) => r.blocks),
-    stat('tk', 'TK', 'Takeaways', (r) => r.takeaways),
-    stat('gv', 'GV', 'Giveaways', (r) => r.giveaways),
-    stat('fo', 'FO%', 'Faceoffs won', (r) => r.faceoffPct, (r) => (r.faceoffs === 0 ? '' : decimal(100 * r.faceoffPct, 1))),
-    stat('ppg', 'PPG', 'Power-play goals', (r) => r.ppg),
-    stat('ppp', 'PPP', 'Power-play points', (r) => r.ppp),
-    stat('shg', 'SHG', 'Short-handed goals', (r) => r.shg),
-    stat('gwg', 'GWG', 'Game-winning goals', (r) => r.gwg),
-    stat('toi', 'TOI/GP', 'Ice time a game', (r) => r.toiPerGame, (r) => (r.gp > 0 ? toi(r.toiPerGame) : '')),
-    stat('toipp', 'PP/GP', 'Power-play ice time a game', (r) => r.toiPpPerGame, (r) => (r.gp > 0 ? toi(r.toiPpPerGame) : '')),
-    stat('toish', 'SH/GP', 'Short-handed ice time a game', (r) => r.toiShPerGame, (r) => (r.gp > 0 ? toi(r.toiShPerGame) : '')),
-  ], skaters, { class: 'compact roster', rowClass, scroll: true, group: (r) => (isD(r) ? 'DEFENCE' : 'FORWARDS'), groupLabel: (k, n) => `${k} · ${n}` });
-  const goalieTable = sortableTable<RosterRow>([
-    ...dress, num, name, { ...pos, key: 'gpos', label: 'Pos', value: () => 'G' }, ovr, next, age, cap, until,
-    { key: 'gp', label: 'GP', title: 'Games played', value: (r) => r.gp, class: 'sep' },
-    { key: 'gs', label: 'GS', title: 'Games started', value: (r) => r.gs },
-    { key: 'w', label: 'W', title: 'Wins', value: (r) => r.w },
-    { key: 'l', label: 'L', title: 'Losses', value: (r) => r.l },
-    { key: 'otl', label: 'OT', title: 'Overtime and shootout losses', value: (r) => r.otl },
-    { key: 'sa', label: 'SA', title: 'Shots against', value: (r) => r.shotsAgainst },
-    { key: 'sv', label: 'SV', title: 'Saves', value: (r) => r.saves },
-    { key: 'svp', label: 'SV%', title: 'Save percentage', value: (r) => r.savePct, render: (r) => (r.gp > 0 ? pct3(r.savePct) : '') },
-    { key: 'gaa', label: 'GAA', title: 'Goals against a game', value: (r) => r.gaa, render: (r) => (r.gp > 0 ? decimal(r.gaa, 2) : ''), ascFirst: true },
-    { key: 'so', label: 'SO', title: 'Shutouts', value: (r) => r.shutouts },
-  ], goalies, { class: 'compact roster', rowClass, scroll: true, group: () => 'GOALIES', groupLabel: (k, n) => `${k} · ${n}` });
+  const hasPlayoffs = v.hasPlayoffs;
+  let phase: Phase = hasPlayoffs ? readPhase() : 'regular';
+  let sort: { key: string; desc: boolean } | undefined;
+  /** The season line a stat column reads: the regular season's (on the row), or the playoffs' (null for a man with none). */
+  const line = (r: RosterRow): RosterStats | null => (phase === 'playoffs' ? r.playoffs : r);
+  const stat = (key: string, label: string, title: string, value: (s: RosterStats) => number, render?: (s: RosterStats) => string, more: Partial<Column<RosterRow>> = {}): Column<RosterRow> => ({
+    key, label, title, value: (r) => { const s = line(r); return s === null ? 0 : value(s); },
+    render: (r) => { const s = line(r); return s === null ? '' : render ? render(s) : String(value(s)); },
+    ...(phase === 'playoffs' ? { last: (r: RosterRow) => r.playoffs === null } : {}), ...more,
+  });
+  const skaterCols = (): Column<RosterRow>[] => [
+    ...dress, num, name, pos, ovr, ...pot,
+    stat('gp', 'GP', 'Games played', (s) => s.gp, undefined, { class: 'sep' }),
+    stat('g', 'G', 'Goals', (s) => s.g),
+    stat('a', 'A', 'Assists', (s) => s.a),
+    stat('p', 'P', 'Points', (s) => s.p, undefined, { class: 'strong' }),
+    stat('pm', '+/−', 'Plus-minus', (s) => s.plusMinus, (s) => signed(s.plusMinus)),
+    stat('pim', 'PIM', 'Penalty minutes', (s) => s.pim),
+    stat('fgt', 'FGT', 'Fights', (s) => s.fights),
+    stat('s', 'S', 'Shots on goal', (s) => s.shots),
+    stat('sp', 'S%', 'Shooting percentage', (s) => s.shootingPct, (s) => (s.shots === 0 ? '' : decimal(100 * s.shootingPct, 1))),
+    stat('hit', 'HIT', 'Hits', (s) => s.hits),
+    stat('blk', 'BLK', 'Blocked shots', (s) => s.blocks),
+    stat('tk', 'TK', 'Takeaways', (s) => s.takeaways),
+    stat('gv', 'GV', 'Giveaways', (s) => s.giveaways),
+    stat('fo', 'FO%', 'Faceoffs won', (s) => s.faceoffPct, (s) => (s.faceoffs === 0 ? '' : decimal(100 * s.faceoffPct, 1))),
+    stat('ppg', 'PPG', 'Power-play goals', (s) => s.ppg),
+    stat('ppp', 'PPP', 'Power-play points', (s) => s.ppp),
+    stat('shg', 'SHG', 'Short-handed goals', (s) => s.shg),
+    stat('gwg', 'GWG', 'Game-winning goals', (s) => s.gwg),
+    stat('toi', 'TOI/GP', 'Ice time a game', (s) => s.toiPerGame, (s) => (s.gp > 0 ? toi(s.toiPerGame) : '')),
+    stat('toipp', 'PP/GP', 'Power-play ice time a game', (s) => s.toiPpPerGame, (s) => (s.gp > 0 ? toi(s.toiPpPerGame) : '')),
+    stat('toish', 'SH/GP', 'Short-handed ice time a game', (s) => s.toiShPerGame, (s) => (s.gp > 0 ? toi(s.toiShPerGame) : '')),
+    { ...next, class: 'sep' }, age, cap, until,
+    { key: 'style', label: 'Style', value: (r) => r.style ?? '', align: 'left', class: 'wrap', render: (r) => (r.style === null ? '' : h('span', { title: r.secondary ? `Secondary: ${r.secondary}` : null }, r.style)) },
+    { key: 'badges', label: 'Badges', value: (r) => r.badges.length, align: 'left', class: 'wrap', render: (r) => h('span', { class: 'badges' }, ...r.badges.map((b) => h('span', { class: 'badge' }, b))) },
+  ];
+  const goalieCols = (): Column<RosterRow>[] => [
+    ...dress, num, name, { ...pos, key: 'gpos', label: 'Pos', value: () => 'G' }, ovr, ...pot,
+    stat('gp', 'GP', 'Games played', (s) => s.gp, undefined, { class: 'sep' }),
+    stat('gs', 'GS', 'Games started', (s) => s.gs),
+    stat('w', 'W', 'Wins', (s) => s.w),
+    stat('l', 'L', 'Losses', (s) => s.l),
+    stat('otl', 'OT', 'Overtime and shootout losses', (s) => s.otl),
+    stat('sa', 'SA', 'Shots against', (s) => s.shotsAgainst),
+    stat('sv', 'SV', 'Saves', (s) => s.saves),
+    stat('svp', 'SV%', 'Save percentage', (s) => s.savePct, (s) => (s.gp > 0 ? pct3(s.savePct) : '')),
+    stat('gaa', 'GAA', 'Goals against a game', (s) => s.gaa, (s) => (s.gp > 0 ? decimal(s.gaa, 2) : ''), { ascFirst: true }),
+    stat('so', 'SO', 'Shutouts', (s) => s.shutouts),
+    { ...next, class: 'sep' }, age, cap, until,
+  ];
+  const tableBox = h('div', { class: 'roster-tables' });
+  const keep = { onSorted: (key: string, desc: boolean) => { sort = { key, desc }; } };
+  const drawTables = () => {
+    const opts = { class: 'compact roster', rowClass, scroll: true, ...keep };
+    const sk = sortableTable<RosterRow>(skaterCols(), skaters, { ...opts, ...(sort ? { sort } : {}), group: (r) => (isD(r) ? 'DEFENCE' : 'FORWARDS'), groupLabel: (k, n) => `${k} · ${n}` });
+    const gk = sortableTable<RosterRow>(goalieCols(), goalies, { ...opts, ...(sort ? { sort } : {}), group: () => 'GOALIES', groupLabel: (k, n) => `${k} · ${n}` });
+    tableBox.replaceChildren(sk, gk);
+  };
+  drawTables();
+  const phaseBtns = (['regular', 'playoffs'] as const).map((p) => h('button', {
+    type: 'button', 'aria-pressed': String(p === phase),
+    onclick: () => { if (phase === p) return; phase = p; writePhase(p); for (const b of phaseBtns) b.setAttribute('aria-pressed', String(b === phaseBtns[p === 'regular' ? 0 : 1])); drawTables(); },
+  }, p === 'regular' ? 'Regular season' : 'Playoffs'));
+  const phaseSwitch = hasPlayoffs ? h('div', { class: 'seg phase-switch', role: 'group', 'aria-label': 'Season or playoffs' }, ...phaseBtns) : null;
 
   const head = h('div', { class: 'page-head' },
     h('h1', null, editable ? 'Team' : clubName(v.club)),
@@ -134,8 +171,8 @@ export async function rosterPage(app: App, root: HTMLElement, args: string[], ro
     route === 'club' ? h('section', { class: 'panel' }, h('h2', null, 'Recent'), v.recent.length === 0 ? h('p', { class: 'empty' }, 'No games yet')
       : h('ul', { class: 'list' }, ...v.recent.map((g) => h('li', null, h('span', { class: 'when' }, dateShort(g.date)), opponent(g, v.club, true), h('a', { href: boxHref(g.id), class: 'res-link' }, resultCell(g, v.club)))))) : null,
     route === 'club' ? h('section', { class: 'panel' }, h('h2', null, 'Next'), v.next.length === 0 ? h('p', { class: 'empty' }, 'No games left')
-      : h('ul', { class: 'list' }, ...v.next.map((g) => h('li', null, h('span', { class: 'when' }, dateShort(g.date)), opponent(g, v.club), g.label ? h('span', { class: 'muted small' }, g.label) : null)))) : null);
-  root.append(head, h('div', { class: 'team-grid' }, h('div', { class: 'team-main' }, skaterTable, goalieTable), side));
+      : h('ul', { class: 'list' }, ...v.next.map((g) => h('li', { class: g.label ? 'has-label' : null }, h('span', { class: 'when' }, dateShort(g.date)), opponent(g, v.club), g.label ? h('span', { class: 'muted small game-label' }, g.label) : null)))) : null);
+  root.append(head, h('div', { class: 'team-grid' }, h('div', { class: 'team-main' }, phaseSwitch, tableBox), side));
 }
 
 export function clubPage(app: App, root: HTMLElement, args: string[]): Promise<void> {

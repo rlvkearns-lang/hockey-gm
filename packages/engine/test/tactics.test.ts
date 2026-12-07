@@ -143,9 +143,9 @@ describe('tactics: generated teams', () => {
     expect(generateTeam(7, 'T', 'T').tactics).toEqual(generateTeam(7, 'T', 'T').tactics);
     // The roster is a pure function of the seed: a fingerprint (Task 11 took it before tactics; Task 12's styles and
     // badges changed every generated roster on purpose, so it was taken again then; and again for the attribute changes,
-    // Task 1: the attribute list's names and length changed).
-    expect(fnv(JSON.stringify(generateTeam(7, 'T', 'T').players))).toBe('56148a97');
-    expect(fnv(JSON.stringify(generateTeam(1, 'T', 'T').players))).toBe('f78072c5');
+    // Task 1: the attribute list's names and length changed; and again for the deking plan Task 1, the 28th rating: every generated skater carries `deking`, equal to his puck handling, drawn by nothing, so the rosters are otherwise as they were: was '56148a97' and 'f78072c5').
+    expect(fnv(JSON.stringify(generateTeam(7, 'T', 'T').players))).toBe('b0fa211a');
+    expect(fnv(JSON.stringify(generateTeam(1, 'T', 'T').players))).toBe('1b1903e8');
     expect(fnv(JSON.stringify(generateTeam(7, 'T', 'T').lines))).toBe('5f189b89');
     const t = generateTeam(7, 'T', 'T');
     expect(t.tactics).toMatchObject(naturalTactics(t.players, t.lines));

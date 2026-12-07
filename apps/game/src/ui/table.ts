@@ -39,6 +39,8 @@ export type TableOptions<R> = {
    * `sort` then says which column the rows are sorted by.
    */
   onSort?: (key: string, desc: boolean) => void;
+  /** Told the new sort after the table has sorted itself (so a page that redraws the table can start it in the same order). */
+  onSorted?: (key: string, desc: boolean) => void;
   /** Rows under group headings (in the order the groups first appear); a sort reorders inside each group. */
   /** Show the cue that the table scrolls sideways (a shadow on the edge that has more behind it) at every width. */
   scroll?: boolean;
@@ -85,6 +87,7 @@ export function sortableTable<R>(columns: Column<R>[], rows: R[], opts: TableOpt
           sort = sort !== null && sort.key === c.key ? { key: c.key, desc: !sort.desc } : { key: c.key, desc: first };
           if (opts.onSort !== undefined) { opts.onSort(sort.key, sort.desc); return; }
           draw();
+          opts.onSorted?.(sort.key, sort.desc);
         },
       }, c.label));
     }

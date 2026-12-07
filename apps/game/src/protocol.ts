@@ -25,8 +25,14 @@ export type ViewRequest =
   | { kind: 'lines' }
   | { kind: 'tactics' }
   | { kind: 'player'; id: string }
+  /** The small card shown when a name is hovered. */
+  | { kind: 'playerCard'; id: string }
   | { kind: 'stats'; query: StatsQuery }
-  | { kind: 'playoffs' };
+  | { kind: 'playoffs' }
+  /** The summer after the final: who retired, who moved, the team's rookies and re-signings. Only in the off-season. */
+  | { kind: 'offseason' }
+  /** The top bar's two tickers: the next seven days of the user's team and the social posts. */
+  | { kind: 'tickers' };
 
 export type StatsQuery = {
   who: 'skaters' | 'goalies';
@@ -50,6 +56,8 @@ export type Request =
   | { type: 'new'; club: string; seed: number; keep?: boolean }
   | { type: 'load'; json: string }
   | { type: 'sim'; stop: SimStop }
+  /** Begin the next season (only in the off-season); replies with the summary of its first day. */
+  | { type: 'nextSeason' }
   | { type: 'setClub'; club: string; patch: ClubPatch }
   /** Scratch or dress one of the user club's men; a scratched man's slots are left to the coach. */
   | { type: 'scratch'; player: string; scratched: boolean }
@@ -61,6 +69,11 @@ export type FromWorker =
   | { type: 'reply'; id: number; ok: true; data: unknown }
   | { type: 'reply'; id: number; ok: false; error: string };
 
+/** What a page shows of a man's potential (the save's `shown`, whole numbers): stars, tier, how sure, a range; `locked`: he has stopped growing. */
+export type Potential = { stars: number; tier: string; sure: 'high' | 'medium' | 'low' | null; range: [number, number] | null; locked: boolean };
+/** His whole-number overall changed in the latest growth step, within 30 days. */
+export type Trend = 'up' | 'down' | null;
+
 export type StopButton = { stop: NamedStop; label: string };
 
 /** The top bar: the user club's record, the date, the phase and the sim buttons it allows. */
@@ -69,7 +82,9 @@ export type Summary = {
   record: { gp: number; w: number; l: number; otl: number; pts: number };
   /** The next day to play (YYYY-MM-DD); after the final, the day after it. */
   date: string;
-  phase: 'regular' | 'playoffs' | 'done';
+  phase: 'regular' | 'playoffs' | 'done' | 'offseason';
+  /** The season that Start would begin ("2027-28") in the off-season, otherwise null. */
+  nextSeason: string | null;
   /** The current playoff round (1-based) and how many there are; null in the regular season. */
   round: number | null; rounds: number | null;
   /** Whether the user club has a game still to come. */
@@ -110,8 +125,10 @@ export type HomeView = {
   matchup: { game: GameLine; homeRecord: string; awayRecord: string } | null;
   /** The first day of the week strip. */
   from: string;
+  /** The date of the last game on the schedule: days after it cannot be simmed to. */
+  lastDate: string;
   /** Ranked: the user club's items first (see views.ts rankNews), without the last game (the headline shows it). */
-  news: (NewsItem & { playerName?: string })[];
+  news: (NewsItem & { playerName?: string; href?: string })[];
   /** The last day's scores around the league. */
   lastNight: { date: string; games: GameLine[] } | null;
   division: StandingRow[];
@@ -135,7 +152,12 @@ export type DayView = { date: string; prev: string | null; next: string | null; 
 export type ClubScheduleView = { club: string; games: GameLine[] };
 
 export type BoxSkater = { id: string; name: string; number: number; position: string; g: number; a: number; p: number; plusMinus: number; pim: number; s: number; hits: number; blocks: number; fow: number; fol: number; toi: number; ppToi: number; shToi: number };
-export type BoxGoalie = { id: string; name: string; number: number; shotsAgainst: number; saves: number; goalsAgainst: number; savePct: number; toi: number; decision: 'W' | 'L' | 'OTL' | null };
+/** One line of the box score's penalties. `playerId` is '' for a bench penalty; `minutes` is m:ss (`<n> min` for a penalty from a save with no kind, '' for a penalty shot). */
+export type PenaltyItem = {
+  clock: string; club: string; player: string; playerId: string; call: string; minutes: string;
+  servedBy: { id: string; name: string } | null; ejected: boolean; answered: boolean; shot: 'scored' | 'saved' | null;
+};
+export type BoxGoalie = { id: string; name: string; number: number; shotsAgainst: number; saves: number; goalsAgainst: number; savePct: number; toi: number; decision: 'W' | 'L' | 'OTL' | null; pim: number };
 export type BoxGoal = {
   clock: string; side: 'home' | 'away'; club: string;
   scorer: string; scorerId: string; assists: string[]; assistIds: string[];
@@ -158,7 +180,7 @@ export type BoxView = {
   /** Goals a column (the shootout column: 1 for its winner). */
   byPeriod: { home: number[]; away: number[] };
   scoring: { period: string; goals: BoxGoal[] }[];
-  penalties: { period: string; items: { clock: string; club: string; player: string; playerId: string; call: string; minutes: number }[] }[];
+  penalties: { period: string; items: PenaltyItem[] }[];
   shootout: { club: string; shooter: string; shooterId: string; goal: boolean }[];
   /** Team totals: [label, away, home] as strings. */
   team: { label: string; away: string; home: string }[];
@@ -171,22 +193,29 @@ export type BoxView = {
   shots: { home: number; away: number } | null;
 };
 
+/** The counts of one season line on the roster (regular season, or the playoffs): a skater's numbers or a goalie's. */
+export type RosterStats = {
+  gp: number; g: number; a: number; p: number; plusMinus: number; pim: number; fights: number; shots: number; toiPerGame: number;
+  /** The skater's other counts: shooting and faceoff percentages are 0..1 (0 with no shot or faceoff); power-play and short-handed ice time are seconds a game. */
+  shootingPct: number; hits: number; blocks: number; takeaways: number; giveaways: number; faceoffPct: number; faceoffs: number;
+  ppg: number; ppp: number; shg: number; gwg: number; toiPpPerGame: number; toiShPerGame: number;
+  w: number; l: number; otl: number; savePct: number; gaa: number; shutouts: number;
+  gs: number; shotsAgainst: number; saves: number;
+};
 /** A man's season line on the roster: skaters' numbers, or a goalie's. */
-export type RosterRow = {
+export type RosterRow = RosterStats & {
   id: string; name: string; number: number; position: string; age: number; overall: number; shoots: string;
   style: string | null; secondary: string | null; badges: string[];
   /** Scratched by the owner; dressed (in the line-up); or not dressed (the coach or the owner's lines leave him out). */
   status: 'dressed' | 'scratched' | 'reserve';
   /** Where he plays: "Line 1 C", "Pair 2 RD", "Starter", "Backup". */
   slot: string | null;
-  gp: number; g: number; a: number; p: number; plusMinus: number; pim: number; shots: number; toiPerGame: number;
-  /** The skater's other counts: shooting and faceoff percentages are 0..1 (0 with no shot or faceoff); power-play and short-handed ice time are seconds a game. */
-  shootingPct: number; hits: number; blocks: number; takeaways: number; giveaways: number; faceoffPct: number; faceoffs: number;
-  ppg: number; ppp: number; shg: number; gwg: number; toiPpPerGame: number; toiShPerGame: number;
-  w: number; l: number; otl: number; savePct: number; gaa: number; shutouts: number;
-  gs: number; shotsAgainst: number; saves: number;
+  /** The same counts from this season's playoffs; null for a man with no playoff game. */
+  playoffs: RosterStats | null;
   /** The contract's cap hit in dollars and the year it ends in (2032 for "2031-32"); null with none on file. */
   cap: number | null; until: number | null;
+  /** Null for every row when the save has growth off. */
+  potential: Potential | null; trend: Trend;
 };
 export type RosterView = {
   club: string; mine: boolean;
@@ -194,6 +223,8 @@ export type RosterView = {
   /** The club's cap summary and the season's cap limit, in dollars. */
   cap: ClubCap; capLimit: number;
   rows: RosterRow[];
+  /** True when any row has playoff numbers. */
+  hasPlayoffs: boolean;
   /** Whose line-up: the owner's lines (some groups may be the coach's) or all the coach's. */
   lineup: 'owner' | 'coach';
   /** What the coach changed from the owner's choices for the next game. */
@@ -204,7 +235,15 @@ export type RosterView = {
 };
 
 /** `style`: his type, "secondary primary" ("Playmaker Sniper"), the primary alone when pure, null for a goalie or a man with none. `record`: a goalie's "W-L-OTL · .917" once he has played, else ''. */
-export type LineOption = { id: string; name: string; position: string; overall: number; points: number; record: string; style: string | null; scratched: boolean };
+export type LineOption = {
+  id: string; name: string; position: string; /** Which hand: his `shoots`; a goalie's catching hand. */ shoots: 'L' | 'R'; overall: number; points: number; record: string; style: string | null; scratched: boolean; potential: Potential | null; trend: Trend;
+  /** This season as the Stats page counts it (0 before a game); a goalie's `gp` is his games, `wins` his wins and `svPct` his save % (".917", '' before a shot faced); skaters have wins 0 and ''. */
+  gp: number; g: number; a: number; wins: number; svPct: string;
+  /** His age this season. */
+  age: number;
+  /** `yearsLeft` counts this season as 1; null: no contract on file. */
+  contract: { capHit: number; yearsLeft: number; expiry: 'UFA' | 'RFA' } | null;
+};
 /** `off`: the man playing it is out of position (a defenceman at forward or a forward on defence). */
 export type LineSlot = { label: string; own: string; playing: string; off: boolean; /** The man locked into this slot ('' none). The coach may skip a lock he cannot honour: `playing` is who plays. */ lock: string };
 export type LineGroupKey = 'forwards' | 'defence' | 'powerPlay' | 'penaltyKill' | 'overtime';
@@ -238,10 +277,11 @@ export type TacticsView = {
   choices: TacticChoice[];
 };
 
-export type RatingGroup = { group: string; stars: number; items: { key: string; label: string; value: number }[] };
+/** `potential`: his estimated attribute, a whole number above `value` (the outline of the two-part bar); null when he is locked, growth is off or it is not above the value. */
+export type RatingGroup = { group: string; stars: number; /** The whole-number mean of the items: the number beside the group's heading (the one source; the card uses it too). */ average: number; items: { key: string; label: string; value: number; potential: number | null; /** His whole-number rating before the latest growth step when that was within 30 days and it differs now; else null. */ was: number | null }[] };
 export type GameLogRow = {
   id: string; date: string; label: string | null; opp: string; home: boolean; result: string; outcome: 'W' | 'L' | 'OTL';
-  g: number; a: number; plusMinus: number; shots: number; pim: number; hits: number; blocks: number; toi: number;
+  g: number; a: number; plusMinus: number; shots: number; pim: number; fights: number; hits: number; blocks: number; toi: number;
   sa: number; sv: number; ga: number; decision: string | null;
 };
 export type PlayerView = {
@@ -249,14 +289,29 @@ export type PlayerView = {
   heightCm: number; weightKg: number; overall: number; club: string; mine: boolean;
   style: { primary: string; secondary: string | null } | null; badges: string[];
   status: RosterRow['status']; slot: string | null;
+  potential: Potential | null; trend: Trend;
   /** His real contract (display only), or null: not on file. */
   contract: Contract | null;
   ratings: RatingGroup[];
   real: RealLine | null;
+  /** His real NHL lines, one a season, oldest first, each with its row label ("2025-26 (real)"). */
+  realRows: { label: string; line: RealLine }[];
+  /** A man who retired this summer: the page shows only what the summary knows. */
+  retired?: boolean;
   regular: SkaterTotal | GoalieTotal | null; playoffs: SkaterTotal | GoalieTotal | null;
   log: GameLogRow[];
   /** 'all': every game (the user club's box scores are all kept); 'recent': only the last seven days. */
   logCovers: 'all' | 'recent';
+};
+
+/** What the hover card shows: the player page's own numbers in short. `season` is null before he has played; `categories` are the player page's group headings (label, whole rating). A man who retired this summer has `retired: true` and nothing else to show. */
+export type PlayerCard = {
+  id: string; name: string; number: number; position: string; /** His `shoots`; a goalie's catching hand. */ shoots: 'L' | 'R'; age: number; club: string; overall: number; trend: Trend;
+  retired: boolean;
+  potential: Potential | null;
+  contract: { capHit: number; yearsLeft: number; expiry: 'UFA' | 'RFA' } | null;
+  season: { gp: number; g: number; a: number; p: number } | { gp: number; w: number; svPct: string; gaa: string } | null;
+  categories: [string, number][];
 };
 
 export type StatsView = {
@@ -281,6 +336,29 @@ export type PlayoffsView = {
   picture: { conference: string; in: StandingRow[]; out: StandingRow[] }[] | null;
 };
 
+export type OffseasonView = {
+  season: string; next: string; champion: ClubTag; finalist: ClubTag;
+  /** The team's year as labels: "50-25-7", "6th Pacific" (as the top bar writes it), "Champions" / "Out in round 2" / "Missed". */
+  club: { record: string; rank: string; playoffs: string };
+  /** Everyone who retired in the league (`mine`: from the user's team). */
+  /** `last`: his final regular season (GP, G, A, P); absent for a man whose summer was saved before it was recorded. */
+  retired: { id: string; name: string; club: string; age: number; position: string; overall: number; mine: boolean; last?: { gp: number; g: number; a: number; p: number } }[];
+  risers: { id: string; name: string; from: number; to: number }[]; fallers: { id: string; name: string; from: number; to: number }[];
+  /** The user's team only. */
+  rookies: { id: string; name: string; age: number; position: string; overall: number; potential: Potential }[];
+  resigned: { id: string; name: string; years: number; capHit: number }[];
+  /** The slots of the owner's lines a retirement left empty. */
+  holes: string[];
+};
+
+/** One day of the calendar ticker. `opp` is a team abbreviation; `result` reads "W 4-2" once played. */
+export type TickerDay = { date: string; label: string;
+  today: boolean; game: { id: string; opp: string; home: boolean; played: boolean; result?: string } | null };
+/** A post of the social ticker. `mine`: about the user's team. */
+export type SocialPost = { id: string; handle: string; text: string; date: string; mine: boolean };
+/** `days`: today and the next six (none in the off-season, after the season, or once the team is out of the playoffs); `posts`: newest first, at most 20. */
+export type TickersView = { days: TickerDay[]; posts: SocialPost[] };
+
 export type Views = {
   clubs: ClubTag[];
   summary: Summary;
@@ -294,6 +372,9 @@ export type Views = {
   lines: LinesView;
   tactics: TacticsView;
   player: PlayerView;
+  playerCard: PlayerCard;
   stats: StatsView;
   playoffs: PlayoffsView;
+  offseason: OffseasonView;
+  tickers: TickersView;
 };

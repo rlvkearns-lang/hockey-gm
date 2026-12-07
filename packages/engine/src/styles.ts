@@ -71,10 +71,11 @@ export function styleLabel(primary: Style, secondary: Style | null): string {
 
 /** How well `d` matches style `k` (0 to 1): attributes against its bias and habits against its habits (TUNING.styles). */
 /**
- * The mean an attribute is compared against: over every skater rating but durability, which is not a skill (final review
+ * The mean an attribute is compared against: over every skater rating but durability, which is not a skill, and deking, which the
+ * engine does not read yet (deking plan Task 1: so no style or generated team moves with the 28th rating) (final review
  * M10, 2026-12-05: a real iron man rated 95 durability read a point less skilled on every style).
  */
-const SKILLS = SKATER_ATTRS.filter((a) => a !== 'durability');
+const SKILLS = SKATER_ATTRS.filter((a) => a !== 'durability' && a !== 'deking');
 function skillMean(def: PlayerDef): number {
   let mean = 0;
   for (const a of SKILLS) mean += def.attrs[a];

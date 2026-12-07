@@ -2,7 +2,7 @@
  * Box score (#/game/<id>): the line score by period, the scoring summary by period, penalties, the shootout, team
  * totals, each club's skaters and goalies, and the three stars. An older game kept only in summary shows what is left.
  */
-import { dateLong, dateShort, pct3, signed, toi } from '../format';
+import { dateLong, pct3, signed, toi } from '../format';
 import type { BoxGoalie, BoxSkater, BoxView } from '../protocol';
 import type { App } from './app';
 import { chip, clubHref, clubLink, clubName, h, playerLink, section } from './dom';
@@ -42,9 +42,9 @@ export async function boxScorePage(app: App, root: HTMLElement, args: string[]):
           g.gwg ? h('span', { class: 'tag gwg', title: 'Game-winning goal' }, 'GWG') : null,
           h('span', { class: 'num run' }, g.score)))))));
 
-  const stars = section('Three stars', h('ol', { class: 'stars' }, ...v.stars.map((s) => h('li', null, clubLink(s.club), h('b', null, playerLink(s.id, s.name)), s.line ? h('span', { class: 'muted' }, ` ${s.line}`) : null))));
+  const stars = section('Three stars', h('ol', { class: 'three-stars' }, ...v.stars.map((s) => h('li', null, clubLink(s.club), h('b', null, playerLink(s.id, s.name)), s.line ? h('span', { class: 'muted' }, ` ${s.line}`) : null))));
 
-  const back = h('p', { class: 'back' }, h('a', { href: `#/schedule/${v.date}` }, `‹ All scores, ${dateShort(v.date)}`));
+  const back = h('p', { class: 'back' }, h('a', { href: '#/home' }, '‹ Home'));
   const dec = v.decisions.length === 0 ? null : h('p', { class: 'decisions' }, ...v.decisions.map((d) => h('span', { class: 'dec' },
     h('b', null, `${d.decision === 'OTL' ? (v.decidedIn === 'shootout' ? 'SOL' : 'OTL') : d.decision}: `), clubLink(d.club), ' ', playerLink(d.id, d.name))));
   root.append(h('h1', { class: 'sr-only' }, `${clubName(v.away)} at ${clubName(v.home)}`), back, head, dec ?? '', section('Line score', lineScore));
@@ -55,7 +55,13 @@ export async function boxScorePage(app: App, root: HTMLElement, args: string[]):
   }
   const pens = section('Penalties', v.penalties.length === 0 ? h('p', { class: 'muted small' }, 'No penalties') : h('div', null, ...v.penalties.map((p) => h('div', { class: 'period' },
     h('h3', null, /OT$/.test(p.period) ? p.period : `${p.period} period`),
-    h('ul', { class: 'goals' }, ...p.items.map((x) => h('li', null, h('span', { class: 'when num' }, x.clock), chip(x.club), h('span', null, h('b', null, playerLink(x.playerId, x.player)), ` ${x.call}`), h('span', { class: 'num run' }, `${x.minutes} min`))))))));
+    h('ul', { class: 'goals' }, ...p.items.map((x) => h('li', null, h('span', { class: 'when num' }, x.clock), chip(x.club),
+      h('span', { class: 'goal-text' }, x.playerId === '' ? null : h('b', null, playerLink(x.playerId, x.player)), x.playerId === '' ? x.call : ` ${x.call}`,
+        x.servedBy === null ? null : h('span', { class: 'muted' }, ' served by ', playerLink(x.servedBy.id, x.servedBy.name)),
+        x.answered ? h('span', { class: 'muted' }, ' answered the hit') : null,
+        x.shot === null ? null : h('span', { class: x.shot === 'scored' ? 'tag good' : 'tag' }, x.shot)),
+      x.ejected ? h('span', { class: 'tag bad' }, 'ejected') : null,
+      h('span', { class: 'num run' }, x.minutes))))))));
   const so = v.shootout.length === 0 ? null : section('Shootout', h('ol', { class: 'goals' }, ...v.shootout.map((x) => h('li', null, chip(x.club), h('span', null, playerLink(x.shooterId, x.shooter)), h('span', { class: x.goal ? 'tag good' : 'muted' }, x.goal ? 'Goal' : 'No goal')))));
   const team = section('Team totals', sortableTable([
     { key: 'label', label: '', value: (r) => r.label, align: 'left', sortable: false },
@@ -64,7 +70,7 @@ export async function boxScorePage(app: App, root: HTMLElement, args: string[]):
   ], v.team, { class: 'compact' }));
 
   const skaterTable = (rows: BoxSkater[]) => sortableTable<BoxSkater>([
-    { key: 'num', label: '#', value: (r) => r.number },
+    { key: 'num', label: '#', value: (r) => r.number, render: (r) => (r.number > 0 ? String(r.number) : '') },
     { key: 'name', label: 'Skater', value: (r) => r.name, align: 'left', render: (r) => playerLink(r.id, r.name) },
     { key: 'pos', label: 'Pos', value: (r) => r.position, align: 'left' },
     { key: 'g', label: 'G', title: 'Goals', value: (r) => r.g },
@@ -81,13 +87,14 @@ export async function boxScorePage(app: App, root: HTMLElement, args: string[]):
     { key: 'toi', label: 'TOI', title: 'Ice time', value: (r) => r.toi, render: (r) => toi(r.toi) },
   ], rows, { class: 'compact' });
   const goalieTable = (rows: BoxGoalie[]) => sortableTable<BoxGoalie>([
-    { key: 'num', label: '#', value: (r) => r.number },
+    { key: 'num', label: '#', value: (r) => r.number, render: (r) => (r.number > 0 ? String(r.number) : '') },
     { key: 'name', label: 'Goalie', value: (r) => r.name, align: 'left', render: (r) => playerLink(r.id, r.name) },
     { key: 'dec', label: 'Dec', title: 'Decision', value: (r) => r.decision ?? '', align: 'left' },
     { key: 'sa', label: 'SA', title: 'Shots against', value: (r) => r.shotsAgainst },
     { key: 'ga', label: 'GA', title: 'Goals against', value: (r) => r.goalsAgainst },
     { key: 'sv', label: 'SV', title: 'Saves', value: (r) => r.saves },
     { key: 'svp', label: 'SV%', title: 'Save percentage', value: (r) => r.savePct, render: (r) => pct3(r.savePct) },
+    { key: 'pim', label: 'PIM', title: 'Penalty minutes', value: (r) => r.pim },
     { key: 'toi', label: 'TOI', title: 'Ice time', value: (r) => r.toi, render: (r) => toi(r.toi) },
   ], rows, { class: 'compact' });
   const players = (['away', 'home'] as const).map((side) => h('section', { class: 'panel' },

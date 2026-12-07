@@ -3,7 +3,8 @@
  * (TUNING.shootout.rating), best first, nobody twice before every eligible man has shot (a man in the box at the end of
  * overtime is not eligible, unless nobody else is). The away club shoots first (the home club's choice). Three rounds,
  * ended early once one side cannot be caught, then sudden-death rounds. A shot scores with base * up(composite) times
- * the goalie's wrist-shot factor, his mean glove and blocker factor and his night. Shootout shots are not shots on goal
+ * the goalie's wrist-shot factor, his mean glove and blocker factor and his night (`shotChance`, which a penalty shot
+ * uses too). Shootout shots are not shots on goal
  * and not goals: they go to soAttempts and soGoals only.
  */
 import type { Side } from '@hockey/engine';
@@ -21,6 +22,14 @@ function shooters(t: TeamState, box: number[]): number[] {
   return free.length > 0 ? free : all;
 }
 
+/**
+ * The chance that skater `i` of `t` beats the goalie of `opp` in a one-on-one: the shootout's shot and a penalty shot.
+ */
+export function shotChance(t: TeamState, i: number, opp: TeamState): number {
+  const gl = opp.goalie;
+  return Math.min(S.max, Math.max(S.min, S.base * up(t.rates[i]!.so, S.slope) * gl.kindF[WRIST]! * ((gl.gloveF + gl.blockerF) / 2) * opp.goalieNight));
+}
+
 /** Plays the shootout; returns the winning side. */
 export function shootout(rng: Rng, home: TeamState, away: TeamState, homeBox: number[], awayBox: number[], out: SimResult['shootout']): Side {
   const order = { home: shooters(home, homeBox), away: shooters(away, awayBox) };
@@ -29,9 +38,7 @@ export function shootout(rng: Rng, home: TeamState, away: TeamState, homeBox: nu
     const list = order[t.side];
     const i = list[taken[t.side] % list.length]!;
     taken[t.side]++;
-    const gl = opp.goalie;
-    const p = Math.min(S.max, Math.max(S.min, S.base * up(t.rates[i]!.so, S.slope) * gl.kindF[WRIST]! * ((gl.gloveF + gl.blockerF) / 2) * opp.goalieNight));
-    const goal = rng.next() < p;
+    const goal = rng.next() < shotChance(t, i, opp);
     const line = t.lines[i]!;
     line.soAttempts++;
     if (goal) { line.soGoals++; goals[t.side]++; }

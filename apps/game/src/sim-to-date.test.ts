@@ -173,7 +173,7 @@ describe('Calendar: sim to a date', () => {
     await until(() => /Played/.test($('.status')!.textContent ?? ''));
     await idle();
     $<HTMLButtonElement>('.sim button[data-stop="end"]')!.click();
-    await until(() => $('.bar-date')!.textContent!.startsWith('Season over'));
+    await until(() => $('.bar-date')!.textContent!.startsWith('OFF-SEASON'));
     await idle();
     await calendar();
     expect($$('.cell.pickable')).toHaveLength(0);
@@ -181,7 +181,7 @@ describe('Calendar: sim to a date', () => {
     expect($('.cal-list li.pickable')).toBeNull();
   });
 
-  it('a date stop that only crosses a day with no games says nothing; "Season over" only when the season is over', async () => {
+  it('a date stop that only crosses a day with no games says nothing; "OFF-SEASON" only when the season is over', async () => {
     await newGame();
     await calendar('#/schedule/2026-11');
     const go = async (date: string) => {
@@ -201,7 +201,7 @@ describe('Calendar: sim to a date', () => {
     await until(() => /Played/.test($('.status')!.textContent ?? ''));
     await idle();
     $<HTMLButtonElement>('.sim button[data-stop="end"]')!.click();
-    await until(() => $('.bar-date')!.textContent!.startsWith('Season over'));
+    await until(() => $('.bar-date')!.textContent!.startsWith('OFF-SEASON'));
     await idle();
     expect($('.status')!.textContent).not.toMatch(/Nothing left/);
   });
@@ -217,5 +217,35 @@ describe('Calendar: sim to a date', () => {
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect($('.cell.sel')).toBe(cell);
     expect($('.cell.sel')!.dataset.date).toBe(date);
+  });
+});
+
+describe('Home: the next seven days', () => {
+  it('a future day is selected in place (no change of page) and "Sim to <date>" plays up to it', async () => {
+    await newGame();
+    const days = $$<HTMLButtonElement>('.week button.wd');
+    expect(days).toHaveLength(6);
+    expect($('.week .wd.today')!.tagName).toBe('DIV');
+    expect($$('.week a')).toHaveLength(0);
+    const day = days[2]!, date = day.dataset.date!;
+    day.click();
+    expect(location.hash).toBe('#/home');
+    expect(day.getAttribute('aria-pressed')).toBe('true');
+    expect($$('.week button[aria-pressed="true"]')).toHaveLength(1);
+    expect($<HTMLButtonElement>('.week-act button')!.textContent).toBe(`Sim to ${monthDay(date)}`);
+    // Another day moves the selection; the same day again clears it.
+    days[4]!.click();
+    expect($$('.week button[aria-pressed="true"]')).toHaveLength(1);
+    expect($('.week-act button')!.textContent).toBe(`Sim to ${monthDay(days[4]!.dataset.date!)}`);
+    days[4]!.click();
+    expect($('.week-act button')).toBeNull();
+    day.click();
+    $<HTMLButtonElement>('.week-act button')!.click();
+    await idle();
+    expect((await client().get({ kind: 'summary' })).date).toBe(date);
+    await until(() => !document.contains(day));
+    expect(location.hash).toBe('#/home');
+    expect($('.home-grid')).not.toBeNull();
+    expect($$('.week button[aria-pressed="true"]')).toHaveLength(0);
   });
 });
