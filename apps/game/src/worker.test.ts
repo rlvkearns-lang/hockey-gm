@@ -3,7 +3,8 @@
  * a particular player's numbers or a particular game's score: ratings and the league file change under this package.
  */
 import { describe, expect, it } from 'vitest';
-import { goalieTotals, loadFromJson, newLeague, skaterTotals, standings, type LeagueState } from '@hockey/league';
+import { goalieTotals, loadFromJson, newLeague, saveToJson, simUntil, skaterTotals, standings, type LeagueState } from '@hockey/league';
+import { simulateQuick } from '@hockey/sim';
 import type { BoxView, ClubTag, DayView, FromWorker, HomeView, LinesView, Request, StandingsView, Summary, ClubScheduleView } from './protocol';
 import { createHandler } from './worker';
 import { addDays } from './format';
@@ -386,16 +387,17 @@ describe('the worker: seasons roll over', () => {
   });
 
   it('a loaded save that already stands at the final is closed on load', () => {
-    const a = setup();
-    a.call({ type: 'new', club: 'TOR', seed: 11 });
-    // Stop on the last game of the season (growth on: the final just finished, closed by the sim). Build a 'done' save by hand.
-    a.call({ type: 'sim', stop: 'end' });
-    const closed = a.handler.state()!;
-    const open: LeagueState = { ...closed, offseason: null };
+    // A true 'done' state made by the league itself (growth on, the final played, not yet summered).
+    const done = simUntil(newLeague(FILE, 'TOR', 11, { growth: true }), simulateQuick, 'end');
+    expect(done.phase).toBe('done');
+    expect(done.offseason).toBeNull();
+    expect(done.history.length).toBe(0);
+    const open = done;
     const b = setup();
-    const s = b.call<Summary>({ type: 'load', json: JSON.stringify(open) });
+    const s = b.call<Summary>({ type: 'load', json: saveToJson(open) });
     expect(s.phase).toBe('offseason');
     expect(b.handler.state()!.offseason).not.toBeNull();
+    expect(b.handler.state()!.history.length).toBe(1);
   });
 
   it('New game, keep lines still works in season 2, even when the lines name a rookie the league file does not have', () => {
@@ -413,12 +415,23 @@ describe('the worker: seasons roll over', () => {
     defence[0]![1] = rookie.id;
     const stay = forwards[0]![0]!;
     call({ type: 'setClub', club: 'TOR', patch: { lines: { forwards, defence } as never, locks: { 'forwards:0:1': rookie.id } } });
+    const other = club.players.find((p) => !inFile.has(p.id) && p.id !== rookie.id && p.position !== 'G' && !forwards.flat().includes(p.id) && !defence.flat().includes(p.id));
+    const kept = club.players.find((p) => inFile.has(p.id) && p.position !== 'G' && !forwards.flat().includes(p.id) && !defence.flat().includes(p.id));
+    const scratches = [kept!.id, ...(other === undefined ? [] : [other.id])];
+    call({ type: 'setClub', club: 'TOR', patch: { scratches } });
+    const rookieG = club.players.find((p) => !inFile.has(p.id) && p.position === 'G');
+    if (rookieG !== undefined) call({ type: 'setClub', club: 'TOR', patch: { goalie: rookieG.id } });
     call({ type: 'sim', stop: 'week' });
+    expect(handler.state()!.clubs.find((c) => c.id === 'TOR')!.locks).toEqual({ 'forwards:0:1': rookie.id });
     expect(() => call({ type: 'new', club: 'TOR', seed: 13, keep: true })).not.toThrow();
     expect(call<Summary>({ type: 'get', view: { kind: 'summary' } }).season).toBe('2026-27');
     const v = call<LinesView>({ type: 'get', view: { kind: 'lines' } });
     expect(v.groups.find((g) => g.key === 'defence')!.units[0]!.slots[1]!.own).toBe('');
     expect(v.groups.find((g) => g.key === 'forwards')!.units[0]!.slots[0]!.own).toBe(stay);
     expect(v.groups.find((g) => g.key === 'forwards')!.units[0]!.slots[1]!.lock).toBe('');
+    // Scratches of men the new league has stay; a rookie's is dropped. A rookie goalie is no longer the owner's starter.
+    const after = handler.state()!.clubs.find((c) => c.id === 'TOR')!;
+    expect(after.scratches).toEqual([kept!.id]);
+    if (rookieG !== undefined) expect(after.goalie).toBeNull();
   });
 });

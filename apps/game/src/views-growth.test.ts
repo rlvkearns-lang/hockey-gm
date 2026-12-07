@@ -7,7 +7,8 @@ import { newLeague, type LeagueFile, type LeagueState } from '@hockey/league';
 import leagueJson from '@hockey/data/league.json';
 import type { FromWorker, LinesView, OffseasonView, PlayerView, Request, RosterView, Summary } from './protocol';
 import { createHandler } from './worker';
-import { trendOf } from './views-growth';
+import { SKATER_ATTRS } from '@hockey/engine';
+import { attributePotentials, trendOf } from './views-growth';
 
 const FILE = leagueJson as unknown as LeagueFile;
 const HIDDEN = /"(dev|ceil|ceiling|habits|habitLine)"\s*:/;
@@ -70,6 +71,18 @@ describe('potential and trend on the rows', () => {
     }
     const old = rows.find((r) => r.age === 30 && r.position !== 'G')!;
     expect(get<PlayerView>(call, { kind: 'player', id: old.id }).ratings.flatMap((g) => g.items).every((i) => i.potential === null)).toBe(true);
+  });
+
+  it('a rating row is null when his estimate is not above the value (forced)', () => {
+    const st = newLeague(FILE, 'TOR', 1, { growth: true });
+    const p = st.clubs[0]!.players.find((q) => q.position !== 'G' && !st.shown[q.id]!.locked)!;
+    const pot = SKATER_ATTRS.map((k) => p.attrs[k]);
+    const forced: LeagueState = { ...st, shown: { ...st.shown, [p.id]: { ...st.shown[p.id]!, pot } } };
+    expect(attributePotentials(forced, p).size).toBe(0);
+    pot[0] = p.attrs[SKATER_ATTRS[0]!] + 5;
+    expect([...attributePotentials(forced, p).keys()]).toEqual([SKATER_ATTRS[0]]);
+    const low = { ...forced, shown: { ...forced.shown, [p.id]: { ...forced.shown[p.id]!, pot: SKATER_ATTRS.map((k) => p.attrs[k] - 3) } } };
+    expect(attributePotentials(low, p).size).toBe(0);
   });
 
   it('a goalie has outline values too', () => {

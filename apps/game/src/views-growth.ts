@@ -46,7 +46,11 @@ export function attributePotentials(st: LeagueState, p: LeaguePlayer): Map<strin
   return out;
 }
 
-const ORDINAL_FREE = (n: number): string => String(n);
+const shownOrThrow = (st: LeagueState, id: string): Potential => {
+  const x = potentialOf(st, id);
+  if (x === null) throw new Error(`no shown potential for rookie ${id}`);
+  return x;
+};
 
 /** The summer: needs `state.offseason`. The retired list is the league's; rookies and re-signings are the user's team's. */
 export function offseasonView(st: LeagueState): OffseasonView {
@@ -65,12 +69,12 @@ export function offseasonView(st: LeagueState): OffseasonView {
   const dress = (p: { id: string; name: string; age: number; position: string; overall: number }) => ({ id: p.id, name: p.name, age: p.age, position: p.position, overall: wholeRating(p.overall) });
   return {
     season: o.season, next: o.next, champion: tag(o.champion), finalist: tag(o.finalist),
-    club: { record: `${r.w}-${r.l}-${r.otl}`, rank: `${row.division} ${ORDINAL_FREE(row.divisionRank)} · ${row.conference} ${ORDINAL_FREE(row.conferenceRank)}`, playoffs },
+    club: { record: `${r.w}-${r.l}-${r.otl}`, rank: `${row.division} ${row.divisionRank} · ${row.conference} ${row.conferenceRank}`, playoffs },
     retired: o.retired.map((p) => ({ ...dress(p), club: p.club, mine: p.club === mine })),
     // The page shows whole numbers: a mover whose whole number did not change is left out.
     risers: o.risers.map(whole).filter((m) => m.to > m.from),
     fallers: o.fallers.map(whole).filter((m) => m.to < m.from),
-    rookies: o.rookies.filter((p) => p.club === mine).map((p) => ({ ...dress(p), potential: potentialOf(st, p.id) ?? { stars: 0.5, tier: '', sure: null, range: null, locked: true } })),
+    rookies: o.rookies.filter((p) => p.club === mine).map((p) => ({ ...dress(p), potential: shownOrThrow(st, p.id) })),
     resigned: o.resigned.filter((x) => x.club === mine).map((x) => ({ id: x.id, name: x.name, years: x.years, capHit: x.capHit })),
     holes: o.holes.slice(),
   };
