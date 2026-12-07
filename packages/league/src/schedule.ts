@@ -58,9 +58,9 @@ function balance(n: number, edges: [number, number][]): boolean[] {
 
 export function generateSchedule(clubs: Club[], seed: number, games = 84, opts: { start?: string } = {}): GameSlot[] {
   const n = clubs.length;
-  if (n < 2) throw new Error(`a schedule needs at least two clubs (got ${n})`);
+  if (n < 2) throw new Error(`a schedule needs at least two teams (got ${n})`);
   if (!Number.isInteger(games) || games < 1) throw new Error(`games must be a positive integer (got ${games})`);
-  if (n % 2 === 1 && games % 2 === 1) throw new Error(`${n} clubs cannot each play ${games} games (an odd count times an odd count)`);
+  if (n % 2 === 1 && games % 2 === 1) throw new Error(`${n} teams cannot each play ${games} games (an odd count times an odd count)`);
   const rand = rng(seed);
   const order = clubs.map((c) => c.id);
   for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [order[i], order[j]] = [order[j]!, order[i]!]; }

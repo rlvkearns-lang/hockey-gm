@@ -85,7 +85,9 @@ export function home(st: LeagueState): HomeView {
     week: week.map((s) => gameLine(st, s)),
     matchup: ahead === undefined ? null : { game: gameLine(st, ahead), homeRecord: rec(ahead.home), awayRecord: rec(ahead.away) },
     from: sum.date,
+    // News written by an older version of the game said "club": shown as "team" (owner: hockey teams are teams).
     news: rankNews(st, 12, shown)
+      .map((n) => ({ ...n, text: n.text.replace(/\bclub(s?)\b/g, 'team$1') }))
       .map((n) => (n.player !== undefined && who.has(n.player) ? { ...n, playerName: who.get(n.player)!.p.name } : n)),
     lastNight: lastNight(st),
     division: rows.filter((r) => r.division === division),

@@ -28,7 +28,7 @@ export function newLeague(file: LeagueFile, userClub: string, seed: number, opts
     id: c.id, name: c.name, conference: c.conference, division: c.division, colour: c.colour,
     players: c.players, cap: c.cap, lines: null, units: null, tactics: null, goalie: null, scratches: [],
   }));
-  if (!clubs.some((c) => c.id === userClub)) throw new Error(`no club ${userClub} in the league file`);
+  if (!clubs.some((c) => c.id === userClub)) throw new Error(`no team ${userClub} in the league file`);
   const ids = new Set(clubs.map((c) => c.id));
   let start: string;
   let schedule: GameSlot[];
@@ -41,7 +41,7 @@ export function newLeague(file: LeagueFile, userClub: string, seed: number, opts
     start = year !== undefined ? `${year}-10-07` : TUNING.defaultStart;
     schedule = generateSchedule(clubs, seed, 84, { start });
   }
-  for (const s of schedule) if (!ids.has(s.home) || !ids.has(s.away)) throw new Error(`game ${s.id}: ${s.home} v ${s.away} names a club not in the league`);
+  for (const s of schedule) if (!ids.has(s.home) || !ids.has(s.away)) throw new Error(`game ${s.id}: ${s.home} v ${s.away} names a team not in the league`);
   const records: LeagueState['records'] = {};
   for (const c of clubs) records[c.id] = emptyRecord();
   const growth = opts?.growth === true;
@@ -365,7 +365,7 @@ function playDay(st: LeagueState, sim: GameSimulator, mineOnly = false): number 
     const user = pl.get(st.userClub)!;
     st.playoffs = seedPlayoffs(st);
     st.phase = 'playoffs';
-    pushNews(st, d, { kind: 'playoffs', text: `The regular season is over. Playoff clubs: ${st.playoffs.order.map(name).join(', ')}` });
+    pushNews(st, d, { kind: 'playoffs', text: `The regular season is over. Playoff teams: ${st.playoffs.order.map(name).join(', ')}` });
     pushNews(st, d, { kind: 'playoffs', text: user.place === null ? `${name(st.userClub)} miss the playoffs` : `${name(st.userClub)} make the playoffs`, club: st.userClub });
     const first = firstGames(st.playoffs, d + TUNING.playoffGap, st.start);
     st.schedule.push(...first);

@@ -28,7 +28,7 @@ export function loadFromJson(text: string, file?: LeagueFile): LeagueState {
   if (!Array.isArray(s.clubs) || s.clubs.length === 0) bad('clubs', 'is not a list of clubs');
   const ids = new Set<string>();
   for (const c of s.clubs as unknown[]) {
-    if (!isObj(c) || typeof c.id !== 'string' || typeof c.name !== 'string' || !Array.isArray(c.players) || !Array.isArray(c.scratches)) bad('clubs', 'holds a club without id, name, players or scratches');
+    if (!isObj(c) || typeof c.id !== 'string' || typeof c.name !== 'string' || !Array.isArray(c.players) || !Array.isArray(c.scratches)) bad('clubs', 'holds a team without id, name, players or scratches');
     ids.add((c as { id: string }).id);
   }
   if (typeof s.userClub !== 'string' || !ids.has(s.userClub)) bad('userClub', 'names no club in the save');

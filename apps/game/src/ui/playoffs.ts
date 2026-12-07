@@ -44,7 +44,7 @@ export async function playoffsPage(app: App, root: HTMLElement, args: string[]):
       const series = v.series.filter((s) => s.conference === c.conference || c.conference === 'League');
       const cols = [
         { key: 'rank', label: '#', value: (r: (typeof c.in)[number]) => (nhl ? r.conferenceRank : r.leagueRank) },
-        { key: 'club', label: 'Club', value: (r: (typeof c.in)[number]) => r.name, align: 'left' as const, render: (r: (typeof c.in)[number]) => clubLink(r.club, true) },
+        { key: 'club', label: 'Team', value: (r: (typeof c.in)[number]) => r.name, align: 'left' as const, render: (r: (typeof c.in)[number]) => clubLink(r.club, true) },
         { key: 'place', label: 'Place', value: (r: (typeof c.in)[number]) => (r.place === 'division' ? `${r.division} ${r.divisionRank}` : r.place === 'wildcard' ? `Wild card ${r.wildcardRank}` : r.place === 'top16' ? 'In' : 'Out'), align: 'left' as const },
         { key: 'gp', label: 'GP', value: (r: (typeof c.in)[number]) => r.gp },
         { key: 'pts', label: 'PTS', value: (r: (typeof c.in)[number]) => r.pts, class: 'strong' },

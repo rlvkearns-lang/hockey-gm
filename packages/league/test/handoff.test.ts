@@ -30,7 +30,7 @@ describe('setClub', () => {
     const van = st.clubs.find((c) => c.id === 'VAN')!;
     const skaters = van.players.filter((p) => p.position !== 'G').map((p) => p.id);
     const goalies = van.players.filter((p) => p.position === 'G').map((p) => p.id);
-    expect(() => setClub(st, 'XXX', {})).toThrow(/no club XXX/);
+    expect(() => setClub(st, 'XXX', {})).toThrow(/no team XXX/);
     expect(() => setClub(st, 'VAN', { id: 'TOR' } as never)).toThrow(/id/);
     expect(() => setClub(st, 'VAN', { scratches: skaters.slice(4) })).toThrow(/at least five skaters/);
     expect(() => setClub(st, 'VAN', { scratches: goalies })).toThrow(/goalie/);

@@ -97,7 +97,7 @@ export function clubLink(id: string, withName = false): HTMLElement {
 /** The Team / Lines / Tactics tabs for the user club's pages. */
 export function teamTabs(current: 'roster' | 'lines' | 'tactics'): HTMLElement {
   const tab = (r: string, label: string) => h('a', { href: `#/${r}`, 'aria-current': r === current ? 'page' : null }, label);
-  return h('nav', { class: 'tabs', 'aria-label': 'Club pages' }, tab('roster', 'Team'), tab('lines', 'Lines'), tab('tactics', 'Tactics'));
+  return h('nav', { class: 'tabs', 'aria-label': 'Team pages' }, tab('roster', 'Team'), tab('lines', 'Lines'), tab('tactics', 'Tactics'));
 }
 
 /** Five star places for a count in halves (0.5..5). Every place is a dim star; a full or half star lays an accent star over it, the half one clipped to half the glyph box by CSS. Text only. */

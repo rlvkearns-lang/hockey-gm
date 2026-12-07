@@ -117,7 +117,7 @@ function ownerLines(own: NonNullable<ClubState['lines']>, skaters: LeaguePlayer[
     // '' is a slot the owner left to the coach: filled below, no note.
     if (id === undefined || id === '') return null;
     const p = roster.get(id);
-    const why = p === undefined ? (locked ? 'is no longer on the club' : 'is not on the roster') : scratched.has(id) ? 'is scratched' : isGoalie(p) ? 'is a goalie' : !pool.has(id) ? 'cannot play' : used.has(id) ? (locked ? 'is locked into another slot too' : 'is already in the line-up') : null;
+    const why = p === undefined ? (locked ? 'is no longer on the team' : 'is not on the roster') : scratched.has(id) ? 'is scratched' : isGoalie(p) ? 'is a goalie' : !pool.has(id) ? 'cannot play' : used.has(id) ? (locked ? 'is locked into another slot too' : 'is already in the line-up') : null;
     if (why !== null) { notes.push(`${what}: ${p === undefined ? 'a locked player' : p.name} ${why}; the coach filled the slot`); return null; }
     used.add(id);
     return p!;
@@ -199,7 +199,7 @@ export function coachPlan(club: ClubState, ctx: CoachContext): { team: SimTeam; 
       if (skaterCount() >= 5) break;
       scratched.delete(p.id);
       avail = [...avail, p];
-      notes.push(`${p.name} is scratched but the club has fewer than five skaters; the coach dressed him`);
+      notes.push(`${p.name} is scratched but the team has fewer than five skaters; the coach dressed him`);
     }
   }
 
@@ -272,7 +272,7 @@ function applyUnitLocks(club: ClubState, team: SimTeam, locks: Record<string, st
         const key = lockKey(kind, i, k), id = locks[key];
         if (id === undefined) return null;
         const p = roster.get(id);
-        const why = p === undefined ? 'is no longer on the club' : scratched.has(id) ? 'is scratched' : isGoalie(p) ? 'is a goalie' : !onLines.has(id) ? 'is not dressed' : seen.has(id) ? 'is locked into another slot of the unit too' : null;
+        const why = p === undefined ? 'is no longer on the team' : scratched.has(id) ? 'is scratched' : isGoalie(p) ? 'is a goalie' : !onLines.has(id) ? 'is not dressed' : seen.has(id) ? 'is locked into another slot of the unit too' : null;
         if (why !== null) { notes.push(`${slotWords(key)}: ${p?.name ?? 'a locked player'} ${why}; the coach filled the slot`); return null; }
         seen.add(id);
         any = true;

@@ -85,7 +85,7 @@ export function loadContracts(dir: string, clubs: string[]): ContractData {
   if (!existsSync(dir)) throw new Error(`contracts folder ${dir} is missing: run node scripts/fetch-contracts.mjs or change CONTRACTS_DATE (packages/data/src/contracts.ts)`);
   const have = new Set(readdirSync(dir).filter((x) => x.endsWith('.json')).map((x) => x.replace(/\.json$/, '')));
   const missing = clubs.filter((c) => !have.has(c));
-  if (missing.length > 0) throw new Error(`contracts folder ${dir} holds ${clubs.length - missing.length} of ${clubs.length} club files (missing ${missing.join(', ')}): fetch again`);
+  if (missing.length > 0) throw new Error(`contracts folder ${dir} holds ${clubs.length - missing.length} of ${clubs.length} team files (missing ${missing.join(', ')}): fetch again`);
   for (const f of [...clubs].sort().map((c) => `${c}.json`)) {
     const club = f.replace(/\.json$/, '');
     const page = JSON.parse(readFileSync(join(dir, f), 'utf8')) as { data: Row; teamSummary: { capHit: { total: number; deadCap: number }; capSpace: number; upperLimit: number; lowerLimit: number } };
@@ -103,7 +103,7 @@ export function loadContracts(dir: string, clubs: string[]): ContractData {
     const s = page.teamSummary;
     out.caps.set(club, { hit: Math.round(s.capHit.total), dead: Math.round(s.capHit.deadCap), space: Math.round(s.capSpace) });
     if (out.limits === null) out.limits = { upper: s.upperLimit, lower: s.lowerLimit };
-    else if (out.limits.upper !== s.upperLimit || out.limits.lower !== s.lowerLimit) throw new Error(`${club}: the cap limits differ between clubs`);
+    else if (out.limits.upper !== s.upperLimit || out.limits.lower !== s.lowerLimit) throw new Error(`${club}: the cap limits differ between teams`);
   }
   return out;
 }

@@ -140,8 +140,8 @@ function validate(club: ClubState, patch: ClubPatch, before: ClubState): void {
  */
 export function setClub(state: LeagueState, clubId: string, patch: ClubPatch): LeagueState {
   const i = state.clubs.findIndex((c) => c.id === clubId);
-  if (i < 0) throw new Error(`setClub: no club ${clubId} in the league`);
-  if ('id' in patch && (patch as { id?: unknown }).id !== clubId) throw new Error(`setClub: a club's id cannot change (${clubId})`);
+  if (i < 0) throw new Error(`setClub: no team ${clubId} in the league`);
+  if ('id' in patch && (patch as { id?: unknown }).id !== clubId) throw new Error(`setClub: a team's id cannot change (${clubId})`);
   const club: ClubState = { ...state.clubs[i]!, ...patch, id: clubId };
   const out = new Set(club.scratches);
   const avail = club.players.filter((p) => !out.has(p.id));

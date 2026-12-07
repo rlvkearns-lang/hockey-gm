@@ -34,7 +34,7 @@ function shownCtx() {
 
 export function clubOf(st: LeagueState, id: string): ClubState {
   const c = st.clubs.find((x) => x.id === id);
-  if (c === undefined) throw new Error(`no club ${id} in the league`);
+  if (c === undefined) throw new Error(`no team ${id} in the league`);
   return c;
 }
 

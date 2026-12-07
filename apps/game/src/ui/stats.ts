@@ -18,7 +18,7 @@ const pct1 = (x: number) => decimal(100 * x, 1);
 function skaterColumns(): Column<SkaterTotal>[] {
   return [
     { key: 'name', label: 'Player', value: (r) => r.name, align: 'left', render: (r) => playerLink(r.id, r.name), stick: 170, class: 'stick-name' },
-    { key: 'club', label: 'Club', value: (r) => r.club, align: 'left', render: (r) => clubLink(r.club) },
+    { key: 'club', label: 'Team', value: (r) => r.club, align: 'left', render: (r) => clubLink(r.club) },
     { key: 'position', label: 'Pos', value: (r) => r.position, align: 'left' },
     { key: 'gp', label: 'GP', title: 'Games played', value: (r) => r.gp },
     { key: 'g', label: 'G', title: 'Goals', value: (r) => r.g },
@@ -46,7 +46,7 @@ function skaterColumns(): Column<SkaterTotal>[] {
 function goalieColumns(): Column<GoalieTotal>[] {
   return [
     { key: 'name', label: 'Goalie', value: (r) => r.name, align: 'left', render: (r) => playerLink(r.id, r.name), stick: 170, class: 'stick-name' },
-    { key: 'club', label: 'Club', value: (r) => r.club, align: 'left', render: (r) => clubLink(r.club) },
+    { key: 'club', label: 'Team', value: (r) => r.club, align: 'left', render: (r) => clubLink(r.club) },
     { key: 'gp', label: 'GP', title: 'Games played', value: (r) => r.gp },
     { key: 'gs', label: 'GS', title: 'Games started', value: (r) => r.gs },
     { key: 'w', label: 'W', title: 'Wins', value: (r) => r.w, class: 'strong' },
@@ -79,7 +79,7 @@ export async function statsPage(app: App, root: HTMLElement, args: string[]): Pr
   const phase = h('select', { id: 'st-phase', 'aria-label': 'Season or playoffs', disabled: !inPlayoffs },
     h('option', { value: 'regular' }, 'Regular season'), h('option', { value: 'playoffs' }, 'Playoffs'));
   phase.value = q.playoffs ? 'playoffs' : 'regular';
-  const club = h('select', { id: 'st-club', 'aria-label': 'Club' }, h('option', { value: '' }, 'All clubs'),
+  const club = h('select', { id: 'st-club', 'aria-label': 'Team' }, h('option', { value: '' }, 'All teams'),
     ...[...clubs].sort((a, b) => a.name.localeCompare(b.name)).map((c) => h('option', { value: c.id }, `${c.name} (${c.id})`)));
   club.value = q.club ?? '';
   const pos = h('select', { id: 'st-pos', 'aria-label': 'Position', hidden: who === 'goalies' },
@@ -88,7 +88,7 @@ export async function statsPage(app: App, root: HTMLElement, args: string[]): Pr
   const minGp = h('input', { type: 'number', id: 'st-min', min: 0, step: 1, inputmode: 'numeric', 'aria-describedby': 'st-min-note' });
   const filters = h('div', { class: 'filters' },
     h('label', null, h('span', null, 'Games'), phase),
-    h('label', null, h('span', null, 'Club'), club),
+    h('label', null, h('span', null, 'Team'), club),
     who === 'skaters' ? h('label', null, h('span', null, 'Position'), pos) : null,
     h('label', null, h('span', null, 'Min. GP'), minGp));
   const note = h('p', { class: 'muted small', id: 'st-min-note' });

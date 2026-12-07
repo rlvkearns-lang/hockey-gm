@@ -101,7 +101,7 @@ describe('the contracts folder', () => {
     try {
       for (const c of clubs.slice(0, 31)) cpSync(join(real, `${c}.json`), join(dir, `${c}.json`));
       mkdirSync(join(dir, 'x'), { recursive: true });
-      expect(() => loadContracts(dir, clubs)).toThrow(new RegExp(`holds 31 of 32 club files \\(missing ${clubs[31]}\\)`));
+      expect(() => loadContracts(dir, clubs)).toThrow(new RegExp(`holds 31 of 32 team files \\(missing ${clubs[31]}\\)`));
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 });

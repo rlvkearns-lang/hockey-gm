@@ -101,7 +101,7 @@ export function teamUnits(team: SimTeam, lineup: Lineup): TeamUnits {
   for (const { key, kind, size, label } of KINDS) {
     const given = (team.units as Partial<Record<string, unknown>>)[key];
     if (!Array.isArray(given) || given.length === 0 || given.some((u) => !Array.isArray(u) || u.length !== size)) {
-      notes.push(`${label}: the club's units are not lists of ${size}; the coach picked them`);
+      notes.push(`${label}: the team's units are not lists of ${size}; the coach picked them`);
       continue;
     }
     const r = rank[kind];

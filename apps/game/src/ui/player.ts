@@ -56,7 +56,7 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
     h('div', { class: 'big-ovr num', title: 'Overall' }, v.overall),
     v.style !== null ? h('p', { class: 'style' }, h('b', null, v.style.primary), v.style.secondary ? h('span', { class: 'muted' }, ` · ${v.style.secondary}`) : null) : null,
     v.badges.length > 0 ? h('p', { class: 'badges' }, ...v.badges.map((b) => h('span', { class: 'badge' }, b))) : null,
-    h('div', { class: 'kvs' }, kv('Club', clubLink(v.club, true)), kv('Next game', status)),
+    h('div', { class: 'kvs' }, kv('Team', clubLink(v.club, true)), kv('Next game', status)),
     contractBlock(v.contract));
 
   const ratings = h('section', { class: 'panel' }, h('div', { class: 'ratings' }, ...v.ratings.map((g) => h('div', { class: 'rgroup' },
