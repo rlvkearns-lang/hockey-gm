@@ -88,4 +88,14 @@ export const TUNING = {
    * noise of plus or minus `noise`; d is 0 under `minGames` games.
    */
   offseason: { share: 0.52, shift: { skill: 2.5, noise: 0.8, minGames: 20 } },
+  /**
+   * Retirements (offseason.ts): at `always` for certain; from `from` with chance `base` + `perYear` * (age - from) -
+   * `perOverall` * (overall - `centre`) clamped to `min`..`max`; from `under.from` with chance `under.chance` when his
+   * overall is under the replacement level (the `replacement` place among the league's spare forwards, defencemen and goalies).
+   */
+  retire: {
+    always: 45, from: 35, base: 0.12, perYear: 0.10, perOverall: 0.02, centre: 78, min: 0.02, max: 0.9,
+    under: { from: 32, chance: 0.5 },
+    replacement: { F: 12, D: 6, G: 2 },
+  },
 } as const;

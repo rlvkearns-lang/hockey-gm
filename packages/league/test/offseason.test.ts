@@ -109,6 +109,70 @@ describe('the potential shift and the shown potential for next season', () => {
   });
 });
 
+/** The state with these players' ages set (a new state). */
+const withAges = (st: LeagueState, ages: Record<string, number>): LeagueState => ({
+  ...st, clubs: st.clubs.map((c) => ({ ...c, players: c.players.map((p) => (ages[p.id] === undefined ? p : { ...p, age: ages[p.id]! })) })),
+});
+const idsIn = (c: LeagueState['clubs'][number]): string[] => [
+  ...c.players.map((p) => p.id), ...(c.lines === null ? [] : [...c.lines.forwards.flat(), ...c.lines.defence.flat(), c.lines.goalie]),
+  ...(c.units == null ? [] : Object.values(c.units).flat(2)), ...Object.values(c.locks ?? {}), ...(c.goalie === null ? [] : [c.goalie]), ...c.scratches,
+];
+
+describe('retirements', () => {
+  it('retires everyone aged 45 and nobody under 32; league-wide 40 to 130', () => {
+    const c = closeSeason(done);
+    const n = c.offseason!.retired.length;
+    expect(n).toBeGreaterThanOrEqual(40);
+    expect(n).toBeLessThanOrEqual(130);
+    for (const r of c.offseason!.retired) expect(r.age).toBeGreaterThanOrEqual(32);
+    const old = ['A', 'B', 'C'].map((_, i) => done.clubs[i]!.players[0]!.id);
+    const c45 = closeSeason(withAges(done, Object.fromEntries(old.map((id) => [id, 45]))));
+    const gone = new Set(c45.offseason!.retired.map((r) => r.id));
+    for (const id of old) expect(gone.has(id)).toBe(true);
+    expect(c45.history[0]!.retired).toHaveLength(c45.offseason!.retired.length);
+    expect(c45.history[0]!.retired).toContain(done.clubs[0]!.players[0]!.name);
+  });
+
+  it('a retired man is in no roster, line, unit, lock, goalie choice or scratch list, dev or shown', () => {
+    const club = done.clubs.find((c) => c.id === 'TOR')!;
+    const F = club.players.filter((p) => ['C', 'LW', 'RW'].includes(p.position)).map((p) => p.id);
+    const D = club.players.filter((p) => ['LD', 'RD'].includes(p.position)).map((p) => p.id);
+    const G = club.players.filter((p) => p.position === 'G').map((p) => p.id);
+    const crafted: LeagueState = {
+      ...done,
+      clubs: done.clubs.map((c) => c.id !== 'TOR' ? c : {
+        ...c,
+        lines: { forwards: [[F[0]!, F[1]!, F[2]!], [F[3]!, F[4]!, F[5]!]], defence: [[D[0]!, D[1]!]], goalie: G[0]! },
+        units: { powerPlay: [[F[0]!, F[1]!, F[2]!, D[0]!, D[1]!]], penaltyKill: [[F[3]!, F[4]!, D[0]!, D[1]!]], overtime: [[F[0]!, F[1]!, D[0]!]] },
+        locks: { 'forwards:2:0': F[6]!, 'forwards:2:1': F[7]! },
+        goalie: G[0]!, scratches: [F[8]!, F[9]!],
+      }),
+    };
+    const out = [F[0]!, F[7]!, F[8]!, D[0]!, G[0]!];
+    const c = closeSeason(withAges(crafted, Object.fromEntries(out.map((id) => [id, 45]))));
+    const t = c.clubs.find((x) => x.id === 'TOR')!;
+    for (const id of out) {
+      expect(idsIn(t)).not.toContain(id);
+      expect(c.dev[id]).toBeUndefined();
+      expect(c.shown[id]).toBeUndefined();
+    }
+    // The men still there stay where the owner put them; the empty slots are the coach's.
+    expect(t.lines!.forwards[0]).toEqual(['', F[1], F[2]]);
+    expect(t.lines!.forwards[1]).toEqual([F[3], F[4], F[5]]);
+    expect(t.lines!.defence[0]).toEqual(['', D[1]]);
+    expect(t.lines!.goalie).toBe('');
+    expect(t.goalie).toBeNull();
+    expect(t.units!.powerPlay[0]).toEqual(['', F[1], F[2], '', D[1]]);
+    expect(t.locks).toEqual({ 'forwards:2:0': F[6] });
+    expect(t.scratches).toEqual([F[9]]);
+    const name = (id: string) => club.players.find((p) => p.id === id)!.name;
+    expect(c.offseason!.holes).toContain(`Line 1 LW: ${name(F[0]!)} retired`);
+    expect(c.offseason!.holes).toContain(`Pair 1 LD: ${name(D[0]!)} retired`);
+    expect(c.offseason!.holes).toContain(`Goalie: ${name(G[0]!)} retired`);
+    expect(c.offseason!.holes.filter((h) => h.startsWith('Goalie'))).toHaveLength(1);
+  });
+});
+
 describe('the new fields are filled everywhere (P2)', () => {
   it('newLeague, a version 2 conversion and a version 3 save without them', () => {
     const st = newLeague(leagueFile(), 'TOR', 7, { growth: true });
