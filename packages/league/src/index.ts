@@ -13,7 +13,7 @@ export { closeSeason, openSummer, finishSummer, startNextSeason, retireChance } 
 export { lotteryOrder, draftOrder, onClock, draftPick, draftSim, setDraftAuto, draftYear, lotteryShown, revealLottery } from './draft';
 export { nextSeasonLabel } from './labels';
 export { makeRookie } from './rookies';
-export { makeupOf, styleName, type Makeup } from './makeup';
+export { styleName } from './makeup';
 export { TUNING } from './tuning';
 export { seasonLines, careerBaseFrom, withCareers, ordinal } from './careers';
 export { seasonAwards, isRookie } from './awards';

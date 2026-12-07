@@ -110,7 +110,7 @@ describe('the lottery', () => {
 
   it('records the draw wins of the summer: every team that won a draw, moved up or not', () => {
     const l = open.draft!.lottery;
-    const { winners } = drawLottery(l.slice().sort((a, b) => a.before - b.before).map((x) => x.club), done.seed, open.draft!.year, {});
+    const { winners } = drawLottery(l.slice().sort((a, b) => a.before - b.before).map((x) => x.club), done.seed, open.draft!.year, done.lotteryWins ?? {});
     for (const x of l) expect(open.lotteryWins?.[x.club]?.includes(open.draft!.year) ?? false).toBe(winners.includes(x.club));
   });
 });

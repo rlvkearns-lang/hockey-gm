@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { GOALIE_ATTRS, SKATER_ATTRS, STYLES } from '@hockey/engine';
 import prospectsJson from '@hockey/data/prospects.json';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { makeClass, makeRookie, newLeague, openSummer, simUntil, TUNING, type LeagueState, type ProspectsFile } from '../src/index';
+import { makeClass, makeRookie, newLeague, openSummer, simUntil, type LeagueState, type ProspectsFile } from '../src/index';
 import { draftYear, drawLottery, lotteryOrder, openDraft } from '../src/draft';
 import { streamOf } from '../src/growth';
 import { makeupOf, styleName } from '../src/makeup';
@@ -31,7 +31,7 @@ describe('makeupOf', () => {
   it('names every style, and the names are all different', () => {
     const names = (Object.keys(STYLES) as (keyof typeof STYLES)[]).map((k) => styleName(k));
     expect(new Set(names).size).toBe(names.length);
-    for (const n of names) expect(n.length).toBeGreaterThan(3);
+    expect(names.slice().sort()).toEqual(['Sniper', 'Playmaker', 'Power forward', 'Two-way forward', 'Grinder', 'Offensive defenceman', 'Two-way defenceman', 'Defensive defenceman', 'Shutdown forward', 'Speedster', 'Enforcer'].sort());
   });
 });
 
@@ -64,6 +64,12 @@ describe('makeRookie without a make-up', () => {
     expect(p.style).toEqual({ primary: m.primary, secondary: m.secondary });
     const q = makeRookie(streamOf(2, 'c', 'd'), 'TOR', 'C', 70, 'x1', '2027-28', undefined, m);
     expect(q.style).toEqual(p.style);
+    const best = (x: typeof p) => SKATER_ATTRS.slice().sort((a, b) => x.attrs[b] - x.attrs[a] || (a < b ? -1 : 1)).slice(0, 5);
+    expect(best(q)).toEqual(best(p));
+    const other = makeupOf({ id: 'x2', position: 'C' }, 4);
+    const r = makeRookie(streamOf(1, 'a', 'b'), 'TOR', 'C', 70, 'x1', '2027-28', undefined, { ...m, noise: other.noise });
+    expect(r.style).toEqual(p.style);
+    expect(r.attrs).not.toEqual(p.attrs);
   });
 });
 
@@ -80,7 +86,6 @@ describe('the class by rank', () => {
       expect(top.filter((p) => gradeOfLeague(p.league) === 'C').length).toBeLessThanOrEqual(6);
     }
     expect(createHash('sha256').update(JSON.stringify(counts)).digest('hex')).toBe('31e0ddf99345d82292e9aebe79afc16ab41c076fe8cb84e9a1e6c1bb0decde47');
-    expect(TUNING.prospects.rankByGrade).toBeDefined();
   });
 });
 

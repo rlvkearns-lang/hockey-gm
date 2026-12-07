@@ -3,9 +3,9 @@
  * style, attributes around the level with the style's bias, habits blended from the styles, badges earned) and then moved
  * so his overall (`rerate`, offset 0) is the level asked.
  */
-import { GOALIE_ATTRS, SKATER_ATTRS, type Position, type Style } from '@hockey/engine';
+import { GOALIE_ATTRS, SKATER_ATTRS, type Position } from '@hockey/engine';
 import { PLAYER_TYPES } from '@hockey/engine/src/player-types';
-import { STYLES, blendHabits, groupOf, stylesFor, stylesOf } from '@hockey/engine/src/styles';
+import { STYLES, blendHabits, groupOf } from '@hockey/engine/src/styles';
 import { TUNING as ENGINE } from '@hockey/engine/src/tuning';
 import FIGHTING from './fighting-table.json';
 import { flatContract } from './labels';
@@ -13,8 +13,7 @@ import { GOALIE_KIND, KIND_OF, gauss, makeDev, rerate, streamOf } from './growth
 import { potentialOverall } from './potential';
 import { prospectAge } from './prospects';
 import { drawName } from './names';
-import type { Makeup } from './makeup';
-import { makeupOf } from './makeup';
+import { drawMakeup, makeupOf, type Makeup } from './makeup';
 import { TUNING } from './tuning';
 import type { ClubState, Dev, LeaguePlayer, Prospect } from './types';
 
@@ -45,14 +44,7 @@ export function makeRookie(rnd: () => number, club: string, position: Position, 
   const isG = position === 'G';
   const age = R.age.min + Math.floor(rnd() * (R.age.max - R.age.min + 1));
   const name = drawName(rnd, R.countries, taken);
-  let primary: Style | null = null, secondary: Style | null = null;
-  if (makeup !== undefined) { primary = makeup.primary; secondary = makeup.secondary; }
-  else if (!isG) {
-    const styles = stylesFor(position);
-    primary = styles[Math.floor(rnd() * styles.length)]!;
-    const others = stylesOf(groupOf(position)!).filter((k) => k !== primary);
-    secondary = rnd() < ENGINE.styles.secondaryChance ? others[Math.floor(rnd() * others.length)]! : null;
-  }
+  const { primary, secondary, noise, gNoise } = makeup ?? drawMakeup(rnd, position);
   const typeKey = primary === null ? 'Goalie' : STYLES[primary].typeKey;
   const def = PLAYER_TYPES[typeKey]!;
   const bias: Record<string, number> = {};
@@ -61,8 +53,6 @@ export function makeRookie(rnd: () => number, club: string, position: Position, 
     if (secondary !== null) for (const [k, v] of Object.entries(STYLES[secondary].attrBias)) bias[k] = (bias[k] ?? 0) + ENGINE.styles.secondaryBias * (v as number);
   }
   const dekingBias = isG ? 0 : R.dekingBias[groupOf(position) === 'D' ? 'D' : 'F'];
-  const noise = makeup?.noise ?? SKATER_ATTRS.map(() => 7 * gauss(rnd));
-  const gNoise = makeup?.gNoise ?? GOALIE_ATTRS.map(() => 6 * gauss(rnd));
   const lowNoise = SKATER_ATTRS.map(() => 3 * gauss(rnd));
   const [h0, h1] = def.build.heightCm, [w0, w1] = def.build.weightKg;
   const shoots: 'L' | 'R' = position === 'LW' || position === 'LD' ? (rnd() < 0.8 ? 'L' : 'R') : position === 'G' ? 'L' : rnd() < 0.8 ? 'R' : 'L';

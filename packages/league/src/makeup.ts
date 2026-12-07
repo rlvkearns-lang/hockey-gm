@@ -10,10 +10,8 @@ import { gauss, streamOf } from './growth';
 
 export type Makeup = { primary: Style | null; secondary: Style | null; noise: number[]; gNoise: number[] };
 
-/** His make-up: the draws `makeRookie` makes for style and attribute noise, in its order. A goalie has no style. Pure. */
-export function makeupOf(p: { id: string; position: string }, seed: number): Makeup {
-  const rnd = streamOf(seed, p.id, 'prospect:makeup');
-  const position = p.position as Position;
+/** The make-up draws in their order: primary style, second style (a skater), the skater noises, the goalie noises. A goalie has no style. */
+export function drawMakeup(rnd: () => number, position: Position): Makeup {
   let primary: Style | null = null, secondary: Style | null = null;
   if (position !== 'G') {
     const styles = stylesFor(position);
@@ -24,6 +22,11 @@ export function makeupOf(p: { id: string; position: string }, seed: number): Mak
   const noise = SKATER_ATTRS.map(() => 7 * gauss(rnd));
   const gNoise = GOALIE_ATTRS.map(() => 6 * gauss(rnd));
   return { primary, secondary, noise, gNoise };
+}
+
+/** His make-up, from his id and the seed. Pure. */
+export function makeupOf(p: { id: string; position: string }, seed: number): Makeup {
+  return drawMakeup(streamOf(seed, p.id, 'prospect:makeup'), p.position as Position);
 }
 
 const NAMES: Record<Style, string> = {
