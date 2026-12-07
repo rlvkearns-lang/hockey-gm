@@ -132,13 +132,12 @@ export function linesView(st: LeagueState): LinesView {
   const sk = new Map(skaterTotals(st, { club: club.id }).map((x) => [x.id, x]));
   const scratched = new Set(club.scratches);
   const gt = new Map(goalieTotals(st, { club: club.id }).map((x) => [x.id, x]));
-  const firstYear = Number(st.season.slice(0, 4));
   const option = (p: LeaguePlayer): LineOption => {
     const s = sk.get(p.id), g = gt.get(p.id), c = p.contract;
     return {
       id: p.id, name: p.name, position: p.position, overall: wholeRating(p.overall), points: s?.p ?? 0, record: goalieLine(g), style: isGoalie(p) ? null : styleLabel(p.style), scratched: scratched.has(p.id), potential: potentialOf(st, p.id), trend: trendOf(st, p.id),
       age: p.age, gp: s?.gp ?? g?.gp ?? 0, g: s?.g ?? 0, a: s?.a ?? 0, wins: g?.w ?? 0, svPct: g === undefined || g.sa === 0 ? '' : pct3(g.savePct),
-      contract: c === null || c === undefined ? null : { capHit: c.capHit, yearsLeft: Math.max(1, Number(c.through.slice(0, 4)) - firstYear + 1), expiry: c.expiry },
+      contract: c === null || c === undefined ? null : { capHit: c.capHit, yearsLeft: Math.max(1, c.years.length), expiry: c.expiry },
     };
   };
   const order = (a: LeaguePlayer, b: LeaguePlayer) => groupOrder(a.position) - groupOrder(b.position) || b.overall - a.overall || a.name.localeCompare(b.name);

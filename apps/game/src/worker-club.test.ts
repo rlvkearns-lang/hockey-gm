@@ -464,3 +464,31 @@ describe('the age on a Lines chip', () => {
     expect(v.skaters.every((o) => o.age >= 17 && o.age <= 45)).toBe(true);
   });
 });
+
+describe('years left on a chip through the summer', () => {
+  it('a man re-signed for N years shows N in the off-season; three years left in-season is two in the off-season and two after the next season starts', () => {
+    const { handler, call } = setup();
+    call({ type: 'new', club: 'VAN', seed: 1 });
+    const left = (id: string) => {
+      const v = call<LinesView>({ type: 'get', view: { kind: 'lines' } });
+      return [...v.skaters, ...v.goalies].find((o) => o.id === id)?.contract?.yearsLeft;
+    };
+    const club = () => handler.state()!.clubs.find((c) => c.id === 'VAN')!;
+    // Three seasons left, named by their own season list, not by the chip's arithmetic.
+    const three = club().players.filter((p) => p.contract !== null && p.contract.years.length === 3).map((p) => p.id);
+    expect(three.length).toBeGreaterThan(0);
+    for (const id of three) expect(left(id)).toBe(3);
+    call({ type: 'sim', stop: 'seasonEnd' });
+    call({ type: 'sim', stop: 'end' });
+    const st = handler.state()!;
+    expect(st.offseason).not.toBeNull();
+    const signed = st.offseason!.resigned.filter((r) => r.club === 'VAN');
+    expect(signed.length).toBeGreaterThan(0);
+    for (const r of signed) expect(left(r.id), r.name).toBe(r.years);
+    const kept = three.filter((id) => club().players.some((p) => p.id === id));
+    expect(kept.length).toBeGreaterThan(0);
+    for (const id of kept) expect(left(id)).toBe(2);
+    call({ type: 'nextSeason' });
+    for (const id of kept.filter((k) => club().players.some((p) => p.id === k))) expect(left(id)).toBe(2);
+  });
+});
