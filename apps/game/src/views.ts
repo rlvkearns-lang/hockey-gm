@@ -7,6 +7,7 @@ import type { SimResult } from '@hockey/sim';
 import { penaltyItem } from './penalty-words';
 import { addDays, clock, dayHead, periodLabel, pct3 } from './format';
 import { socialPosts } from './social';
+import { rookieIds } from './rookie-class';
 import type { BoxGoal, BoxGoalie, BoxSkater, BoxView, ClubScheduleView, ClubTag, DayView, GameLine, HomeView, Leader, ScorerRow, StandingsView, StopButton, Summary, TickerDay, TickersView } from './protocol';
 
 /** A rating as the page shows it: a whole number (the league file stores ratings to one decimal on the raised scale, ruling T12.2). */
@@ -85,6 +86,7 @@ export function home(st: LeagueState): HomeView {
   const who = players(st);
   const lead = (list: typeof sk, value: (x: (typeof sk)[number]) => number): Leader[] =>
     list.slice(0, 5).map((x) => ({ id: x.id, name: x.name, club: x.club, position: x.position, gp: x.gp, value: String(value(x)) }));
+  const rookie = rookieIds(st);
   const byGoals = [...sk].sort((a, b) => b.g - a.g || b.p - a.p);
   const byAssists = [...sk].sort((a, b) => b.a - a.a || b.p - a.p);
   const maxGp = Math.max(0, ...Object.values(st.records).map((r) => r.gp));
@@ -105,6 +107,7 @@ export function home(st: LeagueState): HomeView {
     division: rows.filter((r) => r.division === division),
     divisionName: division,
     leaders: {
+      rookies: lead(sk.filter((x) => rookie.has(x.id)), (x) => x.p),
       points: lead(sk, (x) => x.p), goals: lead(byGoals, (x) => x.g), assists: lead(byAssists, (x) => x.a),
       savePct: gk.map((g) => ({ id: g.id, name: g.name, club: g.club, position: 'G', gp: g.gp, value: pct3(g.savePct) })),
     },

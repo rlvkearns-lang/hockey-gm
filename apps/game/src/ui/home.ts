@@ -112,7 +112,7 @@ function news(v: HomeView): HTMLElement {
 }
 
 /** A heading that is a link: the Stats page set up for what the heading says (the href is the real route, so middle-click works). */
-function statsHead(text: string, q: { who: 'skaters' | 'goalies'; club?: string; sort: string }): HTMLElement {
+function statsHead(text: string, q: { who: 'skaters' | 'goalies'; club?: string; sort: string; rookies?: boolean }): HTMLElement {
   return h('h2', null, h('a', { class: 'h-link', href: `#/stats/${q.who}`, onclick: () => presetStats(q) }, text));
 }
 
@@ -150,12 +150,12 @@ function scoring(v: HomeView, me: string): HTMLElement {
 }
 
 function leaders(v: HomeView, me: string): HTMLElement {
-  const board = (title: string, q: { who: 'skaters' | 'goalies'; sort: string }, list: Leader[]) => h('div', { class: 'board' },
+  const board = (title: string, q: { who: 'skaters' | 'goalies'; sort: string; rookies?: boolean }, list: Leader[]) => h('div', { class: 'board' },
     statsHead(title, q),
     list.length === 0 ? h('p', { class: 'empty' }, '—')
       : h('div', { class: 'rows' }, ...list.map((l) => h('div', { class: `r r-lead${l.club === me ? ' mine' : ''}` },
         h('span', { class: 'nm' }, playerLink(l.id, initialName(l.name))), h('span', { class: 'm' }, h('a', { href: clubHref(l.club) }, l.club), ` · ${l.gp} GP`), h('span', { class: 'b' }, l.value)))));
-  return h('section', { class: 'panel leaders' }, board('League scoring', { who: 'skaters', sort: 'p' }, v.leaders.points), board('Goals', { who: 'skaters', sort: 'g' }, v.leaders.goals), board('Assists', { who: 'skaters', sort: 'a' }, v.leaders.assists), board('Save %', { who: 'goalies', sort: 'savePct' }, v.leaders.savePct));
+  return h('section', { class: 'panel leaders' }, board('League scoring', { who: 'skaters', sort: 'p' }, v.leaders.points), board('Goals', { who: 'skaters', sort: 'g' }, v.leaders.goals), board('Assists', { who: 'skaters', sort: 'a' }, v.leaders.assists), board('Save %', { who: 'goalies', sort: 'savePct' }, v.leaders.savePct), board('Rookie scoring', { who: 'skaters', sort: 'p', rookies: true }, v.leaders.rookies));
 }
 
 function ticker(v: HomeView, me: string): HTMLElement | null {

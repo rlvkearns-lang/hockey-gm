@@ -44,6 +44,8 @@ export type StatsQuery = {
   pos?: string;
   /** Minimum games for a rate stat to rank (default: about a third of the most games a club has played). */
   minGp?: number;
+  /** Only rookies (the league's `isRookie`, for the season being shown). */
+  rookies?: boolean;
   sort: string;
   desc: boolean;
   /** 0-based; PAGE_SIZE rows a page. */
@@ -135,7 +137,7 @@ export type HomeView = {
   lastNight: { date: string; games: GameLine[] } | null;
   division: StandingRow[];
   divisionName: string;
-  leaders: { points: Leader[]; goals: Leader[]; assists: Leader[]; savePct: Leader[] };
+  leaders: { points: Leader[]; goals: Leader[]; assists: Leader[]; savePct: Leader[]; rookies: Leader[] };
   /** The user club's top scorers (regular season). */
   topScorers: ScorerRow[];
   /** The user club's last five games played (oldest first) and its scorers over them. */

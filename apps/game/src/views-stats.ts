@@ -4,6 +4,7 @@
  */
 import { goalieTotals, seedPlayoffs, skaterTotals, standings, type GoalieTotal, type LeagueState, type Series, type SkaterTotal } from '@hockey/league';
 import { gameLine } from './views';
+import { rookieIds } from './rookie-class';
 import { PAGE_SIZE, type PlayoffsView, type SeriesView, type StatsQuery, type StatsView } from './protocol';
 
 type Row = SkaterTotal | GoalieTotal;
@@ -27,6 +28,7 @@ export function statsView(st: LeagueState, q: StatsQuery): StatsView {
   const rates = goalies ? RATES.goalies : RATES.skaters;
   // The ranking pool: every filter but the club's. A club's list takes its numbers from the league's order.
   let pool = all;
+  if (q.rookies === true) { const ids = rookieIds(st); pool = pool.filter((r) => ids.has(r.id)); }
   if (!goalies && q.pos !== undefined && q.pos !== '') {
     const pos = q.pos;
     pool = pool.filter((r) => { const p = (r as SkaterTotal).position; return pos === 'F' ? FORWARD.has(p) : pos === 'D' ? DEFENCE.has(p) : p === pos; });

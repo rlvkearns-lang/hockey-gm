@@ -153,3 +153,15 @@ describe('a played season', () => {
   });
   it('tuning holds the weights', () => { expect(TUNING.awards.hart.lean).toBeGreaterThan(0); });
 });
+
+describe('isRookie', () => {
+  it('is the Calder rule: under maxAge and maxGames or fewer before, careerBase first, gamesBefore otherwise', async () => {
+    const { isRookie } = await import('../src/index');
+    const st = made([], {}, {}, { gamesBefore: { a: 25, b: 26, c: 90 }, careerBase: { c: [10, 0, 0] } });
+    expect(isRookie(st, { id: 'a', age: 22 })).toBe(true);
+    expect(isRookie(st, { id: 'b', age: 22 })).toBe(false);
+    expect(isRookie(st, { id: 'c', age: 22 })).toBe(true);
+    expect(isRookie(st, { id: 'a', age: TUNING.awards.calder.maxAge })).toBe(false);
+    expect(isRookie(st, { id: 'zz', age: 19 })).toBe(true);
+  });
+});

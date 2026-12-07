@@ -14,8 +14,8 @@ import { sortableTable, type Column } from './table';
 const last: { skaters: StatsQuery | null; goalies: StatsQuery | null; club?: string; playoffs: boolean } = { skaters: null, goalies: null, playoffs: false };
 
 /** Sets the memory the page opens from: regular season, first page, no position filter, the sort descending, a team or all. */
-export function presetStats(q: { who: 'skaters' | 'goalies'; club?: string; sort: string }): void {
-  last[q.who] = { who: q.who, playoffs: false, club: q.club, pos: undefined, sort: q.sort, desc: true, page: 0 };
+export function presetStats(q: { who: 'skaters' | 'goalies'; club?: string; sort: string; rookies?: boolean }): void {
+  last[q.who] = { who: q.who, playoffs: false, club: q.club, pos: undefined, rookies: q.rookies === true ? true : undefined, sort: q.sort, desc: true, page: 0 };
   last.club = q.club;
   last.playoffs = false;
 }
@@ -94,11 +94,14 @@ export async function statsPage(app: App, root: HTMLElement, args: string[]): Pr
     ...[['', 'All skaters'], ['F', 'Forwards'], ['D', 'Defencemen'], ['C', 'Centres'], ['LW', 'Left wings'], ['RW', 'Right wings']].map(([v, l]) => h('option', { value: v! }, l!)));
   pos.value = q.pos ?? '';
   const minGp = h('input', { type: 'number', id: 'st-min', min: 0, step: 1, inputmode: 'numeric', 'aria-describedby': 'st-min-note' });
+  const rookies = h('input', { type: 'checkbox', id: 'st-rookies' });
+  rookies.checked = q.rookies === true;
   const filters = h('div', { class: 'filters' },
     h('label', null, h('span', null, 'Games'), phase),
     h('label', null, h('span', null, 'Team'), club),
     who === 'skaters' ? h('label', null, h('span', null, 'Position'), pos) : null,
-    h('label', null, h('span', null, 'Min. GP'), minGp));
+    h('label', null, h('span', null, 'Min. GP'), minGp),
+    h('label', { class: 'check' }, rookies, h('span', null, 'Rookies')));
   const note = h('p', { class: 'muted small', id: 'st-min-note' });
   const out = h('div', { class: 'stats-out' });
   const pager = h('div', { class: 'pager' });
@@ -137,6 +140,7 @@ export async function statsPage(app: App, root: HTMLElement, args: string[]): Pr
   phase.addEventListener('change', () => { q = { ...q, playoffs: phase.value === 'playoffs', page: 0 }; void load(); });
   club.addEventListener('change', () => { q = { ...q, club: club.value === '' ? undefined : club.value, page: 0 }; void load(); });
   pos.addEventListener('change', () => { q = { ...q, pos: pos.value === '' ? undefined : pos.value, page: 0 }; void load(); });
+  rookies.addEventListener('change', () => { q = { ...q, rookies: rookies.checked ? true : undefined, page: 0 }; void load(); });
   minGp.addEventListener('change', () => { const n = Math.floor(Number(minGp.value)); q = { ...q, minGp: minGp.value === '' || !Number.isFinite(n) ? undefined : Math.max(0, n), page: 0 }; void load(); });
   await load();
 }

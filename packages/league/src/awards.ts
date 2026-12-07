@@ -33,6 +33,11 @@ const gsaa = (g: GoalieSums, lg: number): number => (g.sa === 0 ? 0 : g.sa * (g.
 function skaterLine(s: SkaterSums): string { return `${s.g}-${s.a}-${s.g + s.a}`; }
 function goalieLine(g: GoalieSums): string { return `${g.w} W, ${g.sa === 0 ? '.000' : (g.sv / g.sa).toFixed(3).replace(/^0/, '')}`; }
 
+/** A rookie: under `maxAge`, with `maxGames` or fewer regular-season games before the season (`careerBase` when he has an entry, else `gamesBefore`). */
+export function isRookie(st: LeagueState, p: { id: string; age: number }): boolean {
+  return p.age < T.calder.maxAge && (st.careerBase?.[p.id]?.[0] ?? st.gamesBefore[p.id] ?? 0) <= T.calder.maxGames;
+}
+
 export function seasonAwards(st: LeagueState): AwardYear {
   if (st.phase !== 'done' || st.playoffs === null || st.playoffs.champion === null) throw new Error('the season is not over: play the final first');
   const po = st.playoffs;
@@ -68,8 +73,7 @@ export function seasonAwards(st: LeagueState): AwardYear {
   const top = <S2>(r: Ranked<S2>[], pick: (c: Ranked<S2>) => AwardPick, n = 1 + T.finalists): AwardPick[] => r.slice(0, n).map(pick);
 
   // A rookie: under `maxAge`, with `maxGames` or fewer regular-season games before the season.
-  const before = (id: string): number => st.careerBase?.[id]?.[0] ?? st.gamesBefore[id] ?? 0;
-  const rookie = (c: { id: string; age: number }): boolean => c.age < T.calder.maxAge && before(c.id) <= T.calder.maxGames;
+  const rookie = (c: { id: string; age: number }): boolean => isRookie(st, c);
 
   const awards = {} as Record<AwardKey, AwardPick[]>;
   awards.artRoss = S.slice().sort((a, b) => pts(b.sums) - pts(a.sums) || b.sums.g - a.sums.g || a.sums.gp - b.sums.gp || idLess(a.id, b.id)).slice(0, 3).map((c) => pickS(c));
