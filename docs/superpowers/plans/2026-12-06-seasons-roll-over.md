@@ -739,3 +739,26 @@ Today the list has Player, Team, Age, Pos and OVR and is in the order the league
 - [ ] **Step 2: Run, see them fail. Step 3: Implement. Step 4: `npm -w packages/league run test`, `npm -w apps/game run test`, `npm run typecheck`, `npm -w apps/game run build:single`.**
 - [ ] **Step 5:** Screenshot the off-season page with the league's list open at 1280 and 390 into `apps/game/shots-game/`; look at them (no sideways scroll of the page at 390).
 - [ ] **Step 6: Commit and push.**
+
+---
+
+### Task 16: Handedness on the lineup chips and on the hover card
+
+The owner, on a Lineup chip: "show me handedness on preview as well".
+
+**Files:**
+- Modify: `apps/game/src/protocol.ts` (`LineOption`, `PlayerCard`), `apps/game/src/views-club.ts` (where each is filled), `apps/game/src/ui/lines.ts` (the chip), `apps/game/src/ui/player-card.ts` (the card), the stylesheet if needed, and their tests
+
+**What to build.**
+
+- `LineOption` and `PlayerCard` each gain `shoots: 'L' | 'R'` (the player's `shoots`, as `RosterRow.shoots` already carries it; for a goalie it is his catching hand).
+- Lineup chip, first row: today `LW 76 · 26y`. It becomes `LW 76 · L · 26y` (position, overall, hand, age), in both the Stats and the Contract face. The hand has `title` and `aria-label` "Shoots left" / "Shoots right" (a goalie: "Catches left" / "Catches right"). The chip's own `aria-label` gains the same words.
+- Hover card: the line that gives his position and age gains the hand in the same short form, with the same title. A retired man's card is unchanged.
+- The chip must not grow wider or wrap at 390px: check the longest name on the Lineup page at 390 and 1280.
+
+**Rules:** labels and numbers only, no sentences. Every word a person reads says "team".
+
+- [ ] **Step 1: Tests.** A chip for a left-shooting winger reads `LW`, his overall, `L` and his age in that order and has the title "Shoots left"; a goalie's chip has "Catches left" or "Catches right" by his `shoots`; the card for the same skater shows the hand; the view-model's `shoots` equals the league player's for every chip on the user's Lineup page.
+- [ ] **Step 2: Run, see them fail. Step 3: Implement. Step 4: `npm -w apps/game run test`, `npm run typecheck`, `npm -w apps/game run build:single`.**
+- [ ] **Step 5:** Screenshot the Lineup page at 1280 and 390 and one hover card into `apps/game/shots-game/`; look at them.
+- [ ] **Step 6: Commit and push.**
