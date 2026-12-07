@@ -56,7 +56,8 @@ Given when the season closes, from the season's numbers. Each has a winner and t
 - Also **[my call]**: First and Second All-Star Teams (centre, two wingers, two defencemen, a goalie) and the All-Rookie Team (three forwards, two defencemen, a goalie).
 - Not yet: Jack Adams and GM of the Year (no coaches or rival GMs in the game yet); Masterton, King Clancy and the Messier award (they are about the person; they wait for the people stage).
 - "Voted with some of real voting's bias" (the league notes): the leans above are the bias. No random voter; the same season gives the same winners.
-- Shown: an Awards block on the off-season page; news; a list on the player's page (his real past awards, then the save's).
+- Shown: an Awards block on the off-season page; a list on the player's page (his real past awards, then the save's).
+- A retired man stays on file (name, position, last team, the season he left), so his page and the Records book can show him.
 - Awards do not yet feed contracts or fans (those stages are not built).
 
 ### The bars (ten seasons, three seeds)
