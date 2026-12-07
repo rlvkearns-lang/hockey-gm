@@ -1,13 +1,16 @@
 /**
  * The top bar's two tickers. The calendar ticker: the team's next seven days in one row (or OFF-SEASON / the round being
- * played when there are no days). The social ticker: a thin band, one post at a time, stepping every eight seconds unless
- * the pointer or focus is on it. Each can be hidden to a small chip; which are hidden is remembered (`hockey-gm.tickers`).
+ * played when there are no days). The social ticker: a thin band, one post at a time (one dot each, at most eight), stepping
+ * every eight seconds, sliding from one to the next, unless the pointer or focus is on it. Each can be hidden to a small chip; which are hidden is remembered (`hockey-gm.tickers`).
  */
 import type { Summary, TickersView } from '../protocol';
 import { h } from './dom';
 
 const KEY = 'hockey-gm.tickers';
 const STEP_MS = 8000;
+const SLIDE_MS = 350;
+/** The most posts (and dots) the band has. */
+const MAX_POSTS = 8;
 type Which = 'calendar' | 'social';
 
 function loadHidden(): Set<Which> {
@@ -55,14 +58,16 @@ export function tickers(): Tickers {
   const cal = h('div', { class: 'tkr-cal', hidden: true }, days, label, calMin);
   const chips = h('div', { class: 'tkr-chips' });
 
-  const handle = h('span', { class: 'tkr-handle' });
-  const text = h('span', { class: 'tkr-text' });
-  const post = h('div', { class: 'tkr-post' }, handle, ' ', text);
-  const step = (by: number) => { move(by); };
-  const band = h('div', { class: 'tkr-social', role: 'region', 'aria-label': 'Social posts', hidden: true },
-    post,
-    h('button', { type: 'button', class: 'tkr-step', 'aria-label': 'Previous post', onclick: () => step(-1) }, '‹'),
-    h('button', { type: 'button', class: 'tkr-step', 'aria-label': 'Next post', onclick: () => step(1) }, '›'),
+  /** One post's element: the handle, then the text. */
+  const makePost = (i: number): HTMLElement => {
+    const p = posts()[i];
+    return h('div', { class: 'tkr-post' }, h('span', { class: 'tkr-handle' }, p?.handle ?? ''), ' ', h('span', { class: 'tkr-text' }, p?.text ?? ''));
+  };
+  let post = makePost(0);
+  const stage = h('div', { class: 'tkr-stage' }, post);
+  const dots = h('div', { class: 'tkr-dots', role: 'group', 'aria-label': 'Social posts' });
+  const band = h('div', { class: 'tkr-social', role: 'region', 'aria-label': 'Social ticker', hidden: true },
+    stage, dots,
     h('button', { type: 'button', class: 'tkr-min', 'aria-label': 'Hide social ticker', 'aria-expanded': 'true', onclick: (e: Event) => toggle('social', true, e) }, '–'));
   band.addEventListener('mouseenter', () => { hover = Date.now() - touchAt > 1000; });
   band.addEventListener('mouseleave', () => { hover = false; });
@@ -75,17 +80,68 @@ export function tickers(): Tickers {
   band.addEventListener('focusin', () => { focused = !pointer; });
   band.addEventListener('focusout', () => { focused = false; });
 
-  const posts = () => view?.posts ?? [];
+  function posts() { return (view?.posts ?? []).slice(0, MAX_POSTS); }
+  let slideTimer = 0;
+  let outgoing: HTMLElement | null = null;
+  /** Ends a slide at once: the old post goes, the new one stays. */
+  function endSlide(): void {
+    window.clearTimeout(slideTimer);
+    slideTimer = 0;
+    outgoing?.remove();
+    outgoing = null;
+    stage.classList.remove('tkr-sliding');
+    stage.style.height = '';
+    post.classList.remove('tkr-in-r', 'tkr-in-l');
+  }
   function showPost(): void {
+    endSlide();
     const p = posts()[idx];
-    handle.textContent = p?.handle ?? '';
-    text.textContent = p?.text ?? '';
+    post.querySelector('.tkr-handle')!.textContent = p?.handle ?? '';
+    post.querySelector('.tkr-text')!.textContent = p?.text ?? '';
+  }
+  /** The dots: one a post, the current one gold. Rebuilt only when the count changes, so a focused dot stays. */
+  function drawDots(): void {
+    const n = posts().length;
+    if (dots.children.length !== n) {
+      dots.replaceChildren(...Array.from({ length: n }, (_, i) => h('button', {
+        type: 'button', class: 'tkr-dot', 'aria-label': `Post ${i + 1} of ${n}`,
+        onclick: () => go(i),
+        onkeydown: (ev: Event) => {
+          const e = ev as KeyboardEvent;
+          if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+          e.preventDefault();
+          go((idx + (e.key === 'ArrowRight' ? 1 : -1) + n) % n);
+          (dots.children[idx] as HTMLElement | undefined)?.focus();
+        },
+      })));
+    }
+    [...dots.children].forEach((d, i) => { if (i === idx) d.setAttribute('aria-current', 'true'); else d.removeAttribute('aria-current'); });
+  }
+  /** To post `to`: a slide (the old one out to the left, the new one in from the right; the other way going back), or at once with reduced motion. */
+  function go(to: number): void {
+    const n = posts().length;
+    if (n === 0 || to === idx || to < 0 || to >= n) return;
+    const forward = to > idx;
+    idx = to;
+    drawDots();
+    endSlide();
+    if (reduced() || band.hidden) { showPost(); return; }
+    const old = post;
+    const next = makePost(idx);
+    // Both posts are laid over each other while they move, so the band is as tall as the taller of the two.
+    stage.style.height = `${Math.max(old.offsetHeight, next.offsetHeight)}px`;
+    old.classList.add(forward ? 'tkr-out-l' : 'tkr-out-r');
+    next.classList.add(forward ? 'tkr-in-r' : 'tkr-in-l');
+    stage.classList.add('tkr-sliding');
+    stage.prepend(next);
+    outgoing = old;
+    post = next;
+    slideTimer = window.setTimeout(endSlide, SLIDE_MS);
   }
   function move(by: number): void {
     const n = posts().length;
     if (n === 0) return;
-    idx = (idx + by + n) % n;
-    showPost();
+    go((idx + by + n) % n);
   }
   const timer = setInterval(() => {
     if (hover || focused || hidden.has('social') || band.hidden || posts().length < 2 || reduced()) return;
@@ -140,7 +196,7 @@ export function tickers(): Tickers {
     cal.hidden = !calShown;
     if (calShown && s !== null) drawDays(s); else days.replaceChildren();
     band.hidden = !socialShown;
-    if (socialShown) showPost(); else { handle.textContent = ''; text.textContent = ''; }
+    if (socialShown) { showPost(); drawDots(); } else { endSlide(); post.querySelector('.tkr-handle')!.textContent = ''; post.querySelector('.tkr-text')!.textContent = ''; dots.replaceChildren(); hover = false; }
     const want: HTMLElement[] = [];
     if (shown && hidden.has('calendar')) want.push(chip('calendar', 'CALENDAR +', 'Show calendar ticker'));
     if (socialHas && hidden.has('social')) want.push(chip('social', 'SOCIAL +', 'Show social ticker'));
@@ -168,6 +224,6 @@ export function tickers(): Tickers {
       idx = Math.min(idx, Math.max(0, (v?.posts.length ?? 1) - 1));
       render();
     },
-    stop() { clearInterval(timer); document.removeEventListener('keydown', onKey, true); },
+    stop() { clearInterval(timer); window.clearTimeout(slideTimer); document.removeEventListener('keydown', onKey, true); },
   };
 }

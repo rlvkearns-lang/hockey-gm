@@ -183,7 +183,7 @@ describe('the social ticker', () => {
     expect(chip('SOCIAL +')).toBeUndefined();
   });
 
-  it('shows one post at a time with the handle first, and steps with the buttons', async () => {
+  it('shows one post at a time with the handle first, and steps with the dots', async () => {
     await start();
     await newGame();
     await playWeek();
@@ -193,21 +193,18 @@ describe('the social ticker', () => {
     expect(v.posts.length).toBeLessThanOrEqual(20);
     const shown = () => `${$('.tkr-handle')!.textContent} ${$('.tkr-text')!.textContent}`;
     const at = (i: number) => `${v.posts[i]!.handle} ${v.posts[i]!.text}`;
+    const dots = () => $$<HTMLButtonElement>('.tkr-dots button');
     expect($('.tkr-handle')!.textContent).toMatch(/^@/);
     expect(shown()).toBe(at(0));
-    const next = $<HTMLButtonElement>('button[aria-label="Next post"]')!;
-    const prev = $<HTMLButtonElement>('button[aria-label="Previous post"]')!;
-    expect(next.textContent).toBe('›');
-    expect(prev.textContent).toBe('‹');
-    next.click();
+    expect(dots()).toHaveLength(Math.min(8, v.posts.length));
+    dots()[1]!.click();
     expect(shown()).toBe(at(1));
-    next.click();
+    dots()[2]!.click();
     expect(shown()).toBe(at(2));
-    prev.click();
-    expect(shown()).toBe(at(1));
-    prev.click();
-    prev.click();
-    expect(shown()).toBe(at(v.posts.length - 1));
+    dots()[0]!.click();
+    expect(shown()).toBe(at(0));
+    expect(dots().filter((d) => d.getAttribute('aria-current') === 'true')).toHaveLength(1);
+    expect(dots()[0]!.getAttribute('aria-current')).toBe('true');
   });
 
   it('pressing the dash leaves a SOCIAL + chip, and the chip brings the band back', async () => {
@@ -256,6 +253,7 @@ describe('the social band as a component (fake timers)', () => {
   const view = (): TickersView => ({ days: [], posts });
   let tk: ReturnType<typeof tickers>;
   const shown = () => tk.band.querySelector('.tkr-text')!.textContent;
+  const dot = (i: number) => tk.band.querySelectorAll<HTMLButtonElement>('.tkr-dots button')[i]!;
   const click = (el: Element, detail: number) => el.dispatchEvent(new MouseEvent('click', { bubbles: true, detail }));
   beforeEach(() => {
     vi.useFakeTimers();
@@ -288,7 +286,7 @@ describe('the social band as a component (fake timers)', () => {
   });
 
   it('does not step while a key has focus on it; a mouse press on a button does not hold it', () => {
-    const next = tk.band.querySelector<HTMLButtonElement>('button[aria-label="Next post"]')!;
+    const next = dot(1);
     next.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Tab' }));
     next.focus();
     vi.advanceTimersByTime(20000);
@@ -298,7 +296,7 @@ describe('the social band as a component (fake timers)', () => {
     expect(shown()).toBe('two');
     next.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
     next.focus();
-    click(next, 1);
+    click(dot(2), 1);
     expect(shown()).toBe('three');
     vi.advanceTimersByTime(8000);
     expect(shown()).toBe('one');
@@ -318,7 +316,7 @@ describe('the social band as a component (fake timers)', () => {
   });
 
   it('tabbing into the band from outside holds it, even after the mouse was used on it earlier', () => {
-    const next = tk.band.querySelector<HTMLButtonElement>('button[aria-label="Next post"]')!;
+    const next = dot(1);
     tk.band.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
     document.body.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Tab' }));
     next.focus();
@@ -340,6 +338,80 @@ describe('the social band as a component (fake timers)', () => {
     tk.band.dispatchEvent(new MouseEvent('mouseenter'));
     vi.advanceTimersByTime(8000);
     expect(shown()).toBe('two');
+  });
+
+  it('has one dot a post, at most eight, one of them current, and no arrow buttons', () => {
+    const dots = [...tk.band.querySelectorAll('.tkr-dots button')];
+    expect(dots).toHaveLength(3);
+    expect(dots.filter((d) => d.getAttribute('aria-current') === 'true')).toHaveLength(1);
+    expect(dots.map((d) => d.getAttribute('aria-label'))).toEqual(['Post 1 of 3', 'Post 2 of 3', 'Post 3 of 3']);
+    const grp = tk.band.querySelector('.tkr-dots')!;
+    expect(grp.getAttribute('role')).toBe('group');
+    expect(grp.getAttribute('aria-label')).toBe('Social posts');
+    expect(tk.band.querySelector('[aria-label="Previous post"], [aria-label="Next post"]')).toBeNull();
+    expect(tk.band.textContent).not.toMatch(/[\u2039\u203A]/);
+    const many = Array.from({ length: 12 }, (_, i) => ({ id: `m${i}`, handle: '@BlueLineBanter', text: `m${i}`, date: '2026-10-10', mine: true }));
+    tk.setView({ days: [], posts: many });
+    expect(tk.band.querySelectorAll('.tkr-dots button')).toHaveLength(8);
+    expect(tk.band.querySelector('.tkr-dots button:last-child')!.getAttribute('aria-label')).toBe('Post 8 of 8');
+  });
+
+  it('clicking the third dot shows the third post and moves the current mark; after eight seconds the next dot is current', () => {
+    click(dot(2), 1);
+    expect(shown()).toBe('three');
+    expect(dot(2).getAttribute('aria-current')).toBe('true');
+    expect(dot(0).hasAttribute('aria-current')).toBe(false);
+    vi.advanceTimersByTime(8000);
+    expect(shown()).toBe('one');
+    expect(dot(0).getAttribute('aria-current')).toBe('true');
+    vi.advanceTimersByTime(8000);
+    expect(dot(1).getAttribute('aria-current')).toBe('true');
+  });
+
+  it('the arrow keys on a dot go to the previous and next post and keep the focus on the current dot', () => {
+    dot(0).focus();
+    dot(0).dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'ArrowRight' }));
+    expect(shown()).toBe('two');
+    expect(document.activeElement).toBe(dot(1));
+    dot(1).dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'ArrowLeft' }));
+    dot(0).dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'ArrowLeft' }));
+    expect(shown()).toBe('three');
+  });
+
+  it('a change slides: the old post goes out to the left over 350 ms and the new one comes in; going back slides the other way', () => {
+    const stage = tk.band.querySelector('.tkr-stage')!;
+    click(dot(1), 1);
+    expect(stage.classList.contains('tkr-sliding')).toBe(true);
+    expect(stage.querySelectorAll('.tkr-post')).toHaveLength(2);
+    expect(stage.querySelector('.tkr-post.tkr-in-r')!.textContent).toContain('two');
+    expect(stage.querySelector('.tkr-post.tkr-out-l')!.textContent).toContain('one');
+    vi.advanceTimersByTime(349);
+    expect(stage.classList.contains('tkr-sliding')).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(stage.classList.contains('tkr-sliding')).toBe(false);
+    expect(stage.querySelectorAll('.tkr-post')).toHaveLength(1);
+    expect(shown()).toBe('two');
+    click(dot(0), 1);
+    expect(stage.querySelector('.tkr-post.tkr-in-l')).not.toBeNull();
+    expect(stage.querySelector('.tkr-post.tkr-out-r')).not.toBeNull();
+  });
+
+  it('with reduced motion nothing slides, the change is at once, and it still does not step by itself', () => {
+    (window as unknown as { matchMedia: unknown }).matchMedia = (q: string) => ({ matches: /reduce/.test(q), media: q });
+    click(dot(1), 1);
+    expect(shown()).toBe('two');
+    expect(tk.band.querySelector('.tkr-sliding')).toBeNull();
+    expect(tk.band.querySelectorAll('.tkr-post')).toHaveLength(1);
+    expect(tk.band.querySelector('[class*="tkr-in-"], [class*="tkr-out-"]')).toBeNull();
+    vi.advanceTimersByTime(40000);
+    expect(shown()).toBe('two');
+  });
+
+  it('stop() mid-slide leaves no timer', () => {
+    click(dot(1), 1);
+    expect(tk.band.querySelector('.tkr-sliding')).not.toBeNull();
+    tk.stop();
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('does not step by itself with reduced motion', () => {

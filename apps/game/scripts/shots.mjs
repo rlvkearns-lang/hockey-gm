@@ -65,7 +65,11 @@ const go = async (f, hash, sel) => {
 };
 /** A mouse drag from one chip to another: down, a few moves, up. `f` is a page or a frame. */
 async function dragChip(f, from, to, during) {
-  const m = (f.page ? f.page() : f).mouse;
+  const pageOf = f.page ? f.page() : f;
+  const m = pageOf.mouse;
+  // The chips carry a numbers row now, so two lines can be further apart than a phone window is tall: a taller window for the drag.
+  const vp = pageOf.viewportSize();
+  if (vp !== null && vp.height < 1400) await pageOf.setViewportSize({ width: vp.width, height: 1600 });
   await f.evaluate(([x, y]) => { const a = document.querySelector(x), b = document.querySelector(y); (a.getBoundingClientRect().top < b.getBoundingClientRect().top ? a : b).scrollIntoView({ block: 'start' }); window.scrollBy(0, innerWidth > 900 ? -140 : -50); }, [from, to]);
   const a = await (await f.$(from)).boundingBox();
   await m.move(a.x + a.width / 2, a.y + a.height / 2);
@@ -75,6 +79,7 @@ async function dragChip(f, from, to, during) {
   await m.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 8 });
   if (during) await during();
   await m.up();
+  if (vp !== null && vp.height < 1400) await pageOf.setViewportSize(vp);
 }
 async function ownerPages(f, shots) {
   const t = {};
@@ -181,8 +186,8 @@ async function lineTakesEffect(f, n, promoted, demoted) {
     }, id);
     es.promoted.push(await read(promoted));
     es.demoted.push(await read(demoted));
-    await f.click('.back a');
-    await f.waitForSelector('.page-schedule');
+    // The box score's link goes Home now: back to the team's schedule by its address.
+    await go(f, '#/schedule', '.month-name');
     await f.click('.tabs a[href="#/schedule/club"]');
     await f.waitForSelector('.page-schedule table');
   }
@@ -785,9 +790,12 @@ rmSync(join(out, '_save.json'), { force: true });
   log.checks.tickers = { overflow: {}, reach: {}, posts: [] };
   // The posts of the month, as the band shows them one by one.
   await pg.waitForSelector('.tkr-social:not([hidden]) .tkr-post');
-  for (let i = 0; i < 20; i++) {
-    log.checks.tickers.posts.push(await pg.$eval('.tkr-post', (e) => e.textContent));
-    await pg.click('button[aria-label="Next post"]');
+  const dotCount = await pg.$$eval('.tkr-dots button', (x) => x.length);
+  log.checks.tickers.dots = dotCount;
+  for (let i = 0; i < dotCount; i++) {
+    await pg.click(`.tkr-dots button:nth-child(${i + 1})`);
+    await pg.waitForTimeout(400);
+    log.checks.tickers.posts.push(await pg.$eval('.tkr-text', (e) => e.parentElement.textContent));
   }
   const setHidden = async (cal, soc) => {
     for (const [what, want] of [['calendar', cal], ['social', soc]]) {
@@ -835,6 +843,59 @@ rmSync(join(out, '_save.json'), { force: true });
     await pg.waitForTimeout(200);
     log.checks.tickers.overflow[`offseason-home-${width}`] = await pg.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     await pg.screenshot({ path: join(out, `tk-offseason-home-${width}.png`), fullPage: false });
+  }
+  await c.close();
+}
+
+// Task 10: the Lines chips on both sides (stats, contract) at 1280 and 390, the Roster's potential colours, a young player's
+// page, a box score's back link, Home with the dots. Overflow at 390 for each in log.checks.task10.
+{
+  const { ctx: c, p: pg } = await open({ viewport: { width: 1280, height: 900 }, colorScheme: 'dark' });
+  const t = (log.checks.task10 = { overflow390: {}, potColours: {} });
+  const overflow = async (name) => {
+    await pg.setViewportSize({ width: 390, height: 844 });
+    await pg.waitForTimeout(150);
+    t.overflow390[name] = await pg.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    await pg.setViewportSize({ width: 1280, height: 900 });
+  };
+  await pg.goto(url);
+  await pg.waitForSelector('.new-game');
+  await pg.click('#start');
+  await pg.waitForSelector('.home-grid');
+  await sim(pg, 'week');
+  await both(pg, '40-home-dots');
+  await overflow('home');
+  await navTo(pg, '#/lines');
+  await pg.waitForSelector('.chip-last');
+  for (const side of ['Stats', 'Contract']) {
+    await pg.click(`.chips-switch button:has-text("${side}")`);
+    await both(pg, `41-lines-${side.toLowerCase()}`);
+    await overflow(`lines-${side.toLowerCase()}`);
+    t[`chipSample${side}`] = await pg.$$eval('.chip[data-slot]', (x) => x.slice(0, 3).map((e) => e.querySelector('.chip-row').textContent + ' | ' + e.querySelector('.chip-last').textContent));
+  }
+  t.chipsClipped = await pg.evaluate(() => { document.documentElement.style.width = '390px'; return [...document.querySelectorAll('.chip')].filter((e) => e.scrollWidth > e.clientWidth + 1).length; });
+  await pg.click('.chips-switch button:has-text("Stats")');
+  await navTo(pg, '#/roster');
+  await pg.waitForSelector('.page-roster .pot');
+  await both(pg, '42-roster-potential');
+  await overflow('roster');
+  t.potColours = await pg.$$eval('.page-roster .pot', (x) => { const o = {}; for (const e of x) { const k = ['pot-high', 'pot-medium', 'pot-low', 'locked'].find((c) => e.classList.contains(c)) ?? 'none'; o[k] = (o[k] ?? 0) + 1; } return o; });
+  t.potRgb = await pg.$$eval('.page-roster .pot .on', (x) => [...new Set(x.map((e) => getComputedStyle(e).color))]);
+  const young = await pg.evaluate(() => [...document.querySelectorAll('.page-roster tbody tr')].map((r) => ({ href: r.querySelector('a.plink')?.getAttribute('href'), locked: r.querySelector('.pot')?.classList.contains('locked') })).find((x) => x.href && x.locked === false)?.href);
+  await pg.goto(`${url}${young}`);
+  await pg.waitForSelector('.pl-id .pot');
+  await both(pg, '43-player-young-colours');
+  await overflow('player-young');
+  t.categoryStarRgb = await pg.$$eval('.rhead .stars .on', (x) => [...new Set(x.map((e) => getComputedStyle(e).color))]);
+  await pg.goto(`${url}#/home`);
+  await pg.waitForSelector('.home-grid');
+  const box = await pg.$eval('a[href^="#/game/"]', (a) => a.getAttribute('href')).catch(() => null);
+  if (box) {
+    await pg.goto(`${url}${box}`);
+    await pg.waitForSelector('.box-head');
+    await both(pg, '44-box-score');
+    await overflow('box');
+    t.backLink = await pg.$eval('.back a', (a) => `${a.getAttribute('href')} ${a.textContent}`);
   }
   await c.close();
 }
