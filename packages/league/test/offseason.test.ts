@@ -2,6 +2,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { GOALIE_ATTRS, SKATER_ATTRS } from '@hockey/engine';
 import { TUNING, closeSeason, loadFromJson, lockAge, newLeague, saveToJson, simUntil, type LeagueState, type LeaguePlayer } from '../src/index';
+import { resignHit } from '../src/offseason';
 import { fakeSim, leagueFile } from './helpers';
 
 const sim = fakeSim();
@@ -170,6 +171,61 @@ describe('retirements', () => {
     expect(c.offseason!.holes).toContain(`Pair 1 LD: ${name(D[0]!)} retired`);
     expect(c.offseason!.holes).toContain(`Goalie: ${name(G[0]!)} retired`);
     expect(c.offseason!.holes.filter((h) => h.startsWith('Goalie'))).toHaveLength(1);
+  });
+});
+
+describe('contracts and the cap', () => {
+  it('contracts moved a year: through stays, the first year is next season; nobody is without a contract', () => {
+    const c = closeSeason(done);
+    const before = new Map(players(done).map((p) => [p.id, p]));
+    let kept = 0;
+    for (const p of players(c)) {
+      expect(p.contract, p.id).not.toBeNull();
+      const k = p.contract!;
+      expect(k.years.length).toBeGreaterThan(0);
+      expect(k.years[0]!.season).toBe('2027-28');
+      expect(k.capHit).toBe(k.years[0]!.capHit);
+      expect(k.clause).toBe(k.years[0]!.clause);
+      expect(k.through).toBe(k.years[k.years.length - 1]!.season);
+      const old = before.get(p.id)!.contract;
+      if (old !== null && old.years.length > 1) { kept++; expect(k.through).toBe(old.through); expect(k.expiry).toBe(old.expiry); expect(k.years).toEqual(old.years.slice(1)); }
+    }
+    expect(kept).toBeGreaterThan(200);
+  });
+
+  it('a man with no year left signs again with his team: 1 year at 33 or older, 2 at 28 to 32, 3 below; UFA at 27 or older', () => {
+    const club = done.clubs[0]!;
+    const pick = club.players.slice(0, 4);
+    const ages = [34, 30, 24, 27];
+    const one = { years: [{ season: '2026-27', capHit: 1000000, salary: 1000000, clause: null }], through: '2026-27' };
+    const crafted: LeagueState = { ...done, clubs: done.clubs.map((c, i) => (i > 0 ? c : { ...c, players: c.players.map((p) => { const j = pick.indexOf(p); return j < 0 ? p : { ...p, age: ages[j]!, contract: { ...p.contract!, ...one, capHit: 1000000, expiry: 'RFA' as const, clause: null } }; }) })) };
+    const c = closeSeason(crafted);
+    const after = pick.map((p) => c.clubs[0]!.players.find((q) => q.id === p.id));
+    const out = after.map((p, j) => (p === undefined ? null : [p.contract!.years.length, p.contract!.expiry, p.contract!.capHit]));
+    for (const [j, o] of out.entries()) {
+      if (o === null) continue; // retired
+      const [years, expiry] = o;
+      expect(years, `age ${ages[j]}`).toBe(ages[j]! >= 33 ? 1 : ages[j]! >= 28 ? 2 : 3);
+      expect(expiry).toBe(ages[j]! >= 27 ? 'UFA' : 'RFA');
+      expect(c.clubs[0]!.players.find((q) => q.id === pick[j]!.id)!.contract!.capHit).toBe(resignHit(after[j]!.overall));
+    }
+    expect(c.offseason!.resigned.filter((r) => pick.some((p) => p.id === r.id)).length).toBeGreaterThanOrEqual(2);
+    expect(resignHit(70)).toBe(900000);
+    expect(resignHit(76)).toBe(900000);
+    expect(resignHit(95)).toBe(13500000);
+    expect(resignHit(99)).toBe(13500000);
+    expect(resignHit(85.5)).toBe(7200000);
+  });
+
+  it('club cap is the sum of cap hits; the upper limit rose 5% and the lower is 74% of it', () => {
+    const c = closeSeason(done);
+    expect(Math.abs(c.capLimits.upper - done.capLimits.upper * 1.05)).toBeLessThanOrEqual(250000);
+    expect(c.capLimits.upper % 500000).toBe(0);
+    expect(Math.abs(c.capLimits.lower - c.capLimits.upper * 0.74)).toBeLessThan(100000);
+    for (const club of c.clubs) {
+      const hit = club.players.reduce((a, p) => a + p.contract!.capHit, 0);
+      expect(club.cap).toEqual({ hit, dead: 0, space: c.capLimits.upper - hit });
+    }
   });
 });
 

@@ -98,4 +98,15 @@ export const TUNING = {
     under: { from: 32, chance: 0.5 },
     replacement: { F: 12, D: 6, G: 2 },
   },
+  /**
+   * Re-signing (offseason.ts): a man with no contract year left signs again with his own team for `years` (`first.years`
+   * at `first.age` or older, `second.years` at `second.age` or older, else `third`), a UFA at `ufaAge` or older, else an RFA, at a
+   * cap hit by overall: `floor` under `from`, then a straight line to `top` at `topAt`, rounded to `round`.
+   */
+  resign: {
+    first: { age: 33, years: 1 }, second: { age: 28, years: 2 }, third: 3, ufaAge: 27,
+    floor: 900_000, from: 76, top: 13_500_000, topAt: 95, round: 25_000,
+  },
+  /** The cap limits rise `raise` a year (the upper rounded to `round`); the lower is `lower` of it (rounded down to $100K). */
+  capLimits: { raise: 0.05, round: 500_000, lower: 0.74 },
 } as const;

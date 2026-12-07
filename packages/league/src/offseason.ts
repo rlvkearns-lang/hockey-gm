@@ -11,7 +11,7 @@ import { gamesOf, shiftPotential, showPotential } from './potential';
 import { leagueOrder } from './standings';
 import { goalieTotals, skaterTotals } from './stats';
 import { TUNING } from './tuning';
-import type { ClubState, HistoryEntry, LeaguePlayer, LeagueState, Mover, OffseasonPlayer, OffseasonSummary } from './types';
+import type { ClubState, Contract, HistoryEntry, LeaguePlayer, LeagueState, Mover, OffseasonPlayer, OffseasonSummary } from './types';
 
 /** The label of the season after `season` ("2026-27" gives "2027-28"). */
 export function nextSeasonLabel(season: string): string {
@@ -138,6 +138,49 @@ function retire(st: LeagueState): { retired: OffseasonPlayer[]; holes: string[] 
   return { retired, holes };
 }
 
+/** The cap hit he signs for, by overall: `floor` under `from`, then a straight line to `top` at `topAt`. */
+export function resignHit(overall: number): number {
+  const R = TUNING.resign;
+  const t = clamp((overall - R.from) / (R.topAt - R.from), 0, 1);
+  return Math.round((R.floor + (R.top - R.floor) * t) / R.round) * R.round;
+}
+
+/** A contract of `years` seasons from `first`, flat at `capHit` (salary the same), no clause. */
+export function flatContract(first: string, years: number, capHit: number, expiry: Contract['expiry']): Contract {
+  const seasons: string[] = [first];
+  while (seasons.length < years) seasons.push(nextSeasonLabel(seasons[seasons.length - 1]!));
+  return { capHit, expiry, through: seasons[years - 1]!, clause: null, years: seasons.map((season) => ({ season, capHit, salary: capHit, clause: null })) };
+}
+
+/** Every contract drops its first year (the cap hit and clause become next year's); a man with none left signs again with his team. Returns who signed. */
+function rollContracts(st: LeagueState): OffseasonSummary['resigned'] {
+  const next = nextSeasonLabel(st.season), R = TUNING.resign;
+  const resigned: OffseasonSummary['resigned'] = [];
+  st.clubs = st.clubs.map((c) => ({
+    ...c,
+    players: c.players.map((p) => {
+      const years = p.contract?.years.filter((y) => y.season >= next) ?? [];
+      if (p.contract !== null && years.length > 0) return { ...p, contract: { ...p.contract, capHit: years[0]!.capHit, clause: years[0]!.clause, years } };
+      const n = p.age >= R.first.age ? R.first.years : p.age >= R.second.age ? R.second.years : R.third;
+      const contract = flatContract(next, n, resignHit(p.overall), p.age >= R.ufaAge ? 'UFA' : 'RFA');
+      resigned.push({ id: p.id, name: p.name, club: c.id, years: n, capHit: contract.capHit });
+      return { ...p, contract };
+    }),
+  }));
+  return resigned;
+}
+
+/** The cap limits a year on, and every club's cap from its players' cap hits (no dead cap carried). */
+function settleCaps(st: LeagueState): void {
+  const L = TUNING.capLimits;
+  const upper = Math.round((st.capLimits.upper * (1 + L.raise)) / L.round) * L.round;
+  st.capLimits = { upper, lower: Math.floor((upper * L.lower) / 100_000) * 100_000 };
+  st.clubs = st.clubs.map((c) => {
+    const hit = c.players.reduce((a, p) => a + (p.contract?.capHit ?? 0), 0);
+    return { ...c, cap: { hit, dead: 0, space: upper - hit } };
+  });
+}
+
 /** The user's club's five biggest risers and fallers in overall over the summer (only men whose overall moved). */
 function movers(st: LeagueState): { risers: Mover[]; fallers: Mover[] } {
   const club = st.clubs.find((c) => c.id === st.userClub)!;
@@ -176,6 +219,8 @@ export function closeSeason(state: LeagueState): LeagueState {
     season: st.season, next: nextSeasonLabel(st.season), champion: entry.champion, finalist: entry.finalist,
     retired, risers: [], fallers: [], rookies: [], resigned: [], holes,
   };
+  summary.resigned = rollContracts(st);
+  settleCaps(st);
   const { risers, fallers } = movers(st);
   summary.risers = risers; summary.fallers = fallers;
   st.history.push(entry);
