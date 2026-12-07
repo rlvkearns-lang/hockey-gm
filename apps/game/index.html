@@ -286,6 +286,19 @@ a.r:hover { background: var(--hover); color: var(--text); }
 a.r:hover { text-decoration: none; }
 .rows .r:last-child { border-bottom: 0; }
 .board + .board { margin-top: 26px; }
+.board { min-width: 0; }
+.board-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.board-head h2 { margin: 0; min-width: 0; }
+.pg-nav { display: none; flex: none; gap: 4px; }
+@media (hover: hover) and (pointer: fine) { .pg-nav { display: inline-flex; } }
+.dots { display: flex; gap: 2px; margin: 2px 0 6px -5px; }
+.dots button.dot { width: 22px; height: 22px; padding: 0; border: 0; background: transparent; display: inline-flex; align-items: center; justify-content: center; }
+.dots button.dot::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--line-strong); }
+.dots button.dot[aria-pressed="true"]::before { background: var(--accent); }
+.pages { display: flex; min-width: 0; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+.pages::-webkit-scrollbar { display: none; }
+.page { flex: 0 0 100%; min-width: 0; box-sizing: border-box; scroll-snap-align: start; scroll-snap-stop: always; }
+@media (prefers-reduced-motion: reduce) { .pages { scroll-behavior: auto; } }
 
 /* Home */
 .week-wrap { margin: 0 0 32px; }

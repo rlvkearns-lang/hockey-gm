@@ -91,7 +91,15 @@ export function home(st: LeagueState): HomeView {
   const byAssists = [...sk].sort((a, b) => b.a - a.a || b.p - a.p);
   const maxGp = Math.max(0, ...Object.values(st.records).map((r) => r.gp));
   const minGp = Math.max(1, Math.ceil(maxGp * 0.3));
-  const gk = goalieTotals(st).filter((g) => g.gp >= minGp).sort((a, b) => b.savePct - a.savePct || b.gp - a.gp).slice(0, 5);
+  const goalies = goalieTotals(st);
+  const bySave = (a: (typeof goalies)[number], b: (typeof goalies)[number]) => b.savePct - a.savePct || b.gp - a.gp;
+  const gk = goalies.filter((g) => g.gp >= minGp).sort(bySave).slice(0, 5);
+  const mineSk = sk.filter((x) => x.club === st.userClub);
+  // The team's goalies keep the league's minimum-games rule when one of them passes it, else every goalie who has played.
+  const mineGk = goalies.filter((g) => g.club === st.userClub);
+  const mineQualified = mineGk.filter((g) => g.gp >= minGp);
+  const teamGk = (mineQualified.length > 0 ? mineQualified : mineGk.filter((g) => g.gp > 0)).sort(bySave).slice(0, 5);
+  const goalieRow = (g: (typeof goalies)[number]): Leader => ({ id: g.id, name: g.name, club: g.club, position: 'G', gp: g.gp, value: pct3(g.savePct) });
   return {
     summary: sum,
     last: played.length > 0 ? gameLine(st, played[played.length - 1]!) : null,
@@ -109,7 +117,12 @@ export function home(st: LeagueState): HomeView {
     leaders: {
       rookies: lead(sk.filter((x) => rookie.has(x.id)), (x) => x.p),
       points: lead(sk, (x) => x.p), goals: lead(byGoals, (x) => x.g), assists: lead(byAssists, (x) => x.a),
-      savePct: gk.map((g) => ({ id: g.id, name: g.name, club: g.club, position: 'G', gp: g.gp, value: pct3(g.savePct) })),
+      savePct: gk.map(goalieRow),
+    },
+    teamLeaders: {
+      rookies: lead(mineSk.filter((x) => rookie.has(x.id)), (x) => x.p),
+      points: lead(mineSk, (x) => x.p), goals: lead(byGoals.filter((x) => x.club === st.userClub), (x) => x.g), assists: lead(byAssists.filter((x) => x.club === st.userClub), (x) => x.a),
+      savePct: teamGk.map(goalieRow),
     },
     topScorers: skaterTotals(st, { club: st.userClub }).slice(0, 8)
       .map((x) => ({ id: x.id, name: x.name, club: x.club, position: x.position, gp: x.gp, g: x.g, a: x.a, p: x.p, plusMinus: x.plusMinus })),

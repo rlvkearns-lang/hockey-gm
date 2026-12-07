@@ -138,6 +138,8 @@ export type HomeView = {
   division: StandingRow[];
   divisionName: string;
   leaders: { points: Leader[]; goals: Leader[]; assists: Leader[]; savePct: Leader[]; rookies: Leader[] };
+  /** The same five lists for the user's team only. */
+  teamLeaders: { points: Leader[]; goals: Leader[]; assists: Leader[]; savePct: Leader[]; rookies: Leader[] };
   /** The user club's top scorers (regular season). */
   topScorers: ScorerRow[];
   /** The user club's last five games played (oldest first) and its scorers over them. */

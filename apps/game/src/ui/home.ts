@@ -149,13 +149,99 @@ function scoring(v: HomeView, me: string): HTMLElement {
     body);
 }
 
+/** Which of a board's two pages a sideways scroll position shows. */
+export function boardPage(scrollLeft: number, width: number, pages: number): number {
+  if (!(width > 0)) return 0;
+  return Math.max(0, Math.min(pages - 1, Math.round(scrollLeft / width)));
+}
+
+const BOARDS_KEY = 'hockey-gm.homeBoards';
+/** The pages the boards were left on, kept for the visit even when storage is blocked. */
+let boardMemo: Record<string, number> = {};
+function readBoards(): Record<string, number> {
+  try {
+    const raw = localStorage.getItem(BOARDS_KEY);
+    const o = raw === null ? {} : JSON.parse(raw) as unknown;
+    return typeof o === 'object' && o !== null ? o as Record<string, number> : {};
+  } catch { return boardMemo; }
+}
+function writeBoard(key: string, page: number): void {
+  boardMemo = { ...readBoards(), [key]: page };
+  try { localStorage.setItem(BOARDS_KEY, JSON.stringify(boardMemo)); } catch { /* storage blocked: the page lasts for this visit */ }
+}
+const reducedMotion = (): boolean => {
+  try { return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; }
+};
+
 function leaders(v: HomeView, me: string): HTMLElement {
-  const board = (title: string, q: { who: 'skaters' | 'goalies'; sort: string; rookies?: boolean }, list: Leader[]) => h('div', { class: 'board' },
-    statsHead(title, q),
-    list.length === 0 ? h('p', { class: 'empty' }, '—')
+  const saved = readBoards();
+  const team = shortName(me, true);
+  const board = (key: keyof HomeView['leaders'], title: string, teamTitle: string, q: { who: 'skaters' | 'goalies'; sort: string; rookies?: boolean }) => {
+    const titles = [title, teamTitle], lists = [v.leaders[key], v.teamLeaders[key]];
+    const queries = [q, { ...q, club: me }];
+    let page = saved[key] === 1 ? 1 : 0;
+    let target: number | null = null, settle = 0;
+    const rows = (list: Leader[]) => (list.length === 0 ? h('p', { class: 'empty' }, '—')
       : h('div', { class: 'rows' }, ...list.map((l) => h('div', { class: `r r-lead${l.club === me ? ' mine' : ''}` },
         h('span', { class: 'nm' }, playerLink(l.id, initialName(l.name))), h('span', { class: 'm' }, h('a', { href: clubHref(l.club) }, l.club), ` · ${l.gp} GP`), h('span', { class: 'b' }, l.value)))));
-  return h('section', { class: 'panel leaders' }, board('League scoring', { who: 'skaters', sort: 'p' }, v.leaders.points), board('Goals', { who: 'skaters', sort: 'g' }, v.leaders.goals), board('Assists', { who: 'skaters', sort: 'a' }, v.leaders.assists), board('Save %', { who: 'goalies', sort: 'savePct' }, v.leaders.savePct), board('Rookie scoring', { who: 'skaters', sort: 'p', rookies: true }, v.leaders.rookies));
+    const scroller = h('div', { class: 'pages' }, ...lists.map((l) => h('div', { class: 'page' }, rows(l))));
+    const head = h('div', { class: 'board-head' });
+    const prev = h('button', { type: 'button', class: 'mini', 'aria-label': titles[0], onclick: () => go(0) }, '‹');
+    const next = h('button', { type: 'button', class: 'mini', 'aria-label': titles[1], onclick: () => go(1) }, '›');
+    const dotButtons = titles.map((t, i) => h('button', { type: 'button', class: 'dot', 'aria-label': t, onclick: () => go(i) }));
+    const el = h('div', { class: 'board', role: 'group', 'aria-roledescription': 'carousel' }, head, h('div', { class: 'dots' }, ...dotButtons), scroller);
+    const draw = () => {
+      head.replaceChildren(statsHead(titles[page]!, queries[page]!), h('div', { class: 'pg-nav' }, prev, next));
+      prev.disabled = page === 0; next.disabled = page === 1;
+      dotButtons.forEach((b, i) => b.setAttribute('aria-pressed', String(i === page)));
+      head.querySelector('.pg-nav')!.replaceChildren(prev, next);
+    };
+    const put = (i: number, instant: boolean) => {
+      const left = i * scroller.clientWidth;
+      if (typeof scroller.scrollTo === 'function') scroller.scrollTo({ left, behavior: instant || reducedMotion() ? 'auto' : 'smooth' });
+      else scroller.scrollLeft = left;
+    };
+    function go(i: number): void {
+      if (i === page) return;
+      page = i;
+      writeBoard(key, page);
+      draw();
+      target = i; clearTimeout(settle); settle = setTimeout(() => { target = null; }, 700) as unknown as number;
+      put(i, false);
+    }
+    scroller.addEventListener('scroll', () => {
+      const w = scroller.clientWidth;
+      if (target !== null) { if (Math.abs(scroller.scrollLeft - target * w) < 2) { target = null; clearTimeout(settle); } return; }
+      const i = boardPage(scroller.scrollLeft, w, 2);
+      if (i === page) return;
+      page = i; writeBoard(key, page); draw();
+    });
+    // A resized or turned screen changes the page's width: stay on the page the dots show.
+    if (typeof ResizeObserver === 'function') {
+      let width = 0;
+      new ResizeObserver(() => {
+        const w = scroller.clientWidth;
+        if (w === width) return;
+        const first = width === 0; width = w;
+        if (first && page === 0) return;
+        target = page; clearTimeout(settle); settle = setTimeout(() => { target = null; }, 300) as unknown as number;
+        put(page, true);
+      }).observe(scroller);
+    }
+    el.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowLeft') go(0); else if (e.key === 'ArrowRight') go(1);
+    });
+    draw();
+    // A board remembered on its team page opens there, once it has a width.
+    if (page === 1) { put(1, true); requestAnimationFrame(() => put(page, true)); }
+    return el;
+  };
+  return h('section', { class: 'panel leaders' },
+    board('points', 'League scoring', `${team} scoring`, { who: 'skaters', sort: 'p' }),
+    board('goals', 'Goals', `${team} goals`, { who: 'skaters', sort: 'g' }),
+    board('assists', 'Assists', `${team} assists`, { who: 'skaters', sort: 'a' }),
+    board('savePct', 'Save %', `${team} save %`, { who: 'goalies', sort: 'savePct' }),
+    board('rookies', 'Rookie scoring', `${team} rookie scoring`, { who: 'skaters', sort: 'p', rookies: true }));
 }
 
 function ticker(v: HomeView, me: string): HTMLElement | null {
