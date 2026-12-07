@@ -63,6 +63,17 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
   const id = decodeURIComponent(args[0] ?? '');
   const v: PlayerView = await app.client.get({ kind: 'player', id });
   const goalie = v.position === 'G';
+  if (v.retired === true) {
+    root.append(
+      h('p', { class: 'back' }, h('a', { href: '#/home' }, '\u2039 Home')),
+      h('div', { class: 'pl-id retired' },
+        h('div', { class: 'mono-line' }, `${POS[v.position] ?? v.position}`),
+        h('h1', null, v.name),
+        h('div', { class: 'mono-line' }, `${v.age}`),
+        h('div', { class: 'big-ovr num', title: 'Overall' }, v.overall),
+        h('div', { class: 'kvs' }, kv('Status', 'Retired'), kv('Team', clubLink(v.club, true)))));
+    return;
+  }
 
   const status = v.status === 'scratched' ? 'Scratched' : v.status === 'reserve' ? 'Not dressed' : v.slot ?? 'Dressed';
   const hand = goalie ? (v.catches === 'R' ? 'Catches R' : 'Catches L') : v.shoots === 'R' ? 'Shoots R' : 'Shoots L';
@@ -89,12 +100,12 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
   if (goalie) {
     if (real !== null) {
       const sa = real.shotsAgainst ?? 0, sv = real.saves ?? 0;
-      lines.push({ label: 'Last season (real)', cells: [String(real.gp), '', String(sa), String(sv), sa > 0 ? pct3(sv / sa) : '', real.toi > 0 ? decimal(((sa - sv) * 3600) / real.toi, 2) : '', ''] });
+      lines.push({ label: `${v.realSeason} (real)`, cells: [String(real.gp), '', String(sa), String(sv), sa > 0 ? pct3(sv / sa) : '', real.toi > 0 ? decimal(((sa - sv) * 3600) / real.toi, 2) : '', ''] });
     }
     if (v.regular !== null) lines.push(gkLine('This season (sim)', v.regular as GoalieTotal));
     if (v.playoffs !== null) lines.push(gkLine('Playoffs (sim)', v.playoffs as GoalieTotal));
   } else {
-    if (real !== null) lines.push({ label: 'Last season (real)', cells: [String(real.gp), String(real.goals), String(real.assists), String(real.goals + real.assists), '', String(real.shots), real.shots > 0 ? decimal((100 * real.goals) / real.shots, 1) : '', real.gp > 0 ? toi(real.toi / real.gp) : ''] });
+    if (real !== null) lines.push({ label: `${v.realSeason} (real)`, cells: [String(real.gp), String(real.goals), String(real.assists), String(real.goals + real.assists), '', String(real.shots), real.shots > 0 ? decimal((100 * real.goals) / real.shots, 1) : '', real.gp > 0 ? toi(real.toi / real.gp) : ''] });
     if (v.regular !== null) lines.push(skLine('This season (sim)', v.regular as SkaterTotal));
     if (v.playoffs !== null) lines.push(skLine('Playoffs (sim)', v.playoffs as SkaterTotal));
   }

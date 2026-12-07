@@ -542,9 +542,66 @@ describe('the off-season', () => {
     expect($('.sim button[data-stop="day"]')).not.toBeNull();
     expect($('.sim button[data-start]')).toBeNull();
     expect((await client().get({ kind: 'summary' })).season).toBe('2027-28');
+    // The real numbers are labelled by their own season, not "last season".
+    const withReal = (await client().get({ kind: 'roster' })).rows.find((r) => r.position !== 'G' && r.gp === 0)!;
+    location.hash = `#/player/${withReal.id}`;
+    await until(() => $('.ratings') && $('.pl-id h1')?.textContent === withReal.name);
+    expect($('.page-player')!.textContent).toContain('2025-26 (real)');
+    expect($('.page-player')!.textContent).not.toContain('Last season');
     // The off-season page is not there outside the summer.
     location.hash = '#/offseason';
     await until(() => location.hash === '#/home');
+  });
+});
+
+describe('the summer shows names, never ids', () => {
+  const lone = (root: ParentNode) => [...root.querySelectorAll('td, .nm, .m, .plink, a, span')].filter((e) => /^\d{7}$/.test((e.textContent ?? '').trim()));
+  it('after the final no Home, Stats or box-score cell is a bare id; a retired man\'s page draws', async () => {
+    await start();
+    await newGame();
+    await playToTheFinal();
+    const o = await client().get({ kind: 'offseason' });
+    const home = await client().get({ kind: 'home' });
+    location.hash = '#/home';
+    await until(() => $('.home-grid'));
+    expect(lone(document)).toHaveLength(0);
+    for (const hash of ['#/stats', '#/stats/goalies']) {
+      location.hash = hash;
+      await until(() => $('.stats-out tbody tr'));
+      expect(lone(document)).toHaveLength(0);
+    }
+    location.hash = `#/game/${home.last!.id}`;
+    await until(() => $('.box-head'));
+    expect(lone(document)).toHaveLength(0);
+    const gone = o.retired.find((r) => r.mine) ?? o.retired[0]!;
+    location.hash = `#/player/${gone.id}`;
+    await until(() => $('.page-player .retired'));
+    expect($('.page-player h1')!.textContent).toBe(gone.name);
+    expect($('.page-player')!.textContent).toContain('Retired');
+    expect(document.body.textContent).not.toContain('Something went wrong');
+  });
+});
+
+describe('the trend marks', () => {
+  it('a man who rose shows a green mark on the Team row and the player page; one who fell, a red one', async () => {
+    await start();
+    await newGame();
+    const rows = (await client().get({ kind: 'roster' })).rows.filter((r) => r.potential !== null);
+    const up = rows[0]!, down = rows[1]!;
+    const st = loadFromJson(await client().get({ kind: 'save' }));
+    const forced = { ...st, day: 50, trend: { day: 40, overall: { [up.id]: st.clubs.flatMap((c) => c.players).find((p) => p.id === up.id)!.overall - 3, [down.id]: st.clubs.flatMap((c) => c.players).find((p) => p.id === down.id)!.overall + 3 } } };
+    await client().load(JSON.stringify(forced));
+    location.hash = '#/roster';
+    await until(() => $('.page-roster table'));
+    const row = (id: string) => $(`.page-roster a.plink[href="#/player/${id}"]`)!.closest('tr')!;
+    expect(row(up.id).querySelector('.trend.up')!.getAttribute('aria-label')).toBe('Rising');
+    expect(row(down.id).querySelector('.trend.down')!.getAttribute('aria-label')).toBe('Falling');
+    location.hash = `#/player/${down.id}`;
+    await until(() => $('.pl-id h1')?.textContent === down.name);
+    expect($('.pl-id .big-ovr .trend.down')!.getAttribute('aria-label')).toBe('Falling');
+    location.hash = `#/player/${up.id}`;
+    await until(() => $('.pl-id h1')?.textContent === up.name);
+    expect($('.pl-id .big-ovr .trend.up')!.getAttribute('aria-label')).toBe('Rising');
   });
 });
 
@@ -558,7 +615,7 @@ describe('potential on the pages', () => {
     const locked = rows.find((r) => r.potential?.locked === true)!;
     const open = rows.find((r) => r.potential !== null && !r.potential.locked && r.potential.range !== null)!;
     location.hash = `#/player/${locked.id}`;
-    await until(() => $('.ratings') && $('.pl-id h1')!.textContent === locked.name);
+    await until(() => $('.ratings') && $('.pl-id h1')?.textContent === locked.name);
     const pot = $('.pl-id .pot')!;
     expect(pot.classList.contains('locked')).toBe(true);
     expect(pot.querySelector('.stars')!.getAttribute('aria-label')).toMatch(/ of 5 stars$/);
@@ -567,7 +624,7 @@ describe('potential on the pages', () => {
     expect(pot.querySelector('.pot-range')).toBeNull();
     expect($$('.rb-pot')).toHaveLength(0);
     location.hash = `#/player/${open.id}`;
-    await until(() => $('.pl-id h1')!.textContent === open.name);
+    await until(() => $('.pl-id h1')?.textContent === open.name);
     const p2 = $('.pl-id .pot')!;
     expect(p2.classList.contains('locked')).toBe(false);
     expect(p2.querySelector('.pot-sure')!.textContent).toBe(open.potential!.sure!.toUpperCase());

@@ -5,7 +5,7 @@
  * #/tactics, #/stats, #/playoffs, #/saves.
  */
 import type { SimStop } from '@hockey/league';
-import { monthDay, record, splitClub } from '../format';
+import { monthDay, ord, record, splitClub } from '../format';
 import type { Summary } from '../protocol';
 import { clubName, clubTag, h, shortName } from './dom';
 
@@ -19,7 +19,6 @@ export const NAV: { route: string; label: string }[] = [
   { route: 'saves', label: 'Saves' },
 ];
 
-const ord = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
 
 /** The grey line after the record: the place in the division, or the playoff round, or the end of the season; then the date. */
 function whereText(s: Summary): string {

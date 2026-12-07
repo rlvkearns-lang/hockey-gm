@@ -30,9 +30,10 @@ export function addGame(book: StatBook, r: SimResult, club: { home: string; away
   }
 }
 
-/** Player id -> the player, for names and positions. */
-function roster(state: LeagueState): Map<string, LeaguePlayer> {
-  const m = new Map<string, LeaguePlayer>();
+/** Player id -> his name, number and position. Men who retired this summer are off every roster but still in the finished season's books: the off-season summary names them. */
+function roster(state: LeagueState): Map<string, { name: string; number: number; position: string }> {
+  const m = new Map<string, { name: string; number: number; position: string }>();
+  for (const r of state.offseason?.retired ?? []) m.set(r.id, { name: r.name, number: 0, position: r.position });
   for (const c of state.clubs) for (const p of c.players) m.set(p.id, p);
   return m;
 }

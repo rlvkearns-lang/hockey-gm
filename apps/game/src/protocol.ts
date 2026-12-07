@@ -270,6 +270,10 @@ export type PlayerView = {
   contract: Contract | null;
   ratings: RatingGroup[];
   real: RealLine | null;
+  /** The season the `real` numbers are from ("2025-26"): the one before the save's first. */
+  realSeason: string;
+  /** A man who retired this summer: the page shows only what the summary knows. */
+  retired?: boolean;
   regular: SkaterTotal | GoalieTotal | null; playoffs: SkaterTotal | GoalieTotal | null;
   log: GameLogRow[];
   /** 'all': every game (the user club's box scores are all kept); 'recent': only the last seven days. */

@@ -31,7 +31,7 @@ function retiredTable(list: Retired[], label?: string): HTMLElement {
     { key: 'pos', label: 'Pos', value: (r) => r.position, align: 'left' },
     { key: 'ovr', label: 'OVR', title: 'Overall rating', value: (r) => r.overall, class: 'strong' },
   ];
-  return sortableTable<Retired>(cols, list, { class: 'compact os-retired', rowClass: (r) => (r.mine ? 'mine' : ''), group: () => label ?? '', groupLabel: (k, n) => `${k} \u00B7 ${n}` });
+  return sortableTable<Retired>(cols, list, { class: 'compact os-retired', rowClass: (r) => (r.mine ? 'mine' : ''), ...(label === undefined ? {} : { group: () => label, groupLabel: (k: string, n: number) => `${k} \u00B7 ${n}` }) });
 }
 
 /** The user's men first and open; the league's behind a heading that opens (there are about a hundred). */

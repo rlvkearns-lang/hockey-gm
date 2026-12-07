@@ -2,7 +2,7 @@
  * Roster (#/roster: the user club, with a scratch / dress toggle) and a club page (#/club/<id>: any club, read-only):
  * the record, skaters and goalies with position, age, overall, style, badges, where each plays and the season line.
  */
-import { dateShort, decimal, money, pct3, record, signed, toi } from '../format';
+import { dateShort, decimal, money, ord, pct3, record, signed, toi } from '../format';
 import type { RosterRow, RosterView } from '../protocol';
 import { autosave } from '../store';
 import type { App } from './app';
@@ -10,7 +10,6 @@ import { clubName, h, kv, playerLink, potStars, teamTabs, trendMark } from './do
 import { boxHref, opponent, resultCell } from './games';
 import { sortableTable, type Column } from './table';
 
-const ord = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
 
 const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
 

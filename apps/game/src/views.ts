@@ -54,6 +54,9 @@ export function gameLine(st: LeagueState, s: GameSlot): GameLine {
   return line;
 }
 
+/** A man who retired this summer (the off-season summary holds his name; he is on no roster). */
+export const retiredOf = (st: LeagueState, id: string) => st.offseason?.retired.find((r) => r.id === id);
+
 export function players(st: LeagueState): Map<string, { p: LeaguePlayer; club: string }> {
   const m = new Map<string, { p: LeaguePlayer; club: string }>();
   for (const c of st.clubs) for (const p of c.players) m.set(p.id, { p, club: c.id });
@@ -120,7 +123,8 @@ function lastFive(st: LeagueState, played: GameSlot[], who: Map<string, { p: Lea
   }
   const scorers: ScorerRow[] = [...sum].map(([id, t]) => {
     const p = who.get(id)?.p;
-    return { id, name: p?.name ?? id, club: st.userClub, position: p?.position ?? '', gp: t.gp, g: t.g, a: t.a, p: t.g + t.a, plusMinus: t.pm };
+    const gone = p === undefined ? retiredOf(st, id) : undefined;
+    return { id, name: p?.name ?? gone?.name ?? id, club: st.userClub, position: p?.position ?? gone?.position ?? '', gp: t.gp, g: t.g, a: t.a, p: t.g + t.a, plusMinus: t.pm };
   }).sort((a, b) => b.p - a.p || b.g - a.g || a.gp - b.gp || (a.id < b.id ? -1 : 1)).slice(0, 8);
   return { games: games.map((s) => gameLine(st, s)), scorers };
 }
@@ -214,7 +218,7 @@ export function boxView(st: LeagueState, id: string): BoxView {
   if (slot === undefined || rec === undefined) throw new Error(`no game ${id} has been played`);
   const r = rec.result;
   const who = players(st);
-  const name = (pid: string) => who.get(pid)?.p.name ?? pid;
+  const name = (pid: string) => who.get(pid)?.p.name ?? retiredOf(st, pid)?.name ?? pid;
   const playoff = slot.round !== undefined;
   const clubOf = (side: 'home' | 'away') => slot[side];
 
@@ -248,7 +252,7 @@ export function boxView(st: LeagueState, id: string): BoxView {
     home: slot.home, away: slot.away, score: { home: r.score.home, away: r.score.away }, decidedIn: r.decidedIn,
     periods, byPeriod, scoring,
   };
-  const starOf = (sid: string) => ({ id: sid, name: name(sid), club: who.get(sid)?.club ?? '', line: '' });
+  const starOf = (sid: string) => ({ id: sid, name: name(sid), club: who.get(sid)?.club ?? retiredOf(st, sid)?.club ?? '', line: '' });
   if (rec.trimmed === true) {
     return {
       ...base, trimmed: true, penalties: [], shootout: [], team: [], decisions: [], shots: null,
@@ -267,7 +271,7 @@ export function boxView(st: LeagueState, id: string): BoxView {
   for (const l of full.skaters) {
     const p = who.get(l.id)?.p;
     skaters[l.side].push({
-      id: l.id, name: name(l.id), number: p?.number ?? 0, position: p?.position ?? '',
+      id: l.id, name: name(l.id), number: p?.number ?? 0, position: p?.position ?? retiredOf(st, l.id)?.position ?? '',
       g: l.goals, a: l.assists, p: l.goals + l.assists, plusMinus: l.plusMinus, pim: l.pim, s: l.shots, hits: l.hits,
       blocks: l.blocks, fow: l.faceoffsWon, fol: l.faceoffsLost, toi: l.toi, ppToi: l.toiPp, shToi: l.toiSh,
     });

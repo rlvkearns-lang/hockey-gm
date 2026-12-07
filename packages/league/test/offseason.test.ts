@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { GOALIE_ATTRS, SKATER_ATTRS } from '@hockey/engine';
 import { simulateQuick } from '@hockey/sim';
 import { GOALIE_KIND, KIND_OF } from '../src/growth';
-import { TUNING, closeSeason, coachSetup, startNextSeason, standings, loadFromJson, lockAge, newLeague, saveToJson, simUntil, type LeagueState, type LeaguePlayer } from '../src/index';
+import { TUNING, goalieTotals, skaterTotals, closeSeason, coachSetup, startNextSeason, standings, loadFromJson, lockAge, newLeague, saveToJson, simUntil, type LeagueState, type LeaguePlayer } from '../src/index';
 import { resignHit } from '../src/offseason';
 import { drawName } from '../src/names';
 import { gamesOf, shiftScores } from '../src/potential';
@@ -20,6 +20,18 @@ beforeAll(() => {
   mid = simUntil(start, sim, { date: '2027-01-15' });
   done = simUntil(mid, sim, 'end');
 }, 120000);
+
+describe('the finished season\'s books after the summer', () => {
+  it('name the men who retired (they are on no roster) instead of falling back to their ids', () => {
+    const c = closeSeason(done);
+    const gone = new Map(c.offseason!.retired.map((r) => [r.id, r]));
+    const rows = [...skaterTotals(c), ...goalieTotals(c)];
+    const seen = rows.filter((r) => gone.has(r.id));
+    expect(seen.length).toBeGreaterThan(0);
+    for (const r of seen) expect(r.name).toBe(gone.get(r.id)!.name);
+    expect(rows.some((r) => r.name === r.id)).toBe(false);
+  });
+});
 
 describe('closeSeason: history and summer growth', () => {
   it('closeSeason needs the final to be over', () => {
