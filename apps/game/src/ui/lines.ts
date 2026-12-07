@@ -15,14 +15,6 @@ import { handMark, handWords, h, playerLink, potStars, teamTabs } from './dom';
 import { swipeOf, type Touch } from './swipe';
 import { isLineGroup, lineupOf, patchOf, lockSlot, placePlayer, shown, swapSlots, trayIds, unlockSlot, type Moved, type Own, type SlotRef } from './lines-model';
 
-const HELP: Record<LineGroupKey, string> = {
-  forwards: 'Four lines of three',
-  defence: 'Three pairs',
-  powerPlay: 'Two units of five',
-  penaltyKill: 'Two units of four',
-  overtime: 'Three trios, 3-on-3',
-};
-
 /** What is picked up: a slot, or a man in a group's tray. */
 type Picked = { kind: 'slot'; ref: SlotRef } | { kind: 'tray'; group: LineGroupKey; id: string };
 
@@ -237,7 +229,6 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
     const tray = bench.length === 0 ? null : h('div', { class: `tray${isLineGroup(g.key) ? '' : ' tray-compact'}`, role: 'group', 'aria-label': `${g.label}: on the bench` }, ...bench.map((o) => trayChip$(g, o)));
     return h('section', { class: `panel group${g.coach ? ' coach' : ''}`, 'data-group': g.key },
       h('div', { class: 'group-head' }, h('h2', null, g.label), h('label', { class: 'coach-toggle', for: `coach-${g.key}` }, box, ' Coach decides')),
-      h('p', { class: 'muted small' }, HELP[g.key]),
       grid, tray);
   }
 
