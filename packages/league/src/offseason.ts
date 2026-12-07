@@ -72,13 +72,19 @@ function replacementLevels(clubs: ClubState[]): Record<'F' | 'D' | 'G', number> 
   return { F: level('F'), D: level('D'), G: level('G') };
 }
 
-/** Whether he retires this summer (his own stream on the save seed and the season label). */
-function retires(p: LeaguePlayer, level: number, seed: number, season: string): boolean {
+/** His chance to retire this summer: 1 at `always`; from `from` a line in age and overall (see TUNING.retire); 1 from `under.from` when under the replacement `level` of his group. */
+export function retireChance(p: { age: number; overall: number }, level: number, pointsPerGame = 0): number {
   const R = TUNING.retire;
-  if (p.age >= R.always) return true;
+  if (p.age >= R.always) return 1;
   let chance = 0;
-  if (p.age >= R.from) chance = clamp(R.base + R.perYear * (p.age - R.from) - R.perOverall * (p.overall - R.centre), R.min, R.max);
+  if (p.age >= R.from) chance = clamp(R.base + R.perYear * (p.age - R.from) - R.perOverall * (p.overall - R.centre) - R.perPoint * pointsPerGame, R.min, R.max);
   if (p.age >= R.under.from && p.overall < level) chance = Math.max(chance, R.under.chance);
+  return chance;
+}
+
+/** Whether he retires this summer (his own stream on the save seed and the season label). */
+function retires(p: LeaguePlayer, level: number, seed: number, season: string, pointsPerGame: number): boolean {
+  const chance = retireChance(p, level, pointsPerGame);
   return chance > 0 && streamOf(seed, p.id, `retire:${season}`)() < chance;
 }
 
@@ -124,6 +130,12 @@ function lastSeason(st: LeagueState, p: LeaguePlayer): LastSeason {
   return { gp: s?.gp ?? 0, g: s?.g ?? 0, a: s?.a ?? 0, p: (s?.g ?? 0) + (s?.a ?? 0) };
 }
 
+/** His points a game in the season just played (0 for a goalie or a man with no games). */
+function ppg(st: LeagueState, p: LeaguePlayer): number {
+  const l = lastSeason(st, p);
+  return p.position === 'G' || l.gp === 0 ? 0 : l.p / l.gp;
+}
+
 /** The retirements of the summer: out of the clubs, `dev` and `shown`; returns who went. */
 function retire(st: LeagueState): { retired: OffseasonPlayer[]; holes: string[] } {
   const level = replacementLevels(st.clubs);
@@ -131,7 +143,7 @@ function retire(st: LeagueState): { retired: OffseasonPlayer[]; holes: string[] 
   const names = new Map(st.clubs.flatMap((c) => c.players.map((p) => [p.id, p.name] as const)));
   const holes: string[] = [];
   st.clubs = st.clubs.map((c) => {
-    const gone = new Set(c.players.filter((p) => retires(p, level[groupKey(p)], st.seed, st.season)).map((p) => p.id));
+    const gone = new Set(c.players.filter((p) => retires(p, level[groupKey(p)], st.seed, st.season, ppg(st, p))).map((p) => p.id));
     if (gone.size === 0) return c;
     for (const p of c.players) if (gone.has(p.id)) retired.push({ id: p.id, name: p.name, club: c.id, age: p.age, position: p.position, overall: p.overall, last: lastSeason(st, p) });
     const r = without(c, gone, (id) => names.get(id) ?? id);

@@ -24,6 +24,8 @@
  *   played; in ten seasons only rookies signed at about 21 to 23 reach their lock, so the row leans to them);
  * - the shown tier at 20 (unlocked) against the tier shown the first season he is locked, for every man seen at both
  *   (every season played);
+ * - retired skaters aged 37 or younger with 50+ points in their last season (% of retired skaters) and the yearly retirement rate of skaters rated
+ *   84+ aged 34 to 37: pooled over summers 2 to 10;
  * - retirements a year: the mean of summers 2 to 10 (summer 1 clears the real file's old men and is printed alone);
  * - the closed-season save (JSON right after `closeSeason`, the season's results still in it): every season under
  *   4.8 MB, and after season 10 no more than 3% larger than after season 1;
@@ -53,6 +55,8 @@ export type SeasonRec = {
   goals: number; teamGames: number; leader: number;
   dressedOverall: number; dressedAge: number; share35: number; share32: number; top10: number; top50age: number;
   retired: number; rookies: number;
+  /** Retired skaters aged 37 or younger with 50+ points in their last season [those, all retired skaters]; skaters rated 84+ aged 34 to 37 [retired, all]. */
+  retiredHot: [number, number]; vetRetire: [number, number];
   /** Most points and most goals by one player in the regular season (raw), the closed-season save (bytes). */
   maxPoints: number; maxGoals: number; saveClosed: number;
   /** Over the men at this season's start and the next: the largest gain, and the change by age band [sum, men]. */
@@ -141,7 +145,11 @@ export function playSeed(file: LeagueFile, seed: number, seasons: number, onDayZ
     if (s === 0) saveFirst = saveClosed;
     const o = closed.offseason!;
     for (const r of o.rookies) estimate.set(r.id, firstEstimate(closed, r.id, o.next));
+    const goneIds = new Set(o.retired.map((r) => r.id));
+    const gone = o.retired.filter((r) => r.position !== 'G');
+    const vets = st.clubs.flatMap((c) => c.players).filter((p) => p.position !== 'G' && p.overall >= 84 && p.age >= 34 && p.age <= 37);
     const rec: SeasonRec = {
+      retiredHot: [gone.filter((r) => (r.last?.p ?? 0) >= 50 && r.age <= 37).length, gone.length], vetRetire: [vets.filter((p) => goneIds.has(p.id)).length, vets.length],
       goals, teamGames, leader, dressedOverall: wo / w, dressedAge: wa / w, share35: w35 / w, share32: w32 / w, top10,
       top50age: mean(top50.map((t) => start.get(t.id)?.age ?? NaN)), retired: o.retired.length, rookies: o.rookies.length,
       maxPoints: Math.max(...totals.map((t) => t.p)), maxGoals: Math.max(...totals.map((t) => t.g)), saveClosed,
@@ -219,6 +227,9 @@ export function rows(recs: SeedRec[]): Row[] {
   per('Rookies whose best season ends 8+ overall from the first estimate (%)', '5 to 20', 5, 20, (r) => share(r.rookieMiss), (x) => f(x, 1));
   per('Players whose shown tier at the lock differs from the tier at 20 (%)', '35 to 65', 35, 65, (r) => share(r.tierDiff), (x) => f(x, 1));
   per(`Retirements a year (summers 2 to ${Math.min(...recs.map((r) => r.seasons.length))})`, '50 to 110', 50, 110, (r) => mean(r.seasons.slice(1).map((s) => s.retired)), (x) => f(x, 1));
+  const pooled = (pick: (s: SeasonRec) => [number, number]) => (r: SeedRec) => { const v = r.seasons.slice(1, TEN).map(pick); return (100 * v.reduce((a, x) => a + x[0], 0)) / v.reduce((a, x) => a + x[1], 0); };
+  per('Retired skaters aged 37 or younger with 50 or more points in their last season (% of retired skaters)', '0 to 6', 0, 6, pooled((s) => s.retiredHot), (x) => f(x, 1));
+  per('Yearly retirement rate of skaters rated 84 or more aged 34 to 37 (%)', '0 to 15', 0, 15, pooled((s) => s.vetRetire), (x) => f(x, 1));
   per('Closed-season save, largest of every season (MB)', 'under 4.8', 0, 4.8, (r) => Math.max(...r.seasons.map((s) => s.saveClosed)) / 1e6);
   if (recs.every((r) => r.seasons.length >= TEN)) {
     per('Closed-season save after season 10 against season 1 (%)', 'at most +3', -Infinity, 3, (r) => 100 * (r.seasons[TEN - 1]!.saveClosed / r.seasons[0]!.saveClosed - 1), (x) => sg(x, 1));
