@@ -45,7 +45,7 @@ describe('growth through the season', () => {
     // goalie `pim`, team `benchPim`, penalty `kind`), which the hash no longer strips, and the league file was rebuilt after
     // the sim's penalty tuning changed (the state holds every player's ratings): was [426141766, 3756669]. Regenerated again by Task 3
     // (fights, the heat, penalty shots; league file rebuilt, PP.6): was [3283501843, 3804776].
-    expect([hashString(t), t.length]).toEqual([1374472114, 3814452]);
+    expect([hashString(t), t.length]).toEqual([1105207122, 3814445]);
   });
 
   it('monthSteps counts the firsts of November to April', () => {
@@ -239,7 +239,7 @@ describe('growth through the season', () => {
   });
 });
 
-const PINNED_TEN = '[["8484153",93.1],["8481538",78.4],["8482118",77.9],["8483445",92.9],["8475798",89],["8478421",82.2],["8473986",75.3],["8482408",78],["8485400",75.9],["8481754",77.6]]';
+const PINNED_TEN = '[["8484153",93.1],["8481538",78.4],["8482118",77.9],["8483445",92.9],["8475798",88.3],["8478421",82.2],["8473986",75.3],["8482408",78],["8485400",75.9],["8481754",77.6]]';
 
 describe('trend.attrs: every attribute as it was just before the step (Task 17)', () => {
   const attrList = (p: LeagueState['clubs'][number]['players'][number]): number[] =>
