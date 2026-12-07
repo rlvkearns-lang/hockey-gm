@@ -80,6 +80,15 @@ describe('arrivals', () => {
     expect(after.offseason!.released!.some((r) => r.id === weakest.id)).toBe(true);
   });
 
+  it('a group already over its minimum plus `over` is trimmed to it even when nobody arrives, the weakest men leaving', () => {
+    const club = 'NSH';
+    const before = tweak(club, { F: R.minimum.F + A.over.F + 2 }, []);
+    const weakest = team(before, club).players.filter((p) => group(p) === 'F').sort((a, b) => a.overall - b.overall || (a.id < b.id ? -1 : 1)).slice(0, 2).map((p) => p.id).sort();
+    const after = finishUnpicked(before);
+    expect(count(team(after, club), 'F')).toBe(R.minimum.F + A.over.F);
+    expect(after.offseason!.released!.filter((r) => r.club === club).map((r) => r.id).sort()).toEqual(weakest);
+  });
+
   it('a released man is not also in Re-signed', () => {
     const club = 'NSH';
     const before = tweak(club, { F: A.over.F + R.minimum.F }, [prospect('t-good', club, 'C', 99)]);
@@ -164,16 +173,15 @@ describe('arrivals', () => {
     expect(after.dev[free[0]!.id]).toBeDefined();
   });
 
-  it('leaves no team under the minimums, and no group over its minimum plus its own `over` unless it was already, after ten summers', () => {
+  it('leaves no team under the minimums, and no group over its minimum plus its own `over`, after ten summers', () => {
     let st = newLeague(leagueFile(), 'TOR', 11, { growth: true, prospects: file });
     for (let s = 0; s < 10; s++) {
       const op = openSummer(simUntil(st, fakeSim(), 'end'));
-      const was = new Map(op.clubs.map((c) => [c.id, { F: count(c, 'F'), D: count(c, 'D'), G: count(c, 'G') }]));
       const closed = finish(op);
       for (const c of closed.clubs) expect(count(c, 'G')).toBeLessThanOrEqual(R.minimum.G);
       for (const c of closed.clubs) for (const g of ['F', 'D', 'G'] as const) {
         expect(count(c, g)).toBeGreaterThanOrEqual(R.minimum[g]);
-        expect(count(c, g)).toBeLessThanOrEqual(Math.max(R.minimum[g] + A.over[g], was.get(c.id)![g]));
+        expect(count(c, g)).toBeLessThanOrEqual(R.minimum[g] + A.over[g]);
       }
       const per = new Map<string, number>();
       for (const r of closed.offseason!.rookies) if (!/^r\d{4}-\d+$/.test(r.id)) per.set(r.club, (per.get(r.club) ?? 0) + 1);

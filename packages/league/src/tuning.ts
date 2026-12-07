@@ -180,7 +180,7 @@ export const TUNING = {
    */
   prospects: {
     classSize: 300,
-    ceilAt: [[1, 90], [5, 85], [15, 81.5], [32, 79], [64, 76.5], [100, 74.5], [160, 72], [224, 70], [300, 67]],
+    ceilAt: [[1, 90], [5, 85], [15, 81.5], [32, 79], [64, 74], [100, 73.5], [160, 73], [224, 72.5], [300, 69.5]],
     ceilSd: 3,
     stale: 0.5,
     gap: { mean: 17, sd: 3, min: 8 },
@@ -200,17 +200,17 @@ export const TUNING = {
      * `release`: the age (next season) at which a skater or a goalie leaves; `keep`: from `age` next season, he leaves when his own team's
      * estimate of his ceiling is under `below`.
      */
-    grow: { at18: 0.3, fall: 0.04, min: 0.08, luckSd: 0.35, slip: { per: 0.6, most: 2 }, bloom: { chance: 0.03, min: 4, max: 9, top: 88 } },
+    grow: { at18: 0.3, fall: 0.04, min: 0.08, luckSd: 0.35, slip: { per: 0.6, most: 2 }, bloom: { chance: 0.1, min: 4.5, max: 8, top: 87 } },
     release: { skater: 23, goalie: 24 },
-    keep: { age: 20, below: 67 },
+    keep: { age: 20, below: 64 },
     /**
      * Arrivals (rookies.ts `arrive`, offseason.ts): a team short of its `rookies.minimum` in a group takes its best prospect of the group of at least `floor`
      * (else a free agent is made); then a prospect whose level is at least the weakest dressed man's overall in his group plus `margin` arrives too,
      * best first, at most `maxPerTeam` prospects a team a summer; he is `minAge` or older. A team carries at most the minimum plus `over` (by group) in a group:
      * past that, its weakest man of the group who did not arrive this summer is released. `enforcerShare`: as `rookies.enforcerShare`, for an arrival's fighting
-     * (a lower share puts his Enforcers higher in the table: with better men at the bottom of every roster fewer Enforcers dress, and the season-10 fights rows need them).
+     * (a lower share puts his Enforcers higher in the table: with better men at the bottom of every roster fewer Enforcers dress, and the season-10 fights rows need them). `D` is 0.02, not the rookies' 0: at 0 every defenceman Enforcer who arrives would draw the table's maximum fighting).
      */
-    arrive: { margin: -4, floor: 64, minAge: 18, maxPerTeam: 3, over: { F: 2, D: 1, G: 0 }, enforcerShare: { F: 0.065, D: 0.02 } },
+    arrive: { margin: -4, floor: 64, minAge: 18, maxPerTeam: 3, over: { F: 2, D: 1, G: 0 }, enforcerShare: { F: 0.035, D: 0.02 } },
     line: {
       games: { A: 55, B: 62, C: 46, D: 30 }, ppg: { A: 0.45, B: 1.0, C: 0.85, D: 1.2 }, slope: 0.045, sd: 0.3, defence: 0.5,
       goals: { C: 0.38, LW: 0.45, RW: 0.45, LD: 0.18, RD: 0.18 }, goalieGames: 0.55, sv: { at60: 890, slope: 1.1, A: -6, B: 0, C: 0, D: 4, sd: 9, min: 840, max: 940 },

@@ -236,7 +236,7 @@ function dressedOverall(c: ClubState): Record<'F' | 'D' | 'G', number[]> {
  * goalies (the group with the most missing, goalies then defence then forwards on a tie): the team's best prospect of the group of at least `arrive.floor`
  * arrives, else a free agent is made (a rookie as `makeRookie` makes him: id `r{year}-{n}`, his own stream, the wider ceiling). Then, team by team in the same
  * order, a prospect whose level is at least the overall of the team's weakest dressed man of his group plus `arrive.margin` arrives too, best first, at most
- * `arrive.maxPerTeam` prospects a team. A group that took such an arrival and holds more than its minimum plus its `arrive.over` (by group) releases its weakest men who did not
+ * `arrive.maxPerTeam` prospects a team. A group (of a league with prospects) that holds more than its minimum plus its `arrive.over` (by group) releases its weakest men who did not
  * arrive this summer (they leave the league like the retired). A league with no prospects only makes free agents.
  */
 function signNew(st: LeagueState, retiredNames: readonly string[]): { rookies: OffseasonPlayer[]; released: OffseasonPlayer[]; added: Set<string>; holes: string[] } {
@@ -253,7 +253,6 @@ function signNew(st: LeagueState, retiredNames: readonly string[]): { rookies: O
   const pool = st.clubs.flatMap((c) => c.players);
   let waiting = st.prospects ?? [];
   const arrivedOn = new Map<string, number>();
-  const meritGroups = new Map<string, Set<'F' | 'D' | 'G'>>();
   let n = 0;
   const shortOf = (c: ClubState) => {
     const have = { F: 0, D: 0, G: 0 };
@@ -316,20 +315,18 @@ function signNew(st: LeagueState, retiredNames: readonly string[]): { rookies: O
         if (q !== undefined && (pick === undefined || q.level > pick.level)) pick = q;
       }
       if (pick === undefined) break;
-      const g = groupKey(pick);
-      if (!meritGroups.has(id)) meritGroups.set(id, new Set());
-      meritGroups.get(id)!.add(g);
       arriveOne(c, pick);
     }
   }
   const added = new Set(rookies.map((r) => r.id));
-  // Release: the weakest men (not this summer's) of a group that took a merit arrival and is over its minimum plus `over`.
+  // Release: with prospects in the league, the weakest men (not this summer's) of any group over its minimum plus its `over`.
   const before = [...byId.values()];
   const released: OffseasonPlayer[] = [];
   const holes: string[] = [];
   const names = new Map(before.flatMap((c) => c.players.map((p) => [p.id, p.name] as const)));
-  for (const [id, groups] of meritGroups) {
+  if (st.prospects !== undefined) for (const id of order) {
     const c = byId.get(id)!;
+    const groups = ['F', 'D', 'G'] as const;
     const gone = new Set<string>();
     for (const g of groups) {
       const mine = c.players.filter((p) => groupKey(p) === g);
