@@ -189,7 +189,7 @@ describe('potentialOf never reads below where he stands', () => {
     const st = newLeague(FILE, 'TOR', 3, { growth: true });
     const club = st.clubs.find((c) => c.id === 'TOR')!;
     const man = club.players.find((p) => p.position === 'C' && st.shown[p.id]?.locked === false) ?? club.players.find((p) => st.shown[p.id]?.locked === false)!;
-    const up = { ...man, overall: 91.4, position: 'C' };
+    const up = { ...man, overall: 91.4, position: 'C' as const };
     const grown: LeagueState = {
       ...st,
       clubs: st.clubs.map((c) => (c.id === 'TOR' ? { ...c, players: c.players.map((p) => (p.id === man.id ? up : p)) } : c)),
@@ -200,7 +200,7 @@ describe('potentialOf never reads below where he stands', () => {
     expect(x.tier).toBe('Elite');
     expect(x.range).toEqual([91, 91]);
     // A shown potential above his overall is untouched.
-    const low = { ...grown, shown: { ...grown.shown, [man.id]: { ...grown.shown[man.id]!, stars: 5, tier: 'Franchise', range: [95.2, 98.4] as [number, number] } } };
-    expect(potentialOf(low, man.id)).toMatchObject({ stars: 5, tier: 'Franchise', range: [95, 98] });
+    const low = { ...grown, shown: { ...grown.shown, [man.id]: { ...grown.shown[man.id]!, stars: 5, tier: 'Franchise' as const, range: [95.2, 98.4] as [number, number] } } };
+    expect(potentialOf(low, man.id)).toMatchObject({ stars: 5, tier: 'Franchise' as const, range: [95, 98] });
   });
 });
