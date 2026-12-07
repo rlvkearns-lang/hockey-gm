@@ -68,7 +68,7 @@ export type Snapshot = {
   /** The contracts pages (data/contracts/<date>/), empty when the snapshot has none. */
   contracts: ContractData;
   schedule: { id: string; date: string; home: string; away: string }[] | null;
-  /** The league's career shootout rate: every goal over every shot of the newest season's shootout report (0.3 when there is none). */
+  /** The league's career shootout rate: every goal over every shot of the newest season's shootout report (0 when no season has a shootout shot). */
   shootoutRate: number;
 };
 

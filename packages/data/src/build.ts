@@ -156,11 +156,11 @@ export function buildFrom(snap: Snapshot, report?: (r: CalibrationReport) => voi
     return { group, ins };
   });
   // Finishing on one scale for forwards and defencemen.
-  const finish = finishingScale(groups.map((g) => g.ins));
+  const finish = finishingScale(groups.map((g) => g.ins), snap.shootoutRate);
   const productionPct = groups.map(() => new Map<string, number>());
   const regularIds = groups.map(() => [] as string[]);
   for (const [gi, { group, ins }] of groups.entries()) {
-    const out = rateSkaters(ins, group, finish[gi], snap.shootoutRate);
+    const out = rateSkaters(ins, group, finish[gi]);
     const dur = durability(ins, group);
     ins.forEach((p, i) => { out[i]!.attrs.durability = dur[i]!; rated.set(p.nhlId, out[i]!); targets.set(String(p.nhlId), out[i]!.target); });
     const regular = ins.map((p) => isRegular(p.two));

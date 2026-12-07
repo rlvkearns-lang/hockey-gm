@@ -29,10 +29,11 @@ export const TUNING = {
   },
   /**
    * Deking (skater-ratings.ts): the weights of its five parts (picked for the shootout, shootout shooting percentage,
-   * shots of the dekes' kinds, penalties drawn, share of attempts not blocked) and `soK`, the shots of evidence the
-   * shootout rate is pulled to the league's rate with.
+   * shots of the dekes' kinds, penalties drawn, share of attempts not blocked), `soK`, the shots of evidence the shootout
+   * rate is pulled to the league's rate with, and `soRatePoints`, the rating points that part gains for each percentage
+   * point of pulled rate above the league's (and loses below): the rate part is read on a line, not ranked.
    */
-  deking: { weights: { soPicked: 0.30, soRate: 0.15, dekeShots: 0.25, drawn: 0.20, unblocked: 0.10 }, soK: 15 },
+  deking: { weights: { soPicked: 0.30, soRate: 0.15, dekeShots: 0.25, drawn: 0.20, unblocked: 0.10 }, soK: 50, soRatePoints: 4 },
   /**
    * Who sets the scale of a rank: a roster player of the group with at least this many weighted games (this season's
    * games times thisSeasonWeight plus last season's) is a regular; the curve's percentiles are read against the regulars,

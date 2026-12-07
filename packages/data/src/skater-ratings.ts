@@ -21,10 +21,11 @@
  *   compete        takeaways per 60 .3, blocks per 60 .2, hits per 60 .2, short-handed time a game .3
  *   stamina        ice time a game
  *   puckHandling   points per 60 .85, giveaways per 60 (fewer) .15
- *   deking         shootout shots a shootout game .30 (picked for the shootout), shootout shooting % pulled to the league's with
- *                  TUNING.deking.soK shots .15, shots on net of the dekes' kinds (backhand, wraparound, between the legs, cradle)
- *                  per 60 .25, penalties drawn per 60 .20, share of attempts not blocked .10 (TUNING.deking.weights); the shootout
- *                  numbers are his career's (the NHL's shootout report, read on his newest season)
+ *   deking         shootout shots a shootout game .30 (picked for the shootout),
+ *                  shootout shooting % pulled to the league's with TUNING.deking.soK shots, on a line (not ranked) .15,
+ *                  shots on net of the dekes' kinds (backhand, wraparound, between the legs, cradle) per 60 .25, penalties drawn per 60 .20, share of attempts not blocked .10 (TUNING.deking.weights); the shootout
+ *                  numbers are his career's (all five parts and the blend are ranked among all skaters, forwards and defencemen
+ *                  together: dekingScale) (the NHL's shootout report, read on his newest season)
  *   handEye        tip and deflection shots per 60 .6, on net per attempt .4
  *   stickChecking  takeaways per 60 .7, short-handed time a game .3
  *   bodyChecking   hits per 60
@@ -51,9 +52,9 @@
 import { SKATER_ATTRS, STYLES, styleOf, type PlayerDef, type SkaterAttrs, type Style, type Tendencies } from '@hockey/engine';
 import { blendHabits, stylesOf } from '@hockey/engine/src/styles';
 import { TUNING as SIM, createRng } from '@hockey/sim';
-import type { SkaterSeason } from './load';
+import type { Shootout, SkaterSeason } from './load';
 import type { Target } from './calibrate';
-import { blend, curve, groupMean, percentiles, plain, prior, rateFinish, rateFinishPooled, rateGroup, rating, shrunk, shrunkAll, type Stat, type Two } from './rates';
+import { blend, curve, curveInverse, groupMean, normalQuantile, percentiles, plain, prior, rateFinish, rateFinishPooled, rateGroup, rating, shrunk, shrunkAll, type Stat, type Two } from './rates';
 import { TUNING } from './tuning';
 
 const K = TUNING.k;
@@ -97,12 +98,11 @@ export const STATS = {
   avgShot: { num: (s) => (s.edge?.avgShotSpeed ?? 0) * s.shots, den: (s) => (s.edge?.avgShotSpeed != null ? s.shots : 0), k: K.avgShot } as Stat,
   // Deking. The shootout counts are his career's, held on his newest season alone (load.ts), so a blend counts them once.
   soPicked: { num: (s) => s.shootout?.shots ?? 0, den: (s) => s.shootout?.games ?? 0, k: K.soPicked } as Stat,
-  soRate: { num: (s) => s.shootout?.goals ?? 0, den: (s) => s.shootout?.shots ?? 0, k: TUNING.deking.soK } as Stat,
   dekeShots60: per60((s) => s.shotsDeke, K.dekeShots60),
   unblocked: { num: (s) => s.attempts - s.blockedAttempts, den: (s) => s.attempts, k: K.unblocked } as Stat,
   hardShots: { num: (s) => s.edge?.shots80Plus ?? 0, den: (s) => (s.edge?.shots80Plus != null ? s.attempts : 0), k: K.hardShots } as Stat,
 } satisfies Record<string, Stat>;
-type StatName = keyof typeof STATS;
+type StatName = keyof typeof STATS | 'soRate';
 
 type Parts = [StatName, number][];
 const BOTH: Partial<Record<keyof SkaterAttrs, Parts>> = {
@@ -250,21 +250,73 @@ function targets(two: Two[], regular: boolean[]): Target[] {
   }));
 }
 
+/** A man's career shootout (load.ts keeps it on his newest season only); none when the report has no row for him. */
+export function shootoutOf(t: Two): Shootout | undefined {
+  return t.cur?.shootout ?? t.prev?.shootout ?? (t.older ?? []).find((o) => o.s.shootout !== undefined)?.s.shootout;
+}
+
 /**
- * Ratings and habits of one group (all forwards or all defencemen with a game in either season). `shootoutRate`: the league's
- * career shootout rate (load.ts). `durability` is filled
- * by the caller's durability(); here it is left at the curve's centre.
+ * The two shootout parts of deking, on one scale for forwards and defencemen together (the groups given). Returns for each
+ * group, man by man, the normal score each part adds to deking's weighted sum, and the rate part's rating.
+ *   picked      career shots over career games, pulled to the pooled replacement-level prior (a man with no shootout game
+ *               has 0, the bottom tie), ranked among the regulars of all the groups, as every part's score is.
+ *   rate        NOT ranked (half the league ties at the league's rate): pulled rate (goals + soK x league rate) / (shots +
+ *               soK), the league rate being every goal over every shot (`league`; else these men's), read on a straight
+ *               line: the rating of the prior at the league rate (where the regulars' pulled rates put the league rate on
+ *               the curve) plus TUNING.deking.soRatePoints for each percentage point above it, within the curve's range.
+ *               A man with no shot is exactly at the prior's rating. Its score is the normal score of that rating's percentile.
  */
-export function rateSkaters(players: SkaterIn[], group: 'F' | 'D', finish?: { wrist: number[]; slap: number[] }, shootoutRate?: number): SkaterOut[] {
+export function shootoutScale(groups: { two: Two[]; regular: boolean[] }[], league?: number): { picked: number[][]; rate: number[][]; rateRating: number[][] } {
+  const D = TUNING.deking;
+  const two = groups.flatMap((g) => g.two), regular = groups.flatMap((g) => g.regular);
+  const split = <T>(xs: T[]): T[][] => { let at = 0; return groups.map((g) => { const out = xs.slice(at, at + g.two.length); at += g.two.length; return out; }); };
+  // Picked: one pooled ranking.
+  const to = prior(two, regular, STATS.soPicked);
+  const picked = two.map((t) => (blend(t, STATS.soPicked.den) > 0 ? shrunk(t, STATS.soPicked, to) : 0));
+  const pool = picked.filter((_, i) => regular[i]);
+  const pickedScore = percentiles(picked, pool).map(normalQuantile);
+  // Rate: a line, on the league's rate.
+  let shots = 0, goals = 0;
+  for (const t of two) { const so = shootoutOf(t); shots += so?.shots ?? 0; goals += so?.goals ?? 0; }
+  const L = league ?? (shots > 0 ? goals / shots : 0);
+  const pulled = two.map((t) => { const so = shootoutOf(t); return ((so?.goals ?? 0) + D.soK * L) / ((so?.shots ?? 0) + D.soK); });
+  const base = curve(percentiles([L], pulled.filter((_, i) => regular[i]))[0]!);
+  const lo = curve(0), hi = curve(1);
+  const rateRating = pulled.map((v) => Math.max(lo, Math.min(hi, base + D.soRatePoints * 100 * (v - L))));
+  const edge = 0.5 / (pool.length + 1);
+  const rateScore = rateRating.map((r) => normalQuantile(Math.max(edge, Math.min(1 - edge, curveInverse(r)))));
+  return { picked: split(pickedScore), rate: split(rateScore), rateRating: split(rateRating) };
+}
+
+/**
+ * Deking of every skater on ONE scale (forwards and defencemen together): each of the five parts is ranked among all the
+ * regulars (the two shootout parts as shootoutScale makes them), the blend is ranked among all of them, the same curve.
+ * Unrounded, by group.
+ */
+export function dekingScale(groups: { two: Two[]; regular: boolean[] }[], league?: number): number[][] {
+  const two = groups.flatMap((g) => g.two), regular = groups.flatMap((g) => g.regular);
+  const so = shootoutScale(groups, league);
+  const parts = PARTS.F.deking!.map(([s, w]) => ({ stat: STATS[s as keyof typeof STATS], w, ...(s === 'soPicked' ? { scores: so.picked.flat() } : s === 'soRate' ? { scores: so.rate.flat() } : {}) }));
+  const all = rateGroup(two, regular, parts);
+  let at = 0;
+  return groups.map((g) => { const out = all.slice(at, at + g.two.length); at += g.two.length; return out; });
+}
+
+/**
+ * Ratings and habits of one group (all forwards or all defencemen with a game in either season). `finish` is the
+ * finishing and shootout scales made over all the groups (finishingScale); without it the group is ranked on its own.
+ * `durability` is filled by the caller's durability(); here it is left at the curve's centre.
+ */
+export function rateSkaters(players: SkaterIn[], group: 'F' | 'D', finish?: { wrist: number[]; slap: number[]; deking?: number[] }): SkaterOut[] {
   const two = players.map((p) => p.two);
   const regular = two.map(isRegular);
   const attrs: SkaterAttrs[] = players.map(() => flat(TUNING.build.base));
-  const league = shootoutRate ?? groupMean(two, STATS.soRate);
   for (const [attr, parts] of Object.entries(PARTS[group]) as [keyof SkaterAttrs, Parts][]) {
-    // The shootout rate is pulled to the league's rate (the snapshot's; else the pooled rate of these men), not to the prior.
-    const r = rateGroup(two, regular, parts.map(([s, w]) => ({ stat: STATS[s], w, ...(s === 'soRate' ? { to: league } : {}) })));
+    if (attr === 'deking') continue; // one scale for all skaters: dekingScale
+    const r = rateGroup(two, regular, parts.map(([s, w]) => ({ stat: STATS[s as keyof typeof STATS], w })));
     r.forEach((x, i) => { attrs[i]![attr] = x; });
   }
+  (finish?.deking ?? dekingScale([{ two, regular }])[0]!).forEach((x, i) => { attrs[i]!.deking = x; });
   // Finishing: each shooting percentage ranked among the men with enough shots of its kind (TUNING.accuracyPool), on
   // one scale for all skaters when the caller gives it (finishingScale), else within the group.
   const F = TUNING.accuracyPool.floor;
@@ -331,16 +383,17 @@ export function rateSkaters(players: SkaterIn[], group: 'F' | 'D', finish?: { wr
 }
 
 /**
- * Wrist accuracy of the forwards and the defencemen on one scale (rates.ts rateFinishPooled): a defenceman's shooting
+ * Wrist accuracy of the forwards and the defencemen on one scale (rates.ts rateFinishPooled), and deking on one scale (dekingScale; `shootoutRate`: the league's career shootout rate, load.ts): a defenceman's shooting
  * percentage is read against the forwards' (the point's distance is the sim's), so a defenceman who scores little does
  * not read as an elite shooter. Slap accuracy stays ranked within the group: the slapshot is the defencemen's shot, and
  * most forwards have too few for a common pool (their slap evidence sits at the prior either way).
  */
-export function finishingScale(groups: SkaterIn[][]): { wrist: number[]; slap: number[] }[] {
+export function finishingScale(groups: SkaterIn[][], shootoutRate?: number): { wrist: number[]; slap: number[]; deking: number[] }[] {
   const g = groups.map((ps) => { const two = ps.map((p) => p.two); return { two, regular: two.map(isRegular) }; });
   const F = TUNING.accuracyPool.floor;
   const wrist = rateFinishPooled(g, STATS.wristPct, F.wrist);
-  return g.map(({ two, regular }, i) => ({ wrist: wrist[i]!, slap: rateFinish(two, regular, STATS.slapPct, F.slap) }));
+  const dk = dekingScale(g, shootoutRate);
+  return g.map(({ two, regular }, i) => ({ wrist: wrist[i]!, slap: rateFinish(two, regular, STATS.slapPct, F.slap), deking: dk[i]! }));
 }
 
 /** Ratings rounded to integers 1..100. */
