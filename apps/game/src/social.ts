@@ -11,6 +11,7 @@ import type { SocialPost } from './protocol';
 export type Kind =
   | 'win' | 'otWin' | 'blowoutWin' | 'loss' | 'otLoss' | 'blowoutLoss' | 'pWin' | 'pLoss' | 'pOtWin' | 'pOtLoss' | 'pAdvance' | 'pOut'
   | 'star' | 'hatTrick' | 'bigNight' | 'shutout' | 'winStreak' | 'loseStreak'
+  | 'fight' | 'brawl' | 'ejection' | 'penaltyShot' | 'pimMark'
   | 'milestone' | 'clinch' | 'eliminated' | 'seriesWon' | 'seriesLost' | 'champion' | 'retire' | 'rookie';
 
 /**
@@ -33,6 +34,11 @@ export const VOICES: Voice[] = [
     clinch: ['The {t} clinch a playoff place. Planned for, then delivered.', 'Clinched: the {t} are in. The rest is seeding.', 'The {t} are in the playoffs. The question is where.', 'A playoff place for the {t}, now official.'],
   } },
   { handle: '@SinBinSally', temperament: 'fan, loud', says: {
+    fight: ['{p} drops the gloves!! The {t} and the {o} are going at it!', 'FIGHT! {p} is in one, and the {t} game against the {o} just got loud!', 'Gloves off! {p} fights in the {t} game!!', '{p} drops them! This game just got a lot more fun!'],
+    brawl: ['{n} FIGHTS in the {t} game against the {o}!! Absolute chaos!', '{n} fights in one game!! The {t} and the {o} hate each other!', 'Fight after fight! {n} of them in the {t} game!!', '{n} fights tonight!! What a game!'],
+    ejection: ['{p} is thrown out of the game!! The {t} and the {o} are heated!', 'EJECTED! {p} is sent off in the {t} game against the {o}!!', '{p} is gone for the night!! Ejected!', '{p} gets tossed from the game against the {o}!!'],
+    penaltyShot: ['{p} SCORES on a penalty shot for the {c}!!', 'PENALTY SHOT GOAL! {p} puts it away for the {c}!!', '{p} beats the goalie one-on-one on a penalty shot!!', 'Penalty shot, and {p} buries it for the {c}!!'],
+    pimMark: ['{p} hits 100 penalty minutes!! Pure grit!', '100 minutes in the box for {p}!! Respect!', '{p} has spent 100 minutes in the box!! Legend!', '{p} reaches 100 penalty minutes!! Every team needs one!'],
     win: ['{t} WIN {w}-{l}!! Take that, {o}!', '{w}-{l} over the {o}!! Loudest building in the league!', 'WHAT A WIN! {t} {w}, {o} {l}! Two more points!', 'That is how you beat the {o}! {w}-{l} {t}!'],
     otWin: ['The {t} beat the {o} {w}-{l} in {how}!! My heart!', 'WON IN {how}!! {t} {w}, {o} {l}!', 'The {t} steal it from the {o} in {how}, {w}-{l}! Unreal!', 'Huge win. {t} {w}, {o} {l} in {how}!'],
     blowoutWin: ['{t} {w}, {o} {l}!!! Absolute demolition!', '{w}-{l}! The {t} ran the {o} out of the building!', 'Not even close. {t} {w}, {o} {l}!', 'A beatdown! {w}-{l} over the {o}!'],
@@ -45,12 +51,16 @@ export const VOICES: Voice[] = [
     champion: ['The {c} ARE CHAMPIONS!!! What a season!', 'The {c} win the title!! I am crying!!', 'CHAMPIONS! The {c} take the title!!', 'The {c} win it all! Best night of the year!'],
   } },
   { handle: '@FourthLineGrind', temperament: 'fan, loves depth players', says: {
+    fight: ['{p} dropped the gloves tonight. Somebody has to do it.', '{p} fights in the game against the {o}. Respect to the men who do it.', 'A fight in the {t} game: {p}. The room will like that.', 'Fight night for {p} in the {t} game against the {o}.'],
+    pimMark: ['{p} reaches 100 penalty minutes. Pays the price every night.', '100 penalty minutes for {p}. Somebody has to stand up for the room.', '{p}: 100 penalty minutes. The work nobody counts.', '{p} is at 100 penalty minutes. The room knows what that means.'],
     star: ['{p} was the first star for the {c} against the {o}.', 'First star: {p}. Give the {c} their due.', '{p} led the night for the {c}. First star, and earned.', 'Top spot in the three stars goes to {p} of the {c}.'],
     milestone: ['{p} reaches {f}. Good for him, good for the room.', '{p}: {f}. A quiet season of work pays off.', '{f} for {p}. The guys who do it every night.', '{p} reaches {f}. Give him a hand.'],
     retire: ['{p} is done at {a}. Thank you for the shifts.', '{p} retires at {a}. A career built on showing up.', 'Hanging them up: {p}, {a}. The room will miss him.', '{p} calls it a career at {a}. Well played.'],
     rookie: ['New man on the roster: {p}, {a}. Ready to earn it.', '{p} joins the {t} at {a}. Show him the ropes.', 'Welcome {p}, {a}, to the {t}.', 'The {t} sign {p}, {a}. Every roster needs new legs.'],
   } },
   { handle: '@PuckOverGlass', temperament: 'pessimist', says: {
+    fight: ['{p} fights in the {t} game against the {o}. That cannot end well.', 'A fight in the {t}-{o} game, {p} in the middle of it. Of course.', '{p} drops the gloves. The game is already a mess.', 'Fighting major for {p}. The {t} game is getting ugly.'],
+    ejection: ['{p} is ejected. The {c} will miss him, and so will the bench.', '{p} gets thrown out. That will not help the {c}.', 'Ejected: {p}. The {c} do themselves no favours.', 'The {c} lose {p} to an ejection. Of course.'],
     loss: ['The {t} lose {w}-{l} to the {o}. Of course they do.', '{o} {w}, {t} {l}. I saw that coming.', 'Lost to the {o}, {w}-{l}. The wheels are never far off.', '{w}-{l} loss. The {t} found a new way to disappoint.'],
     blowoutLoss: ['{o} {w}, {t} {l}. Embarrassing.', 'Lost by {m} to the {o}. Nobody is surprised.', '{w}-{l}. This is what the {t} look like when it goes wrong.', 'A {m}-goal loss to the {o}. Pack it in.'],
     pLoss: ['The {t} lose game {gm} {w}-{l}. Of course they do.', '{o} {w}, {t} {l}. Round {r} is not going well.', 'Lost game {gm} to the {o}, {w}-{l}. I saw that coming.', 'The {t} fall {w}-{l}. Another game, another loss.'],
@@ -62,6 +72,8 @@ export const VOICES: Voice[] = [
     seriesLost: ['The {t} lose the series {sc} to the {o}. Predictable.', 'Out in round {r}, {sc} to the {o}. That is that.', 'The {o} take the series {sc}. The {t} fall short again.', 'The season ends in round {r}. The {t} lose {sc}.'],
   } },
   { handle: '@RinkRatRadio', temperament: 'radio host', says: {
+    brawl: ['Final from the {t} game against the {o}: {n} fights and a lot of penalty minutes.', '{n} fights in the {t}-{o} game. The referees had a busy night.', 'The {t} and the {o} fought {n} times tonight.', 'A rough one: {n} fights in the {t} game against the {o}.'],
+    penaltyShot: ['A penalty shot, and {p} puts it away for the {c}.', 'Penalty shot goal for {p} of the {c} against the {o}.', '{p} scores on the penalty shot. The {c} take the goal.', 'The penalty shot goes to {p}, and it goes in. {c} goal.'],
     star: ['Your first star tonight: {p}, {c}.', 'And the first star goes to {p} of the {c}.', '{p} takes first star honours in the {c} game against the {o}.', 'Star of the night against the {o}: {p}, {c}.'],
     pWin: ['Playoff hockey: the {t} win game {gm} against the {o}, {w}-{l}.', 'Final from round {r}: {t} {w}, {o} {l}.', 'The {t} take game {gm}, {w}-{l}.', 'Game {gm} goes to the {t}, {w}-{l} over the {o}.'],
     pLoss: ['The {o} take game {gm}, {w}-{l} over the {t}.', 'Final from round {r}: {o} {w}, {t} {l}.', 'Game {gm} goes the wrong way for the {t}, {w}-{l}.', 'The {t} fall {w}-{l} to the {o} in game {gm}.'],
@@ -73,6 +85,7 @@ export const VOICES: Voice[] = [
     blowoutWin: ['The {t} win {w}-{l}. A statement against the {o}.', 'Final: {t} {w}, {o} {l}. It was never close.', 'A big night for the {t}: {w}-{l} over the {o}.', 'The {o} are routed {w}-{l}. Quite a night.'],
   } },
   { handle: '@CreaseCrasher', temperament: 'goalie fan', says: {
+    penaltyShot: ['{p} beats the goalie on a penalty shot for the {c}. One on none is tough.', 'A penalty shot goes in: {p}, {c}. The goalie had no help.', 'The {o} goalie is beaten on a penalty shot by {p}.', 'Penalty shot, {p} scores. Nothing the goalie could do but guess.'],
     otWin: ['{sv} saves and the {t} win in {how}, {w}-{l}.', 'The {t} goalie made {sv} saves and won it in {how}, {w}-{l}.', '{t} {w}, {o} {l} in {how}. {sv} saves in the win.', 'Won in {how}, {w}-{l}, with {sv} saves on the night.'],
     pOtWin: ['{sv} saves and the {t} win game {gm} in {how}.', 'Won in {how}, {w}-{l}, with {sv} saves from the {t} goalie.', '{sv} saves on the night and the {t} take game {gm} in {how}.', 'The {t} goalie made {sv} saves and won it in {how}, {w}-{l}.'],
     blowoutLoss: ['{w}-{l} to the {o}. A bad night to be in net.', 'Lost by {m} to the {o}. Someone check the defence.', 'Lost {w}-{l} to the {o}. A night to forget in the crease.', 'Rough one for the crease: {o} {w}, {t} {l}.'],
@@ -81,6 +94,11 @@ export const VOICES: Voice[] = [
     champion: ['The {c} are champions. Somebody hug the goalie.', 'The {c} win the title. It starts in the crease.', 'Champions: the {c}. Goalies win this thing.', 'The {c} take it all. Net-first hockey wins again.'],
   } },
   { handle: '@NeutralZoneNed', temperament: 'stats', says: {
+    fight: ['A fighting major for {p} in the {t} game against the {o}. Five minutes.', 'One fight in the {t} game against the {o}: {p} took part.', '{p} takes a fighting major in the {t} game.', 'Fight count in the {t}-{o} game: one, with {p} in it.'],
+    brawl: ['{n} fights in the {t} game against the {o}. Rare for one night.', 'Fight count for the {t}-{o} game: {n}.', '{n} fighting majors in one game: the {t} and the {o}.', 'Count it: {n} fights in the {t} game against the {o}.'],
+    ejection: ['{p} of the {c} is ejected from the {t} game against the {o}.', 'Ejection: {p}, {c}. The game carries on without him.', '{p} is out of the game: an ejection for the {c}.', 'One ejection in the {t}-{o} game: {p} of the {c}.'],
+    penaltyShot: ['Penalty-shot goal for {p} of the {c} against the {o}.', '{p} scores on a penalty shot. Rare for one night.', 'A goal on a penalty shot: {p}, {c}.', '{p} converts a penalty shot for the {c}. Count it.'],
+    pimMark: ['{p} of the {c} reaches 100 penalty minutes.', '{p} is past 100 penalty minutes this season. Count it.', 'Milestone: {p}, 100 penalty minutes.', '100 penalty minutes for {p}. The tally keeps growing.'],
     win: ['{t} {w}, {o} {l}. Two points in the bank.', 'The {t} win by {m}, {w}-{l}, over the {o}.', 'Final: {t} {w}, {o} {l}. A {m}-goal win.', '{w}-{l} for the {t}, {m} goals clear of the {o}.'],
     blowoutWin: ['{t} {w}, {o} {l}. A {m}-goal margin.', 'A margin of {m} goals for the {t} over the {o}. Final {w}-{l}.', '{w}-{l}: the {t} win by {m}. Rare air.', 'A {m}-goal blowout. The {t} {w}, the {o} {l}.'],
     hatTrick: ['{p} of the {c} scores a hat trick against the {o}.', 'Three goals for {p} against the {o}. Hat trick for the {c}.', '{p} gets a hat trick versus the {o}. Count it.', 'Hat trick for {p} of the {c}. Rare for one night.'],
@@ -132,6 +150,23 @@ function events(st: LeagueState): Ev[] {
   // The games that ended a series (the series item carries its last game).
   const ends = new Set((st.news as NewsItem[]).filter((n) => n.kind === 'series' && n.game !== undefined).map((n) => n.game!));
   const finalRound = st.schedule.reduce((m, g) => Math.max(m, g.round ?? 0), 0);
+  // The user's skaters passing 100 penalty minutes in the regular season: the game that took him past it, to his names.
+  const hundred = new Map<string, string[]>();
+  {
+    const total = new Map<string, number>();
+    const mineSlots = st.schedule.filter((x) => x.round === undefined && (x.home === me || x.away === me) && st.results[x.id] !== undefined).sort((a, b) => a.day - b.day);
+    for (const x of mineSlots) {
+      const rec = st.results[x.id]!;
+      if (rec.trimmed === true) continue;
+      const side = x.home === me ? 'home' : 'away';
+      for (const l of rec.result.skaters) {
+        if (l.side !== side || l.pim <= 0) continue;
+        const before = total.get(l.id) ?? 0;
+        total.set(l.id, before + l.pim);
+        if (before < 100 && before + l.pim >= 100) hundred.set(x.id, [...(hundred.get(x.id) ?? []), l.id]);
+      }
+    }
+  }
   const out: Ev[] = [];
   const today = addDays(st.start, st.day);
 
@@ -167,6 +202,28 @@ function events(st: LeagueState): Ev[] {
         // The winning goalie's saves, when the record is the full one (a trimmed record has no goalie lines).
         const sv = won && 'goalies' in r ? r.goalies.find((x) => x.side === side && x.decision === 'W')?.saves : undefined;
         out.push({ id: `result:${n.game}`, kind, ...base, mine: true, ctx: { t, o: nickOf(slot[other]), us, them, w: Math.max(us, them), l: Math.min(us, them), m, how: r.decidedIn === 'shootout' ? 'a shootout' : 'overtime', ot: ot ? ` in ${r.decidedIn === 'shootout' ? 'a shootout' : 'overtime'}` : '', r: slot.round ?? '', gm: slot.id.split('-G')[1] ?? '', ...(sv === undefined ? {} : { sv }) } });
+        if (rec.trimmed !== true) {
+          const nameOf = (id: string) => find(id)?.name;
+          const pens = rec.result.penalties;
+          const fighters = pens.filter((x) => x.kind === 'fight' && x.player !== '');
+          const fct = { t, o: nickOf(slot[other]) };
+          if (fighters.length >= 2 && pens.filter((x) => x.kind === 'fight').length >= 2) out.push({ id: `brawl:${n.game}`, kind: 'brawl', ...base, mine: true, ctx: { ...fct, n: pens.filter((x) => x.kind === 'fight').length } });
+          else if (fighters.length >= 1) {
+            const f = fighters.find((x) => x.side === side) ?? fighters[0]!;
+            const nm = nameOf(f.player);
+            if (nm !== undefined) out.push({ id: `fight:${n.game}`, kind: 'fight', ...base, mine: true, ctx: { ...fct, p: nm } });
+          }
+          const ej = pens.find((x) => x.ejected === true && x.player !== '');
+          const ejName = ej === undefined ? undefined : nameOf(ej.player);
+          if (ej !== undefined && ejName !== undefined) out.push({ id: `eject:${n.game}`, kind: 'ejection', ...base, mine: true, ctx: { ...fct, p: ejName, c: nickOf(slot[ej.side]) } });
+          const ps = rec.result.goals.find((g) => g.penaltyShot === true);
+          const psName = ps === undefined ? undefined : nameOf(ps.scorer);
+          if (ps !== undefined && psName !== undefined) out.push({ id: `ps:${n.game}`, kind: 'penaltyShot', ...base, mine: true, ctx: { ...fct, p: psName, c: nickOf(slot[ps.side]) } });
+          for (const pid of hundred.get(n.game ?? '') ?? []) {
+            const nm = nameOf(pid);
+            if (nm !== undefined) out.push({ id: `pim:${n.game}:${pid}`, kind: 'pimMark', ...base, mine: true, ctx: { t, p: nm, c: nickOf(me) } });
+          }
+        }
         const star = find(r.stars[0]);
         if (star !== undefined && hashString(`star:${n.game}`) % 2 === 0) out.push({ id: `star:${n.game}`, kind: 'star', ...base, mine: true, ctx: { p: star.name, c: nickOf(star.club), o: against(n.game, star.club), t } });
         break;

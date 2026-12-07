@@ -303,3 +303,120 @@ describe('a game that ends a series, and the saves wordings', () => {
     expect(n).toBeGreaterThan(5);
   });
 });
+
+describe('posts about penalties', () => {
+  type Pen = import('@hockey/sim').PenaltySummary;
+  const game = () => userSlots(season).find((s) => s.round === undefined && season.results[s.id]!.trimmed !== true)!;
+  /** The season with one of the user's games rewritten (hand-made penalties and goals) and only that game in the news. */
+  function made(over: { penalties?: Pen[]; goals?: unknown[] }, seed = season.seed): { st: LeagueState; id: string } {
+    const g = game();
+    const rec = season.results[g.id]!;
+    const result = { ...rec.result, penalties: over.penalties ?? [], goals: over.goals ?? rec.result.goals } as typeof rec.result;
+    const news: NewsItem[] = [{ day: 1, date: '2099-01-01', kind: 'result', text: 'x', club: season.userClub, game: g.id }];
+    return { st: { ...season, seed, news, results: { ...season.results, [g.id]: { ...rec, result } } } as LeagueState, id: g.id };
+  }
+  const mine = (st: LeagueState, id: string) => st.schedule.find((s) => s.id === id)!;
+  const people = (st: LeagueState, id: string) => {
+    const s = mine(st, id);
+    return [...st.clubs.find((c) => c.id === s.home)!.players, ...st.clubs.find((c) => c.id === s.away)!.players].filter((p) => p.position !== 'G');
+  };
+  const pen = (p: string, over: Partial<Pen> = {}): Pen => ({ period: 1, clock: 100, side: 'home', player: p, call: 'Fighting (major)', minutes: 5, kind: 'fight', ...over });
+  /** Every text a kind can read as, over seeds. */
+  const texts = (over: Parameters<typeof made>[0], prefix: string, seeds = 40) => {
+    const out: { text: string; handle: string }[] = [];
+    for (let k = 0; k < seeds; k++) {
+      const { st, id } = made(over, season.seed + k);
+      const p = socialPosts(st, 10).find((x) => x.id === `${prefix}:${id}` || x.id.startsWith(`${prefix}:${id}:`));
+      if (p) out.push({ text: p.text, handle: p.handle });
+    }
+    return out;
+  };
+
+  it('a fight in the user\'s game makes a fight post that names a fighter; two fights make a brawl post, not both', () => {
+    const { st: s0, id } = made({});
+    const [a, b] = people(s0, id);
+    const one = made({ penalties: [pen(a!.id), pen(b!.id, { side: 'away' })].slice(0, 1) });
+    const posts = socialPosts(one.st, 10);
+    expect(posts.some((x) => x.id === `fight:${one.id}`)).toBe(true);
+    expect(posts.some((x) => x.id.startsWith('brawl'))).toBe(false);
+    const two = made({ penalties: [pen(a!.id), pen(b!.id, { side: 'away' })] });
+    const p2 = socialPosts(two.st, 10);
+    expect(p2.some((x) => x.id === `brawl:${two.id}`)).toBe(true);
+    expect(p2.some((x) => x.id.startsWith('fight'))).toBe(false);
+    for (const t of texts({ penalties: [pen(a!.id)] }, 'fight')) expect(t.text, t.text).toContain(a!.name);
+    for (const t of texts({ penalties: [pen(a!.id), pen(b!.id, { side: 'away' })] }, 'brawl')) expect(t.text, t.text).toContain('2');
+  });
+  it('an old box score (no kind), minors and a misconduct alone make none of these posts', () => {
+    const { st: s0, id } = made({});
+    const a = people(s0, id)[0]!.id;
+    for (const penalties of [[{ period: 1, clock: 5, side: 'home', player: a, call: 'Fighting', minutes: 5 }], [pen(a, { kind: 'minor', call: 'Hooking', minutes: 2 })], [pen(a, { kind: 'misconduct', call: 'Misconduct', minutes: 10 })]] as Pen[][]) {
+      const m = made({ penalties });
+      expect(socialPosts(m.st, 10).filter((x) => /^(fight|brawl|eject|ps|pim):/.test(x.id)), JSON.stringify(penalties)).toEqual([]);
+    }
+  });
+  it('an ejection makes a post naming the man; a coach\'s (no man) makes none', () => {
+    const { st: s0, id } = made({});
+    const a = people(s0, id)[0]!;
+    const m = made({ penalties: [pen(a.id, { kind: 'game', call: 'Game misconduct', minutes: 10, ejected: true })] });
+    expect(socialPosts(m.st, 10).some((x) => x.id === `eject:${m.id}`)).toBe(true);
+    for (const t of texts({ penalties: [pen(a.id, { kind: 'game', call: 'Game misconduct', minutes: 10, ejected: true })] }, 'eject')) expect(t.text).toContain(a.name);
+    const coach = made({ penalties: [pen('', { kind: 'game', call: 'Game misconduct, head coach', minutes: 10, ejected: true })] });
+    expect(socialPosts(coach.st, 10).some((x) => x.id.startsWith('eject'))).toBe(false);
+  });
+  it('a penalty-shot goal makes a post naming the scorer; a saved shot makes none', () => {
+    const { st: s0, id } = made({});
+    const a = people(s0, id)[0]!;
+    const goal = { period: 1, clock: 300, side: 'home', scorer: a.id, assists: [], strength: 'even', emptyNet: false, kind: 'wrist', penaltyShot: true };
+    const m = made({ goals: [goal] });
+    expect(socialPosts(m.st, 10).some((x) => x.id === `ps:${m.id}`)).toBe(true);
+    for (const t of texts({ goals: [goal] }, 'ps')) expect(t.text).toContain(a.name);
+    expect(socialPosts(made({ goals: [{ ...goal, penaltyShot: undefined }] }).st, 10).some((x) => x.id.startsWith('ps:'))).toBe(false);
+  });
+  it('a man passing 100 penalty minutes in the regular season makes one post, on the game that took him past it', () => {
+    const slots = userSlots(season).filter((s) => s.round === undefined && season.results[s.id]!.trimmed !== true).slice(0, 12);
+    const side = (s: (typeof slots)[number]) => (s.home === season.userClub ? 'home' : 'away');
+    const full = (gid: string) => season.results[gid]!.result as import('@hockey/sim').SimResult;
+    const common = full(slots[0]!.id).skaters.filter((l) => l.side === side(slots[0]!)).map((l) => l.id).find((pid) => slots.every((s) => full(s.id).skaters.some((l) => l.id === pid)))!;
+    const results = { ...season.results };
+    for (const s of slots) {
+      const rec = results[s.id]!;
+      results[s.id] = { ...rec, result: { ...rec.result, skaters: full(s.id).skaters.map((l) => ({ ...l, pim: l.id === common ? 10 : 0 })) } } as typeof rec;
+    }
+    const news: NewsItem[] = slots.map((s, i) => ({ day: i, date: '2099-01-01', kind: 'result', text: 'x', club: season.userClub, game: s.id }));
+    const posts = socialPosts({ ...season, results, news } as LeagueState, 100).filter((x) => x.id.startsWith('pim:'));
+    expect(posts.map((x) => x.id)).toEqual([`pim:${slots[9]!.id}:${common}`]);
+    const name = season.clubs.flatMap((c) => c.players).find((p) => p.id === common)!.name;
+    expect(posts[0]!.text).toContain(name);
+    expect(posts[0]!.mine).toBe(true);
+  });
+  it('is quiet about real people as speakers: only the eight accounts speak, no quotes, nobody "says"', () => {
+    const kinds = ['fight', 'brawl', 'ejection', 'penaltyShot', 'pimMark'] as const;
+    for (const k of kinds) {
+      const voices = VOICES.filter((v) => v.says[k] !== undefined);
+      expect(voices.length, k).toBeGreaterThanOrEqual(2);
+      for (const v of voices) {
+        expect(HANDLES).toContain(v.handle);
+        expect(v.says[k]!.length, `${v.handle} ${k}`).toBeGreaterThanOrEqual(4);
+        for (const w of v.says[k]!) {
+          expect(w, w).not.toMatch(/["“”‘’`]|\bclubs?\b|#|\{(?!p\}|t\}|o\}|c\}|n\})/i);
+          expect(w, w).not.toMatch(/\b(says?|said|told|tells|according)\b|\bpoints?\b|standings|season left|extra|goes on/i);
+        }
+      }
+    }
+    // Posts as they read: the player is the subject, and the text begins with an account's own words.
+    const { st: s0, id } = made({});
+    const a = people(s0, id)[0]!;
+    for (const t of texts({ penalties: [pen(a.id), pen(a.id, { side: 'away' })] }, 'brawl')) { expect(HANDLES).toContain(t.handle); expect(t.text).not.toMatch(/["“”]/); }
+  });
+  it('a playoff game gets the same posts, in wordings free of points and standings', () => {
+    const g = userSlots(playoffs).find((s) => s.round !== undefined && playoffs.results[s.id]!.trimmed !== true)!;
+    const rec = playoffs.results[g.id]!;
+    const a = playoffs.clubs.find((c) => c.id === g.home)!.players.find((p) => p.position !== 'G')!;
+    const news: NewsItem[] = [{ day: 1, date: '2099-01-01', kind: 'result', text: 'x', club: playoffs.userClub, game: g.id }];
+    const result = { ...rec.result, penalties: [pen(a.id)] };
+    const out: string[] = [];
+    for (let k = 0; k < 40; k++) out.push(...socialPosts({ ...playoffs, seed: playoffs.seed + k, news, results: { ...playoffs.results, [g.id]: { ...rec, result } } } as LeagueState, 10).filter((x) => x.id === `fight:${g.id}`).map((x) => x.text));
+    expect(out.length).toBeGreaterThan(0);
+    for (const t of out) expect(t, t).not.toMatch(/point|standings|season left|extra/i);
+  });
+});
