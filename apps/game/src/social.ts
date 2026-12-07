@@ -131,6 +131,7 @@ function events(st: LeagueState): Ev[] {
   };
   // The games that ended a series (the series item carries its last game).
   const ends = new Set((st.news as NewsItem[]).filter((n) => n.kind === 'series' && n.game !== undefined).map((n) => n.game!));
+  const finalRound = st.schedule.reduce((m, g) => Math.max(m, g.round ?? 0), 0);
   const out: Ev[] = [];
   const today = addDays(st.start, st.day);
 
@@ -156,6 +157,8 @@ function events(st: LeagueState): Ev[] {
         const won = r.winner === side, ot = r.decidedIn !== 'regulation', m = Math.abs(us - them);
         const playoff = slot.round !== undefined;
         const ended = playoff && n.game !== undefined && ends.has(n.game);
+        // The game that wins the Final is the title: the champion post tells it, not a round to move on from.
+        if (ended && won && slot.round === finalRound) break;
         const kind: Kind = ended
           ? (won ? 'pAdvance' : 'pOut')
           : playoff

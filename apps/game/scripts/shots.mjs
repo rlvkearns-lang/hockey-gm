@@ -865,6 +865,50 @@ rmSync(join(out, '_save.json'), { force: true });
   await sim(pg, 'week');
   await both(pg, '40-home-dots');
   await overflow('home');
+  // The band's height during a slide at 390: the stage must be at least as tall as the incoming post (read in the same tick as the click).
+  await pg.setViewportSize({ width: 390, height: 844 });
+  await pg.waitForTimeout(200);
+  t.slide390 = await pg.evaluate(async () => {
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const rows = [];
+    const dots = [...document.querySelectorAll('.tkr-dots button')];
+    for (const j of [...dots.keys()].concat([0])) {
+      const stage = document.querySelector('.tkr-stage');
+      const before = stage.offsetHeight;
+      dots[j].click();
+      const inc = stage.querySelector('.tkr-in-r, .tkr-in-l'), out = stage.querySelector('.tkr-out-l, .tkr-out-r');
+      if (inc && out) rows.push({ to: j, before, stageDuring: stage.offsetHeight, incoming: inc.offsetHeight, outgoing: out.offsetHeight });
+      await wait(450);
+      rows.at(-1) && (rows.at(-1).after = stage.offsetHeight);
+    }
+    return rows;
+  });
+  // The same with the band squeezed to several widths, so that posts differ in height (one to three lines).
+  t.slide230 = [];
+  for (const w of [250, 280, 310, 340]) {
+    await pg.evaluate((x) => { document.querySelector('.tkr-social').style.maxWidth = `${x}px`; }, w);
+    const rows = await pg.evaluate(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const rows = [];
+      const dots = [...document.querySelectorAll('.tkr-dots button')];
+      for (const j of [...dots.keys()].concat([0])) {
+        const stage = document.querySelector('.tkr-stage');
+        const before = stage.offsetHeight;
+        dots[j].click();
+        const inc = stage.querySelector('.tkr-in-r, .tkr-in-l'), out = stage.querySelector('.tkr-out-l, .tkr-out-r');
+        if (inc && out) rows.push({ to: j, before, stageDuring: stage.offsetHeight, incoming: inc.offsetHeight, outgoing: out.offsetHeight });
+        await wait(450);
+      }
+      return rows;
+    });
+    t.slide230.push(...rows.map((r) => ({ width: w, ...r })));
+  }
+  await pg.evaluate(() => { document.querySelector('.tkr-social').style.maxWidth = ''; });
+  t.slide230ok = t.slide230.every((r) => r.stageDuring >= r.incoming && r.stageDuring >= r.outgoing);
+  t.slide230taller = t.slide230.filter((r) => r.incoming > r.outgoing).length;
+  t.slide390ok = t.slide390.every((r) => r.stageDuring >= r.incoming && r.stageDuring >= r.outgoing);
+  t.postLines390 = await pg.$eval('.tkr-text', (e) => Math.round(e.parentElement.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)));
+  await pg.setViewportSize({ width: 1280, height: 900 });
   await navTo(pg, '#/lines');
   await pg.waitForSelector('.chip-last');
   for (const side of ['Stats', 'Contract']) {

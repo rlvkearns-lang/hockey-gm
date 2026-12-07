@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import leagueJson from '@hockey/data/league.json';
 import type { LeagueFile, LeagueState, NewsItem } from '@hockey/league';
 import { createHandler } from './worker';
+import { splitClub } from './format';
 import { socialPosts, VOICES } from './social';
 import { tickersView } from './views';
 
@@ -14,6 +15,8 @@ let summer: LeagueState;
 let season: LeagueState;
 let playoffs: LeagueState;
 let run: LeagueState;
+let run1: LeagueState; // COL seed 1: wins round 1, loses round 2
+let run3: LeagueState; // COL seed 3: wins the title
 
 function play(stops: ('week' | 'seasonEnd' | 'end')[], seed: number): LeagueState {
   const hd = createHandler(undefined, FILE);
@@ -38,6 +41,13 @@ beforeAll(() => {
   playoffs = full.state()!;
   full.handle({ id: 9, type: 'sim', stop: 'end' }, post);
   run = full.state()!;
+  for (const [seed, set] of [[1, (x: LeagueState) => { run1 = x; }], [3, (x: LeagueState) => { run3 = x; }]] as const) {
+    const h2 = createHandler(undefined, FILE);
+    h2.handle({ id: 1, type: 'new', club: 'COL', seed }, post);
+    h2.handle({ id: 2, type: 'sim', stop: 'seasonEnd' }, post);
+    h2.handle({ id: 3, type: 'sim', stop: 'end' }, post);
+    set(h2.state()!);
+  }
 }, 120_000);
 
 const mineGames = (st: LeagueState) => st.schedule.filter((s) => (s.home === st.userClub || s.away === st.userClub) && st.results[s.id] !== undefined);
@@ -236,12 +246,45 @@ describe('a game that ends a series, and the saves wordings', () => {
       for (const t of texts) expect(t, e.game).not.toMatch(/goes on|far from over|next one|next game|answer|looks heavy|came up short again/i);
     }
   });
-  it('the winner moves on and the loser is out, and neither mentions points', () => {
-    const ends = endings();
-    for (const e of ends) for (const t of postsFor(e.game)) {
-      expect(t).not.toMatch(/point|standings|season left|extra|\{|undefined/i);
-      expect(t, t).toMatch(e.won ? /advance|series|moves? on|next round|round \d+ is|done|out|belongs|close/i : /out|over|series|done|eliminated|go home|ends|run|year|close/i);
+  /** Every filling of one kind's wordings for a game, as the posts would read. */
+  const wordings = (st: LeagueState, game: string, kind: 'pAdvance' | 'pOut') => {
+    const slot = st.schedule.find((g) => g.id === game)!;
+    const r = st.results[game]!.result;
+    const me = st.userClub, side = slot.home === me ? 'home' : 'away', other = side === 'home' ? 'away' : 'home';
+    const nick = (id: string) => splitClub(st.clubs.find((c) => c.id === id)!.name).nick;
+    const us = r.score[side], them = r.score[other];
+    const ot = r.decidedIn === 'regulation' ? '' : ` in ${r.decidedIn === 'shootout' ? 'a shootout' : 'overtime'}`;
+    const ctx: Record<string, string | number> = { t: nick(me), o: nick(slot[other]), w: Math.max(us, them), l: Math.min(us, them), ot, r: slot.round!, gm: game.split('-G')[1]! };
+    const out = new Set<string>();
+    for (const v of VOICES) for (const w of v.says[kind] ?? []) { const t = w.replace(/\{(\w+)\}/g, (_, k: string) => String(ctx[k])); out.add(t.charAt(0).toUpperCase() + t.slice(1)); }
+    return out;
+  };
+  const postsIn = (st: LeagueState, game: string) => {
+    const out: string[] = [];
+    for (let k = 0; k < 60; k++) { const p = socialPosts({ ...st, seed: st.seed + k } as LeagueState, 2000).find((x) => x.id === `result:${game}`); if (p) out.push(p.text); }
+    return out;
+  };
+  const userEnds = (st: LeagueState) => (st.news as NewsItem[]).filter((n) => n.kind === 'series' && n.game !== undefined && n.club !== undefined && st.schedule.some((g) => g.id === n.game && (g.home === st.userClub || g.away === st.userClub))).map((n) => ({ game: n.game!, won: n.club === st.userClub, round: st.schedule.find((g) => g.id === n.game)!.round! }));
+  const finalRound = (st: LeagueState) => Math.max(...st.schedule.map((g) => g.round ?? 0));
+
+  it('a series won (not the Final) reads from the pAdvance wordings and nothing else; a series lost from the pOut wordings', () => {
+    const ends = userEnds(run1);
+    expect(ends.some((e) => e.won)).toBe(true);
+    expect(ends.some((e) => !e.won)).toBe(true);
+    for (const e of ends) {
+      const own = wordings(run1, e.game, e.won ? 'pAdvance' : 'pOut'), rival = wordings(run1, e.game, e.won ? 'pOut' : 'pAdvance');
+      const texts = postsIn(run1, e.game);
+      expect(texts.length).toBeGreaterThan(0);
+      for (const t of texts) { expect(own.has(t), `${e.game}: ${t}`).toBe(true); expect(rival.has(t), t).toBe(false); }
     }
+  });
+  it('the game that wins the Final is not told as a round to move on from', () => {
+    const ends = userEnds(run3);
+    const last = ends.find((e) => e.round === finalRound(run3))!;
+    expect(last.won).toBe(true);
+    for (const t of postsIn(run3, last.game)) expect(t, t).not.toMatch(/next round|move on|advance|round \d+ is/i);
+    // The earlier rounds' clinchers still read as won series.
+    for (const e of ends.filter((x) => x.round < finalRound(run3))) for (const t of postsIn(run3, e.game)) expect(wordings(run3, e.game, 'pAdvance').has(t), t).toBe(true);
   });
   it('the series-ending wordings exist for three accounts each and at least four wordings', () => {
     for (const k of ['pAdvance', 'pOut'] as const) {
