@@ -59,7 +59,7 @@ function weekStrip(app: App, v: HomeView, me: string): HTMLElement {
     for (const c of cells) if (c.el.tagName === 'BUTTON') c.el.setAttribute('aria-pressed', String(c.date === date));
     act.replaceChildren(...(date === null ? [] : [h('button', { type: 'button', class: 'primary', onclick: () => { void app.sim({ date }); } }, `Sim to ${monthDay(date)}`)]));
   };
-  return h('div', { class: 'week-wrap', onkeydown: (e: KeyboardEvent) => { if (e.key === 'Escape' && picked !== null) select(null); } },
+  return h('div', { class: 'week-wrap', onkeydown: ((e: KeyboardEvent) => { if (e.key === 'Escape' && picked !== null) select(null); }) as EventListener },
     h('nav', { class: 'week', 'aria-label': 'The next seven days' }, ...cells.map((c) => c.el)), act);
 }
 
