@@ -590,3 +590,28 @@ A retired man's card shows his name and `Retired` only.
 - The 8-second step, pause on hover and keyboard focus, and everything else stay as they are. Left and right arrow keys, when a dot has focus, move to the previous and next post.
 - Tests (fake timers): the band has one dot per post and at most 8; exactly one has `aria-current`; clicking the third dot shows the third post and moves `aria-current`; after 8 s the next dot is current; no element with the old ‹ / › labels remains; with reduced motion no slide class is applied; `stop()` still leaves `vi.getTimerCount()` at 0 mid-slide. Existing ticker tests that pressed ‹ or › are restated to use the dots: list each in the report.
 - Screenshots: Home at 1280 and 390 with the band open; look that the dots sit at the right, beside the minimise button, and nothing overlaps the post text.
+
+---
+
+### Task 12: The Shooting category counts each shot by how much the player uses it
+
+The owner looked at Connor McDavid's page (wrist shot accuracy 92, wrist shot power 69, slap shot accuracy 63, slap shot power 67) and saw SHOOTING 73 with one and a half stars: "i feel like mcdavids shooting shouldn't be a one and a half star". The four ratings are from real data and stay as they are. What is wrong is the category number: a flat mean gives the two slap-shot ratings half the weight, and a forward takes few slap shots.
+
+**Files:**
+- Modify: `apps/game/src/views-club.ts` (`groupAverage`, the one category-average helper; `ratingGroups`), its tests (`apps/game/src/ui/player-card.test.ts` and whichever test covers the player page's category numbers)
+
+**What changes:**
+
+- The Shooting category of a skater is a weighted mean of its four ratings. The weights come from the sim's own numbers, not new constants: import `TUNING` from `@hockey/sim`.
+  - Share of his shots that read the wrist ratings and the slap ratings, from `TUNING.kinds.forward` / `TUNING.kinds.defence` (the kinds in order: wrist, backhand, slap, one-timer, tip): wrist-type = wrist + backhand; slap-type = slap + one-timer; tips left out; the two shares scaled to sum to 1. (Forward: 0.70 and 0.16 → about 0.81 and 0.19. Defence: 0.48 and 0.49 → about 0.49 and 0.51.)
+  - Inside each type, accuracy against power by the goal model's slopes `TUNING.goal.accuracy` and `TUNING.goal.power` (0.007 and 0.005 → about 0.58 and 0.42).
+  - So Shooting = wrist share × (0.58 × wrist accuracy + 0.42 × wrist power) + slap share × (0.58 × slap accuracy + 0.42 × slap power), from the ratings as stored (one decimal), then rounded to a whole number the way the other categories are.
+  - A forward is LW, C or RW; a defenceman LD or RD.
+- Every other category, and a goalie's, stays a plain mean.
+- The category's stars, the number beside them, and the hover card's Shooting row all come from this one helper (they already share it: keep it so).
+- Nothing in `packages/` changes: no rating, no overall, no sim number. This is how the page sums four ratings up.
+
+- [ ] **Step 1: Tests** (a league at a fixed seed): for a forward and for a defenceman, the page's Shooting number equals the formula above worked out in the test from the player's four stored ratings and the sim's TUNING (write the arithmetic out in the test; do not call the helper); the forward's number is nearer his wrist ratings than a plain mean is, when his wrist ratings are above his slap ratings; the other five categories still equal the plain mean; the hover card's Shooting equals the page's; a goalie's categories are unchanged.
+- [ ] **Step 2: Run, see them fail. Step 3: Implement. Step 4: `npm -w apps/game run test`, `npm run typecheck`, `npm -w apps/game run build:single`.**
+- [ ] **Step 5:** In the report give the Shooting number before and after for: Connor McDavid, Leon Draisaitl, Auston Matthews, Alex Ovechkin (if in the file), Cale Makar, Evan Bouchard, and the league's top ten forwards by goals last season (name, the four ratings, old number, new number, stars).
+- [ ] **Step 6: Commit and push.**
