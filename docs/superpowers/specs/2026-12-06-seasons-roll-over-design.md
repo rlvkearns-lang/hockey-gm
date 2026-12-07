@@ -191,3 +191,24 @@ label and dates move on a year.
 - Stage 1's tests and both scorecards stay green; season 1 of a new game plays as it does now until the first
   growth step (November 1), and the scorecards run with growth off.
 - Phone width works on every new page.
+
+## 9. Decided while building (2026-12-07)
+
+These were ruled on during the build; the numbers are in `docs/superpowers/reviews/seasons-scorecard.md`.
+
+- Retirements are counted from the second summer on (the first summer retires about 110: the real league's oldest
+  players all at once). The aim for this stage is 50 to 110 a year, and it reads about 56. Players who leave the real
+  NHL young go to the minors, which this stage does not have; raise the aim back to 60 when the farm team exists.
+  A player may retire from 34 (not 35).
+- The save is largest right after a season ends (about 4.6 MB, mostly the user's team's box scores), not after many
+  seasons: it does not grow from season to season. The limit is 4.8 MB there. Shrinking it is parked.
+- Shooting and passing habits follow growth. Each real player's habits were fitted to his real numbers at his
+  ratings in the league file; when he improves past that level his habits move toward the usual habits of players at
+  his new level, so a prospect who becomes a star scores like a star and not far beyond. A generated rookie takes his
+  habits from a league player near his potential.
+- Extra bars: a 20-season run (the ten best skaters and the scoring leader must not fade), the largest one-year gain
+  (at most 16), the most points (at most 165) and goals (at most 80) by one player in a season, and the shown-tier
+  shares (Franchise 1 to 6% of a league's unlocked players).
+- Known and parked (they print OUT in the scorecard): about one league in five sees one 81 to 91 goal season in ten
+  years; on one seed in three the scoring leader over seasons 11 to 20 averages 117 (aim 120); single small misses
+  on single seeds. These belong with the stage 1 item "stars score under their real points".
