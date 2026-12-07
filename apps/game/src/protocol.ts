@@ -3,7 +3,7 @@
  * simulator: it sends a request with an id, gets progress messages while a sim runs, then one reply with that id. Every
  * view-model is plain data (structured-clone safe), already trimmed to what a page shows, with players by name.
  */
-import type { ClubCap, ClubPatch, Contract, GoalieTotal, LeagueFile, NewsItem, NamedStop, RealLine, SimStop, SkaterTotal, StandingRow } from '@hockey/league';
+import type { CareersFile, ClubCap, ClubPatch, Contract, GoalieTotal, LeagueFile, NewsItem, NamedStop, RealLine, SimStop, SkaterTotal, StandingRow } from '@hockey/league';
 import type { SimTeam } from '@hockey/sim';
 
 export type ClubTag = { id: string; name: string; colour: string; conference: string; division: string };
@@ -51,7 +51,7 @@ export const PAGE_SIZE = 50;
 
 export type Request =
   /** First message: the league file (the page bundles it once and hands it over). */
-  | { type: 'init'; file: LeagueFile }
+  | { type: 'init'; file: LeagueFile; careers?: CareersFile }
   /** `keep`: carry the user club's lines, units, goalie, scratches and tactics over from the game in progress. */
   | { type: 'new'; club: string; seed: number; keep?: boolean }
   | { type: 'load'; json: string }
@@ -284,6 +284,8 @@ export type GameLogRow = {
   g: number; a: number; plusMinus: number; shots: number; pim: number; fights: number; hits: number; blocks: number; toi: number;
   sa: number; sv: number; ga: number; decision: string | null;
 };
+/** One row of the seasons table: `kind` 'real' (the careers file), 'part' (the real part-season of the save's first year), 'sim', 'now' (this season so far) or 'total'. */
+export type CareerRow = { label: string; team: string; kind: 'real' | 'part' | 'sim' | 'now' | 'total'; cells: string[] };
 export type PlayerView = {
   id: string; name: string; number: number; position: string; age: number; shoots: string; catches: string | null;
   heightCm: number; weightKg: number; overall: number; club: string; mine: boolean;
@@ -294,8 +296,8 @@ export type PlayerView = {
   contract: Contract | null;
   ratings: RatingGroup[];
   real: RealLine | null;
-  /** His real NHL lines, one a season, oldest first, each with its row label ("2025-26 (real)"). */
-  realRows: { label: string; line: RealLine }[];
+  /** His seasons: real and the save's, the Career row last; `cells` follow `columns` after Season and Team. */
+  career: { regular: CareerRow[]; playoffs: CareerRow[]; columns: string[] };
   /** A man who retired this summer: the page shows only what the summary knows. */
   retired?: boolean;
   regular: SkaterTotal | GoalieTotal | null; playoffs: SkaterTotal | GoalieTotal | null;
@@ -342,7 +344,7 @@ export type OffseasonView = {
   club: { record: string; rank: string; playoffs: string };
   /** Everyone who retired in the league (`mine`: from the user's team). */
   /** `last`: his final regular season (GP, G, A, P); absent for a man whose summer was saved before it was recorded. */
-  retired: { id: string; name: string; club: string; age: number; position: string; overall: number; mine: boolean; last?: { gp: number; g: number; a: number; p: number } }[];
+  retired: { id: string; name: string; club: string; age: number; position: string; overall: number; mine: boolean; last?: { gp: number; g: number; a: number; p: number; w?: number }; /** Regular-season career, real plus sim (`w`: a goalie's wins); absent in a summer worked out before it was kept. */ career?: { gp: number; g: number; a: number; p: number; w?: number } }[];
   risers: { id: string; name: string; from: number; to: number }[]; fallers: { id: string; name: string; from: number; to: number }[];
   /** The user's team only. */
   rookies: { id: string; name: string; age: number; position: string; overall: number; potential: Potential }[];

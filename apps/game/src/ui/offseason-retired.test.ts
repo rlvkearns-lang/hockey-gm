@@ -27,9 +27,9 @@ const LIST = [
 ];
 
 describe('Retired table', () => {
-  it('headers are Player, Team, Pos, Age, OVR, GP, G, A, P', async () => {
+  it('headers are Player, Team, Pos, Age, OVR, GP, G, A, P, W', async () => {
     const root = await render(LIST);
-    for (const t of root.querySelectorAll('table.os-retired')) expect([...t.querySelectorAll('th[data-key]')].map((x) => x.textContent)).toEqual(['Player', 'Team', 'Pos', 'Age', 'OVR', 'GP', 'G', 'A', 'P']);
+    for (const t of root.querySelectorAll('table.os-retired')) expect([...t.querySelectorAll('th[data-key]')].map((x) => x.textContent)).toEqual(['Player', 'Team', 'Pos', 'Age', 'OVR', 'GP', 'G', 'A', 'P', 'W']);
     expect(root.querySelectorAll('table.os-retired').length).toBe(2);
   });
   it('starts points first, ties by goals then name; the league table too', async () => {
@@ -39,7 +39,7 @@ describe('Retired table', () => {
     // b 70, e is mine; a 30, c 30 (a has 10 g, c 5), f 30 (20 g): f, a, c; d 0.
     expect(names(league!)).toEqual(['Man b', 'Man f', 'Man a', 'Man c', 'Man d']);
     expect(cells(league!, 8)[0]).toBe('70');
-    expect(league!.querySelector('td:last-child')!.classList.contains('strong')).toBe(true);
+    expect(league!.querySelector('td:nth-child(9)')!.classList.contains('strong')).toBe(true);
   });
   it('clicking Team sorts by team, Pos by position', async () => {
     const league = [...(await render(LIST)).querySelectorAll('table.os-retired')][1]!;
@@ -56,5 +56,23 @@ describe('Retired table', () => {
     expect([5, 6, 7, 8].map((i) => row.children[i]!.textContent)).toEqual(['', '', '', '']);
     click(t, 'p'); click(t, 'p');
     expect(names(t)[0]).toBe('Man y');
+  });
+});
+
+describe('Retired table by career', () => {
+  const career = (gp: number, g: number, a: number, w?: number) => ({ gp, g, a, p: g + a, ...(w === undefined ? {} : { w }) });
+  it('sorts by career points, shows career numbers, a goalie\'s wins, and no "undefined"', async () => {
+    const withCareer = [
+      { ...man('a', 'VAN', 'LW', line(70, 10, 20)), career: career(900, 300, 400) },
+      { ...man('b', 'TOR', 'C', line(80, 30, 40)), career: career(500, 100, 150) },
+      { ...man('c', 'MTL', 'G', line(40, 0, 0)), career: career(600, 0, 0, 280) },
+      man('d', 'BOS', 'C', line(82, 60, 60)),
+    ];
+    const root = await render(withCareer);
+    const t = root.querySelector('table.os-retired')!;
+    expect(names(t)).toEqual(['Man a', 'Man b', 'Man d', 'Man c']);
+    expect(cells(t, 5)[0]).toBe('900');
+    expect(cells(t, 9)[3]).toBe('280');
+    expect(root.textContent).not.toMatch(/undefined|NaN/);
   });
 });

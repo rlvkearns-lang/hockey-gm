@@ -1,0 +1,75 @@
+/**
+ * The seasons table of a player's page: his real seasons (the careers file), the real part-season the league file holds
+ * for the save's first season, the save's seasons, this season so far, and a Career row of the lot. One table for the
+ * regular season, one for the playoffs; each holds only what there is.
+ */
+import { seasonLines, type CareerBook, type CareersFile, type GoalieLine, type LeagueState, type SkaterLine } from '@hockey/league';
+import { decimal, monthDay, pct3, signed, toi } from './format';
+import type { CareerRow, PlayerView } from './protocol';
+
+const SKATER_COLUMNS = ['Season', 'Team', 'GP', 'G', 'A', 'P', '+/-', 'PIM', 'S', 'TOI/GP'];
+const GOALIE_COLUMNS = ['Season', 'Team', 'GP', 'W', 'L', 'OTL', 'SV%', 'GAA', 'SO'];
+
+/** 2005 -> "2005-06". */
+export const seasonLabel = (year: number): string => `${year}-${String((year + 1) % 100).padStart(2, '0')}`;
+
+type Line = SkaterLine | GoalieLine;
+
+const skaterCells = (gp: number, g: number, a: number, pm: string, pim: string, s: number, secs: number): string[] =>
+  [String(gp), String(g), String(a), String(g + a), pm, pim, String(s), gp > 0 && secs > 0 ? toi(secs / gp) : ''];
+const goalieCells = (gp: number, w: string, l: string, otl: string, sa: number, ga: number, secs: number, so: string): string[] =>
+  [String(gp), w, l, otl, sa > 0 ? pct3((sa - ga) / sa) : '', secs > 0 ? decimal((ga * 3600) / secs, 2) : '', so];
+
+function rowOf(goalie: boolean, l: Line, label: string, kind: CareerRow['kind']): CareerRow {
+  if (goalie) {
+    const x = l as GoalieLine;
+    return { label, team: x[1], kind, cells: goalieCells(x[2], String(x[3]), String(x[4]), String(x[5]), x[6], x[7], x[9], String(x[8])) };
+  }
+  const x = l as SkaterLine;
+  return { label, team: x[1], kind, cells: skaterCells(x[2], x[3], x[4], signed(x[5]), String(x[6]), x[7], x[8]) };
+}
+
+/** The Career row: every line summed (a man's ice time a game is his total ice time over his total games). */
+function totalRow(goalie: boolean, lines: Line[]): CareerRow {
+  const t = (i: number) => lines.reduce((a, l) => a + (l[i] as number), 0);
+  if (goalie) return { label: 'Career', team: '', kind: 'total', cells: goalieCells(t(2), String(t(3)), String(t(4)), String(t(5)), t(6), t(7), t(9), String(t(8))) };
+  return { label: 'Career', team: '', kind: 'total', cells: skaterCells(t(2), t(3), t(4), signed(t(5)), String(t(6)), t(7), t(8)) };
+}
+
+/** The real part-season the league file holds for the save's first season (the entry with a `through` date), as a row. */
+function partRow(st: LeagueState, goalie: boolean, id: string): CareerRow | null {
+  const p = st.clubs.flatMap((c) => c.players).find((x) => x.id === id);
+  const s = p?.realSeasons?.find((x) => x.through !== undefined);
+  if (s === undefined || s.through === undefined || s.gp === 0) return null;
+  const label = `${s.season} (real, to ${monthDay(s.through)})`;
+  if (goalie) {
+    const sa = s.shotsAgainst ?? 0, sv = s.saves ?? 0;
+    return { label, team: '', kind: 'part', cells: goalieCells(s.gp, '', '', '', sa, sa - sv, s.toi, '') };
+  }
+  return { label, team: '', kind: 'part', cells: skaterCells(s.gp, s.goals, s.assists, '', '', s.shots, s.toi) };
+}
+
+/** The table of `id` (a man on a team or one who has retired); `real` is the careers file, absent when the page has none. */
+export function careerRows(st: LeagueState, real: CareersFile | undefined, id: string): PlayerView['career'] {
+  const onTeam = st.clubs.flatMap((c) => c.players).find((x) => x.id === id);
+  const position = onTeam?.position ?? st.offseason?.retired.find((r) => r.id === id)?.position ?? st.alumni?.[id]?.position ?? '';
+  const goalie = position === 'G';
+  const sim = st.careers?.[id];
+  // This season's books, while the season is open (a closed season is already in `careers`).
+  const now: CareerBook | undefined = st.offseason === null ? seasonLines(st)[id] : undefined;
+
+  const build = (which: 'r' | 'p'): CareerRow[] => {
+    const rows: CareerRow[] = [];
+    const lines: Line[] = [];
+    let part: CareerRow | null = null;
+    if (which === 'r') part = partRow(st, goalie, id);
+    for (const l of real?.players[id]?.[which] ?? []) { rows.push(rowOf(goalie, l, seasonLabel(l[0]), 'real')); lines.push(l); }
+    if (part !== null) rows.push(part);
+    for (const l of sim?.[which] ?? []) { rows.push(rowOf(goalie, l, seasonLabel(l[0]), 'sim')); lines.push(l); }
+    for (const l of now?.[which] ?? []) { rows.push(rowOf(goalie, l, 'This season', 'now')); lines.push(l); }
+    if (lines.length === 0) return [];
+    rows.push(totalRow(goalie, lines));
+    return rows;
+  };
+  return { regular: build('r'), playoffs: build('p'), columns: goalie ? GOALIE_COLUMNS : SKATER_COLUMNS };
+}

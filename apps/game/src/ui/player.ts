@@ -2,10 +2,9 @@
  * Player (#/player/<id>): position, age, overall, style and badges; ratings by group as numbers with a small bar; last
  * season's real line beside this season's simulated one (and the playoffs'); the game log from the kept box scores.
  */
-import type { GoalieTotal, SkaterTotal } from '@hockey/league';
-import { dateShort, decimal, money, pct3, signed, toi } from '../format';
+import { dateShort, money, pct3, signed, toi } from '../format';
 import type { Contract, ContractYear } from '@hockey/league';
-import type { GameLogRow, PlayerView } from '../protocol';
+import type { CareerRow, GameLogRow, PlayerView } from '../protocol';
 import type { App } from './app';
 import { clubLink, clubName, h, kv, potStars, section, stars, trendMark } from './dom';
 import { boxHref, resultLetter } from './games';
@@ -46,8 +45,6 @@ function potentialBlock(p: PlayerView['potential']): HTMLElement | null {
       !p.locked && p.range !== null ? h('span', { class: 'pot-range num' }, `${p.range[0]}\u2013${p.range[1]}`) : null));
 }
 
-type Line = { label: string; cells: string[] };
-
 /** His contract under Club / Next game: the headline numbers, then each season. Labels and numbers only. */
 function contractBlock(c: Contract | null): HTMLElement {
   if (c === null) return h('div', { class: 'contract' }, h('h2', null, 'Contract'), h('p', { class: 'empty small' }, 'Contract — not on file'));
@@ -67,6 +64,40 @@ function contractBlock(c: Contract | null): HTMLElement {
     sortableTable<ContractYear>(cols, c.years, { class: 'compact contract-years' }));
 }
 
+type Phase = 'regular' | 'playoffs';
+const PHASE_KEY = 'hockey-gm.rosterPhase';
+function readPhase(): Phase {
+  try { return localStorage.getItem(PHASE_KEY) === 'playoffs' ? 'playoffs' : 'regular'; } catch { return 'regular'; }
+}
+function writePhase(p: Phase): void {
+  try { localStorage.setItem(PHASE_KEY, p); } catch { /* storage blocked: the choice lasts for this visit */ }
+}
+
+const CAREER_TITLES: Record<string, string> = {
+  GP: 'Games', G: 'Goals', A: 'Assists', P: 'Points', '+/-': 'Plus-minus', PIM: 'Penalty minutes', S: 'Shots', 'TOI/GP': 'Ice time a game',
+  W: 'Wins', L: 'Losses', OTL: 'Overtime and shootout losses', 'SV%': 'Save percentage', GAA: 'Goals against a game', SO: 'Shutouts',
+};
+
+/** The seasons table with the Regular season / Playoffs switch the roster table uses (the choice is the same one). */
+function careerBlock(v: PlayerView): HTMLElement {
+  const c = v.career;
+  const heads = c.columns.slice(2);
+  const draw = (rows: CareerRow[]) => sortableTable<CareerRow>([
+    { key: 'season', label: c.columns[0]!, value: (r) => r.label, align: 'left', sortable: false },
+    { key: 'team', label: c.columns[1]!, value: (r) => r.team, align: 'left', sortable: false },
+    ...heads.map((l, i) => ({ key: l, label: l, title: CAREER_TITLES[l] ?? l, value: (r: CareerRow) => r.cells[i] ?? '', align: 'right' as const, sortable: false })),
+  ], rows, { class: 'compact career', scroll: true, empty: 'No games yet', rowClass: (r) => `career-${r.kind}` });
+  const box = h('div', { class: 'career-tables' });
+  let phase: Phase = readPhase();
+  const show = () => box.replaceChildren(draw(phase === 'playoffs' ? c.playoffs : c.regular));
+  show();
+  const btns = (['regular', 'playoffs'] as const).map((p) => h('button', {
+    type: 'button', 'aria-pressed': String(p === phase),
+    onclick: () => { if (phase === p) return; phase = p; writePhase(p); for (const b of btns) b.setAttribute('aria-pressed', String(b === btns[p === 'regular' ? 0 : 1])); show(); },
+  }, p === 'regular' ? 'Regular season' : 'Playoffs'));
+  return h('div', { class: 'career-block' }, h('div', { class: 'seg phase-switch', role: 'group', 'aria-label': 'Season or playoffs' }, ...btns), box);
+}
+
 export async function playerPage(app: App, root: HTMLElement, args: string[]): Promise<void> {
   const id = decodeURIComponent(args[0] ?? '');
   const v: PlayerView = await app.client.get({ kind: 'player', id });
@@ -74,12 +105,14 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
   if (v.retired === true) {
     root.append(
       h('p', { class: 'back' }, h('a', { href: '#/home' }, '\u2039 Home')),
-      h('div', { class: 'pl-id retired' },
-        h('div', { class: 'mono-line' }, `${POS[v.position] ?? v.position}`),
-        h('h1', null, v.name),
-        h('div', { class: 'mono-line' }, `${v.age}`),
-        h('div', { class: 'big-ovr num', title: 'Overall' }, v.overall),
-        h('div', { class: 'kvs' }, kv('Status', 'Retired'), kv('Team', clubLink(v.club, true)))));
+      h('div', { class: 'pl-grid' },
+        h('div', { class: 'pl-id retired' },
+          h('div', { class: 'mono-line' }, `${POS[v.position] ?? v.position}`),
+          h('h1', null, v.name),
+          v.age > 0 ? h('div', { class: 'mono-line' }, `${v.age}`) : null,
+          v.overall > 0 ? h('div', { class: 'big-ovr num', title: 'Overall' }, v.overall) : null,
+          h('div', { class: 'kvs' }, kv('Status', 'Retired'), kv('Team', clubLink(v.club, true)))),
+        h('div', { class: 'pl-main' }, section('Seasons', careerBlock(v)))));
     return;
   }
 
@@ -100,29 +133,7 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
     h('h2', null, h('span', { class: 'rname' }, g.group), h('span', { class: 'rhead' }, stars(g.stars), h('span', { class: 'num' }, g.average))),
     h('div', { class: 'rlist' }, ...g.items.map((it) => h('div', { class: 'attr' }, h('span', { class: 'rname' }, it.label), rating(it), bar(it.value, it.potential))))))));
 
-  // Real last season beside this season's simulated lines.
-  const lines: Line[] = [];
-  const skLine = (label: string, s: SkaterTotal) => ({ label, cells: [String(s.gp), String(s.g), String(s.a), String(s.p), signed(s.plusMinus), String(s.pim), String(s.fights ?? 0), String(s.shots), s.shots > 0 ? decimal(100 * s.shootingPct, 1) : '', s.gp > 0 ? toi(s.toiPerGame) : ''] });
-  const gkLine = (label: string, s: GoalieTotal) => ({ label, cells: [String(s.gp), `${s.w}-${s.l}-${s.otl}`, String(s.sa), String(s.saves), s.sa > 0 ? pct3(s.savePct) : '', s.toi > 0 ? decimal(s.gaa, 2) : '', String(s.shutouts)] });
-  if (goalie) {
-    for (const { label, line: real } of v.realRows) {
-      const sa = real.shotsAgainst ?? 0, sv = real.saves ?? 0;
-      lines.push({ label, cells: [String(real.gp), '', String(sa), String(sv), sa > 0 ? pct3(sv / sa) : '', real.toi > 0 ? decimal(((sa - sv) * 3600) / real.toi, 2) : '', ''] });
-    }
-    if (v.regular !== null) lines.push(gkLine('This season (sim)', v.regular as GoalieTotal));
-    if (v.playoffs !== null) lines.push(gkLine('Playoffs (sim)', v.playoffs as GoalieTotal));
-  } else {
-    for (const { label, line: real } of v.realRows) lines.push({ label, cells: [String(real.gp), String(real.goals), String(real.assists), String(real.goals + real.assists), '', '', '', String(real.shots), real.shots > 0 ? decimal((100 * real.goals) / real.shots, 1) : '', real.gp > 0 ? toi(real.toi / real.gp) : ''] });
-    if (v.regular !== null) lines.push(skLine('This season (sim)', v.regular as SkaterTotal));
-    if (v.playoffs !== null) lines.push(skLine('Playoffs (sim)', v.playoffs as SkaterTotal));
-  }
-  const heads = goalie ? [['GP', 'Games'], ['W-L-OT', 'Record'], ['SA', 'Shots against'], ['SV', 'Saves'], ['SV%', 'Save percentage'], ['GAA', 'Goals against a game'], ['SO', 'Shutouts']]
-    : [['GP', 'Games'], ['G', 'Goals'], ['A', 'Assists'], ['P', 'Points'], ['+/−', 'Plus-minus'], ['PIM', 'Penalty minutes'], ['FGT', 'Fights'], ['S', 'Shots'], ['S%', 'Shooting percentage'], ['TOI/GP', 'Ice time a game']];
-  const seasonTable = sortableTable<Line>([
-    { key: 'label', label: '', value: (r) => r.label, align: 'left', sortable: false },
-    ...heads.map(([l, t], i) => ({ key: l!, label: l!, title: t, value: (r: Line) => r.cells[i] ?? '', align: 'right' as const, sortable: false })),
-  ], lines, { class: 'compact', empty: 'No games yet' });
-  const seasons = section('Season', seasonTable, v.realRows.length === 0 ? h('p', { class: 'empty' }, 'No NHL games last season') : null);
+  const seasons = section('Seasons', careerBlock(v));
 
   const logCols: Column<GameLogRow>[] = [
     { key: 'date', label: 'Date', value: (r) => r.date, align: 'left', ascFirst: true, render: (r) => h('a', { href: boxHref(r.id) }, dateShort(r.date)) },

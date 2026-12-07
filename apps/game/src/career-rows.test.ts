@@ -1,0 +1,112 @@
+/** The seasons table of a player's page: real lines, the part-season, the save's lines, this season, then the Career row. */
+import { describe, expect, it } from 'vitest';
+import leagueJson from '@hockey/data/league.json';
+import careersJson from '@hockey/data/careers.json';
+import { newLeague, type CareersFile, type LeagueFile, type LeagueState } from '@hockey/league';
+import { careerRows } from './career-rows';
+import { playerView } from './views-club';
+import { offseasonView } from './views-growth';
+
+const FILE = leagueJson as unknown as LeagueFile;
+const REAL = careersJson as unknown as CareersFile;
+const all = FILE.clubs.flatMap((c) => c.players);
+const st0 = (): LeagueState => newLeague(FILE, 'VAN', 1, { growth: true, careers: REAL });
+const book = (id: string) => REAL.players[id]!;
+const sum = (lines: (number | string)[][], i: number) => lines.reduce((a, l) => a + (l[i] as number), 0);
+const bad = (rows: { label: string; team: string; cells: string[] }[]) => rows.some((r) => [r.label, r.team, ...r.cells].some((c) => /undefined|NaN|null/.test(c)));
+
+describe('careerRows', () => {
+  it('a veteran skater: first row his first real season, Career GP the sum of the lines', () => {
+    const p = all.find((x) => x.position !== 'G' && REAL.players[x.id] !== undefined && book(x.id).r.length >= 8)!;
+    const t = careerRows(st0(), REAL, p.id);
+    const first = book(p.id).r[0]!;
+    expect(t.columns).toEqual(['Season', 'Team', 'GP', 'G', 'A', 'P', '+/-', 'PIM', 'S', 'TOI/GP']);
+    expect(t.regular[0]!.label).toBe(`${first[0]}-${String((first[0] + 1) % 100).padStart(2, '0')}`);
+    expect(t.regular[0]!.kind).toBe('real');
+    const total = t.regular[t.regular.length - 1]!;
+    expect(total.kind).toBe('total');
+    expect(total.label).toBe('Career');
+    expect(Number(total.cells[0])).toBe(sum(book(p.id).r, 2));
+    expect(Number(total.cells[3])).toBe(sum(book(p.id).r, 3) + sum(book(p.id).r, 4));
+    expect(bad(t.regular) || bad(t.playoffs)).toBe(false);
+  });
+
+  it('a goalie: goalie columns, save percentage and goals-against average', () => {
+    const p = all.find((x) => x.position === 'G' && REAL.players[x.id] !== undefined && book(x.id).r.length >= 4)!;
+    const t = careerRows(st0(), REAL, p.id);
+    expect(t.columns).toEqual(['Season', 'Team', 'GP', 'W', 'L', 'OTL', 'SV%', 'GAA', 'SO']);
+    const total = t.regular[t.regular.length - 1]!;
+    expect(Number(total.cells[1])).toBe(sum(book(p.id).r, 3));
+    expect(total.cells[4]).toMatch(/^\.\d{3}$/);
+    expect(total.cells[5]).toMatch(/^\d\.\d\d$/);
+    expect(bad(t.regular)).toBe(false);
+  });
+
+  it('a rookie the game made, in his second season: sim lines only, no real rows', () => {
+    const st = st0();
+    const id = 'rookie-1';
+    const withSim: LeagueState = { ...st, careers: { [id]: { r: [[2026, 'VAN', 70, 10, 20, 3, 12, 100, 70 * 1000]], p: [[2026, 'VAN', 5, 1, 1, 0, 0, 10, 5 * 1000]] } } };
+    const clubs = withSim.clubs.map((c, i) => (i === 0 ? { ...c, players: [{ ...c.players[0]!, id, position: 'C' as const, realSeasons: undefined, real: null }, ...c.players.slice(1)] } : c));
+    const t = careerRows({ ...withSim, clubs }, REAL, id);
+    expect(t.regular.map((r) => r.kind)).toEqual(['sim', 'total']);
+    expect(t.regular.some((r) => r.kind === 'real' || r.kind === 'part')).toBe(false);
+    expect(t.regular[0]!.label).toBe('2026-27');
+    expect(t.regular[0]!.team).toBe('VAN');
+    expect(t.playoffs.map((r) => r.kind)).toEqual(['sim', 'total']);
+    expect(bad(t.regular) || bad(t.playoffs)).toBe(false);
+  });
+
+  it('a man with no playoffs: the playoffs table holds only what there is', () => {
+    const p = all.find((x) => x.position !== 'G' && REAL.players[x.id] !== undefined && book(x.id).p.length === 0 && book(x.id).r.length > 0)!;
+    const t = careerRows(st0(), REAL, p.id);
+    expect(t.playoffs).toEqual([]);
+    expect(t.regular.length).toBeGreaterThan(0);
+  });
+
+  it('a traded real season shows both teams in one row', () => {
+    const p = all.find((x) => REAL.players[x.id] !== undefined && book(x.id).r.some((l) => l[1].includes(',')))!;
+    const t = careerRows(st0(), REAL, p.id);
+    const traded = book(p.id).r.find((l) => l[1].includes(','))!;
+    expect(t.regular.filter((r) => r.team === traded[1] && r.kind === 'real')).toHaveLength(book(p.id).r.filter((l) => l[1] === traded[1]).length);
+  });
+
+  it('an old save without careers: real rows and the part-season, this season from the books', () => {
+    const st = st0();
+    const { careers: _c, careerBase: _b, alumni: _a, ...old } = st as LeagueState & { careers?: unknown };
+    const p = all.find((x) => x.position !== 'G' && x.realSeasons?.some((s) => s.through !== undefined) && REAL.players[x.id] !== undefined)!;
+    const t = careerRows(old as LeagueState, REAL, p.id);
+    expect(t.regular.some((r) => r.kind === 'part')).toBe(true);
+    const part = t.regular.find((r) => r.kind === 'part')!;
+    expect(part.label).toMatch(/^2026-27 \(real, to /);
+    const total = t.regular[t.regular.length - 1]!;
+    expect(Number(total.cells[0])).toBe(sum(book(p.id).r, 2));
+    expect(bad(t.regular)).toBe(false);
+    const none = careerRows(old as LeagueState, undefined, p.id);
+    expect(none.regular.some((r) => r.kind === 'real')).toBe(false);
+    expect(bad(none.regular)).toBe(false);
+  });
+
+  it('the page view carries the table and the retired old man has one too', () => {
+    const st = st0();
+    const p = all.find((x) => x.position !== 'G' && REAL.players[x.id] !== undefined)!;
+    const v = playerView(st, p.id, REAL);
+    expect(v.career.regular.length).toBeGreaterThan(0);
+    const gone: LeagueState = { ...st, alumni: { [p.id]: { name: p.name, position: p.position, nhlId: p.nhlId, club: 'VAN', last: '2026-27' } }, clubs: st.clubs.map((c) => ({ ...c, players: c.players.filter((q) => q.id !== p.id) })) };
+    const r = playerView(gone, p.id, REAL);
+    expect(r.retired).toBe(true);
+    expect(r.name).toBe(p.name);
+    expect(r.career.regular[r.career.regular.length - 1]!.kind).toBe('total');
+    expect(() => playerView(gone, 'nobody', REAL)).toThrow();
+  });
+});
+
+describe('the off-season retired list', () => {
+  it('carries each man\'s career and falls back to the last season without it', () => {
+    const st = st0();
+    const dress = (id: string, p: number, career?: boolean) => ({ id, name: id, club: 'VAN', age: 38, position: 'C', overall: 70, last: { gp: 10, g: 1, a: 1, p: 2 }, ...(career ? { career: { gp: 900, g: 300, a: p - 300, p } } : {}) });
+    const o = { season: '2026-27', next: '2027-28', champion: 'VAN', finalist: 'TOR', retired: [dress('x', 800, true), dress('y', 900, true), dress('z', 0)], risers: [], fallers: [], rookies: [], resigned: [], holes: [] };
+    const v = offseasonView({ ...st, offseason: o as unknown as LeagueState['offseason'], phase: 'done' } as LeagueState);
+    expect(v.retired.find((r) => r.id === 'y')!.career).toEqual({ gp: 900, g: 300, a: 600, p: 900 });
+    expect(v.retired.find((r) => r.id === 'z')!.career).toBeUndefined();
+  });
+});

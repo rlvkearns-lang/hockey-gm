@@ -23,11 +23,16 @@ function movers(list: Mover[], dir: 'up' | 'down'): HTMLElement {
     h('span', { class: `mv num ${dir}` }, `${m.from} → ${m.to}`))));
 }
 
+/** A retired man's numbers: his career when the summer recorded it, else the season he last played. */
+const numbersOf = (r: Retired) => r.career ?? r.last;
+
 function retiredTable(list: Retired[], label?: string): HTMLElement {
-  const stat = (key: string, text: string, title: string, f: (l: NonNullable<Retired['last']>) => number, extra?: string): Column<Retired> => ({
-    key, label: text, title, value: (r) => (r.last === undefined ? 0 : f(r.last)), last: (r) => r.last === undefined,
-    render: (r) => (r.last === undefined ? '' : f(r.last)), ...(extra === undefined ? {} : { class: extra }),
+  const titled = list.some((r) => r.career !== undefined);
+  const stat = (key: string, text: string, title: string, f: (l: NonNullable<Retired['last']>) => number | undefined, extra?: string): Column<Retired> => ({
+    key, label: text, title: titled ? `Career ${title.toLowerCase()}` : title, value: (r) => { const n = numbersOf(r); return n === undefined ? 0 : f(n) ?? 0; }, last: (r) => numbersOf(r) === undefined || f(numbersOf(r)!) === undefined,
+    render: (r) => { const n = numbersOf(r); return n === undefined || f(n) === undefined ? '' : f(n)!; }, ...(extra === undefined ? {} : { class: extra }),
   });
+  const goalie = (r: Retired) => r.position === 'G';
   const cols: Column<Retired>[] = [
     { key: 'name', label: 'Player', value: (r) => r.name, align: 'left', render: (r) => playerLink(r.id, r.name) },
     { key: 'team', label: 'Team', value: (r) => r.club, align: 'left', render: (r) => clubLink(r.club) },
@@ -38,10 +43,11 @@ function retiredTable(list: Retired[], label?: string): HTMLElement {
     stat('g', 'G', 'Goals', (l) => l.g),
     stat('a', 'A', 'Assists', (l) => l.a),
     stat('p', 'P', 'Points', (l) => l.p, 'strong'),
+    { ...stat('w', 'W', 'Wins', (l) => l.w), value: (r) => (goalie(r) ? numbersOf(r)?.w ?? 0 : 0), render: (r) => (goalie(r) ? numbersOf(r)?.w ?? '' : ''), last: (r) => !goalie(r) || numbersOf(r)?.w === undefined },
   ];
-  // Points first, then goals, then name (the table keeps this order for ties); a man with no recorded season goes last.
-  const ordered = list.slice().sort((x, y) => (x.last === undefined ? 1 : 0) - (y.last === undefined ? 1 : 0)
-    || (y.last?.p ?? 0) - (x.last?.p ?? 0) || (y.last?.g ?? 0) - (x.last?.g ?? 0) || x.name.localeCompare(y.name));
+  // Career points first, then goals, then a goalie's wins, then name (the table keeps this order for ties); a man with no recorded season goes last.
+  const ordered = list.slice().sort((x, y) => (numbersOf(x) === undefined ? 1 : 0) - (numbersOf(y) === undefined ? 1 : 0)
+    || (numbersOf(y)?.p ?? 0) - (numbersOf(x)?.p ?? 0) || (numbersOf(y)?.g ?? 0) - (numbersOf(x)?.g ?? 0) || (numbersOf(y)?.w ?? 0) - (numbersOf(x)?.w ?? 0) || x.name.localeCompare(y.name));
   return sortableTable<Retired>(cols, ordered, { class: 'compact os-retired', sort: { key: 'p', desc: true }, rowClass: (r) => (r.mine ? 'mine' : ''), ...(label === undefined ? {} : { group: () => label, groupLabel: (k: string, n: number) => `${k} \u00B7 ${n}` }) });
 }
 

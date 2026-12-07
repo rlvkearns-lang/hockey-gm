@@ -4,12 +4,14 @@
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import leagueJson from '@hockey/data/league.json';
-import { loadFromJson, type LeagueFile } from '@hockey/league';
+import careersJson from '@hockey/data/careers.json';
+import { loadFromJson, type CareersFile, type LeagueFile } from '@hockey/league';
 import { boot } from './boot';
 import { client } from './client';
 import { decodeSave, encodeSave } from './store';
 
 const FILE = leagueJson as unknown as LeagueFile;
+const REAL = careersJson as unknown as CareersFile;
 let stop: (() => void) | null = null;
 
 async function until<T>(f: () => T | null | undefined | false, ms = 20_000): Promise<T> {
@@ -28,7 +30,7 @@ const throwing = () => { throw new Error('Worker is blocked'); };
 async function start(): Promise<void> {
   document.body.replaceChildren();
   location.hash = '';
-  stop = await boot({ file: FILE, makeWorker: throwing });
+  stop = await boot({ file: FILE, careers: REAL, makeWorker: throwing });
 }
 
 async function newGame(club = 'VAN'): Promise<void> {
@@ -542,11 +544,12 @@ describe('the off-season', () => {
     expect($('.sim button[data-stop="day"]')).not.toBeNull();
     expect($('.sim button[data-start]')).toBeNull();
     expect((await client().get({ kind: 'summary' })).season).toBe('2027-28');
-    // The real numbers are labelled by their own season, not "last season".
+    // The real numbers are labelled by their own season, not "last season"; a man who played the season just closed has its sim line, then the Career row.
     const withReal = (await client().get({ kind: 'roster' })).rows.find((r) => r.position !== 'G' && r.gp === 0)!;
     location.hash = `#/player/${withReal.id}`;
     await until(() => $('.ratings') && $('.pl-id h1')?.textContent === withReal.name);
-    expect($('.page-player')!.textContent).toContain('2025-26 (real)');
+    expect($('.page-player')!.textContent).toContain('2025-26');
+    expect($('.page-player')!.textContent).toContain('Career');
     expect($('.page-player')!.textContent).not.toContain('Last season');
     // The off-season page is not there outside the summer.
     location.hash = '#/offseason';

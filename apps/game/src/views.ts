@@ -2,7 +2,7 @@
  * View-model builders: plain functions from a LeagueState to what one page shows (see protocol.ts). Run in the worker,
  * so the main thread only ever receives these trimmed, named, structured-clone-safe objects.
  */
-import { goalieTotals, skaterTotals, standings, userGameAhead, type GameSlot, type LeaguePlayer, type LeagueState, type NewsItem, type NamedStop } from '@hockey/league';
+import { goalieTotals, skaterTotals, standings, userGameAhead, type GameSlot, type LeaguePlayer, type LeagueState, type NewsItem, type NamedStop, type OffseasonPlayer } from '@hockey/league';
 import type { SimResult } from '@hockey/sim';
 import { penaltyItem } from './penalty-words';
 import { addDays, clock, dayHead, periodLabel, pct3 } from './format';
@@ -56,8 +56,13 @@ export function gameLine(st: LeagueState, s: GameSlot): GameLine {
   return line;
 }
 
-/** A man who retired this summer (the off-season summary holds his name; he is on no roster). */
-export const retiredOf = (st: LeagueState, id: string) => st.offseason?.retired.find((r) => r.id === id);
+/** A man who retired: this summer's list holds him with his age and overall; one from an earlier summer is on file as an alumnus (name, position, last team; age and overall 0, not known). He is on no roster. */
+export const retiredOf = (st: LeagueState, id: string): OffseasonPlayer | undefined => {
+  const now = st.offseason?.retired.find((r) => r.id === id);
+  if (now !== undefined) return now;
+  const a = st.alumni?.[id];
+  return a === undefined ? undefined : { id, name: a.name, club: a.club, age: 0, position: a.position, overall: 0 };
+};
 
 export function players(st: LeagueState): Map<string, { p: LeaguePlayer; club: string }> {
   const m = new Map<string, { p: LeaguePlayer; club: string }>();

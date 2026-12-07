@@ -80,11 +80,9 @@ describe('FGT', () => {
     document.body.append(root);
     await playerPage(fakeApp(v), root, [top.id]);
     const tables = [...root.querySelectorAll('table')];
+    // The seasons table is the career table (the real lines have no fights): it keeps the NHL's own columns.
     const season = tables.find((t) => heads(t).includes('P'))!;
-    const h = heads(season);
-    expect(h[h.indexOf('PIM') + 1]).toBe('FGT');
-    const row = [...season.querySelectorAll('tbody tr')].find((r) => r.children[0]!.textContent?.includes('This season'))!;
-    expect(row.children[h.indexOf('FGT')]!.textContent).toBe(String(top.fights));
+    expect(heads(season)).toEqual(['Season', 'Team', 'GP', 'G', 'A', 'P', '+/-', 'PIM', 'S', 'TOI/GP']);
     const logT = tables.find((t) => heads(t).includes('Date'))!;
     const lh = heads(logT);
     expect(lh[lh.indexOf('PIM') + 1]).toBe('FGT');

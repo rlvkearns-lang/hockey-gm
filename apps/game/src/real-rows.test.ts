@@ -1,45 +1,39 @@
 /** The real NHL numbers on a player's page: one row for each real season, a finished one "2025-26 (real)", the one in progress "2026-27 (real, to Dec 5)". */
 import { afterEach, describe, expect, it } from 'vitest';
 import leagueJson from '@hockey/data/league.json';
-import { newLeague, type LeagueFile } from '@hockey/league';
+import careersJson from '@hockey/data/careers.json';
+import { newLeague, type CareersFile, type LeagueFile } from '@hockey/league';
 import { boot } from './boot';
 import { playerView } from './views-club';
 
 const FILE = leagueJson as unknown as LeagueFile;
+const REAL = careersJson as unknown as CareersFile;
 const all = FILE.clubs.flatMap((c) => c.players);
 const find = (name: string) => all.find((p) => p.name === name)!;
 
-describe('the real rows of a player view', () => {
-  it('Willander has two rows whose games add up to his real games, neither over 84', () => {
-    const st = newLeague(FILE, 'VAN', 1);
-    const v = playerView(st, find('Tom Willander').id);
-    expect(v.realRows.map((r) => r.label)).toEqual(['2025-26 (real)', '2026-27 (real, to Dec 5)']);
-    expect(v.realRows.reduce((a, r) => a + r.line.gp, 0)).toBe(v.real!.gp);
-    for (const r of v.realRows) expect(r.line.gp).toBeLessThanOrEqual(84);
+describe('the real part-season row of a player view', () => {
+  it('Willander has the part-season row, not counted in the Career row, and real rows before it', () => {
+    const st = newLeague(FILE, 'VAN', 1, { growth: true, careers: REAL });
+    const v = playerView(st, find('Tom Willander').id, REAL);
+    const rows = v.career.regular;
+    expect(rows.map((r) => r.kind)).toContain('part');
+    expect(rows.find((r) => r.kind === 'part')!.label).toBe('2026-27 (real, to Dec 5)');
+    expect(rows.findIndex((r) => r.kind === 'part')).toBeGreaterThan(rows.findIndex((r) => r.kind === 'real'));
+    for (const r of rows) expect(r.cells.some((c) => /undefined|NaN/.test(c))).toBe(false);
   });
 
-  it('a goalie\'s rows each carry shots against and saves', () => {
-    const st = newLeague(FILE, 'VAN', 1);
-    const g = all.find((p) => p.position === 'G' && p.realSeasons!.length === 2)!;
-    const v = playerView(st, g.id);
-    expect(v.realRows).toHaveLength(2);
-    for (const r of v.realRows) expect(typeof r.line.shotsAgainst === 'number' && typeof r.line.saves === 'number').toBe(true);
+  it('a goalie\'s part row carries save percentage and goals against', () => {
+    const st = newLeague(FILE, 'VAN', 1, { growth: true, careers: REAL });
+    const g = all.find((p) => p.position === 'G' && p.realSeasons!.some((s) => s.through !== undefined && s.gp > 0))!;
+    const part = playerView(st, g.id, REAL).career.regular.find((r) => r.kind === 'part')!;
+    expect(part.cells[4]).toMatch(/^\.\d{3}$/);
+    expect(part.cells[5]).toMatch(/^\d\.\d\d$/);
   });
 
-  it('a man with no real numbers has no rows', () => {
-    const st = newLeague(FILE, 'VAN', 1);
-    const none = all.find((p) => p.real === null)!;
-    expect(playerView(st, none.id).realRows).toEqual([]);
-  });
-
-  it('a state whose players lack realSeasons shows one row of the sum, labelled 2025-27', () => {
-    const st = newLeague(FILE, 'VAN', 1);
-    const clubs = st.clubs.map((c) => ({ ...c, players: c.players.map(({ realSeasons: _drop, ...p }) => p) }));
-    const old = { ...st, clubs };
-    const v = playerView(old, find('Tom Willander').id);
-    expect(v.realRows).toHaveLength(1);
-    expect(v.realRows[0]!.label).toBe('2025-27 (real)');
-    expect(v.realRows[0]!.line).toEqual(find('Tom Willander').real);
+  it('a man with no real numbers has an empty table', () => {
+    const st = newLeague(FILE, 'VAN', 1, { growth: true, careers: REAL });
+    const none = all.find((p) => p.real === null && REAL.players[p.id] === undefined)!;
+    expect(playerView(st, none.id, REAL).career.regular).toEqual([]);
   });
 });
 
@@ -50,11 +44,11 @@ describe('the page', () => {
     const t0 = Date.now();
     for (;;) { const v = f(); if (v) return v; if (Date.now() - t0 > 20_000) throw new Error('timed out'); await new Promise((r) => setTimeout(r, 10)); }
   };
-  it('draws a skater\'s two real rows', async () => {
+  it('draws the seasons table with the switch and a Career row', async () => {
     window.scrollTo = () => {};
     document.body.replaceChildren();
     location.hash = '';
-    stop = await boot({ file: FILE, makeWorker: () => { throw new Error('blocked'); } });
+    stop = await boot({ file: FILE, careers: REAL, makeWorker: () => { throw new Error('blocked'); } });
     await until(() => document.querySelector('#start'));
     document.querySelector<HTMLInputElement>('input[name=club][value=VAN]')!.click();
     document.querySelector<HTMLButtonElement>('#start')!.click();
@@ -63,7 +57,13 @@ describe('the page', () => {
     location.hash = `#/player/${id}`;
     await until(() => document.querySelector('.ratings') && document.querySelector('.pl-id h1')?.textContent === 'Tom Willander');
     const text = document.querySelector('.page-player')!.textContent!;
-    expect(text).toContain('2025-26 (real)');
+    expect(document.querySelector('.career-block .phase-switch')).not.toBeNull();
     expect(text).toContain('2026-27 (real, to Dec 5)');
+    expect(text).toContain('Career');
+    expect(text).not.toMatch(/undefined|NaN/);
+    const second = document.querySelectorAll<HTMLButtonElement>('.career-block .phase-switch button')[1]!;
+    second.click();
+    expect(document.querySelector('.career-block')!.textContent).not.toMatch(/undefined|NaN/);
+    second.parentElement!.querySelector<HTMLButtonElement>('button')!.click();
   });
 });
