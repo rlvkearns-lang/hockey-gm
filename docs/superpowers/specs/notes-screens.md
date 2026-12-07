@@ -130,3 +130,4 @@ Decisions the owner made while looking at screen designs on the design canvas. T
 - Rating stars (owner, 2026-12-07): "for the rating stars, make those white." The stars beside each category on the player page are white, so gold/red/green/grey only ever means potential.
 - Box score back link (owner, 2026-12-07): "have this button go back to home instead of all games and calender." The link reads "‹ Home".
 - Lineup chips (owner, 2026-12-07): "add their ages as well". Age shows beside position and overall.
+- Player card on hover (owner, 2026-12-07): "any time you hover over any name, it should show a small player profile popup type thing. shows potential, contract, stats, atrributes. player info, age, etc". **[my call]** The card shows the six category ratings rather than every attribute (the full list stays on his page); on a phone, press and hold a name.

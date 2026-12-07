@@ -520,3 +520,59 @@ export function swipeOf(start: Touch, end: Touch): 'left' | 'right' | null;
 - `LineOption` gains `age: number`. On both sides of the switch the chip's first row reads the name, then `LW 74 · 24y` (position, overall, age). The age is also in the `aria-label` as `age 24`. Trays included.
 - Tests: the view's option carries the player's age; a chip's first row ends with `· <age>y`.
 - Check in the screenshots that the first row still fits at 390 and in the narrowest chip (a long name shortens with an ellipsis; the numbers never wrap or cut).
+
+---
+
+### Task 11: A player card on hover, everywhere a player's name shows
+
+The owner asked (comment 76ffd56e, on a name in Home's scoring panel): "any time you hover over any name, it should show a small player profile popup type thing. shows potential, contract, stats, atrributes. player info, age, etc"
+
+**Files:**
+- Create: `apps/game/src/ui/player-card.ts` (the card and its show/hide rules), `apps/game/src/ui/player-card.test.ts`
+- Modify: `apps/game/src/protocol.ts`, `apps/game/src/worker.ts`, `apps/game/src/client.ts`, `apps/game/src/views-club.ts` (or `views.ts`, beside the player view), `apps/game/src/boot.ts` (one set of listeners on the document, installed once), `apps/game/index.html` (CSS, classes prefixed `pc-`), `apps/game/scripts/shots.mjs`
+
+**Interfaces:**
+
+```ts
+// protocol.ts
+export type PlayerCard = {
+  id: string; name: string; number: number; position: string; age: number; club: string; overall: number; trend: Trend;
+  retired: boolean;
+  potential: Potential | null;                                             // as the player page has it (stars, tier, sure, range, locked)
+  contract: { capHit: number; yearsLeft: number; expiry: 'UFA' | 'RFA' } | null;   // the same shape Task 10 gave LineOption
+  /** This season: a skater's or a goalie's line, null before he has played. */
+  season: { gp: number; g: number; a: number; p: number } | { gp: number; w: number; svPct: string; gaa: string } | null;
+  /** The category ratings the player page heads its groups with, in the page's order: [label, whole rating]. */
+  categories: [string, number][];
+};
+// ViewRequest gains | { kind: 'playerCard'; id: string }
+```
+
+Build `PlayerCard` from the same sources the player page uses (do not copy logic: share the helpers; the contract shape and the potential must equal what the player page and the Lineup chip show for the same man).
+
+**What it shows** (a card about 280px wide, background #1b1e22, 1px line #55585c, no sentences):
+
+1. Name (Newsreader 700, 18px), then one grey line: team chip, `C · 24y · #40`, and at the right the overall (large) with ▲/▼ when the trend is set.
+2. POTENTIAL: the stars in the certainty colours from Task 10 (`potStars`), the tier, and HIGH / MEDIUM / LOW with the range; locked: grey stars and tier only.
+3. CONTRACT: `$7.5M · 3 yrs · UFA`, or `—`.
+4. THIS SEASON: `12 GP · 4 G · 7 A · 11 P`; a goalie `9 GP · 6 W · .917 · 2.41`; `—` before a game.
+5. The categories, one row each: label, a thin bar, the number.
+A retired man's card shows his name and `Retired` only.
+
+**How it behaves:**
+
+- It appears for every player link (`a.plink`, made by `playerLink` in `ui/dom.ts`) on every page, and for a Lineup chip that holds a player (`.chip[data-player]`), found by one delegated listener on the document (not one listener per link).
+- Mouse: shows after the pointer rests on the name for 350 ms; hides when the pointer leaves both the name and the card (a 150 ms grace so the pointer can travel onto the card); never shows while a mouse button is down, while a Lineup chip is picked up or being dragged, or while the top bar is busy simulating.
+- Keyboard: shows when the link has keyboard focus (`:focus-visible`), hides on blur and on Escape (Escape does not also put down a picked chip in the same press; if a chip is picked, Escape keeps its existing meaning and the card is already hidden).
+- Touch: a press held 500 ms on a player link shows the card and that press does not follow the link; a tap follows the link as now; a touch anywhere else hides the card. A Lineup chip does not show the card on touch (hold already means drag there).
+- Clicking the name still opens his page, and hides the card. A route change, a sim, or a redraw of the page hides the card.
+- Placed beside the name: below it by default, above when there is no room below, shifted left so it never leaves the window; at 390px wide it is at most the window's width less 16px each side. It never causes the page to scroll sideways. `role="tooltip"`; the link gets `aria-describedby` while the card is up.
+- Data: asked for through the client (`{ kind: 'playerCard', id }`) when the card is about to show; a small spinner is not needed (show the card when the answer comes; drop the answer if the pointer has left or another name is now hovered). Cache answers by id; clear the cache whenever the summary changes (after any sim, lineup change, new game or load).
+- One card at a time; one element reused; all timers cleared when it hides.
+
+**Rules:** labels and numbers only. "Team", never "club". `h()` builder, never innerHTML. No new dependency. Colours: text #ece7da, grey #a39f92, faint #6f7276, gold #e8b84a, up #8fd6a0, down #f08a7a.
+
+- [ ] **Step 1: Tests** (`player-card.test.ts`, jsdom with fake timers, a league at a fixed seed): the view's card for a skater equals the player page's potential and the Lineup option's contract for the same man, and its season line equals the Stats totals; a goalie's card has W and SV%; a retired man's card is `retired: true`. DOM: hovering a `.plink` for 350 ms shows one `.pc-card` with his name, and not before 350 ms; leaving hides it after the grace; moving from the name onto the card keeps it; a second name replaces the first (still one card); keyboard focus shows it and Escape hides it; a mouse button held down shows nothing; a picked Lineup chip shows nothing; a 500 ms touch hold shows it and the following click is swallowed, a short tap is not; a route change hides it; after the summary changes the next hover asks the client again (cache cleared); after hide `vi.getTimerCount()` is 0; a stale answer (pointer already gone) draws nothing.
+- [ ] **Step 2: Run, see them fail. Step 3: Implement. Step 4: `npm -w apps/game run test`, `npm run typecheck`, `npm -w apps/game run build:single`.** Existing tests pass unchanged.
+- [ ] **Step 5: `shots.mjs`:** at 1280 hover a name on Home (scoring panel), in the Stats table (a row near the bottom of the window, so the card flips above), in a box score, on the Roster, and on a Lineup chip; at 390 press and hold a name on Home and on Stats. Screenshot each with the card up. Look at every screenshot: the card fully inside the window, nothing cut, readable; report the sideways overflow with the card up at 390 (must be 0).
+- [ ] **Step 6: Commit and push.**
