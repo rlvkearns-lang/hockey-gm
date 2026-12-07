@@ -147,8 +147,8 @@ export const TUNING = {
   /**
    * Awards (awards.ts). Scores: `lindsay` = points + `goals` x goals (a defenceman x `defence`); a goalie (`minGames`+) `gsaa` x GSAA + `wins` x
    * wins. `hart`: the Lindsay score x (1 + `lean`) when his team made the playoffs. `norris`: points + `goals` x goals + `toi` x (minutes a
-   * game - `base`) + `pm` x plus-minus. `vezina`: GSAA + `wins` x wins. `calder`: rookies (under `maxAge`, `maxGames` or fewer games before); a
-   * forward's Lindsay score, a defenceman's x `defence`, a goalie's Vezina score x `goalie`. `selke`: forwards with `minGames`+.
+   * game - `base`) + `pm` x plus-minus. `vezina`: GSAA + `wins` x wins. `calder`: rookies (under `maxAge`, `maxGames` or fewer games before); points
+   * + the Lindsay goal weight x goals, x `defence` for a defenceman (no Lindsay defenceman factor), a goalie's Vezina score x `goalie`. `selke`: forwards with `minGames`+.
    * `byng`: the top `top` in points with `minGames`+, points - `pim` x penalty minutes. `smythe`: a skater's playoff points + `goals` x goals,
    * a goalie's (GSAA + `wins` x wins) x `goalie`; the champion's players x `champion`. `defD`: defencemen with `minGames`+.
    */

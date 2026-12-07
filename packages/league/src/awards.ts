@@ -93,7 +93,7 @@ export function seasonAwards(st: LeagueState): AwardYear {
   awards.norris = top(rank(D, norris), (c) => pickS(c));
   awards.vezina = top(rank(G, vezina), (c) => pickG(c));
 
-  // Calder: rookies, a forward's Lindsay score, a defenceman's times `defence`, a goalie's Vezina score times `goalie`.
+  // Calder: rookies; points + the Lindsay goal weight x goals, times `calder.defence` for a defenceman (no Lindsay defenceman factor); a goalie's Vezina score times `goalie`.
   const calderS = (c: Cand<SkaterSums>): number => (pts(c.sums) + T.lindsay.goals * c.sums.g) * (isD(c.position) ? T.calder.defence : 1);
   const rookS = S.filter(rookie), rookG = G.filter(rookie);
   const calder: Both[] = [

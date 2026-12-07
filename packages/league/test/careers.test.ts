@@ -127,6 +127,19 @@ describe('an old save', () => {
     const back = withCareers(rest as LeagueState, real);
     expect(back.careerBase).toEqual(closed1.careerBase);
   });
+  it('an old save past its first season counts the sim games its men already played', () => {
+    const { careerBase: _b, careers: _c, alumni: _a, awards: _w, ...old } = season2;
+    const back = withCareers(old as LeagueState, real);
+    let checked = 0;
+    for (const p of players(season2)) {
+      const played = (season2.gamesBefore[p.id] ?? 0) - (p.real?.gp ?? 0);
+      if (played <= 0 || p.position === 'G') continue;
+      const realGp = (real.players[p.id]?.r ?? []).reduce((t, l) => t + l[2]!, 0);
+      expect(back.careerBase![p.id]![0]).toBe(realGp + played);
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(100);
+  });
   it('a save without the real file still loads', () => {
     const old = JSON.parse(saveToJson(done1)) as Record<string, unknown>;
     delete old.careerBase;

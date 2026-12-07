@@ -1,7 +1,8 @@
 /** Awards when the season closes (awards.ts): hand-made finished states, then a played season. */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { TUNING, closeSeason, newLeague, simUntil, saveToJson, loadFromJson, type LeagueState, type SkaterSums, type GoalieSums } from '../src/index';
+import { TUNING, closeSeason, newLeague, simUntil, saveToJson, loadFromJson, type LeagueState, type CareersFile, type SkaterSums, type GoalieSums } from '../src/index';
 import { seasonAwards } from '../src/awards';
+import { withCareers } from '../src/careers';
 import { fakeSim, leagueFile } from './helpers';
 
 const sk = (club: string, o: Partial<SkaterSums> = {}): SkaterSums => ({
@@ -72,6 +73,20 @@ describe('Calder', () => {
     const ps: P[] = [{ id: '2', position: 'C', age: 22, club: 'A' }, { id: '3', position: 'C', age: 22, club: 'A' }];
     const st = made(ps, { skaters: { '2': book['2']!, '3': book['3']! } }, {}, { gamesBefore: { '2': 90, '3': 0 }, careerBase: { '2': [10, 0, 0], '3': [60, 0, 0] } });
     expect(seasonAwards(st).awards.calder.map((x) => x.id)).toEqual(['2']);
+  });
+});
+
+describe('Calder in an old save past its first season', () => {
+  it('a man with 80 sim games behind him is no rookie; a man signed last summer is', () => {
+    const real = { through: '2025-26', players: { '2': { r: [[2025, 'A', 10, 1, 1, 0, 0, 5, 600]], p: [] } } } as unknown as CareersFile;
+    const ps = [{ id: '2', position: 'C', age: 22, club: 'A' }, { id: '3', position: 'C', age: 22, club: 'A' }];
+    const book = { '2': sk('A', { g: 20, a: 30 }), '3': sk('A', { g: 20, a: 30 }) };
+    const st0 = made(ps, { skaters: book }, {}, { gamesBefore: { '2': 90, '3': 0 } });
+    st0.clubs[0]!.players.find((p) => p.id === '2')!.real = { gp: 10 } as never;
+    const st = withCareers(st0, real);
+    const r = seasonAwards(st);
+    expect(r.awards.calder.map((x) => x.id)).toEqual(['3']);
+    expect(r.allRookie.map((x) => x.id)).toEqual(['3']);
   });
 });
 

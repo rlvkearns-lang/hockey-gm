@@ -50,7 +50,16 @@ export function careerBaseFrom(clubs: { players: LeaguePlayer[] }[], real: Caree
 /** A state with `careerBase` filled when it has none and growth is on (real lines plus any sim lines); every field it has is left alone. */
 export function withCareers(state: LeagueState, real?: CareersFile): LeagueState {
   if (state.careerBase !== undefined || !state.growth) return state;
-  return { ...state, careerBase: careerBaseFrom(state.clubs, real, state.careers) };
+  const base = careerBaseFrom(state.clubs, real, state.careers);
+  // A save from before careers has no sim lines, but `gamesBefore` still holds the sim games each man played since the save
+  // began (it started at his league-file games): add them, so a man of an earlier season is not taken for a rookie.
+  if (state.careers === undefined && state.gamesBefore !== undefined) {
+    for (const c of state.clubs) for (const p of c.players) {
+      const played = (state.gamesBefore[p.id] ?? 0) - (p.real?.gp ?? 0);
+      if (played > 0 && base[p.id] !== undefined) base[p.id]![0]! += played;
+    }
+  }
+  return { ...state, careerBase: base };
 }
 
 /** 500 -> "500th", 1000 -> "1,000th". */
