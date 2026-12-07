@@ -6,6 +6,7 @@ import { dayHead, initialName, monthDay, record } from '../format';
 import type { HomeView, Leader, ScorerRow } from '../protocol';
 import type { App } from './app';
 import { clubHref, clubName, h, playerLink, shortName } from './dom';
+import { presetStats } from './stats';
 import { boxHref, outcomeOf, resultCell, resultLetter, suffix } from './games';
 
 const KIND: Record<string, string> = {
@@ -110,8 +111,13 @@ function news(v: HomeView): HTMLElement {
       h('span', { class: 'kind' }, KIND[n.kind] ?? n.kind)))));
 }
 
+/** A heading that is a link: the Stats page set up for what the heading says (the href is the real route, so middle-click works). */
+function statsHead(text: string, q: { who: 'skaters' | 'goalies'; club?: string; sort: string }): HTMLElement {
+  return h('h2', null, h('a', { class: 'h-link', href: `#/stats/${q.who}`, onclick: () => presetStats(q) }, text));
+}
+
 function division(v: HomeView, me: string): HTMLElement {
-  return h('section', { class: 'panel' }, h('h2', null, v.divisionName),
+  return h('section', { class: 'panel' }, h('h2', null, h('a', { class: 'h-link', href: '#/standings' }, v.divisionName)),
     h('div', { class: 'rows' }, ...v.division.map((r) => h('a', { class: `r r-div${r.club === me ? ' mine' : ''}`, href: clubHref(r.club), title: clubName(r.club) },
       h('span', { class: 'nm' }, shortName(r.club)), h('span', { class: 'm' }, record(r.w, r.l, r.otl)), h('span', { class: 'b' }, r.pts)))));
 }
@@ -139,17 +145,17 @@ function scoring(v: HomeView, me: string): HTMLElement {
   };
   draw();
   return h('section', { class: 'panel' },
-    h('div', { class: 'panel-head' }, h('h2', null, `${shortName(me, true)} scoring`), h('div', { class: 'seg', role: 'group', 'aria-label': 'Games counted' }, ...buttons.map(([, b]) => b))),
+    h('div', { class: 'panel-head' }, statsHead(`${shortName(me, true)} scoring`, { who: 'skaters', club: me, sort: 'p' }), h('div', { class: 'seg', role: 'group', 'aria-label': 'Games counted' }, ...buttons.map(([, b]) => b))),
     body);
 }
 
 function leaders(v: HomeView, me: string): HTMLElement {
-  const board = (title: string, list: Leader[]) => h('div', { class: 'board' },
-    h('h2', null, title),
+  const board = (title: string, q: { who: 'skaters' | 'goalies'; sort: string }, list: Leader[]) => h('div', { class: 'board' },
+    statsHead(title, q),
     list.length === 0 ? h('p', { class: 'empty' }, '—')
       : h('div', { class: 'rows' }, ...list.map((l) => h('div', { class: `r r-lead${l.club === me ? ' mine' : ''}` },
         h('span', { class: 'nm' }, playerLink(l.id, initialName(l.name))), h('span', { class: 'm' }, h('a', { href: clubHref(l.club) }, l.club), ` · ${l.gp} GP`), h('span', { class: 'b' }, l.value)))));
-  return h('section', { class: 'panel leaders' }, board('League scoring', v.leaders.points), board('Goals', v.leaders.goals), board('Assists', v.leaders.assists), board('Save %', v.leaders.savePct));
+  return h('section', { class: 'panel leaders' }, board('League scoring', { who: 'skaters', sort: 'p' }, v.leaders.points), board('Goals', { who: 'skaters', sort: 'g' }, v.leaders.goals), board('Assists', { who: 'skaters', sort: 'a' }, v.leaders.assists), board('Save %', { who: 'goalies', sort: 'savePct' }, v.leaders.savePct));
 }
 
 function ticker(v: HomeView, me: string): HTMLElement | null {

@@ -13,6 +13,13 @@ import { sortableTable, type Column } from './table';
 /** The last query of each tab, so coming back to Stats keeps the view; the club and season filters are shared. */
 const last: { skaters: StatsQuery | null; goalies: StatsQuery | null; club?: string; playoffs: boolean } = { skaters: null, goalies: null, playoffs: false };
 
+/** Sets the memory the page opens from: regular season, first page, no position filter, the sort descending, a team or all. */
+export function presetStats(q: { who: 'skaters' | 'goalies'; club?: string; sort: string }): void {
+  last[q.who] = { who: q.who, playoffs: false, club: q.club, pos: undefined, sort: q.sort, desc: true, page: 0 };
+  last.club = q.club;
+  last.playoffs = false;
+}
+
 const pct1 = (x: number) => decimal(100 * x, 1);
 
 function skaterColumns(): Column<SkaterTotal>[] {

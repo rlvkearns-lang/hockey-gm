@@ -1,0 +1,83 @@
+/** Home panel headings link to Stats (and the division's name to Standings), set up for what was clicked. */
+import { beforeAll, describe, expect, it } from 'vitest';
+import leagueJson from '@hockey/data/league.json';
+import type { LeagueFile } from '@hockey/league';
+import type { FromWorker, HomeView, Request, StatsQuery } from '../protocol';
+import { createHandler } from '../worker';
+import { homePage } from './home';
+import { statsPage } from './stats';
+import type { App } from './app';
+
+const FILE = leagueJson as unknown as LeagueFile;
+const handler = createHandler(undefined, FILE);
+let id = 0;
+const call = <T,>(msg: Request): T => {
+  let reply: FromWorker | undefined;
+  handler.handle({ ...msg, id: ++id } as never, (m) => { if (m.type === 'reply') reply = m; });
+  if (reply === undefined || reply.type !== 'reply' || !reply.ok) throw new Error('no reply');
+  return reply.data as T;
+};
+const get = <T,>(view: unknown) => call<T>({ type: 'get', view } as never);
+const app = { client: { get: async (view: unknown) => get(view) }, summary: null, setSummary() {}, status() {}, refresh() {}, sim: async () => {} } as unknown as App;
+let home: HomeView;
+beforeAll(() => {
+  call({ type: 'new', club: 'VAN', seed: 5 } as never);
+  for (let i = 0; i < 3; i++) call({ type: 'sim', stop: 'week' } as never);
+  home = get<HomeView>({ kind: 'home' });
+}, 120_000);
+
+async function drawHome(): Promise<HTMLElement> {
+  const root = document.createElement('div');
+  document.body.replaceChildren(root);
+  await homePage(app, root);
+  return root;
+}
+/** The query the Stats page asks for when opened on `tab` after the click. */
+async function statsAfter(tab: string): Promise<StatsQuery> {
+  let q: StatsQuery | undefined;
+  const spy = { ...app, client: { get: async (view: { kind: string; query?: StatsQuery }) => { if (view.kind === 'stats') q = view.query; return get(view); } } } as unknown as App;
+  await statsPage(spy, document.createElement('div'), [tab]);
+  return q!;
+}
+const link = (root: HTMLElement, text: string) => {
+  const hs = [...root.querySelectorAll('h2')].filter((x) => x.textContent === text);
+  expect(hs).toHaveLength(1);
+  expect(hs[0]!.querySelectorAll('a')).toHaveLength(1);
+  const a = hs[0]!.querySelector('a')!;
+  expect(a.textContent).toBe(text);
+  return a;
+};
+
+describe('Home headings', () => {
+  it('Goals opens Skaters, all teams, goals descending', async () => {
+    const a = link(await drawHome(), 'Goals');
+    expect(a.getAttribute('href')).toBe('#/stats/skaters');
+    a.click();
+    expect(await statsAfter('skaters')).toMatchObject({ who: 'skaters', club: undefined, pos: undefined, sort: 'g', desc: true, page: 0, playoffs: false });
+  });
+  it('Assists and League scoring', async () => {
+    const root = await drawHome();
+    link(root, 'Assists').click();
+    expect(await statsAfter('skaters')).toMatchObject({ sort: 'a', desc: true, club: undefined });
+    link(root, 'League scoring').click();
+    expect(await statsAfter('skaters')).toMatchObject({ sort: 'p', desc: true, club: undefined });
+  });
+  it('the team heading picks the team, sorted by points', async () => {
+    const root = await drawHome();
+    link(root, 'Goals').click(); // leave something else behind
+    const h2 = [...root.querySelectorAll('h2')].find((x) => /scoring$/.test(x.textContent!) && x.textContent !== 'League scoring')!;
+    link(root, h2.textContent!).click();
+    expect(await statsAfter('skaters')).toMatchObject({ who: 'skaters', club: 'VAN', sort: 'p', desc: true, pos: undefined, page: 0 });
+  });
+  it('Save % opens Goalies by save percentage, and clears a team left from before', async () => {
+    const root = await drawHome();
+    const a = link(root, 'Save %');
+    expect(a.getAttribute('href')).toBe('#/stats/goalies');
+    a.click();
+    expect(await statsAfter('goalies')).toMatchObject({ who: 'goalies', club: undefined, sort: 'savePct', desc: true, page: 0 });
+  });
+  it('the division name goes to Standings', async () => {
+    const a = link(await drawHome(), home.divisionName);
+    expect(a.getAttribute('href')).toBe('#/standings');
+  });
+});
