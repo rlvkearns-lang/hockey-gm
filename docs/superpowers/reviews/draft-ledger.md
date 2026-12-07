@@ -101,3 +101,8 @@ Spec: docs/superpowers/specs/2026-12-07-draft-design.md. Branch `season`. Builde
 - Task 5: minor (deferred): renamed dash test asserts only the P column; `club` parameter reassigned in prospectsView.
 - Task 5: complete (commits 25327d8..57f3db7, review clean after fix round 1).
 - Version 41 published (build of 57f3db7: Draft board, Prospects page, prospect card, star). Play test clean at 1280 and 390, old save loads.
+- Task 6: built (commits d228338, c97f340; builder ae4a18b1): league 363, game 550, page 2,654 KB; browser run clean at 1280 and 390, mid-draft reload on the same pick. Picks list is a short panel above the board. Review (task-6-review.md): approved with minors.
+- Task 6: minor (deferred to the final fix wave): catch-all "refused" in worker.ts:132; no worker test that a draft command reveals the lottery; Home news draft lines use team ids; two tests can pass by early return, one tests an unknown id; draft posts exempt from the ticker's one-in-three limit; no app-level test of an old save (no draft/prospects) closing a season; replies carry the full board.
+- Task 6: complete (commits 57f3db7..c97f340, review clean).
+- Version 42 published (build of c97f340: draft day). Play test clean at 1280 and 390 (Start with the draft open works), old save loads.
+- Final whole-plan review dispatched (opus, a8dfcfa3; diff review-final-0fea710..c97f340.diff).
