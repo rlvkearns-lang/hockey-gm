@@ -31,11 +31,11 @@ const T = TUNING;
 
 const emptySkaterLine = (id: string, side: Side): SimSkaterLine => ({
   id, side, goals: 0, assists: 0, shots: 0, attempts: 0, hits: 0, blocks: 0, giveaways: 0, takeaways: 0,
-  faceoffsWon: 0, faceoffsLost: 0, plusMinus: 0, pim: 0, ppGoals: 0, ppAssists: 0, shGoals: 0, shAssists: 0, gwg: 0,
+  faceoffsWon: 0, faceoffsLost: 0, plusMinus: 0, pim: 0, fights: 0, ppGoals: 0, ppAssists: 0, shGoals: 0, shAssists: 0, gwg: 0,
   toi: 0, toiPp: 0, toiSh: 0, soAttempts: 0, soGoals: 0,
 });
 const emptyTeamLine = (): SimTeamLine => ({
-  goals: 0, shots: 0, attempts: 0, hits: 0, blocks: 0, giveaways: 0, takeaways: 0, faceoffsWon: 0, pim: 0,
+  goals: 0, shots: 0, attempts: 0, hits: 0, blocks: 0, giveaways: 0, takeaways: 0, faceoffsWon: 0, pim: 0, benchPim: 0,
   ppOpportunities: 0, ppGoals: 0, shGoals: 0, enGoals: 0,
 });
 
@@ -72,7 +72,7 @@ function prepare(team: SimTeam, side: Side, rng: Rng): Prepared {
     side, rates,
     lines: lineup.skaters.map((p) => emptySkaterLine(p.id, side)),
     goalie,
-    goalieLine: { id: lineup.goalie.id, side, shotsAgainst: 0, saves: 0, goalsAgainst: 0, toi: 0, decision: null, shutout: false },
+    goalieLine: { id: lineup.goalie.id, side, shotsAgainst: 0, saves: 0, goalsAgainst: 0, toi: 0, decision: null, shutout: false, pim: 0 },
     totals: emptyTeamLine(),
     tactics: tacticNumbers(team),
     shareShift: rng.gauss() * T.night.club + goalie.share,

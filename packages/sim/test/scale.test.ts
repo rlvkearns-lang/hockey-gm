@@ -25,7 +25,15 @@ describe('TUNING.ratingScale', () => {
   it('at 1 gives exactly the pinned results of the tuned model', () => {
     expect(TUNING.ratingScale).toBe(1);
     const h = createHash('sha256');
-    for (let seed = 1; seed <= 50; seed++) h.update(JSON.stringify(simulateQuick({ home: HOME, away: AWAY, seed, kind: 'regular' })));
+    // Penalties-real Task 1 added keys to every result (skater `fights`, goalie `pim`, team `benchPim`, penalty `kind`): left out of the hash, so the pin proves the games themselves did not change.
+    const strip = function (this: Record<string, unknown>, k: string, v: unknown): unknown {
+      if (k === 'fights' && 'plusMinus' in this) return undefined;
+      if (k === 'pim' && 'shotsAgainst' in this) return undefined;
+      if (k === 'benchPim' && 'ppOpportunities' in this) return undefined;
+      if (k === 'kind' && 'call' in this) return undefined;
+      return v;
+    };
+    for (let seed = 1; seed <= 50; seed++) h.update(JSON.stringify(simulateQuick({ home: HOME, away: AWAY, seed, kind: 'regular' }), strip));
     // Fingerprint of these 50 games' results as of Task 6 fix round 2 (line shares .26/.255/.25/.235, staminaShare .012
     // for the forwards and .006 for the pairs; 3-on-3 danger 1.5; fix round 1: the power play's units by the role value
     // at .76/.24; the kill's composite and clears slope; short-handed attempts .395; blocks and the shootout's base).

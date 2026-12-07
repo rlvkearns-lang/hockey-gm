@@ -22,6 +22,8 @@ export type SimSkaterLine = {
   goals: number; assists: number; shots: number; attempts: number;
   hits: number; blocks: number; giveaways: number; takeaways: number;
   faceoffsWon: number; faceoffsLost: number; plusMinus: number; pim: number;
+  /** Fighting majors (a skater's fights). */
+  fights: number;
   ppGoals: number; ppAssists: number; shGoals: number; shAssists: number; gwg: number;
   /** Seconds on the ice, all strengths; toiPp and toiSh the seconds of them on the power play and short-handed. */
   toi: number; toiPp: number; toiSh: number;
@@ -35,11 +37,15 @@ export type SimGoalieLine = {
   toi: number;
   decision: 'W' | 'L' | 'OTL' | null;
   shutout: boolean;
+  /** Penalty minutes (a goalie's own calls). */
+  pim: number;
 };
 
 export type SimTeamLine = {
   goals: number; shots: number; attempts: number; hits: number; blocks: number;
   giveaways: number; takeaways: number; faceoffsWon: number; pim: number;
+  /** Penalty minutes of bench minors (in `pim`, in no player's). */
+  benchPim: number;
   ppOpportunities: number; ppGoals: number; shGoals: number; enGoals: number;
 };
 
@@ -48,13 +54,23 @@ export type GoalSummary = {
   period: number; clock: number; side: Side; scorer: string; assists: string[];
   strength: Strength; emptyNet: boolean;
   kind: 'wrist' | 'slap' | 'oneTimer' | 'tip' | 'rebound' | 'backhand';
+  /** Scored on a penalty shot (present only when true). */
+  penaltyShot?: true;
 };
 
+export type PenaltyKind = 'minor' | 'double' | 'bench' | 'major' | 'fight' | 'misconduct' | 'game' | 'match' | 'shot';
+
 /**
- * One penalty. `coincidental`: one of a pair of minors called on a man of each side at the same moment at full strength,
- * served without a power play (present only when true).
+ * One penalty (`call` as the NHL words it; `minutes` as it books them: 2, 4, 5, 10, or 0 for a penalty shot). `player`
+ * is '' for a bench penalty. `kind` is absent in a box score from before majors and the like (read it as a minor).
+ * `servedBy`: the man who sits it when that is not the offender (the bench, a goalie, an ejected man). `ejected`: the
+ * man is out of the game. `answer`: a fight that answered a hit. `coincidental`: one of a pair of minors called on a man
+ * of each side at the same moment at full strength, served without a power play (present only when true).
  */
-export type PenaltySummary = { period: number; clock: number; side: Side; player: string; call: string; minutes: 2 | 4; coincidental?: true };
+export type PenaltySummary = {
+  period: number; clock: number; side: Side; player: string; call: string; minutes: number;
+  kind?: PenaltyKind; servedBy?: string; ejected?: true; answer?: true; coincidental?: true;
+};
 
 export type SimResult = {
   score: Record<Side, number>;

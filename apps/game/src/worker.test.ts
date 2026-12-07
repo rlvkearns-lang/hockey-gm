@@ -282,9 +282,9 @@ describe('box scores of games decided after regulation', () => {
     const ag = st.clubs.find((c) => c.id === slot.away)!.players.find((p) => p.position === 'G')!;
     const line = (id: string, side: 'home' | 'away', goals: number) => ({
       id, side, goals, assists: 0, shots: goals + 2, attempts: goals + 4, hits: 1, blocks: 0, giveaways: 0, takeaways: 0, faceoffsWon: 0, faceoffsLost: 0,
-      plusMinus: 0, pim: 0, ppGoals: 0, ppAssists: 0, shGoals: 0, shAssists: 0, gwg: 0, toi: 1200, toiPp: 0, toiSh: 0, soAttempts: 0, soGoals: 0,
+      plusMinus: 0, pim: 0, fights: 0, ppGoals: 0, ppAssists: 0, shGoals: 0, shAssists: 0, gwg: 0, toi: 1200, toiPp: 0, toiSh: 0, soAttempts: 0, soGoals: 0,
     });
-    const team = (goals: number, shots: number) => ({ goals, shots, attempts: shots + 10, hits: 10, blocks: 5, giveaways: 3, takeaways: 3, faceoffsWon: 30, pim: 0, ppOpportunities: 0, ppGoals: 0, shGoals: 0, enGoals: 0 });
+    const team = (goals: number, shots: number) => ({ goals, shots, attempts: shots + 10, hits: 10, blocks: 5, giveaways: 3, takeaways: 3, faceoffsWon: 30, pim: 0, benchPim: 0, ppOpportunities: 0, ppGoals: 0, shGoals: 0, enGoals: 0 });
     // 2-2 after regulation; overtime: home scores in period 4; shootout: none in play, the home side wins it.
     const goals = [
       { period: 1, clock: 300, side: 'away' as const, scorer: away[0]!.id, assists: [], strength: 'even' as const, emptyNet: false, kind: 'wrist' as const },
@@ -301,8 +301,8 @@ describe('box scores of games decided after regulation', () => {
         team: { home: team(homeGoals, 30), away: team(2, 25) },
         skaters: [line(home[0]!.id, 'home', 1), line(home[1]!.id, 'home', 1), line(home[2]!.id, 'home', homeGoals - 2), line(away[0]!.id, 'away', 2)],
         goalies: [
-          { id: hg.id, side: 'home', shotsAgainst: 25, saves: 23, goalsAgainst: 2, toi: 3900, decision: 'W', shutout: false },
-          { id: ag.id, side: 'away', shotsAgainst: 30, saves: 30 - homeGoals, goalsAgainst: homeGoals, toi: 3900, decision: 'OTL', shutout: false },
+          { id: hg.id, side: 'home', shotsAgainst: 25, saves: 23, goalsAgainst: 2, toi: 3900, decision: 'W', shutout: false, pim: 0 },
+          { id: ag.id, side: 'away', shotsAgainst: 30, saves: 30 - homeGoals, goalsAgainst: homeGoals, toi: 3900, decision: 'OTL', shutout: false, pim: 0 },
         ],
         goals, penalties: [],
         shootout: decidedIn === 'shootout' ? [{ side: 'away', shooter: away[0]!.id, goal: false }, { side: 'home', shooter: home[0]!.id, goal: true }] : [],

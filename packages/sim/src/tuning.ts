@@ -201,6 +201,9 @@ export const TUNING = {
     coincidental: 0.1,
     /** A minor is this many seconds; at most `maxServing` men a side serve at once (a third waits). */
     minorSeconds: 120,
+    /** A major is this many seconds, a misconduct this many more (served beside a minor, after it). */
+    majorSeconds: 300,
+    misconductSeconds: 600,
     maxServing: 2,
   },
   /**

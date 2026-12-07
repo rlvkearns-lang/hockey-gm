@@ -35,7 +35,16 @@ describe('growth through the season', () => {
     expect([growth, dev, trend, shown, gamesBefore, offseason, history]).toEqual([false, {}, null, {}, {}, null, []]);
     // The one wording change since ("Playoff clubs:" became "Playoff teams:") is put back so the stage 1 number stands.
     // The league file's per-season real lines (realSeasons, Task 14) are not part of stage 1's state either: left out of the hash.
-    const t = JSON.stringify({ ...rest, version: 2 }, (k, v) => (k === 'realSeasons' ? undefined : v)).replace('Playoff teams:', 'Playoff clubs:');
+    // Penalties-real Task 1 added keys to every result (skater `fights`, goalie `pim`, team `benchPim`, penalty `kind`): left out of the hash too, so the pin proves the games themselves did not change.
+    const strip = function (this: Record<string, unknown>, k: string, v: unknown): unknown {
+      if (k === 'realSeasons') return undefined;
+      if (k === 'fights' && 'plusMinus' in this) return undefined;
+      if (k === 'pim' && 'shotsAgainst' in this) return undefined;
+      if (k === 'benchPim' && 'ppOpportunities' in this) return undefined;
+      if (k === 'kind' && 'call' in this) return undefined;
+      return v;
+    };
+    const t = JSON.stringify({ ...rest, version: 2 }, strip).replace('Playoff teams:', 'Playoff clubs:');
     // Hash and length of the stage 1 state (fake simulator, TOR, seed 7, to the end), measured before growth existed.
     expect([hashString(t), t.length]).toEqual([426141766, 3756669]);
   });

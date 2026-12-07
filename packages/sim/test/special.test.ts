@@ -75,7 +75,10 @@ describe('special teams over 2,000 games between average clubs', () => {
     for (const r of games) for (const s of SIDES) {
       const mine = r.penalties.filter((p) => p.side === s);
       expect(r.team[s].pim).toBe(mine.reduce((a, p) => a + p.minutes, 0));
-      expect(r.skaters.filter((l) => l.side === s).reduce((a, l) => a + l.pim, 0)).toBe(r.team[s].pim);
+      // Skaters' minutes, the goalie's and the bench's make up the team's (the last two are zero until goalies and benches are called).
+      const skaters = r.skaters.filter((l) => l.side === s).reduce((a, l) => a + l.pim, 0);
+      const goalies = r.goalies.filter((l) => l.side === s).reduce((a, l) => a + l.pim, 0);
+      expect(skaters + goalies + r.team[s].benchPim).toBe(r.team[s].pim);
       // A power-play opportunity as the NHL counts one: each minor not offset by a coincidental minor, a double minor two.
       expect(r.team[other(s)].ppOpportunities).toBe(mine.filter((p) => !p.coincidental).reduce((a, p) => a + p.minutes / 2, 0));
       for (const p of mine) expect(r.skaters.find((l) => l.id === p.player)?.side).toBe(s);
