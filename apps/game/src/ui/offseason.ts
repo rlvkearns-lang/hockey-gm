@@ -24,14 +24,25 @@ function movers(list: Mover[], dir: 'up' | 'down'): HTMLElement {
 }
 
 function retiredTable(list: Retired[], label?: string): HTMLElement {
+  const stat = (key: string, text: string, title: string, f: (l: NonNullable<Retired['last']>) => number, extra?: string): Column<Retired> => ({
+    key, label: text, title, value: (r) => (r.last === undefined ? 0 : f(r.last)), last: (r) => r.last === undefined,
+    render: (r) => (r.last === undefined ? '' : f(r.last)), ...(extra === undefined ? {} : { class: extra }),
+  });
   const cols: Column<Retired>[] = [
     { key: 'name', label: 'Player', value: (r) => r.name, align: 'left', render: (r) => playerLink(r.id, r.name) },
     { key: 'team', label: 'Team', value: (r) => r.club, align: 'left', render: (r) => clubLink(r.club) },
-    { key: 'age', label: 'Age', value: (r) => r.age },
     { key: 'pos', label: 'Pos', value: (r) => r.position, align: 'left' },
+    { key: 'age', label: 'Age', value: (r) => r.age },
     { key: 'ovr', label: 'OVR', title: 'Overall rating', value: (r) => r.overall, class: 'strong' },
+    stat('gp', 'GP', 'Games played', (l) => l.gp),
+    stat('g', 'G', 'Goals', (l) => l.g),
+    stat('a', 'A', 'Assists', (l) => l.a),
+    stat('p', 'P', 'Points', (l) => l.p, 'strong'),
   ];
-  return sortableTable<Retired>(cols, list, { class: 'compact os-retired', rowClass: (r) => (r.mine ? 'mine' : ''), ...(label === undefined ? {} : { group: () => label, groupLabel: (k: string, n: number) => `${k} \u00B7 ${n}` }) });
+  // Points first, then goals, then name (the table keeps this order for ties); a man with no recorded season goes last.
+  const ordered = list.slice().sort((x, y) => (x.last === undefined ? 1 : 0) - (y.last === undefined ? 1 : 0)
+    || (y.last?.p ?? 0) - (x.last?.p ?? 0) || (y.last?.g ?? 0) - (x.last?.g ?? 0) || x.name.localeCompare(y.name));
+  return sortableTable<Retired>(cols, ordered, { class: 'compact os-retired', sort: { key: 'p', desc: true }, rowClass: (r) => (r.mine ? 'mine' : ''), ...(label === undefined ? {} : { group: () => label, groupLabel: (k: string, n: number) => `${k} \u00B7 ${n}` }) });
 }
 
 /** The user's men first and open; the league's behind a heading that opens (there are about a hundred). */

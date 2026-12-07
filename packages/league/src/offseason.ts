@@ -16,7 +16,7 @@ import { goalieTotals, skaterTotals } from './stats';
 import { emptyBook } from './stats';
 import { TUNING } from './tuning';
 import { mix32 } from './util';
-import type { ClubState, Contract, HistoryEntry, LeaguePlayer, LeagueState, Mover, OffseasonPlayer, OffseasonSummary } from './types';
+import type { LastSeason, ClubState, Contract, HistoryEntry, LeaguePlayer, LeagueState, Mover, OffseasonPlayer, OffseasonSummary } from './types';
 
 function historyEntry(st: LeagueState): HistoryEntry {
   const p = st.playoffs!;
@@ -114,6 +114,16 @@ function without(c: ClubState, gone: Set<string>, name: (id: string) => string):
   return { club: out, holes };
 }
 
+/** His regular season from the books (zeros if he did not play), counted as `skaterTotals` / `goalieTotals` count it. */
+function lastSeason(st: LeagueState, p: LeaguePlayer): LastSeason {
+  if (p.position === 'G') {
+    const g = st.stats.regular.goalies[p.id];
+    return { gp: g?.gp ?? 0, g: 0, a: 0, p: 0, w: g?.w ?? 0, svPct: g === undefined || g.sa === 0 ? 0 : g.sv / g.sa };
+  }
+  const s = st.stats.regular.skaters[p.id];
+  return { gp: s?.gp ?? 0, g: s?.g ?? 0, a: s?.a ?? 0, p: (s?.g ?? 0) + (s?.a ?? 0) };
+}
+
 /** The retirements of the summer: out of the clubs, `dev` and `shown`; returns who went. */
 function retire(st: LeagueState): { retired: OffseasonPlayer[]; holes: string[] } {
   const level = replacementLevels(st.clubs);
@@ -123,7 +133,7 @@ function retire(st: LeagueState): { retired: OffseasonPlayer[]; holes: string[] 
   st.clubs = st.clubs.map((c) => {
     const gone = new Set(c.players.filter((p) => retires(p, level[groupKey(p)], st.seed, st.season)).map((p) => p.id));
     if (gone.size === 0) return c;
-    for (const p of c.players) if (gone.has(p.id)) retired.push({ id: p.id, name: p.name, club: c.id, age: p.age, position: p.position, overall: p.overall });
+    for (const p of c.players) if (gone.has(p.id)) retired.push({ id: p.id, name: p.name, club: c.id, age: p.age, position: p.position, overall: p.overall, last: lastSeason(st, p) });
     const r = without(c, gone, (id) => names.get(id) ?? id);
     if (c.id === st.userClub) holes.push(...r.holes);
     return r.club;

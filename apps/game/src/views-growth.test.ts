@@ -166,6 +166,7 @@ describe('the off-season view and hidden values', () => {
     expect(o.retired.length).toBe(all.retired.length);
     expect(o.retired.some((r) => !r.mine)).toBe(true);
     for (const r of o.retired) expect(r.mine).toBe(all.retired.find((x) => x.id === r.id)!.club === 'TOR');
+    for (const r of o.retired) { const l = all.retired.find((x) => x.id === r.id)!.last!; expect(r.last).toEqual({ gp: l.gp, g: l.g, a: l.a, p: l.p }); }
     expect(o.risers.length).toBeLessThanOrEqual(5);
     for (const m of o.risers) expect(m.to).toBeGreaterThan(m.from);
     for (const m of o.fallers) expect(m.to).toBeLessThan(m.from);

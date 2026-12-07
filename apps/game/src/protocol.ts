@@ -336,7 +336,8 @@ export type OffseasonView = {
   /** The team's year as labels: "50-25-7", "6th Pacific" (as the top bar writes it), "Champions" / "Out in round 2" / "Missed". */
   club: { record: string; rank: string; playoffs: string };
   /** Everyone who retired in the league (`mine`: from the user's team). */
-  retired: { id: string; name: string; club: string; age: number; position: string; overall: number; mine: boolean }[];
+  /** `last`: his final regular season (GP, G, A, P); absent for a man whose summer was saved before it was recorded. */
+  retired: { id: string; name: string; club: string; age: number; position: string; overall: number; mine: boolean; last?: { gp: number; g: number; a: number; p: number } }[];
   risers: { id: string; name: string; from: number; to: number }[]; fallers: { id: string; name: string; from: number; to: number }[];
   /** The user's team only. */
   rookies: { id: string; name: string; age: number; position: string; overall: number; potential: Potential }[];

@@ -164,7 +164,9 @@ export type NewsItem = {
 };
 
 /** A player in the off-season's lists (retired, signed as a rookie). */
-export type OffseasonPlayer = { id: string; name: string; club: string; age: number; position: string; overall: number };
+/** A retired man's last regular season (a goalie also has `w` and `svPct`, 0..1). Absent in a save whose summer was worked out before it was recorded. */
+export type LastSeason = { gp: number; g: number; a: number; p: number; w?: number; svPct?: number };
+export type OffseasonPlayer = { id: string; name: string; club: string; age: number; position: string; overall: number; last?: LastSeason };
 export type Mover = { id: string; name: string; from: number; to: number };
 /** What the summer did, kept from `closeSeason` until `startNextSeason`. Clubs are ids. */
 export type OffseasonSummary = {

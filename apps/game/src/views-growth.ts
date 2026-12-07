@@ -94,7 +94,7 @@ export function offseasonView(st: LeagueState): OffseasonView {
   return {
     season: o.season, next: o.next, champion: tag(o.champion), finalist: tag(o.finalist),
     club: { record: `${r.w}-${r.l}-${r.otl}`, rank: `${ord(row.divisionRank)} ${row.division}`, playoffs },
-    retired: o.retired.map((p) => ({ ...dress(p), club: p.club, mine: p.club === mine })),
+    retired: o.retired.map((p) => ({ ...dress(p), club: p.club, mine: p.club === mine, ...(p.last === undefined ? {} : { last: { gp: p.last.gp, g: p.last.g, a: p.last.a, p: p.last.p } }) })),
     // The page shows whole numbers: a mover whose whole number did not change is left out.
     risers: o.risers.map(whole).filter((m) => m.to > m.from),
     fallers: o.fallers.map(whole).filter((m) => m.to < m.from),
