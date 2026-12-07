@@ -549,9 +549,6 @@ fieldset.tactic > p { margin: 8px 0 6px; }
 .rgroup h2 .was { font-size: 13px; color: var(--faint); }
 .rgroup h2 .rval.up { color: var(--win); }
 .rgroup h2 .rval.down { color: var(--loss); }
-.smark { font: 500 12px/1 var(--mono); letter-spacing: 0; white-space: nowrap; }
-.smark.up { color: var(--win); }
-.smark.down { color: var(--loss); }
 .rlist { margin: 0 0 22px; }
 .attr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px 10px; align-items: baseline; padding: 9px 0 10px; font: 14.5px/1 var(--sans); }
 .rname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -578,6 +575,10 @@ table.data td .trend { margin-right: 5px; font-size: 9px; vertical-align: 1px; }
 .stars.pot-high .on { color: #8fd6a0; }
 .stars.locked .on { color: #6f7276; }
 .rhead .stars .on { color: #ece7da; }
+.stars .on.right { left: 0.5em; }
+.stars .on .g { display: inline-block; margin-left: -0.5em; }
+.rhead .stars .on.gain { color: var(--win); }
+.rhead .stars .on.loss { color: var(--loss); }
 .pot-sure.sure-low { color: #f08a7a; }
 .pot-sure.sure-medium { color: #e8b84a; }
 .pot-sure.sure-high { color: #8fd6a0; }

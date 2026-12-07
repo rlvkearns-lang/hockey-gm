@@ -26,27 +26,12 @@ function bar(value: number, potential: number | null = null): HTMLElement {
   return h('span', { class: 'rb has-pot', 'aria-hidden': 'true' }, outline, fill);
 }
 
-/** The mark after a category's stars: the size of the change, its colour class and a label for a screen reader; null for no change. */
-export function starMark(delta: number): { text: string; label: string; up: boolean } | null {
-  if (delta === 0) return null;
-  const a = Math.abs(delta), whole = Math.floor(a), half = a - whole >= 0.5;
-  const size = `${whole > 0 ? whole : ''}${half ? '½' : ''}`;
-  const words = whole === 0 ? 'half a star' : half ? `${whole}½ stars` : whole === 1 ? '1 star' : `${whole} stars`;
-  const up = delta > 0;
-  return { text: `${up ? '▲' : '▼'} ${size}`, label: `${up ? 'up' : 'down'} ${words}`, up };
-}
-
 /** A category's number: one number, or the old one in grey then the new in green or red. */
 function groupNumber(g: { average: number; was?: { average: number } }): HTMLElement {
   if (g.was === undefined || g.was.average === g.average) return h('span', { class: 'num' }, g.average);
   const up = g.average > g.was.average;
   const label = `${g.average}, ${up ? 'up' : 'down'} from ${g.was.average}`;
   return h('span', { class: 'rpair' }, h('span', { class: 'was num', 'aria-hidden': 'true' }, g.was.average), h('b', { class: `rval num ${up ? 'up' : 'down'}`, title: label, 'aria-label': label }, g.average));
-}
-
-function groupStarMark(g: { stars: number; was?: { stars: number } }): HTMLElement | null {
-  const m = g.was === undefined ? null : starMark(g.stars - g.was.stars);
-  return m === null ? null : h('span', { class: `smark ${m.up ? 'up' : 'down'}`, title: m.label, 'aria-label': m.label, role: 'img' }, m.text);
 }
 
 /** One attribute's number: alone, or the old one in grey then the new one in green (up) or red (down) with the words for those who do not see colour. */
@@ -162,7 +147,7 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
     contractBlock(v.contract));
 
   const ratings = h('section', { class: 'panel' }, h('div', { class: 'ratings' }, ...v.ratings.map((g) => h('div', { class: 'rgroup' },
-    h('h2', null, h('span', { class: 'rname' }, g.group), h('span', { class: 'rhead' }, stars(g.stars), groupStarMark(g), groupNumber(g))),
+    h('h2', null, h('span', { class: 'rname' }, g.group), h('span', { class: 'rhead' }, stars(g.stars, g.was === undefined ? {} : { change: { from: g.was.stars, to: g.stars } }), groupNumber(g))),
     h('div', { class: 'rlist' }, ...g.items.map((it) => h('div', { class: 'attr' }, h('span', { class: 'rname' }, it.label), rating(it), bar(it.value, it.potential))))))));
 
   const seasons = section('Seasons', careerBlock(v));

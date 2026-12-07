@@ -100,14 +100,37 @@ export function teamTabs(current: 'roster' | 'lines' | 'tactics'): HTMLElement {
   return h('nav', { class: 'tabs', 'aria-label': 'Team pages' }, tab('roster', 'Team'), tab('lines', 'Lines'), tab('tactics', 'Tactics'));
 }
 
-/** Five star places for a count in halves (0.5..5). Every place is a dim star; a full or half star lays an accent star over it, the half one clipped to half the glyph box by CSS. Text only. */
-export function stars(count: number, opts: { label?: string; cls?: string; locked?: boolean } = {}): HTMLElement {
+/** A star count in words: "3½", "½", "1". */
+const starsWord = (n: number): string => (n < 1 ? '½' : `${Math.floor(n)}${n % 1 >= 0.5 ? '½' : ''}`);
+/** "3½ stars, up half a star": the count, then how far it moved. */
+function changeLabel(from: number, to: number): string {
+  const a = Math.abs(to - from), whole = Math.floor(a), half = a - whole >= 0.5;
+  const size = whole === 0 ? 'half a star' : half ? `${whole}½ stars` : whole === 1 ? '1 star' : `${whole} stars`;
+  return `${to === 1 ? '1 star' : `${starsWord(to)} stars`}, ${to > from ? 'up' : 'down'} ${size}`;
+}
+
+/**
+ * Five star places for a count in halves (0.5..5). Every place is a dim star; a full or half star lays an accent star over it, the half one clipped to half the glyph box by CSS. Text only.
+ * `change` draws a move from `from` to `to` in the stars: the half units between the two counts are green (`gain`) or red (`loss`, still drawn where they were), the rest as without it.
+ */
+export function stars(count: number, opts: { label?: string; cls?: string; locked?: boolean; change?: { from: number; to: number } } = {}): HTMLElement {
+  const ch = opts.change !== undefined && opts.change.from !== opts.change.to ? opts.change : null;
+  const lo = ch === null ? count : Math.min(ch.from, ch.to), hi = ch === null ? count : Math.max(ch.from, ch.to);
+  const tone = ch === null ? '' : ch.to > ch.from ? ' gain' : ' loss';
   const places: HTMLElement[] = [];
   for (let i = 0; i < 5; i++) {
-    const kind = count >= i + 1 ? 'full' : count >= i + 0.5 ? 'half' : null;
-    places.push(h('span', { class: 'st', 'aria-hidden': 'true' }, '\u2605', kind === null ? null : h('span', { class: `on ${kind}` }, '\u2605')));
+    // The state of this place's left and right half: 0 empty, 1 normal, 2 changed.
+    const unit = (k: number) => (hi >= k / 2 ? (lo >= k / 2 ? 1 : 2) : 0);
+    const l = unit(2 * i + 1), r = unit(2 * i + 2);
+    const on: HTMLElement[] = [];
+    if (l === r && l !== 0) on.push(h('span', { class: `on full${l === 2 ? tone : ''}` }, '\u2605'));
+    else {
+      if (l !== 0) on.push(h('span', { class: `on half${l === 2 ? tone : ''}` }, '\u2605'));
+      if (r !== 0) on.push(h('span', { class: `on half right${tone}` }, h('span', { class: 'g' }, '\u2605')));
+    }
+    places.push(h('span', { class: 'st', 'aria-hidden': 'true' }, '\u2605', ...on));
   }
-  const label = opts.label ?? (count === 1 ? '1 star' : `${count} stars`);
+  const label = opts.label ?? (ch !== null ? changeLabel(ch.from, ch.to) : count === 1 ? '1 star' : `${count} stars`);
   return h('span', { class: `stars${opts.cls ? ` ${opts.cls}` : ''}${opts.locked ? ' locked' : ''}`, role: 'img', 'aria-label': label }, ...places);
 }
 

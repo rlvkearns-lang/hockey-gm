@@ -7,7 +7,7 @@ import { newLeague, type LeagueFile, type LeagueState } from '@hockey/league';
 import { GOALIE_ATTRS, SKATER_ATTRS } from '@hockey/engine';
 import { boot } from './boot';
 import { client } from './client';
-import { starMark } from './ui/player';
+import { stars } from './ui/dom';
 import type { PlayerView } from './protocol';
 
 const FILE = leagueJson as unknown as LeagueFile;
@@ -51,12 +51,32 @@ const nowOf = (st: LeagueState, id: string, keys: readonly string[], goalie: boo
 const lowered = (now: number[], d: number) => now.map((x) => x - d);
 const heading = (name: string): HTMLElement => [...document.querySelectorAll<HTMLElement>('.rgroup')].find((g) => g.querySelector('h2 .rname')!.textContent === name)!.querySelector('h2')!;
 
-describe('starMark', () => {
-  it('writes the size of the change with a label', () => {
-    expect(starMark(0.5)).toEqual({ text: '▲ ½', label: 'up half a star', up: true });
-    expect(starMark(-1)).toEqual({ text: '▼ 1', label: 'down 1 star', up: false });
-    expect(starMark(1.5)).toEqual({ text: '▲ 1½', label: 'up 1½ stars', up: true });
-    expect(starMark(0)).toBeNull();
+/** Each of the five places as the overlays it holds: "full", "half", "half+right-gain" ... */
+const placesOf = (el: Element): string[] => [...el.querySelectorAll(':scope > .st')].map((st) => [...st.querySelectorAll(':scope > .on')].map((o) => [...o.classList].filter((c) => c !== 'on').join('-')).join('+'));
+const hasMarkText = (el: Element) => /[▲▼]/.test(el.textContent ?? '');
+
+describe('stars with a change drawn in them', () => {
+  const was = (from: number, to: number) => placesOf(stars(to, { change: { from, to } }));
+  it('3 to 3½: three normal stars, the fourth star\'s left half green', () => {
+    expect(was(3, 3.5)).toEqual(['full', 'full', 'full', 'half-gain', '']);
+  });
+  it('2½ to 3½: the third star\'s right half and the fourth\'s left half green', () => {
+    expect(was(2.5, 3.5)).toEqual(['full', 'full', 'half+half-right-gain', 'half-gain', '']);
+  });
+  it('3½ to 3: the fourth star\'s left half stays, red', () => {
+    expect(was(3.5, 3)).toEqual(['full', 'full', 'full', 'half-loss', '']);
+  });
+  it('4 to 3: the fourth star whole and red', () => {
+    expect(was(4, 3)).toEqual(['full', 'full', 'full', 'full-loss', '']);
+  });
+  it('no change, or no change option: exactly what stars() draws', () => {
+    expect(stars(3.5, { change: { from: 3.5, to: 3.5 } }).outerHTML).toBe(stars(3.5).outerHTML);
+  });
+  it('a label that says the change', () => {
+    expect(stars(3.5, { change: { from: 3, to: 3.5 } }).getAttribute('aria-label')).toBe('3½ stars, up half a star');
+    expect(stars(3, { change: { from: 4, to: 3 } }).getAttribute('aria-label')).toBe('3 stars, down 1 star');
+    expect(stars(4.5, { change: { from: 3, to: 4.5 } }).getAttribute('aria-label')).toBe('4½ stars, up 1½ stars');
+    expect(stars(1, { change: { from: 0.5, to: 1 } }).getAttribute('aria-label')).toBe('1 star, up half a star');
   });
 });
 
@@ -77,30 +97,29 @@ describe('category headings after a growth step', () => {
     expect(nv.classList.contains('up')).toBe(true);
   });
 
-  it('the star mark equals the stars change, with a label', async () => {
+  it('the stars change is drawn in the stars: no mark text, a label that says it', async () => {
     const st = await start();
     const m = st.clubs.find((c) => c.id === 'VAN')!.players.find((p) => p.position === 'C')!;
     const now = nowOf(st, m.id, SKATER_ATTRS, false);
     let hit = false;
     for (const d of [4, 8, 14, 25]) {
       const v = await load(st, 50, m.id, lowered(now, d));
-      for (const g of v.ratings) {
-        const delta = g.was === undefined ? 0 : g.stars - g.was.stars;
-        if (delta !== 0) hit = true;
-        expect(g.was === undefined || g.was.average !== g.average || g.was.stars !== g.stars).toBe(true);
-      }
       location.hash = '#/roster';
       await until(() => !$('.ratings .attr'));
       location.hash = `#/player/${m.id}`;
       await until(() => $('.ratings .attr'));
       for (const g of v.ratings) {
-        const mark = heading(g.group).querySelector('.smark');
-        const want = g.was === undefined ? null : starMark(g.stars - g.was.stars);
-        if (want === null) expect(mark).toBeNull();
-        else {
-          expect(mark!.textContent).toBe(want.text);
-          expect(mark!.getAttribute('aria-label')).toBe(want.label);
-          expect(mark!.classList.contains(want.up ? 'up' : 'down')).toBe(true);
+        const h2 = heading(g.group);
+        const row = h2.querySelector('.stars')!;
+        expect(h2.querySelector('.smark')).toBeNull();
+        expect(hasMarkText(h2)).toBe(false);
+        if (g.was === undefined || g.was.stars === g.stars) {
+          expect(row.outerHTML).toBe(stars(g.stars).outerHTML);
+        } else {
+          hit = true;
+          expect(row.outerHTML).toBe(stars(g.stars, { change: { from: g.was.stars, to: g.stars } }).outerHTML);
+          expect(row.querySelector(g.stars > g.was.stars ? '.gain' : '.loss')).not.toBeNull();
+          expect(row.getAttribute('aria-label')).toMatch(/, (up|down) /);
         }
       }
     }
@@ -114,7 +133,7 @@ describe('category headings after a growth step', () => {
     expect(v.ratings.every((g) => g.was === undefined)).toBe(true);
     location.hash = `#/player/${m.id}`;
     await until(() => $('.ratings .attr'));
-    expect(document.querySelector('.rgroup h2 .was, .rgroup h2 .smark')).toBeNull();
+    expect(document.querySelector('.rgroup h2 .was, .rgroup h2 .gain, .rgroup h2 .loss')).toBeNull();
   });
 
   it('outside the window nothing shows', async () => {
@@ -154,12 +173,15 @@ describe('category heading colours', () => {
     return i < 0 ? '' : css.slice(i, css.indexOf('}', i));
   };
   it('the old number in a category heading is the attributes\' grey, beating `.rgroup h2 .num` (same specificity, later rule)', () => {
+    expect(decl('.rhead .stars .on.gain')).toContain('var(--win)');
+    expect(decl('.rhead .stars .on.loss')).toContain('var(--loss)');
+    expect(css.indexOf('\n.rhead .stars .on.gain {')).toBeGreaterThan(css.indexOf('\n.rhead .stars .on {'));
     expect(decl('.was')).toContain('color: var(--faint)');
     expect(decl('.rgroup h2 .was')).toContain('color: var(--faint)');
     expect(css.indexOf('\n.rgroup h2 .was {')).toBeGreaterThan(css.indexOf('\n.rgroup h2 .num {'));
   });
 
-  it('a category that fell: the new number is red and the mark reads down with its size', async () => {
+  it('a category that fell: the new number is red and the lost stars are red', async () => {
     const st = await start();
     const m = st.clubs.find((c) => c.id === 'VAN')!.players.find((p) => p.position === 'C')!;
     const v = await load(st, 50, m.id, lowered(nowOf(st, m.id, SKATER_ATTRS, false), -10));
@@ -170,9 +192,10 @@ describe('category heading colours', () => {
     const h2 = heading('Shooting');
     expect(h2.querySelector('.rval')!.classList.contains('down')).toBe(true);
     const d = g.stars - g.was!.stars;
-    const mark = h2.querySelector('.smark');
-    if (d === 0) expect(mark).toBeNull();
-    else { expect(d).toBeLessThan(0); expect(mark!.textContent).toBe(starMark(d)!.text); expect(mark!.textContent!.startsWith('▼')).toBe(true); }
+    const row = h2.querySelector('.stars')!;
+    expect(h2.querySelector('.smark')).toBeNull();
+    if (d === 0) expect(row.querySelector('.gain, .loss')).toBeNull();
+    else { expect(d).toBeLessThan(0); expect(row.querySelector('.loss')).not.toBeNull(); expect(row.querySelector('.gain')).toBeNull(); }
     // some category lost stars at this size of fall
     expect(v.ratings.some((x) => x.was !== undefined && x.stars < x.was.stars)).toBe(true);
   });
