@@ -300,8 +300,8 @@ const LABELS: Record<string, string> = {
   passing: 'Passing', vision: 'Vision', puckHandling: 'Puck handling', handEye: 'Hand-eye', faceoffs: 'Faceoffs',
   speed: 'Speed', acceleration: 'Acceleration', agility: 'Agility', balance: 'Balance', stamina: 'Stamina',
   strength: 'Strength', bodyChecking: 'Body checking', aggression: 'Aggression', fighting: 'Fighting', durability: 'Durability',
-  defensivePositioning: 'Positioning', stickChecking: 'Stick checking', shotBlocking: 'Shot blocking',
-  iq: 'Hockey sense', poise: 'Poise', compete: 'Compete', discipline: 'Discipline', fortitude: 'Fortitude',
+  defensivePositioning: 'Defensive awareness', stickChecking: 'Stick checking', shotBlocking: 'Shot blocking',
+  iq: 'Offensive awareness', poise: 'Poise', compete: 'Compete', discipline: 'Discipline', fortitude: 'Fortitude',
   reflexes: 'Reflexes', positioning: 'Positioning', reboundControl: 'Rebound control', glove: 'Glove', blocker: 'Blocker', lateral: 'Lateral movement',
 };
 const SKATER_GROUPS: [string, string[]][] = [
