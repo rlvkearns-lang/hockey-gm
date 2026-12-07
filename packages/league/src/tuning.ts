@@ -132,5 +132,9 @@ export const TUNING = {
     /** His shoot and pass habits are one of the `near` league skaters' of his group nearest his potential overall,
      *  leaving out the `outer` share at each end by shoot habit (rookies.ts takeHabits). */
     habits: { near: 15, outer: 0.25 },
+    /** The league file's median of (deking minus puck handling) by group, on the scale `makeRookie` works in (the file's
+     *  forwards deke above their hands, its defencemen well below), added to a rookie's deking like a style bias
+     *  (rookies.ts makeRookie). */
+    dekingBias: { F: 4.9, D: -9.8 },
   },
 } as const;

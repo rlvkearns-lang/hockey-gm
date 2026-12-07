@@ -55,6 +55,7 @@ export function makeRookie(rnd: () => number, club: string, position: Position, 
     for (const [k, v] of Object.entries(STYLES[primary].attrBias)) bias[k] = (bias[k] ?? 0) + (v as number);
     if (secondary !== null) for (const [k, v] of Object.entries(STYLES[secondary].attrBias)) bias[k] = (bias[k] ?? 0) + ENGINE.styles.secondaryBias * (v as number);
   }
+  const dekingBias = isG ? 0 : R.dekingBias[groupOf(position) === 'D' ? 'D' : 'F'];
   const noise = SKATER_ATTRS.map(() => 7 * gauss(rnd));
   const gNoise = GOALIE_ATTRS.map(() => 6 * gauss(rnd));
   const lowNoise = SKATER_ATTRS.map(() => 3 * gauss(rnd));
@@ -73,7 +74,7 @@ export function makeRookie(rnd: () => number, club: string, position: Position, 
     contract: flatContract(season, R.contract.years, R.contract.capHit, 'RFA'),
   };
   const make = (shift: number): LeaguePlayer => {
-    const attrs = Object.fromEntries(SKATER_ATTRS.map((k, i) => [k, round1(clamp(isG ? 44 + lowNoise[i]! : shift + (bias[k] ?? 0) + noise[i]!, 40, 99))])) as LeaguePlayer['attrs'];
+    const attrs = Object.fromEntries(SKATER_ATTRS.map((k, i) => [k, round1(clamp(isG ? 44 + lowNoise[i]! : shift + (bias[k] ?? 0) + (k === 'deking' ? dekingBias : 0) + noise[i]!, 40, 99))])) as LeaguePlayer['attrs'];
     const goalie = isG ? (Object.fromEntries(GOALIE_ATTRS.map((k, i) => [k, round1(clamp(shift + gNoise[i]!, 40, 99))])) as LeaguePlayer['goalie']) : null;
     return rerate({ ...base, attrs, goalie }, NO_DEV);
   };
