@@ -55,6 +55,7 @@ Decisions the owner made while looking at screen designs on the design canvas. T
 - Filters are dropdowns, not a row of buttons. A social panel that can be closed or minimised.
 - A player can be saved with a star. Saved players show the star in the list, and the filter has a "Saved" choice.
 - Tapping a player also gives his games: season line, last few games, which ones our scout was at, and how hard his league is.
+- Owner, 2026-12-07: player comps for scouted players, not for all: "a scout will compare this player to bo horvat or whatever, like maybe they dont get incredible points but they are a leader or something. You dont need to say all that just like Comp: Bo Horvat." **[my call]** One line in the report, the name linking to that player's page; shown after a few viewings.
 - Owner, 2026-12-07, after draft day went live: the next stage (scouting, part 2) should bring the Draft page to the canvas board ("Sounds good"). **[my call]** "Trade pick" waits for trades and the fan posts for socials; an unscouted player shows "?" and "Unknown" as on the canvas. Design: `2026-12-07-scouting-design.md`.
 
 ## Socials
