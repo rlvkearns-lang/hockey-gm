@@ -64,7 +64,7 @@ export async function boxScorePage(app: App, root: HTMLElement, args: string[]):
   ], v.team, { class: 'compact' }));
 
   const skaterTable = (rows: BoxSkater[]) => sortableTable<BoxSkater>([
-    { key: 'num', label: '#', value: (r) => r.number },
+    { key: 'num', label: '#', value: (r) => r.number, render: (r) => (r.number > 0 ? String(r.number) : '') },
     { key: 'name', label: 'Skater', value: (r) => r.name, align: 'left', render: (r) => playerLink(r.id, r.name) },
     { key: 'pos', label: 'Pos', value: (r) => r.position, align: 'left' },
     { key: 'g', label: 'G', title: 'Goals', value: (r) => r.g },
@@ -81,7 +81,7 @@ export async function boxScorePage(app: App, root: HTMLElement, args: string[]):
     { key: 'toi', label: 'TOI', title: 'Ice time', value: (r) => r.toi, render: (r) => toi(r.toi) },
   ], rows, { class: 'compact' });
   const goalieTable = (rows: BoxGoalie[]) => sortableTable<BoxGoalie>([
-    { key: 'num', label: '#', value: (r) => r.number },
+    { key: 'num', label: '#', value: (r) => r.number, render: (r) => (r.number > 0 ? String(r.number) : '') },
     { key: 'name', label: 'Goalie', value: (r) => r.name, align: 'left', render: (r) => playerLink(r.id, r.name) },
     { key: 'dec', label: 'Dec', title: 'Decision', value: (r) => r.decision ?? '', align: 'left' },
     { key: 'sa', label: 'SA', title: 'Shots against', value: (r) => r.shotsAgainst },

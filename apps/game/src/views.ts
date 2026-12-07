@@ -139,7 +139,7 @@ const BIG = /reaches (40|50|60) goals|reaches (100|125) points|wins his 40th/;
  * The news box: the user club's items of the last ten days first (newest first), then the league's of the last three
  * days by weight (only the bigger milestones), then by date; twelve in all.
  */
-export function rankNews(st: LeagueState, n = 12, omit: ReadonlySet<string> = new Set()): NewsItem[] {
+export function rankNews(st: LeagueState, n = 12, omit: ReadonlySet<string> = new Set()): (NewsItem & { href?: string })[] {
   if (st.news.length === 0) return [];
   const latest = st.news[0]!.day;
   // `omit`: games whose result is shown elsewhere (the last game): dropped before anything is cut, so they cannot cost a place.
@@ -151,7 +151,10 @@ export function rankNews(st: LeagueState, n = 12, omit: ReadonlySet<string> = ne
   // A streak is news while it is true: the club's newest streak item, and only if it has not played since.
   const newestStreak = new Map<string, NewsItem>();
   for (const x of st.news) if (x.kind === 'streak' && x.club !== undefined && (newestStreak.get(x.club)?.day ?? -1) < x.day) newestStreak.set(x.club, x);
-  const news = st.news.filter((x) => !(x.kind === 'result' && x.game !== undefined && omit.has(x.game))
+  // More than three hole lines (after retirements) would bury the rest: one item, linking to the Lines page, stands for all.
+  const holes = st.news.filter((x) => x.kind === 'lineup');
+  const fold: (NewsItem & { href?: string }) | null = holes.length > 3 ? { ...holes[0]!, text: `Lineup: ${holes.length} slots to the coach`, href: '#/lines' } : null;
+  const news = (fold === null ? st.news : [fold, ...st.news.filter((x) => x.kind !== 'lineup')]).filter((x) => !(x.kind === 'result' && x.game !== undefined && omit.has(x.game))
     && !(x.kind === 'streak' && x.club !== undefined && (newestStreak.get(x.club) !== x || (lastPlayed.get(x.club) ?? -1) > x.day)));
   const mine = news.filter((x) => x.club === st.userClub && x.day > latest - 10);
   const rest = news.filter((x) => x.club !== st.userClub && x.day > latest - 3 && (x.kind !== 'milestone' || BIG.test(x.text)));

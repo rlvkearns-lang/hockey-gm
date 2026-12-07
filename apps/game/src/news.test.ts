@@ -46,3 +46,20 @@ describe('rankNews: a streak shows only while it is true', () => {
     expect(rankNews(league([s], [{ id: 't', day: 10, home: 'TOR', away: 'CGY' }]), 12)).toEqual([]);
   });
 });
+
+describe('rankNews: lineup holes', () => {
+  const hole = (i: number) => item(0, 'lineup', 'VAN', undefined, `Line ${i} C: Name ${i} retired`);
+  const crowd = Array.from({ length: 12 }, (_, i) => item(0, 'hatTrick', 'TOR', undefined, `crowd ${i}`));
+  it('more than three become one item that links to the Lines page', () => {
+    const out = rankNews(league([...Array.from({ length: 14 }, (_, i) => hole(i)), ...crowd]), 12);
+    const lineup = out.filter((x) => x.kind === 'lineup');
+    expect(lineup).toHaveLength(1);
+    expect(lineup[0]).toMatchObject({ text: 'Lineup: 14 slots to the coach', href: '#/lines' });
+    expect(out.filter((x) => x.kind === 'hatTrick').length).toBe(11);
+  });
+  it('three or fewer show as they are', () => {
+    const out = rankNews(league([hole(1), hole(2), hole(3)]), 12);
+    expect(out.map((x) => x.text)).toEqual(['Line 1 C: Name 1 retired', 'Line 2 C: Name 2 retired', 'Line 3 C: Name 3 retired']);
+    expect(out.every((x) => (x as { href?: string }).href === undefined)).toBe(true);
+  });
+});

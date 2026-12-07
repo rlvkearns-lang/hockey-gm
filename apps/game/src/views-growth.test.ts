@@ -8,7 +8,7 @@ import leagueJson from '@hockey/data/league.json';
 import type { FromWorker, LinesView, OffseasonView, PlayerView, Request, RosterView, Summary } from './protocol';
 import { createHandler } from './worker';
 import { SKATER_ATTRS } from '@hockey/engine';
-import { attributePotentials, trendOf } from './views-growth';
+import { attributePotentials, potentialOf, trendOf } from './views-growth';
 
 const FILE = leagueJson as unknown as LeagueFile;
 const HIDDEN = /"(dev|ceil|ceiling|habits|habitLine)"\s*:/;
@@ -181,5 +181,26 @@ describe('the off-season view and hidden values', () => {
   });
   it('the offseason view is refused outside the off-season', () => {
     expect(() => get(call, { kind: 'offseason' })).toThrow(/off-season/);
+  });
+});
+
+describe('potentialOf never reads below where he stands', () => {
+  it('a man whose overall passed his shown potential shows the stars and tier of his overall and a range from it', () => {
+    const st = newLeague(FILE, 'TOR', 3, { growth: true });
+    const club = st.clubs.find((c) => c.id === 'TOR')!;
+    const man = club.players.find((p) => p.position === 'C' && st.shown[p.id]?.locked === false) ?? club.players.find((p) => st.shown[p.id]?.locked === false)!;
+    const up = { ...man, overall: 91.4, position: 'C' };
+    const grown: LeagueState = {
+      ...st,
+      clubs: st.clubs.map((c) => (c.id === 'TOR' ? { ...c, players: c.players.map((p) => (p.id === man.id ? up : p)) } : c)),
+      shown: { ...st.shown, [man.id]: { ...st.shown[man.id]!, stars: 3, tier: 'Top 9', range: [78.2, 84.6], locked: false } },
+    };
+    const x = potentialOf(grown, man.id)!;
+    expect(x.stars).toBeGreaterThanOrEqual(4.5);
+    expect(x.tier).toBe('Elite');
+    expect(x.range).toEqual([91, 91]);
+    // A shown potential above his overall is untouched.
+    const low = { ...grown, shown: { ...grown.shown, [man.id]: { ...grown.shown[man.id]!, stars: 5, tier: 'Franchise', range: [95.2, 98.4] as [number, number] } } };
+    expect(potentialOf(low, man.id)).toMatchObject({ stars: 5, tier: 'Franchise', range: [95, 98] });
   });
 });

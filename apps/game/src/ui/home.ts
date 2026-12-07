@@ -16,6 +16,7 @@ const KIND: Record<string, string> = {
 /** A news line: the player's name links to him, the rest of the sentence to the box score. */
 function newsText(n: HomeView['news'][number]): (HTMLElement | string)[] {
   const rest = (t: string) => (t === '' ? '' : n.game ? h('a', { href: boxHref(n.game) }, t) : t);
+  if (n.href !== undefined) return [h('a', { href: n.href }, n.text)];
   const at = n.playerName !== undefined && n.player !== undefined ? n.text.indexOf(n.playerName) : -1;
   if (at < 0) return [rest(n.text)];
   return [rest(n.text.slice(0, at)), playerLink(n.player!, n.playerName!), rest(n.text.slice(at + n.playerName!.length))];

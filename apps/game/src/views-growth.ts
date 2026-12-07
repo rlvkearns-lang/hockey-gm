@@ -3,7 +3,7 @@
  * what `state.shown` and `state.trend` hold is read here; `dev` (ceilings, growth rates, habits) never leaves the worker.
  */
 import { GOALIE_ATTRS, SKATER_ATTRS } from '@hockey/engine';
-import { standings, type LeaguePlayer, type LeagueState } from '@hockey/league';
+import { TUNING, starsOf as leagueStars, standings, tierOf, type LeaguePlayer, type LeagueState } from '@hockey/league';
 import type { ClubTag, OffseasonView, Potential, Trend } from './protocol';
 import { ord } from './format';
 import { clubTags, wholeRating } from './views';
@@ -11,11 +11,34 @@ import { clubTags, wholeRating } from './views';
 /** The days a trend mark stays after the growth step that made it. */
 export const TREND_DAYS = 30;
 
-/** His shown potential (whole numbers), or null when the save has growth off (or no entry for him). */
+const LADDERS = TUNING.potential.ladders as unknown as Record<'F' | 'D' | 'G', readonly (readonly [string, number])[]>;
+/** How high a tier name stands (0 is the best) on any ladder; a name on none sorts last. */
+const rungOf = (tier: string): number => {
+  for (const l of [LADDERS.F, LADDERS.D, LADDERS.G]) { const i = l.findIndex(([t]) => t === tier); if (i >= 0) return i; }
+  return 99;
+};
+
+/**
+ * His shown potential (whole numbers), or null when the save has growth off (or no entry for him). It is fixed for the
+ * season while his overall moves month by month, so it never reads below where he stands: never fewer stars than his
+ * current overall earns, the tier of the higher of the two, the range's low end never under his whole-number overall
+ * (and its high end never under the low).
+ */
 export function potentialOf(st: LeagueState, id: string): Potential | null {
   const s = st.growth ? st.shown[id] : undefined;
   if (s === undefined) return null;
-  return { stars: s.stars, tier: s.tier, sure: s.sure, range: s.range === null ? null : [wholeRating(s.range[0]), wholeRating(s.range[1])], locked: s.locked };
+  let cur: LeaguePlayer | undefined;
+  for (const c of st.clubs) { cur = c.players.find((q) => q.id === id); if (cur !== undefined) break; }
+  let { stars, tier } = s;
+  let range: [number, number] | null = s.range === null ? null : [wholeRating(s.range[0]), wholeRating(s.range[1])];
+  if (cur !== undefined && !s.locked) {
+    const now = wholeRating(cur.overall);
+    stars = Math.max(stars, leagueStars(now));
+    const nowTier = tierOf(cur.position, now);
+    if (rungOf(nowTier) < rungOf(tier)) tier = nowTier;
+    if (range !== null) { const lo = Math.max(range[0], now); range = [lo, Math.max(range[1], lo)]; }
+  }
+  return { stars, tier, sure: s.sure, range, locked: s.locked };
 }
 
 /** Up or down when his whole-number overall changed in the latest growth step and that step is within 30 days. */
