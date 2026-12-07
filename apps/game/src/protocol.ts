@@ -188,20 +188,25 @@ export type BoxView = {
   shots: { home: number; away: number } | null;
 };
 
-/** A man's season line on the roster: skaters' numbers, or a goalie's. */
-export type RosterRow = {
-  id: string; name: string; number: number; position: string; age: number; overall: number; shoots: string;
-  style: string | null; secondary: string | null; badges: string[];
-  /** Scratched by the owner; dressed (in the line-up); or not dressed (the coach or the owner's lines leave him out). */
-  status: 'dressed' | 'scratched' | 'reserve';
-  /** Where he plays: "Line 1 C", "Pair 2 RD", "Starter", "Backup". */
-  slot: string | null;
+/** The counts of one season line on the roster (regular season, or the playoffs): a skater's numbers or a goalie's. */
+export type RosterStats = {
   gp: number; g: number; a: number; p: number; plusMinus: number; pim: number; shots: number; toiPerGame: number;
   /** The skater's other counts: shooting and faceoff percentages are 0..1 (0 with no shot or faceoff); power-play and short-handed ice time are seconds a game. */
   shootingPct: number; hits: number; blocks: number; takeaways: number; giveaways: number; faceoffPct: number; faceoffs: number;
   ppg: number; ppp: number; shg: number; gwg: number; toiPpPerGame: number; toiShPerGame: number;
   w: number; l: number; otl: number; savePct: number; gaa: number; shutouts: number;
   gs: number; shotsAgainst: number; saves: number;
+};
+/** A man's season line on the roster: skaters' numbers, or a goalie's. */
+export type RosterRow = RosterStats & {
+  id: string; name: string; number: number; position: string; age: number; overall: number; shoots: string;
+  style: string | null; secondary: string | null; badges: string[];
+  /** Scratched by the owner; dressed (in the line-up); or not dressed (the coach or the owner's lines leave him out). */
+  status: 'dressed' | 'scratched' | 'reserve';
+  /** Where he plays: "Line 1 C", "Pair 2 RD", "Starter", "Backup". */
+  slot: string | null;
+  /** The same counts from this season's playoffs; null for a man with no playoff game. */
+  playoffs: RosterStats | null;
   /** The contract's cap hit in dollars and the year it ends in (2032 for "2031-32"); null with none on file. */
   cap: number | null; until: number | null;
   /** Null for every row when the save has growth off. */
@@ -213,6 +218,8 @@ export type RosterView = {
   /** The club's cap summary and the season's cap limit, in dollars. */
   cap: ClubCap; capLimit: number;
   rows: RosterRow[];
+  /** True when any row has playoff numbers. */
+  hasPlayoffs: boolean;
   /** Whose line-up: the owner's lines (some groups may be the coach's) or all the coach's. */
   lineup: 'owner' | 'coach';
   /** What the coach changed from the owner's choices for the next game. */

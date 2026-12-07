@@ -13,7 +13,7 @@ import type { SimTeam } from '@hockey/sim';
 import { decimal, pct3, starsOf, untilYear } from './format';
 import { gameLine, retiredOf, wholeRating } from './views';
 import { attributePotentials, potentialOf, trendOf } from './views-growth';
-import type { TacticChoice, TacticDef, TacticStat, GameLogRow, LineGroup, LineGroupKey, LineOption, LinesView, PlayerCard, PlayerView, RatingGroup, RosterRow, RosterView, TacticsView } from './protocol';
+import type { TacticChoice, TacticDef, TacticStat, GameLogRow, LineGroup, LineGroupKey, LineOption, LinesView, PlayerCard, PlayerView, RatingGroup, RosterRow, RosterStats, RosterView, TacticsView } from './protocol';
 
 const FS = ['LW', 'C', 'RW'] as const, DS = ['LD', 'RD'] as const;
 const UNITS: { key: Exclude<LineGroupKey, 'forwards' | 'defence'>; label: string; unit: string; count: number; size: number }[] = [
@@ -73,25 +73,35 @@ const groupOrder = (pos: string) => ['C', 'LW', 'RW', 'LD', 'RD', 'G'].indexOf(p
 export function rosterView(st: LeagueState, clubId?: string): RosterView {
   const club = clubOf(st, clubId ?? st.userClub);
   const mine = club.id === st.userClub;
-  const sk = new Map(skaterTotals(st, { club: club.id }).map((x) => [x.id, x]));
-  const gk = new Map(goalieTotals(st, { club: club.id }).map((x) => [x.id, x]));
-  const sums = st.stats.regular.skaters;
+  const book = (playoffs: boolean) => ({
+    sk: new Map(skaterTotals(st, { club: club.id, playoffs }).map((x) => [x.id, x])),
+    gk: new Map(goalieTotals(st, { club: club.id, playoffs }).map((x) => [x.id, x])),
+    sums: (playoffs ? st.stats.playoffs : st.stats.regular).skaters,
+  });
+  const reg = book(false), po = book(true);
+  /** One season line for a man (zeros when the book has none of him). */
+  const statsOf = (b: ReturnType<typeof book>, id: string): RosterStats => {
+    const s = b.sk.get(id), g = b.gk.get(id);
+    return {
+      gp: s?.gp ?? g?.gp ?? 0, g: s?.g ?? 0, a: s?.a ?? 0, p: s?.p ?? 0, plusMinus: s?.plusMinus ?? 0, pim: s?.pim ?? 0, shots: s?.shots ?? 0, toiPerGame: s?.toiPerGame ?? 0,
+      shootingPct: s?.shootingPct ?? 0, hits: s?.hits ?? 0, blocks: s?.blocks ?? 0, takeaways: s?.takeaways ?? 0, giveaways: s?.giveaways ?? 0,
+      faceoffPct: s?.faceoffPct ?? 0, faceoffs: (s?.faceoffsWon ?? 0) + (s?.faceoffsLost ?? 0),
+      ppg: s?.ppg ?? 0, ppp: s?.ppp ?? 0, shg: s?.shg ?? 0, gwg: s?.gwg ?? 0,
+      toiPpPerGame: s !== undefined && s.gp > 0 ? (b.sums[id]?.toiPp ?? 0) / s.gp : 0, toiShPerGame: s !== undefined && s.gp > 0 ? (b.sums[id]?.toiSh ?? 0) / s.gp : 0,
+      w: g?.w ?? 0, l: g?.l ?? 0, otl: g?.otl ?? 0, savePct: g?.savePct ?? 0, gaa: g?.gaa ?? 0, shutouts: g?.shutouts ?? 0,
+      gs: g?.gs ?? 0, shotsAgainst: g?.sa ?? 0, saves: g?.saves ?? 0,
+    };
+  };
   const dep = deployment(club);
   const scratched = new Set(club.scratches);
   const rows: RosterRow[] = club.players.map((p): RosterRow => {
-    const s = sk.get(p.id), g = gk.get(p.id);
     return {
       id: p.id, name: p.name, number: p.number, position: p.position, age: p.age, overall: wholeRating(p.overall), shoots: isGoalie(p) ? (p.catches ?? 'L') : p.shoots,
       style: p.style?.primary ?? null, secondary: p.style?.secondary ?? null, badges: p.badges ?? [],
       status: scratched.has(p.id) ? 'scratched' : dep.reserve.has(p.id) ? 'reserve' : 'dressed',
       slot: dep.slot.get(p.id) ?? null,
-      gp: s?.gp ?? g?.gp ?? 0, g: s?.g ?? 0, a: s?.a ?? 0, p: s?.p ?? 0, plusMinus: s?.plusMinus ?? 0, pim: s?.pim ?? 0, shots: s?.shots ?? 0, toiPerGame: s?.toiPerGame ?? 0,
-      shootingPct: s?.shootingPct ?? 0, hits: s?.hits ?? 0, blocks: s?.blocks ?? 0, takeaways: s?.takeaways ?? 0, giveaways: s?.giveaways ?? 0,
-      faceoffPct: s?.faceoffPct ?? 0, faceoffs: (s?.faceoffsWon ?? 0) + (s?.faceoffsLost ?? 0),
-      ppg: s?.ppg ?? 0, ppp: s?.ppp ?? 0, shg: s?.shg ?? 0, gwg: s?.gwg ?? 0,
-      toiPpPerGame: s !== undefined && s.gp > 0 ? (sums[p.id]?.toiPp ?? 0) / s.gp : 0, toiShPerGame: s !== undefined && s.gp > 0 ? (sums[p.id]?.toiSh ?? 0) / s.gp : 0,
-      w: g?.w ?? 0, l: g?.l ?? 0, otl: g?.otl ?? 0, savePct: g?.savePct ?? 0, gaa: g?.gaa ?? 0, shutouts: g?.shutouts ?? 0,
-      gs: g?.gs ?? 0, shotsAgainst: g?.sa ?? 0, saves: g?.saves ?? 0,
+      ...statsOf(reg, p.id),
+      playoffs: po.sk.has(p.id) || po.gk.has(p.id) ? statsOf(po, p.id) : null,
       cap: p.contract?.capHit ?? null, until: p.contract === null || p.contract === undefined ? null : untilYear(p.contract.through),
       potential: potentialOf(st, p.id), trend: trendOf(st, p.id),
     };
@@ -102,7 +112,7 @@ export function rosterView(st: LeagueState, clubId?: string): RosterView {
     club: club.id, mine,
     record: standings(st).find((r) => r.club === club.id)!,
     cap: club.cap, capLimit: st.capLimits.upper,
-    rows,
+    rows, hasPlayoffs: rows.some((r) => r.playoffs !== null),
     lineup: club.lines === null ? 'coach' : 'owner',
     notes: mine ? dep.notes.map((n) => named(club, n)) : [],
     dressed: dep.dressed,
