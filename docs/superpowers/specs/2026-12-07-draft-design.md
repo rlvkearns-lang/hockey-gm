@@ -62,7 +62,7 @@ The summer now has steps: the season closes (awards, retirements, re-signings, a
   - A team with a hole and no prospect ready signs a free agent, as today.
 - A team keeps at most one spare man a position group: when a prospect earns a place on merit, the team's weakest man there is released and leaves the league (no free agency yet) **[my call]**.
 - A prospect who has not arrived by 23 (a goalie by 24) is let go. From 20 on, a team also lets go a prospect its staff no longer believes in (not signed), as real teams do.
-- The player page of a man who came through the draft shows where he was picked.
+- Every player's page shows where he was drafted: year, round and pick (owner, 2026-12-07). Real players from the NHL's draft records ("Undrafted" when he was not); players drafted inside the save from the save.
 
 ## 7. Screens
 
