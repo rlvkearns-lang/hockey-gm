@@ -7,6 +7,7 @@ import { GOALIE_ATTRS, SKATER_ATTRS, type Position, type Style } from '@hockey/e
 import { PLAYER_TYPES } from '@hockey/engine/src/player-types';
 import { STYLES, blendHabits, groupOf, stylesFor, stylesOf } from '@hockey/engine/src/styles';
 import { TUNING as ENGINE } from '@hockey/engine/src/tuning';
+import FIGHTING from './fighting-table.json';
 import { flatContract } from './labels';
 import { gauss, rerate } from './growth';
 import { potentialOverall } from './potential';
@@ -125,4 +126,19 @@ export function takeHabits(p: LeaguePlayer, dev: Dev, pool: readonly LeaguePlaye
   const mid = bySh.slice(cut, bySh.length - cut);
   const donor = mid[Math.floor(rnd() * mid.length)]!;
   return { ...p, tendencies: { ...p.tendencies, shoot: donor.tendencies.shoot, pass: donor.tendencies.pass } };
+}
+
+/**
+ * His fighting rating drawn from the league file's own ratings of his group (forwards or defencemen; `fighting-table.json`,
+ * sorted, checked against packages/data/league.json by test/rookie-fighting.test.ts): `rnd`'s one uniform draw picks a
+ * quantile (a straight line between neighbours, one decimal). Fighting does not grow or age, and a generated man's attribute
+ * noise would otherwise spread it far wider than the league's, so the sim's enforcers would multiply as rookies replace the
+ * retired. The table is fixed, so it does not drift as old enforcers retire. A goalie is unchanged.
+ */
+export function takeFighting(p: LeaguePlayer, rnd: () => number): LeaguePlayer {
+  if (p.position === 'G') return p;
+  const sorted = FIGHTING[groupOf(p.position) === 'D' ? 'D' : 'F'];
+  const x = rnd() * (sorted.length - 1), i = Math.floor(x);
+  const v = sorted[i]! + (x - i) * (sorted[Math.min(i + 1, sorted.length - 1)]! - sorted[i]!);
+  return { ...p, attrs: { ...p.attrs, fighting: round1(v) } };
 }

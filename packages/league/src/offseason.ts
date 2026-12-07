@@ -9,7 +9,7 @@ import { firstYear, flatContract, nextSeasonLabel } from './labels';
 import { generateSchedule } from './schedule';
 import { playedShare } from './season';
 import { attrsBefore, growthStep, habitsAt, makeDev, ownHabits, rerate, streamOf } from './growth';
-import { makeRookie, drawNumber, rookieLevel, takeHabits } from './rookies';
+import { makeRookie, drawNumber, rookieLevel, takeFighting, takeHabits } from './rookies';
 import { gamesOf, potentialOverall, shiftPotential, showPotential } from './potential';
 import { emptyRecord, leagueOrder } from './standings';
 import { goalieTotals, skaterTotals } from './stats';
@@ -234,6 +234,8 @@ function signRookies(st: LeagueState, retiredNames: readonly string[]): { rookie
       const rnd = streamOf(st.seed, rid, `rookie:${st.season}`);
       const level = rookieLevel(rnd);
       let p = makeRookie(rnd, c.id, position, level, rid, next, taken);
+      // His fighting before his dev is made: `pot` is built from the attributes as they stand.
+      p = takeFighting(p, streamOf(st.seed, rid, `rookie-fighting:${st.season}`));
       const used = new Set(c.players.map((q) => q.number));
       p = { ...p, number: drawNumber(streamOf(st.seed, rid, `number:${st.season}`), position, used) };
       taken.add(p.name);
