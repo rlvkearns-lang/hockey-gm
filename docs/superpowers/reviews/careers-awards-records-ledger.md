@@ -99,3 +99,18 @@ Spec: docs/superpowers/specs/2026-12-07-careers-awards-records-design.md. Branch
 - Plan complete: Tasks 1-7 and side tasks 1-3 done; final review clean after one fix wave (commits 76a8a0c, c291384).
 - Version 33 published (build of c291384): play tests clean at 1280 and 390, old-save check clean, Records check clean (new32.cjs).
 - Owner's artifact comment (thread c95cd549, at the Home "Save %" board): "Add rookie scoring as well" -> side task 4 (brief side-4-brief.md): "Rookie scoring" board on Home, "Rookies" filter on Stats, `isRookie` exported from the league. Replied in thread. Builder dispatched (sonnet, BASE c291384).
+- Owner's artifact comment (thread 98e4d002, second request): the category star change is drawn in the stars (green gained, red lost), no "▲ ½" mark -> side task 5 (brief side-5-brief.md). Replied in thread. Waits for the side-4 builder.
+- Side task 4: builder DONE_WITH_CONCERNS (commit e1b702a; league 283, game 452, typecheck and build clean; no pin moved). Choices: off-season shows the class as it stood before the closed season; retired men left out; "#" with Rookies on is the place among rookies. Controller looked at home-1280.png: fifth board "Rookie scoring" reads right. Review dispatched (diff review-side4-c291384..e1b702a.diff).
+- Version 34 built at e1b702a (2,273 KB), smoke clean, play test running (playall34.out).
+- Side task 5: dispatched (builder sonnet, BASE e1b702a).
+- Owner's artifact comment (thread 5597b0de, Stats page): "Add a way to sort by rookies as well" -> already covered by side task 4's "Rookies" checkbox; replied in thread.
+- Side task 4: review (af90bba1e617fa588) -> Approved, Minor only: `isRookie` is the Calder's rule verbatim; in-season class equals the Calder's class; off-season correction exact on the careerBase path.
+- Side task 4: minor (deferred): rookie-class.ts:137 gamesBefore fallback takes back regular games only (playoff games stay; only for a man with no careerBase entry); rookies who retire at the close drop from the off-season class; rookie-board.test.ts:335 `rows.length >= 0` is always true; the checkbox test leaves module-level `last` set; "#" with Rookies on is the place among rookies.
+- Side task 4: complete (commit e1b702a, review clean).
+- Version 34 published (build of e1b702a): play tests clean at 1280 and 390, old-save check clean. Replied "Live now (Version 34)" in threads c95cd549 and 5597b0de.
+- Side task 5: builder DONE (commit 6e34c55; category tests red 8 failed/6 passed then green; game 457/457; typecheck and build clean). `stars()` takes an optional `change`; `starMark`/`.smark` removed. Controller looked at gained-close.png and lost-close.png: the gained half is green, the lost half red, in place. Review dispatched (diff review-side5-e1b702a..6e34c55.diff).
+- Version 35 built at 6e34c55 (2,273 KB), smoke clean, play test running (playall35.out).
+- Side task 5: review (a2f6fdc869b3262c6) -> Approved, Minor only: half-unit arithmetic right for every example and multi-star moves; `stars()` without a change unchanged; label right.
+- Side task 5: minor (deferred): the "unchanged equals today" tests compare stars() with stars() (no literal pin); "½ stars" label at 0.5; the stars row has no hover title.
+- Side task 5: complete (commit 6e34c55, review clean).
+- Version 35 published (build of 6e34c55): play tests clean at 1280 and 390, old-save check clean. Replied "Live now (Version 35)" in thread 98e4d002.
