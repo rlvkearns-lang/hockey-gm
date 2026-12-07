@@ -1,4 +1,6 @@
 /** Side task 3: a rating category's heading shows how its number and stars changed at the last growth step (30 days). */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import leagueJson from '@hockey/data/league.json';
 import { newLeague, type LeagueFile, type LeagueState } from '@hockey/league';
@@ -142,5 +144,36 @@ describe('category headings after a growth step', () => {
     location.hash = `#/player/${g.id}`;
     await until(() => $('.ratings .attr'));
     expect(heading('Goaltending').querySelector('.was')!.textContent).toBe(String(grp.was!.average));
+  });
+});
+
+describe('category heading colours', () => {
+  const css = readFileSync(resolve(process.cwd(), 'index.html'), 'utf8');
+  const decl = (sel: string): string => {
+    const i = css.indexOf(`\n${sel} {`);
+    return i < 0 ? '' : css.slice(i, css.indexOf('}', i));
+  };
+  it('the old number in a category heading is the attributes\' grey, beating `.rgroup h2 .num` (same specificity, later rule)', () => {
+    expect(decl('.was')).toContain('color: var(--faint)');
+    expect(decl('.rgroup h2 .was')).toContain('color: var(--faint)');
+    expect(css.indexOf('\n.rgroup h2 .was {')).toBeGreaterThan(css.indexOf('\n.rgroup h2 .num {'));
+  });
+
+  it('a category that fell: the new number is red and the mark reads down with its size', async () => {
+    const st = await start();
+    const m = st.clubs.find((c) => c.id === 'VAN')!.players.find((p) => p.position === 'C')!;
+    const v = await load(st, 50, m.id, lowered(nowOf(st, m.id, SKATER_ATTRS, false), -10));
+    const g = v.ratings.find((x) => x.group === 'Shooting')!;
+    expect(g.was!.average).toBeGreaterThan(g.average);
+    location.hash = `#/player/${m.id}`;
+    await until(() => $('.ratings .attr'));
+    const h2 = heading('Shooting');
+    expect(h2.querySelector('.rval')!.classList.contains('down')).toBe(true);
+    const d = g.stars - g.was!.stars;
+    const mark = h2.querySelector('.smark');
+    if (d === 0) expect(mark).toBeNull();
+    else { expect(d).toBeLessThan(0); expect(mark!.textContent).toBe(starMark(d)!.text); expect(mark!.textContent!.startsWith('▼')).toBe(true); }
+    // some category lost stars at this size of fall
+    expect(v.ratings.some((x) => x.was !== undefined && x.stars < x.was.stars)).toBe(true);
   });
 });

@@ -25,7 +25,6 @@ function bar(value: number, potential: number | null = null): HTMLElement {
   return h('span', { class: 'rb has-pot', 'aria-hidden': 'true' }, outline, fill);
 }
 
-/** One attribute's number: alone, or the old one in grey then the new one in green (up) or red (down) with the words for those who do not see colour. */
 /** The mark after a category's stars: the size of the change, its colour class and a label for a screen reader; null for no change. */
 export function starMark(delta: number): { text: string; label: string; up: boolean } | null {
   if (delta === 0) return null;
@@ -49,6 +48,7 @@ function groupStarMark(g: { stars: number; was?: { stars: number } }): HTMLEleme
   return m === null ? null : h('span', { class: `smark ${m.up ? 'up' : 'down'}`, title: m.label, 'aria-label': m.label, role: 'img' }, m.text);
 }
 
+/** One attribute's number: alone, or the old one in grey then the new one in green (up) or red (down) with the words for those who do not see colour. */
 function rating(it: { value: number; was: number | null }): HTMLElement {
   if (it.was === null) return h('b', { class: 'rval num' }, it.value);
   const up = it.value > it.was;
