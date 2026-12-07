@@ -80,7 +80,8 @@ function newTiers(st: LeagueState): SeedRec['tiers'] {
 }
 
 /** Plays `seasons` seasons of `file` on league seed `seed`. */
-export function playSeed(file: LeagueFile, seed: number, seasons: number): SeedRec {
+/** `onDayZero` sees the state at the start of every season (the first, and each after `startNextSeason`, the last included). */
+export function playSeed(file: LeagueFile, seed: number, seasons: number, onDayZero?: (st: LeagueState) => void): SeedRec {
   const t0 = performance.now();
   let goals = 0, teamGames = 0;
   const sim = (setup: SimSetup): SimResult => {
@@ -97,6 +98,7 @@ export function playSeed(file: LeagueFile, seed: number, seasons: number): SeedR
   let saveBytes = 0, saveFirst = 0;
   const bigGain = { max: 0, over8: 0, n: 0 };
   for (let s = 0; s < seasons; s++) {
+    onDayZero?.(st);
     const start = new Map(players(st).map((p) => [p.id, { overall: p.overall, age: p.age, pos: p.position }]));
     for (const p of players(st)) {
       const sh = st.shown[p.id];
@@ -140,6 +142,7 @@ export function playSeed(file: LeagueFile, seed: number, seasons: number): SeedR
       const k = x.pos === 'G' ? c.goalies : c.skaters; k[0] += d; k[1]++;
     }
   }
+  onDayZero?.(st);
   const rk = [...lockedPlayed].filter((id) => best.has(id));
   const rookieMiss: [number, number] = [rk.filter((id) => Math.abs(best.get(id)! - estimate.get(id)!) >= 8).length, rk.length];
   const rookieBias = mean(rk.map((id) => best.get(id)! - estimate.get(id)!));
