@@ -90,18 +90,17 @@ const who = (p: AwardPickView, pos = false): HTMLElement => h('span', { class: `
 
 function awardsBlock(v: OffseasonView): HTMLElement | null {
   if (v.awards === undefined) return null;
-  const rows = v.awards.flatMap((a) => {
-    if (a.picks.length === 0) return [];
+  const rows = v.awards.filter((a) => a.picks.length > 0).map((a) => {
     const won = a.picks.slice(0, a.winners), fin = a.picks.slice(a.winners);
-    return [
-      ...won.map((p, i) => h('li', { class: `aw-row${p.mine ? ' mine' : ''}` }, h('span', { class: 'aw-name' }, i === 0 ? a.label : ''), who(p))),
-      fin.length === 0 ? null : h('li', { class: 'aw-fin' }, h('span', { class: 'aw-name' }), h('span', { class: 'aw-finlist' }, ...fin.map((p) => h('span', { class: `aw-man${p.mine ? ' mine' : ''}` }, playerLink(p.id, p.name), clubLink(p.team), h('span', { class: 'aw-line num' }, p.line))))),
-    ];
+    return h('li', { class: `aw-row${won.some((p) => p.mine) ? ' mine' : ''}` }, h('span', { class: 'aw-name' }, a.label),
+      h('div', { class: 'aw-body' },
+        ...won.map((p) => h('div', { class: 'aw-won' }, who(p))),
+        fin.length === 0 ? null : h('div', { class: 'aw-fin' }, ...fin.map((p) => who(p)))));
   });
   const team = (title: string, list: AwardPickView[]) => h('div', { class: 'aw-team' }, h('h3', null, title), h('ul', { class: 'plain' }, ...list.map((p) => h('li', { class: p.mine ? 'mine' : '' }, who(p, true)))));
   return section('Awards',
     h('ul', { class: 'aw-list plain' }, ...rows,
-      v.presidents === undefined ? null : h('li', { class: 'aw-row' }, h('span', { class: 'aw-name' }, "Presidents' Trophy"), clubLink(v.presidents, true))),
+      v.presidents === undefined ? null : h('li', { class: `aw-row${v.presidents.mine ? ' mine' : ''}` }, h('span', { class: 'aw-name' }, "Presidents' Trophy"), h('div', { class: 'aw-body' }, h('div', { class: 'aw-won' }, clubLink(v.presidents.id, true))))),
     h('div', { class: 'aw-teams' },
       v.allStar === undefined ? null : team('All-Star Team \u00B7 First', v.allStar.first),
       v.allStar === undefined ? null : team('All-Star Team \u00B7 Second', v.allStar.second),

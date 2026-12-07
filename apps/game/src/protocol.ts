@@ -356,7 +356,7 @@ export type OffseasonView = {
   /** The closed season's awards; all four are absent in a summer saved before awards existed. `team` is an abbreviation; `winners`: how many leading picks won (the rest are finalists; a Jennings has several winners). */
   awards?: { label: string; winners: number; picks: AwardPickView[] }[];
   /** The team id with the best regular-season record. */
-  presidents?: string;
+  presidents?: { id: string; mine: boolean };
   allStar?: { first: AwardPickView[]; second: AwardPickView[] };
   allRookie?: AwardPickView[];
 };

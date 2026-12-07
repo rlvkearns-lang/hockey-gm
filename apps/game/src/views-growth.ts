@@ -115,7 +115,7 @@ function awardsView(a: AwardYear, mine: string): Pick<OffseasonView, 'awards' | 
   const v = pickView(mine);
   return {
     awards: AWARD_KEYS.map((k) => ({ label: awardLabel(k), winners: k === 'jennings' ? a.awards[k].length : Math.min(1, a.awards[k].length), picks: a.awards[k].map(v) })),
-    presidents: a.presidents,
+    presidents: { id: a.presidents, mine: a.presidents === mine },
     allStar: { first: a.allStar.first.map(v), second: a.allStar.second.map(v) },
     allRookie: a.allRookie.map(v),
   };

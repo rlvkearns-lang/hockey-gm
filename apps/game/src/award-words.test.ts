@@ -35,7 +35,6 @@ describe('award words', () => {
 });
 
 const FILE = leagueJson as unknown as LeagueFile;
-const open = (st: LeagueState): LeagueState => st;
 describe('views', () => {
   const base = (): LeagueState => {
     const st = newLeague(FILE, 'VAN', 1, { growth: true });
@@ -46,7 +45,7 @@ describe('views', () => {
     const mineMan = st.clubs.find((c) => c.id === 'VAN')!.players[0]!;
     const other = st.clubs.find((c) => c.id === 'TOR')!.players[0]!;
     const y = awards === undefined ? undefined : year(st.season, { hart: [pick(mineMan.id, 'VAN'), pick(other.id, 'TOR')] }, { presidents: 'VAN' });
-    return open({ ...st, awards: y === undefined ? undefined : [y], offseason: { season: st.season, next: '2027-28', champion: 'TOR', finalist: 'VAN', retired: [], risers: [], fallers: [], rookies: [], resigned: [], holes: [], ...(y === undefined ? {} : { awards: y }) } as never });
+    return ({ ...st, awards: y === undefined ? undefined : [y], offseason: { season: st.season, next: '2027-28', champion: 'TOR', finalist: 'VAN', retired: [], risers: [], fallers: [], rookies: [], resigned: [], holes: [], ...(y === undefined ? {} : { awards: y }) } as never }) as LeagueState;
   };
   it('the off-season view carries the closed season and marks the user team', () => {
     const v = offseasonView(withSummer(year('x')));
@@ -54,10 +53,9 @@ describe('views', () => {
     const hart = v.awards!.find((a) => a.label === 'Hart Trophy')!;
     expect(hart.picks.map((p) => p.mine)).toEqual([true, false]);
     expect(hart.picks[0]).toMatchObject({ team: 'VAN', line: '10-20-30' });
-    expect(v.presidents).toBe('VAN');
+    expect(v.presidents).toEqual({ id: 'VAN', mine: true });
     expect(v.allStar!.first.length).toBe(1);
     expect(v.allRookie!.length).toBe(1);
-    expect(JSON.stringify(v)).not.toMatch(/"club":"[A-Z]{3}".*awards/);
   });
   it('an old summer (no awards) has no awards in the view and does not throw', () => {
     const v = offseasonView(withSummer(undefined));
@@ -86,7 +84,7 @@ describe('pages', () => {
   it('Awards section: a row an award, finalists quieter, user men marked, no "club"', async () => {
     const root = await render(ov({
       awards: [{ label: 'Hart Trophy', winners: 1, picks: [{ ...pick1, mine: true }, { ...pick1, id: 'b', name: 'Man b' }] }, { label: 'Jennings Trophy', winners: 2, picks: [pick1, { ...pick1, id: 'c', name: 'Man c' }] }],
-      presidents: 'TOR', allStar: { first: [pick1], second: [pick1] }, allRookie: [pick1],
+      presidents: { id: 'TOR', mine: true }, allStar: { first: [pick1], second: [pick1] }, allRookie: [pick1],
     }));
     const sec = [...root.querySelectorAll('section')].find((s) => s.querySelector('h2')?.textContent === 'Awards')!;
     expect(sec).toBeDefined();
@@ -95,6 +93,15 @@ describe('pages', () => {
     expect(sec.textContent).toContain('All-Rookie Team');
     expect(sec.querySelectorAll('.mine').length).toBeGreaterThan(0);
     expect(sec.querySelectorAll('.aw-fin').length).toBe(1);
+    // The Jennings: one row holds both winners, no blank-name row.
+    const jen = [...sec.querySelectorAll('li.aw-row')].filter((r) => r.textContent!.includes('Jennings Trophy'));
+    expect(jen.length).toBe(1);
+    expect(jen[0]!.textContent).toContain('Man a');
+    expect(jen[0]!.textContent).toContain('Man c');
+    expect(sec.querySelectorAll('li.aw-row').length).toBe(3);
+    // The Presidents' Trophy of the user's team is marked like the men.
+    const pres = [...sec.querySelectorAll('li.aw-row')].find((r) => r.textContent!.includes("Presidents'"))!;
+    expect(pres.classList.contains('mine')).toBe(true);
     expect(sec.textContent).not.toMatch(/club/i);
   });
   it('no Awards section without awards', async () => {
@@ -108,6 +115,7 @@ describe('pages', () => {
     const heads = [...root.querySelectorAll('h2')].map((x) => x.textContent);
     expect(heads.indexOf('Awards')).toBe(heads.indexOf('Seasons') + 1);
     expect(root.querySelector('table.awards')!.textContent).toContain('Hart Trophy');
+    expect(root.textContent).not.toMatch(/club/i);
     expect([...(await draw([])).querySelectorAll('h2')].map((x) => x.textContent)).not.toContain('Awards');
   });
 });
