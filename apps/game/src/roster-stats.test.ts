@@ -12,7 +12,7 @@ import { rosterPage } from './ui/roster';
 import type { App } from './ui/app';
 
 const FILE = leagueJson as unknown as LeagueFile;
-const SKATER_STATS = ['GP', 'G', 'A', 'P', '+/−', 'PIM', 'S', 'S%', 'HIT', 'BLK', 'TK', 'GV', 'FO%', 'PPG', 'PPP', 'SHG', 'GWG', 'TOI/GP', 'PP/GP', 'SH/GP'];
+const SKATER_STATS = ['GP', 'G', 'A', 'P', '+/−', 'PIM', 'FGT', 'S', 'S%', 'HIT', 'BLK', 'TK', 'GV', 'FO%', 'PPG', 'PPP', 'SHG', 'GWG', 'TOI/GP', 'PP/GP', 'SH/GP'];
 const GOALIE_STATS = ['GP', 'GS', 'W', 'L', 'OT', 'SA', 'SV', 'SV%', 'GAA', 'SO'];
 
 let october: LeagueState, playoffs: LeagueState;

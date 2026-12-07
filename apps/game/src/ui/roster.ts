@@ -98,6 +98,7 @@ export async function rosterPage(app: App, root: HTMLElement, args: string[], ro
     stat('p', 'P', 'Points', (s) => s.p, undefined, { class: 'strong' }),
     stat('pm', '+/−', 'Plus-minus', (s) => s.plusMinus, (s) => signed(s.plusMinus)),
     stat('pim', 'PIM', 'Penalty minutes', (s) => s.pim),
+    stat('fgt', 'FGT', 'Fights', (s) => s.fights),
     stat('s', 'S', 'Shots on goal', (s) => s.shots),
     stat('sp', 'S%', 'Shooting percentage', (s) => s.shootingPct, (s) => (s.shots === 0 ? '' : decimal(100 * s.shootingPct, 1))),
     stat('hit', 'HIT', 'Hits', (s) => s.hits),

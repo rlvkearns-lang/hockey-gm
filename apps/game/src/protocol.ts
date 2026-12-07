@@ -152,7 +152,12 @@ export type DayView = { date: string; prev: string | null; next: string | null; 
 export type ClubScheduleView = { club: string; games: GameLine[] };
 
 export type BoxSkater = { id: string; name: string; number: number; position: string; g: number; a: number; p: number; plusMinus: number; pim: number; s: number; hits: number; blocks: number; fow: number; fol: number; toi: number; ppToi: number; shToi: number };
-export type BoxGoalie = { id: string; name: string; number: number; shotsAgainst: number; saves: number; goalsAgainst: number; savePct: number; toi: number; decision: 'W' | 'L' | 'OTL' | null };
+/** One line of the box score's penalties. `playerId` is '' for a bench penalty; `minutes` is m:ss (`<n> min` for a penalty from a save with no kind, '' for a penalty shot). */
+export type PenaltyItem = {
+  clock: string; club: string; player: string; playerId: string; call: string; minutes: string;
+  servedBy: { id: string; name: string } | null; ejected: boolean; answered: boolean; shot: 'scored' | 'saved' | null;
+};
+export type BoxGoalie = { id: string; name: string; number: number; shotsAgainst: number; saves: number; goalsAgainst: number; savePct: number; toi: number; decision: 'W' | 'L' | 'OTL' | null; pim: number };
 export type BoxGoal = {
   clock: string; side: 'home' | 'away'; club: string;
   scorer: string; scorerId: string; assists: string[]; assistIds: string[];
@@ -175,7 +180,7 @@ export type BoxView = {
   /** Goals a column (the shootout column: 1 for its winner). */
   byPeriod: { home: number[]; away: number[] };
   scoring: { period: string; goals: BoxGoal[] }[];
-  penalties: { period: string; items: { clock: string; club: string; player: string; playerId: string; call: string; minutes: number }[] }[];
+  penalties: { period: string; items: PenaltyItem[] }[];
   shootout: { club: string; shooter: string; shooterId: string; goal: boolean }[];
   /** Team totals: [label, away, home] as strings. */
   team: { label: string; away: string; home: string }[];
@@ -190,7 +195,7 @@ export type BoxView = {
 
 /** The counts of one season line on the roster (regular season, or the playoffs): a skater's numbers or a goalie's. */
 export type RosterStats = {
-  gp: number; g: number; a: number; p: number; plusMinus: number; pim: number; shots: number; toiPerGame: number;
+  gp: number; g: number; a: number; p: number; plusMinus: number; pim: number; fights: number; shots: number; toiPerGame: number;
   /** The skater's other counts: shooting and faceoff percentages are 0..1 (0 with no shot or faceoff); power-play and short-handed ice time are seconds a game. */
   shootingPct: number; hits: number; blocks: number; takeaways: number; giveaways: number; faceoffPct: number; faceoffs: number;
   ppg: number; ppp: number; shg: number; gwg: number; toiPpPerGame: number; toiShPerGame: number;
@@ -276,7 +281,7 @@ export type TacticsView = {
 export type RatingGroup = { group: string; stars: number; /** The whole-number mean of the items: the number beside the group's heading (the one source; the card uses it too). */ average: number; items: { key: string; label: string; value: number; potential: number | null; /** His whole-number rating before the latest growth step when that was within 30 days and it differs now; else null. */ was: number | null }[] };
 export type GameLogRow = {
   id: string; date: string; label: string | null; opp: string; home: boolean; result: string; outcome: 'W' | 'L' | 'OTL';
-  g: number; a: number; plusMinus: number; shots: number; pim: number; hits: number; blocks: number; toi: number;
+  g: number; a: number; plusMinus: number; shots: number; pim: number; fights: number; hits: number; blocks: number; toi: number;
   sa: number; sv: number; ga: number; decision: string | null;
 };
 export type PlayerView = {

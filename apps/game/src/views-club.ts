@@ -83,7 +83,7 @@ export function rosterView(st: LeagueState, clubId?: string): RosterView {
   const statsOf = (b: ReturnType<typeof book>, id: string): RosterStats => {
     const s = b.sk.get(id), g = b.gk.get(id);
     return {
-      gp: s?.gp ?? g?.gp ?? 0, g: s?.g ?? 0, a: s?.a ?? 0, p: s?.p ?? 0, plusMinus: s?.plusMinus ?? 0, pim: s?.pim ?? 0, shots: s?.shots ?? 0, toiPerGame: s?.toiPerGame ?? 0,
+      gp: s?.gp ?? g?.gp ?? 0, g: s?.g ?? 0, a: s?.a ?? 0, p: s?.p ?? 0, plusMinus: s?.plusMinus ?? 0, pim: s?.pim ?? 0, fights: s?.fights ?? 0, shots: s?.shots ?? 0, toiPerGame: s?.toiPerGame ?? 0,
       shootingPct: s?.shootingPct ?? 0, hits: s?.hits ?? 0, blocks: s?.blocks ?? 0, takeaways: s?.takeaways ?? 0, giveaways: s?.giveaways ?? 0,
       faceoffPct: s?.faceoffPct ?? 0, faceoffs: (s?.faceoffsWon ?? 0) + (s?.faceoffsLost ?? 0),
       ppg: s?.ppg ?? 0, ppp: s?.ppp ?? 0, shg: s?.shg ?? 0, gwg: s?.gwg ?? 0,
@@ -447,7 +447,7 @@ export function playerView(st: LeagueState, id: string): PlayerView {
     log.push({
       id: s.id, date: s.date, label: s.round !== undefined ? `R${s.round} G${s.id.split('-G')[1] ?? ''}` : null,
       opp: side === 'home' ? s.away : s.home, home: side === 'home', outcome, result: `${outcome === 'OTL' ? 'L' : outcome} ${ours}-${theirs}${suffix}`,
-      g: sk?.goals ?? 0, a: sk?.assists ?? 0, plusMinus: sk?.plusMinus ?? 0, shots: sk?.shots ?? 0, pim: sk?.pim ?? 0, hits: sk?.hits ?? 0, blocks: sk?.blocks ?? 0,
+      g: sk?.goals ?? 0, a: sk?.assists ?? 0, plusMinus: sk?.plusMinus ?? 0, shots: sk?.shots ?? 0, pim: sk?.pim ?? 0, fights: sk?.fights ?? 0, hits: sk?.hits ?? 0, blocks: sk?.blocks ?? 0,
       toi: sk?.toi ?? gl?.toi ?? 0,
       sa: gl?.shotsAgainst ?? 0, sv: gl?.saves ?? 0, ga: gl?.goalsAgainst ?? 0, decision: gl?.decision ?? null,
     });

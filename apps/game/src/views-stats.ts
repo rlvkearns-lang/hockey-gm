@@ -7,7 +7,7 @@ import { gameLine } from './views';
 import { PAGE_SIZE, type PlayoffsView, type SeriesView, type StatsQuery, type StatsView } from './protocol';
 
 type Row = SkaterTotal | GoalieTotal;
-const SKATER_KEYS = ['name', 'club', 'position', 'gp', 'g', 'a', 'p', 'plusMinus', 'pim', 'pPerGp', 'ppg', 'ppp', 'shg', 'shp', 'gwg', 'shots', 'shootingPct', 'toiPerGame', 'faceoffPct', 'hits', 'blocks', 'giveaways', 'takeaways'];
+const SKATER_KEYS = ['name', 'club', 'position', 'gp', 'g', 'a', 'p', 'plusMinus', 'pim', 'fights', 'pPerGp', 'ppg', 'ppp', 'shg', 'shp', 'gwg', 'shots', 'shootingPct', 'toiPerGame', 'faceoffPct', 'hits', 'blocks', 'giveaways', 'takeaways'];
 const GOALIE_KEYS = ['name', 'club', 'gp', 'gs', 'w', 'l', 'otl', 'sa', 'saves', 'ga', 'savePct', 'gaa', 'shutouts', 'toi'];
 const RATES = { skaters: ['pPerGp', 'shootingPct', 'toiPerGame', 'faceoffPct'], goalies: ['savePct', 'gaa'] };
 const FORWARD = new Set(['C', 'LW', 'RW']), DEFENCE = new Set(['LD', 'RD']);

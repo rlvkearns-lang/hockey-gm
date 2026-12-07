@@ -4,6 +4,7 @@
  */
 import { goalieTotals, skaterTotals, standings, userGameAhead, type GameSlot, type LeaguePlayer, type LeagueState, type NewsItem, type NamedStop } from '@hockey/league';
 import type { SimResult } from '@hockey/sim';
+import { penaltyItem } from './penalty-words';
 import { addDays, clock, dayHead, periodLabel, pct3 } from './format';
 import { socialPosts } from './social';
 import type { BoxGoal, BoxGoalie, BoxSkater, BoxView, ClubScheduleView, ClubTag, DayView, GameLine, HomeView, Leader, ScorerRow, StandingsView, StopButton, Summary, TickerDay, TickersView } from './protocol';
@@ -212,6 +213,7 @@ export function clubScheduleView(st: LeagueState): ClubScheduleView {
 
 function strengthOf(g: SimResult['goals'][number]): string {
   const parts: string[] = [];
+  if (g.penaltyShot === true) parts.push('PS');
   if (g.strength === 'powerPlay') parts.push('PP');
   if (g.strength === 'shortHanded') parts.push('SH');
   if (g.emptyNet) parts.push('EN');
@@ -269,7 +271,7 @@ export function boxView(st: LeagueState, id: string): BoxView {
   const penalties: BoxView['penalties'] = [];
   for (let p = 1; p <= full.periods; p++) {
     const items = full.penalties.filter((x) => x.period === p).sort((a, b) => a.clock - b.clock)
-      .map((x) => ({ clock: clock(x.clock), club: clubOf(x.side), player: name(x.player), playerId: x.player, call: x.call, minutes: x.minutes }));
+      .map((x) => penaltyItem(x, full.goals, clubOf(x.side), name));
     if (items.length > 0) penalties.push({ period: periodLabel(p, playoff), items });
   }
   const fwd = (pos: string) => (pos === 'LD' || pos === 'RD' ? 1 : pos === 'G' ? 2 : 0);
@@ -287,7 +289,7 @@ export function boxView(st: LeagueState, id: string): BoxView {
   for (const g of full.goalies) {
     goalies[g.side].push({
       id: g.id, name: name(g.id), number: who.get(g.id)?.p.number ?? 0, shotsAgainst: g.shotsAgainst, saves: g.saves,
-      goalsAgainst: g.goalsAgainst, savePct: g.shotsAgainst === 0 ? 0 : g.saves / g.shotsAgainst, toi: g.toi, decision: g.decision,
+      goalsAgainst: g.goalsAgainst, savePct: g.shotsAgainst === 0 ? 0 : g.saves / g.shotsAgainst, toi: g.toi, decision: g.decision, pim: g.pim ?? 0,
     });
   }
   const t = full.team;
@@ -296,6 +298,7 @@ export function boxView(st: LeagueState, id: string): BoxView {
     row('Shots', (x) => String(x.shots)),
     row('Power play', (x) => `${x.ppGoals}/${x.ppOpportunities}`),
     row('PIM', (x) => String(x.pim)),
+    row('Bench PIM', (x) => String(x.benchPim ?? 0)),
     row('Hits', (x) => String(x.hits)),
     row('Blocked shots', (x) => String(x.blocks)),
     row('Faceoffs won', (x) => String(x.faceoffsWon)),

@@ -102,7 +102,7 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
 
   // Real last season beside this season's simulated lines.
   const lines: Line[] = [];
-  const skLine = (label: string, s: SkaterTotal) => ({ label, cells: [String(s.gp), String(s.g), String(s.a), String(s.p), signed(s.plusMinus), String(s.shots), s.shots > 0 ? decimal(100 * s.shootingPct, 1) : '', s.gp > 0 ? toi(s.toiPerGame) : ''] });
+  const skLine = (label: string, s: SkaterTotal) => ({ label, cells: [String(s.gp), String(s.g), String(s.a), String(s.p), signed(s.plusMinus), String(s.pim), String(s.fights ?? 0), String(s.shots), s.shots > 0 ? decimal(100 * s.shootingPct, 1) : '', s.gp > 0 ? toi(s.toiPerGame) : ''] });
   const gkLine = (label: string, s: GoalieTotal) => ({ label, cells: [String(s.gp), `${s.w}-${s.l}-${s.otl}`, String(s.sa), String(s.saves), s.sa > 0 ? pct3(s.savePct) : '', s.toi > 0 ? decimal(s.gaa, 2) : '', String(s.shutouts)] });
   if (goalie) {
     for (const { label, line: real } of v.realRows) {
@@ -112,12 +112,12 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
     if (v.regular !== null) lines.push(gkLine('This season (sim)', v.regular as GoalieTotal));
     if (v.playoffs !== null) lines.push(gkLine('Playoffs (sim)', v.playoffs as GoalieTotal));
   } else {
-    for (const { label, line: real } of v.realRows) lines.push({ label, cells: [String(real.gp), String(real.goals), String(real.assists), String(real.goals + real.assists), '', String(real.shots), real.shots > 0 ? decimal((100 * real.goals) / real.shots, 1) : '', real.gp > 0 ? toi(real.toi / real.gp) : ''] });
+    for (const { label, line: real } of v.realRows) lines.push({ label, cells: [String(real.gp), String(real.goals), String(real.assists), String(real.goals + real.assists), '', '', '', String(real.shots), real.shots > 0 ? decimal((100 * real.goals) / real.shots, 1) : '', real.gp > 0 ? toi(real.toi / real.gp) : ''] });
     if (v.regular !== null) lines.push(skLine('This season (sim)', v.regular as SkaterTotal));
     if (v.playoffs !== null) lines.push(skLine('Playoffs (sim)', v.playoffs as SkaterTotal));
   }
   const heads = goalie ? [['GP', 'Games'], ['W-L-OT', 'Record'], ['SA', 'Shots against'], ['SV', 'Saves'], ['SV%', 'Save percentage'], ['GAA', 'Goals against a game'], ['SO', 'Shutouts']]
-    : [['GP', 'Games'], ['G', 'Goals'], ['A', 'Assists'], ['P', 'Points'], ['+/−', 'Plus-minus'], ['S', 'Shots'], ['S%', 'Shooting percentage'], ['TOI/GP', 'Ice time a game']];
+    : [['GP', 'Games'], ['G', 'Goals'], ['A', 'Assists'], ['P', 'Points'], ['+/−', 'Plus-minus'], ['PIM', 'Penalty minutes'], ['FGT', 'Fights'], ['S', 'Shots'], ['S%', 'Shooting percentage'], ['TOI/GP', 'Ice time a game']];
   const seasonTable = sortableTable<Line>([
     { key: 'label', label: '', value: (r) => r.label, align: 'left', sortable: false },
     ...heads.map(([l, t], i) => ({ key: l!, label: l!, title: t, value: (r: Line) => r.cells[i] ?? '', align: 'right' as const, sortable: false })),
@@ -141,6 +141,7 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
       { key: 'pm', label: '+/−', value: (r: GameLogRow) => r.plusMinus, render: (r: GameLogRow) => signed(r.plusMinus) },
       { key: 's', label: 'S', value: (r: GameLogRow) => r.shots },
       { key: 'pim', label: 'PIM', value: (r: GameLogRow) => r.pim },
+      { key: 'fgt', label: 'FGT', title: 'Fights', value: (r: GameLogRow) => r.fights },
       { key: 'hits', label: 'HIT', value: (r: GameLogRow) => r.hits },
       { key: 'blk', label: 'BLK', value: (r: GameLogRow) => r.blocks },
     ]),

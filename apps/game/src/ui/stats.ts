@@ -26,6 +26,7 @@ function skaterColumns(): Column<SkaterTotal>[] {
     { key: 'p', label: 'P', title: 'Points', value: (r) => r.p, class: 'strong' },
     { key: 'plusMinus', label: '+/−', title: 'Plus-minus', value: (r) => r.plusMinus, render: (r) => signed(r.plusMinus) },
     { key: 'pim', label: 'PIM', title: 'Penalty minutes', value: (r) => r.pim },
+    { key: 'fights', label: 'FGT', title: 'Fights', value: (r) => r.fights ?? 0 },
     { key: 'pPerGp', label: 'P/GP', title: 'Points a game', value: (r) => (r.gp === 0 ? 0 : r.p / r.gp), render: (r) => (r.gp === 0 ? '' : decimal(r.p / r.gp, 2)) },
     { key: 'ppg', label: 'PPG', title: 'Power-play goals', value: (r) => r.ppg },
     { key: 'ppp', label: 'PPP', title: 'Power-play points', value: (r) => r.ppp },

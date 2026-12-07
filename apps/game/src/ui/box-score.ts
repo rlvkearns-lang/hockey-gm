@@ -55,7 +55,13 @@ export async function boxScorePage(app: App, root: HTMLElement, args: string[]):
   }
   const pens = section('Penalties', v.penalties.length === 0 ? h('p', { class: 'muted small' }, 'No penalties') : h('div', null, ...v.penalties.map((p) => h('div', { class: 'period' },
     h('h3', null, /OT$/.test(p.period) ? p.period : `${p.period} period`),
-    h('ul', { class: 'goals' }, ...p.items.map((x) => h('li', null, h('span', { class: 'when num' }, x.clock), chip(x.club), h('span', null, h('b', null, playerLink(x.playerId, x.player)), ` ${x.call}`), h('span', { class: 'num run' }, `${x.minutes} min`))))))));
+    h('ul', { class: 'goals' }, ...p.items.map((x) => h('li', null, h('span', { class: 'when num' }, x.clock), chip(x.club),
+      h('span', { class: 'goal-text' }, x.playerId === '' ? null : h('b', null, playerLink(x.playerId, x.player)), x.playerId === '' ? x.call : ` ${x.call}`,
+        x.servedBy === null ? null : h('span', { class: 'muted' }, ' served by ', playerLink(x.servedBy.id, x.servedBy.name)),
+        x.answered ? h('span', { class: 'muted' }, ' answered the hit') : null,
+        x.shot === null ? null : h('span', { class: x.shot === 'scored' ? 'tag good' : 'tag' }, x.shot)),
+      x.ejected ? h('span', { class: 'tag bad' }, 'ejected') : null,
+      h('span', { class: 'num run' }, x.minutes))))))));
   const so = v.shootout.length === 0 ? null : section('Shootout', h('ol', { class: 'goals' }, ...v.shootout.map((x) => h('li', null, chip(x.club), h('span', null, playerLink(x.shooterId, x.shooter)), h('span', { class: x.goal ? 'tag good' : 'muted' }, x.goal ? 'Goal' : 'No goal')))));
   const team = section('Team totals', sortableTable([
     { key: 'label', label: '', value: (r) => r.label, align: 'left', sortable: false },
@@ -88,6 +94,7 @@ export async function boxScorePage(app: App, root: HTMLElement, args: string[]):
     { key: 'ga', label: 'GA', title: 'Goals against', value: (r) => r.goalsAgainst },
     { key: 'sv', label: 'SV', title: 'Saves', value: (r) => r.saves },
     { key: 'svp', label: 'SV%', title: 'Save percentage', value: (r) => r.savePct, render: (r) => pct3(r.savePct) },
+    { key: 'pim', label: 'PIM', title: 'Penalty minutes', value: (r) => r.pim },
     { key: 'toi', label: 'TOI', title: 'Ice time', value: (r) => r.toi, render: (r) => toi(r.toi) },
   ], rows, { class: 'compact' });
   const players = (['away', 'home'] as const).map((side) => h('section', { class: 'panel' },
