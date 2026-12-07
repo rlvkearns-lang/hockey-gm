@@ -4,6 +4,7 @@
  * `level` and `ceil` never reach a row.
  */
 import { draftYear, estimate, leagueGrade, prospectAge, prospectFacts, publicRank, type LeagueState, type Prospect, type ProspectFacts } from '@hockey/league';
+import { draftDayView } from './views-draft';
 import type { DraftBoardView, ProspectRow, ProspectsView, ProspectView } from './protocol';
 
 /** The draft year of "the class": the draft in hand (set when the season closes, kept until the next season starts), else the one that ends this season. */
@@ -39,7 +40,8 @@ export function draftBoardView(st: LeagueState): DraftBoardView {
   });
   // Ranks count the undrafted only (after the draft the men left keep a clean 1..n).
   rows.forEach((r, i) => { r.rank = i + 1; });
-  return { year, rows, leagues: [...new Set(rows.map((r) => r.league))].sort((a, b) => a.localeCompare(b)) };
+  const day = draftDayView(st);
+  return { year, rows, leagues: [...new Set(rows.map((r) => r.league))].sort((a, b) => a.localeCompare(b)), ...(day === null ? {} : { day }) };
 }
 
 /** One team's prospects (the rights it holds), best estimate first. */

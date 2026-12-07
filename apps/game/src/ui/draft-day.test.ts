@@ -1,0 +1,220 @@
+/** The Draft page and the off-season page on draft day, as DOM: the clock band, the buttons, the picks list, the lottery list. */
+import { beforeAll, describe, expect, it } from 'vitest';
+import leagueJson from '@hockey/data/league.json';
+import prospectsJson from '@hockey/data/prospects.json';
+import type { LeagueFile, ProspectsFile } from '@hockey/league';
+import type { FromWorker, Request } from '../protocol';
+import { createHandler } from '../worker';
+import type { App } from './app';
+import { setClubTags } from './dom';
+import { draftPage } from './draft';
+import { offseasonPage } from './offseason';
+
+const FILE = leagueJson as unknown as LeagueFile;
+const PROS = prospectsJson as unknown as ProspectsFile;
+let closed = '';
+
+function rig() {
+  const handler = createHandler(undefined, FILE, undefined, undefined, PROS);
+  let n = 0;
+  const call = <T,>(msg: Request): T => {
+    let reply: FromWorker | undefined;
+    handler.handle({ ...msg, id: ++n } as never, (m) => { if (m.type === 'reply') reply = m; });
+    if (reply === undefined || reply.type !== 'reply' || !reply.ok) throw new Error(reply?.type === 'reply' && !reply.ok ? reply.error : 'no reply');
+    return reply.data as T;
+  };
+  return { call, handler };
+}
+beforeAll(() => {
+  const r = rig();
+  r.call({ type: 'new', club: 'VAN', seed: 7 });
+  r.call({ type: 'sim', stop: 'end' });
+  closed = r.call<string>({ type: 'get', view: { kind: 'save' } });
+}, 120000);
+
+function open() {
+  const r = rig();
+  r.call({ type: 'load', json: closed });
+  setClubTags(r.call({ type: 'get', view: { kind: 'clubs' } }));
+  const statuses: string[] = [];
+  const app = {
+    client: {
+      get: async (view: unknown) => r.call({ type: 'get', view } as never),
+      star: async (id: string) => r.call({ type: 'star', prospect: id } as never),
+      draftPick: async (prospect: string) => r.call({ type: 'draftPick', prospect } as never),
+      draftSim: async (until: string) => r.call({ type: 'draftSim', until } as never),
+      draftAuto: async (on: boolean) => r.call({ type: 'draftAuto', on } as never),
+      lotteryReveal: async (all = false) => r.call({ type: 'lotteryReveal', ...(all ? { all } : {}) } as never),
+    },
+    summary: null, from: null, setSummary() {}, status: (t: string) => { statuses.push(t); }, refresh() {},
+  } as unknown as App;
+  return { ...r, app, statuses };
+}
+const flush = async () => { for (let i = 0; i < 6; i++) await new Promise((res) => setTimeout(res, 0)); };
+const page = async (fn: (a: App, r: HTMLElement, args: string[]) => Promise<void> | void, app: App): Promise<HTMLElement> => {
+  const root = document.createElement('div');
+  document.body.append(root);
+  await fn(app, root, []);
+  return root;
+};
+const btn = (root: HTMLElement, act: string) => root.querySelector<HTMLButtonElement>(`button[data-act="${act}"]`);
+const rows = (root: HTMLElement) => [...root.querySelectorAll('.board tbody tr')];
+
+describe('the lottery on the off-season page', () => {
+  it('starts hidden: sixteen bare numbers; "Reveal" turns over one, "Reveal all" the rest, then the buttons go and the Draft link stays', async () => {
+    const { app } = open();
+    const root = await page(offseasonPage, app);
+    const list = () => [...root.querySelectorAll('.lottery li')];
+    expect(list()).toHaveLength(16);
+    expect(list().map((l) => l.querySelector('.lot-place')!.textContent)).toEqual(Array.from({ length: 16 }, (_, i) => String(16 - i)));
+    expect(list().every((l) => l.classList.contains('lot-hidden'))).toBe(true);
+    btn(root, 'reveal')!.click();
+    await flush();
+    expect(list().filter((l) => !l.classList.contains('lot-hidden'))).toHaveLength(1);
+    expect(list()[0]!.classList.contains('lot-hidden')).toBe(false);
+    btn(root, 'reveal-all')!.click();
+    await flush();
+    expect(list().some((l) => l.classList.contains('lot-hidden'))).toBe(false);
+    expect(btn(root, 'reveal')).toBeNull();
+    expect(root.querySelector('a[href="#/draft"]')!.textContent).toBe('Draft');
+    // A team that moved shows before and after with a mark; the GM's team, if it is there, is marked mine.
+    const moved = root.querySelectorAll('.lot-move');
+    expect(moved.length).toBeGreaterThan(0);
+    expect([...moved].every((m) => /^[▲▼] \d+ → \d+$/.test(m.textContent!))).toBe(true);
+    expect(root.querySelector('.lottery .mark.up')).not.toBeNull();
+    expect(root.textContent).not.toMatch(/\bclubs?\b/i);
+  });
+  it('stays open on a later visit', async () => {
+    const { app } = open();
+    let root = await page(offseasonPage, app);
+    btn(root, 'reveal-all')!.click();
+    await flush();
+    root = await page(offseasonPage, app);
+    expect(root.querySelectorAll('.lottery li.lot-hidden')).toHaveLength(0);
+    expect(btn(root, 'reveal-all')).toBeNull();
+  });
+});
+
+describe('the Draft page on draft day', () => {
+  it('before the lottery is turned over the band offers only "Reveal" and gives nothing away', async () => {
+    const { app } = open();
+    const root = await page(draftPage, app);
+    expect(root.querySelector('.draft-bar')!.textContent).toContain('Lottery');
+    expect(btn(root, 'reveal')).not.toBeNull();
+    expect(btn(root, 'next')).toBeNull();
+    expect(root.querySelector('.picks-panel')).toBeNull();
+    expect(root.querySelector('.clock-cell')).toBeNull();
+    btn(root, 'reveal-all')!.click();
+    await flush();
+    expect(root.querySelector('.clock-cell')!.textContent).toContain('On the clock');
+    expect(root.querySelector('.clock-cell')!.textContent).toMatch(/Round 1 · Pick 1/);
+    expect(btn(root, 'next')).not.toBeNull();
+  });
+
+  it('"Next pick" makes one pick and the Picks list shows it; the board loses the man', async () => {
+    const { app, handler } = open();
+    const root = await page(draftPage, app);
+    btn(root, 'reveal-all')!.click();
+    await flush();
+    const before = rows(root).length;
+    btn(root, 'next')!.click();
+    await flush();
+    expect(handler.state()!.draft!.at).toBe(1);
+    expect(root.querySelectorAll('.picks li')).toHaveLength(1);
+    expect(root.querySelector('.picks-panel h2')!.textContent).toContain('1');
+    expect(rows(root)).toHaveLength(before - 1);
+    expect(root.querySelector('.clock-cell')!.textContent).toMatch(/Pick 2/);
+  });
+
+  it('"Sim to my pick" stops with the GM on the clock: his next pick shows, each row has a "Draft" button and the buttons that would do nothing are off', async () => {
+    const { app } = open();
+    const root = await page(draftPage, app);
+    btn(root, 'reveal-all')!.click();
+    await flush();
+    btn(root, 'sim-mine')!.click();
+    await flush();
+    expect(root.querySelector('.clock-cell.mine')!.textContent).toContain('On the clock');
+    expect(root.textContent).toContain('Your next pick');
+    expect(root.querySelectorAll('.board tbody tr button[data-act="draft"]')).toHaveLength(rows(root).length);
+    expect(btn(root, 'sim-mine')!.disabled).toBe(true);
+    expect(btn(root, 'next')!.disabled).toBe(true);
+    expect(btn(root, 'auto')!.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('"Draft" on a row makes his pick: the row leaves the board, his pick is marked in the list, the Draft buttons go', async () => {
+    const { app, handler } = open();
+    const root = await page(draftPage, app);
+    btn(root, 'reveal-all')!.click();
+    await flush();
+    btn(root, 'sim-mine')!.click();
+    await flush();
+    const at = handler.state()!.draft!.at;
+    const row = rows(root)[2]!;
+    const name = row.querySelector('a.plink')!.textContent!;
+    row.querySelector<HTMLButtonElement>('button[data-act="draft"]')!.click();
+    await flush();
+    expect(handler.state()!.draft!.at).toBe(at + 1);
+    expect(rows(root).some((r) => r.querySelector('a.plink')!.textContent === name)).toBe(false);
+    const mine = root.querySelector('.picks li.mine')!;
+    expect(mine.textContent).toContain(name);
+    expect(root.querySelectorAll('.board tbody tr button[data-act="draft"]')).toHaveLength(0);
+    expect(btn(root, 'next')!.disabled).toBe(false);
+  });
+
+  it('"Auto draft" on, then "Sim to my pick" finishes: "Draft complete", no clock, the undrafted stay on the board', async () => {
+    const { app } = open();
+    const root = await page(draftPage, app);
+    btn(root, 'reveal-all')!.click();
+    await flush();
+    btn(root, 'sim-mine')!.click();
+    await flush();
+    btn(root, 'auto')!.click();
+    await flush();
+    expect(btn(root, 'auto')!.getAttribute('aria-pressed')).toBe('true');
+    btn(root, 'sim-mine')!.click();
+    await flush();
+    expect(root.querySelector('.draft-bar')!.textContent).toBe('Draft complete');
+    expect(rows(root).length).toBeGreaterThan(0);
+    expect(root.querySelectorAll('.picks li').length).toBeGreaterThan(150);
+    expect(root.querySelectorAll('.picks li.mine').length).toBe(7);
+  });
+
+  it('with no pick of his left, "Sim to my pick" reads "Sim to end" and runs the rest', async () => {
+    const { app, handler } = open();
+    const d = handler.state()!.draft!;
+    d.picks = d.picks.map((p) => (p.club === 'VAN' ? { ...p, club: 'BOS' } : p));
+    const root = await page(draftPage, app);
+    btn(root, 'reveal-all')!.click();
+    await flush();
+    expect(btn(root, 'sim-mine')).toBeNull();
+    expect(btn(root, 'sim-end')!.textContent).toBe('Sim to end');
+    expect(root.textContent).not.toContain('Your next pick');
+    btn(root, 'sim-end')!.click();
+    await flush();
+    expect(root.querySelector('.draft-bar')!.textContent).toBe('Draft complete');
+  });
+
+  it('a refused pick changes nothing and says so; the board is as it stands', async () => {
+    const { app, handler } = open();
+    const root = await page(draftPage, app);
+    btn(root, 'reveal-all')!.click();
+    await flush();
+    btn(root, 'sim-mine')!.click();
+    await flush();
+    const first = rows(root)[0]!.querySelector<HTMLButtonElement>('button[data-act="draft"]')!;
+    first.click();
+    first.click();
+    await flush();
+    expect(handler.state()!.draft!.picks.filter((p) => p.club === 'VAN' && p.prospect !== null)).toHaveLength(1);
+  });
+
+  it('the words say "team", never "club"', async () => {
+    const { app } = open();
+    const root = await page(draftPage, app);
+    btn(root, 'reveal-all')!.click();
+    await flush();
+    btn(root, 'sim-mine')!.click();
+    await flush();
+    expect(root.textContent).not.toMatch(/\bclubs?\b/i);
+  });
+});

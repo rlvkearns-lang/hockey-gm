@@ -73,6 +73,14 @@ export type Request =
   | { type: 'scratch'; player: string; scratched: boolean }
   /** Star or unstar a prospect (a toggle); replies with where it stands. */
   | { type: 'star'; prospect: string }
+  /** The GM's pick (his team on the clock); a refused pick changes nothing and the reply says so. */
+  | { type: 'draftPick'; prospect: string }
+  /** 'mine': rivals pick to his pick (or the end when he has none left); 'end': the staff make his picks too; 'next': one pick by the team on the clock. */
+  | { type: 'draftSim'; until: 'mine' | 'end' | 'next' }
+  /** The staff make his picks (on) or he does (off). */
+  | { type: 'draftAuto'; on: boolean }
+  /** Turn over the next place of the lottery (all of them with `all`). */
+  | { type: 'lotteryReveal'; all?: boolean }
   | { type: 'get'; view: ViewRequest };
 export type ToWorker = Request & { id: number };
 
@@ -109,6 +117,8 @@ export type Summary = {
 
 /** `game`: after Play next game, the id of the user's game it just played (the page opens its box score). */
 export type SimReply = { summary: Summary; played: number; ms: number; game?: string };
+/** After a draft command: the top bar's summary and the Draft board as it stands (a refused pick: `refused` says why, nothing changed). */
+export type DraftReply = { summary: Summary; board: DraftBoardView; refused?: string };
 /** After a star: whether he is starred now. */
 export type StarReply = { starred: boolean };
 /** After a scratch: where he was (now the coach's to fill). */
@@ -383,6 +393,10 @@ export type OffseasonView = {
   presidents?: { id: string; mine: boolean };
   allStar?: { first: AwardPickView[]; second: AwardPickView[] };
   allRookie?: AwardPickView[];
+  /** The lottery and the draft; absent in a league with no prospects. */
+  draft?: DraftDayView;
+  /** The user's team's picks of this summer's draft (once the draft is done). `player`: he now stands on a roster (else he is a prospect). */
+  drafted?: { id: string; name: string; position: string; round: number; overall: number; player: boolean }[];
 };
 export type AwardPickView = { id: string; name: string; team: string; position: string; line: string; mine: boolean };
 
@@ -443,7 +457,24 @@ export type ProspectRow = {
   starred: boolean; mine: boolean;
 };
 /** The class of this summer's draft, undrafted, by public rank. */
-export type DraftBoardView = { year: number; rows: ProspectRow[]; leagues: string[] };
+export type DraftBoardView = { year: number; rows: ProspectRow[]; leagues: string[]; /** Draft day; absent when there is no draft. */ day?: DraftDayView };
+
+/**
+ * Draft day. `lottery` holds the places turned over so far, the 16th first (best place last), `lotteryOf` how many there are; until all are turned over
+ * (and the draft has not begun) `picks` is empty and `onClock` and `mineNext` are null: nothing is given away early. `picks` is the whole order once shown
+ * (`prospect` null: not made yet); `at` is the index of the pick on the clock.
+ */
+export type DraftDayView = {
+  year: number;
+  lottery: { club: string; name: string; before: number; after: number; mine: boolean }[];
+  lotteryOf: number;
+  picks: { round: number; overall: number; club: string; mine: boolean; prospect: { id: string; name: string; position: string; /** He now stands on a roster (else he is still a prospect). */ player: boolean } | null }[];
+  at: number;
+  onClock: { round: number; overall: number; club: string; mine: boolean } | null;
+  /** The user's next pick still to make (the one on the clock included). */
+  mineNext: { round: number; overall: number } | null;
+  auto: boolean; done: boolean;
+};
 /** One team's prospects, best estimate first. */
 export type ProspectsView = { club: string; name: string; rows: ProspectRow[] };
 export type ProspectView = ProspectRow & {

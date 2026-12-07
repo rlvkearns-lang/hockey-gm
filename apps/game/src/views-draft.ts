@@ -1,0 +1,76 @@
+/**
+ * Draft day, as the page sees it: the lottery turned over so far, the picks made, the pick on the clock and the user's next one, and the plain-fact
+ * news lines for them. Nothing here reads a prospect's `level` or `ceil`; what is not yet turned over (a lottery place, the order before it is shown,
+ * a pick not yet made) is not in the view at all.
+ */
+import { lotteryShown, type LeagueState, type NewsItem } from '@hockey/league';
+import { addDays, ord } from './format';
+import type { DraftDayView } from './protocol';
+
+/** A man picked: a prospect still held, else a player now on a roster (he arrived this summer, with the id he had). */
+function pickedMan(st: LeagueState): Map<string, { id: string; name: string; position: string; player: boolean }> {
+  const out = new Map<string, { id: string; name: string; position: string; player: boolean }>();
+  for (const c of st.clubs) for (const p of c.players) out.set(p.id, { id: p.id, name: p.name, position: p.position, player: true });
+  for (const p of st.prospects ?? []) out.set(p.id, { id: p.id, name: p.name, position: p.position, player: false });
+  return out;
+}
+
+const nameOfClub = (st: LeagueState, id: string): string => st.clubs.find((c) => c.id === id)?.name ?? id;
+
+/** The lottery places turned over, the 16th first. */
+function revealed(st: LeagueState): NonNullable<LeagueState['draft']>['lottery'] {
+  const d = st.draft!;
+  return d.lottery.slice().sort((a, b) => b.after - a.after).slice(0, lotteryShown(d));
+}
+
+/** Draft day for the draft in hand; null when there is none (a league with no prospects, a season still being played). */
+export function draftDayView(st: LeagueState): DraftDayView | null {
+  const d = st.draft;
+  if (d === undefined || d === null) return null;
+  const me = st.userClub;
+  const all = lotteryShown(d) >= d.lottery.length;
+  const men = pickedMan(st);
+  const picks = all ? d.picks.map((k) => {
+    const p = k.prospect === null ? undefined : men.get(k.prospect);
+    return { round: k.round, overall: k.overall, club: k.club, mine: k.club === me, prospect: p ?? null };
+  }) : [];
+  const clock = all && !d.done ? d.picks[d.at] : undefined;
+  const next = all && !d.done ? d.picks.slice(d.at).find((k) => k.club === me) : undefined;
+  return {
+    year: d.year,
+    lottery: revealed(st).map((l) => ({ club: l.club, name: nameOfClub(st, l.club), before: l.before, after: l.after, mine: l.club === me })),
+    lotteryOf: d.lottery.length,
+    picks, at: d.at,
+    onClock: clock === undefined ? null : { round: clock.round, overall: clock.overall, club: clock.club, mine: clock.club === me },
+    mineNext: next === undefined ? null : { round: next.round, overall: next.overall },
+    auto: d.auto, done: d.done,
+  };
+}
+
+/** Plain facts, newest first: a lottery place turned over that moved up, and each pick made (the first round and the user's team's). */
+export type DraftLine = { id: string; kind: 'lotteryFirst' | 'lotteryUp' | 'pick'; text: string; club: string; date: string; day: number; ctx: Record<string, string | number> };
+
+export function draftLines(st: LeagueState): DraftLine[] {
+  const d = st.draft;
+  if (d === undefined || d === null) return [];
+  const date = addDays(st.start, st.day);
+  const out: DraftLine[] = [];
+  const men = pickedMan(st);
+  // Newest first: the picks (latest first), then the lottery (the best place, turned over last, first).
+  for (let i = d.at - 1; i >= 0; i--) {
+    const k = d.picks[i]!;
+    const p = k.prospect === null ? undefined : men.get(k.prospect);
+    if (p === undefined || (k.round > 1 && k.club !== st.userClub)) continue;
+    out.push({ id: `pick:${d.year}:${k.overall}`, kind: 'pick', text: `${k.club} select ${p.name}, ${ord(k.overall)} overall`, club: k.club, date, day: st.day, ctx: { c: k.club, p: p.name, n: ord(k.overall), r: k.round, pos: p.position } });
+  }
+  for (const l of revealed(st).reverse()) {
+    if (l.after >= l.before) continue;
+    out.push(l.after === 1
+      ? { id: `lottery:${d.year}:${l.club}`, kind: 'lotteryFirst', text: `${l.club} win the lottery`, club: l.club, date, day: st.day, ctx: { c: l.club } }
+      : { id: `lottery:${d.year}:${l.club}`, kind: 'lotteryUp', text: `${l.club} move up to ${ord(l.after)}`, club: l.club, date, day: st.day, ctx: { c: l.club, n: ord(l.after) } });
+  }
+  return out;
+}
+
+/** What the league wrote into its news when the draft opened and as it ran: the page tells these itself, a line at a time, as they are turned over. */
+export const isDraftNews = (n: NewsItem): boolean => n.kind === 'milestone' && /win the draft lottery$|select .+ first overall$|select .+, round \d+, pick \d+$/.test(n.text);

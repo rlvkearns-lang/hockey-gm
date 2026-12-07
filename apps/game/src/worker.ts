@@ -7,9 +7,9 @@
  * (the tests drive it directly, and the page's fallback runs it on the main thread when no worker can start, see
  * client.ts); the bottom of the file wires it to the worker's message port when this runs as a Web Worker.
  */
-import { closeSeason, loadFromJson, newLeague, saveToJson, setClub, simUntil, startNextSeason, type GameSlot, type CareersFile, type ProspectsFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
+import { closeSeason, draftPick, draftSim, loadFromJson, newLeague, onClock, openSummer, revealLottery, saveToJson, setClub, setDraftAuto, simUntil, startNextSeason, type GameSlot, type CareersFile, type ProspectsFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
 import { simulateQuick, type GameSimulator } from '@hockey/sim';
-import type { FromWorker, Request, ScratchReply, SimReply, StarReply, ToWorker, ViewRequest } from './protocol';
+import type { DraftReply, FromWorker, Request, ScratchReply, SimReply, StarReply, ToWorker, ViewRequest } from './protocol';
 import { boxView, clubScheduleView, clubTags, dayView, home, standingsView, summary, tickersView } from './views';
 import { recordsView } from './views-records';
 import { draftBoardView, prospectView, prospectsView, toggleStar } from './views-prospects';
@@ -19,8 +19,19 @@ import { playoffsView, statsView } from './views-stats';
 
 const now = (): number => (typeof performance !== 'undefined' ? performance.now() : 0);
 
-/** A season that has just ended (the final played, growth on) is closed in the same step: the summer happens, and the autosave holds it. */
-const settle = (st: LeagueState): LeagueState => (st.growth && st.phase === 'done' && st.offseason === null ? closeSeason(st) : st);
+/**
+ * The GM on the clock with nobody of the class left to pick has nothing to do: the staff finish the draft and the summer (`closeSeason`), so the page
+ * never strands him with an empty board.
+ */
+const unstick = (st: LeagueState): LeagueState => {
+  const d = st.draft;
+  if (d === undefined || d === null || d.done || d.at >= d.picks.length) return st;
+  if (onClock(st)?.club !== st.userClub || d.auto) return st;
+  return (st.prospects ?? []).some((p) => p.year === d.year && p.club === null) ? st : closeSeason(st);
+};
+
+/** A season that has just ended (the final played, growth on) is closed in the same step: the summer happens up to the draft, which stays open for the GM. */
+const settle = (st: LeagueState): LeagueState => unstick(st.growth && st.phase === 'done' && st.offseason === null ? openSummer(st) : st);
 
 export function createHandler(sim: GameSimulator = simulateQuick, initial: LeagueFile | null = null, initialCareers?: CareersFile, initialRecords?: RecordsFile, initialProspects?: ProspectsFile) {
   let state: LeagueState | null = null;
@@ -106,6 +117,22 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
       case 'star': {
         state = toggleStar(need(), msg.prospect);
         const reply: StarReply = { starred: state.starred?.includes(msg.prospect) === true };
+        return reply;
+      }
+      case 'draftPick': case 'draftSim': case 'draftAuto': case 'lotteryReveal': {
+        const before = need();
+        if (before.draft === undefined || before.draft === null) throw new Error('there is no draft');
+        let st = revealLottery(before, before.draft.lottery.length);
+        let refused: string | undefined;
+        if (msg.type === 'lotteryReveal') st = revealLottery(before, msg.all === true ? before.draft.lottery.length : (before.draft.shown ?? 0) + 1);
+        else if (msg.type === 'draftAuto') st = setDraftAuto(st, msg.on);
+        else if (msg.type === 'draftSim') st = unstick(draftSim(st, msg.until));
+        else {
+          // A pick the league refuses (not his turn, the man is gone) changes nothing.
+          try { st = unstick(draftPick(st, msg.prospect)); } catch (e) { refused = e instanceof Error ? e.message : String(e); st = before; }
+        }
+        state = st;
+        const reply: DraftReply = { summary: summary(state), board: draftBoardView(state), ...(refused === undefined ? {} : { refused }) };
         return reply;
       }
       case 'get': return view(msg.view);

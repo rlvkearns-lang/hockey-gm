@@ -870,6 +870,48 @@ table.prospects td.rank { width: 44px; }
 .prospect-grid .kv b { text-transform: none; }
 .btn.small { font-size: 12px; padding: 6px 11px; }
 @media (max-width: 760px) { table.prospects th, table.prospects td { padding: 8px 7px; } table.prospects thead th { padding: 0 7px 8px; } .star-btn { min-width: 36px; min-height: 36px; } .prospect-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* Draft day: the lottery list, the clock band, the picks list. The up and down marks are the off-season's. */
+.os-lottery .draft-actions { margin-top: 14px; }
+.lottery, .picks { list-style: none; margin: 0; padding: 0; }
+.lottery { max-width: 560px; }
+.lottery li { display: grid; grid-template-columns: 2.4em minmax(0, 1fr) auto; align-items: baseline; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--line); min-height: 34px; }
+.lottery .lot-place { color: var(--muted); font-size: 13px; text-align: right; }
+.lottery .lot-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lottery .lot-move { font: 500 13px/1 var(--mono); white-space: nowrap; }
+.lottery .lot-move .mark { font-size: 10px; }
+.lottery .lot-move.up, .lottery .lot-move .mark.up { color: var(--win); }
+.lottery .lot-move.down, .lottery .lot-move .mark.down { color: var(--loss); }
+.lottery li.mine { color: var(--accent); }
+.lottery li.mine .lot-place { color: var(--accent); }
+.draft-actions { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; }
+.draft-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 28px; padding: 12px 0 14px; margin: -6px 0 18px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.draft-bar .clock { display: flex; flex-wrap: wrap; gap: 8px 36px; min-width: 0; }
+.clock-cell { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.clock-k { font: 600 10px/1 var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.clock-main { font: 600 17px/1.2 var(--sans); white-space: nowrap; }
+.clock-cell.mine .clock-main { color: var(--accent); }
+.clock-main .chip { font-size: 11px; position: relative; top: -2px; }
+button.switch[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
+button.switch::before { content: "\25CB  "; }
+button.switch[aria-pressed="true"]::before { content: "\25CF  "; }
+.picks-panel { margin: 0 0 18px; }
+.picks { max-height: 210px; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 0 28px; align-content: start; border-top: 1px solid var(--line); }
+.picks li { display: grid; grid-template-columns: 4.6em auto minmax(0, 1fr) auto; align-items: baseline; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); min-width: 0; }
+.picks .pk-n { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.picks .pk-man { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.picks .pk-pos { font: 500 11px/1 var(--mono); }
+.picks li.mine, .picks li.mine .pk-n, .picks li.mine a { color: var(--accent); }
+table.prospects th.draft-col, table.prospects td.draft-col { width: 1%; padding-left: 4px; padding-right: 4px; text-align: right; }
+table.prospects td.draft-col button { padding: 3px 9px; }
+.os-drafted { max-width: 520px; }
+@media (max-width: 760px) {
+  .draft-bar { align-items: stretch; flex-direction: column; }
+  .draft-actions button, .draft-actions .btn { flex: 1 1 auto; }
+  .picks { grid-template-columns: minmax(0, 1fr); max-height: 190px; }
+  .lottery { max-width: none; }
+  table.prospects td.draft-col button { padding: 8px 12px; }
+}
 </style>
 </head>
 <body>

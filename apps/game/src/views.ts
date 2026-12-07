@@ -7,6 +7,7 @@ import type { SimResult } from '@hockey/sim';
 import { penaltyItem } from './penalty-words';
 import { addDays, clock, dayHead, periodLabel, pct3 } from './format';
 import { socialPosts } from './social';
+import { draftLines, isDraftNews } from './views-draft';
 import { rookieIds } from './rookie-class';
 import type { BoxGoal, BoxGoalie, BoxSkater, BoxView, ClubScheduleView, ClubTag, DayView, GameLine, HomeView, Leader, ScorerRow, StandingsView, StopButton, Summary, TickerDay, TickersView } from './protocol';
 
@@ -178,8 +179,9 @@ export function rankNews(st: LeagueState, n = 12, omit: ReadonlySet<string> = ne
   // Only the roll-over holes count (day 0 of a season, the user's team, recent): the in-season "Lines: ..." coach notes do not.
   const isHole = (x: NewsItem): boolean => x.kind === 'lineup' && x.day === 0 && x.club === st.userClub && !x.text.startsWith('Lines:') && x.day > latest - 10;
   const holes = st.news.filter(isHole);
+  const told = draftLines(st);
   const fold: (NewsItem & { href?: string }) | null = holes.length > 3 ? { ...holes[0]!, text: `Lineup: ${holes.length} slots to the coach`, href: '#/lines' } : null;
-  const news = (fold === null ? st.news : [fold, ...st.news.filter((x) => !isHole(x))]).filter((x) => !(x.kind === 'result' && x.game !== undefined && omit.has(x.game))
+  const news = (fold === null ? st.news : [fold, ...st.news.filter((x) => !isHole(x))]).filter((x) => !isDraftNews(x)).filter((x) => !(x.kind === 'result' && x.game !== undefined && omit.has(x.game))
     && !(x.kind === 'streak' && x.club !== undefined && (newestStreak.get(x.club) !== x || (lastPlayed.get(x.club) ?? -1) > x.day)));
   const mine = news.filter((x) => x.club === st.userClub && x.day > latest - 10);
   const rest = news.filter((x) => x.club !== st.userClub && x.day > latest - 3 && (x.kind !== 'milestone' || BIG.test(x.text)));
@@ -188,7 +190,8 @@ export function rankNews(st: LeagueState, n = 12, omit: ReadonlySet<string> = ne
   const week = new Set(mine.filter((x) => x.kind === 'result' && x.day > latest - 7));
   let free = Math.max(0, Math.max(6, n - rest.length) - week.size);
   const own = mine.filter((x) => week.has(x) || free-- > 0);
-  return [...own, ...rest].slice(0, n);
+  const draft: NewsItem[] = told.slice(0, 4).map((l) => ({ day: l.day, date: l.date, kind: 'milestone', text: l.text, club: l.club }));
+  return [...draft, ...own, ...rest].slice(0, n);
 }
 
 /** The scores of the last day played, around the league. */

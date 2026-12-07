@@ -6,6 +6,8 @@ import { money, splitClub } from '../format';
 import type { AwardPickView, OffseasonView } from '../protocol';
 import type { App } from './app';
 import { chip, clubLink, h, kv, playerLink, potStars, section } from './dom';
+import { lotteryList, revealButtons } from './lottery';
+import { prospectHref } from './prospects';
 import { sortableTable, type Column } from './table';
 
 type Retired = OffseasonView['retired'][number];
@@ -107,6 +109,20 @@ function awardsBlock(v: OffseasonView): HTMLElement | null {
       v.allRookie === undefined ? null : team('All-Rookie Team', v.allRookie)));
 }
 
+type Drafted = NonNullable<OffseasonView['drafted']>[number];
+
+/** The user's picks of the draft: round, overall, name (a link), position. */
+function draftedTable(list: Drafted[]): HTMLElement {
+  if (list.length === 0) return none();
+  const cols: Column<Drafted>[] = [
+    { key: 'round', label: 'Round', value: (r) => r.round, ascFirst: true },
+    { key: 'overall', label: 'Pick', title: 'Overall pick', value: (r) => r.overall, ascFirst: true, class: 'strong' },
+    { key: 'name', label: 'Player', value: (r) => r.name, align: 'left', render: (r) => (r.player ? playerLink(r.id, r.name) : h('a', { href: prospectHref(r.id), class: 'plink' }, r.name)) },
+    { key: 'pos', label: 'Pos', value: (r) => r.position, align: 'left' },
+  ];
+  return sortableTable<Drafted>(cols, list, { class: 'compact os-drafted', sort: { key: 'overall', desc: false } });
+}
+
 export async function offseasonPage(app: App, root: HTMLElement): Promise<void> {
   const v: OffseasonView = await app.client.get({ kind: 'offseason' });
   const start = () => h('button', { type: 'button', class: 'primary big os-start', onclick: () => { void app.startSeason(); } }, `Start ${v.next}`);
@@ -130,9 +146,21 @@ export async function offseasonPage(app: App, root: HTMLElement): Promise<void> 
       h('p', { class: 'more' }, h('a', { href: '#/lines' }, 'Lineup'))));
 
   const released = (v.released ?? []).length === 0 ? null : section('Released', retiredBlock(v.released ?? [], 'os-released'));
-  root.append(head, ...(awards === null ? [] : [awards]), mine, retired, ...(released === null ? [] : [released]),
-    h('div', { class: 'os-two' }, section('Risers', movers(v.risers, 'up')), section('Fallers', movers(v.fallers, 'down'))),
-    section('New players', rookieTable(v.rookies)),
+  // The lottery: turned over a place at a time (kept in the save); the Draft page is one button away.
+  let lottery: HTMLElement | null = null;
+  const drawLottery = (): HTMLElement => {
+    const d = v.draft!;
+    const next = h('section', { class: 'panel os-lottery' }, h('h2', null, 'Lottery'), lotteryList(d),
+      h('div', { class: 'draft-actions' }, ...revealButtons(app, d, (b) => { v.draft = b.day!; const n = drawLottery(); lottery!.replaceWith(n); lottery = n; }),
+        h('a', { class: 'btn', href: '#/draft', 'data-act': 'draft' }, 'Draft')));
+    return next;
+  };
+  if (v.draft !== undefined) lottery = drawLottery();
+  const over = v.draft === undefined || v.draft.done;
+  root.append(head, ...(lottery === null ? [] : [lottery]), ...(awards === null ? [] : [awards]), mine,
+    ...(v.drafted === undefined ? [] : [section('Draft class', draftedTable(v.drafted))]),
+    retired, ...(released === null ? [] : [released]),
+    ...(over ? [h('div', { class: 'os-two' }, section('Risers', movers(v.risers, 'up')), section('Fallers', movers(v.fallers, 'down'))), section('New players', rookieTable(v.rookies))] : []),
     section('Re-signed', resignedTable(v.resigned)),
     h('div', { class: 'os-foot' }, start()));
 }

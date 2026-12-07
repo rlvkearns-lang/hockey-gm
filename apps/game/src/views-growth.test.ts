@@ -141,6 +141,8 @@ describe('the off-season view and hidden values', () => {
   const { handler, call } = setup();
   call({ type: 'new', club: 'TOR', seed: 4 });
   const reply = call<{ summary: Summary }>({ type: 'sim', stop: 'end' });
+  // The season closes with the draft open; the staff run it for the summer's new players to be there.
+  call({ type: 'draftSim', until: 'end' });
   const st = handler.state()!;
   const o = get<OffseasonView>(call, { kind: 'offseason' });
 

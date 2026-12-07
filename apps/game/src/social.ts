@@ -8,12 +8,14 @@ import type { LeagueState, NewsItem } from '@hockey/league';
 import { addDays, splitClub } from './format';
 import { fightCount } from './penalty-words';
 import type { SocialPost } from './protocol';
+import { draftLines } from './views-draft';
 
 export type Kind =
   | 'win' | 'otWin' | 'blowoutWin' | 'loss' | 'otLoss' | 'blowoutLoss' | 'pWin' | 'pLoss' | 'pOtWin' | 'pOtLoss' | 'pAdvance' | 'pOut'
   | 'star' | 'hatTrick' | 'bigNight' | 'shutout' | 'winStreak' | 'loseStreak'
   | 'fight' | 'brawl' | 'ejection' | 'penaltyShot' | 'pimMark'
-  | 'milestone' | 'clinch' | 'eliminated' | 'seriesWon' | 'seriesLost' | 'champion' | 'retire' | 'rookie';
+  | 'milestone' | 'clinch' | 'eliminated' | 'seriesWon' | 'seriesLost' | 'champion' | 'retire' | 'rookie'
+  | 'lotteryFirst' | 'lotteryUp' | 'pick';
 
 /**
  * An account: a handle, a temperament and, for each kind it speaks about, at least four wordings ({tokens} are filled in;
@@ -24,6 +26,8 @@ export type Voice = { handle: string; temperament: string; says: Partial<Record<
 
 export const VOICES: Voice[] = [
   { handle: '@BlueLineBanter', temperament: 'analyst, dry', says: {
+    lotteryFirst: ['The {t} win the lottery. First pick of the draft is theirs.', 'Lottery: the {t} move to the first pick.', 'The {t} will select first overall.', 'First overall belongs to the {t} after the lottery.'],
+    pick: ['{n} overall: the {t} select {p}, {pos}.', 'The {t} choose {p} ({pos}) with the {n} pick.', '{p}, {pos}, goes {n} to the {t}.', 'Selection: {p} to the {t}, {n} overall.'],
     win: ['{t} {w}, {o} {l}. Two points, no complaints.', 'The {t} beat the {o} {w}-{l}. Competent, as advertised.', '{w}-{l} over the {o}. The {t} did what was expected.', 'Win for the {t}, {w}-{l}. Nothing to fix.'],
     loss: ['The {t} lost {w}-{l} to the {o}. A routine defeat.', 'The {t} were beaten {w}-{l} by the {o}. Not their night.', '{w}-{l} to the {o}. The standings will notice.', 'No points for the {t}. {o} {w}, {t} {l}.'],
     otLoss: ['{t} lose {w}-{l} to the {o} in {how}. One point, a consolation.', '{o} {w}, {t} {l} in {how}. A point is a point.', 'Lost in {how}, {w}-{l}. The {t} take one point from the {o} game.', 'A {w}-{l} loss in {how} for the {t}. Half a result.'],
@@ -52,6 +56,8 @@ export const VOICES: Voice[] = [
     champion: ['The {c} ARE CHAMPIONS!!! What a season!', 'The {c} win the title!! I am crying!!', 'CHAMPIONS! The {c} take the title!!', 'The {c} win it all! Best night of the year!'],
   } },
   { handle: '@FourthLineGrind', temperament: 'fan, loves depth players', says: {
+    lotteryUp: ['The {t} move up to {n} in the lottery.', 'Lottery: the {t} now hold the {n} pick.', 'Up to {n}: the {t} gain places in the draft order.', 'The {t} climb to {n} in the order.'],
+    pick: ['The {t} take {p}, {pos}, with the {n} pick.', '{p} is picked {n} overall by the {t}.', 'Another name for the {t}: {p}, {pos}, {n} overall.', 'Round {r}: {p}, {pos}, to the {t}.'],
     fight: ['{p} dropped the gloves tonight. Somebody has to do it.', '{p} fights in the game against the {o}. Respect to the men who do it.', 'A fight in the {t} game: {p}. The room will like that.', 'Fight night for {p} in the {t} game against the {o}.'],
     pimMark: ['{p} reaches 100 penalty minutes. Pays the price every night.', '100 penalty minutes for {p}. Somebody has to stand up for the room.', '{p}: 100 penalty minutes. The work nobody counts.', '{p} is at 100 penalty minutes. The room knows what that means.'],
     star: ['{p} was the first star for the {c} against the {o}.', 'First star: {p}. Give the {c} their due.', '{p} led the night for the {c}. First star, and earned.', 'Top spot in the three stars goes to {p} of the {c}.'],
@@ -73,6 +79,9 @@ export const VOICES: Voice[] = [
     seriesLost: ['The {t} lose the series {sc} to the {o}. Predictable.', 'Out in round {r}, {sc} to the {o}. That is that.', 'The {o} take the series {sc}. The {t} fall short again.', 'The season ends in round {r}. The {t} lose {sc}.'],
   } },
   { handle: '@RinkRatRadio', temperament: 'radio host', says: {
+    lotteryFirst: ['The {t} win the draft lottery and the first pick.', 'Lottery result: the {t} pick first.', 'First pick of the draft goes to the {t}.', 'The {t} come out of the lottery with the first pick.'],
+    lotteryUp: ['The {t} move up to {n} in the draft lottery.', 'Lottery result: the {t} now pick {n}.', 'Up to {n} for the {t} after the lottery.', 'The {t} jump to {n} in the order.'],
+    pick: ['With the {n} pick, the {t} select {p}, {pos}.', 'The {t} take {p}, {pos}, {n} overall.', '{n} overall: the {t} select {p}.', 'Round {r}: the {t} select {p}, {pos}.'],
     brawl: ['Final from the {t} game against the {o}: {n} fights and a lot of penalty minutes.', '{n} fights in the {t}-{o} game. The referees had a busy night.', 'The {t} and the {o} fought {n} times tonight.', 'A rough one: {n} fights in the {t} game against the {o}.'],
     penaltyShot: ['A penalty shot, and {p} puts it away for the {c}.', 'Penalty shot goal for {p} of the {c} against the {o}.', '{p} scores on the penalty shot. The {c} take the goal.', 'The penalty shot goes to {p}, and it goes in. {c} goal.'],
     star: ['Your first star tonight: {p}, {c}.', 'And the first star goes to {p} of the {c}.', '{p} takes first star honours in the {c} game against the {o}.', 'Star of the night against the {o}: {p}, {c}.'],
@@ -108,6 +117,9 @@ export const VOICES: Voice[] = [
     shutout: ['{p} blanks the {o} for the {c}. Zero goals against.', 'Shutout: {p} stops everything the {o} send.', 'A clean sheet for {p} and the {c} against the {o}.', '{p} keeps the {o} off the board.'],
   } },
   { handle: '@LateChangeLou', temperament: 'optimist', says: {
+    lotteryFirst: ['The {t} win the lottery! First pick of the draft!', 'First overall for the {t}! Great news from the lottery!', 'The {t} will pick first. The future looks bright!', 'Lottery luck for the {t}: the first pick!'],
+    lotteryUp: ['The {t} move up to {n} in the lottery! Good news!', 'Up to {n} for the {t}! A fine night in the lottery.', 'The {t} jump to {n}! A better pick is coming.', 'The lottery treats the {t} well: {n} pick.'],
+    pick: ['The {t} get {p}, {pos}, {n} overall! Welcome!', '{p} joins the {t}, {n} overall! Great pick!', 'Welcome to the {t}, {p}! {n} overall.', 'The {t} select {p}, {pos}. The future looks bright!'],
     loss: ['The {t} lose {w}-{l}, but the {o} had to work for it. Next one is ours!', 'Tough one, {w}-{l} to the {o}. Plenty of season left!', 'One bad night. {o} {w}, {t} {l}. Back at it next game!', 'Lost {w}-{l}. The {t} will bounce back, I can feel it.'],
     otLoss: ['Lost in {how}, {w}-{l}, but we got a point!', 'So close! The {o} win it in {how}, {w}-{l}. Positives everywhere.', 'A point against the {o} in {how}. We take it.', '{w}-{l} in {how}. The {t} showed real fight.'],
     pLoss: ['Game {gm} goes to the {o}, {w}-{l}. The {t} can answer in the next one!', 'One loss, {w}-{l}. Round {r} is far from over!', 'Tough one, {o} {w}, {t} {l}. Back at it for the next game!', 'Lost game {gm}, {w}-{l}. The {t} can bounce back!'],
@@ -121,7 +133,7 @@ export const VOICES: Voice[] = [
   } },
 ];
 
-type Ev = { id: string; kind: Kind; date: string; mine: boolean; ctx: Record<string, string | number> };
+type Ev = { id: string; kind: Kind; date: string; mine: boolean; ctx: Record<string, string | number>; /** League news that is never held back to one post in three about other teams (the draft). */ open?: true };
 
 /** FNV-1a of a string, mixed (the same stream the league uses for its own seeds). */
 function hashString(s: string): number {
@@ -170,6 +182,14 @@ function events(st: LeagueState): Ev[] {
   }
   const out: Ev[] = [];
   const today = addDays(st.start, st.day);
+
+  // The draft: the lottery places turned over and the picks made, newest first (nothing not yet turned over).
+  const posOf = (p: string): string => ({ C: 'centre', LW: 'left wing', RW: 'right wing', LD: 'defenceman', RD: 'defenceman', G: 'goalie' })[p] ?? p;
+  for (const l of draftLines(st)) {
+    const ctx: Record<string, string | number> = { ...l.ctx, t: nickOf(l.club) };
+    if (typeof ctx.pos === 'string') ctx.pos = posOf(ctx.pos);
+    out.push({ id: l.id, kind: l.kind, date: l.date, mine: l.club === me, ctx, open: true });
+  }
 
   // The summer: the user's team's retirements and new players.
   if (st.offseason !== null) {
@@ -281,7 +301,7 @@ export function socialPosts(st: LeagueState, limit: number): SocialPost[] {
   let other = 0;
   for (const e of events(st)) {
     if (seen.has(e.id)) continue;
-    if (!e.mine && (other + 1) * 3 > posts.length + 1) continue;
+    if (!e.mine && e.open !== true && (other + 1) * 3 > posts.length + 1) continue;
     const speakers = VOICES.filter((v) => v.says[e.kind] !== undefined);
     const h = (hashString(`social:${e.id}`) ^ st.seed) >>> 0;
     let voice = speakers[0]!;
@@ -300,7 +320,7 @@ export function socialPosts(st: LeagueState, limit: number): SocialPost[] {
     }
     if (text === '') continue;
     seen.add(e.id);
-    if (!e.mine) other++;
+    if (!e.mine && e.open !== true) other++;
     posts.push({ id: e.id, handle: voice.handle, text, date: e.date, mine: e.mine });
   }
   return posts.slice(0, limit);

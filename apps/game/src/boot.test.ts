@@ -478,7 +478,7 @@ describe('the off-season', () => {
     await newGame();
     await playToTheFinal();
     expect(location.hash).toBe('#/offseason');
-    const o = await client().get({ kind: 'offseason' });
+    let o = await client().get({ kind: 'offseason' });
     // The top bar: one filled button, no sim buttons, the status.
     expect($$('.sim button').map((b) => b.textContent)).toEqual(['Start 2027-28']);
     expect($('.sim button')!.classList.contains('primary')).toBe(true);
@@ -490,7 +490,17 @@ describe('the off-season', () => {
     expect(head).toContain(o.finalist.name.split(' ').slice(-1)[0]!);
     // The sections, in order, then the button again.
     // "Released" is drawn beside "Retired" only when somebody was released.
-    expect($$('.page-offseason h2').map((e) => e.textContent)).toEqual(['Awards', 'Your team', 'Retired', ...((o.released ?? []).length > 0 ? ['Released'] : []), 'Risers', 'Fallers', 'New players', 'Re-signed']);
+    // The draft is open when the season closes: the lottery first, none of the summer's results yet.
+    expect($$('.page-offseason h2').map((e) => e.textContent)).toEqual(['Lottery', 'Awards', 'Your team', 'Retired', 'Re-signed']);
+    expect($$('.page-offseason .lottery li')).toHaveLength(16);
+    expect($('.page-offseason a[href="#/draft"]')!.textContent).toBe('Draft');
+    // The staff run the draft; the summer's rest is there.
+    await client().draftSim('end');
+    window.dispatchEvent(new HashChangeEvent('hashchange'));
+    await until(() => $$('.page-offseason h2').some((e) => e.textContent === 'New players'), 20_000);
+    o = await client().get({ kind: 'offseason' });
+    expect($$('.page-offseason h2').map((e) => e.textContent)).toEqual(['Lottery', 'Awards', 'Your team', 'Draft class', 'Retired', ...((o.released ?? []).length > 0 ? ['Released'] : []), 'Risers', 'Fallers', 'New players', 'Re-signed']);
+    expect($$('.page-offseason .os-drafted tbody tr')).toHaveLength(o.drafted!.length);
     expect($$('.page-offseason .os-released tbody tr:not(.group)').length).toBe((o.released ?? []).length);
     expect($('.page-offseason')!.textContent).toContain(o.club.record);
     expect($('.page-offseason')!.textContent).toContain(o.club.rank);
@@ -501,7 +511,7 @@ describe('the off-season', () => {
     const shown = rows.map((r) => r.classList.contains('mine'));
     expect(shown.filter(Boolean)).toHaveLength(o.retired.filter((r) => r.mine).length);
     expect(shown).toEqual([...shown].sort((a, b) => Number(b) - Number(a)));
-    expect($$('.page-offseason a.plink').every((a) => /^#\/player\//.test(a.getAttribute('href')!))).toBe(true);
+    expect($$('.page-offseason a.plink').filter((a) => a.closest('.os-drafted') === null).every((a) => /^#\/player\//.test(a.getAttribute('href')!))).toBe(true);
     expect($$('.page-offseason .os-risers li').length).toBe(o.risers.length);
     expect($$('.page-offseason .os-fallers li').length).toBe(o.fallers.length);
     expect($$('.page-offseason .os-rookies tbody tr').length).toBe(o.rookies.length);

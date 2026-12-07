@@ -8,6 +8,7 @@ import type { AwardPickView, ClubTag, OffseasonView, Potential, Trend } from './
 import { ord } from './format';
 import { AWARD_KEYS, awardLabel } from './award-words';
 import { clubTags, wholeRating } from './views';
+import { draftDayView } from './views-draft';
 
 /** The days a trend mark stays after the growth step that made it. */
 export const TREND_DAYS = 30;
@@ -136,6 +137,8 @@ export function offseasonView(st: LeagueState): OffseasonView {
   const playoffs = po?.champion === mine ? 'Champions' : last === undefined ? 'Missed' : last.round === po!.rounds ? 'Lost final' : `Out in round ${last.round}`;
   const whole = (m: { id: string; name: string; from: number; to: number }) => ({ id: m.id, name: m.name, from: wholeRating(m.from), to: wholeRating(m.to) });
   const dress = (p: { id: string; name: string; age: number; position: string; overall: number }) => ({ id: p.id, name: p.name, age: p.age, position: p.position, overall: wholeRating(p.overall) });
+  const day = draftDayView(st);
+  const onRoster = new Set(st.clubs.flatMap((c) => c.players.map((p) => p.id)));
   return {
     season: o.season, next: o.next, champion: tag(o.champion), finalist: tag(o.finalist),
     club: { record: `${r.w}-${r.l}-${r.otl}`, rank: `${ord(row.divisionRank)} ${row.division}`, playoffs },
@@ -148,5 +151,7 @@ export function offseasonView(st: LeagueState): OffseasonView {
     resigned: o.resigned.filter((x) => x.club === mine).map((x) => ({ id: x.id, name: x.name, years: x.years, capHit: x.capHit })),
     holes: o.holes.slice(),
     ...(o.awards === undefined ? {} : awardsView(o.awards, mine)),
+    ...(day === null ? {} : { draft: day }),
+    ...(o.drafted === undefined ? {} : { drafted: o.drafted.map((x) => ({ ...x, player: onRoster.has(x.id) })) }),
   };
 }
