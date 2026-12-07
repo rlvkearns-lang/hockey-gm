@@ -13,3 +13,4 @@ export { closeSeason, startNextSeason, retireChance } from './offseason';
 export { nextSeasonLabel } from './labels';
 export { makeRookie } from './rookies';
 export { TUNING } from './tuning';
+export { seasonLines, careerBaseFrom, withCareers, ordinal } from './careers';

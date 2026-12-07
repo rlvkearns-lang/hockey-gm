@@ -27,7 +27,7 @@
  * - retired skaters aged 37 or younger with 50+ points in their last season (% of retired skaters) and the yearly retirement rate of skaters rated
  *   84+ aged 34 to 37: pooled over summers 2 to 10;
  * - retirements a year: the mean of summers 2 to 10 (summer 1 clears the real file's old men and is printed alone);
- * - the closed-season save (JSON right after `closeSeason`, the season's results still in it): every season under
+ * - the closed-season save (JSON right after `closeSeason`, the season's results still in it; the careers file is passed to `newLeague`, and the "after season 10 against season 1" row reads the save without `careers`, `alumni`, `careerBase` and `awards`, which have a row of their own, KB a season): every season under
  *   4.8 MB, and after season 10 no more than 3% larger than after season 1;
  * - fights (season 10, the mean over the seeds; the first season's are printed beside them in the details): players
  *   with a fight and with five or more against the ranges of the sim's SEASON_ROWS, fights a game within 15% of 0.233;
@@ -44,12 +44,23 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { PENALTY_FACTS, simulateQuick, type SimResult, type SimSetup } from '@hockey/sim';
-import { closeSeason, lockAge, newLeague, potentialOverall, saveToJson, simUntil, skaterTotals, startNextSeason, TUNING, type LeagueFile, type LeagueState, type Tier } from '../src/index';
+import { closeSeason, lockAge, newLeague, potentialOverall, saveToJson, simUntil, skaterTotals, startNextSeason, TUNING, type CareersFile, type LeagueFile, type LeagueState, type Tier } from '../src/index';
 import { gauss, streamOf } from '../src/growth';
 import { SEASON_ROWS } from '@hockey/sim/scripts/penalty-scorecard';
 
 const ROOT = resolve(import.meta.dirname, '../../..');
 const LEAGUE_PATH = process.env.LEAGUE ?? resolve(ROOT, 'packages/data/league.json');
+const CAREERS_PATH = resolve(ROOT, 'packages/data/careers.json');
+/** The fields the careers and awards plans add to the save: the size rows read the closed-season save without them, and one row measures them. */
+const CAREER_FIELDS = ['careers', 'alumni', 'careerBase', 'awards'] as const;
+/** The closed state's save size in bytes: whole, without the career fields, and the career fields alone. */
+function saveSizes(st: LeagueState): { whole: number; plain: number; career: number } {
+  const whole = saveToJson(st).length;
+  const rest: Record<string, unknown> = { ...st };
+  const career: Record<string, unknown> = {};
+  for (const k of CAREER_FIELDS) { if (k in rest) career[k] = rest[k]; delete rest[k]; }
+  return { whole, plain: JSON.stringify(rest).length, career: JSON.stringify(career).length };
+}
 const PACE = 82 / 84;
 /** The NHL's fights a game (0.233, the data file's; penalty-leaders.ts prints the same figure). */
 const NHL_FIGHTS_A_GAME = PENALTY_FACTS.fights;
@@ -66,6 +77,8 @@ export type SeasonRec = {
   retiredHot: [number, number]; vetRetire: [number, number];
   /** Most points and most goals by one player in the regular season (raw), the closed-season save (bytes). */
   maxPoints: number; maxGoals: number; saveClosed: number;
+  /** The closed-season save without careers, alumni, careerBase and awards; those four fields alone (bytes). */
+  savePlain: number; careerBytes: number;
   /** Over the men at this season's start and the next: the largest gain, and the change by age band [sum, men]. */
   maxGain: number; change: Record<BandKey, [number, number]>;
 };
@@ -106,7 +119,7 @@ function newTiers(st: LeagueState): SeedRec['tiers'] {
 }
 
 /** Plays `seasons` seasons of `file` on league seed `seed`. `onDayZero` sees the state at the start of every season (the first, and each after `startNextSeason`, the last included). */
-export function playSeed(file: LeagueFile, seed: number, seasons: number, onDayZero?: (st: LeagueState) => void): SeedRec {
+export function playSeed(file: LeagueFile, seed: number, seasons: number, onDayZero?: (st: LeagueState) => void, careers?: CareersFile): SeedRec {
   const t0 = performance.now();
   let goals = 0, teamGames = 0;
   const sim = (setup: SimSetup): SimResult => {
@@ -114,7 +127,7 @@ export function playSeed(file: LeagueFile, seed: number, seasons: number, onDayZ
     if (setup.kind === 'regular') { goals += r.score.home + r.score.away; teamGames += 2; }
     return r;
   };
-  let st = newLeague(file, file.clubs[0]!.id, seed, { growth: true });
+  let st = newLeague(file, file.clubs[0]!.id, seed, { growth: true, careers });
   const tiers = newTiers(st);
   const change = Object.fromEntries(BANDS.map(([k]) => [k, { all: [0, 0], skaters: [0, 0], goalies: [0, 0] }])) as SeedRec['change'];
   const recs: SeasonRec[] = [];
@@ -147,7 +160,8 @@ export function playSeed(file: LeagueFile, seed: number, seasons: number, onDayZ
     const top50 = [...totals].sort((a, b) => b.p - a.p || (a.id < b.id ? -1 : 1)).slice(0, 50);
     const leader = Math.max(...totals.map((t) => t.p)) * PACE;
     const closed = closeSeason(st);
-    const saveClosed = saveToJson(closed).length;
+    const sizes = saveSizes(closed);
+    const saveClosed = sizes.whole;
     if (s === seasons - 1) saveBytes = saveClosed;
     if (s === 0) saveFirst = saveClosed;
     const o = closed.offseason!;
@@ -161,7 +175,7 @@ export function playSeed(file: LeagueFile, seed: number, seasons: number, onDayZ
       top50age: mean(top50.map((t) => start.get(t.id)?.age ?? NaN)), retired: o.retired.length, rookies: o.rookies.length,
       withFight: totals.filter((t) => t.fights >= 1).length, withFive: totals.filter((t) => t.fights >= 5).length,
       fightsAGame: totals.reduce((a, t) => a + t.fights, 0) / teamGames,
-      maxPoints: Math.max(...totals.map((t) => t.p)), maxGoals: Math.max(...totals.map((t) => t.g)), saveClosed,
+      maxPoints: Math.max(...totals.map((t) => t.p)), maxGoals: Math.max(...totals.map((t) => t.g)), saveClosed, savePlain: sizes.plain, careerBytes: sizes.career,
       maxGain: -Infinity, change: Object.fromEntries(BANDS.map(([k]) => [k, [0, 0]])) as SeasonRec['change'],
     };
     recs.push(rec);
@@ -241,7 +255,8 @@ export function rows(recs: SeedRec[]): Row[] {
   per('Yearly retirement rate of skaters rated 84 or more aged 34 to 37 (%)', '0 to 15', 0, 15, pooled((s) => s.vetRetire), (x) => f(x, 1));
   per('Closed-season save, largest of every season (MB)', 'under 4.8', 0, 4.8, (r) => Math.max(...r.seasons.map((s) => s.saveClosed)) / 1e6);
   if (recs.every((r) => r.seasons.length >= TEN)) {
-    per('Closed-season save after season 10 against season 1 (%)', 'at most +3', -Infinity, 3, (r) => 100 * (r.seasons[TEN - 1]!.saveClosed / r.seasons[0]!.saveClosed - 1), (x) => sg(x, 1));
+    per('Closed-season save after season 10 against season 1 (%)', 'at most +3', -Infinity, 3, (r) => 100 * (r.seasons[TEN - 1]!.savePlain / r.seasons[0]!.savePlain - 1), (x) => sg(x, 1));
+    per('Careers and awards a season (KB)', 'at most 90', -Infinity, 90, (r) => (r.seasons[TEN - 1]!.careerBytes - r.seasons[0]!.careerBytes) / (TEN - 1) / 1000, (x) => f(x, 1));
   }
   per('Largest one-year gain in overall, any player (every season)', 'at most 16', -Infinity, 16, (r) => Math.max(...r.seasons.map((s) => s.maxGain)), (x) => f(x, 1));
   per('Most points by one player in a season (raw, every season)', 'at most 165', -Infinity, 165, (r) => Math.max(...r.seasons.map((s) => s.maxPoints)), (x) => f(x, 0));
@@ -327,7 +342,8 @@ function applyTune(): void {
 if (!isMainThread && workerData?.seasonsScorecard === true) {
   applyTune();
   const file = JSON.parse(readFileSync(workerData.leaguePath, 'utf8')) as LeagueFile;
-  parentPort!.postMessage((workerData.seeds as number[]).map((s) => playSeed(file, s, workerData.seasons as number)));
+  const careers = JSON.parse(readFileSync(CAREERS_PATH, 'utf8')) as CareersFile;
+  parentPort!.postMessage((workerData.seeds as number[]).map((s) => playSeed(file, s, workerData.seasons as number, undefined, careers)));
 } else if (isMainThread && import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const n = Number(process.argv[2] ?? 3), seasons = Number(process.argv[3] ?? 10), workers = Number(process.argv[4] ?? 4), first = Number(process.argv[5] ?? 1);
   applyTune();

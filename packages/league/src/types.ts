@@ -181,7 +181,13 @@ export type NewsItem = {
 /** A player in the off-season's lists (retired, signed as a rookie). */
 /** A retired man's last regular season (a goalie also has `w` and `svPct`, 0..1). Absent in a save whose summer was worked out before it was recorded. */
 export type LastSeason = { gp: number; g: number; a: number; p: number; w?: number; svPct?: number };
-export type OffseasonPlayer = { id: string; name: string; club: string; age: number; position: string; overall: number; last?: LastSeason };
+export type OffseasonPlayer = {
+  id: string; name: string; club: string; age: number; position: string; overall: number; last?: LastSeason;
+  /** A retired man's regular-season career, real plus sim, the season just played included (`w`: a goalie's wins). */
+  career?: { gp: number; g: number; a: number; p: number; w?: number };
+};
+/** A man who retired in this save, kept for good. `last`: the last season he played ("2031-32"). */
+export type Alumnus = { name: string; position: string; nhlId: number; club: string; last: string };
 export type Mover = { id: string; name: string; from: number; to: number };
 /** What the summer did, kept from `closeSeason` until `startNextSeason`. Clubs are ids. */
 export type OffseasonSummary = {
@@ -242,4 +248,10 @@ export type LeagueState = {
   gamesBefore: Record<string, number>;
   /** One entry for each finished season, oldest first. */
   history: HistoryEntry[];
+  /** Each man's sim seasons, one line a season, by player id (kept for good, retired men too). Absent reads as empty. */
+  careers?: Record<string, CareerBook>;
+  /** Every man who retired in this save, by player id. Absent reads as empty. */
+  alumni?: Record<string, Alumnus>;
+  /** Regular-season sums before the current season (real seasons plus sim seasons), men on a roster only: skater [gp, g, a], goalie [gp, w, so]. Absent reads as zeros. */
+  careerBase?: Record<string, number[]>;
 };

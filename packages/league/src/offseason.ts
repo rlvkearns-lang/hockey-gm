@@ -5,6 +5,7 @@
  * older and sets up the next schedule. Every draw comes from a named stream on the save's seed, the season label and the
  * player id, so the same save always has the same summer.
  */
+import { seasonLines } from './careers';
 import { firstYear, flatContract, nextSeasonLabel } from './labels';
 import { generateSchedule } from './schedule';
 import { playedShare } from './season';
@@ -16,7 +17,7 @@ import { goalieTotals, skaterTotals } from './stats';
 import { emptyBook } from './stats';
 import { TUNING } from './tuning';
 import { mix32 } from './util';
-import type { LastSeason, ClubState, Contract, HistoryEntry, LeaguePlayer, LeagueState, Mover, OffseasonPlayer, OffseasonSummary } from './types';
+import type { Alumnus, CareerBook, LastSeason, ClubState, Contract, HistoryEntry, LeaguePlayer, LeagueState, Mover, OffseasonPlayer, OffseasonSummary } from './types';
 
 function historyEntry(st: LeagueState): HistoryEntry {
   const p = st.playoffs!;
@@ -140,6 +141,7 @@ function ppg(st: LeagueState, p: LeaguePlayer): number {
 
 /** The retirements of the summer: out of the clubs, `dev` and `shown`; returns who went. */
 function retire(st: LeagueState): { retired: OffseasonPlayer[]; holes: string[] } {
+  const before = st.clubs;
   const level = replacementLevels(st.clubs);
   const retired: OffseasonPlayer[] = [];
   const names = new Map(st.clubs.flatMap((c) => c.players.map((p) => [p.id, p.name] as const)));
@@ -147,14 +149,23 @@ function retire(st: LeagueState): { retired: OffseasonPlayer[]; holes: string[] 
   st.clubs = st.clubs.map((c) => {
     const gone = new Set(c.players.filter((p) => retires(p, level[groupKey(p)], st.seed, st.season, ppg(st, p))).map((p) => p.id));
     if (gone.size === 0) return c;
-    for (const p of c.players) if (gone.has(p.id)) retired.push({ id: p.id, name: p.name, club: c.id, age: p.age, position: p.position, overall: p.overall, last: lastSeason(st, p) });
+    for (const p of c.players) if (gone.has(p.id)) {
+      const b = st.careerBase?.[p.id] ?? [0, 0, 0];
+      const career = p.position === 'G' ? { gp: b[0]!, g: 0, a: 0, p: 0, w: b[1]! } : { gp: b[0]!, g: b[1]!, a: b[2]!, p: b[1]! + b[2]! };
+      retired.push({ id: p.id, name: p.name, club: c.id, age: p.age, position: p.position, overall: p.overall, last: lastSeason(st, p), career });
+    }
     const r = without(c, gone, (id) => names.get(id) ?? id);
     if (c.id === st.userClub) holes.push(...r.holes);
     return r.club;
   });
   const dev = { ...st.dev }, shown = { ...st.shown };
-  for (const r of retired) { delete dev[r.id]; delete shown[r.id]; }
-  st.dev = dev; st.shown = shown;
+  const base = { ...st.careerBase }, alumni: Record<string, Alumnus> = { ...st.alumni };
+  const nhl = new Map(st.clubs.length === 0 ? [] : before.flatMap((c) => c.players.map((p) => [p.id, p.nhlId] as const)));
+  for (const r of retired) {
+    delete dev[r.id]; delete shown[r.id]; delete base[r.id];
+    alumni[r.id] = { name: r.name, position: r.position, nhlId: nhl.get(r.id) ?? 0, club: r.club, last: st.season };
+  }
+  st.dev = dev; st.shown = shown; st.careerBase = base; st.alumni = alumni;
   return { retired, holes };
 }
 
@@ -280,6 +291,25 @@ function shownNext(st: LeagueState, rookies: ReadonlySet<string>): LeagueState['
   return out;
 }
 
+/** The season's lines join `careers`, and its regular sums join `careerBase` (before anyone retires: the books still hold everyone). Replaces both, never mutates. */
+function addCareers(st: LeagueState): void {
+  const lines = seasonLines(st);
+  const careers: Record<string, CareerBook> = { ...st.careers };
+  for (const [id, l] of Object.entries(lines)) {
+    const old = careers[id];
+    careers[id] = { r: [...(old?.r ?? []), ...l.r], p: [...(old?.p ?? []), ...l.p] };
+  }
+  const base: Record<string, number[]> = { ...st.careerBase };
+  const gone = new Set(st.clubs.flatMap((c) => c.players.map((p) => p.id)));
+  for (const c of st.clubs) for (const p of c.players) if (base[p.id] === undefined) base[p.id] = [0, 0, 0];
+  for (const [id, l] of Object.entries(lines)) {
+    if (!gone.has(id)) continue;
+    const b = base[id] ?? [0, 0, 0], r = l.r[0]!;
+    base[id] = [b[0]! + r[2]!, b[1]! + r[3]!, b[2]! + (st.stats.regular.goalies[id] !== undefined ? r[8]! : r[4]!)];
+  }
+  st.careers = careers; st.careerBase = base;
+}
+
 /** After the final: the summer. Idempotent once `offseason` is set. */
 export function closeSeason(state: LeagueState): LeagueState {
   if (!state.growth) throw new Error('growth is off: there is no off-season');
@@ -287,6 +317,7 @@ export function closeSeason(state: LeagueState): LeagueState {
   if (state.phase !== 'done' || state.playoffs === null || state.playoffs.champion === null) throw new Error('the season is not over: play the final first');
   const st: LeagueState = { ...state, clubs: state.clubs.slice(), history: state.history.slice() };
   const entry = historyEntry(st);
+  addCareers(st);
   summerGrowth(st);
   st.dev = shiftPotential(st.clubs, st.dev, st.stats, st.seed, st.season);
   const { retired, holes } = retire(st);
@@ -306,6 +337,7 @@ export function closeSeason(state: LeagueState): LeagueState {
   // The season just played joins every man's career games (a retired man is gone, a rookie starts at 0).
   const before: Record<string, number> = {};
   for (const c of st.clubs) for (const p of c.players) before[p.id] = signed.added.has(p.id) ? 0 : gamesOf(p, st.stats, st.gamesBefore[p.id]);
+  for (const id of signed.added) st.careerBase![id] = [0, 0, 0];
   st.gamesBefore = before;
   st.shown = shownNext(st, signed.added);
   return st;

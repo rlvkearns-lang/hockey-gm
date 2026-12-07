@@ -19,13 +19,14 @@ import { generateSchedule, scheduleFromFile } from './schedule';
 import { emptyRecord, places, playoffCertainty } from './standings';
 import { attrsBefore, growthStep, habitLineOf, habitsAt, makeDev, rerate } from './growth';
 import { firstYear } from './labels';
+import { careerBaseFrom, marksPassed, ordinal } from './careers';
 import { initialGames, shownFor } from './potential';
 import { addGame, emptyBook } from './stats';
 import { TUNING } from './tuning';
-import type { ClubState, GameRecord, GameSlot, LeagueFile, LeagueState, NewsItem, StatBook } from './types';
+import type { CareersFile, ClubState, GameRecord, GameSlot, LeagueFile, LeagueState, NewsItem, StatBook } from './types';
 import { addDays, dateOf, dayNumber, gameSeed } from './util';
 
-export function newLeague(file: LeagueFile, userClub: string, seed: number, opts?: { growth?: boolean }): LeagueState {
+export function newLeague(file: LeagueFile, userClub: string, seed: number, opts?: { growth?: boolean; careers?: CareersFile }): LeagueState {
   const clubs: ClubState[] = file.clubs.map((c) => ({
     id: c.id, name: c.name, conference: c.conference, division: c.division, colour: c.colour,
     players: c.players, cap: c.cap, lines: null, units: null, tactics: null, goalie: null, scratches: [],
@@ -56,7 +57,7 @@ export function newLeague(file: LeagueFile, userClub: string, seed: number, opts
     version: 3, season: file.season, seed, userClub, day: 0, start, clubs, capLimits: file.capLimits, schedule, results: {},
     playoffs: null, phase: 'regular', news: [], records, stats,
     growth, dev, trend: null, shown, gamesBefore, offseason: null, history: [],
-    ...(growth ? { habitLine: habitLineOf(clubs.flatMap((c) => c.players)) } : {}),
+    ...(growth ? { habitLine: habitLineOf(clubs.flatMap((c) => c.players)), careerBase: careerBaseFrom(clubs, opts?.careers, undefined) } : {}),
   };
 }
 
@@ -260,16 +261,20 @@ function newsForGame(st: LeagueState, slot: GameSlot, r: SimResult, book: StatBo
   }
   for (const l of r.skaters) {
     if (l.goals >= 3) pushNews(st, slot.day, { kind: 'hatTrick', text: `${who(l.id)} scores ${l.goals === 3 ? 'a hat trick' : `${l.goals} goals`} for the ${name(slot[l.side])}`, club: slot[l.side], player: l.id, game: slot.id });
-    if (playoff || (l.goals === 0 && l.assists === 0)) continue;
+    if (playoff) continue;
     const s = book.skaters[l.id]!;
+    careerNews(st, slot, l.id, who(l.id), slot[l.side], false, [s.gp - 1, s.g - l.goals, s.g + s.a - l.goals - l.assists], [s.gp, s.g, s.g + s.a]);
+    if (l.goals === 0 && l.assists === 0) continue;
     for (const t of TUNING.milestones.goals) if (s.g >= t && s.g - l.goals < t) pushNews(st, slot.day, { kind: 'milestone', text: `${who(l.id)} reaches ${t} goals`, club: slot[l.side], player: l.id, game: slot.id });
     const p = s.g + s.a, before = p - l.goals - l.assists;
     for (const t of TUNING.milestones.points) if (p >= t && before < t) pushNews(st, slot.day, { kind: 'milestone', text: `${who(l.id)} reaches ${t} points`, club: slot[l.side], player: l.id, game: slot.id });
   }
   if (!playoff) {
     for (const g of r.goalies) {
+      const b = book.goalies[g.id]!;
+      careerNews(st, slot, g.id, who(g.id), slot[g.side], true, [b.gp - 1, b.w - (g.decision === 'W' ? 1 : 0), b.so - (g.shutout ? 1 : 0)], [b.gp, b.w, b.so]);
       if (g.decision !== 'W') continue;
-      const w = book.goalies[g.id]!.w;
+      const w = b.w;
       if ((TUNING.milestones.goalieWins as readonly number[]).includes(w)) pushNews(st, slot.day, { kind: 'milestone', text: `${who(g.id)} wins his ${w}th game`, club: slot[g.side], player: g.id, game: slot.id });
     }
     for (const side of ['home', 'away'] as const) {
@@ -288,6 +293,25 @@ function newsForGame(st: LeagueState, slot: GameSlot, r: SimResult, book: StatBo
     // A 0-0 game decided in a shootout: the loser stopped everything too, but his club lost.
     const text = g.decision === 'W' || g.decision === null ? `${who(g.id)} shuts out the ${other}` : `${who(g.id)} stopped all ${g.saves} shots in a shootout loss to the ${other}`;
     pushNews(st, slot.day, { kind: 'shutout', text, club: slot[g.side], player: g.id, game: slot.id });
+  }
+}
+
+/**
+ * Career marks passed in this game (regular season): his base from before the season plus the season's book, before and
+ * after the game. Skater `[gp, g, p]`, goalie `[gp, w, so]`; a man with no base counts from zero.
+ */
+function careerNews(st: LeagueState, slot: GameSlot, id: string, name: string, club: string, goalie: boolean, before: number[], after: number[]): void {
+  const base = st.careerBase?.[id] ?? [0, 0, 0], M = TUNING.careerMarks;
+  const sum = (x: number[]) => [base[0]! + x[0]!, base[1]! + x[1]!, (goalie ? base[2]! : base[1]! + base[2]!) + x[2]!];
+  const b = sum(before), a = sum(after);
+  const put = (text: string) => pushNews(st, slot.day, { kind: 'milestone', text, club, player: id, game: slot.id });
+  for (const m of marksPassed(b[0]!, a[0]!, { list: M.games })) put(`${name} plays his ${ordinal(m)} game`);
+  if (goalie) {
+    for (const m of marksPassed(b[1]!, a[1]!, { every: M.winsEvery, from: M.winsFrom })) put(`${name} wins his ${ordinal(m)} game`);
+    for (const m of marksPassed(b[2]!, a[2]!, { list: M.shutouts })) put(`${name} earns his ${ordinal(m)} shutout`);
+  } else {
+    for (const m of marksPassed(b[1]!, a[1]!, { every: M.goalsEvery })) put(`${name} scores his ${ordinal(m)} goal`);
+    for (const m of marksPassed(b[2]!, a[2]!, { list: M.points })) put(`${name} reaches ${m.toLocaleString('en-US')} points`);
   }
 }
 

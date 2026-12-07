@@ -22,6 +22,8 @@ export const TUNING = {
   newsCap: 200,
   /** Season milestones (regular season): goals and points. */
   milestones: { goals: [20, 30, 40, 50, 60], points: [50, 75, 100, 125], goalieWins: [30, 40] },
+  /** Career marks (regular season): a goal total every `goalsEvery`, point and game totals, wins from `winsFrom` every `winsEvery`, shutouts. */
+  careerMarks: { goalsEvery: 100, points: [500, 1000, 1500, 2000], games: [500, 1000, 1500], winsFrom: 200, winsEvery: 100, shutouts: [50, 100] },
   /** The user club's win or winless streaks are news from this length. */
   streakNews: 4,
   /** The day's three stars: a skater scores goals and assists, a goalie saves (per save), a shutout and a win. */

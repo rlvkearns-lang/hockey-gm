@@ -2,7 +2,8 @@
 import { habitLineOf, makeDev, ownHabits } from './growth';
 import { initialGames, shownFor } from './potential';
 import { SKATER_ATTRS } from '@hockey/engine';
-import type { Dev, LeagueFile, LeaguePlayer, LeagueState } from './types';
+import { withCareers } from './careers';
+import type { CareersFile, Dev, LeagueFile, LeaguePlayer, LeagueState } from './types';
 
 export function saveToJson(state: LeagueState): string {
   return JSON.stringify(state);
@@ -14,7 +15,7 @@ const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object
  * A state from a save. Throws "not a hockey-gm save" for text that is not JSON or not a saved league, and names the
  * field for a save that is damaged (checks the fields the season layer and the page rely on, not every game record).
  */
-export function loadFromJson(text: string, file?: LeagueFile): LeagueState {
+export function loadFromJson(text: string, file?: LeagueFile, careers?: CareersFile): LeagueState {
   let s: unknown;
   try { s = JSON.parse(text); } catch { throw new Error('not a hockey-gm save: the file is not JSON'); }
   if (!isObj(s) || !('version' in s) || !('clubs' in s) || !('userClub' in s)) throw new Error('not a hockey-gm save');
@@ -53,7 +54,7 @@ export function loadFromJson(text: string, file?: LeagueFile): LeagueState {
     if (!isObj(s.dev)) bad('dev', 'is missing');
     if (s.trend !== null && !(isObj(s.trend) && typeof s.trend.day === 'number' && isObj(s.trend.overall))) bad('trend', 'is not null or a day with overalls');
   }
-  return withContracts(toVersion3(withDeking(s as unknown as LeagueState)), file);
+  return withCareers(withContracts(toVersion3(withDeking(s as unknown as LeagueState)), file), careers);
 }
 
 /**
