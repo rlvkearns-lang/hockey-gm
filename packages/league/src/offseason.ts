@@ -7,6 +7,7 @@
  */
 import { playedShare } from './season';
 import { growthStep, rerate } from './growth';
+import { gamesOf, shiftPotential, showPotential } from './potential';
 import { leagueOrder } from './standings';
 import { goalieTotals, skaterTotals } from './stats';
 import { TUNING } from './tuning';
@@ -64,6 +65,20 @@ function movers(st: LeagueState): { risers: Mover[]; fallers: Mover[] } {
   return { risers: all.filter((m) => m.to > m.from).slice(0, 5), fallers: all.filter((m) => m.to < m.from).reverse().slice(0, 5) };
 }
 
+/**
+ * `shown` for next season: made again for everyone with last season's as `prev` (a tier moves at most one rung), on the man
+ * as he will be then (a year older, so a man who turns his lock age is locked), from the next label's stream.
+ */
+function shownNext(st: LeagueState): LeagueState['shown'] {
+  const next = nextSeasonLabel(st.season);
+  const out: LeagueState['shown'] = {};
+  for (const c of st.clubs) for (const p of c.players) {
+    const d = st.dev[p.id];
+    if (d !== undefined) out[p.id] = showPotential({ ...p, age: p.age + 1 }, d, gamesOf(p, st.stats), st.seed, next, st.shown[p.id]);
+  }
+  return out;
+}
+
 /** After the final: the summer. Idempotent once `offseason` is set. */
 export function closeSeason(state: LeagueState): LeagueState {
   if (!state.growth) throw new Error('growth is off: there is no off-season');
@@ -72,6 +87,7 @@ export function closeSeason(state: LeagueState): LeagueState {
   const st: LeagueState = { ...state, clubs: state.clubs.slice(), history: state.history.slice() };
   const entry = historyEntry(st);
   summerGrowth(st);
+  st.dev = shiftPotential(st.clubs, st.dev, st.stats, st.seed, st.season);
   const summary: OffseasonSummary = {
     season: st.season, next: nextSeasonLabel(st.season), champion: entry.champion, finalist: entry.finalist,
     retired: [], risers: [], fallers: [], rookies: [], resigned: [], holes: [],
@@ -80,5 +96,6 @@ export function closeSeason(state: LeagueState): LeagueState {
   summary.risers = risers; summary.fallers = fallers;
   st.history.push(entry);
   st.offseason = summary;
+  st.shown = shownNext(st);
   return st;
 }

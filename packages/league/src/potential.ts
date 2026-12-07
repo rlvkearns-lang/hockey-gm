@@ -109,3 +109,49 @@ export function shownFor(st: { clubs: { players: LeaguePlayer[] }[]; dev: Record
   for (const c of st.clubs) for (const p of c.players) { const d = st.dev[p.id]; if (d !== undefined) out[p.id] = showPotential(p, d, gamesOf(p, st.stats), st.seed, st.season); }
   return out;
 }
+
+/** The position group a player is ranked in: forwards, defence or goalies. */
+const groupOf = (position: string): 'F' | 'D' | 'G' => (position === 'G' ? 'G' : position === 'LD' || position === 'RD' ? 'D' : 'F');
+
+/**
+ * The summer shift of the hidden potential (the owner's rule: potential can go up or down on a few factors). For every
+ * player who will still be growing next season (younger than his lock age then), `d` is his rank among his position
+ * group by production (points a game; goalies save percentage) minus his rank by overall, as a share of the group
+ * (-1 to 1; 0 under `minGames`), and every `pot` moves by `skill * d` plus noise, never below the attribute and never
+ * above max(99, the attribute). A player who will be locked gets `pot` equal to his attributes. A new Dev record (the
+ * old one is not changed). `age` of the player is this season's: ages are made a year on at the next season's start.
+ */
+export function shiftPotential(clubs: { players: LeaguePlayer[] }[], dev: Record<string, Dev>, stats: { regular: StatBook }, seed: number, season: string): Record<string, Dev> {
+  const S = TUNING.offseason.shift;
+  const all = clubs.flatMap((c) => c.players).filter((p) => dev[p.id] !== undefined);
+  const production = (p: LeaguePlayer): number | null => {
+    if (isG(p)) { const g = stats.regular.goalies[p.id]; return g === undefined || g.gp < S.minGames || g.sa === 0 ? null : g.sv / g.sa; }
+    const s = stats.regular.skaters[p.id];
+    return s === undefined || s.gp < S.minGames ? null : (s.g + s.a) / s.gp;
+  };
+  const d = new Map<string, number>();
+  for (const group of ['F', 'D', 'G'] as const) {
+    const men = all.filter((p) => groupOf(p.position) === group && production(p) !== null);
+    const rank = (key: (p: LeaguePlayer) => number): Map<string, number> => {
+      const m = new Map<string, number>();
+      [...men].sort((a, b) => key(a) - key(b) || (a.id < b.id ? -1 : 1)).forEach((p, i) => m.set(p.id, i));
+      return m;
+    };
+    const byProd = rank((p) => production(p)!), byOverall = rank((p) => p.overall);
+    for (const p of men) d.set(p.id, (byProd.get(p.id)! - byOverall.get(p.id)!) / men.length);
+  }
+  const out: Record<string, Dev> = { ...dev };
+  for (const p of all) {
+    const dv = dev[p.id]!;
+    const cur = attrValues(p);
+    if (p.age + 1 >= lockAge(dv)) { out[p.id] = { ...dv, pot: cur.map((v) => nz(v)) }; continue; }
+    const r = streamOf(seed, p.id, `potshift:${season}`);
+    const move = S.skill * (d.get(p.id) ?? 0);
+    out[p.id] = { ...dv, pot: dv.pot.map((x, i) => {
+      const noise = (r() * 2 - 1) * S.noise;
+      const v = cur[i] ?? x;
+      return nz(round1(clamp(x + move + noise, v, Math.max(99, v))));
+    }) };
+  }
+  return out;
+}
