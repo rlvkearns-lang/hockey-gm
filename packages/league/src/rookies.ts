@@ -9,11 +9,12 @@ import { STYLES, blendHabits, groupOf, stylesFor, stylesOf } from '@hockey/engin
 import { TUNING as ENGINE } from '@hockey/engine/src/tuning';
 import FIGHTING from './fighting-table.json';
 import { flatContract } from './labels';
-import { gauss, rerate } from './growth';
+import { GOALIE_KIND, KIND_OF, gauss, makeDev, rerate, streamOf } from './growth';
 import { potentialOverall } from './potential';
+import { prospectAge } from './prospects';
 import { drawName } from './names';
 import { TUNING } from './tuning';
-import type { Dev, LeaguePlayer } from './types';
+import type { ClubState, Dev, LeaguePlayer, Prospect } from './types';
 
 const R = TUNING.rookies;
 const round1 = (x: number): number => Math.round(x * 10) / 10;
@@ -141,12 +142,58 @@ export function takeHabits(p: LeaguePlayer, dev: Dev, pool: readonly LeaguePlaye
  * To regenerate the table after `npm run data:build` moves any fighting rating: `npx tsx packages/league/scripts/fighting-table.ts`
  * (it rewrites the file from packages/data/league.json; test/rookie-fighting.test.ts then passes again).
  */
-export function takeFighting(p: LeaguePlayer, rnd: () => number): LeaguePlayer {
+export function takeFighting(p: LeaguePlayer, rnd: () => number, shares: { F: number; D: number } = R.enforcerShare): LeaguePlayer {
   if (p.position === 'G') return p;
   const g = groupOf(p.position) === 'D' ? 'D' : 'F';
-  const sorted = FIGHTING[g], share = R.enforcerShare[g];
+  const sorted = FIGHTING[g], share = shares[g];
   const u = p.style?.primary === 'Enforcer' ? 1 - share * rnd() : (1 - share) * rnd();
   const x = u * (sorted.length - 1), i = Math.floor(x);
   const v = sorted[i]! + (x - i) * (sorted[Math.min(i + 1, sorted.length - 1)]! - sorted[i]!);
   return { ...p, attrs: { ...p.attrs, fighting: round1(v) } };
+}
+
+/**
+ * A prospect becomes a player: his own id, name, position, shot and size, the age he will play next season at (`minAge` or more), a level
+ * of `p.level` built by `makeRookie` (stream `arrive:{season}` on his id), the entry contract, fighting and a free number on `club`, `drafted`
+ * from his pick, and an NHL id when he is a real prospect's (a generated one has none; `real` stays null: he has no NHL numbers).
+ * `season` is the coming season's label. His hidden potential is `arrivalDev`.
+ */
+export function arrive(p: Prospect, club: ClubState, season: string, seed: number): LeaguePlayer {
+  const A = TUNING.prospects.arrive;
+  const rnd = streamOf(seed, p.id, `arrive:${season}`);
+  let q = makeRookie(rnd, club.id, p.position as Position, p.level, p.id, season);
+  const isG = p.position === 'G';
+  q = {
+    ...q, name: p.name, age: Math.max(A.minAge, prospectAge(p, season)), shoots: p.shoots,
+    ...(isG ? { catches: p.shoots } : {}),
+    heightCm: Math.round(p.height * 2.54), weightKg: Math.round(p.weight * 0.45359),
+    nhlId: /^\d+$/.test(p.id) ? Number(p.id) : 0,
+    ...(p.picked === null ? {} : { drafted: [p.year, p.picked[0], p.picked[1], p.club ?? club.id] as [number, number, number, string] }),
+  };
+  q = takeFighting(q, streamOf(seed, p.id, `rookie-fighting:${season}`), A.enforcerShare);
+  const used = new Set(club.players.map((m) => m.number));
+  return { ...q, number: drawNumber(streamOf(seed, p.id, `number:${season}`), p.position, used) };
+}
+
+/**
+ * His hidden potential: `makeDev` (the rookies' wider ceiling factor), his timing (early or late developer) the prospect's own
+ * (`prospect-grow:timing`), and every growing attribute's potential moved by one shift so the overall he would reach with all of them
+ * (`potentialOverall`, what the shown potential reads) is the prospect's ceiling, within 1 (less when the attributes' own limits stop it).
+ */
+export function arrivalDev(p: LeaguePlayer, prospect: Prospect, seed: number): Dev {
+  const base = makeDev(p, seed, R.ceiling);
+  const T = TUNING.growth.timing;
+  const timing = clamp(Math.round(gauss(streamOf(seed, prospect.id, 'prospect-grow:timing')) * T.sd * 2) / 2, -T.limit, T.limit) + 0;
+  const isG = p.position === 'G' && p.goalie !== null;
+  const keys: readonly string[] = isG ? GOALIE_ATTRS : SKATER_ATTRS;
+  const cur = keys.map((k) => (isG ? p.goalie![k as keyof typeof p.goalie] : p.attrs[k as keyof typeof p.attrs]) as number);
+  const grows = keys.map((k) => ((isG ? GOALIE_KIND[k]! : KIND_OF[k]!) as string) in TUNING.growth.peak);
+  const at = (s: number): Dev => ({ ...base, timing, pot: base.pot.map((x, i) => (grows[i] ? round1(clamp(x + s, cur[i]!, 99)) : x)) });
+  let lo = -45, hi = 45, best = at(0), bestMiss = Math.abs(potentialOverall(p, best) - prospect.ceil);
+  for (let i = 0; i < 24 && bestMiss > 0.05; i++) {
+    const mid = (lo + hi) / 2, d = at(mid), v = potentialOverall(p, d);
+    if (Math.abs(v - prospect.ceil) < bestMiss) { best = d; bestMiss = Math.abs(v - prospect.ceil); }
+    if (v < prospect.ceil) lo = mid; else hi = mid;
+  }
+  return best;
 }

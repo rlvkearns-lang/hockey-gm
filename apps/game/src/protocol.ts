@@ -355,6 +355,8 @@ export type OffseasonView = {
   /** Everyone who retired in the league (`mine`: from the user's team). */
   /** `last`: his final regular season (GP, G, A, P); absent for a man whose summer was saved before it was recorded. */
   retired: { id: string; name: string; club: string; age: number; position: string; overall: number; mine: boolean; last?: { gp: number; g: number; a: number; p: number; w?: number }; /** Regular-season career, real plus sim (`w`: a goalie's wins); absent in a summer worked out before it was kept. */ career?: { gp: number; g: number; a: number; p: number; w?: number } }[];
+  /** Everyone a new player's arrival pushed out of the league this summer (as `retired`); absent in a summer saved before the draft arrivals. */
+  released?: OffseasonView['retired'];
   risers: { id: string; name: string; from: number; to: number }[]; fallers: { id: string; name: string; from: number; to: number }[];
   /** The user's team only. */
   rookies: { id: string; name: string; age: number; position: string; overall: number; potential: Potential }[];

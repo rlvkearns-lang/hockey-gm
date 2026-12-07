@@ -46,7 +46,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { PENALTY_FACTS, simulateQuick, type SimResult, type SimSetup } from '@hockey/sim';
-import { closeSeason, goalieTotals, lockAge, newLeague, potentialOverall, saveToJson, simUntil, skaterTotals, startNextSeason, TUNING, type AwardPick, type CareersFile, type LeagueFile, type LeagueState, type ProspectsFile, type Tier } from '../src/index';
+import { closeSeason, goalieTotals, prospectAge, lockAge, newLeague, potentialOverall, saveToJson, simUntil, skaterTotals, startNextSeason, TUNING, type AwardPick, type CareersFile, type LeagueFile, type LeagueState, type Prospect, type ProspectsFile, type Tier } from '../src/index';
 import { gauss, streamOf } from '../src/growth';
 import { SEASON_ROWS } from '@hockey/sim/scripts/penalty-scorecard';
 
@@ -76,6 +76,8 @@ export type SeasonRec = {
   goals: number; teamGames: number; leader: number;
   dressedOverall: number; dressedAge: number; share35: number; share32: number; top10: number; top50age: number;
   retired: number; rookies: number;
+  /** The summer's new players: from prospects (`arrived`), made for a hole (`freeAgents`), and men released. */
+  arrived: number; freeAgents: number; released: number;
   /** Fights (rows of the players' penalty bars, read like packages/league/scripts/penalty-leaders.ts): players with a fight, players with five or more, fights a game. */
   withFight: number; withFive: number; fightsAGame: number;
   /** Retired skaters aged 37 or younger with 50+ points in their last season [those, all retired skaters]; skaters rated 84+ aged 34 to 37 [retired, all]. */
@@ -107,6 +109,10 @@ export type SeedRec = {
   bigGain: { max: number; over8: number; n: number };
   /** Shown tiers of the new league: group -> tier -> count of unlocked men. */
   tiers: Record<'F' | 'D' | 'G', Record<string, number>>;
+  /** The first five drafts: each pick's round and whether he played an NHL game within five years (seasons after the draft). */
+  picks: { round: number; played: boolean; cls: number }[];
+  /** The first pick of each summer whose 22nd season falls inside the run: his overall at the start of it (0 when he is not on a team). */
+  firstAt22: { year: number; overall: number }[];
 };
 
 const groupOf = (pos: string): 'F' | 'D' | 'G' => (pos === 'G' ? 'G' : pos === 'LD' || pos === 'RD' ? 'D' : 'F');
@@ -169,8 +175,15 @@ export function playSeed(file: LeagueFile, seed: number, seasons: number, onDayZ
   const at20 = new Map<string, Tier>(), atLock = new Map<string, Tier>();
   let saveBytes = 0, saveFirst = 0;
   const bigGain = { max: 0, over8: 0, n: 0 };
+  const firstGame = new Map<string, number>(), classes: { round: number; id: string }[][] = [];
+  const firsts: { id: string; born: string; year: number; overall?: number }[] = [];
   for (let s = 0; s < seasons; s++) {
     onDayZero?.(st);
+    for (const f of firsts) if (f.overall === undefined) {
+      const m = players(st).find((p) => p.id === f.id);
+      if (m !== undefined && m.age === 22) f.overall = m.overall;
+      else if (prospectAge({ born: f.born } as Prospect, st.season) === 22) f.overall = 0;
+    }
     const start = new Map(players(st).map((p) => [p.id, { overall: p.overall, age: p.age, pos: p.position }]));
     for (const p of players(st)) {
       const sh = st.shown[p.id];
@@ -193,7 +206,10 @@ export function playSeed(file: LeagueFile, seed: number, seasons: number, onDayZ
     const totals = skaterTotals(st);
     const top50 = [...totals].sort((a, b) => b.p - a.p || (a.id < b.id ? -1 : 1)).slice(0, 50);
     const leader = Math.max(...totals.map((t) => t.p)) * PACE;
+    for (const [id, x] of [...Object.entries(book.skaters), ...Object.entries(book.goalies)]) if (x.gp > 0 && !firstGame.has(id)) firstGame.set(id, s);
     const closed = closeSeason(st);
+    if (s < 5) classes.push(closed.draft!.picks.map((k) => ({ round: k.round, id: k.prospect! })));
+    { const top = closed.draft!.picks[0]!, pr = st.prospects?.find((q) => q.id === top.prospect) ?? null; if (pr !== null) firsts.push({ id: pr.id, born: pr.born, year: s }); }
     const { read: awardRead, winners } = readAwards(st, closed, start);
     const sizes = saveSizes(closed);
     const saveClosed = sizes.whole;
@@ -202,12 +218,13 @@ export function playSeed(file: LeagueFile, seed: number, seasons: number, onDayZ
     const o = closed.offseason!;
     for (const r of o.rookies) estimate.set(r.id, firstEstimate(closed, r.id, o.next));
     const goneIds = new Set(o.retired.map((r) => r.id));
+    const fa = o.rookies.filter((r) => /^r\d+-\d+$/.test(r.id)).length;
     const gone = o.retired.filter((r) => r.position !== 'G');
     const vets = st.clubs.flatMap((c) => c.players).filter((p) => p.position !== 'G' && p.overall >= 84 && p.age >= 34 && p.age <= 37);
     const rec: SeasonRec = {
       retiredHot: [gone.filter((r) => (r.last?.p ?? 0) >= 50 && r.age <= 37).length, gone.length], vetRetire: [vets.filter((p) => goneIds.has(p.id)).length, vets.length],
       goals, teamGames, leader, dressedOverall: wo / w, dressedAge: wa / w, share35: w35 / w, share32: w32 / w, top10,
-      top50age: mean(top50.map((t) => start.get(t.id)?.age ?? NaN)), retired: o.retired.length, rookies: o.rookies.length,
+      top50age: mean(top50.map((t) => start.get(t.id)?.age ?? NaN)), retired: o.retired.length, rookies: o.rookies.length, arrived: o.rookies.length - fa, freeAgents: fa, released: o.released?.length ?? 0,
       withFight: totals.filter((t) => t.fights >= 1).length, withFive: totals.filter((t) => t.fights >= 5).length,
       fightsAGame: totals.reduce((a, t) => a + t.fights, 0) / teamGames,
       maxPoints: Math.max(...totals.map((t) => t.p)), maxGoals: Math.max(...totals.map((t) => t.g)), saveClosed, savePlain: sizes.plain, careerBytes: sizes.career, prospectBytes: sizes.prospects,
@@ -236,7 +253,9 @@ export function playSeed(file: LeagueFile, seed: number, seasons: number, onDayZ
   const order = ['Franchise', 'Elite', 'Top line', 'Top pair', 'Starter', 'Top 6', 'Top 4', 'Top 9', 'Bottom pair', 'Backup', 'Depth'];
   const tierMoves = { up: both.filter((id) => order.indexOf(atLock.get(id)!) < order.indexOf(at20.get(id)!)).length, down: both.filter((id) => order.indexOf(atLock.get(id)!) > order.indexOf(at20.get(id)!)).length };
   const tierDiff: [number, number] = [both.filter((id) => atLock.get(id) !== at20.get(id)).length, both.length];
-  return { seed, seasons: recs, change, rookieMiss, tierDiff, rookieBias, tierMoves, saveFirst, saveNext: saveToJson(st).length, bigGain, saveBytes, secs: (performance.now() - t0) / 1000, tiers };
+  const picks = classes.flatMap((cl, k) => cl.map((x) => ({ round: x.round, played: (firstGame.get(x.id) ?? Infinity) <= k + 5, cls: k })));
+  const firstAt22 = firsts.filter((f) => f.overall !== undefined).map((f) => ({ year: f.year, overall: f.overall! }));
+  return { seed, seasons: recs, picks, firstAt22, change, rookieMiss, tierDiff, rookieBias, tierMoves, saveFirst, saveNext: saveToJson(st).length, bigGain, saveBytes, secs: (performance.now() - t0) / 1000, tiers };
 }
 
 /** Plays the seeds on worker threads (one seed a worker at a time); the records in seed order. */
@@ -286,6 +305,22 @@ export function rows(recs: SeedRec[]): Row[] {
   per('Rookies whose best season ends 8+ overall from the first estimate (%)', '5 to 20', 5, 20, (r) => share(r.rookieMiss), (x) => f(x, 1));
   per('Players whose shown tier at the lock differs from the tier at 20 (%)', '35 to 65', 35, 65, (r) => share(r.tierDiff), (x) => f(x, 1));
   per(`Retirements a year (summers 2 to ${Math.min(...recs.map((r) => r.seasons.length))})`, '50 to 110', 50, 110, (r) => mean(r.seasons.slice(1).map((s) => s.retired)), (x) => f(x, 1));
+  // Arrivals and releases: the mean of the ten summers on each seed, with the smallest and largest single summer beside it.
+  const summers = (r: SeedRec, pick: (x: SeasonRec) => number) => ten(r).map(pick);
+  const spread = (name: string, band: string, pick: (x: SeasonRec) => number, ok: (m: number, lo: number, hi: number) => boolean) => {
+    const v = recs.map((r) => summers(r, pick));
+    out.push({ key: name, band, readings: v.map((x) => `${f(mean(x), 1)} (${Math.min(...x)}–${Math.max(...x)})`), ok: v.every((x) => ok(mean(x), Math.min(...x), Math.max(...x))) });
+  };
+  spread('Players arriving a year (mean of ten summers, smallest–largest summer)', '70 to 130, no summer over 150', (x) => x.arrived, (m, _lo, hi) => m >= 70 && m <= 130 && hi <= 150);
+  spread('Players released a year (mean of ten summers, smallest–largest summer)', 'at most 60', (x) => x.released, (m) => m <= 60);
+  // The classes drafted in the first five summers: an NHL game within five years of the draft.
+  const rate = (r: SeedRec, lo: number, hi: number) => { const v = r.picks.filter((k) => k.round >= lo && k.round <= hi); return (100 * v.filter((k) => k.played).length) / Math.max(1, v.length); };
+  per('First-round picks with an NHL game within five years (%)', '70 to 95', 70, 95, (r) => rate(r, 1, 1), (x) => f(x, 1));
+  per('Rounds 2 and 3 with an NHL game within five years (%)', '30 to 60', 30, 60, (r) => rate(r, 2, 3), (x) => f(x, 1));
+  per('Rounds 4 to 7 with an NHL game within five years (%)', '8 to 30', 8, 30, (r) => rate(r, 4, 7), (x) => f(x, 1));
+  const at22 = recs.flatMap((r) => r.firstAt22);
+  const good = at22.filter((k) => k.overall >= 80).length;
+  out.push({ key: `First overall pick's overall at 22, 80 or more (${at22.length} classes that reach 22 inside the run, %)`, band: 'at least 70', readings: [f((100 * good) / Math.max(1, at22.length), 1), ...recs.map((r) => r.firstAt22.map((k) => f(k.overall, 1)).join(' ')).slice(0, 0)], ok: at22.length > 0 && good / at22.length >= 0.7 });
   const pooled = (pick: (s: SeasonRec) => [number, number]) => (r: SeedRec) => { const v = r.seasons.slice(1, TEN).map(pick); return (100 * v.reduce((a, x) => a + x[0], 0)) / v.reduce((a, x) => a + x[1], 0); };
   per('Retired skaters aged 37 or younger with 50 or more points in their last season (% of retired skaters)', '0 to 6', 0, 6, pooled((s) => s.retiredHot), (x) => f(x, 1));
   per('Yearly retirement rate of skaters rated 84 or more aged 34 to 37 (%)', '0 to 15', 0, 15, pooled((s) => s.vetRetire), (x) => f(x, 1));
@@ -361,6 +396,8 @@ export function details(recs: SeedRec[]): string {
     out.push(`  leader ${r.seasons.map((s) => f(s.leader, 0)).join(' ')}; dressed overall ${r.seasons.map((s) => f(s.dressedOverall, 1)).join(' ')}; top10 ${r.seasons.map((s) => f(s.top10, 1)).join(' ')}`);
     out.push(`  dressed age ${r.seasons.map((s) => f(s.dressedAge, 1)).join(' ')}; 35+ % ${r.seasons.map((s) => f(100 * s.share35, 1)).join(' ')}; top50 age ${r.seasons.map((s) => f(s.top50age, 1)).join(' ')}`);
     out.push(`  retired ${r.seasons.map((s) => s.retired).join(' ')} (summer 1 alone: ${r.seasons[0]?.retired}); rookies ${r.seasons.map((s) => s.rookies).join(' ')}`);
+    out.push(`  NHL game within five years by class (rounds 1 | 2-3 | 4-7, %): ${[0, 1, 2, 3, 4].map((k) => [[1, 1], [2, 3], [4, 7]].map(([lo, hi]) => { const v = r.picks.filter((x) => x.cls === k && x.round >= lo! && x.round <= hi!); return f((100 * v.filter((x) => x.played).length) / Math.max(1, v.length), 0); }).join('/')).join(' ; ')}`);
+    out.push(`  arrived ${r.seasons.map((s) => s.arrived).join(' ')}; free agents ${r.seasons.map((s) => s.freeAgents).join(' ')}; released ${r.seasons.map((s) => s.released).join(' ')}; first picks at 22: ${r.firstAt22.map((k) => `${2026 + k.year} ${f(k.overall, 1)}`).join(', ')}`);
     out.push(`  dressed 32+ % ${r.seasons.map((s) => f(100 * s.share32, 1)).join(' ')}`);
     out.push(`  most points ${r.seasons.map((s) => s.maxPoints).join(' ')}; most goals ${r.seasons.map((s) => s.maxGoals).join(' ')}; largest gain ${r.seasons.map((s) => f(s.maxGain, 1)).join(' ')}`);
     out.push(`  fights: players with one ${r.seasons.map((s) => s.withFight).join(' ')}; with five or more ${r.seasons.map((s) => s.withFive).join(' ')}; a game ${r.seasons.map((s) => f(s.fightsAGame, 3)).join(' ')}`);

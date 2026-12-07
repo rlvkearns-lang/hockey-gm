@@ -118,7 +118,7 @@ describe('an old save', () => {
     expect(st.careerBase!['8478402']![0]).toBeGreaterThan(700);
     const c = closeSeason(st);
     expect(Object.keys(c.careers!).length).toBe(Object.keys(closed1.careers!).length);
-    expect(Object.keys(c.alumni!).length).toBe(c.offseason!.retired.length);
+    expect(Object.keys(c.alumni!).length).toBe(c.offseason!.retired.length + (c.offseason!.released?.length ?? 0));
     expect(c.careerBase).toEqual(closed1.careerBase);
   });
   it('withCareers leaves a present base alone and adds sim lines to a missing one', () => {
@@ -154,7 +154,7 @@ describe('same league with and without the careers file', () => {
     const strip = (s: LeagueState) => {
       const { careers, alumni, careerBase, news, offseason, awards, ...rest } = s;
       const { awards: yearAwards, ...summary } = offseason!;
-      return { rest, offseason: { ...summary, retired: offseason!.retired.map(({ career, ...r }) => r) } };
+      return { rest, offseason: { ...summary, retired: offseason!.retired.map(({ career, ...r }) => r), ...(summary.released === undefined ? {} : { released: summary.released.map(({ career, ...r }) => r) }) } };
     };
     const a = closeSeason(simUntil(newLeague(leagueFile(), 'TOR', 5, { growth: true, careers: real }), sim, 'end'));
     const b = closeSeason(simUntil(newLeague(leagueFile(), 'TOR', 5, { growth: true }), sim, 'end'));

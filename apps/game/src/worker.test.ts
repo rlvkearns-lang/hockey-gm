@@ -408,7 +408,9 @@ describe('the worker: seasons roll over', () => {
     call({ type: 'nextSeason' });
     const club = handler.state()!.clubs.find((c) => c.id === 'TOR')!;
     const inFile = new Set(FILE.clubs.find((c) => c.id === 'TOR')!.players.map((p) => p.id));
-    const rookie = club.players.find((p) => !inFile.has(p.id) && p.position === 'RD')!;
+    // A new man who is not in the league file (a free agent or a drafted arrival): a defenceman when the team has one.
+    const newSkaters = club.players.filter((p) => !inFile.has(p.id) && p.position !== 'G');
+    const rookie = newSkaters.find((p) => p.position === 'RD') ?? newSkaters.find((p) => p.position === 'LD') ?? newSkaters[0]!;
     expect(rookie).toBeDefined();
     const v0 = call<LinesView>({ type: 'get', view: { kind: 'lines' } });
     const own = (key: string) => v0.groups.find((g) => g.key === key)!.units.map((u) => u.slots.map((s) => s.playing));

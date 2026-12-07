@@ -275,7 +275,7 @@ describe('rookies', () => {
     expect(c.offseason!.rookies.filter((r) => r.club === 'TOR' && r.position === 'G').length).toBeGreaterThanOrEqual(3);
   });
 
-  it('rookies are 19 to 23, with unique ids and names, a dev, a shown potential and a three-year contract', () => {
+  it('new players are free agents (19 to 23, an id r{year}-n, no draft slot) or arrivals from the prospects (18 to 23, their own id, a draft slot), with unique ids and names, a dev, a shown potential and a three-year contract', () => {
     const c = closeSeason(done);
     const rookies = c.offseason!.rookies;
     expect(rookies.length).toBeGreaterThan(20);
@@ -286,31 +286,46 @@ describe('rookies', () => {
     const seen = new Set<string>();
     for (const r of rookies) {
       const p = players(c).find((q) => q.id === r.id)!;
-      expect(r.id).toMatch(/^r2027-\d+$/);
-      expect(p.age).toBeGreaterThanOrEqual(19);
+      const free = /^r2027-\d+$/.test(r.id);
+      if (free) {
+        expect(p.age).toBeGreaterThanOrEqual(19);
+        expect(p.nhlId).toBe(0);
+        expect(p.drafted).toBeUndefined();
+      } else {
+        expect(r.id).toMatch(/^(p\d{4}-\d+|\d+)$/);
+        expect(p.age).toBeGreaterThanOrEqual(18);
+        expect(p.drafted).toBeDefined();
+      }
       expect(p.age).toBeLessThanOrEqual(23);
-      expect(p.nhlId).toBe(0);
       expect(p.real).toBeNull();
       expect(c.dev[p.id]).toBeDefined();
       expect(c.shown[p.id]).toBeDefined();
       expect(p.contract!.years).toHaveLength(3);
       expect(p.contract!.expiry).toBe('RFA');
-      expect(others.has(p.name), p.name).toBe(false);
-      expect(seen.has(p.name)).toBe(false);
-      seen.add(p.name);
+      // A free agent's name is new to the league; an arrival keeps his own (a real prospect may share a name with a league man).
+      if (free) {
+        expect(others.has(p.name), p.name).toBe(false);
+        expect(seen.has(p.name)).toBe(false);
+        seen.add(p.name);
+      }
       expect(r).toEqual({ id: p.id, name: p.name, club: c.clubs.find((x) => x.players.includes(p))!.id, age: p.age, position: p.position, overall: p.overall });
     }
     // Numbers are free on their team.
     for (const club of c.clubs) expect(new Set(club.players.map((p) => p.number)).size, club.id).toBe(club.players.length);
-    // A rookie's number is drawn from the numbers his kind wears: goalies 1 and 29-98, skaters 2-98 (not a goalie's usual).
+    // A new man's number is drawn from the numbers his kind wears: goalies 1 and 29-98, skaters 2-98 (not a goalie's usual).
     for (const r of rookies) {
       const p = players(c).find((q) => q.id === r.id)!;
       if (p.position === 'G') expect(p.number === 1 || p.number >= 29, p.name).toBe(true);
       else expect([30, 31, 35, 1, 29, 33, 34, 39, 40, 41, 70]).not.toContain(p.number);
     }
-    // The worst teams pick first: the first round's picks go in reverse order of the standings.
+  });
+
+  it('the worst teams fill their holes first: with no prospects the free agents go in reverse order of the standings', () => {
+    const bare = { ...done };
+    delete bare.prospects;
+    const c = closeSeason(bare);
     const reversed = c.history[0]!.clubs.map((x) => x.id).reverse();
-    const firstRound = [...new Set(rookies.map((r) => r.club))].map((id) => reversed.indexOf(id));
+    const firstRound = [...new Set(c.offseason!.rookies.map((r) => r.club))].map((id) => reversed.indexOf(id));
     expect(firstRound).toEqual([...firstRound].sort((a, b) => a - b));
   });
 });

@@ -233,6 +233,10 @@ export type OffseasonSummary = {
   /** The user's club, five each by summer change in overall (men who stayed). */
   risers: Mover[]; fallers: Mover[];
   rookies: OffseasonPlayer[];
+  /** Men a prospect's arrival pushed out (they leave the league like a retired man; not among `retired`). */
+  released?: OffseasonPlayer[];
+  /** The user's team's picks of this summer's draft. */
+  drafted?: { id: string; name: string; position: string; round: number; overall: number }[];
   resigned: { id: string; name: string; club: string; years: number; capHit: number }[];
   /** One line for each slot of the user's own lines, units or goalie a retirement left empty ("Line 2 C: Name retired"). */
   holes: string[];

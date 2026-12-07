@@ -330,14 +330,17 @@ describe('the summer', () => {
     expect(finishSummer(end)).toBe(end);
   });
 
-  it('closes a save with no prospects as before: no draft, the same new players', () => {
+  it('closes a save with no prospects as before: no draft, only free agents, nobody released', () => {
     const bare = { ...done };
     delete bare.prospects;
     const closed = closeSeason(bare);
     expect('draft' in closed).toBe(false);
     expect(closed.prospects).toBeUndefined();
     expect(closed.offseason!.rookies.length).toBeGreaterThan(0);
-    expect(closed.offseason!.rookies).toEqual(closeSeason(done).offseason!.rookies);
+    for (const r of closed.offseason!.rookies) expect(r.id).toMatch(/^r\d{4}-\d+$/);
+    expect(closed.offseason!.released).toBeUndefined();
+    expect(closed.offseason!.drafted).toBeUndefined();
+    expect(closeSeason(bare).offseason!.rookies).toEqual(closed.offseason!.rookies);
   });
 
   it('refuses a league with growth off', () => {
@@ -346,8 +349,9 @@ describe('the summer', () => {
     expect(() => openSummer(off)).toThrow(/growth is off/);
   }, 60000);
 
-  it('makes the same new players in ten seasons as before the draft existed', () => {
-    let st = newLeague(leagueFile(), 'TOR', 31, { growth: true, prospects: file });
+  it('makes the same free agents in ten seasons as before the draft existed (a league with no prospects; the hash is the one taken from the pre-draft code)', () => {
+    let st = newLeague(leagueFile(), 'TOR', 31, { growth: true });
+    delete st.prospects;
     const out: string[] = [];
     for (let s = 0; s < 10; s++) {
       st = closeSeason(simUntil(st, fakeSim(), 'end'));
@@ -357,6 +361,19 @@ describe('the summer', () => {
     const hash = createHash('sha256').update(out.join('\n')).digest('hex');
     expect(hash).toBe('d8d80bc6e5c11eef717d4132a673b943af0d9af3a43fdabd9c348cad68f4eef9');
     expect(out.map((x) => x.split(';').length)).toEqual([119, 39, 46, 49, 82, 44, 53, 54, 53, 45]);
+  }, 300000);
+
+  it('makes these new players in ten seasons with the prospects (seed 31, arrivals and free agents; regenerated when drafted players began to arrive)', () => {
+    let st = newLeague(leagueFile(), 'TOR', 31, { growth: true, prospects: file });
+    const out: string[] = [];
+    for (let s = 0; s < 10; s++) {
+      st = closeSeason(simUntil(st, fakeSim(), 'end'));
+      out.push(st.offseason!.rookies.map((r) => `${r.id}|${r.name}|${r.club}|${r.overall}`).join(';'));
+      st = startNextSeason(st);
+    }
+    const hash = createHash('sha256').update(out.join('\n')).digest('hex');
+    expect(hash).toBe('684acaf858aa7e1bbaffd3eba417f5df34d28342987738bae6c6e0b1294d5eba');
+    expect(out.map((x) => x.split(';').length)).toEqual([134, 87, 87, 83, 80, 78, 68, 72, 73, 56]);
   }, 300000);
 });
 

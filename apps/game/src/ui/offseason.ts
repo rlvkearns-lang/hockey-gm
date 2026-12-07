@@ -26,7 +26,7 @@ function movers(list: Mover[], dir: 'up' | 'down'): HTMLElement {
 /** A retired man's numbers: his career when the summer recorded it, else the season he last played. */
 const numbersOf = (r: Retired) => r.career ?? r.last;
 
-function retiredTable(list: Retired[], label?: string): HTMLElement {
+function retiredTable(list: Retired[], label?: string, cls = 'os-retired'): HTMLElement {
   const titled = list.some((r) => r.career !== undefined);
   const stat = (key: string, text: string, title: string, f: (l: NonNullable<Retired['last']>) => number | undefined, extra?: string): Column<Retired> => ({
     key, label: text, title: titled ? `Career ${title.toLowerCase()}` : title, value: (r) => { const n = numbersOf(r); return n === undefined ? 0 : f(n) ?? 0; }, last: (r) => numbersOf(r) === undefined || f(numbersOf(r)!) === undefined,
@@ -48,16 +48,16 @@ function retiredTable(list: Retired[], label?: string): HTMLElement {
   // Career points first, then goals, then a goalie's wins, then name (the table keeps this order for ties); a man with no recorded season goes last.
   const ordered = list.slice().sort((x, y) => (numbersOf(x) === undefined ? 1 : 0) - (numbersOf(y) === undefined ? 1 : 0)
     || (numbersOf(y)?.p ?? 0) - (numbersOf(x)?.p ?? 0) || (numbersOf(y)?.g ?? 0) - (numbersOf(x)?.g ?? 0) || (numbersOf(y)?.w ?? 0) - (numbersOf(x)?.w ?? 0) || x.name.localeCompare(y.name));
-  return sortableTable<Retired>(cols, ordered, { class: 'compact os-retired', sort: { key: 'p', desc: true }, rowClass: (r) => (r.mine ? 'mine' : ''), ...(label === undefined ? {} : { group: () => label, groupLabel: (k: string, n: number) => `${k} \u00B7 ${n}` }) });
+  return sortableTable<Retired>(cols, ordered, { class: `compact ${cls}`, sort: { key: 'p', desc: true }, rowClass: (r) => (r.mine ? 'mine' : ''), ...(label === undefined ? {} : { group: () => label, groupLabel: (k: string, n: number) => `${k} \u00B7 ${n}` }) });
 }
 
 /** The user's men first and open; the league's behind a heading that opens (there are about a hundred). */
-function retiredBlock(list: Retired[]): HTMLElement | HTMLElement[] {
+function retiredBlock(list: Retired[], cls = 'os-retired'): HTMLElement | HTMLElement[] {
   if (list.length === 0) return none();
   const mine = list.filter((r) => r.mine), rest = list.filter((r) => !r.mine);
   return [
-    mine.length === 0 ? null : retiredTable(mine, 'YOUR TEAM') as HTMLElement,
-    rest.length === 0 ? null : h('details', { class: 'os-league' }, h('summary', null, `LEAGUE \u00B7 ${rest.length}`), retiredTable(rest)),
+    mine.length === 0 ? null : retiredTable(mine, 'YOUR TEAM', cls) as HTMLElement,
+    rest.length === 0 ? null : h('details', { class: 'os-league' }, h('summary', null, `LEAGUE \u00B7 ${rest.length}`), retiredTable(rest, undefined, cls)),
   ].filter((x): x is HTMLElement => x !== null);
 }
 
@@ -129,7 +129,8 @@ export async function offseasonPage(app: App, root: HTMLElement): Promise<void> 
       h('ul', { class: 'plain' }, ...v.holes.map((x) => h('li', null, x))),
       h('p', { class: 'more' }, h('a', { href: '#/lines' }, 'Lineup'))));
 
-  root.append(head, ...(awards === null ? [] : [awards]), mine, retired,
+  const released = (v.released ?? []).length === 0 ? null : section('Released', retiredBlock(v.released ?? [], 'os-released'));
+  root.append(head, ...(awards === null ? [] : [awards]), mine, retired, ...(released === null ? [] : [released]),
     h('div', { class: 'os-two' }, section('Risers', movers(v.risers, 'up')), section('Fallers', movers(v.fallers, 'down'))),
     section('New players', rookieTable(v.rookies)),
     section('Re-signed', resignedTable(v.resigned)),
