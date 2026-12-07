@@ -84,7 +84,7 @@ export const TUNING = {
       G: [['Franchise', 94], ['Elite', 90], ['Starter', 82], ['Backup', 78], ['Depth', 0]],
     },
     starsFrom: 66, starsTo: 96,
-    err: { base: 7, perYear: 0.6, per82: 3, min: 1 },
+    err: { base: 7, perYear: 0.6, per82: 9, min: 1 },
     sure: { high: 2, medium: 4 },
     rangeErrors: 1.5,
     lock: { early: 26, late: 27, timing: -1 },
