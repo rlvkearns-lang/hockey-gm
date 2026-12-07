@@ -21,7 +21,9 @@ import { shownRating } from './season';
 import { calibrate, type CalibrationReport, type Target } from './calibrate';
 
 export type RealLine = { gp: number; goals: number; assists: number; shots: number; toi: number; shotsAgainst?: number; saves?: number };
-export type LeaguePlayer = PlayerDef & { nhlId: number; age: number; overall: number; real: RealLine | null; contract: Contract | null };
+/** One real season's line: the season ("2025-26"); the season in progress when the data was taken also says the date it runs to. */
+export type RealSeason = RealLine & { season: string; through?: string };
+export type LeaguePlayer = PlayerDef & { nhlId: number; age: number; overall: number; real: RealLine | null; realSeasons?: RealSeason[]; contract: Contract | null };
 export type ClubFile = { id: string; name: string; conference: string; division: string; colour: string; players: LeaguePlayer[]; cap: ClubCap };
 export type LeagueFile = { season: string; snapshot: string; clubs: ClubFile[]; schedule: { id: string; date: string; home: string; away: string }[] | null; capLimits: { upper: number; lower: number } };
 
@@ -58,18 +60,31 @@ function rookieSkater(nhlId: number, position: Position, base: number): Omit<Ska
   return { attrs, tendencies: roundHabits(blendHabits(style.primary, style.secondary)), style };
 }
 
-function realSkater(t: Two): RealLine | null {
-  const ss = [t.cur, t.prev].filter((s) => s !== undefined);
-  if (ss.length === 0) return null;
-  const sum = (f: (s: NonNullable<Two['cur']>) => number) => ss.reduce((a, s) => a + f(s!), 0);
-  return { gp: sum((s) => s.gp), goals: sum((s) => s.goals), assists: sum((s) => s.assists), shots: sum((s) => s.shots), toi: sum((s) => s.toi) };
+/** The season before `season` ("2026-27" gives "2025-26"). */
+export function seasonBefore(season: string): string {
+  const y = Number(season.slice(0, 4)) - 1;
+  return `${y}-${String((y + 1) % 100).padStart(2, '0')}`;
 }
 
-function realGoalie(g: GoalieIn): RealLine | null {
-  const ss = [g.cur, g.prev].filter((s) => s !== undefined);
-  if (ss.length === 0) return null;
-  const sum = (f: (s: NonNullable<GoalieIn['cur']>) => number) => ss.reduce((a, s) => a + f(s!), 0);
-  return { gp: sum((s) => s.gp), goals: 0, assists: 0, shots: 0, toi: sum((s) => s.toi), shotsAgainst: sum((s) => s.shotsAgainst), saves: sum((s) => s.saves) };
+type SeasonLabels = { season: string; snapshot: string };
+
+/** Each real season he has numbers in, oldest first; the one in progress carries the snapshot date. */
+function realSeasonsOf<S>(cur: S | undefined, prev: S | undefined, labels: SeasonLabels, line: (s: S) => RealLine): RealSeason[] {
+  const out: RealSeason[] = [];
+  if (prev !== undefined) out.push({ season: seasonBefore(labels.season), ...line(prev) });
+  if (cur !== undefined) out.push({ season: labels.season, through: labels.snapshot, ...line(cur) });
+  return out;
+}
+
+const skaterLine = (s: NonNullable<Two['cur']>): RealLine => ({ gp: s.gp, goals: s.goals, assists: s.assists, shots: s.shots, toi: s.toi });
+const goalieLine = (s: NonNullable<GoalieIn['cur']>): RealLine => ({ gp: s.gp, goals: 0, assists: 0, shots: 0, toi: s.toi, shotsAgainst: s.shotsAgainst, saves: s.saves });
+
+/** The sum of the seasons, field by field (what the ratings, the coach and career games read); null for none. */
+function sumOf(rows: RealSeason[], goalie: boolean): RealLine | null {
+  if (rows.length === 0) return null;
+  const sum = (f: (s: RealSeason) => number) => rows.reduce((a, s) => a + f(s), 0);
+  const line: RealLine = { gp: sum((s) => s.gp), goals: sum((s) => s.goals), assists: sum((s) => s.assists), shots: sum((s) => s.shots), toi: sum((s) => s.toi) };
+  return goalie ? { ...line, shotsAgainst: sum((s) => s.shotsAgainst ?? 0), saves: sum((s) => s.saves ?? 0) } : line;
 }
 
 /** Sweater numbers: his own, else the lowest free number from 2 (goalies from 30). */
@@ -157,26 +172,29 @@ export function buildFrom(snap: Snapshot, report?: (r: CalibrationReport) => voi
 
   const clubs: ClubFile[] = snap.clubs.map((c) => ({ id: c.abbrev, name: c.name, conference: c.conference, division: c.division, colour: c.colour, players: [], cap: { hit: 0, dead: 0, space: 0 } }));
   const clubOf = new Map(clubs.map((c) => [c.id, c]));
+  const y = Math.floor(snap.season / 10000);
+  const season = `${y}-${String((y + 1) % 100).padStart(2, '0')}`;
+  const labels: SeasonLabels = { season, snapshot: snap.date };
   for (const p of snap.roster) {
     const position = positionOf(p);
     const base = {
       id: String(p.id), name: `${p.first} ${p.last}`, number: num.get(p.id)!, position,
       heightCm: p.heightCm, weightKg: p.weightKg, subType: null, form: 0, morale: 0, fatigue: 0,
     };
-    let def: PlayerDef, real: RealLine | null;
+    let def: PlayerDef, realSeasons: RealSeason[];
     if (position === 'G') {
       const g = goalieIn(p.id);
       const played = g.cur !== undefined || g.prev !== undefined || g.older !== undefined;
       const r = rateGoalie(g, league, played ? undefined : rookieBase(pickOf(p), ages.get(p.id)!));
       def = { ...base, shoots: 'L', catches: p.shootsCatches, type: 'Goalie', attrs: r.attrs, goalie: r.goalie, tendencies: { ...PLAYER_TYPES.Goalie!.tendencies } };
-      real = realGoalie(g);
+      realSeasons = realSeasonsOf(g.cur, g.prev, labels, goalieLine);
     } else {
       const s = rated.get(p.id)!;
       def = { ...base, shoots: p.shootsCatches, type: STYLES[s.style.primary as Style].typeKey, style: s.style, attrs: s.attrs, goalie: null, tendencies: s.tendencies };
-      real = realSkater({ cur: snap.skaters.cur.get(p.id), prev: snap.skaters.prev.get(p.id) });
+      realSeasons = realSeasonsOf(snap.skaters.cur.get(p.id), snap.skaters.prev.get(p.id), labels, skaterLine);
     }
     def.badges = earnedBadges(def);
-    clubOf.get(p.club)!.players.push({ ...def, nhlId: p.id, age: ages.get(p.id)!, overall: overall(def), real, contract: null });
+    clubOf.get(p.club)!.players.push({ ...def, nhlId: p.id, age: ages.get(p.id)!, overall: overall(def), real: sumOf(realSeasons, position === 'G'), realSeasons, contract: null });
   }
   // Finishing, shooting and passing through the sim, then badges and overalls from the final ratings.
   // Production on each group's scale of readings (from the ratings before the calibration's finishing nudge).
@@ -190,8 +208,6 @@ export function buildFrom(snap: Snapshot, report?: (r: CalibrationReport) => voi
   // tuned scale.
   const shown = <T extends Record<string, number>>(r: T): T => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, shownRating(v)])) as T;
   for (const c of clubs) c.players = c.players.map((p) => ({ ...p, attrs: shown(p.attrs), goalie: p.goalie === null ? null : shown(p.goalie), overall: shownRating(p.overall) }));
-  const y = Math.floor(snap.season / 10000);
-  const season = `${y}-${String((y + 1) % 100).padStart(2, '0')}`;
   // Contracts (display only; the sim never reads them): each man's current contract, each club's cap summary.
   const contracts = joinCap(snap.roster, snap.contracts.entries);
   for (const c of clubs) {

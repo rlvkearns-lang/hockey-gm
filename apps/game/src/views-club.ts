@@ -5,12 +5,12 @@
  */
 import {
   backupEvery, clubUnits, lockKey, coachPlan, goalieTotals, setClub, skaterTotals, standings, startsBackup, TUNING,
-  type ClubPatch, type ClubState, type GoalieTotal, type OffseasonPlayer, type LeaguePlayer, type LeagueState, type SkaterTotal,
+  type ClubPatch, type ClubState, type GoalieTotal, type OffseasonPlayer, type LeaguePlayer, type LeagueState, type RealLine, type SkaterTotal,
 } from '@hockey/league';
 import { STYLES, styleLabel as engineStyleLabel, type Style } from '@hockey/engine';
 import { overallWeights, GOALIE as goalieWeights } from '@hockey/data/src/overall';
 import type { SimTeam } from '@hockey/sim';
-import { decimal, pct3, starsOf, untilYear } from './format';
+import { decimal, monthDay, pct3, starsOf, untilYear } from './format';
 import { gameLine, retiredOf, wholeRating } from './views';
 import { attributePotentials, potentialOf, trendOf } from './views-growth';
 import type { TacticChoice, TacticDef, TacticStat, GameLogRow, LineGroup, LineGroupKey, LineOption, LinesView, PlayerCard, PlayerView, RatingGroup, RosterRow, RosterStats, RosterView, TacticsView } from './protocol';
@@ -403,16 +403,21 @@ function retiredView(st: LeagueState, r: OffseasonPlayer): PlayerView {
   return {
     id: r.id, name: r.name, number: 0, position: r.position, age: r.age, shoots: 'L', catches: null, heightCm: 0, weightKg: 0,
     overall: wholeRating(r.overall), club: r.club, mine: r.club === st.userClub, style: null, badges: [], status: 'reserve', slot: null,
-    potential: null, trend: null, contract: null, ratings: [], real: null, realSeason: realSeason(st), retired: true,
+    potential: null, trend: null, contract: null, ratings: [], real: null, realRows: [], retired: true,
     regular: null, playoffs: null, log: [], logCovers: 'recent',
   };
 }
 
-/** The season of the real NHL numbers on the page: the one before the save's first. */
-export function realSeason(st: LeagueState): string {
+/** The real numbers' rows: one for each season in the file ("2025-26 (real)"; the one in progress "2026-27 (real, to Dec 5)"). */
+export function realRows(st: LeagueState, p: LeaguePlayer): { label: string; line: RealLine }[] {
+  if (p.realSeasons !== undefined) {
+    return p.realSeasons.map(({ season, through, ...line }) => ({ label: `${season} (real${through !== undefined ? `, to ${monthDay(through)}` : ''})`, line }));
+  }
+  if (p.real === null) return [];
+  // A save made before the seasons were kept apart: the two seasons' sum, labelled with both (the file's seasons are the one before the save's first and the one after).
   const first = st.history[0]?.season ?? st.season;
   const y = Number(first.slice(0, 4)) - 1;
-  return `${y}-${String(y + 1).slice(2)}`;
+  return [{ label: `${y}-${String((y + 2) % 100).padStart(2, '0')} (real)`, line: p.real }];
 }
 
 export function playerView(st: LeagueState, id: string): PlayerView {
@@ -456,7 +461,7 @@ export function playerView(st: LeagueState, id: string): PlayerView {
     contract: p.contract ?? null,
     potential: potentialOf(st, p.id), trend: trendOf(st, p.id),
     ratings: ratingGroups(st, p, attributePotentials(st, p)),
-    real: p.real, realSeason: realSeason(st),
+    real: p.real, realRows: realRows(st, p),
     regular: line(false), playoffs: line(true),
     log: log.reverse(),
     logCovers: club.id === st.userClub ? 'all' : 'recent',

@@ -289,8 +289,8 @@ export type PlayerView = {
   contract: Contract | null;
   ratings: RatingGroup[];
   real: RealLine | null;
-  /** The season the `real` numbers are from ("2025-26"): the one before the save's first. */
-  realSeason: string;
+  /** His real NHL lines, one a season, oldest first, each with its row label ("2025-26 (real)"). */
+  realRows: { label: string; line: RealLine }[];
   /** A man who retired this summer: the page shows only what the summary knows. */
   retired?: boolean;
   regular: SkaterTotal | GoalieTotal | null; playoffs: SkaterTotal | GoalieTotal | null;

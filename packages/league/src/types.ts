@@ -11,8 +11,10 @@ import type { PlayerDef } from '@hockey/engine';
  * in the data package's build code (it reads files with node:fs); test/types.test.ts checks the two stay the same.
  */
 export type RealLine = { gp: number; goals: number; assists: number; shots: number; toi: number; shotsAgainst?: number; saves?: number };
+/** One real season's line: the season ("2025-26"); the season in progress when the data was taken also says the date it runs to. */
+export type RealSeason = RealLine & { season: string; through?: string };
 /** The league file's player: the engine's PlayerDef plus nhlId, age, overall and his real stats line (or null). */
-export type LeaguePlayer = PlayerDef & { nhlId: number; age: number; overall: number; real: RealLine | null; contract: Contract | null };
+export type LeaguePlayer = PlayerDef & { nhlId: number; age: number; overall: number; real: RealLine | null; realSeasons?: RealSeason[]; contract: Contract | null };
 export type ClubFile = { id: string; name: string; conference: string; division: string; colour: string; players: LeaguePlayer[]; cap: ClubCap };
 export type LeagueFile = { season: string; snapshot: string; clubs: ClubFile[]; schedule: { id: string; date: string; home: string; away: string }[] | null; capLimits: { upper: number; lower: number } };
 

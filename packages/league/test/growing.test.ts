@@ -33,7 +33,8 @@ describe('growth through the season', () => {
     const { growth, dev, trend, shown, gamesBefore, offseason, history, ...rest } = st;
     expect([growth, dev, trend, shown, gamesBefore, offseason, history]).toEqual([false, {}, null, {}, {}, null, []]);
     // The one wording change since ("Playoff clubs:" became "Playoff teams:") is put back so the stage 1 number stands.
-    const t = JSON.stringify({ ...rest, version: 2 }).replace('Playoff teams:', 'Playoff clubs:');
+    // The league file's per-season real lines (realSeasons, Task 14) are not part of stage 1's state either: left out of the hash.
+    const t = JSON.stringify({ ...rest, version: 2 }, (k, v) => (k === 'realSeasons' ? undefined : v)).replace('Playoff teams:', 'Playoff clubs:');
     // Hash and length of the stage 1 state (fake simulator, TOR, seed 7, to the end), measured before growth existed.
     expect([hashString(t), t.length]).toEqual([426141766, 3756669]);
   });

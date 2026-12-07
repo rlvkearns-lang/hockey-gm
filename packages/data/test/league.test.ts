@@ -159,6 +159,29 @@ describe('the league file', () => {
     expect(file).toEqual(league);
   });
 
+  it('keeps each real season on its own line, oldest first, and real is their field-by-field sum', () => {
+    const all = league.clubs.flatMap((c) => c.players);
+    let two = 0;
+    for (const p of all) {
+      const rows = p.realSeasons!;
+      expect(Array.isArray(rows), p.name).toBe(true);
+      if (rows.length === 0) { expect(p.real, p.name).toBeNull(); continue; }
+      two += rows.length === 2 ? 1 : 0;
+      const sum = (f: (r: (typeof rows)[number]) => number) => rows.reduce((a, r) => a + f(r), 0);
+      expect(p.real, p.name).toEqual({
+        gp: sum((r) => r.gp), goals: sum((r) => r.goals), assists: sum((r) => r.assists), shots: sum((r) => r.shots), toi: sum((r) => r.toi),
+        ...(p.position === 'G' ? { shotsAgainst: sum((r) => r.shotsAgainst ?? 0), saves: sum((r) => r.saves ?? 0) } : {}),
+      });
+      const seasons = rows.map((r) => r.season);
+      expect(seasons, p.name).toEqual(rows.length === 2 ? ['2025-26', '2026-27'] : seasons);
+      expect(rows.every((r) => (r.through !== undefined) === (r.season === league.season)), p.name).toBe(true);
+      for (const r of rows) if (r.season === league.season) expect(r.through).toBe(league.snapshot);
+      if (p.position === 'G') for (const r of rows) expect(typeof r.shotsAgainst === 'number' && typeof r.saves === 'number', p.name).toBe(true);
+    }
+    expect(two).toBeGreaterThan(300);
+    expect(all.some((p) => p.realSeasons!.length === 0)).toBe(true);
+  });
+
   it('carries the real schedule and each club its colour', () => {
     expect(league.schedule?.length).toBe(1344);
     for (const c of league.clubs) expect(c.colour).toMatch(/^#[0-9A-Fa-f]{6}$/);
