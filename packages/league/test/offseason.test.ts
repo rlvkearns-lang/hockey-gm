@@ -156,7 +156,9 @@ describe('retirements', () => {
       }),
     };
     const out = [F[0]!, F[7]!, F[8]!, D[0]!, G[0]!];
-    const c = closeSeason(withAges(crafted, Object.fromEntries(out.map((id) => [id, 45]))));
+    // The men who must stay are made 26 so no retirement draw can take them (the fitted retirement rates reach 32-year-olds).
+    const stay = [F[1]!, F[2]!, F[3]!, F[4]!, F[5]!, F[6]!, F[9]!, D[1]!];
+    const c = closeSeason(withAges(crafted, { ...Object.fromEntries(stay.map((id) => [id, 26])), ...Object.fromEntries(out.map((id) => [id, 45])) }));
     const t = c.clubs.find((x) => x.id === 'TOR')!;
     for (const id of out) {
       expect(idsIn(t)).not.toContain(id);
@@ -372,7 +374,8 @@ describe('startNextSeason', () => {
       ...done,
       clubs: done.clubs.map((c) => c.id !== 'TOR' ? c : { ...c, lines: { forwards: [[F[0]!, F[1]!, F[2]!], [F[3]!, F[4]!, F[5]!]], defence: [[D[0]!, D[1]!]], goalie: G[0]! }, goalie: G[0]! }),
     };
-    const closed = closeSeason(withAges(crafted, { [F[1]!]: 45 }));
+    // The men who must stay are made 26 so no retirement draw can take them.
+    const closed = closeSeason(withAges(crafted, { ...Object.fromEntries([F[0]!, F[2]!, F[3]!, F[4]!, F[5]!].map((id) => [id, 26])), [F[1]!]: 45 }));
     const next = startNextSeason(closed);
     const t = next.clubs.find((c) => c.id === 'TOR')!;
     expect(t.lines!.forwards[0]).toEqual([F[0], '', F[2]]);
