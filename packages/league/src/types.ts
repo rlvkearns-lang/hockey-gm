@@ -35,7 +35,15 @@ export type Dev = {
   drive: number;
   /** Shown overall minus the formula's value at the start (his production share and rounding), kept through growth. */
   offset: number;
+  /** A skater's own shoot and pass habits and the overall they were set at (goalies: none). Above `at` they move toward
+   *  the league's usual habit for his level (growth.ts habitsAt). */
+  habits?: { at: number; shoot: number; pass: number };
 };
+
+/** One habit's usual value on overall: `mean` + `slope` * (overall - `at`), kept inside `min`..`max`. */
+export type HabitFit = { at: number; mean: number; slope: number; min: number; max: number };
+/** The usual shoot and pass habit by overall for forwards and defencemen, fitted on the league's skaters when it was made. */
+export type HabitLine = { F: { shoot: HabitFit; pass: HabitFit }; D: { shoot: HabitFit; pass: HabitFit } };
 
 export type Tier = 'Franchise' | 'Elite' | 'Top line' | 'Top pair' | 'Starter' | 'Top 6' | 'Top 4' | 'Top 9' | 'Bottom pair' | 'Backup' | 'Depth';
 /** What the page shows, fixed for a season. `stars` 0.5 to 5 in halves; `range` shown overalls; `locked`: grey, reads as what he is now. `pot`: the per-attribute estimate, in `dev.pot` order. */
@@ -205,6 +213,8 @@ export type LeagueState = {
   growth: boolean;
   /** Hidden values by player id (empty when growth is off). */
   dev: Record<string, Dev>;
+  /** The usual habit by overall (growth on only; absent when growth is off). */
+  habitLine?: HabitLine;
   /** Overalls before the latest growth step and the day it ran (the first of that month): the page's up and down marks. */
   trend: { day: number; overall: Record<string, number> } | null;
   /** What the page shows of each player's potential, by id, fixed for the season (empty when growth is off). */

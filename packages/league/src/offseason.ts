@@ -8,9 +8,9 @@
 import { firstYear, flatContract, nextSeasonLabel } from './labels';
 import { generateSchedule } from './schedule';
 import { playedShare } from './season';
-import { growthStep, makeDev, rerate, streamOf } from './growth';
+import { growthStep, habitsAt, makeDev, ownHabits, rerate, streamOf } from './growth';
 import { makeRookie, numbersFor, rookieLevel, takeHabits } from './rookies';
-import { gamesOf, shiftPotential, showPotential } from './potential';
+import { gamesOf, potentialOverall, shiftPotential, showPotential } from './potential';
 import { emptyRecord, leagueOrder } from './standings';
 import { goalieTotals, skaterTotals } from './stats';
 import { emptyBook } from './stats';
@@ -44,7 +44,8 @@ function summerGrowth(st: LeagueState): void {
         const d = st.dev[p.id];
         if (d === undefined) return p;
         const dressed = (p.position === 'G' ? book.goalies[p.id]?.gp : book.skaters[p.id]?.gp) ?? 0;
-        return rerate(growthStep(p, d, TUNING.offseason.share, playedShare(dressed, gp), st.seed, `${st.season}:summer`), d);
+        const q = rerate(growthStep(p, d, TUNING.offseason.share, playedShare(dressed, gp), st.seed, `${st.season}:summer`), d);
+        return st.habitLine === undefined ? q : habitsAt(q, d, st.habitLine);
       }),
     };
   });
@@ -214,6 +215,8 @@ function signRookies(st: LeagueState, retiredNames: readonly string[]): { rookie
       taken.add(p.name);
       dev[rid] = makeDev(p, st.seed, R.ceiling);
       p = takeHabits(p, dev[rid]!, pool, streamOf(st.seed, rid, `rookie-habits:${st.season}`));
+      // His habits were taken for his potential overall: they are his own until he grows past it.
+      if (p.position !== 'G') dev[rid] = { ...dev[rid]!, habits: ownHabits(p, potentialOverall(p, dev[rid]!)) };
       byId.set(id, { ...c, players: [...c.players, p] });
       rookies.push({ id: rid, name: p.name, club: c.id, age: p.age, position, overall: p.overall });
     }

@@ -17,7 +17,7 @@ import { coachPlan } from './coach';
 import { advance, firstGames, roundOf, scoreSeries, seedPlayoffs } from './playoffs';
 import { generateSchedule, scheduleFromFile } from './schedule';
 import { emptyRecord, places, playoffCertainty } from './standings';
-import { growthStep, makeDev, rerate } from './growth';
+import { growthStep, habitLineOf, habitsAt, makeDev, rerate } from './growth';
 import { firstYear } from './labels';
 import { initialGames, shownFor } from './potential';
 import { addGame, emptyBook } from './stats';
@@ -56,6 +56,7 @@ export function newLeague(file: LeagueFile, userClub: string, seed: number, opts
     version: 3, season: file.season, seed, userClub, day: 0, start, clubs, capLimits: file.capLimits, schedule, results: {},
     playoffs: null, phase: 'regular', news: [], records, stats,
     growth, dev, trend: null, shown, gamesBefore, offseason: null, history: [],
+    ...(growth ? { habitLine: habitLineOf(clubs.flatMap((c) => c.players)) } : {}),
   };
 }
 
@@ -108,7 +109,8 @@ function growStep(st: LeagueState, fromDay: number, toDay: number): void {
           if (d === undefined) return p;
           const dressed = (p.position === 'G' ? book.goalies[p.id]?.gp : book.skaters[p.id]?.gp) ?? 0;
           const played = playedShare(dressed, gp);
-          return rerate(growthStep(p, d, G.monthShare, played, st.seed, stamp), d);
+          const q = rerate(growthStep(p, d, G.monthShare, played, st.seed, stamp), d);
+          return st.habitLine === undefined ? q : habitsAt(q, d, st.habitLine);
         }),
       };
     });

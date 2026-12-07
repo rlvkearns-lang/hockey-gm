@@ -9,7 +9,7 @@ import { mapLevel, tuned } from '@hockey/sim';
 import { overallRaw } from '@hockey/data/src/overall';
 import { TUNING } from './tuning';
 import { hashString, mix32, rng } from './util';
-import type { Dev, LeaguePlayer } from './types';
+import type { Dev, HabitFit, HabitLine, LeaguePlayer } from './types';
 
 export type Kind = 'legs' | 'hands' | 'body' | 'head' | 'goalie' | 'fixed' | 'durability';
 
@@ -84,6 +84,7 @@ function build(p: LeaguePlayer, seed: number, ceilingRange: { min: number; max: 
     return nz(Math.max(v, Math.min(G.ceil, round1(v + gap))));
   });
   const dev: Dev = { pot, timing, fade, drive, offset: nz(p.overall - shownOverall(p)) };
+  if (!isG(p)) dev.habits = ownHabits(p, p.overall);
   return { dev, tool: toolKey === undefined ? null : { key: toolKey, gain: toolGain } };
 }
 
@@ -127,4 +128,54 @@ export function growthStep(p: LeaguePlayer, dev: Dev, share: number, played: num
 export function rerate(p: LeaguePlayer, dev: Dev): LeaguePlayer {
   const overall = round1(clamp(shownOverall(p) + dev.offset, G.floor, G.ceil));
   return { ...p, overall: nz(overall), badges: earnedBadges(tunedDef(p)) };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Habits follow growth: a skater's shoot and pass habits were set for the ratings he had then (the file's were solved so
+// his attempts match his real rate at his file ratings). Above that overall they move toward the usual habit of his level.
+
+const habitGroup = (p: { position: string }): 'F' | 'D' => (p.position === 'LD' || p.position === 'RD' ? 'D' : 'F');
+/** His habits now, remembered at overall `at`. */
+export const ownHabits = (p: LeaguePlayer, at: number): NonNullable<Dev['habits']> => ({ at, shoot: p.tendencies.shoot, pass: p.tendencies.pass });
+
+function fit(xs: number[], ys: number[]): HabitFit {
+  const n = xs.length;
+  const mx = xs.reduce((a, b) => a + b, 0) / n, my = ys.reduce((a, b) => a + b, 0) / n;
+  let sxy = 0, sxx = 0;
+  for (let i = 0; i < n; i++) { sxy += (xs[i]! - mx) * (ys[i]! - my); sxx += (xs[i]! - mx) ** 2; }
+  return { at: mx, mean: my, slope: sxx > 0 ? sxy / sxx : 0, min: Math.min(...ys), max: Math.max(...ys) };
+}
+
+/** The usual shoot and pass habit on overall, a straight line per group (forwards, defencemen), from these skaters. */
+export function habitLineOf(players: readonly LeaguePlayer[]): HabitLine {
+  const of = (g: 'F' | 'D') => {
+    const xs = players.filter((p) => p.position !== 'G' && habitGroup(p) === g);
+    const ov = xs.map((p) => p.overall);
+    return { shoot: fit(ov, xs.map((p) => p.tendencies.shoot)), pass: fit(ov, xs.map((p) => p.tendencies.pass)) };
+  };
+  return { F: of('F'), D: of('D') };
+}
+
+/** The usual habit for a man of this group at this overall. */
+export function usualHabit(line: HabitLine, g: 'F' | 'D', k: 'shoot' | 'pass', overall: number): number {
+  const f = line[g][k];
+  return clamp(f.mean + f.slope * (overall - f.at), f.min, f.max);
+}
+
+/**
+ * His shoot and pass habits for his overall now: his own at or below the remembered overall; above it, moved from his own
+ * toward the usual habit for his level by (rise / `rise`, at most 1) times (1 - `floor`). No random draw.
+ */
+export function habitsAt(p: LeaguePlayer, dev: Dev, line: HabitLine): LeaguePlayer {
+  const h = dev.habits;
+  if (h === undefined || p.position === 'G') return p;
+  const rise = p.overall - h.at;
+  if (rise <= 0) {
+    if (p.tendencies.shoot === h.shoot && p.tendencies.pass === h.pass) return p;
+    return { ...p, tendencies: { ...p.tendencies, shoot: h.shoot, pass: h.pass } };
+  }
+  const w = Math.min(1, rise / G.habits.rise) * (1 - G.habits.floor);
+  const g = habitGroup(p);
+  const move = (own: number, k: 'shoot' | 'pass') => nz(own + (usualHabit(line, g, k, p.overall) - own) * w);
+  return { ...p, tendencies: { ...p.tendencies, shoot: move(h.shoot, 'shoot'), pass: move(h.pass, 'pass') } };
 }

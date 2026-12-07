@@ -64,6 +64,10 @@ export const TUNING = {
     playedFloor: 0.7,
     /** Ratings stay in this range (an attribute already below `floor` is never lifted by the clamp). */
     floor: 40, ceil: 99,
+    /** A skater's shoot and pass habits were solved for the ratings he had when they were set: once his overall is above
+     *  that, they move toward the league's usual habit for his new level, all the way (keeping `floor` of his own
+     *  difference) after a rise of `rise` points, in a line before. At or below it they are his own. */
+    habits: { rise: 6, floor: 0.25 },
   },
   /**
    * Potential as shown (potential.ts). `ladders`: tiers best first with the lowest shown overall each needs (the last is

@@ -1,5 +1,5 @@
 /** Saving and loading: a save is `JSON.stringify` of the state. */
-import { makeDev } from './growth';
+import { habitLineOf, makeDev, ownHabits } from './growth';
 import { initialGames, shownFor } from './potential';
 import type { Dev, LeagueFile, LeagueState } from './types';
 
@@ -68,12 +68,28 @@ function toVersion3(state: LeagueState): LeagueState {
     if (out.shown === undefined) out = { ...out, shown: out.growth ? shownFor(out) : {} };
     // A version 3 save written before the off-season existed.
     if (out.offseason === undefined || out.history === undefined) out = { ...out, offseason: out.offseason ?? null, history: out.history ?? [] };
+    // A version 3 save written before habits followed growth: the usual habit from the men in it, and each skater's
+    // habits remembered as they are, at his overall now.
+    if (out.growth) out = withHabits(out);
     return out;
   }
   const dev: Record<string, Dev> = {};
   for (const c of state.clubs) for (const p of c.players) dev[p.id] = makeDev(p, state.seed);
-  const v3 = { ...state, version: 3 as const, growth: true, dev, trend: null, shown: {}, gamesBefore: initialGames(state.clubs), offseason: null, history: [] };
+  const v3 = { ...state, version: 3 as const, growth: true, dev, trend: null, shown: {}, gamesBefore: initialGames(state.clubs), offseason: null, history: [], habitLine: habitLineOf(state.clubs.flatMap((c) => c.players)) };
   return { ...v3, shown: shownFor(v3) };
+}
+
+/** Fills `habitLine` and each skater's remembered habits when the save lacks them (returned as it is when it has them). */
+function withHabits(state: LeagueState): LeagueState {
+  const players = state.clubs.flatMap((c) => c.players);
+  const missing = players.some((p) => p.position !== 'G' && state.dev[p.id] !== undefined && state.dev[p.id]!.habits === undefined);
+  if (state.habitLine !== undefined && !missing) return state;
+  const dev = { ...state.dev };
+  for (const p of players) {
+    const d = dev[p.id];
+    if (p.position !== 'G' && d !== undefined && d.habits === undefined) dev[p.id] = { ...d, habits: ownHabits(p, p.overall) };
+  }
+  return { ...state, dev, habitLine: state.habitLine ?? habitLineOf(players) };
 }
 
 /**
