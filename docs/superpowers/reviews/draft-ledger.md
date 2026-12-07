@@ -106,3 +106,13 @@ Spec: docs/superpowers/specs/2026-12-07-draft-design.md. Branch `season`. Builde
 - Task 6: complete (commits 57f3db7..c97f340, review clean).
 - Version 42 published (build of c97f340: draft day). Play test clean at 1280 and 390 (Start with the draft open works), old save loads.
 - Final whole-plan review dispatched (opus, a8dfcfa3; diff review-final-0fea710..c97f340.diff).
+- Final whole-plan review (opus): ready after one fix wave (final-review.md). 1 Important (old saves receive real prospects at any season), 2 new minors, four deferred minors to fix now, two remarks on rulings (C.5 spec amendment; P.1 shown age).
+- Ruling F.1: the lottery-win record for a worst team that wins draw 1 is deferred — fixing it moves the multi-season pin and the scorecard's thin rows for a rare odds shift — if wrong, a worst team can win the first pick more than twice in five years; fix at the next stage that touches the league (contracts).
+- Ruling F.2: shown age = max(age this season, age on Sept 15 of his draft year) — a draft board lists draft-year age and the spec says "mostly 18" — display only; if wrong, one helper to revert.
+- Spec §8 amended for ruling C.5 (18–45, 5–20, with the reason), late bloomers and the roster trim added (owner to be told).
+- Final fix wave dispatched (builder a8ef8571, sonnet, base c97f340; final-fix-brief.md).
+- Final fix wave built (commits 92949ed, 1b5509a; builder a8ef8571): league 365, game 557, typecheck clean; both ten-season pins unchanged (d8d80bc6…, 849170d4…). Scoped re-review dispatched (a0907a0e). Version 43 built (2,654 KB), play test running.
+- Follow-up noted by the controller (not in this plan): a class member's league is drawn independently of his rank, so a high-school player can be the public number 1 (seen: "USHS-MA", grade D, ranked 1st). Tie league grade to rank at the next stage that touches the league (with F.1; it moves the with-prospects pin).
+- Final fix wave re-review: approved with minors (final-fix-review.md). Residual minors parked: unknown-error test matches any message; shownAge test re-implements ageOn; later-season old-save path not tested at worker level (league level only).
+- Plan complete: Tasks 1–6 and side tasks A, B done; final review clean after one fix wave (commits 0fea710..1b5509a).
+- Version 43 published (build of 1b5509a: final fix wave). Play test clean at 1280 and 390, old save loads. Workspace kept (owner's call to delete). Merge into main waits for the owner's yes.
