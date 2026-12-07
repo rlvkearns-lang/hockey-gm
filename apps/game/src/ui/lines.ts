@@ -10,7 +10,7 @@ import type { ClubPatch } from '@hockey/league';
 import type { LineGroup, LineGroupKey, LineOption, LinesView } from '../protocol';
 import { autosave } from '../store';
 import type { App } from './app';
-import { h, playerLink, teamTabs } from './dom';
+import { h, playerLink, potStars, teamTabs } from './dom';
 import { isLineGroup, lineupOf, patchOf, lockSlot, placePlayer, shown, swapSlots, trayIds, unlockSlot, type Moved, type Own, type SlotRef } from './lines-model';
 
 const HELP: Record<LineGroupKey, string> = {
@@ -148,7 +148,7 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
   /** A chip's inside: a row (name, numbers, tags) and, under it, the man's type in small grey text. */
   const chipFace = (o: LineOption | undefined, fallback: string, ...tags: (Node | null)[]) => [
     h('span', { class: 'chip-row' }, h('span', { class: 'chip-name' }, o?.name ?? fallback), o === undefined ? null : h('span', { class: 'chip-meta' }, faceMeta(o)), ...tags),
-    o?.style ? h('span', { class: 'chip-style' }, o.style) : null,
+    o?.style || o?.potential ? h('span', { class: 'chip-sub' }, h('span', { class: 'chip-style' }, o.style ?? ''), o.potential ? potStars(o.potential.stars, o.potential.locked, 'chip-pot') : null) : null,
   ];
 
   function slotChip$(g: LineGroup, ui: number, si: number): HTMLButtonElement {

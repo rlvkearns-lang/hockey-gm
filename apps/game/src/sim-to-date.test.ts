@@ -173,7 +173,7 @@ describe('Calendar: sim to a date', () => {
     await until(() => /Played/.test($('.status')!.textContent ?? ''));
     await idle();
     $<HTMLButtonElement>('.sim button[data-stop="end"]')!.click();
-    await until(() => $('.bar-date')!.textContent!.startsWith('Season over'));
+    await until(() => $('.bar-date')!.textContent!.startsWith('OFF-SEASON'));
     await idle();
     await calendar();
     expect($$('.cell.pickable')).toHaveLength(0);
@@ -181,7 +181,7 @@ describe('Calendar: sim to a date', () => {
     expect($('.cal-list li.pickable')).toBeNull();
   });
 
-  it('a date stop that only crosses a day with no games says nothing; "Season over" only when the season is over', async () => {
+  it('a date stop that only crosses a day with no games says nothing; "OFF-SEASON" only when the season is over', async () => {
     await newGame();
     await calendar('#/schedule/2026-11');
     const go = async (date: string) => {
@@ -201,7 +201,7 @@ describe('Calendar: sim to a date', () => {
     await until(() => /Played/.test($('.status')!.textContent ?? ''));
     await idle();
     $<HTMLButtonElement>('.sim button[data-stop="end"]')!.click();
-    await until(() => $('.bar-date')!.textContent!.startsWith('Season over'));
+    await until(() => $('.bar-date')!.textContent!.startsWith('OFF-SEASON'));
     await idle();
     expect($('.status')!.textContent).not.toMatch(/Nothing left/);
   });

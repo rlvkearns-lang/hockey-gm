@@ -634,6 +634,81 @@ rmSync(join(out, '_save.json'), { force: true });
   await c.close();
 }
 
+// 4. The summer: play to the final, the off-season page (1280 and 390), start the next season, Home, Team, a young
+// player and a locked player (1280 and 390), a Lines page, then the whole second season and the off-season again.
+// The sideways overflow at 390 (scrollWidth minus the window's width) must be 0 on each page.
+{
+  const { ctx: c, p: pg } = await open({ viewport: { width: 1280, height: 900 }, colorScheme: 'dark' });
+  const overflow = async (name) => {
+    await pg.setViewportSize({ width: 390, height: 844 });
+    await pg.waitForTimeout(100);
+    log.checks.overflow390[name] = await pg.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    await pg.setViewportSize({ width: 1280, height: 900 });
+  };
+  log.checks.overflow390 = {};
+  const toTheFinal = async () => {
+    await sim(pg, 'seasonEnd');
+    await sim(pg, 'end');
+    await pg.waitForSelector('.page-offseason');
+  };
+  await pg.goto(url);
+  await pg.waitForSelector('.new-game');
+  await pg.click('#start');
+  await pg.waitForSelector('.home-grid');
+  // Potential on the first season's pages.
+  await pg.click('.nav a[href="#/roster"]');
+  await pg.waitForSelector('.page-roster .pot');
+  await both(pg, '30-team-potential');
+  await overflow('team');
+  await pg.click('a[href="#/lines"]');
+  await pg.waitForSelector('.chip-pot');
+  await both(pg, '31-lines-potential');
+  await overflow('lines');
+  await toTheFinal();
+  log.checks.afterFinal = { hash: await pg.evaluate(() => location.hash), buttons: await pg.$$eval('.sim button', (b) => b.map((x) => x.textContent)), bar: await pg.textContent('.bar-date') };
+  await both(pg, '32-offseason');
+  await overflow('offseason');
+  await pg.click('.nav a[href="#/home"]');
+  await pg.waitForSelector('.home-grid');
+  await both(pg, '33-home-offseason');
+  await overflow('home-offseason');
+  await pg.click('.nav a[href="#/schedule"]');
+  await pg.waitForSelector('.cal-grid');
+  await both(pg, '34-calendar-offseason');
+  await overflow('calendar-offseason');
+  await pg.click('.sim button.primary');
+  await pg.waitForSelector('.season-tag');
+  await pg.waitForFunction(() => document.querySelector('.season-tag')?.textContent === '2027-28' && !document.querySelector('.topbar').classList.contains('busy'));
+  log.checks.afterStart = { hash: await pg.evaluate(() => location.hash), season: await pg.textContent('.season-tag'), record: await pg.textContent('.brand-rec'), buttons: await pg.$$eval('.sim button', (b) => b.map((x) => x.textContent)) };
+  await both(pg, '35-home-next-season');
+  await overflow('home-next-season');
+  await pg.click('.nav a[href="#/roster"]');
+  await pg.waitForSelector('.page-roster .pot');
+  await both(pg, '36-team-next-season');
+  await overflow('team-next-season');
+  log.checks.trendMarks = await pg.$$eval('.page-roster td .trend', (x) => x.length);
+  // A young player (open potential, a range) and a locked one, from the Team table.
+  const ids = await pg.evaluate(() => [...document.querySelectorAll('.page-roster tbody tr')].map((r) => ({ href: r.querySelector('a.plink')?.getAttribute('href'), locked: r.querySelector('.pot')?.classList.contains('locked'), stars: r.querySelector('.pot')?.getAttribute('aria-label') })).filter((x) => x.href));
+  const young = ids.find((x) => x.locked === false), old = ids.find((x) => x.locked === true);
+  await pg.goto(`${url}${young.href}`);
+  await pg.waitForSelector('.pl-id .pot');
+  log.checks.youngPot = await pg.textContent('.pl-id .pot');
+  await both(pg, '37-player-young');
+  await overflow('player-young');
+  await pg.goto(`${url}${old.href}`);
+  await pg.waitForSelector('.pl-id .pot');
+  log.checks.lockedPot = await pg.textContent('.pl-id .pot');
+  await both(pg, '38-player-locked');
+  await overflow('player-locked');
+  await pg.goto(`${url}#/home`);
+  await pg.waitForSelector('.home-grid');
+  await toTheFinal();
+  log.checks.secondFinal = { hash: await pg.evaluate(() => location.hash), season: await pg.textContent('.page-offseason .mono-line'), start: await pg.textContent('.sim button') };
+  await both(pg, '39-offseason-season-2');
+  await overflow('offseason-season-2');
+  await c.close();
+}
+
 await browser.close();
 writeFileSync(join(out, 'log.json'), JSON.stringify(log, null, 2));
 console.log(JSON.stringify(log, null, 2));

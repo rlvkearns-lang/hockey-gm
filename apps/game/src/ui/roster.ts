@@ -6,7 +6,7 @@ import { dateShort, decimal, money, pct3, record, signed, toi } from '../format'
 import type { RosterRow, RosterView } from '../protocol';
 import { autosave } from '../store';
 import type { App } from './app';
-import { clubName, h, kv, playerLink, teamTabs } from './dom';
+import { clubName, h, kv, playerLink, potStars, teamTabs, trendMark } from './dom';
 import { boxHref, opponent, resultCell } from './games';
 import { sortableTable, type Column } from './table';
 
@@ -59,7 +59,10 @@ export async function rosterPage(app: App, root: HTMLElement, args: string[], ro
   const name: Column<RosterRow> = { key: 'name', label: 'Player', value: (r) => r.name, align: 'left', render: (r) => playerLink(r.id, r.name), stick: 168, class: 'stick-name' };
   const num: Column<RosterRow> = { key: 'num', label: '#', value: (r) => r.number, stick: 44 };
   const pos: Column<RosterRow> = { key: 'pos', label: 'Pos', value: (r) => r.position, align: 'left', stick: 48 };
-  const ovr: Column<RosterRow> = { key: 'ovr', label: 'OVR', title: 'Overall rating', value: (r) => r.overall, class: 'strong', stick: 52 };
+  const ovr: Column<RosterRow> = { key: 'ovr', label: 'OVR', title: 'Overall rating', value: (r) => r.overall, render: (r) => [trendMark(r.trend), r.overall], class: 'strong', stick: 64 };
+  // Potential in stars after OVR, grey once it has stopped moving; only when the save grows its men. At 900px and below only the name sticks.
+  const growth = v.rows.some((r) => r.potential !== null);
+  const pot: Column<RosterRow>[] = growth ? [{ key: 'pot', label: 'POT', title: 'Potential', value: (r) => r.potential?.stars ?? 0, render: (r) => (r.potential === null ? '' : potStars(r.potential.stars, r.potential.locked)), stick: 84 }] : [];
   const age: Column<RosterRow> = { key: 'age', label: 'Age', value: (r) => r.age };
   const next: Column<RosterRow> = { key: 'status', label: 'Next game', value: (r) => (r.status === 'scratched' ? 'zz' : r.status === 'reserve' ? 'z' : r.slot ?? ''), align: 'left', render: (r) => statusCell(r) };
   // Cap hit and the year the contract ends in; a man with none on file sorts last either way.
@@ -71,7 +74,7 @@ export async function rosterPage(app: App, root: HTMLElement, args: string[], ro
   const stat = (key: string, label: string, title: string, value: (r: RosterRow) => number, render?: (r: RosterRow) => string, more: Partial<Column<RosterRow>> = {}): Column<RosterRow> =>
     ({ key, label, title, value, ...(render ? { render } : {}), ...more });
   const skaterTable = sortableTable<RosterRow>([
-    ...dress, num, name, pos, ovr, next, age, cap, until,
+    ...dress, num, name, pos, ovr, ...pot, next, age, cap, until,
     { key: 'style', label: 'Style', value: (r) => r.style ?? '', align: 'left', render: (r) => (r.style === null ? '' : h('span', { title: r.secondary ? `Secondary: ${r.secondary}` : null }, r.style)) },
     { key: 'badges', label: 'Badges', value: (r) => r.badges.length, align: 'left', render: (r) => h('span', { class: 'badges' }, ...r.badges.map((b) => h('span', { class: 'badge' }, b))) },
     stat('gp', 'GP', 'Games played', (r) => r.gp, undefined, { class: 'sep' }),
@@ -96,7 +99,7 @@ export async function rosterPage(app: App, root: HTMLElement, args: string[], ro
     stat('toish', 'SH/GP', 'Short-handed ice time a game', (r) => r.toiShPerGame, (r) => (r.gp > 0 ? toi(r.toiShPerGame) : '')),
   ], skaters, { class: 'compact roster', rowClass, scroll: true, group: (r) => (isD(r) ? 'DEFENCE' : 'FORWARDS'), groupLabel: (k, n) => `${k} · ${n}` });
   const goalieTable = sortableTable<RosterRow>([
-    ...dress, num, name, { ...pos, key: 'gpos', label: 'Pos', value: () => 'G' }, ovr, next, age, cap, until,
+    ...dress, num, name, { ...pos, key: 'gpos', label: 'Pos', value: () => 'G' }, ovr, ...pot, next, age, cap, until,
     { key: 'gp', label: 'GP', title: 'Games played', value: (r) => r.gp, class: 'sep' },
     { key: 'gs', label: 'GS', title: 'Games started', value: (r) => r.gs },
     { key: 'w', label: 'W', title: 'Wins', value: (r) => r.w },

@@ -101,12 +101,22 @@ export function teamTabs(current: 'roster' | 'lines' | 'tactics'): HTMLElement {
 }
 
 /** Five star places for a count in halves (0.5..5). Every place is a dim star; a full or half star lays an accent star over it, the half one clipped to half the glyph box by CSS. Text only. */
-export function stars(count: number): HTMLElement {
+export function stars(count: number, opts: { label?: string; cls?: string; locked?: boolean } = {}): HTMLElement {
   const places: HTMLElement[] = [];
   for (let i = 0; i < 5; i++) {
     const kind = count >= i + 1 ? 'full' : count >= i + 0.5 ? 'half' : null;
     places.push(h('span', { class: 'st', 'aria-hidden': 'true' }, '\u2605', kind === null ? null : h('span', { class: `on ${kind}` }, '\u2605')));
   }
-  const label = count === 1 ? '1 star' : `${count} stars`;
-  return h('span', { class: 'stars', role: 'img', 'aria-label': label }, ...places);
+  const label = opts.label ?? (count === 1 ? '1 star' : `${count} stars`);
+  return h('span', { class: `stars${opts.cls ? ` ${opts.cls}` : ''}${opts.locked ? ' locked' : ''}`, role: 'img', 'aria-label': label }, ...places);
+}
+
+/** A potential in stars (smaller than a heading's, `cls` sets where it sits); grey when locked. Labelled "3.5 of 5 stars". */
+export function potStars(count: number, locked: boolean, cls = 'pot'): HTMLElement {
+  return stars(count, { label: `${count} of 5 stars`, cls, locked });
+}
+
+/** The trend mark beside an overall: a green ▲ or a red ▼; nothing when there is none. */
+export function trendMark(t: 'up' | 'down' | null): HTMLElement | null {
+  return t === null ? null : h('span', { class: `trend ${t}`, role: 'img', 'aria-label': t === 'up' ? 'Rising' : 'Falling' }, t === 'up' ? '\u25B2' : '\u25BC');
 }

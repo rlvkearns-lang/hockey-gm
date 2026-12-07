@@ -38,6 +38,7 @@ function weekStrip(app: App, v: HomeView, me: string): HTMLElement {
     d.setUTCDate(d.getUTCDate() + i);
     return d.toISOString().slice(0, 10);
   });
+  // A save that ends at 'done' (growth off) and the summer both offer no sim.
   const open = v.summary.phase !== 'done' && v.summary.phase !== 'offseason';
   let picked: string | null = null;
   const act = h('div', { class: 'week-act' });
@@ -65,6 +66,13 @@ function weekStrip(app: App, v: HomeView, me: string): HTMLElement {
 
 function headline(v: HomeView): HTMLElement {
   const m = v.matchup;
+  // The summer: the headline is the champion, and it opens the off-season page.
+  if (v.summary.phase === 'offseason' && v.summary.champion !== null) {
+    return h('section', { class: 'panel next-game' },
+      h('h2', null, 'Off-season'),
+      h('a', { class: 'headline', href: '#/offseason' }, shortName(v.summary.champion)),
+      h('div', { class: 'records' }, h('span', { class: 'k' }, 'Champion'), h('span', null, v.summary.season)));
+  }
   if (m !== null) {
     const when = m.game.date === v.summary.date ? 'Today' : `Next game · ${dayHead(m.game.date)}`;
     return h('section', { class: 'panel next-game' },
@@ -162,6 +170,7 @@ export async function homePage(app: App, root: HTMLElement): Promise<void> {
   const v: HomeView = await app.client.get({ kind: 'home' });
   const me = v.summary.userClub;
   root.append(h('h1', { class: 'sr-only' }, 'Home'),
+    h('div', { class: 'mono-line season-tag' }, v.summary.season),
     weekStrip(app, v, me),
     h('div', { class: 'home-grid' },
       h('div', { class: 'col' }, headline(v), lastGame(v), news(v)),

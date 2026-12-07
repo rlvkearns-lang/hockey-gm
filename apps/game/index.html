@@ -445,7 +445,57 @@ fieldset.tactic > p { margin: 8px 0 6px; }
 .rname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rval { font: 500 14.5px/1 var(--mono); text-align: right; }
 .rb { grid-column: 1 / 3; display: block; height: 6px; border: 1px solid var(--track); }
-.rb-fill { display: block; height: 100%; background: var(--text); }
+.rb-fill { display: block; height: 100%; background: var(--text); position: relative; }
+/* Two-part bar: filled to the value, outlined to the potential. */
+.rb { position: relative; }
+.rb.has-pot { border-color: var(--line); }
+.rb-pot { position: absolute; left: 0; top: 0; bottom: 0; box-sizing: border-box; border: 1px solid #55585c; }
+
+/* Potential and trend */
+.trend { font: 400 10px/1 var(--sans); }
+.trend.up { color: var(--win); }
+.trend.down { color: var(--loss); }
+.big-ovr .trend { font-size: 20px; margin-left: 10px; vertical-align: middle; position: relative; top: -4px; }
+table.data td .trend { margin-right: 5px; font-size: 9px; vertical-align: 1px; }
+.stars.locked .on { color: #6f7276; }
+.pot { margin: 0 0 14px; }
+.pot h2 { margin: 0 0 8px; }
+.pot-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.pot .pot-stars { font-size: 18px; }
+.pot-tier { font: 600 14px/1.2 var(--sans); }
+.pot.locked .pot-tier { color: #6f7276; font-weight: 500; }
+.pot-sure { font: 500 11px/1 var(--mono); letter-spacing: .06em; color: var(--muted); }
+.pot-range { font: 500 13px/1 var(--mono); color: var(--text); }
+table.data .stars.pot { font-size: 13px; vertical-align: middle; }
+.chip-sub { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.chip-pot { font-size: 11px; flex: none; margin-left: auto; }
+
+/* Off-season */
+.season-tag { margin: 0 0 8px; }
+.os-head { margin: 0 0 26px; }
+.os-title { font: 700 56px/1 var(--serif); margin: 8px 0 0; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.os-title .pre { font: 400 14px/1 var(--mono); text-transform: uppercase; color: var(--muted); letter-spacing: .06em; }
+.os-title .os-finalist { color: var(--muted); }
+.os-title .chip { font-size: 12px; vertical-align: middle; position: relative; top: -6px; }
+.os-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 44px; }
+.os-movers { list-style: none; margin: 0; padding: 0; }
+.os-movers li { display: grid; grid-template-columns: 1.4em minmax(0, 1fr) auto; align-items: baseline; gap: 8px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+.os-movers .mark { font-size: 10px; }
+.os-movers .mark.up, .os-movers .mv.up { color: var(--win); }
+.os-movers .mark.down, .os-movers .mv.down { color: var(--loss); }
+.os-movers .mv { font: 500 13px/1 var(--mono); white-space: nowrap; }
+.os-movers .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.os-holes { margin-top: 18px; }
+.os-league { margin-top: 12px; }
+.os-league summary { cursor: pointer; font: 600 11px/1 var(--sans); letter-spacing: .14em; color: var(--muted); padding: 10px 0; border-bottom: 1px solid var(--line); list-style: none; }
+.os-league summary::-webkit-details-marker { display: none; }
+.os-league summary::after { content: ' \25BE'; }
+.os-league[open] summary::after { content: ' \25B4'; }
+.os-foot { margin: 8px 0 0; }
+@media (max-width: 700px) {
+  .os-title { font-size: 40px; }
+  .os-two { grid-template-columns: minmax(0, 1fr); }
+}
 
 /* Stats */
 .filters { display: flex; flex-wrap: wrap; gap: 10px 18px; margin: 0 0 14px; align-items: end; }

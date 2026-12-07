@@ -12,6 +12,7 @@ import { clear, h, setClubTags } from './ui/dom';
 import { homePage } from './ui/home';
 import { topBar } from './ui/nav';
 import { newGamePage } from './ui/new-game';
+import { offseasonPage } from './ui/offseason';
 import { linesPage } from './ui/lines';
 import { playerPage } from './ui/player';
 import { playoffsPage } from './ui/playoffs';
@@ -36,12 +37,13 @@ const ROUTES: Record<string, Page> = {
   stats: statsPage,
   playoffs: playoffsPage,
   saves: savesPage,
+  offseason: offseasonPage,
 };
 /** The nav item a route sits under. */
-const NAV_OF: Record<string, string> = { lines: 'roster', tactics: 'roster', game: 'schedule' };
+const NAV_OF: Record<string, string> = { lines: 'roster', tactics: 'roster', game: 'schedule', offseason: 'home' };
 const TITLES: Record<string, string> = {
   home: 'Home', standings: 'Standings', schedule: 'Calendar', game: 'Box score', roster: 'Team', club: 'Team', lines: 'Lines', tactics: 'Tactics',
-  player: 'Player', stats: 'Stats', playoffs: 'Playoffs', saves: 'Saves', new: 'New game',
+  player: 'Player', stats: 'Stats', playoffs: 'Playoffs', saves: 'Saves', new: 'New game', offseason: 'Off-season',
 };
 const NEEDS_NO_GAME = new Set(['new', 'saves']);
 
@@ -91,6 +93,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     setSummary(s: Summary | null) { app.summary = s; const r = parse().route; bar.update(s, NAV_OF[r] ?? r); },
     refresh: () => { void route(); },
     sim: (stop) => sim(stop),
+    startSeason: () => startSeason(),
     go(hash: string) {
       if (!stuck) { try { location.hash = hash; } catch { /* the host refused */ } }
       if (location.hash !== hash) { stuck = true; shown = hash; void route(); }
@@ -103,7 +106,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     },
   };
 
-  const bar = topBar((stop) => { void sim(stop); });
+  const bar = topBar((stop) => { void sim(stop); }, () => { void startSeason(); });
 
   async function sim(stop: SimStop): Promise<void> {
     if (app.busy || app.summary === null) return;
@@ -111,15 +114,18 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     bar.setBusy(true);
     bar.progress(0, 1);
     let box: string | null = null;
+    const wasOffseason = app.summary.phase === 'offseason';
     try {
       const r = await app.client.sim(stop, (done, total) => bar.progress(done, total));
       app.setSummary(r.summary);
-      app.status(r.played === 0 ? (r.summary.phase === 'done' || r.summary.phase === 'offseason' ? 'Season over' : '') : `Played ${r.played} game${r.played === 1 ? '' : 's'} in ${r.ms < 1000 ? `${r.ms} ms` : `${(r.ms / 1000).toFixed(1)} s`}.`);
+      app.status(r.played === 0 ? (r.summary.phase === 'done' ? 'Season over' : '') : `Played ${r.played} game${r.played === 1 ? '' : 's'} in ${r.ms < 1000 ? `${r.ms} ms` : `${(r.ms / 1000).toFixed(1)} s`}.`);
       void autosave(r.summary);
       // Play next game: he has just played it, so show its box score. The other buttons stay where they are.
       if (stop === 'nextUserGame' && r.game !== undefined) box = `#/game/${encodeURIComponent(r.game)}`;
       // Sim to a date from the calendar: the calendar on the month of the new day, nothing selected. From Home: Home stays.
       if (typeof stop === 'object' && (stuck ? shown ?? '' : location.hash).startsWith('#/schedule')) box = '#/schedule';
+      // The final has just ended: the summer opens by itself, once.
+      if (r.summary.phase === 'offseason' && !wasOffseason) box = '#/offseason';
     } catch (e) {
       app.status(`The sim stopped: ${(e as Error).message}`);
     } finally {
@@ -127,6 +133,25 @@ export async function boot(opts: BootOptions): Promise<() => void> {
       bar.setBusy(false);
       bar.progress(0, null);
       if (box !== null) app.go(box);
+      await route();
+    }
+  }
+
+  /** Begins the next season (the off-season's button, on the bar and on its page) and goes Home. */
+  async function startSeason(): Promise<void> {
+    if (app.busy || app.summary === null || app.summary.phase !== 'offseason') return;
+    app.busy = true;
+    bar.setBusy(true);
+    try {
+      const s = await app.client.nextSeason();
+      app.setSummary(s);
+      void autosave(s);
+      app.go('#/home');
+    } catch (e) {
+      app.status(`The season did not start: ${(e as Error).message}`);
+    } finally {
+      app.busy = false;
+      bar.setBusy(false);
       await route();
     }
   }
@@ -142,7 +167,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
       r = to; args = [];
     };
     if (app.summary === null && !NEEDS_NO_GAME.has(r)) redirect('new');
-    else if (app.summary !== null && (r === '' || ROUTES[r] === undefined)) redirect('home');
+    else if (app.summary !== null && (r === '' || ROUTES[r] === undefined || (r === 'offseason' && app.summary.phase !== 'offseason'))) redirect('home');
     const page = ROUTES[r] ?? newGamePage;
     bar.update(app.summary, NAV_OF[r] ?? r);
     const n = ++drawing;

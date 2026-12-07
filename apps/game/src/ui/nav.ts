@@ -23,7 +23,8 @@ const ord = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th',
 
 /** The grey line after the record: the place in the division, or the playoff round, or the end of the season; then the date. */
 function whereText(s: Summary): string {
-  if (s.phase === 'done' || s.phase === 'offseason') return s.champion !== null ? `Season over · ${splitClub(clubName(s.champion)).nick} win` : 'Season over';
+  if (s.phase === 'offseason') return 'OFF-SEASON';
+  if (s.phase === 'done') return s.champion !== null ? `Season over · ${splitClub(clubName(s.champion)).nick} win` : 'Season over';
   const date = monthDay(s.date);
   if (s.phase === 'playoffs') return `Playoffs, round ${s.round} of ${s.rounds}${s.userAlive ? '' : ' · out'} · ${date}`;
   const division = clubTag(s.userClub)?.division ?? '';
@@ -32,7 +33,7 @@ function whereText(s: Summary): string {
 
 export type TopBar = { el: HTMLElement; update(s: Summary | null, route: string): void; progress(done: number, total: number | null): void; setBusy(b: boolean): void };
 
-export function topBar(onSim: (stop: SimStop) => void): TopBar {
+export function topBar(onSim: (stop: SimStop) => void, onStart: () => void): TopBar {
   const club = h('a', { class: 'brand', href: '#/home' });
   const date = h('span', { class: 'bar-date' });
   const sims = h('div', { class: 'sim', role: 'group', 'aria-label': 'Simulate' });
@@ -61,6 +62,12 @@ export function topBar(onSim: (stop: SimStop) => void): TopBar {
         club.append(h('span', { class: 'brand-name', title: clubName(s.userClub) }, shortName(s.userClub, true)),
           h('span', { class: 'brand-rec' }, `${record(s.record.w, s.record.l, s.record.otl)}, ${s.record.pts} pts`));
         date.append(whereText(s));
+        // The summer: one filled button in place of the sim buttons.
+        if (s.phase === 'offseason' && s.nextSeason !== null) {
+          const btn = h('button', { type: 'button', class: 'primary', 'data-start': '', onclick: () => onStart() }, `Start ${s.nextSeason}`);
+          buttons.push(btn);
+          sims.append(btn);
+        }
         for (const b of s.stops) {
           const btn = h('button', { type: 'button', class: b.stop === 'nextUserGame' ? 'primary' : '', 'data-stop': b.stop, onclick: () => onSim(b.stop) }, b.label);
           buttons.push(btn);

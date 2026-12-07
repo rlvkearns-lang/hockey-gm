@@ -7,7 +7,7 @@ import { dateShort, decimal, money, pct3, signed, toi } from '../format';
 import type { Contract, ContractYear } from '@hockey/league';
 import type { GameLogRow, PlayerView } from '../protocol';
 import type { App } from './app';
-import { clubLink, clubName, h, kv, section, stars } from './dom';
+import { clubLink, clubName, h, kv, potStars, section, stars, trendMark } from './dom';
 import { boxHref, resultLetter } from './games';
 import { sortableTable, type Column } from './table';
 
@@ -15,10 +15,27 @@ const POS: Record<string, string> = { C: 'Centre', LW: 'Left wing', RW: 'Right w
 const height = (cm: number) => { const inches = Math.round(cm / 2.54); return `${Math.floor(inches / 12)}′${inches % 12}″`; };
 
 /** A thin bar on the scale 40 to 99: an outlined track filled in the text colour. */
-function bar(value: number): HTMLElement {
+const barWidth = (value: number) => `${Math.round(Math.max(0, Math.min(1, (value - 40) / 59)) * 100)}%`;
+/** With a potential the bar has two parts: filled to the value, outlined to the potential. */
+function bar(value: number, potential: number | null = null): HTMLElement {
   const fill = h('span', { class: 'rb-fill' });
-  fill.style.width = `${Math.round(Math.max(0, Math.min(1, (value - 40) / 59)) * 100)}%`;
-  return h('span', { class: 'rb', 'aria-hidden': 'true' }, fill);
+  fill.style.width = barWidth(value);
+  if (potential === null) return h('span', { class: 'rb', 'aria-hidden': 'true' }, fill);
+  const outline = h('span', { class: 'rb-pot' });
+  outline.style.width = barWidth(potential);
+  return h('span', { class: 'rb has-pot', 'aria-hidden': 'true' }, outline, fill);
+}
+
+/** The POTENTIAL block under the overall: stars, the tier, how sure and the range; grey with the tier alone when locked. */
+function potentialBlock(p: PlayerView['potential']): HTMLElement | null {
+  if (p === null) return null;
+  return h('div', { class: `pot${p.locked ? ' locked' : ''}` },
+    h('h2', null, 'Potential'),
+    h('div', { class: 'pot-row' },
+      potStars(p.stars, p.locked, 'pot-stars'),
+      h('span', { class: 'pot-tier' }, p.tier),
+      !p.locked && p.sure !== null ? h('span', { class: 'pot-sure' }, p.sure.toUpperCase()) : null,
+      !p.locked && p.range !== null ? h('span', { class: 'pot-range num' }, `${p.range[0]}\u2013${p.range[1]}`) : null));
 }
 
 type Line = { label: string; cells: string[] };
@@ -53,7 +70,8 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
     h('div', { class: 'mono-line' }, `#${v.number} · ${POS[v.position] ?? v.position} · ${hand}`),
     h('h1', null, v.name),
     h('div', { class: 'mono-line' }, `${v.age} · ${height(v.heightCm)} · ${Math.round(v.weightKg * 2.2046)} lb`),
-    h('div', { class: 'big-ovr num', title: 'Overall' }, v.overall),
+    h('div', { class: 'big-ovr num', title: 'Overall' }, v.overall, trendMark(v.trend)),
+    potentialBlock(v.potential),
     v.style !== null ? h('p', { class: 'style' }, h('b', null, v.style.primary), v.style.secondary ? h('span', { class: 'muted' }, ` · ${v.style.secondary}`) : null) : null,
     v.badges.length > 0 ? h('p', { class: 'badges' }, ...v.badges.map((b) => h('span', { class: 'badge' }, b))) : null,
     h('div', { class: 'kvs' }, kv('Team', clubLink(v.club, true)), kv('Next game', status)),
@@ -61,7 +79,7 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
 
   const ratings = h('section', { class: 'panel' }, h('div', { class: 'ratings' }, ...v.ratings.map((g) => h('div', { class: 'rgroup' },
     h('h2', null, g.group, h('span', { class: 'rhead' }, stars(g.stars), h('span', { class: 'num' }, Math.round(g.items.reduce((s, x) => s + x.value, 0) / Math.max(1, g.items.length))))),
-    h('div', { class: 'rlist' }, ...g.items.map((it) => h('div', { class: 'attr' }, h('span', { class: 'rname' }, it.label), h('b', { class: 'rval num' }, it.value), bar(it.value))))))));
+    h('div', { class: 'rlist' }, ...g.items.map((it) => h('div', { class: 'attr' }, h('span', { class: 'rname' }, it.label), h('b', { class: 'rval num' }, it.value), bar(it.value, it.potential))))))));
 
   // Real last season beside this season's simulated lines.
   const real = v.real;
