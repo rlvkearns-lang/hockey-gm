@@ -1,6 +1,6 @@
 /**
  * The box score's penalty lines: how a call is worded (the kind in brackets for a major, a double minor and a bench
- * call), its minutes as m:ss, who sat it, and whether a penalty shot scored. A penalty with no `kind` is one from a
+ * call), its minutes as m:ss, who sat it, and whether a penalty shot scored. Only a fighting major carries the answered tag (the sim marks every call at an answer whistle). A penalty with no `kind` is one from a
  * save made before majors and the like: it reads as a minor, with its minutes as `<n> min`.
  */
 import type { GoalSummary, PenaltySummary } from '@hockey/sim';
@@ -29,7 +29,7 @@ export function penaltyItem(p: PenaltySummary, goals: GoalSummary[], club: strin
     clock: clock(p.clock), club, player: p.player === '' ? '' : name(p.player), playerId: p.player,
     call: wording(p), minutes: p.kind === undefined ? `${p.minutes} min` : p.kind === 'shot' ? '' : mmss(p.minutes),
     servedBy: p.servedBy === undefined ? null : { id: p.servedBy, name: name(p.servedBy) },
-    ejected: p.ejected === true, answered: p.answer === true, shot,
+    ejected: p.ejected === true, answered: p.answer === true && p.kind === 'fight', shot,
   };
 }
 

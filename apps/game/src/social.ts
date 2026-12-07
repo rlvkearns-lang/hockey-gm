@@ -37,7 +37,7 @@ export const VOICES: Voice[] = [
   { handle: '@SinBinSally', temperament: 'fan, loud', says: {
     fight: ['{p} drops the gloves!! The {t} and the {o} are going at it!', 'FIGHT! {p} is in one, and the {t} game against the {o} just got loud!', 'Gloves off! {p} fights in the {t} game!!', '{p} drops them! This game just got a lot more fun!'],
     brawl: ['{n} FIGHTS in the {t} game against the {o}!! Absolute chaos!', '{n} fights in one game!! The {t} and the {o} hate each other!', 'Fight after fight! {n} of them in the {t} game!!', '{n} fights tonight!! What a game!'],
-    ejection: ['{p} is thrown out of the game!! The {t} and the {o} are heated!', 'EJECTED! {p} is sent off in the {t} game against the {o}!!', '{p} is gone for the night!! Ejected!', '{p} gets tossed from the game against the {o}!!'],
+    ejection: ['{p} is thrown out of the game!! The {t} and the {o} are heated!', 'EJECTED! {p} is sent off in the {t} game against the {o}!!', '{p} is gone for the night!! Ejected!', '{p} gets tossed from the {t} game!!'],
     penaltyShot: ['{p} SCORES on a penalty shot for the {c}!!', 'PENALTY SHOT GOAL! {p} puts it away for the {c}!!', '{p} beats the goalie one-on-one on a penalty shot!!', 'Penalty shot, and {p} buries it for the {c}!!'],
     pimMark: ['{p} hits 100 penalty minutes!! Pure grit!', '100 minutes in the box for {p}!! Respect!', '{p} has spent 100 minutes in the box!! Legend!', '{p} reaches 100 penalty minutes!! Every team needs one!'],
     win: ['{t} WIN {w}-{l}!! Take that, {o}!', '{w}-{l} over the {o}!! Loudest building in the league!', 'WHAT A WIN! {t} {w}, {o} {l}! Two more points!', 'That is how you beat the {o}! {w}-{l} {t}!'],
@@ -96,7 +96,7 @@ export const VOICES: Voice[] = [
   } },
   { handle: '@NeutralZoneNed', temperament: 'stats', says: {
     fight: ['A fighting major for {p} in the {t} game against the {o}. Five minutes.', 'One fight in the {t} game against the {o}: {p} took part.', '{p} takes a fighting major in the {t} game.', 'Fight count in the {t}-{o} game: one, with {p} in it.'],
-    brawl: ['{n} fights in the {t} game against the {o}. Rare for one night.', 'Fight count for the {t}-{o} game: {n}.', '{n} fighting majors in one game: the {t} and the {o}.', 'Count it: {n} fights in the {t} game against the {o}.'],
+    brawl: ['{n} fights in the {t} game against the {o}. Rare for one night.', 'Fight count for the {t}-{o} game: {n}.', '{n} fights in one game: the {t} and the {o}.', 'Count it: {n} fights in the {t} game against the {o}.'],
     ejection: ['{p} of the {c} is ejected from the {t} game against the {o}.', 'Ejection: {p}, {c}. The game carries on without him.', '{p} is out of the game: an ejection for the {c}.', 'One ejection in the {t}-{o} game: {p} of the {c}.'],
     penaltyShot: ['Penalty-shot goal for {p} of the {c} against the {o}.', '{p} scores on a penalty shot. Rare for one night.', 'A goal on a penalty shot: {p}, {c}.', '{p} converts a penalty shot for the {c}. Count it.'],
     pimMark: ['{p} of the {c} reaches 100 penalty minutes.', '{p} is past 100 penalty minutes this season. Count it.', 'Milestone: {p}, 100 penalty minutes.', '100 penalty minutes for {p}. The tally keeps growing.'],
@@ -218,7 +218,7 @@ function events(st: LeagueState): Ev[] {
           const ej = pens.find((x) => x.ejected === true && x.player !== '');
           const ejName = ej === undefined ? undefined : nameOf(ej.player);
           if (ej !== undefined && ejName !== undefined) out.push({ id: `eject:${n.game}`, kind: 'ejection', ...base, mine: true, ctx: { ...fct, p: ejName, c: nickOf(slot[ej.side]) } });
-          const ps = rec.result.goals.find((g) => g.penaltyShot === true);
+          const ps = rec.result.goals.find((g) => g.penaltyShot === true && g.side === side);
           const psName = ps === undefined ? undefined : nameOf(ps.scorer);
           if (ps !== undefined && psName !== undefined) out.push({ id: `ps:${n.game}`, kind: 'penaltyShot', ...base, mine: true, ctx: { ...fct, p: psName, c: nickOf(slot[ps.side]) } });
           for (const pid of hundred.get(n.game ?? '') ?? []) {

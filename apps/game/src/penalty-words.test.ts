@@ -35,6 +35,18 @@ describe('penalty wording', () => {
     expect(item({ kind: 'fight', call: 'Fighting (major)', minutes: 5, answer: true }).answered).toBe(true);
     expect(item({ kind: 'fight', call: 'Fighting (major)', minutes: 5 }).answered).toBe(false);
   });
+  it('only the fighting majors of an answer whistle carry the answered tag, not the hit or its other calls', () => {
+    const all = { answer: true as const, period: 2, clock: 500 };
+    const calls = [
+      pen({ ...all, kind: 'major', call: 'Boarding (major)', minutes: 5, side: 'home', player: 'a' }),
+      pen({ ...all, kind: 'fight', call: 'Fighting (major)', minutes: 5, side: 'away', player: 'b' }),
+      pen({ ...all, kind: 'fight', call: 'Fighting (major)', minutes: 5, side: 'home', player: 'c' }),
+      pen({ ...all, kind: 'misconduct', call: 'Misconduct', minutes: 10, side: 'home', player: 'a' }),
+    ];
+    const tags = calls.map((p) => penaltyItem(p, [], 'TOR', name).answered);
+    expect(tags).toEqual([false, true, true, false]);
+    expect(calls.map((p) => /answered the hit/.test(penaltyLine(penaltyItem(p, [], 'TOR', name))))).toEqual(tags);
+  });
   it('a penalty shot reads Penalty shot (call) and scored or saved, by the goal the shot left', () => {
     const shot = pen({ kind: 'shot', call: 'Penalty shot, hooking', minutes: 0, side: 'away', player: 'c' });
     const goal: GoalSummary = { period: 1, clock: 300, side: 'home', scorer: 'a', assists: [], strength: 'even', emptyNet: false, kind: 'wrist', penaltyShot: true };

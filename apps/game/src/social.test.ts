@@ -348,7 +348,7 @@ describe('posts about penalties', () => {
       expect(p2.some((x) => x.id.startsWith('fight'))).toBe(false);
     }
     for (const t of texts({ penalties: pair(a!.id, b!.id) }, 'fight')) expect(t.text, t.text).toContain(a!.name);
-    for (const t of texts({ penalties: [...pair(a!.id, b!.id), ...pair(b!.id, a!.id, { clock: 900 })] }, 'brawl')) expect(t.text, t.text).toContain('2');
+    for (const t of texts({ penalties: [...pair(a!.id, b!.id), ...pair(b!.id, a!.id, { clock: 900 })] }, 'brawl')) { expect(t.text, t.text).toContain('2'); expect(t.text, t.text).not.toMatch(/fighting majors/); }
   });
   it('counts a game\'s fights as the larger side at each whistle, summed', () => {
     const f = (side: 'home' | 'away', clock = 100, period = 1): Pen => pen('x', { side, clock, period });
@@ -376,14 +376,61 @@ describe('posts about penalties', () => {
     const coach = made({ penalties: [pen('', { kind: 'game', call: 'Game misconduct, head coach', minutes: 10, ejected: true })] });
     expect(socialPosts(coach.st, 10).some((x) => x.id.startsWith('eject'))).toBe(false);
   });
-  it('a penalty-shot goal makes a post naming the scorer; a saved shot makes none', () => {
+  it('a penalty-shot goal by the user\'s team makes a post naming the scorer, with the team and the opponent different and right; a saved shot makes none', () => {
     const { st: s0, id } = made({});
-    const a = people(s0, id)[0]!;
-    const goal = { period: 1, clock: 300, side: 'home', scorer: a.id, assists: [], strength: 'even', emptyNet: false, kind: 'wrist', penaltyShot: true };
+    const sl = mine(s0, id);
+    const side = sl.home === s0.userClub ? 'home' : 'away';
+    const opp = side === 'home' ? sl.away : sl.home;
+    const a = s0.clubs.find((c) => c.id === s0.userClub)!.players.find((p) => p.position !== 'G')!;
+    const goal = { period: 1, clock: 300, side, scorer: a.id, assists: [], strength: 'even', emptyNet: false, kind: 'wrist', penaltyShot: true };
     const m = made({ goals: [goal] });
     expect(socialPosts(m.st, 10).some((x) => x.id === `ps:${m.id}`)).toBe(true);
-    for (const t of texts({ goals: [goal] }, 'ps')) expect(t.text).toContain(a.name);
+    const ts = texts({ goals: [goal] }, 'ps');
+    expect(ts.length).toBeGreaterThan(0);
+    const nick = (c: string) => splitClub(s0.clubs.find((x) => x.id === c)!.name).nick;
+    for (const t of ts) {
+      expect(t.text).toContain(a.name);
+      expect(t.text).not.toContain('{');
+      expect(t.text, t.text).not.toContain(`${nick(s0.userClub)} against the ${nick(s0.userClub)}`);
+      if (/against the|The .* goalie/.test(t.text)) expect(t.text).toContain(nick(opp));
+    }
     expect(socialPosts(made({ goals: [{ ...goal, penaltyShot: undefined }] }).st, 10).some((x) => x.id.startsWith('ps:'))).toBe(false);
+  });
+  it('a penalty-shot goal by the opponent makes no penalty-shot post', () => {
+    const { st: s0, id } = made({});
+    const sl = mine(s0, id);
+    const other = sl.home === s0.userClub ? 'away' : 'home';
+    const oppId = other === 'home' ? sl.home : sl.away;
+    const a = s0.clubs.find((c) => c.id === oppId)!.players.find((p) => p.position !== 'G')!;
+    const goal = { period: 1, clock: 300, side: other, scorer: a.id, assists: [], strength: 'even', emptyNet: false, kind: 'wrist', penaltyShot: true };
+    for (let k = 0; k < 10; k++) expect(socialPosts(made({ goals: [goal] }, season.seed + k).st, 10).some((x) => x.id.startsWith('ps:'))).toBe(false);
+  });
+  it('a penalty-shot goal is read at home and away, the team and the opponent never the same', () => {
+    const slots = userSlots(season).filter((s) => s.round === undefined && season.results[s.id]!.trimmed !== true);
+    const nickOf = (c: string) => splitClub(season.clubs.find((x) => x.id === c)!.name).nick;
+    let seen = 0;
+    for (const wantHome of [true, false]) {
+      const g = slots.find((s) => (s.home === season.userClub) === wantHome)!;
+      const rec = season.results[g.id]!;
+      const side = wantHome ? 'home' : 'away';
+      const oppClub = wantHome ? g.away : g.home;
+      const scorer = season.clubs.find((c) => c.id === season.userClub)!.players.find((p) => p.position !== 'G')!;
+      const goal = { period: 1, clock: 300, side, scorer: scorer.id, assists: [], strength: 'even', emptyNet: false, kind: 'wrist', penaltyShot: true };
+      const result = { ...rec.result, penalties: [], goals: [goal] } as typeof rec.result;
+      const news: NewsItem[] = [{ day: 1, date: '2099-01-01', kind: 'result', text: 'x', club: season.userClub, game: g.id }];
+      for (let k = 0; k < 40; k++) {
+        const st = { ...season, seed: season.seed + k, news, results: { ...season.results, [g.id]: { ...rec, result } } } as LeagueState;
+        const p = socialPosts(st, 10).find((x) => x.id === `ps:${g.id}`);
+        if (p === undefined) continue;
+        const mineN = nickOf(season.userClub), oppN = nickOf(oppClub);
+        expect(p.text, p.text).not.toContain(`${oppN} against the ${oppN}`);
+        expect(p.text, p.text).not.toContain(`${mineN} against the ${mineN}`);
+        expect(p.text, p.text).not.toContain(`of the ${oppN}`);
+        if (/against the/.test(p.text)) expect(p.text).toContain(`against the ${oppN}`);
+        seen++;
+      }
+    }
+    expect(seen).toBeGreaterThan(20);
   });
   it('a man passing 100 penalty minutes in the regular season makes one post, on the game that took him past it', () => {
     const slots = userSlots(season).filter((s) => s.round === undefined && season.results[s.id]!.trimmed !== true).slice(0, 12);
