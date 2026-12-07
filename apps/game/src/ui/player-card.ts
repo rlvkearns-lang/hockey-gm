@@ -8,7 +8,7 @@
  */
 import { money, yrs } from '../format';
 import type { PlayerCard } from '../protocol';
-import { chip, h, potStars, trendMark } from './dom';
+import { chip, h, playerHref, potStars, trendMark } from './dom';
 import { barWidth } from './player';
 
 export const SHOW_MS = 350, HIDE_MS = 150, HOLD_MS = 500;
@@ -57,7 +57,7 @@ const idOf = (el: HTMLElement): string => (el.classList.contains('chip') ? el.da
 const focusVisible = (el: Element): boolean => { try { return el.matches(':focus-visible'); } catch { return true; } };
 
 function content(c: PlayerCard): Node[] {
-  const name = h('div', { class: 'pc-name' }, c.name);
+  const name = h('div', { class: 'pc-name' }, h('a', { class: 'pc-name-link', href: playerHref(c.id) }, c.name));
   if (c.retired) return [name, h('div', { class: 'pc-retired' }, 'Retired')];
   const p = c.potential;
   const sec = (label: string, ...body: Parameters<typeof h>[2][]) => h('div', { class: 'pc-sec' }, h('div', { class: 'pc-h' }, label), ...body);
@@ -181,7 +181,11 @@ export function playerCards(deps: CardDeps): PlayerCards {
   };
   const onUp = () => { mouseDown = false; };
   const onClick = (e: MouseEvent) => {
-    if (e.target instanceof Node && card.contains(e.target)) return;
+    if (e.target instanceof Node && card.contains(e.target)) {
+      // The card's own link: the page opens (boot follows it) and the card goes.
+      if (e.target instanceof Element && e.target.closest('.pc-name-link') !== null) hideNow();
+      return;
+    }
     // The click that ends a hold is not a click on the link.
     if (e.timeStamp <= swallowUntil && linkOf(e.target) !== null) { swallowUntil = -Infinity; e.preventDefault(); e.stopImmediatePropagation(); }
     hideNow();
@@ -223,7 +227,12 @@ export function playerCards(deps: CardDeps): PlayerCards {
   /** A long press on a link would open the browser's own menu. */
   const onContext = (e: Event) => { if ((hold !== null || held) && linkOf(e.target) !== null) e.preventDefault(); };
 
+  /** Set while the card puts focus back on the name: that focus does not open a card again. */
+  let quiet = false;
+  const backToName = (el: HTMLElement | null) => { quiet = true; try { el?.focus(); } finally { quiet = false; } };
+  const cardLink = () => card.querySelector<HTMLElement>('.pc-name-link');
   const onFocusIn = (e: FocusEvent) => {
+    if (quiet) return;
     stale();
     const el = linkOf(e.target);
     if (el === null || el === anchor || !focusVisible(el)) return;
@@ -231,10 +240,26 @@ export function playerCards(deps: CardDeps): PlayerCards {
     if (mouseDown || blocked()) return;
     request(el);
   };
-  const onFocusOut = (e: FocusEvent) => { if (anchor !== null && e.target === anchor) hideNow(); };
+  const onFocusOut = (e: FocusEvent) => {
+    if (anchor === null || quiet) return;
+    const to = e.relatedTarget instanceof Node ? e.relatedTarget : null;
+    // Focus moving between the name and the card's link keeps the card.
+    if (to !== null && (card.contains(to) || anchor.contains(to))) return;
+    if (e.target === anchor || (e.target instanceof Node && card.contains(e.target))) hideNow();
+  };
   const onKey = (e: KeyboardEvent) => {
-    if (e.key !== 'Escape' || !visible || document.querySelector('.chip.picked') !== null) return;
+    if (!visible) return;
+    if (e.key === 'Tab') {
+      const link = cardLink(), now = document.activeElement;
+      // Tab from the name goes into the card (it sits at the end of the page, so the browser would not); Tab from the card's link goes back to the name and closes it.
+      if (anchor !== null && link !== null && now === anchor && !e.shiftKey) { e.preventDefault(); quiet = true; try { link.focus(); } finally { quiet = false; } }
+      else if (anchor !== null && now === link) { e.preventDefault(); const a = anchor; hideNow(); backToName(a); }
+      return;
+    }
+    if (e.key !== 'Escape' || document.querySelector('.chip.picked') !== null) return;
+    const back = card.contains(document.activeElement) ? anchor : null;
     hideNow();
+    backToName(back);
     e.stopImmediatePropagation();
   };
   const onGone = () => hideNow();

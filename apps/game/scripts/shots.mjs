@@ -1001,6 +1001,18 @@ rmSync(join(out, '_save.json'), { force: true });
   await pg.waitForFunction(() => !document.querySelector('.chip[data-group="forwards"]').disabled && document.querySelector('.chip[data-group="forwards"]').dataset.player !== '');
   const slot = (u, k) => `.chip[data-group="forwards"][data-unit="${u}"][data-slot="${k}"]`;
   await hoverShot(pg, 'lines-chip', slot(0, 0));
+  // The card's name is a link: hover it (shot), click it: his page opens and no chip was picked up.
+  await pg.hover('.pc-card a.pc-name-link');
+  await pg.waitForTimeout(150);
+  await pg.screenshot({ path: join(out, '46-card-name-link-hover-1280.png'), fullPage: false });
+  t.nameLink = { underline: await pg.$eval('.pc-card a.pc-name-link', (e) => getComputedStyle(e).textDecorationLine), pickedBefore: (await pg.$('.chip.picked')) !== null };
+  await pg.click('.pc-card a.pc-name-link');
+  await pg.waitForSelector('.pl-id');
+  t.nameLink.opened = (await pg.evaluate(() => location.hash)).startsWith('#/player/');
+  t.nameLink.cardGone = (await pg.$('.pc-card')) === null;
+  await navTo(pg, '#/lines');
+  await pg.waitForSelector('.lines .chip[data-slot]');
+  t.nameLink.pickedAfter = (await pg.$('.chip.picked')) !== null;
   const w1 = await pg.$eval(slot(0, 0), (e) => e.dataset.player), w4 = await pg.$eval(slot(3, 0), (e) => e.dataset.player);
   await pg.mouse.move(2, 2);
   await pg.waitForTimeout(250);

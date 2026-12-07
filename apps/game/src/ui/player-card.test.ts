@@ -536,6 +536,81 @@ describe('the card on the page', () => {
     expect(cards()).toHaveLength(0);
   });
 
+  it("the card's name is a link to his page that is not itself a name the card opens for", async () => {
+    fire(a, 'mouseover');
+    await at(351);
+    const l = cards()[0]!.querySelector<HTMLAnchorElement>('a.pc-name-link')!;
+    expect(l.getAttribute('href')).toBe('#/player/1');
+    expect(l.textContent).toBe('Player 1');
+    expect(l.classList.contains('plink')).toBe(false);
+    expect(cards()[0]!.querySelector('.plink')).toBeNull();
+    fire(a, 'mouseout', { relatedTarget: l });
+    fire(l, 'mouseover');
+    await at(1000);
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(cards()).toHaveLength(1);
+    ask.mockImplementationOnce(() => Promise.resolve({ ...fixture('2'), retired: true, potential: null, contract: null, season: null, categories: [] }));
+    pc.hide();
+    fire(b.querySelector('a')!, 'mouseover');
+    await at(351);
+    expect(cards()[0]!.querySelector('a.pc-name-link')!.getAttribute('href')).toBe('#/player/2');
+  });
+
+  it('a click on the card\'s name opens his page and the card goes away', async () => {
+    fire(a, 'mouseover');
+    await at(351);
+    const l = cards()[0]!.querySelector('a.pc-name-link')!;
+    const e = fire(l, 'click', { button: 0 });
+    expect(e.defaultPrevented).toBe(false);
+    expect(cards()).toHaveLength(0);
+    await at(5);
+    expect(location.hash).toBe('#/player/1');
+  });
+
+  it('keyboard: Tab reaches the card\'s link, which keeps the card up; Escape closes it and gives focus back', async () => {
+    const anchor = link(a) as HTMLAnchorElement;
+    anchor.focus();
+    fire(anchor, 'focusin');
+    await at(0);
+    expect(cards()).toHaveLength(1);
+    const l = cards()[0]!.querySelector<HTMLAnchorElement>('a.pc-name-link')!;
+    const tab = fire(document, 'keydown', { key: 'Tab' });
+    expect(tab.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(l);
+    anchor.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: l }));
+    expect(cards()).toHaveLength(1);
+    fire(document, 'keydown', { key: 'Escape' });
+    expect(cards()).toHaveLength(0);
+    expect(document.activeElement).toBe(anchor);
+    await at(0);
+    expect(cards()).toHaveLength(0);
+  });
+
+  it('keyboard: Tab from the card\'s link puts focus back on the name and closes the card', async () => {
+    const anchor = link(a) as HTMLAnchorElement;
+    anchor.focus();
+    fire(anchor, 'focusin');
+    await at(0);
+    fire(document, 'keydown', { key: 'Tab' });
+    const tab = fire(document, 'keydown', { key: 'Tab' });
+    expect(tab.defaultPrevented).toBe(true);
+    expect(cards()).toHaveLength(0);
+    expect(document.activeElement).toBe(anchor);
+  });
+
+  it('touch: after a hold shows the card, a tap on its name opens the page', async () => {
+    const anchor = link(a) as HTMLElement;
+    touch(anchor, 'touchstart');
+    await at(500);
+    touch(anchor, 'touchend');
+    const l = cards()[0]!.querySelector('a.pc-name-link')!;
+    touch(l, 'touchstart');
+    touch(l, 'touchend');
+    const e = fire(l, 'click', { button: 0 });
+    expect(e.defaultPrevented).toBe(false);
+    expect(cards()).toHaveLength(0);
+  });
+
   it('a stale answer, the pointer already gone, draws nothing', async () => {
     let answer: (c: PlayerCard) => void = () => {};
     ask.mockImplementationOnce(() => new Promise<PlayerCard>((r) => { answer = r; }));
@@ -639,7 +714,17 @@ describe('the card in the booted page', () => {
     fire(c2, 'mouseover');
     await until(() => $('.pc-card'));
     expect(spy.mock.calls.filter(([v]) => v.kind === 'playerCard').length).toBe(n1 + 1);
-    fire(c2, 'mouseout', { relatedTarget: document.body });
+    // From a chip the card's name is the way to his page: no chip is picked up and no drag starts.
+    const nameLink = $<HTMLAnchorElement>('.pc-card a.pc-name-link')!;
+    expect(nameLink.getAttribute('href')).toMatch(/^#\/player\//);
+    fire(nameLink, 'mousedown', { buttons: 1 }); fire(nameLink, 'mouseup');
+    expect($('.chip.picked')).toBeNull();
+    nameLink.click();
+    await until(() => $('.pl-id'));
+    expect($('.pc-card')).toBeNull();
+    location.hash = '#/lines';
+    await until(() => $('.lines .chip'));
+    expect($('.chip.picked')).toBeNull();
     // A click on the name opens his page and the card is gone.
     location.hash = '#/roster';
     const again2 = await until(() => $<HTMLAnchorElement>('main a.plink'));
