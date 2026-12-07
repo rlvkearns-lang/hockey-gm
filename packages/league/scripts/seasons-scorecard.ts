@@ -29,6 +29,8 @@
  * - retirements a year: the mean of summers 2 to 10 (summer 1 clears the real file's old men and is printed alone);
  * - the closed-season save (JSON right after `closeSeason`, the season's results still in it): every season under
  *   4.8 MB, and after season 10 no more than 3% larger than after season 1;
+ * - fights (season 10, the mean over the seeds; the first season's are printed beside them in the details): players
+ *   with a fight and with five or more against the ranges of the sim's SEASON_ROWS, fights a game within 15% of 0.233;
  * - runaway guards (every season): the largest one-year gain in overall, the most points and the most goals by one
  *   player in a regular season (raw counts over 84 games);
  * - shown tiers of a new league (growth on, each seed's league): of unlocked men, Franchise 1% to 6% in each league and
@@ -41,13 +43,16 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
-import { simulateQuick, type SimResult, type SimSetup } from '@hockey/sim';
+import { PENALTY_FACTS, simulateQuick, type SimResult, type SimSetup } from '@hockey/sim';
 import { closeSeason, lockAge, newLeague, potentialOverall, saveToJson, simUntil, skaterTotals, startNextSeason, TUNING, type LeagueFile, type LeagueState, type Tier } from '../src/index';
 import { gauss, streamOf } from '../src/growth';
+import { SEASON_ROWS } from '@hockey/sim/scripts/penalty-scorecard';
 
 const ROOT = resolve(import.meta.dirname, '../../..');
 const LEAGUE_PATH = process.env.LEAGUE ?? resolve(ROOT, 'packages/data/league.json');
 const PACE = 82 / 84;
+/** The NHL's fights a game (0.233, the data file's; penalty-leaders.ts prints the same figure). */
+const NHL_FIGHTS_A_GAME = PENALTY_FACTS.fights;
 export const BANDS = [['19-22', 19, 22], ['23-26', 23, 26], ['27-30', 27, 30], ['31-34', 31, 34], ['35+', 35, 99]] as const;
 type BandKey = (typeof BANDS)[number][0];
 
@@ -55,6 +60,8 @@ export type SeasonRec = {
   goals: number; teamGames: number; leader: number;
   dressedOverall: number; dressedAge: number; share35: number; share32: number; top10: number; top50age: number;
   retired: number; rookies: number;
+  /** Fights (rows of the players' penalty bars, read like packages/league/scripts/penalty-leaders.ts): players with a fight, players with five or more, fights a game. */
+  withFight: number; withFive: number; fightsAGame: number;
   /** Retired skaters aged 37 or younger with 50+ points in their last season [those, all retired skaters]; skaters rated 84+ aged 34 to 37 [retired, all]. */
   retiredHot: [number, number]; vetRetire: [number, number];
   /** Most points and most goals by one player in the regular season (raw), the closed-season save (bytes). */
@@ -152,6 +159,8 @@ export function playSeed(file: LeagueFile, seed: number, seasons: number, onDayZ
       retiredHot: [gone.filter((r) => (r.last?.p ?? 0) >= 50 && r.age <= 37).length, gone.length], vetRetire: [vets.filter((p) => goneIds.has(p.id)).length, vets.length],
       goals, teamGames, leader, dressedOverall: wo / w, dressedAge: wa / w, share35: w35 / w, share32: w32 / w, top10,
       top50age: mean(top50.map((t) => start.get(t.id)?.age ?? NaN)), retired: o.retired.length, rookies: o.rookies.length,
+      withFight: totals.filter((t) => t.fights >= 1).length, withFive: totals.filter((t) => t.fights >= 5).length,
+      fightsAGame: totals.reduce((a, t) => a + t.fights, 0) / teamGames,
       maxPoints: Math.max(...totals.map((t) => t.p)), maxGoals: Math.max(...totals.map((t) => t.g)), saveClosed,
       maxGain: -Infinity, change: Object.fromEntries(BANDS.map(([k]) => [k, [0, 0]])) as SeasonRec['change'],
     };
@@ -237,6 +246,17 @@ export function rows(recs: SeedRec[]): Row[] {
   per('Largest one-year gain in overall, any player (every season)', 'at most 16', -Infinity, 16, (r) => Math.max(...r.seasons.map((s) => s.maxGain)), (x) => f(x, 1));
   per('Most points by one player in a season (raw, every season)', 'at most 165', -Infinity, 165, (r) => Math.max(...r.seasons.map((s) => s.maxPoints)), (x) => f(x, 0));
   per('Most goals by one player in a season (raw, every season)', 'at most 80', -Infinity, 80, (r) => Math.max(...r.seasons.map((s) => s.maxGoals)), (x) => f(x, 0));
+  // Fights in season 10 (the mean over the seeds), against the design's ranges (the sim's SEASON_ROWS) and the NHL's rate.
+  if (recs.every((r) => r.seasons.length >= TEN)) {
+    const last = (r: SeedRec) => r.seasons[TEN - 1]!;
+    for (const row of SEASON_ROWS) {
+      if (row.key !== 'withFight' && row.key !== 'withFive') continue;
+      const m = mean(recs.map((r) => last(r)[row.key]));
+      out.push({ key: `Fights, season ${TEN}: ${row.name}, mean over the seeds`, band: `${row.low} to ${row.high}`, readings: [f(m, 1)], ok: m >= row.low && m <= row.high });
+    }
+    const fg = mean(recs.map((r) => last(r).fightsAGame));
+    out.push({ key: `Fights, season ${TEN}: fights a game, mean over the seeds`, band: `${f(NHL_FIGHTS_A_GAME, 3)} ±15%`, readings: [f(fg, 3)], ok: Math.abs(fg / NHL_FIGHTS_A_GAME - 1) <= 0.15 });
+  }
   // Shown tiers of a new league, per league.
   const unlocked = (r: SeedRec) => (['F', 'D', 'G'] as const).reduce((a, g) => a + Object.values(r.tiers[g]).reduce((x, y) => x + y, 0), 0);
   const count = (r: SeedRec, tier: string) => (['F', 'D', 'G'] as const).reduce((a, g) => a + (r.tiers[g][tier] ?? 0), 0);
@@ -270,6 +290,7 @@ export function details(recs: SeedRec[]): string {
     out.push(`  retired ${r.seasons.map((s) => s.retired).join(' ')} (summer 1 alone: ${r.seasons[0]?.retired}); rookies ${r.seasons.map((s) => s.rookies).join(' ')}`);
     out.push(`  dressed 32+ % ${r.seasons.map((s) => f(100 * s.share32, 1)).join(' ')}`);
     out.push(`  most points ${r.seasons.map((s) => s.maxPoints).join(' ')}; most goals ${r.seasons.map((s) => s.maxGoals).join(' ')}; largest gain ${r.seasons.map((s) => f(s.maxGain, 1)).join(' ')}`);
+    out.push(`  fights: players with one ${r.seasons.map((s) => s.withFight).join(' ')}; with five or more ${r.seasons.map((s) => s.withFive).join(' ')}; a game ${r.seasons.map((s) => f(s.fightsAGame, 3)).join(' ')}`);
     out.push(`  closed-season save (MB) ${r.seasons.map((s) => f(s.saveClosed / 1e6)).join(' ')}`);
     out.push(`  yearly gains: largest ${f(r.bigGain.max, 1)}, 8 or more ${r.bigGain.over8} of ${r.bigGain.n}`);
     out.push(`  save (MB): season 1 closed ${f(r.saveFirst / 1e6)}, last season closed ${f(r.saveBytes / 1e6)}, next season's start ${f(r.saveNext / 1e6)}`);
