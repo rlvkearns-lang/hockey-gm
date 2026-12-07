@@ -71,6 +71,12 @@ export function stepDays(start: string, fromDay: number, toDay: number): number[
 /** The steps due between two days: one for each first of the month from November to April passed (after `fromDay`, up to `toDay`). */
 export const monthSteps = (start: string, fromDay: number, toDay: number): number => stepDays(start, fromDay, toDay).length;
 
+/** `played` for a growth step: games dressed over his club's games: 1 at `playedFull` or more, a line below, at least `playedAtLeast`; 1 when the club has no game yet. */
+export function playedShare(dressed: number, clubGames: number): number {
+  const G = TUNING.growth;
+  return clubGames === 0 ? 1 : Math.min(1, Math.max(G.playedAtLeast, dressed / clubGames / G.playedFull));
+}
+
 /**
  * Growth steps due as the day counter moves to `toDay` (on a working copy: it replaces clubs, dev stays, trend is set).
  * `fromDay`: the steps already taken reach this day. `played`: games dressed so far over his club's games so far (1 at 60%
@@ -93,7 +99,7 @@ function growStep(st: LeagueState, fromDay: number, toDay: number): void {
           const d = st.dev[p.id];
           if (d === undefined) return p;
           const dressed = (p.position === 'G' ? book.goalies[p.id]?.gp : book.skaters[p.id]?.gp) ?? 0;
-          const played = gp === 0 ? 1 : Math.min(1, Math.max(G.playedAtLeast, dressed / gp / G.playedFull));
+          const played = playedShare(dressed, gp);
           return rerate(growthStep(p, d, G.monthShare, played, st.seed, stamp), d);
         }),
       };
@@ -116,6 +122,12 @@ function dayIndex(schedule: GameSlot[]): DayIndex {
   const idx = { len: schedule.length, byDay, days: [...byDay.keys()].sort((a, b) => a - b) };
   indexCache.set(schedule, idx);
   return idx;
+}
+
+/** The last game day before `d` (-1 when none): every game on it has been played. */
+function lastClosedBefore(idx: DayIndex, d: number): number {
+  for (let i = idx.days.length - 1; i >= 0; i--) if (idx.days[i]! < d) return idx.days[i]!;
+  return -1;
 }
 
 /** The first game day at or after `day`, or null. */
@@ -306,6 +318,10 @@ function playDay(st: LeagueState, sim: GameSimulator, mineOnly = false): number 
   const idx = dayIndex(st.schedule);
   const d = st.phase === 'done' ? null : firstDayFrom(idx, st.day);
   if (d === null) return 0;
+  // Growth: the first of a month is a step when the counter reaches it, before any game of that day: so a first passed
+  // over without games (a gap in the schedule) is stepped here, before the day's games.
+  const lastClosed = st.growth ? lastClosedBefore(idx, d) : -1;
+  if (st.growth) growStep(st, lastClosed + 1, d);
   const clubs = new Map(st.clubs.map((c) => [c.id, c]));
   const yesterday = new Set<string>();
   for (const s of idx.byDay.get(d - 1) ?? []) { yesterday.add(s.home); yesterday.add(s.away); }
@@ -322,8 +338,6 @@ function playDay(st: LeagueState, sim: GameSimulator, mineOnly = false): number 
     return todo.length;
   }
   // Growth: the firsts passed since the last closed game day (an open day was left with the same last closed day).
-  let lastClosed = -1;
-  for (let i = idx.days.length - 1; i >= 0; i--) if (idx.days[i]! < d) { lastClosed = idx.days[i]!; break; }
   st.day = d + 1;
   growStep(st, lastClosed + 1, d + 1);
   starsNews(st, d, today, clubs);

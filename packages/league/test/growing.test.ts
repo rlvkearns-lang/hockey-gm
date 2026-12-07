@@ -1,7 +1,8 @@
 /** Growth through the season (fake simulator): a step on the first of each month from November to April; saves are version 3. */
 import { describe, expect, it } from 'vitest';
 import { loadFromJson, monthSteps, newLeague, saveToJson, simDay, simUntil, type LeagueState } from '../src/index';
-import { hashString } from '../src/util';
+import { playedShare } from '../src/season';
+import { gameSeed, hashString } from '../src/util';
 import { fakeSim, leagueFile } from './helpers';
 
 const sim = fakeSim();
@@ -167,5 +168,62 @@ describe('growth through the season', () => {
     console.log(`day with step ${withStep.toFixed(1)} ms, same day without ${without.toFixed(1)} ms`);
     expect(withStep - without).toBeLessThan(100);
     expect(withStep).toBeLessThan(100);
+  });
+
+  it('the played rule: 1 at 60% of the club\'s games or more, a line below, 0.3 at least, 1 with no games', () => {
+    expect(playedShare(0, 0)).toBe(1);
+    expect(playedShare(5, 0)).toBe(1);
+    expect(playedShare(60, 100)).toBe(1);
+    expect(playedShare(100, 100)).toBe(1);
+    expect(playedShare(30, 100)).toBeCloseTo(0.5, 10);
+    expect(playedShare(45, 100)).toBeCloseTo(0.75, 10);
+    expect(playedShare(18, 100)).toBeCloseTo(0.3, 10);
+    expect(playedShare(5, 100)).toBe(0.3);
+    expect(playedShare(0, 100)).toBe(0.3);
+  });
+
+  describe('a schedule with a gap before 1 November', () => {
+    const without = (dates: string[]) => {
+      const f = leagueFile();
+      return { ...f, schedule: f.schedule!.filter((g) => !dates.includes(g.date)) };
+    };
+    for (const gap of [['2026-10-31'], ['2026-10-30', '2026-10-31']]) {
+      it(`no games on ${gap.join(' and ')}: both paths step before the games of 1 November`, () => {
+        const file = without(gap);
+        const start = newLeague(file, 'TOR', 15, { growth: true });
+        const nov1 = dayOf(start, '2026-11-01');
+        expect(start.schedule.some((g) => g.day === nov1)).toBe(true);
+        expect(start.schedule.some((g) => gap.includes(g.date))).toBe(false);
+        const dateOfSeed = new Map(start.schedule.map((g) => [gameSeed(start.seed, g.id), g.date]));
+        // What the simulator was handed for games dated 1 November: the home players' attributes.
+        const record = () => {
+          const seen: string[] = [];
+          const wrapped: typeof sim = (setup) => {
+            if (dateOfSeed.get(setup.seed) === '2026-11-01') seen.push(JSON.stringify(setup.home.players.map((p) => [p.id, p.attrs])));
+            return sim(setup);
+          };
+          return { seen, wrapped };
+        };
+        const a = record(), b = record();
+        const straight = simUntil(start, a.wrapped, 'end');
+        const stop = simUntil(start, b.wrapped, { date: '2026-11-01' });
+        expect(stop.trend!.day).toBe(nov1);
+        expect(b.seen).toEqual([]);
+        const split = simUntil(stop, b.wrapped, 'end');
+        expect(saveToJson(split)).toBe(saveToJson(straight));
+        // (b) six steps; (c) the games of 1 November used the post-step ratings in both paths.
+        const days: number[] = [];
+        let st = start;
+        while (st.phase === 'regular') { const n = simDay(st, sim); if (n.trend !== st.trend) days.push(n.trend!.day); st = n; }
+        expect(days).toEqual(['2026-11-01', '2026-12-01', '2027-01-01', '2027-02-01', '2027-03-01', '2027-04-01'].map((d) => dayOf(start, d)));
+        expect(a.seen.length).toBeGreaterThan(0);
+        expect(a.seen).toEqual(b.seen);
+        const post = new Map(players(stop).map((p) => [p.id, p.attrs]));
+        for (const line of a.seen) {
+          for (const [id, attrs] of JSON.parse(line) as [string, unknown][]) expect(attrs).toEqual(post.get(id));
+        }
+        expect(ratingsOf(stop)).not.toBe(ratingsOf(start));
+      });
+    }
   });
 });
