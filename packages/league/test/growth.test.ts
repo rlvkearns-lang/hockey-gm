@@ -220,7 +220,8 @@ describe('growth', () => {
     const gap = (d: Dev, k: (typeof SKATER_ATTRS)[number]) => d.pot[IDX[k]]! - p.attrs[k];
     expect(gap(off, 'speed')).toBeGreaterThan(0);
     expect(gap(on, 'speed')).toBeLessThan(gap(off, 'speed'));
-    expect(gap(on, 'speed')).toBeCloseTo(Math.round(gap(off, 'speed') * (7 / TUNING.growth.headroom) * 10) / 10, 0);
+    // Both are stored to one decimal, so the scaled gap matches to within two roundings.
+    expect(Math.abs(gap(on, 'speed') - gap(off, 'speed') * (7 / TUNING.growth.headroom))).toBeLessThanOrEqual(0.15);
     expect(gap(on, 'agility')).toBe(gap(off, 'agility'));
   });
 

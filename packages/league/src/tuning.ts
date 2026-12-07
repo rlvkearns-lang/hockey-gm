@@ -31,7 +31,7 @@ export const TUNING = {
   /** First day of a generated schedule, when the season string does not give a year. */
   defaultStart: '2026-10-07',
   /**
-   * Growth and ageing (growth.ts). Starting values: a later task fits them to multi-season bars. Ratings are on the shown
+   * Growth and ageing (growth.ts). Fitted to the multi-season bars (scripts/seasons-scorecard.ts, docs/superpowers/reviews/seasons-scorecard.md). Ratings are on the shown
    * scale. `peak`: the effective age growth ends, by kind; `fadeFrom`: the effective age decline starts (effective age =
    * age - the player's timing).
    */
@@ -48,7 +48,7 @@ export const TUNING = {
     gapPerYear: 1.0,
     /** The same for a goalie's ratings (his overall climbs far faster than a skater's for the same gap). */
     goalieGapPerYear: 0.35,
-    /** The gap is scaled by (ceil - attribute) / `headroom` (at most 1; 0 = off): an attribute within `headroom` of 99 has less room to grow. */
+    /** The gap is scaled by (ceil - attribute) / `headroom` (at most 1; 0 = off): an attribute within `headroom` of 99 has less room to grow. The tool bonus is not scaled. */
     headroom: 35,
     ceiling: { min: 0.3, max: 2.2 },
     noise: { min: 0.6, max: 1.4 },
@@ -125,5 +125,7 @@ export const TUNING = {
     contract: { years: 3, capHit: 975_000 },
     ceiling: { min: 2.0, max: 2.8 },
     countries: [42, 28, 9, 7, 5, 5, 2, 1, 1],
+    /** His shoot and pass habits are one of the `near` league skaters' of his group nearest his potential overall (rookies.ts takeHabits). */
+    habits: { near: 15 },
   },
 } as const;

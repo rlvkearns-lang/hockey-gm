@@ -375,7 +375,7 @@ describe('startNextSeason', () => {
       clubs: done.clubs.map((c) => c.id !== 'TOR' ? c : { ...c, lines: { forwards: [[F[0]!, F[1]!, F[2]!], [F[3]!, F[4]!, F[5]!]], defence: [[D[0]!, D[1]!]], goalie: G[0]! }, goalie: G[0]! }),
     };
     // The men who must stay are made 26 so no retirement draw can take them.
-    const closed = closeSeason(withAges(crafted, { ...Object.fromEntries([F[0]!, F[2]!, F[3]!, F[4]!, F[5]!].map((id) => [id, 26])), [F[1]!]: 45 }));
+    const closed = closeSeason(withAges(crafted, { ...Object.fromEntries([F[0]!, F[2]!, F[3]!, F[4]!, F[5]!, D[0]!, D[1]!, G[0]!].map((id) => [id, 26])), [F[1]!]: 45 }));
     const next = startNextSeason(closed);
     const t = next.clubs.find((c) => c.id === 'TOR')!;
     expect(t.lines!.forwards[0]).toEqual([F[0], '', F[2]]);
