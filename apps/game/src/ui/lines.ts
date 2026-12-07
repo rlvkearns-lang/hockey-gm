@@ -22,6 +22,9 @@ type Picked = { kind: 'slot'; ref: SlotRef } | { kind: 'tray'; group: LineGroupK
 const together = (a: LineGroupKey, b: LineGroupKey) => a === b || (isLineGroup(a) && isLineGroup(b));
 const isD = (pos: string) => pos === 'LD' || pos === 'RD';
 const DRAG_PX = 6, HOLD_MS = 260, TOUCH_SLOP_PX = 9;
+/** A finger still on a chip this long after the press, within the slop: the pick-up is called off and the player card shows (player-card.ts listens for `CHIP_HOLD`). */
+export const TOUCH_CARD_MS = 650;
+export const CHIP_HOLD = 'chip-hold';
 
 /** What the chips' last row shows: the season's numbers or the contract. Remembered in localStorage (`hockey-gm.chips`). */
 type Side = 'stats' | 'contract';
@@ -337,7 +340,7 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
     const touch = e.pointerType !== 'mouse';
     // No text is selected from the first press, before the drag has begun.
     if (!touch) document.body.classList.add('chip-down');
-    const st = { x: e.clientX, y: e.clientY, started: false, ghost: null as HTMLElement | null, over: null as HTMLElement | null, timer: 0 };
+    const st = { x: e.clientX, y: e.clientY, started: false, ghost: null as HTMLElement | null, over: null as HTMLElement | null, timer: 0, cardTimer: 0 };
     const targetAt = (x: number, y: number): HTMLElement | null => {
       const t = document.elementFromPoint(x, y)?.closest<HTMLElement>('.chip[data-slot]') ?? null;
       return t !== null && !(t as HTMLButtonElement).disabled && t !== chip && (isTray(chip) ? together(chip.dataset.tray as LineGroupKey, t.dataset.group as LineGroupKey) : together(chip.dataset.group as LineGroupKey, t.dataset.group as LineGroupKey)) ? t : null;
@@ -361,6 +364,7 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
     };
     const stop = () => {
       window.clearTimeout(st.timer);
+      window.clearTimeout(st.cardTimer);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onCancel);
@@ -379,6 +383,8 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
         else if (touch && far > TOUCH_SLOP_PX) stop();
         else return;
       }
+      // A drag that has left the slop is not a hold: no card for this press.
+      if (touch && Math.hypot(m.clientX - e.clientX, m.clientY - e.clientY) > TOUCH_SLOP_PX) window.clearTimeout(st.cardTimer);
       if (st.started) track(m.clientX, m.clientY);
     };
     const onUp = (u: PointerEvent) => {
@@ -399,6 +405,11 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
     if (touch) {
       window.addEventListener('touchmove', onTouchMove, { passive: false });
       st.timer = window.setTimeout(begin, HOLD_MS);
+      // A man's chip held still: put the chip down where it was (nothing swapped) and let the card show.
+      if (chip.dataset.player) st.cardTimer = window.setTimeout(() => {
+        stop();
+        chip.dispatchEvent(new CustomEvent(CHIP_HOLD, { bubbles: true, detail: { x: st.x, y: st.y } }));
+      }, TOUCH_CARD_MS);
     }
   });
   draw();

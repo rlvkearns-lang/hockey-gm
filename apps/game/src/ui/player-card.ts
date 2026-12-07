@@ -3,7 +3,8 @@
  * potential, contract, season and category ratings. One element, reused; one set of listeners on the document, installed
  * once from boot. Mouse: it shows after the pointer rests on the name for 350 ms and hides 150 ms after the pointer leaves
  * the name and the card. Keyboard: focus shows it, blur and Escape hide it. Touch: a press held 500 ms shows it (and that
- * press does not follow the link); a tap follows the link. It never shows while a mouse button is down, a Lineup chip is
+ * press does not follow the link); a tap follows the link. On a Lineup chip that holds a man the press picks the chip up at 260 ms, so
+ * the card waits for lines.ts, which calls the pick-up off after 650 ms of a still finger and announces the hold. It never shows while a mouse button is down, a Lineup chip is
  * picked up or dragged, or the top bar is busy simulating. Times come from the event's `timeStamp` and from timers.
  */
 import { money, yrs } from '../format';
@@ -17,6 +18,8 @@ const SLOP_PX = 9;
 /** Mouse events a touch makes after it (and a click after a hold) come within this many ms of the touch. */
 const AFTER_TOUCH_MS = 800;
 const CARD_W = 280, GAP = 6;
+/** Lineup chip hold (lines.ts `CHIP_HOLD`): kept as a string here so the card does not import the page. */
+const CHIP_HOLD = 'chip-hold';
 const LINK = 'a.plink, .chip[data-player], .chip[data-goalie]';
 
 export type CardDeps = {
@@ -213,6 +216,16 @@ export function playerCards(deps: CardDeps): PlayerCards {
       request(el, () => { if (hold !== null && hold.el === el) held = true; });
     }, HOLD_MS);
   };
+  /** A finger held still on a Lineup chip: lines.ts has put the chip down, the card shows and the lift is not a tap. */
+  const onChipHold = (e: Event) => {
+    const el = linkOf(e.target), d = e instanceof CustomEvent ? e.detail as { x: number; y: number } : null;
+    if (el === null || d === null) return;
+    hideNow();
+    hold = { el, x: d.x, y: d.y };
+    request(el, () => { if (hold !== null && hold.el === el) held = true; });
+  };
+  /** Mouse events that follow a touch come after the lift, and the chip may be gone from the page by then (no touchend reaches here): the pointer events keep the clock. */
+  const onPointerTouch = (e: PointerEvent) => { if (e.pointerType !== 'mouse') lastTouch = e.timeStamp; };
   const onTouchMove = (e: TouchEvent) => {
     const t = e.touches[0];
     if (hold === null || t === undefined || held) return;
@@ -283,7 +296,8 @@ export function playerCards(deps: CardDeps): PlayerCards {
     ['mousedown', onDown as EventListener, true], ['mouseup', onUp, true], ['mouseleave', onMouseReset, true], ['click', onClick as EventListener, true],
     ['touchstart', onTouchStart as EventListener, { capture: true, passive: true }], ['touchmove', onTouchMove as EventListener, { capture: true, passive: true }],
     ['touchend', onTouchEnd as EventListener, { capture: true }], ['touchcancel', onTouchEnd as EventListener, { capture: true }],
-    ['contextmenu', onContext, true],
+    ['contextmenu', onContext, true], [CHIP_HOLD, onChipHold, false],
+    ['pointerdown', onPointerTouch as EventListener, true], ['pointerup', onPointerTouch as EventListener, true], ['pointercancel', onPointerTouch as EventListener, true],
     ['focusin', onFocusIn as EventListener, false], ['focusout', onFocusOut as EventListener, false],
     ['keydown', onKey as EventListener, true],
   ];
