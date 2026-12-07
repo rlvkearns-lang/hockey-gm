@@ -34,7 +34,7 @@ export async function schedulePage(app: App, root: HTMLElement, args: string[]):
   // After today, the day shown can be simmed to (until the season is over).
   const today = app.summary?.date ?? '';
   let simDay: HTMLElement | null = null;
-  if (app.summary?.phase !== 'done' && v.date > today) {
+  if (app.summary?.phase !== 'done' && app.summary?.phase !== 'offseason' && v.date > today) {
     const cs: ClubScheduleView = await app.client.get({ kind: 'clubSchedule' });
     const lastDay = cs.games.reduce((m, g) => (g.date > m ? g.date : m), v.date);
     simDay = simToDate(app, addDays(today, 1), lastDay > v.date ? lastDay : v.date, v.date, true, 'sim-day');
@@ -89,7 +89,7 @@ async function monthPage(app: App, root: HTMLElement, wanted: string | undefined
 
   // Days after today up to the last scheduled game can be simmed to, until the season is over.
   const lastDay = v.games.reduce((m, g) => (g.date > m ? g.date : m), '');
-  const open = app.summary?.phase !== 'done';
+  const open = app.summary?.phase !== 'done' && app.summary?.phase !== 'offseason';
   const pickable = (date: string) => open && date > today && date <= lastDay;
   const pick: Pick = { date: null };
   const lastPlayed = [...v.games].reverse().find((g) => g.score !== undefined);

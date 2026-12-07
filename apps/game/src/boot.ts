@@ -114,7 +114,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     try {
       const r = await app.client.sim(stop, (done, total) => bar.progress(done, total));
       app.setSummary(r.summary);
-      app.status(r.played === 0 ? (r.summary.phase === 'done' ? 'Season over' : '') : `Played ${r.played} game${r.played === 1 ? '' : 's'} in ${r.ms < 1000 ? `${r.ms} ms` : `${(r.ms / 1000).toFixed(1)} s`}.`);
+      app.status(r.played === 0 ? (r.summary.phase === 'done' || r.summary.phase === 'offseason' ? 'Season over' : '') : `Played ${r.played} game${r.played === 1 ? '' : 's'} in ${r.ms < 1000 ? `${r.ms} ms` : `${(r.ms / 1000).toFixed(1)} s`}.`);
       void autosave(r.summary);
       // Play next game: he has just played it, so show its box score. The other buttons stay where they are.
       if (stop === 'nextUserGame' && r.game !== undefined) box = `#/game/${encodeURIComponent(r.game)}`;

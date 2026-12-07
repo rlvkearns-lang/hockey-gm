@@ -23,7 +23,7 @@ const ord = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th',
 
 /** The grey line after the record: the place in the division, or the playoff round, or the end of the season; then the date. */
 function whereText(s: Summary): string {
-  if (s.phase === 'done') return s.champion !== null ? `Season over · ${splitClub(clubName(s.champion)).nick} win` : 'Season over';
+  if (s.phase === 'done' || s.phase === 'offseason') return s.champion !== null ? `Season over · ${splitClub(clubName(s.champion)).nick} win` : 'Season over';
   const date = monthDay(s.date);
   if (s.phase === 'playoffs') return `Playoffs, round ${s.round} of ${s.rounds}${s.userAlive ? '' : ' · out'} · ${date}`;
   const division = clubTag(s.userClub)?.division ?? '';

@@ -11,6 +11,7 @@ import { STYLES, styleLabel as engineStyleLabel, type Style } from '@hockey/engi
 import type { SimTeam } from '@hockey/sim';
 import { starsOf, untilYear } from './format';
 import { gameLine, wholeRating } from './views';
+import { attributePotentials, potentialOf, trendOf } from './views-growth';
 import type { TacticChoice, TacticDef, TacticStat, GameLogRow, LineGroup, LineGroupKey, LineOption, LinesView, PlayerView, RatingGroup, RosterRow, RosterView, TacticsView } from './protocol';
 
 const FS = ['LW', 'C', 'RW'] as const, DS = ['LD', 'RD'] as const;
@@ -91,6 +92,7 @@ export function rosterView(st: LeagueState, clubId?: string): RosterView {
       w: g?.w ?? 0, l: g?.l ?? 0, otl: g?.otl ?? 0, savePct: g?.savePct ?? 0, gaa: g?.gaa ?? 0, shutouts: g?.shutouts ?? 0,
       gs: g?.gs ?? 0, shotsAgainst: g?.sa ?? 0, saves: g?.saves ?? 0,
       cap: p.contract?.capHit ?? null, until: p.contract === null || p.contract === undefined ? null : untilYear(p.contract.through),
+      potential: potentialOf(st, p.id), trend: trendOf(st, p.id),
     };
   }).sort((a, b) => groupOrder(a.position) - groupOrder(b.position) || b.overall - a.overall || a.name.localeCompare(b.name));
   const games = st.schedule.filter((s) => s.home === club.id || s.away === club.id);
@@ -130,7 +132,7 @@ export function linesView(st: LeagueState): LinesView {
   const pts = new Map(skaterTotals(st, { club: club.id }).map((x) => [x.id, x.p]));
   const scratched = new Set(club.scratches);
   const gt = new Map(goalieTotals(st, { club: club.id }).map((x) => [x.id, x]));
-  const option = (p: LeaguePlayer): LineOption => ({ id: p.id, name: p.name, position: p.position, overall: wholeRating(p.overall), points: pts.get(p.id) ?? 0, record: goalieLine(gt.get(p.id)), style: isGoalie(p) ? null : styleLabel(p.style), scratched: scratched.has(p.id) });
+  const option = (p: LeaguePlayer): LineOption => ({ id: p.id, name: p.name, position: p.position, overall: wholeRating(p.overall), points: pts.get(p.id) ?? 0, record: goalieLine(gt.get(p.id)), style: isGoalie(p) ? null : styleLabel(p.style), scratched: scratched.has(p.id), potential: potentialOf(st, p.id), trend: trendOf(st, p.id) });
   const order = (a: LeaguePlayer, b: LeaguePlayer) => groupOrder(a.position) - groupOrder(b.position) || b.overall - a.overall || a.name.localeCompare(b.name);
   const skaters = club.players.filter((p) => !isGoalie(p)).sort(order).map(option);
   const goalies = club.players.filter(isGoalie).sort(order).map(option);
@@ -303,10 +305,10 @@ const GOALIE_GROUPS: [string, string[]][] = [
   ['Puck and poise', ['puckHandling', 'poise']],
 ];
 
-export function ratingGroups(p: LeaguePlayer): RatingGroup[] {
+export function ratingGroups(p: LeaguePlayer, outline: ReadonlyMap<string, number> = new Map()): RatingGroup[] {
   const src = (isGoalie(p) && p.goalie !== null ? p.goalie : p.attrs) as unknown as Record<string, number>;
   return (isGoalie(p) ? GOALIE_GROUPS : SKATER_GROUPS).map(([group, keys]) => {
-    const items = keys.filter((k) => typeof src[k] === 'number').map((k) => ({ key: k, label: LABELS[k] ?? k, value: wholeRating(src[k]!) }));
+    const items = keys.filter((k) => typeof src[k] === 'number').map((k) => ({ key: k, label: LABELS[k] ?? k, value: wholeRating(src[k]!), potential: outline.get(k) ?? null }));
     return { group, stars: starsOf(Math.round(items.reduce((s, x) => s + x.value, 0) / Math.max(1, items.length))), items };
   });
 }
@@ -346,7 +348,8 @@ export function playerView(st: LeagueState, id: string): PlayerView {
     status: club.scratches.includes(p.id) ? 'scratched' : dep.reserve.has(p.id) ? 'reserve' : 'dressed',
     slot: dep.slot.get(p.id) ?? null,
     contract: p.contract ?? null,
-    ratings: ratingGroups(p),
+    potential: potentialOf(st, p.id), trend: trendOf(st, p.id),
+    ratings: ratingGroups(p, attributePotentials(st, p)),
     real: p.real,
     regular: line(false), playoffs: line(true),
     log: log.reverse(),

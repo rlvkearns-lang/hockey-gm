@@ -26,7 +26,9 @@ export type ViewRequest =
   | { kind: 'tactics' }
   | { kind: 'player'; id: string }
   | { kind: 'stats'; query: StatsQuery }
-  | { kind: 'playoffs' };
+  | { kind: 'playoffs' }
+  /** The summer after the final: who retired, who moved, the team's rookies and re-signings. Only in the off-season. */
+  | { kind: 'offseason' };
 
 export type StatsQuery = {
   who: 'skaters' | 'goalies';
@@ -50,6 +52,8 @@ export type Request =
   | { type: 'new'; club: string; seed: number; keep?: boolean }
   | { type: 'load'; json: string }
   | { type: 'sim'; stop: SimStop }
+  /** Begin the next season (only in the off-season); replies with the summary of its first day. */
+  | { type: 'nextSeason' }
   | { type: 'setClub'; club: string; patch: ClubPatch }
   /** Scratch or dress one of the user club's men; a scratched man's slots are left to the coach. */
   | { type: 'scratch'; player: string; scratched: boolean }
@@ -61,6 +65,11 @@ export type FromWorker =
   | { type: 'reply'; id: number; ok: true; data: unknown }
   | { type: 'reply'; id: number; ok: false; error: string };
 
+/** What a page shows of a man's potential (the save's `shown`, whole numbers): stars, tier, how sure, a range; `locked`: he has stopped growing. */
+export type Potential = { stars: number; tier: string; sure: 'high' | 'medium' | 'low' | null; range: [number, number] | null; locked: boolean };
+/** His whole-number overall changed in the latest growth step, within 30 days. */
+export type Trend = 'up' | 'down' | null;
+
 export type StopButton = { stop: NamedStop; label: string };
 
 /** The top bar: the user club's record, the date, the phase and the sim buttons it allows. */
@@ -69,7 +78,9 @@ export type Summary = {
   record: { gp: number; w: number; l: number; otl: number; pts: number };
   /** The next day to play (YYYY-MM-DD); after the final, the day after it. */
   date: string;
-  phase: 'regular' | 'playoffs' | 'done';
+  phase: 'regular' | 'playoffs' | 'done' | 'offseason';
+  /** The season that Start would begin ("2027-28") in the off-season, otherwise null. */
+  nextSeason: string | null;
   /** The current playoff round (1-based) and how many there are; null in the regular season. */
   round: number | null; rounds: number | null;
   /** Whether the user club has a game still to come. */
@@ -189,6 +200,8 @@ export type RosterRow = {
   gs: number; shotsAgainst: number; saves: number;
   /** The contract's cap hit in dollars and the year it ends in (2032 for "2031-32"); null with none on file. */
   cap: number | null; until: number | null;
+  /** Null for every row when the save has growth off. */
+  potential: Potential | null; trend: Trend;
 };
 export type RosterView = {
   club: string; mine: boolean;
@@ -206,7 +219,7 @@ export type RosterView = {
 };
 
 /** `style`: his type, "secondary primary" ("Playmaker Sniper"), the primary alone when pure, null for a goalie or a man with none. `record`: a goalie's "W-L-OTL · .917" once he has played, else ''. */
-export type LineOption = { id: string; name: string; position: string; overall: number; points: number; record: string; style: string | null; scratched: boolean };
+export type LineOption = { id: string; name: string; position: string; overall: number; points: number; record: string; style: string | null; scratched: boolean; potential: Potential | null; trend: Trend };
 /** `off`: the man playing it is out of position (a defenceman at forward or a forward on defence). */
 export type LineSlot = { label: string; own: string; playing: string; off: boolean; /** The man locked into this slot ('' none). The coach may skip a lock he cannot honour: `playing` is who plays. */ lock: string };
 export type LineGroupKey = 'forwards' | 'defence' | 'powerPlay' | 'penaltyKill' | 'overtime';
@@ -240,7 +253,8 @@ export type TacticsView = {
   choices: TacticChoice[];
 };
 
-export type RatingGroup = { group: string; stars: number; items: { key: string; label: string; value: number }[] };
+/** `potential`: his estimated attribute, a whole number above `value` (the outline of the two-part bar); null when he is locked, growth is off or it is not above the value. */
+export type RatingGroup = { group: string; stars: number; items: { key: string; label: string; value: number; potential: number | null }[] };
 export type GameLogRow = {
   id: string; date: string; label: string | null; opp: string; home: boolean; result: string; outcome: 'W' | 'L' | 'OTL';
   g: number; a: number; plusMinus: number; shots: number; pim: number; hits: number; blocks: number; toi: number;
@@ -251,6 +265,7 @@ export type PlayerView = {
   heightCm: number; weightKg: number; overall: number; club: string; mine: boolean;
   style: { primary: string; secondary: string | null } | null; badges: string[];
   status: RosterRow['status']; slot: string | null;
+  potential: Potential | null; trend: Trend;
   /** His real contract (display only), or null: not on file. */
   contract: Contract | null;
   ratings: RatingGroup[];
@@ -283,6 +298,20 @@ export type PlayoffsView = {
   picture: { conference: string; in: StandingRow[]; out: StandingRow[] }[] | null;
 };
 
+export type OffseasonView = {
+  season: string; next: string; champion: ClubTag; finalist: ClubTag;
+  /** The team's year as labels: "50-25-7", "Pacific 3 · Western 5", "Champions" / "Out in round 2" / "Missed". */
+  club: { record: string; rank: string; playoffs: string };
+  /** Everyone who retired in the league (`mine`: from the user's team). */
+  retired: { id: string; name: string; club: string; age: number; position: string; overall: number; mine: boolean }[];
+  risers: { id: string; name: string; from: number; to: number }[]; fallers: { id: string; name: string; from: number; to: number }[];
+  /** The user's team only. */
+  rookies: { id: string; name: string; age: number; position: string; overall: number; potential: Potential }[];
+  resigned: { id: string; name: string; years: number; capHit: number }[];
+  /** The slots of the owner's lines a retirement left empty. */
+  holes: string[];
+};
+
 export type Views = {
   clubs: ClubTag[];
   summary: Summary;
@@ -298,4 +327,5 @@ export type Views = {
   player: PlayerView;
   stats: StatsView;
   playoffs: PlayoffsView;
+  offseason: OffseasonView;
 };

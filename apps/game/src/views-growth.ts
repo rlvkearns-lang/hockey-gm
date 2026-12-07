@@ -1,0 +1,77 @@
+/**
+ * What the growth layer shows: potential, the trend mark, the attributes' outline values and the off-season view. Only
+ * what `state.shown` and `state.trend` hold is read here; `dev` (ceilings, growth rates, habits) never leaves the worker.
+ */
+import { GOALIE_ATTRS, SKATER_ATTRS } from '@hockey/engine';
+import { standings, type LeaguePlayer, type LeagueState } from '@hockey/league';
+import type { ClubTag, OffseasonView, Potential, Trend } from './protocol';
+import { clubTags, wholeRating } from './views';
+
+/** The days a trend mark stays after the growth step that made it. */
+export const TREND_DAYS = 30;
+
+/** His shown potential (whole numbers), or null when the save has growth off (or no entry for him). */
+export function potentialOf(st: LeagueState, id: string): Potential | null {
+  const s = st.growth ? st.shown[id] : undefined;
+  if (s === undefined) return null;
+  return { stars: s.stars, tier: s.tier, sure: s.sure, range: s.range === null ? null : [wholeRating(s.range[0]), wholeRating(s.range[1])], locked: s.locked };
+}
+
+/** Up or down when his whole-number overall changed in the latest growth step and that step is within 30 days. */
+export function trendOf(st: LeagueState, id: string): Trend {
+  if (!st.growth || st.trend === null || st.day - st.trend.day > TREND_DAYS) return null;
+  const was = st.trend.overall[id];
+  if (was === undefined) return null;
+  let now: number | undefined;
+  for (const c of st.clubs) { const p = c.players.find((q) => q.id === id); if (p !== undefined) { now = p.overall; break; } }
+  if (now === undefined) return null;
+  const a = wholeRating(was), b = wholeRating(now);
+  return b > a ? 'up' : b < a ? 'down' : null;
+}
+
+/** The outline value of each attribute by key: whole numbers above the current one; empty when locked or growth is off. */
+export function attributePotentials(st: LeagueState, p: LeaguePlayer): Map<string, number> {
+  const out = new Map<string, number>();
+  const s = st.growth ? st.shown[p.id] : undefined;
+  if (s === undefined || s.locked || s.pot === null) return out;
+  const goalie = p.position === 'G' && p.goalie !== null;
+  const keys: readonly string[] = goalie ? GOALIE_ATTRS : SKATER_ATTRS;
+  const src = (goalie ? p.goalie : p.attrs) as unknown as Record<string, number>;
+  keys.forEach((k, i) => {
+    const v = s.pot![i];
+    if (v === undefined || typeof src[k] !== 'number') return;
+    const whole = wholeRating(v);
+    if (whole > wholeRating(src[k]!)) out.set(k, whole);
+  });
+  return out;
+}
+
+const ORDINAL_FREE = (n: number): string => String(n);
+
+/** The summer: needs `state.offseason`. The retired list is the league's; rookies and re-signings are the user's team's. */
+export function offseasonView(st: LeagueState): OffseasonView {
+  const o = st.offseason;
+  if (o === null) throw new Error('not the off-season: the season is still being played');
+  const tags = new Map<string, ClubTag>(clubTags(st.clubs).map((t) => [t.id, t]));
+  const tag = (id: string): ClubTag => tags.get(id) ?? { id, name: id, colour: '#888888', conference: '', division: '' };
+  const mine = st.userClub;
+  const row = standings(st).find((r) => r.club === mine)!;
+  const r = st.records[mine]!;
+  const po = st.playoffs;
+  const series = (po?.series ?? []).filter((s) => s.high === mine || s.low === mine);
+  const last = series.length === 0 ? undefined : series.reduce((a, b) => (b.round > a.round ? b : a));
+  const playoffs = po?.champion === mine ? 'Champions' : last === undefined ? 'Missed' : last.round === po!.rounds ? 'Lost final' : `Out in round ${last.round}`;
+  const whole = (m: { id: string; name: string; from: number; to: number }) => ({ id: m.id, name: m.name, from: wholeRating(m.from), to: wholeRating(m.to) });
+  const dress = (p: { id: string; name: string; age: number; position: string; overall: number }) => ({ id: p.id, name: p.name, age: p.age, position: p.position, overall: wholeRating(p.overall) });
+  return {
+    season: o.season, next: o.next, champion: tag(o.champion), finalist: tag(o.finalist),
+    club: { record: `${r.w}-${r.l}-${r.otl}`, rank: `${row.division} ${ORDINAL_FREE(row.divisionRank)} · ${row.conference} ${ORDINAL_FREE(row.conferenceRank)}`, playoffs },
+    retired: o.retired.map((p) => ({ ...dress(p), club: p.club, mine: p.club === mine })),
+    // The page shows whole numbers: a mover whose whole number did not change is left out.
+    risers: o.risers.map(whole).filter((m) => m.to > m.from),
+    fallers: o.fallers.map(whole).filter((m) => m.to < m.from),
+    rookies: o.rookies.filter((p) => p.club === mine).map((p) => ({ ...dress(p), potential: potentialOf(st, p.id) ?? { stars: 0.5, tier: '', sure: null, range: null, locked: true } })),
+    resigned: o.resigned.filter((x) => x.club === mine).map((x) => ({ id: x.id, name: x.name, years: x.years, capHit: x.capHit })),
+    holes: o.holes.slice(),
+  };
+}

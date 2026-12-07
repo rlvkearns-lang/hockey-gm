@@ -38,7 +38,7 @@ function weekStrip(app: App, v: HomeView, me: string): HTMLElement {
     d.setUTCDate(d.getUTCDate() + i);
     return d.toISOString().slice(0, 10);
   });
-  const open = v.summary.phase !== 'done';
+  const open = v.summary.phase !== 'done' && v.summary.phase !== 'offseason';
   let picked: string | null = null;
   const act = h('div', { class: 'week-act' });
   const cells = days.map((date, i) => {

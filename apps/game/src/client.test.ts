@@ -28,3 +28,16 @@ describe('a worker that dies after it has started', () => {
     expect(w.posted.length).toBe(2);
   });
 });
+
+describe('the page-side fallback', () => {
+  it('runs the off-season request and view like the worker: end the season, read the summer, start the next one', async () => {
+    const c = new Client({ file: leagueJson as unknown as LeagueFile });
+    await c.newGame('TOR', 21);
+    const r = await c.sim('end');
+    expect(r.summary).toMatchObject({ phase: 'offseason', nextSeason: '2027-28' });
+    expect((await c.get({ kind: 'offseason' })).next).toBe('2027-28');
+    await expect(c.sim('week')).rejects.toThrow(/off-season/);
+    const s = await c.nextSeason();
+    expect(s).toMatchObject({ season: '2027-28', phase: 'regular', nextSeason: null });
+  }, 60_000);
+});

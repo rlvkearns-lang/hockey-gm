@@ -7,14 +7,18 @@
  * (the tests drive it directly, and the page's fallback runs it on the main thread when no worker can start, see
  * client.ts); the bottom of the file wires it to the worker's message port when this runs as a Web Worker.
  */
-import { loadFromJson, newLeague, saveToJson, setClub, simUntil, type GameSlot, type LeagueFile, type LeagueState } from '@hockey/league';
+import { closeSeason, loadFromJson, newLeague, saveToJson, setClub, simUntil, startNextSeason, type GameSlot, type LeagueFile, type LeagueState } from '@hockey/league';
 import { simulateQuick, type GameSimulator } from '@hockey/sim';
 import type { FromWorker, Request, ScratchReply, SimReply, ToWorker, ViewRequest } from './protocol';
 import { boxView, clubScheduleView, clubTags, dayView, home, standingsView, summary } from './views';
+import { offseasonView } from './views-growth';
 import { linesView, playerView, rosterView, scratch, tacticsView } from './views-club';
 import { playoffsView, statsView } from './views-stats';
 
 const now = (): number => (typeof performance !== 'undefined' ? performance.now() : 0);
+
+/** A season that has just ended (the final played, growth on) is closed in the same step: the summer happens, and the autosave holds it. */
+const settle = (st: LeagueState): LeagueState => (st.growth && st.phase === 'done' && st.offseason === null ? closeSeason(st) : st);
 
 export function createHandler(sim: GameSimulator = simulateQuick, initial: LeagueFile | null = null) {
   let state: LeagueState | null = null;
@@ -44,6 +48,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
       case 'player': return playerView(need(), v.id);
       case 'stats': return statsView(need(), v.query);
       case 'playoffs': return playoffsView(need());
+      case 'offseason': return offseasonView(need());
     }
   }
 
@@ -52,16 +57,30 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
       case 'init': file = msg.file; return null;
       case 'new': {
         const old = msg.keep === true && state !== null ? state.clubs.find((c) => c.id === msg.club) : undefined;
-        let next = newLeague(league(), msg.club, msg.seed);
+        let next = newLeague(league(), msg.club, msg.seed, { growth: true });
         if (old !== undefined) {
-          next = setClub(next, msg.club, { lines: old.lines, units: old.units, goalie: old.goalie, scratches: old.scratches, tactics: old.tactics });
+          // A later season's roster holds men the league file does not (rookies) and lacks men who retired: a slot naming a man the new league has is left to the coach, a scratch of him is dropped.
+          const here = new Set(next.clubs.find((c) => c.id === msg.club)!.players.map((p) => p.id));
+          const known = <T,>(x: T): T => (typeof x === 'string' ? ((here.has(x) ? x : '') as unknown as T) : Array.isArray(x) ? (x.map(known) as unknown as T) : x !== null && typeof x === 'object' ? (Object.fromEntries(Object.entries(x).map(([k, v]) => [k, known(v)])) as T) : x);
+          next = setClub(next, msg.club, {
+            lines: known(old.lines), units: known(old.units), goalie: old.goalie !== null && here.has(old.goalie) ? old.goalie : null,
+            scratches: old.scratches.filter((id) => here.has(id)), tactics: old.tactics,
+          });
           // Locks carry over as they were, never checked again: one the coach cannot honour (a scratched man) is kept and skipped, as mid-season.
-          if (old.locks !== undefined && old.locks !== null) next = { ...next, clubs: next.clubs.map((c) => (c.id === msg.club ? { ...c, locks: { ...old.locks } } : c)) };
+          if (old.locks !== undefined && old.locks !== null) {
+            const locks = Object.fromEntries(Object.entries(old.locks).filter(([, id]) => here.has(id)));
+            next = { ...next, clubs: next.clubs.map((c) => (c.id === msg.club ? { ...c, locks } : c)) };
+          }
         }
         state = next;
         return summary(state);
       }
-      case 'load': state = loadFromJson(msg.json, file ?? undefined); return summary(state);
+      case 'load': state = settle(loadFromJson(msg.json, file ?? undefined)); return summary(state);
+      case 'nextSeason': {
+        if (need().offseason === null) throw new Error('not the off-season: the season is still being played');
+        state = startNextSeason(need());
+        return summary(state);
+      }
       case 'setClub': state = setClub(need(), msg.club, msg.patch); return summary(state);
       case 'scratch': {
         const r = scratch(need(), msg.player, msg.scratched);
@@ -72,9 +91,10 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
       case 'get': return view(msg.view);
       case 'sim': {
         const before = need();
+        if (before.offseason !== null) throw new Error('off-season: start the next season first');
         const t0 = now();
         const played0 = Object.keys(before.results).length;
-        state = simUntil(before, sim, msg.stop, progress);
+        state = settle(simUntil(before, sim, msg.stop, progress));
         const reply: SimReply = { summary: summary(state), played: Object.keys(state.results).length - played0, ms: Math.round(now() - t0) };
         if (msg.stop === 'nextUserGame') {
           // The user's game this stop played: the latest of his that has a result now and had none before.

@@ -3,8 +3,8 @@
  * a particular player's numbers or a particular game's score: ratings and the league file change under this package.
  */
 import { describe, expect, it } from 'vitest';
-import { goalieTotals, loadFromJson, skaterTotals, standings, type LeagueState } from '@hockey/league';
-import type { BoxView, ClubTag, DayView, FromWorker, HomeView, Request, StandingsView, Summary, ClubScheduleView } from './protocol';
+import { goalieTotals, loadFromJson, newLeague, skaterTotals, standings, type LeagueState } from '@hockey/league';
+import type { BoxView, ClubTag, DayView, FromWorker, HomeView, LinesView, Request, StandingsView, Summary, ClubScheduleView } from './protocol';
 import { createHandler } from './worker';
 import { addDays } from './format';
 import leagueJson from '@hockey/data/league.json';
@@ -250,7 +250,8 @@ describe('the worker', () => {
 
   it('the buttons follow the phase: playoffs offer the next round and the end; nothing after the final', () => {
     const { call, handler } = setup();
-    call({ type: 'new', club: 'VAN', seed: 2 });
+    // A save with growth off ends at 'done' (with growth on the final is followed by the off-season).
+    call({ type: 'load', json: JSON.stringify(newLeague(FILE, 'VAN', 2)) });
     const s = call<{ summary: Summary }>({ type: 'sim', stop: 'seasonEnd' }).summary;
     expect(s.phase).toBe('playoffs');
     expect(s.stops.map((b) => b.stop)).toEqual([...(s.userAlive ? ['nextUserGame'] : []), 'day', 'week', 'roundEnd', 'end']);
@@ -337,5 +338,87 @@ describe('box scores of games decided after regulation', () => {
     expect(box.byPeriod.away.reduce((a, b) => a + b, 0)).toBe(box.score.away);
     expect(box.scoring.flatMap((p) => p.goals).some((g) => g.gwg)).toBe(false);
     expect(box.shootout.map((s) => s.goal)).toEqual([false, true]);
+  });
+});
+
+describe('the worker: seasons roll over', () => {
+  it('closes the season after the final, refuses sim in the off-season, and starts the next one', () => {
+    const { call, handler } = setup();
+    call<Summary>({ type: 'new', club: 'TOR', seed: 9 });
+    const r = call<{ summary: Summary }>({ type: 'sim', stop: 'end' });
+    expect(r.summary.phase).toBe('offseason');
+    expect(r.summary.nextSeason).toBe('2027-28');
+    expect(r.summary.stops).toEqual([]);
+    expect(handler.state()!.offseason).not.toBeNull();
+    expect(() => call({ type: 'sim', stop: 'week' })).toThrow(/off-season/);
+    const s = call<Summary>({ type: 'nextSeason' });
+    expect(s.season).toBe('2027-28');
+    expect(s.phase).toBe('regular');
+    expect(s.nextSeason).toBeNull();
+    expect(s.record).toMatchObject({ gp: 0, pts: 0 });
+    expect(handler.state()!.day).toBe(0);
+    expect(() => call({ type: 'nextSeason' })).toThrow(/off-season/);
+    // The new season plays.
+    expect(call<{ played: number }>({ type: 'sim', stop: 'week' }).played).toBeGreaterThan(0);
+  });
+
+  it('a save made in the off-season loads as the off-season; a save with growth off ends at done', () => {
+    const { call, handler } = setup();
+    call({ type: 'new', club: 'TOR', seed: 9 });
+    call({ type: 'sim', stop: 'end' });
+    const json = call<string>({ type: 'get', view: { kind: 'save' } });
+    const b = setup();
+    expect(b.call<Summary>({ type: 'load', json }).phase).toBe('offseason');
+    expect(handler.state()!.growth).toBe(true);
+    const off = setup();
+    off.call({ type: 'load', json: JSON.stringify(newLeague(FILE, 'TOR', 5)) });
+    expect(off.call<{ summary: Summary }>({ type: 'sim', stop: 'end' }).summary).toMatchObject({ phase: 'done', nextSeason: null });
+    expect(off.handler.state()!.offseason).toBeNull();
+  });
+
+  it('a version 2 save loads, plays to the final and reaches the off-season', () => {
+    const base = JSON.parse(JSON.stringify(newLeague(FILE, 'TOR', 6))) as Record<string, unknown>;
+    for (const k of ['growth', 'dev', 'trend', 'shown', 'gamesBefore', 'offseason', 'history', 'habitLine']) delete base[k];
+    base.version = 2;
+    const { call } = setup();
+    expect(call<Summary>({ type: 'load', json: JSON.stringify(base) }).phase).toBe('regular');
+    expect(call<{ summary: Summary }>({ type: 'sim', stop: 'end' }).summary.phase).toBe('offseason');
+  });
+
+  it('a loaded save that already stands at the final is closed on load', () => {
+    const a = setup();
+    a.call({ type: 'new', club: 'TOR', seed: 11 });
+    // Stop on the last game of the season (growth on: the final just finished, closed by the sim). Build a 'done' save by hand.
+    a.call({ type: 'sim', stop: 'end' });
+    const closed = a.handler.state()!;
+    const open: LeagueState = { ...closed, offseason: null };
+    const b = setup();
+    const s = b.call<Summary>({ type: 'load', json: JSON.stringify(open) });
+    expect(s.phase).toBe('offseason');
+    expect(b.handler.state()!.offseason).not.toBeNull();
+  });
+
+  it('New game, keep lines still works in season 2, even when the lines name a rookie the league file does not have', () => {
+    const { call, handler } = setup();
+    call({ type: 'new', club: 'TOR', seed: 12 });
+    call({ type: 'sim', stop: 'end' });
+    call({ type: 'nextSeason' });
+    const club = handler.state()!.clubs.find((c) => c.id === 'TOR')!;
+    const inFile = new Set(FILE.clubs.find((c) => c.id === 'TOR')!.players.map((p) => p.id));
+    const rookie = club.players.find((p) => !inFile.has(p.id) && p.position === 'RD')!;
+    expect(rookie).toBeDefined();
+    const v0 = call<LinesView>({ type: 'get', view: { kind: 'lines' } });
+    const own = (key: string) => v0.groups.find((g) => g.key === key)!.units.map((u) => u.slots.map((s) => s.playing));
+    const forwards = own('forwards'), defence = own('defence');
+    defence[0]![1] = rookie.id;
+    const stay = forwards[0]![0]!;
+    call({ type: 'setClub', club: 'TOR', patch: { lines: { forwards, defence } as never, locks: { 'forwards:0:1': rookie.id } } });
+    call({ type: 'sim', stop: 'week' });
+    expect(() => call({ type: 'new', club: 'TOR', seed: 13, keep: true })).not.toThrow();
+    expect(call<Summary>({ type: 'get', view: { kind: 'summary' } }).season).toBe('2026-27');
+    const v = call<LinesView>({ type: 'get', view: { kind: 'lines' } });
+    expect(v.groups.find((g) => g.key === 'defence')!.units[0]!.slots[1]!.own).toBe('');
+    expect(v.groups.find((g) => g.key === 'forwards')!.units[0]!.slots[0]!.own).toBe(stay);
+    expect(v.groups.find((g) => g.key === 'forwards')!.units[0]!.slots[1]!.lock).toBe('');
   });
 });
