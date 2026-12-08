@@ -1,9 +1,10 @@
 /** The market switch: contracts that end are marked, computer teams re-sign, the rest go to the pool, the cap is a rule. */
 import prospectsJson from '@hockey/data/prospects.json';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { advanceMarket, closeSeason, draftSim, loadFromJson, marketSim, newLeague, openSummer, saveToJson, setDraftAuto, simUntil, startNextSeason, TUNING, type LeagueState, type ProspectsFile } from '../src/index';
-import { nextUpper } from '../src/market';
-import { groupOf, minimumHit } from '../src/value';
+import { advanceMarket, closeSeason, coachSetup, draftSim, loadFromJson, marketSim, newLeague, openSummer, saveToJson, setClub, setDraftAuto, simUntil, startNextSeason, TUNING, type LeagueState, type ProspectsFile } from '../src/index';
+import { capNext, nextUpper } from '../src/market';
+import { flatContract } from '../src/labels';
+import { askOf, groupOf, minimumHit, teamPays } from '../src/value';
 import { fakeSim, leagueFile } from './helpers';
 
 const file = prospectsJson as unknown as ProspectsFile;
@@ -89,24 +90,131 @@ describe('the window closes', () => {
       expect(s.capHit % TUNING.market.round).toBe(0);
     }
     expect(after.market!.signed.length).toBe(signed.length);
-    // The user's holes name the men who left.
-    expect(Array.isArray(after.offseason!.holes)).toBe(true);
   });
 
-  it('no team is over the limit and every roster is legal after the summer', () => {
-    const st = closeSeason(done);
-    const upper = st.capLimits.upper;
-    expect(upper).toBe(nextUpper(done));
-    for (const c of st.clubs) {
-      expect(c.cap.hit + c.cap.dead, c.id).toBeLessThanOrEqual(upper);
-      expect(c.cap.space).toBe(upper - c.cap.hit - c.cap.dead);
-      const n = { F: 0, D: 0, G: 0 };
-      for (const p of c.players) n[groupOf(p.position)]++;
-      expect(n.F, c.id).toBeGreaterThanOrEqual(14);
-      expect(n.D, c.id).toBeGreaterThanOrEqual(8);
-      expect(n.G, c.id).toBeGreaterThanOrEqual(3);
+  it('re-signed men passed the rule; the cap and the reserve hold', () => {
+    const upper = nextUpper(drafted);
+    const before = new Map(drafted.clubs.map((c) => [c.id, c] as const));
+    const dir = drafted.market!.directions;
+    const keepOf = (cid: string, g: 'F' | 'D' | 'G') => new Set(before.get(cid)!.players.filter((q) => groupOf(q.position) === g)
+      .map((q) => ({ id: q.id, pays: teamPays(drafted, cid, dir[cid]!, q, upper, q.contract?.expiry === 'RFA') }))
+      .sort((a, b) => b.pays - a.pays || (a.id < b.id ? -1 : 1)).slice(0, TUNING.market.keep[g]).map((x) => x.id));
+    let checked = 0;
+    for (const sg of after.market!.signed.filter((x) => x.kind === 'resign')) {
+      const club = before.get(sg.to)!;
+      const old = club.players.find((p) => p.id === sg.id)!;
+      const rfa = old.contract?.expiry === 'RFA';
+      const ask = askOf(old, drafted, upper, rfa);
+      expect(sg.capHit).toBe(ask.capHit);
+      expect(ask.capHit).toBeLessThanOrEqual(teamPays(drafted, sg.to, dir[sg.to]!, old, upper, rfa));
+      const s = drafted.shown[old.id];
+      const upside = rfa && s !== undefined && !s.locked && s.range !== null && (s.range[0] + s.range[1]) / 2 > old.overall;
+      expect(keepOf(sg.to, groupOf(old.position)).has(old.id) || upside, old.id).toBe(true);
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(50);
+    // Nobody who asked more than his team would pay was kept.
+    for (const f of after.freeAgents!.filter((x) => x.day === 0)) {
+      if (f.from === drafted.userClub) continue;
+      expect(after.market!.signed.some((x) => x.id === f.player.id)).toBe(false);
     }
   });
+
+  it('a man is kept when he passes all three tests and sent to the pool when he fails one', () => {
+    const upper = nextUpper(drafted);
+    const T = drafted.clubs.find((c) => c.id === 'TOR')!;
+    const dir = drafted.market!.directions['TOR']!;
+    const all = men(drafted);
+    const signed = all.filter((p) => p.expiring !== true && groupOf(p.position) === 'F').sort((a, b) => b.overall - a.overall).slice(40, 53);
+    const pays = (p: (typeof all)[number]) => teamPays(drafted, 'TOR', dir, p, upper, false);
+    const ufa = (p: (typeof all)[number]) => ({ ...p, expiring: true as const, contract: flatContract('2026-27', 1, 1_000_000, 'UFA') });
+    const exp = all.filter((p) => p.expiring === true && groupOf(p.position) === 'F');
+    const X = exp.filter((p) => askOf(ufa(p), drafted, upper).capHit <= pays(ufa(p))).sort((a, b) => b.overall - a.overall)[0]!;
+    const Y = exp.find((p) => askOf(ufa(p), drafted, upper).capHit > pays(ufa(p)) && p.id !== X.id)!;
+    const lowest = Math.min(...signed.map(pays));
+    const Z = exp.filter((p) => p.id !== X.id && p.id !== Y.id && askOf(ufa(p), drafted, upper).capHit <= pays(ufa(p)) && pays(ufa(p)) < lowest).sort((a, b) => a.overall - b.overall)[0]!;
+    expect(X && Y && Z).toBeTruthy();
+    const keepers = [...signed, ...all.filter((p) => p.expiring !== true && groupOf(p.position) === 'D').sort((a, b) => b.overall - a.overall).slice(0, 8), ...all.filter((p) => p.expiring !== true && p.position === 'G').slice(0, 3)];
+    const hit = minimumHit(upper);
+    const roster = [...keepers.map((p) => ({ ...p, contract: flatContract('2027-28', 2, hit, 'UFA') })), ufa(X), ufa(Y), ufa(Z)];
+    const ids = new Set(roster.map((p) => p.id));
+    const clubs = drafted.clubs.map((c) => (c.id === 'TOR' ? { ...c, players: roster, lines: null, units: null, goalie: null, scratches: [], locks: undefined, deadMoney: undefined } : { ...c, players: c.players.filter((p) => !ids.has(p.id)) }));
+    void T;
+    const out = advanceMarket({ ...drafted, clubs }, { staff: true });
+    const tor = out.clubs.find((c) => c.id === 'TOR')!;
+    expect(tor.players.some((p) => p.id === X.id && p.expiring === undefined && p.contract!.years[0]!.season === '2027-28')).toBe(true);
+    const pool = new Map(out.freeAgents!.map((f) => [f.player.id, f] as const));
+    expect(pool.get(Y.id)?.from).toBe('TOR');
+    expect(pool.get(Z.id)?.from).toBe('TOR');
+  });
+
+  it("the user's lines get holes when his expiring men leave", () => {
+    const van = drafted.clubs.find((c) => c.id === 'VAN')!;
+    const coach = coachSetup({ ...van, lines: null, units: null, goalie: null, scratches: [], locks: undefined }, { backToBack: false, gameSeed: 0 });
+    const lines = JSON.parse(JSON.stringify(coach.lines)) as NonNullable<typeof van.lines>;
+    const inLines = new Set([...lines.forwards.flat(), ...lines.defence.flat(), lines.goalie]);
+    const leaving = van.players.filter((p) => p.expiring === true && inLines.has(p.id));
+    expect(leaving.length).toBeGreaterThan(0);
+    const st = setClub({ ...drafted, market: { ...drafted.market!, auto: false } }, 'VAN', { lines });
+    const out = advanceMarket(st);
+    const v = out.clubs.find((c) => c.id === 'VAN')!;
+    const pool = new Set(out.freeAgents!.map((f) => f.player.id));
+    const holes = out.offseason!.holes.join('\n');
+    for (const p of leaving) {
+      expect(pool.has(p.id), p.name).toBe(true);
+      expect(v.lines === null || ![...v.lines.forwards.flat(), ...v.lines.defence.flat(), v.lines.goalie].includes(p.id)).toBe(true);
+      expect(holes, p.name).toContain(p.name);
+    }
+    const roster = new Set(v.players.map((p) => p.id));
+    const named = [...(v.lines ? [...v.lines.forwards.flat(), ...v.lines.defence.flat(), v.lines.goalie] : []), ...(v.goalie ? [v.goalie] : []), ...v.scratches, ...Object.values(v.units ?? {}).flat(2)].filter((id) => id !== '');
+    for (const id of named) expect(roster.has(id), id).toBe(true);
+  });
+
+  it('a team near the limit takes no arrival it cannot afford', () => {
+    const upper = nextUpper(drafted);
+    const best = (g: 'F' | 'D' | 'G', n: number) => men(drafted).filter((p) => p.expiring !== true && groupOf(p.position) === g).sort((a, b) => b.overall - a.overall).slice(20, 20 + n);
+    const keep = [...best('F', 14), ...best('D', 8), ...best('G', 3)];
+    expect(keep).toHaveLength(25);
+    const total = upper - 100_000, each = Math.floor(total / 25 / 25_000) * 25_000;
+    const players = keep.map((p, i) => ({ ...p, expiring: undefined, contract: flatContract('2027-28', 2, i === 0 ? total - each * 24 : each, 'UFA') }));
+    for (const p of players) delete (p as { expiring?: true }).expiring;
+    const ids = new Set(players.map((p) => p.id));
+    const clubs = drafted.clubs.map((c) => (c.id === 'TOR' ? { ...c, players, lines: null, units: null, goalie: null, scratches: [], locks: undefined } : { ...c, players: c.players.filter((p) => !ids.has(p.id)) }));
+    const prospects = drafted.prospects!.map((q) => (q.club === 'TOR' ? { ...q, level: 99 } : q));
+    const held = prospects.filter((q) => q.club === 'TOR');
+    expect(held.length).toBeGreaterThan(0);
+    const start = { ...drafted, clubs, prospects };
+    expect(capNext(start, 'TOR')).toBe(upper - 100_000);
+    const out = advanceMarket(start, { staff: true });
+    const c = out.clubs.find((x) => x.id === 'TOR')!;
+    expect(c.cap.hit + c.cap.dead).toBeLessThanOrEqual(out.capLimits.upper);
+    const still = new Set(out.prospects!.filter((q) => q.club === 'TOR').map((q) => q.id));
+    // The same team with room signs merit arrivals: those men are the ones kept waiting here.
+    const cheap = { ...start, clubs: start.clubs.map((x) => (x.id === 'TOR' ? { ...x, players: x.players.map((p) => ({ ...p, contract: flatContract('2027-28', 2, 1_000_000, 'UFA') })) } : x)) };
+    const free = advanceMarket(cheap, { staff: true });
+    const arrivals = free.offseason!.rookies.filter((r) => r.club === 'TOR').map((r) => r.id).filter((id) => held.some((q) => q.id === id));
+    expect(arrivals.length).toBeGreaterThan(0);
+    expect(out.offseason!.rookies.filter((r) => r.club === 'TOR')).toEqual([]);
+    for (const id of arrivals) expect(still.has(id), id).toBe(true);
+  });
+
+  it('no team is over the limit and every roster is legal after the summer (seeds 1, 2, 3)', () => {
+    for (const seed of [1, 2, 3]) {
+      const base = seed === 3 ? done : played(mk(seed));
+      const st = closeSeason(base);
+      const upper = st.capLimits.upper;
+      expect(upper).toBe(nextUpper(base));
+      for (const c of st.clubs) {
+        expect(c.cap.hit + c.cap.dead, `${seed} ${c.id}`).toBeLessThanOrEqual(upper);
+        expect(c.cap.space).toBe(upper - c.cap.hit - c.cap.dead);
+        const n = { F: 0, D: 0, G: 0 };
+        for (const p of c.players) n[groupOf(p.position)]++;
+        expect(n.F, c.id).toBeGreaterThanOrEqual(14);
+        expect(n.D, c.id).toBeGreaterThanOrEqual(8);
+        expect(n.G, c.id).toBeGreaterThanOrEqual(3);
+      }
+    }
+  }, 120000);
 
   it('the summer is the same in one run and through a save', () => {
     const one = closeSeason(done);
@@ -172,5 +280,31 @@ describe('rookies', () => {
     const fresh = st.offseason!.rookies.map((r) => men(st).find((p) => p.id === r.id)).filter((p) => p !== undefined);
     expect(fresh.length).toBeGreaterThan(0);
     for (const p of fresh) expect(p!.contract!.capHit).toBe(hit);
+  });
+});
+
+describe('the end of the summer', () => {
+  it('nextUpper before the summer completes is the limit after it, and a signing then is for next season', () => {
+    const st = closeSeason(done);
+    expect(st.capLimits.upper).toBe(nextUpper(drafted));
+    expect(st.market!.step).toBe('done');
+  });
+
+  it('a man pushed out by an arrival is not among the summer\'s signings', () => {
+    const st = closeSeason(done);
+    const pool = new Set(st.freeAgents!.map((f) => f.player.id));
+    for (const sg of st.market!.signed) expect(pool.has(sg.id), sg.id).toBe(false);
+  });
+
+  it('a market league with no prospects closes and starts the next season', () => {
+    const full = played(newLeague(leagueFile(), 'VAN', 3, { growth: true, market: true }));
+    const { prospects: _p, ...base } = full;
+    const st = closeSeason(base as LeagueState);
+    expect(st.draft).toBeUndefined();
+    expect(st.market!.step).toBe('done');
+    expect(st.freeAgents!.length).toBeGreaterThan(0);
+    const next = startNextSeason(st);
+    expect(next.market!.step).toBe('season');
+    expect(next.freeAgents!.length).toBe(st.freeAgents!.length);
   });
 });

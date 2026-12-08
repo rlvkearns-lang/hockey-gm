@@ -128,8 +128,8 @@ export const TUNING = {
   market: {
     minShare: 0.0085, maxShare: 0.2, round: 25_000, potential: 0.35, askSpread: [0.94, 1.1], yearCost: 0.04,
     maxYears: { own: 7, other: 6 }, teamError: 0.06,
-    /** Computer teams re-sign only men among their best `keep` of the group; `reserve`: the men a team keeps room for (each spot short is counted at the rookie cap hit). */
-    keep: { F: 13, D: 7, G: 2 }, reserve: { F: 14, D: 8, G: 3 },
+    /** Computer teams re-sign only men among their best `keep` of the group. A team keeps room for the men `TUNING.rookies.minimum` asks (each spot short is counted at the rookie cap hit). */
+    keep: { F: 13, D: 7, G: 2 },
     direction: { contendRank: 10, bubbleRank: 18, youngAge: 27.5, bend: 0.08, old: 28, young: 24 },
     curve: {
       F: [[71, 0.0093], [73, 0.0109], [74, 0.0109], [75, 0.0109], [76, 0.0244], [77, 0.0244], [79, 0.0244], [81, 0.0344], [83, 0.0453], [85, 0.0636], [88, 0.0737], [91, 0.0744], [95, 0.1049]],

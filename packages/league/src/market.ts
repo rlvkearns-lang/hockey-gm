@@ -24,14 +24,14 @@ const marketOf = (st: LeagueState): MarketState => {
   return st.market;
 };
 
-/** Whether a deal signed now starts next season (the summer's two windows) rather than this one. */
-const inSummer = (st: LeagueState): boolean => st.market !== undefined && (st.market.step === 'resign' || st.market.step === 'fa');
+/** Whether a deal signed now starts next season: in the summer's windows, and after them until the next season starts (the label is still the old one then). */
+const forNext = (st: LeagueState): boolean => st.market !== undefined && (st.market.step === 'resign' || st.market.step === 'fa' || st.market.step === 'done');
 
-/** The upper limit of the season a deal signed now starts in. */
-export const upperFor = (st: LeagueState): number => (inSummer(st) ? nextUpper(st) : st.capLimits.upper);
+/** The upper limit of the season a deal signed now starts in (once the summer is done `settleCaps` has already raised it). */
+export const upperFor = (st: LeagueState): number => (st.market !== undefined && (st.market.step === 'resign' || st.market.step === 'fa') ? nextUpper(st) : st.capLimits.upper);
 
 /** The label of the season a deal signed now starts in. */
-export const firstSeasonOf = (st: LeagueState): string => (inSummer(st) ? nextSeasonLabel(st.season) : st.season);
+export const firstSeasonOf = (st: LeagueState): string => (forNext(st) ? nextSeasonLabel(st.season) : st.season);
 
 /** A team's cap for the season a summer deal starts in: hits of men signed for it (expiring men not counted) plus dead money for it. */
 export function capNext(st: LeagueState, clubId: string): number {
@@ -119,7 +119,7 @@ function reserveFor(st: LeagueState, c: ClubState, upper: number, group: 'F' | '
   const have = signedCount(c);
   have[group]++;
   const hit = Math.max(TUNING.rookies.contract.capHit, minimumHit(upper));
-  return GROUPS.reduce((s, g) => s + Math.max(0, M.reserve[g] - have[g]) * hit, 0);
+  return GROUPS.reduce((s, g) => s + Math.max(0, TUNING.rookies.minimum[g] - have[g]) * hit, 0);
 }
 
 /** A computer team's decision on one expiring man: his ask when the team re-signs him, else null. */

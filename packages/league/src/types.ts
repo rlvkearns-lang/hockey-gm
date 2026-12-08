@@ -347,7 +347,7 @@ export type LeagueState = {
   freeAgents?: FreeAgent[];
 };
 
-/** A man in the free-agent pool: `from` the team he left (null: none), what he asks, the free-agency day he joined (0: the re-signing window, 11: after day 10), `barred` a team id that cannot sign him. */
+/** A man in the free-agent pool (`player.contract` is his last contract, kept for display only and never counted): `from` the team he left (null: none), what he asks, the free-agency day he joined (0: the re-signing window, 11: after day 10), `barred` a team id that cannot sign him. */
 export type FreeAgent = { player: LeaguePlayer; from: string | null; ask: Terms; day: number; barred?: string };
 /** One signing of the summer. */
 export type Signing = { id: string; name: string; position: string; from: string | null; to: string; years: number; capHit: number; day: number; kind: 'resign' | 'fa' | 'qualify' | 'fill' };

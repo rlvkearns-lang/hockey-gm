@@ -226,9 +226,9 @@ function rollContracts(st: LeagueState): OffseasonSummary['resigned'] {
 function settleCaps(st: LeagueState): void {
   const L = TUNING.capLimits;
   const upper = Math.round((st.capLimits.upper * (1 + L.raise)) / L.round) * L.round;
-  const dead = st.market !== undefined;
+  const market = st.market !== undefined;
   st.capLimits = { upper, lower: Math.floor((upper * L.lower) / 100_000) * 100_000 };
-  if (dead) {
+  if (market) {
     // Market leagues: the cap is a rule. A team's dead money for the new season is counted apart from its players' hits.
     const first = nextSeasonLabel(st.season);
     st.clubs = st.clubs.map((c) => {
@@ -343,6 +343,11 @@ function signNew(st: LeagueState, retiredNames: readonly string[]): { rookies: O
         if (q !== undefined && (pick === undefined || q.level > pick.level)) pick = q;
       }
       if (pick === undefined) break;
+      // Market leagues: a man beyond the roster minimum is signed only when the team can afford him under next season's limit.
+      if (st.market !== undefined) {
+        const room = nextUpper(st) - c.players.reduce((a, p) => a + (p.contract?.capHit ?? 0), 0) - (c.deadMoney ?? []).filter((x) => x.through >= next).reduce((a, x) => a + x.hit, 0);
+        if (room < Math.max(R.contract.capHit, minimumHit(nextUpper(st)))) break;
+      }
       arriveOne(c, pick);
     }
   }
@@ -375,7 +380,7 @@ function signNew(st: LeagueState, retiredNames: readonly string[]): { rookies: O
   if (st.prospects !== undefined) st.prospects = waiting;
   if (released.length > 0) {
     if (st.market === undefined) archive(st, released, before, 'released');
-    else {
+    else if (st.market !== undefined) {
       // Market leagues: a man an arrival pushes out joins the pool (his records stay).
       const gone = new Map(before.flatMap((c) => c.players.filter((p) => released.some((r) => r.id === p.id)).map((p) => [p.id, p] as const)));
       const upper = nextUpper(st);
@@ -385,6 +390,9 @@ function signNew(st: LeagueState, retiredNames: readonly string[]): { rookies: O
         pool.push({ player: p, from: r.club, ask: askOf(p, st, upper, false), day: 11 });
       }
       st.freeAgents = pool;
+      // He was not signed in the end.
+      const out = new Set(released.map((r) => r.id));
+      st.market = { ...st.market, signed: st.market.signed.filter((x) => !out.has(x.id)) };
     }
   }
   return { rookies, released, added, holes };
@@ -547,7 +555,7 @@ export function closeSeason(state: LeagueState): LeagueState {
   const open = state.offseason !== null ? state : openSummer(state);
   if (open.market !== undefined) {
     if (open.market.step === 'done') return open;
-    const drafted = draftSim(setDraftAuto(open, true), 'end');
+    const drafted = open.draft === undefined || open.draft === null ? open : draftSim(setDraftAuto(open, true), 'end');
     return marketSim(drafted, { staff: true });
   }
   const d = open.draft;
