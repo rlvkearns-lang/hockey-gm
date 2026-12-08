@@ -557,11 +557,11 @@ export type ProspectView = ProspectRow & {
 
 /**
  * The Staff page. A scout's `views` and `players` are this season's class (the viewings of the men of this draft's class, and the players seen at least once);
- * `trips` are the trips sent for next month, in the order sent, each under the scout of the man's region (the head scout for a league nobody covers); `limit`
- * is how many trips a scout can make in a month. No scout's ability, leaning or sureness is here. `canSend`: a monthly step is left, so a trip can be sent.
+ * `trips` are the trips sent for next month, in the order sent, each under the scout of the man's region (the head scout for a league nobody covers); `owed`
+ * is the games his trips are owed, `month` the games he has in a month (a trip over it is carried to the next month), `canPick` that his picker has a man. No scout's ability, leaning or sureness is here. `canSend`: a monthly step is left, so a trip can be sent.
  */
 export type StaffPageView = {
-  scouts: { id: string; name: string; region: string; views: number; players: number; trips: { id: string; name: string; focus: Focus | null }[]; limit: number }[];
+  scouts: { id: string; name: string; region: string; views: number; players: number; trips: { id: string; name: string; focus: Focus | null }[]; owed: number; month: number; canPick: boolean }[];
   auto: boolean; canSend: boolean;
   season: { views: number; players: number; gems: number };
 };

@@ -2,7 +2,7 @@
  * The Staff page's views, built in the worker: each scout with this season's viewings and his trips for next month, the season's totals, and (by scout) the men a trip
  * can be sent to. Made from the league's public reads only (`publicScout`, `staffView`, `report`, `publicRank`): a scout's `ability`, `leaning` and `sure` never reach a view.
  */
-import { TUNING, isRealProspect, publicRank, publicScout, regionOfLeague, report, staffView, type CompPlayer, type Focus, type LeagueState, type Prospect, type Region } from '@hockey/league';
+import { TUNING, isRealProspect, publicRank, publicScout, report, staffView, tripGames, tripScout, type CompPlayer, type Focus, type LeagueState, type Prospect, type Region } from '@hockey/league';
 import type { StaffPageView, StaffPickerView } from './protocol';
 import { classYear, sendMenu, stepLeft } from './views-prospects';
 
@@ -10,18 +10,22 @@ import { classYear, sendMenu, stepLeft } from './views-prospects';
 export const REGION_WORD: Record<Region, string> = {
   west: 'Western Canada', ontario: 'Ontario', quebec: 'Quebec and Maritimes', usa: 'United States', nordic: 'Sweden and Finland', east: 'Russia and central Europe', any: 'Head scout',
 };
-/** How many trips a scout can make in a month: his month's viewings over the games a trip is owed. */
-export const TRIPS_A_MONTH = Math.floor(TUNING.scouting.perMonth / TUNING.scouting.sentViews);
-
-/** The index of the scout a man belongs to: the scout of his league's region, else the head scout (-1 when the state has no such scout). */
-function ownerOf(st: LeagueState, p: Prospect): number {
-  const scouts = st.scouts ?? [];
-  const i = scouts.findIndex((s) => s.region === regionOfLeague(p.league));
-  return i >= 0 ? i : scouts.findIndex((s) => s.region === 'any');
+/** The men a scout's picker lists: the undrafted class of his region, then our own prospects of his region with a part left to learn (the league accepts a trip on them). Sent men are left out. */
+function pickable(st: LeagueState, scoutId: string, past?: readonly CompPlayer[], any = false): { p: Prospect; own: boolean }[] {
+  const year = classYear(st), sent = new Set(st.sent ?? []);
+  const out: { p: Prospect; own: boolean }[] = [];
+  const pool = (st.prospects ?? []).filter((p) => !sent.has(p.id) && tripScout(st, p.id) === scoutId);
+  for (const p of pool) if (p.club === null && p.year === year) { out.push({ p, own: false }); if (any) return out; }
+  for (const p of pool) {
+    if (p.club !== st.userClub) continue;
+    const real = isRealProspect(p), v = staffView(st, p);
+    if (sendMenu(real, v.scouted && !real ? report(st, p, past) : null).length > 1) { out.push({ p, own: true }); if (any) return out; }
+  }
+  return out;
 }
 
 /** The Staff page. */
-export function staffPageView(st: LeagueState): StaffPageView {
+export function staffPageView(st: LeagueState, past?: readonly CompPlayer[]): StaffPageView {
   const scouts = st.scouts ?? [];
   const year = classYear(st);
   const members = (st.prospects ?? []).filter((p) => p.year === year);
@@ -37,32 +41,36 @@ export function staffPageView(st: LeagueState): StaffPageView {
   }
   const trips = scouts.map(() => [] as { id: string; name: string; focus: Focus | null }[]);
   for (const id of st.sent ?? []) {
-    const p = byId.get(id);
-    if (p === undefined) continue;
-    const i = ownerOf(st, p);
+    const p = byId.get(id), who = tripScout(st, id);
+    if (p === undefined || who === null) continue;
+    const i = scouts.findIndex((x) => x.id === who);
     if (i >= 0) trips[i]!.push({ id, name: p.name, focus: st.sentFor?.[id] ?? null });
   }
   return {
-    scouts: scouts.map((s, i) => ({ ...publicScout(s), region: REGION_WORD[s.region], views: seenBy[i]!, players: playersBy[i]!, trips: trips[i]!, limit: TRIPS_A_MONTH })),
+    scouts: scouts.map((s, i) => ({ ...publicScout(s), region: REGION_WORD[s.region], views: seenBy[i]!, players: playersBy[i]!, trips: trips[i]!,
+      owed: trips[i]!.reduce((a, t) => a + tripGames(t.focus), 0), month: TUNING.scouting.perMonth, canPick: pickable(st, s.id, past, true).length > 0 })),
     auto: st.autoScout !== false, canSend: stepLeft(st),
     season: { views, players, gems },
   };
 }
 
-/** The men a scout can be sent to: the undrafted class of his region (not already sent), our staff's order first, then the consensus order. */
+/** The men a scout can be sent to: the undrafted class of his region (not already sent), our staff's order first, then the consensus order; then our own prospects of his region with a part left to learn. */
 export function staffPickerView(st: LeagueState, scoutId: string, past?: readonly CompPlayer[]): StaffPickerView {
   const index = (st.scouts ?? []).findIndex((s) => s.id === scoutId);
   if (index < 0) throw new Error(`no scout ${scoutId}`);
   const year = classYear(st);
   const rank = new Map(publicRank(st, year).map((id, i) => [id, i + 1] as const));
-  const sent = new Set(st.sent ?? []);
-  const rows = (st.prospects ?? []).filter((p) => p.club === null && p.year === year && !sent.has(p.id) && ownerOf(st, p) === index).map((p) => {
+  const made = pickable(st, scoutId, past).map(({ p, own }) => {
     const v = staffView(st, p);
     const r = v.scouted && !isRealProspect(p) ? report(st, p, past) : null;
     const k = r?.known;
     const known: Focus[] = k === undefined ? [] : [...(k.type ? ['type' as const] : []), ...(k.likes && k.worries ? ['game' as const] : []), ...(k.comp ? ['comp' as const] : []), ...(k.character ? ['character' as const] : [])];
-    return { id: p.id, name: p.name, position: p.position, rank: rank.get(p.id) ?? 0, ourRank: v.scouted ? v.ourRank : null, known, menu: sendMenu(isRealProspect(p), r) };
+    return { own, row: { id: p.id, name: p.name, position: p.position, rank: rank.get(p.id) ?? 0, ourRank: v.scouted ? v.ourRank : null, known, menu: sendMenu(isRealProspect(p), r) } };
   });
-  rows.sort((a, b) => (a.ourRank === null ? 1 : 0) - (b.ourRank === null ? 1 : 0) || (a.ourRank ?? 0) - (b.ourRank ?? 0) || a.rank - b.rank);
+  const byOrder = (a: StaffPickerView['rows'][number], b: StaffPickerView['rows'][number]): number => (a.ourRank === null ? 1 : 0) - (b.ourRank === null ? 1 : 0) || (a.ourRank ?? 0) - (b.ourRank ?? 0) || a.rank - b.rank || a.name.localeCompare(b.name);
+  const rows = [...made.filter((m) => !m.own), ...made.filter((m) => m.own)].map((m) => m.row);
+  const nClass = made.filter((m) => !m.own).length;
+  rows.splice(0, nClass, ...rows.slice(0, nClass).sort(byOrder));
+  rows.splice(nClass, rows.length, ...rows.slice(nClass).sort(byOrder));
   return { scout: scoutId, rows };
 }

@@ -82,7 +82,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
       case 'prospects': return prospectsView(need(), v.club ?? need().userClub, comps?.players);
       case 'prospect': return prospectView(need(), v.id, comps?.players);
       case 'prospectPanel': return prospectPanelView(need(), v.id, comps?.players);
-      case 'staff': return staffPageView(need());
+      case 'staff': return staffPageView(need(), comps?.players);
       case 'staffPicker': return staffPickerView(need(), v.scout, comps?.players);
       case 'tickers': return tickersView(need());
     }

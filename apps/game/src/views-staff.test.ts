@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import leagueJson from '@hockey/data/league.json';
 import prospectsJson from '@hockey/data/prospects.json';
 import compsJson from '@hockey/data/comps.json';
-import { TUNING, cancelSend, newLeague, regionOfLeague, sendScout, setSendFocus, simUntil, type CompPlayer, type LeagueFile, type LeagueState, type ProspectsFile } from '@hockey/league';
+import { TUNING, cancelSend, newLeague, isRealProspect, regionOfLeague, sendScout, setSendFocus, simUntil, type CompPlayer, type LeagueFile, type LeagueState, type ProspectsFile } from '@hockey/league';
 import { simulateQuick } from '@hockey/sim';
 import { staffPageView, staffPickerView } from './views-staff';
 
@@ -19,6 +19,7 @@ const keysDeep = (x: unknown, out = new Set<string>()): Set<string> => {
 const WORDS = ['Western Canada', 'Ontario', 'Quebec and Maritimes', 'United States', 'Sweden and Finland', 'Russia and central Europe', 'Head scout'];
 
 let four: LeagueState;
+const byClass = (st: LeagueState, id: string): boolean => st.prospects!.find((q) => q.id === id)!.club === null;
 beforeAll(() => { four = simulateAt(fresh()); }, 120000);
 function simulateAt(st: LeagueState): LeagueState { return simUntil(st, simulateQuick, { date: '2027-02-10' }); }
 
@@ -30,12 +31,12 @@ describe('the staff page view', () => {
     expect(v.scouts.every((s) => s.views === 0 && s.players === 0 && s.trips.length === 0 && s.name.length > 3)).toBe(true);
     expect(v.season).toEqual({ views: 0, players: 0, gems: 0 });
     expect(v.auto).toBe(true);
-    expect(v.scouts.every((s) => s.limit === Math.floor(TUNING.scouting.perMonth / TUNING.scouting.sentViews))).toBe(true);
+    expect(v.scouts.every((s) => s.owed === 0 && s.month === TUNING.scouting.perMonth)).toBe(true);
   });
   it('has exactly these keys, at any depth: no ability, leaning, sure or value', () => {
-    const st = sendScout(four, four.prospects!.find((p) => p.club === null && p.year === four.draft?.year!)?.id ?? four.prospects![0]!.id, 'type');
+    const st = sendScout(four, four.prospects!.find((p) => p.club === null)!.id, 'type');
     const keys = [...keysDeep(staffPageView(st))].sort();
-    expect(keys).toEqual(['auto', 'canSend', 'focus', 'gems', 'id', 'limit', 'name', 'players', 'region', 'scouts', 'season', 'trips', 'views'].sort());
+    expect(keys).toEqual(['auto', 'canSend', 'focus', 'gems', 'id', 'canPick', 'month', 'name', 'owed', 'players', 'region', 'scouts', 'season', 'trips', 'views'].sort());
   });
   it('after four months the viewings are counted, and the season totals add up', () => {
     const v = staffPageView(four);
@@ -48,12 +49,14 @@ describe('the staff page view', () => {
   it('a trip is listed under the scout of the prospect\'s region (the head scout for a league nobody covers), with his focus', () => {
     let st = four;
     const pool = st.prospects!;
-    const west = pool.find((p) => p.club === null && regionOfLeague(p.league) === 'west')!, any = pool.find((p) => regionOfLeague(p.league) === 'any')!;
+    const west = pool.find((p) => p.club === null && regionOfLeague(p.league) === 'west')!, any = pool.find((p) => p.club === st.userClub && regionOfLeague(p.league) === 'any')!, held = pool.find((p) => p.club !== null && p.club !== st.userClub && regionOfLeague(p.league) === 'any')!;
     st = sendScout(sendScout(st, west.id, 'comp'), any.id);
     const v = staffPageView(st);
     expect(v.scouts[0]!.trips).toEqual([{ id: west.id, name: west.name, focus: 'comp' }]);
     expect(v.scouts[6]!.trips).toEqual([{ id: any.id, name: any.name, focus: null }]);
     expect(v.scouts.slice(1, 6).every((s) => s.trips.length === 0)).toBe(true);
+    // A man another team holds is not listed (the league skips him), under no scout.
+    expect(staffPageView({ ...st, sent: [...st.sent!, held.id] }).scouts.flatMap((s) => s.trips).map((t) => t.id)).not.toContain(held.id);
     st = setSendFocus(st, west.id, 'potential');
     expect(staffPageView(st).scouts[0]!.trips[0]!.focus).toBe('potential');
     st = cancelSend(st, west.id);
@@ -100,8 +103,28 @@ describe('the picker of a scout', () => {
     expect(v.rows.filter((r) => r.known.length > 0).length).toBeGreaterThan(0);
     expect(v.rows.filter((r) => r.known.length === 0 && r.ourRank === null).every((r) => r.menu.length === 5)).toBe(true);
   });
-  it('the head scout covers leagues the class does not use: his list is empty', () => {
-    expect(staffPickerView(four, 'scout7', PAST).rows).toEqual([]);
+  it('the head scout covers leagues the class does not use: his list is our own prospects there (with a part left to learn), none from the class', () => {
+    const rows = staffPickerView(four, 'scout7', PAST).rows;
+    const byId = new Map(four.prospects!.map((p) => [p.id, p] as const));
+    expect(rows.every((r) => byId.get(r.id)!.club === four.userClub && r.menu.length > 1)).toBe(true);
+  });
+  it('after the class come our own prospects of his region who have a part left to learn (a real one has none); canPick follows the list', () => {
+    const class1 = staffPickerView(four, 'scout1', PAST).rows.map((r) => r.id);
+    const ours = four.prospects!.find((p) => p.club === null && regionOfLeague(p.league) === 'west' && !class1.slice(0, 1).includes(p.id) && !isRealProspect(p))!;
+    const st = { ...four, prospects: four.prospects!.map((p) => (p.id === ours.id ? { ...p, club: four.userClub } : p)) };
+    const v = staffPickerView(st, 'scout1', PAST);
+    expect(v.rows.map((r) => r.id).slice(-1)).toEqual([ours.id]);
+    expect(v.rows.slice(0, -1).every((r) => st.prospects!.find((p) => p.id === r.id)!.club === null)).toBe(true);
+    expect(v.rows.find((r) => r.id === ours.id)!.menu.length).toBeGreaterThan(1);
+    const real = st.prospects!.filter((p) => p.club === st.userClub && isRealProspect(p));
+    expect(real.length).toBeGreaterThan(0);
+    expect(real.every((p) => !Object.values(['scout1', 'scout2', 'scout3', 'scout4', 'scout5', 'scout6', 'scout7']).some((id) => staffPickerView(st, id, PAST).rows.some((r) => r.id === p.id)))).toBe(true);
+    const pv = staffPageView(four, PAST);
+    expect(pv.scouts.map((s) => s.canPick)).toEqual(pv.scouts.map((s) => staffPickerView(four, s.id, PAST).rows.length > 0));
+    const none = { ...four, prospects: four.prospects!.filter((p) => p.club !== null && p.club !== four.userClub) };
+    expect(staffPageView(none, PAST).scouts.some((s) => s.canPick)).toBe(false);
+    const only = { ...none, prospects: [{ ...ours, club: four.userClub }, ...none.prospects] };
+    expect(staffPageView(only, PAST).scouts.filter((s) => s.canPick).map((s) => s.id)).toEqual(['scout1']);
   });
   it('has exactly these keys: nothing hidden', () => {
     const keys = [...keysDeep(staffPickerView(four, 'scout1', PAST))].sort();
