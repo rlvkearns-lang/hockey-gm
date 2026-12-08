@@ -8,7 +8,7 @@
 import { gauss, streamOf } from './growth';
 import { firstYear, nextSeasonLabel } from './labels';
 import { BIRTHPLACES, JOINT, NA_JUNIOR, OTHER_COUNTRIES, TEAMS, displayLeague, displayTeam, gradeOfLeague, shareKeyOf, type Grade } from './places';
-import { addGames, monthGames } from './games';
+import { addGames, seasonGames } from './games';
 import { drawNameFrom, poolFor } from './names';
 import { starsOf } from './potential';
 import { TUNING } from './tuning';
@@ -278,7 +278,7 @@ export function prospectMonth(st: LeagueState, share: number): Prospect[] {
     const last = p.lines[p.lines.length - 1];
     const has = last !== undefined && last[0] === Y;
     const gp = has ? last[2] : 0;
-    const add = monthGames(p, share);
+    const add = Math.max(1, Math.round(seasonGames(p) * share));
     const line = addGames(p, st.seed, st.season, gp, add, has ? last : undefined);
     return { ...p, lines: has ? [...p.lines.slice(0, -1), line] : [...p.lines, line] };
   });

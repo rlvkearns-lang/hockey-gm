@@ -1,13 +1,18 @@
 /** A prospect's games: his season line is the sum of generated games; last games, seen marks, extra stats. */
+import { createHash } from 'node:crypto';
 import { beforeAll, describe, expect, it } from 'vitest';
 import prospectsJson from '@hockey/data/prospects.json';
 import { newLeague, prospectMonth, type LeagueState, type Prospect, type ProspectsFile } from '../src/index';
-import { extraStats, gameOf, lastGames } from '../src/games';
+import { extraStats, gameOf, lastGames, opponentsOf } from '../src/games';
+import { closeSeason, finishSummer, openSummer, startNextSeason } from '../src/offseason';
 import { LEAGUES, TEAMS, displayLeague, displayTeam } from '../src/places';
-import { opponentsOf } from '../src/games';
 import { gauss, streamOf } from '../src/growth';
 import { TUNING } from '../src/tuning';
-import { leagueFile } from './helpers';
+import { monthGames } from '../src/games';
+import { fakeSim, leagueFile } from './helpers';
+import { firstYear } from '../src/labels';
+import { draftSim } from '../src/draft';
+import { simUntil } from '../src/index';
 
 const file = prospectsJson as unknown as ProspectsFile;
 let st0: LeagueState;
@@ -114,17 +119,31 @@ describe('last games', () => {
     }
     expect(lastGames(withProspects(sample(3)), sample(3)[0]!)).toEqual([]);
   });
-  it('marks as many games seen as viewings, never more than his games, none without viewings', () => {
-    const s = months(withProspects(sample(60)), 3);
+  it('marks, in each month played, the smaller of that month\'s viewings and games; none without seenIn', () => {
+    const s = months(withProspects(sample(60)), 4);
     const none = s.prospects!.map((p) => lastGames(s, p, 1000).filter((g) => g.seen).length);
     expect(none.every((n) => n === 0)).toBe(true);
-    const viewings: Record<string, number[]> = {};
-    s.prospects!.forEach((p, i) => { viewings[p.id] = i % 3 === 0 ? [2, 1] : i % 3 === 1 ? [0, 0] : [500]; });
-    const v = { ...s, viewings };
+    const seenIn: Record<string, number[]> = {};
+    s.prospects!.forEach((p, i) => { seenIn[p.id] = i % 3 === 0 ? [2, 1, 0, 3] : i % 3 === 1 ? [0, 0] : [500, 1, 1, 1, 9, 9]; });
+    const v = { ...s, seenIn, viewings: { t1: [999] } };
     for (const p of v.prospects!) {
-      const gs = lastGames(v, p, 1000), total = viewings[p.id]!.reduce((a, b) => a + b, 0);
-      expect(gs.filter((g) => g.seen).length).toBe(Math.min(total, gs.length));
-      expect(lastGames(v, p, 1000)).toEqual(gs);
+      const gs = lastGames(v, p, 1000), size = monthGames(p), gp = p.lines[0]![2];
+      let want = 0;
+      for (let m = 0; m < 6; m++) want += Math.min(seenIn[p.id]![m] ?? 0, Math.max(0, Math.min(gp, (m + 1) * size) - m * size));
+      expect(gs.filter((g) => g.seen).length).toBe(want);
+    }
+  });
+  it('keeps a played month\'s marks after later months are played and after later months get viewings', () => {
+    const base = months(withProspects(sample(40)), 2);
+    const seenIn: Record<string, number[]> = {};
+    base.prospects!.forEach((p, i) => { seenIn[p.id] = [1 + (i % 3), 2]; });
+    const s2 = { ...base, seenIn };
+    const marks = (s: LeagueState, p: Prospect): boolean[] => lastGames(s, p, 1000).reverse().map((g) => g.seen);
+    const later = months({ ...s2, seenIn: Object.fromEntries(Object.entries(seenIn).map(([k, v]) => [k, [...v, 3, 2, 1, 1]])) }, 3);
+    for (const p of s2.prospects!) {
+      const a = marks(s2, p), b = marks(later, later.prospects!.find((q) => q.id === p.id)!);
+      expect(b.slice(0, a.length)).toEqual(a);
+      expect(marks({ ...s2, seenIn: { ...seenIn, [p.id]: [...seenIn[p.id]!, 5, 5] } }, p)).toEqual(a);
     }
   });
   it('is the same for the same state, and changes nothing', () => {
@@ -140,11 +159,11 @@ describe('last games', () => {
 describe('extra stats', () => {
   it('shots and penalty minutes never fall from one month to the next, and are zero before a game', () => {
     let s = withProspects(sample(60));
-    let prev = s.prospects!.map((p) => extraStats(s, p));
-    expect(prev.every((e) => e.s === 0 && e.pim === 0 && e.plusMinus === 0)).toBe(true);
+    let prev = s.prospects!.map((p) => extraStats(s, p)!);
+    expect(prev.every((e) => e !== null && e.s === 0 && e.pim === 0 && e.plusMinus === 0)).toBe(true);
     for (let m = 0; m < 6; m++) {
       s = months(s, 1);
-      const cur = s.prospects!.map((p) => extraStats(s, p));
+      const cur = s.prospects!.map((p) => extraStats(s, p)!);
       cur.forEach((e, i) => { expect(e.s).toBeGreaterThanOrEqual(prev[i]!.s); expect(e.pim).toBeGreaterThanOrEqual(prev[i]!.pim); });
       prev = cur;
     }
@@ -155,7 +174,7 @@ describe('extra stats', () => {
 
 describe('rates stay what they were', () => {
   it('mean points a game by league grade is within 5% of the month step before this task', () => {
-    const L = TUNING.prospects.line;
+    const L = TUNING.prospects.line, SD = 0.3;
     const grades: [string, 'A' | 'B' | 'C' | 'D'][] = [['AHL', 'A'], ['OHL', 'B'], ['MHL', 'C'], ['USHS-MN', 'D']];
     for (const [league, grade] of grades) {
       const list: Prospect[] = Array.from({ length: 2000 }, (_, i) => ({ ...st0.prospects!.find((p) => p.position === 'C')!, id: `r${i}`, level: 60, league, club: 'TOR', born: '2008-03-01', lines: [] }));
@@ -169,7 +188,7 @@ describe('rates stay what they were', () => {
         for (let m = 0; m < 6; m++) {
           const r = streamOf(st0.seed, p.id, `old:${m}`);
           const per = L.ppg[grade] * Math.exp(L.slope * (p.level - 60));
-          opts += Math.max(0, Math.round(add * per * (1 + L.sd * gauss(r)))); ogp += add;
+          opts += Math.max(0, Math.round(add * per * (1 + SD * gauss(r)))); ogp += add;
         }
       }
       const now = pts / gp, old = opts / ogp;
@@ -183,5 +202,45 @@ describe('rates stay what they were', () => {
     const s = months(withProspects(list), 6);
     const mean = s.prospects!.reduce((t, p) => t + p.lines[0]![3], 0) / list.length;
     expect(Math.abs(mean - (L.sv.at60 + L.sv.B))).toBeLessThan(3);
+  });
+});
+
+describe('games already generated do not change', () => {
+  it('gameOf over a few hundred seeded prospects, two seasons and every index hashes to the recorded value', () => {
+    const list = [...st0.prospects!.slice(0, 150), ...sample(150)];
+    const h = createHash('sha1');
+    for (const p of list) for (const s of ['2026-27', '2027-28']) for (let i = 0; i < 75; i++) h.update(JSON.stringify(gameOf(p, st0.seed, s, i)));
+    expect(h.digest('hex')).toBe('e6c6602fa34559de2377a26849c80de9f6b18eed');
+  });
+});
+
+describe('after the summer step', () => {
+  it('shows the stored line through the close and the draft, nothing after the summer, and games again a month into the next season', () => {
+    let st = simUntil(newLeague(leagueFile(), 'TOR', 5, { growth: true, prospects: file }), fakeSim(), 'end');
+    const played = (s: LeagueState): Prospect[] => s.prospects!.filter((p) => p.lines.some((l) => l[0] === firstYear(s.season) && l[2] > 0));
+    const agree = (s: LeagueState): number => {
+      const list = played(s);
+      for (const p of list) { expect(lastGames(s, p, 1000)).toHaveLength(p.lines[p.lines.length - 1]![2]); expect(extraStats(s, p)).not.toBeNull(); }
+      return list.length;
+    };
+    const empty = (s: LeagueState, list: Prospect[]): void => { for (const p of list) { expect(lastGames(s, p, 1000)).toEqual([]); expect(extraStats(s, p)).toBeNull(); } };
+    expect(agree(st)).toBeGreaterThan(100);
+    const open = openSummer(st);
+    expect(open.draft?.done).toBe(false);
+    expect(agree(open)).toBeGreaterThan(100);
+    const beforeSummer = played(open).slice(0, 60).map((p) => lastGames(open, p, 1000));
+    const closed = closeSeason(st);
+    expect(closed.draft?.done).toBe(true);
+    empty(closed, played(open).slice(0, 60));
+    expect(beforeSummer.every((g) => g.length > 0)).toBe(true);
+    const next = startNextSeason(closed);
+    for (const p of next.prospects!.slice(0, 80)) { expect(lastGames(next, p)).toEqual([]); expect(extraStats(next, p)).toEqual({ s: 0, plusMinus: 0, pim: 0 }); }
+    const month = { ...next, prospects: prospectMonth(next, TUNING.prospects.line.monthShare) };
+    expect(agree(month)).toBeGreaterThan(100);
+  });
+  it('is also empty after finishSummer on a state whose draft was made by hand', () => {
+    const open = openSummer(simUntil(newLeague(leagueFile(), 'TOR', 5, { growth: true, prospects: file }), fakeSim(), 'end'));
+    const done = finishSummer(draftSim(open, 'end'));
+    for (const p of done.prospects!.slice(0, 50)) { expect(lastGames(done, p)).toEqual([]); expect(extraStats(done, p)).toBeNull(); }
   });
 });

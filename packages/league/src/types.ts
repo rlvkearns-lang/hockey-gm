@@ -323,6 +323,8 @@ export type LeagueState = {
   lotteryWins?: Record<string, number[]>;
   /** Games of each prospect a scout of the user's attended, by prospect id: one count for each scout (by index). Absent reads as none. */
   viewings?: Record<string, number[]>;
+  /** This season's viewings of each prospect by month step (0 to 5), by prospect id: the games `lastGames` marks seen. Nothing writes it yet. Absent reads as none. */
+  seenIn?: Record<string, number[]>;
 };
 
 /** One pick of the draft; `prospect` is null until it is made. */

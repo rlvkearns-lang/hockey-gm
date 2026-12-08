@@ -23,7 +23,7 @@ const COUNT_LIMIT = 200;
 /** The games of his whole season (his league's grade; a goalie plays part of them). */
 export const seasonGames = (p: Prospect): number => Math.round(L.games[gradeOfLeague(p.league)] * (p.position === 'G' ? L.goalieGames : 1));
 /** The games a monthly step adds (at least one). */
-export const monthGames = (p: Prospect, share: number = L.monthShare): number => Math.max(1, Math.round(seasonGames(p) * share));
+export const monthGames = (p: Prospect): number => Math.max(1, Math.round(seasonGames(p) * L.monthShare));
 
 /** The teams of a league as a person reads it (every raw league that shows under that name), with the extra names `OPPONENTS` adds; four generic names when a league lists none. */
 const opponentCache = new Map<string, string[]>();
@@ -67,22 +67,22 @@ export function gameOf(p: Prospect, seed: number, season: string, index: number)
   const date = dateOfGame(year, index, monthGames(p));
   const rivals = opponentsOf(p.league).filter((t) => t !== p.team);
   const opponent = rivals[Math.floor(r() * rivals.length)]!;
-  const away = r() < 0.5;
+  const away = r() < G.away;
   const form = formOf(p, seed, season);
   if (group === 'G') {
-    const sv = clamp(L.sv.at60 + L.sv.slope * (p.level - 60) + L.sv[grade] + G.gsd * form, L.sv.min, L.sv.max) / 1000;
-    const sa = Math.max(10, Math.round(G.sa[0]! + G.sa[1]! * gauss(r)));
+    const sv = clamp(L.sv.at60 + L.sv.slope * (p.level - G.centre) + L.sv[grade] + G.gsd * form, L.sv.min, L.sv.max) / 1000;
+    const sa = Math.max(G.saFloor, Math.round(G.sa[0]! + G.sa[1]! * gauss(r)));
     let ga = 0;
     for (let i = 0; i < sa; i++) if (r() >= sv) ga++;
     return { date, opponent, away, g: 0, a: 0, s: 0, toi: '60:00', sa, ga, seen: false };
   }
-  const per = L.ppg[grade] * Math.exp(L.slope * (p.level - 60)) * (group === 'D' ? L.defence : 1) * Math.max(0.3, 1 + G.form * form);
+  const per = L.ppg[grade] * Math.exp(L.slope * (p.level - G.centre)) * (group === 'D' ? L.defence : 1) * Math.max(G.formFloor, 1 + G.form * form);
   const pts = poisson(r, per);
   const f = L.goals[p.position as keyof typeof L.goals] ?? 0.4;
   let g = 0;
   for (let i = 0; i < pts; i++) if (r() < f) g++;
-  const s = g + poisson(r, G.shots[group] * (1 + 0.01 * (p.level - 60)));
-  const toi = clamp(G.toi[group][0]! + G.toi[group][1]! * gauss(r) + 0.05 * (p.level - 60), 8, 28);
+  const s = g + poisson(r, G.shots[group] * (1 + G.shotsSlope * (p.level - G.centre)));
+  const toi = clamp(G.toi[group][0]! + G.toi[group][1]! * gauss(r) + G.toiSlope * (p.level - G.centre), G.toiClamp[0]!, G.toiClamp[1]!);
   return { date, opponent, away, g, a: pts - g, s, toi: mmss(toi), sa: 0, ga: 0, seen: false };
 }
 
@@ -104,27 +104,37 @@ const playedOf = (p: Prospect, season: string): number => {
   return last !== undefined && last[0] === firstYear(season) ? last[2] : 0;
 };
 
+/** True from the summer step (the draft done) until the next season starts: `growProspects` has changed his level while `season` is still the old one. */
+const summerRun = (st: LeagueState): boolean => st.offseason !== null && st.draft?.done === true;
+
 /**
- * His last `n` games of the season so far, newest first. `seen` marks the games a scout of the user's attended: his viewings in all (`st.viewings`, absent = none)
- * are spread over his games played by a seeded draw, never more marks than viewings or games.
+ * His last `n` games of the season so far, newest first; none from the summer step until the next season starts. `seen` marks the games a scout of the user's
+ * attended: in each month played, the `min(seenIn[id][m], games that month)` games with the smallest seeded keys (stream `prospect:games:seen`), so a month's
+ * marks never change once it is played.
  */
 export function lastGames(st: LeagueState, p: Prospect, n = 7): GameLine[] {
   const gp = playedOf(p, st.season);
-  if (gp === 0 || n <= 0) return [];
-  const views = (st.viewings?.[p.id] ?? []).reduce((a, b) => a + b, 0);
+  if (gp === 0 || n <= 0 || summerRun(st)) return [];
   const seen = new Set<number>();
-  if (views > 0) {
-    const keys = Array.from({ length: gp }, (_, i) => [streamOf(st.seed, p.id, `prospect:games:seen:${st.season}:${i}`)(), i] as const);
-    keys.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-    for (const [, i] of keys.slice(0, Math.min(views, gp))) seen.add(i);
+  const views = st.seenIn?.[p.id];
+  if (views !== undefined) {
+    const size = monthGames(p);
+    for (let m = 0; m < 6; m++) {
+      const from = m * size, to = m === 5 ? gp : Math.min(gp, from + size), want = Math.min(views[m] ?? 0, Math.max(0, to - from));
+      if (want <= 0) continue;
+      const keys = Array.from({ length: to - from }, (_, j) => [streamOf(st.seed, p.id, `prospect:games:seen:${st.season}:${from + j}`)(), from + j] as const);
+      keys.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+      for (const [, i] of keys.slice(0, want)) seen.add(i);
+    }
   }
   const out: GameLine[] = [];
   for (let i = gp - 1; i >= Math.max(0, gp - n); i--) out.push({ ...gameOf(p, st.seed, st.season, i), seen: seen.has(i) });
   return out;
 }
 
-/** His shots (the sum of his games' shots), plus/minus and penalty minutes so far: only ever more shots and minutes month by month. A goalie has none. */
-export function extraStats(st: LeagueState, p: Prospect): { s: number; plusMinus: number; pim: number } {
+/** His shots (the sum of his games' shots), plus/minus and penalty minutes so far: only ever more shots and minutes month by month. A goalie has none; null from the summer step until the next season starts. */
+export function extraStats(st: LeagueState, p: Prospect): { s: number; plusMinus: number; pim: number } | null {
+  if (summerRun(st)) return null;
   const gp = playedOf(p, st.season);
   if (p.position === 'G' || gp === 0) return { s: 0, plusMinus: 0, pim: 0 };
   const group = groupOf(p.position) === 'D' ? 'D' : 'F', grade = gradeOfLeague(p.league);
@@ -134,7 +144,7 @@ export function extraStats(st: LeagueState, p: Prospect): { s: number; plusMinus
     const r = streamOf(st.seed, p.id, `prospect:extra:${st.season}:${i}`);
     s += g.s;
     pim += 2 * poisson(r, G.pim[group] / 2);
-    plusMinus += Math.round(G.pm * gauss(r) + 0.35 * (g.g + g.a) - 0.1 * (grade === 'A' ? 1 : 0));
+    plusMinus += Math.round(G.pm * gauss(r) + G.pmPoint * (g.g + g.a) - G.pmA * (grade === 'A' ? 1 : 0));
   }
   return { s, plusMinus, pim };
 }
