@@ -1,9 +1,10 @@
 /** The past players file (packages/data/comps.json): built from data/nhl/2026-12-05/past, the league, careers and records files. */
-import { readFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { STYLES } from '@hockey/engine';
-import { buildComps, buildCompsDetail, type CompsFile, type CompPlayer } from '../src/comps';
+import { COMPS, buildComps, buildCompsDetail, monotoneMap, type CompsFile, type CompPlayer } from '../src/comps';
 
 const dataDir = resolve(__dirname, '../../../data/nhl/2026-12-05');
 const textOf = readFileSync(join(__dirname, '../comps.json'), 'utf8');
@@ -19,8 +20,10 @@ const known = (n: string): CompPlayer => {
 
 describe('comps file', () => {
   it('equals a fresh build', () => {
-    expect(buildComps(dataDir)).toEqual(comps);
-    expect(comps.through).toBe('2025-26');
+    const fresh = buildComps(dataDir);
+    expect(fresh).toEqual(comps);
+    expect(textOf).toBe(JSON.stringify(fresh) + '\n');
+    expect(comps.through).toBe(COMPS.through);
   });
 
   it('holds 400 to 2,000 players in at most 80 KB of text', () => {
@@ -89,6 +92,37 @@ describe('comps file', () => {
     expect(above).toBeLessThanOrEqual(1);
   });
 
+  it('reads men the way a hockey fan does', () => {
+    expect(['Two-Way Defenceman', 'Defensive Defenceman']).toContain(known('Scott Stevens')[2]);
+    expect(['Two-Way Defenceman', 'Defensive Defenceman']).toContain(known('Zdeno Chara')[2]);
+    expect(known('Jonathan Cheechoo')[2]).toBe('Sniper');
+    for (const n of ['Nicklas Lidstrom', 'Paul Coffey']) {
+      expect(known(n)[2], n).toBe('Offensive Defenceman');
+      expect(known(n)[3], n).toBeGreaterThan(known('Mike Green')[3]);
+    }
+  });
+
+  it('puts Gretzky and Lemieux at the top of the forwards (by the unrounded level) and Hasek at the top of the goalies', () => {
+    const fw = detail.rows.filter((r) => r.group === 'C' || r.group === 'W').sort((a, b) => b.rawLevel - a.rawLevel);
+    expect(fw.slice(0, 2).map((r) => r.name).sort()).toEqual(['Mario Lemieux', 'Wayne Gretzky']);
+    for (const r of fw.slice(2)) expect(r.level, r.name).toBeLessThanOrEqual(Math.min(known('Wayne Gretzky')[3], known('Mario Lemieux')[3]));
+    const gs = detail.rows.filter((r) => r.group === 'G').sort((a, b) => b.rawLevel - a.rawLevel);
+    expect(['Dominik Hasek']).toContain(gs[0]!.name);
+  });
+
+  it('has no flat top: few men share a high level', () => {
+    const count = (groups: string[], level: number) => comps.players.filter((p) => groups.includes(p[1]) && p[3] === level).length;
+    for (let level = 90; level <= 97; level++) expect(count(['C', 'W'], level), `forwards at ${level}`).toBeLessThanOrEqual(COMPS.forwardLevelShare);
+    const top = (groups: string[]) => Math.max(...comps.players.filter((p) => groups.includes(p[1])).map((p) => p[3]));
+    expect(count(['D'], top(['D']))).toBeLessThanOrEqual(6);
+    expect(top(['G'])).toBeGreaterThanOrEqual(95);
+    expect(count(['G'], top(['G']))).toBeLessThanOrEqual(3);
+  });
+
+  it('gives a floored man the floor exactly', () => {
+    for (const r of detail.rows) if (r.floor && r.rawLevel < r.floor) expect(r.level, r.name).toBe(r.floor);
+  });
+
   it('gives nobody under 0.3 adjusted points a game over 88 unless an award floor holds him (a goalie has none)', () => {
     for (const r of detail.rows) if (r.group !== 'G' && r.ppg < 0.3 && !r.floor) expect(r.level, r.name).toBeLessThanOrEqual(88);
   });
@@ -98,8 +132,32 @@ describe('comps file', () => {
     for (const r of detail.rows) if (r.floor) expect(r.level, r.name).toBeGreaterThanOrEqual(r.floor);
   });
 
-  it('has a monotone level curve: among forwards a higher best-three number never gives a lower level', () => {
-    const fw = detail.rows.filter((r) => (r.group === 'C' || r.group === 'W') && !r.floor).sort((a, b) => a.best3 - b.best3);
-    for (let i = 1; i < fw.length; i++) expect(fw[i]!.rawLevel).toBeGreaterThanOrEqual(fw[i - 1]!.rawLevel);
+  it('has a monotone level curve in every group: a higher best-seasons number never gives a lower level', () => {
+    for (const groups of [['C', 'W'], ['D'], ['G']]) {
+      const list = detail.rows.filter((r) => groups.includes(r.group)).sort((a, b) => a.best3 - b.best3);
+      for (let i = 1; i < list.length; i++) expect(list[i]!.rawLevel, list[i]!.name).toBeGreaterThanOrEqual(list[i - 1]!.rawLevel);
+    }
+  });
+
+  it('carries the map on above the last block with the upper slope, easing into the cap', () => {
+    const pairs: [number, number][] = [];
+    for (let i = 0; i < 40; i++) pairs.push([i / 10, 70 + i * 0.5]);
+    const flat = monotoneMap(pairs);
+    const map = monotoneMap(pairs, { share: 0.3, minMen: 5, minBlock: 1, cap: 97 });
+    expect(flat(9)).toBeCloseTo(flat(3.9), 9);
+    expect(map(4.5)).toBeGreaterThan(map(3.9));
+    expect(map(5)).toBeGreaterThan(map(4.5));
+    expect(map(50)).toBeLessThanOrEqual(97);
+    expect(map(50)).toBeGreaterThan(96.9);
+    expect(map(2)).toBeCloseTo(flat(2), 9);
+  });
+
+  it('throws when an award list is missing from the records file', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'comps-'));
+    for (const f of ['league.json', 'careers.json']) copyFileSync(join(__dirname, '..', f), join(dir, f));
+    const rec = JSON.parse(readFileSync(join(__dirname, '../records.json'), 'utf8'));
+    delete rec.awards.richard;
+    writeFileSync(join(dir, 'records.json'), JSON.stringify(rec));
+    expect(() => buildCompsDetail(dataDir, dir)).toThrow(/richard/);
   });
 });
