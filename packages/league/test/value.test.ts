@@ -2,7 +2,7 @@
 import prospectsJson from '@hockey/data/prospects.json';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { newLeague, simUntil, TUNING, type LeagueState, type ProspectsFile } from '../src/index';
-import { askOf, directionOf, groupOf, marketHit, marketShare, minimumHit, preferredYears, teamPays, worth } from '../src/value';
+import { askOf, directionOf, directionsOf, groupOf, marketHit, marketShare, minimumHit, preferredYears, teamPays, worth } from '../src/value';
 import { fakeSim, leagueFile } from './helpers';
 
 const M = TUNING.market;
@@ -135,12 +135,23 @@ describe('teams', () => {
     const rows = [...played.clubs].map((c) => ({ id: c.id, pts: 2 * played.records[c.id]!.w + played.records[c.id]!.otl }));
     const dirs = new Map(rows.map((r) => [r.id, directionOf(played, r.id)]));
     const top = [...rows].sort((a, b) => b.pts - a.pts).slice(0, 10);
-    const cut = top[9]!.pts;
-    for (const r of rows.filter((x) => x.pts > cut)) expect(dirs.get(r.id)).toBe('contending');
-    expect(top.filter((r) => dirs.get(r.id) === 'contending').length).toBeGreaterThanOrEqual(8);
+    expect([...dirs.values()].filter((d) => d === 'contending').length).toBe(10);
+    for (const r of top) expect(dirs.get(r.id), r.id).toBe('contending');
     const kinds = new Set(dirs.values());
     expect(kinds.has('bubble')).toBe(true);
     expect(kinds.has('retooling') || kinds.has('rebuilding')).toBe(true);
+  });
+
+  it('a direction follows the state it is asked about', () => {
+    expect(directionsOf(st)).toEqual(directionsOf(st));
+    const before = directionsOf(st);
+    expect(directionOf(st, 'VAN')).toBe(before['VAN']);
+    const after = directionsOf(played);
+    const moved = st.clubs.filter((c) => before[c.id] !== after[c.id]);
+    expect(moved.length).toBeGreaterThan(0);
+    const id = moved[0]!.id;
+    expect(directionOf(st, id)).not.toBe(directionOf(played, id));
+    expect(directionOf(played, id)).toBe(directionOf(played, id));
   });
 
   it('a fresh league, before any game, still has directions', () => {

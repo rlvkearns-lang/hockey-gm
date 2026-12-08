@@ -22,7 +22,7 @@ import { emptyBook } from './stats';
 import { TUNING } from './tuning';
 import { dropGone } from './scouting';
 import { nextUpper, openResign, marketSim } from './market';
-import { askOf, directionOf, minimumHit } from './value';
+import { askOf, directionsOf, minimumHit } from './value';
 import { mix32 } from './util';
 import type { FreeAgent, Alumnus, CareerBook, LastSeason, ClubState, Contract, Dev, HistoryEntry, LeaguePlayer, LeagueState, Mover, OffseasonPlayer, OffseasonSummary, Prospect } from './types';
 
@@ -470,7 +470,7 @@ export function openSummer(state: LeagueState): LeagueState {
     retired, risers: [], fallers: [], rookies: [], resigned: [], holes,
   };
   summary.resigned = rollContracts(st);
-  if (st.market !== undefined) st.market = { ...st.market, step: 'season', day: 0, bids: [], signed: [], directions: Object.fromEntries(st.clubs.map((c) => [c.id, directionOf(st, c.id)])) };
+  if (st.market !== undefined) st.market = { ...st.market, step: 'season', day: 0, bids: [], signed: [], directions: directionsOf(st) };
   st.history.push(entry);
   summary.awards = awards;
   st.awards = [...(st.awards ?? []), awards];

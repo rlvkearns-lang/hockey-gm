@@ -84,8 +84,6 @@ export function worth(terms: Terms, prefer: number): number {
   return Math.round(terms.capHit * Math.max(0, 1 - M.yearCost * Math.abs(terms.years - prefer)));
 }
 
-const directions = new WeakMap<LeagueState, Map<string, Direction>>();
-
 /** The mean overall of a team's best twenty: the stand-in for points before a game is played. */
 const strength = (players: LeaguePlayer[]): number => {
   const best = players.map((p) => p.overall).sort((a, b) => b - a).slice(0, 20);
@@ -127,11 +125,14 @@ function sortDirections(st: LeagueState): Map<string, Direction> {
   return out;
 }
 
+/** Every team's direction in one pass (computed from the state each call, nothing kept). */
+export function directionsOf(st: LeagueState): Record<string, Direction> {
+  return Object.fromEntries(sortDirections(st));
+}
+
 /** The team's direction from last season's points rank, the roster's overall-weighted mean age and its prospect pool. */
 export function directionOf(st: LeagueState, clubId: string): Direction {
-  let m = directions.get(st);
-  if (m === undefined) { m = sortDirections(st); directions.set(st, m); }
-  const d = m.get(clubId);
+  const d = directionsOf(st)[clubId];
   if (d === undefined) throw new Error(`no team ${clubId}`);
   return d;
 }

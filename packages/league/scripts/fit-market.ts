@@ -10,6 +10,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { TUNING } from '../src/tuning';
 import type { LeagueFile } from '../src/types';
 
 const file = JSON.parse(readFileSync(resolve(import.meta.dirname, '../../data/league.json'), 'utf8')) as LeagueFile;
@@ -34,7 +35,8 @@ function pav(y: number[]): number[] {
 }
 function fit(pool: typeof men, knots: number[], near: number): [number, number][] {
   const meds = knots.map((k) => median([...pool].sort((a, b) => Math.abs(a.o - k) - Math.abs(b.o - k)).slice(0, near).map((m) => m.share)));
-  return knots.map((k, i) => [k, Math.max(MIN_SHARE, pav(meds)[i]!)] as [number, number]);
+  const mono = pav(meds);
+  return knots.map((k, i) => [k, Math.max(MIN_SHARE, mono[i]!)] as [number, number]);
 }
 const r4 = (x: number) => Math.round(x * 1e4) / 1e4;
 
@@ -67,7 +69,7 @@ console.log('curve: {');
 for (const g of ['F', 'D', 'G']) console.log(`  ${g}: ${lit(curve[g]!)},`);
 console.log('},');
 console.log(`age: ${lit(age)},`);
-console.log('rfa: [[76, 0.7], [80, 0.9], [84, 0.95]],  // set by hand; check below');
+console.log(`rfa: ${lit(TUNING.market.rfa as unknown as [number, number][])},  // set by hand (TUNING.market.rfa); check below`);
 console.log('// real / curve median, men aged 22-25 with share > 0.0097:');
 for (const [lo, hi] of [[76, 80], [80, 84], [84, 88], [88, 100]] as const) {
   const w = men.filter((m) => m.age >= 22 && m.age <= 25 && m.share > 0.0097 && m.o >= lo && m.o < hi);
