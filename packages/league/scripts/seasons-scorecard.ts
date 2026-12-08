@@ -47,7 +47,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { PENALTY_FACTS, simulateQuick, type SimResult, type SimSetup } from '@hockey/sim';
-import { closeSeason, goalieTotals, prospectAge, lockAge, newLeague, potentialOverall, saveToJson, simUntil, skaterTotals, startNextSeason, TUNING, type AwardPick, type CareersFile, type LeagueFile, type LeagueState, type Prospect, type ProspectsFile, type Tier } from '../src/index';
+import { advanceMarket, closeSeason, draftSim, goalieTotals, marketHit, minimumHit, nextUpper, openSummer, setDraftAuto, prospectAge, lockAge, newLeague, potentialOverall, saveToJson, simUntil, skaterTotals, startNextSeason, TUNING, type AwardPick, type CareersFile, type LeagueFile, type LeagueState, type Prospect, type ProspectsFile, type Tier } from '../src/index';
 import { gauss, streamOf } from '../src/growth';
 import { gradeOfLeague } from '../src/places';
 import { draftYear } from '../src/draft';
@@ -111,6 +111,17 @@ export type SeasonRec = {
   maxGain: number; change: Record<BandKey, [number, number]>;
   /** The season's award winners against the bars (true = the winner passes), and the winners' lines for reading. */
   awardRead: AwardRead; winners: string[];
+  /** The market's readings (a league made with `market: true` only). */
+  mk?: MarketRec;
+};
+/** What the market did: the season start after the summer (teams' caps, contracts), and the summer's signings. */
+export type MarketRec = {
+  /** Season start: teams over the upper limit, teams short of 12 F / 6 D / 2 G signed, teams under the lower limit; mean and lowest payroll (cap hit plus dead money) as a share of the upper; the highest cap hit as a share of the upper; the share of contracts within 20% of the minimum; the median cap share of men rated 82 to 85 aged 25 to 31 (NaN when none). */
+  over: number; short: number; underLower: number; payMean: number; payMin: number; topHit: number; nearMin: number; medMid: number;
+  /** The summer: men who changed teams by free agency ('fa' or 'fill', from another team); of the 20 best free agents (market hit on day 1) signed by day 2 [signed, counted]; the new deals' years ('resign' and 'fa') and the longest with a new team; men leaving unsigned rated 80+ aged 32 or younger. */
+  moved: number; top20: [number, number]; years: number[]; longestNew: number; eliteUnsigned: number;
+  /** For reading: the pool at day 1, 'fa' signings by day (1 to 10), 'qualify' and 'fill' signings, buy-outs, men left unsigned, the five largest new deals. */
+  pool: number; faByDay: number[]; qualify: number; fill: number; buyouts: number; unsigned: number; big5: string[]; same: boolean;
 };
 export type AwardRead = { hart: boolean; hartGoalie: boolean; norris: boolean; vezina: boolean; calder: boolean; smythe: boolean; selke: boolean; defD: boolean };
 export type SeedRec = {
@@ -138,6 +149,58 @@ const players = (st: LeagueState) => st.clubs.flatMap((c) => c.players);
 const round1 = (x: number) => Math.round(x * 10) / 10;
 /** The ten-season rows read this many seasons at most. */
 export const TEN = 10;
+
+const median = (v: number[]): number => { if (v.length === 0) return NaN; const a = [...v].sort((x, y) => x - y), m = a.length >> 1; return a.length % 2 === 1 ? a[m]! : (a[m - 1]! + a[m]!) / 2; };
+
+/** The season's start after a market summer: caps and contracts of every team. */
+function startRead(st: LeagueState): Pick<MarketRec, 'over' | 'short' | 'underLower' | 'payMean' | 'payMin' | 'topHit' | 'nearMin' | 'medMid'> {
+  const { upper, lower } = st.capLimits, min = minimumHit(upper);
+  const pay = st.clubs.map((c) => c.cap.hit + c.cap.dead);
+  const all = st.clubs.flatMap((c) => c.players);
+  const need = { F: 12, D: 6, G: 2 };
+  const short = st.clubs.filter((c) => (['F', 'D', 'G'] as const).some((g) => c.players.filter((p) => groupOf(p.position) === g && p.contract !== null).length < need[g])).length;
+  const mid = all.filter((p) => p.overall >= 82 && p.overall < 86 && p.age >= 25 && p.age <= 31 && p.contract !== null).map((p) => p.contract!.capHit / upper);
+  return {
+    over: pay.filter((x) => x > upper).length, short, underLower: pay.filter((x) => x < lower).length,
+    payMean: mean(pay) / upper, payMin: Math.min(...pay) / upper,
+    topHit: Math.max(...all.map((p) => p.contract?.capHit ?? 0)) / upper,
+    nearMin: all.filter((p) => (p.contract?.capHit ?? 0) <= 1.2 * min).length / all.length, medMid: median(mid),
+  };
+}
+
+/**
+ * The summer's market from the closed state (the summer `closeSeason` ran) and the end-of-season state before it. The 20 best free agents are read in a separate pass that
+ * runs the same summer step by step (`openSummer`, the staff's draft, `advanceMarket` with the staff) and looks at the pool on day 1; it must end with the same signings.
+ */
+function summerRead(before: LeagueState, closed: LeagueState): Omit<MarketRec, 'over' | 'short' | 'underLower' | 'payMean' | 'payMin' | 'topHit' | 'nearMin' | 'medMid'> {
+  const signed = closed.market!.signed;
+  const by = new Map(closed.clubs.flatMap((c) => c.players).map((p) => [p.id, p] as const));
+  const upper = closed.capLimits.upper;
+  const newDeals = signed.filter((x) => x.kind === 'resign' || x.kind === 'fa');
+  const moved = signed.filter((x) => (x.kind === 'fa' || x.kind === 'fill') && x.from !== null && x.from !== x.to).length;
+  const faByDay = Array.from({ length: 10 }, (_, d) => signed.filter((x) => x.kind === 'fa' && x.day === d + 1).length);
+  const key = (c: { id: string; deadMoney?: { id: string; through: string }[] }) => (c.deadMoney ?? []).map((d) => `${c.id}:${d.id}:${d.through}`);
+  const had = new Set(before.clubs.flatMap(key));
+  const buyouts = closed.clubs.flatMap(key).filter((k) => !had.has(k)).length;
+  const left = closed.freeAgents ?? [];
+  // The measuring pass.
+  let s = openSummer(before);
+  if (s.draft !== undefined && s.draft !== null) s = draftSim(setDraftAuto(s, true), 'end');
+  for (let g = 0; g < 40 && s.market!.step === 'resign'; g++) s = advanceMarket(s, { staff: true });
+  const pool = s.freeAgents ?? [], up = nextUpper(s);
+  const top = [...pool].sort((a, b) => marketHit(b.player, s, up) - marketHit(a.player, s, up) || (a.player.id < b.player.id ? -1 : 1)).slice(0, 20).map((f) => f.player.id);
+  for (let g = 0; g < 40 && s.market!.step !== 'done'; g++) s = advanceMarket(s, { staff: true });
+  const same = JSON.stringify(s.market!.signed) === JSON.stringify(signed);
+  const quick = new Set(s.market!.signed.filter((x) => x.day >= 1 && x.day <= 2 && x.kind === 'fa').map((x) => x.id));
+  const limit = closed.capLimits.upper;
+  const big5 = [...newDeals].sort((a, b) => b.capHit - a.capHit).slice(0, 5).map((x) => { const p = by.get(x.id); return `${x.name} (${p?.age ?? '?'}, ovr ${p === undefined ? '?' : p.overall.toFixed(0)}) ${x.years}y ${(100 * x.capHit / limit).toFixed(1)}%${x.kind === 'resign' ? ' re' : ''}`; });
+  void upper;
+  return {
+    moved, top20: [top.filter((id) => quick.has(id)).length, top.length], years: newDeals.map((x) => x.years),
+    longestNew: Math.max(0, ...newDeals.filter((x) => x.from !== x.to).map((x) => x.years)), eliteUnsigned: left.filter((f) => f.player.overall >= 80 && f.player.age <= 32).length,
+    pool: pool.length, faByDay, qualify: signed.filter((x) => x.kind === 'qualify').length, fill: signed.filter((x) => x.kind === 'fill').length, buyouts, unsigned: left.length, big5, same,
+  };
+}
 
 /** The shown estimate a man gets with no `prev` (what potential.ts showPotential draws before any one-rung hold). */
 function firstEstimate(st: LeagueState, id: string, season: string): number {
@@ -176,7 +239,7 @@ function readAwards(st: LeagueState, closed: LeagueState, start: Map<string, { a
 }
 
 /** Plays `seasons` seasons of `file` on league seed `seed`. `onDayZero` sees the state at the start of every season (the first, and each after `startNextSeason`, the last included). */
-export function playSeed(file: LeagueFile, seed: number, seasons: number, onDayZero?: (st: LeagueState) => void, careers?: CareersFile, prospects?: ProspectsFile): SeedRec {
+export function playSeed(file: LeagueFile, seed: number, seasons: number, onDayZero?: (st: LeagueState) => void, careers?: CareersFile, prospects?: ProspectsFile, market = false): SeedRec {
   const t0 = performance.now();
   let goals = 0, teamGames = 0;
   const sim = (setup: SimSetup): SimResult => {
@@ -184,7 +247,7 @@ export function playSeed(file: LeagueFile, seed: number, seasons: number, onDayZ
     if (setup.kind === 'regular') { goals += r.score.home + r.score.away; teamGames += 2; }
     return r;
   };
-  let st = newLeague(file, file.clubs[0]!.id, seed, { growth: true, careers, prospects });
+  let st = newLeague(file, file.clubs[0]!.id, seed, { growth: true, careers, prospects, ...(market ? { market: true } : {}) });
   const tiers = newTiers(st);
   const change = Object.fromEntries(BANDS.map(([k]) => [k, { all: [0, 0], skaters: [0, 0], goalies: [0, 0] }])) as SeedRec['change'];
   const recs: SeasonRec[] = [];
@@ -225,6 +288,7 @@ export function playSeed(file: LeagueFile, seed: number, seasons: number, onDayZ
     const leader = Math.max(...totals.map((t) => t.p)) * PACE;
     for (const [id, x] of [...Object.entries(book.skaters), ...Object.entries(book.goalies)]) if (x.gp > 0 && !firstGame.has(id)) firstGame.set(id, s);
     const closed = closeSeason(st);
+    const mkSummer = closed.market !== undefined ? summerRead(st, closed) : undefined;
     if (s < 5) classes.push(closed.draft!.picks.map((k) => ({ round: k.round, id: k.prospect! })));
     { const top = closed.draft!.picks[0]!, pr = st.prospects?.find((q) => q.id === top.prospect) ?? null; if (pr !== null) firsts.push({ id: pr.id, born: pr.born, year: s }); }
     const { read: awardRead, winners } = readAwards(st, closed, start);
@@ -271,6 +335,7 @@ export function playSeed(file: LeagueFile, seed: number, seasons: number, onDayZ
     };
     recs.push(rec);
     st = startNextSeason(closed);
+    if (mkSummer !== undefined) rec.mk = { ...mkSummer, ...startRead(st) };
     for (const p of players(st)) {
       const x = start.get(p.id);
       if (x === undefined) continue;
@@ -301,7 +366,7 @@ export async function playSeedsParallel(seeds: number[], seasons: number, worker
   const parts: number[][] = Array.from({ length: Math.max(1, Math.min(workers, seeds.length)) }, () => []);
   seeds.forEach((s, i) => parts[i % parts.length]!.push(s));
   const out = await Promise.all(parts.map((part) => new Promise<SeedRec[]>((ok, fail) => {
-    const w = new Worker(new URL(import.meta.url), { workerData: { seasonsScorecard: true, seeds: part, seasons, leaguePath } });
+    const w = new Worker(new URL(import.meta.url), { workerData: { seasonsScorecard: true, seeds: part, seasons, leaguePath, market: process.env.MARKET !== '0' } });
     w.once('message', ok);
     w.once('error', fail);
   })));
@@ -436,6 +501,38 @@ export function rows(recs: SeedRec[]): Row[] {
     const v = recs.map((r) => [pct(r, 'Franchise'), pct(r, 'Elite')] as const);
     out.push({ key: `New league, ${name}: Franchise / Elite share (%)`, band: 'each at most 25', readings: v.map(([a, b]) => `${f(a, 1)} / ${f(b, 1)}`), ok: v.every(([a, b]) => a <= 25 && b <= 25) });
   }
+  // The market (a league made with `market: true`): every season of every seed unless said.
+  if (recs.every((r) => r.seasons.every((x) => x.mk !== undefined))) {
+    const mk = (r: SeedRec) => r.seasons.map((x) => x.mk!);
+    const range = (name: string, band: string, lo: number, hi: number, pick: (m: MarketRec) => number, fmt: (x: number) => string = (x) => f(x)) => {
+      const v = recs.map((r) => mk(r).map(pick));
+      out.push({ key: name, band, readings: v.map((x) => `${fmt(Math.min(...x))}–${fmt(Math.max(...x))}`), ok: v.every((x) => x.every((y) => y >= lo && y <= hi)) });
+    };
+    const pc = (x: number) => f(100 * x, 1);
+    range('Teams over the upper limit at a season start (smallest–largest a season)', '0', 0, 0, (m) => m.over, (x) => String(x));
+    range('Teams short of 12 F / 6 D / 2 G signed at a season start', '0', 0, 0, (m) => m.short, (x) => String(x));
+    range('Teams under the lower limit at a season start (most in a season)', 'at most 2', 0, 2, (m) => m.underLower, (x) => String(x));
+    range('Payroll of the league, share of the upper limit (mean of the teams)', '88 to 98 %', 0.88, 0.98, (m) => m.payMean, pc);
+    range('Lowest payroll, share of the upper limit', 'at least 74 %', 0.74, Infinity, (m) => m.payMin, pc);
+    range('Highest cap hit, share of the limit', '13 to 20 %', 0.13, 0.20, (m) => m.topHit, pc);
+    range('Contracts within 20% of the minimum, share', '22 to 38 %', 0.22, 0.38, (m) => m.nearMin, pc);
+    range('Median cap share, overall 82 to 85, ages 25 to 31', '4.5 to 6.5 %', 0.045, 0.065, (m) => m.medMid, pc);
+    range('Players changing teams by free agency a summer', '40 to 130', 40, 130, (m) => m.moved, (x) => String(x));
+    {
+      const v = recs.map((r) => mk(r).map((m) => m.top20[0]));
+      out.push({ key: 'Of the 20 best free agents, signed by day 2 (mean of the summers; smallest summer)', band: 'at least 14', readings: v.map((x) => `${f(mean(x), 1)} (${Math.min(...x)})`), ok: v.every((x) => mean(x) >= 14) });
+    }
+    {
+      const v = recs.map((r) => mean(mk(r).flatMap((m) => m.years)));
+      out.push({ key: 'New deals, mean years (re-signed and free agents)', band: '2.0 to 3.4', readings: v.map((x) => f(x)), ok: v.every((x) => x >= 2 && x <= 3.4) });
+      const l = recs.map((r) => Math.max(...mk(r).flatMap((m) => m.years)));
+      out.push({ key: 'Longest new deal (years)', band: 'at most 7', readings: l.map((x) => String(x)), ok: l.every((x) => x <= 7) });
+      const n = recs.map((r) => Math.max(...mk(r).map((m) => m.longestNew)));
+      out.push({ key: 'Longest new deal with a new team (years)', band: 'at most 6', readings: n.map((x) => String(x)), ok: n.every((x) => x <= 6) });
+    }
+    range('Unsigned men leaving, rated 80+ and 32 or younger, a year', 'at most 3', 0, 3, (m) => m.eliteUnsigned, (x) => String(x));
+    out.push({ key: "The measuring pass of the summer ends with the closeSeason's signings (every summer)", band: 'same', readings: recs.map((r) => (mk(r).every((m) => m.same) ? 'same' : 'DIFFERENT')), ok: recs.every((r) => mk(r).every((m) => m.same)) });
+  }
   // The long run.
   if (recs.every((r) => r.seasons.length >= 20)) {
     per('Long run: ten best skaters, mean of the last three seasons, against season 1', 'within 1.5', -1.5, 1.5, (r) => mean(r.seasons.slice(-3).map((s) => s.top10)) - r.seasons[0]!.top10, sg);
@@ -458,6 +555,15 @@ export function details(recs: SeedRec[]): string {
     out.push(`  dressed 32+ % ${r.seasons.map((s) => f(100 * s.share32, 1)).join(' ')}`);
     out.push(`  most points ${r.seasons.map((s) => s.maxPoints).join(' ')}; most goals ${r.seasons.map((s) => s.maxGoals).join(' ')}; largest gain ${r.seasons.map((s) => f(s.maxGain, 1)).join(' ')}`);
     out.push(`  fights: players with one ${r.seasons.map((s) => s.withFight).join(' ')}; with five or more ${r.seasons.map((s) => s.withFive).join(' ')}; a game ${r.seasons.map((s) => f(s.fightsAGame, 3)).join(' ')}`);
+    if (r.seasons[0]?.mk !== undefined) {
+      const m = r.seasons.map((x) => x.mk!);
+      out.push(`  market, season starts: payroll mean ${m.map((x) => f(100 * x.payMean, 1)).join(' ')}; lowest ${m.map((x) => f(100 * x.payMin, 1)).join(' ')}; top hit ${m.map((x) => f(100 * x.topHit, 1)).join(' ')}; near minimum ${m.map((x) => f(100 * x.nearMin, 1)).join(' ')}; median 82-85 ${m.map((x) => f(100 * x.medMid, 1)).join(' ')}; under lower ${m.map((x) => x.underLower).join(' ')}`);
+      out.push(`  market, summers: moved ${m.map((x) => x.moved).join(' ')}; top20 by day 2 ${m.map((x) => x.top20[0]).join(' ')}; mean years ${m.map((x) => f(mean(x.years), 1)).join(' ')}; unsigned elite ${m.map((x) => x.eliteUnsigned).join(' ')}; pool ${m.map((x) => x.pool).join(' ')}; qualify ${m.map((x) => x.qualify).join(' ')}; fill ${m.map((x) => x.fill).join(' ')}; buy-outs ${m.map((x) => x.buyouts).join(' ')}; unsigned ${m.map((x) => x.unsigned).join(' ')}`);
+      for (let k = 0; k < Math.min(3, m.length); k++) {
+        out.push(`  summer ${k + 1}: pool at the window ${m[k]!.pool}; 'fa' signings by day ${m[k]!.faByDay.join(' ')}; qualify ${m[k]!.qualify}; fill ${m[k]!.fill}; buy-outs ${m[k]!.buyouts}; left unsigned ${m[k]!.unsigned}`);
+        out.push(`    largest new deals: ${m[k]!.big5.join('; ')}`);
+      }
+    }
     for (const x of r.seasons) out.push(`  awards ${x.winners.join(' | ')}`);
     out.push(`  closed-season save (MB) ${r.seasons.map((s) => f(s.saveClosed / 1e6)).join(' ')}`);
     out.push(`  yearly gains: largest ${f(r.bigGain.max, 1)}, 8 or more ${r.bigGain.over8} of ${r.bigGain.n}`);
@@ -497,7 +603,7 @@ if (!isMainThread && workerData?.seasonsScorecard === true) {
   const file = JSON.parse(readFileSync(workerData.leaguePath, 'utf8')) as LeagueFile;
   const careers = JSON.parse(readFileSync(CAREERS_PATH, 'utf8')) as CareersFile;
   const prospects = JSON.parse(readFileSync(PROSPECTS_PATH, 'utf8')) as ProspectsFile;
-  parentPort!.postMessage((workerData.seeds as number[]).map((s) => playSeed(file, s, workerData.seasons as number, undefined, careers, prospects)));
+  parentPort!.postMessage((workerData.seeds as number[]).map((s) => playSeed(file, s, workerData.seasons as number, undefined, careers, prospects, workerData.market === true)));
 } else if (isMainThread && import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const n = Number(process.argv[2] ?? 3), seasons = Number(process.argv[3] ?? 10), workers = Number(process.argv[4] ?? 4), first = Number(process.argv[5] ?? 1);
   applyTune();
