@@ -95,4 +95,20 @@ describe('result rows in the save', () => {
     ];
     for (const t of texts) expect(() => loadFromJson(t, file)).toThrow(/damaged save: results/);
   });
+
+  it('an item with an undefined value keeps its list as objects and comes back the same', () => {
+    const goals = [{ a: 1, b: 2 }, { a: 3, b: undefined }, { a: 5, b: 6 }];
+    const r = { g: { id: 'g', result: { goals }, trimmed: true } };
+    const packed = packResults(r as never) as { games: Record<string, { result: { goals: unknown[] } }> };
+    expect(packed.games.g!.result.goals.every((x) => !Array.isArray(x))).toBe(true);
+    expect(J(unpackResults(JSON.parse(J(packed))))).toBe(J(r));
+  });
+
+  it('a list with one item in another key order, not the first, stays as objects and comes back the same', () => {
+    const goals = [{ a: 1, b: 2 }, { a: 3, b: 4 }, { b: 6, a: 5 }];
+    const r = { g: { id: 'g', result: { goals }, trimmed: true } };
+    const packed = packResults(r as never) as { games: Record<string, { result: { goals: unknown[] } }> };
+    expect(packed.games.g!.result.goals.every((x) => !Array.isArray(x))).toBe(true);
+    expect(J(unpackResults(JSON.parse(J(packed))))).toBe(J(r));
+  });
 });

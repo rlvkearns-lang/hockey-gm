@@ -26,7 +26,7 @@ export function packResults(results: Record<string, GameRecord>): PackedResults 
   const rowsOf = (f: ResultList, list: unknown): unknown => {
     const k = keys[f];
     if (k === undefined || !Array.isArray(list) || list.length === 0) return list;
-    if (!list.every((x) => isObj(x) && sameKeys(Object.keys(x), k))) return list;
+    if (!list.every((x) => isObj(x) && sameKeys(Object.keys(x), k) && k.every((key) => x[key] !== undefined))) return list;
     return list.map((x) => k.map((key) => (x as Record<string, unknown>)[key]));
   };
   const games: Record<string, unknown> = {};
