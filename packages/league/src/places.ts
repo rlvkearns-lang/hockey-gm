@@ -144,3 +144,33 @@ export const TEAMS: Record<string, string[]> = {
   "USMAAAE": ["Elite Hockey Academy 18U"],
   "WHL": ["Seattle","Everett","Prince George","Medicine Hat","Vancouver","Brandon","Kamloops","Portland","Saskatoon","Edmonton","Kelowna","Red Deer","Spokane","Swift Current","Prince Albert","Tri-City","Victoria","Calgary","Lethbridge","Regina","Wenatchee","Winnipeg","Moose Jaw","PENTICTON"],
 };
+
+/**
+ * Teams to play against, added to `TEAMS` for leagues that list too few of their own (never read when a prospect is drawn, so the drawn teams stay as they were).
+ * The AHL's names are the cities of its teams; a prospect there plays under his NHL team's name.
+ */
+export const OPPONENTS: Record<string, string[]> = {
+  AHL: ['Belleville', 'Bridgeport', 'Calgary', 'Charlotte', 'Chicago', 'Cleveland', 'Coachella Valley', 'Colorado', 'Grand Rapids', 'Hartford', 'Hershey', 'Iowa', 'Laval', 'Lehigh Valley', 'Manitoba', 'Milwaukee', 'Ontario', 'Providence', 'Rochester', 'Rockford', 'San Diego', 'San Jose', 'Springfield', 'Syracuse', 'Texas', 'Toronto', 'Tucson', 'Utica', 'Wilkes-Barre'],
+  AJHL: ['Calgary', 'Camrose', 'Drumheller', 'Fort McMurray', 'Grande Prairie', 'Lloydminster'],
+  'AUSTRIA-2': ['Kitzbuhel', 'Lustenau', 'Ritten', 'Sterzing', 'Gherdeina'],
+  CCHA: ['Bowling Green', 'Bemidji State', 'Ferris State', 'Lake Superior State', 'Minnesota State', 'St. Thomas'],
+  CCHL: ['Brockville', 'Carleton Place', 'Hawkesbury', 'Pembroke', 'Rockland'],
+  DENMARK: ['Aalborg', 'Esbjerg', 'Herning', 'Odense', 'Rodovre', 'Sonderjyske'],
+  'FINLAND-2': ['Kiekko-Vantaa', 'Koovee', 'Peliitat', 'Sport', 'Titaanit'],
+  GOHL: ['Chatham', 'Lambton', 'Strathroy', 'Woodstock'],
+  GOJHL: ['Brantford', 'Cambridge', 'Chatham', 'Guelph', 'Listowel'],
+  LATVIA: ['Mogo', 'Kurbads', 'Liepaja', 'Prizma'],
+  MJHL: ['Dauphin', 'Neepawa', 'Portage', 'Selkirk', 'Virden', 'Winkler'],
+  NAHL: ['Anchorage', 'Fairbanks', 'Janesville', 'Kenai River', 'Shreveport', 'Springfield'],
+  OJHL: ['Aurora', 'Buffalo', 'Georgetown', 'Oakville', 'Toronto', 'Trenton'],
+  'SLOVAKIA-JR.': ['Kosice Jr.', 'Poprad Jr.', 'Trencin Jr.', 'Zvolen Jr.'],
+  'SWEDEN-3': ['Kiruna', 'Mariestad', 'Nybro', 'Vimmerby', 'Visby'],
+  'SWEDEN-4': ['Alvsjo', 'Boras', 'Hudiksvall', 'Orsa'],
+  USMAAAE: ['Chicago Mission', 'Little Caesars', 'Shattuck-St. Mary\'s', 'Compuware'],
+  'HIGH-CT': ['Hotchkiss', 'Kent', 'Salisbury', 'Westminster'],
+  'HIGH-IN': ['Brebeuf', 'Cathedral', 'Park Tudor', 'Zionsville'],
+  'HIGH-NY': ['Brooks', 'Canisius', 'Nichols', 'Saint Joseph'],
+  'HIGH-ON': ['Appleby', 'Lakefield', 'Pickering College', 'Ridley'],
+  'HIGH-RI': ['La Salle', 'Mount Saint Charles', 'Portsmouth Abbey', 'Toll Gate'],
+  'KAZAKHSTAN U20': ['Almaty U20', 'Astana U20', 'Karaganda U20', 'Temirtau U20'],
+};

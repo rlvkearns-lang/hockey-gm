@@ -218,6 +218,12 @@ export const TUNING = {
       goals: { C: 0.38, LW: 0.45, RW: 0.45, LD: 0.18, RD: 0.18 }, goalieGames: 0.55, sv: { at60: 890, slope: 1.1, A: -6, B: 0, C: 0, D: 4, sd: 9, min: 840, max: 940 },
       monthShare: 1 / 6,
     },
+    /**
+     * A prospect's games (games.ts). `form`: sd of his season's form on his scoring rate (shared by all his games); `shots`: shots a game besides his goals
+     * by group; `toi`: minutes on ice by group [mean, sd]; `pim`: penalty minutes a game by group; `pm`: sd of one game's plus/minus; `sa`: a goalie's shots
+     * against a game [mean, sd]; `gsd`: sd of a goalie's season form in save percentage points (a thousandth each); `first`: the first day of October games.
+     */
+    games: { form: 0.12, shots: { F: 1.9, D: 1.2 }, toi: { F: [17, 2.5], D: [20, 2.5] }, pim: { F: 0.55, D: 0.6 }, pm: 0.9, sa: [27, 5], gsd: 9, first: 8 },
     build: { C: [72.9, 2.25, 185, 14.2], LW: [72.9, 2.2, 185.4, 15.8], RW: [72.8, 2.1, 186.2, 15.5], LD: [74.3, 2.2, 191.5, 16.7], RD: [74, 2.2, 193.3, 14.9], G: [75.1, 1.8, 186.4, 15.6], r: 0.65 },
     shootsLeft: { C: 0.7, LW: 0.91, RW: 0.21, LD: 1, RD: 0, G: 0.93 },
     fallbackShares: {

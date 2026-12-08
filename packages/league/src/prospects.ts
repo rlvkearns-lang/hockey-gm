@@ -8,6 +8,7 @@
 import { gauss, streamOf } from './growth';
 import { firstYear, nextSeasonLabel } from './labels';
 import { BIRTHPLACES, JOINT, NA_JUNIOR, OTHER_COUNTRIES, TEAMS, displayLeague, displayTeam, gradeOfLeague, shareKeyOf, type Grade } from './places';
+import { addGames, monthGames } from './games';
 import { drawNameFrom, poolFor } from './names';
 import { starsOf } from './potential';
 import { TUNING } from './tuning';
@@ -272,29 +273,13 @@ export function refreshPlaces(list: Prospect[], season: string, clubs: readonly 
 /** Each prospect's line for this season moves on by `share` of a season (a monthly growth step calls it); where he plays is refreshed too. Never goes back. */
 export function prospectMonth(st: LeagueState, share: number): Prospect[] {
   const Y = firstYear(st.season);
-  const L = P.line;
   return (st.prospects ?? []).map((q) => {
     const p = placed(q, Y, st.clubs);
-    const grade = gradeOfLeague(p.league);
     const last = p.lines[p.lines.length - 1];
     const has = last !== undefined && last[0] === Y;
     const gp = has ? last[2] : 0;
-    const goalie = p.position === 'G';
-    const full = L.games[grade] * (goalie ? L.goalieGames : 1);
-    const add = Math.max(1, Math.round(full * share));
-    const r = streamOf(st.seed, p.id, `prospect:line:${Y}:${gp}`);
-    let line: ProspectLine;
-    if (goalie) {
-      const sv = clamp(Math.round(L.sv.at60 + L.sv.slope * (p.level - 60) + L.sv[grade] + L.sv.sd * gauss(r)), L.sv.min, L.sv.max);
-      const total = gp + add;
-      line = [Y, p.league, total, has ? Math.round((last[3] * gp + sv * add) / total) : sv, 0];
-    } else {
-      const per = L.ppg[grade] * Math.exp(L.slope * (p.level - 60)) * (groupOf(p.position) === 'D' ? L.defence : 1);
-      const pts = Math.max(0, Math.round(add * per * (1 + L.sd * gauss(r))));
-      const f = L.goals[p.position as keyof typeof L.goals] ?? 0.4;
-      const g = clamp(Math.round(pts * f + gauss(r) * Math.sqrt(pts * f * (1 - f))), 0, pts);
-      line = [Y, p.league, gp + add, (has ? last[3] : 0) + g, (has ? last[4] : 0) + pts - g];
-    }
+    const add = monthGames(p, share);
+    const line = addGames(p, st.seed, st.season, gp, add, has ? last : undefined);
     return { ...p, lines: has ? [...p.lines.slice(0, -1), line] : [...p.lines, line] };
   });
 }

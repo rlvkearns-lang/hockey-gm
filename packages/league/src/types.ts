@@ -321,6 +321,8 @@ export type LeagueState = {
   draft?: DraftState | null;
   /** The draft years each team won a lottery draw (moved up), by team id. */
   lotteryWins?: Record<string, number[]>;
+  /** Games of each prospect a scout of the user's attended, by prospect id: one count for each scout (by index). Absent reads as none. */
+  viewings?: Record<string, number[]>;
 };
 
 /** One pick of the draft; `prospect` is null until it is made. */
