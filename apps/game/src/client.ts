@@ -7,6 +7,7 @@
  * main thread: it loads the worker module (`./worker`, the only other place `simulateQuick` is reached from) with a
  * dynamic import and replays the requests still waiting. The page then pauses while it sims, and says so.
  */
+import type { CompsFile } from '@hockey/data';
 import type { CareersFile, ClubPatch, LeagueFile, ProspectsFile, RecordsFile, SimStop } from '@hockey/league';
 import type { DraftReply, FromWorker, Request, ScratchReply, SimReply, StarReply, Summary, ToWorker, ViewRequest, Views } from './protocol';
 
@@ -20,6 +21,8 @@ export type ClientOptions = {
   prospects?: ProspectsFile;
   /** The real records (packages/data/records.json); handed over with the league file. */
   records?: RecordsFile;
+  /** The past players for comps (packages/data/comps.json); handed over with the league file, held by the worker, never in a save. */
+  comps?: CompsFile;
   /** Makes the worker; may throw. Absent: run on the main thread from the start. */
   makeWorker?: () => Worker;
   /** How long the worker may stay silent after start before the fallback takes over. */
@@ -68,7 +71,7 @@ export class Client {
         void this.fallBack(`the worker could not be created (${(e as Error).message})`);
       }
     }
-    void this.send({ type: 'init', file: opts.file, ...(opts.careers === undefined ? {} : { careers: opts.careers }), ...(opts.prospects === undefined ? {} : { prospects: opts.prospects }), ...(opts.records === undefined ? {} : { records: opts.records }) });
+    void this.send({ type: 'init', file: opts.file, ...(opts.careers === undefined ? {} : { careers: opts.careers }), ...(opts.prospects === undefined ? {} : { prospects: opts.prospects }), ...(opts.records === undefined ? {} : { records: opts.records }), ...(opts.comps === undefined ? {} : { comps: opts.comps }) });
   }
 
   private deliver(m: FromWorker): void {
@@ -86,7 +89,7 @@ export class Client {
     this.worker = null;
     this.falling = (async () => {
       const { createHandler } = await import('./worker');
-      const handler = createHandler(undefined, this.opts.file, this.opts.careers, this.opts.records, this.opts.prospects);
+      const handler = createHandler(undefined, this.opts.file, this.opts.careers, this.opts.records, this.opts.prospects, this.opts.comps);
       // Each request runs on a later task, so the page can paint the status line first.
       this.local = (m) => { setTimeout(() => handler.handle(m, (r) => this.deliver(r)), 0); };
       this.mode = 'local';

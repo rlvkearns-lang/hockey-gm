@@ -7,6 +7,7 @@
  * (the tests drive it directly, and the page's fallback runs it on the main thread when no worker can start, see
  * client.ts); the bottom of the file wires it to the worker's message port when this runs as a Web Worker.
  */
+import type { CompsFile } from '@hockey/data';
 import { closeSeason, draftPick, draftSim, loadFromJson, newLeague, onClock, openSummer, revealLottery, saveToJson, setClub, setDraftAuto, simUntil, startNextSeason, type GameSlot, type CareersFile, type ProspectsFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
 import { simulateQuick, type GameSimulator } from '@hockey/sim';
 import type { DraftReply, FromWorker, Request, ScratchReply, SimReply, StarReply, ToWorker, ViewRequest } from './protocol';
@@ -33,12 +34,14 @@ const unstick = (st: LeagueState): LeagueState => {
 /** A season that has just ended (the final played, growth on) is closed in the same step: the summer happens up to the draft, which stays open for the GM. */
 const settle = (st: LeagueState): LeagueState => unstick(st.growth && st.phase === 'done' && st.offseason === null ? openSummer(st) : st);
 
-export function createHandler(sim: GameSimulator = simulateQuick, initial: LeagueFile | null = null, initialCareers?: CareersFile, initialRecords?: RecordsFile, initialProspects?: ProspectsFile) {
+export function createHandler(sim: GameSimulator = simulateQuick, initial: LeagueFile | null = null, initialCareers?: CareersFile, initialRecords?: RecordsFile, initialProspects?: ProspectsFile, initialComps?: CompsFile) {
   let state: LeagueState | null = null;
   let file: LeagueFile | null = initial;
   let careers: CareersFile | undefined = initialCareers;
   let records: RecordsFile | undefined = initialRecords;
   let prospects: ProspectsFile | undefined = initialProspects;
+  /** The past players for comps: the worker's own variable beside the state; never put into the state or a save. */
+  let comps: CompsFile | null = initialComps ?? null;
   const league = (): LeagueFile => {
     if (file === null) throw new Error('the league file has not arrived');
     return file;
@@ -80,7 +83,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
 
   function run(msg: Request, progress: (done: number, total: number) => void): unknown {
     switch (msg.type) {
-      case 'init': file = msg.file; careers = msg.careers; prospects = msg.prospects; records = msg.records; return null;
+      case 'init': file = msg.file; careers = msg.careers; prospects = msg.prospects; records = msg.records; comps = msg.comps ?? null; return null;
       case 'new': {
         const old = msg.keep === true && state !== null ? state.clubs.find((c) => c.id === msg.club) : undefined;
         let next = newLeague(league(), msg.club, msg.seed, { growth: true, careers, prospects });
@@ -166,6 +169,8 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
   return {
     /** The current state (tests only; never posted). */
     state: (): LeagueState | null => state,
+    /** The past players file the worker holds (tests only; nothing reads it yet). */
+    comps: (): CompsFile | null => comps,
     handle(msg: ToWorker, post: (m: FromWorker) => void): void {
       try {
         const data = run(msg, (done, total) => post({ type: 'progress', id: msg.id, done, total }));

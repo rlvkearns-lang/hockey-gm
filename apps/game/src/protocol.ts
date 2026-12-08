@@ -3,6 +3,7 @@
  * simulator: it sends a request with an id, gets progress messages while a sim runs, then one reply with that id. Every
  * view-model is plain data (structured-clone safe), already trimmed to what a page shows, with players by name.
  */
+import type { CompsFile } from '@hockey/data';
 import type { CareersFile, ClubCap, ClubPatch, Contract, GoalieTotal, LeagueFile, NewsItem, NamedStop, ProspectsFile, RealLine, RecordsFile, SimStop, SkaterTotal, StandingRow } from '@hockey/league';
 import type { SimTeam } from '@hockey/sim';
 
@@ -61,7 +62,7 @@ export const PAGE_SIZE = 50;
 
 export type Request =
   /** First message: the league file (the page bundles it once and hands it over). */
-  | { type: 'init'; file: LeagueFile; careers?: CareersFile; prospects?: ProspectsFile; records?: RecordsFile }
+  | { type: 'init'; file: LeagueFile; careers?: CareersFile; prospects?: ProspectsFile; records?: RecordsFile; comps?: CompsFile }
   /** `keep`: carry the user club's lines, units, goalie, scratches and tactics over from the game in progress. */
   | { type: 'new'; club: string; seed: number; keep?: boolean }
   | { type: 'load'; json: string }
