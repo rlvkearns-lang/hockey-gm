@@ -68,6 +68,10 @@ export type Clause = 'NMC' | 'M-NMC' | 'NTC' | 'M-NTC';
 export type ContractYear = { season: string; capHit: number; salary: number; clause: Clause | null };
 /** A real contract, display only (the sim never reads it): this season's cap hit, UFA or RFA after it, the last season, the clause now, every season from now on. */
 export type Contract = { capHit: number; expiry: 'UFA' | 'RFA'; through: string; clause: Clause | null; years: ContractYear[] };
+/** What a deal asks or offers: years and the yearly cap hit in whole dollars. */
+export type Terms = { years: number; capHit: number };
+/** Where a team stands for a summer's market (value.ts `directionOf`). */
+export type Direction = 'contending' | 'bubble' | 'retooling' | 'rebuilding';
 /** A club's cap summary in whole dollars: total hit, dead cap inside it, space left (negative when over). */
 export type ClubCap = { hit: number; dead: number; space: number };
 

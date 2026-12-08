@@ -18,6 +18,7 @@
     "sim:penalties": "tsx packages/sim/scripts/penalty-scorecard.ts",
     "season:scorecard": "tsx packages/league/scripts/season-scorecard.ts",
     "season:penalties": "tsx packages/league/scripts/penalty-leaders.ts",
+    "market:fit": "tsx packages/league/scripts/fit-market.ts",
     "seasons:scorecard": "tsx packages/league/scripts/seasons-scorecard.ts",
     "data:build": "npm -w packages/data run build --",
     "data:careers": "npm -w packages/data run careers --",
