@@ -7,6 +7,7 @@
  *   npm run seasons:scorecard -- [seeds=3] [seasons=10] [workers=4] [firstSeed=1]
  *   LEAGUE=<path> reads another league file.
  *   TUNE='{"growth":{"gapPerYear":1.2}}' merges values into the league's TUNING first (for fitting; every worker too).
+ *   MARKET=0 runs the leagues without the contracts market (the old summers); the market rows are then left out.
  *
  * How each row is read (per seed, that is per league; a row is IN when every seed is IN). The ten-season rows read the
  * first ten seasons (all of them in a shorter run); the rows marked "every season" read every season played:
@@ -39,6 +40,10 @@
  * - shown tiers of a new league (growth on, each seed's league): of unlocked men, Franchise 1% to 6% in each league and
  *   1% to 5% as the mean over the seeds; Franchise and Elite at most 15%; in each group no tier above Top line / Top
  *   pair / Starter over a quarter;
+ * - the market (a league made with `market: true`; every season of every seed unless said): teams over the upper limit, teams short of 12 F / 6 D / 2 G, teams under
+ *   the lower limit, the league's payroll and the lowest payroll, the highest cap hit, contracts within 20% of the minimum, the median cap share of men rated 82 to 85,
+ *   players changing teams by free agency, restricted men rated 88 or more changing teams, the 20 best free agents signed by day 2, the years of new deals (mean, longest),
+ *   and the summer rerun step by step ending as the one run;
  * - long run (only with 20 or more seasons): the ten best skaters, mean of the last three seasons, within 1.5 of season
  *   1; the mean scoring leader of seasons 11 to 20 in 120 to 145.
  */
@@ -175,7 +180,6 @@ function startRead(st: LeagueState): Pick<MarketRec, 'over' | 'short' | 'underLo
 function summerRead(before: LeagueState, closed: LeagueState): Omit<MarketRec, 'over' | 'short' | 'underLower' | 'payMean' | 'payMin' | 'topHit' | 'nearMin' | 'medMid'> {
   const signed = closed.market!.signed;
   const by = new Map(closed.clubs.flatMap((c) => c.players).map((p) => [p.id, p] as const));
-  const upper = closed.capLimits.upper;
   const newDeals = signed.filter((x) => x.kind === 'resign' || x.kind === 'fa');
   const moved = signed.filter((x) => (x.kind === 'fa' || x.kind === 'fill') && x.from !== null && x.from !== x.to).length;
   const faByDay = Array.from({ length: 10 }, (_, d) => signed.filter((x) => x.kind === 'fa' && x.day === d + 1).length);
@@ -196,7 +200,6 @@ function summerRead(before: LeagueState, closed: LeagueState): Omit<MarketRec, '
   const quick = new Set(s.market!.signed.filter((x) => x.day >= 1 && x.day <= 2 && x.kind === 'fa').map((x) => x.id));
   const limit = closed.capLimits.upper;
   const big5 = [...newDeals].sort((a, b) => b.capHit - a.capHit).slice(0, 5).map((x) => { const p = by.get(x.id); return `${x.name} (${p?.age ?? '?'}, ovr ${p === undefined ? '?' : p.overall.toFixed(0)}) ${x.years}y ${(100 * x.capHit / limit).toFixed(1)}%${x.kind === 'resign' ? ' re' : ''}`; });
-  void upper;
   return {
     moved, top20: [top.filter((id) => quick.has(id)).length, top.length], years: newDeals.map((x) => x.years),
     longestNew: Math.max(0, ...newDeals.filter((x) => x.from !== x.to).map((x) => x.years)), eliteUnsigned: left.filter((f) => f.player.overall >= 80 && f.player.age <= 32).length,

@@ -125,7 +125,7 @@ export const TUNING = {
    * potential he is paid for. `askSpread`: his personal factor on the market hit. `yearCost`: a year's worth lost per year away
    * from the years he prefers. `direction`: ranks and ages that sort a team, `bend` what a team pays over market for a man it wants (a contender for
    * a man of `old` or more, a rebuilding team for one of `young` or less). Task 5 (scorecard tuning): the knots from 93 up of the F and D curves are set by hand (the fit has too few
-   * men there to reach the real top cap hit), and so are the G curve's from 86 up (the fit's medians are pulled down by highly rated backups on small deals; the real starters are paid 8 to 11%), `askSpread`, `old`/`young`, `keep`, `rights` and `fa.eager`/`fa.eagerMax` were moved to bring the market rows in.
+   * men there to reach the real top cap hit), and so are the G curve's from 86 up (the fit's medians are pulled down by highly rated backups on small deals; the real starters are paid 8 to 11%), `askSpread`, `direction.old` and `direction.young`, `keep`, `rights` and `fa.eager` / `fa.eagerMax` were set by hand to bring the scorecard's market rows in.
    */
   market: {
     minShare: 0.0085, maxShare: 0.2, round: 25_000, potential: 0.35, askSpread: [0.94, 1.08], yearCost: 0.04,
@@ -145,11 +145,11 @@ export const TUNING = {
     },
     /** Bidding heat: every team's `teamPays` is multiplied by this (1: none). */
     heat: 1,
-    /** After the ten days, a team under the lower limit overpays (one year, up to this share over his ask). */
+    /** A team under the lower limit overpays: on each free-agency day it bids this share more over what it would pay, and when free agency has ended it signs men for one year at up to this share over their ask. */
     floorOver: 0.15,
     /** The GM's re-signing talks: he signs when the offer's worth is at least this share of his ask (an unrestricted, a restricted man). */
     reservation: { ufa: 0.97, rfa: 0.92 },
-    /** A restricted man's team keeps his rights when it would pay at least this share of his ask. */
+    /** A restricted man's team keeps his rights (he stays `expiring` through free agency and signs one year at the end) when it would pay at least this share of his ask. */
     rights: 0.85,
     /** A buy-out: dead money for twice the remaining years, each year this share of the cap hit (`youngShare` for a man under `youngAge`). */
     buyout: { share: 1 / 3, youngShare: 1 / 6, youngAge: 26 },

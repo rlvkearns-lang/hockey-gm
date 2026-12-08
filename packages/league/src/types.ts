@@ -349,7 +349,6 @@ export type LeagueState = {
 
 /** A man in the free-agent pool (`player.contract` is his last contract, kept for display only and never counted): `from` the team he left (null: none), what he asks, the free-agency day he joined (0: the re-signing window, 11: after day 10), `barred` a team id that cannot sign him. */
 export type FreeAgent = { player: LeaguePlayer; from: string | null; ask: Terms; day: number; barred?: string };
-/** One signing of the summer. */
 /** One signing of the summer. `day` is the free-agency day of the signing: 0 outside free agency (the re-signing window, a signing in the season). */
 export type Signing = { id: string; name: string; position: string; from: string | null; to: string; years: number; capHit: number; day: number; kind: 'resign' | 'fa' | 'qualify' | 'fill' };
 /** Cap money a team still carries for a man it no longer has, through the season labelled `through`. */
@@ -372,13 +371,13 @@ export type MarketState = {
   directions: Record<string, Direction>;
   /** Computer teams' standing offers to free agents. */
   bids: MarketBid[];
-  /** The GM's offers (and, with the staff acting, the user's team's bids). Absent reads as none. */
+  /** The GM's offers (and, with the staff acting, the user's team's bids). */
   offers: GmOffer[];
   /** This summer's signings, whole league. Emptied when the next season starts. */
   signed: Signing[];
-  /** The GM's re-signing talks of this summer (absent reads as none). Emptied when the next season starts. */
+  /** The GM's re-signing talks of this summer. Emptied when the next season starts. */
   talks: ResignTalk[];
-  /** The GM's expiring restricted men whose rights he gives up: they go to the pool when the window closes (absent reads as none). Emptied when the next season starts. */
+  /** The GM's expiring restricted men whose rights he gives up: they go to the pool when the window closes. Emptied when the next season starts. */
   unqualified: string[];
 };
 /** A re-signing talk with one of the GM's expiring men this summer: how many offers he refused and his last answer (`counter` the terms he would take, `short` what was wrong). */

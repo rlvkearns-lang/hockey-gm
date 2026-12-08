@@ -3,14 +3,13 @@
  * what `state.shown` and `state.trend` hold is read here; `dev` (ceilings, growth rates, habits) never leaves the worker.
  */
 import { GOALIE_ATTRS, SKATER_ATTRS } from '@hockey/engine';
-import { TUNING, starsOf as leagueStars, standings, tierOf, type AwardPick, type AwardYear, type LeaguePlayer, type LeagueState } from '@hockey/league';
+import { marketProblems, TUNING, starsOf as leagueStars, standings, tierOf, type AwardPick, type AwardYear, type LeaguePlayer, type LeagueState } from '@hockey/league';
 import type { AwardPickView, ClubTag, OffseasonView, Potential, Trend } from './protocol';
 import { ord } from './format';
 import { AWARD_KEYS, awardLabel } from './award-words';
 import { clubTags, summerStep, wholeRating } from './views';
 import { draftDayView } from './views-draft';
 import { summerSteps, signedLeft } from './views-market';
-import { marketProblems } from '@hockey/league';
 
 /** The days a trend mark stays after the growth step that made it. */
 export const TREND_DAYS = 30;
