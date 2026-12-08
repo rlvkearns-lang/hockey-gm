@@ -75,8 +75,8 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
   const lead = (): Column<ProspectRow>[] => [
     opts.mode === 'rank'
       ? { key: 'rank', label: 'Rk', title: 'Public rank', value: (r) => r.rank ?? 0, ascFirst: true, class: 'muted c-rk', stick: 26 }
-      : { key: 'pick', label: 'Pick', title: 'Where he was picked', value: (r) => (r.picked === null ? 1e9 : r.picked.year * 1000 + r.picked.overall), ascFirst: true, class: 'muted c-pick', render: (r) => (r.picked === null ? DASH : [h('span', null, String(r.picked.year)), h('span', null, `R${r.picked.round} · ${r.picked.overall}`)]), align: 'left', stick: 52 },
-    { key: 'name', label: 'Player', value: (r) => r.name, align: 'left', class: 'c-name stick-name', render: mark, stick: 118 },
+      : { key: 'pick', label: 'Pick', title: 'Where he was picked', value: (r) => (r.picked === null ? 1e9 : r.picked.year * 1000 + r.picked.overall), ascFirst: true, class: 'muted c-pick', render: (r) => (r.picked === null ? DASH : [h('span', null, String(r.picked.year)), h('span', null, `R${r.picked.round} · ${r.picked.overall}`)]), align: 'left', stick: 64 },
+    { key: 'name', label: 'Player', value: (r) => r.name, align: 'left', class: 'c-name stick-name', render: mark, stick: 108 },
     { key: 'pos', label: 'Pos', value: (r) => r.position, align: 'left', class: 'c-pos muted' },
     { key: 'type', label: 'Type', value: (r) => r.type ?? '', align: 'left', class: 'c-type', last: (r) => r.type === null, render: (r) => (r.type === null ? h('span', { class: 'faint' }, DASH) : h('span', { title: r.type }, shortType(r.type))) },
     { key: 'league', label: 'Lg', title: 'League', value: (r) => r.league, align: 'left', class: 'c-lg muted', render: (r) => h('span', { title: r.league }, r.league) },
