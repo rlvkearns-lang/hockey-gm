@@ -4,12 +4,14 @@ import { initialGames, shownFor } from './potential';
 import { SKATER_ATTRS } from '@hockey/engine';
 import { withCareers } from './careers';
 import { withScouts } from './scouting';
+import { packResults, unpackResults } from './result-rows';
 import { prospectRows, prospectsFromSaved, withProspects } from './prospects';
 import type { CareersFile, Dev, LeagueFile, LeaguePlayer, LeagueState, ProspectsFile } from './types';
 
-/** The save's text: prospects are written as rows (one list of keys, then one array of values a prospect). */
+/** The save's text: prospects and the lists inside each game result are written as rows (one list of keys, then arrays of values). */
 export function saveToJson(state: LeagueState): string {
-  return JSON.stringify(state.prospects === undefined ? state : { ...state, prospects: prospectRows(state.prospects) });
+  const packed = { ...state, results: packResults(state.results) };
+  return JSON.stringify(state.prospects === undefined ? packed : { ...packed, prospects: prospectRows(state.prospects) });
 }
 
 const isObj = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
@@ -42,6 +44,7 @@ export function loadFromJson(text: string, file?: LeagueFile, careers?: CareersF
   for (const g of s.schedule as unknown[]) {
     if (!isObj(g) || typeof g.id !== 'string' || typeof g.day !== 'number' || !ids.has(g.home as string) || !ids.has(g.away as string)) bad('schedule', 'holds a game without id and day or naming an unknown team');
   }
+  s.results = unpackResults(s.results);
   if (!isObj(s.results)) bad('results', 'is missing');
   if (!['regular', 'playoffs', 'done'].includes(s.phase as string)) bad('phase', `is ${JSON.stringify(s.phase)}`);
   if (s.phase !== 'regular' && !isObj(s.playoffs)) bad('playoffs', 'is missing after the regular season');
