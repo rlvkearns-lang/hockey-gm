@@ -5,7 +5,7 @@ import { advanceMarket, draftSim, loadFromJson, marketSim, newLeague, openSummer
 import { askToday, cannotSign, capNext, fitOf, fitParts, gmStanding, nextUpper, playFaDay, reasonOf, releaseWithDeadMoney, settleFa, standOf } from '../src/market';
 import { standings } from '../src/standings';
 import { flatContract, nextSeasonLabel } from '../src/labels';
-import { groupOf, marketHit, minimumHit, preferredYears } from '../src/value';
+import { groupOf, marketHit, minimumHit, preferredYears, teamPays } from '../src/value';
 import type { FreeAgent, LeaguePlayer } from '../src/types';
 import { fakeSim, leagueFile } from './helpers';
 
@@ -328,6 +328,56 @@ describe('settling, by hand', () => {
     expect(capNext(out, b.first)).toBeGreaterThanOrEqual(b.lower);
     // The other man was not chased for.
     expect(out.market!.signed.filter((x) => x.to === b.first && x.kind === 'fa' && ids.has(x.id) && x.id !== mine[0]!.id)).toHaveLength(0);
+  });
+
+  /** Day 1 of free agency with the pool the test sets; every team but `first` and the user is full to the limit, so only `first` can bid. */
+  const dayOne = (st: LeagueState, first: string): LeagueState => {
+    let s: LeagueState = { ...st, market: { ...st.market!, step: 'fa', day: 1, bids: [], offers: [] } };
+    for (const c of s.clubs) if (c.id !== first && c.id !== s.userClub) s = payrollTo(s, c.id, upper - 100_000);
+    return s;
+  };
+
+  it('a team bids on the best man first, not on the biggest surplus', () => {
+    const b = base();
+    const forwards = b.st.clubs.filter((c) => c.id !== b.first).flatMap((c) => c.players.filter((p) => p.expiring !== true && groupOf(p.position) === 'F' && p.position !== 'G').map((p) => ({ p, from: c.id })))
+      .sort((x, y) => y.p.overall - x.p.overall || (x.p.id < y.p.id ? -1 : 1));
+    const star = forwards[25]!, cheap = forwards[100]!;
+    const upperNow = nextUpper(b.st);
+    const ids = new Set([star.p.id, cheap.p.id]);
+    const clubs = b.st.clubs.map((c) => ({ ...c, players: c.players.filter((p) => !ids.has(p.id)) }));
+    // The star asks a fair price below what teams pay; the cheaper man asks the league minimum, so his room (pay minus ask) is the larger.
+    const pool = [
+      { player: star.p, from: star.from, ask: { years: 1, capHit: snap(marketHit(star.p, b.st, upperNow) * 0.9) }, day: 0 },
+      { player: cheap.p, from: cheap.from, ask: { years: 1, capHit: minimumHit(upperNow) }, day: 0 },
+    ];
+    expect(marketHit(star.p, b.st, upperNow)).toBeGreaterThan(marketHit(cheap.p, b.st, upperNow));
+    const st = dayOne({ ...b.st, clubs, freeAgents: pool }, b.first);
+    const out = playFaDay(st, false);
+    const bidOn = (id: string) => out.market!.bids.some((x) => x.player === id) || out.market!.signed.some((x) => x.id === id);
+    expect(bidOn(star.p.id)).toBe(true);
+    expect(bidOn(cheap.p.id)).toBe(false);
+  });
+
+  it('a team under the lower limit bids up to floorOver above what it would pay', () => {
+    const b = base();
+    const man = b.st.clubs.filter((c) => c.id !== b.first).flatMap((c) => c.players.filter((p) => p.expiring !== true && groupOf(p.position) === 'F')
+      .map((p) => ({ p, from: c.id }))).sort((x, y) => y.p.overall - x.p.overall || (x.p.id < y.p.id ? -1 : 1))[25]!;
+    const upperNow = nextUpper(b.st);
+    const clubs = b.st.clubs.map((c) => ({ ...c, players: c.players.filter((p) => p.id !== man.p.id) }));
+    const mid = { ...b.st, clubs };
+    const pays = teamPays(mid, b.first, mid.market!.directions[b.first]!, man.p, upperNow);
+    const ask = snap(pays * 1.1);
+    expect(ask).toBeGreaterThan(pays);
+    const pool = [{ player: man.p, from: man.from, ask: { years: 1, capHit: ask }, day: 0 }];
+    const signedTo = (s0: LeagueState) => playFaDay(dayOne({ ...s0, freeAgents: pool }, b.first), false).market!.signed.find((x) => x.id === man.p.id);
+    // At a middle payroll he asks more than the team would pay: no bid.
+    expect(signedTo(mid)).toBeUndefined();
+    // Under the lower limit the team bids what he asks (at most `floorOver` over its price) and he signs.
+    const low = payrollTo(mid, b.first, b.lower - 5_000_000);
+    const got = signedTo(low);
+    expect(got?.to).toBe(b.first);
+    expect(got!.capHit).toBeGreaterThanOrEqual(ask);
+    expect(got!.capHit).toBeLessThanOrEqual(pays * (1 + TUNING.market.floorOver) + TUNING.market.round);
   });
 
   it('dead money for a man under 26 is one sixth', () => {

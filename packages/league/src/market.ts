@@ -211,6 +211,8 @@ const roomOf = (g: Group): number => TUNING.rookies.minimum[g] + TUNING.prospect
 const DRESSED: Record<Group, number> = { F: TUNING.dress.forwards, D: TUNING.dress.defence, G: TUNING.dress.goalies };
 /** Spots at the start of the summer's roles: top 6 F, top 4 D, the starter. */
 const ROLE: Record<Group, number> = { F: 6, D: 4, G: 1 };
+/** The lower limit of the season a summer deal starts in, for an upper limit. */
+const lowerOf = (upper: number): number => Math.floor((upper * TUNING.capLimits.lower) / 100_000) * 100_000;
 const maxHitOf = (upper: number): number => Math.floor((M.maxShare * upper) / M.round) * M.round;
 
 
@@ -394,6 +396,8 @@ export function playFaDay(state: LeagueState, acting: boolean): LeagueState {
     if (v === undefined) { v = teamPays(st, id, m0.directions[id]!, f.player, upper, false); paysMemo.set(k, v); }
     return v;
   };
+  const hits = new Map<string, number>();
+  const hitOf = (f: FreeAgent): number => { let v = hits.get(f.player.id); if (v === undefined) { v = marketHit(f.player, st, upper); hits.set(f.player.id, v); } return v; };
   const asks = new Map<string, number>();
   for (const f of st.freeAgents ?? []) asks.set(f.player.id, askToday(st, f));
 
@@ -413,6 +417,8 @@ export function playFaDay(state: LeagueState, acting: boolean): LeagueState {
     if (!acts(id)) continue;
     const c = st.clubs.find((x) => x.id === id)!;
     const h = hold(id);
+    // A team under the lower limit bids up to `floorOver` above what it would pay.
+    const heatFor = h.payroll + h.pendHit < lowerOf(upper) ? 1 + M.floorOver : 1;
     const standing = { dollars: 0, n: EMPTY(), have: new Set<string>() };
     for (const b of bids) if (b.club === id) { standing.dollars += b.terms.capHit; standing.n[groupOfMan.get(b.player) ?? 'F']++; standing.have.add(b.player); }
     if (id === user) for (const o of offers) if (o.lost === undefined) { standing.dollars += o.terms.capHit; standing.n[groupOfMan.get(o.player) ?? 'F']++; standing.have.add(o.player); }
@@ -422,14 +428,15 @@ export function playFaDay(state: LeagueState, acting: boolean): LeagueState {
       if (f.barred === id || standing.have.has(f.player.id)) continue;
       const g = groupOf(f.player.position);
       const ask = asks.get(f.player.id)!;
-      const pay = pays(id, f);
+      const pay = Math.round(pays(id, f) * heatFor);
       if (pay < ask) continue;
       const count = h.signed[g] + h.pend[g] + standing.n[g];
       if (count >= roomOf(g)) continue;
       if (!(h.signed[g] + h.pend[g] + standing.n[g] < TUNING.rookies.minimum[g] || f.player.overall > weakest[g])) continue;
       cands.push({ f, g, pay, ask });
     }
-    cands.sort((a, b) => b.pay - b.ask - (a.pay - a.ask) || (a.f.player.id < b.f.player.id ? -1 : 1));
+    // The best men first (by market hit), ties by the larger room between what he would pay and his ask.
+    cands.sort((a, b) => hitOf(b.f) - hitOf(a.f) || b.pay - b.ask - (a.pay - a.ask) || (a.f.player.id < b.f.player.id ? -1 : 1));
     const used = new Set<Group>();
     let made = 0;
     for (const x of cands) {
@@ -509,7 +516,7 @@ export function settleFa(state: LeagueState, acting: boolean): LeagueState {
   let st = state;
   const m = marketOf(st);
   const upper = nextUpper(st);
-  const lower = Math.floor((upper * TUNING.capLimits.lower) / 100_000) * 100_000;
+  const lower = lowerOf(upper);
   const order = standings(st).map((r) => r.club).reverse();
   const acts = (id: string): boolean => id !== st.userClub || acting;
   const fresh = (): FreeAgent[] => [...(st.freeAgents ?? [])].sort((a, b) => b.player.overall - a.player.overall || (a.player.id < b.player.id ? -1 : 1));

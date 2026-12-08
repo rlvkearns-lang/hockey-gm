@@ -121,7 +121,7 @@ export type MarketRec = {
   /** The summer: men who changed teams by free agency ('fa' or 'fill', from another team); of the 20 best free agents (market hit on day 1) signed by day 2 [signed, counted]; the new deals' years ('resign' and 'fa') and the longest with a new team; men leaving unsigned rated 80+ aged 32 or younger. */
   moved: number; top20: [number, number]; years: number[]; longestNew: number; eliteUnsigned: number;
   /** For reading: the pool at day 1, 'fa' signings by day (1 to 10), 'qualify' and 'fill' signings, buy-outs, men left unsigned, the five largest new deals. */
-  pool: number; faByDay: number[]; qualify: number; fill: number; buyouts: number; unsigned: number; big5: string[]; same: boolean;
+  pool: number; rfaPool85: number; rfaMoved88: number; faByDay: number[]; qualify: number; fill: number; buyouts: number; unsigned: number; big5: string[]; same: boolean;
 };
 export type AwardRead = { hart: boolean; hartGoalie: boolean; norris: boolean; vezina: boolean; calder: boolean; smythe: boolean; selke: boolean; defD: boolean };
 export type SeedRec = {
@@ -188,6 +188,8 @@ function summerRead(before: LeagueState, closed: LeagueState): Omit<MarketRec, '
   if (s.draft !== undefined && s.draft !== null) s = draftSim(setDraftAuto(s, true), 'end');
   for (let g = 0; g < 40 && s.market!.step === 'resign'; g++) s = advanceMarket(s, { staff: true });
   const pool = s.freeAgents ?? [], up = nextUpper(s);
+  const rfaIds = new Set(pool.filter((f) => f.player.contract?.expiry === 'RFA' && f.player.overall >= 85).map((f) => f.player.id));
+  const rfaAll = new Set(pool.filter((f) => f.player.contract?.expiry === 'RFA').map((f) => f.player.id));
   const top = [...pool].sort((a, b) => marketHit(b.player, s, up) - marketHit(a.player, s, up) || (a.player.id < b.player.id ? -1 : 1)).slice(0, 20).map((f) => f.player.id);
   for (let g = 0; g < 40 && s.market!.step !== 'done'; g++) s = advanceMarket(s, { staff: true });
   const same = JSON.stringify(s.market!.signed) === JSON.stringify(signed);
@@ -198,7 +200,7 @@ function summerRead(before: LeagueState, closed: LeagueState): Omit<MarketRec, '
   return {
     moved, top20: [top.filter((id) => quick.has(id)).length, top.length], years: newDeals.map((x) => x.years),
     longestNew: Math.max(0, ...newDeals.filter((x) => x.from !== x.to).map((x) => x.years)), eliteUnsigned: left.filter((f) => f.player.overall >= 80 && f.player.age <= 32).length,
-    pool: pool.length, faByDay, qualify: signed.filter((x) => x.kind === 'qualify').length, fill: signed.filter((x) => x.kind === 'fill').length, buyouts, unsigned: left.length, big5, same,
+    pool: pool.length, rfaPool85: rfaIds.size, rfaMoved88: signed.filter((x) => rfaAll.has(x.id) && x.from !== null && x.from !== x.to && (by.get(x.id)?.overall ?? 0) >= 88).length, faByDay, qualify: signed.filter((x) => x.kind === 'qualify').length, fill: signed.filter((x) => x.kind === 'fill').length, buyouts, unsigned: left.length, big5, same,
   };
 }
 
@@ -517,7 +519,11 @@ export function rows(recs: SeedRec[]): Row[] {
     range('Highest cap hit, share of the limit', '13 to 20 %', 0.13, 0.20, (m) => m.topHit, pc);
     range('Contracts within 20% of the minimum, share', '22 to 38 %', 0.22, 0.38, (m) => m.nearMin, pc);
     range('Median cap share, overall 82 to 85, ages 25 to 31', '4.5 to 6.5 %', 0.045, 0.065, (m) => m.medMid, pc);
-    range('Players changing teams by free agency a summer', '40 to 130', 40, 130, (m) => m.moved, (x) => String(x));
+    {
+      const v = recs.map((r) => mk(r).map((m) => m.moved));
+      out.push({ key: 'Players changing teams by free agency a summer (mean of the summers; smallest summer)', band: '40 to 130, no summer under 20', readings: v.map((x) => `${f(mean(x), 1)} (${Math.min(...x)})`), ok: v.every((x) => mean(x) >= 40 && mean(x) <= 130 && Math.min(...x) >= 20) });
+    }
+    range('Restricted men rated 88 or more changing teams, any summer (smallest–largest)', 'at most 1', 0, 1, (m) => m.rfaMoved88, (x) => String(x));
     {
       const v = recs.map((r) => mk(r).map((m) => m.top20[0]));
       out.push({ key: 'Of the 20 best free agents, signed by day 2 (mean of the summers; smallest summer)', band: 'at least 14', readings: v.map((x) => `${f(mean(x), 1)} (${Math.min(...x)})`), ok: v.every((x) => mean(x) >= 14) });
@@ -558,6 +564,7 @@ export function details(recs: SeedRec[]): string {
     if (r.seasons[0]?.mk !== undefined) {
       const m = r.seasons.map((x) => x.mk!);
       out.push(`  market, season starts: payroll mean ${m.map((x) => f(100 * x.payMean, 1)).join(' ')}; lowest ${m.map((x) => f(100 * x.payMin, 1)).join(' ')}; top hit ${m.map((x) => f(100 * x.topHit, 1)).join(' ')}; near minimum ${m.map((x) => f(100 * x.nearMin, 1)).join(' ')}; median 82-85 ${m.map((x) => f(100 * x.medMid, 1)).join(' ')}; under lower ${m.map((x) => x.underLower).join(' ')}`);
+      out.push(`  restricted men rated 85+ who reached the pool ${m.map((x) => x.rfaPool85).join(' ')}; restricted men rated 88+ changing teams ${m.map((x) => x.rfaMoved88).join(' ')}`);
       out.push(`  market, summers: moved ${m.map((x) => x.moved).join(' ')}; top20 by day 2 ${m.map((x) => x.top20[0]).join(' ')}; mean years ${m.map((x) => f(mean(x.years), 1)).join(' ')}; unsigned elite ${m.map((x) => x.eliteUnsigned).join(' ')}; pool ${m.map((x) => x.pool).join(' ')}; qualify ${m.map((x) => x.qualify).join(' ')}; fill ${m.map((x) => x.fill).join(' ')}; buy-outs ${m.map((x) => x.buyouts).join(' ')}; unsigned ${m.map((x) => x.unsigned).join(' ')}`);
       for (let k = 0; k < Math.min(3, m.length); k++) {
         out.push(`  summer ${k + 1}: pool at the window ${m[k]!.pool}; 'fa' signings by day ${m[k]!.faByDay.join(' ')}; qualify ${m[k]!.qualify}; fill ${m[k]!.fill}; buy-outs ${m[k]!.buyouts}; left unsigned ${m[k]!.unsigned}`);

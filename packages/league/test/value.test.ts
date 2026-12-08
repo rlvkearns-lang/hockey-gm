@@ -174,8 +174,8 @@ describe('teams', () => {
     for (const c of st.clubs) {
       for (const dir of ['contending', 'bubble', 'retooling', 'rebuilding'] as const) {
         const v = teamPays(st, c.id, dir, p, upper());
-        expect(v).toBeGreaterThanOrEqual(m * 0.94);
-        expect(v).toBeLessThanOrEqual(m * 1.06 * 1.08 + 1);
+        expect(v).toBeGreaterThanOrEqual(m * 0.94 * M.heat - 1);
+        expect(v).toBeLessThanOrEqual(m * 1.06 * 1.08 * M.heat + 1);
       }
       seen.add(teamPays(st, c.id, directionOf(st, c.id), p, upper()));
     }

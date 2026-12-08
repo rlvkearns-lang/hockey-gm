@@ -142,5 +142,5 @@ export function teamPays(st: LeagueState, clubId: string, direction: Direction, 
   const D = M.direction;
   const wanted = (direction === 'contending' && p.age >= D.old) || (direction === 'rebuilding' && p.age <= D.young);
   const e = (streamOf(st.seed, p.id, 'market:view:' + st.season + ':' + clubId)() * 2 - 1) * M.teamError;
-  return Math.round(marketHit(p, st, upper, rfa) * (wanted ? 1 + D.bend : 1) * (1 + e));
+  return Math.round(marketHit(p, st, upper, rfa) * (wanted ? 1 + D.bend : 1) * (1 + e) * M.heat);
 }
