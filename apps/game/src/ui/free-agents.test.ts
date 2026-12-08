@@ -114,3 +114,35 @@ describe('the Free agents page', () => {
     expect(r.sent).toEqual([{ type: 'signFreeAgent', player: man.id }]);
   });
 });
+
+describe('the Free agents page by keyboard and after a command', () => {
+  it('a focused row opens its form with Enter or Space, and says it is selected', async () => {
+    const r = market('fa');
+    const man = r.pool().rows.find((x) => x.fits && !x.barred)!;
+    const root = await page(freeAgentsPage, r.app);
+    const tr = rowOf(root, man.id);
+    expect(tr.getAttribute('tabindex')).toBe('0');
+    tr.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(sel(root, '.offer-form').textContent).toContain(man.name);
+    expect(rowOf(root, man.id).getAttribute('aria-selected')).toBe('true');
+    // Space on another row moves the form there.
+    const other = r.pool().rows.find((x) => x.id !== man.id && x.fits && !x.barred)!;
+    rowOf(root, other.id).dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    expect(root.querySelectorAll('.offer-form').length).toBe(1);
+    expect(sel(root, '.offer-form').textContent).toContain(other.name);
+    expect(rowOf(root, man.id).getAttribute('aria-selected')).toBe('false');
+  });
+
+  it('a selected man who is gone from the pool after a command leaves no form behind', async () => {
+    const r = stub();
+    const man = r.v.rows[0]!;
+    const root = await page(freeAgentsPage, r.app);
+    await click(rowOf(root, man.id).querySelector('td.c-pos')!);
+    expect(root.querySelector('.offer-form')).not.toBeNull();
+    const rest = { ...r.v, rows: r.v.rows.filter((x) => x.id !== man.id) };
+    (r.app.client as unknown as { marketNext: () => Promise<unknown> }).marketNext = async () => ({ summary: r.sum(), contracts: r.contracts(), freeAgents: rest });
+    await click(sel(root, 'button[data-act="next-day"]'));
+    expect(rowOf(root, man.id)).toBeNull();
+    expect(root.querySelector('.offer-form')).toBeNull();
+  });
+});

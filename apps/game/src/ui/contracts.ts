@@ -30,12 +30,12 @@ function band(v: ContractsView, act: (ask: () => Promise<MarketReply>) => void, 
 }
 
 /** His answer in the row: the new deal, the counter (with a button that takes it into the form), or that he will not talk any more. */
-function answer(r: ExpiringRow, take: () => void): HTMLElement | string {
+function answer(r: ExpiringRow, take: (from: HTMLElement) => void): HTMLElement | string {
   if (r.signed !== null) return h('span', { class: 'answer signed' }, 'Signed · ', termsText(r.signed));
   if (r.refused >= 3) return h('span', { class: 'answer' }, 'Will not talk');
   if (r.counter === null) return r.talks ? h('span', { class: 'answer' }, 'Refused') : '';
   return h('span', { class: 'answer counter' }, `${termsText(r.counter)}${r.short === null ? '' : ` · ${SHORT_WORD[r.short]}`}`,
-    h('button', { type: 'button', class: 'mini', 'data-act': 'take-counter', onclick: take }, 'Use'));
+    h('button', { type: 'button', class: 'mini', 'data-act': 'take-counter', onclick: (e: Event) => take(e.currentTarget as HTMLElement) }, 'Use'));
 }
 
 function expiringTable(v: ContractsView, act: (ask: () => Promise<MarketReply>) => void, app: App): HTMLElement {
@@ -54,7 +54,7 @@ function expiringTable(v: ContractsView, act: (ask: () => Promise<MarketReply>) 
         if (r.signed !== null || r.refused >= 3) return '';
         return offerForm({
           maxYears: MAX_YEARS, start: r.ask,
-          buttons: (f) => [h('button', { type: 'button', class: 'mini', 'data-act': 'offer', 'aria-label': `Offer ${r.name}`, onclick: () => act(() => app.client.offerResign(r.id, f.terms())) }, 'Offer')],
+          buttons: (f) => [h('button', { type: 'button', class: 'mini', 'data-act': 'offer', 'aria-label': `Offer ${r.name}`, onclick: () => { const t = f.check(); if (t !== null) act(() => app.client.offerResign(r.id, t)); } }, 'Offer')],
         }).el;
       },
     }, {
@@ -63,8 +63,8 @@ function expiringTable(v: ContractsView, act: (ask: () => Promise<MarketReply>) 
     }] : []),
     {
       key: 'answer', label: 'Answer', value: () => 0, sortable: false, align: 'left', class: 'c-answer',
-      render: (r) => answer(r, () => {
-        const tr = document.querySelector<HTMLElement>(`tr[data-id="${CSS.escape(r.id)}"]`);
+      render: (r) => answer(r, (from) => {
+        const tr = from.closest('tr');
         const years = tr?.querySelector<HTMLSelectElement>('select[aria-label="Years"]');
         const hit = tr?.querySelector<HTMLInputElement>('input[aria-label="Cap hit in millions"]');
         if (years !== null && years !== undefined && r.counter !== null) years.value = String(r.counter.years);

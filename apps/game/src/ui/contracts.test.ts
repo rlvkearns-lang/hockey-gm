@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { NAV } from './nav';
 import { contractsPage } from './contracts';
 import { capM, termsText } from '../format';
-import { click, flush, page, pick } from './test-rig';
-import { closedSeason, market } from './market-rig';
+import { click, page, pick } from './test-rig';
+import { market } from './market-rig';
 import type { ExpiringRow } from '../protocol';
 
 const sel = <T extends Element = HTMLElement>(root: HTMLElement, q: string) => root.querySelector(q) as T;
@@ -93,13 +92,38 @@ describe('the Contracts page in the re-signing window', () => {
 
   it('a restricted man has a Qualify switch that sends qualify', async () => {
     const r = market('resign');
-    const e = r.contracts().expiring.find((x) => x.status === 'RFA' && x.signed === null);
-    if (e === undefined) return; // this seed has none
+    const e = r.contracts().expiring.find((x) => x.status === 'RFA' && x.signed === null && x.qualified !== null);
+    expect(e).toBeDefined();
     const root = await page(contractsPage, r.app);
-    const sw = sel<HTMLButtonElement>(rowOf(root, e.id), 'button[data-act="qualify"]');
-    expect(sw.getAttribute('aria-pressed')).toBe(String(e.qualified));
+    const sw = sel<HTMLButtonElement>(rowOf(root, e!.id), 'button[data-act="qualify"]');
+    expect(sw.getAttribute('aria-pressed')).toBe(String(e!.qualified));
     await click(sw);
-    expect(r.sent).toEqual([{ type: 'qualify', player: e.id, on: !e.qualified }]);
+    expect(r.sent).toEqual([{ type: 'qualify', player: e!.id, on: !e!.qualified }]);
+    expect(r.contracts().expiring.find((x) => x.id === e!.id)!.qualified).toBe(!e!.qualified);
+  });
+
+  it.each([['', 'empty'], ['-1', 'negative'], ['abc', 'not a number']])('a cap hit that is %j (%s) is not sent: the label says so', async (value) => {
+    const r = market('resign');
+    const e = noTalks(r.contracts().expiring)[0]!;
+    const root = await page(contractsPage, r.app);
+    const tr = rowOf(root, e.id);
+    sel<HTMLInputElement>(tr, 'input[aria-label="Cap hit in millions"]').value = value;
+    await click(sel(tr, 'button[data-act="offer"]'));
+    expect(r.sent).toEqual([]);
+    const warn = sel(tr, '.offer-warn');
+    expect(warn.hidden).toBe(false);
+    expect(warn.textContent).toBe('Enter a cap hit');
+  });
+
+  it('more decimals than the step round to the nearest $25,000', async () => {
+    const r = market('resign');
+    const e = noTalks(r.contracts().expiring)[0]!;
+    const root = await page(contractsPage, r.app);
+    const tr = rowOf(root, e.id);
+    sel<HTMLInputElement>(tr, 'input[aria-label="Cap hit in millions"]').value = '6.5123';
+    await click(sel(tr, 'button[data-act="offer"]'));
+    expect((r.sent[0] as { terms: { capHit: number } }).terms.capHit).toBe(6_500_000);
+    expect(rowOf(root, e.id).querySelector('.offer-warn')?.hasAttribute('hidden') ?? true).toBe(true);
   });
 
   it('"Buy out" shows the cost; only "Confirm" sends buyOut; "Cancel" leaves it', async () => {
@@ -181,4 +205,3 @@ describe('the Contracts page outside the window', () => {
     expect(root.querySelector('.refusal')).toBeNull();
   });
 });
-void flush; void closedSeason; void NAV;

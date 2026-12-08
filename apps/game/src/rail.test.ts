@@ -47,7 +47,7 @@ const ALL: [string, string][] = [['Home', '#/home'], ['Calendar', '#/schedule'],
   ['Standings', '#/standings'], ['Stats', '#/stats'], ['Records', '#/records'], ['Draft', '#/draft'], ['Free agents', '#/free-agents'], ['Playoffs', '#/playoffs'], ['Saves', '#/saves']];
 
 describe('the side rail and the bottom bar', () => {
-  it('the rail has the thirteen entries in order with their addresses, and nothing for a page that does not exist', async () => {
+  it('the rail has the fifteen entries in order with their addresses, and nothing for a page that does not exist', async () => {
     await start();
     await newGame();
     expect(railLinks().map((a) => [a.textContent, a.getAttribute('href')])).toEqual(ALL);

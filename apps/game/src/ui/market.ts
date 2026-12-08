@@ -28,7 +28,7 @@ export const hitOf = (millions: number): number => Math.round(millions * 40) * 2
 /** A cap hit as the form's number ("6.5", "0.775"). */
 export const millionsText = (capHit: number): string => String(+(capHit / 1e6).toFixed(3));
 
-export type OfferForm = { el: HTMLElement; terms(): Terms; fill(t: Terms): void; years: HTMLSelectElement; hit: HTMLInputElement };
+export type OfferForm = { el: HTMLElement; terms(): Terms; /** The terms, or null (and the label "Enter a cap hit" shown) when the cap hit is empty, negative or not a number. */ check(): Terms | null; fill(t: Terms): void; years: HTMLSelectElement; hit: HTMLInputElement };
 
 /** Years, cap hit in $M (steps of 0.025) and the buttons the page gives it; prefilled with `start`. */
 export function offerForm(opts: { maxYears: number; start: Terms; buttons: (form: OfferForm) => HTMLElement[]; cls?: string }): OfferForm {
@@ -39,8 +39,16 @@ export function offerForm(opts: { maxYears: number; start: Terms; buttons: (form
   const form: OfferForm = {
     el: h('div', { class: `offer ${opts.cls ?? ''}`.trim() }), years, hit, fill: set,
     terms: () => ({ years: Number(years.value), capHit: hitOf(Number(hit.value)) }),
+    check: () => {
+      const raw = hit.value.trim();
+      const n = Number(raw);
+      const ok = raw !== '' && Number.isFinite(n) && n >= 0;
+      warn.hidden = ok;
+      return ok ? form.terms() : null;
+    },
   };
-  form.el.append(years, h('span', { class: 'offer-hit' }, h('span', { class: 'offer-unit', 'aria-hidden': 'true' }, '$'), hit, h('span', { class: 'offer-unit', 'aria-hidden': 'true' }, 'M')), ...opts.buttons(form));
+  const warn = h('span', { class: 'offer-warn', role: 'status', hidden: true }, 'Enter a cap hit');
+  form.el.append(years, h('span', { class: 'offer-hit' }, h('span', { class: 'offer-unit', 'aria-hidden': 'true' }, '$'), hit, h('span', { class: 'offer-unit', 'aria-hidden': 'true' }, 'M')), ...opts.buttons(form), warn);
   return form;
 }
 

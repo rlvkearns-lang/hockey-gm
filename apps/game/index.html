@@ -1138,17 +1138,21 @@ table.contracts-tbl tfoot th { font-family: var(--sans); font-size: 12px; letter
 .draft-bar .clock .clock-main.num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 .clock-cell.neg .clock-main { color: var(--note); }
 .problems { display: flex; flex-wrap: wrap; gap: 6px 10px; margin: -4px 0 18px; align-items: center; }
-.problem, .refusal { display: inline-block; font: 600 12px/1.2 var(--mono); letter-spacing: .02em; text-transform: uppercase; color: var(--note); border: 1px solid var(--note); padding: 4px 8px; background: var(--note-bg); }
+.problem, .refusal, .offer-warn { display: inline-block; font: 600 12px/1.2 var(--mono); letter-spacing: .02em; text-transform: uppercase; color: var(--note); border: 1px solid var(--note); padding: 4px 8px; background: var(--note-bg); }
 a.problem:hover { color: var(--note-ink); }
 .os-foot .problems { display: inline-flex; margin: 0 0 0 14px; vertical-align: middle; }
 .offer { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+.offer:has(.offer-warn:not([hidden])) { flex-wrap: wrap; }
+.offer-warn { flex-basis: 100%; }
+.offer-warn[hidden] { display: none; }
 .offer select, .offer input { font-size: 13px; padding: 4px 6px; }
 .offer select { width: 5.2em; }
 .offer-hit { display: inline-flex; align-items: center; gap: 3px; color: var(--muted); }
-.offer-hit input { width: 5.6em; font-family: var(--mono); text-align: right; }
+.offer-hit input { width: 7.4em; font-family: var(--mono); text-align: right; }
 .offer button.mini { padding: 4px 9px; }
-table.contracts-tbl td.c-offer, table.contracts-tbl td.c-answer { white-space: nowrap; }
-.answer { display: inline-flex; align-items: center; gap: 8px; font: 500 13px/1.2 var(--mono); }
+table.contracts-tbl td.c-offer { white-space: nowrap; }
+table.contracts-tbl td.c-answer { white-space: normal; min-width: 170px; }
+.answer { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font: 500 13px/1.2 var(--mono); }
 .answer.signed { color: var(--win); }
 .answer.counter { color: var(--note); }
 .answer .mini { color: var(--text); }
@@ -1167,6 +1171,7 @@ tr.fa-form-row .offer-form { padding: 10px 12px; position: sticky; left: 0; widt
 .offer-left { font-size: 13px; color: var(--muted); }
 .offer-left.neg { color: var(--note); }
 table.fa tbody tr { cursor: pointer; }
+table.fa tbody tr:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 table.fa tbody tr.sel td { background: var(--raised); }
 table.fa tbody tr.sel td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 table.fa tbody tr.mine td { color: var(--accent); }
@@ -1175,18 +1180,19 @@ table.fa td.c-mine { white-space: nowrap; }
 table.fa .lost { color: var(--loss); }
 table.fa .stars.pot { font-size: 14px; }
 .fa-board .pb-controls { margin-bottom: 12px; }
-.os-steps { display: flex; flex-wrap: wrap; gap: 0; margin: 0 0 26px; border: 1px solid var(--line); }
-.os-steps .step { flex: 1 1 auto; text-align: center; padding: 10px 14px; font: 600 12px/1.2 var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--faint); border-right: 1px solid var(--line); white-space: nowrap; }
+.os-steps { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 0; margin: 0 0 26px; border: 1px solid var(--line); }
+.os-steps .step { flex: 1 1 auto; text-align: center; font: 600 12px/1.2 var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--faint); border-right: 1px solid var(--line); white-space: nowrap; }
 .os-steps .step:last-child { border-right: 0; }
 .os-steps .step.done { color: var(--muted); }
 .os-steps .step.on { color: var(--accent-ink); background: var(--accent); }
-.os-steps a.step:hover { color: var(--text); background: var(--hover); }
-.os-steps a.step.on:hover { color: var(--accent-ink); background: var(--accent); }
+.os-steps .step a, .os-steps .step span { display: block; padding: 10px 14px; color: inherit; }
+.os-steps .step a:hover { color: var(--text); background: var(--hover); }
+.os-steps .step.on a:hover { color: var(--accent-ink); background: var(--accent); }
 .os-foot button:disabled { opacity: .5; }
 @media (max-width: 760px) {
   table.contracts-tbl, table.fa { font-size: 13px; }
-  .os-steps .step { padding: 9px 8px; letter-spacing: .06em; flex: 1 1 33%; border-bottom: 1px solid var(--line); }
-  .offer-hit input { width: 5em; }
+  .os-steps .step a, .os-steps .step span { padding: 9px 8px; }
+  .os-steps .step { letter-spacing: .06em; flex: 1 1 33%; border-bottom: 1px solid var(--line); }
 }
 </style>
 </head>

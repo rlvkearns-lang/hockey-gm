@@ -49,12 +49,14 @@ describe('the off-season page through the market', () => {
   it('five steps, the current one lit, each a link; the foot button follows the step', async () => {
     const r = market('resign');
     let root = await page(offseasonPage, r.app);
-    const chips = [...root.querySelectorAll('.os-steps > *')];
+    const chips = [...root.querySelectorAll('.os-steps > li')];
+    expect(root.querySelector('ul.os-steps')).not.toBeNull();
+    const links = [...root.querySelectorAll('.os-steps li a')] as HTMLAnchorElement[];
+    expect(links.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Lottery', '#/lottery'], ['Draft', '#/draft'], ['Re-signing', '#/contracts'], ['Free agency', '#/free-agents']]);
     expect(chips.map((c) => c.textContent)).toEqual(['Lottery', 'Draft', 'Re-signing', 'Free agency', 'Ready']);
     expect(chips.map((c) => c.classList.contains('on'))).toEqual([false, false, true, false, false]);
     expect(chips.map((c) => c.classList.contains('done'))).toEqual([true, true, false, false, false]);
-    expect(chips.slice(0, 4).map((c) => c.getAttribute('href'))).toEqual(['#/lottery', '#/draft', '#/contracts', '#/free-agents']);
-    const foot = () => [...root.querySelectorAll('.os-foot button, .os-foot a')];
+        const foot = () => [...root.querySelectorAll('.os-foot button, .os-foot a')];
     expect(foot().map((b) => b.textContent)).toEqual(['Re-signing']);
     expect(foot()[0]!.getAttribute('href')).toBe('#/contracts');
     r.call({ type: 'marketNext' });

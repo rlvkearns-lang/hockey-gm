@@ -35,7 +35,7 @@ export async function freeAgentsPage(app: App, root: HTMLElement): Promise<void>
     const form = offerForm({
       maxYears: own ? 7 : 6, start, cls: 'fa-offer',
       buttons: (f) => [
-        h('button', { type: 'button', class: 'mini primary', 'data-act': 'offer', disabled: !view.canBid || r.barred, onclick: () => act(() => app.client.bid(r.id, f.terms())) }, 'Offer'),
+        h('button', { type: 'button', class: 'mini primary', 'data-act': 'offer', disabled: !view.canBid || r.barred, onclick: () => { const t = f.check(); if (t !== null) act(() => app.client.bid(r.id, t)); } }, 'Offer'),
         r.mine === null ? null : h('button', { type: 'button', class: 'mini', 'data-act': 'withdraw', onclick: () => act(() => app.client.withdrawBid(r.id)) }, 'Withdraw'),
       ].filter((x): x is HTMLButtonElement => x !== null),
     });
@@ -111,7 +111,7 @@ export async function freeAgentsPage(app: App, root: HTMLElement): Promise<void>
     const place = (): void => {
       table.querySelector('tr.fa-form-row')?.remove();
       side.replaceChildren();
-      for (const tr of table.querySelectorAll<HTMLElement>('tr[data-id]')) tr.classList.toggle('sel', tr.dataset.id === pick.sel);
+      for (const tr of table.querySelectorAll<HTMLElement>('tr[data-id]')) { tr.classList.toggle('sel', tr.dataset.id === pick.sel); tr.setAttribute('aria-selected', String(tr.dataset.id === pick.sel)); }
       const r = pick.sel === null ? undefined : shown.find((x) => x.id === pick.sel);
       if (r === undefined || r.lost !== null || !v.canBid) return;
       const f = formOf(r, act);
@@ -126,10 +126,13 @@ export async function freeAgentsPage(app: App, root: HTMLElement): Promise<void>
       rowClass: (r) => `${r.mine !== null ? 'mine ' : ''}${r.lost !== null ? 'lost-row' : ''}`.trim(),
       onRow: (r, tr) => {
         tr.dataset.id = r.id;
-        tr.addEventListener('click', (e) => {
-          if ((e.target as HTMLElement).closest('a, button')) return;
-          pick.sel = pick.sel === r.id && !wide() ? null : r.id;
-          place();
+        const choose = (): void => { pick.sel = pick.sel === r.id && !wide() ? null : r.id; place(); };
+        if (r.lost === null && v.canBid) tr.tabIndex = 0;
+        tr.addEventListener('click', (e) => { if (!(e.target as HTMLElement).closest('a, button, input, select')) choose(); });
+        tr.addEventListener('keydown', (e) => {
+          if ((e.key !== 'Enter' && e.key !== ' ') || e.target !== tr) return;
+          e.preventDefault();
+          choose();
         });
       },
       empty: 'No one.',

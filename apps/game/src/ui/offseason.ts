@@ -131,11 +131,10 @@ function stepsRow(v: OffseasonView): HTMLElement | null {
   const list = v.steps ?? [];
   if (list.length === 0) return null;
   const href: Record<string, string | undefined> = { lottery: '#/lottery', draft: '#/draft', resign: '#/contracts', fa: '#/free-agents' };
-  return h('div', { class: 'os-steps', role: 'list', 'aria-label': 'Steps of the summer' }, ...list.map((s) => {
+  return h('ul', { class: 'os-steps', 'aria-label': 'Steps of the summer' }, ...list.map((s) => {
     const cls = `step${s.on ? ' on' : ''}${s.done ? ' done' : ''}`;
     const to = href[s.key];
-    return to === undefined ? h('span', { class: cls, role: 'listitem', 'aria-current': s.on ? 'step' : null }, s.label)
-      : h('a', { class: cls, href: to, role: 'listitem', 'aria-current': s.on ? 'step' : null }, s.label);
+    return h('li', { class: cls, 'aria-current': s.on ? 'step' : null }, to === undefined ? h('span', null, s.label) : h('a', { href: to }, s.label));
   }));
 }
 
