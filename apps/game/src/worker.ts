@@ -9,15 +9,16 @@
  */
 import type { CompsFile } from '@hockey/data';
 import { holdDay } from './today';
-import { cancelSend, closeSeason, draftPick, sendScout, setSendFocus, draftSim, loadFromJson, newLeague, onClock, openSummer, revealLottery, saveToJson, setClub, setAutoScout, setDraftAuto, simUntil, startNextSeason, type GameSlot, type CareersFile, type ProspectsFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
+import { advanceMarket, bid, buyOut, cancelSend, closeSeason, enableMarket, marketProblems, marketSim, offerResign, setAutoContracts, setQualify, signFreeAgent, withdrawBid, draftPick, sendScout, setSendFocus, draftSim, loadFromJson, newLeague, onClock, openSummer, revealLottery, saveToJson, setClub, setAutoScout, setDraftAuto, simUntil, startNextSeason, type GameSlot, type CareersFile, type ProspectsFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
 import { simulateQuick, type GameSimulator } from '@hockey/sim';
-import type { AutoScoutReply, DraftReply, FromWorker, Request, ScratchReply, SendScoutReply, SimReply, StarReply, ToWorker, ViewRequest } from './protocol';
+import type { AutoScoutReply, DraftReply, FromWorker, MarketReply, Request, ScratchReply, SendScoutReply, SimReply, StarReply, ToWorker, ViewRequest } from './protocol';
 import { boxView, clubScheduleView, clubTags, dayView, home, standingsView, summary, summerStep, tickersView } from './views';
 import { recordsView } from './views-records';
 import { draftDayView } from './views-draft';
 import { draftBoardView, prospectPanelView, prospectView, prospectsView, toggleStar } from './views-prospects';
 import { staffPageView, staffPickerView } from './views-staff';
 import { offseasonView } from './views-growth';
+import { buyOutCostView, contractsView, freeAgentsView } from './views-market';
 import { linesView, playerCard, playerView, rosterView, scratch, tacticsView } from './views-club';
 import { playoffsView, statsView } from './views-stats';
 
@@ -85,6 +86,9 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
       case 'staff': return staffPageView(need(), comps?.players);
       case 'staffPicker': return staffPickerView(need(), v.scout, comps?.players);
       case 'tickers': return tickersView(need());
+      case 'contracts': return contractsView(need());
+      case 'freeAgents': return freeAgentsView(need());
+      case 'buyOutCost': return buyOutCostView(need(), v.player);
     }
   }
 
@@ -93,7 +97,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
       case 'init': file = msg.file; careers = msg.careers; prospects = msg.prospects; records = msg.records; comps = msg.comps ?? null; return null;
       case 'new': {
         const old = msg.keep === true && state !== null ? state.clubs.find((c) => c.id === msg.club) : undefined;
-        let next = newLeague(league(), msg.club, msg.seed, { growth: true, careers, prospects });
+        let next = newLeague(league(), msg.club, msg.seed, { growth: true, careers, prospects, market: true });
         if (old !== undefined) {
           // A later season's roster holds men the league file does not (rookies) and lacks men who retired: a slot naming a man the new league has is left to the coach, a scratch of him is dropped.
           const here = new Set(next.clubs.find((c) => c.id === msg.club)!.players.map((p) => p.id));
@@ -111,11 +115,18 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
         state = next;
         return summary(state);
       }
-      case 'load': state = settle(loadFromJson(msg.json, file ?? undefined, careers, prospects)); return summary(state);
+      // A save made before the market gets it at once outside a summer (it opens with the market if the season has just ended); inside a summer, when the next season starts.
+      case 'load': state = settle(enableMarket(loadFromJson(msg.json, file ?? undefined, careers, prospects))); return summary(state);
       case 'nextSeason': {
         if (need().offseason === null) throw new Error('not the off-season: the season is still being played');
-        if (summerStep(need()) !== 'ready') throw new Error('the draft is not finished');
-        state = startNextSeason(need());
+        const at = summerStep(need());
+        if (at !== 'ready') throw new Error(at === 'resign' || at === 'fa' ? 'the summer is not finished' : 'the draft is not finished');
+        // A team that cannot start the season is told why (the league's own check, in the page's words).
+        if (need().market !== undefined) {
+          const problems = marketProblems(need());
+          if (problems.length > 0) throw new Error(problems.join(' · '));
+        }
+        state = enableMarket(startNextSeason(need()));
         return summary(state);
       }
       case 'setClub': state = setClub(need(), msg.club, msg.patch); return summary(state);
@@ -179,6 +190,34 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
         }
         state = st;
         const reply: DraftReply = { summary: summary(state), board: draftBoardView(state, comps?.players), ...(refused === undefined ? {} : { refused }), ...(staffPick === undefined ? {} : { staffPick }) };
+        return reply;
+      }
+      case 'offerResign': case 'qualify': case 'buyOut': case 'bid': case 'withdrawBid': case 'autoContracts': case 'marketNext': case 'marketSim': case 'signFreeAgent': {
+        const before = need();
+        let refused: string | undefined;
+        try {
+          switch (msg.type) {
+            case 'offerResign': state = offerResign(before, msg.player, msg.terms); break;
+            case 'qualify': state = setQualify(before, msg.player, msg.on); break;
+            case 'buyOut': state = buyOut(before, msg.player); break;
+            case 'bid': state = bid(before, msg.player, msg.terms); break;
+            case 'withdrawBid': state = withdrawBid(before, msg.player); break;
+            case 'autoContracts': state = setAutoContracts(before, msg.on); break;
+            case 'signFreeAgent': state = signFreeAgent(before, msg.player); break;
+            case 'marketNext': case 'marketSim': {
+              // Only a summer with the re-signing window or free agency open has anything to advance.
+              const step = before.market?.step;
+              if (before.offseason === null || (step !== 'resign' && step !== 'fa')) throw new Error('Nothing to advance');
+              state = msg.type === 'marketNext' ? advanceMarket(before) : marketSim(before);
+              break;
+            }
+          }
+        } catch (e) {
+          // The league says no in plain words; nothing changed.
+          refused = e instanceof Error ? e.message : String(e);
+          state = before;
+        }
+        const reply: MarketReply = { summary: summary(state!), contracts: contractsView(state!), freeAgents: freeAgentsView(state!), ...(refused === undefined ? {} : { refused }) };
         return reply;
       }
       case 'get': return view(msg.view);

@@ -14,6 +14,7 @@ import { decimal, monthDay, pct3, starsOf, untilYear } from './format';
 import { careerRows } from './career-rows';
 import { awardRows, realAwardRows } from './award-words';
 import { gameLine, retiredOf, wholeRating } from './views';
+import { poolMan } from './views-market';
 import { attributePotentials, attributeWas, potentialOf, ratingsBefore, trendOf } from './views-growth';
 import type { TacticChoice, TacticDef, TacticStat, GameLogRow, LineGroup, LineGroupKey, LineOption, LinesView, PlayerCard, PlayerView, RatingGroup, RosterRow, RosterStats, RosterView, TacticsView } from './protocol';
 
@@ -432,10 +433,29 @@ function retiredView(st: LeagueState, r: OffseasonPlayer, real?: CareersFile, re
   };
 }
 
+/** The Player page of a man in the free-agent pool: no team, his ask, his ratings and career; nothing of a roster or a line. */
+function freeAgentView(st: LeagueState, free: NonNullable<ReturnType<typeof poolMan>>, real?: CareersFile, records?: RecordsFile): PlayerView {
+  const p = free.player;
+  return {
+    id: p.id, name: p.name, number: p.number, position: p.position, age: p.age, shoots: p.shoots, catches: isGoalie(p) ? (p.catches ?? 'L') : null,
+    heightCm: p.heightCm, weightKg: p.weightKg, overall: wholeRating(p.overall), club: '', mine: false,
+    style: p.style ? { primary: p.style.primary, secondary: p.style.secondary } : null, badges: p.badges ?? [],
+    status: 'reserve', slot: null, freeAgent: { ask: free.ask, from: free.from },
+    contract: p.contract ?? null,
+    ...draftedOf(p.drafted, p.id),
+    potential: potentialOf(st, p.id), trend: null,
+    ratings: ratingGroups(st, p, attributePotentials(st, p), attributeWas(st, p), ratingsBefore(st, p)),
+    real: p.real, career: careerRows(st, real, p.id), awards: [...awardRows(st.awards, p.id), ...realAwardRows(records, p.nhlId)],
+    regular: null, playoffs: null, log: [], logCovers: 'recent',
+  };
+}
+
 export function playerView(st: LeagueState, id: string, real?: CareersFile, records?: RecordsFile): PlayerView {
   let club: ClubState | undefined, p: LeaguePlayer | undefined;
   for (const c of st.clubs) { const x = c.players.find((q) => q.id === id); if (x !== undefined) { club = c; p = x; break; } }
   if (club === undefined || p === undefined) {
+    const free = poolMan(st, id);
+    if (free !== undefined) return freeAgentView(st, free, real, records);
     const gone = retiredOf(st, id);
     if (gone === undefined) throw new Error(`no player ${id} in the league`);
     return retiredView(st, gone, real, records);
@@ -498,6 +518,15 @@ export function playerCard(st: LeagueState, id: string): PlayerCard {
     return {
       id: p.id, name: p.name, number: p.number, position: p.position, shoots: goalie ? (p.catches ?? 'L') : p.shoots, age: p.age, club: club.id, overall: wholeRating(p.overall), trend: trendOf(st, p.id),
       retired: false, potential: potentialOf(st, p.id), contract: contractShape(p.contract), season,
+      categories: ratingGroups(st, p).map((g) => [g.group, g.average]),
+    };
+  }
+  const free = poolMan(st, id);
+  if (free !== undefined) {
+    const p = free.player, goalie = isGoalie(p);
+    return {
+      id: p.id, name: p.name, number: p.number, position: p.position, shoots: goalie ? (p.catches ?? 'L') : p.shoots, age: p.age, club: '', overall: wholeRating(p.overall), trend: null,
+      retired: false, freeAgent: { ask: free.ask, from: free.from }, potential: potentialOf(st, p.id), contract: contractShape(p.contract), season: null,
       categories: ratingGroups(st, p).map((g) => [g.group, g.average]),
     };
   }

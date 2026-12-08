@@ -7,8 +7,10 @@ import { TUNING, starsOf as leagueStars, standings, tierOf, type AwardPick, type
 import type { AwardPickView, ClubTag, OffseasonView, Potential, Trend } from './protocol';
 import { ord } from './format';
 import { AWARD_KEYS, awardLabel } from './award-words';
-import { clubTags, wholeRating } from './views';
+import { clubTags, summerStep, wholeRating } from './views';
 import { draftDayView } from './views-draft';
+import { summerSteps, signedLeft } from './views-market';
+import { marketProblems } from '@hockey/league';
 
 /** The days a trend mark stays after the growth step that made it. */
 export const TREND_DAYS = 30;
@@ -150,6 +152,9 @@ export function offseasonView(st: LeagueState): OffseasonView {
     rookies: o.rookies.filter((p) => p.club === mine).map((p) => ({ ...dress(p), potential: shownOrThrow(st, p.id) })),
     resigned: o.resigned.filter((x) => x.club === mine).map((x) => ({ id: x.id, name: x.name, years: x.years, capHit: x.capHit })),
     holes: o.holes.slice(),
+    ...signedLeft(st),
+    steps: summerSteps(st, summerStep(st)),
+    problems: st.market !== undefined && st.market.step !== 'season' ? marketProblems(st) : [],
     ...(o.awards === undefined ? {} : awardsView(o.awards, mine)),
     ...(day === null ? {} : { draft: day }),
     ...(o.drafted === undefined ? {} : { drafted: o.drafted.map((x) => ({ ...x, player: onRoster.has(x.id) })) }),

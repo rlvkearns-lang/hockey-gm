@@ -9,8 +9,9 @@ import { penaltyItem } from './penalty-words';
 import { addDays, clock, dayHead, periodLabel, pct3 } from './format';
 import { socialPosts } from './social';
 import { draftLines, isDraftNews } from './views-draft';
+import { signingNews } from './views-market';
 import { rookieIds } from './rookie-class';
-import type { BoxGoal, BoxGoalie, BoxSkater, BoxView, ClubScheduleView, ClubTag, DayView, GameLine, HomeView, Leader, ScorerRow, StandingsView, StopButton, Summary, TickerDay, TickersView } from './protocol';
+import type { BoxGoal, BoxGoalie, BoxSkater, BoxView, ClubScheduleView, ClubTag, DayView, GameLine, HomeView, Leader, NewsLine, ScorerRow, StandingsView, StopButton, Summary, TickerDay, TickersView } from './protocol';
 
 /** A rating as the page shows it: a whole number (the league file stores ratings to one decimal on the raised scale, ruling T12.2). */
 export const wholeRating = (x: number): number => Math.round(x);
@@ -28,8 +29,11 @@ const isUser = (st: LeagueState, s: GameSlot) => s.home === st.userClub || s.awa
 export function summerStep(st: LeagueState): Summary['summer'] {
   if (st.offseason === null) return null;
   const d = st.draft;
-  if (d === undefined || d === null) return 'ready';
+  const m = st.market;
+  // A league with the market: the re-signing window and free agency follow the draft; the summer is ready when the market is done.
+  if (d === undefined || d === null) return m === undefined ? 'ready' : m.step === 'resign' ? 'resign' : m.step === 'fa' ? 'fa' : 'ready';
   if (lotteryShown(d) < d.lottery.length) return 'lottery';
+  if (m !== undefined) return m.step === 'season' ? 'draft' : m.step === 'resign' ? 'resign' : m.step === 'fa' ? 'fa' : 'ready';
   return d.done ? 'ready' : 'draft';
 }
 
@@ -49,6 +53,7 @@ export function summary(st: LeagueState): Summary {
     phase: st.offseason !== null ? 'offseason' : st.phase,
     nextSeason: st.offseason?.next ?? null,
     summer: summerStep(st),
+    market: st.market !== undefined,
     round: st.playoffs?.round ?? null, rounds: st.playoffs?.rounds ?? null,
     userAlive: alive,
     champion: st.playoffs?.champion ?? null,
@@ -187,8 +192,9 @@ const BIG = /reaches (40|50|60) goals|reaches (100|125) points|wins his 40th/;
  * The news box: the user club's items of the last ten days first (newest first), then the league's of the last three
  * days by weight (only the bigger milestones), then by date; twelve in all.
  */
-export function rankNews(st: LeagueState, n = 12, omit: ReadonlySet<string> = new Set()): (NewsItem & { href?: string })[] {
-  if (st.news.length === 0) return [];
+export function rankNews(st: LeagueState, n = 12, omit: ReadonlySet<string> = new Set()): (NewsLine & { href?: string })[] {
+  const signs = signingNews(st).slice(0, 4);
+  if (st.news.length === 0) return signs;
   const latest = st.news[0]!.day;
   // `omit`: games whose result is shown elsewhere (the last game): dropped before anything is cut, so they cannot cost a place.
   const lastPlayed = new Map<string, number>();
@@ -215,7 +221,7 @@ export function rankNews(st: LeagueState, n = 12, omit: ReadonlySet<string> = ne
   let free = Math.max(0, Math.max(6, n - rest.length) - week.size);
   const own = mine.filter((x) => week.has(x) || free-- > 0);
   const draft: NewsItem[] = told.slice(0, 4).map((l) => ({ day: l.day, date: l.date, kind: 'milestone', text: l.text, club: l.club }));
-  return [...draft, ...own, ...rest].slice(0, n);
+  return [...draft, ...signs, ...own, ...rest].slice(0, n);
 }
 
 /** The scores of the last day played, around the league. */

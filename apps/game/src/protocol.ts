@@ -4,8 +4,11 @@
  * view-model is plain data (structured-clone safe), already trimmed to what a page shows, with players by name.
  */
 import type { CompsFile } from '@hockey/data';
-import type { Focus, GameLine as ProspectGame, Report, CareersFile, ClubCap, ClubPatch, Contract, GoalieTotal, LeagueFile, NewsItem, NamedStop, ProspectsFile, RealLine, RecordsFile, SimStop, SkaterTotal, StandingRow } from '@hockey/league';
+import type { DeadMoney, Focus, GameLine as ProspectGame, LostReason, OfferStand, Report, CareersFile, ClubCap, ClubPatch, Contract, Terms, GoalieTotal, LeagueFile, NewsItem, NamedStop, ProspectsFile, RealLine, RecordsFile, SimStop, SkaterTotal, StandingRow } from '@hockey/league';
 import type { SimTeam } from '@hockey/sim';
+
+/** A news line: the league's kinds, and 'signing' (a signing of note in the summer's market, told by the page from the market's list). */
+export type NewsLine = Omit<NewsItem, 'kind'> & { kind: NewsItem['kind'] | 'signing' };
 
 export type ClubTag = { id: string; name: string; colour: string; conference: string; division: string };
 
@@ -50,7 +53,13 @@ export type ViewRequest =
   /** The men a scout can be sent to: the undrafted class of his region, our staff's order first. */
   | { kind: 'staffPicker'; scout: string }
   /** The top bar's two tickers: the next seven days of the user's team and the social posts. */
-  | { kind: 'tickers' };
+  | { kind: 'tickers' }
+  /** The user team's contracts, cap and (in the summer) the expiring men. */
+  | { kind: 'contracts' }
+  /** The free-agent pool with the GM's offers. */
+  | { kind: 'freeAgents' }
+  /** What buying out one of the user team's men would cost: the dead money a season, the last season it runs through and the seasons it runs. */
+  | { kind: 'buyOutCost'; player: string };
 
 export type StatsQuery = {
   who: 'skaters' | 'goalies';
@@ -101,6 +110,21 @@ export type Request =
   | { type: 'draftStaffPick' }
   /** Turn over the next place of the lottery (all of them with `all`). */
   | { type: 'lotteryReveal'; all?: boolean }
+  /** Re-sign one of the GM's expiring men on these terms: he signs, or the reply's views carry his counter. */
+  | { type: 'offerResign'; player: string; terms: Terms }
+  /** Keep (`on`) or give up the rights to an expiring restricted man (the re-signing window). */
+  | { type: 'qualify'; player: string; on: boolean }
+  | { type: 'buyOut'; player: string }
+  /** Place or replace the GM's offer to a free agent (free agency). */
+  | { type: 'bid'; player: string; terms: Terms }
+  | { type: 'withdrawBid'; player: string }
+  | { type: 'autoContracts'; on: boolean }
+  /** The next step of the summer's market (the window closes, or one day of free agency). */
+  | { type: 'marketNext' }
+  /** The rest of the summer's market. */
+  | { type: 'marketSim' }
+  /** Sign a free agent for a season at today's ask (in the season, or after the summer). */
+  | { type: 'signFreeAgent'; player: string }
   | { type: 'get'; view: ViewRequest };
 export type ToWorker = Request & { id: number };
 
@@ -125,8 +149,10 @@ export type Summary = {
   phase: 'regular' | 'playoffs' | 'done' | 'offseason';
   /** The season that Start would begin ("2027-28") in the off-season, otherwise null. */
   nextSeason: string | null;
-  /** The summer's next step: the lottery to turn over, the draft to make, or ready for the next season; null outside the off-season. */
-  summer: 'lottery' | 'draft' | 'ready' | null;
+  /** The summer's next step: the lottery to turn over, the draft to make, the re-signing window, free agency, or ready for the next season; null outside the off-season. */
+  summer: 'lottery' | 'draft' | 'resign' | 'fa' | 'ready' | null;
+  /** The league has the contracts market (a new game, or a save that was given it). */
+  market: boolean;
   /** The current playoff round (1-based) and how many there are; null in the regular season. */
   round: number | null; rounds: number | null;
   /** Whether the user club has a game still to come. */
@@ -178,7 +204,7 @@ export type HomeView = {
   /** The date of the last game on the schedule: days after it cannot be simmed to. */
   lastDate: string;
   /** Ranked: the user club's items first (see views.ts rankNews), without the last game (the headline shows it). */
-  news: (NewsItem & { playerName?: string; href?: string })[];
+  news: (NewsLine & { playerName?: string; href?: string })[];
   /** The last day's scores around the league. */
   lastNight: { date: string; games: GameLine[] } | null;
   division: StandingRow[];
@@ -360,6 +386,8 @@ export type PlayerView = {
   real: RealLine | null;
   /** His seasons: real and the save's, the Career row last; `cells` follow `columns` after Season and Team. */
   career: { regular: CareerRow[]; playoffs: CareerRow[]; columns: string[] };
+  /** A man in the free-agent pool: `club` is '' and this carries his ask (years and cap hit today) and the team he left. */
+  freeAgent?: { ask: Terms; from: string | null };
   /** A man who retired this summer: the page shows only what the summary knows. */
   retired?: boolean;
   /** With `retired`: he was released (an arrival pushed him out), not retired. */
@@ -378,6 +406,8 @@ export type PlayerCard = {
   retired: boolean;
   /** With `retired`: released, not retired. */
   released?: boolean;
+  /** A man in the free-agent pool: `club` is '' and this carries his ask and the team he left. */
+  freeAgent?: { ask: Terms; from: string | null };
   potential: Potential | null;
   contract: { capHit: number; yearsLeft: number; expiry: 'UFA' | 'RFA' } | null;
   season: { gp: number; g: number; a: number; p: number } | { gp: number; w: number; svPct: string; gaa: string } | null;
@@ -419,6 +449,11 @@ export type OffseasonView = {
   /** The user's team only. */
   rookies: { id: string; name: string; age: number; position: string; overall: number; potential: Potential }[];
   resigned: { id: string; name: string; years: number; capHit: number }[];
+  /** The summer's market: who joined the user's team (re-signings are not here), who left it (`to` null while unsigned), the steps with the current one lit, why the team cannot start the season. Empty in a league with no market. */
+  signed: { id: string; name: string; position: string; from: string | null; years: number; capHit: number }[];
+  left: { id: string; name: string; position: string; to: string | null; years: number | null; capHit: number | null }[];
+  steps: { key: 'lottery' | 'draft' | 'resign' | 'fa' | 'ready'; label: string; on: boolean; done: boolean }[];
+  problems: string[];
   /** The slots of the owner's lines a retirement left empty. */
   holes: string[];
   /** The closed season's awards; all four are absent in a summer saved before awards existed. `team` is an abbreviation; `winners`: how many leading picks won (the rest are finalists; a Jennings has several winners). */
@@ -468,7 +503,36 @@ export type Views = {
   staff: StaffPageView;
   staffPicker: StaffPickerView;
   tickers: TickersView;
+  contracts: ContractsView;
+  freeAgents: FreeAgentsView;
+  buyOutCost: { hit: number; through: string; seasons: number };
 };
+
+/** The Contracts page: one row for each man signed for the coming season (an expiring man is in `expiring`, not here). `hits`: the cap hit in each of `seasons`, null where his deal does not cover it. `expiring` (row): his deal ends with the first season. */
+export type ContractRow = { id: string; name: string; age: number; position: string; overall: number; hits: (number | null)[]; expiry: 'UFA' | 'RFA'; expiring: boolean };
+/**
+ * An expiring man (the summer's two windows only). `ask`: what he wants; `qualified`: a restricted man's rights kept (null for an unrestricted one); `refused`, `counter`, `short`: the talk
+ * so far (`short` what was wrong with the last offer); `signed`: the terms once he signed (`ask` and `lastHit` then read his new deal).
+ */
+export type ExpiringRow = { id: string; name: string; age: number; position: string; overall: number; lastHit: number; status: 'UFA' | 'RFA'; ask: Terms; qualified: boolean | null; refused: number; counter: Terms | null; short: 'money' | 'longer' | 'shorter' | null; talks: boolean; signed: Terms | null };
+export type CapView = { hit: number; dead: number; space: number; upper: number; lower: number; offers: number };
+export type ContractsView = {
+  /** The next five season labels, the one a deal signed now starts in first. */
+  seasons: string[];
+  rows: ContractRow[]; totals: number[];
+  cap: CapView;
+  counts: { F: number; D: number; G: number };
+  dead: DeadMoney[];
+  step: 'season' | 'resign' | 'fa' | 'done';
+  expiring: ExpiringRow[];
+  auto: boolean; problems: string[];
+  canBuyOut: boolean;
+};
+/** A man in the pool. `offers`: how many computer teams have an offer to him; `mine`: the GM's own offer and where it stands; `lost`: a man the GM bid for who signed elsewhere (he is not in the pool any more: `ask` is what he signed for). */
+export type FreeAgentRow = { id: string; name: string; age: number; position: string; type: string | null; overall: number; potential: Potential | null; from: string | null; ask: Terms; offers: number; mine: { terms: Terms; stand: OfferStand | null } | null; lost: { to: string; terms: Terms; reason: LostReason } | null; fits: boolean; barred: boolean };
+export type FreeAgentsView = { step: 'season' | 'resign' | 'fa' | 'done'; day: number; days: number; rows: FreeAgentRow[]; cap: CapView; auto: boolean; canBid: boolean; canSign: boolean };
+/** The reply to each market request: the fresh views, and the refusal's words when the league said no (the state is then unchanged). */
+export type MarketReply = { summary: Summary; contracts: ContractsView; freeAgents: FreeAgentsView; refused?: string };
 
 /** The Records page. Seasons read "1985-86"; `team` is the NHL's text as given (a save's team is its id, drawn as a chip: `sim` rows). Lists are best first. */
 export type RecordsView = {
