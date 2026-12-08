@@ -12,7 +12,7 @@ import { holdDay } from './today';
 import { advanceMarket, bid, buyOut, cancelSend, closeSeason, enableMarket, marketProblems, marketSim, offerResign, setAutoContracts, setQualify, signFreeAgent, withdrawBid, draftPick, sendScout, setSendFocus, draftSim, loadFromJson, newLeague, onClock, openSummer, revealLottery, saveToJson, setClub, setAutoScout, setDraftAuto, simUntil, startNextSeason, type GameSlot, type CareersFile, type ProspectsFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
 import { simulateQuick, type GameSimulator } from '@hockey/sim';
 import type { AutoScoutReply, DraftReply, FromWorker, MarketReply, Request, ScratchReply, SendScoutReply, SimReply, StarReply, ToWorker, ViewRequest } from './protocol';
-import { boxView, clubScheduleView, clubTags, dayView, home, standingsView, summary, summerStep, tickersView } from './views';
+import { draftOver, boxView, clubScheduleView, clubTags, dayView, home, standingsView, summary, summerStep, tickersView } from './views';
 import { recordsView } from './views-records';
 import { draftDayView } from './views-draft';
 import { draftBoardView, prospectPanelView, prospectView, prospectsView, toggleStar } from './views-prospects';
@@ -30,7 +30,7 @@ const now = (): number => (typeof performance !== 'undefined' ? performance.now(
  */
 const unstick = (st: LeagueState): LeagueState => {
   const d = st.draft;
-  if (d === undefined || d === null || d.done || d.at >= d.picks.length) return st;
+  if (d === undefined || d === null || draftOver(st) || d.at >= d.picks.length) return st;
   if (onClock(st)?.club !== st.userClub || d.auto) return st;
   return (st.prospects ?? []).some((p) => p.year === d.year && p.club === null) ? st : closeSeason(st);
 };
@@ -171,7 +171,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
         else if (msg.type === 'draftStaffPick') {
           // The clock ran out: one pick by the staff for his team, the way auto draft makes it (auto goes on for that one pick and back to what it was).
           const d = st.draft!;
-          if (d.done || onClock(st)?.club !== st.userClub || d.auto) refused = 'his team is not on the clock';
+          if (draftOver(st) || onClock(st)?.club !== st.userClub || d.auto) refused = 'his team is not on the clock';
           else {
             const at = d.at;
             st = unstick(setDraftAuto(draftSim(setDraftAuto(st, true), 'next'), false));

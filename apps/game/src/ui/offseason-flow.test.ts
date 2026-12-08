@@ -76,6 +76,8 @@ describe('the summary says where the summer stands', () => {
     r.call({ type: 'lotteryReveal', all: true });
     expect(r.sum().summer).toBe('draft');
     r.call({ type: 'draftSim', until: 'end' });
+    expect(r.sum().summer).toBe('resign');
+    r.call({ type: 'marketSim' });
     expect(r.sum().summer).toBe('ready');
   });
   it('null in the playoffs; "ready" for an off-season with no draft', () => {
@@ -97,6 +99,8 @@ describe('the worker will not start the season with the draft open', () => {
     expect(() => r.call({ type: 'nextSeason' })).toThrow('the draft is not finished');
     expect(r.handler.state()!.offseason).not.toBeNull();
     r.call({ type: 'draftSim', until: 'end' });
+    expect(() => r.call({ type: 'nextSeason' })).toThrow('the summer is not finished');
+    r.call({ type: 'marketSim' });
     const s = r.call<Summary>({ type: 'nextSeason' });
     expect(s).toMatchObject({ phase: 'regular', summer: null });
   });
@@ -108,6 +112,7 @@ describe('a draft can always end', () => {
     r.call({ type: 'lotteryReveal', all: true });
     r.call({ type: 'draftAuto', on: true });
     r.call({ type: 'draftSim', until: 'end' });
+    r.call({ type: 'marketSim' });
     expect(r.handler.state()!.draft!.done).toBe(true);
     expect(r.sum().summer).toBe('ready');
   });
@@ -121,6 +126,7 @@ describe('a draft can always end', () => {
       const board = r.call<{ rows: { id: string }[] }>({ type: 'get', view: { kind: 'draftBoard' } });
       r.call({ type: 'draftPick', prospect: board.rows[0]!.id });
     }
+    r.call({ type: 'marketSim' });
     expect(r.handler.state()!.draft!.done).toBe(true);
     expect(r.sum().summer).toBe('ready');
   });
@@ -181,6 +187,7 @@ describe('the off-season page', () => {
     expect(foot(root).map((b) => b.textContent)).toEqual(['Draft']);
     expect(foot(root)[0]!.getAttribute('href')).toBe('#/draft');
     r.call({ type: 'draftSim', until: 'end' });
+    r.call({ type: 'marketSim' });
     root = await page(offseasonPage, r.app);
     expect(root.querySelector('.lottery')).toBeNull();
     expect(foot(root).map((b) => b.textContent)).toEqual(['Start 2027-28']);

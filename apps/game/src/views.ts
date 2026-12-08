@@ -25,6 +25,9 @@ const LABEL: Record<NamedStop, string> = {
 
 const isUser = (st: LeagueState, s: GameSlot) => s.home === st.userClub || s.away === st.userClub;
 
+/** The draft is over for the page: the league says so, or (a market league keeps `draft.done` false until the whole summer completes) the market has left its 'season' step this summer. */
+export const draftOver = (st: LeagueState): boolean => st.draft?.done === true || (st.market !== undefined && st.offseason !== null && st.market.step !== 'season');
+
 /** Where the summer stands: the lottery not all turned over, the draft not done, or ready (a draft done, or none this summer). Null outside the off-season. */
 export function summerStep(st: LeagueState): Summary['summer'] {
   if (st.offseason === null) return null;
@@ -34,7 +37,7 @@ export function summerStep(st: LeagueState): Summary['summer'] {
   if (d === undefined || d === null) return m === undefined ? 'ready' : m.step === 'resign' ? 'resign' : m.step === 'fa' ? 'fa' : 'ready';
   if (lotteryShown(d) < d.lottery.length) return 'lottery';
   if (m !== undefined) return m.step === 'season' ? 'draft' : m.step === 'resign' ? 'resign' : m.step === 'fa' ? 'fa' : 'ready';
-  return d.done ? 'ready' : 'draft';
+  return draftOver(st) ? 'ready' : 'draft';
 }
 
 export function summary(st: LeagueState): Summary {

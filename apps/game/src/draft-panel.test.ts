@@ -113,7 +113,9 @@ describe('the summer step', () => {
     const sc = board(r).rows.find((x) => x.scouted && x.position !== 'G')!;
     expect(panel(r, sc.id).games.length).toBeGreaterThan(0);
     r.call<DraftReply>({ type: 'lotteryReveal', all: true });
-    const end = r.call<DraftReply>({ type: 'draftSim', until: 'end' }).board;
+    r.call<DraftReply>({ type: 'draftSim', until: 'end' });
+    r.call({ type: 'marketSim' });
+    const end = board(r);
     expect(end.rows.every((x) => x.s === null && x.plusMinus === null && x.pim === null)).toBe(true);
     const left = end.rows.find((x) => x.position !== 'G')!;
     const v = panel(r, left.id);
@@ -138,7 +140,8 @@ describe('a save from before scouting, in the middle of a draft', () => {
     r.call<DraftReply>({ type: 'draftSim', until: 'mine' });
     const end = r.call<DraftReply>({ type: 'draftSim', until: 'end' });
     expect(end.board.day!.done).toBe(true);
-    expect(end.summary.summer).toBe('ready');
+    expect(end.summary.summer).toBe('resign');
+    expect(r.call<{ summary: Summary }>({ type: 'marketSim' }).summary.summer).toBe('ready');
   });
 });
 

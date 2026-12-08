@@ -380,6 +380,8 @@ describe('the worker: seasons roll over', () => {
     expect(() => call({ type: 'sim', stop: 'week' })).toThrow(/off-season/);
     expect(() => call({ type: 'nextSeason' })).toThrow('the draft is not finished');
     call({ type: 'draftSim', until: 'end' });
+    expect(() => call({ type: 'nextSeason' })).toThrow('the summer is not finished');
+    call({ type: 'marketSim' });
     const s = call<Summary>({ type: 'nextSeason' });
     expect(s.season).toBe('2027-28');
     expect(s.phase).toBe('regular');
@@ -433,6 +435,7 @@ describe('the worker: seasons roll over', () => {
     call({ type: 'new', club: 'TOR', seed: 12 });
     call({ type: 'sim', stop: 'end' });
     call({ type: 'draftSim', until: 'end' });
+    call({ type: 'marketSim' });
     call({ type: 'nextSeason' });
     const club = handler.state()!.clubs.find((c) => c.id === 'TOR')!;
     const inFile = new Set(FILE.clubs.find((c) => c.id === 'TOR')!.players.map((p) => p.id));

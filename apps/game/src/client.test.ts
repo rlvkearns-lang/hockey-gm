@@ -39,6 +39,8 @@ describe('the page-side fallback', () => {
     await expect(c.sim('week')).rejects.toThrow(/off-season/);
     await expect(c.nextSeason()).rejects.toThrow('the draft is not finished');
     await c.draftSim('end');
+    await expect(c.nextSeason()).rejects.toThrow('the summer is not finished');
+    await c.marketSim();
     const s = await c.nextSeason();
     expect(s).toMatchObject({ season: '2027-28', phase: 'regular', nextSeason: null });
   }, 60_000);

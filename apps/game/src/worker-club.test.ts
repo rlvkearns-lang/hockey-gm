@@ -480,6 +480,9 @@ describe('years left on a chip through the summer', () => {
     for (const id of three) expect(left(id)).toBe(3);
     call({ type: 'sim', stop: 'seasonEnd' });
     call({ type: 'sim', stop: 'end' });
+    call({ type: 'draftSim', until: 'end' });
+    call({ type: 'autoContracts', on: true });
+    call({ type: 'marketSim' });
     const st = handler.state()!;
     expect(st.offseason).not.toBeNull();
     const signed = st.offseason!.resigned.filter((r) => r.club === 'VAN');
@@ -488,7 +491,6 @@ describe('years left on a chip through the summer', () => {
     const kept = three.filter((id) => club().players.some((p) => p.id === id));
     expect(kept.length).toBeGreaterThan(0);
     for (const id of kept) expect(left(id)).toBe(2);
-    call({ type: 'draftSim', until: 'end' });
     call({ type: 'nextSeason' });
     for (const id of kept.filter((k) => club().players.some((p) => p.id === k))) expect(left(id)).toBe(2);
   });

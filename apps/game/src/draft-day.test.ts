@@ -204,6 +204,7 @@ describe('draft day: picks', () => {
     expect(end.done).toBe(true);
     expect(end.onClock).toBeNull();
     expect(end.picks.filter((p) => p.prospect === null)).toHaveLength(0);
+    r.call({ type: 'marketSim' });
     const v = off(r);
     expect(v.drafted).toHaveLength(7);
     expect(v.drafted!.map((x) => x.round)).toEqual([1, 2, 3, 4, 5, 6, 7]);
@@ -226,12 +227,15 @@ describe('draft day: picks', () => {
     const r = open();
     expect(() => r.call({ type: 'nextSeason' })).toThrow('the draft is not finished');
     sim(r, 'end');
+    expect(() => r.call({ type: 'nextSeason' })).toThrow('the summer is not finished');
+    r.call({ type: 'marketSim' });
     expect(r.call<Summary>({ type: 'nextSeason' })).toMatchObject({ season: '2027-28', phase: 'regular' });
     expect(r.handler.state()!.draft).toBeUndefined();
     const b = open();
     sim(b, 'mine');
     expect(() => b.call({ type: 'nextSeason' })).toThrow('the draft is not finished');
     sim(b, 'end');
+    b.call({ type: 'marketSim' });
     expect(b.call<Summary>({ type: 'nextSeason' }).phase).toBe('regular');
     const st = b.handler.state()!;
     expect(st.draft).toBeUndefined();
@@ -327,6 +331,7 @@ describe('a save from before the draft', () => {
     expect(v.day).toMatchObject({ lotteryOf: 16, done: false });
     reveal(r, true);
     expect(sim(r, 'end').board.day!.done).toBe(true);
+    r.call({ type: 'marketSim' });
     expect(off(r).drafted!.length).toBeGreaterThan(0);
     const next = r.call<{ phase: string }>({ type: 'nextSeason' });
     expect(next).toBeDefined();

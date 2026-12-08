@@ -494,7 +494,10 @@ describe('the off-season', () => {
     expect($('.sim [data-step]')!.getAttribute('aria-current')).toBe('page');
     // The staff run the draft from its page; the bar then offers the season, and so does the page's band.
     (await until(() => $<HTMLButtonElement>('button[data-act="auto"]'))).click();
-    (await until(() => $<HTMLButtonElement>('button[data-act="sim-end"]'))).click();
+    const simEnd = await until(() => $<HTMLButtonElement>('button[data-act="sim-end"]'));
+    await client().draftSim('end');
+    await client().marketSim();
+    simEnd.click();
     await until(() => $('.draft-bar [data-start]'));
     expect($$('.sim button').map((b) => b.textContent)).toEqual(['Start 2027-28']);
     location.hash = '#/offseason';
@@ -566,7 +569,10 @@ describe('the off-season', () => {
     (await until(() => $<HTMLButtonElement>('button[data-act="reveal-all"]'))).click();
     (await until(() => $<HTMLButtonElement>('button[data-act="to-draft"]'))).click();
     (await until(() => $<HTMLButtonElement>('button[data-act="auto"]'))).click();
-    (await until(() => $<HTMLButtonElement>('button[data-act="sim-end"]'))).click();
+    const simEnd = await until(() => $<HTMLButtonElement>('button[data-act="sim-end"]'));
+    await client().draftSim('end');
+    await client().marketSim();
+    simEnd.click();
     (await until(() => $<HTMLButtonElement>('.draft-bar button[data-start]'))).click();
     await until(() => $('.home-grid') && location.hash === '#/home');
     await until(() => !$('.topbar')!.classList.contains('busy'));

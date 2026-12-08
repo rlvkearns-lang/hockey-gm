@@ -6,6 +6,7 @@
 import { lotteryShown, type LeagueState, type NewsItem } from '@hockey/league';
 import { addDays, ord } from './format';
 import type { DraftDayView } from './protocol';
+import { draftOver } from './views';
 
 /** A man picked: a prospect still held, else a player now on a roster (he arrived this summer, with the id he had). */
 function pickedMan(st: LeagueState): Map<string, { id: string; name: string; position: string; player: boolean }> {
@@ -34,8 +35,9 @@ export function draftDayView(st: LeagueState): DraftDayView | null {
     const p = k.prospect === null ? undefined : men.get(k.prospect);
     return { round: k.round, overall: k.overall, club: k.club, mine: k.club === me, prospect: p ?? null };
   }) : [];
-  const clock = all && !d.done ? d.picks[d.at] : undefined;
-  const next = all && !d.done ? d.picks.slice(d.at).find((k) => k.club === me) : undefined;
+  const over = draftOver(st);
+  const clock = all && !over ? d.picks[d.at] : undefined;
+  const next = all && !over ? d.picks.slice(d.at).find((k) => k.club === me) : undefined;
   return {
     year: d.year,
     lottery: revealed(st).map((l) => ({ club: l.club, name: nameOfClub(st, l.club), before: l.before, after: l.after, mine: l.club === me })),
@@ -43,7 +45,7 @@ export function draftDayView(st: LeagueState): DraftDayView | null {
     picks, at: d.at,
     onClock: clock === undefined ? null : { round: clock.round, overall: clock.overall, club: clock.club, mine: clock.club === me },
     mineNext: next === undefined ? null : { round: next.round, overall: next.overall },
-    auto: d.auto, done: d.done,
+    auto: d.auto, done: over,
   };
 }
 
