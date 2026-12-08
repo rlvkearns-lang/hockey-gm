@@ -4,12 +4,11 @@
  * a short plain-words message and changes nothing.
  */
 import { releaseWithDeadMoney, buyOutOf, cannotSign, signTo, askToday, upperFor, firstSeasonOf, capNext, gmStanding } from './market';
-import { groupOf, askOf, preferredYears, worth } from './value';
+import { groupOf, maxHitOf, askOf, preferredYears, worth } from './value';
 import { TUNING } from './tuning';
 import type { ClubState, GmOffer, LeaguePlayer, LeagueState, MarketState, ResignTalk, Terms } from './types';
 
 const M = TUNING.market;
-const maxHitOf = (upper: number): number => Math.floor((M.maxShare * upper) / M.round) * M.round;
 
 const marketOf = (st: LeagueState): MarketState => {
   if (st.market === undefined) throw new Error('The market is off');

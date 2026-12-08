@@ -23,7 +23,7 @@ import { TUNING } from './tuning';
 import { dropGone } from './scouting';
 import { nextUpper, openResign, marketSim } from './market';
 import { marketProblems } from './market-gm';
-import { askOf, directionsOf, minimumHit } from './value';
+import { askOf, directionsOf, lowerOf, minimumHit } from './value';
 import { mix32 } from './util';
 import type { FreeAgent, Alumnus, CareerBook, LastSeason, ClubState, Contract, Dev, HistoryEntry, LeaguePlayer, LeagueState, Mover, OffseasonPlayer, OffseasonSummary, Prospect } from './types';
 
@@ -228,7 +228,7 @@ function settleCaps(st: LeagueState): void {
   const L = TUNING.capLimits;
   const upper = Math.round((st.capLimits.upper * (1 + L.raise)) / L.round) * L.round;
   const market = st.market !== undefined;
-  st.capLimits = { upper, lower: Math.floor((upper * L.lower) / 100_000) * 100_000 };
+  st.capLimits = { upper, lower: lowerOf(upper) };
   if (market) {
     // Market leagues: the cap is a rule. A team's dead money for the new season is counted apart from its players' hits.
     const first = nextSeasonLabel(st.season);
@@ -381,7 +381,7 @@ function signNew(st: LeagueState, retiredNames: readonly string[]): { rookies: O
   if (st.prospects !== undefined) st.prospects = waiting;
   if (released.length > 0) {
     if (st.market === undefined) archive(st, released, before, 'released');
-    else if (st.market !== undefined) {
+    else {
       // Market leagues: a man an arrival pushes out joins the pool (his records stay).
       const gone = new Map(before.flatMap((c) => c.players.filter((p) => released.some((r) => r.id === p.id)).map((p) => [p.id, p] as const)));
       const upper = nextUpper(st);

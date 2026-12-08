@@ -3,7 +3,7 @@
  * with who signed and left, and the news lines of signings. Everything is made from the league state on each request: the page stores nothing of it.
  */
 import {
-  askOf, askToday, buyOutCost, cannotSign, capNext, gmStanding, firstSeasonOf, groupOf, marketHit, marketProblems, nextSeasonLabel, nextUpper, upperFor, TUNING,
+  askOf, askToday, buyOutCost, cannotSign, capNext, gmStanding, firstSeasonOf, groupOf, lowerOf, marketHit, marketProblems, nextSeasonLabel, nextUpper, upperFor, TUNING,
   type ClubState, type GmOffer, type LeaguePlayer, type LeagueState, type LostReason, type OfferStand, type ResignTalk,
 } from '@hockey/league';
 import { addDays } from './format';
@@ -30,8 +30,6 @@ const userTeam = (st: LeagueState): ClubState => {
 
 /** The season label a deal signed now would start in: next season through the summer, the current one in the season. */
 const firstOf = (st: LeagueState): string => (st.market !== undefined ? firstSeasonOf(st) : st.offseason !== null ? nextSeasonLabel(st.season) : st.season);
-
-const lowerOf = (upper: number): number => Math.floor((upper * TUNING.capLimits.lower) / 100_000) * 100_000;
 
 const sumOffers = (offers: GmOffer[]): number => offers.reduce((a, o) => (o.lost === undefined ? a + o.terms.capHit : a), 0);
 

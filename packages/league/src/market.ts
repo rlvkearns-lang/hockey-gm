@@ -4,7 +4,7 @@
  * asks and the teams' views come from value.ts (streams `market:...`).
  */
 import { streamOf } from './growth';
-import { groupOf, minimumHit, marketHit, preferredYears, askOf, worth, teamPays } from './value';
+import { groupOf, lowerOf, maxHitOf, minimumHit, marketHit, preferredYears, askOf, worth, teamPays } from './value';
 import { flatContract, nextSeasonLabel } from './labels';
 import { completeSummer, without } from './offseason';
 import { standings } from './standings';
@@ -64,7 +64,7 @@ export function cannotSign(st: LeagueState, clubId: string, p: LeaguePlayer, ter
   if (!Number.isFinite(terms.capHit) || !Number.isInteger(terms.capHit / M.round)) return `Cap hit must be in steps of $${M.round.toLocaleString('en-US')}`;
   const upper = upperFor(st);
   if (terms.capHit < minimumHit(upper)) return 'Under the minimum';
-  if (terms.capHit > Math.floor((M.maxShare * upper) / M.round) * M.round) return 'Over the maximum';
+  if (terms.capHit > maxHitOf(upper)) return 'Over the maximum';
   const g = groupOf(p.position);
   const have = signedCount(c)[g] - (p.expiring !== true && c.players.some((q) => q.id === p.id) ? 1 : 0);
   if (have >= TUNING.rookies.minimum[g] + TUNING.prospects.arrive.over[g]) return 'No roster spot';
@@ -211,9 +211,6 @@ const roomOf = (g: Group): number => TUNING.rookies.minimum[g] + TUNING.prospect
 const DRESSED: Record<Group, number> = { F: TUNING.dress.forwards, D: TUNING.dress.defence, G: TUNING.dress.goalies };
 /** Spots at the start of the summer's roles: top 6 F, top 4 D, the starter. */
 const ROLE: Record<Group, number> = { F: 6, D: 4, G: 1 };
-/** The lower limit of the season a summer deal starts in, for an upper limit. */
-const lowerOf = (upper: number): number => Math.floor((upper * TUNING.capLimits.lower) / 100_000) * 100_000;
-const maxHitOf = (upper: number): number => Math.floor((M.maxShare * upper) / M.round) * M.round;
 
 
 /** The cap hit he asks today: his ask, falling from day `askDropFrom` on (of the original) down to `max(minimumHit, marketHit × askFloor)`; rounded to 25,000. */

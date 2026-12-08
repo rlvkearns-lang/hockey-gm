@@ -13,6 +13,12 @@ const M = TUNING.market;
 const clamp = (x: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, x));
 const snap = (x: number): number => Math.round(x / M.round) * M.round;
 
+/** The highest cap hit a deal may carry for an upper limit: `maxShare` of it, rounded down to `round`. */
+export const maxHitOf = (upper: number): number => Math.floor((M.maxShare * upper) / M.round) * M.round;
+
+/** The lower limit for an upper limit: `capLimits.lower` of it, rounded down to $100K. */
+export const lowerOf = (upper: number): number => Math.floor((upper * TUNING.capLimits.lower) / 100_000) * 100_000;
+
 /** G for a goalie, D for LD and RD, else F. */
 export const groupOf = (position: string): 'F' | 'D' | 'G' => (position === 'G' ? 'G' : position === 'LD' || position === 'RD' ? 'D' : 'F');
 
@@ -47,7 +53,7 @@ export function marketShare(p: LeaguePlayer, st: LeagueState, rfa = false): numb
 
 /** `marketShare` in dollars for an upper limit: rounded to `round`, never under the minimum. */
 export function marketHit(p: LeaguePlayer, st: LeagueState, upper: number, rfa = false): number {
-  return clamp(snap(marketShare(p, st, rfa) * upper), minimumHit(upper), Math.floor((M.maxShare * upper) / M.round) * M.round);
+  return clamp(snap(marketShare(p, st, rfa) * upper), minimumHit(upper), maxHitOf(upper));
 }
 
 /** The years he prefers this summer (seeded: `market:years:<season>`). */
@@ -76,7 +82,7 @@ export function askOf(p: LeaguePlayer, st: LeagueState, upper: number, rfa = fal
   let ask = snap(market * factor);
   if (ask < market * lo) ask = Math.ceil((market * lo) / M.round) * M.round;
   if (ask > market * hi) ask = Math.floor((market * hi) / M.round) * M.round;
-  return { years, capHit: clamp(ask, minimumHit(upper), Math.floor((M.maxShare * upper) / M.round) * M.round) };
+  return { years, capHit: clamp(ask, minimumHit(upper), maxHitOf(upper)) };
 }
 
 /** What an offer is worth to him a year: its cap hit less `yearCost` for each year away from `prefer`. */
