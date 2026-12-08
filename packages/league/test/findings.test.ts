@@ -15,6 +15,7 @@ import { CHAR_OCCASION, CLASH, OCCASION_OF, SUBJECT, TEMPLATES, VOICES, parseWor
 import { readOf, staffView } from '../src/scouting';
 import { WORD } from '../src/report-words';
 import { fakeSim, leagueFile } from './helpers';
+import { gauss, streamOf } from '../src/growth';
 
 const file = prospectsJson as unknown as ProspectsFile;
 const past = (compsJson as unknown as CompsFile).players;
@@ -836,13 +837,17 @@ describe('final fixes: comps, clashes, work words', () => {
     expect(WORDINGS.bigAndMoves!.some((w) => w.text === 'Big man who moves beautifully on skates')).toBe(true);
   });
 
-  it('4: a man shows the same work words in his first and his third season with a team (the state season moves, nothing else)', () => {
+  it('4: his work is his next three growth steps from the season in hand, as the league will draw them (ledger S.34: true of what happens next, so it can change from summer to summer)', () => {
     const st = classes[0]!;
-    let n = 0;
+    const next = (s: string): string => { const y = Number(s.slice(0, 4)) + 1; return `${y}-${String((y + 1) % 100).padStart(2, '0')}`; };
+    let n = 0, moved = 0;
     for (const p of st.prospects!.slice(0, 60)) {
-      const a = characterOf(st, p), b = characterOf({ ...st, season: '2028-29' }, p);
-      expect(b.work, p.id).toBe(a.work); n++;
+      const z = (s: string): number => gauss(streamOf(st.seed, p.id, `prospect-grow:${s}`));
+      const s1 = st.season, s2 = next(s1), s3 = next(s2);
+      expect(characterOf(st, p).work, p.id).toBeCloseTo((z(s1) + z(s2) + z(s3)) / Math.sqrt(3), 12); n++;
+      if (characterOf({ ...st, season: next(s1) }, p).work !== characterOf(st, p).work) moved++;
     }
     expect(n).toBe(60);
+    expect(moved).toBeGreaterThan(50);
   });
 });

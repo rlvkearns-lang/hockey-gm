@@ -9,8 +9,8 @@ import type { DraftBoardView, ProspectPanelView, ProspectRow, ProspectsView, Pro
 
 /** The draft year of "the class": the draft in hand (set when the season closes, kept until the next season starts), else the one that ends this season. */
 export const classYear = (st: LeagueState): number => st.draft?.year ?? draftYear(st);
-/** A made-up man held by a team whose class is not the current one: the board of his class has moved on, so he has no rank, consensus, gem or flag (a real prospect keeps his numbers: he never had a verdict). */
-export const ofOlderClass = (st: LeagueState, p: Prospect): boolean => p.club !== null && p.year !== classYear(st) && !isRealProspect(p);
+/** A man held by a team whose class is not the current one (made up or real): the board of his class has moved on, so he has no rank, consensus, gem or flag. */
+export const ofOlderClass = (st: LeagueState, p: Prospect): boolean => p.club !== null && p.year !== classYear(st);
 const seasonYear = (st: LeagueState): number => Number(st.season.slice(0, 4));
 const seasonLabel = (y: number): string => `${y}-${String((y + 1) % 100).padStart(2, '0')}`;
 

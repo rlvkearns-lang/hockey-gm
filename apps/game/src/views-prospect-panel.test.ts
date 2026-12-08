@@ -144,7 +144,10 @@ describe('a real prospect', () => {
     expect(v.row).toMatchObject({ scouted: true, seen: 30, type: null, word: false });
     expect(v.row.range).not.toBeNull();
     expect(v.headline.join(' ')).toContain('SEEN 30×');
-    expect(v.ourRank).not.toBeNull();
+    // A held man of an older class has no rank, real or made up (ledger S.33): the board of his draft year has moved on.
+    expect(st.draft?.year ?? 0).not.toBe(real.year);
+    expect(v.ourRank).toBeNull();
+    expect(v.consensus).toBeNull();
     const held = prospectsView(st, real.club!, PAST).rows.find((r) => r.id === real.id)!;
     expect(held).toMatchObject({ scouted: true, type: null, word: false });
     const card = prospectView(st, real.id, PAST);
