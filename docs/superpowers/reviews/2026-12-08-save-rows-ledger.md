@@ -1,0 +1,22 @@
+# SDD ledger — plan: docs/superpowers/plans/2026-12-08-save-rows.md
+
+- No spec: the plan holds the decisions (controller's calls). Rulings made without a spec are provisional.
+- Pre-flight: one task, no conflicts found. Measured before: closed save seed 1 season 1 = 5.36 MB (results 2.95 MB); prototype with rows = 3.78 MB.
+- Ruling R.1: pack only `results`, not player `attrs` (0.27 MB more) — many existing tests read `attrs` out of the parsed save text; cost if wrong: a second, smaller packing later.
+- Ruling R.2: save version stays 3; an older page cannot read the new text — the game is one artifact always at the latest version; cost if wrong: a version bump later.
+- Task 1: implementer dispatched (sonnet), BASE a873f2b. Brief task-1-brief.md, report task-1-report.md.
+- Task 1: builder DONE_WITH_CONCERNS (a873f2b..55320fb; league 40 files / 545, page 705, typecheck clean; closed save 5.36 → 3.781 MB). Concerns: the season test needed `{ growth: true }` (the brief's call lacked it: accepted, the brief was wrong); the report has counts, not output tails.
+- Task 1: reviewer dispatched (sonnet), package review-a873f2b..55320fb.diff, review file task-1-review.md.
+- Task 1 review (sonnet, task-1-review.md): spec ✅, quality Approved; Important 1 (an item with an own key whose value is undefined packs to null: not byte-exact; latent). Fix round 1 dispatched (resume the builder), FIX_BASE 55320fb.
+- Task 1: minor (deferred): pack leaves a list of arrays alone but unpack reads it as rows (not reachable with real types).
+- Task 1: minor (deferred): unpack trusts a keys list (`__proto__`, duplicate keys) and a game id `__proto__`; should be damaged.
+- Task 1: minor (deferred): unpack is lenient with a list whose first item is an object and later ones arrays; ignores keys outside RESULT_LISTS.
+- Task 1: minor (deferred): the damage test covers 4 kinds only (not: `result` not an object, a non-array row mid-list, a wrong-length row that is not the first).
+- Task 1: fix round 1 builder DONE (55320fb..f4d1b02; result-rows 11 tests, typecheck clean); scoped re-review dispatched (sonnet), package review-55320fb..f4d1b02.diff.
+- Task 1: fix round 1/5 (1 addressed, 0 open — undefined values keep a list as objects; commits 55320fb..f4d1b02). Re-review (sonnet, task-1-rereview.md): ADDRESSED; both new tests fail without what they guard; no new breakage.
+- Task 1: minor (deferred): values nested inside an item (undefined, NaN, Infinity inside an array or object value) are not checked; the real sim emits none.
+- Task 1: complete (commits a873f2b..f4d1b02, review clean).
+- Controller's own run at f4d1b02: league 40 files / 547, page 705, typecheck clean. Play test of the build at 1280, 390 and the old save: clean. Closed save, seed 1 season 1: 5.36 → 3.78 MB.
+- Ruling R.3: no separate whole-branch review — the plan is one task and the task review plus the scoped re-review read the whole diff (two commits, two files and a test); cost if wrong: a defect the task review missed reaches the next stage's final review instead. The deferred minors above go to that review's list.
+- Published Version 57 (smaller save; nothing on screen changes).
+- Plan complete. Workspace kept (the owner's rule: no deleting). Next: a spec for the next stage (scouting part 2b items that need no money: per-attribute bars, true-ratings option, World Juniors, hit rates; or contracts, cap and trades) — the owner's notes files first.
