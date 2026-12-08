@@ -37,7 +37,7 @@ describe('the Contracts page in the re-signing window', () => {
     expect(band).toContain(`F ${v.counts.F}`);
     expect(band).toContain(`D ${v.counts.D}`);
     expect(band).toContain(`G ${v.counts.G}`);
-    expect(root.querySelectorAll('.problem').length).toBe(v.problems.length);
+    expect(root.querySelectorAll('.problem').length).toBe(0);
     expect(root.textContent).not.toMatch(/\bclubs?\b/i);
   });
 
@@ -145,6 +145,17 @@ describe('the Contracts page in the re-signing window', () => {
     const heads = [...root.querySelectorAll('table.contracts thead th')].map((t) => t.textContent);
     for (const s of v.seasons) expect(heads.join('|')).toContain(s);
     expect(sel(root, 'table.contracts tfoot').textContent).toContain(capM(v.totals[0]!, 1));
+  });
+});
+
+describe('the problems labels', () => {
+  it('show only once the summer is done, one for each problem', async () => {
+    const r = market('fa');
+    r.call({ type: 'marketSim' });
+    const v = r.contracts();
+    expect(v.step).toBe('done');
+    const root = await page(contractsPage, r.app);
+    expect(root.querySelectorAll('.problem').length).toBe(v.problems.length);
   });
 });
 

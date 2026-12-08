@@ -25,7 +25,7 @@ function band(v: ContractsView, act: (ask: () => Promise<MarketReply>) => void, 
         cell('Signed', `F ${v.counts.F} · D ${v.counts.D} · G ${v.counts.G}`)),
       h('div', { class: 'draft-actions' }, refusalLabel(note), auto,
         v.step === 'resign' ? h('button', { type: 'button', class: 'primary', 'data-act': 'open-fa', onclick: () => act(() => app.client.marketNext()) }, 'Open free agency') : null)),
-    problemLabels(v.problems),
+    problemLabels(v.step === 'done' ? v.problems : []),
   ].filter((x): x is HTMLElement => x !== null);
 }
 

@@ -514,7 +514,7 @@ describe('the off-season', () => {
     // "Released" is drawn beside "Retired" only when somebody was released.
     // The lottery is turned over on the Draft page; the summer's rest is here once the draft is done.
     o = await client().get({ kind: 'offseason' });
-    expect($$('.page-offseason h2').map((e) => e.textContent)).toEqual(['Awards', 'Your team', 'Draft class', 'Retired', ...((o.released ?? []).length > 0 ? ['Released'] : []), 'Risers', 'Fallers', 'New players', 'Re-signed']);
+    expect($$('.page-offseason h2').map((e) => e.textContent)).toEqual(['Awards', 'Your team', 'Draft class', 'Retired', ...((o.released ?? []).length > 0 ? ['Released'] : []), 'Risers', 'Fallers', 'New players', 'Re-signed', ...(o.signed.length > 0 ? ['Signed'] : []), ...(o.left.length > 0 ? ['Left'] : [])]);
     expect($$('.page-offseason .os-drafted tbody tr')).toHaveLength(o.drafted!.length);
     expect($$('.page-offseason .os-released tbody tr:not(.group)').length).toBe((o.released ?? []).length);
     expect($('.page-offseason')!.textContent).toContain(o.club.record);
