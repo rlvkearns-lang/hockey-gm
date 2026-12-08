@@ -223,10 +223,11 @@ export const TUNING = {
      * (a lower share puts his Enforcers higher in the table: with better men at the bottom of every roster fewer Enforcers dress, and the season-10 fights rows need them). `D` is 0.02, not the rookies' 0: at 0 every defenceman Enforcer who arrives would draw the table's maximum fighting).
      * `tough`: the chance, by primary style, that an arrival who is not an Enforcer draws his fighting from that top share as an Enforcer does (rookies.ts
      * takeFighting). Enforcers are as rare among prospects as in the league file (`styles`), so most of a season's fighters are Grinders and Power Forwards;
-     * at 0.7 and 0.25 with the share at 0.006 the season-10 fights rows hold (30.0 players with five or more, 0.212 a game over three seeds; with no `tough`
-     * no share reached 25 players).
+     * at 0.7 and 0.25 with the share at 0.006 the season-10 fights rows held (30.0 players with five or more, 0.212 a game over three seeds; with no `tough`
+     * no share reached 25 players). When goalies began to go later in the draft (`draft.goalieTop`) more skaters arrived and fewer tough men dressed
+     * (20.0 and 0.194 a game); 0.85 and 0.35 bring the rate back (24.3 and 0.202).
      */
-    arrive: { margin: -4, floor: 64, minAge: 18, maxPerTeam: 3, over: { F: 2, D: 1, G: 0 }, enforcerShare: { F: 0.006, D: 0.02 }, tough: { Grinder: 0.7, 'Power Forward': 0.25 } as Record<string, number> },
+    arrive: { margin: -4, floor: 64, minAge: 18, maxPerTeam: 3, over: { F: 2, D: 1, G: 0 }, enforcerShare: { F: 0.006, D: 0.02 }, tough: { Grinder: 0.85, 'Power Forward': 0.35 } as Record<string, number> },
     line: {
       games: { A: 55, B: 62, C: 46, D: 30 }, ppg: { A: 0.45, B: 1.0, C: 0.85, D: 1.2 }, slope: 0.045, defence: 0.5,
       goals: { C: 0.38, LW: 0.45, RW: 0.45, LD: 0.18, RD: 0.18 }, goalieGames: 0.55, sv: { at60: 890, slope: 1.1, A: -6, B: 0, C: 0, D: 4, min: 840, max: 940 },
