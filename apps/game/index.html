@@ -1089,8 +1089,9 @@ table.staff td.staff-name { font-weight: 600; }
 .staff-over { color: var(--note); }
 .staff-sub { display: none; font: 400 12px/1.3 var(--sans); color: var(--muted); }
 .staff-detail { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; max-width: 100%; }
-.staff-trip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-width: 0; }
-.staff-trip select { font-size: 13px; }
+/* A trip: the man, what to learn, Cancel; in columns, so the selects line up under each other. */
+.staff-trip { display: grid; grid-template-columns: minmax(0, 1fr) 150px auto; align-items: center; gap: 6px 12px; min-width: 0; width: min(460px, 100%); }
+.staff-trip select { font-size: 13px; width: 100%; min-width: 0; }
 .staff-trip button { padding: 7px 10px; font-size: 13px; }
 .staff-send:disabled, .staff-trip button:disabled { opacity: .5; }
 .staff-form { width: min(640px, 100%); max-width: calc(100vw - 32px); display: flex; flex-direction: column; gap: 10px; border: 1px solid var(--line-strong); padding: 10px; background: var(--raised); box-sizing: border-box; white-space: normal; }
