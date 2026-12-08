@@ -611,7 +611,7 @@ describe('fix 1, A: wordings that fit the man', () => {
 });
 
 describe('fix 1, C: from the task review', () => {
-  it('C1: a size-leaning or small-leaning scout never says a big-man word of a short man or a small-man word of a tall one, even with no template that fits (the old fallback line is gone or fitted)', () => {
+  it('C1: a size-leaning or small-leaning scout never says a big-man word of a man under 74 in or a small-man word of a man over 71, even with no template that fits (the old fallback line is gone or fitted)', () => {
     let far = 0;
     for (const lean of ['size', 'small'] as const) for (const seed of [1, 2, 3, 4]) for (const s of scoutsByVoice(lean, 0.7)) {
       const st = classState(seed, 8, s);
@@ -619,8 +619,8 @@ describe('fix 1, C: from the task review', () => {
         const r = report(st, p, past)!;
         if (r.word === null) continue;
         far++;
-        if (p.height <= 71) expect(r.word.text, `${p.height}: ${r.word.text}`).not.toMatch(BIG);
-        if (p.height >= 74) expect(r.word.text, `${p.height}: ${r.word.text}`).not.toMatch(SMALL);
+        if (p.height <= 73) expect(r.word.text, `${p.height}: ${r.word.text}`).not.toMatch(BIG);       // a big-man word is for 74 in or more, a small-man word for 71 or less: the men between get neither
+        if (p.height >= 72) expect(r.word.text, `${p.height}: ${r.word.text}`).not.toMatch(SMALL);
       }
     }
     expect(far).toBeGreaterThan(1000);
