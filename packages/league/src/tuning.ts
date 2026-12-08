@@ -206,8 +206,8 @@ export const TUNING = {
     /**
      * A prospect's primary style by his true ceiling (makeup.ts): weights in the fixed order skilled first (forwards Playmaker, Sniper, Two-Way Forward, Speedster,
      * Power Forward, Shutdown Forward, Grinder, Enforcer; defencemen Offensive, Two-Way, Defensive) at three ceilings, rows from the top down, a straight line
-     * between and flat outside. The secondary is weighted by the same row (his primary left out). The forwards' rows are the league file's own shares by overall
-     * (84 and up, 76 to 83, under 76: an Enforcer is none, 2 and 4 in a hundred).
+     * between and flat outside. The secondary is weighted by the same row (his primary left out). The forwards' rows are the league file's own shares of its players of overall
+     * 84 and up, 76 to 83 and under 76, set at the ceilings 84, 78 and 72 (an Enforcer: none, 2 and 4 in a hundred).
      */
     styles: {
       F: [{ at: 84, w: [42, 30, 16, 8, 3, 1, 0, 0] }, { at: 78, w: [7, 11, 33, 11, 26, 8, 2, 2] }, { at: 72, w: [1, 5, 29, 3, 32, 9, 17, 4] }],

@@ -181,7 +181,7 @@ describe('style goes with talent', () => {
     expect(share(top, ['Defensive Defenceman'])).toBeLessThanOrEqual(0.25);
   });
 
-  it('leaves no style of the defencemen under 4% of a group, and every forward style in use (the forwards follow the league file, where some styles are a few in a hundred)', () => {
+  it('defencemen: no style under 4% of a group; forwards: every style at least 1% of them all (they follow the league file, where some styles are a few in a hundred)', () => {
     for (const n of FWD) expect(share(fwd.map((p) => styleOf(p)), [n]), `fwd ${n}`).toBeGreaterThanOrEqual(0.01);
     const groups: [string, string[], string[]][] = [
       ['def 84+', def.filter((p) => p.ceil >= 84).map((p) => styleOf(p)), DEF],

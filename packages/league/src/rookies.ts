@@ -129,7 +129,7 @@ export function takeHabits(p: LeaguePlayer, dev: Dev, pool: readonly LeaguePlaye
  * sorted, checked against packages/data/league.json by test/rookie-fighting.test.ts): `rnd`'s one uniform draw picks a
  * quantile (a straight line between neighbours, one decimal). An Enforcer (primary style) takes it from the top
  * `TUNING.rookies.enforcerShare` of the table, everyone else from below that, so the group's whole spread is the table's
- * and the fighters are the Enforcers. Fighting does not grow, only fades (0.1 a year after 33), and a generated man's
+ * and the fighters are the Enforcers (and, among arrivals, the tough men: see `tough` below). Fighting does not grow, only fades (0.1 a year after 33), and a generated man's
  * attribute noise would otherwise spread it far wider than the league's, so the sim's enforcers would multiply as rookies
  * replace the retired. The table is fixed, so it does not drift as old enforcers retire. A goalie is unchanged.
  * `tough` (an arrival's only: `TUNING.prospects.arrive.tough`) is the chance, by primary style, that a man who is not an Enforcer draws from the top share
