@@ -32,7 +32,7 @@ Inputs **[my call]**: overall (the main driver), position group (F, D, G), age, 
 
 - `marketHit` = `marketShare` × the upper limit of the season the deal starts in, rounded to $25,000.
 - A restricted free agent (his contract ends "RFA") is paid less: the fit has a separate curve for the real RFA-expiry deals of men 24 and younger.
-- The existing pay scale `resignHit(overall)` and its test are retired: its numbers do not rise with the cap. **[my call: this replaces behaviour the old tests pinned; the NHL-number bars stay and new ones are added, section 8.]**
+- **A switch in the state, `market`** **[my call]**: a league made with it on plays by this design; a league without it keeps today's automatic re-signing on the old pay scale `resignHit(overall)`, untouched. Every new game on the page has it on, and the page turns it on for an older save at the next point outside a summer. This keeps every existing test and pinned hash as it is (they make leagues without the switch) while the scorecard, the page and the new tests run with it on.
 
 **What he asks** (`ask`): years and a cap hit.
 
@@ -131,7 +131,7 @@ Rows that already exist must stay IN (goals a game, the scoring leader, the tale
 
 ## 9. Save and old saves
 
-- New state, all optional: `freeAgents`, `deadMoney` on a team, `expiring` marks, `faDay`, the GM's standing offers and their answers, `autoContracts`, team directions. A save without them loads and plays; a save made in the middle of an old-style summer finishes that summer the old way.
+- New state, all optional: `market` (the switch, with the summer's step, the free-agency day, the GM's standing offers and their answers, the Auto contracts setting, team directions), `freeAgents`, `deadMoney` on a team, an `expiring` mark on a player. A save without `market` loads and plays the old way until the page turns the switch on (outside a summer); a save made in the middle of an old-style summer finishes that summer the old way.
 - Save version stays 3. The pool is about 100 men at about 1.5 KB each.
 - The first summer of a new game uses the real contracts: about 315 real deals end after 2026-27, so the first free agency is the real 2027 class.
 
