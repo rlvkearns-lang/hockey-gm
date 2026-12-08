@@ -17,10 +17,15 @@ let repaint: ((b: DraftBoardView) => void) | null = null;
 /** The Draft page gives the ticker its redraw (a staff pick redraws the page from the reply). */
 export function setClockRepaint(fn: ((b: DraftBoardView) => void) | null): void { repaint = fn; }
 
-/** Draft day as the page last saw it: starts the clock when his team has just come on the clock, stops it when it has not. */
-export function syncDraftClock(day: DraftDayView | null | undefined, now = Date.now()): void {
+/**
+ * Draft day as the page last saw it: starts the clock when his team has just come on the clock, stops it when it has not.
+ * Before any pick is made (he holds the first pick) the clock waits for the Draft page (`onDraftPage`): the lottery page does not cost him time.
+ */
+export function syncDraftClock(day: DraftDayView | null | undefined, now = Date.now(), onDraftPage = false): void {
   const c = day?.onClock ?? null;
+  const running = (): boolean => { const k = currentClock(); return k !== null && day !== null && day !== undefined && c !== null && k.year === day.year && k.overall === c.overall; };
   if (day === null || day === undefined || day.done || day.auto || c === null || !c.mine) active = null;
+  else if (day.at === 0 && !onDraftPage && !running()) active = null;
   else { startClock(day.year, c.overall, now); active = { year: day.year, overall: c.overall }; }
   showClock(now);
 }

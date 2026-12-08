@@ -86,7 +86,7 @@ export async function draftPage(app: App, root: HTMLElement): Promise<void> {
     let y = 0;
     try { y = window.scrollY; } catch { /* no window */ }
     const day = v.day;
-    syncDraftClock(day);
+    syncDraftClock(day, Date.now(), true);
     const mineOnClock = day !== undefined && !day.done && day.onClock !== null && day.onClock.mine;
     const redraw = (b: DraftBoardView): void => paint(b);
     const act = async (ask: () => ReturnType<App['client']['draftSim']>): Promise<void> => {

@@ -968,7 +968,7 @@ table.prospects tbody tr { cursor: pointer; }
 table.prospects tbody tr.sel td { background: var(--raised); }
 table.prospects tbody tr.sel td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 /* A name and a comp wrap rather than clip, whatever their length. */
-table.prospects td.c-name, table.prospects td.c-comp { white-space: normal; overflow-wrap: anywhere; line-height: 1.2; text-overflow: clip; }
+table.prospects td.c-name, table.prospects td.c-comp { white-space: normal; overflow-wrap: break-word; line-height: 1.2; text-overflow: clip; }
 table.prospects td.c-name { font-weight: 600; }
 table.prospects td.c-name a { font-weight: 600; white-space: normal; overflow-wrap: anywhere; }
 table.prospects td.c-lg { white-space: normal; overflow-wrap: anywhere; line-height: 1.15; }
@@ -981,7 +981,8 @@ table.prospects .stars.pot { font-size: 14px; }
 table.prospects th.c-rk, table.prospects td.c-rk { width: 29px; }
 table.prospects th.c-our, table.prospects td.c-our { width: 29px; }
 table.prospects th.c-pick, table.prospects td.c-pick { width: 64px; }
-table.prospects th.c-name, table.prospects td.c-name { width: 90px; }
+table.prospects th.c-name, table.prospects td.c-name { width: 90px; padding-left: 8px; }
+table.prospects th.c-comp, table.prospects td.c-comp { padding-left: 8px; }
 table.prospects th.c-pos, table.prospects td.c-pos { width: 28px; }
 table.prospects th.c-type, table.prospects td.c-type { width: 46px; }
 table.prospects th.c-n, table.prospects td.c-n { width: 34px; }
@@ -1021,6 +1022,13 @@ table.prospects td.draft-col button { padding: 3px 5px; font-size: 12px; }
   .pb-side { grid-area: side; margin: 0; position: sticky; top: 64px; max-height: calc(100vh - 80px); overflow-y: auto; }
   .pb-table { grid-area: table; }
   .pb-side .pp-close { display: none; }
+}
+/* Beside the panel the table is narrow: a shorter range track gives the name and the comp a line each. */
+@media (min-width: 1280px) and (max-width: 1599px) {
+  .pb-table .rbar { width: 100px; }
+  .pb-table table.prospects th.c-range, .pb-table table.prospects td.c-range { width: 151px; }
+  .pb-table table.prospects th.c-st, .pb-table table.prospects td.c-st { width: 72px; }
+  .pb-table table.prospects th.c-name, .pb-table table.prospects td.c-name { width: 126px !important; min-width: 126px !important; max-width: 126px !important; }
 }
 @media (max-width: 760px) { table.prospects { font-size: 13px; } table.prospects th, table.prospects td { padding: 8px 2px; } .prospect-grid { grid-template-columns: minmax(0, 1fr); } .pp h2.pp-name { font-size: 24px; } }
 
