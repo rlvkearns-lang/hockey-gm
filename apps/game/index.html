@@ -48,14 +48,16 @@ h3 { font: 600 11px/1.2 var(--sans); letter-spacing: .14em; text-transform: uppe
 .brand { display: flex; align-items: baseline; gap: 14px; color: var(--text); min-width: 0; }
 .brand:hover { color: var(--text); }
 .brand-name { font: 700 26px/1 var(--serif); white-space: nowrap; }
-.brand-rec, .bar-date { font: 500 13px/1.2 var(--mono); color: var(--muted); text-transform: uppercase; white-space: nowrap; }
+.brand-rec, .bar-date, .brand-season { font: 500 13px/1.2 var(--mono); color: var(--muted); text-transform: uppercase; white-space: nowrap; }
+.brand-season { color: var(--text); }
 /* The menu: a rail at the left from 901px up, a bar along the bottom below that. */
 .rail, .bbar { display: none; }
 .rail { position: fixed; top: 0; bottom: 0; left: 0; width: 224px; box-sizing: border-box; overflow-y: auto; background: var(--bg); border-right: 1px solid var(--line); padding: 22px 0 28px; z-index: 6; }
 .rail .id { display: block; padding: 0 20px 16px; }
 .rail .brand { display: block; }
 .rail .brand-name { display: block; font-size: 22px; }
-.rail .brand-rec { display: block; margin-top: 6px; }
+.rail .brand-season { display: block; margin-top: 6px; }
+.rail .brand-rec { display: block; margin-top: 4px; }
 .rail .bar-date { display: block; margin-top: 4px; white-space: normal; }
 .rail-nav { display: block; }
 .rail-top, .rail-sub { display: block; box-sizing: border-box; color: var(--muted); border-left: 3px solid transparent; font: 500 15px/1.2 var(--sans); padding: 10px 20px 10px 17px; }

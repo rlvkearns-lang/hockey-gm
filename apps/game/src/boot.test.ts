@@ -68,6 +68,8 @@ describe('the page', () => {
     await until(() => $('.box-head'));
     expect(location.hash).toMatch(/^#\/game\//);
     expect($('.brand-rec')!.textContent).toMatch(/^\d+-\d+-\d+, \d+ pts/);
+    // The season is in the header of every page (owner, 2026-12-08: "i need the year to be more around"): in the rail and in the top bar.
+    expect([...document.querySelectorAll('.brand-season')].map((e) => e.textContent)).toEqual(['2026-27', '2026-27']);
     $<HTMLAnchorElement>('.nav a[href="#/home"]')!.click();
     await until(() => $('.home-grid') && $('.lastline'));
     // The other sim buttons do not navigate.
@@ -564,6 +566,7 @@ describe('the off-season', () => {
     await until(() => !$('.topbar')!.classList.contains('busy'));
     expect($('.season-tag')!.textContent).toBe('2027-28');
     expect($('.brand-rec')!.textContent).toBe('0-0-0, 0 pts');
+    expect($('.brand-season')!.textContent).toBe('2027-28');
     expect($('.sim button[data-stop="day"]')).not.toBeNull();
     expect($('.sim button[data-start]')).toBeNull();
     expect((await client().get({ kind: 'summary' })).season).toBe('2027-28');

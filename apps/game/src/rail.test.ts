@@ -69,7 +69,7 @@ describe('the side rail and the bottom bar', () => {
     expect([...letter.classList].filter((c) => mine.test(c))).toEqual([]);
     // Every class the menu draws is prefixed, so none can collide with a page's own.
     const used = new Set([...document.querySelectorAll('.rail, .rail *, .bbar, .bbar *, .page-menu *')].flatMap((e) => [...e.classList]));
-    const allowed = /^(rail|bbar|menu|brand|id|stack|bar-date|nav|page|rail-nav)(-|$)|^(brand-name|brand-rec)$/;
+    const allowed = /^(rail|bbar|menu|brand|id|stack|bar-date|nav|page|rail-nav)(-|$)|^(brand-name|brand-rec|brand-season)$/;
     expect([...used].filter((c) => !allowed.test(c))).toEqual([]);
     expect(document.querySelectorAll('.page-home .rl.rail-top, .page-home .rl.rail-sub')).toHaveLength(0);
   });
