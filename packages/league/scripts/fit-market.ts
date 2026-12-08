@@ -1,6 +1,7 @@
 /**
  * Fits the value model to the real contracts in packages/data/league.json (reads only that file) and prints the tables
  * to paste into TUNING.market (`curve`, `age`, `rfa`). Usage: npm run market:fit
+ * The knots set by hand (F and D from 93 up, G from 86 up) are printed from TUNING as they are, marked "set by hand": a re-fit does not overwrite them.
  *
  * curve: per position group, [overall, share of the upper limit] knots through the medians of the nearest men aged 25 to 31
  *   whose contract ends UFA, made not to fall as overall rises (pool adjacent violators).
@@ -63,10 +64,14 @@ const scale = median(prime.map((m) => m.share / (read(curve[m.g]!, m.o) * ageAt(
 for (const g of Object.keys(curve)) curve[g] = curve[g]!.map(([x, y]) => [x, Math.max(MIN_SHARE, y * scale)] as [number, number]);
 console.log(`// curve scale after the age factor: ${scale.toFixed(4)}`);
 
+// Knots set by hand (the fit has too few men up there, and highly rated backups pull the goalies' medians down): from this overall up, the curve in TUNING is kept.
+const BY_HAND: Record<string, number> = { F: 93, D: 93, G: 86 };
+for (const g of Object.keys(curve)) curve[g] = [...curve[g]!.filter(([x]) => x < BY_HAND[g]!), ...(TUNING.market.curve[g as 'F' | 'D' | 'G'] as unknown as [number, number][]).filter(([x]) => x >= BY_HAND[g]!)];
+
 const lit = (k: [number, number][]) => `[${k.map(([x, y]) => `[${Number.isInteger(x) ? x : r4(x)}, ${r4(y)}]`).join(', ')}]`;
 console.log(`// men: ${men.length}; prime (25-31 UFA): F ${prime.filter((m) => m.g === 'F').length}, D ${prime.filter((m) => m.g === 'D').length}, G ${prime.filter((m) => m.g === 'G').length}`);
 console.log('curve: {');
-for (const g of ['F', 'D', 'G']) console.log(`  ${g}: ${lit(curve[g]!)},`);
+for (const g of ['F', 'D', 'G']) console.log(`  ${g}: ${lit(curve[g]!)},  // fitted below ${BY_HAND[g]}; set by hand from ${BY_HAND[g]} up (the curve in TUNING is kept)`);
 console.log('},');
 console.log(`age: ${lit(age)},`);
 console.log(`rfa: ${lit(TUNING.market.rfa as unknown as [number, number][])},  // set by hand (TUNING.market.rfa); check below`);
