@@ -11,7 +11,7 @@ import type { LineGroup, LineGroupKey, LineOption, LinesView } from '../protocol
 import { money, yrs } from '../format';
 import { autosave } from '../store';
 import type { App } from './app';
-import { handMark, handWords, h, playerLink, potStars, teamTabs } from './dom';
+import { handMark, handWords, h, playerHref, playerLink, potStars, teamTabs } from './dom';
 import { swipeOf, type Touch } from './swipe';
 import { isLineGroup, lineupOf, patchOf, lockSlot, placePlayer, shown, swapSlots, trayIds, unlockSlot, type Moved, type Own, type SlotRef } from './lines-model';
 
@@ -174,7 +174,7 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
   const ariaOf = (o: LineOption) => `${o.position} ${o.overall}, ${handWords(o.position, o.shoots)}, age ${o.age}, ${lastParts(o, side).join(', ')}`;
   /** A chip's inside: a row (name, numbers, tags) and, under it, the man's type in small grey text. */
   const chipFace = (o: LineOption | undefined, fallback: string, ...tags: (Node | null)[]) => [
-    h('span', { class: 'chip-row' }, h('span', { class: 'chip-name' }, o?.name ?? fallback), o === undefined ? null : h('span', { class: 'chip-meta' }, ...faceMeta(o)), ...tags),
+    h('span', { class: 'chip-row' }, h('span', o === undefined ? { class: 'chip-name' } : { class: 'chip-name', 'data-go': o.id }, o?.name ?? fallback), o === undefined ? null : h('span', { class: 'chip-meta' }, ...faceMeta(o)), ...tags),
     o?.style || o?.potential ? h('span', { class: 'chip-sub' }, h('span', { class: 'chip-style' }, o.style ?? ''), o.potential ? potStars(o.potential.stars, o.potential, 'chip-pot') : null) : null,
     o === undefined ? null : h('span', { class: 'chip-last' }, lastParts(o, side).join(' · ')),
   ];
@@ -306,7 +306,11 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
   let ignoreClick = false;
   body.addEventListener('click', (e) => {
     const chip = (e.target as Element).closest<HTMLElement>('.chip');
-    if (chip === null || ignoreClick || busy || (chip as HTMLButtonElement).disabled) return;
+    if (chip === null || ignoreClick) return;
+    // A man's name opens his page, unless a chip is picked up: then the click puts it down here, as anywhere else on the chip.
+    const name = (e.target as Element).closest<HTMLElement>('.chip-name[data-go]');
+    if (name !== null && picked === null) { location.hash = playerHref(name.dataset.go!); return; }
+    if (busy || (chip as HTMLButtonElement).disabled) return;
     click(chip);
   });
   // The lock mark: lock the man the slot shows, or give the slot back to the coach.

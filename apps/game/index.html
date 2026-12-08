@@ -497,6 +497,8 @@ button.chip { display: flex; flex-direction: column; align-items: stretch; gap: 
 .chip-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; }
 .chip-style { font: 400 11px/1.2 var(--sans); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .chip-name { font: 600 13px/1.2 var(--sans); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.chip-name[data-go] { cursor: pointer; }
+.chip-name[data-go]:hover { text-decoration: underline; text-underline-offset: 2px; }
 .chip-meta { font: 400 11px/1 var(--mono); color: var(--muted); flex: none; word-spacing: -.3em; }
 .hand { cursor: help; }
 .chip-tag { font: 500 10px/1 var(--mono); text-transform: uppercase; color: var(--loss); flex: none; }

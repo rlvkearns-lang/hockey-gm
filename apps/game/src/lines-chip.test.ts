@@ -79,6 +79,25 @@ describe('the numbers on a Lines chip', () => {
   });
 });
 
+describe('a name on a chip', () => {
+  it('opens his page when nothing is picked up; with a chip picked up a click on a name puts it down there instead', async () => {
+    await open();
+    const a = chip('forwards', 0, 0), b = chip('forwards', 1, 0);
+    const idA = a.dataset.player!, idB = b.dataset.player!;
+    // Picked up by the rest of the chip, put down on another man's name: the two swap, the page stays.
+    a.querySelector<HTMLElement>('.chip-last')!.click();
+    expect(chip('forwards', 0, 0).classList.contains('picked')).toBe(true);
+    chip('forwards', 1, 0).querySelector<HTMLElement>('.chip-name')!.click();
+    await until(() => chip('forwards', 0, 0).dataset.player === idB);
+    expect(chip('forwards', 1, 0).dataset.player).toBe(idA);
+    expect(location.hash).toBe('#/lines');
+    // Nothing picked up: his name opens his page.
+    await until(() => !document.querySelector('.chip.picked'));
+    chip('forwards', 0, 0).querySelector<HTMLElement>('.chip-name')!.click();
+    expect(location.hash).toBe(`#/player/${encodeURIComponent(idB)}`);
+  });
+});
+
 describe('the age on a chip', () => {
   it('the first row ends with the age on both sides, and the aria-label says age N, trays included', async () => {
     await open();
