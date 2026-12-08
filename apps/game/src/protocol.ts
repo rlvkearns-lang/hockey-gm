@@ -160,7 +160,11 @@ export type HomeView = {
   leaders: { points: Leader[]; goals: Leader[]; assists: Leader[]; savePct: Leader[]; rookies: Leader[] };
   /** The same five lists for the user's team only. */
   teamLeaders: { points: Leader[]; goals: Leader[]; assists: Leader[]; savePct: Leader[]; rookies: Leader[] };
-  /** The user club's top scorers (regular season). */
+  /** What `leaders` counts: playoff scoring once a playoff game is in the books, else the regular season. */
+  scoring: 'regular' | 'playoffs';
+  /** What `teamLeaders` and `topScorers` count: playoffs when `scoring` is and the user's team has played in them. */
+  teamScoring: 'regular' | 'playoffs';
+  /** The user team's top scorers (what `teamScoring` says). */
   topScorers: ScorerRow[];
   /** The user club's last five games played (oldest first) and its scorers over them. */
   last5: { games: GameLine[]; scorers: ScorerRow[] };

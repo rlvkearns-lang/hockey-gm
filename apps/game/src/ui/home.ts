@@ -112,8 +112,8 @@ function news(v: HomeView): HTMLElement {
 }
 
 /** A heading that is a link: the Stats page set up for what the heading says (the href is the real route, so middle-click works). */
-function statsHead(text: string, q: { who: 'skaters' | 'goalies'; club?: string; sort: string; rookies?: boolean }): HTMLElement {
-  return h('h2', null, h('a', { class: 'h-link', href: `#/stats/${q.who}`, onclick: () => presetStats(q) }, text));
+function statsHead(text: string, q: { who: 'skaters' | 'goalies'; club?: string; sort: string; rookies?: boolean }, playoffs = false): HTMLElement {
+  return h('h2', null, h('a', { class: 'h-link', href: `#/stats/${q.who}`, onclick: () => presetStats(q, playoffs) }, text));
 }
 
 function division(v: HomeView, me: string): HTMLElement {
@@ -128,7 +128,8 @@ let scoringMode: 'season' | 'last5' = 'season';
 function scoring(v: HomeView, me: string): HTMLElement {
   const body = h('div', null);
   const pick = (mode: typeof scoringMode, label: string) => h('button', { type: 'button', 'aria-pressed': 'false', onclick: () => { scoringMode = mode; draw(); } }, label);
-  const buttons: [typeof scoringMode, HTMLElement][] = [['season', pick('season', 'Season')], ['last5', pick('last5', 'Last 5')]];
+  const po = v.teamScoring === 'playoffs';
+  const buttons: [typeof scoringMode, HTMLElement][] = [['season', pick('season', po ? 'Playoffs' : 'Season')], ['last5', pick('last5', 'Last 5')]];
   const rows = (list: ScorerRow[]) => (list.length === 0 ? h('p', { class: 'empty' }, 'No games yet') : h('div', { class: 'rows' }, ...list.slice(0, 5).map((p) => h('div', { class: 'r r-pl' },
     h('span', { class: 'nm' }, playerLink(p.id, initialName(p.name))), h('span', { class: 'm' }, `${p.gp} GP · ${p.g} G ${p.a} A`), h('span', { class: 'b' }, p.p)))));
   const draw = () => {
@@ -145,7 +146,7 @@ function scoring(v: HomeView, me: string): HTMLElement {
   };
   draw();
   return h('section', { class: 'panel' },
-    h('div', { class: 'panel-head' }, statsHead(`${shortName(me, true)} scoring`, { who: 'skaters', club: me, sort: 'p' }), h('div', { class: 'seg', role: 'group', 'aria-label': 'Games counted' }, ...buttons.map(([, b]) => b))),
+    h('div', { class: 'panel-head' }, statsHead(`${shortName(me, true)} ${po ? 'playoff ' : ''}scoring`, { who: 'skaters', club: me, sort: 'p' }, po), h('div', { class: 'seg', role: 'group', 'aria-label': 'Games counted' }, ...buttons.map(([, b]) => b))),
     body);
 }
 
@@ -176,9 +177,11 @@ const reducedMotion = (): boolean => {
 function leaders(v: HomeView, me: string): HTMLElement {
   const saved = readBoards();
   const team = shortName(me, true);
-  const board = (key: keyof HomeView['leaders'], title: string, teamTitle: string, q: { who: 'skaters' | 'goalies'; sort: string; rookies?: boolean }) => {
-    const titles = [title, teamTitle], lists = [v.leaders[key], v.teamLeaders[key]];
+  const board = (key: keyof HomeView['leaders'], names: { league: [string, string]; team: [string, string] }, q: { who: 'skaters' | 'goalies'; sort: string; rookies?: boolean }) => {
+    const lg = v.scoring === 'playoffs', tm = v.teamScoring === 'playoffs';
+    const titles = [names.league[lg ? 1 : 0], `${team} ${names.team[tm ? 1 : 0]}`], lists = [v.leaders[key], v.teamLeaders[key]];
     const queries = [q, { ...q, club: me }];
+    const plays = [lg, tm];
     let page = saved[key] === 1 ? 1 : 0;
     let target: number | null = null, settle = 0;
     const rows = (list: Leader[]) => (list.length === 0 ? h('p', { class: 'empty' }, '—')
@@ -191,7 +194,7 @@ function leaders(v: HomeView, me: string): HTMLElement {
     const dotButtons = titles.map((t, i) => h('button', { type: 'button', class: 'dot', 'aria-label': t, onclick: () => go(i) }));
     const el = h('div', { class: 'board', role: 'group', 'aria-roledescription': 'carousel' }, head, h('div', { class: 'dots' }, ...dotButtons), scroller);
     const draw = () => {
-      head.replaceChildren(statsHead(titles[page]!, queries[page]!), h('div', { class: 'pg-nav' }, prev, next));
+      head.replaceChildren(statsHead(titles[page]!, queries[page]!, plays[page]!), h('div', { class: 'pg-nav' }, prev, next));
       prev.disabled = page === 0; next.disabled = page === 1;
       dotButtons.forEach((b, i) => b.setAttribute('aria-pressed', String(i === page)));
       head.querySelector('.pg-nav')!.replaceChildren(prev, next);
@@ -237,11 +240,11 @@ function leaders(v: HomeView, me: string): HTMLElement {
     return el;
   };
   return h('section', { class: 'panel leaders' },
-    board('points', 'League scoring', `${team} scoring`, { who: 'skaters', sort: 'p' }),
-    board('goals', 'Goals', `${team} goals`, { who: 'skaters', sort: 'g' }),
-    board('assists', 'Assists', `${team} assists`, { who: 'skaters', sort: 'a' }),
-    board('savePct', 'Save %', `${team} save %`, { who: 'goalies', sort: 'savePct' }),
-    board('rookies', 'Rookie scoring', `${team} rookie scoring`, { who: 'skaters', sort: 'p', rookies: true }));
+    board('points', { league: ['League scoring', 'Playoff scoring'], team: ['scoring', 'playoff scoring'] }, { who: 'skaters', sort: 'p' }),
+    board('goals', { league: ['Goals', 'Playoff goals'], team: ['goals', 'playoff goals'] }, { who: 'skaters', sort: 'g' }),
+    board('assists', { league: ['Assists', 'Playoff assists'], team: ['assists', 'playoff assists'] }, { who: 'skaters', sort: 'a' }),
+    board('savePct', { league: ['Save %', 'Playoff save %'], team: ['save %', 'playoff save %'] }, { who: 'goalies', sort: 'savePct' }),
+    board('rookies', { league: ['Rookie scoring', 'Playoff rookie scoring'], team: ['rookie scoring', 'playoff rookie scoring'] }, { who: 'skaters', sort: 'p', rookies: true }));
 }
 
 function ticker(v: HomeView, me: string): HTMLElement | null {

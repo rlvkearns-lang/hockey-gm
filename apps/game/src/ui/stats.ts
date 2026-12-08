@@ -14,10 +14,10 @@ import { sortableTable, type Column } from './table';
 const last: { skaters: StatsQuery | null; goalies: StatsQuery | null; club?: string; playoffs: boolean } = { skaters: null, goalies: null, playoffs: false };
 
 /** Sets the memory the page opens from: regular season, first page, no position filter, the sort descending, a team or all. */
-export function presetStats(q: { who: 'skaters' | 'goalies'; club?: string; sort: string; rookies?: boolean }): void {
-  last[q.who] = { who: q.who, playoffs: false, club: q.club, pos: undefined, rookies: q.rookies === true ? true : undefined, sort: q.sort, desc: true, page: 0 };
+export function presetStats(q: { who: 'skaters' | 'goalies'; club?: string; sort: string; rookies?: boolean }, playoffs = false): void {
+  last[q.who] = { who: q.who, playoffs, club: q.club, pos: undefined, rookies: q.rookies === true ? true : undefined, sort: q.sort, desc: true, page: 0 };
   last.club = q.club;
-  last.playoffs = false;
+  last.playoffs = playoffs;
 }
 
 const pct1 = (x: number) => decimal(100 * x, 1);

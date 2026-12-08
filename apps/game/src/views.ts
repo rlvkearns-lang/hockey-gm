@@ -2,7 +2,7 @@
  * View-model builders: plain functions from a LeagueState to what one page shows (see protocol.ts). Run in the worker,
  * so the main thread only ever receives these trimmed, named, structured-clone-safe objects.
  */
-import { goalieTotals, skaterTotals, standings, userGameAhead, type GameSlot, type LeaguePlayer, type LeagueState, type NewsItem, type NamedStop, type OffseasonPlayer } from '@hockey/league';
+import { goalieTotals, skaterTotals, standings, userGameAhead, type GameSlot, type GoalieTotal, type LeaguePlayer, type LeagueState, type NewsItem, type NamedStop, type OffseasonPlayer, type SkaterTotal } from '@hockey/league';
 import type { SimResult } from '@hockey/sim';
 import { penaltyItem } from './penalty-words';
 import { addDays, clock, dayHead, periodLabel, pct3 } from './format';
@@ -81,26 +81,37 @@ export function home(st: LeagueState): HomeView {
   const rec = (c: string) => { const r = st.records[c]!; return `${r.w}-${r.l}-${r.otl}`; };
   const rows = standings(st);
   const division = st.clubs.find((c) => c.id === st.userClub)!.division;
-  const sk = skaterTotals(st);
+  // During the playoffs (once a game is played) the boards count playoff scoring; a team that missed keeps its season.
+  const inPlayoffs = (st.phase === 'playoffs' || st.phase === 'done') && st.offseason === null && Object.keys(st.stats.playoffs.skaters).length > 0;
+  const scoring: HomeView['scoring'] = inPlayoffs ? 'playoffs' : 'regular';
+  const teamScoring: HomeView['teamScoring'] = inPlayoffs && Object.values(st.stats.playoffs.skaters).some((s) => s.club === st.userClub) ? 'playoffs' : 'regular';
   // The headline panel already is the last game; every other result of the club stays in the news.
   const shown = new Set(played.length > 0 ? [played[played.length - 1]!.id] : []);
   const who = players(st);
-  const lead = (list: typeof sk, value: (x: (typeof sk)[number]) => number): Leader[] =>
+  const lead = (list: SkaterTotal[], value: (x: SkaterTotal) => number): Leader[] =>
     list.slice(0, 5).map((x) => ({ id: x.id, name: x.name, club: x.club, position: x.position, gp: x.gp, value: String(value(x)) }));
   const rookie = rookieIds(st);
+  const book = (playoffs: boolean) => {
+    const skaters = skaterTotals(st, { playoffs });
+    const goalies = goalieTotals(st, { playoffs });
+    const maxGp = playoffs ? Math.max(0, ...goalies.map((g) => g.gp)) : Math.max(0, ...Object.values(st.records).map((r) => r.gp));
+    return { skaters, goalies, minGp: Math.max(1, Math.ceil(maxGp * 0.3)) };
+  };
+  const bySave = (a: GoalieTotal, b: GoalieTotal) => b.savePct - a.savePct || b.gp - a.gp;
+  const league = book(inPlayoffs);
+  const t = teamScoring === scoring ? league : book(teamScoring === 'playoffs');
+  const sk = league.skaters;
   const byGoals = [...sk].sort((a, b) => b.g - a.g || b.p - a.p);
   const byAssists = [...sk].sort((a, b) => b.a - a.a || b.p - a.p);
-  const maxGp = Math.max(0, ...Object.values(st.records).map((r) => r.gp));
-  const minGp = Math.max(1, Math.ceil(maxGp * 0.3));
-  const goalies = goalieTotals(st);
-  const bySave = (a: (typeof goalies)[number], b: (typeof goalies)[number]) => b.savePct - a.savePct || b.gp - a.gp;
-  const gk = goalies.filter((g) => g.gp >= minGp).sort(bySave).slice(0, 5);
-  const mineSk = sk.filter((x) => x.club === st.userClub);
+  const gk = league.goalies.filter((g) => g.gp >= league.minGp).sort(bySave).slice(0, 5);
+  const mineSk = t.skaters.filter((x) => x.club === st.userClub);
+  const teamByGoals = [...mineSk].sort((a, b) => b.g - a.g || b.p - a.p);
+  const teamByAssists = [...mineSk].sort((a, b) => b.a - a.a || b.p - a.p);
   // The team's goalies keep the league's minimum-games rule when one of them passes it, else every goalie who has played.
-  const mineGk = goalies.filter((g) => g.club === st.userClub);
-  const mineQualified = mineGk.filter((g) => g.gp >= minGp);
+  const mineGk = t.goalies.filter((g) => g.club === st.userClub);
+  const mineQualified = mineGk.filter((g) => g.gp >= t.minGp);
   const teamGk = (mineQualified.length > 0 ? mineQualified : mineGk.filter((g) => g.gp > 0)).sort(bySave).slice(0, 5);
-  const goalieRow = (g: (typeof goalies)[number]): Leader => ({ id: g.id, name: g.name, club: g.club, position: 'G', gp: g.gp, value: pct3(g.savePct) });
+  const goalieRow = (g: GoalieTotal): Leader => ({ id: g.id, name: g.name, club: g.club, position: 'G', gp: g.gp, value: pct3(g.savePct) });
   return {
     summary: sum,
     last: played.length > 0 ? gameLine(st, played[played.length - 1]!) : null,
@@ -122,10 +133,11 @@ export function home(st: LeagueState): HomeView {
     },
     teamLeaders: {
       rookies: lead(mineSk.filter((x) => rookie.has(x.id)), (x) => x.p),
-      points: lead(mineSk, (x) => x.p), goals: lead(byGoals.filter((x) => x.club === st.userClub), (x) => x.g), assists: lead(byAssists.filter((x) => x.club === st.userClub), (x) => x.a),
+      points: lead(mineSk, (x) => x.p), goals: lead(teamByGoals, (x) => x.g), assists: lead(teamByAssists, (x) => x.a),
       savePct: teamGk.map(goalieRow),
     },
-    topScorers: skaterTotals(st, { club: st.userClub }).slice(0, 8)
+    scoring, teamScoring,
+    topScorers: skaterTotals(st, { club: st.userClub, playoffs: teamScoring === 'playoffs' }).slice(0, 8)
       .map((x) => ({ id: x.id, name: x.name, club: x.club, position: x.position, gp: x.gp, g: x.g, a: x.a, p: x.p, plusMinus: x.plusMinus })),
     last5: lastFive(st, played, who),
   };
