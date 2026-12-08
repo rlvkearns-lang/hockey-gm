@@ -20,5 +20,5 @@ export { seasonAwards, isRookie } from './awards';
 export { extraStats, gameOf, lastGames, type GameLine } from './games';
 export { prospectAge, shownAge, isRealProspect, seedProspects, makeClass, prospectMonth, estimate, publicRank, leagueGrade, withProspects, prospectFacts } from './prospects';
 export { displayLeague, displayTeam } from './places';
-export { regionOfLeague, makeStaff, withScouts, scoutMonth, sendScout, setSendFocus, cancelSend, setAutoScout, viewsOf, scoutsWhoSaw, publicScout, staffView, ourBoard, type StaffView } from './scouting';
+export { regionOfLeague, makeStaff, withScouts, scoutMonth, tripScout, tripGames, sendScout, setSendFocus, cancelSend, setAutoScout, viewsOf, scoutsWhoSaw, publicScout, staffView, ourBoard, type StaffView } from './scouting';
 export { report, type Report, type Finding, type CompPlayer } from './report';

@@ -99,6 +99,20 @@ const weightOfRank = (rank: number): number => {
   return bands[bands.length - 1]![1];
 };
 
+/** The id of the scout a sent trip on this man belongs to (his region's scout, else the head scout), or null when no trip on him would be made (unknown, or held by another team). */
+export function tripScout(st: LeagueState, prospectId: string): string | null {
+  const p = (st.prospects ?? []).find((q) => q.id === prospectId), scouts = st.scouts ?? [];
+  if (p === undefined || (p.club !== null && p.club !== st.userClub)) return null;
+  const region = regionOfLeague(p.league);
+  const own = scouts.find((s) => s.region === region) ?? scouts.find((s) => s.region === 'any');
+  return own?.id ?? null;
+}
+
+/** The games a trip is owed in a month: `sentViews`, or the larger `potentialViews` for a Potential trip. */
+export function tripGames(focus: Focus | null | undefined): number {
+  return focus === 'potential' ? S.focus.potentialViews : S.sentViews;
+}
+
 /**
  * One monthly step of viewings: the new `viewings`, `seenIn` and `sent` (pure; nothing is changed in `st`). Each scout, in order: the games owed to players sent to his region
  * (a player sent to a league nobody covers goes to the head scout; one who is gone or held by a rival is dropped, one the scout had no room for waits a month); then, with auto
@@ -117,8 +131,6 @@ export function scoutMonth(st: LeagueState): Pick<LeagueState, 'viewings' | 'see
   const stars = new Set(st.starred ?? []);
   const rank = new Map(publicRank(st, year).map((id, i) => [id, i + 1] as const));
   const weight = (p: Prospect): number => weightOfRank(rank.get(p.id) ?? Infinity) * (stars.has(p.id) ? S.starBoost : 1);
-  const head = scouts.findIndex((s) => s.region === 'any');
-  const ownerOf = (p: Prospect): number => { const i = scouts.findIndex((s) => s.region === regionOfLeague(p.league)); return i >= 0 ? i : head; };
 
   const month = new Map<string, number[]>();
   const total = (id: string): number => sum(month.get(id));
@@ -129,10 +141,9 @@ export function scoutMonth(st: LeagueState): Pick<LeagueState, 'viewings' | 'see
   // The sends first, each to the scout of his league, so nobody's month is spent before the owed games are watched.
   const owed = new Map<number, string[]>();
   for (const id of st.sent ?? []) {
-    const p = byId.get(id);
-    if (p === undefined || (p.club !== null && p.club !== st.userClub)) continue;
-    const i = ownerOf(p);
-    if (i < 0) continue;
+    const who = tripScout(st, id);
+    if (who === null) continue;
+    const i = scouts.findIndex((s) => s.id === who);
     owed.set(i, [...(owed.get(i) ?? []), id]);
   }
   scouts.forEach((scout, i) => {
@@ -140,7 +151,7 @@ export function scoutMonth(st: LeagueState): Pick<LeagueState, 'viewings' | 'see
     let left = S.perMonth;
     for (const id of owed.get(i) ?? []) {
       const potential = st.sentFor?.[id] === 'potential';
-      const n = potential ? Math.min(S.focus.potentialViews, monthGames(byId.get(id)!), left) : Math.min(S.sentViews, cap - total(id), left);
+      const n = potential ? Math.min(tripGames('potential'), monthGames(byId.get(id)!), left) : Math.min(tripGames(st.sentFor?.[id]), cap - total(id), left);
       if (n <= 0) { waiting.push(id); continue; }
       add(id, i, n); left -= n;
       const letter = st.sentFor?.[id] === undefined ? undefined : LETTER[st.sentFor[id]!];
