@@ -167,7 +167,7 @@ function closeResign(state: LeagueState, staff: boolean): LeagueState {
   for (const id of order) {
     const mine = st.clubs.find((c) => c.id === id)!.players.filter((p) => p.expiring === true).sort((a, b) => b.overall - a.overall || (a.id < b.id ? -1 : 1));
     const acts = id !== st.userClub || m.auto || staff;
-    const dropped = id === st.userClub ? new Set(m.unqualified ?? []) : new Set<string>();
+    const dropped = id === st.userClub ? new Set(m.unqualified) : new Set<string>();
     const gone = new Set<string>();
     // The restricted men this team will keep rights to and sign at the end: their price is held back while the others are decided.
     const held = new Map<string, number>();
@@ -212,7 +212,6 @@ const DRESSED: Record<Group, number> = { F: TUNING.dress.forwards, D: TUNING.dre
 const ROLE: Record<Group, number> = { F: 6, D: 4, G: 1 };
 const maxHitOf = (upper: number): number => Math.floor((M.maxShare * upper) / M.round) * M.round;
 
-const offersOf = (m: MarketState): GmOffer[] => m.offers ?? [];
 
 /** The cap hit he asks today: his ask, falling from day `askDropFrom` on (of the original) down to `max(minimumHit, marketHit × askFloor)`; rounded to 25,000. */
 export function askToday(st: LeagueState, fa: FreeAgent): number {
@@ -225,7 +224,7 @@ export function askToday(st: LeagueState, fa: FreeAgent): number {
 }
 
 type FitParts = { role: number; winning: number; home: number; personal: number };
-function fitParts(st: LeagueState, clubId: string, fa: FreeAgent): FitParts {
+export function fitParts(st: LeagueState, clubId: string, fa: FreeAgent): FitParts {
   const c = st.clubs.find((x) => x.id === clubId);
   if (c === undefined) throw new Error(`no team ${clubId}`);
   const F = FA.fit;
@@ -258,7 +257,7 @@ export function standOf(mine: number, others: number[]): OfferStand {
 }
 
 /** The single reason the winner's offer beat the GM's: the largest gap in the winner's favour, in the order money, years, role, winning, old team; 'close' when no gap is over `close`. */
-function reasonOf(st: LeagueState, fa: FreeAgent, winner: { club: string; terms: Terms }, mine: { club: string; terms: Terms }): LostReason {
+export function reasonOf(st: LeagueState, fa: FreeAgent, winner: { club: string; terms: Terms }, mine: { club: string; terms: Terms }): LostReason {
   const prefer = preferredYears(fa.player, st);
   const yf = (t: Terms): number => Math.max(0, 1 - M.yearCost * Math.abs(t.years - prefer));
   const a = fitParts(st, winner.club, fa), b = fitParts(st, mine.club, fa);
@@ -291,6 +290,14 @@ function reserveOf(h: Hold, upper: number, extra: Record<Group, number>, g: Grou
   return h.pendHit + GROUPS.reduce((s, k) => s + Math.max(0, TUNING.rookies.minimum[k] - h.signed[k] - h.pend[k] - extra[k] - (k === g ? 1 : 0)) * hit, 0);
 }
 
+/** The overall of a team's weakest dressed man of a group (12 F, 6 D, 2 G); minus infinity when it has fewer than that. */
+function weakestOf(c: ClubState, g: Group): number {
+  const o = c.players.filter((p) => groupOf(p.position) === g).map((p) => p.overall).sort((a, b) => b - a);
+  return o.length < DRESSED[g] ? -Infinity : o[DRESSED[g] - 1]!;
+}
+
+const holdIn = (st: LeagueState, id: string, upper: number): Hold => holdOf(st, st.clubs.find((c) => c.id === id)!, upper);
+
 const EMPTY = (): Record<Group, number> => ({ F: 0, D: 0, G: 0 });
 
 /**
@@ -304,7 +311,7 @@ export function gmStanding(st: LeagueState, group: Group, except: string | null,
   const c = st.clubs.find((x) => x.id === st.userClub);
   if (c === undefined) throw new Error(`no team ${st.userClub}`);
   const upper = nextUpper(st);
-  const unq = new Set(m.unqualified ?? []);
+  const unq = new Set(m.unqualified);
   const n = { F: 0, D: 0, G: 0 };
   let sum = 0;
   for (const p of c.players) {
@@ -313,7 +320,7 @@ export function gmStanding(st: LeagueState, group: Group, except: string | null,
     else if (isRfa(p) && !unq.has(p.id)) { sum += marketHit(p, st, upper, true); n[groupOf(p.position)]++; }
   }
   const poolMen = new Map((st.freeAgents ?? []).map((f) => [f.player.id, f.player] as const));
-  for (const o of offers ?? offersOf(m)) {
+  for (const o of offers ?? m.offers) {
     if (o.lost !== undefined || o.player === except) continue;
     const man = poolMen.get(o.player);
     if (man !== undefined) n[groupOf(man.position)]++;
@@ -354,19 +361,19 @@ export function releaseWithDeadMoney(state: LeagueState, clubId: string, playerI
 }
 
 /** One free-agency day: dead bids go, computer teams bid, each man with offers decides (best first), the GM's offers are told where they stand. */
-function playDay(state: LeagueState, acting: boolean): LeagueState {
+export function playFaDay(state: LeagueState, acting: boolean): LeagueState {
   let st = state;
   const m0 = marketOf(st);
   const day = m0.day;
   const upper = nextUpper(st);
   const user = st.userClub;
   let bids: MarketBid[] = [...m0.bids];
-  let offers: GmOffer[] = offersOf(m0).slice();
+  let offers: GmOffer[] = m0.offers.slice();
   const pool = (): Map<string, FreeAgent> => new Map((st.freeAgents ?? []).map((f) => [f.player.id, f] as const));
   const holds = new Map<string, Hold>();
   const hold = (id: string): Hold => {
     let h = holds.get(id);
-    if (h === undefined) { h = holdOf(st, st.clubs.find((c) => c.id === id)!, upper); holds.set(id, h); }
+    if (h === undefined) { h = holdIn(st, id, upper); holds.set(id, h); }
     return h;
   };
   const acts = (id: string): boolean => id !== user || acting;
@@ -408,11 +415,7 @@ function playDay(state: LeagueState, acting: boolean): LeagueState {
     const standing = { dollars: 0, n: EMPTY(), have: new Set<string>() };
     for (const b of bids) if (b.club === id) { standing.dollars += b.terms.capHit; standing.n[groupOfMan.get(b.player) ?? 'F']++; standing.have.add(b.player); }
     if (id === user) for (const o of offers) if (o.lost === undefined) { standing.dollars += o.terms.capHit; standing.n[groupOfMan.get(o.player) ?? 'F']++; standing.have.add(o.player); }
-    const weakest: Record<Group, number> = { F: -Infinity, D: -Infinity, G: -Infinity };
-    for (const g of GROUPS) {
-      const best = c.players.filter((p) => groupOf(p.position) === g).map((p) => p.overall).sort((a, b) => b - a);
-      weakest[g] = best.length < DRESSED[g] ? -Infinity : best[DRESSED[g] - 1]!;
-    }
+    const weakest: Record<Group, number> = { F: weakestOf(c, 'F'), D: weakestOf(c, 'D'), G: weakestOf(c, 'G') };
     const cands: { f: FreeAgent; g: Group; pay: number; ask: number }[] = [];
     for (const f of poolNow) {
       if (f.barred === id || standing.have.has(f.player.id)) continue;
@@ -485,11 +488,23 @@ function playDay(state: LeagueState, acting: boolean): LeagueState {
   return { ...st, market: { ...st.market!, bids, offers, day: day + 1 } };
 }
 
+/** A man signed while settling: signed, and the GM's standing offers to him are over (removed when he chose the user's team, else lost with the reason). */
+function signTaken(st: LeagueState, clubId: string, f: FreeAgent, terms: Terms, kind: Signing['kind']): LeagueState {
+  const m = marketOf(st);
+  const user = st.userClub;
+  const offers = m.offers.flatMap((o) => {
+    if (o.player !== f.player.id || o.lost !== undefined) return [o];
+    if (clubId === user) return [];
+    return [{ ...o, lost: { to: clubId, terms, reason: reasonOf(st, f, { club: clubId, terms }, { club: user, terms: o.terms }) } }];
+  });
+  return signTo({ ...st, market: { ...m, offers } }, clubId, f.player.id, terms, kind);
+}
+
 /**
  * After day 10, in standings order (worst first): a team under the lower limit overpays the best men left; a team short of the dressed minimums fills from the pool at the
  * minimum for a year; every restricted man still on his team signs for one year at his restricted market price; a team over the limit buys out its worst value.
  */
-function settle(state: LeagueState, acting: boolean): LeagueState {
+export function settleFa(state: LeagueState, acting: boolean): LeagueState {
   let st = state;
   const m = marketOf(st);
   const upper = nextUpper(st);
@@ -497,7 +512,7 @@ function settle(state: LeagueState, acting: boolean): LeagueState {
   const order = standings(st).map((r) => r.club).reverse();
   const acts = (id: string): boolean => id !== st.userClub || acting;
   const fresh = (): FreeAgent[] => [...(st.freeAgents ?? [])].sort((a, b) => b.player.overall - a.player.overall || (a.player.id < b.player.id ? -1 : 1));
-  const hold = (id: string): Hold => holdOf(st, st.clubs.find((c) => c.id === id)!, upper);
+  const hold = (id: string): Hold => holdIn(st, id, upper);
   const fits = (id: string, f: FreeAgent, terms: Terms): boolean => {
     if (f.barred === id) return false;
     const h = hold(id), g = groupOf(f.player.position), own = f.from === id;
@@ -508,23 +523,19 @@ function settle(state: LeagueState, acting: boolean): LeagueState {
   // The floor.
   for (const id of order) {
     if (!acts(id)) continue;
-    const c = () => st.clubs.find((x) => x.id === id)!;
     for (let guard = 0; guard < 40; guard++) {
       const h = hold(id);
       if (h.payroll + h.pendHit >= lower) break;
-      const weakest = (g: Group): number => {
-        const o = c().players.filter((p) => groupOf(p.position) === g).map((p) => p.overall).sort((a, b) => b - a);
-        return o.length < DRESSED[g] ? -Infinity : o[DRESSED[g] - 1]!;
-      };
+      const club = st.clubs.find((x) => x.id === id)!;
       const short = lower - h.payroll - h.pendHit;
       let signed = false;
       for (const f of fresh()) {
         const g = groupOf(f.player.position);
-        if (f.player.overall < weakest(g)) continue;
+        if (f.player.overall < weakestOf(club, g)) continue;
         const ask = askToday(st, f);
         const terms = { years: 1, capHit: Math.min(snapDown(ask * (1 + M.floorOver)), Math.max(ask, snapUp(short))) };
         if (!fits(id, f, terms)) continue;
-        st = signTo(st, id, f.player.id, terms, 'fa');
+        st = signTaken(st, id, f, terms, 'fa');
         signed = true;
         break;
       }
@@ -541,7 +552,7 @@ function settle(state: LeagueState, acting: boolean): LeagueState {
         const terms = { years: 1, capHit: minimumHit(upper) };
         const f = fresh().find((x) => groupOf(x.player.position) === g && fits(id, x, terms));
         if (f === undefined) break;
-        st = signTo(st, id, f.player.id, terms, 'fill');
+        st = signTaken(st, id, f, terms, 'fill');
       }
     }
   }
@@ -590,9 +601,9 @@ export function advanceMarket(st: LeagueState, opts?: { staff?: boolean }): Leag
     const closed = closeResign(st, staff);
     return { ...closed, market: { ...closed.market!, step: 'fa', day: 1, bids: [] } };
   }
-  const played = playDay(st, staff || m.auto);
+  const played = playFaDay(st, staff || m.auto);
   if (m.day < FA.days) return played;
-  const settled = settle(played, staff || m.auto);
+  const settled = settleFa(played, staff || m.auto);
   const finished = completeSummer({ ...settled, market: { ...settled.market!, bids: [] } });
   return { ...finished, market: { ...finished.market!, step: 'done', day: 0 } };
 }

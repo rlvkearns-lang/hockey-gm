@@ -2,9 +2,11 @@
 import prospectsJson from '@hockey/data/prospects.json';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { advanceMarket, draftSim, loadFromJson, marketSim, newLeague, openSummer, saveToJson, setDraftAuto, simUntil, TUNING, type LeagueState, type ProspectsFile } from '../src/index';
-import { askToday, cannotSign, capNext, fitOf, gmStanding, nextUpper, standOf } from '../src/market';
+import { askToday, cannotSign, capNext, fitOf, fitParts, gmStanding, nextUpper, playFaDay, reasonOf, releaseWithDeadMoney, settleFa, standOf } from '../src/market';
+import { standings } from '../src/standings';
 import { flatContract, nextSeasonLabel } from '../src/labels';
 import { groupOf, marketHit, minimumHit, preferredYears } from '../src/value';
+import type { FreeAgent, LeaguePlayer } from '../src/types';
 import { fakeSim, leagueFile } from './helpers';
 
 const file = prospectsJson as unknown as ProspectsFile;
@@ -121,17 +123,17 @@ describe('the ten days', () => {
 
 describe('after day 10', () => {
   it('no team stays short while a man it could sign is left', () => {
-    const arrived = new Set(summer.offseason!.rookies.map((r) => r.id));
-    const min = { years: 1, capHit: minimumHit(summer.capLimits.upper) };
-    // The men left from free agency itself (not those an arrival or a buy-out pushed out afterwards, who joined on day 11).
-    const left = summer.freeAgents!.filter((f) => f.day < 11);
-    for (const c of summer.clubs) {
+    // Right after day 10's settling, before the summer completes (arrivals not yet signed).
+    const settled = settleFa(playFaDay(days[10]!, true), true);
+    expect(settled.market!.step).toBe('fa');
+    const min = { years: 1, capHit: minimumHit(nextUpper(settled)) };
+    for (const c of settled.clubs) {
       const n = { F: 0, D: 0, G: 0 };
-      for (const p of c.players) if (!arrived.has(p.id)) n[groupOf(p.position)]++;
+      for (const p of c.players) n[groupOf(p.position)]++;
       const need = { F: TUNING.dress.forwards, D: TUNING.dress.defence, G: TUNING.dress.goalies };
       for (const g of ['F', 'D', 'G'] as const) {
         if (n[g] >= need[g]) continue;
-        const could = left.filter((f) => groupOf(f.player.position) === g && f.barred !== c.id && cannotSign(summer, c.id, f.player, min, f.from === c.id) === null);
+        const could = settled.freeAgents!.filter((f) => groupOf(f.player.position) === g && f.barred !== c.id && cannotSign(settled, c.id, f.player, min, f.from === c.id) === null);
         expect(could.map((f) => f.player.name), `${c.id} ${g}`).toEqual([]);
       }
     }
@@ -243,5 +245,145 @@ describe("the GM's offers", () => {
     expect(standOf(100, [100])).toBe('leading');
     expect(standOf(96, [100])).toBe('mix');
     expect(standOf(94, [100])).toBe('behind');
+  });
+});
+
+describe('settling, by hand', () => {
+  const payrollTo = (st: LeagueState, id: string, target: number): LeagueState => {
+    const c = st.clubs.find((x) => x.id === id)!;
+    const star = c.players.filter((p) => p.contract !== null).sort((a, b) => b.contract!.capHit - a.contract!.capHit)[0]!;
+    const hit = star.contract!.capHit + target - capNext(st, id);
+    return { ...st, clubs: st.clubs.map((x) => (x.id === id ? { ...x, players: x.players.map((p) => (p.id === star.id ? { ...p, contract: flatContract('2027-28', 2, hit, 'UFA') } : p)) } : x)) };
+  };
+  /** Day 10's state with the pool emptied; `first` is the worst team (settled first), `last` the best (made the user's, so nothing of his interferes). */
+  const base = (): { st: LeagueState; first: string; last: string; lower: number } => {
+    const d = days[10]!;
+    const order = standings(d).map((r) => r.club).reverse();
+    const first = order[0]!, last = order[order.length - 1]!;
+    const lower = Math.floor((upper * TUNING.capLimits.lower) / 100_000) * 100_000;
+    const st = { ...d, userClub: last, freeAgents: [], market: { ...d.market!, bids: [], offers: [] } };
+    // Every team sits between the limits, so only the team a test shapes has anything to do.
+    let shaped: LeagueState = { ...st, clubs: st.clubs.map((c) => (c.id === first ? { ...c, players: c.players.filter((p) => p.expiring !== true) } : c)) };
+    for (const c of shaped.clubs) shaped = payrollTo(shaped, c.id, Math.floor((lower + upper) / 2 / 25_000) * 25_000);
+    return { st: shaped, first, last, lower };
+  };
+  /** Takes men (by predicate, best first) off their teams (not `except`) into the pool at `askCap`. */
+  const toPool = (st: LeagueState, except: string, pick: (p: LeaguePlayer) => boolean, n: number, askCap: number): { st: LeagueState; men: FreeAgent[] } => {
+    const found = st.clubs.filter((c) => c.id !== except).flatMap((c) => c.players.filter((p) => p.expiring !== true && pick(p)).map((p) => ({ p, from: c.id })))
+      .sort((a, b) => b.p.overall - a.p.overall || (a.p.id < b.p.id ? -1 : 1)).slice(0, n);
+    const ids = new Set(found.map((x) => x.p.id));
+    const men = found.map((x) => ({ player: x.p, from: x.from, ask: { years: 1, capHit: askCap }, day: 0 }));
+    return { st: { ...st, clubs: st.clubs.map((c) => ({ ...c, players: c.players.filter((p) => !ids.has(p.id)) })), freeAgents: men }, men };
+  };
+  const goalieCase = () => {
+    const b = base();
+    let st = b.st;
+    const t = st.clubs.find((c) => c.id === b.first)!;
+    const keep = t.players.find((p) => p.position === 'G')!;
+    st = { ...st, clubs: st.clubs.map((c) => (c.id === b.first ? { ...c, players: c.players.filter((p) => p.position !== 'G' || p.id === keep.id) } : c)) };
+    st = payrollTo(st, b.first, Math.floor((b.lower + upper) / 2 / 25_000) * 25_000);
+    const r = toPool(st, b.first, (p) => p.position === 'G', 1, minimumHit(upper));
+    return { ...b, st: r.st, goalie: r.men[0]! };
+  };
+
+  it('a short team fills a goalie from the pool at the minimum for a year', () => {
+    const { st, first, goalie } = goalieCase();
+    const out = settleFa(st, true);
+    const s = out.market!.signed.find((x) => x.id === goalie.player.id)!;
+    expect(s.kind).toBe('fill');
+    expect(s.to).toBe(first);
+    expect(s.years).toBe(1);
+    expect(s.capHit).toBe(minimumHit(upper));
+    expect(out.freeAgents!.some((f) => f.player.id === goalie.player.id)).toBe(false);
+  });
+
+  it("a man signed while settling ends the GM's offer to him", () => {
+    const { st, first, goalie } = goalieCase();
+    const terms = { years: 3, capHit: 3_000_000 };
+    const withOffer = { ...st, market: { ...st.market!, offers: [{ player: goalie.player.id, name: goalie.player.name, terms }] } };
+    const out = settleFa(withOffer, true);
+    const o = out.market!.offers.find((x) => x.player === goalie.player.id)!;
+    expect(o.lost!.to).toBe(first);
+    expect(o.lost!.terms).toEqual({ years: 1, capHit: minimumHit(upper) });
+    expect(['money', 'longer', 'shorter', 'role', 'contender', 'home', 'close']).toContain(o.lost!.reason);
+    // His own team's signing removes the offer instead.
+    const mine = settleFa({ ...withOffer, userClub: first }, true);
+    expect(mine.market!.offers.some((x) => x.player === goalie.player.id)).toBe(false);
+  });
+
+  it('a team under the lower limit overpays by at most 15% and stops at the floor', () => {
+    const b = base();
+    let st = payrollTo(b.st, b.first, b.lower - 1_000_000);
+    expect(capNext(st, b.first)).toBe(b.lower - 1_000_000);
+    const r = toPool(st, b.first, (p) => p.position !== 'G' && groupOf(p.position) === 'F', 2, 2_000_000);
+    st = r.st;
+    const out = settleFa(st, true);
+    const ids = new Set(r.men.map((x) => x.player.id));
+    const mine = out.market!.signed.filter((x) => x.to === b.first && x.kind === 'fa' && ids.has(x.id));
+    expect(mine).toHaveLength(1);
+    const f = r.men.find((x) => x.player.id === mine[0]!.id)!;
+    expect(mine[0]!.years).toBe(1);
+    expect(mine[0]!.capHit).toBeGreaterThanOrEqual(askToday(st, f));
+    expect(mine[0]!.capHit).toBeLessThanOrEqual(askToday(st, f) * (1 + TUNING.market.floorOver));
+    expect(capNext(out, b.first)).toBeGreaterThanOrEqual(b.lower);
+    // The other man was not chased for.
+    expect(out.market!.signed.filter((x) => x.to === b.first && x.kind === 'fa' && ids.has(x.id) && x.id !== mine[0]!.id)).toHaveLength(0);
+  });
+
+  it('dead money for a man under 26 is one sixth', () => {
+    const d = days[10]!;
+    const c = d.clubs.find((x) => x.id === 'TOR')!;
+    const man = c.players.find((p) => p.expiring !== true && p.contract !== null && p.contract.capHit > 2_000_000)!;
+    const young = { ...d, clubs: d.clubs.map((x) => (x.id === 'TOR' ? { ...x, players: x.players.map((p) => (p.id === man.id ? { ...p, age: 24 } : p)) } : x)) };
+    const out = releaseWithDeadMoney(young, 'TOR', man.id);
+    const dead = out.clubs.find((x) => x.id === 'TOR')!.deadMoney!.find((x) => x.id === man.id)!;
+    expect(dead.hit).toBe(snap(man.contract!.capHit / 6));
+    const old = releaseWithDeadMoney({ ...d, clubs: d.clubs.map((x) => (x.id === 'TOR' ? { ...x, players: x.players.map((p) => (p.id === man.id ? { ...p, age: 30 } : p)) } : x)) }, 'TOR', man.id);
+    expect(old.clubs.find((x) => x.id === 'TOR')!.deadMoney!.find((x) => x.id === man.id)!.hit).toBe(snap(man.contract!.capHit / 3));
+  });
+});
+
+describe('why an offer was lost', () => {
+  let st: LeagueState, free: FreeAgent, prefer: number;
+  const hit = 3_000_000;
+  beforeAll(() => {
+    st = fa1;
+    free = { ...fa1.freeAgents!.find((f) => f.player.age >= 26 && f.player.position !== 'G')!, from: null };
+    prefer = preferredYears(free.player, st);
+  });
+  /** A pair of teams (winner, mine) whose fit parts differ as `want` says for the man `f` (the others equal). */
+  const pair = (f: FreeAgent, want: (a: ReturnType<typeof fitParts>, b: ReturnType<typeof fitParts>) => boolean): [string, string] => {
+    for (const a of st.clubs) for (const b of st.clubs) {
+      if (a.id === b.id) continue;
+      if (want(fitParts(st, a.id, f), fitParts(st, b.id, f))) return [a.id, b.id];
+    }
+    throw new Error('no such pair of teams');
+  };
+  const same = (a: ReturnType<typeof fitParts>, b: ReturnType<typeof fitParts>, skip: 'role' | 'winning' | 'home' | null) =>
+    (skip === 'role' || a.role === b.role) && (skip === 'winning' || a.winning === b.winning) && (skip === 'home' || a.home === b.home);
+  const t = (years: number, capHit = hit) => ({ years, capHit });
+
+  it('longer and shorter', () => {
+    const [w, m] = pair(free, (a, b) => same(a, b, null));
+    expect(reasonOf(st, free, { club: w, terms: t(prefer) }, { club: m, terms: t(prefer - 3) })).toBe('longer');
+    expect(reasonOf(st, free, { club: w, terms: t(prefer) }, { club: m, terms: t(prefer + 3) })).toBe('shorter');
+  });
+  it('role', () => {
+    const [w, m] = pair(free, (a, b) => a.role - b.role > 0.05 && same(a, b, 'role'));
+    expect(reasonOf(st, free, { club: w, terms: t(prefer) }, { club: m, terms: t(prefer) })).toBe('role');
+  });
+  it('contender', () => {
+    const [w, m] = pair(free, (a, b) => a.winning - b.winning > 0.03 && same(a, b, 'winning'));
+    expect(reasonOf(st, free, { club: w, terms: t(prefer) }, { club: m, terms: t(prefer) })).toBe('contender');
+  });
+  it('home', () => {
+    const [w, m] = pair(free, (a, b) => same(a, b, null));
+    expect(reasonOf(st, { ...free, from: w }, { club: w, terms: t(prefer) }, { club: m, terms: t(prefer) })).toBe('home');
+  });
+  it('close', () => {
+    const [w, m] = pair(free, (a, b) => same(a, b, null));
+    expect(reasonOf(st, free, { club: w, terms: t(prefer) }, { club: m, terms: t(prefer) })).toBe('close');
+    expect(reasonOf(st, free, { club: w, terms: t(prefer, hit * 1.015) }, { club: m, terms: t(prefer) })).toBe('close');
+    expect(reasonOf(st, free, { club: w, terms: t(prefer, hit * 1.1) }, { club: m, terms: t(prefer) })).toBe('money');
   });
 });

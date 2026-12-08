@@ -255,8 +255,10 @@ describe('summers after summers', () => {
   it('a pool man keeps his records', () => {
     const closed = closeSeason(done);
     const next = startNextSeason(closed);
-    const poolIds = closed.freeAgents!.map((f) => f.player.id);
-    expect(poolIds.length).toBeGreaterThan(0);
+    // The whole pool as the window leaves it (free agency then signs most of them): their records go on with them.
+    const window = advanceMarket(drafted, { staff: true });
+    const poolIds = window.freeAgents!.map((f) => f.player.id);
+    expect(poolIds.length).toBeGreaterThan(50);
     for (const s of [closed, next]) {
       for (const id of poolIds) {
         expect(s.dev[id], id).toBeDefined();
@@ -266,7 +268,6 @@ describe('summers after summers', () => {
       }
     }
     // Free agency empties most of the pool: the men with career lines are the ones the window sent there.
-    const window = advanceMarket(drafted, { staff: true });
     expect(window.freeAgents!.some((f) => window.careers![f.player.id] !== undefined)).toBe(true);
     // A save carries the pool and loads back byte for byte.
     const text = saveToJson(next);
