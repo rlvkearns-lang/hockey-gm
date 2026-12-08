@@ -77,3 +77,7 @@ Open tuning choices for the owner (each moves scorecard rows both ways):
 - Goalie prices set by hand from 86 overall up (real top goalies get 8 to 11% of the cap; the fit gives about 6%): brings "Fights, season 10" and "Payroll of the league" in; moves "Retired skaters aged 37 or younger with 50+ points" (6.3 on one seed against 6) and "Restricted men rated 88+ changing teams" out. Not applied.
 
 Carried to the trades stage: a transactions log (an in-season signing stays on top of the news; a man pushed out by an arrival leaves the Signed list), the lowest payrolls (expected to come in once teams can trade), the age factor above 1.0 from 29 to 37.
+
+## Design written: trades (2026-12-08)
+
+Part 2 of the GM job (trades, owned draft picks, the trade deadline, kept salary, clauses, the Trades page) is designed in `2026-12-08-trades-design.md`. Left for later parts: GM personalities and trust, last calls and bluffs, talks, three-team trades, pick conditions, offer sheets, arbitration, waivers and the farm team, an "Auto trades" switch, pro scouting, the expansion start.
