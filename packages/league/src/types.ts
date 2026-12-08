@@ -323,9 +323,22 @@ export type LeagueState = {
   lotteryWins?: Record<string, number[]>;
   /** Games of each prospect a scout of the user's attended, by prospect id: one count for each scout (by index). Absent reads as none. */
   viewings?: Record<string, number[]>;
-  /** This season's viewings of each prospect by month step (0 to 5), by prospect id: the games `lastGames` marks seen. Nothing writes it yet. Absent reads as none. */
+  /** This season's viewings of each prospect by month step (0 to 5), by prospect id (all scouts together, trailing zeros trimmed): the games `lastGames` marks seen. Written by `scoutMonth`, emptied when the next season starts. Absent reads as none. */
   seenIn?: Record<string, number[]>;
+  /** The user's scouts (hidden: nobody outside packages/league reads a scout's ability, leaning or sureness). Absent in a save from before scouting; `withScouts` fills it on load. */
+  scouts?: Scout[];
+  /** Prospect ids the user has sent a scout to see: each gets his region's scout at least `sentViews` games the next month, then leaves the list. */
+  sent?: string[];
+  /** Auto scouting: the staff spread their viewings over the class. Absent reads as on. */
+  autoScout?: boolean;
 };
+
+/** Where a scout works (the head scout, `any`, works anywhere). */
+export type Region = 'west' | 'ontario' | 'quebec' | 'usa' | 'nordic' | 'east' | 'any';
+/** What a scout tends to over-rate (hidden). */
+export type Leaning = 'size' | 'skill' | 'numbers' | 'small' | 'home' | 'none';
+/** A scout of the user's: `ability` (0 to 1) how well he reads a player, `sure` how sure he sounds (under 1 = too sure); both hidden. */
+export type Scout = { id: string; name: string; region: Region; ability: number; leaning: Leaning; sure: number };
 
 /** One pick of the draft; `prospect` is null until it is made. */
 export type DraftPick = { round: number; overall: number; club: string; prospect: string | null };

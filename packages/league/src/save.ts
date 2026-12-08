@@ -3,6 +3,7 @@ import { habitLineOf, makeDev, ownHabits } from './growth';
 import { initialGames, shownFor } from './potential';
 import { SKATER_ATTRS } from '@hockey/engine';
 import { withCareers } from './careers';
+import { withScouts } from './scouting';
 import { prospectRows, prospectsFromSaved, withProspects } from './prospects';
 import type { CareersFile, Dev, LeagueFile, LeaguePlayer, LeagueState, ProspectsFile } from './types';
 
@@ -57,7 +58,7 @@ export function loadFromJson(text: string, file?: LeagueFile, careers?: CareersF
     if (!isObj(s.dev)) bad('dev', 'is missing');
     if (s.trend !== null && !(isObj(s.trend) && typeof s.trend.day === 'number' && isObj(s.trend.overall))) bad('trend', 'is not null or a day with overalls');
   }
-  return withProspects(withCareers(withContracts(toVersion3(withDeking(s as unknown as LeagueState)), file), careers), prospects);
+  return withScouts(withProspects(withCareers(withContracts(toVersion3(withDeking(s as unknown as LeagueState)), file), careers), prospects));
 }
 
 /**

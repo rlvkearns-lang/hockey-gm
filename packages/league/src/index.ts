@@ -20,3 +20,4 @@ export { seasonAwards, isRookie } from './awards';
 export { extraStats, gameOf, lastGames, type GameLine } from './games';
 export { prospectAge, shownAge, isRealProspect, seedProspects, makeClass, prospectMonth, estimate, publicRank, leagueGrade, withProspects, prospectFacts } from './prospects';
 export { displayLeague, displayTeam } from './places';
+export { regionOfLeague, makeStaff, withScouts, scoutMonth, sendScout, setAutoScout, viewsOf, scoutsWhoSaw, publicScout } from './scouting';

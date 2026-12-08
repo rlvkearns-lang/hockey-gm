@@ -20,6 +20,7 @@ import { emptyRecord, leagueOrder } from './standings';
 import { goalieTotals, skaterTotals } from './stats';
 import { emptyBook } from './stats';
 import { TUNING } from './tuning';
+import { dropGone } from './scouting';
 import { mix32 } from './util';
 import type { Alumnus, CareerBook, LastSeason, ClubState, Contract, Dev, HistoryEntry, LeaguePlayer, LeagueState, Mover, OffseasonPlayer, OffseasonSummary, Prospect } from './types';
 
@@ -472,6 +473,7 @@ function completeSummer(state: LeagueState): LeagueState {
   for (const id of signed.added) st.careerBase![id] = [0, 0, 0];
   st.gamesBefore = before;
   dropStarred(st);
+  dropGone(st);
   st.shown = shownNext(st, signed.added);
   if (st.draft !== undefined && st.draft !== null) st.draft = { ...st.draft, done: true };
   return st;
@@ -511,9 +513,9 @@ export function startNextSeason(input: LeagueState): LeagueState {
     const moved = refreshPlaces(kept, o.next, clubs);
     prospects = [...moved, ...makeClass(state.seed, year + 1, undefined, takenNames({ clubs, alumni: state.alumni, prospects: moved }))];
   }
-  const { draft: _draft, ...rest } = state;
+  const { draft: _draft, seenIn: _seen, ...rest } = state;
   const starred = rest.starred === undefined || prospects === undefined ? undefined : rest.starred.filter((id) => prospects!.some((p) => p.id === id));
-  return {
+  const next: LeagueState = {
     ...rest,
     ...(prospects !== undefined ? { prospects } : {}),
     ...(starred !== undefined ? { starred } : {}),
@@ -522,4 +524,7 @@ export function startNextSeason(input: LeagueState): LeagueState {
     records, stats: { regular: emptyBook(), playoffs: emptyBook() },
     trend: null, offseason: null,
   };
+  // The viewings of a class member nobody picked (gone with the class) are dropped; this season's month-by-month marks start empty.
+  dropGone(next);
+  return next;
 }

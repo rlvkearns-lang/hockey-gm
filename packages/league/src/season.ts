@@ -23,6 +23,7 @@ import { careerBaseFrom, marksPassed, ordinal } from './careers';
 import { initialGames, shownFor } from './potential';
 import { addGame, emptyBook } from './stats';
 import { TUNING } from './tuning';
+import { scoutMonth, withScouts } from './scouting';
 import { makeClass, prospectMonth, seedProspects, takenNames, withDraftSlots } from './prospects';
 import type { CareersFile, ClubState, GameRecord, GameSlot, LeagueFile, LeagueState, NewsItem, ProspectsFile, StatBook } from './types';
 import { addDays, dateOf, dayNumber, gameSeed } from './util';
@@ -57,13 +58,13 @@ export function newLeague(file: LeagueFile, userClub: string, seed: number, opts
   const shown = growth ? shownFor({ clubs, dev, stats, seed, season: file.season, gamesBefore }) : {};
   // The draft's pools and the first class (the real picks when a file is given, else generated pools); only with growth on.
   const prospects = growth ? firstProspects(clubs, seed, file.season, opts?.prospects) : undefined;
-  return {
+  return withScouts({
     version: 3, season: file.season, seed, userClub, day: 0, start, clubs, capLimits: file.capLimits, schedule, results: {},
     playoffs: null, phase: 'regular', news: [], records, stats,
     growth, dev, trend: null, shown, gamesBefore, offseason: null, history: [],
     ...(growth ? { habitLine: habitLineOf(clubs.flatMap((c) => c.players)), careerBase: careerBaseFrom(clubs, opts?.careers, undefined) } : {}),
     ...(prospects !== undefined ? { prospects } : {}),
-  };
+  });
 }
 
 /** A new league's prospects: the real pools (or generated ones) and the class of the draft that ends the season. */
@@ -131,6 +132,11 @@ function growStep(st: LeagueState, fromDay: number, toDay: number): void {
     });
     st.trend = { day, overall: before, attrs };
     if (st.prospects !== undefined) st.prospects = prospectMonth(st, TUNING.prospects.line.monthShare);
+    if (st.scouts !== undefined && st.prospects !== undefined) {
+      const seen = scoutMonth(st);
+      st.viewings = seen.viewings; st.seenIn = seen.seenIn;
+      if (seen.sent === undefined) delete st.sent; else st.sent = seen.sent;
+    }
   }
 }
 

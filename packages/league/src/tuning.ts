@@ -255,4 +255,16 @@ export const TUNING = {
     goalieEase: 3,
     blend: { ceil: 0.8, level: 0.2 },
   },
+  /**
+   * Scouting (scouting.ts). Each scout makes `perMonth` viewings a month: first those a sent player is owed (`sentViews`), then `own` on the team's own prospects in his region, then the
+   * rest on the class, drawn by `topWeight` (weight by public rank band, keyed by the band's last rank; the last band covers the rest) times `starBoost` for a starred player; no player is
+   * watched more than `maxPerPlayerMonth` times in a month. A scout's `ability` and `sure` (under 1 = too sure) are normal draws clamped to min..max; `leanings` are the shares.
+   */
+  scouting: {
+    perMonth: 14, sentViews: 3, starBoost: 2, own: 2, maxPerPlayerMonth: 4,
+    topWeight: { 32: 3, 100: 1.5, 300: 0.6 } as Record<number, number>,
+    ability: { mean: 0.55, sd: 0.18, min: 0.2, max: 0.95 },
+    sure: { mean: 1, sd: 0.2, min: 0.6, max: 1.3 },
+    leanings: { size: 0.15, skill: 0.15, numbers: 0.15, small: 0.1, home: 0.1, none: 0.35 },
+  },
 } as const;

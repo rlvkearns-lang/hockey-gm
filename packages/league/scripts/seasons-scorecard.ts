@@ -92,6 +92,8 @@ export type SeasonRec = {
   savePlain: number; careerBytes: number;
   /** The prospects in the closed-season save, written as rows (bytes). */
   prospectBytes: number;
+  /** The season's viewings by the user's scouts (all of them, at the final), and the scouting state's text in bytes (the larger of the finished season and the closed one). */
+  viewings: number; scoutBytes: number;
   /** The summer's draft lottery: the worst team got the first pick; the most places any team moved up. */
   lottery?: { worstFirst: boolean; maxJump: number; firstGrade: string };
   /** Over the men at this season's start and the next: the largest gain, and the change by age band [sum, men]. */
@@ -216,6 +218,8 @@ export function playSeed(file: LeagueFile, seed: number, seasons: number, onDayZ
     { const top = closed.draft!.picks[0]!, pr = st.prospects?.find((q) => q.id === top.prospect) ?? null; if (pr !== null) firsts.push({ id: pr.id, born: pr.born, year: s }); }
     const { read: awardRead, winners } = readAwards(st, closed, start);
     const sizes = saveSizes(closed);
+    const scoutText = (x: LeagueState): number => JSON.stringify({ scouts: x.scouts, viewings: x.viewings, seenIn: x.seenIn, sent: x.sent, autoScout: x.autoScout }).length;
+    const viewings = Object.values(st.viewings ?? {}).reduce((a, v) => a + v.reduce((b, n) => b + n, 0), 0);
     const saveClosed = sizes.whole;
     if (s === seasons - 1) saveBytes = saveClosed;
     if (s === 0) saveFirst = saveClosed;
@@ -232,7 +236,7 @@ export function playSeed(file: LeagueFile, seed: number, seasons: number, onDayZ
       biggestRoster: Math.max(...closed.clubs.map((c) => c.players.length)), meanRoster: mean(closed.clubs.map((c) => c.players.length)),
       withFight: totals.filter((t) => t.fights >= 1).length, withFive: totals.filter((t) => t.fights >= 5).length,
       fightsAGame: totals.reduce((a, t) => a + t.fights, 0) / teamGames,
-      maxPoints: Math.max(...totals.map((t) => t.p)), maxGoals: Math.max(...totals.map((t) => t.g)), saveClosed, savePlain: sizes.plain, careerBytes: sizes.career, prospectBytes: sizes.prospects,
+      maxPoints: Math.max(...totals.map((t) => t.p)), maxGoals: Math.max(...totals.map((t) => t.g)), saveClosed, savePlain: sizes.plain, careerBytes: sizes.career, prospectBytes: sizes.prospects, viewings, scoutBytes: Math.max(scoutText(st), scoutText(closed)),
       lottery: { firstGrade: gradeOfLeague(st.prospects?.find((q) => q.id === closed.draft!.picks[0]!.prospect)?.league ?? ''), worstFirst: closed.draft!.lottery.find((l) => l.after === 1)!.before === 1, maxJump: Math.max(...closed.draft!.lottery.map((l) => l.before - l.after)) },
       maxGain: -Infinity, change: Object.fromEntries(BANDS.map(([k]) => [k, [0, 0]])) as SeasonRec['change'], awardRead, winners,
     };
@@ -351,6 +355,8 @@ export function rows(recs: SeedRec[]): Row[] {
     const reads = recs.map((r) => { const g = ten(r).filter((x) => x.lottery !== undefined).map((x) => x.lottery!.firstGrade); return { n: g.length, ab: g.filter((x) => x === 'A' || x === 'B').length, d: g.filter((x) => x === 'D').length }; });
     out.push({ key: "First overall pick's league grade (A or B, drafts of ten)", band: 'at least 7 of 10, never D', readings: reads.map((x) => `${x.ab}/${x.n}${x.d > 0 ? ` (${x.d} D)` : ''}`), ok: reads.every((x) => x.n > 0 && x.ab >= Math.ceil(0.7 * x.n) && x.d === 0) });
   }
+  out.push({ key: 'Viewings a season by the scouts (every season, smallest–largest)', band: '500 to 800', readings: recs.map((r) => `${Math.min(...r.seasons.map((s) => s.viewings))}–${Math.max(...r.seasons.map((s) => s.viewings))}`), ok: recs.every((r) => r.seasons.every((s) => s.viewings >= 500 && s.viewings <= 800)) });
+  out.push({ key: 'Scouting in the save, largest of every season (KB)', band: 'at most 40', readings: recs.map((r) => f(Math.max(...r.seasons.map((s) => s.scoutBytes)) / 1000, 1)), ok: recs.every((r) => r.seasons.every((s) => s.scoutBytes <= 40_000)) });
   const awardShare = (pick: (a: AwardRead) => boolean) => (100 * seasonsAll.filter((x) => pick(x.awardRead)).length) / seasonsAll.length;
   const awardRow = (key: string, band: string, pick: (a: AwardRead) => boolean, lo: number, hi: number) => {
     const v = awardShare(pick);
