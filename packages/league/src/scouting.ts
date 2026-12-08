@@ -8,7 +8,11 @@ import { gauss, streamOf } from './growth';
 import { draftYear } from './draft';
 import { displayLeague } from './places';
 import { poolFor, drawNameFrom } from './names';
-import { publicRank, takenNames } from './prospects';
+import { makeupOf } from './makeup';
+import { starsOf } from './potential';
+import { estimatedCeil, prospectAge, publicRank, publicScore, roleOf, takenNames } from './prospects';
+import { firstYear } from './labels';
+import { gradeOfLeague } from './places';
 import { TUNING } from './tuning';
 import type { Leaning, LeagueState, Prospect, PublicScout, Region, Scout } from './types';
 import { addDays } from './util';
@@ -207,4 +211,154 @@ export function dropGone(st: LeagueState): void {
     const sent = st.sent.filter((id) => { const p = held.get(id); return p !== undefined && (p.club === null || p.club === st.userClub); });
     if (sent.length === 0) delete st.sent; else st.sent = sent;
   }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// What the staff knows
+
+const R = S.read;
+const LINE = TUNING.prospects.line;
+const D = TUNING.draft;
+
+export type StaffView =
+  | { seen: number; scouted: false }
+  | {
+    seen: number; scouted: true;
+    /** The staff's ordering score (for `packages/league` only: views drop it). */
+    value: number; stars: number; role: string; now: number; range: [number, number]; sure: 'low' | 'medium' | 'high';
+    ourRank: number; consensus: number; gem: 'boom' | 'ready' | 'sleeper' | 'late' | null; flag: 'overrated' | 'safe' | null;
+  };
+
+/** One scout's read of one prospect (hidden: stays in this package). */
+export type ScoutRead = { scout: Scout; views: number; ceil: number; now: number; err: number; tilt: number };
+/** The staff's read: the blend of the public estimate and every scout's read. */
+export type StaffRead = { views: number; ceil: number; now: number; err: number; half: number; sure: 'low' | 'medium' | 'high'; reads: ScoutRead[]; pub: number };
+
+const floorOf = (age: number): number => Math.max(R.floor.min, R.floor.at18 - R.floor.perYear * (age - 18));
+/** A scout's error (points) after `views` viewings of a prospect of `age`. */
+export const readError = (ability: number, views: number, age: number): number => Math.max(floorOf(age), R.base / Math.sqrt(1 + (ability * views) / R.k));
+
+/** The region a prospect is from (where he is born: for a Canadian, where he plays); null for any other country. */
+function homeRegion(p: Prospect): Region | null {
+  switch (p.country) {
+    case 'SWE': case 'FIN': return 'nordic';
+    case 'CZE': case 'RUS': return 'east';
+    case 'USA': return 'usa';
+    case 'CAN': { const r = regionOfLeague(p.league); return r === 'west' || r === 'ontario' || r === 'quebec' ? r : null; }
+    default: return null;
+  }
+}
+
+/** How far a scout's leaning moves his read of this prospect (points, up to +-`tilt`). */
+export function tiltOf(scout: Scout, p: Prospect, seed: number, season: string): number {
+  switch (scout.leaning) {
+    case 'size': return R.tilt * clamp(((p.height - R.size.from[0]) / R.size.full[0] + (p.weight - R.size.from[1]) / R.size.full[1]) / 2, 0, 1);
+    case 'small': return p.height < R.small ? -R.tilt * Math.min(1, (R.small - p.height) / R.smallFull) : 0;
+    case 'skill': { const m = makeupOf(p, seed); return m.primary === 'Playmaker' || m.primary === 'Sniper' ? R.tilt : m.secondary === 'Playmaker' || m.secondary === 'Sniper' ? R.tilt / 2 : 0; }
+    case 'numbers': {
+      const last = p.lines[p.lines.length - 1];
+      if (p.position === 'G' || last === undefined || last[0] !== firstYear(season) || last[2] <= 0) return 0;
+      const bench = LINE.ppg[gradeOfLeague(p.league)] * (p.position === 'LD' || p.position === 'RD' ? LINE.defence : 1);
+      return R.tilt * clamp((((last[3] + last[4]) / last[2]) / bench - 1) / R.numbersFull, 0, 1);
+    }
+    case 'home': return homeRegion(p) === scout.region ? R.home : 0;
+    default: return 0;
+  }
+}
+
+/**
+ * The staff's read of a prospect in `season`; null with no viewings. Each scout's read is the truth + his error x a draw of his own for the prospect (fixed: more
+ * viewings only shrink it) + his leaning's tilt; the staff's ceiling is the mean of the public estimate and the reads weighted by 1/err^2. Pure.
+ */
+export function readOf(st: LeagueState, p: Prospect, season: string = st.season): StaffRead | null {
+  const v = st.viewings?.[p.id];
+  if (v === undefined || st.scouts === undefined) return null;
+  const age = prospectAge(p, season);
+  const pub = estimatedCeil(p, 'public', st.seed, season);
+  const wPub = 1 / (R.publicSd * R.publicSd);
+  let w = wPub, sum = wPub * pub.value, shown = 1 / (R.priorSd * R.priorSd), nw = 0, ns = 0, views = 0, sure = 0;
+  const reads: ScoutRead[] = [];
+  st.scouts.forEach((scout, i) => {
+    const n = v[i] ?? 0;
+    if (n <= 0) return;
+    const err = readError(scout.ability, n, age);
+    const r = streamOf(st.seed, p.id, `scouting:read:${scout.id}`);
+    const z = gauss(r), z2 = gauss(r);
+    const tilt = tiltOf(scout, p, st.seed, season);
+    // A scout who is too sure (`sure` under 1) is wrong by more than he says; a careful one by less.
+    const real = err / scout.sure;
+    const ceil = clamp(p.ceil + real * z + tilt, 30, 99);
+    const now = clamp(p.level + real * R.nowShare * z2, 30, 99);
+    reads.push({ scout, views: n, ceil, now, err, tilt });
+    w += 1 / (err * err); sum += ceil / (err * err);
+    shown += 1 / (err * err);
+    const wn = 1 / Math.pow(err * R.nowShare, 2);
+    nw += wn; ns += wn * now;
+    views += n; sure += n * scout.sure;
+  });
+  if (views === 0) return null;
+  const half = (1 / Math.sqrt(shown)) * R.rangeK * (sure / views);
+  return {
+    views, ceil: sum / w, now: ns / nw, err: 1 / Math.sqrt(w), half, reads, pub: pub.value,
+    sure: half <= R.sure.high ? 'high' : half <= R.sure.medium ? 'medium' : 'low',
+  };
+}
+
+/** The staff's ceiling for a prospect (in `season`), or null when no scout has seen him. */
+export const staffCeil = (st: LeagueState, p: Prospect, season: string = st.season): number | null => readOf(st, p, season)?.ceil ?? null;
+
+/** The staff's blend of ceiling and level now (the draft's blend); `staffScore` eases a goalie down as the public ranking does. */
+export const staffBlend = (read: StaffRead): number => D.blend.ceil * read.ceil + D.blend.level * read.now;
+export const staffScore = (p: Prospect, read: StaffRead): number => staffBlend(read) - (p.position === 'G' ? D.goalieEase : 0);
+
+const readCache = new WeakMap<Prospect, { v: number[] | undefined; scouts: Scout[] | undefined; season: string; seed: number; read: StaffRead | null }>();
+export function staffRead(st: LeagueState, p: Prospect): StaffRead | null {
+  const v = st.viewings?.[p.id], hit = readCache.get(p);
+  if (hit !== undefined && hit.v === v && hit.scouts === st.scouts && hit.season === st.season && hit.seed === st.seed) return hit.read;
+  const read = readOf(st, p);
+  readCache.set(p, { v, scouts: st.scouts, season: st.season, seed: st.seed, read });
+  return read;
+}
+
+type Board = { order: string[]; ours: Map<string, number>; consensus: Map<string, number>; score: Map<string, number> };
+const boardCache = new WeakMap<Prospect[], { viewings: LeagueState['viewings']; scouts: Scout[] | undefined; season: string; seed: number; years: Map<number, Board> }>();
+
+/** The class of `year` ordered by the staff, with both ranks (1 is best); cached for the state's own lists. */
+function boardOf(st: LeagueState, year: number): Board {
+  const list = st.prospects ?? [];
+  let hit = boardCache.get(list);
+  if (hit === undefined || hit.viewings !== st.viewings || hit.scouts !== st.scouts || hit.season !== st.season || hit.seed !== st.seed) {
+    hit = { viewings: st.viewings, scouts: st.scouts, season: st.season, seed: st.seed, years: new Map() };
+    boardCache.set(list, hit);
+  }
+  const got = hit.years.get(year);
+  if (got !== undefined) return got;
+  const members = list.filter((p) => p.year === year);
+  const pub = members.map((p) => [p.id, publicScore(st, p)] as const).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+  const score = new Map<string, number>(pub);
+  for (const p of members) { const r = staffRead(st, p); if (r !== null) score.set(p.id, staffScore(p, r)); }
+  const order = [...score].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map(([id]) => id);
+  const board: Board = { order, ours: new Map(order.map((id, i) => [id, i + 1] as const)), consensus: new Map(pub.map(([id], i) => [id, i + 1] as const)), score };
+  hit.years.set(year, board);
+  return board;
+}
+
+/** The class of `year` ordered by the staff: players a scout has seen by the staff's score, the rest at the public score (so with nobody seen it is the public order). */
+export const ourBoard = (st: LeagueState, year: number): string[] => boardOf(st, year).order.slice();
+
+/** What the user's team knows of a prospect: nothing but how often he was seen when no scout has watched him. */
+export function staffView(st: LeagueState, p: Prospect): StaffView {
+  const seen = viewsOf(st, p.id);
+  const read = seen > 0 ? staffRead(st, p) : null;
+  if (read === null) return { seen, scouted: false };
+  const board = boardOf(st, p.year);
+  const ourRank = board.ours.get(p.id) ?? board.order.length + 1, consensus = board.consensus.get(p.id) ?? board.order.length + 1;
+  const G = S.gem, gap = Math.max(G.min, consensus * G.share);
+  const isGem = ourRank <= consensus - gap;
+  const gem = !isGem ? null : read.sure === 'low' ? 'boom' : read.now >= S.readyNow ? 'ready' : read.sure === 'high' ? 'sleeper' : 'late';
+  const flag = isGem ? null : ourRank >= consensus + gap ? 'overrated' : read.sure === 'high' ? 'safe' : null;
+  return {
+    seen, scouted: true, value: board.score.get(p.id) ?? staffScore(p, read), stars: starsOf(read.ceil), role: roleOf(p.position, read.ceil), now: Math.round(read.now),
+    range: [Math.round(clamp(read.ceil - read.half, 0, 99)), Math.round(clamp(read.ceil + read.half, 0, 99))], sure: read.sure, ourRank, consensus, gem, flag,
+  };
 }

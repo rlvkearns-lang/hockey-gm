@@ -204,7 +204,7 @@ export const TUNING = {
      */
     grow: { at18: 0.3, fall: 0.04, min: 0.08, luckSd: 0.35, slip: { per: 0.6, most: 2 }, bloom: { chance: 0.09, min: 4.5, max: 8, top: 87 } },
     release: { skater: 23, goalie: 24 },
-    keep: { age: 20, below: 66 },
+    keep: { age: 20, below: 62 },
     /**
      * Arrivals (rookies.ts `arrive`, offseason.ts): a team short of its `rookies.minimum` in a group takes its best prospect of the group of at least `floor`
      * (else a free agent is made); then a prospect whose level is at least the weakest dressed man's overall in his group plus `margin` arrives too,
@@ -266,5 +266,39 @@ export const TUNING = {
     ability: { mean: 0.55, sd: 0.18, min: 0.2, max: 0.95 },
     sure: { mean: 1, sd: 0.2, min: 0.6, max: 1.3 },
     leanings: { size: 0.15, skill: 0.15, numbers: 0.15, small: 0.1, home: 0.1, none: 0.35 },
+    /**
+     * What the staff knows (scouting.ts `staffView`). A scout's read of a ceiling = the truth + `err(v)` x a draw of his own for that prospect + his leaning's tilt;
+     * `err(v) = max(floor, base / sqrt(1 + ability x v / k))` for `v` viewings (`floor` by age: `at18` less `perYear` a year, never under `min`). The staff's value is the mean of the
+     * public estimate (weighted as an error of `publicSd`, fixed) and each scout's read (weighted by 1/err^2); the shown half-range is the staff's own idea of its error
+     * (the same blend with the public estimate counted as an error of `priorSd`, a prior wider than the public's real error) x `rangeK` x the mean `sure` of the scouts who saw him (by viewings). `sure`: the half-range at most `high` is high, at most `medium` medium, else low. `nowShare`: his level's read error as a share of the
+     * ceiling read's. A scout's real error is `err / sure` (a too-sure scout is wrong by more than he says; the staff weighs every read by `err`). `tilt`: the most a leaning moves a read (points); `home`: a scout's tilt for a player from his region; `tall`/`heavy`: the inches / pounds at which `size` reaches
+     * full tilt (from 73 in and 190 lb); `small`: under this many inches (full tilt `smallFull` inches under it); `skill` styles tilt fully; `numbers`: tilt per 100% of points a game above
+     * the grade's mean (full at `numbersFull`).
+     */
+    read: {
+      base: 6, k: 0.19, floor: { at18: 0.6, perYear: 0.1, min: 0.4 }, publicSd: 3, priorSd: 6, rangeK: 1.7, sure: { high: 3, medium: 5.5 }, nowShare: 0.6,
+      tilt: 3.5, home: 3, size: { from: [73, 190], full: [4, 30] }, small: 71, smallFull: 3, numbersFull: 0.5,
+    },
+    /** A gem: scouted, and `ourRank <= consensus - max(min, consensus x share)`; the same distance the other way is `overrated`. */
+    gem: { min: 7.5, share: 0.38 },
+    /** A gem whose staff level now is at least this is ready early. */
+    readyNow: 62,
+    /**
+     * A finding is misread (a scout's type reading and each of his findings) with a chance `max(floor, base / (1 + ability x v / k))`; the draw is fixed for the scout and the
+     * prospect, so a misreading only ever goes away with more viewings.
+     */
+    misread: { base: 0.4, k: 2, floor: 0.04 },
+    /**
+     * Findings. `big` / `small`: the height (inches) from and to which size is a finding (a goalie `goalie` inches more); `young` / `old`: his age (years above 18 on September 15 of his draft year) at most / least;
+     * `numbers`: the share a skater's points a game is above or below the grade's; `sv`: a goalie's save percentage points (thousandths); `minGames`: games before his numbers count; `early`: a timing draw this far from 0 reads early or late; `strong`: the least strength of a character finding that earns
+     * a line of the scout's own. `word`: a scout's own word when his read is `far` points from the public's with `minViews` viewings.
+     */
+    findings: { big: 75, small: 70, goalie: 2, young: 0.25, old: 1.3, numbers: 0.3, sv: 8, minGames: 8, early: 0.6, strong: 1.2, word: { far: 3.5, minViews: 2 } },
+    /**
+     * A comp: once a prospect has `minViews` viewings his report names a player of the same position group (past players when the file is given, and league players aged `minAge`+)
+     * whose overall is within `band` of the staff's ceiling rounded to 2. Best by the type score (`typeWeight` for the stated type as primary, `secondWeight` as secondary, `kinWeight` for a style that plays like it), then closeness of
+     * overall (per `band`), height (per inch scale `hInch`) and weight (per `wPounds`); a draw of up to `jitter` (fixed for the prospect and the candidate, so near-equal candidates differ from one prospect to the next); one of the `among` best by the prospect's own draw; no player is the comp of more than `cap` members of a class (the next of the list is taken).
+     */
+    comp: { minViews: 4, minAge: 24, band: 4, among: 5, cap: 4, typeWeight: 10, secondWeight: 5, kinWeight: 3, hInch: 3, wPounds: 25, jitter: 3 },
   },
 } as const;

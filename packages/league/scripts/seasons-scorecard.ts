@@ -50,6 +50,11 @@ import { PENALTY_FACTS, simulateQuick, type SimResult, type SimSetup } from '@ho
 import { closeSeason, goalieTotals, prospectAge, lockAge, newLeague, potentialOverall, saveToJson, simUntil, skaterTotals, startNextSeason, TUNING, type AwardPick, type CareersFile, type LeagueFile, type LeagueState, type Prospect, type ProspectsFile, type Tier } from '../src/index';
 import { gauss, streamOf } from '../src/growth';
 import { gradeOfLeague } from '../src/places';
+import { draftYear } from '../src/draft';
+import { makeupOf, styleName } from '../src/makeup';
+import { estimatedCeil, isRealProspect } from '../src/prospects';
+import { report as scoutReport } from '../src/report';
+import { readOf, staffView } from '../src/scouting';
 import { SEASON_ROWS } from '@hockey/sim/scripts/penalty-scorecard';
 
 const ROOT = resolve(import.meta.dirname, '../../..');
@@ -94,6 +99,12 @@ export type SeasonRec = {
   prospectBytes: number;
   /** This season's viewings by the user's scouts (`seenIn`, at the final), and the scouting state's text in bytes (the larger of the finished season and the closed one). */
   viewings: number; scoutBytes: number;
+  /**
+   * What the staff knew at the final: the gems on the class's board and how many have a true ceiling above the public estimate; invented prospects (class and held) with 10 or more viewings, and how
+   * many have the true primary or secondary style as the stated type; the summed distance of the staff's ceiling from the truth over the class if an average scout had watched
+   * each member 0, 5 and 15 times (members counted in `errN`).
+   */
+  staff: { gems: number; gemsReal: number; typeN: number; typeRight: number; err: [number, number, number]; errN: number };
   /** The summer's draft lottery: the worst team got the first pick; the most places any team moved up. */
   lottery?: { worstFirst: boolean; maxJump: number; firstGrade: string };
   /** Over the men at this season's start and the next: the largest gain, and the change by age band [sum, men]. */
@@ -220,6 +231,24 @@ export function playSeed(file: LeagueFile, seed: number, seasons: number, onDayZ
     const sizes = saveSizes(closed);
     const scoutText = (x: LeagueState): number => JSON.stringify({ scouts: x.scouts, viewings: x.viewings, seenIn: x.seenIn, sent: x.sent, autoScout: x.autoScout }).length;
     const viewings = Object.values(st.seenIn ?? {}).reduce((a, v) => a + v.reduce((b, n) => b + n, 0), 0);
+    const staff: SeasonRec['staff'] = { gems: 0, gemsReal: 0, typeN: 0, typeRight: 0, err: [0, 0, 0], errN: 0 };
+    for (const q of st.prospects ?? []) {
+      const v = staffView(st, q);
+      if (!v.scouted) continue;
+      if (q.club === null && q.year === draftYear(st) && v.gem !== null) { staff.gems++; if (q.ceil > estimatedCeil(q, 'public', st.seed, st.season).value) staff.gemsReal++; }
+      if (v.seen >= 10 && !isRealProspect(q)) {
+        const m = makeupOf(q, st.seed), r = scoutReport(st, q);
+        if (m.primary !== null && r !== null) { staff.typeN++; if (r.type === styleName(m.primary) || (m.secondary !== null && r.type === styleName(m.secondary))) staff.typeRight++; }
+      }
+    }
+    // An average scout (the staff's mean ability, no leaning, as sure as his reading deserves) watching each class member 0, 5 and 15 times.
+    const avg = { id: 'avg', name: 'Average', region: 'any', ability: TUNING.scouting.ability.mean, leaning: 'none', sure: 1 } as const;
+    for (const q of st.prospects ?? []) {
+      if (q.club !== null || q.year !== draftYear(st)) continue;
+      const read = (n: number): number => readOf({ ...st, scouts: [avg], viewings: { [q.id]: [n] } }, q)!.ceil;
+      staff.err[0] += Math.abs(estimatedCeil(q, 'public', st.seed, st.season).value - q.ceil);
+      staff.err[1] += Math.abs(read(5) - q.ceil); staff.err[2] += Math.abs(read(15) - q.ceil); staff.errN++;
+    }
     const saveClosed = sizes.whole;
     if (s === seasons - 1) saveBytes = saveClosed;
     if (s === 0) saveFirst = saveClosed;
@@ -236,7 +265,7 @@ export function playSeed(file: LeagueFile, seed: number, seasons: number, onDayZ
       biggestRoster: Math.max(...closed.clubs.map((c) => c.players.length)), meanRoster: mean(closed.clubs.map((c) => c.players.length)),
       withFight: totals.filter((t) => t.fights >= 1).length, withFive: totals.filter((t) => t.fights >= 5).length,
       fightsAGame: totals.reduce((a, t) => a + t.fights, 0) / teamGames,
-      maxPoints: Math.max(...totals.map((t) => t.p)), maxGoals: Math.max(...totals.map((t) => t.g)), saveClosed, savePlain: sizes.plain, careerBytes: sizes.career, prospectBytes: sizes.prospects, viewings, scoutBytes: Math.max(scoutText(st), scoutText(closed)),
+      maxPoints: Math.max(...totals.map((t) => t.p)), maxGoals: Math.max(...totals.map((t) => t.g)), saveClosed, savePlain: sizes.plain, careerBytes: sizes.career, prospectBytes: sizes.prospects, viewings, scoutBytes: Math.max(scoutText(st), scoutText(closed)), staff,
       lottery: { firstGrade: gradeOfLeague(st.prospects?.find((q) => q.id === closed.draft!.picks[0]!.prospect)?.league ?? ''), worstFirst: closed.draft!.lottery.find((l) => l.after === 1)!.before === 1, maxJump: Math.max(...closed.draft!.lottery.map((l) => l.before - l.after)) },
       maxGain: -Infinity, change: Object.fromEntries(BANDS.map(([k]) => [k, [0, 0]])) as SeasonRec['change'], awardRead, winners,
     };
@@ -357,6 +386,15 @@ export function rows(recs: SeedRec[]): Row[] {
   }
   out.push({ key: 'Viewings a season by the scouts (every season, smallest–largest)', band: '500 to 800', readings: recs.map((r) => `${Math.min(...r.seasons.map((s) => s.viewings))}–${Math.max(...r.seasons.map((s) => s.viewings))}`), ok: recs.every((r) => r.seasons.every((s) => s.viewings >= 500 && s.viewings <= 800)) });
   out.push({ key: 'Scouting in the save, largest of every season (KB)', band: 'at most 40', readings: recs.map((r) => f(Math.max(...r.seasons.map((s) => s.scoutBytes)) / 1000, 1)), ok: recs.every((r) => r.seasons.every((s) => s.scoutBytes <= 40_000)) });
+  {
+    const typeReads = recs.map((r) => { const n = r.seasons.reduce((a, x) => a + x.staff.typeN, 0), ok = r.seasons.reduce((a, x) => a + x.staff.typeRight, 0); return { n, share: (100 * ok) / Math.max(1, n) }; });
+    out.push({ key: 'Stated type is right at 10+ viewings (primary or secondary, every season pooled, %)', band: 'at least 70', readings: typeReads.map((x) => `${f(x.share, 1)} (${x.n})`), ok: typeReads.every((x) => x.n > 0 && x.share >= 70) });
+    out.push({ key: "Gems on the board at season's end (every season, smallest–largest)", band: '5 to 25', readings: recs.map((r) => `${Math.min(...r.seasons.map((s) => s.staff.gems))}–${Math.max(...r.seasons.map((s) => s.staff.gems))}`), ok: recs.every((r) => r.seasons.every((s) => s.staff.gems >= 5 && s.staff.gems <= 25)) });
+    const gems = recs.reduce((a, r) => a + r.seasons.reduce((b, x) => b + x.staff.gems, 0), 0), gemsReal = recs.reduce((a, r) => a + r.seasons.reduce((b, x) => b + x.staff.gemsReal, 0), 0);
+    out.push({ key: `Gems that are real (true ceiling above the public estimate, ${gems} gems of every season and seed, %)`, band: '55 to 85', readings: [f((100 * gemsReal) / Math.max(1, gems), 1)], ok: gems > 0 && gemsReal / gems >= 0.55 && gemsReal / gems <= 0.85 });
+    const errs = recs.map((r) => [0, 1, 2].map((k) => r.seasons.reduce((a, x) => a + x.staff.err[k]!, 0) / Math.max(1, r.seasons.reduce((a, x) => a + x.staff.errN, 0))));
+    out.push({ key: 'Estimate error at 0 / 5 / 15 viewings (class, points)', band: 'falling; last at most half of the first', readings: errs.map((e) => e.map((x) => f(x)).join(' / ')), ok: errs.every((e) => e[1]! < e[0]! && e[2]! < e[1]! && e[2]! <= e[0]! / 2) });
+  }
   const awardShare = (pick: (a: AwardRead) => boolean) => (100 * seasonsAll.filter((x) => pick(x.awardRead)).length) / seasonsAll.length;
   const awardRow = (key: string, band: string, pick: (a: AwardRead) => boolean, lo: number, hi: number) => {
     const v = awardShare(pick);

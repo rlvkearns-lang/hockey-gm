@@ -11,6 +11,7 @@ import { BIRTHPLACES, JOINT, NA_JUNIOR, OTHER_COUNTRIES, TEAMS, displayLeague, d
 import { addGames, seasonGames } from './games';
 import { drawNameFrom, poolFor } from './names';
 import { starsOf } from './potential';
+import { staffCeil } from './scouting';
 import { TUNING } from './tuning';
 import type { Alumnus, ClubState, Estimate, LeagueState, Prospect, ProspectFacts, ProspectLine, ProspectsFile } from './types';
 import { dayNumber, dateOf, hashString, mix32, rng } from './util';
@@ -302,7 +303,7 @@ export function estimatedCeil(p: Prospect, viewer: string, seed: number, season:
   return { value: clamp(p.ceil + base * E.spread * (E.shared * shared + E.own * own), 30, 99), err: base };
 }
 
-function roleOf(position: string, ceil: number): string {
+export function roleOf(position: string, ceil: number): string {
   if (ceil >= P.roles.franchise) return 'Franchise player';
   const ladder = P.roles[groupOf(position)] as readonly (readonly [number, string])[];
   return ladder.find(([from]) => ceil >= from)?.[1] ?? 'Long shot';
@@ -316,10 +317,12 @@ export function estimate(p: Prospect, viewer: string, seed: number, season: stri
   return { stars: starsOf(value), range: [Math.round(clamp(value - err, 0, 99)), Math.round(clamp(value + err, 0, 99))], sure, role: roleOf(p.position, value) };
 }
 
-/** The class of `year`, best first by the public's view: 0.8 x his estimated ceiling + 0.2 x his level, a goalie eased down. */
+/** The public's score for ordering a prospect: 0.8 x his estimated ceiling + 0.2 x his level, a goalie eased down. */
+export const publicScore = (st: Pick<LeagueState, 'seed' | 'season'>, p: Prospect): number => 0.8 * estimatedCeil(p, 'public', st.seed, st.season).value + 0.2 * p.level - (p.position === 'G' ? TUNING.draft.goalieEase : 0);
+
+/** The class of `year`, best first by the public's view (`publicScore`; ties by id). */
 export function publicRank(st: LeagueState, year: number): string[] {
-  const score = (p: Prospect): number => 0.8 * estimatedCeil(p, 'public', st.seed, st.season).value + 0.2 * p.level - (p.position === 'G' ? TUNING.draft.goalieEase : 0);
-  return (st.prospects ?? []).filter((p) => p.year === year).map((p) => [p.id, score(p)] as const).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map(([id]) => id);
+  return (st.prospects ?? []).filter((p) => p.year === year).map((p) => [p.id, publicScore(st, p)] as const).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map(([id]) => id);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -390,7 +393,7 @@ export function withDraftSlots(clubs: ClubState[], file: ProspectsFile): ClubSta
 /**
  * One summer for every prospect with rights: his level closes a share of the gap to his ceiling (`TUNING.prospects.grow`), with luck from his own stream
  * (id, season); a bad year may lower his ceiling a little, and a late bloom may raise it (`grow.bloom`: the only way it rises). Then the ones who would be `release` years old next season leave, and
- * so do those of `keep.age` or older whose own team's estimate of his ceiling is under `keep.below`. The class's unpicked members are left as they are.
+ * so do those of `keep.age` or older whose own team's estimate of his ceiling is under `keep.below` (the user's team reads it as its staff does: the scouts' blend when one has seen him, else the public estimate). The class's unpicked members are left as they are.
  */
 export function growProspects(st: LeagueState): Prospect[] {
   const G = P.grow, T = TUNING.growth.timing;
@@ -413,7 +416,12 @@ export function growProspects(st: LeagueState): Prospect[] {
     const q: Prospect = { ...p, level, ceil };
     const nextAge = prospectAge(q, next);
     if (nextAge >= (q.position === 'G' ? P.release.goalie : P.release.skater)) continue;
-    if (nextAge >= P.keep.age && estimatedCeil(refreshPlaces([q], next, st.clubs)[0]!, q.club!, st.seed, next).value < P.keep.below) continue;
+    if (nextAge >= P.keep.age) {
+      const placedQ = refreshPlaces([q], next, st.clubs)[0]!;
+      // The user's team keeps by its staff's read when a scout has seen him, else by the public's estimate; a rival by its own estimate.
+      const value = q.club === st.userClub ? staffCeil(st, placedQ, next) ?? estimatedCeil(placedQ, 'public', st.seed, next).value : estimatedCeil(placedQ, q.club!, st.seed, next).value;
+      if (value < P.keep.below) continue;
+    }
     out.push(q);
   }
   return out;

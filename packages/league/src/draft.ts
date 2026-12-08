@@ -8,6 +8,7 @@
 import { streamOf } from './growth';
 import { firstYear } from './labels';
 import { estimatedCeil, publicRank } from './prospects';
+import { staffBlend, staffRead } from './scouting';
 import { finishSummer } from './offseason';
 import { pushNews } from './season';
 import { leagueOrder } from './standings';
@@ -125,6 +126,7 @@ class Run {
   private readonly avail = new Set<string>();
   private readonly count = new Map<string, { F: number; D: number; G: number }>();
   private readonly seen = new Map<string, number>();
+  private readonly staffReads = new Map<string, ReturnType<typeof staffRead>>();
   private rank: Map<string, number> | null = null;
 
   constructor(readonly st: LeagueState, readonly d: DraftState) {
@@ -163,6 +165,19 @@ class Run {
     return v;
   }
 
+  /**
+   * What a team makes of a prospect before need: a rival's own estimate of his ceiling blended with his level; the user's staff's read (ceiling and level as the scouts
+   * read them, the goalie's ease left to the pick) when a scout has seen him, else the public's estimate with his level.
+   */
+  private ability(p: Prospect, club: string): number {
+    if (club === this.st.userClub) {
+      const read = this.staffReads.get(p.id) ?? (this.staffReads.set(p.id, staffRead(this.st, p)), this.staffReads.get(p.id)!);
+      if (read !== null) return staffBlend(read);
+      return D.blend.ceil * this.estimate(p, 'public') + D.blend.level * p.level;
+    }
+    return D.blend.ceil * this.estimate(p, club) + D.blend.level * p.level;
+  }
+
   /** The prospect a team takes: the best blend of its own estimate of his ceiling and his level, plus need, goalies eased early; ties by public rank, then id. */
   choose(club: string, round: number): string | null {
     if (this.rank === null) this.rank = new Map(publicRank(this.st, this.d.year).map((id, i) => [id, i] as const));
@@ -170,7 +185,7 @@ class Run {
     let best: { id: string; score: number } | null = null;
     for (const id of this.avail) {
       const p = this.prospects[this.index.get(id)!]!;
-      const score = D.blend.ceil * this.estimate(p, club) + D.blend.level * p.level + (groupOf(p.position) === thin ? D.need : 0) - (p.position === 'G' && round <= 2 ? D.goalieEase : 0);
+      const score = this.ability(p, club) + (groupOf(p.position) === thin ? D.need : 0) - (p.position === 'G' && round <= 2 ? D.goalieEase : 0);
       if (best === null || score > best.score + 1e-9
         || (Math.abs(score - best.score) <= 1e-9 && ((this.rank.get(id) ?? 1e9) < (this.rank.get(best.id) ?? 1e9) || ((this.rank.get(id) ?? 1e9) === (this.rank.get(best.id) ?? 1e9) && id < best.id)))) best = { id, score };
     }

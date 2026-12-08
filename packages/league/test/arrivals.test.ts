@@ -142,7 +142,8 @@ describe('arrivals', () => {
     const weakest = team(before, club).players.filter((p) => group(p) === 'F').sort((a, b) => a.overall - b.overall || (a.id < b.id ? -1 : 1))[0]!;
     const lines = { forwards: [[weakest.id, '', '']], defence: [], goalie: '' } as unknown as NonNullable<LeagueState['clubs'][number]['lines']>;
     const withLines = { ...before, clubs: before.clubs.map((c) => (c.id !== club ? c : { ...c, lines })) };
-    const after = finish(withLines);
+    // The draft is over with no pick made: the user's own picks (made by his staff) cannot fill his holes before the test's prospect arrives.
+    const after = finishUnpicked(withLines);
     expect(after.offseason!.holes.some((h) => /released/.test(h) && h.includes(weakest.name))).toBe(true);
     expect(after.offseason!.holes.every((h) => !/club/i.test(h))).toBe(true);
   });
