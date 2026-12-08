@@ -8,6 +8,7 @@
  * client.ts); the bottom of the file wires it to the worker's message port when this runs as a Web Worker.
  */
 import type { CompsFile } from '@hockey/data';
+import { holdDay } from './today';
 import { closeSeason, draftPick, sendScout, draftSim, loadFromJson, newLeague, onClock, openSummer, revealLottery, saveToJson, setClub, setDraftAuto, simUntil, startNextSeason, type GameSlot, type CareersFile, type ProspectsFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
 import { simulateQuick, type GameSimulator } from '@hockey/sim';
 import type { DraftReply, FromWorker, Request, ScratchReply, SendScoutReply, SimReply, StarReply, ToWorker, ViewRequest } from './protocol';
@@ -167,7 +168,11 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
             if ((s.home !== state.userClub && s.away !== state.userClub) || state.results[s.id] === undefined || before.results[s.id] !== undefined) continue;
             if (game === undefined || s.day >= game.day) game = s;
           }
-          if (game !== undefined) reply.game = game.id;
+          if (game !== undefined) {
+            reply.game = game.id;
+            // His game was the day's last: the league has moved to the next day, the page stays on the day of his game.
+            if (state.day > game.day) { holdDay(state, game.day); reply.summary = summary(state); }
+          }
         }
         return reply;
       }

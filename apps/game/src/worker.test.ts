@@ -98,6 +98,31 @@ describe('the worker', () => {
     expect(inNews.has(home.last!.id)).toBe(false);
   });
 
+  it('Play next game when his game is the only game of its day: the page stays on that day although the league has moved on, until the next step', () => {
+    const { call, handler } = setup();
+    call<Summary>({ type: 'new', club: 'EDM', seed: 12345 });
+    const s0 = handler.state()!;
+    const slot = s0.schedule.find((s) => (s.home === 'EDM' || s.away === 'EDM') && s0.schedule.filter((x) => x.day === s.day).length === 1)!;
+    expect(slot).toBeDefined();
+    call({ type: 'sim', stop: { date: slot.date } });
+    const r = call<{ summary: Summary; game?: string }>({ type: 'sim', stop: 'nextUserGame' });
+    expect(r.game).toBe(slot.id);
+    // The league closed the day (its last game was played), the page is still on it.
+    expect(handler.state()!.day).toBeGreaterThan(slot.day);
+    expect(r.summary.date).toBe(slot.date);
+    const home = call<HomeView>({ type: 'get', view: { kind: 'home' } });
+    expect(home.summary.date).toBe(slot.date);
+    expect(home.week[0]!.id).toBe(slot.id);
+    expect(home.week[0]!.score).toBeDefined();
+    // A change that plays nothing keeps the page there.
+    call({ type: 'setClub', club: 'EDM', patch: {} });
+    expect(call<Summary>({ type: 'get', view: { kind: 'summary' } }).date).toBe(slot.date);
+    // The next step moves on.
+    const next = call<{ summary: Summary }>({ type: 'sim', stop: 'day' });
+    expect(next.summary.date > slot.date).toBe(true);
+    expect(next.summary.date).toBe(addDays(handler.state()!.start, handler.state()!.day));
+  }, 120000);
+
   it('home: the week strip lists every game of the club in the seven days from the current date, and the matchup is its next game with both records', () => {
     const { call, handler } = setup();
     call<Summary>({ type: 'new', club: 'VAN', seed: 12345 });

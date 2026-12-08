@@ -3,6 +3,7 @@
  * so the main thread only ever receives these trimmed, named, structured-clone-safe objects.
  */
 import { goalieTotals, lotteryShown, skaterTotals, standings, userGameAhead, type GameSlot, type GoalieTotal, type LeaguePlayer, type LeagueState, type NewsItem, type NamedStop, type OffseasonPlayer, type SkaterTotal } from '@hockey/league';
+import { todayOf } from './today';
 import type { SimResult } from '@hockey/sim';
 import { penaltyItem } from './penalty-words';
 import { addDays, clock, dayHead, periodLabel, pct3 } from './format';
@@ -44,7 +45,7 @@ export function summary(st: LeagueState): Summary {
   return {
     season: st.season, seed: st.seed, userClub: st.userClub,
     record: { gp: r.gp, w: r.w, l: r.l, otl: r.otl, pts: 2 * r.w + r.otl },
-    date: addDays(st.start, st.day),
+    date: addDays(st.start, todayOf(st)),
     phase: st.offseason !== null ? 'offseason' : st.phase,
     nextSeason: st.offseason?.next ?? null,
     summer: summerStep(st),
@@ -86,7 +87,8 @@ export function home(st: LeagueState): HomeView {
   const sum = summary(st);
   const mine = st.schedule.filter((s) => isUser(st, s));
   const played = mine.filter((s) => st.results[s.id] !== undefined);
-  const week = mine.filter((s) => s.day >= st.day && s.day < st.day + 7);
+  const today = todayOf(st);
+  const week = mine.filter((s) => s.day >= today && s.day < today + 7);
   const ahead = mine.find((s) => st.results[s.id] === undefined);
   const rec = (c: string) => { const r = st.records[c]!; return `${r.w}-${r.l}-${r.otl}`; };
   const rows = standings(st);
@@ -378,9 +380,10 @@ export function tickersView(st: LeagueState): TickersView {
   // The summer, the end of the season and a team that is out of the playoffs have no days to show.
   const none = sum.phase === 'offseason' || sum.phase === 'done' || (sum.phase === 'playoffs' && !sum.userAlive);
   if (none) return { days: [], posts };
-  const mine = st.schedule.filter((s) => isUser(st, s) && s.day >= st.day && s.day < st.day + 7);
+  const today = todayOf(st);
+  const mine = st.schedule.filter((s) => isUser(st, s) && s.day >= today && s.day < today + 7);
   const days: TickerDay[] = Array.from({ length: 7 }, (_, i) => {
-    const date = addDays(st.start, st.day + i);
+    const date = addDays(st.start, today + i);
     const s = mine.find((x) => x.date === date);
     let game: TickerDay['game'] = null;
     if (s !== undefined) {
