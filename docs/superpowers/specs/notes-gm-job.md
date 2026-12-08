@@ -61,3 +61,9 @@ Proposed shape for arbitration **[my call]**: eligible restricted free agents ca
 - Opening day is a rush: top players sign within hours.
 - His agent tells the GM roughly where he stands ("in the mix, but he wants a fifth year"; "leaning elsewhere").
 - The GM can lose a player despite the best offer, and is told why.
+
+## Design written (2026-12-08)
+
+
+
+Part 1 of the GM job (contracts, re-signing, free agency, the cap, buy-outs) is designed in `2026-12-08-contracts-and-free-agency-design.md`. Left for later parts: trades and everything around them, offer sheets, arbitration, bonuses, clauses on new deals, waivers and the farm team, agents and negotiations as talks.
