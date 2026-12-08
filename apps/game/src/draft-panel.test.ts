@@ -57,7 +57,8 @@ describe('sending a scout', () => {
     const st = r.handler.state()!;
     expect((st.viewings?.[id] ?? []).reduce((a, b) => a + b, 0)).toBeGreaterThan(0);
     expect(st.sent ?? []).not.toContain(id);
-    expect(panel(r, id)).toMatchObject({ canSend: false, row: { scouted: true, sent: false } });
+    // A man the staff has watched can be sent for a part of him it does not know yet.
+    expect(panel(r, id)).toMatchObject({ canSend: true, row: { scouted: true, sent: false } });
     expect(board(r).rows.find((x) => x.id === id)!.scouted).toBe(true);
   }, 60000);
   it('an unknown prospect is an error', () => {

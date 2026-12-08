@@ -74,3 +74,57 @@ describe('a prospect at 1, 3 and 5 viewings', () => {
     expect(root.querySelector('.pp-bio')!.textContent).toMatch(/^\?/);
   });
 });
+
+describe('Send a scout, with a focus', () => {
+  const menu = (v: ProspectPanelView) => v.sendMenu;
+  it('the menu is what the staff does not know yet; Potential is always there', () => {
+    expect(menu(withViews(1).view)).toEqual(['potential', 'type', 'game', 'comp', 'character']);
+    expect(menu(withViews(3).view)).toEqual(['potential', 'comp', 'character']);
+    expect(menu(withViews(4).view)).toEqual(['potential', 'character']);
+    expect(menu(withViews(5).view)).toEqual(['potential']);
+    const o = open(midSeason);
+    const un = o.call<{ rows: { id: string; scouted: boolean }[] }>({ type: 'get', view: { kind: 'draftBoard' } }).rows.filter((r) => !r.scouted).at(-1)!;
+    expect(menu(o.call<ProspectPanelView>({ type: 'get', view: { kind: 'prospectPanel', id: un.id } }))).toEqual(['potential', 'type', 'game', 'comp', 'character']);
+    const st = o.handler.state()!;
+    const real = st.prospects!.find((p) => /^\d+$/.test(p.id) && p.club === st.userClub) ?? st.prospects!.find((p) => /^\d+$/.test(p.id) && p.club !== null)!;
+    expect(menu(o.call<ProspectPanelView>({ type: 'get', view: { kind: 'prospectPanel', id: real.id } }))).toEqual(['potential']);
+  });
+  it('the three commands: send for a focus, change it, cancel the trip', () => {
+    const o = open(midSeason);
+    const id = o.call<{ rows: { id: string; scouted: boolean }[] }>({ type: 'get', view: { kind: 'draftBoard' } }).rows.filter((r) => !r.scouted).at(-1)!.id;
+    const panel = () => o.call<ProspectPanelView>({ type: 'get', view: { kind: 'prospectPanel', id } });
+    expect(o.call({ type: 'sendScout', prospect: id, focus: 'comp' })).toEqual({ sent: true });
+    expect(o.handler.state()!.sentFor).toEqual({ [id]: 'comp' });
+    expect(panel().row).toMatchObject({ sent: true, sentFor: 'comp' });
+    expect(o.call({ type: 'setSendFocus', prospect: id, focus: 'character' })).toEqual({ sent: true });
+    expect(panel().row.sentFor).toBe('character');
+    expect(o.call({ type: 'setSendFocus', prospect: id, focus: null })).toEqual({ sent: true });
+    expect(panel().row).toMatchObject({ sent: true, sentFor: null });
+    expect(o.call({ type: 'cancelSend', prospect: id })).toEqual({ sent: false });
+    expect(panel().row.sent).toBe(false);
+    expect(o.handler.state()!.sent ?? []).not.toContain(id);
+    expect(() => o.call({ type: 'cancelSend', prospect: id })).toThrow(/not sent/);
+    expect(() => o.call({ type: 'setSendFocus', prospect: id, focus: 'type' })).toThrow(/not sent/);
+  });
+  it('the panel changes the focus and cancels the trip; the row shows "Scout sent · focus" and loses it', async () => {
+    const o = open(midSeason);
+    const root = await page(draftPage, o.app);
+    const tr = rows(root).find((r) => r.querySelector('.rbar.unknown') !== null && r.dataset.id !== undefined)!;
+    const id = tr.dataset.id!;
+    await click(tr.querySelector('a.plink')!);
+    await click(root.querySelector('.pp [data-act="send"]')!);
+    await click(root.querySelector('.pp-menu [data-focus="potential"]')!);
+    expect(root.querySelector('.pp [data-act="sent"]')!.textContent).toBe('Scout sent · Potential');
+    await click(root.querySelector('.pp [data-act="change"]')!);
+    await click(root.querySelector('.pp-menu [data-focus="game"]')!);
+    expect(root.querySelector('.pp [data-act="sent"]')!.textContent).toBe('Scout sent · Likes and worries');
+    expect(o.handler.state()!.sentFor![id]).toBe('game');
+    expect(rows(root).find((r) => r.dataset.id === id)!.querySelector('.m-sent')!.textContent).toBe('Scout sent · Likes and worries');
+    await click(root.querySelector('.pp [data-act="change"]')!);
+    await click(root.querySelector('.pp-menu [data-act="cancel-send"]')!);
+    expect(o.handler.state()!.sent ?? []).not.toContain(id);
+    expect(root.querySelector('.pp [data-act="sent"]')).toBeNull();
+    expect(root.querySelector('.pp [data-act="send"]')).not.toBeNull();
+    expect(rows(root).find((r) => r.dataset.id === id)!.querySelector('.m-sent')).toBeNull();
+  });
+});

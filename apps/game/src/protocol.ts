@@ -77,8 +77,12 @@ export type Request =
   | { type: 'scratch'; player: string; scratched: boolean }
   /** Star or unstar a prospect (a toggle); replies with where it stands. */
   | { type: 'star'; prospect: string }
-  /** Send a scout to see a prospect next month; replies with whether he is on the list now. */
-  | { type: 'sendScout'; prospect: string }
+  /** Send a scout to see a prospect next month, to learn one part of him (`focus`; none: a plain trip); replies with whether he is on the list now. */
+  | { type: 'sendScout'; prospect: string; focus?: Focus }
+  /** Change what a pending trip is for (null: a plain trip). */
+  | { type: 'setSendFocus'; prospect: string; focus: Focus | null }
+  /** Take a pending trip off the list. */
+  | { type: 'cancelSend'; prospect: string }
   /** The GM's pick (his team on the clock); a refused pick changes nothing and the reply says so. */
   | { type: 'draftPick'; prospect: string }
   /** 'mine': rivals pick to his pick (or the end when he has none left); 'end': the staff make his picks too; 'next': one pick by the team on the clock. */
@@ -500,7 +504,10 @@ export type ProspectPanelView = {
   row: ProspectRow; headline: string[]; ourRank: number | null; consensus: number | null; report: Report | null; real: boolean;
   bio: { height: number; weight: number; shoots: 'L' | 'R' };
   games: PanelGame[]; season: { k: string; v: string }[]; league: { name: string; grade: string; ppg: string };
+  /** A trip can be sent (or, once sent, changed or cancelled): a monthly step is left and he is a class member or one of ours. */
   canSend: boolean; canDraft: boolean;
+  /** What a trip for him can be for, by what the staff does not know yet: Potential is always there. */
+  sendMenu: Focus[];
 };
 /** The class of this summer's draft, undrafted, by public rank. */
 export type DraftBoardView = {

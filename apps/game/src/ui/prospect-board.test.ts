@@ -31,7 +31,7 @@ function rig() {
     client: {
       get: async (view: unknown) => call({ type: 'get', view } as never),
       star: (id: string) => later(held.star, () => call<StarReply>({ type: 'star', prospect: id } as never)),
-      sendScout: (id: string) => later(held.send, () => call<SendScoutReply>({ type: 'sendScout', prospect: id } as never)),
+      sendScout: (id: string, focus?: string) => later(held.send, () => call<SendScoutReply>({ type: 'sendScout', prospect: id, ...(focus === undefined ? {} : { focus }) } as never)),
     },
     summary: null, from: null, setSummary() {}, status() {}, refresh() {},
   } as unknown as App;
@@ -52,6 +52,7 @@ describe('a late answer', () => {
     await choose(root, 3);
     expect(shown(root)).toBe(idOf(rows(root)[3]!));
     (root.querySelector('[data-act="send"]') as HTMLButtonElement).click();
+    (root.querySelector('.pp-menu [data-focus="type"]') as HTMLButtonElement).click();
     await choose(root, 5);
     expect(shown(root)).toBe(idOf(rows(root)[5]!));
     held.send.shift()!();

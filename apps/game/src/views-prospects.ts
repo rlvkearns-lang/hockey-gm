@@ -3,7 +3,7 @@
  * prospect's card and panel. Everything here is made from `prospectFacts`, `staffView` / `report` (what the user's staff knows) and `publicRank`: a prospect's hidden
  * `level`, `ceil` and make-up, the staff's `value` and a scout's `ability`, `leaning` and `sure` never reach a view.
  */
-import { draftYear, extraStats, lastGames, leagueGrade, isRealProspect, monthSteps, prospectFacts, publicRank, report, scoutsWhoSaw, shownAge, staffView, type CompPlayer, type LeagueState, type Prospect, type ProspectFacts, type Region } from '@hockey/league';
+import { draftYear, extraStats, lastGames, leagueGrade, isRealProspect, monthSteps, prospectFacts, publicRank, report, scoutsWhoSaw, shownAge, staffView, type CompPlayer, type Focus, type LeagueState, type Prospect, type ProspectFacts, type Region } from '@hockey/league';
 import { draftDayView } from './views-draft';
 import type { DraftBoardView, ProspectPanelView, ProspectRow, ProspectsView, ProspectView } from './protocol';
 
@@ -87,6 +87,13 @@ const REGION: Record<Region, string> = { west: 'WESTERN', ontario: 'ONTARIO', qu
 const GEM: Record<'boom' | 'ready' | 'sleeper' | 'late', string> = { boom: 'BOOM OR BUST', ready: 'READY EARLY', sleeper: 'SLEEPER', late: 'LATE BLOOMER' };
 const signed = (n: number): string => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
 
+/** What a trip can be for: Potential always; the rest while the staff does not know it (a man nobody has watched: all of it). A real prospect has numbers only. */
+function sendMenu(real: boolean, r: ReturnType<typeof report>): Focus[] {
+  if (real) return ['potential'];
+  const k = r?.known;
+  return ['potential', ...(k?.type === true ? [] : ['type'] as const), ...(k !== undefined && k.likes && k.worries ? [] : ['game'] as const), ...(k?.comp === true ? [] : ['comp'] as const), ...(k?.character === true ? [] : ['character'] as const)];
+}
+
 /** The panel of one prospect. */
 export function prospectPanelView(st: LeagueState, id: string, past?: readonly CompPlayer[]): ProspectPanelView {
   const p = (st.prospects ?? []).find((q) => q.id === id);
@@ -122,8 +129,8 @@ export function prospectPanelView(st: LeagueState, id: string, past?: readonly C
     bio: { height: f.height, weight: f.weight, shoots: f.shoots },
     games: lastGames(st, p), season,
     league: { name: f.league, grade: leagueGrade(f.league), ppg: goalie || gp === 0 ? '—' : (row.p / gp).toFixed(2) },
-    canSend: !row.scouted && !row.sent && (p.club === null || p.club === st.userClub) && stepLeft(st),
-    canDraft,
+    canSend: !row.sent && (p.club === null || p.club === st.userClub) && stepLeft(st),
+    canDraft, sendMenu: sendMenu(real, v.scouted ? report(st, p, past) : null),
   };
 }
 

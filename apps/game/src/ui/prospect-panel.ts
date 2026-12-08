@@ -5,6 +5,7 @@
  * says "Not scouted" and offers "Send a scout"; a real prospect has numbers and no written part. Labels and numbers only: the report's lines are the scout's.
  */
 import { pct3 } from '../format';
+import type { Focus } from '@hockey/league';
 import type { ProspectPanelView } from '../protocol';
 import { h, stars } from './dom';
 
@@ -22,10 +23,20 @@ export const SURE_WORD = { low: 'LOW', medium: 'MEDIUM', high: 'HIGH' } as const
 /** The grade mark: the letter in a box, tinted by tier. */
 export const gradeTag = (g: string): HTMLElement => h('span', { class: `tg grade-${g.charAt(0)}`, title: `Grade ${g}` }, g);
 
+/** What a trip is for, in the menu's words. */
+export const FOCUS_WORD: Record<Focus, string> = { potential: 'Potential', type: 'Type', game: 'Likes and worries', comp: 'Comp', character: 'Character' };
+/** "Scout sent · Type"; a plain trip (no focus): "Scout sent". */
+export const sentText = (focus: Focus | null): string => (focus === null ? 'Scout sent' : `Scout sent · ${FOCUS_WORD[focus]}`);
+
 export type PanelOptions = {
   /** The page's own handlers: each returns when the page has redrawn what it needs. */
   onStar: () => Promise<void>;
-  onSend: () => Promise<void>;
+  /** Send a scout for what he chose to learn. */
+  onSend: (focus: Focus) => Promise<void>;
+  /** Change what a pending trip is for. */
+  onFocus?: (focus: Focus) => Promise<void>;
+  /** Take a pending trip off the list. */
+  onCancel?: () => Promise<void>;
   /** The Draft button (draft day, the team on the clock); absent: none. */
   onDraft?: () => void;
   /** The close button of the sheet on a phone; absent: none. */
@@ -121,16 +132,23 @@ export function prospectPanel(v: ProspectPanelView, opts: PanelOptions): HTMLEle
     for (const b of tabs.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.getAttribute('data-tab') === memory.tab));
     body.replaceChildren(...(memory.tab === 'games' ? gamesPart(v) : report()));
   };
-  const report = (): HTMLElement[] => {
-    if (!r.scouted) {
-      const parts: (HTMLElement | null)[] = [
-        h('div', { class: 'pp-unscouted' }, 'Not scouted'),
-        r.sent ? h('div', { class: 'pp-sent', 'data-act': 'sent' }, 'Scout sent')
-          : v.canSend ? h('button', { type: 'button', class: 'tb pp-send', 'data-act': 'send', onclick: (e: Event) => { const b = e.currentTarget as HTMLButtonElement; b.disabled = true; void opts.onSend().finally(() => { b.disabled = false; }); } }, 'Send a scout') : null,
-      ];
-      return parts.filter((x): x is HTMLElement => x !== null);
+  /** The trip: "Send a scout" with its menu of what to learn; once sent, "Scout sent · focus" with a menu to change it or cancel the trip. */
+  const trip = (): HTMLElement[] => {
+    if (!r.sent && !v.canSend) return [];
+    const menu = h('div', { class: 'pp-menu', role: 'menu', hidden: true });
+    const busy = (b: HTMLButtonElement, go: () => Promise<void>): void => { b.disabled = true; void go().finally(() => { b.disabled = false; }); };
+    for (const f of v.sendMenu) {
+      menu.append(h('button', { type: 'button', class: `tb${r.sentFor === f ? ' on' : ''}`, role: 'menuitem', 'data-focus': f, onclick: (e: Event) => busy(e.currentTarget as HTMLButtonElement, () => (r.sent ? (opts.onFocus ?? opts.onSend)(f) : opts.onSend(f))) }, FOCUS_WORD[f]));
     }
-    return reportPart(v);
+    if (r.sent && opts.onCancel !== undefined) menu.append(h('button', { type: 'button', class: 'tb', role: 'menuitem', 'data-act': 'cancel-send', onclick: (e: Event) => busy(e.currentTarget as HTMLButtonElement, opts.onCancel!) }, 'Cancel trip'));
+    const toggle = (label: string, act: string) => h('button', { type: 'button', class: 'tb pp-send', 'data-act': act, 'aria-haspopup': 'menu', onclick: () => { menu.hidden = !menu.hidden; } }, label);
+    return [h('div', { class: 'pp-trip' },
+      r.sent ? h('div', { class: 'pp-sent', 'data-act': 'sent' }, sentText(r.sentFor)) : null,
+      toggle(r.sent ? 'Change' : 'Send a scout', r.sent ? 'change' : 'send'), menu)];
+  };
+  const report = (): HTMLElement[] => {
+    if (!r.scouted) return [h('div', { class: 'pp-unscouted' }, 'Not scouted'), ...trip()];
+    return [...reportPart(v), ...trip()];
   };
   const tab = (key: 'report' | 'games', label: string) => h('button', { type: 'button', class: 'tb', 'data-tab': key, onclick: () => { memory.tab = key; draw(); } }, label);
   tabs.append(tab('report', 'Report'), tab('games', 'Games'));

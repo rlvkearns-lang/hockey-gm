@@ -48,7 +48,9 @@ function open(json: string) {
     client: {
       get: async (view: unknown) => { asked.push(view); return r.call({ type: 'get', view } as never); },
       star: async (id: string) => r.call({ type: 'star', prospect: id } as never),
-      sendScout: async (id: string) => r.call({ type: 'sendScout', prospect: id } as never),
+      sendScout: async (id: string, focus?: string) => r.call({ type: 'sendScout', prospect: id, ...(focus === undefined ? {} : { focus }) } as never),
+      setSendFocus: async (id: string, focus: string | null) => r.call({ type: 'setSendFocus', prospect: id, focus } as never),
+      cancelSend: async (id: string) => r.call({ type: 'cancelSend', prospect: id } as never),
       draftPick: async (prospect: string) => r.call({ type: 'draftPick', prospect } as never),
       draftSim: async (until: string) => r.call({ type: 'draftSim', until } as never),
       draftAuto: async (on: boolean) => r.call({ type: 'draftAuto', on } as never),
@@ -182,16 +184,22 @@ describe('the scouting table after four months', () => {
     await click(r.querySelector('a.plink')!);
     expect(root.querySelector('.pp-head')!.textContent).toBe('NOT SCOUTED');
     await click(root.querySelector('.pp [data-act="send"]')!);
+    // The button opens a menu of what to learn; the trip is sent when one is chosen.
+    expect(handler.state()!.sent ?? []).not.toContain(id);
+    expect([...root.querySelectorAll('.pp-menu [data-focus]')].map((b) => b.textContent)).toEqual(['Potential', 'Type', 'Likes and worries', 'Comp', 'Character']);
+    await click(root.querySelector('.pp-menu [data-focus="type"]')!);
     expect(handler.state()!.sent).toContain(id);
-    expect(root.querySelector('.pp [data-act="sent"]')!.textContent).toBe('Scout sent');
+    expect(handler.state()!.sentFor).toEqual({ [id]: 'type' });
+    expect(root.querySelector('.pp [data-act="sent"]')!.textContent).toBe('Scout sent · Type');
     expect(root.querySelector('.pp [data-act="send"]')).toBeNull();
+    expect(r.querySelector('.m-sent')!.textContent).toBe('Scout sent · Type');
   });
 });
 
 describe('the comp line', () => {
   const view = (comp: { id: string | null; name: string } | null): ProspectPanelView => ({
     row: { id: 'p1', name: 'A Name', position: 'C', age: 18, country: 'CAN', team: 'T', league: 'OHL', grade: 'B', gp: 10, g: 1, a: 2, p: 3, savePct: null, s: 1, plusMinus: 0, pim: 0, rank: 5, type: 'Playmaker', stars: 3, range: [70, 80], role: 'Top-six forward', now: 60, sure: 'medium', seen: 3, scouted: true, gem: false, word: false, sent: false, club: null, picked: null, starred: false, mine: false, real: false, comp: null, ourRank: 4, sentFor: null },
-    headline: ['SEEN 3×'], ourRank: 4, consensus: 5, real: false, bio: { height: 72, weight: 180, shoots: 'L' }, games: [], season: [], league: { name: 'OHL', grade: 'B', ppg: '0.30' }, canSend: false, canDraft: false,
+    headline: ['SEEN 3×'], ourRank: 4, consensus: 5, real: false, bio: { height: 72, weight: 180, shoots: 'L' }, games: [], season: [], league: { name: 'OHL', grade: 'B', ppg: '0.30' }, canSend: false, canDraft: false, sendMenu: ['potential', 'type'],
     report: { by: 'S', type: 'Playmaker', traits: ['x'], likes: [], worries: [], character: { words: ['a', 'b'], note: 'n' }, take: 4, comp, word: null, views: [{ scout: 'S', type: 'Playmaker', stars: 3, seen: 3 }], known: { type: true, traits: true, likes: true, worries: true, comp: true, character: true } },
   });
   const opts = { onStar: async () => {}, onSend: async () => {}, card: true };

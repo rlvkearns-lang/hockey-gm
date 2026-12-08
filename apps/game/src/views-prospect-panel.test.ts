@@ -100,7 +100,7 @@ describe('after four months', () => {
     expect(v.headline[2]).toBe(`SEEN ${gem.seen}×`);
     expect(v.headline[3]).toMatch(/ SCOUT$|^[A-Z .'-]+$/);
     expect(v.ourRank!).toBeLessThan(v.consensus!);
-    expect(v.canSend).toBe(false);
+    expect(v.canSend).toBe(true);
     expect(v.report).not.toBeNull();
   });
   it('a scouted class member\'s panel carries the report, the games with the seen dots and the season cells', () => {

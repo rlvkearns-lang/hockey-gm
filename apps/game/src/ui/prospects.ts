@@ -6,11 +6,12 @@
  */
 import { pct3, signed } from '../format';
 import { typeAbbr } from '../type-abbr';
+import type { Focus } from '@hockey/league';
 import type { ProspectPanelView, ProspectRow } from '../protocol';
 import { autosave } from '../store';
 import type { App } from './app';
 import { h, stars } from './dom';
-import { gradeTag, prospectPanel } from './prospect-panel';
+import { gradeTag, prospectPanel, sentText } from './prospect-panel';
 import { sortableTable, type Column } from './table';
 
 export const prospectHref = (id: string): string => `#/prospect/${encodeURIComponent(id)}`;
@@ -84,6 +85,7 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
     h('a', { href: prospectHref(r.id), class: 'plink', title: r.name, onclick: (ev: Event) => { const e = ev as MouseEvent; if (!e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0) { e.preventDefault(); void choose(r.id); } } }, r.name),
     r.gem ? h('span', { class: 'm-gem', title: 'Gem', 'aria-label': 'Gem' }, ' ◆') : '',
     r.word ? h('span', { class: 'm-word', title: 'A scout’s word', 'aria-label': 'A scout’s word' }, '“') : '',
+    r.sent ? h('span', { class: 'm-sent' }, sentText(r.sentFor)) : '',
   ];
   const lead = (): Column<ProspectRow>[] => [
     opts.mode === 'rank'
@@ -155,6 +157,24 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
     tr.querySelector('td.c-name')?.replaceChildren(...mark(r).map((c) => (typeof c === 'string' ? document.createTextNode(c) : c)));
   };
   const close = (): void => { state.sel = null; asked++; side.replaceChildren(); side.classList.remove('open'); for (const tr of out.querySelectorAll('tr.sel')) { tr.classList.remove('sel'); tr.removeAttribute('aria-current'); } };
+  /** The three trip commands of the panel (send for a focus, change the focus, cancel); each keeps the row and the save in step and then redraws the panel. */
+  const trips = (id: string, rowOf: () => ProspectRow | undefined, redraw: () => Promise<void>) => {
+    const run = (ask: () => Promise<{ sent: boolean }>) => async (): Promise<void> => {
+      try {
+        const r = await ask();
+        const row = rowOf();
+        if (app.summary !== null) void autosave(app.summary);
+        await redraw();
+        if (row !== undefined) { row.sent = r.sent; if (!r.sent) row.sentFor = null; markRow(row); }
+      } catch (e) { app.status(`Not changed: ${(e as Error).message}`); }
+    };
+    const withFocus = (ask: (f: Focus) => Promise<{ sent: boolean }>) => (f: Focus) => run(async () => { const r = await ask(f); const row = rowOf(); if (row !== undefined) row.sentFor = f; return r; })();
+    return {
+      onSend: withFocus((f) => app.client.sendScout(id, f)),
+      onFocus: withFocus((f) => app.client.setSendFocus(id, f)),
+      onCancel: run(() => app.client.cancelSend(id)),
+    };
+  };
   /** Fills the panel with a prospect: a row chosen (kept while the game is open), or the first row shown on a wide page. */
   async function choose(id: string, keep = true): Promise<void> {
     const mine = ++asked;
@@ -180,15 +200,7 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
             if (mine === asked) paint(view);
           } catch (e) { app.status(`Not changed: ${(e as Error).message}`); }
         },
-        onSend: async () => {
-          try {
-            const r = await app.client.sendScout(id);
-            if (row !== undefined) row.sent = r.sent;
-            if (app.summary !== null) void autosave(app.summary);
-            const fresh = await app.client.get({ kind: 'prospectPanel', id });
-            if (mine === asked) paint(fresh);
-          } catch (e) { app.status(`Not changed: ${(e as Error).message}`); }
-        },
+        ...trips(id, () => row, async () => { const fresh = await app.client.get({ kind: 'prospectPanel', id }); if (mine === asked) paint(fresh); }),
         ...(opts.onDraft !== undefined && row !== undefined ? { onDraft: () => opts.onDraft!(row) } : {}),
         ...(wide() ? {} : { onClose: close }),
       }));

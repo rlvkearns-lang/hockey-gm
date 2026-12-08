@@ -9,7 +9,7 @@
  */
 import type { CompsFile } from '@hockey/data';
 import { holdDay } from './today';
-import { closeSeason, draftPick, sendScout, draftSim, loadFromJson, newLeague, onClock, openSummer, revealLottery, saveToJson, setClub, setDraftAuto, simUntil, startNextSeason, type GameSlot, type CareersFile, type ProspectsFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
+import { cancelSend, closeSeason, draftPick, sendScout, setSendFocus, draftSim, loadFromJson, newLeague, onClock, openSummer, revealLottery, saveToJson, setClub, setDraftAuto, simUntil, startNextSeason, type GameSlot, type CareersFile, type ProspectsFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
 import { simulateQuick, type GameSimulator } from '@hockey/sim';
 import type { DraftReply, FromWorker, Request, ScratchReply, SendScoutReply, SimReply, StarReply, ToWorker, ViewRequest } from './protocol';
 import { boxView, clubScheduleView, clubTags, dayView, home, standingsView, summary, summerStep, tickersView } from './views';
@@ -128,8 +128,14 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
       case 'sendScout': {
         const held = need();
         // A man already on the list stays there; any other refusal (no such prospect) is a real error.
-        try { state = sendScout(held, msg.prospect); } catch (e) { if (!(e instanceof Error) || e.message !== 'already sent') throw e; }
+        try { state = sendScout(held, msg.prospect, msg.focus); } catch (e) { if (!(e instanceof Error) || e.message !== 'already sent') throw e; }
         const reply: SendScoutReply = { sent: state!.sent?.includes(msg.prospect) === true };
+        return reply;
+      }
+      case 'setSendFocus': case 'cancelSend': {
+        // Not on the list (no trip to change) is a real error: the league says `not sent`.
+        state = msg.type === 'cancelSend' ? cancelSend(need(), msg.prospect) : setSendFocus(need(), msg.prospect, msg.focus);
+        const reply: SendScoutReply = { sent: state.sent?.includes(msg.prospect) === true };
         return reply;
       }
       case 'draftPick': case 'draftSim': case 'draftAuto': case 'lotteryReveal': {

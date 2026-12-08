@@ -26,7 +26,7 @@ function rig(withFile = true) {
   call({ type: 'new', club: 'VAN', seed: 1 } as never);
   if (!withFile) (handler.state() as { prospects?: unknown }).prospects = undefined;
   const app = {
-    client: { get: async (view: unknown) => call({ type: 'get', view } as never), star: async (id: string) => call({ type: 'star', prospect: id } as never), sendScout: async (id: string) => call({ type: 'sendScout', prospect: id } as never) },
+    client: { get: async (view: unknown) => call({ type: 'get', view } as never), star: async (id: string) => call({ type: 'star', prospect: id } as never), sendScout: async (id: string, focus?: string) => call({ type: 'sendScout', prospect: id, ...(focus === undefined ? {} : { focus }) } as never) },
     summary: null, from: null, setSummary() {}, status() {}, refresh() {},
   } as unknown as App;
   return { call, app, handler };
@@ -216,9 +216,10 @@ describe('the prospect card', () => {
     const root = await page(prospectPage, app, [id]);
     expect(root.querySelector('.pp.card .pp-head')!.textContent).toBe('NOT SCOUTED');
     (root.querySelector('.pp [data-act="send"]') as HTMLButtonElement).click();
+    (root.querySelector('.pp-menu [data-focus="potential"]') as HTMLButtonElement).click();
     await flush();
     expect(root.querySelector('.pp [data-act="send"]')).toBeNull();
-    expect(root.querySelector('.pp [data-act="sent"]')!.textContent).toBe('Scout sent');
+    expect(root.querySelector('.pp [data-act="sent"]')!.textContent).toBe('Scout sent · Potential');
   });
   it('the back link returns where he was opened from', async () => {
     const { app } = rig();

@@ -4,6 +4,7 @@
  */
 import { pct3 } from '../format';
 import type { ProspectPanelView, ProspectView } from '../protocol';
+import type { Focus } from '@hockey/league';
 import { autosave } from '../store';
 import type { App } from './app';
 import { clubLink, h, kv, section } from './dom';
@@ -28,13 +29,16 @@ export async function prospectPage(app: App, root: HTMLElement, args: string[]):
           paint(p);
         } catch (err) { app.status(`Not changed: ${(err as Error).message}`); }
       },
-      onSend: async () => {
-        try {
-          await app.client.sendScout(v.id);
-          if (app.summary !== null) void autosave(app.summary);
-          paint(await app.client.get({ kind: 'prospectPanel', id: v.id }));
-        } catch (err) { app.status(`Not changed: ${(err as Error).message}`); }
-      },
+      ...(() => {
+        const run = (ask: () => Promise<unknown>) => async (): Promise<void> => {
+          try { await ask(); if (app.summary !== null) void autosave(app.summary); paint(await app.client.get({ kind: 'prospectPanel', id: v.id })); } catch (err) { app.status(`Not changed: ${(err as Error).message}`); }
+        };
+        return {
+          onSend: (f: Focus) => run(() => app.client.sendScout(v.id, f))(),
+          onFocus: (f: Focus) => run(() => app.client.setSendFocus(v.id, f))(),
+          onCancel: run(() => app.client.cancelSend(v.id)),
+        };
+      })(),
     }));
   };
   paint(panel);
