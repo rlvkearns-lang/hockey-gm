@@ -56,6 +56,9 @@ export function offerForm(opts: { maxYears: number; start: Terms; buttons: (form
 export const cell = (k: string, v: string | (HTMLElement | string)[], cls = ''): HTMLElement =>
   h('div', { class: `clock-cell${cls ? ` ${cls}` : ''}` }, h('span', { class: 'clock-k' }, k), h('span', { class: 'clock-main num' }, ...(Array.isArray(v) ? v : [v])));
 
+/** Held in the band (kept restricted men and rookie hits for spots short): only in the two windows. */
+export const heldCell = (step: string, held: number): HTMLElement | null => (step === 'resign' || step === 'fa' ? cell('Held', capM(held, 1)) : null);
+
 /** Space in the band: the figure, in the warning colour when it is negative. */
 export const spaceCell = (space: number): HTMLElement => cell('Space', capM(space, 1), space < 0 ? 'neg' : '');
 

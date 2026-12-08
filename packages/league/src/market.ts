@@ -68,8 +68,13 @@ export function cannotSign(st: LeagueState, clubId: string, p: LeaguePlayer, ter
   const g = groupOf(p.position);
   const have = signedCount(c)[g] - (p.expiring !== true && c.players.some((q) => q.id === p.id) ? 1 : 0);
   if (have >= TUNING.rookies.minimum[g] + TUNING.prospects.arrive.over[g]) return 'No roster spot';
-  if (capNext(st, clubId) + terms.capHit + standing > upper) return 'Over the cap';
+  if (terms.capHit > capRoomOf(st, clubId, standing)) return 'Over the cap';
   return null;
+}
+
+/** The highest cap hit the cap rule accepts for a team now, in steps of $25,000 (not below 0): the upper limit less its cap and `standing`. The same figure `cannotSign` checks. */
+export function capRoomOf(st: LeagueState, clubId: string, standing = 0): number {
+  return Math.max(0, Math.floor((upperFor(st) - capNext(st, clubId) - standing) / M.round + 1e-9) * M.round);
 }
 
 /**
@@ -306,6 +311,15 @@ const EMPTY = (): Record<Group, number> => ({ F: 0, D: 0, G: 0 });
  * `except` fills a spot of `group`), and, with `dollars`, the cap hits of his standing offers to other men. `offers` defaults to the stored ones. Zero outside the two windows.
  */
 export function gmStanding(st: LeagueState, group: Group, except: string | null, dollars: boolean, offers?: GmOffer[]): number {
+  return standingOf(st, group, except, dollars, offers);
+}
+
+/** What the GM's team holds back in the two windows before any new man: `gmStanding` with no extra man and without the dollars of his offers (the page's "Held"). Zero outside the windows. */
+export function gmHeld(st: LeagueState): number {
+  return standingOf(st, null, null, false);
+}
+
+function standingOf(st: LeagueState, group: Group | null, except: string | null, dollars: boolean, offers?: GmOffer[]): number {
   const m = marketOf(st);
   if (m.step !== 'resign' && m.step !== 'fa') return 0;
   const c = st.clubs.find((x) => x.id === st.userClub);
@@ -326,7 +340,7 @@ export function gmStanding(st: LeagueState, group: Group, except: string | null,
     if (man !== undefined) n[groupOf(man.position)]++;
     if (dollars) sum += o.terms.capHit;
   }
-  n[group]++;
+  if (group !== null) n[group]++;
   const hit = Math.max(TUNING.rookies.contract.capHit, minimumHit(upper));
   return sum + GROUPS.reduce((a, g) => a + Math.max(0, TUNING.rookies.minimum[g] - n[g]) * hit, 0);
 }

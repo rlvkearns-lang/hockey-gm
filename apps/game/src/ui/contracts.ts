@@ -9,7 +9,7 @@ import type { ContractRow, ContractsView, ExpiringRow, MarketReply } from '../pr
 import { SHORT_WORD } from '../views-market';
 import type { App } from './app';
 import { h, playerLink } from './dom';
-import { cell, offerForm, problemLabels, refusalLabel, runMarket, spaceCell } from './market';
+import { cell, heldCell, offerForm, problemLabels, refusalLabel, runMarket, spaceCell } from './market';
 import { sortableTable, type Column } from './table';
 
 const MAX_YEARS = 7;
@@ -21,7 +21,7 @@ function band(v: ContractsView, act: (ask: () => Promise<MarketReply>) => void, 
   return [
     h('div', { class: 'draft-bar' },
       h('div', { class: 'clock' },
-        cell('Cap hit', capM(v.cap.hit, 1)), cell('Dead money', capM(v.cap.dead, 1)), spaceCell(v.cap.space), cell('Upper limit', capM(v.cap.upper, 1)),
+        cell('Cap hit', capM(v.cap.hit, 1)), cell('Dead money', capM(v.cap.dead, 1)), v.cap.offers > 0 ? cell('Offers', capM(v.cap.offers, 1)) : null, heldCell(v.step, v.cap.held), spaceCell(v.cap.space), cell('Upper limit', capM(v.cap.upper, 1)),
         cell('Signed', `F ${v.counts.F} · D ${v.counts.D} · G ${v.counts.G}`)),
       h('div', { class: 'draft-actions' }, refusalLabel(note), auto,
         v.step === 'resign' ? h('button', { type: 'button', class: 'primary', 'data-act': 'open-fa', onclick: () => act(() => app.client.marketNext()) }, 'Open free agency') : null)),
@@ -30,9 +30,9 @@ function band(v: ContractsView, act: (ask: () => Promise<MarketReply>) => void, 
 }
 
 /** His answer in the row: the new deal, the counter (with a button that takes it into the form), or that he will not talk any more. */
-function answer(r: ExpiringRow, take: (from: HTMLElement) => void): HTMLElement | string {
+function answer(r: ExpiringRow, step: ContractsView['step'], take: (from: HTMLElement) => void): HTMLElement | string {
   if (r.signed !== null) return h('span', { class: 'answer signed' }, 'Signed · ', termsText(r.signed));
-  if (r.refused >= 3) return h('span', { class: 'answer' }, 'Will not talk');
+  if (r.refused >= 3 && step === 'resign') return h('span', { class: 'answer' }, 'Will not talk');
   if (r.counter === null) return r.talks ? h('span', { class: 'answer' }, 'Refused') : '';
   return h('span', { class: 'answer counter' }, `${termsText(r.counter)}${r.short === null ? '' : ` · ${SHORT_WORD[r.short]}`}`,
     h('button', { type: 'button', class: 'mini', 'data-act': 'take-counter', onclick: (e: Event) => take(e.currentTarget as HTMLElement) }, 'Use'));
@@ -40,30 +40,33 @@ function answer(r: ExpiringRow, take: (from: HTMLElement) => void): HTMLElement 
 
 function expiringTable(v: ContractsView, act: (ask: () => Promise<MarketReply>) => void, app: App): HTMLElement {
   const open = v.step === 'resign';
+  // In free agency the men still listed are the restricted men he kept: they can be offered a deal until the window closes.
+  const offers = open || v.step === 'fa';
   const cols: Column<ExpiringRow>[] = [
     { key: 'name', label: 'Player', value: (r) => r.name, align: 'left', class: 'c-name', render: (r) => playerLink(r.id, r.name) },
     { key: 'age', label: 'Age', value: (r) => r.age },
     { key: 'pos', label: 'Pos', value: (r) => r.position, align: 'left', class: 'muted' },
     { key: 'ovr', label: 'OVR', title: 'Overall rating', value: (r) => r.overall, class: 'strong' },
-    { key: 'last', label: 'Last', title: 'Last cap hit', value: (r) => r.lastHit, render: (r) => capM(r.lastHit) },
+    { key: 'last', label: 'Last', title: 'Last cap hit', value: (r) => r.lastHit ?? 0, render: (r) => (r.lastHit === null ? h('span', { class: 'faint' }, '—') : capM(r.lastHit)) },
     { key: 'status', label: 'Status', value: (r) => r.status, align: 'left', class: 'muted' },
     { key: 'ask', label: 'Asks', value: (r) => r.ask.capHit, align: 'left', render: (r) => termsText(r.ask) },
-    ...(open ? [{
+    ...(offers ? [{
       key: 'offer', label: 'Offer', value: () => 0, sortable: false, align: 'left' as const, class: 'c-offer',
       render: (r: ExpiringRow) => {
-        if (r.signed !== null || r.refused >= 3) return '';
+        if (r.signed !== null || (open && r.refused >= 3)) return '';
         return offerForm({
           maxYears: MAX_YEARS, start: r.ask,
           buttons: (f) => [h('button', { type: 'button', class: 'mini', 'data-act': 'offer', 'aria-label': `Offer ${r.name}`, onclick: () => { const t = f.check(); if (t !== null) act(() => app.client.offerResign(r.id, t)); } }, 'Offer')],
         }).el;
       },
-    }, {
+    }] : []),
+    ...(open ? [{
       key: 'rights', label: 'Rights', value: () => 0, sortable: false, align: 'left' as const,
       render: (r: ExpiringRow) => (r.qualified === null || r.signed !== null ? '' : h('button', { type: 'button', class: 'switch mini', 'data-act': 'qualify', 'aria-pressed': String(r.qualified), onclick: () => act(() => app.client.qualify(r.id, !r.qualified)) }, 'Qualify')),
     }] : []),
     {
       key: 'answer', label: 'Answer', value: () => 0, sortable: false, align: 'left', class: 'c-answer',
-      render: (r) => answer(r, (from) => {
+      render: (r) => answer(r, v.step, (from) => {
         const tr = from.closest('tr');
         const years = tr?.querySelector<HTMLSelectElement>('select[aria-label="Years"]');
         const hit = tr?.querySelector<HTMLInputElement>('input[aria-label="Cap hit in millions"]');

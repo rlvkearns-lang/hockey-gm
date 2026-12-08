@@ -3,7 +3,7 @@
  * with who signed and left, and the news lines of signings. Everything is made from the league state on each request: the page stores nothing of it.
  */
 import {
-  askOf, askToday, buyOutCost, cannotSign, capNext, gmStanding, firstSeasonOf, groupOf, lowerOf, marketHit, marketProblems, nextSeasonLabel, nextUpper, upperFor, TUNING,
+  askOf, askToday, buyOutCost, cannotSign, capNext, capRoomOf, gmHeld, gmStanding, firstSeasonOf, groupOf, lowerOf, marketHit, marketProblems, nextSeasonLabel, nextUpper, upperFor, TUNING,
   type ClubState, type GmOffer, type LeaguePlayer, type LeagueState, type LostReason, type OfferStand, type ResignTalk,
 } from '@hockey/league';
 import { addDays } from './format';
@@ -37,12 +37,13 @@ const sumOffers = (offers: GmOffer[]): number => offers.reduce((a, o) => (o.lost
 function capView(st: LeagueState): CapView {
   const c = userTeam(st);
   const offers = st.market === undefined ? 0 : sumOffers(st.market.offers);
-  if (!inWindow(st)) return { hit: c.cap.hit, dead: c.cap.dead, space: c.cap.space, upper: st.capLimits.upper, lower: st.capLimits.lower, offers: 0 };
+  if (!inWindow(st)) return { hit: c.cap.hit, dead: c.cap.dead, space: c.cap.space, upper: st.capLimits.upper, lower: st.capLimits.lower, offers: 0, held: 0 };
   const first = firstOf(st);
   const dead = (c.deadMoney ?? []).filter((d) => d.through >= first).reduce((a, d) => a + d.hit, 0);
   const hit = capNext(st, c.id) - dead;
   const upper = nextUpper(st);
-  return { hit, dead, space: upper - hit - dead - offers, upper, lower: lowerOf(upper), offers };
+  const held = st.market === undefined ? 0 : gmHeld(st);
+  return { hit, dead, space: upper - hit - dead - offers - held, upper, lower: lowerOf(upper), offers, held };
 }
 
 const isRfa = (p: LeaguePlayer): boolean => p.contract?.expiry === 'RFA';
@@ -68,6 +69,8 @@ export function contractsView(st: LeagueState): ContractsView {
   const expiring: ExpiringRow[] = [];
   if (m !== undefined && inWindow(st)) {
     const upper = nextUpper(st);
+    // The room the cap rule leaves for him, from the same standing `offerResign` checks.
+    const roomOf = (p: LeaguePlayer): number => capRoomOf(st, c.id, gmStanding(st, groupOf(p.position), p.id, true));
     const unq = new Set(m.unqualified);
     const talk = new Map(m.talks.map((t) => [t.player, t] as const));
     const open = c.players.filter((p) => p.expiring === true).sort((a, b) => b.overall - a.overall || (a.id < b.id ? -1 : 1));
@@ -77,7 +80,7 @@ export function contractsView(st: LeagueState): ContractsView {
       expiring.push({
         id: p.id, name: p.name, age: p.age, position: p.position, overall: wholeRating(p.overall), lastHit: p.contract?.capHit ?? 0,
         status: rfa ? 'RFA' : 'UFA', ask: askOf(p, st, upper, rfa), qualified: rfa ? !unq.has(p.id) : null,
-        refused: t?.refused ?? 0, counter: t?.counter ?? null, short: t?.short ?? null, talks: t !== undefined, signed: null,
+        refused: t?.refused ?? 0, counter: t?.counter ?? null, short: t?.short ?? null, talks: t !== undefined, signed: null, room: roomOf(p),
       });
     }
     // Men the GM re-signed this summer stay on the list with what they signed for.
@@ -89,8 +92,8 @@ export function contractsView(st: LeagueState): ContractsView {
       done.add(s.id);
       const terms = { years: s.years, capHit: s.capHit };
       expiring.push({
-        id: p.id, name: p.name, age: p.age, position: p.position, overall: wholeRating(p.overall), lastHit: s.capHit,
-        status: p.contract?.expiry ?? 'UFA', ask: terms, qualified: null, refused: 0, counter: null, short: null, talks: false, signed: terms,
+        id: p.id, name: p.name, age: p.age, position: p.position, overall: wholeRating(p.overall), lastHit: null,
+        status: p.contract?.expiry ?? 'UFA', ask: terms, qualified: null, refused: 0, counter: null, short: null, talks: false, signed: terms, room: 0,
       });
     }
   }
@@ -126,9 +129,11 @@ export function freeAgentsView(st: LeagueState): FreeAgentsView {
   const bids = new Map<string, number>();
   for (const b of m?.bids ?? []) bids.set(b.player, (bids.get(b.player) ?? 0) + 1);
   const offers = new Map<string, GmOffer>((m?.offers ?? []).map((o) => [o.player, o] as const));
+  const canSign = m !== undefined && (step === 'done' || (step === 'season' && st.offseason === null));
   const rows: FreeAgentRow[] = poolOf(st).map((f) => {
     const p = f.player;
-    const ask = { years: f.ask.years, capHit: askToday(st, f) };
+    // Sign gives one year, so a man who can be signed outright asks for one.
+    const ask = { years: canSign ? 1 : f.ask.years, capHit: askToday(st, f) };
     const o = offers.get(p.id);
     const standing = m === undefined ? 0 : gmStanding(st, groupOf(p.position), p.id, true);
     return {
@@ -137,6 +142,7 @@ export function freeAgentsView(st: LeagueState): FreeAgentsView {
       mine: o === undefined || o.lost !== undefined ? null : { terms: { ...o.terms }, stand: o.stand ?? null },
       lost: null,
       fits: cannotSign(st, user, p, { years: 1, capHit: ask.capHit }, f.from === user, standing) === null,
+      room: capRoomOf(st, user, standing),
       barred: f.barred === user,
     };
   }).sort((a, b) => b.overall - a.overall || (a.id < b.id ? -1 : 1));
@@ -150,13 +156,13 @@ export function freeAgentsView(st: LeagueState): FreeAgentsView {
     here.add(o.player);
     rows.push({
       id: p.id, name: p.name, age: p.age, position: p.position, type: typeOf(p), overall: wholeRating(p.overall), potential: potentialOf(st, p.id), from: null,
-      ask: { ...o.lost.terms }, offers: 0, mine: null, lost: { to: o.lost.to, terms: { ...o.lost.terms }, reason: o.lost.reason }, fits: false, barred: false,
+      ask: { ...o.lost.terms }, offers: 0, mine: null, lost: { to: o.lost.to, terms: { ...o.lost.terms }, reason: o.lost.reason }, fits: false, barred: false, room: 0,
     });
   }
   return {
     step, day: m?.step === 'fa' ? m.day : 0, days: TUNING.market.fa.days, rows, cap: capView(st), auto: m?.auto === true,
     canBid: step === 'fa',
-    canSign: m !== undefined && (step === 'done' || (step === 'season' && st.offseason === null)),
+    canSign,
   };
 }
 

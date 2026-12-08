@@ -5,9 +5,10 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import leagueJson from '@hockey/data/league.json';
 import prospectsJson from '@hockey/data/prospects.json';
-import { cannotSign, capNext, nextUpper, TUNING, type LeagueFile, type ProspectsFile } from '@hockey/league';
+import { bid, cannotSign, capNext, gmHeld, gmStanding, groupOf, nextSeasonLabel, nextUpper, offerResign, signFreeAgent, TUNING, type LeagueState, type LeagueFile, type ProspectsFile } from '@hockey/league';
 import type { ContractsView, FreeAgentsView, FromWorker, HomeView, OffseasonView, PlayerCard, PlayerView, Request, Summary } from './protocol';
 import { createHandler } from './worker';
+import { contractsView, freeAgentsView } from './views-market';
 
 const FILE = leagueJson as unknown as LeagueFile;
 const PROS = prospectsJson as unknown as ProspectsFile;
@@ -63,7 +64,9 @@ describe('the Contracts view', () => {
     expect(v.cap.upper).toBe(nextUpper(st));
     expect(v.cap.lower).toBe(Math.floor((nextUpper(st) * TUNING.capLimits.lower) / 100_000) * 100_000);
     expect(v.cap.offers).toBe(0);
-    expect(v.cap.space).toBe(v.cap.upper - v.cap.hit - v.cap.dead - v.cap.offers);
+    expect(v.cap.held).toBe(gmHeld(st));
+    expect(v.cap.held).toBeGreaterThan(0);
+    expect(v.cap.space).toBe(v.cap.upper - v.cap.hit - v.cap.dead - v.cap.offers - v.cap.held);
     expect(v.counts.F + v.counts.D + v.counts.G).toBe(v.rows.length);
     expect(v.canBuyOut).toBe(true);
     expect(v.auto).toBe(false);
@@ -148,18 +151,19 @@ describe('the free agents view', () => {
   });
 
   it("fits is false exactly when the cap says 'Over the cap' for his ask", () => {
-    const r = load('fa1');
-    const st = r.handler.state()!;
-    const v = pool(r);
+    // The team's room cut to $2M, so that some asks do not fit.
+    const st = tight(load('fa1').handler.state()!, 2_000_000);
+    const v = freeAgentsView(st);
     let over = 0, fit = 0;
     for (const x of v.rows) {
       const f = st.freeAgents!.find((y) => y.player.id === x.id)!;
-      const why = cannotSign(st, 'VAN', f.player, { years: 1, capHit: x.ask.capHit }, f.from === 'VAN');
+      const standing = gmStanding(st, groupOf(f.player.position), x.id, true);
+      const why = cannotSign(st, 'VAN', f.player, { years: 1, capHit: x.ask.capHit }, f.from === 'VAN', standing);
       if (why === 'Over the cap') { expect(x.fits).toBe(false); over++; }
       else if (why === null) { expect(x.fits).toBe(true); fit++; }
     }
     expect(fit).toBeGreaterThan(0);
-    expect(over).toBeGreaterThanOrEqual(0);
+    expect(over).toBeGreaterThan(0);
   });
 
   it('the asks are his ask today, in whole steps, and his potential and type come as the rows carry them', () => {
@@ -181,7 +185,7 @@ describe('the free agents view', () => {
     const mine = placed.freeAgents.rows.find((y) => y.id === x.id)!.mine!;
     expect(mine.terms).toEqual(x.ask);
     expect(placed.contracts.cap.offers).toBe(x.ask.capHit);
-    expect(placed.contracts.cap.space).toBe(placed.contracts.cap.upper - placed.contracts.cap.hit - placed.contracts.cap.dead - x.ask.capHit);
+    expect(placed.contracts.cap.space).toBe(placed.contracts.cap.upper - placed.contracts.cap.hit - placed.contracts.cap.dead - x.ask.capHit - placed.contracts.cap.held);
     const gone = r.call<{ freeAgents: FreeAgentsView }>({ type: 'withdrawBid', player: x.id });
     expect(gone.freeAgents.rows.find((y) => y.id === x.id)!.mine).toBeNull();
   });
@@ -271,5 +275,89 @@ describe('the news of signings', () => {
     }
     const others = st.market!.signed.filter((s) => s.to !== 'VAN');
     expect(lines.length).toBeLessThan(others.length + mine.length);
+  });
+});
+
+const flat = (first: string, capHit: number) => ({
+  capHit, expiry: 'UFA' as const, through: nextSeasonLabel(first), clause: null,
+  years: [first, nextSeasonLabel(first)].map((season) => ({ season, capHit, salary: capHit, clause: null })),
+});
+
+/** VAN's signed men on flat deals that leave `room` dollars of cap room over what the team holds back, so that the room is under the league's maximum hit. */
+function tight(st: LeagueState, room: number): LeagueState {
+  const up = nextUpper(st);
+  const club = st.clubs.find((c) => c.id === 'VAN')!;
+  const mine = club.players.filter((p) => p.expiring !== true);
+  const dead = (club.deadMoney ?? []).reduce((a, d) => a + d.hit, 0);
+  const each = Math.floor((up - room - gmHeld(st) - dead) / mine.length / 25_000) * 25_000;
+  const ids = new Set(mine.map((p) => p.id));
+  const first = nextSeasonLabel(st.season);
+  return { ...st, clubs: st.clubs.map((c) => (c.id === 'VAN' ? { ...c, players: c.players.map((p) => (ids.has(p.id) ? { ...p, contract: flat(first, each) } : p)) } : c)) };
+}
+
+describe('the cap room a row shows is the room the league checks', () => {
+  const step = 25_000;
+  /** Whether the league's own command refuses these terms, and its words. */
+  const refusal = (run: () => unknown): string | null => { try { run(); return null; } catch (e) { return (e as Error).message; } };
+
+  it('held is zero outside the two windows and the band adds up in them', () => {
+    expect(contracts(load('done')).cap.held).toBe(0);
+    expect(pool(load('done')).cap.held).toBe(0);
+    const v = pool(load('fa1'));
+    expect(v.cap.space).toBe(v.cap.upper - v.cap.hit - v.cap.dead - v.cap.offers - v.cap.held);
+    expect(v.cap.held).toBe(gmHeld(load('fa1').handler.state()!));
+  });
+
+  it('at the re-signing window an offer at his room is not refused for the cap and one step more is', () => {
+    const st = tight(load('resign').handler.state()!, 9_000_000);
+    const v = contractsView(st);
+    let tried = 0;
+    for (const e of v.expiring) {
+      const p = st.clubs.find((c) => c.id === 'VAN')!.players.find((x) => x.id === e.id)!;
+      expect(e.room % step).toBe(0);
+      if (e.room < TUNING.market.round * 40 || e.room + step > 17_000_000) continue;
+      expect(refusal(() => offerResign(st, p.id, { years: 1, capHit: e.room }))).not.toBe('Over the cap');
+      expect(refusal(() => offerResign(st, p.id, { years: 1, capHit: e.room + step }))).toBe('Over the cap');
+      tried++;
+    }
+    expect(tried).toBeGreaterThanOrEqual(5);
+  });
+
+  it('on a free-agency day an offer at his room is not refused for the cap and one step more is', () => {
+    const st = tight(load('fa1').handler.state()!, 9_000_000);
+    const v = freeAgentsView(st);
+    let tried = 0;
+    for (const x of v.rows) {
+      if (x.barred || x.lost !== null || x.room < 1_000_000 || x.room + step > 17_000_000) continue;
+      const f = st.freeAgents!.find((y) => y.player.id === x.id)!;
+      if (cannotSign(st, 'VAN', f.player, { years: 1, capHit: 1_000_000 }, f.from === 'VAN', 0) === 'No roster spot') continue;
+      expect(x.room % step).toBe(0);
+      expect(refusal(() => bid(st, x.id, { years: 1, capHit: x.room }))).toBeNull();
+      expect(refusal(() => bid(st, x.id, { years: 1, capHit: x.room + step }))).toBe('Over the cap');
+      // `fits` says the same for his ask as far as the cap goes.
+      if (x.ask.capHit <= x.room) expect(refusal(() => bid(st, x.id, { years: 1, capHit: x.ask.capHit }))).not.toBe('Over the cap');
+      else expect(x.fits).toBe(false);
+      tried++;
+    }
+    expect(tried).toBeGreaterThanOrEqual(5);
+  });
+});
+
+describe('a pool man after the summer', () => {
+  it('his row reads one year, which is the deal Sign makes, and it is the same ask in the season', () => {
+    const st = load('done').handler.state()!;
+    const v = freeAgentsView(st);
+    expect(v.canSign).toBe(true);
+    let tried = 0;
+    for (const x of v.rows) {
+      if (x.barred || !x.fits) continue;
+      expect(x.ask.years).toBe(1);
+      const out = signFreeAgent(st, x.id);
+      const man = out.clubs.find((c) => c.id === 'VAN')!.players.find((p) => p.id === x.id)!;
+      expect(man.contract!.years.length).toBe(x.ask.years);
+      expect(man.contract!.capHit).toBe(x.ask.capHit);
+      if (++tried >= 5) break;
+    }
+    expect(tried).toBeGreaterThan(0);
   });
 });

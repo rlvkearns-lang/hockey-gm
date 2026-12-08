@@ -9,7 +9,7 @@ import { typeAbbr } from '../type-abbr';
 import { LOST_WORD, STAND_WORD } from '../views-market';
 import type { App } from './app';
 import { chip, h, playerLink, potStars } from './dom';
-import { cell, offerForm, refusalLabel, runMarket, spaceCell } from './market';
+import { cell, heldCell, offerForm, refusalLabel, runMarket, spaceCell } from './market';
 import { sortableTable, type Column } from './table';
 
 const wide = (): boolean => { try { return window.matchMedia('(min-width: 1280px)').matches; } catch { return false; } };
@@ -40,7 +40,7 @@ export async function freeAgentsPage(app: App, root: HTMLElement): Promise<void>
       ].filter((x): x is HTMLButtonElement => x !== null),
     });
     const space = (): void => {
-      const after = view.cap.space + (r.mine?.terms.capHit ?? 0) - form.terms().capHit;
+      const after = r.room - form.terms().capHit;
       left.textContent = `Space after ${capM(after, 1)}`;
       left.classList.toggle('neg', after < 0);
     };
@@ -71,7 +71,7 @@ export async function freeAgentsPage(app: App, root: HTMLElement): Promise<void>
     const fa = v.step === 'fa';
     const auto = h('button', { type: 'button', class: 'switch', 'aria-pressed': String(v.auto), 'data-act': 'auto', onclick: () => act(() => app.client.autoContracts(!v.auto)) }, 'Auto contracts');
     const bandEl = h('div', { class: 'draft-bar' },
-      h('div', { class: 'clock' }, fa ? cell('Free agency', `Day ${v.day} of ${v.days}`) : null, spaceCell(v.cap.space), v.cap.offers > 0 ? cell('Offers', capM(v.cap.offers, 1)) : null),
+      h('div', { class: 'clock' }, fa ? cell('Free agency', `Day ${v.day} of ${v.days}`) : null, v.cap.offers > 0 ? cell('Offers', capM(v.cap.offers, 1)) : null, heldCell(v.step, v.cap.held), spaceCell(v.cap.space)),
       h('div', { class: 'draft-actions' }, refusalLabel(note),
         fa ? [
           h('button', { type: 'button', class: 'primary', 'data-act': 'next-day', onclick: () => act(() => app.client.marketNext(), toOffseason) }, 'Next day'),

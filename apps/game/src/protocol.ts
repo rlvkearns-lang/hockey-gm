@@ -518,8 +518,9 @@ export type ContractRow = { id: string; name: string; age: number; position: str
  * An expiring man (the summer's two windows only). `ask`: what he wants; `qualified`: a restricted man's rights kept (null for an unrestricted one); `refused`, `counter`, `short`: the talk
  * so far (`short` what was wrong with the last offer); `signed`: the terms once he signed (`ask` and `lastHit` then read his new deal).
  */
-export type ExpiringRow = { id: string; name: string; age: number; position: string; overall: number; lastHit: number; status: 'UFA' | 'RFA'; ask: Terms; qualified: boolean | null; refused: number; counter: Terms | null; short: 'money' | 'longer' | 'shorter' | null; talks: boolean; signed: Terms | null };
-export type CapView = { hit: number; dead: number; space: number; upper: number; lower: number; offers: number };
+export type ExpiringRow = { id: string; name: string; age: number; position: string; overall: number; /** His last cap hit; null for a man re-signed this summer (the old deal is gone). */ lastHit: number | null; status: 'UFA' | 'RFA'; ask: Terms; qualified: boolean | null; refused: number; counter: Terms | null; short: 'money' | 'longer' | 'shorter' | null; talks: boolean; signed: Terms | null; /** The highest cap hit the cap rule accepts for him now. */ room: number };
+/** `held`: what the team holds back in the two windows (kept restricted men and rookie hits for spots short); space = upper − hit − dead − offers − held. */
+export type CapView = { hit: number; dead: number; space: number; upper: number; lower: number; offers: number; held: number };
 export type ContractsView = {
   /** The next five season labels, the one a deal signed now starts in first. */
   seasons: string[];
@@ -533,7 +534,7 @@ export type ContractsView = {
   canBuyOut: boolean;
 };
 /** A man in the pool. `offers`: how many computer teams have an offer to him; `mine`: the GM's own offer and where it stands; `lost`: a man the GM bid for who signed elsewhere (he is not in the pool any more: `ask` is what he signed for). */
-export type FreeAgentRow = { id: string; name: string; age: number; position: string; type: string | null; overall: number; potential: Potential | null; from: string | null; ask: Terms; offers: number; mine: { terms: Terms; stand: OfferStand | null } | null; lost: { to: string; terms: Terms; reason: LostReason } | null; fits: boolean; barred: boolean };
+export type FreeAgentRow = { id: string; name: string; age: number; position: string; type: string | null; overall: number; potential: Potential | null; from: string | null; ask: Terms; offers: number; mine: { terms: Terms; stand: OfferStand | null } | null; lost: { to: string; terms: Terms; reason: LostReason } | null; fits: boolean; barred: boolean; /** The highest cap hit the cap rule accepts for him now. */ room: number };
 export type FreeAgentsView = { step: 'season' | 'resign' | 'fa' | 'done'; day: number; days: number; rows: FreeAgentRow[]; cap: CapView; auto: boolean; canBid: boolean; canSign: boolean };
 /** The reply to each market request: the fresh views, and the refusal's words when the league said no (the state is then unchanged). */
 export type MarketReply = { summary: Summary; contracts: ContractsView; freeAgents: FreeAgentsView; refused?: string };

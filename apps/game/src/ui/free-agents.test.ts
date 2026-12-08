@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { freeAgentsPage } from './free-agents';
-import { termsText } from '../format';
+import { capM, termsText } from '../format';
 import { click, page, pick } from './test-rig';
 import { market } from './market-rig';
 import type { FreeAgentRow, FreeAgentsView } from '../protocol';
@@ -103,6 +103,25 @@ describe('the Free agents page', () => {
     await click(sel(root, '.offer-form button[data-act="withdraw"]'));
     expect(r.sent.at(-1)).toEqual({ type: 'withdrawBid', player: man.id });
     expect(r.pool().rows.find((x) => x.id === man.id)!.mine).toBeNull();
+  });
+
+  it('the form says what the cap leaves after his offer: his room less the cap hit in the form', async () => {
+    const r = market('fa');
+    const band = (root: HTMLElement) => sel(root, '.draft-bar').textContent!;
+    const man = r.pool().rows.find((x) => x.fits && !x.barred)!;
+    const root = await page(freeAgentsPage, r.app);
+    expect(band(root)).toContain('Held');
+    expect(band(root)).toContain(capM(r.pool().cap.held, 1));
+    await click(rowOf(root, man.id).querySelector('a.plink')!.parentElement!.parentElement!);
+    const form = sel(root, '.offer-form');
+    const hit = sel<HTMLInputElement>(form, 'input[aria-label="Cap hit in millions"]');
+    hit.value = '1';
+    hit.dispatchEvent(new Event('input'));
+    expect(sel(form, '.offer-left').textContent).toBe(`Space after ${capM(man.room - 1_000_000, 1)}`);
+    hit.value = String((man.room + 1_000_000) / 1e6);
+    hit.dispatchEvent(new Event('input'));
+    expect(sel(form, '.offer-left').textContent).toBe(`Space after ${capM(-1_000_000, 1)}`);
+    expect(sel(form, '.offer-left').classList.contains('neg')).toBe(true);
   });
 
   it('in the season a row has "Sign" (one year at the ask) in place of the form', async () => {

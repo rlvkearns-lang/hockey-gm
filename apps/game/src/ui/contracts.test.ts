@@ -40,6 +40,17 @@ describe('the Contracts page in the re-signing window', () => {
     expect(root.textContent).not.toMatch(/\bclubs?\b/i);
   });
 
+  it('the band holds Held between Dead money and Space, with the league\'s figure', async () => {
+    const r = market('resign');
+    const v = r.contracts();
+    const root = await page(contractsPage, r.app);
+    const band = sel(root, '.draft-bar .clock').textContent!;
+    expect(v.cap.held).toBeGreaterThan(0);
+    expect(band).toContain(`Held${capM(v.cap.held, 1)}`);
+    expect(band.indexOf('Dead money')).toBeLessThan(band.indexOf('Held'));
+    expect(band.indexOf('Held')).toBeLessThan(band.indexOf('Space'));
+  });
+
   it('an expiring row shows his ask; "Offer" sends offerResign with the form (prefilled with the ask)', async () => {
     const r = market('resign');
     const e = noTalks(r.contracts().expiring)[0]!;
@@ -184,11 +195,35 @@ describe('the problems labels', () => {
 });
 
 describe('the Contracts page outside the window', () => {
-  it('in free agency there are no offer forms and no Open free agency', async () => {
+  it('in free agency there are no offer forms but on kept restricted men, and no Open free agency', async () => {
     const r = market('fa');
     const root = await page(contractsPage, r.app);
-    expect(root.querySelector('button[data-act="offer"]')).toBeNull();
+    expect(root.querySelectorAll('button[data-act="offer"]').length).toBe(r.contracts().expiring.filter((e) => e.signed === null).length);
     expect(root.querySelector('button[data-act="open-fa"]')).toBeNull();
+  });
+  it('a kept restricted man has the Offer control in free agency, sends offerResign, and has no Qualify switch', async () => {
+    const r = market('fa');
+    const kept = r.contracts().expiring.filter((e) => e.signed === null);
+    expect(kept.length).toBeGreaterThan(0);
+    expect(kept.every((e) => e.status === 'RFA')).toBe(true);
+    const root = await page(contractsPage, r.app);
+    expect(root.querySelectorAll('button[data-act="offer"]').length).toBe(kept.length);
+    expect(root.querySelector('button[data-act="qualify"]')).toBeNull();
+    const e = kept[0]!;
+    await click(sel(rowOf(root, e.id), 'button[data-act="offer"]'));
+    expect(r.sent.at(-1)).toMatchObject({ type: 'offerResign', player: e.id });
+  });
+  it('a re-signed man\'s Last cell is a dash, not the new deal', async () => {
+    const r = market('resign');
+    const e = noTalks(r.contracts().expiring).find((x) => x.status === 'UFA')!;
+    const root = await page(contractsPage, r.app);
+    await click(sel(rowOf(root, e.id), 'button[data-act="offer"]'));
+    const after = r.contracts().expiring.find((x) => x.id === e.id)!;
+    expect(after.signed).not.toBeNull();
+    expect(after.lastHit).toBeNull();
+    const cells = [...rowOf(root, e.id).querySelectorAll('td')].map((td) => td.textContent);
+    expect(cells).toContain('—');
+    expect(cells).not.toContain(capM(after.signed!.capHit));
   });
   it('a refusal shows as a label in the page and clears on the next action', async () => {
     const r = market('resign');
