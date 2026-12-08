@@ -71,8 +71,40 @@ describe('goalies in drafts run by the teams', () => {
     expect(t.r1 + t.r2).toBeGreaterThanOrEqual(1.5); expect(t.r1 + t.r2).toBeLessThanOrEqual(4.0);
     expect(t.r3).toBeLessThanOrEqual(5.5);
     expect(t.all).toBeGreaterThanOrEqual(16); expect(t.all).toBeLessThanOrEqual(26);
-    expect(t.noneInR1).toBeGreaterThanOrEqual(3);
+    expect(t.noneInR1).toBeGreaterThanOrEqual(6);
     expect(t.topFive).toBeLessThanOrEqual(1);
     expect(t.mostByOneTeam).toBeLessThanOrEqual(D.goalieMax);
+  }, 120000);
+
+  /** A class whose best hundred are all goalies: the cap is what stops a team from taking a third. */
+  const goalieHeavy = (): LeagueState => {
+    const year = open.draft!.year;
+    const cls = makeClass(77, year, file.shares, new Set());
+    const best = new Set([...cls].sort((a, b) => b.ceil + b.level - (a.ceil + a.level)).slice(0, 100).map((p) => p.id));
+    return { ...open, prospects: [...(open.prospects ?? []).filter((p) => p.year !== year), ...cls.map((p) => (best.has(p.id) ? { ...p, position: 'G' as const } : p))] };
+  };
+  const mostGoalies = (st: LeagueState, before: LeagueState): number => {
+    const pos = new Map((before.prospects ?? []).map((p) => [p.id, p.position]));
+    const by = new Map<string, number>();
+    for (const pk of st.draft!.picks) if (pk.prospect !== null && pos.get(pk.prospect) === 'G') by.set(pk.club, (by.get(pk.club) ?? 0) + 1);
+    return Math.max(0, ...by.values());
+  };
+
+  it('no team takes a third goalie while skaters are left, even when the best hundred of a class are goalies; without the cap one does', () => {
+    const st = goalieHeavy();
+    expect(mostGoalies(draftSim(st, 'end'), st)).toBe(D.goalieMax);
+    const was = D.goalieMax;
+    try {
+      (D as { goalieMax: number }).goalieMax = 99;
+      expect(mostGoalies(draftSim(st, 'end'), st)).toBeGreaterThan(was);
+    } finally { (D as { goalieMax: number }).goalieMax = was; }
+  }, 120000);
+
+  it('a draft stopped after every pick and read back from its save text makes the same picks as one run', () => {
+    const st = goalieHeavy();
+    const whole = draftSim(st, 'end').draft!.picks.map((pk) => pk.prospect);
+    let part = st;
+    for (let i = 0; i < 80; i++) part = draftSim(JSON.parse(JSON.stringify(part)) as LeagueState, 'next');
+    expect(draftSim(part, 'end').draft!.picks.map((pk) => pk.prospect)).toEqual(whole);
   }, 120000);
 });
