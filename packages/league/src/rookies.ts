@@ -132,15 +132,18 @@ export function takeHabits(p: LeaguePlayer, dev: Dev, pool: readonly LeaguePlaye
  * and the fighters are the Enforcers. Fighting does not grow, only fades (0.1 a year after 33), and a generated man's
  * attribute noise would otherwise spread it far wider than the league's, so the sim's enforcers would multiply as rookies
  * replace the retired. The table is fixed, so it does not drift as old enforcers retire. A goalie is unchanged.
+ * `tough` (an arrival's only: `TUNING.prospects.arrive.tough`) is the chance, by primary style, that a man who is not an Enforcer draws from the top share
+ * as one does (the same one draw decides it): with Enforcers as rare as the league file's, its fighters are mostly Grinders and Power Forwards.
  *
  * To regenerate the table after `npm run data:build` moves any fighting rating: `npx tsx packages/league/scripts/fighting-table.ts`
  * (it rewrites the file from packages/data/league.json; test/rookie-fighting.test.ts then passes again).
  */
-export function takeFighting(p: LeaguePlayer, rnd: () => number, shares: { F: number; D: number } = R.enforcerShare): LeaguePlayer {
+export function takeFighting(p: LeaguePlayer, rnd: () => number, shares: { F: number; D: number } = R.enforcerShare, tough?: Readonly<Record<string, number>>): LeaguePlayer {
   if (p.position === 'G') return p;
   const g = groupOf(p.position) === 'D' ? 'D' : 'F';
   const sorted = FIGHTING[g], share = shares[g];
-  const u = p.style?.primary === 'Enforcer' ? 1 - share * rnd() : (1 - share) * rnd();
+  const style = p.style?.primary, chance = style === undefined ? 0 : tough?.[style] ?? 0, r = rnd();
+  const u = style === 'Enforcer' ? 1 - share * r : r < chance ? 1 - share * (r / chance) : (1 - share) * ((r - chance) / (1 - chance));
   const x = u * (sorted.length - 1), i = Math.floor(x);
   const v = sorted[i]! + (x - i) * (sorted[Math.min(i + 1, sorted.length - 1)]! - sorted[i]!);
   return { ...p, attrs: { ...p.attrs, fighting: round1(v) } };
@@ -164,7 +167,7 @@ export function arrive(p: Prospect, club: ClubState, season: string, seed: numbe
     nhlId: /^\d+$/.test(p.id) ? Number(p.id) : 0,
     ...(p.picked === null ? {} : { drafted: [p.year, p.picked[0], p.picked[1], p.club ?? club.id] as [number, number, number, string] }),
   };
-  q = takeFighting(q, streamOf(seed, p.id, `rookie-fighting`), A.enforcerShare);
+  q = takeFighting(q, streamOf(seed, p.id, `rookie-fighting`), A.enforcerShare, A.tough);
   const used = new Set(club.players.map((m) => m.number));
   return { ...q, number: drawNumber(streamOf(seed, p.id, `number:${season}`), p.position, used) };
 }

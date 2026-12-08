@@ -50,6 +50,19 @@ describe("a rookie's fighting is drawn from the league file's ratings of his gro
     for (const q of [0.5, 0.95]) expect(Math.abs(at(got, q) - at(TABLE.F, q)), `quantile ${q}`).toBeLessThanOrEqual(3);
   });
 
+  it('`tough`: a Grinder with a chance of 1 draws from the top share as an Enforcer does, with 0 or none from below it, and a style not named is untouched', () => {
+    const share = { F: 0.05, D: 0 }, cut = at(TABLE.F, 1 - share.F);
+    const men = Array.from({ length: 300 }, (_, i) => ({ ...makeRookie(streamOf(7, `t${i}`, 'x'), 'TOR', 'C', 70, `t${i}`, '2027-28'), style: { primary: 'Grinder' as const, secondary: null } }));
+    const draw = (tough?: Record<string, number>) => men.map((p, i) => takeFighting(p, streamOf(7, `t${i}`, 'f'), share, tough).attrs.fighting);
+    for (const v of draw({ Grinder: 1 })) expect(v).toBeGreaterThanOrEqual(cut - 0.1);
+    for (const v of draw({ Grinder: 0 })) expect(v).toBeLessThanOrEqual(cut + 0.1);
+    expect(draw({ Grinder: 0 })).toEqual(draw());
+    expect(draw({ 'Power Forward': 1 })).toEqual(draw());
+    const half = draw({ Grinder: 0.5 }).filter((v) => v >= cut).length / men.length;
+    expect(half).toBeGreaterThanOrEqual(0.4);
+    expect(half).toBeLessThanOrEqual(0.6);
+  });
+
   it('leaves his overall, a goalie and the other attributes alone, and the same stream gives the same rating', () => {
     const p = makeRookie(streamOf(7, 'a', 'x'), 'TOR', 'C', 70, 'r1', '2027-28');
     const q = takeFighting(p, streamOf(7, 'a', 'f'));

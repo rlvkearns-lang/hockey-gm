@@ -203,6 +203,16 @@ export const TUNING = {
      * estimate of his ceiling is under `below`.
      */
     grow: { at18: 0.3, fall: 0.04, min: 0.08, luckSd: 0.35, slip: { per: 0.6, most: 2 }, bloom: { chance: 0.09, min: 4.5, max: 8, top: 87 } },
+    /**
+     * A prospect's primary style by his true ceiling (makeup.ts): weights in the fixed order skilled first (forwards Playmaker, Sniper, Two-Way Forward, Speedster,
+     * Power Forward, Shutdown Forward, Grinder, Enforcer; defencemen Offensive, Two-Way, Defensive) at three ceilings, rows from the top down, a straight line
+     * between and flat outside. The secondary is weighted by the same row (his primary left out). The forwards' rows are the league file's own shares by overall
+     * (84 and up, 76 to 83, under 76: an Enforcer is none, 2 and 4 in a hundred).
+     */
+    styles: {
+      F: [{ at: 84, w: [42, 30, 16, 8, 3, 1, 0, 0] }, { at: 78, w: [7, 11, 33, 11, 26, 8, 2, 2] }, { at: 72, w: [1, 5, 29, 3, 32, 9, 17, 4] }],
+      D: [{ at: 84, w: [40, 45, 15] }, { at: 78, w: [30, 36, 34] }, { at: 72, w: [22, 33, 45] }],
+    },
     release: { skater: 23, goalie: 24 },
     keep: { age: 20, below: 62 },
     /**
@@ -211,8 +221,12 @@ export const TUNING = {
      * best first, at most `maxPerTeam` prospects a team a summer; he is `minAge` or older. A team carries at most the minimum plus `over` (by group) in a group:
      * past that, its weakest man of the group who did not arrive this summer is released. `enforcerShare`: as `rookies.enforcerShare`, for an arrival's fighting
      * (a lower share puts his Enforcers higher in the table: with better men at the bottom of every roster fewer Enforcers dress, and the season-10 fights rows need them). `D` is 0.02, not the rookies' 0: at 0 every defenceman Enforcer who arrives would draw the table's maximum fighting).
+     * `tough`: the chance, by primary style, that an arrival who is not an Enforcer draws his fighting from that top share as an Enforcer does (rookies.ts
+     * takeFighting). Enforcers are as rare among prospects as in the league file (`styles`), so most of a season's fighters are Grinders and Power Forwards;
+     * at 0.7 and 0.25 with the share at 0.006 the season-10 fights rows hold (30.0 players with five or more, 0.212 a game over three seeds; with no `tough`
+     * no share reached 25 players).
      */
-    arrive: { margin: -4, floor: 64, minAge: 18, maxPerTeam: 3, over: { F: 2, D: 1, G: 0 }, enforcerShare: { F: 0.035, D: 0.02 } },
+    arrive: { margin: -4, floor: 64, minAge: 18, maxPerTeam: 3, over: { F: 2, D: 1, G: 0 }, enforcerShare: { F: 0.006, D: 0.02 }, tough: { Grinder: 0.7, 'Power Forward': 0.25 } as Record<string, number> },
     line: {
       games: { A: 55, B: 62, C: 46, D: 30 }, ppg: { A: 0.45, B: 1.0, C: 0.85, D: 1.2 }, slope: 0.045, defence: 0.5,
       goals: { C: 0.38, LW: 0.45, RW: 0.45, LD: 0.18, RD: 0.18 }, goalieGames: 0.55, sv: { at60: 890, slope: 1.1, A: -6, B: 0, C: 0, D: 4, min: 840, max: 940 },
