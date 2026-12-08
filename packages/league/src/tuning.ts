@@ -125,7 +125,7 @@ export const TUNING = {
    * potential he is paid for. `askSpread`: his personal factor on the market hit. `yearCost`: a year's worth lost per year away
    * from the years he prefers. `direction`: ranks and ages that sort a team, `bend` what a team pays over market for a man it wants (a contender for
    * a man of `old` or more, a rebuilding team for one of `young` or less). Task 5 (scorecard tuning): the knots from 93 up of the F and D curves are set by hand (the fit has too few
-   * men there to reach the real top cap hit), and so are the G curve's from 86 up (the fit's medians are pulled down by highly rated backups on small deals; the real starters are paid 8 to 11%), `askSpread`, `direction.old` and `direction.young`, `keep`, `rights` and `fa.eager` / `fa.eagerMax` were set by hand to bring the scorecard's market rows in.
+   * men there to reach the real top cap hit; the G curve is fitted all the way: hand-set knots from 86 up moved two scorecard rows OUT and were left out), `askSpread`, `direction.old` and `direction.young`, `keep`, `rights` and `fa.eager` / `fa.eagerMax` were set by hand to bring the scorecard's market rows in.
    */
   market: {
     minShare: 0.0085, maxShare: 0.2, round: 25_000, potential: 0.35, askSpread: [0.94, 1.08], yearCost: 0.04,
@@ -157,7 +157,7 @@ export const TUNING = {
     curve: {
       F: [[71, 0.0093], [73, 0.0109], [74, 0.0109], [75, 0.0109], [76, 0.0244], [77, 0.0244], [79, 0.0244], [81, 0.0344], [83, 0.0453], [85, 0.0636], [88, 0.0737], [91, 0.0744], [93, 0.105], [95, 0.145], [99, 0.19]],
       D: [[69, 0.0085], [72, 0.0085], [74, 0.0092], [75, 0.0107], [76, 0.0363], [77, 0.0363], [78, 0.0363], [81, 0.054], [84, 0.0547], [87, 0.0737], [90, 0.0761], [93, 0.095], [95, 0.13], [99, 0.18]],
-      G: [[70, 0.0214], [74, 0.0214], [78, 0.0379], [82, 0.0517], [86, 0.058], [88, 0.068], [90, 0.08], [93, 0.1]],
+      G: [[70, 0.0214], [74, 0.0214], [78, 0.0379], [82, 0.0517], [86, 0.0517], [90, 0.0538]],
     },
     age: [[26, 1], [27, 1], [28, 1.019], [29, 1.0706], [30, 1.1389], [31, 1.1677], [32, 1.1468], [33, 1.0909], [34, 1.0703], [35, 1.0948], [36, 1.1144], [37, 1.0188], [38, 0.8613], [39, 0.6306], [40, 0.5402]],
     rfa: [[76, 0.7], [80, 0.9], [84, 0.95]],
