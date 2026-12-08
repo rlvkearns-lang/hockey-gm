@@ -754,7 +754,7 @@ describe('fix 2: wordings', () => {
       ['wildSlap', /finish/i], ['noBlocks', /stick/i], ['poorStick', /block|pay the price/i],
     ];
     for (const [k, rx] of NOT) for (const t of textsOf(k)) expect(t, `${k}: ${t}`).not.toMatch(rx);
-    for (const [a, b] of [['bodyOnLine', 'stick'], ['weakShot', 'noFinish'], ['weakShot', 'wildSlap'], ['noFinish', 'wildSlap'], ['noBlocks', 'poorStick']]) expect(OCCASION_OF[a], `${a} / ${b}`).not.toBe(OCCASION_OF[b]);
+    for (const [a, b] of [['bodyOnLine', 'stick'], ['weakShot', 'noFinish'], ['weakShot', 'wildSlap'], ['noFinish', 'wildSlap'], ['noBlocks', 'poorStick']]) expect(OCCASION_OF[a!], `${a} / ${b}`).not.toBe(OCCASION_OF[b!]);
     for (const [k] of NOT) {
       const occ = OCCASION_OF[k]!, n = Object.values(TEMPLATES[occ]!).reduce((s, l) => s + l.length, 0);
       expect(n, occ).toBeGreaterThanOrEqual(occ.startsWith('worry:') ? 8 : 6);

@@ -47,7 +47,7 @@ describe('the goalie squeeze', () => {
 describe('goalies in drafts run by the teams', () => {
   let open: LeagueState;
   beforeAll(() => {
-    open = setDraftAuto(revealLottery(openSummer(simUntil(newLeague(leagueFile(), 'TOR', 3, { growth: true, prospects: file }), fakeSim(), 'end')), true), true);
+    open = setDraftAuto(revealLottery(openSummer(simUntil(newLeague(leagueFile(), 'TOR', 3, { growth: true, prospects: file }), fakeSim(), 'end')), 99), true);
   }, 120000);
 
   it('twenty drafts (one league\'s summer, twenty classes): few goalies early, no flood in round 3, about the NHL\'s number in all, at most two a team', () => {
