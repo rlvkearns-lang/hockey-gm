@@ -145,7 +145,7 @@ describe('the scouting table after four months', () => {
     await click(rows(root)[0]!.querySelector('a.plink')!);
     const word = root.querySelector('.pp .pp-word')!;
     expect(word.querySelector('.pp-quote')!.textContent).toMatch(/^“.+”$/);
-    expect(word.querySelector('.pp-by')!.textContent).toMatch(/^[A-Z .'-]+$/);
+    expect(word.querySelector('.pp-by')!.textContent).toMatch(/^[\p{Lu} .'-]+$/u);
     pick(select(root, 'Show'), 'gems');
     await click(rows(root)[0]!.querySelector('a.plink')!);
     expect(root.querySelector('.pp-head')!.textContent).toMatch(/^◆ .+ · \d+ SPOTS HIGHER · SEEN \d+×/);
@@ -189,9 +189,9 @@ describe('the scouting table after four months', () => {
 
 describe('the comp line', () => {
   const view = (comp: { id: string | null; name: string } | null): ProspectPanelView => ({
-    row: { id: 'p1', name: 'A Name', position: 'C', age: 18, country: 'CAN', team: 'T', league: 'OHL', grade: 'B', gp: 10, g: 1, a: 2, p: 3, savePct: null, s: 1, plusMinus: 0, pim: 0, rank: 5, type: 'Playmaker', stars: 3, range: [70, 80], role: 'Top-six forward', now: 60, sure: 'medium', seen: 3, scouted: true, gem: false, word: false, sent: false, club: null, picked: null, starred: false, mine: false },
+    row: { id: 'p1', name: 'A Name', position: 'C', age: 18, country: 'CAN', team: 'T', league: 'OHL', grade: 'B', gp: 10, g: 1, a: 2, p: 3, savePct: null, s: 1, plusMinus: 0, pim: 0, rank: 5, type: 'Playmaker', stars: 3, range: [70, 80], role: 'Top-six forward', now: 60, sure: 'medium', seen: 3, scouted: true, gem: false, word: false, sent: false, club: null, picked: null, starred: false, mine: false, real: false, comp: null, ourRank: 4, sentFor: null },
     headline: ['SEEN 3×'], ourRank: 4, consensus: 5, real: false, bio: { height: 72, weight: 180, shoots: 'L' }, games: [], season: [], league: { name: 'OHL', grade: 'B', ppg: '0.30' }, canSend: false, canDraft: false,
-    report: { by: 'S', type: 'Playmaker', traits: ['x'], likes: [], worries: [], character: { words: ['a', 'b'], note: 'n' }, take: 4, comp, word: null, views: [{ scout: 'S', type: 'Playmaker', stars: 3, seen: 3 }] },
+    report: { by: 'S', type: 'Playmaker', traits: ['x'], likes: [], worries: [], character: { words: ['a', 'b'], note: 'n' }, take: 4, comp, word: null, views: [{ scout: 'S', type: 'Playmaker', stars: 3, seen: 3 }], known: { type: true, traits: true, likes: true, worries: true, comp: true, character: true } },
   });
   const opts = { onStar: async () => {}, onSend: async () => {}, card: true };
   it('the traits are the first lines of Likes, not boxes of their own (the owner, 2026-12-08)', () => {
@@ -216,8 +216,12 @@ describe('the comp line', () => {
     expect(el.querySelector('.pp-comp a')).toBeNull();
     expect(el.querySelector('.pp-comp-name')!.textContent).toBe('Joe Sakic');
   });
-  it('no comp, no Comp row', () => {
-    expect(prospectPanel(view(null), opts).textContent).not.toMatch(/Comp/);
+  it('a comp that is known and none was found reads a dash; one not known yet reads ?', () => {
+    const none = prospectPanel(view(null), opts).querySelector('.pp-comp')!;
+    expect(none.textContent).toBe('Comp—');
+    const v = view(null);
+    v.report!.known.comp = false;
+    expect(prospectPanel(v, opts).querySelector('.pp-comp')!.textContent).toBe('Comp?');
   });
 });
 

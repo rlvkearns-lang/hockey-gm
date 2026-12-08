@@ -39,8 +39,10 @@ const memory: { tab: 'report' | 'games' } = { tab: 'report' };
 
 const num = (value: string | number, label: string): HTMLElement => h('span', { class: 'pp-num' }, h('b', null, String(value)), h('i', null, label));
 
-function list(title: string, items: string[], mark: '+' | '−'): HTMLElement | null {
-  if (items.length === 0) return null;
+/** A part of the report: its heading, then its lines; "?" while it is not known yet, a dash when it is known and there is nothing in it. */
+function list(title: string, items: string[], mark: '+' | '−', known: boolean): HTMLElement {
+  if (!known) return h('div', { class: 'pp-sec pp-unknown' }, h('h2', null, title), h('div', { class: 'pp-q-line faint' }, '?'));
+  if (items.length === 0) return h('div', { class: 'pp-sec pp-none' }, h('h2', null, title), h('div', { class: 'pp-q-line faint' }, DASH));
   return h('div', { class: 'pp-sec' }, h('h2', null, title),
     ...items.map((t) => h('div', { class: 'li' }, h('span', { class: mark === '+' ? 'plus' : 'minus', 'aria-hidden': 'true' }, mark), h('span', null, t))));
 }
@@ -53,11 +55,16 @@ function reportPart(v: ProspectPanelView): HTMLElement[] {
   ];
   const rep = v.report;
   if (rep === null) return out as HTMLElement[];
+  const k = rep.known;
   out.push(
-    rep.comp === null ? null : h('div', { class: 'pp-sec pp-comp' }, h('h2', null, 'Comp'),
-      h('div', { class: 'pp-comp-name' }, rep.comp.id === null ? h('span', null, rep.comp.name) : h('a', { href: `#/player/${encodeURIComponent(rep.comp.id)}`, class: 'plink' }, rep.comp.name))),
-    list('Likes', [...rep.traits, ...rep.likes], '+'), list('Worries', rep.worries, '−'),
-    h('div', { class: 'pp-sec' }, h('h2', null, 'Character'), h('div', { class: 'pp-char' }, rep.character.words.join(' · ')), h('div', { class: 'pp-note muted' }, rep.character.note)),
+    h('div', { class: `pp-sec pp-comp${k.comp ? '' : ' pp-unknown'}` }, h('h2', null, 'Comp'),
+      !k.comp ? h('div', { class: 'pp-q-line faint' }, '?')
+        : rep.comp === null ? h('div', { class: 'pp-q-line faint' }, DASH)
+          : h('div', { class: 'pp-comp-name' }, rep.comp.id === null ? h('span', null, rep.comp.name) : h('a', { href: `#/player/${encodeURIComponent(rep.comp.id)}`, class: 'plink' }, rep.comp.name))),
+    list('Likes', [...rep.traits, ...rep.likes], '+', k.likes || k.traits), list('Worries', rep.worries, '−', k.worries),
+    rep.character === null
+      ? h('div', { class: `pp-sec ${k.character ? 'pp-none' : 'pp-unknown'}` }, h('h2', null, 'Character'), h('div', { class: 'pp-q-line faint' }, k.character ? DASH : '?'))
+      : h('div', { class: 'pp-sec' }, h('h2', null, 'Character'), h('div', { class: 'pp-char' }, rep.character.words.join(' · ')), h('div', { class: 'pp-note muted' }, rep.character.note)),
     rep.word === null ? null : h('div', { class: 'pp-word' }, h('div', { class: 'pp-quote' }, `“${rep.word.text}”`), h('div', { class: 'pp-by' }, rep.word.by.toUpperCase())),
     scoutsPart(v),
   );
@@ -74,7 +81,7 @@ function scoutsPart(v: ProspectPanelView): HTMLElement {
   return h('div', { class: 'pp-sec pp-scouts' }, h('h2', null, 'Scouts'),
     h('div', { class: `${cls} pp-scout-head` }, h('span', null, 'SCOUT'), h('span', { class: 'num' }, 'SEEN'), type ? h('span', null, 'TYPE') : null, each ? h('span', null, 'CEILING') : null),
     ...views.map((s) => h('div', { class: cls }, h('span', null, s.scout), h('span', { class: 'muted num' }, `${s.seen}×`),
-      type ? h('span', { class: 'muted' }, s.type) : null, each ? stars(s.stars, { cls: 'pot' }) : null)));
+      type ? h('span', { class: 'muted' }, s.type ?? '?') : null, each ? stars(s.stars, { cls: 'pot' }) : null)));
 }
 
 function gamesPart(v: ProspectPanelView): HTMLElement[] {
@@ -128,7 +135,7 @@ export function prospectPanel(v: ProspectPanelView, opts: PanelOptions): HTMLEle
   const tab = (key: 'report' | 'games', label: string) => h('button', { type: 'button', class: 'tb', 'data-tab': key, onclick: () => { memory.tab = key; draw(); } }, label);
   tabs.append(tab('report', 'Report'), tab('games', 'Games'));
   draw();
-  const bio = [r.type, r.position, String(r.age), sizeText(v.bio.height, v.bio.weight), v.bio.shoots, r.team].filter((x): x is string => x !== null);
+  const bio = [r.scouted && !v.real ? r.type ?? '?' : r.type, r.position, String(r.age), sizeText(v.bio.height, v.bio.weight), v.bio.shoots, r.team].filter((x): x is string => x !== null);
   return h('div', { class: `pp${opts.card ? ' card' : ''}`, 'data-prospect': r.id },
     h('div', { class: 'pp-top' },
       h('div', { class: `pp-head mono-line${gem ? ' gem' : ''}` }, v.headline.join(' · ')),

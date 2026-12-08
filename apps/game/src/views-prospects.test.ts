@@ -33,7 +33,7 @@ describe('draftBoardView', () => {
     expect(keysDeep(v).has('ceil')).toBe(false);
     expect(JSON.stringify(v)).not.toMatch(/"(level|ceil)"/);
     const keys = new Set(Object.keys(v.rows[0]!));
-    expect([...keys].sort()).toEqual(['a', 'age', 'club', 'country', 'g', 'gem', 'gp', 'grade', 'id', 'league', 'mine', 'name', 'now', 'p', 'picked', 'pim', 'plusMinus', 'position', 'range', 'rank', 'role', 's', 'savePct', 'scouted', 'seen', 'sent', 'starred', 'stars', 'sure', 'team', 'type', 'word'].sort());
+    expect([...keys].sort()).toEqual(['a', 'age', 'club', 'comp', 'country', 'g', 'gem', 'gp', 'grade', 'id', 'league', 'mine', 'name', 'now', 'ourRank', 'p', 'picked', 'pim', 'plusMinus', 'position', 'range', 'rank', 'real', 'role', 's', 'savePct', 'scouted', 'seen', 'sent', 'sentFor', 'starred', 'stars', 'sure', 'team', 'type', 'word'].sort());
     for (const h of HIDDEN) expect(keys.has(h)).toBe(false);
   });
   it('lists the leagues present and shows a dash-ready zero line before any game', () => {

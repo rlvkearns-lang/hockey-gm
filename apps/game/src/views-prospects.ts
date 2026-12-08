@@ -33,7 +33,8 @@ function rowOf(st: LeagueState, p: Prospect, rank: number | null, past?: readonl
     stars: v.scouted ? v.stars : null, range: v.scouted ? v.range : null, role: v.scouted ? v.role : null, now: v.scouted ? v.now : null, sure: v.scouted ? v.sure : null,
     seen: v.seen, scouted: v.scouted, gem: v.scouted && v.gem !== null && !isRealProspect(p), word: r !== null && r.word !== null, sent: st.sent?.includes(f.id) === true,
     club: f.club, picked: f.picked === null ? null : { year: f.year, round: f.picked[0], overall: f.picked[1] },
-    starred: st.starred?.includes(f.id) === true, mine: f.club === st.userClub,
+    starred: st.starred?.includes(f.id) === true, mine: f.club === st.userClub, real: isRealProspect(p),
+    comp: r === null || r.comp === null ? null : r.comp.name, ourRank: v.scouted ? v.ourRank : null, sentFor: st.sentFor?.[f.id] ?? null,
   };
 }
 
@@ -41,12 +42,11 @@ function rowOf(st: LeagueState, p: Prospect, rank: number | null, past?: readonl
 export function draftBoardView(st: LeagueState, past?: readonly CompPlayer[]): DraftBoardView {
   const year = classYear(st);
   const byId = new Map((st.prospects ?? []).map((p) => [p.id, p] as const));
+  // A man's rank is his place in the public order of the whole class, drafted men included: it does not move while the draft runs.
   const rows = publicRank(st, year).flatMap((id, i) => {
     const p = byId.get(id)!;
     return p.club === null ? [rowOf(st, p, i + 1, past)] : [];
   });
-  // Ranks count the undrafted only (after the draft the men left keep a clean 1..n).
-  rows.forEach((r, i) => { r.rank = i + 1; });
   const day = draftDayView(st);
   const picks = day === null ? [] : day.picks.filter((k) => k.mine && k.prospect === null).map((k) => k.overall);
   return { year, rows, leagues: [...new Set(rows.map((r) => r.league))].sort((a, b) => a.localeCompare(b)), picks, ...(day === null ? {} : { day }) };
@@ -67,7 +67,8 @@ export function prospectsView(st: LeagueState, club: string, past?: readonly Com
 /** A monthly scouting step is still to come before the draft: in the regular season, a first of the month from November to April after the last step that ran (the league's own steps; nothing of the staff's is read). */
 const stepLeft = (st: LeagueState): boolean => st.offseason === null && st.phase === 'regular' && monthSteps(st.start, st.trend?.day ?? -1, 300) > 0;
 
-const rankIn = (st: LeagueState, p: Prospect): number => (p.club === null ? publicRank(st, p.year).filter((x) => st.prospects!.find((q) => q.id === x)!.club === null).indexOf(p.id) + 1 : 0);
+/** His place in the public order of his whole class (the draft board's RK); 0 once he is drafted. */
+const rankIn = (st: LeagueState, p: Prospect): number => (p.club === null ? publicRank(st, p.year).indexOf(p.id) + 1 : 0);
 
 /** A prospect's card. */
 export function prospectView(st: LeagueState, id: string, past?: readonly CompPlayer[]): ProspectView {

@@ -6,7 +6,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import leagueJson from '@hockey/data/league.json';
 import prospectsJson from '@hockey/data/prospects.json';
 import compsJson from '@hockey/data/comps.json';
-import { isRealProspect, newLeague, simUntil, type CompPlayer, type LeagueFile, type LeagueState, type ProspectsFile } from '@hockey/league';
+import { TUNING, isRealProspect, newLeague, simUntil, type CompPlayer, type LeagueFile, type LeagueState, type ProspectsFile } from '@hockey/league';
 import { simulateQuick } from '@hockey/sim';
 import { draftBoardView, prospectPanelView, prospectView, prospectsView } from './views-prospects';
 
@@ -62,8 +62,9 @@ describe('after four months', () => {
       expect(typeof r.role).toBe('string');
       expect(['low', 'medium', 'high']).toContain(r.sure);
       expect(r.now).toBeGreaterThan(0);
-      // The type is the report's: a class member always has one (a real prospect has none).
-      expect(typeof r.type).toBe('string');
+      // The type is the report's, earned by viewings: known from the reveal step on, null before it (a real prospect has none).
+      if (r.seen >= TUNING.scouting.reveal.type) expect(typeof r.type).toBe('string');
+      else expect(r.type).toBeNull();
     }
     expect(rows.filter((r) => !r.scouted).every((r) => r.stars === null && r.type === null && r.seen === 0)).toBe(true);
     // The public rank is the public rank: 1..n in order.
@@ -151,7 +152,9 @@ describe('a real prospect', () => {
     expect(v.headline).toEqual(['SEEN 30\u00D7', expect.stringMatching(/ SCOUT$|^[A-Z .'-]+$/)]);
     expect(held.gem).toBe(false);
     const keys = keysDeep(v);
-    for (const k of ['traits', 'likes', 'worries', 'character', 'comp', 'take']) expect(keys.has(k), k).toBe(false);
+    // The row's own `comp` is the new key: null for a real prospect, who has no written part.
+    expect(v.row.comp).toBeNull();
+    for (const k of ['traits', 'likes', 'worries', 'character', 'take']) expect(keys.has(k), k).toBe(false);
   });
 });
 

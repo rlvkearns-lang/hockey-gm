@@ -1,0 +1,75 @@
+/** Shared by the draft-screen tests: a worker handler over the real league file, a fake app on it, and page helpers. Not part of the page. */
+import leagueJson from '@hockey/data/league.json';
+import prospectsJson from '@hockey/data/prospects.json';
+import compsJson from '@hockey/data/comps.json';
+import type { CompsFile } from '@hockey/data';
+import type { LeagueFile, ProspectsFile } from '@hockey/league';
+import type { FromWorker, Request } from '../protocol';
+import { createHandler } from '../worker';
+import type { App } from './app';
+import { setClubTags } from './dom';
+
+export const FILE = leagueJson as unknown as LeagueFile;
+export const PROS = prospectsJson as unknown as ProspectsFile;
+export const COMPS = compsJson as unknown as CompsFile;
+
+export function rig() {
+  const handler = createHandler(undefined, FILE, undefined, undefined, PROS, COMPS);
+  let n = 0;
+  const call = <T,>(msg: Request): T => {
+    let reply: FromWorker | undefined;
+    handler.handle({ ...msg, id: ++n } as never, (m) => { if (m.type === 'reply') reply = m; });
+    if (reply === undefined || reply.type !== 'reply' || !reply.ok) throw new Error(reply?.type === 'reply' && !reply.ok ? reply.error : 'no reply');
+    return reply.data as T;
+  };
+  return { call, handler };
+}
+
+/** The saves the draft-screen tests start from: mid-season (4 months of scouting), and the closed season (the lottery to turn over). */
+export function saves(): { midSeason: string; closed: string } {
+  const r = rig();
+  r.call({ type: 'new', club: 'VAN', seed: 7 });
+  r.call({ type: 'sim', stop: { date: '2027-02-10' } });
+  const midSeason = r.call<string>({ type: 'get', view: { kind: 'save' } });
+  r.call({ type: 'sim', stop: 'end' });
+  return { midSeason, closed: r.call<string>({ type: 'get', view: { kind: 'save' } }) };
+}
+
+export function open(json: string) {
+  const r = rig();
+  r.call({ type: 'load', json });
+  setClubTags(r.call({ type: 'get', view: { kind: 'clubs' } }));
+  const asked: unknown[] = [];
+  const sent: Request[] = [];
+  const ask = (msg: Request): unknown => { sent.push(msg); return r.call(msg); };
+  const app = {
+    client: {
+      get: async (view: unknown) => { asked.push(view); return r.call({ type: 'get', view } as never); },
+      star: async (id: string) => ask({ type: 'star', prospect: id } as never),
+      sendScout: async (id: string, focus?: string) => ask({ type: 'sendScout', prospect: id, ...(focus === undefined ? {} : { focus }) } as never),
+      setSendFocus: async (id: string, focus: string | null) => ask({ type: 'setSendFocus', prospect: id, focus } as never),
+      cancelSend: async (id: string) => ask({ type: 'cancelSend', prospect: id } as never),
+      draftPick: async (prospect: string) => ask({ type: 'draftPick', prospect } as never),
+      draftSim: async (until: string) => ask({ type: 'draftSim', until } as never),
+      draftAuto: async (on: boolean) => ask({ type: 'draftAuto', on } as never),
+      draftStaffPick: async () => ask({ type: 'draftStaffPick' } as never),
+      lotteryReveal: async (all = false) => ask({ type: 'lotteryReveal', ...(all ? { all } : {}) } as never),
+    },
+    summary: null, from: null, setSummary() {}, status() {}, refresh() {}, go() {},
+  } as unknown as App;
+  return { ...r, app, asked, sent };
+}
+
+export const flush = async () => { for (let i = 0; i < 8; i++) await new Promise((res) => setTimeout(res, 0)); };
+export const page = async (fn: (a: App, r: HTMLElement, args: string[]) => Promise<void> | void, app: App, args: string[] = []): Promise<HTMLElement> => {
+  const root = document.createElement('div');
+  document.body.append(root);
+  await fn(app, root, args);
+  await flush();
+  return root;
+};
+export const rows = (root: HTMLElement) => [...root.querySelectorAll('tbody tr')] as HTMLElement[];
+export const select = (root: HTMLElement, label: string) => root.querySelector(`select[aria-label="${label}"]`) as HTMLSelectElement;
+export const pick = (s: HTMLSelectElement, v: string) => { s.value = v; s.dispatchEvent(new Event('change')); };
+export const click = async (el: Element) => { (el as HTMLElement).click(); await flush(); };
+export const heads = (root: HTMLElement) => [...root.querySelectorAll('thead th')].map((t) => t.textContent);

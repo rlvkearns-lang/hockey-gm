@@ -4,7 +4,7 @@
  * view-model is plain data (structured-clone safe), already trimmed to what a page shows, with players by name.
  */
 import type { CompsFile } from '@hockey/data';
-import type { GameLine as ProspectGame, Report, CareersFile, ClubCap, ClubPatch, Contract, GoalieTotal, LeagueFile, NewsItem, NamedStop, ProspectsFile, RealLine, RecordsFile, SimStop, SkaterTotal, StandingRow } from '@hockey/league';
+import type { Focus, GameLine as ProspectGame, Report, CareersFile, ClubCap, ClubPatch, Contract, GoalieTotal, LeagueFile, NewsItem, NamedStop, ProspectsFile, RealLine, RecordsFile, SimStop, SkaterTotal, StandingRow } from '@hockey/league';
 import type { SimTeam } from '@hockey/sim';
 
 export type ClubTag = { id: string; name: string; colour: string; conference: string; division: string };
@@ -472,7 +472,7 @@ export type ProspectRow = {
   gp: number; g: number; a: number; p: number; savePct: number | null;
   /** Shots, plus-minus and penalty minutes so far; null from the summer step until the next season starts. */
   s: number | null; plusMinus: number | null; pim: number | null;
-  /** Public rank in his class; null once drafted. */
+  /** Public rank in his whole class (drafted men included: it does not move during the draft); null once he is drafted. */
   rank: number | null;
   /** The staff's reading: null until a scout has watched him. `now` is his level now (the tick of the range bar). */
   type: string | null; stars: number | null; range: [number, number] | null; role: string | null; now: number | null; sure: 'low' | 'medium' | 'high' | null;
@@ -481,6 +481,14 @@ export type ProspectRow = {
   /** Who holds his rights (a team id); null: not picked. */
   club: string | null; picked: { year: number; round: number; overall: number } | null;
   starred: boolean; mine: boolean;
+  /** A real prospect (an id of digits): numbers only, no type, no comp, no written report. */
+  real: boolean;
+  /** The comp's name once the staff knows it (4 viewings or a trip); null while it does not, for an unscouted man and for a real prospect. */
+  comp: string | null;
+  /** Our staff's rank in his whole class (the staff's own order; it does not move during the draft); null while he is not scouted. */
+  ourRank: number | null;
+  /** What the pending trip to see him is for; null when none is sent or it is a plain trip. */
+  sentFor: Focus | null;
 };
 /** One game line of a prospect (the league's `GameLine`: a skater's `sa`/`ga` are 0, a goalie's `g`/`a`/`s` are 0). */
 export type PanelGame = ProspectGame;
