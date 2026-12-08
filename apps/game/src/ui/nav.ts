@@ -20,6 +20,7 @@ export const NAV: NavItem[] = [
   { route: 'lines', label: 'Lineup', group: null },
   { route: 'roster', label: 'Roster', group: 'TEAM' },
   { route: 'prospects', label: 'Prospects', group: 'TEAM' },
+  { route: 'staff', label: 'Staff', group: 'TEAM' },
   { route: 'tactics', label: 'Tactics', group: 'TEAM' },
   { route: 'standings', label: 'Standings', group: 'LEAGUE' },
   { route: 'stats', label: 'Stats', group: 'LEAGUE' },

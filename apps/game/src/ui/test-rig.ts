@@ -50,6 +50,7 @@ export function open(json: string) {
       sendScout: async (id: string, focus?: string) => ask({ type: 'sendScout', prospect: id, ...(focus === undefined ? {} : { focus }) } as never),
       setSendFocus: async (id: string, focus: string | null) => ask({ type: 'setSendFocus', prospect: id, focus } as never),
       cancelSend: async (id: string) => ask({ type: 'cancelSend', prospect: id } as never),
+      autoScout: async (on: boolean) => ask({ type: 'autoScout', on } as never),
       draftPick: async (prospect: string) => ask({ type: 'draftPick', prospect } as never),
       draftSim: async (until: string) => ask({ type: 'draftSim', until } as never),
       draftAuto: async (on: boolean) => ask({ type: 'draftAuto', on } as never),

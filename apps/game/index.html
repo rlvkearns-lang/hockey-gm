@@ -1077,6 +1077,46 @@ button.switch[aria-pressed="true"]::before { content: "\25CF  "; }
   .picks { height: 140px; }
   .lottery { max-width: none; }
 }
+/* Staff page: the scouts table with a row of trips under each scout; the form of a "Send a scout" opens in the row. */
+.page-staff .page-head { align-items: center; }
+.staff-nums { margin: 0 0 22px; max-width: 520px; }
+.page-staff h2 { font-size: 12px; }
+table.staff th, table.staff td { padding: 9px 12px 9px 0; }
+table.staff thead th { font-size: 12px; letter-spacing: .04em; }
+table.staff tr.staff-scout td { border-bottom: 0; padding-bottom: 4px; }
+table.staff tr.staff-trips td { padding: 0 0 14px; }
+table.staff td.staff-name { font-weight: 600; }
+.staff-sub { display: none; font: 400 12px/1.3 var(--sans); color: var(--muted); }
+.staff-detail { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; max-width: 100%; }
+.staff-trip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-width: 0; }
+.staff-trip select { font-size: 13px; }
+.staff-trip button { padding: 7px 10px; font-size: 13px; }
+.staff-send:disabled, .staff-trip button:disabled { opacity: .5; }
+.staff-form { width: min(640px, 100%); max-width: calc(100vw - 32px); display: flex; flex-direction: column; gap: 10px; border: 1px solid var(--line-strong); padding: 10px; background: var(--raised); box-sizing: border-box; white-space: normal; }
+.staff-form-bar { display: flex; gap: 8px; }
+.staff-form-bar input { flex: 1 1 auto; min-width: 0; font-size: 14px; }
+.staff-picks { max-height: 260px; overflow-y: auto; overscroll-behavior: contain; border-top: 1px solid var(--line); }
+.staff-pick, .staff-pick-head { display: grid; grid-template-columns: 2.4em minmax(0, 1fr) 2.6em 4.6em minmax(0, 1.3fr); align-items: baseline; gap: 4px 8px; padding: 6px 4px; border-bottom: 1px solid var(--line); font-size: 14px; cursor: pointer; min-width: 0; }
+.staff-pick[hidden] { display: none; }
+.staff-pick-head { cursor: default; font: 600 12px/1 var(--sans); letter-spacing: .04em; color: var(--muted); position: sticky; top: 0; background: var(--raised); }
+.staff-pick .sp-rank { text-align: right; font-size: 13px; color: var(--muted); }
+.staff-pick .sp-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.staff-pick .sp-pos, .staff-pick .sp-ours, .staff-pick .sp-known { font-size: 12px; }
+.staff-pick .sp-known { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.staff-pick:hover { background: var(--hover); }
+.staff-pick[aria-selected="true"] { box-shadow: inset 2px 0 0 var(--accent); background: var(--hover); }
+.staff-none { padding: 8px 4px; }
+.staff-learn { display: flex; flex-wrap: wrap; align-items: end; gap: 8px 12px; }
+.staff-learn label { display: flex; flex-direction: column; gap: 4px; font: 600 12px/1 var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.staff-learn select { font: 500 14px/1.2 var(--sans); text-transform: none; letter-spacing: 0; color: var(--text); }
+@media (max-width: 700px) {
+  .staff-region { display: none; }
+  .staff-sub { display: block; }
+  .staff-nums { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .staff-pick, .staff-pick-head { grid-template-columns: 2em minmax(0, 1fr) 2.4em 4em; }
+  .staff-pick .sp-known, .staff-pick-head span:last-child { grid-column: 2 / -1; }
+  .staff-pick-head span:last-child { display: none; }
+}
 </style>
 </head>
 <body>

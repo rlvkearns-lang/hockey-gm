@@ -1,0 +1,68 @@
+/**
+ * The Staff page's views, built in the worker: each scout with this season's viewings and his trips for next month, the season's totals, and (by scout) the men a trip
+ * can be sent to. Made from the league's public reads only (`publicScout`, `staffView`, `report`, `publicRank`): a scout's `ability`, `leaning` and `sure` never reach a view.
+ */
+import { TUNING, isRealProspect, publicRank, publicScout, regionOfLeague, report, staffView, type CompPlayer, type Focus, type LeagueState, type Prospect, type Region } from '@hockey/league';
+import type { StaffPageView, StaffPickerView } from './protocol';
+import { classYear, sendMenu, stepLeft } from './views-prospects';
+
+/** The words a person reads for a scout's region. */
+export const REGION_WORD: Record<Region, string> = {
+  west: 'Western Canada', ontario: 'Ontario', quebec: 'Quebec and Maritimes', usa: 'United States', nordic: 'Sweden and Finland', east: 'Russia and central Europe', any: 'Head scout',
+};
+/** How many trips a scout can make in a month: his month's viewings over the games a trip is owed. */
+export const TRIPS_A_MONTH = Math.floor(TUNING.scouting.perMonth / TUNING.scouting.sentViews);
+
+/** The index of the scout a man belongs to: the scout of his league's region, else the head scout (-1 when the state has no such scout). */
+function ownerOf(st: LeagueState, p: Prospect): number {
+  const scouts = st.scouts ?? [];
+  const i = scouts.findIndex((s) => s.region === regionOfLeague(p.league));
+  return i >= 0 ? i : scouts.findIndex((s) => s.region === 'any');
+}
+
+/** The Staff page. */
+export function staffPageView(st: LeagueState): StaffPageView {
+  const scouts = st.scouts ?? [];
+  const year = classYear(st);
+  const members = (st.prospects ?? []).filter((p) => p.year === year);
+  const byId = new Map((st.prospects ?? []).map((p) => [p.id, p] as const));
+  const seenBy = scouts.map(() => 0), playersBy = scouts.map(() => 0);
+  let views = 0, players = 0, gems = 0;
+  for (const p of members) {
+    const v = st.viewings?.[p.id] ?? [];
+    let any = false;
+    scouts.forEach((_, i) => { const n = v[i] ?? 0; if (n > 0) { seenBy[i]! += n; playersBy[i]!++; views += n; any = true; } });
+    if (any) players++;
+    if (!isRealProspect(p)) { const s = staffView(st, p); if (s.scouted && s.gem !== null) gems++; }
+  }
+  const trips = scouts.map(() => [] as { id: string; name: string; focus: Focus | null }[]);
+  for (const id of st.sent ?? []) {
+    const p = byId.get(id);
+    if (p === undefined) continue;
+    const i = ownerOf(st, p);
+    if (i >= 0) trips[i]!.push({ id, name: p.name, focus: st.sentFor?.[id] ?? null });
+  }
+  return {
+    scouts: scouts.map((s, i) => ({ ...publicScout(s), region: REGION_WORD[s.region], views: seenBy[i]!, players: playersBy[i]!, trips: trips[i]!, limit: TRIPS_A_MONTH })),
+    auto: st.autoScout !== false, canSend: stepLeft(st),
+    season: { views, players, gems },
+  };
+}
+
+/** The men a scout can be sent to: the undrafted class of his region (not already sent), our staff's order first, then the consensus order. */
+export function staffPickerView(st: LeagueState, scoutId: string, past?: readonly CompPlayer[]): StaffPickerView {
+  const index = (st.scouts ?? []).findIndex((s) => s.id === scoutId);
+  if (index < 0) throw new Error(`no scout ${scoutId}`);
+  const year = classYear(st);
+  const rank = new Map(publicRank(st, year).map((id, i) => [id, i + 1] as const));
+  const sent = new Set(st.sent ?? []);
+  const rows = (st.prospects ?? []).filter((p) => p.club === null && p.year === year && !sent.has(p.id) && ownerOf(st, p) === index).map((p) => {
+    const v = staffView(st, p);
+    const r = v.scouted && !isRealProspect(p) ? report(st, p, past) : null;
+    const k = r?.known;
+    const known: Focus[] = k === undefined ? [] : [...(k.type ? ['type' as const] : []), ...(k.likes && k.worries ? ['game' as const] : []), ...(k.comp ? ['comp' as const] : []), ...(k.character ? ['character' as const] : [])];
+    return { id: p.id, name: p.name, position: p.position, rank: rank.get(p.id) ?? 0, ourRank: v.scouted ? v.ourRank : null, known, menu: sendMenu(isRealProspect(p), r) };
+  });
+  rows.sort((a, b) => (a.ourRank === null ? 1 : 0) - (b.ourRank === null ? 1 : 0) || (a.ourRank ?? 0) - (b.ourRank ?? 0) || a.rank - b.rank);
+  return { scout: scoutId, rows };
+}

@@ -9,13 +9,14 @@
  */
 import type { CompsFile } from '@hockey/data';
 import { holdDay } from './today';
-import { cancelSend, closeSeason, draftPick, sendScout, setSendFocus, draftSim, loadFromJson, newLeague, onClock, openSummer, revealLottery, saveToJson, setClub, setDraftAuto, simUntil, startNextSeason, type GameSlot, type CareersFile, type ProspectsFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
+import { cancelSend, closeSeason, draftPick, sendScout, setSendFocus, draftSim, loadFromJson, newLeague, onClock, openSummer, revealLottery, saveToJson, setClub, setAutoScout, setDraftAuto, simUntil, startNextSeason, type GameSlot, type CareersFile, type ProspectsFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
 import { simulateQuick, type GameSimulator } from '@hockey/sim';
-import type { DraftReply, FromWorker, Request, ScratchReply, SendScoutReply, SimReply, StarReply, ToWorker, ViewRequest } from './protocol';
+import type { AutoScoutReply, DraftReply, FromWorker, Request, ScratchReply, SendScoutReply, SimReply, StarReply, ToWorker, ViewRequest } from './protocol';
 import { boxView, clubScheduleView, clubTags, dayView, home, standingsView, summary, summerStep, tickersView } from './views';
 import { recordsView } from './views-records';
 import { draftDayView } from './views-draft';
 import { draftBoardView, prospectPanelView, prospectView, prospectsView, toggleStar } from './views-prospects';
+import { staffPageView, staffPickerView } from './views-staff';
 import { offseasonView } from './views-growth';
 import { linesView, playerCard, playerView, rosterView, scratch, tacticsView } from './views-club';
 import { playoffsView, statsView } from './views-stats';
@@ -81,6 +82,8 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
       case 'prospects': return prospectsView(need(), v.club ?? need().userClub, comps?.players);
       case 'prospect': return prospectView(need(), v.id, comps?.players);
       case 'prospectPanel': return prospectPanelView(need(), v.id, comps?.players);
+      case 'staff': return staffPageView(need());
+      case 'staffPicker': return staffPickerView(need(), v.scout, comps?.players);
       case 'tickers': return tickersView(need());
     }
   }
@@ -138,6 +141,11 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
         // Not on the list (no trip to change) is a real error: the league says `not sent`.
         state = msg.type === 'cancelSend' ? cancelSend(need(), msg.prospect) : setSendFocus(need(), msg.prospect, msg.focus);
         const reply: SendScoutReply = { sent: state.sent?.includes(msg.prospect) === true };
+        return reply;
+      }
+      case 'autoScout': {
+        state = setAutoScout(need(), msg.on);
+        const reply: AutoScoutReply = { auto: state.autoScout !== false };
         return reply;
       }
       case 'draftPick': case 'draftSim': case 'draftAuto': case 'draftStaffPick': case 'lotteryReveal': {

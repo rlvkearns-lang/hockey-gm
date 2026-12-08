@@ -65,7 +65,7 @@ export function prospectsView(st: LeagueState, club: string, past?: readonly Com
 }
 
 /** A monthly scouting step is still to come before the draft: in the regular season, a first of the month from November to April after the last step that ran (the league's own steps; nothing of the staff's is read). */
-const stepLeft = (st: LeagueState): boolean => st.offseason === null && st.phase === 'regular' && monthSteps(st.start, st.trend?.day ?? -1, 300) > 0;
+export const stepLeft = (st: LeagueState): boolean => st.offseason === null && st.phase === 'regular' && monthSteps(st.start, st.trend?.day ?? -1, 300) > 0;
 
 /** His place in the public order of his whole class (the draft board's RK); 0 once he is drafted. */
 const rankIn = (st: LeagueState, p: Prospect): number => (p.club === null ? publicRank(st, p.year).indexOf(p.id) + 1 : 0);
@@ -88,7 +88,7 @@ const GEM: Record<'boom' | 'ready' | 'sleeper' | 'late', string> = { boom: 'BOOM
 const signed = (n: number): string => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
 
 /** What a trip can be for: Potential always; the rest while the staff does not know it (a man nobody has watched: all of it). A real prospect has numbers only. */
-function sendMenu(real: boolean, r: ReturnType<typeof report>): Focus[] {
+export function sendMenu(real: boolean, r: ReturnType<typeof report>): Focus[] {
   if (real) return ['potential'];
   const k = r?.known;
   return ['potential', ...(k?.type === true ? [] : ['type'] as const), ...(k !== undefined && k.likes && k.worries ? [] : ['game'] as const), ...(k?.comp === true ? [] : ['comp'] as const), ...(k?.character === true ? [] : ['character'] as const)];

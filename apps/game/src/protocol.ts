@@ -45,6 +45,10 @@ export type ViewRequest =
   | { kind: 'prospect'; id: string }
   /** The panel of one prospect: what the user's staff knows of him, his report and his games. */
   | { kind: 'prospectPanel'; id: string }
+  /** The Staff page: the seven scouts with their viewings and trips, the season's totals and the Auto scouting switch. */
+  | { kind: 'staff' }
+  /** The men a scout can be sent to: the undrafted class of his region, our staff's order first. */
+  | { kind: 'staffPicker'; scout: string }
   /** The top bar's two tickers: the next seven days of the user's team and the social posts. */
   | { kind: 'tickers' };
 
@@ -85,6 +89,8 @@ export type Request =
   | { type: 'setSendFocus'; prospect: string; focus: Focus | null }
   /** Take a pending trip off the list. */
   | { type: 'cancelSend'; prospect: string }
+  /** Auto scouting on or off; replies with where it stands. */
+  | { type: 'autoScout'; on: boolean }
   /** The GM's pick (his team on the clock); a refused pick changes nothing and the reply says so. */
   | { type: 'draftPick'; prospect: string }
   /** 'mine': rivals pick to his pick (or the end when he has none left); 'end': the staff make his picks too; 'next': one pick by the team on the clock. */
@@ -137,6 +143,8 @@ export type SimReply = { summary: Summary; played: number; ms: number; game?: st
 export type DraftReply = { summary: Summary; board: DraftBoardView; refused?: string; /** `draftStaffPick`: the name of the man the staff took. */ staffPick?: string };
 /** After a send: whether a scout is sent for him now. */
 export type SendScoutReply = { sent: boolean };
+/** After the Auto scouting switch: whether it is on now. */
+export type AutoScoutReply = { auto: boolean };
 /** After a star: whether he is starred now. */
 export type StarReply = { starred: boolean };
 /** After a scratch: where he was (now the coach's to fill). */
@@ -457,6 +465,8 @@ export type Views = {
   prospects: ProspectsView;
   prospect: ProspectView;
   prospectPanel: ProspectPanelView;
+  staff: StaffPageView;
+  staffPicker: StaffPickerView;
   tickers: TickersView;
 };
 
@@ -543,4 +553,20 @@ export type ProspectsView = { club: string; name: string; rows: ProspectRow[] };
 export type ProspectView = ProspectRow & {
   born: string; birthplace: string; height: number; weight: number; shoots: 'L' | 'R';
   lines: { season: string; league: string; gp: number; g: number; a: number; p: number; savePct: number | null }[];
+};
+
+/**
+ * The Staff page. A scout's `views` and `players` are this season's class (the viewings of the men of this draft's class, and the players seen at least once);
+ * `trips` are the trips sent for next month, in the order sent, each under the scout of the man's region (the head scout for a league nobody covers); `limit`
+ * is how many trips a scout can make in a month. No scout's ability, leaning or sureness is here. `canSend`: a monthly step is left, so a trip can be sent.
+ */
+export type StaffPageView = {
+  scouts: { id: string; name: string; region: string; views: number; players: number; trips: { id: string; name: string; focus: Focus | null }[]; limit: number }[];
+  auto: boolean; canSend: boolean;
+  season: { views: number; players: number; gems: number };
+};
+/** The men a scout can be sent to, our staff's order first (`ourRank`), then the rest by `rank` (the consensus order of the whole class). `known`: the parts of him the staff already has; `menu`: what a trip can still be for (Potential always). */
+export type StaffPickerView = {
+  scout: string;
+  rows: { id: string; name: string; position: string; rank: number; ourRank: number | null; known: Focus[]; menu: Focus[] }[];
 };

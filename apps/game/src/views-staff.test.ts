@@ -1,0 +1,113 @@
+/** The Staff page's views: the scouts with their viewings and trips, the totals, and the picker of a scout's region. Nothing of a scout's hidden fields reaches either. */
+import { beforeAll, describe, expect, it } from 'vitest';
+import leagueJson from '@hockey/data/league.json';
+import prospectsJson from '@hockey/data/prospects.json';
+import compsJson from '@hockey/data/comps.json';
+import { TUNING, cancelSend, newLeague, regionOfLeague, sendScout, setSendFocus, simUntil, type CompPlayer, type LeagueFile, type LeagueState, type ProspectsFile } from '@hockey/league';
+import { simulateQuick } from '@hockey/sim';
+import { staffPageView, staffPickerView } from './views-staff';
+
+const FILE = leagueJson as unknown as LeagueFile;
+const PROS = prospectsJson as unknown as ProspectsFile;
+const PAST = (compsJson as unknown as { players: CompPlayer[] }).players;
+const fresh = (): LeagueState => newLeague(FILE, 'VAN', 1, { growth: true, prospects: PROS });
+const keysDeep = (x: unknown, out = new Set<string>()): Set<string> => {
+  if (Array.isArray(x)) x.forEach((e) => keysDeep(e, out));
+  else if (x !== null && typeof x === 'object') for (const [k, v] of Object.entries(x)) { out.add(k); keysDeep(v, out); }
+  return out;
+};
+const WORDS = ['Western Canada', 'Ontario', 'Quebec and Maritimes', 'United States', 'Sweden and Finland', 'Russia and central Europe', 'Head scout'];
+
+let four: LeagueState;
+beforeAll(() => { four = simulateAt(fresh()); }, 120000);
+function simulateAt(st: LeagueState): LeagueState { return simUntil(st, simulateQuick, { date: '2027-02-10' }); }
+
+describe('the staff page view', () => {
+  it('lists the seven scouts with their region words, and zeros before anything is watched', () => {
+    const v = staffPageView(fresh());
+    expect(v.scouts.map((s) => s.region)).toEqual(WORDS);
+    expect(v.scouts.map((s) => s.id)).toEqual(['scout1', 'scout2', 'scout3', 'scout4', 'scout5', 'scout6', 'scout7']);
+    expect(v.scouts.every((s) => s.views === 0 && s.players === 0 && s.trips.length === 0 && s.name.length > 3)).toBe(true);
+    expect(v.season).toEqual({ views: 0, players: 0, gems: 0 });
+    expect(v.auto).toBe(true);
+    expect(v.scouts.every((s) => s.limit === Math.floor(TUNING.scouting.perMonth / TUNING.scouting.sentViews))).toBe(true);
+  });
+  it('has exactly these keys, at any depth: no ability, leaning, sure or value', () => {
+    const st = sendScout(four, four.prospects!.find((p) => p.club === null && p.year === four.draft?.year!)?.id ?? four.prospects![0]!.id, 'type');
+    const keys = [...keysDeep(staffPageView(st))].sort();
+    expect(keys).toEqual(['auto', 'canSend', 'focus', 'gems', 'id', 'limit', 'name', 'players', 'region', 'scouts', 'season', 'trips', 'views'].sort());
+  });
+  it('after four months the viewings are counted, and the season totals add up', () => {
+    const v = staffPageView(four);
+    expect(v.season.views).toBeGreaterThan(300);
+    expect(v.season.views).toBe(v.scouts.reduce((a, s) => a + s.views, 0));
+    expect(v.scouts.every((s) => s.views > 0 && s.players > 0 && s.players <= s.views)).toBe(true);
+    expect(v.season.players).toBeGreaterThan(20);
+    expect(v.season.gems).toBeGreaterThanOrEqual(0);
+  });
+  it('a trip is listed under the scout of the prospect\'s region (the head scout for a league nobody covers), with his focus', () => {
+    let st = four;
+    const pool = st.prospects!;
+    const west = pool.find((p) => p.club === null && regionOfLeague(p.league) === 'west')!, any = pool.find((p) => regionOfLeague(p.league) === 'any')!;
+    st = sendScout(sendScout(st, west.id, 'comp'), any.id);
+    const v = staffPageView(st);
+    expect(v.scouts[0]!.trips).toEqual([{ id: west.id, name: west.name, focus: 'comp' }]);
+    expect(v.scouts[6]!.trips).toEqual([{ id: any.id, name: any.name, focus: null }]);
+    expect(v.scouts.slice(1, 6).every((s) => s.trips.length === 0)).toBe(true);
+    st = setSendFocus(st, west.id, 'potential');
+    expect(staffPageView(st).scouts[0]!.trips[0]!.focus).toBe('potential');
+    st = cancelSend(st, west.id);
+    expect(staffPageView(st).scouts[0]!.trips).toEqual([]);
+  });
+  it('a save from before scouting (no scouts) has a staff and zeros; one from before focus shows its trips with none', () => {
+    const old = JSON.parse(JSON.stringify(fresh())) as Record<string, unknown>;
+    for (const k of ['scouts', 'viewings', 'seenIn', 'sent', 'autoScout', 'sentFor', 'learned']) delete old[k];
+    const st = old as unknown as LeagueState;
+    const v = staffPageView(st);
+    expect(v.scouts).toEqual([]);
+    expect(v.season).toEqual({ views: 0, players: 0, gems: 0 });
+    const nofocus = { ...sendScout(four, four.prospects!.find((p) => p.club === null)!.id) } as Record<string, unknown>;
+    delete nofocus.sentFor; delete nofocus.learned;
+    const t = staffPageView(nofocus as unknown as LeagueState).scouts.flatMap((s) => s.trips);
+    expect(t).toHaveLength(1);
+    expect(t[0]!.focus).toBeNull();
+  });
+});
+
+describe('the picker of a scout', () => {
+  it('lists the undrafted class of his region, his own staff\'s order first, then the consensus; sent men are left out', () => {
+    const v = staffPickerView(four, 'scout1', PAST);
+    expect(v.scout).toBe('scout1');
+    expect(v.rows.length).toBeGreaterThan(5);
+    const byId = new Map(four.prospects!.map((p) => [p.id, p] as const));
+    expect(v.rows.every((r) => regionOfLeague(byId.get(r.id)!.league) === 'west' && byId.get(r.id)!.club === null)).toBe(true);
+    const ours = v.rows.filter((r) => r.ourRank !== null), rest = v.rows.filter((r) => r.ourRank === null);
+    expect(v.rows.slice(0, ours.length)).toEqual(ours);
+    expect(ours.map((r) => r.ourRank)).toEqual([...ours.map((r) => r.ourRank!)].sort((a, b) => a - b));
+    expect(rest.map((r) => r.rank)).toEqual([...rest.map((r) => r.rank)].sort((a, b) => a - b));
+    const sent = sendScout(four, v.rows[0]!.id);
+    expect(staffPickerView(sent, 'scout1', PAST).rows.map((r) => r.id)).not.toContain(v.rows[0]!.id);
+  });
+  it('each line has rank, name, position, what is known and what can be learned (Potential always; never a part already known)', () => {
+    const v = staffPickerView(four, 'scout4', PAST);
+    expect(v.rows.length).toBeGreaterThan(0);
+    for (const r of v.rows) {
+      expect(r.menu[0]).toBe('potential');
+      for (const k of r.known) expect(r.menu).not.toContain(k);
+      expect(r.rank).toBeGreaterThan(0);
+      expect(r.known.length + r.menu.length).toBe(5);
+    }
+    expect(v.rows.filter((r) => r.known.length > 0).length).toBeGreaterThan(0);
+    expect(v.rows.filter((r) => r.known.length === 0 && r.ourRank === null).every((r) => r.menu.length === 5)).toBe(true);
+  });
+  it('the head scout covers leagues the class does not use: his list is empty', () => {
+    expect(staffPickerView(four, 'scout7', PAST).rows).toEqual([]);
+  });
+  it('has exactly these keys: nothing hidden', () => {
+    const keys = [...keysDeep(staffPickerView(four, 'scout1', PAST))].sort();
+    expect(keys).toEqual(['id', 'known', 'menu', 'name', 'ourRank', 'position', 'rank', 'rows', 'scout'].sort());
+  });
+  it('a scout that is not on the staff is an error', () => {
+    expect(() => staffPickerView(four, 'scout99', PAST)).toThrow(/no scout/);
+  });
+});

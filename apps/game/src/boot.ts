@@ -28,6 +28,7 @@ import { recordsPage } from './ui/records';
 import { draftPage } from './ui/draft';
 import { lotteryPage } from './ui/lottery';
 import { forgetSelections, prospectsPage } from './ui/prospects';
+import { forgetStaffForm, staffPage } from './ui/staff';
 import { clearClock } from './draft-clock';
 import { startDraftClock, syncFromWorker } from './ui/draft-clock';
 import { prospectPage } from './ui/prospect';
@@ -49,6 +50,7 @@ const ROUTES: Record<string, Page> = {
   draft: draftPage,
   lottery: lotteryPage,
   prospects: prospectsPage,
+  staff: staffPage,
   prospect: prospectPage,
   playoffs: playoffsPage,
   saves: savesPage,
@@ -61,7 +63,7 @@ const NAV_OF: Record<string, string> = { game: 'schedule', offseason: 'home' };
 const navFor = (r: string, from: { hash: string } | null | undefined): string => (r === 'prospect' ? (from?.hash.startsWith('#/prospects') === true ? 'prospects' : 'draft') : NAV_OF[r] ?? r);
 const TITLES: Record<string, string> = {
   home: 'Home', standings: 'Standings', schedule: 'Calendar', game: 'Box score', roster: 'Team', club: 'Team', lines: 'Lines', tactics: 'Tactics', menu: 'Menu',
-  player: 'Player', stats: 'Stats', records: 'Records', playoffs: 'Playoffs', saves: 'Saves', new: 'New game', offseason: 'Off-season', draft: 'Draft', lottery: 'Draft lottery', prospects: 'Prospects', prospect: 'Prospect',
+  player: 'Player', stats: 'Stats', records: 'Records', playoffs: 'Playoffs', saves: 'Saves', new: 'New game', offseason: 'Off-season', draft: 'Draft', lottery: 'Draft lottery', prospects: 'Prospects', prospect: 'Prospect', staff: 'Staff',
 };
 const NEEDS_NO_GAME = new Set(['new', 'saves', 'menu']);
 
@@ -88,7 +90,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
       engineEl.textContent = 'No background worker: the page pauses while it plays.';
     },
     // A new game or a loaded save forgets the draft clock; the autosave read when the page opens does not (a reload keeps the clock).
-    onGame: () => { forgetSelections(); if (!restoring) clearClock(); },
+    onGame: () => { forgetSelections(); forgetStaffForm(); if (!restoring) clearClock(); },
     onDead: () => {
       engineEl.hidden = false;
       engineEl.replaceChildren(h('span', null, 'The simulation stopped. '), h('button', { type: 'button', class: 'reload', onclick: () => { location.reload(); } }, 'Reload'));
