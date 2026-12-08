@@ -194,6 +194,16 @@ describe('the comp line', () => {
     report: { by: 'S', type: 'Playmaker', traits: ['x'], likes: [], worries: [], character: { words: ['a', 'b'], note: 'n' }, take: 4, comp, word: null, views: [{ scout: 'S', type: 'Playmaker', stars: 3, seen: 3 }] },
   });
   const opts = { onStar: async () => {}, onSend: async () => {}, card: true };
+  it('the traits are the first lines of Likes, not boxes of their own (the owner, 2026-12-08)', () => {
+    const v = view(null);
+    v.report!.traits = ['High hockey sense', 'Soft hands']; v.report!.likes = ['Wins draws'];
+    const el = prospectPanel(v, opts);
+    expect(el.querySelector('.pp-chips')).toBeNull();
+    const likes = [...el.querySelectorAll('.pp-sec')].find((x) => x.querySelector('h2')?.textContent === 'Likes')!;
+    expect([...likes.querySelectorAll('.li span:last-child')].map((x) => x.textContent)).toEqual(['High hockey sense', 'Soft hands', 'Wins draws']);
+    v.report!.likes = [];
+    expect([...prospectPanel(v, opts).querySelectorAll('.li')].length).toBe(2);
+  });
   it('a league player is a link to his page', () => {
     const el = prospectPanel(view({ id: '8471675', name: 'Sidney Crosby' }), opts);
     const a = el.querySelector('.pp-comp a')!;

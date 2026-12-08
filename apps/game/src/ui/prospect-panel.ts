@@ -1,6 +1,6 @@
 /**
  * A prospect's panel, drawn from `ProspectPanelView` (what the user's staff knows): the headline marks, name, stars, who he is, the Report / Games switch, the
- * report (our rank, consensus, range and how sure, traits, comp, likes, worries, character, the scout's word, the scouts who saw him) or the games, and the buttons.
+ * report (our rank, consensus, range and how sure, comp, likes (his traits first), worries, character, the scout's word, the scouts who saw him) or the games, and the buttons.
  * Beside the Draft board at 1280 and wider; under its controls as a sheet that closes on a phone; full width on the prospect card. A prospect nobody has watched
  * says "Not scouted" and offers "Send a scout"; a real prospect has numbers and no written part. Labels and numbers only: the report's lines are the scout's.
  */
@@ -54,10 +54,9 @@ function reportPart(v: ProspectPanelView): HTMLElement[] {
   const rep = v.report;
   if (rep === null) return out as HTMLElement[];
   out.push(
-    rep.traits.length === 0 ? null : h('div', { class: 'pp-chips' }, ...rep.traits.map((t) => h('span', { class: 'ch' }, t))),
     rep.comp === null ? null : h('div', { class: 'pp-sec pp-comp' }, h('h2', null, 'Comp'),
       h('div', { class: 'pp-comp-name' }, rep.comp.id === null ? h('span', null, rep.comp.name) : h('a', { href: `#/player/${encodeURIComponent(rep.comp.id)}`, class: 'plink' }, rep.comp.name))),
-    list('Likes', rep.likes, '+'), list('Worries', rep.worries, '−'),
+    list('Likes', [...rep.traits, ...rep.likes], '+'), list('Worries', rep.worries, '−'),
     h('div', { class: 'pp-sec' }, h('h2', null, 'Character'), h('div', { class: 'pp-char' }, rep.character.words.join(' · ')), h('div', { class: 'pp-note muted' }, rep.character.note)),
     rep.word === null ? null : h('div', { class: 'pp-word' }, h('div', { class: 'pp-quote' }, `“${rep.word.text}”`), h('div', { class: 'pp-by' }, rep.word.by.toUpperCase())),
     scoutsPart(v),
