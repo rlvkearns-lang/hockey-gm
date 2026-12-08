@@ -7,7 +7,7 @@
 import type { DraftBoardView, DraftDayView } from '../protocol';
 import type { App } from './app';
 import { chip, h, playerLink } from './dom';
-import { runDraft, revealButtons } from './lottery';
+import { runDraft, revealButtons, lotteryList } from './lottery';
 import { newBoardState, prospectBoard, prospectHref } from './prospects';
 import type { Column } from './table';
 import type { ProspectRow } from '../protocol';
@@ -74,6 +74,8 @@ export async function draftPage(app: App, root: HTMLElement): Promise<void> {
     root.replaceChildren(...[
       h('div', { class: 'page-head' }, h('h1', null, 'Draft'), h('span', { class: 'draft-year num' }, String(v.year))),
       day === undefined ? null : clockBand(app, day, act, redraw),
+      // The places stay up from the summer's opening until the first pick is made.
+      day !== undefined && day.at === 0 && !day.done ? lotteryList(day) : null,
       panel,
       prospectBoard(app, v.rows, state, { mode: 'rank', leagues: v.leagues, extra })].filter((x): x is HTMLElement => x !== null));
     if (painted && y > 0) { try { window.scrollTo(0, y); } catch { /* not every host scrolls */ } }

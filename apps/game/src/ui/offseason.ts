@@ -6,7 +6,6 @@ import { money, splitClub } from '../format';
 import type { AwardPickView, OffseasonView } from '../protocol';
 import type { App } from './app';
 import { chip, clubLink, h, kv, playerLink, potStars, section } from './dom';
-import { summerOf } from './lottery';
 import { prospectHref } from './prospects';
 import { sortableTable, type Column } from './table';
 
@@ -126,7 +125,7 @@ function draftedTable(list: Drafted[]): HTMLElement {
 export async function offseasonPage(app: App, root: HTMLElement): Promise<void> {
   const v: OffseasonView = await app.client.get({ kind: 'offseason' });
   // The same one next step as the top bar: the lottery, the draft, then the season.
-  const step = summerOf(v.draft);
+  const step = app.summary?.summer ?? 'ready';
   const start = () => step === 'ready'
     ? h('button', { type: 'button', class: 'primary big os-start', 'data-start': '', onclick: () => { void app.startSeason(); } }, `Start ${v.next}`)
     : h('a', { class: 'btn primary big os-start', href: '#/draft', 'data-step': step }, step === 'lottery' ? 'Draft lottery' : 'Draft');

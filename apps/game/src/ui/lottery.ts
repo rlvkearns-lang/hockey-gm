@@ -21,13 +21,6 @@ export async function runDraft(app: App, ask: () => Promise<{ summary: import('.
   }
 }
 
-/** Where the summer stands for this draft: the lottery not all turned over, the draft not done, or ready (done, or no draft). The same reading as the summary's `summer`. */
-export function summerOf(d: DraftDayView | undefined): 'lottery' | 'draft' | 'ready' {
-  if (d === undefined) return 'ready';
-  if (d.lottery.length < d.lotteryOf) return 'lottery';
-  return d.done ? 'ready' : 'draft';
-}
-
 /** The 16 places, 16th first; a place not turned over yet shows only its number. */
 export function lotteryList(v: DraftDayView): HTMLElement {
   const places = Array.from({ length: v.lotteryOf }, (_, i) => v.lotteryOf - i);

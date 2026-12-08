@@ -109,7 +109,7 @@ a.rail-top:hover, a.rail-sub:hover { background: var(--hover); color: var(--text
 .progress { height: 3px; background: var(--line); max-width: 1440px; margin: 0; }
 .progress[hidden] { display: block; visibility: hidden; }
 .progress .fill { height: 100%; width: 0; background: var(--accent); transition: width .12s linear; }
-.topbar.busy .sim button { opacity: .6; cursor: progress; }
+.topbar.busy .sim button, .topbar.busy .sim .btn { opacity: .6; cursor: progress; }
 
 /* The two tickers in the top bar: the calendar row beside the sim buttons, the social band under the bar's main row. */
 .tkr-cal, .tkr-social, .tkr-chips { min-width: 0; }
@@ -159,7 +159,7 @@ button:hover:not(:disabled), .btn:hover { border-color: var(--text); color: var(
 button:disabled { cursor: default; opacity: .45; }
 button.primary, .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; padding: 9px 18px; }
 button.primary:hover:not(:disabled), .btn.primary:hover { border-color: var(--accent); filter: brightness(1.08); color: var(--accent-ink); }
-button.big { padding: 12px 22px; font-size: 14px; }
+button.big, a.btn.big { padding: 12px 22px; font-size: 14px; }
 button.link { background: none; border: 0; color: inherit; text-decoration: underline; padding: 0 4px; }
 button.mini { padding: 3px 9px; font-size: 12px; }
 input[type=checkbox], input[type=radio] { padding: 0; accent-color: var(--accent); }

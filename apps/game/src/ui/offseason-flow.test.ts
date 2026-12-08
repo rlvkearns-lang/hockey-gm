@@ -1,4 +1,6 @@
 /** The summer goes step by step: the summary's `summer`, the worker's refusal, the top bar, the off-season page and the Draft page's band. */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import leagueJson from '@hockey/data/league.json';
 import prospectsJson from '@hockey/data/prospects.json';
@@ -100,7 +102,42 @@ describe('the worker will not start the season with the draft open', () => {
   });
 });
 
+describe('a draft can always end', () => {
+  it('with the GM on auto, "Sim to end" leaves the draft done and the summer ready', () => {
+    const r = open();
+    r.call({ type: 'lotteryReveal', all: true });
+    r.call({ type: 'draftAuto', on: true });
+    r.call({ type: 'draftSim', until: 'end' });
+    expect(r.handler.state()!.draft!.done).toBe(true);
+    expect(r.sum().summer).toBe('ready');
+  });
+  it('with every pick of the GM made by hand, the last pick leaves the draft done and the summer ready', async () => {
+    const r = open();
+    r.call({ type: 'lotteryReveal', all: true });
+    for (let i = 0; i < 40 && !r.handler.state()!.draft!.done; i++) {
+      r.call({ type: 'draftSim', until: 'mine' });
+      const d = r.handler.state()!.draft!;
+      if (d.done) break;
+      const board = r.call<{ rows: { id: string }[] }>({ type: 'get', view: { kind: 'draftBoard' } });
+      r.call({ type: 'draftPick', prospect: board.rows[0]!.id });
+    }
+    expect(r.handler.state()!.draft!.done).toBe(true);
+    expect(r.sum().summer).toBe('ready');
+  });
+});
+
 describe('the top bar', () => {
+  it('marks the step link current on the Draft page and dims it while busy', () => {
+    const b = topBar(() => {}, () => {});
+    b.update({ ...midSeason, phase: 'offseason', nextSeason: '2027-28', summer: 'draft', stops: [] }, 'draft');
+    const a = () => b.el.querySelector('.sim a[data-step]')!;
+    expect(a().getAttribute('aria-current')).toBe('page');
+    b.update({ ...midSeason, phase: 'offseason', nextSeason: '2027-28', summer: 'draft', stops: [] }, 'offseason');
+    expect(a().getAttribute('aria-current')).toBeNull();
+    const css = readFileSync(resolve('index.html'), 'utf8');
+    expect(css).toMatch(/\.topbar\.busy \.sim (button, \.topbar\.busy \.sim \.btn|\.btn, \.topbar\.busy \.sim button)/);
+    expect(css).toMatch(/button\.big, a\.btn\.big|a\.btn\.big, button\.big/);
+  });
   const bar = (step: Summary['summer']) => {
     open();
     const starts: number[] = [];

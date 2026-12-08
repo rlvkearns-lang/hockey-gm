@@ -144,7 +144,7 @@ export function topBar(onSim: (stop: SimStop) => void, onStart: () => void): Top
         if (s.phase === 'offseason' && s.nextSeason !== null) {
           // One next step: the lottery, the draft, then the season (never offered while the draft is open).
           if (s.summer === 'lottery' || s.summer === 'draft') {
-            sims.append(h('a', { class: 'btn primary', href: '#/draft', 'data-step': s.summer }, s.summer === 'lottery' ? 'Draft lottery' : 'Draft'));
+            sims.append(h('a', { class: 'btn primary', href: '#/draft', 'data-step': s.summer, 'aria-current': route === 'draft' ? 'page' : null }, s.summer === 'lottery' ? 'Draft lottery' : 'Draft'));
           } else {
             const btn = h('button', { type: 'button', class: 'primary', 'data-start': '', onclick: () => onStart() }, `Start ${s.nextSeason}`);
             buttons.push(btn);
