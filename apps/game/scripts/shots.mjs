@@ -43,6 +43,23 @@ async function navTo(f, hash) {
   await f.click('.bbar a[href="#/menu"]');
   await f.click(`.menu-row[href="${hash}"]`);
 }
+/**
+ * The summer's steps since the draft came in: the final lands on the Draft page (#/draft, .page-draft); the off-season page is at
+ * #/offseason. To start the next season the lottery is turned over, the picks go to the staff and the draft is run to its end;
+ * then the top bar's start button is there.
+ */
+async function runDraft(p) {
+  await p.evaluate(() => { location.hash = '#/draft'; });
+  await p.waitForSelector('.page-draft');
+  await p.waitForSelector('[data-act="reveal-all"], [data-act="auto"]');
+  if (await p.$('[data-act="reveal-all"]')) await p.click('[data-act="reveal-all"]');
+  await p.waitForSelector('[data-act="auto"]');
+  if ((await p.getAttribute('[data-act="auto"]', 'aria-pressed')) !== 'true') await p.click('[data-act="auto"]');
+  await p.waitForSelector('[data-act="sim-end"]:not([disabled])');
+  await p.click('[data-act="sim-end"]');
+  await p.waitForSelector('.sim [data-start]', { timeout: 120_000 });
+  await idle(p);
+}
 const idle = (p) => p.waitForFunction(() => !document.querySelector('.topbar')?.classList.contains('busy'));
 async function sim(p, stop) {
   await p.evaluate(() => { const s = document.querySelector('.status'); if (s) s.textContent = ''; window.scrollTo(0, 0); });
@@ -666,6 +683,10 @@ rmSync(join(out, '_save.json'), { force: true });
   const toTheFinal = async () => {
     await sim(pg, 'seasonEnd');
     await sim(pg, 'end');
+    await pg.waitForSelector('.page-draft');
+  };
+  const toTheOffseason = async () => {
+    await pg.evaluate(() => { location.hash = '#/offseason'; });
     await pg.waitForSelector('.page-offseason');
   };
   await pg.goto(url);
@@ -683,6 +704,7 @@ rmSync(join(out, '_save.json'), { force: true });
   await overflow('lines');
   await toTheFinal();
   log.checks.afterFinal = { hash: await pg.evaluate(() => location.hash), buttons: await pg.$$eval('.sim button', (b) => b.map((x) => x.textContent)), bar: await pg.textContent('.bar-date') };
+  await toTheOffseason();
   await both(pg, '32-offseason');
   await overflow('offseason');
   await navTo(pg, '#/home');
@@ -693,7 +715,8 @@ rmSync(join(out, '_save.json'), { force: true });
   await pg.waitForSelector('.cal-grid');
   await both(pg, '34-calendar-offseason');
   await overflow('calendar-offseason');
-  await pg.click('.sim button.primary');
+  await runDraft(pg);
+  await pg.click('.sim [data-start]');
   await pg.waitForSelector('.season-tag');
   await pg.waitForFunction(() => document.querySelector('.season-tag')?.textContent === '2027-28' && !document.querySelector('.topbar').classList.contains('busy'));
   log.checks.afterStart = { hash: await pg.evaluate(() => location.hash), season: await pg.textContent('.season-tag'), record: await pg.textContent('.brand-rec'), buttons: await pg.$$eval('.sim button', (b) => b.map((x) => x.textContent)) };
@@ -720,7 +743,10 @@ rmSync(join(out, '_save.json'), { force: true });
   await pg.goto(`${url}#/home`);
   await pg.waitForSelector('.home-grid');
   await toTheFinal();
-  log.checks.secondFinal = { hash: await pg.evaluate(() => location.hash), season: await pg.textContent('.page-offseason .mono-line'), start: await pg.textContent('.sim button') };
+  log.checks.secondFinal = { hash: await pg.evaluate(() => location.hash) };
+  await toTheOffseason();
+  log.checks.secondFinal.season = await pg.textContent('.page-offseason .mono-line');
+  log.checks.secondFinal.start = await pg.textContent('.sim a, .sim button');
   await both(pg, '39-offseason-season-2');
   await overflow('offseason-season-2');
   await c.close();
@@ -834,7 +860,7 @@ rmSync(join(out, '_save.json'), { force: true });
   await pg.evaluate(() => { location.hash = '#/home'; });
   await sim(pg, 'seasonEnd');
   await sim(pg, 'end');
-  await pg.waitForSelector('.page-offseason');
+  await pg.waitForSelector('.page-draft');
   await pg.evaluate(() => { location.hash = '#/home'; });
   await pg.waitForSelector('.home-grid');
   log.checks.tickers.offseasonLabel = await pg.$eval('.tkr-cal', (e) => e.textContent);
