@@ -470,16 +470,17 @@ async function playToTheFinal(): Promise<void> {
   await until(() => /Played/.test($('.status')!.textContent ?? ''));
   await idle();
   $<HTMLButtonElement>('.sim button[data-stop="end"]')!.click();
-  await until(() => $('.page-draft, .page-offseason'), 60_000);
+  await until(() => $('.page-lottery, .page-draft, .page-offseason'), 60_000);
   await idle();
 }
 
 describe('the off-season', () => {
-  it('opens on the Draft page when the final ends; the bar steps Draft lottery, Draft, Start 2027-28; the page holds the summer in order', async () => {
+  it('opens on the lottery page when the final ends; the bar steps Draft lottery, Draft, Start 2027-28; the page holds the summer in order', async () => {
     await start();
     await newGame();
     await playToTheFinal();
-    expect(location.hash).toBe('#/draft');
+    expect(location.hash).toBe('#/lottery');
+    expect($('.sim [data-step]')!.getAttribute('aria-current')).toBe('page');
     // The top bar: one filled button, no sim buttons, the status; no way to start the season yet.
     expect($$('.sim button, .sim a').map((b) => b.textContent)).toEqual(['Draft lottery']);
     expect($('.sim [data-step]')!.classList.contains('primary')).toBe(true);
@@ -487,6 +488,10 @@ describe('the off-season', () => {
     (await until(() => $<HTMLButtonElement>('button[data-act="reveal-all"]'))).click();
     await until(() => $$('.sim a').map((b) => b.textContent).join() === 'Draft');
     expect($('.sim [data-start]')).toBeNull();
+    // Every place turned over: the page's "Draft" goes to the Draft page.
+    (await until(() => $<HTMLButtonElement>('button[data-act="to-draft"]'))).click();
+    await until(() => $('.page-draft') && location.hash === '#/draft');
+    expect($('.sim [data-step]')!.getAttribute('aria-current')).toBe('page');
     // The staff run the draft from its page; the bar then offers the season, and so does the page's band.
     (await until(() => $<HTMLButtonElement>('button[data-act="auto"]'))).click();
     (await until(() => $<HTMLButtonElement>('button[data-act="sim-end"]'))).click();
@@ -559,6 +564,7 @@ describe('the off-season', () => {
     await playToTheFinal();
     // The Draft page's band starts the season once the draft is done.
     (await until(() => $<HTMLButtonElement>('button[data-act="reveal-all"]'))).click();
+    (await until(() => $<HTMLButtonElement>('button[data-act="to-draft"]'))).click();
     (await until(() => $<HTMLButtonElement>('button[data-act="auto"]'))).click();
     (await until(() => $<HTMLButtonElement>('button[data-act="sim-end"]'))).click();
     (await until(() => $<HTMLButtonElement>('.draft-bar button[data-start]'))).click();

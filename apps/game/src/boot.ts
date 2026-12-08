@@ -26,6 +26,7 @@ import { tacticsPage } from './ui/tactics';
 import { schedulePage } from './ui/schedule';
 import { recordsPage } from './ui/records';
 import { draftPage } from './ui/draft';
+import { lotteryPage } from './ui/lottery';
 import { forgetSelections, prospectsPage } from './ui/prospects';
 import { prospectPage } from './ui/prospect';
 import { standingsPage } from './ui/standings';
@@ -44,6 +45,7 @@ const ROUTES: Record<string, Page> = {
   stats: statsPage,
   records: recordsPage,
   draft: draftPage,
+  lottery: lotteryPage,
   prospects: prospectsPage,
   prospect: prospectPage,
   playoffs: playoffsPage,
@@ -57,7 +59,7 @@ const NAV_OF: Record<string, string> = { game: 'schedule', offseason: 'home' };
 const navFor = (r: string, from: { hash: string } | null | undefined): string => (r === 'prospect' ? (from?.hash.startsWith('#/prospects') === true ? 'prospects' : 'draft') : NAV_OF[r] ?? r);
 const TITLES: Record<string, string> = {
   home: 'Home', standings: 'Standings', schedule: 'Calendar', game: 'Box score', roster: 'Team', club: 'Team', lines: 'Lines', tactics: 'Tactics', menu: 'Menu',
-  player: 'Player', stats: 'Stats', records: 'Records', playoffs: 'Playoffs', saves: 'Saves', new: 'New game', offseason: 'Off-season', draft: 'Draft', prospects: 'Prospects', prospect: 'Prospect',
+  player: 'Player', stats: 'Stats', records: 'Records', playoffs: 'Playoffs', saves: 'Saves', new: 'New game', offseason: 'Off-season', draft: 'Draft', lottery: 'Draft lottery', prospects: 'Prospects', prospect: 'Prospect',
 };
 const NEEDS_NO_GAME = new Set(['new', 'saves', 'menu']);
 
@@ -159,8 +161,8 @@ export async function boot(opts: BootOptions): Promise<() => void> {
       // Day, Week and the rest from the calendar's month view: when the date has moved into another month, the calendar follows it.
       if (typeof stop !== 'object' && /^#\/schedule(\/\d{4}-\d\d)?$/.test(stuck ? shown ?? '' : location.hash) && r.summary.date.slice(0, 7) !== monthBefore) box = '#/schedule';
       // The final has just ended: the summer opens by itself, once.
-      // With a draft to run (the lottery to turn over, the picks to make) it opens on the Draft page.
-      if (r.summary.phase === 'offseason' && !wasOffseason) box = r.summary.summer === 'lottery' || r.summary.summer === 'draft' ? '#/draft' : '#/offseason';
+      // With a draft to run it opens on the step that is next: the lottery page, then the Draft page.
+      if (r.summary.phase === 'offseason' && !wasOffseason) box = r.summary.summer === 'lottery' ? '#/lottery' : r.summary.summer === 'draft' ? '#/draft' : '#/offseason';
     } catch (e) {
       app.status(`The sim stopped: ${(e as Error).message}`);
     } finally {

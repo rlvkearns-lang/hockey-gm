@@ -108,7 +108,9 @@ export function topBar(onSim: (stop: SimStop) => void, onStart: () => void): Top
   let buttons: HTMLButtonElement[] = [];
 
   function drawRail(focusGroup?: string): void {
-    const { s, route } = last;
+    const { s } = last;
+    // The lottery page sits under the rail's Draft entry (the rail has no entry of its own for it).
+    const route = last.route === 'lottery' ? 'draft' : last.route;
     const current = NAV.find((n) => n.route === route)?.group ?? null;
     const parts: HTMLElement[] = NAV.filter((n) => n.group === null).map((n) => navEntry(n, s, route, 'rail-top'));
     for (const g of GROUPS) {
@@ -145,7 +147,7 @@ export function topBar(onSim: (stop: SimStop) => void, onStart: () => void): Top
         if (s.phase === 'offseason' && s.nextSeason !== null) {
           // One next step: the lottery, the draft, then the season (never offered while the draft is open).
           if (s.summer === 'lottery' || s.summer === 'draft') {
-            sims.append(h('a', { class: 'btn primary', href: '#/draft', 'data-step': s.summer, 'aria-current': route === 'draft' ? 'page' : null }, s.summer === 'lottery' ? 'Draft lottery' : 'Draft'));
+            sims.append(h('a', { class: 'btn primary', href: s.summer === 'lottery' ? '#/lottery' : '#/draft', 'data-step': s.summer, 'aria-current': route === (s.summer === 'lottery' ? 'lottery' : 'draft') ? 'page' : null }, s.summer === 'lottery' ? 'Draft lottery' : 'Draft'));
           } else {
             const btn = h('button', { type: 'button', class: 'primary', 'data-start': '', onclick: () => onStart() }, `Start ${s.nextSeason}`);
             buttons.push(btn);

@@ -57,8 +57,8 @@ describe('the Picks list', () => {
   });
   it('after the draft the whole list stays', async () => {
     const o = open(closed);
+    await o.app.client.lotteryReveal(true);
     const root = await page(draftPage, o.app);
-    await click(btn(root, 'reveal-all')!);
     await click(btn(root, 'auto')!);
     await click(btn(root, 'sim-end')!);
     expect(root.querySelector('.draft-bar')!.textContent).toBe('Draft complete');
@@ -67,8 +67,8 @@ describe('the Picks list', () => {
   });
   it('hovering a name in the Picks list opens a card: scouted, stars and range; unscouted, "Not scouted"; nothing hidden', async () => {
     const o = open(closed);
+    await o.app.client.lotteryReveal(true);
     const root = await page(draftPage, o.app);
-    await click(btn(root, 'reveal-all')!);
     for (let i = 0; i < 6; i++) await click(btn(root, 'next')!);
     document.body.append(root);
     vi.useFakeTimers();

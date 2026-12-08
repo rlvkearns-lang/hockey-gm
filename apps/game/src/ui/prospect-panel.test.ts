@@ -261,9 +261,11 @@ describe('the picks strip and draft day', () => {
     const { app, call } = open(closed);
     let root = await page(draftPage, app);
     expect(root.querySelector('[data-picks]')).toBeNull();
-    await click(root.querySelector('[data-act="reveal"]')!);
+    await app.client.lotteryReveal();
+    root = await page(draftPage, app);
     expect(root.querySelector('[data-picks]')).toBeNull();
-    await click(root.querySelector('[data-act="reveal-all"]')!);
+    await app.client.lotteryReveal(true);
+    root = await page(draftPage, app);
     const b = call<DraftBoardView>({ type: 'get', view: { kind: 'draftBoard' } });
     const strip = root.querySelector('[data-picks]')!;
     expect(b.picks.length).toBeGreaterThan(0);
@@ -273,8 +275,8 @@ describe('the picks strip and draft day', () => {
   });
   it('the panel has "Draft {last name}" when the GM is on the clock, and it makes the pick', async () => {
     const { app, call, handler } = open(closed);
+    await app.client.lotteryReveal(true);
     const root = await page(draftPage, app);
-    await click(root.querySelector('[data-act="reveal-all"]')!);
     await click(root.querySelector('[data-act="sim-mine"], [data-act="sim-end"]')!);
     const clock = handler.state()!.draft!;
     expect(clock.picks[clock.at]!.club).toBe('VAN');

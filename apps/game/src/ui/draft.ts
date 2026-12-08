@@ -7,7 +7,7 @@
 import type { DraftBoardView, DraftDayView } from '../protocol';
 import type { App } from './app';
 import { chip, h, playerLink } from './dom';
-import { runDraft, revealButtons, lotteryList } from './lottery';
+import { runDraft } from './lottery';
 import { newBoardState, prospectBoard, prospectHref } from './prospects';
 import type { Column } from './table';
 import type { ProspectRow } from '../protocol';
@@ -15,14 +15,14 @@ import type { ProspectRow } from '../protocol';
 const state = newBoardState({ key: 'rank', desc: false });
 const rd = (r: { round: number; overall: number }): string => `Round ${r.round} · Pick ${r.overall}`;
 
-function clockBand(app: App, d: DraftDayView, act: (ask: () => ReturnType<App['client']['draftSim']>) => Promise<void>, redraw: (b: DraftBoardView) => void): HTMLElement {
+function clockBand(app: App, d: DraftDayView, act: (ask: () => ReturnType<App['client']['draftSim']>) => Promise<void>): HTMLElement {
   if (d.done) {
     const next = app.summary?.nextSeason ?? null;
     return h('div', { class: 'draft-bar' }, h('div', { class: 'clock' }, h('span', { class: 'clock-main' }, 'Draft complete')),
       next === null ? null : h('div', { class: 'draft-actions' }, h('button', { type: 'button', class: 'primary', 'data-start': '', onclick: () => { void app.startSeason(); } }, `Start ${next}`)));
   }
-  const reveal = revealButtons(app, d, redraw);
-  if (reveal.length > 0) return h('div', { class: 'draft-bar' }, h('div', { class: 'clock' }, h('span', { class: 'clock-k' }, 'Lottery'), h('span', { class: 'clock-main' }, `${d.lottery.length} of ${d.lotteryOf}`)), h('div', { class: 'draft-actions' }, ...reveal));
+  // The lottery has its own page: until it is turned over the band is a link to it (the order is not given away here).
+  if (d.lottery.length < d.lotteryOf) return h('div', { class: 'draft-bar' }, h('div', { class: 'draft-actions' }, h('a', { class: 'btn primary', href: '#/lottery', 'data-act': 'to-lottery' }, 'Draft lottery')));
   const c = d.onClock;
   const mineNow = c !== null && c.mine && !d.auto;
   // With Auto on, the staff makes his picks too: the run goes to the end.
@@ -98,9 +98,7 @@ export async function draftPage(app: App, root: HTMLElement): Promise<void> {
     const oldBox = root.querySelector<HTMLElement>('.picks');
     root.replaceChildren(...[
       h('div', { class: 'page-head' }, h('div', { class: 'head-title' }, h('h1', null, 'Draft'), h('span', { class: 'draft-year num' }, String(v.year))), picksStrip(v.picks)),
-      day === undefined ? null : clockBand(app, day, act, redraw),
-      // The places stay up from the summer's opening until the first pick is made.
-      day !== undefined && day.at === 0 && !day.done ? lotteryList(day) : null,
+      day === undefined ? null : clockBand(app, day, act),
       panel,
       prospectBoard(app, v.rows, state, { mode: 'rank', leagues: v.leagues, extra, ...(mineOnClock ? { onDraft: draftIt } : {}) })].filter((x): x is HTMLElement => x !== null));
     keepPicksScroll(oldBox, root.querySelector<HTMLElement>('.picks'));

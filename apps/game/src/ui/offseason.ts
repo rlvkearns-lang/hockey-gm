@@ -128,7 +128,7 @@ export async function offseasonPage(app: App, root: HTMLElement): Promise<void> 
   const step = app.summary?.summer ?? 'ready';
   const start = () => step === 'ready'
     ? h('button', { type: 'button', class: 'primary big os-start', 'data-start': '', onclick: () => { void app.startSeason(); } }, `Start ${v.next}`)
-    : h('a', { class: 'btn primary big os-start', href: '#/draft', 'data-step': step }, step === 'lottery' ? 'Draft lottery' : 'Draft');
+    : h('a', { class: 'btn primary big os-start', href: step === 'lottery' ? '#/lottery' : '#/draft', 'data-step': step }, step === 'lottery' ? 'Draft lottery' : 'Draft');
   const nick = (c: { id: string; name: string }) => splitClub(c.name).nick;
 
   const head = h('header', { class: 'os-head' },

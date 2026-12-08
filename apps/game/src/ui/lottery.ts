@@ -1,5 +1,5 @@
 /**
- * The lottery list and the buttons that run draft day, shared by the off-season page and the Draft page. The list shows the 16 places from the 16th up to
+ * The Draft lottery page (#/lottery) and the pieces that run draft day, shared with the Draft page. The list shows the 16 places from the 16th up to
  * the 1st; a place not yet turned over is a bare number. A team that moved shows where it stood and where it is now, with the page's up and down marks.
  * Every command replies with the board as it now stands (and the top bar's summary), which the page redraws from.
  */
@@ -50,4 +50,25 @@ export function revealButtons(app: App, v: DraftDayView, then: (b: DraftBoardVie
     h('button', { type: 'button', class: 'primary', 'data-act': 'reveal', onclick: go(false) }, 'Reveal'),
     h('button', { type: 'button', 'data-act': 'reveal-all', onclick: go(true) }, 'Reveal all'),
   ];
+}
+
+/**
+ * The Draft lottery page: the year, the count turned over, "Reveal" and "Reveal all", the places, and once every place is turned over a primary "Draft"
+ * that goes to the Draft page. After the draft has begun the page still shows the lottery's result.
+ */
+export async function lotteryPage(app: App, root: HTMLElement): Promise<void> {
+  const paint = (b: DraftBoardView): void => {
+    const d = b.day;
+    const head = h('div', { class: 'page-head' }, h('div', { class: 'head-title' }, h('h1', null, 'Draft lottery'), h('span', { class: 'draft-year num' }, String(b.year))));
+    if (d === undefined) { root.replaceChildren(head); return; }
+    const all = d.lottery.length >= d.lotteryOf;
+    const reveal = revealButtons(app, d, paint);
+    root.replaceChildren(head,
+      h('div', { class: 'draft-bar' },
+        h('div', { class: 'clock' }, h('div', { class: 'clock-cell' }, h('span', { class: 'clock-k' }, 'Turned over'), h('span', { class: 'clock-main num', 'data-count': '' }, `${d.lottery.length} of ${d.lotteryOf}`))),
+        h('div', { class: 'draft-actions' }, ...reveal,
+          all ? h('button', { type: 'button', class: 'primary', 'data-act': 'to-draft', onclick: () => app.go('#/draft') }, 'Draft') : null)),
+      lotteryList(d));
+  };
+  paint(await app.client.get({ kind: 'draftBoard' }));
 }

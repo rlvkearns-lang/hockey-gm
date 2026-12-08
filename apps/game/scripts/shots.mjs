@@ -44,15 +44,17 @@ async function navTo(f, hash) {
   await f.click(`.menu-row[href="${hash}"]`);
 }
 /**
- * The summer's steps since the draft came in: the final lands on the Draft page (#/draft, .page-draft); the off-season page is at
- * #/offseason. To start the next season the lottery is turned over, the picks go to the staff and the draft is run to its end;
- * then the top bar's start button is there.
+ * The summer's steps: the final lands on the lottery page (#/lottery, .page-lottery); its "Draft" button goes to the Draft page (#/draft,
+ * .page-draft); the off-season page is at #/offseason. To start the next season the lottery is turned over, the picks go to the staff and the
+ * draft is run to its end; then the top bar's start button is there.
  */
 async function runDraft(p) {
-  await p.evaluate(() => { location.hash = '#/draft'; });
-  await p.waitForSelector('.page-draft');
-  await p.waitForSelector('[data-act="reveal-all"], [data-act="auto"]');
+  await p.evaluate(() => { location.hash = '#/lottery'; });
+  await p.waitForSelector('.page-lottery');
   if (await p.$('[data-act="reveal-all"]')) await p.click('[data-act="reveal-all"]');
+  await p.waitForSelector('[data-act="to-draft"]');
+  await p.click('[data-act="to-draft"]');
+  await p.waitForSelector('.page-draft');
   await p.waitForSelector('[data-act="auto"]');
   if ((await p.getAttribute('[data-act="auto"]', 'aria-pressed')) !== 'true') await p.click('[data-act="auto"]');
   await p.waitForSelector('[data-act="sim-end"]:not([disabled])');
@@ -683,7 +685,7 @@ rmSync(join(out, '_save.json'), { force: true });
   const toTheFinal = async () => {
     await sim(pg, 'seasonEnd');
     await sim(pg, 'end');
-    await pg.waitForSelector('.page-draft');
+    await pg.waitForSelector('.page-lottery');
   };
   const toTheOffseason = async () => {
     await pg.evaluate(() => { location.hash = '#/offseason'; });
@@ -860,7 +862,7 @@ rmSync(join(out, '_save.json'), { force: true });
   await pg.evaluate(() => { location.hash = '#/home'; });
   await sim(pg, 'seasonEnd');
   await sim(pg, 'end');
-  await pg.waitForSelector('.page-draft');
+  await pg.waitForSelector('.page-lottery');
   await pg.evaluate(() => { location.hash = '#/home'; });
   await pg.waitForSelector('.home-grid');
   log.checks.tickers.offseasonLabel = await pg.$eval('.tkr-cal', (e) => e.textContent);

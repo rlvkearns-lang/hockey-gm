@@ -127,8 +127,12 @@ describe('a draft can always end', () => {
 });
 
 describe('the top bar', () => {
-  it('marks the step link current on the Draft page and dims it while busy', () => {
+  it('marks the step link current on its own page (Draft lottery on #/lottery, Draft on #/draft) and dims it while busy', () => {
     const b = topBar(() => {}, () => {});
+    b.update({ ...midSeason, phase: 'offseason', nextSeason: '2027-28', summer: 'lottery', stops: [] }, 'lottery');
+    expect(b.el.querySelector('.sim a[data-step]')!.getAttribute('aria-current')).toBe('page');
+    b.update({ ...midSeason, phase: 'offseason', nextSeason: '2027-28', summer: 'lottery', stops: [] }, 'draft');
+    expect(b.el.querySelector('.sim a[data-step]')!.getAttribute('aria-current')).toBeNull();
     b.update({ ...midSeason, phase: 'offseason', nextSeason: '2027-28', summer: 'draft', stops: [] }, 'draft');
     const a = () => b.el.querySelector('.sim a[data-step]')!;
     expect(a().getAttribute('aria-current')).toBe('page');
@@ -145,14 +149,14 @@ describe('the top bar', () => {
     b.update({ ...midSeason, phase: 'offseason', nextSeason: '2027-28', summer: step, stops: [] }, 'draft');
     return { el: b.el, starts };
   };
-  it('"Draft lottery" and "Draft" go to #/draft and have no start button; "Start 2027-28" starts', () => {
+  it('"Draft lottery" goes to #/lottery and "Draft" to #/draft, with no start button; "Start 2027-28" starts', () => {
     for (const [step, label] of [['lottery', 'Draft lottery'], ['draft', 'Draft']] as const) {
       const { el } = bar(step);
       const btns = [...el.querySelectorAll('.sim button, .sim a')];
       expect(btns.map((b) => b.textContent)).toEqual([label]);
       expect(btns[0]!.classList.contains('primary')).toBe(true);
       expect(btns[0]!.getAttribute('data-step')).toBe(step);
-      expect(btns[0]!.getAttribute('href')).toBe('#/draft');
+      expect(btns[0]!.getAttribute('href')).toBe(step === 'lottery' ? '#/lottery' : '#/draft');
       expect(el.querySelector('[data-start]')).toBeNull();
     }
     const { el, starts } = bar('ready');
@@ -171,7 +175,7 @@ describe('the off-season page', () => {
     expect([...root.querySelectorAll('h2')].map((e) => e.textContent)).not.toContain('Lottery');
     expect(root.querySelector('.lottery')).toBeNull();
     expect(foot(root).map((b) => b.textContent)).toEqual(['Draft lottery']);
-    expect(foot(root)[0]!.getAttribute('href')).toBe('#/draft');
+    expect(foot(root)[0]!.getAttribute('href')).toBe('#/lottery');
     r.call({ type: 'lotteryReveal', all: true });
     root = await page(offseasonPage, r.app);
     expect(foot(root).map((b) => b.textContent)).toEqual(['Draft']);

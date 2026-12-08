@@ -165,7 +165,7 @@ describe('the calendar ticker', () => {
     await until(() => /Played/.test($('.status')!.textContent ?? ''));
     await idle();
     $<HTMLButtonElement>('.sim button[data-stop="end"]')!.click();
-    await until(() => $('.page-draft'), 60_000);
+    await until(() => $('.page-lottery, .page-draft'), 60_000);
     await idle();
     await until(() => /OFF-SEASON/.test(calendar()?.textContent ?? ''));
     expect(days()).toHaveLength(0);
