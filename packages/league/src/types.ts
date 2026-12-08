@@ -355,6 +355,12 @@ export type Signing = { id: string; name: string; position: string; from: string
 export type DeadMoney = { id: string; name: string; hit: number; through: string };
 /** A computer team's standing offer to a free agent. */
 export type MarketBid = { player: string; club: string; terms: Terms };
+/** Where the GM's offer to a free agent stands today. */
+export type OfferStand = 'leading' | 'mix' | 'behind';
+/** The largest gap between the offer that won and the GM's: more money, longer or shorter term, a bigger role, a contender, his old team, or no gap over 2%. */
+export type LostReason = 'money' | 'longer' | 'shorter' | 'role' | 'contender' | 'home' | 'close';
+/** The GM's offer to a free agent and where it stands; `lost` once the man signed elsewhere. Kept until the next season starts. */
+export type GmOffer = { player: string; name: string; terms: Terms; stand?: OfferStand; lost?: { to: string; terms: Terms; reason: LostReason } };
 export type MarketState = {
   /** 'season': outside the summer's market (also the summer before the draft ends). 'resign', 'fa': the two windows. 'done': the summer is finished. */
   step: 'season' | 'resign' | 'fa' | 'done';
@@ -365,6 +371,8 @@ export type MarketState = {
   directions: Record<string, Direction>;
   /** Computer teams' standing offers to free agents. */
   bids: MarketBid[];
+  /** The GM's offers (and, with the staff acting, the user's team's bids). Absent reads as none. */
+  offers: GmOffer[];
   /** This summer's signings, whole league. Emptied when the next season starts. */
   signed: Signing[];
 };

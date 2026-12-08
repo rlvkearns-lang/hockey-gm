@@ -478,7 +478,7 @@ export function openSummer(state: LeagueState): LeagueState {
     retired, risers: [], fallers: [], rookies: [], resigned: [], holes,
   };
   summary.resigned = rollContracts(st);
-  if (st.market !== undefined) st.market = { ...st.market, step: 'season', day: 0, bids: [], signed: [], directions: directionsOf(st) };
+  if (st.market !== undefined) st.market = { ...st.market, step: 'season', day: 0, bids: [], offers: [], signed: [], directions: directionsOf(st) };
   st.history.push(entry);
   summary.awards = awards;
   st.awards = [...(st.awards ?? []), awards];
@@ -580,7 +580,7 @@ export function startNextSeason(input: LeagueState): LeagueState {
   const start = `${year}-10-07`;
   const rookies = new Set(o.rookies.map((r) => r.id));
   const clubs = state.clubs.map((c) => ({ ...c, players: c.players.map((p) => (rookies.has(p.id) ? p : { ...p, age: p.age + 1 })) }));
-  const market = state.market === undefined ? undefined : { ...state.market, step: 'season' as const, day: 0, bids: [], signed: [] };
+  const market = state.market === undefined ? undefined : { ...state.market, step: 'season' as const, day: 0, bids: [], offers: [], signed: [] };
   const pool = state.freeAgents === undefined ? undefined : state.freeAgents.map((f) => ({ ...f, player: { ...f.player, age: f.player.age + 1 } }));
   const schedule = generateSchedule(clubs, mix32(state.seed ^ year), 84, { start }).map((g) => ({ ...g, id: `${year}-${g.id}` }));
   const records: LeagueState['records'] = {};

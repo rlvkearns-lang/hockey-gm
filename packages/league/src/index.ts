@@ -23,4 +23,4 @@ export { displayLeague, displayTeam } from './places';
 export { regionOfLeague, makeStaff, withScouts, scoutMonth, tripScout, tripGames, sendScout, setSendFocus, cancelSend, setAutoScout, viewsOf, scoutsWhoSaw, publicScout, staffView, ourBoard, type StaffView } from './scouting';
 export { report, type Report, type Finding, type CompPlayer } from './report';
 export { minimumHit, marketShare, marketHit, preferredYears, askOf, worth, directionOf, directionsOf, groupOf } from './value';
-export { nextUpper, capNext, cannotSign, signTo, openResign, advanceMarket, marketSim } from './market';
+export { nextUpper, capNext, cannotSign, signTo, openResign, advanceMarket, marketSim, fitOf, askToday, standOf, releaseWithDeadMoney } from './market';

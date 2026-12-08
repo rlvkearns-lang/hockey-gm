@@ -3,12 +3,13 @@
  * re-sign, the rest go to the free-agent pool, and the cap is a rule. Nothing here draws from a stream of its own: the
  * asks and the teams' views come from value.ts (streams `market:...`).
  */
-import { groupOf, minimumHit, askOf, teamPays } from './value';
+import { streamOf } from './growth';
+import { groupOf, minimumHit, marketHit, preferredYears, askOf, worth, teamPays } from './value';
 import { flatContract, nextSeasonLabel } from './labels';
 import { completeSummer, without } from './offseason';
 import { standings } from './standings';
 import { TUNING } from './tuning';
-import type { ClubState, FreeAgent, LeaguePlayer, LeagueState, MarketState, OffseasonSummary, Signing, Terms } from './types';
+import type { ClubState, FreeAgent, GmOffer, LeaguePlayer, LeagueState, LostReason, MarketBid, MarketState, OffseasonSummary, OfferStand, Signing, Terms } from './types';
 
 const M = TUNING.market;
 const GROUPS = ['F', 'D', 'G'] as const;
@@ -122,15 +123,15 @@ function reserveFor(st: LeagueState, c: ClubState, upper: number, group: 'F' | '
   return GROUPS.reduce((s, g) => s + Math.max(0, TUNING.rookies.minimum[g] - have[g]) * hit, 0);
 }
 
-/** A computer team's decision on one expiring man: his ask when the team re-signs him, else null. */
-function wantsToKeep(st: LeagueState, c: ClubState, p: LeaguePlayer, upper: number): Terms | null {
+/** A computer team's decision on one expiring man: his ask when the team re-signs him, else null. `rights`: dollars of restricted men it will keep and sign at the end. */
+function wantsToKeep(st: LeagueState, c: ClubState, p: LeaguePlayer, upper: number, rights = 0): Terms | null {
   const dir = marketOf(st).directions[c.id];
   if (dir === undefined) throw new Error(`no direction for ${c.id}`);
   const rfa = isRfa(p);
   const ask = askOf(p, st, upper, rfa);
   if (ask.capHit > teamPays(st, c.id, dir, p, upper, rfa)) return null;
   const g = groupOf(p.position);
-  if (cannotSign(st, c.id, p, ask, true, reserveFor(st, c, upper, g)) !== null) return null;
+  if (cannotSign(st, c.id, p, ask, true, reserveFor(st, c, upper, g) + rights) !== null) return null;
   const mine = c.players.filter((q) => groupOf(q.position) === g);
   const rank = mine
     .map((q) => ({ id: q.id, pays: teamPays(st, c.id, dir, q, upper, isRfa(q)) }))
@@ -140,7 +141,21 @@ function wantsToKeep(st: LeagueState, c: ClubState, p: LeaguePlayer, upper: numb
   return null;
 }
 
-/** The re-signing window closes: computer teams (and the user's staff when `auto` or `staff`) decide, the rest go to the pool. */
+/** A computer team keeps the rights of a restricted man it tried and could not afford: it would pay at least `rights` of his ask. */
+function keepsRights(st: LeagueState, c: ClubState, p: LeaguePlayer, upper: number): boolean {
+  if (!isRfa(p)) return false;
+  const dir = marketOf(st).directions[c.id];
+  if (dir === undefined) throw new Error(`no direction for ${c.id}`);
+  const ask = askOf(p, st, upper, true);
+  const pays = teamPays(st, c.id, dir, p, upper, true);
+  return ask.capHit > pays && pays >= M.rights * ask.capHit;
+}
+
+/**
+ * The re-signing window closes: computer teams (and the user's staff when `auto` or `staff`) decide on their expiring men. A man kept stays on his team with a new
+ * deal; a restricted man whose team keeps his rights stays `expiring` through free agency (he signs one year at the end); the rest go to the pool.
+ * The user's own team without staff keeps every restricted man and lets the others go.
+ */
 function closeResign(state: LeagueState, staff: boolean): LeagueState {
   let st = state;
   const m = marketOf(st);
@@ -153,10 +168,15 @@ function closeResign(state: LeagueState, staff: boolean): LeagueState {
     const mine = st.clubs.find((c) => c.id === id)!.players.filter((p) => p.expiring === true).sort((a, b) => b.overall - a.overall || (a.id < b.id ? -1 : 1));
     const acts = id !== st.userClub || m.auto || staff;
     const gone = new Set<string>();
+    // The restricted men this team will keep rights to and sign at the end: their price is held back while the others are decided.
+    const held = new Map<string, number>();
+    if (acts) for (const p of mine) if (keepsRights(st, st.clubs.find((c) => c.id === id)!, p, upper)) held.set(p.id, marketHit(p, st, upper, true));
     for (const p of mine) {
-      const terms = acts ? wantsToKeep(st, st.clubs.find((c) => c.id === id)!, p, upper) : null;
-      if (terms !== null) st = signTo(st, id, p.id, terms, 'resign');
-      else gone.add(p.id);
+      const club = st.clubs.find((c) => c.id === id)!;
+      const others = [...held].reduce((a, [k, v]) => a + (k === p.id ? 0 : v), 0);
+      const terms = acts ? wantsToKeep(st, club, p, upper, others) : null;
+      if (terms !== null) { st = signTo(st, id, p.id, terms, 'resign'); held.delete(p.id); }
+      else if (acts ? !held.has(p.id) : !isRfa(p)) gone.add(p.id);
     }
     if (gone.size === 0) continue;
     const c = st.clubs.find((x) => x.id === id)!;
@@ -174,16 +194,366 @@ function closeResign(state: LeagueState, staff: boolean): LeagueState {
   return out;
 }
 
+
+// ---- Free agency ------------------------------------------------------------------------------------------------------------
+
+type Group = 'F' | 'D' | 'G';
+const FA = M.fa;
+const snap = (x: number): number => Math.round(x / M.round) * M.round;
+const snapUp = (x: number): number => Math.ceil(x / M.round - 1e-9) * M.round;
+const snapDown = (x: number): number => Math.floor(x / M.round + 1e-9) * M.round;
+/** Men a team may have signed at a group: the minimum plus what arrivals may add. */
+const roomOf = (g: Group): number => TUNING.rookies.minimum[g] + TUNING.prospects.arrive.over[g];
+const DRESSED: Record<Group, number> = { F: TUNING.dress.forwards, D: TUNING.dress.defence, G: TUNING.dress.goalies };
+/** Spots at the start of the summer's roles: top 6 F, top 4 D, the starter. */
+const ROLE: Record<Group, number> = { F: 6, D: 4, G: 1 };
+const maxHitOf = (upper: number): number => Math.floor((M.maxShare * upper) / M.round) * M.round;
+
+const offersOf = (m: MarketState): GmOffer[] => m.offers ?? [];
+
+/** The cap hit he asks today: his ask, falling from day `askDropFrom` on (of the original) down to `max(minimumHit, marketHit × askFloor)`; rounded to 25,000. */
+export function askToday(st: LeagueState, fa: FreeAgent): number {
+  const m = st.market;
+  const day = m === undefined ? 0 : m.step === 'fa' ? Math.min(m.day, FA.days) : m.step === 'done' ? FA.days : 0;
+  const upper = upperFor(st);
+  const down = Math.max(0, day - (FA.askDropFrom - 1)) * FA.askDrop;
+  const floor = Math.max(minimumHit(upper), snapUp(marketHit(fa.player, st, upper) * FA.askFloor));
+  return Math.min(fa.ask.capHit, Math.max(snap(fa.ask.capHit * (1 - down)), floor));
+}
+
+type FitParts = { role: number; winning: number; home: number; personal: number };
+function fitParts(st: LeagueState, clubId: string, fa: FreeAgent): FitParts {
+  const c = st.clubs.find((x) => x.id === clubId);
+  if (c === undefined) throw new Error(`no team ${clubId}`);
+  const F = FA.fit;
+  const p = fa.player, g = groupOf(p.position);
+  let better = 0;
+  for (const q of c.players) if (groupOf(q.position) === g && q.overall > p.overall) better++;
+  const dir = st.market?.directions[clubId];
+  let winning = dir === 'contending' ? F.contend : dir === 'rebuilding' ? -F.contend : 0;
+  if (p.age <= FA.youngAge) winning = -winning;
+  return {
+    role: better < ROLE[g] ? F.role : 0,
+    winning,
+    home: fa.from === clubId ? F.home : 0,
+    personal: (streamOf(st.seed, p.id, `market:fit:${st.season}:${clubId}`)() * 2 - 1) * F.personal,
+  };
+}
+
+/** How much better a team is for a free agent than a plain offer: 1 plus role, winning, old team and his personal draw for that team (seeded: `market:fit:<season>:<clubId>`). */
+export function fitOf(st: LeagueState, clubId: string, fa: FreeAgent): number {
+  const f = fitParts(st, clubId, fa);
+  return 1 + f.role + f.winning + f.home + f.personal;
+}
+
+/** Where an offer worth `mine` stands among the others' worths: 'mix' when it is the only one or within `stand` of the best, 'leading' when it is the best, else 'behind'. */
+export function standOf(mine: number, others: number[]): OfferStand {
+  if (others.length === 0) return 'mix';
+  const best = Math.max(...others);
+  if (mine >= best) return 'leading';
+  return mine >= best * (1 - FA.stand) ? 'mix' : 'behind';
+}
+
+/** The single reason the winner's offer beat the GM's: the largest gap in the winner's favour, in the order money, years, role, winning, old team; 'close' when no gap is over `close`. */
+function reasonOf(st: LeagueState, fa: FreeAgent, winner: { club: string; terms: Terms }, mine: { club: string; terms: Terms }): LostReason {
+  const prefer = preferredYears(fa.player, st);
+  const yf = (t: Terms): number => Math.max(0, 1 - M.yearCost * Math.abs(t.years - prefer));
+  const a = fitParts(st, winner.club, fa), b = fitParts(st, mine.club, fa);
+  const gaps: [LostReason, number][] = [
+    ['money', winner.terms.capHit / mine.terms.capHit - 1],
+    [winner.terms.years > mine.terms.years ? 'longer' : 'shorter', yf(mine.terms) === 0 ? (yf(winner.terms) > 0 ? Infinity : 0) : yf(winner.terms) / yf(mine.terms) - 1],
+    ['role', a.role - b.role],
+    ['contender', a.winning - b.winning],
+    ['home', a.home - b.home],
+  ];
+  let best: [LostReason, number] = ['close', FA.close];
+  for (const g of gaps) if (g[1] > best[1]) best = g;
+  return best[0];
+}
+
+/** What a team already holds in a summer: signed men by group, the restricted men it will qualify, what they will cost, and its cap now. */
+type Hold = { signed: Record<Group, number>; pend: Record<Group, number>; pendHit: number; payroll: number };
+function holdOf(st: LeagueState, c: ClubState, upper: number): Hold {
+  const signed = { F: 0, D: 0, G: 0 }, pend = { F: 0, D: 0, G: 0 };
+  let pendHit = 0;
+  for (const p of c.players) {
+    if (p.expiring === true) { pend[groupOf(p.position)]++; pendHit += marketHit(p, st, upper, true); } else signed[groupOf(p.position)]++;
+  }
+  return { signed, pend, pendHit, payroll: capNext(st, c.id) };
+}
+
+/** Dollars a computer team keeps back: its qualified men and each roster spot short of the minimums (counting `extra` standing bids and `plus` one more at `g`) at the rookie hit. */
+function reserveOf(h: Hold, upper: number, extra: Record<Group, number>, g: Group | null): number {
+  const hit = Math.max(TUNING.rookies.contract.capHit, minimumHit(upper));
+  return h.pendHit + GROUPS.reduce((s, k) => s + Math.max(0, TUNING.rookies.minimum[k] - h.signed[k] - h.pend[k] - extra[k] - (k === g ? 1 : 0)) * hit, 0);
+}
+
+const EMPTY = (): Record<Group, number> => ({ F: 0, D: 0, G: 0 });
+
 /**
- * One step of the summer's market. In this task: 'resign' → computer teams (and the user's staff when `auto` or `staff`) decide on their expiring men,
- * the rest go to the pool, then the summer completes ('done'). Task 3 puts free agency between.
+ * A man leaves a team for the pool with dead money: he is `barred` from that team, priced as a free agent, day 11 (after free agency); the team carries
+ * `buyout.share` of his cap hit (`youngShare` under `youngAge`, rounded to 25,000) for twice his remaining years from next season on.
+ */
+export function releaseWithDeadMoney(state: LeagueState, clubId: string, playerId: string): LeagueState {
+  const B = M.buyout;
+  const c = state.clubs.find((x) => x.id === clubId);
+  const p = c?.players.find((x) => x.id === playerId);
+  if (c === undefined || p === undefined || p.contract === null) throw new Error(`${playerId} has no contract with ${clubId}`);
+  const first = firstSeasonOf(state);
+  const remaining = Math.max(1, p.contract.years.filter((y) => y.season >= first).length);
+  let through = first;
+  for (let i = 1; i < 2 * remaining; i++) through = nextSeasonLabel(through);
+  const hit = Math.max(M.round, snap(p.contract.capHit * (p.age < B.youngAge ? B.youngShare : B.share)));
+  const r = without(c, new Set([playerId]), () => p.name, 'bought out');
+  const { expiring: _x, ...plain } = p;
+  const clubs = state.clubs.map((x) => (x.id === clubId ? { ...r.club, deadMoney: [...(c.deadMoney ?? []), { id: p.id, name: p.name, hit, through }] } : x));
+  const pool: FreeAgent[] = [...(state.freeAgents ?? []), { player: plain, from: clubId, ask: askOf(plain, state, upperFor(state), false), day: 11, barred: clubId }];
+  const out: LeagueState = { ...state, clubs, freeAgents: pool };
+  if (clubId === state.userClub && r.holes.length > 0 && state.offseason !== null) out.offseason = { ...state.offseason, holes: [...state.offseason.holes, ...r.holes] };
+  return out;
+}
+
+/** One free-agency day: dead bids go, computer teams bid, each man with offers decides (best first), the GM's offers are told where they stand. */
+function playDay(state: LeagueState, acting: boolean): LeagueState {
+  let st = state;
+  const m0 = marketOf(st);
+  const day = m0.day;
+  const upper = nextUpper(st);
+  const user = st.userClub;
+  let bids: MarketBid[] = [...m0.bids];
+  let offers: GmOffer[] = offersOf(m0).slice();
+  const pool = (): Map<string, FreeAgent> => new Map((st.freeAgents ?? []).map((f) => [f.player.id, f] as const));
+  const holds = new Map<string, Hold>();
+  const hold = (id: string): Hold => {
+    let h = holds.get(id);
+    if (h === undefined) { h = holdOf(st, st.clubs.find((c) => c.id === id)!, upper); holds.set(id, h); }
+    return h;
+  };
+  const acts = (id: string): boolean => id !== user || acting;
+  /** Why this team cannot take him on these terms now (null: it can). A computer team (or the staff) keeps its reserve; the GM's own offers stand alone. */
+  const cannot = (id: string, f: FreeAgent, terms: Terms): string | null => {
+    if (f.barred === id) return 'Barred';
+    const own = f.from === id;
+    if (!acts(id)) return cannotSign(st, id, f.player, terms, own, 0);
+    const h = hold(id), g = groupOf(f.player.position);
+    if (h.signed[g] + h.pend[g] >= roomOf(g)) return 'No roster spot';
+    return cannotSign(st, id, f.player, terms, own, reserveOf(h, upper, EMPTY(), g));
+  };
+  const paysMemo = new Map<string, number>();
+  const pays = (id: string, f: FreeAgent): number => {
+    const k = id + '|' + f.player.id;
+    let v = paysMemo.get(k);
+    if (v === undefined) { v = teamPays(st, id, m0.directions[id]!, f.player, upper, false); paysMemo.set(k, v); }
+    return v;
+  };
+  const asks = new Map<string, number>();
+  for (const f of st.freeAgents ?? []) asks.set(f.player.id, askToday(st, f));
+
+  // 1. Offers that can no longer be honoured go.
+  const prune = (): void => {
+    const p = pool();
+    bids = bids.filter((b) => { const f = p.get(b.player); return f !== undefined && cannot(b.club, f, b.terms) === null; });
+    offers = offers.filter((o) => { if (o.lost !== undefined) return true; const f = p.get(o.player); return f !== undefined && cannot(user, f, o.terms) === null; });
+  };
+  prune();
+
+  // 2. Computer teams bid, in an order drawn for the day.
+  const order = st.clubs.map((c) => ({ id: c.id, r: streamOf(st.seed, c.id, `market:order:${st.season}:${day}`)() })).sort((a, b) => a.r - b.r || (a.id < b.id ? -1 : 1)).map((x) => x.id);
+  const poolNow = [...(st.freeAgents ?? [])].sort((a, b) => b.player.overall - a.player.overall || (a.player.id < b.player.id ? -1 : 1));
+  const groupOfMan = new Map(poolNow.map((f) => [f.player.id, groupOf(f.player.position)] as const));
+  for (const id of order) {
+    if (!acts(id)) continue;
+    const c = st.clubs.find((x) => x.id === id)!;
+    const h = hold(id);
+    const standing = { dollars: 0, n: EMPTY(), have: new Set<string>() };
+    for (const b of bids) if (b.club === id) { standing.dollars += b.terms.capHit; standing.n[groupOfMan.get(b.player) ?? 'F']++; standing.have.add(b.player); }
+    if (id === user) for (const o of offers) if (o.lost === undefined) { standing.dollars += o.terms.capHit; standing.n[groupOfMan.get(o.player) ?? 'F']++; standing.have.add(o.player); }
+    const weakest: Record<Group, number> = { F: -Infinity, D: -Infinity, G: -Infinity };
+    for (const g of GROUPS) {
+      const best = c.players.filter((p) => groupOf(p.position) === g).map((p) => p.overall).sort((a, b) => b - a);
+      weakest[g] = best.length < DRESSED[g] ? -Infinity : best[DRESSED[g] - 1]!;
+    }
+    const cands: { f: FreeAgent; g: Group; pay: number; ask: number }[] = [];
+    for (const f of poolNow) {
+      if (f.barred === id || standing.have.has(f.player.id)) continue;
+      const g = groupOf(f.player.position);
+      const ask = asks.get(f.player.id)!;
+      const pay = pays(id, f);
+      if (pay < ask) continue;
+      const count = h.signed[g] + h.pend[g] + standing.n[g];
+      if (count >= roomOf(g)) continue;
+      if (!(h.signed[g] + h.pend[g] + standing.n[g] < TUNING.rookies.minimum[g] || f.player.overall > weakest[g])) continue;
+      cands.push({ f, g, pay, ask });
+    }
+    cands.sort((a, b) => b.pay - b.ask - (a.pay - a.ask) || (a.f.player.id < b.f.player.id ? -1 : 1));
+    const used = new Set<Group>();
+    let made = 0;
+    for (const x of cands) {
+      if (made >= FA.offersPerDay) break;
+      if (used.has(x.g)) continue;
+      const own = x.f.from === id;
+      const years = Math.min(preferredYears(x.f.player, st), own ? M.maxYears.own : M.maxYears.other);
+      const capHit = Math.max(minimumHit(upper), Math.min(maxHitOf(upper), snap(Math.min(x.pay, x.ask * (1 + Math.min(FA.eagerMax, FA.eager * (x.pay / x.ask - 1)))))));
+      const terms = { years, capHit };
+      if (cannotSign(st, id, x.f.player, terms, own, standing.dollars + reserveOf(h, upper, standing.n, x.g)) !== null) continue;
+      if (id === user) offers.push({ player: x.f.player.id, name: x.f.player.name, terms });
+      else bids.push({ player: x.f.player.id, club: id, terms });
+      standing.dollars += capHit; standing.n[x.g]++;
+      used.add(x.g); made++;
+    }
+  }
+
+  // 3. Men with offers decide, best men first.
+  const bar = (f: FreeAgent): number => asks.get(f.player.id)! * (FA.bar - FA.barDrop * (day - 1));
+  const deciders = (st.freeAgents ?? []).filter((f) => bids.some((b) => b.player === f.player.id) || offers.some((o) => o.player === f.player.id && o.lost === undefined))
+    .map((f) => ({ f, hit: marketHit(f.player, st, upper) }))
+    .sort((a, b) => b.hit - a.hit || (a.f.player.id < b.f.player.id ? -1 : 1));
+  const rank = (f: FreeAgent): { club: string; terms: Terms; worth: number }[] => {
+    const prefer = preferredYears(f.player, st);
+    const list: { club: string; terms: Terms; worth: number }[] = [];
+    for (const b of bids) if (b.player === f.player.id) list.push({ club: b.club, terms: b.terms, worth: worth(b.terms, prefer) * fitOf(st, b.club, f) });
+    for (const o of offers) if (o.player === f.player.id && o.lost === undefined) list.push({ club: user, terms: o.terms, worth: worth(o.terms, prefer) * fitOf(st, user, f) });
+    return list.sort((a, b) => b.worth - a.worth || b.terms.capHit - a.terms.capHit || (a.club < b.club ? -1 : a.club > b.club ? 1 : 0));
+  };
+  for (const { f } of deciders) {
+    if (!pool().has(f.player.id)) continue;
+    const list = rank(f).filter((x) => cannot(x.club, f, x.terms) === null);
+    const best = list[0];
+    if (best === undefined || best.worth < bar(f)) continue;
+    st = signTo(st, best.club, f.player.id, best.terms, 'fa');
+    holds.delete(best.club);
+    bids = bids.filter((b) => b.player !== f.player.id);
+    offers = offers.flatMap((o) => {
+      if (o.player !== f.player.id || o.lost !== undefined) return [o];
+      if (best.club === user) return [];
+      return [{ ...o, lost: { to: best.club, terms: best.terms, reason: reasonOf(st, f, best, { club: user, terms: o.terms }) } }];
+    });
+    prune();
+  }
+
+  // 4. Where the offers still standing are.
+  const left = pool();
+  offers = offers.map((o) => {
+    if (o.lost !== undefined) return o;
+    const f = left.get(o.player);
+    if (f === undefined) return o;
+    const list = rank(f);
+    const mine = list.find((x) => x.club === user && x.terms.years === o.terms.years && x.terms.capHit === o.terms.capHit);
+    if (mine === undefined) return o;
+    return { ...o, stand: standOf(mine.worth, list.filter((x) => x !== mine).map((x) => x.worth)) };
+  });
+  return { ...st, market: { ...st.market!, bids, offers, day: day + 1 } };
+}
+
+/**
+ * After day 10, in standings order (worst first): a team under the lower limit overpays the best men left; a team short of the dressed minimums fills from the pool at the
+ * minimum for a year; every restricted man still on his team signs for one year at his restricted market price; a team over the limit buys out its worst value.
+ */
+function settle(state: LeagueState, acting: boolean): LeagueState {
+  let st = state;
+  const m = marketOf(st);
+  const upper = nextUpper(st);
+  const lower = Math.floor((upper * TUNING.capLimits.lower) / 100_000) * 100_000;
+  const order = standings(st).map((r) => r.club).reverse();
+  const acts = (id: string): boolean => id !== st.userClub || acting;
+  const fresh = (): FreeAgent[] => [...(st.freeAgents ?? [])].sort((a, b) => b.player.overall - a.player.overall || (a.player.id < b.player.id ? -1 : 1));
+  const hold = (id: string): Hold => holdOf(st, st.clubs.find((c) => c.id === id)!, upper);
+  const fits = (id: string, f: FreeAgent, terms: Terms): boolean => {
+    if (f.barred === id) return false;
+    const h = hold(id), g = groupOf(f.player.position), own = f.from === id;
+    if (h.signed[g] + h.pend[g] >= roomOf(g)) return false;
+    return cannotSign(st, id, f.player, terms, own, acts(id) ? reserveOf(h, upper, EMPTY(), g) : 0) === null;
+  };
+
+  // The floor.
+  for (const id of order) {
+    if (!acts(id)) continue;
+    const c = () => st.clubs.find((x) => x.id === id)!;
+    for (let guard = 0; guard < 40; guard++) {
+      const h = hold(id);
+      if (h.payroll + h.pendHit >= lower) break;
+      const weakest = (g: Group): number => {
+        const o = c().players.filter((p) => groupOf(p.position) === g).map((p) => p.overall).sort((a, b) => b - a);
+        return o.length < DRESSED[g] ? -Infinity : o[DRESSED[g] - 1]!;
+      };
+      const short = lower - h.payroll - h.pendHit;
+      let signed = false;
+      for (const f of fresh()) {
+        const g = groupOf(f.player.position);
+        if (f.player.overall < weakest(g)) continue;
+        const ask = askToday(st, f);
+        const terms = { years: 1, capHit: Math.min(snapDown(ask * (1 + M.floorOver)), Math.max(ask, snapUp(short))) };
+        if (!fits(id, f, terms)) continue;
+        st = signTo(st, id, f.player.id, terms, 'fa');
+        signed = true;
+        break;
+      }
+      if (!signed) break;
+    }
+  }
+
+  // The dressed minimum, at the league minimum for a year.
+  for (const id of order) {
+    for (const g of ['G', 'D', 'F'] as const) {
+      for (let guard = 0; guard < 8; guard++) {
+        const h = hold(id);
+        if (h.signed[g] + h.pend[g] >= DRESSED[g]) break;
+        const terms = { years: 1, capHit: minimumHit(upper) };
+        const f = fresh().find((x) => groupOf(x.player.position) === g && fits(id, x, terms));
+        if (f === undefined) break;
+        st = signTo(st, id, f.player.id, terms, 'fill');
+      }
+    }
+  }
+
+  // The restricted men still held sign for a year at market.
+  for (const id of order) {
+    for (const p of st.clubs.find((c) => c.id === id)!.players.filter((x) => x.expiring === true)) {
+      st = signTo(st, id, p.id, { years: 1, capHit: marketHit(p, st, upper, true) }, 'qualify');
+    }
+  }
+
+  // A computer team over the limit buys out its worst value for money.
+  for (const id of order) {
+    if (!acts(id)) continue;
+    // The arrivals that fill the roster to the minimums are signed after this, at the rookie hit: their room is held back.
+    const over = (): boolean => {
+      const h = hold(id);
+      return h.payroll + reserveOf(h, upper, EMPTY(), null) > upper;
+    };
+    for (let guard = 0; guard < 30 && over(); guard++) {
+      const c = st.clubs.find((x) => x.id === id)!;
+      const thisSummer = new Set(marketOf(st).signed.map((s) => s.id));
+      const all = c.players.filter((p) => p.contract !== null);
+      const old = all.filter((p) => !thisSummer.has(p.id));
+      const dir = m.directions[id]!;
+      const worst = (old.length > 0 ? old : all)
+        .map((p) => ({ p, ratio: p.contract!.capHit / Math.max(1, teamPays(st, id, dir, p, upper, false)) }))
+        .sort((a, b) => b.ratio - a.ratio || (a.p.id < b.p.id ? -1 : 1))[0];
+      if (worst === undefined) break;
+      st = releaseWithDeadMoney(st, id, worst.p.id);
+    }
+  }
+  return st;
+}
+
+/**
+ * One step of the summer's market. 'resign' → computer teams (and the user's staff when `auto` or `staff`) decide on their expiring men, the window closes and free
+ * agency opens on day 1. 'fa' → the open day is played and the next one opens; after day 10 the leftovers are settled and the summer completes ('done').
  */
 export function advanceMarket(st: LeagueState, opts?: { staff?: boolean }): LeagueState {
   const m = marketOf(st);
   if (m.step === 'done') return st;
   if (m.step === 'season') throw new Error('the re-signing window is not open: the draft is not over');
-  const closed = m.step === 'resign' ? closeResign(st, opts?.staff === true) : st;
-  const finished = completeSummer(closed);
+  const staff = opts?.staff === true;
+  if (m.step === 'resign') {
+    const closed = closeResign(st, staff);
+    return { ...closed, market: { ...closed.market!, step: 'fa', day: 1, bids: [] } };
+  }
+  const played = playDay(st, staff || m.auto);
+  if (m.day < FA.days) return played;
+  const settled = settle(played, staff || m.auto);
+  const finished = completeSummer({ ...settled, market: { ...settled.market!, bids: [] } });
   return { ...finished, market: { ...finished.market!, step: 'done', day: 0 } };
 }
 

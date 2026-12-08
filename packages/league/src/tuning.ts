@@ -130,6 +130,23 @@ export const TUNING = {
     maxYears: { own: 7, other: 6 }, teamError: 0.06,
     /** Computer teams re-sign only men among their best `keep` of the group. A team keeps room for the men `TUNING.rookies.minimum` asks (each spot short is counted at the rookie cap hit). */
     keep: { F: 13, D: 7, G: 2 },
+    /**
+     * Free agency (market.ts): `days` of it, `offersPerDay` new bids a computer team makes a day; a man signs the best offer when its worth
+     * (cap hit with the years rule, times the team's fit) is at least his bar: `bar` of his ask on day 1, `barDrop` less each later day. His cap ask
+     * falls `askDrop` of the original a day from day `askDropFrom`, never under `askFloor` of his market hit. A team bids `eager` of the gap between
+     * what it would pay and his ask above the ask, at most `eagerMax`. `fit`: role, contending (rebuilding is minus; swapped for a man of 23 or
+     * younger), his old team, and the personal draw (plus or minus). `stand`: within this of the best offer is 'mix'; `close`: a gap under this names no reason.
+     */
+    fa: {
+      days: 10, offersPerDay: 2, bar: 0.97, barDrop: 0.03, askDropFrom: 4, askDrop: 0.03, askFloor: 0.85, eager: 0.5, eagerMax: 0.08,
+      fit: { role: 0.06, contend: 0.04, home: 0.03, personal: 0.05 }, stand: 0.05, close: 0.02, youngAge: 23,
+    },
+    /** After the ten days, a team under the lower limit overpays (one year, up to this share over his ask). */
+    floorOver: 0.15,
+    /** A restricted man's team keeps his rights when it would pay at least this share of his ask. */
+    rights: 0.85,
+    /** A buy-out: dead money for twice the remaining years, each year this share of the cap hit (`youngShare` for a man under `youngAge`). */
+    buyout: { share: 1 / 3, youngShare: 1 / 6, youngAge: 26 },
     direction: { contendRank: 10, bubbleRank: 18, youngAge: 27.5, bend: 0.08, old: 28, young: 24 },
     curve: {
       F: [[71, 0.0093], [73, 0.0109], [74, 0.0109], [75, 0.0109], [76, 0.0244], [77, 0.0244], [79, 0.0244], [81, 0.0344], [83, 0.0453], [85, 0.0636], [88, 0.0737], [91, 0.0744], [95, 0.1049]],
