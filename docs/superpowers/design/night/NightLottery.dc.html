@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Night edition draft lottery</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,700&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;family=IBM+Plex+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#ece7da;text-decoration:none}a:hover{color:#fff}
+.k{font:600 11px/1 'IBM Plex Sans',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#a39f92}
+.m{font:13px/1 'IBM Plex Mono',monospace;color:#a39f92}
+.tb{font:500 13px/1 'IBM Plex Sans',sans-serif;padding:11px 16px;background:#15171a;color:#ece7da;border:1px solid #55585c;border-radius:2px;cursor:pointer}
+.tc{font:600 11px/1 'IBM Plex Mono',monospace;padding:4px 0;width:38px;text-align:center;border-radius:2px;display:inline-block}
+.lo{display:grid;grid-template-columns:26px 38px minmax(0,1fr) auto;gap:12px;align-items:center;height:37px;box-sizing:border-box;padding:0 10px;border-bottom:1px solid #2c2f33;font:15px/1 'IBM Plex Sans',sans-serif}
+.lo .p{font:13px/1 'IBM Plex Mono',monospace;color:#a39f92;text-align:right}
+</style>
+</helmet>
+<div style="width: 1440px; height: 900px; box-sizing: border-box; background: #15171a; color: #ece7da; font-family: 'IBM Plex Sans', sans-serif; padding: 26px 48px 26px; display: flex; flex-direction: column; gap: 16px; overflow: hidden">
+<header style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #ece7da; padding-bottom: 14px">
+<div style="display: flex; align-items: baseline; gap: 16px"><span style="font: 700 26px/1 'Newsreader', serif">Canucks</span><span style="font: 500 13px/1 'IBM Plex Mono', monospace; color: #a39f92">2027 DRAFT LOTTERY · MAY 4</span></div>
+<nav style="display: flex; gap: 26px; font: 500 14px/1 'IBM Plex Sans', sans-serif">
+<a href="Night.dc.html" style="color:#a39f92">Home</a><a href="NightCalendar.dc.html" style="color:#a39f92">Calendar</a><a href="NightTeam.dc.html" style="color:#a39f92">Team</a><a href="NightLines.dc.html" style="color:#a39f92">Lines</a><a href="NightTrade.dc.html" style="color:#a39f92">Trades</a><a href="#" style="color:#a39f92">Prospects</a><a href="#" style="color:#a39f92">Stats</a><a href="NightDraft.dc.html" style="color: {{accent}}">Draft</a><a href="NightSocial.dc.html" style="color:#a39f92">Socials</a>
+</nav>
+<div style="font: 500 13px/1 'IBM Plex Mono', monospace; color: #a39f92">28-39-15 · 71 PTS</div>
+</header>
+<div style="display: flex; align-items: baseline; gap: 16px">
+<div style="font: 700 40px/1 'Newsreader', serif; letter-spacing: -.015em">Draft lottery</div>
+<div style="font: 500 20px/1 'IBM Plex Mono', monospace; color: #a39f92">2027</div>
+</div>
+<div style="display: flex; align-items: center; justify-content: space-between; border-top: 1px solid #2c2f33; border-bottom: 1px solid #2c2f33; padding: 13px 10px">
+<div><div class="k">Turned over</div><div style="margin-top: 8px; font: 600 17px/1 'IBM Plex Mono', monospace">{{count}} of 16</div></div>
+<div style="display: flex; gap: 8px; align-items: center">
+<sc-if value="{{hiding}}" hint-placeholder-val="{{ true }}">
+<button class="tb" style="background:{{accent}};border-color:{{accent}};color:#15171a;font-weight:600" onClick="{{reveal}}">Reveal</button><button class="tb" onClick="{{revealAll}}">Reveal all</button>
+</sc-if>
+<sc-if value="{{allOver}}" hint-placeholder-val="{{ false }}">
+<a href="NightDraft.dc.html" style="font:600 13px/1 'IBM Plex Sans',sans-serif;padding:12px 22px;background:{{accent}};color:#15171a;border-radius:2px">Draft</a>
+</sc-if>
+</div>
+</div>
+<div style="display: grid; grid-template-columns: 620px minmax(0, 1fr); gap: 64px; flex-grow: 1; min-height: 0">
+<section style="min-width: 0">
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="16">
+<div class="lo"><span class="p" style="{{r.placeStyle}}">{{r.place}}</span><span class="tc" style="{{r.chip}}">{{r.code}}</span><span style="{{r.nameStyle}}">{{r.name}}</span><span style="{{r.moveStyle}}">{{r.move}}</span></div>
+</sc-for>
+</section>
+<aside style="border-left: 1px solid #2c2f33; padding-left: 48px; display: flex; flex-direction: column; gap: 28px">
+<div>
+<div class="k">Your pick</div>
+<div style="margin-top: 14px; font: 700 120px/.9 'Newsreader', serif; letter-spacing: -.03em; color: {{mineColor}}">{{minePlace}}</div>
+<div style="margin-top: 14px; font: 600 17px/1.2 'IBM Plex Sans', sans-serif">Round 1</div>
+<div class="m" style="margin-top: 8px">{{mineNote}}</div>
+</div>
+<div>
+<div class="k">Your picks</div>
+<div style="margin-top: 10px; font: 500 15px/1 'IBM Plex Mono', monospace; color: #a39f92"><span style="color:{{mineColor}}">{{minePlace}}</span> · 44 · 76 · 88 · 140</div>
+</div>
+</aside>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#e8b84a","options":["#e8b84a","#7ec4f0","#8fd6a0","#f08a7a"]},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+constructor(props) { super(props); this.state = { n: 9 }; }
+renderVals() {
+const accent = this.props.accent ?? '#e8b84a';
+const n = this.state.n;
+// place after the draw, code, name, place before the draw, chip background, chip text
+const order = [
+[1, 'MTL', 'Montreal Canadiens', 5, '#af1e2d', '#fff'], [2, 'SJS', 'San Jose Sharks', 1, '#006d75', '#fff'], [3, 'CHI', 'Chicago Blackhawks', 2, '#cf0a2c', '#fff'], [4, 'ANA', 'Anaheim Ducks', 3, '#f47a38', '#15171a'],
+[5, 'CBJ', 'Columbus Blue Jackets', 4, '#0b3a75', '#fff'], [6, 'SEA', 'Seattle Kraken', 6, '#99d9d9', '#15171a'], [7, 'BUF', 'Buffalo Sabres', 7, '#003087', '#fff'], [8, 'PIT', 'Pittsburgh Penguins', 8, '#fcb514', '#15171a'],
+[9, 'NSH', 'Nashville Predators', 9, '#ffb81c', '#15171a'], [10, 'DET', 'Detroit Red Wings', 10, '#ce1126', '#fff'], [11, 'PHI', 'Philadelphia Flyers', 11, '#f74902', '#15171a'], [12, 'VAN', 'Vancouver Canucks', 12, '#00205b', '#fff'],
+[13, 'STL', 'St. Louis Blues', 13, '#002f87', '#fff'], [14, 'NYI', 'New York Islanders', 14, '#00539b', '#fff'], [15, 'CGY', 'Calgary Flames', 15, '#c8102e', '#fff'], [16, 'BOS', 'Boston Bruins', 16, '#ffb81c', '#15171a']
+];
+// Places turn over from the 16th up to the 1st; one not yet turned over is a bare number.
+const shown = (place) => place > 16 - n;
+const rows = order.slice().reverse().map((t) => {
+const open = shown(t[0]), mine = t[1] === 'VAN', up = t[0] < t[3], down = t[0] > t[3];
+return {
+place: t[0], placeStyle: open && mine ? 'color:' + accent : '',
+code: open ? t[1] : '', chip: open ? 'background:' + t[4] + ';color:' + t[5] : 'visibility:hidden',
+name: open ? t[2] : '—', nameStyle: open ? (mine ? 'font-weight:600;color:' + accent : '') : 'color:#6f7276',
+move: open && (up || down) ? (up ? '▲ ' : '▼ ') + t[3] + ' → ' + t[0] : '',
+moveStyle: 'font:13px/1 \'IBM Plex Mono\',monospace;color:' + (up ? '#8fd6a0' : '#f08a7a')
+};
+});
+const mineOpen = shown(12);
+return {
+accent, rows, count: n,
+hiding: n < 16, allOver: n >= 16,
+reveal: () => this.setState({ n: Math.min(16, n + 1) }), revealAll: () => this.setState({ n: 16 }),
+minePlace: mineOpen ? '12' : '?', mineColor: mineOpen ? accent : '#6f7276',
+mineNote: mineOpen ? 'STOOD 12 · NO MOVE' : 'STOOD 12'
+};
+}
+}
+</script>
+</body>
+</html>

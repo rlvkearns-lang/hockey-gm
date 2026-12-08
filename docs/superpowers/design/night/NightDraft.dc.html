@@ -8,34 +8,40 @@
 <body>
 <x-dc>
 <helmet>
-<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,700&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;family=IBM+Plex+Mono:wght@400;500&amp;display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,700&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;family=IBM+Plex+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
 <style>
 body{margin:0}
 a{color:#ece7da;text-decoration:none}a:hover{color:#fff}
 h2{margin:0 0 8px;font:600 11px/1 'IBM Plex Sans',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#a39f92}
-.h,.r{display:grid;grid-template-columns:26px minmax(0,1fr) 30px 104px 46px 26px 30px 82px 88px 132px 50px;gap:12px;align-items:center}
-.h.s,.r.s{grid-template-columns:26px minmax(0,1fr) 30px 104px 52px 44px 34px 34px 34px 34px 40px 40px 40px 48px}
+.k{font:600 11px/1 'IBM Plex Sans',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#a39f92}
+.h,.r{display:grid;grid-template-columns:26px 28px minmax(0,1fr) 30px 38px 78px 172px 38px 150px 54px;gap:12px;align-items:center}
+.h.s,.r.s{grid-template-columns:26px minmax(0,1fr) 30px 38px 52px 44px 34px 34px 34px 34px 40px 40px 40px 48px}
 .h{font:600 10px/1 'IBM Plex Sans',sans-serif;letter-spacing:.1em;text-transform:uppercase;color:#a39f92;padding:0 10px 8px;border-bottom:1px solid #ece7da}
-.r{width:100%;box-sizing:border-box;padding:8px 10px;border:0;border-bottom:1px solid #2c2f33;background:none;color:#ece7da;text-align:left;font:14.5px/1 'IBM Plex Sans',sans-serif;cursor:pointer}
+.r{width:100%;box-sizing:border-box;padding:7px 10px;border:0;border-bottom:1px solid #2c2f33;background:none;color:#ece7da;text-align:left;font:14.5px/1 'IBM Plex Sans',sans-serif;cursor:pointer}
 .r:hover{background:#1b1e22}
 .m{font:13px/1 'IBM Plex Mono',monospace;color:#a39f92}
 .n{font:13px/1 'IBM Plex Mono',monospace;text-align:right}
-.st{font:14px/1 'IBM Plex Sans',sans-serif;letter-spacing:2px}
+.st{font:14px/1 'IBM Plex Sans',sans-serif;letter-spacing:2px;white-space:nowrap}
 .tg{font:600 11px/1 'IBM Plex Sans',sans-serif;letter-spacing:.04em;padding:4px 7px;border:1px solid currentColor;justify-self:start;white-space:nowrap}
-.bar{position:relative;height:14px;background:linear-gradient(#2c2f33,#2c2f33) center/100% 2px no-repeat}
-.bar i{position:absolute;top:3px;height:8px}
-.bar u{position:absolute;top:0;width:2px;height:14px;background:#ece7da}
+.rg{display:grid;grid-template-columns:minmax(0,1fr) 48px;gap:10px;align-items:center}
+.bar{position:relative;height:14px;background:linear-gradient(#2c2f33,#2c2f33) center/100% 6px no-repeat}
+.bar i{position:absolute;top:4px;height:6px}
+.bar u{position:absolute;top:0;width:3px;height:14px;background:#ece7da}
+.dr{font:600 12px/1 'IBM Plex Sans',sans-serif;padding:6px 0;text-align:center;border-radius:2px;color:#15171a}
 .li{display:grid;grid-template-columns:14px 1fr;gap:8px;padding:3px 0;font:14px/1.35 'IBM Plex Sans',sans-serif}
-.ch{font:500 12px/1 'IBM Plex Mono',monospace;padding:6px 8px;border:1px solid #55585c}
 .nb{width:15px;height:15px;margin-left:7px;background:#f2c94c;color:#15171a;font:700 17px/21px 'Newsreader',serif;text-align:center;vertical-align:-2px;overflow:hidden}
 select,.tb{font:500 13px/1 'IBM Plex Sans',sans-serif;padding:8px 10px;background:#15171a;color:#ece7da;border:1px solid #55585c;border-radius:2px}
 .tb{cursor:pointer}
 .po{border:1px solid #2c2f33;padding:11px 13px;min-width:0}
 .gl{display:grid;grid-template-columns:52px minmax(0,1fr) 26px 26px 36px 46px 12px;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid #2c2f33;font:13px/1 'IBM Plex Mono',monospace;color:#a39f92}
 .gl span:nth-child(n+3){text-align:right}
+.tc{font:600 11px/1 'IBM Plex Mono',monospace;padding:4px 0;width:38px;text-align:center;border-radius:2px;display:inline-block}
+.pk{display:grid;grid-template-columns:26px 38px minmax(0,1fr) 30px;gap:12px;align-items:center;padding:6px 0;border-bottom:1px solid #2c2f33;font:14.5px/1 'IBM Plex Sans',sans-serif}
+.big{font:700 26px/1 'Newsreader',serif}
+.big i{display:block;margin-top:5px;font:600 10px/1 'IBM Plex Sans',sans-serif;letter-spacing:.12em;color:#a39f92;font-style:normal}
 </style>
 </helmet>
-<div style="width: 1440px; height: 980px; box-sizing: border-box; background: #15171a; color: #ece7da; font-family: 'IBM Plex Sans', sans-serif; padding: 26px 48px 26px; display: flex; flex-direction: column; gap: 16px; overflow: hidden">
+<div style="width: 1440px; height: 1220px; box-sizing: border-box; background: #15171a; color: #ece7da; font-family: 'IBM Plex Sans', sans-serif; padding: 26px 48px 26px; display: flex; flex-direction: column; gap: 16px; overflow: hidden">
 <header style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #ece7da; padding-bottom: 14px">
 <div style="display: flex; align-items: baseline; gap: 16px"><span style="font: 700 26px/1 'Newsreader', serif">Canucks</span><span style="font: 500 13px/1 'IBM Plex Mono', monospace; color: #a39f92">2027 DRAFT · JUN 25</span></div>
 <nav style="display: flex; gap: 26px; font: 500 14px/1 'IBM Plex Sans', sans-serif">
@@ -43,12 +49,30 @@ select,.tb{font:500 13px/1 'IBM Plex Sans',sans-serif;padding:8px 10px;backgroun
 </nav>
 <div style="font: 500 13px/1 'IBM Plex Mono', monospace; color: #a39f92">YOUR PICKS <span style="color:{{accent}}">12</span> · 44 · 76 · 88 · 140</div>
 </header>
-<div style="display: flex; align-items: baseline; gap: 18px">
+<div style="display: flex; align-items: baseline; justify-content: space-between; gap: 18px">
 <div style="font: 700 40px/1 'Newsreader', serif; letter-spacing: -.015em">Vancouver is up</div>
-<div style="font: 500 13px/1 'IBM Plex Mono', monospace; color: {{accent}}">ROUND 1 · PICK 12</div>
+<a href="NightLottery.dc.html" style="font: 500 13px/1 'IBM Plex Sans', sans-serif; color: #a39f92">Lottery</a>
+</div>
+<div style="display: flex; align-items: center; gap: 40px; border-top: 1px solid #2c2f33; border-bottom: 1px solid #2c2f33; padding: 13px 10px">
+<div><div class="k">On the clock</div><div style="margin-top: 8px; display: flex; align-items: center; gap: 9px; font: 600 17px/1 'IBM Plex Sans', sans-serif; color: {{accent}}"><span class="tc" style="background:#00205b;color:#fff">VAN</span>Round 1 · Pick 12</div></div>
+<div style="font: 600 38px/1 'IBM Plex Mono', monospace; letter-spacing: -.02em">{{clock}}</div>
+<div><div class="k">Your next pick</div><div style="margin-top: 8px; font: 600 17px/1.15 'IBM Plex Sans', sans-serif; color: {{accent}}">Round 1 · Pick 12</div></div>
+<div style="margin-left: auto; display: flex; gap: 8px">
+<button class="tb" style="opacity:.4;cursor:default">Sim to my pick</button><button class="tb" style="opacity:.4;cursor:default">Next pick</button><button class="tb" onClick="{{timeOut}}">Time out · {{timeouts}}</button><button class="tb" style="{{autoStyle}}" onClick="{{toggleAuto}}">{{autoLabel}}</button>
+</div>
 </div>
 <div style="display: grid; grid-template-columns: minmax(0, 1fr) 372px; gap: 36px; flex-grow: 1; min-height: 0">
-<section style="min-width: 0; display: flex; flex-direction: column; min-height: 0; position: relative">
+<section style="min-width: 0; display: flex; flex-direction: column; gap: 16px; min-height: 0; position: relative">
+<div>
+<h2 style="padding-left: 10px">Picks · 11</h2>
+<div style="border: 1px solid #2c2f33; height: 166px; overflow-y: auto; padding: 0 12px">
+<div style="padding: 11px 0 5px; font: 600 10px/1 'IBM Plex Sans', sans-serif; letter-spacing: .12em; color: #a39f92">ROUND 1</div>
+<sc-for list="{{picks}}" as="k" hint-placeholder-count="6">
+<div class="pk"><span class="m" style="text-align:right">{{k.n}}</span><span class="tc" style="{{k.chip}}">{{k.team}}</span><span style="font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{k.name}}</span><span class="m">{{k.pos}}</span></div>
+</sc-for>
+</div>
+</div>
+<div>
 <div style="display: flex; justify-content: space-between; align-items: center; padding: 0 10px 12px">
 <div style="display: flex; gap: 0">
 <button class="tb" style="{{tabBoard}}" onClick="{{showBoard}}">Scouting</button><button class="tb" style="{{tabStats}}" onClick="{{showStats}}">Stats</button>
@@ -61,20 +85,21 @@ select,.tb{font:500 13px/1 'IBM Plex Sans',sans-serif;padding:8px 10px;backgroun
 </div>
 </div>
 <sc-if value="{{isBoard}}" hint-placeholder-val="{{ true }}">
-<div class="h"><span>Rk</span><span>Player</span><span>Pos</span><span>Type</span><span>Lg</span><span style="text-align:right">GP</span><span style="text-align:right">P</span><span>Ceiling</span><span>Potential</span><span>Range</span><span style="text-align:right">Seen</span></div>
+<div class="h"><span>Rk ▴</span><span style="text-align:right">Our</span><span>Player</span><span>Pos</span><span>Type</span><span>Ceiling</span><span>Range</span><span style="text-align:right">Seen</span><span>Comp</span><span></span></div>
 <sc-for list="{{rows}}" as="p" hint-placeholder-count="12">
-<button class="r" style="{{p.row}}" onClick="{{p.pick}}"><span class="m">{{p.rk}}</span><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><span style="{{p.star}}">★ </span><b style="font-weight:600">{{p.name}}</b><span style="{{p.gemStyle}}"> ◆</span><span class="nb" style="{{p.noteStyle}}">“</span></span><span class="m">{{p.pos}}</span><span style="font-size:13.5px;white-space:nowrap">{{p.type}}</span><span class="m">{{p.lg}}</span><span class="n">{{p.gp}}</span><span class="n" style="font-weight:500">{{p.p}}</span><span class="st">{{p.on}}<span style="color:#44484d">{{p.off}}</span></span><span class="tg" style="{{p.tag}}">{{p.tier}}</span><span class="bar"><i style="{{p.bar}}"></i><u style="{{p.now}}"></u></span><span class="n" style="{{p.seenStyle}}">{{p.seen}}</span></button>
+<button class="r" style="{{p.row}}" onClick="{{p.pick}}"><span class="m">{{p.rk}}</span><span class="n" style="{{p.ourStyle}}">{{p.our}}</span><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><span style="{{p.star}}">★ </span><b style="font-weight:600">{{p.name}}</b><span style="{{p.gemStyle}}"> ◆</span><span class="nb" style="{{p.noteStyle}}">“</span></span><span class="m">{{p.pos}}</span><span class="m" style="{{p.typeStyle}}">{{p.abbr}}</span><span class="st" style="{{p.starCol}}">{{p.on}}<span style="color:#33373c">{{p.off}}</span></span><span class="rg"><span class="bar" style="{{p.barBox}}"><i style="{{p.bar}}"></i><u style="{{p.now}}"></u></span><span class="n" style="{{p.rangeStyle}}">{{p.range}}</span></span><span class="n" style="{{p.seenStyle}}">{{p.seen}}</span><span style="{{p.compStyle}}">{{p.comp}}</span><span class="dr" style="background:{{accent}}">Draft</span></button>
 </sc-for>
 </sc-if>
 <sc-if value="{{isStats}}" hint-placeholder-val="{{ false }}">
 <div class="h s"><span>Rk</span><span>Player</span><span>Pos</span><span>Type</span><span>Lg</span><span>Level</span><span style="text-align:right">GP</span><span style="text-align:right">G</span><span style="text-align:right">A</span><span style="text-align:right">P</span><span style="text-align:right">S</span><span style="text-align:right">+/−</span><span style="text-align:right">PIM</span><span style="text-align:right">P/GP</span></div>
 <sc-for list="{{rows}}" as="p" hint-placeholder-count="12">
-<button class="r s" style="{{p.row}}" onClick="{{p.pick}}"><span class="m">{{p.rk}}</span><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><span style="{{p.star}}">★ </span><b style="font-weight:600">{{p.name}}</b><span style="{{p.gemStyle}}"> ◆</span><span class="nb" style="{{p.noteStyle}}">“</span></span><span class="m">{{p.pos}}</span><span style="font-size:13.5px;white-space:nowrap">{{p.type}}</span><span class="m">{{p.lg}}</span><span class="tg" style="{{p.gradeStyle}}">{{p.grade}}</span><span class="n">{{p.gp}}</span><span class="n">{{p.g}}</span><span class="n">{{p.a}}</span><span class="n" style="font-weight:500">{{p.p}}</span><span class="n">{{p.s}}</span><span class="n">{{p.pm}}</span><span class="n">{{p.pim}}</span><span class="n">{{p.ppg}}</span></button>
+<button class="r s" style="{{p.row}}" onClick="{{p.pick}}"><span class="m">{{p.rk}}</span><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><span style="{{p.star}}">★ </span><b style="font-weight:600">{{p.name}}</b><span style="{{p.gemStyle}}"> ◆</span><span class="nb" style="{{p.noteStyle}}">“</span></span><span class="m">{{p.pos}}</span><span class="m" style="{{p.typeStyle}}">{{p.abbr}}</span><span class="m">{{p.lg}}</span><span class="tg" style="{{p.gradeStyle}}">{{p.grade}}</span><span class="n">{{p.gp}}</span><span class="n">{{p.g}}</span><span class="n">{{p.a}}</span><span class="n" style="font-weight:500">{{p.p}}</span><span class="n">{{p.s}}</span><span class="n">{{p.pm}}</span><span class="n">{{p.pim}}</span><span class="n">{{p.ppg}}</span></button>
 </sc-for>
 </sc-if>
-<div style="margin-top: auto; padding-top: 12px">
+</div>
+<div style="margin-top: auto">
 <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px; border-top: 1px solid #ece7da; padding: 9px 10px 9px">
-<div style="display: flex; align-items: baseline; gap: 12px; min-width: 0"><span style="font:600 11px/1 'IBM Plex Sans',sans-serif;letter-spacing:.14em;color:#a39f92">SOCIALS</span><span style="{{feedLine}}">Pacific Puck Report: Philadelphia takes Castellano at 11. Salonen is still on the board.</span></div>
+<div style="display: flex; align-items: baseline; gap: 12px; min-width: 0"><span class="k">Socials</span><span style="{{feedLine}}">Pacific Puck Report: Philadelphia takes Castellano at 11. Salonen is still on the board.</span></div>
 <div style="display: flex; gap: 14px; align-items: center; flex: none"><a href="NightSocial.dc.html" style="font:500 13px/1 'IBM Plex Sans',sans-serif;color:#a39f92">Open</a><button class="tb" style="padding:6px 10px" onClick="{{toggleFeed}}">{{feedBtn}}</button></div>
 </div>
 <sc-if value="{{feedOpen}}" hint-placeholder-val="{{ true }}">
@@ -86,15 +111,16 @@ select,.tb{font:500 13px/1 'IBM Plex Sans',sans-serif;padding:8px 10px;backgroun
 </sc-if>
 </div>
 </section>
-<aside style="border-left: 1px solid #2c2f33; padding-left: 28px; display: flex; flex-direction: column; gap: 12px; min-height: 0">
+<aside style="border-left: 1px solid #2c2f33; padding-left: 28px; display: flex; flex-direction: column; gap: 14px; min-height: 0">
 <div>
 <div class="m" style="{{s.gemLine}}">{{s.gemText}}</div>
 <div style="margin-top: 8px; display: flex; justify-content: space-between; align-items: center; gap: 10px"><span style="font: 700 30px/1.05 'Newsreader', serif; letter-spacing: -.01em">{{s.name}}</span><button class="tb" style="{{starStyle}}" onClick="{{toggleStar}}">{{starLabel}}</button></div>
-<div style="margin-top: 8px; font: 14px/1.3 'IBM Plex Sans', sans-serif; color: #a39f92">{{s.type}} · {{s.pos}} · {{s.bio}}</div>
+<div style="margin-top: 10px; display: flex; align-items: center; gap: 12px"><span style="{{s.starsStyle}}">{{s.on}}<span style="color:#33373c">{{s.off}}</span></span><span class="tg" style="{{s.tagStyle}}">{{s.tier}}</span></div>
+<div style="margin-top: 10px; font: 14px/1.3 'IBM Plex Sans', sans-serif; color: #a39f92">{{s.sub}}</div>
 <div style="margin-top: 14px; display: flex"><button class="tb" style="{{tabReport}}" onClick="{{showReport}}">Report</button><button class="tb" style="{{tabGames}}" onClick="{{showGames}}">Games</button></div>
 </div>
 <sc-if value="{{isGames}}" hint-placeholder-val="{{ false }}">
-<div style="display: grid; grid-template-columns: repeat(5, auto); justify-content: space-between; font: 700 26px/1 'Newsreader', serif"><sc-for list="{{s.line}}" as="c" hint-placeholder-count="5"><span>{{c.v}}<i style="display:block;margin-top:5px;font:600 10px/1 'IBM Plex Sans',sans-serif;letter-spacing:.12em;color:#a39f92;font-style:normal">{{c.k}}</i></span></sc-for></div>
+<div style="display: grid; grid-template-columns: repeat(5, auto); justify-content: space-between"><sc-for list="{{s.line}}" as="c" hint-placeholder-count="5"><span class="big">{{c.v}}<i>{{c.k}}</i></span></sc-for></div>
 <div>
 <h2>Last 7 games</h2>
 <div class="gl" style="font:600 10px/1 'IBM Plex Sans',sans-serif;letter-spacing:.1em;border-bottom-color:#ece7da"><span>DATE</span><span>OPP</span><span>{{s.h1}}</span><span>{{s.h2}}</span><span>{{s.h3}}</span><span>TOI</span><span></span></div>
@@ -107,11 +133,14 @@ select,.tb{font:500 13px/1 'IBM Plex Sans',sans-serif;padding:8px 10px;backgroun
 </div>
 </sc-if>
 <sc-if value="{{s.scouted}}" hint-placeholder-val="{{ true }}">
-<div style="display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; font: 700 26px/1 'Newsreader', serif"><span>{{s.our}}<i style="display:block;margin-top:5px;font:600 10px/1 'IBM Plex Sans',sans-serif;letter-spacing:.12em;color:#a39f92;font-style:normal">OUR RANK</i></span><span>{{s.rk}}<i style="display:block;margin-top:5px;font:600 10px/1 'IBM Plex Sans',sans-serif;letter-spacing:.12em;color:#a39f92;font-style:normal">CONSENSUS</i></span><span>{{s.range}}<i style="display:block;margin-top:5px;font:600 10px/1 'IBM Plex Sans',sans-serif;letter-spacing:.12em;color:#a39f92;font-style:normal">{{s.sureLabel}}</i></span></div>
-<div style="display: flex; flex-wrap: wrap; gap: 6px"><sc-for list="{{s.traits}}" as="t" hint-placeholder-count="3"><span class="ch">{{t}}</span></sc-for></div>
+<div style="display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between"><span class="big">{{s.our}}<i>OUR RANK</i></span><span class="big">{{s.rk}}<i>CONSENSUS</i></span><span class="big">{{s.range}}<i>{{s.sureLabel}}</i></span></div>
+<div>
+<h2>Comp</h2>
+<div style="{{s.compStyle}}">{{s.comp}}</div>
+</div>
 <div>
 <h2>Likes</h2>
-<sc-for list="{{s.pros}}" as="t" hint-placeholder-count="3"><div class="li"><span style="color:#8fd6a0;font-weight:600">+</span><span>{{t}}</span></div></sc-for>
+<sc-for list="{{s.pros}}" as="t" hint-placeholder-count="5"><div class="li"><span style="color:#8fd6a0;font-weight:600">+</span><span>{{t}}</span></div></sc-for>
 </div>
 <div>
 <h2>Worries</h2>
@@ -130,60 +159,86 @@ select,.tb{font:500 13px/1 'IBM Plex Sans',sans-serif;padding:8px 10px;backgroun
 </sc-if>
 </sc-if>
 <sc-if value="{{s.unscouted}}" hint-placeholder-val="{{ false }}">
-<div style="font: 14.5px/1.45 'IBM Plex Sans', sans-serif; color: #a39f92">Not scouted. Public ranking and stats only.</div>
-<button style="align-self: flex-start; font: 500 13px/1 'IBM Plex Sans', sans-serif; padding: 11px 14px; background: transparent; border: 1px solid #55585c; color: #ece7da; border-radius: 2px">Send a scout</button>
+<div style="display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between"><span class="big" style="color:#6f7276">?<i>OUR RANK</i></span><span class="big">{{s.rk}}<i>CONSENSUS</i></span><span class="big" style="color:#6f7276">?<i>RANGE</i></span></div>
+<div><h2>Comp</h2><div style="font: 15px/1.3 'IBM Plex Sans', sans-serif; color: #6f7276">?</div></div>
+<div><h2>Likes</h2><div style="font: 15px/1.3 'IBM Plex Sans', sans-serif; color: #6f7276">?</div></div>
+<div><h2>Worries</h2><div style="font: 15px/1.3 'IBM Plex Sans', sans-serif; color: #6f7276">?</div></div>
+<div><h2>Character</h2><div style="font: 15px/1.3 'IBM Plex Sans', sans-serif; color: #6f7276">?</div></div>
 </sc-if>
-<div style="margin-top: auto; display: grid; grid-template-columns: 1fr auto; gap: 8px">
+<div style="margin-top: auto; display: flex; flex-direction: column; gap: 10px">
+<sc-if value="{{s.canSend}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; align-items: center; gap: 12px"><button class="tb" style="padding: 10px 13px; white-space: nowrap; flex: none" onClick="{{toggleMenu}}">Send a scout ▾</button><span class="m" style="color: {{accent}}">{{s.sentText}}</span></div>
+<sc-if value="{{menuOpen}}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; border: 1px solid #55585c">
+<sc-for list="{{s.menu}}" as="f" hint-placeholder-count="5"><button class="tb" style="{{f.style}}" onClick="{{f.pick}}">{{f.word}}</button></sc-for>
+</div>
+</sc-if>
+</sc-if>
+<div style="display: grid; grid-template-columns: 1fr auto; gap: 8px">
 <button style="font: 600 15px/1 'IBM Plex Sans', sans-serif; padding: 15px 0; background: {{accent}}; border: 0; color: #15171a; border-radius: 2px">Draft {{s.last}}</button>
 <button style="font: 500 13px/1 'IBM Plex Sans', sans-serif; padding: 0 14px; background: transparent; border: 1px solid #55585c; color: #ece7da; border-radius: 2px">Trade pick</button>
+</div>
 </div>
 </aside>
 </div>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#e8b84a","options":["#e8b84a","#7ec4f0","#8fd6a0","#f08a7a"]},"$preview":{"width":1440,"height":980}}'>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#e8b84a","options":["#e8b84a","#7ec4f0","#8fd6a0","#f08a7a"]},"$preview":{"width":1440,"height":1220}}'>
 class Component extends DCLogic {
-constructor(props) { super(props); this.state = { sel: 12, view: 'board', pos: 'All', show: 'All', feed: true, saved: { 12: true, 16: true, 20: true }, panel: 'report' }; }
+constructor(props) { super(props); this.state = { sel: 12, view: 'board', pos: 'All', show: 'All', feed: true, saved: { 12: true, 16: true, 20: true }, panel: 'report', timeouts: 3, clock: '2:41', auto: false, menu: false, sent: {} }; }
 renderVals() {
 const accent = this.props.accent ?? '#e8b84a';
 const tiers = { 5: '#ece7da', 4: '#7ec4f0', 3: '#9fb4c4', 2: '#8a8f95' };
-const fill = { High: '#7ec4f0', Med: '#5d86a3', Low: '#55595e' };
+// How sure the read is colours the stars and the range: red low, yellow medium, green high.
+const sure = { High: '#8fd6a0', Med: '#e8b84a', Low: '#f08a7a' };
+const abbrs = { 'Two-way defenceman': 'TWD', 'Playmaker': 'PLM', 'Sniper': 'SNP', 'Offensive defenceman': 'OFD', 'Two-way forward': 'TWF', 'Power forward': 'PWF', 'Defensive defenceman': 'DFD', 'Grinder': 'GRN' };
 const grades = { Liiga: 'A', SHL: 'A', NCAA: 'B+', OHL: 'B+', CZE: 'B+', WHL: 'B', NTDP: 'B', QMJHL: 'B−', SVK: 'C+', J20: 'C' };
-// rk, name, pos, type, league, gp, pts, stars, tier, now, lo, hi, sure, viewings, our rank, bio, traits, pros, cons, person, note, scout, word, [g, s, +/-, pim]
+// rk, name, pos, type, league, gp, pts, stars, tier, now, lo, hi, sure, viewings, our rank, bio, traits, pros, cons, person, note, scout, word, [g, s, +/-, pim], comp
 const data = [
-[12, 'Mikko Salonen', 'RD', 'Two-way D', 'Liiga', 38, 19, 4, 'Top pair', 58, 80, 90, 'Med', 14, 7, '18 · 6\'3" 201 · R · Kärpät', ['Shutdown', 'First pass', 'Heavy shot'], ['Plays 19 minutes against men at 18', 'Wins the wall and moves it in one touch', 'Right shot with size'], ['Feet are average', 'Little power-play time to judge'], 'Leader · Coachable', 'Wore a letter for Finland\'s under-18s.', 'Europe', ['Jari Koskinen', 'I think this kid could be the real deal. First on the ice, last off, always pushing himself.'], [4, 61, 9, 22]],
-[13, 'Caleb Whitford', 'C', 'Playmaker', 'WHL', 61, 83, 4, 'Top line', 60, 78, 92, 'Low', 6, 15, '18 · 6\'1" 183 · L · Saskatoon', ['Vision', 'Power-play QB'], ['Best passer in the class', 'Slows the game down'], ['Stays on the outside', 'Loses most faceoffs'], 'Quiet · Streaky', 'Disappears for a week at a time.', 'Western', null, [34, 188, 14, 26]],
-[14, 'Émile Gagnon', 'LW', 'Sniper', 'QMJHL', 58, 78, 3, 'Top 6', 61, 79, 86, 'High', 17, 14, '18 · 5\'11" 176 · L · Rimouski', ['One-timer', 'Quick release'], ['Scores from the left circle at will', '41 goals, 19 on the power play'], ['Small, and avoids the corners', 'Needs a centre to get him the puck'], 'Confident · Loves the big moment', 'Scored in every playoff round.', 'Quebec', null, [41, 251, 6, 18]],
-[15, 'Nate Halvorsen', 'RD', 'Offensive D', 'NTDP', 52, 39, 3, 'Top 4', 59, 78, 87, 'Med', 9, 20, '18 · 6\'2" 190 · R · USNTDP', ['Skater', 'Joins the rush'], ['Skates it out of trouble', 'Runs a power play'], ['Gambles, and gets caught', 'Light in front of his net'], 'Driven · Hard on himself', 'Committed to Minnesota for the fall.', 'U.S.', null, [8, 117, 11, 30]],
-[16, 'Viktor Åberg', 'C', 'Two-way F', 'SHL', 41, 19, 3, 'Top 6', 62, 80, 85, 'High', 21, 11, '18 · 6\'0" 188 · L · Frölunda', ['Faceoffs', 'Penalty kill', 'Motor'], ['Already kills penalties in the SHL', 'Never cheats for offence', 'Wins 56% of his draws'], ['Offence may top out on a second line'], 'Professional · Team first', 'Coaches trust him late in games.', 'Europe', ['Jari Koskinen', 'Not flashy, but I would bet my job he plays 800 games.'], [7, 58, 5, 8]],
-[17, 'Ryder Kowalchuk', 'RW', 'Power F', 'WHL', 63, 59, 4, 'Top line', 57, 74, 91, 'Low', 5, 22, '18 · 6\'4" 214 · R · Kelowna', ['Net front', 'Heavy'], ['Nobody moves him from the crease', 'Hands are better than the numbers'], ['Skating needs two years of work', 'Takes bad penalties'], 'Fiery · Popular in the room', 'Suspended twice this season.', 'Western', ['Dale Hrycuik', 'I have a bad feeling. The talent is there, but I would not want him in our room.'], [29, 172, -4, 104]],
-[18, 'Sam Okafor', 'G', 'Hybrid G', 'OHL', 44, 2, 4, 'Starter', 52, 72, 90, 'Low', 0, 0, '18 · 6\'5" 205 · L · London', null, null, null, null, null, null, null, [0, 0, 0, 6]],
-[19, 'Jakub Novotný', 'LD', 'Defensive D', 'CZE', 36, 12, 3, 'Top 4', 60, 78, 84, 'High', 12, 16, '18 · 6\'1" 196 · L · Sparta Praha', ['Gap control', 'Shot blocker'], ['Hard to get around', 'Calm under a forecheck'], ['Almost no offence'], 'Steady · Low maintenance', 'Same game every night.', 'Europe', null, [3, 34, 7, 16]],
-[20, 'Liam Prescott', 'C', 'Playmaker', 'NCAA', 34, 36, 3, 'Top 6', 60, 76, 88, 'Med', 8, 13, '19 · 5\'10" 172 · R · Boston Univ.', ['Edges', 'Vision'], ['Point a game as a freshman', 'Slippery in tight'], ['Undersized for centre', 'A year older than the class'], 'Smart · Late bloomer', 'Grew three inches since his first draft year.', 'U.S.', ['Meg Sullivan', 'Everyone passed on him last year. They are going to regret it twice.'], [14, 88, 12, 10]],
-[21, 'Anton Bergqvist', 'LW', 'Grinder', 'J20', 40, 47, 2, 'Top 9', 58, 75, 82, 'Med', 0, 0, '18 · 6\'2" 198 · L · Djurgården J20', null, null, null, null, null, null, null, [26, 131, 18, 44]],
-[22, 'Cole Desrosiers', 'RD', 'Offensive D', 'QMJHL', 60, 52, 3, 'Top 4', 57, 74, 88, 'Low', 3, 31, '18 · 6\'0" 181 · R · Halifax', ['Shot'], ['Big point totals'], ['Defends by reaching', 'Points came on a stacked power play'], 'Unknown', 'Three viewings is not enough to say.', 'Quebec', null, [12, 164, -9, 38]],
-[23, 'Marek Šimek', 'C', 'Two-way F', 'SVK', 39, 20, 2, 'Top 9', 59, 76, 81, 'High', 0, 0, '18 · 6\'3" 203 · L · Trenčín', null, null, null, null, null, null, null, [9, 77, 2, 20]]
+[12, 'Mikko Salonen', 'RD', 'Two-way defenceman', 'Liiga', 38, 19, 4, 'Top pair', 58, 80, 90, 'Med', 14, 7, '18 · 6\'3" 201 · R · Kärpät', ['Shutdown', 'First pass', 'Heavy shot'], ['Plays 19 minutes against men at 18', 'Wins the wall and moves it in one touch', 'Right shot with size'], ['Feet are average', 'Little power-play time to judge'], 'Leader · Coachable', 'Wore a letter for Finland\'s under-18s.', 'Europe', ['Jari Koskinen', 'I think this kid could be the real deal. First on the ice, last off, always pushing himself.'], [4, 61, 9, 22], 'Brent Seabrook'],
+[13, 'Caleb Whitford', 'C', 'Playmaker', 'WHL', 61, 83, 4, 'Top line', 60, 78, 92, 'Low', 6, 15, '18 · 6\'1" 183 · L · Saskatoon', ['Vision', 'Power-play QB'], ['Best passer in the class', 'Slows the game down'], ['Stays on the outside', 'Loses most faceoffs'], 'Quiet · Streaky', 'Disappears for a week at a time.', 'Western', null, [34, 188, 14, 26], 'Scott Gomez'],
+[14, 'Émile Gagnon', 'LW', 'Sniper', 'QMJHL', 58, 78, 3, 'Top 6', 61, 79, 86, 'High', 17, 14, '18 · 5\'11" 176 · L · Rimouski', ['One-timer', 'Quick release'], ['Scores from the left circle at will', '41 goals, 19 on the power play'], ['Small, and avoids the corners', 'Needs a centre to get him the puck'], 'Confident · Loves the big moment', 'Scored in every playoff round.', 'Quebec', null, [41, 251, 6, 18], 'Mike Cammalleri'],
+[15, 'Nate Halvorsen', 'RD', 'Offensive defenceman', 'NTDP', 52, 39, 3, 'Top 4', 59, 78, 87, 'Med', 9, 20, '18 · 6\'2" 190 · R · USNTDP', ['Skater', 'Joins the rush'], ['Skates it out of trouble', 'Runs a power play'], ['Gambles, and gets caught', 'Light in front of his net'], 'Driven · Hard on himself', 'Committed to Minnesota for the fall.', 'U.S.', null, [8, 117, 11, 30], 'Dan Boyle'],
+[16, 'Viktor Åberg', 'C', 'Two-way forward', 'SHL', 41, 19, 3, 'Top 6', 62, 80, 85, 'High', 21, 11, '18 · 6\'0" 188 · L · Frölunda', ['Faceoffs', 'Penalty kill', 'Motor'], ['Already kills penalties in the SHL', 'Never cheats for offence', 'Wins 56% of his draws'], ['Offence may top out on a second line'], 'Professional · Team first', 'Coaches trust him late in games.', 'Europe', ['Jari Koskinen', 'Not flashy, but I would bet my job he plays 800 games.'], [7, 58, 5, 8], 'Frans Nielsen'],
+[17, 'Ryder Kowalchuk', 'RW', 'Power forward', 'WHL', 63, 59, 4, 'Top line', 57, 74, 91, 'Low', 5, 22, '18 · 6\'4" 214 · R · Kelowna', ['Net front', 'Heavy'], ['Nobody moves him from the crease', 'Hands are better than the numbers'], ['Skating needs two years of work', 'Takes bad penalties'], 'Fiery · Popular in the room', 'Suspended twice this season.', 'Western', ['Dale Hrycuik', 'I have a bad feeling. The talent is there, but I would not want him in our room.'], [29, 172, -4, 104], 'Todd Bertuzzi'],
+[18, 'Sam Okafor', 'G', '', 'OHL', 44, 2, 4, 'Starter', 52, 72, 90, 'Low', 0, 0, '18 · 6\'5" 205 · L · London', null, null, null, null, null, null, null, [0, 0, 0, 6], null],
+[19, 'Jakub Novotný', 'LD', 'Defensive defenceman', 'CZE', 36, 12, 3, 'Top 4', 60, 78, 84, 'High', 12, 16, '18 · 6\'1" 196 · L · Sparta Praha', ['Gap control', 'Shot blocker'], ['Hard to get around', 'Calm under a forecheck'], ['Almost no offence'], 'Steady · Low maintenance', 'Same game every night.', 'Europe', null, [3, 34, 7, 16], 'Marc Methot'],
+[20, 'Liam Prescott', 'C', 'Playmaker', 'NCAA', 34, 36, 3, 'Top 6', 60, 76, 88, 'Med', 8, 13, '19 · 5\'10" 172 · R · Boston Univ.', ['Edges', 'Vision'], ['Point a game as a freshman', 'Slippery in tight'], ['Undersized for centre', 'A year older than the class'], 'Smart · Late bloomer', 'Grew three inches since his first draft year.', 'U.S.', ['Meg Sullivan', 'Everyone passed on him last year. They are going to regret it twice.'], [14, 88, 12, 10], 'Derek Roy'],
+[21, 'Anton Bergqvist', 'LW', 'Grinder', 'J20', 40, 47, 2, 'Top 9', 58, 75, 82, 'Med', 0, 0, '18 · 6\'2" 198 · L · Djurgården J20', null, null, null, null, null, null, null, [26, 131, 18, 44], null],
+[22, 'Cole Desrosiers', 'RD', 'Offensive defenceman', 'QMJHL', 60, 52, 3, 'Top 4', 57, 74, 88, 'Low', 3, 31, '18 · 6\'0" 181 · R · Halifax', ['Shot'], ['Big point totals'], ['Defends by reaching', 'Points came on a stacked power play'], '?', '', 'Quebec', null, [12, 164, -9, 38], null],
+[23, 'Marek Šimek', 'C', 'Two-way forward', 'SVK', 39, 20, 2, 'Top 9', 59, 76, 81, 'High', 0, 0, '18 · 6\'3" 203 · L · Trenčín', null, null, null, null, null, null, null, [9, 77, 2, 20], null]
 ];
+// The picks made so far, in order; the list shows the newest first.
+const chips = { MTL: ['#af1e2d', '#fff'], SJS: ['#006d75', '#fff'], CHI: ['#cf0a2c', '#fff'], ANA: ['#f47a38', '#15171a'], CBJ: ['#0b3a75', '#fff'], SEA: ['#99d9d9', '#15171a'], BUF: ['#003087', '#fff'], PIT: ['#fcb514', '#15171a'], NSH: ['#ffb81c', '#15171a'], DET: ['#ce1126', '#fff'], PHI: ['#f74902', '#15171a'] };
+const made = [[1, 'MTL', 'Gavin Thorburn', 'C'], [2, 'SJS', 'Lukas Brandt', 'LD'], [3, 'CHI', 'Teddy Marchetti', 'RW'], [4, 'ANA', 'Aleksi Rantala', 'C'], [5, 'CBJ', 'Owen Fairweather', 'RD'], [6, 'SEA', 'Dmitri Volkonsky', 'LW'], [7, 'BUF', 'Jonah Pelletier', 'C'], [8, 'PIT', 'Felix Lindqvist', 'RD'], [9, 'NSH', 'Brody Staniforth', 'LW'], [10, 'DET', 'Matteo Ricci', 'C'], [11, 'PHI', 'Dante Castellano', 'RW']];
+const picks = made.slice().reverse().map((k) => ({ n: k[0], team: k[1], name: k[2], pos: k[3], chip: 'background:' + chips[k[1]][0] + ';color:' + chips[k[1]][1] }));
 const pct = (v) => (v - 50) / 49 * 100;
 const st = this.state;
 const isGem = (d) => d[13] > 0 && d[14] <= d[0] - 4;
 const group = (p) => p === 'G' ? 'G' : (p.indexOf('D') >= 0 ? 'D' : 'F');
+const faint = 'color:#6f7276';
 const rows = data.filter((d) => (st.pos === 'All' || group(d[2]) === st.pos) && (st.show === 'All' || (st.show === 'Saved' && st.saved[d[0]]) || (st.show === 'Gems' && isGem(d)) || (st.show === 'Scouted' && d[13] > 0) || (st.show === 'Word' && d[22]))).map((d) => {
 const seen = d[13] > 0, x = d[23], gr = grades[d[4]], goalie = d[2] === 'G';
+const abbr = goalie ? '—' : seen ? abbrs[d[3]] : '?';
 return {
-rk: d[0], name: d[1], pos: d[2], type: d[3], lg: d[4], gp: d[5], p: d[6],
+rk: d[0], name: d[1], pos: d[2], lg: d[4], gp: d[5], p: d[6],
+our: seen ? d[14] : '—', ourStyle: seen ? '' : faint,
+abbr, typeStyle: abbr === '?' || abbr === '—' ? faint : 'color:#ece7da',
 g: goalie ? '—' : x[0], a: goalie ? '—' : d[6] - x[0], s: goalie ? '—' : x[1], pm: goalie ? '—' : (x[2] > 0 ? '+' + x[2] : String(x[2])), pim: x[3], ppg: goalie ? '—' : (d[6] / d[5]).toFixed(2),
 grade: gr, gradeStyle: 'color:' + (gr[0] === 'A' ? '#ece7da' : gr[0] === 'B' ? '#9fb4c4' : '#8a8f95'),
-on: seen ? '★'.repeat(d[7]) : '', off: seen ? '★'.repeat(5 - d[7]) : '?', tier: seen ? d[8] : 'Unknown',
-tag: 'color:' + (seen ? tiers[d[7]] : '#6f7276'),
-bar: seen ? 'left:' + pct(d[10]).toFixed(1) + '%;width:' + (pct(d[11]) - pct(d[10])).toFixed(1) + '%;background:' + fill[d[12]] : 'left:4%;width:92%;background:#2c2f33',
+// An unscouted man's ceiling is a question mark, not empty stars.
+on: seen ? '★'.repeat(d[7]) : '?', off: seen ? '★'.repeat(5 - d[7]) : '', starCol: seen ? 'color:' + sure[d[12]] : faint,
+barBox: seen ? '' : 'visibility:hidden',
+bar: seen ? 'left:' + pct(d[10]).toFixed(1) + '%;width:' + (pct(d[11]) - pct(d[10])).toFixed(1) + '%;background:' + sure[d[12]] : '',
 now: seen ? 'left:' + pct(d[9]).toFixed(1) + '%' : 'display:none',
+range: seen ? d[10] + '–' + d[11] : '?', rangeStyle: seen ? '' : faint,
 seen: seen ? d[13] + '×' : '—', seenStyle: 'color:' + (seen ? '#ece7da' : '#6f7276'),
+comp: seen && d[24] ? d[24] : '?', compStyle: 'font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;' + (seen && d[24] ? '' : faint),
 gemStyle: 'color:' + accent + ';display:' + (isGem(d) ? 'inline' : 'none'),
 noteStyle: 'display:' + (d[22] ? 'inline-block' : 'none'),
 star: 'color:' + accent + ';display:' + (st.saved[d[0]] ? 'inline' : 'none'),
 row: d[0] === st.sel ? 'background:#1f2226;box-shadow:inset 3px 0 0 ' + accent : '',
-pick: () => this.setState({ sel: d[0] })
+pick: () => this.setState({ sel: d[0], menu: false })
 };
 });
 const d = data.find((r) => r[0] === st.sel) || data[0], seen = d[13] > 0, gem = isGem(d);
@@ -204,8 +259,15 @@ dot: 'color:' + accent + ';visibility:' + (seen && rn() < Math.min(0.7, d[13] / 
 hot: (isG ? ga <= 1 : g + a >= 2) ? 'color:#ece7da;font-weight:500' : '' };
 });
 const gr = grades[d[4]];
+// What a trip can be sent to learn: one thing at a time.
+const words = ['Potential', 'Type', 'Likes and worries', 'Comp', 'Character'];
+const sentFor = st.sent[d[0]];
 const s = {
-name: d[1], last: d[1].split(' ').slice(1).join(' '), type: d[3], pos: d[2], bio: d[15], rk: d[0],
+name: d[1], last: d[1].split(' ').slice(1).join(' '), rk: d[0],
+sub: (seen && d[3] ? d[3] + ' · ' : '') + d[2] + ' · ' + d[15],
+on: seen ? '★'.repeat(d[7]) : '?', off: seen ? '★'.repeat(5 - d[7]) : '',
+starsStyle: 'font:18px/1 \'IBM Plex Sans\',sans-serif;letter-spacing:2px;color:' + (seen ? sure[d[12]] : '#6f7276'),
+tier: seen ? d[8] : '', tagStyle: seen ? 'color:' + tiers[d[7]] : 'display:none',
 scouted: seen && st.panel === 'report', unscouted: !seen && st.panel === 'report',
 log, h1: isG ? 'SA' : 'G', h2: isG ? 'GA' : 'A', h3: isG ? 'SV%' : 'S',
 line: isG ? [{ k: 'GP', v: d[5] }, { k: 'W', v: 27 }, { k: 'SV%', v: '.918' }, { k: 'GAA', v: '2.34' }, { k: 'SO', v: 4 }] : [{ k: 'GP', v: d[5] }, { k: 'G', v: ex[0] }, { k: 'A', v: d[6] - ex[0] }, { k: 'P', v: d[6] }, { k: '+/−', v: ex[2] > 0 ? '+' + ex[2] : String(ex[2]) }],
@@ -213,17 +275,27 @@ grade: gr, gradeStyle: 'color:' + (gr[0] === 'A' ? '#ece7da' : gr[0] === 'B' ? '
 gemText: (gem ? '◆ ' + (d[12] === 'Low' ? 'BOOM OR BUST' : d[9] >= 58 ? 'READY EARLY' : d[12] === 'High' ? 'SLEEPER' : 'LATE BLOOMER') + ' · ' + (d[0] - d[14]) + ' SPOTS HIGHER · ' : seen && d[14] >= d[0] + 4 ? 'OVERRATED · ' : seen && d[12] === 'High' ? 'SAFE PICK · ' : '') + (seen ? 'SEEN ' + d[13] + '× · ' + String(d[21]).toUpperCase() + ' SCOUT' : 'NOT SCOUTED'),
 gemLine: 'color:' + (gem ? accent : '#a39f92'),
 our: d[14], range: d[10] + '–' + d[11], sureLabel: 'RANGE · ' + (d[12] === 'Med' ? 'MEDIUM' : String(d[12]).toUpperCase()),
-traits: d[16] || [], pros: d[17] || [], cons: d[18] || [], person: d[19] || '', personNote: d[20] || '',
-hasQuote: !!d[22], quote: d[22] ? d[22][1] : '', quoteBy: d[22] ? d[22][0].toUpperCase() + ' · ' + String(d[21]).toUpperCase() + ' SCOUT' : ''
+comp: d[24] || '?', compStyle: 'font:15px/1.3 \'IBM Plex Sans\',sans-serif;' + (d[24] ? '' : faint),
+// His traits are the first lines of what the scouts like.
+pros: (d[16] || []).concat(d[17] || []), cons: d[18] || [], person: d[19] || '', personNote: d[20] || '',
+hasQuote: !!d[22], quote: d[22] ? d[22][1] : '', quoteBy: d[22] ? d[22][0].toUpperCase() + ' · ' + String(d[21]).toUpperCase() + ' SCOUT' : '',
+canSend: st.panel === 'report' && (!seen || !d[24]),
+sentText: sentFor ? 'SCOUT SENT · ' + sentFor.toUpperCase() : '',
+menu: words.map((w) => ({ word: w, style: 'border:0;border-radius:0;text-align:left;padding:10px 13px;' + (sentFor === w ? 'background:#ece7da;color:#15171a;font-weight:600' : ''), pick: () => this.setState({ sent: Object.assign({}, st.sent, { [d[0]]: w }), menu: false }) }))
 };
 const tab = (on) => 'border-radius:0;' + (on ? 'background:#ece7da;color:#15171a;border-color:#ece7da;font-weight:600' : '');
 return {
-accent, rows, s, pos: st.pos, show: st.show,
+accent, rows, s, picks, pos: st.pos, show: st.show,
+clock: st.clock, timeouts: st.timeouts,
+timeOut: () => { if (st.timeouts > 0) this.setState({ timeouts: st.timeouts - 1, clock: '5:00' }); },
+autoLabel: (st.auto ? '● ' : '○ ') + 'Auto draft', autoStyle: st.auto ? 'border-color:' + accent + ';color:' + accent : '',
+toggleAuto: () => this.setState({ auto: !st.auto }),
+menuOpen: st.menu, toggleMenu: () => this.setState({ menu: !st.menu }),
 isBoard: st.view === 'board', isStats: st.view === 'stats',
 tabBoard: tab(st.view === 'board'), tabStats: tab(st.view === 'stats'),
 showBoard: () => this.setState({ view: 'board' }), showStats: () => this.setState({ view: 'stats' }),
 isGames: st.panel === 'games', tabReport: tab(st.panel === 'report'), tabGames: tab(st.panel === 'games'),
-showReport: () => this.setState({ panel: 'report' }), showGames: () => this.setState({ panel: 'games' }),
+showReport: () => this.setState({ panel: 'report' }), showGames: () => this.setState({ panel: 'games', menu: false }),
 starLabel: st.saved[d[0]] ? '★ Saved' : '☆ Save', starStyle: 'flex:none;' + (st.saved[d[0]] ? 'border-color:' + accent + ';color:' + accent : ''),
 toggleStar: () => this.setState({ saved: Object.assign({}, st.saved, { [d[0]]: !st.saved[d[0]] }) }),
 setPos: (e) => this.setState({ pos: e.target.value }), setShow: (e) => this.setState({ show: e.target.value }),
