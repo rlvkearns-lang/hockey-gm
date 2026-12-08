@@ -180,6 +180,16 @@ describe('refusals', () => {
     expect(() => r.call({ type: 'nextSeason' })).toThrow();
   });
 
+  it('a bug in a command (a TypeError) is not shown as a refusal: the request fails', () => {
+    const r = summer();
+    const man = contracts(r).expiring[0]!;
+    // Terms that are not terms at all make the league's code throw a TypeError, which is not the league saying no.
+    expect(() => r.call({ type: 'offerResign', player: man.id, terms: undefined })).toThrow(/undefined|Cannot read/);
+    // A plain refusal still comes back as one.
+    const bad = r.call<MarketReply>({ type: 'offerResign', player: 'nobody', terms: { years: 1, capHit: 1_000_000 } });
+    expect(bad.refused).toBe('Not your player');
+  });
+
   it('the Auto switch is told', () => {
     const r = summer();
     const reply = r.call<MarketReply>({ type: 'autoContracts', on: true });

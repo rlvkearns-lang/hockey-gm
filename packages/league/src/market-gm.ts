@@ -172,7 +172,7 @@ export function marketProblems(st: LeagueState): string[] {
   const club = userOf(st);
   const out: string[] = [];
   const over = capNext(st, club.id) - upperFor(st);
-  if (over > 0) out.push('Over the cap by $' + (over / 1e6).toFixed(1) + 'M');
+  if (over > 0) out.push('Over the cap by $' + (Math.ceil(over / 1e5) / 10).toFixed(1) + 'M');
   const have = { F: 0, D: 0, G: 0 };
   for (const p of club.players) if (p.expiring !== true) have[groupOf(p.position)]++;
   const need = TUNING.dress;

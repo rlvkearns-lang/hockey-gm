@@ -2,7 +2,7 @@
 import prospectsJson from '@hockey/data/prospects.json';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { draftSim, newLeague, openSummer, setDraftAuto, simUntil, startNextSeason, marketSim, type LeagueState, type ProspectsFile } from '../src/index';
-import { askToday, cannotSign } from '../src/market';
+import { askToday, cannotSign, capNext } from '../src/market';
 import { buyOut, marketProblems, signFreeAgent } from '../src/market-gm';
 import { groupOf } from '../src/value';
 import { fakeSim, leagueFile } from './helpers';
@@ -28,6 +28,19 @@ describe('a man left in the pool after the summer', () => {
       const g = started.freeAgents!.find((x) => x.player.id === f.player.id)!;
       expect(askToday(started, g)).toBe(askToday(ended, f));
     }
+  });
+});
+
+describe('the words of a team over the cap', () => {
+  it('round up to a tenth of a million, so a small excess never reads $0.0M', () => {
+    const limit = ended.capLimits.upper;
+    const mine = van(ended).players;
+    const a = mine.filter((p) => p.contract !== null).sort((x, y) => y.contract!.capHit - x.contract!.capHit)[0]!;
+    const others = capNext(ended, 'VAN') - a.contract!.capHit;
+    const over = (by: number): LeagueState => ({ ...ended, clubs: ended.clubs.map((c) => (c.id === 'VAN' ? { ...c, players: c.players.map((p) => (p.id === a.id ? { ...p, contract: { ...p.contract!, capHit: limit + by - others } } : p)) } : c)) });
+    expect(marketProblems(over(25_000))).toEqual(['Over the cap by $0.1M']);
+    expect(marketProblems(over(100_000))).toEqual(['Over the cap by $0.1M']);
+    expect(marketProblems(over(125_000))).toEqual(['Over the cap by $0.2M']);
   });
 });
 

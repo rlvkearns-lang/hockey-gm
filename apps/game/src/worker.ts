@@ -213,8 +213,9 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
             }
           }
         } catch (e) {
-          // The league says no in plain words; nothing changed.
-          refused = e instanceof Error ? e.message : String(e);
+          // The league says no in plain words (a plain `Error`); nothing changed. Anything else (a `TypeError`, a `RangeError`) is a bug, not a refusal: it goes up.
+          if (!(e instanceof Error) || Object.getPrototypeOf(e) !== Error.prototype) throw e;
+          refused = e.message;
           state = before;
         }
         const reply: MarketReply = { summary: summary(state!), contracts: contractsView(state!), freeAgents: freeAgentsView(state!), ...(refused === undefined ? {} : { refused }) };
