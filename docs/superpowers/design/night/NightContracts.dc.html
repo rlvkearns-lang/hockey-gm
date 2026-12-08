@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Night edition contracts</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,700&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;family=IBM+Plex+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#ece7da;text-decoration:none}a:hover{color:#fff}
+.k{font:600 11px/1 'IBM Plex Sans',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#a39f92}
+.m{font:13px/1 'IBM Plex Mono',monospace;color:#a39f92}
+.n{font:14px/1 'IBM Plex Mono',monospace}
+.tb{font:500 13px/1 'IBM Plex Sans',sans-serif;padding:11px 16px;background:#15171a;color:#ece7da;border:1px solid #55585c;border-radius:2px;cursor:pointer}
+.mini{font:500 12px/1 'IBM Plex Sans',sans-serif;padding:6px 10px;background:#15171a;color:#ece7da;border:1px solid #55585c;border-radius:2px;cursor:pointer}
+.box{font:13px/1 'IBM Plex Mono',monospace;white-space:nowrap;padding:6px 8px;border:1px solid #55585c;border-radius:2px;color:#ece7da;display:inline-block}
+.step{font:500 13px/1 'IBM Plex Sans',sans-serif;padding:8px 14px;border:1px solid #2c2f33;border-radius:2px;color:#a39f92}
+.ex{display:grid;grid-template-columns:minmax(0,1.2fr) 40px 44px 44px 80px 56px 150px 250px 96px minmax(0,1.9fr);gap:12px;align-items:center;height:40px;box-sizing:border-box;padding:0 10px;border-bottom:1px solid #2c2f33;font:15px/1 'IBM Plex Sans',sans-serif}
+.co{display:grid;grid-template-columns:minmax(0,1.5fr) 40px 44px 44px repeat(5,96px) 56px 90px;gap:12px;align-items:center;height:38px;box-sizing:border-box;padding:0 10px;border-bottom:1px solid #2c2f33;font:15px/1 'IBM Plex Sans',sans-serif}
+.ex.hd,.co.hd{height:30px;border-bottom:1px solid #55585c;font:600 11px/1 'IBM Plex Sans',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#a39f92}
+.r{text-align:right}
+</style>
+</helmet>
+<div style="width: 1440px; height: 1320px; box-sizing: border-box; background: #15171a; color: #ece7da; font-family: 'IBM Plex Sans', sans-serif; padding: 26px 48px 26px; display: flex; flex-direction: column; gap: 18px; overflow: hidden">
+<header style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #ece7da; padding-bottom: 14px">
+<div style="display: flex; align-items: baseline; gap: 16px"><span style="font: 700 26px/1 'Newsreader', serif">Canucks</span><span style="font: 500 13px/1 'IBM Plex Mono', monospace; color: #a39f92">OFF-SEASON · JUNE 28</span></div>
+<nav style="display: flex; gap: 26px; font: 500 14px/1 'IBM Plex Sans', sans-serif">
+<a href="Night.dc.html" style="color:#a39f92">Home</a><a href="NightCalendar.dc.html" style="color:#a39f92">Calendar</a><a href="NightTeam.dc.html" style="color: {{accent}}">Team</a><a href="NightLines.dc.html" style="color:#a39f92">Lines</a><a href="NightTrade.dc.html" style="color:#a39f92">Trades</a><a href="#" style="color:#a39f92">Prospects</a><a href="#" style="color:#a39f92">Stats</a><a href="NightDraft.dc.html" style="color:#a39f92">Draft</a><a href="NightSocial.dc.html" style="color:#a39f92">Socials</a>
+</nav>
+<div style="font: 500 13px/1 'IBM Plex Mono', monospace; color: #a39f92">27-44-11 · 65 PTS</div>
+</header>
+<div style="display: flex; align-items: center; justify-content: space-between">
+<div style="display: flex; align-items: baseline; gap: 16px">
+<div style="font: 700 40px/1 'Newsreader', serif; letter-spacing: -.015em">Contracts</div>
+<div style="font: 500 20px/1 'IBM Plex Mono', monospace; color: #a39f92">2027-28</div>
+</div>
+<div style="display: flex; gap: 8px; align-items: center">
+<a class="step" href="NightLottery.dc.html">Lottery</a><a class="step" href="NightDraft.dc.html">Draft</a><span class="step" style="border-color:{{accent}};color:{{accent}}">Re-signing</span><a class="step" href="NightFreeAgents.dc.html">Free agency</a><span class="step">Start 2027-28</span>
+</div>
+</div>
+<div style="display: flex; align-items: center; justify-content: space-between; border-top: 1px solid #2c2f33; border-bottom: 1px solid #2c2f33; padding: 13px 10px">
+<div style="display: flex; gap: 44px">
+<div><div class="k">Cap hit</div><div style="margin-top: 8px; font: 600 17px/1 'IBM Plex Mono', monospace">{{capHit}}</div></div>
+<div><div class="k">Dead money</div><div style="margin-top: 8px; font: 600 17px/1 'IBM Plex Mono', monospace">$0.0M</div></div>
+<div><div class="k">Held</div><div style="margin-top: 8px; font: 600 17px/1 'IBM Plex Mono', monospace">{{held}}</div></div>
+<div><div class="k">Space</div><div style="margin-top: 8px; font: 600 17px/1 'IBM Plex Mono', monospace; color: #8fd6a0">{{space}}</div></div>
+<div><div class="k">Upper limit</div><div style="margin-top: 8px; font: 600 17px/1 'IBM Plex Mono', monospace">$109.0M</div></div>
+<div><div class="k">Signed</div><div style="margin-top: 8px; font: 600 17px/1 'IBM Plex Mono', monospace">{{signed}}</div></div>
+</div>
+<div style="display: flex; gap: 8px; align-items: center">
+<button class="tb">○ Auto contracts</button><a href="NightFreeAgents.dc.html" style="font:600 13px/1 'IBM Plex Sans',sans-serif;padding:12px 22px;background:{{accent}};color:#15171a;border-radius:2px">Open free agency</a>
+</div>
+</div>
+<section>
+<div class="k" style="padding: 0 10px 10px">Expiring · 12</div>
+<div class="ex hd k"><span>Player</span><span class="r">Age</span><span>Pos</span><span class="r">Ovr</span><span class="r">Last</span><span>Status</span><span>Asks</span><span>Offer</span><span>Rights</span><span>Answer</span></div>
+<sc-for list="{{expiring}}" as="e" hint-placeholder-count="12">
+<div class="ex" style="{{e.rowStyle}}">
+<span style="font-weight:600">{{e.name}}</span><span class="n r" style="color:#a39f92">{{e.age}}</span><span class="m">{{e.pos}}</span><span class="n r" style="font-weight:600">{{e.ovr}}</span><span class="n r" style="color:#a39f92">{{e.last}}</span><span class="m">{{e.status}}</span><span class="n">{{e.asks}}</span>
+<span style="{{e.formStyle}}"><span class="box">{{e.years}} ▾</span><span class="m">$</span><span class="box" style="width:64px;text-align:right">{{e.hit}}</span><span class="m">M</span><button class="mini" onClick="{{e.offer}}">Offer</button></span>
+<span><span style="{{e.qualStyle}}">● Qualify</span></span>
+<span style="{{e.answerStyle}}">{{e.answer}}<button class="mini" style="{{e.useStyle}}" onClick="{{e.use}}">Use</button></span>
+</div>
+</sc-for>
+</section>
+<section>
+<div class="k" style="padding: 6px 10px 10px">Contracts · 9</div>
+<div class="co hd k"><span>Player</span><span class="r">Age</span><span>Pos</span><span class="r">Ovr</span><span class="r" style="color:#ece7da">2027-28 ▾</span><span class="r">2028-29</span><span class="r">2029-30</span><span class="r">2030-31</span><span class="r">2031-32</span><span>Status</span><span></span></div>
+<sc-for list="{{contracts}}" as="c" hint-placeholder-count="9">
+<div class="co"><span style="font-weight:600">{{c.name}}</span><span class="n r" style="color:#a39f92">{{c.age}}</span><span class="m">{{c.pos}}</span><span class="n r" style="font-weight:600">{{c.ovr}}</span><span class="n r">{{c.y1}}</span><span class="n r" style="color:#a39f92">{{c.y2}}</span><span class="n r" style="color:#a39f92">{{c.y3}}</span><span class="n r" style="color:#a39f92">{{c.y4}}</span><span class="n r" style="color:#a39f92">{{c.y5}}</span><span class="m">{{c.status}}</span><span class="r"><button class="mini" onClick="{{c.buy}}">Buy out</button></span></div>
+<sc-if value="{{c.asking}}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;align-items:center;justify-content:flex-end;gap:10px;height:44px;padding:0 10px;border-bottom:1px solid #2c2f33;background:#1f2226"><span class="n" style="color:#f08a7a">{{c.cost}}</span><button class="mini" style="background:{{accent}};border-color:{{accent}};color:#15171a;font-weight:600" onClick="{{c.confirm}}">Confirm</button><button class="mini" onClick="{{c.cancel}}">Cancel</button></div>
+</sc-if>
+</sc-for>
+<div class="co" style="border-bottom:0"><span class="k">Total</span><span></span><span></span><span></span><span class="n r" style="font-weight:600">{{capHit}}</span><span class="n r" style="color:#a39f92">{{t2}}</span><span class="n r" style="color:#a39f92">{{t3}}</span><span class="n r" style="color:#a39f92">{{t4}}</span><span class="n r" style="color:#a39f92">{{t5}}</span><span></span><span></span></div>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#e8b84a","options":["#e8b84a","#7ec4f0","#8fd6a0","#f08a7a"]},"$preview":{"width":1440,"height":1320}}'>
+class Component extends DCLogic {
+constructor(props) { super(props); this.state = { done: { buium: 'signed' }, taken: {}, buying: 'DeBrusk' }; }
+renderVals() {
+const accent = this.props.accent ?? '#e8b84a';
+const { done, taken, buying } = this.state;
+// key, name, age, pos, overall, last cap hit, status, years asked, cap hit asked ($M), what he answers to an offer
+const men = [
+['ohgren', 'Liam Öhgren', 22, 'LW', 81, '$0.887M', 'RFA', 3, 3.95, 'signed'],
+['buium', 'Zeev Buium', 20, 'LD', 80, '$0.967M', 'RFA', 3, 4.8, 'signed'],
+['chytil', 'Filip Chytil', 27, 'C', 78, '$4.438M', 'UFA', 3, 2.75, 'counter'],
+['cotter', 'Paul Cotter', 27, 'LW', 77, '$2.15M', 'UFA', 3, 2.55, 'signed'],
+['quillan', 'Jacob Quillan', 24, 'C', 77, '$0.85M', 'UFA', 3, 2.6, 'counter'],
+['kudry', 'Kirill Kudryavtsev', 22, 'LD', 76, '$0.9M', 'RFA', 4, 2.875, 'signed'],
+['reinhardt', 'Cole Reinhardt', 26, 'LW', 76, '$0.813M', 'UFA', 3, 2.85, 'signed'],
+['petey', 'Elias Pettersson', 22, 'LD', 75, '$0.913M', 'RFA', 3, 1.65, 'signed'],
+['oconnor', 'Drew O\'Connor', 28, 'LW', 75, '$2.5M', 'UFA', 3, 1.2, 'refused'],
+['brisebois', 'Guillaume Brisebois', 29, 'LD', 74, '$0.9M', 'UFA', 2, 1.1, 'signed'],
+['bains', 'Arshdeep Bains', 25, 'LW', 74, '$0.85M', 'UFA', 3, 1.225, 'signed'],
+['merilainen', 'Leevi Meriläinen', 24, 'G', 74, '$1.1M', 'RFA', 3, 1.625, 'signed']
+];
+const state = { chytil: 'counter', oconnor: 'refused', ...done };
+const yrs = (n) => n + (n === 1 ? ' yr' : ' yrs');
+const tot = [0, 0, 0, 0, 0];
+const expiring = men.map((m) => {
+const [key, name, age, pos, ovr, last, status, years, hit, reply] = m;
+const s = state[key] ?? null, signed = s === 'signed', counter = s === 'counter';
+if (signed) for (let i = 0; i < years; i++) tot[i] += hit;
+const shownHit = taken[key] || signed ? hit : Math.round((hit - (reply === 'counter' ? 0.4 : 0)) * 1000) / 1000;
+return {
+name, age, pos, ovr, last, status, asks: yrs(years) + ' · $' + hit + 'M', years: yrs(years), hit: shownHit,
+rowStyle: signed ? 'background:#1b1e22' : '',
+formStyle: 'display:flex;gap:6px;align-items:center;' + (signed ? 'visibility:hidden' : ''),
+qualStyle: status === 'RFA' && !signed ? 'font:500 12px/1 \'IBM Plex Sans\',sans-serif;padding:6px 10px;border:1px solid ' + accent + ';color:' + accent + ';border-radius:2px' : 'display:none',
+answer: signed ? 'Signed · ' + yrs(years) + ' · $' + hit + 'M' : counter ? yrs(years) + ' · $' + hit + 'M · More money' : s === 'refused' ? 'Refused' : '',
+answerStyle: 'display:flex;gap:10px;align-items:center;font:13px/1.2 \'IBM Plex Mono\',monospace;color:' + (signed ? '#8fd6a0' : '#a39f92'),
+useStyle: counter && !taken[key] ? '' : 'display:none',
+offer: () => this.setState({ done: { ...done, [key]: taken[key] ? 'signed' : reply } }),
+use: () => this.setState({ taken: { ...taken, [key]: true } })
+};
+});
+// name, age, pos, overall, cap hit ($M), seasons left, status when it ends
+const deals = [
+['Elias Pettersson', 28, 'C', 88, 11.6, 5, 'UFA'], ['Thatcher Demko', 30, 'G', 83, 8.5, 2, 'UFA'], ['Filip Hronek', 29, 'RD', 89, 7.25, 5, 'UFA'],
+['Brock Boeser', 29, 'RW', 85, 7.25, 5, 'UFA'], ['Jake DeBrusk', 30, 'LW', 79, 5.5, 4, 'UFA'], ['Marco Rossi', 25, 'C', 81, 5.0, 1, 'RFA'],
+['Kevin Lankinen', 31, 'G', 70, 4.5, 3, 'UFA'], ['Linus Karlsson', 27, 'C', 80, 2.25, 1, 'UFA'], ['Tom Willander', 21, 'RD', 77, 0.973, 1, 'RFA']
+];
+const money = (x) => '$' + (x >= 1 ? (Math.round(x * 100) / 100) : x) + 'M';
+const contracts = deals.map((d) => {
+const last = d[0].split(' ').pop();
+const y = [1, 2, 3, 4, 5].map((i) => (i <= d[5] ? money(d[4]) : '–'));
+for (let i = 0; i < d[5]; i++) tot[i] += d[4];
+return {
+name: d[0], age: d[1], pos: d[2], ovr: d[3], y1: y[0], y2: y[1], y3: y[2], y4: y[3], y5: y[4], status: d[6],
+asking: buying === last, cost: d[0] + ' · ' + money(Math.round(d[4] / 3 * 1000) / 1000) + ' a season through ' + (2026 + d[5] * 2) + '-' + String(27 + d[5] * 2),
+buy: () => this.setState({ buying: last }), confirm: () => this.setState({ buying: null }), cancel: () => this.setState({ buying: null })
+};
+});
+const hit = tot[0], tm = (x) => '$' + x.toFixed(1) + 'M';
+const held = men.reduce((a, m) => a + (m[6] === 'RFA' && state[m[0]] !== 'signed' ? m[8] : 0), 0);
+return {
+accent, expiring, contracts, t2: tm(tot[1]), t3: tm(tot[2]), t4: tm(tot[3]), t5: tm(tot[4]),
+capHit: '$' + hit.toFixed(1) + 'M', held: tm(held), space: '$' + (109 - hit - held).toFixed(1) + 'M',
+signed: 'F ' + (6 + expiring.filter((e, i) => state[men[i][0]] === 'signed' && !/D|G/.test(men[i][3])).length) + ' · D ' + (2 + men.filter((m) => state[m[0]] === 'signed' && /D/.test(m[3])).length) + ' · G ' + (2 + men.filter((m) => state[m[0]] === 'signed' && m[3] === 'G').length)
+};
+}
+}
+</script>
+</body>
+</html>

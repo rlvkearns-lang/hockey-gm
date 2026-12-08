@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Night edition free agents</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,700&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;family=IBM+Plex+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#ece7da;text-decoration:none}a:hover{color:#fff}
+.k{font:600 11px/1 'IBM Plex Sans',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#a39f92}
+.m{font:13px/1 'IBM Plex Mono',monospace;color:#a39f92}
+.n{font:14px/1 'IBM Plex Mono',monospace}
+.tb{font:500 13px/1 'IBM Plex Sans',sans-serif;padding:11px 16px;background:#15171a;color:#ece7da;border:1px solid #55585c;border-radius:2px;cursor:pointer}
+.mini{font:500 12px/1 'IBM Plex Sans',sans-serif;padding:7px 12px;background:#15171a;color:#ece7da;border:1px solid #55585c;border-radius:2px;cursor:pointer}
+.box{font:13px/1 'IBM Plex Mono',monospace;white-space:nowrap;padding:7px 8px;border:1px solid #55585c;border-radius:2px;color:#ece7da;display:inline-block}
+.step{font:500 13px/1 'IBM Plex Sans',sans-serif;padding:8px 14px;border:1px solid #2c2f33;border-radius:2px;color:#a39f92}
+.tc{font:600 11px/1 'IBM Plex Mono',monospace;padding:4px 0;width:38px;text-align:center;border-radius:2px;display:inline-block}
+.fa{display:grid;grid-template-columns:minmax(0,1fr) 36px 36px 44px 40px 78px 44px 150px 56px 150px;gap:12px;align-items:center;height:40px;box-sizing:border-box;padding:0 10px;border-bottom:1px solid #2c2f33;font:15px/1 'IBM Plex Sans',sans-serif;cursor:pointer}
+.fa:hover{background:#1b1e22}
+.fa.hd{height:30px;border-bottom:1px solid #55585c;font:600 11px/1 'IBM Plex Sans',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#a39f92;cursor:default}
+.fa.hd:hover{background:none}
+.sg{display:grid;grid-template-columns:38px minmax(0,1fr) auto;gap:12px;align-items:center;height:34px;border-bottom:1px solid #2c2f33;font:14px/1 'IBM Plex Sans',sans-serif}
+.r{text-align:right}
+</style>
+</helmet>
+<div style="width: 1440px; height: 1000px; box-sizing: border-box; background: #15171a; color: #ece7da; font-family: 'IBM Plex Sans', sans-serif; padding: 26px 48px 26px; display: flex; flex-direction: column; gap: 18px; overflow: hidden">
+<header style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #ece7da; padding-bottom: 14px">
+<div style="display: flex; align-items: baseline; gap: 16px"><span style="font: 700 26px/1 'Newsreader', serif">Canucks</span><span style="font: 500 13px/1 'IBM Plex Mono', monospace; color: #a39f92">OFF-SEASON · JULY {{date}}</span></div>
+<nav style="display: flex; gap: 26px; font: 500 14px/1 'IBM Plex Sans', sans-serif">
+<a href="Night.dc.html" style="color:#a39f92">Home</a><a href="NightCalendar.dc.html" style="color:#a39f92">Calendar</a><a href="NightTeam.dc.html" style="color:#a39f92">Team</a><a href="NightLines.dc.html" style="color:#a39f92">Lines</a><a href="NightTrade.dc.html" style="color:#a39f92">Trades</a><a href="#" style="color:#a39f92">Prospects</a><a href="#" style="color:#a39f92">Stats</a><a href="NightDraft.dc.html" style="color:#a39f92">Draft</a><a href="NightSocial.dc.html" style="color:#a39f92">Socials</a>
+</nav>
+<div style="font: 500 13px/1 'IBM Plex Mono', monospace; color: #a39f92">27-44-11 · 65 PTS</div>
+</header>
+<div style="display: flex; align-items: center; justify-content: space-between">
+<div style="display: flex; align-items: baseline; gap: 16px">
+<div style="font: 700 40px/1 'Newsreader', serif; letter-spacing: -.015em">Free agents</div>
+<div style="font: 500 20px/1 'IBM Plex Mono', monospace; color: #a39f92">{{left}}</div>
+</div>
+<div style="display: flex; gap: 8px; align-items: center">
+<a class="step" href="NightLottery.dc.html">Lottery</a><a class="step" href="NightDraft.dc.html">Draft</a><a class="step" href="NightContracts.dc.html">Re-signing</a><span class="step" style="border-color:{{accent}};color:{{accent}}">Free agency</span><span class="step">Start 2027-28</span>
+</div>
+</div>
+<div style="display: flex; align-items: center; justify-content: space-between; border-top: 1px solid #2c2f33; border-bottom: 1px solid #2c2f33; padding: 13px 10px">
+<div style="display: flex; gap: 44px">
+<div><div class="k">Free agency</div><div style="margin-top: 8px; font: 600 17px/1 'IBM Plex Mono', monospace">Day {{day}} of 10</div></div>
+<div><div class="k">Offers</div><div style="margin-top: 8px; font: 600 17px/1 'IBM Plex Mono', monospace">{{offers}}</div></div>
+<div><div class="k">Held</div><div style="margin-top: 8px; font: 600 17px/1 'IBM Plex Mono', monospace">$10.1M</div></div>
+<div><div class="k">Space</div><div style="margin-top: 8px; font: 600 17px/1 'IBM Plex Mono', monospace; color: #8fd6a0">{{space}}</div></div>
+</div>
+<div style="display: flex; gap: 8px; align-items: center">
+<button class="tb" style="background:{{accent}};border-color:{{accent}};color:#15171a;font-weight:600" onClick="{{next}}">Next day</button><button class="tb" onClick="{{toEnd}}">Sim to the end</button><button class="tb">○ Auto contracts</button>
+</div>
+</div>
+<div style="display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 40px; flex-grow: 1; min-height: 0">
+<section style="min-width: 0">
+<div style="display: flex; gap: 14px; align-items: center; padding: 0 10px 12px"><span class="box" style="font-family:'IBM Plex Sans',sans-serif">All positions ▾</span><span class="k">☐ Fits my cap</span></div>
+<div class="fa hd"><span>Player</span><span class="r">Age</span><span>Pos</span><span>Type</span><span class="r">Ovr</span><span>Pot</span><span>From</span><span>Asks</span><span class="r">Offers</span><span>Mine</span></div>
+<sc-for list="{{rows}}" as="f" hint-placeholder-count="16">
+<div class="fa" style="{{f.rowStyle}}" onClick="{{f.pick}}">
+<span style="font-weight:600">{{f.name}}</span><span class="n r" style="color:#a39f92">{{f.age}}</span><span class="m">{{f.pos}}</span><span class="m">{{f.type}}</span><span class="n r" style="font-weight:600">{{f.ovr}}</span><span style="font:13px/1 'IBM Plex Sans',sans-serif;letter-spacing:1px"><span style="color:{{f.starColor}}">{{f.stars}}</span><span style="color:#3a3d41">{{f.dim}}</span></span><span class="tc" style="{{f.chip}}">{{f.from}}</span><span class="n">{{f.asks}}</span><span class="n r" style="color:#a39f92">{{f.offers}}</span><span style="{{f.mineStyle}}">{{f.mine}}</span>
+</div>
+</sc-for>
+</section>
+<aside style="border-left: 1px solid #2c2f33; padding-left: 40px; display: flex; flex-direction: column; gap: 30px; min-width: 0">
+<div style="border: 1px solid #2c2f33; padding: 18px 20px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; align-items: baseline; gap: 12px"><span style="font: 600 17px/1.1 'IBM Plex Sans', sans-serif">{{sel.name}}</span><span class="m">{{sel.line}}</span></div>
+<div style="display: flex; align-items: baseline; gap: 10px"><span class="k">Asks</span><span class="n">{{sel.asks}}</span></div>
+<div style="display: flex; gap: 6px; align-items: center"><span class="box">{{sel.years}} ▾</span><span class="m">$</span><span class="box" style="width:64px;text-align:right">{{sel.hit}}</span><span class="m">M</span><button class="mini" style="background:{{accent}};border-color:{{accent}};color:#15171a;font-weight:600" onClick="{{offer}}">Offer</button><button class="mini" style="{{sel.withdrawStyle}}" onClick="{{withdraw}}">Withdraw</button></div>
+<div style="display: flex; justify-content: space-between"><span class="m">Space after {{sel.after}}</span><span style="font:600 13px/1 'IBM Plex Sans',sans-serif;color:{{sel.standColor}}">{{sel.stand}}</span></div>
+</div>
+<div>
+<div class="k">Signed · {{signedCount}}</div>
+<div style="margin-top: 10px">
+<sc-for list="{{signed}}" as="s" hint-placeholder-count="8">
+<div class="sg"><span class="tc" style="{{s.chip}}">{{s.to}}</span><span style="{{s.nameStyle}}">{{s.name}}</span><span class="m">{{s.terms}}</span></div>
+</sc-for>
+</div>
+</div>
+<div style="{{lostStyle}}">
+<div class="k">Lost</div>
+<div style="margin-top: 10px">
+<sc-for list="{{lost}}" as="l" hint-placeholder-count="1">
+<div class="sg"><span class="tc" style="{{l.chip}}">{{l.to}}</span><span>{{l.name}}</span><span class="m" style="color:#f08a7a">{{l.why}}</span></div>
+</sc-for>
+</div>
+</div>
+</aside>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"accent":{"editor":"color","default":"#e8b84a","options":["#e8b84a","#7ec4f0","#8fd6a0","#f08a7a"]},"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+constructor(props) { super(props); this.state = { day: 2, sel: 'Bowen Byram', bids: { 'Bowen Byram': true, 'Drake Batherson': true } }; }
+renderVals() {
+const accent = this.props.accent ?? '#e8b84a';
+const { day, sel, bids } = this.state;
+const teams = { COL: ['#6f263d', '#fff'], VGK: ['#b4975a', '#15171a'], PIT: ['#fcb514', '#15171a'], OTT: ['#da1a32', '#fff'], DET: ['#ce1126', '#fff'], CAR: ['#cc0000', '#fff'], BOS: ['#ffb81c', '#15171a'], BUF: ['#003087', '#fff'], WPG: ['#041e42', '#fff'], NJD: ['#ce1126', '#fff'], NYI: ['#00539b', '#fff'], UTA: ['#6cace4', '#15171a'], VAN: ['#00205b', '#fff'], DAL: ['#006847', '#fff'], NYR: ['#0038a8', '#fff'], CHI: ['#cf0a2c', '#fff'], SJS: ['#006d75', '#fff'], ANA: ['#f47a38', '#15171a'], TOR: ['#00205b', '#fff'], SEA: ['#99d9d9', '#15171a'] };
+const chip = (t) => 'background:' + teams[t][0] + ';color:' + teams[t][1];
+// name, age, pos, type, overall, stars, star colour, from, years asked, cap hit asked, offers from other teams, the day he signs, the team he signs with, why a losing offer lost
+const men = [
+['Cale Makar', 28, 'RD', 'TWD', 96, 5, '#a39f92', 'COL', 7, 15.65, 6, 1, 'COL', 'Stayed home'],
+['Mark Stone', 34, 'RW', 'PLM', 93, 4, '#a39f92', 'VGK', 2, 11.575, 4, 2, 'DAL', 'A contender'],
+['Sidney Crosby', 39, 'C', 'PLM', 88, 4, '#a39f92', 'PIT', 1, 5.35, 3, 1, 'PIT', 'Stayed home'],
+['Erik Karlsson', 36, 'RD', 'OFD', 88, 4, '#a39f92', 'PIT', 1, 9.375, 2, 4, 'NYR', 'More money'],
+['Drake Batherson', 28, 'RW', 'SNP', 88, 4, '#a39f92', 'OTT', 7, 8.55, 5, 3, 'CHI', 'More money'],
+['Alex DeBrincat', 28, 'RW', 'SNP', 87, 4, '#a39f92', 'DET', 6, 8.3, 4, 3, 'DET', 'Stayed home'],
+['Pyotr Kochetkov', 27, 'G', '', 87, 4, '#a39f92', 'CAR', 3, 5.875, 3, 2, 'SJS', 'Bigger role'],
+['Pavel Zacha', 29, 'C', 'SNP', 86, 4, '#a39f92', 'BOS', 6, 7.475, 3, 4, 'ANA', 'Longer term'],
+['Bowen Byram', 25, 'LD', 'TWD', 85, 4, '#a39f92', 'BUF', 7, 7.425, 3, 3, 'VAN', ''],
+['Morgan Barron', 28, 'C', 'SHD', 82, 3, '#a39f92', 'WPG', 3, 4.4, 2, 5, 'TOR', 'Close call'],
+['Victor Olofsson', 31, 'LW', 'SNP', 81, 3, '#a39f92', 'VGK', 3, 4.525, 1, 6, 'SEA', 'More money'],
+['Evan Rodrigues', 33, 'C', 'TWF', 79, 3, '#a39f92', 'NJD', 2, 2.975, 1, 7, 'NJD', 'Stayed home'],
+['Logan Stanley', 28, 'LD', 'OFD', 79, 3, '#a39f92', 'NYI', 3, 4.825, 0, 9, 'UTA', 'More money'],
+['Barrett Hayton', 26, 'C', 'SPD', 79, 3, '#8fd6a0', 'UTA', 3, 3.3, 2, 5, 'UTA', 'Stayed home'],
+['Florian Xhekaj', 22, 'LW', 'PWF', 79, 4, '#e8b84a', 'BOS', 4, 4.2, 1, 6, 'BOS', 'Stayed home'],
+['Andrew Copp', 32, 'C', 'TWF', 78, 3, '#a39f92', 'DET', 2, 3.25, 0, 8, 'WPG', 'Shorter term']
+];
+const yrs = (n) => n + (n === 1 ? ' yr' : ' yrs');
+const terms = (m) => yrs(m[8]) + ' · $' + m[9] + 'M';
+const gone = (m) => m[11] < day;
+const stand = (m) => (m[12] === 'VAN' ? ['Leading', '#8fd6a0'] : m[11] - day <= 1 ? ['Leaning elsewhere', '#f08a7a'] : ['In the mix', '#a39f92']);
+const open = men.filter((m) => !gone(m));
+const rows = open.map((m) => {
+const mine = bids[m[0]] === true, picked = m[0] === sel, s = stand(m);
+return {
+name: m[0], age: m[1], pos: m[2], type: m[3], ovr: m[4], stars: '★'.repeat(m[5]), dim: '★'.repeat(5 - m[5]), starColor: m[6], from: m[7], chip: chip(m[7]),
+asks: terms(m), offers: m[10] + (mine ? 1 : 0) || '–',
+mine: mine ? s[0] : '', mineStyle: 'font:600 13px/1 \'IBM Plex Sans\',sans-serif;color:' + s[1],
+rowStyle: picked ? 'background:#1f2226;box-shadow:inset 3px 0 0 ' + accent : '',
+pick: () => this.setState({ sel: m[0] })
+};
+});
+const cur = open.find((m) => m[0] === sel) ?? open[0];
+const won = men.filter((m) => gone(m) && bids[m[0]] === true && m[12] === 'VAN');
+const lostMen = men.filter((m) => gone(m) && bids[m[0]] === true && m[12] !== 'VAN');
+const live = open.filter((m) => bids[m[0]] === true);
+const offersSum = live.reduce((a, m) => a + m[9], 0);
+const spent = won.reduce((a, m) => a + m[9], 0);
+const space = 41.3 - spent - offersSum;
+const m1 = (x) => '$' + x.toFixed(1) + 'M';
+const curMine = cur !== undefined && bids[cur[0]] === true, cs = cur === undefined ? ['', ''] : stand(cur);
+const sign = men.filter(gone).sort((a, b) => b[11] - a[11] || b[4] - a[4]);
+return {
+accent, rows, day, date: day, left: 91 - sign.length * 4,
+offers: m1(offersSum), space: m1(space),
+sel: cur === undefined ? { name: '–', line: '', asks: '', years: '', hit: '', after: '', stand: '', standColor: '', withdrawStyle: 'display:none' } : {
+name: cur[0], line: cur[2] + ' · ' + cur[1] + ' · ' + cur[4], asks: terms(cur), years: yrs(Math.min(6, cur[8])), hit: cur[9],
+after: m1(space - (curMine ? 0 : cur[9])), stand: curMine ? cs[0] : '', standColor: cs[1], withdrawStyle: curMine ? '' : 'display:none'
+},
+offer: () => cur !== undefined && this.setState({ bids: { ...bids, [cur[0]]: true } }),
+withdraw: () => cur !== undefined && this.setState({ bids: { ...bids, [cur[0]]: false } }),
+next: () => this.setState({ day: Math.min(10, day + 1) }), toEnd: () => this.setState({ day: 10 }),
+signedCount: sign.length * 4,
+signed: sign.slice(0, 7).map((m) => ({ to: m[12], chip: chip(m[12]), name: m[0], nameStyle: m[12] === 'VAN' ? 'font-weight:600;color:' + accent : '', terms: terms(m) })),
+lost: lostMen.map((m) => ({ to: m[12], chip: chip(m[12]), name: m[0], why: m[13] })),
+lostStyle: lostMen.length === 0 ? 'display:none' : ''
+};
+}
+}
+</script>
+</body>
+</html>
