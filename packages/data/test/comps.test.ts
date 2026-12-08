@@ -86,6 +86,19 @@ describe('comps file', () => {
     expect(known('Mario Lemieux')[3]).toBeGreaterThanOrEqual(95);
   });
 
+  it('lifts the floor with each win and does not count the unvoted Vezinas', () => {
+    const lvl = (n: string) => known(n)[3];
+    expect(lvl('Ray Bourque')).toBeGreaterThanOrEqual(93);
+    for (const n of ['Mike Green', 'Tomas Kaberle', 'Bryan McCabe']) expect(lvl('Ray Bourque'), n).toBeGreaterThan(lvl(n));
+    const dTop = Math.max(...comps.players.filter((p) => p[1] === 'D').map((p) => p[3]));
+    expect(lvl('Nicklas Lidstrom')).toBe(dTop);
+    expect(lvl('Martin Brodeur')).toBeGreaterThanOrEqual(92);
+    expect(lvl('Martin Brodeur')).toBeGreaterThanOrEqual(lvl('Roberto Luongo'));
+    expect(lvl('Bob Sauve')).toBeLessThan(90);
+    expect(lvl('Denis Herron')).toBeLessThan(90);
+    for (const r of detail.rows) if (r.floor) expect(r.floor, r.name).toBeLessThanOrEqual(COMPS.trophyFloorMax);
+  });
+
   it('puts Hasek first or second among goalies', () => {
     const h = known('Dominik Hasek')[3];
     const above = comps.players.filter((p) => p[1] === 'G' && p[3] > h).length;

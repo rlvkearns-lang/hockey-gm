@@ -59,6 +59,10 @@ export const COMPS = {
   /** Floors for trophy winners: Hart, Art Ross, Richard, Lindsay, Norris, Vezina; Selke. */
   trophyFloor: 90,
   selkeFloor: 85,
+  /** Each win of one of those trophies after the first lifts the floor a point, up to this. */
+  trophyFloorMax: 95,
+  /** Vezinas before this season (the 1981-82 award, `season` 1981, was the first voted one) count as the Selke floor and not as a win. */
+  vezinaVotedFrom: 1981,
   /** Enforcer: penalty minutes a game at least this many times the era's average for his group, with points a game under `enforcerPpg`. */
   enforcerPim: 2.5,
   enforcerPpg: 0.4,
@@ -260,13 +264,17 @@ export function buildCompsDetail(dataDir: string, pkgDir: string = join(here, '.
   const curve = { F: monotoneMap(fit.F, tail), D: monotoneMap(fit.D, tail), G: monotoneMap(fit.G, { ...tail, minBlock: C.tailMinBlockGoalie }) };
 
   const floors = new Map<number, number>();
+  const lift = (id: number, v: number) => floors.set(id, Math.max(floors.get(id) ?? 0, v));
   for (const key of [...FLOOR_AWARDS, 'selke']) {
     const list = records.awards[key];
     if (!list) throw new Error(`records.json has no award list "${key}"`);
+    const wins = new Map<number, number>();
     for (const a of list) {
       if (a.nhlId === null) continue;
-      floors.set(a.nhlId, Math.max(floors.get(a.nhlId) ?? 0, key === 'selke' ? C.selkeFloor : C.trophyFloor));
+      if (key === 'selke' || (key === 'vezina' && a.season < C.vezinaVotedFrom)) lift(a.nhlId, C.selkeFloor);
+      else wins.set(a.nhlId, (wins.get(a.nhlId) ?? 0) + 1);
     }
+    for (const [id, n] of wins) lift(id, Math.min(C.trophyFloorMax, C.trophyFloor + n - 1));
   }
   const selke = new Set(records.awards.selke!.map((a) => a.nhlId));
   const richard = new Set(records.awards.richard!.map((a) => a.nhlId));
