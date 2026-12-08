@@ -91,8 +91,10 @@ export function groupValues(p: Prospect, seed: number): [string, number][] {
 /** His character draws (the ones the growth steps read): how well he uses his summers (a draw), his timing (a draw, early when high), whether a late bloom is in him. */
 export function characterOf(st: LeagueState, p: Prospect): { work: number; timing: number; bloom: boolean } {
   const s1 = st.season, s2 = nextSeasonLabel(s1), s3 = nextSeasonLabel(s2);
+  // His work words are his own: anchored on his class year (the seasons from his draft summer), not on the state's season, so they do not change from summer to summer.
+  const w1 = `${p.year - 1}-${String(p.year % 100).padStart(2, '0')}`, w2 = nextSeasonLabel(w1), w3 = nextSeasonLabel(w2);
   const z = (s: string): number => gauss(streamOf(st.seed, p.id, `prospect-grow:${s}`));
-  const work = (z(s1) + z(s2) + z(s3)) / Math.sqrt(3);
+  const work = (z(w1) + z(w2) + z(w3)) / Math.sqrt(3);
   const timing = gauss(streamOf(st.seed, p.id, 'prospect-grow:timing'));
   const age = prospectAge(p, s2);
   const bloom = age >= 19 && age <= 22 && streamOf(st.seed, p.id, `prospect-grow:bloom:${s1}`)() < TUNING.prospects.grow.bloom.chance;

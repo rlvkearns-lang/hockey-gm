@@ -9,7 +9,7 @@ import { newLeague, simUntil, TUNING, type LeagueState, type Prospect, type Pros
 import { attrValues, makeupOf, personalityOf } from '../src/makeup';
 import { isRealProspect, makeClass } from '../src/prospects';
 import { arrive } from '../src/rookies';
-import { findingsOf, groupValues, report, writtenOf } from '../src/report';
+import { characterOf, findingsOf, groupValues, report, writtenOf } from '../src/report';
 import { CATALOGUE, ENTRY, WORDINGS, fits, profileOf, type Body } from '../src/report-findings';
 import { CHAR_OCCASION, CLASH, OCCASION_OF, SUBJECT, TEMPLATES, VOICES, parseWording, voiceOf, type Voice } from '../src/report-words';
 import { readOf, staffView } from '../src/scouting';
@@ -692,8 +692,8 @@ describe('fix 1, C: from the task review', () => {
 // Fix round 2: no character praise in a rating finding, no effort praise under a negative key, a word true of every key of its occasion, likes against character, the mind trait, positions, height
 describe('fix 2: wordings', () => {
   /** A man's character praised: said only where the report shows a positive character finding (`char:work+`, `char:lead`, the personality keys). */
-  const KID = /\b(nice|lovely|good|great|sweet|fine|bright|calm|unflappable|sensitive|decent|polite|humble|smart) kid\b|\bpolite\b/i;
-  const PRAISE = /trust|nice kid|lovely kid|good kid|great kid|sweet kid|polite|good family|great teammate|glue|captain|leader|loves him|room listens|works harder|nobody works|lives in the gym|never saw a man want it more|no one trains|first on the ice|real thing|I would sign him/i;
+  const KID = /\b(nice|lovely|good|great|sweet|fine|bright|calm|unflappable|sensitive|decent|polite|humble|smart|bright|calm) kid\b|\bpolite\b/i;
+  const PRAISE = /trust|gentle|nice kid|lovely kid|good kid|great kid|sweet kid|polite|good family|great teammate|glue|captain|leader|loves him|room listens|works harder|nobody works|lives in the gym|never saw a man want it more|no one trains|first on the ice|real thing|I would sign him/i;
   /** Keys and occasions where a positive character finding is what is told (so a word of the man's character may be kind there). */
   const KIND = new Set(['work+', 'lead', 'loyal', 'humble', 'room', 'keel', 'even', 'dog', 'lovedInRoom', 'sticksUp', 'char:work+', 'char:lead', 'WORD.work+']);
   const worryKeys = (): string[] => CATALOGUE.filter((e) => e.kind === 'worry').map((e) => e.key);
@@ -804,5 +804,45 @@ describe('fix 2: wordings', () => {
       }
     }
     expect(tallest + taller).toBeGreaterThan(0);
+  });
+});
+
+describe('final fixes: comps, clashes, work words', () => {
+  it('1: every comp template of every voice is a plain likeness: no opinion of the real man, no past tense about him (counted so an empty loop cannot pass)', () => {
+    const BAD = /\b(loved?|joy|good thing|I like|favou?rite|great|fan of|was|did|played|used to|His name was)\b/i;
+    let n = 0;
+    for (const voice of VOICES) {
+      const list = (TEMPLATES.comp as Partial<Record<Voice, readonly string[]>>)[voice] ?? [];
+      expect(list.length, voice).toBeGreaterThanOrEqual(8);
+      for (const raw of list) { n++; expect(raw, `${voice}: ${raw}`).not.toMatch(BAD); expect(raw, raw).toContain('{comp}'); }
+    }
+    expect(n).toBeGreaterThanOrEqual(40);
+  });
+
+  it('2: a lovedInRoom or sticksUp like never sits beside Egotistical or Looks out for himself (ego, disloyal), over the sample', () => {
+    const pairs: [string, string][] = [['sticksUp', 'ego'], ['sticksUp', 'disloyal'], ['lovedInRoom', 'ego'], ['lovedInRoom', 'disloyal']];
+    for (const [a, b] of pairs) expect(clash(a, b), `${a} / ${b}`).toBe(true);
+    let n = 0;
+    for (const { p, likes, chars } of sample()) {
+      const shown = [...likes, ...chars];
+      if (likes.includes('lovedInRoom') || likes.includes('sticksUp')) n++;
+      for (const [a, b] of pairs) expect(shown.includes(a) && shown.includes(b), `${p.id}: ${a} with ${b}`).toBe(false);
+    }
+    expect(n).toBeGreaterThan(50);
+  });
+
+  it('3: bigAndMoves is not a gentle giant', () => {
+    for (const w of WORDINGS.bigAndMoves!) expect(w.text).not.toMatch(/gentle/i);
+    expect(WORDINGS.bigAndMoves!.some((w) => w.text === 'Big man who moves beautifully on skates')).toBe(true);
+  });
+
+  it('4: a man shows the same work words in his first and his third season with a team (the state season moves, nothing else)', () => {
+    const st = classes[0]!;
+    let n = 0;
+    for (const p of st.prospects!.slice(0, 60)) {
+      const a = characterOf(st, p), b = characterOf({ ...st, season: '2028-29' }, p);
+      expect(b.work, p.id).toBe(a.work); n++;
+    }
+    expect(n).toBe(60);
   });
 });
