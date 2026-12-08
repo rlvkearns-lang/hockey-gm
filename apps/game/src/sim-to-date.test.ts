@@ -46,6 +46,27 @@ beforeEach(() => {
 });
 afterEach(() => { stop?.(); stop = null; });
 
+describe('Calendar: the month follows the date', () => {
+  it('Week pressed on a month of its own page: when the date moves into the next month the calendar shows that month', async () => {
+    await newGame();
+    // To the last days of October, then look at October by its own address (as after a click on a month link).
+    await client().sim({ date: '2026-10-29' });
+    await calendar('#/schedule/2026-10');
+    expect($('.month-name')!.textContent).toMatch(/^October/);
+    const week = $$<HTMLButtonElement>('.topbar button').find((b) => b.textContent === 'Week')!;
+    week.click();
+    await until(() => /^November/.test($('.month-name')?.textContent ?? ''));
+    expect(location.hash).toBe('#/schedule');
+    // Inside the month nothing moves: a Day in early November leaves the page where it is.
+    location.hash = '#/schedule/2026-11';
+    await until(() => location.hash === '#/schedule/2026-11' && $('.cal-grid'));
+    await idle();
+    $$<HTMLButtonElement>('.topbar button').find((b) => b.textContent === 'Day')!.click();
+    await idle();
+    expect(location.hash).toBe('#/schedule/2026-11');
+  }, 60000);
+});
+
 describe('Calendar: sim to a date', () => {
   it('clicking a future day selects it in place: outlined cell, its date, its game, one button "Sim to <date>"', async () => {
     await newGame();

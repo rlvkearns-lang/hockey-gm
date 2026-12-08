@@ -146,6 +146,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     bar.progress(0, 1);
     let box: string | null = null;
     const wasOffseason = app.summary.phase === 'offseason';
+    const monthBefore = app.summary.date.slice(0, 7);
     try {
       const r = await app.client.sim(stop, (done, total) => bar.progress(done, total));
       app.setSummary(r.summary);
@@ -155,6 +156,8 @@ export async function boot(opts: BootOptions): Promise<() => void> {
       if (stop === 'nextUserGame' && r.game !== undefined) box = `#/game/${encodeURIComponent(r.game)}`;
       // Sim to a date from the calendar: the calendar on the month of the new day, nothing selected. From Home: Home stays.
       if (typeof stop === 'object' && (stuck ? shown ?? '' : location.hash).startsWith('#/schedule')) box = '#/schedule';
+      // Day, Week and the rest from the calendar's month view: when the date has moved into another month, the calendar follows it.
+      if (typeof stop !== 'object' && /^#\/schedule(\/\d{4}-\d\d)?$/.test(stuck ? shown ?? '' : location.hash) && r.summary.date.slice(0, 7) !== monthBefore) box = '#/schedule';
       // The final has just ended: the summer opens by itself, once.
       // With a draft to run (the lottery to turn over, the picks to make) it opens on the Draft page.
       if (r.summary.phase === 'offseason' && !wasOffseason) box = r.summary.summer === 'lottery' || r.summary.summer === 'draft' ? '#/draft' : '#/offseason';
