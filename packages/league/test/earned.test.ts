@@ -6,6 +6,7 @@ import type { CompsFile } from '@hockey/data';
 import { cancelSend, loadFromJson, newLeague, saveToJson, setSendFocus, simUntil, TUNING, type Focus, type LeagueState, type Prospect, type ProspectsFile } from '../src/index';
 import { monthGames } from '../src/games';
 import { report } from '../src/report';
+import { LINES } from '../src/report-words';
 import { dropGone, regionOfLeague, scoutMonth, sendScout, viewsOf } from '../src/scouting';
 import { stepDays } from '../src/season';
 import { fakeSim, leagueFile } from './helpers';
@@ -62,16 +63,22 @@ describe('steps by viewings', () => {
     }
   });
 
-  it('every known part equals what the code said at that number of viewings before this task', () => {
+  // Side task H rewrote the likes, the worries, the character words and every wording, so what a part SAYS is no longer pinned to the text of before: the type and the comp are still
+  // exactly what they were, a trait is the same finding (the same key: the old wording is still one of the key's wordings), a work or timing word is still there as its own, and a
+  // like, a worry or a note is compared in findings.test.ts instead.
+  it('every known part keeps what the code found at that number of viewings before this task: the same type, comp, traits (by key) and work and timing words', () => {
+    const keyOf = (text: string): string => Object.entries(LINES).find(([k, v]) => v.includes(text) && k.startsWith('+'))![0];
     for (const [id, steps] of Object.entries(PINS)) {
       const p = byId(id);
       for (const [n, was] of Object.entries(steps)) {
         const r = report(one(st0, p, Number(n)), p, past)!;
         if (r.known.type) expect(r.type).toBe(was.type);
-        if (r.known.traits) expect(r.traits).toEqual(was.traits);
-        if (r.known.likes) expect(r.likes).toEqual(was.likes);
-        if (r.known.worries) expect(r.worries).toEqual(was.worries);
-        if (r.known.character) expect(r.character).toEqual(was.character);
+        if (r.known.traits) expect(r.traits.map(keyOf)).toEqual(was.traits.map(keyOf));
+        if (r.known.character) {
+          const [work, timing] = was.character.words;
+          expect(r.character!.words).toContain(work === 'Driven' ? 'Driven' : work === 'Casual' ? (r.character!.words.includes('Lazy') ? 'Lazy' : 'Casual') : r.character!.words[0]);
+          if (timing === 'Early' || timing === 'Late') expect(r.character!.words).toContain(timing);
+        }
         if (r.known.comp) expect(r.comp).toEqual(was.comp);
         if (r.known.type) expect(r.views.every((v) => v.type === was.type || v.type !== null)).toBe(true);
         else expect(r.views.every((v) => v.type === null)).toBe(true);

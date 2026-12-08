@@ -4,7 +4,7 @@
  * (`makeRookie`), so the report is true of him whichever season he arrives in.
  */
 import { GOALIE_ATTRS, SKATER_ATTRS, type Position, type Style } from '@hockey/engine';
-import { groupOf, stylesFor, stylesOf } from '@hockey/engine/src/styles';
+import { STYLES, groupOf, stylesFor, stylesOf } from '@hockey/engine/src/styles';
 import { TUNING as ENGINE } from '@hockey/engine/src/tuning';
 import { gauss, streamOf } from './growth';
 import { TUNING } from './tuning';
@@ -65,6 +65,36 @@ export function drawMakeup(rnd: () => number, position: Position, ceil?: number)
 /** His make-up, from his id, the seed and his true ceiling. Pure. */
 export function makeupOf(p: { id: string; position: string; ceil?: number }, seed: number): Makeup {
   return drawMakeup(streamOf(seed, p.id, 'prospect:makeup'), p.position as Position, p.ceil);
+}
+
+/**
+ * Each rating's points above or below his level in his make-up: the style's bias (the secondary style's at `secondaryBias`) and his own noise for a skater; his
+ * noise for a goalie. This is the sum a group's value averages (`groupValues`) and the arrival adds to his level, so a finding read from it is true of the player he
+ * becomes. `fighting` is not in it (it is drawn at arrival).
+ */
+export function attrValues(p: { id: string; position: string; ceil?: number }, seed: number): Record<string, number> {
+  const m = makeupOf(p, seed), out: Record<string, number> = {};
+  if (m.primary === null) {
+    GOALIE_ATTRS.forEach((k, i) => { out[k] = m.gNoise[i]!; });
+    return out;
+  }
+  const bias: Record<string, number> = {};
+  for (const [k, v] of Object.entries(STYLES[m.primary].attrBias)) bias[k] = (bias[k] ?? 0) + (v as number);
+  if (m.secondary !== null) for (const [k, v] of Object.entries(STYLES[m.secondary].attrBias)) bias[k] = (bias[k] ?? 0) + ENGINE.styles.secondaryBias * (v as number);
+  SKATER_ATTRS.forEach((k, i) => { if (k !== 'fighting') out[k] = (bias[k] ?? 0) + m.noise[i]!; });
+  return out;
+}
+
+/** What kind of man he is off the ice: six standard-normal draws (high is more of each). */
+export type Personality = { lead: number; loyal: number; ego: number; team: number; temper: number; quiet: number };
+
+/**
+ * His personality, from his id and the seed on a stream of its own (no season in the label: he is the same man for good). Hidden like the make-up; the
+ * scout's report reads it, and talks and morale may later.
+ */
+export function personalityOf(seed: number, id: string): Personality {
+  const r = streamOf(seed, id, 'personality');
+  return { lead: gauss(r), loyal: gauss(r), ego: gauss(r), team: gauss(r), temper: gauss(r), quiet: gauss(r) };
 }
 
 const NAMES: Record<Style, string> = {

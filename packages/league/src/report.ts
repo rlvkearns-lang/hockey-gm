@@ -1,29 +1,28 @@
 /**
- * What a scouted prospect's report says: the type as the scout who saw him most reads it, two or three traits, likes, worries, a character line, where he would
- * take him, a comp (an NHL player he is like, of today or the past) and sometimes the scout's own word. Everything is built from findings, each a reading of the make-up
- * (`makeup.ts`), his facts and his character draws (the streams `growProspects` reads), with the scout's error: a finding is misread with a chance that falls with the
- * scout's viewings and ability (`TUNING.scouting.misread`), and the draw is fixed for the scout and the prospect. The wording comes from `report-words.ts`.
+ * What a scouted prospect's report says: the type as the scout who saw him most reads it, two traits, up to four likes and three worries (some men have none), a character line,
+ * where he would take him, a comp (an NHL player he is like, of today or the past) and often the scout's own word. Everything is built from findings, each a reading of the make-up
+ * (`makeup.ts`: his ratings' points above or below his level, so a finding is true of the player he becomes), his facts, his personality and his character draws (the streams
+ * `growProspects` reads), with the scout's error: a finding is misread with a chance that falls with the scout's viewings and ability (`TUNING.scouting.misread`), and the draw is
+ * fixed for the scout and the prospect. The catalogue of likes and worries is `report-findings.ts`; the wording (in the scout's voice, fitted to the man) comes from `report-words.ts`.
  * A real prospect (`isRealProspect`) and an unscouted one have no report. Nothing here is stored.
  */
-import { GOALIE_ATTRS, SKATER_ATTRS, type Style } from '@hockey/engine';
-import { STYLES, stylesFor } from '@hockey/engine/src/styles';
-import { TUNING as ENGINE } from '@hockey/engine/src/tuning';
+import type { Style } from '@hockey/engine';
+import { stylesFor } from '@hockey/engine/src/styles';
 import { gauss, streamOf } from './growth';
 import { firstYear, nextSeasonLabel } from './labels';
-import { makeupOf, styleName } from './makeup';
-import { gradeOfLeague } from './places';
+import { attrValues, makeupOf, personalityOf, styleName } from './makeup';
 import { starsOf } from './potential';
 import { isRealProspect, prospectAge } from './prospects';
 import { staffView, type ScoutRead, type StaffRead, staffRead } from './scouting';
-import { CHARACTER_WORDS, LINES, WORD, pickLine } from './report-words';
+import { CATALOGUE, ENTRY, profileOf } from './report-findings';
+import { CHARACTER_WORDS, TEMPLATES, WORD, fits, parseWording, pickLine, voiceOf, wordingFor, type Body, type Voice } from './report-words';
 import { TUNING } from './tuning';
 import type { ClubState, LeagueState, Prospect } from './types';
-import { dayNumber, hashString } from './util';
+import { hashString } from './util';
 
 const S = TUNING.scouting;
 const F = S.findings;
 const C = S.comp;
-const LINE = TUNING.prospects.line;
 
 /** A past player of the comps file (restated from `@hockey/data`'s `CompPlayer`, as the league file is: name, position group, style key, level, height in inches, weight in pounds, first year of his last season). */
 export type CompPlayer = [name: string, group: 'C' | 'W' | 'D' | 'G', type: string | null, level: number, height: number, weight: number, last: number];
@@ -32,7 +31,7 @@ export type Report = {
   by: string;
   /** null, empty or null while that part is not known yet (see `known`). */
   type: string | null; traits: string[]; likes: string[]; worries: string[];
-  character: { words: [string, string]; note: string } | null; take: number; comp: { id: string | null; name: string } | null;
+  character: { words: string[]; note: string } | null; take: number; comp: { id: string | null; name: string } | null;
   word: { by: string; text: string } | null; views: { scout: string; type: string | null; stars: number; seen: number }[];
   /** Which parts the staff knows (by viewings or a trip), so a page can tell "not known yet" from "known, and nothing to say". */
   known: { type: boolean; traits: boolean; likes: boolean; worries: boolean; comp: boolean; character: boolean };
@@ -83,16 +82,10 @@ const GOALIE_GROUPS: Record<string, readonly string[]> = {
   reflex: ['reflexes', 'lateral'], position: ['positioning', 'reboundControl'], glove: ['glove', 'blocker'], poise: ['puckHandling', 'poise'],
 };
 
-/** The make-up's groups of attributes with how far each sits above (or below) his level, in points: the style's bias and the draw. */
+/** The make-up's groups of attributes with how far each sits above (or below) his level, in points: the mean of its ratings' `attrValues` (the style's bias and the draw). */
 export function groupValues(p: Prospect, seed: number): [string, number][] {
-  const m = makeupOf(p, seed);
-  if (m.primary === null) {
-    return Object.entries(GOALIE_GROUPS).map(([g, keys]) => [g, keys.reduce((s, k) => s + m.gNoise[GOALIE_ATTRS.indexOf(k as never)]!, 0) / keys.length] as [string, number]);
-  }
-  const bias: Record<string, number> = {};
-  for (const [k, v] of Object.entries(STYLES[m.primary].attrBias)) bias[k] = (bias[k] ?? 0) + (v as number);
-  if (m.secondary !== null) for (const [k, v] of Object.entries(STYLES[m.secondary].attrBias)) bias[k] = (bias[k] ?? 0) + ENGINE.styles.secondaryBias * (v as number);
-  return Object.entries(SKATER_GROUPS).map(([g, keys]) => [g, keys.reduce((s, k) => s + (bias[k] ?? 0) + m.noise[SKATER_ATTRS.indexOf(k as never)]!, 0) / keys.length] as [string, number]);
+  const a = attrValues(p, seed), groups = p.position === 'G' ? GOALIE_GROUPS : SKATER_GROUPS;
+  return Object.entries(groups).map(([g, keys]) => [g, keys.reduce((s, k) => s + a[k]!, 0) / keys.length] as [string, number]);
 }
 
 /** His character draws (the ones the growth steps read): how well he uses his summers (a draw), his timing (a draw, early when high), whether a late bloom is in him. */
@@ -106,16 +99,18 @@ export function characterOf(st: LeagueState, p: Prospect): { work: number; timin
   return { work, timing, bloom };
 }
 
-/** Years above 18 on September 15 of his draft year. */
-const classAge = (p: Prospect): number => (dayNumber(`${p.year}-09-15`) - dayNumber(p.born)) / 365.25 - 18;
+/** The personality axes a character finding reads: [axis, key when high, key when low (none: not written)]. */
+const AXES: [keyof ReturnType<typeof personalityOf>, string, string | null][] = [
+  ['lead', 'lead', null], ['loyal', 'loyal', 'disloyal'], ['ego', 'ego', 'humble'], ['team', 'room', 'trouble'], ['temper', 'heart', 'keel'], ['quiet', 'quiet', 'vocal'],
+];
 
 /**
- * The findings of the scout who saw him most (`by`): a trait for each of his two best groups of attributes, likes (his next group and the facts that favour him),
- * worries (his weakest group and the facts against) and character. Each is misread with `misreadChance` (a group is swapped for another, a fact is missed, a character
- * finding turned round).
+ * The findings of the scout who saw him most (`by`): a trait for each of his two best groups of attributes, the catalogue's likes and worries that are true of him (`report-findings.ts`,
+ * strength `show` or more) and character. Each is misread with `misreadChance` (a group is swapped for another, a fact is missed, a like or a worry is missed or another of its kind
+ * that is not true of him is written in its place, a character finding turned round). `exact`: no misreading (a test's scout who cannot be wrong).
  */
-export function findingsOf(st: LeagueState, p: Prospect, by: ScoutRead): Finding[] {
-  const m = misreadChance(by.scout.ability, by.views);
+export function findingsOf(st: LeagueState, p: Prospect, by: ScoutRead, exact = false): Finding[] {
+  const m = exact ? 0 : misreadChance(by.scout.ability, by.views);
   const u = (tag: string): number => unit(by.scout.id, p.id, tag);
   const out: Finding[] = [];
   const groups = groupValues(p, st.seed).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
@@ -127,52 +122,75 @@ export function findingsOf(st: LeagueState, p: Prospect, by: ScoutRead): Finding
     const j = others[Math.floor(u(`g:${i}`) * others.length)]!;
     [shown[i], shown[j]] = [shown[j]!, shown[i]!];
   }
-  groups.forEach(([, v], i) => {
-    if (i < 2) out.push({ key: `+${shown[i]}`, kind: 'trait', strength: v });
-    else if (i === 2) out.push({ key: `+${shown[i]}`, kind: 'like', strength: v });
-    else if (i === lastSlot) out.push({ key: `-${shown[i]}`, kind: 'worry', strength: -v });
-  });
-  const fact = (key: string, kind: 'like' | 'worry', strength: number): void => { if (u(`m:${key}`) >= m) out.push({ key, kind, strength }); };
-  const extra = p.position === 'G' ? F.goalie : 0;
-  if (p.height >= F.big + extra) fact('big', 'like', 1 + p.height - F.big - extra);
-  if (p.height <= F.small + extra) fact('small', 'worry', 1 + F.small + extra - p.height);
-  const age = classAge(p);
-  if (age <= F.young) fact('young', 'like', 1 + (F.young - age) * 8);
-  if (age >= F.old) fact('old', 'worry', 1 + (age - F.old) * 4);
-  const grade = gradeOfLeague(p.league);
-  if (grade === 'A') fact('strongLeague', 'like', 2);
-  if (grade === 'D') fact('weakLeague', 'worry', 2);
-  const last = p.lines[p.lines.length - 1];
-  if (last !== undefined && last[0] === firstYear(st.season) && last[2] >= F.minGames) {
-    if (p.position === 'G') {
-      const bench = LINE.sv.at60 + LINE.sv[grade] + 0; // the save percentage of a level-60 goalie in his league (thousandths)
-      if (last[3] >= bench + F.sv) fact('producer', 'like', 1 + (last[3] - bench - F.sv) / 4);
-      else if (last[3] <= bench - F.sv) fact('light', 'worry', 1 + (bench - F.sv - last[3]) / 4);
-    } else {
-      const over = ((last[3] + last[4]) / last[2]) / (LINE.ppg[grade] * (p.position === 'LD' || p.position === 'RD' ? LINE.defence : 1)) - 1;
-      if (over >= F.numbers) fact('producer', 'like', 1 + (over - F.numbers) * 4);
-      else if (over <= -F.numbers) fact('light', 'worry', 1 + (-F.numbers - over) * 4);
-    }
+  groups.forEach(([, v], i) => { if (i < 2) out.push({ key: `+${shown[i]}`, kind: 'trait', strength: v }); });
+  const pr = profileOf(st, p);
+  const strengths = new Map(CATALOGUE.filter((e) => e.can(pr)).map((e) => [e.key, e.test(pr)] as const));
+  const have = new Set<string>();
+  for (const e of CATALOGUE) {
+    const strength = strengths.get(e.key) ?? 0;
+    if (strength < F.show) continue;
+    if (u(`m:${e.key}`) >= m) { out.push({ key: e.key, kind: e.kind, strength }); have.add(e.key); continue; }
+    if (!e.sub || u(`x:${e.key}`) < 0.5) continue;                               // missed
+    const pool = CATALOGUE.filter((c) => c.sub && c.kind === e.kind && strengths.has(c.key) && strengths.get(c.key)! < F.show / 2);
+    if (pool.length === 0) continue;
+    const c = pool[Math.floor(u(`s:${e.key}`) * pool.length)]!;                  // written in its place
+    if (have.has(c.key) || out.some((f) => f.key === c.key)) continue;
+    out.push({ key: c.key, kind: e.kind, strength });
   }
-  const ch = characterOf(st, p);
-  const flip = u('m:character') < m;
-  const work = flip ? -ch.work : ch.work, timing = flip ? -ch.timing : ch.timing;
-  if (Math.abs(work) >= F.early) out.push({ key: work > 0 ? 'work+' : 'work-', kind: 'character', strength: Math.abs(work) });
+  const ch = characterOf(st, p), per = personalityOf(st.seed, p.id);
+  const flip = u('m:character') < m, sign = flip ? -1 : 1;
+  const work = sign * ch.work, timing = sign * ch.timing;
+  if (work <= -F.lazy) out.push({ key: 'lazy', kind: 'character', strength: -work });
+  else if (Math.abs(work) >= F.early) out.push({ key: work > 0 ? 'work+' : 'work-', kind: 'character', strength: Math.abs(work) });
   if (Math.abs(timing) >= F.early) out.push({ key: timing > 0 ? 'early' : 'late', kind: 'character', strength: Math.abs(timing) });
   if (ch.bloom && !flip) out.push({ key: 'bloom', kind: 'character', strength: 2 });
+  for (const [axis, hi, lo] of AXES) {
+    const z = sign * per[axis];
+    if (z >= F.personality) out.push({ key: hi, kind: 'character', strength: z });
+    else if (lo !== null && z <= -F.personality) out.push({ key: lo, kind: 'character', strength: -z });
+  }
+  const compete = pr.attr.compete;
+  if (!flip && compete !== undefined && compete >= F.dog) out.push({ key: 'dog', kind: 'character', strength: F.personality + (compete - F.dog) / 7 });
   return out;
 }
 
-/** The best `n` findings of a kind as lines (no key twice, the strongest first). */
-function linesOf(list: readonly Finding[], kinds: readonly Finding['kind'][], n: number, used: Set<string>, scoutId: string, prospectId: string): string[] {
-  const out: string[] = [];
-  for (const f of list.filter((x) => kinds.includes(x.kind)).sort((a, b) => b.strength - a.strength || (a.key < b.key ? -1 : 1))) {
-    if (out.length >= n) break;
-    if (used.has(f.key)) continue;
-    used.add(f.key);
-    out.push(pickLine(LINES[f.key]!, scoutId, prospectId, f.key));
+/**
+ * Which likes (at most 4) and worries (at most 3) are written, as catalogue keys, strongest first: a report never contradicts itself (no like and worry that read one rating; no worry from a
+ * group that is one of his shown traits; at most one like from such a group; at most one line of a kind from any group but `character`, whose findings (a man's temper, his team sense, his ego) are unrelated to each other).
+ */
+export function writtenOf(st: LeagueState, p: Prospect, by: ScoutRead, exact = false): { likes: string[]; worries: string[] } {
+  return chooseWritten(findingsOf(st, p, by, exact));
+}
+function chooseWritten(findings: readonly Finding[]): { likes: string[]; worries: string[] } {
+  const traitGroups = new Set(findings.filter((f) => f.kind === 'trait').map((f) => f.key.slice(1)));
+  const out = { like: [] as string[], worry: [] as string[] }, caps = { like: 4, worry: 3 };
+  const reads = { like: new Set<string>(), worry: new Set<string>() }, groups = { like: new Set<string>(), worry: new Set<string>() };
+  let traitLikes = 0;
+  for (const f of findings.filter((x) => x.kind === 'like' || x.kind === 'worry').sort((a, b) => b.strength - a.strength || (a.key < b.key ? -1 : 1))) {
+    const kind = f.kind as 'like' | 'worry', other = kind === 'like' ? 'worry' : 'like', e = ENTRY[f.key]!;
+    if (out[kind].length >= caps[kind]) continue;
+    if (kind === 'worry' && traitGroups.has(e.group)) continue;
+    if (kind === 'like' && traitGroups.has(e.group) && traitLikes >= 1) continue;
+    if (e.group !== 'character' && groups[kind].has(e.group)) continue;
+    if (e.reads.some((r) => reads[other].has(r))) continue;
+    out[kind].push(f.key);
+    e.reads.forEach((r) => reads[kind].add(r));
+    groups[kind].add(e.group);
+    if (kind === 'like' && traitGroups.has(e.group)) traitLikes++;
   }
-  return out;
+  return { likes: out.like, worries: out.worry };
+}
+
+const WORD_OF_KEY: Record<string, string> = {
+  'work+': CHARACTER_WORDS.work.up, 'work-': CHARACTER_WORDS.work.down, lazy: CHARACTER_WORDS.work.lazy, early: CHARACTER_WORDS.timing.up, late: CHARACTER_WORDS.timing.down, bloom: CHARACTER_WORDS.bloom,
+  ...CHARACTER_WORDS.person,
+};
+/** The words of a character (up to four, strongest first; a late bloom replaces the timing word; nothing standing out is one word) and the key of the strongest, for the note. */
+function characterWords(findings: readonly Finding[]): { words: string[]; top: string } {
+  const list = findings.filter((f) => f.kind === 'character').sort((a, b) => b.strength - a.strength || (a.key < b.key ? -1 : 1));
+  const bloom = list.some((f) => f.key === 'bloom');
+  const shown = list.filter((f) => !(bloom && (f.key === 'early' || f.key === 'late'))).slice(0, 4);
+  return shown.length === 0 ? { words: [CHARACTER_WORDS.none], top: 'even' } : { words: shown.map((f) => WORD_OF_KEY[f.key]!), top: shown[0]!.key };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -269,14 +287,76 @@ function classComps(st: LeagueState, year: number, past?: readonly CompPlayer[])
 // ---------------------------------------------------------------------------------------------------------------------
 // The report
 
-function wordOf(st: LeagueState, p: Prospect, by: ScoutRead, read: StaffRead, findings: readonly Finding[]): Report['word'] {
-  const W = F.word;
-  if (by.views >= W.minViews && Math.abs(by.ceil - read.pub) >= W.far) {
-    const key = Math.abs(by.tilt) >= 1 ? by.scout.leaning : by.ceil > read.pub ? 'up' : 'down';
-    return { by: by.scout.name, text: pickLine(WORD[key === 'none' ? 'up' : key]!, by.scout.id, p.id, `word:${key}`) };
+/** The occasion group a like or worry from this rating group is told in (the others have no occasion of their own). */
+const OCCASION_GROUP: Record<string, string> = { shot: 'shot', hands: 'hands', skating: 'skating', physical: 'physical', defence: 'defence', mind: 'mind', reflex: 'goalie', position: 'goalie', glove: 'goalie', poise: 'goalie' };
+const CHAR_OCCASION: Record<string, string> = { 'work+': 'work+', 'work-': 'work-', lazy: 'work-', early: 'early', late: 'late', bloom: 'bloom', lead: 'lead', trouble: 'trouble' };
+
+/** His height as a person writes it: 5'7". */
+const feet = (inches: number): string => `${Math.floor(inches / 12)}'${inches % 12}"`;
+
+/** The slots a template can use for this man: only the ones that exist (a goalie or a man with no line this season has no points). */
+function slotsOf(st: LeagueState, p: Prospect, comp: Report['comp']): Record<string, string> {
+  const slots: Record<string, string> = { last: p.name.slice(p.name.indexOf(' ') + 1), height: feet(p.height), team: p.team, league: p.league };
+  const line = p.lines[p.lines.length - 1];
+  if (p.position !== 'G' && line !== undefined && line[0] === firstYear(st.season) && line[2] > 0) { slots.points = String(line[3] + line[4]); slots.games = String(line[2]); }
+  if (comp !== null) slots.comp = comp.name;
+  return slots;
+}
+
+/** A template of the occasion in the scout's voice (the plain voice when he has none for it) that fits the man and whose slots are all known; fixed by the scout, the prospect and the occasion. */
+function templateFor(occasion: string, voice: Voice, body: Body, slots: Record<string, string>, scoutId: string, prospectId: string): string | null {
+  const book = TEMPLATES[occasion];
+  if (book === undefined) return null;
+  for (const v of voice === 'plain' ? [voice] : [voice, 'plain' as Voice]) {
+    const eligible: string[] = [];
+    for (const raw of book[v] ?? []) {
+      const w = parseWording(raw);
+      if (!fits(w.need, body)) continue;
+      let ok = true;
+      const text = w.text.replace(/\{(\w+)\}/g, (_, k: string) => { const x = slots[k]; if (x === undefined) ok = false; return x ?? ''; });
+      if (ok && text.length <= 120) eligible.push(text);
+    }
+    if (eligible.length > 0) return eligible[hashString(`${scoutId}|${prospectId}|word:${occasion}`) % eligible.length]!;
   }
-  const strong = findings.filter((f) => f.kind === 'character' && f.strength >= F.strong).sort((a, b) => b.strength - a.strength)[0];
-  return strong === undefined ? null : { by: by.scout.name, text: pickLine(WORD[strong.key]!, by.scout.id, p.id, `word:${strong.key}`) };
+  return null;
+}
+
+/**
+ * The scout's own word, written in his voice about this man. When his read is far from the public's (and he has seen enough) it is always written, about his leaning or the direction of the
+ * read; otherwise on `word.share` of the men for whom he has something known to say: his leaning, the strongest like or worry, a strong character finding, a gem, a comp.
+ */
+function wordOf(st: LeagueState, p: Prospect, by: ScoutRead, read: StaffRead, findings: readonly Finding[], written: { likes: string[]; worries: string[] }, known: Report['known'], comp: Report['comp'], view: { ourRank: number; consensus: number; gem: unknown }): Report['word'] {
+  const W = F.word, voice = voiceOf(by.scout), body: Body = { height: p.height, position: p.position }, slots = slotsOf(st, p, known.comp ? comp : null);
+  const say = (occasion: string): Report['word'] => { const text = templateFor(occasion, voice, body, slots, by.scout.id, p.id); return text === null ? null : { by: by.scout.name, text }; };
+  // Standing: what a word may say about where he is ranked is true of the two boards (ours and the consensus), by the same distance the gem rule uses.
+  const c = view.consensus, G = TUNING.scouting.gem, gap = Math.max(G.min, c * G.share);
+  const clearUp = view.ourRank <= c - gap, clearDown = view.ourRank >= c + gap;
+  const agree = (): string => (c <= 10 && view.ourRank <= 10 ? 'read:top' : 'read:agree');
+  const standing = (dir: 'up' | 'down'): string => dir === 'up'
+    ? (clearUp && c > 10 ? (c >= 33 && hashString(`${by.scout.id}|${p.id}|word:sleeper`) % 2 === 0 ? 'gem' : 'read:up') : agree())
+    : (clearDown ? 'read:down' : agree());
+  const fallback = (occasion: string): string => ({ 'read:up': 'up', 'read:down': 'down', gem: 'sleeper', 'read:top': 'top', 'read:agree': 'agree' } as Record<string, string>)[occasion]!;
+  if (by.views >= W.minViews && Math.abs(by.ceil - read.pub) >= W.far) {
+    const key = Math.abs(by.tilt) >= 1 ? by.scout.leaning : by.ceil > read.pub ? 'up' : 'down', k = key === 'none' ? 'up' : key;
+    const occasion = k === 'up' || k === 'down' ? standing(k) : `lean:${k}`;
+    const word = say(occasion);
+    return word ?? { by: by.scout.name, text: pickLine(WORD[k === 'up' || k === 'down' ? fallback(occasion) : k]!, by.scout.id, p.id, `word:${occasion}`) };
+  }
+  const options: string[] = [];
+  if (Math.abs(by.tilt) >= 1 && by.scout.leaning !== 'none') options.push(`lean:${by.scout.leaning}`);
+  const told = (keys: string[], kind: 'like' | 'worry'): void => { for (const k of keys) { const g = OCCASION_GROUP[ENTRY[k]!.group]; if (g !== undefined) { options.push(`${kind}:${g}`); return; } } };
+  if (known.likes) told(written.likes, 'like');
+  if (known.worries) told(written.worries, 'worry');
+  if (known.character) {
+    const strong = findings.filter((f) => f.kind === 'character' && f.strength >= F.strong && CHAR_OCCASION[f.key] !== undefined).sort((a, b) => b.strength - a.strength || (a.key < b.key ? -1 : 1))[0];
+    if (strong !== undefined) options.push(`char:${CHAR_OCCASION[strong.key]}`);
+  }
+  if (view.gem !== null) options.push(c >= 33 ? 'gem' : c > 10 ? 'read:up' : 'read:top');
+  if (known.comp && comp !== null) options.push('comp');
+  if (options.length === 0 || unit(by.scout.id, p.id, 'word') >= W.share) return null;
+  const order = hashString(`${by.scout.id}|${p.id}|word:pick`) % options.length;
+  for (let i = 0; i < options.length; i++) { const word = say(options[(order + i) % options.length]!); if (word !== null) return word; }
+  return null;
 }
 
 /**
@@ -290,27 +370,21 @@ export function report(st: LeagueState, p: Prospect, past?: readonly CompPlayer[
   const read = staffRead(st, p)!;
   const by = read.reads.reduce((best, r) => (r.views > best.views ? r : best));
   const findings = findingsOf(st, p, by);
-  const used = new Set<string>();
-  const id = by.scout.id;
-  const traits = linesOf(findings, ['trait'], 3, used, id, p.id);
-  const likes = linesOf(findings, ['like'], 2, used, id, p.id);
-  const worries = linesOf(findings, ['worry'], 2, used, id, p.id);
-  const ch = findings.filter((f) => f.kind === 'character').sort((a, b) => b.strength - a.strength || (a.key < b.key ? -1 : 1));
-  const work = ch.find((f) => f.key.startsWith('work')), timing = ch.find((f) => f.key === 'early' || f.key === 'late'), bloom = ch.find((f) => f.key === 'bloom');
-  const W = CHARACTER_WORDS;
-  const words: [string, string] = [
-    work === undefined ? W.work.mid : work.key === 'work+' ? W.work.up : W.work.down,
-    bloom !== undefined ? W.bloom : timing === undefined ? W.timing.mid : timing.key === 'early' ? W.timing.up : W.timing.down,
-  ];
-  const top = ch[0];
-  const note = pickLine(LINES[top === undefined ? 'even' : top.key]!, id, p.id, top === undefined ? 'even' : top.key);
+  const id = by.scout.id, voice = voiceOf(by.scout), body: Body = { height: p.height, position: p.position };
+  const line = (key: string): string => wordingFor(key, voice, body, id, p.id);
+  const traits = findings.filter((f) => f.kind === 'trait').sort((a, b) => b.strength - a.strength || (a.key < b.key ? -1 : 1)).slice(0, 3).map((f) => line(f.key));
+  const written = chooseWritten(findings);
+  const likes = written.likes.map(line), worries = written.worries.map(line);
+  const { words, top } = characterWords(findings);
+  const note = line(top);
   const stated = typeRead(st, p, by);
   const list = st.prospects ?? [];
   const known = knownOf(st, p);
+  const comp = !known.comp ? null : list.includes(p) ? classComps(st, p.year, past).get(p.id) ?? null : compOf(st, p, stated, read.ceil, true, past);
   return {
     by: by.scout.name, type: known.type ? typeWord(stated) : null, traits: known.traits ? traits : [], likes: known.likes ? likes : [], worries: known.worries ? worries : [],
     character: known.character ? { words, note } : null, take: view.ourRank,
-    comp: !known.comp ? null : list.includes(p) ? classComps(st, p.year, past).get(p.id) ?? null : compOf(st, p, stated, read.ceil, true, past), word: wordOf(st, p, by, read, findings),
+    comp, word: wordOf(st, p, by, read, findings, written, known, comp, view),
     views: read.reads.map((r) => ({ scout: r.scout.name, type: known.type ? typeWord(typeRead(st, p, r)) : null, stars: starsOf(r.ceil), seen: r.views })),
     known,
   };

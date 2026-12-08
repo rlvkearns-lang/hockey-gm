@@ -186,14 +186,15 @@ describe('the board, gems and flags', () => {
 describe('the report', () => {
   it('the same state gives the same report twice; one more viewing never throws and keeps the lines short, with no "club" in a word', () => {
     const st = boards[0]!;
-    const lines = (r: NonNullable<ReturnType<typeof report>>): string[] => [...r.traits, ...r.likes, ...r.worries, r.character!.note, ...r.character!.words, ...(r.word === null ? [] : [r.word.text])];
+    // The scout's own word may be up to 120 characters (side task H); every other line stays under 70.
+    const lines = (r: NonNullable<ReturnType<typeof report>>): string[] => [...r.traits, ...r.likes, ...r.worries, r.character!.note, ...r.character!.words];
     let words = 0, withWord = 0;
     for (const p of classOf(st)) {
       const a = report(st, p, past)!, b = report(st, p, past)!;
       expect(a).toEqual(b);
       expect(a.traits.length).toBeGreaterThanOrEqual(2);
       for (const l of lines(a)) { expect(l.length, l).toBeLessThan(70); expect(l, l).not.toMatch(/club/i); words++; }
-      if (a.word !== null) withWord++;
+      if (a.word !== null) { withWord++; expect(a.word.text.length).toBeLessThanOrEqual(120); expect(a.word.text).not.toMatch(/club/i); }
       if (p.id.endsWith('7')) {
         const more = { ...st, viewings: { ...st.viewings, [p.id]: st.viewings![p.id]!.map((n, i) => (n > 0 ? n + 1 : i === 0 ? 1 : 0)) } };
         for (const l of lines(report(more, p, past)!)) expect(l.length).toBeLessThan(70);

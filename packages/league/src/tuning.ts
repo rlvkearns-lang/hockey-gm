@@ -308,9 +308,11 @@ export const TUNING = {
     /**
      * Findings. `big` / `small`: the height (inches) from and to which size is a finding (a goalie `goalie` inches more); `young` / `old`: his age (years above 18 on September 15 of his draft year) at most / least;
      * `numbers`: the share a skater's points a game is above or below the grade's; `sv`: a goalie's save percentage points (thousandths); `minGames`: games before his numbers count; `early`: a timing draw this far from 0 reads early or late; `strong`: the least strength of a character finding that earns
-     * a line of the scout's own. `word`: a scout's own word when his read is `far` points from the public's with `minViews` viewings.
+     * a line of the scout's own. `show`: the least strength (points above or below his level, the mean of the ratings a finding reads) from which a like or a worry is written; `personality`: how many standard
+     * deviations from the middle a personality axis reads as a word; `lazy`: a work draw this far below 0 reads Lazy; `dog`: his `compete` points above his level from which he is a dog on a bone.
+     * `word`: a scout's own word when his read is `far` points from the public's with `minViews` viewings (always), and otherwise on `share` of men with something known to say.
      */
-    findings: { big: 75, small: 70, goalie: 2, young: 0.25, old: 1.3, numbers: 0.3, sv: 8, minGames: 8, early: 0.6, strong: 1.2, word: { far: 3.5, minViews: 2 } },
+    findings: { big: 75, small: 70, goalie: 2, young: 0.25, old: 1.3, numbers: 0.3, sv: 8, minGames: 8, early: 0.6, strong: 1.2, show: 10.5, personality: 1.7, lazy: 1.8, dog: 13, word: { far: 3.5, minViews: 2, share: 0.55 } },
     /**
      * A comp: once a prospect has `reveal.comp` viewings (or a trip learned it) his report names a player of the same position group (past players when the file is given, and league players aged `minAge`+)
      * whose overall is within `band` of the staff's ceiling rounded to 2. Best by the type score (`typeWeight` for the stated type as primary, `secondWeight` as secondary, `kinWeight` for a style that plays like it), then closeness of
