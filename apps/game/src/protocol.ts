@@ -279,6 +279,8 @@ export type LineOption = {
   id: string; name: string; position: string; /** Which hand: his `shoots`; a goalie's catching hand. */ shoots: 'L' | 'R'; overall: number; points: number; record: string; style: string | null; scratched: boolean; potential: Potential | null; trend: Trend;
   /** This season as the Stats page counts it (0 before a game); a goalie's `gp` is his games, `wins` his wins and `svPct` his save % (".917", '' before a shot faced); skaters have wins 0 and ''. */
   gp: number; g: number; a: number; wins: number; svPct: string;
+  /** The same counts from this season's playoffs; null for a man with no playoff game. */
+  playoffs: { gp: number; g: number; a: number; wins: number; svPct: string } | null;
   /** His age this season. */
   age: number;
   /** `yearsLeft` counts this season as 1; null: no contract on file. */
@@ -298,6 +300,8 @@ export type LinesView = {
    */
   goalie: { own: string | null; starter: string; backup: string | null; backupEvery: number };
   notes: string[];
+  /** A man of this team has played a playoff game this season; `inPlayoffs`: and the playoffs are on now (the chips show playoff numbers first). */
+  hasPlayoffs: boolean; inPlayoffs: boolean;
 };
 export type TacticKey = 'forecheck' | 'defence' | 'offence' | 'zoneEntry' | 'pinch';
 /** A team stat a tactic's marker row names (see views-club.ts TACTIC_CHOICES and tactics.test.ts). */

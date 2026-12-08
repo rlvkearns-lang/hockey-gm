@@ -35,9 +35,17 @@ function readSide(): Side {
 function writeSide(s: Side): void {
   try { localStorage.setItem(SIDE_KEY, s); } catch { /* storage blocked: the choice lasts for this visit */ }
 }
+/** Which numbers the Stats side shows once the team has played a playoff game: the playoffs' or the regular season's. The choice lasts for the visit; without one the playoffs show while they are on. */
+type Phase = 'regular' | 'playoffs';
+let phaseChoice: Phase | null = null;
 /** The chip's last row, as parts: "12 GP", "4 G", "7 A"; a goalie's "9 GP", "6 W", ".917"; the contract's "$7.5M", "3 yrs", "UFA". */
-function lastParts(o: LineOption, side: Side): string[] {
+function lastParts(o: LineOption, side: Side, phase: Phase = 'regular'): string[] {
   if (side === 'contract') return o.contract === null ? ['—'] : [money(o.contract.capHit), yrs(o.contract.yearsLeft), o.contract.expiry];
+  if (phase === 'playoffs') {
+    const s = o.playoffs;
+    if (s === null) return ['—'];
+    return o.position === 'G' ? [`${s.gp} GP`, `${s.wins} W`, ...(s.svPct === '' ? [] : [s.svPct])] : [`${s.gp} GP`, `${s.g} G`, `${s.a} A`, `${s.g + s.a} P`];
+  }
   return o.position === 'G' ? [`${o.gp} GP`, `${o.wins} W`, ...(o.svPct === '' ? [] : [o.svPct])] : [`${o.gp} GP`, `${o.g} G`, `${o.a} A`, `${o.g + o.a} P`];
 }
 
@@ -59,10 +67,21 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
     side = s;
     writeSide(s);
     markSide();
+    if (phaseSeg !== null) phaseSeg.hidden = side === 'contract';
     draw();
   }
   markSide();
   head.append(h('div', { class: 'seg chips-switch', role: 'group', 'aria-label': 'Chip shows' }, ...sideBtns.map(([, b]) => b)));
+  let phase: Phase = !v.hasPlayoffs ? 'regular' : phaseChoice ?? (v.inPlayoffs ? 'playoffs' : 'regular');
+  const phaseBtn = (p: Phase, label: string) => h('button', { type: 'button', 'aria-pressed': String(p === phase), onclick: () => {
+    if (p === phase) return;
+    phase = p; phaseChoice = p;
+    for (const [q, b] of phaseBtns) b.setAttribute('aria-pressed', String(q === phase));
+    draw();
+  } }, label);
+  const phaseBtns: [Phase, HTMLElement][] = [['playoffs', phaseBtn('playoffs', 'Playoffs')], ['regular', phaseBtn('regular', 'Regular season')]];
+  const phaseSeg = v.hasPlayoffs ? h('div', { class: 'seg chips-phase', role: 'group', 'aria-label': 'Season or playoffs', hidden: side === 'contract' }, ...phaseBtns.map(([, b]) => b)) : null;
+  if (phaseSeg !== null) head.append(phaseSeg);
 
   let lineup = lineupOf(v);
   let picked: Picked | null = null;
@@ -171,12 +190,12 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
   /** Position, overall and age: "C 79 · 24y". */
   const faceMeta = (o: LineOption) => [`${o.position} ${o.overall} · `, handMark(o.position, o.shoots), ` · ${o.age}y`];
   /** What the chip's last row says, for a screen reader: "12 GP, 4 G, 7 A" or "$7.5M, 3 yrs, UFA". */
-  const ariaOf = (o: LineOption) => `${o.position} ${o.overall}, ${handWords(o.position, o.shoots)}, age ${o.age}, ${lastParts(o, side).join(', ')}`;
+  const ariaOf = (o: LineOption) => `${o.position} ${o.overall}, ${handWords(o.position, o.shoots)}, age ${o.age}, ${lastParts(o, side, phase).join(', ')}`;
   /** A chip's inside: a row (name, numbers, tags) and, under it, the man's type in small grey text. */
   const chipFace = (o: LineOption | undefined, fallback: string, ...tags: (Node | null)[]) => [
     h('span', { class: 'chip-row' }, h('span', o === undefined ? { class: 'chip-name' } : { class: 'chip-name', 'data-go': o.id }, o?.name ?? fallback), o === undefined ? null : h('span', { class: 'chip-meta' }, ...faceMeta(o)), ...tags),
     o?.style || o?.potential ? h('span', { class: 'chip-sub' }, h('span', { class: 'chip-style' }, o.style ?? ''), o.potential ? potStars(o.potential.stars, o.potential, 'chip-pot') : null) : null,
-    o === undefined ? null : h('span', { class: 'chip-last' }, lastParts(o, side).join(' · ')),
+    o === undefined ? null : h('span', { class: 'chip-last' }, lastParts(o, side, phase).join(' · ')),
   ];
 
   function slotChip$(g: LineGroup, ui: number, si: number): HTMLButtonElement {
