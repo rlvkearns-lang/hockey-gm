@@ -300,7 +300,7 @@ describe('the end of the summer', () => {
     // On this seed an arrival pushes one man out: he is in the pool (day 11, not barred) and on the summary's released list, so the loop below has something to check.
     const pushed = st.freeAgents!.filter((f) => f.day === 11 && f.barred === undefined);
     expect(pushed.length).toBeGreaterThan(0);
-    for (const f of pushed) expect(st.offseason!.released.some((r) => r.id === f.player.id)).toBe(true);
+    for (const f of pushed) expect((st.offseason!.released ?? []).some((r: { id: string }) => r.id === f.player.id)).toBe(true);
     for (const sg of st.market!.signed) expect(pool.has(sg.id), sg.id).toBe(false);
   });
 

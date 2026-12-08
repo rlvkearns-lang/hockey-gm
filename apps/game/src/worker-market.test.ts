@@ -184,7 +184,7 @@ describe('refusals', () => {
     const r = summer();
     const man = contracts(r).expiring[0]!;
     // Terms that are not terms at all make the league's code throw a TypeError, which is not the league saying no.
-    expect(() => r.call({ type: 'offerResign', player: man.id, terms: undefined })).toThrow(/undefined|Cannot read/);
+    expect(() => r.call({ type: 'offerResign', player: man.id, terms: undefined as never })).toThrow(/undefined|Cannot read/);
     // A plain refusal still comes back as one.
     const bad = r.call<MarketReply>({ type: 'offerResign', player: 'nobody', terms: { years: 1, capHit: 1_000_000 } });
     expect(bad.refused).toBe('Not your player');
