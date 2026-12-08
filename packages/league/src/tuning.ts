@@ -143,6 +143,8 @@ export const TUNING = {
     },
     /** After the ten days, a team under the lower limit overpays (one year, up to this share over his ask). */
     floorOver: 0.15,
+    /** The GM's re-signing talks: he signs when the offer's worth is at least this share of his ask (an unrestricted, a restricted man). */
+    reservation: { ufa: 0.97, rfa: 0.92 },
     /** A restricted man's team keeps his rights when it would pay at least this share of his ask. */
     rights: 0.85,
     /** A buy-out: dead money for twice the remaining years, each year this share of the cap hit (`youngShare` for a man under `youngAge`). */

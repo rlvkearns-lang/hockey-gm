@@ -167,11 +167,14 @@ function closeResign(state: LeagueState, staff: boolean): LeagueState {
   for (const id of order) {
     const mine = st.clubs.find((c) => c.id === id)!.players.filter((p) => p.expiring === true).sort((a, b) => b.overall - a.overall || (a.id < b.id ? -1 : 1));
     const acts = id !== st.userClub || m.auto || staff;
+    const dropped = id === st.userClub ? new Set(m.unqualified ?? []) : new Set<string>();
     const gone = new Set<string>();
     // The restricted men this team will keep rights to and sign at the end: their price is held back while the others are decided.
     const held = new Map<string, number>();
-    if (acts) for (const p of mine) if (keepsRights(st, st.clubs.find((c) => c.id === id)!, p, upper)) held.set(p.id, marketHit(p, st, upper, true));
+    if (acts) for (const p of mine) if (!dropped.has(p.id) && keepsRights(st, st.clubs.find((c) => c.id === id)!, p, upper)) held.set(p.id, marketHit(p, st, upper, true));
     for (const p of mine) {
+      // A restricted man the GM gave up goes to the pool whatever the staff would do.
+      if (dropped.has(p.id) && isRfa(p)) { held.delete(p.id); gone.add(p.id); continue; }
       const club = st.clubs.find((c) => c.id === id)!;
       const others = [...held].reduce((a, [k, v]) => a + (k === p.id ? 0 : v), 0);
       const terms = acts ? wantsToKeep(st, club, p, upper, others) : null;
@@ -291,19 +294,56 @@ function reserveOf(h: Hold, upper: number, extra: Record<Group, number>, g: Grou
 const EMPTY = (): Record<Group, number> => ({ F: 0, D: 0, G: 0 });
 
 /**
- * A man leaves a team for the pool with dead money: he is `barred` from that team, priced as a free agent, day 11 (after free agency); the team carries
- * `buyout.share` of his cap hit (`youngShare` under `youngAge`, rounded to 25,000) for twice his remaining years from next season on.
+ * What the GM's team must keep room for in the re-signing window and free agency (counted as standing against `cannotSign`): the restricted market hit of each of his kept
+ * restricted men (expiring, not given up, not `except`), a rookie hit for each roster spot short of the minimums (signed men, kept men and his standing offers count, and
+ * `except` fills a spot of `group`), and, with `dollars`, the cap hits of his standing offers to other men. `offers` defaults to the stored ones. Zero outside the two windows.
  */
-export function releaseWithDeadMoney(state: LeagueState, clubId: string, playerId: string): LeagueState {
+export function gmStanding(st: LeagueState, group: Group, except: string | null, dollars: boolean, offers?: GmOffer[]): number {
+  const m = marketOf(st);
+  if (m.step !== 'resign' && m.step !== 'fa') return 0;
+  const c = st.clubs.find((x) => x.id === st.userClub);
+  if (c === undefined) throw new Error(`no team ${st.userClub}`);
+  const upper = nextUpper(st);
+  const unq = new Set(m.unqualified ?? []);
+  const n = { F: 0, D: 0, G: 0 };
+  let sum = 0;
+  for (const p of c.players) {
+    if (p.id === except) continue;
+    if (p.expiring !== true) n[groupOf(p.position)]++;
+    else if (isRfa(p) && !unq.has(p.id)) { sum += marketHit(p, st, upper, true); n[groupOf(p.position)]++; }
+  }
+  const poolMen = new Map((st.freeAgents ?? []).map((f) => [f.player.id, f.player] as const));
+  for (const o of offers ?? offersOf(m)) {
+    if (o.lost !== undefined || o.player === except) continue;
+    const man = poolMen.get(o.player);
+    if (man !== undefined) n[groupOf(man.position)]++;
+    if (dollars) sum += o.terms.capHit;
+  }
+  n[group]++;
+  const hit = Math.max(TUNING.rookies.contract.capHit, minimumHit(upper));
+  return sum + GROUPS.reduce((a, g) => a + Math.max(0, TUNING.rookies.minimum[g] - n[g]) * hit, 0);
+}
+
+/** What buying out `p` costs: the dead money a season, the last season it runs through, and how many seasons (twice his remaining years from the season a deal signed now starts in). */
+export function buyOutOf(state: LeagueState, p: LeaguePlayer): { hit: number; through: string; seasons: number } {
   const B = M.buyout;
-  const c = state.clubs.find((x) => x.id === clubId);
-  const p = c?.players.find((x) => x.id === playerId);
-  if (c === undefined || p === undefined || p.contract === null) throw new Error(`${playerId} has no contract with ${clubId}`);
+  if (p.contract === null) throw new Error('He has no contract to buy out');
   const first = firstSeasonOf(state);
   const remaining = Math.max(1, p.contract.years.filter((y) => y.season >= first).length);
   let through = first;
   for (let i = 1; i < 2 * remaining; i++) through = nextSeasonLabel(through);
-  const hit = Math.max(M.round, snap(p.contract.capHit * (p.age < B.youngAge ? B.youngShare : B.share)));
+  return { hit: Math.max(M.round, snap(p.contract.capHit * (p.age < B.youngAge ? B.youngShare : B.share))), through, seasons: 2 * remaining };
+}
+
+/**
+ * A man leaves a team for the pool with dead money: he is `barred` from that team, priced as a free agent, day 11 (after free agency); the team carries
+ * `buyout.share` of his cap hit (`youngShare` under `youngAge`, rounded to 25,000) for twice his remaining years from next season on.
+ */
+export function releaseWithDeadMoney(state: LeagueState, clubId: string, playerId: string): LeagueState {
+  const c = state.clubs.find((x) => x.id === clubId);
+  const p = c?.players.find((x) => x.id === playerId);
+  if (c === undefined || p === undefined || p.contract === null) throw new Error(`${playerId} has no contract with ${clubId}`);
+  const { hit, through } = buyOutOf(state, p);
   const r = without(c, new Set([playerId]), () => p.name, 'bought out');
   const { expiring: _x, ...plain } = p;
   const clubs = state.clubs.map((x) => (x.id === clubId ? { ...r.club, deadMoney: [...(c.deadMoney ?? []), { id: p.id, name: p.name, hit, through }] } : x));
@@ -334,7 +374,7 @@ function playDay(state: LeagueState, acting: boolean): LeagueState {
   const cannot = (id: string, f: FreeAgent, terms: Terms): string | null => {
     if (f.barred === id) return 'Barred';
     const own = f.from === id;
-    if (!acts(id)) return cannotSign(st, id, f.player, terms, own, 0);
+    if (!acts(id)) return cannotSign(st, id, f.player, terms, own, id === user ? gmStanding(st, groupOf(f.player.position), f.player.id, false, offers) : 0);
     const h = hold(id), g = groupOf(f.player.position);
     if (h.signed[g] + h.pend[g] >= roomOf(g)) return 'No roster spot';
     return cannotSign(st, id, f.player, terms, own, reserveOf(h, upper, EMPTY(), g));
@@ -462,7 +502,7 @@ function settle(state: LeagueState, acting: boolean): LeagueState {
     if (f.barred === id) return false;
     const h = hold(id), g = groupOf(f.player.position), own = f.from === id;
     if (h.signed[g] + h.pend[g] >= roomOf(g)) return false;
-    return cannotSign(st, id, f.player, terms, own, acts(id) ? reserveOf(h, upper, EMPTY(), g) : 0) === null;
+    return cannotSign(st, id, f.player, terms, own, acts(id) ? reserveOf(h, upper, EMPTY(), g) : id === st.userClub ? h.pendHit : 0) === null;
   };
 
   // The floor.

@@ -2,7 +2,7 @@
 import prospectsJson from '@hockey/data/prospects.json';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { advanceMarket, draftSim, loadFromJson, marketSim, newLeague, openSummer, saveToJson, setDraftAuto, simUntil, TUNING, type LeagueState, type ProspectsFile } from '../src/index';
-import { askToday, cannotSign, capNext, fitOf, nextUpper, standOf } from '../src/market';
+import { askToday, cannotSign, capNext, fitOf, gmStanding, nextUpper, standOf } from '../src/market';
 import { flatContract, nextSeasonLabel } from '../src/labels';
 import { groupOf, marketHit, minimumHit, preferredYears } from '../src/value';
 import { fakeSim, leagueFile } from './helpers';
@@ -225,8 +225,10 @@ describe("the GM's offers", () => {
   it('an offer that no longer fits after another signing is dropped, not lost', () => {
     const [a, b] = topMen(fa1, 60).filter((x) => 2 * marketHit(x.player, fa1, upper) <= maxHit(upper) && groupOf(x.player.position) === 'F');
     const hit = (f: typeof a) => Math.min(maxHit(upper), snap(2 * f!.ask.capHit));
-    const left = Math.floor((hit(a) + hit(b) / 2) / 25_000) * 25_000;
     const mk = (f: typeof a) => offer(f!, { years: Math.min(6, preferredYears(f!.player, fa1)), capHit: hit(f) });
+    // The user's kept restricted men and the roster spots he is short of are held back from his room (Task 4): the room is that plus the two offers' hits.
+    const held = gmStanding(fa1, 'F', a!.player.id, false, [mk(b)]);
+    const left = Math.floor((hit(a) + hit(b) / 2 + held) / 25_000) * 25_000;
     const st = { ...room(fa1, left), market: { ...fa1.market!, offers: [mk(a), mk(b)] } };
     expect(capNext(st, 'VAN') + hit(a)).toBeLessThanOrEqual(upper);
     const out = advanceMarket(st);

@@ -375,7 +375,13 @@ export type MarketState = {
   offers: GmOffer[];
   /** This summer's signings, whole league. Emptied when the next season starts. */
   signed: Signing[];
+  /** The GM's re-signing talks of this summer (absent reads as none). Emptied when the next season starts. */
+  talks: ResignTalk[];
+  /** The GM's expiring restricted men whose rights he gives up: they go to the pool when the window closes (absent reads as none). Emptied when the next season starts. */
+  unqualified: string[];
 };
+/** A re-signing talk with one of the GM's expiring men this summer: how many offers he refused and his last answer (`counter` the terms he would take, `short` what was wrong). */
+export type ResignTalk = { player: string; refused: number; counter?: Terms; short?: 'money' | 'longer' | 'shorter' };
 
 /** Where a scout works (the head scout, `any`, works anywhere). */
 export type Region = 'west' | 'ontario' | 'quebec' | 'usa' | 'nordic' | 'east' | 'any';

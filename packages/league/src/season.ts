@@ -65,7 +65,7 @@ export function newLeague(file: LeagueFile, userClub: string, seed: number, opts
     growth, dev, trend: null, shown, gamesBefore, offseason: null, history: [],
     ...(growth ? { habitLine: habitLineOf(clubs.flatMap((c) => c.players)), careerBase: careerBaseFrom(clubs, opts?.careers, undefined) } : {}),
     ...(prospects !== undefined ? { prospects } : {}),
-    ...(opts?.market === true ? { market: { step: 'season' as const, day: 0, auto: false, directions: {}, bids: [], offers: [], signed: [] } } : {}),
+    ...(opts?.market === true ? { market: { step: 'season' as const, day: 0, auto: false, directions: {}, bids: [], offers: [], signed: [], talks: [], unqualified: [] } } : {}),
   });
 }
 

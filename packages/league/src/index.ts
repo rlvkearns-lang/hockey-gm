@@ -24,3 +24,4 @@ export { regionOfLeague, makeStaff, withScouts, scoutMonth, tripScout, tripGames
 export { report, type Report, type Finding, type CompPlayer } from './report';
 export { minimumHit, marketShare, marketHit, preferredYears, askOf, worth, directionOf, directionsOf, groupOf } from './value';
 export { nextUpper, capNext, cannotSign, signTo, openResign, advanceMarket, marketSim, fitOf, askToday, standOf, releaseWithDeadMoney } from './market';
+export { offerResign, setQualify, buyOut, buyOutCost, bid, withdrawBid, setAutoContracts, signFreeAgent, marketProblems, enableMarket } from './market-gm';

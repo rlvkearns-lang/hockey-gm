@@ -22,6 +22,7 @@ import { emptyBook } from './stats';
 import { TUNING } from './tuning';
 import { dropGone } from './scouting';
 import { nextUpper, openResign, marketSim } from './market';
+import { marketProblems } from './market-gm';
 import { askOf, directionsOf, minimumHit } from './value';
 import { mix32 } from './util';
 import type { FreeAgent, Alumnus, CareerBook, LastSeason, ClubState, Contract, Dev, HistoryEntry, LeaguePlayer, LeagueState, Mover, OffseasonPlayer, OffseasonSummary, Prospect } from './types';
@@ -478,7 +479,7 @@ export function openSummer(state: LeagueState): LeagueState {
     retired, risers: [], fallers: [], rookies: [], resigned: [], holes,
   };
   summary.resigned = rollContracts(st);
-  if (st.market !== undefined) st.market = { ...st.market, step: 'season', day: 0, bids: [], offers: [], signed: [], directions: directionsOf(st) };
+  if (st.market !== undefined) st.market = { ...st.market, step: 'season', day: 0, bids: [], offers: [], signed: [], talks: [], unqualified: [], directions: directionsOf(st) };
   st.history.push(entry);
   summary.awards = awards;
   st.awards = [...(st.awards ?? []), awards];
@@ -573,14 +574,18 @@ export function startNextSeason(input: LeagueState): LeagueState {
   // A draft still open is finished by the staff.
   let state = input.draft !== undefined && input.draft !== null && !input.draft.done ? draftSim(setDraftAuto(input, true), 'end') : input;
   // A market league: a market not done is finished by the staff.
-  if (state.market !== undefined && state.offseason !== null && state.market.step !== 'done') state = marketSim(state, { staff: true });
+  if (state.market !== undefined && state.offseason !== null && state.market.step !== 'done') state = marketSim(state, state.market.auto ? { staff: true } : undefined);
+  if (state.market !== undefined && state.offseason !== null) {
+    const problems = marketProblems(state);
+    if (problems.length > 0) throw new Error('The team cannot start the season: ' + problems.join('; '));
+  }
   const o = state.offseason;
   if (o === null) throw new Error('the season has not been closed: call closeSeason first');
   const year = firstYear(o.next);
   const start = `${year}-10-07`;
   const rookies = new Set(o.rookies.map((r) => r.id));
   const clubs = state.clubs.map((c) => ({ ...c, players: c.players.map((p) => (rookies.has(p.id) ? p : { ...p, age: p.age + 1 })) }));
-  const market = state.market === undefined ? undefined : { ...state.market, step: 'season' as const, day: 0, bids: [], offers: [], signed: [] };
+  const market = state.market === undefined ? undefined : { ...state.market, step: 'season' as const, day: 0, bids: [], offers: [], signed: [], talks: [], unqualified: [] };
   const pool = state.freeAgents === undefined ? undefined : state.freeAgents.map((f) => ({ ...f, player: { ...f.player, age: f.player.age + 1 } }));
   const schedule = generateSchedule(clubs, mix32(state.seed ^ year), 84, { start }).map((g) => ({ ...g, id: `${year}-${g.id}` }));
   const records: LeagueState['records'] = {};
