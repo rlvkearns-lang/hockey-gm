@@ -39,7 +39,7 @@ Inputs **[my call]**: overall (the main driver), position group (F, D, G), age, 
 - Years he prefers **[my call]**: from his age and quality. 35 or older: 1. 32 to 34: 1 or 2. A top man (market share 6% or more) aged 24 to 30: 6 or 7. Otherwise 2 to 4, longer for better and younger. A seeded draw per player and summer picks inside the range.
 - Most years allowed: 7 with his own team, 6 with another (the 2026 agreement). At least 1.
 - His cap hit ask = `marketHit` × a personal factor (seeded per player and summer, 0.94 to 1.10, centred 1.0).
-- Each year an offer is away from the years he prefers costs it 4% of its worth to him.
+- What an offer is worth to him: its cap hit, less 4% for each year it is away from the years he prefers.
 
 **Team direction** (`directionOf(team, state)`): contending, bubble, retooling, rebuilding **[my call]**: from last season's points rank, the roster's mean age weighted by overall, and the prospect pool's strength. Reviewed once a summer, when the summer opens. It changes what a computer team will pay: a contender pays up to 8% over market for a man 28 or older and nothing over for a man under 24; a rebuilder the reverse; the other two pay market.
 
@@ -72,19 +72,19 @@ For the GM, a **Contracts** page lists his expiring men: name, age, position, ov
 
 ## 4. Free agency
 
-**The pool** (`state.freeAgents`): full player records with no team, each with his ask and the day he entered. A man in the pool keeps growing and ageing with the league.
+**The pool** (`state.freeAgents`): full player records with no team, each with his ask and the day he entered. A man in the pool ages with the league and his ratings stand still while he is unsigned; everything the league keeps about him (career, potential, growth) is kept, so he carries on from the day he signs.
 
 **Ten days.** Day 1 is the rush. Each day:
 
 1. Each computer team with a need and cap room makes at most two new offers: to the free agents it values most above their ask at the positions where it is short or can improve its top 12 F / 6 D / 2 G. An offer is the man's ask in years and cap hit, bent by direction, never over what the team would pay.
 2. The GM may make, change or withdraw offers (a Free agents page). An offer stands until answered or withdrawn. Standing offers count against the GM's cap room.
 3. Each free agent with offers decides, best men first (so a signing uses cap room before lesser men choose):
-   - Each offer has a worth: money (cap hit × years, with the years rule of section 1) × a fit factor. Fit **[my call, the notes' "whole picture" without the people layer]**: role (would he be in the top 6 F / top 4 D / the starter there: up to +6%), winning (the team's direction: contending +4%, rebuilding −4%, reversed for a man under 24), and his old team (+3%). A seeded personal draw per man and team (±5%) stands in for place and people.
+   - Each offer has a worth: its cap hit with the years rule of section 1, times a fit factor. Fit **[my call, the notes' "whole picture" without the people layer]**: role (would he be in the top 6 F / top 4 D / the starter there: up to +6%), winning (the team's direction: contending +4%, rebuilding −4%, reversed for a man under 24), and his old team (+3%). A seeded personal draw per man and team (±5%) stands in for place and people.
    - On day 1 a man signs the best offer if it is at least 97% of his ask's worth. Each later day his bar drops by 3% (to 70% by day 10), and from day 4 his cap ask drops 3% a day toward market × 0.85, never under the minimum.
    - A man with offers who does not sign yet tells each bidder where it stands: "Leading", "In the mix", "Leaning elsewhere".
 4. When he signs elsewhere, the GM's offer gets one reason, the largest gap between the two offers: "More money", "Longer term", "Bigger role", "A contender", "Stayed home", or "Close call" when no part explains it.
 
-**After day 10**: computer teams short of a legal roster sign the best men left at the minimum for one year. Men still unsigned stay in the pool through the season; anyone can sign one on any day of the season for one year at his ask (a signing needs cap room and a roster spot). A man unsigned for a whole season leaves the league (to `alumni`, "unsigned").
+**After day 10**: computer teams short of a legal roster sign the best men left at the minimum for one year. Men still unsigned stay in the pool through the season; anyone can sign one on any day of the season for one year at his ask (a signing needs cap room and a roster spot). A man still unsigned when the next summer opens leaves the league (to `alumni`, "unsigned"). A man the summer's arrivals push off a roster goes to the pool instead of leaving the league.
 
 **The rush in numbers** (bars in section 8): most of the best free agents sign on day 1 or 2; depth men sign later and cheaper.
 
@@ -99,7 +99,7 @@ For the GM, a **Contracts** page lists his expiring men: name, age, position, ov
 
 ## 6. Buy-outs
 
-In the summer, from the day the re-signing window opens until free agency ends, the GM may buy out any contract: the man goes to the pool; the team carries dead money for twice the remaining years, each year one third of the remaining cap hit (a man under 26: one sixth) **[my call: the real rule's shape, on cap hit instead of salary because bonuses are not built]**. Computer teams buy out a man only to get under the upper limit, choosing the worst value for money. A bought-out man cannot re-sign with that team for a year.
+In the summer, from the day the re-signing window opens until the next season starts, the GM may buy out any contract: the man goes to the pool; the team carries dead money for twice the remaining years, each year one third of the remaining cap hit (a man under 26: one sixth) **[my call: the real rule's shape, on cap hit instead of salary because bonuses are not built]**. Computer teams buy out a man only to get under the upper limit, choosing the worst value for money. A bought-out man cannot re-sign with that team for a year.
 
 ## 7. Screens
 
