@@ -94,3 +94,13 @@ Standing rules hold: labels and numbers, no explaining sentences (a report's lin
 ## 10. What comes after
 
 Part 2b: hiring scouts, per-attribute bars, the true-ratings option, the World Juniors, hit rates. Then contracts, cap and trades.
+
+## 11. Addendum, 2026-12-08 (the owner's words after playing the first build; these win over sections 5 and 7 where they differ)
+
+- **Earned knowledge.** The stars, the range and "now" are known from the first viewing. The rest of a report is earned: by ordinary viewings in steps (traits at 2, type, likes and worries at 3, a comp at 4, character at 5), or at once by a trip with a focus: the GM sends a scout to learn one thing (potential: more games and a narrower range; type; likes and worries; comp; character). The Staff page lists the trips and takes new ones; the prospect panel's Send button asks what to learn.
+- **Reports fit the man.** Likes and worries are read from his own hidden ratings one by one, his size, his numbers and his character, so nothing contradicts his profile (no "imposing" on a small man), and an accurate scout's report shows in his NHL ratings and numbers once he arrives. A line is written only when it is strong enough: some men have no likes, some no worries.
+- **Scouts sound like themselves.** Each scout has a voice; his wordings and his own word follow it and use the player's facts. Scouts and reported prospects are invented (a real prospect still gets numbers only).
+- **Personality.** A man's character gains a personality (leader, quiet, loyal, ego, locker room, temper), fixed for good from the league's seed and his id; reports show it now, talks and morale will read it when they are built.
+- **The board.** A comp column, both ranks (consensus and our staff's, sortable, neither moves during the draft), bigger stars coloured by sureness, no potential letter, a lottery page of its own, a draft clock (3:00 a pick, three time outs of 5:00), picks as a list that scrolls down, a hover card for prospects.
+- **Styles.** A prospect's style goes with his talent, in the league file's own shares; an Enforcer is rare (none among the best, 2 and 4 in a hundred below).
+
