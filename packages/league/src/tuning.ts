@@ -245,8 +245,8 @@ export const TUNING = {
       away: 0.5, centre: 60, formFloor: 0.3, shotsSlope: 0.01, toiSlope: 0.05, toiClamp: [8, 28], saFloor: 10, pmPoint: 0.35, pmA: 0.1,
     },
     build: { C: [72.9, 2.25, 185, 14.2], LW: [72.9, 2.2, 185.4, 15.8], RW: [72.8, 2.1, 186.2, 15.5], LD: [74.3, 2.2, 191.5, 16.7], RD: [74, 2.2, 193.3, 14.9], G: [75.1, 1.8, 186.4, 15.6], r: 0.65,
-      /** A generated skater's size goes with his primary style (`makeClass`, after his ceiling is dealt): [inches, pounds] added to the size drawn, then the floors, then the limits 64 to 80 in and 140 to 250 lb. A shift, not a draw. */
-      byStyle: { 'Power Forward': [1.5, 14], Enforcer: [2, 18], Grinder: [0, 6], 'Shutdown Forward': [0.5, 6], 'Defensive Defenceman': [1, 10], Speedster: [-1, -8], Playmaker: [-0.5, -5], 'Offensive Defenceman': [-0.5, -6] } as Record<string, readonly [number, number]>,
+      /** A generated skater's size goes with his primary style (`makeClass`, after his ceiling is dealt): [whole inches, pounds] added to the size drawn (heights are whole inches: a half inch would round up), then the floors, then the limits 64 to 80 in and 140 to 250 lb. A shift, not a draw. The styles with no shift before are shifted down so that the class's mean size is the real prospects' own (the sum of the shifts is about zero over a class). */
+      byStyle: { 'Power Forward': [2, 14], Enforcer: [2, 18], Grinder: [0, 6], 'Shutdown Forward': [0, 5], 'Defensive Defenceman': [2, 10], Speedster: [-1, -8], Playmaker: [-1, -5], 'Offensive Defenceman': [-1, -6], Sniper: [-1, -9], 'Two-Way Forward': [-1, -9], 'Two-Way Defenceman': [-1, -9] } as Record<string, readonly [number, number]>,
       floor: { 'Power Forward': [71, 185], Enforcer: [73, 200], 'Defensive Defenceman': [72, 190] } as Record<string, readonly [number, number]>,
     },
     shootsLeft: { C: 0.7, LW: 0.91, RW: 0.21, LD: 1, RD: 0, G: 0.93 },

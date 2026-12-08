@@ -15,7 +15,7 @@ const mean = (v: readonly number[]): number => v.reduce((a, b) => a + b, 0) / v.
 describe('size goes with style', () => {
   it('the table and the floors are in the tuning', () => {
     const B = TUNING.prospects.build as unknown as { byStyle: Record<string, [number, number]>; floor: Record<string, [number, number]> };
-    expect(B.byStyle['Power Forward']).toEqual([1.5, 14]);
+    expect(B.byStyle['Power Forward']).toEqual([2, 14]);
     expect(B.byStyle.Enforcer).toEqual([2, 18]);
     expect(B.byStyle.Speedster).toEqual([-1, -8]);
     expect(B.floor['Power Forward']).toEqual([71, 185]);
@@ -47,6 +47,25 @@ describe('size goes with style', () => {
   it('the class mean moves by under 0.5 in and 4 lb from before (73.582 in, 187.899 lb)', () => {
     expect(Math.abs(mean(everyone.map((x) => x.p.height)) - 73.582)).toBeLessThan(0.5);
     expect(Math.abs(mean(everyone.map((x) => x.p.weight)) - 187.899)).toBeLessThan(4);
+  });
+
+  it('the mean height and weight of all the men are back to what they are with no shift at all (within 0.15 in and 1.5 lb), with the style gaps kept', () => {
+    const B = TUNING.prospects.build as unknown as { byStyle: Record<string, [number, number]>; floor: Record<string, [number, number]> };
+    const { byStyle, floor } = B;
+    let none: { p: Prospect }[];
+    try {
+      B.byStyle = {}; B.floor = {};
+      none = [];
+      for (const seed of [1, 2, 3]) for (const year of [2027, 2028]) for (const p of makeClass(seed, year, file.shares, new Set())) none.push({ p });
+    } finally { B.byStyle = byStyle; B.floor = floor; }
+    expect(Math.abs(mean(everyone.map((x) => x.p.height)) - mean(none.map((x) => x.p.height)))).toBeLessThanOrEqual(0.15);
+    expect(Math.abs(mean(everyone.map((x) => x.p.weight)) - mean(none.map((x) => x.p.weight)))).toBeLessThanOrEqual(1.5);
+    const of = (style: string) => everyone.filter((x) => x.style === style).map((x) => x.p);
+    const gap = (a: string, b: string, k: 'height' | 'weight') => mean(of(a).map((p) => p[k])) - mean(of(b).map((p) => p[k]));
+    expect(gap('Power Forward', 'Playmaker', 'height')).toBeGreaterThanOrEqual(1.5);
+    expect(gap('Power Forward', 'Playmaker', 'weight')).toBeGreaterThanOrEqual(14);
+    expect(gap('Defensive Defenceman', 'Offensive Defenceman', 'height')).toBeGreaterThanOrEqual(1);
+    expect(gap('Defensive Defenceman', 'Offensive Defenceman', 'weight')).toBeGreaterThanOrEqual(10);
   });
 
   it('names, ceilings, levels, positions and the rest of a class are exactly as before (a hash without height and weight)', () => {
