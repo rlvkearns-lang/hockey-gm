@@ -8,7 +8,8 @@ import { Client } from '../client';
 import { createHandler } from '../worker';
 import type { App } from './app';
 import { draftPage } from './draft';
-import { forgetSelections, shortRole, shortType } from './prospects';
+import { typeAbbr } from '../type-abbr';
+import { forgetSelections, shortRole } from './prospects';
 
 const FILE = leagueJson as unknown as LeagueFile;
 const PROS = prospectsJson as unknown as ProspectsFile;
@@ -123,9 +124,12 @@ describe('a new game or a loaded save', () => {
 });
 
 describe('the words the table writes short', () => {
-  it('writes each type as the table does', () => {
+  it('writes each type as three letters, in the league\'s wording and the engine\'s; a goalie has none', () => {
     const full = ['Playmaker', 'Sniper', 'Speedster', 'Grinder', 'Enforcer', 'Power forward', 'Two-way forward', 'Shutdown forward', 'Offensive defenceman', 'Defensive defenceman', 'Two-way defenceman'];
-    expect(full.map(shortType)).toEqual(['Playmaker', 'Sniper', 'Speedster', 'Grinder', 'Enforcer', 'Power F', 'Two-way F', 'Shutdown F', 'Offensive D', 'Defensive D', 'Two-way D']);
+    expect(full.map(typeAbbr)).toEqual(['PLM', 'SNP', 'SPD', 'GRN', 'ENF', 'PWF', 'TWF', 'SHD', 'OFD', 'DFD', 'TWD']);
+    const engine = ['Playmaker', 'Sniper', 'Speedster', 'Grinder', 'Enforcer', 'Power Forward', 'Two-Way Forward', 'Shutdown Forward', 'Offensive Defenceman', 'Defensive Defenceman', 'Two-Way Defenceman'];
+    expect(engine.map(typeAbbr)).toEqual(full.map(typeAbbr));
+    expect(typeAbbr('Goalie')).toBeNull();
   });
   it('writes the biggest role in one word', () => {
     expect(shortRole('Franchise player')).toBe('Franchise');

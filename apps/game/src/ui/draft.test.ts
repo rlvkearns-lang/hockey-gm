@@ -50,24 +50,24 @@ describe('the Draft board', () => {
     expect(rows(root)).toHaveLength(300);
     expect(root.querySelector('h1')!.textContent).toBe('Draft');
     const heads = [...root.querySelectorAll('thead th')].map((t) => t.textContent);
-    expect(heads).toEqual(['Rk', 'Player', 'Pos', 'Type', 'Lg', 'GP', 'P', 'Ceiling', 'Potential', 'Range', 'Seen']);
+    expect(heads).toEqual(['Rk', 'Our', 'Player', 'Pos', 'Type', 'Ceiling', 'Range', 'Seen', 'Comp']);
     expect(rows(root)[0]!.querySelector('td:nth-child(1)')!.textContent).toBe('1');
   });
-  it('a man nobody has watched shows ?, Unknown, a full faint bar and a dash for seen', async () => {
+  it('a man nobody has watched shows ?, a full faint bar and a dash for our rank, type, seen and comp', async () => {
     const { app } = rig();
     const root = await page(draftPage, app);
     const r = rows(root)[0]!;
-    expect(r.querySelector('td:nth-child(8)')!.textContent).toBe('?');
-    expect(r.querySelector('td:nth-child(9)')!.textContent).toBe('Unknown');
-    expect(r.querySelector('td:nth-child(10) .rbar.unknown')).not.toBeNull();
-    expect(r.querySelector('td:nth-child(11)')!.textContent).toBe('—');
-    expect(r.querySelector('td:nth-child(4)')!.textContent).toBe('—');
+    expect(r.querySelector('td.c-st')!.textContent).toBe('?');
+    expect(r.querySelector('td.c-range .rbar.unknown')).not.toBeNull();
+    expect(r.querySelector('td.c-range .rtxt')).toBeNull();
+    for (const c of ['c-seen', 'c-type', 'c-comp', 'c-our']) expect(r.querySelector(`td.${c}`)!.textContent, c).toBe('—');
   });
   it('a man with no line this season shows a dash in GP and P', async () => {
     const { app } = rig();
     const root = await page(draftPage, app);
-    expect(rows(root)[0]!.querySelector('td:nth-child(6)')!.textContent).toBe('—');
+    (root.querySelector('button[data-view="stats"]') as HTMLButtonElement).click();
     expect(rows(root)[0]!.querySelector('td:nth-child(7)')!.textContent).toBe('—');
+    expect(rows(root)[0]!.querySelector('td:nth-child(10)')!.textContent).toBe('—');
   });
   it('a goalie shows save percentage where skaters show P, and the P column sorts goalies by it', async () => {
     const { app, handler } = rig();
@@ -77,16 +77,18 @@ describe('the Draft board', () => {
     const line = (id: string, l: [number, string, number, number, number]) => { const i = st.prospects!.findIndex((p) => p.id === id); st.prospects![i] = { ...st.prospects![i]!, lines: [l] }; };
     line(gs[0]!.id, [2026, 'OHL', 20, 905, 0]); line(gs[1]!.id, [2026, 'OHL', 20, 931, 0]); line(gs[2]!.id, [2026, 'OHL', 20, 912, 0]); line(sk.id, [2026, 'OHL', 20, 5, 7]);
     const root = await page(draftPage, app);
-    const cell = (id: string) => rows(root).find((r) => r.querySelector(`a[href="#/prospect/${id}"]`) !== null)!.querySelector('td:nth-child(7)')!.textContent;
+    (root.querySelector('button[data-view="stats"]') as HTMLButtonElement).click();
+    const cell = (id: string) => rows(root).find((r) => r.querySelector(`a[href="#/prospect/${id}"]`) !== null)!.querySelector('td:nth-child(10)')!.textContent;
     expect(cell(gs[0]!.id)).toBe('.905');
     expect(cell(gs[1]!.id)).toBe('.931');
     expect(cell(sk.id)).toBe('12');
     pick(select(root, 'Position'), 'G');
     (root.querySelector('th[data-key="p"] button') as HTMLButtonElement).click();
-    const got = rows(root).slice(0, 3).map((r) => r.querySelector('td:nth-child(7)')!.textContent);
+    const got = rows(root).slice(0, 3).map((r) => r.querySelector('td:nth-child(10)')!.textContent);
     expect(got).toEqual(['.931', '.912', '.905']);
     pick(select(root, 'Position'), 'All');
     (root.querySelector('th[data-key="rank"] button') as HTMLButtonElement).click();
+    (root.querySelector('button[data-view="scouting"]') as HTMLButtonElement).click();
   });
   it('filters by position, by league and by Show, and keeps them while the game is open', async () => {
     const { app } = rig();
@@ -95,13 +97,15 @@ describe('the Draft board', () => {
     const goalies = rows(root);
     expect(goalies.length).toBeGreaterThan(5);
     expect(goalies.length).toBeLessThan(60);
-    expect(goalies.every((r) => r.querySelector('td:nth-child(3)')!.textContent === 'G')).toBe(true);
+    expect(goalies.every((r) => r.querySelector('td.c-pos')!.textContent === 'G')).toBe(true);
     pick(select(root, 'Position'), 'D');
-    expect(rows(root).every((r) => ['LD', 'RD'].includes(r.querySelector('td:nth-child(3)')!.textContent!))).toBe(true);
+    expect(rows(root).every((r) => ['LD', 'RD'].includes(r.querySelector('td.c-pos')!.textContent!))).toBe(true);
     pick(select(root, 'Position'), 'All');
     const lg = [...select(root, 'League').options].map((o) => o.value).filter((v) => v !== 'All')[0]!;
     pick(select(root, 'League'), lg);
-    expect(rows(root).every((r) => r.querySelector('td:nth-child(5)')!.textContent!.startsWith(lg))).toBe(true);
+    (root.querySelector('button[data-view="stats"]') as HTMLButtonElement).click();
+    expect(rows(root).every((r) => r.querySelector('td.c-lg')!.textContent!.startsWith(lg))).toBe(true);
+    (root.querySelector('button[data-view="scouting"]') as HTMLButtonElement).click();
     pick(select(root, 'League'), 'All');
     // Two stars (from the panel), then Show: Saved.
     const wanted = [names(root)[2]!, names(root)[7]!];

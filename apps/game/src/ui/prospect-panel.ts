@@ -144,7 +144,7 @@ export function prospectPanel(v: ProspectPanelView, opts: PanelOptions): HTMLEle
       h('h2', { class: 'pp-name' }, opts.card ? r.name : h('a', { href: `#/prospect/${encodeURIComponent(r.id)}`, class: 'plink' }, r.name)),
       star),
     h('div', { class: 'pp-stars' },
-      r.stars === null ? h('span', { class: 'pp-q', title: 'Not scouted' }, '?') : stars(r.stars, { cls: `pot tier-${r.stars >= 5 ? 5 : r.stars >= 4 ? 4 : r.stars >= 3 ? 3 : 2}` }),
+      r.stars === null ? h('span', { class: 'pp-q', title: 'Not scouted' }, '?') : stars(r.stars, { cls: `pot pot-${r.sure ?? 'medium'}` }),
       r.role === null ? null : h('span', { class: `tg tier-${r.stars === null ? 2 : r.stars >= 5 ? 5 : r.stars >= 4 ? 4 : r.stars >= 3 ? 3 : 2}` }, r.role)),
     h('div', { class: 'pp-bio muted' }, bio.join(' · ')),
     tabs, body,

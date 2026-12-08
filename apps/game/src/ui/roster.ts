@@ -5,6 +5,7 @@
 import { dateShort, decimal, money, ord, pct3, record, signed, toi } from '../format';
 import type { LineGroupKey, LinesView, RosterRow, RosterStats, RosterView } from '../protocol';
 import { autosave } from '../store';
+import { typeAbbr } from '../type-abbr';
 import type { App } from './app';
 import { clubName, h, kv, playerLink, potStars, teamTabs, trendMark } from './dom';
 import { boxHref, opponent, resultCell } from './games';
@@ -115,7 +116,7 @@ export async function rosterPage(app: App, root: HTMLElement, args: string[], ro
     stat('toipp', 'PP/GP', 'Power-play ice time a game', (s) => s.toiPpPerGame, (s) => (s.gp > 0 ? toi(s.toiPpPerGame) : '')),
     stat('toish', 'SH/GP', 'Short-handed ice time a game', (s) => s.toiShPerGame, (s) => (s.gp > 0 ? toi(s.toiShPerGame) : '')),
     { ...next, class: 'sep' }, age, cap, until,
-    { key: 'style', label: 'Style', value: (r) => r.style ?? '', align: 'left', class: 'wrap', render: (r) => (r.style === null ? '' : h('span', { title: r.secondary ? `Secondary: ${r.secondary}` : null }, r.style)) },
+    { key: 'style', label: 'Style', value: (r) => r.style ?? '', align: 'left', class: 'wrap', render: (r) => (r.style === null ? '' : h('span', { title: r.secondary ? `${r.style} · Secondary: ${r.secondary}` : r.style }, typeAbbr(r.style) ?? r.style)) },
     { key: 'badges', label: 'Badges', value: (r) => r.badges.length, align: 'left', class: 'wrap', render: (r) => h('span', { class: 'badges' }, ...r.badges.map((b) => h('span', { class: 'badge' }, b))) },
   ];
   const goalieCols = (): Column<RosterRow>[] => [

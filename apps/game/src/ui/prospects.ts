@@ -1,10 +1,11 @@
 /**
  * Prospects: the table and panel the Draft board and a team's Prospects page share (`prospectBoard`), and the Prospects page itself (#/prospects[/TEAM]).
- * Two tables: Scouting (what the staff knows: type, ceiling in stars, potential, the range as a bar, how often seen) and Stats. A man nobody has watched shows
- * "?", "Unknown", a full faint bar and a dash. Choosing a row opens his panel beside the table (1280 and wider) or under the controls (narrower), kept while the
+ * Two tables: Scouting (what the staff knows: type, ceiling in stars coloured by how sure, the range as a bar with its numbers, how often seen, the comp) and Stats. A man
+ * nobody has watched shows "?", a full faint bar and a dash. Choosing a row opens his panel beside the table (1280 and wider) or under the controls (narrower), kept while the
  * game is open. Filters (position, league, show), the switch and the sort are module state: never saved.
  */
 import { pct3, signed } from '../format';
+import { typeAbbr } from '../type-abbr';
 import type { ProspectPanelView, ProspectRow } from '../protocol';
 import { autosave } from '../store';
 import type { App } from './app';
@@ -17,11 +18,11 @@ const DASH = '—';
 
 export type Show = 'all' | 'saved' | 'gems' | 'scouted' | 'word';
 /** What a page remembers between visits. */
-export type BoardState = { pos: 'All' | 'F' | 'D' | 'G'; league: string; show: Show; view: 'scouting' | 'stats'; sel: string | null; sort: { key: string; desc: boolean } | undefined };
+export type BoardState = { pos: 'All' | 'F' | 'D' | 'G'; league: string; show: Show; view: 'scouting' | 'stats'; sel: string | null; sort: { key: string; desc: boolean } | undefined; first: { key: string; desc: boolean } | undefined };
 const boards: BoardState[] = [];
-export const newBoardState = (sort?: { key: string; desc: boolean }): BoardState => { const s: BoardState = { pos: 'All', league: 'All', show: 'all', view: 'scouting', sel: null, sort }; boards.push(s); return s; };
-/** A new game or a loaded save: no man is chosen any more (a real prospect's id is the same in every game). */
-export const forgetSelections = (): void => { for (const b of boards) b.sel = null; };
+export const newBoardState = (sort?: { key: string; desc: boolean }): BoardState => { const s: BoardState = { pos: 'All', league: 'All', show: 'all', view: 'scouting', sel: null, sort, first: sort }; boards.push(s); return s; };
+/** A new game or a loaded save: no man is chosen any more (a real prospect's id is the same in every game) and the sort is the page's own again. */
+export const forgetSelections = (): void => { for (const b of boards) { b.sel = null; b.sort = b.first; } };
 
 const GROUP = (position: string): 'F' | 'D' | 'G' => (position === 'G' ? 'G' : position === 'LD' || position === 'RD' ? 'D' : 'F');
 const POSITIONS: [BoardState['pos'], string][] = [['All', 'All positions'], ['F', 'Forwards'], ['D', 'Defence'], ['G', 'Goalies']];
@@ -29,22 +30,25 @@ const SHOWS: [Show, string][] = [['all', 'Everyone'], ['saved', 'Saved'], ['gems
 const KEEP: Record<Show, (r: ProspectRow) => boolean> = { all: () => true, saved: (r) => r.starred, gems: (r) => r.gem, scouted: (r) => r.scouted, word: (r) => r.word };
 
 export const pickText = (p: NonNullable<ProspectRow['picked']>): string => `${p.year} · R${p.round} · ${p.overall}`;
-/** The type as the table writes it: "Two-way D", "Offensive D". The panel has the whole word. */
-export const shortType = (t: string): string => t.replace('defenceman', 'D').replace('forward', 'F');
 /** The potential as the table writes it: "Top-pair", "Top-line" (the panel has the whole word). */
 export const shortRole = (t: string): string => t.replace(/ (forward|defenceman|goalie|player)$/, '');
-const FILL = { low: 'low', medium: 'med', high: 'high' } as const;
-const tierOf = (n: number): number => (n >= 5 ? 5 : n >= 4 ? 4 : n >= 3 ? 3 : 2);
 
-/** The range as a bar on a track of 50 to 99: the range filled (tinted by how sure), a tick at the level now. A man nobody watched: a full faint bar. */
+/** The ceiling in stars, coloured by how sure the staff is (low red, medium yellow, high green: the page's potential colours); "?" when nobody has watched him. */
+export const ceilingStars = (r: ProspectRow, cls = 'pot'): HTMLElement =>
+  (r.stars === null ? h('span', { class: 'faint ceil-q', title: 'Not scouted' }, '?') : stars(r.stars, { cls: `${cls} pot-${r.sure ?? 'medium'}` }));
+
+/** The range as a bar on a track of 50 to 99: the range filled (coloured by how sure, as the stars are), a tick at the level now. A man nobody watched: a full faint bar. */
 export function rangeBar(r: ProspectRow): HTMLElement {
   const at = (v: number): number => Math.max(0, Math.min(100, ((v - 50) / 49) * 100));
   if (r.range === null || r.sure === null) return h('span', { class: 'rbar unknown', 'aria-label': 'Unknown' }, h('i', { style: 'left:4%;width:92%' }));
   const label = `Range ${r.range[0]} to ${r.range[1]}, ${r.sure}${r.now === null ? '' : `, now ${r.now}`}`;
   return h('span', { class: 'rbar', role: 'img', 'aria-label': label, title: `${r.range[0]}–${r.range[1]}` },
-    h('i', { class: `fill-${FILL[r.sure]}`, style: `left:${at(r.range[0]).toFixed(1)}%;width:${(at(r.range[1]) - at(r.range[0])).toFixed(1)}%` }),
+    h('i', { class: `fill-${r.sure}`, style: `left:${at(r.range[0]).toFixed(1)}%;width:${(at(r.range[1]) - at(r.range[0])).toFixed(1)}%` }),
     r.now === null ? null : h('u', { style: `left:${at(r.now).toFixed(1)}%` }));
 }
+/** The range cell: the bar, and for a scouted man its two numbers beside it ("85–89"). */
+const rangeCell = (r: ProspectRow): HTMLElement =>
+  h('span', { class: 'rng' }, rangeBar(r), r.range === null ? null : h('span', { class: 'rtxt num' }, `${r.range[0]}–${r.range[1]}`));
 
 /** Everything the board needs of the page around it: a first column of its own (draft day's button) and the pick or rank column. */
 export type BoardOptions = {
@@ -69,6 +73,12 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
   show.value = state.show;
   const views = h('div', { class: 'pb-views', role: 'group', 'aria-label': 'Table' });
 
+  /** The type as a table writes it: three letters, the whole word as the title; "?" while the staff does not know it yet, a dash for a man nobody has watched. */
+  const typeCell = (r: ProspectRow): HTMLElement | string => {
+    if (r.type === null) return h('span', { class: 'faint', title: r.scouted && !r.real ? 'Not known yet' : null }, r.scouted && !r.real ? '?' : DASH);
+    const abbr = typeAbbr(r.type);
+    return h('span', { title: r.type }, abbr ?? r.type);
+  };
   const mark = (r: ProspectRow): (HTMLElement | string)[] => [
     r.starred ? h('span', { class: 'm-star', title: 'Saved' }, '★ ') : '',
     h('a', { href: prospectHref(r.id), class: 'plink', title: r.name, onclick: (ev: Event) => { const e = ev as MouseEvent; if (!e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0) { e.preventDefault(); void choose(r.id); } } }, r.name),
@@ -79,26 +89,29 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
     opts.mode === 'rank'
       ? { key: 'rank', label: 'Rk', title: 'Public rank', value: (r) => r.rank ?? 0, ascFirst: true, class: 'muted c-rk', stick: 29 }
       : { key: 'pick', label: 'Pick', title: 'Where he was picked', value: (r) => (r.picked === null ? 1e9 : r.picked.year * 1000 + r.picked.overall), ascFirst: true, class: 'muted c-pick', render: (r) => (r.picked === null ? DASH : [h('span', null, String(r.picked.year)), h('span', null, `R${r.picked.round} · ${r.picked.overall}`)]), align: 'left', stick: 64 },
-    { key: 'name', label: 'Player', value: (r) => r.name, align: 'left', class: 'c-name stick-name', render: mark, stick: 128 },
+  ];
+  const our = (): Column<ProspectRow>[] => (opts.mode === 'rank'
+    ? [{ key: 'our', label: 'Our', title: 'Our scouts’ rank', value: (r) => r.ourRank ?? 0, last: (r) => r.ourRank === null, ascFirst: true, class: 'muted c-our', render: (r) => r.ourRank ?? h('span', { class: 'faint' }, DASH), stick: 29 }]
+    : []);
+  const person = (): Column<ProspectRow>[] => [
+    { key: 'name', label: 'Player', value: (r) => r.name, align: 'left', class: 'c-name stick-name', render: mark, stick: 90 },
     { key: 'pos', label: 'Pos', value: (r) => r.position, align: 'left', class: 'c-pos muted' },
-    { key: 'type', label: 'Type', value: (r) => r.type ?? '', align: 'left', class: 'c-type', last: (r) => r.type === null, render: (r) => (r.type === null ? h('span', { class: 'faint', title: r.scouted && !r.real ? 'Not known yet' : null }, r.scouted && !r.real ? '?' : DASH) : h('span', { title: r.type }, shortType(r.type))) },
-    { key: 'league', label: 'Lg', title: 'League', value: (r) => r.league, align: 'left', class: 'c-lg muted', render: (r) => h('span', { title: r.league }, r.league) },
+    { key: 'type', label: 'Type', value: (r) => r.type ?? '', align: 'left', class: 'c-type', last: (r) => r.type === null, render: typeCell },
   ];
   const noGames = (r: ProspectRow): boolean => r.gp === 0;
   const scouting = (): Column<ProspectRow>[] => [
-    ...lead(),
-    { key: 'gp', label: 'GP', title: 'Games played this season', value: (r) => r.gp, render: (r) => (noGames(r) ? DASH : r.gp), class: 'c-n' },
-    { key: 'p', label: 'P', title: 'Points; a goalie shows save percentage', value: (r) => (r.position === 'G' ? r.savePct ?? 0 : r.p), render: (r) => (noGames(r) ? DASH : r.position === 'G' ? pct3(r.savePct ?? 0) : r.p), class: 'strong c-p' },
-    { key: 'stars', label: 'Ceiling', title: 'Ceiling, as your staff reads it', value: (r) => r.stars ?? 0, last: (r) => r.stars === null, class: 'c-st', render: (r) => (r.stars === null ? h('span', { class: 'faint', title: 'Not scouted' }, '?') : stars(r.stars, { cls: `pot tier-${tierOf(r.stars)}` })) },
-    { key: 'role', label: 'Potential', title: 'Potential, as your staff reads it', value: (r) => r.stars ?? 0, last: (r) => r.stars === null, align: 'left', class: 'c-role', render: (r) => (r.role === null ? h('span', { class: 'tg unknown' }, 'Unknown') : h('span', { class: `tg tier-${tierOf(r.stars ?? 0)}`, title: r.role }, shortRole(r.role))) },
-    { key: 'range', label: 'Range', title: 'Ceiling range; the tick is his level now', value: (r) => (r.range === null ? 0 : r.range[0] + r.range[1]), last: (r) => r.range === null, align: 'left', class: 'c-range', render: rangeBar },
+    ...lead(), ...our(), ...person(),
+    { key: 'stars', label: 'Ceiling', title: 'Ceiling, as your staff reads it; red, yellow and green for low, medium and high certainty', value: (r) => r.stars ?? 0, last: (r) => r.stars === null, class: 'c-st', render: (r) => ceilingStars(r) },
+    { key: 'range', label: 'Range', title: 'Ceiling range; the tick is his level now', value: (r) => (r.range === null ? 0 : r.range[0] + r.range[1]), last: (r) => r.range === null, align: 'left', class: 'c-range', render: rangeCell },
     { key: 'seen', label: 'Seen', title: 'Times our scouts watched him', value: (r) => r.seen, class: 'c-seen', render: (r) => (r.seen === 0 ? h('span', { class: 'faint' }, DASH) : `${r.seen}×`) },
+    { key: 'comp', label: 'Comp', title: 'The player he compares to, once our scouts know', value: (r) => r.comp ?? '', last: (r) => r.comp === null, align: 'left', class: 'c-comp', render: (r) => (r.comp === null ? h('span', { class: 'faint' }, DASH) : r.comp) },
     ...(opts.extra ?? []),
   ];
   const skater = (r: ProspectRow): boolean => r.position !== 'G';
   const cell = (r: ProspectRow, v: number | null, shown: (n: number) => string = String): string => (v === null || (skater(r) && noGames(r)) ? DASH : shown(v));
   const stats = (): Column<ProspectRow>[] => [
-    ...lead(),
+    ...lead(), ...person(),
+    { key: 'league', label: 'Lg', title: 'League', value: (r) => r.league, align: 'left', class: 'c-lg muted', render: (r) => h('span', { title: r.league }, r.league) },
     { key: 'grade', label: 'Level', title: 'The league’s grade', value: (r) => 'DCBA'.indexOf(r.grade.charAt(0)), class: 'c-gr', render: (r) => gradeTag(r.grade) },
     { key: 'gp', label: 'GP', title: 'Games played', value: (r) => r.gp, render: (r) => (noGames(r) ? DASH : r.gp), class: 'c-n' },
     { key: 'g', label: 'G', title: 'Goals', value: (r) => (skater(r) ? r.g : -1), render: (r) => (skater(r) ? cell(r, r.g) : DASH), class: 'c-n' },
@@ -112,14 +125,23 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
   ];
 
   const draw = (): void => {
-    const shown = rows.filter((r) => (state.pos === 'All' || GROUP(r.position) === state.pos) && (state.league === 'All' || r.league === state.league) && KEEP[state.show](r));
+    let shown = rows.filter((r) => (state.pos === 'All' || GROUP(r.position) === state.pos) && (state.league === 'All' || r.league === state.league) && KEEP[state.show](r));
     const cols = state.view === 'stats' ? stats() : scouting();
-    if (state.sort !== undefined && !cols.some((c) => c.key === state.sort!.key)) state.sort = undefined;
+    let sort = state.sort;
+    if (sort !== undefined && !cols.some((c) => c.key === sort!.key)) {
+      // The Stats table has no OUR column of its own and follows the same sort: our scouts' order, the men they have not scouted after, in public order.
+      if (sort.key === 'our' && state.view === 'stats') {
+        const key = (r: ProspectRow): number => r.ourRank ?? Infinity;
+        const dir = sort.desc ? -1 : 1;
+        shown = shown.map((r, i) => [r, i] as const).sort(([a, ia], [b, ib]) => (a.ourRank === null) !== (b.ourRank === null) ? (a.ourRank === null ? 1 : -1) : (key(a) - key(b)) * dir || ia - ib).map(([r]) => r);
+        sort = undefined;
+      } else state.sort = sort = undefined;
+    }
     out.replaceChildren(sortableTable(cols, shown, {
       class: `compact prospects pb-${state.view}`, scroll: true,
       rowClass: (r) => `${r.mine ? 'mine ' : ''}${r.id === state.sel ? 'sel' : ''}`.trim(),
       onRow: (r, tr) => { tr.dataset.id = r.id; tr.addEventListener('click', (e) => { if (!(e.target as HTMLElement).closest('a, button')) void choose(r.id); }); if (r.id === state.sel) tr.setAttribute('aria-current', 'true'); },
-      ...(state.sort !== undefined ? { sort: state.sort } : {}),
+      ...(sort !== undefined ? { sort } : {}),
       onSorted: (key, desc) => { state.sort = { key, desc }; },
     }));
     if (state.sel === null && wide() && shown.length > 0 && asked === 0) void choose(shown[0]!.id, false);

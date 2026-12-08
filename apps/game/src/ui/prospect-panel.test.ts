@@ -81,7 +81,7 @@ describe('the scouting table after four months', () => {
     const scouted = rows(root);
     expect(scouted.length).toBeGreaterThan(10);
     expect(scouted.length).toBeLessThan(all);
-    expect(scouted.every((r) => r.querySelector('.rbar:not(.unknown)') !== null && r.querySelector('td:nth-child(11)')!.textContent !== '—')).toBe(true);
+    expect(scouted.every((r) => r.querySelector('.rbar:not(.unknown)') !== null && r.querySelector('td.c-seen')!.textContent !== '—')).toBe(true);
     pick(select(root, 'Show'), 'gems');
     expect(rows(root).length).toBeGreaterThan(0);
     expect(rows(root).every((r) => r.querySelector('.m-gem') !== null)).toBe(true);
@@ -92,15 +92,16 @@ describe('the scouting table after four months', () => {
     expect(rows(root)).toHaveLength(all);
     expect([...select(root, 'Show').options].map((o) => o.textContent)).toEqual(['Everyone', 'Saved', 'Gems', 'Scouted', 'Scout’s word']);
   });
-  it('a scouted row has stars, a role tag, a range bar with a tick and how often he was seen', async () => {
+  it('a scouted row has coloured stars, a range bar with a tick and its two numbers, and how often he was seen', async () => {
     const { app } = open(midSeason);
     const root = await page(draftPage, app);
     pick(select(root, 'Show'), 'scouted');
     const r = rows(root)[0]!;
     expect(r.querySelector('.stars')).not.toBeNull();
-    expect(r.querySelector('td:nth-child(9) .tg')!.textContent).not.toBe('Unknown');
+    expect(r.querySelector('td.c-st .stars')!.className).toMatch(/pot-(low|medium|high)/);
     expect(r.querySelector('.rbar u')).not.toBeNull();
-    expect(r.querySelector('td:nth-child(11)')!.textContent).toMatch(/^\d+×$/);
+    expect(r.querySelector('td.c-range .rtxt')!.textContent).toMatch(/^\d+–\d+$/);
+    expect(r.querySelector('td.c-seen')!.textContent).toMatch(/^\d+×$/);
   });
   it('the Stats switch shows G, A, P, S, +/-, PIM, P/GP and the league\'s grade', async () => {
     const { app } = open(midSeason);
@@ -163,7 +164,7 @@ describe('the scouting table after four months', () => {
       if (box === null) continue;
       const head = [...box.querySelectorAll('.pp-scout-head span')].map((x) => x.textContent);
       const lines = [...box.querySelectorAll('.pp-scout:not(.pp-scout-head)')];
-      const goalie = r.querySelector('td:nth-child(3)')!.textContent === 'G';
+      const goalie = r.querySelector('td.c-pos')!.textContent === 'G';
       if (lines.length === 1) { expect(head).toEqual(['SCOUT', 'SEEN']); seen.one = true; }
       else if (goalie) { expect(head).toEqual(['SCOUT', 'SEEN', 'CEILING']); seen.goalie = true; }
       else { expect(head).toEqual(['SCOUT', 'SEEN', 'TYPE', 'CEILING']); seen.two = true; }
