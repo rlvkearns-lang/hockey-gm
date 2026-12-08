@@ -67,7 +67,9 @@ describe('steps by viewings', () => {
   // exactly what they were, a trait is the same finding (the same key: the old wording is still one of the key's wordings), a work or timing word is still there as its own, and a
   // like, a worry or a note is compared in findings.test.ts instead.
   it('every known part keeps what the code found at that number of viewings before this task: the same type, comp, traits (by key) and work and timing words', () => {
-    const keyOf = (text: string): string => Object.entries(LINES).find(([k, v]) => v.includes(text) && k.startsWith('+'))![0];
+    // Two old +physical wordings were reworded in the fix round (they spoke of weight and of moving a man off the puck): the pin keeps the key.
+    const REWORDED: Record<string, string> = { 'Hard to move off the puck': '+physical', 'Plays a hard, heavy game': '+physical' };
+    const keyOf = (text: string): string => REWORDED[text] ?? Object.entries(LINES).find(([k, v]) => v.includes(text) && k.startsWith('+'))![0];
     for (const [id, steps] of Object.entries(PINS)) {
       const p = byId(id);
       for (const [n, was] of Object.entries(steps)) {

@@ -63,7 +63,7 @@ export type Entry = {
 };
 
 const mean = (pr: Profile, keys: readonly string[]): number => keys.reduce((s, k) => s + pr.attr[k]!, 0) / keys.length;
-const body = (pr: Profile): Body => ({ height: pr.height, position: pr.position });
+const body = (pr: Profile): Body => ({ height: pr.height, weight: pr.weight, position: pr.position });
 
 type Spec = {
   key: string; kind: Entry['kind']; group: string; reads?: string[]; for?: 'S' | 'G'; cond?: Cond[]; sub?: boolean;
@@ -171,7 +171,7 @@ export const CATALOGUE: Entry[] = [
   // ---- the facts
   fact('big', 'like', { cond: ['tall'], test: (pr) => { const at = F.big + (pr.position === 'G' ? F.goalie : 0); return pr.height >= at ? 1 + pr.height - at : 0; } }),
   fact('small', 'worry', { cond: ['short'], test: (pr) => { const at = F.small + (pr.position === 'G' ? F.goalie : 0); return pr.height <= at ? 1 + at - pr.height : 0; } }),
-  fact('thin', 'worry', { test: (pr) => { const x = pr.weight - (pr.height - 72) * 5; return pr.position !== 'G' && x <= 165 ? 1 + (165 - x) / 5 : 0; } }),
+  fact('thin', 'worry', { cond: ['light'], test: (pr) => { const x = pr.weight - (pr.height - 72) * 5; return pr.position !== 'G' && x <= 165 ? 1 + (165 - x) / 5 : 0; } }),
   fact('young', 'like', { test: (pr) => (pr.age <= F.young ? 1 + (F.young - pr.age) * 8 : 0) }),
   fact('old', 'worry', { test: (pr) => (pr.age >= F.old ? 1 + (pr.age - F.old) * 4 : 0) }),
   fact('strongLeague', 'like', { test: (pr) => (pr.grade === 'A' ? 2 : 0) }),
