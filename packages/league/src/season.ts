@@ -28,7 +28,8 @@ import { makeClass, prospectMonth, seedProspects, takenNames, withDraftSlots } f
 import type { CareersFile, ClubState, GameRecord, GameSlot, LeagueFile, LeagueState, NewsItem, ProspectsFile, StatBook } from './types';
 import { addDays, dateOf, dayNumber, gameSeed } from './util';
 
-export function newLeague(file: LeagueFile, userClub: string, seed: number, opts?: { growth?: boolean; careers?: CareersFile; prospects?: ProspectsFile }): LeagueState {
+export function newLeague(file: LeagueFile, userClub: string, seed: number, opts?: { growth?: boolean; careers?: CareersFile; prospects?: ProspectsFile; market?: boolean }): LeagueState {
+  if (opts?.market === true && opts.growth !== true) throw new Error('the market needs growth on');
   let clubs: ClubState[] = file.clubs.map((c) => ({
     id: c.id, name: c.name, conference: c.conference, division: c.division, colour: c.colour,
     players: c.players, cap: c.cap, lines: null, units: null, tactics: null, goalie: null, scratches: [],
@@ -64,6 +65,7 @@ export function newLeague(file: LeagueFile, userClub: string, seed: number, opts
     growth, dev, trend: null, shown, gamesBefore, offseason: null, history: [],
     ...(growth ? { habitLine: habitLineOf(clubs.flatMap((c) => c.players)), careerBase: careerBaseFrom(clubs, opts?.careers, undefined) } : {}),
     ...(prospects !== undefined ? { prospects } : {}),
+    ...(opts?.market === true ? { market: { step: 'season' as const, day: 0, auto: false, directions: {}, bids: [], signed: [] } } : {}),
   });
 }
 

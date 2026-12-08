@@ -14,7 +14,7 @@ export type RealLine = { gp: number; goals: number; assists: number; shots: numb
 /** One real season's line: the season ("2025-26"); the season in progress when the data was taken also says the date it runs to. */
 export type RealSeason = RealLine & { season: string; through?: string };
 /** The league file's player: the engine's PlayerDef plus nhlId, age, overall and his real stats line (or null). */
-export type LeaguePlayer = PlayerDef & { nhlId: number; age: number; overall: number; real: RealLine | null; realSeasons?: RealSeason[]; contract: Contract | null; /** Where he was drafted ([year, round, pick (overall), team id]); set from the prospects file only. */ drafted?: [year: number, round: number, pick: number, club: string] };
+export type LeaguePlayer = PlayerDef & { nhlId: number; age: number; overall: number; real: RealLine | null; realSeasons?: RealSeason[]; contract: Contract | null; /** True from the summer a contract ends until he is re-signed or sent to the free-agent pool (a market league only). */ expiring?: true; /** Where he was drafted ([year, round, pick (overall), team id]); set from the prospects file only. */ drafted?: [year: number, round: number, pick: number, club: string] };
 export type ClubFile = { id: string; name: string; conference: string; division: string; colour: string; players: LeaguePlayer[]; cap: ClubCap };
 export type LeagueFile = { season: string; snapshot: string; clubs: ClubFile[]; schedule: { id: string; date: string; home: string; away: string }[] | null; capLimits: { upper: number; lower: number } };
 
@@ -115,6 +115,8 @@ export type ClubState = {
   scratches: string[];
   /** Players pinned to a slot of a group the coach decides: `lockKey(group, unit, slot)` -> player id. Absent = none. */
   locks?: Record<string, string>;
+  /** Cap money still counted against this team (a bought-out man), market leagues only. Absent reads as none. */
+  deadMoney?: DeadMoney[];
 };
 
 /** One game on the calendar. `day` counts calendar days from the season's first day (day 0 = `LeagueState.start`). */
@@ -227,7 +229,7 @@ export type OffseasonPlayer = {
   career?: { gp: number; g: number; a: number; p: number; w?: number };
 };
 /** A man who retired in this save, kept for good. `last`: the last season he played ("2031-32"). */
-export type Alumnus = { name: string; position: string; nhlId: number; club: string; last: string; /** 'released': pushed out by an arrival; absent: retired. */ left?: 'released'; drafted?: [year: number, round: number, pick: number, club: string] };
+export type Alumnus = { name: string; position: string; nhlId: number; club: string; last: string; /** 'released': pushed out by an arrival; 'unsigned': left the free-agent pool unsigned; absent: retired. */ left?: 'released' | 'unsigned'; drafted?: [year: number, round: number, pick: number, club: string] };
 export type Mover = { id: string; name: string; from: number; to: number };
 /** What the summer did, kept from `closeSeason` until `startNextSeason`. Clubs are ids. */
 export type OffseasonSummary = {
@@ -339,6 +341,32 @@ export type LeagueState = {
   learned?: Record<string, string>;
   /** Auto scouting: the staff spread their viewings over the class. Absent reads as on. */
   autoScout?: boolean;
+  /** The market (contracts that end, the free-agent pool, the cap as a rule). Absent: contracts re-sign by themselves as before. */
+  market?: MarketState;
+  /** Men without a team (market leagues only). */
+  freeAgents?: FreeAgent[];
+};
+
+/** A man in the free-agent pool: `from` the team he left (null: none), what he asks, the free-agency day he joined (0: the re-signing window, 11: after day 10), `barred` a team id that cannot sign him. */
+export type FreeAgent = { player: LeaguePlayer; from: string | null; ask: Terms; day: number; barred?: string };
+/** One signing of the summer. */
+export type Signing = { id: string; name: string; position: string; from: string | null; to: string; years: number; capHit: number; day: number; kind: 'resign' | 'fa' | 'qualify' | 'fill' };
+/** Cap money a team still carries for a man it no longer has, through the season labelled `through`. */
+export type DeadMoney = { id: string; name: string; hit: number; through: string };
+/** A computer team's standing offer to a free agent. */
+export type MarketBid = { player: string; club: string; terms: Terms };
+export type MarketState = {
+  /** 'season': outside the summer's market (also the summer before the draft ends). 'resign', 'fa': the two windows. 'done': the summer is finished. */
+  step: 'season' | 'resign' | 'fa' | 'done';
+  /** The free-agency day that is open (1 to 10) while `step` is 'fa'; 0 otherwise. */
+  day: number;
+  /** Auto contracts: the staff act for the user's team. */
+  auto: boolean;
+  directions: Record<string, Direction>;
+  /** Computer teams' standing offers to free agents. */
+  bids: MarketBid[];
+  /** This summer's signings, whole league. Emptied when the next season starts. */
+  signed: Signing[];
 };
 
 /** Where a scout works (the head scout, `any`, works anywhere). */
