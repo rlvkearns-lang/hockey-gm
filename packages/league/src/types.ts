@@ -329,6 +329,10 @@ export type LeagueState = {
   scouts?: Scout[];
   /** Prospect ids the user has sent a scout to see: each gets his region's scout at least `sentViews` games the next month, then leaves the list. */
   sent?: string[];
+  /** The focus of each pending trip, by prospect id (a prospect in `sent` with no entry has a plain trip). Absent reads as none. */
+  sentFor?: Record<string, Focus>;
+  /** What trips have taught, by prospect id: letters `t` type, `g` game (traits, likes, worries), `c` comp, `h` character, in that order, each once. Absent reads as none. */
+  learned?: Record<string, string>;
   /** Auto scouting: the staff spread their viewings over the class. Absent reads as on. */
   autoScout?: boolean;
 };
@@ -376,3 +380,6 @@ export type Prospect = {
 /** What the page may read of a prospect: everything but the hidden `level` and `ceil`. */
 export type ProspectFacts = Omit<Prospect, 'level' | 'ceil'>;
 export type Estimate = { stars: number; range: [number, number]; sure: 1 | 2 | 3 | 4 | 5; role: string };
+
+/** What a scout sent to a prospect is asked to learn: his ceiling (more games, a narrower range), his type, his game (traits, likes and worries), a comp or his character. */
+export type Focus = 'potential' | 'type' | 'game' | 'comp' | 'character';

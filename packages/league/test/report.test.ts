@@ -186,7 +186,7 @@ describe('the board, gems and flags', () => {
 describe('the report', () => {
   it('the same state gives the same report twice; one more viewing never throws and keeps the lines short, with no "club" in a word', () => {
     const st = boards[0]!;
-    const lines = (r: NonNullable<ReturnType<typeof report>>): string[] => [...r.traits, ...r.likes, ...r.worries, r.character.note, ...r.character.words, ...(r.word === null ? [] : [r.word.text])];
+    const lines = (r: NonNullable<ReturnType<typeof report>>): string[] => [...r.traits, ...r.likes, ...r.worries, r.character!.note, ...r.character!.words, ...(r.word === null ? [] : [r.word.text])];
     let words = 0, withWord = 0;
     for (const p of classOf(st)) {
       const a = report(st, p, past)!, b = report(st, p, past)!;
@@ -263,14 +263,14 @@ describe('the report', () => {
 });
 
 describe('the comp', () => {
-  const stated = (r: NonNullable<ReturnType<typeof report>>): string => r.type;
+  const stated = (r: NonNullable<ReturnType<typeof report>>): string => r.type!;
 
   it('is none under minViews; a real prospect has none', () => {
     const st = boards[0]!;
     const p = classOf(st)[10]!;
-    const few = { ...st, viewings: { ...st.viewings, [p.id]: [S.comp.minViews - 1, 0, 0, 0, 0, 0, 0] } };
+    const few = { ...st, viewings: { ...st.viewings, [p.id]: [S.reveal.comp - 1, 0, 0, 0, 0, 0, 0] } };
     expect(report(few, p, past)!.comp).toBeNull();
-    const enough = { ...st, viewings: { ...st.viewings, [p.id]: [S.comp.minViews, 0, 0, 0, 0, 0, 0] } };
+    const enough = { ...st, viewings: { ...st.viewings, [p.id]: [S.reveal.comp, 0, 0, 0, 0, 0, 0] } };
     expect(report(enough, p, past)!.comp).not.toBeNull();
     const real = st.prospects!.find(isRealProspect)!;
     expect(report({ ...st, viewings: { [real.id]: [30, 0, 0, 0, 0, 0, 0] } }, real, past)).toBeNull();
@@ -409,7 +409,7 @@ describe('reads', () => {
   it('scoutMonth still only counts viewings (the staff\'s knowledge is computed, never stored)', () => {
     const st = { ...base, trend: { day: 0, overall: {}, attrs: {} } } as unknown as LeagueState;
     const r = scoutMonth(st);
-    expect(Object.keys(r)).toEqual(['viewings', 'seenIn', 'sent']);
+    expect(Object.keys(r)).toEqual(['viewings', 'seenIn', 'sent', 'sentFor', 'learned']);
   });
 });
 

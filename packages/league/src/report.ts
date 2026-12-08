@@ -29,10 +29,25 @@ const LINE = TUNING.prospects.line;
 export type CompPlayer = [name: string, group: 'C' | 'W' | 'D' | 'G', type: string | null, level: number, height: number, weight: number, last: number];
 export type Finding = { key: string; kind: 'like' | 'worry' | 'trait' | 'character'; strength: number };
 export type Report = {
-  by: string; type: string; traits: string[]; likes: string[]; worries: string[];
-  character: { words: [string, string]; note: string }; take: number; comp: { id: string | null; name: string } | null;
-  word: { by: string; text: string } | null; views: { scout: string; type: string; stars: number; seen: number }[];
+  by: string;
+  /** null, empty or null while that part is not known yet (see `known`). */
+  type: string | null; traits: string[]; likes: string[]; worries: string[];
+  character: { words: [string, string]; note: string } | null; take: number; comp: { id: string | null; name: string } | null;
+  word: { by: string; text: string } | null; views: { scout: string; type: string | null; stars: number; seen: number }[];
+  /** Which parts the staff knows (by viewings or a trip), so a page can tell "not known yet" from "known, and nothing to say". */
+  known: { type: boolean; traits: boolean; likes: boolean; worries: boolean; comp: boolean; character: boolean };
 };
+
+/** Which parts of a report are known: the steps `TUNING.scouting.reveal` by all viewings together, or the letters a trip learned (`g`: traits, likes and worries). */
+export function knownOf(st: LeagueState, p: Prospect): Report['known'] {
+  const seen = sum(st.viewings?.[p.id]), letters = st.learned?.[p.id] ?? '', R = S.reveal;
+  const game = letters.includes('g');
+  return {
+    type: seen >= R.type || letters.includes('t'), traits: seen >= R.traits || game, likes: seen >= R.likes || game, worries: seen >= R.worries || game,
+    comp: seen >= R.comp || letters.includes('c'), character: seen >= R.character || letters.includes('h'),
+  };
+}
+const sum = (v: readonly number[] | undefined): number => (v ?? []).reduce((a, b) => a + b, 0);
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Misreading
@@ -210,8 +225,8 @@ const asComp = (c: Cand): { id: string | null; name: string } => ({ id: c.id, na
  * The comp: one of the `comp.among` best candidates, chosen by the prospect's own draw (a stream of its own), so it changes only when the stated type or the rounded estimate does.
  * `taken`: how many class members each candidate is already the comp of; a candidate at `comp.cap` is passed over for the next of the list (so one star is never everyone's comp).
  */
-export function compOf(st: LeagueState, p: Prospect, stated: Style | null, ceil: number, views: number, past?: readonly CompPlayer[], taken?: ReadonlyMap<string, number>): Report['comp'] {
-  if (views < C.minViews) return null;
+export function compOf(st: LeagueState, p: Prospect, stated: Style | null, ceil: number, known: boolean, past?: readonly CompPlayer[], taken?: ReadonlyMap<string, number>): Report['comp'] {
+  if (!known) return null;
   const ranked = rankCandidates(st, p, stated, ceil, past);
   if (ranked.length === 0) return null;
   const n = Math.min(ranked.length, C.among), start = Math.floor(streamOf(st.seed, p.id, 'scouting:comp')() * n);
@@ -222,17 +237,17 @@ export function compOf(st: LeagueState, p: Prospect, stated: Style | null, ceil:
   return null;
 }
 
-const compCache = new WeakMap<Prospect[], { viewings: LeagueState['viewings']; scouts: LeagueState['scouts']; clubs: ClubState[]; season: string; seed: number; years: Map<readonly CompPlayer[] | null, Map<number, Map<string, Report['comp']>>> }>();
+const compCache = new WeakMap<Prospect[], { viewings: LeagueState['viewings']; learned: LeagueState['learned']; scouts: LeagueState['scouts']; clubs: ClubState[]; season: string; seed: number; years: Map<readonly CompPlayer[] | null, Map<number, Map<string, Report['comp']>>> }>();
 
 /**
- * The comps of a class (a draft year) that has any: each invented member with `comp.minViews` viewings, in id order, takes the first free candidate from his own list (a candidate is the
+ * The comps of a class (a draft year) that has any: each invented member whose comp is known (`reveal.comp` viewings or a trip), in id order, takes the first free candidate from his own list (a candidate is the
  * comp of at most `comp.cap` members). A member's comp depends on his own reading and on the members before him in id order only when a candidate is full.
  */
 function classComps(st: LeagueState, year: number, past?: readonly CompPlayer[]): Map<string, Report['comp']> {
   const list = st.prospects ?? [];
   let hit = compCache.get(list);
-  if (hit === undefined || hit.viewings !== st.viewings || hit.scouts !== st.scouts || hit.clubs !== st.clubs || hit.season !== st.season || hit.seed !== st.seed) {
-    hit = { viewings: st.viewings, scouts: st.scouts, clubs: st.clubs, season: st.season, seed: st.seed, years: new Map() };
+  if (hit === undefined || hit.viewings !== st.viewings || hit.learned !== st.learned || hit.scouts !== st.scouts || hit.clubs !== st.clubs || hit.season !== st.season || hit.seed !== st.seed) {
+    hit = { viewings: st.viewings, learned: st.learned, scouts: st.scouts, clubs: st.clubs, season: st.season, seed: st.seed, years: new Map() };
     compCache.set(list, hit);
   }
   let byYear = hit.years.get(past ?? null);
@@ -242,9 +257,9 @@ function classComps(st: LeagueState, year: number, past?: readonly CompPlayer[])
   const taken = new Map<string, number>(), out = new Map<string, Report['comp']>();
   for (const q of list.filter((x) => x.year === year && !isRealProspect(x)).sort((a, b) => (a.id < b.id ? -1 : 1))) {
     const read = staffRead(st, q);
-    if (read === null || read.views < C.minViews) continue;
+    if (read === null || !knownOf(st, q).comp) continue;
     const by = read.reads.reduce((best, r) => (r.views > best.views ? r : best));
-    const comp = compOf(st, q, typeRead(st, q, by), read.ceil, read.views, past, taken);
+    const comp = compOf(st, q, typeRead(st, q, by), read.ceil, true, past, taken);
     if (comp !== null) { out.set(q.id, comp); const k = comp.id ?? `past:${comp.name}`; taken.set(k, (taken.get(k) ?? 0) + 1); }
   }
   byYear.set(year, out);
@@ -291,9 +306,12 @@ export function report(st: LeagueState, p: Prospect, past?: readonly CompPlayer[
   const note = pickLine(LINES[top === undefined ? 'even' : top.key]!, id, p.id, top === undefined ? 'even' : top.key);
   const stated = typeRead(st, p, by);
   const list = st.prospects ?? [];
+  const known = knownOf(st, p);
   return {
-    by: by.scout.name, type: typeWord(stated), traits, likes, worries, character: { words, note }, take: view.ourRank,
-    comp: list.includes(p) ? classComps(st, p.year, past).get(p.id) ?? null : compOf(st, p, stated, read.ceil, read.views, past), word: wordOf(st, p, by, read, findings),
-    views: read.reads.map((r) => ({ scout: r.scout.name, type: typeWord(typeRead(st, p, r)), stars: starsOf(r.ceil), seen: r.views })),
+    by: by.scout.name, type: known.type ? typeWord(stated) : null, traits: known.traits ? traits : [], likes: known.likes ? likes : [], worries: known.worries ? worries : [],
+    character: known.character ? { words, note } : null, take: view.ourRank,
+    comp: !known.comp ? null : list.includes(p) ? classComps(st, p.year, past).get(p.id) ?? null : compOf(st, p, stated, read.ceil, true, past), word: wordOf(st, p, by, read, findings),
+    views: read.reads.map((r) => ({ scout: r.scout.name, type: known.type ? typeWord(typeRead(st, p, r)) : null, stars: starsOf(r.ceil), seen: r.views })),
+    known,
   };
 }

@@ -14,7 +14,8 @@ import { estimatedCeil, prospectAge, publicRank, publicScore, roleOf, takenNames
 import { firstYear } from './labels';
 import { gradeOfLeague } from './places';
 import { TUNING } from './tuning';
-import type { Leaning, LeagueState, Prospect, PublicScout, Region, Scout } from './types';
+import { monthGames } from './games';
+import type { Focus, Leaning, LeagueState, Prospect, PublicScout, Region, Scout } from './types';
 import { addDays } from './util';
 
 const S = TUNING.scouting;
@@ -88,6 +89,10 @@ function monthStep(st: LeagueState): number | null {
   return st.trend === null ? null : stepOfMonth(Number(addDays(st.start, st.trend.day).slice(5, 7)));
 }
 
+/** The letter a trip's focus teaches (a `potential` trip teaches none), and the fixed order the letters keep. */
+const LETTER: Partial<Record<Focus, string>> = { type: 't', game: 'g', comp: 'c', character: 'h' };
+const ORDER = 'tgch';
+
 const weightOfRank = (rank: number): number => {
   const bands = Object.entries(S.topWeight).map(([to, w]) => [Number(to), w] as const).sort((a, b) => a[0] - b[0]);
   for (const [to, w] of bands) if (rank <= to) return w;
@@ -100,8 +105,8 @@ const weightOfRank = (rank: number): number => {
  * scouting on, `own` viewings of the team's own prospects in his region; then the rest of his month on the class, in his region (the head scout anywhere), drawn by public rank
  * band and doubled for a starred player; with auto scouting off only starred class members are watched. No player is watched more than `maxPerPlayerMonth` times a month.
  */
-export function scoutMonth(st: LeagueState): Pick<LeagueState, 'viewings' | 'seenIn' | 'sent'> {
-  const unchanged = { viewings: st.viewings, seenIn: st.seenIn, sent: st.sent };
+export function scoutMonth(st: LeagueState): Pick<LeagueState, 'viewings' | 'seenIn' | 'sent' | 'sentFor' | 'learned'> {
+  const unchanged = { viewings: st.viewings, seenIn: st.seenIn, sent: st.sent, sentFor: st.sentFor, learned: st.learned };
   const m = monthStep(st);
   if (m === null || st.scouts === undefined || st.prospects === undefined) return unchanged;
   const scouts = st.scouts, auto = st.autoScout !== false, cap = S.maxPerPlayerMonth;
@@ -119,6 +124,7 @@ export function scoutMonth(st: LeagueState): Pick<LeagueState, 'viewings' | 'see
   const total = (id: string): number => sum(month.get(id));
   const add = (id: string, i: number, n: number): void => { const v = month.get(id) ?? scouts.map(() => 0); v[i]! += n; month.set(id, v); };
   const waiting: string[] = [];
+  const learned: Record<string, string> = { ...(st.learned ?? {}) };
 
   // The sends first, each to the scout of his league, so nobody's month is spent before the owed games are watched.
   const owed = new Map<number, string[]>();
@@ -133,9 +139,12 @@ export function scoutMonth(st: LeagueState): Pick<LeagueState, 'viewings' | 'see
     const r = streamOf(st.seed, `${st.season}:${m}:${scout.id}`, 'scouting:month');
     let left = S.perMonth;
     for (const id of owed.get(i) ?? []) {
-      const n = Math.min(S.sentViews, cap - total(id), left);
+      const potential = st.sentFor?.[id] === 'potential';
+      const n = potential ? Math.min(S.focus.potentialViews, monthGames(byId.get(id)!), left) : Math.min(S.sentViews, cap - total(id), left);
       if (n <= 0) { waiting.push(id); continue; }
       add(id, i, n); left -= n;
+      const letter = st.sentFor?.[id] === undefined ? undefined : LETTER[st.sentFor[id]!];
+      if (letter !== undefined && !(learned[id] ?? '').includes(letter)) learned[id] = [...(learned[id] ?? '') + letter].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b)).join('');
     }
     const draw = (pool: readonly Prospect[], pick: (p: Prospect) => number, limit = Infinity): void => {
       for (let made = 0; left > 0 && made < limit; made++) {
@@ -163,17 +172,39 @@ export function scoutMonth(st: LeagueState): Pick<LeagueState, 'viewings' | 'see
     seen[m] = (seen[m] ?? 0) + sum(c);
     viewings[id] = trim(v); seenIn[id] = trim(seen);
   }
-  return { viewings, seenIn, sent: waiting.length > 0 ? waiting : undefined };
+  const sentFor = Object.fromEntries(waiting.filter((id) => st.sentFor?.[id] !== undefined).map((id) => [id, st.sentFor![id]!]));
+  return {
+    viewings, seenIn, sent: waiting.length > 0 ? waiting : undefined,
+    sentFor: Object.keys(sentFor).length > 0 ? sentFor : undefined, learned: Object.keys(learned).length > 0 ? learned : undefined,
+  };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Commands and reads
 
 /** Sends a scout to see a prospect: his region's scout watches him at least `sentViews` games next month. Throws `no such prospect` or `already sent`. */
-export function sendScout(st: LeagueState, prospectId: string): LeagueState {
+export function sendScout(st: LeagueState, prospectId: string, focus?: Focus): LeagueState {
   if (!(st.prospects ?? []).some((p) => p.id === prospectId)) throw new Error('no such prospect');
   if ((st.sent ?? []).includes(prospectId)) throw new Error('already sent');
-  return { ...st, sent: [...(st.sent ?? []), prospectId] };
+  return { ...st, sent: [...(st.sent ?? []), prospectId], ...(focus === undefined ? {} : { sentFor: { ...st.sentFor, [prospectId]: focus } }) };
+}
+
+/** Changes the focus of a pending trip, or clears it (a plain trip) with null. Throws `not sent`. */
+export function setSendFocus(st: LeagueState, prospectId: string, focus: Focus | null): LeagueState {
+  if (!(st.sent ?? []).includes(prospectId)) throw new Error('not sent');
+  const { sentFor: _f, ...rest } = st;
+  const sentFor = { ...st.sentFor };
+  if (focus === null) delete sentFor[prospectId]; else sentFor[prospectId] = focus;
+  return Object.keys(sentFor).length > 0 ? { ...rest, sentFor } : rest;
+}
+
+/** Takes a pending trip off the list (and its focus). Throws `not sent`. */
+export function cancelSend(st: LeagueState, prospectId: string): LeagueState {
+  if (!(st.sent ?? []).includes(prospectId)) throw new Error('not sent');
+  const { sent: _s, sentFor: _f, ...rest } = st;
+  const sent = (st.sent ?? []).filter((id) => id !== prospectId);
+  const sentFor = Object.fromEntries(Object.entries(st.sentFor ?? {}).filter(([id]) => id !== prospectId));
+  return { ...rest, ...(sent.length > 0 ? { sent } : {}), ...(Object.keys(sentFor).length > 0 ? { sentFor } : {}) };
 }
 
 /** Auto scouting on (the default: the field is absent) or off. */
@@ -200,16 +231,20 @@ export const publicScout = (s: Scout): PublicScout => ({ id: s.id, name: s.name,
  */
 export function dropGone(st: LeagueState): void {
   const held = new Map((st.prospects ?? []).map((p) => [p.id, p] as const));
-  const prune = (rec: Record<string, number[]> | undefined): Record<string, number[]> | undefined => {
+  const prune = <T>(rec: Record<string, T> | undefined): Record<string, T> | undefined => {
     if (rec === undefined) return undefined;
     const out = Object.fromEntries(Object.entries(rec).filter(([id]) => held.has(id)));
     return Object.keys(out).length === 0 ? undefined : out;
   };
-  const set = <K extends 'viewings' | 'seenIn'>(k: K, v: LeagueState[K]): void => { if (v === undefined) delete st[k]; else st[k] = v; };
-  set('viewings', prune(st.viewings)); set('seenIn', prune(st.seenIn));
+  const set = <K extends 'viewings' | 'seenIn' | 'learned'>(k: K, v: LeagueState[K]): void => { if (v === undefined) delete st[k]; else st[k] = v; };
+  set('viewings', prune(st.viewings)); set('seenIn', prune(st.seenIn)); set('learned', prune(st.learned));
   if (st.sent !== undefined) {
     const sent = st.sent.filter((id) => { const p = held.get(id); return p !== undefined && (p.club === null || p.club === st.userClub); });
     if (sent.length === 0) delete st.sent; else st.sent = sent;
+  }
+  if (st.sentFor !== undefined) {
+    const sentFor = Object.fromEntries(Object.entries(st.sentFor).filter(([id]) => (st.sent ?? []).includes(id)));
+    if (Object.keys(sentFor).length === 0) delete st.sentFor; else st.sentFor = sentFor;
   }
 }
 

@@ -275,7 +275,10 @@ export const TUNING = {
    * watched more than `maxPerPlayerMonth` times in a month. A scout's `ability` and `sure` (under 1 = too sure) are normal draws clamped to min..max; `leanings` are the shares.
    */
   scouting: {
-    perMonth: 14, sentViews: 3, starBoost: 2, own: 2, maxPerPlayerMonth: 4,
+    perMonth: 14, sentViews: 3,
+    /** The viewings (all scouts together) from which each part of a report is known; a trip with a focus gives a part at once. A `potential` trip is owed `potentialViews` games (never more than he plays that month) and the per-player cap does not hold it back. */
+    reveal: { traits: 2, type: 3, likes: 3, worries: 3, comp: 4, character: 5 },
+    focus: { potentialViews: 5 }, starBoost: 2, own: 2, maxPerPlayerMonth: 4,
     topWeight: { 32: 3, 100: 1.5, 300: 0.6 } as Record<number, number>,
     ability: { mean: 0.55, sd: 0.18, min: 0.2, max: 0.95 },
     sure: { mean: 1, sd: 0.2, min: 0.6, max: 1.3 },
@@ -309,10 +312,10 @@ export const TUNING = {
      */
     findings: { big: 75, small: 70, goalie: 2, young: 0.25, old: 1.3, numbers: 0.3, sv: 8, minGames: 8, early: 0.6, strong: 1.2, word: { far: 3.5, minViews: 2 } },
     /**
-     * A comp: once a prospect has `minViews` viewings his report names a player of the same position group (past players when the file is given, and league players aged `minAge`+)
+     * A comp: once a prospect has `reveal.comp` viewings (or a trip learned it) his report names a player of the same position group (past players when the file is given, and league players aged `minAge`+)
      * whose overall is within `band` of the staff's ceiling rounded to 2. Best by the type score (`typeWeight` for the stated type as primary, `secondWeight` as secondary, `kinWeight` for a style that plays like it), then closeness of
      * overall (per `band`), height (per inch scale `hInch`) and weight (per `wPounds`); a draw of up to `jitter` (fixed for the prospect and the candidate, so near-equal candidates differ from one prospect to the next); one of the `among` best by the prospect's own draw; no player is the comp of more than `cap` members of a class (the next of the list is taken).
      */
-    comp: { minViews: 4, minAge: 24, band: 4, among: 5, cap: 4, typeWeight: 10, secondWeight: 5, kinWeight: 3, hInch: 3, wPounds: 25, jitter: 3 },
+    comp: { minAge: 24, band: 4, among: 5, cap: 4, typeWeight: 10, secondWeight: 5, kinWeight: 3, hInch: 3, wPounds: 25, jitter: 3 },
   },
 } as const;

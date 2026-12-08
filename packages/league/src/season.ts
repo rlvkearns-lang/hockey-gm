@@ -136,6 +136,8 @@ function growStep(st: LeagueState, fromDay: number, toDay: number): void {
       const seen = scoutMonth(st);
       st.viewings = seen.viewings; st.seenIn = seen.seenIn;
       if (seen.sent === undefined) delete st.sent; else st.sent = seen.sent;
+      if (seen.sentFor === undefined) delete st.sentFor; else st.sentFor = seen.sentFor;
+      if (seen.learned === undefined) delete st.learned; else st.learned = seen.learned;
     }
   }
 }
