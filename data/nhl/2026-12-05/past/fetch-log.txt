@@ -1,0 +1,9 @@
+skater career list, 500+ games: 19 requests, 1885 rows (unique, = total 1885)
+goalie career list, 300+ games: 2 requests, 180 rows (unique, = total 180)
+not in the league file: 1612 skaters, 160 goalies
+skater seasons: 1612 players, 190 requests, 16845 rows (unique per batch, = total)
+goalie seasons: 160 players, 17 requests, 1591 rows (unique per batch, = total)
+men with a season from 1979-80: 1364 skaters, 127 goalies
+skater bios: 1364 players, 35 requests, 1364 rows (unique per batch, = total)
+goalie bios: 127 players, 4 requests, 127 rows (unique per batch, = total)
+team seasons: 13 requests, 1247 rows (unique, = total 1247)

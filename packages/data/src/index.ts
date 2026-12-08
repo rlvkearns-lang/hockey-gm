@@ -7,3 +7,4 @@ export type { Clause, Contract, ContractYear, ClubCap } from './contracts';
 export { buildCareers, type CareersFile, type CareerBook, type SkaterLine, type GoalieLine } from './careers';
 export { buildRecords, type RecordsFile, type RealMark, type RecordStat } from './records';
 export { buildProspects, type ProspectsFile, type RealProspect } from './prospects';
+export { buildComps, type CompsFile, type CompPlayer } from './comps';

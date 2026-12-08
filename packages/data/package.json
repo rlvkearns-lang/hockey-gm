@@ -10,6 +10,7 @@
     "careers": "tsx scripts/build-careers.ts",
     "records": "tsx scripts/build-records.ts",
     "prospects": "tsx scripts/build-prospects.ts",
+    "comps": "tsx scripts/build-comps.ts",
     "sanity": "tsx scripts/sanity.ts"
   },
   "dependencies": {
