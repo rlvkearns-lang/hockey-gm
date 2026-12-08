@@ -995,8 +995,10 @@ table.prospects th.c-gr, table.prospects td.c-gr { width: 44px; }
 table.prospects th.c-st, table.prospects td.c-st { width: 82px; padding-left: 2px; text-align: left; }
 table.prospects th.c-range, table.prospects td.c-range { width: 201px; }
 table.prospects th.c-seen, table.prospects td.c-seen { width: 34px; }
-table.prospects th.draft-col, table.prospects td.draft-col { width: 44px; padding-left: 1px; padding-right: 1px; text-align: right; }
-table.prospects td.draft-col button { padding: 3px 6px; font-size: 12px; }
+table.prospects th.draft-col, table.prospects td.draft-col { width: 56px; padding-left: 1px; padding-right: 1px; text-align: right; }
+table.prospects td.draft-col button { padding: 3px 5px; font-size: 12px; }
+.page-draft span.chip, .page-lottery span.chip, .page-prospects span.chip, .page-prospect span.chip { font-size: 12px; }
+.page-prospects .filters label, .page-draft .filters label { font-size: 12px; }
 .rng { display: flex; align-items: center; gap: 6px; }
 .rtxt { flex: none; font-size: 14px; color: var(--muted); white-space: nowrap; }
 /* The range: a track of 150 px and 8 px; the fill is coloured by how sure the staff is (the page's potential colours), the tick is his level now. */
@@ -1042,6 +1044,11 @@ table.prospects td.draft-col button { padding: 3px 6px; font-size: 12px; }
 .clock-k { font: 600 12px/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
 .clock-main { font: 600 17px/1.2 var(--sans); white-space: nowrap; }
 .clock-cell.mine .clock-main { color: var(--accent); }
+.clock-timer { justify-content: flex-end; }
+.clock-count { font: 600 38px/1 var(--mono); font-variant-numeric: tabular-nums; letter-spacing: -.02em; color: var(--text); }
+.clock-count.low { color: var(--loss); }
+.bar-clock { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+button.timeout { font-variant-numeric: tabular-nums; }
 .clock-main .chip { font-size: 12px; position: relative; top: -2px; }
 button.switch[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
 button.switch::before { content: "\25CB  "; }

@@ -28,6 +28,8 @@ import { recordsPage } from './ui/records';
 import { draftPage } from './ui/draft';
 import { lotteryPage } from './ui/lottery';
 import { forgetSelections, prospectsPage } from './ui/prospects';
+import { clearClock } from './draft-clock';
+import { startDraftClock, syncFromWorker } from './ui/draft-clock';
 import { prospectPage } from './ui/prospect';
 import { standingsPage } from './ui/standings';
 
@@ -78,13 +80,15 @@ export async function boot(opts: BootOptions): Promise<() => void> {
   const noticeEl = h('div', { class: 'notice', hidden: true });
   const engineEl = h('div', { class: 'notice engine', role: 'status', hidden: true });
   resetStorageCheck();
+  let restoring = false;
   const engine = new Client({
     file: opts.file, careers: opts.careers, prospects: opts.prospects, records: opts.records, comps: opts.comps, makeWorker: opts.makeWorker, startTimeoutMs: opts.startTimeoutMs,
     onFallback: () => {
       engineEl.hidden = false;
       engineEl.textContent = 'No background worker: the page pauses while it plays.';
     },
-    onGame: forgetSelections,
+    // A new game or a loaded save forgets the draft clock; the autosave read when the page opens does not (a reload keeps the clock).
+    onGame: () => { forgetSelections(); if (!restoring) clearClock(); },
     onDead: () => {
       engineEl.hidden = false;
       engineEl.replaceChildren(h('span', null, 'The simulation stopped. '), h('button', { type: 'button', class: 'reload', onclick: () => { location.reload(); } }, 'Reload'));
@@ -110,7 +114,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     storage: false,
     busy: false,
     from: null,
-    setSummary(s: Summary | null) { app.summary = s; cards.invalidate(); const r = parse().route; bar.update(s, navFor(r, app.from)); void syncTickers(); },
+    setSummary(s: Summary | null) { app.summary = s; cards.invalidate(); const r = parse().route; bar.update(s, navFor(r, app.from)); void syncTickers(); void syncFromWorker(app); },
     refresh: () => { void route(); },
     sim: (stop) => sim(stop),
     startSeason: () => startSeason(),
@@ -268,14 +272,17 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     }
     const auto = await loadAutosave();
     if (auto !== null) {
-      try { app.summary = await app.client.load(auto.json); } catch { app.summary = null; }
+      restoring = true;
+      try { app.summary = await app.client.load(auto.json); } catch { app.summary = null; } finally { restoring = false; }
       void syncTickers();
+      void syncFromWorker(app);
     }
     window.addEventListener('hashchange', onHash);
     document.addEventListener('click', onClick);
     await route();
   }
 
+  const stopClock = startDraftClock(app);
   await start();
-  return () => { stopped = true; cards.stop(); bar.stop(); window.removeEventListener('hashchange', onHash); document.removeEventListener('click', onClick); useClient(null); };
+  return () => { stopped = true; stopClock(); cards.stop(); bar.stop(); window.removeEventListener('hashchange', onHash); document.removeEventListener('click', onClick); useClient(null); };
 }

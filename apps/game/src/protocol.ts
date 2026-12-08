@@ -37,6 +37,8 @@ export type ViewRequest =
   | { kind: 'records' }
   /** The Draft board: this summer's undrafted class by public rank, with the user's staff's estimate. */
   | { kind: 'draftBoard' }
+  /** Draft day alone (no rows): the clock's page-side reads it to know whether the user's team is on the clock. Null when there is no draft. */
+  | { kind: 'draftDay' }
   /** One team's prospects (the user's team without an id). */
   | { kind: 'prospects'; club?: string }
   /** A prospect's card. */
@@ -89,6 +91,8 @@ export type Request =
   | { type: 'draftSim'; until: 'mine' | 'end' | 'next' }
   /** The staff make his picks (on) or he does (off). */
   | { type: 'draftAuto'; on: boolean }
+  /** His clock ran out: the staff make this one pick for his team (exactly the pick auto draft would make); auto draft stays as it was. */
+  | { type: 'draftStaffPick' }
   /** Turn over the next place of the lottery (all of them with `all`). */
   | { type: 'lotteryReveal'; all?: boolean }
   | { type: 'get'; view: ViewRequest };
@@ -130,7 +134,7 @@ export type Summary = {
 /** `game`: after Play next game, the id of the user's game it just played (the page opens its box score). */
 export type SimReply = { summary: Summary; played: number; ms: number; game?: string };
 /** After a draft command: the top bar's summary and the Draft board as it stands (a refused pick: `refused` says why, nothing changed). */
-export type DraftReply = { summary: Summary; board: DraftBoardView; refused?: string };
+export type DraftReply = { summary: Summary; board: DraftBoardView; refused?: string; /** `draftStaffPick`: the name of the man the staff took. */ staffPick?: string };
 /** After a send: whether a scout is sent for him now. */
 export type SendScoutReply = { sent: boolean };
 /** After a star: whether he is starred now. */
@@ -449,6 +453,7 @@ export type Views = {
   offseason: OffseasonView;
   records: RecordsView;
   draftBoard: DraftBoardView;
+  draftDay: DraftDayView | null;
   prospects: ProspectsView;
   prospect: ProspectView;
   prospectPanel: ProspectPanelView;

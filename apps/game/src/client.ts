@@ -127,6 +127,7 @@ export class Client {
   draftPick(prospect: string): Promise<DraftReply> { return this.send({ type: 'draftPick', prospect }); }
   draftSim(until: 'mine' | 'end' | 'next'): Promise<DraftReply> { return this.send({ type: 'draftSim', until }); }
   draftAuto(on: boolean): Promise<DraftReply> { return this.send({ type: 'draftAuto', on }); }
+  draftStaffPick(): Promise<DraftReply> { return this.send({ type: 'draftStaffPick' }); }
   lotteryReveal(all = false): Promise<DraftReply> { return this.send({ type: 'lotteryReveal', ...(all ? { all } : {}) }); }
   get<K extends ViewRequest['kind']>(view: Extract<ViewRequest, { kind: K }>): Promise<Views[K]> { return this.send({ type: 'get', view }); }
 }

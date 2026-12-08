@@ -7,6 +7,7 @@
 import type { SimStop } from '@hockey/league';
 import { monthDay, ord, record, splitClub } from '../format';
 import type { Summary, TickersView } from '../protocol';
+import { barClock } from './draft-clock';
 import { clubName, clubTag, h, shortName } from './dom';
 import { tickers } from './tickers';
 
@@ -147,7 +148,7 @@ export function topBar(onSim: (stop: SimStop) => void, onStart: () => void): Top
         if (s.phase === 'offseason' && s.nextSeason !== null) {
           // One next step: the lottery, the draft, then the season (never offered while the draft is open).
           if (s.summer === 'lottery' || s.summer === 'draft') {
-            sims.append(h('a', { class: 'btn primary', href: s.summer === 'lottery' ? '#/lottery' : '#/draft', 'data-step': s.summer, 'aria-current': route === (s.summer === 'lottery' ? 'lottery' : 'draft') ? 'page' : null }, s.summer === 'lottery' ? 'Draft lottery' : 'Draft'));
+            sims.append(h('a', { class: 'btn primary', href: s.summer === 'lottery' ? '#/lottery' : '#/draft', 'data-step': s.summer, 'aria-current': route === (s.summer === 'lottery' ? 'lottery' : 'draft') ? 'page' : null }, s.summer === 'lottery' ? 'Draft lottery' : ['Draft', barClock()]));
           } else {
             const btn = h('button', { type: 'button', class: 'primary', 'data-start': '', onclick: () => onStart() }, `Start ${s.nextSeason}`);
             buttons.push(btn);

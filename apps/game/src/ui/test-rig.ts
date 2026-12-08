@@ -41,6 +41,7 @@ export function open(json: string) {
   setClubTags(r.call({ type: 'get', view: { kind: 'clubs' } }));
   const asked: unknown[] = [];
   const sent: Request[] = [];
+  const statuses: string[] = [];
   const ask = (msg: Request): unknown => { sent.push(msg); return r.call(msg); };
   const app = {
     client: {
@@ -55,9 +56,9 @@ export function open(json: string) {
       draftStaffPick: async () => ask({ type: 'draftStaffPick' } as never),
       lotteryReveal: async (all = false) => ask({ type: 'lotteryReveal', ...(all ? { all } : {}) } as never),
     },
-    summary: null, from: null, setSummary() {}, status() {}, refresh() {}, go() {},
+    summary: null, from: null, setSummary() {}, status: (t: string) => { statuses.push(t); }, refresh() {}, go() {},
   } as unknown as App;
-  return { ...r, app, asked, sent };
+  return { ...r, app, asked, sent, statuses };
 }
 
 export const flush = async () => { for (let i = 0; i < 8; i++) await new Promise((res) => setTimeout(res, 0)); };

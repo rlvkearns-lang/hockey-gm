@@ -7,6 +7,7 @@
 import type { DraftBoardView, DraftDayView } from '../protocol';
 import type { App } from './app';
 import { chip, h, playerLink } from './dom';
+import { bandClock, setClockRepaint, syncDraftClock } from './draft-clock';
 import { runDraft } from './lottery';
 import { newBoardState, prospectBoard, prospectHref } from './prospects';
 import type { Column } from './table';
@@ -25,16 +26,20 @@ function clockBand(app: App, d: DraftDayView, act: (ask: () => ReturnType<App['c
   if (d.lottery.length < d.lotteryOf) return h('div', { class: 'draft-bar' }, h('div', { class: 'draft-actions' }, h('a', { class: 'btn primary', href: '#/lottery', 'data-act': 'to-lottery' }, 'Draft lottery')));
   const c = d.onClock;
   const mineNow = c !== null && c.mine && !d.auto;
+  // His clock: the countdown beside "On the clock" and the time out button (none with auto draft on or another team on the clock).
+  const timer = mineNow ? bandClock() : null;
   // With Auto on, the staff makes his picks too: the run goes to the end.
   const toEnd = d.mineNext === null || d.auto;
   const auto = h('button', { type: 'button', class: 'switch', 'aria-pressed': String(d.auto), 'data-act': 'auto', onclick: () => { void act(() => app.client.draftAuto(!d.auto)); } }, 'Auto draft');
   return h('div', { class: 'draft-bar' },
     h('div', { class: 'clock' },
       c === null ? null : h('div', { class: `clock-cell${c.mine ? ' mine' : ''}` }, h('span', { class: 'clock-k' }, 'On the clock'), h('span', { class: 'clock-main' }, chip(c.club), ' ', rd(c))),
+      timer === null ? null : h('div', { class: 'clock-cell clock-timer mine' }, timer.count),
       d.mineNext === null ? null : h('div', { class: 'clock-cell mine' }, h('span', { class: 'clock-k' }, 'Your next pick'), h('span', { class: 'clock-main' }, rd(d.mineNext)))),
     h('div', { class: 'draft-actions' },
       h('button', { type: 'button', class: 'primary', 'data-act': toEnd ? 'sim-end' : 'sim-mine', disabled: mineNow, onclick: () => { void act(() => app.client.draftSim(toEnd ? 'end' : 'mine')); } }, toEnd ? 'Sim to end' : 'Sim to my pick'),
       h('button', { type: 'button', 'data-act': 'next', disabled: mineNow, onclick: () => { void act(() => app.client.draftSim('next')); } }, 'Next pick'),
+      timer === null ? null : timer.timeout,
       auto));
 }
 
@@ -81,6 +86,7 @@ export async function draftPage(app: App, root: HTMLElement): Promise<void> {
     let y = 0;
     try { y = window.scrollY; } catch { /* no window */ }
     const day = v.day;
+    syncDraftClock(day);
     const mineOnClock = day !== undefined && !day.done && day.onClock !== null && day.onClock.mine;
     const redraw = (b: DraftBoardView): void => paint(b);
     const act = async (ask: () => ReturnType<App['client']['draftSim']>): Promise<void> => {
@@ -105,5 +111,6 @@ export async function draftPage(app: App, root: HTMLElement): Promise<void> {
     if (painted && y > 0) { try { window.scrollTo(0, y); } catch { /* not every host scrolls */ } }
     painted = true;
   };
+  setClockRepaint(paint);
   paint(await app.client.get({ kind: 'draftBoard' }));
 }

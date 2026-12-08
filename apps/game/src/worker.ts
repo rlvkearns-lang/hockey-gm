@@ -14,6 +14,7 @@ import { simulateQuick, type GameSimulator } from '@hockey/sim';
 import type { DraftReply, FromWorker, Request, ScratchReply, SendScoutReply, SimReply, StarReply, ToWorker, ViewRequest } from './protocol';
 import { boxView, clubScheduleView, clubTags, dayView, home, standingsView, summary, summerStep, tickersView } from './views';
 import { recordsView } from './views-records';
+import { draftDayView } from './views-draft';
 import { draftBoardView, prospectPanelView, prospectView, prospectsView, toggleStar } from './views-prospects';
 import { offseasonView } from './views-growth';
 import { linesView, playerCard, playerView, rosterView, scratch, tacticsView } from './views-club';
@@ -76,6 +77,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
       case 'playoffs': return playoffsView(need());
       case 'offseason': return offseasonView(need());
       case 'draftBoard': return draftBoardView(need(), comps?.players);
+      case 'draftDay': return draftDayView(need());
       case 'prospects': return prospectsView(need(), v.club ?? need().userClub, comps?.players);
       case 'prospect': return prospectView(need(), v.id, comps?.players);
       case 'prospectPanel': return prospectPanelView(need(), v.id, comps?.players);
@@ -138,14 +140,26 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
         const reply: SendScoutReply = { sent: state.sent?.includes(msg.prospect) === true };
         return reply;
       }
-      case 'draftPick': case 'draftSim': case 'draftAuto': case 'lotteryReveal': {
+      case 'draftPick': case 'draftSim': case 'draftAuto': case 'draftStaffPick': case 'lotteryReveal': {
         const before = need();
         if (before.draft === undefined || before.draft === null) throw new Error('there is no draft');
         let st = revealLottery(before, before.draft.lottery.length);
         let refused: string | undefined;
+        let staffPick: string | undefined;
         if (msg.type === 'lotteryReveal') st = revealLottery(before, msg.all === true ? before.draft.lottery.length : (before.draft.shown ?? 0) + 1);
         else if (msg.type === 'draftAuto') st = setDraftAuto(st, msg.on);
         else if (msg.type === 'draftSim') st = unstick(draftSim(st, msg.until));
+        else if (msg.type === 'draftStaffPick') {
+          // The clock ran out: one pick by the staff for his team, the way auto draft makes it (auto goes on for that one pick and back to what it was).
+          const d = st.draft!;
+          if (d.done || onClock(st)?.club !== st.userClub || d.auto) refused = 'his team is not on the clock';
+          else {
+            const at = d.at;
+            st = unstick(setDraftAuto(draftSim(setDraftAuto(st, true), 'next'), false));
+            const k = draftDayView(st)?.picks[at];
+            staffPick = k?.prospect?.name;
+          }
+        }
         else {
           // A pick the league refuses (not his turn, the man is gone) changes nothing; a draft already over shows the board as it is; any other error is a real one.
           try { st = unstick(draftPick(st, msg.prospect)); } catch (e) {
@@ -156,7 +170,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
           }
         }
         state = st;
-        const reply: DraftReply = { summary: summary(state), board: draftBoardView(state, comps?.players), ...(refused === undefined ? {} : { refused }) };
+        const reply: DraftReply = { summary: summary(state), board: draftBoardView(state, comps?.players), ...(refused === undefined ? {} : { refused }), ...(staffPick === undefined ? {} : { staffPick }) };
         return reply;
       }
       case 'get': return view(msg.view);
