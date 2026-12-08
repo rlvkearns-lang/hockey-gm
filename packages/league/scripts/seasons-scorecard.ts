@@ -92,7 +92,7 @@ export type SeasonRec = {
   savePlain: number; careerBytes: number;
   /** The prospects in the closed-season save, written as rows (bytes). */
   prospectBytes: number;
-  /** The season's viewings by the user's scouts (all of them, at the final), and the scouting state's text in bytes (the larger of the finished season and the closed one). */
+  /** This season's viewings by the user's scouts (`seenIn`, at the final), and the scouting state's text in bytes (the larger of the finished season and the closed one). */
   viewings: number; scoutBytes: number;
   /** The summer's draft lottery: the worst team got the first pick; the most places any team moved up. */
   lottery?: { worstFirst: boolean; maxJump: number; firstGrade: string };
@@ -219,7 +219,7 @@ export function playSeed(file: LeagueFile, seed: number, seasons: number, onDayZ
     const { read: awardRead, winners } = readAwards(st, closed, start);
     const sizes = saveSizes(closed);
     const scoutText = (x: LeagueState): number => JSON.stringify({ scouts: x.scouts, viewings: x.viewings, seenIn: x.seenIn, sent: x.sent, autoScout: x.autoScout }).length;
-    const viewings = Object.values(st.viewings ?? {}).reduce((a, v) => a + v.reduce((b, n) => b + n, 0), 0);
+    const viewings = Object.values(st.seenIn ?? {}).reduce((a, v) => a + v.reduce((b, n) => b + n, 0), 0);
     const saveClosed = sizes.whole;
     if (s === seasons - 1) saveBytes = saveClosed;
     if (s === 0) saveFirst = saveClosed;
