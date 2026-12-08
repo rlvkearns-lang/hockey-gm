@@ -153,6 +153,10 @@ export type Summary = {
   summer: 'lottery' | 'draft' | 'resign' | 'fa' | 'ready' | null;
   /** The league has the contracts market (a new game, or a save that was given it). */
   market: boolean;
+  /** Free agency only: the day it is (1 to 10). */
+  faDay?: number;
+  /** Ready, but the team cannot start the season: the first of the reasons (as the Contracts page lists them). */
+  problem?: string;
   /** The current playoff round (1-based) and how many there are; null in the regular season. */
   round: number | null; rounds: number | null;
   /** Whether the user club has a game still to come. */

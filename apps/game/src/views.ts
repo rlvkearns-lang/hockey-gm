@@ -2,7 +2,7 @@
  * View-model builders: plain functions from a LeagueState to what one page shows (see protocol.ts). Run in the worker,
  * so the main thread only ever receives these trimmed, named, structured-clone-safe objects.
  */
-import { goalieTotals, lotteryShown, skaterTotals, standings, userGameAhead, type GameSlot, type GoalieTotal, type LeaguePlayer, type LeagueState, type NewsItem, type NamedStop, type OffseasonPlayer, type SkaterTotal } from '@hockey/league';
+import { goalieTotals, lotteryShown, marketProblems, skaterTotals, standings, userGameAhead, type GameSlot, type GoalieTotal, type LeaguePlayer, type LeagueState, type NewsItem, type NamedStop, type OffseasonPlayer, type SkaterTotal } from '@hockey/league';
 import { todayOf } from './today';
 import type { SimResult } from '@hockey/sim';
 import { penaltyItem } from './penalty-words';
@@ -40,7 +40,11 @@ export function summerStep(st: LeagueState): Summary['summer'] {
   return draftOver(st) ? 'ready' : 'draft';
 }
 
+/** At 'ready' in a market league: the first reason the team cannot start the season, when there is one. */
+const firstProblem = (st: LeagueState): { problem?: string } => { const p = marketProblems(st)[0]; return p === undefined ? {} : { problem: p }; };
+
 export function summary(st: LeagueState): Summary {
+  const step = summerStep(st);
   const r = st.records[st.userClub]!;
   const row = standings(st).find((x) => x.club === st.userClub)!;
   const alive = userGameAhead(st);
@@ -55,8 +59,10 @@ export function summary(st: LeagueState): Summary {
     date: addDays(st.start, todayOf(st)),
     phase: st.offseason !== null ? 'offseason' : st.phase,
     nextSeason: st.offseason?.next ?? null,
-    summer: summerStep(st),
+    summer: step,
     market: st.market !== undefined,
+    ...(step === 'fa' && st.market !== undefined ? { faDay: st.market.day } : {}),
+    ...(step === 'ready' && st.market !== undefined ? firstProblem(st) : {}),
     round: st.playoffs?.round ?? null, rounds: st.playoffs?.rounds ?? null,
     userAlive: alive,
     champion: st.playoffs?.champion ?? null,

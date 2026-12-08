@@ -7,7 +7,7 @@
  * the card waits for lines.ts, which calls the pick-up off after 650 ms of a still finger and announces the hold. It never shows while a mouse button is down, a Lineup chip is
  * picked up or dragged, or the top bar is busy simulating. Times come from the event's `timeStamp` and from timers.
  */
-import { money, yrs } from '../format';
+import { money, termsText, yrs } from '../format';
 import type { PlayerCard, ProspectPanelView } from '../protocol';
 import { chip, h, handMark, playerHref, potStars, trendMark } from './dom';
 import { barWidth } from './player';
@@ -66,7 +66,7 @@ const idOf = (el: HTMLElement): string => (el.classList.contains('chip') ? chipI
 const isProspect = (el: HTMLElement): boolean => !el.classList.contains('chip') && /#\/prospect\//.test(el.getAttribute('href') ?? '');
 const focusVisible = (el: Element): boolean => { try { return el.matches(':focus-visible'); } catch { return true; } };
 
-function content(c: PlayerCard): Node[] {
+export function content(c: PlayerCard): Node[] {
   const name = h('div', { class: 'pc-name' }, h('a', { class: 'pc-name-link', href: playerHref(c.id) }, c.name));
   if (c.retired) return [name, h('div', { class: 'pc-retired' }, c.released === true ? 'Released' : 'Retired')];
   const p = c.potential;
@@ -77,14 +77,15 @@ function content(c: PlayerCard): Node[] {
   return [
     name,
     h('div', { class: 'pc-id' },
-      h('span', { class: 'pc-meta' }, chip(c.club), ` ${c.position} · `, handMark(c.position, c.shoots), ` · ${c.age}y · #${c.number}`),
+      h('span', { class: 'pc-meta' }, c.freeAgent !== undefined ? 'Free agent' : chip(c.club), ` ${c.position} · `, handMark(c.position, c.shoots), ` · ${c.age}y · #${c.number}`),
       h('span', { class: 'pc-ovr num' }, c.overall, trendMark(c.trend))),
     p === null ? null : sec('Potential', h('div', { class: 'pc-pot' },
       potStars(p.stars, p, 'pc-stars'),
       h('span', { class: 'pc-tier' }, p.tier),
       !p.locked && p.sure !== null ? h('span', { class: `pc-sure pc-sure-${p.sure}` }, p.sure.toUpperCase()) : null,
       !p.locked && p.range !== null ? h('span', { class: 'pc-range num' }, `${p.range[0]}–${p.range[1]}`) : null)),
-    sec('Contract', h('div', { class: 'pc-val num' }, c.contract === null ? '—' : `${money(c.contract.capHit)} · ${yrs(c.contract.yearsLeft)} · ${c.contract.expiry}`)),
+    c.freeAgent !== undefined ? sec('Asks', h('div', { class: 'pc-val num' }, termsText(c.freeAgent.ask)))
+      : sec('Contract', h('div', { class: 'pc-val num' }, c.contract === null ? '—' : `${money(c.contract.capHit)} · ${yrs(c.contract.yearsLeft)} · ${c.contract.expiry}`)),
     sec('This season', h('div', { class: 'pc-val num' }, season)),
     c.categories.length === 0 ? null : h('div', { class: 'pc-cats' }, ...c.categories.map(([label, v]) => {
       const fill = h('span', { class: 'pc-fill' });

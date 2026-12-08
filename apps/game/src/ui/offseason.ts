@@ -2,7 +2,7 @@
  * The off-season (#/offseason): the season just ended (champion over finalist, the team's year), who retired, who rose and
  * fell, the team's new players and re-signings, and the button that begins the next season. Labels and numbers only.
  */
-import { money, splitClub } from '../format';
+import { money, splitClub, termsText } from '../format';
 import type { AwardPickView, OffseasonView } from '../protocol';
 import type { App } from './app';
 import { chip, clubLink, h, kv, playerLink, potStars, section } from './dom';
@@ -122,13 +122,57 @@ function draftedTable(list: Drafted[]): HTMLElement {
   return sortableTable<Drafted>(cols, list, { class: 'compact os-drafted', sort: { key: 'overall', desc: false } });
 }
 
+type Signed = OffseasonView['signed'][number];
+type Left = OffseasonView['left'][number];
+const dash = () => h('span', { class: 'faint' }, '\u2014');
+
+/** The summer's steps as a row of labels: the current one lit, the finished ones marked, each a link to its page (Ready stays a label). */
+function stepsRow(v: OffseasonView): HTMLElement | null {
+  const list = v.steps ?? [];
+  if (list.length === 0) return null;
+  const href: Record<string, string | undefined> = { lottery: '#/lottery', draft: '#/draft', resign: '#/contracts', fa: '#/free-agents' };
+  return h('div', { class: 'os-steps', role: 'list', 'aria-label': 'Steps of the summer' }, ...list.map((s) => {
+    const cls = `step${s.on ? ' on' : ''}${s.done ? ' done' : ''}`;
+    const to = href[s.key];
+    return to === undefined ? h('span', { class: cls, role: 'listitem', 'aria-current': s.on ? 'step' : null }, s.label)
+      : h('a', { class: cls, href: to, role: 'listitem', 'aria-current': s.on ? 'step' : null }, s.label);
+  }));
+}
+
+/** Who joined the team in the market: name, position, the team he came from, the deal. */
+function signedTable(list: Signed[]): HTMLElement {
+  const cols: Column<Signed>[] = [
+    { key: 'name', label: 'Player', value: (r) => r.name, align: 'left', render: (r) => playerLink(r.id, r.name) },
+    { key: 'pos', label: 'Pos', value: (r) => r.position, align: 'left', class: 'muted' },
+    { key: 'from', label: 'From', value: (r) => r.from ?? '', align: 'left', render: (r) => (r.from === null ? dash() : chip(r.from)) },
+    { key: 'terms', label: 'Deal', value: (r) => r.capHit, align: 'left', render: (r) => termsText(r) },
+  ];
+  return sortableTable<Signed>(cols, list, { class: 'compact os-signed-tbl' });
+}
+
+/** Who left it: name, position, where he went (or "Unsigned"), the deal. */
+function leftTable(list: Left[]): HTMLElement {
+  const cols: Column<Left>[] = [
+    { key: 'name', label: 'Player', value: (r) => r.name, align: 'left', render: (r) => playerLink(r.id, r.name) },
+    { key: 'pos', label: 'Pos', value: (r) => r.position, align: 'left', class: 'muted' },
+    { key: 'to', label: 'To', value: (r) => r.to ?? '', align: 'left', render: (r) => (r.to === null ? h('span', { class: 'muted' }, 'Unsigned') : chip(r.to)) },
+    { key: 'terms', label: 'Deal', value: (r) => r.capHit ?? 0, align: 'left', last: (r) => r.capHit === null, render: (r) => (r.years === null || r.capHit === null ? dash() : termsText({ years: r.years, capHit: r.capHit })) },
+  ];
+  return sortableTable<Left>(cols, list, { class: 'compact os-left-tbl' });
+}
+
 export async function offseasonPage(app: App, root: HTMLElement): Promise<void> {
   const v: OffseasonView = await app.client.get({ kind: 'offseason' });
   // The same one next step as the top bar: the lottery, the draft, then the season.
   const step = app.summary?.summer ?? 'ready';
+  const problems = v.problems ?? [];
+  const legal = problems.length === 0;
   const start = () => step === 'ready'
-    ? h('button', { type: 'button', class: 'primary big os-start', 'data-start': '', onclick: () => { void app.startSeason(); } }, `Start ${v.next}`)
-    : h('a', { class: 'btn primary big os-start', href: step === 'lottery' ? '#/lottery' : '#/draft', 'data-step': step }, step === 'lottery' ? 'Draft lottery' : 'Draft');
+    ? [h('button', { type: 'button', class: 'primary big os-start', 'data-start': '', disabled: !legal, onclick: () => { void app.startSeason(); } }, `Start ${v.next}`),
+      legal ? null : h('span', { class: 'problems' }, ...problems.map((p) => h('a', { class: 'problem', href: '#/contracts' }, p)))]
+    : step === 'resign' || step === 'fa'
+      ? h('a', { class: 'btn primary big os-start', href: step === 'resign' ? '#/contracts' : '#/free-agents', 'data-step': step }, step === 'resign' ? 'Re-signing' : 'Free agency')
+      : h('a', { class: 'btn primary big os-start', href: step === 'lottery' ? '#/lottery' : '#/draft', 'data-step': step }, step === 'lottery' ? 'Draft lottery' : 'Draft');
   const nick = (c: { id: string; name: string }) => splitClub(c.name).nick;
 
   const head = h('header', { class: 'os-head' },
@@ -150,10 +194,16 @@ export async function offseasonPage(app: App, root: HTMLElement): Promise<void> 
 
   const released = (v.released ?? []).length === 0 ? null : section('Released', retiredBlock(v.released ?? [], 'os-released'));
   const over = v.draft === undefined || v.draft.done;
-  root.append(head, ...(awards === null ? [] : [awards]), mine,
+  const steps = stepsRow(v);
+  const signedList = v.signed ?? [], leftList = v.left ?? [];
+  const market = signedList.length === 0 && leftList.length === 0 ? null : h('div', { class: 'os-two' },
+    signedList.length === 0 ? null : (() => { const e = section('Signed', signedTable(signedList)); e.classList.add('os-signed'); return e; })(),
+    leftList.length === 0 ? null : (() => { const e = section('Left', leftTable(leftList)); e.classList.add('os-left'); return e; })());
+  root.append(head, ...(steps === null ? [] : [steps]), ...(awards === null ? [] : [awards]), mine,
     ...(v.drafted === undefined ? [] : [section('Draft class', draftedTable(v.drafted))]),
     retired, ...(released === null ? [] : [released]),
     ...(over ? [h('div', { class: 'os-two' }, section('Risers', movers(v.risers, 'up')), section('Fallers', movers(v.fallers, 'down'))), section('New players', rookieTable(v.rookies))] : []),
     section('Re-signed', resignedTable(v.resigned)),
+    ...(market === null ? [] : [market]),
     h('div', { class: 'os-foot' }, start()));
 }

@@ -8,6 +8,7 @@ import type { DraftBoardView, DraftDayView } from '../protocol';
 import { autosave } from '../store';
 import type { App } from './app';
 import { h } from './dom';
+import { goOnToContracts } from './lottery';
 
 /** Whose pick has the clock now: null when the user's team is not on the clock, auto draft is on or the draft is over. */
 let active: { year: number; overall: number } | null = null;
@@ -87,6 +88,7 @@ async function staffPick(app: App): Promise<void> {
     else if (r.staffPick !== undefined) app.status(`Staff pick · ${r.staffPick}`);
     syncDraftClock(r.board.day);
     repaint?.(r.board);
+    goOnToContracts(app, r.summary, r.board);
   } catch (e) {
     active = null;
     app.status(`Not done: ${(e as Error).message}`);

@@ -118,3 +118,14 @@ export function starsOf(value: number): number {
 
 /** 1st, 2nd, 3rd, 4th, 11th, 21st. */
 export const ord = (n: number): string => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`;
+
+/** A cap hit as the contract screens write it: "$6.5M", "$0.95M" under a million, up to `places` decimals (3: a deal's own figure, "$6.525M"; 1: a team's totals, "$57.8M"). */
+export function capM(dollars: number, places = 3): string {
+  const sign = dollars < 0 ? '\u2212' : '';
+  const m = Math.abs(dollars) / 1e6;
+  const t = m.toFixed(places).replace(/0+$/, '');
+  return `${sign}$${t.endsWith('.') ? `${t}0` : t}M`;
+}
+
+/** A deal as "4 yrs \u00B7 $6.5M". */
+export const termsText = (t: { years: number; capHit: number }): string => `${t.years} ${t.years === 1 ? 'yr' : 'yrs'} \u00B7 ${capM(t.capHit)}`;

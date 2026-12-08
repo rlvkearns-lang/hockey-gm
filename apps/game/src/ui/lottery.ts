@@ -8,6 +8,11 @@ import { autosave } from '../store';
 import type { App } from './app';
 import { chip, h } from './dom';
 
+/** The draft's last pick is made and the re-signing window is open: the page goes on to the Contracts page. */
+export function goOnToContracts(app: App, summary: import('../protocol').Summary, board: DraftBoardView): void {
+  if (board.day?.done === true && summary.summer === 'resign') app.go('#/contracts');
+}
+
 /** Runs one draft command, keeps the save and the top bar in step, and hands the reply's board to `then`; a command that fails says so on the status line. */
 export async function runDraft(app: App, ask: () => Promise<{ summary: import('../protocol').Summary; board: DraftBoardView; refused?: string }>, then: (b: DraftBoardView) => void): Promise<void> {
   try {
@@ -16,6 +21,7 @@ export async function runDraft(app: App, ask: () => Promise<{ summary: import('.
     void autosave(r.summary);
     if (r.refused !== undefined) app.status(/on the clock/.test(r.refused) ? 'Not your pick' : /not available/.test(r.refused) ? 'Already picked' : `Not done: ${r.refused}`);
     then(r.board);
+    goOnToContracts(app, r.summary, r.board);
   } catch (e) {
     app.status(`Not done: ${(e as Error).message}`);
   }

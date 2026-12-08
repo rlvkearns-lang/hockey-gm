@@ -3,7 +3,7 @@
  * simulated, regular season and playoffs); his awards; the game log. A retired man gets the Seasons table and awards only.
  * The back link returns to the page he was opened from.
  */
-import { dateShort, money, pct3, signed, toi } from '../format';
+import { dateShort, money, pct3, signed, termsText, toi } from '../format';
 import type { Contract, ContractYear } from '@hockey/league';
 import type { CareerRow, GameLogRow, PlayerView } from '../protocol';
 import type { App } from './app';
@@ -149,8 +149,10 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
     potentialBlock(v.potential),
     v.style !== null ? h('p', { class: 'style' }, h('b', null, v.style.primary), v.style.secondary ? h('span', { class: 'muted' }, ` · ${v.style.secondary}`) : null) : null,
     v.badges.length > 0 ? h('p', { class: 'badges' }, ...v.badges.map((b) => h('span', { class: 'badge' }, b))) : null,
-    h('div', { class: 'kvs' }, kv('Team', clubLink(v.club, true)), kv('Next game', status), draftedFact(v.drafted)),
-    contractBlock(v.contract));
+    v.freeAgent !== undefined
+      ? h('div', { class: 'kvs' }, kv('Team', 'Free agent'), kv('Asks', termsText(v.freeAgent.ask)), kv('Last team', v.freeAgent.from === null ? '\u2014' : clubLink(v.freeAgent.from, true)), draftedFact(v.drafted))
+      : h('div', { class: 'kvs' }, kv('Team', clubLink(v.club, true)), kv('Next game', status), draftedFact(v.drafted)),
+    v.freeAgent !== undefined ? null : contractBlock(v.contract));
 
   const ratings = h('section', { class: 'panel' }, h('div', { class: 'ratings' }, ...v.ratings.map((g) => h('div', { class: 'rgroup' },
     h('h2', null, h('span', { class: 'rname' }, g.group), h('span', { class: 'rhead' }, stars(g.stars, g.was === undefined ? {} : { change: { from: g.was.stars, to: g.stars } }), groupNumber(g))),
@@ -186,6 +188,6 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
     sortableTable(logCols, v.log, { class: 'compact', empty: v.logCovers === 'all' ? 'No games played yet.' : 'No games in the last seven days.' }));
 
   root.append(
-    h('p', { class: 'back' }, h('a', { href: app.from?.hash ?? (v.mine ? '#/roster' : `#/club/${v.club}`) }, '‹ ', app.from?.label ?? (v.mine ? 'Your team' : clubName(v.club)))),
+    h('p', { class: 'back' }, h('a', { href: app.from?.hash ?? (v.freeAgent !== undefined ? '#/free-agents' : v.mine ? '#/roster' : `#/club/${v.club}`) }, '‹ ', app.from?.label ?? (v.freeAgent !== undefined ? 'Free agents' : v.mine ? 'Your team' : clubName(v.club)))),
     h('div', { class: 'pl-grid' }, head, h('div', { class: 'pl-main' }, ratings, seasons, awardsBlock(v), log)));
 }

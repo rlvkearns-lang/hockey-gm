@@ -2,7 +2,7 @@
  * The persistent chrome: the side rail (wide) with the team's name, record, place and date and the menu; the top bar with the sim
  * buttons as the phase allows and a progress bar while a sim runs; the bottom bar on a phone. Hash routes: #/home, #/standings[/division|wildcard|league],
  * #/schedule[/YYYY-MM|/YYYY-MM-DD|/day|/club] (the Calendar), #/menu, #/game/<id>, #/new, #/roster (the Team), #/lines,
- * #/tactics, #/stats, #/playoffs, #/saves.
+ * #/tactics, #/stats, #/playoffs, #/contracts, #/free-agents, #/saves.
  */
 import type { SimStop } from '@hockey/league';
 import { monthDay, ord, record, splitClub } from '../format';
@@ -19,6 +19,7 @@ export const NAV: NavItem[] = [
   { route: 'schedule', label: 'Calendar', group: null },
   { route: 'lines', label: 'Lineup', group: null },
   { route: 'roster', label: 'Roster', group: 'TEAM' },
+  { route: 'contracts', label: 'Contracts', group: 'TEAM' },
   { route: 'prospects', label: 'Prospects', group: 'TEAM' },
   { route: 'staff', label: 'Staff', group: 'TEAM' },
   { route: 'tactics', label: 'Tactics', group: 'TEAM' },
@@ -26,6 +27,7 @@ export const NAV: NavItem[] = [
   { route: 'stats', label: 'Stats', group: 'LEAGUE' },
   { route: 'records', label: 'Records', group: 'LEAGUE' },
   { route: 'draft', label: 'Draft', group: 'LEAGUE' },
+  { route: 'free-agents', label: 'Free agents', group: 'LEAGUE' },
   { route: 'playoffs', label: 'Playoffs', group: 'LEAGUE' },
   { route: 'saves', label: 'Saves', group: 'MORE' },
 ];
@@ -150,6 +152,12 @@ export function topBar(onSim: (stop: SimStop) => void, onStart: () => void): Top
           // One next step: the lottery, the draft, then the season (never offered while the draft is open).
           if (s.summer === 'lottery' || s.summer === 'draft') {
             sims.append(h('a', { class: 'btn primary', href: s.summer === 'lottery' ? '#/lottery' : '#/draft', 'data-step': s.summer, 'aria-current': route === (s.summer === 'lottery' ? 'lottery' : 'draft') ? 'page' : null }, s.summer === 'lottery' ? 'Draft lottery' : ['Draft', barClock()]));
+          } else if (s.summer === 'resign' || s.summer === 'fa') {
+            const fa = s.summer === 'fa';
+            sims.append(h('a', { class: 'btn primary', href: fa ? '#/free-agents' : '#/contracts', 'data-step': s.summer, 'aria-current': route === (fa ? 'free-agents' : 'contracts') ? 'page' : null }, fa ? `Free agency \u00B7 Day ${s.faDay ?? 1}` : 'Re-signing'));
+          } else if (s.problem !== undefined) {
+            // Ready, but not legal: the reason, and the page that fixes it.
+            sims.append(h('a', { class: 'btn primary', href: '#/contracts', 'data-step': 'problem' }, s.problem));
           } else {
             const btn = h('button', { type: 'button', class: 'primary', 'data-start': '', onclick: () => onStart() }, `Start ${s.nextSeason}`);
             buttons.push(btn);
