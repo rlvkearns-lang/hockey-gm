@@ -10,7 +10,7 @@ import { displayLeague } from './places';
 import { poolFor, drawNameFrom } from './names';
 import { publicRank, takenNames } from './prospects';
 import { TUNING } from './tuning';
-import type { Leaning, LeagueState, Prospect, Region, Scout } from './types';
+import type { Leaning, LeagueState, Prospect, PublicScout, Region, Scout } from './types';
 import { addDays } from './util';
 
 const S = TUNING.scouting;
@@ -73,11 +73,15 @@ export function withScouts(st: LeagueState): LeagueState {
 /** The list without its trailing zeros (a save stays small). */
 const trim = (v: number[]): number[] => { while (v.length > 0 && v[v.length - 1] === 0) v.pop(); return v; };
 
-/** The month step (0 = November to 5 = April) the state is being stepped in, from the step's day; null outside the six steps or before any step. */
+/** Calendar month (1 to 12) to month step: November is step 0, December 1, January 2, February 3, March 4, April 5 (the steps `prospectMonth` and `lastGames` use); any other month is null. */
+const stepOfMonth = (calendarMonth: number): number | null => {
+  const step = (calendarMonth + 1) % 12;
+  return step <= 5 ? step : null;
+};
+
+/** The month step the state is being stepped in, from the step's day; null outside the six steps or before any step. */
 function monthStep(st: LeagueState): number | null {
-  if (st.trend === null) return null;
-  const m = (Number(addDays(st.start, st.trend.day).slice(5, 7)) + 1) % 12;
-  return m <= 5 ? m : null;
+  return st.trend === null ? null : stepOfMonth(Number(addDays(st.start, st.trend.day).slice(5, 7)));
 }
 
 const weightOfRank = (rank: number): number => {
@@ -178,13 +182,13 @@ export function setAutoScout(st: LeagueState, on: boolean): LeagueState {
 export const viewsOf = (st: LeagueState, prospectId: string): number => sum(st.viewings?.[prospectId]);
 
 /** The scouts who watched him and how often each did. */
-export function scoutsWhoSaw(st: LeagueState, prospectId: string): { scout: Scout; views: number }[] {
+export function scoutsWhoSaw(st: LeagueState, prospectId: string): { scout: PublicScout; views: number }[] {
   const v = st.viewings?.[prospectId] ?? [];
-  return (st.scouts ?? []).map((scout, i) => ({ scout, views: v[i] ?? 0 })).filter((x) => x.views > 0);
+  return (st.scouts ?? []).map((scout, i) => ({ scout: publicScout(scout), views: v[i] ?? 0 })).filter((x) => x.views > 0);
 }
 
 /** The only scout fields a view may carry. */
-export const publicScout = (s: Scout): { id: string; name: string; region: Region } => ({ id: s.id, name: s.name, region: s.region });
+export const publicScout = (s: Scout): PublicScout => ({ id: s.id, name: s.name, region: s.region });
 
 /**
  * Drops the viewings of anyone no longer in `st.prospects` (arrived, released or left with his class), and a send that can no longer be made. Works on a working copy (it

@@ -3,8 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import prospectsJson from '@hockey/data/prospects.json';
 import { closeSeason, loadFromJson, newLeague, openSummer, saveToJson, simUntil, startNextSeason, TUNING, type LeagueState, type Prospect, type ProspectsFile } from '../src/index';
 import { draftSim } from '../src/draft';
-import { lastGames } from '../src/games';
-import { monthGames } from '../src/games';
+import { lastGames, monthGames } from '../src/games';
 import { LEAGUES, displayLeague } from '../src/places';
 import { publicRank } from '../src/prospects';
 import { stepDays } from '../src/season';
@@ -30,7 +29,26 @@ const monthTotals = (st: LeagueState, r: ReturnType<typeof scoutMonth>): { perSc
   return { perScout, perPlayer };
 };
 
+const KEYS = ['ability', 'leaning', 'sure'];
+const hasHidden = (x: unknown): boolean => x !== null && typeof x === 'object' && (Object.keys(x).some((k) => KEYS.includes(k)) || Object.values(x).some(hasHidden));
+
 describe('the staff', () => {
+  it('nothing scoutsWhoSaw or publicScout returns carries ability, leaning or sure, at any depth', () => {
+    const st = scoutMonth(atMonth(st0, 0));
+    const seen: LeagueState = { ...atMonth(st0, 0), viewings: st.viewings, seenIn: st.seenIn };
+    let checked = 0;
+    for (const id of Object.keys(st.viewings!)) {
+      const who = scoutsWhoSaw(seen, id);
+      expect(who.length).toBeGreaterThan(0);
+      expect(hasHidden(who)).toBe(false);
+      for (const w of who) expect(Object.keys(w.scout).sort()).toEqual(['id', 'name', 'region']);
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(0);
+    for (const s of seen.scouts!) expect(hasHidden(publicScout(s))).toBe(false);
+    expect(hasHidden(seen.scouts)).toBe(true);
+  });
+
   it('is the same for a seed: seven scouts, six regions and the head scout, unique invented names not in taken', () => {
     const a = makeStaff(7, new Set()), b = makeStaff(7, new Set());
     expect(a).toEqual(b);
@@ -170,7 +188,13 @@ describe('one month', () => {
     const none: LeagueState = { ...base, prospects: base.prospects!.filter((p) => !(p.club === null && regionOfLeague(p.league) === 'quebec')) };
     const r = scoutMonth(none);
     const q = none.scouts!.findIndex((s) => s.region === 'quebec');
-    for (const v of Object.values(r.viewings!)) expect(v[q] ?? 0).toBeLessThanOrEqual(S.own * 4);
+    const ownQuebec = new Set(none.prospects!.filter((p) => p.club === 'TOR' && regionOfLeague(p.league) === 'quebec').map((p) => p.id));
+    let madeByQ = 0;
+    for (const [id, v] of Object.entries(r.viewings!)) {
+      if ((v[q] ?? 0) > 0) { expect(ownQuebec.has(id), id).toBe(true); madeByQ += v[q]!; }
+    }
+    expect(madeByQ).toBe(ownQuebec.size === 0 ? 0 : Math.min(S.own, madeByQ));
+    if (ownQuebec.size > 0) expect(madeByQ).toBeGreaterThan(0);
     const nothing: LeagueState = { ...base, prospects: base.prospects!.filter((p) => p.club !== null && p.club !== 'TOR') };
     const r2 = scoutMonth(nothing);
     expect(Object.keys(r2.viewings!)).toEqual([]);
@@ -198,6 +222,15 @@ describe('one month', () => {
 });
 
 describe('a season', () => {
+  it('auto off, nothing sent or starred: a whole regular season makes no viewing and no seenIn', () => {
+    const off = setAutoScout(newLeague(leagueFile(), 'TOR', 1, { growth: true, prospects: file }), false);
+    const done = simUntil(off, fakeSim(), 'seasonEnd');
+    expect(done.phase).not.toBe('regular');
+    expect(done.trend).not.toBeNull();
+    expect(Object.keys(done.viewings ?? {})).toEqual([]);
+    expect(Object.keys(done.seenIn ?? {})).toEqual([]);
+  }, 120000);
+
   const seasons: LeagueState[] = [];
   beforeAll(() => {
     for (const seed of [1, 2, 3]) seasons.push(simUntil(newLeague(leagueFile(), 'TOR', seed, { growth: true, prospects: file }), fakeSim(), 'end'));
@@ -214,7 +247,6 @@ describe('a season', () => {
   it('scouting state is under 40 KB at the end of a season', () => {
     for (const st of seasons) {
       const bytes = JSON.stringify({ scouts: st.scouts, viewings: st.viewings, seenIn: st.seenIn, sent: st.sent, autoScout: st.autoScout }).length;
-      console.log('scouting bytes at season end', bytes);
       expect(bytes).toBeLessThan(40_000);
     }
   });
@@ -291,7 +323,7 @@ describe('a season', () => {
     expect(viewsOf(st, id)).toBe(sum(v));
     const who = scoutsWhoSaw(st, id);
     expect(who.reduce((a, x) => a + x.views, 0)).toBe(sum(v));
-    expect(who.every((x) => x.views > 0 && st.scouts!.includes(x.scout))).toBe(true);
+    expect(who.every((x) => x.views > 0 && st.scouts!.some((s) => s.id === x.scout.id && publicScout(s).name === x.scout.name))).toBe(true);
     expect(viewsOf(st, 'nobody')).toBe(0);
     expect(scoutsWhoSaw(st, 'nobody')).toEqual([]);
   });

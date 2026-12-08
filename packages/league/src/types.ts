@@ -337,6 +337,8 @@ export type LeagueState = {
 export type Region = 'west' | 'ontario' | 'quebec' | 'usa' | 'nordic' | 'east' | 'any';
 /** What a scout tends to over-rate (hidden). */
 export type Leaning = 'size' | 'skill' | 'numbers' | 'small' | 'home' | 'none';
+/** The only scout fields a view may carry. */
+export type PublicScout = { id: string; name: string; region: Region };
 /** A scout of the user's: `ability` (0 to 1) how well he reads a player, `sure` how sure he sounds (under 1 = too sure); both hidden. */
 export type Scout = { id: string; name: string; region: Region; ability: number; leaning: Leaning; sure: number };
 
