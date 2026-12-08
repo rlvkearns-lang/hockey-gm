@@ -60,11 +60,22 @@ function reportPart(v: ProspectPanelView): HTMLElement[] {
     list('Likes', rep.likes, '+'), list('Worries', rep.worries, '−'),
     h('div', { class: 'pp-sec' }, h('h2', null, 'Character'), h('div', { class: 'pp-char' }, rep.character.words.join(' · ')), h('div', { class: 'pp-note muted' }, rep.character.note)),
     rep.word === null ? null : h('div', { class: 'pp-word' }, h('div', { class: 'pp-quote' }, `“${rep.word.text}”`), h('div', { class: 'pp-by' }, rep.word.by.toUpperCase())),
-    h('div', { class: 'pp-sec pp-scouts' }, h('h2', null, 'Scouts'),
-      ...rep.views.map((s) => h('div', { class: 'pp-scout' }, h('span', null, s.scout), h('span', { class: 'muted num' }, `${s.seen}×`),
-        rep.views.length > 1 ? h('span', { class: 'muted' }, s.type) : null, rep.views.length > 1 ? stars(s.stars, { cls: 'pot' }) : null))),
+    scoutsPart(v),
   );
   return out.filter((x): x is HTMLElement => x !== null);
+}
+
+/**
+ * Who saw him, under column heads: how many times, and (with two scouts or more) the type and the ceiling each one saw.
+ * A goalie has no type column: every scout would say Goalie.
+ */
+function scoutsPart(v: ProspectPanelView): HTMLElement {
+  const views = v.report!.views, each = views.length > 1, type = each && v.row.position !== 'G';
+  const cls = `pp-scout${each ? (type ? ' four' : ' three') : ''}`;
+  return h('div', { class: 'pp-sec pp-scouts' }, h('h2', null, 'Scouts'),
+    h('div', { class: `${cls} pp-scout-head` }, h('span', null, 'SCOUT'), h('span', { class: 'num' }, 'SEEN'), type ? h('span', null, 'TYPE') : null, each ? h('span', null, 'CEILING') : null),
+    ...views.map((s) => h('div', { class: cls }, h('span', null, s.scout), h('span', { class: 'muted num' }, `${s.seen}×`),
+      type ? h('span', { class: 'muted' }, s.type) : null, each ? stars(s.stars, { cls: 'pot' }) : null)));
 }
 
 function gamesPart(v: ProspectPanelView): HTMLElement[] {

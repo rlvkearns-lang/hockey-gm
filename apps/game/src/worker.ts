@@ -67,7 +67,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
       case 'box': return boxView(need(), v.id);
       case 'save': return saveToJson(need());
       case 'roster': return rosterView(need(), v.club);
-      case 'lines': return linesView(need());
+      case 'lines': return linesView(need(), v.club);
       case 'tactics': return tacticsView(need());
       case 'player': return playerView(need(), v.id, careers, records);
       case 'records': return recordsView(need(), recordsOrThrow(), careers);

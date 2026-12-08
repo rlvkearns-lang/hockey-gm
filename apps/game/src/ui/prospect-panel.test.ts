@@ -150,6 +150,27 @@ describe('the scouting table after four months', () => {
     await click(rows(root)[0]!.querySelector('a.plink')!);
     expect(root.querySelector('.pp-head')!.textContent).toMatch(/^◆ .+ · \d+ SPOTS HIGHER · SEEN \d+×/);
   });
+  it('the Scouts list has column heads: scout and seen, plus type and ceiling with two scouts; a goalie has no type column', async () => {
+    const { app } = open(midSeason);
+    const root = await page(draftPage, app);
+    pick(select(root, 'Show'), 'scouted');
+    pick(select(root, 'Position'), 'All');
+    const seen = { one: false, two: false, goalie: false };
+    for (const r of rows(root).slice(0, 60)) {
+      if (seen.one && seen.two && seen.goalie) break;
+      await click(r.querySelector('a.plink')!);
+      const box = root.querySelector('.pp .pp-scouts');
+      if (box === null) continue;
+      const head = [...box.querySelectorAll('.pp-scout-head span')].map((x) => x.textContent);
+      const lines = [...box.querySelectorAll('.pp-scout:not(.pp-scout-head)')];
+      const goalie = r.querySelector('td:nth-child(3)')!.textContent === 'G';
+      if (lines.length === 1) { expect(head).toEqual(['SCOUT', 'SEEN']); seen.one = true; }
+      else if (goalie) { expect(head).toEqual(['SCOUT', 'SEEN', 'CEILING']); seen.goalie = true; }
+      else { expect(head).toEqual(['SCOUT', 'SEEN', 'TYPE', 'CEILING']); seen.two = true; }
+      for (const l of lines) expect(l.children.length).toBe(head.length);
+    }
+    expect(seen.one || seen.two).toBe(true);
+  });
   it('Send a scout on the board sends the command and the button reads Scout sent', async () => {
     const { app, handler } = open(midSeason);
     const root = await page(draftPage, app);

@@ -90,7 +90,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
   });
   useClient(engine);
   /** The hover card: one set of listeners on the document for every player link and Lineup chip. */
-  const cards = playerCards({ ask: (id) => engine.get({ kind: 'playerCard', id }) });
+  const cards = playerCards({ ask: (id) => engine.get({ kind: 'playerCard', id }), askProspect: (id) => engine.get({ kind: 'prospectPanel', id }) });
 
   /** The address the page shows; `shown` stands in when the host will not let the address change. */
   let shown: string | null = null;

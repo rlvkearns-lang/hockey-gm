@@ -3,7 +3,7 @@
  * the record, skaters and goalies with position, age, overall, style, badges, where each plays and the season line.
  */
 import { dateShort, decimal, money, ord, pct3, record, signed, toi } from '../format';
-import type { RosterRow, RosterStats, RosterView } from '../protocol';
+import type { LineGroupKey, LinesView, RosterRow, RosterStats, RosterView } from '../protocol';
 import { autosave } from '../store';
 import type { App } from './app';
 import { clubName, h, kv, playerLink, potStars, teamTabs, trendMark } from './dom';
@@ -39,6 +39,7 @@ export async function rosterPage(app: App, root: HTMLElement, args: string[], ro
   const clubId = route === 'club' ? decodeURIComponent(args[0] ?? '') : undefined;
   const v: RosterView = await app.client.get(clubId === undefined ? { kind: 'roster' } : { kind: 'roster', club: clubId });
   const editable = v.mine && route === 'roster';
+  const lines: LinesView | null = route === 'club' ? await app.client.get({ kind: 'lines', club: v.club }) : null;
   const rec = v.record;
 
   const toggle = (r: RosterRow) => h('button', {
@@ -173,7 +174,37 @@ export async function rosterPage(app: App, root: HTMLElement, args: string[], ro
       : h('ul', { class: 'list' }, ...v.recent.map((g) => h('li', null, h('span', { class: 'when' }, dateShort(g.date)), opponent(g, v.club, true), h('a', { href: boxHref(g.id), class: 'res-link' }, resultCell(g, v.club)))))) : null,
     route === 'club' ? h('section', { class: 'panel' }, h('h2', null, 'Next'), v.next.length === 0 ? h('p', { class: 'empty' }, 'No games left')
       : h('ul', { class: 'list' }, ...v.next.map((g) => h('li', { class: g.label ? 'has-label' : null }, h('span', { class: 'when' }, dateShort(g.date)), opponent(g, v.club), g.label ? h('span', { class: 'muted small game-label' }, g.label) : null)))) : null);
-  root.append(head, h('div', { class: 'team-grid' }, h('div', { class: 'team-main' }, phaseSwitch, tableBox), side));
+  root.append(head, ...(lines === null ? [] : [clubLines(lines)]), h('div', { class: 'team-grid' }, h('div', { class: 'team-main' }, phaseSwitch, tableBox), side));
+}
+
+/** A team's lines as its coach plays them, read only: each man a link to his page, his overall beside him. */
+function clubLines(v: LinesView): HTMLElement {
+  const by = new Map([...v.skaters, ...v.goalies].map((o) => [o.id, o]));
+  const man = (id: string | null) => {
+    const o = id === null ? undefined : by.get(id);
+    return o === undefined ? h('span', { class: 'cl-man muted' }, '—') : h('span', { class: 'cl-man', title: `${o.name} · ${o.position} ${o.overall}` }, nameLink(o.id, o.name), h('span', { class: 'cl-ovr' }, o.overall));
+  };
+  // "M. Celebrini": the initial is its own span, dropped on a phone where three names share a row.
+  const nameLink = (id: string, name: string) => {
+    const m = /^(\S)\S*\s+(\S.*)$/.exec(name), a = playerLink(id, '');
+    a.replaceChildren(...(m === null ? [name] : [h('span', { class: 'cl-ini' }, `${m[1]}. `), m[2]!]));
+    return a;
+  };
+  const row = (label: string, ...men: (string | null)[]) => h('div', { class: 'cl-unit' }, h('span', { class: 'cl-label' }, label), h('div', { class: 'cl-men', style: `--n:${men.length}` }, ...men.map(man)));
+  const group = (key: string, label: string, heads: string[] | null, ...rows: HTMLElement[]) => h('div', { class: `cl-group cl-${key}` },
+    h('h3', null, label),
+    heads === null ? null : h('div', { class: 'cl-unit cl-heads', 'aria-hidden': 'true' }, h('span', { class: 'cl-label' }), h('div', { class: 'cl-men', style: `--n:${heads.length}` }, ...heads.map((x) => h('span', { class: 'cl-head' }, x)))),
+    ...rows);
+  const of = (key: LineGroupKey) => v.groups.find((g) => g.key === key);
+  const units = (key: LineGroupKey, heads: boolean) => {
+    const g = of(key);
+    return g === undefined ? null : group(key, g.label, heads ? g.units[0]?.slots.map((s) => s.label) ?? null : null, ...g.units.map((u) => row(u.label, ...u.slots.map((s) => s.playing))));
+  };
+  return h('section', { class: 'panel club-lines' }, h('h2', null, 'Lines'),
+    h('div', { class: 'cl-grid' },
+      units('forwards', true),
+      h('div', { class: 'cl-col' }, units('defence', true), group('goalies', 'Goalies', null, row('Starter', v.goalie.starter), row('Backup', v.goalie.backup))),
+      units('powerPlay', false), units('penaltyKill', false), units('overtime', false)));
 }
 
 export function clubPage(app: App, root: HTMLElement, args: string[]): Promise<void> {

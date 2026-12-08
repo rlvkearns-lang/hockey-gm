@@ -145,8 +145,8 @@ export function contractShape(c: LeaguePlayer['contract']): LineOption['contract
   return c === null || c === undefined ? null : { capHit: c.capHit, yearsLeft: Math.max(1, c.years.length), expiry: c.expiry };
 }
 
-export function linesView(st: LeagueState): LinesView {
-  const club = clubOf(st, st.userClub);
+export function linesView(st: LeagueState, clubId: string = st.userClub): LinesView {
+  const club = clubOf(st, clubId);
   const sk = new Map(skaterTotals(st, { club: club.id }).map((x) => [x.id, x]));
   const scratched = new Set(club.scratches);
   const gt = new Map(goalieTotals(st, { club: club.id }).map((x) => [x.id, x]));

@@ -23,7 +23,8 @@ export type ViewRequest =
   /** A club's roster and record (any club; the user club's with its line-up). */
   | { kind: 'roster'; club?: string }
   /** The user club's lines, units and goalie: the owner's choices and who plays. */
-  | { kind: 'lines' }
+  /** `club`: another team's lines as its coach plays them (read only on its page); without it the owner's. */
+  | { kind: 'lines'; club?: string }
   | { kind: 'tactics' }
   | { kind: 'player'; id: string }
   /** The small card shown when a name is hovered. */

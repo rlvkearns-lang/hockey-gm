@@ -8,9 +8,10 @@
  * picked up or dragged, or the top bar is busy simulating. Times come from the event's `timeStamp` and from timers.
  */
 import { money, yrs } from '../format';
-import type { PlayerCard } from '../protocol';
+import type { PlayerCard, ProspectPanelView } from '../protocol';
 import { chip, h, handMark, playerHref, potStars, trendMark } from './dom';
 import { barWidth } from './player';
+import { sizeText } from './prospect-panel';
 
 export const SHOW_MS = 350, HIDE_MS = 150, HOLD_MS = 500;
 /** How far a finger may move during a hold before it is a scroll. */
@@ -25,6 +26,8 @@ const LINK = 'a.plink, .chip[data-player], .chip[data-goalie]';
 export type CardDeps = {
   /** The card for a man (through the client). */
   ask(id: string): Promise<PlayerCard>;
+  /** The same for a prospect (a link to `#/prospect/ID`): his panel's view. Absent: prospect links show no card. */
+  askProspect?(id: string): Promise<ProspectPanelView>;
   /** True while a sim runs (default: the top bar's `busy` class). */
   busy?(): boolean;
 };
@@ -58,7 +61,9 @@ const linkOf = (t: EventTarget | null): HTMLElement | null => {
 };
 /** A Lineup chip's man: a skater chip's `data-player`, a Starting goalie chip's `data-goalie` ('' for "Coach rotates" and an empty slot). */
 const chipId = (el: HTMLElement): string => el.dataset.player || el.dataset.goalie || '';
-const idOf = (el: HTMLElement): string => (el.classList.contains('chip') ? chipId(el) : decodeURIComponent((el.getAttribute('href') ?? '').replace(/^.*#\/player\//, '')));
+const idOf = (el: HTMLElement): string => (el.classList.contains('chip') ? chipId(el) : decodeURIComponent((el.getAttribute('href') ?? '').replace(/^.*#\/(player|prospect)\//, '')));
+/** A link to a prospect's page (he is not a league player: his card is the prospect card). */
+const isProspect = (el: HTMLElement): boolean => !el.classList.contains('chip') && /#\/prospect\//.test(el.getAttribute('href') ?? '');
 const focusVisible = (el: Element): boolean => { try { return el.matches(':focus-visible'); } catch { return true; } };
 
 function content(c: PlayerCard): Node[] {
@@ -89,10 +94,34 @@ function content(c: PlayerCard): Node[] {
   ].filter((x): x is NonNullable<typeof x> => x !== null);
 }
 
+/** A prospect's card: the facts, this season's line, and what the staff knows (never more than his panel shows). */
+function prospectContent(v: ProspectPanelView): Node[] {
+  const r = v.row;
+  const sec = (label: string, ...body: Parameters<typeof h>[2][]) => h('div', { class: 'pc-sec' }, h('div', { class: 'pc-h' }, label), ...body);
+  const comp = v.report?.comp ?? null;
+  return [
+    h('div', { class: 'pc-name' }, h('a', { class: 'pc-name-link', href: `#/prospect/${encodeURIComponent(r.id)}` }, r.name)),
+    h('div', { class: 'pc-id' },
+      h('span', { class: 'pc-meta' }, `${r.position} · ${v.bio.shoots} · ${r.age}y · ${sizeText(v.bio.height, v.bio.weight)}`),
+      r.rank === null ? null : h('span', { class: 'pc-rank num', title: 'Consensus rank' }, `#${r.rank}`)),
+    h('div', { class: 'pc-sec pc-team' }, h('div', { class: 'pc-val' }, r.team), h('div', { class: 'pc-sub' }, r.league)),
+    r.picked === null || r.club === null ? null : sec('Drafted', h('div', { class: 'pc-val pc-pick num' }, chip(r.club), ` R${r.picked.round} · ${r.picked.overall} · ${r.picked.year}`)),
+    sec('This season', h('div', { class: 'pc-val num' }, r.gp === 0 && v.season.length === 0 ? '—' : v.season.slice(0, 4).map((c) => `${c.v} ${c.k}`).join(' · '))),
+    !r.scouted || r.stars === null ? h('div', { class: 'pc-sec pc-none' }, 'Not scouted')
+      : sec('Scouting',
+        h('div', { class: 'pc-pot' },
+          potStars(r.stars, { locked: false, sure: r.sure }, 'pc-stars'),
+          r.sure === null ? null : h('span', { class: `pc-sure pc-sure-${r.sure}` }, r.sure.toUpperCase()),
+          r.range === null ? null : h('span', { class: 'pc-range num' }, `${r.range[0]}–${r.range[1]}`)),
+        h('div', { class: 'pc-val pc-scout' }, r.position === 'G' ? null : h('span', { class: 'pc-type' }, r.type ?? '?'), h('span', { class: 'num' }, `SEEN ${r.seen}×`)),
+        comp === null ? null : h('div', { class: 'pc-sub pc-comp' }, `Comp · ${comp.name}`)),
+  ].filter((x): x is NonNullable<typeof x> => x !== null);
+}
+
 export function playerCards(deps: CardDeps): PlayerCards {
   const busy = deps.busy ?? (() => document.querySelector('.topbar.busy') !== null);
   const card = h('div', { class: 'pc-card', id: 'pc-card', role: 'tooltip' });
-  const cache = new Map<string, PlayerCard>();
+  const cache = new Map<string, PlayerCard | ProspectPanelView>();
   /** The name the card is for (while it is up or about to be). */
   let anchor: HTMLElement | null = null;
   let visible = false;
@@ -118,8 +147,8 @@ export function playerCards(deps: CardDeps): PlayerCards {
   }
   const blocked = (): boolean => busy() || document.querySelector('.chip.picked, .chip.dragging, body.chip-dragging') !== null;
 
-  function draw(el: HTMLElement, c: PlayerCard): void {
-    card.replaceChildren(...content(c));
+  function draw(el: HTMLElement, c: PlayerCard | ProspectPanelView): void {
+    card.replaceChildren(...('row' in c ? prospectContent(c) : content(c)));
     card.style.left = '0px'; card.style.top = '0px'; card.style.width = `${Math.min(CARD_W, window.innerWidth - 32)}px`;
     document.body.append(card);
     const r = el.getBoundingClientRect();
@@ -131,16 +160,18 @@ export function playerCards(deps: CardDeps): PlayerCards {
   /** Asks for the card of `el` and draws it when the answer comes, if that is still the name wanted. */
   function request(el: HTMLElement, drawn?: () => void): void {
     anchor = el;
-    const mine = ++seq, id = idOf(el);
-    const done = (c: PlayerCard) => {
+    const prospect = isProspect(el);
+    if (prospect && deps.askProspect === undefined) return;
+    const mine = ++seq, id = idOf(el), key = prospect ? `prospect/${id}` : id;
+    const done = (c: PlayerCard | ProspectPanelView) => {
       if (mine !== seq || anchor !== el || !el.isConnected || blocked()) return;
-      cache.set(id, c);
+      cache.set(key, c);
       draw(el, c);
       drawn?.();
     };
-    const have = cache.get(id);
+    const have = cache.get(key);
     if (have !== undefined) { done(have); return; }
-    deps.ask(id).then(done, () => { /* no card */ });
+    (prospect ? deps.askProspect!(id) : deps.ask(id)).then(done, () => { /* no card */ });
   }
   /** The pointer is on `el` (or the card): begin the wait, or keep what is up. */
   function enter(el: HTMLElement): void {

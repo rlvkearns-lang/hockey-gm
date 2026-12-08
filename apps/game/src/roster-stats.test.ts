@@ -25,7 +25,9 @@ beforeEach(() => { document.body.replaceChildren(); try { localStorage.clear(); 
 async function draw(v: RosterView, route: 'roster' | 'club' = 'roster'): Promise<HTMLElement> {
   const root = document.createElement('div');
   document.body.append(root);
-  const app = { client: { get: async () => v }, setSummary() {}, status() {}, refresh() {} } as unknown as App;
+  // A team's page also asks for its lines: an empty set here (club-lines.test.ts covers them).
+  const noLines = { club: v.club, skaters: [], goalies: [], groups: [], goalie: { own: null, starter: '', backup: null, backupEvery: 0 }, notes: [] };
+  const app = { client: { get: async (q: { kind: string }) => (q.kind === 'lines' ? noLines : v) }, setSummary() {}, status() {}, refresh() {} } as unknown as App;
   await rosterPage(app, root, route === 'club' ? ['TOR'] : [], route);
   return root;
 }
