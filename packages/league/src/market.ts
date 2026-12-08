@@ -213,10 +213,10 @@ const DRESSED: Record<Group, number> = { F: TUNING.dress.forwards, D: TUNING.dre
 const ROLE: Record<Group, number> = { F: 6, D: 4, G: 1 };
 
 
-/** The cap hit he asks today: his ask, falling from day `askDropFrom` on (of the original) down to `max(minimumHit, marketHit × askFloor)`; rounded to 25,000. */
+/** The cap hit he asks today (a man in the pool after the summer and in the season asks what he asked on the last day): his ask, falling from day `askDropFrom` on (of the original) down to `max(minimumHit, marketHit × askFloor)`; rounded to 25,000. */
 export function askToday(st: LeagueState, fa: FreeAgent): number {
   const m = st.market;
-  const day = m === undefined ? 0 : m.step === 'fa' ? Math.min(m.day, FA.days) : m.step === 'done' ? FA.days : 0;
+  const day = m === undefined ? 0 : m.step === 'fa' ? Math.min(m.day, FA.days) : m.step === 'done' || m.step === 'season' ? FA.days : 0;
   const upper = upperFor(st);
   const down = Math.max(0, day - (FA.askDropFrom - 1)) * FA.askDrop;
   const floor = Math.max(minimumHit(upper), snapUp(marketHit(fa.player, st, upper) * FA.askFloor));

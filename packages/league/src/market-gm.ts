@@ -106,8 +106,19 @@ export function buyOutCost(st: LeagueState, playerId: string): { hit: number; th
 export function buyOut(st: LeagueState, playerId: string): LeagueState {
   const m = marketOf(st);
   if (m.step !== 'resign' && m.step !== 'fa' && m.step !== 'done') throw new Error('Not in the summer');
-  buyOutMan(st, playerId);
+  const man = buyOutMan(st, playerId);
   const out = releaseWithDeadMoney(st, st.userClub, playerId);
+  if (m.step === 'done') {
+    // Nothing fills a short spot after the summer: he may go only if the team keeps its minimum or the pool holds men it could sign for his place.
+    const g = groupOf(man.position);
+    const need = TUNING.dress[g === 'F' ? 'forwards' : g === 'D' ? 'defence' : 'goalies'];
+    const lack = need - userOf(out).players.filter((p) => groupOf(p.position) === g).length;
+    if (lack > 0) {
+      const takers = (out.freeAgents ?? []).filter((f) => f.barred !== st.userClub && groupOf(f.player.position) === g
+        && cannotSign(out, st.userClub, f.player, { years: 1, capHit: askToday(out, f) }, f.from === st.userClub, 0) === null);
+      if (takers.length < lack) throw new Error('No one to take his place');
+    }
+  }
   const day = m.step === 'fa' ? m.day : m.step === 'resign' ? 0 : 11;
   const pool = (out.freeAgents ?? []).map((f) => (f.player.id === playerId ? { ...f, day } : f));
   return recap({ ...out, freeAgents: pool }, st.userClub);
