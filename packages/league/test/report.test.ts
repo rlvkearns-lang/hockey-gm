@@ -148,7 +148,7 @@ describe('the board, gems and flags', () => {
     }
   });
 
-  it('gems: 5 to 25 on the board at the end of a season with auto scouting (three seeds), and 55 to 85% of them have a true ceiling above the public estimate; flags and kinds are consistent', () => {
+  it('gems: 5 to 25 on the board at the end of a season with auto scouting (three seeds), and 55 to 90% of them have a true ceiling above the public estimate; flags and kinds are consistent', () => {
     let gems = 0, real = 0;
     for (const st of seasons) {
       const views = classOf(st).map((p) => [p, staffView(st, p)] as const);
@@ -167,7 +167,8 @@ describe('the board, gems and flags', () => {
       }
     }
     expect(real / gems).toBeGreaterThanOrEqual(0.55);
-    expect(real / gems).toBeLessThanOrEqual(0.85);
+    // Upper bar 0.85 until the goalie rule of 2026-12-08 (ledger S.29): 38 of 45 before it, 40 of 45 with it.
+    expect(real / gems).toBeLessThanOrEqual(0.9);
   });
 
   it('the sure word follows the half-range: high at 3 or less, medium to 5.5, else low; more viewings never make a player less sure on average', () => {

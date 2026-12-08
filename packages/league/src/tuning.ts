@@ -261,8 +261,11 @@ export const TUNING = {
    * The draft (draft.ts). `odds`: the lottery's weights for the 16 teams that missed the playoffs, worst first; two draws (picks 1 and 2); a team
    * moves up at most `maxJump` places; a team that has won `winsIn.count` times in the last `winsIn.years` drafts (this one included) is out
    * of the draws. A rival picks the prospect with the highest `blend` of its own estimate of his ceiling and his level, plus `need` for the
-   * position group it is thinnest in (rosters and prospects against `rookies.minimum`); a goalie is eased down by `goalieEase` points in rounds 1 and 2
-   * (the public ranking eases him the same).
+   * position group it is thinnest in (rosters and prospects against `rookies.minimum`: forwards or defence; goalies only when it holds fewer than the minimum).
+   * Goalies go later than their talent, as in the NHL (2010 to 2025: about 0.7 a first round and none in half the drafts, almost never in the top ten,
+   * about 2 in round 2 and 3 in round 3, about 21 a draft): only `goalieTop.keep` of a goalie's score above `goalieTop.from` counts, for every team and for
+   * the public; the public ranking and the staff's board also take `goalieEase` points off him (a team's own estimate needs none: among so many skaters the
+   * best of 32 noisy reads is already a skater more often); a team's own choice takes at most `goalieMax` goalies in one draft.
    */
   draft: {
     rounds: 7,
@@ -271,6 +274,8 @@ export const TUNING = {
     winsIn: { count: 2, years: 5 },
     need: 2,
     goalieEase: 3,
+    goalieTop: { from: 75, keep: 0.5 },
+    goalieMax: 2,
     blend: { ceil: 0.8, level: 0.2 },
   },
   /**

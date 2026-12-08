@@ -326,8 +326,17 @@ export function estimate(p: Prospect, viewer: string, seed: number, season: stri
   return { stars: starsOf(value), range: [Math.round(clamp(value - err, 0, 99)), Math.round(clamp(value + err, 0, 99))], sure, role: roleOf(p.position, value) };
 }
 
-/** The public's score for ordering a prospect: 0.8 x his estimated ceiling + 0.2 x his level, a goalie eased down. */
-export const publicScore = (st: Pick<LeagueState, 'seed' | 'season'>, p: Prospect): number => 0.8 * estimatedCeil(p, 'public', st.seed, st.season).value + 0.2 * p.level - (p.position === 'G' ? TUNING.draft.goalieEase : 0);
+/** A goalie's blended score with only `keep` of what is above `from` counted (`TUNING.draft.goalieTop`); a skater's score never goes through it. */
+export const goalieSqueeze = (score: number): number => {
+  const { from, keep } = TUNING.draft.goalieTop;
+  return score > from ? from + keep * (score - from) : score;
+};
+
+/** The public's score for ordering a prospect: 0.8 x his estimated ceiling + 0.2 x his level; a goalie's blend is squeezed at the top, then eased down. */
+export const publicScore = (st: Pick<LeagueState, 'seed' | 'season'>, p: Prospect): number => {
+  const blend = 0.8 * estimatedCeil(p, 'public', st.seed, st.season).value + 0.2 * p.level;
+  return p.position === 'G' ? goalieSqueeze(blend) - TUNING.draft.goalieEase : blend;
+};
 
 /** The class of `year`, best first by the public's view (`publicScore`; ties by id). */
 export function publicRank(st: LeagueState, year: number): string[] {

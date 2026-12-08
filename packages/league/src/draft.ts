@@ -7,7 +7,7 @@
  */
 import { streamOf } from './growth';
 import { firstYear } from './labels';
-import { estimatedCeil, publicRank } from './prospects';
+import { estimatedCeil, goalieSqueeze, publicRank } from './prospects';
 import { staffBlend, staffRead } from './scouting';
 import { finishSummer } from './offseason';
 import { pushNews } from './season';
@@ -125,6 +125,8 @@ class Run {
   private readonly index = new Map<string, number>();
   private readonly avail = new Set<string>();
   private readonly count = new Map<string, { F: number; D: number; G: number }>();
+  /** Goalies each team has taken in this draft so far. */
+  private readonly goalies = new Map<string, number>();
   private readonly seen = new Map<string, number>();
   private readonly staffReads = new Map<string, ReturnType<typeof staffRead>>();
   private rank: Map<string, number> | null = null;
@@ -140,6 +142,7 @@ class Run {
       if (p.club !== null) this.bump(p.club, p.position);
     });
     for (const c of st.clubs) for (const p of c.players) this.bump(c.id, p.position);
+    for (const pk of d.picks) if (pk.prospect !== null && this.prospects[this.index.get(pk.prospect) ?? -1]?.position === 'G') this.goalies.set(pk.club, (this.goalies.get(pk.club) ?? 0) + 1);
   }
 
   private bump(club: string, position: string): void {
@@ -151,11 +154,12 @@ class Run {
   has(id: string): boolean { return this.avail.has(id); }
   get over(): boolean { return this.at >= this.picks.length; }
 
-  /** The group the team is thinnest in, counting its roster and its prospects against the rookie minimum (goalies, defence, forwards on a tie). */
+  /** The group the team is thinnest in, counting its roster and its prospects against the rookie minimum: goalies only when it holds fewer than the minimum, else defence or forwards (defence on a tie). */
   private thinnest(club: string): 'F' | 'D' | 'G' {
     const c = this.count.get(club) ?? { F: 0, D: 0, G: 0 };
     const min = TUNING.rookies.minimum;
-    return (['G', 'D', 'F'] as const).reduce((best, g) => (c[g] / min[g] < c[best] / min[best] ? g : best), 'G' as 'F' | 'D' | 'G');
+    if (c.G < min.G) return 'G';
+    return c.D / min.D <= c.F / min.F ? 'D' : 'F';
   }
 
   private estimate(p: Prospect, club: string): number {
@@ -178,17 +182,21 @@ class Run {
     return D.blend.ceil * this.estimate(p, club) + D.blend.level * p.level;
   }
 
-  /** The prospect a team takes: the best blend of its own estimate of his ceiling and his level, plus need, goalies eased early; ties by public rank, then id. */
-  choose(club: string, round: number): string | null {
+  /** The prospect a team takes: the best blend of its own estimate of his ceiling and his level (a goalie's squeezed at the top), plus need; no more goalies once it has `goalieMax` in this draft (unless only goalies are left); ties by public rank, then id. */
+  choose(club: string, round: number, capped = true): string | null {
     if (this.rank === null) this.rank = new Map(publicRank(this.st, this.d.year).map((id, i) => [id, i] as const));
     const thin = this.thinnest(club);
+    const full = capped && (this.goalies.get(club) ?? 0) >= D.goalieMax;
     let best: { id: string; score: number } | null = null;
     for (const id of this.avail) {
       const p = this.prospects[this.index.get(id)!]!;
-      const score = this.ability(p, club) + (groupOf(p.position) === thin ? D.need : 0) - (p.position === 'G' && round <= 2 ? D.goalieEase : 0);
+      const ability = this.ability(p, club), g = p.position === 'G';
+      if (g && full) continue;
+      const score = (g ? goalieSqueeze(ability) : ability) + (groupOf(p.position) === thin ? D.need : 0);
       if (best === null || score > best.score + 1e-9
         || (Math.abs(score - best.score) <= 1e-9 && ((this.rank.get(id) ?? 1e9) < (this.rank.get(best.id) ?? 1e9) || ((this.rank.get(id) ?? 1e9) === (this.rank.get(best.id) ?? 1e9) && id < best.id)))) best = { id, score };
     }
+    if (best === null && full) return this.choose(club, round, false);
     return best === null ? null : best.id;
   }
 
@@ -201,6 +209,7 @@ class Run {
       this.prospects[i] = { ...p, club: pk.club, picked: [pk.round, pk.overall] };
       this.avail.delete(id);
       this.bump(pk.club, p.position);
+      if (p.position === 'G') this.goalies.set(pk.club, (this.goalies.get(pk.club) ?? 0) + 1);
       this.picks[this.at] = { ...pk, prospect: id };
       const team = nameOf(this.st, pk.club);
       if (pk.overall === 1) pushNews(this.news, this.st.day, { kind: 'milestone', text: `${team} select ${p.name} first overall`, club: pk.club });

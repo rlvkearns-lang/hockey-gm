@@ -10,7 +10,7 @@ import { displayLeague } from './places';
 import { poolFor, drawNameFrom } from './names';
 import { makeupOf } from './makeup';
 import { starsOf } from './potential';
-import { estimatedCeil, prospectAge, publicRank, publicScore, roleOf, takenNames } from './prospects';
+import { estimatedCeil, goalieSqueeze, prospectAge, publicRank, publicScore, roleOf, takenNames } from './prospects';
 import { firstYear } from './labels';
 import { gradeOfLeague } from './places';
 import { TUNING } from './tuning';
@@ -342,9 +342,9 @@ export function readOf(st: LeagueState, p: Prospect, season: string = st.season)
 /** The staff's ceiling for a prospect (in `season`), or null when no scout has seen him. */
 export const staffCeil = (st: LeagueState, p: Prospect, season: string = st.season): number | null => readOf(st, p, season)?.ceil ?? null;
 
-/** The staff's blend of ceiling and level now (the draft's blend); `staffScore` eases a goalie down as the public ranking does. */
+/** The staff's blend of ceiling and level now (the draft's blend); `staffScore` squeezes and eases a goalie down as the public ranking does. */
 export const staffBlend = (read: StaffRead): number => D.blend.ceil * read.ceil + D.blend.level * read.now;
-export const staffScore = (p: Prospect, read: StaffRead): number => staffBlend(read) - (p.position === 'G' ? D.goalieEase : 0);
+export const staffScore = (p: Prospect, read: StaffRead): number => p.position === 'G' ? goalieSqueeze(staffBlend(read)) - D.goalieEase : staffBlend(read);
 
 const readCache = new WeakMap<Prospect, { v: number[] | undefined; scouts: Scout[] | undefined; season: string; seed: number; read: StaffRead | null }>();
 export function staffRead(st: LeagueState, p: Prospect): StaffRead | null {
