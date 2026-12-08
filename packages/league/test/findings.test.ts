@@ -687,3 +687,122 @@ describe('fix 1, C: from the task review', () => {
     expect(SUBJECT.big).toBe(SUBJECT.thin); expect(SUBJECT.young).toBe(SUBJECT.old); expect(SUBJECT.big).not.toBe(SUBJECT.young);
   });
 });
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Fix round 2: no character praise in a rating finding, no effort praise under a negative key, a word true of every key of its occasion, likes against character, the mind trait, positions, height
+describe('fix 2: wordings', () => {
+  /** A man's character praised: said only where the report shows a positive character finding (`char:work+`, `char:lead`, the personality keys). */
+  const KID = /\b(nice|lovely|good|great|sweet|fine|bright|calm|unflappable|sensitive|decent|polite|humble|smart) kid\b|\bpolite\b/i;
+  const PRAISE = /trust|nice kid|lovely kid|good kid|great kid|sweet kid|polite|good family|great teammate|glue|captain|leader|loves him|room listens|works harder|nobody works|lives in the gym|never saw a man want it more|no one trains|first on the ice|real thing|I would sign him/i;
+  /** Keys and occasions where a positive character finding is what is told (so a word of the man's character may be kind there). */
+  const KIND = new Set(['work+', 'lead', 'loyal', 'humble', 'room', 'keel', 'even', 'dog', 'lovedInRoom', 'sticksUp', 'char:work+', 'char:lead', 'WORD.work+']);
+  const worryKeys = (): string[] => CATALOGUE.filter((e) => e.kind === 'worry').map((e) => e.key);
+  const textsOf = (key: string): string[] => [...WORDINGS[key]!.map((w) => w.text), ...Object.values(TEMPLATES[OCCASION_OF[key]!]!).flat().map((raw) => parseWording(raw as string).text)];
+
+  it('1: no "nice kid", "lovely kid", "good kid", "great kid", "sweet kid", "polite" (or any kid with a praising adjective) outside the positive character wordings: every table, every voice', () => {
+    let n = 0;
+    for (const { key, w } of allWordings()) {
+      if (KIND.has(key)) continue;
+      n++;
+      expect(w.text, `${key}: ${w.text}`).not.toMatch(KID);
+    }
+    expect(n).toBeGreaterThan(900);
+  });
+
+  it('1: a man shown with a negative character word (Trouble in the room, Egotistical, Looks out for himself, Lazy, Casual) hears no praise of his character from any occasion his word can come from: every template of every voice, statically', () => {
+    const OUT = new Set(['char:work+', 'char:lead']);   // the only occasions gated on a positive character finding (`wordOf` leaves them out when a bad word is shown)
+    let n = 0;
+    for (const [occ, by] of Object.entries(TEMPLATES)) {
+      if (OUT.has(occ)) continue;
+      for (const [voice, list] of Object.entries(by)) for (const raw of list as readonly string[]) { n++; expect(raw, `${occ} (${voice})`).not.toMatch(PRAISE); }
+    }
+    for (const [k, list] of Object.entries(WORD)) { if (k === 'work+') continue; for (const raw of list) { n++; expect(raw, `WORD.${k}`).not.toMatch(PRAISE); } }
+    expect(n).toBeGreaterThan(400);
+  });
+
+  it('1: a warm scout (and every other voice) never praises the character of a man shown with a negative character word, over seven classes (the case is built: the men are counted)', () => {
+    const NEG = new Set(['Trouble in the room', 'Egotistical', 'Looks out for himself', 'Lazy', 'Casual']);
+    let neg = 0, words = 0;
+    for (const s of scoutsByVoice('none', 0.55)) for (const seed of SEEDS) {
+      const st = classState(seed, 7, s);
+      for (const p of st.prospects!) {
+        const r = report(st, p, past)!;
+        if (r.character === null || !r.character.words.some((x) => NEG.has(x))) continue;
+        neg++;
+        if (r.word === null) continue;
+        words++;
+        expect(r.word.text, `${voiceOf(s)} ${p.id}: ${r.character.words.join(', ')}`).not.toMatch(PRAISE);
+      }
+    }
+    expect(neg).toBeGreaterThan(300); expect(words).toBeGreaterThan(100);
+  });
+
+  it('2: no effort praise under a negative key: no worry wording and no worry template says works at, working on, tries hard, wants to do, gentle, will improve, will come with work, puts in the work', () => {
+    const EFFORT = /works? at\b|working (on|at)|tries hard|trying hard|wants? to do|gentle|will improve|will come with work|puts? in the work/i;
+    let n = 0;
+    for (const k of worryKeys()) for (const w of WORDINGS[k]!) { n++; expect(w.text, `${k}: ${w.text}`).not.toMatch(EFFORT); }
+    for (const [occ, by] of Object.entries(TEMPLATES)) {
+      if (!occ.startsWith('worry:')) continue;
+      for (const raw of Object.values(by).flat()) { n++; expect(raw as string, occ).not.toMatch(EFFORT); }
+    }
+    expect(n).toBeGreaterThan(300);
+  });
+
+  it('3: a word is true of every key of its occasion: blocking and sticks, power and finishing are told apart', () => {
+    const NOT: [string, RegExp][] = [
+      ['bodyOnLine', /stick|poke/i], ['stick', /block/i], ['weakShot', /finish/i], ['noFinish', /power|heavy|weight|pace|zip|heat|velocity|scare|soft shot/i],
+      ['wildSlap', /finish/i], ['noBlocks', /stick/i], ['poorStick', /block|pay the price/i],
+    ];
+    for (const [k, rx] of NOT) for (const t of textsOf(k)) expect(t, `${k}: ${t}`).not.toMatch(rx);
+    for (const [a, b] of [['bodyOnLine', 'stick'], ['weakShot', 'noFinish'], ['weakShot', 'wildSlap'], ['noFinish', 'wildSlap'], ['noBlocks', 'poorStick']]) expect(OCCASION_OF[a], `${a} / ${b}`).not.toBe(OCCASION_OF[b]);
+    for (const [k] of NOT) {
+      const occ = OCCASION_OF[k]!, n = Object.values(TEMPLATES[occ]!).reduce((s, l) => s + l.length, 0);
+      expect(n, occ).toBeGreaterThanOrEqual(occ.startsWith('worry:') ? 8 : 6);
+    }
+  });
+
+  it('4: a like does not sit beside the opposite character: compete and motor with lazy and work- (the stronger kept), over the sample', () => {
+    const pairs: [string, string][] = [['compete', 'lazy'], ['compete', 'work-'], ['motor', 'lazy'], ['motor', 'work-']];
+    for (const [a, b] of pairs) expect(clash(a, b), `${a} / ${b}`).toBe(true);
+    let competes = 0, motors = 0;
+    for (const { p, likes, worries, chars } of sample()) {
+      const shown = [...likes, ...worries, ...chars];
+      if (likes.includes('compete')) competes++;
+      if (likes.includes('motor')) motors++;
+      for (const [a, b] of pairs) expect(shown.includes(a) && shown.includes(b), `${p.id}: ${a} with ${b}`).toBe(false);
+    }
+    expect(competes).toBeGreaterThan(100); expect(motors).toBeGreaterThan(100);
+  });
+
+  it('5: the +mind wordings of every voice speak of the mind only: no tough, fight, battle, never quits, heart', () => {
+    const voices = new Set<string>();
+    for (const w of WORDINGS['+mind']!) { expect(w.text, w.text).not.toMatch(/tough|fight|battl|never quits|heart/i); voices.add(w.voice ?? 'plain'); }
+    expect(voices.size).toBe(5);
+  });
+
+  it('6: a wording with "wing" is for wingers: a centre or a defenceman never gets one (traits, likes, worries, note, word)', () => {
+    const WING = /\bwing(er)?s?\b/i;
+    for (const { key, w } of allWordings()) if (WING.test(w.text)) expect(w.need.includes('W') || ENTRY[key]?.cond?.includes('W'), `${key}: ${w.text}`).toBe(true);
+    let seen = 0;
+    for (const { p, r } of sample()) {
+      const lines = [...r.traits, ...r.likes, ...r.worries, ...(r.character === null ? [] : [r.character.note]), ...(r.word === null ? [] : [r.word.text])];
+      if (p.position === 'C' || p.position === 'LD' || p.position === 'RD') for (const l of lines) expect(l, `${p.position}: ${l}`).not.toMatch(WING);
+      else if (p.position === 'LW' || p.position === 'RW') seen += lines.filter((l) => WING.test(l)).length;
+    }
+    expect(seen).toBeGreaterThan(0);
+  });
+
+  it('7: "Among the tallest in the class" is for men of 77 in or more; under that the numbers voice says taller than most', () => {
+    for (const { key, w } of allWordings()) if (/tallest/i.test(w.text)) expect(w.need.includes('tallest' as never), `${key}: ${w.text}`).toBe(true);
+    expect(fits(['tallest'], { height: 76, weight: 200, position: 'LD' })).toBe(false);
+    expect(fits(['tallest'], { height: 77, weight: 200, position: 'LD' })).toBe(true);
+    let tallest = 0, taller = 0;
+    for (const { p, r } of sample()) {
+      for (const l of [...r.traits, ...r.likes, ...r.worries, ...(r.word === null ? [] : [r.word.text])]) {
+        if (/tallest/i.test(l)) { tallest++; expect(p.height, l).toBeGreaterThanOrEqual(77); }
+        if (/taller than most/i.test(l)) { taller++; expect(p.height, l).toBeGreaterThanOrEqual(74); }
+      }
+    }
+    expect(tallest + taller).toBeGreaterThan(0);
+  });
+});

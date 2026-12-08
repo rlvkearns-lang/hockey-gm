@@ -364,8 +364,8 @@ function wordOf(st: LeagueState, p: Prospect, by: ScoutRead, read: StaffRead, fi
   if (known.likes) told(written.likes, 'like');
   if (known.worries) told(written.worries, 'worry');
   if (known.character) {
-    // A word of his character is built on a finding the report shows, and never praises a man whose report shows him in a bad light (Trouble in the room, Egotistical, Looks out for himself, Lazy).
-    const shown = characterWords(findings).keys, bad = shown.some((k) => k === 'trouble' || k === 'ego' || k === 'disloyal' || k === 'lazy');
+    // A word of his character is built on a finding the report shows, and never praises a man whose report shows him in a bad light (Trouble in the room, Egotistical, Looks out for himself, Lazy, Casual).
+    const shown = characterWords(findings).keys, bad = shown.some((k) => k === 'trouble' || k === 'ego' || k === 'disloyal' || k === 'lazy' || k === 'work-');
     const strong = findings.filter((f) => f.kind === 'character' && f.strength >= F.strong && shown.includes(f.key) && CHAR_OCCASION[f.key] !== undefined && !(bad && (f.key === 'lead' || f.key === 'work+')))
       .sort((a, b) => b.strength - a.strength || (a.key < b.key ? -1 : 1))[0];
     if (strong !== undefined) options.push(CHAR_OCCASION[strong.key]!);

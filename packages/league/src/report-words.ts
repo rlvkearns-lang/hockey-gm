@@ -2,7 +2,7 @@
  * The words of a report: plain hockey language, short phrases (under 70 characters), no real names. `LINES` holds the wordings of every finding key (a trait or a like reads
  * the positive key, a worry its own): at least five a key, a line fixed by the scout, the prospect and the key, so a player's report does not change wording between visits.
  * A wording may carry tags (`tags|text`): a voice (`plain`, `blunt`, `oldSchool`, `numbers`, `warm`: a scout of that voice uses the wordings of his voice for a key when it has any, the
- * untagged ones otherwise) and conditions on the man's visible facts (`tall`: 74 in or more, `short`: 71 in or less, `light`: 180 lb or less, `heavy`: 195 lb or more, `F` forward, `D` defenceman, `C` centre, `W` winger, `G` goalie, `S` skater):
+ * untagged ones otherwise) and conditions on the man's visible facts (`tall`: 74 in or more, `tallest`: 77 in or more, `short`: 71 in or less, `light`: 180 lb or less, `heavy`: 195 lb or more, `F` forward, `D` defenceman, `C` centre, `W` winger, `G` goalie, `S` skater):
  * a wording that names a body, a position or a role is only said of a man it is true of. `TEMPLATES` hold a scout's own word, by occasion and voice.
  */
 import type { Leaning } from './types';
@@ -10,7 +10,7 @@ import { hashString } from './util';
 
 export type Voice = 'plain' | 'blunt' | 'oldSchool' | 'numbers' | 'warm';
 export const VOICES: readonly Voice[] = ['plain', 'blunt', 'oldSchool', 'numbers', 'warm'];
-export type Cond = 'tall' | 'short' | 'light' | 'heavy' | 'F' | 'D' | 'C' | 'W' | 'G' | 'S';
+export type Cond = 'tall' | 'tallest' | 'short' | 'light' | 'heavy' | 'F' | 'D' | 'C' | 'W' | 'G' | 'S';
 export type Body = { height: number; weight: number; position: string };
 export type Wording = { text: string; voice?: Voice; need: Cond[] };
 
@@ -20,6 +20,7 @@ export function fits(need: readonly Cond[], body: Body): boolean {
   return need.every((c) => {
     switch (c) {
       case 'tall': return body.height >= 74;
+      case 'tallest': return body.height >= 77;
       case 'short': return body.height <= 71;
       case 'light': return body.weight <= 180;
       case 'heavy': return body.weight >= 195;
@@ -61,7 +62,7 @@ const RAW: Record<string, readonly string[]> = {
   '-physical': ['Gets pushed around', 'Needs to get stronger', 'Gives way along the boards', 'Avoids contact'],
   '+defence': ['Reads the play well without the puck', 'Good stick, breaks up plays', 'Blocks shots and closes lanes', 'Responsible in his own zone', 'blunt|Defends well and keeps it simple', 'oldSchool|Does the dirty work in his own end', 'warm|Always in the right spot, a pleasure to watch', 'numbers|Shuts down chances before they start'],
   '-defence': ['Loose in his own end', 'Gives up chances away from the puck', 'Defending needs a lot of work', 'Poor stick in coverage'],
-  '+mind': ['Smart player who competes hard', 'High hockey sense', 'Calm under pressure', 'Plays with an edge, never quits', 'blunt|Smart, tough, never quits', 'oldSchool|Thinks the game and fights for every inch', 'warm|Bright kid who plays with his heart', 'numbers|Makes the right play and keeps fighting'],
+  '+mind': ['Smart player who makes good decisions', 'High hockey sense', 'Calm under pressure', 'Reads the play and keeps his poise', 'blunt|Smart, calm, makes the right play', 'oldSchool|Thinks the game and keeps his head', 'warm|Bright player with a calm head', 'numbers|Makes the right play and keeps his composure'],
   '-mind': ['Hockey sense is a question', 'Takes bad penalties', 'Presses and forces plays', 'Compete level comes and goes'],
   '+reflex': ['Quick in the crease, makes the big save', 'Fast side to side', 'Reflexes are a real strength', 'Tracks and reacts to every shot', 'blunt|Quick. Gets across and gets to everything', 'oldSchool|Stops pucks he has no business stopping', 'warm|Exciting to watch, springs across the crease', 'numbers|Stays with the play side to side, rarely beaten clean'],
   '-reflex': ['Slow to recover after a save', 'Beaten on quick plays', 'Lateral movement is a concern', 'Reflexes are average'],
@@ -69,11 +70,11 @@ const RAW: Record<string, readonly string[]> = {
   '-position': ['Leaves rebounds in play', 'Out of position too often', 'Positioning needs polish', 'Gives up second chances'],
   '+glove': ['Strong glove, sticks to pucks', 'Blocker side is sharp', 'Good hands, tracks the puck in', 'Catches almost everything', 'blunt|Soft hands in the crease, nothing gets by', 'oldSchool|Hands like a trap, glove and blocker both', 'warm|Great hands, loves to snatch one out of the air', 'numbers|Holds on to the puck on both sides'],
   '-glove': ['Glove hand is a weakness', 'Fights the puck at times', 'Soft on the blocker side', 'Hands lack polish'],
-  '+poise': ['Calm in the big moments', 'Plays the puck well', 'Never rattled', 'Plays the puck like a third defenceman', 'blunt|Does not rattle, handles the puck', 'oldSchool|Cool head, quiet in the crease', 'warm|Unflappable kid, nothing bothers him', 'numbers|Stays level after a goal, moves the puck cleanly'],
+  '+poise': ['Calm in the big moments', 'Plays the puck well', 'Never rattled', 'Plays the puck like a third defenceman', 'blunt|Does not rattle, handles the puck', 'oldSchool|Cool head, quiet in the crease', 'warm|Unflappable in net, nothing bothers him', 'numbers|Stays level after a goal, moves the puck cleanly'],
   '-poise': ['Rattled after a bad goal', 'Rarely plays the puck', 'Poise comes and goes', 'Lets in the soft one'],
 
   // ---- the facts
-  big: ['tall|Big frame, grown into it', 'tall|Size to play in the NHL', 'tall|Long and strong for his age', 'tall|Imposing size', 'blunt|Big. Plain and simple', 'oldSchool|Has the frame to take punishment', 'warm|Grew into a strong young man, and still growing', 'numbers|Among the tallest in the class'],
+  big: ['tall|Big frame, grown into it', 'tall|Size to play in the NHL', 'tall|Long and strong for his age', 'tall|Imposing size', 'blunt|Big. Plain and simple', 'oldSchool|Has the frame to take punishment', 'warm|Grew into a strong young man, and still growing', 'tall tallest numbers|Among the tallest in the class', 'tall numbers|Taller than most of the class'],
   small: ['short|Undersized', 'short|Small for the pro game', 'Size is a worry', 'short|Small for his role', 'blunt short|Too small for the NHL', 'oldSchool|Bigger men will test him every night', 'warm|Plays bigger than the number on his height', 'numbers|Gives up size to most of the men he faces'],
   thin: ['Needs to add weight', 'Frame is thin', 'Has to fill out', 'Not much weight on his frame', 'blunt|Too thin for the pro game', 'oldSchool|Needs a few years of meals and weights', 'warm|Will fill out, he is still a boy', 'numbers|Lighter than most of the men he faces'],
   young: ['Young for the class', 'Born late, still growing', 'Has time to develop', 'Younger than most of the class', 'blunt|Still a kid, with years of growth to come', 'oldSchool|Birthday late in the year, plenty of runway', 'warm|Still growing into himself, a long road ahead', 'numbers|Months younger than most of the class'],
@@ -88,9 +89,9 @@ const RAW: Record<string, readonly string[]> = {
   heavyShot: ['Hard shot, the puck arrives in a hurry', 'Shot has real power behind it', 'Rips it from distance', 'Goalies hear it before they see it', 'blunt|Shoots it through people', 'oldSchool|Shot that stings through the pads', 'warm|You hear his shot from the stands', 'numbers|Velocity on every shot, wrist or slap'],
   passer: ['Sees the pass before it is there', 'Puts the puck on the tape', 'Threads it through the seam', 'Always has the next play in his head', 'blunt|Best passer in the group', 'oldSchool|Finds the open man with eyes in the back of his head', 'warm|Loves to set people up, always looking for the open man', 'numbers|Sets up a chance nearly every shift'],
   hands: ['Hands in tight, beats men one on one', 'Dangles out of trouble', 'Slippery with the puck', 'Pulls the puck through a stick and a skate', 'blunt|Stickhandles through anyone', 'oldSchool|Never loses the puck in a scrum', 'warm|Fun to watch with the puck', 'numbers|Rarely loses the puck, wins most one-on-ones'],
-  poise: ['Never in a hurry with the puck', 'Waits for the play to open', 'Holds it a beat longer and makes the play', 'Poised, patient, and confident with the puck', 'blunt|Cool as anything', 'oldSchool|Does not panic, big game or not', 'warm|Calm kid, nothing rattles him', 'numbers|Makes the right play when the lane closes'],
+  poise: ['Never in a hurry with the puck', 'Waits for the play to open', 'Holds it a beat longer and makes the play', 'Poised, patient, and confident with the puck', 'blunt|Cool as anything', 'oldSchool|Does not panic, big game or not', 'warm|Calm with the puck, nothing rattles him', 'numbers|Makes the right play when the lane closes'],
   smart: ['Thinks the game a step ahead', 'Always in the right spot', 'Good hockey brain', 'Reads the ice before the play happens', 'blunt|Smart, simple as that', 'oldSchool|Knows where the puck is going', 'warm|Reads the game two plays ahead', 'numbers|Makes the right read most nights'],
-  speed: ['F|Real jets, gets behind the defence', 'F|Flies up the wing', 'Top speed to burn', 'Wears men out chasing him', 'blunt|Fast. Faster than anyone here', 'oldSchool|Can really skate, the other team cannot catch him', 'warm|Pure joy watching him skate', 'numbers|Wins the race to the puck almost every time'],
+  speed: ['F|Real jets, gets behind the defence', 'W|Flies up the wing', 'Top speed to burn', 'Wears men out chasing him', 'blunt|Fast. Faster than anyone here', 'oldSchool|Can really skate, the other team cannot catch him', 'warm|Pure joy watching him skate', 'numbers|Wins the race to the puck almost every time'],
   firstStep: ['Explosive first three steps', 'Quick feet, turns on a dime', 'Quick off the mark and shifty on his edges', 'Gets to the puck before anyone sets', 'blunt|Gets going in a blink', 'oldSchool|Lightning out of the corner', 'warm|Quick on his feet and fun to watch', 'numbers|Wins the first three strides, again and again'],
   strong: ['Strong on his skates, hard to knock down', 'Wins the board battles with leverage', 'Strong through the legs and core, and he uses it', 'Bounces off checks and keeps going', 'blunt|Stronger than he looks', 'oldSchool|A man among boys on the puck', 'warm|Strong in the legs and the core', 'numbers|Rarely goes down, rarely moved off the puck'],
   bigAndMoves: ['Skates well for his size', 'Big man who can really move', 'Long strides cover the ice in a hurry', 'Size and feet together, a rare mix', 'blunt|Big, and he skates', 'oldSchool|Size and feet, you cannot teach either', 'warm|Gentle giant on skates, moves beautifully', 'numbers|Keeps up with the fast ones despite his reach'],
@@ -109,33 +110,33 @@ const RAW: Record<string, readonly string[]> = {
   lovedInRoom: ['The room loves him', 'Teammates gravitate to him', 'Glue in the dressing room', 'Everyone wants him on their team', 'blunt|Everybody likes him. Everybody', 'oldSchool|Glue guy, good in the room', 'warm|Great teammate, always laughing with the group', 'numbers|Every team he has played on says the same thing'],
 
   // ---- worries
-  softForSize: ['tall|Does not use his size', 'tall|Plays smaller than his frame', 'tall|Avoids contact for a man his size', 'tall|Has the body, not the edge', 'tall blunt|Big and soft', 'tall oldSchool|Wants no part of the corners', 'tall warm|Lovely kid, too polite on the ice', 'tall numbers|Should be hitting more, and is not'],
+  softForSize: ['tall|Does not use his size', 'tall|Plays smaller than his frame', 'tall|Avoids contact for a man his size', 'tall|Has the body, not the edge', 'tall blunt|Big and soft', 'tall oldSchool|Wants no part of the corners', 'tall warm|Has the body, not yet the edge', 'tall numbers|Should be hitting more, and is not'],
   nervous: ['Nervous with the puck', 'Rushes when the pressure is on', 'Gets tight in big moments', 'Hurries the play when a man closes', 'blunt|Panics with the puck', 'oldSchool|Hot potato, cannot wait to pass it', 'warm|Still learning to stay calm out there', 'numbers|Makes mistakes when a man closes on him'],
   needsPush: ['Needs a bit of pushing', 'Gives up on plays', 'Fades out of the battles', 'Does not always pay the price', 'blunt|Needs a push', 'oldSchool|Has to be told to compete', 'warm|Needs a nudge to play harder', 'numbers|Disappears for stretches of games'],
-  slowFeet: ['Slow feet', 'Slow first step, hard to turn', 'Stuck in mud on the first three strides', 'Cannot turn quickly enough for the pro game', 'blunt|Feet are slow', 'oldSchool|Gets caught flat-footed against quick men', 'warm|Working on his skating, still a step slow', 'numbers|Gets beat to pucks by a stride'],
+  slowFeet: ['Slow feet', 'Slow first step, hard to turn', 'Stuck in mud on the first three strides', 'Cannot turn quickly enough for the pro game', 'blunt|Feet are slow', 'oldSchool|Gets caught flat-footed against quick men', 'warm|Still a step slow on his skates', 'numbers|Gets beat to pucks by a stride'],
   noTopGear: ['No top gear', 'F|Cannot beat the defence wide', 'Not a burner', 'Straight-line speed is average at best', 'blunt|Not fast enough', 'oldSchool|Will get caught from behind', 'warm|Not a burner, but he gets there', 'numbers|Top speed sits below the group'],
   offAwareness: ['Poor offensive awareness', 'Does not see the play developing', 'Misses the open man', 'Offence comes from instinct only', 'blunt|Does not see the ice', 'oldSchool|Head down, misses the play', 'warm|Still learning where to be in the offensive zone', 'numbers|Misses the open man too often'],
-  caughtOut: ['Gets caught out', 'Chases the puck and loses his man', 'Wanders out of position', 'Caught up the ice when it turns over', 'blunt|Out of position again', 'oldSchool|Hangs around the puck and leaves his man', 'warm|Means well, ends up in the wrong spot', 'numbers|Caught up ice on too many goals against'],
-  turnovers: ['Turns the puck over too much', 'Gives it away in his own end', 'Coughs it up under pressure', 'Forces plays that are not there', 'blunt|Gives it away', 'oldSchool|Careless with the puck', 'warm|Tries too much and loses it', 'numbers|Too many giveaways for his minutes'],
+  caughtOut: ['Gets caught out', 'Chases the puck and loses his man', 'Wanders out of position', 'Caught up the ice when it turns over', 'blunt|Out of position again', 'oldSchool|Hangs around the puck and leaves his man', 'warm|Ends up in the wrong spot more often than not', 'numbers|Caught up ice on too many goals against'],
+  turnovers: ['Turns the puck over too much', 'Gives it away in his own end', 'Coughs it up under pressure', 'Forces plays that are not there', 'blunt|Gives it away', 'oldSchool|Careless with the puck', 'warm|The puck gets away from him too often', 'numbers|Too many giveaways for his minutes'],
   badPenalties: ['Takes bad penalties', 'Retaliates', 'Hooks and holds when he is beaten', 'Costs his side in the box', 'blunt|Sits in the box too much', 'oldSchool|Takes the second shot, the one the ref sees', 'warm|Pushes it a little too far and pays for it', 'numbers|Too many penalties for his minutes'],
-  weakShot: ['Shot lacks power', 'Goalies are not scared of his shot', 'Not much heat on the shot', 'Needs more zip on the shot', 'blunt|No shot to speak of', 'oldSchool|Soft shot, the goalie eats it', 'warm|Shot will come with strength', 'numbers|Shots reach the goalie with little pace'],
+  weakShot: ['Shot lacks power', 'Goalies are not scared of his shot', 'Not much heat on the shot', 'Needs more zip on the shot', 'blunt|No shot to speak of', 'oldSchool|Soft shot, the goalie eats it', 'warm|Shot has no sting yet', 'numbers|Shots reach the goalie with little pace'],
   noFinish: ['Does not finish his chances', 'Shoots it into the goalie', 'Hands go cold in front of the net', 'Gets the looks, misses the net', 'blunt|Cannot finish', 'oldSchool|Gets the chances and wastes them', 'warm|Great looks, the puck just will not go in', 'numbers|Chances in, goals out, the ratio is poor'],
   weak: ['Gets pushed around', 'Needs to get stronger', 'Loses puck battles to stronger men', 'Weak through the legs and core', 'blunt|Loses battles on the wall', 'oldSchool|Will get knocked off the puck by grown men', 'warm|Needs a few summers in the gym', 'numbers|Loses most of his board battles'],
-  shyContact: ['Avoids contact', 'Shies away from the corners', 'Plays on the outside', 'Does not like the rough stuff', 'blunt|Stays out of the corners', 'oldSchool|Hits? Not him', 'warm|Gentle player, steers clear of the rough stuff', 'numbers|Rarely finishes a check'],
+  shyContact: ['Avoids contact', 'Shies away from the corners', 'Plays on the outside', 'Does not like the rough stuff', 'blunt|Stays out of the corners', 'oldSchool|Hits? Not him', 'warm|Plays on the outside, steers clear of the rough stuff', 'numbers|Rarely finishes a check'],
   fragile: ['Injury prone', 'Gets banged up', 'Body has let him down before', 'Misses too much time', 'blunt|Hurt too often', 'oldSchool|Cannot stay in the lineup', 'warm|Unlucky with the bumps and bruises', 'numbers|Games missed add up'],
   fades: ['Fades late in games', 'Runs out of gas', 'Legs go in the third', 'Shifts get shorter as the night goes on', 'blunt|Tires', 'oldSchool|Cannot go sixty minutes yet', 'warm|Needs to build his legs for the long season', 'numbers|Third-period legs are not there'],
   drawsLost: ['C|Loses draws', 'C|Loses too many faceoffs', 'C|Starts shifts without the puck', 'C|Beaten on the dot by stronger men', 'C blunt|Cannot win a draw', 'C oldSchool|Centre who gets beaten on the dot', 'C warm|Still learning the dot', 'C numbers|Wins well under half his draws'],
   notTeam: ['Not a team player', 'Plays his own game', 'Keeps to himself, away from the group', 'Does not make his linemates better', 'blunt|Teammates do not enjoy playing with him', 'oldSchool|Lone wolf, not one for the team', 'warm|Needs to learn to lean on his teammates', 'numbers|Passes up the extra pass when he can'],
   selfFirst: ['Plays for his own numbers', 'Chases points', 'Plays for the highlight', 'Wants the credit', 'blunt|Cares about his stats, not the win', 'oldSchool|Me first, team second', 'warm|Wants the spotlight, will grow out of it', 'numbers|Stats matter to him more than results'],
   foldsUp: ['Goes down easy', 'Wilts when the game turns physical', 'Does not like it when it gets rough', 'Bounces off the boards and stays down', 'blunt|Gets knocked down and stays there', 'oldSchool|Goes soft when the playoffs get tough', 'warm|Needs to toughen up, and he will', 'numbers|Comes off the puck when a man leans on him'],
-  noBlocks: ['Does not block shots', 'Gets out of the lane', 'Ducks out of the way', 'Not one to pay the price in front of his goalie', 'blunt|Will not block a shot', 'oldSchool|Will not step in front of a slapshot', 'warm|Not his strength yet, but he is working on it', 'numbers|Few blocks for his minutes'],
-  poorStick: ['Stick is dead in coverage', 'Does not break up plays', 'Passes go right through his stick', 'Stick is no help in his own end', 'blunt|Stick does nothing', 'oldSchool|Stick on the ice? Not him', 'warm|Working on his stick and getting better', 'numbers|Rarely takes the puck away'],
+  noBlocks: ['Does not block shots', 'Gets out of the lane', 'Ducks out of the way', 'Not one to pay the price in front of his goalie', 'blunt|Will not block a shot', 'oldSchool|Will not step in front of a slapshot', 'warm|Blocking shots is not his strength yet', 'numbers|Few blocks for his minutes'],
+  poorStick: ['Stick is dead in coverage', 'Does not break up plays', 'Passes go right through his stick', 'Stick is no help in his own end', 'blunt|Stick does nothing', 'oldSchool|Stick on the ice? Not him', 'warm|His stick is not much help yet', 'numbers|Rarely takes the puck away'],
   dull: ['Slow to read the play', 'Thinks the game a step behind', 'Reacts instead of anticipating', 'Hockey sense is a question', 'blunt|Not smart with the puck', 'oldSchool|Plays on instinct, no plan', 'warm|The game comes fast for him right now', 'numbers|Makes the wrong read too often'],
   noPass: ['Passes miss the tape', 'Hard to receive his passes', 'Forces the pass that is not there', 'Passes are off target', 'blunt|Cannot pass', 'oldSchool|Hits the other team\'s stick more than his own', 'warm|Still learning to find the open man', 'numbers|Completes too few passes under pressure'],
   noTips: ['Cannot get a stick on pucks around the net', 'Misses the deflection', 'Hand-eye is not there', 'Fans on the puck in tight', 'blunt|Cannot tip a puck', 'oldSchool|Lost around the crease, no touch', 'warm|Still finding his hands around the net', 'numbers|Misses the tip more than he gets it'],
-  oneTrick: ['Cannot beat a man one on one', 'Predictable with the puck', 'Straight ahead, no moves', 'Does not have the dangle to get around anyone', 'blunt|No moves', 'oldSchool|Plays it straight, so they play him straight', 'warm|Wants to be more creative, still working at it', 'numbers|Loses most of his one-on-one battles with the puck'],
+  oneTrick: ['Cannot beat a man one on one', 'Predictable with the puck', 'Straight ahead, no moves', 'Does not have the dangle to get around anyone', 'blunt|No moves', 'oldSchool|Plays it straight, so they play him straight', 'warm|Not creative enough with the puck yet', 'numbers|Loses most of his one-on-one battles with the puck'],
   hotHead: ['Lets his temper get the best of him', 'Loses his cool when things go wrong', 'Short fuse', 'Wears his frustration where everybody sees it', 'blunt|Short fuse', 'oldSchool|Boils over at the wrong time', 'warm|Cares a lot, sometimes too much', 'numbers|Frustration shows after a bad shift'],
-  unsteady: ['Off balance on his skates', 'Falls down too easily', 'Edges are shaky under contact', 'Loses his feet when a man leans on him', 'blunt|Falls down', 'oldSchool|Cannot stay on his skates in traffic', 'warm|Balance will come with work', 'numbers|Goes down more than most on contact'],
+  unsteady: ['Off balance on his skates', 'Falls down too easily', 'Edges are shaky under contact', 'Loses his feet when a man leans on him', 'blunt|Falls down', 'oldSchool|Cannot stay on his skates in traffic', 'warm|Balance is not there yet', 'numbers|Goes down more than most on contact'],
   wildSlap: ['S|Slapshot sprays all over', 'S|Winds up and misses the net', 'S|One-timer is not on target', 'S|Slapper is loud and loose', 'S blunt|Cannot hit the net with a slapper', 'S oldSchool|Long wind-up, nothing to show for it', 'S warm|Slapper will tighten up with reps', 'S numbers|Misses the net often on the one-timer'],
 
   // ---- goalie likes
@@ -146,17 +147,17 @@ const RAW: Record<string, readonly string[]> = {
   gGlove: ['G|Quick glove, snatches pucks', 'G|Catches it clean', 'G|Robs shooters high glove side', 'G|Glove hand is a weapon', 'G blunt|Glove is money', 'G oldSchool|Glove like a trap', 'G warm|Pretty glove save, reaches out and grabs it', 'G numbers|Rarely loses a puck off the glove'],
   gBlocker: ['G|Blocker hand is sharp', 'G|Turns pucks aside with the blocker', 'G|Directs the puck to the corner', 'G|Rarely fooled on the stick side', 'G blunt|Blocker side is shut', 'G oldSchool|Never beaten on the stick side', 'G warm|Steady blocker, rarely fooled', 'G numbers|Blocker-side shots rarely beat him'],
   gPlaysPuck: ['G|Moves the puck out quickly', 'G|Handles dump-ins for his defence', 'G|Stickhandling is a real asset', 'G|Starts the breakout from his net', 'G blunt|Good with the stick', 'G oldSchool|Stops the dump-in and starts the breakout', 'G warm|Makes the first pass a good one, every time', 'G numbers|Gets the puck to his defence cleanly'],
-  gCalm: ['G|Does not rattle', 'G|Shakes off a goal in seconds', 'G|Even after a bad one, he is the same', 'G|Next-save mindset', 'G blunt|Does not blink', 'G oldSchool|Ice in his veins', 'G warm|Unflappable kid, nothing bothers him', 'G numbers|Bounces back after a goal against'],
+  gCalm: ['G|Does not rattle', 'G|Shakes off a goal in seconds', 'G|Even after a bad one, he is the same', 'G|Next-save mindset', 'G blunt|Does not blink', 'G oldSchool|Ice in his veins', 'G warm|Unflappable in net, nothing bothers him', 'G numbers|Bounces back after a goal against'],
 
   // ---- goalie worries
-  gSlowReact: ['G|Slow to react', 'G|Late on the quick shot', 'G|Eyes ahead of his hands', 'G|Beaten by a quick release', 'G blunt|Too slow', 'G oldSchool|Sees it late, gets there later', 'G warm|Reactions can be taught, but they are not there yet', 'G numbers|Gives up too many high-danger chances'],
-  gSlides: ['G|Slow side to side', 'G|Cannot cover the cross-crease play', 'G|Left behind on east-west plays', 'G|Pushes are late and loose', 'G blunt|Cannot get across', 'G oldSchool|Seam passes beat him all day', 'G warm|Working on his slide, still raw', 'G numbers|Cross-ice goals against are a trend'],
+  gSlowReact: ['G|Slow to react', 'G|Late on the quick shot', 'G|Eyes ahead of his hands', 'G|Beaten by a quick release', 'G blunt|Too slow', 'G oldSchool|Sees it late, gets there later', 'G warm|Reactions are not there yet', 'G numbers|Gives up too many high-danger chances'],
+  gSlides: ['G|Slow side to side', 'G|Cannot cover the cross-crease play', 'G|Left behind on east-west plays', 'G|Pushes are late and loose', 'G blunt|Cannot get across', 'G oldSchool|Seam passes beat him all day', 'G warm|Still raw side to side', 'G numbers|Cross-ice goals against are a trend'],
   gOutOfPos: ['G|Plays too deep in his net', 'G|Shaky on his angles', 'G|Stands too far back', 'G|A step off the post', 'G blunt|Bad angles', 'G oldSchool|Out of position, again', 'G warm|Still learning his angles', 'G numbers|Leaves net open on shots he should stop'],
   gSpills: ['G|Spills rebounds', 'G|Leaves juicy rebounds', 'G|Cannot control the puck off his pads', 'G|Kicks it right back to the shooter', 'G blunt|Rebounds everywhere', 'G oldSchool|Gives them a second look every time', 'G warm|Needs to tidy up his rebounds', 'G numbers|Second-chance goals against pile up'],
-  gSoftGlove: ['G|Soft glove', 'G|Pucks pop out of the glove', 'G|Misses with the glove high', 'G|Drops what he should hold', 'G blunt|Glove is weak', 'G oldSchool|Hands let him down', 'G warm|Glove needs work, nothing a summer cannot fix', 'G numbers|Glove-side goals against run high'],
+  gSoftGlove: ['G|Soft glove', 'G|Pucks pop out of the glove', 'G|Misses with the glove high', 'G|Drops what he should hold', 'G blunt|Glove is weak', 'G oldSchool|Hands let him down', 'G warm|Glove is not there yet', 'G numbers|Glove-side goals against run high'],
   gWeakBlocker: ['G|Weak on the blocker side', 'G|Pucks off the blocker go to trouble', 'G|Blocker hand is slow', 'G|Beaten stick side', 'G blunt|Blocker leaks', 'G oldSchool|Shooters pick the stick side on him', 'G warm|Blocker side still needs polish', 'G numbers|Stick-side goals against run high'],
   gNoPuck: ['G|Poor with the puck', 'G|Gives it away when he plays it', 'G|Dump-ins cause him trouble', 'G|Should stay in his net', 'G blunt|Leave the puck alone', 'G oldSchool|Stops the puck, plays nothing', 'G warm|Still learning to play the puck', 'G numbers|Turns it over when he tries to play it'],
-  gRattled: ['G|Loses his composure after a goal against', 'G|Does not recover from the soft one', 'G|Head drops after one goes in', 'G|Goals against come in bunches', 'G blunt|One bad goal, bad night', 'G oldSchool|Wears every goal on his face', 'G warm|Sensitive kid, needs a short memory', 'G numbers|Second goal follows the first too often'],
+  gRattled: ['G|Loses his composure after a goal against', 'G|Does not recover from the soft one', 'G|Head drops after one goes in', 'G|Goals against come in bunches', 'G blunt|One bad goal, bad night', 'G oldSchool|Wears every goal on his face', 'G warm|Needs a short memory after a goal against', 'G numbers|Second goal follows the first too often'],
 
   // ---- character
   'work+': ['Works hard all summer', 'First on the ice, last to leave', 'Takes the work seriously', 'Goes at it every off-season', 'blunt|Lives in the gym', 'oldSchool|Hardest worker I have seen in years', 'warm|Great attitude, first one in the rink', 'numbers|Puts in the extra hours and it shows'],
@@ -273,7 +274,7 @@ export const TEMPLATES: Record<string, Partial<Record<Voice, readonly string[]>>
     blunt: ['{last} is overrated. I would pass.', 'The board is too high on {last}.', 'Not {last}. Not that high.', '{last} is not that good.'],
     oldSchool: ['I have seen {last} fade when the game gets hard. Not for me at that slot.', 'The board loves a number. I watched {last} play and I am not sold.', '{last} looked a lot better on paper than in January.', 'Too high for {last}. I have seen what he does against a good team.'],
     numbers: ['{points} in {games} in the {league} looks better than he plays.', 'Every way I count {last}, he comes out behind the board.', 'The board is generous with {last}. My count is lower.', 'Strip out the {league} and the numbers on {last} shrink.'],
-    warm: ['Nice kid, {last}, but I cannot put him that high.', 'I wish I could rank {last} higher. I just do not see it.', 'I like {last}, but the board is kinder than I am.', 'A good kid, {last}. Not that good a player yet.'],
+    warm: ['I like the player, {last}, but I cannot put him that high.', 'I wish I could rank {last} higher. I just do not see it.', 'I like {last}, but the board is kinder than I am.', '{last} has the talent. Not that good a player yet.'],
   },
   'lean:size': {
     plain: ['tall|Size matters, and {last} has it.', 'tall|{last} has the frame for the pro game.'],
@@ -319,7 +320,7 @@ export const TEMPLATES: Record<string, Partial<Record<Voice, readonly string[]>>
     plain: ['{last} has the talent, but I do not love the work.', 'Talent is not enough without the work, and {last} knows it.'],
     blunt: ['{last} coasts. That worries me.', '{last} has talent and no work. That is a problem.'],
     oldSchool: ['Talent fades when a man does not work, and {last} has to want it more.', '{last} does not love the work. I have seen that end careers.'],
-    warm: ['{last} is a good kid, but he needs someone to push him in the summer.', '{last} could be so good if the work was there.'],
+    warm: ['{last} has the talent, but needs someone to push him in the summer.', '{last} could be so good if the work was there.'],
     numbers: ['Count the hours: {last} puts in fewer than the rest.', '{last} logs fewer hours than anyone I looked at.'],
   },
   'char:early': {
@@ -458,11 +459,18 @@ export const TEMPLATES: Record<string, Partial<Record<Voice, readonly string[]>>
     warm: ['{last} is so good in his own end. I like that.', 'I love how {last} plays without the puck.', '{last} is a pleasure to watch in his own end.'],
   },
   'like:stick': {
-    plain: ['{last} breaks up plays with his stick.', '{last} pays the price in his own end.', '{last} does the little things right without the puck.', 'Plays get broken up when {last} is on the ice.'],
-    blunt: ['{last} blocks shots and breaks up plays.', '{last} is a defender first.', '{last} does the dirty work.'],
-    oldSchool: ['{last} does the dirty work in his own end.', '{last} dives in front of anything and pokes the rest away.', 'Stick on the ice, body on the line: that is {last}.'],
-    numbers: ['{last} takes the puck away more than most.', 'Plenty of blocks and takeaways for {last} in his minutes.', 'Few chances against get through {last}.'],
-    warm: ['{last} does so many little things right in his own end.', 'I love the little things {last} does without the puck.', '{last} will do whatever it takes in his own end.'],
+    plain: ['{last} breaks up plays with his stick.', '{last} strips the puck with a quick poke.', 'Plays die on the stick of {last}.'],
+    blunt: ['{last} has a great stick.', '{last} takes the puck away.'],
+    oldSchool: ['Stick on the ice, {last} pokes it away clean.', '{last} always has his stick in the lane.'],
+    numbers: ['{last} takes the puck away more than most.', 'Takeaways pile up for {last} in his minutes.'],
+    warm: ['I love the little things {last} does with his stick.', '{last} has a neat little poke check.'],
+  },
+  'like:blocks': {
+    plain: ['{last} puts his body in front of shots.', '{last} pays the price in his own end.', '{last} blocks shots and does not flinch.'],
+    blunt: ['{last} blocks shots. Simple.', '{last} gets in the lane and stays there.'],
+    oldSchool: ['{last} dives in front of anything.', '{last} pays the price in front of his goalie.'],
+    numbers: ['Plenty of blocks for {last} in his minutes.', '{last} is in the shooting lane again and again.'],
+    warm: ['I love how {last} gets in front of a shot.', '{last} will pay the price for his goalie.'],
   },
   'like:faceoffs': {
     plain: ['C|{last} wins draws, and that matters.', 'C|{last} is strong in the dot.', 'C|{last} starts the shift with the puck.'],
@@ -516,19 +524,33 @@ export const TEMPLATES: Record<string, Partial<Record<Voice, readonly string[]>>
   },
 
   // ---- a skater's worries
-  'worry:shot': {
-    plain: ['{last} has to find his shot.', 'I am not sold on the shot, {last}.', '{last} does not scare a goalie yet.'],
-    blunt: ['{last} cannot finish.', 'The shot is the problem with {last}.'],
+  'worry:weakShot': {
+    plain: ['{last} does not scare a goalie yet.', '{last} needs more on the shot.', 'There is not much heat on the shot of {last}.'],
+    blunt: ['{last} has no shot to speak of.', 'The shot of {last} is soft.'],
     oldSchool: ['{last} will not scare a pro goalie with that shot.', 'Goalies will like facing {last}.'],
-    numbers: ['{points} in {games} does not hide the shot problem.', '{last} puts too few good shots on net.'],
-    warm: ['{last} will shoot better with time. Not there yet.', 'The shot is not ready yet, but {last} works at it.'],
+    numbers: ['Shots from {last} reach the goalie with little pace.', 'The pace of the shot is the problem with {last}.'],
+    warm: ['The shot has no sting yet, {last}.', 'More power on the shot is the work ahead for {last}.'],
+  },
+  'worry:noFinish': {
+    plain: ['{last} does not finish his chances.', '{last} shoots it into the goalie.', 'The finish is missing with {last}.'],
+    blunt: ['{last} cannot finish.', '{last} gets the chances and wastes them.'],
+    oldSchool: ['{last} gets the looks and the puck stays out.', 'Hands go cold in front of the net, {last}.'],
+    numbers: ['Too few of the good chances go in for {last}.', 'Chances in, goals out, the ratio is poor for {last}.'],
+    warm: ['Great looks, {last}, and the puck just will not go in.', '{last} gets the looks. The goals have not come.'],
+  },
+  'worry:wildSlap': {
+    plain: ['The slapshot of {last} sprays all over.', '{last} winds up and misses the net.', 'The one-timer of {last} is not on target.'],
+    blunt: ['{last} cannot hit the net with a slapper.', 'The slapper of {last} is a wild one.'],
+    oldSchool: ['Long wind-up, nothing to show for it, {last}.', 'The slapper of {last} is loud and loose.'],
+    numbers: ['{last} misses the net often on the one-timer.', 'Too many slappers from {last} miss the net.'],
+    warm: ['The slapper of {last} is not on target yet.', '{last} has a loud slapper and not much aim yet.'],
   },
   'worry:turnovers': {
     plain: ['{last} gives the puck away too much.', '{last} turns the puck over when it matters.', '{last} forces plays that are not there.'],
     blunt: ['{last} gives it away. Too often.'],
     oldSchool: ['{last} is careless with the puck.', 'Pro forecheckers will eat {last} alive with the puck like that.'],
     numbers: ['{last} loses the puck too often when pressed.', 'Too many giveaways for his minutes, {last}.'],
-    warm: ['{last} tries hard, but the puck gets away from him.'],
+    warm: ['The puck gets away from {last} too often.', '{last} gives the puck away more than he should.'],
   },
   'worry:noPass': {
     plain: ['{last} does not complete enough passes.', 'The passing is the worry with {last}.', 'Hard to receive a pass from {last}.'],
@@ -556,7 +578,7 @@ export const TEMPLATES: Record<string, Partial<Record<Voice, readonly string[]>>
     blunt: ['{last} has no moves.'],
     oldSchool: ['{last} plays it straight, so they play him straight.'],
     numbers: ['{last} loses most of his one-on-one battles with the puck.', 'Rarely gets by a defender, {last}.'],
-    warm: ['{last} wants to be more creative. He is working at it.', 'The moves are not there yet with {last}.'],
+    warm: ['{last} is not creative enough with the puck yet.', 'The moves are not there yet with {last}.'],
   },
   'worry:nervous': {
     plain: ['{last} gets nervous with the puck.', '{last} hurries the play when a man closes.', '{last} gets tight in the big moments.'],
@@ -591,7 +613,7 @@ export const TEMPLATES: Record<string, Partial<Record<Voice, readonly string[]>>
     blunt: ['{last} is not a good enough skater.', 'The feet are the problem with {last}.'],
     oldSchool: ['The pro game is faster. {last} will get caught.', '{last} gets caught flat-footed against quick men.'],
     numbers: ['{last} loses races to the puck more than he wins them.', 'Quick forwards get a step on {last}.'],
-    warm: ['{last} works at his skating, and it will improve. Not yet.'],
+    warm: ['{last} is still a step slow on his skates.', 'The feet are not quick enough yet, {last}.'],
   },
   'worry:weak': {
     plain: ['{last} gets pushed around.', '{last} loses battles along the boards.', 'I worry about {last} against pro men.'],
@@ -605,14 +627,14 @@ export const TEMPLATES: Record<string, Partial<Record<Voice, readonly string[]>>
     blunt: ['tall|{last} is big and soft.'],
     oldSchool: ['tall|{last} wants no part of the corners.'],
     numbers: ['tall|{last} should be hitting more, and he is not.', 'tall|Few hits for a man of {height}, {last}.'],
-    warm: ['tall|{last} is a lovely kid, too polite on the ice.'],
+    warm: ['tall|{last} has the body and not yet the edge.'],
   },
   'worry:shyContact': {
     plain: ['{last} avoids contact.', '{last} plays on the outside.', '{last} shies away from the corners.'],
     blunt: ['{last} stays out of the corners.'],
     oldSchool: ['Hits? Not {last}.'],
     numbers: ['{last} rarely finishes a check.', 'Few hits and few battles won for {last}.'],
-    warm: ['{last} is a gentle player and steers clear of the rough stuff.'],
+    warm: ['{last} steers clear of the rough stuff.', '{last} plays on the outside, away from the corners.'],
   },
   'worry:fragile': {
     plain: ['{last} gets banged up too often.', '{last} misses too much time.', 'The body has let {last} down before.'],
@@ -633,14 +655,21 @@ export const TEMPLATES: Record<string, Partial<Record<Voice, readonly string[]>>
     blunt: ['{last} is out of position again.'],
     oldSchool: ['{last} hangs around the puck and leaves his man.', 'A man who cannot play without the puck does not stay in the lineup. That is {last}.'],
     numbers: ['{last} is caught up the ice on too many goals against.', '{last} is on the ice for too many chances against.'],
-    warm: ['{last} wants to do the right thing, he just is not in the right spot.'],
+    warm: ['{last} ends up in the wrong spot more often than not.', '{last} is not in the right spot often enough yet.'],
   },
-  'worry:defence': {
-    plain: ['{last} has a lot to learn in his own end.', '{last} is not reliable without the puck.', '{last} gives up chances in his own end.'],
-    blunt: ['{last} cannot defend.'],
-    oldSchool: ['A man who cannot play without the puck does not stay in the lineup. That is {last}.', '{last} does not pay the price in his own end.'],
-    numbers: ['{last} is on the ice for too many chances against.', 'Few takeaways and few blocks from {last}.'],
-    warm: ['{last} is working on his own end, and getting better.', 'Defending is not his strength yet, {last}.'],
+  'worry:blocks': {
+    plain: ['{last} does not block shots.', '{last} gets out of the lane.', '{last} ducks out of the way of a shot.'],
+    blunt: ['{last} will not block a shot.', '{last} wants no part of the lane.'],
+    oldSchool: ['{last} will not step in front of a slapshot.', '{last} does not pay the price in front of his goalie.'],
+    numbers: ['Few blocks for a man of his minutes, {last}.', '{last} blocks almost nothing.'],
+    warm: ['Blocking shots is not his strength yet, {last}.', 'Getting in front of the shot is the work ahead for {last}.'],
+  },
+  'worry:poorStick': {
+    plain: ['The stick of {last} does not break up plays.', 'Passes go right through the stick of {last}.', 'The stick is no help in his own end, {last}.'],
+    blunt: ['The stick of {last} does nothing.', '{last} cannot take the puck away.'],
+    oldSchool: ['Stick on the ice? Not {last}.', 'Plays go right by the stick of {last}.'],
+    numbers: ['Few takeaways from {last}.', '{last} rarely takes the puck away.'],
+    warm: ['His stick is not much help yet, {last}.', 'The stick is not his strength yet, {last}.'],
   },
   'worry:drawsLost': {
     plain: ['C|{last} loses too many faceoffs.', 'C|{last} starts shifts without the puck.', 'C|{last} gets beaten in the dot.'],
@@ -662,7 +691,7 @@ export const TEMPLATES: Record<string, Partial<Record<Voice, readonly string[]>>
     blunt: ['G|{last} is too slow.'],
     oldSchool: ['G|{last} sees it late and gets there later.'],
     numbers: ['G|{last} gives up too many high-danger chances.', 'G|Cross-ice goals against are a trend with {last}.'],
-    warm: ['G|{last} is working on his quickness, still raw.', 'G|The reactions are not there yet with {last}.'],
+    warm: ['G|{last} is still raw in the crease.', 'G|The reactions are not there yet with {last}.'],
   },
   'worry:gPosition': {
     plain: ['G|{last} plays too deep in his net.', 'G|{last} leaves rebounds in play.', 'G|{last} is out of position too often.'],
@@ -676,7 +705,7 @@ export const TEMPLATES: Record<string, Partial<Record<Voice, readonly string[]>>
     blunt: ['G|{last} has soft hands.'],
     oldSchool: ['G|Shooters go to one side on {last}.'],
     numbers: ['G|Goals against run high on one side for {last}.', 'G|{last} drops what he should hold.'],
-    warm: ['G|The hands need work, nothing a summer cannot fix.', 'G|{last} is working on his hands.'],
+    warm: ['G|The hands are not there yet with {last}.', 'G|{last} has a soft spot with the glove or the blocker.'],
   },
   'worry:gPuck': {
     plain: ['G|{last} is poor with the puck.', 'G|{last} gives it away when he plays it.', 'G|Dump-ins cause {last} trouble.'],
@@ -713,12 +742,12 @@ export const TEMPLATES: Record<string, Partial<Record<Voice, readonly string[]>>
 export const OCCASION_OF: Record<string, string> = {
   quickRelease: 'like:shot', heavyShot: 'like:shot', passer: 'like:passer', hands: 'like:hands', netFront: 'like:netFront', poise: 'like:poise', smart: 'like:smart', compete: 'like:compete',
   disciplined: 'like:disciplined', speed: 'like:skating', firstStep: 'like:skating', bigAndMoves: 'like:skating', strong: 'like:strong', usesSize: 'like:usesSize', pest: 'like:pest',
-  durable: 'like:durable', bodyOnLine: 'like:stick', stick: 'like:stick', positioning: 'like:positioning', faceoffs: 'like:faceoffs', motor: 'like:motor',
+  durable: 'like:durable', bodyOnLine: 'like:blocks', stick: 'like:stick', positioning: 'like:positioning', faceoffs: 'like:faceoffs', motor: 'like:motor',
   gQuick: 'like:gReflex', gLateral: 'like:gReflex', gSquare: 'like:gPosition', gRebounds: 'like:gPosition', gGlove: 'like:gHands', gBlocker: 'like:gHands', gPlaysPuck: 'like:gPuck', gCalm: 'like:gCalm',
-  weakShot: 'worry:shot', noFinish: 'worry:shot', wildSlap: 'worry:shot', turnovers: 'worry:turnovers', noPass: 'worry:noPass', offAwareness: 'worry:offAwareness', noTips: 'worry:noTips',
+  weakShot: 'worry:weakShot', noFinish: 'worry:noFinish', wildSlap: 'worry:wildSlap', turnovers: 'worry:turnovers', noPass: 'worry:noPass', offAwareness: 'worry:offAwareness', noTips: 'worry:noTips',
   oneTrick: 'worry:oneTrick', nervous: 'worry:nervous', needsPush: 'worry:needsPush', dull: 'worry:dull', badPenalties: 'worry:badPenalties', slowFeet: 'worry:skating', noTopGear: 'worry:skating',
   unsteady: 'worry:skating', weak: 'worry:weak', softForSize: 'worry:softForSize', shyContact: 'worry:shyContact', fragile: 'worry:fragile', foldsUp: 'worry:foldsUp', caughtOut: 'worry:caughtOut',
-  noBlocks: 'worry:defence', poorStick: 'worry:defence', drawsLost: 'worry:drawsLost', fades: 'worry:fades',
+  noBlocks: 'worry:blocks', poorStick: 'worry:poorStick', drawsLost: 'worry:drawsLost', fades: 'worry:fades',
   gSlowReact: 'worry:gReflex', gSlides: 'worry:gReflex', gOutOfPos: 'worry:gPosition', gSpills: 'worry:gPosition', gSoftGlove: 'worry:gHands', gWeakBlocker: 'worry:gHands', gNoPuck: 'worry:gPuck', gRattled: 'worry:gRattled',
 };
 
@@ -730,10 +759,10 @@ export const SUBJECT: Record<string, string> = { big: 'size', small: 'size', thi
 
 /**
  * Findings that cannot sit in one report (a like and a worry that read opposite, a body fact against a body like, a character word against a like): when both are found the weaker is dropped
- * (`findingsOf`). `dog` (Dog on a bone) and `work+` (Driven) against `work-` / `lazy` (Casual, Lazy) are the character ones; every key is a finding's key.
+ * (`findingsOf`). `dog` (Dog on a bone), `work+` (Driven), and the likes `compete` (competes) and `motor` (never tires) against `work-` / `lazy` (Casual, Lazy) are the character ones; every key is a finding's key.
  */
 export const CLASH: readonly (readonly [string, string])[] = [
   ['strong', 'thin'], ['big', 'thin'], ['old', 'late'], ['old', 'bloom'], ['old', 'young'], ['selfFirst', 'humble'], ['pest', 'disciplined'], ['lovedInRoom', 'trouble'], ['sticksUp', 'trouble'],
   ['notTeam', 'room'], ['notTeam', 'lovedInRoom'], ['notTeam', 'sticksUp'], ['hotHead', 'keel'], ['hotHead', 'disciplined'], ['dog', 'lazy'], ['dog', 'work-'], ['dog', 'needsPush'], ['work+', 'lazy'], ['work+', 'work-'],
-  ['early', 'late'], ['loyal', 'disloyal'], ['ego', 'humble'], ['room', 'trouble'], ['heart', 'keel'], ['quiet', 'vocal'],
+  ['compete', 'lazy'], ['compete', 'work-'], ['motor', 'lazy'], ['motor', 'work-'], ['early', 'late'], ['loyal', 'disloyal'], ['ego', 'humble'], ['room', 'trouble'], ['heart', 'keel'], ['quiet', 'vocal'],
 ];
