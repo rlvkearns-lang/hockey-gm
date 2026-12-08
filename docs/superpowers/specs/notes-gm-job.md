@@ -67,3 +67,13 @@ Proposed shape for arbitration **[my call]**: eligible restricted free agents ca
 
 
 Part 1 of the GM job (contracts, re-signing, free agency, the cap, buy-outs) is designed in `2026-12-08-contracts-and-free-agency-design.md`. Left for later parts: trades and everything around them, offer sheets, arbitration, bonuses, clauses on new deals, waivers and the farm team, agents and negotiations as talks.
+
+## Built (2026-12-08)
+
+Part 1 is built on `season` and in the game from Version 58: Contracts page (expiring men, offers, qualifying, buy-outs), ten days of free agency, the cap as a rule. The ledger with every ruling is `docs/superpowers/reviews/2026-12-08-contracts-ledger.md`.
+
+Open tuning choices for the owner (each moves scorecard rows both ways):
+- Under-floor re-signing (a team under the lower limit re-signs more of its own men): brings "teams under the lower limit" and the league's payroll in; moves "Most goals by one player" (86 against 85) and "Contracts within 20% of the minimum" out. Not applied.
+- Goalie prices set by hand from 86 overall up (real top goalies get 8 to 11% of the cap; the fit gives about 6%): brings "Fights, season 10" and "Payroll of the league" in; moves "Retired skaters aged 37 or younger with 50+ points" (6.3 on one seed against 6) and "Restricted men rated 88+ changing teams" out. Not applied.
+
+Carried to the trades stage: a transactions log (an in-season signing stays on top of the news; a man pushed out by an arrival leaves the Signed list), the lowest payrolls (expected to come in once teams can trade), the age factor above 1.0 from 29 to 37.
