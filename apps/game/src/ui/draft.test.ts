@@ -26,7 +26,7 @@ function rig(withFile = true) {
   call({ type: 'new', club: 'VAN', seed: 1 } as never);
   if (!withFile) (handler.state() as { prospects?: unknown }).prospects = undefined;
   const app = {
-    client: { get: async (view: unknown) => call({ type: 'get', view } as never), star: async (id: string) => call({ type: 'star', prospect: id } as never) },
+    client: { get: async (view: unknown) => call({ type: 'get', view } as never), star: async (id: string) => call({ type: 'star', prospect: id } as never), sendScout: async (id: string) => call({ type: 'sendScout', prospect: id } as never) },
     summary: null, from: null, setSummary() {}, status() {}, refresh() {},
   } as unknown as App;
   return { call, app, handler };
@@ -40,6 +40,7 @@ const page = async (fn: (a: App, r: HTMLElement, args: string[]) => Promise<void
 const rows = (root: HTMLElement) => [...root.querySelectorAll('tbody tr')] as HTMLElement[];
 const names = (root: HTMLElement) => rows(root).map((r) => r.querySelector('a[href^="#/prospect/"]')!.textContent);
 const select = (root: HTMLElement, label: string) => root.querySelector(`select[aria-label="${label}"]`) as HTMLSelectElement;
+const flush = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0)); };
 const pick = (s: HTMLSelectElement, v: string) => { s.value = v; s.dispatchEvent(new Event('change')); };
 
 describe('the Draft board', () => {
@@ -49,21 +50,24 @@ describe('the Draft board', () => {
     expect(rows(root)).toHaveLength(300);
     expect(root.querySelector('h1')!.textContent).toBe('Draft');
     const heads = [...root.querySelectorAll('thead th')].map((t) => t.textContent);
-    expect(heads).toEqual(['', '#', 'Name', 'Pos', 'Age', 'League', 'GP', 'P', 'Role', 'Potential', 'Range', 'Confidence']);
-    expect(rows(root)[0]!.querySelector('td:nth-child(2)')!.textContent).toBe('1');
+    expect(heads).toEqual(['Rk', 'Player', 'Pos', 'Type', 'Lg', 'GP', 'P', 'Ceiling', 'Potential', 'Range', 'Seen']);
+    expect(rows(root)[0]!.querySelector('td:nth-child(1)')!.textContent).toBe('1');
   });
-  it('confidence reads as stars with a label and a colour class', async () => {
+  it('a man nobody has watched shows ?, Unknown, a full faint bar and a dash for seen', async () => {
     const { app } = rig();
     const root = await page(draftPage, app);
-    const c = rows(root)[0]!.querySelector('.conf')!;
-    expect(c.getAttribute('aria-label')).toMatch(/^Confidence [1-5] of 5$/);
-    expect(c.className).toMatch(/conf-[1-5]/);
-    expect(c.textContent!.replace(/\s/g, '')).toMatch(/^★+$/);
+    const r = rows(root)[0]!;
+    expect(r.querySelector('td:nth-child(8)')!.textContent).toBe('?');
+    expect(r.querySelector('td:nth-child(9)')!.textContent).toBe('Unknown');
+    expect(r.querySelector('td:nth-child(10) .rbar.unknown')).not.toBeNull();
+    expect(r.querySelector('td:nth-child(11)')!.textContent).toBe('—');
+    expect(r.querySelector('td:nth-child(4)')!.textContent).toBe('—');
   });
   it('a man with no line this season shows a dash in GP and P', async () => {
     const { app } = rig();
     const root = await page(draftPage, app);
-    expect(rows(root)[0]!.querySelector('td:nth-child(8)')!.textContent).toBe('—');
+    expect(rows(root)[0]!.querySelector('td:nth-child(6)')!.textContent).toBe('—');
+    expect(rows(root)[0]!.querySelector('td:nth-child(7)')!.textContent).toBe('—');
   });
   it('a goalie shows save percentage where skaters show P, and the P column sorts goalies by it', async () => {
     const { app, handler } = rig();
@@ -73,45 +77,48 @@ describe('the Draft board', () => {
     const line = (id: string, l: [number, string, number, number, number]) => { const i = st.prospects!.findIndex((p) => p.id === id); st.prospects![i] = { ...st.prospects![i]!, lines: [l] }; };
     line(gs[0]!.id, [2026, 'OHL', 20, 905, 0]); line(gs[1]!.id, [2026, 'OHL', 20, 931, 0]); line(gs[2]!.id, [2026, 'OHL', 20, 912, 0]); line(sk.id, [2026, 'OHL', 20, 5, 7]);
     const root = await page(draftPage, app);
-    const cell = (id: string) => rows(root).find((r) => r.querySelector(`a[href="#/prospect/${id}"]`) !== null)!.querySelector('td:nth-child(8)')!.textContent;
+    const cell = (id: string) => rows(root).find((r) => r.querySelector(`a[href="#/prospect/${id}"]`) !== null)!.querySelector('td:nth-child(7)')!.textContent;
     expect(cell(gs[0]!.id)).toBe('.905');
     expect(cell(gs[1]!.id)).toBe('.931');
     expect(cell(sk.id)).toBe('12');
     pick(select(root, 'Position'), 'G');
     (root.querySelector('th[data-key="p"] button') as HTMLButtonElement).click();
-    const got = rows(root).slice(0, 3).map((r) => r.querySelector('td:nth-child(8)')!.textContent);
+    const got = rows(root).slice(0, 3).map((r) => r.querySelector('td:nth-child(7)')!.textContent);
     expect(got).toEqual(['.931', '.912', '.905']);
     pick(select(root, 'Position'), 'All');
     (root.querySelector('th[data-key="rank"] button') as HTMLButtonElement).click();
   });
-  it('filters by position, by league and by Saved, and keeps them while the game is open', async () => {
+  it('filters by position, by league and by Show, and keeps them while the game is open', async () => {
     const { app } = rig();
     let root = await page(draftPage, app);
     pick(select(root, 'Position'), 'G');
     const goalies = rows(root);
     expect(goalies.length).toBeGreaterThan(5);
     expect(goalies.length).toBeLessThan(60);
-    expect(goalies.every((r) => r.querySelector('td:nth-child(4)')!.textContent === 'G')).toBe(true);
+    expect(goalies.every((r) => r.querySelector('td:nth-child(3)')!.textContent === 'G')).toBe(true);
     pick(select(root, 'Position'), 'D');
-    expect(rows(root).every((r) => ['LD', 'RD'].includes(r.querySelector('td:nth-child(4)')!.textContent!))).toBe(true);
+    expect(rows(root).every((r) => ['LD', 'RD'].includes(r.querySelector('td:nth-child(3)')!.textContent!))).toBe(true);
     pick(select(root, 'Position'), 'All');
     const lg = [...select(root, 'League').options].map((o) => o.value).filter((v) => v !== 'All')[0]!;
     pick(select(root, 'League'), lg);
-    expect(rows(root).every((r) => r.querySelector('td:nth-child(6)')!.textContent!.startsWith(lg))).toBe(true);
+    expect(rows(root).every((r) => r.querySelector('td:nth-child(5)')!.textContent!.startsWith(lg))).toBe(true);
     pick(select(root, 'League'), 'All');
-    // Two stars, then Saved.
-    const btns = () => [...root.querySelectorAll('button.star-btn')] as HTMLButtonElement[];
+    // Two stars (from the panel), then Show: Saved.
     const wanted = [names(root)[2]!, names(root)[7]!];
-    btns()[2]!.click(); await new Promise((r) => setTimeout(r, 0));
-    btns()[7]!.click(); await new Promise((r) => setTimeout(r, 0));
-    expect(btns()[2]!.getAttribute('aria-pressed')).toBe('true');
-    pick(select(root, 'Saved'), 'saved');
+    for (const i of [2, 7]) {
+      (rows(root)[i]!.querySelector('a.plink') as HTMLElement).click();
+      await flush();
+      (root.querySelector('button.star-toggle') as HTMLButtonElement).click();
+      await flush();
+    }
+    expect(root.querySelectorAll('.m-star')).toHaveLength(2);
+    pick(select(root, 'Show'), 'saved');
     expect(names(root)).toEqual(wanted);
     // Opened again later: the filter is still there.
     root = await page(draftPage, app);
-    expect(select(root, 'Saved').value).toBe('saved');
+    expect(select(root, 'Show').value).toBe('saved');
     expect(names(root)).toEqual(wanted);
-    pick(select(root, 'Saved'), 'all');
+    pick(select(root, 'Show'), 'all');
     expect(rows(root)).toHaveLength(300);
   });
   it('sorting by a header keeps across a redraw', async () => {
@@ -123,7 +130,7 @@ describe('the Draft board', () => {
     root = await page(draftPage, app);
     expect(names(root)).toEqual(sorted);
     (root.querySelector('th[data-key="rank"] button') as HTMLButtonElement).click();
-    expect(rows(root).map((r) => r.querySelector('td:nth-child(2)')!.textContent)).toEqual(rows(root).map((_, i) => String(i + 1)));
+    expect(rows(root).map((r) => r.querySelector('td:nth-child(1)')!.textContent)).toEqual(rows(root).map((_, i) => String(i + 1)));
   });
   it('names stay links to the card; no row carries a face', async () => {
     const { app } = rig();
@@ -145,8 +152,8 @@ describe('the Prospects page', () => {
     const root = await page(prospectsPage, app, ['TOR']);
     expect(rows(root).length).toBeGreaterThan(3);
     const heads = [...root.querySelectorAll('thead th')].map((t) => t.textContent);
-    expect(heads[1]).toBe('Pick');
-    expect(rows(root)[0]!.querySelector('td:nth-child(2)')!.textContent).toMatch(/^\d{4} · R\d · \d+$/);
+    expect(heads[0]).toBe('Pick');
+    expect(rows(root)[0]!.querySelector('td:nth-child(1)')!.textContent).toMatch(/^\d{4}R\d · \d+$/);
     const picker = select(root, 'Team');
     expect(picker.value).toBe('TOR');
     expect(picker.options.length).toBe(32);
@@ -189,13 +196,25 @@ describe('the prospect card', () => {
     expect(text).toContain(rp.birthplace);
     expect(text).toContain(rp.born);
     expect(text).toContain(`${rp.year} · Round ${rp.round} · Pick ${rp.pick}`);
-    expect(root.querySelector('.conf')!.getAttribute('aria-label')).toMatch(/^Confidence/);
+    expect(root.querySelector('.pp .pp-unscouted')!.textContent).toBe('Not scouted');
+    // A rival's man cannot be sent for.
+    expect(root.querySelector('.pp [data-act="send"]')).toBeNull();
     const keys = [...root.querySelectorAll('.kv > span')].map((e) => e.textContent);
     expect(keys).toContain('Plays for');
     expect(keys).toContain('Rights');
     expect(keys).not.toContain('Team');
     expect(root.querySelector('table.lines')).toBeNull();
     expect(root.querySelector('p.back a')).not.toBeNull();
+  });
+  it('a class member\'s card has the same panel, with Send a scout that turns into Scout sent', async () => {
+    const { app } = rig();
+    const id = (await draftIds(app))[0]!.id;
+    const root = await page(prospectPage, app, [id]);
+    expect(root.querySelector('.pp.card .pp-head')!.textContent).toBe('NOT SCOUTED');
+    (root.querySelector('.pp [data-act="send"]') as HTMLButtonElement).click();
+    await flush();
+    expect(root.querySelector('.pp [data-act="send"]')).toBeNull();
+    expect(root.querySelector('.pp [data-act="sent"]')!.textContent).toBe('Scout sent');
   });
   it('the back link returns where he was opened from', async () => {
     const { app } = rig();

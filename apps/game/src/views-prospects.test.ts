@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import leagueJson from '@hockey/data/league.json';
 import prospectsJson from '@hockey/data/prospects.json';
-import { estimate, loadFromJson, newLeague, prospectAge, prospectFacts, publicRank, saveToJson, type LeagueFile, type LeagueState, type ProspectsFile } from '@hockey/league';
+import { loadFromJson, newLeague, prospectAge, prospectFacts, publicRank, saveToJson, type LeagueFile, type LeagueState, type ProspectsFile } from '@hockey/league';
 import { draftBoardView, prospectView, prospectsView, toggleStar } from './views-prospects';
 
 const FILE = leagueJson as unknown as LeagueFile;
@@ -27,15 +27,13 @@ describe('draftBoardView', () => {
     expect(v.rows.map((r) => r.rank)).toEqual(v.rows.map((_, i) => i + 1));
     expect(v.rows.every((r) => r.club === null && r.picked === null)).toBe(true);
   });
-  it('carries the staff\'s estimate for the user\'s team and nothing hidden', () => {
-    const p = st.prospects!.find((q) => q.id === v.rows[0]!.id)!;
-    const e = estimate(p, st.userClub, st.seed, st.season);
-    expect(v.rows[0]).toMatchObject({ stars: e.stars, range: e.range, sure: e.sure, role: e.role });
+  it('carries what the staff knows (nothing, on a fresh board) and nothing hidden', () => {
+    expect(v.rows[0]).toMatchObject({ scouted: false, stars: null, range: null, sure: null, role: null });
     expect(keysDeep(v).has('level')).toBe(false);
     expect(keysDeep(v).has('ceil')).toBe(false);
     expect(JSON.stringify(v)).not.toMatch(/"(level|ceil)"/);
     const keys = new Set(Object.keys(v.rows[0]!));
-    expect([...keys].sort()).toEqual(['a', 'age', 'club', 'country', 'g', 'gp', 'grade', 'id', 'league', 'mine', 'name', 'p', 'picked', 'position', 'range', 'rank', 'role', 'savePct', 'starred', 'stars', 'sure', 'team'].sort());
+    expect([...keys].sort()).toEqual(['a', 'age', 'club', 'country', 'g', 'gem', 'gp', 'grade', 'id', 'league', 'mine', 'name', 'now', 'p', 'picked', 'pim', 'plusMinus', 'position', 'range', 'rank', 'role', 's', 'savePct', 'scouted', 'seen', 'sent', 'starred', 'stars', 'sure', 'team', 'type', 'word'].sort());
     for (const h of HIDDEN) expect(keys.has(h)).toBe(false);
   });
   it('lists the leagues present and shows a dash-ready zero line before any game', () => {
@@ -87,7 +85,7 @@ describe('starring', () => {
 
 describe('prospectsView', () => {
   const st = fresh();
-  it('holds only that team\'s prospects, with the pick, best estimate first', () => {
+  it('holds only that team\'s prospects, with the pick, the ones the staff has read first', () => {
     const v = prospectsView(st, 'TOR');
     expect(v.club).toBe('TOR');
     expect(v.name).toBe(st.clubs.find((c) => c.id === 'TOR')!.name);
@@ -95,8 +93,9 @@ describe('prospectsView', () => {
     const held = new Set(st.prospects!.filter((p) => p.club === 'TOR').map((p) => p.id));
     expect(new Set(v.rows.map((r) => r.id))).toEqual(held);
     expect(v.rows.every((r) => r.club === 'TOR' && r.rank === null && r.picked !== null)).toBe(true);
-    const mid = (r: { range: [number, number] }) => r.range[0] + r.range[1];
-    for (let i = 1; i < v.rows.length; i++) expect(v.rows[i - 1]!.stars * 1000 + mid(v.rows[i - 1]!)).toBeGreaterThanOrEqual(v.rows[i]!.stars * 1000 + mid(v.rows[i]!));
+    // Nobody has been watched yet: newest pick first.
+    const when = (r: { picked: { year: number; overall: number } | null }) => r.picked!.year * 1000 - r.picked!.overall;
+    for (let i = 1; i < v.rows.length; i++) expect(when(v.rows[i - 1]!)).toBeGreaterThanOrEqual(when(v.rows[i]!));
     expect(v.rows.some((r) => r.mine)).toBe(false);
     expect(prospectsView(st, 'VAN').rows.every((r) => r.mine)).toBe(true);
     expect(JSON.stringify(v)).not.toMatch(/"(level|ceil)"/);
@@ -121,7 +120,7 @@ describe('prospectView', () => {
     expect(v.picked).toBeNull();
     expect(() => prospectView(st, 'nobody')).toThrow();
   });
-  it('built from facts: every field of the row is in prospectFacts or the estimate', () => {
+  it('built from facts: no hidden field is in prospectFacts', () => {
     const p = st.prospects![0]!;
     expect(Object.keys(prospectFacts(p))).not.toContain('level');
   });

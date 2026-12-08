@@ -28,12 +28,18 @@ describe('the rail on a prospect card', () => {
     await until(() => $('.home-grid'));
     location.hash = '#/prospects/TOR';
     await until(() => $('table.prospects tbody a.plink'));
+    // A click on the name chooses the row; the panel's name opens the card.
     $<HTMLAnchorElement>('table.prospects tbody a.plink')!.click();
+    await until(() => $('.pp-name a'));
+    $<HTMLAnchorElement>('.pp-name a')!.click();
     await until(() => $('.prospect-grid'));
     expect(current()).toEqual(['Prospects']);
     location.hash = '#/draft';
     await until(() => $('table.prospects tbody a.plink') && $('.page-draft'));
+    // A click on the name chooses the row; the panel's name opens the card.
     $<HTMLAnchorElement>('table.prospects tbody a.plink')!.click();
+    await until(() => $('.pp-name a'));
+    $<HTMLAnchorElement>('.pp-name a')!.click();
     await until(() => $('.prospect-grid') && $('.page-prospect'));
     await until(() => current()[0] === 'Draft');
     expect(current()).toEqual(['Draft']);

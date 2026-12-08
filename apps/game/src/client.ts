@@ -9,7 +9,7 @@
  */
 import type { CompsFile } from '@hockey/data';
 import type { CareersFile, ClubPatch, LeagueFile, ProspectsFile, RecordsFile, SimStop } from '@hockey/league';
-import type { DraftReply, FromWorker, Request, ScratchReply, SimReply, StarReply, Summary, ToWorker, ViewRequest, Views } from './protocol';
+import type { DraftReply, FromWorker, Request, ScratchReply, SendScoutReply, SimReply, StarReply, Summary, ToWorker, ViewRequest, Views } from './protocol';
 
 type Pending = { req: ToWorker; resolve: (v: unknown) => void; reject: (e: Error) => void; progress?: (done: number, total: number) => void };
 export type Mode = 'starting' | 'worker' | 'local';
@@ -118,6 +118,7 @@ export class Client {
   setClub(club: string, patch: ClubPatch): Promise<Summary> { return this.send({ type: 'setClub', club, patch }); }
   scratch(player: string, scratched: boolean): Promise<ScratchReply> { return this.send({ type: 'scratch', player, scratched }); }
   star(prospect: string): Promise<StarReply> { return this.send({ type: 'star', prospect }); }
+  sendScout(prospect: string): Promise<SendScoutReply> { return this.send({ type: 'sendScout', prospect }); }
   draftPick(prospect: string): Promise<DraftReply> { return this.send({ type: 'draftPick', prospect }); }
   draftSim(until: 'mine' | 'end' | 'next'): Promise<DraftReply> { return this.send({ type: 'draftSim', until }); }
   draftAuto(on: boolean): Promise<DraftReply> { return this.send({ type: 'draftAuto', on }); }

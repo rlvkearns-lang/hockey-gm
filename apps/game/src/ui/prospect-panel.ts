@@ -1,0 +1,136 @@
+/**
+ * A prospect's panel, drawn from `ProspectPanelView` (what the user's staff knows): the headline marks, name, stars, who he is, the Report / Games switch, the
+ * report (our rank, consensus, range and how sure, traits, comp, likes, worries, character, the scout's word, the scouts who saw him) or the games, and the buttons.
+ * Beside the Draft board at 1280 and wider; under its controls as a sheet that closes on a phone; full width on the prospect card. A prospect nobody has watched
+ * says "Not scouted" and offers "Send a scout"; a real prospect has numbers and no written part. Labels and numbers only: the report's lines are the scout's.
+ */
+import { pct3 } from '../format';
+import type { ProspectPanelView } from '../protocol';
+import { h, stars } from './dom';
+
+const DASH = '—';
+const MONTH = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+
+export const feet = (inches: number): string => `${Math.floor(inches / 12)}′${inches % 12}″`;
+/** "6′3″ 201" */
+export const sizeText = (height: number, weight: number): string => `${feet(height)} ${weight}`;
+/** "MAR 28" from "2027-03-28". */
+export const gameDate = (date: string): string => `${MONTH[Number(date.slice(5, 7)) - 1] ?? ''} ${Number(date.slice(8, 10))}`;
+export const lastName = (name: string): string => name.split(' ').slice(1).join(' ') || name;
+export const SURE_WORD = { low: 'LOW', medium: 'MEDIUM', high: 'HIGH' } as const;
+
+/** The grade mark: the letter in a box, tinted by tier. */
+export const gradeTag = (g: string): HTMLElement => h('span', { class: `tg grade-${g.charAt(0)}`, title: `Grade ${g}` }, g);
+
+export type PanelOptions = {
+  /** The page's own handlers: each returns when the page has redrawn what it needs. */
+  onStar: () => Promise<void>;
+  onSend: () => Promise<void>;
+  /** The Draft button (draft day, the team on the clock); absent: none. */
+  onDraft?: () => void;
+  /** The close button of the sheet on a phone; absent: none. */
+  onClose?: () => void;
+  /** The prospect card: full width, no sheet. */
+  card?: boolean;
+};
+
+/** The Report / Games switch is kept while the game is open. */
+const memory: { tab: 'report' | 'games' } = { tab: 'report' };
+
+const num = (value: string | number, label: string): HTMLElement => h('span', { class: 'pp-num' }, h('b', null, String(value)), h('i', null, label));
+
+function list(title: string, items: string[], mark: '+' | '−'): HTMLElement | null {
+  if (items.length === 0) return null;
+  return h('div', { class: 'pp-sec' }, h('h2', null, title),
+    ...items.map((t) => h('div', { class: 'li' }, h('span', { class: mark === '+' ? 'plus' : 'minus', 'aria-hidden': 'true' }, mark), h('span', null, t))));
+}
+
+function reportPart(v: ProspectPanelView): HTMLElement[] {
+  const r = v.row;
+  if (!r.scouted || r.range === null || r.sure === null) return [];
+  const out: (HTMLElement | null)[] = [
+    h('div', { class: 'pp-nums' }, num(v.ourRank ?? DASH, 'OUR RANK'), num(v.consensus ?? DASH, 'CONSENSUS'), num(`${r.range[0]}–${r.range[1]}`, `RANGE · ${SURE_WORD[r.sure]}`)),
+  ];
+  const rep = v.report;
+  if (rep === null) return out as HTMLElement[];
+  out.push(
+    rep.traits.length === 0 ? null : h('div', { class: 'pp-chips' }, ...rep.traits.map((t) => h('span', { class: 'ch' }, t))),
+    rep.comp === null ? null : h('div', { class: 'pp-sec pp-comp' }, h('h2', null, 'Comp'),
+      h('div', { class: 'pp-comp-name' }, rep.comp.id === null ? h('span', null, rep.comp.name) : h('a', { href: `#/player/${encodeURIComponent(rep.comp.id)}`, class: 'plink' }, rep.comp.name))),
+    list('Likes', rep.likes, '+'), list('Worries', rep.worries, '−'),
+    h('div', { class: 'pp-sec' }, h('h2', null, 'Character'), h('div', { class: 'pp-char' }, rep.character.words.join(' · ')), h('div', { class: 'pp-note muted' }, rep.character.note)),
+    rep.word === null ? null : h('div', { class: 'pp-word' }, h('div', { class: 'pp-quote' }, `“${rep.word.text}”`), h('div', { class: 'pp-by' }, rep.word.by.toUpperCase())),
+    h('div', { class: 'pp-sec pp-scouts' }, h('h2', null, 'Scouts'),
+      ...rep.views.map((s) => h('div', { class: 'pp-scout' }, h('span', null, s.scout), h('span', { class: 'muted num' }, `${s.seen}×`),
+        rep.views.length > 1 ? h('span', { class: 'muted' }, s.type) : null, rep.views.length > 1 ? stars(s.stars, { cls: 'pot' }) : null))),
+  );
+  return out.filter((x): x is HTMLElement => x !== null);
+}
+
+function gamesPart(v: ProspectPanelView): HTMLElement[] {
+  const goalie = v.row.position === 'G';
+  const head = goalie ? ['SA', 'GA', 'SV%'] : ['G', 'A', 'S'];
+  const out: HTMLElement[] = [
+    h('div', { class: 'pp-nums pp-season' }, ...v.season.map((c) => num(c.v, c.k))),
+  ];
+  if (v.games.length > 0) {
+    out.push(h('div', { class: 'pp-sec' }, h('h2', null, 'Last 7 games'),
+      h('div', { class: 'gl gl-h' }, h('span', null, 'DATE'), h('span', null, 'OPP'), ...head.map((t) => h('span', null, t)), h('span', null, 'TOI'), h('span', null, '')),
+      ...v.games.map((g) => {
+        const hot = goalie ? g.ga <= 1 : g.g + g.a >= 2;
+        const cells = goalie ? [g.sa, g.ga, g.sa === 0 ? DASH : pct3((g.sa - g.ga) / g.sa)] : [g.g, g.a, g.s];
+        return h('div', { class: 'gl' }, h('span', null, gameDate(g.date)), h('span', { class: 'opp' }, `${g.away ? 'at ' : ''}${g.opponent}`),
+          ...cells.map((c, i) => h('span', { class: hot && i < 2 ? 'hot' : null }, String(c))), h('span', null, g.toi),
+          h('span', { class: `seen-dot${g.seen ? ' on' : ''}`, 'aria-label': g.seen ? 'Our scout was there' : null, 'aria-hidden': g.seen ? null : 'true' }, '●'));
+      }),
+      h('div', { class: 'pp-legend mono-line' }, h('span', { class: 'seen-dot on', 'aria-hidden': 'true' }, '●'), ' OUR SCOUT WAS THERE')));
+  }
+  out.push(h('div', { class: 'pp-sec' }, h('h2', null, 'League'),
+    h('div', { class: 'pp-league' }, gradeTag(v.league.grade), h('span', null, v.league.name), h('span', { class: 'muted num' }, `${v.league.ppg} P/GP`))));
+  return out;
+}
+
+/** The panel. `opts.card`: the page's full-width card. */
+export function prospectPanel(v: ProspectPanelView, opts: PanelOptions): HTMLElement {
+  const r = v.row;
+  const gem = v.headline[0]?.startsWith('◆') === true;
+  const star = h('button', {
+    type: 'button', class: 'tb star-toggle', 'aria-pressed': String(r.starred), 'aria-label': `Save ${r.name}`, 'data-act': 'star',
+    onclick: () => { star.disabled = true; void opts.onStar().finally(() => { star.disabled = false; }); },
+  }, r.starred ? '★ Saved' : '☆ Save');
+  const body = h('div', { class: 'pp-body' });
+  const tabs = h('div', { class: 'pp-tabs', role: 'group', 'aria-label': 'Panel' });
+  const draw = (): void => {
+    for (const b of tabs.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.getAttribute('data-tab') === memory.tab));
+    body.replaceChildren(...(memory.tab === 'games' ? gamesPart(v) : report()));
+  };
+  const report = (): HTMLElement[] => {
+    if (!r.scouted) {
+      const parts: (HTMLElement | null)[] = [
+        h('div', { class: 'pp-unscouted' }, 'Not scouted'),
+        r.sent ? h('div', { class: 'pp-sent', 'data-act': 'sent' }, 'Scout sent')
+          : v.canSend ? h('button', { type: 'button', class: 'tb pp-send', 'data-act': 'send', onclick: (e: Event) => { const b = e.currentTarget as HTMLButtonElement; b.disabled = true; void opts.onSend().finally(() => { b.disabled = false; }); } }, 'Send a scout') : null,
+      ];
+      return parts.filter((x): x is HTMLElement => x !== null);
+    }
+    return reportPart(v);
+  };
+  const tab = (key: 'report' | 'games', label: string) => h('button', { type: 'button', class: 'tb', 'data-tab': key, onclick: () => { memory.tab = key; draw(); } }, label);
+  tabs.append(tab('report', 'Report'), tab('games', 'Games'));
+  draw();
+  const bio = [r.type, r.position, String(r.age), sizeText(v.bio.height, v.bio.weight), v.bio.shoots, r.team].filter((x): x is string => x !== null);
+  return h('div', { class: `pp${opts.card ? ' card' : ''}`, 'data-prospect': r.id },
+    h('div', { class: 'pp-top' },
+      h('div', { class: `pp-head mono-line${gem ? ' gem' : ''}` }, v.headline.join(' · ')),
+      opts.onClose === undefined ? null : h('button', { type: 'button', class: 'tb pp-close', 'data-act': 'close', onclick: opts.onClose }, 'Close')),
+    h('div', { class: 'pp-title' },
+      h('h2', { class: 'pp-name' }, opts.card ? r.name : h('a', { href: `#/prospect/${encodeURIComponent(r.id)}`, class: 'plink' }, r.name)),
+      star),
+    h('div', { class: 'pp-stars' },
+      r.stars === null ? h('span', { class: 'pp-q', title: 'Not scouted' }, '?') : stars(r.stars, { cls: `pot tier-${r.stars >= 5 ? 5 : r.stars >= 4 ? 4 : r.stars >= 3 ? 3 : 2}` }),
+      r.role === null ? null : h('span', { class: `tg tier-${r.stars === null ? 2 : r.stars >= 5 ? 5 : r.stars >= 4 ? 4 : r.stars >= 3 ? 3 : 2}` }, r.role)),
+    h('div', { class: 'pp-bio muted' }, bio.join(' · ')),
+    tabs, body,
+    v.canDraft && opts.onDraft !== undefined
+      ? h('div', { class: 'pp-actions' }, h('button', { type: 'button', class: 'primary big', 'data-act': 'draft-panel', onclick: opts.onDraft }, `Draft ${lastName(r.name)}`)) : null);
+}

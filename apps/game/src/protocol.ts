@@ -4,7 +4,7 @@
  * view-model is plain data (structured-clone safe), already trimmed to what a page shows, with players by name.
  */
 import type { CompsFile } from '@hockey/data';
-import type { CareersFile, ClubCap, ClubPatch, Contract, GoalieTotal, LeagueFile, NewsItem, NamedStop, ProspectsFile, RealLine, RecordsFile, SimStop, SkaterTotal, StandingRow } from '@hockey/league';
+import type { GameLine as ProspectGame, Report, CareersFile, ClubCap, ClubPatch, Contract, GoalieTotal, LeagueFile, NewsItem, NamedStop, ProspectsFile, RealLine, RecordsFile, SimStop, SkaterTotal, StandingRow } from '@hockey/league';
 import type { SimTeam } from '@hockey/sim';
 
 export type ClubTag = { id: string; name: string; colour: string; conference: string; division: string };
@@ -40,6 +40,8 @@ export type ViewRequest =
   | { kind: 'prospects'; club?: string }
   /** A prospect's card. */
   | { kind: 'prospect'; id: string }
+  /** The panel of one prospect: what the user's staff knows of him, his report and his games. */
+  | { kind: 'prospectPanel'; id: string }
   /** The top bar's two tickers: the next seven days of the user's team and the social posts. */
   | { kind: 'tickers' };
 
@@ -74,6 +76,8 @@ export type Request =
   | { type: 'scratch'; player: string; scratched: boolean }
   /** Star or unstar a prospect (a toggle); replies with where it stands. */
   | { type: 'star'; prospect: string }
+  /** Send a scout to see a prospect next month; replies with whether he is on the list now. */
+  | { type: 'sendScout'; prospect: string }
   /** The GM's pick (his team on the clock); a refused pick changes nothing and the reply says so. */
   | { type: 'draftPick'; prospect: string }
   /** 'mine': rivals pick to his pick (or the end when he has none left); 'end': the staff make his picks too; 'next': one pick by the team on the clock. */
@@ -122,6 +126,8 @@ export type Summary = {
 export type SimReply = { summary: Summary; played: number; ms: number; game?: string };
 /** After a draft command: the top bar's summary and the Draft board as it stands (a refused pick: `refused` says why, nothing changed). */
 export type DraftReply = { summary: Summary; board: DraftBoardView; refused?: string };
+/** After a send: whether a scout is sent for him now. */
+export type SendScoutReply = { sent: boolean };
 /** After a star: whether he is starred now. */
 export type StarReply = { starred: boolean };
 /** After a scratch: where he was (now the coach's to fill). */
@@ -436,6 +442,7 @@ export type Views = {
   draftBoard: DraftBoardView;
   prospects: ProspectsView;
   prospect: ProspectView;
+  prospectPanel: ProspectPanelView;
   tickers: TickersView;
 };
 
@@ -449,22 +456,46 @@ export type RecordsView = {
   career: { stat: string; label: string; rows: { rank: number; name: string; id: string | null; value: number; sim: boolean }[] }[];
 };
 
-/** One prospect as a table row: facts, this season's line and the user's staff's estimate. Nothing hidden: no level, no ceiling. */
+/**
+ * One prospect as a table row: his facts, this season's line and what the user's staff knows of him. Nothing hidden: no level, no ceiling, no make-up.
+ * A prospect no scout of the team has watched has `scouted: false` and no stars, range, role, type, `now` or `sure`.
+ */
 export type ProspectRow = {
   id: string; name: string; position: string; age: number; country: string;
   team: string; league: string; grade: 'A' | 'B' | 'C' | 'D';
   /** This season: a skater's games, goals, assists and points; a goalie's games and save percentage. gp 0: no line yet. */
   gp: number; g: number; a: number; p: number; savePct: number | null;
+  /** Shots, plus-minus and penalty minutes so far; null from the summer step until the next season starts. */
+  s: number | null; plusMinus: number | null; pim: number | null;
   /** Public rank in his class; null once drafted. */
   rank: number | null;
-  /** The GM's staff's estimate of his ceiling. */
-  stars: number; range: [number, number]; sure: 1 | 2 | 3 | 4 | 5; role: string;
+  /** The staff's reading: null until a scout has watched him. `now` is his level now (the tick of the range bar). */
+  type: string | null; stars: number | null; range: [number, number] | null; role: string | null; now: number | null; sure: 'low' | 'medium' | 'high' | null;
+  /** How often our scouts saw him; whether the staff has a read; a gem; a scout's word in his report; a scout is sent for him. */
+  seen: number; scouted: boolean; gem: boolean; word: boolean; sent: boolean;
   /** Who holds his rights (a team id); null: not picked. */
   club: string | null; picked: { year: number; round: number; overall: number } | null;
   starred: boolean; mine: boolean;
 };
+/** One game line of a prospect (the league's `GameLine`: a skater's `sa`/`ga` are 0, a goalie's `g`/`a`/`s` are 0). */
+export type PanelGame = ProspectGame;
+/**
+ * A prospect's panel: `headline` is the short marks above his name ("◆ SLEEPER", "9 SPOTS HIGHER", "SEEN 14×", "NORDIC SCOUT"; or "NOT SCOUTED"). `report` is null when no scout
+ * has seen him and for a real prospect (`real`: numbers only, no written part). `games` is his last seven (empty from the summer step); `season` the cells of his line.
+ */
+export type ProspectPanelView = {
+  row: ProspectRow; headline: string[]; ourRank: number | null; consensus: number | null; report: Report | null; real: boolean;
+  bio: { height: number; weight: number; shoots: 'L' | 'R' };
+  games: PanelGame[]; season: { k: string; v: string }[]; league: { name: string; grade: string; ppg: string };
+  canSend: boolean; canDraft: boolean;
+};
 /** The class of this summer's draft, undrafted, by public rank. */
-export type DraftBoardView = { year: number; rows: ProspectRow[]; leagues: string[]; /** Draft day; absent when there is no draft. */ day?: DraftDayView };
+export type DraftBoardView = {
+  year: number; rows: ProspectRow[]; leagues: string[];
+  /** The overall numbers of the picks the user's team still holds in this draft, once the lottery is turned over; else empty. */
+  picks: number[];
+  /** Draft day; absent when there is no draft. */ day?: DraftDayView;
+};
 
 /**
  * Draft day. `lottery` holds the places turned over so far, the 16th first (best place last), `lotteryOf` how many there are; until all are turned over

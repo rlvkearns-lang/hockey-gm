@@ -8,12 +8,12 @@
  * client.ts); the bottom of the file wires it to the worker's message port when this runs as a Web Worker.
  */
 import type { CompsFile } from '@hockey/data';
-import { closeSeason, draftPick, draftSim, loadFromJson, newLeague, onClock, openSummer, revealLottery, saveToJson, setClub, setDraftAuto, simUntil, startNextSeason, type GameSlot, type CareersFile, type ProspectsFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
+import { closeSeason, draftPick, sendScout, draftSim, loadFromJson, newLeague, onClock, openSummer, revealLottery, saveToJson, setClub, setDraftAuto, simUntil, startNextSeason, type GameSlot, type CareersFile, type ProspectsFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
 import { simulateQuick, type GameSimulator } from '@hockey/sim';
-import type { DraftReply, FromWorker, Request, ScratchReply, SimReply, StarReply, ToWorker, ViewRequest } from './protocol';
+import type { DraftReply, FromWorker, Request, ScratchReply, SendScoutReply, SimReply, StarReply, ToWorker, ViewRequest } from './protocol';
 import { boxView, clubScheduleView, clubTags, dayView, home, standingsView, summary, summerStep, tickersView } from './views';
 import { recordsView } from './views-records';
-import { draftBoardView, prospectView, prospectsView, toggleStar } from './views-prospects';
+import { draftBoardView, prospectPanelView, prospectView, prospectsView, toggleStar } from './views-prospects';
 import { offseasonView } from './views-growth';
 import { linesView, playerCard, playerView, rosterView, scratch, tacticsView } from './views-club';
 import { playoffsView, statsView } from './views-stats';
@@ -74,9 +74,10 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
       case 'stats': return statsView(need(), v.query);
       case 'playoffs': return playoffsView(need());
       case 'offseason': return offseasonView(need());
-      case 'draftBoard': return draftBoardView(need());
-      case 'prospects': return prospectsView(need(), v.club ?? need().userClub);
-      case 'prospect': return prospectView(need(), v.id);
+      case 'draftBoard': return draftBoardView(need(), comps?.players);
+      case 'prospects': return prospectsView(need(), v.club ?? need().userClub, comps?.players);
+      case 'prospect': return prospectView(need(), v.id, comps?.players);
+      case 'prospectPanel': return prospectPanelView(need(), v.id, comps?.players);
       case 'tickers': return tickersView(need());
     }
   }
@@ -123,6 +124,13 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
         const reply: StarReply = { starred: state.starred?.includes(msg.prospect) === true };
         return reply;
       }
+      case 'sendScout': {
+        const held = need();
+        // A man already on the list stays there; any other refusal (no such prospect) is a real error.
+        try { state = sendScout(held, msg.prospect); } catch (e) { if (!(e instanceof Error) || e.message !== 'already sent') throw e; }
+        const reply: SendScoutReply = { sent: state!.sent?.includes(msg.prospect) === true };
+        return reply;
+      }
       case 'draftPick': case 'draftSim': case 'draftAuto': case 'lotteryReveal': {
         const before = need();
         if (before.draft === undefined || before.draft === null) throw new Error('there is no draft');
@@ -141,7 +149,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
           }
         }
         state = st;
-        const reply: DraftReply = { summary: summary(state), board: draftBoardView(state), ...(refused === undefined ? {} : { refused }) };
+        const reply: DraftReply = { summary: summary(state), board: draftBoardView(state, comps?.players), ...(refused === undefined ? {} : { refused }) };
         return reply;
       }
       case 'get': return view(msg.view);

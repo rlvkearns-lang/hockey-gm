@@ -1,0 +1,271 @@
+/** The Draft page as a scouting page: the Scouting and Stats tables, the Show filter, the panel (report, comp, games, send a scout, draft), the picks strip, real prospects, words. */
+import { beforeAll, describe, expect, it } from 'vitest';
+import leagueJson from '@hockey/data/league.json';
+import prospectsJson from '@hockey/data/prospects.json';
+import compsJson from '@hockey/data/comps.json';
+import type { CompsFile } from '@hockey/data';
+import type { LeagueFile, ProspectsFile } from '@hockey/league';
+import type { DraftBoardView, FromWorker, ProspectPanelView, Request } from '../protocol';
+import { createHandler } from '../worker';
+import type { App } from './app';
+import { setClubTags } from './dom';
+import { draftPage } from './draft';
+import { prospectPanel } from './prospect-panel';
+import { prospectPage } from './prospect';
+import { prospectsPage } from './prospects';
+
+const FILE = leagueJson as unknown as LeagueFile;
+const PROS = prospectsJson as unknown as ProspectsFile;
+const COMPS = compsJson as unknown as CompsFile;
+
+function rig() {
+  const handler = createHandler(undefined, FILE, undefined, undefined, PROS, COMPS);
+  let n = 0;
+  const call = <T,>(msg: Request): T => {
+    let reply: FromWorker | undefined;
+    handler.handle({ ...msg, id: ++n } as never, (m) => { if (m.type === 'reply') reply = m; });
+    if (reply === undefined || reply.type !== 'reply' || !reply.ok) throw new Error(reply?.type === 'reply' && !reply.ok ? reply.error : 'no reply');
+    return reply.data as T;
+  };
+  return { call, handler };
+}
+let closed = '', midSeason = '';
+beforeAll(() => {
+  const r = rig();
+  r.call({ type: 'new', club: 'VAN', seed: 7 });
+  r.call({ type: 'sim', stop: { date: '2027-02-10' } });
+  midSeason = r.call<string>({ type: 'get', view: { kind: 'save' } });
+  r.call({ type: 'sim', stop: 'end' });
+  closed = r.call<string>({ type: 'get', view: { kind: 'save' } });
+}, 120000);
+
+function open(json: string) {
+  const r = rig();
+  r.call({ type: 'load', json });
+  setClubTags(r.call({ type: 'get', view: { kind: 'clubs' } }));
+  const asked: unknown[] = [];
+  const app = {
+    client: {
+      get: async (view: unknown) => { asked.push(view); return r.call({ type: 'get', view } as never); },
+      star: async (id: string) => r.call({ type: 'star', prospect: id } as never),
+      sendScout: async (id: string) => r.call({ type: 'sendScout', prospect: id } as never),
+      draftPick: async (prospect: string) => r.call({ type: 'draftPick', prospect } as never),
+      draftSim: async (until: string) => r.call({ type: 'draftSim', until } as never),
+      draftAuto: async (on: boolean) => r.call({ type: 'draftAuto', on } as never),
+      lotteryReveal: async (all = false) => r.call({ type: 'lotteryReveal', ...(all ? { all } : {}) } as never),
+    },
+    summary: null, from: null, setSummary() {}, status() {}, refresh() {},
+  } as unknown as App;
+  return { ...r, app, asked };
+}
+const flush = async () => { for (let i = 0; i < 8; i++) await new Promise((res) => setTimeout(res, 0)); };
+const page = async (fn: (a: App, r: HTMLElement, args: string[]) => Promise<void> | void, app: App, args: string[] = []): Promise<HTMLElement> => {
+  const root = document.createElement('div');
+  document.body.append(root);
+  await fn(app, root, args);
+  await flush();
+  return root;
+};
+const rows = (root: HTMLElement) => [...root.querySelectorAll('tbody tr')] as HTMLElement[];
+const select = (root: HTMLElement, label: string) => root.querySelector(`select[aria-label="${label}"]`) as HTMLSelectElement;
+const pick = (s: HTMLSelectElement, v: string) => { s.value = v; s.dispatchEvent(new Event('change')); };
+const click = async (el: Element) => { (el as HTMLElement).click(); await flush(); };
+const heads = (root: HTMLElement) => [...root.querySelectorAll('thead th')].map((t) => t.textContent);
+
+describe('the scouting table after four months', () => {
+  it('Show: Gems, Scouted and Scout\'s word keep the rows that are named, and only those', async () => {
+    const { app } = open(midSeason);
+    const root = await page(draftPage, app);
+    const all = rows(root).length;
+    pick(select(root, 'Show'), 'scouted');
+    const scouted = rows(root);
+    expect(scouted.length).toBeGreaterThan(10);
+    expect(scouted.length).toBeLessThan(all);
+    expect(scouted.every((r) => r.querySelector('.rbar:not(.unknown)') !== null && r.querySelector('td:nth-child(11)')!.textContent !== '—')).toBe(true);
+    pick(select(root, 'Show'), 'gems');
+    expect(rows(root).length).toBeGreaterThan(0);
+    expect(rows(root).every((r) => r.querySelector('.m-gem') !== null)).toBe(true);
+    pick(select(root, 'Show'), 'word');
+    expect(rows(root).length).toBeGreaterThan(0);
+    expect(rows(root).every((r) => r.querySelector('.m-word') !== null)).toBe(true);
+    pick(select(root, 'Show'), 'all');
+    expect(rows(root)).toHaveLength(all);
+    expect([...select(root, 'Show').options].map((o) => o.textContent)).toEqual(['Everyone', 'Saved', 'Gems', 'Scouted', 'Scout’s word']);
+  });
+  it('a scouted row has stars, a role tag, a range bar with a tick and how often he was seen', async () => {
+    const { app } = open(midSeason);
+    const root = await page(draftPage, app);
+    pick(select(root, 'Show'), 'scouted');
+    const r = rows(root)[0]!;
+    expect(r.querySelector('.stars')).not.toBeNull();
+    expect(r.querySelector('td:nth-child(9) .tg')!.textContent).not.toBe('Unknown');
+    expect(r.querySelector('.rbar u')).not.toBeNull();
+    expect(r.querySelector('td:nth-child(11)')!.textContent).toMatch(/^\d+×$/);
+  });
+  it('the Stats switch shows G, A, P, S, +/-, PIM, P/GP and the league\'s grade', async () => {
+    const { app } = open(midSeason);
+    const root = await page(draftPage, app);
+    await click(root.querySelector('button[data-view="stats"]')!);
+    expect(heads(root)).toEqual(['Rk', 'Player', 'Pos', 'Type', 'Lg', 'Level', 'GP', 'G', 'A', 'P', 'S', '+/−', 'PIM', 'P/GP']);
+    const sk = rows(root).find((r) => r.querySelector('td:nth-child(3)')!.textContent !== 'G' && r.querySelector('td:nth-child(7)')!.textContent !== '—')!;
+    expect(sk.querySelector('td:nth-child(6) .tg')!.textContent).toMatch(/^[ABCD]/);
+    expect(sk.querySelector('td:nth-child(14)')!.textContent).toMatch(/^\d\.\d\d$/);
+    expect(sk.querySelector('td:nth-child(11)')!.textContent).toMatch(/^\d+$/);
+    await click(root.querySelector('button[data-view="scouting"]')!);
+    expect(heads(root)).toContain('Ceiling');
+  });
+  it('choosing a row asks for his panel and draws it; the report and the games switch', async () => {
+    const { app, asked } = open(midSeason);
+    const root = await page(draftPage, app);
+    pick(select(root, 'Show'), 'scouted');
+    const r = rows(root)[2]!;
+    const id = r.dataset.id!;
+    await click(r.querySelector('a.plink')!);
+    expect(asked).toContainEqual({ kind: 'prospectPanel', id });
+    const pp = root.querySelector('.pp')!;
+    expect(pp.getAttribute('data-prospect')).toBe(id);
+    expect(pp.querySelector('.pp-name')!.textContent).toBe(r.querySelector('a.plink')!.textContent);
+    expect(r.classList.contains('sel')).toBe(true);
+    expect(pp.querySelector('.pp-nums')!.textContent).toMatch(/OUR RANK/);
+    expect(pp.querySelector('.pp-nums')!.textContent).toMatch(/CONSENSUS/);
+    expect(pp.querySelector('.pp-nums')!.textContent).toMatch(/RANGE · (LOW|MEDIUM|HIGH)/);
+    await click(pp.querySelector('button[data-tab="games"]')!);
+    expect(root.querySelectorAll('.pp .gl:not(.gl-h)').length).toBe(7);
+    expect(root.querySelector('.pp .pp-league')!.textContent).toMatch(/P\/GP/);
+    expect(root.querySelector('.pp .pp-legend')!.textContent).toMatch(/OUR SCOUT WAS THERE/);
+    await click(root.querySelector('.pp button[data-tab="report"]')!);
+    // Kept while the game is open: a new visit draws the same man.
+    const again = await page(draftPage, app);
+    expect(again.querySelector('.pp')!.getAttribute('data-prospect')).toBe(id);
+  });
+  it('a gem\'s panel carries the gem line; a scout\'s word sits in its own box with his name', async () => {
+    const { app } = open(midSeason);
+    const root = await page(draftPage, app);
+    pick(select(root, 'Show'), 'word');
+    await click(rows(root)[0]!.querySelector('a.plink')!);
+    const word = root.querySelector('.pp .pp-word')!;
+    expect(word.querySelector('.pp-quote')!.textContent).toMatch(/^“.+”$/);
+    expect(word.querySelector('.pp-by')!.textContent).toMatch(/^[A-Z .'-]+$/);
+    pick(select(root, 'Show'), 'gems');
+    await click(rows(root)[0]!.querySelector('a.plink')!);
+    expect(root.querySelector('.pp-head')!.textContent).toMatch(/^◆ .+ · \d+ SPOTS HIGHER · SEEN \d+×/);
+  });
+  it('Send a scout on the board sends the command and the button reads Scout sent', async () => {
+    const { app, handler } = open(midSeason);
+    const root = await page(draftPage, app);
+    pick(select(root, 'Show'), 'all');
+    pick(select(root, 'Position'), 'All');
+    const r = rows(root).find((x) => x.querySelector('.rbar.unknown') !== null)!;
+    const id = r.dataset.id!;
+    await click(r.querySelector('a.plink')!);
+    expect(root.querySelector('.pp-head')!.textContent).toBe('NOT SCOUTED');
+    await click(root.querySelector('.pp [data-act="send"]')!);
+    expect(handler.state()!.sent).toContain(id);
+    expect(root.querySelector('.pp [data-act="sent"]')!.textContent).toBe('Scout sent');
+    expect(root.querySelector('.pp [data-act="send"]')).toBeNull();
+  });
+});
+
+describe('the comp line', () => {
+  const view = (comp: { id: string | null; name: string } | null): ProspectPanelView => ({
+    row: { id: 'p1', name: 'A Name', position: 'C', age: 18, country: 'CAN', team: 'T', league: 'OHL', grade: 'B', gp: 10, g: 1, a: 2, p: 3, savePct: null, s: 1, plusMinus: 0, pim: 0, rank: 5, type: 'Playmaker', stars: 3, range: [70, 80], role: 'Top-six forward', now: 60, sure: 'medium', seen: 3, scouted: true, gem: false, word: false, sent: false, club: null, picked: null, starred: false, mine: false },
+    headline: ['SEEN 3×'], ourRank: 4, consensus: 5, real: false, bio: { height: 72, weight: 180, shoots: 'L' }, games: [], season: [], league: { name: 'OHL', grade: 'B', ppg: '0.30' }, canSend: false, canDraft: false,
+    report: { by: 'S', type: 'Playmaker', traits: ['x'], likes: [], worries: [], character: { words: ['a', 'b'], note: 'n' }, take: 4, comp, word: null, views: [{ scout: 'S', type: 'Playmaker', stars: 3, seen: 3 }] },
+  });
+  const opts = { onStar: async () => {}, onSend: async () => {}, card: true };
+  it('a league player is a link to his page', () => {
+    const el = prospectPanel(view({ id: '8471675', name: 'Sidney Crosby' }), opts);
+    const a = el.querySelector('.pp-comp a')!;
+    expect(el.querySelector('.pp-comp h2')!.textContent).toBe('Comp');
+    expect(a.textContent).toBe('Sidney Crosby');
+    expect(a.getAttribute('href')).toBe('#/player/8471675');
+  });
+  it('a past player is plain text', () => {
+    const el = prospectPanel(view({ id: null, name: 'Joe Sakic' }), opts);
+    expect(el.querySelector('.pp-comp a')).toBeNull();
+    expect(el.querySelector('.pp-comp-name')!.textContent).toBe('Joe Sakic');
+  });
+  it('no comp, no Comp row', () => {
+    expect(prospectPanel(view(null), opts).textContent).not.toMatch(/Comp/);
+  });
+});
+
+describe('real prospects', () => {
+  it('with thirty viewings show numbers and no written part on the Prospects page and the card', async () => {
+    const { app, handler } = open(midSeason);
+    const st = handler.state()!;
+    const real = st.prospects!.find((p) => /^\d+$/.test(p.id) && p.club !== null)!;
+    st.viewings = { ...st.viewings, [real.id]: [30, ...(st.scouts ?? []).slice(1).map(() => 0)] };
+    const list = await page(prospectsPage, app, [real.club!]);
+    const row = rows(list).find((r) => r.dataset.id === real.id)!;
+    expect(row.querySelector('.rbar:not(.unknown)')).not.toBeNull();
+    expect(row.querySelector('.m-word, .m-gem')).toBeNull();
+    await click(row.querySelector('a.plink')!);
+    const check = (root: HTMLElement) => {
+      const pp = root.querySelector('.pp')!;
+      expect(pp.querySelector('.pp-nums')).not.toBeNull();
+      for (const sel of ['.pp-chips', '.pp-comp', '.pp-word', '.pp-char', '.li', '.pp-scouts']) expect(pp.querySelector(sel), sel).toBeNull();
+      expect(pp.textContent).not.toMatch(/Likes|Worries|Character|Comp/);
+    };
+    check(list);
+    check(await page(prospectPage, app, [real.id]));
+  });
+});
+
+describe('the picks strip and draft day', () => {
+  it('lists the GM\'s pick numbers once the lottery is turned over and nothing before', async () => {
+    const { app, call } = open(closed);
+    let root = await page(draftPage, app);
+    expect(root.querySelector('[data-picks]')).toBeNull();
+    await click(root.querySelector('[data-act="reveal"]')!);
+    expect(root.querySelector('[data-picks]')).toBeNull();
+    await click(root.querySelector('[data-act="reveal-all"]')!);
+    const b = call<DraftBoardView>({ type: 'get', view: { kind: 'draftBoard' } });
+    const strip = root.querySelector('[data-picks]')!;
+    expect(b.picks.length).toBeGreaterThan(0);
+    expect(strip.textContent).toBe(`Your picks ${b.picks.join(' · ')}`);
+    root = await page(draftPage, app);
+    expect(root.querySelector('[data-picks]')!.textContent).toBe(strip.textContent);
+  });
+  it('the panel has "Draft {last name}" when the GM is on the clock, and it makes the pick', async () => {
+    const { app, call, handler } = open(closed);
+    const root = await page(draftPage, app);
+    await click(root.querySelector('[data-act="reveal-all"]')!);
+    await click(root.querySelector('[data-act="sim-mine"], [data-act="sim-end"]')!);
+    const clock = handler.state()!.draft!;
+    expect(clock.picks[clock.at]!.club).toBe('VAN');
+    const r = rows(root)[3]!;
+    await click(r.querySelector('a.plink')!);
+    const btn = root.querySelector<HTMLButtonElement>('.pp [data-act="draft-panel"]')!;
+    const last = r.querySelector('a.plink')!.textContent!.split(' ').slice(1).join(' ');
+    expect(btn.textContent).toBe(`Draft ${last}`);
+    const id = r.dataset.id!;
+    await click(btn);
+    expect(handler.state()!.draft!.picks.find((p) => p.prospect === id)!.club).toBe('VAN');
+    expect(call<DraftBoardView>({ type: 'get', view: { kind: 'draftBoard' } }).rows.some((x) => x.id === id)).toBe(false);
+  });
+  it('without the GM on the clock the panel has no Draft button', async () => {
+    const { app } = open(closed);
+    const root = await page(draftPage, app);
+    await click(rows(root)[0]!.querySelector('a.plink')!);
+    expect(root.querySelector('[data-act="draft-panel"]')).toBeNull();
+  });
+});
+
+describe('words', () => {
+  it('no screen says club, in text, labels or titles', async () => {
+    const { app } = open(midSeason);
+    const root = await page(draftPage, app);
+    pick(select(root, 'Show'), 'word');
+    await click(rows(root)[0]!.querySelector('a.plink')!);
+    const id = rows(root)[0]!.dataset.id!;
+    const all = [root, await page(prospectPage, app, [id]), await page(prospectsPage, app, ['VAN'])];
+    await click(root.querySelector('button[data-view="stats"]')!);
+    await click(root.querySelector('.pp button[data-tab="games"]')!);
+    all.push(root);
+    for (const r of all) {
+      expect(r.textContent).not.toMatch(/club/i);
+      for (const el of r.querySelectorAll('[aria-label], [title]')) expect((el.getAttribute('aria-label') ?? '') + (el.getAttribute('title') ?? '')).not.toMatch(/club/i);
+    }
+  });
+});

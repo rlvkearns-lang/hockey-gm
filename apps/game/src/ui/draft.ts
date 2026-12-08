@@ -38,6 +38,12 @@ function clockBand(app: App, d: DraftDayView, act: (ask: () => ReturnType<App['c
       auto));
 }
 
+/** "Your picks 12 · 44 · 76": the pick numbers the team still holds, the next one lit; nothing before the lottery is turned over. */
+function picksStrip(picks: number[]): HTMLElement | null {
+  if (picks.length === 0) return null;
+  return h('div', { class: 'picks-strip mono-line', 'data-picks': '' }, 'Your picks ', ...picks.flatMap((n, i) => [i === 0 ? '' : ' \u00B7 ', h('span', { class: i === 0 ? 'next' : null }, String(n))]));
+}
+
 /** The picks made, newest first: round, pick, team, man; the GM's marked. */
 function picksPanel(d: DraftDayView): HTMLElement | null {
   const made = d.picks.filter((p) => p.prospect !== null).reverse();
@@ -66,18 +72,19 @@ export async function draftPage(app: App, root: HTMLElement): Promise<void> {
       await runDraft(app, ask, redraw);
       busy = false;
     };
+    const draftIt = (r: ProspectRow): void => { void act(() => app.client.draftPick(r.id)); };
     const extra: Column<ProspectRow>[] = mineOnClock ? [{
       key: 'draft', label: '', value: () => 0, sortable: false, class: 'draft-col',
-      render: (r) => h('button', { type: 'button', class: 'mini primary', 'data-act': 'draft', 'aria-label': `Draft ${r.name}`, onclick: () => { void act(() => app.client.draftPick(r.id)); } }, 'Draft'),
+      render: (r) => h('button', { type: 'button', class: 'mini primary', 'data-act': 'draft', 'aria-label': `Draft ${r.name}`, onclick: () => draftIt(r) }, 'Draft'),
     }] : [];
     const panel = day === undefined ? null : picksPanel(day);
     root.replaceChildren(...[
-      h('div', { class: 'page-head' }, h('h1', null, 'Draft'), h('span', { class: 'draft-year num' }, String(v.year))),
+      h('div', { class: 'page-head' }, h('div', { class: 'head-title' }, h('h1', null, 'Draft'), h('span', { class: 'draft-year num' }, String(v.year))), picksStrip(v.picks)),
       day === undefined ? null : clockBand(app, day, act, redraw),
       // The places stay up from the summer's opening until the first pick is made.
       day !== undefined && day.at === 0 && !day.done ? lotteryList(day) : null,
       panel,
-      prospectBoard(app, v.rows, state, { mode: 'rank', leagues: v.leagues, extra })].filter((x): x is HTMLElement => x !== null));
+      prospectBoard(app, v.rows, state, { mode: 'rank', leagues: v.leagues, extra, ...(mineOnClock ? { onDraft: draftIt } : {}) })].filter((x): x is HTMLElement => x !== null));
     if (painted && y > 0) { try { window.scrollTo(0, y); } catch { /* not every host scrolls */ } }
     painted = true;
   };

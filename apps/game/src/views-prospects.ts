@@ -1,11 +1,11 @@
 /**
  * The prospect views, built in the worker: the Draft board (this summer's undrafted class by public rank), one team's prospects, and a
- * prospect's card. Everything here is made from `prospectFacts`, `estimate` (the user's team reading him) and `publicRank`: a prospect's hidden
- * `level` and `ceil` never reach a row.
+ * prospect's card and panel. Everything here is made from `prospectFacts`, `staffView` / `report` (what the user's staff knows) and `publicRank`: a prospect's hidden
+ * `level`, `ceil` and make-up, the staff's `value` and a scout's `ability`, `leaning` and `sure` never reach a view.
  */
-import { draftYear, estimate, leagueGrade, prospectFacts, publicRank, shownAge, type LeagueState, type Prospect, type ProspectFacts } from '@hockey/league';
+import { draftYear, extraStats, lastGames, leagueGrade, isRealProspect, prospectFacts, publicRank, report, scoutsWhoSaw, shownAge, staffView, type CompPlayer, type LeagueState, type Prospect, type ProspectFacts, type Region } from '@hockey/league';
 import { draftDayView } from './views-draft';
-import type { DraftBoardView, ProspectRow, ProspectsView, ProspectView } from './protocol';
+import type { DraftBoardView, ProspectPanelView, ProspectRow, ProspectsView, ProspectView } from './protocol';
 
 /** The draft year of "the class": the draft in hand (set when the season closes, kept until the next season starts), else the one that ends this season. */
 export const classYear = (st: LeagueState): number => st.draft?.year ?? draftYear(st);
@@ -16,55 +16,110 @@ type Line = Pick<ProspectView['lines'][number], 'gp' | 'g' | 'a' | 'p' | 'savePc
 const lineOf = (p: ProspectFacts['lines'][number], goalie: boolean): Line =>
   goalie ? { gp: p[2], g: 0, a: 0, p: 0, savePct: p[3] / 1000 } : { gp: p[2], g: p[3], a: p[4], p: p[3] + p[4], savePct: null };
 
-function rowOf(st: LeagueState, p: Prospect, rank: number | null): ProspectRow {
+/** `past`: the worker's one past-players array (the comps file's `players`), passed to `report` as it is: with the state's own prospect object it is the report's cache key. */
+function rowOf(st: LeagueState, p: Prospect, rank: number | null, past?: readonly CompPlayer[]): ProspectRow {
   const f = prospectFacts(p);
-  const e = estimate(p, st.userClub, st.seed, st.season);
+  const v = staffView(st, p);
+  const r = v.scouted ? report(st, p, past) : null;
+  const x = extraStats(st, p);
   const now = f.lines.find((l) => l[0] === seasonYear(st));
   const line: Line = now === undefined ? { gp: 0, g: 0, a: 0, p: 0, savePct: null } : lineOf(now, f.position === 'G');
   return {
     id: f.id, name: f.name, position: f.position, age: shownAge(p, st.season), country: f.country,
     team: f.team, league: f.league, grade: leagueGrade(f.league),
-    ...line, rank, stars: e.stars, range: e.range, sure: e.sure, role: e.role,
+    ...line, s: x === null ? null : x.s, plusMinus: x === null ? null : x.plusMinus, pim: x === null ? null : x.pim,
+    rank,
+    type: r === null ? null : r.type,
+    stars: v.scouted ? v.stars : null, range: v.scouted ? v.range : null, role: v.scouted ? v.role : null, now: v.scouted ? v.now : null, sure: v.scouted ? v.sure : null,
+    seen: v.seen, scouted: v.scouted, gem: v.scouted && v.gem !== null && !isRealProspect(p), word: r !== null && r.word !== null, sent: st.sent?.includes(f.id) === true,
     club: f.club, picked: f.picked === null ? null : { year: f.year, round: f.picked[0], overall: f.picked[1] },
     starred: st.starred?.includes(f.id) === true, mine: f.club === st.userClub,
   };
 }
 
 /** The class of this summer's draft, undrafted men only, in public rank order. */
-export function draftBoardView(st: LeagueState): DraftBoardView {
+export function draftBoardView(st: LeagueState, past?: readonly CompPlayer[]): DraftBoardView {
   const year = classYear(st);
   const byId = new Map((st.prospects ?? []).map((p) => [p.id, p] as const));
   const rows = publicRank(st, year).flatMap((id, i) => {
     const p = byId.get(id)!;
-    return p.club === null ? [rowOf(st, p, i + 1)] : [];
+    return p.club === null ? [rowOf(st, p, i + 1, past)] : [];
   });
   // Ranks count the undrafted only (after the draft the men left keep a clean 1..n).
   rows.forEach((r, i) => { r.rank = i + 1; });
   const day = draftDayView(st);
-  return { year, rows, leagues: [...new Set(rows.map((r) => r.league))].sort((a, b) => a.localeCompare(b)), ...(day === null ? {} : { day }) };
+  const picks = day === null ? [] : day.picks.filter((k) => k.mine && k.prospect === null).map((k) => k.overall);
+  return { year, rows, leagues: [...new Set(rows.map((r) => r.league))].sort((a, b) => a.localeCompare(b)), picks, ...(day === null ? {} : { day }) };
 }
 
-/** One team's prospects (the rights it holds), best estimate first. */
-export function prospectsView(st: LeagueState, club: string): ProspectsView {
+/** One team's prospects (the rights it holds): the ones the staff has a read on, best first, then the rest newest pick first. */
+export function prospectsView(st: LeagueState, club: string, past?: readonly CompPlayer[]): ProspectsView {
   // A team that does not exist (an old address) shows the user's own.
   const team = st.clubs.find((c) => c.id === club) ?? st.clubs.find((c) => c.id === st.userClub)!;
   club = team.id;
-  const mid = (r: ProspectRow): number => r.range[0] + r.range[1];
-  const rows = (st.prospects ?? []).filter((p) => p.club === club).map((p) => rowOf(st, p, null))
-    .sort((a, b) => b.stars - a.stars || mid(b) - mid(a) || a.name.localeCompare(b.name));
+  const mid = (r: ProspectRow): number => (r.range === null ? 0 : r.range[0] + r.range[1]);
+  const when = (r: ProspectRow): number => (r.picked === null ? 0 : r.picked.year * 1000 - r.picked.overall);
+  const rows = (st.prospects ?? []).filter((p) => p.club === club).map((p) => rowOf(st, p, null, past))
+    .sort((a, b) => Number(b.scouted) - Number(a.scouted) || (b.stars ?? 0) - (a.stars ?? 0) || mid(b) - mid(a) || when(b) - when(a) || a.name.localeCompare(b.name));
   return { club, name: team.name, rows };
 }
 
+const rankIn = (st: LeagueState, p: Prospect): number => (p.club === null ? publicRank(st, p.year).filter((x) => st.prospects!.find((q) => q.id === x)!.club === null).indexOf(p.id) + 1 : 0);
+
 /** A prospect's card. */
-export function prospectView(st: LeagueState, id: string): ProspectView {
+export function prospectView(st: LeagueState, id: string, past?: readonly CompPlayer[]): ProspectView {
   const p = (st.prospects ?? []).find((q) => q.id === id);
   if (p === undefined) throw new Error(`no prospect ${id}`);
   const f = prospectFacts(p);
-  const rank = p.club === null ? publicRank(st, p.year).filter((x) => st.prospects!.find((q) => q.id === x)!.club === null).indexOf(id) + 1 : 0;
+  const rank = rankIn(st, p);
   return {
-    ...rowOf(st, p, rank > 0 ? rank : null),
+    ...rowOf(st, p, rank > 0 ? rank : null, past),
     born: f.born, birthplace: f.birthplace, height: f.height, weight: f.weight, shoots: f.shoots,
     lines: f.lines.map((l) => ({ season: seasonLabel(l[0]), league: l[1], ...lineOf(l, f.position === 'G') })),
+  };
+}
+
+const REGION: Record<Region, string> = { west: 'WESTERN', ontario: 'ONTARIO', quebec: 'QUEBEC', usa: 'U.S.', nordic: 'NORDIC', east: 'EASTERN', any: '' };
+const GEM: Record<'boom' | 'ready' | 'sleeper' | 'late', string> = { boom: 'BOOM OR BUST', ready: 'READY EARLY', sleeper: 'SLEEPER', late: 'LATE BLOOMER' };
+const signed = (n: number): string => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
+
+/** The panel of one prospect. */
+export function prospectPanelView(st: LeagueState, id: string, past?: readonly CompPlayer[]): ProspectPanelView {
+  const p = (st.prospects ?? []).find((q) => q.id === id);
+  if (p === undefined) throw new Error(`no prospect ${id}`);
+  const rank = rankIn(st, p);
+  const row = rowOf(st, p, rank > 0 ? rank : null, past);
+  const v = staffView(st, p);
+  const real = isRealProspect(p);
+  const headline: string[] = [];
+  if (!v.scouted) headline.push('NOT SCOUTED');
+  else {
+    // A real prospect gets numbers, never a verdict: no gem line, no "overrated" or "safe pick".
+    if (real) { /* numbers only */ } else if (v.gem !== null) headline.push(`◆ ${GEM[v.gem]}`, `${v.consensus - v.ourRank} SPOTS HIGHER`);
+    else if (v.flag === 'overrated') headline.push('OVERRATED');
+    else if (v.flag === 'safe') headline.push('SAFE PICK');
+    headline.push(`SEEN ${v.seen}×`);
+    const top = scoutsWhoSaw(st, id).sort((a, b) => b.views - a.views)[0];
+    if (top !== undefined) headline.push(REGION[top.scout.region] === '' ? top.scout.name.toUpperCase() : `${REGION[top.scout.region]} SCOUT`);
+  }
+  const f = prospectFacts(p);
+  const goalie = f.position === 'G';
+  const gp = row.gp;
+  const season: { k: string; v: string }[] = goalie
+    ? [{ k: 'GP', v: String(gp) }, { k: 'SV%', v: row.savePct === null ? '—' : row.savePct.toFixed(3).replace(/^0/, '') }]
+    : [{ k: 'GP', v: String(gp) }, { k: 'G', v: String(row.g) }, { k: 'A', v: String(row.a) }, { k: 'P', v: String(row.p) },
+      ...(row.plusMinus === null ? [] : [{ k: '+/−', v: signed(row.plusMinus) }])];
+  const day = draftDayView(st);
+  const clock = day === null ? null : day.onClock;
+  const canDraft = day !== null && !day.done && !day.auto && clock !== null && clock.mine && p.club === null && p.year === day.year;
+  return {
+    row, headline, ourRank: v.scouted ? v.ourRank : null, consensus: v.scouted ? v.consensus : null,
+    report: real || !v.scouted ? null : report(st, p, past), real,
+    bio: { height: f.height, weight: f.weight, shoots: f.shoots },
+    games: lastGames(st, p), season,
+    league: { name: f.league, grade: leagueGrade(f.league), ppg: goalie || gp === 0 ? '—' : (row.p / gp).toFixed(2) },
+    canSend: !row.scouted && !row.sent && (p.club === null || p.club === st.userClub),
+    canDraft,
   };
 }
 

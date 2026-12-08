@@ -31,6 +31,8 @@ export type Column<R> = {
 export type TableOptions<R> = {
   sort?: { key: string; desc: boolean };
   rowClass?: (row: R) => string;
+  /** Called with each row's element as it is made (a page adds an address or a click to it). */
+  onRow?: (row: R, tr: HTMLElement) => void;
   empty?: string;
   caption?: string;
   class?: string;
@@ -120,6 +122,7 @@ export function sortableTable<R>(columns: Column<R>[], rows: R[], opts: TableOpt
         stuck(i, td);
         tr.appendChild(td);
       });
+      opts.onRow?.(r, tr);
       return tr;
     };
     if (opts.group === undefined) { body.replaceChildren(...order.map(([r]) => rowOf(r))); return; }
