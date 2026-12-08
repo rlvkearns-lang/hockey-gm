@@ -10,7 +10,7 @@
 import { closeSeason, draftPick, draftSim, loadFromJson, newLeague, onClock, openSummer, revealLottery, saveToJson, setClub, setDraftAuto, simUntil, startNextSeason, type GameSlot, type CareersFile, type ProspectsFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
 import { simulateQuick, type GameSimulator } from '@hockey/sim';
 import type { DraftReply, FromWorker, Request, ScratchReply, SimReply, StarReply, ToWorker, ViewRequest } from './protocol';
-import { boxView, clubScheduleView, clubTags, dayView, home, standingsView, summary, tickersView } from './views';
+import { boxView, clubScheduleView, clubTags, dayView, home, standingsView, summary, summerStep, tickersView } from './views';
 import { recordsView } from './views-records';
 import { draftBoardView, prospectView, prospectsView, toggleStar } from './views-prospects';
 import { offseasonView } from './views-growth';
@@ -104,6 +104,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
       case 'load': state = settle(loadFromJson(msg.json, file ?? undefined, careers, prospects)); return summary(state);
       case 'nextSeason': {
         if (need().offseason === null) throw new Error('not the off-season: the season is still being played');
+        if (summerStep(need()) !== 'ready') throw new Error('the draft is not finished');
         state = startNextSeason(need());
         return summary(state);
       }

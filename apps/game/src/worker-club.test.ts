@@ -488,6 +488,7 @@ describe('years left on a chip through the summer', () => {
     const kept = three.filter((id) => club().players.some((p) => p.id === id));
     expect(kept.length).toBeGreaterThan(0);
     for (const id of kept) expect(left(id)).toBe(2);
+    call({ type: 'draftSim', until: 'end' });
     call({ type: 'nextSeason' });
     for (const id of kept.filter((k) => club().players.some((p) => p.id === k))) expect(left(id)).toBe(2);
   });

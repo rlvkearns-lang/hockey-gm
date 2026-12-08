@@ -165,7 +165,7 @@ describe('the calendar ticker', () => {
     await until(() => /Played/.test($('.status')!.textContent ?? ''));
     await idle();
     $<HTMLButtonElement>('.sim button[data-stop="end"]')!.click();
-    await until(() => $('.page-offseason'), 60_000);
+    await until(() => $('.page-draft'), 60_000);
     await idle();
     await until(() => /OFF-SEASON/.test(calendar()?.textContent ?? ''));
     expect(days()).toHaveLength(0);
@@ -248,7 +248,7 @@ describe('the social ticker', () => {
 });
 
 describe('the social band as a component (fake timers)', () => {
-  const sum = (over: Partial<Summary> = {}) => ({ season: '2026-27', seed: 1, userClub: 'VAN', record: { gp: 1, w: 1, l: 0, otl: 0, pts: 2 }, date: '2026-10-10', phase: 'regular', nextSeason: null, round: null, rounds: null, userAlive: true, champion: null, stops: [], divisionRank: 1, conferenceRank: 1, ...over }) as Summary;
+  const sum = (over: Partial<Summary> = {}) => ({ season: '2026-27', seed: 1, userClub: 'VAN', record: { gp: 1, w: 1, l: 0, otl: 0, pts: 2 }, date: '2026-10-10', phase: 'regular', nextSeason: null, summer: null, round: null, rounds: null, userAlive: true, champion: null, stops: [], divisionRank: 1, conferenceRank: 1, ...over }) as Summary;
   const posts = ['one', 'two', 'three'].map((text, i) => ({ id: `p${i}`, handle: '@BlueLineBanter', text, date: '2026-10-10', mine: true }));
   const view = (): TickersView => ({ days: [], posts });
   let tk: ReturnType<typeof tickers>;

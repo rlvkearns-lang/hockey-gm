@@ -16,7 +16,11 @@ const state = newBoardState({ key: 'rank', desc: false });
 const rd = (r: { round: number; overall: number }): string => `Round ${r.round} · Pick ${r.overall}`;
 
 function clockBand(app: App, d: DraftDayView, act: (ask: () => ReturnType<App['client']['draftSim']>) => Promise<void>, redraw: (b: DraftBoardView) => void): HTMLElement {
-  if (d.done) return h('div', { class: 'draft-bar' }, h('div', { class: 'clock' }, h('span', { class: 'clock-main' }, 'Draft complete')));
+  if (d.done) {
+    const next = app.summary?.nextSeason ?? null;
+    return h('div', { class: 'draft-bar' }, h('div', { class: 'clock' }, h('span', { class: 'clock-main' }, 'Draft complete')),
+      next === null ? null : h('div', { class: 'draft-actions' }, h('button', { type: 'button', class: 'primary', 'data-start': '', onclick: () => { void app.startSeason(); } }, `Start ${next}`)));
+  }
   const reveal = revealButtons(app, d, redraw);
   if (reveal.length > 0) return h('div', { class: 'draft-bar' }, h('div', { class: 'clock' }, h('span', { class: 'clock-k' }, 'Lottery'), h('span', { class: 'clock-main' }, `${d.lottery.length} of ${d.lotteryOf}`)), h('div', { class: 'draft-actions' }, ...reveal));
   const c = d.onClock;

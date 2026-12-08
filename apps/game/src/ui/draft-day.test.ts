@@ -8,7 +8,6 @@ import { createHandler } from '../worker';
 import type { App } from './app';
 import { setClubTags } from './dom';
 import { draftPage } from './draft';
-import { offseasonPage } from './offseason';
 
 const FILE = leagueJson as unknown as LeagueFile;
 const PROS = prospectsJson as unknown as ProspectsFile;
@@ -60,38 +59,29 @@ const page = async (fn: (a: App, r: HTMLElement, args: string[]) => Promise<void
 const btn = (root: HTMLElement, act: string) => root.querySelector<HTMLButtonElement>(`button[data-act="${act}"]`);
 const rows = (root: HTMLElement) => [...root.querySelectorAll('.board tbody tr')];
 
-describe('the lottery on the off-season page', () => {
-  it('starts hidden: sixteen bare numbers; "Reveal" turns over one, "Reveal all" the rest, then the buttons go and the Draft link stays', async () => {
+describe('the lottery on the Draft page', () => {
+  it('starts hidden: "Reveal" turns over one place, "Reveal all" the rest, then the buttons go and the clock shows', async () => {
     const { app } = open();
-    const root = await page(offseasonPage, app);
-    const list = () => [...root.querySelectorAll('.lottery li')];
-    expect(list()).toHaveLength(16);
-    expect(list().map((l) => l.querySelector('.lot-place')!.textContent)).toEqual(Array.from({ length: 16 }, (_, i) => String(16 - i)));
-    expect(list().every((l) => l.classList.contains('lot-hidden'))).toBe(true);
+    const root = await page(draftPage, app);
+    expect(root.querySelector('.lottery')).toBeNull();
+    expect(root.querySelector('.clock-main')!.textContent).toBe('0 of 16');
     btn(root, 'reveal')!.click();
     await flush();
-    expect(list().filter((l) => !l.classList.contains('lot-hidden'))).toHaveLength(1);
-    expect(list()[0]!.classList.contains('lot-hidden')).toBe(false);
+    expect(root.querySelector('.clock-main')!.textContent).toBe('1 of 16');
     btn(root, 'reveal-all')!.click();
     await flush();
-    expect(list().some((l) => l.classList.contains('lot-hidden'))).toBe(false);
     expect(btn(root, 'reveal')).toBeNull();
-    expect(root.querySelector('a[href="#/draft"]')!.textContent).toBe('Draft');
-    // A team that moved shows before and after with a mark; the GM's team, if it is there, is marked mine.
-    const moved = root.querySelectorAll('.lot-move');
-    expect(moved.length).toBeGreaterThan(0);
-    expect([...moved].every((m) => /^[▲▼] \d+ → \d+$/.test(m.textContent!))).toBe(true);
-    expect(root.querySelector('.lottery .mark.up')).not.toBeNull();
+    expect(root.querySelector('.clock-cell')!.textContent).toContain('On the clock');
     expect(root.textContent).not.toMatch(/\bclubs?\b/i);
   });
   it('stays open on a later visit', async () => {
     const { app } = open();
-    let root = await page(offseasonPage, app);
+    let root = await page(draftPage, app);
     btn(root, 'reveal-all')!.click();
     await flush();
-    root = await page(offseasonPage, app);
-    expect(root.querySelectorAll('.lottery li.lot-hidden')).toHaveLength(0);
+    root = await page(draftPage, app);
     expect(btn(root, 'reveal-all')).toBeNull();
+    expect(root.querySelector('.clock-cell')).not.toBeNull();
   });
 });
 

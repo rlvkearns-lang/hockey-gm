@@ -222,12 +222,16 @@ describe('draft day: picks', () => {
     expect(sim(r, 'mine').board.day!.onClock!.mine).toBe(true);
   });
 
-  it('starting the season with the draft open (or with the GM on the clock) finishes it and the season starts', () => {
+  it('the season cannot start with the draft open (or with the GM on the clock); once the staff finish it, it starts', () => {
     const r = open();
+    expect(() => r.call({ type: 'nextSeason' })).toThrow('the draft is not finished');
+    sim(r, 'end');
     expect(r.call<Summary>({ type: 'nextSeason' })).toMatchObject({ season: '2027-28', phase: 'regular' });
     expect(r.handler.state()!.draft).toBeUndefined();
     const b = open();
     sim(b, 'mine');
+    expect(() => b.call({ type: 'nextSeason' })).toThrow('the draft is not finished');
+    sim(b, 'end');
     expect(b.call<Summary>({ type: 'nextSeason' }).phase).toBe('regular');
     const st = b.handler.state()!;
     expect(st.draft).toBeUndefined();

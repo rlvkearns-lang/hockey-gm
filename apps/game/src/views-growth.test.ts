@@ -179,6 +179,7 @@ describe('the off-season view and hidden values', () => {
       get(call, { kind: 'roster', club: 'MTL' }), get(call, { kind: 'player', id: o.rookies[0]?.id ?? st.clubs[0]!.players[0]!.id }),
     ];
     for (const v of views) expect(JSON.stringify(v)).not.toMatch(HIDDEN);
+    call({ type: 'draftSim', until: 'end' });
     call({ type: 'nextSeason' });
     for (const v of [get(call, { kind: 'summary' }), get(call, { kind: 'home' }), get(call, { kind: 'lines' }), get(call, { kind: 'roster' }), get(call, { kind: 'player', id: st.clubs[0]!.players[0]!.id })]) expect(JSON.stringify(v)).not.toMatch(HIDDEN);
   });

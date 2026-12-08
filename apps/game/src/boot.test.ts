@@ -468,21 +468,33 @@ async function playToTheFinal(): Promise<void> {
   await until(() => /Played/.test($('.status')!.textContent ?? ''));
   await idle();
   $<HTMLButtonElement>('.sim button[data-stop="end"]')!.click();
-  await until(() => $('.page-offseason'), 60_000);
+  await until(() => $('.page-draft, .page-offseason'), 60_000);
   await idle();
 }
 
 describe('the off-season', () => {
-  it('opens by itself when the final ends; the bar offers only Start 2027-28; the page holds the summer in order', async () => {
+  it('opens on the Draft page when the final ends; the bar steps Draft lottery, Draft, Start 2027-28; the page holds the summer in order', async () => {
     await start();
     await newGame();
     await playToTheFinal();
-    expect(location.hash).toBe('#/offseason');
+    expect(location.hash).toBe('#/draft');
+    // The top bar: one filled button, no sim buttons, the status; no way to start the season yet.
+    expect($$('.sim button, .sim a').map((b) => b.textContent)).toEqual(['Draft lottery']);
+    expect($('.sim [data-step]')!.classList.contains('primary')).toBe(true);
+    expect($('.sim [data-start]')).toBeNull();
+    (await until(() => $<HTMLButtonElement>('button[data-act="reveal-all"]'))).click();
+    await until(() => $$('.sim a').map((b) => b.textContent).join() === 'Draft');
+    expect($('.sim [data-start]')).toBeNull();
+    // The staff run the draft from its page; the bar then offers the season, and so does the page's band.
+    (await until(() => $<HTMLButtonElement>('button[data-act="auto"]'))).click();
+    (await until(() => $<HTMLButtonElement>('button[data-act="sim-end"]'))).click();
+    await until(() => $('.draft-bar [data-start]'));
+    expect($$('.sim button').map((b) => b.textContent)).toEqual(['Start 2027-28']);
+    location.hash = '#/offseason';
+    await until(() => $$('.page-offseason h2').some((e) => e.textContent === 'New players'), 20_000);
     let o = await client().get({ kind: 'offseason' });
-    // The top bar: one filled button, no sim buttons, the status.
     expect($$('.sim button').map((b) => b.textContent)).toEqual(['Start 2027-28']);
     expect($('.sim button')!.classList.contains('primary')).toBe(true);
-    expect($$('.sim button').some((b) => /Day/.test(b.textContent ?? ''))).toBe(false);
     expect($('.bar-date')!.textContent).toBe('OFF-SEASON');
     // The champion over the finalist as the headline.
     const head = $('.page-offseason h1')!.textContent!;
@@ -490,16 +502,9 @@ describe('the off-season', () => {
     expect(head).toContain(o.finalist.name.split(' ').slice(-1)[0]!);
     // The sections, in order, then the button again.
     // "Released" is drawn beside "Retired" only when somebody was released.
-    // The draft is open when the season closes: the lottery first, none of the summer's results yet.
-    expect($$('.page-offseason h2').map((e) => e.textContent)).toEqual(['Lottery', 'Awards', 'Your team', 'Retired', 'Re-signed']);
-    expect($$('.page-offseason .lottery li')).toHaveLength(16);
-    expect($('.page-offseason a[href="#/draft"]')!.textContent).toBe('Draft');
-    // The staff run the draft; the summer's rest is there.
-    await client().draftSim('end');
-    window.dispatchEvent(new HashChangeEvent('hashchange'));
-    await until(() => $$('.page-offseason h2').some((e) => e.textContent === 'New players'), 20_000);
+    // The lottery is turned over on the Draft page; the summer's rest is here once the draft is done.
     o = await client().get({ kind: 'offseason' });
-    expect($$('.page-offseason h2').map((e) => e.textContent)).toEqual(['Lottery', 'Awards', 'Your team', 'Draft class', 'Retired', ...((o.released ?? []).length > 0 ? ['Released'] : []), 'Risers', 'Fallers', 'New players', 'Re-signed']);
+    expect($$('.page-offseason h2').map((e) => e.textContent)).toEqual(['Awards', 'Your team', 'Draft class', 'Retired', ...((o.released ?? []).length > 0 ? ['Released'] : []), 'Risers', 'Fallers', 'New players', 'Re-signed']);
     expect($$('.page-offseason .os-drafted tbody tr')).toHaveLength(o.drafted!.length);
     expect($$('.page-offseason .os-released tbody tr:not(.group)').length).toBe((o.released ?? []).length);
     expect($('.page-offseason')!.textContent).toContain(o.club.record);
@@ -546,11 +551,15 @@ describe('the off-season', () => {
     }
   });
 
-  it('Start 2027-28 begins the next season and goes Home: season 2027-28, a 0-0-0 record, the sim buttons back', async () => {
+  it('Start 2027-28 on the Draft page begins the next season and goes Home: season 2027-28, a 0-0-0 record, the sim buttons back', async () => {
     await start();
     await newGame();
     await playToTheFinal();
-    $<HTMLButtonElement>('.sim button')!.click();
+    // The Draft page's band starts the season once the draft is done.
+    (await until(() => $<HTMLButtonElement>('button[data-act="reveal-all"]'))).click();
+    (await until(() => $<HTMLButtonElement>('button[data-act="auto"]'))).click();
+    (await until(() => $<HTMLButtonElement>('button[data-act="sim-end"]'))).click();
+    (await until(() => $<HTMLButtonElement>('.draft-bar button[data-start]'))).click();
     await until(() => $('.home-grid') && location.hash === '#/home');
     await until(() => !$('.topbar')!.classList.contains('busy'));
     expect($('.season-tag')!.textContent).toBe('2027-28');

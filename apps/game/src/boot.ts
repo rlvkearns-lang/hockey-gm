@@ -154,7 +154,8 @@ export async function boot(opts: BootOptions): Promise<() => void> {
       // Sim to a date from the calendar: the calendar on the month of the new day, nothing selected. From Home: Home stays.
       if (typeof stop === 'object' && (stuck ? shown ?? '' : location.hash).startsWith('#/schedule')) box = '#/schedule';
       // The final has just ended: the summer opens by itself, once.
-      if (r.summary.phase === 'offseason' && !wasOffseason) box = '#/offseason';
+      // With a draft to run (the lottery to turn over, the picks to make) it opens on the Draft page.
+      if (r.summary.phase === 'offseason' && !wasOffseason) box = r.summary.summer === 'lottery' || r.summary.summer === 'draft' ? '#/draft' : '#/offseason';
     } catch (e) {
       app.status(`The sim stopped: ${(e as Error).message}`);
     } finally {
@@ -177,7 +178,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
       void autosave(s);
       app.go('#/home');
     } catch (e) {
-      app.status(`The season did not start: ${(e as Error).message}`);
+      app.status(/the draft is not finished/.test((e as Error).message) ? 'Finish the draft first' : `The season did not start: ${(e as Error).message}`);
     } finally {
       app.busy = false;
       bar.setBusy(false);

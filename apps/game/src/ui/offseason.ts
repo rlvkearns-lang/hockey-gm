@@ -6,7 +6,7 @@ import { money, splitClub } from '../format';
 import type { AwardPickView, OffseasonView } from '../protocol';
 import type { App } from './app';
 import { chip, clubLink, h, kv, playerLink, potStars, section } from './dom';
-import { lotteryList, revealButtons } from './lottery';
+import { summerOf } from './lottery';
 import { prospectHref } from './prospects';
 import { sortableTable, type Column } from './table';
 
@@ -125,7 +125,11 @@ function draftedTable(list: Drafted[]): HTMLElement {
 
 export async function offseasonPage(app: App, root: HTMLElement): Promise<void> {
   const v: OffseasonView = await app.client.get({ kind: 'offseason' });
-  const start = () => h('button', { type: 'button', class: 'primary big os-start', onclick: () => { void app.startSeason(); } }, `Start ${v.next}`);
+  // The same one next step as the top bar: the lottery, the draft, then the season.
+  const step = summerOf(v.draft);
+  const start = () => step === 'ready'
+    ? h('button', { type: 'button', class: 'primary big os-start', 'data-start': '', onclick: () => { void app.startSeason(); } }, `Start ${v.next}`)
+    : h('a', { class: 'btn primary big os-start', href: '#/draft', 'data-step': step }, step === 'lottery' ? 'Draft lottery' : 'Draft');
   const nick = (c: { id: string; name: string }) => splitClub(c.name).nick;
 
   const head = h('header', { class: 'os-head' },
@@ -146,18 +150,8 @@ export async function offseasonPage(app: App, root: HTMLElement): Promise<void> 
       h('p', { class: 'more' }, h('a', { href: '#/lines' }, 'Lineup'))));
 
   const released = (v.released ?? []).length === 0 ? null : section('Released', retiredBlock(v.released ?? [], 'os-released'));
-  // The lottery: turned over a place at a time (kept in the save); the Draft page is one button away.
-  let lottery: HTMLElement | null = null;
-  const drawLottery = (): HTMLElement => {
-    const d = v.draft!;
-    const next = h('section', { class: 'panel os-lottery' }, h('h2', null, 'Lottery'), lotteryList(d),
-      h('div', { class: 'draft-actions' }, ...revealButtons(app, d, (b) => { v.draft = b.day!; const n = drawLottery(); lottery!.replaceWith(n); lottery = n; }),
-        h('a', { class: 'btn', href: '#/draft', 'data-act': 'draft' }, 'Draft')));
-    return next;
-  };
-  if (v.draft !== undefined) lottery = drawLottery();
   const over = v.draft === undefined || v.draft.done;
-  root.append(head, ...(lottery === null ? [] : [lottery]), ...(awards === null ? [] : [awards]), mine,
+  root.append(head, ...(awards === null ? [] : [awards]), mine,
     ...(v.drafted === undefined ? [] : [section('Draft class', draftedTable(v.drafted))]),
     retired, ...(released === null ? [] : [released]),
     ...(over ? [h('div', { class: 'os-two' }, section('Risers', movers(v.risers, 'up')), section('Fallers', movers(v.fallers, 'down'))), section('New players', rookieTable(v.rookies))] : []),

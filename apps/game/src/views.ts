@@ -2,7 +2,7 @@
  * View-model builders: plain functions from a LeagueState to what one page shows (see protocol.ts). Run in the worker,
  * so the main thread only ever receives these trimmed, named, structured-clone-safe objects.
  */
-import { goalieTotals, skaterTotals, standings, userGameAhead, type GameSlot, type GoalieTotal, type LeaguePlayer, type LeagueState, type NewsItem, type NamedStop, type OffseasonPlayer, type SkaterTotal } from '@hockey/league';
+import { goalieTotals, lotteryShown, skaterTotals, standings, userGameAhead, type GameSlot, type GoalieTotal, type LeaguePlayer, type LeagueState, type NewsItem, type NamedStop, type OffseasonPlayer, type SkaterTotal } from '@hockey/league';
 import type { SimResult } from '@hockey/sim';
 import { penaltyItem } from './penalty-words';
 import { addDays, clock, dayHead, periodLabel, pct3 } from './format';
@@ -23,6 +23,15 @@ const LABEL: Record<NamedStop, string> = {
 
 const isUser = (st: LeagueState, s: GameSlot) => s.home === st.userClub || s.away === st.userClub;
 
+/** Where the summer stands: the lottery not all turned over, the draft not done, or ready (a draft done, or none this summer). Null outside the off-season. */
+export function summerStep(st: LeagueState): Summary['summer'] {
+  if (st.offseason === null) return null;
+  const d = st.draft;
+  if (d === undefined || d === null) return 'ready';
+  if (lotteryShown(d) < d.lottery.length) return 'lottery';
+  return d.done ? 'ready' : 'draft';
+}
+
 export function summary(st: LeagueState): Summary {
   const r = st.records[st.userClub]!;
   const row = standings(st).find((x) => x.club === st.userClub)!;
@@ -38,6 +47,7 @@ export function summary(st: LeagueState): Summary {
     date: addDays(st.start, st.day),
     phase: st.offseason !== null ? 'offseason' : st.phase,
     nextSeason: st.offseason?.next ?? null,
+    summer: summerStep(st),
     round: st.playoffs?.round ?? null, rounds: st.playoffs?.rounds ?? null,
     userAlive: alive,
     champion: st.playoffs?.champion ?? null,

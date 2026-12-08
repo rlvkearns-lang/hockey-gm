@@ -105,6 +105,8 @@ export type Summary = {
   phase: 'regular' | 'playoffs' | 'done' | 'offseason';
   /** The season that Start would begin ("2027-28") in the off-season, otherwise null. */
   nextSeason: string | null;
+  /** The summer's next step: the lottery to turn over, the draft to make, or ready for the next season; null outside the off-season. */
+  summer: 'lottery' | 'draft' | 'ready' | null;
   /** The current playoff round (1-based) and how many there are; null in the regular season. */
   round: number | null; rounds: number | null;
   /** Whether the user club has a game still to come. */
