@@ -39,7 +39,9 @@ function shownPotential(p: LeaguePlayer, st: LeagueState): number {
 /** His fair yearly cap hit as a share of the upper limit (minShare..maxShare). `rfa`: priced as a restricted free agent. */
 export function marketShare(p: LeaguePlayer, st: LeagueState, rfa = false): number {
   const x = p.overall + M.potential * Math.max(0, shownPotential(p, st) - p.overall);
-  const share = rfa ? read(M.rfa, x) : read(M.curve[groupOf(p.position)], x) * read(M.age, p.age);
+  const base = read(M.curve[groupOf(p.position)], x);
+  // A restricted man is paid a factor of the curve by overall (the factor already holds his youth); anyone else by his age.
+  const share = rfa ? base * read(M.rfa, p.overall) : base * read(M.age, p.age);
   return clamp(share, M.minShare, M.maxShare);
 }
 

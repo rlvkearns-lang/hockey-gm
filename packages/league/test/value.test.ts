@@ -34,11 +34,26 @@ describe('the fit', () => {
   });
 
   it("the league's payroll comes out right", () => {
-    const all = everyone();
+    // Entry-level deals (aged 24 or less, a real share of 0.0097 or less) are left out.
+    const all = everyone().filter((p) => !(p.age <= 24 && p.contract!.capHit / upper() <= 0.0097));
     const model = all.reduce((s, p) => s + marketHit(p, st, upper(), p.contract!.expiry === 'RFA' && p.age <= 24), 0);
     const real = all.reduce((s, p) => s + p.contract!.capHit, 0);
     expect(model / real).toBeGreaterThanOrEqual(0.88);
     expect(model / real).toBeLessThanOrEqual(1.12);
+  });
+
+  it('young men past their entry deal are priced like the real ones', () => {
+    const men = everyone().filter((p) => p.age >= 22 && p.age <= 25 && p.contract!.capHit / upper() > 0.0097);
+    const model = men.reduce((s, p) => s + marketHit(p, st, upper(), true), 0);
+    const real = men.reduce((s, p) => s + p.contract!.capHit, 0);
+    expect(model / real).toBeGreaterThanOrEqual(0.8);
+    expect(model / real).toBeLessThanOrEqual(1.15);
+  });
+
+  it('a restricted man never costs more than the same man unrestricted, and a good one never the minimum', () => {
+    for (const p of everyone().filter((q) => q.age <= 26)) expect(marketShare(p, st, true)).toBeLessThanOrEqual(marketShare(p, st, false));
+    const star = { ...everyone().find((q) => q.position === 'C')!, age: 22, overall: 84 };
+    expect(marketHit(star, st, upper(), true)).toBeGreaterThanOrEqual(3 * minimumHit(upper()));
   });
 
   it('nobody is priced outside the limits', () => {

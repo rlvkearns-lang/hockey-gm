@@ -121,7 +121,7 @@ export const TUNING = {
    * The value model (value.ts). `curve`, `age` and `rfa` are fitted to the 804 real contracts in packages/data/league.json by
    * `npm run market:fit` (scripts/fit-market.ts): knots are [x, y], straight lines between, flat past the ends. `curve`: a man's
    * share of the upper limit by overall and position group (men aged 25 to 31, UFA); `age`: the factor by age (1.0 at 27); `rfa`:
-   * share by overall for men 24 and younger whose contract ends RFA (all positions). `potential`: the share of the gap to his shown
+   * a factor on the position curve by overall for a restricted free agent (set by hand from the real men aged 22 to 25 past an entry deal). `potential`: the share of the gap to his shown
    * potential he is paid for. `askSpread`: his personal factor on the market hit. `yearCost`: a year's worth lost per year away
    * from the years he prefers. `direction`: ranks and ages that sort a team, `bend` what a team pays over market for a man it wants.
    */
@@ -130,12 +130,12 @@ export const TUNING = {
     maxYears: { own: 7, other: 6 }, teamError: 0.06,
     direction: { contendRank: 10, bubbleRank: 18, youngAge: 27.5, bend: 0.08, old: 28, young: 24 },
     curve: {
-      F: [[71, 0.0092], [73, 0.0108], [74, 0.0108], [75, 0.0108], [76, 0.0243], [77, 0.0243], [79, 0.0243], [81, 0.0342], [83, 0.0451], [85, 0.0634], [88, 0.0734], [91, 0.0741], [95, 0.1045]],
-      D: [[69, 0.0085], [72, 0.0085], [74, 0.0092], [75, 0.0107], [76, 0.0361], [77, 0.0362], [78, 0.0362], [81, 0.0538], [84, 0.0545], [87, 0.0734], [90, 0.0758], [95, 0.0801]],
-      G: [[70, 0.0213], [74, 0.0213], [78, 0.0378], [82, 0.0516], [86, 0.0516], [90, 0.0536]],
+      F: [[71, 0.0093], [73, 0.0109], [74, 0.0109], [75, 0.0109], [76, 0.0244], [77, 0.0244], [79, 0.0244], [81, 0.0344], [83, 0.0453], [85, 0.0636], [88, 0.0737], [91, 0.0744], [95, 0.1049]],
+      D: [[69, 0.0085], [72, 0.0085], [74, 0.0092], [75, 0.0107], [76, 0.0363], [77, 0.0363], [78, 0.0363], [81, 0.054], [84, 0.0547], [87, 0.0737], [90, 0.0761], [95, 0.0804]],
+      G: [[70, 0.0214], [74, 0.0214], [78, 0.0379], [82, 0.0517], [86, 0.0517], [90, 0.0538]],
     },
-    age: [[18, 1.5075], [19, 1.5075], [20, 1.5075], [21, 1.4799], [22, 1.41], [23, 1.2542], [24, 1.1161], [25, 1.0224], [26, 1.0062], [27, 1], [28, 1.019], [29, 1.0706], [30, 1.1389], [31, 1.1677], [32, 1.1468], [33, 1.0909], [34, 1.0703], [35, 1.0948], [36, 1.1144], [37, 1.0188], [38, 0.8613], [39, 0.6306], [40, 0.5402]],
-    rfa: [[66, 0.009], [70, 0.009], [73, 0.009], [76, 0.0091], [79, 0.0091], [82, 0.0093], [85, 0.0093], [89, 0.0094], [93, 0.0094]],
+    age: [[26, 1], [27, 1], [28, 1.019], [29, 1.0706], [30, 1.1389], [31, 1.1677], [32, 1.1468], [33, 1.0909], [34, 1.0703], [35, 1.0948], [36, 1.1144], [37, 1.0188], [38, 0.8613], [39, 0.6306], [40, 0.5402]],
+    rfa: [[76, 0.7], [80, 0.9], [84, 0.95]],
   },
   /** The cap limits rise `raise` a year (the upper rounded to `round`); the lower is `lower` of it (rounded down to $100K). */
   capLimits: { raise: 0.05, round: 500_000, lower: 0.74 },
