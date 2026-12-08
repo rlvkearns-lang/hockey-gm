@@ -44,16 +44,33 @@ function picksStrip(picks: number[]): HTMLElement | null {
   return h('div', { class: 'picks-strip mono-line', 'data-picks': '' }, 'Your picks ', ...picks.flatMap((n, i) => [i === 0 ? '' : ' \u00B7 ', h('span', { class: i === 0 ? 'next' : null }, String(n))]));
 }
 
-/** The picks made, newest first: round, pick, team, man; the GM's marked. */
+/**
+ * The picks made, newest first, as a list that runs down the page in a box of its own with its own scroll (six lines tall at 1280, four at 390):
+ * a small heading where a round begins, then one line a pick: its number in the draft, the team, the man (a prospect link, so the hover card works), his
+ * position. The GM's own are marked. One column of lines (the box is full width above the board).
+ */
 function picksPanel(d: DraftDayView): HTMLElement | null {
   const made = d.picks.filter((p) => p.prospect !== null).reverse();
   if (made.length === 0) return null;
+  const rounds: { round: number; picks: typeof made }[] = [];
+  for (const p of made) {
+    const last = rounds.at(-1);
+    if (last !== undefined && last.round === p.round) last.picks.push(p); else rounds.push({ round: p.round, picks: [p] });
+  }
   return h('section', { class: 'panel picks-panel' }, h('h2', null, `Picks · ${made.length}`),
-    h('ol', { class: 'picks' }, ...made.map((p) => h('li', { class: p.mine ? 'mine' : '' },
-      h('span', { class: 'pk-n num' }, `R${p.round} · ${p.overall}`),
-      chip(p.club),
-      h('span', { class: 'pk-man' }, p.prospect!.player ? playerLink(p.prospect!.id, p.prospect!.name) : h('a', { href: prospectHref(p.prospect!.id), class: 'plink' }, p.prospect!.name)),
-      h('span', { class: 'pk-pos muted' }, p.prospect!.position)))));
+    h('div', { class: 'picks', tabindex: '0', 'aria-label': 'Picks' }, ...rounds.map((r) => h('section', { class: 'pk-round' },
+      h('h3', { class: 'pk-round-h' }, `Round ${r.round}`),
+      h('ol', null, ...r.picks.map((p) => h('li', { class: p.mine ? 'mine' : '' },
+        h('span', { class: 'pk-n num' }, String(p.overall)),
+        chip(p.club),
+        h('span', { class: 'pk-man' }, p.prospect!.player ? playerLink(p.prospect!.id, p.prospect!.name) : h('a', { href: prospectHref(p.prospect!.id), class: 'plink' }, p.prospect!.name)),
+        h('span', { class: 'pk-pos muted' }, p.prospect!.position))))))));
+}
+
+/** A redraw puts the newest pick at the top; a box he had scrolled down in keeps what he was reading (the new lines push it down by their height). */
+export function keepPicksScroll(old: HTMLElement | null, fresh: HTMLElement | null): void {
+  if (old === null || fresh === null || old.scrollTop === 0) return;
+  fresh.scrollTop = old.scrollTop + Math.max(0, fresh.scrollHeight - old.scrollHeight);
 }
 
 export async function draftPage(app: App, root: HTMLElement): Promise<void> {
@@ -78,6 +95,7 @@ export async function draftPage(app: App, root: HTMLElement): Promise<void> {
       render: (r) => h('button', { type: 'button', class: 'mini primary', 'data-act': 'draft', 'aria-label': `Draft ${r.name}`, onclick: () => draftIt(r) }, 'Draft'),
     }] : [];
     const panel = day === undefined ? null : picksPanel(day);
+    const oldBox = root.querySelector<HTMLElement>('.picks');
     root.replaceChildren(...[
       h('div', { class: 'page-head' }, h('div', { class: 'head-title' }, h('h1', null, 'Draft'), h('span', { class: 'draft-year num' }, String(v.year))), picksStrip(v.picks)),
       day === undefined ? null : clockBand(app, day, act, redraw),
@@ -85,6 +103,7 @@ export async function draftPage(app: App, root: HTMLElement): Promise<void> {
       day !== undefined && day.at === 0 && !day.done ? lotteryList(day) : null,
       panel,
       prospectBoard(app, v.rows, state, { mode: 'rank', leagues: v.leagues, extra, ...(mineOnClock ? { onDraft: draftIt } : {}) })].filter((x): x is HTMLElement => x !== null));
+    keepPicksScroll(oldBox, root.querySelector<HTMLElement>('.picks'));
     if (painted && y > 0) { try { window.scrollTo(0, y); } catch { /* not every host scrolls */ } }
     painted = true;
   };

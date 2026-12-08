@@ -1047,9 +1047,11 @@ button.switch[aria-pressed="true"] { color: var(--accent); border-color: var(--a
 button.switch::before { content: "\25CB  "; }
 button.switch[aria-pressed="true"]::before { content: "\25CF  "; }
 .picks-panel { margin: 0 0 18px; }
-.picks { max-height: 210px; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 0 28px; align-content: start; border-top: 1px solid var(--line); }
-.picks li { display: grid; grid-template-columns: 4.6em auto minmax(0, 1fr) auto; align-items: baseline; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); min-width: 0; }
-.picks .pk-n { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.picks { height: 206px; overflow-y: auto; border-top: 1px solid var(--line); overscroll-behavior: contain; }
+.pk-round-h { margin: 0; padding: 7px 0 3px; font: 600 12px/1.2 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); position: sticky; top: 0; background: var(--bg); }
+.picks ol { list-style: none; margin: 0; padding: 0; }
+.picks li { display: grid; grid-template-columns: 3em auto minmax(0, 1fr) auto; align-items: baseline; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); min-width: 0; }
+.picks .pk-n { font-size: 13px; color: var(--muted); white-space: nowrap; text-align: right; }
 .picks .pk-man { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .picks .pk-pos { font: 500 12px/1 var(--mono); }
 .picks li.mine, .picks li.mine .pk-n, .picks li.mine a { color: var(--accent); }
@@ -1057,7 +1059,7 @@ button.switch[aria-pressed="true"]::before { content: "\25CF  "; }
 @media (max-width: 760px) {
   .draft-bar { align-items: stretch; flex-direction: column; }
   .draft-actions button, .draft-actions .btn { flex: 1 1 auto; }
-  .picks { grid-template-columns: minmax(0, 1fr); max-height: 190px; }
+  .picks { height: 140px; }
   .lottery { max-width: none; }
 }
 </style>
