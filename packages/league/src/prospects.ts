@@ -9,6 +9,7 @@ import { gauss, streamOf } from './growth';
 import { firstYear, nextSeasonLabel } from './labels';
 import { BIRTHPLACES, JOINT, NA_JUNIOR, OTHER_COUNTRIES, TEAMS, displayLeague, displayTeam, gradeOfLeague, shareKeyOf, type Grade } from './places';
 import { addGames, seasonGames } from './games';
+import { makeupOf } from './makeup';
 import { drawNameFrom, poolFor } from './names';
 import { starsOf } from './potential';
 import { staffCeil } from './scouting';
@@ -235,6 +236,14 @@ function pool(clubs: readonly ClubState[], seed: number, year: number, taken: Se
   return out;
 }
 
+/** A skater's drawn size shifted by his primary style (`TUNING.prospects.build.byStyle`), held to the style's floor and the limits; a goalie's is untouched. No draw of its own. */
+function sizeByStyle(seed: number, p: { id: string; position: string; ceil: number }, b: { height: number; weight: number }): { height: number; weight: number } {
+  const style = makeupOf(p, seed).primary;
+  if (style === null) return { height: b.height, weight: b.weight };
+  const [dh, dw] = P.build.byStyle[style] ?? [0, 0], [fh, fw] = P.build.floor[style] ?? [0, 0];
+  return { height: clamp(Math.max(Math.round(b.height + dh), fh), 64, 80), weight: clamp(Math.max(Math.round(b.weight + dw), fw), 140, 250) };
+}
+
 /** The class of the draft of `year`: `classSize` generated players in the shares, none with a name in `taken`. */
 export function makeClass(seed: number, year: number, shares: Shares | undefined, taken: Set<string>): Prospect[] {
   const n = P.classSize;
@@ -258,7 +267,7 @@ export function makeClass(seed: number, year: number, shares: Shares | undefined
   return bodies.map((b, i) => {
     const id = `p${year}-${i + 1}`;
     const ceil = given[i]!;
-    return { id, ...b, club: null, year, picked: null, level: levelAt(seed, id, ceil, ageOn(b.born, year - 1)), ceil, lines: [] };
+    return { id, ...b, ...sizeByStyle(seed, { id, position: b.position, ceil }, b), club: null, year, picked: null, level: levelAt(seed, id, ceil, ageOn(b.born, year - 1)), ceil, lines: [] };
   });
 }
 

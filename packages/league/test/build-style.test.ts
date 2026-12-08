@@ -1,0 +1,57 @@
+/** A generated prospect's size goes with his primary style (a shift of the size already drawn; no new draw). */
+import { createHash } from 'node:crypto';
+import { describe, expect, it } from 'vitest';
+import prospectsJson from '@hockey/data/prospects.json';
+import { TUNING, type Prospect, type ProspectsFile } from '../src/index';
+import { makeupOf } from '../src/makeup';
+import { makeClass } from '../src/prospects';
+
+const file = prospectsJson as unknown as ProspectsFile;
+const classes: { seed: number; list: Prospect[] }[] = [];
+for (const seed of [1, 2, 3]) for (const year of [2027, 2028]) classes.push({ seed, list: makeClass(seed, year, file.shares, new Set()) });
+const everyone = classes.flatMap(({ seed, list }) => list.map((p) => ({ p, style: makeupOf(p, seed).primary })));
+const mean = (v: readonly number[]): number => v.reduce((a, b) => a + b, 0) / v.length;
+
+describe('size goes with style', () => {
+  it('the table and the floors are in the tuning', () => {
+    const B = TUNING.prospects.build as unknown as { byStyle: Record<string, [number, number]>; floor: Record<string, [number, number]> };
+    expect(B.byStyle['Power Forward']).toEqual([1.5, 14]);
+    expect(B.byStyle.Enforcer).toEqual([2, 18]);
+    expect(B.byStyle.Speedster).toEqual([-1, -8]);
+    expect(B.floor['Power Forward']).toEqual([71, 185]);
+    expect(B.floor.Enforcer).toEqual([73, 200]);
+    expect(B.floor['Defensive Defenceman']).toEqual([72, 190]);
+  });
+
+  it('Power Forwards stand at least 1 in and weigh at least 10 lb more than Playmakers (six classes of three seeds)', () => {
+    const pf = everyone.filter((x) => x.style === 'Power Forward').map((x) => x.p), pm = everyone.filter((x) => x.style === 'Playmaker').map((x) => x.p);
+    expect(pf.length).toBeGreaterThan(100); expect(pm.length).toBeGreaterThan(30);
+    expect(mean(pf.map((p) => p.height)) - mean(pm.map((p) => p.height))).toBeGreaterThanOrEqual(1);
+    expect(mean(pf.map((p) => p.weight)) - mean(pm.map((p) => p.weight))).toBeGreaterThanOrEqual(10);
+  });
+
+  it('no Power Forward under 71 in or 185 lb, no Enforcer under 73 in or 200 lb, no Defensive Defenceman under 72 in or 190 lb; everyone inside 64 to 80 in and 140 to 250 lb', () => {
+    for (const { p, style } of everyone) {
+      if (style === 'Power Forward') { expect(p.height).toBeGreaterThanOrEqual(71); expect(p.weight).toBeGreaterThanOrEqual(185); }
+      if (style === 'Enforcer') { expect(p.height).toBeGreaterThanOrEqual(73); expect(p.weight).toBeGreaterThanOrEqual(200); }
+      if (style === 'Defensive Defenceman') { expect(p.height).toBeGreaterThanOrEqual(72); expect(p.weight).toBeGreaterThanOrEqual(190); }
+      expect(p.height).toBeGreaterThanOrEqual(64); expect(p.height).toBeLessThanOrEqual(80);
+      expect(p.weight).toBeGreaterThanOrEqual(140); expect(p.weight).toBeLessThanOrEqual(250);
+    }
+  });
+
+  it('goalies keep the size they were drawn (a goalie has no style)', () => {
+    expect(everyone.filter((x) => x.style === null).length).toBeGreaterThan(100);
+  });
+
+  it('the class mean moves by under 0.5 in and 4 lb from before (73.582 in, 187.899 lb)', () => {
+    expect(Math.abs(mean(everyone.map((x) => x.p.height)) - 73.582)).toBeLessThan(0.5);
+    expect(Math.abs(mean(everyone.map((x) => x.p.weight)) - 187.899)).toBeLessThan(4);
+  });
+
+  it('names, ceilings, levels, positions and the rest of a class are exactly as before (a hash without height and weight)', () => {
+    const hash = createHash('sha256');
+    for (const { p } of everyone) hash.update([p.id, p.name, p.position, p.shoots, p.born, p.country, p.birthplace, p.team, p.league, p.level, p.ceil, p.year].join('|') + '\n');
+    expect(hash.digest('hex')).toBe('0b18194152147b622e9c39cf5b606aa15c69b6a12a793e451344b01905481207');
+  });
+});
