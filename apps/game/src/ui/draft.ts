@@ -82,6 +82,8 @@ export async function draftPage(app: App, root: HTMLElement): Promise<void> {
   let busy = false;
   let painted = false;
   const paint = (v: DraftBoardView): void => {
+    // A redraw asked for from another page (the clock's staff pick) paints nothing: this page is no longer in the document.
+    if (painted && !root.isConnected) return;
     // A redraw after a command keeps the scroll (the page is replaced under it); the first draw is the router's to place.
     let y = 0;
     try { y = window.scrollY; } catch { /* no window */ }

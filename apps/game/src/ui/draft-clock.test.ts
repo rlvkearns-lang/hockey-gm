@@ -79,7 +79,7 @@ describe('the clock on the GM\'s pick', () => {
     const made = d.picks[at]!;
     expect(made.club).toBe('VAN');
     expect(made.prospect).not.toBeNull();
-    const name = board(o).rows.length > 0 ? o.statuses.at(-1) : '';
+    const name = o.statuses.at(-1);
     expect(name).toMatch(/^Staff pick · .+/);
     // The same man auto draft would have taken: a twin state with auto on takes him.
     const twin = open(closed);
@@ -93,6 +93,22 @@ describe('the clock on the GM\'s pick', () => {
     expect(count(root)).toBeNull();
     expect(root.querySelector('button[data-act="next"]')).not.toBeNull();
     expect(o.sent.filter((m) => m.type === 'draftStaffPick')).toHaveLength(1);
+  });
+  it('a staff pick made after the Draft page has been left redraws nothing: the page is not painted or scrolled from another page', async () => {
+    const o = onClock();
+    const scrolled = vi.fn();
+    window.scrollTo = scrolled as unknown as typeof window.scrollTo;
+    const root = await page(draftPage, o.app);
+    stop = startDraftClock(o.app);
+    const before = root.innerHTML;
+    root.remove();                       // he has gone to another page
+    scrolled.mockClear();
+    const replaced = vi.spyOn(root, 'replaceChildren');
+    await tick(180_000);
+    expect(o.sent.filter((m) => m.type === 'draftStaffPick')).toHaveLength(1);
+    expect(replaced).not.toHaveBeenCalled();
+    expect(root.innerHTML).toBe(before);
+    expect(scrolled).not.toHaveBeenCalled();
   });
   it('a new pick of his starts at 3:00 with the time outs carried over', async () => {
     const o = onClock();
@@ -109,9 +125,11 @@ describe('the clock on the GM\'s pick', () => {
   it('no clock with auto draft on, nor with another team on the clock', async () => {
     const o = open(closed);
     o.call({ type: 'lotteryReveal', all: true });
-    let root = await page(draftPage, o.app);
     const d = o.handler.state()!.draft!;
-    if (d.picks[d.at]!.club !== 'VAN') { expect(count(root)).toBeNull(); expect(timeout(root)).toBeNull(); }
+    // The lottery decides who picks first: the case needs another team on the clock, so make sure it is one.
+    expect(d.picks[d.at]!.club, 'another team picks first with this save').not.toBe('VAN');
+    let root = await page(draftPage, o.app);
+    expect(count(root)).toBeNull(); expect(timeout(root)).toBeNull();
     o.call({ type: 'draftSim', until: 'mine' });
     root = await page(draftPage, o.app);
     expect(count(root)).toBe('3:00');
@@ -203,7 +221,8 @@ describe('the worker commands', () => {
     const o = open(closed);
     o.call({ type: 'lotteryReveal', all: true });
     const d = o.handler.state()!.draft!;
-    if (d.picks[d.at]!.club !== 'VAN') expect(o.call<{ refused?: string }>({ type: 'draftStaffPick' }).refused).toMatch(/on the clock/);
+    expect(d.picks[d.at]!.club, 'another team picks first with this save').not.toBe('VAN');
+    expect(o.call<{ refused?: string }>({ type: 'draftStaffPick' }).refused).toMatch(/on the clock/);
     o.call({ type: 'draftSim', until: 'mine' });
     o.call({ type: 'draftAuto', on: true });
     expect(o.call<{ refused?: string }>({ type: 'draftStaffPick' }).refused).toMatch(/on the clock/);

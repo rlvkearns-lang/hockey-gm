@@ -170,3 +170,38 @@ describe('Send a scout is offered only while a monthly step is left before the d
     expect(prospectPanelView(po, unscouted(po), PAST).canSend).toBe(false);
   }, 120000);
 });
+
+describe('a held man of an older class has no rank and no gem line', () => {
+  let gemId: string | undefined, rankedId: string | undefined;
+  beforeAll(() => {
+    const rows = draftBoardView(four, PAST).rows.filter((r) => r.scouted && !r.real);
+    gemId = rows.find((r) => r.gem)?.id; rankedId = rows.find((r) => r.ourRank !== null)?.id;
+  });
+  /** The man taken by the user's team, on draft day (this season) or after the next season has begun. */
+  const held = (id: string, season?: string): LeagueState => ({
+    ...four, ...(season === undefined ? {} : { season }), prospects: four.prospects!.map((p) => (p.id === id ? { ...p, club: 'VAN', picked: [1, 5] as [number, number] } : p)),
+  });
+  it('the cases exist: a scouted man with a gem and one with a rank', () => {
+    expect(gemId).toBeDefined(); expect(rankedId).toBeDefined();
+  });
+  it('on draft day and the rest of that summer he still has them', () => {
+    const st = held(gemId!);
+    const row = prospectsView(st, 'VAN', PAST).rows.find((r) => r.id === gemId)!;
+    expect(row.gem).toBe(true); expect(row.ourRank).not.toBeNull();
+    const v = prospectPanelView(st, gemId!, PAST);
+    expect(v.ourRank).not.toBeNull(); expect(v.consensus).not.toBeNull();
+    expect(v.headline.some((l) => l.startsWith('◆'))).toBe(true);
+  });
+  it('after the next season has begun: no rank, no consensus, no gem, no flag, on his row, his card and his panel', () => {
+    for (const id of [gemId!, rankedId!]) {
+      const st = held(id, '2027-28');
+      const row = prospectsView(st, 'VAN', PAST).rows.find((r) => r.id === id)!;
+      expect(row).toMatchObject({ gem: false, ourRank: null, scouted: true });
+      expect(prospectView(st, id, PAST)).toMatchObject({ gem: false, ourRank: null });
+      const v = prospectPanelView(st, id, PAST);
+      expect(v).toMatchObject({ ourRank: null, consensus: null });
+      expect(v.row).toMatchObject({ gem: false, ourRank: null });
+      expect(v.headline.some((l) => /◆|SPOTS|OVERRATED|SAFE PICK|SLEEPER/.test(l))).toBe(false);
+    }
+  });
+});

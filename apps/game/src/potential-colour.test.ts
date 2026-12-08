@@ -70,11 +70,21 @@ describe('an open estimate with no certainty', () => {
 
 describe('the four colours in the style sheet', () => {
   const css = readFileSync(resolve(process.cwd(), 'index.html'), 'utf8');
-  it.each([['pot-low', '#f08a7a'], ['pot-medium', '#e8b84a'], ['pot-high', '#8fd6a0']])('%s stars are %s', (cls, hex) => {
-    expect(css).toMatch(new RegExp(`\\.stars\\.${cls} \\.on\\s*\\{[^}]*color:\\s*${hex}`, 'i'));
+  /** The text of a rule (its body) for a selector, as written. */
+  const rule = (sel: string): string => {
+    const m = new RegExp(`${sel.replace(/[.*+?^$()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`).exec(css);
+    expect(m, sel).not.toBeNull();
+    return m![1]!;
+  };
+  it.each([['pot-low', 'var(--loss)'], ['pot-medium', 'var(--accent)'], ['pot-high', 'var(--win)']])('%s stars are %s, the token the range fill uses, and no hex colour', (cls, token) => {
+    const body = rule(`.stars.${cls} .on`);
+    expect(body).toMatch(new RegExp(`color:\\s*${token.replace(/[()]/g, '\\$&')}`));
+    expect(body).not.toContain('#');
   });
-  it('locked stars are grey and the rating stars beside the headings are white', () => {
-    expect(css).toMatch(/\.stars\.locked \.on\s*\{[^}]*color:\s*#6f7276/i);
+  it('locked stars are grey by a token and the rating stars beside the headings are white', () => {
+    const body = rule('.stars.locked .on');
+    expect(body).toMatch(/color:\s*var\(--faint\)/);
+    expect(body).not.toContain('#');
     expect(css).toMatch(/\.rhead \.stars \.on\s*\{[^}]*color:\s*#ece7da/i);
   });
 });

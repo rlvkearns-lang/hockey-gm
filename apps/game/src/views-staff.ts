@@ -4,7 +4,7 @@
  */
 import { TUNING, isRealProspect, publicRank, publicScout, report, staffView, tripGames, tripScout, type CompPlayer, type Focus, type LeagueState, type Prospect, type Region } from '@hockey/league';
 import type { StaffPageView, StaffPickerView } from './protocol';
-import { classYear, sendMenu, stepLeft } from './views-prospects';
+import { classYear, ofOlderClass, sendMenu, stepLeft } from './views-prospects';
 
 /** The words a person reads for a scout's region. */
 export const REGION_WORD: Record<Region, string> = {
@@ -65,7 +65,7 @@ export function staffPickerView(st: LeagueState, scoutId: string, past?: readonl
     const r = v.scouted && !isRealProspect(p) ? report(st, p, past) : null;
     const k = r?.known;
     const known: Focus[] = k === undefined ? [] : [...(k.type ? ['type' as const] : []), ...(k.likes && k.worries ? ['game' as const] : []), ...(k.comp ? ['comp' as const] : []), ...(k.character ? ['character' as const] : [])];
-    return { own, row: { id: p.id, name: p.name, position: p.position, rank: rank.get(p.id) ?? 0, ourRank: v.scouted ? v.ourRank : null, known, menu: sendMenu(isRealProspect(p), r) } };
+    return { own, row: { id: p.id, name: p.name, position: p.position, rank: rank.get(p.id) ?? 0, ourRank: v.scouted && !ofOlderClass(st, p) ? v.ourRank : null, known, menu: sendMenu(isRealProspect(p), r) } };
   });
   const byOrder = (a: StaffPickerView['rows'][number], b: StaffPickerView['rows'][number]): number => (a.ourRank === null ? 1 : 0) - (b.ourRank === null ? 1 : 0) || (a.ourRank ?? 0) - (b.ourRank ?? 0) || a.rank - b.rank || a.name.localeCompare(b.name);
   const rows = [...made.filter((m) => !m.own), ...made.filter((m) => m.own)].map((m) => m.row);

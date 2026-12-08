@@ -9,6 +9,8 @@ import type { DraftBoardView, ProspectPanelView, ProspectRow, ProspectsView, Pro
 
 /** The draft year of "the class": the draft in hand (set when the season closes, kept until the next season starts), else the one that ends this season. */
 export const classYear = (st: LeagueState): number => st.draft?.year ?? draftYear(st);
+/** A made-up man held by a team whose class is not the current one: the board of his class has moved on, so he has no rank, consensus, gem or flag (a real prospect keeps his numbers: he never had a verdict). */
+export const ofOlderClass = (st: LeagueState, p: Prospect): boolean => p.club !== null && p.year !== classYear(st) && !isRealProspect(p);
 const seasonYear = (st: LeagueState): number => Number(st.season.slice(0, 4));
 const seasonLabel = (y: number): string => `${y}-${String((y + 1) % 100).padStart(2, '0')}`;
 
@@ -20,6 +22,7 @@ const lineOf = (p: ProspectFacts['lines'][number], goalie: boolean): Line =>
 function rowOf(st: LeagueState, p: Prospect, rank: number | null, past?: readonly CompPlayer[]): ProspectRow {
   const f = prospectFacts(p);
   const v = staffView(st, p);
+  const old = ofOlderClass(st, p);
   const r = v.scouted ? report(st, p, past) : null;
   const x = extraStats(st, p);
   const now = f.lines.find((l) => l[0] === seasonYear(st));
@@ -31,10 +34,10 @@ function rowOf(st: LeagueState, p: Prospect, rank: number | null, past?: readonl
     rank,
     type: r === null ? null : r.type,
     stars: v.scouted ? v.stars : null, range: v.scouted ? v.range : null, role: v.scouted ? v.role : null, now: v.scouted ? v.now : null, sure: v.scouted ? v.sure : null,
-    seen: v.seen, scouted: v.scouted, gem: v.scouted && v.gem !== null && !isRealProspect(p), word: r !== null && r.word !== null, sent: st.sent?.includes(f.id) === true,
+    seen: v.seen, scouted: v.scouted, gem: v.scouted && v.gem !== null && !isRealProspect(p) && !old, word: r !== null && r.word !== null, sent: st.sent?.includes(f.id) === true,
     club: f.club, picked: f.picked === null ? null : { year: f.year, round: f.picked[0], overall: f.picked[1] },
     starred: st.starred?.includes(f.id) === true, mine: f.club === st.userClub, real: isRealProspect(p),
-    comp: r === null || r.comp === null ? null : r.comp.name, ourRank: v.scouted ? v.ourRank : null, sentFor: st.sentFor?.[f.id] ?? null,
+    comp: r === null || r.comp === null ? null : r.comp.name, ourRank: v.scouted && !old ? v.ourRank : null, sentFor: st.sentFor?.[f.id] ?? null,
   };
 }
 
@@ -101,12 +104,12 @@ export function prospectPanelView(st: LeagueState, id: string, past?: readonly C
   const rank = rankIn(st, p);
   const row = rowOf(st, p, rank > 0 ? rank : null, past);
   const v = staffView(st, p);
-  const real = isRealProspect(p);
+  const real = isRealProspect(p), old = ofOlderClass(st, p);
   const headline: string[] = [];
   if (!v.scouted) headline.push('NOT SCOUTED');
   else {
     // A real prospect gets numbers, never a verdict: no gem line, no "overrated" or "safe pick".
-    if (real) { /* numbers only */ } else if (v.gem !== null) headline.push(`◆ ${GEM[v.gem]}`, `${v.consensus - v.ourRank} SPOTS HIGHER`);
+    if (real || old) { /* numbers only; a man of an older class has no board to stand on */ } else if (v.gem !== null) headline.push(`◆ ${GEM[v.gem]}`, `${v.consensus - v.ourRank} SPOTS HIGHER`);
     else if (v.flag === 'overrated') headline.push('OVERRATED');
     else if (v.flag === 'safe') headline.push('SAFE PICK');
     headline.push(`SEEN ${v.seen}×`);
@@ -124,7 +127,7 @@ export function prospectPanelView(st: LeagueState, id: string, past?: readonly C
   const clock = day === null ? null : day.onClock;
   const canDraft = day !== null && !day.done && !day.auto && clock !== null && clock.mine && p.club === null && p.year === day.year;
   return {
-    row, headline, ourRank: v.scouted ? v.ourRank : null, consensus: v.scouted ? v.consensus : null,
+    row, headline, ourRank: v.scouted && !old ? v.ourRank : null, consensus: v.scouted && !old ? v.consensus : null,
     report: real || !v.scouted ? null : report(st, p, past), real,
     bio: { height: f.height, weight: f.weight, shoots: f.shoots },
     games: lastGames(st, p), season,
