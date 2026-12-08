@@ -156,3 +156,4 @@ Decisions the owner made while looking at screen designs on the design canvas. T
 
 - Owner, 2026-12-07 (comment on a Lineup chip's last line): "Add points here as well". A skater's line now reads GP · G · A · P.
 - Owner, 2026-12-07 (comment on Home): "These should change to playoff scoring when playoffs start". **[my call]** "These" = the scoring boards (team scoring and the league leaders). They count the playoffs from the first playoff game until the season closes; a team that missed keeps its season's scoring; the division table stays.
+- Owner, 2026-12-08, on comps: "Doesnt need to be a player in the league now, can be past players". **[my call]** A carried file of retired players with long careers (500 or more games; goalies 300), type and level worked out from their real numbers; the comp picks among today's players and past ones alike.
