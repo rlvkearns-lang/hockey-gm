@@ -413,7 +413,7 @@ describe('the summer', () => {
     expect(out.map((x) => x.split(';').length)).toEqual([119, 39, 46, 49, 82, 44, 53, 54, 53, 45]);
   }, 300000);
 
-  it('makes these new players in ten seasons with the prospects (seed 31, arrivals and free agents; regenerated when drafted players began to arrive and again in the fix round: per-group `over`, late bloom, the refit; and again for the make-up, class ceilings by rank, bloom 0.09, keep 66; and again for the staff picks and keep rule, keep 62; and again for style by ceiling, with the shares of the league file and the tough Grinders and Power Forwards)', () => {
+  it('makes these new players in ten seasons with the prospects (seed 31, arrivals and free agents; regenerated when drafted players began to arrive and again in the fix round: per-group `over`, late bloom, the refit; and again for the make-up, class ceilings by rank, bloom 0.09, keep 66; and again for the staff picks and keep rule, keep 62; and again for style by ceiling, with the shares of the league file and the tough Grinders and Power Forwards; and again for size by style)', () => {
     let st = newLeague(leagueFile(), 'TOR', 31, { growth: true, prospects: file });
     const out: string[] = [];
     for (let s = 0; s < 10; s++) {
@@ -422,8 +422,8 @@ describe('the summer', () => {
       st = startNextSeason(st);
     }
     const hash = createHash('sha256').update(out.join('\n')).digest('hex');
-    expect(hash).toBe('511038c38b24b89e22fa08049221cf47655b78be194abb63c9dfda5b3de49477');
-    expect(out.map((x) => x.split(';').length)).toEqual([132, 80, 71, 77, 85, 65, 67, 63, 69, 64]);
+    expect(hash).toBe('63382049e6ba5d167a6b59b4e9f5879b784c26ec93470ea69a784ceb17571237');
+    expect(out.map((x) => x.split(';').length)).toEqual([132, 80, 71, 76, 85, 63, 70, 60, 67, 59]);
   }, 300000);
 });
 
