@@ -31,6 +31,8 @@ export type ClientOptions = {
   onFallback?: (why: string) => void;
   /** Told once when the worker dies after it has started (the page can only be reloaded then). */
   onDead?: (why: string) => void;
+  /** A new game began or a save was loaded (the page forgets what it had chosen in the old one). */
+  onGame?: () => void;
 };
 
 export class Client {
@@ -111,8 +113,8 @@ export class Client {
     });
   }
 
-  newGame(club: string, seed: number, keep = false): Promise<Summary> { return this.send({ type: 'new', club, seed, keep }); }
-  load(json: string): Promise<Summary> { return this.send({ type: 'load', json }); }
+  newGame(club: string, seed: number, keep = false): Promise<Summary> { return this.send<Summary>({ type: 'new', club, seed, keep }).then((s) => { this.opts.onGame?.(); return s; }); }
+  load(json: string): Promise<Summary> { return this.send<Summary>({ type: 'load', json }).then((s) => { this.opts.onGame?.(); return s; }); }
   sim(stop: SimStop, progress?: (done: number, total: number) => void): Promise<SimReply> { return this.send({ type: 'sim', stop }, progress); }
   nextSeason(): Promise<Summary> { return this.send({ type: 'nextSeason' }); }
   setClub(club: string, patch: ClubPatch): Promise<Summary> { return this.send({ type: 'setClub', club, patch }); }

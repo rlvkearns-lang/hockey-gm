@@ -7,11 +7,10 @@ import type { ProspectPanelView, ProspectView } from '../protocol';
 import { autosave } from '../store';
 import type { App } from './app';
 import { clubLink, h, kv, section } from './dom';
-import { prospectPanel } from './prospect-panel';
+import { feet, prospectPanel } from './prospect-panel';
 import { sortableTable, type Column } from './table';
 
 const POS: Record<string, string> = { C: 'Centre', LW: 'Left wing', RW: 'Right wing', LD: 'Defence (left)', RD: 'Defence (right)', G: 'Goalie' };
-const feet = (inches: number): string => `${Math.floor(inches / 12)}\u2032${inches % 12}\u2033`;
 
 export async function prospectPage(app: App, root: HTMLElement, args: string[]): Promise<void> {
   const id = decodeURIComponent(args[0] ?? '');

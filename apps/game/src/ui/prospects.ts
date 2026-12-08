@@ -18,7 +18,10 @@ const DASH = '—';
 export type Show = 'all' | 'saved' | 'gems' | 'scouted' | 'word';
 /** What a page remembers between visits. */
 export type BoardState = { pos: 'All' | 'F' | 'D' | 'G'; league: string; show: Show; view: 'scouting' | 'stats'; sel: string | null; sort: { key: string; desc: boolean } | undefined };
-export const newBoardState = (sort?: { key: string; desc: boolean }): BoardState => ({ pos: 'All', league: 'All', show: 'all', view: 'scouting', sel: null, sort });
+const boards: BoardState[] = [];
+export const newBoardState = (sort?: { key: string; desc: boolean }): BoardState => { const s: BoardState = { pos: 'All', league: 'All', show: 'all', view: 'scouting', sel: null, sort }; boards.push(s); return s; };
+/** A new game or a loaded save: no man is chosen any more (a real prospect's id is the same in every game). */
+export const forgetSelections = (): void => { for (const b of boards) b.sel = null; };
 
 const GROUP = (position: string): 'F' | 'D' | 'G' => (position === 'G' ? 'G' : position === 'LD' || position === 'RD' ? 'D' : 'F');
 const POSITIONS: [BoardState['pos'], string][] = [['All', 'All positions'], ['F', 'Forwards'], ['D', 'Defence'], ['G', 'Goalies']];
@@ -29,7 +32,7 @@ export const pickText = (p: NonNullable<ProspectRow['picked']>): string => `${p.
 /** The type as the table writes it: "Two-way D", "Offensive D". The panel has the whole word. */
 export const shortType = (t: string): string => t.replace('defenceman', 'D').replace('forward', 'F');
 /** The potential as the table writes it: "Top-pair", "Top-line" (the panel has the whole word). */
-export const shortRole = (t: string): string => t.replace(/ (forward|defenceman|goalie)$/, '');
+export const shortRole = (t: string): string => t.replace(/ (forward|defenceman|goalie|player)$/, '');
 const FILL = { low: 'low', medium: 'med', high: 'high' } as const;
 const tierOf = (n: number): number => (n >= 5 ? 5 : n >= 4 ? 4 : n >= 3 ? 3 : 2);
 
@@ -74,9 +77,9 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
   ];
   const lead = (): Column<ProspectRow>[] => [
     opts.mode === 'rank'
-      ? { key: 'rank', label: 'Rk', title: 'Public rank', value: (r) => r.rank ?? 0, ascFirst: true, class: 'muted c-rk', stick: 26 }
+      ? { key: 'rank', label: 'Rk', title: 'Public rank', value: (r) => r.rank ?? 0, ascFirst: true, class: 'muted c-rk', stick: 29 }
       : { key: 'pick', label: 'Pick', title: 'Where he was picked', value: (r) => (r.picked === null ? 1e9 : r.picked.year * 1000 + r.picked.overall), ascFirst: true, class: 'muted c-pick', render: (r) => (r.picked === null ? DASH : [h('span', null, String(r.picked.year)), h('span', null, `R${r.picked.round} · ${r.picked.overall}`)]), align: 'left', stick: 64 },
-    { key: 'name', label: 'Player', value: (r) => r.name, align: 'left', class: 'c-name stick-name', render: mark, stick: 108 },
+    { key: 'name', label: 'Player', value: (r) => r.name, align: 'left', class: 'c-name stick-name', render: mark, stick: 128 },
     { key: 'pos', label: 'Pos', value: (r) => r.position, align: 'left', class: 'c-pos muted' },
     { key: 'type', label: 'Type', value: (r) => r.type ?? '', align: 'left', class: 'c-type', last: (r) => r.type === null, render: (r) => (r.type === null ? h('span', { class: 'faint' }, DASH) : h('span', { title: r.type }, shortType(r.type))) },
     { key: 'league', label: 'Lg', title: 'League', value: (r) => r.league, align: 'left', class: 'c-lg muted', render: (r) => h('span', { title: r.league }, r.league) },
@@ -122,6 +125,13 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
     if (state.sel === null && wide() && shown.length > 0 && asked === 0) void choose(shown[0]!.id, false);
   };
 
+  /** A star saved or taken off: the name cell is redrawn in place (the table keeps its scroll); a man leaving the Saved list leaves the table. */
+  const markRow = (r: ProspectRow): void => {
+    const tr = [...out.querySelectorAll<HTMLElement>('tr[data-id]')].find((t) => t.dataset.id === r.id);
+    if (tr === undefined) return;
+    if (state.show === 'saved' && !r.starred) { tr.remove(); return; }
+    tr.querySelector('td.c-name')?.replaceChildren(...mark(r).map((c) => (typeof c === 'string' ? document.createTextNode(c) : c)));
+  };
   const close = (): void => { state.sel = null; asked++; side.replaceChildren(); side.classList.remove('open'); for (const tr of out.querySelectorAll('tr.sel')) { tr.classList.remove('sel'); tr.removeAttribute('aria-current'); } };
   /** Fills the panel with a prospect: a row chosen (kept while the game is open), or the first row shown on a wide page. */
   async function choose(id: string, keep = true): Promise<void> {
@@ -144,7 +154,8 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
             if (row !== undefined) row.starred = r.starred;
             view.row.starred = r.starred;
             if (app.summary !== null) void autosave(app.summary);
-            paint(view); draw();
+            if (row !== undefined) markRow(row);
+            if (mine === asked) paint(view);
           } catch (e) { app.status(`Not changed: ${(e as Error).message}`); }
         },
         onSend: async () => {
@@ -152,7 +163,8 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
             const r = await app.client.sendScout(id);
             if (row !== undefined) row.sent = r.sent;
             if (app.summary !== null) void autosave(app.summary);
-            paint(await app.client.get({ kind: 'prospectPanel', id }));
+            const fresh = await app.client.get({ kind: 'prospectPanel', id });
+            if (mine === asked) paint(fresh);
           } catch (e) { app.status(`Not changed: ${(e as Error).message}`); }
         },
         ...(opts.onDraft !== undefined && row !== undefined ? { onDraft: () => opts.onDraft!(row) } : {}),

@@ -899,10 +899,10 @@ button.tb[aria-pressed="true"] { background: var(--text); color: var(--bg); bord
 .pp-send { align-self: flex-start; padding: 11px 14px; background: transparent; }
 .pp-actions { display: flex; }
 .pp-actions button { flex: 1 1 auto; font-size: 15px; padding: 15px 0; }
-.gl { display: grid; grid-template-columns: 52px minmax(0, 1fr) 26px 26px 36px 46px 12px; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); font: 13px/1 var(--mono); color: var(--muted); }
+.gl { display: grid; grid-template-columns: 46px minmax(0, 1fr) 15px 15px 30px 36px 8px; gap: 5px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); font: 12px/1 var(--mono); white-space: nowrap; color: var(--muted); }
 .gl > span:nth-child(n+3) { text-align: right; }
 .gl-h { font: 600 10px/1 var(--sans); letter-spacing: .1em; border-bottom-color: var(--text); }
-.gl .opp { font: 14px/1 var(--sans); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
+.gl .opp { display: block; font: 14px/1 var(--sans); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: left; }
 .gl .hot { color: var(--text); font-weight: 500; }
 .seen-dot { color: var(--accent); visibility: hidden; font-size: 11px; }
 .seen-dot.on { visibility: visible; }
@@ -919,41 +919,42 @@ button.tb[aria-pressed="true"] { background: var(--text); color: var(--bg); bord
 .stars.tier-3 .on { color: var(--steel); }
 .stars.tier-2 .on { color: var(--dim); }
 .faint { color: var(--faint); }
-table.prospects { table-layout: fixed; min-width: 560px; font-size: 13px; }
-table.prospects th, table.prospects td { padding: 8px 4px; overflow: hidden; text-overflow: ellipsis; }
-table.prospects thead th { padding-top: 0; padding-bottom: 8px; }
+table.prospects { table-layout: fixed; min-width: 600px; font-size: 13px; }
+table.prospects th, table.prospects td { padding: 8px 2px; overflow: hidden; text-overflow: ellipsis; }
+table.prospects thead th { padding-top: 0; padding-bottom: 8px; letter-spacing: .06em; }
 table.prospects tbody tr { cursor: pointer; }
 table.prospects tbody tr.sel td { background: var(--raised); }
 table.prospects tbody tr.sel td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
-table.prospects td.c-name { font-weight: 600; font-size: 14px; }
-table.prospects td.c-name a { font-weight: 600; }
-table.prospects td.c-type, table.prospects td.c-role, table.prospects td.c-lg, table.prospects td.c-pos { font-size: 12.5px; }
+table.prospects td.c-name { font-weight: 600; font-size: 13.5px; }
+table.prospects td.c-name { white-space: normal; line-height: 1.2; }
+table.prospects td.c-name a { font-weight: 600; white-space: nowrap; }
+table.prospects td.c-type, table.prospects td.c-role, table.prospects td.c-lg, table.prospects td.c-pos { font-size: 11.5px; }
+table.prospects td.c-lg { white-space: normal; overflow-wrap: anywhere; line-height: 1.15; font-size: 11.5px; }
 table.prospects td.c-pick { font: 400 11px/1.25 var(--mono); white-space: normal; }
 table.prospects td.c-pick span { display: block; }
-table.prospects td.c-role .tg { font-size: 10.5px; padding: 3px 5px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+table.prospects td.c-role .tg { font-size: 10px; letter-spacing: 0; padding: 3px 3px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
 table.prospects td.c-gr .tg { font-size: 10.5px; padding: 3px 5px; }
 table.prospects .m-star, table.prospects .m-gem { color: var(--accent); font-weight: 400; }
-table.prospects .m-word { display: inline-block; width: 15px; height: 15px; margin-left: 6px; background: var(--note); color: var(--bg); font: 700 17px/21px var(--serif); text-align: center; vertical-align: -2px; overflow: hidden; }
-table.prospects .stars.pot { font-size: 11px; }
-table.prospects th.c-rk, table.prospects td.c-rk { width: 26px; }
+table.prospects .m-word { display: inline-block; width: 13px; height: 13px; margin-left: 3px; background: var(--note); color: var(--bg); font: 700 15px/19px var(--serif); text-align: center; vertical-align: -2px; overflow: hidden; }
+table.prospects .stars.pot { font-size: 9.5px; }
+table.prospects th.c-rk, table.prospects td.c-rk { width: 29px; }
 table.prospects th.c-pick, table.prospects td.c-pick { width: 64px; }
-table.prospects th.c-name, table.prospects td.c-name { width: 108px; }
-table.prospects th.c-pos, table.prospects td.c-pos { width: 28px; }
-table.prospects th.c-type, table.prospects td.c-type { width: 64px; }
-table.prospects th.c-lg, table.prospects td.c-lg { width: 46px; }
-table.prospects th.c-n, table.prospects td.c-n { width: 26px; }
+table.prospects th.c-name, table.prospects td.c-name { width: 128px; }
+table.prospects th.c-pos, table.prospects td.c-pos { width: 26px; }
+table.prospects th.c-type, table.prospects td.c-type { width: 66px; }
+table.prospects th.c-n, table.prospects td.c-n { width: 21px; }
 table.prospects th.c-p, table.prospects td.c-p { width: 36px; }
-table.prospects th.c-s, table.prospects td.c-s { width: 30px; }
-table.prospects th.c-pm, table.prospects td.c-pm { width: 34px; }
-table.prospects th.c-pim, table.prospects td.c-pim { width: 34px; }
-table.prospects th.c-ppg, table.prospects td.c-ppg { width: 40px; }
-table.prospects th.c-gr, table.prospects td.c-gr { width: 40px; }
-table.prospects th.c-st, table.prospects td.c-st { width: 54px; text-align: left; }
-table.prospects th.c-role, table.prospects td.c-role { width: 74px; }
-table.prospects th.c-range, table.prospects td.c-range { width: 56px; }
-table.prospects th.c-seen, table.prospects td.c-seen { width: 30px; }
-table.prospects th.draft-col, table.prospects td.draft-col { width: 48px; padding-left: 2px; padding-right: 2px; text-align: right; }
-table.prospects td.draft-col button { padding: 3px 7px; }
+table.prospects th.c-s, table.prospects td.c-s { width: 28px; }
+table.prospects th.c-pm, table.prospects td.c-pm { width: 28px; }
+table.prospects th.c-pim, table.prospects td.c-pim { width: 26px; }
+table.prospects th.c-ppg, table.prospects td.c-ppg { width: 36px; }
+table.prospects th.c-gr, table.prospects td.c-gr { width: 38px; }
+table.prospects th.c-st, table.prospects td.c-st { width: 58px; padding-left: 6px; text-align: left; }
+table.prospects th.c-role, table.prospects td.c-role { width: 62px; }
+table.prospects th.c-range, table.prospects td.c-range { width: 44px; }
+table.prospects th.c-seen, table.prospects td.c-seen { width: 34px; }
+table.prospects th.draft-col, table.prospects td.draft-col { width: 46px; padding-left: 1px; padding-right: 1px; text-align: right; }
+table.prospects td.draft-col button { padding: 3px 6px; }
 .rbar { position: relative; display: block; height: 14px; background: linear-gradient(var(--line), var(--line)) center / 100% 2px no-repeat; }
 .rbar i { position: absolute; top: 3px; height: 8px; background: var(--fill-low); }
 .rbar i.fill-high { background: var(--blue); }
@@ -972,7 +973,7 @@ table.prospects td.draft-col button { padding: 3px 7px; }
   .pb-table { grid-area: table; }
   .pb-side .pp-close { display: none; }
 }
-@media (max-width: 760px) { table.prospects th, table.prospects td { padding: 8px 4px; } .prospect-grid { grid-template-columns: minmax(0, 1fr); } .pp h2.pp-name { font-size: 24px; } }
+@media (max-width: 760px) { table.prospects th, table.prospects td { padding: 8px 2px; } .prospect-grid { grid-template-columns: minmax(0, 1fr); } .pp h2.pp-name { font-size: 24px; } }
 
 /* Draft day: the lottery list, the clock band, the picks list. The up and down marks are the off-season's. */
 .os-lottery .draft-actions { margin-top: 14px; }

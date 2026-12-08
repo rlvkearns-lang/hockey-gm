@@ -26,7 +26,7 @@ import { tacticsPage } from './ui/tactics';
 import { schedulePage } from './ui/schedule';
 import { recordsPage } from './ui/records';
 import { draftPage } from './ui/draft';
-import { prospectsPage } from './ui/prospects';
+import { forgetSelections, prospectsPage } from './ui/prospects';
 import { prospectPage } from './ui/prospect';
 import { standingsPage } from './ui/standings';
 
@@ -82,6 +82,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
       engineEl.hidden = false;
       engineEl.textContent = 'No background worker: the page pauses while it plays.';
     },
+    onGame: forgetSelections,
     onDead: () => {
       engineEl.hidden = false;
       engineEl.replaceChildren(h('span', null, 'The simulation stopped. '), h('button', { type: 'button', class: 'reload', onclick: () => { location.reload(); } }, 'Reload'));

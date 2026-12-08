@@ -3,7 +3,7 @@
  * prospect's card and panel. Everything here is made from `prospectFacts`, `staffView` / `report` (what the user's staff knows) and `publicRank`: a prospect's hidden
  * `level`, `ceil` and make-up, the staff's `value` and a scout's `ability`, `leaning` and `sure` never reach a view.
  */
-import { draftYear, extraStats, lastGames, leagueGrade, isRealProspect, prospectFacts, publicRank, report, scoutsWhoSaw, shownAge, staffView, type CompPlayer, type LeagueState, type Prospect, type ProspectFacts, type Region } from '@hockey/league';
+import { draftYear, extraStats, lastGames, leagueGrade, isRealProspect, monthSteps, prospectFacts, publicRank, report, scoutsWhoSaw, shownAge, staffView, type CompPlayer, type LeagueState, type Prospect, type ProspectFacts, type Region } from '@hockey/league';
 import { draftDayView } from './views-draft';
 import type { DraftBoardView, ProspectPanelView, ProspectRow, ProspectsView, ProspectView } from './protocol';
 
@@ -64,6 +64,9 @@ export function prospectsView(st: LeagueState, club: string, past?: readonly Com
   return { club, name: team.name, rows };
 }
 
+/** A monthly scouting step is still to come before the draft: in the regular season, a first of the month from November to April after the last step that ran (the league's own steps; nothing of the staff's is read). */
+const stepLeft = (st: LeagueState): boolean => st.offseason === null && st.phase === 'regular' && monthSteps(st.start, st.trend?.day ?? -1, 300) > 0;
+
 const rankIn = (st: LeagueState, p: Prospect): number => (p.club === null ? publicRank(st, p.year).filter((x) => st.prospects!.find((q) => q.id === x)!.club === null).indexOf(p.id) + 1 : 0);
 
 /** A prospect's card. */
@@ -118,7 +121,7 @@ export function prospectPanelView(st: LeagueState, id: string, past?: readonly C
     bio: { height: f.height, weight: f.weight, shoots: f.shoots },
     games: lastGames(st, p), season,
     league: { name: f.league, grade: leagueGrade(f.league), ppg: goalie || gp === 0 ? '—' : (row.p / gp).toFixed(2) },
-    canSend: !row.scouted && !row.sent && (p.club === null || p.club === st.userClub),
+    canSend: !row.scouted && !row.sent && (p.club === null || p.club === st.userClub) && stepLeft(st),
     canDraft,
   };
 }

@@ -154,3 +154,16 @@ describe('a real prospect', () => {
     for (const k of ['traits', 'likes', 'worries', 'character', 'comp', 'take']) expect(keys.has(k), k).toBe(false);
   });
 });
+
+describe('Send a scout is offered only while a monthly step is left before the draft', () => {
+  const unscouted = (st: LeagueState): string => draftBoardView(st, PAST).rows.filter((r) => !r.scouted && !r.sent).at(-1)!.id;
+  it('offered with months left, not once April\'s step has run, not in the playoffs or the summer', () => {
+    expect(prospectPanelView(fresh(), unscouted(fresh()), PAST).canSend).toBe(true);
+    expect(prospectPanelView(four, unscouted(four), PAST).canSend).toBe(true);
+    const late = simUntil(four, simulateQuick, { date: '2027-04-02' });
+    expect(late.phase).toBe('regular');
+    expect(prospectPanelView(late, unscouted(late), PAST)).toMatchObject({ canSend: false, row: { scouted: false, sent: false }, headline: ['NOT SCOUTED'] });
+    const po = simUntil(late, simulateQuick, 'end');
+    expect(prospectPanelView(po, unscouted(po), PAST).canSend).toBe(false);
+  }, 120000);
+});
