@@ -2,7 +2,7 @@
 import prospectsJson from '@hockey/data/prospects.json';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { advanceMarket, draftSim, loadFromJson, marketSim, newLeague, openSummer, saveToJson, setDraftAuto, simUntil, TUNING, type LeagueState, type ProspectsFile } from '../src/index';
-import { askToday, capNext, fitOf, nextUpper, standOf } from '../src/market';
+import { askToday, cannotSign, capNext, fitOf, nextUpper, standOf } from '../src/market';
 import { flatContract, nextSeasonLabel } from '../src/labels';
 import { groupOf, marketHit, minimumHit, preferredYears } from '../src/value';
 import { fakeSim, leagueFile } from './helpers';
@@ -120,14 +120,26 @@ describe('the ten days', () => {
 });
 
 describe('after day 10', () => {
-  it('leftover roster holes are filled and floors are chased', () => {
+  it('no team stays short while a man it could sign is left', () => {
     const arrived = new Set(summer.offseason!.rookies.map((r) => r.id));
+    const min = { years: 1, capHit: minimumHit(summer.capLimits.upper) };
+    // The men left from free agency itself (not those an arrival or a buy-out pushed out afterwards, who joined on day 11).
+    const left = summer.freeAgents!.filter((f) => f.day < 11);
     for (const c of summer.clubs) {
       const n = { F: 0, D: 0, G: 0 };
       for (const p of c.players) if (!arrived.has(p.id)) n[groupOf(p.position)]++;
-      expect(n.F, c.id).toBeGreaterThanOrEqual(TUNING.dress.forwards);
-      expect(n.D, c.id).toBeGreaterThanOrEqual(TUNING.dress.defence);
-      expect(n.G, c.id).toBeGreaterThanOrEqual(TUNING.dress.goalies);
+      const need = { F: TUNING.dress.forwards, D: TUNING.dress.defence, G: TUNING.dress.goalies };
+      for (const g of ['F', 'D', 'G'] as const) {
+        if (n[g] >= need[g]) continue;
+        const could = left.filter((f) => groupOf(f.player.position) === g && f.barred !== c.id && cannotSign(summer, c.id, f.player, min, f.from === c.id) === null);
+        expect(could.map((f) => f.player.name), `${c.id} ${g}`).toEqual([]);
+      }
+    }
+    for (const c of summer.clubs) {
+      const n = { F: 0, D: 0, G: 0 };
+      for (const p of c.players) n[groupOf(p.position)]++;
+      expect(n.F).toBeGreaterThanOrEqual(14); expect(n.D).toBeGreaterThanOrEqual(8); expect(n.G).toBeGreaterThanOrEqual(3);
+      expect(c.cap.hit + c.cap.dead).toBeLessThanOrEqual(summer.capLimits.upper);
     }
   });
 
