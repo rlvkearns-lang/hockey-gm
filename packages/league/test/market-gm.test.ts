@@ -17,6 +17,7 @@ const snap = (x: number) => Math.round(x / TUNING.market.round) * TUNING.market.
 const maxHit = (upper: number) => Math.floor((TUNING.market.maxShare * upper) / TUNING.market.round) * TUNING.market.round;
 const R = TUNING.market.reservation;
 
+const mk3 = (): LeagueState => draftSim(setDraftAuto(openSummer(played(mk(5))), true), 'end');
 let done: LeagueState, drafted: LeagueState, base: LeagueState, fa1: LeagueState, upper: number;
 
 /** Gives VAN room: its signed men's hits are cut so that `left` dollars are free under next season's limit. */
@@ -145,7 +146,7 @@ describe('re-signing', () => {
       ['another team', () => offerResign(base, other.id, ask), /Not your player/],
       ['not expiring', () => offerResign(base, signedMan.id, ask), /Not expiring/],
       ['over the limit', () => offerResign(tight, p.id, { years: 2, capHit: Math.max(ask.capHit, 4_000_000) }), /Over the cap/],
-      ['not the summer', () => offerResign(done, p.id, ask), /./],
+      ['not the summer', () => offerResign(done, p.id, ask), /Not in the summer/],
     ];
     const before = saveToJson(base), beforeTight = saveToJson(tight);
     for (const [name, run, re] of cases) expect(run, name).toThrow(re);
@@ -395,7 +396,8 @@ describe('signing in the season', () => {
     expect(summer.dev[id]).toBeDefined();
     expect(summer.careerBase![id]).toBeDefined();
     const after = van(summer).players.find((p) => p.id === id);
-    if (after !== undefined) expect(after.expiring).toBe(true);
+    expect(after).toBeDefined();
+    expect(after!.expiring).toBe(true);
     expect(closeSeason(end).market!.step).toBe('done');
   });
 
@@ -461,5 +463,101 @@ describe('turning the switch on', () => {
     const out = marketSim(draftSim(setDraftAuto(st, true), 'end'), { staff: true });
     expect(out.market!.step).toBe('done');
     expect(out.freeAgents).toBeDefined();
+  });
+});
+
+describe('terms off the grid', () => {
+  const bads: [string, { years: number; capHit: number }, RegExp][] = [
+    ['NaN dollars', { years: 2, capHit: NaN }, /steps of \$25,000/],
+    ['an odd cap hit', { years: 2, capHit: 1_234_567 }, /steps of \$25,000/],
+    ['2.5 years', { years: 2.5, capHit: 2_000_000 }, /Years must be 1 to/],
+  ];
+  it('offerResign and bid refuse them and change nothing', () => {
+    const p = bestExpiring(base, () => true);
+    const f = fa1.freeAgents!.find((x) => x.from !== 'VAN' && groupOf(x.player.position) === 'F')!;
+    const sb = saveToJson(base), sf = saveToJson(fa1);
+    for (const [name, t, re] of bads) {
+      expect(() => offerResign(base, p.id, t), name).toThrow(re);
+      expect(() => bid(fa1, f.player.id, t), name).toThrow(re);
+    }
+    expect(saveToJson(base)).toBe(sb);
+    expect(saveToJson(fa1)).toBe(sf);
+  });
+});
+
+describe('the stored cap in the windows', () => {
+  it('a buy-out or signing in free agency leaves every stored cap as it was', () => {
+    const st0 = roomy(fa1, 30_000_000);
+    const man = van(st0).players.filter((p) => p.expiring !== true).sort((a, b) => b.overall - a.overall)[0]!;
+    expect(van(buyOut(st0, man.id)).cap).toEqual(van(st0).cap);
+    const faMan = st0.freeAgents!.filter((x) => x.from !== 'VAN' && groupOf(x.player.position) === 'F').sort((a, b) => a.ask.capHit - b.ask.capHit)[0]!;
+    const b = bid(st0, faMan.player.id, { years: 1, capHit: faMan.ask.capHit });
+    expect(b.clubs.map((c) => c.cap)).toEqual(st0.clubs.map((c) => c.cap));
+  });
+});
+
+describe('his own counter', () => {
+  it('offering the counter back always signs him', () => {
+    let n = 0;
+    for (const st0 of [base, roomy(mk3(), 40_000_000)]) {
+      for (const p of expiringOf(st0).slice(0, 20)) {
+        const rfa = p.contract?.expiry === 'RFA';
+        const prefer = preferredYears(p, st0);
+        const ask = askOf(p, st0, nextUpper(st0), rfa);
+        for (const years of [prefer - 1, prefer + 1, prefer + 3, prefer]) {
+          if (years < 1 || years > 7) continue;
+          let out: LeagueState;
+          try { out = offerResign(st0, p.id, { years, capHit: Math.max(minimumHit(nextUpper(st0)), ask.capHit - 200_000) }); } catch { continue; }
+          const talk = out.market!.talks.find((t) => t.player === p.id);
+          if (talk === undefined) continue;
+          const again = offerResign(out, p.id, talk.counter!);
+          expect(van(again).players.find((x) => x.id === p.id)!.expiring).toBeUndefined();
+          n++;
+        }
+      }
+    }
+    expect(n).toBeGreaterThan(20);
+  });
+});
+
+describe('commands leave what they were given untouched', () => {
+  it('a successful command does not change its input', () => {
+    const p = bestExpiring(base, (x) => x.contract?.expiry === 'UFA');
+    const ask = askOf(p, base, upper, false);
+    const rfa = bestExpiring(base, (x) => x.contract?.expiry === 'RFA');
+    const st0 = roomy(fa1, 30_000_000);
+    const f = st0.freeAgents!.filter((x) => x.from !== 'VAN' && groupOf(x.player.position) === 'F').sort((a, b) => a.ask.capHit - b.ask.capHit)[0]!;
+    const man = van(st0).players.filter((x) => x.expiring !== true)[0]!;
+    const withBid = bid(st0, f.player.id, { years: 1, capHit: f.ask.capHit });
+    const { st: poolSt, id } = withPoolMan(startNextSeason(marketSim(drafted, { staff: true })));
+    const cmds: [string, LeagueState, (s: LeagueState) => unknown][] = [
+      ['offerResign', base, (s) => offerResign(s, p.id, ask)],
+      ['setQualify', base, (s) => setQualify(s, rfa.id, false)],
+      ['setAutoContracts', base, (s) => setAutoContracts(s, true)],
+      ['bid', st0, (s) => bid(s, f.player.id, { years: 1, capHit: f.ask.capHit })],
+      ['withdrawBid', withBid, (s) => withdrawBid(s, f.player.id)],
+      ['buyOut', st0, (s) => buyOut(s, man.id)],
+      ['signFreeAgent', poolSt, (s) => signFreeAgent(s, id)],
+    ];
+    for (const [name, s0, run] of cmds) {
+      const before = saveToJson(s0);
+      run(s0);
+      expect(saveToJson(s0), name).toBe(before);
+    }
+  });
+
+  it('the three-refusal limit is lifted in free agency for a kept restricted man', () => {
+    const p = bestExpiring(base, (x) => x.contract?.expiry === 'RFA');
+    const ask = askOf(p, base, upper, true);
+    const bad = { years: ask.years, capHit: minimumHit(upper) };
+    let st = base;
+    for (let i = 0; i < 3; i++) st = offerResign(st, p.id, bad);
+    expect(() => offerResign(st, p.id, ask)).toThrow('He will not talk until free agency');
+    // Free agency opens with him kept: the same talk now goes on.
+    const fa = advanceMarket(st);
+    expect(van(fa).players.find((x) => x.id === p.id)!.expiring).toBe(true);
+    const more = offerResign(fa, p.id, bad);
+    expect(more.market!.talks.find((t) => t.player === p.id)!.refused).toBe(4);
+    expect(van(offerResign(more, p.id, ask)).players.find((x) => x.id === p.id)!.expiring).toBeUndefined();
   });
 });

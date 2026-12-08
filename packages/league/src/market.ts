@@ -54,13 +54,14 @@ function signedCount(c: ClubState): Record<'F' | 'D' | 'G', number> {
 
 /**
  * Why this team cannot sign this man on these terms, in plain words, or null: 'Over the cap', 'No roster spot', 'Years must be 1 to 7' / '1 to 6',
- * 'Under the minimum', 'Over the maximum'. `standing`: dollars of standing offers to count too.
+ * 'Under the minimum', 'Over the maximum', 'Cap hit must be in steps of $25,000'. `standing`: dollars of standing offers to count too.
  */
 export function cannotSign(st: LeagueState, clubId: string, p: LeaguePlayer, terms: Terms, own: boolean, standing = 0): string | null {
   const c = st.clubs.find((x) => x.id === clubId);
   if (c === undefined) throw new Error(`no team ${clubId}`);
   const most = own ? M.maxYears.own : M.maxYears.other;
   if (!Number.isInteger(terms.years) || terms.years < 1 || terms.years > most) return `Years must be 1 to ${most}`;
+  if (!Number.isFinite(terms.capHit) || !Number.isInteger(terms.capHit / M.round)) return `Cap hit must be in steps of $${M.round.toLocaleString('en-US')}`;
   const upper = upperFor(st);
   if (terms.capHit < minimumHit(upper)) return 'Under the minimum';
   if (terms.capHit > Math.floor((M.maxShare * upper) / M.round) * M.round) return 'Over the maximum';

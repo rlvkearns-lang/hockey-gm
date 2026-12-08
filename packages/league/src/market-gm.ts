@@ -25,6 +25,8 @@ const withMarket = (st: LeagueState, patch: Partial<MarketState>): LeagueState =
 
 /** The team's stored cap made again from its players and dead money for the season a deal signed now starts in. */
 function recap(st: LeagueState, clubId: string): LeagueState {
+  // In the two windows every stored cap is still last season's: views read `capNext` there, and `settleCaps` sets them at the end.
+  if (st.market !== undefined && (st.market.step === 'resign' || st.market.step === 'fa')) return st;
   const upper = upperFor(st);
   const first = firstSeasonOf(st);
   return {
@@ -46,7 +48,7 @@ export function offerResign(st: LeagueState, playerId: string, terms: Terms): Le
   const p = club.players.find((x) => x.id === playerId);
   if (p === undefined) throw new Error('Not your player');
   if (p.expiring !== true) throw new Error('Not expiring');
-  const talks = m.talks ?? [];
+  const talks = m.talks;
   const talk = talks.find((t) => t.player === playerId);
   if (m.step === 'resign' && (talk?.refused ?? 0) >= 3) throw new Error('He will not talk until free agency');
   const bad = cannotSign(st, club.id, p, terms, true, gmStanding(st, groupOf(p.position), p.id, true));
@@ -58,7 +60,7 @@ export function offerResign(st: LeagueState, playerId: string, terms: Terms): Le
   const prefer = preferredYears(p, st);
   if (worth(terms, prefer) >= (rfa ? M.reservation.rfa : M.reservation.ufa) * ask.capHit - 1e-6) {
     const signed = signTo(st, club.id, playerId, terms, 'resign');
-    return withMarket(signed, { talks: talks.filter((t) => t.player !== playerId), unqualified: (m.unqualified ?? []).filter((id) => id !== playerId) });
+    return withMarket(signed, { talks: talks.filter((t) => t.player !== playerId), unqualified: m.unqualified.filter((id) => id !== playerId) });
   }
   const gap = Math.abs(terms.years - prefer);
   let counter: Terms = ask;
@@ -67,7 +69,9 @@ export function offerResign(st: LeagueState, playerId: string, terms: Terms): Le
   else if (gap === 1) {
     // The offered years stay; the cap hit is raised until its worth is his ask's.
     const f = 1 - M.yearCost * gap;
-    counter = { years: terms.years, capHit: Math.min(maxHitOf(upper), Math.ceil((ask.capHit / f) / M.round - 1e-9) * M.round) };
+    const raised = Math.ceil((ask.capHit / f) / M.round - 1e-9) * M.round;
+    // Past the league's maximum he asks for his own years instead, so he never refuses his own counter.
+    if (raised <= maxHitOf(upper)) counter = { years: terms.years, capHit: raised };
   } else short = prefer > terms.years ? 'longer' : 'shorter';
   const next: ResignTalk = { player: playerId, refused: (talk?.refused ?? 0) + 1, counter, short };
   return withMarket(st, { talks: talk === undefined ? [...talks, next] : talks.map((t) => (t.player === playerId ? next : t)) });
@@ -81,7 +85,7 @@ export function setQualify(st: LeagueState, playerId: string, on: boolean): Leag
   if (p === undefined) throw new Error('Not your player');
   if (p.expiring !== true) throw new Error('Not expiring');
   if (!isRfa(p)) throw new Error('Not a restricted player');
-  const rest = (m.unqualified ?? []).filter((id) => id !== playerId);
+  const rest = m.unqualified.filter((id) => id !== playerId);
   return withMarket(st, { unqualified: on ? rest : [...rest, playerId] });
 }
 
@@ -120,14 +124,14 @@ export function bid(st: LeagueState, playerId: string, terms: Terms): LeagueStat
   const bad = cannotSign(st, st.userClub, f.player, terms, f.from === st.userClub, gmStanding(st, groupOf(f.player.position), playerId, true));
   if (bad !== null) throw new Error(bad);
   const offer: GmOffer = { player: playerId, name: f.player.name, terms };
-  const rest = (m.offers ?? []).filter((o) => o.player !== playerId);
+  const rest = m.offers.filter((o) => o.player !== playerId);
   return withMarket(st, { offers: [...rest, offer] });
 }
 
 /** Takes the GM's offer to a free agent back (or clears one he lost). */
 export function withdrawBid(st: LeagueState, playerId: string): LeagueState {
   const m = marketOf(st);
-  const offers = m.offers ?? [];
+  const offers = m.offers;
   if (!offers.some((o) => o.player === playerId)) throw new Error('No offer to him');
   return withMarket(st, { offers: offers.filter((o) => o.player !== playerId) });
 }

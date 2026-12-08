@@ -350,6 +350,7 @@ export type LeagueState = {
 /** A man in the free-agent pool (`player.contract` is his last contract, kept for display only and never counted): `from` the team he left (null: none), what he asks, the free-agency day he joined (0: the re-signing window, 11: after day 10), `barred` a team id that cannot sign him. */
 export type FreeAgent = { player: LeaguePlayer; from: string | null; ask: Terms; day: number; barred?: string };
 /** One signing of the summer. */
+/** One signing of the summer. `day` is the free-agency day of the signing: 0 outside free agency (the re-signing window, a signing in the season). */
 export type Signing = { id: string; name: string; position: string; from: string | null; to: string; years: number; capHit: number; day: number; kind: 'resign' | 'fa' | 'qualify' | 'fill' };
 /** Cap money a team still carries for a man it no longer has, through the season labelled `through`. */
 export type DeadMoney = { id: string; name: string; hit: number; through: string };
