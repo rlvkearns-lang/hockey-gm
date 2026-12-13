@@ -5,9 +5,9 @@
  */
 import { releaseWithDeadMoney, buyOutOf, cannotSign, signTo, askToday, upperFor, firstSeasonOf, capNext, gmStanding } from './market';
 import { groupOf } from './value';
-import { moodOf, needOf, mayClause, putTalk, refusal, resignWorth } from './resign-talk';
+import { clampMood, moodOf, needOf, mayClause, putTalk, refusal, resignWorth } from './resign-talk';
 import { TUNING } from './tuning';
-import type { ClubState, GivenClause, GmOffer, LeaguePlayer, LeagueState, MarketState, Mood, ResignTalk, Terms } from './types';
+import type { ClubState, GivenClause, GmOffer, LeaguePlayer, LeagueState, MarketState, ResignTalk, Terms } from './types';
 
 const M = TUNING.market;
 
@@ -21,7 +21,6 @@ const userOf = (st: LeagueState): ClubState => {
   return c;
 };
 const isRfa = (p: LeaguePlayer): boolean => p.contract?.expiry === 'RFA';
-const clampMood = (x: number): Mood => Math.max(-2, Math.min(2, x)) as Mood;
 const withMarket = (st: LeagueState, patch: Partial<MarketState>): LeagueState => ({ ...st, market: { ...marketOf(st), ...patch } });
 
 /** The team's stored cap made again from its players and dead money for the season a deal signed now starts in. */

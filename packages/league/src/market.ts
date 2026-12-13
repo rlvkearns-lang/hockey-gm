@@ -381,7 +381,8 @@ function standingOf(st: LeagueState, group: Group | null, except: string | null,
     if (t.thinking === undefined || t.player === except) continue;
     const man = c.players.find((q) => q.id === t.player);
     if (man === undefined || man.expiring !== true) continue;
-    if (dollars) sum += t.thinking.terms.capHit;
+    // A restricted man whose rights are held already has his market hit counted above: his thinking offer adds only what it is over that.
+    if (dollars) sum += isRfa(man) && !unq.has(man.id) ? Math.max(0, t.thinking.terms.capHit - marketHit(man, st, upper, true)) : t.thinking.terms.capHit;
     if (!(isRfa(man) && !unq.has(man.id))) n[groupOf(man.position)]++;
   }
   if (group !== null) n[group]++;

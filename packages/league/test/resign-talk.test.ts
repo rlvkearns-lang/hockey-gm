@@ -37,13 +37,13 @@ function asUser(st: LeagueState, clubId: string, left = 40_000_000): LeagueState
 
 type Hit = { st: LeagueState; p: LeaguePlayer };
 /** The first expiring man (over every team, best first) that passes `want`, with his team made the GM's and roomy. */
-function find(want: (st: LeagueState, p: LeaguePlayer) => boolean, base: LeagueState = world): Hit {
+function find(want: (st: LeagueState, p: LeaguePlayer) => boolean, base: LeagueState = world, expiry: 'UFA' | 'RFA' = 'UFA'): Hit {
   const up = nextUpper(base);
   for (const c of base.clubs) {
     const have = { F: 0, D: 0, G: 0 };
     for (const p of c.players) if (p.expiring !== true) have[groupOf(p.position)]++;
     const room = { F: 16, D: 9, G: 3 };
-    const mine = c.players.filter((p) => p.expiring === true && p.contract?.expiry === 'UFA' && have[groupOf(p.position)] < room[groupOf(p.position)] && askOf(p, base, up, false).capHit > 3 * minimumHit(up))
+    const mine = c.players.filter((p) => p.expiring === true && p.contract?.expiry === expiry && have[groupOf(p.position)] < room[groupOf(p.position)] && askOf(p, base, up, expiry === 'RFA').capHit > 3 * minimumHit(up))
       .sort((a, b) => b.overall - a.overall || (a.id < b.id ? -1 : 1));
     for (const p of mine) {
       const st = asUser(base, c.id);
@@ -202,7 +202,7 @@ describe('offers and thinking', () => {
         expect(man.expiring).toBeUndefined();
         expect(man.contract!.capHit).toBe(terms.capHit);
         expect(man.contract!.years).toHaveLength(terms.years);
-        expect(morning.market!.signed.find((s) => s.id === p.id)).toMatchObject({ to: st.userClub, years: terms.years, capHit: terms.capHit, kind: 'resign', day: 1 });
+        expect(morning.market!.signed.find((s) => s.id === p.id)).toMatchObject({ to: st.userClub, years: terms.years, capHit: terms.capHit, kind: 'resign', day: 2 });
         expect(talkOf(morning, p.id)).toBeUndefined();
       } else {
         expect(man.expiring).toBe(true);
@@ -290,7 +290,8 @@ describe('offers and thinking', () => {
     const broke = talkResign(refused, b.p.id, 'last');
     expect(onTeam(broke, b.p.id)!.expiring).toBe(true);
     expect(talkOf(broke, b.p.id)!.broke).toBe(true);
-    expect(() => offerResign(nextDay(broke), b.p.id, needOf(broke, b.p) > 0 ? { years: prefer(broke, b.p), capHit: askOf(b.p, broke, nextUpper(broke), false).capHit } : far)).toThrow('He will not talk until free agency');
+    expect(talkOf(broke, b.p.id)!.counter).toBeUndefined();
+    expect(() => offerResign(nextDay(broke), b.p.id, { years: prefer(broke, b.p), capHit: askOf(b.p, broke, nextUpper(broke), false).capHit })).toThrow('He will not talk until free agency');
     // A cool man does not take a close one.
     const c = find((s, x) => moodOf(s, x.id) === -1);
     const nearC = offerResign(c.st, c.p.id, near(c.st, c.p));
@@ -328,6 +329,58 @@ describe('offers and thinking', () => {
     expect(c2.market!.step).toBe('fa');
     expect(onTeam(c2, no.p.id)).toBeUndefined();
     expect(c2.freeAgents!.some((f) => f.player.id === no.p.id && f.from === no.st.userClub)).toBe(true);
+  });
+});
+
+describe('a restricted man thinking', () => {
+  it('a thinking offer to a restricted man is held once', () => {
+    const A = find((s, x) => moodOf(s, x.id) >= 0, world, 'RFA');
+    const club = userOf(A.st);
+    const B = club.players.find((x) => x.expiring === true && x.id !== A.p.id && x.contract?.expiry === 'UFA' && groupOf(x.position) === 'F');
+    expect(B).toBeDefined();
+    const thinking = offerResign(A.st, A.p.id, near(A.st, A.p));
+    expect(talkOf(thinking, A.p.id)!.thinking).toBeDefined();
+    const hA = talkOf(thinking, A.p.id)!.thinking!.terms.capHit;
+    const s0 = gmStanding(A.st, 'F', B!.id, true), s1 = gmStanding(thinking, 'F', B!.id, true);
+    // His held price is counted once; the offer adds only what it is over it.
+    expect(s1 - s0).toBeLessThan(hA);
+    expect(s1).toBeGreaterThanOrEqual(s0);
+    const free = nextUpper(A.st) - capNext(A.st, club.id);
+    const hit = Math.floor((free - s1) / step) * step;
+    expect(hit).toBeGreaterThan(minimumHit(nextUpper(A.st)));
+    // The hit fits with one holding and would not fit if his dollars were counted twice.
+    expect(hit).toBeGreaterThan(free - s0 - hA);
+    expect(() => offerResign(thinking, B!.id, { years: 2, capHit: hit })).not.toThrow();
+    expect(() => offerResign(thinking, B!.id, { years: 2, capHit: hit + step })).toThrow('Over the cap');
+  });
+
+  it('a thinking yes to a restricted man that fits is a yes', () => {
+    const { st, p } = find((s, x) => moodOf(s, x.id) >= 0 && saysYes(s, x, 1), world, 'RFA');
+    const terms = near(st, p);
+    const out = offerResign(st, p.id, terms);
+    expect(talkOf(out, p.id)!.thinking).toBeDefined();
+    const morning = nextDay(out);
+    const man = onTeam(morning, p.id)!;
+    expect(man.expiring).toBeUndefined();
+    expect(man.contract!.capHit).toBe(terms.capHit);
+    expect(morning.market!.signed.find((s) => s.id === p.id)).toMatchObject({ kind: 'resign', capHit: terms.capHit, day: 2 });
+  });
+});
+
+describe('a cold man', () => {
+  it('a cold man names no terms', () => {
+    const { st, p } = find((s, x) => moodOf(s, x.id) === -1);
+    const out = offerResign(st, p.id, share(st, p, 0.5));
+    expect(moodOf(out, p.id)).toBe(-2);
+    const t = talkOf(out, p.id)!;
+    expect(t.refused).toBe(1);
+    expect(t.counter).toBeUndefined();
+    expect(t.short).toBeUndefined();
+    // A man who is only cooler keeps his counter.
+    const w = find((s, x) => moodOf(s, x.id) === 0);
+    const o2 = offerResign(w.st, w.p.id, share(w.st, w.p, 0.5));
+    expect(moodOf(o2, w.p.id)).toBe(-1);
+    expect(talkOf(o2, w.p.id)!.counter).toBeDefined();
   });
 });
 

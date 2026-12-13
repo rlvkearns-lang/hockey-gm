@@ -121,10 +121,15 @@ describe('the five days', () => {
     expect(thinking).not.toBeNull();
     st = thinking!;
     const text = saveToJson(st);
+    const back = loadFromJson(text, leagueFile(), undefined, file);
+    expect(back.market!.day).toBe(3);
+    expect(back.market!.talks.some((t) => t.thinking !== undefined)).toBe(true);
     const direct = advanceMarket(st);
     const loaded = advanceMarket(loadFromJson(text, leagueFile(), undefined, file));
     expect(saveToJson(loaded)).toBe(saveToJson(direct));
     expect(direct.market!.day).toBe(4);
+    expect(loaded.market!.talks.some((t) => t.thinking !== undefined)).toBe(false);
+    expect(direct.market!.talks.some((t) => t.thinking !== undefined)).toBe(false);
   });
 
   it('skipResign closes the window', () => {

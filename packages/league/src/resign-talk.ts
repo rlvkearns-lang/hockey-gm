@@ -18,7 +18,7 @@ const marketOf = (st: LeagueState): MarketState => {
   return st.market;
 };
 const isRfa = (p: LeaguePlayer): boolean => p.contract?.expiry === 'RFA';
-const clampMood = (x: number): Mood => Math.max(-2, Math.min(2, Math.round(x))) as Mood;
+export const clampMood = (x: number): Mood => Math.max(-2, Math.min(2, Math.round(x))) as Mood;
 
 /** The two things he wants most this summer, the stronger first (ties by the order money, term, winning, staying). Hidden until "wants" is said to him. */
 export function wantsOf(st: LeagueState, p: LeaguePlayer): [Want, Want] {
@@ -85,7 +85,9 @@ const userOf = (st: LeagueState) => {
 };
 
 /** The state with this talk stored (replacing his old one). */
-export function putTalk(st: LeagueState, talk: ResignTalk): LeagueState {
+export function putTalk(st: LeagueState, t: ResignTalk): LeagueState {
+  // A man gone cold or broken off names no terms.
+  const talk = t.broke === true || t.mood === -2 ? withoutKeys(t, ['counter', 'short']) : t;
   const m = marketOf(st);
   const has = m.talks.some((t) => t.player === talk.player);
   return { ...st, market: { ...m, talks: has ? m.talks.map((t) => (t.player === talk.player ? talk : t)) : [...m.talks, talk] } };
@@ -133,9 +135,11 @@ export function answerThinking(state: LeagueState): LeagueState {
     const r = streamOf(st.seed, id, 'market:think:' + st.season + ':' + day)();
     const fits = cannotSign(st, club.id, p, th.terms, true, gmStanding(st, groupOf(p.position), p.id, true)) === null;
     if (r < R.thinkYes[moodOf(st, id) + 2]! && fits) {
-      const signed = signTo(st, club.id, id, th.terms, 'resign', th.clause);
+      // His yes is dated the morning he answers (the offer's day and one, at most the last day of the window).
+      const dated = { ...st, market: { ...m, day: Math.min(day + 1, R.days) } };
+      const signed = signTo(dated, club.id, id, th.terms, 'resign', th.clause);
       const mm = marketOf(signed);
-      st = { ...signed, market: { ...mm, talks: mm.talks.filter((t) => t.player !== id), unqualified: mm.unqualified.filter((x) => x !== id) } };
+      st = { ...signed, market: { ...mm, day: m.day, talks: mm.talks.filter((t) => t.player !== id), unqualified: mm.unqualified.filter((x) => x !== id) } };
     } else {
       st = putTalk(st, refusal(st, p, th.terms, talk, {}));
     }
