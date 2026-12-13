@@ -9,7 +9,7 @@
  */
 import type { CompsFile } from '@hockey/data';
 import { holdDay } from './today';
-import { advanceMarket, skipResign, bid, buyOut, cancelSend, closeSeason, enableMarket, marketProblems, marketSim, offerResign, setAutoContracts, setQualify, signFreeAgent, withdrawBid, draftPick, sendScout, setSendFocus, draftSim, loadFromJson, newLeague, onClock, openSummer, revealLottery, saveToJson, setClub, setAutoScout, setDraftAuto, simUntil, startNextSeason, type GameSlot, type CareersFile, type ProspectsFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
+import { advanceMarket, talkResign, bid, buyOut, cancelSend, closeSeason, enableMarket, marketProblems, marketSim, offerResign, setAutoContracts, setQualify, signFreeAgent, withdrawBid, draftPick, sendScout, setSendFocus, draftSim, loadFromJson, newLeague, onClock, openSummer, revealLottery, saveToJson, setClub, setAutoScout, setDraftAuto, simUntil, startNextSeason, type GameSlot, type CareersFile, type ProspectsFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
 import { simulateQuick, type GameSimulator } from '@hockey/sim';
 import type { AutoScoutReply, DraftReply, FromWorker, MarketReply, Request, ScratchReply, SendScoutReply, SimReply, StarReply, ToWorker, ViewRequest } from './protocol';
 import { draftOver, boxView, clubScheduleView, clubTags, dayView, home, standingsView, summary, summerStep, tickersView } from './views';
@@ -192,12 +192,13 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
         const reply: DraftReply = { summary: summary(state), board: draftBoardView(state, comps?.players), ...(refused === undefined ? {} : { refused }), ...(staffPick === undefined ? {} : { staffPick }) };
         return reply;
       }
-      case 'offerResign': case 'qualify': case 'buyOut': case 'bid': case 'withdrawBid': case 'autoContracts': case 'marketNext': case 'marketSim': case 'signFreeAgent': {
+      case 'offerResign': case 'talkResign': case 'qualify': case 'buyOut': case 'bid': case 'withdrawBid': case 'autoContracts': case 'marketNext': case 'marketSim': case 'signFreeAgent': {
         const before = need();
         let refused: string | undefined;
         try {
           switch (msg.type) {
-            case 'offerResign': state = offerResign(before, msg.player, msg.terms); break;
+            case 'offerResign': state = offerResign(before, msg.player, msg.terms, msg.clause); break;
+            case 'talkResign': state = talkResign(before, msg.player, msg.say); break;
             case 'qualify': state = setQualify(before, msg.player, msg.on); break;
             case 'buyOut': state = buyOut(before, msg.player); break;
             case 'bid': state = bid(before, msg.player, msg.terms); break;
@@ -208,8 +209,8 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
               // Only a summer with the re-signing window or free agency open has anything to advance.
               const step = before.market?.step;
               if (before.offseason === null || (step !== 'resign' && step !== 'fa')) throw new Error('Nothing to advance');
-              // The re-signing window takes five league days; the page has no day control yet, so a step out of it closes the window (as the one-step close did).
-              state = msg.type === 'marketNext' ? (step === 'resign' ? skipResign(before) : advanceMarket(before)) : marketSim(before);
+              // One press is one day (the last day of the re-signing window closes it); `marketSim` plays the whole summer.
+              state = msg.type === 'marketNext' ? advanceMarket(before) : marketSim(before);
               break;
             }
           }

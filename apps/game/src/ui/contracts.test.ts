@@ -4,6 +4,7 @@ import { capM, termsText } from '../format';
 import { click, page, pick } from './test-rig';
 import { market } from './market-rig';
 import type { ExpiringRow } from '../protocol';
+import { needOf, preferredYears } from '@hockey/league';
 
 const sel = <T extends Element = HTMLElement>(root: HTMLElement, q: string) => root.querySelector(q) as T;
 const rowOf = (root: HTMLElement, id: string) => root.querySelector(`tr[data-id="${id}"]`) as HTMLElement;
@@ -167,6 +168,7 @@ describe('the Contracts page in the re-signing window', () => {
 
   it('"Open free agency" sends marketNext and goes to the Free agents page', async () => {
     const r = market('resign');
+    for (let i = 0; i < 4; i++) r.call({ type: 'marketNext' });
     const root = await page(contractsPage, r.app);
     await click(sel(root, 'button[data-act="open-fa"]'));
     expect(r.sent).toEqual([{ type: 'marketNext' }]);
@@ -238,5 +240,188 @@ describe('the Contracts page outside the window', () => {
     expect(note.textContent!.length).toBeGreaterThan(0);
     await click(sel(root, 'button[data-act="auto"]'));
     expect(root.querySelector('.refusal')).toBeNull();
+  });
+});
+
+const open0 = (r: ReturnType<typeof market>) => r.contracts().expiring.filter((x) => x.signed === null);
+const all = (root: ParentNode, q: string) => [...root.querySelectorAll<HTMLButtonElement>(q)];
+
+describe('the re-signing days and the talk on the Contracts page', () => {
+  it('the step button is Next day until the last day, then Open free agency', async () => {
+    const r = market('resign');
+    const root = await page(contractsPage, r.app);
+    for (let day = 1; day <= 4; day++) {
+      expect(sel(root, '.draft-bar').textContent).toContain(`Re-signing · Day ${day} of 5`);
+      expect(root.querySelector('button[data-act="open-fa"]')).toBeNull();
+      const b = sel(root, 'button[data-act="resign-next"]');
+      expect(b.textContent).toBe('Next day');
+      await click(b);
+      expect(r.sent.at(-1)).toEqual({ type: 'marketNext' });
+      expect(r.went).toEqual([]);
+    }
+    expect(sel(root, '.draft-bar').textContent).toContain('Re-signing · Day 5 of 5');
+    expect(root.querySelector('button[data-act="resign-next"]')).toBeNull();
+    const last = sel(root, 'button[data-act="open-fa"]');
+    expect(last.textContent).toBe('Open free agency');
+    await click(last);
+    expect(r.went).toEqual(['#/free-agents']);
+    expect(r.sum().summer).toBe('fa');
+  });
+
+  it('a row shows his mood as one word, "?" for the wants before he is asked, and no sentences', async () => {
+    const r = market('resign');
+    const e = open0(r)[0]!;
+    const root = await page(contractsPage, r.app);
+    const tr = rowOf(root, e.id);
+    expect(sel(tr, '.mood').textContent).toBe(e.mood);
+    expect(sel(tr, '.wants').textContent).toBe('?');
+    expect(root.textContent).not.toMatch(/\bclubs?\b/i);
+    expect(root.querySelector('form')).toBeNull();
+    // Cold and cool use the low colour class, warm and keen the high one, open neither.
+    for (const x of open0(r)) {
+      const m = sel(rowOf(root, x.id), '.mood');
+      expect(m.classList.contains('mood-low')).toBe(x.mood === 'Cold' || x.mood === 'Cool');
+      expect(m.classList.contains('mood-high')).toBe(x.mood === 'Warm' || x.mood === 'Keen');
+    }
+  });
+
+  it('the talk control lists what can be said and greys what was said', async () => {
+    const r = market('resign');
+    const e = open0(r)[0]!;
+    const root = await page(contractsPage, r.app);
+    let tr = rowOf(root, e.id);
+    expect(root.querySelector('button[data-act="say-wants"]')).toBeNull();
+    await click(sel(tr, 'button[data-act="talk"]'));
+    const panel = sel(root, 'tr.talk-row');
+    expect(all(panel, 'button').map((b) => [b.dataset.act, b.textContent, b.disabled])).toEqual([
+      ['say-wants', 'What matters', false], ['say-direction', 'Our direction', false], ['say-stay', 'Stay for less', false], ['say-last', 'Last offer', true]]);
+    await click(sel(panel, 'button[data-act="say-wants"]'));
+    expect(r.sent.at(-1)).toEqual({ type: 'talkResign', player: e.id, say: 'wants' });
+    // The row is drawn again from the reply: his wants show, what was said is grey, and nothing more can be said today.
+    tr = rowOf(root, e.id);
+    const after = r.contracts().expiring.find((x) => x.id === e.id)!;
+    expect([...tr.querySelectorAll('.wants .chip-want')].map((c) => c.textContent)).toEqual([...after.wants!, `${after.prefer} yrs`].map((x) => x.replace(/^1 yrs$/, '1 yr')));
+    const panel2 = sel(root, 'tr.talk-row');
+    expect(all(panel2, 'button').every((b) => b.disabled)).toBe(true);
+  });
+
+  it('the Talk panel and the offer form close each other', async () => {
+    const r = market('resign');
+    const e = open0(r)[0]!;
+    const root = await page(contractsPage, r.app);
+    const tr = rowOf(root, e.id);
+    expect(sel(tr, '.offer-wrap').hidden).toBe(false);
+    await click(sel(tr, 'button[data-act="talk"]'));
+    expect(sel(rowOf(root, e.id), '.offer-wrap').hidden).toBe(true);
+    await click(sel(rowOf(root, e.id), 'button[data-act="talk"]'));
+    expect(root.querySelector('tr.talk-row')).toBeNull();
+    expect(sel(rowOf(root, e.id), '.offer-wrap').hidden).toBe(false);
+  });
+
+  it('the clause choice lists only what the man may be offered, and is absent for a young man', async () => {
+    const r = market('resign');
+    const rows = open0(r);
+    const root = await page(contractsPage, r.app);
+    for (const e of rows) {
+      const c = rowOf(root, e.id).querySelector<HTMLSelectElement>('select[aria-label="Clause"]');
+      if (e.clauses.length === 0) expect(c).toBeNull();
+      else expect([...c!.options].map((o) => o.textContent)).toEqual(['None', ...e.clauses]);
+    }
+    expect(rows.some((e) => e.clauses.length > 0)).toBe(true);
+    expect(rows.some((e) => e.clauses.length === 0)).toBe(true);
+  });
+
+  it('an offer with a clause sends the clause and signs him with it', async () => {
+    const r = market('resign');
+    const e = open0(r).find((x) => x.clauses.includes('NTC') && x.status === 'UFA')!;
+    const root = await page(contractsPage, r.app);
+    const tr = rowOf(root, e.id);
+    const c = sel<HTMLSelectElement>(tr, 'select[aria-label="Clause"]');
+    pick(c, 'NTC');
+    await click(sel(tr, 'button[data-act="offer"]'));
+    expect(r.sent.at(-1)).toEqual({ type: 'offerResign', player: e.id, terms: e.ask, clause: 'NTC' });
+    expect(rowOf(root, e.id).textContent).toContain('Signed');
+    const st = r.handler.state()!;
+    expect(st.clubs.find((x) => x.id === st.userClub)!.players.find((p) => p.id === e.id)!.contract!.clause).toBe('NTC');
+  });
+
+  it('a thinking row shows the terms and cannot be offered again today', async () => {
+    const r = market('resign');
+    const st = r.handler.state()!;
+    const e = open0(r)[0]!;
+    const man = st.clubs.find((c) => c.id === st.userClub)!.players.find((p) => p.id === e.id)!;
+    const terms = { years: preferredYears(man, st), capHit: Math.floor((needOf(st, man) * 0.97) / 25_000) * 25_000 };
+    r.call({ type: 'offerResign', player: e.id, terms } as never);
+    const root = await page(contractsPage, r.app);
+    const tr = rowOf(root, e.id);
+    expect(sel(tr, '.answer').textContent).toContain('Thinking');
+    expect(sel(tr, '.answer').textContent).toContain(termsText(terms));
+    expect(sel<HTMLButtonElement>(tr, 'button[data-act="offer"]').disabled).toBe(true);
+    expect(tr.querySelector('.counter')).toBeNull();
+  });
+
+  it('a man who broke off reads Will not talk with no terms; one who needs a day reads Will not talk today', async () => {
+    const r = market('resign');
+    const [a, b] = open0(r);
+    r.call({ type: 'offerResign', player: a!.id, terms: { years: a!.ask.years, capHit: Math.floor((a!.ask.capHit * 0.8) / 25_000) * 25_000 } } as never);
+    r.call({ type: 'marketNext' });
+    r.call({ type: 'talkResign', player: a!.id, say: 'last' } as never);
+    const v = r.contracts();
+    expect(v.expiring.find((x) => x.id === a!.id)!.closed).toBe('fa');
+    const root = await page(contractsPage, r.app);
+    const tr = rowOf(root, a!.id);
+    expect(sel(tr, '.answer').textContent).toBe('Will not talk');
+    expect(tr.querySelector('button[data-act="offer"]')).toBeNull();
+    expect(tr.querySelector('.counter')).toBeNull();
+    expect(sel<HTMLButtonElement>(tr, 'button[data-act="talk"]').disabled).toBe(true);
+    expect(b).toBeDefined();
+  });
+
+  it('a man who wants money and was asked to stay for less reads Will not talk today, with no terms and no controls', async () => {
+    const r = market('resign');
+    for (const e of open0(r)) r.call({ type: 'talkResign', player: e.id, say: 'stay' } as never);
+    r.call({ type: 'marketNext' });
+    const today = open0(r).filter((x) => x.closed === 'today');
+    expect(today.length).toBeGreaterThan(0);
+    const root = await page(contractsPage, r.app);
+    const tr = rowOf(root, today[0]!.id);
+    expect(sel(tr, '.answer').textContent).toBe('Will not talk today');
+    expect(tr.querySelector('button[data-act="offer"]')).toBeNull();
+    expect(tr.querySelector('.counter')).toBeNull();
+  });
+
+  it('Signed around the league lists other teams\' re-signings with their day, hidden when empty', async () => {
+    const r = market('resign');
+    let root = await page(contractsPage, r.app);
+    expect(root.textContent).not.toContain('Signed around the league');
+    for (let i = 0; i < 3; i++) r.call({ type: 'marketNext' });
+    root = await page(contractsPage, r.app);
+    const sec = [...root.querySelectorAll('section.panel')].find((x) => x.querySelector('h2')!.textContent!.startsWith('Signed around the league'))!;
+    const list = r.contracts().signedLeague;
+    expect(list.length).toBeGreaterThan(0);
+    const rowsOf = [...sec.querySelectorAll('tbody tr')];
+    expect(rowsOf).toHaveLength(Math.min(30, list.length));
+    expect(rowsOf[0]!.textContent).toContain(list[0]!.name);
+    expect(rowsOf[0]!.textContent).toContain(`${list[0]!.day}`);
+    expect(rowsOf[0]!.querySelector('.chip')).not.toBeNull();
+  });
+
+  it('with Auto contracts on, the Talk and offer controls are disabled', async () => {
+    const r = market('resign');
+    const e = open0(r)[0]!;
+    r.call({ type: 'autoContracts', on: true });
+    const root = await page(contractsPage, r.app);
+    const tr = rowOf(root, e.id);
+    expect(sel<HTMLButtonElement>(tr, 'button[data-act="talk"]').disabled).toBe(true);
+    expect(sel<HTMLButtonElement>(tr, 'button[data-act="offer"]').disabled).toBe(true);
+  });
+
+  it('in free agency a kept man has no Talk control, no mood and no wants', async () => {
+    const r = market('fa');
+    const root = await page(contractsPage, r.app);
+    expect(root.querySelector('button[data-act="talk"]')).toBeNull();
+    expect(root.querySelector('.mood')).toBeNull();
+    expect(root.querySelector('.wants')).toBeNull();
+    expect(root.textContent).not.toContain('Signed around the league');
   });
 });

@@ -8,7 +8,7 @@ import type { DeadMoney } from '@hockey/league';
 import type { ContractRow, ContractsView, ExpiringRow, MarketReply } from '../protocol';
 import { SHORT_WORD } from '../views-market';
 import type { App } from './app';
-import { h, playerLink } from './dom';
+import { chip, h, playerLink } from './dom';
 import { cell, heldCell, offerForm, problemLabels, refusalLabel, runMarket, spaceCell } from './market';
 import { sortableTable, type Column } from './table';
 
@@ -22,26 +22,38 @@ function band(v: ContractsView, act: (ask: () => Promise<MarketReply>) => void, 
     h('div', { class: 'draft-bar' },
       h('div', { class: 'clock' },
         cell('Cap hit', capM(v.cap.hit, 1)), cell('Dead money', capM(v.cap.dead, 1)), v.cap.offers > 0 ? cell('Offers', capM(v.cap.offers, 1)) : null, heldCell(v.step, v.cap.held), spaceCell(v.cap.space), cell('Upper limit', capM(v.cap.upper, 1)),
-        cell('Signed', `F ${v.counts.F} · D ${v.counts.D} · G ${v.counts.G}`)),
+        cell('Signed', `F ${v.counts.F} · D ${v.counts.D} · G ${v.counts.G}`),
+        v.step === 'resign' ? cell('Summer', `Re-signing · Day ${v.day} of ${v.days}`) : null),
       h('div', { class: 'draft-actions' }, refusalLabel(note), auto,
-        v.step === 'resign' ? h('button', { type: 'button', class: 'primary', 'data-act': 'open-fa', onclick: () => act(() => app.client.marketNext()) }, 'Open free agency') : null)),
+        v.step !== 'resign' ? null
+          : v.day < v.days ? h('button', { type: 'button', class: 'primary', 'data-act': 'resign-next', onclick: () => act(() => app.client.marketNext()) }, 'Next day')
+            : h('button', { type: 'button', class: 'primary', 'data-act': 'open-fa', onclick: () => act(() => app.client.marketNext()) }, 'Open free agency'))),
     problemLabels(v.step === 'done' ? v.problems : []),
   ].filter((x): x is HTMLElement => x !== null);
 }
 
-/** His answer in the row: the new deal, the counter (with a button that takes it into the form), or that he will not talk any more. */
-function answer(r: ExpiringRow, step: ContractsView['step'], take: (from: HTMLElement) => void): HTMLElement | string {
+const MOOD_RANK: Record<ExpiringRow['mood'], number> = { Cold: 0, Cool: 1, Open: 2, Warm: 3, Keen: 4 };
+const yearsText = (n: number): string => (n === 1 ? '1 yr' : `${n} yrs`);
+
+/** His answer in the row: the new deal, that he will not talk, the terms he is thinking over, the counter (with a button that takes it into the form), or that he refused. */
+function answer(r: ExpiringRow, take: (from: HTMLElement) => void): HTMLElement | string {
   if (r.signed !== null) return h('span', { class: 'answer signed' }, 'Signed · ', termsText(r.signed));
-  if (r.refused >= 3 && step === 'resign') return h('span', { class: 'answer' }, 'Will not talk');
+  if (r.closed === 'fa') return h('span', { class: 'answer' }, 'Will not talk');
+  if (r.closed === 'today') return h('span', { class: 'answer' }, 'Will not talk today');
+  if (r.thinking !== null) return h('span', { class: 'answer thinking' }, `Thinking · ${termsText(r.thinking)}${r.thinking.clause === null ? '' : ` · ${r.thinking.clause}`}`);
   if (r.counter === null) return r.talks ? h('span', { class: 'answer' }, 'Refused') : '';
   return h('span', { class: 'answer counter' }, `${termsText(r.counter)}${r.short === null ? '' : ` · ${SHORT_WORD[r.short]}`}`,
     h('button', { type: 'button', class: 'mini', 'data-act': 'take-counter', onclick: (e: Event) => take(e.currentTarget as HTMLElement) }, 'Use'));
 }
 
-function expiringTable(v: ContractsView, act: (ask: () => Promise<MarketReply>) => void, app: App): HTMLElement {
+/** What the page remembers across its redraws: the men whose Talk panel is open. */
+type Talking = Set<string>;
+
+function expiringTable(v: ContractsView, act: (ask: () => Promise<MarketReply>) => void, app: App, talking: Talking): HTMLElement {
   const open = v.step === 'resign';
   // In free agency the men still listed are the restricted men he kept: they can be offered a deal until the window closes.
   const offers = open || v.step === 'fa';
+  const off = v.auto && open;
   const cols: Column<ExpiringRow>[] = [
     { key: 'name', label: 'Player', value: (r) => r.name, align: 'left', class: 'c-name', render: (r) => playerLink(r.id, r.name) },
     { key: 'age', label: 'Age', value: (r) => r.age },
@@ -49,15 +61,38 @@ function expiringTable(v: ContractsView, act: (ask: () => Promise<MarketReply>) 
     { key: 'ovr', label: 'OVR', title: 'Overall rating', value: (r) => r.overall, class: 'strong' },
     { key: 'last', label: 'Last', title: 'Last cap hit', value: (r) => r.lastHit ?? 0, render: (r) => (r.lastHit === null ? h('span', { class: 'faint' }, '—') : capM(r.lastHit)) },
     { key: 'status', label: 'Status', value: (r) => r.status, align: 'left', class: 'muted' },
-    { key: 'ask', label: 'Asks', value: (r) => r.ask.capHit, align: 'left', render: (r) => termsText(r.ask) },
+    ...(open ? [{
+      key: 'mood', label: 'Mood', value: (r: ExpiringRow) => MOOD_RANK[r.mood], align: 'left' as const,
+      render: (r: ExpiringRow) => (r.signed !== null ? '' : h('span', { class: `mood${r.mood === 'Cold' || r.mood === 'Cool' ? ' mood-low' : r.mood === 'Warm' || r.mood === 'Keen' ? ' mood-high' : ''}` }, r.mood)),
+    }, {
+      key: 'wants', label: 'Wants', value: () => 0, sortable: false, align: 'left' as const,
+      render: (r: ExpiringRow) => (r.signed !== null ? '' : r.wants === null ? h('span', { class: 'wants faint' }, '?')
+        : h('span', { class: 'wants' }, ...r.wants.map((w) => h('span', { class: 'badge chip-want' }, w)), r.prefer === null ? null : h('span', { class: 'badge chip-want' }, yearsText(r.prefer)))),
+    }] : []),
+    {
+      key: 'ask', label: 'Asks', value: (r) => r.ask.capHit, align: 'left',
+      render: (r) => h('span', { class: 'ask' }, termsText(r.ask), r.askMove === 0 ? null : h('span', { class: `ask-move ${r.askMove < 0 ? 'down' : 'up'}`, title: 'Moved by the talks' }, `${r.askMove < 0 ? '▼' : '▲'} ${Math.abs(r.askMove)}%`)),
+    },
+    ...(open ? [{
+      key: 'talk', label: 'Talk', value: () => 0, sortable: false, align: 'left' as const,
+      render: (r: ExpiringRow) => (r.signed !== null ? '' : h('button', { type: 'button', class: 'mini', 'data-act': 'talk', 'aria-label': `Talk to ${r.name}`, disabled: off || r.closed !== null, onclick: (e: Event) => toggleTalk(e.currentTarget as HTMLElement, r) }, 'Talk')),
+    }] : []),
     ...(offers ? [{
       key: 'offer', label: 'Offer', value: () => 0, sortable: false, align: 'left' as const, class: 'c-offer',
       render: (r: ExpiringRow) => {
-        if (r.signed !== null || (open && r.refused >= 3)) return '';
-        return offerForm({
-          maxYears: MAX_YEARS, start: r.ask,
-          buttons: (f) => [h('button', { type: 'button', class: 'mini', 'data-act': 'offer', 'aria-label': `Offer ${r.name}`, onclick: () => { const t = f.check(); if (t !== null) act(() => app.client.offerResign(r.id, t)); } }, 'Offer')],
-        }).el;
+        if (r.signed !== null || (open && r.closed !== null)) return '';
+        const clause = r.clauses.length === 0 ? null
+          : h('select', { 'aria-label': 'Clause' }, h('option', { value: '' }, 'None'), ...r.clauses.map((c) => h('option', { value: c }, c)));
+        const form = offerForm({
+          maxYears: MAX_YEARS, start: r.ask, extra: clause === null ? [] : [clause],
+          buttons: (f) => [h('button', { type: 'button', class: 'mini', 'data-act': 'offer', 'aria-label': `Offer ${r.name}`, disabled: off || !r.canOffer, onclick: () => {
+            const t = f.check();
+            if (t !== null) act(() => app.client.offerResign(r.id, t, clause === null || clause.value === '' ? undefined : (clause.value as 'NTC' | 'NMC')));
+          } }, 'Offer')],
+        });
+        // Using the offer form puts the Talk panel away.
+        form.el.addEventListener('focusin', () => closeTalk(form.el.closest('tr') as HTMLElement | null));
+        return h('div', { class: 'offer-wrap', hidden: talking.has(r.id) }, form.el);
       },
     }] : []),
     ...(open ? [{
@@ -66,7 +101,7 @@ function expiringTable(v: ContractsView, act: (ask: () => Promise<MarketReply>) 
     }] : []),
     {
       key: 'answer', label: 'Answer', value: () => 0, sortable: false, align: 'left', class: 'c-answer',
-      render: (r) => answer(r, v.step, (from) => {
+      render: (r) => answer(r, (from) => {
         const tr = from.closest('tr');
         const years = tr?.querySelector<HTMLSelectElement>('select[aria-label="Years"]');
         const hit = tr?.querySelector<HTMLInputElement>('input[aria-label="Cap hit in millions"]');
@@ -75,7 +110,59 @@ function expiringTable(v: ContractsView, act: (ask: () => Promise<MarketReply>) 
       }),
     },
   ];
-  return sortableTable<ExpiringRow>(cols, v.expiring, { class: 'compact contracts-tbl expiring', onRow: (r, tr) => { tr.dataset.id = r.id; } });
+  const width = cols.length;
+  const byId = new Map(v.expiring.map((r) => [r.id, r] as const));
+
+  /** The Talk panel under a man's row: one button for each thing that can be said. */
+  function talkRow(r: ExpiringRow): HTMLElement {
+    return h('tr', { class: 'talk-row', 'data-for': r.id }, h('td', { colspan: width },
+      h('div', { class: 'talk' }, ...r.say.map((s) => h('button', {
+        type: 'button', class: 'mini', 'data-act': `say-${s.key}`, disabled: off || !r.canTalk || !s.on,
+        onclick: () => act(() => app.client.talkResign(r.id, s.key)),
+      }, s.label)))));
+  }
+  function showTalk(tr: HTMLElement, r: ExpiringRow): void {
+    talking.add(r.id);
+    tr.parentElement?.querySelector(`tr.talk-row[data-for="${r.id}"]`)?.remove();
+    tr.after(talkRow(r));
+    const wrap = tr.querySelector<HTMLElement>('.offer-wrap');
+    if (wrap !== null) wrap.hidden = true;
+  }
+  function closeTalk(tr: HTMLElement | null): void {
+    if (tr === null) return;
+    const id = tr.dataset.id;
+    if (id === undefined) return;
+    talking.delete(id);
+    tr.parentElement?.querySelector(`tr.talk-row[data-for="${id}"]`)?.remove();
+    const wrap = tr.querySelector<HTMLElement>('.offer-wrap');
+    if (wrap !== null) wrap.hidden = false;
+  }
+  function toggleTalk(btn: HTMLElement, r: ExpiringRow): void {
+    const tr = btn.closest('tr') as HTMLElement;
+    if (talking.has(r.id)) closeTalk(tr); else showTalk(tr, r);
+  }
+  const table = sortableTable<ExpiringRow>(cols, v.expiring, { class: 'compact contracts-tbl expiring', onRow: (r, tr) => { tr.dataset.id = r.id; } });
+  // A panel left open stays open when the row is drawn again from a reply.
+  for (const id of [...talking]) {
+    const r = byId.get(id);
+    const tr = table.querySelector<HTMLElement>(`tr[data-id="${id}"]`);
+    if (r === undefined || tr === null || !open || r.signed !== null || r.closed !== null) talking.delete(id);
+    else showTalk(tr, r);
+  }
+  return table;
+}
+
+/** Other teams' re-signings of this window, newest day first. */
+function leagueTable(list: ContractsView['signedLeague']): HTMLElement {
+  type S = ContractsView['signedLeague'][number];
+  const cols: Column<S>[] = [
+    { key: 'day', label: 'Day', value: (r) => r.day },
+    { key: 'name', label: 'Player', value: (r) => r.name, align: 'left', class: 'c-name' },
+    { key: 'team', label: 'Team', value: (r) => r.team, align: 'left', render: (r) => chip(r.team) },
+    { key: 'years', label: 'Years', value: (r) => r.years },
+    { key: 'hit', label: 'Cap hit', value: (r) => r.capHit, render: (r) => capM(r.capHit) },
+  ];
+  return sortableTable<S>(cols, list, { class: 'compact contracts-tbl league-signed' });
 }
 
 function contractsTable(v: ContractsView, app: App, act: (ask: () => Promise<MarketReply>) => void): HTMLElement {
@@ -126,6 +213,7 @@ function deadTable(list: DeadMoney[]): HTMLElement {
 export async function contractsPage(app: App, root: HTMLElement): Promise<void> {
   let note: string | null = null;
   let busy = false;
+  const talking: Talking = new Set();
   const paint = (v: ContractsView): void => {
     let y = 0;
     try { y = window.scrollY; } catch { /* no window */ }
@@ -139,11 +227,12 @@ export async function contractsPage(app: App, root: HTMLElement): Promise<void> 
         else paint(r.contracts);
       }).finally(() => { busy = false; });
     };
-    const expiring = v.expiring.length === 0 ? null : h('section', { class: 'panel' }, h('h2', null, `Expiring · ${v.expiring.length}`), expiringTable(v, act, app));
+    const expiring = v.expiring.length === 0 ? null : h('section', { class: 'panel' }, h('h2', null, `Expiring · ${v.expiring.length}`), expiringTable(v, act, app, talking));
     root.replaceChildren(...[
       h('div', { class: 'page-head' }, h('div', { class: 'head-title' }, h('h1', null, 'Contracts'), h('span', { class: 'draft-year num' }, v.seasons[0] ?? ''))),
       ...band(v, act, app, note),
       expiring,
+      v.signedLeague.length === 0 ? null : h('section', { class: 'panel' }, h('h2', null, `Signed around the league · ${v.signedLeague.length}`), leagueTable(v.signedLeague)),
       h('section', { class: 'panel' }, h('h2', null, `Contracts · ${v.rows.length}`), contractsTable(v, app, act)),
       v.dead.length === 0 ? null : h('section', { class: 'panel' }, h('h2', null, 'Dead money'), deadTable(v.dead)),
     ].filter((x): x is HTMLElement => x !== null));

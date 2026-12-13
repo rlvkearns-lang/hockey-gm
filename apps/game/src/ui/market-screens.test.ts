@@ -27,7 +27,7 @@ describe('the top bar through the summer', () => {
     let a = sel<HTMLAnchorElement>(bar(s), 'a.btn.primary');
     expect(a.textContent).toBe('Re-signing');
     expect(a.getAttribute('href')).toBe('#/contracts');
-    r.call({ type: 'marketNext' });
+    for (let i = 0; i < 5; i++) r.call({ type: 'marketNext' });
     s = r.sum();
     a = sel<HTMLAnchorElement>(bar(s), 'a.btn.primary');
     expect(a.textContent).toBe('Free agency · Day 1');
@@ -59,7 +59,7 @@ describe('the off-season page through the market', () => {
         const foot = () => [...root.querySelectorAll('.os-foot button, .os-foot a')];
     expect(foot().map((b) => b.textContent)).toEqual(['Re-signing']);
     expect(foot()[0]!.getAttribute('href')).toBe('#/contracts');
-    r.call({ type: 'marketNext' });
+    for (let i = 0; i < 5; i++) r.call({ type: 'marketNext' });
     root = await page(offseasonPage, r.app);
     expect(foot().map((b) => b.textContent)).toEqual(['Free agency']);
     expect(foot()[0]!.getAttribute('href')).toBe('#/free-agents');

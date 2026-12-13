@@ -85,6 +85,7 @@ describe('the whole summer by requests', () => {
     }
     expect(kept).not.toBeNull();
     let reply = r.call<MarketReply>({ type: 'marketNext' });
+    for (let i = 0; i < 4; i++) reply = r.call<MarketReply>({ type: 'marketNext' });
     expect(reply.summary.summer).toBe('fa');
     expect(reply.freeAgents.day).toBe(1);
     // One bid on day 1.

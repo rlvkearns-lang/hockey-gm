@@ -4,7 +4,7 @@
  * view-model is plain data (structured-clone safe), already trimmed to what a page shows, with players by name.
  */
 import type { CompsFile } from '@hockey/data';
-import type { DeadMoney, Focus, GameLine as ProspectGame, LostReason, OfferStand, Report, CareersFile, ClubCap, ClubPatch, Contract, Terms, GoalieTotal, LeagueFile, NewsItem, NamedStop, ProspectsFile, RealLine, RecordsFile, SimStop, SkaterTotal, StandingRow } from '@hockey/league';
+import type { DeadMoney, Focus, GameLine as ProspectGame, LostReason, OfferStand, Report, CareersFile, ClubCap, ClubPatch, Contract, Terms, GoalieTotal, LeagueFile, NewsItem, NamedStop, ProspectsFile, RealLine, RecordsFile, Said, SimStop, SkaterTotal, StandingRow } from '@hockey/league';
 import type { SimTeam } from '@hockey/sim';
 
 /** A news line: the league's kinds, and 'signing' (a signing of note in the summer's market, told by the page from the market's list). */
@@ -111,7 +111,9 @@ export type Request =
   /** Turn over the next place of the lottery (all of them with `all`). */
   | { type: 'lotteryReveal'; all?: boolean }
   /** Re-sign one of the GM's expiring men on these terms: he signs, or the reply's views carry his counter. */
-  | { type: 'offerResign'; player: string; terms: Terms }
+  | { type: 'offerResign'; player: string; terms: Terms; clause?: 'NTC' | 'NMC' }
+  /** Say one thing to one of the GM's expiring men (the re-signing window): one talk a man a day, each thing once a summer. */
+  | { type: 'talkResign'; player: string; say: Said }
   /** Keep (`on`) or give up the rights to an expiring restricted man (the re-signing window). */
   | { type: 'qualify'; player: string; on: boolean }
   | { type: 'buyOut'; player: string }
@@ -518,7 +520,23 @@ export type ContractRow = { id: string; name: string; age: number; position: str
  * An expiring man (the summer's two windows only). `ask`: what he wants; `qualified`: a restricted man's rights kept (null for an unrestricted one); `refused`, `counter`, `short`: the talk
  * so far (`short` what was wrong with the last offer); `signed`: the terms once he signed (`ask` and `lastHit` then read his new deal).
  */
-export type ExpiringRow = { id: string; name: string; age: number; position: string; overall: number; /** His last cap hit; null for a man re-signed this summer (the old deal is gone). */ lastHit: number | null; status: 'UFA' | 'RFA'; ask: Terms; qualified: boolean | null; refused: number; counter: Terms | null; short: 'money' | 'longer' | 'shorter' | null; talks: boolean; signed: Terms | null; /** The highest cap hit the cap rule accepts for him now. */ room: number };
+export type MoodWord = 'Cold' | 'Cool' | 'Open' | 'Warm' | 'Keen';
+export type ExpiringRow = {
+  id: string; name: string; age: number; position: string; overall: number; /** His last cap hit; null for a man re-signed this summer (the old deal is gone). */ lastHit: number | null; status: 'UFA' | 'RFA'; ask: Terms; qualified: boolean | null; refused: number; counter: Terms | null; short: 'money' | 'longer' | 'shorter' | null; talks: boolean; signed: Terms | null; /** The highest cap hit the cap rule accepts for him now. */ room: number;
+  mood: MoodWord;
+  /** His two wants and the years he prefers: null until "What matters" was said to him. */
+  wants: ('Money' | 'Term' | 'Winning' | 'Staying')[] | null; prefer: number | null;
+  /** The whole percent his ask moved through the talks (-6, 0). */
+  askMove: number;
+  /** An offer he answers tomorrow. */
+  thinking: { years: number; capHit: number; clause: 'NTC' | 'NMC' | null } | null;
+  canOffer: boolean; canTalk: boolean;
+  /** Will not talk today / until free agency. */
+  closed: 'today' | 'fa' | null;
+  say: { key: Said; label: string; on: boolean }[];
+  /** The clauses that may be offered with a deal ([] for a young man). */
+  clauses: ('NTC' | 'NMC')[];
+};
 /** `held`: what the team holds back in the two windows (kept restricted men and rookie hits for spots short); space = upper − hit − dead − offers − held. */
 export type CapView = { hit: number; dead: number; space: number; upper: number; lower: number; offers: number; held: number };
 export type ContractsView = {
@@ -530,6 +548,10 @@ export type ContractsView = {
   dead: DeadMoney[];
   step: 'season' | 'resign' | 'fa' | 'done';
   expiring: ExpiringRow[];
+  /** The re-signing day (1 to `days`) in the window; 0 outside it. */
+  day: number; days: number;
+  /** Other teams' re-signings of this window, newest day first, at most 30 (only in the window). */
+  signedLeague: { day: number; name: string; team: string; years: number; capHit: number }[];
   auto: boolean; problems: string[];
   canBuyOut: boolean;
 };

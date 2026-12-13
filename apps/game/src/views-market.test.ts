@@ -43,7 +43,7 @@ beforeAll(() => {
   saves.draft = r.call<string>({ type: 'get', view: { kind: 'save' } });
   r.call({ type: 'draftSim', until: 'end' });
   saves.resign = r.call<string>({ type: 'get', view: { kind: 'save' } });
-  r.call({ type: 'marketNext' });
+  for (let i = 0; i < 5; i++) r.call({ type: 'marketNext' });
   saves.fa1 = r.call<string>({ type: 'get', view: { kind: 'save' } });
   for (let i = 0; i < 10; i++) r.call({ type: 'marketNext' });
   saves.done = r.call<string>({ type: 'get', view: { kind: 'save' } });

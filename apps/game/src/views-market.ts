@@ -3,11 +3,11 @@
  * with who signed and left, and the news lines of signings. Everything is made from the league state on each request: the page stores nothing of it.
  */
 import {
-  askOf, askToday, buyOutCost, cannotSign, capNext, capRoomOf, gmHeld, gmStanding, firstSeasonOf, groupOf, lowerOf, marketHit, marketProblems, nextSeasonLabel, nextUpper, upperFor, TUNING,
-  type ClubState, type GmOffer, type LeaguePlayer, type LeagueState, type LostReason, type OfferStand, type ResignTalk,
+  askOf, askToday, mayClause, moodOf, preferredYears, wantsOf, buyOutCost, cannotSign, capNext, capRoomOf, gmHeld, gmStanding, firstSeasonOf, groupOf, lowerOf, marketHit, marketProblems, nextSeasonLabel, nextUpper, upperFor, TUNING,
+  type ClubState, type GmOffer, type LeaguePlayer, type LeagueState, type LostReason, type Mood, type OfferStand, type ResignTalk, type Said, type Want,
 } from '@hockey/league';
 import { addDays } from './format';
-import type { CapView, ContractRow, ContractsView, ExpiringRow, FreeAgentRow, FreeAgentsView, NewsLine, OffseasonView } from './protocol';
+import type { CapView, ContractRow, ContractsView, ExpiringRow, MoodWord, FreeAgentRow, FreeAgentsView, NewsLine, OffseasonView } from './protocol';
 import { wholeRating } from './views';
 import { potentialOf } from './views-growth';
 
@@ -46,6 +46,10 @@ function capView(st: LeagueState): CapView {
   return { hit, dead, space: upper - hit - dead - offers - held, upper, lower: lowerOf(upper), offers, held };
 }
 
+const MOOD_WORD: Record<Mood, MoodWord> = { [-2]: 'Cold', [-1]: 'Cool', 0: 'Open', 1: 'Warm', 2: 'Keen' };
+const WANT_WORD: Record<Want, 'Money' | 'Term' | 'Winning' | 'Staying'> = { money: 'Money', term: 'Term', winning: 'Winning', staying: 'Staying' };
+const SAY_LABEL: [Said, string][] = [['wants', 'What matters'], ['direction', 'Our direction'], ['stay', 'Stay for less'], ['last', 'Last offer']];
+
 const isRfa = (p: LeaguePlayer): boolean => p.contract?.expiry === 'RFA';
 
 export function contractsView(st: LeagueState): ContractsView {
@@ -77,10 +81,24 @@ export function contractsView(st: LeagueState): ContractsView {
     for (const p of open) {
       const rfa = isRfa(p);
       const t = talk.get(p.id);
+      const resign = m.step === 'resign';
+      const day = Math.max(1, m.day);
+      const closed: ExpiringRow['closed'] = !resign ? null : t?.broke === true || moodOf(st, p.id) === -2 ? 'fa' : t?.off === day ? 'today' : null;
+      const said = t?.said ?? [];
+      const asked = resign && said.includes('wants');
       expiring.push({
         id: p.id, name: p.name, age: p.age, position: p.position, overall: wholeRating(p.overall), lastHit: p.contract?.capHit ?? 0,
         status: rfa ? 'RFA' : 'UFA', ask: askOf(p, st, upper, rfa), qualified: rfa ? !unq.has(p.id) : null,
         refused: t?.refused ?? 0, counter: t?.counter ?? null, short: t?.short ?? null, talks: t !== undefined, signed: null, room: roomOf(p),
+        mood: MOOD_WORD[moodOf(st, p.id)],
+        wants: asked ? wantsOf(st, p).map((w) => WANT_WORD[w]) : null, prefer: asked ? preferredYears(p, st) : null,
+        askMove: Math.round(((t?.ease ?? 1) - 1) * 100) + 0,
+        thinking: t?.thinking === undefined ? null : { years: t.thinking.terms.years, capHit: t.thinking.terms.capHit, clause: t.thinking.clause ?? null },
+        canOffer: resign ? closed === null && t?.offered !== day && t?.thinking === undefined : true,
+        canTalk: resign && closed === null && t?.talked !== day,
+        closed,
+        say: resign ? SAY_LABEL.map(([key, label]) => ({ key, label, on: !said.includes(key) && (key !== 'last' || t?.last !== undefined) })) : [],
+        clauses: mayClause(st, p) ? ['NTC', 'NMC'] : [],
       });
     }
     // Men the GM re-signed this summer stay on the list with what they signed for.
@@ -94,14 +112,23 @@ export function contractsView(st: LeagueState): ContractsView {
       expiring.push({
         id: p.id, name: p.name, age: p.age, position: p.position, overall: wholeRating(p.overall), lastHit: null,
         status: p.contract?.expiry ?? 'UFA', ask: terms, qualified: null, refused: 0, counter: null, short: null, talks: false, signed: terms, room: 0,
+        mood: MOOD_WORD[moodOf(st, p.id)], wants: null, prefer: null, askMove: 0, thinking: null, canOffer: false, canTalk: false, closed: null, say: [], clauses: [],
       });
     }
+  }
+  const inResign = m !== undefined && m.step === 'resign';
+  const signedLeague: ContractsView['signedLeague'] = [];
+  if (inResign) {
+    const others = m.signed.filter((s) => (s.kind === 'resign' || s.kind === 'qualify') && s.to !== st.userClub);
+    for (let i = others.length - 1; i >= 0; i--) { const s = others[i]!; signedLeague.push({ day: s.day, name: s.name, team: s.to, years: s.years, capHit: s.capHit }); }
+    signedLeague.sort((a, b) => b.day - a.day);
+    signedLeague.length = Math.min(signedLeague.length, 30);
   }
   const problems = m !== undefined && step !== 'season' ? marketProblems(st) : [];
   return {
     seasons, rows, totals, cap: capView(st), counts,
     dead: (c.deadMoney ?? []).filter((d) => d.through >= first).map((d) => ({ ...d })),
-    step, expiring, auto: m?.auto === true, problems,
+    step, expiring, day: inResign ? Math.max(1, m.day) : 0, days: TUNING.market.resign.days, signedLeague, auto: m?.auto === true, problems,
     canBuyOut: m !== undefined && (step === 'resign' || step === 'fa' || step === 'done'),
   };
 }

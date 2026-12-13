@@ -8,14 +8,15 @@ let closed: string | null = null;
 /** The closed season of a new game (VAN, seed 7), simmed once for the whole test file. */
 export const closedSeason = (): string => { closed ??= saves().closed; return closed; };
 
-/** Where the summer stands: 'resign' (the draft is made) or 'fa' (the window is closed, day 1). */
+/** Where the summer stands: 'resign' (the draft is made, day 1 of the window) or 'fa' (the window is closed after its five days, free agency day 1). */
 export function market(at: 'resign' | 'fa' = 'resign', json: string = closedSeason()) {
   const r = rig();
   r.call({ type: 'load', json });
   setClubTags(r.call({ type: 'get', view: { kind: 'clubs' } }));
   r.call({ type: 'lotteryReveal', all: true });
   r.call({ type: 'draftSim', until: 'end' });
-  if (at === 'fa') r.call({ type: 'marketNext' });
+  // The window is five days: four days on, then the last press closes it.
+  if (at === 'fa') for (let i = 0; i < 5; i++) r.call({ type: 'marketNext' });
   const sent: Request[] = [];
   const went: string[] = [];
   const statuses: string[] = [];
@@ -24,7 +25,8 @@ export function market(at: 'resign' | 'fa' = 'resign', json: string = closedSeas
   const app = {
     client: {
       get: async (view: unknown) => r.call({ type: 'get', view } as never),
-      offerResign: (player: string, terms: unknown) => m({ type: 'offerResign', player, terms } as never),
+      offerResign: (player: string, terms: unknown, clause?: string) => m({ type: 'offerResign', player, terms, ...(clause === undefined ? {} : { clause }) } as never),
+      talkResign: (player: string, say: string) => m({ type: 'talkResign', player, say } as never),
       qualify: (player: string, on: boolean) => m({ type: 'qualify', player, on }),
       buyOut: (player: string) => m({ type: 'buyOut', player }),
       bid: (player: string, terms: unknown) => m({ type: 'bid', player, terms } as never),

@@ -10,6 +10,7 @@
 import type { CompsFile } from '@hockey/data';
 import type { Terms, CareersFile, ClubPatch, LeagueFile, ProspectsFile, RecordsFile, SimStop } from '@hockey/league';
 import type { Focus } from '@hockey/league';
+import type { Said } from '@hockey/league';
 import type { AutoScoutReply, DraftReply, FromWorker, MarketReply, Request, ScratchReply, SendScoutReply, SimReply, StarReply, Summary, ToWorker, ViewRequest, Views } from './protocol';
 
 type Pending = { req: ToWorker; resolve: (v: unknown) => void; reject: (e: Error) => void; progress?: (done: number, total: number) => void };
@@ -130,7 +131,8 @@ export class Client {
   draftAuto(on: boolean): Promise<DraftReply> { return this.send({ type: 'draftAuto', on }); }
   draftStaffPick(): Promise<DraftReply> { return this.send({ type: 'draftStaffPick' }); }
   lotteryReveal(all = false): Promise<DraftReply> { return this.send({ type: 'lotteryReveal', ...(all ? { all } : {}) }); }
-  offerResign(player: string, terms: Terms): Promise<MarketReply> { return this.send({ type: 'offerResign', player, terms }); }
+  offerResign(player: string, terms: Terms, clause?: 'NTC' | 'NMC'): Promise<MarketReply> { return this.send({ type: 'offerResign', player, terms, ...(clause === undefined ? {} : { clause }) }); }
+  talkResign(player: string, say: Said): Promise<MarketReply> { return this.send({ type: 'talkResign', player, say }); }
   qualify(player: string, on: boolean): Promise<MarketReply> { return this.send({ type: 'qualify', player, on }); }
   buyOut(player: string): Promise<MarketReply> { return this.send({ type: 'buyOut', player }); }
   bid(player: string, terms: Terms): Promise<MarketReply> { return this.send({ type: 'bid', player, terms }); }

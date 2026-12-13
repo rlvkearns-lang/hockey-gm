@@ -1156,6 +1156,21 @@ table.contracts-tbl td.c-answer { white-space: normal; min-width: 170px; }
 .answer.signed { color: var(--win); }
 .answer.counter { color: var(--note); }
 .answer .mini { color: var(--text); }
+.answer.thinking { color: var(--accent); }
+.mood { font: 600 13px/1.2 var(--mono); text-transform: uppercase; letter-spacing: .04em; }
+.mood.mood-low { color: var(--loss); }
+.mood.mood-high { color: var(--win); }
+.wants { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.wants.faint { color: var(--faint); }
+.ask { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.ask-move { font: 600 12px/1.2 var(--mono); }
+.ask-move.down { color: var(--win); }
+.ask-move.up { color: var(--loss); }
+.offer-wrap[hidden] { display: none; }
+.offer select[aria-label="Clause"] { width: 5.6em; }
+tr.talk-row td { padding: 6px; background: var(--raised); border-bottom: 1px solid var(--line); }
+tr.talk-row .talk { position: sticky; left: 0; display: flex; flex-wrap: wrap; gap: 6px; width: min(100vw - 56px, 520px); box-sizing: border-box; }
+table.league-signed td.c-name { font-weight: 500; }
 tr.buyout-row td { padding: 0; background: var(--raised); }
 .buyout { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; }
 .buyout-text { font: 500 14px/1.3 var(--sans); margin-right: auto; white-space: normal; }

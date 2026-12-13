@@ -10,11 +10,29 @@ import { market } from './market-rig';
 const sel = <T extends Element = HTMLElement>(root: ParentNode, q: string) => root.querySelector(q) as T;
 
 describe('the summer by clicks', () => {
-  it('Contracts, Open free agency, Next day, Sim to the end, and the off-season page shows the next step', async () => {
+  it('a summer by clicks still reaches free agency', async () => {
     const r = market('resign');
-    // Contracts: the window is open; "Open free agency" closes it and takes the page to Free agents.
     const contracts = await page(contractsPage, r.app);
     expect(r.sum().summer).toBe('resign');
+    // Four days on with "Next day", the page stays; the last day's button opens free agency.
+    for (let day = 1; day <= 4; day++) {
+      expect(sel(contracts, '.draft-bar').textContent).toContain(`Day ${day} of 5`);
+      await click(sel(contracts, 'button[data-act="resign-next"]'));
+      expect(r.went).toEqual([]);
+      expect(r.sum().summer).toBe('resign');
+    }
+    expect(contracts.querySelector('button[data-act="resign-next"]')).toBeNull();
+    await click(sel(contracts, 'button[data-act="open-fa"]'));
+    expect(r.went).toEqual(['#/free-agents']);
+    expect(r.sum().summer).toBe('fa');
+  });
+
+  it('Contracts, Open free agency, Next day, Sim to the end, and the off-season page shows the next step', async () => {
+    const r = market('resign');
+    // Contracts: the window is open; four days on, then "Open free agency" closes it and takes the page to Free agents.
+    const contracts = await page(contractsPage, r.app);
+    expect(r.sum().summer).toBe('resign');
+    for (let i = 0; i < 4; i++) await click(sel(contracts, 'button[data-act="resign-next"]'));
     await click(sel(contracts, 'button[data-act="open-fa"]'));
     expect(r.sent.at(-1)).toEqual({ type: 'marketNext' });
     expect(r.went).toEqual(['#/free-agents']);
