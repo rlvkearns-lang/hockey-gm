@@ -189,3 +189,15 @@ Decisions the owner made while looking at screen designs on the design canvas. T
 ## Visual marks over words (owner, 2026-12-13)
 
 "I also think i want more things to be visual, like maybe a red UFA box for when they are ufa." Standing rule (k): prefer a visual mark (a coloured box, a badge, an icon) over a word for any status; red UFA, amber RFA, clause badges; a contract list has one column per season.
+
+## Scouts' words: fewer, and each scout his own man (owner, 2026-12-13)
+
+"at the moment there is a few too many scouts words, and they're not personal enough. I think i want them to be more personalized, like different each time. Maybe an ai agent can choose what to say or something, but also we can have a database of things that they can say or something. more personality between scouts."
+
+What a look at twelve reports shows today: up to eleven lines a player (two traits, up to four likes, three worries, a character note, a word); the same line pairs come back on different players ("Does the dirty work in his own end" + "Skates like he was born on it" twice in twelve); nothing tells one scout from another.
+
+**[my calls]**, to be designed after the re-signing plan:
+- Fewer words: likes and worries become short tags; the sentences are one short paragraph by the scout, in his own voice.
+- Each scout is a person, not one of five voices: how much he talks, what he sees first, pet phrases, how sure he sounds, his sense of humour, where he is from. Shown on the Staff page in a line.
+- Different each time: a scout does not use the same wording twice in a class; lines are built from parts (an opening, the point, a turn of phrase) so there are thousands, written ahead of time as a database (by an AI, checked by tests), so the game stays offline, free and the same from a save.
+- A live AI writing the paragraph while the game runs is possible only if the page may ask one (to be checked); it would be an optional layer on top of the database, never needed to play.
