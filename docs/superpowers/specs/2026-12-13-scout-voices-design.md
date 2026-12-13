@@ -30,8 +30,9 @@ What is known is still earned by viewings exactly as today (traits at 2, type / 
 ## 3. Different each time: the database
 
 - The paragraph is assembled from **parts**: an opening, a strength clause, a turn ("but", "My one worry:"), a worry clause, a verdict or a comparison. Each voice has its own bank of every part.
-- Size **[my call]**: per voice about 12 openings, 6 clauses for each of 15 strengths, 5 for each of 12 worries, 8 verdicts for each of 5 tiers, 8 turns: about 210 parts a voice, 2,300 in all, each under 90 characters. Thousands of paragraphs a voice.
-- **No repeats**: within one draft class a scout does not use the same part twice until its bank is used up (the part is chosen by the player's fixed place in the class, offset by the scout). A player's paragraph is the same every time it is opened and the same from a save.
+- Size **[my call]**: per voice 12 openings, 6 clauses for each of 15 strengths, 5 for each of 17 worries, 8 verdicts for each of 5 standings (top of the class, ahead of the board, a sleeper, behind the board, agrees), 8 turns, 6 comparisons, 3 lines for each of 5 leanings, 6 sign-offs: 262 parts a voice, about 2,900 in all, each under 90 characters. Thousands of paragraphs a voice.
+- **Spread out** **[my call]**: a scout walks each bank in the class's fixed order (the part is chosen by the player's fixed place in the class, offset by the scout), so every part gets equal use and neighbours in the class never get the same one. A player's paragraph is the same every time it is opened and the same from a save; it changes only when what the scout knows changes.
+- When the staff's rank is clearly off the board's (ahead, a sleeper, or behind), the scout always says so, whatever else he leaves out.
 - A part that names a body, a position or a role is only said of a man it is true of (as today's conditions).
 - The bank is **written ahead of time by an AI** and lives in the code as data; tests check every voice has every part, lengths, no duplicates, no real names, no "club", and that slots are filled.
 - The old one-line-per-finding bank is retired.
