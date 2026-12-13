@@ -305,17 +305,22 @@ describe('the re-signing days and the talk on the Contracts page', () => {
     expect(all(panel2, 'button').every((b) => b.disabled)).toBe(true);
   });
 
-  it('the Talk panel and the offer form close each other', async () => {
+  it('the offer form stays in the row; Talk only shows or hides the panel under the man, and a sort keeps it open', async () => {
     const r = market('resign');
     const e = open0(r)[0]!;
     const root = await page(contractsPage, r.app);
-    const tr = rowOf(root, e.id);
-    expect(sel(tr, '.offer-wrap').hidden).toBe(false);
-    await click(sel(tr, 'button[data-act="talk"]'));
-    expect(sel(rowOf(root, e.id), '.offer-wrap').hidden).toBe(true);
+    expect(sel(rowOf(root, e.id), '.offer-wrap').hidden).toBe(false);
+    await click(sel(rowOf(root, e.id), 'button[data-act="talk"]'));
+    expect(sel(rowOf(root, e.id), '.offer-wrap').hidden).toBe(false);
+    expect(rowOf(root, e.id).nextElementSibling!.classList.contains('talk-row')).toBe(true);
+    // Sorting rebuilds the rows: the panel is still under his row, the form still there.
+    const head = [...root.querySelectorAll<HTMLElement>('table.expiring thead button')].find((b) => b.textContent === 'Age')!;
+    await click(head);
+    expect(root.querySelectorAll('tr.talk-row')).toHaveLength(1);
+    expect(rowOf(root, e.id).nextElementSibling!.classList.contains('talk-row')).toBe(true);
+    expect(sel(rowOf(root, e.id), '.offer-wrap').hidden).toBe(false);
     await click(sel(rowOf(root, e.id), 'button[data-act="talk"]'));
     expect(root.querySelector('tr.talk-row')).toBeNull();
-    expect(sel(rowOf(root, e.id), '.offer-wrap').hidden).toBe(false);
   });
 
   it('the clause choice lists only what the man may be offered, and is absent for a young man', async () => {
@@ -362,7 +367,7 @@ describe('the re-signing days and the talk on the Contracts page', () => {
 
   it('a man who broke off reads Will not talk with no terms; one who needs a day reads Will not talk today', async () => {
     const r = market('resign');
-    const [a, b] = open0(r);
+    const [a] = open0(r);
     r.call({ type: 'offerResign', player: a!.id, terms: { years: a!.ask.years, capHit: Math.floor((a!.ask.capHit * 0.8) / 25_000) * 25_000 } } as never);
     r.call({ type: 'marketNext' });
     r.call({ type: 'talkResign', player: a!.id, say: 'last' } as never);
@@ -374,7 +379,6 @@ describe('the re-signing days and the talk on the Contracts page', () => {
     expect(tr.querySelector('button[data-act="offer"]')).toBeNull();
     expect(tr.querySelector('.counter')).toBeNull();
     expect(sel<HTMLButtonElement>(tr, 'button[data-act="talk"]').disabled).toBe(true);
-    expect(b).toBeDefined();
   });
 
   it('a man who wants money and was asked to stay for less reads Will not talk today, with no terms and no controls', async () => {

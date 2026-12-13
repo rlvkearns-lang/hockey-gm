@@ -54,6 +54,14 @@ function expiringTable(v: ContractsView, act: (ask: () => Promise<MarketReply>) 
   // In free agency the men still listed are the restricted men he kept: they can be offered a deal until the window closes.
   const offers = open || v.step === 'fa';
   const off = v.auto && open;
+  /** His answer, under the offer form (or alone when no form is shown). */
+  const answerOf = (r: ExpiringRow): HTMLElement | string => answer(r, (from) => {
+    const tr = from.closest('tr');
+    const years = tr?.querySelector<HTMLSelectElement>('select[aria-label="Years"]');
+    const hit = tr?.querySelector<HTMLInputElement>('input[aria-label="Cap hit in millions"]');
+    if (years !== null && years !== undefined && r.counter !== null) years.value = String(r.counter.years);
+    if (hit !== null && hit !== undefined && r.counter !== null) hit.value = String(+(r.counter.capHit / 1e6).toFixed(3));
+  });
   const cols: Column<ExpiringRow>[] = [
     { key: 'name', label: 'Player', value: (r) => r.name, align: 'left', class: 'c-name', render: (r) => playerLink(r.id, r.name) },
     { key: 'age', label: 'Age', value: (r) => r.age },
@@ -75,12 +83,15 @@ function expiringTable(v: ContractsView, act: (ask: () => Promise<MarketReply>) 
     },
     ...(open ? [{
       key: 'talk', label: 'Talk', value: () => 0, sortable: false, align: 'left' as const,
-      render: (r: ExpiringRow) => (r.signed !== null ? '' : h('button', { type: 'button', class: 'mini', 'data-act': 'talk', 'aria-label': `Talk to ${r.name}`, disabled: off || r.closed !== null, onclick: (e: Event) => toggleTalk(e.currentTarget as HTMLElement, r) }, 'Talk')),
+      render: (r: ExpiringRow) => (r.signed !== null ? '' : h('div', { class: 'talk-cell' },
+        h('button', { type: 'button', class: 'mini', 'data-act': 'talk', 'aria-label': `Talk to ${r.name}`, disabled: off || r.closed !== null, onclick: (e: Event) => toggleTalk(e.currentTarget as HTMLElement, r) }, 'Talk'),
+        r.qualified === null ? null : h('button', { type: 'button', class: 'switch mini', 'data-act': 'qualify', 'aria-pressed': String(r.qualified), onclick: () => act(() => app.client.qualify(r.id, !r.qualified)) }, 'Qualify'))),
     }] : []),
     ...(offers ? [{
       key: 'offer', label: 'Offer', value: () => 0, sortable: false, align: 'left' as const, class: 'c-offer',
       render: (r: ExpiringRow) => {
-        if (r.signed !== null || (open && r.closed !== null)) return '';
+        const said = answerOf(r);
+        if (r.signed !== null || (open && r.closed !== null)) return said === '' ? '' : h('div', { class: 'offer-cell' }, said);
         const clause = r.clauses.length === 0 ? null
           : h('select', { 'aria-label': 'Clause' }, h('option', { value: '' }, 'None'), ...r.clauses.map((c) => h('option', { value: c }, c)));
         const form = offerForm({
@@ -90,25 +101,9 @@ function expiringTable(v: ContractsView, act: (ask: () => Promise<MarketReply>) 
             if (t !== null) act(() => app.client.offerResign(r.id, t, clause === null || clause.value === '' ? undefined : (clause.value as 'NTC' | 'NMC')));
           } }, 'Offer')],
         });
-        // Using the offer form puts the Talk panel away.
-        form.el.addEventListener('focusin', () => closeTalk(form.el.closest('tr') as HTMLElement | null));
-        return h('div', { class: 'offer-wrap', hidden: talking.has(r.id) }, form.el);
+        return h('div', { class: 'offer-cell' }, h('div', { class: 'offer-wrap' }, form.el), said);
       },
     }] : []),
-    ...(open ? [{
-      key: 'rights', label: 'Rights', value: () => 0, sortable: false, align: 'left' as const,
-      render: (r: ExpiringRow) => (r.qualified === null || r.signed !== null ? '' : h('button', { type: 'button', class: 'switch mini', 'data-act': 'qualify', 'aria-pressed': String(r.qualified), onclick: () => act(() => app.client.qualify(r.id, !r.qualified)) }, 'Qualify')),
-    }] : []),
-    {
-      key: 'answer', label: 'Answer', value: () => 0, sortable: false, align: 'left', class: 'c-answer',
-      render: (r) => answer(r, (from) => {
-        const tr = from.closest('tr');
-        const years = tr?.querySelector<HTMLSelectElement>('select[aria-label="Years"]');
-        const hit = tr?.querySelector<HTMLInputElement>('input[aria-label="Cap hit in millions"]');
-        if (years !== null && years !== undefined && r.counter !== null) years.value = String(r.counter.years);
-        if (hit !== null && hit !== undefined && r.counter !== null) hit.value = String(+(r.counter.capHit / 1e6).toFixed(3));
-      }),
-    },
   ];
   const width = cols.length;
   const byId = new Map(v.expiring.map((r) => [r.id, r] as const));
@@ -125,8 +120,6 @@ function expiringTable(v: ContractsView, act: (ask: () => Promise<MarketReply>) 
     talking.add(r.id);
     tr.parentElement?.querySelector(`tr.talk-row[data-for="${r.id}"]`)?.remove();
     tr.after(talkRow(r));
-    const wrap = tr.querySelector<HTMLElement>('.offer-wrap');
-    if (wrap !== null) wrap.hidden = true;
   }
   function closeTalk(tr: HTMLElement | null): void {
     if (tr === null) return;
@@ -134,21 +127,22 @@ function expiringTable(v: ContractsView, act: (ask: () => Promise<MarketReply>) 
     if (id === undefined) return;
     talking.delete(id);
     tr.parentElement?.querySelector(`tr.talk-row[data-for="${id}"]`)?.remove();
-    const wrap = tr.querySelector<HTMLElement>('.offer-wrap');
-    if (wrap !== null) wrap.hidden = false;
   }
   function toggleTalk(btn: HTMLElement, r: ExpiringRow): void {
     const tr = btn.closest('tr') as HTMLElement;
     if (talking.has(r.id)) closeTalk(tr); else showTalk(tr, r);
   }
-  const table = sortableTable<ExpiringRow>(cols, v.expiring, { class: 'compact contracts-tbl expiring', onRow: (r, tr) => { tr.dataset.id = r.id; } });
-  // A panel left open stays open when the row is drawn again from a reply.
-  for (const id of [...talking]) {
-    const r = byId.get(id);
-    const tr = table.querySelector<HTMLElement>(`tr[data-id="${id}"]`);
-    if (r === undefined || tr === null || !open || r.signed !== null || r.closed !== null) talking.delete(id);
-    else showTalk(tr, r);
-  }
+  // A panel left open stays open when the rows are drawn again (from a reply, or after a sort).
+  const reopen = (): void => {
+    for (const id of [...talking]) {
+      const r = byId.get(id);
+      const tr = table.querySelector<HTMLElement>(`tr[data-id="${id}"]`);
+      if (r === undefined || tr === null || !open || r.signed !== null || r.closed !== null) talking.delete(id);
+      else showTalk(tr, r);
+    }
+  };
+  const table = sortableTable<ExpiringRow>(cols, v.expiring, { class: 'compact contracts-tbl expiring', onRow: (r, tr) => { tr.dataset.id = r.id; }, onSorted: reopen });
+  reopen();
   return table;
 }
 

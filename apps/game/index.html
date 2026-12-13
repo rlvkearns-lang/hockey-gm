@@ -1141,14 +1141,14 @@ table.contracts-tbl tfoot th { font-family: var(--sans); font-size: 12px; letter
 .problem, .refusal, .offer-warn { display: inline-block; font: 600 12px/1.2 var(--mono); letter-spacing: .02em; text-transform: uppercase; color: var(--note); border: 1px solid var(--note); padding: 4px 8px; background: var(--note-bg); }
 a.problem:hover { color: var(--note-ink); }
 .os-foot .problems { display: inline-flex; margin: 0 0 0 14px; vertical-align: middle; }
-.offer { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
+.offer { display: flex; align-items: center; gap: 4px; flex-wrap: nowrap; }
 .offer:has(.offer-warn:not([hidden])) { flex-wrap: wrap; }
 .offer-warn { flex-basis: 100%; }
 .offer-warn[hidden] { display: none; }
-.offer select, .offer input { font-size: 13px; padding: 4px 6px; }
-.offer select { width: 5.2em; }
+.offer select, .offer input { font-size: 13px; padding: 4px 4px; }
+.offer select { width: 4.6em; }
 .offer-hit { display: inline-flex; align-items: center; gap: 3px; color: var(--muted); }
-.offer-hit input { width: 7.4em; font-family: var(--mono); text-align: right; }
+.offer-hit input { width: 64px; font-family: var(--mono); text-align: right; }
 .offer button.mini { padding: 4px 9px; }
 table.contracts-tbl td.c-offer { white-space: nowrap; }
 table.contracts-tbl td.c-answer { white-space: normal; min-width: 170px; }
@@ -1160,14 +1160,19 @@ table.contracts-tbl td.c-answer { white-space: normal; min-width: 170px; }
 .mood { font: 600 13px/1.2 var(--mono); text-transform: uppercase; letter-spacing: .04em; }
 .mood.mood-low { color: var(--loss); }
 .mood.mood-high { color: var(--win); }
-.wants { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.wants { display: inline-flex; flex-wrap: nowrap; gap: 4px; white-space: nowrap; }
 .wants.faint { color: var(--faint); }
 .ask { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
 .ask-move { font: 600 12px/1.2 var(--mono); }
 .ask-move.down { color: var(--win); }
 .ask-move.up { color: var(--loss); }
 .offer-wrap[hidden] { display: none; }
-.offer select[aria-label="Clause"] { width: 5.6em; }
+.offer select[aria-label="Clause"] { width: 4.8em; }
+table.expiring th, table.expiring td { padding-left: 4px; padding-right: 4px; }
+.talk-cell { display: flex; flex-wrap: wrap; gap: 4px; }
+.offer-cell { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; white-space: normal; }
+table.expiring .offer { flex-wrap: wrap; }
+.chip-want { padding: 0 3px; font-size: 10px; }
 tr.talk-row td { padding: 6px; background: var(--raised); border-bottom: 1px solid var(--line); }
 tr.talk-row .talk { position: sticky; left: 0; display: flex; flex-wrap: wrap; gap: 6px; width: min(100vw - 56px, 520px); box-sizing: border-box; }
 table.league-signed td.c-name { font-weight: 500; }

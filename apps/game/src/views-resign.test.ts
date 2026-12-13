@@ -8,6 +8,22 @@ const first = (v: ContractsView) => v.expiring.filter((e) => e.signed === null);
 const talk = (r: ReturnType<typeof market>, player: string, say: string) => r.call<MarketReply>({ type: 'talkResign', player, say } as never);
 
 describe('the Contracts view in the re-signing days', () => {
+  it('after Stay for less the shown ask is the base ask times the ease, in steps of 25,000', () => {
+    const r = market('resign');
+    const base = new Map(first(r.contracts()).map((e) => [e.id, e.ask.capHit] as const));
+    let lower = 0;
+    for (const e of first(r.contracts())) {
+      const after = talk(r, e.id, 'stay').contracts.expiring.find((x) => x.id === e.id)!;
+      if (after.askMove < 0) {
+        lower++;
+        expect(after.ask.capHit).toBeLessThan(base.get(e.id)!);
+        const want = Math.round((base.get(e.id)! * (1 + after.askMove / 100)) / 25_000) * 25_000;
+        expect(Math.abs(after.ask.capHit - want)).toBeLessThanOrEqual(50_000);
+      } else expect(after.ask.capHit).toBe(base.get(e.id));
+    }
+    expect(lower).toBeGreaterThan(0);
+  });
+
   it('the view carries the day, mood, and no wants until asked', () => {
     const r = market('resign');
     const v = r.contracts();

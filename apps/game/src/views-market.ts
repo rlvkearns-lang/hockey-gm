@@ -50,6 +50,10 @@ const MOOD_WORD: Record<Mood, MoodWord> = { [-2]: 'Cold', [-1]: 'Cool', 0: 'Open
 const WANT_WORD: Record<Want, 'Money' | 'Term' | 'Winning' | 'Staying'> = { money: 'Money', term: 'Term', winning: 'Winning', staying: 'Staying' };
 const SAY_LABEL: [Said, string][] = [['wants', 'What matters'], ['direction', 'Our direction'], ['stay', 'Stay for less'], ['last', 'Last offer']];
 
+/** His ask after the talks: the cap hit times the ease the talks gave, in the league's steps (the reservation stays hidden). */
+const afterTalks = (ask: { years: number; capHit: number }, ease: number | undefined): { years: number; capHit: number } =>
+  (ease === undefined || ease === 1 ? ask : { years: ask.years, capHit: Math.round((ask.capHit * ease) / TUNING.market.round) * TUNING.market.round });
+
 const isRfa = (p: LeaguePlayer): boolean => p.contract?.expiry === 'RFA';
 
 export function contractsView(st: LeagueState): ContractsView {
@@ -88,7 +92,7 @@ export function contractsView(st: LeagueState): ContractsView {
       const asked = resign && said.includes('wants');
       expiring.push({
         id: p.id, name: p.name, age: p.age, position: p.position, overall: wholeRating(p.overall), lastHit: p.contract?.capHit ?? 0,
-        status: rfa ? 'RFA' : 'UFA', ask: askOf(p, st, upper, rfa), qualified: rfa ? !unq.has(p.id) : null,
+        status: rfa ? 'RFA' : 'UFA', ask: afterTalks(askOf(p, st, upper, rfa), t?.ease), qualified: rfa ? !unq.has(p.id) : null,
         refused: t?.refused ?? 0, counter: t?.counter ?? null, short: t?.short ?? null, talks: t !== undefined, signed: null, room: roomOf(p),
         mood: MOOD_WORD[moodOf(st, p.id)],
         wants: asked ? wantsOf(st, p).map((w) => WANT_WORD[w]) : null, prefer: asked ? preferredYears(p, st) : null,
