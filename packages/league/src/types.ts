@@ -397,7 +397,7 @@ export type GmOffer = { player: string; name: string; terms: Terms; stand?: Offe
 export type MarketState = {
   /** 'season': outside the summer's market (also the summer before the draft ends). 'resign', 'fa': the two windows. 'done': the summer is finished. */
   step: 'season' | 'resign' | 'fa' | 'done';
-  /** The free-agency day that is open (1 to 10) while `step` is 'fa'; 0 otherwise. */
+  /** The open day: 1 to `resign.days` while `step` is 'resign', 1 to 10 while 'fa'; 0 otherwise. */
   day: number;
   /** Auto contracts: the staff act for the user's team. */
   auto: boolean;
@@ -414,7 +414,25 @@ export type MarketState = {
   unqualified: string[];
 };
 /** A re-signing talk with one of the GM's expiring men this summer: how many offers he refused and his last answer (`counter` the terms he would take, `short` what was wrong). */
-export type ResignTalk = { player: string; refused: number; counter?: Terms; short?: 'money' | 'longer' | 'shorter' };
+export type Want = 'money' | 'term' | 'winning' | 'staying';
+/** Cold, cool, open, warm, keen. */
+export type Mood = -2 | -1 | 0 | 1 | 2;
+/** What the GM can say to an expiring man (each once a summer). */
+export type Said = 'wants' | 'direction' | 'stay' | 'last';
+/** A clause given as a sweetener on a re-signing. */
+export type GivenClause = 'NTC' | 'NMC';
+export type ResignTalk = {
+  player: string; refused: number; counter?: Terms; short?: 'money' | 'longer' | 'shorter';
+  mood?: Mood;            // absent = his starting mood
+  said?: Said[];          // what was said this summer
+  talked?: number;        // the re-signing day of the last talk
+  offered?: number;       // the re-signing day of the last offer
+  ease?: number;          // factor on his ask from the talks (absent = 1)
+  last?: { terms: Terms; clause?: GivenClause };      // his last offer from the GM
+  thinking?: { terms: Terms; clause?: GivenClause };  // an offer he answers next morning
+  off?: number;           // a day he will not talk
+  broke?: true;           // he will not talk until free agency
+};
 
 /** Where a scout works (the head scout, `any`, works anywhere). */
 export type Region = 'west' | 'ontario' | 'quebec' | 'usa' | 'nordic' | 'east' | 'any';

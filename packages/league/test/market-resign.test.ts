@@ -1,7 +1,7 @@
 /** The market switch: contracts that end are marked, computer teams re-sign, the rest go to the pool, the cap is a rule. */
 import prospectsJson from '@hockey/data/prospects.json';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { advanceMarket, closeSeason, coachSetup, draftSim, loadFromJson, marketSim, newLeague, openSummer, saveToJson, setClub, setDraftAuto, simUntil, startNextSeason, TUNING, type LeagueState, type ProspectsFile } from '../src/index';
+import { advanceMarket, skipResign, closeSeason, coachSetup, draftSim, loadFromJson, marketSim, newLeague, openSummer, saveToJson, setClub, setDraftAuto, simUntil, startNextSeason, TUNING, type LeagueState, type ProspectsFile } from '../src/index';
 import { capNext, nextUpper } from '../src/market';
 import { flatContract } from '../src/labels';
 import { askOf, groupOf, minimumHit, teamPays } from '../src/value';
@@ -63,7 +63,7 @@ describe('the summer opens', () => {
 
 describe('the window closes', () => {
   let after: LeagueState;
-  beforeAll(() => { after = advanceMarket(drafted, { staff: true }); });
+  beforeAll(() => { after = skipResign(drafted, { staff: true }); });
 
   it('computer teams keep who they should', () => {
     expect(after.market!.step).toBe('fa');
@@ -141,7 +141,7 @@ describe('the window closes', () => {
     const ids = new Set(roster.map((p) => p.id));
     const clubs = drafted.clubs.map((c) => (c.id === 'TOR' ? { ...c, players: roster, lines: null, units: null, goalie: null, scratches: [], locks: undefined, deadMoney: undefined } : { ...c, players: c.players.filter((p) => !ids.has(p.id)) }));
     void T;
-    const out = advanceMarket({ ...drafted, clubs }, { staff: true });
+    const out = skipResign({ ...drafted, clubs }, { staff: true });
     const tor = out.clubs.find((c) => c.id === 'TOR')!;
     expect(tor.players.some((p) => p.id === X.id && p.expiring === undefined && p.contract!.years[0]!.season === '2027-28')).toBe(true);
     const pool = new Map(out.freeAgents!.map((f) => [f.player.id, f] as const));
@@ -157,7 +157,7 @@ describe('the window closes', () => {
     const leaving = van.players.filter((p) => p.expiring === true && p.contract?.expiry !== 'RFA' && inLines.has(p.id));
     expect(leaving.length).toBeGreaterThan(0);
     const st = setClub({ ...drafted, market: { ...drafted.market!, auto: false } }, 'VAN', { lines });
-    const out = advanceMarket(st);
+    const out = skipResign(st);
     const v = out.clubs.find((c) => c.id === 'VAN')!;
     const pool = new Set(out.freeAgents!.map((f) => f.player.id));
     const holes = out.offseason!.holes.join('\n');
@@ -256,7 +256,7 @@ describe('summers after summers', () => {
     const closed = closeSeason(done);
     const next = startNextSeason(closed);
     // The whole pool as the window leaves it (free agency then signs most of them): their records go on with them.
-    const window = advanceMarket(drafted, { staff: true });
+    const window = skipResign(drafted, { staff: true });
     const poolIds = window.freeAgents!.map((f) => f.player.id);
     expect(poolIds.length).toBeGreaterThan(50);
     for (const s of [closed, next]) {

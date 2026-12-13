@@ -1,7 +1,7 @@
 /** The GM's own commands in the market: re-signing, qualifying, buy-outs, bids, Auto contracts, signing in the season, the start-of-season gate, the switch. */
 import prospectsJson from '@hockey/data/prospects.json';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { advanceMarket, closeSeason, draftSim, loadFromJson, marketSim, newLeague, openSummer, saveToJson, setDraftAuto, simUntil, startNextSeason, TUNING, type LeagueState, type LeaguePlayer, type ProspectsFile } from '../src/index';
+import { advanceMarket, moodOf, skipResign, closeSeason, draftSim, loadFromJson, marketSim, newLeague, openSummer, saveToJson, setDraftAuto, simUntil, startNextSeason, TUNING, type LeagueState, type LeaguePlayer, type ProspectsFile } from '../src/index';
 import { askToday, capNext, gmStanding, nextUpper } from '../src/market';
 import { bid, buyOut, buyOutCost, enableMarket, marketProblems, offerResign, setAutoContracts, setQualify, signFreeAgent, withdrawBid } from '../src/market-gm';
 import { flatContract, nextSeasonLabel } from '../src/labels';
@@ -46,7 +46,7 @@ beforeAll(() => {
   drafted = draftSim(setDraftAuto(openSummer(done), true), 'end');
   upper = nextUpper(drafted);
   base = roomy(drafted, 40_000_000);
-  fa1 = advanceMarket(drafted);
+  fa1 = skipResign(drafted);
 }, 240000);
 
 describe('re-signing', () => {
@@ -64,7 +64,7 @@ describe('re-signing', () => {
     expect(out.offseason!.resigned.some((r) => r.id === p.id)).toBe(true);
   });
 
-  it('one dollar step under the reservation is countered', () => {
+  it('one dollar step under the reservation makes him think; a clear shortfall is countered', () => {
     const p = bestExpiring(base, (x) => x.contract?.expiry === 'UFA');
     const ask = askOf(p, base, upper, false);
     const prefer = preferredYears(p, base);
@@ -72,22 +72,35 @@ describe('re-signing', () => {
     const low = lowest(ask.capHit, R.ufa);
     const signs = offerResign(base, p.id, { years: prefer, capHit: low });
     expect(van(signs).players.find((x) => x.id === p.id)!.expiring).toBeUndefined();
-    const out = offerResign(base, p.id, { years: prefer, capHit: low - 25_000 });
+    const near = offerResign(base, p.id, { years: prefer, capHit: low - 25_000 });
+    expect(van(near).players.find((x) => x.id === p.id)!.expiring).toBe(true);
+    expect(near.market!.talks.find((t) => t.player === p.id)!.thinking).toBeDefined();
+    const far = { years: prefer, capHit: Math.floor((0.9 * R.ufa * ask.capHit) / 25_000) * 25_000 };
+    const out = offerResign(base, p.id, far);
     expect(van(out).players.find((x) => x.id === p.id)!.expiring).toBe(true);
     const talk = out.market!.talks.find((t) => t.player === p.id)!;
     expect(talk.refused).toBe(1);
     expect(talk.counter).toEqual(ask);
     expect(talk.short).toBe('money');
-    // A second try is counted again.
-    expect(offerResign(out, p.id, { years: prefer, capHit: low - 25_000 }).market!.talks.find((t) => t.player === p.id)!.refused).toBe(2);
+    // A second try the next day is counted again.
+    expect(offerResign(advanceMarket(out), p.id, far).market!.talks.find((t) => t.player === p.id)!.refused).toBe(2);
   });
 
-  it('the fourth offer is refused with "will not talk"', () => {
+  it('low offers day after day turn him cold and he will not talk until free agency', () => {
     const p = bestExpiring(base, (x) => x.contract?.expiry === 'UFA');
     const ask = askOf(p, base, upper, false);
-    const bad = { years: ask.years, capHit: lowest(ask.capHit, R.ufa) - 25_000 };
+    const bad = { years: ask.years, capHit: snap(ask.capHit / 2) };
     let st = base;
-    for (let i = 1; i <= 3; i++) { st = offerResign(st, p.id, bad); expect(st.market!.talks.find((t) => t.player === p.id)!.refused).toBe(i); }
+    let refused = 0;
+    for (let day = 1; day <= 5; day++) {
+      let cold = false;
+      try { st = offerResign(st, p.id, bad); refused++; } catch (e) { expect((e as Error).message).toBe('He will not talk until free agency'); cold = true; }
+      if (cold) break;
+      expect(st.market!.talks.find((t) => t.player === p.id)!.refused).toBe(refused);
+      expect(() => offerResign(st, p.id, bad)).toThrow(/Already offered today|He will not talk until free agency/);
+      if (day < 5) st = advanceMarket(st);
+    }
+    expect(refused).toBeLessThanOrEqual(3);
     expect(() => offerResign(st, p.id, ask)).toThrow('He will not talk until free agency');
   });
 
@@ -116,13 +129,13 @@ describe('re-signing', () => {
     const prefer = preferredYears(p, base);
     const years = prefer > 1 ? prefer - 1 : prefer + 1;
     const ask = askOf(p, base, upper, false);
-    const out = offerResign(base, p.id, { years, capHit: ask.capHit });
+    const out = offerResign(base, p.id, { years, capHit: Math.floor((0.9 * ask.capHit) / 25_000) * 25_000 });
     const c = out.market!.talks.find((t) => t.player === p.id)!;
     expect(c.short).toBe('money');
     expect(c.counter!.years).toBe(years);
     expect(c.counter!.capHit).toBeGreaterThan(ask.capHit);
     // His counter is one he takes.
-    const again = offerResign(out, p.id, c.counter!);
+    const again = offerResign(advanceMarket(out), p.id, c.counter!);
     expect(van(again).players.find((x) => x.id === p.id)!.expiring).toBeUndefined();
   });
 
@@ -161,7 +174,7 @@ describe('doing nothing', () => {
     const ufas = expiringOf(drafted).filter((p) => p.contract?.expiry !== 'RFA').map((p) => p.id);
     expect(rfas.length).toBeGreaterThan(0);
     let st = drafted;
-    for (let i = 0; i < 11; i++) st = advanceMarket(st);
+    for (let i = 0; i < 15; i++) st = advanceMarket(st);
     expect(st.market!.step).toBe('done');
     const pool = new Set((st.freeAgents ?? []).map((f) => f.player.id));
     const mine = new Set(van(st).players.map((p) => p.id));
@@ -192,7 +205,7 @@ describe('kept restricted men count against the room', () => {
 
   it("kept restricted men count against the GM's room", () => {
     expect(expiringOf(drafted).some((p) => p.contract?.expiry === 'RFA')).toBe(true);
-    const faGiven = advanceMarket(giveUp(drafted));
+    const faGiven = skipResign(giveUp(drafted));
     const f = bigF(fa1);
     const A = f.ask.capHit;
     const years = Math.min(f.ask.years, 6);
@@ -204,10 +217,10 @@ describe('kept restricted men count against the room', () => {
     const given = roomy(giveUp(drafted), X);
     const room = (st: LeagueState) => nextUpper(st) - capNext(st, 'VAN');
     expect(room(kept)).toBeLessThan(A + sKept);
-    const faKept = advanceMarket(kept);
+    const faKept = skipResign(kept);
     expect(() => bid(faKept, f.player.id, { years, capHit: A })).toThrow('Over the cap');
     expect(room(given)).toBeGreaterThanOrEqual(A + sGiven);
-    const faGiv = advanceMarket(given);
+    const faGiv = skipResign(given);
     expect(bid(faGiv, f.player.id, { years, capHit: A }).market!.offers).toHaveLength(1);
   });
 
@@ -230,7 +243,7 @@ describe('qualifying', () => {
     const st = setQualify(drafted, p.id, false);
     expect(st.market!.unqualified).toEqual([p.id]);
     expect(setQualify(st, p.id, true).market!.unqualified).toEqual([]);
-    const after = advanceMarket(st);
+    const after = skipResign(st);
     expect(van(after).players.some((x) => x.id === p.id)).toBe(false);
     const f = after.freeAgents!.find((x) => x.player.id === p.id)!;
     expect(f.from).toBe('VAN');
@@ -509,8 +522,11 @@ describe('his own counter', () => {
           let out: LeagueState;
           try { out = offerResign(st0, p.id, { years, capHit: Math.max(minimumHit(nextUpper(st0)), ask.capHit - 200_000) }); } catch { continue; }
           const talk = out.market!.talks.find((t) => t.player === p.id);
-          if (talk === undefined) continue;
-          const again = offerResign(out, p.id, talk.counter!);
+          if (talk === undefined || talk.counter === undefined) continue;
+          const next = advanceMarket(out);
+          // A man this offer turned cold will not talk again until free agency (the new rule).
+          if (moodOf(out, p.id) === -2) { expect(() => offerResign(next, p.id, talk.counter!)).toThrow('He will not talk until free agency'); continue; }
+          const again = offerResign(next, p.id, talk.counter);
           expect(van(again).players.find((x) => x.id === p.id)!.expiring).toBeUndefined();
           n++;
         }
@@ -546,18 +562,21 @@ describe('commands leave what they were given untouched', () => {
     }
   });
 
-  it('the three-refusal limit is lifted in free agency for a kept restricted man', () => {
+  it('a man who broke off is talked to again in free agency (a kept restricted man)', () => {
     const p = bestExpiring(base, (x) => x.contract?.expiry === 'RFA');
     const ask = askOf(p, base, upper, true);
     const bad = { years: ask.years, capHit: minimumHit(upper) };
     let st = base;
-    for (let i = 0; i < 3; i++) st = offerResign(st, p.id, bad);
-    expect(() => offerResign(st, p.id, ask)).toThrow('He will not talk until free agency');
+    for (let day = 1; day <= 5; day++) {
+      try { st = offerResign(st, p.id, bad); } catch { break; }
+      if (day < 5) st = advanceMarket(st);
+    }
+    expect(() => offerResign(st, p.id, ask)).toThrow(/He will not talk until free agency|Already offered today/);
     // Free agency opens with him kept: the same talk now goes on.
-    const fa = advanceMarket(st);
+    const fa = skipResign(st);
     expect(van(fa).players.find((x) => x.id === p.id)!.expiring).toBe(true);
     const more = offerResign(fa, p.id, bad);
-    expect(more.market!.talks.find((t) => t.player === p.id)!.refused).toBe(4);
+    expect(more.market!.talks.find((t) => t.player === p.id)!.refused).toBeGreaterThanOrEqual(1);
     expect(van(offerResign(more, p.id, ask)).players.find((x) => x.id === p.id)!.expiring).toBeUndefined();
   });
 });

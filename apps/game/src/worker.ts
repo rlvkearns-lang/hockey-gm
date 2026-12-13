@@ -9,7 +9,7 @@
  */
 import type { CompsFile } from '@hockey/data';
 import { holdDay } from './today';
-import { advanceMarket, bid, buyOut, cancelSend, closeSeason, enableMarket, marketProblems, marketSim, offerResign, setAutoContracts, setQualify, signFreeAgent, withdrawBid, draftPick, sendScout, setSendFocus, draftSim, loadFromJson, newLeague, onClock, openSummer, revealLottery, saveToJson, setClub, setAutoScout, setDraftAuto, simUntil, startNextSeason, type GameSlot, type CareersFile, type ProspectsFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
+import { advanceMarket, skipResign, bid, buyOut, cancelSend, closeSeason, enableMarket, marketProblems, marketSim, offerResign, setAutoContracts, setQualify, signFreeAgent, withdrawBid, draftPick, sendScout, setSendFocus, draftSim, loadFromJson, newLeague, onClock, openSummer, revealLottery, saveToJson, setClub, setAutoScout, setDraftAuto, simUntil, startNextSeason, type GameSlot, type CareersFile, type ProspectsFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
 import { simulateQuick, type GameSimulator } from '@hockey/sim';
 import type { AutoScoutReply, DraftReply, FromWorker, MarketReply, Request, ScratchReply, SendScoutReply, SimReply, StarReply, ToWorker, ViewRequest } from './protocol';
 import { draftOver, boxView, clubScheduleView, clubTags, dayView, home, standingsView, summary, summerStep, tickersView } from './views';
@@ -208,7 +208,8 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
               // Only a summer with the re-signing window or free agency open has anything to advance.
               const step = before.market?.step;
               if (before.offseason === null || (step !== 'resign' && step !== 'fa')) throw new Error('Nothing to advance');
-              state = msg.type === 'marketNext' ? advanceMarket(before) : marketSim(before);
+              // The re-signing window takes five league days; the page has no day control yet, so a step out of it closes the window (as the one-step close did).
+              state = msg.type === 'marketNext' ? (step === 'resign' ? skipResign(before) : advanceMarket(before)) : marketSim(before);
               break;
             }
           }

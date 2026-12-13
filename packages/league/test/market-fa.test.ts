@@ -1,7 +1,7 @@
 /** Free agency: ten days between the re-signing window and the end of the summer. */
 import prospectsJson from '@hockey/data/prospects.json';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { advanceMarket, draftSim, loadFromJson, marketSim, newLeague, openSummer, saveToJson, setDraftAuto, simUntil, TUNING, type LeagueState, type ProspectsFile } from '../src/index';
+import { advanceMarket, skipResign, draftSim, loadFromJson, marketSim, newLeague, openSummer, saveToJson, setDraftAuto, simUntil, TUNING, type LeagueState, type ProspectsFile } from '../src/index';
 import { askToday, cannotSign, capNext, fitOf, fitParts, gmStanding, nextUpper, playFaDay, reasonOf, releaseWithDeadMoney, settleFa, standOf } from '../src/market';
 import { standings } from '../src/standings';
 import { flatContract, nextSeasonLabel } from '../src/labels';
@@ -21,7 +21,7 @@ beforeAll(() => {
   const done = simUntil(newLeague(leagueFile(), 'VAN', 3, { growth: true, prospects: file, market: true }), fakeSim(), 'end');
   drafted = draftSim(setDraftAuto(openSummer(done), true), 'end');
   upper = nextUpper(drafted);
-  fa1 = advanceMarket(drafted, { staff: true });
+  fa1 = skipResign(drafted, { staff: true });
   days[1] = fa1;
   for (let d = 2; d <= 10; d++) days[d] = advanceMarket(days[d - 1]!, { staff: true });
   summer = advanceMarket(days[10]!, { staff: true });
@@ -32,7 +32,7 @@ describe('the ten days', () => {
     expect(drafted.market!.step).toBe('resign');
     let st = drafted;
     const seen: number[] = [];
-    for (let i = 0; i < 11; i++) {
+    for (let i = 0; i < 15; i++) {
       st = advanceMarket(st, { staff: true });
       if (st.market!.step === 'fa') seen.push(st.market!.day);
     }

@@ -4,9 +4,10 @@
  * a short plain-words message and changes nothing.
  */
 import { releaseWithDeadMoney, buyOutOf, cannotSign, signTo, askToday, upperFor, firstSeasonOf, capNext, gmStanding } from './market';
-import { groupOf, maxHitOf, askOf, preferredYears, worth } from './value';
+import { groupOf } from './value';
+import { moodOf, needOf, mayClause, putTalk, refusal, resignWorth } from './resign-talk';
 import { TUNING } from './tuning';
-import type { ClubState, GmOffer, LeaguePlayer, LeagueState, MarketState, ResignTalk, Terms } from './types';
+import type { ClubState, GivenClause, GmOffer, LeaguePlayer, LeagueState, MarketState, Mood, ResignTalk, Terms } from './types';
 
 const M = TUNING.market;
 
@@ -20,6 +21,7 @@ const userOf = (st: LeagueState): ClubState => {
   return c;
 };
 const isRfa = (p: LeaguePlayer): boolean => p.contract?.expiry === 'RFA';
+const clampMood = (x: number): Mood => Math.max(-2, Math.min(2, x)) as Mood;
 const withMarket = (st: LeagueState, patch: Partial<MarketState>): LeagueState => ({ ...st, market: { ...marketOf(st), ...patch } });
 
 /** The team's stored cap made again from its players and dead money for the season a deal signed now starts in. */
@@ -39,8 +41,12 @@ export function recap(st: LeagueState, clubId: string): LeagueState {
   };
 }
 
-/** An offer to one of the GM's expiring men. He signs, or the talk records his counter. */
-export function offerResign(st: LeagueState, playerId: string, terms: Terms): LeagueState {
+/**
+ * An offer to one of the GM's expiring men, with a clause as a sweetener if he is 27 or older in the deal's first season. In the re-signing window: he signs when its worth reaches
+ * what he would take (`needOf`), thinks until tomorrow when it is within `resign.think` of that, else says no with his counter (a no under `resign.low` of it cools him). One offer
+ * a man a day. In free agency (a kept restricted man) there is no day, no thinking and no breaking off.
+ */
+export function offerResign(st: LeagueState, playerId: string, terms: Terms, clause?: GivenClause): LeagueState {
   const m = marketOf(st);
   if (m.step !== 'resign' && m.step !== 'fa') throw new Error('Not in the summer');
   const club = userOf(st);
@@ -49,31 +55,34 @@ export function offerResign(st: LeagueState, playerId: string, terms: Terms): Le
   if (p.expiring !== true) throw new Error('Not expiring');
   const talks = m.talks;
   const talk = talks.find((t) => t.player === playerId);
-  if (m.step === 'resign' && (talk?.refused ?? 0) >= 3) throw new Error('He will not talk until free agency');
+  const resign = m.step === 'resign';
+  const day = Math.max(1, m.day);
+  const mood = moodOf(st, playerId);
+  if (resign) {
+    if (talk?.broke === true || mood === -2) throw new Error('He will not talk until free agency');
+    if (talk?.off === day) throw new Error('He will not talk today');
+    if (talk?.offered === day) throw new Error('Already offered today');
+    if (talk?.thinking !== undefined) throw new Error('He is thinking');
+  }
+  if (clause !== undefined && !mayClause(st, p)) throw new Error('No clause for him');
   const bad = cannotSign(st, club.id, p, terms, true, gmStanding(st, groupOf(p.position), p.id, true));
   if (bad !== null) throw new Error(bad);
 
-  const rfa = isRfa(p);
-  const upper = upperFor(st);
-  const ask = askOf(p, st, upper, rfa);
-  const prefer = preferredYears(p, st);
-  if (worth(terms, prefer) >= (rfa ? M.reservation.rfa : M.reservation.ufa) * ask.capHit - 1e-6) {
-    const signed = signTo(st, club.id, playerId, terms, 'resign');
+  const need = needOf(st, p, clause);
+  const got = resignWorth(st, p, terms);
+  if (got >= need - 1e-6) {
+    const signed = signTo(st, club.id, playerId, terms, 'resign', clause);
     return withMarket(signed, { talks: talks.filter((t) => t.player !== playerId), unqualified: m.unqualified.filter((id) => id !== playerId) });
   }
-  const gap = Math.abs(terms.years - prefer);
-  let counter: Terms = ask;
-  let short: ResignTalk['short'] = 'money';
-  if (gap === 0) counter = ask;
-  else if (gap === 1) {
-    // The offered years stay; the cap hit is raised until its worth is his ask's.
-    const f = 1 - M.yearCost * gap;
-    const raised = Math.ceil((ask.capHit / f) / M.round - 1e-9) * M.round;
-    // Past the league's maximum he asks for his own years instead, so he never refuses his own counter.
-    if (raised <= maxHitOf(upper)) counter = { years: terms.years, capHit: raised };
-  } else short = prefer > terms.years ? 'longer' : 'shorter';
-  const next: ResignTalk = { player: playerId, refused: (talk?.refused ?? 0) + 1, counter, short };
-  return withMarket(st, { talks: talk === undefined ? [...talks, next] : talks.map((t) => (t.player === playerId ? next : t)) });
+  const base: ResignTalk = talk ?? { player: playerId, refused: 0 };
+  const offer = clause === undefined ? { terms } : { terms, clause };
+  const mark: Partial<ResignTalk> = resign ? { last: offer, offered: day } : { last: offer };
+  if (resign && got >= (1 - M.resign.think) * need - 1e-6) {
+    const { counter: _c, short: _s, ...rest } = base;
+    return putTalk(st, { ...rest, ...mark, thinking: offer });
+  }
+  const cooled = resign && got < M.resign.low * need ? { mood: clampMood(mood - 1) } : {};
+  return putTalk(st, refusal(st, p, terms, base, { ...mark, ...cooled }));
 }
 
 /** Keeps or gives up the rights to one of the GM's expiring restricted men (the re-signing window only). */

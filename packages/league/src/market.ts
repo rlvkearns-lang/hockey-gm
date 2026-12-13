@@ -8,8 +8,9 @@ import { groupOf, lowerOf, maxHitOf, minimumHit, marketHit, preferredYears, askO
 import { flatContract, nextSeasonLabel } from './labels';
 import { completeSummer, without } from './offseason';
 import { standings } from './standings';
+import { answerThinking, teamResignDay } from './resign-talk';
 import { TUNING } from './tuning';
-import type { ClubState, FreeAgent, GmOffer, LeaguePlayer, LeagueState, LostReason, MarketBid, MarketState, OffseasonSummary, OfferStand, Signing, Terms } from './types';
+import type { ClubState, FreeAgent, GivenClause, GmOffer, LeaguePlayer, LeagueState, LostReason, MarketBid, MarketState, OffseasonSummary, OfferStand, Signing, Terms } from './types';
 
 const M = TUNING.market;
 const GROUPS = ['F', 'D', 'G'] as const;
@@ -79,9 +80,9 @@ export function capRoomOf(st: LeagueState, clubId: string, standing = 0): number
 
 /**
  * Puts a man on a team on a new flat deal for next season (or this season when `st.market.step` is 'season'), records the signing, takes him
- * out of the pool or clears his `expiring` mark.
+ * out of the pool or clears his `expiring` mark. A `clause` is on the deal's `clause` and on every season of it.
  */
-export function signTo(st: LeagueState, clubId: string, playerId: string, terms: Terms, kind: Signing['kind']): LeagueState {
+export function signTo(st: LeagueState, clubId: string, playerId: string, terms: Terms, kind: Signing['kind'], clause?: GivenClause): LeagueState {
   const m = marketOf(st);
   const pool = st.freeAgents ?? [];
   const fa = pool.find((f) => f.player.id === playerId);
@@ -91,7 +92,8 @@ export function signTo(st: LeagueState, clubId: string, playerId: string, terms:
   const man = fa?.player ?? own;
   if (man === undefined) throw new Error(`${playerId} is not available to ${clubId}`);
   const { expiring: _x, ...plain } = man;
-  const contract = flatContract(firstSeasonOf(st), terms.years, terms.capHit, man.age + terms.years < 27 ? 'RFA' : 'UFA');
+  const flat = flatContract(firstSeasonOf(st), terms.years, terms.capHit, man.age + terms.years < 27 ? 'RFA' : 'UFA');
+  const contract = clause === undefined ? flat : { ...flat, clause, years: flat.years.map((y) => ({ ...y, clause })) };
   const signed: LeaguePlayer = { ...plain, contract };
   const clubs = st.clubs.map((c) => {
     if (c.id !== clubId) return c;
@@ -110,7 +112,7 @@ export function signTo(st: LeagueState, clubId: string, playerId: string, terms:
 /** The draft is over (or there is none): the re-signing window opens. */
 export function openResign(st: LeagueState): LeagueState {
   const m = marketOf(st);
-  return { ...st, market: { ...m, step: 'resign', day: 0 } };
+  return { ...st, market: { ...m, step: 'resign', day: 1 } };
 }
 
 /** His shown potential above his overall (the middle of the shown range, when he has one that is not locked). */
@@ -158,41 +160,63 @@ function keepsRights(st: LeagueState, c: ClubState, p: LeaguePlayer, upper: numb
 }
 
 /**
- * The re-signing window closes: computer teams (and the user's staff when `auto` or `staff`) decide on their expiring men. A man kept stays on his team with a new
- * deal; a restricted man whose team keeps his rights stays `expiring` through free agency (he signs one year at the end); the rest go to the pool.
- * The user's own team without staff keeps every restricted man and lets the others go.
+ * One computer team's (or the user's, when `auto` or `staff`) decisions on its expiring men: the men it keeps sign now (a new deal, the clock of the window). Returns the state and
+ * the men it lets go (a restricted man whose rights it keeps stays `expiring` through free agency and is not among them). `acted`: the team already signed its men on its own day,
+ * so only the men still expiring are looked at: those it keeps the rights of stay and the rest go, as in a one-step close.
  */
-function closeResign(state: LeagueState, staff: boolean): LeagueState {
+function resignTeam(state: LeagueState, id: string, upper: number, staff: boolean, acted: boolean): { st: LeagueState; gone: Set<string> } {
+  let st = state;
+  const m = marketOf(st);
+  const mine = st.clubs.find((c) => c.id === id)!.players.filter((p) => p.expiring === true).sort((a, b) => b.overall - a.overall || (a.id < b.id ? -1 : 1));
+  if (acted) {
+    const club = st.clubs.find((c) => c.id === id)!;
+    return { st, gone: new Set(mine.filter((p) => !keepsRights(st, club, p, upper)).map((p) => p.id)) };
+  }
+  const acts = id !== st.userClub || m.auto || staff;
+  const dropped = id === st.userClub ? new Set(m.unqualified) : new Set<string>();
+  const gone = new Set<string>();
+  // The restricted men this team will keep rights to and sign at the end: their price is held back while the others are decided.
+  const held = new Map<string, number>();
+  if (acts) for (const p of mine) if (!dropped.has(p.id) && keepsRights(st, st.clubs.find((c) => c.id === id)!, p, upper)) held.set(p.id, marketHit(p, st, upper, true));
+  for (const p of mine) {
+    // A restricted man the GM gave up goes to the pool whatever the staff would do.
+    if (dropped.has(p.id) && isRfa(p)) { held.delete(p.id); gone.add(p.id); continue; }
+    const club = st.clubs.find((c) => c.id === id)!;
+    const others = [...held].reduce((a, [k, v]) => a + (k === p.id ? 0 : v), 0);
+    const terms = acts ? wantsToKeep(st, club, p, upper, others) : null;
+    if (terms !== null) { st = signTo(st, id, p.id, terms, 'resign'); held.delete(p.id); }
+    else if (acts ? !held.has(p.id) : !isRfa(p)) gone.add(p.id);
+  }
+  return { st, gone };
+}
+
+/** Teams worst first, as the close has always gone through them. */
+const closeOrder = (st: LeagueState): string[] => standings(st).map((r) => r.club).reverse();
+
+/**
+ * The re-signing window closes: computer teams (and the user's staff when `auto` or `staff`) decide on their expiring men; those that signed on their own day are not decided
+ * again. A man kept stays on his team with a new deal; a restricted man whose team keeps his rights stays `expiring` through free agency (he signs one year at the end); the rest
+ * go to the pool. The user's own team without staff keeps every restricted man and lets the others go. Exported for the tests (a day-1 state closes in one step).
+ */
+export function closeResign(state: LeagueState, staff: boolean): LeagueState {
   let st = state;
   const m = marketOf(st);
   const upper = nextUpper(st);
-  const order = standings(st).map((r) => r.club).reverse();
+  const order = closeOrder(st);
   const names = new Map(st.clubs.flatMap((c) => c.players.map((p) => [p.id, p.name] as const)));
   const pool: FreeAgent[] = [...(st.freeAgents ?? [])];
   const holes: string[] = [];
   for (const id of order) {
-    const mine = st.clubs.find((c) => c.id === id)!.players.filter((p) => p.expiring === true).sort((a, b) => b.overall - a.overall || (a.id < b.id ? -1 : 1));
-    const acts = id !== st.userClub || m.auto || staff;
-    const dropped = id === st.userClub ? new Set(m.unqualified) : new Set<string>();
-    const gone = new Set<string>();
-    // The restricted men this team will keep rights to and sign at the end: their price is held back while the others are decided.
-    const held = new Map<string, number>();
-    if (acts) for (const p of mine) if (!dropped.has(p.id) && keepsRights(st, st.clubs.find((c) => c.id === id)!, p, upper)) held.set(p.id, marketHit(p, st, upper, true));
-    for (const p of mine) {
-      // A restricted man the GM gave up goes to the pool whatever the staff would do.
-      if (dropped.has(p.id) && isRfa(p)) { held.delete(p.id); gone.add(p.id); continue; }
-      const club = st.clubs.find((c) => c.id === id)!;
-      const others = [...held].reduce((a, [k, v]) => a + (k === p.id ? 0 : v), 0);
-      const terms = acts ? wantsToKeep(st, club, p, upper, others) : null;
-      if (terms !== null) { st = signTo(st, id, p.id, terms, 'resign'); held.delete(p.id); }
-      else if (acts ? !held.has(p.id) : !isRfa(p)) gone.add(p.id);
-    }
+    const acted = id !== st.userClub && teamResignDay(st, id) < m.day;
+    const r = resignTeam(st, id, upper, staff, acted);
+    st = r.st;
+    const gone = r.gone;
     if (gone.size === 0) continue;
     const c = st.clubs.find((x) => x.id === id)!;
     const leaving = c.players.filter((p) => gone.has(p.id));
-    const r = without(c, gone, (pid) => names.get(pid) ?? pid, 'left');
-    if (id === st.userClub) holes.push(...r.holes);
-    st = { ...st, clubs: st.clubs.map((x) => (x.id === id ? r.club : x)) };
+    const out = without(c, gone, (pid) => names.get(pid) ?? pid, 'left');
+    if (id === st.userClub) holes.push(...out.holes);
+    st = { ...st, clubs: st.clubs.map((x) => (x.id === id ? out.club : x)) };
     for (const p of leaving) {
       const { expiring: _x, ...plain } = p;
       pool.push({ player: plain, from: id, ask: askOf(plain, st, upper, false), day: 0 });
@@ -201,6 +225,18 @@ function closeResign(state: LeagueState, staff: boolean): LeagueState {
   const out: LeagueState = { ...st, freeAgents: pool };
   if (holes.length > 0 && out.offseason !== null) out.offseason = { ...out.offseason, holes: [...out.offseason.holes, ...holes] };
   return out;
+}
+
+/** A day of the re-signing window: each computer team whose own day it is signs the men it keeps; the men it lets go stay on its list until the window closes. */
+function playResignDay(state: LeagueState): LeagueState {
+  let st = state;
+  const day = marketOf(st).day;
+  const upper = nextUpper(st);
+  for (const id of closeOrder(st)) {
+    if (id === st.userClub || teamResignDay(st, id) !== day) continue;
+    st = resignTeam(st, id, upper, false, false).st;
+  }
+  return st;
 }
 
 
@@ -339,6 +375,14 @@ function standingOf(st: LeagueState, group: Group | null, except: string | null,
     const man = poolMen.get(o.player);
     if (man !== undefined) n[groupOf(man.position)]++;
     if (dollars) sum += o.terms.capHit;
+  }
+  // An offer a man is thinking over is held like a standing offer to a free agent (not against himself).
+  for (const t of m.talks) {
+    if (t.thinking === undefined || t.player === except) continue;
+    const man = c.players.find((q) => q.id === t.player);
+    if (man === undefined || man.expiring !== true) continue;
+    if (dollars) sum += t.thinking.terms.capHit;
+    if (!(isRfa(man) && !unq.has(man.id))) n[groupOf(man.position)]++;
   }
   if (group !== null) n[group]++;
   const hit = Math.max(TUNING.rookies.contract.capHit, minimumHit(upper));
@@ -608,8 +652,8 @@ export function settleFa(state: LeagueState, acting: boolean): LeagueState {
 }
 
 /**
- * One step of the summer's market. 'resign' → computer teams (and the user's staff when `auto` or `staff`) decide on their expiring men, the window closes and free
- * agency opens on day 1. 'fa' → the open day is played and the next one opens; after day 10 the leftovers are settled and the summer completes ('done').
+ * One step of the summer's market. 'resign' → the GM's thinking men answer, then on days 1 to 4 each computer team whose day it is signs its men and the next day opens; on the
+ * last day computer teams (and the user's staff when `auto` or `staff`) decide on the men still expiring, the window closes and free agency opens on day 1. 'fa' → the open day is played and the next one opens; after day 10 the leftovers are settled and the summer completes ('done').
  */
 export function advanceMarket(st: LeagueState, opts?: { staff?: boolean }): LeagueState {
   const m = marketOf(st);
@@ -617,7 +661,13 @@ export function advanceMarket(st: LeagueState, opts?: { staff?: boolean }): Leag
   if (m.step === 'season') throw new Error('the re-signing window is not open: the draft is not over');
   const staff = opts?.staff === true;
   if (m.step === 'resign') {
-    const closed = closeResign(st, staff);
+    const thought = answerThinking(st);
+    const day = Math.max(1, thought.market!.day);
+    if (day < M.resign.days) {
+      const played = playResignDay({ ...thought, market: { ...thought.market!, day } });
+      return { ...played, market: { ...played.market!, day: day + 1 } };
+    }
+    const closed = closeResign({ ...thought, market: { ...thought.market!, day } }, staff);
     return { ...closed, market: { ...closed.market!, step: 'fa', day: 1, bids: [] } };
   }
   const played = playFaDay(st, staff || m.auto);
@@ -625,6 +675,13 @@ export function advanceMarket(st: LeagueState, opts?: { staff?: boolean }): Leag
   const settled = settleFa(played, staff || m.auto);
   const finished = completeSummer({ ...settled, market: { ...settled.market!, bids: [] } });
   return { ...finished, market: { ...finished.market!, step: 'done', day: 0 } };
+}
+
+/** `advanceMarket` until the re-signing window has closed (a state outside it is returned as it is). */
+export function skipResign(st: LeagueState, opts?: { staff?: boolean }): LeagueState {
+  let s = st;
+  for (let guard = 0; guard < 20 && s.market?.step === 'resign'; guard++) s = advanceMarket(s, opts);
+  return s;
 }
 
 /** `advanceMarket` until the summer is done. */

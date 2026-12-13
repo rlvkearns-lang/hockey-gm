@@ -61,7 +61,14 @@ export function loadFromJson(text: string, file?: LeagueFile, careers?: CareersF
     if (!isObj(s.dev)) bad('dev', 'is missing');
     if (s.trend !== null && !(isObj(s.trend) && typeof s.trend.day === 'number' && isObj(s.trend.overall))) bad('trend', 'is not null or a day with overalls');
   }
-  return withTrade(withScouts(withProspects(withCareers(withContracts(toVersion3(withDeking(s as unknown as LeagueState)), file), careers), prospects)));
+  return withTrade(withResignDay(withScouts(withProspects(withCareers(withContracts(toVersion3(withDeking(s as unknown as LeagueState)), file), careers), prospects))));
+}
+
+/** A save made before the re-signing window had days stores day 0 inside it: it reads as day 1 (the key keeps its place, so a save round-trips as written). */
+export function withResignDay(state: LeagueState): LeagueState {
+  const m = state.market;
+  if (m === undefined || m.step !== 'resign' || m.day >= 1) return state;
+  return { ...state, market: { ...m, day: 1 } };
 }
 
 /** The trade state fills what an older trade save lacks; a league without `trade` stays without it (an old save gets it when trades are enabled). */

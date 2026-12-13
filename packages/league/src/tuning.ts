@@ -149,6 +149,13 @@ export const TUNING = {
     floorOver: 0.15,
     /** The GM's re-signing talks: he signs when the offer's worth is at least this share of his ask (an unrestricted, a restricted man). */
     reservation: { ufa: 0.97, rfa: 0.92 },
+    /**
+     * The re-signing window (market.ts, resign-talk.ts): `days` of it. An offer within `think` below what he would take makes him think until the next morning, when he says yes with
+     * the share `thinkYes` gives for his mood (cold to keen); an offer under `low` of it cools him. What is said: `direction` and `stay` (a man who wants it) or `stayPlain` take that
+     * share off what he would take; `last` is how close a last offer must be. A clause is worth `clause` of his ask (`termClause` times as much to a man who wants term), only to a man
+     * of `clauseAge` or more in the deal's first season.
+     */
+    resign: { days: 5, think: 0.07, thinkYes: [0, 0.2, 0.45, 0.7, 0.85], low: 0.85, direction: 0.04, stay: 0.06, stayPlain: 0.02, last: 0.04, clause: { NTC: 0.03, NMC: 0.05 }, clauseAge: 27, termClause: 1.5 },
     /** A restricted man's team keeps his rights (he stays `expiring` through free agency and signs one year at the end) when it would pay at least this share of his ask. */
     rights: 0.85,
     /** A buy-out: dead money for twice the remaining years, each year this share of the cap hit (`youngShare` for a man under `youngAge`). */
