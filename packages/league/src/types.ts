@@ -67,7 +67,7 @@ export type RecordsFile = {
 export type Clause = 'NMC' | 'M-NMC' | 'NTC' | 'M-NTC';
 export type ContractYear = { season: string; capHit: number; salary: number; clause: Clause | null };
 /** A real contract, display only (the sim never reads it): this season's cap hit, UFA or RFA after it, the last season, the clause now, every season from now on. */
-export type Contract = { capHit: number; expiry: 'UFA' | 'RFA'; through: string; clause: Clause | null; years: ContractYear[] };
+export type Contract = { capHit: number; expiry: 'UFA' | 'RFA'; through: string; clause: Clause | null; years: ContractYear[]; /** The share of the cap hit another team keeps, set by a trade (his `capHit` is already the reduced hit). */ kept?: number };
 /** What a deal asks or offers: years and the yearly cap hit in whole dollars. */
 export type Terms = { years: number; capHit: number };
 /** Where a team stands for a summer's market (value.ts `directionOf`). */
@@ -359,6 +359,7 @@ export type Asset =
   | { kind: 'player'; id: string; keep?: 0 | 0.25 | 0.5 }
   | { kind: 'prospect'; id: string }
   | { kind: 'pick'; year: number; round: number; original: string };
+export type Need = 'F1' | 'F2' | 'D1' | 'D2' | 'G1' | 'G2' | 'picks';
 export type Deal = { from: string; to: string; gives: Asset[]; gets: Asset[] };   // `from` gives `gives` to `to` and gets `gets` from it
 export type MovedAsset = { kind: Asset['kind']; id?: string; text: string; keep?: number };
 export type TradeRecord = { id: number; day: number; date: string; season: string; from: string; to: string; gives: MovedAsset[]; gets: MovedAsset[] };

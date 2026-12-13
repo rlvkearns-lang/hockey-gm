@@ -26,3 +26,4 @@ export { minimumHit, marketShare, marketHit, preferredYears, askOf, worth, direc
 export { nextUpper, capNext, cannotSign, signTo, openResign, advanceMarket, marketSim, fitOf, askToday, releaseWithDeadMoney, gmStanding, gmHeld, capRoomOf, upperFor, firstSeasonOf } from './market';
 export { offerResign, setQualify, buyOut, buyOutCost, bid, withdrawBid, setAutoContracts, signFreeAgent, marketProblems, enableMarket } from './market-gm';
 export { startPicks, ownerOf, picksOf, rollPicks } from './picks';
+export { assetValue, plainValue, needsOf, fills, seasonShareLeft, expectedSlot, playerValue, pickValue, prospectValue } from './trade-value';

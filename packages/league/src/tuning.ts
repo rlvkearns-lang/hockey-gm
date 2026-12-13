@@ -375,4 +375,20 @@ export const TUNING = {
      */
     comp: { minAge: 24, band: 4, among: 5, cap: 4, typeWeight: 10, secondWeight: 5, kinWeight: 3, hInch: 3, wPounds: 25, jitter: 3 },
   },
+  /**
+   * What an asset is worth (trade-value.ts), in points; a pick in the middle of the first round is 50 to a team on the bubble. A player: each season `scarcity` x what he is worth above
+   * `replacement` x the league minimum (a share of the cap), plus what he is worth less what he costs; seasons later count `yearDiscount` a year, his worth moved by his age (`age`: a
+   * step a year, `rise` up to `riseTo`, level up to `levelTo`, `fall` after, `oldFall` from `oldFrom`), all times `scale`. `now` weighs this season, `later` the later seasons, picks and prospects,
+   * by the team's direction. `need`: what a man who fills a need adds. `ownProspect`: a team's lift for its own prospects. A pick: the points of `slots` ([overall slot, points], straight lines), x
+   * `pickYear` a year away; its expected place is pulled to the middle by `1 - games / paceGames` and by `pull` for each year further out. A prospect is worth the pick at `1 + (rank - 1) x prospectSlot`.
+   */
+  trade: {
+    scarcity: 0.6, replacement: 1.6, yearDiscount: 0.85, scale: 925,
+    age: { riseTo: 25, rise: 1.05, levelTo: 29, fall: 0.94, oldFrom: 33, oldFall: 0.88 },
+    now: { contending: 2.0, bubble: 1.3, retooling: 0.8, rebuilding: 0.5 },
+    later: { contending: 0.8, bubble: 1.0, retooling: 1.1, rebuilding: 1.2 },
+    need: 0.15, ownProspect: 1.1, pickYear: 0.9, pull: 0.5, paceGames: 30,
+    slots: [[1, 160], [3, 110], [5, 85], [10, 62], [16, 50], [24, 40], [32, 34], [48, 22], [64, 16], [80, 12], [112, 7], [144, 4.5], [176, 3], [208, 2], [224, 1.5]],
+    prospectSlot: 0.45,
+  },
 } as const;

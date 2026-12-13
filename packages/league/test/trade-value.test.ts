@@ -1,0 +1,311 @@
+/** What an asset is worth: one value for any player, pick or prospect, by the team looking. */
+import prospectsJson from '@hockey/data/prospects.json';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { draftPick, draftSim, newLeague, onClock, openSummer, setDraftAuto, simUntil, TUNING, type DraftState, type LeaguePlayer, type LeagueState, type Prospect, type ProspectsFile } from '../src/index';
+import * as api from '../src/index';
+import { flatContract } from '../src/labels';
+import { assetValue, expectedSlot, fills, needsOf, pickValue, plainValue, playerValue, prospectValue, seasonShareLeft } from '../src/trade-value';
+import { marketHit, directionOf, directionsOf, marketShare, minimumHit } from '../src/value';
+import { upperFor } from '../src/market';
+import { fakeSim, leagueFile, picksFile } from './helpers';
+
+const T = TUNING.trade;
+const file = prospectsJson as unknown as ProspectsFile;
+const mk = (seed = 3): LeagueState => newLeague(leagueFile(), 'VAN', seed, { growth: true, prospects: file, market: true, trades: true, picks: picksFile() });
+
+/** Points at an overall slot: straight lines between the knots. */
+function points(slot: number): number {
+  const k = T.slots;
+  if (slot <= k[0]![0]) return k[0]![1];
+  for (let i = 1; i < k.length; i++) if (slot <= k[i]![0]) { const [x0, y0] = k[i - 1]!, [x1, y1] = k[i]!; return y0 + ((y1 - y0) * (slot - x0)) / (x1 - x0); }
+  return k[k.length - 1]![1];
+}
+
+let st: LeagueState;
+let half: LeagueState;
+beforeAll(() => {
+  st = mk();
+  half = simUntil(mk(), fakeSim(), { date: mk().schedule[960]!.date }, () => {});
+}, 120000);
+
+const club = (s: LeagueState, id: string) => s.clubs.find((c) => c.id === id)!;
+const best = (s: LeagueState, id: string, group: 'F' | 'D' | 'G' = 'F'): LeaguePlayer =>
+  club(s, id).players.filter((p) => (group === 'G' ? p.position === 'G' : group === 'D' ? p.position === 'LD' || p.position === 'RD' : p.position !== 'G' && p.position !== 'LD' && p.position !== 'RD')).sort((a, b) => b.overall - a.overall)[0]!;
+const teamWith = (s: LeagueState, d: string, not?: string): string => {
+  const ds = directionsOf(s);
+  const id = s.clubs.map((c) => c.id).find((x) => ds[x] === d && x !== not);
+  if (id === undefined) throw new Error('no team is ' + d);
+  return id;
+};
+/** A draft object whose pick `n` (1-based, overall) belongs to team `ids[n-1 mod 32]`; for a pick whose real overall is known. */
+function withDraft(s: LeagueState, order: string[]): LeagueState {
+  const picks = Array.from({ length: 224 }, (_, i) => ({ round: Math.floor(i / 32) + 1, overall: i + 1, club: order[i % 32]!, prospect: null }));
+  const draft: DraftState = { year: api.draftYear(s), lottery: [], picks, at: 0, auto: false, done: false };
+  return { ...s, draft };
+}
+const pickOf = (s: LeagueState, round: number, original: string, year = api.draftYear(s)) => ({ year, round, original });
+
+describe('a pick', () => {
+  it('a pick in the middle of the first round is 50 to a bubble team', () => {
+    const ids = st.clubs.map((c) => c.id);
+    const s = withDraft(st, ids);
+    const bubble = teamWith(s, 'bubble');
+    // Overall 16 belongs to ids[15]: its own owner is whoever owns it; value reads the pick, not the owner.
+    const v = pickValue(s, bubble, { ...pickOf(s, 1, ids[15]!), owner: ids[15]! });
+    expect(Math.abs(v - 50)).toBeLessThan(0.5);
+    expect(expectedSlot(s, { ...pickOf(s, 1, ids[15]!), owner: ids[15]! })).toBe(16);
+  });
+
+  it('the first pick is worth more than the eleventh and twelfth together', () => {
+    const ids = st.clubs.map((c) => c.id);
+    const s = withDraft(st, ids);
+    const d = teamWith(s, 'bubble');
+    const val = (n: number) => pickValue(s, d, { ...pickOf(s, 1, ids[n - 1]!), owner: ids[n - 1]! });
+    expect(val(1)).toBeGreaterThan(val(11) + val(12));
+  });
+
+  it('picks fall with the slot and with years away', () => {
+    const ids = st.clubs.map((c) => c.id);
+    const s = withDraft(st, ids);
+    const d = teamWith(s, 'bubble');
+    const val = (n: number, round = 1) => pickValue(s, d, { ...pickOf(s, round, ids[n - 1]!), owner: ids[n - 1]! });
+    for (let n = 1; n < 32; n++) expect(val(n)).toBeGreaterThan(val(n + 1));
+    expect(val(32)).toBeGreaterThan(val(1, 2));
+    expect(val(1, 2)).toBeGreaterThan(val(1, 4));
+    // The same team's pick a year and two years further out is worth less (pulled to the middle, and discounted).
+    const year = api.draftYear(st);
+    const next = pickValue(st, d, { year: year + 1, round: 1, original: ids[0]!, owner: ids[0]! });
+    const far = pickValue(st, d, { year: year + 2, round: 1, original: ids[0]!, owner: ids[0]! });
+    const now = pickValue(st, d, { year, round: 1, original: ids[0]!, owner: ids[0]! });
+    expect(now).toBeGreaterThan(next);
+    expect(next).toBeGreaterThan(far);
+    // A pick that is already used is no asset.
+    const used = { ...s, draft: { ...s.draft!, picks: s.draft!.picks.map((p, i) => (i === 0 ? { ...p, prospect: 'x' } : p)) } };
+    expect(() => assetValue(used, d, { kind: 'pick', ...pickOf(used, 1, ids[0]!) })).toThrow('no such asset');
+  });
+
+  it("a team's pick is expected lower when the team is good", () => {
+    const rows = half.clubs.map((c) => ({ id: c.id, pct: (2 * half.records[c.id]!.w + half.records[c.id]!.otl) / (2 * half.records[c.id]!.gp) }));
+    expect(half.records[rows[0]!.id]!.gp).toBeGreaterThanOrEqual(T.paceGames);
+    rows.sort((a, b) => b.pct - a.pct);
+    const lead = rows[0]!.id, last = rows[rows.length - 1]!.id;
+    const year = api.draftYear(half);
+    const slot = (id: string) => expectedSlot(half, { year, round: 1, original: id, owner: id });
+    expect(slot(lead)).toBeGreaterThan(slot(last));
+    expect(slot(lead)).toBe(32);
+    expect(slot(last)).toBe(1);
+    // Early in the season the pace says little: every team is near the middle.
+    expect(slot(lead)).toBeLessThan(32 + 1);
+    const fresh = [...st.clubs.keys()].map((i) => expectedSlot(st, { year, round: 1, original: st.clubs[i]!.id, owner: st.clubs[i]!.id }));
+    expect(Math.max(...fresh) - Math.min(...fresh)).toBeLessThan(1);
+  });
+});
+
+describe('a player', () => {
+  const id = 'TOR';
+  const base = (): LeaguePlayer => ({ ...best(st, id), overall: 85, age: 27, contract: null });
+  const fair = (p: LeaguePlayer, years: number, factor = 1): LeaguePlayer => ({ ...p, contract: flatContract(st.season, years, Math.round((marketHit(p, st, upperFor(st)) * factor) / 25_000) * 25_000, 'UFA') });
+  const looker = (): string => teamWith(st, 'bubble');
+
+  it('better never costs less; a longer fair deal is worth more; a heavier deal is worth less', () => {
+    const t = looker();
+    const p = base();
+    const worse = fair({ ...p, overall: 80 }, 4), better = fair({ ...p, overall: 88 }, 4);
+    expect(playerValue(st, t, better)).toBeGreaterThanOrEqual(playerValue(st, t, worse));
+    expect(playerValue(st, t, fair(p, 5))).toBeGreaterThan(playerValue(st, t, fair(p, 2)));
+    expect(playerValue(st, t, fair(p, 4, 1.5))).toBeLessThan(playerValue(st, t, fair(p, 4, 1)));
+  });
+
+  it('an old man on a heavy deal is worth less than nothing', () => {
+    const t = looker();
+    const p = { ...base(), age: 35, overall: 80 };
+    const v = playerValue(st, t, fair(p, 3, 3));
+    expect(v).toBeLessThan(0);
+  });
+
+  // The brief's "overall 72 at the minimum" cannot be about nothing with the starting numbers: the market curve prices a 72 at $1.1M (RW, LD) to $3.8M (C, LW, RD), so a 72 on the
+  // minimum is a bargain worth 1 to 110 points. Stopped here and reported; the next test says what is true: a man whose market is the minimum.
+  it.skip('a depth man is worth about nothing', () => {});
+
+  it('a man whose market is the minimum is worth about nothing', () => {
+    const min = minimumHit(upperFor(st));
+    const p = { ...base(), overall: 60, contract: flatContract(st.season, 2, min, 'UFA') };
+    expect(Math.abs(playerValue(st, looker(), p))).toBeLessThan(3);
+  });
+
+  it('a contender pays more for a rental than a rebuilder, and less for a pick', () => {
+    const contender = teamWith(st, 'contending');
+    const rebuilder = ['rebuilding', 'retooling'].map((d) => directionsOf(st)).map((ds) => st.clubs.map((c) => c.id).find((x) => ds[x] === 'rebuilding'))[0] ?? teamWith(st, 'retooling');
+    expect(directionOf(st, contender)).toBe('contending');
+    expect(['rebuilding', 'retooling']).toContain(directionOf(st, rebuilder));
+    const p = { ...base(), overall: 88, age: 27 };
+    const rental = fair(p, 1);
+    expect(seasonShareLeft(st)).toBe(1);
+    expect(playerValue(st, contender, rental)).toBeGreaterThan(playerValue(st, rebuilder, rental));
+    const pick = { year: api.draftYear(st), round: 1, original: st.clubs[0]!.id, owner: st.clubs[0]!.id };
+    expect(pickValue(st, contender, pick)).toBeLessThan(pickValue(st, rebuilder, pick));
+  });
+
+  it('kept salary raises his value to the taker', () => {
+    const t = looker();
+    const heavy = fair(base(), 4, 1.8);
+    expect(playerValue(st, t, heavy, 0.5)).toBeGreaterThan(playerValue(st, t, heavy, 0));
+    expect(playerValue(st, t, heavy, 0.25)).toBeGreaterThan(playerValue(st, t, heavy, 0));
+    expect(playerValue(st, t, heavy, 0.5)).toBeGreaterThan(playerValue(st, t, heavy, 0.25));
+  });
+
+  it('a man with no contract left is worth nothing, in the season and in the summer', () => {
+    const t = looker();
+    expect(playerValue(st, t, { ...base(), contract: null })).toBe(0);
+    const summer = { ...st, offseason: {} as LeagueState['offseason'] };
+    expect(playerValue(summer, t, { ...fair(base(), 3), expiring: true })).toBe(0);
+    expect(playerValue(summer, t, fair(base(), 3))).toBeGreaterThan(0);
+    expect(seasonShareLeft(summer)).toBe(1);
+  });
+
+  it('the share of the season left falls with the games played and is nothing in the playoffs', () => {
+    expect(seasonShareLeft(st)).toBe(1);
+    const left = seasonShareLeft(half);
+    expect(left).toBeGreaterThan(0.1);
+    expect(left).toBeLessThan(0.4);
+    expect(seasonShareLeft({ ...half, phase: 'playoffs' })).toBe(0);
+  });
+
+  it('a need adds the share to a man who fills it', () => {
+    const t = teamWith(st, 'contending');
+    const goalies = (s: LeagueState, overall: number): LeagueState => ({ ...s, clubs: s.clubs.map((c) => (c.id === t ? { ...c, players: c.players.map((p) => (p.position === 'G' ? { ...p, overall } : p)) } : c)) });
+    const weak = goalies(st, 60), strong = goalies(st, 90);
+    expect(directionOf(weak, t)).toBe(directionOf(strong, t));
+    expect(needsOf(weak, t)).toContain('G1');
+    expect(needsOf(strong, t)).not.toContain('G1');
+    const other = st.clubs.map((c) => c.id).find((x) => x !== t)!;
+    const g = fair({ ...best(st, other, 'G'), overall: 88, age: 27 }, 3);
+    expect(fills(weak, t, g)).toBe(true);
+    expect(fills(strong, t, g)).toBe(false);
+    expect(playerValue(weak, t, g) / playerValue(strong, t, g)).toBeCloseTo(1 + T.need, 9);
+  });
+});
+
+describe('a prospect', () => {
+  it('a prospect is worth what his rank says, and 10% more to his own team', () => {
+    const held = st.prospects!.filter((p) => p.club !== null);
+    const own = held.find((p) => p.club === 'TOR')!;
+    const d = directionOf(st, 'TOR');
+    // His own team: the points of his slot, times its later weight, times the lift.
+    const v = prospectValue(st, 'TOR', own);
+    const asOther = v / T.ownProspect;
+    expect(v).toBeGreaterThan(0);
+    // Rank by the public's score among men with a team.
+    const slotOf = (pr: Prospect): number => 1 + (rankOf(pr) - 1) * T.prospectSlot;
+    function rankOf(pr: Prospect): number {
+      const score = (x: Prospect) => api.publicRank(st, x.year).indexOf(x.id);
+      void score;
+      return held.filter((q) => scoreOf(q) > scoreOf(pr) || (scoreOf(q) === scoreOf(pr) && q.id < pr.id)).length + 1;
+    }
+    function scoreOf(x: Prospect): number { return pub(x); }
+    expect(Math.abs(v - points(slotOf(own)) * T.later[d] * T.ownProspect)).toBeLessThan(1e-6);
+    expect(asOther).toBeCloseTo(points(slotOf(own)) * T.later[d], 6);
+    // A better prospect never costs less to the same team.
+    const ranked = held.slice().sort((a, b) => pub(b) - pub(a));
+    const top = ranked[0]!, mid = ranked[Math.floor(ranked.length / 2)]!;
+    const other = st.clubs.map((c) => c.id).find((x) => x !== top.club && x !== mid.club)!;
+    expect(prospectValue(st, other, top)).toBeGreaterThan(prospectValue(st, other, mid));
+    // Another team's read stays within 8% of the plain figure.
+    const plain = plainValue(st, { kind: 'prospect', id: top.id });
+    const o = prospectValue(st, other, top) / (plain * T.later[directionOf(st, other)]);
+    expect(o).toBeGreaterThan(0.92 - 1e-9);
+    expect(o).toBeLessThan(1.08 + 1e-9);
+  });
+});
+
+import { publicScore } from '../src/prospects';
+const pub = (p: Prospect): number => publicScore(st, p);
+
+describe('needs', () => {
+  it('needs name the weak slots', () => {
+    const t = 'TOR';
+    const weak = { ...st, clubs: st.clubs.map((c) => (c.id === t ? { ...c, players: c.players.map((p) => (p.position === 'G' ? { ...p, overall: 60 } : p)) } : c)) };
+    expect(needsOf(weak, t)).toContain('G1');
+    expect(needsOf(weak, t)).toContain('G2');
+    const all = st.clubs.map((c) => needsOf(st, c.id));
+    for (const n of all) for (const x of n) expect(['F1', 'F2', 'D1', 'D2', 'G1', 'G2', 'picks']).toContain(x);
+    // Ten teams are the lowest at each slot.
+    for (const slot of ['F1', 'F2', 'D1', 'D2', 'G1', 'G2'] as const) expect(all.filter((n) => n.includes(slot)).length).toBe(10);
+    // A rebuilding team needs picks, no other does.
+    const ds = directionsOf(st);
+    st.clubs.forEach((c, i) => expect(all[i]!.includes('picks')).toBe(ds[c.id] === 'rebuilding'));
+  });
+});
+
+describe('steady values', () => {
+  it('values are steady', () => {
+    const own = st.prospects!.find((p) => p.club === 'TOR')!;
+    const p = best(st, 'EDM');
+    expect(prospectValue(st, 'BOS', own)).toBe(prospectValue(mk(), 'BOS', own));
+    expect(assetValue(st, 'BOS', { kind: 'player', id: p.id })).toBe(assetValue(mk(), 'BOS', { kind: 'player', id: p.id }));
+    const a = prospectValue(st, 'BOS', own), b = prospectValue(st, 'CHI', own);
+    // Different teams, different read (direction and the team's own error).
+    const ds = directionsOf(st);
+    const unlike = st.clubs.map((c) => c.id).filter((x) => x !== 'TOR' && x !== 'BOS');
+    const seen = new Set(unlike.map((x) => prospectValue(st, x, own)));
+    expect(seen.size).toBeGreaterThan(1);
+    expect(a === b && ds.BOS === ds.CHI).toBe(false);
+    expect(() => assetValue(st, 'BOS', { kind: 'player', id: 'nobody' })).toThrow('no such asset');
+    expect(() => assetValue(st, 'BOS', { kind: 'prospect', id: 'nobody' })).toThrow('no such asset');
+    expect(() => assetValue(st, 'BOS', { kind: 'pick', year: 1999, round: 1, original: 'TOR' })).toThrow('no such asset');
+  });
+
+  it('the plain value has no direction in it', () => {
+    const p = { ...best(st, 'EDM'), age: 27, overall: 88 };
+    const q = { ...p, contract: flatContract(st.season, 1, Math.round((marketShare(p, st) * upperFor(st)) / 25_000) * 25_000, 'UFA') };
+    const s2: LeagueState = { ...st, clubs: st.clubs.map((c) => (c.id === 'EDM' ? { ...c, players: c.players.map((x) => (x.id === p.id ? q : x)) } : c)) };
+    // One season at a fair price, weights of 1: scale x (scarcity x (m - replacement x minimum) + (m - cost)).
+    const upper = upperFor(st), min = minimumHit(upper) / upper, m = marketShare(q, st), cost = q.contract.capHit / upper;
+    expect(plainValue(s2, { kind: 'player', id: p.id })).toBeCloseTo(T.scale * (T.scarcity * (m - T.replacement * min) + (m - cost)), 6);
+    // Two other teams with different directions read the same pick and prospect figure from the same call.
+    const pick = { kind: 'pick' as const, year: api.draftYear(st), round: 2, original: 'TOR' };
+    const prospect = st.prospects!.find((x) => x.club !== null)!;
+    expect(plainValue(st, pick)).toBeGreaterThan(0);
+    expect(plainValue(st, { kind: 'prospect', id: prospect.id })).toBeGreaterThan(0);
+    // Only the market and the state set it: the other direction weights do not move it.
+    const ds = directionsOf(st);
+    expect(new Set(Object.values(ds)).size).toBeGreaterThan(1);
+    expect(plainValue(st, pick)).toBeCloseTo(points(api.draftYear(st) === comingYearOf(st) ? 32 + 16.5 : 0), 6);
+  });
+});
+
+const comingYearOf = (s: LeagueState): number => api.draftYear(s);
+
+describe('in the summer', () => {
+  let summer: LeagueState;
+  beforeAll(() => { summer = openSummer(simUntil(mk(), fakeSim(), 'end')); }, 120000);
+
+  it('a pick of the open draft is worth its real number, and none once used', () => {
+    const d = summer.draft!;
+    const first = d.picks[0]!;
+    const original = first.from ?? first.club;
+    const pick = { kind: 'pick' as const, year: d.year, round: 1, original };
+    const owned = summer.trade!.picks.find((p) => p.year === d.year && p.round === 1 && p.original === original)!;
+    expect(expectedSlot(summer, owned)).toBe(1);
+    const looker = teamWith(summer, 'bubble');
+    expect(assetValue(summer, looker, pick)).toBeCloseTo(points(1) * T.later.bubble, 9);
+    expect(seasonShareLeft(summer)).toBe(1);
+    const after = draftSim(setDraftAuto(summer, true), 'next');
+    expect(after.draft!.picks[0]!.prospect).not.toBeNull();
+    expect(() => assetValue(after, looker, pick)).toThrow('no such asset');
+    // The second pick is still there, and falls by the table.
+    const second = after.draft!.picks[1]!;
+    if (after.draft!.picks[1]!.prospect === null) expect(assetValue(after, looker, { kind: 'pick', year: d.year, round: 1, original: second.from ?? second.club })).toBeCloseTo(points(2) * T.later.bubble, 9);
+    void draftPick; void onClock;
+  });
+
+  it('the men whose deals end have no seasons left', () => {
+    const t = teamWith(summer, 'bubble');
+    const expiring = summer.clubs.flatMap((c) => c.players).filter((p) => p.expiring === true);
+    expect(expiring.length).toBeGreaterThan(50);
+    for (const p of expiring.slice(0, 30)) expect(assetValue(summer, t, { kind: 'player', id: p.id })).toBe(0);
+    const signed = summer.clubs.flatMap((c) => c.players).filter((p) => p.expiring !== true && p.contract !== null && p.contract.years.length >= 3 && p.overall >= 85);
+    expect(signed.length).toBeGreaterThan(0);
+    expect(assetValue(summer, t, { kind: 'player', id: signed[0]!.id })).toBeGreaterThan(0);
+  });
+});

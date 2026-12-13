@@ -1,0 +1,255 @@
+/**
+ * What an asset is worth, in points, to the team looking (trades). One function, `assetValue`, for a player, a prospect or a pick; the page may ask it only for the GM's own team
+ * (`plainValue` is the same with every team's view taken out). A player is valued season by season on his contract (his worth less his cost, and what a good player is worth even
+ * at a fair price), a pick by where it is expected to fall, a prospect by his public rank turned into a pick; each team's direction weighs this season against later ones.
+ * Nothing here draws from a stream except a team's seeded error on another team's prospect (`trade:view:<season>:<team>`).
+ */
+import { draftYear } from './draft';
+import { streamOf } from './growth';
+import { firstYear, nextSeasonLabel } from './labels';
+import { nextUpper, upperFor } from './market';
+import { publicScore } from './prospects';
+import { TUNING } from './tuning';
+import { directionOf, groupOf, marketShare, minimumHit, teamPays } from './value';
+import type { Asset, LeaguePlayer, LeagueState, Need, OwnedPick, Prospect } from './types';
+
+const T = TUNING.trade;
+const NO_SUCH = 'no such asset';
+/** The team's average place in a draft round: the middle of 32. */
+const MIDDLE = 16.5;
+const SLOTS = ['F1', 'F2', 'D1', 'D2', 'G1', 'G2'] as const;
+type Slot = (typeof SLOTS)[number];
+
+/** Points at an overall slot of the draft: straight lines between the knots of `TUNING.trade.slots`, flat past the ends. */
+function pointsAt(slot: number): number {
+  const k = T.slots;
+  if (slot <= k[0]![0]) return k[0]![1];
+  for (let i = 1; i < k.length; i++) {
+    if (slot <= k[i]![0]) { const [x0, y0] = k[i - 1]!, [x1, y1] = k[i]!; return y0 + ((y1 - y0) * (slot - x0)) / (x1 - x0); }
+  }
+  return k[k.length - 1]![1];
+}
+
+const summerOf = (st: LeagueState): boolean => st.offseason !== null;
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The season
+// ---------------------------------------------------------------------------------------------------------------------
+
+const regularGames = new WeakMap<LeagueState['schedule'], number>();
+
+/** The share of the regular season still to play: 1 in the summer, games left over games in the regular season, 0 once the playoffs begin. */
+export function seasonShareLeft(st: LeagueState): number {
+  if (summerOf(st)) return 1;
+  if (st.phase !== 'regular') return 0;
+  let total = regularGames.get(st.schedule);
+  if (total === undefined) {
+    total = 0;
+    for (const g of st.schedule) if (g.round === undefined) total++;
+    regularGames.set(st.schedule, total);
+  }
+  if (total === 0) return 1;
+  let played = 0;
+  for (const c of st.clubs) played += st.records[c.id]?.gp ?? 0;
+  return Math.min(1, Math.max(0, 1 - played / (2 * total)));
+}
+
+/** The year of the draft a pick placed now is first used in: this summer's until it is done, then the next one. */
+const comingYear = (st: LeagueState): number => draftYear(st) + (st.draft?.done === true ? 1 : 0);
+
+// ---------------------------------------------------------------------------------------------------------------------
+// A player
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** The upper limit of the first season counted: next season's in the summer until `settleCaps` has raised it, else this season's. */
+function firstUpper(st: LeagueState): number {
+  return summerOf(st) && st.market !== undefined && st.market.step !== 'done' ? nextUpper(st) : st.capLimits.upper;
+}
+
+/** The factor on his worth going from the age before to `age`. */
+function ageStep(age: number): number {
+  const A = T.age;
+  if (age <= A.riseTo) return A.rise;
+  if (age <= A.levelTo) return 1;
+  if (age >= A.oldFrom) return A.oldFall;
+  return A.fall;
+}
+
+/** The weighted sum over the seasons his contract covers; `q0` is what he is worth a year now as a share of the upper limit. 0 with no contract season left. */
+function seasons(st: LeagueState, p: LeaguePlayer, keep: number, q0: number, now: number, later: number): number {
+  const c = p.contract;
+  if (c === null) return 0;
+  const summer = summerOf(st);
+  if (summer && p.expiring === true) return 0;
+  let label = summer ? nextSeasonLabel(st.season) : st.season;
+  const n = firstYear(c.through) - firstYear(label) + 1;
+  if (n <= 0) return 0;
+  const upper = upperFor(st), minShare = minimumHit(upper) / upper;
+  const base = firstUpper(st), left = seasonShareLeft(st);
+  let q = q0, sum = 0;
+  for (let y = 0; y < n; y++) {
+    if (y > 0) { q *= ageStep(p.age + y); label = nextSeasonLabel(label); }
+    const hit = y === 0 ? c.capHit : c.years.find((x) => x.season === label)?.capHit ?? c.capHit;
+    const cost = (hit * (1 - keep)) / (base * Math.pow(1 + TUNING.capLimits.raise, y));
+    const year = T.scarcity * Math.max(0, q - T.replacement * minShare) + (q - cost);
+    sum += y === 0 ? now * left * year : later * Math.pow(T.yearDiscount, y) * year;
+  }
+  return T.scale * sum;
+}
+
+/** The men of a team in a group (not `except`), best overall first. */
+const groupMen = (st: LeagueState, clubId: string, group: 'F' | 'D' | 'G', except?: string): number[] =>
+  (st.clubs.find((c) => c.id === clubId)?.players ?? []).filter((p) => groupOf(p.position) === group && p.id !== except).map((p) => p.overall).sort((a, b) => b - a);
+
+/** What `keep` of his cap hit kept by the sender does is in the cost; `fills` raises the whole. */
+export function playerValue(st: LeagueState, clubId: string, p: LeaguePlayer, keep = 0): number {
+  const d = directionOf(st, clubId);
+  const upper = upperFor(st);
+  const q0 = teamPays(st, clubId, d, p, upper) / upper;
+  const v = seasons(st, p, keep, q0, T.now[d], T.later[d]);
+  return fills(st, clubId, p) ? v * (1 + T.need) : v;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Needs
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** The mean overall of the men who would fill a slot (a missing man counts 0): the top 6 F, the next 6, the top 4 D, the next 2, the best G, the second. */
+function slotMeans(st: LeagueState, clubId: string): Record<Slot, number> {
+  const f = groupMen(st, clubId, 'F'), d = groupMen(st, clubId, 'D'), g = groupMen(st, clubId, 'G');
+  const mean = (list: number[], from: number, n: number): number => {
+    let s = 0;
+    for (let i = from; i < from + n; i++) s += list[i] ?? 0;
+    return s / n;
+  };
+  return { F1: mean(f, 0, 6), F2: mean(f, 6, 6), D1: mean(d, 0, 4), D2: mean(d, 4, 2), G1: mean(g, 0, 1), G2: mean(g, 1, 1) };
+}
+
+/** The slots a team needs: among the 10 lowest of the league at the slot's mean overall, and `picks` when the team is rebuilding. */
+export function needsOf(st: LeagueState, clubId: string): Need[] {
+  if (!st.clubs.some((c) => c.id === clubId)) throw new Error(`no team ${clubId}`);
+  const means = new Map(st.clubs.map((c) => [c.id, slotMeans(st, c.id)] as const));
+  const out: Need[] = [];
+  for (const slot of SLOTS) {
+    const order = st.clubs.map((c) => c.id).sort((a, b) => means.get(a)![slot] - means.get(b)![slot] || (a < b ? -1 : 1));
+    if (order.indexOf(clubId) < 10) out.push(slot);
+  }
+  if (directionOf(st, clubId) === 'rebuilding') out.push('picks');
+  return out;
+}
+
+/** Whether he would dress in a slot the team needs: his place among the team's men of his group (without him) is in that slot. */
+export function fills(st: LeagueState, clubId: string, p: LeaguePlayer): boolean {
+  const g = groupOf(p.position);
+  const rank = groupMen(st, clubId, g, p.id).filter((o) => o > p.overall).length + 1;
+  const slot: Slot | null = g === 'F' ? (rank <= 6 ? 'F1' : rank <= 12 ? 'F2' : null) : g === 'D' ? (rank <= 4 ? 'D1' : rank <= 6 ? 'D2' : null) : rank === 1 ? 'G1' : rank === 2 ? 'G2' : null;
+  return slot !== null && needsOf(st, clubId).includes(slot);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// A pick
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** The overall number of a pick of the draft that is open (null when there is none for its year); throws `no such asset` when it was used. */
+function openOverall(st: LeagueState, pick: Pick<OwnedPick, 'year' | 'round' | 'original'>): number | null {
+  const d = st.draft;
+  if (d === undefined || d === null || d.year !== pick.year) return null;
+  const at = d.picks.find((x) => x.round === pick.round && (x.from ?? x.club) === pick.original);
+  if (at === undefined) return null;
+  if (at.prospect !== null) throw new Error(NO_SUCH);
+  return at.overall;
+}
+
+/** Where a pick is expected to fall, 1 to 224: the real overall once the draft is open; before that the round's 32 places by the original team's points pace (worst first), pulled to the middle early in the season and for each year further out. */
+export function expectedSlot(st: LeagueState, pick: OwnedPick): number {
+  const open = openOverall(st, pick);
+  if (open !== null) return open;
+  const rows = st.clubs.map((c) => {
+    const r = st.records[c.id];
+    return { id: c.id, gp: r?.gp ?? 0, pct: r !== undefined && r.gp > 0 ? (2 * r.w + r.otl) / (2 * r.gp) : 0 };
+  }).sort((a, b) => a.pct - b.pct || (a.id < b.id ? -1 : 1));
+  const at = rows.findIndex((r) => r.id === pick.original);
+  if (at < 0) throw new Error(NO_SUCH);
+  const pace = Math.min(1, rows[at]!.gp / T.paceGames);
+  const further = Math.max(0, pick.year - comingYear(st));
+  const place = MIDDLE + (at + 1 - MIDDLE) * pace * Math.pow(1 - T.pull, further);
+  return (pick.round - 1) * 32 + place;
+}
+
+/** Points at the pick's expected slot, discounted a year away, times the team's weight on later seasons. */
+export function pickValue(st: LeagueState, clubId: string, pick: OwnedPick): number {
+  return pickPoints(st, pick) * T.later[directionOf(st, clubId)];
+}
+
+function pickPoints(st: LeagueState, pick: OwnedPick): number {
+  return pointsAt(expectedSlot(st, pick)) * Math.pow(T.pickYear, Math.max(0, pick.year - comingYear(st)));
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// A prospect
+// ---------------------------------------------------------------------------------------------------------------------
+
+const scores = new WeakMap<Prospect[], { sig: string; byId: Map<string, number>; held: Prospect[] }>();
+
+/** His rank (1 = best) by the public's score among every prospect with a team; ties by id. */
+function rankOf(st: LeagueState, pr: Prospect): number {
+  const all = st.prospects ?? [];
+  const held = all.filter((q) => q.club !== null);
+  const sig = `${st.seed}:${st.season}:${all.length}:${held.length}`;
+  let c = scores.get(all);
+  if (c === undefined || c.sig !== sig) {
+    c = { sig, byId: new Map(held.map((q) => [q.id, publicScore(st, q)] as const)), held };
+    scores.set(all, c);
+  }
+  const mine = c.byId.get(pr.id) ?? publicScore(st, pr);
+  let better = 0;
+  for (const [id, s] of c.byId) if (id !== pr.id && (s > mine || (s === mine && id < pr.id))) better++;
+  return better + 1;
+}
+
+const prospectSlot = (st: LeagueState, pr: Prospect): number => 1 + (rankOf(st, pr) - 1) * T.prospectSlot;
+
+/** The pick his rank is worth, times the team's weight on later seasons; 10% more to the team that holds him, and for any other a seeded error of up to 8% (`trade:view:<season>:<team>`). */
+export function prospectValue(st: LeagueState, clubId: string, pr: Prospect): number {
+  const base = pointsAt(prospectSlot(st, pr)) * T.later[directionOf(st, clubId)];
+  if (pr.club === clubId) return base * T.ownProspect;
+  const e = (streamOf(st.seed, pr.id, `trade:view:${st.season}:${clubId}`)() * 2 - 1) * 0.08;
+  return base * (1 + e);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Any asset
+// ---------------------------------------------------------------------------------------------------------------------
+
+function playerOf(st: LeagueState, id: string): LeaguePlayer {
+  for (const c of st.clubs) { const p = c.players.find((x) => x.id === id); if (p !== undefined) return p; }
+  throw new Error(NO_SUCH);
+}
+function prospectOf(st: LeagueState, id: string): Prospect {
+  const p = st.prospects?.find((x) => x.id === id);
+  if (p === undefined) throw new Error(NO_SUCH);
+  return p;
+}
+function pickOf(st: LeagueState, a: Extract<Asset, { kind: 'pick' }>): OwnedPick {
+  const p = st.trade?.picks.find((x) => x.year === a.year && x.round === a.round && x.original === a.original);
+  if (p === undefined) throw new Error(NO_SUCH);
+  openOverall(st, p);
+  return p;
+}
+
+/** What the team `clubId` thinks the asset is worth, in points. Throws `no such asset` when it cannot be found (a man on no team, a pick not owned or already used). */
+export function assetValue(st: LeagueState, clubId: string, a: Asset): number {
+  if (a.kind === 'player') return playerValue(st, clubId, playerOf(st, a.id), a.keep ?? 0);
+  if (a.kind === 'prospect') return prospectValue(st, clubId, prospectOf(st, a.id));
+  return pickValue(st, clubId, pickOf(st, a));
+}
+
+/** The same for no team: weights of 1 on this season and later ones, what the market pays (no team error), no need, no lift for a team's own prospect. */
+export function plainValue(st: LeagueState, a: Asset): number {
+  if (a.kind === 'player') {
+    const p = playerOf(st, a.id);
+    return seasons(st, p, a.keep ?? 0, marketShare(p, st), 1, 1);
+  }
+  if (a.kind === 'prospect') return pointsAt(prospectSlot(st, prospectOf(st, a.id)));
+  return pickPoints(st, pickOf(st, a));
+}
