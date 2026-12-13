@@ -81,3 +81,9 @@ Carried to the trades stage: a transactions log (an in-season signing stays on t
 ## Design written: trades (2026-12-08)
 
 Part 2 of the GM job (trades, owned draft picks, the trade deadline, kept salary, clauses, the Trades page) is designed in `2026-12-08-trades-design.md`. Left for later parts: GM personalities and trust, last calls and bluffs, talks, three-team trades, pick conditions, offer sheets, arbitration, waivers and the farm team, an "Auto trades" switch, pro scouting, the expansion start.
+
+## Owner, 2026-12-13: re-signing over days, talking, visual boxes
+
+"i would like the resign phase to be a few days. and we have the ability to talk to them. I also think i want more things to be visual, like maybe a red UFA box for when they are ufa or something like in the image i've sent." (The image: another hockey game's contract list, one column per season, a red UFA box in the season after a deal ends, coloured clause badges.)
+
+Designed in `2026-12-13-resign-days-and-talks-design.md`, plan `plans/2026-12-13-resign-days-and-talks.md`. **[my calls]** five days; wants (money, term, winning, staying) and a mood; four things to say and a clause as a sweetener; "thinking" answers the next morning; no promises yet (nothing reads them); no sentences in a real player's mouth.

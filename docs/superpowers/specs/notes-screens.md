@@ -185,3 +185,7 @@ Decisions the owner made while looking at screen designs on the design canvas. T
 - Owner, 2026-12-08: "a bit too many goalies in the first round, try to match it to nhl". Measured and fixed in the league (see the ledger); the NHL takes a goalie in the first round in about one draft in two, almost never in the top ten.
 - Owner, 2026-12-08 (comment on the Lineup page's Forward lines): "during playoffs these should also show playoff stats, if in playoffs, with a way to toggle regular seasons or something". Done (Version 52): once the team has played a playoff game the chips show playoff numbers (first, while the playoffs are on) with a Playoffs / Regular season switch beside Stats / Contract; a man with no playoff game shows a dash.
 - **Prospect panel traits.** The trait boxes are gone; the traits are the first lines of Likes (owner, 2026-12-08: "the boxes up top can be combined with the likes").
+
+## Visual marks over words (owner, 2026-12-13)
+
+"I also think i want more things to be visual, like maybe a red UFA box for when they are ufa." Standing rule (k): prefer a visual mark (a coloured box, a badge, an icon) over a word for any status; red UFA, amber RFA, clause badges; a contract list has one column per season.
