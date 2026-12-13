@@ -11,8 +11,10 @@ export function seasonLines(st: LeagueState): Record<string, CareerBook> {
   const year = firstYear(st.season);
   const out: Record<string, CareerBook> = {};
   const reg = st.stats.regular, po = st.stats.playoffs;
-  const skater = (b: LeagueState['stats']['regular']['skaters'][string]): SkaterLine => [year, b.club, b.gp, b.g, b.a, b.pm, b.pim, b.s, b.toi];
-  const goalie = (b: LeagueState['stats']['regular']['goalies'][string]): GoalieLine => [year, b.club, b.gp, b.w, b.l, b.otl, b.sa, b.ga, b.so, b.toi];
+  // A man traded this season shows every team he played for, as a real traded season does ("TOR,VAN").
+  const team = (b: { club: string; teams?: string[] }): string => (b.teams === undefined ? b.club : [...new Set([...b.teams, b.club])].join(','));
+  const skater = (b: LeagueState['stats']['regular']['skaters'][string]): SkaterLine => [year, team(b), b.gp, b.g, b.a, b.pm, b.pim, b.s, b.toi];
+  const goalie = (b: LeagueState['stats']['regular']['goalies'][string]): GoalieLine => [year, team(b), b.gp, b.w, b.l, b.otl, b.sa, b.ga, b.so, b.toi];
   for (const [id, s] of Object.entries(reg.skaters)) {
     if (s.gp === 0) continue;
     const q = po.skaters[id];

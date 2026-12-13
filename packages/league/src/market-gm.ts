@@ -23,7 +23,7 @@ const isRfa = (p: LeaguePlayer): boolean => p.contract?.expiry === 'RFA';
 const withMarket = (st: LeagueState, patch: Partial<MarketState>): LeagueState => ({ ...st, market: { ...marketOf(st), ...patch } });
 
 /** The team's stored cap made again from its players and dead money for the season a deal signed now starts in. */
-function recap(st: LeagueState, clubId: string): LeagueState {
+export function recap(st: LeagueState, clubId: string): LeagueState {
   // In the two windows every stored cap is still last season's: views read `capNext` there, and `settleCaps` sets them at the end.
   if (st.market !== undefined && (st.market.step === 'resign' || st.market.step === 'fa')) return st;
   const upper = upperFor(st);

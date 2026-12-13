@@ -158,14 +158,17 @@ export type StandingRow = {
 
 /** Raw running sums for one skater in one phase (regular season or playoffs). Seconds for ice time. */
 export type SkaterSums = {
-  club: string; gp: number; g: number; a: number; pm: number; pim: number;
+  club: string;
+  /** The teams he played for earlier this season, in order (a trade moves `club` to the new team). Absent: none. */
+  teams?: string[];
+  gp: number; g: number; a: number; pm: number; pim: number;
   /** Fighting majors; absent in a save from before fights (read as 0). */
   fights?: number;
   ppg: number; ppa: number; shg: number; sha: number; gwg: number;
   s: number; hits: number; blk: number; fow: number; fol: number; gv: number; tk: number;
   toi: number; toiPp: number; toiSh: number;
 };
-export type GoalieSums = { club: string; gp: number; gs: number; w: number; l: number; otl: number; ga: number; sa: number; sv: number; so: number; toi: number };
+export type GoalieSums = { club: string; /** As on `SkaterSums`. */ teams?: string[]; gp: number; gs: number; w: number; l: number; otl: number; ga: number; sa: number; sv: number; so: number; toi: number };
 export type StatBook = { skaters: Record<string, SkaterSums>; goalies: Record<string, GoalieSums> };
 
 /** A skater's line as an NHL stats page shows it. `toiPerGame` in seconds. */
@@ -215,7 +218,7 @@ export type PlayoffState = {
 
 export type NewsItem = {
   day: number; date: string;
-  kind: 'result' | 'hatTrick' | 'shutout' | 'milestone' | 'lineup' | 'playoffs' | 'series' | 'champion' | 'streak' | 'stars' | 'clinch' | 'eliminated';
+  kind: 'result' | 'hatTrick' | 'shutout' | 'milestone' | 'lineup' | 'playoffs' | 'series' | 'champion' | 'streak' | 'stars' | 'clinch' | 'eliminated' | 'trade';
   text: string;
   club?: string; player?: string; game?: string;
 };
@@ -382,7 +385,7 @@ export type FreeAgent = { player: LeaguePlayer; from: string | null; ask: Terms;
 /** One signing of the summer. `day` is the free-agency day of the signing: 0 outside free agency (the re-signing window, a signing in the season). */
 export type Signing = { id: string; name: string; position: string; from: string | null; to: string; years: number; capHit: number; day: number; kind: 'resign' | 'fa' | 'qualify' | 'fill' };
 /** Cap money a team still carries for a man it no longer has, through the season labelled `through`. */
-export type DeadMoney = { id: string; name: string; hit: number; through: string };
+export type DeadMoney = { id: string; name: string; hit: number; through: string; /** Salary kept by this team in a trade (not a buy-out). */ kept?: true };
 /** A computer team's standing offer to a free agent. */
 export type MarketBid = { player: string; club: string; terms: Terms };
 /** Where the GM's offer to a free agent stands today. */

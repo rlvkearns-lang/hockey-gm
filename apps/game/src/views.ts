@@ -193,7 +193,7 @@ function lastFive(st: LeagueState, played: GameSlot[], who: Map<string, { p: Lea
 
 /** How much a league item matters on the home page (higher first); the user club's items come before all of them. */
 const WEIGHT: Record<NewsItem['kind'], number> = {
-  champion: 9, series: 8, playoffs: 8, clinch: 7, eliminated: 6, stars: 5, hatTrick: 4, streak: 4, shutout: 3, milestone: 2, result: 1, lineup: 1,
+  champion: 9, series: 8, playoffs: 8, clinch: 7, eliminated: 6, stars: 5, hatTrick: 4, streak: 4, shutout: 3, milestone: 2, trade: 2, result: 1, lineup: 1,
 };
 const BIG = /reaches (40|50|60) goals|reaches (100|125) points|wins his 40th/;
 

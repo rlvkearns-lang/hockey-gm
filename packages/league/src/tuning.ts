@@ -390,5 +390,7 @@ export const TUNING = {
     need: 0.15, ownProspect: 1.1, pickYear: 0.9, pull: 0.5, paceGames: 30,
     slots: [[1, 160], [3, 110], [5, 85], [10, 62], [16, 50], [24, 40], [32, 34], [48, 22], [64, 16], [80, 12], [112, 7], [144, 4.5], [176, 3], [208, 2], [224, 1.5]],
     prospectSlot: 0.45,
+    /** A deal: assets a side, kept contracts a team may carry, the shares of a cap hit a team may keep, the teams on a modified clause's list, the trades kept in the record. */
+    deal: { pieces: 5, kept: 3, shares: [0.25, 0.5], noGo: 10, record: 300 },
   },
 } as const;

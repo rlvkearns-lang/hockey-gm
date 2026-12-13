@@ -76,3 +76,11 @@ export function goalieTotals(state: LeagueState, opts: { club?: string; playoffs
   }
   return out.sort((a, b) => b.w - a.w || b.savePct - a.savePct || (a.id < b.id ? -1 : 1));
 }
+
+/** The book with the man's row (if he has one) under `to`; the team it was under goes on the end of `teams`. A new book: the old one is untouched. */
+export function followBook(book: StatBook, id: string, to: string): StatBook {
+  const s = book.skaters[id], g = book.goalies[id];
+  if (s !== undefined && s.club !== to) return { ...book, skaters: { ...book.skaters, [id]: { ...s, club: to, teams: [...(s.teams ?? []), s.club] } } };
+  if (g !== undefined && g.club !== to) return { ...book, goalies: { ...book.goalies, [id]: { ...g, club: to, teams: [...(g.teams ?? []), g.club] } } };
+  return book;
+}
