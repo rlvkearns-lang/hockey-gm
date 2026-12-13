@@ -8,6 +8,7 @@ import type { FreeAgentRow, FreeAgentsView, MarketReply } from '../protocol';
 import { typeAbbr } from '../type-abbr';
 import { LOST_WORD, STAND_WORD } from '../views-market';
 import type { App } from './app';
+import { endBadge } from './badges';
 import { chip, h, playerLink, potStars } from './dom';
 import { cell, heldCell, offerForm, refusalLabel, runMarket, spaceCell } from './market';
 import { sortableTable, type Column } from './table';
@@ -91,6 +92,7 @@ export async function freeAgentsPage(app: App, root: HTMLElement): Promise<void>
       { key: 'type', label: 'Type', value: (r) => r.type ?? '', align: 'left', last: (r) => r.type === null, render: (r) => (r.type === null ? '' : h('span', { title: r.type }, typeAbbr(r.type) ?? r.type)) },
       { key: 'ovr', label: 'OVR', title: 'Overall rating', value: (r) => r.overall, class: 'strong' },
       ...(grows ? [{ key: 'pot', label: 'POT', title: 'Potential', value: (r: FreeAgentRow) => r.potential?.stars ?? 0, render: (r: FreeAgentRow) => (r.potential === null ? '' : potStars(r.potential.stars, r.potential)) }] : []),
+      { key: 'status', label: 'Status', value: () => 'UFA', align: 'left', sortable: false, render: () => endBadge('UFA') },
       { key: 'from', label: 'From', value: (r) => r.from ?? '', align: 'left', render: (r) => (r.from === null ? '—' : chip(r.from)) },
       { key: 'ask', label: 'Asks', value: (r) => r.ask.capHit, align: 'left', render: (r) => termsText(r.ask) },
       { key: 'offers', label: 'Offers', title: 'Teams with an offer to him', value: (r) => r.offers, render: (r) => (r.offers === 0 ? h('span', { class: 'faint' }, '—') : r.offers) },

@@ -330,7 +330,7 @@ describe('the re-signing days and the talk on the Contracts page', () => {
     for (const e of rows) {
       const c = rowOf(root, e.id).querySelector<HTMLSelectElement>('select[aria-label="Clause"]');
       if (e.clauses.length === 0) expect(c).toBeNull();
-      else expect([...c!.options].map((o) => o.textContent)).toEqual(['None', ...e.clauses]);
+      else expect([...c!.options].map((o) => o.textContent)).toEqual(['—', ...e.clauses]);
     }
     expect(rows.some((e) => e.clauses.length > 0)).toBe(true);
     expect(rows.some((e) => e.clauses.length === 0)).toBe(true);

@@ -4,15 +4,18 @@
  * redraws the page from its reply; a refusal is a short label by the band, cleared by the next action.
  */
 import { capM, termsText } from '../format';
-import type { DeadMoney } from '@hockey/league';
 import type { ContractRow, ContractsView, ExpiringRow, MarketReply } from '../protocol';
 import { SHORT_WORD } from '../views-market';
 import type { App } from './app';
-import { chip, h, playerLink } from './dom';
+import { chip, h, playerLink, potStars } from './dom';
+import { clauseBadge, endBadge } from './badges';
 import { cell, heldCell, offerForm, problemLabels, refusalLabel, runMarket, spaceCell } from './market';
 import { sortableTable, type Column } from './table';
 
 const MAX_YEARS = 7;
+/** The widths POS and NAME keep while the seasons scroll. */
+const POS_W = 58;
+const NAME_W = 160;
 
 /** The band: the cap in four cells, the signed counts, and the switch (and, in the re-signing window, the way on to free agency). */
 function band(v: ContractsView, act: (ask: () => Promise<MarketReply>) => void, app: App, note: string | null): HTMLElement[] {
@@ -68,7 +71,7 @@ function expiringTable(v: ContractsView, act: (ask: () => Promise<MarketReply>) 
     { key: 'pos', label: 'Pos', value: (r) => r.position, align: 'left', class: 'muted' },
     { key: 'ovr', label: 'OVR', title: 'Overall rating', value: (r) => r.overall, class: 'strong' },
     { key: 'last', label: 'Last', title: 'Last cap hit', value: (r) => r.lastHit ?? 0, render: (r) => (r.lastHit === null ? h('span', { class: 'faint' }, '—') : capM(r.lastHit)) },
-    { key: 'status', label: 'Status', value: (r) => r.status, align: 'left', class: 'muted' },
+    { key: 'status', label: 'Status', value: (r) => r.status, align: 'left', render: (r) => endBadge(r.status) },
     ...(open ? [{
       key: 'mood', label: 'Mood', value: (r: ExpiringRow) => MOOD_RANK[r.mood], align: 'left' as const,
       render: (r: ExpiringRow) => (r.signed !== null ? '' : h('span', { class: `mood${r.mood === 'Cold' || r.mood === 'Cool' ? ' mood-low' : r.mood === 'Warm' || r.mood === 'Keen' ? ' mood-high' : ''}` }, r.mood)),
@@ -93,9 +96,9 @@ function expiringTable(v: ContractsView, act: (ask: () => Promise<MarketReply>) 
         const said = answerOf(r);
         if (r.signed !== null || (open && r.closed !== null)) return said === '' ? '' : h('div', { class: 'offer-cell' }, said);
         const clause = r.clauses.length === 0 ? null
-          : h('select', { 'aria-label': 'Clause' }, h('option', { value: '' }, 'None'), ...r.clauses.map((c) => h('option', { value: c }, c)));
+          : h('select', { 'aria-label': 'Clause' }, h('option', { value: '' }, '—'), ...r.clauses.map((c) => h('option', { value: c }, c)));
         const form = offerForm({
-          maxYears: MAX_YEARS, start: r.ask, extra: clause === null ? [] : [clause],
+          maxYears: MAX_YEARS, start: r.ask, extra: clause === null ? [] : [clause], unit: false,
           buttons: (f) => [h('button', { type: 'button', class: 'mini', 'data-act': 'offer', 'aria-label': `Offer ${r.name}`, disabled: off || !r.canOffer, onclick: () => {
             const t = f.check();
             if (t !== null) act(() => app.client.offerResign(r.id, t, clause === null || clause.value === '' ? undefined : (clause.value as 'NTC' | 'NMC')));
@@ -159,17 +162,24 @@ function leagueTable(list: ContractsView['signedLeague']): HTMLElement {
   return sortableTable<S>(cols, list, { class: 'compact contracts-tbl league-signed' });
 }
 
+/** The tones the player page draws a potential in, as the certainty `potStars` takes. */
+const SURE_OF = { low: 'low', mid: 'medium', high: 'high', locked: null } as const;
+
 function contractsTable(v: ContractsView, app: App, act: (ask: () => Promise<MarketReply>) => void): HTMLElement {
   const buy = v.canBuyOut;
+  /** The first season after his deal ends: where the box goes. */
+  const endAt = (r: ContractRow): number => r.hits.filter((x) => x !== null).length;
   const cols: Column<ContractRow>[] = [
-    { key: 'name', label: 'Player', value: (r) => r.name, align: 'left', class: 'c-name', render: (r) => playerLink(r.id, r.name) },
-    { key: 'age', label: 'Age', value: (r) => r.age },
-    { key: 'pos', label: 'Pos', value: (r) => r.position, align: 'left', class: 'muted' },
+    { key: 'pos', label: 'POS', value: (r) => r.position, align: 'left', class: 'muted', stick: POS_W },
+    { key: 'name', label: 'NAME', value: (r) => r.name, align: 'left', class: 'c-name stick-name', render: (r) => playerLink(r.id, r.name), stick: NAME_W },
+    { key: 'pot', label: 'POT', title: 'Potential', align: 'left', value: (r) => r.potential?.stars ?? 0, render: (r) => (r.potential === null ? '' : potStars(r.potential.stars, { locked: r.potential.tone === 'locked', sure: SURE_OF[r.potential.tone] })) },
     { key: 'ovr', label: 'OVR', title: 'Overall rating', value: (r) => r.overall, class: 'strong' },
+    { key: 'age', label: 'AGE', value: (r) => r.age },
+    { key: 'clause', label: 'CLAUSE', value: (r) => r.clause ?? '', align: 'left', last: (r) => r.clause === null, render: (r) => clauseBadge(r.clause) ?? '' },
     ...v.seasons.map((s, i): Column<ContractRow> => ({
-      key: `s${i}`, label: s, value: (r) => r.hits[i] ?? 0, last: (r) => r.hits[i] === null, render: (r) => (r.hits[i] === null ? h('span', { class: 'faint' }, '—') : capM(r.hits[i]!)),
+      key: `s${i}`, label: s, value: (r) => r.hits[i] ?? 0, last: (r) => r.hits[i] === null,
+      render: (r) => (r.hits[i] !== null ? capM(r.hits[i]!) : endAt(r) === i ? endBadge(r.expiry) : ''),
     })),
-    { key: 'status', label: 'Status', value: (r) => r.expiry, align: 'left', class: 'muted' },
     ...(buy ? [{
       key: 'buy', label: '', value: () => 0, sortable: false, align: 'left' as const,
       render: (r: ContractRow) => h('button', { type: 'button', class: 'mini', 'data-act': 'buyout', 'aria-label': `Buy out ${r.name}`, onclick: (e: Event) => confirmRow(e.currentTarget as HTMLElement, r) }, 'Buy out'),
@@ -190,18 +200,19 @@ function contractsTable(v: ContractsView, app: App, act: (ask: () => Promise<Mar
     }).catch((e: Error) => app.status(`Not shown: ${e.message}`));
   }
   const table = sortableTable<ContractRow>(cols, v.rows, { class: 'compact contracts-tbl contracts', sort: { key: 's0', desc: true }, onRow: (r, tr) => { tr.dataset.id = r.id; } });
-  const foot = h('tr', null, h('th', { colspan: 4, class: 'l' }, 'Total'), ...v.totals.map((t) => h('td', { class: 'num' }, capM(t, 1))), buy ? h('td', null) : null, h('td', null));
-  table.querySelector('table')?.append(h('tfoot', null, foot));
+  /** Dead money and kept salary follow the players (they are not sorted), then the total of each season. */
+  const stuck = (cls: string, w: number, left: number, ...kids: (string | HTMLElement)[]): HTMLElement => {
+    const td = h('td', { class: cls }, ...kids);
+    td.style.left = `${left}px`; td.style.width = td.style.minWidth = td.style.maxWidth = `${w}px`;
+    return td;
+  };
+  const deadRows = v.dead.map((d) => h('tr', { class: 'dead-row' },
+    stuck('stick muted', POS_W, 0, d.kept ? 'Kept' : 'Buy-out'),
+    stuck('stick stick-name stick-last c-name', NAME_W, POS_W, d.name),
+    h('td', { colspan: 4 }), ...d.hits.map((x) => h('td', { class: 'num' }, x === null ? '' : capM(x))), buy ? h('td', null) : null));
+  const foot = h('tr', { class: 'total-row' }, h('th', { colspan: 6, class: 'l' }, 'Total'), ...v.totals.map((t) => h('td', { class: 'num' }, capM(t, 1))), buy ? h('td', null) : null);
+  table.querySelector('table')?.append(h('tfoot', null, ...deadRows, foot));
   return table;
-}
-
-function deadTable(list: DeadMoney[]): HTMLElement {
-  const cols: Column<DeadMoney>[] = [
-    { key: 'name', label: 'Player', value: (r) => r.name, align: 'left', render: (r) => playerLink(r.id, r.name) },
-    { key: 'hit', label: 'Cap hit', value: (r) => r.hit, render: (r) => capM(r.hit) },
-    { key: 'through', label: 'Through', value: (r) => r.through, align: 'left' },
-  ];
-  return sortableTable<DeadMoney>(cols, list, { class: 'compact dead-tbl' });
 }
 
 export async function contractsPage(app: App, root: HTMLElement): Promise<void> {
@@ -228,7 +239,6 @@ export async function contractsPage(app: App, root: HTMLElement): Promise<void> 
       expiring,
       v.signedLeague.length === 0 ? null : h('section', { class: 'panel' }, h('h2', null, `Signed around the league · ${v.signedLeague.length}`), leagueTable(v.signedLeague)),
       h('section', { class: 'panel' }, h('h2', null, `Contracts · ${v.rows.length}`), contractsTable(v, app, act)),
-      v.dead.length === 0 ? null : h('section', { class: 'panel' }, h('h2', null, 'Dead money'), deadTable(v.dead)),
     ].filter((x): x is HTMLElement => x !== null));
     if (y > 0) { try { window.scrollTo(0, y); } catch { /* not every host scrolls */ } }
   };

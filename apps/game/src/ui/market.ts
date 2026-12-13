@@ -31,7 +31,7 @@ export const millionsText = (capHit: number): string => String(+(capHit / 1e6).t
 export type OfferForm = { el: HTMLElement; terms(): Terms; /** The terms, or null (and the label "Enter a cap hit" shown) when the cap hit is empty, negative or not a number. */ check(): Terms | null; fill(t: Terms): void; years: HTMLSelectElement; hit: HTMLInputElement };
 
 /** Years, cap hit in $M (steps of 0.025), any extra control and the buttons the page gives it; prefilled with `start`. */
-export function offerForm(opts: { maxYears: number; start: Terms; buttons: (form: OfferForm) => HTMLElement[]; cls?: string; /** Controls between the cap hit and the buttons (the clause choice). */ extra?: HTMLElement[] }): OfferForm {
+export function offerForm(opts: { maxYears: number; start: Terms; buttons: (form: OfferForm) => HTMLElement[]; cls?: string; /** Controls between the cap hit and the buttons (the clause choice). */ extra?: HTMLElement[]; /** Draw the "M" after the cap hit (default true). */ unit?: boolean }): OfferForm {
   const years = h('select', { 'aria-label': 'Years' }, ...Array.from({ length: opts.maxYears }, (_, i) => h('option', { value: String(i + 1) }, i === 0 ? '1 yr' : `${i + 1} yrs`)));
   const hit = h('input', { type: 'number', 'aria-label': 'Cap hit in millions', min: '0', step: '0.025', inputmode: 'decimal' });
   const set = (t: Terms): void => { years.value = String(Math.min(opts.maxYears, Math.max(1, t.years))); hit.value = millionsText(t.capHit); };
@@ -48,7 +48,7 @@ export function offerForm(opts: { maxYears: number; start: Terms; buttons: (form
     },
   };
   const warn = h('span', { class: 'offer-warn', role: 'status', hidden: true }, 'Enter a cap hit');
-  form.el.append(years, h('span', { class: 'offer-hit' }, h('span', { class: 'offer-unit', 'aria-hidden': 'true' }, '$'), hit, h('span', { class: 'offer-unit', 'aria-hidden': 'true' }, 'M')), ...(opts.extra ?? []), ...opts.buttons(form), warn);
+  form.el.append(years, h('span', { class: 'offer-hit' }, h('span', { class: 'offer-unit', 'aria-hidden': 'true' }, '$'), hit, opts.unit === false ? null : h('span', { class: 'offer-unit', 'aria-hidden': 'true' }, 'M')), ...(opts.extra ?? []), ...opts.buttons(form), warn);
   return form;
 }
 

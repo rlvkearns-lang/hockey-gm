@@ -515,7 +515,13 @@ export type Views = {
 };
 
 /** The Contracts page: one row for each man signed for the coming season (an expiring man is in `expiring`, not here). `hits`: the cap hit in each of `seasons`, null where his deal does not cover it. `expiring` (row): his deal ends with the first season. */
-export type ContractRow = { id: string; name: string; age: number; position: string; overall: number; hits: (number | null)[]; expiry: 'UFA' | 'RFA'; expiring: boolean };
+export type ContractRow = {
+  id: string; name: string; age: number; position: string; overall: number; hits: (number | null)[]; expiry: 'UFA' | 'RFA'; expiring: boolean;
+  /** This season's clause, else the deal's. */
+  clause: 'NMC' | 'NTC' | 'M-NTC' | 'M-NMC' | null;
+  /** His potential as the player page shows it (null in a league without growth). */
+  potential: { stars: number; tone: 'low' | 'mid' | 'high' | 'locked' } | null;
+};
 /**
  * An expiring man (the summer's two windows only). `ask`: what he wants; `qualified`: a restricted man's rights kept (null for an unrestricted one); `refused`, `counter`, `short`: the talk
  * so far (`short` what was wrong with the last offer); `signed`: the terms once he signed (`ask` and `lastHit` then read his new deal).
@@ -545,7 +551,8 @@ export type ContractsView = {
   rows: ContractRow[]; totals: number[];
   cap: CapView;
   counts: { F: number; D: number; G: number };
-  dead: DeadMoney[];
+  /** Buy-outs and kept salary: the hit in each of `seasons` (null once it is paid off). */
+  dead: { name: string; kept: boolean; hits: (number | null)[] }[];
   step: 'season' | 'resign' | 'fa' | 'done';
   expiring: ExpiringRow[];
   /** The re-signing day (1 to `days`) in the window; 0 outside it. */

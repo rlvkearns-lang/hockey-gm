@@ -7,6 +7,7 @@ import { dateShort, money, pct3, signed, termsText, toi } from '../format';
 import type { Contract, ContractYear } from '@hockey/league';
 import type { CareerRow, GameLogRow, PlayerView } from '../protocol';
 import type { App } from './app';
+import { clauseBadge, endBadge } from './badges';
 import { clubLink, clubName, h, kv, potStars, section, stars, trendMark } from './dom';
 import { boxHref, resultLetter } from './games';
 import { sortableTable, type Column } from './table';
@@ -74,8 +75,7 @@ function contractBlock(c: Contract | null): HTMLElement {
     h('div', { class: 'kvs' },
       kv('Cap hit', money(c.capHit)),
       kv('Through', c.through),
-      c.clause === null ? null : kv('Clause', c.clause),
-      kv('After', c.expiry)),
+      h('div', { class: 'kv kv-boxes' }, endBadge(c.expiry), clauseBadge(c.clause))),
     sortableTable<ContractYear>(cols, c.years, { class: 'compact contract-years' }));
 }
 

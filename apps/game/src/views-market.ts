@@ -7,7 +7,7 @@ import {
   type ClubState, type GmOffer, type LeaguePlayer, type LeagueState, type LostReason, type Mood, type OfferStand, type ResignTalk, type Said, type Want,
 } from '@hockey/league';
 import { addDays } from './format';
-import type { CapView, ContractRow, ContractsView, ExpiringRow, MoodWord, FreeAgentRow, FreeAgentsView, NewsLine, OffseasonView } from './protocol';
+import type { CapView, ContractRow, Potential, ContractsView, ExpiringRow, MoodWord, FreeAgentRow, FreeAgentsView, NewsLine, OffseasonView } from './protocol';
 import { wholeRating } from './views';
 import { potentialOf } from './views-growth';
 
@@ -54,6 +54,10 @@ const SAY_LABEL: [Said, string][] = [['wants', 'What matters'], ['direction', 'O
 const afterTalks = (ask: { years: number; capHit: number }, ease: number | undefined): { years: number; capHit: number } =>
   (ease === undefined || ease === 1 ? ask : { years: ask.years, capHit: Math.round((ask.capHit * ease) / TUNING.market.round) * TUNING.market.round });
 
+/** The stars and the colour the player page draws a potential in. */
+const toneOf = (x: Potential | null): ContractRow['potential'] =>
+  (x === null ? null : { stars: x.stars, tone: x.locked ? 'locked' : x.sure === 'low' ? 'low' : x.sure === 'high' ? 'high' : 'mid' });
+
 const isRfa = (p: LeaguePlayer): boolean => p.contract?.expiry === 'RFA';
 
 export function contractsView(st: LeagueState): ContractsView {
@@ -69,8 +73,11 @@ export function contractsView(st: LeagueState): ContractsView {
     hits: seasons.map((s) => p.contract?.years.find((y) => y.season === s)?.capHit ?? null),
     expiry: p.contract?.expiry ?? 'UFA',
     expiring: p.contract !== null && p.contract.through === first,
+    clause: p.contract?.years.find((y) => y.season === first)?.clause ?? p.contract?.clause ?? null,
+    potential: toneOf(potentialOf(st, p.id)),
   })).sort((a, b) => (b.hits[0] ?? 0) - (a.hits[0] ?? 0) || b.overall - a.overall || (a.id < b.id ? -1 : 1));
-  const totals = seasons.map((_, i) => rows.reduce((a, r) => a + (r.hits[i] ?? 0), 0));
+  const dead: ContractsView['dead'] = (c.deadMoney ?? []).filter((d) => d.through >= first).map((d) => ({ name: d.name, kept: d.kept === true, hits: seasons.map((s) => (s <= d.through ? d.hit : null)) }));
+  const totals = seasons.map((_, i) => rows.reduce((a, r) => a + (r.hits[i] ?? 0), 0) + dead.reduce((a, d) => a + (d.hits[i] ?? 0), 0));
   const counts = { F: 0, D: 0, G: 0 };
   for (const p of signed) counts[groupOf(p.position)]++;
 
@@ -131,7 +138,7 @@ export function contractsView(st: LeagueState): ContractsView {
   const problems = m !== undefined && step !== 'season' ? marketProblems(st) : [];
   return {
     seasons, rows, totals, cap: capView(st), counts,
-    dead: (c.deadMoney ?? []).filter((d) => d.through >= first).map((d) => ({ ...d })),
+    dead,
     step, expiring, day: inResign ? Math.max(1, m.day) : 0, days: TUNING.market.resign.days, signedLeague, auto: m?.auto === true, problems,
     canBuyOut: m !== undefined && (step === 'resign' || step === 'fa' || step === 'done'),
   };

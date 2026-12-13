@@ -1124,6 +1124,22 @@ table.staff td.staff-name { font-weight: 600; }
   .staff-pick-head span:last-child { display: none; }
 }
 
+/* The boxes of the contract screens: how a deal ends and its clause. */
+.bx { display: inline-block; padding: 1px 5px; border: 1px solid currentColor; border-radius: 3px; font: 700 11px/1.3 var(--mono); letter-spacing: .08em; white-space: nowrap; vertical-align: middle; }
+.bx-ufa { color: var(--loss); background: rgba(240, 138, 122, .12); }
+.bx-rfa { color: var(--accent); background: rgba(232, 184, 74, .12); }
+.bx-nmc { color: var(--loss); background: rgba(240, 138, 122, .12); }
+.bx-ntc { color: var(--accent); background: rgba(232, 184, 74, .12); }
+.bx-mod { color: var(--win); background: rgba(143, 214, 160, .12); }
+.kv.kv-boxes { display: inline-flex; gap: 6px; align-items: center; }
+table.contracts .stars.pot { font-size: 13px; }
+table.contracts tr.dead-row td { color: var(--muted); }
+table.contracts tfoot td, table.contracts tfoot th { border-top: 0; }
+table.contracts tfoot tr.total-row td, table.contracts tfoot tr.total-row th { border-top: 1px solid var(--text); }
+table.contracts tfoot tr.dead-row td { padding: 6px 6px; font: 500 13px/1.2 var(--mono); }
+table.contracts tfoot tr.dead-row td.muted, table.contracts tfoot tr.dead-row td.c-name { font: 500 13px/1.2 var(--sans); text-align: left; }
+table.contracts tfoot tr.dead-row td.muted { font-size: 11px; }
+table.contracts tr.dead-row td.stick, table.contracts tr.dead-row td.stick-name { background: var(--bg); }
 /* Contracts and Free agents: the band is the Draft page's; the offer form sits in a row of the table (Contracts) or beside it (Free agents). */
 .page-contracts h2, .page-free-agents h2, .os-steps { font-size: 12px; }
 .page-contracts span.chip, .page-free-agents span.chip, .page-offseason span.chip { font-size: 12px; }
@@ -1167,12 +1183,20 @@ table.contracts-tbl td.c-answer { white-space: normal; min-width: 170px; }
 .ask-move.down { color: var(--win); }
 .ask-move.up { color: var(--loss); }
 .offer-wrap[hidden] { display: none; }
-.offer select[aria-label="Clause"] { width: 4.8em; }
-table.expiring th, table.expiring td { padding-left: 4px; padding-right: 4px; }
-.talk-cell { display: flex; flex-wrap: wrap; gap: 4px; }
+.offer select[aria-label="Clause"] { width: 3.8em; }
+table.expiring th, table.expiring td { padding-left: 3px; padding-right: 3px; }
+table.expiring .offer select { width: 4.1em; padding-left: 3px; padding-right: 0; }
+table.expiring .offer-hit input { width: 54px; }
+table.expiring .offer select[aria-label="Clause"] { width: 3.3em; }
+table.expiring .offer { gap: 3px; }
+table.expiring .offer button.mini { padding: 4px 7px; }
+table.expiring .wants { gap: 2px; }
+table.expiring .wants .chip-want { letter-spacing: 0; }
+.talk-cell { display: flex; flex-wrap: nowrap; gap: 4px; }
 .offer-cell { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; white-space: normal; }
-table.expiring .offer { flex-wrap: wrap; }
-.chip-want { padding: 0 3px; font-size: 10px; }
+table.expiring .offer { flex-wrap: nowrap; }
+table.expiring .offer:has(.offer-warn:not([hidden])) { flex-wrap: wrap; }
+.chip-want { padding: 0 2px; font-size: 11px; }
 tr.talk-row td { padding: 6px; background: var(--raised); border-bottom: 1px solid var(--line); }
 tr.talk-row .talk { position: sticky; left: 0; display: flex; flex-wrap: wrap; gap: 6px; width: min(100vw - 56px, 520px); box-sizing: border-box; }
 table.league-signed td.c-name { font-weight: 500; }
