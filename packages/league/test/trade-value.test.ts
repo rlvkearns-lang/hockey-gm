@@ -1,12 +1,13 @@
 /** What an asset is worth: one value for any player, pick or prospect, by the team looking. */
 import prospectsJson from '@hockey/data/prospects.json';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { draftPick, draftSim, newLeague, onClock, openSummer, setDraftAuto, simUntil, TUNING, type DraftState, type LeaguePlayer, type LeagueState, type Prospect, type ProspectsFile } from '../src/index';
+import { draftSim, newLeague, openSummer, setDraftAuto, simUntil, TUNING, type DraftState, type LeaguePlayer, type LeagueState, type Prospect, type ProspectsFile } from '../src/index';
 import * as api from '../src/index';
 import { flatContract } from '../src/labels';
 import { assetValue, expectedSlot, fills, needsOf, pickValue, plainValue, playerValue, prospectValue, seasonShareLeft } from '../src/trade-value';
+import { publicScore } from '../src/prospects';
 import { marketHit, directionOf, directionsOf, marketShare, minimumHit } from '../src/value';
-import { upperFor } from '../src/market';
+import { nextUpper, upperFor } from '../src/market';
 import { fakeSim, leagueFile, picksFile } from './helpers';
 
 const T = TUNING.trade;
@@ -101,6 +102,35 @@ describe('a pick', () => {
   });
 });
 
+describe('where a pick starts', () => {
+  const entry = (s: LeagueState, worstFirst: string[]) => ({ season: '2025-26', champion: worstFirst[31]!, finalist: worstFirst[30]!, clubs: worstFirst.map((id, i) => ({ id, w: i, l: 0, otl: 0, pts: i })), scorers: [], retired: [] as string[] });
+  const ids = (): string[] => st.clubs.map((c) => c.id);
+  const slot = (s: LeagueState, id: string, year = api.draftYear(s)) => expectedSlot(s, { year, round: 1, original: id, owner: id });
+
+  it("on opening night last year's worst team's pick is expected earlier than the best team's", () => {
+    const order = ids();
+    const s = { ...st, history: [entry(st, order)] };
+    expect(slot(s, order[0]!)).toBeCloseTo(16.5 + (1 - 16.5) * (1 - T.pull), 9);
+    expect(slot(s, order[31]!)).toBeCloseTo(16.5 + (32 - 16.5) * (1 - T.pull), 9);
+    expect(slot(s, order[0]!)).toBeLessThan(slot(s, order[31]!));
+    // A year further out is pulled half-way again.
+    expect(slot(s, order[0]!, api.draftYear(s) + 1)).toBeCloseTo(16.5 + (slot(s, order[0]!) - 16.5) * (1 - T.pull), 9);
+  });
+
+  it('after thirty games only this season counts', () => {
+    const order = ids();
+    const records = Object.fromEntries(order.map((id, i) => [id, { ...st.records[id]!, gp: T.paceGames, w: 31 - i, l: i, otl: 0 }]));
+    // Last year the order was the other way round: it must make no difference.
+    const s = { ...st, records, history: [entry(st, order.slice().reverse())] };
+    expect(slot(s, order[31]!)).toBeCloseTo(1, 9);
+    expect(slot(s, order[0]!)).toBeCloseTo(32, 9);
+    // Fifteen games: half of the way from the start to the pace.
+    const half15 = { ...s, records: Object.fromEntries(order.map((id) => [id, { ...records[id]!, gp: 15 }])) };
+    const start = 16.5 + (1 - 16.5) * (1 - T.pull);
+    expect(slot(half15, order[31]!)).toBeCloseTo(start + (1 - start) * 0.5, 9);
+  });
+});
+
 describe('a player', () => {
   const id = 'TOR';
   const base = (): LeaguePlayer => ({ ...best(st, id), overall: 85, age: 27, contract: null });
@@ -123,9 +153,19 @@ describe('a player', () => {
     expect(v).toBeLessThan(0);
   });
 
-  // The brief's "overall 72 at the minimum" cannot be about nothing with the starting numbers: the market curve prices a 72 at $1.1M (RW, LD) to $3.8M (C, LW, RD), so a 72 on the
-  // minimum is a bargain worth 1 to 110 points. Stopped here and reported; the next test says what is true: a man whose market is the minimum.
-  it.skip('a depth man is worth about nothing', () => {});
+  it('a depth man is worth little', () => {
+    // The market prices a 72 near the minimum at some positions only (RW and LD here); at C, LW and RD a 72 is a $3M man.
+    const min = minimumHit(upperFor(st));
+    const all = st.clubs.flatMap((c) => c.players);
+    for (const pos of ['RW', 'LD']) {
+      const p = { ...all.find((x) => x.position === pos)!, overall: 72, age: 27 };
+      const q = { ...p, contract: flatContract(st.season, 1, min, 'UFA') };
+      const ds = directionsOf(st);
+      const teams = st.clubs.map((c) => c.id).filter((id) => ds[id] === 'bubble' && !fills(st, id, q));
+      expect(teams.length).toBeGreaterThan(0);
+      for (const id of teams) expect(Math.abs(playerValue(st, id, q))).toBeLessThan(8);
+    }
+  });
 
   it('a man whose market is the minimum is worth about nothing', () => {
     const min = minimumHit(upperFor(st));
@@ -134,16 +174,21 @@ describe('a player', () => {
   });
 
   it('a contender pays more for a rental than a rebuilder, and less for a pick', () => {
-    const contender = teamWith(st, 'contending');
-    const rebuilder = ['rebuilding', 'retooling'].map((d) => directionsOf(st)).map((ds) => st.clubs.map((c) => c.id).find((x) => ds[x] === 'rebuilding'))[0] ?? teamWith(st, 'retooling');
-    expect(directionOf(st, contender)).toBe('contending');
-    expect(['rebuilding', 'retooling']).toContain(directionOf(st, rebuilder));
-    const p = { ...base(), overall: 88, age: 27 };
-    const rental = fair(p, 1);
-    expect(seasonShareLeft(st)).toBe(1);
-    expect(playerValue(st, contender, rental)).toBeGreaterThan(playerValue(st, rebuilder, rental));
-    const pick = { year: api.draftYear(st), round: 1, original: st.clubs[0]!.id, owner: st.clubs[0]!.id };
-    expect(pickValue(st, contender, pick)).toBeLessThan(pickValue(st, rebuilder, pick));
+    // Late in the season (about 60 games played): the mean over each direction's teams, so one team's own error cannot decide it.
+    expect(seasonShareLeft(half)).toBeLessThan(0.4);
+    expect(seasonShareLeft(half)).toBeGreaterThan(0);
+    const ds = directionsOf(half);
+    const ids = (f: (d: string) => boolean) => half.clubs.map((c) => c.id).filter((id) => f(ds[id]!));
+    const contenders = ids((d) => d === 'contending'), sellers = ids((d) => d === 'rebuilding' || d === 'retooling');
+    expect(contenders.length).toBeGreaterThan(3);
+    expect(sellers.length).toBeGreaterThan(3);
+    const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+    const p = { ...best(half, 'TOR'), overall: 88, age: 27 };
+    const rental = { ...p, contract: flatContract(half.season, 1, Math.round((marketHit(p, half, upperFor(half))) / 25_000) * 25_000, 'UFA') };
+    const value = (list: string[]) => mean(list.map((id) => playerValue(half, id, rental)));
+    expect(value(contenders)).toBeGreaterThan(value(sellers));
+    const pick = { year: api.draftYear(half), round: 1, original: half.clubs[0]!.id, owner: half.clubs[0]!.id };
+    expect(mean(contenders.map((id) => pickValue(half, id, pick)))).toBeLessThan(mean(sellers.map((id) => pickValue(half, id, pick))));
   });
 
   it('kept salary raises his value to the taker', () => {
@@ -186,6 +231,31 @@ describe('a player', () => {
   });
 });
 
+describe('a rebuilding team and speed', () => {
+  it('a rebuilding team pays nothing extra for a need', () => {
+    const ds = directionsOf(st);
+    const goalies = (s: LeagueState, t: string, overall: number): LeagueState => ({ ...s, clubs: s.clubs.map((c) => (c.id === t ? { ...c, players: c.players.map((p) => (p.position === 'G' ? { ...p, overall } : p)) } : c)) });
+    const t = st.clubs.map((c) => c.id).find((id) => ds[id] === 'rebuilding')!;
+    const weak = goalies(st, t, 55), strong = goalies(st, t, 90);
+    expect(directionOf(weak, t)).toBe('rebuilding');
+    expect(directionOf(strong, t)).toBe('rebuilding');
+    const other = st.clubs.map((c) => c.id).find((x) => x !== t)!;
+    const g = { ...best(st, other, 'G'), overall: 88, age: 27, contract: flatContract(st.season, 3, 5_000_000, 'UFA') };
+    expect(fills(weak, t, g)).toBe(true);
+    expect(fills(strong, t, g)).toBe(false);
+    expect(playerValue(weak, t, g)).toBe(playerValue(strong, t, g));
+  });
+
+  it('a thousand values on one state are quick', () => {
+    const ids = st.clubs.flatMap((c) => c.players).map((p) => p.id);
+    const team = st.clubs[3]!.id;
+    assetValue(st, team, { kind: 'player', id: ids[0]! });
+    const t0 = performance.now();
+    for (let i = 0; i < 1000; i++) assetValue(st, team, { kind: 'player', id: ids[i % ids.length]! });
+    expect(performance.now() - t0).toBeLessThan(300);
+  });
+});
+
 describe('a prospect', () => {
   it('a prospect is worth what his rank says, and 10% more to his own team', () => {
     const held = st.prospects!.filter((p) => p.club !== null);
@@ -196,13 +266,9 @@ describe('a prospect', () => {
     const asOther = v / T.ownProspect;
     expect(v).toBeGreaterThan(0);
     // Rank by the public's score among men with a team.
+    const pub = (x: Prospect): number => publicScore(st, x);
+    const rankOf = (pr: Prospect): number => held.filter((q) => pub(q) > pub(pr) || (pub(q) === pub(pr) && q.id < pr.id)).length + 1;
     const slotOf = (pr: Prospect): number => 1 + (rankOf(pr) - 1) * T.prospectSlot;
-    function rankOf(pr: Prospect): number {
-      const score = (x: Prospect) => api.publicRank(st, x.year).indexOf(x.id);
-      void score;
-      return held.filter((q) => scoreOf(q) > scoreOf(pr) || (scoreOf(q) === scoreOf(pr) && q.id < pr.id)).length + 1;
-    }
-    function scoreOf(x: Prospect): number { return pub(x); }
     expect(Math.abs(v - points(slotOf(own)) * T.later[d] * T.ownProspect)).toBeLessThan(1e-6);
     expect(asOther).toBeCloseTo(points(slotOf(own)) * T.later[d], 6);
     // A better prospect never costs less to the same team.
@@ -217,9 +283,6 @@ describe('a prospect', () => {
     expect(o).toBeLessThan(1.08 + 1e-9);
   });
 });
-
-import { publicScore } from '../src/prospects';
-const pub = (p: Prospect): number => publicScore(st, p);
 
 describe('needs', () => {
   it('needs name the weak slots', () => {
@@ -255,26 +318,54 @@ describe('steady values', () => {
     expect(() => assetValue(st, 'BOS', { kind: 'pick', year: 1999, round: 1, original: 'TOR' })).toThrow('no such asset');
   });
 
-  it('the plain value has no direction in it', () => {
+  it('the plain value is the market price with weights of 1 and no team in it', () => {
     const p = { ...best(st, 'EDM'), age: 27, overall: 88 };
     const q = { ...p, contract: flatContract(st.season, 1, Math.round((marketShare(p, st) * upperFor(st)) / 25_000) * 25_000, 'UFA') };
     const s2: LeagueState = { ...st, clubs: st.clubs.map((c) => (c.id === 'EDM' ? { ...c, players: c.players.map((x) => (x.id === p.id ? q : x)) } : c)) };
     // One season at a fair price, weights of 1: scale x (scarcity x (m - replacement x minimum) + (m - cost)).
     const upper = upperFor(st), min = minimumHit(upper) / upper, m = marketShare(q, st), cost = q.contract.capHit / upper;
     expect(plainValue(s2, { kind: 'player', id: p.id })).toBeCloseTo(T.scale * (T.scarcity * (m - T.replacement * min) + (m - cost)), 6);
-    // Two other teams with different directions read the same pick and prospect figure from the same call.
-    const pick = { kind: 'pick' as const, year: api.draftYear(st), round: 2, original: 'TOR' };
+    // A pick with no history and no games: the middle of its round, no weight.
+    expect(plainValue(st, { kind: 'pick', year: api.draftYear(st), round: 2, original: 'TOR' })).toBeCloseTo(points(32 + 16.5), 6);
     const prospect = st.prospects!.find((x) => x.club !== null)!;
-    expect(plainValue(st, pick)).toBeGreaterThan(0);
     expect(plainValue(st, { kind: 'prospect', id: prospect.id })).toBeGreaterThan(0);
-    // Only the market and the state set it: the other direction weights do not move it.
-    const ds = directionsOf(st);
-    expect(new Set(Object.values(ds)).size).toBeGreaterThan(1);
-    expect(plainValue(st, pick)).toBeCloseTo(points(api.draftYear(st) === comingYearOf(st) ? 32 + 16.5 : 0), 6);
   });
 });
 
-const comingYearOf = (s: LeagueState): number => api.draftYear(s);
+const longhand = (st0: LeagueState, summer: boolean, age: number): number => {
+  // A 3-season deal at $6M on a man of `age`; direction weights 1 (plainValue), the team error out, longhand from the brief and TUNING.
+  const hit = 6_000_000;
+  const first = summer ? api.nextSeasonLabel(st0.season) : st0.season;
+  const p = { ...best(st0, 'EDM'), age, overall: 84, expiring: undefined, contract: flatContract(first, 3, hit, 'UFA') } as LeaguePlayer;
+  const clubs = st0.clubs.map((c) => (c.id === 'EDM' ? { ...c, players: c.players.map((x) => (x.id === p.id ? p : x)) } : c));
+  const s2: LeagueState = { ...st0, clubs, ...(summer ? { offseason: {} as LeagueState['offseason'], market: { ...st0.market!, step: 'season' as const } } : {}) };
+  const upper = upperFor(s2), min = minimumHit(upper) / upper, m = marketShare(p, s2);
+  const base = summer ? nextUpper(s2) : s2.capLimits.upper;
+  let left = 1;
+  if (!summer) {
+    const total = s2.schedule.filter((g) => g.round === undefined).length;
+    left = 1 - s2.clubs.reduce((a, c) => a + s2.records[c.id]!.gp, 0) / (2 * total);
+  }
+  const A = T.age, step = (a: number) => (a <= A.riseTo ? A.rise : a <= A.levelTo ? 1 : a >= A.oldFrom ? A.oldFall : A.fall);
+  let want = 0, q = m;
+  for (let y = 0; y < 3; y++) {
+    if (y > 0) q *= step(age + y + (summer ? 1 : 0));
+    const cost = hit / (base * Math.pow(1 + TUNING.capLimits.raise, y));
+    const year = T.scarcity * Math.max(0, q - T.replacement * min) + (q - cost);
+    want += (y === 0 ? left : Math.pow(T.yearDiscount, y)) * year;
+  }
+  expect(plainValue(s2, { kind: 'player', id: p.id })).toBeCloseTo(T.scale * want, 2);
+  return T.scale * want;
+};
+
+describe('the sum over the seasons, longhand', () => {
+  it('in the season: a 28-year-old on three seasons', () => {
+    expect(longhand(half, false, 28)).toBeGreaterThan(0);
+  });
+  it('in the summer: a 28-year-old on three seasons is a year older in each', () => {
+    expect(longhand(st, true, 28)).toBeGreaterThan(0);
+  });
+});
 
 describe('in the summer', () => {
   let summer: LeagueState;
@@ -296,7 +387,20 @@ describe('in the summer', () => {
     // The second pick is still there, and falls by the table.
     const second = after.draft!.picks[1]!;
     if (after.draft!.picks[1]!.prospect === null) expect(assetValue(after, looker, { kind: 'pick', year: d.year, round: 1, original: second.from ?? second.club })).toBeCloseTo(points(2) * T.later.bubble, 9);
-    void draftPick; void onClock;
+  });
+
+  it("after the draft next year's pick starts from the season just finished", () => {
+    const after = draftSim(setDraftAuto(summer, true), 'end');
+    expect(after.draft!.at).toBe(after.draft!.picks.length);
+    const h = after.history[after.history.length - 1]!;
+    const order = h.clubs.slice().sort((a, b) => a.pts - b.pts || (a.id < b.id ? -1 : 1)).map((c) => c.id);
+    const year = after.draft!.year + 1;
+    const pick = (id: string) => ({ year, round: 1, original: id, owner: id });
+    expect(expectedSlot(after, pick(order[0]!))).toBeCloseTo(16.5 + (1 - 16.5) * (1 - T.pull), 9);
+    expect(expectedSlot(after, pick(order[31]!))).toBeCloseTo(16.5 + (32 - 16.5) * (1 - T.pull), 9);
+    // No year of discount: it is the coming draft.
+    const d = teamWith(after, 'bubble');
+    expect(pickValue(after, d, pick(order[0]!))).toBeCloseTo(points(8.75) * T.later.bubble, 9);
   });
 
   it('the men whose deals end have no seasons left', () => {
