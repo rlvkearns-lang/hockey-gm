@@ -2,7 +2,7 @@
 import prospectsJson from '@hockey/data/prospects.json';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
-  clubUnits, coachSetup, draftSim, loadFromJson, newLeague, openSummer, saveToJson, setDraftAuto, simDay, simUntil, startNextSeason, marketSim,
+  clubUnits, coachSetup, draftSim, skaterTotals, goalieTotals, loadFromJson, newLeague, openSummer, saveToJson, setDraftAuto, simDay, simUntil, startNextSeason, marketSim,
   type ClubState, type Deal, type LeaguePlayer, type LeagueState, type ProspectsFile,
 } from '../src/index';
 import { lockKey } from '../src/coach';
@@ -14,6 +14,7 @@ import { expectedSlot } from '../src/trade-value';
 import { addDays } from '../src/util';
 import { assetText, cannotTrade, deadlineDay, makeTrade, noGo, tradeOpen, waives } from '../src/trade';
 import { directionOf, groupOf } from '../src/value';
+import { recap } from '../src/market-gm';
 import { fakeSim, leagueFile, picksFile } from './helpers';
 
 const file = prospectsJson as unknown as ProspectsFile;
@@ -71,6 +72,18 @@ beforeAll(() => {
   summer = openSummer(ended);
   resign = draftSim(setDraftAuto(summer, true), 'end');
 }, 240000);
+
+describe('the stored cap', () => {
+  it('a new league with trades stores the cap the rules use', () => {
+    for (const c of st.clubs) {
+      const fresh = club(recap(st, c.id), c.id).cap;
+      expect(c.cap).toEqual(fresh);
+      expect(c.cap.dead).toBe(0);
+    }
+    const plainLeague = newLeague(leagueFile(), 'VAN', 3, { growth: true, prospects: file, market: true });
+    for (const c of plainLeague.clubs) expect(c.cap).toEqual(leagueFile().clubs.find((x) => x.id === c.id)!.cap);
+  });
+});
 
 describe('the window', () => {
   it('the deadline is the first Friday of March', () => {
@@ -241,12 +254,23 @@ describe('the rules of a deal', () => {
     expect(count(club(cut, 'TOR'), 'F')).toBe(12);
     expect(cannotTrade(cut, deal('TOR', looseClub(cut, 'F', ['TOR']).id, [asP(club(cut, 'TOR').players.find((p) => groupOf(p.position) === 'F' && plain(p))!)]))).toBe('Too few to dress');
     // In the summer there is no dressing minimum.
-    const gs = summer.clubs.find((c) => count(c, 'G') === 2 && c.id !== 'VAN');
-    if (gs !== undefined) {
-      const gm = gs.players.find((p) => p.position === 'G' && plain(p));
-      const tk = summer.clubs.find((c) => c.id !== gs.id && count(c, 'G') < LIMIT.G)!;
-      if (gm !== undefined) expect(cannotTrade(summer, deal(gs.id, tk.id, [asP(gm)]))).not.toBe('Too few to dress');
-    }
+    const gs = summer.clubs.find((c) => count(c, 'G') === 2 && c.id !== 'VAN' && c.players.some((p) => p.position === 'G' && plain(p)))!;
+    expect(gs).toBeDefined();
+    const gm = gs.players.find((p) => p.position === 'G' && plain(p))!;
+    expect(cannotTrade(summer, deal(gs.id, looseClub(summer, 'G', [gs.id]).id, [asP(gm)]))).toBeNull();
+  });
+  it('a team over a limit may swap but not add', () => {
+    const fat: LeagueState = { ...st, clubs: st.clubs.map((c) => (c.id === 'TOR' ? { ...c, players: [...c.players, ...menOf(st, 'VAN', 'F').slice(0, 18 - count(c, 'F')).map((p, i) => ({ ...p, id: `fat${i}` }))] } : c)) };
+    expect(count(club(fat, 'TOR'), 'F')).toBe(18);
+    const out = menOf(fat, 'TOR', 'F').find((p) => !p.id.startsWith('fat'))!;
+    const inn = menOf(fat, 'VAN', 'F').find((p) => cannotTrade(fat, deal('TOR', 'VAN', [asP(out)], [asP(p)])) === null);
+    expect(inn).toBeDefined();
+    expect(cannotTrade(fat, deal('TOR', 'VAN', [asP(menOf(fat, 'TOR', 'D')[0]!)], [asP(menOf(fat, 'VAN', 'F')[0]!)]))).toBe('No roster room');
+    // Taking one more forward is refused.
+    expect(cannotTrade(fat, deal('VAN', 'TOR', [asP(menOf(fat, 'VAN', 'F')[0]!)]))).toBe('No roster room');
+  });
+  it('an unknown team is Not his', () => {
+    expect(cannotTrade(st, deal('VAN', 'XXX', [asP(menOf(st, 'VAN', 'F')[0]!)]))).toBe('Not his');
   });
   it('Over the cap', () => {
     const upper = upperFor(st);
@@ -267,7 +291,7 @@ describe('the rules of a deal', () => {
     expect(cannotTrade(crowded, deal(to.id, other, [asP(shed)]))).toBeNull();
     const cheaper = menOf(crowded, other, 'F').find((p) => hitOf(p) < hitOf(shed) && hitOf(p) > 0)!;
     expect(cannotTrade(crowded, deal(to.id, other, [asP(shed)], [asP(cheaper)]))).toBeNull();
-    expect(cannotTrade(crowded, deal(other, to.id, [asP(cheaper)], [asP(menOf(crowded, to.id, 'F')[menOf(crowded, to.id, 'F').length - 1]!)]))).not.toBeNull();
+    expect(cannotTrade(crowded, deal(other, to.id, [asP(cheaper)], [asP(menOf(crowded, to.id, 'F')[menOf(crowded, to.id, 'F').length - 1]!)]))).toBe('Over the cap');
   });
   it('the summer counts next season, with what the GM holds back', () => {
     const s = resign;
@@ -330,10 +354,12 @@ describe('clauses', () => {
     const list = noGo(st, m);
     expect(list).toHaveLength(10);
     expect(new Set(list).size).toBe(10);
-    expect(list).not.toContain(at);
     for (const id of list) expect(cannotTrade(st, deal(at, id, [asP(m)]))).toBe('He will not waive');
     for (const c of st.clubs) if (c.id !== at && !list.includes(c.id)) { expect(waives(st, m, c.id)).toBe(true); expect(cannotTrade(st, deal(at, c.id, [asP(m)]))).not.toBe('He will not waive'); }
-    // The list is the same after a save and a load, and the same for the same man on every call.
+    // The list is the same wherever he plays: after he is traded, after a save and a load, and on every call.
+    const away = takerOf(st, m, undefined, [at]);
+    const moved = makeTrade(st, deal(at, away, [asP(m)]));
+    expect(noGo(moved, man(moved, m.id))).toEqual(list);
     const back = loadFromJson(saveToJson(st));
     expect(noGo(back, man(back, m.id))).toEqual(list);
     expect(noGo(st, m)).toEqual(list);
@@ -384,8 +410,18 @@ describe('carrying a trade out', () => {
     // The news, once for each team.
     const line = `${club(st, 'VAN').name} trade ${a.name}, ${pr.name} to ${club(st, 'TOR').name} for ${b.name}, ${pk.year} ${ordinal(pk.round)}`;
     const items = s1.news.filter((n) => n.kind === 'trade');
-    expect(items.map((n) => n.text)).toEqual([line, line]);
-    expect(items.map((n) => n.club).sort()).toEqual(['TOR', 'VAN']);
+    expect(items.map((n) => n.text)).toEqual([line]);
+    expect(items[0]!.club).toBe('VAN');
+    // Between two computer teams the item belongs to the team that gives.
+    const c1 = menOf(st, 'TOR', 'F')[3]!;
+    const cc = makeTrade(st, deal('TOR', takerOf(st, c1, undefined, ['VAN', 'TOR']), [asP(c1)]));
+    expect(cc.news.filter((n) => n.kind === 'trade').map((n) => n.club)).toEqual(['TOR']);
+    // One for one: each stored cap moves by exactly the difference of the two hits.
+    for (const [id, delta] of [['VAN', hitOf(b) - hitOf(a)], ['TOR', hitOf(a) - hitOf(b)]] as const) {
+      expect(club(s1, id).cap.hit).toBe(club(st, id).cap.hit + delta);
+      expect(club(s1, id).cap.dead).toBe(club(st, id).cap.dead);
+      expect(club(s1, id).cap.space).toBe(club(st, id).cap.space - delta);
+    }
     expect(line).not.toMatch(/club/i);
     // A one-sided deal reads "nothing".
     const gift = menOf(st, 'VAN', 'F')[10]!;
@@ -533,13 +569,56 @@ describe('carrying a trade out', () => {
     expect(after.gp).toBe(g0 + 5);
     // The season's line in the career books lists both teams.
     expect(seasonLines(s)[m.id]!.r[0]![1]).toBe(`VAN,${to}`);
-    const list = (id: string) => skaterRows(s, id).map((r) => r.id);
+    const list = (id: string) => skaterTotals(s, { club: id }).map((r) => r.id);
     expect(list('VAN')).not.toContain(m.id);
     expect(list(to)).toContain(m.id);
     // A man with no row yet gets one under his new team when he plays; the summer leaves the finished season's rows alone.
     const s3 = makeTrade(summer, deal('VAN', takerOf(summer, menOf(summer, 'VAN', 'F')[0]!), [asP(menOf(summer, 'VAN', 'F')[0]!)]));
     const mid = menOf(summer, 'VAN', 'F')[0]!.id;
     expect(s3.stats.regular.skaters[mid]).toEqual(summer.stats.regular.skaters[mid]);
+  });
+
+  it('a man traded twice keeps one row under his third team, and a goalie follows too', () => {
+    const played = simUntil(mk(), fakeSim(), { date: addDays(st.start, 50) });
+    const m = club(played, 'VAN').players.find((p) => plain(p) && groupOf(p.position) === 'F' && (played.stats.regular.skaters[p.id]?.gp ?? 0) >= 15)!;
+    const g0 = played.stats.regular.skaters[m.id]!.gp;
+    const t1 = takerOf(played, m);
+    const s1 = makeTrade(played, deal('VAN', t1, [asP(m)]));
+    const t2 = takerOf(s1, man(s1, m.id), undefined, ['VAN', t1]);
+    const s2 = makeTrade(s1, deal(t1, t2, [asP(man(s1, m.id))]));
+    const row = s2.stats.regular.skaters[m.id]!;
+    expect(row.club).toBe(t2);
+    expect(row.teams).toEqual(['VAN', t1]);
+    expect(row.gp).toBe(g0);
+    let s = s2;
+    const start = s.records[t2]!.gp;
+    let guard = 0;
+    while (s.records[t2]!.gp < start + 3 && guard++ < 30) s = simDay(s, fakeSim());
+    expect(s.stats.regular.skaters[m.id]!.gp).toBe(g0 + 3);
+    expect(skaterTotals(s, { club: t2 }).map((r) => r.id)).toContain(m.id);
+    expect(seasonLines(s)[m.id]!.r[0]![1]).toBe(`VAN,${t1},${t2}`);
+    // A goalie's row follows him.
+    const gk = club(played, 'VAN').players.find((p) => p.position === 'G' && plain(p) && (played.stats.regular.goalies[p.id]?.gp ?? 0) > 0);
+    const gm = gk ?? club(played, 'TOR').players.find((p) => p.position === 'G' && plain(p) && (played.stats.regular.goalies[p.id]?.gp ?? 0) > 0)!;
+    const from = holder(played, gm.id);
+    const gt = looseClub(played, 'G', [from]).id;
+    const sg = makeTrade(played, deal(from, gt, [asP(gm)], []));
+    expect(sg.stats.regular.goalies[gm.id]).toMatchObject({ club: gt, teams: [from], gp: played.stats.regular.goalies[gm.id]!.gp });
+    expect(goalieTotals(sg, { club: from }).map((r) => r.id)).not.toContain(gm.id);
+    expect(goalieTotals(sg, { club: gt }).map((r) => r.id)).toContain(gm.id);
+  });
+
+  it('a defenceman leaves his pair', () => {
+    const c0 = club(st, 'VAN');
+    const team = coachSetup(c0, { backToBack: false, gameSeed: 0 });
+    const dm = team.lines.defence.flat().map((id) => man(st, id)).find((p) => plain(p))!;
+    const mine: LeagueState = { ...st, clubs: st.clubs.map((c) => (c.id === 'VAN' ? { ...c, lines: team.lines, units: clubUnits(c0), goalie: team.lines.goalie, locks: { [lockKey('defence', 0, 0)]: dm.id } } : c)) };
+    const after = makeTrade(mine, deal('VAN', takerOf(mine, dm), [asP(dm)]));
+    const v = club(after, 'VAN');
+    expect(JSON.stringify([v.lines, v.units, v.locks])).not.toContain(dm.id);
+    expect(v.lines!.defence.flat()).toContain('');
+    expect(after.news.find((n) => n.kind === 'lineup' && n.text.includes(dm.name))).toBeDefined();
+    expect(simUntil(after, fakeSim(), 'nextUserGame')).toBeDefined();
   });
 
   it('a traded pick in an open draft', () => {
@@ -577,7 +656,3 @@ describe('carrying a trade out', () => {
     expect(cannotTrade(used, deal(u.club, u.club === 'TOR' ? 'VAN' : 'TOR', [{ kind: 'pick', year: d.year, round: 1, original: u.from ?? u.club }]))).toBe('Not his');
   });
 });
-
-function skaterRows(s: LeagueState, club: string): { id: string }[] {
-  return Object.entries(s.stats.regular.skaters).filter(([, r]) => r.club === club).map(([id]) => ({ id }));
-}

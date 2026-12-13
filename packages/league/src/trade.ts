@@ -64,18 +64,17 @@ function clauseOf(st: LeagueState, p: LeaguePlayer): Contract['clause'] {
   return y !== undefined ? y.clause : c.clause;
 }
 
-/** The ten teams a man with a modified clause will not go to: none for any other man. Drawn from the other 31 teams with the stream `trade:list:<the contract's last season>`. */
+/** The ten teams a man with a modified clause will not go to: none for any other man. The first ten of a seeded shuffle of all 32 teams (his own may be on it), stream `trade:list:<the contract's last season>`. */
 export function noGo(st: LeagueState, p: LeaguePlayer): string[] {
   const c = p.contract;
   const clause = clauseOf(st, p);
   if (c === null || (clause !== 'M-NTC' && clause !== 'M-NMC')) return [];
-  const holder = st.clubs.find((x) => x.players.some((q) => q.id === p.id))?.id;
   const left = st.clubs.map((x) => x.id).sort();
   const r = streamOf(st.seed, p.id, 'trade:list:' + c.through);
-  // One shuffle of every team, so the list does not change when he moves; his own team is skipped.
+  // The first ten of one shuffle of every team: the same wherever he plays (it may name his own team).
   const order: string[] = [];
   while (left.length > 0) order.push(left.splice(Math.floor(r() * left.length), 1)[0]!);
-  return order.filter((id) => id !== holder).slice(0, D.noGo).sort();
+  return order.slice(0, D.noGo).sort();
 }
 
 /** Whether he accepts a move to `to`: no clause, yes; no-move or no-trade, a contender, or a bubble team when his own is retooling or rebuilding; modified, a team not on his list. */
@@ -160,7 +159,7 @@ function swapClubs(st: LeagueState, moves: Move[], a: ClubState, b: ClubState): 
     const out = moves.filter((m) => m.kind === 'player' && m.sender === c.id);
     const into = moves.filter((m) => m.kind === 'player' && m.receiver === c.id);
     if (out.length === 0 && into.length === 0) return c;
-    const r = without(c, new Set(out.map((m) => (m as Extract<Move, { kind: 'player' }>).p.id)), (id) => names.get(id) ?? id, 'traded');
+    const r = out.length === 0 ? { club: c, holes: [] as string[] } : without(c, new Set(out.map((m) => (m as Extract<Move, { kind: 'player' }>).p.id)), (id) => names.get(id) ?? id, 'traded');
     if (c.id === st.userClub) holes = r.holes;
     const dead: NonNullable<ClubState['deadMoney']> = [];
     for (const m of out) { const k = kept(st, (m as Extract<Move, { kind: 'player' }>).p, m.keep); if (k.dead !== null) dead.push(k.dead); }
@@ -191,7 +190,8 @@ export function cannotTrade(st: LeagueState, deal: Deal): string | null {
   if (deal.from === deal.to) return 'Same team';
   if (deal.gives.length === 0 && deal.gets.length === 0) return 'Nothing to trade';
   if (deal.gives.length > D.pieces || deal.gets.length > D.pieces) return 'Too many pieces';
-  const a = clubOf(st, deal.from), b = clubOf(st, deal.to);
+  const a = st.clubs.find((c) => c.id === deal.from), b = st.clubs.find((c) => c.id === deal.to);
+  if (a === undefined || b === undefined) return 'Not his';
   const moves = gather(st, deal, a, b);
   if (moves === null) return 'Not his';
   const summer = st.offseason !== null;
@@ -214,7 +214,9 @@ export function cannotTrade(st: LeagueState, deal: Deal): string | null {
   const after = { ...st, clubs };
   const post = [clubs.find((c) => c.id === a.id)!, clubs.find((c) => c.id === b.id)!];
   const counts = post.map(countOf);
-  if (counts.some((n) => GROUPS.some((g) => n[g] > LIMIT[g]))) return 'No roster room';
+  // A team over a limit may make a deal that does not raise its count in that group; one at or under may not go over.
+  const was = [a, b].map(countOf);
+  if (counts.some((n, i) => GROUPS.some((g) => n[g] > LIMIT[g] && n[g] > was[i]![g]))) return 'No roster room';
   if (!summer && counts.some((n) => GROUPS.some((g) => n[g] < DRESS[g]))) return 'Too few to dress';
   // A team whose cap does not rise is never refused for it (one over the limit may shed).
   const upper = upperFor(st);
@@ -311,8 +313,8 @@ export function makeTrade(st: LeagueState, deal: Deal): LeagueState {
   const news = { ...out, news: st.news.slice() };
   const nameA = a.name, nameB = b.name;
   const text = `${nameA} trade ${listOf(record.gives)} to ${nameB} for ${listOf(record.gets)}`;
-  pushNews(news, st.day, { kind: 'trade', text, club: deal.to });
-  pushNews(news, st.day, { kind: 'trade', text, club: deal.from });
+  // One item: the GM's team when he is in the deal, else the team that gives.
+  pushNews(news, st.day, { kind: 'trade', text, club: deal.to === st.userClub ? deal.to : deal.from });
   if (swapped.holes.length > 0) {
     if (st.offseason !== null) out = { ...out, offseason: { ...st.offseason, holes: [...st.offseason.holes, ...swapped.holes] } };
     else pushNews(news, st.day, { kind: 'lineup', text: `Lines: ${swapped.holes.join('; ')}`, club: st.userClub });

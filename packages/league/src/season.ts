@@ -62,8 +62,10 @@ export function newLeague(file: LeagueFile, userClub: string, seed: number, opts
   // The draft's pools and the first class (the real picks when a file is given, else generated pools); only with growth on.
   const prospects = growth ? firstProspects(clubs, seed, file.season, opts?.prospects) : undefined;
   const trade = opts?.trades === true ? { picks: startPicks({ season: file.season, clubs }, opts.picks), offers: [], block: [], done: [], refused: { day: -1, keys: [] }, got: {}, next: 1 } : undefined;
+  // A league with trades stores the cap the rules use from its first day: the players' hits and the itemised dead money (none yet).
+  const stored = opts?.trades === true ? clubs.map((c) => { const hit = c.players.reduce((a, p) => a + (p.contract?.capHit ?? 0), 0); return { ...c, cap: { hit, dead: 0, space: file.capLimits.upper - hit } }; }) : clubs;
   return withScouts({
-    version: 3, season: file.season, seed, userClub, day: 0, start, clubs, capLimits: file.capLimits, schedule, results: {},
+    version: 3, season: file.season, seed, userClub, day: 0, start, clubs: stored, capLimits: file.capLimits, schedule, results: {},
     playoffs: null, phase: 'regular', news: [], records, stats,
     growth, dev, trend: null, shown, gamesBefore, offseason: null, history: [],
     ...(growth ? { habitLine: habitLineOf(clubs.flatMap((c) => c.players)), careerBase: careerBaseFrom(clubs, opts?.careers, undefined) } : {}),
