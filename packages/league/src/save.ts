@@ -6,7 +6,7 @@ import { withCareers } from './careers';
 import { withScouts } from './scouting';
 import { packResults, unpackResults } from './result-rows';
 import { prospectRows, prospectsFromSaved, withProspects } from './prospects';
-import type { CareersFile, Dev, LeagueFile, LeaguePlayer, LeagueState, ProspectsFile } from './types';
+import type { CareersFile, Dev, LeagueFile, LeaguePlayer, LeagueState, ProspectsFile, TradeState } from './types';
 
 /** The save's text: prospects and the lists inside each game result are written as rows (one list of keys, then arrays of values). */
 export function saveToJson(state: LeagueState): string {
@@ -61,7 +61,16 @@ export function loadFromJson(text: string, file?: LeagueFile, careers?: CareersF
     if (!isObj(s.dev)) bad('dev', 'is missing');
     if (s.trend !== null && !(isObj(s.trend) && typeof s.trend.day === 'number' && isObj(s.trend.overall))) bad('trend', 'is not null or a day with overalls');
   }
-  return withScouts(withProspects(withCareers(withContracts(toVersion3(withDeking(s as unknown as LeagueState)), file), careers), prospects));
+  return withTrade(withScouts(withProspects(withCareers(withContracts(toVersion3(withDeking(s as unknown as LeagueState)), file), careers), prospects)));
+}
+
+/** The trade state fills what an older trade save lacks; a league without `trade` stays without it (an old save gets it when trades are enabled). */
+export function withTrade(state: LeagueState): LeagueState {
+  const t = state.trade;
+  if (t === undefined) return state;
+  const lacking = { offers: [], block: [], done: [], refused: { day: -1, keys: [] }, got: {}, next: 1 };
+  if (Object.keys(lacking).every((k) => k in t)) return state;
+  return { ...state, trade: { ...lacking, ...t } as TradeState };
 }
 
 /**

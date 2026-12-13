@@ -11,6 +11,7 @@ import { estimatedCeil, goalieSqueeze, publicRank } from './prospects';
 import { staffBlend, staffRead } from './scouting';
 import { finishSummer } from './offseason';
 import { pushNews } from './season';
+import { ownerOf } from './picks';
 import { leagueOrder } from './standings';
 import { TUNING } from './tuning';
 import type { DraftPick, DraftState, LeagueState, NewsItem, Prospect } from './types';
@@ -79,7 +80,7 @@ function playoffOrder(st: LeagueState): string[] {
   return p.order.slice().sort((a, b) => out.get(a)! - out.get(b)! || rank.get(b)! - rank.get(a)!);
 }
 
-/** All the picks, in order, each with its team and no player yet. */
+/** All the picks, in order, each with its team and no player yet. With trades, each pick is used by its owner (`from`: the team whose finish placed it, when that is another team). */
 export function draftOrder(st: LeagueState, lottery: DraftState['lottery']): DraftPick[] {
   const playoff = playoffOrder(st);
   const unweighted = lottery.slice().sort((a, b) => a.before - b.before).map((l) => l.club);
@@ -88,7 +89,12 @@ export function draftOrder(st: LeagueState, lottery: DraftState['lottery']): Dra
   for (let round = 1; round <= D.rounds; round++) {
     for (const club of [...(round === 1 ? first : unweighted), ...playoff]) picks.push({ round, overall: picks.length + 1, club, prospect: null });
   }
-  return picks;
+  if (st.trade === undefined) return picks;
+  const year = draftYear(st);
+  return picks.map((pk) => {
+    const owner = ownerOf(st, year, pk.round, pk.club);
+    return owner === pk.club ? pk : { ...pk, club: owner, from: pk.club };
+  });
 }
 
 const nameOf = (st: LeagueState, id: string): string => st.clubs.find((c) => c.id === id)?.name ?? id;

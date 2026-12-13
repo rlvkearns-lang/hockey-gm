@@ -345,6 +345,35 @@ export type LeagueState = {
   market?: MarketState;
   /** Men without a team (market leagues only). */
   freeAgents?: FreeAgent[];
+  /** Trades (needs the market): owned draft picks, offers, the block, the record. Absent: no trades and the draft is as before. */
+  trade?: TradeState;
+};
+
+/** `original` is the team whose finish places the pick; `owner` is who uses it. */
+export type OwnedPick = { year: number; round: number; original: string; owner: string };
+/** The real owners of the next three drafts' picks (packages/data/picks.json; packages/data restates this): only the picks whose owner differs from the original team are listed. */
+export type PicksFile = { snapshot: string; picks: OwnedPick[] };
+
+/** One thing in a deal. A player may be sent with part of his cap hit kept by the sender (`keep`, a share of it). */
+export type Asset =
+  | { kind: 'player'; id: string; keep?: 0 | 0.25 | 0.5 }
+  | { kind: 'prospect'; id: string }
+  | { kind: 'pick'; year: number; round: number; original: string };
+export type Deal = { from: string; to: string; gives: Asset[]; gets: Asset[] };   // `from` gives `gives` to `to` and gets `gets` from it
+export type MovedAsset = { kind: Asset['kind']; id?: string; text: string; keep?: number };
+export type TradeRecord = { id: number; day: number; date: string; season: string; from: string; to: string; gives: MovedAsset[]; gets: MovedAsset[] };
+export type TradeOffer = { id: number; from: string; deal: Deal; day: number; until: number };
+
+export type TradeState = {
+  /** Every pick of the next three drafts (3 x 7 x 32 = 672), sorted by year, round, original. */
+  picks: OwnedPick[];
+  offers: TradeOffer[];
+  block: string[];
+  done: TradeRecord[];
+  refused: { day: number; keys: string[] };
+  got: Record<string, { from: string; day: number; season: string }>;
+  /** The next trade / offer id. */
+  next: number;
 };
 
 /** A man in the free-agent pool (`player.contract` is his last contract, kept for display only and never counted): `from` the team he left (null: none), what he asks, the free-agency day he joined (0: the re-signing window, 11: after day 10), `barred` a team id that cannot sign him. */
@@ -393,7 +422,8 @@ export type PublicScout = { id: string; name: string; region: Region };
 export type Scout = { id: string; name: string; region: Region; ability: number; leaning: Leaning; sure: number };
 
 /** One pick of the draft; `prospect` is null until it is made. */
-export type DraftPick = { round: number; overall: number; club: string; prospect: string | null };
+/** `club` is the team that uses the pick (the owner when trades are on); `from` the team whose finish placed it, set only when that is another team. */
+export type DraftPick = { round: number; overall: number; club: string; prospect: string | null; from?: string };
 export type DraftState = {
   year: number;
   /** The 16 teams that missed the playoffs, by pick after the draws; `before` and `after` are pick numbers. */

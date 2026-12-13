@@ -1,13 +1,20 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { GameSimulator, SimResult, SimSetup } from '@hockey/sim';
-import type { LeagueFile } from '../src/types';
+import type { LeagueFile, PicksFile } from '../src/types';
 
 let cached: LeagueFile | null = null;
 /** The committed league file (packages/data/league.json), parsed once. */
 export function leagueFile(): LeagueFile {
   if (cached === null) cached = JSON.parse(readFileSync(resolve(__dirname, '../../data/league.json'), 'utf8')) as LeagueFile;
   return cached;
+}
+
+let picks: PicksFile | null = null;
+/** The committed picks file (packages/data/picks.json), parsed once. */
+export function picksFile(): PicksFile {
+  if (picks === null) picks = JSON.parse(readFileSync(resolve(__dirname, '../../data/picks.json'), 'utf8')) as PicksFile;
+  return picks;
 }
 
 /**

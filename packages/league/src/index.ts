@@ -25,3 +25,4 @@ export { report, type Report, type Finding, type CompPlayer } from './report';
 export { minimumHit, marketShare, marketHit, preferredYears, askOf, worth, directionOf, directionsOf, groupOf, lowerOf, maxHitOf } from './value';
 export { nextUpper, capNext, cannotSign, signTo, openResign, advanceMarket, marketSim, fitOf, askToday, releaseWithDeadMoney, gmStanding, gmHeld, capRoomOf, upperFor, firstSeasonOf } from './market';
 export { offerResign, setQualify, buyOut, buyOutCost, bid, withdrawBid, setAutoContracts, signFreeAgent, marketProblems, enableMarket } from './market-gm';
+export { startPicks, ownerOf, picksOf, rollPicks } from './picks';

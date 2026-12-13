@@ -23,6 +23,7 @@ import { TUNING } from './tuning';
 import { dropGone } from './scouting';
 import { nextUpper, openResign, marketSim } from './market';
 import { marketProblems } from './market-gm';
+import { rollPicks } from './picks';
 import { askOf, directionsOf, lowerOf, minimumHit } from './value';
 import { mix32 } from './util';
 import type { FreeAgent, Alumnus, CareerBook, LastSeason, ClubState, Contract, Dev, HistoryEntry, LeaguePlayer, LeagueState, Mover, OffseasonPlayer, OffseasonSummary, Prospect } from './types';
@@ -499,7 +500,7 @@ export function finishSummer(state: LeagueState): LeagueState {
   if (d === undefined || d === null || d.done) return state;
   if (d.at < d.picks.length) throw new Error(`the draft has ${d.picks.length - d.at} picks still to make`);
   // A market league: the draft's end opens the re-signing window (the summer finishes when the market does).
-  if (state.market !== undefined) return state.market.step === 'season' ? openResign(state) : state;
+  if (state.market !== undefined) return state.market.step === 'season' ? openResign(rollPicks(state)) : state;
   return completeSummer(state);
 }
 

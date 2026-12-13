@@ -8,3 +8,4 @@ export { buildCareers, type CareersFile, type CareerBook, type SkaterLine, type 
 export { buildRecords, type RecordsFile, type RealMark, type RecordStat } from './records';
 export { buildProspects, type ProspectsFile, type RealProspect } from './prospects';
 export { buildComps, type CompsFile, type CompPlayer } from './comps';
+export { buildPicks, type PicksFile, type OwnedPick } from './picks';
