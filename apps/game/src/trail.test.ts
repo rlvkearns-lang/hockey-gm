@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { emptyTrail, remember, replaceTop, step, visit } from './trail';
+import { dropStep, emptyTrail, remember, replaceTop, step, visit } from './trail';
 
 const wheres = (t: { list: { where: string }[] }) => t.list.map((s) => s.where);
 
@@ -81,5 +81,32 @@ describe('the trail of screens', () => {
     const before = JSON.stringify(t);
     visit(t, 'x'); remember(t, 5); replaceTop(t, 'y'); step(t, -1);
     expect(JSON.stringify(t)).toBe(before);
+  });
+  it('dropStep takes out a stale step and positions on the screen shown, steps ahead kept', () => {
+    let t = emptyTrail();
+    for (const w of ['home', 'standings', 'offseason', 'home', 'stats']) t = visit(t, w);
+    t.at = 2; // a step back has landed on the stale one, from the second Home
+    const d = dropStep(t, -1);
+    expect(wheres(d)).toEqual(['home', 'standings', 'home', 'stats']);
+    expect(d.list[d.at]!.where).toBe('home');
+    expect(step(d, -1)!.where).toBe('standings');
+    expect(step(d, 1)!.where).toBe('stats');
+  });
+  it('dropStep merges two equal steps that meet at the hole, keeping the one that is shown', () => {
+    let t = emptyTrail();
+    for (const w of ['home', 'offseason', 'home']) t = visit(t, w);
+    t.at = 1;
+    const d = dropStep(t, -1);
+    expect(wheres(d)).toEqual(['home']);
+    expect(d.at).toBe(0);
+    expect(step(d, -1)).toBeNull();
+    // and going forward
+    t = emptyTrail();
+    for (const w of ['home', 'offseason', 'home', 'stats']) t = visit(t, w);
+    t.at = 1;
+    const f = dropStep(t, 1);
+    expect(wheres(f)).toEqual(['home', 'stats']);
+    expect(f.list[f.at]!.where).toBe('home');
+    expect(step(f, 1)!.where).toBe('stats');
   });
 });

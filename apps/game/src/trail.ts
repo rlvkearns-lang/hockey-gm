@@ -4,8 +4,7 @@ const CAP = 50;
 
 export const emptyTrail = (): Trail => ({ list: [], at: -1 });
 
-/** No two neighbouring steps are the same screen: a visit or a replace that would make them so merges them. */
-/** A new screen: drops anything ahead of `at`, appends, caps the list. The same screen as the current step changes nothing. */
+/** A new screen: drops anything ahead of `at`, appends, caps the list. The same screen as the current step changes nothing. No two neighbouring steps are ever the same screen: a visit or a replace that would make them so merges them. */
 export function visit(t: Trail, where: string): Trail {
   if (t.list[t.at]?.where === where) return t;
   const list = [...t.list.slice(0, t.at + 1), { where, scroll: 0 }].slice(-CAP);
@@ -36,4 +35,21 @@ export function remember(t: Trail, scroll: number): Trail {
   const list = t.list.slice();
   list[t.at] = { where: s.where, scroll };
   return { list, at: t.at };
+}
+
+/**
+ * A step in direction `dir` has just landed on `t.at`, a screen that no longer exists (it redirects): take that step out.
+ * The result is positioned on the step the person is looking at, so the next `step(t, dir)` goes past the hole; steps
+ * ahead are kept. Two steps that meet at the hole and are the same screen are merged.
+ */
+export function dropStep(t: Trail, dir: -1 | 1): Trail {
+  const i = t.at;
+  if (t.list[i] === undefined) return t;
+  const list = t.list.slice(0, i).concat(t.list.slice(i + 1));
+  let shown = dir < 0 ? i : i - 1; // where the person stands, in the shortened list
+  if (list[i - 1] !== undefined && list[i] !== undefined && list[i - 1]!.where === list[i]!.where) {
+    list.splice(shown === i ? i - 1 : i, 1);
+    shown = i - 1;
+  }
+  return { list, at: shown };
 }

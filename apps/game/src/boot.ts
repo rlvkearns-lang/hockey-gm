@@ -36,7 +36,7 @@ import { startDraftClock, syncFromWorker } from './ui/draft-clock';
 import { prospectPage } from './ui/prospect';
 import { standingsPage } from './ui/standings';
 import { startBackGesture } from './ui/back-gesture';
-import { emptyTrail, remember, replaceTop, step, visit, type Trail } from './trail';
+import { dropStep, emptyTrail, remember, replaceTop, step, visit, type Trail } from './trail';
 
 const reducedMotion = (): boolean => {
   try { return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; }
@@ -100,7 +100,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
       engineEl.textContent = 'No background worker: the page pauses while it plays.';
     },
     // A new game or a loaded save forgets the draft clock; the autosave read when the page opens does not (a reload keeps the clock).
-    onGame: () => { forgetSelections(); forgetStaffForm(); if (!restoring) clearClock(); },
+    onGame: () => { forgetSelections(); forgetStaffForm(); if (!restoring) { clearClock(); trail = emptyTrail(); stepping = null; } },
     onDead: () => {
       engineEl.hidden = false;
       engineEl.replaceChildren(h('span', null, 'The simulation stopped. '), h('button', { type: 'button', class: 'reload', onclick: () => { location.reload(); } }, 'Reload'));
@@ -215,14 +215,23 @@ export async function boot(opts: BootOptions): Promise<() => void> {
   let stepping: { where: string; dir: -1 | 1; scroll: number } | null = null;
   function stepTrail(dir: -1 | 1): void {
     if (app.busy || stopped) return;
-    const s = step(remember(trail, window.scrollY), dir);
-    if (s === null) return;
+    let t = remember(trail, window.scrollY);
+    let s = step(t, dir);
+    // A step onto a screen that now redirects (the off-season page once the next season has started) is taken out of the trail and skipped.
+    while (s !== null && redirectFor(s.where.split('/')[0] ?? '') !== null) { t = dropStep(s.trail, dir); s = step(t, dir); }
+    if (s === null) { trail = t; return; }
     const scroll = s.trail.list[s.trail.at]?.scroll ?? 0;
     trail = s.trail;
     if (s.where === drawn) return; // already the screen shown: nothing to draw, so no flag to leave behind
     stepping = { where: s.where, dir, scroll };
     app.go(`#/${s.where}`);
   }
+
+  /** Where an address would be sent instead (no game: New game; a game: Home for an unknown or closed page), or null. */
+  const redirectFor = (r: string): string | null => {
+    if (app.summary === null) return NEEDS_NO_GAME.has(r) ? null : 'new';
+    return r === '' || ROUTES[r] === undefined || (r === 'offseason' && app.summary.phase !== 'offseason') ? 'home' : null;
+  };
 
   let drawing = 0;
   async function route(): Promise<void> {
@@ -235,8 +244,8 @@ export async function boot(opts: BootOptions): Promise<() => void> {
       if (location.hash !== `#/${to}`) { stuck = true; shown = `#/${to}`; }
       r = to; args = []; redirected = true;
     };
-    if (app.summary === null && !NEEDS_NO_GAME.has(r)) redirect('new');
-    else if (app.summary !== null && (r === '' || ROUTES[r] === undefined || (r === 'offseason' && app.summary.phase !== 'offseason'))) redirect('home');
+    const to = redirectFor(r);
+    if (to !== null) redirect(to);
     const page = ROUTES[r] ?? newGamePage;
     if (r !== 'player' && r !== 'prospect' && r !== 'new') {
       const label = r === 'club' ? 'Roster' : NAV.find((n) => n.route === r)?.label ?? TITLES[r] ?? r;

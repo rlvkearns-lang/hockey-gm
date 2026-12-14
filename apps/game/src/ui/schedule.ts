@@ -55,6 +55,8 @@ function resultText(g: GameLine, me: string): HTMLElement {
   return h('span', { class: 'res' }, resultLetter(o.letter === 'OTL' ? { letter: 'L', cls: 'rl-otl' } : o), ` ${mine}-${theirs}${suffix(g)}`);
 }
 
+/** A team's small logo and name in one unbreakable piece (what Home's Last game line does). */
+const fin = (id: string, tail = ''): HTMLElement => h('span', { class: 'fin' }, logoMark(id), `${shortName(id)}${tail}`);
 const oppText = (g: GameLine, me: string) => (g.home === me ? shortName(g.away) : `at ${shortName(g.home)}`);
 
 /** Sim-to-date state of the Month tab: the selected day (null: none). Lives for one visit to the page. */
@@ -140,16 +142,16 @@ async function monthPage(app: App, root: HTMLElement, wanted: string | undefined
     const headPanel = pick.date !== null
       ? h('section', { class: 'panel' }, h('h2', null, dateShort(pick.date)),
         chosen === undefined ? h('div', { class: 'headline s muted-head' }, 'No game')
-          : h('div', { class: 'headline s' }, shortName(chosen.away), ' at ', shortName(chosen.home)),
+          : h('div', { class: 'headline s' }, fin(chosen.away), ' at ', fin(chosen.home)),
         h('div', { class: 'sim-to' }, simButton(app, pick.date)))
       : ahead !== undefined
         ? h('section', { class: 'panel' }, h('h2', null, ahead.date === today ? `Today · ${monthDay(ahead.date)}` : dateShort(ahead.date)),
-          h('a', { class: 'headline s', href: `#/schedule/${ahead.date}` }, shortName(ahead.away), ' at ', shortName(ahead.home)),
+          h('a', { class: 'headline s', href: `#/schedule/${ahead.date}` }, fin(ahead.away), ' at ', fin(ahead.home)),
           h('div', { class: 'sub' }, ahead.label ?? (ahead.home === me ? 'Home' : 'Road')))
         : lastPlayed !== undefined
           ? h('section', { class: 'panel' }, h('h2', null, `Last game · ${monthDay(lastPlayed.date)}`),
             h('div', { class: 'result-line' }, resultLetter(outcomeOf(lastPlayed, me)!, true),
-              h('a', { class: 'headline s', href: boxHref(lastPlayed.id) }, shortName(lastPlayed.away), ' ', lastPlayed.score!.away, ', ', shortName(lastPlayed.home), ' ', lastPlayed.score!.home)),
+              h('a', { class: 'headline s', href: boxHref(lastPlayed.id) }, fin(lastPlayed.away, ` ${lastPlayed.score!.away}`), ', ', fin(lastPlayed.home, ` ${lastPlayed.score!.home}`))),
             h('div', { class: 'sub' }, `Final${suffix(lastPlayed)}`))
           : null;
     const side = h('aside', { class: 'cal-side' },

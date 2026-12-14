@@ -12,7 +12,15 @@ import { sortableTable } from './table';
 
 export async function boxScorePage(app: App, root: HTMLElement, args: string[]): Promise<void> {
   const id = decodeURIComponent(args[0] ?? '');
-  const v: BoxView = await app.client.get({ kind: 'box', id });
+  let v: BoxView;
+  try {
+    v = await app.client.get({ kind: 'box', id });
+  } catch (e) {
+    // A game that is not kept (past the save's history, or not in this league): the page's own words, not the error page.
+    if (!/no game .* has been played/.test((e as Error).message)) throw e;
+    root.append(h('h1', null, 'Box score'), h('p', { class: 'back' }, h('a', { href: '#/home' }, '‹ Home')), h('p', { class: 'muted' }, 'Box score not kept'));
+    return;
+  }
   const final = `Final${suffix(v)}`;
   const won = (side: 'home' | 'away') => (v.score[side] > v.score[side === 'home' ? 'away' : 'home'] ? ' won' : '');
 

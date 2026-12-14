@@ -8,6 +8,7 @@ import type { PlayoffsView, SeriesView } from '../protocol';
 import type { App } from './app';
 import { chip, clubLink, clubName, h, section } from './dom';
 import { scoreboard } from './games';
+import { logoMark } from './logos';
 import { sortableTable } from './table';
 
 const roundName = (r: number, rounds: number, nhl: boolean) =>
@@ -31,7 +32,7 @@ export async function playoffsPage(app: App, root: HTMLElement, args: string[]):
     const s = v.series.find((x) => x.id === args[0]);
     if (s !== undefined) {
       root.append(h('p', { class: 'back' }, h('a', { href: '#/playoffs' }, '‹ The bracket')),
-        h('h1', null, `${roundName(s.round, v.rounds, nhl)}: ${clubName(s.high)} v ${clubName(s.low)}`),
+        h('h1', null, `${roundName(s.round, v.rounds, nhl)}: `, h('span', { class: 'fin' }, logoMark(s.high, 'm'), clubName(s.high)), ' v ', h('span', { class: 'fin' }, logoMark(s.low, 'm'), clubName(s.low))),
         h('p', { class: 'rec-line' }, h('b', null, s.status), s.conference ? ` · ${s.conference} Conference` : ''),
         s.games.length === 0 ? h('p', { class: 'muted' }, 'No games yet.') : h('div', { class: 'scores' }, ...s.games.map((g) => scoreboard(g, me))));
       return;

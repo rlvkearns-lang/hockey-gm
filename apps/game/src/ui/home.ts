@@ -73,14 +73,13 @@ function topRow(v: HomeView, title: string, mark = true): HTMLElement {
   return h('div', { class: 'ng-top' }, h('h2', null, title), mark ? logoMark(v.summary.userClub, 'l') : null);
 }
 
-
 function headline(v: HomeView): HTMLElement {
   const m = v.matchup;
   // The summer: the headline is the champion, and it opens the off-season page.
   if (v.summary.phase === 'offseason' && v.summary.champion !== null) {
     return h('section', { class: 'panel next-game' },
       topRow(v, 'Off-season'),
-      h('a', { class: 'headline', href: '#/offseason' }, shortName(v.summary.champion)),
+      h('a', { class: 'headline', href: '#/offseason' }, h('span', { class: 'fin' }, logoMark(v.summary.champion, 'm'), shortName(v.summary.champion))),
       h('div', { class: 'records' }, h('span', { class: 'k' }, 'Champion'), h('span', null, v.summary.season)));
   }
   if (m !== null) {
