@@ -174,7 +174,7 @@ describe('near: a man of his still there as the GM\'s pick comes', () => {
     expect(three).toBeGreaterThanOrEqual(3);
   });
 
-  it('"one" and "two" said true at the pick they follow; once a man a scout for one pick of the GM\'s; the voice on the clock that follows fades and says him as still there', () => {
+  it('"one" and "two" said true at the pick they follow; once a man a scout for one pick of the GM\'s; the voice on the clock that follows says him as still there', () => {
     const still = BITS.draft.still.map((raw) => new RegExp(`^${splitPrefix(raw).text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\\\{\w+\\\}/g, '.+')}$`, 'i'));
     const words = ['one', 'two', 'three'];
     let checked = 0;
@@ -249,12 +249,63 @@ describe('near: a man of his still there as the GM\'s pick comes', () => {
   });
 });
 
-describe('the final review (Minor 1, T2.f, T2.g)', () => {
+describe('the final review (Important 1, Minor 1, T2.f, T2.g)', () => {
   /** A copy of `st` with `extra` added to its messages as said now (no cap: the letters stay). */
   const plant = (st: LeagueState, extra: Omit<Message, 'id' | 'date'>[]): LeagueState => {
     const t = st.talk!, date = t.messages[t.messages.length - 1]?.date ?? '2027-06-20';
     return { ...st, talk: { ...t, next: t.next + extra.length, messages: [...t.messages, ...extra.map((m, i) => ({ ...m, id: t.next + i, date }))] } };
   };
+
+  it('six seeds: a scout speaks on the clock of a man he gave a near line for at this very pick no less often than of the same man without that line', () => {
+    let withNear = 0, without = 0, pairs = 0;
+    for (const seed of SEEDS) {
+      let s = draftSim(withTalk.get(seed)!, 'mine');
+      for (let k = 0; k < 3 && !s.draft!.done && onClock(s)?.club === 'TOR'; k++) {
+        const d = s.draft!, pk = d.picks[d.at]!;
+        const stamp = `draft|${d.year}|${pk.overall}|`, nearStamp = `near|${d.year}|${pk.overall}|`;
+        const bare: LeagueState = { ...s, talk: { ...s.talk!, messages: s.talk!.messages.filter((m) => m.k?.startsWith(stamp) !== true && m.k?.startsWith(nearStamp) !== true) } };
+        const board = new Set(s.prospects!.filter((p) => p.year === d.year && p.club === null).map((p) => p.id));
+        const men = new Map<string, Omit<Message, 'id' | 'date'>>();
+        for (const m of bare.talk!.messages) {
+          if (m.from !== 'them' || !['trip', 'again', 'reply'].includes(m.kind) || (m.feeling !== 'must' && m.feeling !== 'for') || m.prospect === undefined || !board.has(m.prospect.id)) continue;
+          men.set(`${m.who}|${m.prospect.id}`, { who: m.who, from: 'them', kind: 'near', prospect: m.prospect, feeling: m.feeling, text: `Still there: ${m.prospect.name}.`, k: `${nearStamp}${m.prospect.id}|${d.at - 1}` });
+        }
+        const spoke = (st: LeagueState): Set<string> => new Set(st.talk!.messages.filter((m) => m.kind === 'draft' && m.k?.startsWith(stamp) === true && m.feeling !== 'bust').map((m) => `${m.who}|${m.prospect!.id}`));
+        const a = spoke(draftVoices(plant(bare, [...men.values()]))), b = spoke(draftVoices(bare));
+        for (const key of men.keys()) { pairs++; if (a.has(key)) withNear++; if (b.has(key)) without++; }
+        const taken = new Set(d.picks.map((p) => p.prospect));
+        s = draftSim(draftPick(s, publicRank(s, d.year).find((id) => !taken.has(id))!), 'mine');
+      }
+    }
+    console.log(`on the clock about a man: ${withNear} with a near line at this pick, ${without} without (${pairs} men)`);
+    expect(without).toBeGreaterThan(0);
+    expect(withNear).toBeGreaterThanOrEqual(without);
+  });
+
+  it('every still line his tone allows already said this draft: a man he spoke up for before is said from his usual bank; with one left, from still', () => {
+    const fill = (t: string, last: string): string => splitPrefix(t).text.replace(/\{last\}/g, last).replace(/\{when\}/g, 'March');
+    let usual = 0, still = 0;
+    const g0 = gmPicks(open5)[0]!;
+    for (const g of gmPicks(open5).slice(1, 5)) {
+      const s0 = advanceTo(open5, g), year = s0.draft!.year;
+      SCOUTS.forEach((who, i) => {
+        const man = left(s0)[30 + 3 * i]!;
+        // A must man (one letter: his usual bank is must1) he spoke up for at the GM's first pick.
+        const base = plant(letter(s0, who, man, 'must'), [{ who, from: 'them', kind: 'draft', prospect: { id: man, name: nameOf(s0, man) }, feeling: 'must', text: `Take ${lastOf(s0, man)}.`, k: `draft|${year}|${g0 + 1}|${man}` }]);
+        const other = SCOUTS[(i + 1) % SCOUTS.length]!;
+        const said = (lines: readonly string[]): LeagueState => plant(base, lines.map((t, j) => ({ who: other, from: 'them' as const, kind: 'draft' as const, prospect: { id: `x${j}`, name: 'Sam Smith' }, feeling: 'for' as const, text: fill(t, 'Smith'), k: `draft|${year}|${g0 + 1}|x${j}` })));
+        const mineOf = (st: LeagueState): Message | undefined => draftVoices(st).talk!.messages.find((m) => m.kind === 'draft' && m.who === who && m.k === `draft|${year}|${g + 1}|${man}`);
+        const all = mineOf(said(BITS.draft.still));
+        if (all !== undefined) { expect(from(BITS.draft.must1, all.text), all.text).toBe(true); expect(from(BITS.draft.still, all.text), all.text).toBe(false); usual++; }
+        // All but one unprefixed still line said: he says that one.
+        const free = BITS.draft.still.filter((t) => !t.includes('|'));
+        const one = mineOf(said(BITS.draft.still.filter((t) => t !== free[0])));
+        if (one !== undefined) { expect(one.text).toBe(fill(free[0]!, lastOf(s0, man))); still++; }
+      });
+    }
+    expect(usual).toBeGreaterThan(0);
+    expect(still).toBeGreaterThan(0);
+  });
 
   it('at most TUNING.talk.draft.wait.nearPerOwn near lines for one pick of the GM\'s, across the whole table', () => {
     expect(W.nearPerOwn).toBe(1);

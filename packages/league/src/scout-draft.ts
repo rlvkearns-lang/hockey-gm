@@ -77,8 +77,9 @@ type Voice = { scout: PersonId; p: Prospect; w: Wrote; kind: 'kid' | 'must' | 'm
  * man he wrote about most, then our order; a man he is for only within `draft.reach` of the top of our board among the men left), or else a warning when the best man left on the
  * public lists is one he called a bust (in the first `draft.warnRounds` rounds, once a draft a man). Nothing is said while the staff make the GM's picks (`auto`). A man he has not spoken for yet this draft is put forward only when the scout's draw (`talk:says`) is under `draft.says` (a man he is
  * for: `says.for` x his talk factor; a must man: `says.must`). One voice a pick, the strongest; a second, from another scout, when the pick's draw is under `draft.second`. A man he spoke up for at an
- * earlier pick of this draft, still there, is said as such (`still`), and only when a draw is under `draft.again` to the power of the times he has spoken for him; no line is said
- * twice in one draft while the bank has another.
+ * earlier pick of this draft, still there, is said as such (`still`), and only when a draw is under `draft.again` to the power of the times he has spoken for him; a man he said was
+ * still there while the GM waited for this very pick (`near`) is said as `still` too, but that line does not fade him (final review, Important 1). A `still` line is one not yet
+ * said this draft; when every `still` line his tone allows has been said, he speaks from the man's usual bank. No line is said twice in one draft while the bank has another.
  */
 export function draftVoices(st: LeagueState): LeagueState {
   const d = st.draft;
@@ -95,11 +96,14 @@ export function draftVoices(st: LeagueState): LeagueState {
   const wrote = wroteOf(st);
   // The voices of this draft so far: who spoke up for whom (a man he said was still there while the GM waited counts as one of them).
   const earlierVoices = st.talk.messages.filter((m) => (m.kind === 'draft' || m.kind === 'near') && m.k?.startsWith(`${m.kind}|${d.year}|`) === true && m.feeling !== 'bust');
+  // A man he said was still there while the GM waited for this very pick: said as still there, but that line is no reason to say it less often (only earlier picks fade him).
+  const nearNow = `near|${d.year}|${pk.overall}|`;
+  const saidNow = new Set(earlierVoices.filter((m) => m.kind === 'near' && m.k!.startsWith(nearNow)).map((m) => `${m.who}|${m.prospect?.id}`));
   // A warning is said once a draft a man, by anyone (T.15).
   const warned = new Set(st.talk.messages.filter((m) => m.kind === 'draft' && m.k?.startsWith(`draft|${d.year}|`) === true && m.feeling === 'bust').map((m) => m.prospect?.id));
   const warns = best !== undefined && pk.round <= T.draft.warnRounds && !warned.has(best);
   const spokeFor = new Map<string, number>();
-  for (const m of earlierVoices) spokeFor.set(`${m.who}|${m.prospect?.id}`, (spokeFor.get(`${m.who}|${m.prospect?.id}`) ?? 0) + 1);
+  for (const m of earlierVoices) if (!(m.kind === 'near' && m.k!.startsWith(nearNow))) spokeFor.set(`${m.who}|${m.prospect?.id}`, (spokeFor.get(`${m.who}|${m.prospect?.id}`) ?? 0) + 1);
   const voices: Voice[] = [];
   const personas = personasOf(st.seed, st.scouts);
   st.scouts.forEach((scout, order) => {
@@ -121,7 +125,7 @@ export function draftVoices(st: LeagueState): LeagueState {
         const chance = w.feeling === 'must' ? T.draft.says.must : Math.min(1, T.draft.says.for * T.letter.talkFactor[(personas.get(scout.id)?.talk ?? 2) - 1]!);
         if (saysNow() >= chance) continue;
       }
-      const kind = times > 0 ? 'still' : w.feeling === 'for' ? 'kid' : w.count >= 2 ? 'must' : 'must1';
+      const kind = times > 0 || saidNow.has(`${scout.id}|${id}`) ? 'still' : w.feeling === 'for' ? 'kid' : w.count >= 2 ? 'must' : 'must1';
       his.push({ scout: scout.id, p, w, kind, strength: w.feeling === 'must' ? 2 : 1, ours: at, order });
     }
     his.sort((a, b) => b.strength - a.strength || b.w.count - a.w.count || a.ours - b.ours);
@@ -138,7 +142,11 @@ export function draftVoices(st: LeagueState): LeagueState {
   let out = st;
   const heard = heardOf(st, `draft|${d.year}|`);
   for (const v of speak) {
-    const text = lineOf(out, v.scout, BITS.draft[v.kind], personas.get(v.scout), slotsOf(v.p, v.w), `${stamp}${v.scout}|${v.p.id}`, heard);
+    const slots = slotsOf(v.p, v.w);
+    // A `still` line only while one his tone allows is yet unsaid this draft; when all are said, the man's usual words (no sentence twice in one draft).
+    const used = v.kind === 'still' && linesFor(BITS.draft.still, personas.get(v.scout), slots).every((t) => heard.some((h) => patternOf(t).test(h)));
+    const kind = !used ? v.kind : v.w.feeling === 'for' ? 'kid' : v.w.count >= 2 ? 'must' : 'must1';
+    const text = lineOf(out, v.scout, BITS.draft[kind], personas.get(v.scout), slots, `${stamp}${v.scout}|${v.p.id}`, heard);
     heard.push(text);
     out = say(out, { who: v.scout, from: 'them', kind: 'draft', prospect: { id: v.p.id, name: v.p.name }, feeling: v.w.feeling!, text, k: `${stamp}${v.p.id}` });
   }

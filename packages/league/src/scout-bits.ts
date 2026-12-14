@@ -345,7 +345,7 @@ export const BITS: Bits = {
       again: [
         "I know, I know. {last} is still there, {n} more before ours.", "Me again. {last} is still on the board, {picks} before ours.",
         "{last} again, sorry. Still there, {picks} to go before ours.", "Still {last} for me. {n} more and we're up.",
-        "There's still {last}. {picks} before ours.",
+        "{last} is still on the board. {n} more and it's us.", "There's still {last}. {picks} before ours.",
         "sure|I'll say it again: {last}, still there, {picks} before ours.", "hedge|{picks} to go and {last} is still there. I'd think about him.",
         "hard|Same kid I keep telling you about. {last} is still there, {picks} before ours.",
       ],
@@ -360,7 +360,7 @@ export const BITS: Bits = {
         "There goes {last}. We had our shot at him.", "{team} took {last}. He was there for us.", "Well, {last} is gone. I'd hoped it would be us.",
         "{last} went to {team}. That's the one I told you about.", "sure|{team} took {last}. I haven't changed my mind on him.",
         "hedge|{last} is gone. I still think he was the one.", "hard|{team} took {last}. That should have been us.", "hard|And there goes {last}. I did say it.",
-        "soft|{last} is gone. It's done, we move on.", "{team} got {last}. I wanted that one.",
+        "{last} is gone. I really thought we'd get him.", "{team} got {last}. I wanted that one.",
       ],
     },
   },
