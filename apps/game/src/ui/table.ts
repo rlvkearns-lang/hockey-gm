@@ -13,6 +13,8 @@ export type Column<R> = {
   /** The sort key, and the cell when there is no `render`. */
   value: (row: R) => number | string;
   render?: (row: R) => Child | Child[];
+  /** A drawn head in place of the label's text (marks): the label is then the sort button's title and accessible name. */
+  head?: () => Node;
   /** The cell's tooltip (the whole text of a cell cut to one line); null or absent: none. */
   cellTitle?: (row: R) => string | null;
   /** Text columns left, numbers right (default: right unless `value` gives strings for the first row). */
@@ -82,10 +84,9 @@ export function sortableTable<R>(columns: Column<R>[], rows: R[], opts: TableOpt
   const ths = columns.map((c, i) => {
     const th = h('th', { scope: 'col', 'data-key': c.key, title: c.title, class: cls(i, left[i] ? '' : 'num', c.class) });
     stuck(i, th);
-    if (c.sortable === false) th.textContent = c.label;
-    else {
+    if (c.sortable === false) { if (c.head !== undefined) th.append(c.head()); else th.textContent = c.label; } else {
       th.appendChild(h('button', {
-        type: 'button', class: 'sort',
+        type: 'button', class: 'sort', title: c.head === undefined ? null : c.label, 'aria-label': c.head === undefined ? null : c.label,
         onclick: () => {
           const first = !(c.ascFirst ?? left[i]);
           sort = sort !== null && sort.key === c.key ? { key: c.key, desc: !sort.desc } : { key: c.key, desc: first };
@@ -93,7 +94,7 @@ export function sortableTable<R>(columns: Column<R>[], rows: R[], opts: TableOpt
           draw();
           opts.onSorted?.(sort.key, sort.desc);
         },
-      }, c.label));
+      }, c.head === undefined ? c.label : c.head()));
     }
     headRow.appendChild(th);
     return th;

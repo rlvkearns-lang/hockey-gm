@@ -75,4 +75,5 @@ export const rows = (root: HTMLElement) => [...root.querySelectorAll('tbody tr')
 export const select = (root: HTMLElement, label: string) => root.querySelector(`select[aria-label="${label}"]`) as HTMLSelectElement;
 export const pick = (s: HTMLSelectElement, v: string) => { s.value = v; s.dispatchEvent(new Event('change')); };
 export const click = async (el: Element) => { (el as HTMLElement).click(); await flush(); };
-export const heads = (root: HTMLElement) => [...root.querySelectorAll('thead th')].map((t) => t.textContent);
+/** The column heads as a person reads them: a drawn head by its sort button's name. */
+export const heads = (root: HTMLElement) => [...root.querySelectorAll('thead th')].map((t) => t.querySelector('button.sort')?.getAttribute('aria-label') ?? t.textContent);

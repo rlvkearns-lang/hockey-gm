@@ -5,7 +5,7 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { DraftBoardView, ProspectPanelView, ProspectRow } from '../protocol';
 import { draftPage } from './draft';
 import { prospectPanel } from './prospect-panel';
-import { forgetSelections, prospectsPage } from './prospects';
+import { compShort, forgetSelections, prospectsPage } from './prospects';
 import { staffPage } from './staff';
 import { click, heads, open, page, rows, saves } from './test-rig';
 
@@ -18,6 +18,7 @@ const kindOf = (tr: HTMLElement): 'gem' | 'bust' | 'none' => (tr.querySelector('
 /** The text a cell draws: its text nodes, not an SVG's title. */
 const drawn = (el: Element): string => [...el.childNodes].map((n) => (n.nodeType === 3 ? n.textContent : n instanceof SVGElement ? '' : drawn(n as Element))).join('');
 const KINDS = ['Boom or bust', 'Ready early', 'Sleeper', 'Late bloomer'];
+const rule = (sel: string): string => { const m = css.match(new RegExp(`^${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`, 'm')); expect(m, sel).not.toBeNull(); return m![1]!; };
 const sortCall = (root: HTMLElement) => click(root.querySelector('th[data-key="call"] button.sort')!);
 
 describe('the Gem / Bust column', () => {
@@ -26,6 +27,13 @@ describe('the Gem / Bust column', () => {
     const root = await page(draftPage, o.app);
     const h = heads(root);
     expect(h[h.indexOf('Ceiling') + 1]).toBe('Gem / Bust');
+    // The head draws the two marks, 14 px, gem then bust; the sort button is named and titled "Gem / Bust"; no word in the head.
+    const th = root.querySelector('th[data-key="call"]')!, btn = th.querySelector('button.sort')!;
+    expect(btn.getAttribute('aria-label')).toBe('Gem / Bust'); expect(btn.getAttribute('title')).toBe('Gem / Bust');
+    expect([...th.querySelectorAll('svg.mark')].map((m) => m.getAttribute('class'))).toEqual(['mark mark-gem', 'mark mark-bust']);
+    for (const m of th.querySelectorAll('svg.mark')) expect(m.getAttribute('width')).toBe('14');
+    expect(drawn(th).replace(/\//, '').trim()).toBe('');
+    expect(rule('table.prospects th.c-call, table.prospects td.c-call')).toContain('width: 52px');
     const all = rows(root);
     const gems = all.filter((r) => kindOf(r) === 'gem'), busts = all.filter((r) => kindOf(r) === 'bust'), none = all.filter((r) => kindOf(r) === 'none');
     expect(gems.length).toBeGreaterThan(0); expect(busts.length).toBeGreaterThan(0); expect(none.length).toBeGreaterThan(0);
@@ -158,7 +166,14 @@ describe('the Comp column (final fix C3)', () => {
     const root = await page(draftPage, o.app);
     const comps = rows(root).map((tr) => tr.querySelector('td.c-comp')!).filter((td) => td.textContent !== '—');
     expect(comps.length).toBeGreaterThan(0);
-    for (const td of comps) expect(td.getAttribute('title')).toBe(td.textContent);
+    // The short name in the cell ("D. Risebrough"), the whole name in its title.
+    for (const td of comps) {
+      const full = td.getAttribute('title')!, i = full.indexOf(' ');
+      expect(td.textContent).toBe(i < 0 ? full : `${full.charAt(0)}. ${full.slice(i + 1)}`);
+    }
+    expect(compShort('Doug Risebrough')).toBe('D. Risebrough'); expect(compShort('Pelé')).toBe('Pelé');
+    expect(css).toMatch(/\.pb-table \.rbar \{ width: 84px; \}/);
+    expect(css).toMatch(/\.pb-table table\.prospects td\.c-range \{ width: 135px; \}/);
   });
 });
 

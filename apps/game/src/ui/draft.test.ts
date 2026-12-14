@@ -49,7 +49,8 @@ describe('the Draft board', () => {
     const root = await page(draftPage, app);
     expect(rows(root)).toHaveLength(300);
     expect(root.querySelector('h1')!.textContent).toBe('Draft');
-    const heads = [...root.querySelectorAll('thead th')].map((t) => t.textContent);
+    // A drawn head (the Gem / Bust marks) reads by its sort button's name.
+    const heads = [...root.querySelectorAll('thead th')].map((t) => t.querySelector('button.sort')?.getAttribute('aria-label') ?? t.textContent);
     expect(heads).toEqual(['Rk', 'Our', 'Player', 'Pos', 'Type', 'Ceiling', 'Gem / Bust', 'Range', 'Seen', 'Comp']);
     expect(rows(root)[0]!.querySelector('td:nth-child(1)')!.textContent).toBe('1');
   });
@@ -139,7 +140,8 @@ describe('the Draft board', () => {
   it('names stay links to the card; no row carries a face', async () => {
     const { app } = rig();
     const root = await page(draftPage, app);
-    expect(root.querySelectorAll('img, svg, canvas')).toHaveLength(0);
+    // The only drawings are the gem and bust marks (the column head's among them): no picture of a man.
+    expect(root.querySelectorAll('img, svg:not(.mark), canvas')).toHaveLength(0);
     expect(rows(root)[0]!.querySelector('a')!.getAttribute('href')).toMatch(/^#\/prospect\//);
   });
   it('a league with no prospects draws an empty table, no error', async () => {

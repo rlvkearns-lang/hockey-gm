@@ -219,9 +219,10 @@ describe('the sentences of a watched night and of the turn (Task 2)', () => {
       if (r.part.wide === true) expect(r.part.top, r.raw).toBe(true);
       if (NIGHT.test(r.part.text) && !/keeps going all night/.test(r.part.text)) expect(r.part.night, r.raw).toBe(true);
     }
+    for (const r of sentences) if (WIDE.test(r.part.text) || /anybody in this class/.test(r.part.text)) expect(r.part.wide, r.raw).toBe(true);
     for (const k of TRAITS) {
       const strong = BITS.plus[k]!.map(parsePart).filter((p) => p.top && p.wide !== true && p.need.length === 0 && p.tone === null);
-      expect(strong.length, k).toBeGreaterThanOrEqual(2);
+      expect(strong.length, k).toBeGreaterThanOrEqual(['+hands', '+shot', '+skating', '+mind'].includes(k) ? 3 : 2);
       for (const p of strong) expect(WIDE.test(p.text), p.text).toBe(false);
     }
   });

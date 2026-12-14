@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { DraftBoardView, ProspectPanelView } from '../protocol';
 import { typeAbbr } from '../type-abbr';
 import { draftPage } from './draft';
-import { forgetSelections } from './prospects';
+import { compShort, forgetSelections } from './prospects';
 import { rosterPage } from './roster';
 import { click, open, page, pick, rows, saves, select } from './test-rig';
 
@@ -19,7 +19,7 @@ describe('the Scouting table', () => {
   it('has RK, OUR, PLAYER, POS, TYPE, CEILING, RANGE, SEEN, COMP; the Stats view keeps its columns and shows the league\'s name beside its grade', async () => {
     const o = open(midSeason);
     const root = await page(draftPage, o.app);
-    expect([...root.querySelectorAll('thead th')].map((t) => t.textContent)).toEqual(['Rk', 'Our', 'Player', 'Pos', 'Type', 'Ceiling', 'Gem / Bust', 'Range', 'Seen', 'Comp']);
+    expect([...root.querySelectorAll('thead th')].map((t) => t.querySelector('button.sort')?.getAttribute('aria-label') ?? t.textContent)).toEqual(['Rk', 'Our', 'Player', 'Pos', 'Type', 'Ceiling', 'Gem / Bust', 'Range', 'Seen', 'Comp']);
     await click(root.querySelector('button[data-view="stats"]')!);
     expect([...root.querySelectorAll('thead th')].map((t) => t.textContent)).toEqual(['Rk', 'Player', 'Pos', 'Type', 'Lg', 'Level', 'GP', 'G', 'A', 'P', 'S', '+/−', 'PIM', 'P/GP']);
     const tr = rows(root)[0]!;
@@ -34,19 +34,21 @@ describe('the Scouting table', () => {
     const withComp = board(o).rows.filter((r) => r.comp !== null);
     expect(withComp.length).toBeGreaterThan(0);
     const root = await page(draftPage, o.app);
-    const cellOf = (id: string) => rows(root).find((r) => r.dataset.id === id)!.querySelector('td.c-comp')!.textContent;
+    const cellOf = (id: string) => rows(root).find((r) => r.dataset.id === id)!.querySelector('td.c-comp')!;
     for (const r of withComp.slice(0, 10)) {
       expect(r.scouted).toBe(true);
-      expect(cellOf(r.id)).toBe(r.comp);
+      // The list writes the short name; the cell's title has the whole one.
+      expect(cellOf(r.id).textContent).toBe(compShort(r.comp!));
+      expect(cellOf(r.id).getAttribute('title')).toBe(r.comp);
       // The name from his report: plain text.
       expect(o.call<ProspectPanelView>({ type: 'get', view: { kind: 'prospectPanel', id: r.id } }).report!.comp!.name).toBe(r.comp);
     }
     const none = board(o).rows.filter((r) => !r.scouted);
     expect(none.length).toBeGreaterThan(0);
-    for (const r of none.slice(0, 5)) { expect(r.comp).toBeNull(); expect(cellOf(r.id)).toBe('—'); }
+    for (const r of none.slice(0, 5)) { expect(r.comp).toBeNull(); expect(cellOf(r.id).textContent).toBe('—'); }
     // A man with too few viewings for a comp has none yet.
     const few = board(o).rows.filter((r) => r.scouted && r.comp === null);
-    for (const r of few.slice(0, 5)) expect(cellOf(r.id)).toBe('—');
+    for (const r of few.slice(0, 5)) expect(cellOf(r.id).textContent).toBe('—');
   });
   it('the stars carry the class of their sureness, the range bar the same one, and the numbers sit beside the bar', async () => {
     const o = open(midSeason);

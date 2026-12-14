@@ -31,6 +31,12 @@ const SHOWS: [Show, string][] = [['all', 'Everyone'], ['saved', 'Saved'], ['gems
 const KEEP: Record<Show, (r: ProspectRow) => boolean> = { all: () => true, saved: (r) => r.starred, gems: (r) => r.gem, busts: (r) => r.bust, scouted: (r) => r.scouted, word: (r) => r.word };
 
 export const pickText = (p: NonNullable<ProspectRow['picked']>): string => `${p.year} · R${p.round} · ${p.overall}`;
+/** A comp as the list writes it: the first initial and the rest of the name ("D. Risebrough"); a one-word name as it is. The panel and the cell's title keep the whole name. */
+export const compShort = (name: string): string => {
+  const i = name.indexOf(' ');
+  return i < 0 ? name : `${name.charAt(0)}. ${name.slice(i + 1)}`;
+};
+
 /** The potential as the table writes it: "Top-pair", "Top-line" (the panel has the whole word). */
 export const shortRole = (t: string): string => t.replace(/ (forward|defenceman|goalie|player)$/, '');
 
@@ -99,15 +105,20 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
     { key: 'pos', label: 'Pos', value: (r) => r.position, align: 'left', class: 'c-pos muted' },
     { key: 'type', label: 'Type', value: (r) => r.type ?? '', align: 'left', class: 'c-type', last: (r) => r.type === null, render: typeCell },
   ];
+  /** The column head: the gem, a thin slash, the bust, small, with no titles of their own (the sort button carries "Gem / Bust"). */
+  const callHead = (): Node => {
+    const quiet = (m: SVGSVGElement): SVGSVGElement => { m.querySelector('title')?.remove(); m.removeAttribute('role'); m.removeAttribute('aria-label'); m.setAttribute('aria-hidden', 'true'); return m; };
+    return h('span', { class: 'call-head', 'aria-hidden': 'true' }, quiet(gemMark('gem', 14, 'Gem')), h('i', null, '/'), quiet(gemMark('bust', 14, 'Bust')));
+  };
   const callCell = (r: ProspectRow): Element => (r.gem ? gemMark('gem', 18, r.gemKind ?? 'Gem') : r.bust ? gemMark('bust', 18, 'Bust') : h('span', { class: 'faint' }, DASH));
   const noGames = (r: ProspectRow): boolean => r.gp === 0;
   const scouting = (): Column<ProspectRow>[] => [
     ...lead(), ...our(), ...person(),
     { key: 'stars', label: 'Ceiling', title: 'Ceiling, as your staff reads it; red, yellow and green for low, medium and high certainty', value: (r) => r.stars ?? 0, last: (r) => r.stars === null, class: 'c-st', render: (r) => ceilingStars(r) },
-    { key: 'call', label: 'Gem / Bust', title: 'Gems and busts: the staff against the public lists', value: (r) => r.call ?? 0, last: (r) => r.call === null, class: 'c-call', align: 'left', ascFirst: false, render: callCell },
+    { key: 'call', label: 'Gem / Bust', title: 'Gems and busts: the staff against the public lists', value: (r) => r.call ?? 0, last: (r) => r.call === null, class: 'c-call', align: 'left', ascFirst: false, head: callHead, render: callCell },
     { key: 'range', label: 'Range', title: 'Ceiling range; the tick is his level now', value: (r) => (r.range === null ? 0 : r.range[0] + r.range[1]), last: (r) => r.range === null, align: 'left', class: 'c-range', render: rangeCell },
     { key: 'seen', label: 'Seen', title: 'Times our scouts watched him', value: (r) => r.seen, class: 'c-seen', render: (r) => (r.seen === 0 ? h('span', { class: 'faint' }, DASH) : `${r.seen}×`) },
-    { key: 'comp', label: 'Comp', title: 'The player he compares to, once our scouts know', value: (r) => r.comp ?? '', last: (r) => r.comp === null, align: 'left', class: 'c-comp', cellTitle: (r) => r.comp, render: (r) => (r.comp === null ? h('span', { class: 'faint' }, DASH) : r.comp) },
+    { key: 'comp', label: 'Comp', title: 'The player he compares to, once our scouts know', value: (r) => r.comp ?? '', last: (r) => r.comp === null, align: 'left', class: 'c-comp', cellTitle: (r) => r.comp, render: (r) => (r.comp === null ? h('span', { class: 'faint' }, DASH) : compShort(r.comp)) },
     ...(opts.extra ?? []),
   ];
   const skater = (r: ProspectRow): boolean => r.position !== 'G';

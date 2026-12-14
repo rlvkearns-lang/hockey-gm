@@ -224,7 +224,10 @@ function sidesOf(input: NoteInput): Record<Side, Chosen[]> {
     const isStand = f.side === 'plus' && f.key === stand;
     // The standout is said the strong way (a class-wide claim only when it is really that strong).
     const ok = list.filter((p) => usable(p, input) && (isStand ? p.top && (lead!.wide || p.wide !== true) : !p.top || (high && f.strength >= strong)));
-    return ok.length === 0 ? null : pickPart(ok, place, hashString(`${scout.id}|${f.side}|${f.key}`)).text;
+    if (ok.length === 0) return null;
+    // The strong line he opens on is drawn from the scout and the man together, so two scouts on one kid, or one scout on two kids, do not reach for the same line.
+    if (isStand) return ok[Math.floor(unit(hashString(`lead|${scout.id}|${prospectId}|${f.key}`)) * ok.length)]!.text;
+    return pickPart(ok, place, hashString(`${scout.id}|${f.side}|${f.key}`)).text;
   };
   const seen = new Set<string>(), sides: Record<Side, Chosen[]> = { plus: [], minus: [] };
   for (const f of found) {
@@ -295,8 +298,10 @@ export function noteParts(input: NoteInput): { lead: string | null; pieces: { ke
   // Speaking from the other side (nothing he holds against a man he is against is known yet, or nothing he likes in a man he wants), he says the turn: he still would not, or still would.
   // A man at the top he is fine with gets the pushes said of a kid everybody has at the very top; one he must have or is for keeps the urgency of those.
   const pushList = picked.flipped ? (likes ? PARTS.turn.for : PARTS.turn.against) : PARTS.push[input.standing === 'top' && feeling === 'fine' ? 'top' : feeling];
+  // A push with a class-wide claim (`class`) only for a man with a real standout.
+  const wideOk = leadOf(input)?.wide === true;
   let push = picked.flipped || unit(hashString(`push|${key}`)) < N.push[feeling]
-    ? sentenceOf(pushList, input, picked.flipped ? `turn:${likes}` : `push:${feeling}`, lead?.includes('{board}') === true) : null;
+    ? sentenceOf((pushList ?? []).filter((p) => wideOk || p.wide !== true), input, picked.flipped ? `turn:${likes}` : `push:${feeling}`, lead?.includes('{board}') === true) : null;
   // The night.
   let saw: string | null = null;
   const night = input.night;

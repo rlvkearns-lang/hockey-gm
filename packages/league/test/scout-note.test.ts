@@ -603,6 +603,49 @@ describe('a man at the top he likes (final fix A2)', () => {
   });
 });
 
+describe('a top man\'s opening line and pushes spread (final fix, part two)', () => {
+  it('among the openings on one trait (ten or more), no single strong line is more than 60% of them, over two seeds', () => {
+    // Each scout and man once (the samples hold one man at several viewings and in two states).
+    const by = new Map<string, Map<string, number>>(), once = new Set<string>();
+    for (const x of [...sample, ...played]) {
+      const who = `${x.st.seed}|${x.scout.id}|${x.p.id}`;
+      if (once.has(who)) continue;
+      if (x.input.standing !== 'top' || !['must', 'for', 'fine'].includes(x.input.feeling)) continue;
+      const stand = standoutOf(x.input);
+      if (stand === null || !stand.startsWith('+') || note(x.input) === null) continue;
+      const first = noteParts(x.input).pieces[0]!;
+      if (first.key !== stand) continue;
+      once.add(who);
+      const m = by.get(stand) ?? new Map<string, number>();
+      m.set(first.text, (m.get(first.text) ?? 0) + 1); by.set(stand, m);
+    }
+    let checked = 0;
+    for (const [key, m] of by) {
+      const n = [...m.values()].reduce((a, b) => a + b, 0);
+      if (n < 10) continue;
+      checked++;
+      console.log(`${key}: ${n} openings, ${[...m.entries()].map(([t, c]) => `${c} "${t}"`).join(', ')}`);
+      expect(Math.max(...m.values()) / n, key).toBeLessThanOrEqual(0.6);
+    }
+    expect(checked).toBeGreaterThan(2);
+  });
+
+  it('a push with a class-wide claim is said only of a man with a real standout', () => {
+    const wide = Object.values(BITS.push).flatMap((l) => [...l]).map(parsePart).filter((p) => p.wide === true).map((p) => p.text);
+    expect(wide).toContain("He's as good as anybody in this class.");
+    let n = 0;
+    for (const x of [...sample.filter((y) => y.views === 5), ...played]) for (const feeling of ['fine'] as const) {
+      const input = { ...x.input, feeling, standing: 'top' as const }, parts = noteParts(input);
+      if (parts.push === null || !wide.includes(parts.push)) continue;
+      n++;
+      const stand = standoutOf(input)!, f = input.found.find((y) => y.key === stand)!;
+      expect(x.view.range[1]).toBeGreaterThanOrEqual(N.topCeil);
+      expect(f.strength).toBeGreaterThanOrEqual(N.topStrength * F.show);
+    }
+    console.log(`class-wide pushes said: ${n}`);
+  });
+});
+
 describe('not two nights in a row (final fix A3)', () => {
   it('a note whose piece is itself a night he watched tells no other night', () => {
     let withNight = 0, both = 0;

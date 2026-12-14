@@ -981,7 +981,10 @@ table.prospects td.c-gr .tg { font-size: 12px; padding: 3px 5px; }
 table.prospects .m-star { color: var(--accent); font-weight: 400; }
 table.prospects .m-word { margin-left: 4px; color: var(--note); font: 700 18px/1 var(--serif); vertical-align: -1px; }
 table.prospects .stars.pot { font-size: 18px; }
-table.prospects th.c-call, table.prospects td.c-call { width: 94px; text-align: center; }
+table.prospects th.c-call, table.prospects td.c-call { width: 52px; text-align: center; }
+table.prospects th.c-call button.sort { padding: 0; }
+table.prospects .call-head { display: inline-flex; align-items: center; gap: 1px; vertical-align: middle; }
+table.prospects .call-head i { font-style: normal; color: var(--faint); font-weight: 400; }
 table.prospects td.c-call .mark { vertical-align: middle; }
 table.prospects th.c-rk, table.prospects td.c-rk { width: 29px; }
 table.prospects th.c-our, table.prospects td.c-our { width: 29px; }
@@ -1030,8 +1033,10 @@ table.prospects td.draft-col button { padding: 3px 5px; font-size: 12px; }
 }
 /* Beside the panel the table is narrow: a shorter range track gives the name and the comp a line each. */
 @media (min-width: 1280px) and (max-width: 1599px) {
-  .pb-table .rbar { width: 100px; }
-  .pb-table table.prospects th.c-range, .pb-table table.prospects td.c-range { width: 151px; }
+  .pb-table .rbar { width: 84px; }
+  .pb-table table.prospects th.c-range, .pb-table table.prospects td.c-range { width: 135px; }
+  .pb-table table.prospects th.c-comp, .pb-table table.prospects td.c-comp { padding-left: 4px; }
+  .pb-table table.prospects td.c-comp { font-size: 13px; }
   .pb-table table.prospects th.c-st, .pb-table table.prospects td.c-st { width: 92px; }
   .pb-table table.prospects th.c-name, .pb-table table.prospects td.c-name { width: 126px !important; min-width: 126px !important; max-width: 126px !important; }
 }
