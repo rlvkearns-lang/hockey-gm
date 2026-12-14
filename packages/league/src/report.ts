@@ -397,6 +397,7 @@ function personaOf(st: LeagueState, scout: Scout): Persona {
   const scouts = st.scouts ?? EMPTY_SCOUTS;
   let hit = personaCache.get(scouts);
   if (hit === undefined || hit.seed !== st.seed) { hit = { seed: st.seed, map: personasOf(st.seed, scouts) }; personaCache.set(scouts, hit); }
+  // A scout who is not on the staff (not reachable from a real state) gets the persona he would have as the only scout.
   return hit.map.get(scout.id) ?? personasOf(st.seed, [scout]).get(scout.id)!;
 }
 
@@ -424,7 +425,8 @@ export function report(st: LeagueState, p: Prospect, past?: readonly CompPlayer[
   const comp = !known.comp ? null : list.includes(p) ? classComps(st, p.year, past).get(p.id) ?? null : compOf(st, p, stated, read.ceil, true, past);
   const tags = tagsOf(findings, written, known), persona = personaOf(st, by.scout);
   const standing = by.views >= F.word.minViews ? standingOf(view.ourRank, view.consensus) : null;
-  const lean = by.scout.leaning !== 'none' && Math.abs(by.tilt) >= 1 ? by.scout.leaning : null;
+  // Nothing is said of a man the lead scout has seen too few times (his leaning included).
+  const lean = by.views >= F.word.minViews && by.scout.leaning !== 'none' && Math.abs(by.tilt) >= 1 ? by.scout.leaning : null;
   const text = paragraph({
     scoutId: id, persona, prospectId: p.id, body, strength: tags.strengths[0] ?? null, concern: tags.concerns[0] ?? null, standing, lean, slots: slotsOf(st, p, known.comp ? comp : null),
   });

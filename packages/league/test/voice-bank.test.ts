@@ -122,6 +122,13 @@ describe.each(Object.keys(BANKS) as VoiceId[])('the %s bank', (voice) => {
     }
   });
 
+  it('gives a strength or worry clause at most one finding key, and no worry clause repeats a word of a turn', () => {
+    for (const r of all) if (r.kind === 'strength' || r.kind === 'worry') expect(r.part.keys.length, r.raw).toBeLessThanOrEqual(1);
+    const skip = new Set(['other', 'would', 'against', 'which', 'where']);
+    const words = bank.turn.flatMap((t) => (parsePart(t).text.toLowerCase().match(/[a-z]{5,}/g) ?? []).filter((w) => !skip.has(w)));
+    for (const r of all) if (r.kind === 'worry') for (const w of words) expect(new RegExp(`\\b${w}`, 'i').test(r.part.text), `${w} in ${r.raw}`).toBe(false);
+  });
+
   it('has enough parts said of anyone (no prefix, no slot)', () => {
     const plain = (list: readonly string[]): number => list.filter((raw) => !raw.includes('|') && slotsIn(raw).length === 0).length;
     for (const t of STRENGTHS) expect(plain(bank.strength[t]), `strength ${t}`).toBeGreaterThanOrEqual(3);

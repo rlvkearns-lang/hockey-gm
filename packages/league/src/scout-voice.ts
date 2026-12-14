@@ -59,7 +59,8 @@ const FACT_CONCERN: Record<string, ConcernTag> = { small: 'small', thin: 'thin',
 export function tagsOf(findings: readonly Finding[], written: { likes: string[]; worries: string[] }, known: Report['known']): { strengths: { tag: StrengthTag; key: string }[]; concerns: { tag: ConcernTag; key: string }[] } {
   const strengths: { tag: StrengthTag; key: string }[] = [], concerns: { tag: ConcernTag; key: string }[] = [];
   const addStrength = (tag: StrengthTag | null, key: string): void => { if (tag !== null && strengths.length < 3 && !strengths.some((s) => s.tag === tag)) strengths.push({ tag, key }); };
-  const addConcern = (tag: ConcernTag, key: string): void => { if (concerns.length < 2 && !concerns.some((c) => c.tag === tag)) concerns.push({ tag, key }); };
+  // A tag never shows on both sides: a worry of a tag he is already praised for is skipped, and the next worry takes its place.
+  const addConcern = (tag: ConcernTag, key: string): void => { if (concerns.length < 2 && !concerns.some((c) => c.tag === tag) && !strengths.some((x) => (x.tag as string) === tag)) concerns.push({ tag, key }); };
   if (known.traits) for (const f of findings.filter((x) => x.kind === 'trait').sort((a, b) => b.strength - a.strength || (a.key < b.key ? -1 : 1)).slice(0, 3)) addStrength(f.key.slice(1) as StrengthTag, f.key);
   if (known.likes) for (const key of written.likes) { const g = ENTRY[key]!.group; addStrength(g === 'fact' ? FACT_STRENGTH[key] ?? null : g === 'character' ? null : (g as StrengthTag), key); }
   if (known.worries) for (const key of written.worries) { const g = ENTRY[key]!.group; addConcern(g === 'fact' ? FACT_CONCERN[key]! : g === 'character' ? 'attitude' : (g as ConcernTag), key); }

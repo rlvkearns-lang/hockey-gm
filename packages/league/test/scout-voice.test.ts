@@ -112,9 +112,15 @@ describe('tagsOf', () => {
     expect(t.concerns).toEqual([{ tag: 'thin', key: 'thin' }]);
   });
   it('maps a character worry to attitude and facts to their tags', () => {
-    const t = tagsOf([], { likes: ['young', 'strongLeague', 'producer', 'motor'], worries: ['hotHead', 'old', 'weakLeague'] }, known);
+    const t = tagsOf([], { likes: ['young', 'strongLeague', 'producer', 'motor'], worries: ['hotHead', 'old', 'weakLeague', 'thin'] }, known);
     expect(t.strengths.map((x) => x.tag)).toEqual(['age', 'league', 'numbers']);
-    expect(t.concerns.map((x) => x.tag)).toEqual(['attitude', 'age']);
+    expect(t.concerns.map((x) => x.tag)).toEqual(['attitude', 'thin']);       // age and league are praised already
+  });
+  it('never shows a tag on both sides: the worry is skipped and the next takes its place', () => {
+    const t = tagsOf([], { likes: ['quickRelease'], worries: ['weakShot', 'thin', 'old'] }, known);
+    expect(t.strengths).toEqual([{ tag: 'shot', key: 'quickRelease' }]);
+    expect(t.concerns).toEqual([{ tag: 'thin', key: 'thin' }, { tag: 'age', key: 'old' }]);
+    expect(tagsOf([], { likes: ['quickRelease'], worries: ['weakShot'] }, known).concerns).toEqual([]);
   });
   it('gives two empty lists when nothing is known, and never too many', () => {
     const none = { type: false, traits: false, likes: false, worries: false, comp: false, character: false };
@@ -203,11 +209,41 @@ describe('pieces and paragraph', () => {
 describe('the report', () => {
   const men = (): Prospect[] => classOf(five);
 
-  it('a man seen once has no tags, no standing and nothing said', () => {
-    for (const p of men().slice(0, 12)) {
-      const r = report(one(base, p, 1), p, past)!;
-      expect(r.strengths!).toEqual([]); expect(r.concerns!).toEqual([]); expect(r.standing).toBeNull(); expect(r.said).toBeNull();
+  it('a man seen once has no tags, no standing and nothing said, whoever saw him', () => {
+    for (const p of men()) for (let who = 0; who < 7; who++) {
+      const r = report(one(base, p, 1, who), p, past)!;
+      expect(r.said, `${p.id} by ${who}`).toBeNull(); expect(r.standing).toBeNull(); expect(r.strengths).toEqual([]); expect(r.concerns).toEqual([]);
     }
+  });
+
+  it('no report shows one tag on both sides', () => {
+    for (const p of men()) {
+      const r = report(five, p, past)!, mine = new Set(r.strengths!.map((x) => x.tag));
+      for (const c of r.concerns!) expect(mine.has(c.tag as never), `${p.id} ${c.tag}`).toBe(false);
+    }
+  });
+
+  it('a goalie never says a skater clause and a skater never a goalie one', () => {
+    const esc = (t: string): string => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\\\{\w+\\\}/g, '.+?');
+    const all = [...Object.values(plain.strength), ...Object.values(plain.worry)].flat().map(parsePart);
+    const wrongFor = (goalie: boolean) => all.filter((x) => x.need.some((c) => (goalie ? ['F', 'D', 'C', 'W', 'S'] : ['G']).includes(c)));
+    for (const p of men()) {
+      const r = report(five, p, past)!, bad = wrongFor(p.position === 'G');
+      for (const x of bad) expect(new RegExp(esc(x.text)).test(r.said!.text), `${p.id}: ${x.text}`).toBe(false);
+    }
+  });
+
+  it('the two pet openings come round twice over a full cycle of places', () => {
+    const persona: Persona = { voice: 'plain', talk: 1, tone: 'even', comps: false, pet: { open: [2, 5], signoff: 0 }, };
+    const opens = plain.open.map(parsePart).filter((x) => x.tone === null).map((x) => x.text);       // the eligible openings of an even scout
+    const pets = [plain.open[2]!, plain.open[5]!];
+    const counts = new Map<string, number>();
+    for (let n = 100; n < 100 + opens.length + 2; n++) {
+      const text = paragraph({ scoutId: 'scout3', persona, prospectId: `p2027-${n}`, body: { height: 72, weight: 190, position: 'C' }, strength: { tag: 'shot', key: '+shot' }, concern: null, standing: null, lean: null, slots: {} })!;
+      const lead = opens.find((o) => text.startsWith(o + ' '))!;
+      counts.set(lead, (counts.get(lead) ?? 0) + 1);
+    }
+    for (const o of opens) expect(counts.get(o), o).toBe(pets.includes(o) ? 2 : 1);
   });
 
   it('every man seen five times has a paragraph with every slot filled, no club, at most three strengths and two concerns', () => {
