@@ -18,6 +18,7 @@ Read this before designing, building or reviewing anything a person will see, he
 - "right now the ai voice just says what i already know. his name, his height, and then it just lists his strengths and weaknessess ... thats not what i want"
 - "the scout doesnt ALWAYS need to say something I don't know, but it shouldnt just repeat back to me what his strengths and weakness are plainly. If his stregnths say \"hands\" the scout can say something like \"the hands on this kid are like nothing ive ever seen...\" ... it donest need to try to find something else to talk about if there is a glaring strength that is his feature that gets him to the top of the draft rankings."
 - "this game should feel alive almost. not static, people on socials reacting to a team picking someone, or there should be breaking news about a pick or something being traded"
+- "it all needs to make sense, they have memory too, they have personalities ... i want history, depth."
 - (2026-12-14) "think 'how does this reflect the main point of the game' which is human, and not scripted generic things, or characcatures"
 
 ## What that means when making something
@@ -32,6 +33,7 @@ Read this before designing, building or reviewing anything a person will see, he
 - **Read through people.** What someone feels reaches the GM through people and what they do, not through a bar with a number.
 - **Kept tabs on.** Day by day. Things have clocks and ignoring them has consequences. The assistant GM can take any of it.
 - **Alive, not static.** The league reacts. When a team picks someone or a trade is made, people have something to say about it: fans and writers on socials, breaking news for the big ones. A screen that only changes when the GM clicks is a static screen.
+- **History and depth.** What people said and did stays, and comes back. A fan who loved a pick at four brings it up two years later when the kid is scoring; a scout's old calls are his record. Anything said has to make sense against what actually happened.
 - **Marks over words on the screen itself.** Boxes, badges, arrows; labels and numbers. The sentences belong to the people.
 
 ## The question
