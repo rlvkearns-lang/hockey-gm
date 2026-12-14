@@ -23,7 +23,7 @@ export const BLUNT: Bank = {
     'The knock:',
     'Problem is,',
     'Flip side,',
-    'Weak spot:',
+    'Catch is,',
     'Now the bad:',
   ],
   strength: {
@@ -70,7 +70,7 @@ export const BLUNT: Bank = {
     mind: [
       'Good head.',
       'His head is in it.',
-      'Between the ears, fine. Better than fine.',
+      'Head is fine. More than fine.',
       'smart|Smart. Sees it before it happens.',
       'compete|Works. Every shift.',
       'disciplined|Stays out of the box.',
@@ -187,7 +187,7 @@ export const BLUNT: Bank = {
     mind: [
       'Head is not right yet.',
       'The mental game is lacking.',
-      'Between the ears, not ready.',
+      'Mentally, not ready.',
       'needsPush|Coasts. Needs a kick.',
       'badPenalties|Dumb penalties. Too many.',
     ],
@@ -215,7 +215,7 @@ export const BLUNT: Bank = {
     age: [
       'Old for the class.',
       'Older. Less growth left.',
-      "He's close to finished.",
+      'Fewer growing years left.',
       'Older kid. The clock is running.',
       'Age works against him.',
     ],
@@ -293,10 +293,10 @@ export const BLUNT: Bank = {
     sleeper: [
       'Board has him after round one. Wrong.',
       'Steal after the first round.',
-      'Nobody has him in round one. Their loss.',
+      'The board leaves him out of round one. Their loss.',
       "Board sleeps on him. We don't.",
       'Get him late. Thank me later.',
-      '{last} lasts past round one. Grab him.',
+      '{last} is past round one on the board. Grab him.',
       "hedge|Could be a sleeper. Don't wait.",
       'sure|Sleeper. Easy call.',
     ],

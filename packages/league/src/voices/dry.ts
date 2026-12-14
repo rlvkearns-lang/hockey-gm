@@ -41,7 +41,7 @@ export const DRY: Bank = {
       'The puck behaves for him.',
       'passer|He finds teammates who did not know they were open.',
       'hands|Defenders who try him one on one tend to regret it.',
-      'netFront|He lives near the crease, and pucks seem to visit him there.',
+      'netFront|He lives near the crease, and pucks tend to visit him there.',
     ],
     skating: [
       'Skating is not among his worries.',
@@ -52,7 +52,7 @@ export const DRY: Bank = {
       'bigAndMoves tall|Big men are not supposed to move like that. He did not get the memo.',
     ],
     physical: [
-      'The rough going does not appear to bother him.',
+      'The rough going does not bother him much.',
       'He is not easily discouraged by contact.',
       'The physical side is handled.',
       'strong|Moving him off the puck is a project.',
@@ -69,18 +69,18 @@ export const DRY: Bank = {
     ],
     mind: [
       'His head is screwed on.',
-      'Upstairs, things seem in order.',
+      'Upstairs, things are in order.',
       'The mental side is not something I lose sleep over.',
       'smart|He reads the play early, which saves him a lot of running.',
       'disciplined|He stays out of the box, a novelty at his age.',
       'compete|He works hard, apparently on purpose.',
     ],
     fitness: [
-      'He does not seem to get tired, which is unfair to everyone else.',
+      'He does not get tired, which is unfair to everyone else.',
       'His third period looks a lot like his first.',
       'Stamina is not an issue. I checked.',
       'He is still going when the others are looking at the clock.',
-      'Long shifts appear to agree with him.',
+      'Long shifts agree with him.',
       'Fatigue has not been introduced to him.',
     ],
     size: [
@@ -89,11 +89,11 @@ export const DRY: Bank = {
       'Size is not something he will have to work on.',
       'At {height}, he is hard to overlook.',
       'tallest|He sees over most of the people on the ice, literally.',
-      '{last} is big, and unlikely to shrink.',
+      '{last} is big, and not about to shrink.',
     ],
     age: [
       'He is young, a condition that tends to work out well.',
-      'Youth: he has some.',
+      'Youth he has, in some quantity.',
       'He is young for the class, which is not a crime.',
       'His age is one thing I will not hold against him.',
       'Time is the one thing he has plenty of.',
@@ -120,7 +120,7 @@ export const DRY: Bank = {
       'He does not lack for quickness.',
       'Shooters find him annoyingly quick.',
       'gQuick|He reacts before the shooter has quite decided.',
-      'gLateral|He crosses the crease faster than seems reasonable.',
+      'gLateral|He crosses the crease faster than is strictly reasonable.',
       'He moves well in there, which is the general idea.',
     ],
     position: [
@@ -132,7 +132,7 @@ export const DRY: Bank = {
       'Technically, he is sound, which is less exciting than it sounds.',
     ],
     glove: [
-      'His hands in net are in good working order.',
+      'His hands are in good working order.',
       'Pucks at his hands tend to stop.',
       'He is sure with his hands, which saves him some trouble.',
       'gGlove|His glove takes things that were meant to go in.',
@@ -144,8 +144,8 @@ export const DRY: Bank = {
       'There is a polish to him in net.',
       'He handles the details of the job without fuss.',
       'gPlaysPuck|He plays the puck like he trusts it, which is rare in a goalie.',
-      'gCalm|Goals against appear to leave him unmoved.',
-      'The finer points seem to have reached him.',
+      'gCalm|Goals against leave him unmoved.',
+      'The finer points have reached him.',
     ],
   },
   worry: {
@@ -215,7 +215,7 @@ export const DRY: Bank = {
     age: [
       'He is old for the class, and the clock does not run backwards.',
       'He is closer to the end of the growing than the start.',
-      'Age is not on his side, nor is it likely to switch.',
+      'Age is not on his side, and it will not switch.',
       'He has been at this a while.',
       'There is less time left than there used to be.',
     ],
@@ -248,7 +248,7 @@ export const DRY: Bank = {
       'gOutOfPos|He and the angle are not always on speaking terms.',
     ],
     glove: [
-      'His hands in net leave room for improvement.',
+      'Pucks near his hands are an adventure.',
       'Pucks at his hands do not always stay out.',
       'His hands in the crease are still being sorted out.',
       'gSoftGlove|His glove is more of a suggestion.',
@@ -264,7 +264,7 @@ export const DRY: Bank = {
     attitude: [
       'His attitude is a matter I would look into.',
       'There are questions about his character, and not the fun kind.',
-      'His attitude has drawn some comment.',
+      'His attitude did not charm me.',
       'hotHead|He has a temper, and it gets out more than it should.',
       'notTeam|He is part of the team in the sense that he wears the sweater.',
     ],
@@ -293,10 +293,10 @@ export const DRY: Bank = {
     sleeper: [
       'He will be there after the first round. He should not be.',
       'A name for after the first round, when others have stopped paying attention.',
-      'The lists have him outside the first round. The lists have been wrong before.',
+      'The board has him outside the first round. The board has been wrong before.',
       'He is a sleeper, if you can sleep through what he does.',
       'After round one, he is a bargain.',
-      '{last} is outside the first round on the lists. I would not leave him there.',
+      '{last} is outside the first round on the board. I would not leave him there.',
       'hedge|A sleeper, possibly. Possibly more.',
       'sure|A sleeper. Mark it.',
     ],

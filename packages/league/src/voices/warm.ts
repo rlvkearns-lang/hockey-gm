@@ -76,7 +76,7 @@ export const WARM: Bank = {
       'poise|He stays calm when the game gets tight, which is lovely at his age.',
     ],
     fitness: [
-      'He seems to have endless energy.',
+      'He has energy to spare.',
       'He is still skating happily in the third period.',
       'His motor never stops, and you have to love that.',
       'He could skate all night and still smile.',
@@ -144,7 +144,7 @@ export const WARM: Bank = {
       'There is such a lovely polish to his game in net.',
       'He does the little things in the crease so well.',
       'gPlaysPuck|He handles the puck behind his net with such confidence.',
-      'gCalm|A goal against barely seems to bother him, bless him.',
+      'gCalm|A goal against barely bothers him, bless him.',
       'He is a mature young goalie, and lovely to watch.',
     ],
   },
@@ -187,7 +187,7 @@ export const WARM: Bank = {
     mind: [
       'The mental side of his game is still maturing.',
       'His head for the game is still coming together.',
-      'He has a little growing up to do between the ears.',
+      'His mind for the game still has some growing up to do.',
       'nervous|He tightens up when it matters, poor lad.',
       'needsPush|He needs a little nudge now and then to bring his best.',
     ],
@@ -215,7 +215,7 @@ export const WARM: Bank = {
     age: [
       'He is one of the older boys in the class.',
       'He has a bit less time to grow than the younger ones.',
-      'Most of his growing is likely behind him.',
+      'He has done more of his growing than most of the class.',
       'Time is a little short for him to keep growing.',
       'He is a touch older, so what you see is mostly what you get.',
     ],
@@ -248,7 +248,7 @@ export const WARM: Bank = {
       'gOutOfPos|He drifts out of position now and then.',
     ],
     glove: [
-      'His hands in the net need a little more work.',
+      'Saves with his hands are still a little shaky.',
       'A few too many pucks slip past his hands.',
       'His hands are still finding their touch in the crease.',
       'gSoftGlove|His glove lets a few pucks squirt loose.',
@@ -271,7 +271,7 @@ export const WARM: Bank = {
   },
   verdict: {
     top: [
-      'He belongs in the top ten, and everyone seems to see it.',
+      'He belongs in the top ten, and everyone can see it.',
       'Top ten on both lists, and it warms my heart.',
       'He will go early, and he deserves every bit of it.',
       'Both lists have him near the top, and so do I.',
@@ -292,18 +292,18 @@ export const WARM: Bank = {
     ],
     sleeper: [
       'He is a hidden gem past the first round.',
-      'The lists have him outside the first round, and I would love to see us grab him.',
+      'The board has him outside the first round, and I would love to see us grab him.',
       'I would be thrilled to find him still there after the first round.',
       'He is worth a lot more than where the lists have him.',
       'He could make a pick after the first round look very wise.',
-      '{last} is my little secret, outside the first round on the lists.',
+      '{last} is my little secret, outside the first round on the board.',
       'hedge|Maybe I am soft on him, but he looks like a sleeper to me.',
       'sure|He is a sleeper, and I would bet my heart on it.',
     ],
     down: [
       'I have him lower than the board, much as I like the lad.',
       'The board is higher on him than I can be.',
-      'He is a fine young man, but I would not take him as early as the lists say.',
+      'He is a fine young player, but I would not take him as early as the lists say.',
       'I hope he proves me wrong, but I have him well behind the lists.',
       'The lists like him more than I do, and I wish I agreed.',
       '{last} sits lower on my list, and it pains me a little.',

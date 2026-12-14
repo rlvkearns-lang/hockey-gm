@@ -69,8 +69,8 @@ export const NUMBERS: Bank = {
     ],
     mind: [
       'The mental grades are strong.',
-      'His hockey sense rates well.',
-      'Between the ears, he measures well, as far as anything there can be measured.',
+      'His head for the game rates well.',
+      'His head measures well, as far as a head can be measured.',
       'smart|His decisions with the puck are right at a high rate.',
       'compete|Effort is hard to measure, and his is easy to see.',
       'disciplined|Low penalty minutes, and it is not luck.',
@@ -132,7 +132,7 @@ export const NUMBERS: Bank = {
       'His crease game holds up over the sample.',
     ],
     glove: [
-      'His hands in net grade out well.',
+      'Saves with his hands grade out well.',
       'Shots at his hands are stopped at a good rate.',
       'His hands are a positive in net.',
       'gGlove|His glove saves are clean at a high rate.',
@@ -248,7 +248,7 @@ export const NUMBERS: Bank = {
       'gOutOfPos|He is out of position on too many shots.',
     ],
     glove: [
-      'His hands in net grade low.',
+      'Saves with his hands grade low.',
       'Shots at his hands get through at a high rate.',
       'His hands are a negative in net.',
       'gSoftGlove|His glove drops pucks at a high rate.',
@@ -264,7 +264,7 @@ export const NUMBERS: Bank = {
     attitude: [
       'Character is hard to measure, and his reads poorly.',
       'I cannot put a number on his attitude, and I do not like it.',
-      'The character reports are a negative.',
+      'What I saw of his character counts against him.',
       'hotHead|His temper costs his team penalties.',
       'selfFirst|His game tilts toward his own numbers.',
     ],
@@ -291,12 +291,12 @@ export const NUMBERS: Bank = {
       'sure|The board has him too low, and the gap is significant.',
     ],
     sleeper: [
-      'Outside the first round on the lists, and well ahead of that on value.',
+      'Outside the first round on the board, and well ahead of that on value.',
       'A strong value pick after the first round.',
       'The board has him past round one, and our numbers do not.',
       'His expected value is high for a man outside the first round.',
       'He is a mispricing the board has not caught.',
-      '{last} is underpriced, outside the first round on both lists.',
+      '{last} is underpriced, outside the first round on the board.',
       'hedge|Could be a sleeper, and the small sample leans positive.',
       'sure|A sleeper, and the numbers are clear.',
     ],
