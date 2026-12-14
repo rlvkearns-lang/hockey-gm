@@ -8,6 +8,7 @@ Agreed with the owner on 2026-11-23.
 - Stop and wait for the owner at:
   - the 3D skating test (one skater striding, gliding, stopping, turning and skating backwards on the real engine), before anything else in the 3D viewer is built on it;
   - anything that cannot be undone: merging into `main`, deleting branches or files that are not Claude's own scratch, publishing anything outside the owner's private links.
+- Before making anything a person will see or deal with in the game, and again before handing it over, read `docs/superpowers/the-point.md` and the notes it comes from, and ask its question: how does this reflect the main point of the game, which is human, not scripted generic things or caricatures (the owner, 2026-12-14). Every design starts from it; every builder and reviewer is given it; a review that does not answer the question is not finished.
 - Never create a pull request unless the owner asks.
 - The owner has invited push-back: say so when an idea is expensive or conflicts with an earlier decision; ideas judged weak can be parked quietly in the notes.
 
