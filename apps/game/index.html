@@ -1184,9 +1184,11 @@ table.contracts-tbl td.c-answer { white-space: normal; min-width: 170px; }
 .ask-move.up { color: var(--loss); }
 .offer-wrap[hidden] { display: none; }
 .offer select[aria-label="Clause"] { width: 3.8em; }
-table.expiring th, table.expiring td { padding-left: 3px; padding-right: 3px; }
+table.expiring th, table.expiring td { padding-left: 2px; padding-right: 2px; }
 table.expiring .offer select { width: 4.1em; padding-left: 3px; padding-right: 0; }
-table.expiring .offer-hit input { width: 54px; }
+table.expiring .offer-hit input { width: 62px; padding-left: 2px; padding-right: 2px; -moz-appearance: textfield; appearance: textfield; }
+table.expiring .offer-hit input::-webkit-outer-spin-button, table.expiring .offer-hit input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+table.expiring .offer-hit { gap: 2px; }
 table.expiring .offer select[aria-label="Clause"] { width: 3.3em; }
 table.expiring .offer { gap: 3px; }
 table.expiring .offer button.mini { padding: 4px 7px; }
