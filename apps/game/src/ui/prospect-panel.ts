@@ -7,7 +7,7 @@
 import { pct3 } from '../format';
 import type { Focus } from '@hockey/league';
 import type { ProspectPanelView } from '../protocol';
-import { askScout, sampleOf } from '../ai-voice';
+import { askScout, failed, flying, forgetAsked, isRefused, sampleOf, setRefused } from '../ai-voice';
 import { h, stars } from './dom';
 
 const DASH = '—';
@@ -71,17 +71,12 @@ export type PanelOptions = {
   card?: boolean;
   /** The AI wrote the note for `k`: the worker keeps it. */
   onSaid?: (k: string, text: string) => Promise<void>;
+  /** The Ask button (the scout who knows him best): resolves to the few words of why nothing was done, or null when it went through. Absent: no button. */
+  onAsk?: () => Promise<string | null>;
 };
 
-/** The requests in flight, by `prospectId|k`: one at a time for each man and state of knowledge. */
-const flying = new Set<string>();
-/** The requests that failed (rate-limited, empty, any error), by `prospectId|k`: not asked again while the page is open. */
-const failed = new Set<string>();
-
-/** The viewer refused the AI this session (the page's own memory; nothing is saved). */
-let refused = false;
 /** Forgets what the page remembers about asking (a new game, a test). */
-export const forgetAsking = (): void => { flying.clear(); failed.clear(); refused = false; };
+export const forgetAsking = (): void => forgetAsked();
 
 /** The Report / Games switch is kept while the game is open. */
 const memory: { tab: 'report' | 'games' } = { tab: 'report' };
@@ -95,7 +90,7 @@ function chips(title: string, items: string[], cls: string, known: boolean, wrap
   return h('div', { class: 'pp-sec' }, h('h2', null, title), h('div', { class: `pp-chips ${wrap}`.trim() }, ...items.map((t) => h('span', { class: `chip ${cls}`.trim() }, t))));
 }
 
-function reportPart(v: ProspectPanelView): HTMLElement[] {
+function reportPart(v: ProspectPanelView, opts: PanelOptions): HTMLElement[] {
   const r = v.row;
   if (!r.scouted || r.range === null || r.sure === null) return [];
   const out: (HTMLElement | null)[] = [
@@ -114,8 +109,8 @@ function reportPart(v: ProspectPanelView): HTMLElement[] {
     rep.character === null
       ? h('div', { class: `pp-sec ${k.character ? 'pp-none' : 'pp-unknown'}` }, h('h2', null, 'Character'), h('div', { class: 'pp-q-line faint' }, k.character ? DASH : '?'))
       : chips('Character', rep.character.words, '', true, 'pp-char'),
-    rep.said === null ? null : h('div', { class: 'pp-word' }, h('div', { class: 'pp-quote' }, v.ai?.text ?? rep.said.text), h('div', { class: 'pp-by' }, rep.said.by.toUpperCase())),
-    scoutsPart(v),
+    rep.said === null && v.letter === null ? null : h('div', { class: 'pp-word' }, h('div', { class: 'pp-quote' }, v.ai?.text ?? v.letter?.text ?? rep.said!.text), h('div', { class: 'pp-by' }, (rep.said?.by ?? v.letter!.by).toUpperCase())),
+    scoutsPart(v, opts),
   );
   return out.filter((x): x is HTMLElement => x !== null);
 }
@@ -124,13 +119,24 @@ function reportPart(v: ProspectPanelView): HTMLElement[] {
  * Who saw him, under column heads: how many times, and (with two scouts or more) the type and the ceiling each one saw.
  * A goalie has no type column: every scout would say Goalie.
  */
-function scoutsPart(v: ProspectPanelView): HTMLElement {
+function scoutsPart(v: ProspectPanelView, opts: PanelOptions): HTMLElement {
   const views = v.report!.views, each = views.length > 1, type = each && v.row.position !== 'G';
   const cls = `pp-scout${each ? (type ? ' four' : ' three') : ''}`;
   return h('div', { class: 'pp-sec pp-scouts' }, h('h2', null, 'Scouts'),
     h('div', { class: `${cls} pp-scout-head` }, h('span', null, 'SCOUT'), h('span', { class: 'num' }, 'SEEN'), type ? h('span', null, 'TYPE') : null, each ? h('span', null, 'CEILING') : null),
     ...views.map((s) => h('div', { class: cls }, h('span', null, s.scout), h('span', { class: 'muted num' }, `${s.seen}×`),
-      type ? h('span', { class: 'muted' }, s.type ?? '?') : null, each ? stars(s.stars, { cls: 'pot' }) : null)));
+      type ? h('span', { class: 'muted' }, s.type ?? '?') : null, each ? stars(s.stars, { cls: 'pot' }) : null)),
+    v.ask === null || opts.onAsk === undefined ? null : askButton(v.ask.last, opts.onAsk));
+}
+
+/** "Ask Tremblay", and beside it, once a go is refused, the few words of why. */
+function askButton(last: string, ask: () => Promise<string | null>): HTMLElement {
+  const status = h('span', { class: 'pp-ask-status muted', role: 'status' });
+  const btn = h('button', {
+    type: 'button', class: 'tb pp-ask', 'data-act': 'ask',
+    onclick: () => { btn.disabled = true; status.textContent = ''; void ask().then((why) => { status.textContent = why ?? ''; }, () => { status.textContent = 'Not done'; }).finally(() => { btn.disabled = false; }); },
+  }, `Ask ${last}`);
+  return h('div', { class: 'pp-askrow' }, btn, status);
 }
 
 function gamesPart(v: ProspectPanelView): HTMLElement[] {
@@ -162,7 +168,7 @@ function gamesPart(v: ProspectPanelView): HTMLElement[] {
  */
 async function askAi(v: ProspectPanelView, opts: PanelOptions, panel: HTMLElement): Promise<void> {
   const ai = v.ai;
-  if (ai == null || ai.text !== null || refused) return;
+  if (ai == null || ai.text !== null || isRefused()) return;
   const key = `${v.row.id}|${ai.k}`;
   if (flying.has(key) || failed.has(key)) return;
   flying.add(key);
@@ -171,7 +177,7 @@ async function askAi(v: ProspectPanelView, opts: PanelOptions, panel: HTMLElemen
     if (sample === null) return;
     const got = await askScout(sample, ai.prompt);
     if (got === null) { failed.add(key); return; }
-    if ('refused' in got) { refused = true; return; }
+    if ('refused' in got) { setRefused(); return; }
     await opts.onSaid?.(ai.k, got.text);
     ai.text = got.text;
     const shown = new Set<Element>([panel, ...[...document.querySelectorAll('.pp')].filter((el) => el.getAttribute('data-prospect') === v.row.id)]);
@@ -209,7 +215,7 @@ export function prospectPanel(v: ProspectPanelView, opts: PanelOptions): HTMLEle
   };
   const report = (): HTMLElement[] => {
     if (!r.scouted) return [h('div', { class: 'pp-unscouted' }, 'Not scouted'), ...trip()];
-    return [...reportPart(v), ...trip()];
+    return [...reportPart(v, opts), ...trip()];
   };
   const tab = (key: 'report' | 'games', label: string) => h('button', { type: 'button', class: 'tb', 'data-tab': key, onclick: () => { memory.tab = key; draw(); } }, label);
   tabs.append(tab('report', 'Report'), tab('games', 'Games'));
@@ -232,6 +238,6 @@ export function prospectPanel(v: ProspectPanelView, opts: PanelOptions): HTMLEle
     tabs, body,
     v.canDraft && opts.onDraft !== undefined
       ? h('div', { class: 'pp-actions' }, h('button', { type: 'button', class: 'primary big', 'data-act': 'draft-panel', onclick: opts.onDraft }, `Draft ${lastName(r.name)}`)) : null);
-  if (v.ai != null && v.report?.said != null) void askAi(v, opts, root);
+  if (v.ai != null && (v.report?.said != null || v.letter != null)) void askAi(v, opts, root);
   return root;
 }

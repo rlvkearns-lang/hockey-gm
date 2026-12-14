@@ -70,6 +70,31 @@ const under = (heading: string, lines: readonly (string | null)[]): string[] => 
   return kept.length === 0 ? [] : [heading, ...kept];
 };
 
+/** The scout's notes as lines (a part that is not there has no line). No date, rank or round number reaches them. */
+function notesOf(f: Facts): string[] {
+  const x = f.facts;
+  const nights = x.saw.map((s) => `${dayOf(s.date)}, ${s.away ? 'at' : 'against'} ${s.opponent}: ${s.did}`).join('; ');
+  return [
+    ...(x.standout === null ? [] : [`The one thing about him: ${x.standout}`]),
+    ...under('On his card already (he can see these):', [
+      x.decides.length === 0 ? null : `What decides it for you: ${x.decides.join('; ')}`,
+      x.other.length === 0 ? null : `On the other side: ${x.other.join('; ')}`,
+      f.character.length === 0 ? null : `Character: ${f.character.join(', ')}`,
+    ]),
+    ...under("From the trips, yours and your staff's:", [
+      nights === '' ? null : `Nights he was watched: ${nights}`,
+      x.seen <= 0 ? null : `Times seen: ${x.seen}`,
+      x.season === null ? null : `His season: ${x.season}`,
+      x.becomes === null ? null : `What you think he becomes: ${x.becomes}`,
+      x.comp === null ? null : `Reminds you of: ${x.comp}`,
+      `Where the public lists have him: ${placeOf(f.board, x.rounds.board)}`,
+      `Where you have him: ${relationOf(f.board, f.ours)}`,
+      `How sure you are: ${x.sure}`,
+      x.colleague === null ? null : `A colleague: ${x.colleague.name} has him ${x.colleague.side} than you do`,
+    ]),
+  ];
+}
+
 /** What Claude is asked: the frame, then the scout's notes as lines (a part that is not there has no line). No date, rank or round number reaches it. */
 export function promptFor(f: Facts): string {
   const x = f.facts;
@@ -90,28 +115,62 @@ export function promptFor(f: Facts): string {
     'Name nobody but the comparison and your colleague.',
     'Say team, not club.',
   ].join(' ');
-  const nights = x.saw.map((s) => `${dayOf(s.date)}, ${s.away ? 'at' : 'against'} ${s.opponent}: ${s.did}`).join('; ');
-  const lines = [
-    ...(x.standout === null ? [] : [`The one thing about him: ${x.standout}`]),
-    ...under('On his card already (he can see these):', [
-      x.decides.length === 0 ? null : `What decides it for you: ${x.decides.join('; ')}`,
-      x.other.length === 0 ? null : `On the other side: ${x.other.join('; ')}`,
-      f.character.length === 0 ? null : `Character: ${f.character.join(', ')}`,
-    ]),
-    ...under("From the trips, yours and your staff's:", [
-      nights === '' ? null : `Nights he was watched: ${nights}`,
-      x.seen <= 0 ? null : `Times seen: ${x.seen}`,
-      x.season === null ? null : `His season: ${x.season}`,
-      x.becomes === null ? null : `What you think he becomes: ${x.becomes}`,
-      x.comp === null ? null : `Reminds you of: ${x.comp}`,
-      `Where the public lists have him: ${placeOf(f.board, x.rounds.board)}`,
-      `Where you have him: ${relationOf(f.board, f.ours)}`,
-      `How sure you are: ${x.sure}`,
-      x.colleague === null ? null : `A colleague: ${x.colleague.name} has him ${x.colleague.side} than you do`,
-    ]),
-  ];
-  return [head, ...lines].join('\n');
+  return [head, ...notesOf(f)].join('\n');
 }
+
+const SUMMER = 'In the summer';
+/** A date as a person says it, in words and no digits: "In November", "In early February", "In late March"; a summer line "In the summer". */
+export function monthPhrase(date: string, off = false): string {
+  if (off) return SUMMER;
+  const day = Number(date.slice(8, 10)), name = MONTH[Number(date.slice(5, 7)) - 1] ?? '';
+  return day <= 7 ? `In early ${name}` : day >= 24 ? `In late ${name}` : `In ${name}`;
+}
+
+/** What he said to the GM before about this man: the date as words and the words shown. */
+export type Before = { date: string; off?: boolean; draft?: boolean; text: string };
+export type MessagePrompt = { kind: 'trip' | 'again' | 'asked' | 'reply' | 'draft' | 'after' | 'me'; before: readonly Before[]; /** A draft line: what he means to say at the table (his built-in words). */ meant?: string };
+
+/**
+ * What Claude is asked for one message: the scout prompt the panel builds, and, when he wrote about this man before, up to three of those lines with the month they were said in. A
+ * letter after he saw him again says so. A line at the draft table is two short sentences at most, from the same notes.
+ */
+export function promptForMessage(f: Facts, m: MessagePrompt): string {
+  if (m.kind === 'draft') {
+    const head = [
+      "You are a hockey scout at your team's draft table, and your team is on the clock.",
+      'You speak up to your general manager about a draft prospect, the way you would across a table.',
+      'One or two short sentences, under 160 characters, plain text, no quotation marks, no lists.',
+      LEAN[f.feeling],
+      'Let that come through the way it would at the table; you do not have to announce it.',
+      'Do not talk about yourself or how you scout.',
+      ...(TONE[f.tone] === '' ? [] : [TONE[f.tone]]),
+      'Everything you say about him must come from the notes below: add nothing that is not there, invent no numbers and no games.',
+      `Call him ${f.last} or he.`,
+      'Name nobody but the comparison and your colleague.',
+      'Say team, not club.',
+    ].join(' ');
+    const lines = [...(m.meant === undefined ? [] : [`What you mean to tell him, in your own words: ${m.meant}`]), ...notesOf(f)];
+    return [head, ...lines, ...earlierBlock(m.before)].join('\n');
+  }
+  const base = promptFor(f).split('\n');
+  if (m.kind === 'again') base[0] = `${base[0]!} You have seen him again since you last spoke.`;
+  return [...base, ...earlierBlock(m.before)].join('\n');
+}
+
+function earlierBlock(before: readonly Before[]): string[] {
+  const last = before.slice(-3);
+  if (last.length === 0) return [];
+  return ['What you told him before:', ...last.map((b) => `${b.draft === true ? 'At the draft' : monthPhrase(b.date, b.off === true)}: ${b.text}`), 'You may call back to what you said before if it comes naturally.'];
+}
+
+/** The page's memory of asking, shared by the panel and the Talk page: the requests in flight and the failed ones (by key), and a refusal by the viewer for this page session. */
+const asking = { flying: new Set<string>(), failed: new Set<string>(), refused: false };
+export const flying = asking.flying;
+export const failed = asking.failed;
+export const isRefused = (): boolean => asking.refused;
+export const setRefused = (): void => { asking.refused = true; };
+/** Forgets what the page remembers about asking (a new game, a test). */
+export const forgetAsked = (): void => { asking.flying.clear(); asking.failed.clear(); asking.refused = false; };
 
 /** One request: an answer (cleaned), a refusal by the viewer, or null (nothing usable). Never throws. */
 export async function askScout(sample: Sample, prompt: string): Promise<{ text: string } | { refused: true } | null> {

@@ -31,6 +31,7 @@ import { freeAgentsPage } from './ui/free-agents';
 import { lotteryPage } from './ui/lottery';
 import { forgetSelections, prospectsPage } from './ui/prospects';
 import { forgetStaffForm, staffPage } from './ui/staff';
+import { talkPage } from './ui/talk';
 import { clearClock } from './draft-clock';
 import { startDraftClock, syncFromWorker } from './ui/draft-clock';
 import { prospectPage } from './ui/prospect';
@@ -61,6 +62,7 @@ const ROUTES: Record<string, Page> = {
   lottery: lotteryPage,
   prospects: prospectsPage,
   staff: staffPage,
+  talk: talkPage,
   prospect: prospectPage,
   playoffs: playoffsPage,
   saves: savesPage,
@@ -73,7 +75,7 @@ const NAV_OF: Record<string, string> = { game: 'schedule', offseason: 'home' };
 const navFor = (r: string, from: { hash: string } | null | undefined): string => (r === 'prospect' ? (from?.hash.startsWith('#/prospects') === true ? 'prospects' : 'draft') : NAV_OF[r] ?? r);
 const TITLES: Record<string, string> = {
   home: 'Home', standings: 'Standings', schedule: 'Calendar', game: 'Box score', roster: 'Team', club: 'Team', lines: 'Lines', tactics: 'Tactics', menu: 'Menu',
-  player: 'Player', stats: 'Stats', records: 'Records', playoffs: 'Playoffs', saves: 'Saves', new: 'New game', offseason: 'Off-season', draft: 'Draft', lottery: 'Draft lottery', prospects: 'Prospects', prospect: 'Prospect', staff: 'Staff', contracts: 'Contracts', 'free-agents': 'Free agents',
+  player: 'Player', stats: 'Stats', records: 'Records', playoffs: 'Playoffs', saves: 'Saves', new: 'New game', offseason: 'Off-season', draft: 'Draft', lottery: 'Draft lottery', prospects: 'Prospects', prospect: 'Prospect', staff: 'Staff', talk: 'Talk', contracts: 'Contracts', 'free-agents': 'Free agents',
 };
 const NEEDS_NO_GAME = new Set(['new', 'saves', 'menu']);
 

@@ -1,0 +1,88 @@
+/**
+ * The Talk views, built in the worker: a thread for each person who has written to the GM (`threads`), and one person's lines (`threadOf`). A scout's name and job come from the staff;
+ * a line's words are the AI's when they were kept (`ai ?? text`). A line carries `ai` only while the AI may still be asked for it: a scout's letter whose facts key is today's key, or a
+ * line at the draft while that draft is open. A scout's `ability`, `leaning` and `sure` and a person's standing never reach a view.
+ */
+import { earlier, isThinLine, letterReport, personasOf, report, saidKey, staffView, talkToday, threadOf, threads, type LeagueState, type Message, type Region } from '@hockey/league';
+import { monthDay } from './format';
+import { promptForMessage, type Before, type Facts } from './ai-voice';
+import type { TalkLine, TalkListView, TalkThreadView } from './protocol';
+import { classYear, ofOlderClass } from './views-prospects';
+
+/** The job a scout is given on the page: his place by region. */
+const JOB: Record<Region, string> = { west: 'Scout, Western Canada', ontario: 'Scout, Ontario', quebec: 'Scout, Quebec', usa: 'Scout, U.S.', nordic: 'Scout, Sweden and Finland', east: 'Scout, Eastern Europe', any: 'Head scout' };
+
+const who = (st: LeagueState, id: string): { name: string; job: string } => {
+  const s = (st.scouts ?? []).find((x) => x.id === id);
+  return s === undefined ? { name: id, job: '' } : { name: s.name, job: JOB[s.region] };
+};
+
+/** What the page shows of a line's words: the AI's when kept. */
+const shown = (m: Message): string => m.ai ?? m.text;
+
+/** A line's date: "Dec 14" (with the year when it is not this year's), "Off-season" for a summer line, "Draft 2027" at the draft. */
+function dateOf(st: LeagueState, m: Message): string {
+  if (m.kind === 'draft' || m.kind === 'after') {
+    const year = m.k?.split('|')[1];
+    if (year !== undefined && /^\d{4}$/.test(year)) return `Draft ${year}`;
+  }
+  if (m.off === true) return 'Off-season';
+  const day = monthDay(m.date);
+  return m.date.slice(0, 4) === talkToday(st).slice(0, 4) ? day : `${day} ${m.date.slice(0, 4)}`;
+}
+
+export function talkListView(st: LeagueState): TalkListView {
+  return { threads: threads(st).map((t) => ({ who: t.who, ...who(st, t.who), last: shown(t.last), date: dateOf(st, t.last), unread: t.unread })) };
+}
+
+/** The man and the facts a scout's line is written from, when they still stand: the letter's key is today's key, or the draft is open. Null: the AI is not asked. */
+function factsOf(st: LeagueState, m: Message): { facts: Facts; before: Before[]; meant?: string } | null {
+  if (m.from !== 'them' || m.ai !== undefined || m.k === undefined || m.prospect === undefined) return null;
+  const letter = m.kind === 'trip' || m.kind === 'again' || m.kind === 'reply';
+  const draft = m.kind === 'draft';
+  if (!letter && !draft) return null;
+  const scout = (st.scouts ?? []).find((s) => s.id === m.who);
+  const p = (st.prospects ?? []).find((q) => q.id === m.prospect!.id);
+  if (scout === undefined || p === undefined || ofOlderClass(st, p) || p.club !== null || p.year !== classYear(st)) return null;
+  if (draft) {
+    const d = st.draft, year = Number(m.k.split('|')[1]);
+    if (d === undefined || d === null || d.done || d.year !== year) return null;
+  }
+  const v = staffView(st, p);
+  if (!v.scouted) return null;
+  // A letter is asked for only while the staff knows him as the letter's key says; a thin letter ("not much to tell you") is not put in other words.
+  const now = report(st, p);
+  if (letter && (now === null || saidKey(now) !== m.k || isThinLine(m.text))) return null;
+  // The facts are the ones a letter is written from (the speaking gate lifted); a draft line stands on what the staff has said of him.
+  const rep = letterReport(st, p);
+  if (rep === null || rep.said === null || rep.facts === null || rep.said.by !== scout.name) return null;
+  const persona = personasOf(st.seed, st.scouts ?? []).get(scout.id);
+  if (persona === undefined) return null;
+  const before: Before[] = earlier(st, m.who, p.id).filter((x) => x.from === 'them' && x.id < m.id && x.kind !== 'me')
+    .map((x) => ({ date: x.date, ...(x.off === true ? { off: true } : {}), ...(x.kind === 'draft' || x.kind === 'after' ? { draft: true } : {}), text: shown(x) }));
+  return {
+    facts: { last: p.name.split(' ').slice(1).join(' ') || p.name, facts: rep.facts, character: rep.character?.words ?? [], ours: v.ourRank, board: v.consensus, feeling: draft ? m.feeling ?? rep.said.feeling : rep.said.feeling, talk: persona.talk, tone: persona.tone },
+    before, ...(draft ? { meant: m.text } : {}),
+  };
+}
+
+/** The prompt that asks the AI for one message, with what the scout said before about the man; null when it is not to be asked. */
+export function promptOf(st: LeagueState, m: Message): { k: string; prompt: string } | null {
+  const f = factsOf(st, m);
+  return f === null || m.k === undefined ? null : { k: m.k, prompt: promptForMessage(f.facts, { kind: m.kind, before: f.before, ...(f.meant === undefined ? {} : { meant: f.meant }) }) };
+}
+
+/** One person's lines, oldest first. The AI is offered for the newest `ASKABLE` lines that can still be asked for (the page asks for them once, newest first). */
+export function talkThreadView(st: LeagueState, id: string): TalkThreadView {
+  const all = threadOf(st, id);
+  const ids = new Set((st.prospects ?? []).map((p) => p.id));
+  const ask = new Map<number, { k: string; prompt: string }>();
+  for (let i = all.length - 1; i >= 0 && ask.size < ASKABLE; i--) { const a = promptOf(st, all[i]!); if (a !== null) ask.set(all[i]!.id, a); }
+  const lines: TalkLine[] = all.map((m) => ({
+    id: m.id, date: dateOf(st, m), mine: m.from === 'me', text: shown(m),
+    prospect: m.prospect === undefined ? null : { id: ids.has(m.prospect.id) ? m.prospect.id : null, name: m.prospect.name },
+    choices: (m.choices ?? []).map((c) => ({ ...c })), picked: m.picked ?? null, ai: ask.get(m.id) ?? null,
+  }));
+  return { who: id, ...who(st, id), lines };
+}
+const ASKABLE = 3;

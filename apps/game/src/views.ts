@@ -2,7 +2,7 @@
  * View-model builders: plain functions from a LeagueState to what one page shows (see protocol.ts). Run in the worker,
  * so the main thread only ever receives these trimmed, named, structured-clone-safe objects.
  */
-import { goalieTotals, lotteryShown, marketProblems, skaterTotals, standings, userGameAhead, type GameSlot, type GoalieTotal, type LeaguePlayer, type LeagueState, type NewsItem, type NamedStop, type OffseasonPlayer, type SkaterTotal } from '@hockey/league';
+import { unreadCount, goalieTotals, lotteryShown, marketProblems, skaterTotals, standings, userGameAhead, type GameSlot, type GoalieTotal, type LeaguePlayer, type LeagueState, type NewsItem, type NamedStop, type OffseasonPlayer, type SkaterTotal } from '@hockey/league';
 import { todayOf } from './today';
 import type { SimResult } from '@hockey/sim';
 import { penaltyItem } from './penalty-words';
@@ -68,6 +68,7 @@ export function summary(st: LeagueState): Summary {
     champion: st.playoffs?.champion ?? null,
     stops: buttons,
     divisionRank: row.divisionRank, conferenceRank: row.conferenceRank,
+    unread: unreadCount(st),
   };
 }
 

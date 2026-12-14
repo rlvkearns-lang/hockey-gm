@@ -358,6 +358,18 @@ function personaOf(st: LeagueState, scout: Scout): Persona {
  * of `@hockey/data`'s comps file (never put into a state); without it a comp is a player of the league now.
  */
 export function report(st: LeagueState, p: Prospect, past?: readonly CompPlayer[]): Report | null {
+  return reportOf(st, p, past, false);
+}
+
+/**
+ * The report as `report` makes it, with the speaking gate lifted: the lead scout's note and its facts whenever he has seen the man enough (`word.minViews`) and has something to say, as a letter
+ * is written. A pure read for a page that puts a letter in other words; nothing here is stored and no ranking uses it.
+ */
+export function letterReport(st: LeagueState, p: Prospect, past?: readonly CompPlayer[]): Report | null {
+  return reportOf(st, p, past, true);
+}
+
+function reportOf(st: LeagueState, p: Prospect, past: readonly CompPlayer[] | undefined, lift: boolean): Report | null {
   if (isRealProspect(p)) return null;
   const view = staffView(st, p);
   if (!view.scouted) return null;
@@ -378,7 +390,7 @@ export function report(st: LeagueState, p: Prospect, past?: readonly CompPlayer[
   let said: Report['said'] = null, facts: Facts | null = null;
   // A man already picked has no note: the scout was arguing a pick that has been made (what is said of him after the draft belongs to the people who deal with him then).
   const picked = p.club !== null;
-  if (!picked && speaks(st.seed, id, p.id, feeling, standing, by.views, persona)) {
+  if (!picked && (lift ? by.views >= F.word.minViews : speaks(st.seed, id, p.id, feeling, standing, by.views, persona))) {
     const saw = sawOf(st, p, feeling);
     const input: NoteInput = {
       seed: st.seed, scout: by.scout, persona, prospectId: p.id, body, feeling, standing, high: view.range[1] >= S.note.topCeil,

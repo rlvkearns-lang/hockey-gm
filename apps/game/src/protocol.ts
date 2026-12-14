@@ -4,7 +4,7 @@
  * view-model is plain data (structured-clone safe), already trimmed to what a page shows, with players by name.
  */
 import type { CompsFile } from '@hockey/data';
-import type { DeadMoney, Focus, GameLine as ProspectGame, LostReason, OfferStand, Report, CareersFile, ClubCap, ClubPatch, Contract, Terms, GoalieTotal, LeagueFile, NewsItem, NamedStop, ProspectsFile, RealLine, RecordsFile, Said, SimStop, SkaterTotal, StandingRow } from '@hockey/league';
+import type { Choice, DeadMoney, Focus, GameLine as ProspectGame, LostReason, OfferStand, Report, CareersFile, ClubCap, ClubPatch, Contract, Terms, GoalieTotal, LeagueFile, NewsItem, NamedStop, ProspectsFile, RealLine, RecordsFile, Said, SimStop, SkaterTotal, StandingRow } from '@hockey/league';
 import type { SimTeam } from '@hockey/sim';
 
 /** A news line: the league's kinds, and 'signing' (a signing of note in the summer's market, told by the page from the market's list). */
@@ -59,7 +59,11 @@ export type ViewRequest =
   /** The free-agent pool with the GM's offers. */
   | { kind: 'freeAgents' }
   /** What buying out one of the user team's men would cost: the dead money a season, the last season it runs through and the seasons it runs. */
-  | { kind: 'buyOutCost'; player: string };
+  | { kind: 'buyOutCost'; player: string }
+  /** The Talk page: a thread for each person, newest first. */
+  | { kind: 'talkList' }
+  /** One person's lines, oldest first. */
+  | { kind: 'talkThread'; who: string };
 
 export type StatsQuery = {
   who: 'skaters' | 'goalies';
@@ -116,6 +120,14 @@ export type Request =
   | { type: 'offerResign'; player: string; terms: Terms; clause?: 'NTC' | 'NMC' }
   /** Say one thing to one of the GM's expiring men (the re-signing window): one talk a man a day, each thing once a summer. */
   | { type: 'talkResign'; player: string; say: Said }
+  /** Open a thread: everything he said is read. Replies with the summary (the unread number). */
+  | { type: 'talkRead'; who: string }
+  /** Answer a letter by one of its choices (`key` is the choice's key); a refused answer changes nothing and the reply says why in a few words. */
+  | { type: 'talkAnswer'; msg: number; key: string }
+  /** Ask the scout who knows a man best what he makes of him; a refusal says why in a few words. `who` is the scout asked. */
+  | { type: 'talkAsk'; prospect: string }
+  /** (The message is `msg`, not `id`: `id` is the request's own.) What the AI wrote for message `msg`, for the facts `k` (stored cleaned, silently refused when the message or its facts moved). */
+  | { type: 'talkAi'; msg: number; k: string; text: string }
   /** Keep (`on`) or give up the rights to an expiring restricted man (the re-signing window). */
   | { type: 'qualify'; player: string; on: boolean }
   | { type: 'buyOut'; player: string }
@@ -169,6 +181,8 @@ export type Summary = {
   stops: StopButton[];
   /** Place in the division and the conference (1-based). */
   divisionRank: number; conferenceRank: number;
+  /** Messages from people not read yet (0: none). */
+  unread: number;
 };
 
 /** `game`: after Play next game, the id of the user's game it just played (the page opens its box score). */
@@ -515,6 +529,8 @@ export type Views = {
   tickers: TickersView;
   contracts: ContractsView;
   freeAgents: FreeAgentsView;
+  talkList: TalkListView;
+  talkThread: TalkThreadView;
   buyOutCost: { hit: number; through: string; seasons: number };
 };
 
@@ -630,6 +646,10 @@ export type ProspectPanelView = {
   sendMenu: Focus[];
   /** The AI's note: null when the man has no note; else `k` (what the text was written for), the text kept for it (null: not written yet) and the prompt that asks for it. */
   ai: { k: string; text: string | null; prompt: string } | null;
+  /** The lead scout's latest letter about him when it was written from what the staff knows now: the note box shows its words and the AI's answer is kept on it. */
+  letter: { id: number; text: string; by: string } | null;
+  /** The scout who knows him best (the one "Ask" goes to), when anyone has seen him and he can still be asked about; null otherwise. */
+  ask: { who: string; last: string } | null;
 };
 /** The class of this summer's draft, undrafted, by public rank. */
 export type DraftBoardView = {
@@ -677,3 +697,16 @@ export type StaffPickerView = {
   scout: string;
   rows: { id: string; name: string; position: string; rank: number; ourRank: number | null; known: Focus[]; menu: Focus[] }[];
 };
+
+/** The Talk page. `date`: the last line's date as the page shows it ("Dec 14", "Off-season", "Draft 2027"); `last`: the start of what he said last (the AI's words when kept). */
+export type TalkListView = { threads: { who: string; name: string; job: string; last: string; date: string; unread: number }[] };
+/** One line of a thread; `prospect.id` is null when he can no longer be opened; `ai` is there only while the AI may still be asked for it (the facts it was written from still stand). */
+export type TalkLine = {
+  id: number; date: string; mine: boolean; text: string; prospect: { id: string | null; name: string } | null;
+  choices: Choice[]; picked: string | null; ai: { k: string; prompt: string } | null;
+};
+export type TalkThreadView = { who: string; name: string; job: string; lines: TalkLine[] };
+/** After `talkRead`, `talkAnswer`, `talkAsk`: the summary (the unread number), and why nothing was done when it was refused. */
+export type TalkReply = { summary: Summary; refused?: string; /** `talkAsk`: the scout asked. */ who?: string };
+/** After `talkAi`: whether the words were kept. */
+export type TalkAiReply = { kept: boolean };

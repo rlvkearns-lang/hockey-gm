@@ -3,8 +3,9 @@
  * prospect's card and panel. Everything here is made from `prospectFacts`, `staffView` / `report` (what the user's staff knows) and `publicRank`: a prospect's hidden
  * `level`, `ceil` and make-up, the staff's `value` and a scout's `ability`, `leaning` and `sure` never reach a view.
  */
-import { draftYear, extraStats, personasOf, saidFor, saidKey, lastGames, leagueGrade, isRealProspect, monthSteps, prospectFacts, publicRank, report, scoutsWhoSaw, shownAge, staffView, type CompPlayer, type Focus, type LeagueState, type Prospect, type ProspectFacts, type Region } from '@hockey/league';
+import { draftYear, earlier, extraStats, personasOf, saidFor, saidKey, lastGames, leagueGrade, isRealProspect, monthSteps, prospectFacts, publicRank, report, scoutsWhoSaw, shownAge, staffView, type CompPlayer, type Focus, type LeagueState, type Message, type Prospect, type ProspectFacts, type Region } from '@hockey/league';
 import { promptFor } from './ai-voice';
+import { promptOf } from './views-talk';
 import { draftDayView } from './views-draft';
 import type { DraftBoardView, ProspectPanelView, ProspectRow, ProspectsView, ProspectView } from './protocol';
 
@@ -114,6 +115,22 @@ function aiOf(st: LeagueState, p: Prospect, rep: ReturnType<typeof report> | nul
   };
 }
 
+/**
+ * The lead scout's latest letter about him (`letter`), when it was written from what the staff knows now: the panel shows its words and keeps the AI's answer on it. The scout who knows him
+ * best, for the Ask button (`ask`), while he can still be asked about.
+ */
+function talkOf(st: LeagueState, p: Prospect, rep: ReturnType<typeof report> | null): { letter: ProspectPanelView['letter']; ask: ProspectPanelView['ask']; msg: Message | null } {
+  const none = { letter: null, ask: null, msg: null };
+  if (st.talk === undefined || rep === null) return none;
+  const lead = (st.scouts ?? []).find((x) => x.name === rep.by);
+  const mine = lead === undefined ? undefined : earlier(st, lead.id, p.id).filter((m) => m.from === 'them' && m.k !== undefined && (m.kind === 'trip' || m.kind === 'again' || m.kind === 'reply')).pop();
+  const k = saidKey(rep);
+  const msg = mine !== undefined && k !== null && mine.k === k ? mine : null;
+  const letter = msg === null || lead === undefined ? null : { id: msg.id, text: msg.ai ?? msg.text, by: lead.name };
+  const top = p.club !== null || p.year !== classYear(st) ? undefined : scoutsWhoSaw(st, p.id).reduce<ReturnType<typeof scoutsWhoSaw>[number] | undefined>((best, r) => (best === undefined || r.views > best.views ? r : best), undefined);
+  return { letter, msg, ask: top === undefined ? null : { who: top.scout.id, last: top.scout.name.split(' ').slice(1).join(' ') || top.scout.name } };
+}
+
 /** The panel of one prospect. */
 export function prospectPanelView(st: LeagueState, id: string, past?: readonly CompPlayer[]): ProspectPanelView {
   const p = (st.prospects ?? []).find((q) => q.id === id);
@@ -143,9 +160,16 @@ export function prospectPanelView(st: LeagueState, id: string, past?: readonly C
   const clock = day === null ? null : day.onClock;
   const canDraft = day !== null && !day.done && !day.auto && clock !== null && clock.mine && p.club === null && p.year === day.year;
   const rep = real || !v.scouted ? null : report(st, p, past);
+  const t = talkOf(st, p, rep);
+  let ai = aiOf(st, p, rep, v.scouted && !old ? v.ourRank : null, v.scouted && !old ? v.consensus : null);
+  // His letter of today's key is the note: its AI words are the note's, and the AI is asked for it with what he said before.
+  if (t.msg !== null) {
+    const asked = promptOf(st, t.msg);
+    if (asked !== null || t.msg.ai !== undefined) ai = { k: t.msg.k!, text: t.msg.ai ?? ai?.text ?? null, prompt: asked?.prompt ?? ai?.prompt ?? '' };
+  }
   return {
     row, headline, ourRank: v.scouted && !old ? v.ourRank : null, consensus: v.scouted && !old ? v.consensus : null,
-    report: rep, real, ai: aiOf(st, p, rep, v.scouted && !old ? v.ourRank : null, v.scouted && !old ? v.consensus : null),
+    report: rep, real, ai, letter: t.letter, ask: t.ask,
     bio: { height: f.height, weight: f.weight, shoots: f.shoots },
     games: lastGames(st, p), season,
     league: { name: f.league, grade: leagueGrade(f.league), ppg: goalie || gp === 0 ? '—' : (row.p / gp).toFixed(2) },

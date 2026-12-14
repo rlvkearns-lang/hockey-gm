@@ -11,7 +11,7 @@ import type { CompsFile } from '@hockey/data';
 import type { Terms, CareersFile, ClubPatch, LeagueFile, ProspectsFile, RecordsFile, SimStop } from '@hockey/league';
 import type { Focus } from '@hockey/league';
 import type { Said } from '@hockey/league';
-import type { AutoScoutReply, SaidAiReply, DraftReply, FromWorker, MarketReply, Request, ScratchReply, SendScoutReply, SimReply, StarReply, Summary, ToWorker, ViewRequest, Views } from './protocol';
+import type { TalkAiReply, TalkReply, AutoScoutReply, SaidAiReply, DraftReply, FromWorker, MarketReply, Request, ScratchReply, SendScoutReply, SimReply, StarReply, Summary, ToWorker, ViewRequest, Views } from './protocol';
 
 type Pending = { req: ToWorker; resolve: (v: unknown) => void; reject: (e: Error) => void; progress?: (done: number, total: number) => void };
 export type Mode = 'starting' | 'worker' | 'local';
@@ -127,6 +127,10 @@ export class Client {
   cancelSend(prospect: string): Promise<SendScoutReply> { return this.send({ type: 'cancelSend', prospect }); }
   autoScout(on: boolean): Promise<AutoScoutReply> { return this.send({ type: 'autoScout', on }); }
   saidAi(id: string, k: string, text: string): Promise<SaidAiReply> { return this.send({ type: 'saidAi', prospect: id, k, text }); }
+  talkRead(who: string): Promise<TalkReply> { return this.send({ type: 'talkRead', who }); }
+  talkAnswer(msg: number, key: string): Promise<TalkReply> { return this.send({ type: 'talkAnswer', msg, key }); }
+  talkAsk(prospect: string): Promise<TalkReply> { return this.send({ type: 'talkAsk', prospect }); }
+  talkAi(msg: number, k: string, text: string): Promise<TalkAiReply> { return this.send({ type: 'talkAi', msg, k, text }); }
   draftPick(prospect: string): Promise<DraftReply> { return this.send({ type: 'draftPick', prospect }); }
   draftSim(until: 'mine' | 'end' | 'next'): Promise<DraftReply> { return this.send({ type: 'draftSim', until }); }
   draftAuto(on: boolean): Promise<DraftReply> { return this.send({ type: 'draftAuto', on }); }

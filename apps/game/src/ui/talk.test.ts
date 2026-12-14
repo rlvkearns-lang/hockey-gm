@@ -1,0 +1,364 @@
+/** The Talk page: the list, a thread, reading, the choices, the AI for any message, the number in the menu, and the panel's letter and Ask button. jsdom, the real worker. */
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { emptyTalk, loadFromJson, saidKey, saveToJson, say, withTalk, type LeagueState } from '@hockey/league';
+import type { Sample } from '../ai-voice';
+import { forgetAsked, monthPhrase, promptForMessage } from '../ai-voice';
+import type { ProspectPanelView, Summary, TalkListView, TalkThreadView } from '../protocol';
+import { talkThreadView } from '../views-talk';
+import { topBar, navEntry } from './nav';
+import { prospectPage } from './prospect';
+import { talkPage } from './talk';
+import { FILE, PROS, flush, open, page, rig, saves } from './test-rig';
+
+let mid = '';
+beforeAll(() => { mid = saves().midSeason; }, 120000);
+beforeEach(() => { document.body.replaceChildren(); forgetAsked(); });
+afterEach(() => { delete (globalThis as { claude?: unknown }).claude; });
+
+const $ = <E extends Element = HTMLElement>(root: ParentNode, sel: string) => root.querySelector(sel) as E;
+const $$ = <E extends Element = HTMLElement>(root: ParentNode, sel: string) => [...root.querySelectorAll(sel)] as E[];
+const text = (e: Element) => e.textContent ?? '';
+const stateOf = (json: string): LeagueState => withTalk(loadFromJson(json, FILE, undefined, PROS));
+const view = <T,>(rg: ReturnType<typeof open>, v: unknown) => rg.call<T>({ type: 'get', view: v } as never);
+const summaryOf = (rg: ReturnType<typeof open>) => view<Summary>(rg, { kind: 'summary' });
+const host = (sample: Sample | null): { asked: string[] } => {
+  const asked: string[] = [];
+  (globalThis as { claude?: unknown }).claude = { use: async (n: string) => (n === 'sample' && sample !== null ? ((p: string, o?: unknown) => { asked.push(p); return sample(p, o as never); }) : null) };
+  return { asked };
+};
+/** The open league with its summary kept on the app (the page reads the unread number from it). */
+function ready(json = mid) {
+  const rg = open(json);
+  (rg.app as { summary: unknown }).summary = summaryOf(rg);
+  (rg.app as { setSummary: (s: Summary) => void }).setSummary = (s) => { (rg.app as { summary: unknown }).summary = s; };
+  return rg;
+}
+const lists = (rg: ReturnType<typeof open>) => view<TalkListView>(rg, { kind: 'talkList' }).threads;
+const thread = (rg: ReturnType<typeof open>, who: string) => view<TalkThreadView>(rg, { kind: 'talkThread', who });
+
+describe('the league side the page stands on', () => {
+  it('a save with scouts and no talk loads with an empty talk: no threads, nothing unread', async () => {
+    const j = JSON.parse(mid) as { talk?: unknown };
+    delete j.talk;
+    const rg = ready(JSON.stringify(j));
+    expect(lists(rg)).toEqual([]);
+    expect(summaryOf(rg).unread).toBe(0);
+    const root = await page(talkPage, rg.app);
+    expect(text(root)).toBe('TalkNo messages');
+  });
+  it('a new game has talk on (the first month step writes letters), and the mid-season save has threads', () => {
+    const rg = ready();
+    expect(lists(rg).length).toBeGreaterThan(0);
+    expect(summaryOf(rg).unread).toBe(lists(rg).reduce((n, t) => n + t.unread, 0));
+  });
+});
+
+describe('a new game', () => {
+  it('has talk on, and no letter and nothing unread before the first month step', () => {
+    const r = rig();
+    const s = r.call<Summary>({ type: 'new', club: 'VAN', seed: 3 });
+    expect(r.handler.state()!.talk).toBeDefined();
+    expect(s.unread).toBe(0);
+  });
+});
+
+describe('the list', () => {
+  it('shows each person newest first: name, job, the start of his last line, its date, a dot and the count when unread', async () => {
+    const rg = ready();
+    const v = lists(rg);
+    const root = await page(talkPage, rg.app);
+    expect(text($(root, 'h1'))).toBe('Talk');
+    const rows = $$(root, 'a.talk-row');
+    expect(rows).toHaveLength(v.length);
+    rows.forEach((a, i) => {
+      const t = v[i]!;
+      expect(a.getAttribute('href')).toBe(`#/talk/${t.who}`);
+      expect(text($(a, '.talk-name'))).toBe(t.name);
+      expect(text($(a, '.talk-job'))).toMatch(/^(Scout, |Head scout)/);
+      expect(text($(a, '.talk-last'))).toBe(t.last);
+      expect(text($(a, '.talk-date'))).toBe(t.date);
+      expect(a.classList.contains('unread')).toBe(t.unread > 0);
+      expect(a.querySelector('.talk-count')?.textContent ?? null).toBe(t.unread > 0 ? String(t.unread) : null);
+    });
+    expect(text(root)).not.toMatch(/\bclubs?\b/i);
+    expect($$(root, 'p')).toHaveLength(0);
+  });
+});
+
+describe('a thread', () => {
+  const first = (rg: ReturnType<typeof open>) => lists(rg)[0]!.who;
+  it('has his lines oldest first, each with its date, and the man as a link; reading it clears the unread number', async () => {
+    const rg = ready();
+    const who = first(rg), v = thread(rg, who);
+    const before = summaryOf(rg).unread;
+    expect(before).toBeGreaterThan(0);
+    const root = await page(talkPage, rg.app, [who]);
+    expect(text($(root, 'h1'))).toBe(v.name);
+    const lines = $$(root, '.tl');
+    expect(lines).toHaveLength(v.lines.length);
+    expect(lines.map((l) => Number(l.dataset.msg))).toEqual(v.lines.map((l) => l.id));
+    expect(v.lines.map((l) => l.id)).toEqual([...v.lines.map((l) => l.id)].sort((a, b) => a - b));
+    lines.forEach((el, i) => {
+      expect(text($(el, '.tl-date'))).toBe(v.lines[i]!.date);
+      expect(text($(el, '.tl-text'))).toBe(v.lines[i]!.text);
+      const man = v.lines[i]!.prospect;
+      if (man !== null) expect($(el, 'a.tl-man').getAttribute('href')).toBe(`#/prospect/${encodeURIComponent(man.id!)}`);
+    });
+    expect(rg.sent.some((m) => m.type === 'talkRead' && (m as { who: string }).who === who)).toBe(true);
+    expect(summaryOf(rg).unread).toBeLessThan(before);
+    expect(lists(rg).find((t) => t.who === who)!.unread).toBe(0);
+    expect(text(root)).not.toMatch(/\bclubs?\b/i);
+  });
+  it('a man who can no longer be opened is plain text, not a link', () => {
+    const rg = ready();
+    const st = stateOf(mid);
+    const who = lists(rg)[0]!.who;
+    const man = st.talk!.messages.find((m) => m.who === who && m.prospect !== undefined)!.prospect!;
+    const gone = { ...st, prospects: st.prospects!.filter((p) => p.id !== man.id) };
+    const lines = talkThreadView(gone, who).lines.filter((l) => l.prospect?.name === man.name);
+    expect(lines.length).toBeGreaterThan(0);
+    expect(lines.every((l) => l.prospect!.id === null)).toBe(true);
+  });
+  it('a summer line says Off-season and a line at the draft says Draft and the year, in place of a date', () => {
+    let st = stateOf(mid);
+    const who = st.talk!.messages[0]!.who, man = st.talk!.messages[0]!.prospect!;
+    st = say({ ...st, offseason: st.offseason ?? ({ next: '2027-28', retired: [] } as never) }, { who, from: 'them', kind: 'trip', prospect: man, text: 'Summer words here.' });
+    st = say(st, { who, from: 'them', kind: 'draft', prospect: man, text: 'Draft words here.', k: 'draft|2027|9|x' });
+    const lines = talkThreadView(st, who).lines;
+    expect(lines.at(-2)!.date).toBe('Off-season');
+    expect(lines.at(-1)!.date).toBe('Draft 2027');
+  });
+});
+
+describe('the choices', () => {
+  /** A scout's letter that carries choices and can be answered. */
+  function withChoices(rg: ReturnType<typeof open>) {
+    for (const t of lists(rg)) {
+      const l = thread(rg, t.who).lines.find((x) => x.choices.length > 0 && x.picked === null);
+      if (l !== undefined) return { who: t.who, line: l };
+    }
+    throw new Error('no letter with choices');
+  }
+  it('are buttons under the line; one posts talkAnswer with its key and the buttons go', async () => {
+    const rg = ready();
+    const { who, line } = withChoices(rg);
+    const root = await page(talkPage, rg.app, [who]);
+    const el = $(root, `[data-msg="${line.id}"]`);
+    const buttons = $$(el, '.tl-choices button');
+    expect(buttons.map(text)).toEqual(line.choices.map((c) => c.label));
+    const noted = buttons.find((b) => b.dataset.key === 'noted')!;
+    noted.click();
+    await flush();
+    expect(rg.sent.at(-1)).toMatchObject({ type: 'talkAnswer', msg: line.id, key: 'noted' });
+    expect($(root, `[data-msg="${line.id}"]`).querySelector('.tl-choices')).toBeNull();
+    expect(thread(rg, who).lines.find((l) => l.id === line.id)!.picked).toBe('noted');
+  });
+  it('"See him again" sends him back and the GM\'s own line shows on the right', async () => {
+    const rg = ready();
+    const { who, line } = withChoices(rg);
+    const root = await page(talkPage, rg.app, [who]);
+    const mine = $$(root, '.tl-me').length;
+    $(root, `[data-msg="${line.id}"] button[data-key="again"]`).click();
+    await flush();
+    expect(rg.sent.at(-1)).toMatchObject({ type: 'talkAnswer', msg: line.id, key: 'again' });
+    expect($$(root, '.tl-me')).toHaveLength(mine + 1);
+    expect($(root, `[data-msg="${line.id}"]`).querySelector('.tl-choices')).toBeNull();
+  });
+  it('a refused answer shows its few words beside the buttons and the page stays as it was', async () => {
+    const rg = ready();
+    const { who, line } = withChoices(rg);
+    const root = await page(talkPage, rg.app, [who]);
+    rg.call({ type: 'talkAnswer', msg: line.id, key: 'noted' });
+    $(root, `[data-msg="${line.id}"] button[data-key="again"]`).click();
+    await flush();
+    const el = $(root, `[data-msg="${line.id}"]`);
+    expect(text($(el, '.tl-status'))).toBe('Already answered');
+    expect($$(el, '.tl-choices button').length).toBeGreaterThan(0);
+    expect(root.querySelector('h1')).not.toBeNull();
+  });
+});
+
+describe('the AI for any message', () => {
+  const who = (rg: ReturnType<typeof open>) => lists(rg)[0]!.who;
+  it('is offered for a letter whose facts still stand, and not once its words are stored', () => {
+    const rg = ready();
+    const v = thread(rg, who(rg));
+    const offered = v.lines.filter((l) => l.ai !== null);
+    expect(offered.length).toBeGreaterThan(0);
+    expect(offered.length).toBeLessThanOrEqual(3);
+    const l = offered[0]!;
+    expect(rg.call({ type: 'talkAi', msg: l.id, k: l.ai!.k, text: 'Fine kid.' })).toEqual({ kept: true });
+    const after = thread(rg, who(rg)).lines.find((x) => x.id === l.id)!;
+    expect(after.ai).toBeNull();
+    expect(after.text).toBe('Fine kid.');
+    expect(rg.call({ type: 'talkAi', msg: l.id, k: 'a different key', text: 'No.' })).toEqual({ kept: false });
+  });
+  it('is asked once for the newest lines, newest first, and the answer is set as text on its own line and stored', async () => {
+    const rg = ready();
+    const w = who(rg), v = thread(rg, w);
+    const want = v.lines.filter((l) => l.ai !== null);
+    let n = 0;
+    const { asked } = host(async () => ({ text: `<b>Words ${++n}</b> from him.`, truncated: false }));
+    const root = await page(talkPage, rg.app, [w]);
+    expect(asked).toHaveLength(want.length);
+    const newest = want[want.length - 1]!;
+    expect(text($(root, `[data-msg="${newest.id}"] .tl-text`))).toBe('<b>Words 1</b> from him.');
+    expect(root.querySelector('.tl-text b')).toBeNull();
+    expect(thread(rg, w).lines.find((l) => l.id === newest.id)!.text).toBe('<b>Words 1</b> from him.');
+    await page(talkPage, rg.app, [w]);
+    expect(asked).toHaveLength(want.length);
+  });
+  it('is never asked with no host', async () => {
+    const rg = ready();
+    const w = who(rg);
+    const root = await page(talkPage, rg.app, [w]);
+    expect(text($(root, '.tl-text'))).toBe(thread(rg, w).lines[0]!.text);
+  });
+  it('a refusal by the viewer stops every later ask in the page session, here and in another thread', async () => {
+    const rg = ready();
+    const { asked } = host(async () => { throw { code: 'not_granted' }; });
+    const ws = lists(rg).map((t) => t.who);
+    await page(talkPage, rg.app, [ws[0]!]);
+    expect(asked).toHaveLength(1);
+    for (const w of ws.slice(1)) await page(talkPage, rg.app, [w]);
+    expect(asked).toHaveLength(1);
+  });
+  it('a line of the draft is asked for while that draft is open', () => {
+    let st = stateOf(mid);
+    const m = st.talk!.messages.find((x) => x.kind === 'trip' && x.k !== undefined && x.prospect !== undefined)!;
+    st = { ...st, draft: { year: 2027, lottery: [], picks: [], at: 0, done: false, auto: false } as never };
+    st = say(st, { who: m.who, from: 'them', kind: 'draft', prospect: m.prospect!, feeling: m.feeling ?? 'for', text: 'He is my man here.', k: `draft|2027|9|${m.prospect!.id}` });
+    const last = talkThreadView(st, m.who).lines.at(-1)!;
+    expect(last.ai === null || last.ai.prompt.startsWith("You are a hockey scout at your team's draft table, and your team is on the clock.")).toBe(true);
+    const closed = talkThreadView({ ...st, draft: { ...st.draft!, done: true } }, m.who).lines.at(-1)!;
+    expect(closed.ai).toBeNull();
+  });
+});
+
+describe('promptForMessage', () => {
+  const facts = (rg: ReturnType<typeof open>) => {
+    const w = lists(rg)[0]!.who;
+    const l = thread(rg, w).lines.find((x) => x.ai !== null)!;
+    return { l, w };
+  };
+  it('holds up to three earlier lines with month words and no date digits, and the call-back sentence', () => {
+    const rg = ready();
+    const { l } = facts(rg);
+    const base = l.ai!.prompt;
+    expect(base).toContain('Where the public lists have him: ');
+    const long = base.split('\n');
+    expect(long[0]).toContain('You are a hockey scout on the phone');
+    expect(monthPhrase('2026-11-03')).toBe('In early November');
+    expect(monthPhrase('2027-02-14')).toBe('In February');
+    expect(monthPhrase('2027-03-28')).toBe('In late March');
+    expect(monthPhrase('2027-05-02', true)).toBe('In the summer');
+  });
+  it('the earlier block and the again and draft frames', () => {
+    const rg = ready();
+    const f = lists(rg).length;
+    expect(f).toBeGreaterThan(0);
+    const st = stateOf(mid);
+    const m = st.talk!.messages.find((x) => x.kind === 'trip' && x.k !== undefined && x.knew !== undefined && x.knew.seen >= 2 && x.prospect !== undefined)!;
+    const panel = view<ProspectPanelView>(rg, { kind: 'prospectPanel', id: m.prospect!.id });
+    expect(panel.report!.facts).not.toBeNull();
+    const fa = { last: 'Name', facts: panel.report!.facts!, character: [], ours: 3, board: 5, feeling: 'for' as const, talk: 2 as const, tone: 'even' as const };
+    const before = [{ date: '2026-11-03', text: 'First words.' }, { date: '2026-12-20', text: 'Second words.' }, { date: '2027-01-26', text: 'Third words.' }, { date: '2027-02-10', text: 'Fourth words.' }];
+    const p = promptForMessage(fa, { kind: 'again', before });
+    expect(p).toContain('You have seen him again since you last spoke.');
+    expect(p).toContain('What you told him before:\nIn December: Second words.\nIn late January: Third words.\nIn February: Fourth words.\nYou may call back to what you said before if it comes naturally.');
+    expect(p).not.toContain('First words.');
+    const heads = p.split('What you told him before:')[1]!.split('\n').filter((x) => /^In /.test(x));
+    expect(heads.join(' ')).not.toMatch(/\d/);
+    const d = promptForMessage(fa, { kind: 'draft', before: [], meant: 'Take him here.' });
+    expect(d.startsWith("You are a hockey scout at your team's draft table, and your team is on the clock.")).toBe(true);
+    expect(d).toContain('One or two short sentences, under 160 characters');
+    expect(d).toContain('add nothing that is not there');
+    expect(d).not.toContain('What you told him before');
+    expect(promptForMessage(fa, { kind: 'trip', before: [] })).not.toContain('What you told him before');
+  });
+});
+
+describe('the number in the menu', () => {
+  const s = (unread: number) => ({ unread } as Summary);
+  it('is a filled circle beside Talk in the rail and the Menu page when it is not 0, and nothing at 0', () => {
+    const on = navEntry({ route: 'talk', label: 'Talk' }, s(3), 'home', 'rail-sub');
+    expect(text($(on, '.unread-badge'))).toBe('3');
+    expect(navEntry({ route: 'talk', label: 'Talk' }, s(0), 'home', 'rail-sub').querySelector('.unread-badge')).toBeNull();
+    expect(navEntry({ route: 'staff', label: 'Staff' }, s(3), 'home', 'rail-sub').querySelector('.unread-badge')).toBeNull();
+  });
+  it('the bottom bar\'s Menu tab has a dot when something is unread and none otherwise; Talk is in the TEAM group', () => {
+    const bar = topBar(() => {}, () => {});
+    document.body.append(bar.bbar, bar.rail);
+    const sum = { season: '2026-27', seed: 1, userClub: 'VAN', record: { gp: 0, w: 0, l: 0, otl: 0, pts: 0 }, date: '2026-10-01', phase: 'regular', nextSeason: null, summer: null, market: true, round: null, rounds: null, userAlive: true, champion: null, stops: [], divisionRank: 1, conferenceRank: 1, unread: 2 } as Summary;
+    bar.update(sum, 'home');
+    expect(bar.bbar.querySelector('a[href="#/menu"] .unread-dot')).not.toBeNull();
+    expect(bar.rail.querySelector('a[href="#/talk"] .unread-badge')!.textContent).toBe('2');
+    bar.update({ ...sum, unread: 0 }, 'home');
+    expect(bar.bbar.querySelector('.unread-dot')).toBeNull();
+    expect(bar.rail.querySelector('.unread-badge')).toBeNull();
+  });
+});
+
+describe('the panel', () => {
+  /** A man the lead scout wrote a letter about whose key is today's. */
+  function man(rg: ReturnType<typeof open>) {
+    const st = stateOf(mid);
+    for (const m of st.talk!.messages) {
+      if (m.from !== 'them' || m.k === undefined || m.prospect === undefined) continue;
+      const v = view<ProspectPanelView>(rg, { kind: 'prospectPanel', id: m.prospect.id });
+      if (v.letter !== null && v.ai !== null) return v;
+    }
+    throw new Error('no such man');
+  }
+  it('shows the lead scout\'s latest letter in the note box, and an AI answer from the panel is kept on that message', async () => {
+    const rg = ready();
+    const v = man(rg);
+    expect(v.ai!.text).toBeNull();
+    host(async () => ({ text: 'Quite a kid, this one.', truncated: false }));
+    const root = await page(prospectPage, rg.app, [v.row.id]);
+    expect(text($(root, '.pp-quote'))).toBe('Quite a kid, this one.');
+    const msgs = (rg.handler.state()!.talk!.messages).filter((m) => m.id === v.letter!.id);
+    expect(msgs[0]!.ai).toBe('Quite a kid, this one.');
+    const again = view<ProspectPanelView>(rg, { kind: 'prospectPanel', id: v.row.id });
+    expect(again.letter!.text).toBe('Quite a kid, this one.');
+  });
+  it('shows the letter\'s words when no AI answer exists', async () => {
+    const rg = ready();
+    const v = man(rg);
+    const root = await page(prospectPage, rg.app, [v.row.id]);
+    expect(text($(root, '.pp-quote'))).toBe(v.letter!.text);
+  });
+  it('has an Ask button for the scout who knows him best; it asks, opens his thread, and asking again says why not beside the button', async () => {
+    const rg = ready();
+    const v = man(rg);
+    expect(v.ask).not.toBeNull();
+    const root = await page(prospectPage, rg.app, [v.row.id]);
+    const btn = $<HTMLButtonElement>(root, 'button[data-act="ask"]');
+    expect(text(btn)).toBe(`Ask ${v.ask!.last}`);
+    btn.click();
+    await flush();
+    expect(rg.sent.at(-1)).toEqual({ type: 'talkAsk', prospect: v.row.id });
+    expect(rg.went.at(-1)).toBe(`#/talk/${encodeURIComponent(v.ask!.who)}`);
+    expect(thread(rg, v.ask!.who).lines.some((l) => l.mine && l.prospect?.name === v.row.name)).toBe(true);
+    $<HTMLButtonElement>(root, 'button[data-act="ask"]').click();
+    await flush();
+    expect(text($(root, '.pp-ask-status'))).toBe('Already asked');
+    expect(rg.went).toHaveLength(1);
+  });
+  it('the panel has no talk of a man nobody saw: no Ask', async () => {
+    const rg = ready();
+    const board = view<{ rows: { id: string; scouted: boolean }[] }>(rg, { kind: 'draftBoard' }).rows.find((r) => !r.scouted)!;
+    const root = await page(prospectPage, rg.app, [board.id]);
+    expect(root.querySelector('button[data-act="ask"]')).toBeNull();
+  });
+});
+
+describe('with no talk in the league', () => {
+  it('a league with talk emptied shows No messages', async () => {
+    const st = { ...stateOf(mid), talk: emptyTalk() };
+    const rg = ready(saveToJson(st));
+    expect(lists(rg)).toEqual([]);
+    expect(text(await page(talkPage, rg.app))).toBe('TalkNo messages');
+    expect(saidKey).toBeTypeOf('function');
+  });
+});

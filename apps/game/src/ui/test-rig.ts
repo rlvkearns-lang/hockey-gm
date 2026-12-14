@@ -42,6 +42,7 @@ export function open(json: string) {
   const asked: unknown[] = [];
   const sent: Request[] = [];
   const statuses: string[] = [];
+  const went: string[] = [];
   const ask = (msg: Request): unknown => { sent.push(msg); return r.call(msg); };
   const app = {
     client: {
@@ -57,10 +58,14 @@ export function open(json: string) {
       draftAuto: async (on: boolean) => ask({ type: 'draftAuto', on } as never),
       draftStaffPick: async () => ask({ type: 'draftStaffPick' } as never),
       lotteryReveal: async (all = false) => ask({ type: 'lotteryReveal', ...(all ? { all } : {}) } as never),
+      talkRead: async (who: string) => ask({ type: 'talkRead', who } as never),
+      talkAnswer: async (msg: number, key: string) => ask({ type: 'talkAnswer', msg, key } as never),
+      talkAsk: async (prospect: string) => ask({ type: 'talkAsk', prospect } as never),
+      talkAi: async (msg: number, k: string, text: string) => ask({ type: 'talkAi', msg, k, text } as never),
     },
-    summary: null, from: null, setSummary() {}, status: (t: string) => { statuses.push(t); }, refresh() {}, go() {},
+    summary: null, from: null, setSummary() {}, status: (t: string) => { statuses.push(t); }, refresh() {}, go: (hash: string) => { went.push(hash); },
   } as unknown as App;
-  return { ...r, app, asked, sent, statuses };
+  return { ...r, app, asked, sent, statuses, went };
 }
 
 export const flush = async () => { for (let i = 0; i < 8; i++) await new Promise((res) => setTimeout(res, 0)); };

@@ -93,6 +93,12 @@ export function thinLine(seen: number, other: { name: string; more: number } | n
   return fill(pool[Math.floor(unit(hashString(key)) * pool.length)]!.text, slots);
 }
 
+/** Whether these words are a scout's "not much to tell you" (one of the thin lines of `thinLine`, whatever its slots were filled with): a pure read of his words, for a page that must not put them in other words. */
+export function isThinLine(text: string): boolean {
+  const esc = (t: string): string => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return THIN.some((l) => new RegExp(`^${l.text.split(/\{\w+\}/).map(esc).join('.+?')}$`, 'i').test(text.trim()));
+}
+
 const CHOICES: Record<'again' | 'noted', Choice> = { again: { key: 'again', label: 'See him again' }, noted: { key: 'noted', label: 'Noted' } };
 const choicesFor = (st: LeagueState, prospectId: string): Choice[] => ((st.sent ?? []).includes(prospectId) ? [CHOICES.noted] : [CHOICES.again, CHOICES.noted]);
 

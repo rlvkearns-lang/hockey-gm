@@ -9,6 +9,7 @@ import { typeAbbr } from '../type-abbr';
 import type { Focus } from '@hockey/league';
 import type { ProspectPanelView, ProspectRow } from '../protocol';
 import { autosave } from '../store';
+import { askAbout } from './talk';
 import type { App } from './app';
 import { h, stars } from './dom';
 import { gemMark, gradeTag, prospectPanel, sentText } from './prospect-panel';
@@ -203,6 +204,7 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
     const paint = (view: ProspectPanelView): void => {
       side.replaceChildren(prospectPanel(view, {
         onSaid: async (k, text) => { await app.client.saidAi(id, k, text); if (app.summary !== null) void autosave(app.summary); },
+      onAsk: askAbout(app, id),
         onStar: async () => {
           try {
             const r = await app.client.star(id);

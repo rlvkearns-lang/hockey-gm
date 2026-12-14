@@ -23,6 +23,7 @@ export const NAV: NavItem[] = [
   { route: 'contracts', label: 'Contracts', group: 'TEAM' },
   { route: 'prospects', label: 'Prospects', group: 'TEAM' },
   { route: 'staff', label: 'Staff', group: 'TEAM' },
+  { route: 'talk', label: 'Talk', group: 'TEAM' },
   { route: 'tactics', label: 'Tactics', group: 'TEAM' },
   { route: 'standings', label: 'Standings', group: 'LEAGUE' },
   { route: 'stats', label: 'Stats', group: 'LEAGUE' },
@@ -43,7 +44,8 @@ const RAIL_KEY = 'hockey-gm.rail';
 export function navEntry(n: { route: string; label: string }, s: Summary | null, route: string, cls: string): HTMLElement {
   return s === null && n.route !== 'saves'
     ? h('span', { class: `${cls} rail-off`, 'aria-disabled': 'true', title: 'Start a game first' }, n.label)
-    : h('a', { class: cls, href: `#/${n.route}`, 'aria-current': n.route === route ? 'page' : null }, n.label);
+    : h('a', { class: cls, href: `#/${n.route}`, 'aria-current': n.route === route ? 'page' : null }, n.label,
+      n.route === 'talk' && s !== null && s.unread > 0 ? h('span', { class: 'unread-badge', 'aria-label': `${s.unread} unread` }, String(s.unread)) : null);
 }
 
 function loadFolded(): Set<string> {
@@ -176,7 +178,8 @@ export function topBar(onSim: (stop: SimStop) => void, onStart: () => void): Top
       const here = TABS.some((t) => t.route === route) ? route : s === null ? '' : 'menu';
       bbar.replaceChildren(...TABS.map((t) => (s === null && t.route !== 'menu'
         ? h('span', { class: 'bbar-tab rail-off', 'aria-disabled': 'true', title: 'Start a game first' }, t.label)
-        : h('a', { class: 'bbar-tab', href: `#/${t.route}`, 'aria-current': t.route === here ? 'page' : null }, t.label))));
+        : h('a', { class: 'bbar-tab', href: `#/${t.route}`, 'aria-current': t.route === here ? 'page' : null }, t.label,
+          t.route === 'menu' && s !== null && s.unread > 0 ? h('span', { class: 'unread-dot', 'aria-label': 'Unread messages' }) : null))));
     },
     setTickers: (v) => tk.setView(v),
     stop: () => tk.stop(),
