@@ -249,6 +249,88 @@ describe('near: a man of his still there as the GM\'s pick comes', () => {
   });
 });
 
+describe('the final review (Minor 1, T2.f, T2.g)', () => {
+  /** A copy of `st` with `extra` added to its messages as said now (no cap: the letters stay). */
+  const plant = (st: LeagueState, extra: Omit<Message, 'id' | 'date'>[]): LeagueState => {
+    const t = st.talk!, date = t.messages[t.messages.length - 1]?.date ?? '2027-06-20';
+    return { ...st, talk: { ...t, next: t.next + extra.length, messages: [...t.messages, ...extra.map((m, i) => ({ ...m, id: t.next + i, date }))] } };
+  };
+
+  it('at most TUNING.talk.draft.wait.nearPerOwn near lines for one pick of the GM\'s, across the whole table', () => {
+    expect(W.nearPerOwn).toBe(1);
+    let near = 0;
+    for (const g of gmPicks(open5).slice(1, 5)) {
+      let st = advanceTo(open5, g - 4);
+      const board = left(st);
+      for (const [i, who] of SCOUTS.entries()) st = letter(letter(st, who, board[40 + 2 * i]!, 'must'), who, board[41 + 2 * i]!, 'must');
+      while (onClock(st)!.club !== 'TOR') st = draftSim(st, 'next');
+      const mine = waits(st).filter((m) => m.kind === 'near' && m.k!.startsWith(`near|${st.draft!.year}|${g + 1}|`));
+      expect(mine.length, mine.map((m) => m.text).join(' / ')).toBeLessThanOrEqual(W.nearPerOwn);
+      near += mine.length;
+    }
+    expect(near).toBeGreaterThan(0);
+  });
+
+  it('an after line about a man counts as bringing him up: his near line about that man is from near.again ("Look at that." never follows "I\'d have gone him")', () => {
+    let again = 0;
+    for (const g of gmPicks(open5).slice(1, 4)) {
+      const s0 = advanceTo(open5, g - 4), year = s0.draft!.year, prev = gmPicks(open5).filter((x) => x < g).pop()!;
+      SCOUTS.forEach((who, i) => {
+        const man = left(s0)[60 + 5 * i]!;
+        let st = plant(letter(s0, who, man, 'must'), [{ who, from: 'them', kind: 'after', prospect: { id: man, name: nameOf(s0, man) }, feeling: 'must', text: `Well, I'd have gone ${lastOf(s0, man)}.`, k: `after|${year}|${prev + 1}|${who}` }]);
+        for (let k = 0; k < 3; k++) {
+          const before = st;
+          st = draftSim(st, 'next');
+          for (const m of newer(st, before).filter((x) => x.kind === 'near' && x.who === who && x.prospect?.id === man)) {
+            expect(from(BITS.wait.near.again, m.text), m.text).toBe(true);
+            again++;
+          }
+        }
+      });
+    }
+    expect(again).toBeGreaterThan(0);
+  });
+
+  it('a near line for a pick of the GM\'s not yet made, the man then taken by another team: the gone line is from gone.plain', () => {
+    let checked = 0;
+    for (const g of gmPicks(open5).slice(1, 5)) {
+      const s0 = advanceTo(open5, g - 3);
+      // The man another team takes at the pick right after the near line.
+      const man = takenNext(advanceTo(open5, g - 2));
+      for (const who of SCOUTS) {
+        let st = letter(s0, who, man, 'must');
+        st = draftSim(st, 'next');
+        if (!waits(st).some((m) => m.kind === 'near' && m.who === who && m.prospect?.id === man)) continue;
+        const before = st;
+        st = draftSim(st, 'next');
+        expect(st.prospects!.find((p) => p.id === man)!.club).not.toBeNull();
+        for (const m of newer(st, before).filter((x) => x.kind === 'gone' && x.who === who)) {
+          expect(from(BITS.wait.gone.plain, m.text), m.text).toBe(true);
+          checked++;
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
+
+  it('a near line only (no word on the clock), the GM taking another at that pick, the man then taken by another team: the gone line is from gone.passed', () => {
+    let checked = 0;
+    for (const g of gmPicks(open5).slice(1, 4)) {
+      const s0 = advanceTo(open5, g + 1), year = s0.draft!.year;
+      if (onClock(s0)!.club === 'TOR') continue;
+      const man = takenNext(s0);
+      for (const who of SCOUTS) {
+        const st = plant(letter(s0, who, man, 'must'), [{ who, from: 'them', kind: 'near', prospect: { id: man, name: nameOf(s0, man) }, feeling: 'must', text: `${lastOf(s0, man)} is still there, one pick before ours.`, k: `near|${year}|${g + 1}|${man}|${g - 1}` }]);
+        for (const m of newer(draftSim(st, 'next'), st).filter((x) => x.kind === 'gone' && x.who === who)) {
+          expect(from(BITS.wait.gone.passed, m.text), m.text).toBe(true);
+          checked++;
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
+});
+
 describe('when nobody speaks while he waits', () => {
   it('never two new lines after one pick', () => {
     for (const g of gmPicks(open5).slice(0, 4)) {

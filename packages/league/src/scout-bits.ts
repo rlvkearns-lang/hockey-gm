@@ -337,17 +337,17 @@ export const BITS: Bits = {
     near: {
       first: [
         "{last} is still there, {picks} before ours.", "{picks} before ours and {last} is still on the board.", "Nobody's taken {last} yet. {n} more to go before us.",
-        "Keep an eye on {last}. He's still there with {n} to go before us.", "{picks} to go before ours, and {last} is still there.", "{last} is still there. Just {n} more ahead of us.",
+        "Keep an eye on {last}. Still there, {n} more before us.", "{picks} to go before ours, and {last} is still there.", "{last} is still there. Just {n} more ahead of us.",
         "Look at that. {last} is still on the board, {picks} before ours.", "{n} more ahead of us and nobody's touched {last}.",
-        "sure|{last} is still sitting there, {picks} before ours. I'd take him.", "sure|{last} is still on the board with {n} ahead of us. Let's get him.",
+        "sure|{last} is still sitting there, {picks} before ours. I'd take him.", "sure|{last} is still on the board. {n} more and it's us. Let's get him.",
         "hedge|{picks} before ours and {last} is still there. I don't want to jinx it.", "hedge|I keep waiting for someone to take {last}. Still there, {picks} before ours.",
       ],
       again: [
         "I know, I know. {last} is still there, {n} more before ours.", "Me again. {last} is still on the board, {picks} before ours.",
-        "Not to keep on about {last}, but he's still there with {n} ahead of us.", "{last} again, sorry. Still there, {picks} to go before ours.",
-        "Still {last} for me, and he's still on the board. {n} more ahead of us.", "sure|I'll say it again: {last}, still there, {picks} before ours.",
-        "hedge|I know I keep bringing up {last}. He's still there, {n} more ahead of us.", "hard|Same kid I keep telling you about. {last} is still there, {picks} before ours.",
-        "soft|Sorry to go on about {last}. He's still there with {n} ahead of us.",
+        "{last} again, sorry. Still there, {picks} to go before ours.", "Still {last} for me. {n} more and we're up.",
+        "There's still {last}. {picks} before ours.",
+        "sure|I'll say it again: {last}, still there, {picks} before ours.", "hedge|{picks} to go and {last} is still there. I'd think about him.",
+        "hard|Same kid I keep telling you about. {last} is still there, {picks} before ours.",
       ],
     },
     gone: {
@@ -360,7 +360,7 @@ export const BITS: Bits = {
         "There goes {last}. We had our shot at him.", "{team} took {last}. He was there for us.", "Well, {last} is gone. I'd hoped it would be us.",
         "{last} went to {team}. That's the one I told you about.", "sure|{team} took {last}. I haven't changed my mind on him.",
         "hedge|{last} is gone. I still think he was the one.", "hard|{team} took {last}. That should have been us.", "hard|And there goes {last}. I did say it.",
-        "soft|{last} is gone. It's done, we move on.", "soft|{team} got {last}. Oh well.",
+        "soft|{last} is gone. It's done, we move on.", "{team} got {last}. I wanted that one.",
       ],
     },
   },

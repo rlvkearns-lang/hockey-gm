@@ -49,11 +49,12 @@ export const TUNING = {
      * `wait`: while another team picks and the GM makes his own picks. A man of a scout's just taken (`gone`): a must man at any point before the GM's next pick, a man he is for
      * only with the GM's pick `near` picks away or fewer; said when his draw is under `gone.must` / `gone.for` x his talk factor (at most 1). A man of his still there with the GM's
      * pick 1 to `near` picks away (`near`; a man he is for only within `reach` of the top of our board among the men left): said when his draw is under `says.must` / `says.for` x
-     * his talk factor (at most 1), once a man a scout for one pick of the GM's. At most `perPick` new lines after one pick, the strongest feeling first, `gone` before `near`.
+     * his talk factor (at most 1), once a man a scout for one pick of the GM's. At most `perPick` new lines after one pick, the strongest feeling first, `gone` before `near`;
+     * at most `nearPerOwn` near lines for one pick of the GM's across the whole table (final review, Minor 1).
      */
     draft: {
       second: 0.25, reach: 12, took: 0.5, passed: 0.35, passedHard: 0.5, again: 0.5, says: { for: 0.6, must: 0.9 }, warnRounds: 2,
-      wait: { near: 3, says: { must: 0.8, for: 0.15 }, gone: { must: 0.85, for: 0.35 }, perPick: 1 },
+      wait: { near: 3, says: { must: 0.8, for: 0.15 }, gone: { must: 0.85, for: 0.35 }, perPick: 1, nearPerOwn: 1 },
     },
     /** A scout's calls (scout-draft.ts): `cap` kept; marked only `after` seasons or more after the pick: right or wrong by `games` NHL games played or fewer than `few`. */
     calls: { cap: 400, after: 3, games: 120, few: 20 },

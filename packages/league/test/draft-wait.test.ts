@@ -17,6 +17,9 @@ describe('pickWait', () => {
     expect(pickWait(3, 2027, 17, 1)).toEqual(pickWait(3, 2027, 17, 1));
     expect(pickWait(3, 2027, 17, 1)).not.toEqual(pickWait(4, 2027, 17, 1));
   });
+  it('draws in a fixed order: one value pinned', () => {
+    expect(pickWait(3, 2027, 17, 1)).toEqual({ seconds: 12, timeout: false });
+  });
   it('is a whole number inside its round\'s band unless long or a time out, never over max plus extra', () => {
     for (const w of all) {
       expect(Number.isInteger(w.seconds)).toBe(true);
