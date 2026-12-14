@@ -41,9 +41,9 @@ function wroteOf(st: LeagueState): Map<PersonId, Map<string, Wrote>> {
 /** A man of his: one he must have or is for. */
 const isHis = (w: Wrote | undefined): boolean => w !== undefined && (w.feeling === 'must' || w.feeling === 'for');
 
-/** A bank line, its tone prefix read: said only by a scout of that tone. */
+/** A bank line, its prefix read: a tone (`sure`, `hedge`) or an attitude (`hard`, `soft`), said only by a scout of that tone or attitude. */
 function linesFor(list: readonly string[], persona: Persona | undefined, slots: Record<string, string>): string[] {
-  return list.map(splitPrefix).filter(({ tokens, text }) => tokens.every((t) => t === persona?.tone) && slotsOk(text, slots)).map(({ text }) => text);
+  return list.map(splitPrefix).filter(({ tokens, text }) => tokens.every((t) => t === persona?.tone || t === persona?.attitude) && slotsOk(text, slots)).map(({ text }) => text);
 }
 const esc = (t: string): string => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** A bank line as a pattern of what was said with it: its slots read as any words. */
@@ -224,13 +224,14 @@ function teamSaid(st: LeagueState, id: string): string {
 }
 const NUMBERS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
 
-type Wait = { scout: PersonId; p: Prospect; w: Wrote; kind: 'gone' | 'near'; strength: number; ours: number; order: number };
+type Wait = { scout: PersonId; p: Prospect; w: Wrote; kind: 'gone' | 'near'; strength: number; ours: number; order: number; bank: readonly string[] };
 
 /**
  * Another team has just made `pick` (of `taken`), the GM making his own picks and one still to make in this draft (`st.draft.at` the pick on the clock next): a scout whose man was
  * just taken says so (`gone`), or one whose man is still there with the GM's pick 1 to `wait.near` picks away says that (`near`), some of the time (`TUNING.talk.draft.wait`). One
  * draw a scout a pick of each, `talk:gone` and `talk:near`; a `near` chance is x `draft.again` for each time this draft he has brought that man up already (on the clock or here).
- * At most `wait.perPick` lines. Nothing is remembered: the GM had no pick to make.
+ * At most `wait.perPick` lines. A man he has brought up already is said from `near.again`; a man he spoke up for at a pick the GM has made (another taken), from `gone.passed`.
+ * Nothing is remembered: the GM had no pick to make.
  */
 function waitVoice(st: LeagueState, pick: DraftPick, taken: Prospect, wrote: Map<PersonId, Map<string, Wrote>>): LeagueState {
   const d = st.draft!, W = T.draft.wait;
@@ -248,6 +249,10 @@ function waitVoice(st: LeagueState, pick: DraftPick, taken: Prospect, wrote: Map
   // How many times this draft each scout has brought each man up (on the clock or while waiting): he says it again less and less often, as on the clock.
   const spokeFor = new Map<string, number>();
   for (const m of st.talk!.messages) if ((m.kind === 'draft' || m.kind === 'near') && m.feeling !== 'bust' && m.k?.startsWith(`${m.kind}|${d.year}|`) === true) spokeFor.set(`${m.who}|${m.prospect?.id}`, (spokeFor.get(`${m.who}|${m.prospect?.id}`) ?? 0) + 1);
+  // He spoke up for the man just taken at one of the GM's picks of this draft, and the GM took another: on the clock (`draft`), or while waiting for a pick of the GM's since made (`near`).
+  const passedFor = (who: PersonId): boolean => st.talk!.messages.some((m) => m.who === who && m.prospect?.id === taken.id && m.feeling !== 'bust'
+    && (m.kind === 'draft' || m.kind === 'near') && m.k?.startsWith(`${m.kind}|${d.year}|`) === true
+    && d.picks[Number(m.k.split('|')[2]) - 1]?.prospect != null);
   const cands: Wait[] = [];
   st.scouts!.forEach((scout, order) => {
     const mine = wrote.get(scout.id);
@@ -255,14 +260,16 @@ function waitVoice(st: LeagueState, pick: DraftPick, taken: Prospect, wrote: Map
     const w = mine.get(taken.id);
     if (isHis(w) && (w!.feeling === 'must' || n <= W.near)) {
       const chance = Math.min(1, (w!.feeling === 'must' ? W.gone.must : W.gone.for) * factor(scout.id));
-      if (streamOf(st.seed, `${d.year}:${pick.overall}:${scout.id}`, 'talk:gone')() < chance) cands.push({ scout: scout.id, p: taken, w: w!, kind: 'gone', strength: w!.feeling === 'must' ? 2 : 1, ours: at.get(taken.id) ?? Infinity, order });
+      if (streamOf(st.seed, `${d.year}:${pick.overall}:${scout.id}`, 'talk:gone')() < chance) {
+        cands.push({ scout: scout.id, p: taken, w: w!, kind: 'gone', strength: w!.feeling === 'must' ? 2 : 1, ours: at.get(taken.id) ?? Infinity, order, bank: passedFor(scout.id) ? BITS.wait.gone.passed : BITS.wait.gone.plain });
+      }
     }
     if (n < 1 || n > W.near) return;
     const his: Wait[] = [];
     for (const [id, x] of mine) {
       const p = byId.get(id), place = left.get(id) ?? Infinity;
       if (p === undefined || !isHis(x) || (x.feeling === 'for' && place >= T.draft.reach) || nearSaid.has(`${scout.id}|${id}`)) continue;
-      his.push({ scout: scout.id, p, w: x, kind: 'near', strength: x.feeling === 'must' ? 2 : 1, ours: at.get(id) ?? Infinity, order });
+      his.push({ scout: scout.id, p, w: x, kind: 'near', strength: x.feeling === 'must' ? 2 : 1, ours: at.get(id) ?? Infinity, order, bank: (spokeFor.get(`${scout.id}|${id}`) ?? 0) > 0 ? BITS.wait.near.again : BITS.wait.near.first });
     }
     if (his.length === 0) return;
     his.sort((a, b) => b.strength - a.strength || b.w.count - a.w.count || a.ours - b.ours);
@@ -277,8 +284,9 @@ function waitVoice(st: LeagueState, pick: DraftPick, taken: Prospect, wrote: Map
   for (const v of cands.slice(0, W.perPick)) {
     const slots: Record<string, string> = v.kind === 'gone' ? { last: lastName(v.p), team: teamSaid(st, pick.club) }
       : { last: lastName(v.p), n: NUMBERS[n - 1]!, picks: `${NUMBERS[n - 1]!} pick${n === 1 ? '' : 's'}` };
-    const said = lineOf(out, v.scout, BITS.wait[v.kind], personas.get(v.scout), slots, `${v.kind}|${d.year}|${pick.overall}|${v.scout}|${v.p.id}`, heard);
-    const text = said.charAt(0).toUpperCase() + said.slice(1);
+    const said = lineOf(out, v.scout, v.bank, personas.get(v.scout), slots, `${v.kind}|${d.year}|${pick.overall}|${v.scout}|${v.p.id}`, heard);
+    // Each sentence starts with a capital (a slot may open one: "two more to go").
+    const text = said.replace(/(^|[.?!:] )([a-z])/g, (_, a: string, b: string) => a + b.toUpperCase());
     heard.push(text);
     out = say(out, { who: v.scout, from: 'them', kind: v.kind, prospect: { id: v.p.id, name: v.p.name }, feeling: v.w.feeling!, text, k: `${v.kind}|${d.year}|${v.kind === 'gone' ? pick.overall : gm}|${v.p.id}` });
   }

@@ -2,7 +2,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import prospectsJson from '@hockey/data/prospects.json';
 import { draftPick, draftSim, newLeague, onClock, openSummer, publicRank, setDraftAuto, simUntil, TUNING, type LeagueState, type Message, type ProspectsFile } from '../src/index';
-import { afterPick } from '../src/scout-draft';
+import { afterPick, draftVoices } from '../src/scout-draft';
 import { BITS } from '../src/scout-bits';
 import { splitPrefix } from '../src/scout-tags';
 import { personasOf, sharesFamily } from '../src/scout-note';
@@ -45,12 +45,15 @@ function advanceTo(st: LeagueState, idx: number): LeagueState {
 }
 /** The man the team on the clock takes (picks do not depend on talk). */
 const takenNext = (st: LeagueState): string => draftSim(st, 'next').draft!.picks[st.draft!.at]!.prospect!;
+/** A bank's lines as patterns of what was said with them (slots as any words). */
+const patterns = (list: readonly string[]): RegExp[] => list.map((raw) => new RegExp(`^${splitPrefix(raw).text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\\\{\w+\\\}/g, '.+')}$`, 'i'));
+const from = (list: readonly string[], text: string): boolean => patterns(list).some((r) => r.test(text));
 /** The men still on the board, our order. */
 const left = (st: LeagueState): string[] => ourBoard(st, st.draft!.year).filter((id) => st.prospects!.find((p) => p.id === id)!.club === null);
 const talkOf = (st: LeagueState, who: string): number => personasOf(st.seed, st.scouts!).get(who)!.talk;
 
 describe('gone: a man of his taken by another team', () => {
-  it('a must man taken two picks before the GM\'s: one gone line from that scout and none from the others (certain for a talker); no memo', () => {
+  it('a must man taken with one pick in between before the GM\'s: one gone line from that scout and none from the others (certain for a talker); no memo', () => {
     const g = gmPicks(open5)[1]!;
     const s0 = advanceTo(open5, g - 2);
     const taken = takenNext(s0);
@@ -73,6 +76,8 @@ describe('gone: a man of his taken by another team', () => {
       expect(m.feeling).toBe('must');
       expect(m.k).toBe(`gone|${s0.draft!.year}|${g - 1}|${taken}`);
       expect(m.text).toContain(lastOf(s0, taken));
+      // He never spoke up for him at a pick of the GM's: the plain bank.
+      expect(from(BITS.wait.gone.plain, m.text), m.text).toBe(true);
     }
     expect(spoke).toBeGreaterThanOrEqual(3);
   });
@@ -89,7 +94,7 @@ describe('gone: a man of his taken by another team', () => {
     expect(newer(draftSim(must, 'next'), must)).toHaveLength(1);
   });
 
-  it('a for man taken two picks before the GM\'s: said some of the time', () => {
+  it('a for man taken with one pick in between before the GM\'s: said some of the time', () => {
     let spoke = 0, tries = 0;
     for (const g of gmPicks(open5).slice(1, 5)) {
       const s0 = advanceTo(open5, g - 2);
@@ -112,6 +117,33 @@ describe('gone: a man of his taken by another team', () => {
     let st = s0;
     for (const who of SCOUTS) st = say(st, { who, from: 'them', kind: 'trip', prospect: { id: taken, name: nameOf(s0, taken) }, feeling: 'must', text: "Not much to tell you yet. I'd need to see more of him." });
     expect(newer(draftSim(st, 'next'), st)).toHaveLength(0);
+  });
+  it('a must man his scout spoke up for at the GM\'s pick, the GM taking another, then taken by another team: the gone line is from gone.passed', () => {
+    let checked = 0;
+    for (const g of gmPicks(open5).slice(0, 3)) {
+      const s0 = advanceTo(open5, g);
+      SCOUTS.forEach((who, i) => {
+        const man = left(s0)[12 + 3 * i]!;
+        let st = draftVoices(letter(s0, who, man, 'must'));
+        if (!st.talk!.messages.some((m) => m.kind === 'draft' && m.who === who && m.prospect?.id === man)) return;
+        const best = (x: LeagueState): string => { const t = new Set(x.draft!.picks.map((p) => p.prospect)); return publicRank(x, x.draft!.year).find((id) => !t.has(id))!; };
+        if (best(st) === man) return;
+        st = draftPick(st, best(st));
+        while (!st.draft!.done && st.draft!.at < st.draft!.picks.length) {
+          if (onClock(st)!.club === 'TOR') { if (best(st) === man) return; st = draftPick(st, best(st)); continue; }
+          const before = st;
+          st = draftSim(st, 'next');
+          if (st.prospects!.find((p) => p.id === man)?.club == null) continue;
+          for (const m of newer(st, before).filter((x) => x.kind === 'gone')) {
+            expect(m.who).toBe(who);
+            expect(from(BITS.wait.gone.passed, m.text), m.text).toBe(true);
+            checked++;
+          }
+          return;
+        }
+      });
+    }
+    expect(checked).toBeGreaterThan(0);
   });
 });
 
@@ -168,6 +200,51 @@ describe('near: a man of his still there as the GM\'s pick comes', () => {
     }
     expect(checked).toBeGreaterThan(5);
   });
+  it('the count is true with traded picks: a pick in between held by another team through a trade, and the GM\'s own pick traded away', () => {
+    const g = gmPicks(open5)[1]!;
+    const s0 = advanceTo(open5, g - 4), d = s0.draft!;
+    const man = left(s0)[60]!;
+    const swap = (i: number, club: string) => (p: (typeof d.picks)[number], j: number) => (j === i ? { ...p, club, from: p.club } : p);
+    const other = (i: number): string => (d.picks[i]!.club === 'VAN' ? 'EDM' : 'VAN');
+    // (a) The pick two before his went from one other team to another: still three picks before his.
+    const a = { ...s0, draft: { ...d, picks: d.picks.map(swap(g - 2, other(g - 2))) } };
+    // (b) His pick traded away and the one two before it traded to him: one pick before his.
+    const b = { ...s0, draft: { ...d, picks: d.picks.map(swap(g, 'VAN')).map(swap(g - 2, 'TOR')) } };
+    let said = 0;
+    for (const [st0, word] of [[a, 'three'], [b, 'one']] as const) {
+      expect(takenNext(st0)).not.toBe(man);
+      let st: LeagueState = st0;
+      for (const who of SCOUTS) st = letter(st, who, man, 'must');
+      const out = newer(draftSim(st, 'next'), st);
+      expect(out.length).toBeLessThanOrEqual(1);
+      for (const m of out) { said++; expect(m.kind).toBe('near'); expect(m.text, m.text).toMatch(new RegExp(`\\b${word}\\b`, 'i')); }
+    }
+    expect(said).toBe(2);
+  });
+
+  it('a second near about the same man from the same scout is from near.again; the first from near.first', () => {
+    let again = 0;
+    for (const g of gmPicks(open5).slice(1, 4)) {
+      const s0 = advanceTo(open5, g - 4);
+      SCOUTS.forEach((who, i) => {
+        const man = left(s0)[90 + 9 * i]!;
+        let st = letter(s0, who, man, 'must');
+        // Through his next two picks, taking the best man on the public lists.
+        const stop = gmPicks(open5).find((x) => x > g)!;
+        while (st.draft!.at <= stop && st.prospects!.find((p) => p.id === man)!.club === null) {
+          if (onClock(st)!.club === 'TOR') { const t = new Set(st.draft!.picks.map((p) => p.prospect)); const best = publicRank(st, st.draft!.year).find((id) => !t.has(id))!; if (best === man) return; st = draftPick(st, best); }
+          else st = draftSim(st, 'next');
+        }
+        const mine = st.talk!.messages.filter((m) => m.who === who && m.prospect?.id === man && (m.kind === 'near' || m.kind === 'draft'));
+        mine.forEach((m, j) => {
+          if (m.kind !== 'near') return;
+          if (j === 0) expect(from(BITS.wait.near.first, m.text), m.text).toBe(true);
+          else { expect(from(BITS.wait.near.again, m.text), m.text).toBe(true); again++; }
+        });
+      });
+    }
+    expect(again).toBeGreaterThan(0);
+  });
 });
 
 describe('when nobody speaks while he waits', () => {
@@ -205,7 +282,7 @@ describe('when nobody speaks while he waits', () => {
 
 describe('whole drafts with the GM picking', () => {
   it('six seeds: picks as without talk; 0.5 to 4 lines a draft on average; no bank sentence twice in one draft; each one names a man who was there or had just gone', () => {
-    const bank = [...Object.values(BITS.draft), ...Object.values(BITS.after), ...Object.values(BITS.wait)].flat()
+    const bank = [...Object.values(BITS.draft), ...Object.values(BITS.after), ...Object.values(BITS.wait.near), ...Object.values(BITS.wait.gone)].flat()
       .map((raw) => new RegExp(`^${splitPrefix(raw).text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\\\{\w+\\\}/g, '.+')}$`, 'i'));
     const counts: number[] = [];
     for (const seed of SEEDS) {
@@ -237,6 +314,10 @@ describe('whole drafts with the GM picking', () => {
         if (m.kind === 'gone') { expect(went, m.text).toBe(at); expect(s.draft!.picks[at - 1]!.club).not.toBe('TOR'); }
         else { expect(went === null || went >= at - W.near, m.text).toBe(true); expect(s.draft!.picks[at - 1]!.club).toBe('TOR'); }
         expect(m.k!.startsWith(`${m.kind}|${year}|`)).toBe(true);
+        if (m.kind === 'near') {
+          const before = s.talk!.messages.some((x) => x.id < m.id && x.who === m.who && x.prospect?.id === m.prospect!.id && (x.kind === 'draft' || x.kind === 'near') && x.feeling !== 'bust');
+          expect(from(before ? BITS.wait.near.again : BITS.wait.near.first, m.text), m.text).toBe(true);
+        }
       }
     }
     const mean = counts.reduce((a, b) => a + b, 0) / counts.length;
@@ -247,11 +328,12 @@ describe('whole drafts with the GM picking', () => {
 });
 
 describe('the banks', () => {
-  const all = [...BITS.wait.near, ...BITS.wait.gone];
-  it('each line is talk: three words or more, known slots, tone prefixes only, no club, no never or always, no forecast, neighbouring sentences of no shared word family', () => {
+  const near = [...BITS.wait.near.first, ...BITS.wait.near.again], gone = [...BITS.wait.gone.plain, ...BITS.wait.gone.passed];
+  const all = [...near, ...gone];
+  it('each line is talk: three words or more, known slots, tone or attitude prefixes only, no club, no never or always, no forecast, neighbouring sentences of no shared word family', () => {
     for (const raw of all) {
       const { tokens, text } = splitPrefix(raw);
-      for (const t of tokens) expect(['hedge', 'sure'], raw).toContain(t);
+      for (const t of tokens) expect(['hedge', 'sure', 'hard', 'soft'], raw).toContain(t);
       expect(text.split(/\s+/).filter((w) => /[a-z]/i.test(w)).length, raw).toBeGreaterThanOrEqual(3);
       for (const m of text.matchAll(/\{(\w+)\}/g)) expect(['last', 'team', 'n', 'picks'], raw).toContain(m[1]);
       expect(text, raw).toContain('{last}');
@@ -263,11 +345,13 @@ describe('the banks', () => {
     }
     expect(new Set(all.map((r) => splitPrefix(r).text)).size).toBe(all.length);
   });
-  it('a near line says how many picks are left; a gone line does not blame the GM or name his pick', () => {
-    for (const raw of BITS.wait.near) expect(/\{(n|picks)\}/.test(raw), raw).toBe(true);
-    for (const raw of BITS.wait.gone) {
-      expect(/\{(n|picks)\}/.test(raw), raw).toBe(false);
-      expect(/\b(you|your|should)\b/i.test(splitPrefix(raw).text), raw).toBe(false);
-    }
+  it('a near line says how many picks are left before ours, never "away" (one pick away reads as next); a surprised opening only on a first mention', () => {
+    for (const raw of near) { expect(/\{(n|picks)\}/.test(raw), raw).toBe(true); expect(/\baway\b/i.test(raw), raw).toBe(false); }
+    for (const raw of BITS.wait.near.again) expect(/look at that|nobody's (taken|touched)/i.test(raw), raw).toBe(false);
+  });
+  it('a gone line does not count picks; a plain one says nothing of the GM; one about a man the GM passed says it without lecturing', () => {
+    for (const raw of gone) expect(/\{(n|picks)\}/.test(raw), raw).toBe(false);
+    for (const raw of BITS.wait.gone.plain) expect(/\b(you|your|should|nothing we could)\b/i.test(splitPrefix(raw).text), raw).toBe(false);
+    for (const raw of BITS.wait.gone.passed) expect(/\b(you should|your fault|blame|mistake|told you so)\b/i.test(splitPrefix(raw).text), raw).toBe(false);
   });
 });
