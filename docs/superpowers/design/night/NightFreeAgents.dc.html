@@ -20,7 +20,7 @@ a{color:#ece7da;text-decoration:none}a:hover{color:#fff}
 .box{font:13px/1 'IBM Plex Mono',monospace;white-space:nowrap;padding:7px 8px;border:1px solid #55585c;border-radius:2px;color:#ece7da;display:inline-block}
 .step{font:500 13px/1 'IBM Plex Sans',sans-serif;padding:8px 14px;border:1px solid #2c2f33;border-radius:2px;color:#a39f92}
 .tc{font:600 11px/1 'IBM Plex Mono',monospace;padding:4px 0;width:38px;text-align:center;border-radius:2px;display:inline-block}
-.fa{display:grid;grid-template-columns:minmax(0,1fr) 36px 36px 44px 40px 78px 44px 150px 56px 150px;gap:12px;align-items:center;height:40px;box-sizing:border-box;padding:0 10px;border-bottom:1px solid #2c2f33;font:15px/1 'IBM Plex Sans',sans-serif;cursor:pointer}
+.fa{display:grid;grid-template-columns:minmax(0,1fr) 36px 36px 44px 40px 78px 44px 44px 140px 56px 124px;gap:12px;align-items:center;height:40px;box-sizing:border-box;padding:0 10px;border-bottom:1px solid #2c2f33;font:15px/1 'IBM Plex Sans',sans-serif;cursor:pointer}
 .fa:hover{background:#1b1e22}
 .fa.hd{height:30px;border-bottom:1px solid #55585c;font:600 11px/1 'IBM Plex Sans',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#a39f92;cursor:default}
 .fa.hd:hover{background:none}
@@ -59,10 +59,10 @@ a{color:#ece7da;text-decoration:none}a:hover{color:#fff}
 <div style="display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 40px; flex-grow: 1; min-height: 0">
 <section style="min-width: 0">
 <div style="display: flex; gap: 14px; align-items: center; padding: 0 10px 12px"><span class="box" style="font-family:'IBM Plex Sans',sans-serif">All positions ▾</span><span class="k">☐ Fits my cap</span></div>
-<div class="fa hd"><span>Player</span><span class="r">Age</span><span>Pos</span><span>Type</span><span class="r">Ovr</span><span>Pot</span><span>From</span><span>Asks</span><span class="r">Offers</span><span>Mine</span></div>
+<div class="fa hd"><span>Player</span><span class="r">Age</span><span>Pos</span><span>Type</span><span class="r">Ovr</span><span>Pot</span><span>From</span><span>Status</span><span>Asks</span><span class="r">Offers</span><span>Mine</span></div>
 <sc-for list="{{rows}}" as="f" hint-placeholder-count="16">
 <div class="fa" style="{{f.rowStyle}}" onClick="{{f.pick}}">
-<span style="font-weight:600">{{f.name}}</span><span class="n r" style="color:#a39f92">{{f.age}}</span><span class="m">{{f.pos}}</span><span class="m">{{f.type}}</span><span class="n r" style="font-weight:600">{{f.ovr}}</span><span style="font:13px/1 'IBM Plex Sans',sans-serif;letter-spacing:1px"><span style="color:{{f.starColor}}">{{f.stars}}</span><span style="color:#3a3d41">{{f.dim}}</span></span><span class="tc" style="{{f.chip}}">{{f.from}}</span><span class="n">{{f.asks}}</span><span class="n r" style="color:#a39f92">{{f.offers}}</span><span style="{{f.mineStyle}}">{{f.mine}}</span>
+<span style="font-weight:600">{{f.name}}</span><span class="n r" style="color:#a39f92">{{f.age}}</span><span class="m">{{f.pos}}</span><span class="m">{{f.type}}</span><span class="n r" style="font-weight:600">{{f.ovr}}</span><span style="font:13px/1 'IBM Plex Sans',sans-serif;letter-spacing:1px"><span style="color:{{f.starColor}}">{{f.stars}}</span><span style="color:#3a3d41">{{f.dim}}</span></span><span class="tc" style="{{f.chip}}">{{f.from}}</span><span style="display:flex;align-items:center"><span style="font:600 10px/1 'IBM Plex Mono',monospace;letter-spacing:.08em;padding:3px 5px;border:1px solid #f08a7a;color:#f08a7a;border-radius:2px">UFA</span></span><span class="n">{{f.asks}}</span><span class="n r" style="color:#a39f92">{{f.offers}}</span><span style="{{f.mineStyle}}">{{f.mine}}</span>
 </div>
 </sc-for>
 </section>
