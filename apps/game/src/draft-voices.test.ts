@@ -17,6 +17,8 @@ function table(mine: number[] = []) {
   r.call({ type: 'lotteryReveal', all: true });
   return r;
 }
+/** The overall number of the GM's first pick in the closed season's order (it moves with the season the league played), and the next pick after it. */
+const own = (): number => (JSON.parse(closed) as { draft: { picks: { club: string }[] } }).draft.picks.findIndex((k) => k.club === 'VAN') + 1;
 const sim = (r: ReturnType<typeof rig>, until: 'mine' | 'end' | 'next') => r.call<DraftReply>({ type: 'draftSim', until });
 const say = (d: DraftReply) => d.board.day!.voices.map((v) => `${v.name}: ${v.text}`);
 const unread = (r: ReturnType<typeof rig>) => r.call<Summary>({ type: 'get', view: { kind: 'summary' } }).unread;
@@ -92,9 +94,9 @@ describe('the voices on the clock', () => {
     const r = table();
     r.call({ type: 'draftAuto', on: true });
     // The staff run the picks one at a time up to his: nobody speaks to him.
-    for (let n = 0; n < 11; n++) sim(r, 'next');
+    for (let n = 0; n < own() - 1; n++) sim(r, 'next');
     const on = r.call<{ day: { onClock: { overall: number; mine: boolean }; voices: unknown[] } }>({ type: 'get', view: { kind: 'draftBoard' } }).day;
-    expect(on.onClock).toMatchObject({ overall: 12, mine: true });
+    expect(on.onClock).toMatchObject({ overall: own(), mine: true });
     expect(on.voices).toEqual([]);
     expect(r.handler.state()!.talk!.messages.filter((m) => m.kind === 'draft')).toHaveLength(0);
     const off = r.call<DraftReply>({ type: 'draftAuto', on: false });
@@ -106,11 +108,11 @@ describe('the voices on the clock', () => {
     expect(r.handler.state()!.talk!.messages).toHaveLength(n);
   });
   it('a pick the staff make for him (the clock ran out) leaves his scouts with a word for the next pick he holds', () => {
-    const r = table([12]);
+    const r = table([own()]);
     const first = sim(r, 'mine');
-    expect(first.board.day!.onClock!.overall).toBe(12);
+    expect(first.board.day!.onClock!.overall).toBe(own());
     const next = r.call<DraftReply>({ type: 'draftStaffPick' });
-    expect(next.board.day!.onClock).toMatchObject({ overall: 13, mine: true });
+    expect(next.board.day!.onClock).toMatchObject({ overall: own() + 1, mine: true });
     expect(next.board.day!.auto).toBe(false);
     expect(next.board.day!.voices.length).toBeGreaterThan(0);
     // The staff's own pick for him drew no voice, and none of the last pick's words are left in the band.
@@ -121,11 +123,11 @@ describe('the voices on the clock', () => {
     expect(unread(r)).toBe(first.summary.unread + next.board.day!.voices.length);
   });
   it('two picks in a row he makes himself: the second has its own voices', () => {
-    const r = table([12]);
+    const r = table([own()]);
     const first = sim(r, 'mine');
     const man = first.board.rows.find((p) => !first.board.day!.voices.some((v) => v.prospect.id === p.id))!;
     const next = r.call<DraftReply>({ type: 'draftPick', prospect: man.id });
-    expect(next.board.day!.onClock).toMatchObject({ overall: 13, mine: true });
+    expect(next.board.day!.onClock).toMatchObject({ overall: own() + 1, mine: true });
     expect(next.board.day!.voices.length).toBeGreaterThan(0);
   });
   it('the AI\'s words, once kept, are the line\'s words and the line is not asked for again', () => {

@@ -186,7 +186,11 @@ function earlierBlock(before: readonly Before[]): string[] {
 
 /** What a GM knows when he speaks: all in words, from his team's side (`ours` is what his team gives, `yours` what the GM's team gives). No value, rating or number of a man is here. */
 export type GmFacts = {
-  name: string; team: string; direction: string; needs: string[]; with: string; talk: 1 | 2 | 3; tone: 'dry' | 'even' | 'warm';
+  name: string; team: string; with: string;
+  /** His team's direction and needs today; only for a message said today (an older one is not told today's). */
+  direction: string | null; needs: string[];
+  /** `answer` to an offer of his team that the GM took (not an answer to a proposal). */
+  taken?: true;
   kind: GmKind;
   /** The deal the message is about, from his team's side; absent for a message about no deal. */
   deal: { ours: string[]; yours: string[] } | null;
@@ -202,35 +206,35 @@ export type GmFacts = {
   before: { him: boolean; text: string }[];
 };
 
-const GM_TONE: Record<GmFacts['tone'], string> = { dry: 'You keep it short and flat.', even: '', warm: 'You are easy and friendly with him.' };
 const list = (xs: readonly string[]): string => (xs.length === 0 ? 'nothing' : xs.join('; '));
 
 /** What Claude is asked for one GM's line: who he is, his team's direction and needs, the deal by the pieces' names, what he decided and why, and the last lines of the thread. */
 export function promptForGm(f: GmFacts): string {
   const head = [
     `You are ${f.name}, general manager of ${f.team}, on the phone with the general manager of ${f.with} about a trade.`,
-    `${f.talk === 1 ? 'One short sentence' : 'One or two short sentences'}, under 200 characters, plain text, no quotation marks, no lists.`,
+    'One or two short sentences at most, under 200 characters, plain text, no quotation marks, no lists.',
     'Say it the way you would on the phone: about the deal, not about yourself or how you run your team.',
-    ...(GM_TONE[f.tone] === '' ? [] : [GM_TONE[f.tone]]),
-    'Everything you say about a player or a pick must come from what is given below: add nothing about a player that is not there, and no numbers, no ratings, no injuries.',
+    'Say it at about the length of the line you mean to say, given below.',
+    'Everything you say about a player or a pick must come from what is given below: add nothing about a player that is not there, no ratings, no injuries, and no numbers other than the ones given.',
     'Name only the players given below. Do not use the words always or never.',
     'Say team when you mean a team.',
   ].join(' ');
   const lines: string[] = [
-    `Your team is ${f.direction.toLowerCase()}.`,
-    ...(f.needs.length === 0 ? [] : [`Your team's needs: ${f.needs.join(', ')}.`]),
+    ...(f.direction === null ? [] : [`Your team is ${f.direction.toLowerCase()}.`]),
+    ...(f.direction === null || f.needs.length === 0 ? [] : [`Your team's needs: ${f.needs.join(', ')}.`]),
   ];
   if (f.kind === 'offer') lines.push('You are calling with an offer for his team.');
   else if (f.kind === 'packages') lines.push(f.about === undefined ? 'He asked what it would take.' : `He asked what it would take to get ${f.about} from your team.`);
   else if (f.kind === 'moving') lines.push('He asked which players your team would move.');
+  else if (f.taken === true) lines.push('You made him an offer and he took it.');
   else lines.push(f.decided === undefined ? 'You are answering him.' : 'He put a deal to your team and you have answered.');
   if (f.deal !== null) lines.push(`Your team gives: ${list(f.deal.ours)}`, `His team gives: ${list(f.deal.yours)}`);
   if (f.packages !== undefined) f.packages.forEach((d, i) => lines.push(`${['First', 'Second', 'Third'][i] ?? 'Another'} package: your team gives ${list(d.ours)}; his team gives ${list(d.yours)}`));
   if (f.moving !== undefined) lines.push(...(f.moving.length === 0 ? ['Your team is not moving anyone.'] : f.moving.map((m) => `Moving: ${m.name}, wants ${m.wants} back`)));
-  if (f.decided !== undefined) {
+  if (f.decided !== undefined && f.taken !== true) {
     lines.push(f.decided.yes ? 'You said yes.' : `You said no${f.decided.why === null ? '' : `: ${f.decided.why}`}.`);
     if (f.decided.counter !== null) lines.push(`You would do it if he added: ${f.decided.counter}`);
-  } else if (f.kind === 'packages' && f.packages !== undefined && f.packages.length === 0) lines.push('You would not make a deal for him.');
+  } else if (f.taken !== true && f.kind === 'packages' && f.packages !== undefined && f.packages.length === 0) lines.push('You would not make a deal for him.');
   lines.push(`What you mean to tell him, in your own words: ${f.meant}`);
   const before = f.before.slice(-6);
   if (before.length > 0) lines.push('Earlier in this conversation:', ...before.map((b) => `${b.him ? 'You' : 'He'}: ${b.text}`));

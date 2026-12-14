@@ -306,6 +306,27 @@ describe('the switch', () => {
     expect(trades(o, 'TOR').other!.gm).not.toBeNull();
   });
 
+  it("an old save in a summer that has the market but no trades gets trades on load and keeps its scouts' threads", () => {
+    const r = rig();
+    r.call({ type: 'new', club: 'VAN', seed: 7 });
+    for (let i = 0; i < 10; i++) r.call({ type: 'sim', stop: 'week' });
+    r.call({ type: 'sim', stop: 'end' });
+    const json = JSON.parse(r.call<string>({ type: 'get', view: { kind: 'save' } }));
+    expect(json.market).toBeDefined();
+    const scouts = new Set<string>(json.talk.messages.filter((m: { who: string }) => !m.who.startsWith('gm:')).map((m: { who: string }) => m.who));
+    expect(scouts.size).toBeGreaterThan(0);
+    delete json.trade;
+    json.talk.messages = json.talk.messages.filter((m: { who: string }) => !m.who.startsWith('gm:'));
+    const o = rig();
+    const sum = o.call<Summary>({ type: 'load', json: JSON.stringify(json) });
+    expect(sum.phase).toBe('offseason');
+    expect(sum.trade).toMatchObject({ open: true, offers: 0 });
+    const v = trades(o, 'TOR');
+    expect(v.open).toBe(true);
+    expect(v.other!.gm).not.toBeNull();
+    expect(new Set(o.call<TalkListView>({ type: 'get', view: { kind: 'talkList' } }).threads.map((t) => t.who))).toEqual(scouts);
+  });
+
   it('a save in a summer made without the market waits: no trades yet, nothing thrown', () => {
     const r = rig();
     r.call({ type: 'new', club: 'VAN', seed: 7 });

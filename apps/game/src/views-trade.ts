@@ -4,11 +4,9 @@
  * here is always `assetValue(st, userClub, …)`, rounded.
  */
 import {
-  assetText, assetValue, blockOf, cannotTrade, capNext, deadlineDay, firstSeasonOf, gmFrom, gmHeld, gmOf, needsOf, noGo, offersNow, picksOf, shownAge, threadOf, tradeOpen, tradeStamp, untouchable, upperFor, waives, TUNING,
+  assetText, assetValue, blockOf, directionIn, cardState, cannotTrade, capNext, deadlineDay, firstSeasonOf, gmFrom, gmHeld, gmOf, needsOf, noGo, offersNow, picksOf, shownAge, threadOf, tradeOpen, tradeStamp, untouchable, upperFor, waives, TUNING,
   type Asset, type ClubState, type Deal, type LeaguePlayer, type LeagueState, type Message, type MovedAsset, type OwnedPick, type TradeCard, type TradeRecord,
 } from '@hockey/league';
-// `directionIn` (the direction as the trade engine reads it, blended with this season's standings) is not in the league's index: read from its file until the index exports it.
-import { directionIn } from '@hockey/league/src/trade-value';
 import { GM_KINDS, isGmKind, promptForGm, type GmFacts } from './ai-voice';
 import { addDays, monthDay, money } from './format';
 import type { AssetRow, CardView, DealCheck, OfferRow, SaidLine, TradeTeam, TradesView } from './protocol';
@@ -49,7 +47,7 @@ function manLine(p: LeaguePlayer): string {
 
 /** A value by the GM's own staff, a whole number; 0 for something the league no longer has. */
 function valueOf(st: LeagueState, a: Asset): number {
-  try { return Math.round(assetValue(st, st.userClub, a)); } catch { return 0; }
+  try { return Math.round(assetValue(st, st.userClub, a)); } catch (e) { if (e instanceof Error && e.message === 'Gone') return 0; throw e; }
 }
 
 const pickUsed = (st: LeagueState, a: OwnedPick): boolean => {
@@ -142,7 +140,7 @@ const WHY: Record<string, string> = {
   'Not enough': 'what he offered is not enough for what he asked for',
   'Nothing in it for us': 'the deal does nothing for your team',
   'Not for sale': 'your team is keeping that player',
-  'Not today': 'he put the same deal to you today and nothing has changed',
+  'Not today': 'the other general manager already put this same deal to your team today and your team turned it down; nothing has changed',
   'No fit': 'you would move that player, but nothing he has makes a deal',
   'He will not waive': 'the player has a clause and will not agree to go',
   'His contract is ending': "the player's contract is ending",
@@ -155,11 +153,15 @@ export function gmFactsOf(st: LeagueState, m: Message): GmFacts | null {
   if (m.from !== 'them' || m.ai !== undefined || m.k === undefined || !isGmKind(m.kind)) return null;
   const gm = gmFrom(st, m.who);
   if (gm === null) return null;
+  // A lapsed or declined offer's line is not asked for (an open or accepted one may be).
+  if (m.kind === 'offer') { const c = cardState(st, m); if (c === 'lapsed' || c === 'declined') return null; }
   const thread = threadOf(st, m.who);
+  // Today's direction and needs only for a line said today (its key's stamp is today's trade stamp).
+  const today = m.k.split('|')[1] === String(tradeStamp(st));
   const words = (xs: string[]): string[] => xs.map((x) => lineWords(st, x));
   const base: Omit<GmFacts, 'deal'> = {
-    name: gm.name, team: nameOfTeam(st, gm.team), direction: DIRECTION_WORD[directionIn(st, gm.team)] ?? '', needs: needsOf(st, gm.team).map((n) => NEED_WORD[n] ?? n),
-    with: nameOfTeam(st, st.userClub), talk: gm.talk.words, tone: gm.talk.tone, kind: m.kind, meant: m.text,
+    name: gm.name, team: nameOfTeam(st, gm.team), direction: today ? DIRECTION_WORD[directionIn(st, gm.team)] ?? '' : null, needs: today ? needsOf(st, gm.team).map((n) => NEED_WORD[n] ?? n) : [],
+    with: nameOfTeam(st, st.userClub), kind: m.kind, meant: m.text,
     before: thread.filter((x) => x.id < m.id && x.text !== '').slice(-6).map((x) => ({ him: x.from === 'them', text: x.ai ?? x.text })),
   };
   const fromHis = (c: TradeCard): { ours: string[]; yours: string[] } => ({ ours: words(c.gives), yours: words(c.gets) });
@@ -178,7 +180,7 @@ export function gmFactsOf(st: LeagueState, m: Message): GmFacts | null {
     if (card === undefined) return null;
     const extra = m.cards?.[0];
     const counter = extra === undefined ? null : extra.gives.slice(card.gives.length).map((x) => lineWords(st, x)).join('; ') || null;
-    return { ...base, deal: done ? fromHis(card) : fromMine(card), decided: { yes: m.yes === true, why: m.yes === true ? null : why(m.reason), counter } };
+    return { ...base, ...(done ? { taken: true as const } : {}), deal: done ? fromHis(card) : fromMine(card), decided: { yes: m.yes === true, why: m.yes === true ? null : why(m.reason), counter } };
   }
   if (m.kind === 'packages') {
     const packages = (m.cards ?? []).map(fromMine);

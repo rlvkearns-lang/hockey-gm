@@ -9,7 +9,7 @@ import prospectsJson from '@hockey/data/prospects.json';
 import { assetValue, capNext, cannotTrade, deadlineDay, gmOf, makeTrade, newLeague, type Asset, type Deal, type LeagueFile, type LeagueState, type PicksFile, type ProspectsFile } from '@hockey/league';
 import type { DealCheck, DraftDayView, FromWorker, Request, Summary, TalkListView, TalkThreadView, TradeReply, TradesView, ContractsView, PlayerView } from './protocol';
 import { createHandler } from './worker';
-import { summary } from './views';
+import { rankNews, summary } from './views';
 import { contractsView } from './views-market';
 
 const FILE = leagueJson as unknown as LeagueFile;
@@ -108,7 +108,11 @@ describe('the Trades view', () => {
     all.push(r.call({ type: 'whatItTakes', player: (man.asset as { id: string }).id }), r.call({ type: 'whoMoving', team: 'TOR' }), r.call({ type: 'tradeBlock', player: (mine.players[1]!.asset as { id: string }).id, on: true }));
     all.push(r.call({ type: 'proposeTrade', deal: { from: 'VAN', to: 'TOR', gives: [mine.picks.at(-1)!.asset], gets: [man.asset] } }));
     for (const x of all) expect(JSON.stringify(x)).not.toMatch(KEYS);
-    expect(st.trade).toBeDefined();
+    // The other team's rows carry the GM's staff's values, not that team's own.
+    const other = trades(r, 'TOR').other!;
+    const rows = [...other.players, ...other.picks, ...other.prospects];
+    for (const row of rows) expect(row.value).toBe(Math.round(assetValue(st, st.userClub, row.asset)));
+    expect(rows.some((row) => row.value !== Math.round(assetValue(st, 'TOR', row.asset)))).toBe(true);
   });
 });
 
@@ -236,6 +240,69 @@ describe("a GM's thread", () => {
       for (const line of p.split('\n').slice(1)) expect(line.replace(/\b\d{4}\b/g, '')).not.toMatch(/\d/);
       expect(p).toMatch(/^You are .+, general manager of .+, on the phone with the general manager of Vancouver Canucks/);
     }
+  });
+});
+
+describe("a GM's prompt is built from what the message holds", () => {
+  it('the thanks after the GM takes his offer says what happened', () => {
+    const r = load('offer');
+    const o = trades(r, null).offers[0]!;
+    const done = r.call<TradeReply>({ type: 'answerOffer', offer: o.id, accept: true });
+    const prompt = done.said!.ask!.prompt;
+    expect(prompt).toContain('You made him an offer and he took it.');
+    expect(prompt).not.toMatch(/you said yes|put a deal to your team|you have answered/i);
+    for (const line of [...o.card.gives, ...o.card.gets].filter((l) => !/^\d{4} /.test(l))) expect(prompt).toContain(line);
+  });
+
+  it('an old message: no direction or needs, no later line; a lapsed or declined offer is not asked for', () => {
+    const r = load('start');
+    const v = trades(r, null);
+    const man = trades(r, v.teams[0]!.id).other!.players.find((p) => p.blocked === undefined)!;
+    const team = v.teams[0]!.id;
+    const first = r.call<TradeReply>({ type: 'whatItTakes', player: (man.asset as { id: string }).id });
+    const fresh = first.said!.ask!.prompt;
+    expect(fresh).toMatch(/Your team is /);
+    const later = r.call<TradeReply>({ type: 'whoMoving', team });
+    for (let i = 0; i < 2; i++) r.call({ type: 'sim', stop: 'week' });
+    const line = thread(r, 'gm:' + team).lines.find((l) => l.id === first.said!.id)!;
+    expect(line.ai).not.toBeNull();
+    expect(line.ai!.prompt).not.toMatch(/Your team is |needs:/);
+    expect(line.ai!.prompt).not.toContain(later.said!.text);
+    // The one said today still has them.
+    const today = r.call<TradeReply>({ type: 'whoMoving', team });
+    expect(today.said!.ask!.prompt).toMatch(/Your team is /);
+
+    // An offer that has lapsed, and one declined, are not asked for; an open one is.
+    const o = load('offer');
+    const offer = trades(o, null).offers[0]!;
+    expect(thread(o, 'gm:' + offer.from).lines.find((l) => l.kind === 'offer')!.ai).not.toBeNull();
+    o.call({ type: 'sim', stop: 'week' });
+    const lapsed = thread(o, 'gm:' + offer.from).lines.find((l) => l.kind === 'offer')!;
+    expect(lapsed.cards![0]!.state).toBe('lapsed');
+    expect(lapsed.ai).toBeNull();
+    const d = load('offer');
+    d.call({ type: 'answerOffer', offer: offer.id, accept: false });
+    expect(thread(d, 'gm:' + offer.from).lines.find((l) => l.kind === 'offer')!.ai).toBeNull();
+  });
+});
+
+describe('the news', () => {
+  it('an offer to the GM links to the Trades page', () => {
+    const r = load('offer');
+    const news = r.call<{ news: { kind: string; text: string; href?: string }[] }>({ type: 'get', view: { kind: 'home' } }).news.filter((n) => n.kind === 'trade');
+    const offer = news.find((n) => / offer /.test(n.text));
+    expect(offer).toBeDefined();
+    expect(offer!.href).toBe('#/trades');
+    for (const n of news.filter((x) => / trade /.test(x.text))) expect(n.href).toBeUndefined();
+  });
+
+  it('a stored trade item ranks between a milestone and a result', () => {
+    const r = load('start');
+    const st = r.handler.state()!;
+    const item = (kind: 'result' | 'trade' | 'milestone', text: string) => ({ day: 5, date: '2026-10-06', kind, text, club: 'TOR' });
+    const news = [item('result', 'R result'), item('trade', 'T trade'), item('milestone', 'M reaches 50 goals')];
+    const out = rankNews({ ...st, news }, 12).map((n) => n.text);
+    expect(out).toEqual(['M reaches 50 goals', 'T trade', 'R result']);
   });
 });
 

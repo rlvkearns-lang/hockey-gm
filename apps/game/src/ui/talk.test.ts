@@ -66,10 +66,13 @@ describe('a new game', () => {
 describe('the list', () => {
   it('shows each person newest first: name, job, the start of his last line, its date, a dot and the count when unread', async () => {
     const rg = ready();
-    const v = lists(rg);
+    const all = lists(rg);
     const root = await page(talkPage, rg.app);
     expect(text($(root, 'h1'))).toBe('Talk');
-    const rows = $$(root, 'a.talk-row');
+    expect($$(root, 'a.talk-row')).toHaveLength(all.length);
+    // The scouts' threads by who they are (another team's GM has a thread of his own now, `gm:<team>`).
+    const v = all.filter((t) => !t.who.startsWith('gm:'));
+    const rows = $$(root, 'a.talk-row').filter((a) => !a.getAttribute('href')!.startsWith('#/talk/gm'));
     expect(rows).toHaveLength(v.length);
     rows.forEach((a, i) => {
       const t = v[i]!;
