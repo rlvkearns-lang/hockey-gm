@@ -284,3 +284,60 @@ seeds 1 to 3 at the kept values.
   57.3. The share of dressed players aged 32 or older is about 25% in season 1 and 19% to 23% after.
 - The closed-season save is 4.4 to 4.7 MB on every season of every seed, almost all of it the season's results (the
   user team's full box scores kept by stage 1); at the next season's start it is about 1.44 MB.
+
+## Trades (trades plan, Task 6)
+
+`npm run seasons:scorecard -- [seeds=3] [seasons=10] [workers=4] [firstSeed=1]` now makes the league with `trades: true` and the carried picks
+(`packages/data/picks.json`); `TRADES=0` makes it with the market only (the rows above, to the digit: the table of a `TRADES=0` run equals the
+table of the script before this task, row for row), `MARKET=0` as before. The GM's team trades as a computer team (`staff: true` on every step:
+`simUntil`, `openSummer`, `advanceMarket`, `closeSeason`). The regular season is played a day at a time (`simUntil 'day'`) and the summer a step at a time
+(the measuring pass), and `breaches(state, before)` (packages/league/src/trade.ts, the rules of `cannotTrade` read on a state) is read on the state after each.
+
+**How a league year is counted.** A league year here is a regular season plus the summer after it: year k = season k, then summer k. Ten seasons give ten whole
+years of one season and one summer each, the same content as "from one summer's opening to the next" shifted half a year (that reading would give nine whole years:
+summers 1 to 9 with seasons 2 to 10, and leave season 1 and summer 10 as halves). Season 1's trades are the file league's first season (there is no summer before it);
+year 10 ends with summer 10 (its draft, re-signing and free agency, the summer's completion).
+
+| row | band | how it is counted |
+|---|---|---|
+| Trades a league year | 40 to 100 | trades of the regular season plus the summer after it, mean of the ten years |
+| Share of a season's trades in the last 14 days | 20% to 50% | regular-season trades with day from deadline day minus 13 up to deadline day, over all regular-season trades, the ten seasons pooled |
+| First-round picks changing hands a year | 4 to 15 | every pick of round 1 named in a deal (whoever's it was), season and summer, mean of the ten years |
+| Trades with salary kept a year | 3 to 20 | trades in which a man goes with a kept share, mean of the ten years |
+| At the deadline, picks and prospects to the bottom half | at least 65% | picks and prospects in the trades of those 14 days; the receiver is in the bottom half of `leagueOrder` on the morning the trade was made; pooled |
+| Teams with no trade in a year | at most 8 | teams in no trade of the year (season and summer); the worst year |
+| Most players one team trades for in a year | at most 9 | men (not prospects or picks) a team receives in the year's trades; the largest team and year |
+| Breaches | 0 | `breaches` after every regular-season day, after the playoffs, and after each summer step (the draft opens, each re-signing day, each free-agency day, the completion), all years |
+| Champions with a player traded for that season | 3 to 10 of ten | the champion received a man by a regular-season trade and still has him when the playoffs end |
+
+`breaches(st, before)`: a team's cap as `cannotTrade` counts it (this season's in the season, next season's in the summer, the GM's held room included) over the limit for the
+day's season, and a group over `cannotSign`'s limit, are breaches only when they rose since `before` (a team already over a limit may stay there: the file's first season starts some
+teams over, and the re-signing window has teams over next season's limit that no trade put there); fewer than 12 F / 6 D / 2 G in the season and the playoffs, and more than 3 kept
+contracts, are breaches whenever they are. Run without trades the check finds none in any summer of seeds 1 to 6.
+
+### Seeds 1 to 3, 10 seasons, trades on, `TUNING.trade` as it stands (round 0)
+
+`npm run seasons:scorecard -- 3 10`, 53 s on 4 workers (44.6 s without trades). The trade rows:
+
+| measure | band | seed 1 | seed 2 | seed 3 | |
+|---|---|---:|---:|---:|:-:|
+| Trades a league year | 40 to 100 | 23.5 | 23.2 | 23.3 | **OUT** |
+| Share of a season's trades in the last 14 days (%) | 20 to 50 | 50.0 | 46.2 | 55.2 | **OUT** |
+| First-round picks changing hands a year | 4 to 15 | 2.2 | 2.2 | 1.6 | **OUT** |
+| Trades with salary kept a year | 3 to 20 | 11.5 | 11.0 | 11.2 | IN |
+| At the deadline, picks and prospects to the bottom half (%) | at least 65 | 94.1 | 97.3 | 97.9 | IN |
+| Teams with no trade in a year (worst year) | at most 8 | 9 | 13 | 12 | **OUT** |
+| Most players one team trades for in a year | at most 9 | 6 | 8 | 6 | IN |
+| Breaches | 0 | 0 | 0 | 0 | IN |
+| Champions with a player traded for that season | 3 to 10 of ten | 8 | 5 | 7 | IN |
+
+Existing rows against the run without trades: **goals a game** (seed 2 up to 3.27, seed 3 up to 3.26; the band is 3.25 and the runs without trades reach 3.24 and 3.21) and
+**the save after season 10 against season 1** (seed 2 +4.2; +0.2 without trades) went OUT; the players-arriving, rounds 4 to 7, retired-with-50-points and payroll-mean rows, OUT
+without trades, are IN. Still OUT as before: teams under the lower limit, lowest payroll. Every one of these is a row that moves with any change of the draws (see the old
+tables above: seed 8's save, seeds 8, 10, 15 and 16's goals); none has a cause in the trade code that was found.
+
+### Tuning (see the report of the task)
+
+Four rounds were run, bringing every trade row IN but one (most players one team trades for: 9 to 12) with `early` 0.45, `late` 5, `deadline` 16, `draft` 14, `hockey` 1, `pairs` 50,
+`hockeyTries` 6, `record` 120 and a lower first-round part of `slots`; they are **not** the values in `tuning.ts`: they break three Task 5 / Task 4 tests that pin one seed's draws on the fake sim ("the GM is offered in the summer and the offer waits in summer days": VAN in no trade of a staffed season; "an empty block and a contending team: no offer through this route"; "a rebuilding team lists its ending veterans": none held by a recent trade), one more assumes `lastDays` is 10, and the lower first-round `slots` break the pin
+"a pick in the middle of the first round is 50 to a bubble team", so `TUNING.trade` is left as Task 5 made it. Rows and numbers are in the task's report.

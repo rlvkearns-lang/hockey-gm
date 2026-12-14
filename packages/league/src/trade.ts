@@ -237,6 +237,28 @@ export function cannotTrade(st: LeagueState, deal: Deal): string | null {
   return null;
 }
 
+/**
+ * The rules of a deal read on a state (the scorecard's check after every day), the way `cannotTrade` reads them: a team's cap as it counts it (this season's in the season, next season's in
+ * the summer) over the limit for the day's season, and a count of men in a group over `cannotSign`'s limit, are breaches only when they rose since `before` (the state a step earlier; without it
+ * every team is read: a team already over a limit may stay there, nothing else may put it there); fewer than the dressing numbers in the season and the playoffs, and more than `deal.kept`
+ * kept contracts, are breaches whenever they are. Plain words, one for each team and rule broken; empty when none.
+ */
+export function breaches(st: LeagueState, before?: LeagueState): string[] {
+  const out: string[] = [];
+  const upper = upperFor(st), first = firstSeasonOf(st);
+  for (const c of st.clubs) {
+    const n = countOf(c), old = before?.clubs.find((x) => x.id === c.id);
+    const was = old === undefined ? null : countOf(old);
+    if (capOf(st, c.id) > upper && (old === undefined || capOf(st, c.id) > capOf(before!, c.id))) out.push(`${c.id}: over the cap`);
+    for (const g of GROUPS) {
+      if (n[g] > LIMIT[g] && (was === null || n[g] > was[g])) out.push(`${c.id}: more than ${LIMIT[g]} ${g}`);
+      if (st.offseason === null && n[g] < DRESS[g]) out.push(`${c.id}: fewer than ${DRESS[g]} ${g}`);
+    }
+    if ((c.deadMoney ?? []).filter((d) => d.kept === true && d.through >= first).length > D.kept) out.push(`${c.id}: more than ${D.kept} kept contracts`);
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Carrying it out
 // ---------------------------------------------------------------------------------------------------------------------
