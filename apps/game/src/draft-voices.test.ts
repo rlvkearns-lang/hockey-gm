@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { DraftReply, Summary, TalkThreadView } from './protocol';
 import { rig, saves } from './ui/test-rig';
 import { draftDayView as draftDayViewOf } from './views-draft';
+import { offseasonView } from './views-growth';
 
 let closed = '';
 beforeAll(() => { closed = saves().closed; }, 120000);
@@ -26,6 +27,17 @@ const keysDeep = (x: unknown, out = new Set<string>()): Set<string> => {
 };
 
 describe('the voices on the clock', () => {
+  it('the summer page\'s view of draft day builds no band (no voices, no waiting lines, so no prompts)', () => {
+    const r = table();
+    const d = sim(r, 'mine');
+    expect(d.board.day!.voices.length).toBeGreaterThan(0);
+    const st = r.handler.state()!;
+    expect(draftDayViewOf(st)!.voices.length).toBeGreaterThan(0);
+    const summer = offseasonView(st).draft!;
+    expect(summer.voices).toEqual([]);
+    expect(summer.waiting).toEqual([]);
+    expect(summer.done).toBe(false);
+  });
   it('are the scouts\' words for the pick now on the clock, strongest first, each with the scout, the man and a way to ask the AI', () => {
     const r = table();
     const letters = unread(r);

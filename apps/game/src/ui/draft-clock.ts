@@ -18,8 +18,13 @@ import { goOnToContracts } from './lottery';
 let active: { year: number; overall: number } | null = null;
 let firing = false;
 let repaint: ((b: DraftBoardView) => void) | null = null;
-/** The computer team on the clock: its wait started at `start` (real ms) and ends at `start + seconds`; null when none runs (his pick, auto draft, "At the click", the draft not begun). */
-type Rival = { year: number; overall: number; club: string; start: number; seconds: number; timeout: boolean };
+/** The Draft page's root as last drawn: the page is showing while it is in the document. */
+let draftRoot: HTMLElement | null = null;
+/**
+ * The computer team on the clock: its wait started at `start` (real ms) and ends at `start + seconds`; null when none runs (his pick, auto draft, "At the click", the draft not begun).
+ * `shown`: when it was put on screen; the clock is shown from the later of the two (a catch-up after a slept tab shows each team's clock from when it came up, not 0:00).
+ */
+type Rival = { year: number; overall: number; club: string; start: number; seconds: number; timeout: boolean; shown: number };
 let rival: Rival | null = null;
 /** Where the next team's wait starts after a pick made on the timer: when the last one was due, so a tab that slept makes the picks that fell due one a tick. */
 let carry: number | null = null;
@@ -29,13 +34,18 @@ let loading = 0;
 let epoch = 0;
 /** A pick by the clock that failed or was refused: its wait is not started again by itself (his "Next pick" works, the next pick's wait starts as usual). */
 let failed: { year: number; overall: number } | null = null;
+/** Picks by the clock since the last one that was saved: every `SAVE_EVERY`th is saved, and the one that brings his team on the clock or ends the draft. */
+let unsaved = 0;
+const SAVE_EVERY = 8;
 
 /** A new game or a load is sent: the wait is dropped and the clock's requests are held until it settles. */
-export function holdForGame(): void { loading++; epoch++; dropRivalWait(); failed = null; }
+export function holdForGame(): void { loading++; epoch++; dropRivalWait(); failed = null; unsaved = 0; }
 export function releaseGame(): void { loading = Math.max(0, loading - 1); }
 
 /** The Draft page gives the ticker its redraw (a staff pick redraws the page from the reply). */
-export function setClockRepaint(fn: ((b: DraftBoardView) => void) | null): void { repaint = fn; }
+export function setClockRepaint(fn: ((b: DraftBoardView) => void) | null, root: HTMLElement | null = null): void { repaint = fn; draftRoot = root; }
+/** The Draft page is the page showing. */
+const onDraftPageNow = (): boolean => draftRoot !== null && draftRoot.isConnected;
 
 /**
  * Draft day as the page last saw it: starts the clock when his team has just come on the clock, stops it when it has not.
@@ -54,7 +64,7 @@ export function syncDraftClock(day: DraftDayView | null | undefined, now = Date.
   const stopped = failed !== null && day !== null && day !== undefined && c !== null && failed.year === day.year && failed.overall === c.overall;
   if (w === null || stopped || waitSeconds(w, pace()) === null || (day!.at === 0 && !onDraftPage && !have)) { rival = null; carry = null; }
   else if (!have) {
-    rival = { year: day!.year, overall: c!.overall, club: c!.club, start: Math.min(now, carry ?? now), seconds: waitSeconds(w, pace())!, timeout: w.timeout };
+    rival = { year: day!.year, overall: c!.overall, club: c!.club, start: Math.min(now, carry ?? now), seconds: waitSeconds(w, pace())!, timeout: w.timeout, shown: now };
     carry = null;
   }
   showClock(now);
@@ -63,8 +73,13 @@ export function syncDraftClock(day: DraftDayView | null | undefined, now = Date.
 /** A new game, a loaded save, a command of his own: no computer team's wait runs any more. */
 export function dropRivalWait(): void { rival = null; carry = null; }
 
-/** The pace was changed: the running wait follows it (a new pace measures from now). */
-export function paceChanged(now = Date.now()): void { rival = null; carry = null; syncDraftClock(lastDay, now, true); }
+/** The pace was changed: the running wait follows it, measured from when it began, and the shown clock goes on where it was ("At the click" stops it; from there a wait starts now). */
+export function paceChanged(now = Date.now()): void {
+  const w = lastDay?.wait ?? null;
+  const seconds = w === null ? null : waitSeconds(w, pace());
+  if (rival !== null && seconds !== null) { rival = { ...rival, seconds }; showClock(now); return; }
+  rival = null; carry = null; syncDraftClock(lastDay, now, true);
+}
 
 /**
  * Runs one command of his on the draft (a pick, "Next pick", "Sim to my pick", Auto) so that no pick by the clock is in flight with it and none comes late: the team's wait is dropped
@@ -81,9 +96,9 @@ export async function exclusiveDraft(run: () => Promise<void>): Promise<void> {
 export function rivalNow(now = Date.now()): { club: string; seconds: number; timedOut: boolean; planned: boolean; due: boolean } | null {
   const r = rival;
   if (r === null) return null;
-  const done = now - r.start;
-  const timedOut = r.timeout && done >= (r.seconds * 1000) / 3;
-  return { club: r.club, seconds: Math.max(0, Math.ceil((r.start + (DRAFT_CLOCK.pickSeconds + (timedOut ? DRAFT_CLOCK.timeoutSeconds : 0)) * 1000 - now) / 1000)), timedOut, planned: r.timeout, due: r.start + r.seconds * 1000 - now <= (pace() === 'quick' ? 500 : 2000) };
+  const from = Math.max(r.start, r.shown);
+  const timedOut = r.timeout && now - from >= (r.seconds * 1000) / 3;
+  return { club: r.club, seconds: Math.max(0, Math.ceil((from + (DRAFT_CLOCK.pickSeconds + (timedOut ? DRAFT_CLOCK.timeoutSeconds : 0)) * 1000 - now) / 1000)), timedOut, planned: r.timeout, due: r.start + r.seconds * 1000 - now <= (pace() === 'quick' ? 500 : 2000) };
 }
 
 /** The seconds left on the running clock, or null when none runs. */
@@ -170,12 +185,17 @@ async function rivalPick(app: App): Promise<void> {
     const reply = await app.client.draftSim('next');
     if (mine !== epoch) return;                    // a new game or a load came while it was asked: that reply is of the old game
     app.setSummary(reply.summary);
-    void autosave(reply.summary);
     if (reply.refused !== undefined) { failed = { year: r.year, overall: r.overall }; rival = null; carry = null; app.status(`Not done: ${reply.refused}`); }
-    else carry = due;
+    else {
+      carry = due;
+      // Saved when it brings his team on the clock or ends the draft, else every few picks: a reload replays the same draft from the seed either way.
+      const day = reply.board.day;
+      if (day === undefined || day.done || day.onClock?.mine === true || ++unsaved >= SAVE_EVERY) { unsaved = 0; void autosave(reply.summary); }
+    }
     syncDraftClock(reply.board.day, Date.now());
     repaint?.(reply.board);
-    goOnToContracts(app, reply.summary, reply.board);
+    // On to Contracts only from the Draft page: on any other page he stays where he is (the bar shows the next step).
+    if (onDraftPageNow()) goOnToContracts(app, reply.summary, reply.board);
   } catch (e) {
     if (mine === epoch) { failed = { year: r.year, overall: r.overall }; rival = null; carry = null; app.status(`Not done: ${(e as Error).message}`); }
   } finally { firing = false; }
@@ -208,4 +228,4 @@ export async function syncFromWorker(app: App): Promise<void> {
 }
 
 /** Forget what the page holds of the running clock (a test starts afresh). */
-export function resetDraftClockUi(): void { active = null; firing = false; repaint = null; rival = null; carry = null; lastDay = null; loading = 0; failed = null; }
+export function resetDraftClockUi(): void { active = null; firing = false; repaint = null; draftRoot = null; rival = null; carry = null; lastDay = null; loading = 0; failed = null; unsaved = 0; }

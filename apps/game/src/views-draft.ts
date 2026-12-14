@@ -73,8 +73,8 @@ function waitingOf(st: LeagueState, at: { overall: number; club: string } | unde
     .sort((a, b) => b.id - a.id).slice(0, WAITING_MAX).map((m) => voiceOf(st, m, past));
 }
 
-/** Draft day for the draft in hand; null when there is none (a league with no prospects, a season still being played). */
-export function draftDayView(st: LeagueState, past?: readonly CompPlayer[]): DraftDayView | null {
+/** Draft day for the draft in hand; null when there is none (a league with no prospects, a season still being played). `bands` false: no voices or waiting lines (no prompts built). */
+export function draftDayView(st: LeagueState, past?: readonly CompPlayer[], bands = true): DraftDayView | null {
   const d = st.draft;
   if (d === undefined || d === null) return null;
   const me = st.userClub;
@@ -96,8 +96,8 @@ export function draftDayView(st: LeagueState, past?: readonly CompPlayer[]): Dra
     mineNext: next === undefined ? null : { round: next.round, overall: next.overall },
     auto: d.auto, done: over,
     wait: clock === undefined || clock.club === me ? null : pickWait(st.seed, d.year, clock.overall, clock.round),
-    voices: over ? [] : voicesOf(st, clock, past),
-    waiting: over ? [] : waitingOf(st, clock, past),
+    voices: over || !bands ? [] : voicesOf(st, clock, past),
+    waiting: over || !bands ? [] : waitingOf(st, clock, past),
   };
 }
 

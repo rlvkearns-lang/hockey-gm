@@ -170,6 +170,6 @@ export async function draftPage(app: App, root: HTMLElement): Promise<void> {
     if (painted && y > 0) { try { window.scrollTo(0, y); } catch { /* not every host scrolls */ } }
     painted = true;
   };
-  setClockRepaint(paint);
+  setClockRepaint(paint, root);
   paint(await app.client.get({ kind: 'draftBoard' }));
 }

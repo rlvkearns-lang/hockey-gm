@@ -13,6 +13,11 @@ import type { DraftDayView } from './protocol';
 import { barClockText, resetDraftClockUi } from './ui/draft-clock';
 import { forgetClockMemory } from './draft-clock';
 import { open, saves } from './ui/test-rig';
+import type { SaveMeta } from './store';
+
+/** The autosave the page finds when it opens: none unless a test sets one. */
+const kept = vi.hoisted(() => ({ json: null as string | null }));
+vi.mock('./store', async (orig) => ({ ...(await orig<typeof import('./store')>()), loadAutosave: async () => (kept.json === null ? null : { meta: {} as SaveMeta, json: kept.json }) }));
 
 const FILE = leagueJson as unknown as LeagueFile;
 let stop: (() => void) | null = null;
@@ -31,7 +36,7 @@ beforeEach(() => {
   forgetClockMemory(); resetDraftClockUi();
   vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
 });
-afterEach(() => { stop?.(); stop = null; vi.useRealTimers(); vi.restoreAllMocks(); document.body.replaceChildren(); });
+afterEach(() => { kept.json = null; stop?.(); stop = null; vi.useRealTimers(); vi.restoreAllMocks(); document.body.replaceChildren(); });
 
 const real = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function started() {
@@ -44,6 +49,30 @@ async function started() {
 }
 
 describe('the wait and a new game or a load', () => {
+  it('a load that fails leaves the game as it was: the wait of the team on the clock comes back without a click', async () => {
+    // One pick made, so the clock runs on every page (the first pick waits for the Draft page).
+    const o = open(begunJson);
+    o.call({ type: 'draftSim', until: 'next' });
+    // The page opens on it (its autosave), so the page holds its summary as after any load.
+    kept.json = o.call<string>({ type: 'get', view: { kind: 'save' } });
+    document.body.replaceChildren();
+    location.hash = '';
+    stop = await boot({ file: FILE, careers: careersJson as unknown as CareersFile, prospects: prospectsJson as unknown as ProspectsFile, makeWorker: () => { throw new Error('Worker is blocked'); } });
+    await real(20);
+    const { syncDraftClock } = await import('./ui/draft-clock');
+    const day = (await client().get({ kind: 'draftDay' })) as unknown as DraftDayView;
+    expect(day.at).toBe(1);
+    syncDraftClock(day, Date.now(), false);
+    expect(barClockText()).toMatch(/^ · [A-Z]{3} \d:\d\d$/);
+    await expect(client().load('{ not a save')).rejects.toThrow();
+    await real(20);
+    expect(barClockText()).toMatch(/^ · [A-Z]{3} \d:\d\d$/);
+    const spy = vi.spyOn(client(), 'draftSim');
+    vi.advanceTimersByTime((day.wait!.seconds + 1) * 1000);
+    await real(20);
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
   it('a load sent while a wait runs drops it at once; the wait that falls due makes no pick in the loaded save', async () => {
     const day = await started();
     const { syncDraftClock } = await import('./ui/draft-clock');

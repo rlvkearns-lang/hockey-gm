@@ -138,7 +138,8 @@ export function offseasonView(st: LeagueState): OffseasonView {
   const playoffs = po?.champion === mine ? 'Champions' : last === undefined ? 'Missed' : last.round === po!.rounds ? 'Lost final' : `Out in round ${last.round}`;
   const whole = (m: { id: string; name: string; from: number; to: number }) => ({ id: m.id, name: m.name, from: wholeRating(m.from), to: wholeRating(m.to) });
   const dress = (p: { id: string; name: string; age: number; position: string; overall: number }) => ({ id: p.id, name: p.name, age: p.age, position: p.position, overall: wholeRating(p.overall) });
-  const day = draftDayView(st);
+  // The summer page reads only whether the draft is over: no band, so no voices and no prompts.
+  const day = draftDayView(st, undefined, false);
   const onRoster = new Set(st.clubs.flatMap((c) => c.players.map((p) => p.id)));
   return {
     season: o.season, next: o.next, champion: tag(o.champion), finalist: tag(o.finalist),

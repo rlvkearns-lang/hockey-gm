@@ -1,4 +1,5 @@
 /** Formatting for the page: records, rates, times, periods and dates (dates as YYYY-MM-DD, worked in UTC). */
+import { TWO_WORD_NICKS } from '@hockey/league';
 
 export const record = (w: number, l: number, otl: number): string => `${w}-${l}-${otl}`;
 
@@ -73,8 +74,6 @@ export function monthDay(date: string): string {
   const d = utc(date);
   return `${MONTH[d.getUTCMonth()]!.slice(0, 3)} ${d.getUTCDate()}`;
 }
-
-const TWO_WORD_NICKS = ['Maple Leafs', 'Red Wings', 'Blue Jackets', 'Golden Knights'];
 
 /** "Vancouver Canucks" into its city and nickname. */
 export function splitClub(name: string): { city: string; nick: string } {
