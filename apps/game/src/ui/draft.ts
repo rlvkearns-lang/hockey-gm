@@ -9,6 +9,7 @@ import type { App } from './app';
 import { chip, h, playerLink } from './dom';
 import { bandClock, setClockRepaint, syncDraftClock } from './draft-clock';
 import { runDraft } from './lottery';
+import { askLines } from './talk';
 import { newBoardState, prospectBoard, prospectHref } from './prospects';
 import type { Column } from './table';
 import type { ProspectRow } from '../protocol';
@@ -41,6 +42,18 @@ function clockBand(app: App, d: DraftDayView, act: (ask: () => ReturnType<App['c
       h('button', { type: 'button', 'data-act': 'next', disabled: mineNow, onclick: () => { void act(() => app.client.draftSim('next')); } }, 'Next pick'),
       timer === null ? null : timer.timeout,
       auto));
+}
+
+/**
+ * What the scouts say while the GM's team is on the clock: one line a voice, his name small, his words, the kid's name as a link that opens his panel (the Draft button there takes him).
+ * Nothing is drawn when nobody speaks. The words are only ever set as text; the AI is asked for them as on the Talk page.
+ */
+function voicesBand(v: DraftDayView, open: (id: string) => void): HTMLElement | null {
+  if (v.voices.length === 0) return null;
+  return h('div', { class: 'voices', 'data-voices': '' }, ...v.voices.map((x) => h('div', { class: 'voice', 'data-msg': x.id },
+    h('span', { class: 'voice-who' }, x.name),
+    h('span', { class: 'voice-text' }, x.text),
+    h('a', { class: 'plink voice-man', href: prospectHref(x.prospect.id), onclick: (ev: Event) => { const e = ev as MouseEvent; if (!e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0) { e.preventDefault(); open(x.prospect.id); } } }, x.prospect.name))));
 }
 
 /** "Your picks 12 · 44 · 76": the pick numbers the team still holds, the next one lit; nothing before the lottery is turned over. */
@@ -81,6 +94,7 @@ export function keepPicksScroll(old: HTMLElement | null, fresh: HTMLElement | nu
 export async function draftPage(app: App, root: HTMLElement): Promise<void> {
   let busy = false;
   let painted = false;
+  let openPanel: (id: string) => void = () => {};
   const paint = (v: DraftBoardView): void => {
     // A redraw asked for from another page (the clock's staff pick) paints nothing: this page is no longer in the document.
     if (painted && !root.isConnected) return;
@@ -103,13 +117,16 @@ export async function draftPage(app: App, root: HTMLElement): Promise<void> {
       render: (r) => h('button', { type: 'button', class: 'mini primary', 'data-act': 'draft', 'aria-label': `Draft ${r.name}`, onclick: () => draftIt(r) }, 'Draft'),
     }] : [];
     const panel = day === undefined ? null : picksPanel(day);
+    const voices = day === undefined || day.done ? null : voicesBand(day, (id) => openPanel(id));
     const oldBox = root.querySelector<HTMLElement>('.picks');
     root.replaceChildren(...[
       h('div', { class: 'page-head' }, h('div', { class: 'head-title' }, h('h1', null, 'Draft'), h('span', { class: 'draft-year num' }, String(v.year))), picksStrip(v.picks)),
       day === undefined ? null : clockBand(app, day, act),
+      voices,
       panel,
-      prospectBoard(app, v.rows, state, { mode: 'rank', leagues: v.leagues, extra, ...(mineOnClock ? { onDraft: draftIt } : {}) })].filter((x): x is HTMLElement => x !== null));
+      prospectBoard(app, v.rows, state, { mode: 'rank', leagues: v.leagues, extra, expose: (open) => { openPanel = open; }, ...(mineOnClock ? { onDraft: draftIt } : {}) })].filter((x): x is HTMLElement => x !== null));
     keepPicksScroll(oldBox, root.querySelector<HTMLElement>('.picks'));
+    if (day !== undefined) void askLines(app, root, day.voices);
     if (painted && y > 0) { try { window.scrollTo(0, y); } catch { /* not every host scrolls */ } }
     painted = true;
   };

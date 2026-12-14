@@ -3,10 +3,11 @@
  * news lines for them. Nothing here reads a prospect's `level` or `ceil`; what is not yet turned over (a lottery place, the order before it is shown,
  * a pick not yet made) is not in the view at all.
  */
-import { lotteryShown, type LeagueState, type NewsItem } from '@hockey/league';
+import { lotteryShown, threadOf, type LeagueState, type NewsItem } from '@hockey/league';
 import { addDays, ord } from './format';
 import type { DraftDayView } from './protocol';
 import { draftOver } from './views';
+import { promptOf } from './views-talk';
 
 /** A man picked: a prospect still held, else a player now on a roster (he arrived this summer, with the id he had). */
 function pickedMan(st: LeagueState): Map<string, { id: string; name: string; position: string; player: boolean }> {
@@ -22,6 +23,25 @@ const nameOfClub = (st: LeagueState, id: string): string => st.clubs.find((c) =>
 function revealed(st: LeagueState): NonNullable<LeagueState['draft']>['lottery'] {
   const d = st.draft!;
   return d.lottery.slice().sort((a, b) => b.after - a.after).slice(0, lotteryShown(d));
+}
+
+/**
+ * What the scouts said about the pick on the clock (`draftVoices` wrote it as `draft` messages): only for the GM's own pick with auto off, strongest first (the order they were said in).
+ * The band reads them; it makes none of its own.
+ */
+function voicesOf(st: LeagueState, at: { overall: number; club: string } | undefined): DraftDayView['voices'] {
+  const d = st.draft;
+  if (d === undefined || d === null || at === undefined || at.club !== st.userClub || d.auto) return [];
+  const stamp = `draft|${d.year}|${at.overall}|`;
+  const names = new Map((st.scouts ?? []).map((s) => [s.id, s.name] as const));
+  const out: DraftDayView['voices'] = [];
+  for (const who of new Set((st.talk?.messages ?? []).filter((m) => m.kind === 'draft' && m.k?.startsWith(stamp) === true).map((m) => m.who))) {
+    for (const m of threadOf(st, who)) {
+      if (m.kind !== 'draft' || m.from !== 'them' || m.k?.startsWith(stamp) !== true || m.prospect === undefined) continue;
+      out.push({ id: m.id, who, name: names.get(who) ?? who, text: m.ai ?? m.text, prospect: { id: m.prospect.id, name: m.prospect.name }, ai: promptOf(st, m) });
+    }
+  }
+  return out.sort((a, b) => a.id - b.id);
 }
 
 /** Draft day for the draft in hand; null when there is none (a league with no prospects, a season still being played). */
@@ -46,6 +66,7 @@ export function draftDayView(st: LeagueState): DraftDayView | null {
     onClock: clock === undefined ? null : { round: clock.round, overall: clock.overall, club: clock.club, mine: clock.club === me },
     mineNext: next === undefined ? null : { round: next.round, overall: next.overall },
     auto: d.auto, done: over,
+    voices: over ? [] : voicesOf(st, clock),
   };
 }
 

@@ -41,7 +41,7 @@ describe('the table, the figures and the switch', () => {
     const root = await page(staffPage, rg.app);
     expect(all(root, '.staff-voice').length).toBe(0);
     expect(root.querySelector('button[data-act="ai"]')).toBeNull();
-    expect(Object.keys(staffOf(rg).scouts[0]!).sort()).toEqual(['canPick', 'id', 'month', 'name', 'owed', 'players', 'region', 'trips', 'views']);
+    expect(Object.keys(staffOf(rg).scouts[0]!).sort()).toEqual(['calls', 'canPick', 'id', 'month', 'name', 'owed', 'players', 'region', 'trips', 'views']);
     expect(Object.keys(staffOf(rg)).sort()).toEqual(['auto', 'canSend', 'scouts', 'season']);
   });
   it('says nothing else: no club, no hiring or salaries, no explaining sentence', async () => {
@@ -192,5 +192,72 @@ describe('Send a scout', () => {
     const rg = open(closed);
     const root = await page(staffPage, rg.app);
     expect(all<HTMLButtonElement>(root, 'button[data-act="send"]').every((b) => b.disabled)).toBe(true);
+  });
+});
+
+describe('a scout\'s calls', () => {
+  /** The mid-season save with calls of the first scout: stored oldest first, on a skater and a goalie nobody has played, a man who is gone, and a kind of call that has no mark. */
+  function withCalls() {
+    const j = JSON.parse(midSeason) as { scouts: { id: string }[]; clubs: { id: string; players: { id: string; name: string; position: string }[] }[]; stats: { regular: { skaters: Record<string, unknown>; goalies: Record<string, unknown> } }; talk: { calls: unknown[] } };
+    const unplayed = (g: boolean) => j.clubs.flatMap((c) => c.players.map((p) => ({ ...p, club: c.id }))).find((p) => (p.position === 'G') === g && j.stats.regular.skaters[p.id] === undefined && j.stats.regular.goalies[p.id] === undefined)!;
+    const sk = unplayed(false), gk = unplayed(true), scout = j.scouts[0]!.id;
+    const call = (prospect: string, name: string, feeling: string, year: number, overall: number) => ({ scout, prospect, name, feeling, date: `${year}-03-01`, pick: { year, round: 1, overall, team: 'TOR' } });
+    j.talk.calls = [call(sk.id, sk.name, 'must', 2023, 14), call(gk.id, gk.name, 'bust', 2023, 20), call('gone-9', 'Gone Man', 'for', 2025, 5), call(sk.id, sk.name, 'fine', 2025, 31)];
+    return { json: JSON.stringify(j), scout, sk, gk, quiet: j.scouts[1]!.id };
+  }
+  it('a scout with calls opens to them, newest first, and closes again; the others do not open', async () => {
+    const { json, scout, quiet } = withCalls();
+    const rg = open(json);
+    const root = await page(staffPage, rg.app);
+    expect(all(root, 'tr.staff-calls')).toHaveLength(0);
+    expect(row(root, quiet).querySelector('button.call-open')).toBeNull();
+    await click(row(root, quiet));
+    expect(all(root, 'tr.staff-calls')).toHaveLength(0);
+    const btn = r$<HTMLButtonElement>(row(root, scout), 'button.call-open');
+    expect(btn.getAttribute('aria-expanded')).toBe('false');
+    await click(btn);
+    const rows = all(root, `tr.staff-calls[data-calls="${scout}"] .call`);
+    expect(rows).toHaveLength(4);
+    expect(r$(root, `tr[data-scout="${scout}"] button.call-open`).getAttribute('aria-expanded')).toBe('true');
+    expect(rows.map((c) => text(r$(c, '.call-pick')))).toEqual(['2025 R1 #31 TOR', '2025 R1 #5 TOR', '2023 R1 #20 TOR', '2023 R1 #14 TOR']);
+    await click(r$(root, `tr[data-scout="${scout}"] button.call-open`));
+    expect(all(root, 'tr.staff-calls')).toHaveLength(0);
+    await click(row(root, scout));
+    expect(all(root, 'tr.staff-calls')).toHaveLength(1);
+  });
+  it('each call has a gem for must and for, a cracked stone for bust and nothing else, what he is now, and a box only when it came good or went bad', async () => {
+    const { json, scout, sk, gk } = withCalls();
+    const rg = open(json);
+    const root = await page(staffPage, rg.app);
+    await click(r$(row(root, scout), 'button.call-open'));
+    const [fine, gone, bust, must] = all(root, `tr.staff-calls[data-calls="${scout}"] .call`) as [HTMLElement, HTMLElement, HTMLElement, HTMLElement];
+    expect(fine.querySelector('svg')).toBeNull();
+    expect(gone.querySelector('svg.mark-gem')).not.toBeNull();
+    expect(bust.querySelector('svg.mark-bust')).not.toBeNull();
+    expect(must.querySelector('svg.mark-gem')).not.toBeNull();
+    expect(text(r$(must, '.call-man'))).toContain(sk.name);
+    expect(text(r$(bust, '.call-man'))).toContain(gk.name);
+    expect(text(r$(gone, '.call-now'))).toBe('Not in the league');
+    expect(gone.querySelector('.chip')).toBeNull();
+    // A skater: games and points; his team as the game's chip; a goalie: games and wins.
+    expect(text(r$(must, '.call-now'))).toMatch(/^[A-Z]{3}0 GP, 0 PTS, \d+$/);
+    expect(r$(must, '.call-now .chip')).not.toBeNull();
+    expect(text(r$(bust, '.call-now'))).toMatch(/^[A-Z]{3}0 GP, 0 W, \d+$/);
+    // A man he liked who has not played: it went bad; one he called a bust who has not: it came good. The rest have no box.
+    expect(r$(must, '.call-box').getAttribute('data-mark')).toBe('bad');
+    expect(r$(must, '.call-box').classList.contains('bad')).toBe(true);
+    expect(r$(bust, '.call-box').getAttribute('data-mark')).toBe('good');
+    expect(gone.querySelector('.call-box')).toBeNull();
+    expect(fine.querySelector('.call-box')).toBeNull();
+  });
+  it('says nothing else: no sentence, no score for the scout, no gem or bust word, no club', async () => {
+    const { json, scout } = withCalls();
+    const rg = open(json);
+    const root = await page(staffPage, rg.app);
+    await click(r$(row(root, scout), 'button.call-open'));
+    const calls = r$(root, 'tr.staff-calls');
+    expect(all(calls, 'p')).toHaveLength(0);
+    expect(text(calls)).not.toMatch(/\bclubs?\b|\bgems?\b|\bbust\b|score|grade|rating|record/i);
+    expect(all(calls, '.call-open, [data-act], title')).toHaveLength(0);
   });
 });

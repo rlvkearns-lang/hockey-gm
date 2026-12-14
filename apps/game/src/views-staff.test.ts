@@ -36,7 +36,7 @@ describe('the staff page view', () => {
   it('has exactly these keys, at any depth: no ability, leaning, sure or value', () => {
     const st = sendScout(four, four.prospects!.find((p) => p.club === null)!.id, 'type');
     const keys = [...keysDeep(staffPageView(st))].sort();
-    expect(keys).toEqual(['auto', 'canSend', 'focus', 'gems', 'id', 'canPick', 'month', 'name', 'owed', 'players', 'region', 'scouts', 'season', 'trips', 'views'].sort());
+    expect(keys).toEqual(['auto', 'calls', 'canSend', 'focus', 'gems', 'id', 'canPick', 'month', 'name', 'owed', 'players', 'region', 'scouts', 'season', 'trips', 'views'].sort());
   });
   it('after four months the viewings are counted, and the season totals add up', () => {
     const v = staffPageView(four);
@@ -74,6 +74,64 @@ describe('the staff page view', () => {
     const t = staffPageView(nofocus as unknown as LeagueState).scouts.flatMap((s) => s.trips);
     expect(t).toHaveLength(1);
     expect(t[0]!.focus).toBeNull();
+  });
+});
+
+describe('a scout\'s calls', () => {
+  const call = (scout: string, prospect: string, name: string, feeling: 'must' | 'for' | 'fine' | 'against' | 'bust', year: number, overall: number, team = 'TOR') => ({ scout, prospect, name, feeling, date: `${year}-03-01`, pick: { year, round: 1, overall, team } });
+  /** The league with a skater of the first team and the man of another with `lines` as NHL seasons, and calls of one scout on them and on a man who is gone. */
+  function withCalls() {
+    const clubs = four.clubs;
+    const skater = clubs[0]!.players.find((p) => p.position !== 'G')!;
+    const goalie = clubs[1]!.players.find((p) => p.position === 'G')!;
+    const held = four.prospects!.find((p) => p.club !== null && !clubs.some((c) => c.players.some((x) => x.id === p.id)))!;
+    const scout = four.scouts![0]!.id;
+    const calls = [
+      call(scout, skater.id, skater.name, 'must', 2023, 14, clubs[2]!.id),
+      call(scout, 'gone-1', 'Gone Man', 'bust', 2023, 8),
+      call(scout, goalie.id, goalie.name, 'fine', 2024, 40),
+      call(scout, held.id, held.name, 'for', 2026, 60),
+      call('other', skater.id, skater.name, 'for', 2022, 3),
+    ];
+    const careers = {
+      ...(four.careers ?? {}),
+      [skater.id]: { r: [[2024, clubs[0]!.id, 150, 40, 90, 0, 0, 0, 0]] },
+      [goalie.id]: { r: [[2024, clubs[1]!.id, 58, 31, 20, 2, 0, 0, 0, 0]] },
+    } as never;
+    return { st: { ...four, careers, talk: { ...four.talk!, calls } } as LeagueState, skater, goalie, held, scout };
+  }
+  it('each scout has his calls newest first: the man, how he felt, where he went as text, what he is now, and a mark only when it came good or went bad', () => {
+    const { st, skater, goalie, held, scout } = withCalls();
+    const v = staffPageView(st).scouts;
+    expect(v.find((s) => s.id === 'other')).toBeUndefined();
+    const mine = v.find((s) => s.id === scout)!.calls;
+    expect(mine.map((c) => c.name)).toEqual([held.name, goalie.name, 'Gone Man', skater.name]);
+    const [h, g, gone, sk] = mine as [typeof mine[0], typeof mine[0], typeof mine[0], typeof mine[0]];
+    expect(sk.feeling).toBe('must');
+    expect(sk.pick).toMatch(/^2023 R1 #14 [A-Z]{3}$/);
+    // His seasons in the league (150 games, 130 points) and this season's books so far.
+    expect(sk.now).toMatch(/^\d+ GP, \d+ PTS, \d+$/);
+    expect(Number(sk.now!.split(' ')[0])).toBeGreaterThanOrEqual(150);
+    expect(sk.nowTeam).toBe(st.clubs[0]!.id);
+    expect(sk.mark).toBe('good');
+    expect(g.now).toMatch(/^\d+ GP, \d+ W, \d+$/);
+    expect(Number(g.now!.split(' ')[0])).toBeGreaterThanOrEqual(58);
+    expect(g.mark).toBeNull();
+    expect([gone.now, gone.nowTeam, gone.mark]).toEqual([null, null, 'good']);
+    expect([h.now, h.nowTeam, h.mark]).toEqual([null, null, null]);
+  });
+  it('a scout with no calls has none, and a league with no talk has none for anyone', () => {
+    const { st } = withCalls();
+    expect(staffPageView(st).scouts.filter((s) => s.calls.length === 0).length).toBeGreaterThan(0);
+    const bare = { ...four } as Record<string, unknown>;
+    delete bare.talk;
+    expect(staffPageView(bare as unknown as LeagueState).scouts.every((s) => s.calls.length === 0)).toBe(true);
+  });
+  it('has no score for the scout, no hidden number and no club', () => {
+    const { st } = withCalls();
+    const keys = [...keysDeep(staffPageView(st).scouts.flatMap((s) => s.calls))].sort();
+    expect(keys).toEqual(['feeling', 'mark', 'name', 'now', 'nowTeam', 'pick'].sort());
+    expect(JSON.stringify(staffPageView(st))).not.toMatch(/\bclubs?\b|ability|leaning|sure/i);
   });
 });
 

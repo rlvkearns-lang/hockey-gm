@@ -4,7 +4,7 @@
  * view-model is plain data (structured-clone safe), already trimmed to what a page shows, with players by name.
  */
 import type { CompsFile } from '@hockey/data';
-import type { Choice, DeadMoney, Focus, GameLine as ProspectGame, LostReason, OfferStand, Report, CareersFile, ClubCap, ClubPatch, Contract, Terms, GoalieTotal, LeagueFile, NewsItem, NamedStop, ProspectsFile, RealLine, RecordsFile, Said, SimStop, SkaterTotal, StandingRow } from '@hockey/league';
+import type { Choice, DeadMoney, Feeling, Focus, GameLine as ProspectGame, LostReason, OfferStand, Report, CareersFile, ClubCap, ClubPatch, Contract, Terms, GoalieTotal, LeagueFile, NewsItem, NamedStop, ProspectsFile, RealLine, RecordsFile, Said, SimStop, SkaterTotal, StandingRow } from '@hockey/league';
 import type { SimTeam } from '@hockey/sim';
 
 /** A news line: the league's kinds, and 'signing' (a signing of note in the summer's market, told by the page from the market's list). */
@@ -674,6 +674,8 @@ export type DraftDayView = {
   /** The user's next pick still to make (the one on the clock included). */
   mineNext: { round: number; overall: number } | null;
   auto: boolean; done: boolean;
+  /** What the scouts say about the pick now on the clock (the GM's own, auto off): strongest first. `who`: the scout's id, `name` his name; `ai` while the AI may still be asked for the line. */
+  voices: { id: number; who: string; name: string; text: string; prospect: { id: string; name: string }; ai: { k: string; prompt: string } | null }[];
 };
 /** One team's prospects, best estimate first. */
 export type ProspectsView = { club: string; name: string; rows: ProspectRow[] };
@@ -687,8 +689,10 @@ export type ProspectView = ProspectRow & {
  * `trips` are the trips sent for next month, in the order sent, each under the scout of the man's region (the head scout for a league nobody covers); `owed`
  * is the games his trips are owed, `month` the games he has in a month (a trip over it is carried to the next month), `canPick` that his picker has a man. No scout's ability, leaning or sureness is here. `canSend`: a monthly step is left, so a trip can be sent.
  */
+/** One of a scout's calls: the man, how he felt, where he went ("2027 R1 #14 TOR"), what he is now ("212 GP, 131 PTS, 81"; a goalie "58 GP, 31 W, 79"; null when he is not in the league) and `nowTeam`, the team he plays for, and whether it came good or bad (only once enough time has passed). */
+export type StaffCall = { name: string; feeling: Feeling; pick: string; now: string | null; nowTeam: string | null; mark: 'good' | 'bad' | null };
 export type StaffPageView = {
-  scouts: { id: string; name: string; region: string; views: number; players: number; trips: { id: string; name: string; focus: Focus | null }[]; owed: number; month: number; canPick: boolean }[];
+  scouts: { id: string; name: string; region: string; views: number; players: number; trips: { id: string; name: string; focus: Focus | null }[]; owed: number; month: number; canPick: boolean; /** His calls, newest first. */ calls: StaffCall[] }[];
   auto: boolean; canSend: boolean;
   season: { views: number; players: number; gems: number };
 };

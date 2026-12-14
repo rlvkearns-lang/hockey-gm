@@ -5,18 +5,20 @@
  * Labels and numbers only. Every change goes to the worker and the page is drawn again from its view; the open form and its filter are module state, never saved.
  */
 import type { Focus } from '@hockey/league';
-import type { StaffPageView, StaffPickerView } from '../protocol';
+import type { StaffCall, StaffPageView, StaffPickerView } from '../protocol';
 import { autosave } from '../store';
 import type { App } from './app';
-import { h } from './dom';
-import { FOCUS_WORD } from './prospect-panel';
+import { chip, h } from './dom';
+import { FOCUS_WORD, gemMark } from './prospect-panel';
 import { prospectHref } from './prospects';
 
 type Picker = StaffPickerView['rows'][number];
 /** The form that is open (one at a time): the scout, his list, the filter typed and the man chosen. */
 const form: { scout: string | null; list: Picker[]; filter: string; chosen: string | null; learn: string | null } = { scout: null, list: [], filter: '', chosen: null, learn: null };
 /** A new game or a loaded save: no form is open any more. */
-export const forgetStaffForm = (): void => { form.scout = null; form.list = []; form.filter = ''; form.chosen = null; form.learn = null; };
+export const forgetStaffForm = (): void => { form.scout = null; form.list = []; form.filter = ''; form.chosen = null; form.learn = null; opened.clear(); };
+/** The scouts whose calls are open (module state, never saved). */
+const opened = new Set<string>();
 const FOCI: Focus[] = ['potential', 'type', 'game', 'comp', 'character'];
 const NONE = 'none';
 
@@ -122,16 +124,29 @@ export async function staffPage(app: App, root: HTMLElement): Promise<void> {
     draw();
   };
 
+  /** The stone with no tooltip of its own: the page shows the shape, never a word for it. */
+  const feel = (m: SVGSVGElement, label: string): SVGSVGElement => { m.querySelector('title')?.remove(); m.setAttribute('aria-label', label); return m; };
+  /** One call: the mark for how he felt (a gem for must and for, a cracked stone for bust, nothing else), the man, where he went, what he is now, and a green or red box once it came good or went bad. */
+  const callLine = (c: StaffCall): HTMLElement => h('div', { class: 'call' },
+    h('span', { class: 'call-feel' }, c.feeling === 'must' || c.feeling === 'for' ? feel(gemMark('gem', 16, 'Liked'), 'Liked') : c.feeling === 'bust' ? feel(gemMark('bust', 16, 'Doubted'), 'Doubted') : null),
+    h('span', { class: 'call-man' }, c.name, h('span', { class: 'call-pick' }, c.pick)),
+    h('span', { class: 'call-now num' }, c.nowTeam === null ? null : chip(c.nowTeam), c.now ?? 'Not in the league'),
+    c.mark === null ? h('span', null) : h('span', { class: `call-box ${c.mark}`, 'data-mark': c.mark, role: 'img', 'aria-label': c.mark === 'good' ? 'Came good' : 'Went bad' }));
+
   const draw = (): void => {
     const rows = view.scouts.flatMap((s) => {
+      const calls = s.calls.length > 0, open = calls && opened.has(s.id);
+      const toggle = (): void => { if (opened.has(s.id)) opened.delete(s.id); else opened.add(s.id); draw(); };
       const send = !s.canPick ? null : h('button', {
         type: 'button', class: 'tb staff-send', 'data-act': 'send', disabled: !view.canSend,
         'aria-expanded': String(form.scout === s.id),
         onclick: () => { if (form.scout === s.id) { form.scout = null; draw(); } else void openForm(s); },
       }, 'Send a scout');
       return [
-        h('tr', { class: 'staff-scout', 'data-scout': s.id },
-          h('td', { class: 'staff-name' }, s.name, h('span', { class: 'staff-sub' }, s.region)),
+        h('tr', { class: `staff-scout${calls ? ' has-calls' : ''}`, 'data-scout': s.id, ...(calls ? { onclick: (e: Event) => { if ((e.target as HTMLElement).closest('a, button') === null) toggle(); } } : {}) },
+          h('td', { class: 'staff-name' },
+            calls ? h('button', { type: 'button', class: 'call-open', 'data-act': 'calls', 'aria-expanded': String(open), 'aria-label': `${s.name} calls`, onclick: toggle }, h('span', { 'aria-hidden': 'true' }, open ? '\u25BE' : '\u25B8'), s.name) : s.name,
+            h('span', { class: 'staff-sub' }, s.region)),
           h('td', { class: 'staff-region' }, s.region),
           h('td', { class: 'num' }, String(s.views)), h('td', { class: 'num' }, String(s.players)),
           h('td', { class: 'num' }, String(s.trips.length)),
@@ -141,7 +156,8 @@ export async function staffPage(app: App, root: HTMLElement): Promise<void> {
             ...s.trips.map(tripLine),
             send,
             send !== null && form.scout === s.id ? sendForm(s) : null))),
-      ];
+        open ? h('tr', { class: 'staff-calls', 'data-calls': s.id }, h('td', { colspan: 6 }, h('div', { class: 'calls' }, ...s.calls.map(callLine)))) : null,
+      ].filter((x): x is HTMLTableRowElement => x !== null);
     });
     const sw = h('button', {
       type: 'button', class: 'switch', 'aria-pressed': String(view.auto), 'data-act': 'auto',

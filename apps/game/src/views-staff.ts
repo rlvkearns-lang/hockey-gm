@@ -2,8 +2,8 @@
  * The Staff page's views, built in the worker: each scout with this season's viewings and his trips for next month, the season's totals, and (by scout) the men a trip
  * can be sent to. Made from the league's public reads only (`publicScout`, `staffView`, `report`, `publicRank`): a scout's `ability`, `leaning` and `sure` never reach a view.
  */
-import { TUNING, isRealProspect, publicRank, publicScout, report, staffView, tripGames, tripScout, type CompPlayer, type Focus, type LeagueState, type Prospect, type Region } from '@hockey/league';
-import type { StaffPageView, StaffPickerView } from './protocol';
+import { TUNING, callsOf, isRealProspect, publicRank, publicScout, report, staffView, tripGames, tripScout, type CompPlayer, type Focus, type LeagueState, type Prospect, type Region } from '@hockey/league';
+import type { StaffCall, StaffPageView, StaffPickerView } from './protocol';
 import { classYear, ofOlderClass, sendMenu, stepLeft } from './views-prospects';
 
 /** The words a person reads for a scout's region. */
@@ -22,6 +22,15 @@ function pickable(st: LeagueState, scoutId: string, past?: readonly CompPlayer[]
     if (sendMenu(real, v.scouted && !real ? report(st, p, past) : null).length > 1) { out.push({ p, own: true }); if (any) return out; }
   }
   return out;
+}
+
+/** One of a scout's calls as the page shows it: where he went as text ("2027 R1 #14 TOR"), what he is now as numbers; a man not on a team's roster (a prospect, or gone) is not in the league. */
+function callView({ call, now, mark }: ReturnType<typeof callsOf>[number]): StaffCall {
+  const on = now !== null && now.overall !== null ? now : null;
+  return {
+    name: call.name, feeling: call.feeling, pick: `${call.pick.year} R${call.pick.round} #${call.pick.overall} ${call.pick.team}`,
+    now: on === null ? null : `${on.gp} GP, ${on.w === undefined ? `${on.pts} PTS` : `${on.w} W`}, ${Math.round(on.overall!)}`, nowTeam: on?.team ?? null, mark,
+  };
 }
 
 /** The Staff page. */
@@ -48,7 +57,8 @@ export function staffPageView(st: LeagueState, past?: readonly CompPlayer[]): St
   }
   return {
     scouts: scouts.map((s, i) => ({ ...publicScout(s), region: REGION_WORD[s.region], views: seenBy[i]!, players: playersBy[i]!, trips: trips[i]!,
-      owed: trips[i]!.reduce((a, t) => a + tripGames(t.focus), 0), month: TUNING.scouting.perMonth, canPick: pickable(st, s.id, past, true).length > 0 })),
+      owed: trips[i]!.reduce((a, t) => a + tripGames(t.focus), 0), month: TUNING.scouting.perMonth, canPick: pickable(st, s.id, past, true).length > 0,
+      calls: callsOf(st, s.id).map(callView).reverse() })),
     auto: st.autoScout !== false, canSend: stepLeft(st),
     season: { views, players, gems },
   };

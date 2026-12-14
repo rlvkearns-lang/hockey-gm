@@ -35,8 +35,8 @@ async function listPage(app: App, root: HTMLElement): Promise<void> {
 }
 
 /** The lines the AI may still be asked for, newest first, one at a time; the answer is kept by the worker and set on its own line as text. */
-async function askLines(app: App, root: HTMLElement, lines: TalkLine[]): Promise<void> {
-  const want = lines.filter((l) => l.ai !== null && !l.mine).reverse();
+export async function askLines(app: App, root: HTMLElement, lines: { id: number; text: string; ai: TalkLine['ai']; mine?: boolean }[]): Promise<void> {
+  const want = lines.filter((l) => l.ai !== null && l.mine !== true).reverse();
   if (want.length === 0 || isRefused()) return;
   const sample = await sampleOf();
   if (sample === null) return;
@@ -55,7 +55,7 @@ async function askLines(app: App, root: HTMLElement, lines: TalkLine[]): Promise
       l.text = got.text;
       l.ai = null;
       if (app.summary !== null) void autosave(app.summary);
-      for (const el of root.querySelectorAll(`[data-msg="${l.id}"] .tl-text`)) el.textContent = got.text;
+      for (const el of root.querySelectorAll(`[data-msg="${l.id}"] .tl-text, [data-msg="${l.id}"] .voice-text`)) el.textContent = got.text;
     } catch { failed.add(key); /* his own words stay */ } finally { flying.delete(key); }
   }
 }

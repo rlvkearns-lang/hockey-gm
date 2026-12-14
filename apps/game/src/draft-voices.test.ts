@@ -1,0 +1,125 @@
+/** The scouts at the draft table, worker side: the voices for the pick now on the clock, when the worker has them speak, and what counts as read. */
+import { beforeAll, describe, expect, it } from 'vitest';
+import type { DraftReply, Summary, TalkThreadView } from './protocol';
+import { rig, saves } from './ui/test-rig';
+
+let closed = '';
+beforeAll(() => { closed = saves().closed; }, 120000);
+
+/** A worker on the closed season, the lottery turned over; `mine`: more of the first round's picks go to the GM's team (a pick or two in a row). */
+function table(mine: number[] = []) {
+  const j = JSON.parse(closed) as { draft: { picks: { club: string }[] } };
+  for (const i of mine) j.draft.picks[i]!.club = 'VAN';
+  const r = rig();
+  r.call({ type: 'load', json: JSON.stringify(j) });
+  r.call({ type: 'lotteryReveal', all: true });
+  return r;
+}
+const sim = (r: ReturnType<typeof rig>, until: 'mine' | 'end' | 'next') => r.call<DraftReply>({ type: 'draftSim', until });
+const say = (d: DraftReply) => d.board.day!.voices.map((v) => `${v.name}: ${v.text}`);
+const unread = (r: ReturnType<typeof rig>) => r.call<Summary>({ type: 'get', view: { kind: 'summary' } }).unread;
+const keysDeep = (x: unknown, out = new Set<string>()): Set<string> => {
+  if (Array.isArray(x)) x.forEach((e) => keysDeep(e, out));
+  else if (x !== null && typeof x === 'object') for (const [k, v] of Object.entries(x)) { out.add(k); keysDeep(v, out); }
+  return out;
+};
+
+describe('the voices on the clock', () => {
+  it('are the scouts\' words for the pick now on the clock, strongest first, each with the scout, the man and a way to ask the AI', () => {
+    const r = table();
+    const letters = unread(r);
+    const d = sim(r, 'mine');
+    const day = d.board.day!;
+    expect(day.onClock).toMatchObject({ club: 'VAN', mine: true });
+    expect(day.voices.length).toBeGreaterThan(0);
+    expect(day.voices.length).toBeLessThanOrEqual(2);
+    for (const v of day.voices) {
+      expect(v.name).toMatch(/^[A-Z][a-z]+ [A-Z]/);
+      expect(v.text).not.toBe('');
+      expect(v.prospect.name).not.toBe('');
+      expect(v.ai?.k).toBe(`draft|${day.year}|${day.onClock!.overall}|${v.prospect.id}`);
+    }
+    expect(day.voices.map((v) => v.id)).toEqual([...day.voices.map((v) => v.id)].sort((a, b) => a - b));
+    expect([...keysDeep(day.voices)].sort()).toEqual(['ai', 'id', 'k', 'name', 'prospect', 'prompt', 'text', 'who'].sort());
+    // They are the draft messages in the scout's thread: nothing is made for the band.
+    const thread = r.call<TalkThreadView>({ type: 'get', view: { kind: 'talkThread', who: day.voices[0]!.who } });
+    expect(thread.lines.map((l) => l.id)).toContain(day.voices[0]!.id);
+    // A voice he heard in the band does not count as unread in Talk.
+    expect(unread(r)).toBe(letters);
+    expect(r.call<Summary>({ type: 'get', view: { kind: 'summary' } }).unread).toBe(d.summary.unread);
+  });
+  it('are only for the pick on the clock: another team on the clock, the lottery not turned over and a finished draft have none', () => {
+    const r = rig();
+    r.call({ type: 'load', json: closed });
+    expect(r.call<{ day: { voices: unknown[] } }>({ type: 'get', view: { kind: 'draftBoard' } }).day.voices).toEqual([]);
+    r.call({ type: 'lotteryReveal', all: true });
+    const first = r.call<{ day: { voices: unknown[]; onClock: { mine: boolean } } }>({ type: 'get', view: { kind: 'draftBoard' } }).day;
+    expect(first.onClock.mine).toBe(false);
+    expect(first.voices).toEqual([]);
+    const mine = sim(r, 'mine');
+    expect(mine.board.day!.voices.length).toBeGreaterThan(0);
+    const after = r.call<DraftReply>({ type: 'draftStaffPick' });
+    expect(after.board.day!.voices.every((v) => !mine.board.day!.voices.some((o) => o.id === v.id))).toBe(true);
+    expect(sim(r, 'end').board.day!.voices).toEqual([]);
+  });
+  it('are none with auto draft on, and come when he turns it off while on the clock', () => {
+    const r = table();
+    r.call({ type: 'draftAuto', on: true });
+    // The staff run the picks one at a time up to his: nobody speaks to him.
+    for (let n = 0; n < 11; n++) sim(r, 'next');
+    const on = r.call<{ day: { onClock: { overall: number; mine: boolean }; voices: unknown[] } }>({ type: 'get', view: { kind: 'draftBoard' } }).day;
+    expect(on.onClock).toMatchObject({ overall: 12, mine: true });
+    expect(on.voices).toEqual([]);
+    expect(r.handler.state()!.talk!.messages.filter((m) => m.kind === 'draft')).toHaveLength(0);
+    const off = r.call<DraftReply>({ type: 'draftAuto', on: false });
+    expect(off.board.day!.voices.length).toBeGreaterThan(0);
+    // Said once: turning auto on and off again adds nothing.
+    const n = r.handler.state()!.talk!.messages.length;
+    r.call({ type: 'draftAuto', on: true });
+    r.call({ type: 'draftAuto', on: false });
+    expect(r.handler.state()!.talk!.messages).toHaveLength(n);
+  });
+  it('a pick the staff make for him (the clock ran out) leaves his scouts with a word for the next pick he holds', () => {
+    const r = table([12]);
+    const first = sim(r, 'mine');
+    expect(first.board.day!.onClock!.overall).toBe(12);
+    const next = r.call<DraftReply>({ type: 'draftStaffPick' });
+    expect(next.board.day!.onClock).toMatchObject({ overall: 13, mine: true });
+    expect(next.board.day!.auto).toBe(false);
+    expect(next.board.day!.voices.length).toBeGreaterThan(0);
+    // The staff's own pick for him drew no voice, and none of the last pick's words are left in the band.
+    const d = r.handler.state()!.draft!;
+    expect(d.auto).toBe(false);
+    expect(next.board.day!.voices.every((v) => !first.board.day!.voices.some((o) => o.id === v.id))).toBe(true);
+    expect(unread(r)).toBe(first.summary.unread);
+  });
+  it('two picks in a row he makes himself: the second has its own voices', () => {
+    const r = table([12]);
+    const first = sim(r, 'mine');
+    const man = first.board.rows.find((p) => !first.board.day!.voices.some((v) => v.prospect.id === p.id))!;
+    const next = r.call<DraftReply>({ type: 'draftPick', prospect: man.id });
+    expect(next.board.day!.onClock).toMatchObject({ overall: 13, mine: true });
+    expect(next.board.day!.voices.length).toBeGreaterThan(0);
+  });
+  it('the AI\'s words, once kept, are the line\'s words and the line is not asked for again', () => {
+    const r = table();
+    const v = sim(r, 'mine').board.day!.voices[0]!;
+    expect(r.call<{ kept: boolean }>({ type: 'talkAi', msg: v.id, k: v.ai!.k, text: 'He is the one I would want.' }).kept).toBe(true);
+    const now = r.call<{ day: { voices: { id: number; text: string; ai: unknown }[] } }>({ type: 'get', view: { kind: 'draftBoard' } }).day.voices.find((x) => x.id === v.id)!;
+    expect(now.text).toBe('He is the one I would want.');
+    expect(now.ai).toBeNull();
+  });
+  it('a saved game on the clock comes back with the same voices and none new', () => {
+    const r = table();
+    const d = sim(r, 'mine');
+    const json = r.call<string>({ type: 'get', view: { kind: 'save' } });
+    const r2 = rig();
+    r2.call({ type: 'load', json });
+    const again = r2.call<{ day: { voices: { id: number; text: string }[] } }>({ type: 'get', view: { kind: 'draftBoard' } }).day.voices;
+    expect(again.map((v) => [v.id, v.text])).toEqual(d.board.day!.voices.map((v) => [v.id, v.text]));
+  });
+  it('says no club anywhere', () => {
+    const r = table();
+    expect(say(sim(r, 'mine')).join(' ')).not.toMatch(/\bclubs?\b/i);
+  });
+});

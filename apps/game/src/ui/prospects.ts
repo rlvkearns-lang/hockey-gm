@@ -63,6 +63,8 @@ export type BoardOptions = {
   mode: 'rank' | 'pick'; leagues: string[]; extra?: Column<ProspectRow>[];
   /** The Draft button of the panel (draft day, the team on the clock). */
   onDraft?: (row: ProspectRow) => void;
+  /** Hands the page the way to open a man's panel from outside the table (the draft page's band). */
+  expose?: (open: (id: string) => void) => void;
 };
 
 const wide = (): boolean => { try { return window.matchMedia('(min-width: 1280px)').matches; } catch { return false; } };
@@ -225,6 +227,7 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
     if (keep && !wide()) { try { side.scrollIntoView({ block: 'nearest' }); } catch { /* no layout */ } }
   }
 
+  opts.expose?.((id) => { void choose(id); });
   const switchTo = (view: BoardState['view']): void => { state.view = view; for (const b of views.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.getAttribute('data-view') === view)); draw(); };
   const vbtn = (view: BoardState['view'], label: string) => h('button', { type: 'button', class: 'tb', 'data-view': view, 'aria-pressed': String(state.view === view), onclick: () => switchTo(view) }, label);
   views.append(vbtn('scouting', 'Scouting'), vbtn('stats', 'Stats'));
