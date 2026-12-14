@@ -100,9 +100,7 @@ export type Request =
   | { type: 'cancelSend'; prospect: string }
   /** Auto scouting on or off; replies with where it stands. */
   | { type: 'autoScout'; on: boolean }
-  /** The AI voice on or off; replies with where it stands. */
-  | { type: 'aiVoices'; on: boolean }
-  /** What the AI wrote for a prospect, for the state of knowledge `k` (stored cleaned; ignored with the setting off). */
+  /** What the AI wrote for a prospect, for the state of knowledge `k` (stored cleaned). */
   | { type: 'saidAi'; prospect: string; k: string; text: string }
   /** The GM's pick (his team on the clock); a refused pick changes nothing and the reply says so. */
   | { type: 'draftPick'; prospect: string }
@@ -181,8 +179,6 @@ export type DraftReply = { summary: Summary; board: DraftBoardView; refused?: st
 export type SendScoutReply = { sent: boolean };
 /** After the Auto scouting switch: whether it is on now. */
 export type AutoScoutReply = { auto: boolean };
-/** After the AI voices switch: whether it is on now. */
-export type AiVoicesReply = { on: boolean };
 /** After the AI wrote a paragraph: whether it was kept. */
 export type SaidAiReply = { kept: boolean };
 /** After a star: whether he is starred now. */
@@ -601,8 +597,10 @@ export type ProspectRow = {
   rank: number | null;
   /** The staff's reading: null until a scout has watched him. `now` is his level now (the tick of the range bar). */
   type: string | null; stars: number | null; range: [number, number] | null; role: string | null; now: number | null; sure: 'low' | 'medium' | 'high' | null;
-  /** How often our scouts saw him; whether the staff has a read; a gem; a scout's paragraph in his report that differs from the board (his take is up, a sleeper or down); a scout is sent for him. */
-  seen: number; scouted: boolean; gem: boolean; word: boolean; sent: boolean;
+  /** How often our scouts saw him; whether the staff has a read; a gem; a bust (the lists have him high and the staff does not); the lead scout has a note on him; a scout is sent for him. */
+  seen: number; scouted: boolean; gem: boolean; gemKind: string | null; bust: boolean; word: boolean; sent: boolean;
+  /** The Gem / Bust column's sort value: the spots above the lists for a gem, the spots below as a negative for a bust, null for neither. */
+  call: number | null;
   /** Who holds his rights (a team id); null: not picked. */
   club: string | null; picked: { year: number; round: number; overall: number } | null;
   starred: boolean; mine: boolean;
@@ -629,7 +627,7 @@ export type ProspectPanelView = {
   canSend: boolean; canDraft: boolean;
   /** What a trip for him can be for, by what the staff does not know yet: Potential is always there. */
   sendMenu: Focus[];
-  /** The AI voice: null when the setting is off or there is no paragraph; else `k` (what the text was written for), the text kept for it (null: not written yet) and the prompt that asks for it. */
+  /** The AI's note: null when the man has no note; else `k` (what the text was written for), the text kept for it (null: not written yet) and the prompt that asks for it. */
   ai: { k: string; text: string | null; prompt: string } | null;
 };
 /** The class of this summer's draft, undrafted, by public rank. */
@@ -669,10 +667,8 @@ export type ProspectView = ProspectRow & {
  * is the games his trips are owed, `month` the games he has in a month (a trip over it is carried to the next month), `canPick` that his picker has a man. No scout's ability, leaning or sureness is here. `canSend`: a monthly step is left, so a trip can be sent.
  */
 export type StaffPageView = {
-  scouts: { id: string; name: string; region: string; voice: string; talk: 'Few words' | 'Talker' | null; views: number; players: number; trips: { id: string; name: string; focus: Focus | null }[]; owed: number; month: number; canPick: boolean }[];
+  scouts: { id: string; name: string; region: string; views: number; players: number; trips: { id: string; name: string; focus: Focus | null }[]; owed: number; month: number; canPick: boolean }[];
   auto: boolean; canSend: boolean;
-  /** The AI voice switch. */
-  aiVoices: boolean;
   season: { views: number; players: number; gems: number };
 };
 /** The men a scout can be sent to, our staff's order first (`ourRank`), then the rest by `rank` (the consensus order of the whole class). `known`: the parts of him the staff already has; `menu`: what a trip can still be for (Potential always). */

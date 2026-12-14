@@ -26,6 +26,8 @@ function rowOf(st: LeagueState, p: Prospect, rank: number | null, past?: readonl
   const old = ofOlderClass(st, p);
   const r = v.scouted ? report(st, p, past) : null;
   const x = extraStats(st, p);
+  const gem = v.scouted && v.gem !== null && !isRealProspect(p) && !old;
+  const bust = r !== null && r.bust && !isRealProspect(p) && !old;
   const now = f.lines.find((l) => l[0] === seasonYear(st));
   const line: Line = now === undefined ? { gp: 0, g: 0, a: 0, p: 0, savePct: null } : lineOf(now, f.position === 'G');
   return {
@@ -35,7 +37,7 @@ function rowOf(st: LeagueState, p: Prospect, rank: number | null, past?: readonl
     rank,
     type: r === null ? null : r.type,
     stars: v.scouted ? v.stars : null, range: v.scouted ? v.range : null, role: v.scouted ? v.role : null, now: v.scouted ? v.now : null, sure: v.scouted ? v.sure : null,
-    seen: v.seen, scouted: v.scouted, gem: v.scouted && v.gem !== null && !isRealProspect(p) && !old, word: r !== null && r.said !== null && (r.standing === 'up' || r.standing === 'sleeper' || r.standing === 'down'), sent: st.sent?.includes(f.id) === true,
+    seen: v.seen, scouted: v.scouted, gem, gemKind: gem ? GEM_KIND[v.gem!] : null, bust, call: !v.scouted ? null : gem || bust ? v.consensus - v.ourRank : null, word: r !== null && r.said !== null, sent: st.sent?.includes(f.id) === true,
     club: f.club, picked: f.picked === null ? null : { year: f.year, round: f.picked[0], overall: f.picked[1] },
     starred: st.starred?.includes(f.id) === true, mine: f.club === st.userClub, real: isRealProspect(p),
     comp: r === null || r.comp === null ? null : r.comp.name, ourRank: v.scouted && !old ? v.ourRank : null, sentFor: st.sentFor?.[f.id] ?? null,
@@ -89,6 +91,7 @@ export function prospectView(st: LeagueState, id: string, past?: readonly CompPl
 
 const REGION: Record<Region, string> = { west: 'WESTERN', ontario: 'ONTARIO', quebec: 'QUEBEC', usa: 'U.S.', nordic: 'NORDIC', east: 'EASTERN', any: '' };
 const GEM: Record<'boom' | 'ready' | 'sleeper' | 'late', string> = { boom: 'BOOM OR BUST', ready: 'READY EARLY', sleeper: 'SLEEPER', late: 'LATE BLOOMER' };
+const GEM_KIND: Record<'boom' | 'ready' | 'sleeper' | 'late', string> = { boom: 'Boom or bust', ready: 'Ready early', sleeper: 'Sleeper', late: 'Late bloomer' };
 const signed = (n: number): string => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
 
 /** What a trip can be for: Potential always; the rest while the staff does not know it (a man nobody has watched: all of it). A real prospect has numbers only. */
@@ -98,20 +101,16 @@ export function sendMenu(real: boolean, r: ReturnType<typeof report>): Focus[] {
   return ['potential', ...(k?.type === true ? [] : ['type'] as const), ...(k !== undefined && k.likes && k.worries ? [] : ['game'] as const), ...(k?.comp === true ? [] : ['comp'] as const), ...(k?.character === true ? [] : ['character'] as const)];
 }
 
-/** The AI voice of one report: null when the setting is off or he has no paragraph; else what the text is for, what was kept for it and the prompt that asks for it. */
-function aiOf(st: LeagueState, p: Prospect, rep: ReturnType<typeof report> | null): ProspectPanelView['ai'] {
-  if (st.voice?.ai !== true || rep === null || rep.said === null) return null;
+/** The AI's note on one man: null when he has none; else what the text is for, what was kept for it and the prompt that asks for it. */
+function aiOf(st: LeagueState, p: Prospect, rep: ReturnType<typeof report> | null, ours: number | null, board: number | null): ProspectPanelView['ai'] {
+  if (rep === null || rep.said === null || rep.facts === null || ours === null || board === null) return null;
   const scout = (st.scouts ?? []).find((x) => x.name === rep.said!.by);
   const persona = scout === undefined ? undefined : personasOf(st.seed, st.scouts ?? []).get(scout.id);
   if (persona === undefined) return null;
-  const k = saidKey(rep), f = prospectFacts(p);
+  const k = saidKey(rep);
   return {
     k, text: saidFor(st, p.id, k),
-    prompt: promptFor({
-      name: p.name, position: f.position, height: `${Math.floor(f.height / 12)}'${f.height % 12}"`, team: f.team, league: f.league, type: rep.type,
-      strengths: rep.strengths.map((x) => x.label), concerns: rep.concerns.map((x) => x.label), character: rep.character?.words ?? [], comp: rep.comp?.name ?? null,
-      standing: rep.standing, voice: persona.voice, talk: persona.talk, tone: persona.tone,
-    }),
+    prompt: promptFor({ last: p.name.split(' ').slice(1).join(' ') || p.name, goalie: p.position === 'G', facts: rep.facts, character: rep.character?.words ?? [], ours, board, feeling: rep.said.feeling, talk: persona.talk, tone: persona.tone }),
   };
 }
 
@@ -128,7 +127,6 @@ export function prospectPanelView(st: LeagueState, id: string, past?: readonly C
   else {
     // A real prospect gets numbers, never a verdict: no gem line, no "overrated" or "safe pick".
     if (real || old) { /* numbers only; a man of an older class has no board to stand on */ } else if (v.gem !== null) headline.push(`◆ ${GEM[v.gem]}`, `${v.consensus - v.ourRank} SPOTS HIGHER`);
-    else if (v.flag === 'overrated') headline.push('OVERRATED');
     else if (v.flag === 'safe') headline.push('SAFE PICK');
     headline.push(`SEEN ${v.seen}×`);
     const top = scoutsWhoSaw(st, id).sort((a, b) => b.views - a.views)[0];
@@ -147,7 +145,7 @@ export function prospectPanelView(st: LeagueState, id: string, past?: readonly C
   const rep = real || !v.scouted ? null : report(st, p, past);
   return {
     row, headline, ourRank: v.scouted && !old ? v.ourRank : null, consensus: v.scouted && !old ? v.consensus : null,
-    report: rep, real, ai: aiOf(st, p, rep),
+    report: rep, real, ai: aiOf(st, p, rep, v.scouted && !old ? v.ourRank : null, v.scouted && !old ? v.consensus : null),
     bio: { height: f.height, weight: f.weight, shoots: f.shoots },
     games: lastGames(st, p), season,
     league: { name: f.league, grade: leagueGrade(f.league), ppg: goalie || gp === 0 ? '—' : (row.p / gp).toFixed(2) },

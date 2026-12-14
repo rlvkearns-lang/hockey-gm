@@ -79,14 +79,29 @@ describe('after four months', () => {
     expect(sk.every((r) => r.s !== null && r.s >= 0 && r.pim !== null && r.pim >= 0 && r.plusMinus !== null)).toBe(true);
     expect(sk.some((r) => r.s! > 0)).toBe(true);
   });
-  it('a row\'s word is true only when the scout said something and his take differs from the board', () => {
+  it('a row\'s word is true exactly when the lead scout has a note on him; a man with a note has a prompt', () => {
     const rows = draftBoardView(four, PAST).rows.filter((r) => r.scouted);
     for (const r of rows.slice(0, 60)) {
-      const rep = prospectPanelView(four, r.id, PAST).report;
-      const differs = rep !== null && rep.said !== null && (rep.standing === 'up' || rep.standing === 'sleeper' || rep.standing === 'down');
-      expect(r.word, r.id).toBe(differs);
+      const v = prospectPanelView(four, r.id, PAST);
+      expect(r.word, r.id).toBe(v.report !== null && v.report.said !== null);
+      expect(v.ai === null, r.id).toBe(!r.word);
     }
-    expect(rows.some((r) => !r.word && prospectPanelView(four, r.id, PAST).report?.standing === 'agree')).toBe(true);
+    expect(rows.some((r) => !r.word)).toBe(true);
+  });
+  it('the call column: a gem has the spots above the lists, a bust the spots below as a negative, the rest null; the headline never says OVERRATED', () => {
+    const rows = draftBoardView(four, PAST).rows;
+    for (const r of rows) {
+      expect(r.gem && r.bust).toBe(false);
+      if (r.gem) { expect(r.call!).toBeGreaterThan(0); expect(r.gemKind).not.toBeNull(); }
+      else if (r.bust) { expect(r.call!).toBeLessThan(0); expect(r.gemKind).toBeNull(); }
+      else expect(r.call).toBeNull();
+    }
+    expect(rows.some((r) => r.gem)).toBe(true);
+    for (const r of rows.filter((x) => x.scouted).slice(0, 80)) {
+      const v = prospectPanelView(four, r.id, PAST);
+      expect(v.headline.join(' ')).not.toContain('OVERRATED');
+      if (v.report !== null) expect(r.bust).toBe(v.report.bust);
+    }
   });
   it('no row, panel or card carries a secret key, at any depth', () => {
     const board = draftBoardView(four, PAST);

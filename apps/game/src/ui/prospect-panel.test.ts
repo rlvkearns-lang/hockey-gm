@@ -4,7 +4,7 @@ import leagueJson from '@hockey/data/league.json';
 import prospectsJson from '@hockey/data/prospects.json';
 import compsJson from '@hockey/data/comps.json';
 import type { CompsFile } from '@hockey/data';
-import { VOICE_LABEL, type LeagueFile, type ProspectsFile } from '@hockey/league';
+import { type LeagueFile, type ProspectsFile } from '@hockey/league';
 import type { DraftBoardView, FromWorker, ProspectPanelView, Request } from '../protocol';
 import { createHandler } from '../worker';
 import type { App } from './app';
@@ -86,15 +86,19 @@ describe('the scouting table after four months', () => {
     expect(scouted.every((r) => r.querySelector('.rbar:not(.unknown)') !== null && r.querySelector('td.c-seen')!.textContent !== '—')).toBe(true);
     pick(select(root, 'Show'), 'gems');
     expect(rows(root).length).toBeGreaterThan(0);
-    expect(rows(root).every((r) => r.querySelector('.m-gem') !== null)).toBe(true);
+    expect(rows(root).every((r) => r.querySelector('.box-gem') !== null)).toBe(true);
+    pick(select(root, 'Show'), 'busts');
+    expect(rows(root).every((r) => r.querySelector('.box-bust') !== null)).toBe(true);
     pick(select(root, 'Show'), 'word');
     expect(rows(root).length).toBeGreaterThan(0);
+    expect(rows(root).length).toBeLessThan(all);
     expect(rows(root).every((r) => r.querySelector('.m-word') !== null)).toBe(true);
     const mark = rows(root)[0]!.querySelector('.m-word')!;
-    expect(mark.textContent).toBe('≠'); expect(mark.getAttribute('title')).toBe('Staff and lists disagree'); expect(mark.getAttribute('aria-label')).toBe('Staff and lists disagree');
+    expect(mark.textContent).toBe('“'); expect(mark.getAttribute('title')).toBe('A scout’s word'); expect(mark.getAttribute('aria-label')).toBe('A scout’s word');
     pick(select(root, 'Show'), 'all');
     expect(rows(root)).toHaveLength(all);
-    expect([...select(root, 'Show').options].map((o) => o.textContent)).toEqual(['Everyone', 'Saved', 'Gems', 'Scouted', 'Off the lists']);
+    expect([...select(root, 'Show').options].map((o) => o.textContent)).toEqual(['Everyone', 'Saved', 'Gems', 'Busts', 'Scouted', 'Scout’s word']);
+    expect([...select(root, 'Show').options].map((o) => o.value)).toEqual(['all', 'saved', 'gems', 'busts', 'scouted', 'word']);
   });
   it('a scouted row has coloured stars, a range bar with a tick and its two numbers, and how often he was seen', async () => {
     const { app } = open(midSeason);
@@ -143,7 +147,7 @@ describe('the scouting table after four months', () => {
     const again = await page(draftPage, app);
     expect(again.querySelector('.pp')!.getAttribute('data-prospect')).toBe(id);
   });
-  it('a gem\'s panel carries the gem line; a scout\'s paragraph sits in its own box with NAME · VOICE', async () => {
+  it('a gem\'s panel carries the gem line; a scout\'s note sits in its own box signed with his name', async () => {
     const { app } = open(midSeason);
     const root = await page(draftPage, app);
     pick(select(root, 'Show'), 'word');
@@ -151,7 +155,7 @@ describe('the scouting table after four months', () => {
     const word = root.querySelector('.pp .pp-word')!;
     const said = (await app.client.get({ kind: 'prospectPanel', id: root.querySelector('.pp')!.getAttribute('data-prospect')! })).report!.said!;
     expect(word.querySelector('.pp-quote')!.textContent).toBe(said.text);
-    expect(word.querySelector('.pp-by')!.textContent).toBe(`${said.by.toUpperCase()} · ${VOICE_LABEL[said.voice].toUpperCase()}`);
+    expect(word.querySelector('.pp-by')!.textContent).toBe(said.by.toUpperCase());
     expect(root.querySelector('.pp .pp-note')).toBeNull();
     pick(select(root, 'Show'), 'gems');
     await click(rows(root)[0]!.querySelector('a.plink')!);
@@ -202,10 +206,10 @@ describe('the scouting table after four months', () => {
 
 describe('the comp line', () => {
   const view = (comp: { id: string | null; name: string } | null): ProspectPanelView => ({
-    row: { id: 'p1', name: 'A Name', position: 'C', age: 18, country: 'CAN', team: 'T', league: 'OHL', grade: 'B', gp: 10, g: 1, a: 2, p: 3, savePct: null, s: 1, plusMinus: 0, pim: 0, rank: 5, type: 'Playmaker', stars: 3, range: [70, 80], role: 'Top-six forward', now: 60, sure: 'medium', seen: 3, scouted: true, gem: false, word: false, sent: false, club: null, picked: null, starred: false, mine: false, real: false, comp: null, ourRank: 4, sentFor: null },
+    row: { id: 'p1', name: 'A Name', position: 'C', age: 18, country: 'CAN', team: 'T', league: 'OHL', grade: 'B', gp: 10, g: 1, a: 2, p: 3, savePct: null, s: 1, plusMinus: 0, pim: 0, rank: 5, type: 'Playmaker', stars: 3, range: [70, 80], role: 'Top-six forward', now: 60, sure: 'medium', seen: 3, scouted: true, gem: false, gemKind: null, bust: false, call: null, word: false, sent: false, club: null, picked: null, starred: false, mine: false, real: false, comp: null, ourRank: 4, sentFor: null },
     headline: ['SEEN 3×'], ourRank: 4, consensus: 5, real: false, bio: { height: 72, weight: 180, shoots: 'L' }, games: [], season: [], league: { name: 'OHL', grade: 'B', ppg: '0.30' }, canSend: false, canDraft: false, sendMenu: ['potential', 'type'], ai: null,
     report: { by: 'S', type: 'Playmaker', character: { words: ['a', 'b'] }, take: 4, comp, views: [{ scout: 'S', type: 'Playmaker', stars: 3, seen: 3 }], known: { type: true, traits: true, likes: true, worries: true, comp: true, character: true },
-      strengths: [], concerns: [], standing: null, said: null },
+      strengths: [], concerns: [], standing: null, said: null, bust: false, facts: null },
   });
   const opts = { onStar: async () => {}, onSend: async () => {}, card: true };
   it('Likes, Worries and the character note are no longer drawn; strengths and concerns are chips', () => {
@@ -220,13 +224,13 @@ describe('the comp line', () => {
     expect(el.querySelector('.pp-note')).toBeNull();
     expect(el.querySelector('.li')).toBeNull();
   });
-  it('a paragraph holding markup is shown as text', () => {
+  it('a note holding markup is shown as text', () => {
     const v = view(null);
-    v.report!.said = { by: 'Ann Lee', voice: 'plain', text: 'He is <b>good</b>.' };
+    v.report!.said = { by: 'Ann Lee', feeling: 'fine', text: 'He is <b>good</b>.' };
     const el = prospectPanel(v, opts);
     expect(el.querySelector('.pp-quote b')).toBeNull();
     expect(el.querySelector('.pp-quote')!.textContent).toBe('He is <b>good</b>.');
-    expect(el.querySelector('.pp-by')!.textContent).toBe(`ANN LEE · ${VOICE_LABEL.plain.toUpperCase()}`);
+    expect(el.querySelector('.pp-by')!.textContent).toBe('ANN LEE');
   });
   it('a league player is a link to his page', () => {
     const el = prospectPanel(view({ id: '8471675', name: 'Sidney Crosby' }), opts);

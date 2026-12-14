@@ -1,6 +1,5 @@
 /** What is not known yet (the owner: "like ea nhl 27"): the panel and the table at 1, 3 and 5 viewings. */
 import { beforeAll, describe, expect, it } from 'vitest';
-import { VOICE_LABEL } from '@hockey/league';
 import type { ProspectPanelView } from '../protocol';
 import { prospectPanel } from './prospect-panel';
 import { draftPage } from './draft';
@@ -40,16 +39,19 @@ describe('a prospect at 1, 3 and 5 viewings', () => {
     for (const t of ['Comp', 'Character']) expect(sec(el, t).textContent, t).toBe(`${t}?`);
     expect(el.querySelector('.pp-bio')!.textContent).toContain(view.row.type!);
   });
-  it('5 viewings: everything is known; the character words are chips; at most 3 strengths and 2 concerns; the paragraph and its line', () => {
+  it('5 viewings: everything is known; the character words are chips; at most 3 strengths and 2 concerns; the note, if any, signed with his name', () => {
     const { view } = withViews(5);
     const el = prospectPanel(view, opts);
     expect(view.report!.known.character).toBe(true);
     expect(sec(el, 'Character').querySelectorAll('.pp-char span.chip').length).toBeGreaterThan(0);
     expect(el.querySelectorAll('.chip-up').length).toBeLessThanOrEqual(3);
     expect(el.querySelectorAll('.chip-down').length).toBeLessThanOrEqual(2);
-    expect(el.querySelectorAll('.pp-quote').length).toBe(1);
-    expect(el.querySelector('.pp-quote')!.textContent).toBe(view.report!.said!.text);
-    expect(el.querySelector('.pp-by')!.textContent!.endsWith(VOICE_LABEL[view.report!.said!.voice].toUpperCase())).toBe(true);
+    const said = view.report!.said;
+    expect(el.querySelectorAll('.pp-quote').length).toBe(said === null ? 0 : 1);
+    if (said !== null) {
+      expect(el.querySelector('.pp-quote')!.textContent).toBe(said.text);
+      expect(el.querySelector('.pp-by')!.textContent).toBe(said.by.toUpperCase());
+    }
     expect(el.querySelector('.pp-note')).toBeNull();
     expect(sec(el, 'Comp').textContent).not.toBe('Comp?');
   });

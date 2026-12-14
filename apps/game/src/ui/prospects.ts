@@ -11,13 +11,13 @@ import type { ProspectPanelView, ProspectRow } from '../protocol';
 import { autosave } from '../store';
 import type { App } from './app';
 import { h, stars } from './dom';
-import { gradeTag, prospectPanel, sentText } from './prospect-panel';
+import { bustBox, gemBox, gradeTag, prospectPanel, sentText } from './prospect-panel';
 import { sortableTable, type Column } from './table';
 
 export const prospectHref = (id: string): string => `#/prospect/${encodeURIComponent(id)}`;
 const DASH = '—';
 
-export type Show = 'all' | 'saved' | 'gems' | 'scouted' | 'word';
+export type Show = 'all' | 'saved' | 'gems' | 'busts' | 'scouted' | 'word';
 /** What a page remembers between visits. */
 export type BoardState = { pos: 'All' | 'F' | 'D' | 'G'; league: string; show: Show; view: 'scouting' | 'stats'; sel: string | null; sort: { key: string; desc: boolean } | undefined; first: { key: string; desc: boolean } | undefined };
 const boards: BoardState[] = [];
@@ -27,8 +27,8 @@ export const forgetSelections = (): void => { for (const b of boards) { b.sel = 
 
 const GROUP = (position: string): 'F' | 'D' | 'G' => (position === 'G' ? 'G' : position === 'LD' || position === 'RD' ? 'D' : 'F');
 const POSITIONS: [BoardState['pos'], string][] = [['All', 'All positions'], ['F', 'Forwards'], ['D', 'Defence'], ['G', 'Goalies']];
-const SHOWS: [Show, string][] = [['all', 'Everyone'], ['saved', 'Saved'], ['gems', 'Gems'], ['scouted', 'Scouted'], ['word', 'Off the lists']];
-const KEEP: Record<Show, (r: ProspectRow) => boolean> = { all: () => true, saved: (r) => r.starred, gems: (r) => r.gem, scouted: (r) => r.scouted, word: (r) => r.word };
+const SHOWS: [Show, string][] = [['all', 'Everyone'], ['saved', 'Saved'], ['gems', 'Gems'], ['busts', 'Busts'], ['scouted', 'Scouted'], ['word', 'Scout’s word']];
+const KEEP: Record<Show, (r: ProspectRow) => boolean> = { all: () => true, saved: (r) => r.starred, gems: (r) => r.gem, busts: (r) => r.bust, scouted: (r) => r.scouted, word: (r) => r.word };
 
 export const pickText = (p: NonNullable<ProspectRow['picked']>): string => `${p.year} · R${p.round} · ${p.overall}`;
 /** The potential as the table writes it: "Top-pair", "Top-line" (the panel has the whole word). */
@@ -83,8 +83,7 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
   const mark = (r: ProspectRow): (HTMLElement | string)[] => [
     r.starred ? h('span', { class: 'm-star', title: 'Saved' }, '★ ') : '',
     h('a', { href: prospectHref(r.id), class: 'plink', title: r.name, onclick: (ev: Event) => { const e = ev as MouseEvent; if (!e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0) { e.preventDefault(); void choose(r.id); } } }, r.name),
-    r.gem ? h('span', { class: 'm-gem', title: 'Gem', 'aria-label': 'Gem' }, ' ◆') : '',
-    r.word ? h('span', { class: 'm-word', title: 'Staff and lists disagree', 'aria-label': 'Staff and lists disagree' }, '≠') : '',
+    r.word ? h('span', { class: 'm-word', title: 'A scout’s word', 'aria-label': 'A scout’s word' }, '“') : '',
     r.sent ? h('span', { class: 'm-sent' }, sentText(r.sentFor)) : '',
   ];
   const lead = (): Column<ProspectRow>[] => [
@@ -100,10 +99,12 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
     { key: 'pos', label: 'Pos', value: (r) => r.position, align: 'left', class: 'c-pos muted' },
     { key: 'type', label: 'Type', value: (r) => r.type ?? '', align: 'left', class: 'c-type', last: (r) => r.type === null, render: typeCell },
   ];
+  const callCell = (r: ProspectRow): HTMLElement => (r.gem ? gemBox(r.gemKind ?? 'Gem') : r.bust ? bustBox() : h('span', { class: 'faint' }, DASH));
   const noGames = (r: ProspectRow): boolean => r.gp === 0;
   const scouting = (): Column<ProspectRow>[] => [
     ...lead(), ...our(), ...person(),
     { key: 'stars', label: 'Ceiling', title: 'Ceiling, as your staff reads it; red, yellow and green for low, medium and high certainty', value: (r) => r.stars ?? 0, last: (r) => r.stars === null, class: 'c-st', render: (r) => ceilingStars(r) },
+    { key: 'call', label: 'Gem / Bust', title: 'Gems and busts: the staff against the public lists', value: (r) => r.call ?? 0, last: (r) => r.call === null, class: 'c-call', align: 'left', ascFirst: false, render: callCell },
     { key: 'range', label: 'Range', title: 'Ceiling range; the tick is his level now', value: (r) => (r.range === null ? 0 : r.range[0] + r.range[1]), last: (r) => r.range === null, align: 'left', class: 'c-range', render: rangeCell },
     { key: 'seen', label: 'Seen', title: 'Times our scouts watched him', value: (r) => r.seen, class: 'c-seen', render: (r) => (r.seen === 0 ? h('span', { class: 'faint' }, DASH) : `${r.seen}×`) },
     { key: 'comp', label: 'Comp', title: 'The player he compares to, once our scouts know', value: (r) => r.comp ?? '', last: (r) => r.comp === null, align: 'left', class: 'c-comp', render: (r) => (r.comp === null ? h('span', { class: 'faint' }, DASH) : r.comp) },
@@ -191,7 +192,6 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
     const paint = (view: ProspectPanelView): void => {
       side.replaceChildren(prospectPanel(view, {
         onSaid: async (k, text) => { await app.client.saidAi(id, k, text); if (app.summary !== null) void autosave(app.summary); },
-        onAiOff: async () => { await app.client.aiVoices(false); if (app.summary !== null) void autosave(app.summary); },
         onStar: async () => {
           try {
             const r = await app.client.star(id);

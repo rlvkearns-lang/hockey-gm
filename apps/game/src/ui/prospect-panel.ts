@@ -5,7 +5,7 @@
  * says "Not scouted" and offers "Send a scout"; a real prospect has numbers and no written part. Labels and numbers only: the report's lines are the scout's.
  */
 import { pct3 } from '../format';
-import { VOICE_LABEL, type Focus } from '@hockey/league';
+import type { Focus } from '@hockey/league';
 import type { ProspectPanelView } from '../protocol';
 import { askScout, sampleOf } from '../ai-voice';
 import { h, stars } from './dom';
@@ -19,6 +19,10 @@ export const sizeText = (height: number, weight: number): string => `${feet(heig
 /** "MAR 28" from "2027-03-28". */
 export const gameDate = (date: string): string => `${MONTH[Number(date.slice(5, 7)) - 1] ?? ''} ${Number(date.slice(8, 10))}`;
 export const lastName = (name: string): string => name.split(' ').slice(1).join(' ') || name;
+/** The red BUST box. */
+export const bustBox = (): HTMLElement => h('span', { class: 'box box-bust', title: 'Bust' }, 'BUST');
+/** The green GEM box, its title the kind. */
+export const gemBox = (kind: string): HTMLElement => h('span', { class: 'box box-gem', title: kind }, 'GEM');
 export const SURE_WORD = { low: 'LOW', medium: 'MEDIUM', high: 'HIGH' } as const;
 
 /** The grade mark: the letter in a box, tinted by tier. */
@@ -44,16 +48,19 @@ export type PanelOptions = {
   onClose?: () => void;
   /** The prospect card: full width, no sheet. */
   card?: boolean;
-  /** The AI wrote a paragraph for `k`: the worker keeps it. */
+  /** The AI wrote the note for `k`: the worker keeps it. */
   onSaid?: (k: string, text: string) => Promise<void>;
-  /** The viewer refused the AI voice: the setting goes off. */
-  onAiOff?: () => Promise<void>;
 };
 
 /** The requests in flight, by `prospectId|k`: one at a time for each man and state of knowledge. */
 const flying = new Set<string>();
 /** The requests that failed (rate-limited, empty, any error), by `prospectId|k`: not asked again while the page is open. */
 const failed = new Set<string>();
+
+/** The viewer refused the AI this session (the page's own memory; nothing is saved). */
+let refused = false;
+/** Forgets what the page remembers about asking (a new game, a test). */
+export const forgetAsking = (): void => { flying.clear(); failed.clear(); refused = false; };
 
 /** The Report / Games switch is kept while the game is open. */
 const memory: { tab: 'report' | 'games' } = { tab: 'report' };
@@ -86,7 +93,7 @@ function reportPart(v: ProspectPanelView): HTMLElement[] {
     rep.character === null
       ? h('div', { class: `pp-sec ${k.character ? 'pp-none' : 'pp-unknown'}` }, h('h2', null, 'Character'), h('div', { class: 'pp-q-line faint' }, k.character ? DASH : '?'))
       : chips('Character', rep.character.words, '', true, 'pp-char'),
-    rep.said === null ? null : h('div', { class: 'pp-word' }, h('div', { class: 'pp-quote' }, v.ai?.text ?? rep.said.text), h('div', { class: 'pp-by' }, `${rep.said.by.toUpperCase()} · ${VOICE_LABEL[rep.said.voice].toUpperCase()}`)),
+    rep.said === null ? null : h('div', { class: 'pp-word' }, h('div', { class: 'pp-quote' }, v.ai?.text ?? rep.said.text), h('div', { class: 'pp-by' }, rep.said.by.toUpperCase())),
     scoutsPart(v),
   );
   return out.filter((x): x is HTMLElement => x !== null);
@@ -129,12 +136,12 @@ function gamesPart(v: ProspectPanelView): HTMLElement[] {
 }
 
 /**
- * Asks Claude for the paragraph of an open panel when the AI voice is on and none is kept for this state of knowledge. The answer is kept by the worker and shown as text (`textContent`)
- * if a panel of the same man is still on the page; a refusal turns the setting off; anything else leaves the database paragraph, and that man and `k` are not asked again.
+ * Asks Claude for the note of an open panel when none is kept for this state of knowledge. The answer is kept by the worker and shown as text (`textContent`) if a panel of
+ * the same man is still on the page; a refusal is remembered for this page session only; anything else leaves the built-in note, and that man and `k` are not asked again.
  */
 async function askAi(v: ProspectPanelView, opts: PanelOptions, panel: HTMLElement): Promise<void> {
   const ai = v.ai;
-  if (ai == null || ai.text !== null) return;
+  if (ai == null || ai.text !== null || refused) return;
   const key = `${v.row.id}|${ai.k}`;
   if (flying.has(key) || failed.has(key)) return;
   flying.add(key);
@@ -143,12 +150,12 @@ async function askAi(v: ProspectPanelView, opts: PanelOptions, panel: HTMLElemen
     if (sample === null) return;
     const got = await askScout(sample, ai.prompt);
     if (got === null) { failed.add(key); return; }
-    if ('refused' in got) { await opts.onAiOff?.(); return; }
+    if ('refused' in got) { refused = true; return; }
     await opts.onSaid?.(ai.k, got.text);
     ai.text = got.text;
     const shown = new Set<Element>([panel, ...[...document.querySelectorAll('.pp')].filter((el) => el.getAttribute('data-prospect') === v.row.id)]);
     for (const el of shown) { const q = el.querySelector('.pp-quote'); if (q !== null) q.textContent = got.text; }
-  } catch { failed.add(key); /* the database paragraph stays */ } finally { flying.delete(key); }
+  } catch { failed.add(key); /* the built-in note stays */ } finally { flying.delete(key); }
 }
 
 /** The panel. `opts.card`: the page's full-width card. */
@@ -193,6 +200,7 @@ export function prospectPanel(v: ProspectPanelView, opts: PanelOptions): HTMLEle
       opts.onClose === undefined ? null : h('button', { type: 'button', class: 'tb pp-close', 'data-act': 'close', onclick: opts.onClose }, 'Close')),
     h('div', { class: 'pp-title' },
       h('h2', { class: 'pp-name' }, opts.card ? r.name : h('a', { href: `#/prospect/${encodeURIComponent(r.id)}`, class: 'plink' }, r.name)),
+      v.report?.bust === true ? bustBox() : null,
       star),
     h('div', { class: 'pp-stars' },
       r.stars === null ? h('span', { class: 'pp-q', title: 'Not scouted' }, '?') : stars(r.stars, { cls: `pot pot-${r.sure ?? 'medium'}` }),

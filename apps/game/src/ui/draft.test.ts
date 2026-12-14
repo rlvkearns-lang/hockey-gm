@@ -50,7 +50,7 @@ describe('the Draft board', () => {
     expect(rows(root)).toHaveLength(300);
     expect(root.querySelector('h1')!.textContent).toBe('Draft');
     const heads = [...root.querySelectorAll('thead th')].map((t) => t.textContent);
-    expect(heads).toEqual(['Rk', 'Our', 'Player', 'Pos', 'Type', 'Ceiling', 'Range', 'Seen', 'Comp']);
+    expect(heads).toEqual(['Rk', 'Our', 'Player', 'Pos', 'Type', 'Ceiling', 'Gem / Bust', 'Range', 'Seen', 'Comp']);
     expect(rows(root)[0]!.querySelector('td:nth-child(1)')!.textContent).toBe('1');
   });
   it('a man nobody has watched shows ?, a full faint bar and a dash for our rank, type, seen and comp', async () => {
