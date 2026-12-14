@@ -4,7 +4,7 @@
  * here is always `assetValue(st, userClub, …)`, rounded.
  */
 import {
-  assetText, assetValue, blockOf, directionIn, cardState, cannotTrade, capNext, deadlineDay, firstSeasonOf, gmFrom, gmHeld, gmOf, needsOf, noGo, offersNow, picksOf, shownAge, threadOf, tradeOpen, tradeStamp, untouchable, upperFor, waives, TUNING,
+  assetText, assetValue, blockOf, directionIn, cardState, talkToday, cannotTrade, capNext, deadlineDay, firstSeasonOf, gmFrom, gmHeld, gmOf, needsOf, noGo, offersNow, picksOf, shownAge, threadOf, tradeOpen, tradeStamp, untouchable, upperFor, waives, TUNING,
   type Asset, type ClubState, type Deal, type LeaguePlayer, type LeagueState, type Message, type MovedAsset, type OwnedPick, type TradeCard, type TradeRecord,
 } from '@hockey/league';
 import { GM_KINDS, isGmKind, promptForGm, type GmFacts } from './ai-voice';
@@ -157,7 +157,7 @@ export function gmFactsOf(st: LeagueState, m: Message): GmFacts | null {
   if (m.kind === 'offer') { const c = cardState(st, m); if (c === 'lapsed' || c === 'declined') return null; }
   const thread = threadOf(st, m.who);
   // Today's direction and needs only for a line said today (its key's stamp is today's trade stamp).
-  const today = m.k.split('|')[1] === String(tradeStamp(st));
+  const today = m.k.split('|')[1] === String(tradeStamp(st)) && m.date === talkToday(st) && (m.off === true) === (st.offseason !== null);
   const words = (xs: string[]): string[] => xs.map((x) => lineWords(st, x));
   const base: Omit<GmFacts, 'deal'> = {
     name: gm.name, team: nameOfTeam(st, gm.team), direction: today ? DIRECTION_WORD[directionIn(st, gm.team)] ?? '' : null, needs: today ? needsOf(st, gm.team).map((n) => NEED_WORD[n] ?? n) : [],

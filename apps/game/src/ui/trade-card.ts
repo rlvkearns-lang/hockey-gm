@@ -37,7 +37,7 @@ export function tradeCard(card: CardView, acts: CardActs = {}, opts: { state?: C
   const side = (team: string, lines: string[]): HTMLElement => h('div', { class: 'tc-col' }, teamHead(team), h('ul', { class: 'tc-lines' }, ...(lines.length === 0 ? [h('li', { class: 'faint' }, '—')] : lines.map((l) => h('li', null, l)))));
   const open = state === 'open';
   const btn = (act: string, label: string, run: (() => void) | undefined, primary = false): HTMLElement | null => (run === undefined ? null
-    : h('button', { type: 'button', class: primary ? 'primary' : '', 'data-act': act, disabled: opts.busy === true, onclick: run }, label));
+    : h('button', { type: 'button', class: primary ? 'primary' : '', 'data-act': act, disabled: opts.busy === true || (act === 'accept' && card.shut === true), onclick: run }, label));
   const buttons = open
     ? [btn('accept', 'Accept', acts.accept, true), btn('decline', 'Decline', acts.decline), btn('offer-open', 'Work on it', acts.work)]
     : state === null ? [btn('load', 'Load', acts.load)] : [];
@@ -45,7 +45,7 @@ export function tradeCard(card: CardView, acts: CardActs = {}, opts: { state?: C
   return h('div', { class: `tc${state === null ? '' : ` tc-${state}`}`, ...(state === null ? {} : { 'data-state': state }), ...(card.offer === undefined ? {} : { 'data-offer': card.offer }) },
     state === null ? null : h('div', { class: 'tc-top' }, stateMark(state, card.left)),
     h('div', { class: 'tc-cols' }, side(card.deal.from, card.gives), side(card.deal.to, card.gets)),
-    live.length === 0 && (opts.status ?? null) === null ? null : h('div', { class: 'tc-foot' }, ...live, opts.status ?? null));
+    live.length === 0 && (opts.status ?? null) === null ? null : h('div', { class: 'tc-foot' }, ...live, open && card.shut === true ? h('span', { class: 'tc-shut faint' }, 'Window closed') : null, opts.status ?? null));
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

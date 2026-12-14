@@ -87,7 +87,7 @@ async function threadPage(app: App, root: HTMLElement, who: string): Promise<voi
         app.setSummary(r.summary);
         if (app.summary !== null) void autosave(app.summary);
         if (r.refused !== undefined) { if (isGone(r.refused)) gone.add(c.offer); said.set(c.offer, r.refused); busy = false; draw(); return; }
-      } catch { /* the thread is read again below */ }
+      } catch (e) { app.status(`Not done: ${(e as Error).message}`); }
       busy = false;
       v = await app.client.get({ kind: 'talkThread', who });
       draw();

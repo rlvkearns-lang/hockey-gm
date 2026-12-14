@@ -1362,7 +1362,9 @@ a.tl-man { color: var(--text); text-decoration: underline; text-decoration-color
 /* Trades: the deal in the middle, the offers and blocks at the left, needs and the league's moves at the right; one column (the deal first) under 1101px. */
 .bar-deadline { font: 500 13px/1.2 var(--mono); color: var(--blue); text-transform: uppercase; white-space: nowrap; }
 .bar-deadline[hidden] { display: none; }
+.bar-deadline .bar-deadline-k, .bar-deadline .bar-deadline-v { white-space: nowrap; }
 .rail .bar-deadline { display: block; margin-top: 4px; white-space: normal; }
+.rail .bar-deadline .bar-deadline-k, .rail .bar-deadline .bar-deadline-v { display: block; }
 .rail .bar-deadline[hidden] { display: none; }
 .page-trades .win { color: var(--win); }
 .page-trades .loss { color: var(--loss); }
@@ -1416,7 +1418,8 @@ a.tl-man { color: var(--text); text-decoration: underline; text-decoration-color
 .tr-asset select { grid-column: 1 / -1; justify-self: start; font-size: 12px; padding: 4px 8px; }
 .tr-add { display: block; margin: 12px 0 0; padding: 4px 0; border: 0; background: none; color: var(--accent); font: 500 12px/1.3 var(--mono); text-transform: uppercase; white-space: normal; text-align: left; }
 .tr-clauses { margin-top: 12px; display: grid; gap: 8px; }
-.tr-clause { border: 1px solid var(--loss); padding: 9px 12px; display: flex; flex-wrap: wrap; gap: 2px 12px; font: 400 13.5px/1.35 var(--sans); }
+.tr-clause { border: 1px solid var(--line-strong); padding: 9px 12px; display: flex; flex-wrap: wrap; gap: 2px 12px; font: 400 13.5px/1.35 var(--sans); }
+.tr-clause.blocks { border-color: var(--loss); }
 .tr-clause span { color: var(--muted); }
 .tr-caps { margin: 14px 0 0; display: grid; gap: 6px; font: 500 12px/1.3 var(--mono); text-transform: uppercase; color: var(--muted); }
 .tr-cap { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }

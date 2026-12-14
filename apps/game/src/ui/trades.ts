@@ -19,6 +19,11 @@ export const keyOf = (a: Asset): string => (a.kind === 'pick' ? `k:${a.year}:${a
 const withKeep = (a: Asset, keep: number): Asset => (a.kind !== 'player' ? a : keep === 0 ? { kind: 'player', id: a.id } : { kind: 'player', id: a.id, keep: keep as 0.25 | 0.5 });
 const rowsOf = (t: TradeTeam | null): AssetRow[] => (t === null ? [] : [...t.players, ...t.prospects, ...t.picks]);
 
+/** The lists that scroll inside the page: their scroll stays across a redraw. */
+const SCROLLERS = ['.tr-offers .tr-scroll', '.tr-others .tr-scroll', '.tr-block .tr-pick', '.tr-box.mine .tr-pick', '.tr-box.theirs .tr-pick'];
+/** Which control this is: its hook, what it acts on and where it sits, so a redraw can put the focus back on it. */
+const focusKey = (e: HTMLElement): string => [e.dataset.act ?? (e.hasAttribute('data-filter') ? 'filter' : e.hasAttribute('data-find') ? 'find-man' : ''), e.dataset.id ?? e.dataset.offer ?? e.dataset.block ?? '', e.dataset.side ?? '', e.closest<HTMLElement>('.tr-box')?.className ?? '', e.closest<HTMLElement>('[data-key]')?.dataset.key ?? '', e.closest('.tr-block') ? 'block' : ''].join('|');
+
 /** What the other GM said (or the rule that stopped the deal) and what came with it. */
 type Answer = { kind: 'propose' | 'ask' | 'moving' | 'accept' | 'rule'; yes?: boolean; said?: SaidLine; refused?: string; counter?: AssetRow; packages?: CardView[] };
 type Found = { team: string; teamName: string; card: CardView }[];
@@ -47,11 +52,13 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   let busy = false;
   const gone = new Set<number>();
   let seq = 0;
+  let pickSeq = 0;
 
   let v: TradesView;
   try {
     v = await app.client.get({ kind: 'trades', with: null });
   } catch (e) {
+    takeCarried();
     root.append(h('h1', null, 'Trades'), h('p', { class: 'trade-rule' }, (e as Error).message));
     return;
   }
@@ -227,17 +234,29 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     const empty = gives.length === 0 && gets.length === 0;
     const onlyHis = gets.length === 1 && gets[0]!.kind === 'player' && gives.length === 0;
     const problem = !v.open ? 'Window closed' : chk?.problem ?? null;
+    const blocksClause = chk?.problem === 'He will not waive';
     const canPropose = team !== null && !empty && problem === null && !busy;
     const picker = h('select', {
       'data-act': 'team', 'aria-label': 'Team', disabled: busy,
       onchange: (e: Event) => {
         const id = (e.currentTarget as HTMLSelectElement).value;
-        void (async () => { reset(); team = id === '' ? null : id; await refetch(team); paint(); })();
+        // His side of the deal stays (with its kept-salary choices); the other team's goes, and so does the link to a loaded offer.
+        const n = ++pickSeq;
+        const next = id === '' ? null : id;
+        void (async () => {
+          const fresh = await app.client.get({ kind: 'trades', with: next });
+          if (n !== pickSeq) return;
+          v = fresh; team = next;
+          for (const a of gets) labels.delete(keyOf(a));
+          gets = []; loaded = null; chk = null; ans = null; found = null; adding = null;
+          await recheck();
+          if (n === pickSeq) paint();
+        })();
       },
     }, h('option', { value: '' }, 'Choose a team'), ...v.teams.map((x) => h('option', { value: x.id, selected: x.id === team }, x.name)));
     const buttons = [
       offer !== null && !gone.has(offer.id)
-        ? h('button', { type: 'button', class: 'primary', 'data-act': 'accept', disabled: busy || !v.open, onclick: () => acceptOffer(offer) }, 'Accept')
+        ? h('button', { type: 'button', class: 'primary', 'data-act': 'accept', disabled: busy || !v.open || problem !== null, onclick: () => acceptOffer(offer) }, 'Accept')
         : h('button', { type: 'button', class: 'primary', 'data-act': 'propose', disabled: !canPropose, onclick: () => { if (canPropose) void propose(); } }, 'Propose'),
       onlyHis ? h('button', { type: 'button', 'data-act': 'ask', disabled: busy, onclick: () => ask() }, 'What would it take?') : null,
       team === null ? null : h('button', { type: 'button', 'data-act': 'moving', disabled: busy, onclick: () => moving() }, 'Who are you moving?'),
@@ -250,7 +269,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
         teamHead(t.id, 'tr-team-big'),
         t.gm === null ? null : h('span', { class: 'tr-gm' }, h('span', { class: 'mono-line' }, 'GM'), h('a', { href: `#/talk/${encodeURIComponent(t.gm.id)}`, 'data-act': 'gm-thread' }, t.gm.name))),
       h('div', { class: 'tr-boxes' }, dealBox('mine'), dealBox('theirs')),
-      chk === null || chk.clause.length === 0 ? null : h('div', { class: 'tr-clauses' }, ...chk.clause.map((c) => h('div', { class: 'tr-clause', 'data-clause': '' }, h('b', null, c.name), h('span', null, c.text)))),
+      chk === null || chk.clause.length === 0 ? null : h('div', { class: 'tr-clauses' }, ...chk.clause.map((c) => h('div', { class: `tr-clause${blocksClause ? ' blocks' : ''}`, 'data-clause': '' }, h('b', null, c.name), h('span', null, c.text)))),
       h('div', { class: 'tr-caps' }, capLine(user, v.mine, chk?.cap.mine ?? null), capLine(team ?? '', t, chk?.cap.other ?? null),
         h('div', { class: 'tr-cap', 'data-kept': '' }, h('span', { class: 'tr-cap-k' }, 'Kept contracts'), h('span', { class: 'num' }, `${v.kept.used} of ${v.kept.max}`))),
       balance(),
@@ -262,7 +281,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   /** The list of an offer or a block of Find a trade, in the left column. */
   function offersSection(): HTMLElement {
     return h('section', { class: 'tr-offers panel' }, h('h2', null, `Offers to you · ${v.offers.length}`),
-      v.offers.length === 0 ? null : h('ul', { class: 'tr-list' }, ...v.offers.map((o) => {
+      v.offers.length === 0 ? null : h('ul', { class: 'tr-list tr-scroll' }, ...v.offers.map((o) => {
         const state = gone.has(o.id) ? 'lapsed' : 'open';
         return h('li', null, h('button', {
           type: 'button', class: `tr-offer${loaded === o.id ? ' on' : ''}`, 'data-act': 'offer-open', 'data-offer': o.id, 'data-msg': o.said === null ? null : o.said.id, 'aria-pressed': String(loaded === o.id), disabled: busy,
@@ -369,6 +388,9 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   function paint(): void {
     let y = 0;
     try { y = window.scrollY; } catch { /* no window */ }
+    // What the redraw keeps: the inner scroll of each scrolling list and the control that has the focus.
+    const scrolls = SCROLLERS.map((sel) => [sel, root.querySelector<HTMLElement>(sel)?.scrollTop ?? 0] as const);
+    const active = document.activeElement instanceof HTMLElement && root.contains(document.activeElement) ? focusKey(document.activeElement) : null;
     const t = v.other;
     root.replaceChildren(
       h('div', { class: 'page-head' }, h('div', { class: 'head-title' }, h('h1', null, 'Trades'))),
@@ -377,6 +399,8 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
         h('div', { class: 'tr-mid' }, dealSection(), findSection()),
         h('div', { class: 'tr-rightcol' }, t === null ? null : needsSection(t, `What ${shortName(t.id)} needs`, 'them'), needsSection(v.mine, 'What you need', 'me'), aroundSection())));
     if (y > 0) { try { window.scrollTo(0, y); } catch { /* not every host scrolls */ } }
+    for (const [sel, top] of scrolls) { const el = root.querySelector<HTMLElement>(sel); if (el !== null && top > 0) el.scrollTop = top; }
+    if (active !== null) { const el = [...root.querySelectorAll<HTMLElement>('[data-act], [data-filter], [data-find]')].find((e) => focusKey(e) === active); try { el?.focus({ preventScroll: true }); } catch { /* ignore */ } }
     // The AI is asked for each GM's line on the page that has not had it, once; the built-in words stay until it comes.
     const lines = [...v.offers.map((o) => o.said), ans?.said ?? null].filter((s): s is SaidLine => s !== null && s.ask !== null).map(live);
     if (lines.length > 0) void askLines(app, root, lines);

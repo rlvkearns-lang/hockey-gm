@@ -3,7 +3,7 @@
  * a line's words are the AI's when they were kept (`ai ?? text`). A line carries `ai` only while the AI may still be asked for it: a scout's letter whose facts key is today's key, or a
  * line at the draft while that draft is open. A scout's `ability`, `leaning` and `sure` and a person's standing never reach a view.
  */
-import { cardState, earlier, offersNow, gmFrom, isThinLine, letterReport, personasOf, report, saidKey, staffView, talkToday, threadOf, threads, type CompPlayer, type LeagueState, type Message, type Prospect, type Region } from '@hockey/league';
+import { cardState, earlier, offersNow, gmFrom, isThinLine, letterReport, personasOf, report, saidKey, staffView, talkToday, threadOf, threads, tradeOpen, type CompPlayer, type LeagueState, type Message, type Prospect, type Region } from '@hockey/league';
 import { monthDay } from './format';
 import { isGmKind, isScoutKind, promptForMessage, type Before, type Facts } from './ai-voice';
 import type { TalkLine, TalkListView, TalkThreadView } from './protocol';
@@ -139,7 +139,7 @@ export function talkThreadView(st: LeagueState, id: string, past?: readonly Comp
         line.cards = m.cards.map((c) => {
           const v = cardView(st, c, m.kind === 'offer' ? state : null);
           const o = state === 'open' && c.offer !== undefined ? offersNow(st).find((x) => x.id === c.offer) : undefined;
-          return o === undefined ? v : { ...v, left: leftOf(st, o.until) };
+          return o === undefined ? v : { ...v, left: leftOf(st, o.until), ...(tradeOpen(st) ? {} : { shut: true as const }) };
         });
       }
       if (m.yes !== undefined) line.yes = m.yes;

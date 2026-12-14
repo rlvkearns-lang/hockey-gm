@@ -9,6 +9,8 @@ import type { Asset, Deal, LeagueFile, PicksFile, ProspectsFile } from '@hockey/
 import { forgetAsked, type Sample } from '../ai-voice';
 import type { ClubTag, ContractsView, DealCheck, FromWorker, Request, Summary, TalkThreadView, TradeReply, TradesView } from '../protocol';
 import { createHandler } from '../worker';
+import { gmFactsOf } from '../views-trade';
+import { talkToday, tradeStamp } from '@hockey/league';
 import type { App } from './app';
 import { contractsPage } from './contracts';
 import { setClubTags } from './dom';
@@ -822,4 +824,198 @@ describe('the small changes', () => {
     const cp = await page(playerPage, c.app, [probe.asked]);
     expect(cp.querySelector('button[data-act="trade"]')).toBeNull();
   });
+});
+
+
+describe('fix round 1', () => {
+  it('picking another team keeps his side (with its kept salary), drops theirs and a loaded offer; a second pick wins', async () => {
+    const o = open('start');
+    const st = o.handler.state()!;
+    const man = st.clubs.find((c) => c.id === 'VAN')!.players.filter((p) => p.contract !== null && p.contract.capHit >= 3_000_000)[0]!;
+    const theirs = trades(o, 'TOR').other!.players.find((p) => p.blocked === undefined)!;
+    const root = await withDeal(o, { from: 'VAN', to: 'TOR', gives: [{ kind: 'player', id: man.id, keep: 0.25 }], gets: [theirs.asset] });
+    expect(theirBox(root)).toHaveLength(1);
+    const sel = $<HTMLSelectElement>(root, 'select[data-act="team"]');
+    // Two quick picks: the second wins, nothing of the first is left.
+    pick(sel, 'CHI');
+    pick($(root, 'select[data-act="team"]'), 'EDM');
+    await flush();
+    expect(($(root, 'select[data-act="team"]') as HTMLSelectElement).value).toBe('EDM');
+    expect(text($(root, '.tr-other .tc-name'))).toBe('Edmonton');
+    expect(theirBox(root)).toHaveLength(0);
+    expect(mineBox(root)).toHaveLength(1);
+    expect($<HTMLSelectElement>(root, '.tr-box.mine select[data-act="keep"]').value).toBe('25');
+    expect(text($(root, '.tr-needs.them h2'))).toBe('What Edmonton needs');
+
+    // A loaded offer is no longer that offer once the team changes.
+    const f = open('offer');
+    const offer = trades(f, null).offers[0]!;
+    const r2 = await tradesAt(f, ['offer', String(offer.id)]);
+    expect(act(r2, 'accept')).toHaveLength(1);
+    const other = offer.from === 'TOR' ? 'CHI' : 'TOR';
+    pick($(r2, 'select[data-act="team"]'), other);
+    await flush();
+    expect(act(r2, 'accept')).toHaveLength(0);
+    expect(act(r2, 'propose')).toHaveLength(1);
+    expect(mineBox(r2)).toHaveLength(offer.card.deal.gets.length);
+    expect(theirBox(r2)).toHaveLength(0);
+  });
+
+  it('Accept is off while a rule forbids the deal as it stands, and a clause that does not block is not red', async () => {
+    const o = open('offer');
+    const offer = trades(o, null).offers[0]!;
+    const root = await tradesAt(o, ['offer', String(offer.id)]);
+    expect(act<HTMLButtonElement>(root, 'accept')[0]!.disabled).toBe(false);
+    const wanted = offer.card.deal.gets.find((a) => a.kind === 'player')!;
+    const gone = o.call<TradeReply>({ type: 'findTrade', player: idOf(wanted) }).found![0]!;
+    expect(o.call<TradeReply>({ type: 'proposeTrade', deal: gone.card.deal }).yes).toBe(true);
+    await click($(root, '.tr-offer'));
+    expect(text($(root, '[data-problem]'))).toBe('Not his');
+    expect(act<HTMLButtonElement>(root, 'accept')[0]!.disabled).toBe(true);
+    await click(act(root, 'accept')[0]!);
+    expect(commands(o, 'answerOffer')).toHaveLength(0);
+
+    // A clause: red when it blocks, neutral when he waives.
+    const s = open('start');
+    const teams = trades(s, null).teams;
+    let blocks: Deal | null = null, waives: Deal | null = null;
+    for (const p of s.handler.state()!.clubs.find((c) => c.id === 'VAN')!.players) {
+      if (p.contract === null || p.contract.clause === null) continue;
+      for (const t of teams) {
+        const d: Deal = { from: 'VAN', to: t.id, gives: [{ kind: 'player', id: p.id }], gets: [] };
+        const c = check(s, d);
+        if (c.clause.length === 0) continue;
+        if (c.problem === 'He will not waive') blocks ??= d; else if (c.problem === null) waives ??= d;
+      }
+      if (blocks !== null && waives !== null) break;
+    }
+    expect(blocks).not.toBeNull();
+    expect(waives).not.toBeNull();
+    const r1 = await withDeal(open('start'), blocks!);
+    expect($(r1, '.tr-clause').classList.contains('blocks')).toBe(true);
+    const r2 = await withDeal(open('start'), waives!);
+    expect($(r2, '.tr-clause').classList.contains('blocks')).toBe(false);
+    expect(act<HTMLButtonElement>(r2, 'propose')[0]!.disabled).toBe(false);
+  });
+
+  it('Talk: a thrown Accept is shown on the status line and the card repaints', async () => {
+    const o = open('offer');
+    const offer = trades(o, null).offers[0]!;
+    (o.app.client as unknown as { answerOffer: () => Promise<never> }).answerOffer = () => Promise.reject(new Error('Boom'));
+    const root = await page(talkPage, o.app, [`gm:${offer.from}`]);
+    await click($(root, '.tc[data-offer] [data-act="accept"]'));
+    expect(o.statuses).toEqual(['Not done: Boom']);
+    expect($(root, '.tc[data-offer]').dataset.state).toBe('open');
+    expect(act<HTMLButtonElement>(root, 'accept')[0]!.disabled).toBe(false);
+  });
+
+  it('a line said on the same stamp in an earlier season is not re-asked with today\'s facts', () => {
+    const o = open('offer');
+    const st = o.handler.state()!;
+    const m = st.talk!.messages.find((x) => x.kind === 'offer')!;
+    const stamped = { ...m, k: `trade|${tradeStamp(st)}|offer|${m.id}` };
+    delete (stamped as { ai?: string }).ai;
+    const now = gmFactsOf(st, { ...stamped, date: talkToday(st) });
+    expect(now).not.toBeNull();
+    expect(now!.direction).not.toBeNull();
+    const old = gmFactsOf(st, { ...stamped, date: `${Number(talkToday(st).slice(0, 4)) - 1}${talkToday(st).slice(4)}` });
+    expect(old!.direction).toBeNull();
+    expect(old!.needs).toEqual([]);
+    const summer = gmFactsOf(st, { ...stamped, date: talkToday(st), off: true });
+    expect(summer!.direction).toBeNull();
+  });
+
+  it('a redraw keeps the inner scroll of On other blocks and the focus', async () => {
+    const o = open('start');
+    const root = await tradesAt(o);
+    const list = $(root, '.tr-others .tr-scroll');
+    list.scrollTop = 150;
+    expect(list.scrollTop).toBe(150);
+    const rows = $$(list, '.tr-row');
+    await click(rows[5]!);
+    expect($(root, '.tr-others .tr-scroll').scrollTop).toBe(150);
+    // Focus goes back to the same control.
+    const toggle = act(root, 'add-mine')[0]!;
+    toggle.focus();
+    await click(toggle);
+    const again = act(root, 'add-mine').find((b) => b.dataset.id === undefined)!;
+    expect(again).not.toBe(toggle);
+    expect(document.activeElement).toBe(again);
+  });
+
+  it('Accept with the window closed and an offer still listed: off, the words show, no command is sent, in Trades and in Talk', async () => {
+    // The offers lapse when the engine's day runs with the window shut, so a listed offer in a closed window is made by putting one into the closed save.
+    const j = JSON.parse(saves.closed!);
+    const src = JSON.parse(saves.offer!).trade.offers[0];
+    j.trade.offers = [{ ...src, until: j.day + 3 }];
+    saves.heldClosed = JSON.stringify(j);
+    const o = open('heldClosed');
+    const v = trades(o, null);
+    expect(v.open).toBe(false);
+    expect(v.offers.length).toBeGreaterThan(0);
+    const offer = v.offers[0]!;
+    const root = await tradesAt(o, ['offer', String(offer.id)]);
+    expect(text($(root, '[data-problem]'))).toBe('Window closed');
+    expect(act<HTMLButtonElement>(root, 'accept')[0]!.disabled).toBe(true);
+    await click(act(root, 'accept')[0]!);
+    expect(commands(o, 'answerOffer')).toHaveLength(0);
+    const t = await page(talkPage, o.app, [`gm:${offer.from}`]);
+    const card = $(t, '.tc[data-offer]');
+    const btn = $<HTMLButtonElement>(card, '[data-act="accept"]');
+    expect(btn.disabled).toBe(true);
+    expect(text($(card, '.tc-shut'))).toBe('Window closed');
+    await click(btn);
+    expect(commands(o, 'answerOffer')).toHaveLength(0);
+  }, 120000);
+
+  it('Load on a counter card puts the sides the right way round', async () => {
+    const d = noDeal('start', true);
+    const c = open('start');
+    const reply = c.call<TradeReply>({ type: 'proposeTrade', deal: d });
+    const root = await page(talkPage, c.app, [`gm:${d.to}`]);
+    const last = $$(root, '.tl').at(-1)!;
+    await click($(last, '.tc [data-act="load"]'));
+    expect(c.went).toEqual([`#/trades/${d.to}`]);
+    const tp = await tradesAt(c, [d.to]);
+    expect(mineBox(tp)).toHaveLength(d.gives.length + 1);
+    expect(theirBox(tp)).toHaveLength(d.gets.length);
+    expect(theirBox(tp).map((x) => x.dataset.key)).toEqual(d.gets.map(keyOf));
+    expect(mineBox(tp).map((x) => x.dataset.key)).toContain(keyOf(reply.counter!.asset));
+  });
+
+  it('a hand-off does not survive a failed entry', async () => {
+    const o = open('start');
+    const theirs = trades(o, 'TOR').other!.players.find((p) => p.blocked === undefined)!;
+    carryDeal(cardOf({ from: 'VAN', to: 'TOR', gives: [], gets: [theirs.asset] }), 'VAN');
+    const bad = { ...o.app, client: { ...o.app.client, get: async () => { throw new Error('down'); } } } as unknown as App;
+    const failed = await page(tradesPage, bad, []);
+    expect(text(failed)).toContain('down');
+    const fresh = await tradesAt(o);
+    expect(theirBox(fresh)).toHaveLength(0);
+  });
+});
+
+describe('Contracts after a trade with salary kept', () => {
+  it('the worker\'s contracts view has the kept row', () => {
+    const probe = rig();
+    probe.call({ type: 'load', json: saves.start! });
+    let made: R | null = null;
+    for (const t of trades(probe, null).teams) {
+      for (const man of trades(probe, t.id).other!.players.filter((p) => p.blocked === undefined).slice(0, 3)) {
+        const mine = trades(probe, null).mine.players.filter((p) => p.blocked === undefined && p.value >= man.value).slice(-3);
+        for (const give of mine) {
+          const deal: Deal = { from: 'VAN', to: t.id, gives: [{ kind: 'player', id: idOf(give.asset), keep: 0.5 }], gets: [man.asset] };
+          if (check(probe, deal).problem !== null) continue;
+          const r = rig();
+          r.call({ type: 'load', json: saves.start! });
+          if (r.call<TradeReply>({ type: 'proposeTrade', deal }).yes === true) { made = r; break; }
+        }
+        if (made !== null) break;
+      }
+      if (made !== null) break;
+    }
+    expect(made).not.toBeNull();
+    const view = made!.call<ContractsView>({ type: 'get', view: { kind: 'contracts' } });
+    expect(view.dead.some((d) => d.kept)).toBe(true);
+  }, 120000);
 });

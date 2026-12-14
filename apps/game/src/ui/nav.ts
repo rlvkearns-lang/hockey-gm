@@ -86,7 +86,7 @@ function idBlock(): { el: HTMLElement; set(s: Summary | null): void } {
       date.replaceChildren();
       const t = s?.trade ?? null;
       deadline.hidden = t === null || t.deadline === null;
-      deadline.textContent = t === null || t.deadline === null ? '' : `Deadline ${t.deadline}${t.daysLeft === null ? '' : ` \u00B7 ${leftWord(t.daysLeft)}`}`;
+      deadline.replaceChildren(...(t === null || t.deadline === null ? [] : [h('span', { class: 'bar-deadline-k' }, 'Deadline'), ' ', h('span', { class: 'bar-deadline-v' }, `${t.deadline}${t.daysLeft === null ? '' : ` \u00B7 ${leftWord(t.daysLeft)}`}`)]));
       // The playoff line is long: below the name, not beside it.
       el.classList.toggle('stack', s !== null && s.phase === 'playoffs');
       if (s === null) {
