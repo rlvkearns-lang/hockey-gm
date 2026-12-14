@@ -24,6 +24,15 @@ let rival: Rival | null = null;
 /** Where the next team's wait starts after a pick made on the timer: when the last one was due, so a tab that slept makes the picks that fell due one a tick. */
 let carry: number | null = null;
 let lastDay: DraftDayView | null = null;
+/** New games and loads sent and not yet settled: nothing runs by the clock meanwhile. `epoch` changes with each, so a reply to an older game is never applied. */
+let loading = 0;
+let epoch = 0;
+/** A pick by the clock that failed or was refused: its wait is not started again by itself (his "Next pick" works, the next pick's wait starts as usual). */
+let failed: { year: number; overall: number } | null = null;
+
+/** A new game or a load is sent: the wait is dropped and the clock's requests are held until it settles. */
+export function holdForGame(): void { loading++; epoch++; dropRivalWait(); failed = null; }
+export function releaseGame(): void { loading = Math.max(0, loading - 1); }
 
 /** The Draft page gives the ticker its redraw (a staff pick redraws the page from the reply). */
 export function setClockRepaint(fn: ((b: DraftBoardView) => void) | null): void { repaint = fn; }
@@ -42,7 +51,8 @@ export function syncDraftClock(day: DraftDayView | null | undefined, now = Date.
   // A computer team's wait: the same rule for the first pick of the draft (it waits for the Draft page), then it runs on every page.
   const w = day === null || day === undefined || c === null || c.mine || day.done || day.auto || day.wait === null || day.wait === undefined ? null : day.wait;
   const have = day !== null && day !== undefined && c !== null && rival !== null && rival.year === day.year && rival.overall === c.overall;
-  if (w === null || waitSeconds(w, pace()) === null || (day!.at === 0 && !onDraftPage && !have)) { rival = null; carry = null; }
+  const stopped = failed !== null && day !== null && day !== undefined && c !== null && failed.year === day.year && failed.overall === c.overall;
+  if (w === null || stopped || waitSeconds(w, pace()) === null || (day!.at === 0 && !onDraftPage && !have)) { rival = null; carry = null; }
   else if (!have) {
     rival = { year: day!.year, overall: c!.overall, club: c!.club, start: Math.min(now, carry ?? now), seconds: waitSeconds(w, pace())!, timeout: w.timeout };
     carry = null;
@@ -61,19 +71,19 @@ export function paceChanged(now = Date.now()): void { rival = null; carry = null
  * at once, and a command pressed while a pick by the clock is being made does nothing.
  */
 export async function exclusiveDraft(run: () => Promise<void>): Promise<void> {
-  if (firing) return;
+  if (firing || loading > 0) return;
   firing = true;
   dropRivalWait();
   try { await run(); } finally { firing = false; }
 }
 
 /** The computer team on the clock: its wait as the band and the bar show it; null when none runs. */
-export function rivalNow(now = Date.now()): { club: string; seconds: number; timedOut: boolean; planned: boolean } | null {
+export function rivalNow(now = Date.now()): { club: string; seconds: number; timedOut: boolean; planned: boolean; due: boolean } | null {
   const r = rival;
   if (r === null) return null;
   const done = now - r.start;
   const timedOut = r.timeout && done >= (r.seconds * 1000) / 3;
-  return { club: r.club, seconds: Math.max(0, Math.ceil((r.start + (DRAFT_CLOCK.pickSeconds + (timedOut ? DRAFT_CLOCK.timeoutSeconds : 0)) * 1000 - now) / 1000)), timedOut, planned: r.timeout };
+  return { club: r.club, seconds: Math.max(0, Math.ceil((r.start + (DRAFT_CLOCK.pickSeconds + (timedOut ? DRAFT_CLOCK.timeoutSeconds : 0)) * 1000 - now) / 1000)), timedOut, planned: r.timeout, due: r.start + r.seconds * 1000 - now <= (pace() === 'quick' ? 500 : 2000) };
 }
 
 /** The seconds left on the running clock, or null when none runs. */
@@ -105,12 +115,13 @@ export function bandClock(): { count: HTMLElement; timeout: HTMLButtonElement } 
 }
 
 /** The running clock of the computer team on the clock, and its "Time out" mark (hidden until the team calls it); null when no team's wait runs. */
-export function bandRival(): { count: HTMLElement; mark: HTMLElement | null } | null {
+export function bandRival(): { count: HTMLElement; mark: HTMLElement | null; isIn: HTMLElement } | null {
   const r = rivalNow();
   if (r === null) return null;
   return {
     count: h('span', { class: 'rival-count num', 'data-clock': 'rival', role: 'timer' }, clockText(r.seconds)),
-    mark: r.planned ? h('span', { class: 'rival-timeout', 'data-clock': 'rival-mark', hidden: !r.timedOut }, 'Time out') : null,
+    mark: r.planned ? h('span', { class: 'rival-mark rival-timeout', 'data-clock': 'rival-mark', hidden: !r.timedOut }, 'Time out') : null,
+    isIn: h('span', { class: 'rival-mark rival-in', 'data-clock': 'rival-in', hidden: !r.due }, 'Pick is in'),
   };
 }
 
@@ -122,6 +133,7 @@ export function showClock(now = Date.now()): void {
     if (kind === 'bar') el.textContent = barClockText(now);
     else if (kind === 'band') { el.textContent = s === null ? '' : clockText(s); el.classList.toggle('low', s !== null && s < 30); }
     else if (kind === 'rival') { const r = rivalNow(now); el.textContent = r === null ? '' : clockText(r.seconds); }
+    else if (kind === 'rival-in') el.hidden = !(rivalNow(now)?.due ?? false);
     else if (kind === 'rival-mark') el.hidden = !(rivalNow(now)?.timedOut ?? false);
     else if (kind === 'timeouts') { el.textContent = timeoutText(); (el as HTMLButtonElement).disabled = (currentClock()?.left ?? 0) <= 0; }
   }
@@ -130,6 +142,7 @@ export function showClock(now = Date.now()): void {
 /** The ticker: once a second it shows the clock; at 0:00 the staff make his pick, and when a computer team's wait is up it makes its own (one request a tick). Returns its stop. */
 export function startDraftClock(app: App): () => void {
   const tick = (): void => {
+    if (loading > 0) return;
     const s = runningSeconds();
     if (s !== null) {
       showClock();
@@ -146,29 +159,35 @@ export function startDraftClock(app: App): () => void {
 
 /** The team on the clock has used its wait: the one-pick request (the same one "Next pick" sends), and the next team's wait starts where this one was due. */
 async function rivalPick(app: App): Promise<void> {
-  if (firing || rival === null) return;
+  const r = rival;
+  if (firing || loading > 0 || r === null) return;
+  // Still the pick this wait was started for.
+  if (lastDay === null || lastDay.year !== r.year || lastDay.onClock?.overall !== r.overall || lastDay.auto) { rival = null; return; }
   firing = true;
-  const due = rival.start + rival.seconds * 1000;
+  const due = r.start + r.seconds * 1000;
+  const mine = epoch;
   try {
-    const r = await app.client.draftSim('next');
-    app.setSummary(r.summary);
-    void autosave(r.summary);
-    carry = due;
-    if (r.refused !== undefined) { rival = null; carry = null; }
-    syncDraftClock(r.board.day, Date.now());
-    repaint?.(r.board);
-    goOnToContracts(app, r.summary, r.board);
+    const reply = await app.client.draftSim('next');
+    if (mine !== epoch) return;                    // a new game or a load came while it was asked: that reply is of the old game
+    app.setSummary(reply.summary);
+    void autosave(reply.summary);
+    if (reply.refused !== undefined) { failed = { year: r.year, overall: r.overall }; rival = null; carry = null; app.status(`Not done: ${reply.refused}`); }
+    else carry = due;
+    syncDraftClock(reply.board.day, Date.now());
+    repaint?.(reply.board);
+    goOnToContracts(app, reply.summary, reply.board);
   } catch (e) {
-    rival = null; carry = null;
-    app.status(`Not done: ${(e as Error).message}`);
+    if (mine === epoch) { failed = { year: r.year, overall: r.overall }; rival = null; carry = null; app.status(`Not done: ${(e as Error).message}`); }
   } finally { firing = false; }
 }
 
 async function staffPick(app: App): Promise<void> {
-  if (firing) return;
+  if (firing || loading > 0) return;
   firing = true;
+  const mine = epoch;
   try {
     const r = await app.client.draftStaffPick();
+    if (mine !== epoch) return;
     app.setSummary(r.summary);
     void autosave(r.summary);
     if (r.refused !== undefined) active = null;
@@ -189,4 +208,4 @@ export async function syncFromWorker(app: App): Promise<void> {
 }
 
 /** Forget what the page holds of the running clock (a test starts afresh). */
-export function resetDraftClockUi(): void { active = null; firing = false; repaint = null; rival = null; carry = null; lastDay = null; }
+export function resetDraftClockUi(): void { active = null; firing = false; repaint = null; rival = null; carry = null; lastDay = null; loading = 0; failed = null; }

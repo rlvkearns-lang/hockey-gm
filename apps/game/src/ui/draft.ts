@@ -34,7 +34,7 @@ function clockBand(app: App, d: DraftDayView, act: (ask: () => ReturnType<App['c
   // Another team on the clock: its running clock (and its "Time out" mark when it calls one).
   const rival = !mineNow && c !== null && !c.mine && !d.auto ? bandRival() : null;
   // The pace: three small buttons, the chosen one marked as the Scouting / Stats pair is.
-  const paces = h('div', { class: 'pb-views pace', role: 'group', 'aria-label': 'Pace' }, ...PACES.map((x) => h('button', { type: 'button', class: 'tb', 'data-pace': x.pace, 'aria-pressed': String(pace() === x.pace), onclick: () => { setPace(x.pace); paceChanged(); onPace(); } }, x.label)));
+  const paces = d.auto ? null : h('div', { class: 'clock-cell pace-cell' }, h('span', { class: 'clock-k' }, 'Pace'), h('div', { class: 'pb-views pace', role: 'group', 'aria-label': 'Pace' }, ...PACES.map((x) => h('button', { type: 'button', class: 'tb', 'data-pace': x.pace, 'aria-pressed': String(pace() === x.pace), onclick: () => { setPace(x.pace); paceChanged(); onPace(); } }, x.label))));
   // With Auto on, the staff makes his picks too: the run goes to the end.
   const toEnd = d.mineNext === null || d.auto;
   const auto = h('button', { type: 'button', class: 'switch', 'aria-pressed': String(d.auto), 'data-act': 'auto', onclick: () => { void act(() => app.client.draftAuto(!d.auto)); } }, 'Auto draft');
@@ -42,7 +42,7 @@ function clockBand(app: App, d: DraftDayView, act: (ask: () => ReturnType<App['c
     h('div', { class: 'clock' },
       c === null ? null : h('div', { class: `clock-cell${c.mine ? ' mine' : ''}` }, h('span', { class: 'clock-k' }, 'On the clock'), h('span', { class: 'clock-main' }, chip(c.club), ' ', rd(c))),
       timer === null ? null : h('div', { class: 'clock-cell clock-timer mine' }, timer.count),
-      rival === null ? null : h('div', { class: 'clock-cell clock-timer rival' }, rival.count, rival.mark),
+      rival === null ? null : h('div', { class: 'clock-cell clock-timer rival' }, rival.count, rival.mark, rival.isIn),
       d.mineNext === null ? null : h('div', { class: 'clock-cell mine' }, h('span', { class: 'clock-k' }, 'Your next pick'), h('span', { class: 'clock-main' }, rd(d.mineNext)))),
     h('div', { class: 'draft-actions' },
       h('button', { type: 'button', class: 'primary', 'data-act': toEnd ? 'sim-end' : 'sim-mine', disabled: mineNow, onclick: () => { void act(() => app.client.draftSim(toEnd ? 'end' : 'mine')); } }, toEnd ? 'Sim to end' : 'Sim to my pick'),

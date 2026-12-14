@@ -35,6 +35,9 @@ export type ClientOptions = {
   onDead?: (why: string) => void;
   /** A new game began or a save was loaded (the page forgets what it had chosen in the old one). */
   onGame?: () => void;
+  /** A new game or a load has been sent / has settled (its reply came or it failed): the page holds what runs by the clock meanwhile. */
+  onGameSent?: () => void;
+  onGameEnd?: () => void;
 };
 
 export class Client {
@@ -115,8 +118,12 @@ export class Client {
     });
   }
 
-  newGame(club: string, seed: number, keep = false): Promise<Summary> { return this.send<Summary>({ type: 'new', club, seed, keep }).then((s) => { this.opts.onGame?.(); return s; }); }
-  load(json: string): Promise<Summary> { return this.send<Summary>({ type: 'load', json }).then((s) => { this.opts.onGame?.(); return s; }); }
+  private game(req: Request): Promise<Summary> {
+    this.opts.onGameSent?.();
+    return this.send<Summary>(req).then((s) => { this.opts.onGame?.(); return s; }).finally(() => { this.opts.onGameEnd?.(); });
+  }
+  newGame(club: string, seed: number, keep = false): Promise<Summary> { return this.game({ type: 'new', club, seed, keep }); }
+  load(json: string): Promise<Summary> { return this.game({ type: 'load', json }); }
   sim(stop: SimStop, progress?: (done: number, total: number) => void): Promise<SimReply> { return this.send({ type: 'sim', stop }, progress); }
   nextSeason(): Promise<Summary> { return this.send({ type: 'nextSeason' }); }
   setClub(club: string, patch: ClubPatch): Promise<Summary> { return this.send({ type: 'setClub', club, patch }); }

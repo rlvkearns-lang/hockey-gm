@@ -1088,9 +1088,11 @@ table.prospects td.draft-col button { padding: 3px 5px; font-size: 12px; }
 .bar-clock { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 button.timeout { font-variant-numeric: tabular-nums; }
 .clock-timer.rival { flex-direction: row; align-items: baseline; gap: 10px; }
-.rival-timeout { font: 600 12px/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--note); white-space: nowrap; }
-.rival-timeout::before { content: "\25D4  "; }
-.rival-timeout[hidden] { display: none; }
+.rival-mark { font: 600 12px/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; white-space: nowrap; }
+.rival-timeout { background: var(--note); color: #1a1a1a; padding: 4px 7px; border-radius: 2px; }
+.rival-in { color: var(--muted); }
+.rival-mark[hidden] { display: none; }
+.pace-cell { gap: 5px; }
 .draft-actions .pace button { flex: none; }
 .clock-main .chip { font-size: 12px; position: relative; top: -2px; }
 button.switch[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }

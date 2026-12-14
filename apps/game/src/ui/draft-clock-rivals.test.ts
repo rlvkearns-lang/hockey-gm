@@ -1,9 +1,10 @@
 /** Every team on the clock: a computer team's running clock, its pick by itself when its wait is up, the pace, one request at a time. Fake timers, as in draft-clock.test.ts. */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { clearClock, forgetClockMemory, PACE_KEY, pace, setPace, waitSeconds } from '../draft-clock';
+import { pickWait } from '@hockey/league';
+import { clockText, forgetClockMemory, PACE_KEY, pace, setPace, waitSeconds } from '../draft-clock';
 import type { DraftBoardView, DraftDayView, Summary } from '../protocol';
 import { draftPage } from './draft';
-import { barClockText, dropRivalWait, resetDraftClockUi, startDraftClock, syncDraftClock } from './draft-clock';
+import { barClockText, resetDraftClockUi, startDraftClock, syncDraftClock } from './draft-clock';
 import { topBar } from './nav';
 import { click, open, page, saves } from './test-rig';
 
@@ -20,6 +21,7 @@ afterEach(() => { stop(); stop = () => {}; vi.useRealTimers(); vi.restoreAllMock
 
 const tick = async (ms: number) => { vi.advanceTimersByTime(ms); for (let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 0)); };
 const sims = (o: ReturnType<typeof open>) => o.sent.filter((m) => m.type === 'draftSim');
+const board = async (o: ReturnType<typeof open>) => o.call<DraftBoardView>({ type: 'get', view: { kind: 'draftBoard' } });
 const dayOf = (o: ReturnType<typeof open>) => o.call<DraftDayView>({ type: 'get', view: { kind: 'draftDay' } });
 /** The lottery over, another team on the clock; returns the draft, the wait and how many rival picks come before his first. */
 function begun() {
@@ -103,32 +105,65 @@ describe('a computer team on the clock', () => {
     await tick(0);
     expect(sims(o)).toHaveLength(1);
   });
-  it('"Next pick" during a wait makes exactly one pick and drops the wait: no late timer fires a second', async () => {
+  it('"Next pick" during a wait: a tick that falls due while its request is out sends nothing, one pick is made, the next team starts a fresh clock', async () => {
     const { o, at, wait } = begun();
     const root = await page(draftPage, o.app);
     stop = startDraftClock(o.app);
     await tick(3000);
-    await click(root.querySelector<HTMLButtonElement>('button[data-act="next"]')!);
-    expect(o.handler.state()!.draft!.at).toBe(at + 1);
+    const real = o.app.client.draftSim;
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => { release = r; });
+    o.app.client.draftSim = async (u: 'mine' | 'end' | 'next') => { await gate; return real(u); };
+    root.querySelector<HTMLButtonElement>('button[data-act="next"]')!.click();
+    await tick((wait.seconds + 30) * 1000);        // the old wait falls due, and more, while the click's request is out
+    release();
+    await tick(0);
     expect(sims(o)).toHaveLength(1);
-    // Past when the old wait would have fallen due: nothing more, since the next team's wait started at the click.
-    const next = dayOf(o).wait!;
-    const left = Math.min(wait.seconds, next.seconds) - 3 - 1;
-    await tick(Math.max(0, left) * 1000);
-    expect(sims(o)).toHaveLength(1);
     expect(o.handler.state()!.draft!.at).toBe(at + 1);
+    expect(root.querySelector('[data-clock="rival"]')!.textContent).toBe('3:00');
   });
-  it('"Sim to my pick" drops the wait at once', async () => {
+  it('"Sim to my pick": the same, one request, and his turn comes with no rival clock', async () => {
     const { o, wait } = begun();
     const root = await page(draftPage, o.app);
     stop = startDraftClock(o.app);
     await tick(2000);
-    await click(root.querySelector<HTMLButtonElement>('button[data-act="sim-mine"]')!);
+    const real = o.app.client.draftSim;
+    let release: () => void = () => {};
+    const gate = new Promise<void>((r) => { release = r; });
+    o.app.client.draftSim = async (u: 'mine' | 'end' | 'next') => { await gate; return real(u); };
+    root.querySelector<HTMLButtonElement>('button[data-act="sim-mine"]')!.click();
+    await tick((wait.seconds + 30) * 1000);
+    release();
+    await tick(0);
     expect(sims(o)).toHaveLength(1);
     expect(o.handler.state()!.draft!.picks[o.handler.state()!.draft!.at]!.club).toBe('VAN');
     await tick((wait.seconds + 5) * 1000);
     expect(sims(o)).toHaveLength(1);
     expect(root.querySelector('[data-clock="rival"]')).toBeNull();
+  });
+  it('auto draft on: a computer team on the clock has no wait and no request by the clock; no pace control either', async () => {
+    const { o, at } = begun();
+    o.call({ type: 'draftAuto', on: true });
+    const root = await page(draftPage, o.app);
+    stop = startDraftClock(o.app);
+    expect(root.querySelector('[data-clock="rival"]')).toBeNull();
+    expect(root.querySelector('.pace')).toBeNull();
+    await tick(600_000);
+    expect(o.sent.filter((m) => m.type === 'draftSim' || m.type === 'draftStaffPick')).toHaveLength(0);
+    expect(o.handler.state()!.draft!.at).toBe(at);
+    expect(barClockText()).toBe('');
+  });
+  it('"Sim to end": one request, the draft is over, no wait or request by the clock after it', async () => {
+    const { o } = begun();
+    o.call({ type: 'draftAuto', on: true });
+    const root = await page(draftPage, o.app);
+    stop = startDraftClock(o.app);
+    await click(root.querySelector<HTMLButtonElement>('button[data-act="sim-end"]')!);
+    expect(sims(o)).toEqual([{ type: 'draftSim', until: 'end' }]);
+    expect(dayOf(o).done).toBe(true);
+    await tick(600_000);
+    expect(sims(o)).toHaveLength(1);
+    expect(barClockText()).toBe('');
   });
   it('"At the click": no clock for the other teams and no request by itself', async () => {
     setPace('click');
@@ -215,17 +250,6 @@ describe('a computer team on the clock', () => {
     expect(sims(o)).toHaveLength(1);
     expect(o.handler.state()!.draft!.at).toBe(at + 1);
   });
-  it('a new game or a load clears a running wait', async () => {
-    const { o, at, wait } = begun();
-    await page(draftPage, o.app);
-    stop = startDraftClock(o.app);
-    await tick(2000);
-    clearClock(); dropRivalWait();
-    expect(barClockText()).toBe('');
-    await tick((wait.seconds + 10) * 1000);
-    expect(sims(o)).toHaveLength(0);
-    expect(o.handler.state()!.draft!.at).toBe(at);
-  });
   it('his own pick: his 3:00 starts and the staff pick at 0:00 as before, with no rival request in between', async () => {
     const { o } = begun();
     o.call({ type: 'draftSim', until: 'mine' });
@@ -262,14 +286,89 @@ describe('a computer team on the clock', () => {
     vi.setSystemTime(Date.now() + 1000);
     expect(barClockText()).toBe(' · COL 7:50');
   });
-  it('the band shows the "Time out" mark of a team that calls one, and no sentence or "club" anywhere in it', async () => {
+  it('a team that calls a time out: the mark shows in the band at a third of its wait and the shown clock gains 5:00', async () => {
+    const o = open(closed);
+    o.call({ type: 'lotteryReveal', all: true });
+    const st = o.handler.state()!;
+    const d0 = st.draft!;
+    const target = d0.picks.find((p) => p.club !== 'VAN' && p.round <= 2 && pickWait(st.seed, d0.year, p.overall, p.round).timeout);
+    expect(target, 'a time out in the first two rounds of this save').toBeDefined();
+    o.call({ type: 'draftAuto', on: true });
+    while (dayOf(o).onClock!.overall < target!.overall) o.call({ type: 'draftSim', until: 'next' });
+    o.call({ type: 'draftAuto', on: false });
+    const wait = dayOf(o).wait!;
+    expect(wait.timeout).toBe(true);
+    const root = await page(draftPage, o.app);
+    stop = startDraftClock(o.app);
+    const mark = () => root.querySelector<HTMLElement>('[data-clock="rival-mark"]')!;
+    const shown = () => root.querySelector('[data-clock="rival"]')!.textContent;
+    const early = Math.floor(wait.seconds / 3) - 1;
+    await tick(early * 1000);
+    expect(mark().hidden).toBe(true);
+    expect(mark().textContent).toBe('Time out');
+    expect(shown()).toBe(clockText(180 - early));
+    const late = Math.ceil(wait.seconds / 3) + 1;
+    await tick((late - early) * 1000);
+    expect(mark().hidden).toBe(false);
+    expect(shown()).toBe(clockText(180 + 300 - late));
+  });
+  it('"Pick is in" shows beside the clock only in the last two seconds of a wait at Live', async () => {
     const { o, wait } = begun();
     const root = await page(draftPage, o.app);
-    const mark = root.querySelector<HTMLElement>('[data-clock="rival-mark"]');
-    expect(wait.timeout === (mark !== null)).toBe(true);
-    if (mark !== null) expect(mark.hidden).toBe(true);
-    const band = root.querySelector('.draft-bar')!.textContent!;
-    expect(band).not.toMatch(/club/i);
-    expect(band).toContain('Live');
+    stop = startDraftClock(o.app);
+    const isIn = () => root.querySelector<HTMLElement>('[data-clock="rival-in"]')!;
+    expect(isIn().textContent).toBe('Pick is in');
+    await tick((wait.seconds - 3) * 1000);
+    expect(isIn().hidden).toBe(true);
+    await tick(1000);
+    expect(isIn().hidden).toBe(false);
+    await tick(1000);
+    expect(isIn().hidden).toBe(false);
+    await tick(1000);
+    expect(sims(o)).toHaveLength(1);
+    expect(root.querySelector<HTMLElement>('[data-clock="rival-in"]')!.hidden).toBe(true);
+  });
+  it('a pick by the clock that throws: the usual short status, no retry by itself, his "Next pick" works, the next summary starts the following wait', async () => {
+    const { o, at, wait } = begun();
+    const real = o.app.client.draftSim;
+    let n = 0;
+    o.app.client.draftSim = async (u: 'mine' | 'end' | 'next') => { n++; if (n === 1) throw new Error('boom'); return real(u); };
+    const root = await page(draftPage, o.app);
+    stop = startDraftClock(o.app);
+    await tick(wait.seconds * 1000);
+    expect(n).toBe(1);
+    expect(o.statuses.at(-1)).toBe('Not done: boom');
+    syncDraftClock(dayOf(o), Date.now(), true);      // a summary arrives: the same pick is not started again
+    await tick(600_000);
+    expect(n).toBe(1);
+    expect(o.handler.state()!.draft!.at).toBe(at);
+    await click(root.querySelector<HTMLButtonElement>('button[data-act="next"]')!);
+    expect(o.handler.state()!.draft!.at).toBe(at + 1);
+    expect(root.querySelector('[data-clock="rival"]')).not.toBeNull();
+    await tick(dayOf(o).wait!.seconds * 1000);
+    expect(o.handler.state()!.draft!.at).toBe(at + 2);
+  });
+  it('a pick by the clock that is refused stops that pick\'s wait', async () => {
+    const { o, at, wait } = begun();
+    const real = o.app.client.draftSim;
+    let n = 0;
+    o.app.client.draftSim = async (u: 'mine' | 'end' | 'next') => { n++; if (n === 1) return { summary: o.call<Summary>({ type: 'get', view: { kind: 'summary' } }), board: await board(o), refused: 'nope' }; return real(u); };
+    await page(draftPage, o.app);
+    stop = startDraftClock(o.app);
+    await tick(wait.seconds * 1000);
+    expect(n).toBe(1);
+    expect(o.statuses.at(-1)).toBe('Not done: nope');
+    const day = dayOf(o);
+    syncDraftClock(day, Date.now(), true);
+    expect(at).toBeGreaterThanOrEqual(0);
+    await tick(600_000);
+    expect(n).toBe(1);
+  });
+  it('the band: the label PACE above the three buttons, no "club", no sentence', async () => {
+    const { o } = begun();
+    const root = await page(draftPage, o.app);
+    const cell = root.querySelector('.pace-cell')!;
+    expect(cell.querySelector('.clock-k')!.textContent).toBe('Pace');
+    expect(root.querySelector('.draft-bar')!.textContent).not.toMatch(/club/i);
   });
 });
