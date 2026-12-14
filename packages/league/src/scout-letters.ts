@@ -11,7 +11,7 @@ import { isRealProspect } from './prospects';
 import { colleagueOf, noteInput, report } from './report';
 import { saidKey } from './said';
 import { BITS, type Feeling } from './scout-bits';
-import { note, type NoteInput } from './scout-note';
+import { note, noteParts, type NoteInput } from './scout-note';
 import { sendScout, staffRead, staffView, tripScout } from './scouting';
 import { earlier, remember, say, standingWith, todayOf, toldNow, type Choice, type Message } from './talk';
 import { TUNING } from './tuning';
@@ -103,6 +103,18 @@ function monthOf(st: LeagueState): number | null {
   return step <= 5 ? step : null;
 }
 
+/** Words in a text (anything with a letter in it). */
+const wordsOf = (t: string): number => t.split(/\s+/).filter((w) => /[a-z]/i.test(w)).length;
+
+/**
+ * The note input a letter is built from, on the state it is written on: what he said lately said another way (`toldNow`), at most `cap.letter` findings; a second letter (`again`)
+ * no lead, at most one finding he had not told the GM about this man, a night he had not told, his push.
+ */
+function forLetter(st: LeagueState, scoutId: string, p: Prospect, input: NoteInput, again: boolean): NoteInput {
+  const base: NoteInput = { ...input, told: toldNow(st, scoutId), cap: L.cap.letter };
+  return again ? { ...base, again: true, heard: lettersAbout(st, scoutId, p.id).map((m) => m.text.toLowerCase()) } : base;
+}
+
 type Candidate = { p: Prospect; input: NoteInput | null; text: string | null; sent: boolean; score: number; kind: 'trip' | 'again'; moved: { moved: Moved; up: boolean } | null; knew: Knew; seen: number };
 
 /**
@@ -126,13 +138,22 @@ export function scoutLetters(st: LeagueState, before: Record<string, number[]> |
       const wasSent = (sent ?? []).includes(p.id) && tripScout(st, p.id) === scout.id;
       const input = noteInput(st, p);
       const lead = input !== null && input.scout.id === scout.id;
-      const text = lead ? note({ ...input, told: toldNow(st, scout.id) }) : null;
-      if (text === null && !wasSent) continue;
       const seen = st.viewings?.[p.id]?.[i] ?? 0;
       const view = staffView(st, p);
       const knew: Knew = { seen, sure: view.scouted ? view.sure : 'low' };
       const prev = lettersAbout(st, scout.id, p.id).pop();
       const moved = prev === undefined || !lead ? null : movedSince(prev, input.feeling, knew);
+      const li = lead ? forLetter(st, scout.id, p, input, prev !== undefined && moved !== null) : null;
+      let text = li === null ? null : note(li);
+      // Fewer than four words is not a letter (T.7): a man he was sent to see gets "not much to tell you" instead.
+      if (text !== null && wordsOf(text) < L.minWords) text = null;
+      if (text === null && !wasSent) continue;
+      if (!wasSent && lead) {
+        // He says why, or he waits (T.5): a man he is against, once he knows a worry about him.
+        if ((input.feeling === 'against' || input.feeling === 'bust') && !input.found.some((f) => f.side === 'minus')) continue;
+        // A man he is fine with is a letter only for a night worth telling, told in it (T.4).
+        if (input.feeling === 'fine' && !(input.night?.big === true && noteParts(li!).saw !== null)) continue;
+      }
       // Nothing new: the same words he wrote last time, with nothing moved, are not written again (a man he was sent to see is reported on all the same).
       if (!wasSent && prev !== undefined && moved === null && prev.text === text) continue;
       const talk = lead ? input.persona.talk : 2;
@@ -157,7 +178,8 @@ export function scoutLetters(st: LeagueState, before: Record<string, number[]> |
 function letterOf(st: LeagueState, scout: Scout, c: Candidate, stamp: string): Omit<Message, 'id' | 'date'> {
   const rep = report(st, c.p);
   // His words are made now, after any letter he wrote before this one: what he said lately is said another way (`toldNow`).
-  const said = c.input === null ? null : note({ ...c.input, told: toldNow(st, scout.id) });
+  const said0 = c.input === null || c.text === null ? null : note(forLetter(st, scout.id, c.p, c.input, c.kind === 'again'));
+  const said = said0 !== null && wordsOf(said0) >= L.minWords ? said0 : null;
   let text: string;
   if (said === null) {
     const read = staffRead(st, c.p);
@@ -189,7 +211,8 @@ export function askScoutAbout(st: LeagueState, prospectId: string): LeagueState 
   const ask = BITS.gm.ask[Math.floor(unit(hashString(`ask|${key}`)) * BITS.gm.ask.length)]!;
   let out = say(st, { who: scout.id, from: 'me', kind: 'asked', prospect: { id: p.id, name: p.name }, text: fill(ask, { last: lastName(p) }) });
   const input = by.views >= MIN_VIEWS ? noteInput(st, p) : null;
-  const said = input === null ? null : note({ ...input, more: 1, told: toldNow(st, scout.id) });
+  const said0 = input === null ? null : note({ ...input, more: 1, cap: L.cap.answer, told: toldNow(st, scout.id) });
+  const said = said0 !== null && wordsOf(said0) >= L.minWords ? said0 : null;
   let text: string;
   if (input === null || said === null) text = thinLine(by.views, null, `thin|${key}`);
   else {

@@ -252,6 +252,8 @@ export const BITS: Bits = {
       "up must|I'm past liking him.", "up|Saw him {more}. He's grown on me.", "up for must|Been back to see him {more}. I like him more than I did.",
       "still|Went back {more}. Didn't change my mind, just made me surer.", "still|Saw him {more}, and I'm surer about him now.",
       "still against bust|Went back {more}. Same kid, I'm just surer of it now.",
+      "still|Saw him {more}. I trust what I told you more now.", "still|Went back {more}. I feel better about what I told you.",
+      "still against bust|Saw him {more}. Nothing I saw changes it.", "still against bust|Been back {more}. Still not buying it.",
     ],
     cooler: [
       "I've cooled on him some.", "Saw him {more}. I'm not as high on him as I was.", "for fine|Still like him, but not like I did.",

@@ -30,11 +30,14 @@ export const TUNING = {
     /**
      * A scout's letter after a month (scout-letters.ts): a man's score is `feel[feeling]` x `talkFactor[talk - 1]` x (1 + `listen` x his standing with the GM) x 2 for a man the GM sent
      * him to see x `repeat` for a man he has written about with nothing moved since. He writes about the top man when the month's draw is under his score (at most 1), the second when
-     * the same draw is under the second's score x `second`. `moreViews`: the games more of a man since his last letter that count as something moved. `feel` is the plan's
-     * { must 0.9, bust 0.6, for 0.45, against 0.3, fine 0.12 } raised in its order (Task 2): with those, a quiet scout's must man went unwritten half the time and the head scout, who is
-     * rarely the lead scout on anyone, wrote 0 or 1 letters a season.
+     * the same draw is under the second's score x `second`. `moreViews`: the games more of a man since his last letter that count as something moved. `feel`: the plan's with
+     * `must` and `bust` raised (a quiet scout's must man went unwritten half the time) and `for` (ruling T.4). A letter names at most `cap.letter` findings, an answer when asked
+     * `cap.answer`; one of fewer than `minWords` words is not sent (T.6, T.7).
      */
-    letter: { feel: { must: 1.25, bust: 0.8, for: 0.65, against: 0.55, fine: 0.45 }, talkFactor: [0.75, 1, 1.3], listen: 0.3, repeat: 0.15, second: 0.35, moreViews: 3 },
+    letter: {
+      feel: { must: 1.25, bust: 0.8, for: 0.65, against: 0.3, fine: 0.12 }, talkFactor: [0.75, 1, 1.3], listen: 0.3, repeat: 0.15, second: 0.35, moreViews: 3,
+      cap: { letter: 2, answer: 3 }, minWords: 4,
+    },
   },
   /** Season milestones (regular season): goals and points. */
   milestones: { goals: [20, 30, 40, 50, 60], points: [50, 75, 100, 125], goalieWins: [30, 40] },

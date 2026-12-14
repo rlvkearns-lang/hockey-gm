@@ -438,7 +438,7 @@ function sawOf(st: LeagueState, p: Prospect, feeling: Feeling): GameLine[] {
 function nightOf(g: GameLine | undefined, p: Prospect): Night | null {
   if (g === undefined) return null;
   const goalie = p.position === 'G', share = g.sa === 0 ? 0 : (g.sa - g.ga) / g.sa;
-  return { did: didOf(g, goalie), opponent: g.opponent, good: goalie ? share >= 0.92 : g.g + g.a > 0, bad: goalie ? share < 0.9 : g.g + g.a === 0 };
+  return { did: didOf(g, goalie), opponent: g.opponent, good: goalie ? share >= 0.92 : g.g + g.a > 0, bad: goalie ? share < 0.9 : g.g + g.a === 0, big: goalie ? share >= 0.92 : g.g + g.a >= 2 };
 }
 
 /** The draft round a rank falls in (32 a round), at most the seventh. */

@@ -116,9 +116,17 @@ export type NoteInput = {
    * What he said lately, lower-cased (`talk.ts` `toldOf`): a piece or a sentence he said is said another way when there is one, and a night he told is not told again. Absent: nothing.
    */
   told?: readonly string[];
+  /** Set by a letter only (the panel's note never has it): the most findings named (a night or a push is not one). */
+  cap?: number;
+  /**
+   * Set by a second letter only: no lead; of the findings, at most one he has not told the GM about this man before (`heard`: what he told him, lower-cased); a night he has not told
+   * when there is one; his push. A note of no finding (a night or a push alone) is possible.
+   */
+  again?: true;
+  heard?: readonly string[];
 };
 /** A game the staff watched, as a note can tell it: `good` (a skater with a point, a goalie at .920 or better) for a man he likes, `bad` (no point, under .900) for one he does not. */
-export type Night = { did: string; opponent: string; good: boolean; bad: boolean };
+export type Night = { did: string; opponent: string; good: boolean; bad: boolean; /** A night worth a letter of its own: two points or more (a goalie: a good night). */ big?: boolean };
 type Side = 'plus' | 'minus';
 type Chosen = { key: string; side: Side; text: string; weight: number };
 
@@ -281,6 +289,14 @@ function chosen(input: NoteInput): { list: Chosen[]; flipped: boolean; standout:
   if (flipped) own = own === 'plus' ? 'minus' : 'plus';           // nothing on his side is known: he speaks from the side there is
   if (sides[own].length === 0) return { list: [], flipped, standout: false };
   const other: Side = own === 'plus' ? 'minus' : 'plus';
+  if (input.again === true) {
+    // A second letter: one finding he has not told the GM about before, if any.
+    const heard = input.heard ?? [];
+    const isNew = (c: Chosen): boolean => !(PARTS[c.side][c.key] ?? []).some((p) => { const t = fill(p.text, input.slots).toLowerCase(); return t !== '' && heard.some((h) => h.includes(t)); });
+    const pick = sides[own].find(isNew);
+    return { list: pick === undefined ? [] : [pick], flipped, standout: false };
+  }
+  const cap = input.cap ?? Infinity;
   if (stand !== null) {
     const s = sides.plus[0]!;                                      // the standout, first of his side
     // He gives it room: then one thing more, from his own side (a man he is against: what he holds against him); for a man he likes, some of the time he stays on it.
@@ -292,10 +308,10 @@ function chosen(input: NoteInput): { list: Chosen[]; flipped: boolean; standout:
       if (more.length > 0) next = { key: s.key, side: 'plus', text: pickPart(more, placeOf(prospectId), hashString(`${scout.id}|dwell|${s.key}`)).text, weight: s.weight };
     }
     const list = next === undefined ? [s] : [s, next];
-    for (const c of sides[own]) if (list.length < 2 + (input.more ?? 0) && !list.some((x) => x.key === c.key && x.side === c.side)) list.push(c);
-    return { list, flipped, standout: true };
+    for (const c of sides[own]) if (list.length < Math.min(cap, 2 + (input.more ?? 0)) && !list.some((x) => x.key === c.key && x.side === c.side)) list.push(c);
+    return { list: list.slice(0, cap), flipped, standout: true };
   }
-  const n = (persona.talk === 3 ? 3 : 2) + (input.more ?? 0);
+  const n = Math.min(cap, (persona.talk === 3 ? 3 : 2) + (input.more ?? 0));
   const withOther = sides[other].length > 0 && sides[own].length >= 1 && unit(hashString(`other|${input.seed}|${scout.id}|${prospectId}`)) < N.other;
   return { list: [...(withOther ? [sides[other][0]!] : []), ...sides[own].slice(0, withOther ? n - 1 : n)], flipped, standout: false };
 }
@@ -309,23 +325,24 @@ function chosen(input: NoteInput): { list: Chosen[]; flipped: boolean; standout:
 export function noteParts(input: NoteInput): { lead: string | null; pieces: { key: string; side: Side; text: string }[]; saw: string | null; push: string | null; flipped: boolean } {
   const picked = chosen(input);
   let pieces = picked.list;
-  if (pieces.length === 0) return { lead: null, pieces: [], saw: null, push: null, flipped: picked.flipped };
+  const again = input.again === true;
+  if (pieces.length === 0 && !again) return { lead: null, pieces: [], saw: null, push: null, flipped: picked.flipped };
   const { seed, scout, prospectId, feeling } = input, key = `${seed}|${scout.id}|${prospectId}`, h = hashString(`join|${key}`);
   const likes = PLUS_FEELINGS.includes(feeling);
-  let lead = feeling !== 'fine' && !topLead(input) && unit(hashString(`lead|${key}`)) < N.lead ? sentenceOf(PARTS.lead[feeling], input, `lead:${feeling}`) : null;
+  let lead = !again && feeling !== 'fine' && !topLead(input) && unit(hashString(`lead|${key}`)) < N.lead ? sentenceOf(PARTS.lead[feeling], input, `lead:${feeling}`) : null;
   // Speaking from the other side (nothing he holds against a man he is against is known yet, or nothing he likes in a man he wants), he says the turn: he still would not, or still would.
   // A man at the top he is fine with gets the pushes said of a kid everybody has at the very top; one he must have or is for keeps the urgency of those.
   const pushList = picked.flipped ? (likes ? PARTS.turn.for : PARTS.turn.against) : PARTS.push[input.standing === 'top' && feeling === 'fine' ? 'top' : feeling];
   // A push with a class-wide claim (`class`) only for a man with a real standout.
   const wideOk = leadOf(input)?.wide === true;
-  let push = picked.flipped || unit(hashString(`push|${key}`)) < N.push[feeling]
+  let push = picked.flipped || again || unit(hashString(`push|${key}`)) < N.push[feeling]
     ? sentenceOf((pushList ?? []).filter((p) => wideOk || p.wide !== true), input, picked.flipped ? `turn:${likes}` : `push:${feeling}`, lead?.includes('{board}') === true) : null;
   // The night.
   let saw: string | null = null;
   const night = input.night;
   // A piece that is itself a night he watched is the night of this note.
   const toldNight = pieces.some((p) => NIGHT.has(p.text));
-  if (!picked.standout && !toldNight && night !== undefined && night !== null && !nightTold(night, input) && (likes ? night.good : night.bad) && unit(hashString(`saw|${key}`)) < N.saw) {
+  if (!picked.standout && !toldNight && night !== undefined && night !== null && !nightTold(night, input) && (likes ? night.good : night.bad) && (again || unit(hashString(`saw|${key}`)) < N.saw)) {
     const slots = { did: night.did, opp: night.opponent };
     const ok = PARTS.saw[likes ? 'good' : 'bad'].filter((p) => fill(p.text, slots).length <= SAW_MAX);
     if (ok.length > 0) {
@@ -420,16 +437,16 @@ function sentenceOf(list: readonly Part[] | undefined, input: NoteInput, kind: s
 /** The parts joined: the lead, the body, the night, the push. */
 function joinParts(lead: string | null, pieces: readonly Chosen[], saw: string | null, push: string | null, input: NoteInput, h: number, standout: boolean): string {
   const body = bodyOf(pieces.map((p) => ({ side: p.side, text: fill(p.text, input.slots) })), h, standout);
-  return [lead === null ? null : fill(lead, input.slots), body, saw, push === null ? null : fill(push, input.slots)].filter((x) => x !== null).join(' ');
+  return [lead === null ? null : fill(lead, input.slots), body, saw, push === null ? null : fill(push, input.slots)].filter((x) => x !== null && x !== '').join(' ');
 }
 
 /** The note: a lead sentence some of the time, the pieces joined as speech, a night he watched some of the time, a push some of the time; at most `NOTE_MAX` characters; null with no piece to say. */
 export const NOTE_MAX = 260;
 export function note(input: NoteInput): string | null {
   const parts = noteParts(input);
-  if (parts.pieces.length === 0) return null;
+  if (parts.pieces.length === 0 && parts.saw === null && parts.push === null) return null;
   const key = `${input.seed}|${input.scout.id}|${input.prospectId}`;
   const stand = standoutOf(input);
   const pieces = parts.pieces.map((p) => ({ ...p, weight: 0 }));
-  return joinParts(parts.lead, pieces, parts.saw, parts.push, input, hashString(`join|${key}`), stand !== null && pieces[0]!.key === stand);
+  return joinParts(parts.lead, pieces, parts.saw, parts.push, input, hashString(`join|${key}`), stand !== null && pieces.length > 0 && pieces[0]!.key === stand);
 }

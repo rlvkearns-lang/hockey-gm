@@ -4,7 +4,7 @@ import prospectsJson from '@hockey/data/prospects.json';
 import { answerLetter, askScoutAbout, newLeague, sendScout, simUntil, tripScout, type LeagueState, type Message, type ProspectsFile } from '../src/index';
 import { noteInput } from '../src/report';
 import { BITS, type Feeling } from '../src/scout-bits';
-import { note } from '../src/scout-note';
+import { note, noteParts, type NoteInput } from '../src/scout-note';
 import { draftYear } from '../src/draft';
 import { isRealProspect } from '../src/prospects';
 import { fakeSim, leagueFile } from './helpers';
@@ -39,6 +39,11 @@ const AGAIN_OPEN = Object.values(BITS.again).flat().map((raw) => { const t = raw
 const openingOf = (text: string): string | null => { for (const r of AGAIN_OPEN) { const m = r.exec(text); if (m !== null) return m[0]; } return null; };
 const THIN = BITS.asked.thin.map((raw) => (raw.includes('|') ? raw.slice(raw.indexOf('|') + 1) : raw));
 const isThin = (text: string): boolean => THIN.some((t) => new RegExp(`^${esc(t).replace(/\\\{\w+\\\}/g, '.+')}$`).test(text));
+/** The words of a letter or reply after its opening, counted. */
+const wordsOf = (t: string): number => t.split(/\s+/).filter((w) => /[a-z]/i.test(w)).length;
+/** The note input a letter is built from: at most two findings; an `again` letter one new finding, a new night and his push (T.6). */
+const letterInput = (st: LeagueState, m: Message, input: NoteInput): NoteInput =>
+  m.kind === 'again' ? { ...input, cap: 2, again: true, heard: before(st, m).map((x) => x.text.toLowerCase()) } : { ...input, cap: 2 };
 /** What he wrote or said about the man before this message (his letters and answers), newest last. */
 const before = (st: LeagueState, m: Message): Message[] => (st.talk?.messages ?? []).filter((x) => x.id < m.id && x.who === m.who && x.from === 'them' && x.prospect?.id === m.prospect?.id && ['trip', 'again', 'reply'].includes(x.kind));
 
@@ -51,7 +56,7 @@ describe('a scout writes after a month', () => {
         const p = st.prospects!.find((q) => q.id === m.prospect!.id)!;
         const input = noteInput(st, p)!;
         expect(input.scout.id, m.text).toBe(m.who);
-        const want = note(input);
+        const want = note(letterInput(st, m, input));
         if (m.kind === 'again') {
           const open = openingOf(m.text);
           expect(open, m.text).not.toBeNull();
@@ -64,13 +69,15 @@ describe('a scout writes after a month', () => {
     expect(checked).toBeGreaterThan(10);
   });
 
-  it('over the season each scout writes between 2 and 14 letters, and some scout wrote none in some month', () => {
+  it('over the season no scout writes more than 14 letters, the staff 8 to 30, and some scout wrote none in some month (T.3)', () => {
     let quietMonth = false;
     for (const seed of SEEDS) {
       const list = months.get(seed)!, last = list[list.length - 1]!;
+      const total = letters(last).length;
+      expect(total, `${seed}`).toBeGreaterThanOrEqual(8);
+      expect(total, `${seed}`).toBeLessThanOrEqual(30);
       for (const s of last.scouts!) {
         const n = letters(last).filter((m) => m.who === s.id).length;
-        expect(n, `${seed} ${s.id}`).toBeGreaterThanOrEqual(2);
         expect(n, `${seed} ${s.id}`).toBeLessThanOrEqual(14);
         if (FIRSTS.some((d) => !letters(last).some((m) => m.who === s.id && m.date === d))) quietMonth = true;
       }
@@ -148,6 +155,83 @@ describe('a scout writes after a month', () => {
   });
 });
 
+describe('a letter is a man talking, not the card (round 2)', () => {
+  /** Every letter of both seeds with the state of its day and its man's note input (thin letters aside). */
+  const all = (): { st: LeagueState; m: Message; input: NoteInput }[] => {
+    const out: { st: LeagueState; m: Message; input: NoteInput }[] = [];
+    for (const seed of SEEDS) months.get(seed)!.forEach((st, i) => {
+      for (const m of dated(st, FIRSTS[i]!)) {
+        if (isThin(m.text)) continue;
+        out.push({ st, m, input: noteInput(st, st.prospects!.find((q) => q.id === m.prospect!.id)!)! });
+      }
+    });
+    return out;
+  };
+
+  it('a fine letter tells a night worth telling (two points or more, a goalie\'s good night), and fine letters are under 15% of a season\'s letters (T.4)', () => {
+    let fine = 0, total = 0;
+    for (const { st, m, input } of all()) {
+      total++;
+      if (m.feeling !== 'fine') continue;
+      fine++;
+      expect(input.night?.big, m.text).toBe(true);
+      expect(noteParts(letterInput(st, m, input)).saw, m.text).not.toBeNull();
+    }
+    expect(total).toBeGreaterThan(0);
+    expect(fine / total).toBeLessThan(0.15);
+  });
+
+  it('an against or bust letter comes only once he knows a worry about the man (T.5)', () => {
+    for (const { m, input } of all()) if (m.feeling === 'against' || m.feeling === 'bust') expect(input.found.some((f) => f.side === 'minus'), m.text).toBe(true);
+  });
+
+  it('a letter names at most two findings; an `again` letter no lead and at most one finding he had not told before (T.6)', () => {
+    let agains = 0;
+    for (const { st, m, input } of all()) {
+      const parts = noteParts(letterInput(st, m, input));
+      expect(parts.pieces.length, m.text).toBeLessThanOrEqual(2);
+      if (m.kind !== 'again') continue;
+      agains++;
+      expect(parts.lead, m.text).toBeNull();
+      expect(parts.pieces.length, m.text).toBeLessThanOrEqual(1);
+      const heard = before(st, m).map((x) => x.text.toLowerCase());
+      for (const p of parts.pieces) {
+        const raws = (BITS as unknown as Record<string, Record<string, string[]>>)[p.side]![p.key]!;
+        const said = raws.some((r) => { const t = (r.includes('|') ? r.slice(r.indexOf('|') + 1) : r).toLowerCase(); return !t.includes('{') && heard.some((h) => h.includes(t)); });
+        expect(said, m.text).toBe(false);
+      }
+    }
+    expect(agains).toBeGreaterThan(0);
+  });
+
+  it('an answer when asked names at most three findings', () => {
+    const st = months.get(5)![3]!, year = draftYear(st);
+    let n = 0;
+    for (const p of st.prospects!.filter((q) => q.club === null && q.year === year && !isRealProspect(q))) {
+      const input = noteInput(st, p);
+      if (input === null) continue;
+      n++;
+      expect(noteParts({ ...input, persona: { ...input.persona, talk: 3 }, more: 1, cap: 3 }).pieces.length).toBeLessThanOrEqual(3);
+    }
+    expect(n).toBeGreaterThan(20);
+  });
+
+  it('no letter or answer is under four words after its opening (T.7)', () => {
+    for (const { m } of all()) {
+      const open = m.kind === 'again' ? openingOf(m.text) : null;
+      expect(wordsOf(open === null ? m.text : m.text.slice(open.length)), m.text).toBeGreaterThanOrEqual(4);
+    }
+    const st = months.get(5)![3]!, year = draftYear(st);
+    let asked = st, n = 0;
+    for (const p of st.prospects!.filter((q) => q.club === null && q.year === year && !isRealProspect(q) && (st.viewings?.[q.id] ?? []).length > 0)) {
+      asked = askScoutAbout(asked, p.id); n++;
+      const a = asked.talk!.messages.at(-1)!;
+      expect(isThin(a.text) || wordsOf(a.text) >= 4, a.text).toBe(true);
+    }
+    expect(n).toBeGreaterThan(20);
+  });
+});
+
 describe('he does not say it the same way twice', () => {
   it('a later letter on a man tells no night he told before, and no `again` letter opens as his last one did', () => {
     let nights = 0;
@@ -187,6 +271,10 @@ describe('the new banks', () => {
       expect(SELF.test(t), raw).toBe(false);
     }
     expect(new Set(all.map((r) => r.toLowerCase())).size).toBe(all.length);
+  });
+  it('has four `still` openings for any feeling and three for a man he is against (round 2)', () => {
+    expect(BITS.again.surer.filter((r) => r.startsWith('still|')).length).toBeGreaterThanOrEqual(4);
+    expect(BITS.again.surer.filter((r) => r.startsWith('still against bust|')).length).toBeGreaterThanOrEqual(3);
   });
   it('a "same" sentence claims no count under three, and "once" lines are the only ones that say he saw him one game', () => {
     for (const raw of BITS.again.same) expect(/\b(once|twice|a couple)\b/i.test(raw), raw).toBe(false);
