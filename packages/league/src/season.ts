@@ -391,6 +391,20 @@ function clinchNews(st: LeagueState, d: number, clubs: Map<string, ClubState>, c
   }
 }
 
+/**
+ * The trade step (leagues made with `trades`) for each calendar day from `from` to `to` on the working copy, `st.day` as it is then and put back after: a day's attempts are made once, when
+ * the day begins, and a day without games is a day. `tradeDay` works on a fresh object (values are kept per state object) and its result is copied back; a closed window only lets offers lapse.
+ */
+function mornings(st: LeagueState, from: number, to: number, staff: boolean): void {
+  if (st.trade === undefined) return;
+  const keep = st.day;
+  for (let x = from; x <= to; x++) {
+    st.day = x;
+    Object.assign(st, tradeDay({ ...st }, { staff }));
+  }
+  st.day = keep;
+}
+
 const isMine = (st: LeagueState, s: GameSlot) => s.home === st.userClub || s.away === st.userClub;
 
 /**
@@ -402,8 +416,8 @@ function playDay(st: LeagueState, sim: GameSimulator, mineOnly = false, staff = 
   const idx = dayIndex(st.schedule);
   const d = st.phase === 'done' ? null : firstDayFrom(idx, st.day);
   if (d === null) return 0;
-  // Trades (leagues made with them): the day's step before its games. It works on a fresh object (values are kept per state object) and its result is put back on the working copy.
-  if (st.trade !== undefined) Object.assign(st, tradeDay({ ...st }, { staff }));
+  // Trades (leagues made with them): a day's attempts are made when it begins (the end of the day before, below); here is the catch for a first day, a save made before this and the days of a gap.
+  mornings(st, st.day, d, staff);
   // Growth: the first of a month is a step when the counter reaches it, before any game of that day: so a first passed
   // over without games (a gap in the schedule) is stepped here, before the day's games.
   const lastClosed = st.growth ? lastClosedBefore(idx, d) : -1;
@@ -461,6 +475,8 @@ function playDay(st: LeagueState, sim: GameSimulator, mineOnly = false, staff = 
     for (const n of step.news) pushNews(st, d, n);
     if (st.playoffs!.champion !== null) st.phase = 'done';
   }
+  // The new day has begun: its trade attempts (offers that ran out lapse when the window shuts).
+  mornings(st, st.day, st.day, staff);
   return todo.length;
 }
 
@@ -558,7 +574,9 @@ export function simUntil(state: LeagueState, sim: GameSimulator, stop: SimStop, 
     if (st.phase !== 'done' && st.day < target!) {
       // The days before the date are played; the counter jumps over days without games: steps for firsts passed.
       growStep(st, st.day, target!);
+      const from = st.day;
       st.day = target!;
+      mornings(st, from, target!, opts?.staff === true);
     }
     return done === 0 && st.day === state.day ? state : st;
   }

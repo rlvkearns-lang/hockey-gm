@@ -462,9 +462,11 @@ export const TUNING = {
     /**
      * Computer teams' own trades and their offers to the GM (trade-day.ts): the mean attempts a day, `early` from day 0 rising in a line over the `lastDays` before the deadline to `late`, `deadline` on
      * deadline day, `draft` the day the draft opens, `summer` on each free-agency day and when the summer completes; the weights of a rental / hockey / cap trade; `rentalAge`: a man this old or older
-     * on an ending contract is a rental; `blockLift`: a team on the GM's block is this much likelier as a partner; `maxOffers`: offers waiting at once.
+     * on an ending contract is a rental; `blockLift`: a team on the GM's block is this much likelier as a partner; `maxOffers`: offers waiting at once. A team out of a playoff place sells only after `afterGames` games. A hockey attempt looks at the `pairs` closest pairs in plain value, tries up to `hockeyTries` of those the rules allow (closest first) and lets the lower side add one of its
+     * `picks` least valuable picks; a cap attempt is for a team at `tight` (a share) of the limit or over, tries its `capMen` lowest-valued men, each to the `takers` teams with the most room.
      */
-    day: { early: 0.12, late: 2.5, lastDays: 10, deadline: 10, draft: 6, summer: 0.5, rental: 0.5, hockey: 0.3, cap: 0.2, rentalAge: 27, blockLift: 2, maxOffers: 3 },
+    day: { early: 0.12, late: 2.5, lastDays: 10, deadline: 10, draft: 6, summer: 0.5, rental: 0.5, hockey: 0.3, cap: 0.2, rentalAge: 27, blockLift: 2, maxOffers: 3,
+      afterGames: 50, pairs: 30, hockeyTries: 3, picks: 12, tight: 0.99, takers: 4, capMen: 2 },
   },
   /** The draft clock (draft-wait.ts), in real seconds. */
   draftClock: {
