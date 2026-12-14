@@ -445,3 +445,30 @@ describe('final fixes: comps, clashes, work words', () => {
     expect(moved).toBeGreaterThan(50);
   });
 });
+
+describe('a kid who arrives nearly ready is not called slow to develop', () => {
+  const R = TUNING.prospects.gap.ready;
+  /** The ready draw as `levelAt` makes it (prospects.ts): a ceiling of `R.ceil` or more and his own `prospect:ready` stream under `R.chance`. */
+  const fired = (seed: number, id: string, ceil: number): boolean => ceil >= R.ceil && streamOf(seed, id, 'prospect:ready')() < R.chance;
+  const words = (st: LeagueState, p: Prospect): string[] => report(watchedBy(st, [p], 15, scout({ ability: 1 })), p)?.character?.words ?? [];
+  /** Ids whose growth-timing draw is late enough that a not-ready kid (ceiling under the bar) has "Slow to develop", and whose ready draw fires at a ceiling of 92. */
+  const pairs = (): { st: LeagueState; ready: Prospect; plain: Prospect }[] => {
+    const st = fresh[0]!, tpl = st.prospects!.find((q) => q.position !== 'G')!, out: { st: LeagueState; ready: Prospect; plain: Prospect }[] = [];
+    for (let i = 0; i < 4000 && out.length < 5; i++) {
+      const id = `slow${i}`;
+      if (gauss(streamOf(st.seed, id, 'prospect-grow:timing')) > -F.early || !fired(st.seed, id, 92)) continue;
+      const plain = { ...tpl, id, ceil: R.ceil - 1 }, ready = { ...tpl, id, ceil: 92 };
+      if (fired(st.seed, id, plain.ceil) || !words(st, plain).includes('Slow to develop')) continue;
+      out.push({ st, ready, plain });
+    }
+    return out;
+  };
+  it('a ready kid whose timing draw is late has no "Slow to develop"; the same draw without the ready draw still has it', () => {
+    const list = pairs();
+    expect(list.length).toBeGreaterThanOrEqual(3);
+    for (const { st, ready, plain } of list) {
+      expect(words(st, plain)).toContain('Slow to develop');
+      expect(words(st, ready)).not.toContain('Slow to develop');
+    }
+  });
+});
