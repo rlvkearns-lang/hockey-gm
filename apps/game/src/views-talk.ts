@@ -3,16 +3,20 @@
  * a line's words are the AI's when they were kept (`ai ?? text`). A line carries `ai` only while the AI may still be asked for it: a scout's letter whose facts key is today's key, or a
  * line at the draft while that draft is open. A scout's `ability`, `leaning` and `sure` and a person's standing never reach a view.
  */
-import { earlier, isThinLine, letterReport, personasOf, report, saidKey, staffView, talkToday, threadOf, threads, type CompPlayer, type LeagueState, type Message, type Prospect, type Region } from '@hockey/league';
+import { cardState, earlier, gmFrom, isThinLine, letterReport, personasOf, report, saidKey, staffView, talkToday, threadOf, threads, type CompPlayer, type LeagueState, type Message, type Prospect, type Region } from '@hockey/league';
 import { monthDay } from './format';
-import { promptForMessage, type Before, type Facts } from './ai-voice';
+import { isGmKind, isScoutKind, promptForMessage, type Before, type Facts } from './ai-voice';
 import type { TalkLine, TalkListView, TalkThreadView } from './protocol';
 import { classYear, ofOlderClass, stepLeft } from './views-prospects';
+import { cardView, gmPromptOf } from './views-trade';
 
 /** The job a scout is given on the page: his place by region. */
 const JOB: Record<Region, string> = { west: 'Scout, Western Canada', ontario: 'Scout, Ontario', quebec: 'Scout, Quebec', usa: 'Scout, U.S.', nordic: 'Scout, Sweden and Finland', east: 'Scout, Eastern Europe', any: 'Head scout' };
 
 const who = (st: LeagueState, id: string): { name: string; job: string } => {
+  // Another team's GM: his name and "GM, <his team's name>".
+  const gm = gmFrom(st, id);
+  if (gm !== null) return { name: gm.name, job: `GM, ${st.clubs.find((c) => c.id === gm.team)?.name ?? gm.team}` };
   const s = (st.scouts ?? []).find((x) => x.id === id);
   return s === undefined ? { name: id, job: '' } : { name: s.name, job: JOB[s.region] };
 };
@@ -93,8 +97,13 @@ function factsOf(st: LeagueState, m: Message, past?: readonly CompPlayer[]): { f
   };
 }
 
-/** The prompt that asks the AI for one message, with what the scout said before about the man; null when it is not to be asked. */
+/**
+ * The prompt that asks the AI for one message: a GM's message goes to `promptForGm`, a scout's to `promptForMessage` with what the scout said before about the man; null when it is not to be asked
+ * (a line of the GM's own, a line kept already, a scout's line whose facts no longer stand).
+ */
 export function promptOf(st: LeagueState, m: Message, past?: readonly CompPlayer[]): { k: string; prompt: string } | null {
+  if (isGmKind(m.kind)) return gmPromptOf(st, m);
+  if (!isScoutKind(m.kind)) return null;
   const f = factsOf(st, m, past);
   return f === null || m.k === undefined ? null : { k: m.k, prompt: promptForMessage(f.facts, { kind: m.kind, before: f.before, ...(f.meant === undefined ? {} : { meant: f.meant }) }) };
 }
@@ -122,6 +131,17 @@ export function talkThreadView(st: LeagueState, id: string, past?: readonly Comp
       prospect: m.prospect === undefined ? null : { id: ids.has(m.prospect.id) ? m.prospect.id : null, name: m.prospect.name },
       choices: m.picked === undefined ? choicesOf(m) : [], picked: m.picked ?? null, ai: ask.get(m.id) ?? null,
     };
+    if (gmFrom(st, m.who) !== null) {
+      // A GM's line: its cards (an offer's card says where the offer stands) and what he decided; an open offer carries its three choices.
+      const state = cardState(st, m);
+      line.kind = m.kind;
+      if (m.cards !== undefined) line.cards = m.cards.map((c) => cardView(st, c, m.kind === 'offer' ? state : null));
+      if (m.yes !== undefined) line.yes = m.yes;
+      if (m.reason !== undefined) line.reason = m.reason;
+      if (m.about !== undefined) line.about = { ...m.about };
+      if (m.men !== undefined) line.men = m.men.map((x) => ({ ...x }));
+      line.choices = state === 'open' && m.picked === undefined ? (m.choices ?? []).map((c) => ({ ...c })) : [];
+    }
     // "Noted": his own short line under the letter, on his side (a negative id: a line of the page, never asked for, never answered).
     if (m.picked !== 'noted') return [line];
     return [line, { id: -m.id, date: '', mine: true, text: NOTED, prospect: null, choices: [], picked: null, ai: null }];

@@ -8,10 +8,10 @@
  * dynamic import and replays the requests still waiting. The page then pauses while it sims, and says so.
  */
 import type { CompsFile } from '@hockey/data';
-import type { Terms, CareersFile, ClubPatch, LeagueFile, ProspectsFile, RecordsFile, SimStop } from '@hockey/league';
+import type { Terms, CareersFile, ClubPatch, Deal, LeagueFile, PicksFile, ProspectsFile, RecordsFile, SimStop } from '@hockey/league';
 import type { Focus } from '@hockey/league';
 import type { Said } from '@hockey/league';
-import type { TalkAiReply, TalkReply, AutoScoutReply, SaidAiReply, DraftReply, FromWorker, MarketReply, Request, ScratchReply, SendScoutReply, SimReply, StarReply, Summary, ToWorker, ViewRequest, Views } from './protocol';
+import type { TalkAiReply, TalkReply, AutoScoutReply, SaidAiReply, DraftReply, FromWorker, MarketReply, Request, ScratchReply, SendScoutReply, SimReply, StarReply, Summary, ToWorker, TradeReply, ViewRequest, Views } from './protocol';
 
 type Pending = { req: ToWorker; resolve: (v: unknown) => void; reject: (e: Error) => void; progress?: (done: number, total: number) => void };
 export type Mode = 'starting' | 'worker' | 'local';
@@ -25,6 +25,8 @@ export type ClientOptions = {
   records?: RecordsFile;
   /** The past players for comps (packages/data/comps.json); handed over with the league file, held by the worker, never in a save. */
   comps?: CompsFile;
+  /** The traded picks of the next three drafts (packages/data/picks.json); handed over with the league file. */
+  picks?: PicksFile;
   /** Makes the worker; may throw. Absent: run on the main thread from the start. */
   makeWorker?: () => Worker;
   /** How long the worker may stay silent after start before the fallback takes over. */
@@ -78,7 +80,7 @@ export class Client {
         void this.fallBack(`the worker could not be created (${(e as Error).message})`);
       }
     }
-    void this.send({ type: 'init', file: opts.file, ...(opts.careers === undefined ? {} : { careers: opts.careers }), ...(opts.prospects === undefined ? {} : { prospects: opts.prospects }), ...(opts.records === undefined ? {} : { records: opts.records }), ...(opts.comps === undefined ? {} : { comps: opts.comps }) });
+    void this.send({ type: 'init', file: opts.file, ...(opts.careers === undefined ? {} : { careers: opts.careers }), ...(opts.prospects === undefined ? {} : { prospects: opts.prospects }), ...(opts.records === undefined ? {} : { records: opts.records }), ...(opts.comps === undefined ? {} : { comps: opts.comps }), ...(opts.picks === undefined ? {} : { picks: opts.picks }) });
   }
 
   private deliver(m: FromWorker): void {
@@ -96,7 +98,7 @@ export class Client {
     this.worker = null;
     this.falling = (async () => {
       const { createHandler } = await import('./worker');
-      const handler = createHandler(undefined, this.opts.file, this.opts.careers, this.opts.records, this.opts.prospects, this.opts.comps);
+      const handler = createHandler(undefined, this.opts.file, this.opts.careers, this.opts.records, this.opts.prospects, this.opts.comps, this.opts.picks);
       // Each request runs on a later task, so the page can paint the status line first.
       this.local = (m) => { setTimeout(() => handler.handle(m, (r) => this.deliver(r)), 0); };
       this.mode = 'local';
@@ -154,6 +156,12 @@ export class Client {
   marketNext(): Promise<MarketReply> { return this.send({ type: 'marketNext' }); }
   marketSim(): Promise<MarketReply> { return this.send({ type: 'marketSim' }); }
   signFreeAgent(player: string): Promise<MarketReply> { return this.send({ type: 'signFreeAgent', player }); }
+  proposeTrade(deal: Deal): Promise<TradeReply> { return this.send({ type: 'proposeTrade', deal }); }
+  whatItTakes(player: string): Promise<TradeReply> { return this.send({ type: 'whatItTakes', player }); }
+  whoMoving(team: string): Promise<TradeReply> { return this.send({ type: 'whoMoving', team }); }
+  findTrade(player: string): Promise<TradeReply> { return this.send({ type: 'findTrade', player }); }
+  answerOffer(offer: number, accept: boolean): Promise<TradeReply> { return this.send({ type: 'answerOffer', offer, accept }); }
+  tradeBlock(player: string, on: boolean): Promise<TradeReply> { return this.send({ type: 'tradeBlock', player, on }); }
   get<K extends ViewRequest['kind']>(view: Extract<ViewRequest, { kind: K }>): Promise<Views[K]> { return this.send({ type: 'get', view }); }
 }
 

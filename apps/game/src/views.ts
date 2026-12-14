@@ -2,7 +2,7 @@
  * View-model builders: plain functions from a LeagueState to what one page shows (see protocol.ts). Run in the worker,
  * so the main thread only ever receives these trimmed, named, structured-clone-safe objects.
  */
-import { unreadCount, goalieTotals, lotteryShown, marketProblems, skaterTotals, standings, userGameAhead, type GameSlot, type GoalieTotal, type LeaguePlayer, type LeagueState, type NewsItem, type NamedStop, type OffseasonPlayer, type SkaterTotal } from '@hockey/league';
+import { unreadCount, goalieTotals, lotteryShown, marketProblems, offersNow, skaterTotals, standings, tradeOpen, userGameAhead, type GameSlot, type GoalieTotal, type LeaguePlayer, type LeagueState, type NewsItem, type NamedStop, type OffseasonPlayer, type SkaterTotal } from '@hockey/league';
 import { todayOf } from './today';
 import type { SimResult } from '@hockey/sim';
 import { penaltyItem } from './penalty-words';
@@ -10,6 +10,7 @@ import { addDays, clock, dayHead, periodLabel, pct3 } from './format';
 import { socialPosts } from './social';
 import { draftLines, isDraftNews } from './views-draft';
 import { signingNews } from './views-market';
+import { windowOf } from './views-trade';
 import { rookieIds } from './rookie-class';
 import type { BoxGoal, BoxGoalie, BoxSkater, BoxView, ClubScheduleView, ClubTag, DayView, GameLine, HomeView, Leader, NewsLine, ScorerRow, StandingsView, StopButton, Summary, TickerDay, TickersView } from './protocol';
 
@@ -69,6 +70,7 @@ export function summary(st: LeagueState): Summary {
     stops: buttons,
     divisionRank: row.divisionRank, conferenceRank: row.conferenceRank,
     unread: unreadCount(st),
+    trade: st.trade === undefined ? null : { open: tradeOpen(st), ...windowOf(st), offers: offersNow(st).length },
   };
 }
 
@@ -194,7 +196,7 @@ function lastFive(st: LeagueState, played: GameSlot[], who: Map<string, { p: Lea
 
 /** How much a league item matters on the home page (higher first); the user club's items come before all of them. */
 const WEIGHT: Record<NewsItem['kind'], number> = {
-  champion: 9, series: 8, playoffs: 8, clinch: 7, eliminated: 6, stars: 5, hatTrick: 4, streak: 4, shutout: 3, milestone: 2, trade: 2, result: 1, lineup: 1,
+  champion: 9, series: 8, playoffs: 8, clinch: 7, eliminated: 6, stars: 5, hatTrick: 4, streak: 4, shutout: 3, milestone: 2, trade: 1.5, result: 1, lineup: 1,
 };
 const BIG = /reaches (40|50|60) goals|reaches (100|125) points|wins his 40th/;
 
@@ -231,7 +233,9 @@ export function rankNews(st: LeagueState, n = 12, omit: ReadonlySet<string> = ne
   let free = Math.max(0, Math.max(6, n - rest.length) - week.size);
   const own = mine.filter((x) => week.has(x) || free-- > 0);
   const draft: NewsItem[] = told.slice(0, 4).map((l) => ({ day: l.day, date: l.date, kind: 'milestone', text: l.text, club: l.club }));
-  return [...draft, ...signs, ...own, ...rest].slice(0, n);
+  // An offer to the GM (a computer team's offer of the trade engine) links to the Trades page.
+  const toTrades = (x: NewsLine & { href?: string }): NewsLine & { href?: string } => (x.kind === 'trade' && x.club === st.userClub && x.href === undefined && / offer /.test(x.text) && !/ trade /.test(x.text) ? { ...x, href: '#/trades' } : x);
+  return [...draft, ...signs, ...own, ...rest].slice(0, n).map(toTrades);
 }
 
 /** The scores of the last day played, around the league. */

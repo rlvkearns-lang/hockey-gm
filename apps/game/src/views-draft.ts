@@ -82,14 +82,18 @@ export function draftDayView(st: LeagueState, past?: readonly CompPlayer[], band
   const men = pickedMan(st);
   const picks = all ? d.picks.map((k) => {
     const p = k.prospect === null ? undefined : men.get(k.prospect);
-    return { round: k.round, overall: k.overall, club: k.club, mine: k.club === me, prospect: p ?? null };
+    return { round: k.round, overall: k.overall, club: k.club, mine: k.club === me, ...(k.from !== undefined && k.from !== k.club ? { from: k.from } : {}), prospect: p ?? null };
   }) : [];
   const over = draftOver(st);
   const clock = all && !over ? d.picks[d.at] : undefined;
   const next = all && !over ? d.picks.slice(d.at).find((k) => k.club === me) : undefined;
   return {
     year: d.year,
-    lottery: revealed(st).map((l) => ({ club: l.club, name: nameOfClub(st, l.club), before: l.before, after: l.after, mine: l.club === me })),
+    lottery: revealed(st).map((l) => {
+      // Who holds this team's first-round pick, when it is another team (a traded pick).
+      const owner = st.trade?.picks.find((x) => x.year === d.year && x.round === 1 && x.original === l.club)?.owner;
+      return { club: l.club, name: nameOfClub(st, l.club), before: l.before, after: l.after, mine: l.club === me, ...(owner !== undefined && owner !== l.club ? { heldBy: owner } : {}) };
+    }),
     lotteryOf: d.lottery.length,
     picks, at: d.at,
     onClock: clock === undefined ? null : { round: clock.round, overall: clock.overall, club: clock.club, mine: clock.club === me },

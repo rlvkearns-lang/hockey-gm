@@ -2,7 +2,7 @@
  * The AI's note, page side: asks Claude through the page host's `sample` capability for what one scout says about a man. What comes back is untrusted text: it is cleaned
  * here (the league's `clean`, the one function) and the page only ever sets it as text, never as markup. The prompt is built from the report's facts only (the worker builds it).
  */
-import { SAID_MAX, clean, type Feeling, type Report, type Tone } from '@hockey/league';
+import { SAID_MAX, clean, type Feeling, type MsgKind, type Report, type Tone } from '@hockey/league';
 
 export { SAID_MAX, clean };
 
@@ -136,7 +136,15 @@ export function monthPhrase(date: string, off = false): string {
 
 /** What he said to the GM before about this man: the date as words and the words shown. */
 export type Before = { date: string; off?: boolean; draft?: boolean; text: string };
-export type MessagePrompt = { kind: 'trip' | 'again' | 'asked' | 'reply' | 'draft' | 'after' | 'near' | 'gone' | 'me'; before: readonly Before[]; /** A draft line: what he means to say at the table (his built-in words). */ meant?: string };
+/** The kinds of a scout's message, and of a GM's: a message goes to `promptForMessage` or to `promptForGm` by which list its kind is in. */
+export const SCOUT_KINDS = ['trip', 'again', 'asked', 'reply', 'draft', 'after', 'near', 'gone', 'me'] as const;
+export type ScoutKind = (typeof SCOUT_KINDS)[number];
+export const isScoutKind = (k: MsgKind): k is ScoutKind => (SCOUT_KINDS as readonly string[]).includes(k);
+/** The GM's messages the AI may put in other words: his call with an offer, his answer, his packages and the men he is moving. His `ask` and `proposal` are the GM's own. */
+export const GM_KINDS = ['offer', 'answer', 'packages', 'moving'] as const;
+export type GmKind = (typeof GM_KINDS)[number];
+export const isGmKind = (k: MsgKind): k is GmKind => (GM_KINDS as readonly string[]).includes(k);
+export type MessagePrompt = { kind: ScoutKind; before: readonly Before[]; /** A draft line: what he means to say at the table (his built-in words). */ meant?: string };
 
 /**
  * What Claude is asked for one message: the scout prompt the panel builds, and, when he wrote about this man before, up to three of those lines with the month they were said in. A
@@ -170,6 +178,63 @@ function earlierBlock(before: readonly Before[]): string[] {
   const last = before.slice(-3);
   if (last.length === 0) return [];
   return ['What you told him before:', ...last.map((b) => `${b.draft === true ? 'At the draft' : monthPhrase(b.date, b.off === true)}: ${b.text}`), 'You may call back to what you said before if it comes naturally.'];
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The other GMs
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** What a GM knows when he speaks: all in words, from his team's side (`ours` is what his team gives, `yours` what the GM's team gives). No value, rating or number of a man is here. */
+export type GmFacts = {
+  name: string; team: string; direction: string; needs: string[]; with: string; talk: 1 | 2 | 3; tone: 'dry' | 'even' | 'warm';
+  kind: GmKind;
+  /** The deal the message is about, from his team's side; absent for a message about no deal. */
+  deal: { ours: string[]; yours: string[] } | null;
+  /** `answer`: what he decided, and why in plain words; the piece of the GM's that would make it yes. */
+  decided?: { yes: boolean; why: string | null; counter: string | null };
+  /** `packages`: the man the GM asked about, and the packages as deals. */
+  about?: string; packages?: { ours: string[]; yours: string[] }[];
+  /** `moving`: the men he would move and what he wants for each, in words. */
+  moving?: { name: string; wants: string }[];
+  /** What he means to say, in his own built-in words. */
+  meant: string;
+  /** The last lines of the thread before this one, oldest first. */
+  before: { him: boolean; text: string }[];
+};
+
+const GM_TONE: Record<GmFacts['tone'], string> = { dry: 'You keep it short and flat.', even: '', warm: 'You are easy and friendly with him.' };
+const list = (xs: readonly string[]): string => (xs.length === 0 ? 'nothing' : xs.join('; '));
+
+/** What Claude is asked for one GM's line: who he is, his team's direction and needs, the deal by the pieces' names, what he decided and why, and the last lines of the thread. */
+export function promptForGm(f: GmFacts): string {
+  const head = [
+    `You are ${f.name}, general manager of ${f.team}, on the phone with the general manager of ${f.with} about a trade.`,
+    `${f.talk === 1 ? 'One short sentence' : 'One or two short sentences'}, under 200 characters, plain text, no quotation marks, no lists.`,
+    'Say it the way you would on the phone: about the deal, not about yourself or how you run your team.',
+    ...(GM_TONE[f.tone] === '' ? [] : [GM_TONE[f.tone]]),
+    'Everything you say about a player or a pick must come from what is given below: add nothing about a player that is not there, and no numbers, no ratings, no injuries.',
+    'Name only the players given below. Do not use the words always or never.',
+    'Say team when you mean a team.',
+  ].join(' ');
+  const lines: string[] = [
+    `Your team is ${f.direction.toLowerCase()}.`,
+    ...(f.needs.length === 0 ? [] : [`Your team's needs: ${f.needs.join(', ')}.`]),
+  ];
+  if (f.kind === 'offer') lines.push('You are calling with an offer for his team.');
+  else if (f.kind === 'packages') lines.push(f.about === undefined ? 'He asked what it would take.' : `He asked what it would take to get ${f.about} from your team.`);
+  else if (f.kind === 'moving') lines.push('He asked which players your team would move.');
+  else lines.push(f.decided === undefined ? 'You are answering him.' : 'He put a deal to your team and you have answered.');
+  if (f.deal !== null) lines.push(`Your team gives: ${list(f.deal.ours)}`, `His team gives: ${list(f.deal.yours)}`);
+  if (f.packages !== undefined) f.packages.forEach((d, i) => lines.push(`${['First', 'Second', 'Third'][i] ?? 'Another'} package: your team gives ${list(d.ours)}; his team gives ${list(d.yours)}`));
+  if (f.moving !== undefined) lines.push(...(f.moving.length === 0 ? ['Your team is not moving anyone.'] : f.moving.map((m) => `Moving: ${m.name}, wants ${m.wants} back`)));
+  if (f.decided !== undefined) {
+    lines.push(f.decided.yes ? 'You said yes.' : `You said no${f.decided.why === null ? '' : `: ${f.decided.why}`}.`);
+    if (f.decided.counter !== null) lines.push(`You would do it if he added: ${f.decided.counter}`);
+  } else if (f.kind === 'packages' && f.packages !== undefined && f.packages.length === 0) lines.push('You would not make a deal for him.');
+  lines.push(`What you mean to tell him, in your own words: ${f.meant}`);
+  const before = f.before.slice(-6);
+  if (before.length > 0) lines.push('Earlier in this conversation:', ...before.map((b) => `${b.him ? 'You' : 'He'}: ${b.text}`));
+  return [head, ...lines].join('\n');
 }
 
 /** The page's memory of asking, shared by the panel and the Talk page: the requests in flight and the failed ones (by key), and a refusal by the viewer for this page session. */

@@ -496,9 +496,17 @@ export function playerView(st: LeagueState, id: string, real?: CareersFile, reco
     ratings: ratingGroups(st, p, attributePotentials(st, p), attributeWas(st, p), ratingsBefore(st, p)),
     real: p.real, career: careerRows(st, real, p.id), awards: [...awardRows(st.awards, p.id), ...realAwardRows(records, p.nhlId)],
     regular: line(false), playoffs: line(true),
+    ...teamsOf(st, id, club.id),
     log: log.reverse(),
     logCovers: club.id === st.userClub ? 'all' : 'recent',
   };
+}
+
+/** The teams he has played for this season, in order, his team now last: only when more than one (a trade moved him). */
+function teamsOf(st: LeagueState, id: string, now: string): { teams?: string[] } {
+  const row = st.stats.regular.skaters[id] ?? st.stats.regular.goalies[id];
+  const list = [...new Set((row?.teams ?? []).filter((t) => t !== now)), now];
+  return list.length > 1 ? { teams: list } : {};
 }
 
 /** The hover card: built from the player page's own helpers (potential, trend, contract, category ratings) and the Stats totals. */

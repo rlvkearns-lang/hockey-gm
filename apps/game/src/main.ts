@@ -2,9 +2,10 @@
 import { boot } from './boot';
 import { careersFile } from './careers-file';
 import { compsFile } from './comps-file';
+import { picksFile } from './picks-file';
 import { prospectsFile } from './prospects-file';
 import { recordsFile } from './records-file';
 import { leagueFile } from './league-file';
 import SimWorker from './worker?worker&inline';
 
-void boot({ file: leagueFile, careers: careersFile, prospects: prospectsFile, records: recordsFile, comps: compsFile, makeWorker: () => new SimWorker() });
+void boot({ file: leagueFile, careers: careersFile, prospects: prospectsFile, records: recordsFile, comps: compsFile, picks: picksFile, makeWorker: () => new SimWorker() });

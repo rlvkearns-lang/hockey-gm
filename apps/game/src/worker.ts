@@ -9,14 +9,15 @@
  */
 import type { CompsFile } from '@hockey/data';
 import { holdDay } from './today';
-import { draftVoices, isThinLine, answerLetter, askScoutAbout, keepAi, markRead, withTalk, keepSaid, saidFor, advanceMarket, talkResign, bid, buyOut, cancelSend, closeSeason, enableMarket, marketProblems, marketSim, offerResign, setAutoContracts, setQualify, signFreeAgent, withdrawBid, draftPick, sendScout, setSendFocus, draftSim, loadFromJson, newLeague, onClock, openSummer, revealLottery, saveToJson, setClub, setAutoScout, setDraftAuto, simUntil, startNextSeason, type GameSlot, type CareersFile, type ProspectsFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
+import { answerOfferTalk, askTalk, bestOffers, enableTrades, gmId, movingTalk, offersNow, proposeTalk, setBlock, threadOf, draftVoices, isThinLine, answerLetter, askScoutAbout, keepAi, markRead, withTalk, keepSaid, saidFor, advanceMarket, talkResign, bid, buyOut, cancelSend, closeSeason, enableMarket, marketProblems, marketSim, offerResign, setAutoContracts, setQualify, signFreeAgent, withdrawBid, draftPick, sendScout, setSendFocus, draftSim, loadFromJson, newLeague, onClock, openSummer, revealLottery, saveToJson, setClub, setAutoScout, setDraftAuto, simUntil, startNextSeason, type GameSlot, type CareersFile, type PicksFile, type ProspectsFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
 import { simulateQuick, type GameSimulator } from '@hockey/sim';
-import type { TalkAiReply, TalkReply, SaidAiReply, AutoScoutReply, DraftReply, FromWorker, MarketReply, Request, ScratchReply, SendScoutReply, SimReply, StarReply, ToWorker, ViewRequest } from './protocol';
+import type { TalkAiReply, TalkReply, SaidAiReply, AutoScoutReply, DraftReply, FromWorker, MarketReply, Request, ScratchReply, SendScoutReply, SimReply, StarReply, ToWorker, TradeReply, ViewRequest } from './protocol';
 import { draftOver, boxView, clubScheduleView, clubTags, dayView, home, standingsView, summary, summerStep, tickersView } from './views';
 import { recordsView } from './views-records';
 import { draftDayView } from './views-draft';
 import { draftBoardView, prospectPanelView, prospectView, prospectsView, toggleStar } from './views-prospects';
 import { talkListView, talkThreadView } from './views-talk';
+import { assetRow, cardOfDeal, dealCheck, saidLine, tradesView } from './views-trade';
 import { staffPageView, staffPickerView } from './views-staff';
 import { offseasonView } from './views-growth';
 import { buyOutCostView, contractsView, freeAgentsView } from './views-market';
@@ -49,7 +50,7 @@ const speak = (st: LeagueState): LeagueState => draftVoices(st);
 /** A season that has just ended (the final played, growth on) is closed in the same step: the summer happens up to the draft, which stays open for the GM. */
 const settle = (st: LeagueState): LeagueState => unstick(st.growth && st.phase === 'done' && st.offseason === null ? openSummer(st) : st);
 
-export function createHandler(sim: GameSimulator = simulateQuick, initial: LeagueFile | null = null, initialCareers?: CareersFile, initialRecords?: RecordsFile, initialProspects?: ProspectsFile, initialComps?: CompsFile) {
+export function createHandler(sim: GameSimulator = simulateQuick, initial: LeagueFile | null = null, initialCareers?: CareersFile, initialRecords?: RecordsFile, initialProspects?: ProspectsFile, initialComps?: CompsFile, initialPicks?: PicksFile) {
   let state: LeagueState | null = null;
   let file: LeagueFile | null = initial;
   let careers: CareersFile | undefined = initialCareers;
@@ -57,6 +58,10 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
   let prospects: ProspectsFile | undefined = initialProspects;
   /** The past players for comps: the worker's own variable beside the state; never put into the state or a save. */
   let comps: CompsFile | null = initialComps ?? null;
+  /** The traded picks of the next three drafts (a new game and an old save given trades start from them). */
+  let picks: PicksFile | undefined = initialPicks;
+  /** A save that has the market and no trades gets them (a summer's save without the market waits for the next season). */
+  const withTrades = (st: LeagueState): LeagueState => (st.trade === undefined && st.market !== undefined ? enableTrades(st, picks) : st);
   const league = (): LeagueFile => {
     if (file === null) throw new Error('the league file has not arrived');
     return file;
@@ -102,15 +107,24 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
       case 'contracts': return contractsView(need());
       case 'freeAgents': return freeAgentsView(need());
       case 'buyOutCost': return buyOutCostView(need(), v.player);
+      case 'trades': return tradesView(need(), v.with);
+      case 'dealCheck': return dealCheck(need(), v.deal);
     }
+  }
+
+  /** His newest message in his thread since `before` (a message said by this command), as the page shows it. */
+  function newSaid(before: LeagueState, after: LeagueState, who: string): TradeReply['said'] {
+    const from = before.talk?.next ?? 0;
+    const m = threadOf(after, who).filter((x) => x.id >= from && x.from === 'them').pop();
+    return m === undefined ? undefined : saidLine(after, m);
   }
 
   function run(msg: Request, progress: (done: number, total: number) => void): unknown {
     switch (msg.type) {
-      case 'init': file = msg.file; careers = msg.careers; prospects = msg.prospects; records = msg.records; comps = msg.comps ?? null; return null;
+      case 'init': file = msg.file; careers = msg.careers; prospects = msg.prospects; records = msg.records; comps = msg.comps ?? null; picks = msg.picks; return null;
       case 'new': {
         const old = msg.keep === true && state !== null ? state.clubs.find((c) => c.id === msg.club) : undefined;
-        let next = newLeague(league(), msg.club, msg.seed, { growth: true, careers, prospects, market: true, talk: true });
+        let next = newLeague(league(), msg.club, msg.seed, { growth: true, careers, prospects, market: true, talk: true, trades: true, picks });
         if (old !== undefined) {
           // A later season's roster holds men the league file does not (rookies) and lacks men who retired: a slot naming a man the new league has is left to the coach, a scratch of him is dropped.
           const here = new Set(next.clubs.find((c) => c.id === msg.club)!.players.map((p) => p.id));
@@ -131,7 +145,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
       // A save made before the market gets it at once outside a summer (it opens with the market if the season has just ended); inside a summer, when the next season starts.
       case 'load': {
         // An old save with scouts gets an empty `talk` (the league does not add it on loading); one that has it keeps it.
-        state = speak(settle(enableMarket(withTalk(loadFromJson(msg.json, file ?? undefined, careers, prospects)))));
+        state = speak(settle(withTrades(enableMarket(withTalk(loadFromJson(msg.json, file ?? undefined, careers, prospects))))));
         return summary(state);
       }
       case 'nextSeason': {
@@ -143,7 +157,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
           const problems = marketProblems(need());
           if (problems.length > 0) throw new Error(problems.join(' · '));
         }
-        state = enableMarket(startNextSeason(need()));
+        state = withTrades(enableMarket(startNextSeason(need())));
         return summary(state);
       }
       case 'setClub': state = setClub(need(), msg.club, msg.patch); return summary(state);
@@ -284,6 +298,70 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
           state = before;
         }
         const reply: MarketReply = { summary: summary(state!), contracts: contractsView(state!), freeAgents: freeAgentsView(state!), ...(refused === undefined ? {} : { refused }) };
+        return reply;
+      }
+      case 'proposeTrade': case 'whatItTakes': case 'whoMoving': case 'findTrade': case 'answerOffer': case 'tradeBlock': {
+        const before = need();
+        let withTeam: string | null = null;
+        const extra: Partial<TradeReply> = {};
+        try {
+          switch (msg.type) {
+            case 'proposeTrade': {
+              withTeam = msg.deal.to;
+              const r = proposeTalk(before, msg.deal);
+              state = r.state;
+              extra.yes = r.answer.yes;
+              const said = newSaid(before, state, gmId(msg.deal.to));
+              if (said !== undefined) extra.said = said;
+              if (!r.answer.yes) {
+                if (r.answer.counter !== undefined) extra.counter = assetRow(before, r.answer.counter, before.userClub);
+                // A rule's no, or a no he did not say in words: the reason is all there is to show.
+                if (said === undefined) extra.refused = r.answer.reason;
+              }
+              break;
+            }
+            case 'whatItTakes': {
+              withTeam = before.clubs.find((c) => c.players.some((p) => p.id === msg.player))?.id ?? null;
+              const r = askTalk(before, msg.player);
+              state = r.state;
+              extra.yes = Array.isArray(r.packages);
+              const said = newSaid(before, state, withTeam === null ? '' : gmId(withTeam));
+              if (said !== undefined) extra.said = said;
+              if (Array.isArray(r.packages)) extra.packages = r.packages.map((d) => cardOfDeal(before, d));
+              else if (said === undefined) extra.refused = r.packages;
+              break;
+            }
+            case 'whoMoving': {
+              withTeam = msg.team;
+              state = movingTalk(before, msg.team);
+              const said = newSaid(before, state, gmId(msg.team));
+              if (said !== undefined) extra.said = said;
+              break;
+            }
+            case 'findTrade': {
+              state = before;
+              extra.found = bestOffers(before, msg.player).map((o) => ({ team: o.club, teamName: before.clubs.find((c) => c.id === o.club)?.name ?? o.club, card: cardOfDeal(before, o.deal) }));
+              break;
+            }
+            case 'answerOffer': {
+              withTeam = offersNow(before).find((o) => o.id === msg.offer)?.from ?? null;
+              state = answerOfferTalk(before, msg.offer, msg.accept);
+              const said = msg.accept && withTeam !== null ? newSaid(before, state, gmId(withTeam)) : undefined;
+              if (said !== undefined) extra.said = said;
+              break;
+            }
+            case 'tradeBlock': state = setBlock(before, msg.player, msg.on); break;
+          }
+        } catch (e) {
+          // The league says no in plain words (a rule, a stale offer, a team that is not there); nothing changed. Anything else is a bug and goes up.
+          if (!(e instanceof Error) || Object.getPrototypeOf(e) !== Error.prototype) throw e;
+          delete extra.said; delete extra.yes; delete extra.counter; delete extra.packages;
+          extra.refused = e.message;
+          state = before;
+        }
+        const now = state!;
+        const open = withTeam !== null && withTeam !== now.userClub && now.clubs.some((c) => c.id === withTeam) ? withTeam : null;
+        const reply: TradeReply = { summary: summary(now), trades: tradesView(now, open), ...extra };
         return reply;
       }
       case 'get': return view(msg.view);

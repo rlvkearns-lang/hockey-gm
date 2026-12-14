@@ -1,0 +1,300 @@
+/**
+ * The trade views, built in the worker: the Trades page (the GM's assets and another team's, with the values his own staff puts on them), what a deal as built comes to, the cards of a trade as
+ * a thread shows them, a GM's message as the page shows it and the prompt the AI is asked for it. Nothing of another team's own numbers, and no hidden number of a man, is sent: a value
+ * here is always `assetValue(st, userClub, …)`, rounded.
+ */
+import {
+  assetText, assetValue, blockOf, cannotTrade, capNext, deadlineDay, firstSeasonOf, gmFrom, gmHeld, gmOf, needsOf, noGo, offersNow, picksOf, shownAge, threadOf, tradeOpen, tradeStamp, untouchable, upperFor, waives, TUNING,
+  type Asset, type ClubState, type Deal, type LeaguePlayer, type LeagueState, type Message, type MovedAsset, type OwnedPick, type TradeCard, type TradeRecord,
+} from '@hockey/league';
+// `directionIn` (the direction as the trade engine reads it, blended with this season's standings) is not in the league's index: read from its file until the index exports it.
+import { directionIn } from '@hockey/league/src/trade-value';
+import { GM_KINDS, isGmKind, promptForGm, type GmFacts } from './ai-voice';
+import { addDays, monthDay, money } from './format';
+import type { AssetRow, CardView, DealCheck, OfferRow, SaidLine, TradeTeam, TradesView } from './protocol';
+import { todayOf } from './today';
+import { wholeRating } from './views';
+
+export { GM_KINDS };
+
+/** What a person reads for a team's direction and for each need. */
+export const DIRECTION_WORD: Record<string, string> = { contending: 'Contending', bubble: 'On the bubble', retooling: 'Retooling', rebuilding: 'Rebuilding' };
+export const NEED_WORD: Record<string, string> = {
+  F1: 'Top-six forward', F2: 'Bottom-six forward', D1: 'Top-four defenceman', D2: 'Third-pair defenceman', G1: 'Starting goalie', G2: 'Backup goalie', picks: 'Picks',
+};
+
+const clubOf = (st: LeagueState, id: string): ClubState => {
+  const c = st.clubs.find((x) => x.id === id);
+  if (c === undefined) throw new Error('No such team');
+  return c;
+};
+const nameOfTeam = (st: LeagueState, id: string): string => st.clubs.find((c) => c.id === id)?.name ?? id;
+const tradesOrThrow = (st: LeagueState): NonNullable<LeagueState['trade']> => {
+  if (st.trade === undefined) throw new Error('Trades are off');
+  return st.trade;
+};
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Assets
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** What the rules say about the man himself (not the deal he is in): said beside him in the other team's list. */
+const HIS: ReadonlySet<string> = new Set(['His contract is ending', 'He will not waive', 'Cannot go straight back']);
+
+/** A man's line: "RW · 30 · 83 · $6.0M to 2031-32". */
+function manLine(p: LeaguePlayer): string {
+  const c = p.contract;
+  return [p.position, String(p.age), String(wholeRating(p.overall)), ...(c === null ? [] : [`${money(c.capHit)} to ${c.through}`])].join(' · ');
+}
+
+/** A value by the GM's own staff, a whole number; 0 for something the league no longer has. */
+function valueOf(st: LeagueState, a: Asset): number {
+  try { return Math.round(assetValue(st, st.userClub, a)); } catch { return 0; }
+}
+
+const pickUsed = (st: LeagueState, a: OwnedPick): boolean => {
+  const d = st.draft;
+  if (d === undefined || d === null || d.year !== a.year) return false;
+  const i = d.picks.findIndex((x) => x.round === a.round && (x.from ?? x.club) === a.original);
+  return i >= 0 && (d.picks[i]!.prospect !== null || i < d.at);
+};
+
+/** The row of one asset. `team` is whose it is (for the pick's "Own" / "From TOR"). */
+export function assetRow(st: LeagueState, a: Asset, team: string): AssetRow {
+  let sub = '';
+  if (a.kind === 'pick') sub = a.original === team ? 'Own' : `From ${a.original}`;
+  else if (a.kind === 'prospect') { const p = st.prospects?.find((x) => x.id === a.id); sub = p === undefined ? '' : [p.position, String(shownAge(p, st.season)), p.team].join(' · '); }
+  else { const p = clubOf(st, team).players.find((x) => x.id === a.id) ?? st.clubs.flatMap((c) => c.players).find((x) => x.id === a.id); sub = p === undefined ? '' : manLine(p); }
+  return { asset: a, text: assetText(st, a), sub, value: valueOf(st, a) };
+}
+
+function teamAssets(st: LeagueState, team: ClubState): Pick<TradeTeam, 'players' | 'prospects' | 'picks'> {
+  const mine = team.id === st.userClub;
+  const summer = st.offseason !== null;
+  const hold = mine ? new Set<string>() : untouchable(st, team.id);
+  const players: AssetRow[] = team.players.slice().sort((a, b) => b.overall - a.overall || (a.id < b.id ? -1 : 1)).map((p) => {
+    const asset: Asset = { kind: 'player', id: p.id };
+    const row = assetRow(st, asset, team.id);
+    // A man's own rule, in its own words: an ending contract in the summer, then (for another team's man) the team's own "not for sale" and the clause or the straight-back rule.
+    let blocked: string | undefined;
+    if (summer && p.expiring === true) blocked = 'His contract is ending';
+    else if (!mine && hold.has(p.id)) blocked = 'Not for sale';
+    else if (!mine) { const why = cannotTrade(st, { from: st.userClub, to: team.id, gives: [], gets: [asset] }); if (why !== null && HIS.has(why)) blocked = why; }
+    return blocked === undefined ? row : { ...row, blocked };
+  });
+  const prospects = (st.prospects ?? []).filter((p) => p.club === team.id).sort((a, b) => (a.id < b.id ? -1 : 1)).map((p) => assetRow(st, { kind: 'prospect', id: p.id }, team.id));
+  const picks = picksOf(st, team.id).filter((p) => !pickUsed(st, p)).map((p) => assetRow(st, { kind: 'pick', year: p.year, round: p.round, original: p.original }, team.id));
+  return { players, prospects, picks };
+}
+
+function tradeTeam(st: LeagueState, id: string): TradeTeam {
+  const club = clubOf(st, id);
+  const mine = id === st.userClub;
+  const upper = upperFor(st);
+  const held = mine && st.market !== undefined ? gmHeld(st) : 0;
+  const block = blockOf(st, id).map((e) => {
+    const p = club.players.find((x) => x.id === e.id)!;
+    return { id: p.id, name: p.name, line: manLine(p), wants: e.wants };
+  });
+  return {
+    id, name: club.name, gm: mine ? null : { id: gmOf(st, id).id, name: gmOf(st, id).name },
+    direction: DIRECTION_WORD[directionIn(st, id)] ?? '', needs: needsOf(st, id).map((n) => NEED_WORD[n] ?? n), capSpace: upper - capNext(st, id) - held,
+    ...teamAssets(st, club), block,
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Cards and his lines
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** A card of a message: its lines as said, the deal, the offer's id and where the offer stands (for an offer's own card). */
+export function cardView(st: LeagueState, card: TradeCard, state: CardView['state'] = null): CardView {
+  return { gives: card.gives.slice(), gets: card.gets.slice(), deal: { from: card.deal.from, to: card.deal.to, gives: card.deal.gives.map((a) => ({ ...a })), gets: card.deal.gets.map((a) => ({ ...a })) }, ...(card.offer === undefined ? {} : { offer: card.offer }), state };
+}
+
+/** A card made of a deal as it reads today (for what no message carries, in a league without talk). */
+export function cardOfDeal(st: LeagueState, deal: Deal, state: CardView['state'] = null): CardView {
+  return cardView(st, { deal, gives: deal.gives.map((a) => assetText(st, a)), gets: deal.gets.map((a) => assetText(st, a)) }, state);
+}
+
+/** A GM's message as the page shows it: his words (the AI's when kept), and the ask while the AI has not written it. */
+export function saidLine(st: LeagueState, m: Message): SaidLine {
+  const gm = gmFrom(st, m.who);
+  const ask = gmPromptOf(st, m);
+  return { id: m.id, who: gm?.name ?? m.who, text: m.ai ?? m.text, ask };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The AI's prompt for a GM's line
+// ---------------------------------------------------------------------------------------------------------------------
+
+const ROUND_WORD = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh'];
+/** A card line in words: a pick "2028 3rd (TOR)" as "a third-round pick in 2028 (Toronto Maple Leafs pick)"; a man's name as it is. */
+function lineWords(st: LeagueState, line: string): string {
+  const m = /^(\d{4}) (\d)(?:st|nd|rd|th) \(([A-Z]+)\)$/.exec(line);
+  return m === null ? line : `a ${ROUND_WORD[Number(m[2]) - 1] ?? 'late'}-round pick in ${m[1]} (${nameOfTeam(st, m[3]!)} pick)`;
+}
+const WANT_WORD: Record<string, string> = {
+  'A 1st': 'a first-round pick', 'A 2nd': 'a second-round pick', 'A pick': 'a pick', 'A young F': 'a young forward', 'A young D': 'a young defenceman', 'A goalie': 'a goalie', 'Cap space': 'cap room', Anything: 'anything',
+};
+/** The engine's reasons in plain words, from his side of the phone. */
+const WHY: Record<string, string> = {
+  'Not enough': 'what he offered is not enough for what he asked for',
+  'Nothing in it for us': 'the deal does nothing for your team',
+  'Not for sale': 'your team is keeping that player',
+  'Not today': 'he put the same deal to you today and nothing has changed',
+  'No fit': 'you would move that player, but nothing he has makes a deal',
+  'He will not waive': 'the player has a clause and will not agree to go',
+  'His contract is ending': "the player's contract is ending",
+  'Cannot go straight back': 'the player cannot go straight back to the team he came from',
+  'Window closed': 'trades are closed right now',
+};
+
+/** The facts a GM's line is written from; null when the AI is not to be asked (a scout's message, a line already kept, a message with no key, a deal that cannot be found). */
+export function gmFactsOf(st: LeagueState, m: Message): GmFacts | null {
+  if (m.from !== 'them' || m.ai !== undefined || m.k === undefined || !isGmKind(m.kind)) return null;
+  const gm = gmFrom(st, m.who);
+  if (gm === null) return null;
+  const thread = threadOf(st, m.who);
+  const words = (xs: string[]): string[] => xs.map((x) => lineWords(st, x));
+  const base: Omit<GmFacts, 'deal'> = {
+    name: gm.name, team: nameOfTeam(st, gm.team), direction: DIRECTION_WORD[directionIn(st, gm.team)] ?? '', needs: needsOf(st, gm.team).map((n) => NEED_WORD[n] ?? n),
+    with: nameOfTeam(st, st.userClub), talk: gm.talk.words, tone: gm.talk.tone, kind: m.kind, meant: m.text,
+    before: thread.filter((x) => x.id < m.id && x.text !== '').slice(-6).map((x) => ({ him: x.from === 'them', text: x.ai ?? x.text })),
+  };
+  const fromHis = (c: TradeCard): { ours: string[]; yours: string[] } => ({ ours: words(c.gives), yours: words(c.gets) });
+  const fromMine = (c: TradeCard): { ours: string[]; yours: string[] } => ({ ours: words(c.gets), yours: words(c.gives) });
+  const why = (r: string | undefined): string | null => (r === undefined ? null : WHY[r] ?? r.toLowerCase());
+  if (m.kind === 'offer') {
+    const c = m.cards?.[0];
+    return c === undefined ? null : { ...base, deal: fromHis(c) };
+  }
+  if (m.kind === 'answer') {
+    // His answer to a proposal (the GM's card, the message before) or his thanks for an offer taken (that offer's card).
+    const done = m.k.split('|')[2] === 'done';
+    const offerId = done ? Number(m.k.split('|')[3]) : undefined;
+    const source = done ? thread.find((x) => x.kind === 'offer' && x.cards?.[0]?.offer === offerId) : thread.filter((x) => x.kind === 'proposal' && x.id < m.id).pop();
+    const card = source?.cards?.[0];
+    if (card === undefined) return null;
+    const extra = m.cards?.[0];
+    const counter = extra === undefined ? null : extra.gives.slice(card.gives.length).map((x) => lineWords(st, x)).join('; ') || null;
+    return { ...base, deal: done ? fromHis(card) : fromMine(card), decided: { yes: m.yes === true, why: m.yes === true ? null : why(m.reason), counter } };
+  }
+  if (m.kind === 'packages') {
+    const packages = (m.cards ?? []).map(fromMine);
+    // The man he asked about is on the GM's own question before his answer.
+    const about = (m.about ?? thread.filter((x) => x.kind === 'ask' && x.id < m.id && x.about !== undefined).pop()?.about)?.name;
+    return { ...base, deal: null, ...(about === undefined ? {} : { about }), ...(m.yes === true ? { packages } : { decided: { yes: false, why: why(m.reason), counter: null } }) };
+  }
+  // moving
+  return { ...base, deal: null, moving: (m.men ?? []).map((x) => ({ name: x.name, wants: WANT_WORD[x.wants] ?? x.wants.toLowerCase() })) };
+}
+
+/** The prompt that asks the AI for one GM's line, with the key it will be kept under; null when it is not to be asked. */
+export function gmPromptOf(st: LeagueState, m: Message): { k: string; prompt: string } | null {
+  const f = gmFactsOf(st, m);
+  return f === null || m.k === undefined ? null : { k: m.k, prompt: promptForGm(f) };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The Trades page
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** The date the window ends, "Mar 5", and the days left to it; null outside the season's window. */
+export function windowOf(st: LeagueState): { deadline: string | null; daysLeft: number | null } {
+  if (st.trade === undefined || st.offseason !== null || !tradeOpen(st)) return { deadline: null, daysLeft: null };
+  const last = deadlineDay(st);
+  return { deadline: monthDay(addDays(st.start, last)), daysLeft: Math.max(0, last - todayOf(st)) };
+}
+
+/** An offer's clock as the page reads it: the date in the season, "Today" or the days left in the summer. */
+function untilOf(st: LeagueState, until: number): string {
+  if (st.offseason === null) return monthDay(addDays(st.start, until));
+  const left = until - tradeStamp(st);
+  return left <= 0 ? 'Today' : left === 1 ? '1 day' : `${left} days`;
+}
+
+const STEP_WORD: Record<NonNullable<TradeRecord['step']>, string> = { season: '', draft: 'Draft', resign: 'Re-signing', fa: 'Free agency', close: 'Summer' };
+const listOf = (assets: MovedAsset[]): string =>
+  assets.length === 0 ? 'nothing' : assets.map((m) => (m.kind === 'pick' ? m.text.replace(/ \([^)]*\)$/, '') : m.keep !== undefined ? `${m.text} (${Math.round(m.keep * 100)}% kept)` : m.text)).join(', ');
+
+/** The league's last ten trades, newest first. A summer's trades all share one calendar date, so a summer trade reads as the step of the summer it was made in. */
+function recentOf(st: LeagueState): TradesView['recent'] {
+  return tradesOrThrow(st).done.slice(-10).reverse().map((r) => ({
+    date: r.step === undefined || r.step === 'season' ? monthDay(r.date) : STEP_WORD[r.step],
+    text: `${nameOfTeam(st, r.from)} trade ${listOf(r.gives)} to ${nameOfTeam(st, r.to)} for ${listOf(r.gets)}`,
+  }));
+}
+
+/** The GM's own kept contracts against the three a team may carry. */
+function keptUsed(st: LeagueState): number {
+  const first = firstSeasonOf(st);
+  return (clubOf(st, st.userClub).deadMoney ?? []).filter((d) => d.kept === true && d.through >= first).length;
+}
+
+export function tradesView(st: LeagueState, withTeam: string | null): TradesView {
+  const trade = tradesOrThrow(st);
+  if (withTeam === st.userClub) throw new Error('Your team');
+  if (withTeam !== null) clubOf(st, withTeam);
+  const open = tradeOpen(st);
+  const win = windowOf(st);
+  const offers: OfferRow[] = offersNow(st).map((o) => {
+    const gm = gmOf(st, o.from);
+    const said = threadOf(st, gm.id).find((m) => m.kind === 'offer' && m.cards?.[0]?.offer === o.id);
+    return {
+      id: o.id, from: o.from, fromName: nameOfTeam(st, o.from), gm: gm.name,
+      card: cardOfDeal(st, o.deal, 'open'), until: untilOf(st, o.until), said: said === undefined ? null : saidLine(st, said),
+    };
+  });
+  const blocks: TradesView['blocks'] = [];
+  for (const c of st.clubs) {
+    if (c.id === st.userClub) continue;
+    for (const e of blockOf(st, c.id)) { const p = c.players.find((x) => x.id === e.id)!; blocks.push({ team: c.id, id: p.id, name: p.name, line: manLine(p), wants: e.wants }); }
+  }
+  return {
+    open, deadline: win.deadline, daysLeft: win.daysLeft,
+    mine: tradeTeam(st, st.userClub), other: withTeam === null ? null : tradeTeam(st, withTeam),
+    teams: st.clubs.filter((c) => c.id !== st.userClub).map((c) => ({ id: c.id, name: c.name })),
+    offers, myBlock: blockOf(st, st.userClub).map((e) => e.id), blocks, recent: recentOf(st),
+    kept: { used: keptUsed(st), max: TUNING.trade.deal.kept as 3 },
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// What a deal comes to
+// ---------------------------------------------------------------------------------------------------------------------
+
+const clauseOf = (st: LeagueState, p: LeaguePlayer): string | null => {
+  const c = p.contract;
+  if (c === null) return null;
+  const y = c.years.find((x) => x.season === firstSeasonOf(st));
+  return y !== undefined ? y.clause : c.clause;
+};
+
+export function dealCheck(st: LeagueState, deal: Deal): DealCheck {
+  tradesOrThrow(st);
+  const a = clubOf(st, deal.from), b = clubOf(st, deal.to);
+  const sum = (assets: Asset[]): number => assets.reduce((s, x) => s + valueOf(st, x), 0);
+  const hitOf = (x: Asset, owner: ClubState): number => {
+    if (x.kind !== 'player') return 0;
+    const c = owner.players.find((p) => p.id === x.id)?.contract;
+    return c === null || c === undefined ? 0 : Math.round(c.capHit * (1 - (x.keep ?? 0)));
+  };
+  // What leaves a team's cap with a man is his hit less the share it keeps (which stays as dead money); what arrives is his hit less that share.
+  const out = new Map<string, number>([[a.id, deal.gives.reduce((s, x) => s + hitOf(x, a), 0)], [b.id, deal.gets.reduce((s, x) => s + hitOf(x, b), 0)]]);
+  const into = new Map<string, number>([[a.id, out.get(b.id)!], [b.id, out.get(a.id)!]]);
+  const capOf = (id: string): number => capNext(st, id) + (id === st.userClub && st.market !== undefined ? gmHeld(st) : 0);
+  const cap = (id: string): [number, number] => [capOf(id), capOf(id) - out.get(id)! + into.get(id)!];
+  const clause: DealCheck['clause'] = [];
+  for (const [assets, owner, to] of [[deal.gives, a, b], [deal.gets, b, a]] as const) {
+    for (const x of assets) {
+      if (x.kind !== 'player') continue;
+      const p = owner.players.find((q) => q.id === x.id);
+      const c = p === undefined ? null : clauseOf(st, p);
+      if (p === undefined || c === null) continue;
+      if (c === 'M-NTC' || c === 'M-NMC') clause.push({ name: p.name, text: `No-trade list · ${to.name} ${noGo(st, p).includes(to.id) ? 'is' : 'is not'} on it` });
+      else clause.push({ name: p.name, text: `${c === 'NMC' ? 'No-move' : 'No-trade'} · ${waives(st, p, to.id) ? 'will waive' : 'will not waive'}` });
+    }
+  }
+  return { give: sum(deal.gives), get: sum(deal.gets), problem: cannotTrade(st, deal), cap: { mine: cap(st.userClub), other: cap(st.userClub === deal.from ? deal.to : deal.from) }, clause };
+}

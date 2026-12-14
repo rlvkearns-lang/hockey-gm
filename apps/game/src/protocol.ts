@@ -4,7 +4,7 @@
  * view-model is plain data (structured-clone safe), already trimmed to what a page shows, with players by name.
  */
 import type { CompsFile } from '@hockey/data';
-import type { Choice, DeadMoney, Feeling, Focus, GameLine as ProspectGame, LostReason, OfferStand, Report, CareersFile, ClubCap, ClubPatch, Contract, Terms, GoalieTotal, LeagueFile, NewsItem, NamedStop, ProspectsFile, RealLine, RecordsFile, Said, SimStop, SkaterTotal, StandingRow } from '@hockey/league';
+import type { Asset, Choice, Deal, DeadMoney, PicksFile, Feeling, Focus, GameLine as ProspectGame, LostReason, OfferStand, Report, CareersFile, ClubCap, ClubPatch, Contract, Terms, GoalieTotal, LeagueFile, NewsItem, NamedStop, ProspectsFile, RealLine, RecordsFile, Said, SimStop, SkaterTotal, StandingRow } from '@hockey/league';
 import type { SimTeam } from '@hockey/sim';
 
 /** A news line: the league's kinds, and 'signing' (a signing of note in the summer's market, told by the page from the market's list). */
@@ -63,7 +63,11 @@ export type ViewRequest =
   /** The Talk page: a thread for each person, newest first. */
   | { kind: 'talkList' }
   /** One person's lines, oldest first. */
-  | { kind: 'talkThread'; who: string };
+  | { kind: 'talkThread'; who: string }
+  /** The Trades page: the GM's team, the other team's assets (`with`: its id; null: none chosen), the offers, the block, the league's last trades. */
+  | { kind: 'trades'; with: string | null }
+  /** What a deal as built comes to: the sums by the GM's staff, the cap before and after, the rule that bars it, the clauses. */
+  | { kind: 'dealCheck'; deal: Deal };
 
 export type StatsQuery = {
   who: 'skaters' | 'goalies';
@@ -84,7 +88,7 @@ export const PAGE_SIZE = 50;
 
 export type Request =
   /** First message: the league file (the page bundles it once and hands it over). */
-  | { type: 'init'; file: LeagueFile; careers?: CareersFile; prospects?: ProspectsFile; records?: RecordsFile; comps?: CompsFile }
+  | { type: 'init'; file: LeagueFile; careers?: CareersFile; prospects?: ProspectsFile; records?: RecordsFile; comps?: CompsFile; picks?: PicksFile }
   /** `keep`: carry the user club's lines, units, goalie, scratches and tactics over from the game in progress. */
   | { type: 'new'; club: string; seed: number; keep?: boolean }
   | { type: 'load'; json: string }
@@ -143,6 +147,14 @@ export type Request =
   | { type: 'marketSim' }
   /** Sign a free agent for a season at today's ask (in the season, or after the summer). */
   | { type: 'signFreeAgent'; player: string }
+  /** Trades: put a deal to a team (it answers at once; yes carries it out), ask what a man would take, ask who a team is moving, find every team's best offer for one of the GM's men, answer an offer to the GM, set a man on or off the GM's block. Each replies `TradeReply`. */
+  | { type: 'proposeTrade'; deal: Deal }
+  | { type: 'whatItTakes'; player: string }
+  | { type: 'whoMoving'; team: string }
+  | { type: 'findTrade'; player: string }
+  /** `offer` is the offer's id (a request's own `id` is taken by the message envelope). */
+  | { type: 'answerOffer'; offer: number; accept: boolean }
+  | { type: 'tradeBlock'; player: string; on: boolean }
   | { type: 'get'; view: ViewRequest };
 export type ToWorker = Request & { id: number };
 
@@ -185,6 +197,8 @@ export type Summary = {
   divisionRank: number; conferenceRank: number;
   /** Messages from people not read yet (0: none). */
   unread: number;
+  /** Trades: whether the window is open, the deadline ("Mar 5") and the days left to it while it is open in the season (null otherwise), and the offers waiting; null for a league without trades. */
+  trade?: { open: boolean; deadline: string | null; daysLeft: number | null; offers: number } | null;
 };
 
 /** `game`: after Play next game, the id of the user's game it just played (the page opens its box score). */
@@ -421,6 +435,8 @@ export type PlayerView = {
   /** His awards in the save's closed seasons, newest first (empty when none). */
   awards: { season: string; label: string; place: 'winner' | 'finalist' | 'first team' | 'second team' | 'all-rookie' }[];
   regular: SkaterTotal | GoalieTotal | null; playoffs: SkaterTotal | GoalieTotal | null;
+  /** The teams he has played for this season, in order, his team now last; only when more than one. */
+  teams?: string[];
   log: GameLogRow[];
   /** 'all': every game (the user club's box scores are all kept); 'recent': only the last seven days. */
   logCovers: 'all' | 'recent';
@@ -533,6 +549,8 @@ export type Views = {
   freeAgents: FreeAgentsView;
   talkList: TalkListView;
   talkThread: TalkThreadView;
+  trades: TradesView;
+  dealCheck: DealCheck;
   buyOutCost: { hit: number; through: string; seasons: number };
 };
 
@@ -668,9 +686,11 @@ export type DraftBoardView = {
  */
 export type DraftDayView = {
   year: number;
-  lottery: { club: string; name: string; before: number; after: number; mine: boolean }[];
+  /** `heldBy`: the team that holds this team's first-round pick, when it is another one. */
+  lottery: { club: string; name: string; before: number; after: number; mine: boolean; heldBy?: string }[];
   lotteryOf: number;
-  picks: { round: number; overall: number; club: string; mine: boolean; prospect: { id: string; name: string; position: string; /** He now stands on a roster (else he is still a prospect). */ player: boolean } | null }[];
+  /** `from`: the team whose finish placed the pick, when it was traded ("TOR": read "from TOR"). */
+  picks: { round: number; overall: number; club: string; mine: boolean; from?: string; prospect: { id: string; name: string; position: string; /** He now stands on a roster (else he is still a prospect). */ player: boolean } | null }[];
   at: number;
   onClock: { round: number; overall: number; club: string; mine: boolean } | null;
   /** The user's next pick still to make (the one on the clock included). */
@@ -717,9 +737,48 @@ export type TalkListView = { threads: { who: string; name: string; job: string; 
 export type TalkLine = {
   id: number; date: string; mine: boolean; text: string; prospect: { id: string | null; name: string } | null;
   choices: Choice[]; picked: string | null; ai: { k: string; prompt: string } | null;
+  /** A GM's line: what it is (`offer`, `proposal`, `answer`, `ask`, `packages`, `moving`), the trade cards it carries, what he decided, the man asked about, the men he would move. Absent on a scout's line. */
+  kind?: string; cards?: CardView[]; yes?: boolean; reason?: string; about?: { id: string; name: string }; men?: { id: string; name: string; wants: string }[];
 };
 export type TalkThreadView = { who: string; name: string; job: string; lines: TalkLine[] };
 /** After `talkRead`, `talkAnswer`, `talkAsk`: the summary (the unread number), and why nothing was done when it was refused. */
 export type TalkReply = { summary: Summary; refused?: string; /** `talkAsk`: the scout asked. */ who?: string };
 /** After `talkAi`: whether the words were kept. */
 export type TalkAiReply = { kept: boolean };
+
+
+/**
+ * The trade views. Values are the GM's own staff's, whole numbers; nothing of another team's own numbers is here. `sub`: "RW · 30 · 83 · $6.0M to 2031-32" for a man, "Own" or "From TOR" for a pick (a prospect: position, age and his team);
+ * `blocked`: why this one cannot be asked for, in the rule's words ("Not for sale", "His contract is ending", "He will not waive", "Cannot go straight back").
+ */
+export type AssetRow = { asset: Asset; text: string; sub: string; value: number; blocked?: string };
+export type TradeTeam = {
+  id: string; name: string; gm: { id: string; name: string } | null; direction: string; needs: string[]; capSpace: number;
+  players: AssetRow[]; prospects: AssetRow[]; picks: AssetRow[];
+  block: { id: string; name: string; line: string; wants: string }[];
+};
+/** A trade as it was said: the lines as said (`gives`: what the sender's side gives), the deal, the offer's id when it is an offer, and where an offer stands (null for a card that is not an offer). */
+export type CardView = { gives: string[]; gets: string[]; deal: Deal; offer?: number; state: 'open' | 'done' | 'declined' | 'lapsed' | null };
+/** A GM's message: the built-in or kept AI words; `ask` while the AI has not written it yet (its key and the prompt). */
+export type SaidLine = { id: number; who: string; text: string; ask: { k: string; prompt: string } | null };
+export type OfferRow = { id: number; from: string; fromName: string; gm: string; card: CardView; until: string; said: SaidLine | null };
+export type TradesView = {
+  open: boolean; deadline: string | null; daysLeft: number | null;
+  mine: TradeTeam; other: TradeTeam | null; teams: { id: string; name: string }[];
+  offers: OfferRow[]; myBlock: string[]; blocks: { team: string; id: string; name: string; line: string; wants: string }[];
+  /** The league's last ten trades, newest first: `date` is "Mar 5" for a trade in the season and "Draft", "Re-signing", "Free agency" or "Summer" for one in the summer. */
+  recent: { date: string; text: string }[];
+  kept: { used: number; max: 3 };
+};
+export type DealCheck = {
+  give: number; get: number;
+  problem: string | null;
+  cap: { mine: [before: number, after: number]; other: [before: number, after: number] };
+  clause: { name: string; text: string }[];
+};
+/**
+ * The reply to each trade request: the summary and the Trades view as they stand. `said`: his new message in his thread; `yes`: what the other team decided (a proposal) or whether he has packages (`whatItTakes`);
+ * `counter`: the one more piece of the GM's that would make it yes; `packages`: the cards he offered; `found`: each team's best offer (`findTrade`); `refused`: the words of a rule or of the league's no,
+ * when nothing was done (a deal a rule forbids, a stale offer, a no the other GM did not say).
+ */
+export type TradeReply = { summary: Summary; trades: TradesView; said?: SaidLine; yes?: boolean; counter?: AssetRow; packages?: CardView[]; found?: { team: string; teamName: string; card: CardView }[]; refused?: string };
