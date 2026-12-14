@@ -157,9 +157,9 @@ export const PLAIN: Bank = {
       'noFinish|He misses the net or shoots it right at the goalie.',
     ],
     hands: [
-      'His hands need work.',
+      'His offensive toolbox is missing a few things.',
       'There is work to do on the skill side of his game.',
-      'Some of his skills with the puck are not there yet.',
+      'Part of his offensive skill game is not there yet.',
       'turnovers|He gives the puck away too easily.',
       'oneTrick|He has one move and the defence knows it.',
     ],
