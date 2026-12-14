@@ -9,7 +9,8 @@ import { newLeague, simUntil, TUNING, type LeagueState, type Prospect, type Pros
 import { attrValues, makeupOf, personalityOf } from '../src/makeup';
 import { isRealProspect, makeClass } from '../src/prospects';
 import { arrive } from '../src/rookies';
-import { characterOf, findingsOf, groupValues, report, writtenOf } from '../src/report';
+import { characterOf, findingsOf, groupValues, noteInput, report, writtenOf } from '../src/report';
+import { note } from '../src/scout-note';
 import { CATALOGUE, ENTRY, fits, profileOf } from '../src/report-findings';
 import { CLASH, SUBJECT } from '../src/report-words';
 import { readOf } from '../src/scouting';
@@ -167,8 +168,9 @@ describe('which lines are written', () => {
   it('no paragraph makes a defenceman a winger, a centre or a faceoff man', () => {
     let checked = 0;
     for (const { st, p } of everyone()) {
-      const r = report(st, p, past)!;
-      const lines = r.said === null ? [] : [r.said.text];
+      // Every note the lead scout could write of him (seen minViews times or more), whether or not he speaks.
+      const input = noteInput(st, p, past), text = input === null ? null : note(input);
+      const lines = text === null ? [] : [text];
       for (const l of lines) {
         if (p.position === 'LD' || p.position === 'RD') expect(l, l).not.toMatch(/winger|centre|center|faceoff|\bdot\b|\bdraws?\b/i);
         checked++;

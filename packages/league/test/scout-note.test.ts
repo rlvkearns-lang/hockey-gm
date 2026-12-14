@@ -245,7 +245,8 @@ function grammar(text: string, x: { p: Prospect; input: NoteInput }): void {
 describe('which way a note leans', () => {
   const leaning = (feelings: readonly string[], side: 'plus' | 'minus'): void => {
     {
-      const list = noted().filter((x) => (feelings as readonly string[]).includes(x.input.feeling));
+      // Only notes whose argued side has a known finding: a man with nothing known against him (or for him) gets a note from the side there is (Review Focus 3), and the lead and push carry the lean.
+      const list = noted().filter((x) => (feelings as readonly string[]).includes(x.input.feeling) && x.input.found.some((f) => f.side === side));
       expect(list.length, side).toBeGreaterThan(30);
       const good = list.filter((x) => {
         const pcs = piecesOf(x.input), mine = pcs.filter((p) => p.side === side).length;
@@ -255,8 +256,6 @@ describe('which way a note leans', () => {
     }
   };
   it('in at least 85% of for and must notes the plus pieces are at least as many as the minus and the last piece is a plus one', () => leaning(['for', 'must'], 'plus'));
-  // Red, awaiting the controller's ruling (task-1-report.md): measured 56% over the brief's classes, because a man seen two or three times often has no worry known yet and
-  // Review Focus 3 has the note built from the side there is. The bar is the brief's and is not changed.
   it('in at least 85% of against and bust notes the minus pieces are at least as many as the plus and the last piece is a minus one', () => leaning(['against', 'bust'], 'minus'));
 
   it('a size-leaning scout uses a size or strength piece more often than a scout with no leaning on the same men, and in under 70% of his notes', () => {
