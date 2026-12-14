@@ -163,3 +163,8 @@ The owner asked Claude to say back what he wants the game to look and feel like.
 - "yes. i want to talk to real players." So inside the game real players speak for themselves. This replaces "no sentences in a real player's mouth" (the re-signing talks' call of 2026-12-13). **[my call]** Their talk stays about hockey and the team; life away from the rink stays general, no invented details about real families. Mock-ups on the design canvas keep invented names (`notes-screens.md`).
 - "picking a few things is fine for now." Typing your own words is later.
 - "But i don't think i really want it to be a fast paced sim game, like maybe an option to absolve everything to ur agm, but i want it to be like, almost a grind or a thing you need to keep tabs on". So: day by day is the game; things have clocks and not keeping tabs has consequences; some things are only learned by asking; the assistant GM can take any part or all of it. This is about how it plays, not the build order ("play sooner" still stands for that).
+
+## Alive, not static (owner, 2026-12-14)
+
+- "yes. this game should feel alive almost. not static, people on socials reacting to a team picking someone, or there should be breaking news about a pick or something being traded". (The "yes" was to a Gem / Bust column, green gems and bigger stars.)
+- **[my call]** The social feed moves up from "not the highest priority" (2026-11-23): reactions to draft picks and trades, and breaking news for both, are in Communication part one (design section 4). Rumours, leaks and insiders' track records stay for after.

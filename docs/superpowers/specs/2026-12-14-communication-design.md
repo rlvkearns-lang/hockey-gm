@@ -79,11 +79,21 @@ The owner, 2026-12-14: "i don't think i really want it to be a fast paced sim ga
 - **They lean.** Each GM values things a little differently (picks, young players, proven men, size, skill), is more or less patient, more or less willing to gamble. Small weights on top of the trade engine's values.
 - **[my call]** Most answers come at once. A big deal some of the time gets "let me think" and an answer the next morning. One setting makes every answer come at once (his worry in `notes-gm-job.md`: waiting may be annoying).
 
-## 4. Later, on the same base
+## 4. The league reacts
 
-Players and agents (the five feelings, promises made inside a talk, check-ins by the coach and the assistant GM, the re-signing talks moved into threads). Word getting around. The team owner. The feed, rumours and leaks. The media. The coach. The reputation page. Typing your own words. GMs fired and hired. "A last call" and bluffs.
+The owner, 2026-12-14: "this game should feel alive almost. not static, people on socials reacting to a team picking someone, or there should be breaking news about a pick or something being traded".
 
-## 5. What stays true
+- **Socials.** A feed of invented people: fans of each team, a few writers and insiders with their own leanings, the odd loud one. When a team picks a kid or a trade is made, some of them say something: pleased, baffled, already calling it a steal or a reach. What they react to is what happened and what the public can see (where the lists had him, what the team needed, who went the other way), so a fan can be wrong the way fans are.
+- **Breaking news.** A big pick (the first few, a surprise, a fall) or a trade is announced as it happens: a line across the top, and a pop-up for the biggest. During the draft it runs while teams are on the clock.
+- **About you too.** Your picks and your trades get reactions like anyone's. Over time the feed is where you see how your moves are landing.
+- The words are the AI's by default, the same way as everyone else's, with built-in lines first. Reactions are a few per event, not a flood, and more for bigger events.
+- **[my call]** Part one covers reactions to draft picks and trades, and breaking news for both. Rumours, insiders with a track record, leaks and planted stories (in `notes-people.md`) come after, on this feed.
+
+## 5. Later, on the same base
+
+Players and agents (the five feelings, promises made inside a talk, check-ins by the coach and the assistant GM, the re-signing talks moved into threads). Word getting around. The team owner. Rumours and leaks on the feed. The media. The coach. The reputation page. Typing your own words. GMs fired and hired. "A last call" and bluffs.
+
+## 6. What stays true
 
 - Built-in words and everything that happens are worked out from the save and the seed: the same save plays the same way. Only the AI's wording differs, and it is kept once given.
 - A league with no people in its save (an old save) gets its GMs on loading and starts with empty threads.
