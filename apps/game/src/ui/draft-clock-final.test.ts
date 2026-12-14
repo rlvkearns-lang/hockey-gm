@@ -76,6 +76,38 @@ describe('the last pick of the draft by the clock', () => {
   });
 });
 
+/** The draft at its last pick, his own: a few requests bring it there (the save's last pick moved to him). */
+function atLastMine() {
+  const j = JSON.parse(closed) as { draft: { picks: { club: string }[] } };
+  const last = j.draft.picks.length - 1;
+  j.draft.picks[last]!.club = 'VAN';
+  const o = open(JSON.stringify(j));
+  o.call({ type: 'lotteryReveal', all: true });
+  while (o.handler.state()!.draft!.at < last) o.call(dayOf(o).onClock!.mine ? { type: 'draftStaffPick' } : { type: 'draftSim', until: 'mine' });
+  o.sent.length = 0;
+  return o;
+}
+describe('the last pick of the draft by the staff at 0:00 (his clock ran out)', () => {
+  it('while he is on another page: the pick is made, the draft is over, the route does not change', async () => {
+    const o = atLastMine();
+    const root = await page(draftPage, o.app);
+    stop = startDraftClock(o.app);
+    root.remove();
+    await tick(181_000);
+    expect(o.sent.filter((m) => m.type === 'draftStaffPick')).toHaveLength(1);
+    expect(dayOf(o).done).toBe(true);
+    expect(o.went).toEqual([]);
+  });
+  it('on the Draft page: it goes on to Contracts', async () => {
+    const o = atLastMine();
+    await page(draftPage, o.app);
+    stop = startDraftClock(o.app);
+    await tick(181_000);
+    expect(dayOf(o).done).toBe(true);
+    expect(o.went).toEqual(['#/contracts']);
+  });
+});
+
 describe('the autosave of picks by the clock', () => {
   it('saved on every eighth pick by the clock and on the one that brings his team on the clock; not on the others', async () => {
     const { o } = begun();

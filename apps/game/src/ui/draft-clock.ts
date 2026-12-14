@@ -214,7 +214,8 @@ async function staffPick(app: App): Promise<void> {
     else if (r.staffPick !== undefined) app.status(`Staff pick · ${r.staffPick}`);
     syncDraftClock(r.board.day);
     repaint?.(r.board);
-    goOnToContracts(app, r.summary, r.board);
+    // As for a pick by the clock: on to Contracts only from the Draft page.
+    if (onDraftPageNow()) goOnToContracts(app, r.summary, r.board);
   } catch (e) {
     active = null;
     app.status(`Not done: ${(e as Error).message}`);
