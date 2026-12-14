@@ -22,6 +22,7 @@ import { BITS, type Feeling } from './scout-bits';
 import { TUNING } from './tuning';
 import type { ClubState, LeagueState, Prospect, Scout } from './types';
 import { hashString } from './util';
+import { toldOf } from './talk';
 import { CONCERN_LABEL, STRENGTH_LABEL, type ConcernTag, type Standing, type StrengthTag } from './scout-tags';
 
 const S = TUNING.scouting;
@@ -382,6 +383,7 @@ export function report(st: LeagueState, p: Prospect, past?: readonly CompPlayer[
     const input: NoteInput = {
       seed: st.seed, scout: by.scout, persona, prospectId: p.id, body, feeling, standing, high: view.range[1] >= S.note.topCeil,
       found: foundOf(findings, written, known), slots: { ...slotsOf(st, p, known.comp ? comp : null), board: String(view.consensus), ours: String(view.ourRank) }, night: nightOf(saw[0], p),
+      ...toldFor(st, id, p.id),
     };
     const text = note(input);
     if (text !== null) {
@@ -511,6 +513,9 @@ export function foundOf(findings: readonly Finding[], written: { likes: string[]
   return out;
 }
 
+/** What the lead scout said lately (`toldOf`), as a note's input carries it: absent in a league without talk, so its notes are as they always were. */
+const toldFor = (st: LeagueState, scoutId: string, prospectId: string): { told?: string[] } => (st.talk === undefined ? {} : { told: toldOf(st, scoutId, prospectId) });
+
 /** The input of the lead scout's note on a man, whether or not he speaks (null while he has seen him too few times, or no report). For tests and tools. */
 export function noteInput(st: LeagueState, p: Prospect, past?: readonly CompPlayer[]): NoteInput | null {
   if (isRealProspect(p)) return null;
@@ -527,5 +532,6 @@ export function noteInput(st: LeagueState, p: Prospect, past?: readonly CompPlay
     seed: st.seed, scout: by.scout, persona: personaOf(st, by.scout), prospectId: p.id, body: { height: p.height, weight: p.weight, position: p.position },
     feeling, standing, high: view.range[1] >= S.note.topCeil,
     found: foundOf(findings, written, known), slots: { ...slotsOf(st, p, comp), board: String(view.consensus), ours: String(view.ourRank) }, night: nightOf(sawOf(st, p, feeling)[0], p),
+    ...toldFor(st, by.scout.id, p.id),
   };
 }

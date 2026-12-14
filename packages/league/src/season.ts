@@ -25,6 +25,7 @@ import { addGame, emptyBook } from './stats';
 import { TUNING } from './tuning';
 import { scoutMonth, withScouts } from './scouting';
 import { withTalk } from './talk';
+import { scoutLetters } from './scout-letters';
 import { startPicks } from './picks';
 import { makeClass, prospectMonth, seedProspects, takenNames, withDraftSlots } from './prospects';
 import type { CareersFile, ClubState, GameRecord, GameSlot, LeagueFile, LeagueState, NewsItem, PicksFile, ProspectsFile, StatBook } from './types';
@@ -144,11 +145,14 @@ function growStep(st: LeagueState, fromDay: number, toDay: number): void {
     st.trend = { day, overall: before, attrs };
     if (st.prospects !== undefined) st.prospects = prospectMonth(st, TUNING.prospects.line.monthShare);
     if (st.scouts !== undefined && st.prospects !== undefined) {
+      const viewed = st.viewings, waited = st.sent;
       const seen = scoutMonth(st);
       st.viewings = seen.viewings; st.seenIn = seen.seenIn;
       if (seen.sent === undefined) delete st.sent; else st.sent = seen.sent;
       if (seen.sentFor === undefined) delete st.sentFor; else st.sentFor = seen.sentFor;
       if (seen.learned === undefined) delete st.learned; else st.learned = seen.learned;
+      // The scouts' letters, dated the first of the month (a league without talk is left exactly as it was).
+      if (st.talk !== undefined) st.talk = scoutLetters({ ...st, day }, viewed, waited).talk;
     }
   }
 }

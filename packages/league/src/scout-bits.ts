@@ -21,6 +21,19 @@ export type Bits = {
   turn: Record<'for' | 'against', readonly string[]>;
   /** One spoken sentence about a game the staff watched (`{did}`: his line that night, `{opp}`: the other team): `good` for his best night, `bad` for his worst. Nothing more than the line shows. */
   saw: Record<'good' | 'bad', readonly string[]>;
+  /**
+   * The first sentence of a second letter about a man (`scout-letters.ts`), by what moved since he last wrote: `surer` (he warmed to him, or is surer where he was), `cooler` (he went
+   * down on him), `same` (only more games seen). A prefix limits a sentence: a feeling (`must`, `for`, `fine`, `against`, `bust`; any one of those named) is how he feels now; `up`: said
+   * only when his feeling went up; `still`: only when it did not move. `{more}` is the games he has seen since he last wrote ("once more", "three more times").
+   */
+  again: Record<'surer' | 'cooler' | 'same', readonly string[]>;
+  /**
+   * When he has little to say. `thin`: a man he has seen too little of, whole letters on their own; `once` only when he has seen him one game, `{seen}` his games ("twice"), `{other}`
+   * the scout who has seen him most. `higher` / `lower`: the colleague who would put him higher or lower (`{other}`), said after his answer when he is asked.
+   */
+  asked: Record<'thin' | 'higher' | 'lower', readonly string[]>;
+  /** What the GM says: asking about a man (`{last}`), and sending the scout back. */
+  gm: Record<'ask' | 'again', readonly string[]>;
 };
 
 export const BITS: Bits = {
@@ -232,5 +245,36 @@ export const BITS: Bits = {
       '{did} against {opp} when I went. No surprise.', 'Went to see him against {opp}. He had {did}.', 'Had {did} against {opp} with me there.',
       'I watched him against {opp}, {did}.',
     ],
+  },
+
+  again: {
+    surer: [
+      "up must|I'm past liking him.", "up|Saw him {more}. He's grown on me.", "up for must|Been back to see him {more}. I like him more than I did.",
+      "still|Went back {more}. Didn't change my mind, just made me surer.", "still|Saw him {more}, and I'm surer about him now.",
+      "still against bust|Went back {more}. Same kid, I'm just surer of it now.",
+    ],
+    cooler: [
+      "I've cooled on him some.", "Saw him {more}. I'm not as high on him as I was.", "for fine|Still like him, but not like I did.",
+      "against bust|Went back {more}. It didn't help him.", "must for|Had another look. I might've been a little high on him.",
+    ],
+    same: [
+      'Saw him {more}.', "Been back to see him {more}. Nothing's changed.", 'Got a few more looks at him.', 'Still where I was on him.', 'Went to see him {more}. Same kid.',
+    ],
+  },
+
+  asked: {
+    thin: [
+      "once|Only seen him the once. Ask me again after I've been back.", "once|One game doesn't tell me much. I'll go back.", "once|Saw him one night. I don't want to say much off that.",
+      "Not much to tell you yet. I need to see more of him.", "I'd want a few more looks before I tell you anything.", "Haven't seen enough of him to say. I'll keep an eye on him.",
+      "Nothing I'd hang my hat on yet.", "Saw him {seen} and I'm not ready to say much.",
+      "{other}'s seen more of him than I have. I'd ask him.", 'Not much from me yet. {other} has seen a lot more of him.',
+    ],
+    higher: ['{other} likes him more than I do.', "{other}'s higher on him than me, for what it's worth.", 'Talk to {other}, he sees more in him than I do.', "{other} would tell you different. He's higher on him."],
+    lower: ["{other}'s not as high on him.", "{other} doesn't see it the way I do.", "{other} would have him lower, I think.", "You'll hear different from {other}. He's lower on him."],
+  },
+
+  gm: {
+    ask: ['What do you make of {last}?', 'What do you think of {last}?', 'Tell me about {last}.', 'Where are you on {last}?'],
+    again: ['Go back and see him.', 'Get another look at him.', 'Go see him again.'],
   },
 };

@@ -110,6 +110,12 @@ export type NoteInput = {
   found: { key: string; side: 'plus' | 'minus'; strength: number }[]; slots: Record<string, string>;
   /** The night he would tell (the first of the report's `facts.saw`): his line in words, the other team, and whether it was a good night or a bad one. Absent: no night to tell. */
   night?: Night | null;
+  /** Findings he names beyond what his talk allows (asked straight out, he says a little more); absent: none. */
+  more?: number;
+  /**
+   * What he said lately, lower-cased (`talk.ts` `toldOf`): a piece or a sentence he said is said another way when there is one, and a night he told is not told again. Absent: nothing.
+   */
+  told?: readonly string[];
 };
 /** A game the staff watched, as a note can tell it: `good` (a skater with a point, a goalie at .920 or better) for a man he likes, `bad` (no point, under .900) for one he does not. */
 export type Night = { did: string; opponent: string; good: boolean; bad: boolean };
@@ -163,6 +169,16 @@ function topicOf(key: string): string {
 
 /** A finding about the kind of man he is (not a rating, a body or a number). */
 const isCharacter = (key: string): boolean => !key.startsWith('+') && (ENTRY[key] === undefined || ENTRY[key]!.group === 'character');
+
+/** The parts he has not said lately (`NoteInput.told`), or all of them when he has said every one. */
+function freshOf(list: Part[], input: NoteInput): Part[] {
+  const told = input.told;
+  if (told === undefined || told.length === 0) return list;
+  const fresh = list.filter((p) => { const t = fill(p.text, input.slots).toLowerCase(); return !told.some((x) => x.includes(t)); });
+  return fresh.length > 0 ? fresh : list;
+}
+/** A night he has already told (its line and the other team are in something he said lately). */
+const nightTold = (night: Night, input: NoteInput): boolean => (input.told ?? []).some((x) => x.includes(night.did.toLowerCase()) && x.includes(night.opponent.toLowerCase()));
 
 const slotsOk = (text: string, slots: Record<string, string>): boolean => [...text.matchAll(/\{(\w+)\}/g)].every((m) => slots[m[1]!] !== undefined);
 const fill = (text: string, slots: Record<string, string>): string => text.replace(/\{(\w+)\}/g, (_, k: string) => slots[k] ?? '');
@@ -223,7 +239,7 @@ function sidesOf(input: NoteInput): Record<Side, Chosen[]> {
     if (list === undefined) return null;
     const isStand = f.side === 'plus' && f.key === stand;
     // The standout is said the strong way (a class-wide claim only when it is really that strong).
-    const ok = list.filter((p) => usable(p, input) && (isStand ? p.top && (lead!.wide || p.wide !== true) : !p.top || (high && f.strength >= strong)));
+    const ok = freshOf(list.filter((p) => usable(p, input) && (isStand ? p.top && (lead!.wide || p.wide !== true) : !p.top || (high && f.strength >= strong))), input);
     if (ok.length === 0) return null;
     // The strong line he opens on is drawn from the scout and the man together, so two scouts on one kid, or one scout on two kids, do not reach for the same line.
     if (isStand) return ok[Math.floor(unit(hashString(`lead|${scout.id}|${prospectId}|${f.key}`)) * ok.length)]!.text;
@@ -272,12 +288,14 @@ function chosen(input: NoteInput): { list: Chosen[]; flipped: boolean; standout:
     if (own === 'plus' && unit(hashString(`dwell|${input.seed}|${scout.id}|${prospectId}`)) < N.dwell) {
       // Something more about it, not the same thing said smaller: three words or more, and no word of four letters or more of the strong line again.
       const said = new Set(s.text.toLowerCase().match(/[a-z']{4,}/g) ?? []);
-      const more = (PARTS.plus[s.key] ?? []).filter((p) => !p.top && p.tone !== 'hedge' && usable(p, input) && p.text.split(' ').length >= 3 && !(p.text.toLowerCase().match(/[a-z']{4,}/g) ?? []).some((w) => said.has(w)));
+      const more = freshOf((PARTS.plus[s.key] ?? []).filter((p) => !p.top && p.tone !== 'hedge' && usable(p, input) && p.text.split(' ').length >= 3 && !(p.text.toLowerCase().match(/[a-z']{4,}/g) ?? []).some((w) => said.has(w))), input);
       if (more.length > 0) next = { key: s.key, side: 'plus', text: pickPart(more, placeOf(prospectId), hashString(`${scout.id}|dwell|${s.key}`)).text, weight: s.weight };
     }
-    return { list: next === undefined ? [s] : [s, next], flipped, standout: true };
+    const list = next === undefined ? [s] : [s, next];
+    for (const c of sides[own]) if (list.length < 2 + (input.more ?? 0) && !list.some((x) => x.key === c.key && x.side === c.side)) list.push(c);
+    return { list, flipped, standout: true };
   }
-  const n = persona.talk === 3 ? 3 : 2;
+  const n = (persona.talk === 3 ? 3 : 2) + (input.more ?? 0);
   const withOther = sides[other].length > 0 && sides[own].length >= 1 && unit(hashString(`other|${input.seed}|${scout.id}|${prospectId}`)) < N.other;
   return { list: [...(withOther ? [sides[other][0]!] : []), ...sides[own].slice(0, withOther ? n - 1 : n)], flipped, standout: false };
 }
@@ -307,22 +325,23 @@ export function noteParts(input: NoteInput): { lead: string | null; pieces: { ke
   const night = input.night;
   // A piece that is itself a night he watched is the night of this note.
   const toldNight = pieces.some((p) => NIGHT.has(p.text));
-  if (!picked.standout && !toldNight && night !== undefined && night !== null && (likes ? night.good : night.bad) && unit(hashString(`saw|${key}`)) < N.saw) {
+  if (!picked.standout && !toldNight && night !== undefined && night !== null && !nightTold(night, input) && (likes ? night.good : night.bad) && unit(hashString(`saw|${key}`)) < N.saw) {
     const slots = { did: night.did, opp: night.opponent };
     const ok = PARTS.saw[likes ? 'good' : 'bad'].filter((p) => fill(p.text, slots).length <= SAW_MAX);
     if (ok.length > 0) {
       // A team whose name ends in a full stop ("Skelleftea Jr.") ends the sentence with it.
       saw = cap(fill(pickPart(ok, placeOf(prospectId), hashString(`${scout.id}|saw:${likes}`)).text, slots)).replace(/\.\./g, '.');
-      const most = input.persona.talk === 3 ? 3 : 2;
+      const most = (input.persona.talk === 3 ? 3 : 2) + (input.more ?? 0);
       if (pieces.length >= most) pieces = dropLightest(pieces, false);
     }
   }
   const named = (): number => pieces.length + (saw === null ? 0 : 1);
   const stand = picked.standout;
-  const capBare = (): void => { while (lead === null && push === null && named() > 2 && pieces.length > 1) pieces = dropLightest(pieces, stand); };
+  const bareMost = 2 + (input.more ?? 0), most = NOTE_MAX + MORE_ROOM * (input.more ?? 0);
+  const capBare = (): void => { while (lead === null && push === null && named() > bareMost && pieces.length > 1) pieces = dropLightest(pieces, stand); };
   capBare();
   const text = (): string => joinParts(lead, pieces, saw, push, input, h, picked.standout);
-  while (text().length > NOTE_MAX) {
+  while (text().length > most) {
     if (picked.flipped && lead !== null) lead = null;             // the turn is the point of a flipped note: the lead goes first
     else if (push !== null) push = null;
     else if (lead !== null) lead = null;
@@ -334,6 +353,8 @@ export function noteParts(input: NoteInput): { lead: string | null; pieces: { ke
   return { lead, pieces: pieces.map(({ key, side, text: t }) => ({ key, side, text: t })), saw, push, flipped: picked.flipped };
 }
 
+/** The room a note gets for each finding he names beyond his talk (`NoteInput.more`). */
+const MORE_ROOM = 80;
 /** A night sentence filled is at most this long; a longer one is not said that way. */
 const SAW_MAX = 90;
 
@@ -392,7 +413,7 @@ function bodyOf(pieces: readonly { side: Side; text: string }[], h: number, stan
 
 /** A whole sentence of the bank (a lead or a push) for this scout and man, or null. */
 function sentenceOf(list: readonly Part[] | undefined, input: NoteInput, kind: string, noBoard = false): string | null {
-  const ok = (list ?? []).filter((p) => usable(p, input) && !(noBoard && p.text.includes('{board}')));
+  const ok = freshOf((list ?? []).filter((p) => usable(p, input) && !(noBoard && p.text.includes('{board}'))), input);
   return ok.length === 0 ? null : pickPart(ok, placeOf(input.prospectId), hashString(`${input.scout.id}|${kind}`)).text;
 }
 

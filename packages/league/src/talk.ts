@@ -22,6 +22,8 @@ export type Message = {
   ai?: string;
   choices?: Choice[]; picked?: string;
   read?: true;
+  /** What he knew when he wrote it (a scout's letter): his own games of the man and how sure the staff was; a later letter tells what moved since. */
+  knew?: { seen: number; sure: 'low' | 'medium' | 'high' };
   /** Said in the off-season: the league has no summer clock, so `date` is the season's last day all summer; the page shows "summer" for it. */
   off?: true;
 };
@@ -123,6 +125,22 @@ export function standingWith(st: LeagueState, who: PersonId): number {
 /** His messages about that man, oldest first. */
 export function earlier(st: LeagueState, who: PersonId, prospectId: string): Message[] {
   return (st.talk?.messages ?? []).filter((m) => m.who === who && m.prospect?.id === prospectId);
+}
+
+/**
+ * What a scout said lately, for his note on a man (lower-cased texts, oldest first): his last `TUNING.talk.told` messages before his latest word on that man, or his last ones of all
+ * when he has said nothing of him. A note built from it does not say again what he said lately; and the note on a man reads as his latest word did when he said it.
+ */
+export function toldOf(st: LeagueState, who: PersonId, prospectId: string): string[] {
+  const mine = (st.talk?.messages ?? []).filter((m) => m.who === who && m.from === 'them');
+  let end = mine.length;
+  for (let i = mine.length - 1; i >= 0; i--) if (mine[i]!.prospect?.id === prospectId) { end = i; break; }
+  return mine.slice(Math.max(0, end - TUNING.talk.told), end).map((m) => m.text.toLowerCase());
+}
+
+/** What he said lately, all of it (his last `TUNING.talk.told` messages): what a word he is about to say should not repeat. */
+export function toldNow(st: LeagueState, who: PersonId): string[] {
+  return (st.talk?.messages ?? []).filter((m) => m.who === who && m.from === 'them').slice(-TUNING.talk.told).map((m) => m.text.toLowerCase());
 }
 
 /** `talk` from a save: checked, and cut to its caps; `next` is past every message id it holds. Throws `damaged save: talk …`. */

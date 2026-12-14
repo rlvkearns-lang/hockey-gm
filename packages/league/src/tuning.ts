@@ -21,10 +21,21 @@ export const TUNING = {
   /** The news list's length. */
   newsCap: 200,
   /**
-   * Talk (talk.ts). `cap`: messages kept (the oldest go); `memos`: what one person remembers (the oldest go); `calls`: a scout's calls kept. A memo's `weight` fades by half every
+   * Talk (talk.ts). `cap`: messages kept (the oldest go); `memos`: what one person remembers (the oldest go); `calls`: a scout's calls kept; `told`: the messages of his a scout's
+   * next note does not repeat (`toldOf`). A memo's `weight` fades by half every
    * `fade.halfDays` days; a person's standing is their sum (kept within -1 and 1). `weights`: what each thing the GM does counts for the person it was done with.
    */
-  talk: { cap: 400, memos: 40, calls: 400, fade: { halfDays: 240 }, weights: { heard: 0.1, sentBack: 0.15, tookHis: 0.5, passedHis: -0.3, tookHisBust: -0.4, asked: 0.05 } },
+  talk: {
+    cap: 400, memos: 40, calls: 400, told: 8, fade: { halfDays: 240 }, weights: { heard: 0.1, sentBack: 0.15, tookHis: 0.5, passedHis: -0.3, tookHisBust: -0.4, asked: 0.05 },
+    /**
+     * A scout's letter after a month (scout-letters.ts): a man's score is `feel[feeling]` x `talkFactor[talk - 1]` x (1 + `listen` x his standing with the GM) x 2 for a man the GM sent
+     * him to see x `repeat` for a man he has written about with nothing moved since. He writes about the top man when the month's draw is under his score (at most 1), the second when
+     * the same draw is under the second's score x `second`. `moreViews`: the games more of a man since his last letter that count as something moved. `feel` is the plan's
+     * { must 0.9, bust 0.6, for 0.45, against 0.3, fine 0.12 } raised in its order (Task 2): with those, a quiet scout's must man went unwritten half the time and the head scout, who is
+     * rarely the lead scout on anyone, wrote 0 or 1 letters a season.
+     */
+    letter: { feel: { must: 1.25, bust: 0.8, for: 0.65, against: 0.55, fine: 0.45 }, talkFactor: [0.75, 1, 1.3], listen: 0.3, repeat: 0.15, second: 0.35, moreViews: 3 },
+  },
   /** Season milestones (regular season): goals and points. */
   milestones: { goals: [20, 30, 40, 50, 60], points: [50, 75, 100, 125], goalieWins: [30, 40] },
   /** Career marks (regular season): a goal total every `goalsEvery`, point and game totals, wins from `winsFrom` every `winsEvery`, shutouts. */
