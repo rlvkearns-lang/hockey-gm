@@ -31,7 +31,8 @@ export const TUNING = {
      * A scout's letter after a month (scout-letters.ts): a man's score is `feel[feeling]` x `talkFactor[talk - 1]` x (1 + `listen` x his standing with the GM) x 2 for a man the GM sent
      * him to see x `repeat` for a man he has written about with nothing moved since. He writes about the top man when the month's draw is under his score (at most 1), the second when
      * the same draw is under the second's score x `second`. `moreViews`: the games more of a man since his last letter that count as something moved. `feel`: the plan's with
-     * `must` and `bust` raised (a quiet scout's must man went unwritten half the time) and `for` (ruling T.4). A letter names at most `cap.letter` findings, an answer when asked
+     * `must` raised (a quiet scout's must man went unwritten half the time), `for` raised (ruling T.4, again at T.8) and `bust` back to 0.55 (T.8: on seeds 5 and 9 against and
+     * bust letters at most half a season's, must and for at least 40%). A letter names at most `cap.letter` findings, an answer when asked
      * `cap.answer`; one of fewer than `minWords` words is not sent (T.6, T.7).
      */
     letter: {
