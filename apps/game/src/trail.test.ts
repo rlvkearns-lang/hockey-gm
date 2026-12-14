@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vitest';
+import { emptyTrail, remember, replaceTop, step, visit } from './trail';
+
+const wheres = (t: { list: { where: string }[] }) => t.list.map((s) => s.where);
+
+describe('the trail of screens', () => {
+  it('a new screen is appended and becomes the current step', () => {
+    const t = visit(visit(emptyTrail(), 'home'), 'standings');
+    expect(wheres(t)).toEqual(['home', 'standings']);
+    expect(t.at).toBe(1);
+  });
+  it('the same screen as the current step changes nothing', () => {
+    const t = visit(visit(emptyTrail(), 'home'), 'standings');
+    expect(visit(t, 'standings')).toBe(t);
+  });
+  it('a redirect replaces the current step, or starts the trail when it is empty', () => {
+    expect(wheres(replaceTop(emptyTrail(), 'new'))).toEqual(['new']);
+    const t = replaceTop(visit(visit(emptyTrail(), 'home'), 'standings'), 'roster');
+    expect(wheres(t)).toEqual(['home', 'roster']);
+    expect(t.at).toBe(1);
+  });
+  it('steps back and forward, and is null at either end', () => {
+    let t = visit(visit(visit(emptyTrail(), 'home'), 'standings'), 'club/VAN');
+    expect(step(t, 1)).toBeNull();
+    const b = step(t, -1)!;
+    expect(b.where).toBe('standings');
+    t = b.trail;
+    const b2 = step(t, -1)!;
+    expect(b2.where).toBe('home');
+    expect(step(b2.trail, -1)).toBeNull();
+    const f = step(b2.trail, 1)!;
+    expect(f.where).toBe('standings');
+    expect(f.trail.at).toBe(1);
+    expect(step(emptyTrail(), -1)).toBeNull();
+  });
+  it('a visit after stepping back drops what was ahead', () => {
+    let t = visit(visit(visit(emptyTrail(), 'home'), 'standings'), 'club/VAN');
+    t = step(step(t, -1)!.trail, -1)!.trail;
+    t = visit(t, 'stats');
+    expect(wheres(t)).toEqual(['home', 'stats']);
+    expect(step(t, 1)).toBeNull();
+  });
+  it('keeps at most 50 steps, the oldest dropped', () => {
+    let t = emptyTrail();
+    for (let i = 0; i < 60; i++) t = visit(t, `p/${i}`);
+    expect(t.list.length).toBe(50);
+    expect(t.list[0]!.where).toBe('p/10');
+    expect(t.list[49]!.where).toBe('p/59');
+    expect(t.at).toBe(49);
+  });
+  it('remembers the scroll of the current step and gives it back on the way back', () => {
+    let t = visit(emptyTrail(), 'standings');
+    t = remember(t, 340);
+    t = visit(t, 'club/VAN');
+    t = remember(t, 20);
+    const b = step(t, -1)!;
+    expect(b.trail.list[b.trail.at]!.scroll).toBe(340);
+    expect(step(b.trail, 1)!.trail.list[1]!.scroll).toBe(20);
+  });
+  it('does not change the trail it was given', () => {
+    const t = visit(emptyTrail(), 'home');
+    const before = JSON.stringify(t);
+    visit(t, 'x'); remember(t, 5); replaceTop(t, 'y'); step(t, -1);
+    expect(JSON.stringify(t)).toBe(before);
+  });
+});

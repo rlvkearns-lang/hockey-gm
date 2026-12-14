@@ -1276,6 +1276,13 @@ table.fa .stars.pot { font-size: 14px; }
   .os-steps .step a, .os-steps .step span { padding: 9px 8px; }
   .os-steps .step { letter-spacing: .06em; flex: 1 1 33%; border-bottom: 1px solid var(--line); }
 }
+/* The swipe back: the screen stepped to enters from the side it came from; the browser's own swipe-to-go-back is left to the page's trail */
+html, body { overscroll-behavior-x: none; }
+@keyframes slide-from-left { from { transform: translateX(-28px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes slide-from-right { from { transform: translateX(28px); opacity: 0; } to { transform: none; opacity: 1; } }
+.page.slide-back { animation: slide-from-left 180ms ease-out; }
+.page.slide-fwd { animation: slide-from-right 180ms ease-out; }
+@media (prefers-reduced-motion: reduce) { .page.slide-back, .page.slide-fwd { animation: none; } }
 </style>
 </head>
 <body>

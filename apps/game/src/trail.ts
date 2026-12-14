@@ -1,0 +1,37 @@
+/** The page's own trail of screens: pure. The host may not let the address change, so back and forward cannot lean on `history`. */
+export type Trail = { list: { where: string; scroll: number }[]; at: number };
+const CAP = 50;
+
+export const emptyTrail = (): Trail => ({ list: [], at: -1 });
+
+/** A new screen: drops anything ahead of `at`, appends, caps the list. The same screen as the current step changes nothing. */
+export function visit(t: Trail, where: string): Trail {
+  if (t.list[t.at]?.where === where) return t;
+  const list = [...t.list.slice(0, t.at + 1), { where, scroll: 0 }].slice(-CAP);
+  return { list, at: list.length - 1 };
+}
+
+/** A redirect: the current step becomes `where` (appended when the trail is empty). */
+export function replaceTop(t: Trail, where: string): Trail {
+  if (t.at < 0) return visit(t, where);
+  const list = t.list.slice(0, t.at + 1);
+  list[t.at] = { where, scroll: 0 };
+  return { list, at: t.at };
+}
+
+/** One step along the trail; null at either end. */
+export function step(t: Trail, dir: -1 | 1): { trail: Trail; where: string } | null {
+  const at = t.at + dir;
+  const s = t.list[at];
+  if (s === undefined) return null;
+  return { trail: { list: t.list, at }, where: s.where };
+}
+
+/** The current step's scroll. */
+export function remember(t: Trail, scroll: number): Trail {
+  const s = t.list[t.at];
+  if (s === undefined) return t;
+  const list = t.list.slice();
+  list[t.at] = { where: s.where, scroll };
+  return { list, at: t.at };
+}

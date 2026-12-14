@@ -35,6 +35,8 @@ import { clearClock } from './draft-clock';
 import { startDraftClock, syncFromWorker } from './ui/draft-clock';
 import { prospectPage } from './ui/prospect';
 import { standingsPage } from './ui/standings';
+import { startBackGesture } from './ui/back-gesture';
+import { emptyTrail, remember, replaceTop, step, visit, type Trail } from './trail';
 
 const ROUTES: Record<string, Page> = {
   new: newGamePage,
@@ -203,15 +205,30 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     }
   }
 
+  /** The trail of screens the page keeps itself (the host may not let `history` work). */
+  let trail: Trail = emptyTrail();
+  /** Set by a step along the trail: the draw that follows is not recorded again, puts the scroll back and slides. */
+  let stepping: { dir: -1 | 1; scroll: number } | null = null;
+  function stepTrail(dir: -1 | 1): void {
+    if (app.busy || stopped) return;
+    const s = step(remember(trail, window.scrollY), dir);
+    if (s === null) return;
+    const scroll = s.trail.list[s.trail.at]?.scroll ?? 0;
+    trail = s.trail;
+    stepping = { dir, scroll };
+    app.go(`#/${s.where}`);
+  }
+
   let drawing = 0;
   async function route(): Promise<void> {
     let { route: r, args } = parse();
+    let redirected = false;
     // Redirects draw the target at once: some hosts (an opaque-origin frame) refuse to change the address, and then no
     // hashchange would ever come.
     const redirect = (to: string) => {
       if (!stuck) { try { location.replace(`#/${to}`); } catch { /* keep the address */ } }
       if (location.hash !== `#/${to}`) { stuck = true; shown = `#/${to}`; }
-      r = to; args = [];
+      r = to; args = []; redirected = true;
     };
     if (app.summary === null && !NEEDS_NO_GAME.has(r)) redirect('new');
     else if (app.summary !== null && (r === '' || ROUTES[r] === undefined || (r === 'offseason' && app.summary.phase !== 'offseason'))) redirect('home');
@@ -236,11 +253,27 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     const moved = where !== drawn;
     const keepScroll = !moved || r === 'home' || r === 'standings';
     cards.hide();
+    const stepped = stepping;
+    stepping = null;
+    if (stepped === null) {
+      // The scroll of the screen being left is kept; a redirect (no game: the New game screen) or a start from the
+      // New game screen takes the place of its step, so no dead step is left behind. A redraw of the same screen adds nothing.
+      if (moved) trail = remember(trail, window.scrollY);
+      const top = trail.list[trail.at]?.where;
+      trail = redirected && (trail.at < 0 || top === 'new') || (top === 'new' && where !== 'new' && app.summary !== null) ? replaceTop(trail, where) : visit(trail, where);
+    }
     clear(main);
     main.append(root);
     syncStatusHome(); // a page that took the status line into its own row leaves the home empty
     document.title = `${TITLES[r] ?? 'Hockey GM'} · Hockey GM`;
-    if (!keepScroll) { try { window.scrollTo(0, 0); } catch { /* not every host scrolls */ } }
+    if (stepped !== null) { try { window.scrollTo(0, stepped.scroll); } catch { /* not every host scrolls */ } }
+    else if (!keepScroll) { try { window.scrollTo(0, 0); } catch { /* not every host scrolls */ } }
+    if (stepped !== null) {
+      // Back enters from the left, forward from the right (the CSS drops the motion under reduced motion).
+      const cls = stepped.dir < 0 ? 'slide-back' : 'slide-fwd';
+      root.classList.add(cls);
+      root.addEventListener('animationend', () => root.classList.remove(cls), { once: true });
+    }
     if (moved && drawn !== null) {
       const h1 = root.querySelector('h1');
       if (h1 !== null) { h1.setAttribute('tabindex', '-1'); try { h1.focus({ preventScroll: true }); } catch { /* ignore */ } }
@@ -257,6 +290,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     e.preventDefault();
     app.go(a.getAttribute('href')!);
   };
+  let stopGesture = () => {};
   async function start(): Promise<void> {
     (opts.root ?? document.body).append(
       h('a', { class: 'skip', href: '#main', onclick: (e: Event) => { e.preventDefault(); main.focus(); } }, 'Skip to content'),
@@ -285,10 +319,11 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     }
     window.addEventListener('hashchange', onHash);
     document.addEventListener('click', onClick);
+    stopGesture = startBackGesture(opts.root ?? document.body, { onBack: () => stepTrail(-1), onForward: () => stepTrail(1) });
     await route();
   }
 
   const stopClock = startDraftClock(app);
   await start();
-  return () => { stopped = true; stopClock(); cards.stop(); bar.stop(); window.removeEventListener('hashchange', onHash); document.removeEventListener('click', onClick); useClient(null); };
+  return () => { stopped = true; stopGesture(); stopClock(); cards.stop(); bar.stop(); window.removeEventListener('hashchange', onHash); document.removeEventListener('click', onClick); useClient(null); };
 }
