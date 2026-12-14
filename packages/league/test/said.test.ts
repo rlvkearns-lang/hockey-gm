@@ -49,9 +49,9 @@ describe('keepSaid and saidFor', () => {
 });
 
 describe('saidKey', () => {
-  it('joins the scout, voice, tags, standing, comp and character with semicolons', () => {
-    const rep = { said: { by: 'A B', voice: 'plain', text: 't' }, strengths: [{ tag: 'skating', label: 'Skating' }, { tag: 'shot', label: 'Shot' }], concerns: [{ tag: 'size', label: 'Size' }], standing: 'up', comp: { id: null, name: 'X Y' }, character: { words: ['a', 'b'] } } as unknown as Parameters<typeof saidKey>[0];
-    expect(saidKey(rep)).toBe('A B;plain;skating,shot;size;up;X Y;a,b');
+  it('joins the scout, how he feels, the tags and the character words with bars (no voice, no comp, no standing)', () => {
+    const rep = { said: { by: 'A B', feeling: 'for', text: 't' }, strengths: [{ tag: 'skating', label: 'Skating' }, { tag: 'shot', label: 'Shot' }], concerns: [{ tag: 'size', label: 'Size' }], standing: 'up', comp: { id: null, name: 'X Y' }, character: { words: ['a', 'b'] } } as unknown as Parameters<typeof saidKey>[0];
+    expect(saidKey(rep)).toBe('A B|for|skating,shot|size|a,b');
   });
 });
 

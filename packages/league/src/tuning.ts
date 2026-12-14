@@ -381,6 +381,18 @@ export const TUNING = {
      * overall (per `band`), height (per inch scale `hInch`) and weight (per `wPounds`); a draw of up to `jitter` (fixed for the prospect and the candidate, so near-equal candidates differ from one prospect to the next); one of the `among` best by the prospect's own draw; no player is the comp of more than `cap` members of a class (the next of the list is taken).
      */
     comp: { minAge: 24, band: 4, among: 5, cap: 4, typeWeight: 10, secondWeight: 5, kinWeight: 3, hInch: 3, wPounds: 25, jitter: 3 },
+    /**
+     * A scout's note (scout-note.ts). A bust: overrated and the public board has him at `bustBoard` or better; `must`: a gem we have at least `must` gem gaps above the board. He speaks
+     * (from `findings.word.minViews` viewings) with the chance `speak[feeling]` (`fine`: `top` for a man both lists have in the top ten, else `fine` + `perView` a viewing past the first
+     * he may speak at, at most `fineMax`), times `talk[talk - 1]`, at most 1. A finding's weight: its strength x (1 +- `jitter`) x (1 + `lean` when his leaning reaches for it) x
+     * `attitude` for a character finding said against him. `other`: the chance of one piece from the other side; `lead`, `push`: the chances of a first and a last sentence. A `top` piece
+     * only for a finding of `topStrength` x `findings.show` or more in a man whose range tops out at `topCeil` or more.
+     */
+    note: {
+      bustBoard: 64, must: 1.6,
+      speak: { must: 0.95, bust: 0.95, for: 0.8, against: 0.8, top: 0.3, fine: 0.06, perView: 0.03, fineMax: 0.3, talk: [0.8, 1, 1.25] },
+      lean: 0.6, attitude: { hard: 1.6, soft: 0.5 }, jitter: 0.25, other: 0.7, lead: 0.4, push: { must: 0.9, bust: 0.9, for: 0.6, against: 0.6, fine: 0.3 }, topCeil: 82, topStrength: 2,
+    },
   },
   /**
    * What an asset is worth (trade-value.ts), in points; a pick in the middle of the first round is 50 to a team on the bubble. A player: each season `scarcity` x what he is worth above

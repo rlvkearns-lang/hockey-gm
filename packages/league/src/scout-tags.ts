@@ -1,0 +1,42 @@
+/**
+ * The tags a report shows (ids and labels), where the staff stands on a man against the board, how sure a scout sounds, and the parser of a piece of a scout's note. A piece is written
+ * `text` or `prefix|text`: in the prefix, tokens separated by one space, a body condition (`tall`, `short`, `F`, `G`, ...) says it only of a man it is true of, `hedge` or `sure` says it
+ * only for a scout of that tone, and `top` marks the strong way of saying it (said only of a strong finding in a man the staff rates high). Any other token is an error.
+ */
+import type { Cond } from './report-words';
+
+export type StrengthTag = 'shot' | 'hands' | 'skating' | 'physical' | 'defence' | 'mind' | 'fitness' | 'size' | 'age' | 'league' | 'numbers' | 'reflex' | 'position' | 'glove' | 'poise';
+export type ConcernTag = 'shot' | 'hands' | 'skating' | 'physical' | 'defence' | 'mind' | 'fitness' | 'small' | 'thin' | 'age' | 'league' | 'numbers' | 'reflex' | 'position' | 'glove' | 'poise' | 'attitude';
+export const STRENGTH_LABEL: Record<StrengthTag, string> = {
+  shot: 'Shot', hands: 'Hands', skating: 'Skating', physical: 'Strength', defence: 'Defence', mind: 'Hockey sense', fitness: 'Motor', size: 'Size', age: 'Young', league: 'Strong league', numbers: 'Production',
+  reflex: 'Reflexes', position: 'Positioning', glove: 'Glove', poise: 'Poise',
+};
+export const CONCERN_LABEL: Record<ConcernTag, string> = {
+  shot: 'Shot', hands: 'Hands', skating: 'Skating', physical: 'Strength', defence: 'Defence', mind: 'Decisions', fitness: 'Stamina', small: 'Size', thin: 'Weight', age: 'Older', league: 'Weak league', numbers: 'Production',
+  reflex: 'Reflexes', position: 'Positioning', glove: 'Glove', poise: 'Nerves', attitude: 'Attitude',
+};
+
+export type Standing = 'top' | 'up' | 'sleeper' | 'down' | 'agree';
+export type Tone = 'hedge' | 'even' | 'sure';
+
+export type Part = { text: string; need: Cond[]; tone: 'hedge' | 'sure' | null; top: boolean };
+
+const CONDS: readonly string[] = ['tall', 'tallest', 'short', 'light', 'heavy', 'F', 'D', 'C', 'W', 'G', 'S'];
+
+/** Reads `prefix|text`: a condition, a tone or `top` for each token of the prefix; any other token throws. */
+export function parsePart(raw: string): Part {
+  const bar = raw.indexOf('|');
+  const part: Part = { text: bar < 0 ? raw : raw.slice(bar + 1), need: [], tone: null, top: false };
+  if (bar < 0) return part;
+  for (const token of raw.slice(0, bar).split(' ')) {
+    if (token === '') continue;
+    if (token === 'hedge' || token === 'sure') part.tone = token;
+    else if (token === 'top') part.top = true;
+    else if (CONDS.includes(token)) part.need.push(token as Cond);
+    else throw new Error(`Unknown token "${token}" in "${raw}"`);
+  }
+  return part;
+}
+
+/** The slots a piece or a sentence may hold: his last name, height, junior team and league, this season's points and games, the comp, the public board's rank and ours. */
+export const SLOTS: readonly string[] = ['last', 'height', 'team', 'league', 'points', 'games', 'comp', 'board', 'ours'];

@@ -1,0 +1,193 @@
+/**
+ * The pieces of a scout's note: short things a scout says out loud to his GM about a kid, a few for each finding a report can make. A piece is lower-case with no end mark (the
+ * assembler capitalises and joins it, `scout-note.ts`), about one thing, and true of its finding whatever else is true of the man. A lead is a first sentence about the gap between our
+ * list and the public lists; a push is a last sentence about the pick. Prefixes (`tall|`, `G|`, `hedge|`, `top|`, ...) are read by `parsePart` (`scout-tags.ts`).
+ */
+
+export type Feeling = 'must' | 'for' | 'fine' | 'against' | 'bust';
+export type Bits = {
+  /** By finding key said as a good thing: every trait key, every like, every good character finding. */
+  plus: Record<string, readonly string[]>;
+  /** By finding key said as a bad thing: every worry, every bad character finding. */
+  minus: Record<string, readonly string[]>;
+  /** A first sentence about the gap, some of the time. */
+  lead: Record<'must' | 'for' | 'against' | 'bust', readonly string[]>;
+  /** A last sentence about the pick, some of the time. */
+  push: Record<Feeling, readonly string[]>;
+};
+
+export const BITS: Bits = {
+  plus: {
+    // ---- traits: his two best groups
+    '+shot': ["can really shoot it", "beat a goalie clean from the top of the circle when I was there", "shot's the best part of his game", "wants the puck on his stick in the slot", "top|best shot in this class", "sure|he can shoot, no question", "hedge|shot might be his best tool"],
+    '+hands': ["makes plays in a phone booth", "puck sticks to him", "hands are the best part of his game", "does a lot with the puck in traffic", "top|hands are next to none", "sure|he's got hands, no doubt about it", "hedge|hands are probably his best tool"],
+    '+skating': ["gets up the ice in a hurry", "edges are clean, turns on a dime", "skating's the best part of his game", "beats guys wide", "top|best skater I've seen this year", "sure|he can flat out skate", "hedge|skating's probably what gets him noticed"],
+    '+physical': ["wins his share along the wall", "plays a hard game", "guys know when he's on the ice", "doesn't get pushed off pucks", "top|nobody wants to go into a corner with him", "sure|he's a load to handle", "hedge|seems to like the hard going"],
+    '+defence': ["breaks up a lot of plays", "you can trust him in his own end", "quiet in his own end, which is what you want", "gets his stick in lanes", "top|best defensive kid I've seen this year", "hedge|seems to know where to be in his own end"],
+    '+mind': ["thinks the game well", "knows where to be before the puck gets there", "makes the simple play when it's there", "doesn't beat himself", "top|hockey sense is next to none", "hedge|seems to have a good head for the game"],
+    '+reflex': ["quick in the net", "got to a couple I thought were in", "reacts fast for a kid", "gets a piece of a lot of pucks", "top|quickest goalie I've seen this year", "hedge|seems to have quick reflexes"],
+    '+position': ["square to the puck", "plays his angles well", "doesn't give shooters much", "makes the hard save look easy", "top|positioning is as good as I've seen at his age", "hedge|seems to read the play well from the net"],
+    '+glove': ["hard to beat high", "catches a lot of pucks clean", "glove and blocker are both good", "takes away the top of the net", "sure|he's got a real glove", "top|glove hand is next to none"],
+    '+poise': ["calm back there", "doesn't get rattled", "handles the puck well for a goalie", "bad bounce doesn't throw him", "top|calmest goalie I've seen this year", "hedge|seems pretty calm back there"],
+
+    // ---- a skater's likes
+    quickRelease: ["quick release", "gets it off before the goalie's set", "hits his spots", "doesn't need much room to get it off", "top|release is as quick as I've seen", "sure|he can put it where he wants"],
+    heavyShot: ["heavy shot", "shoots a hard puck", "goalies don't like seeing it coming", "top|shoots it as hard as anybody in the class", "sure|he can really lean into one"],
+    passer: ["sees the ice", "puts it right on the tape", "finds the guy you didn't see", "top|passing is next to none", "hedge|seems to see things before they happen"],
+    hands: ["soft hands", "can make guys miss", "made a defenceman look silly when I was there", "top|hands are as good as anybody's in the class", "sure|he can beat you one on one"],
+    netFront: ["good around the net", "gets his stick on a lot of pucks in front", "finds loose ones in the crease", "top|best hands in tight I've seen", "sure|he'll get you the dirty ones"],
+    poise: ["calm with the puck", "doesn't panic when they come at him", "holds onto it a second longer than most", "top|the pressure doesn't touch him", "hedge|seems pretty calm out there"],
+    smart: ["reads the play well", "a step ahead of the play", "knows what he's doing out there", "top|hockey sense is as good as it gets in this class", "hedge|seems to read the game well"],
+    compete: ["competes hard", "wins a lot of battles", "wants the puck back when he loses it", "top|compete level is next to none", "sure|he'll go through a wall for you"],
+    disciplined: ["stays out of the box", "doesn't take the dumb one", "plays it clean", "sure|you won't see him in the box much"],
+    speed: ["can fly", "gets behind people", "nobody caught him the night I was there", "top|fastest kid I've seen this year", "sure|he can flat out fly"],
+    firstStep: ["quick first step", "shifty", "first to a lot of loose pucks", "top|first step is next to none", "sure|he's gone before you know it"],
+    bigAndMoves: ["skates better than you'd expect", 'covers a lot of ice', 'tall|moves well for a big man', 'tall|skates well for his size', 'top tall|a big man who skates like that is rare'],
+    strong: ["strong on his skates", "hard to knock off the puck", "holds guys off with one arm", "top|strongest kid I've seen this year", "sure|you can't move him"],
+    usesSize: ['finishes his checks', 'hits hard', 'tall|uses his size', 'tall|big, mean and tough', 'top|hits as hard as anybody in the class'],
+    pest: ["gets under people's skin", "plays with an edge", "had their best player chasing him all night", "sure|nobody likes playing against him"],
+    durable: ["doesn't miss games", 'stays healthy', 'takes a beating and keeps going', "sure|he'll hold up over a long year"],
+    sticksUp: ['sticks up for his teammates', 'stands up for his guys', "first one in when somebody's taken a run at", "sure|he'll have his teammates' backs"],
+    bodyOnLine: ['blocks shots', 'gets in front of pucks', 'will pay the price', "sure|he'll lay down in front of anything"],
+    stick: ["takes a lot of pucks off people", "active stick", "lifts sticks, gets the puck back", "top|best stick in the class"],
+    positioning: ["in the right spot in his own end", "reads the play without the puck", "doesn't chase", "top|as good positionally as anybody in the class"],
+    faceoffs: ['strong on restarts', 'his line starts with the puck a lot', 'C|wins his draws', 'C|good on the dot', 'top C|best on the dot in this class'],
+    motor: ["good motor", "keeps going all night", "still going in the third", "top|motor is next to none", "sure|he doesn't run out of gas"],
+    lovedInRoom: ["guys like playing with him", "the room likes him", "good teammate, guys want him around", "sure|his teammates would do anything for him"],
+
+    // ---- a goalie's likes
+    gQuick: ['quick reflexes', 'reacts in a hurry', 'makes saves he has no business making', 'top|reflexes are next to none', 'sure|he gets to everything'],
+    gLateral: ['gets across well', 'moves well side to side', 'quick post to post', 'top|nobody gets across faster'],
+    gSquare: ['good angles', 'square to shooters', 'cuts down the angle well', 'top|you rarely see him out of position'],
+    gRebounds: ['controls his rebounds', "doesn't leave much lying around", 'swallows pucks', "sure|you don't get second chances on him"],
+    gGlove: ['quick glove', 'good glove hand', 'snaps the glove', "top|glove is as good as I've seen"],
+    gBlocker: ['good blocker', 'steers pucks away with the blocker', 'strong on the blocker side', "sure|you won't beat him blocker side"],
+    gPlaysPuck: ['plays the puck well', 'stops it behind the net and moves it', 'good with the puck behind the net', 'sure|he moves the puck like a pro'],
+    gCalm: ['cool customer', "doesn't rattle", "bad goal doesn't bother him", 'sure|nothing gets to him'],
+
+    // ---- facts
+    big: ['big kid', 'has size', "size you can't teach", 'G|big in the net', 'S|big body, tough to get around'],
+    young: ['young for the class', 'one of the younger ones', 'lot of growing left in him', 'still a young kid', "hedge|probably more to come, he's young"],
+    strongLeague: ['plays in a tough league', 'doing it against good players', '{league} is a hard league', "sure|he's doing it in a real league"],
+    producer: ['numbers are good', 'had a good year', 'S|puts up points', 'S|{points} points in {games} games, that adds up', 'G|stops a lot of pucks', "sure|the numbers don't lie"],
+
+    // ---- character
+    'work+': ["works at it", "puts the time in", "comes back better every summer", "stays out after practice", "sure|he'll outwork people"],
+    early: ['close to ready', 'could play sooner than most', 'not far off', "sure|he's close"],
+    bloom: ['not done yet, good things ahead', 'still coming', "there's more in him", 'getting better every month', "hedge|might be a late one, there's more coming"],
+    lead: ['guys follow him', 'takes charge', 'older guys listen to him', 'sure|the other kids look to him'],
+    loyal: ["sticks with his people", "stays loyal to his team", "the kind who stays put", "talks about his junior team like it's family"],
+    humble: ["no ego", "doesn't talk about himself", "gives the credit away", "sure|you'd never know he was the best player out there"],
+    room: ['everybody likes him', 'good in the room', 'easy to have around', 'fits in anywhere'],
+    heart: ['plays with a lot of emotion', 'wears it on his sleeve', "you know where he's at", 'cares a lot'],
+    keel: ["even keel", "same guy every night", "doesn't get too high or too low", "bad shift doesn't stick to him"],
+    quiet: ["doesn't say much", "lets his game do the talking", "keeps to himself", "quiet, but he hears everything"],
+    vocal: ['talks a lot out there', 'loud on the bench', 'lots of chatter on the bench', 'not afraid to speak up'],
+    dog: ['dog on a bone', "won't quit on a puck", 'hounds the puck', "top|compete is as high as I've seen"],
+  },
+
+  minus: {
+    // ---- a skater's worries
+    weakShot: ['shot needs work', "doesn't shoot it hard", 'not much on his shot', "sure|he won't beat anybody from distance"],
+    noFinish: ["doesn't finish", 'misses the net a lot', "gets chances and doesn't bury them", 'hands go cold around the net', "top|can't finish, and it's not close"],
+    wildSlap: ['slapshot goes anywhere', 'misses the net when he winds up', "slapper's all over the place", 'sure|keep him off the point on the power play'],
+    turnovers: ['turns it over too much', 'loses a lot of pucks', 'coughs it up', "sure|he'll give it away", 'top|gives it away every other shift'],
+    offAwareness: ["doesn't see the ice", "head's down a lot", 'misses guys who are open', 'hedge|might not see the ice that well'],
+    nervous: ['gets rattled', 'panics with the puck', 'nervous out there', 'top|falls apart under pressure'],
+    needsPush: ['floats when it gets hard', 'needs a push', 'compete comes and goes', "top|compete level isn't there", 'S|quit on a couple of backchecks the night I was there'],
+    badPenalties: ['takes dumb penalties', 'spends too much time in the box', 'loses his head', "sure|he'll cost you a power play a night"],
+    slowFeet: ['feet are slow', 'needs a few strides to get going', 'gets beat to loose pucks', "top|skating's a real problem"],
+    noTopGear: ['no top gear', "can't pull away from anybody", 'not fast', 'gets caught from behind'],
+    unsteady: ['goes down easy', 'not strong on his skates', 'loses his edges', 'off balance a lot'],
+    weak: ['needs to get stronger', 'gets pushed around', 'loses battles', 'top|gets pushed off every puck'],
+    softForSize: ["doesn't finish checks", 'stays out of the corners', 'tall|plays small for his size', "tall|doesn't use his size"],
+    shyContact: ['shies away from contact', "doesn't like it when it gets physical", 'stays on the outside', 'avoids the corners'],
+    fragile: ['gets banged up a lot', "durability's a question", 'I worry about him staying healthy', "hedge|might have trouble staying healthy"],
+    caughtOut: ['gets caught out of position', 'lost in his own end', 'chases the puck', 'top|has no idea where to be in his own end'],
+    drawsLost: ['weak on restarts', 'his line starts without the puck a lot', 'C|loses his draws', 'C|bad on faceoffs'],
+    fades: ['fades late in games', 'runs out of gas', 'not much left by the third', 'needs to get in better shape'],
+    foldsUp: ['goes away when it gets tough', "doesn't push through", 'takes a hit and disappears', 'folds when the game gets hard'],
+    noBlocks: ["doesn't block shots", 'gets out of the way of pucks', "won't get in front of one", 'turns his back on shots'],
+    poorStick: ["stick's not active", "doesn't take pucks away", 'poor stick in his own end', 'reaches instead of skating'],
+    dull: ["doesn't think the game", 'makes the wrong read a lot', "hockey sense isn't there", 'slow to read the play'],
+    noPass: ["can't pass", 'passes are off', "doesn't move it well", 'misses the easy pass'],
+    noTips: ['no touch around the net', "can't tip a puck", 'misses the easy ones in tight', 'pucks bounce off him in front'],
+    oneTrick: ["one move and that's it", 'predictable with the puck', "doesn't beat anybody one on one", 'goalies figure him out'],
+    hotHead: ['hot head', 'loses his temper', 'short fuse', 'gets into it after the whistle'],
+    notTeam: ["doesn't fit in the room", "the room doesn't like him", 'rubs guys the wrong way', 'hard to have around'],
+    selfFirst: ['plays for himself', 'all about him', 'looks out for himself first', 'S|more worried about his points than the team'],
+
+    // ---- a goalie's worries
+    gSlowReact: ['slow reacting', 'slow to the puck', 'gets beat on shots he should have', 'top|reflexes just aren\'t there'],
+    gSlides: ['slow side to side', "can't get across", 'gets caught going post to post', 'back door plays beat him'],
+    gOutOfPos: ['out of position a lot', 'gets lost in his net', 'angles are off', 'gives shooters too much net'],
+    gSpills: ['leaves rebounds', 'spills a lot of pucks', 'gives up second chances', "pucks don't stick to him"],
+    gSoftGlove: ['weak glove', 'beat high glove a lot', "glove's slow", 'shooters go glove side on him'],
+    gWeakBlocker: ['weak blocker side', 'gets beat blocker side', 'rebounds off the blocker go everywhere', 'blocker is slow'],
+    gNoPuck: ["can't play the puck", 'shaky with the puck', "should stay in his net, can't play it", 'gets in trouble behind the net'],
+    gRattled: ['lets in one and then another', 'bad goal stays with him', 'nervous in the net', 'top|falls apart after a bad goal'],
+
+    // ---- facts
+    small: ['small', 'lacks some size', "he's small", 'not very big', 'S|gets lost against bigger guys', 'G|small for a goalie'],
+    thin: ['needs to fill out', 'skinny kid', 'needs to put on weight', 'a bit light', 'should keep growing'],
+    old: ['older than most of them', "he's older, some of it is just age", 'not as much growth left in him', 'already a year older than the others'],
+    weakLeague: ['hard to tell in that league', "league he's in doesn't tell you much", 'needs to see better players', "{league} isn't much of a test"],
+    light: ['numbers are light', "numbers aren't there", "S|doesn't put up points", "G|save numbers aren't good", "S|production's not there"],
+
+    // ---- character
+    lazy: ['lazy', "doesn't work", 'coasts', 'S|took a couple of shifts off the night I was there', "doesn't do the work away from the rink"],
+    'work-': ['could work harder', "doesn't put in the time", 'not much of a worker', 'needs to want it more'],
+    late: ['going to take a while', 'a few years away', 'not ready yet', "he's a project"],
+    disloyal: ['goes where it suits him', "won't stay anywhere long", 'loyal to nobody', 'first one out the door'],
+    ego: ['big ego', 'thinks a lot of himself', 'cocky', 'a little full of himself'],
+    trouble: ['trouble in the room', 'heard some things from the room', 'coaches have had problems with him', 'causes problems'],
+  },
+
+  lead: {
+    must: [
+      'The lists have him way too low.', "Everybody's got him around {board} and that's crazy.", "I've got him a long way above the lists.", "They're sleeping on this kid.",
+      "Don't look at where the lists have him.", "I'd have him a lot higher than {board}.", "I don't know what the lists are looking at.", 'sure|Forget where the lists have him.',
+      'hedge|I think the lists have him way too low.',
+    ],
+    for: [
+      'I like him more than the lists do.', "I've got him higher than most.", "He's better than where they've got him.", "I'd have him ahead of {board}.",
+      "Everybody's a little low on him.", "I'm higher on him than the lists.", "He's going to go later than he should.", "There's more here than people think.",
+      "hedge|I think he's better than where he's ranked.",
+    ],
+    against: [
+      "Everybody's got him higher than I do.", "I'm lower on him than the lists.", "I don't see what the lists see.", "He's ranked higher than he should be.",
+      "I'd have him below {board}.", 'People like him more than I do.', "I'm not as high on him as everybody else.", 'Looks better on paper than on the ice.',
+      "hedge|I'm probably lower on him than most.",
+    ],
+    bust: [
+      "Everybody's got him around {board} and I don't see it.", "I don't get the hype.", "They've got him way too high.", "Everybody's high on him. I'm not.",
+      "I've watched him enough and I don't buy it.", 'The lists are wrong on this one.', "He's not what people think he is.", "Top {board}? I don't see it.",
+      "sure|Don't believe the hype on this one.",
+    ],
+  },
+
+  push: {
+    must: [
+      'We need to get this guy.', "Don't let him get by us.", "I'd take him early.", "I wouldn't wait on him.", "I'd go get him.", "He's the one I want.", 'Get him if we can.',
+      "We'll regret it if we pass.", "I'd take him well before {board}.", "Somebody's going to figure him out, let's be first.", "I'd bang the table for this kid.", "I'd move up for him.",
+      "sure|Take him, you won't be sorry.", 'hedge|I think we need to get this guy.',
+    ],
+    for: [
+      "I'd be happy to get him.", "I'd take him.", "I'd like to have him.", "He'd be a good get.", 'Worth taking a little early.', "I'd put him on our list.", "I wouldn't mind him at all.",
+      "I'd bet on him.", "Good pick if he's there.", "I'd take him before {board}.", "I'd be glad to have him.", "He's worth a pick.", "hedge|I think he's worth a look early.",
+    ],
+    fine: [
+      "He's worth a look.", "I'd be fine with him.", 'Nothing wrong with him.', "He'll be fine.", "I'd take him where he goes.", 'Solid pick wherever he goes.', 'No complaints if we get him.',
+      'Fair enough where he is.', "He'd be fine on our list.", "He's about where he should be.", 'Good player, nothing more.', "I'm fine with where they have him.", "He'd do a job for us.",
+    ],
+    against: [
+      "I'd pass.", 'Not for me.', "I'd let somebody else take him.", 'Not where they have him.', "I wouldn't take him there.", "I'd wait on him.", 'Somebody else can have him.',
+      "I'd look elsewhere.", "He's not worth it where he is.", "I wouldn't reach for him.", 'Let him go by.', "I'd want him a lot later.", "I wouldn't take him at {board}.",
+    ],
+    bust: [
+      'Not at {board} for me.', "Somebody's going to take him early. Let them.", "I wouldn't touch him where they have him.", 'Stay away.', 'Let somebody else make that mistake.',
+      "Don't take him early.", "Not where he's going to go.", "I'd pass, and it's not close.", "He's a reach at {board}.", 'Keep him off our list.', "We'd be making a mistake.", "I'd let him go by.",
+      "sure|Don't do it.",
+    ],
+  },
+};

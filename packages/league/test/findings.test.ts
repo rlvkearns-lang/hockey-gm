@@ -384,7 +384,7 @@ describe('fix 2: paragraphs', () => {
         neg++;
         if (r.said === null) continue;
         words++;
-        expect(r.said.text, `${r.said.voice} ${p.id}: ${r.character.words.join(', ')}`).not.toMatch(PRAISE);
+        expect(r.said.text, `${r.said.feeling} ${p.id}: ${r.character.words.join(', ')}`).not.toMatch(PRAISE);
       }
     }
     expect(neg).toBeGreaterThan(300); expect(words).toBeGreaterThan(100);

@@ -1,9 +1,9 @@
 /**
  * What a scouted prospect's report says: the type as the scout who saw him most reads it, tags (at most three strengths, two concerns), a character line, where he would take him, a comp
- * (an NHL player he is like, of today or the past) and the scout's paragraph in his voice. Everything is built from findings, each a reading of the make-up (`makeup.ts`: his ratings' points
+ * (an NHL player he is like, of today or the past) and, for some men, the lead scout's note. Everything is built from findings, each a reading of the make-up (`makeup.ts`: his ratings' points
  * above or below his level, so a finding is true of the player he becomes), his facts, his personality and his character draws (the streams `growProspects` reads), with the scout's error:
  * a finding is misread with a chance that falls with the scout's viewings and ability (`TUNING.scouting.misread`), and the draw is fixed for the scout and the prospect. The catalogue of
- * likes and worries is `report-findings.ts`; the tags and the paragraph (`scout-voice.ts`) are written from the banks of `voices/`. A real prospect (`isRealProspect`) and an unscouted
+ * likes and worries is `report-findings.ts`; the tags and the scout's note are `scout-note.ts` (the pieces of talk are `scout-bits.ts`). A real prospect (`isRealProspect`) and an unscouted
  * one have no report. Nothing here is stored.
  */
 import type { Style } from '@hockey/engine';
@@ -16,11 +16,12 @@ import { isRealProspect, prospectAge } from './prospects';
 import { staffView, type ScoutRead, type StaffRead, staffRead } from './scouting';
 import { CATALOGUE, ENTRY, profileOf } from './report-findings';
 import { CHARACTER_WORDS, CLASH, SUBJECT, type Body } from './report-words';
-import { leadOf, paragraph, personasOf, standingOf, tagsOf, type Persona } from './scout-voice';
+import { feelingOf, isBust, note, personasOf, speaks, standingOf, tagsOf, type NoteInput, type Persona } from './scout-note';
+import { BITS, type Feeling } from './scout-bits';
 import { TUNING } from './tuning';
 import type { ClubState, LeagueState, Prospect, Scout } from './types';
 import { hashString } from './util';
-import { CONCERN_LABEL, STRENGTH_LABEL, type ConcernTag, type Standing, type StrengthTag, type VoiceId } from './voices/bank';
+import { CONCERN_LABEL, STRENGTH_LABEL, type ConcernTag, type Standing, type StrengthTag } from './scout-tags';
 
 const S = TUNING.scouting;
 const F = S.findings;
@@ -37,14 +38,15 @@ export type Report = {
   views: { scout: string; type: string | null; stars: number; seen: number }[];
   /** Which parts the staff knows (by viewings or a trip), so a page can tell "not known yet" from "known, and nothing to say". */
   known: { type: boolean; traits: boolean; likes: boolean; worries: boolean; comp: boolean; character: boolean };
-  /**
-   * The tags (at most 3 strengths, 2 concerns) and the paragraph of the scout who saw him most, in his voice (`scout-voice.ts`); empty or null while too little is known. Always filled by `report()`.
-   */
+  /** The tags (at most 3 strengths, 2 concerns) of the scout who saw him most; empty while too little is known. */
   strengths: { tag: StrengthTag; label: string }[];
   concerns: { tag: ConcernTag; label: string }[];
   /** Where our staff has him against the board; null until the lead scout has seen him `findings.word.minViews` times. */
   standing: Standing | null;
-  said: { by: string; voice: VoiceId; text: string } | null;
+  /** The lead scout's note, for the men he speaks up about (`scout-note.ts`), with how he feels about him; null for most men. */
+  said: { by: string; text: string; feeling: Feeling } | null;
+  /** The lists have him high and our staff does not believe it (`isBust`). */
+  bust: boolean;
 };
 
 /** Which parts of a report are known: the steps `TUNING.scouting.reveal` by all viewings together, or the letters a trip learned (`g`: traits, likes and worries). */
@@ -351,18 +353,64 @@ export function report(st: LeagueState, p: Prospect, past?: readonly CompPlayer[
   const known = knownOf(st, p);
   const comp = !known.comp ? null : list.includes(p) ? classComps(st, p.year, past).get(p.id) ?? null : compOf(st, p, stated, read.ceil, true, past);
   const tags = tagsOf(findings, written, known), persona = personaOf(st, by.scout);
+  // Nothing is said of a man the lead scout has seen too few times.
   const standing = by.views >= F.word.minViews ? standingOf(view.ourRank, view.consensus) : null;
-  // Nothing is said of a man the lead scout has seen too few times (his leaning included).
-  const lean = by.views >= F.word.minViews && by.scout.leaning !== 'none' && Math.abs(by.tilt) >= 1 ? by.scout.leaning : null;
-  const text = paragraph({
-    scoutId: id, persona, prospectId: p.id, body, strength: leadOf(tags.strengths, p.id, id), concern: tags.concerns[0] ?? null, standing, lean, slots: slotsOf(st, p, known.comp ? comp : null),
-  });
+  const feeling = feelingOf(standing, view);
+  let said: Report['said'] = null;
+  if (speaks(st.seed, id, p.id, feeling, standing, by.views, persona)) {
+    const text = note({
+      seed: st.seed, scout: by.scout, persona, prospectId: p.id, body, feeling, high: view.range[1] >= S.note.topCeil,
+      found: foundOf(findings, written, known), slots: { ...slotsOf(st, p, known.comp ? comp : null), board: String(view.consensus), ours: String(view.ourRank) },
+    });
+    if (text !== null) said = { by: by.scout.name, text, feeling };
+  }
   return {
     by: by.scout.name, type: known.type ? typeWord(stated) : null,
     character: known.character ? { words } : null, take: view.ourRank, comp,
     views: read.reads.map((r) => ({ scout: r.scout.name, type: known.type ? typeWord(typeRead(st, p, r)) : null, stars: starsOf(r.ceil), seen: r.views })),
     known,
     strengths: tags.strengths.map((x) => ({ tag: x.tag, label: STRENGTH_LABEL[x.tag] })), concerns: tags.concerns.map((x) => ({ tag: x.tag, label: CONCERN_LABEL[x.tag] })),
-    standing, said: text === null ? null : { by: by.scout.name, voice: persona.voice, text },
+    standing, said, bust: isBust(view),
+  };
+}
+
+/**
+ * The findings a note may speak of: those the report knows now, each once, on the side the bank says it with: his known traits (plus), his written likes (plus) and worries (minus), and
+ * his shown character findings (the side by the finding; a work, timing or personality draw counted in the units of a like, `show` at the line where it becomes a word).
+ */
+export function foundOf(findings: readonly Finding[], written: { likes: string[]; worries: string[] }, known: Report['known']): NoteInput['found'] {
+  const out: NoteInput['found'] = [];
+  const by = new Map(findings.map((f) => [f.key, f] as const));
+  const add = (key: string, side: 'plus' | 'minus', strength: number): void => {
+    if (BITS[side][key] === undefined || out.some((x) => x.key === key)) return;
+    out.push({ key, side, strength });
+  };
+  if (known.traits) for (const f of findings) if (f.kind === 'trait') add(f.key, 'plus', f.strength);
+  if (known.likes) for (const k of written.likes) add(k, 'plus', by.get(k)?.strength ?? F.show);
+  if (known.worries) for (const k of written.worries) add(k, 'minus', by.get(k)?.strength ?? F.show);
+  if (known.character) {
+    for (const k of characterWords(findings).keys) {
+      const f = by.get(k)!, strength = (F.show * f.strength) / F.personality;
+      add(k, BITS.plus[k] !== undefined ? 'plus' : 'minus', strength);
+    }
+  }
+  return out;
+}
+
+/** The input of the lead scout's note on a man, whether or not he speaks (null while he has seen him too few times, or no report). For tests and tools. */
+export function noteInput(st: LeagueState, p: Prospect, past?: readonly CompPlayer[]): NoteInput | null {
+  if (isRealProspect(p)) return null;
+  const view = staffView(st, p);
+  if (!view.scouted) return null;
+  const read = staffRead(st, p)!;
+  const by = read.reads.reduce((best, r) => (r.views > best.views ? r : best));
+  if (by.views < F.word.minViews) return null;
+  const findings = findingsOf(st, p, by), written = chooseWritten(findings), known = knownOf(st, p);
+  const list = st.prospects ?? [];
+  const comp = !known.comp ? null : list.includes(p) ? classComps(st, p.year, past).get(p.id) ?? null : compOf(st, p, typeRead(st, p, by), read.ceil, true, past);
+  return {
+    seed: st.seed, scout: by.scout, persona: personaOf(st, by.scout), prospectId: p.id, body: { height: p.height, weight: p.weight, position: p.position },
+    feeling: feelingOf(standingOf(view.ourRank, view.consensus), view), high: view.range[1] >= S.note.topCeil,
+    found: foundOf(findings, written, known), slots: { ...slotsOf(st, p, comp), board: String(view.consensus), ours: String(view.ourRank) },
   };
 }

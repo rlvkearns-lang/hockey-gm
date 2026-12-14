@@ -25,12 +25,9 @@ export function setAiVoices(st: LeagueState, on: boolean): LeagueState {
   return Object.keys(rest).length === 0 ? without : { ...without, voice: rest };
 }
 
-/** The state of knowledge a paragraph is written for: the scout, his voice, the tags, where he stands, the comp and the character words. A paragraph written for another key is stale. */
+/** The state of knowledge a note is written for: the scout, how he feels, the tags and the character words. A text written for another key (an older version's key among them) is stale. */
 export function saidKey(rep: Report): string {
-  return [
-    rep.said?.by ?? '', rep.said?.voice ?? '', rep.strengths.map((x) => x.tag).join(','), rep.concerns.map((x) => x.tag).join(','),
-    rep.standing ?? '', rep.comp?.name ?? '', rep.character?.words.join(',') ?? '',
-  ].join(';');
+  return [rep.said?.by ?? '', rep.said?.feeling ?? '', rep.strengths.map((x) => x.tag).join(','), rep.concerns.map((x) => x.tag).join(','), rep.character?.words.join(',') ?? ''].join('|');
 }
 
 /** Keeps what the AI wrote for a prospect (cleaned); the same state comes back for an unknown prospect, an empty text or when the setting is off. */
