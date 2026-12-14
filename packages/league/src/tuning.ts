@@ -465,10 +465,11 @@ export const TUNING = {
      * on an ending contract is a rental; `blockLift`: a team on the GM's block is this much likelier as a partner; `maxOffers`: offers waiting at once. A team out of a playoff place sells only after `afterGames` games. A hockey attempt looks at the `pairs` closest pairs in plain value, tries up to `hockeyTries` of those the rules allow (closest first) and lets the lower side add one of its
      * `picks` least valuable picks; a cap attempt is for a team at `tight` (a share) of the limit or over, tries its `capMen` lowest-valued men, each to the `takers` teams with the most room.
      * `busy`: a team that has traded for men this league year (the season and the summer after it) is asked `busy` to the power of that many times as often: its weight in a draw, and the chance it is
-     * not passed over where teams are asked one by one; 1 is no damping. The GM's team without staff is never damped.
+     * not passed over where teams are asked one by one; 1 is no damping. The GM's team without staff is never damped. `like`: the most overall points a hockey attempt's two men may be apart. A team's core
+     * (its starting goalie, six best forwards and four best defencemen) is on no block and in no cap attempt.
      */
     day: { early: 0.45, late: 5, lastDays: 10, deadline: 16, draft: 14, summer: 0.5, rental: 0.85, hockey: 0.9, cap: 0.8, rentalAge: 27, blockLift: 2, maxOffers: 3,
-      afterGames: 50, pairs: 50, hockeyTries: 6, picks: 12, tight: 0.93, takers: 4, capMen: 2, busy: 0.75 },
+      afterGames: 50, pairs: 50, hockeyTries: 6, picks: 12, tight: 0.93, takers: 4, capMen: 2, busy: 0.75, like: 4 },
   },
   /** The draft clock (draft-wait.ts), in real seconds. */
   draftClock: {

@@ -2,11 +2,11 @@
 import prospectsJson from '@hockey/data/prospects.json';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
-  draftSim, loadFromJson, newLeague, openSummer, saveToJson, setDraftAuto, simDay, simUntil,
+  closeSeason, draftSim, loadFromJson, newLeague, openSummer, saveToJson, setDraftAuto, simDay, simUntil, startNextSeason,
   type Asset, type ClubState, type Deal, type LeaguePlayer, type LeagueState, type ProspectsFile, type TradeOffer,
 } from '../src/index';
 import { answer, bestOffers, untouchable } from '../src/trade-ai';
-import { answerOffer, enableTrades, proposeTrade, setBlock } from '../src/trade-gm';
+import { answerOffer, enableTrades, offersNow, proposeTrade, setBlock } from '../src/trade-gm';
 import { cannotTrade, makeTrade, tradeStamp } from '../src/trade';
 import { draftYear } from '../src/draft';
 import { recap } from '../src/market-gm';
@@ -147,6 +147,24 @@ describe('offers to the GM', () => {
     expect(gone.trade!.offers).toHaveLength(1);
     // Declining a stale offer still clears it.
     expect(answerOffer(gone, offer.id, false).trade!.offers).toEqual([]);
+  });
+
+  it('offersNow lists what is not past its day; an offer past it cannot be answered, and a refusal drops nothing', () => {
+    const { state, offer } = withOffer(gm);
+    expect(offersNow(state)).toEqual([offer]);
+    // Three days on by the stamp (until is day + 3): still there on the last day, gone the day after.
+    const last = { ...state, day: offer.until };
+    expect(offersNow(last)).toEqual([offer]);
+    const late = { ...state, day: offer.until + 1 };
+    expect(offersNow(late)).toEqual([]);
+    expect(late.trade!.offers).toEqual([offer]);
+    expect(() => answerOffer(late, offer.id, true)).toThrow('No such offer');
+    expect(() => answerOffer(late, offer.id, false)).toThrow('No such offer');
+    expect(offersNow({ ...st, trade: undefined })).toEqual([]);
+    // A deal the rules refuse today leaves the offer in the list.
+    const shut = { ...state, phase: 'playoffs' as const };
+    expect(() => answerOffer(shut, offer.id, true)).toThrow('Window closed');
+    expect(shut.trade!.offers).toEqual([offer]);
   });
 
   it('an offer for a pick since used, or when the window has shut, is refused in words too', () => {
@@ -307,3 +325,29 @@ describe('the summer has days too', () => {
 });
 const A_HOLD = 30;
 const pickOf = (s: LeagueState, owner: string): Asset => { const k = s.trade!.picks.find((x) => x.owner === owner)!; return { kind: 'pick', year: k.year, round: k.round, original: k.original }; };
+
+describe('what a page would show of a refusal', () => {
+  it('plain words: No such team, Gone, Trades are off, Not his, Not your team', () => {
+    const user = st.userClub;
+    expect(() => proposeTrade({ ...st, trade: undefined }, deal(user, 'TOR', []))).toThrow('Trades are off');
+    expect(() => setBlock({ ...st, trade: undefined }, club(st, user).players[0]!.id, true)).toThrow('Trades are off');
+    expect(() => proposeTrade(st, deal('TOR', user, []))).toThrow('Not your team');
+    expect(proposeTrade(st, deal(user, 'XXX', [asP('nobody')])).answer).toEqual({ yes: false, reason: 'Not his' });
+    expect(proposeTrade(st, deal(user, 'TOR', [asP('nobody')])).answer).toEqual({ yes: false, reason: 'Not his' });
+    expect(() => answer(st, 'XXX', deal(user, 'TOR', []))).toThrow('No such team');
+    expect(() => assetValue(st, 'XXX', { kind: 'pick', year: 2027, round: 1, original: 'TOR' })).toThrow('No such team');
+    expect(() => assetValue(st, 'TOR', { kind: 'player', id: 'nobody' })).toThrow('Gone');
+  });
+});
+
+describe('a new season forgets the day\'s refusals', () => {
+  it('startNextSeason clears the refusal memory, as it clears the offers', () => {
+    const { deal: d } = refusedDeal(gm);
+    const refused = proposeTrade(gm, d);
+    expect(refused.state.trade!.refused.keys.length).toBe(1);
+    let s: LeagueState = refused.state;
+    s = closeSeason(simUntil(s, fakeSim(), 'end'));
+    expect(s.trade!.refused.keys.length).toBeGreaterThan(0);
+    expect(startNextSeason(s).trade!.refused).toEqual({ day: -1, keys: [] });
+  }, 240000);
+});

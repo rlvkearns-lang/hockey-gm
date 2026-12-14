@@ -393,7 +393,7 @@ export function playSeed(file: LeagueFile, seed: number, seasons: number, onDayZ
     if (trading) {
       const summerTrades = closed.trade!.done.filter((r) => r.id > lastTrade);
       if (summerTrades.length > 0) lastTrade = summerTrades[summerTrades.length - 1]!.id;
-      for (const r of summerTrades) if (s < 2) lines.push(`${r.date} summer ${names.get(r.from)} trade ${listOf(r.gives)} to ${names.get(r.to)} for ${listOf(r.gets)} [${r.kind ?? '-'}]`);
+      for (const r of summerTrades) if (s < 2) lines.push(`${r.date} summer ${r.step ?? '-'} ${names.get(r.from)} trade ${listOf(r.gives)} to ${names.get(r.to)} for ${listOf(r.gets)} [${r.kind ?? '-'}]`);
       const all = [...seasonTrades, ...summerTrades];
       const involved = new Set(all.flatMap((r) => [r.from, r.to]));
       const forCount = new Map<string, number>();

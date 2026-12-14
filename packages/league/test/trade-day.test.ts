@@ -10,6 +10,7 @@ import { marketProblems } from '../src/market-gm';
 import { answer } from '../src/trade-ai';
 import { blockSale } from '../src/trade-day';
 import { cannotTrade, deadlineDay, tradeOpen, tradeStamp } from '../src/trade';
+import { coreOf } from '../src/trade-ai';
 import { assetValue, directionIn } from '../src/trade-value';
 import { makeTrade } from '../src/trade';
 import { addDays } from '../src/util';
@@ -48,8 +49,6 @@ const DRESS = { F: 12, D: 6, G: 2 };
 const count = (c: ClubState, g: 'F' | 'D' | 'G'): number => c.players.filter((p) => groupOf(p.position) === g && p.expiring !== true).length;
 const dayTo = (s: LeagueState, day: number): LeagueState => simUntil(s, sim, { date: addDays(s.start, day) });
 const text = (s: LeagueState): string => saveToJson(s);
-/** Fingerprints of the season-long trades at the day numbers of Task 5, seeds 3, 5, 9, made by the code before the busy rule. */
-const THEN: string[] = ['19:832261415', '29:1542627310', '23:3981679588'];
 
 /** One staffed regular season, day by day: the final state, and for each day that made trades the state before it. */
 function season(seed: number, staff: boolean): { end: LeagueState; days: { pre: LeagueState; made: number }[]; all: LeagueState[] } {
@@ -302,8 +301,7 @@ function withDay<X>(over: Record<string, number>, fn: () => X): X {
   Object.assign(d, over);
   try { return fn(); } finally { Object.assign(d, old); }
 }
-/** The day numbers as Task 5 left them (before the busy rule), and a busy rule's own busy and busier ones. */
-const DAY_THEN = { early: 0.12, late: 2.5, deadline: 10, draft: 6, summer: 0.5, rental: 0.5, hockey: 0.3, cap: 0.2, pairs: 30, hockeyTries: 3, tight: 0.99, lastDays: 10 };
+/** The day numbers the busy tests run at (a busy rule's own busy and busier ones). */
 const DAY_BUSY = { early: 0.45, late: 5, deadline: 16, draft: 14, hockey: 1, pairs: 50, hockeyTries: 6 };
 const fingerprint = (s: LeagueState): string => { let h = 2166136261; for (const ch of JSON.stringify(s.trade!.done)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0; return `${s.trade!.done.length}:${h}`; };
 /** The most men (players only) one team received in the season's trades. */
@@ -317,17 +315,6 @@ const mostMen = (s: LeagueState): number => {
 };
 
 describe('busy teams are asked less', () => {
-  it('busy 1 changes nothing: the trades are those the code made before the rule (seeds 3, 5, 9)', () => {
-    // The first-round values of Task 5 too (the table has been lowered since); nothing else of `TUNING.trade` that these seasons read has moved.
-    const tr = TUNING.trade as unknown as { slots: number[][] };
-    const now = tr.slots;
-    tr.slots = [[1, 160], [3, 110], [5, 85], [10, 62], [16, 50], [24, 40], [32, 34], ...now.filter((x) => x[0]! > 32)];
-    try {
-      const rows = withDay({ ...DAY_THEN, busy: 1 }, () => [3, 5, 9].map((seed) => fingerprint(season(seed, true).end)));
-      expect(rows).toEqual(THEN);
-    } finally { tr.slots = now; }
-  }, 240000);
-
   it('a low busy lowers the most men one team trades for in a season', () => {
     const rows = [3, 5].map((seed) => {
       const free = withDay({ ...DAY_BUSY, busy: 1 }, () => mostMen(season(seed, true).end));
@@ -638,5 +625,76 @@ describe('a cap trade', () => {
     expect(deal.gives.reduce((sum, a) => sum + assetValue(pre, deal.from, a), 0)).toBeLessThanOrEqual(0);
     expect(answer(pre, deal.to, deal, { floor: true })).toEqual({ yes: true });
     expect(cannotTrade(pre, deal)).toBeNull();
+  });
+});
+
+describe('the core is not shopped', () => {
+  it('no cap trade of a season sends a core man, and no hockey trade pairs men more than `like` overall points apart', () => {
+    let cap = 0, hockey = 0;
+    recorded.forEach(({ pre, deal }, i) => {
+      const kind = run.end.trade!.done[i]!.kind;
+      if (kind === 'cap') {
+        cap++;
+        const core = coreOf(pre, deal.from);
+        for (const a of deal.gives) if (a.kind === 'player') expect(core.has(a.id)).toBe(false);
+      } else if (kind === 'hockey') {
+        hockey++;
+        const men = [...deal.gives, ...deal.gets].filter((a) => a.kind === 'player').map((a) => pre.clubs.flatMap((c) => c.players).find((p) => p.id === (a as { id: string }).id)!.overall);
+        expect(men).toHaveLength(2);
+        expect(Math.abs(men[0]! - men[1]!)).toBeLessThanOrEqual(T.like);
+      }
+    });
+    console.log(`season 3 (staffed): ${cap} cap trades, ${hockey} hockey trades read`);
+    expect(cap + hockey).toBeGreaterThan(0);
+  });
+});
+
+describe('a summer trade says when', () => {
+  it('records and news carry the stamp and step: the draft, free-agency days, the completion, each later than the one before; a saved league keeps them', () => {
+    const seasonDone = simUntil(run.end, sim, 'end', undefined, { staff: true });
+    const before = seasonDone.trade!.done.length;
+    let s = openSummer(seasonDone, { staff: true });
+    const base = tradeStamp(s);
+    s = draftSim(setDraftAuto(s, true), 'end');
+    for (let guard = 0; guard < 40 && s.market!.step !== 'done'; guard++) s = advanceMarket(s, { staff: true });
+    const made = s.trade!.done.slice(before);
+    expect(made.length).toBeGreaterThan(0);
+    const order = ['draft', 'resign', 'fa', 'close'];
+    let last = -1;
+    for (const r of made) {
+      expect(r.stamp).toBeDefined();
+      expect(order).toContain(r.step);
+      expect(r.stamp!).toBeGreaterThanOrEqual(last);
+      last = r.stamp!;
+      if (r.step === 'draft') expect(r.stamp).toBe(base);
+      if (r.step === 'fa') { expect(r.stamp!).toBeGreaterThan(base + TUNING.market.resign.days); expect(r.stamp!).toBeLessThanOrEqual(base + TUNING.market.resign.days + TUNING.market.fa.days); }
+      if (r.step === 'close') expect(r.stamp).toBe(base + TUNING.market.resign.days + TUNING.market.fa.days);
+    }
+    expect(made.map((r) => order.indexOf(r.step!))).toEqual(made.map((r) => order.indexOf(r.step!)).sort((a, b) => a - b));
+    // The season's own trades say `season`; every item of the news about a summer trade says the same as its record.
+    for (const r of seasonDone.trade!.done) { expect(r.step).toBe('season'); expect(r.stamp).toBe(r.day); }
+    const items = s.news.filter((n) => n.kind === 'trade' && n.step !== undefined && n.step !== 'season');
+    expect(items.length).toBeGreaterThan(0);
+    for (const n of items) expect(made.some((r) => r.step === n.step && r.stamp === n.stamp)).toBe(true);
+    console.log('summer trades:', made.map((r) => `${r.step}@${r.stamp}`).join(' '));
+    const again = loadFromJson(saveToJson(s));
+    expect(again.trade!.done.slice(before)).toEqual(made);
+  });
+});
+
+describe('once the summer is complete', () => {
+  it('a deal that leaves a team short of the dressing numbers is refused, the GM\'s too; before that step the same deal is not refused for it', () => {
+    const closed = closeSeason(simUntil(run.end, sim, 'end', undefined, { staff: true }));
+    expect(closed.market!.step).toBe('done');
+    // VAN is left with exactly twelve forwards; one of them goes to a team with room.
+    const keep = new Set(club(closed, 'VAN').players.filter((p) => groupOf(p.position) === 'F').sort((a, b) => b.overall - a.overall).slice(0, 12).map((p) => p.id));
+    const thin: LeagueState = { ...closed, clubs: closed.clubs.map((c) => (c.id !== 'VAN' ? c : { ...c, players: c.players.filter((p) => groupOf(p.position) !== 'F' || keep.has(p.id)) })) };
+    const man = club(thin, 'VAN').players.filter((p) => groupOf(p.position) === 'F' && p.contract !== null && p.expiring !== true).sort((a, b) => a.overall - b.overall)[0]!;
+    const reasons = thin.clubs.filter((c) => c.id !== 'VAN').map((c) => cannotTrade(thin, { from: 'VAN', to: c.id, gives: [{ kind: 'player', id: man.id }], gets: [] }));
+    expect(reasons).toContain('Too few to dress');
+    expect(reasons).not.toContain(null);
+    const during: LeagueState = { ...thin, market: { ...thin.market!, step: 'fa', day: 3 } };
+    const before = during.clubs.filter((c) => c.id !== 'VAN').map((c) => cannotTrade(during, { from: 'VAN', to: c.id, gives: [{ kind: 'player', id: man.id }], gets: [] }));
+    expect(before).not.toContain('Too few to dress');
   });
 });

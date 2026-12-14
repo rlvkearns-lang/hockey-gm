@@ -10,23 +10,20 @@ import { capNext, upperFor } from './market';
 import { places } from './standings';
 import { pushNews } from './season';
 import { TUNING } from './tuning';
-import { groupOf } from './value';
-import { cannotTrade, deadlineDay, listOf, makeTrade, moved, tradeOpen, tradeStamp } from './trade';
-import { answer, assetKey, dealKey, heldFor, offerFor, ownAssets, plain, untouchable, val } from './trade-ai';
+import { cannotTrade, deadlineDay, listOf, makeTrade, moved, tradeOpen, tradeStamp, tradeStep } from './trade';
+import { answer, assetKey, coreOf, dealKey, heldFor, offerFor, ownAssets, plain, untouchable, val } from './trade-ai';
 import { directionIn, fills, needsOf, playerValue } from './trade-value';
 import type { Asset, ClubState, Deal, LeaguePlayer, LeagueState, TradeOffer, TradeRecord } from './types';
 
 const T = TUNING.trade.day;
-const DRESS = { F: TUNING.dress.forwards, D: TUNING.dress.defence, G: TUNING.dress.goalies };
 type Kind = NonNullable<TradeRecord['kind']>;
 type Step = 'season' | 'draft' | 'resign' | 'fa' | 'done';
 type Plan = { deal: Deal; kind: Kind };
 
 /** The step of the calendar the state is in: the season, or a part of the summer (`draft`: from the summer's opening until the re-signing window). */
 function stepOf(st: LeagueState): Step {
-  if (st.offseason === null) return 'season';
-  const m = st.market?.step;
-  return m === 'resign' ? 'resign' : m === 'fa' ? 'fa' : m === 'done' ? 'done' : 'draft';
+  const s = tradeStep(st);
+  return s === 'close' ? 'done' : s;
 }
 
 /** The mean attempts of the day: `early` from day 0, a straight line over the `lastDays` before the deadline up to `late`, `deadline` on deadline day, then the summer's steps. */
@@ -76,23 +73,8 @@ function drawBy<X>(r: () => number, list: X[], weight: (x: X) => number): X {
   return list[list.length - 1]!;
 }
 
-/** Whether the deal leaves a team under the dressing numbers (the summer's last step checks it: nothing fills a team after it). */
-function leavesShort(st: LeagueState, deal: Deal): boolean {
-  for (const id of [deal.from, deal.to]) {
-    const c = clubOf(st, id);
-    const n = { F: 0, D: 0, G: 0 };
-    for (const p of c.players) if (p.expiring !== true) n[groupOf(p.position)]++;
-    const sent = id === deal.from ? deal.gives : deal.gets, got = id === deal.from ? deal.gets : deal.gives;
-    const other = clubOf(st, id === deal.from ? deal.to : deal.from);
-    for (const a of sent) if (a.kind === 'player') n[groupOf(manOf(c, a.id).position)]--;
-    for (const a of got) if (a.kind === 'player') n[groupOf(manOf(other, a.id).position)]++;
-    if (n.F < DRESS.F || n.D < DRESS.D || n.G < DRESS.G) return true;
-  }
-  return false;
-}
-
-/** Legal, and in the summer's last step not leaving a team short. */
-const allowed = (st: LeagueState, deal: Deal, step: Step): boolean => cannotTrade(st, deal) === null && !(step === 'done' && leavesShort(st, deal));
+/** Legal by `cannotTrade` (which also keeps a team from being left under the dressing numbers once the summer is complete: nothing fills a team after it). */
+const allowed = (st: LeagueState, deal: Deal, _step: Step): boolean => cannotTrade(st, deal) === null;
 
 /** What the GM's team's staff makes of getting what the other team gives and giving what it gets, by his own values: summed, no fade. */
 function gmNet(st: LeagueState, deal: Deal): number {
@@ -253,9 +235,9 @@ function hockey(st: LeagueState, r: () => number, step: Step, staff: boolean, w:
   if (partners.length === 0) return null;
   const lift = (x: (typeof partners)[number]): number => (x.b.id === gm && !staff && x.ys.some((y) => onBlock.has(y.id)) ? T.blockLift : w(x.b.id));
   const chosen = drawBy(r, partners, lift);
-  // The pair closest in plain value among those the rules let swap (a forward for a defenceman usually leaves one team short or full in a group).
+  // The pair closest in plain value among those within `like` overall points of each other and the rules let swap (a forward for a defenceman usually leaves one team short or full in a group).
   const pairs: { x: LeaguePlayer; y: LeaguePlayer; gap: number }[] = [];
-  for (const x of chosen.xs) for (const y of chosen.ys) pairs.push({ x, y, gap: Math.abs(plain(st, asMan(x.id)) - plain(st, asMan(y.id))) });
+  for (const x of chosen.xs) for (const y of chosen.ys) if (Math.abs(x.overall - y.overall) <= T.like) pairs.push({ x, y, gap: Math.abs(plain(st, asMan(x.id)) - plain(st, asMan(y.id))) });
   pairs.sort((p, q) => p.gap - q.gap || (p.x.id + p.y.id < q.x.id + q.y.id ? -1 : 1));
   const B = chosen.b;
   // Up to `hockeyTries` of the pairs the rules allow (among the `pairs` closest), closest first; the first both teams say yes to is made.
@@ -285,8 +267,8 @@ function cap(st: LeagueState, r: () => number, step: Step, staff: boolean, w: (i
   const tight = starters(st, staff).filter((c) => capNext(st, c.id) >= upper * T.tight);
   if (tight.length === 0) return null;
   const A = pickBy(r, tight, (c) => w(c.id));
-  const hold = untouchable(st, A.id);
-  const men = A.players.filter((p) => movable(st, p) && !heldFor(st, p.id) && !hold.has(p.id))
+  const hold = untouchable(st, A.id), core = coreOf(st, A.id);
+  const men = A.players.filter((p) => movable(st, p) && !heldFor(st, p.id) && !hold.has(p.id) && !core.has(p.id))
     .map((p) => ({ p, v: playerValue(st, A.id, p) })).sort((x, y) => x.v - y.v || (x.p.id < y.p.id ? -1 : 1));
   if (men.length === 0) return null;
   const takers = st.clubs.filter((c) => c.id !== A.id).map((c) => ({ c, room: upper - capNext(st, c.id) })).sort((x, y) => y.room - x.room || (x.c.id < y.c.id ? -1 : 1))
@@ -326,7 +308,7 @@ function offerTo(st: LeagueState, deal: Deal): LeagueState {
   const offer: TradeOffer = { id: trade.next, from: oriented.from, deal: oriented, day: stamp, until: Math.min(stamp + TUNING.trade.ai.offerDays, last) };
   const news = st.news.slice();
   const text = `${clubOf(st, oriented.from).name} offer ${listOf(moved(st, oriented.gives))} for ${listOf(moved(st, oriented.gets))}`;
-  pushNews({ ...st, news }, st.day, { kind: 'trade', text, club: gm });
+  pushNews({ ...st, news }, st.day, { kind: 'trade', text, club: gm, stamp, step: tradeStep(st) });
   st.news = news;
   st.trade = { ...trade, offers: [...trade.offers, offer], next: trade.next + 1 };
   return st;

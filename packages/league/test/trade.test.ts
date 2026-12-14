@@ -437,7 +437,7 @@ describe('carrying a trade out', () => {
     const p = menOf(st, 'VAN', 'F')[0]!;
     expect(assetText(st, asP(p))).toBe(p.name);
     expect(assetText(st, { kind: 'pick', year: 2028, round: 3, original: 'TOR' })).toBe('2028 3rd (TOR)');
-    expect(() => assetText(st, { kind: 'player', id: 'nobody' })).toThrow('no such asset');
+    expect(() => assetText(st, { kind: 'player', id: 'nobody' })).toThrow('Gone');
   });
 
   it('nothing of him is left behind', () => {
@@ -654,5 +654,70 @@ describe('carrying a trade out', () => {
     const used = draftSim(setDraftAuto(open, true), 'next');
     const u = used.draft!.picks[0]!;
     expect(cannotTrade(used, deal(u.club, u.club === 'TOR' ? 'VAN' : 'TOR', [{ kind: 'pick', year: d.year, round: 1, original: u.from ?? u.club }]))).toBe('Not his');
+  });
+});
+
+describe('a game day left open', () => {
+  /** Seed 3 on 2026-11-01: VAN's game of the day played alone, the rest of the day still to come. */
+  function openDay(): { s: LeagueState; open: Set<string>; played: Set<string>; mine: LeagueState['schedule'][number] } {
+    const s = simUntil(simUntil(mk(3), fakeSim(), { date: '2026-11-01' }), fakeSim(), 'nextUserGame');
+    const today = s.schedule.filter((g) => g.day === s.day);
+    const open = new Set<string>(), played = new Set<string>();
+    for (const g of today) for (const t of [g.home, g.away]) (s.results[g.id] === undefined ? open : played).add(t);
+    const mine = today.find((g) => g.home === 'VAN' || g.away === 'VAN')!;
+    return { s, open, played, mine };
+  }
+  /** A forward of VAN's who played in tonight's game and has no clause. */
+  const playedMan = (s: LeagueState, mine: LeagueState['schedule'][number]): LeaguePlayer => {
+    const box = s.results[mine.id]!.result as { skaters: { id: string }[] };
+    return club(s, 'VAN').players.filter((p) => plain(p) && groupOf(p.position) === 'F' && box.skaters.some((x) => x.id === p.id)).sort((a, b) => b.overall - a.overall)[0]!;
+  };
+
+  it('a man who played tonight is not sent to a team whose game is still to come: He played tonight', () => {
+    const { s, open, played, mine } = openDay();
+    expect(open.size).toBeGreaterThan(0);
+    expect(played.has('VAN')).toBe(true);
+    const p = playedMan(s, mine);
+    const to = [...open].sort()[0]!;
+    expect(cannotTrade(s, deal('VAN', to, [asP(p)]))).toBe('He played tonight');
+    // The same deal the next morning is not refused for it.
+    const morning = simDay(s, fakeSim());
+    expect(morning.day).toBe(s.day + 1);
+    expect(club(morning, 'VAN').players.some((x) => x.id === p.id)).toBe(true);
+    expect(cannotTrade(morning, deal('VAN', to, [asP(p)]))).not.toBe('He played tonight');
+    // Nor a man coming to VAN from a team that has not played (he played no game today).
+    const fresh = club(s, to).players.filter((x) => plain(x) && groupOf(x.position) === 'F')[0]!;
+    expect(cannotTrade(s, deal(to, 'VAN', [asP(fresh)]))).not.toBe('He played tonight');
+  }, 120000);
+
+  it('a man coming to a team whose game of the day is already played is not refused for it', () => {
+    const { s, played, mine } = openDay();
+    const other = mine.home === 'VAN' ? mine.away : mine.home;
+    expect(played.has(other)).toBe(true);
+    const p = playedMan(s, mine);
+    expect(cannotTrade(s, deal('VAN', other, [asP(p)]))).not.toBe('He played tonight');
+    // A man of the other team who played, going to VAN whose game is played too.
+    const box = s.results[mine.id]!.result as { skaters: { id: string }[] };
+    const q = club(s, other).players.find((x) => plain(x) && box.skaters.some((b) => b.id === x.id))!;
+    expect(cannotTrade(s, deal(other, 'VAN', [asP(q)]))).not.toBe('He played tonight');
+    // A prospect or a pick is not a man who played.
+    const pick = s.trade!.picks.find((k) => k.owner === 'VAN')!;
+    expect(cannotTrade(s, deal('VAN', [...new Set(s.schedule.filter((g) => g.day === s.day && s.results[g.id] === undefined).map((g) => g.home))][0]!, [{ kind: 'pick', year: pick.year, round: pick.round, original: pick.original }]))).not.toBe('He played tonight');
+  }, 120000);
+});
+
+describe('the clock a trade is made on', () => {
+  it('a trade in the season says its day and step; a summer trade says its stamp and step; a saved and loaded league keeps them', () => {
+    const s0 = mk(3), m = menOf(s0, 'VAN', 'F')[0]!;
+    const t = makeTrade(s0, deal('VAN', takerOf(s0, m), [asP(m)]));
+    const rec = t.trade!.done[0]!;
+    expect(rec.step).toBe('season');
+    expect(rec.stamp).toBe(0);
+    const item = t.news.find((n) => n.kind === 'trade')!;
+    expect(item.step).toBe('season');
+    expect(item.stamp).toBe(0);
+    const again = loadFromJson(saveToJson(t));
+    expect(again.trade!.done).toEqual(t.trade!.done);
+    expect(again.news.find((n) => n.kind === 'trade')).toEqual(item);
   });
 });

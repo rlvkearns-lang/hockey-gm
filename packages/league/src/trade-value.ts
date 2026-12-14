@@ -10,11 +10,12 @@ import { firstYear, nextSeasonLabel } from './labels';
 import { nextUpper, upperFor } from './market';
 import { publicScore } from './prospects';
 import { TUNING } from './tuning';
-import { directionsOf as allDirections, groupOf, marketShare, minimumHit, teamPays } from './value';
+import { standings } from './standings';
+import { groupOf, marketShare, minimumHit, teamPays } from './value';
 import type { Asset, Direction, LeaguePlayer, LeagueState, Need, OwnedPick, Prospect } from './types';
 
 const T = TUNING.trade;
-const NO_SUCH = 'no such asset';
+const NO_SUCH = 'Gone';
 /** The team's average place in a draft round: the middle of 32. */
 const MIDDLE = 16.5;
 const SLOTS = ['F1', 'F2', 'D1', 'D2', 'G1', 'G2'] as const;
@@ -109,10 +110,57 @@ const groupMen = (st: LeagueState, clubId: string, group: 'F' | 'D' | 'G', excep
 type Read = { dirs: Record<string, Direction>; needs: Map<string, Need[]> };
 const reads = new WeakMap<LeagueState, Read>();
 
+/** The mean overall of a team's best twenty: the day-0 order of `sortDirections` (value.ts). */
+const strengthOf = (c: { players: LeaguePlayer[] }): number => {
+  const best = c.players.map((p) => p.overall).sort((a, b) => b - a).slice(0, 20);
+  return best.reduce((s, x) => s + x, 0) / Math.max(1, best.length);
+};
+
+/**
+ * Every team's direction as the trade engine reads it: the rank of `sortDirections` (value.ts) is a blend of the day-0 order (the mean overall of the best twenty, what the market uses with no
+ * game played) and today's place in the standings, each team moving in a line from the first to the second over `paceGames` of its games (the idea of a pick's expected place); the same cut-offs
+ * and the same young-or-old split below them. With every team past `paceGames` games it is the standings' own direction, and with none played the market's day-0 one.
+ */
+function directionsRead(st: LeagueState): Record<string, Direction> {
+  const D = TUNING.market.direction;
+  const ids = st.clubs.map((c) => c.id);
+  const rows = standings(st);
+  const now = new Map(rows.map((r, i) => [r.club, i + 1] as const));
+  const gp = new Map(rows.map((r) => [r.club, r.gp] as const));
+  const power = new Map(st.clubs.map((c) => [c.id, strengthOf(c)] as const));
+  const day0 = new Map([...ids].sort((a, b) => power.get(b)! - power.get(a)! || (a < b ? -1 : 1)).map((id, i) => [id, i + 1] as const));
+  const score = (id: string): number => {
+    const f = Math.min(1, gp.get(id)! / T.paceGames);
+    return (1 - f) * day0.get(id)! + f * now.get(id)!;
+  };
+  const order = [...ids].sort((a, b) => score(a) - score(b) || now.get(a)! - now.get(b)! || (a < b ? -1 : 1));
+  const rank = new Map(order.map((id, i) => [id, i + 1] as const));
+
+  let poolRank: Map<string, number> | null = null;
+  if (st.prospects !== undefined) {
+    const held = new Map<string, number[]>(ids.map((id) => [id, []]));
+    for (const q of st.prospects) if (q.club !== null && held.has(q.club)) held.get(q.club)!.push(publicScore(st, q));
+    const pool = new Map(ids.map((id) => [id, held.get(id)!.sort((a, b) => b - a).slice(0, 5).reduce((s, x) => s + x, 0) / 5] as const));
+    const byPool = [...ids].sort((a, b) => pool.get(b)! - pool.get(a)! || (a < b ? -1 : 1));
+    poolRank = new Map(byPool.map((id, i) => [id, i + 1] as const));
+  }
+  const out: Record<string, Direction> = {};
+  for (const c of st.clubs) {
+    const r = rank.get(c.id)!;
+    if (r <= D.contendRank) { out[c.id] = 'contending'; continue; }
+    if (r <= D.bubbleRank) { out[c.id] = 'bubble'; continue; }
+    const weight = c.players.reduce((s, p) => s + p.overall, 0);
+    const meanAge = weight === 0 ? 0 : c.players.reduce((s, p) => s + p.overall * p.age, 0) / weight;
+    const young = meanAge < D.youngAge || (poolRank !== null && poolRank.get(c.id)! <= ids.length / 2);
+    out[c.id] = young ? 'rebuilding' : 'retooling';
+  }
+  return out;
+}
+
 function readOf(st: LeagueState): Read {
   const known = reads.get(st);
   if (known !== undefined) return known;
-  const dirs = allDirections(st);
+  const dirs = directionsRead(st);
   const means = new Map(st.clubs.map((c) => [c.id, slotMeans(st, c.id)] as const));
   const needs = new Map<string, Need[]>(st.clubs.map((c) => [c.id, []]));
   for (const slot of SLOTS) {
@@ -128,7 +176,7 @@ function readOf(st: LeagueState): Read {
 /** A team's direction for this state object (cached with the needs). */
 export function directionIn(st: LeagueState, clubId: string): Direction {
   const d = readOf(st).dirs[clubId];
-  if (d === undefined) throw new Error(`no team ${clubId}`);
+  if (d === undefined) throw new Error('No such team');
   return d;
 }
 
@@ -159,7 +207,7 @@ function slotMeans(st: LeagueState, clubId: string): Record<Slot, number> {
 /** The slots a team needs: among the 10 lowest of the league at the slot's mean overall, and `picks` when the team is rebuilding. */
 export function needsOf(st: LeagueState, clubId: string): Need[] {
   const n = readOf(st).needs.get(clubId);
-  if (n === undefined) throw new Error(`no team ${clubId}`);
+  if (n === undefined) throw new Error('No such team');
   return n.slice();
 }
 
@@ -175,7 +223,7 @@ export function fills(st: LeagueState, clubId: string, p: LeaguePlayer): boolean
 // A pick
 // ---------------------------------------------------------------------------------------------------------------------
 
-/** The overall number of a pick of the draft that is open (null when there is none for its year); throws `no such asset` when it was used. */
+/** The overall number of a pick of the draft that is open (null when there is none for its year); throws `Gone` when it was used. */
 function openOverall(st: LeagueState, pick: Pick<OwnedPick, 'year' | 'round' | 'original'>): number | null {
   const d = st.draft;
   if (d === undefined || d === null || d.year !== pick.year) return null;
@@ -283,7 +331,7 @@ function pickOf(st: LeagueState, a: Extract<Asset, { kind: 'pick' }>): OwnedPick
   return p;
 }
 
-/** What the team `clubId` thinks the asset is worth, in points. Throws `no such asset` when it cannot be found (a man on no team, a pick not owned or already used). */
+/** What the team `clubId` thinks the asset is worth, in points. Throws `Gone` when it cannot be found (a man on no team, a pick not owned or already used). */
 export function assetValue(st: LeagueState, clubId: string, a: Asset): number {
   if (a.kind === 'player') return playerValue(st, clubId, playerOf(st, a.id), a.keep ?? 0);
   if (a.kind === 'prospect') return prospectValue(st, clubId, prospectOf(st, a.id));

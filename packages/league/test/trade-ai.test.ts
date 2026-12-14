@@ -2,20 +2,24 @@
 import prospectsJson from '@hockey/data/prospects.json';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { newLeague, simUntil, TUNING, type Asset, type ClubState, type Deal, type LeaguePlayer, type LeagueState, type OwnedPick, type ProspectsFile } from '../src/index';
-import { answer, bestOffers, blockOf, heldFor, untouchable, whatItTakes } from '../src/trade-ai';
+import { answer, bestOffers, blockOf, coreOf, heldFor, untouchable, whatItTakes } from '../src/trade-ai';
 import { cannotTrade, makeTrade } from '../src/trade';
 import { assetValue, plainValue } from '../src/trade-value';
+import { proposeTrade } from '../src/trade-gm';
 import { capNext, upperFor } from '../src/market';
 import { directionOf, groupOf, lowerOf } from '../src/value';
 import { fakeSim, leagueFile, picksFile } from './helpers';
 
 /** A hand-made rule for one test: a deal that gives this asset (by key) is refused as `No roster room`. */
 let banned: string | null = null;
+/** A hand-made rule for one test: every deal of VAN's that asks for something is refused with these words. */
+let ruled: string | null = null;
 vi.mock('../src/trade', async (orig) => {
   const real = await orig<typeof import('../src/trade')>();
   return {
     ...real,
     cannotTrade: (s: LeagueState, d: Deal): string | null => {
+      if (ruled !== null && d.from === 'VAN' && d.gets.length > 0) return ruled;
       if (banned !== null && d.gives.some((a) => (a.kind === 'pick' ? `${a.year}/${a.round}/${a.original}` : a.id) === banned)) return 'No roster room';
       return real.cannotTrade(s, d);
     },
@@ -353,7 +357,7 @@ describe('what it would take', () => {
       const men = t.players.filter((p) => plainMan(p) && !keep.has(p.id)).sort((a, b) => V(st, t.id, asP(b.id)) - V(st, t.id, asP(a.id)));
       for (const m of men.slice(0, 4)) {
         const r = whatItTakes(st, m.id);
-        if (r === 'Not for sale') continue;
+        if (typeof r === 'string') continue;
         if (best === null || r.length > best.length) best = r;
         if (best.length === 3) break;
       }
@@ -445,11 +449,12 @@ describe('the block', () => {
       for (const e of list) {
         expect(keep.has(e.id)).toBe(false);
         expect(t.players.some((p) => p.id === e.id)).toBe(true);
-        expect(['A 1st', 'A 2nd', 'A pick', 'A young F', 'A young D', 'A goalie', 'Anything']).toContain(e.wants);
+        expect(['A 1st', 'A 2nd', 'A pick', 'A young F', 'A young D', 'A goalie', 'Cap space']).toContain(e.wants);
       }
       expect(new Set(list.map((e) => e.id)).size).toBe(list.length);
       if (dir === 'rebuilding' || dir === 'retooling') {
-        const ending = t.players.filter((p) => p.contract !== null && p.contract.through === st.season && p.age >= 27 && !keep.has(p.id) && !heldFor(st, p.id) && p.expiring !== true);
+        const core = coreOf(st, t.id);
+        const ending = t.players.filter((p) => p.contract !== null && p.contract.through === st.season && p.age >= 27 && !keep.has(p.id) && !core.has(p.id) && !heldFor(st, p.id) && p.expiring !== true);
         for (const p of ending) expect(list.some((e) => e.id === p.id)).toBe(true);
         listed += ending.length;
       }
@@ -457,15 +462,15 @@ describe('the block', () => {
     expect(listed).toBeGreaterThan(0);
   });
 
-  it('every man a team values below zero is on its block, wanting anything', () => {
+  it('every man a team values below zero (but its core) is on its block, wanting cap space', () => {
     let seen = 0;
     for (const t of st.clubs) {
-      const keep = untouchable(st, t.id);
+      const keep = untouchable(st, t.id), core = coreOf(st, t.id);
       const list = blockOf(st, t.id);
       if (t.id === 'VAN') continue;
       for (const p of t.players) {
-        if (p.contract === null || keep.has(p.id) || V(st, t.id, asP(p.id)) >= 0) continue;
-        expect(list.find((e) => e.id === p.id)?.wants).toBe('Anything');
+        if (p.contract === null || keep.has(p.id) || core.has(p.id) || V(st, t.id, asP(p.id)) >= 0) continue;
+        expect(list.find((e) => e.id === p.id)?.wants).toBe('Cap space');
         seen++;
       }
     }
@@ -474,7 +479,7 @@ describe('the block', () => {
 
   it('a contender wants by its first need; the rest by the size of the man', () => {
     for (const t of st.clubs) for (const e of blockOf(st, t.id)) {
-      if (e.wants === 'Anything') continue;
+      if (e.wants === 'Cap space') continue;
       if (directionOf(st, t.id) === 'contending') expect(['A young F', 'A young D', 'A goalie', 'A 1st', 'A 2nd', 'A pick']).toContain(e.wants);
       else expect(['A 1st', 'A 2nd', 'A pick']).toContain(e.wants);
     }
@@ -529,13 +534,13 @@ void groupOf;
 
 describe('what it would take walks past a piece the rules refuse', () => {
   it('a package without the refused piece is still found', () => {
-    const t = st.clubs.find((c) => c.id !== 'VAN' && c.players.some((p) => plainMan(p) && !untouchable(st, c.id).has(p.id) && whatItTakes(st, p.id) !== 'Not for sale'))!;
+    const t = st.clubs.find((c) => c.id !== 'VAN' && c.players.some((p) => plainMan(p) && !untouchable(st, c.id).has(p.id) && typeof whatItTakes(st, p.id) !== 'string'))!;
     let target: LeaguePlayer | null = null;
     let first: Deal[] = [];
     for (const m of t.players) {
       if (!plainMan(m) || untouchable(st, t.id).has(m.id)) continue;
       const r = whatItTakes(st, m.id);
-      if (r !== 'Not for sale') { target = m; first = r; break; }
+      if (typeof r !== 'string') { target = m; first = r; break; }
     }
     expect(target).not.toBeNull();
     // Refuse every asset of the first package that the others do not share, one at a time: whatever is left must still give an answer when some package avoids it.
@@ -618,5 +623,120 @@ describe('a team under the lower limit', () => {
       const a = answer(under, taker, d), b = answer(atFloor, taker, d);
       expect(a.yes).toBe(b.yes);
     }
+  });
+});
+
+describe('a dump with a sweetener is weighed', () => {
+  it('a burden and its pick for nothing is a yes (the GM taking it off its hands), through answer and proposeTrade; a valued man for nothing is still Nothing in it for us', () => {
+    // The GM's seat taken by the team with the most room under the cap (VAN's payroll leaves no room for most deals).
+    const base0 = mk(3);
+    const roomy = base0.clubs.slice().sort((a, b) => capNext(base0, a.id) - capNext(base0, b.id) || (a.id < b.id ? -1 : 1))[0]!.id;
+    const s0: LeagueState = { ...base0, userClub: roomy };
+    const user = roomy;
+    let seen = 0;
+    for (const c of s0.clubs) {
+      if (c.id === user || seen >= 3) continue;
+      const burden = c.players.map((p) => ({ p, v: V(s0, c.id, asP(p.id)) })).filter((x) => x.v < -5).sort((a, b) => a.v - b.v)[0];
+      if (burden === undefined) continue;
+      for (const k of picksOf(s0, c.id).filter((x) => x.round === 2)) {
+        const d = deal(user, c.id, [], [asP(burden.p.id), asPick(k)]);
+        if (cannotTrade(s0, d) !== null) continue;
+        // What it gives is worth less than nothing to it: weighed, and the pick makes up for the man.
+        expect(V(s0, c.id, asP(burden.p.id)) + V(s0, c.id, asPick(k))).toBeLessThan(0);
+        expect(answer(s0, c.id, d)).toEqual({ yes: true });
+        expect(proposeTrade(s0, d).answer).toEqual({ yes: true });
+        seen++;
+        break;
+      }
+    }
+    expect(seen).toBeGreaterThan(0);
+    // A gift (a valued man for nothing) is still refused.
+    for (const p of pairs(st)) {
+      expect(answer(st, p.giver, dealOf(p, []))).toEqual({ yes: false, reason: 'Nothing in it for us' });
+      return;
+    }
+  });
+});
+
+describe('the core is not shopped', () => {
+  /** The core by the plain words of the rule: the best goalie, the six best forwards and the four best defencemen by overall. */
+  const coreIds = (s: LeagueState, id: string): Set<string> => {
+    const by = (g: 'F' | 'D' | 'G', n: number): string[] => club(s, id).players.filter((p) => groupOf(p.position) === g).sort((a, b) => b.overall - a.overall || (a.id < b.id ? -1 : 1)).slice(0, n).map((p) => p.id);
+    return new Set([...by('G', 1), ...by('F', 6), ...by('D', 4)]);
+  };
+
+  it('on no computer team\'s block: no starting goalie and no core skater, on day 0 and at game 640 (seeds 3 and 5); a burden wants cap space', () => {
+    let listed = 0, burdens = 0;
+    for (const seed of [3, 5]) {
+      const s0 = mk(seed);
+      for (const s of [s0, simUntil(s0, fakeSim(), { date: s0.schedule[640]!.date }, () => {})]) {
+        for (const c of s.clubs) {
+          if (c.id === s.userClub) continue;
+          const core = coreIds(s, c.id);
+          for (const e of blockOf(s, c.id)) {
+            expect(core.has(e.id)).toBe(false);
+            expect(e.wants).not.toBe('Anything');
+            listed++;
+            if (e.wants === 'Cap space') { burdens++; expect(V(s, c.id, asP(e.id))).toBeLessThan(0); }
+          }
+        }
+      }
+    }
+    expect(listed).toBeGreaterThan(10);
+    expect(burdens).toBeGreaterThan(0);
+  }, 120000);
+
+  it('coreOf is the starting goalie, six forwards and four defencemen', () => {
+    for (const c of st.clubs) {
+      const core = coreOf(st, c.id);
+      expect(core.size).toBe(11);
+      expect([...core].sort()).toEqual([...coreIds(st, c.id)].sort());
+    }
+  });
+});
+
+describe('what it would take says why when the GM\'s own numbers stop it', () => {
+  it('his roster room, cap or dressing numbers (or tonight\'s game) in the rule\'s words; Not for sale only when it is so', () => {
+    const t = st.clubs.find((c) => c.id !== 'VAN' && c.players.some((p) => plainMan(p) && !untouchable(st, c.id).has(p.id) && typeof whatItTakes(st, p.id) !== 'string'))!;
+    const target = t.players.find((p) => plainMan(p) && !untouchable(st, t.id).has(p.id) && typeof whatItTakes(st, p.id) !== 'string')!;
+    expect(Array.isArray(whatItTakes(st, target.id))).toBe(true);
+    for (const why of ['No roster room', 'Over the cap', 'Too few to dress', 'He played tonight']) {
+      ruled = why;
+      try { expect(whatItTakes(st, target.id)).toBe(why); } finally { ruled = null; }
+    }
+    // A rule of the man himself (his clause, his contract) is no number of the GM's: Not for sale.
+    ruled = 'He will not waive';
+    try { expect(whatItTakes(st, target.id)).toBe('Not for sale'); } finally { ruled = null; }
+    expect(whatItTakes(st, 'nobody')).toBe('Not for sale');
+  });
+});
+
+describe('equal burdens are softened the same either way round', () => {
+  it('a team under the lower limit answers [A, B] and [B, A] alike, for two burdens of one hit', () => {
+    const user = 'VAN', taker = 'TOR';
+    const hit = 3_000_000;
+    const men = club(st, user).players.filter((p) => plainMan(p) && p.position !== 'G').slice(0, 2);
+    const heavy = new Set(men.map((p) => p.id));
+    // The taker's forwards cut to eleven, so two more fit.
+    const fwd = club(st, taker).players.filter((p) => groupOf(p.position) === 'F');
+    const drop = new Set(fwd.slice(0, Math.max(0, fwd.length - 11)).map((p) => p.id));
+    const base: LeagueState = {
+      ...st,
+      clubs: st.clubs.map((c) => (c.id === taker ? { ...c, players: c.players.filter((p) => !drop.has(p.id)) } : c.id !== user ? c : { ...c, players: c.players.map((p) => (!heavy.has(p.id) ? p : { ...p, overall: p.id === men[0]!.id ? 55 : 61, age: p.id === men[0]!.id ? 37 : 34, contract: { ...p.contract!, capHit: hit, years: p.contract!.years.map((y) => ({ ...y, capHit: hit })) } })) })),
+    };
+    // The taker's payroll set to leave the floor a part of one hit away, so the second burden is softened only in part.
+    const top = club(base, taker).players.slice().sort((a, b) => b.contract!.capHit - a.contract!.capHit)[0]!;
+    let checked = 0;
+    for (const part of [0.4, 0.8, 1.2, 1.6, 2.0]) {
+      const delta = lowerOf(upperFor(base)) - part * hit - capNext(base, taker);
+      const s: LeagueState = { ...base, clubs: base.clubs.map((c) => (c.id !== taker ? c : { ...c, players: c.players.map((p) => (p.id !== top.id ? p : { ...p, contract: { ...p.contract!, capHit: p.contract!.capHit + delta, years: p.contract!.years.map((y) => ({ ...y, capHit: y.capHit + delta })) } })) })) };
+      const [x, y] = men.map((p) => asP(p.id)) as [Asset, Asset];
+      const ab = deal(user, taker, [x, y]), ba = deal(user, taker, [y, x]);
+      if (cannotTrade(s, ab) !== null) continue;
+      checked++;
+      expect(answer(s, taker, ab, { counter: false })).toEqual(answer(s, taker, ba, { counter: false }));
+      expect(answer(s, taker, ab, { floor: true, counter: false })).toEqual(answer(s, taker, ba, { floor: true, counter: false }));
+    }
+    expect(checked).toBeGreaterThan(0);
   });
 });

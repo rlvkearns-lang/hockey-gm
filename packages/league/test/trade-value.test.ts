@@ -4,10 +4,11 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { draftSim, newLeague, openSummer, setDraftAuto, simUntil, TUNING, type DraftState, type LeaguePlayer, type LeagueState, type Prospect, type ProspectsFile } from '../src/index';
 import * as api from '../src/index';
 import { flatContract } from '../src/labels';
-import { assetValue, expectedSlot, fills, needsOf, pickValue, plainValue, playerValue, prospectValue, seasonShareLeft } from '../src/trade-value';
+import { assetValue, directionIn, expectedSlot, fills, needsOf, pickValue, plainValue, playerValue, prospectValue, seasonShareLeft } from '../src/trade-value';
 import { publicScore } from '../src/prospects';
 import { marketHit, directionOf, directionsOf, marketShare, minimumHit } from '../src/value';
 import { nextUpper, upperFor } from '../src/market';
+import { addDays } from '../src/util';
 import { fakeSim, leagueFile, picksFile } from './helpers';
 
 const T = TUNING.trade;
@@ -82,7 +83,7 @@ describe('a pick', () => {
     expect(next).toBeGreaterThan(far);
     // A pick that is already used is no asset.
     const used = { ...s, draft: { ...s.draft!, picks: s.draft!.picks.map((p, i) => (i === 0 ? { ...p, prospect: 'x' } : p)) } };
-    expect(() => assetValue(used, d, { kind: 'pick', ...pickOf(used, 1, ids[0]!) })).toThrow('no such asset');
+    expect(() => assetValue(used, d, { kind: 'pick', ...pickOf(used, 1, ids[0]!) })).toThrow('Gone');
   });
 
   it("a team's pick is expected lower when the team is good", () => {
@@ -313,9 +314,9 @@ describe('steady values', () => {
     const seen = new Set(unlike.map((x) => prospectValue(st, x, own)));
     expect(seen.size).toBeGreaterThan(1);
     expect(a === b && ds.BOS === ds.CHI).toBe(false);
-    expect(() => assetValue(st, 'BOS', { kind: 'player', id: 'nobody' })).toThrow('no such asset');
-    expect(() => assetValue(st, 'BOS', { kind: 'prospect', id: 'nobody' })).toThrow('no such asset');
-    expect(() => assetValue(st, 'BOS', { kind: 'pick', year: 1999, round: 1, original: 'TOR' })).toThrow('no such asset');
+    expect(() => assetValue(st, 'BOS', { kind: 'player', id: 'nobody' })).toThrow('Gone');
+    expect(() => assetValue(st, 'BOS', { kind: 'prospect', id: 'nobody' })).toThrow('Gone');
+    expect(() => assetValue(st, 'BOS', { kind: 'pick', year: 1999, round: 1, original: 'TOR' })).toThrow('Gone');
   });
 
   it('the plain value is the market price with weights of 1 and no team in it', () => {
@@ -383,7 +384,7 @@ describe('in the summer', () => {
     expect(seasonShareLeft(summer)).toBe(1);
     const after = draftSim(setDraftAuto(summer, true), 'next');
     expect(after.draft!.picks[0]!.prospect).not.toBeNull();
-    expect(() => assetValue(after, looker, pick)).toThrow('no such asset');
+    expect(() => assetValue(after, looker, pick)).toThrow('Gone');
     // The second pick is still there, and falls by the table.
     const second = after.draft!.picks[1]!;
     if (after.draft!.picks[1]!.prospect === null) expect(assetValue(after, looker, { kind: 'pick', year: d.year, round: 1, original: second.from ?? second.club })).toBeCloseTo(points(2) * T.later.bubble, 9);
@@ -412,4 +413,35 @@ describe('in the summer', () => {
     expect(signed.length).toBeGreaterThan(0);
     expect(assetValue(summer, t, { kind: 'player', id: signed[0]!.id })).toBeGreaterThan(0);
   });
+});
+
+describe('directions settle in the first weeks', () => {
+  it('seed 1, trades off: a team changes direction a handful of times in 20 days, where the standings alone flip every day; after paceGames games it is the standings\' own', () => {
+    const sim = fakeSim();
+    let s = newLeague(leagueFile(), 'VAN', 1, { growth: true, prospects: file, market: true });
+    const ids = s.clubs.map((c) => c.id);
+    const read = (x: LeagueState): Record<string, string> => Object.fromEntries(ids.map((id) => [id, directionIn(x, id)]));
+    // Before any game: the market's own day-0 reading.
+    expect(read(s)).toEqual(directionsOf(s));
+    let prevT = read(s), prevS: Record<string, string> = directionsOf(s);
+    const flipsT = new Map<string, number>(), flipsS = new Map<string, number>();
+    for (let d = 1; d <= 20; d++) {
+      s = simUntil(s, sim, { date: addDays(s.start, d) });
+      const t = read(s), o: Record<string, string> = directionsOf(s);
+      for (const id of ids) {
+        if (t[id] !== prevT[id]) flipsT.set(id, (flipsT.get(id) ?? 0) + 1);
+        if (o[id] !== prevS[id]) flipsS.set(id, (flipsS.get(id) ?? 0) + 1);
+      }
+      prevT = t; prevS = o;
+    }
+    const most = (m: Map<string, number>): number => Math.max(0, ...m.values());
+    const total = (m: Map<string, number>): number => [...m.values()].reduce((a, b) => a + b, 0);
+    console.log(`direction changes in 20 days (seed 1): standings alone ${total(flipsS)} (most for one team ${most(flipsS)}); trade engine ${total(flipsT)} (most ${most(flipsT)})`);
+    expect(most(flipsT)).toBeLessThanOrEqual(5);
+    expect(total(flipsT)).toBeLessThan(total(flipsS) / 4);
+    // Every team past paceGames games: the direction is the standings'.
+    while (Math.min(...s.clubs.map((c) => s.records[c.id]!.gp)) < T.paceGames) s = simUntil(s, sim, { date: addDays(s.start, s.day + 1) });
+    const own = directionsOf(s);
+    for (const id of ids) expect(directionIn(s, id)).toBe(own[id]);
+  }, 120000);
 });

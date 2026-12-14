@@ -52,6 +52,41 @@ export function tradeStamp(st: LeagueState): number {
   return st.day + days;
 }
 
+/** Where on the calendar the state is, for the record of a trade: the season, the summer's draft (from its opening until the re-signing window), the re-signing days, the free-agency days, the completion. */
+export function tradeStep(st: LeagueState): NonNullable<TradeRecord['step']> {
+  if (st.offseason === null) return 'season';
+  const m = st.market?.step;
+  return m === 'resign' ? 'resign' : m === 'fa' ? 'fa' : m === 'done' ? 'close' : 'draft';
+}
+
+const daysOf = new WeakMap<LeagueState['schedule'], { n: number; byDay: Map<number, LeagueState['schedule']> }>();
+/** The games of one day of the schedule (the schedule is only added to after the regular season, when the window is shut). */
+function gamesOn(st: LeagueState, day: number): LeagueState['schedule'] {
+  let k = daysOf.get(st.schedule);
+  if (k === undefined || k.n !== st.schedule.length) {
+    const byDay = new Map<number, LeagueState['schedule']>();
+    for (const g of st.schedule) { const l = byDay.get(g.day); if (l === undefined) byDay.set(g.day, [g]); else l.push(g); }
+    k = { n: st.schedule.length, byDay };
+    daysOf.set(st.schedule, k);
+  }
+  return k.byDay.get(day) ?? [];
+}
+
+/** Whether the man played in a game of today (`st.day`): his team's game of the day has a result with him in it (a result with no box score, trimmed, counts for his team's whole game). */
+function playedToday(st: LeagueState, id: string, team: string): boolean {
+  for (const g of gamesOn(st, st.day)) {
+    if (g.home !== team && g.away !== team) continue;
+    const r = st.results[g.id];
+    if (r === undefined) continue;
+    if (r.trimmed === true) return true;
+    if (r.result.skaters.some((x) => x.id === id) || r.result.goalies.some((x) => x.id === id)) return true;
+  }
+  return false;
+}
+
+/** Whether the team still has a game of today (`st.day`) to play. */
+const gameToPlay = (st: LeagueState, team: string): boolean => gamesOn(st, st.day).some((g) => (g.home === team || g.away === team) && st.results[g.id] === undefined);
+
 /** Open from day 0 of the regular season to the end of deadline day, closed until the summer opens, open from then to the start of the next season. False without `trades`. */
 export function tradeOpen(st: LeagueState): boolean {
   if (st.trade === undefined) return false;
@@ -65,11 +100,11 @@ export function tradeOpen(st: LeagueState): boolean {
 
 const clubOf = (st: LeagueState, id: string): ClubState => {
   const c = st.clubs.find((x) => x.id === id);
-  if (c === undefined) throw new Error(`no team ${id}`);
+  if (c === undefined) throw new Error('No such team');
   return c;
 };
 
-/** The clause that counts: this season's entry of the contract (the next season's in the summer), else the contract's own. */
+/** The clause that counts: the entry of the contract for `firstSeasonOf` (this season's in the season, and the season just finished at the summer's draft step, where the market has not moved on; the next season's from the re-signing window on), else the contract's own. */
 function clauseOf(st: LeagueState, p: LeaguePlayer): Contract['clause'] {
   const c = p.contract;
   if (c === null) return null;
@@ -160,6 +195,7 @@ function kept(st: LeagueState, p: LeaguePlayer, keep: number): { player: LeagueP
   const first = firstSeasonOf(st);
   const cut = (hit: number): number => Math.round(hit * (1 - keep));
   const contract: Contract = { ...c, capHit: cut(c.capHit), years: c.years.map((y) => (y.season >= first ? { ...y, capHit: cut(y.capHit) } : y)), kept: keep };
+  // One figure (this season's share) is the dead money for every season to `through`: real cap hits are flat, so a contract's later seasons carry the same hit.
   return { player: { ...p, contract }, dead: { id: p.id, name: p.name, hit: c.capHit - contract.capHit, through: c.through, kept: true } };
 }
 
@@ -209,6 +245,8 @@ export function cannotTrade(st: LeagueState, deal: Deal): string | null {
   if (moves === null) return 'Not his';
   const summer = st.offseason !== null;
   if (summer && moves.some((m) => m.kind === 'player' && m.p.expiring === true)) return 'His contract is ending';
+  // A man who played today is not sent to a team whose game of the day is still to come (he would play twice in a day); the day open after the GM's game is the case.
+  if (!summer && moves.some((m) => m.kind === 'player' && playedToday(st, m.p.id, m.sender) && gameToPlay(st, m.receiver))) return 'He played tonight';
   const got = st.trade!.got;
   for (const m of moves) {
     const id = m.kind === 'player' ? m.p.id : m.kind === 'prospect' ? m.pr.id : null;
@@ -230,7 +268,8 @@ export function cannotTrade(st: LeagueState, deal: Deal): string | null {
   // A team over a limit may make a deal that does not raise its count in that group; one at or under may not go over.
   const was = [a, b].map(countOf);
   if (counts.some((n, i) => GROUPS.some((g) => n[g] > LIMIT[g] && n[g] > was[i]![g]))) return 'No roster room';
-  if (!summer && counts.some((n) => GROUPS.some((g) => n[g] < DRESS[g]))) return 'Too few to dress';
+  // In the season, and in the summer once it is complete (nothing fills a team after it), no group under the men needed to dress.
+  if ((!summer || st.market?.step === 'done') && counts.some((n) => GROUPS.some((g) => n[g] < DRESS[g]))) return 'Too few to dress';
   // A team whose cap does not rise is never refused for it (one over the limit may shed).
   const upper = upperFor(st);
   for (const c of post) if (capOf(after, c.id) > upper && capOf(after, c.id) > capOf(st, c.id)) return 'Over the cap';
@@ -263,16 +302,16 @@ export function breaches(st: LeagueState, before?: LeagueState): string[] {
 // Carrying it out
 // ---------------------------------------------------------------------------------------------------------------------
 
-/** An asset in words: a man's name, a pick as "2028 3rd (TOR)" (the team whose finish places it). Throws `no such asset`. */
+/** An asset in words: a man's name, a pick as "2028 3rd (TOR)" (the team whose finish places it). Throws `Gone`. */
 export function assetText(st: LeagueState, a: Asset): string {
   if (a.kind === 'pick') return `${a.year} ${ordinal(a.round)} (${a.original})`;
   if (a.kind === 'prospect') {
     const pr = st.prospects?.find((q) => q.id === a.id);
-    if (pr === undefined) throw new Error('no such asset');
+    if (pr === undefined) throw new Error('Gone');
     return pr.name;
   }
   for (const c of st.clubs) { const p = c.players.find((q) => q.id === a.id); if (p !== undefined) return p.name; }
-  throw new Error('no such asset');
+  throw new Error('Gone');
 }
 
 export const moved = (st: LeagueState, assets: Asset[]): MovedAsset[] =>
@@ -301,7 +340,7 @@ export function makeTrade(st: LeagueState, deal: Deal): LeagueState {
   const moves = gather(st, deal, a, b)!;
   const record: TradeRecord = {
     id: trade.next, day: st.day, date: addDays(st.start, st.day), season: st.season, from: deal.from, to: deal.to,
-    gives: moved(st, deal.gives), gets: moved(st, deal.gets),
+    gives: moved(st, deal.gives), gets: moved(st, deal.gets), stamp: tradeStamp(st), step: tradeStep(st),
   };
 
   const swapped = swapClubs(st, moves, a, b);
@@ -349,7 +388,7 @@ export function makeTrade(st: LeagueState, deal: Deal): LeagueState {
   const nameA = a.name, nameB = b.name;
   const text = `${nameA} trade ${listOf(record.gives)} to ${nameB} for ${listOf(record.gets)}`;
   // One item: the GM's team when he is in the deal, else the team that gives.
-  pushNews(news, st.day, { kind: 'trade', text, club: deal.to === st.userClub ? deal.to : deal.from });
+  pushNews(news, st.day, { kind: 'trade', text, club: deal.to === st.userClub ? deal.to : deal.from, stamp: record.stamp, step: record.step });
   if (swapped.holes.length > 0) {
     if (st.offseason !== null) out = { ...out, offseason: { ...st.offseason, holes: [...st.offseason.holes, ...swapped.holes] } };
     else pushNews(news, st.day, { kind: 'lineup', text: `Lines: ${swapped.holes.join('; ')}`, club: st.userClub });

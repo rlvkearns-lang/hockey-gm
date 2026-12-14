@@ -591,7 +591,7 @@ export function startNextSeason(input: LeagueState): LeagueState {
   const clubs = state.clubs.map((c) => ({ ...c, players: c.players.map((p) => (rookies.has(p.id) ? p : { ...p, age: p.age + 1 })) }));
   const market = state.market === undefined ? undefined : { ...state.market, step: 'season' as const, day: 0, bids: [], offers: [], signed: [], talks: [], unqualified: [] };
   // Offers to the GM are counted in the summer's days: none carries into the season.
-  const trade = state.trade === undefined ? undefined : { ...state.trade, offers: [] };
+  const trade = state.trade === undefined ? undefined : { ...state.trade, offers: [], refused: { day: -1, keys: [] } };
   const pool = state.freeAgents === undefined ? undefined : state.freeAgents.map((f) => ({ ...f, player: { ...f.player, age: f.player.age + 1 } }));
   const schedule = generateSchedule(clubs, mix32(state.seed ^ year), 84, { start }).map((g) => ({ ...g, id: `${year}-${g.id}` }));
   const records: LeagueState['records'] = {};
