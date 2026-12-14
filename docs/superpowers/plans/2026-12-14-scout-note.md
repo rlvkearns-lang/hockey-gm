@@ -101,21 +101,37 @@ Report.bust: boolean;
 - [ ] **Step 6: Print 300 notes (a throwaway script outside the repo), read 80, quote 30 in the report with the man's chips beside each.**
 - [ ] **Step 7: Commit** (`Scouts: a note is a person talking (pieces by finding, who speaks, busts); the eleven voices are gone`).
 
-### Task 2: The page
+### Task 2: The page, and the AI writes the note by default
 
-**Files:** as in the file map (page part).
+The owner (2026-12-14): "ai voices should not be a switch either. it should automattically be on. thats the main point of this game, is that these people we are talking to and watching play and managers and scouts are not planned, or scripted things". So the AI writes every note when it can; the bank of pieces is what shows first and what stays when the AI is not there.
+
+**Files:** as in the file map (page part), plus `packages/league/src/said.ts`, `report.ts`, `types.ts`, `index.ts` and `packages/league/test/said.test.ts`.
 
 **Interfaces:**
-- Consumes: `Report.said { by, text, feeling }`, `Report.bust`, `isBust`, `saidKey`.
-- Produces: `ProspectRow.bust: boolean`; `ProspectRow.word` = the man has a note; the staff view's scouts lose `voice` and `talk`; `promptFor(facts: { name; position; height; team; league; type: string | null; strengths: string[]; concerns: string[]; character: string[]; ours: number; board: number; feeling: Feeling; talk: 1 | 2 | 3; tone: Tone })`.
+- Consumes: `Report.said { by, text, feeling }`, `Report.bust`, `isBust`, `saidKey`, `BITS`, the report's known findings.
+- Produces:
+
+```ts
+// packages/league: report.ts
+Report.facts: { plus: string[]; minus: string[] };      // what the staff has found, in plain words, strongest first, at most 4 a side: for each known finding the first piece of its list that has no prefix and no slot
+// said.ts
+export function keepSaid(st, prospectId, k, text): LeagueState;   // no setting any more: it keeps whenever the prospect exists and the text is not empty
+// `setAiVoices` and `LeagueState.voice.ai` go (an old save's `voice.ai` is ignored)
+// apps/game
+ProspectRow.bust: boolean;  ProspectRow.word: boolean;             // word: the man has a note
+ProspectPanelView.ai: { k: string; text: string | null; prompt: string } | null;   // null only when the man has no note
+// the staff view loses `voice`, `talk` and `aiVoices`; the requests lose `aiVoices`
+promptFor(facts: { name; position; height; team; league; type: string | null; plus: string[]; minus: string[]; character: string[]; ours: number; board: number; feeling: Feeling; talk: 1 | 2 | 3; tone: Tone }): string;
+```
 
 **Rules:**
-- Panel: the note box only when `rep.said !== null`; signed with the scout's name in capitals, nothing after it. A red box `BUST` (`span.box.box-bust`) beside the name when `rep.bust`; the headline word `OVERRATED` goes.
+- No switch anywhere: the AI voices switch and its "Not available" label go from the Staff page. The Staff rows lose the voice and talk labels.
+- Panel: the note box only when `rep.said !== null`; it shows the stored AI text when there is one for today's key, else the built-in note at once. Then, when there is no stored text, no request for this man and key is in flight, none failed this session, and the viewer has not refused this session: `sampleOf()` then `askScout` with `modelTier: 'default'`; an answer is stored (`saidAi`) and replaces the text on screen if the panel still shows that man; a refusal (`not_granted`) is remembered for the page session only (nothing is written to the save, nothing is shown); any other failure changes nothing. Never from a list, only from an open panel. The text is set with `textContent`.
+- Signed with the scout's name in capitals, nothing after it. A red box `BUST` (`span.box.box-bust`) beside the name when `rep.bust`; the headline word `OVERRATED` goes.
 - Lists (Draft and Prospects): a red `BUST` box by the name for a bust; the mark for a man with a note is `“` with title and aria-label `A scout’s word`; Show reads Everyone, Saved, Gems, Busts, Scouted, Scout’s word (ids `all`, `saved`, `gems`, `busts`, `scouted`, `word`).
-- Staff: the voice and talk labels and their view fields go; the AI voices switch stays as it is.
-- AI: asked only for a man with a note. `promptFor` (exact frame): "You are a hockey scout telling your general manager about a draft prospect, out loud, the way you would on the phone. Write {talk + 1 as a word: two | three | four} short sentences at most, under 260 characters, plain text only, no quotation marks. Mix what you like and what you do not the way people do. {lean line} Do not talk about yourself or how you scout. {tone line} Use only what is below. Do not invent numbers. Name no real person. Say team, not club." then the fact lines (`Prospect:`, `Position:`, `Plays for:`, `Type:`, `Likes:`, `Worries:`, `Character:`, `Our list:`, `Public lists:`); a fact not known is left out. Lean lines: `must` "You badly want your team to draft him."; `for` "You have him higher than the public lists do."; `fine` "You have him about where the public lists do."; `against` "You have him lower than the public lists do."; `bust` "The public lists have him high and you do not believe it." Tone lines as today.
+- `promptFor` (exact frame): "You are a hockey scout telling your general manager about a draft prospect, out loud, the way you would on the phone. Say it in {two | three | four, for talk 1 | 2 | 3} short sentences at most, under 260 characters, plain text only, no quotation marks. Mix the good and the bad the way people do when they talk, in your own words. {lean line} Do not talk about yourself or how you scout. {tone line} Use only what is below; do not add anything about him that is not there. Do not invent numbers. Name no real person. Say team, not club." then the fact lines (`Prospect:` name and height, `Position:`, `Plays for:` team and league, `Type:`, `You like:` the plus facts joined by `; `, `You do not like:` the minus facts, `Character:`, `Your list:` ours, `Public lists:` board); a fact not known, or an empty list, is left out. Lean lines: `must` "You badly want your team to draft him."; `for` "You have him higher than the public lists do."; `fine` "You have him about where the public lists do."; `against` "You have him lower than the public lists do."; `bust` "The public lists have him high and you do not believe it." Tone lines as today.
 - CSS: `.box-bust` red like the UFA box; the list mark back to the serif quote.
 
-- [ ] **Step 1: Rewrite the page tests** for the rules above (panel with and without a note, the BUST box in the panel and both lists, the Show list and the Busts filter, the Staff rows without labels and the exact key list of the staff view, `promptFor` with each lean line and no `undefined`, an old save opened on the page shows no stale AI text). **Step 2: Run, expect FAIL. Step 3: Change the page. Step 4: Both whole suites, `npm run typecheck`, pins unedited.**
+- [ ] **Step 1: Rewrite the tests.** League (`said.test.ts`, a `report` test): `keepSaid` keeps with no setting; an old save with `voice.ai` loads; `Report.facts` holds only known findings, strongest first, four a side at most, every entry a piece of `BITS` with no slot. Page: a panel with and without a note; with a stand-in `sample` the AI text replaces the built-in note and is stored, with no switch pressed; a second open asks nothing; a refusal leaves the built-in note, writes nothing and stops asking for the session; no `window.claude` shows the built-in note and asks nothing; an answer with markup is shown as plain text; the BUST box in the panel and both lists; the Show list and the Busts filter; the Staff page has no switch and no labels, and the exact key list of the staff view; `promptFor` with each lean line, no `undefined`, no line for an empty list, "club" only in "not club"; an old save opened on the page shows no stale AI text. **Step 2: Run, expect FAIL. Step 3: Change the league and the page. Step 4: Both whole suites, `npm run typecheck`, pins unedited.**
 - [ ] **Step 5: Build the single file, open the Draft page, a panel with a note, a panel of a bust and the Staff page at 1280 and 390; no sideways scroll; screenshots named in the report.**
-- [ ] **Step 6: Commit** (`Scouts page: a note for some, BUST, no voice labels`).
+- [ ] **Step 6: Commit** (`Scouts page: the AI writes the note when it can, a note for some, BUST, no voice labels, no switch`).
