@@ -35,7 +35,7 @@ async function listPage(app: App, root: HTMLElement): Promise<void> {
 }
 
 /** The lines the AI may still be asked for, newest first, one at a time; the answer is kept by the worker and set on its own line as text. */
-export async function askLines(app: App, root: HTMLElement, lines: { id: number; text: string; ai: TalkLine['ai']; mine?: boolean }[]): Promise<void> {
+export async function askLines<L extends { id: number; text: string; ai: TalkLine['ai']; mine?: boolean }>(app: App, root: HTMLElement, lines: L[], put?: (el: Element, text: string, line: L) => void): Promise<void> {
   const want = lines.filter((l) => l.ai !== null && l.mine !== true).reverse();
   if (want.length === 0 || isRefused()) return;
   const sample = await sampleOf();
@@ -55,7 +55,8 @@ export async function askLines(app: App, root: HTMLElement, lines: { id: number;
       l.text = got.text;
       l.ai = null;
       if (app.summary !== null) void autosave(app.summary);
-      for (const el of root.querySelectorAll(`[data-msg="${l.id}"] .tl-text, [data-msg="${l.id}"] .voice-text`)) el.textContent = got.text;
+      for (const el of root.querySelectorAll(`[data-msg="${l.id}"] .tl-text`)) el.textContent = got.text;
+      for (const el of root.querySelectorAll(`[data-msg="${l.id}"] .voice-text`)) { if (put === undefined) el.textContent = got.text; else put(el, got.text, l); }
     } catch { failed.add(key); /* his own words stay */ } finally { flying.delete(key); }
   }
 }

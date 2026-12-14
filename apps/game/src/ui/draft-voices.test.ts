@@ -44,11 +44,62 @@ describe('the band', () => {
       expect(text($(l, '.voice-who'))).toBe(v[i]!.name);
       expect(text($(l, '.voice-text'))).toBe(v[i]!.text);
       const a = $<HTMLAnchorElement>(l, 'a.voice-man');
-      expect(text(a)).toBe(v[i]!.prospect.name);
+      expect(v[i]!.prospect.name).toContain(text(a));
       expect(a.getAttribute('href')).toBe(`#/prospect/${encodeURIComponent(v[i]!.prospect.id)}`);
     });
     expect(text(band)).not.toMatch(/\bclubs?\b|gem|bust/i);
     expect($$(band, 'p, button')).toHaveLength(0);
+  });
+  it("the kid's name inside his words is the link, and the separate name line shows only when his words do not hold it", async () => {
+    const rg = onClock();
+    const v = board(rg).day!.voices;
+    const root = await page(draftPage, rg.app);
+    for (const [i, l] of $$(root, '.voice').entries()) {
+      const holds = v[i]!.text.includes(v[i]!.prospect.name.split(' ').slice(1).join(' '));
+      expect($$(l, 'a.voice-man')).toHaveLength(1);
+      expect(l.querySelector('.voice-man-line') === null).toBe(holds);
+      expect(holds ? $(l, '.voice-text a.voice-man') : $(l, '.voice-man-line a.voice-man')).not.toBeNull();
+    }
+    // The AI's words: the name in them is the link; words without it bring the name line back; markup is only text.
+    const last = v[0]!.prospect.name.split(' ').slice(1).join(' ');
+    host(async () => ({ text: `He is <b>x</b> and ${last} is the one.`, truncated: false }));
+    const root2 = await page(draftPage, rg.app);
+    await flush();
+    const first = $(root2, '.voice');
+    expect(first.querySelector('b')).toBeNull();
+    expect(text($(first, '.voice-text a.voice-man'))).toBe(last);
+    expect(first.querySelector('.voice-man-line')).toBeNull();
+    expect(text($(first, '.voice-text'))).toContain('<b>x</b>');
+  });
+  it('a line without the name in the AI\'s words has the name line again', async () => {
+    const rg = onClock();
+    host(async () => ({ text: 'He is the one.', truncated: false }));
+    const root = await page(draftPage, rg.app);
+    await flush();
+    const first = $(root, '.voice');
+    expect(text($(first, '.voice-text'))).toBe('He is the one.');
+    expect(text($(first, '.voice-man-line a.voice-man'))).toBe(board(rg).day!.voices[0]!.prospect.name);
+  });
+  it('painting the band reads its lines once: unread rises with the voice and falls when it is painted, and a redraw sends nothing', async () => {
+    const rg = onClock();
+    const n = board(rg).day!.voices.length;
+    const before = rg.call<{ unread: number }>({ type: 'get', view: { kind: 'summary' } }).unread;
+    expect(before).toBeGreaterThanOrEqual(n);
+    const set: number[] = [];
+    (rg.app as unknown as { setSummary: (s: { unread: number }) => void }).setSummary = (s) => { set.push(s.unread); };
+    await page(draftPage, rg.app);
+    expect(set).toEqual([before - n]);
+    expect(rg.sent.filter((m) => m.type === 'talkHeard')).toHaveLength(1);
+    expect(rg.call<{ unread: number }>({ type: 'get', view: { kind: 'summary' } }).unread).toBe(before - n);
+    // The page redrawn by its own commands (auto on, then off) brings the same lines back: nothing is sent again.
+    const root = await page(draftPage, rg.app);
+    const sent = () => rg.sent.filter((m) => m.type === 'talkHeard').length;
+    expect(sent()).toBe(2);
+    await click($(root, 'button[data-act="auto"]'));
+    expect($$(root, '.voice')).toHaveLength(0);
+    await click($(root, 'button[data-act="auto"]'));
+    expect($$(root, '.voice')).toHaveLength(n);
+    expect(sent()).toBe(2);
   });
   it('draws nothing when nobody speaks: another team on the clock, or auto draft on', async () => {
     const rg = open(closed);

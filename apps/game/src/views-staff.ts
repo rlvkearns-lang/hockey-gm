@@ -24,12 +24,15 @@ function pickable(st: LeagueState, scoutId: string, past?: readonly CompPlayer[]
   return out;
 }
 
-/** One of a scout's calls as the page shows it: where he went as text ("2027 R1 #14 TOR"), what he is now as numbers; a man not on a team's roster (a prospect, or gone) is not in the league. */
+/**
+ * One of a scout's calls as the page shows it: where he went as text ("2027 R1 #14 TOR"), what he is now as numbers. A man on a roster has his games and his team; a prospect a team still holds has
+ * only `nowTeam` (`now` null); a man who is gone has neither.
+ */
 function callView({ call, now, mark }: ReturnType<typeof callsOf>[number]): StaffCall {
   const on = now !== null && now.overall !== null ? now : null;
   return {
     name: call.name, feeling: call.feeling, pick: `${call.pick.year} R${call.pick.round} #${call.pick.overall} ${call.pick.team}`,
-    now: on === null ? null : `${on.gp} GP, ${on.w === undefined ? `${on.pts} PTS` : `${on.w} W`}, ${Math.round(on.overall!)}`, nowTeam: on?.team ?? null, mark,
+    now: on === null ? null : `${on.gp} GP, ${on.w === undefined ? `${on.pts} PTS` : `${on.w} W`}, ${Math.round(on.overall!)}`, nowTeam: now?.team ?? null, mark,
   };
 }
 

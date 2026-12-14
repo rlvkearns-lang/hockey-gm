@@ -38,14 +38,10 @@ const unstick = (st: LeagueState): LeagueState => {
 
 /**
  * The scouts speak up when the GM's team is on the clock (`draftVoices`: nothing while auto is on, and it says nothing twice). The league's own draft steps call it; this call covers the steps it does
- * not (the staff's pick for him, which turns auto on and off again; auto turned off; the lottery turned over; a save loaded on the clock). The band shows what they say, so every `draft` line made since
- * `since` (the talk's next id before the step) counts as read in Talk: the unread number does not move for a line he has already seen.
+ * not (the staff's pick for him, which turns auto on and off again; auto turned off; the lottery turned over; a save loaded on the clock). A line counts as read only when the page has painted it in the
+ * band (`talkHeard`): one made while he is on another page stays unread in Talk.
  */
-const speak = (st: LeagueState, since: number | undefined): LeagueState => {
-  const out = draftVoices(st);
-  if (out.talk === undefined || since === undefined) return out;
-  return { ...out, talk: { ...out.talk, messages: out.talk.messages.map((m) => (m.id >= since && m.kind === 'draft' && m.read !== true ? { ...m, read: true as const } : m)) } };
-};
+const speak = (st: LeagueState): LeagueState => draftVoices(st);
 
 /** A season that has just ended (the final played, growth on) is closed in the same step: the summer happens up to the draft, which stays open for the GM. */
 const settle = (st: LeagueState): LeagueState => unstick(st.growth && st.phase === 'done' && st.offseason === null ? openSummer(st) : st);
@@ -132,8 +128,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
       // A save made before the market gets it at once outside a summer (it opens with the market if the season has just ended); inside a summer, when the next season starts.
       case 'load': {
         // An old save with scouts gets an empty `talk` (the league does not add it on loading); one that has it keeps it.
-        const loaded = settle(enableMarket(withTalk(loadFromJson(msg.json, file ?? undefined, careers, prospects))));
-        state = speak(loaded, loaded.talk?.next);
+        state = speak(settle(enableMarket(withTalk(loadFromJson(msg.json, file ?? undefined, careers, prospects)))));
         return summary(state);
       }
       case 'nextSeason': {
@@ -193,6 +188,15 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
         const reply: TalkReply = { summary: summary(state) };
         return reply;
       }
+      case 'talkHeard': {
+        // The band painted these lines: they are read (only the scouts' own `draft` lines, only those not read yet).
+        const held = need(), t = held.talk, ids = new Set(msg.ids);
+        if (t !== undefined && t.messages.some((m) => ids.has(m.id) && m.kind === 'draft' && m.from === 'them' && m.read !== true)) {
+          state = { ...held, talk: { ...t, messages: t.messages.map((m) => (ids.has(m.id) && m.kind === 'draft' && m.from === 'them' && m.read !== true ? { ...m, read: true as const } : m)) } };
+        }
+        const reply: TalkReply = { summary: summary(need()) };
+        return reply;
+      }
       case 'talkAi': {
         const held = need();
         state = keepAi(held, msg.msg, msg.k, msg.text);
@@ -244,7 +248,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
           }
         }
         // The GM on the clock: his scouts speak (after the staff's own pick has put auto back, and after he turns it off).
-        state = speak(st, before.talk?.next);
+        state = speak(st);
         const reply: DraftReply = { summary: summary(state), board: draftBoardView(state, comps?.players), ...(refused === undefined ? {} : { refused }), ...(staffPick === undefined ? {} : { staffPick }) };
         return reply;
       }

@@ -128,6 +128,7 @@ export class Client {
   autoScout(on: boolean): Promise<AutoScoutReply> { return this.send({ type: 'autoScout', on }); }
   saidAi(id: string, k: string, text: string): Promise<SaidAiReply> { return this.send({ type: 'saidAi', prospect: id, k, text }); }
   talkRead(who: string): Promise<TalkReply> { return this.send({ type: 'talkRead', who }); }
+  talkHeard(ids: number[]): Promise<TalkReply> { return this.send({ type: 'talkHeard', ids }); }
   talkAnswer(msg: number, key: string): Promise<TalkReply> { return this.send({ type: 'talkAnswer', msg, key }); }
   talkAsk(prospect: string): Promise<TalkReply> { return this.send({ type: 'talkAsk', prospect }); }
   talkAi(msg: number, k: string, text: string): Promise<TalkAiReply> { return this.send({ type: 'talkAi', msg, k, text }); }

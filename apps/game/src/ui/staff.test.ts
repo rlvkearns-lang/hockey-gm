@@ -225,7 +225,7 @@ describe('a scout\'s calls', () => {
     await click(row(root, scout));
     expect(all(root, 'tr.staff-calls')).toHaveLength(1);
   });
-  it('each call has a gem for must and for, a cracked stone for bust and nothing else, what he is now, and a box only when it came good or went bad', async () => {
+  it('each call has a gem for must and for, a cracked stone for bust and nothing else, what he is now, and a tick or a cross only when it came good or went bad', async () => {
     const { json, scout, sk, gk } = withCalls();
     const rg = open(json);
     const root = await page(staffPage, rg.app);
@@ -241,14 +241,30 @@ describe('a scout\'s calls', () => {
     expect(gone.querySelector('.chip')).toBeNull();
     // A skater: games and points; his team as the game's chip; a goalie: games and wins.
     expect(text(r$(must, '.call-now'))).toMatch(/^[A-Z]{3}0 GP, 0 PTS, \d+$/);
+    expect(text(r$(gone, '.call-now'))).toBe('Not in the league');
     expect(r$(must, '.call-now .chip')).not.toBeNull();
     expect(text(r$(bust, '.call-now'))).toMatch(/^[A-Z]{3}0 GP, 0 W, \d+$/);
-    // A man he liked who has not played: it went bad; one he called a bust who has not: it came good. The rest have no box.
-    expect(r$(must, '.call-box').getAttribute('data-mark')).toBe('bad');
-    expect(r$(must, '.call-box').classList.contains('bad')).toBe(true);
-    expect(r$(bust, '.call-box').getAttribute('data-mark')).toBe('good');
-    expect(gone.querySelector('.call-box')).toBeNull();
-    expect(fine.querySelector('.call-box')).toBeNull();
+    // A man he liked who has not played: he was wrong (a red cross); one he called a bust who has not: right (a green tick). The rest have neither.
+    expect(r$(must, '.call-tick').getAttribute('data-mark')).toBe('bad');
+    expect(r$(must, '.call-tick').getAttribute('aria-label')).toBe('Wrong');
+    expect(r$(bust, '.call-tick').getAttribute('data-mark')).toBe('good');
+    expect(r$(bust, '.call-tick').getAttribute('aria-label')).toBe('Right');
+    expect(r$(must, '.call-tick path')).not.toBeNull();
+    expect(gone.querySelector('.call-tick')).toBeNull();
+    expect(fine.querySelector('.call-tick')).toBeNull();
+  });
+  it('a call on a man a team still holds shows that team and "Prospect"; only a man who is gone says "Not in the league"', async () => {
+    const { json, scout } = withCalls();
+    const j = JSON.parse(json) as { talk: { calls: unknown[] } };
+    const held = open(json).handler.state()!.prospects!.find((p) => p.club !== null)! as { id: string; name: string; club: string };
+    j.talk.calls.push({ scout, prospect: held.id, name: held.name, feeling: 'fine', date: '2029-03-01', pick: { year: 2029, round: 2, overall: 40, team: held.club } });
+    const rg = open(JSON.stringify(j));
+    const root = await page(staffPage, rg.app);
+    await click(r$(row(root, scout), 'button.call-open'));
+    const first = all(root, `tr.staff-calls[data-calls="${scout}"] .call`)[0]!;
+    expect(text(r$(first, '.call-man'))).toContain(held.name);
+    expect(text(r$(first, '.call-now'))).toBe(`${held.club}Prospect`);
+    expect(r$(first, '.call-now .chip')).not.toBeNull();
   });
   it('says nothing else: no sentence, no score for the scout, no gem or bust word, no club', async () => {
     const { json, scout } = withCalls();

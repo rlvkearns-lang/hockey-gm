@@ -44,9 +44,15 @@ describe('the voices on the clock', () => {
     // They are the draft messages in the scout's thread: nothing is made for the band.
     const thread = r.call<TalkThreadView>({ type: 'get', view: { kind: 'talkThread', who: day.voices[0]!.who } });
     expect(thread.lines.map((l) => l.id)).toContain(day.voices[0]!.id);
-    // A voice he heard in the band does not count as unread in Talk.
-    expect(unread(r)).toBe(letters);
-    expect(r.call<Summary>({ type: 'get', view: { kind: 'summary' } }).unread).toBe(d.summary.unread);
+    // A voice made while he is on another page is unread in Talk until the band has painted it.
+    expect(unread(r)).toBe(letters + day.voices.length);
+    expect(d.summary.unread).toBe(letters + day.voices.length);
+    const heard = r.call<{ summary: Summary }>({ type: 'talkHeard', ids: day.voices.map((x) => x.id) });
+    expect(heard.summary.unread).toBe(letters);
+    expect(r.call<{ summary: Summary }>({ type: 'talkHeard', ids: day.voices.map((x) => x.id) }).summary.unread).toBe(letters);
+    // Only a scout's draft lines can be marked this way: a letter's id is left alone.
+    const letter = r.handler.state()!.talk!.messages.find((m) => m.kind !== 'draft' && m.read !== true)!;
+    expect(r.call<{ summary: Summary }>({ type: 'talkHeard', ids: [letter.id] }).summary.unread).toBe(letters);
   });
   it('are only for the pick on the clock: another team on the clock, the lottery not turned over and a finished draft have none', () => {
     const r = rig();
@@ -91,7 +97,8 @@ describe('the voices on the clock', () => {
     const d = r.handler.state()!.draft!;
     expect(d.auto).toBe(false);
     expect(next.board.day!.voices.every((v) => !first.board.day!.voices.some((o) => o.id === v.id))).toBe(true);
-    expect(unread(r)).toBe(first.summary.unread);
+    // Both pick's lines were made while he was elsewhere: still unread.
+    expect(unread(r)).toBe(first.summary.unread + next.board.day!.voices.length);
   });
   it('two picks in a row he makes himself: the second has its own voices', () => {
     const r = table([12]);
@@ -117,6 +124,23 @@ describe('the voices on the clock', () => {
     r2.call({ type: 'load', json });
     const again = r2.call<{ day: { voices: { id: number; text: string }[] } }>({ type: 'get', view: { kind: 'draftBoard' } }).day.voices;
     expect(again.map((v) => [v.id, v.text])).toEqual(d.board.day!.voices.map((v) => [v.id, v.text]));
+  });
+  it('a load on the clock writes a missing voice once, and a second load writes none', () => {
+    const r = table();
+    const d = sim(r, 'mine');
+    const j = JSON.parse(r.call<string>({ type: 'get', view: { kind: 'save' } })) as { talk: { messages: { kind: string }[] } };
+    const n = j.talk.messages.length - d.board.day!.voices.length;
+    j.talk.messages = j.talk.messages.filter((m) => m.kind !== 'draft');
+    expect(j.talk.messages).toHaveLength(n);
+    const r2 = rig();
+    r2.call({ type: 'load', json: JSON.stringify(j) });
+    const once = r2.handler.state()!.talk!.messages.length;
+    expect(once).toBeGreaterThan(n);
+    const again = rig();
+    again.call({ type: 'load', json: r2.call<string>({ type: 'get', view: { kind: 'save' } }) });
+    expect(again.handler.state()!.talk!.messages).toHaveLength(once);
+    // Made on a load, he has not seen them.
+    expect(again.call<Summary>({ type: 'get', view: { kind: 'summary' } }).unread).toBeGreaterThan(0);
   });
   it('says no club anywhere', () => {
     const r = table();

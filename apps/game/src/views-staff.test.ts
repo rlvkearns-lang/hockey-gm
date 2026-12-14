@@ -118,7 +118,14 @@ describe('a scout\'s calls', () => {
     expect(Number(g.now!.split(' ')[0])).toBeGreaterThanOrEqual(58);
     expect(g.mark).toBeNull();
     expect([gone.now, gone.nowTeam, gone.mark]).toEqual([null, null, 'good']);
-    expect([h.now, h.nowTeam, h.mark]).toEqual([null, null, null]);
+    // A prospect a team still holds: that team, no games line; only a man who is gone has neither.
+    expect([h.now, h.nowTeam, h.mark]).toEqual([null, held.club, null]);
+  });
+  it('pins the goalie\'s line: his games, wins and overall, with no points', () => {
+    const { st, goalie, scout } = withCalls();
+    const bare = { ...st, stats: { ...st.stats, regular: { skaters: {}, goalies: {} } } } as LeagueState;
+    const g = staffPageView(bare).scouts.find((s) => s.id === scout)!.calls.find((c) => c.name === goalie.name)!;
+    expect(g.now).toBe(`58 GP, 31 W, ${Math.round(goalie.overall)}`);
   });
   it('a scout with no calls has none, and a league with no talk has none for anyone', () => {
     const { st } = withCalls();

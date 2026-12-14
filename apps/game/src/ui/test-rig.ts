@@ -59,6 +59,7 @@ export function open(json: string) {
       draftStaffPick: async () => ask({ type: 'draftStaffPick' } as never),
       lotteryReveal: async (all = false) => ask({ type: 'lotteryReveal', ...(all ? { all } : {}) } as never),
       talkRead: async (who: string) => ask({ type: 'talkRead', who } as never),
+      talkHeard: async (ids: number[]) => ask({ type: 'talkHeard', ids } as never),
       talkAnswer: async (msg: number, key: string) => ask({ type: 'talkAnswer', msg, key } as never),
       talkAsk: async (prospect: string) => ask({ type: 'talkAsk', prospect } as never),
       talkAi: async (msg: number, k: string, text: string) => ask({ type: 'talkAi', msg, k, text } as never),

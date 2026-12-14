@@ -122,6 +122,8 @@ export type Request =
   | { type: 'talkResign'; player: string; say: Said }
   /** Open a thread: everything he said is read. Replies with the summary (the unread number). */
   | { type: 'talkRead'; who: string }
+  /** The draft band painted these scouts' lines (message ids): they count as read. Replies with the summary. */
+  | { type: 'talkHeard'; ids: number[] }
   /** Answer a letter by one of its choices (`key` is the choice's key); a refused answer changes nothing and the reply says why in a few words. */
   | { type: 'talkAnswer'; msg: number; key: string }
   /** Ask the scout who knows a man best what he makes of him; a refusal says why in a few words. `who` is the scout asked. */

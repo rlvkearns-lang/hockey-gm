@@ -8,6 +8,7 @@ import type { DraftBoardView, DraftDayView } from '../protocol';
 import type { App } from './app';
 import { chip, h, playerLink } from './dom';
 import { bandClock, setClockRepaint, syncDraftClock } from './draft-clock';
+import { autosave } from '../store';
 import { runDraft } from './lottery';
 import { askLines } from './talk';
 import { newBoardState, prospectBoard, prospectHref } from './prospects';
@@ -50,10 +51,26 @@ function clockBand(app: App, d: DraftDayView, act: (ask: () => ReturnType<App['c
  */
 function voicesBand(v: DraftDayView, open: (id: string) => void): HTMLElement | null {
   if (v.voices.length === 0) return null;
-  return h('div', { class: 'voices', 'data-voices': '' }, ...v.voices.map((x) => h('div', { class: 'voice', 'data-msg': x.id },
-    h('span', { class: 'voice-who' }, x.name),
-    h('span', { class: 'voice-text' }, x.text),
-    h('a', { class: 'plink voice-man', href: prospectHref(x.prospect.id), onclick: (ev: Event) => { const e = ev as MouseEvent; if (!e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0) { e.preventDefault(); open(x.prospect.id); } } }, x.prospect.name))));
+  return h('div', { class: 'voices', 'data-voices': '' }, ...v.voices.map((x) => {
+    const box = h('div', { class: 'voice', 'data-msg': x.id }, h('span', { class: 'voice-who' }, x.name), h('span', { class: 'voice-text' }));
+    putWords(box.querySelector('.voice-text')!, x.text, x, open);
+    return box;
+  }));
+}
+
+type Voice = DraftDayView['voices'][number];
+/**
+ * A voice's words, with the kid's name in them as the link (his last name, or the whole name, found in the text: text, link, text; never markup). When his words do not hold the name, it stands under them
+ * as the link. Used for his own words and again when the AI's words land.
+ */
+function putWords(el: Element, text: string, v: Voice, open: (id: string) => void): void {
+  const box = el.closest('.voice')!;
+  box.querySelector('.voice-man-line')?.remove();
+  const link = (label: string): HTMLAnchorElement => h('a', { class: 'plink voice-man', href: prospectHref(v.prospect.id), onclick: (ev: Event) => { const e = ev as MouseEvent; if (!e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0) { e.preventDefault(); open(v.prospect.id); } } }, label);
+  const last = v.prospect.name.split(' ').slice(1).join(' ');
+  const found = [v.prospect.name, last].filter((n) => n.length > 1).map((n) => ({ n, at: text.indexOf(n) })).find((m) => m.at >= 0);
+  if (found === undefined) { el.replaceChildren(text); box.append(h('span', { class: 'voice-man-line' }, link(v.prospect.name))); return; }
+  el.replaceChildren(text.slice(0, found.at), link(found.n), text.slice(found.at + found.n.length));
 }
 
 /** "Your picks 12 · 44 · 76": the pick numbers the team still holds, the next one lit; nothing before the lottery is turned over. */
@@ -95,6 +112,7 @@ export async function draftPage(app: App, root: HTMLElement): Promise<void> {
   let busy = false;
   let painted = false;
   let openPanel: (id: string) => void = () => {};
+  const heard = new Set<number>();
   const paint = (v: DraftBoardView): void => {
     // A redraw asked for from another page (the clock's staff pick) paints nothing: this page is no longer in the document.
     if (painted && !root.isConnected) return;
@@ -126,7 +144,15 @@ export async function draftPage(app: App, root: HTMLElement): Promise<void> {
       panel,
       prospectBoard(app, v.rows, state, { mode: 'rank', leagues: v.leagues, extra, expose: (open) => { openPanel = open; }, ...(mineOnClock ? { onDraft: draftIt } : {}) })].filter((x): x is HTMLElement => x !== null));
     keepPicksScroll(oldBox, root.querySelector<HTMLElement>('.picks'));
-    if (day !== undefined) void askLines(app, root, day.voices);
+    if (day !== undefined) {
+      void askLines(app, root, day.voices, (el, text, l) => putWords(el, text, l, (id) => openPanel(id)));
+      // The band has painted these lines: they are read in Talk (once each).
+      const fresh = day.voices.map((x) => x.id).filter((id) => !heard.has(id));
+      if (fresh.length > 0) {
+        for (const id of fresh) heard.add(id);
+        void app.client.talkHeard(fresh).then((r) => { app.setSummary(r.summary); if (app.summary !== null) void autosave(app.summary); }).catch(() => { for (const id of fresh) heard.delete(id); });
+      }
+    }
     if (painted && y > 0) { try { window.scrollTo(0, y); } catch { /* not every host scrolls */ } }
     painted = true;
   };

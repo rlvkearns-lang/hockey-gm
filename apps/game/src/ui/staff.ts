@@ -19,6 +19,12 @@ const form: { scout: string | null; list: Picker[]; filter: string; chosen: stri
 export const forgetStaffForm = (): void => { form.scout = null; form.list = []; form.filter = ''; form.chosen = null; form.learn = null; opened.clear(); };
 /** The scouts whose calls are open (module state, never saved). */
 const opened = new Set<string>();
+const SVG = 'http://www.w3.org/2000/svg';
+const svg = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string>): SVGElementTagNameMap[K] => {
+  const el = document.createElementNS(SVG, tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  return el;
+};
 const FOCI: Focus[] = ['potential', 'type', 'game', 'comp', 'character'];
 const NONE = 'none';
 
@@ -126,12 +132,18 @@ export async function staffPage(app: App, root: HTMLElement): Promise<void> {
 
   /** The stone with no tooltip of its own: the page shows the shape, never a word for it. */
   const feel = (m: SVGSVGElement, label: string): SVGSVGElement => { m.querySelector('title')?.remove(); m.setAttribute('aria-label', label); return m; };
-  /** One call: the mark for how he felt (a gem for must and for, a cracked stone for bust, nothing else), the man, where he went, what he is now, and a green or red box once it came good or went bad. */
+  /** How it turned out, drawn: a green tick when he was right, a red cross when he was wrong. */
+  const tick = (mark: 'good' | 'bad'): SVGSVGElement => {
+    const el = svg('svg', { class: `mark call-tick ${mark}`, 'data-mark': mark, width: '16', height: '16', viewBox: '0 0 16 16', role: 'img', 'aria-label': mark === 'good' ? 'Right' : 'Wrong' });
+    el.append(svg('path', { d: mark === 'good' ? 'M2.5 8.5L6.5 12.5L13.5 3.5' : 'M3 3L13 13M13 3L3 13', fill: 'none', stroke: 'currentColor', 'stroke-width': '2.2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
+    return el;
+  };
+  /** One call: the mark for how he felt (a gem for must and for, a cracked stone for bust, nothing else), the man, where he went, what he is now, and a green tick or red cross once it came good or went bad. */
   const callLine = (c: StaffCall): HTMLElement => h('div', { class: 'call' },
     h('span', { class: 'call-feel' }, c.feeling === 'must' || c.feeling === 'for' ? feel(gemMark('gem', 16, 'Liked'), 'Liked') : c.feeling === 'bust' ? feel(gemMark('bust', 16, 'Doubted'), 'Doubted') : null),
     h('span', { class: 'call-man' }, c.name, h('span', { class: 'call-pick' }, c.pick)),
-    h('span', { class: 'call-now num' }, c.nowTeam === null ? null : chip(c.nowTeam), c.now ?? 'Not in the league'),
-    c.mark === null ? h('span', null) : h('span', { class: `call-box ${c.mark}`, 'data-mark': c.mark, role: 'img', 'aria-label': c.mark === 'good' ? 'Came good' : 'Went bad' }));
+    h('span', { class: 'call-now num' }, c.nowTeam === null ? null : chip(c.nowTeam), c.now ?? (c.nowTeam === null ? 'Not in the league' : 'Prospect')),
+    c.mark === null ? h('span', null) : tick(c.mark));
 
   const draw = (): void => {
     const rows = view.scouts.flatMap((s) => {
