@@ -4,7 +4,12 @@
  * it is true of, `hedge` or `sure` says it only for a scout of that tone, and any other token is a finding key (`quickRelease`, `+shot`, ...): said only when the man's tag came from that key.
  */
 import type { Cond } from '../report-words';
+import { BLUNT } from './blunt';
+import { DRY } from './dry';
+import { NUMBERS } from './numbers';
+import { OLD_SCHOOL } from './old-school';
 import { PLAIN } from './plain';
+import { WARM } from './warm';
 
 export type VoiceId = 'plain' | 'blunt' | 'oldSchool' | 'numbers' | 'warm' | 'dry' | 'storyteller' | 'teacher' | 'salesman' | 'skeptic' | 'formal';
 export const VOICE_IDS: readonly VoiceId[] = ['plain', 'blunt', 'oldSchool', 'numbers', 'warm', 'dry', 'storyteller', 'teacher', 'salesman', 'skeptic', 'formal'];
@@ -66,7 +71,7 @@ export function parsePart(raw: string): Part {
 }
 
 /** The voices that have a bank so far; one with none speaks in the plain voice. */
-export const BANKS: Partial<Record<VoiceId, Bank>> = { plain: PLAIN };
+export const BANKS: Partial<Record<VoiceId, Bank>> = { plain: PLAIN, blunt: BLUNT, oldSchool: OLD_SCHOOL, numbers: NUMBERS, warm: WARM, dry: DRY };
 export const bankOf = (voice: VoiceId): Bank => BANKS[voice] ?? PLAIN;
 
 /** How each voice talks: what a writer of its bank writes to. */

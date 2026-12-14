@@ -148,3 +148,41 @@ describe.each(Object.keys(BANKS) as VoiceId[])('the %s bank', (voice) => {
     }
   });
 });
+
+/** Every five-word run of a bank's parts, lower-cased (a slot counts as a word). */
+function runsOf(b: Bank): Set<string> {
+  const out = new Set<string>();
+  for (const r of rows(b)) {
+    const w = r.part.text.toLowerCase().match(/\{\w+\}|[a-z']+/g) ?? [];
+    for (let i = 0; i + 5 <= w.length; i++) out.add(w.slice(i, i + 5).join(' '));
+  }
+  return out;
+}
+
+describe('the voices against each other', () => {
+  const voices = Object.keys(BANKS) as VoiceId[];
+
+  it('has the plain, blunt, old school, numbers, warm and dry banks', () => {
+    for (const v of ['plain', 'blunt', 'oldSchool', 'numbers', 'warm', 'dry'] as VoiceId[]) expect(BANKS[v], v).toBeDefined();
+  });
+
+  it('never says one text in two voices', () => {
+    const owner = new Map<string, VoiceId>();
+    for (const v of voices) {
+      for (const text of new Set(rows(BANKS[v]!).map((r) => r.part.text.toLowerCase()))) {
+        expect(owner.get(text), `"${text}" in ${owner.get(text)} and ${v}`).toBeUndefined();
+        owner.set(text, v);
+      }
+    }
+  });
+
+  it('keeps every voice but plain from being the plain bank lightly edited (under 25% of its five-word runs in plain)', () => {
+    const plainRuns = runsOf(BANKS.plain!);
+    for (const v of voices) {
+      if (v === 'plain') continue;
+      const runs = [...runsOf(BANKS[v]!)];
+      const shared = runs.filter((x) => plainRuns.has(x)).length;
+      expect(shared / runs.length, `${v}: ${shared} of ${runs.length}`).toBeLessThan(0.25);
+    }
+  });
+});
