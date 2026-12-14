@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, expectTypeOf, it } from 'vitest';
 import prospectsJson from '@hockey/data/prospects.json';
 import { closeSeason, estimate, isRealProspect, leagueGrade, loadFromJson, makeClass, newLeague, prospectAge, shownAge, prospectFacts, prospectMonth, publicRank, saveToJson, seedProspects, simUntil, startNextSeason, withProspects, type LeagueState, type Prospect, type ProspectFacts, type ProspectsFile } from '../src/index';
 import { BIRTHPLACES, JOINT, NA_JUNIOR, displayLeague, displayTeam } from '../src/places';
-import { prospectRows } from '../src/prospects';
+import { levelAt, prospectRows } from '../src/prospects';
 import { TUNING } from '../src/tuning';
 import { fakeSim, leagueFile } from './helpers';
 
@@ -127,6 +127,26 @@ describe('a generated class', () => {
     expect(Math.abs(c[31]! - TUNING.prospects.ceilAt[3]![1])).toBeLessThan(3);
     expect(c[299]!).toBeLessThan(TUNING.prospects.ceilAt[8]![1] + 1);
     expect(cls(8).every((p) => p.level < p.ceil - 5)).toBe(true);
+  });
+});
+
+describe('a kid who arrives nearly ready', () => {
+  const R = TUNING.prospects.gap.ready;
+  const share = (ceil: number, n = 20000): number => {
+    let near = 0;
+    for (let i = 0; i < n; i++) if (ceil - levelAt(7, `t${i}`, ceil, 18) <= R.gap[1]) near++;
+    return near / n;
+  };
+  it('has the chance of the tuning at a ceiling of 92, within a third (the old rule adds a sliver)', () => {
+    const s = share(92);
+    expect(Math.abs(s - R.chance)).toBeLessThan(R.chance / 3);
+  });
+  it('has none from the ready draw under the ceiling bar (only the old rule\'s thin tail)', () => {
+    expect(R.ceil).toBeGreaterThan(86);
+    expect(share(R.ceil - 1)).toBeLessThan(0.01);
+  });
+  it('gives the same level for the same seed and id', () => {
+    for (let i = 0; i < 50; i++) expect(levelAt(3, `q${i}`, 92, 18)).toBe(levelAt(3, `q${i}`, 92, 18));
   });
 });
 

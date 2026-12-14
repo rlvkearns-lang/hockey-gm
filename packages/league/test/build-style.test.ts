@@ -68,9 +68,9 @@ describe('size goes with style', () => {
     expect(gap('Defensive Defenceman', 'Offensive Defenceman', 'weight')).toBeGreaterThanOrEqual(10);
   });
 
-  it('names, ceilings, levels, positions and the rest of a class are exactly as before (a hash without height and weight)', () => {
+  it('names, ceilings, levels, positions and the rest of a class are exactly as before (a hash without height and weight; re-recorded for the ready draw, which moves some levels at 18)', () => {
     const hash = createHash('sha256');
     for (const { p } of everyone) hash.update([p.id, p.name, p.position, p.shoots, p.born, p.country, p.birthplace, p.team, p.league, p.level, p.ceil, p.year].join('|') + '\n');
-    expect(hash.digest('hex')).toBe('0b18194152147b622e9c39cf5b606aa15c69b6a12a793e451344b01905481207');
+    expect(hash.digest('hex')).toBe('9fc14427f8bcbeccf2b9e878dc1fb7ed8c9d2058258220db3f53e29244f20800');
   });
 });

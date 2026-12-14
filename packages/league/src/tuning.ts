@@ -220,7 +220,7 @@ export const TUNING = {
    * Prospects (prospects.ts). `classSize`: a draft class. `ceilAt`: the ceiling (shown overall) by true rank in the class,
    * straight lines between the points, plus a draw of `ceilSd`; a real prospect's rank is his overall pick. `stale`: points
    * a real prospect's ceiling is pulled down for each year since his draft. `gap`: ceiling minus level at 18 (mean, sd,
-   * least); `close`: the share of that gap closed a year (a prospect's own speed times it, 0.7 to 1.3). `estimate`: the error
+   * least; `ready`: a prospect with a ceiling of `ceil` or more has `chance` of arriving nearly ready, his gap drawn evenly from `gap` in place of the usual draw, on a stream of its own; 0.3 / 88 / 1 to 7 puts the top rookie at the NHL's rate on six seeds, about 0.85 such kids a class); `close`: the share of that gap closed a year (a prospect's own speed times it, 0.7 to 1.3). `estimate`: the error
    * (one standard deviation, overall points) is `max(floor, errAt18 - perYear * (age - 18))` times `seen` for his league's
    * grade, the half-width of the shown range. A viewer's value is the truth plus `spread` x that error x (`shared` x one draw every viewer shares + `own` x its own draw); the 'public' viewer has only the shared part (and its range is `shared` times as wide), so each team's read leans on the consensus. `sure` is 5 at an error up to the first mark, then 4, 3, 2, and 1 above the last. `roles`: the lowest estimated ceiling
    * for each role, by group (best first). (a league's grade lives in places.ts) `pool.perTeam`: a generated pool's size for a save with no file. `line`: a
@@ -237,7 +237,7 @@ export const TUNING = {
     /** The class's ceilings are handed out best first by a weighted draw among the members left (prospects.ts `makeClass`): the weight of a league grade by rank band (`to`: the last rank of the band; the last band has none). */
     rankByGrade: [{ to: 32, A: 1, B: 1, C: 0.15, D: 0 }, { to: 100, A: 1, B: 1, C: 0.8, D: 0.3 }, { to: 300, A: 1, B: 1, C: 1, D: 1 }],
     stale: 0.5,
-    gap: { mean: 17, sd: 3, min: 8 },
+    gap: { mean: 17, sd: 3, min: 8, ready: { chance: 0.3, ceil: 88, gap: [1, 7] as [number, number] } },
     close: 0.2,
     estimate: { spread: 0.5, shared: 0.6, own: 0.8, errAt18: 6, perYear: 1.2, floor: 1.5, seen: { A: 0.75, B: 0.9, C: 1.05, D: 1.2 }, sure: [2, 3.2, 4.4, 5.6] },
     roles: {
