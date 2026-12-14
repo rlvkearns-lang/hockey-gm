@@ -53,7 +53,7 @@ export const PLAIN: Bank = {
     ],
     physical: [
       'The physical side of the game is a plus for him.',
-      'He is not afraid of the hard parts of the game.',
+      'He is a physical player, and it helps him.',
       'He is a tough kid to play against.',
       'strong|He is strong on his skates and hard to move off the puck.',
       'pest|He gets under the skin of the other team and does not back down.',
@@ -69,8 +69,8 @@ export const PLAIN: Bank = {
     ],
     mind: [
       'The mental side of his game is a strength.',
-      'He plays a mature game for his age.',
-      'His head is as big a part of his game as his legs.',
+      'He brings a good head to the rink.',
+      'Between the ears, he is ahead of most.',
       'smart|He reads the play a step ahead of most.',
       'compete|He works every shift and never coasts.',
       'disciplined|He stays out of the box and out of trouble.',
@@ -117,7 +117,7 @@ export const PLAIN: Bank = {
     ],
     reflex: [
       'He is quick in the crease.',
-      'He reacts fast and gets across the crease.',
+      'Quickness is a real part of his game.',
       'Shooters find it hard to beat him cleanly.',
       'gQuick|He is quick to the shot and makes the big save.',
       'gLateral|He gets from post to post in a hurry.',
@@ -141,7 +141,7 @@ export const PLAIN: Bank = {
     ],
     poise: [
       'He handles himself well in the net.',
-      'He looks like a goalie who has been there before.',
+      'He is the kind of goalie who makes the job look simple.',
       'The finer details of goaltending come easily to him.',
       'gPlaysPuck|He plays the puck well and gets it out of trouble.',
       'gCalm|A goal against does not rattle him.',
@@ -152,21 +152,21 @@ export const PLAIN: Bank = {
     shot: [
       'His shot needs work.',
       'He is not a real threat to score yet.',
-      'He has to get better at turning chances into goals.',
+      'Shooting is not yet a strength for him.',
       'weakShot|The puck does not come off his stick with much power.',
       'noFinish|He misses the net or shoots it right at the goalie.',
     ],
     hands: [
       'His hands need work.',
       'There is work to do on the skill side of his game.',
-      'He has to get better with the puck before the next level.',
+      'Some of his skills with the puck are not there yet.',
       'turnovers|He gives the puck away too easily.',
       'oneTrick|He has one move and the defence knows it.',
     ],
     skating: [
       'His skating is not where it needs to be.',
       'His feet are a concern.',
-      'Skating is what holds him back.',
+      'Skating is an area he has to improve.',
       'slowFeet|He is slow to get going and slow to turn.',
       'unsteady|He gets knocked off balance too easily.',
     ],
@@ -178,7 +178,7 @@ export const PLAIN: Bank = {
       'softForSize tall|He is big, but he does not play like it.',
     ],
     defence: [
-      'His defensive game needs a lot of work.',
+      'His defensive game needs work.',
       'There is real work to do on the defensive side.',
       'He is not yet a defensive player you can lean on.',
       'caughtOut|He drifts out of position without the puck.',
@@ -186,8 +186,8 @@ export const PLAIN: Bank = {
     ],
     mind: [
       'The mental side of his game needs work.',
-      'He is not always switched on.',
-      'His head is not yet as big a part of his game as it needs to be.',
+      'His game between the ears is not finished yet.',
+      'Between the ears, he has things to learn.',
       'badPenalties|He takes penalties that hurt his team.',
       'nervous|He tightens up when the game gets tense.',
     ],
