@@ -1,7 +1,8 @@
 /**
- * Contracts (#/contracts): the team's cap in a band (the look of the Draft page's clock band), the summer's Expiring men with an offer form on each row, the
- * contracts of the next five seasons with a foot row of totals and a Buy out on every row (the cost first, then Confirm), and the Dead money. Every command
- * redraws the page from its reply; a refusal is a short label by the band, cleared by the next action.
+ * Contracts (#/contracts): the team's cap in a band (the look of the Draft page's clock band), through the re-signing days the Expiring men (mood, wants, Talk with what can
+ * be said, Qualify for a restricted man, an offer form with an optional clause and his answer under it) and "Signed around the league", the contracts of the next five seasons
+ * (position, name, potential, overall, age, clause box, a cap hit a season with the end box, the dead-money rows and a foot row of totals) with a Buy out on every row (the
+ * cost first, then Confirm). Every command redraws the page from its reply; a refusal is a short label by the band, cleared by the next action.
  */
 import { capM, termsText } from '../format';
 import type { ContractRow, ContractsView, ExpiringRow, MarketReply } from '../protocol';
@@ -40,10 +41,10 @@ const yearsText = (n: number): string => (n === 1 ? '1 yr' : `${n} yrs`);
 
 /** His answer in the row: the new deal, that he will not talk, the terms he is thinking over, the counter (with a button that takes it into the form), or that he refused. */
 function answer(r: ExpiringRow, take: (from: HTMLElement) => void): HTMLElement | string {
-  if (r.signed !== null) return h('span', { class: 'answer signed' }, 'Signed · ', termsText(r.signed));
+  if (r.signed !== null) return h('span', { class: 'answer signed' }, 'Signed · ', termsText(r.signed), ...(r.signedClause === null ? [] : [' ', clauseBadge(r.signedClause)!]));
   if (r.closed === 'fa') return h('span', { class: 'answer' }, 'Will not talk');
   if (r.closed === 'today') return h('span', { class: 'answer' }, 'Will not talk today');
-  if (r.thinking !== null) return h('span', { class: 'answer thinking' }, `Thinking · ${termsText(r.thinking)}${r.thinking.clause === null ? '' : ` · ${r.thinking.clause}`}`);
+  if (r.thinking !== null) return h('span', { class: 'answer thinking' }, `Thinking · ${termsText(r.thinking)}`, ...(r.thinking.clause === null ? [] : [' ', clauseBadge(r.thinking.clause)!]));
   if (r.counter === null) return r.talks ? h('span', { class: 'answer' }, 'Refused') : '';
   return h('span', { class: 'answer counter' }, `${termsText(r.counter)}${r.short === null ? '' : ` · ${SHORT_WORD[r.short]}`}`,
     h('button', { type: 'button', class: 'mini', 'data-act': 'take-counter', onclick: (e: Event) => take(e.currentTarget as HTMLElement) }, 'Use'));

@@ -73,6 +73,16 @@ export function needOf(st: LeagueState, p: LeaguePlayer, clause?: GivenClause): 
   return (rfa ? M.reservation.rfa : M.reservation.ufa) * ask.capHit * ease * (1 - share);
 }
 
+/**
+ * His ask after the talks: his ask's cap hit times the ease the talks gave, in the league's money steps (his years as they are). The figure the Contracts page shows as his ask
+ * and the one he counters at; the reservation (`needOf`) stays hidden.
+ */
+export function askAfterTalks(st: LeagueState, p: LeaguePlayer): Terms {
+  const ask = askOf(p, st, upperFor(st), isRfa(p));
+  const ease = talkOf(st, p.id)?.ease;
+  return ease === undefined || ease === 1 ? ask : { years: ask.years, capHit: Math.round((ask.capHit * ease) / M.round) * M.round };
+}
+
 /** The day of the re-signing window a computer team signs the men it keeps (1 to `days`; the same every time asked). */
 export function teamResignDay(st: LeagueState, clubId: string): number {
   return 1 + Math.floor(streamOf(st.seed, clubId, 'market:resignday:' + st.season)() * R.days);
@@ -102,7 +112,7 @@ const withoutKeys = (t: ResignTalk, keys: (keyof ResignTalk)[]): ResignTalk => {
 /** His no to `terms`: his counter and what was short, one more refusal, his thinking over; `patch` is merged last. */
 export function refusal(st: LeagueState, p: LeaguePlayer, terms: Terms, talk: ResignTalk, patch: Partial<ResignTalk>): ResignTalk {
   const upper = upperFor(st);
-  const ask = askOf(p, st, upper, isRfa(p));
+  const ask = askAfterTalks(st, p);
   const prefer = preferredYears(p, st);
   const gap = Math.abs(terms.years - prefer);
   const twice = terms.years < prefer && wantsTerm(st, p) ? 2 : 1;
@@ -166,6 +176,7 @@ export function talkResign(st: LeagueState, playerId: string, say: Said): League
   if (talk.talked === day) throw new Error('Already talked today');
   if ((talk.said ?? []).includes(say)) throw new Error('Already said');
   if (say === 'last' && talk.last === undefined) throw new Error('No offer made');
+  if (say === 'last' && talk.thinking !== undefined) throw new Error('He is thinking');
 
   const base: ResignTalk = { ...talk, said: [...(talk.said ?? []), say], talked: day };
   const ease = (x: number): number => (talk.ease ?? 1) * x;

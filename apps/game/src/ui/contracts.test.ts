@@ -346,8 +346,25 @@ describe('the re-signing days and the talk on the Contracts page', () => {
     await click(sel(tr, 'button[data-act="offer"]'));
     expect(r.sent.at(-1)).toEqual({ type: 'offerResign', player: e.id, terms: e.ask, clause: 'NTC' });
     expect(rowOf(root, e.id).textContent).toContain('Signed');
+    // The clause is a box in the signed answer, not plain text.
+    expect(sel(rowOf(root, e.id), '.answer.signed .bx.bx-ntc').textContent).toBe('NTC');
+    expect(sel(rowOf(root, e.id), '.answer.signed').textContent).not.toContain('· NTC');
     const st = r.handler.state()!;
     expect(st.clubs.find((x) => x.id === st.userClub)!.players.find((p) => p.id === e.id)!.contract!.clause).toBe('NTC');
+  });
+
+  it('a thinking offer with a clause shows the clause as a box', async () => {
+    const r = market('resign');
+    const st = r.handler.state()!;
+    const e = open0(r).find((x) => x.clauses.includes('NTC') && x.status === 'UFA')!;
+    const man = st.clubs.find((c) => c.id === st.userClub)!.players.find((p) => p.id === e.id)!;
+    const terms = { years: preferredYears(man, st), capHit: Math.floor((needOf(st, man, 'NTC') * 0.97) / 25_000) * 25_000 };
+    r.call({ type: 'offerResign', player: e.id, terms, clause: 'NTC' } as never);
+    const root = await page(contractsPage, r.app);
+    const ans = sel(rowOf(root, e.id), '.answer.thinking');
+    expect(ans.textContent).toContain('Thinking');
+    expect(sel(ans, '.bx.bx-ntc').textContent).toBe('NTC');
+    expect(ans.textContent).not.toContain('· NTC');
   });
 
   it('a thinking row shows the terms and cannot be offered again today', async () => {

@@ -1,6 +1,6 @@
 /** The Contracts view's re-signing days and talks, through the worker: the day, mood, wants once asked, talks, clauses, thinking. */
 import { describe, expect, it } from 'vitest';
-import { needOf, preferredYears, TUNING } from '@hockey/league';
+import { gmHeld, gmStanding, groupOf, maxHitOf, needOf, preferredYears, TUNING } from '@hockey/league';
 import type { ContractsView, MarketReply } from './protocol';
 import { market } from './ui/market-rig';
 
@@ -115,6 +115,9 @@ describe('the Contracts view in the re-signing days', () => {
     expect(after.thinking).toEqual({ years, capHit, clause: null });
     expect(after.canOffer).toBe(false);
     expect(after.counter).toBeNull();
+    // Last offer cannot be said to a man who is thinking, in the view or in the league's words.
+    expect(after.say.find((s) => s.key === 'last')!.on).toBe(false);
+    expect(talk(r, e.id, 'last').refused).toBe('He is thinking');
     const again = r.call<MarketReply>({ type: 'offerResign', player: e.id, terms: { years, capHit } } as never);
     expect(again.refused).toBe('Already offered today');
   });
@@ -144,5 +147,58 @@ describe('the Contracts view in the re-signing days', () => {
     expect(list.length).toBeLessThanOrEqual(30);
     for (let i = 1; i < list.length; i++) expect(list[i - 1]!.day).toBeGreaterThanOrEqual(list[i]!.day);
     expect(list.every((s) => s.day >= 1 && s.day <= 5 && s.team !== 'VAN')).toBe(true);
+  });
+  it('Held and Space count a thinking offer as the league does, and an offer over the shown Space is refused Over the cap', () => {
+    const r = market('resign');
+    const st0 = r.handler.state()!;
+    const mine = st0.clubs.find((c) => c.id === st0.userClub)!;
+    const e = first(r.contracts()).find((x) => x.status === 'UFA')!;
+    const man = mine.players.find((p) => p.id === e.id)!;
+    const before = r.contracts().cap;
+    const terms = { years: preferredYears(man, st0), capHit: Math.floor((needOf(st0, man) * 0.97) / 25_000) * 25_000 };
+    r.call<MarketReply>({ type: 'offerResign', player: e.id, terms } as never);
+    const st = r.handler.state()!;
+    expect(st.market!.talks.find((t) => t.player === e.id)!.thinking).toBeDefined();
+    const after = r.contracts().cap;
+    // The page reads the league's own held figure, which includes his thinking offer.
+    expect(after.held).toBe(gmHeld(st));
+    expect(after.space).toBe(after.upper - after.hit - after.dead - after.offers - after.held);
+    // His spot is filled and his dollars are held: Space falls by the offer less the rookie hit his spot no longer needs, never rises.
+    expect(after.space).toBeLessThan(before.space);
+    expect(before.space - after.space).toBe(after.held - before.held);
+    // Sign other men until the room is under the league's maximum hit, so the cap (not the maximum) is what refuses. His thinking offer stays held throughout.
+    const others = first(r.contracts()).filter((x) => x.id !== e.id);
+    const other = others[others.length - 1]!;
+    const maxHit = maxHitOf(after.upper);
+    const manOf = (id: string) => r.handler.state()!.clubs.find((c) => c.id === r.handler.state()!.userClub)!.players.find((p) => p.id === id)!;
+    const spotOf = () => { const s2 = r.handler.state()!; return gmHeld(s2) - gmStanding(s2, groupOf(manOf(other.id).position), other.id, true); };
+    for (const x of others.slice(0, -1)) {
+      if (r.contracts().cap.space + spotOf() < maxHit) break;
+      r.call<MarketReply>({ type: 'offerResign', player: x.id, terms: x.ask } as never);
+    }
+    const now = r.contracts().cap;
+    expect(now.space + spotOf()).toBeLessThan(maxHit);
+    expect(gmHeld(r.handler.state()!)).toBe(now.held);
+    // His own spot is one the team no longer holds a rookie hit for, so his room is the shown Space plus that hit; nothing else differs.
+    const room = Math.floor((now.space + spotOf()) / 25_000) * 25_000;
+    const no = r.call<MarketReply>({ type: 'offerResign', player: other.id, terms: { years: other.ask.years, capHit: room + 25_000 } } as never);
+    expect(no.refused).toBe('Over the cap');
+    const ok = r.call<MarketReply>({ type: 'offerResign', player: other.id, terms: { years: other.ask.years, capHit: room } } as never);
+    expect(ok.refused).not.toBe('Over the cap');
+  });
+  it('after Stay for less a refused offer\'s counter equals the ask shown in the Asks cell', () => {
+    const r = market('resign');
+    let seen = 0;
+    for (const e of first(r.contracts()).filter((x) => x.status === 'UFA')) {
+      const talked = talk(r, e.id, 'stay').contracts.expiring.find((x) => x.id === e.id)!;
+      if (talked.askMove >= 0 || talked.closed !== null) continue;
+      const low = { years: talked.ask.years, capHit: Math.max(25_000, Math.floor((talked.ask.capHit * 0.5) / 25_000) * 25_000) };
+      const after = r.call<MarketReply>({ type: 'offerResign', player: e.id, terms: low } as never).contracts.expiring.find((x) => x.id === e.id)!;
+      if (after.counter === null) continue;
+      seen++;
+      expect(after.counter).toEqual(after.ask);
+      expect(after.counter.capHit).toBeLessThan(e.ask.capHit);
+    }
+    expect(seen).toBeGreaterThan(0);
   });
 });

@@ -350,12 +350,15 @@ export function gmStanding(st: LeagueState, group: Group, except: string | null,
   return standingOf(st, group, except, dollars, offers);
 }
 
-/** What the GM's team holds back in the two windows before any new man: `gmStanding` with no extra man and without the dollars of his offers (the page's "Held"). Zero outside the windows. */
+/**
+ * What the GM's team holds back in the two windows before any new man: `gmStanding` with no extra man, without the dollars of his standing offers to free agents (the page's
+ * "Offers" cell) but with the dollars of an offer a man is thinking over (the page's "Held"), as the cap check counts them. Zero outside the windows.
+ */
 export function gmHeld(st: LeagueState): number {
-  return standingOf(st, null, null, false);
+  return standingOf(st, null, null, false, undefined, true);
 }
 
-function standingOf(st: LeagueState, group: Group | null, except: string | null, dollars: boolean, offers?: GmOffer[]): number {
+function standingOf(st: LeagueState, group: Group | null, except: string | null, dollars: boolean, offers?: GmOffer[], thinkDollars = dollars): number {
   const m = marketOf(st);
   if (m.step !== 'resign' && m.step !== 'fa') return 0;
   const c = st.clubs.find((x) => x.id === st.userClub);
@@ -382,7 +385,7 @@ function standingOf(st: LeagueState, group: Group | null, except: string | null,
     const man = c.players.find((q) => q.id === t.player);
     if (man === undefined || man.expiring !== true) continue;
     // A restricted man whose rights are held already has his market hit counted above: his thinking offer adds only what it is over that.
-    if (dollars) sum += isRfa(man) && !unq.has(man.id) ? Math.max(0, t.thinking.terms.capHit - marketHit(man, st, upper, true)) : t.thinking.terms.capHit;
+    if (thinkDollars) sum += isRfa(man) && !unq.has(man.id) ? Math.max(0, t.thinking.terms.capHit - marketHit(man, st, upper, true)) : t.thinking.terms.capHit;
     if (!(isRfa(man) && !unq.has(man.id))) n[groupOf(man.position)]++;
   }
   if (group !== null) n[group]++;

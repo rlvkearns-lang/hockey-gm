@@ -2,7 +2,7 @@
 import prospectsJson from '@hockey/data/prospects.json';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
-  advanceMarket, draftSim, mayClause, moodOf, needOf, newLeague, offerResign, openSummer, setDraftAuto, simUntil, skipResign, talkResign, TUNING, wantsOf,
+  advanceMarket, askAfterTalks, draftSim, mayClause, moodOf, needOf, newLeague, offerResign, openSummer, setDraftAuto, simUntil, skipResign, talkResign, TUNING, wantsOf,
   type GivenClause, type LeaguePlayer, type LeagueState, type ProspectsFile, type Terms,
 } from '../src/index';
 import { streamOf } from '../src/growth';
@@ -274,11 +274,15 @@ describe('offers and thinking', () => {
 
   it('last offer: taken when close and open, broken off otherwise', () => {
     // Close (within 4%), open: he signs.
-    const a = find((s, x) => moodOf(s, x.id) >= 0);
+    // (Said to a man who is thinking it is refused, so he answers first: this man's answer is no.)
+    const thinksNo = (s: LeagueState, x: LeaguePlayer): boolean => streamOf(s.seed, x.id, 'market:think:' + s.season + ':1')() >= R.thinkYes[moodOf(s, x.id) + 2]!;
+    const a = find((s, x) => moodOf(s, x.id) >= 0 && thinksNo(s, x));
     const close: Terms = { years: prefer(a.st, a.p), capHit: Math.ceil((a.p && (1 - R.last) * needOf(a.st, a.p)) / step) * step };
     expect(resignWorth(a.st, a.p, close)).toBeLessThan(needOf(a.st, a.p));
-    const offered = offerResign(a.st, a.p.id, close);
+    const thinking = offerResign(a.st, a.p.id, close);
     expect(() => talkResign(a.st, a.p.id, 'last')).toThrow('No offer made');
+    expect(() => talkResign(thinking, a.p.id, 'last')).toThrow('He is thinking');
+    const offered = nextDay(thinking);
     const taken = talkResign(offered, a.p.id, 'last');
     expect(onTeam(taken, a.p.id)!.expiring).toBeUndefined();
     expect(onTeam(taken, a.p.id)!.contract!.capHit).toBe(close.capHit);
@@ -293,8 +297,8 @@ describe('offers and thinking', () => {
     expect(talkOf(broke, b.p.id)!.counter).toBeUndefined();
     expect(() => offerResign(nextDay(broke), b.p.id, { years: prefer(broke, b.p), capHit: askOf(b.p, broke, nextUpper(broke), false).capHit })).toThrow('He will not talk until free agency');
     // A cool man does not take a close one.
-    const c = find((s, x) => moodOf(s, x.id) === -1);
-    const nearC = offerResign(c.st, c.p.id, near(c.st, c.p));
+    const c = find((s, x) => moodOf(s, x.id) === -1 && thinksNo(s, x));
+    const nearC = nextDay(offerResign(c.st, c.p.id, near(c.st, c.p)));
     expect(talkOf(talkResign(nearC, c.p.id, 'last'), c.p.id)!.broke).toBe(true);
     // In free agency a kept restricted man is talked to again.
     const r = findRfa();
@@ -450,3 +454,36 @@ function findRfa(): Hit {
   }
   throw new Error('no restricted man');
 }
+
+describe('his counter after the talks', () => {
+  it('a refusal counters at the ask after the talks, never above the ask the page shows', () => {
+    const A = find((s, x) => {
+      const t = talkOf(talkResign(s, x.id, 'stay'), x.id);
+      return t?.ease !== undefined && t.ease < 1 && moodOf(s, x.id) >= 0;
+    });
+    const talked = talkResign(A.st, A.p.id, 'stay');
+    const ease = talkOf(talked, A.p.id)!.ease!;
+    const base = askOf(A.p, talked, nextUpper(talked), false);
+    const eased = askAfterTalks(talked, A.p);
+    expect(eased.years).toBe(base.years);
+    expect(eased.capHit).toBe(Math.round((base.capHit * ease) / step) * step);
+    expect(eased.capHit).toBeLessThan(base.capHit);
+    const low = { years: base.years, capHit: Math.max(minimumHit(nextUpper(talked)), Math.floor((base.capHit * 0.5) / step) * step) };
+    const refused = offerResign(talked, A.p.id, low);
+    const t = talkOf(refused, A.p.id)!;
+    expect(t.thinking).toBeUndefined();
+    expect(t.counter).toEqual(eased);
+    expect(t.counter!.capHit).toBeLessThan(base.capHit);
+  });
+});
+
+describe('a last offer to a man who is thinking', () => {
+  it('is refused: he is thinking over that offer', () => {
+    const A = find((s, x) => talkOf(offerResign(s, x.id, near(s, x)), x.id)?.thinking !== undefined);
+    const thinking = offerResign(A.st, A.p.id, near(A.st, A.p));
+    expect(() => talkResign(thinking, A.p.id, 'last')).toThrow('He is thinking');
+    // The next morning he has answered, and an offer then refused lets the last offer be said.
+    const morning = nextDay(thinking);
+    expect(talkOf(morning, A.p.id)?.thinking).toBeUndefined();
+  });
+});

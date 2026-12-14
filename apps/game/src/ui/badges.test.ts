@@ -99,13 +99,14 @@ describe('the Contracts table', () => {
   it('the total row sums each season with dead money in it', async () => {
     const { v, root } = await stub((x) => ({
       ...x, dead: [{ name: 'Gone Man', kept: false, hits: [500_000, 500_000, null, null, null] }, { name: 'Kept Man', kept: true, hits: [250_000, null, null, null, null] }],
-      totals: x.rows.length >= 0 ? x.seasons.map((_, i) => x.rows.reduce((a, q) => a + (q.hits[i] ?? 0), 0) + (i === 0 ? 750_000 : i === 1 ? 500_000 : 0)) : [],
+      totals: x.seasons.map((_, i) => x.rows.reduce((a, q) => a + (q.hits[i] ?? 0), 0) + (i === 0 ? 750_000 : i === 1 ? 500_000 : 0)),
     }));
     const foot = [...root.querySelectorAll('table.contracts tfoot td')].map((t) => t.textContent);
     expect(root.querySelector('table.contracts tfoot th')!.textContent).toBe('Total');
-    expect(foot).toContain(capM(v.totals[0]!, 1));
-    expect(foot).toContain(capM(v.totals[1]!, 1));
-    expect(v.totals[0]).toBe(v.rows.reduce((a, q) => a + (q.hits[0] ?? 0), 0) + 750_000);
+    // The figures are the rows' hits plus the dead and kept hits written out here (500,000 + 250,000 and 500,000), not read back from the stub's totals.
+    const rowsIn = (i: number) => v.rows.reduce((a, q) => a + (q.hits[i] ?? 0), 0);
+    expect(foot).toContain(capM(rowsIn(0) + 750_000, 1));
+    expect(foot).toContain(capM(rowsIn(1) + 500_000, 1));
   });
 
   it('the view totals include dead money', () => {

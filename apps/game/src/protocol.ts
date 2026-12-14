@@ -528,7 +528,7 @@ export type ContractRow = {
  */
 export type MoodWord = 'Cold' | 'Cool' | 'Open' | 'Warm' | 'Keen';
 export type ExpiringRow = {
-  id: string; name: string; age: number; position: string; overall: number; /** His last cap hit; null for a man re-signed this summer (the old deal is gone). */ lastHit: number | null; status: 'UFA' | 'RFA'; ask: Terms; qualified: boolean | null; refused: number; counter: Terms | null; short: 'money' | 'longer' | 'shorter' | null; talks: boolean; signed: Terms | null; /** The highest cap hit the cap rule accepts for him now. */ room: number;
+  id: string; name: string; age: number; position: string; overall: number; /** His last cap hit; null for a man re-signed this summer (the old deal is gone). */ lastHit: number | null; status: 'UFA' | 'RFA'; ask: Terms; qualified: boolean | null; refused: number; counter: Terms | null; short: 'money' | 'longer' | 'shorter' | null; talks: boolean; signed: Terms | null; /** The clause he signed with (null when none or not signed). */ signedClause: 'NTC' | 'NMC' | null; /** The highest cap hit the cap rule accepts for him now. */ room: number;
   mood: MoodWord;
   /** His two wants and the years he prefers: null until "What matters" was said to him. */
   wants: ('Money' | 'Term' | 'Winning' | 'Staying')[] | null; prefer: number | null;
