@@ -8,7 +8,7 @@ import { streamOf } from './growth';
 import { firstYear } from './labels';
 import { publicRank } from './prospects';
 import { BITS, type Feeling } from './scout-bits';
-import { fill, personasOf, slotsOk, unit, type Persona } from './scout-note';
+import { fill, personasOf, sharesFamily, slotsOk, unit, type Persona } from './scout-note';
 import { splitPrefix } from './scout-tags';
 import { ourBoard } from './scouting';
 import { remember, say, toldNow, type Call, type Message, type PersonId } from './talk';
@@ -20,8 +20,8 @@ const T = TUNING.talk;
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const lastName = (p: Prospect): string => p.name.slice(p.name.indexOf(' ') + 1);
 
-/** What one scout has written or said about one man: how many letters, the first, and his last feeling and the letter it was in. */
-type Wrote = { count: number; first: Message; feeling: Feeling | null; last: Message | null };
+/** What one scout has written or said about one man: how many letters, and his last feeling and the letter it was in. */
+type Wrote = { count: number; feeling: Feeling | null; last: Message | null };
 
 /** Each scout's letters and answers about each man (`trip`, `again`, `reply`), by scout and man. */
 function wroteOf(st: LeagueState): Map<PersonId, Map<string, Wrote>> {
@@ -31,7 +31,7 @@ function wroteOf(st: LeagueState): Map<PersonId, Map<string, Wrote>> {
     let mine = out.get(m.who);
     if (mine === undefined) { mine = new Map(); out.set(m.who, mine); }
     const w = mine.get(m.prospect.id);
-    if (w === undefined) mine.set(m.prospect.id, { count: 1, first: m, feeling: m.feeling ?? null, last: m.feeling === undefined ? null : m });
+    if (w === undefined) mine.set(m.prospect.id, { count: 1, feeling: m.feeling ?? null, last: m.feeling === undefined ? null : m });
     else { w.count++; if (m.feeling !== undefined) { w.feeling = m.feeling; w.last = m; } }
   }
   return out;
@@ -54,27 +54,36 @@ function lineOf(st: LeagueState, who: PersonId, list: readonly string[], persona
   const all = linesFor(list, persona, slots);
   const told = toldNow(st, who);
   const fresh = all.filter((t) => { const f = fill(t, slots).toLowerCase(), re = patternOf(t); return !told.some((x) => x.includes(f)) && !heard.some((h) => re.test(h)); });
-  const pool = fresh.length > 0 ? fresh : all;
+  // Right after his own word at this draft, not a word of the same family again ("happy with him here" ... "happy with that one"); the names aside.
+  const prev = (st.talk?.messages ?? []).filter((m) => m.who === who && m.from === 'them').pop();
+  const near = prev !== undefined && (prev.kind === 'draft' || prev.kind === 'after') ? prev : undefined;
+  const bare = (t: string): string => (near?.prospect?.name ?? '').split(' ').concat(slots.last ?? '').filter((x) => x !== '').reduce((x, n) => x.split(n).join(''), t);
+  const apart = near === undefined ? fresh : fresh.filter((t) => !sharesFamily(bare(near.text), bare(fill(t, slots))));
+  const pool = apart.length > 0 ? apart : fresh.length > 0 ? fresh : all;
   return fill(pool[Math.floor(unit(hashString(key)) * pool.length)]!, slots);
 }
 /** What was said this draft in messages whose key starts with `stamp`. */
 const heardOf = (st: LeagueState, stamp: string): string[] => (st.talk?.messages ?? []).filter((m) => m.k?.startsWith(stamp) === true).map((m) => m.text);
-const slotsOf = (p: Prospect, w: Wrote): Record<string, string> => ({ last: lastName(p), when: MONTHS[Number(w.first.date.slice(5, 7)) - 1]! });
+/** His last name, and the month of the letter his feeling stands in (`{when}`), none when that letter was written in the summer (`off`). */
+const slotsOf = (p: Prospect, w: Wrote): Record<string, string> =>
+  (w.last === null || w.last.off === true ? { last: lastName(p) } : { last: lastName(p), when: MONTHS[Number(w.last.date.slice(5, 7)) - 1]! });
 
 type Voice = { scout: PersonId; p: Prospect; w: Wrote; kind: 'kid' | 'must' | 'must1' | 'warn' | 'still'; strength: number; ours: number; order: number };
 
 /**
  * With the GM's team on the clock, the scouts speak (messages of kind `draft`), once a pick: each scout's strongest man still on the board (a must man before a man he is for, then the
  * man he wrote about most, then our order; a man he is for only within `draft.reach` of the top of our board among the men left), or else a warning when the best man left on the
- * public lists is one he called a bust. A man he has not spoken for yet this draft is put forward only when the scout's draw (`talk:says`) is under `draft.says` (a man he is
+ * public lists is one he called a bust (in the first `draft.warnRounds` rounds, once a draft a man). Nothing is said while the staff make the GM's picks (`auto`). A man he has not spoken for yet this draft is put forward only when the scout's draw (`talk:says`) is under `draft.says` (a man he is
  * for: `says.for` x his talk factor; a must man: `says.must`). One voice a pick, the strongest; a second, from another scout, when the pick's draw is under `draft.second`. A man he spoke up for at an
  * earlier pick of this draft, still there, is said as such (`still`), and only when a draw is under `draft.again` to the power of the times he has spoken for him; no line is said
  * twice in one draft while the bank has another.
  */
 export function draftVoices(st: LeagueState): LeagueState {
   const d = st.draft;
-  if (st.talk === undefined || st.scouts === undefined || st.prospects === undefined || d === undefined || d === null || d.done) return st;
+  // The staff making the GM's picks (auto): nobody speaks up to the GM (T.14).
+  if (st.talk === undefined || st.scouts === undefined || st.prospects === undefined || d === undefined || d === null || d.done || d.auto) return st;
   const pk = d.picks[d.at];
+  // `club` is the team that holds the pick now (a pick traded in the open draft is moved there: trade.ts).
   if (pk === undefined || pk.club !== st.userClub) return st;
   const stamp = `draft|${d.year}|${pk.overall}|`;
   if (st.talk.messages.some((m) => m.kind === 'draft' && m.k?.startsWith(stamp) === true)) return st;
@@ -84,6 +93,9 @@ export function draftVoices(st: LeagueState): LeagueState {
   const wrote = wroteOf(st);
   // The voices of this draft so far: who spoke up for whom.
   const earlierVoices = st.talk.messages.filter((m) => m.kind === 'draft' && m.k?.startsWith(`draft|${d.year}|`) === true && m.feeling !== 'bust');
+  // A warning is said once a draft a man, by anyone (T.15).
+  const warned = new Set(st.talk.messages.filter((m) => m.kind === 'draft' && m.k?.startsWith(`draft|${d.year}|`) === true && m.feeling === 'bust').map((m) => m.prospect?.id));
+  const warns = best !== undefined && pk.round <= T.draft.warnRounds && !warned.has(best);
   const spokeFor = new Map<string, number>();
   for (const m of earlierVoices) spokeFor.set(`${m.who}|${m.prospect?.id}`, (spokeFor.get(`${m.who}|${m.prospect?.id}`) ?? 0) + 1);
   const voices: Voice[] = [];
@@ -112,13 +124,13 @@ export function draftVoices(st: LeagueState): LeagueState {
     }
     his.sort((a, b) => b.strength - a.strength || b.w.count - a.w.count || a.ours - b.ours);
     if (his[0] !== undefined) voices.push(his[0]);
-    else if (best !== undefined && mine.get(best)?.feeling === 'bust') voices.push({ scout: scout.id, p: byId.get(best)!, w: mine.get(best)!, kind: 'warn', strength: 0, ours: ours.get(best) ?? Infinity, order });
+    else if (warns && mine.get(best!)?.feeling === 'bust') voices.push({ scout: scout.id, p: byId.get(best)!, w: mine.get(best)!, kind: 'warn', strength: 0, ours: ours.get(best) ?? Infinity, order });
   });
   if (voices.length === 0) return st;
   voices.sort((a, b) => b.strength - a.strength || b.w.count - a.w.count || a.ours - b.ours || a.order - b.order);
   const first = voices[0]!;
   // A second voice: another scout, on another man, or one who warns against the man the first wants.
-  const second = voices.slice(1).find((v) => v.p.id !== first.p.id || (v.kind === 'warn') !== (first.kind === 'warn'));
+  const second = voices.slice(1).find((v) => (v.p.id !== first.p.id || (v.kind === 'warn') !== (first.kind === 'warn')) && !(v.kind === 'warn' && first.kind === 'warn'));
   const speak = [first];
   if (second !== undefined && streamOf(st.seed, `${d.year}:${pk.overall}`, 'talk:draft')() < T.draft.second) speak.push(second);
   let out = st;
@@ -132,7 +144,7 @@ export function draftVoices(st: LeagueState): LeagueState {
 }
 
 /**
- * After any pick (`pick`, made; `st` the league just after it): every scout who wrote about the man taken keeps a call (his last feeling, the date of the letter it was in, the pick).
+ * After any pick (`pick`, made; `st` the league just after it, its `draft.auto` true when the staff made the pick for the GM): every scout who wrote about the man taken keeps a call (his last feeling, the date of the letter it was in, the pick).
  * The GM's pick: a scout whose man he took remembers it (`tookHis`) and some of the time says so (`after` / `took`); one whose must man was still there remembers being passed over
  * (`passedHis`, once a draft a man: the first time; not when the man taken is one of his) and some of the time says so (`after` / `passed`, once a draft about one man); one who called the man taken a bust remembers that (`tookHisBust`), and says
  * nothing. One memo of each kind a scout a pick; one draw a scout a pick, of `streamOf(seed, year:overall:scout, 'talk:after')`, made only when he might speak.
@@ -151,7 +163,8 @@ export function afterPick(st: LeagueState, pick: DraftPick): LeagueState {
     if (w?.last != null && w.feeling !== null) calls.push({ scout: scout.id, prospect: id, name: p.name, feeling: w.feeling, date: w.last.date, pick: { year: d.year, round: pick.round, overall: pick.overall, team: pick.club } });
   }
   if (calls.length > 0) out = { ...out, talk: { ...out.talk!, calls: [...out.talk!.calls, ...calls].slice(-T.calls.cap) } };
-  if (pick.club !== st.userClub) return out;
+  // A computer team's pick, or the staff's pick for the GM (`auto`, T.14): only the calls.
+  if (pick.club !== st.userClub || d.auto) return out;
   const personas = personasOf(st.seed, st.scouts);
   const stamp = `after|${d.year}|${pick.overall}|`;
   const heard = heardOf(st, `after|${d.year}|`);

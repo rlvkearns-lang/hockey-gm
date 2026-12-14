@@ -1,7 +1,7 @@
 /** The draft: a scout speaks up when the GM is on the clock, remembers what the GM did with his man, and every pick of a man a scout wrote about is kept as his call (`scout-draft.ts`). */
 import { beforeAll, describe, expect, it } from 'vitest';
 import prospectsJson from '@hockey/data/prospects.json';
-import { draftPick, draftSim, newLeague, onClock, openSummer, publicRank, simUntil, standingWith, TUNING, type Call, type LeagueState, type Message, type ProspectsFile } from '../src/index';
+import { draftPick, draftSim, newLeague, onClock, openSummer, publicRank, setDraftAuto, simUntil, standingWith, TUNING, type Call, type LeagueState, type Message, type ProspectsFile } from '../src/index';
 import { afterPick, callsOf, draftVoices } from '../src/scout-draft';
 import { BITS } from '../src/scout-bits';
 import { splitPrefix } from '../src/scout-tags';
@@ -12,6 +12,11 @@ import { fakeSim, leagueFile } from './helpers';
 
 const file = prospectsJson as unknown as ProspectsFile;
 const SEEDS = [5, 9];
+/** More seeds for the rates only (the GM's clock states, no letters). */
+const RATE_SEEDS = [3, 7, 11, 13];
+const MONTHS = /\b(January|February|March|April|May|June|July|August|September|October|November|December)\b/;
+/** Seed 5 with talk at the season's end, before the summer opens. */
+let done5: LeagueState;
 /** Each seed's league at the draft's opening: with talk (its letters written over the season) and the same league made without talk. */
 const withTalk = new Map<number, LeagueState>(), plain = new Map<number, LeagueState>();
 /** Seed 5 without letters, with an empty talk, the GM's team on the clock. */
@@ -22,11 +27,14 @@ const SCOUTS = ['scout1', 'scout2', 'scout3', 'scout4', 'scout5', 'scout6', 'sco
 
 beforeAll(() => {
   for (const seed of SEEDS) {
-    withTalk.set(seed, openSummer(simUntil(newLeague(leagueFile(), 'TOR', seed, { growth: true, prospects: file, talk: true }), fakeSim(), 'end')));
+    const done = simUntil(newLeague(leagueFile(), 'TOR', seed, { growth: true, prospects: file, talk: true }), fakeSim(), 'end');
+    if (seed === 5) done5 = done;
+    withTalk.set(seed, openSummer(done));
     plain.set(seed, openSummer(simUntil(newLeague(leagueFile(), 'TOR', seed, { growth: true, prospects: file }), fakeSim(), 'end')));
   }
   atGm = draftSim({ ...plain.get(5)!, talk: emptyTalk() }, 'mine');
-  for (const seed of SEEDS) {
+  for (const seed of RATE_SEEDS) plain.set(seed, openSummer(simUntil(newLeague(leagueFile(), 'TOR', seed, { growth: true, prospects: file }), fakeSim(), 'end')));
+  for (const seed of [...SEEDS, ...RATE_SEEDS]) {
     let s = draftSim({ ...plain.get(seed)!, talk: emptyTalk() }, 'mine');
     while (!s.draft!.done && s.draft!.at < s.draft!.picks.length) {
       gmStates.push(s);
@@ -42,6 +50,13 @@ const nameOf = (st: LeagueState, id: string): string => st.prospects!.find((p) =
 /** A letter from a scout about a man, planted by hand. */
 const letter = (st: LeagueState, who: string, id: string, feeling: Message['feeling'], kind: 'trip' | 'again' = 'trip'): LeagueState =>
   say(st, { who, from: 'them', kind, prospect: { id, name: nameOf(st, id) }, feeling, text: `A letter about ${id}.` });
+/** A letter planted by hand on a given date, written in the season (no `off`). */
+const dated = (st: LeagueState, who: string, id: string, feeling: Message['feeling'], date: string): LeagueState => {
+  const t = st.talk!;
+  const m: Message = { id: t.next, date, who, from: 'them', kind: 'trip', prospect: { id, name: nameOf(st, id) }, feeling, text: `A letter about ${id}.` };
+  return { ...st, talk: { ...t, next: t.next + 1, messages: [...t.messages, m] } };
+};
+const bestLeft = (st: LeagueState): string[] => publicRank(st, st.draft!.year).filter((id) => st.prospects!.find((p) => p.id === id)!.club === null);
 const draftMsgs = (st: LeagueState): Message[] => (st.talk?.messages ?? []).filter((m) => m.kind === 'draft');
 const afterMsgs = (st: LeagueState): Message[] => (st.talk?.messages ?? []).filter((m) => m.kind === 'after');
 const memos = (st: LeagueState, who: string): string[] => (st.talk?.memory[who] ?? []).map((m) => m.what);
@@ -92,7 +107,7 @@ describe('the GM on the clock', () => {
       }
     }
     expect(must).toBeGreaterThanOrEqual(80);
-    expect(kid).toBeGreaterThanOrEqual(25);
+    expect(kid).toBeGreaterThanOrEqual(80);
     expect(mustSpoke / must, `${mustSpoke}/${must}`).toBeGreaterThanOrEqual(0.8);
     expect(mustSpoke / must, `${mustSpoke}/${must}`).toBeLessThanOrEqual(0.97);
     expect(kidSpoke / kid, `${kidSpoke}/${kid}`).toBeGreaterThanOrEqual(0.45);
@@ -132,6 +147,57 @@ describe('the GM on the clock', () => {
     expect(quiet).toBeGreaterThan(0);
   });
 
+  it('{when} is the month of the letter that holds his feeling now; a letter of the summer gives no month', () => {
+    let named = 0;
+    for (const st0 of gmStates.filter((x) => onClock(x)!.round <= 2)) for (const who of SCOUTS) {
+      const best = bestLeft(st0)[0]!, kid = left(st0)[1]!;
+      // Liked him in November, called him a bust in February: the warning speaks of February.
+      for (const m of draftMsgs(draftVoices(dated(dated(st0, who, best, 'for', '2026-11-01'), who, best, 'bust', '2027-02-01')))) {
+        expect(m.text).not.toContain('November');
+        if (MONTHS.test(m.text)) { expect(m.text).toContain('February'); named++; }
+      }
+      // Doubted him in November, for him in February.
+      for (const m of draftMsgs(draftVoices(dated(dated(st0, who, kid, 'against', '2026-11-01'), who, kid, 'for', '2027-02-01')))) {
+        expect(m.text).not.toContain('November');
+        if (MONTHS.test(m.text)) { expect(m.text).toContain('February'); named++; }
+      }
+      // Letters of the summer (`off`): no month at all.
+      for (const m of draftMsgs(draftVoices(letter(letter(st0, who, best, 'bust'), who, kid, 'for')))) expect(MONTHS.test(m.text), m.text).toBe(false);
+    }
+    expect(named).toBeGreaterThan(0);
+  });
+
+  it('the warning: once a draft a man, only in the first two rounds (T.15)', () => {
+    const best = bestLeft(atGm)[0]!;
+    const st1 = draftVoices(letter(letter(atGm, 'scout3', best, 'bust'), 'scout4', best, 'bust'));
+    expect(draftMsgs(st1).filter((m) => m.feeling === 'bust')).toHaveLength(1);
+    // The GM's next pick in the first two rounds, the same man still the best left: nobody warns of him again.
+    const d = st1.draft!, next = d.picks.findIndex((p, i) => i > d.at && p.club === 'TOR');
+    expect(d.picks[next]!.round).toBeLessThanOrEqual(2);
+    const st2 = { ...st1, draft: { ...d, at: next } };
+    expect(draftVoices(st2)).toBe(st2);
+    // From the third round on, no warning.
+    const late = gmStates.filter((x) => onClock(x)!.round >= 3);
+    expect(late.length).toBeGreaterThan(0);
+    for (const st0 of late) expect(draftMsgs(draftVoices(letter(st0, 'scout3', bestLeft(st0)[0]!, 'bust')))).toHaveLength(0);
+  });
+
+  it('a pick traded counts for the team that holds it now', () => {
+    const p0 = { ...plain.get(5)!, talk: emptyTalk() }, d = p0.draft!;
+    expect(d.picks[d.at]!.club).not.toBe('TOR');
+    const ours = { ...p0, draft: { ...d, picks: d.picks.map((p, i) => (i === d.at ? { ...p, club: 'TOR', from: p.club } : p)) } };
+    expect(draftMsgs(draftVoices(letter(ours, 'scout3', bestLeft(ours)[0]!, 'bust')))).toHaveLength(1);
+    const g = atGm.draft!;
+    const theirs = letter({ ...atGm, draft: { ...g, picks: g.picks.map((p, i) => (i === g.at ? { ...p, club: 'VAN', from: 'TOR' } : p)) } }, 'scout3', bestLeft(atGm)[0]!, 'bust');
+    expect(draftVoices(theirs)).toBe(theirs);
+  });
+
+  it('with the staff making the GM\'s picks (auto) nobody speaks (T.14)', () => {
+    const st = letter(letter(atGm, 'scout3', bestLeft(atGm)[0]!, 'bust'), 'scout1', left(atGm)[0]!, 'must');
+    const auto = setDraftAuto(st, true);
+    expect(draftVoices(auto)).toBe(auto);
+  });
+
   it('nobody speaks when the GM is not on the clock', () => {
     const st = letter({ ...plain.get(5)!, talk: emptyTalk() }, 'scout1', left(atGm)[60]!, 'must');
     expect(onClock(st)!.club).not.toBe('TOR');
@@ -167,6 +233,18 @@ describe('after a pick', () => {
     st = draftPick(st, left(st)[0]!);
     expect(memos(st, 'scout1')).toEqual(['passedHis']);
     expect(st.talk!.memory.scout1![0]!.about).toBe(must);
+  });
+
+  it('the staff\'s pick for the GM (auto): calls kept, no memo, no message (T.14)', () => {
+    const { talk: _t, ...bare } = atGm;
+    const staffTakes = draftSim(setDraftAuto(bare as LeagueState, true), 'next').draft!.picks[atGm.draft!.at]!.prospect!;
+    const must = left(atGm)[200]!;
+    let st = letter(letter(atGm, 'scout1', must, 'must'), 'scout2', staffTakes, 'for');
+    st = letter(st, 'scout4', staffTakes, 'bust');
+    const out = draftSim(setDraftAuto(st, true), 'next');
+    expect(out.talk!.memory).toEqual({});
+    expect(afterMsgs(out)).toHaveLength(0);
+    expect(out.talk!.calls.map((c) => c.scout).sort()).toEqual(['scout2', 'scout4']);
   });
 
   it('the GM takes a man he called a bust: tookHisBust, no message', () => {
@@ -207,11 +285,20 @@ describe('a whole draft', () => {
       const { talk: _t, ...rest } = st;
       expect(draftSim(rest as LeagueState, 'end').draft!.picks).toEqual(endPlain.draft!.picks);
       expect(endPlain.talk).toBeUndefined();
+      // 'end' with the staff making the GM's picks too: no memo of the GM's picks.
+      expect(Object.values(end.talk!.memory).flat().filter((m) => ['tookHis', 'passedHis', 'tookHisBust'].includes(m.what))).toEqual([]);
       // Every pick of a man a scout wrote about (with a feeling) is one of his calls.
       const wrote = new Set(st.talk!.messages.filter((m) => m.feeling !== undefined && ['trip', 'again', 'reply'].includes(m.kind)).map((m) => `${m.who}|${m.prospect!.id}`));
       const picked = new Set(end.draft!.picks.map((p) => p.prospect));
       const want = [...wrote].filter((k) => picked.has(k.split('|')[1]!)).sort();
       expect(end.talk!.calls.map((c) => `${c.scout}|${c.prospect}`).sort()).toEqual(want);
+      // Under auto, the same calls, each once (afterPick runs once a pick).
+      expect(draftSim(setDraftAuto(st, true), 'end').talk!.calls.map((c) => `${c.scout}|${c.prospect}`).sort()).toEqual(want);
+      // The last pick of the draft: one call for each scout who wrote about the man, once.
+      const lastMan = endPlain.draft!.picks[endPlain.draft!.picks.length - 1]!.prospect!;
+      const lastEnd = draftSim(letter(letter(st, 'scout1', lastMan, 'for'), 'scout2', lastMan, 'bust'), 'end');
+      expect(lastEnd.draft!.done || lastEnd.draft!.at === lastEnd.draft!.picks.length).toBe(true);
+      expect(lastEnd.talk!.calls.filter((c) => c.prospect === lastMan).map((c) => c.scout).sort()).toEqual(['scout1', 'scout2']);
       // By hand: the GM's picks, each voice checked against the board it was said on.
       let s = st, voices = 0;
       for (let guard = 0; guard < 20; guard++) {
@@ -231,6 +318,14 @@ describe('a whole draft', () => {
       const used = s.talk!.messages.filter((m) => m.kind === 'draft' || m.kind === 'after').map((m) => lines.findIndex((r) => r.test(m.text)));
       expect(used.every((i) => i >= 0)).toBe(true);
       expect(new Set(used).size, `${seed}`).toBe(used.length);
+      // A scout's word after the pick does not repeat a word family of his voice on the clock just before (names aside).
+      const mine = s.talk!.messages;
+      for (const m of afterMsgs(s)) {
+        const prev = mine.filter((x) => x.id < m.id && x.who === m.who).pop();
+        if (prev === undefined || prev.kind !== 'draft') continue;
+        const bare = (t: string): string => [prev.prospect!.name, m.prospect!.name].flatMap((n) => n.split(' ')).reduce((x, w) => x.split(w).join(''), t);
+        expect(sharesFamily(bare(prev.text), bare(m.text)), `${prev.text} / ${m.text}`).toBe(false);
+      }
       // After the GM's pick: "took" names the man he took at that pick; a pass names a man still there when he picked.
       for (const m of afterMsgs(s)) {
         const at = Number(m.k!.split('|')[2]);
@@ -271,6 +366,14 @@ describe('his calls', () => {
     const gCareers = { ...st0.careers, [g.id]: { r: [[year + 1, 'VAN', 60, 30, 20, 5, 1500, 150, 3, 0], [year + 2, 'VAN', 70, 35, 25, 5, 1800, 170, 4, 0]] as never, p: [] } };
     expect(callsOf({ ...st0, careers: gCareers, talk: { ...st0.talk!, calls: [gCall] } }, 'scout2')[0]!.now).toEqual({ team: 'VAN', gp: 130, pts: 0, w: 65, overall: g.overall });
     expect(callsOf({ ...st0, careers, talk: { ...st0.talk!, calls: [old('must')] } }, 'scout2')[0]!.now!.w).toBeUndefined();
+    // The season just closed is counted once, before and after the summer opens.
+    const sk = done5.clubs.find((c) => c.id === 'TOR')!.players.find((p) => p.position !== 'G' && (done5.stats.regular.skaters[p.id]?.gp ?? 0) > 0 && p.age < 30)!;
+    const skCall: Call = { ...old('must'), prospect: sk.id, name: sk.name };
+    const before = callsOf({ ...done5, talk: { ...done5.talk!, calls: [skCall] } }, 'scout2')[0]!.now!;
+    const after = callsOf({ ...withTalk.get(5)!, talk: { ...withTalk.get(5)!.talk!, calls: [skCall] } }, 'scout2')[0]!.now!;
+    expect(before.gp).toBeGreaterThan(0);
+    expect(after.gp).toBe(before.gp);
+    expect(after.pts).toBe(before.pts);
     // A man who left the league: no `now`.
     const gone = { ...old('must'), prospect: 'nobody' };
     expect(callsOf({ ...st0, talk: { ...st0.talk!, calls: [gone] } }, 'scout2')[0]!.now).toBeNull();
@@ -299,8 +402,14 @@ describe('the banks', () => {
     }
     expect(new Set(all.map(textOf)).size).toBe(all.length);
   });
-  it('a still line says it in a sentence: none ends on a bare name (T.4 of round 2)', () => {
-    for (const raw of D.still) expect(/\. \{last\}\.$/.test(textOf(raw)), raw).toBe(false);
+  it('a draft line says it in a sentence: none ends on a bare name', () => {
+    for (const raw of Object.values(D).flat()) expect(/\. \{last\}\.$/.test(textOf(raw)), raw).toBe(false);
+  });
+  it('a warning says where the lists have him and forecasts nothing (T.15)', () => {
+    for (const raw of D.warn) expect(/\b(top|everybody|everyone|going to|gonna|will|wants)\b/i.test(textOf(raw)), raw).toBe(false);
+  });
+  it('a word after the pick does not thank the GM for listening', () => {
+    for (const raw of Object.values(A).flat()) expect(/\bthank/i.test(textOf(raw)), raw).toBe(false);
   });
   it('a must line, a kid line and a warn line name the man', () => {
     for (const raw of [...D.must, ...D.must1, ...D.kid, ...D.warn, ...D.still]) expect(textOf(raw), raw).toContain('{last}');

@@ -36,8 +36,8 @@ export type Bits = {
   gm: Record<'ask' | 'again', readonly string[]>;
   /**
    * What a scout says when the GM's team is on the clock (`scout-draft.ts`), whole messages: `kid` for a man he is for, `must` for a man he must have and has written about twice or
-   * more, `must1` for one he must have and wrote about once, `warn` when the best man left on the public lists is one he called a bust. `{last}` the man's last name, `{when}` the
-   * month of his first letter about him ("February"). `still`: a man he spoke up for at an earlier pick of this draft, still there (the GM passed on him once). A prefix `hedge` or
+   * more, `must1` for one he must have and wrote about once, `warn` when the best man left on the public lists is one he called a bust (where the lists have him, no forecast of
+   * what other teams will do). `{last}` the man's last name, `{when}` the month of the letter his feeling stands in ("February"; none for a letter of the summer). `still`: a man he spoke up for at an earlier pick of this draft, still there (the GM passed on him once). A prefix `hedge` or
    * `sure` says it only for a scout of that tone.
    */
   draft: Record<'kid' | 'must' | 'must1' | 'warn' | 'still', readonly string[]>;
@@ -297,7 +297,7 @@ export const BITS: Bits = {
     ],
     must: [
       "We have to take {last}. I'm not going to stop saying it.", "It's {last}. You know where I stand on him.", "{last} is still there. Take him.", "Please tell me we're taking {last}.",
-      "I'll say it one more time. {last}.", "We can't let {last} go by us. Not this one.", "sure|Take {last}. Don't overthink it.",
+      "You know where I am on {last}. I'd take him here.", "We can't let {last} go by us. Not this one.", "sure|Take {last}. Don't overthink it.",
       "hedge|I keep going on about {last}, I know. I still think he's the pick.",
     ],
     must1: [
@@ -305,7 +305,7 @@ export const BITS: Bits = {
       "{last}'s there. I want him, and I mean it.", "sure|I'd take {last} now, while he's there.", "hedge|I'd take {last} here. I don't think I'm wrong about him.",
     ],
     warn: [
-      "{last} is going to be the name everybody wants here. I wouldn't.", "I know the lists have {last} up top. I'm still not there.", "Not {last}. I told you in {when} and I haven't moved.",
+      "The lists have {last} as the best one left. I'm not with them on him.", "I know {last} is the highest name left on the lists. I still wouldn't.", "Not {last}. I told you in {when} and I haven't moved.",
       "If you're leaning {last}, I'd think again.", "I'd stay away from {last}, for what it's worth.", "hedge|I could be wrong, but I'd pass on {last}.",
     ],
     still: [
@@ -316,7 +316,7 @@ export const BITS: Bits = {
 
   after: {
     took: [
-      "Good. That's the one I wanted.", "Glad we got {last}.", "That's my guy. Thanks for listening.", "Happy with that one.", "Good. I was hoping you'd go with {last}.",
+      "Good. That's the one I wanted.", "Glad we got {last}.", "That's my guy. Good to have him.", "Happy with that one.", "Good. I was hoping you'd go with {last}.",
       "sure|Good pick. That's the right kid.", "hedge|Good, I think we did all right there.",
     ],
     passed: [

@@ -211,8 +211,8 @@ class Run {
     return best === null ? null : best.id;
   }
 
-  /** Makes the pick on the clock with `id` (null: nobody left, the pick stays empty). */
-  take(id: string | null): void {
+  /** Makes the pick on the clock with `id` (null: nobody left, the pick stays empty); `staff`: the team's staff chose him (for the GM's team, his staff picking for him). */
+  take(id: string | null, staff = false): void {
     const pk = this.picks[this.at]!;
     if (id !== null) {
       const i = this.index.get(id)!;
@@ -227,7 +227,7 @@ class Run {
       else if (pk.club === this.st.userClub) pushNews(this.news, this.st.day, { kind: 'milestone', text: `${team} select ${p.name} (${p.position}), round ${pk.round}, pick ${pk.overall}`, club: pk.club });
       // The scouts: a call on a man one wrote about, and what each makes of the GM's pick.
       if (this.talk !== undefined) {
-        this.talk = afterPick({ ...this.st, talk: this.talk, prospects: this.prospects, draft: { ...this.d, picks: this.picks, at: this.at + 1 } }, this.picks[this.at]!).talk;
+        this.talk = afterPick({ ...this.st, talk: this.talk, prospects: this.prospects, draft: { ...this.d, picks: this.picks, at: this.at + 1, auto: staff } }, this.picks[this.at]!).talk;
       }
     }
     this.at++;
@@ -271,7 +271,7 @@ export function draftSim(st: LeagueState, until: 'mine' | 'end' | 'next'): Leagu
   while (!run.over) {
     const pk = run.picks[run.at]!;
     if (until !== 'end' && pk.club === st.userClub && !run.d.auto) break;
-    run.take(run.choose(pk.club, pk.round));
+    run.take(run.choose(pk.club, pk.round), true);
     if (until === 'next') break;
   }
   const out = run.at === d.at ? st : run.result();
