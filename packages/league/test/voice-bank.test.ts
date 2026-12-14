@@ -1,6 +1,6 @@
 /** The banks of the scouts' voices: every voice in `BANKS` must meet the same counts, shapes and bars. */
 import { describe, expect, it } from 'vitest';
-import { BANKS, SLOTS, parsePart, type Bank, type ConcernTag, type LeanKey, type Part, type StrengthTag, type Standing, type VoiceId } from '../src/voices/bank';
+import { BANKS, SLOTS, VOICE_IDS, parsePart, type Bank, type ConcernTag, type LeanKey, type Part, type StrengthTag, type Standing, type VoiceId } from '../src/voices/bank';
 import { ENTRY } from '../src/report-findings';
 
 const STRENGTHS: StrengthTag[] = ['shot', 'hands', 'skating', 'physical', 'defence', 'mind', 'fitness', 'size', 'age', 'league', 'numbers', 'reflex', 'position', 'glove', 'poise'];
@@ -164,6 +164,10 @@ describe('the voices against each other', () => {
 
   it('has the plain, blunt, old school, numbers, warm and dry banks', () => {
     for (const v of ['plain', 'blunt', 'oldSchool', 'numbers', 'warm', 'dry'] as VoiceId[]) expect(BANKS[v], v).toBeDefined();
+  });
+
+  it('has a bank for every one of the eleven voices', () => {
+    expect(Object.keys(BANKS).sort()).toEqual([...VOICE_IDS].sort());
   });
 
   it('never says one text in two voices', () => {

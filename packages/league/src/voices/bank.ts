@@ -6,9 +6,14 @@
 import type { Cond } from '../report-words';
 import { BLUNT } from './blunt';
 import { DRY } from './dry';
+import { FORMAL } from './formal';
 import { NUMBERS } from './numbers';
 import { OLD_SCHOOL } from './old-school';
 import { PLAIN } from './plain';
+import { SKEPTIC } from './skeptic';
+import { STORYTELLER } from './storyteller';
+import { SALESMAN } from './salesman';
+import { TEACHER } from './teacher';
 import { WARM } from './warm';
 
 export type VoiceId = 'plain' | 'blunt' | 'oldSchool' | 'numbers' | 'warm' | 'dry' | 'storyteller' | 'teacher' | 'salesman' | 'skeptic' | 'formal';
@@ -71,7 +76,7 @@ export function parsePart(raw: string): Part {
 }
 
 /** The voices that have a bank so far; one with none speaks in the plain voice. */
-export const BANKS: Partial<Record<VoiceId, Bank>> = { plain: PLAIN, blunt: BLUNT, oldSchool: OLD_SCHOOL, numbers: NUMBERS, warm: WARM, dry: DRY };
+export const BANKS: Partial<Record<VoiceId, Bank>> = { plain: PLAIN, blunt: BLUNT, oldSchool: OLD_SCHOOL, numbers: NUMBERS, warm: WARM, dry: DRY, storyteller: STORYTELLER, teacher: TEACHER, salesman: SALESMAN, skeptic: SKEPTIC, formal: FORMAL };
 export const bankOf = (voice: VoiceId): Bank => BANKS[voice] ?? PLAIN;
 
 /** How each voice talks: what a writer of its bank writes to. */
