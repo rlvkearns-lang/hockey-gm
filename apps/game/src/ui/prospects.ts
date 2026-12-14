@@ -11,7 +11,7 @@ import type { ProspectPanelView, ProspectRow } from '../protocol';
 import { autosave } from '../store';
 import type { App } from './app';
 import { h, stars } from './dom';
-import { bustBox, gemBox, gradeTag, prospectPanel, sentText } from './prospect-panel';
+import { gemMark, gradeTag, prospectPanel, sentText } from './prospect-panel';
 import { sortableTable, type Column } from './table';
 
 export const prospectHref = (id: string): string => `#/prospect/${encodeURIComponent(id)}`;
@@ -99,7 +99,7 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
     { key: 'pos', label: 'Pos', value: (r) => r.position, align: 'left', class: 'c-pos muted' },
     { key: 'type', label: 'Type', value: (r) => r.type ?? '', align: 'left', class: 'c-type', last: (r) => r.type === null, render: typeCell },
   ];
-  const callCell = (r: ProspectRow): HTMLElement => (r.gem ? gemBox(r.gemKind ?? 'Gem') : r.bust ? bustBox() : h('span', { class: 'faint' }, DASH));
+  const callCell = (r: ProspectRow): Element => (r.gem ? gemMark('gem', 18, r.gemKind ?? 'Gem') : r.bust ? gemMark('bust', 18, 'Bust') : h('span', { class: 'faint' }, DASH));
   const noGames = (r: ProspectRow): boolean => r.gp === 0;
   const scouting = (): Column<ProspectRow>[] => [
     ...lead(), ...our(), ...person(),
@@ -107,7 +107,7 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
     { key: 'call', label: 'Gem / Bust', title: 'Gems and busts: the staff against the public lists', value: (r) => r.call ?? 0, last: (r) => r.call === null, class: 'c-call', align: 'left', ascFirst: false, render: callCell },
     { key: 'range', label: 'Range', title: 'Ceiling range; the tick is his level now', value: (r) => (r.range === null ? 0 : r.range[0] + r.range[1]), last: (r) => r.range === null, align: 'left', class: 'c-range', render: rangeCell },
     { key: 'seen', label: 'Seen', title: 'Times our scouts watched him', value: (r) => r.seen, class: 'c-seen', render: (r) => (r.seen === 0 ? h('span', { class: 'faint' }, DASH) : `${r.seen}×`) },
-    { key: 'comp', label: 'Comp', title: 'The player he compares to, once our scouts know', value: (r) => r.comp ?? '', last: (r) => r.comp === null, align: 'left', class: 'c-comp', render: (r) => (r.comp === null ? h('span', { class: 'faint' }, DASH) : r.comp) },
+    { key: 'comp', label: 'Comp', title: 'The player he compares to, once our scouts know', value: (r) => r.comp ?? '', last: (r) => r.comp === null, align: 'left', class: 'c-comp', cellTitle: (r) => r.comp, render: (r) => (r.comp === null ? h('span', { class: 'faint' }, DASH) : r.comp) },
     ...(opts.extra ?? []),
   ];
   const skater = (r: ProspectRow): boolean => r.position !== 'G';

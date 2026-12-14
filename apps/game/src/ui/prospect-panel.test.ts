@@ -86,9 +86,9 @@ describe('the scouting table after four months', () => {
     expect(scouted.every((r) => r.querySelector('.rbar:not(.unknown)') !== null && r.querySelector('td.c-seen')!.textContent !== '—')).toBe(true);
     pick(select(root, 'Show'), 'gems');
     expect(rows(root).length).toBeGreaterThan(0);
-    expect(rows(root).every((r) => r.querySelector('.box-gem') !== null)).toBe(true);
+    expect(rows(root).every((r) => r.querySelector('svg.mark-gem') !== null)).toBe(true);
     pick(select(root, 'Show'), 'busts');
-    expect(rows(root).every((r) => r.querySelector('.box-bust') !== null)).toBe(true);
+    expect(rows(root).every((r) => r.querySelector('svg.mark-bust') !== null)).toBe(true);
     pick(select(root, 'Show'), 'word');
     expect(rows(root).length).toBeGreaterThan(0);
     expect(rows(root).length).toBeLessThan(all);
@@ -159,7 +159,8 @@ describe('the scouting table after four months', () => {
     expect(root.querySelector('.pp .pp-note')).toBeNull();
     pick(select(root, 'Show'), 'gems');
     await click(rows(root)[0]!.querySelector('a.plink')!);
-    expect(root.querySelector('.pp-head')!.textContent).toMatch(/^◆ .+ · \d+ SPOTS HIGHER · SEEN \d+×/);
+    expect(root.querySelector('.pp-head svg.mark-gem')).not.toBeNull();
+    expect(root.querySelector('.pp-head .pp-head-text')!.textContent).toMatch(/^[A-Z ]+ · \d+ SPOTS HIGHER · SEEN \d+×/);
   });
   it('the Scouts list has column heads: scout and seen, plus type and ceiling with two scouts; a goalie has no type column', async () => {
     const { app } = open(midSeason);

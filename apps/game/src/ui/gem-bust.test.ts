@@ -1,4 +1,4 @@
-/** The Gem / Bust column of both lists, the BUST box of the panel, the colours and the star sizes. */
+/** The Gem / Bust column of both lists, the drawn gem and bust marks (Ruling N.15), the bust mark of the panel, the colours and the star sizes, the one-line Comp. */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -14,11 +14,14 @@ beforeAll(() => { midSeason = saves().midSeason; }, 120000);
 beforeEach(() => forgetSelections());
 
 const css = readFileSync(resolve(process.cwd(), 'index.html'), 'utf8');
-const kindOf = (tr: HTMLElement): 'gem' | 'bust' | 'none' => (tr.querySelector('td.c-call .box-gem') !== null ? 'gem' : tr.querySelector('td.c-call .box-bust') !== null ? 'bust' : 'none');
+const kindOf = (tr: HTMLElement): 'gem' | 'bust' | 'none' => (tr.querySelector('td.c-call svg.mark-gem') !== null ? 'gem' : tr.querySelector('td.c-call svg.mark-bust') !== null ? 'bust' : 'none');
+/** The text a cell draws: its text nodes, not an SVG's title. */
+const drawn = (el: Element): string => [...el.childNodes].map((n) => (n.nodeType === 3 ? n.textContent : n instanceof SVGElement ? '' : drawn(n as Element))).join('');
+const KINDS = ['Boom or bust', 'Ready early', 'Sleeper', 'Late bloomer'];
 const sortCall = (root: HTMLElement) => click(root.querySelector('th[data-key="call"] button.sort')!);
 
 describe('the Gem / Bust column', () => {
-  it('sits after Ceiling in the scouting columns of the Draft page: a green GEM box with its kind, a red BUST box, a dash, and no diamond by a name', async () => {
+  it('sits after Ceiling in the scouting columns of the Draft page: a drawn green stone titled with its kind, a cracked red one titled Bust, a dash; no word, no diamond by a name', async () => {
     const o = open(midSeason);
     const root = await page(draftPage, o.app);
     const h = heads(root);
@@ -27,11 +30,28 @@ describe('the Gem / Bust column', () => {
     const gems = all.filter((r) => kindOf(r) === 'gem'), busts = all.filter((r) => kindOf(r) === 'bust'), none = all.filter((r) => kindOf(r) === 'none');
     expect(gems.length).toBeGreaterThan(0); expect(busts.length).toBeGreaterThan(0); expect(none.length).toBeGreaterThan(0);
     for (const g of gems) {
-      const b = g.querySelector('.box-gem')!;
-      expect(b.textContent).toBe('GEM');
-      expect(['Boom or bust', 'Ready early', 'Sleeper', 'Late bloomer']).toContain(b.getAttribute('title'));
+      const td = g.querySelector('td.c-call')!;
+      expect(td.querySelectorAll('svg.mark-gem')).toHaveLength(1);
+      expect(td.querySelector('svg.mark-bust')).toBeNull();
+      expect(drawn(td)).toBe('');
+      const m = td.querySelector('svg.mark-gem')!;
+      expect(m.getAttribute('class')).toBe('mark mark-gem');
+      expect(m.getAttribute('role')).toBe('img');
+      expect(KINDS).toContain(m.getAttribute('aria-label'));
+      expect(m.querySelector('title')!.textContent).toBe(m.getAttribute('aria-label'));
+      expect(m.getAttribute('width')).toBe('18'); expect(m.getAttribute('viewBox')).toBe('0 0 24 24');
+      expect(m.querySelector('.crack')).toBeNull();
     }
-    for (const b of busts) expect(b.querySelector('.box-bust')!.textContent).toBe('BUST');
+    for (const b of busts) {
+      const td = b.querySelector('td.c-call')!;
+      expect(td.querySelectorAll('svg.mark-bust')).toHaveLength(1);
+      expect(drawn(td)).toBe('');
+      const m = td.querySelector('svg.mark-bust')!;
+      expect(m.getAttribute('class')).toBe('mark mark-bust');
+      expect(m.getAttribute('aria-label')).toBe('Bust'); expect(m.querySelector('title')!.textContent).toBe('Bust');
+      expect(m.querySelector('.crack')).not.toBeNull();
+    }
+    expect(drawn(root)).not.toMatch(/\bGEM\b|\bBUST\b/);
     expect(none[0]!.querySelector('td.c-call')!.textContent).toBe('—');
     expect(root.textContent).not.toContain('◆');
     expect(root.querySelector('.m-gem')).toBeNull();
@@ -83,16 +103,30 @@ describe('the panel', () => {
     const id = board.find((r) => r.bust)!.id;
     return o.call<ProspectPanelView>({ type: 'get', view: { kind: 'prospectPanel', id } });
   };
-  it('a bust has a red BUST box beside his name and no OVERRATED; a man who is not has none', async () => {
+  it('a bust has the cracked red stone beside his name, no BUST word and no OVERRATED; a man who is not has none', async () => {
     const v = await base();
     expect(v.report!.bust).toBe(true);
     const el = prospectPanel(v, { onStar: async () => {}, onSend: async () => {} });
-    expect(el.querySelector('.pp-title .box.box-bust')!.textContent).toBe('BUST');
+    const m = el.querySelector('.pp-title svg.mark.mark-bust')!;
+    expect(m.getAttribute('aria-label')).toBe('Bust'); expect(m.querySelector('title')!.textContent).toBe('Bust'); expect(m.getAttribute('width')).toBe('22');
+    expect(drawn(el)).not.toContain('BUST');
     expect(el.textContent).not.toContain('OVERRATED');
     const o = open(midSeason);
     const other = o.call<DraftBoardView>({ type: 'get', view: { kind: 'draftBoard' } }).rows.find((r) => r.scouted && !r.bust)!.id;
     const w = o.call<ProspectPanelView>({ type: 'get', view: { kind: 'prospectPanel', id: other } });
-    expect(prospectPanel(w, { onStar: async () => {}, onSend: async () => {} }).querySelector('.box-bust')).toBeNull();
+    expect(prospectPanel(w, { onStar: async () => {}, onSend: async () => {} }).querySelector('.mark-bust')).toBeNull();
+  });
+  it('a gem\'s headline has the green stone, titled with his kind, in place of the diamond; the kind\'s word stays', async () => {
+    const o = open(midSeason);
+    const id = o.call<DraftBoardView>({ type: 'get', view: { kind: 'draftBoard' } }).rows.find((r) => r.gem)!.id;
+    const v = o.call<ProspectPanelView>({ type: 'get', view: { kind: 'prospectPanel', id } });
+    const el = prospectPanel(v, { onStar: async () => {}, onSend: async () => {} });
+    const head = el.querySelector('.pp-head')!;
+    const m = head.querySelector('svg.mark.mark-gem')!;
+    expect(m.getAttribute('aria-label')).toBe(v.row.gemKind); expect(m.querySelector('title')!.textContent).toBe(v.row.gemKind);
+    expect(drawn(head)).toMatch(/^(BOOM OR BUST|READY EARLY|SLEEPER|LATE BLOOMER) · \d+ SPOTS HIGHER · SEEN \d+×/);
+    expect(drawn(el)).not.toContain('◆');
+    expect(el.querySelector('.pp-title .mark')).toBeNull();
   });
 });
 
@@ -100,8 +134,10 @@ describe('colours and sizes', () => {
   const rule = (sel: string): string => { const m = css.match(new RegExp(`^${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`, 'm')); expect(m, sel).not.toBeNull(); return m![1]!; };
   it('a gem is green everywhere and the boxes are red and green', () => {
     expect(rule('.pp-head.gem')).toContain('var(--win)');
-    expect(rule('.box-gem')).toContain('var(--win)');
-    expect(rule('.box-bust')).toContain('var(--loss)');
+    expect(rule('.mark-gem')).toContain('var(--win)');
+    expect(rule('.mark-bust')).toContain('var(--loss)');
+    expect(rule('.mark .crack')).toContain('var(--bg)');
+    expect(css).not.toMatch(/\.box-(gem|bust)/);
     expect(rule('.staff-nums .pp-num.gems b')).toContain('var(--win)');
     expect(css).not.toMatch(/\.m-gem/);
   });
@@ -110,6 +146,19 @@ describe('colours and sizes', () => {
     expect(rule('.pp-stars .stars')).toContain('font-size: 24px');
     expect(rule('.pp-scout .stars')).toContain('font-size: 16px');
     expect(rule('.pc-card .stars.pc-stars')).toContain('font-size: 18px');
+  });
+});
+
+describe('the Comp column (final fix C3)', () => {
+  const rule = (sel: string): string => { const m = css.match(new RegExp(`^${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\{([^}]*)\\}`, 'm')); expect(m, sel).not.toBeNull(); return m![1]!; };
+  it('is one line: no wrapping, an ellipsis, the whole name in the cell\'s title', async () => {
+    const r = rule('table.prospects td.c-comp');
+    expect(r).toContain('white-space: nowrap'); expect(r).toContain('text-overflow: ellipsis'); expect(r).toContain('overflow: hidden');
+    const o = open(midSeason);
+    const root = await page(draftPage, o.app);
+    const comps = rows(root).map((tr) => tr.querySelector('td.c-comp')!).filter((td) => td.textContent !== '—');
+    expect(comps.length).toBeGreaterThan(0);
+    for (const td of comps) expect(td.getAttribute('title')).toBe(td.textContent);
   });
 });
 

@@ -1,7 +1,9 @@
 /**
  * The tags a report shows (ids and labels), where the staff stands on a man against the board, how sure a scout sounds, and the parser of a piece of a scout's note. A piece is written
  * `text` or `prefix|text`: in the prefix, tokens separated by one space, a body condition (`tall`, `short`, `F`, `G`, ...) says it only of a man it is true of, `hedge` or `sure` says it
- * only for a scout of that tone, and `top` marks the strong way of saying it (said only of a strong finding in a man the staff rates high). Any other token is an error.
+ * only for a scout of that tone, and `top` marks the strong way of saying it (said only of a strong finding in a man the staff rates high). `class` marks a strong piece that makes a
+ * claim over the whole class or everyone he has seen ("best shot in this class", "fastest kid I've seen this year"): kept for a real standout. `night` marks a piece that is itself about
+ * a night he watched ("nobody caught him the night I was there"): a note with one tells no other night. Any other token is an error.
  */
 import type { Cond } from './report-words';
 
@@ -19,7 +21,8 @@ export const CONCERN_LABEL: Record<ConcernTag, string> = {
 export type Standing = 'top' | 'up' | 'sleeper' | 'down' | 'agree';
 export type Tone = 'hedge' | 'even' | 'sure';
 
-export type Part = { text: string; need: Cond[]; tone: 'hedge' | 'sure' | null; top: boolean };
+/** `wide` and `night` are set only when marked (`class`, `night`). */
+export type Part = { text: string; need: Cond[]; tone: 'hedge' | 'sure' | null; top: boolean; wide?: true; night?: true };
 
 const CONDS: readonly string[] = ['tall', 'tallest', 'short', 'light', 'heavy', 'F', 'D', 'C', 'W', 'G', 'S'];
 
@@ -32,6 +35,8 @@ export function parsePart(raw: string): Part {
     if (token === '') continue;
     if (token === 'hedge' || token === 'sure') part.tone = token;
     else if (token === 'top') part.top = true;
+    else if (token === 'class') part.wide = true;
+    else if (token === 'night') part.night = true;
     else if (CONDS.includes(token)) part.need.push(token as Cond);
     else throw new Error(`Unknown token "${token}" in "${raw}"`);
   }

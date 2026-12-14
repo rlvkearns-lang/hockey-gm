@@ -211,6 +211,21 @@ describe('the sentences of a watched night and of the turn (Task 2)', () => {
     for (const t of struck) for (const k of ['fine', 'top'] as const) expect(BITS.push[k].map((r) => parsePart(r).text), t).not.toContain(t);
   });
 
+  it('marks every class-wide claim and every night he watched; every trait has two strong pieces with no class-wide claim, said of anyone (final fix)', () => {
+    const WIDE = /in (this|the) class|I've seen|nobody's better|nobody outworks|nobody gets across|nobody in (this|the) class/i;
+    const NIGHT = /night I was|when I was there|when I went|the night I|I thought were in|all night/i;
+    for (const r of pieces) {
+      if (WIDE.test(r.part.text) && r.part.top) expect(r.part.wide, r.raw).toBe(true);
+      if (r.part.wide === true) expect(r.part.top, r.raw).toBe(true);
+      if (NIGHT.test(r.part.text) && !/keeps going all night/.test(r.part.text)) expect(r.part.night, r.raw).toBe(true);
+    }
+    for (const k of TRAITS) {
+      const strong = BITS.plus[k]!.map(parsePart).filter((p) => p.top && p.wide !== true && p.need.length === 0 && p.tone === null);
+      expect(strong.length, k).toBeGreaterThanOrEqual(2);
+      for (const p of strong) expect(WIDE.test(p.text), p.text).toBe(false);
+    }
+  });
+
   it('says "wants the puck on his stick in the slot" of a forward only', () => {
     const r = BITS.plus['+shot']!.map(parsePart).find((x) => x.text === 'wants the puck on his stick in the slot')!;
     expect(r.need).toContain('F');

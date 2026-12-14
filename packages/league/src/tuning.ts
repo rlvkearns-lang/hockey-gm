@@ -388,11 +388,13 @@ export const TUNING = {
      * `attitude` for a character finding said against him. `other`: the chance of one piece from the other side; `lead`, `push`: the chances of a first and a last sentence. A `top` piece
      * only for a finding of `topStrength` x `findings.show` or more in a man whose range tops out at `topCeil` or more. `saw`: the chance a note tells of a night the staff watched (when
      * there is one to tell and he has no standout); `dwell`: the chance he stays on a standout of a man he likes (a second piece of it) rather than going on to something else.
+     * `traitScale`: a trait finding's strength is put on a like's units before it is weighed or tested against the standout line (the median known like / worry strength over the
+     * median known trait strength of a class: 1.94 and 1.98 on seeds 5 and 9), as `foundOf` does for character findings; nothing shown reads it.
      */
     note: {
       bustBoard: 64, must: 1.6,
       speak: { must: 0.95, bust: 0.95, for: 0.8, against: 0.8, top: 0.3, fine: 0.06, perView: 0.03, fineMax: 0.3, talk: [0.8, 1, 1.25] },
-      lean: 0.6, attitude: { hard: 1.6, soft: 0.5 }, jitter: 0.25, other: 0.7, lead: 0.4, push: { must: 0.9, bust: 0.9, for: 0.6, against: 0.6, fine: 0.3 }, topCeil: 82, topStrength: 2, saw: 0.5, dwell: 0.5,
+      lean: 0.6, attitude: { hard: 1.6, soft: 0.5 }, jitter: 0.25, other: 0.7, lead: 0.4, push: { must: 0.9, bust: 0.9, for: 0.6, against: 0.6, fine: 0.3 }, topCeil: 82, topStrength: 2, saw: 0.5, dwell: 0.5, traitScale: 2,
     },
   },
   /**

@@ -110,7 +110,7 @@ function aiOf(st: LeagueState, p: Prospect, rep: ReturnType<typeof report> | nul
   const k = saidKey(rep);
   return {
     k, text: saidFor(st, p.id, k),
-    prompt: promptFor({ last: p.name.split(' ').slice(1).join(' ') || p.name, goalie: p.position === 'G', facts: rep.facts, character: rep.character?.words ?? [], ours, board, feeling: rep.said.feeling, talk: persona.talk, tone: persona.tone }),
+    prompt: promptFor({ last: p.name.split(' ').slice(1).join(' ') || p.name, facts: rep.facts, character: rep.character?.words ?? [], ours, board, feeling: rep.said.feeling, talk: persona.talk, tone: persona.tone }),
   };
 }
 

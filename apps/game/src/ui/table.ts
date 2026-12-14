@@ -13,6 +13,8 @@ export type Column<R> = {
   /** The sort key, and the cell when there is no `render`. */
   value: (row: R) => number | string;
   render?: (row: R) => Child | Child[];
+  /** The cell's tooltip (the whole text of a cell cut to one line); null or absent: none. */
+  cellTitle?: (row: R) => string | null;
   /** Text columns left, numbers right (default: right unless `value` gives strings for the first row). */
   align?: 'left' | 'right';
   sortable?: boolean;
@@ -118,7 +120,7 @@ export function sortableTable<R>(columns: Column<R>[], rows: R[], opts: TableOpt
       const tr = h('tr', { class: opts.rowClass?.(r) || null });
       columns.forEach((c, i) => {
         const content = c.render ? c.render(r) : c.value(r);
-        const td = h('td', { class: cls(i, left[i] ? '' : 'num', c.class) }, ...(Array.isArray(content) ? content : [content]));
+        const td = h('td', { class: cls(i, left[i] ? '' : 'num', c.class), title: c.cellTitle?.(r) ?? null }, ...(Array.isArray(content) ? content : [content]));
         stuck(i, td);
         tr.appendChild(td);
       });

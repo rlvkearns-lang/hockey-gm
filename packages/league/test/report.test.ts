@@ -382,6 +382,26 @@ describe('the staff and the draft', () => {
     expect(next.season).not.toBe(open.season);
   }, 120000);
 
+  it('a man already picked has no note, no facts and no bust mark once the draft is run to its end; a man not picked still can (final fix A1)', () => {
+    const open = setDraftAuto(openSummer(seasons[0]!), true);
+    const after = draftSim(open, 'end');
+    const year = open.draft!.year;
+    const before = new Map(open.prospects!.filter((p) => p.year === year && !isRealProspect(p)).map((p) => [p.id, report(open, p, past)] as const));
+    const picked = after.prospects!.filter((p) => p.year === year && p.club !== null && !isRealProspect(p));
+    const free = after.prospects!.filter((p) => p.year === year && p.club === null && !isRealProspect(p));
+    expect(picked.length).toBeGreaterThan(100);
+    // Men who had a note or a bust mark the day before are among them.
+    expect(picked.filter((p) => before.get(p.id)?.said != null).length).toBeGreaterThan(5);
+    expect(picked.filter((p) => before.get(p.id)?.bust === true).length).toBeGreaterThan(0);
+    for (const p of picked) {
+      const r = report(after, p, past);
+      if (r === null) continue;
+      expect(r.said, p.id).toBeNull(); expect(r.facts, p.id).toBeNull(); expect(r.bust, p.id).toBe(false);
+    }
+    // A man nobody took is still talked about.
+    expect(free.some((p) => report(after, p, past)?.said != null)).toBe(true);
+  }, 120000);
+
   it('keeps no scouting that a save does not already hold: the save of a scouted state has no report, finding or comp in it', () => {
     const text = saveToJson(seasons[0]!);
     expect(text).not.toMatch(/"comp"|"findings"|"traits"|"likes"|"worries"/);

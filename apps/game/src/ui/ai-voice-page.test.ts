@@ -6,7 +6,8 @@ import { prospectPage } from './prospect';
 import { forgetAsking } from './prospect-panel';
 import { prospectsPage } from './prospects';
 import { staffPage } from './staff';
-import { flush, open, page, saves } from './test-rig';
+import { loadFromJson, saveToJson } from '@hockey/league';
+import { FILE, PROS, flush, open, page, saves } from './test-rig';
 
 let midSeason = '';
 beforeAll(() => { midSeason = saves().midSeason; }, 120000);
@@ -36,7 +37,7 @@ describe('the panel', () => {
   it('a man with a note has an AI request, with no switch pressed; a man without has none and no note box', async () => {
     const r = ready();
     expect(r.man.ai).toMatchObject({ text: null });
-    expect(r.man.ai!.prompt).toContain('Your notes:');
+    expect(r.man.ai!.prompt).toContain('Where the public lists have him: ');
     const none = ready(0, true);
     expect(none.man.ai).toBeNull();
     const { asked } = host(async () => ({ text: 'Should not be asked.', truncated: false }));
@@ -116,5 +117,36 @@ describe('the Staff page', () => {
     const root = await page(staffPage, r.app);
     expect(root.querySelector('button[data-act="ai"]')).toBeNull();
     expect(root.textContent).not.toMatch(/AI voices|Not available/);
+  });
+});
+
+describe('a man already picked (final fix C1)', () => {
+  it('a man who had a note and a bust mark before the pick has no word mark, no note box, no AI ask and no bust mark once a team has him', async () => {
+    // Find a man with a note (a bust if there is one) on the mid-season board, then give him to the user's team as the draft does.
+    const o = open(midSeason);
+    const board = o.call<{ rows: { id: string; bust: boolean; word: boolean }[] }>({ type: 'get', view: { kind: 'draftBoard' } }).rows;
+    const before = board.find((r) => r.word && r.bust) ?? board.find((r) => r.word)!;
+    const had = o.call<ProspectPanelView>({ type: 'get', view: { kind: 'prospectPanel', id: before.id } });
+    expect(had.report!.said).not.toBeNull(); expect(had.ai).not.toBeNull();
+    const st = loadFromJson(midSeason, FILE, undefined, PROS);
+    const picked = saveToJson({ ...st, prospects: st.prospects!.map((p) => (p.id === before.id ? { ...p, club: 'VAN', picked: [1, 20] as [number, number] } : p)) });
+    const r = open(picked);
+    const v = r.call<ProspectPanelView>({ type: 'get', view: { kind: 'prospectPanel', id: before.id } });
+    expect(v.report!.said).toBeNull(); expect(v.report!.facts).toBeNull(); expect(v.report!.bust).toBe(false);
+    expect(v.ai).toBeNull(); expect(v.row.word).toBe(false); expect(v.row.bust).toBe(false);
+    const { asked } = host(async () => ({ text: 'Should not be asked.', truncated: false }));
+    const card = await page(prospectPage, r.app, [before.id]);
+    expect(asked).toEqual([]);
+    expect(card.querySelector('.pp-word')).toBeNull();
+    expect(card.querySelector('.mark-bust')).toBeNull();
+    // On his team's list: no word mark, no bust mark, and the Scout's word filter leaves him out.
+    const list = await page(prospectsPage, r.app, ['VAN']);
+    const tr = [...list.querySelectorAll('tbody tr')].find((t) => (t as HTMLElement).dataset.id === before.id) as HTMLElement;
+    expect(tr).toBeDefined();
+    expect(tr.querySelector('.m-word')).toBeNull(); expect(tr.querySelector('.mark-bust')).toBeNull();
+    const s = list.querySelector('select[aria-label="Show"]') as HTMLSelectElement;
+    s.value = 'word'; s.dispatchEvent(new Event('change'));
+    expect([...list.querySelectorAll('tbody tr')].some((t) => (t as HTMLElement).dataset.id === before.id)).toBe(false);
+    expect(asked).toEqual([]);
   });
 });

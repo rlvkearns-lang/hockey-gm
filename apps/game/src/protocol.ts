@@ -616,8 +616,9 @@ export type ProspectRow = {
 /** One game line of a prospect (the league's `GameLine`: a skater's `sa`/`ga` are 0, a goalie's `g`/`a`/`s` are 0). */
 export type PanelGame = ProspectGame;
 /**
- * A prospect's panel: `headline` is the short marks above his name ("◆ SLEEPER", "9 SPOTS HIGHER", "SEEN 14×", "NORDIC SCOUT"; or "NOT SCOUTED"). `report` is null when no scout
- * has seen him and for a real prospect (`real`: numbers only, no written part). `games` is his last seven (empty from the summer step); `season` the cells of his line.
+ * A prospect's panel: `headline` is the short marks above his name ("◆ SLEEPER", "9 SPOTS HIGHER", "SEEN 14×", "NORDIC SCOUT"; or "NOT SCOUTED"); a leading "◆" says the man is a
+ * gem, and the panel draws the green stone (`gemMark`) in its place, never the character. `report` is null when no scout has seen him and for a real prospect (`real`: numbers
+ * only, no written part); a man already picked has no note, facts or bust mark (the league's `report`). `games` is his last seven (empty from the summer step); `season` the cells of his line.
  */
 export type ProspectPanelView = {
   row: ProspectRow; headline: string[]; ourRank: number | null; consensus: number | null; report: Report | null; real: boolean;

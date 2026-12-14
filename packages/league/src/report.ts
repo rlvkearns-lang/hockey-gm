@@ -44,9 +44,9 @@ export type Report = {
   concerns: { tag: ConcernTag; label: string }[];
   /** Where our staff has him against the board; null until the lead scout has seen him `findings.word.minViews` times. */
   standing: Standing | null;
-  /** The lead scout's note, for the men he speaks up about (`scout-note.ts`), with how he feels about him; null for most men. */
+  /** The lead scout's note, for the men he speaks up about (`scout-note.ts`), with how he feels about him; null for most men, and for every man already picked. */
   said: { by: string; text: string; feeling: Feeling } | null;
-  /** The lists have him high and our staff does not believe it (`isBust`). */
+  /** The lists have him high and our staff does not believe it (`isBust`); false once he is picked. */
   bust: boolean;
   /** What the lead scout has to draw on when he speaks (the page hands it to the AI); null exactly when `said` is null. */
   facts: Facts | null;
@@ -374,7 +374,9 @@ export function report(st: LeagueState, p: Prospect, past?: readonly CompPlayer[
   const standing = by.views >= F.word.minViews ? standingOf(view.ourRank, view.consensus) : null;
   const feeling = feelingOf(standing, view);
   let said: Report['said'] = null, facts: Facts | null = null;
-  if (speaks(st.seed, id, p.id, feeling, standing, by.views, persona)) {
+  // A man already picked has no note: the scout was arguing a pick that has been made (what is said of him after the draft belongs to the people who deal with him then).
+  const picked = p.club !== null;
+  if (!picked && speaks(st.seed, id, p.id, feeling, standing, by.views, persona)) {
     const saw = sawOf(st, p, feeling);
     const input: NoteInput = {
       seed: st.seed, scout: by.scout, persona, prospectId: p.id, body, feeling, standing, high: view.range[1] >= S.note.topCeil,
@@ -392,7 +394,7 @@ export function report(st: LeagueState, p: Prospect, past?: readonly CompPlayer[
     views: read.reads.map((r) => ({ scout: r.scout.name, type: known.type ? typeWord(typeRead(st, p, r)) : null, stars: starsOf(r.ceil), seen: r.views })),
     known,
     strengths: tags.strengths.map((x) => ({ tag: x.tag, label: STRENGTH_LABEL[x.tag] })), concerns: tags.concerns.map((x) => ({ tag: x.tag, label: CONCERN_LABEL[x.tag] })),
-    standing, said, bust: isBust(view), facts,
+    standing, said, bust: !picked && isBust(view), facts,
   };
 }
 
@@ -485,8 +487,9 @@ function factsOf(st: LeagueState, p: Prospect, input: NoteInput, saw: GameLine[]
 }
 
 /**
- * The findings a note may speak of: those the report knows now, each once, on the side the bank says it with: his known traits (plus), his written likes (plus) and worries (minus), and
- * his shown character findings (the side by the finding; a work, timing or personality draw counted in the units of a like, `show` at the line where it becomes a word).
+ * The findings a note may speak of: those the report knows now, each once, on the side the bank says it with: his known traits (plus, put on a like's units by `note.traitScale`), his
+ * written likes (plus) and worries (minus), and his shown character findings (the side by the finding; a work, timing or personality draw counted in the units of a like, `show` at the
+ * line where it becomes a word). Only the note's weighing and its standout line read these strengths; the card's tags are made from the findings themselves.
  */
 export function foundOf(findings: readonly Finding[], written: { likes: string[]; worries: string[] }, known: Report['known']): NoteInput['found'] {
   const out: NoteInput['found'] = [];
@@ -495,7 +498,7 @@ export function foundOf(findings: readonly Finding[], written: { likes: string[]
     if (BITS[side][key] === undefined || out.some((x) => x.key === key)) return;
     out.push({ key, side, strength });
   };
-  if (known.traits) for (const f of findings) if (f.kind === 'trait') add(f.key, 'plus', f.strength);
+  if (known.traits) for (const f of findings) if (f.kind === 'trait') add(f.key, 'plus', f.strength * S.note.traitScale);
   if (known.likes) for (const k of written.likes) add(k, 'plus', by.get(k)?.strength ?? F.show);
   if (known.worries) for (const k of written.worries) add(k, 'minus', by.get(k)?.strength ?? F.show);
   if (known.character) {

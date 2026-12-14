@@ -22,54 +22,95 @@ export async function sampleOf(): Promise<Sample | null> {
 const TONE: Record<Tone, string> = { hedge: 'You are careful and hedge.', sure: 'You are certain and never hedge.', even: '' };
 const COUNT = { 1: 'Two', 2: 'Three', 3: 'Four' } as const;
 const LEAN: Record<Feeling, string> = {
-  must: 'You want your team to draft him and you would not wait: say so.',
-  for: 'You have him higher than the public lists and would take him ahead of where they have him.',
-  fine: 'You have him about where the public lists do.',
-  against: 'You have him lower than the public lists and would let another team take him there.',
+  must: 'You want your team to draft him and you would not wait for him.',
+  for: 'You like him more than the public lists do and would take him ahead of where they have him.',
+  fine: 'You see him about the way the public lists do.',
+  against: 'You like him less than the public lists do and would let another team take him there.',
   bust: 'The public lists have him high and you do not believe it: you would not spend that pick on him.',
 };
 const STANDOUT = 'One thing about him is special and it is why he is where he is: dwell on it, in your own words, the way you would if you had seen it yourself.';
+const NO_STANDOUT = 'If you bring up something from his card, make it one thing and say how it looked when he was watched; never a run of traits.';
 
 export type Facts = {
-  last: string; goalie: boolean; facts: NonNullable<Report['facts']>; character: string[]; ours: number; board: number; feeling: Feeling; talk: 1 | 2 | 3; tone: Tone;
+  last: string; facts: NonNullable<Report['facts']>; character: string[]; ours: number; board: number; feeling: Feeling; talk: 1 | 2 | 3; tone: Tone;
 };
 
-/** What Claude is asked: the frame, then the scout's notes as lines (a part that is not there has no line). */
+const WEEKDAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const article = (w: string): string => (/^[AEIOU]/.test(w) ? 'an' : 'a');
+/** A game's date in words, read as UTC: "2026-12-19" is "a Saturday in December". No digit of the date is kept. */
+export function dayOf(date: string): string {
+  const d = new Date(`${date.slice(0, 10)}T00:00:00Z`), day = WEEKDAY[d.getUTCDay()]!;
+  return `${article(day)} ${day} in ${MONTH[d.getUTCMonth()]!}`;
+}
+
+const ROUND = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh'];
+/** Where the public lists have him, in words (from the board rank and its round): never a number. */
+export function placeOf(board: number, round: number): string {
+  if (board <= 3) return 'right at the top';
+  if (board <= 10) return 'in the top ten';
+  if (board <= 32) return 'in the first round';
+  if (board > 7 * 32 || round > 7) return 'late';
+  return `in the ${ROUND[Math.max(1, round) - 1]!} round`;
+}
+
+/** Where we have him against the lists, in words: about there, a little or well ahead of that or behind it. */
+export function relationOf(board: number, ours: number): string {
+  const d = board - ours, near = Math.max(2, Math.round(0.15 * board)), far = Math.max(10, Math.round(0.5 * board));
+  if (Math.abs(d) <= near) return 'about there';
+  if (d >= far) return 'well ahead of that';
+  if (d > near) return 'a little ahead of that';
+  if (d <= -far) return 'well behind that';
+  return 'a little behind that';
+}
+
+/** A heading and the lines under it; nothing when no line is there. */
+const under = (heading: string, lines: readonly (string | null)[]): string[] => {
+  const kept = lines.filter((l): l is string => l !== null);
+  return kept.length === 0 ? [] : [heading, ...kept];
+};
+
+/** What Claude is asked: the frame, then the scout's notes as lines (a part that is not there has no line). No date, rank or round number reaches it. */
 export function promptFor(f: Facts): string {
   const x = f.facts;
   const head = [
     'You are a hockey scout on the phone with your general manager about a draft prospect.',
-    "He has the player's card open: he can already see the name, size, position, team and the list of strengths and concerns, so do not read them back to him.",
+    "He has the player's card open in front of him: the name, size, position, team, the strengths and concerns, the character words and where the lists have him. Do not read any of that back to him.",
     'Talk to him the way you would about a kid you have watched and have a feeling about.',
     `${COUNT[f.talk]} short sentences at most, under 300 characters, plain text, no quotation marks, no lists.`,
     'Talk about what stays with you; you do not have to cover everything, and you do not have to use every note below.',
-    ...(x.standout === null ? [] : [STANDOUT]),
+    x.standout === null ? NO_STANDOUT : STANDOUT,
     LEAN[f.feeling],
-    'If it comes naturally you can bring up a night you watched him, what you would do with the pick, how sure you are, or a colleague who sees him differently; none of that is required.',
+    'Let that come through the way it would on the phone; you do not have to announce it.',
+    'If it comes naturally you can bring up a night he was watched, what you would do with the pick, how sure you are, or a colleague who sees him differently; none of that is required.',
     'Do not talk about yourself or how you scout.',
     ...(TONE[f.tone] === '' ? [] : [TONE[f.tone]]),
-    'Everything you say about him must come from your notes below: add nothing that is not there, invent no numbers and no games.',
+    'Everything you say about him must come from the notes below: add nothing that is not there, invent no numbers and no games.',
     `Call him ${f.last} or he.`,
-    'Name no other real person except the comparison.',
+    'Name nobody but the comparison and your colleague.',
     'Say team, not club.',
   ].join(' ');
-  const saw = x.saw.map((s) => `${s.date}, ${s.away ? 'at' : 'against'} ${s.opponent}: ${s.did}`).join('; ');
+  const nights = x.saw.map((s) => `${dayOf(s.date)}, ${s.away ? 'at' : 'against'} ${s.opponent}: ${s.did}`).join('; ');
   const lines = [
-    x.standout === null ? null : `What stands out above everything: ${x.standout}`,
-    x.decides.length === 0 ? null : `What decides it for you: ${x.decides.join('; ')}`,
-    x.other.length === 0 ? null : `On the other side: ${x.other.join('; ')}`,
-    saw === '' ? null : `Nights you watched him: ${saw}`,
-    x.seen <= 0 ? null : `Times you have seen him: ${x.seen}`,
-    x.season === null ? null : `His season: ${x.season}`,
-    x.becomes === null ? null : `What you think he becomes: ${x.becomes}`,
-    x.comp === null ? null : `Reminds you of: ${x.comp}`,
-    f.character.length === 0 ? null : `Character: ${f.character.join(', ')}`,
-    `Your list: ${f.ours}, round ${x.rounds.ours}`,
-    `Public lists: ${f.board}, round ${x.rounds.board}`,
-    `How sure you are: ${x.sure}`,
-    x.colleague === null ? null : `A colleague: ${x.colleague.name} has him ${x.colleague.side} than you do`,
-  ].filter((l): l is string => l !== null);
-  return [head, 'Your notes:', ...lines].join('\n');
+    ...(x.standout === null ? [] : [`The one thing about him: ${x.standout}`]),
+    ...under('On his card already (he can see these):', [
+      x.decides.length === 0 ? null : `What decides it for you: ${x.decides.join('; ')}`,
+      x.other.length === 0 ? null : `On the other side: ${x.other.join('; ')}`,
+      f.character.length === 0 ? null : `Character: ${f.character.join(', ')}`,
+    ]),
+    ...under("From the trips, yours and your staff's:", [
+      nights === '' ? null : `Nights he was watched: ${nights}`,
+      x.seen <= 0 ? null : `Times seen: ${x.seen}`,
+      x.season === null ? null : `His season: ${x.season}`,
+      x.becomes === null ? null : `What you think he becomes: ${x.becomes}`,
+      x.comp === null ? null : `Reminds you of: ${x.comp}`,
+      `Where the public lists have him: ${placeOf(f.board, x.rounds.board)}`,
+      `Where you have him: ${relationOf(f.board, f.ours)}`,
+      `How sure you are: ${x.sure}`,
+      x.colleague === null ? null : `A colleague: ${x.colleague.name} has him ${x.colleague.side} than you do`,
+    ]),
+  ];
+  return [head, ...lines].join('\n');
 }
 
 /** One request: an answer (cleaned), a refusal by the viewer, or null (nothing usable). Never throws. */

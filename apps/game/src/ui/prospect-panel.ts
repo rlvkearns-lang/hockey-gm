@@ -19,10 +19,31 @@ export const sizeText = (height: number, weight: number): string => `${feet(heig
 /** "MAR 28" from "2027-03-28". */
 export const gameDate = (date: string): string => `${MONTH[Number(date.slice(5, 7)) - 1] ?? ''} ${Number(date.slice(8, 10))}`;
 export const lastName = (name: string): string => name.split(' ').slice(1).join(' ') || name;
-/** The red BUST box. */
-export const bustBox = (): HTMLElement => h('span', { class: 'box box-bust', title: 'Bust' }, 'BUST');
-/** The green GEM box, its title the kind. */
-export const gemBox = (kind: string): HTMLElement => h('span', { class: 'box box-gem', title: kind }, 'GEM');
+const SVG = 'http://www.w3.org/2000/svg';
+const svg = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string>): SVGElementTagNameMap[K] => {
+  const el = document.createElementNS(SVG, tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  return el;
+};
+/** A cut stone seen from the front on a 24 x 24 box: a flat table on top, shoulders at the girdle, a pointed bottom. */
+const STONE = '7,3.5 17,3.5 22.5,9 12,21.5 1.5,9';
+/**
+ * The gem or bust mark, drawn, never a word (Ruling N.15): a green cut stone with a few facet lines for a gem; the same stone in the bust red with a crack through it, from the top to
+ * the point, in the page's background colour, for a bust. Told apart by shape alone. `title`: the gem's kind, or "Bust".
+ */
+export function gemMark(kind: 'gem' | 'bust', size: number, title: string): SVGSVGElement {
+  const el = svg('svg', { class: `mark mark-${kind}`, width: String(size), height: String(size), viewBox: '0 0 24 24', role: 'img', 'aria-label': title });
+  const t = svg('title', {});
+  t.textContent = title;
+  el.append(t, svg('polygon', { points: STONE, fill: 'currentColor', 'stroke-linejoin': 'round' }));
+  if (kind === 'gem') {
+    // The girdle, the crown's two facets down from the table, and the pavilion's two down to the point.
+    el.append(svg('path', { class: 'facet', d: 'M1.5 9H22.5M7 3.5L9.5 9M17 3.5L14.5 9M9.5 9L12 21.5M14.5 9L12 21.5', fill: 'none', 'stroke-width': '1.1', 'stroke-linejoin': 'round' }));
+  } else {
+    el.append(svg('polyline', { class: 'crack', points: '11,3 14,8 10,11.5 14,15 11.5,18.5 12,22', fill: 'none', 'stroke-width': '2.4', 'stroke-linejoin': 'miter', 'stroke-linecap': 'butt' }));
+  }
+  return el;
+}
 export const SURE_WORD = { low: 'LOW', medium: 'MEDIUM', high: 'HIGH' } as const;
 
 /** The grade mark: the letter in a box, tinted by tier. */
@@ -196,11 +217,13 @@ export function prospectPanel(v: ProspectPanelView, opts: PanelOptions): HTMLEle
   const bio = [r.scouted && !v.real ? r.type ?? '?' : r.type, r.position, String(r.age), sizeText(v.bio.height, v.bio.weight), v.bio.shoots, r.team].filter((x): x is string => x !== null);
   const root = h('div', { class: `pp${opts.card ? ' card' : ''}`, 'data-prospect': r.id },
     h('div', { class: 'pp-top' },
-      h('div', { class: `pp-head mono-line${gem ? ' gem' : ''}` }, v.headline.join(' · ')),
+      h('div', { class: `pp-head mono-line${gem ? ' gem' : ''}` },
+        gem ? gemMark('gem', 16, r.gemKind ?? 'Gem') : null,
+        h('span', { class: 'pp-head-text' }, (gem ? [v.headline[0]!.replace(/^◆\s*/, ''), ...v.headline.slice(1)] : v.headline).join(' · '))),
       opts.onClose === undefined ? null : h('button', { type: 'button', class: 'tb pp-close', 'data-act': 'close', onclick: opts.onClose }, 'Close')),
     h('div', { class: 'pp-title' },
       h('h2', { class: 'pp-name' }, opts.card ? r.name : h('a', { href: `#/prospect/${encodeURIComponent(r.id)}`, class: 'plink' }, r.name)),
-      v.report?.bust === true ? bustBox() : null,
+      v.report?.bust === true ? gemMark('bust', 22, 'Bust') : null,
       star),
     h('div', { class: 'pp-stars' },
       r.stars === null ? h('span', { class: 'pp-q', title: 'Not scouted' }, '?') : stars(r.stars, { cls: `pot pot-${r.sure ?? 'medium'}` }),

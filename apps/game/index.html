@@ -969,8 +969,9 @@ table.prospects th button.sort { font: inherit; letter-spacing: inherit; }
 table.prospects tbody tr { cursor: pointer; }
 table.prospects tbody tr.sel td { background: var(--raised); }
 table.prospects tbody tr.sel td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
-/* A name and a comp wrap rather than clip, whatever their length. */
-table.prospects td.c-name, table.prospects td.c-comp { white-space: normal; overflow-wrap: break-word; line-height: 1.2; text-overflow: clip; }
+/* A name wraps rather than clips, whatever its length; a comp stays on one line, cut with an ellipsis, the whole name in its title. */
+table.prospects td.c-name { white-space: normal; overflow-wrap: break-word; line-height: 1.2; text-overflow: clip; }
+table.prospects td.c-comp { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 table.prospects td.c-name { font-weight: 600; }
 table.prospects td.c-name a { font-weight: 600; white-space: normal; overflow-wrap: anywhere; }
 table.prospects td.c-lg { white-space: normal; overflow-wrap: anywhere; line-height: 1.15; }
@@ -980,7 +981,8 @@ table.prospects td.c-gr .tg { font-size: 12px; padding: 3px 5px; }
 table.prospects .m-star { color: var(--accent); font-weight: 400; }
 table.prospects .m-word { margin-left: 4px; color: var(--note); font: 700 18px/1 var(--serif); vertical-align: -1px; }
 table.prospects .stars.pot { font-size: 18px; }
-table.prospects th.c-call, table.prospects td.c-call { width: 94px; text-align: left; }
+table.prospects th.c-call, table.prospects td.c-call { width: 94px; text-align: center; }
+table.prospects td.c-call .mark { vertical-align: middle; }
 table.prospects th.c-rk, table.prospects td.c-rk { width: 29px; }
 table.prospects th.c-our, table.prospects td.c-our { width: 29px; }
 table.prospects th.c-pick, table.prospects td.c-pick { width: 64px; }
@@ -1130,10 +1132,14 @@ table.staff td.staff-name { font-weight: 600; }
 
 /* The boxes of the contract screens: how a deal ends and its clause. */
 .bx { display: inline-block; padding: 1px 5px; border: 1px solid currentColor; border-radius: 3px; font: 700 11px/1.3 var(--mono); letter-spacing: .08em; white-space: nowrap; vertical-align: middle; }
-.box { display: inline-block; padding: 1px 5px; border: 1px solid currentColor; border-radius: 3px; font: 700 11px/1.3 var(--mono); letter-spacing: .08em; white-space: nowrap; vertical-align: middle; }
-.box-bust { color: var(--loss); background: rgba(240, 138, 122, .12); }
-.box-gem { color: var(--win); background: rgba(143, 214, 160, .12); }
-.pp-title .box { margin-right: auto; }
+/* The gem and bust marks: a drawn stone, green; the same stone red and cracked (gemMark). Facet lines and the crack in the page's background colour. */
+.mark { display: inline-block; flex: none; vertical-align: middle; overflow: visible; }
+.mark-gem { color: var(--win); }
+.mark-bust { color: var(--loss); }
+.mark .facet { stroke: var(--bg); opacity: .55; }
+.mark .crack { stroke: var(--bg); }
+.pp-title .mark { margin-right: auto; }
+.pp-head .mark { margin-right: 6px; vertical-align: -3px; }
 .bx-ufa { color: var(--loss); background: rgba(240, 138, 122, .12); }
 .bx-rfa { color: var(--accent); background: rgba(232, 184, 74, .12); }
 .bx-nmc { color: var(--loss); background: rgba(240, 138, 122, .12); }

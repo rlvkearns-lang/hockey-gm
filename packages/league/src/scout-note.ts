@@ -122,6 +122,9 @@ export const pickPart = <T>(pool: readonly T[], place: number, offset: number): 
 /** The number after the dash in a generated prospect's id (`p2027-14`: 14); any other id by its hash. */
 const placeOf = (id: string): number => { const m = /^p\d+-(\d+)$/.exec(id); return m === null ? hashString(id) : Number(m[1]); };
 
+/** The side a scout argues by how he feels (a `fine` man: the side with more weight, or the plus side for a man at the top or with a standout). */
+const PLUS_FEELINGS: readonly Feeling[] = ['must', 'for', 'fine'];
+
 const parsed = (list: readonly string[]): Part[] => list.map(parsePart);
 const PARTS = {
   plus: Object.fromEntries(Object.entries(BITS.plus).map(([k, v]) => [k, parsed(v)])) as Record<string, Part[]>,
@@ -164,33 +167,51 @@ const isCharacter = (key: string): boolean => !key.startsWith('+') && (ENTRY[key
 const slotsOk = (text: string, slots: Record<string, string>): boolean => [...text.matchAll(/\{(\w+)\}/g)].every((m) => slots[m[1]!] !== undefined);
 const fill = (text: string, slots: Record<string, string>): string => text.replace(/\{(\w+)\}/g, (_, k: string) => slots[k] ?? '');
 
-/** The side a scout argues by how he feels (a `fine` man: the side with more weight). */
-const PLUS_FEELINGS: readonly Feeling[] = ['must', 'for', 'fine'];
 
 /** A part fits this man, this scout and this note's slots. */
 const usable = (p: Part, input: NoteInput): boolean => fits(p.need, input.body) && (p.tone === null || p.tone === input.persona.tone) && slotsOk(p.text, input.slots);
 
+/** A finding is strong enough for the strong way of saying it, class-wide claims and all: `topStrength` x `show` or more (a trait on a like's units), in a man the staff rates high. */
+const realStrong = (f: NoteInput['found'][number], input: NoteInput): boolean => input.high && f.strength >= N.topStrength * F.show;
+
 /**
- * His standout: the one known good finding that is outstanding (the `top` test: a strong finding, `topStrength` x `show` or more, in a man the staff rates high) and has a `top` piece
- * he can say of this man; the strongest when there are two. Null for most men.
+ * The finding a note leads with and how: a man both lists and ours have at the top, whom the scout likes (must, for, fine), is talked about for what puts him there: his best known
+ * trait (the card's first Strength), said as strong praise; a piece with a class-wide claim (`class`) only when the trait is really that strong. Anyone else: his standout, the one known
+ * good finding that is outstanding (`realStrong`) and has a `top` piece he can say of this man, the strongest when there are two. Null for most men.
  */
-export function standoutOf(input: NoteInput): string | null {
-  if (!input.high) return null;
-  const strong = N.topStrength * F.show;
+function leadOf(input: NoteInput): { key: string; wide: boolean } | null {
+  if (input.standing === 'top' && PLUS_FEELINGS.includes(input.feeling)) {
+    const best = input.found.filter((f) => f.side === 'plus' && f.key.startsWith('+')).sort((a, b) => b.strength - a.strength || (a.key < b.key ? -1 : 1))[0];
+    if (best !== undefined) {
+      const wide = realStrong(best, input);
+      if ((PARTS.plus[best.key] ?? []).some((p) => p.top && (wide || p.wide !== true) && usable(p, input))) return { key: best.key, wide };
+    }
+  }
   let best: NoteInput['found'][number] | null = null;
   for (const f of input.found) {
-    if (f.side !== 'plus' || f.strength < strong || !(PARTS.plus[f.key] ?? []).some((p) => p.top && usable(p, input))) continue;
+    if (f.side !== 'plus' || !realStrong(f, input) || !(PARTS.plus[f.key] ?? []).some((p) => p.top && usable(p, input))) continue;
     if (best === null || f.strength > best.strength || (f.strength === best.strength && f.key < best.key)) best = f;
   }
-  return best?.key ?? null;
+  return best === null ? null : { key: best.key, wide: true };
 }
+
+/** His standout: the finding a note leads with, said the strong way (`leadOf`); null for most men. */
+export function standoutOf(input: NoteInput): string | null {
+  return leadOf(input)?.key ?? null;
+}
+
+/** A note on a man at the top that the scout likes opens on what puts him there: no first sentence about the lists before it. */
+const topLead = (input: NoteInput): boolean => input.standing === 'top' && PLUS_FEELINGS.includes(input.feeling) && leadOf(input) !== null;
+
+/** The texts of the pieces that are themselves about a night he watched (`night`): a note with one tells no other night. */
+const NIGHT = new Set([...Object.values(PARTS.plus), ...Object.values(PARTS.minus)].flat().filter((p) => p.night === true).map((p) => p.text));
 
 /**
  * Each side's sayable findings, heaviest first (his standout first of all), each with the piece he would say of it; of two findings about one thing only the heavier (or the standout) is kept.
  */
 function sidesOf(input: NoteInput): Record<Side, Chosen[]> {
   const { scout, persona, prospectId, high, found } = input, place = placeOf(prospectId);
-  const strong = N.topStrength * F.show, stand = standoutOf(input);
+  const strong = N.topStrength * F.show, lead = leadOf(input), stand = lead?.key ?? null;
   const weigh = (f: NoteInput['found'][number]): number => {
     const jitter = 1 + N.jitter * (2 * unit(hashString(`${scout.id}|${prospectId}|${f.key}`)) - 1);
     const lean = leansTo(scout.leaning, f.key) ? 1 + N.lean : 1;
@@ -201,8 +222,8 @@ function sidesOf(input: NoteInput): Record<Side, Chosen[]> {
     const list = PARTS[f.side][f.key];
     if (list === undefined) return null;
     const isStand = f.side === 'plus' && f.key === stand;
-    // The standout is said the strong way.
-    const ok = list.filter((p) => usable(p, input) && (isStand ? p.top : !p.top || (high && f.strength >= strong)));
+    // The standout is said the strong way (a class-wide claim only when it is really that strong).
+    const ok = list.filter((p) => usable(p, input) && (isStand ? p.top && (lead!.wide || p.wide !== true) : !p.top || (high && f.strength >= strong)));
     return ok.length === 0 ? null : pickPart(ok, place, hashString(`${scout.id}|${f.side}|${f.key}`)).text;
   };
   const seen = new Set<string>(), sides: Record<Side, Chosen[]> = { plus: [], minus: [] };
@@ -270,7 +291,7 @@ export function noteParts(input: NoteInput): { lead: string | null; pieces: { ke
   if (pieces.length === 0) return { lead: null, pieces: [], saw: null, push: null, flipped: picked.flipped };
   const { seed, scout, prospectId, feeling } = input, key = `${seed}|${scout.id}|${prospectId}`, h = hashString(`join|${key}`);
   const likes = PLUS_FEELINGS.includes(feeling);
-  let lead = feeling !== 'fine' && unit(hashString(`lead|${key}`)) < N.lead ? sentenceOf(PARTS.lead[feeling], input, `lead:${feeling}`) : null;
+  let lead = feeling !== 'fine' && !topLead(input) && unit(hashString(`lead|${key}`)) < N.lead ? sentenceOf(PARTS.lead[feeling], input, `lead:${feeling}`) : null;
   // Speaking from the other side (nothing he holds against a man he is against is known yet, or nothing he likes in a man he wants), he says the turn: he still would not, or still would.
   // A man at the top he is fine with gets the pushes said of a kid everybody has at the very top; one he must have or is for keeps the urgency of those.
   const pushList = picked.flipped ? (likes ? PARTS.turn.for : PARTS.turn.against) : PARTS.push[input.standing === 'top' && feeling === 'fine' ? 'top' : feeling];
@@ -279,7 +300,9 @@ export function noteParts(input: NoteInput): { lead: string | null; pieces: { ke
   // The night.
   let saw: string | null = null;
   const night = input.night;
-  if (!picked.standout && night !== undefined && night !== null && (likes ? night.good : night.bad) && unit(hashString(`saw|${key}`)) < N.saw) {
+  // A piece that is itself a night he watched is the night of this note.
+  const toldNight = pieces.some((p) => NIGHT.has(p.text));
+  if (!picked.standout && !toldNight && night !== undefined && night !== null && (likes ? night.good : night.bad) && unit(hashString(`saw|${key}`)) < N.saw) {
     const slots = { did: night.did, opp: night.opponent };
     const ok = PARTS.saw[likes ? 'good' : 'bad'].filter((p) => fill(p.text, slots).length <= SAW_MAX);
     if (ok.length > 0) {

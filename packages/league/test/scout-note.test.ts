@@ -154,11 +154,13 @@ describe('who gets a note, over the 2027 class of two seeds, each scout alone at
     }
   });
 
-  it('no top piece on a man whose range tops out under the line, nor for a finding under the strong line', () => {
+  it('no top piece on a man whose range tops out under the line, nor for a finding under the strong line (but the strong praise a top man he likes opens on, never a class-wide one)', () => {
     let tops = 0;
     for (const x of sample) {
-      for (const pc of piecesOf(x.input)) {
+      for (const [i, pc] of piecesOf(x.input).entries()) {
         if (!PART.get(pc.text)!.top) continue;
+        // A man at the top he likes opens on his best trait said as strong praise (final fix A2): a piece with no class-wide claim needs no strong line.
+        if (i === 0 && x.input.standing === 'top' && ['must', 'for', 'fine'].includes(x.input.feeling) && pc.key === standoutOf(x.input) && PART.get(pc.text)!.wide !== true) continue;
         tops++;
         expect(x.view.range[1], `${x.p.id} ${pc.text}`).toBeGreaterThanOrEqual(N.topCeil);
         expect(x.input.found.find((f) => f.key === pc.key)!.strength).toBeGreaterThanOrEqual(N.topStrength * F.show);
@@ -550,5 +552,69 @@ describe('fewer things, said with more weight', () => {
       expect(BITS.turn.against.map((r) => parsePart(r).text), t).toContain(parts.push);
     }
     expect(n).toBeGreaterThan(100);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Final fix: the top of the class talks about what puts him there; not two nights in a row
+
+/** The claims over a whole class or everyone a scout has seen, as the bank's `class` mark covers them. */
+const CLASS_WIDE = /in (this|the) class|I've seen this year|as good as I've seen|as quick as I've seen|as high as I've seen|best hands in tight I've seen|nobody's better|nobody outworks|nobody gets across|nobody in (this|the) class/i;
+
+describe('a man at the top he likes (final fix A2)', () => {
+  it('opens on strong praise of his best known trait, on his card; a class-wide claim only at the strong line; facts.standout set and decides the plus side', () => {
+    let n = 0, wide = 0;
+    for (const x of [...noted(), ...playedNoted()]) {
+      if (x.input.standing !== 'top' || !['must', 'for', 'fine'].includes(x.input.feeling)) continue;
+      const traits = x.input.found.filter((f) => f.side === 'plus' && f.key.startsWith('+')).sort((a, b) => b.strength - a.strength);
+      if (traits.length === 0) continue;
+      n++;
+      const parts = noteParts(x.input), first = parts.pieces[0]!, part = PART.get(first.text)!, where = `${x.p.id}: ${x.rep.said!.text}`;
+      expect(parts.lead, where).toBeNull();
+      expect(first.side, where).toBe('plus');
+      expect(first.key, where).toBe(traits[0]!.key);
+      expect(x.rep.strengths[0]!.tag, where).toBe(first.key.slice(1));            // the card's first Strength
+      expect(part.top, where).toBe(true);
+      expect(x.rep.said!.text.startsWith(fill(first.text, x.input.slots).charAt(0).toUpperCase() + fill(first.text, x.input.slots).slice(1)), where).toBe(true);
+      const strong = x.view.range[1] >= N.topCeil && traits[0]!.strength >= N.topStrength * F.show;
+      if (part.wide === true || CLASS_WIDE.test(first.text)) { wide++; expect(strong, where).toBe(true); }
+      expect(x.rep.facts!.standout, where).not.toBeNull();
+      expect(x.rep.facts!.decides[0], where).toBe(BITS.plus[first.key]!.find((r) => !r.includes('|') && !r.includes('{')));
+    }
+    console.log(`top men he likes with a known trait: ${n}, class-wide openings ${wide}`);
+    expect(n).toBeGreaterThan(20);
+  });
+
+  it('a top man he is against or a bust on is argued as before: no top lead', () => {
+    for (const x of sample.filter((y) => y.views === 5).slice(0, 300)) for (const feeling of ['against', 'bust'] as const) {
+      const input = { ...x.input, feeling, standing: 'top' as const };
+      const stand = standoutOf(input);
+      // Only a real standout (strong, in a man rated high) is said the strong way.
+      if (stand !== null) expect(x.view.range[1]).toBeGreaterThanOrEqual(N.topCeil);
+      if (stand !== null) expect(input.found.find((f) => f.key === stand)!.strength).toBeGreaterThanOrEqual(N.topStrength * F.show);
+    }
+  });
+
+  it('a trait finding is weighed on a like\'s units: found holds the trait\'s strength times traitScale', () => {
+    const x = sample.find((y) => y.views === 5 && y.input.found.some((f) => f.key.startsWith('+')))!;
+    const by = readOf(x.st, x.p)!.reads[0]!, raw = findingsOf(x.st, x.p, by).filter((f) => f.kind === 'trait');
+    for (const f of x.input.found.filter((y) => y.key.startsWith('+'))) expect(f.strength).toBeCloseTo(raw.find((r) => r.key === f.key)!.strength * N.traitScale, 6);
+    expect(N.traitScale).toBe(2);
+  });
+});
+
+describe('not two nights in a row (final fix A3)', () => {
+  it('a note whose piece is itself a night he watched tells no other night', () => {
+    let withNight = 0, both = 0;
+    for (const x of played) for (const talk of [1, 2, 3] as const) for (const feeling of ['for', 'fine', 'against'] as const) {
+      const input = { ...x.input, feeling, persona: { ...x.input.persona, talk } };
+      const parts = noteParts(input);
+      if (!parts.pieces.some((pc) => PART.get(pc.text)!.night === true)) continue;
+      withNight++;
+      if (parts.saw !== null) both++;
+    }
+    console.log(`notes with a night piece: ${withNight}`);
+    expect(withNight).toBeGreaterThan(20);
+    expect(both).toBe(0);
   });
 });
