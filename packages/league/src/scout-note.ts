@@ -124,6 +124,12 @@ export type NoteInput = {
    */
   again?: true;
   heard?: readonly string[];
+  /**
+   * Set by a second letter only: what moved since he last wrote (the letter's first sentence says it). `surer`: his push is one of the stronger half of its list (`strong`), so it
+   * is never softer than before; `cooler`: one of the softer half, and for a man he still likes he gives a worry he has not told in place of more praise (with none, no good night
+   * either: his push alone). Absent: as `same`.
+   */
+  moved?: 'surer' | 'cooler' | 'same';
 };
 /** A game the staff watched, as a note can tell it: `good` (a skater with a point, a goalie at .920 or better) for a man he likes, `bad` (no point, under .900) for one he does not. */
 export type Night = { did: string; opponent: string; good: boolean; bad: boolean; /** A night worth a letter of its own: two points or more (a goalie: a good night). */ big?: boolean };
@@ -178,11 +184,23 @@ function topicOf(key: string): string {
 /** A finding about the kind of man he is (not a rating, a body or a number). */
 const isCharacter = (key: string): boolean => !key.startsWith('+') && (ENTRY[key] === undefined || ENTRY[key]!.group === 'character');
 
+const patterns = new Map<string, RegExp>();
+/** A bank text as a pattern of what was said with it, lower-case: its slots read as any words ("I'd take him before {board}." was said of any man at any number). */
+function patternOf(text: string): RegExp {
+  let re = patterns.get(text);
+  if (re === undefined) {
+    re = new RegExp(text.toLowerCase().split(/\{\w+\}/).map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.+?'));
+    patterns.set(text, re);
+  }
+  return re;
+}
+/** Whether he said this bank text lately (`NoteInput.told`), of this man or another (its slots filled any way). */
+const saidLately = (text: string, input: NoteInput): boolean => { const re = patternOf(text); return (input.told ?? []).some((x) => re.test(x)); };
 /** The parts he has not said lately (`NoteInput.told`), or all of them when he has said every one. */
 function freshOf(list: Part[], input: NoteInput): Part[] {
   const told = input.told;
   if (told === undefined || told.length === 0) return list;
-  const fresh = list.filter((p) => { const t = fill(p.text, input.slots).toLowerCase(); return !told.some((x) => x.includes(t)); });
+  const fresh = list.filter((p) => !saidLately(p.text, input));
   return fresh.length > 0 ? fresh : list;
 }
 /** A night he has already told (its line and the other team are in something he said lately). */
@@ -266,9 +284,16 @@ function sidesOf(input: NoteInput): Record<Side, Chosen[]> {
     const t = topicOf(c.key);
     if (said.has(t)) sides[c.side].splice(sides[c.side].indexOf(c), 1); else said.add(t);
   }
+  // Two findings that read as one man said both ways ("uses his size" and "a bit light"): only the heavier is said.
+  for (const [a, b] of CLASH_PAIRS) {
+    const x = sides.plus.find((c) => c.key === a), y = sides.minus.find((c) => c.key === b);
+    if (x !== undefined && y !== undefined) { const drop = first(x, y) <= 0 ? y : x; sides[drop.side].splice(sides[drop.side].indexOf(drop), 1); }
+  }
   for (const s of ['plus', 'minus'] as const) sides[s].sort(first);
   return sides;
 }
+/** A good finding and a worry that are not said in one note. */
+const CLASH_PAIRS: readonly (readonly [string, string])[] = [['usesSize', 'thin']];
 
 /** The findings of each side a note can speak of, in the order he reaches for them (the order `piecesOf` keeps): for the facts the page hands on. */
 export function orderOf(input: NoteInput): Record<Side, string[]> {
@@ -293,6 +318,11 @@ function chosen(input: NoteInput): { list: Chosen[]; flipped: boolean; standout:
     // A second letter: one finding he has not told the GM about before, if any.
     const heard = input.heard ?? [];
     const isNew = (c: Chosen): boolean => !(PARTS[c.side][c.key] ?? []).some((p) => { const t = fill(p.text, input.slots).toLowerCase(); return t !== '' && heard.some((h) => h.includes(t)); });
+    // He has cooled on a man he still likes: what cooled him (a worry he has not told), not more praise; or nothing but his push.
+    if (input.moved === 'cooler' && own === 'plus') {
+      const worry = sides.minus.find(isNew);
+      return { list: worry === undefined ? [] : [worry], flipped, standout: false };
+    }
     const pick = sides[own].find(isNew);
     return { list: pick === undefined ? [] : [pick], flipped, standout: false };
   }
@@ -329,28 +359,42 @@ export function noteParts(input: NoteInput): { lead: string | null; pieces: { ke
   if (pieces.length === 0 && !again) return { lead: null, pieces: [], saw: null, push: null, flipped: picked.flipped };
   const { seed, scout, prospectId, feeling } = input, key = `${seed}|${scout.id}|${prospectId}`, h = hashString(`join|${key}`);
   const likes = PLUS_FEELINGS.includes(feeling);
+  // A second letter about a man he still likes but has cooled on: with no worry to give, no good night either (that would be praise alone).
+  const cooled = again && input.moved === 'cooler' && likes && !picked.flipped && !pieces.some((p) => p.side === 'minus'), nightGood = likes;
+  // A first letter (a letter, not an `again` one): he is writing to his boss, not reading the card back.
+  const firstLetter = input.cap !== undefined && !again;
   let lead = !again && feeling !== 'fine' && !topLead(input) && unit(hashString(`lead|${key}`)) < N.lead ? sentenceOf(PARTS.lead[feeling], input, `lead:${feeling}`) : null;
   // Speaking from the other side (nothing he holds against a man he is against is known yet, or nothing he likes in a man he wants), he says the turn: he still would not, or still would.
   // A man at the top he is fine with gets the pushes said of a kid everybody has at the very top; one he must have or is for keeps the urgency of those.
   const pushList = picked.flipped ? (likes ? PARTS.turn.for : PARTS.turn.against) : PARTS.push[input.standing === 'top' && feeling === 'fine' ? 'top' : feeling];
   // A push with a class-wide claim (`class`) only for a man with a real standout.
   const wideOk = leadOf(input)?.wide === true;
-  const pushKind = picked.flipped ? `turn:${likes}` : `push:${feeling}`, pushPool = (pushList ?? []).filter((p) => wideOk || p.wide !== true);
-  let push = picked.flipped || again || unit(hashString(`push|${key}`)) < N.push[feeling] ? sentenceOf(pushPool, input, pushKind, lead?.includes('{board}') === true) : null;
+  const pushKind = picked.flipped ? `turn:${likes}` : `push:${feeling}`, wide = (pushList ?? []).filter((p) => wideOk || p.wide !== true);
+  // A second letter that says he is surer pushes from the stronger half of the list; one that says he cooled, from the softer half (when the list has such a half for this man).
+  const half = again && !picked.flipped && (input.moved === 'surer' || input.moved === 'cooler') ? wide.filter((p) => (p.strong === true) === (input.moved === 'surer')) : wide;
+  const pushPool = half.some((p) => usable(p, input)) ? half : wide;
+  // A man he must have: his first letter says what he would do about it.
+  const keepPush = firstLetter && feeling === 'must' && !picked.flipped;
+  let push = picked.flipped || again || keepPush || unit(hashString(`push|${key}`)) < N.push[feeling] ? sentenceOf(pushPool, input, pushKind, lead?.includes('{board}') === true) : null;
   // The night.
   let saw: string | null = null;
   const night = input.night;
   // A piece that is itself a night he watched is the night of this note.
   const toldNight = pieces.some((p) => NIGHT.has(p.text));
-  if (!picked.standout && !toldNight && night !== undefined && night !== null && !nightTold(night, input) && (likes ? night.good : night.bad) && (again || unit(hashString(`saw|${key}`)) < N.saw)) {
-    const slots = { did: night.did, opp: night.opponent };
-    const ok = PARTS.saw[likes ? 'good' : 'bad'].filter((p) => fill(p.text, slots).length <= SAW_MAX);
-    if (ok.length > 0) {
-      // A team whose name ends in a full stop ("Skelleftea Jr.") ends the sentence with it.
-      saw = cap(fill(pickPart(ok, placeOf(prospectId), hashString(`${scout.id}|saw:${likes}`)).text, slots)).replace(/\.\./g, '.');
-      const most = (input.persona.talk === 3 ? 3 : 2) + (input.more ?? 0);
-      if (pieces.length >= most) pieces = dropLightest(pieces, false);
-    }
+  const canTell = !cooled && !picked.standout && !toldNight && night !== undefined && night !== null && !nightTold(night, input) && (nightGood ? night.good : night.bad);
+  /** A sentence of the night (filled), not one he said lately; only `mine` ones (I, me, we, you) when asked. */
+  const sawLine = (mine: boolean): string | null => {
+    const slots = { did: night!.did, opp: night!.opponent };
+    const ok = PARTS.saw[nightGood ? 'good' : 'bad'].filter((p) => fill(p.text, slots).length <= SAW_MAX && (!mine || PERSONAL.test(p.text)));
+    if (ok.length === 0) return null;
+    const fresh = ok.filter((p) => !saidLately(p.text, input));
+    // A team whose name ends in a full stop ("Skelleftea Jr.") ends the sentence with it.
+    return cap(fill(pickPart(fresh.length > 0 ? fresh : ok, placeOf(prospectId), hashString(`${scout.id}|saw:${nightGood}`)).text, slots)).replace(/\.\./g, '.');
+  };
+  const mostNamed = (input.persona.talk === 3 ? 3 : 2) + (input.more ?? 0);
+  if (canTell && (again || unit(hashString(`saw|${key}`)) < N.saw)) {
+    saw = sawLine(false);
+    if (saw !== null && pieces.length >= mostNamed) pieces = dropLightest(pieces, false);
   }
   const named = (): number => pieces.length + (saw === null ? 0 : 1);
   const stand = picked.standout;
@@ -360,23 +404,60 @@ export function noteParts(input: NoteInput): { lead: string | null; pieces: { ke
   const text = (): string => joinParts(lead, pieces, saw, push, input, h, picked.standout);
   while (text().length > most) {
     if (picked.flipped && lead !== null) lead = null;             // the turn is the point of a flipped note: the lead goes first
-    else if (push !== null) push = null;
+    else if (push !== null && !keepPush) push = null;
     else if (lead !== null) lead = null;
     else if (saw !== null) saw = null;
     else if (pieces.length > 1) pieces = dropLightest(pieces, stand);
+    else if (push !== null) push = null;
     else break;
     capBare();
   }
-  // The push does not say again a word of the sentence before it ("I liked it." then "..., but I like him."): another push, or none.
+  const lastSentence = (): string => joinParts(lead, pieces, saw, null, input, h, picked.standout).split(/(?<=[.!?])\s+/).pop() ?? '';
+  // The push does not say again a word of the sentence before it ("I liked it." then "..., but I like him."): another push, or none (a must man's first letter keeps his).
   if (push !== null) {
-    const before = joinParts(lead, pieces, saw, null, input, h, picked.standout).split(/(?<=[.!?])\s+/).pop() ?? '';
+    const before = lastSentence();
     if (sharesFamily(before, fill(push, input.slots))) {
-      push = sentenceOf(pushPool, input, pushKind, lead?.includes('{board}') === true, before);
-      if (push !== null && text().length > most) push = null;
+      const other = sentenceOf(pushPool, input, pushKind, lead?.includes('{board}') === true, before);
+      if (other !== null || !keepPush) push = other;
+      if (push !== null && text().length > most && !keepPush) push = null;
+    }
+  }
+  // A first letter with no I, me, we or you in it reads as the card read back: he says where he stands somewhere, in a place drawn for this man (how he opens, the night he was
+  // there, what he would do), not always the same one. Nothing changes when none fits.
+  if (firstLetter && !PERSONAL.test(text())) {
+    const tries: (() => boolean)[] = [];
+    if (lead === null && feeling !== 'fine' && !topLead(input)) {
+      tries.push(() => { lead = sentenceOf((PARTS.lead[feeling] ?? []).filter((p) => PERSONAL.test(p.text)), input, `lead:${feeling}`, push?.includes('{board}') === true); return lead !== null; });
+    }
+    if (canTell && (saw !== null || likes || named() < bareMost)) {
+      tries.push(() => {
+        const was = saw;
+        saw = sawLine(true);
+        if (saw === null) return false;
+        if (was === null && pieces.length >= mostNamed) pieces = dropLightest(pieces, false);
+        capBare();
+        return true;
+      });
+    }
+    tries.push(() => {
+      const before = lastSentence();
+      const mine = sentenceOf(pushPool.filter((p) => PERSONAL.test(p.text)), input, pushKind, lead?.includes('{board}') === true, before);
+      if (mine === null) return false;
+      push = mine;
+      return true;
+    });
+    const at = hashString(`me|${key}`) % tries.length;
+    for (let i = 0; i < tries.length; i++) {
+      const was = { lead, saw, push, pieces };
+      if (tries[(at + i) % tries.length]!() && PERSONAL.test(text()) && text().length <= most) break;
+      ({ lead, saw, push, pieces } = was);
     }
   }
   return { lead, pieces: pieces.map(({ key, side, text: t }) => ({ key, side, text: t })), saw, push, flipped: picked.flipped };
 }
+
+/** Words of a man talking to his boss: I, me, my, we, us, our, you, your (and their contractions). */
+export const PERSONAL = /\b(I|me|my|we|us|our|you|your)\b/i;
 
 /** The room a note gets for each finding he names beyond his talk (`NoteInput.more`). */
 const MORE_ROOM = 80;
@@ -453,9 +534,12 @@ function bodyOf(pieces: readonly { side: Side; text: string }[], h: number, stan
   return sentences.map((s) => `${cap(s)}.`).join(' ');
 }
 
+/** "Top {board}?" is said of a man the lists have in the first round, not "Top 61". */
+const TOP_BOARD = 32;
 /** A whole sentence of the bank (a lead or a push) for this scout and man, or null. */
 function sentenceOf(list: readonly Part[] | undefined, input: NoteInput, kind: string, noBoard = false, avoid?: string): string | null {
-  const ok = freshOf((list ?? []).filter((p) => usable(p, input) && !(noBoard && p.text.includes('{board}')) && (avoid === undefined || !sharesFamily(avoid, fill(p.text, input.slots)))), input);
+  const ok = freshOf((list ?? []).filter((p) => usable(p, input) && !(noBoard && p.text.includes('{board}')) && !(p.text.startsWith('Top {board}') && Number(input.slots.board) > TOP_BOARD)
+    && (avoid === undefined || !sharesFamily(avoid, fill(p.text, input.slots)))), input);
   return ok.length === 0 ? null : pickPart(ok, placeOf(input.prospectId), hashString(`${input.scout.id}|${kind}`)).text;
 }
 

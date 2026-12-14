@@ -11,6 +11,8 @@ import { BITS, type Feeling } from './scout-bits';
 import { fill, personasOf, sharesFamily, slotsOk, unit, type Persona } from './scout-note';
 import { splitPrefix } from './scout-tags';
 import { ourBoard } from './scouting';
+import { clean } from './said';
+import { isThinLine } from './scout-letters';
 import { remember, say, toldNow, type Call, type Message, type PersonId } from './talk';
 import { TUNING } from './tuning';
 import type { DraftPick, LeagueState, Prospect } from './types';
@@ -23,11 +25,11 @@ const lastName = (p: Prospect): string => p.name.slice(p.name.indexOf(' ') + 1);
 /** What one scout has written or said about one man: how many letters, and his last feeling and the letter it was in. */
 type Wrote = { count: number; feeling: Feeling | null; last: Message | null };
 
-/** Each scout's letters and answers about each man (`trip`, `again`, `reply`), by scout and man. */
+/** Each scout's letters and answers about each man (`trip`, `again`, `reply`), by scout and man; a "not much to tell you" is none (it is no stand on the man). */
 function wroteOf(st: LeagueState): Map<PersonId, Map<string, Wrote>> {
   const out = new Map<PersonId, Map<string, Wrote>>();
   for (const m of st.talk?.messages ?? []) {
-    if (m.from !== 'them' || m.prospect === undefined || (m.kind !== 'trip' && m.kind !== 'again' && m.kind !== 'reply')) continue;
+    if (m.from !== 'them' || m.prospect === undefined || (m.kind !== 'trip' && m.kind !== 'again' && m.kind !== 'reply') || isThinLine(m.text)) continue;
     let mine = out.get(m.who);
     if (mine === undefined) { mine = new Map(); out.set(m.who, mine); }
     const w = mine.get(m.prospect.id);
@@ -144,7 +146,7 @@ export function draftVoices(st: LeagueState): LeagueState {
 }
 
 /**
- * After any pick (`pick`, made; `st` the league just after it, its `draft.auto` true when the staff made the pick for the GM): every scout who wrote about the man taken keeps a call (his last feeling, the date of the letter it was in, the pick).
+ * After any pick (`pick`, made; `st` the league just after it, its `draft.auto` true when the staff made the pick for the GM): every scout who wrote about the man taken keeps a call (his last feeling, the date and words of the letter it was in, the pick).
  * The GM's pick: a scout whose man he took remembers it (`tookHis`) and some of the time says so (`after` / `took`); one whose must man was still there remembers being passed over
  * (`passedHis`, once a draft a man: the first time; not when the man taken is one of his) and some of the time says so (`after` / `passed`, once a draft about one man); one who called the man taken a bust remembers that (`tookHisBust`), and says
  * nothing. One memo of each kind a scout a pick; one draw a scout a pick, of `streamOf(seed, year:overall:scout, 'talk:after')`, made only when he might speak.
@@ -160,7 +162,11 @@ export function afterPick(st: LeagueState, pick: DraftPick): LeagueState {
   const calls: Call[] = [];
   for (const scout of st.scouts) {
     const w = wrote.get(scout.id)?.get(id);
-    if (w?.last != null && w.feeling !== null) calls.push({ scout: scout.id, prospect: id, name: p.name, feeling: w.feeling, date: w.last.date, pick: { year: d.year, round: pick.round, overall: pick.overall, team: pick.club } });
+    // His words on the man are the letter his feeling stood in, as the GM read it (the AI's when it was kept).
+    if (w?.last != null && w.feeling !== null) {
+      const said = clean(w.last.ai ?? w.last.text);
+      calls.push({ scout: scout.id, prospect: id, name: p.name, feeling: w.feeling, date: w.last.date, pick: { year: d.year, round: pick.round, overall: pick.overall, team: pick.club }, ...(said === '' ? {} : { said }) });
+    }
   }
   if (calls.length > 0) out = { ...out, talk: { ...out.talk!, calls: [...out.talk!.calls, ...calls].slice(-T.calls.cap) } };
   // A computer team's pick, or the staff's pick for the GM (`auto`, T.14): only the calls.

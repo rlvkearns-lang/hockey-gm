@@ -29,7 +29,8 @@ export type Message = {
 };
 export type MemoKind = 'heard' | 'sentBack' | 'tookHis' | 'passedHis' | 'tookHisBust' | 'asked';
 export type Memo = { date: string; what: MemoKind; about?: string; weight: number };
-export type Call = { scout: PersonId; prospect: string; name: string; feeling: Feeling; date: string; pick: { year: number; round: number; overall: number; team: string } };
+/** A scout's call: who, how he felt, the date of the letter that feeling stood in, where the man went; `said` the words of that letter as the GM read them (absent in an older save). */
+export type Call = { scout: PersonId; prospect: string; name: string; feeling: Feeling; date: string; pick: { year: number; round: number; overall: number; team: string }; said?: string };
 export type TalkState = { next: number; messages: Message[]; memory: Record<PersonId, Memo[]>; calls: Call[] };
 
 export function emptyTalk(): TalkState {
@@ -129,14 +130,21 @@ export function earlier(st: LeagueState, who: PersonId, prospectId: string): Mes
 
 /**
  * What a scout said lately, for his note on a man (lower-cased texts, oldest first): his last `TUNING.talk.told` messages before his latest word on that man, or his last ones of all
- * when he has said nothing of him. A note built from it does not say again what he said lately; and the note on a man reads as his latest word did when he said it.
+ * when he has said nothing of him; with what the other scouts wrote the GM that day before that word (the staff writes from one bank). A note built from it does not say again what
+ * he said lately; and the note on a man reads as his latest word did when he said it.
  */
 export function toldOf(st: LeagueState, who: PersonId, prospectId: string): string[] {
-  const mine = (st.talk?.messages ?? []).filter((m) => m.who === who && m.from === 'them');
+  const all = st.talk?.messages ?? [];
+  const mine = all.filter((m) => m.who === who && m.from === 'them');
   let end = mine.length;
   for (let i = mine.length - 1; i >= 0; i--) if (mine[i]!.prospect?.id === prospectId) { end = i; break; }
-  return mine.slice(Math.max(0, end - TUNING.talk.told), end).map((m) => m.text.toLowerCase());
+  const told = mine.slice(Math.max(0, end - TUNING.talk.told), end).map((m) => m.text.toLowerCase());
+  const latest = mine[end];
+  if (latest === undefined) return told;
+  return [...told, ...all.filter((m) => m.who !== who && m.from === 'them' && m.date === latest.date && m.id < latest.id && isWord(m)).map((m) => m.text.toLowerCase())];
 }
+/** A scout's letter or answer about a man (not a draft line). */
+const isWord = (m: Message): boolean => m.kind === 'trip' || m.kind === 'again' || m.kind === 'reply';
 
 /** What he said lately, all of it (his last `TUNING.talk.told` messages): what a word he is about to say should not repeat. */
 export function toldNow(st: LeagueState, who: PersonId): string[] {

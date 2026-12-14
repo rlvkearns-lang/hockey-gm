@@ -1,7 +1,7 @@
 /** A scout's letters after a month of viewings, a second letter when he has seen more, asking a scout, answering a letter (`scout-letters.ts`). */
 import { beforeAll, describe, expect, it } from 'vitest';
 import prospectsJson from '@hockey/data/prospects.json';
-import { thinLine } from '../src/scout-letters';
+import { movedSince, thinLine } from '../src/scout-letters';
 import { answerLetter, askScoutAbout, newLeague, sendScout, simUntil, tripScout, type LeagueState, type Message, type ProspectsFile } from '../src/index';
 import { noteInput } from '../src/report';
 import { BITS, type Feeling } from '../src/scout-bits';
@@ -44,9 +44,9 @@ const THIN = BITS.asked.thin.map((raw) => (raw.includes('|') ? raw.slice(raw.ind
 const isThin = (text: string): boolean => THIN.some((t) => new RegExp(`^${esc(t).replace(/\\\{\w+\\\}/g, '.+')}$`).test(text));
 /** The words of a letter or reply after its opening, counted. */
 const wordsOf = (t: string): number => t.split(/\s+/).filter((w) => /[a-z]/i.test(w)).length;
-/** The note input a letter is built from: at most two findings; an `again` letter one new finding, a new night and his push (T.6). */
+/** The note input a letter is built from: at most two findings; an `again` letter one new finding, a new night and his push (T.6), and what moved since his last letter (final fix wave). */
 const letterInput = (st: LeagueState, m: Message, input: NoteInput): NoteInput =>
-  m.kind === 'again' ? { ...input, cap: 2, again: true, heard: before(st, m).map((x) => x.text.toLowerCase()) } : { ...input, cap: 2 };
+  m.kind === 'again' ? { ...input, cap: 2, again: true, heard: before(st, m).map((x) => x.text.toLowerCase()), moved: movedSince(before(st, m).pop()!, m.feeling!, m.knew!)?.moved ?? 'same' } : { ...input, cap: 2 };
 /** What he wrote or said about the man before this message (his letters and answers), newest last. */
 const before = (st: LeagueState, m: Message): Message[] => (st.talk?.messages ?? []).filter((x) => x.id < m.id && x.who === m.who && x.from === 'them' && x.prospect?.id === m.prospect?.id && ['trip', 'again', 'reply'].includes(x.kind));
 
@@ -432,7 +432,8 @@ describe('asking a scout', () => {
 
 describe('answering a letter', () => {
   it('again sends the scout back and says so; noted is heard; a second answer throws', () => {
-    const st = months.get(5)!.at(-1)!;
+    // March 1: a month step (April) is still to come (on April 1 "See him again" is too late: final fix wave).
+    const st = months.get(5)![4]!;
     const m = letters(st).find((x) => x.choices?.some((c) => c.key === 'again'))!;
     const back = answerLetter(st, m.id, 'again');
     expect(back.sent).toContain(m.prospect!.id);
@@ -449,7 +450,7 @@ describe('answering a letter', () => {
   });
 
   it('again on a man already sent: the answer is kept, no second trip', () => {
-    const st = months.get(5)!.at(-1)!;
+    const st = months.get(5)![4]!;
     const m = letters(st).find((x) => x.choices?.some((c) => c.key === 'again'))!;
     const sent = sendScout(st, m.prospect!.id);
     const back = answerLetter(sent, m.id, 'again');
@@ -460,7 +461,7 @@ describe('answering a letter', () => {
   });
 
   it('again on a man picked or out of the class since the letter: He is gone / Not in this class, the letter stays open and Noted still works', () => {
-    const st = months.get(5)!.at(-1)!;
+    const st = months.get(5)![4]!;
     const m = letters(st).find((x) => x.choices?.some((c) => c.key === 'again'))!;
     const picked = { ...st, prospects: st.prospects!.map((q) => (q.id === m.prospect!.id ? { ...q, club: 'OTT' } : q)) };
     expect(() => answerLetter(picked, m.id, 'again')).toThrow('He is gone');

@@ -227,6 +227,20 @@ describe('the sentences of a watched night and of the turn (Task 2)', () => {
     }
   });
 
+  it('never says "next to none" (it means almost nothing): the strongest praise is "second to none" (final fix wave)', () => {
+    for (const r of rows) expect(/next to none/i.test(r.part.text), r.raw).toBe(false);
+    expect(rows.filter((r) => /second to none/.test(r.part.text) && r.part.top).length).toBe(9);
+  });
+
+  it('marks a stronger half of each feeling\'s pushes (`strong`), and only pushes (final fix wave)', () => {
+    for (const f of ['must', 'for', 'against', 'bust'] as const) {
+      const n = BITS.push[f].filter((r) => parsePart(r).strong === true).length;
+      expect(n, f).toBeGreaterThanOrEqual(4);
+      expect(n, f).toBeLessThan(BITS.push[f].length);
+    }
+    for (const r of rows) if (r.where !== 'push') expect(r.part.strong, r.raw).toBeUndefined();
+  });
+
   it('says "wants the puck on his stick in the slot" of a forward only', () => {
     const r = BITS.plus['+shot']!.map(parsePart).find((x) => x.text === 'wants the puck on his stick in the slot')!;
     expect(r.need).toContain('F');

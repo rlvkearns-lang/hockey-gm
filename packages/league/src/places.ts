@@ -52,6 +52,15 @@ export function displayTeam(raw: string, rawLeague?: string): string {
   }).join(' ');
 }
 
+/**
+ * A team's name as a person says it: a word the data has in capitals that reads as a word, not letters ("HOLY Angels", "NEW Hampshire", "Karlovy VARY"), in ordinary case; a
+ * team's letters (HIFK, CSKA, AIK, JYP, HV 71, LOKO-76) stay as they are. A word reads as a word when it stands alone (no hyphen or number on it), starts with a consonant,
+ * has a vowel (a Y at its end counts) and no two consonants side by side. For words a person reads only; the names the data and the saves hold are untouched.
+ */
+export function spokenTeam(name: string): string {
+  return name.replace(/(?<![\w-])[A-Z]{3,}(?![\w-])/g, (w) => (/^[^AEIOU]/.test(w) && /[AEIOU]|Y$/.test(w) && !/[^AEIOUY]{2}/.test(w.replace(/Y$/, 'A')) ? w[0]! + w.slice(1).toLowerCase() : w));
+}
+
 /** The countries under the "Other" share, with the weight each is drawn by. */
 export const OTHER_COUNTRIES: readonly (readonly [string, number])[] = [['LVA', 8], ['NOR', 5], ['DNK', 4], ['AUT', 2]];
 /** The share key of a country code: the code itself when it has its own share, else "Other". */

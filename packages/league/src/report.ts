@@ -23,6 +23,7 @@ import { TUNING } from './tuning';
 import type { ClubState, LeagueState, Prospect, Scout } from './types';
 import { hashString } from './util';
 import { toldOf } from './talk';
+import { spokenTeam } from './places';
 import { CONCERN_LABEL, STRENGTH_LABEL, type ConcernTag, type Standing, type StrengthTag } from './scout-tags';
 
 const S = TUNING.scouting;
@@ -335,7 +336,7 @@ const feet = (inches: number): string => `${Math.floor(inches / 12)}'${inches % 
 
 /** The slots a scout's paragraph can fill for this man: only the ones that exist (a goalie or a man with no line this season has no points). */
 function slotsOf(st: LeagueState, p: Prospect, comp: Report['comp']): Record<string, string> {
-  const slots: Record<string, string> = { last: p.name.slice(p.name.indexOf(' ') + 1), height: feet(p.height), team: p.team, league: p.league };
+  const slots: Record<string, string> = { last: p.name.slice(p.name.indexOf(' ') + 1), height: feet(p.height), team: spokenTeam(p.team), league: p.league };
   const line = p.lines[p.lines.length - 1];
   if (p.position !== 'G' && line !== undefined && line[0] === firstYear(st.season) && line[2] > 0) { slots.points = String(line[3] + line[4]); slots.games = String(line[2]); }
   if (comp !== null) slots.comp = comp.name;
@@ -450,7 +451,7 @@ function sawOf(st: LeagueState, p: Prospect, feeling: Feeling): GameLine[] {
 function nightOf(g: GameLine | undefined, p: Prospect): Night | null {
   if (g === undefined) return null;
   const goalie = p.position === 'G', share = g.sa === 0 ? 0 : (g.sa - g.ga) / g.sa;
-  return { did: didOf(g, goalie), opponent: g.opponent, good: goalie ? share >= 0.92 : g.g + g.a > 0, bad: goalie ? share < 0.9 : g.g + g.a === 0, big: goalie ? share >= 0.92 : g.g + g.a >= 2 };
+  return { did: didOf(g, goalie), opponent: spokenTeam(g.opponent), good: goalie ? share >= 0.92 : g.g + g.a > 0, bad: goalie ? share < 0.9 : g.g + g.a === 0, big: goalie ? share >= 0.92 : g.g + g.a >= 2 };
 }
 
 /** The draft round a rank falls in (32 a round), at most the seventh. */

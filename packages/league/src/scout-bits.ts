@@ -49,28 +49,28 @@ export const BITS: Bits = {
   plus: {
     // ---- traits: his two best groups
     '+shot': ["can really shoot it", "night|beat a goalie clean from the top of the circle when I was there", "shot's the best part of his game", "F|wants the puck on his stick in the slot", "top class|best shot in this class", "sure|he can shoot, no question", "hedge|shot might be his best tool", "top|shoots it like a pro already", "top|wait till you see him shoot it", "top|that shot is the real thing", "top|he can score from anywhere in the zone"],
-    '+hands': ["makes plays in a phone booth", "puck sticks to him", "hands are the best part of his game", "does a lot with the puck in traffic", "top|hands are next to none", "sure|he's got hands, no doubt about it", "hedge|hands are probably his best tool", "top|puck does whatever he wants it to", "top|the hands on this kid. I don't know what else to tell you", "top|he makes the hard play look like nothing"],
+    '+hands': ["makes plays in a phone booth", "puck sticks to him", "hands are the best part of his game", "does a lot with the puck in traffic", "top|hands are second to none", "sure|he's got hands, no doubt about it", "hedge|hands are probably his best tool", "top|puck does whatever he wants it to", "top|the hands on this kid. I don't know what else to tell you", "top|he makes the hard play look like nothing"],
     '+skating': ["gets up the ice in a hurry", "edges are clean, turns on a dime", "skating's the best part of his game", "beats guys wide", "top class|best skater I've seen this year", "sure|he can flat out skate", "hedge|skating's probably what gets him noticed", "top class|nobody in this class skates like him", "top|the skating jumps out at you the first shift", "top|he can really, really skate", "top|once he gets going, he's gone"],
     '+physical': ["wins his share along the wall", "plays a hard game", "guys know when he's on the ice", "doesn't get pushed off pucks", "top|nobody wants to go into a corner with him", "sure|he's a load to handle", "hedge|seems to like the hard going", "top|plays a man's game already", "top|kids his age just bounce off him"],
     '+defence': ["breaks up a lot of plays", "you can trust him in his own end", "quiet in his own end, which is what you want", "gets his stick in lanes", "top class|best defensive kid I've seen this year", "hedge|seems to know where to be in his own end", "top|you can put him out against anybody's best", "top|you just don't get by him"],
-    '+mind': ["thinks the game well", "knows where to be before the puck gets there", "makes the simple play when it's there", "doesn't beat himself", "top|hockey sense is next to none", "hedge|seems to have a good head for the game", "top|sees things nobody else on the ice sees", "top|the way he reads a game, it's not normal for a kid"],
+    '+mind': ["thinks the game well", "knows where to be before the puck gets there", "makes the simple play when it's there", "doesn't beat himself", "top|hockey sense is second to none", "hedge|seems to have a good head for the game", "top|sees things nobody else on the ice sees", "top|the way he reads a game, it's not normal for a kid"],
     '+reflex': ["quick in the net", "night|got to a couple I thought were in", "reacts fast for a kid", "gets a piece of a lot of pucks", "top class|quickest goalie I've seen this year", "hedge|seems to have quick reflexes", "top|gets to pucks nobody else would", "top|he gets to pucks he's got no right to"],
     '+position': ["square to the puck", "plays his angles well", "doesn't give shooters much", "makes the hard save look easy", "top class|positioning is as good as I've seen at his age", "hedge|seems to read the play well from the net", "top class|reads shooters as well as anybody in the class", "top|he's always where he needs to be in that net", "top|shooters don't get anything to look at"],
-    '+glove': ["hard to beat high", "catches a lot of pucks clean", "glove and blocker are both good", "takes away the top of the net", "sure|he's got a real glove", "top|glove hand is next to none", "top|that glove is something else"],
+    '+glove': ["hard to beat high", "catches a lot of pucks clean", "glove and blocker are both good", "takes away the top of the net", "sure|he's got a real glove", "top|glove hand is second to none", "top|that glove is something else"],
     '+poise': ["calm back there", "doesn't get rattled", "handles the puck well for a goalie", "bad bounce doesn't throw him", "top class|calmest goalie I've seen this year", "hedge|seems pretty calm back there", "top|nothing gets to him back there", "top|nothing bothers this kid, nothing"],
 
     // ---- a skater's likes
     quickRelease: ["he's got a quick release", "gets it off before the goalie's set", "hits his spots", "doesn't need much room to get it off", "top class|release is as quick as I've seen", "sure|he can put it where he wants", "top class|gets it off faster than anybody in the class"],
     heavyShot: ["he's got a heavy shot", "shoots a hard puck", "goalies don't like seeing it coming", "top class|shoots it as hard as anybody in the class", "sure|he can really lean into one"],
-    passer: ["sees the ice", "puts it right on the tape", "finds the guy you didn't see", "top|passing is next to none", "hedge|seems to see things before they happen", "top|sees passes nobody else does"],
+    passer: ["sees the ice", "puts it right on the tape", "finds the guy you didn't see", "top|passing is second to none", "hedge|seems to see things before they happen", "top|sees passes nobody else does"],
     hands: ["he's got soft hands", "can make guys miss", "night|made a defenceman look silly when I was there", "top class|hands are as good as anybody's in the class", "sure|he can beat you one on one", "top|can make anybody look silly one on one"],
     netFront: ["good around the net", "gets his stick on a lot of pucks in front", "finds loose ones in the crease", "top class|best hands in tight I've seen", "sure|he'll get you the dirty ones", "top class|nobody's better at the dirty ones"],
     poise: ["calm with the puck", "doesn't panic when they come at him", "holds onto it a second longer than most", "top|the pressure doesn't touch him", "hedge|seems pretty calm out there"],
     smart: ["reads the play well", "a step ahead of the play", "knows what he's doing out there", "top class|hockey sense is as good as it gets in this class", "hedge|seems to read the game well", "top|two steps ahead of everybody out there"],
-    compete: ["he competes hard", "wins a lot of battles", "wants the puck back when he loses it", "top|compete level is next to none", "sure|he'll go through a wall for you", "top class|nobody outworks him on the puck"],
+    compete: ["he competes hard", "wins a lot of battles", "wants the puck back when he loses it", "top|compete level is second to none", "sure|he'll go through a wall for you", "top class|nobody outworks him on the puck"],
     disciplined: ["stays out of the box", "doesn't take the dumb one", "plays it clean", "sure|you won't see him in the box much"],
-    speed: ["he can really fly", "gets behind people", "night|nobody caught him the night I was there", "top class|fastest kid I've seen this year", "sure|he can flat out fly", "top class|nobody in the class can stay with him"],
-    firstStep: ["quick first step", "he's shifty on his feet", "first to a lot of loose pucks", "top|first step is next to none", "sure|he's gone before you know it", "top|gone before anybody can react"],
+    speed: ["he's got wheels", "gets behind people", "night|nobody caught him the night I was there", "top class|fastest kid I've seen this year", "sure|he can flat out fly", "top class|nobody in the class can stay with him"],
+    firstStep: ["quick first step", "he's shifty on his feet", "first to a lot of loose pucks", "top|first step is second to none", "sure|he's gone before you know it", "top|gone before anybody can react"],
     bigAndMoves: ["skates better than you'd expect", 'covers a lot of ice', 'tall|moves well for a big man', 'tall|skates well for his size', 'top tall|a big man who skates like that is rare'],
     strong: ["strong on his skates", "hard to knock off the puck", "holds guys off with one arm", "top class|strongest kid I've seen this year", "sure|you can't move him", "top|grown men have trouble moving him"],
     usesSize: ['finishes his checks', 'he hits hard', 'tall|uses his size', 'tall|big, mean and tough', 'top class|hits as hard as anybody in the class'],
@@ -79,16 +79,16 @@ export const BITS: Bits = {
     sticksUp: ['sticks up for his teammates', 'stands up for his guys', "first one in when somebody's taken a run at", "sure|he'll have his teammates' backs"],
     bodyOnLine: ["he'll block shots", 'gets in front of pucks', 'will pay the price', "sure|he'll lay down in front of anything"],
     stick: ["takes a lot of pucks off people", "he's got an active stick", "lifts sticks, gets the puck back", "top class|best stick in the class", "top night|strips guys clean all night"],
-    positioning: ["in the right spot in his own end", "reads the play without the puck", "doesn't chase the puck", "top class|as good positionally as anybody in the class", "top|positioning is next to none"],
+    positioning: ["in the right spot in his own end", "reads the play without the puck", "doesn't chase the puck", "top class|as good positionally as anybody in the class", "top|positioning is second to none"],
     faceoffs: ['strong on restarts', 'his line starts with the puck a lot', 'C|wins his draws', 'C|good on the dot', 'top class C|best on the dot in this class'],
-    motor: ["he's got a good motor", "keeps going all night", "still going in the third", "top|motor is next to none", "sure|he doesn't run out of gas", "top|still going hard when everybody else is done"],
+    motor: ["he's got a good motor", "keeps going all night", "still going in the third", "top|motor is second to none", "sure|he doesn't run out of gas", "top|still going hard when everybody else is done"],
     lovedInRoom: ["guys like playing with him", "the room likes him", "good teammate, guys want him around", "sure|his teammates would do anything for him"],
 
     // ---- a goalie's likes
-    gQuick: ['he\'s got quick reflexes', 'reacts in a hurry', 'makes saves he has no business making', 'top|reflexes are next to none', 'sure|he gets to everything'],
+    gQuick: ['he\'s got quick reflexes', 'reacts in a hurry', 'makes saves he has no business making', 'top|reflexes are second to none', 'sure|he gets to everything'],
     gLateral: ['gets across well', 'moves well side to side', 'quick post to post', 'top class|nobody gets across faster'],
     gSquare: ['plays good angles', 'square to shooters', 'cuts down the angle well', 'top|you rarely see him out of position'],
-    gRebounds: ['controls his rebounds', "doesn't leave much lying around", 'swallows a lot of pucks', "sure|you don't get second chances on him"],
+    gRebounds: ['controls his rebounds', "doesn't leave much lying around", 'swallows the puck and holds it', "sure|you don't get second chances on him"],
     gGlove: ['he\'s got a quick glove', 'good glove hand', 'snaps the glove', "top class|glove is as good as I've seen"],
     gBlocker: ['good with the blocker', 'steers pucks away with the blocker', 'strong on the blocker side', "sure|you won't beat him blocker side"],
     gPlaysPuck: ['plays the puck well', 'stops it behind the net and moves it', 'good with the puck behind the net', 'sure|he moves the puck like a pro'],
@@ -98,7 +98,7 @@ export const BITS: Bits = {
     big: ['he\'s a big kid', 'he\'s got size', "size you can't teach", 'G|big in the net', 'S|big body, tough to get around'],
     young: ['young for the class', 'one of the younger ones', 'lot of growing left in him', 'still a young kid', "hedge|probably more to come, he's young"],
     strongLeague: ['plays in a tough league', 'doing it against good players', '{league} is a hard league', "sure|he's doing it in a real league"],
-    producer: ['numbers are good', 'had a good year', 'S|puts up points', 'S|{points} points in {games} games, that adds up', 'G|stops a lot of pucks', "sure|the numbers don't lie"],
+    producer: ['numbers are good', 'having a good year so far', 'S|puts up points', 'S|{points} points in {games} games, that adds up', 'G|stops a lot of pucks', "sure|the numbers don't lie"],
 
     // ---- character
     'work+': ["works at it", "puts the time in", "comes back better every summer", "stays out after practice", "sure|he'll outwork people"],
@@ -128,7 +128,7 @@ export const BITS: Bits = {
     slowFeet: ['feet are slow', 'needs a few strides to get going', 'gets beat to loose pucks', "top|skating's a real problem"],
     noTopGear: ['no top gear', "can't pull away from anybody", 'he\'s not fast', 'gets caught from behind'],
     unsteady: ['goes down easy', 'not strong on his skates', 'loses his edges', 'off balance a lot'],
-    weak: ['needs to get stronger', 'gets pushed around', 'loses a lot of battles', 'top|gets pushed off every puck'],
+    weak: ['needs to get stronger', 'gets pushed around', 'comes out second on too many battles', 'top|gets pushed off every puck'],
     softForSize: ["doesn't finish checks", 'stays out of the corners', 'tall|plays small for his size', "tall|doesn't use his size"],
     shyContact: ['shies away from contact', "doesn't like it when it gets physical", 'stays on the outside', 'avoids the corners'],
     fragile: ['gets banged up a lot', "durability's a question", 'I worry about him staying healthy', "hedge|might have trouble staying healthy"],
@@ -144,7 +144,7 @@ export const BITS: Bits = {
     oneTrick: ["one move and that's it", 'predictable with the puck', "doesn't beat anybody one on one", 'goalies figure him out'],
     hotHead: ['he\'s a hot head', 'loses his temper', 'he\'s got a short fuse', 'gets into it after the whistle'],
     notTeam: ["doesn't fit in the room", "the room doesn't like him", 'rubs guys the wrong way', 'hard to have around'],
-    selfFirst: ['plays for himself', 'all about him', 'looks out for himself first', 'S|more worried about his points than the team'],
+    selfFirst: ['plays for himself', 'it\'s all about him with this kid', 'looks out for himself first', 'S|more worried about his points than the team'],
 
     // ---- a goalie's worries
     gSlowReact: ['he\'s slow reacting', 'slow to the puck', 'gets beat on shots he should have', 'top|reflexes just aren\'t there'],
@@ -164,7 +164,7 @@ export const BITS: Bits = {
     light: ['numbers are light', "numbers aren't there", "S|doesn't put up points", "G|save numbers aren't good", "S|production's not there"],
 
     // ---- character
-    lazy: ['he\'s lazy, plain and simple', "doesn't work at it", 'he coasts a lot', 'S night|took a couple of shifts off the night I was there', "doesn't do the work away from the rink"],
+    lazy: ['takes the easy way when he can', "doesn't work at it", 'he coasts if nobody\'s on him', 'S night|took a couple of shifts off the night I was there', "doesn't do the work away from the rink"],
     'work-': ['could work harder', "doesn't put in the time", 'not much of a worker', 'needs to want it more'],
     late: ['going to take a while', 'a few years away', 'not ready yet', "he's a project"],
     disloyal: ['goes where it suits him', "won't stay anywhere long", 'loyal to nobody', 'first one out the door'],
@@ -197,13 +197,13 @@ export const BITS: Bits = {
 
   push: {
     must: [
-      'We need to get this guy.', "Don't let him get by us.", "I'd take him early.", "I wouldn't wait on him.", "I'd go get him.", "He's the one I want.", 'Get him if we can.',
-      "We'll regret it if we pass.", "I'd take him well before {board}.", "Somebody's going to figure him out, let's be first.", "I'd bang the table for this kid.", "I'd move up for him.",
-      "sure|Take him, you won't be sorry.", 'hedge|I think we need to get this guy.',
+      'strong|We need to get this guy.', "Don't let him get by us.", "I'd take him early.", "I wouldn't wait on him.", "strong|I'd go get him.", "strong|He's the one I want.", 'Get him if we can.',
+      "We'll regret it if we pass.", "strong|I'd take him well before {board}.", "Somebody's going to figure him out, let's be first.", "strong|I'd bang the table for this kid.", "strong|I'd move up for him.",
+      "strong sure|Take him, you won't be sorry.", 'strong hedge|I think we need to get this guy.',
     ],
     for: [
-      "I'd be happy to get him.", "I'd take him.", "I'd like to have him.", "He'd be a good get.", 'Worth taking a little early.', "I'd put him on our list.", "I wouldn't mind him at all.",
-      "I'd bet on him.", "Good pick if he's there.", "I'd take him before {board}.", "I'd be glad to have him.", "He's worth a pick.", "hedge|I think he's worth a look early.",
+      "I'd be happy to get him.", "strong|I'd take him.", "I'd like to have him.", "He'd be a good get.", "strong|I'd take him a little early.", "I'd put him on our list.", "I wouldn't mind him at all.",
+      "strong|I'd bet on him.", "Good pick if he's there.", "strong|I'd take him before {board}.", "I'd be glad to have him.", "He's worth a pick.", "strong hedge|I think he's worth a look early.",
     ],
     fine: [
       "I'd have no problem with him at {board}.", "I wouldn't fight anybody over him, but I like him.", "He's a player. I wouldn't reach, but I'd take him.",
@@ -218,13 +218,13 @@ export const BITS: Bits = {
       "I'd love to see him in our sweater.", "If we're picking up there, he's the one I'd want.", "hedge|I think he's as good as they say.", "sure|He's the real thing.",
     ],
     against: [
-      "I'd pass.", 'Not for me.', "I'd let somebody else take him.", 'Not where they have him.', "I wouldn't take him there.", "I'd wait on him.", 'Somebody else can have him.',
-      "I'd look elsewhere.", "He's not worth it where he is.", "I wouldn't reach for him.", 'Let him go by.', "I'd want him a lot later.", "I wouldn't take him at {board}.",
+      "strong|I'd pass.", 'strong|Not for me.', "I'd let somebody else take him.", 'Not where they have him.', "I wouldn't take him there.", "I'd wait on him.", 'strong|Somebody else can have him.',
+      "strong|I'd look elsewhere.", "strong|He's not worth it where he is.", "I wouldn't reach for him.", 'strong|Let him go by.', "I'd want him a lot later.", "I wouldn't take him at {board}.",
     ],
     bust: [
-      'Not at {board} for me.', "Somebody's going to take him early. Let them.", "I wouldn't touch him where they have him.", 'Stay away.', 'Let somebody else make that mistake.',
-      "Don't take him early.", "Not where he's going to go.", "I'd pass, and it's not close.", "He's a reach at {board}.", 'Keep him off our list.', "We'd be making a mistake.", "I'd let him go by.",
-      "sure|Don't do it.",
+      'Not at {board} for me.', "Somebody's going to take him early. Let them.", "strong|I wouldn't touch him where they have him.", 'strong|Stay away.', 'strong|Let somebody else make that mistake.',
+      "Don't take him early.", "Not where they've got him going.", "strong|I'd pass, and it's not close.", "He's a reach at {board}.", 'strong|Keep him off our list.', "strong|We'd be making a mistake.", "I'd let him go by.",
+      "strong sure|Don't do it.",
     ],
   },
 
@@ -276,12 +276,12 @@ export const BITS: Bits = {
   asked: {
     thin: [
       "once|Only seen him the once. Send me back if you want more.", "once|One game doesn't tell me much.", "once|Saw him one night. I don't want to say much off that.",
-      "Not much to tell you yet. I'd need to see more of him.", "I'd want a few more looks before I tell you anything.", "Haven't seen enough of him to say much.",
+      "Not much to tell you yet. I'd need to see more of him.", "I'd want a few more looks before I tell you anything.", "I haven't seen enough of him to say much.",
       "Nothing I'd hang my hat on yet.", "Saw him {seen} and I'm not ready to say much.",
-      "{other}'s seen more of him than I have. I'd ask him.", 'lot|Not much from me yet. {other} has seen a lot more of him.', 'Not much from me yet. {other} has seen more of him.',
+      "{other} has seen more of him than I have. I'd ask him.", 'lot|Not much from me yet. {other} has seen a lot more of him.', 'Not much from me yet. {other} has seen more of him.',
     ],
-    higher: ['{other} likes him more than I do.', "{other}'s higher on him than me, for what it's worth.", 'Talk to {other}, he sees more in him than I do.', "{other} would tell you different. He's higher on him."],
-    lower: ["{other}'s not as high on him.", "{other} doesn't see it the way I do.", "{other} would have him lower, I think.", "You'll hear different from {other}. He's lower on him."],
+    higher: ['{other} likes him more than I do.', "{other} is higher on him than me, for what it's worth.", 'Talk to {other}, he sees more in him than I do.', "{other} would tell you different. He's higher on him."],
+    lower: ["{other} isn't as high on him.", "{other} doesn't see it the way I do.", "{other} would have him lower, I think.", "You'll hear different from {other}. He's lower on him."],
   },
 
   gm: {
@@ -291,25 +291,25 @@ export const BITS: Bits = {
 
   draft: {
     kid: [
-      "This is the kid I was talking about. {last}'s still there.", "{last}'s still on the board. That's my guy from {when}.", "If it was my pick, I'd take {last} here.",
+      "This is the kid I was talking about. {last} is still there.", "{last} is still on the board. That's my guy from {when}.", "If it was my pick, I'd take {last} here.",
       "{last} is sitting there. I'd grab him.", "Don't forget about {last}. I wrote you about him in {when}.", "I'd be happy with {last} here, for what it's worth.",
       "hedge|I think {last} is the one here. I liked him back in {when}.", "sure|Take {last}. He's the one.",
     ],
     must: [
       "We have to take {last}. I'm not going to stop saying it.", "It's {last}. You know where I stand on him.", "{last} is still there. Take him.", "Please tell me we're taking {last}.",
-      "You know where I am on {last}. I'd take him here.", "We can't let {last} go by us. Not this one.", "sure|Take {last}. Don't overthink it.",
+      "I've told you enough about {last}. I'd take him here.", "We can't let {last} go by us. Not this one.", "sure|Take {last}. Don't overthink it.",
       "hedge|I keep going on about {last}, I know. I still think he's the pick.",
     ],
     must1: [
       "{last} is still on the board. He's the one I told you about in {when}.", "Remember {last}? I'd take him right here.", "It has to be {last}. I meant what I wrote you.",
-      "{last}'s there. I want him, and I mean it.", "sure|I'd take {last} now, while he's there.", "hedge|I'd take {last} here. I don't think I'm wrong about him.",
+      "{last} is there. I want him, and I mean it.", "sure|I'd take {last} now, while he's there.", "hedge|I'd take {last} here. I don't think I'm wrong about him.",
     ],
     warn: [
       "The lists have {last} as the best one left. I'm not with them on him.", "I know {last} is the highest name left on the lists. I still wouldn't.", "Not {last}. I told you in {when} and I haven't moved.",
       "If you're leaning {last}, I'd think again.", "I'd stay away from {last}, for what it's worth.", "hedge|I could be wrong, but I'd pass on {last}.",
     ],
     still: [
-      "{last}'s still there. I'm asking again.", "We already passed on {last}. I wouldn't do it again.", "Still {last} for me.", "I'm not letting go of {last} yet.",
+      "{last} is still there. I'm asking again.", "I'd still go {last} here, if you're asking.", "Still {last} for me.", "I'm not letting go of {last} yet.",
       "sure|{last} is still on the board. Take him this time.", "hedge|I know I brought him up before. I'd still take {last}.",
     ],
   },
