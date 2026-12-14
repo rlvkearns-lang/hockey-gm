@@ -155,3 +155,11 @@ Proposed shape **[my call, not yet agreed]**:
 
 - Owner: "maybe we should work on the communication section earlier than we thought originally, because trades and stuff build off of it". With, the same day (in `notes-league.md`): the game is "storyline focused"; people "are not planned, or scripted things"; the AI speaks for people by default, no switch; people talk like humans and do not prove what they are; weights, not nevers and always.
 - **[my call]** The order is in `working-agreement.md` ("Communication moves up"). The first part is the base every later talk stands on (messages, memory, one way to speak), with the scouts and the other GMs as its first people; the trade screens are built after it. The "templates always, optional AI key" line in the feed section above is replaced by the AI-by-default rule.
+
+## Same page check (owner, 2026-12-14)
+
+The owner asked Claude to say back what he wants the game to look and feel like. Claude's summary (people, not menus; not scripted; talk like humans; stories build by themselves; nothing black and white; marks over words) drew no objection. Two open points got answers:
+
+- "yes. i want to talk to real players." So inside the game real players speak for themselves. This replaces "no sentences in a real player's mouth" (the re-signing talks' call of 2026-12-13). **[my call]** Their talk stays about hockey and the team; life away from the rink stays general, no invented details about real families. Mock-ups on the design canvas keep invented names (`notes-screens.md`).
+- "picking a few things is fine for now." Typing your own words is later.
+- "But i don't think i really want it to be a fast paced sim game, like maybe an option to absolve everything to ur agm, but i want it to be like, almost a grind or a thing you need to keep tabs on". So: day by day is the game; things have clocks and not keeping tabs has consequences; some things are only learned by asking; the assistant GM can take any part or all of it. This is about how it plays, not the build order ("play sooner" still stands for that).

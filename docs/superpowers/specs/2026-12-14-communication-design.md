@@ -26,7 +26,7 @@ Part one builds the base and puts two kinds of people on it: **the scouts** and 
 
 - A person has a name, a job, a light way of talking (how much he says, how warm or dry he is) and a few tendencies. The scouts already exist. **[my call]** The 31 other GMs are invented people, one per team, made once per league from the seed, the way the scouts are.
 - Tendencies are weights. They lean what a person does a little, they show over many dealings, and nothing on screen names them. A GM who likes picks takes a pick-heavy offer a bit more readily; he does not say "I like picks".
-- **[my call]** No sentences are put in a real person's mouth (the standing rule). Scouts, GMs, agents, coaches and reporters are invented, so they can talk freely. A real player's feelings reach the GM through one of them, or as plain facts. Players the game itself creates can speak for themselves.
+- **Real players talk to you** (the owner, 2026-12-14: "yes. i want to talk to real players"). Inside the game a real player speaks for himself, like anyone else. This replaces the earlier rule that kept sentences out of real players' mouths. **[my call]** What he says stays about hockey and the team (his role, his ice time, his contract, his teammates, the coach, wanting to stay or go). His life away from the rink is kept general ("settled here", "wants to be nearer home"), with no invented details about real families. Mock-ups on the design canvas still use invented names.
 
 ### Memory
 
@@ -40,7 +40,17 @@ Part one builds the base and puts two kinds of people on it: **the scouts** and 
 - A message can carry a thing: a prospect's name opens his panel; a trade shows as a small card with its pieces and its buttons.
 - The same words show where they belong. A scout's latest word on a kid is the note in that kid's panel.
 - You answer with a few things you can say (short buttons, as in the re-signing talks). What you pick is what happens; the words around it are his. **[my call]** Typing your own words comes later, once the game can turn them into one of those choices.
-- **[my call]** A long sim (a week, the rest of the season) stops on the morning something arrives that needs an answer from you (a trade offer). Everything else waits in Talk without stopping anything. The three-level inbox with hand-offs to the assistant GM stays for later.
+- Typing aside, "picking a few things is fine for now" (the owner, 2026-12-14).
+
+### The pace
+
+The owner, 2026-12-14: "i don't think i really want it to be a fast paced sim game, like maybe an option to absolve everything to ur agm, but i want it to be like, almost a grind or a thing you need to keep tabs on".
+
+- The day is the unit. Each morning there is what came in overnight, and what is still waiting on you.
+- Things have clocks. An offer lapses. A kid your scout wanted goes two picks before yours. A man who got no answer stews. Not keeping tabs costs something: not a punishment, a consequence.
+- Not everything comes to you. Some things you learn by going and asking: a scout asked about a kid says more than his note did; a GM asked who he is moving tells you, if he feels like it.
+- **Hand it to the assistant GM.** Any part of it, or all of it with one switch. He deals with it his own way, as well as he is able, and leaves a line saying what he did. **[my call]** He is a person too (invented, one per team to start; hiring and firing him comes later). In part one he can take trade offers and the draft, as the staff already can.
+- **[my call]** Sim a week and sim the rest stay, and stop on the morning something needs you, unless it is handed off.
 
 ### Speaking
 
