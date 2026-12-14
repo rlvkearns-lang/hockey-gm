@@ -20,7 +20,7 @@ export const FORMAL: Bank = {
     'That notwithstanding,',
     'In contrast,',
     'Nevertheless,',
-    'I must also record:',
+    'I also note the following:',
     'Regrettably,',
     'With regard to his shortcomings,',
     'It is necessary to add:',
@@ -145,16 +145,16 @@ export const FORMAL: Bank = {
       'He is accomplished in the details of his position.',
       'gPlaysPuck|He handles the puck capably outside his crease.',
       'gCalm|He remains composed after conceding a goal.',
-      'His command of the position is evident.',
+      'His command of the finer points of the position is evident.',
     ],
   },
   worry: {
     shot: [
       'His shot requires considerable development.',
       'His shooting is not yet of a professional standard.',
-      'His shot does not presently trouble goaltenders.',
+      'His shooting is a clear area for improvement.',
       'weakShot|His shot lacks sufficient power.',
-      'noFinish|He does not convert his scoring chances with any regularity.',
+      'noFinish|He converts too few of his scoring chances.',
     ],
     hands: [
       'His offensive game is incomplete.',
@@ -207,7 +207,7 @@ export const FORMAL: Bank = {
     ],
     thin: [
       'He is underweight for his frame.',
-      'He would benefit from additional muscle.',
+      'He would benefit from greater muscle mass.',
       'He is of slender build.',
       'He must gain weight to compete with grown men.',
       'His build is light for the professional game.',
@@ -215,7 +215,7 @@ export const FORMAL: Bank = {
     age: [
       'He is old for his class.',
       'His age limits the development that remains.',
-      'He has less time to develop than most of his peers.',
+      'He has fewer years of development ahead than most of his peers.',
       'He is among the older members of his class.',
       'His age is a consideration against him.',
     ],

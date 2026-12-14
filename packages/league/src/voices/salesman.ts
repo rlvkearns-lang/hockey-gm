@@ -4,14 +4,14 @@ import type { Bank } from './bank';
 export const SALESMAN: Bank = {
   open: [
     'Here is what you are buying:',
-    'Get ready, because:',
+    'Get ready for this:',
     'Let me sell you on this:',
     'You are going to love this:',
     'Here is the headline:',
     'Write this down in big letters:',
     'This is the part that closes the deal:',
-    'Step right up, because:',
-    'hedge|I might be getting ahead of myself, but:',
+    'Step right up and look at this:',
+    'hedge|I might be getting ahead of myself here:',
     'hedge|If I had to pitch him today, I would start here:',
     'sure|Guaranteed:',
     'sure|Mark my words:',
@@ -22,7 +22,7 @@ export const SALESMAN: Bank = {
     'In the interest of honesty,',
     'Before you sign,',
     'The one asterisk:',
-    'Nobody is perfect, so:',
+    'Nobody is perfect, and neither is he:',
     'To keep it straight with you,',
     'What the brochure leaves out:',
   ],
@@ -53,8 +53,8 @@ export const SALESMAN: Bank = {
     ],
     physical: [
       'His physical game is money in the bank.',
-      'The tough stuff comes standard with him.',
-      'Heavy going does not scare him one bit.',
+      'Built tough, and it comes standard.',
+      'Heavy going does not wear him down one bit.',
       'strong|He is strong as an ox on the puck.',
       'usesSize tall|He throws that frame around and people bounce off.',
       'pest|He drives the other team crazy, and you will love him for it.',
@@ -64,7 +64,7 @@ export const SALESMAN: Bank = {
       'You get defence included, at no extra charge.',
       'Coaches will love what he does in his own end.',
       'stick|That stick steals more pucks than a pickpocket.',
-      'bodyOnLine|He sells out to block shots, every single time.',
+      'bodyOnLine|He throws himself in front of shots, no questions asked.',
       'faceoffs C|He wins draws, and possession is money.',
     ],
     mind: [
@@ -93,11 +93,11 @@ export const SALESMAN: Bank = {
     ],
     age: [
       'He is young, and young means upside.',
-      'You get him early, with years of growth included.',
+      'He is young, with plenty of growing still in the box.',
       'Youth is a selling feature, and he has plenty.',
-      'He is young for the class, so you buy low.',
+      'He is young for the class, and that is a feature, not a flaw.',
       'Young for the class, and the growth comes free.',
-      'Get in on the ground floor with this one.',
+      'Youth like his is the gift that keeps on giving.',
     ],
     league: [
       'He plays in a strong league, so the product has been tested.',
@@ -140,7 +140,7 @@ export const SALESMAN: Bank = {
       'Great hands in the crease, top to bottom.',
     ],
     poise: [
-      'He handles the whole job in net like a pro already.',
+      'He handles the finer parts of the job in net like a pro already.',
       'His game in net comes with the details polished.',
       'The fine details in net? Covered, and then some.',
       'gPlaysPuck|He handles the puck like an extra defenceman.',
@@ -152,7 +152,7 @@ export const SALESMAN: Bank = {
     shot: [
       'The shot is a work in progress, and I will not pretend otherwise.',
       'His shot is not a selling point yet.',
-      'Goalies are not scared of his shot today.',
+      'His shooting is not where it needs to be, and I know it.',
       'weakShot|His shot lacks punch, and it shows from distance.',
       'wildSlap|His slapshot sprays wide too often.',
     ],
@@ -164,7 +164,7 @@ export const SALESMAN: Bank = {
       'noPass|His passes miss their mark too often.',
     ],
     skating: [
-      'His skating is a tough pitch right now.',
+      'His skating is a tough pitch at the moment.',
       'His feet are not where they need to be.',
       'The skating needs real work, no way around it.',
       'slowFeet|His first few steps are slow, and that is the truth.',

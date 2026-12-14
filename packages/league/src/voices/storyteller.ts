@@ -3,14 +3,14 @@ import type { Bank } from './bank';
 
 export const STORYTELLER: Bank = {
   open: [
-    'Cold rink, thin crowd, and a kid worth the drive:',
-    'The coffee was bad and the seats were worse, but:',
+    'Cold rink, hard seats, and a kid worth the drive:',
+    'The coffee was bad and the seats were worse, and still I wrote:',
     'I took a seat behind the glass, and before long I saw it:',
     'Halfway through warmups, I put my coffee down:',
-    'Picture a quiet barn on a weeknight, then picture this:',
+    'Picture a barn on a weeknight, then picture this:',
     'The ice was still wet from the flood when it was plain:',
     'Up in the cheap seats, notebook on my knee, I wrote it down:',
-    'Snow outside, steam off the ice, and the kid stood out:',
+    'Steam off the fresh ice, and the kid stood out:',
     'hedge|It was a long night and my eyes were tired, but I believe:',
     'hedge|From a poor seat behind a post, as best I could tell,',
     'sure|I knew before the anthem was over:',
@@ -18,11 +18,11 @@ export const STORYTELLER: Bank = {
   ],
   turn: [
     'Then the story changed:',
-    'But as the evening wore on,',
-    'And then, as these tales go,',
+    'As the evening wore on, a closer look told me this:',
+    'As these tales tend to go, here comes the knot:',
     'Here the plot thickens:',
     'On the drive home, one thing nagged:',
-    'Later, under the same dim lights,',
+    'Later, in the margin:',
     'Then came the chapter I did not enjoy:',
     'Every tale has its twist, and here it is:',
   ],
@@ -52,15 +52,15 @@ export const STORYTELLER: Bank = {
       'bigAndMoves tall|A kid that size has no business turning that fast, yet I saw it.',
     ],
     physical: [
-      'The rough nights did not scare him off, and I sat through a few.',
-      'When the game got heavy, I looked for him, and he was in it.',
+      'The heavy nights did not wear him down, and I sat through a few.',
+      'When the game got heavy, I looked for him, and he was still standing.',
       'The physical side of the game suits him, and I saw it from the glass.',
       'strong|I saw a bigger man lean on him along the wall and get nowhere.',
       'usesSize tall|He finished a check by the glass, and the whole bench winced.',
       'pest|By the end of the night the other team wanted a piece of him.',
     ],
     defence: [
-      'I watched him in his own end for a whole period and wrote nothing bad.',
+      'I watched him in his own end and wrote nothing bad.',
       'His defensive work was the quiet story of the night.',
       'When the other team pressed, he was part of the answer.',
       'bodyOnLine|He slid in front of a hard shot and was up before the crowd clapped.',
@@ -84,7 +84,7 @@ export const STORYTELLER: Bank = {
       'As the clock ran down, he was the one still flying.',
     ],
     size: [
-      'When he stepped through the gate, the whole bench looked small.',
+      'When he stepped through the gate, I noticed the size first.',
       'I could spot him from the far end without my glasses.',
       'He is a big kid, the kind you notice from the top row.',
       '{height} of him came through the gate, and I sat up.',
@@ -150,9 +150,9 @@ export const STORYTELLER: Bank = {
   },
   worry: {
     shot: [
-      'I watched him shoot from the stands, and it did not worry many goalies.',
+      'I watched him shoot from the stands, and I wanted more from it.',
       'His shooting is the part of my notes I marked in red ink.',
-      'Goalies in that rink were not afraid of his shot.',
+      'His shooting is the part of his game I left the rink frowning about.',
       'weakShot|His shots reached the goalie like they had walked there.',
       'noFinish|He had the puck in close with the net open, and it went wide.',
     ],
@@ -201,7 +201,7 @@ export const STORYTELLER: Bank = {
     small: [
       'He is small, and in a rink full of men he looked it.',
       'From the stands, he looked small next to the rest out there.',
-      'He stepped through the gate and I had to look again to find him.',
+      'He stepped through the gate, and he was among the smaller kids out there.',
       '{height} is not a lot, and I saw the size gap all night.',
       'G|In that net he left a lot of twine showing.',
     ],
@@ -266,7 +266,7 @@ export const STORYTELLER: Bank = {
       'I saw a side of him on the bench I did not care for.',
       'The way he carried himself at the rink stuck with me, and not kindly.',
       'hotHead|He lost his temper over a whistle and kept losing it.',
-      'selfFirst|When a teammate scored, he was already skating to the bench.',
+      'selfFirst|I watched him chase his own chances while teammates stood open.',
     ],
   },
   verdict: {
@@ -353,7 +353,7 @@ export const STORYTELLER: Bank = {
     home: [
       'I know his rink well, down to which seat has the best view.',
       'His home rink is one I have sat in more times than I can count.',
-      'I know the people around his team, and the rink where he grew up.',
+      'I know the people around his team, and the rink he plays in.',
     ],
   },
   signoff: [
