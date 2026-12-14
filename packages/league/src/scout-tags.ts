@@ -26,13 +26,17 @@ export type Part = { text: string; need: Cond[]; tone: 'hedge' | 'sure' | null; 
 
 const CONDS: readonly string[] = ['tall', 'tallest', 'short', 'light', 'heavy', 'F', 'D', 'C', 'W', 'G', 'S'];
 
+/** A bank line `prefix|text` split: the tokens of its prefix (none without one) and its text. Every bank's lines are read through this. */
+export function splitPrefix(raw: string): { tokens: string[]; text: string } {
+  const bar = raw.indexOf('|');
+  return bar < 0 ? { tokens: [], text: raw } : { tokens: raw.slice(0, bar).split(' ').filter((t) => t !== ''), text: raw.slice(bar + 1) };
+}
+
 /** Reads `prefix|text`: a condition, a tone or `top` for each token of the prefix; any other token throws. */
 export function parsePart(raw: string): Part {
-  const bar = raw.indexOf('|');
-  const part: Part = { text: bar < 0 ? raw : raw.slice(bar + 1), need: [], tone: null, top: false };
-  if (bar < 0) return part;
-  for (const token of raw.slice(0, bar).split(' ')) {
-    if (token === '') continue;
+  const { tokens, text } = splitPrefix(raw);
+  const part: Part = { text, need: [], tone: null, top: false };
+  for (const token of tokens) {
     if (token === 'hedge' || token === 'sure') part.tone = token;
     else if (token === 'top') part.top = true;
     else if (token === 'class') part.wide = true;

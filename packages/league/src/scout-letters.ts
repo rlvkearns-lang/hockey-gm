@@ -11,7 +11,8 @@ import { isRealProspect } from './prospects';
 import { colleagueOf, noteInput, report } from './report';
 import { saidKey } from './said';
 import { BITS, type Feeling } from './scout-bits';
-import { note, noteParts, type NoteInput } from './scout-note';
+import { fill, note, noteParts, slotsOk, unit, type NoteInput } from './scout-note';
+import { splitPrefix } from './scout-tags';
 import { sendScout, staffRead, staffView, tripScout } from './scouting';
 import { earlier, remember, say, standingWith, todayOf, toldNow, type Choice, type Message } from './talk';
 import { TUNING } from './tuning';
@@ -25,9 +26,6 @@ const SURE = { low: 0, medium: 1, high: 2 } as const;
 type Sure = keyof typeof SURE;
 
 const sum = (v: readonly number[] | undefined): number => (v ?? []).reduce((a, b) => a + b, 0);
-const unit = (h: number): number => h / 4294967296;
-const fill = (text: string, slots: Record<string, string>): string => text.replace(/\{(\w+)\}/g, (_, k: string) => slots[k] ?? '');
-const slotsOk = (text: string, slots: Record<string, string>): boolean => [...text.matchAll(/\{(\w+)\}/g)].every((m) => slots[m[1]!] !== undefined);
 const lastName = (p: Prospect): string => p.name.slice(p.name.indexOf(' ') + 1);
 const WORD = ['', 'once', 'twice', 'three times', 'four times', 'five times', 'six times', 'seven times', 'eight times', 'nine times'];
 /** How many games, as a person says it: "once", "twice", "three times"; "a lot" past nine. */
@@ -35,18 +33,14 @@ const times = (n: number): string => (n < WORD.length ? WORD[n]! : 'a lot');
 /** Games seen since the last letter: "once more", "twice more", "three more times". */
 const moreTimes = (n: number): string => (n === 1 ? 'once more' : n === 2 ? 'twice more' : n < WORD.length ? `${WORD[n]!.replace(' times', '')} more times` : 'a lot more');
 
-/** A sentence of a small bank with its prefix: the tokens it needs (every feeling named is one he may feel now; `up`, `still`, `once`) and the text. */
-type Line = { text: string; feelings: Feeling[]; up?: boolean; still?: boolean; once?: boolean };
+/** A sentence of a small bank with its prefix (`splitPrefix`): the tokens it needs (every feeling named is one he may feel now; `up`, `still`, `once`, `lot`) and the text. */
+type Line = { text: string; feelings: Feeling[]; up?: boolean; still?: boolean; once?: boolean; lot?: boolean };
 function lineOf(raw: string): Line {
-  const bar = raw.indexOf('|');
-  const line: Line = { text: bar < 0 ? raw : raw.slice(bar + 1), feelings: [] };
-  if (bar < 0) return line;
-  for (const t of raw.slice(0, bar).split(' ')) {
-    if (t === '') continue;
+  const { tokens, text } = splitPrefix(raw);
+  const line: Line = { text, feelings: [] };
+  for (const t of tokens) {
     if ((FEELINGS as readonly string[]).includes(t)) line.feelings.push(t as Feeling);
-    else if (t === 'up') line.up = true;
-    else if (t === 'still') line.still = true;
-    else if (t === 'once') line.once = true;
+    else if (t === 'up' || t === 'still' || t === 'once' || t === 'lot') line[t] = true;
     else throw new Error(`Unknown token "${t}" in "${raw}"`);
   }
   return line;
@@ -86,10 +80,16 @@ function openingOf(st: LeagueState, scout: Scout, p: Prospect, feeling: Feeling,
   return fill(pool[Math.floor(unit(hashString(`again|${stamp}|${scout.id}|${p.id}`)) * pool.length)]!.text, slots);
 }
 
-/** A short "not much to tell you": `seen` his own games of the man, `other` the scout who has seen him most when that is not him. */
-function thinLine(seen: number, other: string | null, key: string): string {
-  const slots: Record<string, string> = { seen: times(seen), ...(other === null ? {} : { other }) };
-  const pool = THIN.filter((l) => (l.once !== true || seen === 1) && slotsOk(l.text, slots));
+/** Past this many games of a man a scout does not say he has too little to go on. */
+const THIN_MAX = 8;
+/**
+ * A short "not much to tell you": `seen` his own games of the man (at most `THIN_MAX`: it throws past it), `other` the scout who has seen him most when that is not him, and how many
+ * games more ("a lot more" only from three).
+ */
+export function thinLine(seen: number, other: { name: string; more: number } | null, key: string): string {
+  if (seen > THIN_MAX) throw new Error('He has seen too much of him for that');
+  const slots: Record<string, string> = { seen: times(seen), ...(other === null ? {} : { other: other.name }) };
+  const pool = THIN.filter((l) => (l.once !== true || seen === 1) && (l.lot !== true || (other !== null && other.more >= 3)) && slotsOk(l.text, slots));
   return fill(pool[Math.floor(unit(hashString(key)) * pool.length)]!.text, slots);
 }
 
@@ -150,7 +150,7 @@ export function scoutLetters(st: LeagueState, before: Record<string, number[]> |
       if (text === null && !wasSent) continue;
       if (!wasSent && lead) {
         // He says why, or he waits (T.5): a man he is against, once he knows a worry about him.
-        if ((input.feeling === 'against' || input.feeling === 'bust') && !input.found.some((f) => f.side === 'minus')) continue;
+        if (!saysWhy(li!, prev !== undefined && moved !== null ? 'again' : 'trip')) continue;
         // A man he is fine with is a letter only for a night worth telling, told in it (T.4).
         if (input.feeling === 'fine' && !(input.night?.big === true && noteParts(li!).saw !== null)) continue;
       }
@@ -169,22 +169,43 @@ export function scoutLetters(st: LeagueState, before: Record<string, number[]> |
       chosen.push(rest[0]);
       if (rest[1] !== undefined && chosen.length < 2 && u < Math.min(1, rest[1].score) * L.second) chosen.push(rest[1]);
     }
-    for (const c of chosen) out = say(out, letterOf(out, scout, c, stamp));
+    for (const c of chosen) { const letter = letterOf(out, scout, c, stamp); if (letter !== null) out = say(out, letter); }
   });
   return out;
 }
 
-/** The letter on one man: his note (after the sentence of what moved, for an `again` letter), or a short "not much to tell you" when he has no note to give. */
-function letterOf(st: LeagueState, scout: Scout, c: Candidate, stamp: string): Omit<Message, 'id' | 'date'> {
+/**
+ * A man he is against or calls a bust is written about only when he says why (T.5): he knows a worry about him, his words are no turn from praise, and a first letter's words hold
+ * a worry. True for any other feeling.
+ */
+function saysWhy(li: NoteInput, kind: 'trip' | 'again'): boolean {
+  if (li.feeling !== 'against' && li.feeling !== 'bust') return true;
+  if (!li.found.some((f) => f.side === 'minus')) return false;
+  const parts = noteParts(li);
+  return !parts.flipped && (kind === 'again' || parts.pieces.some((x) => x.side === 'minus'));
+}
+
+/**
+ * The letter on one man: his note (after the sentence of what moved, for an `again` letter), or, for a man the GM sent him to see, a short "not much to tell you" when he has no note
+ * to give. Null (no letter) for a man the GM did not send whose words came out too short once the letters before it this month were written (T.7), and for a man he has seen past
+ * `THIN_MAX` games with nothing to say of him.
+ */
+function letterOf(st: LeagueState, scout: Scout, c: Candidate, stamp: string): Omit<Message, 'id' | 'date'> | null {
   const rep = report(st, c.p);
   // His words are made now, after any letter he wrote before this one: what he said lately is said another way (`toldNow`).
-  const said0 = c.input === null || c.text === null ? null : note(forLetter(st, scout.id, c.p, c.input, c.kind === 'again'));
-  const said = said0 !== null && wordsOf(said0) >= L.minWords ? said0 : null;
+  const li = c.input === null || c.text === null ? null : forLetter(st, scout.id, c.p, c.input, c.kind === 'again');
+  const said0 = li === null ? null : note(li);
+  let said = said0 !== null && wordsOf(said0) >= L.minWords ? said0 : null;
+  if (said === null && !c.sent) return null;
+  // The words as written now must still say why (T.5).
+  if (!c.sent && li !== null && !saysWhy(li, c.kind)) return null;
+  if (said === null && c.knew.seen > THIN_MAX) said = said0;
   let text: string;
   if (said === null) {
+    if (c.knew.seen > THIN_MAX) return null;
     const read = staffRead(st, c.p);
     const top = read === null ? null : read.reads.reduce((best, r) => (r.views > best.views ? r : best));
-    text = thinLine(c.knew.seen, top !== null && top.scout.id !== scout.id ? top.scout.name : null, `thin|${stamp}|${scout.id}|${c.p.id}`);
+    text = thinLine(c.knew.seen, top !== null && top.scout.id !== scout.id ? { name: top.scout.name, more: top.views - c.knew.seen } : null, `thin|${stamp}|${scout.id}|${c.p.id}`);
   } else if (c.kind === 'again' && c.moved !== null) text = `${openingOf(st, scout, c.p, c.input!.feeling, c.moved, c.seen, stamp)} ${said}`;
   else text = said;
   return {
@@ -196,54 +217,67 @@ function letterOf(st: LeagueState, scout: Scout, c: Candidate, stamp: string): O
 /**
  * The GM asks the scout who knows a man best what he makes of him: the GM's question, then his answer (his note with one more finding than he would write, and the colleague who sees
  * him differently when there is one; a man he has seen fewer than `findings.word.minViews` games gets a short "not much to tell you"). He remembers being asked (`asked`).
- * Throws 'Nobody has seen him' (no report), 'Already picked', 'Already asked today' (one ask a man a day).
+ * Throws 'No talk', 'Nobody has seen him' (no report), 'Already picked', 'Not in this class', 'Already asked' (his last word on the man is an answer given today from the same
+ * facts: one ask a man until the day or what the staff knows of him moves).
  */
 export function askScoutAbout(st: LeagueState, prospectId: string): LeagueState {
+  if (st.talk === undefined) throw new Error('No talk');
   const p = (st.prospects ?? []).find((q) => q.id === prospectId);
   if (p === undefined || st.scouts === undefined || isRealProspect(p)) throw new Error('Nobody has seen him');
   const read = staffRead(st, p);
   if (read === null) throw new Error('Nobody has seen him');
   if (p.club !== null) throw new Error('Already picked');
+  if (p.year !== draftYear(st)) throw new Error('Not in this class');
   const today = todayOf(st);
-  if ((st.talk?.messages ?? []).some((m) => m.kind === 'asked' && m.prospect?.id === p.id && m.date === today)) throw new Error('Already asked today');
   const by = read.reads.reduce((best, r) => (r.views > best.views ? r : best));
   const scout = by.scout, key = `${today}|${scout.id}|${p.id}`;
+  const rep = report(st, p), k = rep === null ? undefined : saidKey(rep);
+  // One ask a man until something moved: his last word on the man is an answer, given today, from the same facts (in the summer the date does not move).
+  const last = earlier(st, scout.id, p.id).filter((m) => m.from === 'them').pop();
+  if (last !== undefined && last.kind === 'reply' && last.date === today && last.k === k) throw new Error('Already asked');
   const ask = BITS.gm.ask[Math.floor(unit(hashString(`ask|${key}`)) * BITS.gm.ask.length)]!;
   let out = say(st, { who: scout.id, from: 'me', kind: 'asked', prospect: { id: p.id, name: p.name }, text: fill(ask, { last: lastName(p) }) });
   const input = by.views >= MIN_VIEWS ? noteInput(st, p) : null;
   const said0 = input === null ? null : note({ ...input, more: 1, cap: L.cap.answer, told: toldNow(st, scout.id) });
-  const said = said0 !== null && wordsOf(said0) >= L.minWords ? said0 : null;
+  // Under four words is no answer (T.7); but a man he has seen past `THIN_MAX` games gets what he has to say of him.
+  const said = said0 !== null && (wordsOf(said0) >= L.minWords || by.views > THIN_MAX) ? said0 : null;
+  const thin = input === null || said === null;
   let text: string;
-  if (input === null || said === null) text = thinLine(by.views, null, `thin|${key}`);
+  if (thin) text = thinLine(Math.min(by.views, THIN_MAX), null, `thin|${key}`);
   else {
     const col = colleagueOf(read.reads, by);
     const list = col === null ? [] : BITS.asked[col.side];
     text = col === null ? said : `${said} ${fill(list[Math.floor(unit(hashString(`colleague|${key}`)) * list.length)]!, { other: col.name })}`;
   }
-  const rep = report(st, p);
   const view = staffView(st, p);
   out = say(out, {
     who: scout.id, from: 'them', kind: 'reply', prospect: { id: p.id, name: p.name }, ...(input === null ? {} : { feeling: input.feeling }), text,
-    ...(rep === null ? {} : { k: saidKey(rep) }), knew: { seen: by.views, sure: view.scouted ? view.sure : 'low' },
+    ...(k === undefined ? {} : { k }), knew: { seen: by.views, sure: view.scouted ? view.sure : 'low' },
+    // Too little to say: he leaves it with the GM, who can send him back (`answerLetter`).
+    ...(thin ? { choices: choicesFor(st, p.id) } : {}),
   });
   return remember(out, scout.id, { what: 'asked', about: p.id, weight: TUNING.talk.weights.asked });
 }
 
 /**
  * The GM answers a letter: 'again' sends that scout back to see the man (as `sendScout` does, the focus left as it is) and says so; 'noted' is heard. He remembers either. Throws
- * 'No such message' (unknown, or not a letter with these choices), 'Already answered', and what `sendScout` throws.
+ * 'No talk', 'No such message' (unknown, or not a letter with these choices), 'Already answered'; for 'again', 'He is gone' (picked or gone since) and 'Not in this class', and the
+ * letter stays unanswered. A trip to him already waiting is no error: the answer is kept and no second trip is sent.
  */
 export function answerLetter(st: LeagueState, messageId: number, key: 'again' | 'noted'): LeagueState {
   const t = st.talk;
-  const i = t === undefined ? -1 : t.messages.findIndex((m) => m.id === messageId);
-  const msg = i < 0 ? undefined : t!.messages[i]!;
+  if (t === undefined) throw new Error('No talk');
+  const i = t.messages.findIndex((m) => m.id === messageId);
+  const msg = i < 0 ? undefined : t.messages[i]!;
   if (msg === undefined || msg.choices === undefined || !msg.choices.some((c) => c.key === key)) throw new Error('No such message');
   if (msg.picked !== undefined) throw new Error('Already answered');
   let out: LeagueState = st;
   if (key === 'again') {
     const id = msg.prospect!.id, p = (st.prospects ?? []).find((q) => q.id === id);
-    if (p === undefined || p.club !== null) throw new Error('No such prospect');
-    out = sendScout(out, id);
+    if (p === undefined || p.club !== null) throw new Error('He is gone');
+    if (p.year !== draftYear(st) || isRealProspect(p)) throw new Error('Not in this class');
+    // A trip to him already waiting: the answer stands, no second trip.
+    if (!(st.sent ?? []).includes(id)) out = sendScout(out, id);
   }
   const messages = out.talk!.messages.slice();
   messages[i] = { ...msg, picked: key };

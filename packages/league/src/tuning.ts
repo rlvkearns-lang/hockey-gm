@@ -35,7 +35,7 @@ export const TUNING = {
      * `cap.answer`; one of fewer than `minWords` words is not sent (T.6, T.7).
      */
     letter: {
-      feel: { must: 1.25, bust: 0.8, for: 0.65, against: 0.3, fine: 0.12 }, talkFactor: [0.75, 1, 1.3], listen: 0.3, repeat: 0.15, second: 0.35, moreViews: 3,
+      feel: { must: 1.25, bust: 0.55, for: 0.75, against: 0.3, fine: 0.12 }, talkFactor: [0.75, 1, 1.3], listen: 0.3, repeat: 0.15, second: 0.35, moreViews: 3,
       cap: { letter: 2, answer: 3 }, minWords: 4,
     },
   },

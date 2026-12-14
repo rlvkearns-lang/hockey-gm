@@ -1,10 +1,11 @@
 /** A scout's letters after a month of viewings, a second letter when he has seen more, asking a scout, answering a letter (`scout-letters.ts`). */
 import { beforeAll, describe, expect, it } from 'vitest';
 import prospectsJson from '@hockey/data/prospects.json';
+import { thinLine } from '../src/scout-letters';
 import { answerLetter, askScoutAbout, newLeague, sendScout, simUntil, tripScout, type LeagueState, type Message, type ProspectsFile } from '../src/index';
 import { noteInput } from '../src/report';
 import { BITS, type Feeling } from '../src/scout-bits';
-import { note, noteParts, type NoteInput } from '../src/scout-note';
+import { note, noteParts, sharesFamily, type NoteInput } from '../src/scout-note';
 import { draftYear } from '../src/draft';
 import { isRealProspect } from '../src/prospects';
 import { fakeSim, leagueFile } from './helpers';
@@ -12,12 +13,14 @@ import { fakeSim, leagueFile } from './helpers';
 const file = prospectsJson as unknown as ProspectsFile;
 const FIRSTS = ['2026-11-01', '2026-12-01', '2027-01-01', '2027-02-01', '2027-03-01', '2027-04-01'];
 const SEEDS = [5, 9];
+/** More seeds, for the must share only (fix round 2: at least 12 must cases). */
+const EXTRA = [3, 7, 11, 13, 17, 21, 23, 29];
 /** Each seed's league with talk on the first of each month from November to April (just after that month's step). */
 const months = new Map<number, LeagueState[]>();
 let plainFeb: LeagueState;
 
 beforeAll(() => {
-  for (const seed of SEEDS) {
+  for (const seed of [...SEEDS, ...EXTRA]) {
     let st = newLeague(leagueFile(), 'TOR', seed, { growth: true, prospects: file, talk: true });
     const list: LeagueState[] = [];
     for (const d of FIRSTS) { st = simUntil(st, fakeSim(), { date: d }); list.push(st); }
@@ -76,6 +79,11 @@ describe('a scout writes after a month', () => {
       const total = letters(last).length;
       expect(total, `${seed}`).toBeGreaterThanOrEqual(8);
       expect(total, `${seed}`).toBeLessThanOrEqual(30);
+      // Mostly the kids he likes (T.8): against and bust at most half, must and for at least 40%.
+      const share = (fs: Feeling[]): number => letters(last).filter((m) => m.feeling !== undefined && fs.includes(m.feeling)).length / total;
+      console.log(`seed ${seed}: ${total} letters, against+bust ${share(['against', 'bust']).toFixed(2)}, must+for ${share(['must', 'for']).toFixed(2)}`);
+      expect(share(['against', 'bust']), `${seed}`).toBeLessThanOrEqual(0.5);
+      expect(share(['must', 'for']), `${seed}`).toBeGreaterThanOrEqual(0.4);
       for (const s of last.scouts!) {
         const n = letters(last).filter((m) => m.who === s.id).length;
         expect(n, `${seed} ${s.id}`).toBeLessThanOrEqual(14);
@@ -85,9 +93,9 @@ describe('a scout writes after a month', () => {
     expect(quietMonth).toBe(true);
   });
 
-  it('a must man he saw that month is written about at least 70% of the time, a fine man under 25%', () => {
+  it('a must man he saw that month is written about at least 70% of the time (at least 12 cases, more seeds pooled), a fine man under 25%', () => {
     const count: Record<'must' | 'fine', [number, number]> = { must: [0, 0], fine: [0, 0] };
-    for (const seed of SEEDS) {
+    for (const seed of [...SEEDS, ...EXTRA]) {
       const list = months.get(seed)!;
       list.forEach((st, i) => {
         const prev = i === 0 ? undefined : list[i - 1]!;
@@ -106,7 +114,8 @@ describe('a scout writes after a month', () => {
         }
       });
     }
-    expect(count.must[1]).toBeGreaterThanOrEqual(2);
+    console.log(`must cases: ${count.must[0]} of ${count.must[1]}; fine cases: ${count.fine[0]} of ${count.fine[1]}`);
+    expect(count.must[1]).toBeGreaterThanOrEqual(12);
     expect(count.must[0] / count.must[1]).toBeGreaterThanOrEqual(0.7);
     expect(count.fine[1]).toBeGreaterThan(20);
     expect(count.fine[0] / count.fine[1]).toBeLessThan(0.25);
@@ -182,7 +191,14 @@ describe('a letter is a man talking, not the card (round 2)', () => {
   });
 
   it('an against or bust letter comes only once he knows a worry about the man (T.5)', () => {
-    for (const { m, input } of all()) if (m.feeling === 'against' || m.feeling === 'bust') expect(input.found.some((f) => f.side === 'minus'), m.text).toBe(true);
+    for (const { st, m, input } of all()) {
+      if (m.feeling !== 'against' && m.feeling !== 'bust') continue;
+      expect(input.found.some((f) => f.side === 'minus'), m.text).toBe(true);
+      // He says why: the letter is not a turn from praise, and a first letter's words hold a worry piece.
+      const parts = noteParts(letterInput(st, m, input));
+      expect(parts.flipped, m.text).toBe(false);
+      if (m.kind === 'trip') expect(parts.pieces.some((x) => x.side === 'minus'), m.text).toBe(true);
+    }
   });
 
   it('a letter names at most two findings; an `again` letter no lead and at most one finding he had not told before (T.6)', () => {
@@ -260,7 +276,7 @@ describe('the new banks', () => {
     for (const k of ['higher', 'lower'] as const) expect(BITS.asked[k].length, k).toBeGreaterThanOrEqual(3);
   });
   it('every line is a whole short sentence with known slots and prefixes; no club, nobody describes himself, no line twice', () => {
-    const TOKENS = new Set(['must', 'for', 'fine', 'against', 'bust', 'up', 'still', 'once']);
+    const TOKENS = new Set(['must', 'for', 'fine', 'against', 'bust', 'up', 'still', 'once', 'lot']);
     for (const raw of all) {
       const bar = raw.indexOf('|'), t = bar < 0 ? raw : raw.slice(bar + 1);
       if (bar >= 0) for (const tok of raw.slice(0, bar).split(' ')) expect(TOKENS.has(tok), raw).toBe(true);
@@ -275,6 +291,42 @@ describe('the new banks', () => {
   it('has four `still` openings for any feeling and three for a man he is against (round 2)', () => {
     expect(BITS.again.surer.filter((r) => r.startsWith('still|')).length).toBeGreaterThanOrEqual(4);
     expect(BITS.again.surer.filter((r) => r.startsWith('still against bust|')).length).toBeGreaterThanOrEqual(3);
+  });
+  it('no thin line promises a trip or a look the game does not make; nothing reads "past liking" (fix round 2)', () => {
+    for (const raw of BITS.asked.thin) expect(/\b(I'll|ask me again|keep an eye|go back|be back|after I've been)\b/i.test(raw), raw).toBe(false);
+    for (const raw of Object.values(BITS.again).flat()) expect(/past liking/i.test(raw), raw).toBe(false);
+  });
+  it('"a lot more" only when the other scout has seen him three more games; no thin line from a scout who has seen him nine or more', () => {
+    for (let k = 0; k < 40; k++) {
+      expect(thinLine(4, { name: 'Ann Other', more: 2 }, `t${k}`), `${k}`).not.toMatch(/a lot more/);
+      expect(thinLine(8, null, `t${k}`)).not.toMatch(/a lot/);
+    }
+    expect([...Array(40).keys()].some((k) => /a lot more/.test(thinLine(2, { name: 'Ann Other', more: 3 }, `t${k}`)))).toBe(true);
+    expect(() => thinLine(9, null, 'x')).toThrow();
+  });
+  it('a piece of a note is never one or two words: a chip is said as speech (T.9)', () => {
+    for (const side of ['plus', 'minus'] as const) for (const [k, list] of Object.entries(BITS[side])) for (const raw of list) {
+      const t = raw.includes('|') ? raw.slice(raw.indexOf('|') + 1) : raw;
+      expect(t.split(/\s+/).length, `${side}.${k}: ${raw}`).toBeGreaterThanOrEqual(3);
+    }
+  });
+  it('a sentence and the push after it do not share a word family ("I liked it." then "... I like him.") in any letter or note of the class (T.9)', () => {
+    let checked = 0;
+    for (const seed of SEEDS) for (const st of months.get(seed)!) {
+      const year = draftYear(st);
+      for (const p of st.prospects!.filter((q) => q.club === null && q.year === year && !isRealProspect(q))) {
+        const input = noteInput(st, p);
+        if (input === null) continue;
+        const parts = noteParts(input);
+        if (parts.push === null) continue;
+        const sentences = (note(input) ?? '').split(/(?<=[.!?])\s+/);
+        const pushAt = sentences.findIndex((x, i) => i > 0 && parts.push !== null && x.startsWith(parts.push.split(' ')[0]!) && i === sentences.length - (parts.push.split(/(?<=[.!?])\s+/).length));
+        if (pushAt <= 0) continue;
+        checked++;
+        expect(sharesFamily(sentences[pushAt - 1]!, sentences.slice(pushAt).join(' ')), note(input)!).toBe(false);
+      }
+    }
+    expect(checked).toBeGreaterThan(50);
   });
   it('a "same" sentence claims no count under three, and "once" lines are the only ones that say he saw him one game', () => {
     for (const raw of BITS.again.same) expect(/\b(once|twice|a couple)\b/i.test(raw), raw).toBe(false);
@@ -313,7 +365,7 @@ describe('asking a scout', () => {
     expect(a!.who).toBe(noteInput(st, seen)!.scout.id);
     expect(a!.text.length).toBeGreaterThan(10);
     expect(asked.talk!.memory[a!.who]!.at(-1)!.what).toBe('asked');
-    expect(() => askScoutAbout(asked, seen.id)).toThrow('Already asked today');
+    expect(() => askScoutAbout(asked, seen.id)).toThrow('Already asked');
     expect(askScoutAbout({ ...asked, day: asked.day + 1 }, seen.id).talk!.messages.length).toBe(asked.talk!.messages.length + 2);
     const unseen = st.prospects!.find((q) => q.club === null && q.year === year && (st.viewings?.[q.id] ?? []).length === 0)!;
     expect(() => askScoutAbout(st, unseen.id)).toThrow('Nobody has seen him');
@@ -324,6 +376,29 @@ describe('asking a scout', () => {
     const once = st.prospects!.find((q) => q.club === null && !isRealProspect(q) && Math.max(...(st.viewings?.[q.id] ?? [0])) === 1)!;
     const a = askScoutAbout(st, once.id).talk!.messages.at(-1)!;
     expect(isThin(a.text), a.text).toBe(true);
+    // He leaves it with the GM: the answer can be answered.
+    expect(a.choices!.map((c) => c.key)).toEqual(['again', 'noted']);
+    const back = answerLetter(askScoutAbout(st, once.id), a.id, 'again');
+    expect(back.sent).toContain(once.id);
+  });
+
+  it('asks once a man until something moved: in the summer the date does not move, so a second ask is refused (Already asked)', () => {
+    const st = { ...months.get(5)![3]!, offseason: { season: '2026-27' } as never };
+    const year = draftYear(st);
+    const p = st.prospects!.find((q) => q.club === null && q.year === year && !isRealProspect(q) && noteInput(st, q) !== null)!;
+    const once = askScoutAbout(st, p.id);
+    expect(once.talk!.messages.at(-1)!.off).toBe(true);
+    expect(() => askScoutAbout(once, p.id)).toThrow('Already asked');
+  });
+
+  it('refuses a man not of the coming class, and a league without talk', () => {
+    const st = months.get(5)![3]!;
+    const year = draftYear(st);
+    const p = st.prospects!.find((q) => q.club === null && q.year === year && !isRealProspect(q) && noteInput(st, q) !== null)!;
+    const moved = { ...st, prospects: st.prospects!.map((q) => (q.id === p.id ? { ...q, year: year + 1 } : q)) };
+    expect(() => askScoutAbout(moved, p.id)).toThrow('Not in this class');
+    expect(() => askScoutAbout({ ...st, talk: undefined }, p.id)).toThrow('No talk');
+    expect(() => answerLetter({ ...st, talk: undefined }, 1, 'noted')).toThrow('No talk');
   });
 });
 
@@ -343,5 +418,33 @@ describe('answering a letter', () => {
     expect(heard.talk!.memory[m.who]!.at(-1)!.what).toBe('heard');
     expect(() => answerLetter(st, 99999, 'noted')).toThrow('No such message');
     expect(st.talk!.messages.find((x) => x.id === m.id)!.picked).toBeUndefined();
+  });
+
+  it('again on a man already sent: the answer is kept, no second trip', () => {
+    const st = months.get(5)!.at(-1)!;
+    const m = letters(st).find((x) => x.choices?.some((c) => c.key === 'again'))!;
+    const sent = sendScout(st, m.prospect!.id);
+    const back = answerLetter(sent, m.id, 'again');
+    expect(back.sent!.filter((id) => id === m.prospect!.id)).toHaveLength(1);
+    expect(back.talk!.messages.find((x) => x.id === m.id)!.picked).toBe('again');
+    expect(back.talk!.messages.at(-1)!.from).toBe('me');
+    expect(back.talk!.memory[m.who]!.at(-1)!.what).toBe('sentBack');
+  });
+
+  it('again on a man picked or out of the class since the letter: He is gone / Not in this class, the letter stays open and Noted still works', () => {
+    const st = months.get(5)!.at(-1)!;
+    const m = letters(st).find((x) => x.choices?.some((c) => c.key === 'again'))!;
+    const picked = { ...st, prospects: st.prospects!.map((q) => (q.id === m.prospect!.id ? { ...q, club: 'OTT' } : q)) };
+    expect(() => answerLetter(picked, m.id, 'again')).toThrow('He is gone');
+    expect(picked.talk!.messages.find((x) => x.id === m.id)!.picked).toBeUndefined();
+    expect(answerLetter(picked, m.id, 'noted').talk!.messages.find((x) => x.id === m.id)!.picked).toBe('noted');
+    const gone = { ...st, prospects: st.prospects!.filter((q) => q.id !== m.prospect!.id) };
+    expect(() => answerLetter(gone, m.id, 'again')).toThrow('He is gone');
+    const later = { ...st, prospects: st.prospects!.map((q) => (q.id === m.prospect!.id ? { ...q, year: q.year + 1 } : q)) };
+    expect(() => answerLetter(later, m.id, 'again')).toThrow('Not in this class');
+  });
+
+  it('a man the GM did not send never gets a thin letter (T.7)', () => {
+    for (const seed of [...SEEDS, ...EXTRA]) for (const m of letters(months.get(seed)!.at(-1)!)) expect(isThin(m.text), m.text).toBe(false);
   });
 });

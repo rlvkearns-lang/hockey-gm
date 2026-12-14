@@ -60,7 +60,7 @@ export function feelingOf(standing: Standing | null, v: { gem: string | null; fl
 }
 
 /** A fixed draw in [0, 1) from a 32-bit hash. */
-const unit = (h: number): number => h / 4294967296;
+export const unit = (h: number): number => h / 4294967296;
 
 /** Whether the lead scout speaks up about a man: never before `findings.word.minViews` viewings, then with a chance by how he feels, how much he has seen and how much of a talker he is. */
 export function speaks(seed: number, scoutId: string, prospectId: string, feeling: Feeling, standing: Standing | null, views: number, persona: Persona): boolean {
@@ -188,8 +188,8 @@ function freshOf(list: Part[], input: NoteInput): Part[] {
 /** A night he has already told (its line and the other team are in something he said lately). */
 const nightTold = (night: Night, input: NoteInput): boolean => (input.told ?? []).some((x) => x.includes(night.did.toLowerCase()) && x.includes(night.opponent.toLowerCase()));
 
-const slotsOk = (text: string, slots: Record<string, string>): boolean => [...text.matchAll(/\{(\w+)\}/g)].every((m) => slots[m[1]!] !== undefined);
-const fill = (text: string, slots: Record<string, string>): string => text.replace(/\{(\w+)\}/g, (_, k: string) => slots[k] ?? '');
+export const slotsOk = (text: string, slots: Record<string, string>): boolean => [...text.matchAll(/\{(\w+)\}/g)].every((m) => slots[m[1]!] !== undefined);
+export const fill = (text: string, slots: Record<string, string>): string => text.replace(/\{(\w+)\}/g, (_, k: string) => slots[k] ?? '');
 
 
 /** A part fits this man, this scout and this note's slots. */
@@ -335,8 +335,8 @@ export function noteParts(input: NoteInput): { lead: string | null; pieces: { ke
   const pushList = picked.flipped ? (likes ? PARTS.turn.for : PARTS.turn.against) : PARTS.push[input.standing === 'top' && feeling === 'fine' ? 'top' : feeling];
   // A push with a class-wide claim (`class`) only for a man with a real standout.
   const wideOk = leadOf(input)?.wide === true;
-  let push = picked.flipped || again || unit(hashString(`push|${key}`)) < N.push[feeling]
-    ? sentenceOf((pushList ?? []).filter((p) => wideOk || p.wide !== true), input, picked.flipped ? `turn:${likes}` : `push:${feeling}`, lead?.includes('{board}') === true) : null;
+  const pushKind = picked.flipped ? `turn:${likes}` : `push:${feeling}`, pushPool = (pushList ?? []).filter((p) => wideOk || p.wide !== true);
+  let push = picked.flipped || again || unit(hashString(`push|${key}`)) < N.push[feeling] ? sentenceOf(pushPool, input, pushKind, lead?.includes('{board}') === true) : null;
   // The night.
   let saw: string | null = null;
   const night = input.night;
@@ -367,11 +367,32 @@ export function noteParts(input: NoteInput): { lead: string | null; pieces: { ke
     else break;
     capBare();
   }
+  // The push does not say again a word of the sentence before it ("I liked it." then "..., but I like him."): another push, or none.
+  if (push !== null) {
+    const before = joinParts(lead, pieces, saw, null, input, h, picked.standout).split(/(?<=[.!?])\s+/).pop() ?? '';
+    if (sharesFamily(before, fill(push, input.slots))) {
+      push = sentenceOf(pushPool, input, pushKind, lead?.includes('{board}') === true, before);
+      if (push !== null && text().length > most) push = null;
+    }
+  }
   return { lead, pieces: pieces.map(({ key, side, text: t }) => ({ key, side, text: t })), saw, push, flipped: picked.flipped };
 }
 
 /** The room a note gets for each finding he names beyond his talk (`NoteInput.more`). */
 const MORE_ROOM = 80;
+/** Words too common to count as saying a thing twice. */
+const COMMON = new Set(['that', 'this', 'with', 'have', 'they', 'there', 'them', "he's", 'what', 'when', 'where', "he'll", "he'd", 'would', "wouldn't", "i'd", "i'm", "i've", 'about',
+  'just', 'than', 'been', 'were', 'some', 'more', 'against', 'night', 'from', 'went', 'said', 'over', 'into', 'your', 'will', 'only', 'still', 'much', 'very', 'really', 'then',
+  'well', 'here', 'even', 'take', "don't", "doesn't", 'somebody', 'everybody', 'nobody', 'anybody']);
+/** The word families of a sentence: words of four letters or more, not common ones, by their first four letters once an ending (-ed, -d, -s, -ing) is off. */
+const families = (x: string): Set<string> => new Set((x.toLowerCase().match(/[a-z']{4,}/g) ?? []).filter((w) => !COMMON.has(w)).map((w) => w.replace(/(ed|d|s|ing)$/, '').slice(0, 4)));
+/** Two sentences that say a word of the same family ("liked" and "like"). */
+export function sharesFamily(a: string, b: string): boolean {
+  const fa = families(a);
+  for (const f of families(b)) if (fa.has(f)) return true;
+  return false;
+}
+
 /** A night sentence filled is at most this long; a longer one is not said that way. */
 const SAW_MAX = 90;
 
@@ -429,8 +450,8 @@ function bodyOf(pieces: readonly { side: Side; text: string }[], h: number, stan
 }
 
 /** A whole sentence of the bank (a lead or a push) for this scout and man, or null. */
-function sentenceOf(list: readonly Part[] | undefined, input: NoteInput, kind: string, noBoard = false): string | null {
-  const ok = freshOf((list ?? []).filter((p) => usable(p, input) && !(noBoard && p.text.includes('{board}'))), input);
+function sentenceOf(list: readonly Part[] | undefined, input: NoteInput, kind: string, noBoard = false, avoid?: string): string | null {
+  const ok = freshOf((list ?? []).filter((p) => usable(p, input) && !(noBoard && p.text.includes('{board}')) && (avoid === undefined || !sharesFamily(avoid, fill(p.text, input.slots)))), input);
   return ok.length === 0 ? null : pickPart(ok, placeOf(input.prospectId), hashString(`${input.scout.id}|${kind}`)).text;
 }
 
