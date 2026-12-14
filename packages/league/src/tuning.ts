@@ -20,6 +20,11 @@ export const TUNING = {
   keepFullDays: 7,
   /** The news list's length. */
   newsCap: 200,
+  /**
+   * Talk (talk.ts). `cap`: messages kept (the oldest go); `memos`: what one person remembers (the oldest go); `calls`: a scout's calls kept. A memo's `weight` fades by half every
+   * `fade.halfDays` days; a person's standing is their sum (kept within -1 and 1). `weights`: what each thing the GM does counts for the person it was done with.
+   */
+  talk: { cap: 400, memos: 40, calls: 400, fade: { halfDays: 240 }, weights: { heard: 0.1, sentBack: 0.15, tookHis: 0.5, passedHis: -0.3, tookHisBust: -0.4, asked: 0.05 } },
   /** Season milestones (regular season): goals and points. */
   milestones: { goals: [20, 30, 40, 50, 60], points: [50, 75, 100, 125], goalieWins: [30, 40] },
   /** Career marks (regular season): a goal total every `goalsEvery`, point and game totals, wins from `winsFrom` every `winsEvery`, shutouts. */

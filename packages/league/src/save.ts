@@ -4,6 +4,7 @@ import { initialGames, shownFor } from './potential';
 import { SKATER_ATTRS } from '@hockey/engine';
 import { withCareers } from './careers';
 import { withScouts } from './scouting';
+import { talkFromSaved } from './talk';
 import { packResults, unpackResults } from './result-rows';
 import { prospectRows, prospectsFromSaved, withProspects } from './prospects';
 import type { CareersFile, Dev, LeagueFile, LeaguePlayer, LeagueState, ProspectsFile, TradeState } from './types';
@@ -56,6 +57,7 @@ export function loadFromJson(text: string, file?: LeagueFile, careers?: CareersF
   if (!isObj(st) || !isObj(st.regular) || !isObj(st.playoffs) || !isObj(st.regular.skaters) || !isObj(st.regular.goalies) || !isObj(st.playoffs.skaters) || !isObj(st.playoffs.goalies)) bad('stats', 'is missing its regular and playoff books');
   if (s.playoffs === undefined) bad('playoffs', 'is missing');
   if (s.prospects !== undefined) s.prospects = prospectsFromSaved(s.prospects);
+  if (s.talk !== undefined) s.talk = talkFromSaved(s.talk);
   if (s.version === 3) {
     if (typeof s.growth !== 'boolean') bad('growth', 'is not true or false');
     if (!isObj(s.dev)) bad('dev', 'is missing');

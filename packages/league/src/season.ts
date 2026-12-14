@@ -24,12 +24,13 @@ import { initialGames, shownFor } from './potential';
 import { addGame, emptyBook } from './stats';
 import { TUNING } from './tuning';
 import { scoutMonth, withScouts } from './scouting';
+import { withTalk } from './talk';
 import { startPicks } from './picks';
 import { makeClass, prospectMonth, seedProspects, takenNames, withDraftSlots } from './prospects';
 import type { CareersFile, ClubState, GameRecord, GameSlot, LeagueFile, LeagueState, NewsItem, PicksFile, ProspectsFile, StatBook } from './types';
 import { addDays, dateOf, dayNumber, gameSeed } from './util';
 
-export function newLeague(file: LeagueFile, userClub: string, seed: number, opts?: { growth?: boolean; careers?: CareersFile; prospects?: ProspectsFile; market?: boolean; trades?: boolean; picks?: PicksFile }): LeagueState {
+export function newLeague(file: LeagueFile, userClub: string, seed: number, opts?: { growth?: boolean; careers?: CareersFile; prospects?: ProspectsFile; market?: boolean; trades?: boolean; picks?: PicksFile; talk?: boolean }): LeagueState {
   if (opts?.market === true && opts.growth !== true) throw new Error('the market needs growth on');
   if (opts?.trades === true && opts.market !== true) throw new Error('trades need the market');
   let clubs: ClubState[] = file.clubs.map((c) => ({
@@ -64,7 +65,8 @@ export function newLeague(file: LeagueFile, userClub: string, seed: number, opts
   const trade = opts?.trades === true ? { picks: startPicks({ season: file.season, clubs }, opts.picks), offers: [], block: [], done: [], refused: { day: -1, keys: [] }, got: {}, next: 1 } : undefined;
   // A league with trades stores the cap the rules use from its first day: the players' hits and the itemised dead money (none yet).
   const stored = opts?.trades === true ? clubs.map((c) => { const hit = c.players.reduce((a, p) => a + (p.contract?.capHit ?? 0), 0); return { ...c, cap: { hit, dead: 0, space: file.capLimits.upper - hit } }; }) : clubs;
-  return withScouts({
+  if (opts?.talk === true && prospects === undefined) throw new Error('talk needs growth and prospects');
+  const made = withScouts({
     version: 3, season: file.season, seed, userClub, day: 0, start, clubs: stored, capLimits: file.capLimits, schedule, results: {},
     playoffs: null, phase: 'regular', news: [], records, stats,
     growth, dev, trend: null, shown, gamesBefore, offseason: null, history: [],
@@ -73,6 +75,7 @@ export function newLeague(file: LeagueFile, userClub: string, seed: number, opts
     ...(opts?.market === true ? { market: { step: 'season' as const, day: 0, auto: false, directions: {}, bids: [], offers: [], signed: [], talks: [], unqualified: [] } } : {}),
     ...(trade !== undefined ? { trade } : {}),
   });
+  return opts?.talk === true ? withTalk(made) : made;
 }
 
 /** A new league's prospects: the real pools (or generated ones) and the class of the draft that ends the season. */

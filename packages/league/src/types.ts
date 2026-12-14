@@ -5,6 +5,7 @@
  */
 import type { SimResult, SimTeam } from '@hockey/sim';
 import type { PlayerDef } from '@hockey/engine';
+import type { TalkState } from './talk';
 
 /**
  * The league file (packages/data, `@hockey/data` LeagueFile), restated here so the season layer and the page do not pull
@@ -336,6 +337,8 @@ export type LeagueState = {
   seenIn?: Record<string, number[]>;
   /** The user's scouts (hidden: nobody outside packages/league reads a scout's ability, leaning or sureness). Absent in a save from before scouting; `withScouts` fills it on load. */
   scouts?: Scout[];
+  /** The people who write to the GM, what they remember and the scouts' calls (talk.ts). Absent: no talk, and the league plays as before. `withTalk` fills it on load for a league with scouts. */
+  talk?: TalkState;
   /** Prospect ids the user has sent a scout to see: each gets his region's scout at least `sentViews` games the next month, then leaves the list. */
   sent?: string[];
   /** The focus of each pending trip, by prospect id (a prospect in `sent` with no entry has a plain trip). Absent reads as none. */

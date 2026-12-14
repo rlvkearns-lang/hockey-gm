@@ -1,0 +1,132 @@
+/**
+ * Talk: the people who write to the GM and what they remember (`LeagueState.talk`, optional). A message keeps the built-in words it was made with; the AI's words
+ * are stored on it when they arrive (`keepAi`). Every function here is pure and returns a new state; none draws a number or reads the clock. A league without `talk`
+ * is returned unchanged by every writer and reads as empty, so it plays as before.
+ */
+import { clean } from './said';
+import { TUNING } from './tuning';
+import type { Feeling } from './scout-bits';
+import type { LeagueState } from './types';
+import { addDays, dayNumber } from './util';
+
+export type PersonId = string;
+export type MsgKind = 'trip' | 'again' | 'asked' | 'reply' | 'draft' | 'after' | 'me';
+export type Choice = { key: string; label: string };
+export type Message = {
+  id: number; date: string;
+  who: PersonId; from: 'them' | 'me'; kind: MsgKind;
+  prospect?: { id: string; name: string };
+  feeling?: Feeling;
+  text: string;
+  k?: string;
+  ai?: string;
+  choices?: Choice[]; picked?: string;
+  read?: true;
+};
+export type MemoKind = 'heard' | 'sentBack' | 'tookHis' | 'passedHis' | 'tookHisBust' | 'asked';
+export type Memo = { date: string; what: MemoKind; about?: string; weight: number };
+export type Call = { scout: PersonId; prospect: string; name: string; feeling: Feeling; date: string; pick: { year: number; round: number; overall: number; team: string } };
+export type TalkState = { next: number; messages: Message[]; memory: Record<PersonId, Memo[]>; calls: Call[] };
+
+export function emptyTalk(): TalkState {
+  return { next: 1, messages: [], memory: {}, calls: [] };
+}
+
+/** An old save with scouts and no `talk` gets an empty one; a league without scouts is left alone. */
+export function withTalk(st: LeagueState): LeagueState {
+  if (st.talk !== undefined || st.scouts === undefined) return st;
+  return { ...st, talk: emptyTalk() };
+}
+
+/** The calendar date of `st.day` (the date the league shows, in the summer too). */
+export function todayOf(st: LeagueState): string {
+  return addDays(st.start, st.day);
+}
+
+/** A message from a person, dated today and given the next id; the oldest go past `TUNING.talk.cap` (ids are never reused). One from the GM is born read. */
+export function say(st: LeagueState, m: Omit<Message, 'id' | 'date'>): LeagueState {
+  const t = st.talk;
+  if (t === undefined) return st;
+  const msg: Message = { ...m, id: t.next, date: todayOf(st), ...(m.from === 'me' ? { read: true as const } : {}) };
+  return { ...st, talk: { ...t, next: t.next + 1, messages: [...t.messages, msg].slice(-TUNING.talk.cap) } };
+}
+
+/** One person's messages, oldest first. */
+export function threadOf(st: LeagueState, who: PersonId): Message[] {
+  return (st.talk?.messages ?? []).filter((m) => m.who === who);
+}
+
+const isUnread = (m: Message): boolean => m.from === 'them' && m.read !== true;
+
+/** Every person with a message: his last message and how many of his are unread; the thread with the newest message first. */
+export function threads(st: LeagueState): { who: PersonId; last: Message; unread: number }[] {
+  const by = new Map<PersonId, { who: PersonId; last: Message; unread: number }>();
+  for (const m of st.talk?.messages ?? []) {
+    const t = by.get(m.who);
+    if (t === undefined) by.set(m.who, { who: m.who, last: m, unread: isUnread(m) ? 1 : 0 });
+    else { t.last = m; if (isUnread(m)) t.unread++; }
+  }
+  return [...by.values()].sort((a, b) => b.last.id - a.last.id);
+}
+
+export function unreadCount(st: LeagueState): number {
+  return (st.talk?.messages ?? []).filter(isUnread).length;
+}
+
+/** All of one person's messages read; the state is the same object when there was nothing to mark. */
+export function markRead(st: LeagueState, who: PersonId): LeagueState {
+  const t = st.talk;
+  if (t === undefined || !t.messages.some((m) => m.who === who && isUnread(m))) return st;
+  return { ...st, talk: { ...t, messages: t.messages.map((m) => (m.who === who && isUnread(m) ? { ...m, read: true as const } : m)) } };
+}
+
+/** The AI's words for a message, cleaned; only when the message exists, was made from facts with key `k` and has none yet. */
+export function keepAi(st: LeagueState, id: number, k: string, text: string): LeagueState {
+  const t = st.talk;
+  const c = clean(text);
+  if (t === undefined || c === '') return st;
+  const i = t.messages.findIndex((m) => m.id === id);
+  const m = t.messages[i];
+  if (m === undefined || m.k !== k || m.ai !== undefined) return st;
+  const messages = t.messages.slice();
+  messages[i] = { ...m, ai: c };
+  return { ...st, talk: { ...t, messages } };
+}
+
+/** A thing the person will remember, dated today; at most `TUNING.talk.memos` are kept for him (the oldest go). */
+export function remember(st: LeagueState, who: PersonId, memo: Omit<Memo, 'date'>): LeagueState {
+  const t = st.talk;
+  if (t === undefined) return st;
+  const kept = [...(t.memory[who] ?? []), { ...memo, date: todayOf(st) }].slice(-TUNING.talk.memos);
+  return { ...st, talk: { ...t, memory: { ...t.memory, [who]: kept } } };
+}
+
+/** How he stands with the GM: the sum of his memos' weights, each halved every `fade.halfDays` since it happened; kept within -1 and 1. */
+export function standingWith(st: LeagueState, who: PersonId): number {
+  const now = dayNumber(todayOf(st));
+  let sum = 0;
+  for (const m of st.talk?.memory[who] ?? []) sum += m.weight * Math.pow(0.5, Math.max(0, now - dayNumber(m.date)) / TUNING.talk.fade.halfDays);
+  return Math.max(-1, Math.min(1, sum));
+}
+
+/** His messages about that man, oldest first. */
+export function earlier(st: LeagueState, who: PersonId, prospectId: string): Message[] {
+  return (st.talk?.messages ?? []).filter((m) => m.who === who && m.prospect?.id === prospectId);
+}
+
+/** `talk` from a save: checked, and cut to its caps. Throws `damaged save: talk …`. */
+export function talkFromSaved(x: unknown): TalkState {
+  const bad = (why: string): never => { throw new Error(`damaged save: talk ${why}`); };
+  if (typeof x !== 'object' || x === null || Array.isArray(x)) return bad('is not an object');
+  const t = x as Record<string, unknown>;
+  if (!Array.isArray(t.messages)) return bad('has no list of messages');
+  if (typeof t.memory !== 'object' || t.memory === null || Array.isArray(t.memory)) return bad('has no memory');
+  if (!Array.isArray(t.calls)) return bad('has no list of calls');
+  if (typeof t.next !== 'number' || !Number.isFinite(t.next)) return bad('has no next number');
+  const memory: Record<PersonId, Memo[]> = {};
+  for (const [who, list] of Object.entries(t.memory as Record<string, unknown>)) {
+    if (!Array.isArray(list)) return bad(`has a damaged memory of ${who}`);
+    memory[who] = (list as Memo[]).slice(-TUNING.talk.memos);
+  }
+  return { next: t.next, messages: (t.messages as Message[]).slice(-TUNING.talk.cap), memory, calls: (t.calls as Call[]).slice(-TUNING.talk.calls) };
+}
