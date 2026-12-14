@@ -5,11 +5,12 @@ import {
   answerOffer, closeSeason, draftSim, loadFromJson, newLeague, openSummer, saveToJson, setDraftAuto, simDay, simUntil, startNextSeason, attemptsToday, tradeDay, TUNING,
   type ClubState, type Deal, type LeagueState, type ProspectsFile, type TradeOffer,
 } from '../src/index';
-import { advanceMarket, capNext, upperFor } from '../src/market';
+import { advanceMarket, capNext, releaseWithDeadMoney, upperFor } from '../src/market';
 import { marketProblems } from '../src/market-gm';
 import { answer } from '../src/trade-ai';
 import { cannotTrade, deadlineDay, tradeOpen, tradeStamp } from '../src/trade';
-import { directionIn } from '../src/trade-value';
+import { assetValue, directionIn } from '../src/trade-value';
+import { makeTrade } from '../src/trade';
 import { addDays } from '../src/util';
 import { groupOf, lowerOf } from '../src/value';
 import { fakeSim, leagueFile, picksFile } from './helpers';
@@ -140,6 +141,7 @@ describe('what they make', () => {
       if (kind === 'cap') {
         // The team at its limit only sheds; the taker says yes counting salary under the lower limit as a gain.
         expect(answer(pre, deal.to, deal, { floor: true })).toEqual({ yes: true });
+        expect(deal.gives.reduce((sum, a) => sum + assetValue(pre, deal.from, a), 0)).toBeLessThanOrEqual(0);
       } else {
         expect(answer(pre, deal.from, deal)).toEqual({ yes: true });
         expect(answer(pre, deal.to, deal)).toEqual({ yes: true });
@@ -490,5 +492,81 @@ describe('the morning', () => {
     let t = start;
     while (t.day < deadlineDay(start)) t = simDay(t, sim);
     expect(text(simUntil(loadFromJson(saveToJson(t)), sim, 'end'))).toBe(text(straight));
+  });
+});
+
+describe('offers that name what is gone', () => {
+  /** A deal of TOR's: one of its plain men to the GM for nothing (legal), and the offer that holds it. */
+  const base = (): { s: LeagueState; man: string; offer: TradeOffer } => {
+    const s60 = dayTo(mk(3), 60);
+    // Room on his team: his two lowest forwards are gone.
+    const low = new Set(club(s60, 'VAN').players.filter((p) => groupOf(p.position) === 'F').sort((a, b) => a.overall - b.overall).slice(0, 2).map((p) => p.id));
+    const s: LeagueState = { ...s60, clubs: s60.clubs.map((c) => (c.id !== 'VAN' ? c : { ...c, players: c.players.filter((p) => !low.has(p.id)) })) };
+    const to = (id: string, to: string): Deal => ({ from: 'TOR', to, gives: [{ kind: 'player', id }], gets: [] });
+    const man = club(s, 'TOR').players.find((p) => p.contract !== null && p.contract.clause === null && !p.contract.years.some((y) => y.clause !== null) && s.trade!.got[p.id] === undefined
+      && groupOf(p.position) === 'F' && cannotTrade(s, to(p.id, 'VAN')) === null && cannotTrade(s, to(p.id, 'CGY')) === null)!.id;
+    const deal = to(man, 'VAN');
+    const offer: TradeOffer = { id: 900, from: 'TOR', deal, day: s.day, until: s.day + T.maxOffers };
+    return { s: { ...s, trade: { ...s.trade!, offers: [offer], next: 901 } }, man, offer };
+  };
+  const dropped = (s: LeagueState): boolean => { const out = tradeDay(s); return !out.trade!.offers.some((o) => o.id === 900); };
+
+  it('stays while it is whole, goes when the man was traded, retired or bought out', () => {
+    const { s, man } = base();
+    expect(dropped(s)).toBe(false);
+    const traded = makeTrade(s, { from: 'TOR', to: 'CGY', gives: [{ kind: 'player', id: man }], gets: [] });
+    expect(traded.trade!.offers).toHaveLength(1);
+    expect(dropped(traded)).toBe(true);
+    const retired: LeagueState = { ...s, clubs: s.clubs.map((c) => (c.id !== 'TOR' ? c : { ...c, players: c.players.filter((p) => p.id !== man) })) };
+    expect(dropped(retired)).toBe(true);
+    const bought = releaseWithDeadMoney(s, 'TOR', man);
+    expect(club(bought, 'TOR').players.some((p) => p.id === man)).toBe(false);
+    expect(dropped(bought)).toBe(true);
+    // With the staff flag and when the window is shut the same, and nothing throws.
+    expect(() => tradeDay(retired, { staff: true })).not.toThrow();
+    expect(tradeDay({ ...retired, phase: 'playoffs' }).trade!.offers).toEqual([]);
+  });
+
+  it('goes when the pick it names has been used', () => {
+    let s = openSummer(simUntil(run.end, sim, 'end', undefined, { staff: true }));
+    const d = s.draft!;
+    const k = d.picks[2]!;
+    const owner = k.club;
+    const pick = { kind: 'pick' as const, year: d.year, round: k.round, original: k.from ?? k.club };
+    const deal: Deal = { from: owner, to: owner === 'VAN' ? 'TOR' : 'VAN', gives: [pick], gets: [] };
+    expect(cannotTrade(s, deal)).toBeNull();
+    const offer: TradeOffer = { id: 900, from: owner, deal, day: tradeStamp(s), until: tradeStamp(s) + T.maxOffers };
+    s = { ...s, trade: { ...s.trade!, offers: [offer], next: 901 } };
+    expect(tradeDay(s).trade!.offers).toHaveLength(1);
+    // The clock passes the pick (the staff makes every pick, his too): the offer is dropped at the next step, with no throw.
+    s = draftSim(setDraftAuto(s, true), 'next');
+    s = draftSim(s, 'next');
+    s = draftSim(s, 'next');
+    expect(s.draft!.at).toBeGreaterThan(2);
+    expect(s.trade!.offers).toHaveLength(1);
+    expect(tradeDay(s).trade!.offers).toEqual([]);
+  });
+});
+
+describe('a cap trade', () => {
+  it('is a man (and a pick) its sender values at nothing or less, to a taker that says yes', () => {
+    // The deadline day's burst, over many seeded days, until one is a cap trade.
+    const dl = deadlineDay(mk(3));
+    const s = dayTo(mk(3), dl - 1);
+    const open: LeagueState = { ...s, day: dl, trade: { ...s.trade!, ran: undefined } };
+    let found: { pre: LeagueState; deal: Deal } | undefined;
+    for (let k = 0; k < 80 && found === undefined; k++) {
+      seen.list.length = 0;
+      const out = tradeDay({ ...open, seed: open.seed + 7919 * k }, { staff: true });
+      const done = out.trade!.done.slice(open.trade!.done.length);
+      done.forEach((r, i) => { if (r.kind === 'cap' && found === undefined) found = { pre: seen.list[i]!.pre as LeagueState, deal: seen.list[i]!.deal as Deal }; });
+    }
+    expect(found).toBeDefined();
+    const { pre, deal } = found!;
+    // The rule coded: what the sender gives is worth nothing to it; the taker answers yes counting salary under the lower limit as a gain.
+    expect(deal.gets).toEqual([]);
+    expect(deal.gives.reduce((sum, a) => sum + assetValue(pre, deal.from, a), 0)).toBeLessThanOrEqual(0);
+    expect(answer(pre, deal.to, deal, { floor: true })).toEqual({ yes: true });
+    expect(cannotTrade(pre, deal)).toBeNull();
   });
 });
