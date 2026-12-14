@@ -159,7 +159,7 @@ function blockMen(st: LeagueState): LeaguePlayer[] {
  * (a man of `rentalAge` or more on a contract ending this season) the contending and bubble teams; each builds its offer as `offerFor` does; the one worth most by his own team's values is the plan
  * (an offer to him: never made for him). Null when nobody has a legal offer.
  */
-function blockSale(st: LeagueState, r: () => number, step: Step, w: (id: string) => number): Plan | null {
+export function blockSale(st: LeagueState, r: () => number, step: Step, w: (id: string) => number): Plan | null {
   const gm = st.userClub;
   const men = blockMen(st);
   if (men.length === 0) return null;

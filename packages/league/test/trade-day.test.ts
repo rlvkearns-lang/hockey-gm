@@ -8,6 +8,7 @@ import {
 import { advanceMarket, capNext, releaseWithDeadMoney, upperFor } from '../src/market';
 import { marketProblems } from '../src/market-gm';
 import { answer } from '../src/trade-ai';
+import { blockSale } from '../src/trade-day';
 import { cannotTrade, deadlineDay, tradeOpen, tradeStamp } from '../src/trade';
 import { assetValue, directionIn } from '../src/trade-value';
 import { makeTrade } from '../src/trade';
@@ -333,7 +334,6 @@ describe('busy teams are asked less', () => {
       const damped = withDay({ ...DAY_BUSY, busy: 0.3 }, () => mostMen(season(seed, true).end));
       return { seed, free, damped };
     });
-    console.log(rows.map((x) => `seed ${x.seed}: most men ${x.free} (busy 1), ${x.damped} (busy 0.3)`).join('; '));
     for (const x of rows) expect(x.damped).toBeLessThan(x.free);
   }, 240000);
 
@@ -489,20 +489,24 @@ describe('the GM\'s block', () => {
   it('an empty block and a contending team: no offer through this route', () => {
     let s = mk(3), max = 0;
     const seenDirs = new Set<string>();
-    const offers: TradeOffer[] = [];
+    const states: LeagueState[] = [];
     while (s.phase === 'regular') {
       s = simDay(s, sim); max = Math.max(max, s.trade!.offers.length); seenDirs.add(directionIn(s, 'VAN'));
-      for (const o of s.trade!.offers) if (!offers.some((x) => x.id === o.id)) offers.push(o);
+      if (s.day % 10 === 0) states.push(s);
     }
     expect(seenDirs.has('contending')).toBe(true);
-    // The block-sale route sells a man of his that is on the block; with the block empty there is none to name. An offer from a hockey partner (a man of his for a man of theirs) is a true offer and may come.
-    expect(s.trade!.block).toEqual([]);
-    const onBlock = new Set(s.trade!.block);
-    for (const o of offers) {
-      expect(o.deal.to).toBe('VAN');
-      expect(o.deal.gets.some((a) => a.kind === 'player' && onBlock.has(a.id))).toBe(false);
-    }
+    // An offer from a hockey partner (a man of his for a man of theirs) is a true offer and may come; the block-sale route itself makes nothing with the block empty.
     expect(max).toBeLessThanOrEqual(T.maxOffers);
+    expect(states.length).toBeGreaterThan(5);
+    for (const x of states) expect(blockSale(withBlock(x, []), () => 0.5, 'season', () => 1)).toBeNull();
+    // The same states with one wanted man on the block: the route makes an offer naming him.
+    const start = mk(3);
+    const man = wanted(start);
+    const named = [start, ...states].filter((x) => {
+      const plan = blockSale(withBlock(x, [man]), () => 0.5, 'season', () => 1);
+      return plan !== null && plan.deal.from === 'VAN' && plan.deal.gives.some((a) => a.kind === 'player' && a.id === man);
+    });
+    expect(named.length).toBeGreaterThan(0);
   });
 
   it('with staff the block is not read: his team trades as any computer team', () => {

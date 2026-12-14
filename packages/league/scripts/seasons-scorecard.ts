@@ -707,7 +707,6 @@ export function rows(recs: SeedRec[]): Row[] {
   return out;
 }
 
-/** Extra readings (not bars): per-season series and splits, for fitting. */
 /** Men who are in two or more of the trades. */
 function twiceOf(list: TradeRecord[]): number {
   const n = new Map<string, number>();
@@ -715,6 +714,7 @@ function twiceOf(list: TradeRecord[]): number {
   return [...n.values()].filter((x) => x >= 2).length;
 }
 
+/** Extra readings (not bars): per-season series and splits, for fitting. */
 export function details(recs: SeedRec[]): string {
   const out: string[] = [];
   const f = (x: number, d = 2) => x.toFixed(d);
