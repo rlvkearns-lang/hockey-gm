@@ -200,6 +200,14 @@ main { display: block; max-width: 1440px; margin: 0; padding: 26px var(--pad) 56
 .side { border-left: 1px solid var(--line); padding-left: 28px; min-width: 0; }
 
 /* Club chips: the club's colour, kept small */
+/* In running text: a small logo before a name */
+.wd b .logo, .opp .logo, .r .nm .logo, .lastline .logo, .headline .logo, .tkr-opp .logo, .tk-game .logo { display: inline-block; vertical-align: middle; margin: -2px 6px -2px 0; }
+.tk-game .l .logo { margin-left: 4px; }
+.lastline .logo { margin-right: 4px; }
+.cell .opp .logo { display: block; margin: 0 0 2px; }
+.matchup-marks { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 2px 0 10px; }
+.matchup-marks .pre { color: var(--muted); font: italic 400 20px/1 var(--serif); }
+.pick .logo { margin: -2px 2px; }
 img.logo { display: block; flex: none; align-self: center; object-fit: contain; }
 h1 .logo-m { display: inline-block; vertical-align: middle; margin-right: 10px; }
 .ng-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 4px; }

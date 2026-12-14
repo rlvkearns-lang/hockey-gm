@@ -4,6 +4,7 @@ import type { ClubTag } from '../protocol';
 import { importSave, loadAutosave, autosave, clearAutosave, saveVersion, type SaveMeta } from '../store';
 import type { App } from './app';
 import { chip, h, section } from './dom';
+import { logoMark } from './logos';
 
 export async function newGamePage(app: App, root: HTMLElement): Promise<void> {
   const clubs: ClubTag[] = await app.client.get({ kind: 'clubs' });
@@ -24,7 +25,7 @@ export async function newGamePage(app: App, root: HTMLElement): Promise<void> {
         ...list.sort((a, b) => a.name.localeCompare(b.name)).map((c) =>
           h('label', { class: 'pick' },
             h('input', { type: 'radio', name: 'club', value: c.id, checked: c.id === preset }),
-            chip(c.id), h('span', null, c.name)))));
+            logoMark(c.id, 'm') ?? chip(c.id), h('span', null, c.name)))));
     }
   }
   const seed = h('input', { type: 'number', name: 'seed', id: 'seed', min: 0, step: 1, value: Math.floor(Math.random() * 1e9), inputmode: 'numeric' });

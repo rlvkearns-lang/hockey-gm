@@ -3,6 +3,7 @@
  * played when there are no days). The social ticker: a thin band, one post at a time (one dot each, at most eight), stepping
  * every eight seconds, sliding from one to the next, unless the pointer or focus is on it. Each can be hidden to a small chip; which are hidden is remembered (`hockey-gm.tickers`).
  */
+import { logoMark } from './logos';
 import type { Summary, TickersView } from '../protocol';
 import { h } from './dom';
 
@@ -190,7 +191,7 @@ export function tickers(): Tickers {
       const head = h('span', { class: 'tkr-dl' }, d.today ? 'TODAY' : d.label);
       const inside = g === null
         ? [head, ' ', h('span', { class: 'tkr-none' }, '—')]
-        : [head, ' ', h('span', { class: 'tkr-opp' }, g.home ? h('b', null, `vs ${g.opp}`) : `at ${g.opp}`),
+        : [head, ' ', h('span', { class: 'tkr-opp' }, logoMark(g.opp), g.home ? h('b', null, `vs ${g.opp}`) : `at ${g.opp}`),
           g.result !== undefined ? ' ' : null, g.result !== undefined ? h('span', { class: 'tkr-res' }, g.result) : null];
       const cls = `tkr-day${d.today ? ' tkr-today' : ''}${g === null ? ' tkr-idle' : ''}`;
       return g === null ? h('span', { class: cls }, ...inside) : h('a', { class: cls, href: `#/schedule/${d.date}` }, ...inside);
