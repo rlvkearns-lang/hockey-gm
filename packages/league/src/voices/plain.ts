@@ -70,7 +70,7 @@ export const PLAIN: Bank = {
     mind: [
       'The mental side of his game is a strength.',
       'He brings a good head to the rink.',
-      'The way he goes about his game is a plus.',
+      'He goes about his game the right way.',
       'smart|He reads the play a step ahead of most.',
       'compete|He works every shift and never coasts.',
       'disciplined|He stays out of the box and out of trouble.',
