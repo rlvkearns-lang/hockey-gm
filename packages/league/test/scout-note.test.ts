@@ -291,6 +291,21 @@ describe('which way a note leans', () => {
   });
 });
 
+describe('a man at the top', () => {
+  it('no top man\'s note ends in a fine push, and every push said of a top man comes from push.top', () => {
+    const top = noted().filter((x) => x.rep.standing === 'top');
+    expect(top.length).toBeGreaterThan(20);
+    const all = (Object.entries(BITS.push) as [string, readonly string[]][]).flatMap(([k, l]) => l.map((r) => [k, parsePart(r).text] as const));
+    let pushes = 0;
+    for (const x of top) {
+      const text = x.rep.said!.text;
+      for (const r of BITS.push.fine) expect(text.endsWith(fill(parsePart(r).text, x.input.slots)), `${x.p.id}: ${text}`).toBe(false);
+      for (const [k, t] of all) if (text.endsWith(` ${fill(t, x.input.slots)}`) || text === fill(t, x.input.slots)) { expect(k, `${x.p.id}: ${text}`).toBe('top'); pushes++; }
+    }
+    expect(pushes).toBeGreaterThan(5);
+  });
+});
+
 describe('a note is fixed', () => {
   it('the same state gives the same note twice, and a save round trip gives the same notes', () => {
     const x0 = noted().find((x) => x.views === 5)!, st = x0.st, loaded = loadFromJson(saveToJson(st));

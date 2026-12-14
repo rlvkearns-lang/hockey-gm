@@ -104,6 +104,8 @@ export function tagsOf(findings: readonly Finding[], written: { likes: string[];
 
 export type NoteInput = {
   seed: number; scout: Scout; persona: Persona; prospectId: string; body: Body; feeling: Feeling; high: boolean;
+  /** Where the staff has him against the board: a man at the `top` gets the pushes said of a kid everybody has at the very top. */
+  standing: Standing | null;
   found: { key: string; side: 'plus' | 'minus'; strength: number }[]; slots: Record<string, string>;
 };
 type Side = 'plus' | 'minus';
@@ -258,8 +260,9 @@ export function note(input: NoteInput): string | null {
   const { seed, scout, prospectId, feeling } = input, key = `${seed}|${scout.id}|${prospectId}`;
   const h = hashString(`join|${key}`);
   let lead = feeling !== 'fine' && unit(hashString(`lead|${key}`)) < N.lead ? sentenceOf(PARTS.lead[feeling], input, `lead:${feeling}`) : null;
+  const pushKind = input.standing === 'top' ? 'top' : feeling;
   // Speaking from the other side (nothing he holds against a man he is against is known yet), he always says which way he leans.
-  let push = picked.flipped || unit(hashString(`push|${key}`)) < N.push[feeling] ? sentenceOf(PARTS.push[feeling], input, `push:${feeling}`, lead?.includes('{board}') === true) : null;
+  let push = picked.flipped || unit(hashString(`push|${key}`)) < N.push[feeling] ? sentenceOf(PARTS.push[pushKind], input, `push:${pushKind}`, lead?.includes('{board}') === true) : null;
   const text = (): string => [lead === null ? null : fill(lead, input.slots), bodyOf(pieces, h), push === null ? null : fill(push, input.slots)].filter((x) => x !== null).join(' ');
   while (text().length > NOTE_MAX) {
     if (push !== null) push = null;

@@ -359,7 +359,7 @@ export function report(st: LeagueState, p: Prospect, past?: readonly CompPlayer[
   let said: Report['said'] = null;
   if (speaks(st.seed, id, p.id, feeling, standing, by.views, persona)) {
     const text = note({
-      seed: st.seed, scout: by.scout, persona, prospectId: p.id, body, feeling, high: view.range[1] >= S.note.topCeil,
+      seed: st.seed, scout: by.scout, persona, prospectId: p.id, body, feeling, standing, high: view.range[1] >= S.note.topCeil,
       found: foundOf(findings, written, known), slots: { ...slotsOf(st, p, known.comp ? comp : null), board: String(view.consensus), ours: String(view.ourRank) },
     });
     if (text !== null) said = { by: by.scout.name, text, feeling };
@@ -410,7 +410,7 @@ export function noteInput(st: LeagueState, p: Prospect, past?: readonly CompPlay
   const comp = !known.comp ? null : list.includes(p) ? classComps(st, p.year, past).get(p.id) ?? null : compOf(st, p, typeRead(st, p, by), read.ceil, true, past);
   return {
     seed: st.seed, scout: by.scout, persona: personaOf(st, by.scout), prospectId: p.id, body: { height: p.height, weight: p.weight, position: p.position },
-    feeling: feelingOf(standingOf(view.ourRank, view.consensus), view), high: view.range[1] >= S.note.topCeil,
+    feeling: feelingOf(standingOf(view.ourRank, view.consensus), view), standing: standingOf(view.ourRank, view.consensus), high: view.range[1] >= S.note.topCeil,
     found: foundOf(findings, written, known), slots: { ...slotsOf(st, p, comp), board: String(view.consensus), ours: String(view.ourRank) },
   };
 }

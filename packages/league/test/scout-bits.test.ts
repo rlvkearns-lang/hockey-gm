@@ -76,7 +76,7 @@ describe('the bank', () => {
 
   it('has at least 8 leads and 12 pushes of each feeling', () => {
     for (const f of ['must', 'for', 'against', 'bust'] as const) expect(BITS.lead[f].length, f).toBeGreaterThanOrEqual(8);
-    for (const f of ['must', 'for', 'fine', 'against', 'bust'] as const) expect(BITS.push[f].length, f).toBeGreaterThanOrEqual(12);
+    for (const f of ['must', 'for', 'fine', 'against', 'bust', 'top'] as const) expect(BITS.push[f].length, f).toBeGreaterThanOrEqual(12);
     expect('fine' in BITS.lead).toBe(false);
   });
 

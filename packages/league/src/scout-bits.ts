@@ -12,8 +12,8 @@ export type Bits = {
   minus: Record<string, readonly string[]>;
   /** A first sentence about the gap, some of the time. */
   lead: Record<'must' | 'for' | 'against' | 'bust', readonly string[]>;
-  /** A last sentence about the pick, some of the time. */
-  push: Record<Feeling, readonly string[]>;
+  /** A last sentence about the pick, some of the time; `top` for a man both lists and ours have in the top ten (none of the `fine` ones is said of him). */
+  push: Record<Feeling | 'top', readonly string[]>;
 };
 
 export const BITS: Bits = {
@@ -177,8 +177,16 @@ export const BITS: Bits = {
       "I'd bet on him.", "Good pick if he's there.", "I'd take him before {board}.", "I'd be glad to have him.", "He's worth a pick.", "hedge|I think he's worth a look early.",
     ],
     fine: [
-      "He's worth a look.", "I'd be fine with him.", 'Nothing wrong with him.', "He'll be fine.", "I'd take him where he goes.", 'Solid pick wherever he goes.', 'No complaints if we get him.',
-      'Fair enough where he is.', "He'd be fine on our list.", "He's about where he should be.", 'Good player, nothing more.', "I'm fine with where they have him.", "He'd do a job for us.",
+      "I'd be happy enough to have him.", "I wouldn't fight anybody over him, but I like him.", "He's a player. I wouldn't reach, but I'd take him.",
+      "If he's there when we're up, I wouldn't complain.", "I'd want another look before I said more.", 'I came away liking him more than I thought I would.',
+      'Nothing jumped out at me, and nothing scared me either.', "I'd keep him on the list and keep watching.", "He's what the lists say he is.",
+      "Wherever he goes, I don't think anybody's sorry.", "I'd sign off on him where he is.", "He won't win you anything alone, but he'll help.",
+      "hedge|I think they've got him about right.",
+    ],
+    top: [
+      "We'd be lucky to get him.", "If he's there, you take him.", "He'll go early, and he should.", "No surprises here, he's that good.", "Everybody sees it, and they're right.",
+      "You don't overthink this one.", "I'd be thrilled if he fell to us.", "Don't talk yourself out of him.", 'The lists have him right.', "He's earned where he is.",
+      "Nothing I saw says he shouldn't go early.", "If we're picking up there, he's the one I'd want.", "hedge|I think he's as good as they say.", "sure|He's the real thing.",
     ],
     against: [
       "I'd pass.", 'Not for me.', "I'd let somebody else take him.", 'Not where they have him.', "I wouldn't take him there.", "I'd wait on him.", 'Somebody else can have him.',
