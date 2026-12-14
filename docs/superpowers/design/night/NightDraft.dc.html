@@ -28,6 +28,10 @@ h2{margin:0 0 8px;font:600 11px/1 'IBM Plex Sans',sans-serif;letter-spacing:.14e
 .bar i{position:absolute;top:4px;height:6px}
 .bar u{position:absolute;top:0;width:3px;height:14px;background:#ece7da}
 .dr{font:600 12px/1 'IBM Plex Sans',sans-serif;padding:6px 0;text-align:center;border-radius:2px;color:#15171a}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font:600 12px/1.2 'IBM Plex Sans',sans-serif;letter-spacing:.02em;padding:4px 8px;border-radius:6px;background:#1f2226;border:1px solid #55585c;color:#ece7da}
+.chip.up{color:#8fd6a0;border-color:#8fd6a0}
+.chip.dn{color:#f08a7a;border-color:#f08a7a}
 .li{display:grid;grid-template-columns:14px 1fr;gap:8px;padding:3px 0;font:14px/1.35 'IBM Plex Sans',sans-serif}
 .nb{width:15px;height:15px;margin-left:7px;background:#f2c94c;color:#15171a;font:700 17px/21px 'Newsreader',serif;text-align:center;vertical-align:-2px;overflow:hidden}
 select,.tb{font:500 13px/1 'IBM Plex Sans',sans-serif;padding:8px 10px;background:#15171a;color:#ece7da;border:1px solid #55585c;border-radius:2px}
@@ -139,21 +143,20 @@ select,.tb{font:500 13px/1 'IBM Plex Sans',sans-serif;padding:8px 10px;backgroun
 <div style="{{s.compStyle}}">{{s.comp}}</div>
 </div>
 <div>
-<h2>Likes</h2>
-<sc-for list="{{s.pros}}" as="t" hint-placeholder-count="5"><div class="li"><span style="color:#8fd6a0;font-weight:600">+</span><span>{{t}}</span></div></sc-for>
+<h2>Strengths</h2>
+<div class="chips"><sc-for list="{{s.pros}}" as="t" hint-placeholder-count="3"><span class="chip up">{{t}}</span></sc-for></div>
 </div>
 <div>
-<h2>Worries</h2>
-<sc-for list="{{s.cons}}" as="t" hint-placeholder-count="2"><div class="li"><span style="color:#f08a7a;font-weight:600">−</span><span>{{t}}</span></div></sc-for>
+<h2>Concerns</h2>
+<div class="chips"><sc-for list="{{s.cons}}" as="t" hint-placeholder-count="2"><span class="chip dn">{{t}}</span></sc-for></div>
 </div>
 <div>
 <h2>Character</h2>
-<div style="font: 600 15px/1.3 'IBM Plex Sans', sans-serif">{{s.person}}</div>
-<div style="margin-top: 4px; font: 14px/1.35 'IBM Plex Sans', sans-serif; color: #a39f92">{{s.personNote}}</div>
+<div class="chips"><span style="{{s.personUnknown}}">?</span><sc-for list="{{s.person}}" as="t" hint-placeholder-count="2"><span class="chip">{{t}}</span></sc-for></div>
 </div>
 <sc-if value="{{s.hasQuote}}" hint-placeholder-val="{{ true }}">
 <div style="border: 1px solid #f2c94c; background: #25220f; padding: 11px 14px">
-<div style="font: 500 16px/1.35 'Newsreader', serif; font-style: italic; color: #f6e7b4">“{{s.quote}}”</div>
+<div style="font: 500 16px/1.35 'Newsreader', serif; font-style: italic; color: #f6e7b4">{{s.quote}}</div>
 <div style="margin-top: 7px; font: 500 11px/1 'IBM Plex Mono', monospace; color: #f2c94c">{{s.quoteBy}}</div>
 </div>
 </sc-if>
@@ -161,8 +164,8 @@ select,.tb{font:500 13px/1 'IBM Plex Sans',sans-serif;padding:8px 10px;backgroun
 <sc-if value="{{s.unscouted}}" hint-placeholder-val="{{ false }}">
 <div style="display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between"><span class="big" style="color:#6f7276">?<i>OUR RANK</i></span><span class="big">{{s.rk}}<i>CONSENSUS</i></span><span class="big" style="color:#6f7276">?<i>RANGE</i></span></div>
 <div><h2>Comp</h2><div style="font: 15px/1.3 'IBM Plex Sans', sans-serif; color: #6f7276">?</div></div>
-<div><h2>Likes</h2><div style="font: 15px/1.3 'IBM Plex Sans', sans-serif; color: #6f7276">?</div></div>
-<div><h2>Worries</h2><div style="font: 15px/1.3 'IBM Plex Sans', sans-serif; color: #6f7276">?</div></div>
+<div><h2>Strengths</h2><div style="font: 15px/1.3 'IBM Plex Sans', sans-serif; color: #6f7276">?</div></div>
+<div><h2>Concerns</h2><div style="font: 15px/1.3 'IBM Plex Sans', sans-serif; color: #6f7276">?</div></div>
 <div><h2>Character</h2><div style="font: 15px/1.3 'IBM Plex Sans', sans-serif; color: #6f7276">?</div></div>
 </sc-if>
 <div style="margin-top: auto; display: flex; flex-direction: column; gap: 10px">
@@ -194,6 +197,18 @@ const sure = { High: '#8fd6a0', Med: '#e8b84a', Low: '#f08a7a' };
 const abbrs = { 'Two-way defenceman': 'TWD', 'Playmaker': 'PLM', 'Sniper': 'SNP', 'Offensive defenceman': 'OFD', 'Two-way forward': 'TWF', 'Power forward': 'PWF', 'Defensive defenceman': 'DFD', 'Grinder': 'GRN' };
 const grades = { Liiga: 'A', SHL: 'A', NCAA: 'B+', OHL: 'B+', CZE: 'B+', WHL: 'B', NTDP: 'B', QMJHL: 'B−', SVK: 'C+', J20: 'C' };
 // rk, name, pos, type, league, gp, pts, stars, tier, now, lo, hi, sure, viewings, our rank, bio, traits, pros, cons, person, note, scout, word, [g, s, +/-, pim], comp
+// What the report shows, by consensus rank: strength tags, concern tags (the game's own labels), and the lead scout's paragraph [scout, voice, text].
+const told = {
+12: [['Defence', 'Shot', 'Size'], ['Skating'], ['Jari Koskinen', 'Warm', 'I think this kid could be the real deal. First on the ice, last off, always pushing himself.']],
+13: [['Hands', 'Hockey sense'], ['Defence', 'Stamina'], ['Dale Hrycuik', 'Old school', 'Put a puck on his stick and good things happen. Now show me the night he wins a draw that matters.']],
+14: [['Shot', 'Production'], ['Size'], ['Luc Garnier', 'Salesman', 'Write it down: that release sells itself. He is small, and I will not pretend he is not.']],
+15: [['Skating', 'Hands'], ['Defence', 'Weight'], ['Meg Sullivan', 'Dry', 'He skates out of trouble nicely. He also skates into it.']],
+16: [['Defence', 'Motor', 'Hockey sense'], ['Shot'], ['Jari Koskinen', 'Warm', 'Not flashy, but I would bet my job he plays for a long time.']],
+17: [['Strength', 'Hands'], ['Skating', 'Attitude'], ['Dale Hrycuik', 'Old school', 'I have a bad feeling. The talent is there, but I would not want him in our room.']],
+19: [['Defence', 'Hockey sense'], ['Hands'], ['Lars Ekdahl', 'Plain', 'His defensive game is solid. There is work to do on the skill side.']],
+20: [['Skating', 'Hands', 'Production'], ['Size', 'Older'], ['Meg Sullivan', 'Dry', 'Everyone passed on him last year. They may come to regret it twice.']],
+22: [['Shot', 'Production'], ['Defence'], ['Luc Garnier', 'Salesman', 'A big shot from the point, and it sells itself. The defending is where I stop talking.']]
+};
 const data = [
 [12, 'Mikko Salonen', 'RD', 'Two-way defenceman', 'Liiga', 38, 19, 4, 'Top pair', 58, 80, 90, 'Med', 14, 7, '18 · 6\'3" 201 · R · Kärpät', ['Shutdown', 'First pass', 'Heavy shot'], ['Plays 19 minutes against men at 18', 'Wins the wall and moves it in one touch', 'Right shot with size'], ['Feet are average', 'Little power-play time to judge'], 'Leader · Coachable', 'Wore a letter for Finland\'s under-18s.', 'Europe', ['Jari Koskinen', 'I think this kid could be the real deal. First on the ice, last off, always pushing himself.'], [4, 61, 9, 22], 'Brent Seabrook'],
 [13, 'Caleb Whitford', 'C', 'Playmaker', 'WHL', 61, 83, 4, 'Top line', 60, 78, 92, 'Low', 6, 15, '18 · 6\'1" 183 · L · Saskatoon', ['Vision', 'Power-play QB'], ['Best passer in the class', 'Slows the game down'], ['Stays on the outside', 'Loses most faceoffs'], 'Quiet · Streaky', 'Disappears for a week at a time.', 'Western', null, [34, 188, 14, 26], 'Scott Gomez'],
@@ -260,7 +275,7 @@ hot: (isG ? ga <= 1 : g + a >= 2) ? 'color:#ece7da;font-weight:500' : '' };
 });
 const gr = grades[d[4]];
 // What a trip can be sent to learn: one thing at a time.
-const words = ['Potential', 'Type', 'Likes and worries', 'Comp', 'Character'];
+const words = ['Potential', 'Type', 'Strengths and concerns', 'Comp', 'Character'];
 const sentFor = st.sent[d[0]];
 const s = {
 name: d[1], last: d[1].split(' ').slice(1).join(' '), rk: d[0],
@@ -277,8 +292,8 @@ gemLine: 'color:' + (gem ? accent : '#a39f92'),
 our: d[14], range: d[10] + '–' + d[11], sureLabel: 'RANGE · ' + (d[12] === 'Med' ? 'MEDIUM' : String(d[12]).toUpperCase()),
 comp: d[24] || '?', compStyle: 'font:15px/1.3 \'IBM Plex Sans\',sans-serif;' + (d[24] ? '' : faint),
 // His traits are the first lines of what the scouts like.
-pros: (d[16] || []).concat(d[17] || []), cons: d[18] || [], person: d[19] || '', personNote: d[20] || '',
-hasQuote: !!d[22], quote: d[22] ? d[22][1] : '', quoteBy: d[22] ? d[22][0].toUpperCase() + ' · ' + String(d[21]).toUpperCase() + ' SCOUT' : '',
+pros: told[d[0]] ? told[d[0]][0] : [], cons: told[d[0]] ? told[d[0]][1] : [], person: d[19] && d[19] !== '?' ? d[19].split(' · ') : [], personUnknown: d[19] && d[19] !== '?' ? 'display:none' : 'font:15px/1.3 \'IBM Plex Sans\',sans-serif;color:#6f7276',
+hasQuote: !!told[d[0]], quote: told[d[0]] ? told[d[0]][2][2] : '', quoteBy: told[d[0]] ? told[d[0]][2][0].toUpperCase() + ' · ' + told[d[0]][2][1].toUpperCase() : '',
 canSend: st.panel === 'report' && (!seen || !d[24]),
 sentText: sentFor ? 'SCOUT SENT · ' + sentFor.toUpperCase() : '',
 menu: words.map((w) => ({ word: w, style: 'border:0;border-radius:0;text-align:left;padding:10px 13px;' + (sentFor === w ? 'background:#ece7da;color:#15171a;font-weight:600' : ''), pick: () => this.setState({ sent: Object.assign({}, st.sent, { [d[0]]: w }), menu: false }) }))

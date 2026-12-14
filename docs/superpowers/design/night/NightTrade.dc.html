@@ -56,8 +56,8 @@ select{font:500 13px/1 'IBM Plex Sans',sans-serif;padding:7px 9px;background:#15
 </section>
 <section>
 <div style="display: flex; justify-content: space-between; align-items: baseline"><h2>Your trade block</h2><a href="#" class="m" style="color:{{accent}}">+ ADD</a></div>
-<div class="rw"><span>C. Garland · RW · 83</span><b>5 CLUBS ASKED</b><span class="m">ASKING: A 1ST</span></div>
-<div class="rw"><span>N. Höglander · LW · 78</span><b>2 CLUBS ASKED</b><span class="m">ASKING: A 2ND</span></div>
+<div class="rw"><span>C. Garland · RW · 83</span><b>5 TEAMS ASKED</b><span class="m">ASKING: A 1ST</span></div>
+<div class="rw"><span>N. Höglander · LW · 78</span><b>2 TEAMS ASKED</b><span class="m">ASKING: A 2ND</span></div>
 <div class="rw" style="border-bottom: 0"><span>D. Forbort · LD · 74</span><b>NO CALLS</b><span class="m">ASKING: ANYTHING</span></div>
 </section>
 <section>
@@ -94,7 +94,7 @@ select{font:500 13px/1 'IBM Plex Sans',sans-serif;padding:7px 9px;background:#15
 </div>
 <sc-if value="{{three}}" hint-placeholder-val="{{ false }}">
 <div class="col" style="border-style: dashed">
-<div style="display: flex; justify-content: space-between; align-items: baseline"><h2 style="margin: 0">Third club</h2><select aria-label="Third club"><option>Nashville</option><option>Chicago</option><option>San Jose</option><option>Anaheim</option></select></div>
+<div style="display: flex; justify-content: space-between; align-items: baseline"><h2 style="margin: 0">Third team</h2><select aria-label="Third club"><option>Nashville</option><option>Chicago</option><option>San Jose</option><option>Anaheim</option></select></div>
 <div class="as"><b>Keeps 25% of Garland</b><em>−9</em><span class="m">$1.5M A YEAR · 4 YEARS · THEN SENDS HIM ON</span></div>
 <div class="as"><b>Gets a 2028 4th-round pick</b><em>9</em><span class="m">FROM VANCOUVER</span></div>
 <div class="m" style="margin-top: auto; padding-top: 18px; line-height: 1.6">NASHVILLE HAS $11.4M IN SPACE<br><span style="color:#8fd6a0">LIKELY YES</span> · FAIRLY SURE</div>
@@ -186,7 +186,7 @@ const waived = st.asked;
 return {
 accent, d, offers, offerCount: offers.length, keep: st.keep, three: st.three && st.sel === 'cgy',
 cols: st.three && st.sel === 'cgy' ? 'repeat(3, minmax(0, 1fr))' : 'repeat(2, minmax(0, 1fr))',
-threeBtn: st.three ? 'Back to two clubs' : 'Add a third club',
+threeBtn: st.three ? 'Back to two teams' : 'Add a third team',
 toggleThree: () => this.setState({ three: !st.three, sel: 'cgy' }),
 setKeep: (e) => this.setState({ keep: e.target.value }),
 capAfter: '$' + (2.1 + hit * (1 - keep / 100)).toFixed(1) + 'M',
