@@ -691,8 +691,11 @@ export type ProspectView = ProspectRow & {
  * `trips` are the trips sent for next month, in the order sent, each under the scout of the man's region (the head scout for a league nobody covers); `owed`
  * is the games his trips are owed, `month` the games he has in a month (a trip over it is carried to the next month), `canPick` that his picker has a man. No scout's ability, leaning or sureness is here. `canSend`: a monthly step is left, so a trip can be sent.
  */
-/** One of a scout's calls: the man, how he felt, where he went ("2027 R1 #14 TOR"), what he is now ("212 GP, 131 PTS, 81"; a goalie "58 GP, 31 W, 79"; null when he is not in the league) and `nowTeam`, the team he plays for, and whether it came good or bad (only once enough time has passed). */
-export type StaffCall = { name: string; feeling: Feeling; pick: string; now: string | null; nowTeam: string | null; mark: 'good' | 'bad' | null };
+/**
+ * One of a scout's calls: the man, how he felt, where he went ("2027 R1 #14 TOR"), what he is now ("212 GP, 131 PTS, 81"; a goalie "58 GP, 31 W, 79"; null when he is not in the league) and `nowTeam`, the team he plays for, and whether it came good or bad (only once enough time has passed).
+ * `said`: his words in the letter his feeling stood in; absent for a call kept before calls kept words.
+ */
+export type StaffCall = { name: string; feeling: Feeling; pick: string; now: string | null; nowTeam: string | null; mark: 'good' | 'bad' | null; said?: string };
 export type StaffPageView = {
   scouts: { id: string; name: string; region: string; views: number; players: number; trips: { id: string; name: string; focus: Focus | null }[]; owed: number; month: number; canPick: boolean; /** His calls, newest first. */ calls: StaffCall[] }[];
   auto: boolean; canSend: boolean;

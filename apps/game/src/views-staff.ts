@@ -33,6 +33,7 @@ function callView({ call, now, mark }: ReturnType<typeof callsOf>[number]): Staf
   return {
     name: call.name, feeling: call.feeling, pick: `${call.pick.year} R${call.pick.round} #${call.pick.overall} ${call.pick.team}`,
     now: on === null ? null : `${on.gp} GP, ${on.w === undefined ? `${on.pts} PTS` : `${on.w} W`}, ${Math.round(on.overall!)}`, nowTeam: now?.team ?? null, mark,
+    ...(call.said === undefined ? {} : { said: call.said }),
   };
 }
 

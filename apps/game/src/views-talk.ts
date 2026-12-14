@@ -7,7 +7,7 @@ import { earlier, isThinLine, letterReport, personasOf, report, saidKey, staffVi
 import { monthDay } from './format';
 import { promptForMessage, type Before, type Facts } from './ai-voice';
 import type { TalkLine, TalkListView, TalkThreadView } from './protocol';
-import { classYear, ofOlderClass } from './views-prospects';
+import { classYear, ofOlderClass, stepLeft } from './views-prospects';
 
 /** The job a scout is given on the page: his place by region. */
 const JOB: Record<Region, string> = { west: 'Scout, Western Canada', ontario: 'Scout, Ontario', quebec: 'Scout, Quebec', usa: 'Scout, U.S.', nordic: 'Scout, Sweden and Finland', east: 'Scout, Eastern Europe', any: 'Head scout' };
@@ -31,9 +31,19 @@ function dateOf(st: LeagueState, m: Message): string {
   return m.date.slice(0, 4) === talkToday(st).slice(0, 4) ? day : `${day} ${m.date.slice(0, 4)}`;
 }
 
+/** What the GM did with a letter he marked "Noted": his own short line (drawn from the answer, so an old save's answered letters show it too). */
+const NOTED = 'Noted.';
+
 export function talkListView(st: LeagueState): TalkListView {
-  return { threads: threads(st).map((t) => ({ who: t.who, ...who(st, t.who), last: `${t.last.from === 'me' ? 'You: ' : ''}${shown(t.last)}`, date: dateOf(st, t.last), unread: t.unread })) };
+  return {
+    threads: threads(st).map((t) => ({
+      who: t.who, ...who(st, t.who), last: t.last.from === 'me' ? `You: ${shown(t.last)}` : t.last.picked === 'noted' ? `You: ${NOTED}` : shown(t.last), date: dateOf(st, t.last), unread: t.unread,
+    })),
+  };
 }
+
+/** A line the GM can still answer from the page: a scout's letter, or a "not much to tell you" answer, that came with choices. Draft lines, after-pick lines and plain answers are not. */
+const answerable = (m: Message): boolean => m.from === 'them' && m.prospect !== undefined && (m.choices?.length ?? 0) > 0 && (m.kind === 'trip' || m.kind === 'again' || m.kind === 'reply');
 
 /** The man and the facts a scout's line is written from, when they still stand: the letter's key is today's key, or the draft is open. Null: the AI is not asked. */
 function factsOf(st: LeagueState, m: Message): { facts: Facts; before: Before[]; meant?: string } | null {
@@ -78,14 +88,27 @@ export function talkThreadView(st: LeagueState, id: string): TalkThreadView {
   const ids = new Set((st.prospects ?? []).map((p) => p.id));
   const ask = new Map<number, { k: string; prompt: string }>();
   for (let i = all.length - 1; i >= 0 && ask.size < ASKABLE; i--) { const a = promptOf(st, all[i]!); if (a !== null) ask.set(all[i]!.id, a); }
-  // Buttons only under a scout's newest letter about a man.
+  // Buttons only under a scout's newest letter about a man (T.18), judged among the lines that can be answered: a draft line or a plain answer about him takes no buttons away.
   const later = new Set<number>();
-  all.forEach((m, i) => { if (m.from === 'them' && m.prospect !== undefined && all.slice(i + 1).some((x) => x.from === 'them' && x.prospect?.id === m.prospect!.id)) later.add(m.id); });
-  const lines: TalkLine[] = all.map((m) => ({
-    id: m.id, date: dateOf(st, m), mine: m.from === 'me', text: shown(m),
-    prospect: m.prospect === undefined ? null : { id: ids.has(m.prospect.id) ? m.prospect.id : null, name: m.prospect.name },
-    choices: later.has(m.id) ? [] : (m.choices ?? []).map((c) => ({ ...c })), picked: m.picked ?? null, ai: ask.get(m.id) ?? null,
-  }));
+  all.forEach((m, i) => { if (answerable(m) && all.slice(i + 1).some((x) => answerable(x) && x.prospect?.id === m.prospect!.id)) later.add(m.id); });
+  const byId = new Map((st.prospects ?? []).map((p) => [p.id, p] as const));
+  const year = classYear(st), canSend = stepLeft(st);
+  /** A letter's buttons: none once he is picked or out of the class; "See him again" only while a month step is still to come this season. */
+  const choicesOf = (m: Message): TalkLine['choices'] => {
+    const p = m.prospect === undefined ? undefined : byId.get(m.prospect.id);
+    if (later.has(m.id) || p === undefined || p.club !== null || p.year !== year || ofOlderClass(st, p)) return [];
+    return (m.choices ?? []).filter((c) => c.key !== 'again' || canSend).map((c) => ({ ...c }));
+  };
+  const lines: TalkLine[] = all.flatMap((m) => {
+    const line: TalkLine = {
+      id: m.id, date: dateOf(st, m), mine: m.from === 'me', text: shown(m),
+      prospect: m.prospect === undefined ? null : { id: ids.has(m.prospect.id) ? m.prospect.id : null, name: m.prospect.name },
+      choices: m.picked === undefined ? choicesOf(m) : [], picked: m.picked ?? null, ai: ask.get(m.id) ?? null,
+    };
+    // "Noted": his own short line under the letter, on his side (a negative id: a line of the page, never asked for, never answered).
+    if (m.picked !== 'noted') return [line];
+    return [line, { id: -m.id, date: '', mine: true, text: NOTED, prospect: null, choices: [], picked: null, ai: null }];
+  });
   return { who: id, ...who(st, id), lines };
 }
 const ASKABLE = 3;

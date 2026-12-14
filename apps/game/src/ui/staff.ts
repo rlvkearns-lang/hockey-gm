@@ -28,7 +28,13 @@ const svg = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string,
 const FOCI: Focus[] = ['potential', 'type', 'game', 'comp', 'character'];
 const NONE = 'none';
 
-function figure(value: number, label: string): HTMLElement { return h('span', { class: `pp-num${label === 'GEMS' ? ' gems' : ''}` }, h('b', null, String(value)), h('i', null, label)); }
+function figure(value: number, label: string): HTMLElement { return h('span', { class: 'pp-num' }, h('b', null, String(value)), h('i', null, label)); }
+/** The season's men the staff likes far above the lists: the count over the game's drawn stone, never the word (its label is "Liked", as the stone says on a call). */
+function gems(value: number): HTMLElement {
+  const mark = gemMark('gem', 16, 'Liked');
+  mark.querySelector('title')?.remove();
+  return h('span', { class: 'pp-num gems' }, h('b', null, String(value)), h('i', { class: 'gems-mark' }, mark));
+}
 
 export async function staffPage(app: App, root: HTMLElement): Promise<void> {
   let view = await app.client.get({ kind: 'staff' });
@@ -138,12 +144,16 @@ export async function staffPage(app: App, root: HTMLElement): Promise<void> {
     el.append(svg('path', { d: mark === 'good' ? 'M2.5 8.5L6.5 12.5L13.5 3.5' : 'M3 3L13 13M13 3L3 13', fill: 'none', stroke: 'currentColor', 'stroke-width': '2.2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
     return el;
   };
-  /** One call: the mark for how he felt (a gem for must and for, a cracked stone for bust, nothing else), the man, where he went, what he is now, and a green tick or red cross once it came good or went bad. */
+  /**
+   * One call: the mark for how he felt (a gem for must and for, a cracked stone for bust, nothing else), the man, where he went, what he is now, and a green tick or red cross once it came good or went bad;
+   * under it his own words in the letter that feeling stood in, set as text (a call kept before calls kept words has none).
+   */
   const callLine = (c: StaffCall): HTMLElement => h('div', { class: 'call' },
     h('span', { class: 'call-feel' }, c.feeling === 'must' || c.feeling === 'for' ? feel(gemMark('gem', 16, 'Liked'), 'Liked') : c.feeling === 'bust' ? feel(gemMark('bust', 16, 'Doubted'), 'Doubted') : null),
     h('span', { class: 'call-man' }, c.name, h('span', { class: 'call-pick' }, c.pick)),
     h('span', { class: 'call-now num' }, c.nowTeam === null ? null : chip(c.nowTeam), c.now ?? (c.nowTeam === null ? 'Not in the league' : 'Prospect')),
-    c.mark === null ? h('span', null) : tick(c.mark));
+    c.mark === null ? h('span', null) : tick(c.mark),
+    c.said === undefined ? null : h('span', { class: 'call-said' }, c.said));
 
   const draw = (): void => {
     const rows = view.scouts.flatMap((s) => {
@@ -177,7 +187,7 @@ export async function staffPage(app: App, root: HTMLElement): Promise<void> {
     }, 'Auto scouting');
     root.replaceChildren(
       h('div', { class: 'page-head' }, h('h1', null, 'Staff'), sw),
-      h('div', { class: 'pp-nums staff-nums' }, figure(view.season.views, 'VIEWINGS'), figure(view.season.players, 'PLAYERS SEEN'), figure(view.season.gems, 'GEMS')),
+      h('div', { class: 'pp-nums staff-nums' }, figure(view.season.views, 'VIEWINGS'), figure(view.season.players, 'PLAYERS SEEN'), gems(view.season.gems)),
       h('div', { class: 'table-wrap' }, h('table', { class: 'data staff' },
         h('thead', null, h('tr', null, h('th', null, 'SCOUT'), h('th', { class: 'staff-region' }, 'REGION'), h('th', { class: 'num' }, 'VIEWINGS'), h('th', { class: 'num' }, 'PLAYERS'), h('th', { class: 'num' }, 'TRIPS'), h('th', { class: 'num' }, 'GAMES'))),
         h('tbody', null, ...rows))));

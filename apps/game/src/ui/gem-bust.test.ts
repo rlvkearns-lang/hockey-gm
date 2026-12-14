@@ -181,6 +181,7 @@ describe('the Staff page', () => {
   it('colours the gem count', async () => {
     const o = open(midSeason);
     const root = await page(staffPage, o.app);
-    expect(root.querySelector('.pp-num.gems i')!.textContent).toBe('GEMS');
+    // The count's label is the drawn stone (final fix wave, item 13).
+    expect(root.querySelector('.pp-num.gems i svg.mark-gem')!.getAttribute('aria-label')).toBe('Liked');
   });
 });

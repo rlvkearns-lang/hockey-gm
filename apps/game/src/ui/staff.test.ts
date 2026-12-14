@@ -32,8 +32,9 @@ describe('the table, the figures and the switch', () => {
       expect(cells.slice(1, 3)).toEqual([s.region, String(s.views)]);
       expect(cells.slice(3)).toEqual([String(s.players), '0', `0 of ${TUNING.scouting.perMonth}`]);
     });
-    expect(all(root, '.pp-num').map((n) => [text(r$(n, 'b')), text(r$(n, 'i'))])).toEqual([
-      [String(v.season.views), 'VIEWINGS'], [String(v.season.players), 'PLAYERS SEEN'], [String(v.season.gems), 'GEMS']]);
+    // The third figure is the drawn stone labelled "Liked", not a word (final fix wave, item 13).
+    expect(all(root, '.pp-num').map((n) => [text(r$(n, 'b')), n.querySelector('i svg')?.getAttribute('aria-label') ?? text(r$(n, 'i'))])).toEqual([
+      [String(v.season.views), 'VIEWINGS'], [String(v.season.players), 'PLAYERS SEEN'], [String(v.season.gems), 'Liked']]);
     expect(v.season.views).toBeGreaterThan(0);
   });
   it('has no voice or talk labels under a scout\'s name and no AI switch', async () => {

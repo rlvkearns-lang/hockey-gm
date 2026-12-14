@@ -60,17 +60,23 @@ function voicesBand(v: DraftDayView, open: (id: string) => void): HTMLElement | 
 
 type Voice = DraftDayView['voices'][number];
 /**
- * A voice's words, with the kid's name in them as the link (his last name, or the whole name, found in the text: text, link, text; never markup). When his words do not hold the name, it stands under them
- * as the link. Used for his own words and again when the AI's words land.
+ * A voice's words, with the kid's name in them as the link (his last name, or the whole name, found in the text as a whole word: "Lind" is not found inside "Lindgren"; text, link,
+ * text; never markup). When his words do not hold the name, it stands under them as the link. Used for his own words and again when the AI's words land.
  */
-function putWords(el: Element, text: string, v: Voice, open: (id: string) => void): void {
+export function putWords(el: Element, text: string, v: Pick<Voice, 'prospect'>, open: (id: string) => void): void {
   const box = el.closest('.voice')!;
   box.querySelector('.voice-man-line')?.remove();
   const link = (label: string): HTMLAnchorElement => h('a', { class: 'plink voice-man', href: prospectHref(v.prospect.id), onclick: (ev: Event) => { const e = ev as MouseEvent; if (!e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0) { e.preventDefault(); open(v.prospect.id); } } }, label);
   const last = v.prospect.name.split(' ').slice(1).join(' ');
-  const found = [v.prospect.name, last].filter((n) => n.length > 1).map((n) => ({ n, at: text.indexOf(n) })).find((m) => m.at >= 0);
+  const found = [v.prospect.name, last].filter((n) => n.length > 1).map((n) => ({ n, at: wordAt(text, n) })).find((m) => m.at >= 0);
   if (found === undefined) { el.replaceChildren(text); box.append(h('span', { class: 'voice-man-line' }, link(v.prospect.name))); return; }
   el.replaceChildren(text.slice(0, found.at), link(found.n), text.slice(found.at + found.n.length));
+}
+
+/** Where a name stands in a text as a whole word (no letter right before or after it), or -1. */
+function wordAt(text: string, name: string): number {
+  const m = new RegExp(`(?<![\\p{L}\\p{M}])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{M}])`, 'u').exec(text);
+  return m === null ? -1 : m.index;
 }
 
 /** "Your picks 12 · 44 · 76": the pick numbers the team still holds, the next one lit; nothing before the lottery is turned over. */

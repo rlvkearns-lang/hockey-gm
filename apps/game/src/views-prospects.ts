@@ -165,7 +165,8 @@ export function prospectPanelView(st: LeagueState, id: string, past?: readonly C
   // His letter of today's key is the note: its AI words are the note's, and the AI is asked for it with what he said before.
   if (t.msg !== null) {
     const asked = promptOf(st, t.msg);
-    if (asked !== null || t.msg.ai !== undefined) ai = { k: t.msg.k!, text: t.msg.ai ?? ai?.text ?? null, prompt: asked?.prompt ?? ai?.prompt ?? '' };
+    // The letter's own AI words or none: never an older panel note's words over the letter (the panel and Talk show the same words).
+    if (asked !== null || t.msg.ai !== undefined) ai = { k: t.msg.k!, text: t.msg.ai ?? null, prompt: asked?.prompt ?? ai?.prompt ?? '' };
   }
   return {
     row, headline, ourRank: v.scouted && !old ? v.ourRank : null, consensus: v.scouted && !old ? v.consensus : null,
