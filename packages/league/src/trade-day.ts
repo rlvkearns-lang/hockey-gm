@@ -107,6 +107,30 @@ const toOffer = (deal: Deal, gm: string): Deal => (deal.to === gm ? deal : { fro
 /** Whether the deal is one of the two the GM's team is in, and nobody asked for staff: the deal then becomes an offer. */
 const isOffer = (st: LeagueState, deal: Deal, staff: boolean): boolean => !staff && (deal.from === st.userClub || deal.to === st.userClub);
 
+/**
+ * How much each team is asked for this league year (this season's regular season and the summer after it): `busy` to the power of the men it has traded for in `trade.done` (players, not prospects
+ * or picks). The GM's team without staff is never damped. With `busy` 1 every weight is 1.
+ */
+function loadOf(st: LeagueState, staff: boolean): (id: string) => number {
+  const busy = T.busy;
+  if (busy >= 1) return () => 1;
+  const n = new Map<string, number>();
+  for (const rec of st.trade!.done) {
+    if (rec.season !== st.season) continue;
+    n.set(rec.to, (n.get(rec.to) ?? 0) + rec.gives.filter((a) => a.kind === 'player').length);
+    n.set(rec.from, (n.get(rec.from) ?? 0) + rec.gets.filter((a) => a.kind === 'player').length);
+  }
+  return (id) => (id === st.userClub && !staff ? 1 : busy ** (n.get(id) ?? 0));
+}
+
+/** One of `list` by weight; with every weight 1 the plain draw (`floor(u x length)`: the draw the code always made). */
+function pickBy<X>(r: () => number, list: X[], weight: (x: X) => number): X {
+  return list.every((x) => weight(x) === 1) ? list[Math.floor(r() * list.length)]! : drawBy(r, list, weight);
+}
+
+/** Whether a team asked without a draw is passed over: with chance `1 - weight`, by one draw from the attempt's stream (none drawn when the weight is 1). */
+const passed = (r: () => number, weight: number): boolean => weight < 1 && r() >= weight;
+
 /** The GM's blocked men who are still his. */
 const blocked = (st: LeagueState): Set<string> => new Set(st.trade!.block.filter((id) => clubOf(st, st.userClub).players.some((p) => p.id === id)));
 
@@ -135,7 +159,7 @@ function blockMen(st: LeagueState): LeaguePlayer[] {
  * (a man of `rentalAge` or more on a contract ending this season) the contending and bubble teams; each builds its offer as `offerFor` does; the one worth most by his own team's values is the plan
  * (an offer to him: never made for him). Null when nobody has a legal offer.
  */
-function blockSale(st: LeagueState, r: () => number, step: Step): Plan | null {
+function blockSale(st: LeagueState, r: () => number, step: Step, w: (id: string) => number): Plan | null {
   const gm = st.userClub;
   const men = blockMen(st);
   if (men.length === 0) return null;
@@ -146,6 +170,7 @@ function blockSale(st: LeagueState, r: () => number, step: Step): Plan | null {
     if (buyer.id === gm) continue;
     const d = directionIn(st, buyer.id);
     if (!fills(st, buyer.id, man) && !(rentalMan && (d === 'contending' || d === 'bubble'))) continue;
+    if (passed(r, w(buyer.id))) continue;
     const made = offerFor(st, gm, buyer.id, man.id);
     if (made === null || !allowed(st, made.deal, step)) continue;
     if (best === null || made.net > best.net) best = made;
@@ -153,7 +178,7 @@ function blockSale(st: LeagueState, r: () => number, step: Step): Plan | null {
   return best === null ? null : { deal: best.deal, kind: st.offseason === null ? 'rental' : 'hockey' };
 }
 
-function rental(st: LeagueState, r: () => number, step: Step, staff: boolean): Plan | null {
+function rental(st: LeagueState, r: () => number, step: Step, staff: boolean, w: (id: string) => number): Plan | null {
   if (st.offseason !== null) return null;
   const pl = places(st);
   const gm = st.userClub;
@@ -166,9 +191,9 @@ function rental(st: LeagueState, r: () => number, step: Step, staff: boolean): P
   const sellers = st.clubs.filter((c) => (c.id !== gm || staff) && seller(st, c, pl) && man(c) !== null);
   // The GM's team (without staff) stands among the sellers with `blockLift` times a seller's weight when he has a man on his block, and is the only one when there is no other.
   const mine = !staff && blockMen(st).length > 0;
-  const chosen = mine ? drawBy(r, [...sellers.map((c) => ({ c })), { c: null as ClubState | null }], (x) => (x.c === null ? T.blockLift : 1)).c : sellers.length === 0 ? undefined : sellers[Math.floor(r() * sellers.length)];
+  const chosen = mine ? drawBy(r, [...sellers.map((c) => ({ c })), { c: null as ClubState | null }], (x) => (x.c === null ? T.blockLift : w(x.c.id))).c : sellers.length === 0 ? undefined : pickBy(r, sellers, (c) => w(c.id));
   if (chosen === undefined) return null;
-  if (chosen === null) return blockSale(st, r, step);
+  if (chosen === null) return blockSale(st, r, step, w);
   const from = chosen;
   const p = man(from)!;
   let best: { deal: Deal; net: number } | null = null;
@@ -176,6 +201,7 @@ function rental(st: LeagueState, r: () => number, step: Step, staff: boolean): P
     if (buyer.id === from.id) continue;
     const d = directionIn(st, buyer.id);
     if (d !== 'contending' && d !== 'bubble') continue;
+    if (passed(r, w(buyer.id))) continue;
     const made = offerFor(st, from.id, buyer.id, p.id);
     if (made === null || !allowed(st, made.deal, step)) continue;
     // The seller takes the best answer by its own values among those it says yes to.
@@ -203,14 +229,14 @@ function picksByValue(st: LeagueState, id: string): Asset[] {
     .map((a) => ({ a, v: val(st, id, a) })).sort((x, y) => x.v - y.v || (assetKey(x.a) < assetKey(y.a) ? -1 : 1)).slice(0, T.picks).map((x) => x.a);
 }
 
-function hockey(st: LeagueState, r: () => number, step: Step, staff: boolean): Plan | null {
+function hockey(st: LeagueState, r: () => number, step: Step, staff: boolean, w: (id: string) => number): Plan | null {
   const gm = st.userClub, onBlock = blocked(st);
   const needy = starters(st, staff).filter((c) => needsOf(st, c.id).some((n) => n !== 'picks'));
   // In the summer there are no rentals: the GM's team (without staff) stands among the teams that start a hockey attempt, with `blockLift` times the weight, when he has a man on his block.
   const sells = !staff && st.offseason !== null && blockMen(st).length > 0;
   if (needy.length === 0 && !sells) return null;
-  const start = sells ? drawBy(r, [...needy.map((c) => ({ c })), { c: null as ClubState | null }], (x) => (x.c === null ? T.blockLift : 1)).c : needy[Math.floor(r() * needy.length)]!;
-  if (start === null) return blockSale(st, r, step);
+  const start = sells ? drawBy(r, [...needy.map((c) => ({ c })), { c: null as ClubState | null }], (x) => (x.c === null ? T.blockLift : w(x.c.id))).c : pickBy(r, needy, (c) => w(c.id));
+  if (start === null) return blockSale(st, r, step, w);
   const A = start;
   const ours = offered(st, A, staff);
   const partners: { b: ClubState; xs: LeaguePlayer[]; ys: LeaguePlayer[] }[] = [];
@@ -225,7 +251,7 @@ function hockey(st: LeagueState, r: () => number, step: Step, staff: boolean): P
     partners.push({ b, xs, ys });
   }
   if (partners.length === 0) return null;
-  const lift = (x: (typeof partners)[number]): number => (x.b.id === gm && !staff && x.ys.some((y) => onBlock.has(y.id)) ? T.blockLift : 1);
+  const lift = (x: (typeof partners)[number]): number => (x.b.id === gm && !staff && x.ys.some((y) => onBlock.has(y.id)) ? T.blockLift : w(x.b.id));
   const chosen = drawBy(r, partners, lift);
   // The pair closest in plain value among those the rules let swap (a forward for a defenceman usually leaves one team short or full in a group).
   const pairs: { x: LeaguePlayer; y: LeaguePlayer; gap: number }[] = [];
@@ -254,16 +280,17 @@ function hockey(st: LeagueState, r: () => number, step: Step, staff: boolean): P
 // A cap trade
 // ---------------------------------------------------------------------------------------------------------------------
 
-function cap(st: LeagueState, r: () => number, step: Step, staff: boolean): Plan | null {
+function cap(st: LeagueState, r: () => number, step: Step, staff: boolean, w: (id: string) => number): Plan | null {
   const upper = upperFor(st);
   const tight = starters(st, staff).filter((c) => capNext(st, c.id) >= upper * T.tight);
   if (tight.length === 0) return null;
-  const A = tight[Math.floor(r() * tight.length)]!;
+  const A = pickBy(r, tight, (c) => w(c.id));
   const hold = untouchable(st, A.id);
   const men = A.players.filter((p) => movable(st, p) && !heldFor(st, p.id) && !hold.has(p.id))
     .map((p) => ({ p, v: playerValue(st, A.id, p) })).sort((x, y) => x.v - y.v || (x.p.id < y.p.id ? -1 : 1));
   if (men.length === 0) return null;
-  const takers = st.clubs.filter((c) => c.id !== A.id).map((c) => ({ c, room: upper - capNext(st, c.id) })).sort((x, y) => y.room - x.room || (x.c.id < y.c.id ? -1 : 1)).slice(0, T.takers);
+  const takers = st.clubs.filter((c) => c.id !== A.id).map((c) => ({ c, room: upper - capNext(st, c.id) })).sort((x, y) => y.room - x.room || (x.c.id < y.c.id ? -1 : 1))
+    .filter(({ c }) => !passed(r, w(c.id))).slice(0, T.takers);
   const picks = picksByValue(st, A.id);
   // Up to `capMen` men, the lowest-valued first, each to the teams with the most room.
   for (const sent of men.slice(0, T.capMen)) {
@@ -309,8 +336,9 @@ function offerTo(st: LeagueState, deal: Deal): LeagueState {
 function attempt(st: LeagueState, r: () => number, step: Step, staff: boolean): LeagueState {
   const summer = st.offseason !== null;
   const weights: [Kind, number][] = summer ? [['hockey', T.hockey], ['cap', T.cap]] : [['rental', T.rental], ['hockey', T.hockey], ['cap', T.cap]];
-  const kind = drawBy(r, weights, (w) => w[1])[0];
-  const plan = kind === 'rental' ? rental(st, r, step, staff) : kind === 'hockey' ? hockey(st, r, step, staff) : cap(st, r, step, staff);
+  const kind = drawBy(r, weights, (x) => x[1])[0];
+  const w = loadOf(st, staff);
+  const plan = kind === 'rental' ? rental(st, r, step, staff, w) : kind === 'hockey' ? hockey(st, r, step, staff, w) : cap(st, r, step, staff, w);
   if (plan === null) return st;
   if (isOffer(st, plan.deal, staff)) return offerTo(st, plan.deal);
   const made = makeTrade(st, plan.deal);

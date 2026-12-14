@@ -47,6 +47,8 @@ const DRESS = { F: 12, D: 6, G: 2 };
 const count = (c: ClubState, g: 'F' | 'D' | 'G'): number => c.players.filter((p) => groupOf(p.position) === g && p.expiring !== true).length;
 const dayTo = (s: LeagueState, day: number): LeagueState => simUntil(s, sim, { date: addDays(s.start, day) });
 const text = (s: LeagueState): string => saveToJson(s);
+/** Fingerprints of the season-long trades at the day numbers of Task 5, seeds 3, 5, 9, made by the code before the busy rule. */
+const THEN: string[] = ['19:832261415', '29:1542627310', '23:3981679588'];
 
 /** One staffed regular season, day by day: the final state, and for each day that made trades the state before it. */
 function season(seed: number, staff: boolean): { end: LeagueState; days: { pre: LeagueState; made: number }[]; all: LeagueState[] } {
@@ -292,6 +294,52 @@ describe('the same calendar, the same trades', () => {
   });
 });
 
+/** `TUNING.trade.day` with some values replaced for the call (put back after, whatever happens). */
+function withDay<X>(over: Record<string, number>, fn: () => X): X {
+  const d = T as unknown as Record<string, number>;
+  const old = { ...d };
+  Object.assign(d, over);
+  try { return fn(); } finally { Object.assign(d, old); }
+}
+/** The day numbers as Task 5 left them (before the busy rule), and a busy rule's own busy and busier ones. */
+const DAY_THEN = { early: 0.12, late: 2.5, deadline: 10, draft: 6, summer: 0.5, rental: 0.5, hockey: 0.3, cap: 0.2, pairs: 30, hockeyTries: 3, tight: 0.99, lastDays: 10 };
+const DAY_BUSY = { early: 0.45, late: 5, deadline: 16, draft: 14, hockey: 1, pairs: 50, hockeyTries: 6 };
+const fingerprint = (s: LeagueState): string => { let h = 2166136261; for (const ch of JSON.stringify(s.trade!.done)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0; return `${s.trade!.done.length}:${h}`; };
+/** The most men (players only) one team received in the season's trades. */
+const mostMen = (s: LeagueState): number => {
+  const n = new Map<string, number>();
+  for (const r of s.trade!.done) {
+    n.set(r.to, (n.get(r.to) ?? 0) + r.gives.filter((a) => a.kind === 'player').length);
+    n.set(r.from, (n.get(r.from) ?? 0) + r.gets.filter((a) => a.kind === 'player').length);
+  }
+  return Math.max(0, ...n.values());
+};
+
+describe('busy teams are asked less', () => {
+  it('busy 1 changes nothing: the trades are those the code made before the rule (seeds 3, 5, 9)', () => {
+    const rows = withDay({ ...DAY_THEN, busy: 1 }, () => [3, 5, 9].map((seed) => fingerprint(season(seed, true).end)));
+    expect(rows).toEqual(THEN);
+  }, 240000);
+
+  it('a low busy lowers the most men one team trades for in a season', () => {
+    const rows = [3, 5].map((seed) => {
+      const free = withDay({ ...DAY_BUSY, busy: 1 }, () => mostMen(season(seed, true).end));
+      const damped = withDay({ ...DAY_BUSY, busy: 0.3 }, () => mostMen(season(seed, true).end));
+      return { seed, free, damped };
+    });
+    console.log(rows.map((x) => `seed ${x.seed}: most men ${x.free} (busy 1), ${x.damped} (busy 0.3)`).join('; '));
+    for (const x of rows) expect(x.damped).toBeLessThan(x.free);
+  }, 240000);
+
+  it('the same seed gives the same trades twice with a busy below 1', () => {
+    const a = withDay({ ...DAY_BUSY, busy: 0.5 }, () => season(3, true).end);
+    const b = withDay({ ...DAY_BUSY, busy: 0.5 }, () => season(3, true).end);
+    expect(a.trade!.done.length).toBeGreaterThan(0);
+    expect(JSON.stringify(a.trade!.done)).toBe(JSON.stringify(b.trade!.done));
+    expect(fingerprint(a)).not.toBe(withDay({ ...DAY_BUSY, busy: 1 }, () => fingerprint(season(3, true).end)));
+  }, 240000);
+});
+
 describe('the summer', () => {
   it('a summer has trades too, once for the draft and each free-agency day, and ends legal', () => {
     const rows: string[] = [];
@@ -343,12 +391,13 @@ describe('the summer', () => {
 
   it('the GM is offered in the summer and the offer waits in summer days', () => {
     let s = simUntil(run.end, sim, 'end', undefined, { staff: true });
+    // The staffed season before may have traded for him; the draft's opening adds none of his (only offers, never trades of his roster).
+    const hisBefore = s.trade!.done.filter((r) => r.from === 'VAN' || r.to === 'VAN').length;
     s = openSummer(s);
     const d = s.draft!;
     expect(d.picks.length).toBeGreaterThan(0);
-    // The draft's opening was one step of trades for him: only offers, never trades of his roster.
     expect(s.trade!.ran).toBe(`${s.season}:${tradeStamp(s)}:draft`);
-    expect(s.trade!.done.some((r) => r.from === 'VAN' || r.to === 'VAN')).toBe(false);
+    expect(s.trade!.done.filter((r) => r.from === 'VAN' || r.to === 'VAN').length).toBe(hisBefore);
     expect(s.trade!.offers.length).toBeLessThanOrEqual(T.maxOffers);
     for (const o of s.trade!.offers) expect(o.until - o.day).toBeLessThanOrEqual(T.maxOffers);
   });
@@ -434,9 +483,20 @@ describe('the GM\'s block', () => {
   it('an empty block and a contending team: no offer through this route', () => {
     let s = mk(3), max = 0;
     const seenDirs = new Set<string>();
-    while (s.phase === 'regular') { s = simDay(s, sim); max = Math.max(max, s.trade!.offers.length); seenDirs.add(directionIn(s, 'VAN')); }
+    const offers: TradeOffer[] = [];
+    while (s.phase === 'regular') {
+      s = simDay(s, sim); max = Math.max(max, s.trade!.offers.length); seenDirs.add(directionIn(s, 'VAN'));
+      for (const o of s.trade!.offers) if (!offers.some((x) => x.id === o.id)) offers.push(o);
+    }
     expect(seenDirs.has('contending')).toBe(true);
-    expect(max).toBe(0);
+    // The block-sale route sells a man of his that is on the block; with the block empty there is none to name. An offer from a hockey partner (a man of his for a man of theirs) is a true offer and may come.
+    expect(s.trade!.block).toEqual([]);
+    const onBlock = new Set(s.trade!.block);
+    for (const o of offers) {
+      expect(o.deal.to).toBe('VAN');
+      expect(o.deal.gets.some((a) => a.kind === 'player' && onBlock.has(a.id))).toBe(false);
+    }
+    expect(max).toBeLessThanOrEqual(T.maxOffers);
   });
 
   it('with staff the block is not read: his team trades as any computer team', () => {

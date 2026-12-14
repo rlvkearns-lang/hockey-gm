@@ -2,7 +2,7 @@
 import prospectsJson from '@hockey/data/prospects.json';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { newLeague, simUntil, TUNING, type Asset, type ClubState, type Deal, type LeaguePlayer, type LeagueState, type OwnedPick, type ProspectsFile } from '../src/index';
-import { answer, bestOffers, blockOf, untouchable, whatItTakes } from '../src/trade-ai';
+import { answer, bestOffers, blockOf, heldFor, untouchable, whatItTakes } from '../src/trade-ai';
 import { cannotTrade, makeTrade } from '../src/trade';
 import { assetValue, plainValue } from '../src/trade-value';
 import { capNext, upperFor } from '../src/market';
@@ -449,7 +449,7 @@ describe('the block', () => {
       }
       expect(new Set(list.map((e) => e.id)).size).toBe(list.length);
       if (dir === 'rebuilding' || dir === 'retooling') {
-        const ending = t.players.filter((p) => p.contract !== null && p.contract.through === st.season && p.age >= 27 && !keep.has(p.id) && p.expiring !== true);
+        const ending = t.players.filter((p) => p.contract !== null && p.contract.through === st.season && p.age >= 27 && !keep.has(p.id) && !heldFor(st, p.id) && p.expiring !== true);
         for (const p of ending) expect(list.some((e) => e.id === p.id)).toBe(true);
         listed += ending.length;
       }
