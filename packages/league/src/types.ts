@@ -368,7 +368,14 @@ export type Need = 'F1' | 'F2' | 'D1' | 'D2' | 'G1' | 'G2' | 'picks';
 export type Deal = { from: string; to: string; gives: Asset[]; gets: Asset[] };   // `from` gives `gives` to `to` and gets `gets` from it
 export type MovedAsset = { kind: Asset['kind']; id?: string; text: string; keep?: number };
 export type TradeRecord = { id: number; day: number; date: string; season: string; from: string; to: string; gives: MovedAsset[]; gets: MovedAsset[] };
+/** An offer to the GM: `deal.from` is the computer team, `deal.to` the GM's; it waits to the end of day `until`. */
 export type TradeOffer = { id: number; from: string; deal: Deal; day: number; until: number };
+/** Why a computer team says no (a rule's own text, such as `Same team`, passes through as it is). */
+export type Refusal = 'Not enough' | 'Not for sale' | 'No cap room' | 'No roster room' | 'He will not waive' | 'Window closed' | 'Not today' | 'Nothing in it for us';
+/** A computer team's answer to a deal as proposed to it; `counter` is one more asset of the asker's that would make it yes. */
+export type Answer = { yes: true } | { yes: false; reason: Refusal | string; counter?: Asset };
+/** A man a team would move: `wants` is "A 1st", "A 2nd", "A pick", "A young F", "A young D", "A goalie" or "Anything". */
+export type BlockEntry = { id: string; wants: string };
 
 export type TradeState = {
   /** Every pick of the next three drafts (3 x 7 x 32 = 672), sorted by year, round, original. */

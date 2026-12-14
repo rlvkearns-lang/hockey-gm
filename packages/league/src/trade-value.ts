@@ -125,7 +125,8 @@ function readOf(st: LeagueState): Read {
   return made;
 }
 
-function directionIn(st: LeagueState, clubId: string): Direction {
+/** A team's direction for this state object (cached with the needs). */
+export function directionIn(st: LeagueState, clubId: string): Direction {
   const d = readOf(st).dirs[clubId];
   if (d === undefined) throw new Error(`no team ${clubId}`);
   return d;
@@ -230,19 +231,23 @@ function pickPoints(st: LeagueState, pick: OwnedPick): number {
 // A prospect
 // ---------------------------------------------------------------------------------------------------------------------
 
-const scores = new WeakMap<Prospect[], { sig: string; byId: Map<string, number> }>();
+const scores = new WeakMap<Prospect[], { sig: string; byId: Map<string, number>; rank: Map<string, number> }>();
 
 /** His rank (1 = best) by the public's score among every prospect with a team; ties by id. */
 function rankOf(st: LeagueState, pr: Prospect): number {
   const all = st.prospects ?? [];
-  const held = all.filter((q) => q.club !== null);
-  const sig = `${st.seed}:${st.season}:${all.length}:${held.length}`;
+  const sig = `${st.seed}:${st.season}:${all.length}`;
   let c = scores.get(all);
   if (c === undefined || c.sig !== sig) {
-    c = { sig, byId: new Map(held.map((q) => [q.id, publicScore(st, q)] as const)) };
+    const held = all.filter((q) => q.club !== null);
+    const byId = new Map(held.map((q) => [q.id, publicScore(st, q)] as const));
+    const order = [...byId.entries()].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+    c = { sig, byId, rank: new Map(order.map(([id], i) => [id, i + 1] as const)) };
     scores.set(all, c);
   }
-  const mine = c.byId.get(pr.id) ?? publicScore(st, pr);
+  const at = c.rank.get(pr.id);
+  if (at !== undefined) return at;
+  const mine = publicScore(st, pr);
   let better = 0;
   for (const [id, s] of c.byId) if (id !== pr.id && (s > mine || (s === mine && id < pr.id))) better++;
   return better + 1;

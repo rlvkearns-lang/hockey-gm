@@ -1,0 +1,62 @@
+/**
+ * The GM's trade commands: propose a deal (a computer team answers at once; yes carries it out), answer an offer from a team, keep a trade block, and turn trades on for a save made
+ * without them. Every command returns a new state; none edits the one it is given.
+ */
+import { answer, dealKey } from './trade-ai';
+import { makeTrade } from './trade';
+import { recap } from './market-gm';
+import { startPicks } from './picks';
+import { draftYear } from './draft';
+import type { Answer, Deal, LeagueState, PicksFile, TradeState } from './types';
+
+/** A refusal for value is remembered for the rest of the day: the same deal is `Not today` until the day changes. */
+const REMEMBERED = new Set(['Not enough', 'Nothing in it for us']);
+
+/** The GM's deal (`deal.from` must be his team): the other team answers; on yes the trade is made at once, on a refusal for value the deal's key is kept in `trade.refused` for today. */
+export function proposeTrade(st: LeagueState, deal: Deal): { state: LeagueState; answer: Answer } {
+  if (deal.from !== st.userClub) throw new Error('Not your team');
+  if (st.trade === undefined) throw new Error('trades are not on');
+  const a = answer(st, deal.to, deal);
+  if (a.yes) return { state: makeTrade(st, deal), answer: a };
+  if (!REMEMBERED.has(a.reason)) return { state: st, answer: a };
+  const r = st.trade.refused;
+  const keys = r.day === st.day ? [...r.keys, dealKey(deal)] : [dealKey(deal)];
+  return { state: { ...st, trade: { ...st.trade, refused: { day: st.day, keys } } }, answer: a };
+}
+
+/** Accepts (the trade is made; throws the `cannotTrade` text when it is no longer legal) or declines an offer to the GM; the offer leaves the list. Throws `No such offer`. */
+export function answerOffer(st: LeagueState, offerId: number, accept: boolean): LeagueState {
+  const trade = st.trade;
+  const offer = trade?.offers.find((o) => o.id === offerId);
+  if (trade === undefined || offer === undefined) throw new Error('No such offer');
+  const done = accept ? makeTrade(st, offer.deal) : st;
+  const t = done.trade!;
+  return { ...done, trade: { ...t, offers: t.offers.filter((o) => o.id !== offerId) } };
+}
+
+/** Puts one of the GM's men on his trade block or takes him off. */
+export function setBlock(st: LeagueState, playerId: string, on: boolean): LeagueState {
+  const trade = st.trade;
+  if (trade === undefined) throw new Error('trades are not on');
+  const mine = st.clubs.find((c) => c.id === st.userClub)!;
+  if (on && !mine.players.some((p) => p.id === playerId)) throw new Error('Not your player');
+  const has = trade.block.includes(playerId);
+  if (on === has) return st;
+  return { ...st, trade: { ...trade, block: on ? [...trade.block, playerId] : trade.block.filter((id) => id !== playerId) } };
+}
+
+/**
+ * Turns trades on for a league made without them (it needs the market): owned picks for the drafts ahead of the save's date (in a summer whose draft is open or done, the drafted year
+ * is left out), empty lists, and every team's stored cap made the way the rules count it. A league that has trades is returned as it is.
+ */
+export function enableTrades(st: LeagueState, file?: PicksFile): LeagueState {
+  if (st.trade !== undefined) return st;
+  if (st.market === undefined) throw new Error('trades need the market');
+  const year = draftYear(st);
+  const drafted = st.offseason !== null && st.draft !== undefined && st.draft !== null;
+  const picks = startPicks(st, file).filter((p) => !drafted || p.year > year);
+  const trade: TradeState = { picks, offers: [], block: [], done: [], refused: { day: -1, keys: [] }, got: {}, next: 1 };
+  let out: LeagueState = { ...st, trade };
+  for (const c of st.clubs) out = recap(out, c.id);
+  return out;
+}

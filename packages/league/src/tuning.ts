@@ -399,5 +399,11 @@ export const TUNING = {
     prospectSlot: 0.45,
     /** A deal: assets a side, kept contracts a team may carry, the shares of a cap hit a team may keep, the teams on a modified clause's list, the trades kept in the record. */
     deal: { pieces: 5, kept: 3, shares: [0.25, 0.5], noGo: 10, record: 300 },
+    /**
+     * A computer team's answer (trade-ai.ts): yes when what it gets, `fade`d by rank (best whole, the rest less; a burden counts as it is) less `spot` points for each man beyond those it sends,
+     * is `margin` above what it gives, and by plain values it loses no more than `sanity`. Not for sale: its `keepBest` men (a rebuilding team: its `youngBest` best of `youngAge` or under, and its
+     * `bestProspects` best prospects), a man it got within `holdDays`. A refusal for value within `counterGap` of what it gives names a counter. `offerDays`: how long an offer to the GM waits.
+     */
+    ai: { margin: 0.05, fade: [1, 0.9, 0.75, 0.5], spot: 3, sanity: 0.2, keepBest: 3, youngAge: 24, youngBest: 5, bestProspects: 2, holdDays: 30, counterGap: 0.25, offerDays: 3 },
   },
 } as const;

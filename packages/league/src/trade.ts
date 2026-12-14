@@ -15,7 +15,8 @@ import { addDays, dayNumber } from './util';
 import { followBook } from './stats';
 import { pushNews } from './season';
 import { TUNING } from './tuning';
-import { directionOf, groupOf } from './value';
+import { groupOf } from './value';
+import { directionIn } from './trade-value';
 import type { Asset, ClubState, Contract, Deal, LeaguePlayer, LeagueState, MovedAsset, OwnedPick, Prospect, TradeRecord } from './types';
 
 const D = TUNING.trade.deal;
@@ -82,11 +83,11 @@ export function waives(st: LeagueState, p: LeaguePlayer, to: string): boolean {
   const clause = clauseOf(st, p);
   if (clause === null) return true;
   if (clause === 'M-NTC' || clause === 'M-NMC') return !noGo(st, p).includes(to);
-  const d = directionOf(st, to);
+  const d = directionIn(st, to);
   if (d === 'contending') return true;
   const own = st.clubs.find((x) => x.players.some((q) => q.id === p.id));
   if (d !== 'bubble' || own === undefined) return false;
-  const was = directionOf(st, own.id);
+  const was = directionIn(st, own.id);
   return was === 'retooling' || was === 'rebuilding';
 }
 

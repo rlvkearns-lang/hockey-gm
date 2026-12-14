@@ -1,0 +1,427 @@
+/**
+ * How a computer team answers a deal (trades): `answer` is the one function the GM's proposals and (later) the teams' own talks go through. A team says yes when, by its own
+ * values, what it gets (best asset whole, the rest faded, a body beyond those it sends costing a roster spot) is `margin` above what it gives, and by plain values it loses
+ * no more than `sanity`; its best men are not for sale. `whatItTakes` and `bestOffers` search the GM's and the other teams' assets for a deal that answer takes; `blockOf` is
+ * the men a team would move. Another team's values never leave this package. Nothing here draws from a stream. Every value is kept per state object (states are replaced, never edited).
+ */
+import { capNext, upperFor } from './market';
+import { directionIn, assetValue, fills, needsOf, plainValue, prospectValue, playerValue } from './trade-value';
+import { cannotTrade } from './trade';
+import { nextSeasonLabel } from './labels';
+import { TUNING } from './tuning';
+import { groupOf, lowerOf } from './value';
+import type { Answer, Asset, BlockEntry, ClubState, Deal, LeaguePlayer, LeagueState, OwnedPick, Refusal } from './types';
+
+const A = TUNING.trade.ai;
+const D = TUNING.trade.deal;
+const DRESS = { F: TUNING.dress.forwards, D: TUNING.dress.defence, G: TUNING.dress.goalies };
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Small things
+// ---------------------------------------------------------------------------------------------------------------------
+
+const keys = new WeakMap<Asset, string>();
+const assetKey = (a: Asset): string => {
+  let k = keys.get(a);
+  if (k === undefined) { k = makeKey(a); keys.set(a, k); }
+  return k;
+};
+const makeKey = (a: Asset): string => (a.kind === 'pick' ? `pick:${a.year}/${a.round}/${a.original}` : a.kind === 'player' && a.keep !== undefined && a.keep > 0 ? `player:${a.id}@${a.keep}` : `${a.kind}:${a.id}`);
+const clubIn = (st: LeagueState, id: string): ClubState => {
+  const c = st.clubs.find((x) => x.id === id);
+  if (c === undefined) throw new Error(`no team ${id}`);
+  return c;
+};
+const holderOf = (st: LeagueState, id: string): ClubState | undefined => st.clubs.find((c) => c.players.some((p) => p.id === id));
+
+/** One value cache per state object: `club|asset` and `plain|asset`. */
+const caches = new WeakMap<LeagueState, Map<string, Map<string, number>>>();
+const cacheOf = (st: LeagueState, who: string): Map<string, number> => {
+  let all = caches.get(st);
+  if (all === undefined) { all = new Map(); caches.set(st, all); }
+  let m = all.get(who);
+  if (m === undefined) { m = new Map(); all.set(who, m); }
+  return m;
+};
+const val = (st: LeagueState, club: string, a: Asset): number => {
+  const m = cacheOf(st, club), k = assetKey(a);
+  let v = m.get(k);
+  if (v === undefined) { v = assetValue(st, club, a); m.set(k, v); }
+  return v;
+};
+const plain = (st: LeagueState, a: Asset): number => {
+  const m = cacheOf(st, ''), k = assetKey(a);
+  let v = m.get(k);
+  if (v === undefined) { v = plainValue(st, a); m.set(k, v); }
+  return v;
+};
+
+/** A deal as one string: the two teams (sorted) and what each gives, each list sorted. The same whichever way round it is put. */
+export function dealKey(deal: Deal): string {
+  const side = (assets: Asset[]): string => assets.map(assetKey).sort().join(',');
+  return deal.from < deal.to ? `${deal.from}>${deal.to}|${side(deal.gives)}|${side(deal.gets)}` : `${deal.to}>${deal.from}|${side(deal.gets)}|${side(deal.gives)}`;
+}
+
+/** Whether the man (or prospect) came to his team by trade fewer than `holdDays` ago. */
+const heldFor = (st: LeagueState, id: string): boolean => {
+  const g = st.trade?.got[id];
+  return g !== undefined && g.season === st.season && st.day - g.day < A.holdDays;
+};
+
+/** A pick of the open draft that was used or is behind the clock. */
+function used(st: LeagueState, pick: OwnedPick): boolean {
+  const d = st.draft;
+  if (d === undefined || d === null || d.year !== pick.year) return false;
+  const i = d.picks.findIndex((x) => x.round === pick.round && (x.from ?? x.club) === pick.original);
+  return i >= 0 && (d.picks[i]!.prospect !== null || i < d.at);
+}
+
+/** Everything a team could put in a deal: its players under contract (not one whose contract is ending in the summer), the prospects it holds, the picks it owns. */
+const owned = new WeakMap<LeagueState, Map<string, Asset[]>>();
+function ownAssets(st: LeagueState, clubId: string): Asset[] {
+  let m = owned.get(st);
+  if (m === undefined) { m = new Map(); owned.set(st, m); }
+  const known = m.get(clubId);
+  if (known !== undefined) return known;
+  const summer = st.offseason !== null;
+  const out: Asset[] = [];
+  for (const p of clubIn(st, clubId).players) if (p.contract !== null && !(summer && p.expiring === true)) out.push({ kind: 'player', id: p.id });
+  for (const q of st.prospects ?? []) if (q.club === clubId) out.push({ kind: 'prospect', id: q.id });
+  for (const k of st.trade?.picks ?? []) if (k.owner === clubId && !used(st, k)) out.push({ kind: 'pick', year: k.year, round: k.round, original: k.original });
+  m.set(clubId, out);
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Not for sale
+// ---------------------------------------------------------------------------------------------------------------------
+
+const keepers = new WeakMap<LeagueState, Map<string, Set<string>>>();
+
+/**
+ * The men and prospects a team will not trade: its `keepBest` players by its own value; a rebuilding team instead its players of `youngAge` or under among its `youngBest` best, and
+ * its `bestProspects` best prospects; any team: a first-round prospect of this summer's draft until the season starts.
+ */
+export function untouchable(st: LeagueState, clubId: string): Set<string> {
+  let m = keepers.get(st);
+  if (m === undefined) { m = new Map(); keepers.set(st, m); }
+  const known = m.get(clubId);
+  if (known !== undefined) return new Set(known);
+  const c = clubIn(st, clubId);
+  const set = new Set<string>();
+  const ranked = c.players.map((p) => ({ p, v: playerValue(st, clubId, p) })).sort((a, b) => b.v - a.v || (a.p.id < b.p.id ? -1 : 1));
+  if (directionIn(st, clubId) === 'rebuilding') {
+    for (const { p } of ranked.slice(0, A.youngBest)) if (p.age <= A.youngAge) set.add(p.id);
+    const held = (st.prospects ?? []).filter((q) => q.club === clubId).map((q) => ({ q, v: prospectValue(st, clubId, q) })).sort((a, b) => b.v - a.v || (a.q.id < b.q.id ? -1 : 1));
+    for (const { q } of held.slice(0, A.bestProspects)) set.add(q.id);
+  } else {
+    for (const { p } of ranked.slice(0, A.keepBest)) set.add(p.id);
+  }
+  const d = st.draft;
+  if (st.offseason !== null && d !== undefined && d !== null) {
+    for (const k of d.picks) {
+      if (k.round !== 1 || k.prospect === null) continue;
+      if ((st.prospects ?? []).some((q) => q.id === k.prospect && q.club === clubId)) set.add(k.prospect);
+    }
+  }
+  m.set(clubId, set);
+  return new Set(set);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The answer
+// ---------------------------------------------------------------------------------------------------------------------
+
+type Weighed = { get: number; give: number; plainGet: number; plainGive: number };
+
+/**
+ * A burden (a man the team values below zero) costs a team under the lower cap limit less: the part of his hit that only brings its payroll up to the floor is no cost to it, so the
+ * burden is cut by `gap / hit` (at most all of it), in the team's own values and in the plain ones alike (the floor is a fact about the team, not a view of the man). Nothing else changes.
+ */
+function softened(st: LeagueState, t: string, a: Asset, v: number): number {
+  if (v >= 0 || a.kind !== 'player') return v;
+  const gap = lowerOf(upperFor(st)) - capNext(st, t);
+  if (gap <= 0) return v;
+  const hit = holderOf(st, a.id)?.players.find((p) => p.id === a.id)?.contract?.capHit ?? 0;
+  const left = hit * (1 - (a.keep ?? 0));
+  return left <= 0 ? v : v * (1 - Math.min(1, gap / left));
+}
+
+/** What the team `t` makes of giving `gives` and getting `gets`. */
+function weigh(st: LeagueState, t: string, gives: Asset[], gets: Asset[]): Weighed {
+  const vals = gets.map((a) => softened(st, t, a, val(st, t, a)));
+  const good = vals.filter((v) => v > 0).sort((a, b) => b - a);
+  let get = 0;
+  good.forEach((v, i) => { get += v * A.fade[Math.min(i, A.fade.length - 1)]!; });
+  for (const v of vals) if (v <= 0) get += v;
+  const bodies = gets.filter((a) => a.kind === 'player').length - gives.filter((a) => a.kind === 'player').length;
+  get -= A.spot * Math.max(0, bodies);
+  let give = 0, plainGive = 0, plainGet = 0;
+  for (const a of gives) { give += val(st, t, a); plainGive += plain(st, a); }
+  for (const a of gets) plainGet += softened(st, t, a, plain(st, a));
+  return { get, give, plainGet, plainGive };
+}
+
+const enough = (w: Weighed): boolean => w.get >= w.give * (1 + A.margin) && w.plainGet >= w.plainGive - A.sanity * Math.abs(w.plainGive);
+
+const WORDS: Record<string, Refusal> = { 'Over the cap': 'No cap room' };
+const mapRefusal = (why: string): string => WORDS[why] ?? why;
+
+/** The sides as the team `t` sees them: what it gives, what it gets, and who the other team is. */
+function sides(deal: Deal, t: string): { gives: Asset[]; gets: Asset[]; other: string } {
+  return t === deal.from ? { gives: deal.gives, gets: deal.gets, other: deal.to } : { gives: deal.gets, gets: deal.gives, other: deal.from };
+}
+
+/** The asker's asset that, added to its side of the deal, makes `t` say yes: the lowest-valued by `t` (a pick or a prospect before a player), within the five a side. Undefined when none. */
+function counterFor(st: LeagueState, t: string, deal: Deal): Asset | undefined {
+  const { gives, gets, other } = sides(deal, t);
+  if (gets.length >= D.pieces) return undefined;
+  const have = new Set([...gives, ...gets].map(assetKey));
+  const pool: { a: Asset; v: number }[] = [];
+  for (const a of ownAssets(st, other)) {
+    if (have.has(assetKey(a))) continue;
+    const v = val(st, t, a);
+    if (v > 0) pool.push({ a, v });
+  }
+  const order = (x: { a: Asset; v: number }, y: { a: Asset; v: number }): number => x.v - y.v || (assetKey(x.a) < assetKey(y.a) ? -1 : 1);
+  const soft = pool.filter((x) => x.a.kind !== 'player').sort(order), men = pool.filter((x) => x.a.kind === 'player').sort(order);
+  for (const { a } of [...soft, ...men]) {
+    if (!enough(weigh(st, t, gives, [...gets, a]))) continue;
+    const next: Deal = t === deal.from ? { ...deal, gets: [...deal.gets, a] } : { ...deal, gives: [...deal.gives, a] };
+    if (cannotTrade(st, next) === null) return a;
+  }
+  return undefined;
+}
+
+/** The answer of the team `clubId` (one of the deal's two teams) to the deal as proposed to it. */
+export function answer(st: LeagueState, clubId: string, deal: Deal): Answer {
+  if (clubId !== deal.from && clubId !== deal.to) throw new Error(`no team ${clubId} in the deal`);
+  const why = cannotTrade(st, deal);
+  if (why !== null) return { yes: false, reason: mapRefusal(why) };
+  const { gives, gets } = sides(deal, clubId);
+  const keep = untouchable(st, clubId);
+  for (const a of gives) {
+    if (a.kind === 'pick') continue;
+    if (keep.has(a.id) || heldFor(st, a.id)) return { yes: false, reason: 'Not for sale' };
+  }
+  const r = st.trade!.refused;
+  if (r.day === st.day && r.keys.includes(dealKey(deal))) return { yes: false, reason: 'Not today' };
+  if (gives.length > 0 && gets.length === 0) return { yes: false, reason: 'Nothing in it for us' };
+  const w = weigh(st, clubId, gives, gets);
+  if (enough(w)) return { yes: true };
+  const out: { yes: false; reason: string; counter?: Asset } = { yes: false, reason: 'Not enough' };
+  if (w.give * (1 + A.margin) - w.get <= A.counterGap * w.give) {
+    const c = counterFor(st, clubId, deal);
+    if (c !== undefined) out.counter = c;
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// What it would take
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Every subset of `pool` of at most `size` assets, as index lists. */
+function* subsets(n: number, size: number): Generator<number[]> {
+  const at: number[] = [];
+  function* go(from: number): Generator<number[]> {
+    if (at.length > 0) yield at.slice();
+    if (at.length === size) return;
+    for (let i = from; i < n; i++) { at.push(i); yield* go(i + 1); at.pop(); }
+  }
+  yield* go(0);
+}
+
+const RULES = new Set(['Window closed', 'He will not waive', 'Cannot go straight back', 'His contract is ending', 'Not his']);
+
+/**
+ * What the GM could give for one of another team's men: up to three packages from his own assets, each the cheapest by his values that the team says yes to and the rules allow: one led by
+ * picks, one by prospects, one by a man the team needs. `Not for sale` when he is untouchable, a rule bars every deal for him, or no package works.
+ */
+export function whatItTakes(st: LeagueState, playerId: string): Deal[] | 'Not for sale' {
+  const user = st.userClub;
+  const team = holderOf(st, playerId);
+  if (st.trade === undefined || team === undefined || team.id === user) return 'Not for sale';
+  const target: Asset = { kind: 'player', id: playerId };
+  if (untouchable(st, team.id).has(playerId) || heldFor(st, playerId)) return 'Not for sale';
+  const probe = cannotTrade(st, { from: user, to: team.id, gives: [], gets: [target] });
+  if (probe !== null && RULES.has(probe)) return 'Not for sale';
+
+  const mine = untouchable(st, user);
+  const pool = ownAssets(st, user).filter((a) => a.kind === 'pick' || !mine.has(a.id));
+  const T = team.id;
+  const search = (cands: Asset[], size: number): Deal | null => {
+    const ranked = cands.map((a) => ({ a, t: val(st, T, a), g: val(st, user, a) })).filter((x) => x.t > 0)
+      .sort((x, y) => y.t - x.t || (assetKey(x.a) < assetKey(y.a) ? -1 : 1)).slice(0, 18);
+    const found: { set: Asset[]; cost: number }[] = [];
+    for (const idx of subsets(ranked.length, size)) {
+      const set = idx.map((i) => ranked[i]!.a);
+      if (enough(weigh(st, T, [target], set))) found.push({ set, cost: idx.reduce((s, i) => s + ranked[i]!.g, 0) });
+    }
+    found.sort((x, y) => x.cost - y.cost || x.set.length - y.set.length);
+    for (const f of found.slice(0, 8)) {
+      const d: Deal = { from: user, to: T, gives: f.set, gets: [target] };
+      if (answer(st, T, d).yes) return d;
+    }
+    return null;
+  };
+  const byKey = (list: Asset[]): Asset[] => list.slice().sort((a, b) => (assetKey(a) < assetKey(b) ? -1 : 1));
+  const manOf = (a: Asset): LeaguePlayer | undefined => (a.kind === 'player' ? clubIn(st, user).players.find((p) => p.id === a.id) : undefined);
+  const leads: Asset[][] = [
+    byKey(pool.filter((a) => a.kind === 'pick')),
+    byKey(pool.filter((a) => a.kind === 'prospect')),
+    byKey(pool.filter((a) => { const p = manOf(a); return p !== undefined && fills(st, T, p); })),
+  ];
+  const out: Deal[] = [], seen = new Set<string>();
+  for (const lead of leads) {
+    const d = search(lead, 3);
+    if (d === null) continue;
+    const k = dealKey(d);
+    if (!seen.has(k)) { seen.add(k); out.push(d); }
+  }
+  if (out.length === 0) {
+    // Nothing led by one kind: any mix of the GM's assets (men too, to carry salary), up to two pieces.
+    const d = search(byKey(pool), 2);
+    if (d !== null) out.push(d);
+  }
+  return out.length === 0 ? 'Not for sale' : out;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Best offers
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Whether the team `t` itself is the one the cap stops: its cap after the deal is over the limit and higher than before. */
+function tooMuchFor(st: LeagueState, t: string, deal: Deal): boolean {
+  const now = capNext(st, t);
+  const club = clubIn(st, t);
+  const hit = (a: Asset): number => (a.kind === 'player' ? (holderOf(st, a.id)?.players.find((p) => p.id === a.id)?.contract?.capHit ?? 0) * (1 - (a.keep ?? 0)) : 0);
+  const sends = deal.gets.reduce((s, a) => s + (a.kind === 'player' && club.players.some((p) => p.id === a.id) ? hit(a) : 0), 0);
+  const gets = deal.gives.reduce((s, a) => s + hit(a), 0);
+  const after = now - sends + gets;
+  return after > upperFor(st) && after > now;
+}
+
+/**
+ * For one of the GM's men: each other team's offer for him, built from its own picks, prospects and men of no need to it, taking what is worth most to the GM for each point it
+ * loses, until it values what it gives at no more than `1 / (1 + margin)` of him; legal by `cannotTrade` (the GM keeps 25% or 50% of his salary only when that is what makes the cap
+ * fit); best first by the GM's own values; teams with nothing legal left out. At most `n` (5).
+ */
+export function bestOffers(st: LeagueState, playerId: string, n = 5): { club: string; deal: Deal }[] {
+  const user = st.userClub;
+  const mine = clubIn(st, user);
+  if (st.trade === undefined || !mine.players.some((p) => p.id === playerId)) return [];
+  const out: { club: string; deal: Deal; net: number }[] = [];
+  const kinds: (0 | 0.25 | 0.5)[] = [0, 0.25, 0.5];
+  const group = groupOf(mine.players.find((p) => p.id === playerId)!.position);
+  for (const club of st.clubs) {
+    if (club.id === user) continue;
+    const T = club.id;
+    const hold = untouchable(st, T);
+    const pool = ownAssets(st, T).filter((a) => {
+      if (a.kind === 'pick') return true;
+      if (hold.has(a.id) || heldFor(st, a.id)) return false;
+      if (a.kind === 'prospect') return true;
+      const p = club.players.find((q) => q.id === a.id)!;
+      return !fills(st, T, p);
+    });
+    const tried = new Set<string>();
+    const attempt = (keep: 0 | 0.25 | 0.5, mode: 'any' | 'soft' | 'group'): { deal: Deal; why: string | null } | null => {
+      const target: Asset = keep === 0 ? { kind: 'player', id: playerId } : { kind: 'player', id: playerId, keep };
+      const budget = val(st, T, target);
+      if (budget <= 0) return null;
+      const cands: { a: Asset; t: number; g: number }[] = [];
+      for (const a of pool) {
+        if (mode === 'soft' && a.kind === 'player') continue;
+        const t = val(st, T, a);
+        if (a.kind === 'player' && t <= 0) continue;
+        if (t > budget) continue;
+        const g = val(st, user, a);
+        if (g <= 0) continue;
+        cands.push({ a, t, g });
+      }
+      cands.sort((x, y) => y.g / Math.max(y.t, 0.5) - x.g / Math.max(x.t, 0.5) || (assetKey(x.a) < assetKey(y.a) ? -1 : 1));
+      const set: Asset[] = [];
+      if (mode === 'group') {
+        const same = cands.filter((c) => c.a.kind === 'player' && groupOf(club.players.find((q) => q.id === (c.a as { id: string }).id)!.position) === group).sort((x, y) => x.t - y.t)[0];
+        if (same === undefined) return null;
+        set.push(same.a);
+      }
+      for (const c of cands) {
+        if (set.length >= D.pieces) break;
+        if (set.some((x) => assetKey(x) === assetKey(c.a))) continue;
+        const next = [...set, c.a];
+        if (enough(weigh(st, T, next, [target]))) set.push(c.a);
+      }
+      if (set.length === 0) return null;
+      const deal: Deal = { from: user, to: T, gives: [target], gets: set };
+      const k = dealKey(deal);
+      if (tried.has(k)) return null;
+      tried.add(k);
+      return { deal, why: cannotTrade(st, deal) };
+    };
+    let found: Deal | null = null;
+    outer: for (const keep of kinds) {
+      let capped = false;
+      for (const mode of ['any', 'soft', 'group'] as const) {
+        const r = attempt(keep, mode);
+        if (r === null) continue;
+        if (r.why === null) {
+          if (answer(st, T, r.deal).yes) { found = r.deal; break outer; }
+          continue;
+        }
+        // A rule that more kept salary cannot mend (the window, the clause, his contract): no offer from this team.
+        if (RULES.has(r.why)) break outer;
+        if (r.why === 'Over the cap' && tooMuchFor(st, T, r.deal)) capped = true;
+      }
+      // Salary is kept only when the cap is what stands in the way.
+      if (!capped) break;
+    }
+    if (found === null) continue;
+    const net = found.gets.reduce((s, a) => s + val(st, user, a), 0) - val(st, user, found.gives[0]!);
+    out.push({ club: T, deal: found, net });
+  }
+  out.sort((x, y) => y.net - x.net || (x.club < y.club ? -1 : 1));
+  return out.slice(0, n).map(({ club, deal }) => ({ club, deal }));
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The block
+// ---------------------------------------------------------------------------------------------------------------------
+
+const GROUP_LIMIT = { F: DRESS.F + 2, D: DRESS.D + 2, G: DRESS.G + 2 };
+
+/**
+ * The men a team would move. The GM's team: the block he set, `wants` "Anything". A computer team: its men on ending contracts of 27 or more when it is retooling or rebuilding, any man it
+ * values below zero, its lowest-valued man in a group where it holds more than the dressing number plus two; never one it will not trade. `wants` from the man's value (50 or more "A 1st",
+ * 20 or more "A 2nd", else "A pick"), a contender's first need ("A young F", "A young D", "A goalie"), a burden "Anything".
+ */
+export function blockOf(st: LeagueState, clubId: string): BlockEntry[] {
+  const c = clubIn(st, clubId);
+  if (st.trade === undefined) return [];
+  if (clubId === st.userClub) return st.trade.block.filter((id) => c.players.some((p) => p.id === id)).map((id) => ({ id, wants: 'Anything' }));
+  const summer = st.offseason !== null;
+  const dir = directionIn(st, clubId);
+  const hold = untouchable(st, clubId);
+  const ending = summer ? nextSeasonLabel(st.season) : st.season;
+  const men = c.players.filter((p) => p.contract !== null && !(summer && p.expiring === true) && !hold.has(p.id) && !heldFor(st, p.id));
+  const value = new Map(men.map((p) => [p.id, playerValue(st, clubId, p)] as const));
+  const chosen = new Set<string>();
+  if (dir === 'retooling' || dir === 'rebuilding') for (const p of men) if (p.contract!.through === ending && p.age >= 27) chosen.add(p.id);
+  for (const p of men) if (value.get(p.id)! < 0) chosen.add(p.id);
+  const count = { F: 0, D: 0, G: 0 };
+  for (const p of c.players) if (p.expiring !== true) count[groupOf(p.position)]++;
+  for (const g of ['F', 'D', 'G'] as const) {
+    if (count[g] <= GROUP_LIMIT[g]) continue;
+    const low = men.filter((p) => groupOf(p.position) === g).sort((a, b) => value.get(a.id)! - value.get(b.id)! || (a.id < b.id ? -1 : 1))[0];
+    if (low !== undefined) chosen.add(low.id);
+  }
+  const first = needsOf(st, clubId)[0];
+  const want = (p: LeaguePlayer): string => {
+    const v = value.get(p.id)!;
+    if (v < 0) return 'Anything';
+    if (dir === 'contending' && first !== undefined && first !== 'picks') return first[0] === 'F' ? 'A young F' : first[0] === 'D' ? 'A young D' : 'A goalie';
+    return v >= 50 ? 'A 1st' : v >= 20 ? 'A 2nd' : 'A pick';
+  };
+  return men.filter((p) => chosen.has(p.id)).sort((a, b) => value.get(b.id)! - value.get(a.id)! || (a.id < b.id ? -1 : 1)).map((p) => ({ id: p.id, wants: want(p) }));
+}
