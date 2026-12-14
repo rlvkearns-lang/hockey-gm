@@ -21,12 +21,12 @@ export const TUNING = {
   /** The news list's length. */
   newsCap: 200,
   /**
-   * Talk (talk.ts). `cap`: messages kept (the oldest go); `memos`: what one person remembers (the oldest go); `calls`: a scout's calls kept; `told`: the messages of his a scout's
+   * Talk (talk.ts). `cap`: messages kept (the oldest go); `memos`: what one person remembers (the oldest go); `calls.cap`: the scouts' calls kept; `told`: the messages of his a scout's
    * next note does not repeat (`toldOf`). A memo's `weight` fades by half every
    * `fade.halfDays` days; a person's standing is their sum (kept within -1 and 1). `weights`: what each thing the GM does counts for the person it was done with.
    */
   talk: {
-    cap: 400, memos: 40, calls: 400, told: 8, fade: { halfDays: 240 }, weights: { heard: 0.1, sentBack: 0.15, tookHis: 0.5, passedHis: -0.3, tookHisBust: -0.4, asked: 0.05 },
+    cap: 400, memos: 40, told: 8, fade: { halfDays: 240 }, weights: { heard: 0.1, sentBack: 0.15, tookHis: 0.5, passedHis: -0.3, tookHisBust: -0.4, asked: 0.05 },
     /**
      * A scout's letter after a month (scout-letters.ts): a man's score is `feel[feeling]` x `talkFactor[talk - 1]` x (1 + `listen` x his standing with the GM) x 2 for a man the GM sent
      * him to see x `repeat` for a man he has written about with nothing moved since. He writes about the top man when the month's draw is under his score (at most 1), the second when
@@ -39,6 +39,15 @@ export const TUNING = {
       feel: { must: 1.25, bust: 0.55, for: 0.75, against: 0.3, fine: 0.12 }, talkFactor: [0.75, 1, 1.3], listen: 0.3, repeat: 0.15, second: 0.35, moreViews: 3,
       cap: { letter: 2, answer: 3 }, minWords: 4,
     },
+    /**
+     * The draft (scout-draft.ts). With the GM's team on the clock one scout speaks, a second when the pick's draw is under `second`; a man he is for speaks only within `reach` places
+     * of the top of our board among the men left. After the GM's pick, a scout whose man he took says so when his draw is under `took` x his talk factor (`letter.talkFactor`); one
+     * whose must man he passed, under `passed` (`passedHard` for a hard scout). A man he has spoken up for at n earlier picks of the draft is brought up again when a draw is under
+     * `again` to the power n (Task 3, not in the brief: without it a passed must man was pleaded for at every one of the GM's picks).
+     */
+    draft: { second: 0.25, reach: 12, took: 0.5, passed: 0.35, passedHard: 0.5, again: 0.5 },
+    /** A scout's calls (scout-draft.ts): `cap` kept; marked only `after` seasons or more after the pick: right or wrong by `games` NHL games played or fewer than `few`. */
+    calls: { cap: 400, after: 3, games: 120, few: 20 },
   },
   /** Season milestones (regular season): goals and points. */
   milestones: { goals: [20, 30, 40, 50, 60], points: [50, 75, 100, 125], goalieWins: [30, 40] },

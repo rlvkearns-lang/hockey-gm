@@ -11,6 +11,8 @@ import { estimatedCeil, goalieSqueeze, publicRank } from './prospects';
 import { staffBlend, staffRead } from './scouting';
 import { finishSummer } from './offseason';
 import { pushNews } from './season';
+import { afterPick, draftVoices } from './scout-draft';
+import type { TalkState } from './talk';
 import { ownerOf } from './picks';
 import { leagueOrder } from './standings';
 import { TUNING } from './tuning';
@@ -136,8 +138,11 @@ class Run {
   private readonly seen = new Map<string, number>();
   private readonly staffReads = new Map<string, ReturnType<typeof staffRead>>();
   private rank: Map<string, number> | null = null;
+  /** The talk as the picks so far left it (`afterPick`); undefined for a league without talk, which this run leaves as it was. */
+  private talk: TalkState | undefined;
 
   constructor(readonly st: LeagueState, readonly d: DraftState) {
+    this.talk = st.talk;
     this.prospects = st.prospects!.slice();
     this.picks = d.picks.slice();
     this.at = d.at;
@@ -220,6 +225,10 @@ class Run {
       const team = nameOf(this.st, pk.club);
       if (pk.overall === 1) pushNews(this.news, this.st.day, { kind: 'milestone', text: `${team} select ${p.name} first overall`, club: pk.club });
       else if (pk.club === this.st.userClub) pushNews(this.news, this.st.day, { kind: 'milestone', text: `${team} select ${p.name} (${p.position}), round ${pk.round}, pick ${pk.overall}`, club: pk.club });
+      // The scouts: a call on a man one wrote about, and what each makes of the GM's pick.
+      if (this.talk !== undefined) {
+        this.talk = afterPick({ ...this.st, talk: this.talk, prospects: this.prospects, draft: { ...this.d, picks: this.picks, at: this.at + 1 } }, this.picks[this.at]!).talk;
+      }
     }
     this.at++;
   }
@@ -227,7 +236,7 @@ class Run {
   /** The state after the picks so far; the summer's rest follows when the last pick is made. */
   result(): LeagueState {
     const news: NewsItem[] = this.news.news;
-    const out: LeagueState = { ...this.st, news, prospects: this.prospects, draft: { ...this.d, picks: this.picks, at: this.at } };
+    const out: LeagueState = { ...this.st, news, prospects: this.prospects, draft: { ...this.d, picks: this.picks, at: this.at }, ...(this.talk === undefined ? {} : { talk: this.talk }) };
     return this.over ? finishSummer(out) : out;
   }
 }
@@ -246,7 +255,8 @@ export function draftPick(st: LeagueState, prospectId: string): LeagueState {
   if (pk.club !== st.userClub) throw new Error(`${nameOf(st, pk.club)} are on the clock, not ${nameOf(st, st.userClub)}`);
   if (!run.has(prospectId)) throw new Error(`${prospectId} is not available`);
   run.take(prospectId);
-  return run.result();
+  const out = run.result();
+  return out.talk === undefined ? out : draftVoices(out);
 }
 
 /**
@@ -264,7 +274,9 @@ export function draftSim(st: LeagueState, until: 'mine' | 'end' | 'next'): Leagu
     run.take(run.choose(pk.club, pk.round));
     if (until === 'next') break;
   }
-  return run.at === d.at ? st : run.result();
+  const out = run.at === d.at ? st : run.result();
+  // The GM's team on the clock: the scouts speak up (a league without talk is left as it is).
+  return out.talk === undefined ? out : draftVoices(out);
 }
 
 /** How many places of the lottery show (from the 16th up): all once the draft has begun or is done, else the count the user has turned over (none in a save that has no count). */

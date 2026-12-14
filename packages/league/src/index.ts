@@ -27,6 +27,7 @@ export { type Standing, type Tone } from './scout-tags';
 export { SAID_MAX, clean, saidKey, keepSaid, saidFor } from './said';
 export { emptyTalk, withTalk, say, threadOf, threads, unreadCount, markRead, keepAi, remember, standingWith, earlier, todayOf as talkToday, type PersonId, type MsgKind, type Choice, type Message, type MemoKind, type Memo, type Call, type TalkState } from './talk';
 export { scoutLetters, askScoutAbout, answerLetter } from './scout-letters';
+export { draftVoices, afterPick, callsOf } from './scout-draft';
 export { report, didOf, type Report, type Facts, type Saw, type Finding, type CompPlayer } from './report';
 export { minimumHit, marketShare, marketHit, preferredYears, askOf, worth, directionOf, directionsOf, groupOf, lowerOf, maxHitOf } from './value';
 export { nextUpper, capNext, cannotSign, signTo, openResign, advanceMarket, skipResign, marketSim, fitOf, askToday, releaseWithDeadMoney, gmStanding, gmHeld, capRoomOf, upperFor, firstSeasonOf } from './market';

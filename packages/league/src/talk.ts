@@ -159,5 +159,5 @@ export function talkFromSaved(x: unknown): TalkState {
   }
   const messages = (t.messages as Message[]).slice(-TUNING.talk.cap);
   const next = messages.reduce((n, m) => (typeof m.id === 'number' && m.id >= n ? m.id + 1 : n), t.next);
-  return { next, messages, memory, calls: (t.calls as Call[]).slice(-TUNING.talk.calls) };
+  return { next, messages, memory, calls: (t.calls as Call[]).slice(-TUNING.talk.calls.cap) };
 }

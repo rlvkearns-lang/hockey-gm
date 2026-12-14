@@ -34,6 +34,15 @@ export type Bits = {
   asked: Record<'thin' | 'higher' | 'lower', readonly string[]>;
   /** What the GM says: asking about a man (`{last}`), and sending the scout back. */
   gm: Record<'ask' | 'again', readonly string[]>;
+  /**
+   * What a scout says when the GM's team is on the clock (`scout-draft.ts`), whole messages: `kid` for a man he is for, `must` for a man he must have and has written about twice or
+   * more, `must1` for one he must have and wrote about once, `warn` when the best man left on the public lists is one he called a bust. `{last}` the man's last name, `{when}` the
+   * month of his first letter about him ("February"). `still`: a man he spoke up for at an earlier pick of this draft, still there (the GM passed on him once). A prefix `hedge` or
+   * `sure` says it only for a scout of that tone.
+   */
+  draft: Record<'kid' | 'must' | 'must1' | 'warn' | 'still', readonly string[]>;
+  /** What he says after the GM's pick, some of the time: `took` the GM took his man; `passed` the GM picked with his must man still there (`{last}` that man). Prefixes as `draft`. */
+  after: Record<'took' | 'passed', readonly string[]>;
 };
 
 export const BITS: Bits = {
@@ -278,5 +287,41 @@ export const BITS: Bits = {
   gm: {
     ask: ['What do you make of {last}?', 'What do you think of {last}?', 'Tell me about {last}.', 'Where are you on {last}?'],
     again: ['Go back and see him.', 'Get another look at him.', 'Go see him again.'],
+  },
+
+  draft: {
+    kid: [
+      "This is the kid I was talking about. {last}'s still there.", "{last}'s still on the board. That's my guy from {when}.", "If it was my pick, I'd take {last} here.",
+      "{last} is sitting there. I'd grab him.", "Don't forget about {last}. I wrote you about him in {when}.", "I'd be happy with {last} here, for what it's worth.",
+      "hedge|I think {last} is the one here. I liked him back in {when}.", "sure|Take {last}. He's the one.",
+    ],
+    must: [
+      "We have to take {last}. I'm not going to stop saying it.", "It's {last}. You know where I stand on him.", "{last} is still there. Take him.", "Please tell me we're taking {last}.",
+      "I'll say it one more time. {last}.", "We can't let {last} go by us. Not this one.", "sure|Take {last}. Don't overthink it.",
+      "hedge|I keep going on about {last}, I know. I still think he's the pick.",
+    ],
+    must1: [
+      "{last} is still on the board. He's the one I told you about in {when}.", "Remember {last}? I'd take him right here.", "It has to be {last}. I meant what I wrote you.",
+      "{last}'s there. I want him, and I mean it.", "sure|I'd take {last} now, while he's there.", "hedge|I'd take {last} here. I don't think I'm wrong about him.",
+    ],
+    warn: [
+      "{last} is going to be the name everybody wants here. I wouldn't.", "I know the lists have {last} up top. I'm still not there.", "Not {last}. I told you in {when} and I haven't moved.",
+      "If you're leaning {last}, I'd think again.", "I'd stay away from {last}, for what it's worth.", "hedge|I could be wrong, but I'd pass on {last}.",
+    ],
+    still: [
+      "{last}'s still there. I'm asking again.", "We passed on {last} once already. I wouldn't do it twice.", "Still {last} for me.", "I'll keep saying it. {last}.",
+      "sure|{last} is still on the board. Take him this time.", "hedge|I know I brought him up before. I'd still take {last}.",
+    ],
+  },
+
+  after: {
+    took: [
+      "Good. That's the one I wanted.", "Glad we got {last}.", "That's my guy. Thanks for listening.", "Happy with that one.", "Good. I was hoping you'd go with {last}.",
+      "sure|Good pick. That's the right kid.", "hedge|Good, I think we did all right there.",
+    ],
+    passed: [
+      "Thought we had {last} there. Your call.", "Well, I'd have gone {last}.", "You know I wanted {last}. It's your pick to make.", "{last} was still there. I'll leave it at that.",
+      "Okay. Not the one I'd have taken.", "I hope you're right on that one. I'd have taken {last}.", "sure|We had {last} right there. I don't get it.",
+    ],
   },
 };
