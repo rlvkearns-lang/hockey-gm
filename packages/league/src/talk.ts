@@ -10,7 +10,8 @@ import type { LeagueState } from './types';
 import { addDays, dayNumber } from './util';
 
 export type PersonId = string;
-export type MsgKind = 'trip' | 'again' | 'asked' | 'reply' | 'draft' | 'after' | 'me';
+/** `near` and `gone`: a scout while another team picks (a man of his still there as the GM's pick comes near; one just taken). */
+export type MsgKind = 'trip' | 'again' | 'asked' | 'reply' | 'draft' | 'after' | 'near' | 'gone' | 'me';
 export type Choice = { key: string; label: string };
 export type Message = {
   id: number; date: string;

@@ -78,6 +78,8 @@ function factsOf(st: LeagueState, m: Message): { facts: Facts; before: Before[];
 
 /** The prompt that asks the AI for one message, with what the scout said before about the man; null when it is not to be asked. */
 export function promptOf(st: LeagueState, m: Message): { k: string; prompt: string } | null {
+  // A line while another team picks (`near`, `gone`) is not asked for yet: its frame comes with the band that shows it.
+  if (m.kind === 'near' || m.kind === 'gone') return null;
   const f = factsOf(st, m);
   return f === null || m.k === undefined ? null : { k: m.k, prompt: promptForMessage(f.facts, { kind: m.kind, before: f.before, ...(f.meant === undefined ? {} : { meant: f.meant }) }) };
 }

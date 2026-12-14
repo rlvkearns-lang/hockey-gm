@@ -140,6 +140,8 @@ class Run {
   private rank: Map<string, number> | null = null;
   /** The talk as the picks so far left it (`afterPick`); undefined for a league without talk, which this run leaves as it was. */
   private talk: TalkState | undefined;
+  /** The staff make every pick left, the GM's too ("Sim to end"): he is not making his own picks. */
+  staffAll = false;
 
   constructor(readonly st: LeagueState, readonly d: DraftState) {
     this.talk = st.talk;
@@ -227,7 +229,7 @@ class Run {
       else if (pk.club === this.st.userClub) pushNews(this.news, this.st.day, { kind: 'milestone', text: `${team} select ${p.name} (${p.position}), round ${pk.round}, pick ${pk.overall}`, club: pk.club });
       // The scouts: a call on a man one wrote about, and what each makes of the GM's pick.
       if (this.talk !== undefined) {
-        this.talk = afterPick({ ...this.st, talk: this.talk, prospects: this.prospects, draft: { ...this.d, picks: this.picks, at: this.at + 1, auto: staff } }, this.picks[this.at]!).talk;
+        this.talk = afterPick({ ...this.st, talk: this.talk, prospects: this.prospects, draft: { ...this.d, picks: this.picks, at: this.at + 1, auto: staff } }, this.picks[this.at]!, !this.d.auto && !this.staffAll).talk;
       }
     }
     this.at++;
@@ -268,6 +270,7 @@ export function draftSim(st: LeagueState, until: 'mine' | 'end' | 'next'): Leagu
   const d = st.draft;
   if (d === undefined || d === null || d.done || d.at >= d.picks.length) return st;
   const { run } = open(st);
+  run.staffAll = until === 'end';
   while (!run.over) {
     const pk = run.picks[run.at]!;
     if (until !== 'end' && pk.club === st.userClub && !run.d.auto) break;

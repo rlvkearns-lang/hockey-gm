@@ -43,6 +43,12 @@ export type Bits = {
   draft: Record<'kid' | 'must' | 'must1' | 'warn' | 'still', readonly string[]>;
   /** What he says after the GM's pick, some of the time: `took` the GM took his man; `passed` the GM picked with his must man still there (`{last}` that man). Prefixes as `draft`. */
   after: Record<'took' | 'passed', readonly string[]>;
+  /**
+   * What he says while another team picks (`scout-draft.ts`), whole messages. `near`: a man of his still there, the GM's pick close (`{n}` the picks left before it as a word,
+   * "two"; `{picks}` the same with its noun, "two picks"). `gone`: a man of his just taken by another team (`{team}` that team as a man says it, "Colorado"): the loss said
+   * plainly, nothing on the GM, who had no pick. Neither says what will happen. Prefixes as `draft`.
+   */
+  wait: Record<'near' | 'gone', readonly string[]>;
 };
 
 export const BITS: Bits = {
@@ -322,6 +328,21 @@ export const BITS: Bits = {
     passed: [
       "Thought we had {last} there. Your call.", "Well, I'd have gone {last}.", "You know I wanted {last}. It's your pick to make.", "{last} was still there. I'll leave it at that.",
       "Okay. Not the one I'd have taken.", "I hope you're right on that one. I'd have taken {last}.", "sure|We had {last} right there. I don't get it.",
+    ],
+  },
+
+  wait: {
+    near: [
+      "{last} is still there. We're {picks} away.", "We're up in {picks} and {last} is still on the board.", "Nobody's taken {last} yet, and we're {picks} out.",
+      "Keep an eye on {last}. He's still there with {n} to go.", "{picks} to go, and {last} is still there.", "{last} is still there. Just {n} more ahead of us.",
+      "Look at that. {last} is still on the board, and we're {picks} away.", "{n} more to go and nobody's touched {last}.", "sure|{last} is still sitting there, {picks} out. I'd take him.",
+      "sure|{last} is still on the board with {n} to go. Let's get him.", "hedge|We're {picks} out and {last} is still there. I don't want to jinx it.",
+      "hedge|I keep waiting for someone to take {last}. Still there, and we're {picks} out.",
+    ],
+    gone: [
+      "There goes {last}.", "Well. {last} is gone.", "{team} took {last}. That one hurts.", "{last} just went to {team}.", "Ah, {team} grabbed {last}.",
+      "That's {last} off the board. Nothing we could have done.", "sure|{team} got a good one in {last}.", "sure|There went my guy. {team} took {last}.",
+      "hedge|{last} is gone. I liked that kid.", "hedge|{team} took {last}. Can't say I blame them.",
     ],
   },
 };

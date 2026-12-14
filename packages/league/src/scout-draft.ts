@@ -58,7 +58,7 @@ function lineOf(st: LeagueState, who: PersonId, list: readonly string[], persona
   const fresh = all.filter((t) => { const f = fill(t, slots).toLowerCase(), re = patternOf(t); return !told.some((x) => x.includes(f)) && !heard.some((h) => re.test(h)); });
   // Right after his own word at this draft, not a word of the same family again ("happy with him here" ... "happy with that one"); the names aside.
   const prev = (st.talk?.messages ?? []).filter((m) => m.who === who && m.from === 'them').pop();
-  const near = prev !== undefined && (prev.kind === 'draft' || prev.kind === 'after') ? prev : undefined;
+  const near = prev !== undefined && (prev.kind === 'draft' || prev.kind === 'after' || prev.kind === 'near' || prev.kind === 'gone') ? prev : undefined;
   const bare = (t: string): string => (near?.prospect?.name ?? '').split(' ').concat(slots.last ?? '').filter((x) => x !== '').reduce((x, n) => x.split(n).join(''), t);
   const apart = near === undefined ? fresh : fresh.filter((t) => !sharesFamily(bare(near.text), bare(fill(t, slots))));
   const pool = apart.length > 0 ? apart : fresh.length > 0 ? fresh : all;
@@ -93,8 +93,8 @@ export function draftVoices(st: LeagueState): LeagueState {
   const ours = new Map(ourBoard(st, d.year).filter((id) => byId.has(id)).map((id, i) => [id, i] as const));
   const best = publicRank(st, d.year).find((id) => byId.has(id));
   const wrote = wroteOf(st);
-  // The voices of this draft so far: who spoke up for whom.
-  const earlierVoices = st.talk.messages.filter((m) => m.kind === 'draft' && m.k?.startsWith(`draft|${d.year}|`) === true && m.feeling !== 'bust');
+  // The voices of this draft so far: who spoke up for whom (a man he said was still there while the GM waited counts as one of them).
+  const earlierVoices = st.talk.messages.filter((m) => (m.kind === 'draft' || m.kind === 'near') && m.k?.startsWith(`${m.kind}|${d.year}|`) === true && m.feeling !== 'bust');
   // A warning is said once a draft a man, by anyone (T.15).
   const warned = new Set(st.talk.messages.filter((m) => m.kind === 'draft' && m.k?.startsWith(`draft|${d.year}|`) === true && m.feeling === 'bust').map((m) => m.prospect?.id));
   const warns = best !== undefined && pk.round <= T.draft.warnRounds && !warned.has(best);
@@ -150,8 +150,10 @@ export function draftVoices(st: LeagueState): LeagueState {
  * The GM's pick: a scout whose man he took remembers it (`tookHis`) and some of the time says so (`after` / `took`); one whose must man was still there remembers being passed over
  * (`passedHis`, once a draft a man: the first time; not when the man taken is one of his) and some of the time says so (`after` / `passed`, once a draft about one man); one who called the man taken a bust remembers that (`tookHisBust`), and says
  * nothing. One memo of each kind a scout a pick; one draw a scout a pick, of `streamOf(seed, year:overall:scout, 'talk:after')`, made only when he might speak.
+ * Another team's pick with `gmPicks` (the GM making his own picks: auto off, not "Sim to end"; `st.draft.auto` is the staff's pick, true for another team's): a scout may say a man
+ * of his just went (`gone`) or is still there as the GM's pick comes near (`near`), `waitVoice`.
  */
-export function afterPick(st: LeagueState, pick: DraftPick): LeagueState {
+export function afterPick(st: LeagueState, pick: DraftPick, gmPicks = false): LeagueState {
   const d = st.draft;
   if (st.talk === undefined || st.scouts === undefined || st.prospects === undefined || d === undefined || d === null || pick.prospect === null) return st;
   const id = pick.prospect;
@@ -169,6 +171,8 @@ export function afterPick(st: LeagueState, pick: DraftPick): LeagueState {
     }
   }
   if (calls.length > 0) out = { ...out, talk: { ...out.talk!, calls: [...out.talk!.calls, ...calls].slice(-T.calls.cap) } };
+  // Another team's pick while the GM makes his own: what a scout says while he waits.
+  if (pick.club !== st.userClub && gmPicks) out = waitVoice(out, pick, p, wrote);
   // A computer team's pick, or the staff's pick for the GM (`auto`, T.14): only the calls.
   if (pick.club !== st.userClub || d.auto) return out;
   const personas = personasOf(st.seed, st.scouts);
@@ -206,6 +210,77 @@ export function afterPick(st: LeagueState, pick: DraftPick): LeagueState {
       }
     }
     if (w?.feeling === 'bust') out = remember(out, scout.id, { what: 'tookHisBust', about: id, weight: T.weights.tookHisBust });
+  }
+  return out;
+}
+
+const TWO_WORD_NICKS = ['Maple Leafs', 'Red Wings', 'Blue Jackets', 'Golden Knights'];
+/** A team as a man says it at the table: its city, as the page's short name has it ("Colorado"); a New York team by its nickname ("the Rangers"), the two sharing a city. */
+function teamSaid(st: LeagueState, id: string): string {
+  const name = st.clubs.find((c) => c.id === id)?.name ?? id;
+  const nick = TWO_WORD_NICKS.find((n) => name.endsWith(` ${n}`)) ?? name.slice(name.lastIndexOf(' ') + 1);
+  const city = name.slice(0, Math.max(0, name.length - nick.length - 1));
+  return city === '' ? name : city === 'New York' ? `the ${nick}` : city;
+}
+const NUMBERS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+
+type Wait = { scout: PersonId; p: Prospect; w: Wrote; kind: 'gone' | 'near'; strength: number; ours: number; order: number };
+
+/**
+ * Another team has just made `pick` (of `taken`), the GM making his own picks and one still to make in this draft (`st.draft.at` the pick on the clock next): a scout whose man was
+ * just taken says so (`gone`), or one whose man is still there with the GM's pick 1 to `wait.near` picks away says that (`near`), some of the time (`TUNING.talk.draft.wait`). One
+ * draw a scout a pick of each, `talk:gone` and `talk:near`; a `near` chance is x `draft.again` for each time this draft he has brought that man up already (on the clock or here).
+ * At most `wait.perPick` lines. Nothing is remembered: the GM had no pick to make.
+ */
+function waitVoice(st: LeagueState, pick: DraftPick, taken: Prospect, wrote: Map<PersonId, Map<string, Wrote>>): LeagueState {
+  const d = st.draft!, W = T.draft.wait;
+  const g = d.picks.findIndex((pk, i) => i >= d.at && pk.club === st.userClub && pk.prospect === null);
+  if (g < 0) return st;
+  // The picks to be made before the GM's: from the one on the clock next.
+  const n = g - d.at, gm = d.picks[g]!.overall;
+  const personas = personasOf(st.seed, st.scouts!);
+  const factor = (id: PersonId): number => T.letter.talkFactor[(personas.get(id)?.talk ?? 2) - 1]!;
+  const board = ourBoard(st, d.year);
+  const at = new Map(board.map((id, i) => [id, i] as const));
+  const byId = new Map(st.prospects!.filter((p) => p.year === d.year && p.club === null).map((p) => [p.id, p] as const));
+  const left = new Map(board.filter((id) => byId.has(id)).map((id, i) => [id, i] as const));
+  const nearSaid = new Set(st.talk!.messages.filter((m) => m.kind === 'near' && m.k?.startsWith(`near|${d.year}|${gm}|`) === true).map((m) => `${m.who}|${m.prospect?.id}`));
+  // How many times this draft each scout has brought each man up (on the clock or while waiting): he says it again less and less often, as on the clock.
+  const spokeFor = new Map<string, number>();
+  for (const m of st.talk!.messages) if ((m.kind === 'draft' || m.kind === 'near') && m.feeling !== 'bust' && m.k?.startsWith(`${m.kind}|${d.year}|`) === true) spokeFor.set(`${m.who}|${m.prospect?.id}`, (spokeFor.get(`${m.who}|${m.prospect?.id}`) ?? 0) + 1);
+  const cands: Wait[] = [];
+  st.scouts!.forEach((scout, order) => {
+    const mine = wrote.get(scout.id);
+    if (mine === undefined) return;
+    const w = mine.get(taken.id);
+    if (isHis(w) && (w!.feeling === 'must' || n <= W.near)) {
+      const chance = Math.min(1, (w!.feeling === 'must' ? W.gone.must : W.gone.for) * factor(scout.id));
+      if (streamOf(st.seed, `${d.year}:${pick.overall}:${scout.id}`, 'talk:gone')() < chance) cands.push({ scout: scout.id, p: taken, w: w!, kind: 'gone', strength: w!.feeling === 'must' ? 2 : 1, ours: at.get(taken.id) ?? Infinity, order });
+    }
+    if (n < 1 || n > W.near) return;
+    const his: Wait[] = [];
+    for (const [id, x] of mine) {
+      const p = byId.get(id), place = left.get(id) ?? Infinity;
+      if (p === undefined || !isHis(x) || (x.feeling === 'for' && place >= T.draft.reach) || nearSaid.has(`${scout.id}|${id}`)) continue;
+      his.push({ scout: scout.id, p, w: x, kind: 'near', strength: x.feeling === 'must' ? 2 : 1, ours: at.get(id) ?? Infinity, order });
+    }
+    if (his.length === 0) return;
+    his.sort((a, b) => b.strength - a.strength || b.w.count - a.w.count || a.ours - b.ours);
+    const draw = streamOf(st.seed, `${d.year}:${pick.overall}:${scout.id}`, 'talk:near')();
+    const v = his.find((x) => draw < Math.min(1, (x.w.feeling === 'must' ? W.says.must : W.says.for) * factor(scout.id)) * Math.pow(T.draft.again, spokeFor.get(`${scout.id}|${x.p.id}`) ?? 0));
+    if (v !== undefined) cands.push(v);
+  });
+  if (cands.length === 0) return st;
+  cands.sort((a, b) => b.strength - a.strength || (a.kind === 'gone' ? 0 : 1) - (b.kind === 'gone' ? 0 : 1) || b.w.count - a.w.count || a.ours - b.ours || a.order - b.order);
+  const heard = [`draft|${d.year}|`, `after|${d.year}|`, `near|${d.year}|`, `gone|${d.year}|`].flatMap((x) => heardOf(st, x));
+  let out = st;
+  for (const v of cands.slice(0, W.perPick)) {
+    const slots: Record<string, string> = v.kind === 'gone' ? { last: lastName(v.p), team: teamSaid(st, pick.club) }
+      : { last: lastName(v.p), n: NUMBERS[n - 1]!, picks: `${NUMBERS[n - 1]!} pick${n === 1 ? '' : 's'}` };
+    const said = lineOf(out, v.scout, BITS.wait[v.kind], personas.get(v.scout), slots, `${v.kind}|${d.year}|${pick.overall}|${v.scout}|${v.p.id}`, heard);
+    const text = said.charAt(0).toUpperCase() + said.slice(1);
+    heard.push(text);
+    out = say(out, { who: v.scout, from: 'them', kind: v.kind, prospect: { id: v.p.id, name: v.p.name }, feeling: v.w.feeling!, text, k: `${v.kind}|${d.year}|${v.kind === 'gone' ? pick.overall : gm}|${v.p.id}` });
   }
   return out;
 }
