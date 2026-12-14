@@ -96,6 +96,42 @@ describe('keepAi', () => {
     const long = keepAi(st, 1, 'K1', 'word '.repeat(300));
     expect(long.talk!.messages[0]!.ai!.length).toBeLessThanOrEqual(SAID_MAX);
   });
+  it('refuses a message made without a k', () => {
+    const st = say(base, them('scout1', 'a'));
+    expect(keepAi(st, 1, 'K1', 'x')).toBe(st);
+    expect(keepAi(st, 1, undefined as never, 'x')).toBe(st);
+  });
+});
+
+describe('the writers leave the state they were given unchanged', () => {
+  it('say, remember, markRead and keepAi', () => {
+    const choices = [{ key: 'a', label: 'A' }];
+    const st = remember(say(base, them('scout1', 'a', { k: 'K1', choices })), 'scout1', { what: 'heard', weight: 0.1 });
+    const was = JSON.stringify(st);
+    say(st, them('scout1', 'b'));
+    remember(st, 'scout1', { what: 'asked', weight: 0.05 });
+    markRead(st, 'scout1');
+    keepAi(st, 1, 'K1', 'words');
+    expect(JSON.stringify(st)).toBe(was);
+  });
+  it('say copies the choices it is given', () => {
+    const choices = [{ key: 'a', label: 'A' }];
+    const st = say(base, them('scout1', 'a', { choices }));
+    choices.push({ key: 'b', label: 'B' });
+    choices[0]!.label = 'changed';
+    expect(st.talk!.messages[0]!.choices).toEqual([{ key: 'a', label: 'A' }]);
+  });
+});
+
+describe('the summer', () => {
+  it('a message said in the off-season is marked off; one said in the season is not', () => {
+    const inSeason = say(base, them('scout1'));
+    expect(inSeason.talk!.messages[0]!.off).toBeUndefined();
+    const summer = { ...base, offseason: { season: base.season } as never };
+    const said = say(summer, them('scout1'));
+    expect(said.talk!.messages[0]!.off).toBe(true);
+    expect(said.talk!.messages[0]!.date).toBe(todayOf(summer));
+  });
 });
 
 describe('memory', () => {
@@ -168,5 +204,16 @@ describe('withTalk and the save', () => {
     const back = loadFromJson(JSON.stringify(j), leagueFile(), undefined, file);
     expect(back.talk!.messages).toHaveLength(TUNING.talk.cap);
     expect(back.talk!.messages[0]!.id).toBe(4);
+  });
+  it('a loaded talk\'s next number is past its largest message id', () => {
+    const j = JSON.parse(saveToJson(say(say(base, them('scout1')), them('scout2')))) as { talk: { next: number } };
+    j.talk.next = 1;
+    const back = loadFromJson(JSON.stringify(j), leagueFile(), undefined, file);
+    expect(back.talk!.next).toBe(3);
+    const again = say(back, them('scout3'));
+    expect(again.talk!.messages.map((m) => m.id)).toEqual([1, 2, 3]);
+    const k = JSON.parse(saveToJson(base)) as { talk: { next: number } };
+    k.talk.next = 50;
+    expect(loadFromJson(JSON.stringify(k), leagueFile(), undefined, file).talk!.next).toBe(50);
   });
 });

@@ -22,6 +22,8 @@ export type Message = {
   ai?: string;
   choices?: Choice[]; picked?: string;
   read?: true;
+  /** Said in the off-season: the league has no summer clock, so `date` is the season's last day all summer; the page shows "summer" for it. */
+  off?: true;
 };
 export type MemoKind = 'heard' | 'sentBack' | 'tookHis' | 'passedHis' | 'tookHisBust' | 'asked';
 export type Memo = { date: string; what: MemoKind; about?: string; weight: number };
@@ -43,11 +45,20 @@ export function todayOf(st: LeagueState): string {
   return addDays(st.start, st.day);
 }
 
-/** A message from a person, dated today and given the next id; the oldest go past `TUNING.talk.cap` (ids are never reused). One from the GM is born read. */
+/** The summer: from the season's close (`openSummer`) until the next season starts. */
+const offSeason = (st: LeagueState): boolean => st.offseason !== null;
+
+/**
+ * A message from a person, dated today and given the next id; the oldest go past `TUNING.talk.cap` (ids are never reused). One from the GM is born read; one said in the summer is
+ * marked `off`. The choices are copied.
+ */
 export function say(st: LeagueState, m: Omit<Message, 'id' | 'date'>): LeagueState {
   const t = st.talk;
   if (t === undefined) return st;
-  const msg: Message = { ...m, id: t.next, date: todayOf(st), ...(m.from === 'me' ? { read: true as const } : {}) };
+  const msg: Message = {
+    ...m, id: t.next, date: todayOf(st), ...(m.choices === undefined ? {} : { choices: m.choices.map((c) => ({ ...c })) }),
+    ...(m.from === 'me' ? { read: true as const } : {}), ...(offSeason(st) ? { off: true as const } : {}),
+  };
   return { ...st, talk: { ...t, next: t.next + 1, messages: [...t.messages, msg].slice(-TUNING.talk.cap) } };
 }
 
@@ -87,7 +98,7 @@ export function keepAi(st: LeagueState, id: number, k: string, text: string): Le
   if (t === undefined || c === '') return st;
   const i = t.messages.findIndex((m) => m.id === id);
   const m = t.messages[i];
-  if (m === undefined || m.k !== k || m.ai !== undefined) return st;
+  if (m === undefined || m.k === undefined || m.k !== k || m.ai !== undefined) return st;
   const messages = t.messages.slice();
   messages[i] = { ...m, ai: c };
   return { ...st, talk: { ...t, messages } };
@@ -114,7 +125,7 @@ export function earlier(st: LeagueState, who: PersonId, prospectId: string): Mes
   return (st.talk?.messages ?? []).filter((m) => m.who === who && m.prospect?.id === prospectId);
 }
 
-/** `talk` from a save: checked, and cut to its caps. Throws `damaged save: talk …`. */
+/** `talk` from a save: checked, and cut to its caps; `next` is past every message id it holds. Throws `damaged save: talk …`. */
 export function talkFromSaved(x: unknown): TalkState {
   const bad = (why: string): never => { throw new Error(`damaged save: talk ${why}`); };
   if (typeof x !== 'object' || x === null || Array.isArray(x)) return bad('is not an object');
@@ -128,5 +139,7 @@ export function talkFromSaved(x: unknown): TalkState {
     if (!Array.isArray(list)) return bad(`has a damaged memory of ${who}`);
     memory[who] = (list as Memo[]).slice(-TUNING.talk.memos);
   }
-  return { next: t.next, messages: (t.messages as Message[]).slice(-TUNING.talk.cap), memory, calls: (t.calls as Call[]).slice(-TUNING.talk.calls) };
+  const messages = (t.messages as Message[]).slice(-TUNING.talk.cap);
+  const next = messages.reduce((n, m) => (typeof m.id === 'number' && m.id >= n ? m.id + 1 : n), t.next);
+  return { next, messages, memory, calls: (t.calls as Call[]).slice(-TUNING.talk.calls) };
 }

@@ -337,7 +337,7 @@ export type LeagueState = {
   seenIn?: Record<string, number[]>;
   /** The user's scouts (hidden: nobody outside packages/league reads a scout's ability, leaning or sureness). Absent in a save from before scouting; `withScouts` fills it on load. */
   scouts?: Scout[];
-  /** The people who write to the GM, what they remember and the scouts' calls (talk.ts). Absent: no talk, and the league plays as before. `withTalk` fills it on load for a league with scouts. */
+  /** The people who write to the GM, what they remember and the scouts' calls (talk.ts). Absent: no talk, and the league plays as before. Loading does not fill it: the page's worker calls `withTalk` on a league with scouts. */
   talk?: TalkState;
   /** Prospect ids the user has sent a scout to see: each gets his region's scout at least `sentViews` games the next month, then leaves the list. */
   sent?: string[];
