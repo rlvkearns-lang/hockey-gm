@@ -213,3 +213,21 @@ Proposed shape **[my call]**: camp exists as a short phase that can be played in
 - "toward the nhl is best. do what you gotta do": when a test limit sits away from the real NHL number, move it toward the real number.
 - Moved that day in the ten-season scorecard **[the new values are my call]**: share of dressed players 35 or older, 3 to 8% became 4 to 11% (real 9.6%); mean age of the 50 top scorers, 25 to 29 became 27.4 to 30.4 (real 28.9); most goals in a season, at most 80 became at most 85 (a runaway guard); closed-season save, under 4.8 MB became under 6 MB (owner: "yep").
 - Careers make a save grow on purpose (about 53 KB a season); the "nothing grows" size test is read without the careers data, with a separate limit of 90 KB a season (owner: "sure").
+
+## Scouts' words, second look (owner, 2026-12-14, after version 60)
+
+The owner's words:
+
+- "I think i just wanted only SOME players to have a scouts word, maybe the ones that the scouts think wont hit could be a BUST, like the opposite of a gem."
+- "your thinking way to... boxy ish. Like i want humans that talk like humans. not like a.i. trying to prove that what it says fits the scouts personality. like the old timey guys lines try to prove hes an old timey person. its all to categorical. i just want real humans."
+- "Our rank is 30, conses is 18, but the scouts says how in love with him he is. It doesnt need to be cut and dry, but i just want maybe reasons here and there for why hes below or above."
+- "i dont want cut and dry categories of humans, maybe some traits for scouts, like one might value size too much, or undersell his attitude or something."
+- "i want this game to be like a storyline focused game, almost."
+
+What follows from it **[my call]**:
+
+- A scout's word is rare again: only for a man a scout feels strongly about (a gem, a bust, a man our staff has clearly higher or lower than the lists). Everyone else has chips and numbers, no paragraph. This is the "pound the table for a few players each" idea above.
+- BUST is the mirror of a gem: the lists have him high, our scout does not believe it. A red box, like the gem mark (the engine already has this as `overrated`).
+- The word gives the reason for the gap, and never praises a man we have lower (or runs down a man we have higher) beyond a short "yes, but".
+- No voice categories: the eleven voices and their labels go. One way of talking, like people talk. Scouts differ by a trait or two (trusts size too much, hard on small players, falls for skill, trusts the numbers, soft on his own region, shrugs off attitude, hard on attitude), by how sure they sound and by how much they say; a trait shows in what he says ("I always like a big defenceman, so weigh that").
+- Story first: a scout's calls are remembered (the gems and busts he called, and how they turned out), so over seasons each scout becomes a person with a record. The record itself is later work; the words must be written so it can hang off them.
