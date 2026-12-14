@@ -676,6 +676,8 @@ export type DraftDayView = {
   /** The user's next pick still to make (the one on the clock included). */
   mineNext: { round: number; overall: number } | null;
   auto: boolean; done: boolean;
+  /** How long the computer team on the clock takes (seconds, and whether it calls a time out); null when the pick on the clock is his, the draft is over or has not begun. */
+  wait: { seconds: number; timeout: boolean } | null;
   /** What the scouts say about the pick now on the clock (the GM's own, auto off): strongest first. `who`: the scout's id, `name` his name; `ai` while the AI may still be asked for the line. */
   voices: { id: number; who: string; name: string; text: string; prospect: { id: string; name: string }; ai: { k: string; prompt: string } | null }[];
 };

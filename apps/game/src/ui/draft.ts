@@ -7,7 +7,8 @@
 import type { DraftBoardView, DraftDayView } from '../protocol';
 import type { App } from './app';
 import { chip, h, playerLink } from './dom';
-import { bandClock, setClockRepaint, syncDraftClock } from './draft-clock';
+import { PACES, pace, setPace } from '../draft-clock';
+import { bandClock, bandRival, exclusiveDraft, paceChanged, setClockRepaint, syncDraftClock } from './draft-clock';
 import { autosave } from '../store';
 import { runDraft } from './lottery';
 import { askLines } from './talk';
@@ -18,7 +19,7 @@ import type { ProspectRow } from '../protocol';
 const state = newBoardState({ key: 'rank', desc: false });
 const rd = (r: { round: number; overall: number }): string => `Round ${r.round} · Pick ${r.overall}`;
 
-function clockBand(app: App, d: DraftDayView, act: (ask: () => ReturnType<App['client']['draftSim']>) => Promise<void>): HTMLElement {
+function clockBand(app: App, d: DraftDayView, act: (ask: () => ReturnType<App['client']['draftSim']>) => Promise<void>, onPace: () => void): HTMLElement {
   if (d.done) {
     const next = app.summary?.nextSeason ?? null;
     return h('div', { class: 'draft-bar' }, h('div', { class: 'clock' }, h('span', { class: 'clock-main' }, 'Draft complete')),
@@ -30,6 +31,10 @@ function clockBand(app: App, d: DraftDayView, act: (ask: () => ReturnType<App['c
   const mineNow = c !== null && c.mine && !d.auto;
   // His clock: the countdown beside "On the clock" and the time out button (none with auto draft on or another team on the clock).
   const timer = mineNow ? bandClock() : null;
+  // Another team on the clock: its running clock (and its "Time out" mark when it calls one).
+  const rival = !mineNow && c !== null && !c.mine && !d.auto ? bandRival() : null;
+  // The pace: three small buttons, the chosen one marked as the Scouting / Stats pair is.
+  const paces = h('div', { class: 'pb-views pace', role: 'group', 'aria-label': 'Pace' }, ...PACES.map((x) => h('button', { type: 'button', class: 'tb', 'data-pace': x.pace, 'aria-pressed': String(pace() === x.pace), onclick: () => { setPace(x.pace); paceChanged(); onPace(); } }, x.label)));
   // With Auto on, the staff makes his picks too: the run goes to the end.
   const toEnd = d.mineNext === null || d.auto;
   const auto = h('button', { type: 'button', class: 'switch', 'aria-pressed': String(d.auto), 'data-act': 'auto', onclick: () => { void act(() => app.client.draftAuto(!d.auto)); } }, 'Auto draft');
@@ -37,12 +42,13 @@ function clockBand(app: App, d: DraftDayView, act: (ask: () => ReturnType<App['c
     h('div', { class: 'clock' },
       c === null ? null : h('div', { class: `clock-cell${c.mine ? ' mine' : ''}` }, h('span', { class: 'clock-k' }, 'On the clock'), h('span', { class: 'clock-main' }, chip(c.club), ' ', rd(c))),
       timer === null ? null : h('div', { class: 'clock-cell clock-timer mine' }, timer.count),
+      rival === null ? null : h('div', { class: 'clock-cell clock-timer rival' }, rival.count, rival.mark),
       d.mineNext === null ? null : h('div', { class: 'clock-cell mine' }, h('span', { class: 'clock-k' }, 'Your next pick'), h('span', { class: 'clock-main' }, rd(d.mineNext)))),
     h('div', { class: 'draft-actions' },
       h('button', { type: 'button', class: 'primary', 'data-act': toEnd ? 'sim-end' : 'sim-mine', disabled: mineNow, onclick: () => { void act(() => app.client.draftSim(toEnd ? 'end' : 'mine')); } }, toEnd ? 'Sim to end' : 'Sim to my pick'),
       h('button', { type: 'button', 'data-act': 'next', disabled: mineNow, onclick: () => { void act(() => app.client.draftSim('next')); } }, 'Next pick'),
       timer === null ? null : timer.timeout,
-      auto));
+      auto, paces));
 }
 
 /**
@@ -132,8 +138,8 @@ export async function draftPage(app: App, root: HTMLElement): Promise<void> {
     const act = async (ask: () => ReturnType<App['client']['draftSim']>): Promise<void> => {
       if (busy) return;
       busy = true;
-      await runDraft(app, ask, redraw);
-      busy = false;
+      // One request at a time with the clock's own picks: his command drops the running wait of the team on the clock.
+      try { await exclusiveDraft(() => runDraft(app, ask, redraw)); } finally { busy = false; }
     };
     const draftIt = (r: ProspectRow): void => { void act(() => app.client.draftPick(r.id)); };
     const extra: Column<ProspectRow>[] = mineOnClock ? [{
@@ -145,7 +151,7 @@ export async function draftPage(app: App, root: HTMLElement): Promise<void> {
     const oldBox = root.querySelector<HTMLElement>('.picks');
     root.replaceChildren(...[
       h('div', { class: 'page-head' }, h('div', { class: 'head-title' }, h('h1', null, 'Draft'), h('span', { class: 'draft-year num' }, String(v.year))), picksStrip(v.picks)),
-      day === undefined ? null : clockBand(app, day, act),
+      day === undefined ? null : clockBand(app, day, act, () => { void app.client.get({ kind: 'draftBoard' }).then((b) => paint(b)); }),
       voices,
       panel,
       prospectBoard(app, v.rows, state, { mode: 'rank', leagues: v.leagues, extra, expose: (open) => { openPanel = open; }, ...(mineOnClock ? { onDraft: draftIt } : {}) })].filter((x): x is HTMLElement => x !== null));

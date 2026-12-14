@@ -1083,10 +1083,15 @@ table.prospects td.draft-col button { padding: 3px 5px; font-size: 12px; }
 .clock-main { font: 600 17px/1.2 var(--sans); white-space: nowrap; }
 .clock-cell.mine .clock-main { color: var(--accent); }
 .clock-timer { justify-content: flex-end; }
-.clock-count { font: 600 38px/1 var(--mono); font-variant-numeric: tabular-nums; letter-spacing: -.02em; color: var(--text); }
+.clock-count, .rival-count { font: 600 38px/1 var(--mono); font-variant-numeric: tabular-nums; letter-spacing: -.02em; color: var(--text); }
 .clock-count.low { color: var(--loss); }
 .bar-clock { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 button.timeout { font-variant-numeric: tabular-nums; }
+.clock-timer.rival { flex-direction: row; align-items: baseline; gap: 10px; }
+.rival-timeout { font: 600 12px/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--note); white-space: nowrap; }
+.rival-timeout::before { content: "\25D4  "; }
+.rival-timeout[hidden] { display: none; }
+.draft-actions .pace button { flex: none; }
 .clock-main .chip { font-size: 12px; position: relative; top: -2px; }
 button.switch[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
 button.switch::before { content: "\25CB  "; }

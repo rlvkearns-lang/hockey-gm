@@ -3,7 +3,7 @@
  * news lines for them. Nothing here reads a prospect's `level` or `ceil`; what is not yet turned over (a lottery place, the order before it is shown,
  * a pick not yet made) is not in the view at all.
  */
-import { lotteryShown, threadOf, type LeagueState, type NewsItem } from '@hockey/league';
+import { lotteryShown, pickWait, threadOf, type LeagueState, type NewsItem } from '@hockey/league';
 import { addDays, ord } from './format';
 import type { DraftDayView } from './protocol';
 import { draftOver } from './views';
@@ -66,6 +66,7 @@ export function draftDayView(st: LeagueState): DraftDayView | null {
     onClock: clock === undefined ? null : { round: clock.round, overall: clock.overall, club: clock.club, mine: clock.club === me },
     mineNext: next === undefined ? null : { round: next.round, overall: next.overall },
     auto: d.auto, done: over,
+    wait: clock === undefined || clock.club === me ? null : pickWait(st.seed, d.year, clock.overall, clock.round),
     voices: over ? [] : voicesOf(st, clock),
   };
 }

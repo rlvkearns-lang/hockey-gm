@@ -33,7 +33,7 @@ import { forgetSelections, prospectsPage } from './ui/prospects';
 import { forgetStaffForm, staffPage } from './ui/staff';
 import { talkPage } from './ui/talk';
 import { clearClock } from './draft-clock';
-import { startDraftClock, syncFromWorker } from './ui/draft-clock';
+import { dropRivalWait, startDraftClock, syncFromWorker } from './ui/draft-clock';
 import { prospectPage } from './ui/prospect';
 import { standingsPage } from './ui/standings';
 import { startBackGesture } from './ui/back-gesture';
@@ -102,7 +102,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
       engineEl.textContent = 'No background worker: the page pauses while it plays.';
     },
     // A new game or a loaded save forgets the draft clock; the autosave read when the page opens does not (a reload keeps the clock).
-    onGame: () => { forgetSelections(); forgetStaffForm(); if (!restoring) { clearClock(); trail = emptyTrail(); stepping = null; } },
+    onGame: () => { forgetSelections(); forgetStaffForm(); dropRivalWait(); if (!restoring) { clearClock(); trail = emptyTrail(); stepping = null; } },
     onDead: () => {
       engineEl.hidden = false;
       engineEl.replaceChildren(h('span', null, 'The simulation stopped. '), h('button', { type: 'button', class: 'reload', onclick: () => { location.reload(); } }, 'Reload'));

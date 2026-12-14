@@ -4,6 +4,8 @@
  * draft. It is kept in module state and in `localStorage` (inside try/catch: the page works without it) under the draft's year and the pick's number, so a reload or
  * a move between pages does not reset it or hand back time outs. A new game or a loaded save clears it; a new draft (another year) starts afresh.
  */
+import { TUNING } from '@hockey/league';
+
 export const DRAFT_CLOCK = { pickSeconds: 180, timeoutSeconds: 300, timeouts: 3 };
 
 export type ClockState = { year: number; overall: number; deadline: number; left: number };
@@ -58,4 +60,24 @@ export const clockText = (seconds: number): string => `${Math.floor(seconds / 60
 /** A new game or a loaded save: the clock and the time outs are forgotten. */
 export function clearClock(): void { state = null; loaded = true; write(); }
 /** Forget what this page holds in memory (a test starts from storage again). */
-export function forgetClockMemory(): void { state = null; loaded = false; }
+export function forgetClockMemory(): void { state = null; loaded = false; chosen = null; }
+
+/** How fast the computer teams pick: "live" their own wait, "quick" a quarter of it, "click" none (they pick when the GM clicks). A page setting, not the save's. */
+export type Pace = 'live' | 'quick' | 'click';
+export const PACE_KEY = 'hgm-draft-pace';
+export const PACES: { pace: Pace; label: string }[] = [{ pace: 'live', label: 'Live' }, { pace: 'quick', label: 'Quick' }, { pace: 'click', label: 'At the click' }];
+let chosen: Pace | null = null;
+export function pace(): Pace {
+  if (chosen !== null) return chosen;
+  try { const v = localStorage.getItem(PACE_KEY); if (v === 'live' || v === 'quick' || v === 'click') return v; } catch { /* no storage */ }
+  return 'live';
+}
+export function setPace(p: Pace): void {
+  chosen = p;
+  try { localStorage.setItem(PACE_KEY, p); } catch { /* the choice lives in this page only */ }
+}
+/** Real seconds a computer team takes before its pick at this pace; null when it takes none of its own (it picks when the GM clicks). */
+export function waitSeconds(wait: { seconds: number; timeout: boolean }, p: Pace): number | null {
+  if (p === 'click') return null;
+  return p === 'live' ? wait.seconds : Math.max(TUNING.draftClock.quickMin, Math.round(wait.seconds * TUNING.draftClock.quick));
+}
