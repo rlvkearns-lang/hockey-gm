@@ -53,18 +53,31 @@ const FACT_STRENGTH: Record<string, StrengthTag> = { big: 'size', young: 'age', 
 const FACT_CONCERN: Record<string, ConcernTag> = { small: 'small', thin: 'thin', old: 'age', weakLeague: 'league', light: 'numbers' };
 
 /**
- * The tags of a report, each with the finding key it came from: strengths from his traits (strongest first) then his likes, concerns from his worries; a tag once (the first key wins), only the
- * parts the staff knows. At most 3 strengths and 2 concerns.
+ * The tags of a report, each with every finding key it came from: strengths from his traits (strongest first) then his likes (a like of a tag he already has adds its key to that tag),
+ * concerns from his worries (likewise); only the parts the staff knows. At most 3 strengths and 2 concerns.
  */
-export function tagsOf(findings: readonly Finding[], written: { likes: string[]; worries: string[] }, known: Report['known']): { strengths: { tag: StrengthTag; key: string }[]; concerns: { tag: ConcernTag; key: string }[] } {
-  const strengths: { tag: StrengthTag; key: string }[] = [], concerns: { tag: ConcernTag; key: string }[] = [];
-  const addStrength = (tag: StrengthTag | null, key: string): void => { if (tag !== null && strengths.length < 3 && !strengths.some((s) => s.tag === tag)) strengths.push({ tag, key }); };
+export function tagsOf(findings: readonly Finding[], written: { likes: string[]; worries: string[] }, known: Report['known']): { strengths: { tag: StrengthTag; keys: string[] }[]; concerns: { tag: ConcernTag; keys: string[] }[] } {
+  const strengths: { tag: StrengthTag; keys: string[] }[] = [], concerns: { tag: ConcernTag; keys: string[] }[] = [];
+  const addStrength = (tag: StrengthTag | null, key: string): void => {
+    if (tag === null) return;
+    const had = strengths.find((s) => s.tag === tag);
+    if (had !== undefined) { if (!had.keys.includes(key)) had.keys.push(key); } else if (strengths.length < 3) strengths.push({ tag, keys: [key] });
+  };
   // A tag never shows on both sides: a worry of a tag he is already praised for is skipped, and the next worry takes its place.
-  const addConcern = (tag: ConcernTag, key: string): void => { if (concerns.length < 2 && !concerns.some((c) => c.tag === tag) && !strengths.some((x) => (x.tag as string) === tag)) concerns.push({ tag, key }); };
+  const addConcern = (tag: ConcernTag, key: string): void => {
+    if (strengths.some((x) => (x.tag as string) === tag)) return;
+    const had = concerns.find((c) => c.tag === tag);
+    if (had !== undefined) { if (!had.keys.includes(key)) had.keys.push(key); } else if (concerns.length < 2) concerns.push({ tag, keys: [key] });
+  };
   if (known.traits) for (const f of findings.filter((x) => x.kind === 'trait').sort((a, b) => b.strength - a.strength || (a.key < b.key ? -1 : 1)).slice(0, 3)) addStrength(f.key.slice(1) as StrengthTag, f.key);
   if (known.likes) for (const key of written.likes) { const g = ENTRY[key]!.group; addStrength(g === 'fact' ? FACT_STRENGTH[key] ?? null : g === 'character' ? null : (g as StrengthTag), key); }
   if (known.worries) for (const key of written.worries) { const g = ENTRY[key]!.group; addConcern(g === 'fact' ? FACT_CONCERN[key]! : g === 'character' ? 'attitude' : (g as ConcernTag), key); }
   return { strengths, concerns };
+}
+
+/** Which of his strength tags the paragraph speaks of: drawn by the prospect and the scout (the same every time), so any of them can lead. */
+export function leadOf<T>(strengths: readonly T[], prospectId: string, scoutId: string): T | null {
+  return strengths.length === 0 ? null : strengths[hashString(`${prospectId}|${scoutId}|lead`) % strengths.length]!;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -72,7 +85,7 @@ export function tagsOf(findings: readonly Finding[], written: { likes: string[];
 
 export type SaidInput = {
   scoutId: string; persona: Persona; prospectId: string; body: Body;
-  strength: { tag: StrengthTag; key: string } | null; concern: { tag: ConcernTag; key: string } | null;
+  strength: { tag: StrengthTag; keys: readonly string[] } | null; concern: { tag: ConcernTag; keys: readonly string[] } | null;
   standing: Standing | null; lean: LeanKey | null; slots: Record<string, string>;
 };
 
@@ -105,23 +118,23 @@ const placeOf = (id: string): number => { const m = /^p\d+-(\d+)$/.exec(id); ret
 export function pieces(input: SaidInput): { first: string | null; worry: string | null; last: string | null } {
   const { scoutId, persona, prospectId, body, slots } = input, bank = bankOf(persona.voice), parts = parsedOf(bank), place = placeOf(prospectId);
   const slotsOk = (p: Part): boolean => [...p.text.matchAll(/\{(\w+)\}/g)].every((m) => slots[m[1]!] !== undefined);
-  const eligible = (p: Part, key?: string): boolean => fits(p.need, body) && (p.tone === null || p.tone === persona.tone) && (p.keys.length === 0 || (key !== undefined && p.keys.includes(key))) && slotsOk(p);
-  const choose = (pool: readonly Part[], kind: string, key?: string): string | null => {
-    const ok = pool.filter((p) => eligible(p, key));
+  const eligible = (p: Part, keys: readonly string[] = []): boolean => fits(p.need, body) && (p.tone === null || p.tone === persona.tone) && (p.keys.length === 0 || p.keys.some((k) => keys.includes(k))) && slotsOk(p);
+  const choose = (pool: readonly Part[], kind: string, keys?: readonly string[]): string | null => {
+    const ok = pool.filter((p) => eligible(p, keys));
     return ok.length === 0 ? null : pickPart(ok, place, hashString(`${scoutId}|${kind}`)).text;
   };
 
   let first: string | null = null;
   if (input.lean !== null && hashString(`${scoutId}|${prospectId}|lean`) % 2 === 0) first = choose(parts.lean[input.lean]!, `lean:${input.lean}`);
   if (first === null && input.strength !== null) {
-    const clause = choose(parts.strength[input.strength.tag]!, `strength:${input.strength.tag}`, input.strength.key);
+    const clause = choose(parts.strength[input.strength.tag]!, `strength:${input.strength.tag}`, input.strength.keys);
     if (clause !== null) {
       const ok = parts.open.filter((p) => eligible(p)), pets = persona.pet.open.map((i) => parts.open[i]!).filter((p) => eligible(p));
       const opening = pickPart([...ok, ...pets], place, hashString(`${scoutId}|open`));
       first = join(opening.text, clause);
     }
   }
-  const worry = input.concern === null ? null : choose(parts.worry[input.concern.tag]!, `worry:${input.concern.tag}`, input.concern.key);
+  const worry = input.concern === null ? null : choose(parts.worry[input.concern.tag]!, `worry:${input.concern.tag}`, input.concern.keys);
 
   let last: string | null = null;
   const s = input.standing;
@@ -131,7 +144,7 @@ export function pieces(input: SaidInput): { first: string | null; worry: string 
     else {
       const comp = persona.comps && slots.comp !== undefined ? choose(parts.comp, 'comp') : null;
       if (comp !== null) last = comp;
-      else if (s === 'agree' && hashString(`${scoutId}|${prospectId}|signoff`) % 2 === 0) last = bank.signoff[persona.pet.signoff]!;
+      else if (s === 'agree' && hashString(`${scoutId}|${prospectId}|signoff`) % 4 === 0) last = bank.signoff[persona.pet.signoff]!;
       else last = verdict();
     }
   }

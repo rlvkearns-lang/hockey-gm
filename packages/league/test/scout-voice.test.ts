@@ -106,10 +106,15 @@ describe('pickPart', () => {
 describe('tagsOf', () => {
   const known = { type: true, traits: true, likes: true, worries: true, comp: true, character: true };
   const f = (key: string, kind: Finding['kind'], strength = 5): Finding => ({ key, kind, strength });
-  it('makes one tag of a trait and a like of one group, none of a character like, and a concern from a fact', () => {
+  it('makes one tag of a trait and a like of one group carrying both keys, none of a character like, and a concern from a fact', () => {
     const t = tagsOf([f('+shot', 'trait', 6), f('+hands', 'trait', 4)], { likes: ['quickRelease', 'lovedInRoom', 'big'], worries: ['thin'] }, known);
-    expect(t.strengths).toEqual([{ tag: 'shot', key: '+shot' }, { tag: 'hands', key: '+hands' }, { tag: 'size', key: 'big' }]);
-    expect(t.concerns).toEqual([{ tag: 'thin', key: 'thin' }]);
+    expect(t.strengths).toEqual([{ tag: 'shot', keys: ['+shot', 'quickRelease'] }, { tag: 'hands', keys: ['+hands'] }, { tag: 'size', keys: ['big'] }]);
+    expect(t.concerns).toEqual([{ tag: 'thin', keys: ['thin'] }]);
+  });
+  it('adds a like\'s key to a tag already held even when three tags are full, and two character worries to one attitude concern', () => {
+    const t = tagsOf([f('+shot', 'trait', 9), f('+hands', 'trait', 8)], { likes: ['big', 'passer'], worries: ['hotHead', 'selfFirst', 'thin'] }, known);
+    expect(t.strengths).toEqual([{ tag: 'shot', keys: ['+shot'] }, { tag: 'hands', keys: ['+hands', 'passer'] }, { tag: 'size', keys: ['big'] }]);
+    expect(t.concerns).toEqual([{ tag: 'attitude', keys: ['hotHead', 'selfFirst'] }, { tag: 'thin', keys: ['thin'] }]);
   });
   it('maps a character worry to attitude and facts to their tags', () => {
     const t = tagsOf([], { likes: ['young', 'strongLeague', 'producer', 'motor'], worries: ['hotHead', 'old', 'weakLeague', 'thin'] }, known);
@@ -118,8 +123,8 @@ describe('tagsOf', () => {
   });
   it('never shows a tag on both sides: the worry is skipped and the next takes its place', () => {
     const t = tagsOf([], { likes: ['quickRelease'], worries: ['weakShot', 'thin', 'old'] }, known);
-    expect(t.strengths).toEqual([{ tag: 'shot', key: 'quickRelease' }]);
-    expect(t.concerns).toEqual([{ tag: 'thin', key: 'thin' }, { tag: 'age', key: 'old' }]);
+    expect(t.strengths).toEqual([{ tag: 'shot', keys: ['quickRelease'] }]);
+    expect(t.concerns).toEqual([{ tag: 'thin', keys: ['thin'] }, { tag: 'age', keys: ['old'] }]);
     expect(tagsOf([], { likes: ['quickRelease'], worries: ['weakShot'] }, known).concerns).toEqual([]);
   });
   it('gives two empty lists when nothing is known, and never too many', () => {
@@ -136,7 +141,7 @@ describe('pieces and paragraph', () => {
   const persona = (talk: 1 | 2 | 3, over: Partial<Persona> = {}): Persona => ({ voice: 'plain', talk, tone: 'even', comps: false, pet: { open: [0, 1], signoff: 0 }, ...over });
   const input = (talk: 1 | 2 | 3, over: Partial<SaidInput> = {}, p: Partial<Persona> = {}): SaidInput => ({
     scoutId: 'scout2', persona: persona(talk, p), prospectId: 'p2027-14', body,
-    strength: { tag: 'shot', key: '+shot' }, concern: { tag: 'skating', key: 'slowFeet' }, standing: 'agree', lean: null, slots, ...over,
+    strength: { tag: 'shot', keys: ['+shot'] }, concern: { tag: 'skating', keys: ['slowFeet'] }, standing: 'agree', lean: null, slots, ...over,
   });
 
   it('talk 1 on an agreeing man prints only the strength', () => {
@@ -185,7 +190,7 @@ describe('pieces and paragraph', () => {
   it('never carries a hedge from a sure persona, over every tag, standing and place', () => {
     const tags = [...Object.keys(plain.strength)];
     for (const tag of tags) for (const standing of ['top', 'up', 'sleeper', 'down', 'agree'] as Standing[]) for (let n = 0; n < 24; n++) {
-      const text = paragraph(input(3, { strength: { tag: tag as never, key: '' }, standing, prospectId: `p2027-${n}`, slots: { ...slots, comp: 'Ray Quill' } }, { tone: 'sure', comps: n % 2 === 0 }))!;
+      const text = paragraph(input(3, { strength: { tag: tag as never, keys: [] }, standing, prospectId: `p2027-${n}`, slots: { ...slots, comp: 'Ray Quill' } }, { tone: 'sure', comps: n % 2 === 0 }))!;
       expect(HEDGE.test(text), text).toBe(false);
     }
   });
@@ -199,10 +204,69 @@ describe('pieces and paragraph', () => {
     expect(paragraph(i)).not.toContain('{');
   });
 
+  it('says a clause keyed to a finding only when that key is among the tag\'s keys', () => {
+    const keyedOf = (key: string): string[] => plain.strength.shot.map(parsePart).filter((x) => x.keys.includes(key)).map((x) => x.text);
+    const quick = keyedOf('quickRelease');
+    expect(quick.length).toBeGreaterThan(0);
+    const firsts = (keys: string[]): string[] => Array.from({ length: 30 }, (_, n) => pieces(input(1, { strength: { tag: 'shot', keys }, prospectId: `p2027-${n}` })).first!);
+    expect(firsts(['+shot', 'quickRelease']).some((t) => quick.some((q) => t.endsWith(q.slice(1))))).toBe(true);
+    expect(firsts(['+shot']).some((t) => quick.some((q) => t.endsWith(q.slice(1))))).toBe(false);
+  });
+
   it('with nothing to say gives three nulls and no paragraph', () => {
     const i = input(3, { strength: null, concern: null, standing: null, lean: null });
     expect(pieces(i)).toEqual({ first: null, worry: null, last: null });
     expect(paragraph(i)).toBeNull();
+  });
+});
+
+describe('what a staff says over a class', () => {
+  const esc = (t: string): string => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\\\{\w+\\\}/g, '.+?');
+  const FACT_TAGS = ['fitness', 'size', 'age', 'league', 'numbers'];
+  /** Each scout of the staff alone has seen the whole class `views` times: his paragraphs, by scout id. */
+  const saidBy = (views: number): Map<string, string[]> => {
+    const out = new Map<string, string[]>();
+    base.scouts!.forEach((s, i) => {
+      const viewings: Record<string, number[]> = {};
+      for (const p of classOf(base)) viewings[p.id] = base.scouts!.map((_, k) => (k === i ? views : 0));
+      const st = { ...base, viewings };
+      out.set(s.id, classOf(st).map((p) => report(st, p, past)?.said?.text ?? null).filter((t): t is string => t !== null));
+    });
+    return out;
+  };
+  let said: Map<number, Map<string, string[]>>;
+  beforeAll(() => { said = new Map([2, 3, 5].map((v) => [v, saidBy(v)])); }, 240000);
+  /** The strength clauses of a voice found in a paragraph, with their tag and keys. */
+  const strengthsIn = (voice: string, text: string): { tag: string; text: string; keyed: boolean }[] =>
+    Object.entries(BANKS[voice as 'plain']!.strength).flatMap(([tag, raws]) => raws.map(parsePart).filter((x) => new RegExp(esc(x.text.slice(1)), 'i').test(text)).map((x) => ({ tag, text: x.text, keyed: x.keys.length > 0 })));
+
+  it('says a clause keyed to a finding, and leads with fact strengths too', () => {
+    const personas = personasOf(base.seed, base.scouts!);
+    let keyed = 0; const factLeads = new Set<string>();
+    for (const byScout of said.values()) for (const [id, texts] of byScout) for (const t of texts) for (const x of strengthsIn(personas.get(id)!.voice, t)) {
+      if (x.keyed) keyed++;
+      if (FACT_TAGS.includes(x.tag)) factLeads.add(x.tag);
+    }
+    expect(keyed).toBeGreaterThan(0);
+    expect(factLeads.size).toBeGreaterThanOrEqual(2);
+  });
+
+  it('every voice on the staff uses at least 12 different strength clauses over the class', () => {
+    const personas = personasOf(base.seed, base.scouts!);
+    for (const s of base.scouts!) {
+      const voice = personas.get(s.id)!.voice, used = new Set<string>();
+      for (const byScout of said.values()) for (const t of byScout.get(s.id)!) for (const x of strengthsIn(voice, t)) used.add(x.text);
+      expect(used.size, `${s.id} ${voice}`).toBeGreaterThanOrEqual(12);
+    }
+  });
+
+  it('no scout ends more than a third of his reports with his sign-off', () => {
+    const personas = personasOf(base.seed, base.scouts!);
+    for (const [views, byScout] of said) for (const s of base.scouts!) {
+      const pe = personas.get(s.id)!, sign = BANKS[pe.voice]!.signoff[pe.pet.signoff]!, texts = byScout.get(s.id)!;
+      expect(texts.length).toBeGreaterThan(0);
+      expect(texts.filter((t) => t.endsWith(sign)).length / texts.length, `${s.id} at ${views}`).toBeLessThanOrEqual(1 / 3);
+    }
   });
 });
 
@@ -239,7 +303,7 @@ describe('the report', () => {
     const pets = [plain.open[2]!, plain.open[5]!];
     const counts = new Map<string, number>();
     for (let n = 100; n < 100 + opens.length + 2; n++) {
-      const text = paragraph({ scoutId: 'scout3', persona, prospectId: `p2027-${n}`, body: { height: 72, weight: 190, position: 'C' }, strength: { tag: 'shot', key: '+shot' }, concern: null, standing: null, lean: null, slots: {} })!;
+      const text = paragraph({ scoutId: 'scout3', persona, prospectId: `p2027-${n}`, body: { height: 72, weight: 190, position: 'C' }, strength: { tag: 'shot', keys: ['+shot'] }, concern: null, standing: null, lean: null, slots: {} })!;
       const lead = opens.find((o) => text.startsWith(o + ' '))!;
       counts.set(lead, (counts.get(lead) ?? 0) + 1);
     }

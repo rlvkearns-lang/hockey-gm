@@ -10,7 +10,7 @@ import { attrValues, makeupOf, personalityOf } from '../src/makeup';
 import { isRealProspect, makeClass } from '../src/prospects';
 import { arrive } from '../src/rookies';
 import { characterOf, findingsOf, groupValues, report, writtenOf } from '../src/report';
-import { CATALOGUE, ENTRY, fits, profileOf, type Body } from '../src/report-findings';
+import { CATALOGUE, ENTRY, fits, profileOf } from '../src/report-findings';
 import { CLASH, SUBJECT } from '../src/report-words';
 import { readOf } from '../src/scouting';
 import { fakeSim, leagueFile } from './helpers';
@@ -47,7 +47,6 @@ beforeAll(() => {
 }, 240000);
 
 const everyone = (): { st: LeagueState; p: Prospect }[] => classes.flatMap((st) => st.prospects!.map((p) => ({ st, p })));
-const bodyOf = (p: Prospect): Body => ({ height: p.height, weight: p.weight, position: p.position });
 const byOf = (st: LeagueState, p: Prospect) => readOf(st, p)!.reads[0]!;
 
 // ---------------------------------------------------------------------------------------------------------------------

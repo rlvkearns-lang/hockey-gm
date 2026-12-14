@@ -7,7 +7,7 @@ import { draftSim, loadFromJson, newLeague, openSummer, saveToJson, setDraftAuto
 import { makeupOf, styleName } from '../src/makeup';
 import { estimatedCeil, isRealProspect, makeClass, publicRank, publicScore } from '../src/prospects';
 import { CHARACTER_WORDS } from '../src/report-words';
-import { candidates, findingsOf, groupValues, report, type CompPlayer } from '../src/report';
+import { candidates, groupValues, report, type CompPlayer } from '../src/report';
 import { makeStaff, ourBoard, readOf, scoutMonth, staffView, setAutoScout, type StaffView } from '../src/scouting';
 import { fakeSim, leagueFile } from './helpers';
 

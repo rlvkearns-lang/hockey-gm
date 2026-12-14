@@ -16,7 +16,7 @@ import { isRealProspect, prospectAge } from './prospects';
 import { staffView, type ScoutRead, type StaffRead, staffRead } from './scouting';
 import { CATALOGUE, ENTRY, profileOf } from './report-findings';
 import { CHARACTER_WORDS, CLASH, SUBJECT, type Body } from './report-words';
-import { paragraph, personasOf, standingOf, tagsOf, type Persona } from './scout-voice';
+import { leadOf, paragraph, personasOf, standingOf, tagsOf, type Persona } from './scout-voice';
 import { TUNING } from './tuning';
 import type { ClubState, LeagueState, Prospect, Scout } from './types';
 import { hashString } from './util';
@@ -312,7 +312,7 @@ function classComps(st: LeagueState, year: number, past?: readonly CompPlayer[])
 /** His height as a person writes it: 5'7". */
 const feet = (inches: number): string => `${Math.floor(inches / 12)}'${inches % 12}"`;
 
-/** The slots a template can use for this man: only the ones that exist (a goalie or a man with no line this season has no points). */
+/** The slots a scout's paragraph can fill for this man: only the ones that exist (a goalie or a man with no line this season has no points). */
 function slotsOf(st: LeagueState, p: Prospect, comp: Report['comp']): Record<string, string> {
   const slots: Record<string, string> = { last: p.name.slice(p.name.indexOf(' ') + 1), height: feet(p.height), team: p.team, league: p.league };
   const line = p.lines[p.lines.length - 1];
@@ -355,7 +355,7 @@ export function report(st: LeagueState, p: Prospect, past?: readonly CompPlayer[
   // Nothing is said of a man the lead scout has seen too few times (his leaning included).
   const lean = by.views >= F.word.minViews && by.scout.leaning !== 'none' && Math.abs(by.tilt) >= 1 ? by.scout.leaning : null;
   const text = paragraph({
-    scoutId: id, persona, prospectId: p.id, body, strength: tags.strengths[0] ?? null, concern: tags.concerns[0] ?? null, standing, lean, slots: slotsOf(st, p, known.comp ? comp : null),
+    scoutId: id, persona, prospectId: p.id, body, strength: leadOf(tags.strengths, p.id, id), concern: tags.concerns[0] ?? null, standing, lean, slots: slotsOf(st, p, known.comp ? comp : null),
   });
   return {
     by: by.scout.name, type: known.type ? typeWord(stated) : null,

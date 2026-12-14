@@ -41,6 +41,28 @@ function rows(b: Bank): Row[] {
 }
 const slotsIn = (s: string): string[] => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!);
 
+/**
+ * Words of a man's body, by what they claim: a part that uses one (once the plain idioms below are taken out) carries a matching body condition or sits under the matching tag or lean.
+ * Under the small or thin tag a word of bigness speaks of the men against him. `size` and `frame` claim nothing on their own side, so any body condition or body tag will do.
+ */
+const BODY: { words: RegExp; conds: string[]; tags: string[] }[] = [
+  { words: /\b(big|bigger|huge|tall|taller|towering|giant|lanky|rangy)\b/i, conds: ['tall', 'tallest', 'heavy'], tags: ['strength.size', 'lean.size', 'worry.small', 'worry.thin', 'lean.small'] },
+  { words: /\b(heavy|thick|thickset|stocky|bulky|burly)\b/i, conds: ['heavy', 'tall', 'tallest'], tags: ['strength.size', 'lean.size', 'worry.small', 'worry.thin', 'lean.small'] },
+  { words: /\b(small|smaller|short|shorter|undersized|tiny|little (man|guy|fellow|kid))\b/i, conds: ['short'], tags: ['worry.small', 'lean.small'] },
+  { words: /\b(light|lighter|slight|skinny|slim|wiry|thin|beanpole)\b/i, conds: ['light'], tags: ['worry.thin', 'worry.small', 'lean.small'] },
+  { words: /\b(size|frame|(his|a) build)\b/i, conds: ['tall', 'tallest', 'short', 'light', 'heavy'], tags: ['strength.size', 'worry.small', 'worry.thin', 'lean.size', 'lean.small'] },
+];
+/** Plain idioms that use a body word of something else (a game, a shot, a sample, a sentence, an opponent): taken out before the body words are looked for. */
+const BODY_IDIOMS = new RegExp([
+  'big (motor|engine|part|minutes|save|saves|letters|enough|moment|moments|games?|stage)', 'winds up big', 'sample is big', 'small (stuff|sample|jobs|parts|details|things)', 'small kids',
+  'bigger (man|men|boys|players|opponents)', 'short (version|a tool|fuse|story|telling|of breath|of the final horn)', 'shifts were short and heavy', 'plays small', 'sample is (still )?(small|thin)', 'thin on talent', 'a thin read', '(results|numbers) are thin', 'upside is smaller', 'falls? short', 'time is (a little )?short',
+  'release time is short', 'reaction time to the shot is short', 'heavy (minutes|puck|going|stuff|nights|opponents|shot|traffic|lifting)', 'puck comes heavy', 'shot is heavy', '(game|games) (gets|got) heavy',
+  'legs go heavy', 'short and heavy', 'light on his feet', '(numbers|production|output) (are|is) (a little )?light', 'light this season', 'not one to frame', 'frame of \\{height\\}',
+].map((x) => `\\b${x}\\b`).join('|'), 'gi');
+/** Words of a forward's job: a part that uses one (idioms aside) carries F, C or W. */
+const FORWARD_JOB = /\b(wingers?|centres?|centers?|centreman|on the wing|faceoffs?|draws?|the dot)\b/i;
+const FORWARD_IDIOMS = /\b(opening faceoff|draws penalties|draw your own|draw me|draws me)\b/gi;
+
 describe('parsePart', () => {
   it('reads conditions, tones and finding keys from the prefix', () => {
     expect(parsePart('He skates well.')).toEqual({ text: 'He skates well.', need: [], tone: null, keys: [] });
@@ -138,6 +160,14 @@ describe.each(Object.keys(BANKS) as VoiceId[])('the %s bank', (voice) => {
     for (const s of STANDINGS) expect(plain(bank.verdict[s]), `verdict ${s}`).toBeGreaterThanOrEqual(4);
     expect(bank.comp.filter((raw) => !raw.includes('|')).length).toBeGreaterThanOrEqual(3);
     expect(plain(bank.signoff)).toBe(6);
+  });
+
+  it('says a body word only of a man it fits (a body condition, or under the size, small or thin tag or lean), and a forward\'s job only with F, C or W', () => {
+    for (const r of all) {
+      const text = r.part.text.replace(BODY_IDIOMS, ' '), where = `${r.kind}.${r.tag}`;
+      for (const b of BODY) if (b.words.test(text)) expect(b.tags.includes(where) || r.part.need.some((c) => b.conds.includes(c)), `${where}: ${r.raw}`).toBe(true);
+      if (FORWARD_JOB.test(r.part.text.replace(FORWARD_IDIOMS, ' '))) expect(r.part.need.some((c) => ['F', 'C', 'W'].includes(c)), `${where}: ${r.raw}`).toBe(true);
+    }
   });
 
   it('keeps a goalie tag free of skater conditions and a skater tag free of G', () => {
