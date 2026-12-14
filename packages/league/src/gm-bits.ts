@@ -79,7 +79,7 @@ export const GM_BITS = {
     any: ['Not enough for me.', "That's light.", 'I need more than that.', "Can't do it for that."],
     dry: ['Not enough.', 'Light.', 'Need more.'],
     even: ["That doesn't get it done.", 'Not for that, no.'],
-    warm: ["I see what you're doing, but it's not enough.", "Can't get there with that one, sorry.", "Sorry, that's not enough for me.", "I'd need more than that, sorry."],
+    warm: ["Can't get there with that one, sorry.", "Sorry, that's not enough for me.", "I'd need more than that, sorry."],
   },
   /** `{last}`: his man the GM asked for. */
   'Not for sale': {
@@ -146,11 +146,26 @@ export const GM_BITS = {
     warm: ["If {pick} comes with it, we've got a deal.", "Get {pick} in there and I'm in.", "We're close. Add {pick} and it's done."],
   },
   /** After a no, some of the time. */
+  /** After "Nothing in it for us": try another deal. */
   retry: {
     any: ['Try me with something else.', 'Come back with something else.'],
     dry: ['Try again.', 'Something else, maybe.'],
-    even: ['Bring me something else.', "Maybe there's another way."],
-    warm: ['Happy to look at something else, though.', "Keep talking to me, maybe there's another way.", "Let's keep at it."],
+    even: ['Bring me something else.', 'Send me something different.'],
+    warm: ['Happy to look at something else, though.', 'Try me with something different, if you like.'],
+  },
+  /** After "Not enough" or "No fit": another deal, or another way to the same man. */
+  retryMore: {
+    any: ["Maybe there's another way.", 'Try me with something else.', 'Come back with something else.'],
+    dry: ['Try again.', 'Something else, maybe.'],
+    even: ['Bring me something else.', 'Could be another way to do it.'],
+    warm: ["Keep talking to me, maybe there's another way.", "Let's keep at it.", 'Happy to look at something else, though.'],
+  },
+  /** After "Not for sale": ask about another man. */
+  elsewhere: {
+    any: ['Ask me about somebody else.', 'Anybody else, ask.'],
+    dry: ['Someone else.', 'Ask about another guy.'],
+    even: ['Happy to talk about somebody else.', 'Ask me about another guy.'],
+    warm: ["Ask me about anybody else, I'll listen.", 'Anybody else, happy to talk.'],
   },
 
   // ---- asked what a man would take (`{last}` that man): one package, several
@@ -167,12 +182,18 @@ export const GM_BITS = {
     warm: ['Few ways we could do it. Have a look.', 'Any of these and {last} is yours.', "Here's what I'd need. Happy to talk it over."],
   },
 
-  // ---- asked who he is moving: several men, one (`{last}`), nobody
+  // ---- asked who he is moving: several men (all of his block named), a few of more (`movingSome`: the block has more than he names), one (`{last}`), nobody
   moving: {
     any: ["These are the guys I'd move.", "Here's who's available.", 'This is the list.'],
     dry: ['These guys.', "Here's the list."],
     even: ["Here's who I'd move.", 'These are the ones.'],
     warm: ["Here's who I'd listen on.", "These are the guys I'd move, for the right deal.", 'Happy to talk about any of these.'],
+  },
+  movingSome: {
+    any: ["A few I'd listen on.", 'Start with these.', 'Here are a few.'],
+    dry: ['A few.', 'These, for a start.'],
+    even: ["Here's a few I'd move.", 'A few to start with.'],
+    warm: ["Here's a few I'd listen on.", 'A few to start, happy to talk about others.', "Start with these and we'll see."],
   },
   moving1: {
     any: ["{last} is the one I'd move.", 'Just {last}, really.', "{last}'s the guy."],

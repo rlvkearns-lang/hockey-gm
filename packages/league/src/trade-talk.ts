@@ -95,7 +95,7 @@ export function piecesApart(rest: string, line: string, names: readonly string[]
 }
 
 /** One piece of a message: a bank key and its slots; `must` pieces are said whatever his number of pieces. */
-type Part = { key: GmKey; slots?: Record<string, string>; must?: true };
+export type Part = { key: GmKey; slots?: Record<string, string>; must?: true };
 
 /**
  * One line of a key for him: not one he has said in this thread while another line of the key has not been (the lines said least often there), not sharing a big word with `apart`
@@ -175,8 +175,8 @@ const groupOf = (position: string): 'F' | 'D' | 'G' => (position === 'G' ? 'G' :
 const NEED: Record<string, GmKey> = { F1: 'needF', F2: 'needF', D1: 'needD', D2: 'needD', G1: 'needG', G2: 'needG', picks: 'needPicks' };
 /** His team's first need as a bank key; null when it has none. */
 const needOf = (st: LeagueState, team: string): GmKey | null => { const n = needsOf(st, team)[0]; return n === undefined ? null : NEED[n]!; };
-/** The piece saying a need; "we're getting younger" (`{young}`) only from a team that is rebuilding or retooling. */
-function needPart(st: LeagueState, team: string, key: GmKey): Part {
+/** The piece saying a need; "we're getting younger" (`{young}`) only from a team that is rebuilding or retooling. Exported for its test. */
+export function needPart(st: LeagueState, team: string, key: GmKey): Part {
   const d = directionIn(st, team);
   return d === 'rebuilding' || d === 'retooling' ? { key, slots: { young: '' } } : { key };
 }
@@ -246,9 +246,10 @@ function answerParts(st: LeagueState, deal: Deal, a: Answer): Part[] | null {
     const slot: Part = c.kind === 'pick' ? { key: 'counterPick', slots: { pick: pickSaid(st, c, deal.to) } } : { key: 'counterMan', slots: { last: lastOf(nameOf(st, c) ?? '') } };
     return [{ key: 'Not enough' }, { ...slot, must: true }];
   }
-  if (a.reason === 'Not enough' || a.reason === 'Nothing in it for us') return [{ key: a.reason, must: true }, retry];
+  if (a.reason === 'Not enough') return [{ key: a.reason, must: true }, { key: 'retryMore' }];
+  if (a.reason === 'Nothing in it for us') return [{ key: a.reason, must: true }, retry];
   if (a.reason === 'Not today') return [{ key: 'Not today', must: true }];
-  if (a.reason === 'Not for sale') { const man = keptMan(st, deal); return man === undefined ? null : [{ key: 'Not for sale', must: true, slots: { last: man } }, retry]; }
+  if (a.reason === 'Not for sale') { const man = keptMan(st, deal); return man === undefined ? null : [{ key: 'Not for sale', must: true, slots: { last: man } }, { key: 'elsewhere' }]; }
   return null;
 }
 
@@ -334,7 +335,9 @@ export function askTalk(st: LeagueState, playerId: string): { state: LeagueState
   if (typeof packages === 'string') {
     // Only the team's own no leaves room for "something else"; a rule's does not.
     const reason = shut ? 'Window closed' : packages;
-    const parts: Part[] = reason === 'Not for sale' || reason === 'No fit' ? [{ key: reason, must: true, slots }, { key: 'retry' }] : [{ key: reason as GmKey, must: true, slots }];
+    // After his team's no, ask elsewhere; after no fit, another deal or another way; a rule's no is said on its own.
+    const parts: Part[] = reason === 'Not for sale' ? [{ key: reason, must: true, slots }, { key: 'elsewhere' }]
+      : reason === 'No fit' ? [{ key: reason, must: true, slots }, { key: 'retryMore' }] : [{ key: reason as GmKey, must: true, slots }];
     out = say(out, { who: gm.id, from: 'them', kind: 'packages', k, yes: false, reason, text: compose(out, gm, k, parts) });
   } else {
     const parts: Part[] = [{ key: packages.length > 1 ? 'packages' : 'package', must: true, slots }, { key: 'close' }];
@@ -350,14 +353,15 @@ export function movingTalk(st: LeagueState, team: string): LeagueState {
   if (club === undefined) throw new Error('No such team');
   const gm = gmOf(st, team);
   if (st.talk === undefined) return st;
-  const men = blockOf(st, team).slice(0, G.moving).map((e) => ({ id: e.id, name: club.players.find((p) => p.id === e.id)!.name, wants: e.wants }));
+  const block = blockOf(st, team);
+  const men = block.slice(0, G.moving).map((e) => ({ id: e.id, name: club.players.find((p) => p.id === e.id)!.name, wants: e.wants }));
   let out = say(st, { who: gm.id, from: 'me', kind: 'ask', text: myLine(st, gm.id, ME_BITS.moving, {}) });
   const k = keyOf(out, 'moving');
   const need = needOf(st, team);
   const extra: Part[] = [...(need === null ? [] : [needPart(st, team, need)]), { key: 'close' }];
   const parts: Part[] = men.length === 0 ? [{ key: 'nothing', must: true }]
     : men.length === 1 ? [{ key: 'moving1', must: true, slots: { last: lastOf(men[0]!.name) } }, ...extra]
-    : [{ key: 'moving', must: true }, ...extra];
+    : [{ key: block.length > men.length ? 'movingSome' : 'moving', must: true }, ...extra];
   return say(out, { who: gm.id, from: 'them', kind: 'moving', k, men, text: compose(out, gm, k, parts) });
 }
 

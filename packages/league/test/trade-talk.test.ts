@@ -7,7 +7,9 @@ import { say, talkFromSaved, threadOf, unreadCount, type Message } from '../src/
 import { answer, bestOffers, blockOf, untouchable, whatItTakes } from '../src/trade-ai';
 import { assetText, cannotTrade, deadlineDay, tradeStamp } from '../src/trade';
 import { tradeDay } from '../src/trade-day';
-import { answerOfferTalk, askTalk, cardState, gmFrom, gmId, gmOf, movingTalk, offerSaid, piecesApart, proposeTalk } from '../src/trade-talk';
+import { answerOfferTalk, askTalk, cardState, gmFrom, gmId, gmOf, movingTalk, needPart, offerSaid, piecesApart, proposeTalk } from '../src/trade-talk';
+import { slotsOk } from '../src/scout-note';
+import { directionIn } from '../src/index';
 import { TUNING } from '../src/tuning';
 import { capNext } from '../src/market';
 import { leagueFile, picksFile } from './helpers';
@@ -427,6 +429,105 @@ describe('room for talk', () => {
     const m = threadOf(movingTalk(gm, many.id), gmId(many.id)).pop()!;
     expect(TUNING.talk.gm.moving).toBe(4);
     expect(m.men!.map((x) => x.id)).toEqual(blockOf(gm, many.id).slice(0, 4).map((e) => e.id));
+  });
+});
+
+describe('what follows a no, and a few of many', () => {
+  const pool = (key: GmKey): string[] => (['dry', 'even', 'warm'] as const).flatMap((t) => gmLines(key, t));
+  const from = (text: string, key: GmKey, last = ''): boolean => pool(key).map((l) => l.replace('{last}', last)).some((l) => text.startsWith(l));
+
+  it('ten on the block, four named: a line for a few; three on the block: the line for all of them', () => {
+    const big = gm.clubs.find((c) => c.id !== gm.userClub && blockOf(gm, c.id).length >= 10)!;
+    expect(big).toBeDefined();
+    const all = blockOf(gm, big.id);
+    // Ten exactly: the rest held out of the block by a fresh trade.
+    const hold = (keep: number): LeagueState => ({ ...gm, trade: { ...gm.trade!, got: Object.fromEntries(all.slice(keep).map((e) => [e.id, { from: 'XXX', day: gm.day, season: gm.season }])) } });
+    const ten = hold(10), three = hold(3);
+    expect(blockOf(ten, big.id).length).toBe(10);
+    expect(blockOf(three, big.id).length).toBe(3);
+    for (let i = 0; i < 3; i++) {
+      let a = ten, b = three;
+      for (let k = 0; k < i; k++) { a = movingTalk(a, big.id); b = movingTalk(b, big.id); }
+      const m10 = threadOf(movingTalk(a, big.id), gmId(big.id)).pop()!;
+      expect(m10.men!.length).toBe(4);
+      expect(from(m10.text, 'movingSome'), m10.text).toBe(true);
+      expect(from(m10.text, 'moving'), m10.text).toBe(false);
+      const m3 = threadOf(movingTalk(b, big.id), gmId(big.id)).pop()!;
+      expect(m3.men!.length).toBe(3);
+      expect(from(m3.text, 'moving'), m3.text).toBe(true);
+    }
+  });
+
+  it('after not for sale he points elsewhere; another way to the same man only after not enough or no fit', () => {
+    const another = /another way|keep at it/i;
+    for (const key of ['elsewhere', 'retry'] as const) for (const l of pool(key)) expect(l, l).not.toMatch(another);
+    expect(pool('retryMore').some((l) => another.test(l))).toBe(true);
+    // Asked about each team's kept man, and offered a pick for him: whatever follows is from the elsewhere lines.
+    let seenNo = 0, seenMore = 0;
+    for (const t of gm.clubs) {
+      if (t.id === gm.userClub) continue;
+      const star = [...untouchable(gm, t.id)].find((id) => t.players.some((p) => p.id === id));
+      if (star === undefined) continue;
+      const last = t.players.find((p) => p.id === star)!.name;
+      const lastName = last.slice(last.indexOf(' ') + 1);
+      const asked = threadOf(askTalk(gm, star).state, gmId(t.id)).pop()!;
+      const pk = gm.trade!.picks.find((k) => k.owner === gm.userClub)!;
+      const prop = proposeTalk(gm, { from: gm.userClub, to: t.id, gives: [{ kind: 'pick', year: pk.year, round: pk.round, original: pk.original }], gets: [asP(star)] });
+      const said = [asked, ...(prop.answer.yes === false && prop.answer.reason === 'Not for sale' ? [threadOf(prop.state, gmId(t.id)).pop()!] : [])];
+      for (const m of said) {
+        seenNo++;
+        expect(m.text, m.text).not.toMatch(another);
+        const head = pool('Not for sale').map((l) => l.replace('{last}', lastName)).find((l) => m.text.startsWith(l))!;
+        expect(head, m.text).toBeDefined();
+        const rest = m.text.slice(head.length).trim();
+        if (rest !== '') expect(pool('elsewhere').includes(rest), m.text).toBe(true);
+      }
+    }
+    expect(seenNo).toBeGreaterThan(30);
+    // Refused for value: whatever follows is from the lines that may hint at another way.
+    for (const t of gm.clubs.filter((c) => c.id !== gm.userClub)) {
+      for (const m of t.players.filter(plainMan).slice(0, 4)) {
+        const pk = gm.trade!.picks.filter((k) => k.owner === gm.userClub && k.round === 7)[0]!;
+        const d: Deal = { from: gm.userClub, to: t.id, gives: [{ kind: 'pick', year: pk.year, round: pk.round, original: pk.original }], gets: [asP(m.id)] };
+        const r = proposeTalk(gm, d);
+        if (r.answer.yes || r.answer.reason !== 'Not enough' || r.answer.counter !== undefined) continue;
+        const msg = threadOf(r.state, gmId(t.id)).pop()!;
+        const head = pool('Not enough').find((l) => msg.text.startsWith(l))!;
+        expect(head, msg.text).toBeDefined();
+        const rest = msg.text.slice(head.length).trim();
+        if (rest !== '') { expect(pool('retryMore').includes(rest), msg.text).toBe(true); seenMore++; }
+      }
+    }
+    expect(seenMore).toBeGreaterThan(0);
+  });
+
+  it('"one of ours" is reachable for a dry GM with one of his men going, and never with two', () => {
+    const dry = gm.clubs.find((c) => c.id !== gm.userClub && gmOf(gm, c.id).talk.tone === 'dry' && c.players.filter(plainMan).length >= 2)!;
+    expect(dry).toBeDefined();
+    const [a, b] = dry.players.filter(plainMan);
+    const mine = club(gm, gm.userClub).players.filter(plainMan)[0]!;
+    const said = (gives: Asset[]): string[] => Array.from({ length: 200 }, (_, i) => {
+      const deal: Deal = { from: dry.id, to: gm.userClub, gives, gets: [asP(mine.id)] };
+      return threadOf(offerSaid(gm, { id: i + 1, from: dry.id, deal, day: 0, until: 3 }), gmId(dry.id))[0]!.text;
+    });
+    expect(said([asP(a!.id)]).some((t) => /one of ours/.test(t))).toBe(true);
+    expect(said([asP(a!.id), asP(b!.id)]).some((t) => /one of ours/.test(t))).toBe(false);
+  });
+
+  it('"getting younger" is never said by a contending or bubble team, and can be by a rebuilding one', () => {
+    let young = 0, old = 0;
+    for (const seed of [3, 4, 5]) {
+      const s = seed === 3 ? gm : newLeague(leagueFile(), 'VAN', seed, opts);
+      for (const c of s.clubs) {
+        const d = directionIn(s, c.id);
+        const part = needPart(s, c.id, 'needPicks');
+        const can = (['dry', 'even', 'warm'] as const).flatMap((t) => gmLines('needPicks', t)).filter((l) => slotsOk(l, part.slots ?? {})).some((l) => /younger/.test(l));
+        if (d === 'contending' || d === 'bubble') { old++; expect(can, `${c.id} ${d}`).toBe(false); }
+        else { young++; expect(can, `${c.id} ${d}`).toBe(true); }
+      }
+    }
+    expect(young).toBeGreaterThan(0);
+    expect(old).toBeGreaterThan(0);
   });
 });
 

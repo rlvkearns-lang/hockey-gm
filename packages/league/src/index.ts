@@ -35,7 +35,7 @@ export { nextUpper, capNext, cannotSign, signTo, openResign, advanceMarket, skip
 export { wantsOf, moodOf, needOf, askAfterTalks, mayClause, talkResign, teamResignDay } from './resign-talk';
 export { offerResign, setQualify, buyOut, buyOutCost, bid, withdrawBid, setAutoContracts, signFreeAgent, marketProblems, enableMarket } from './market-gm';
 export { startPicks, ownerOf, picksOf, rollPicks } from './picks';
-export { assetValue, plainValue, needsOf, fills, seasonShareLeft, expectedSlot, playerValue, pickValue, prospectValue } from './trade-value';
+export { assetValue, plainValue, needsOf, directionIn, fills, seasonShareLeft, expectedSlot, playerValue, pickValue, prospectValue } from './trade-value';
 export { deadlineDay, tradeOpen, noGo, waives, cannotTrade, makeTrade, assetText, tradeStamp, tradeStep, breaches } from './trade';
 export { untouchable, answer, whatItTakes, bestOffers, blockOf } from './trade-ai';
 export { attemptsToday, tradeDay } from './trade-day';
