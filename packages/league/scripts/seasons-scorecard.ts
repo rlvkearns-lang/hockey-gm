@@ -149,7 +149,7 @@ export type TradeRec = {
   firstRound: number; kept: number;
   /** At the deadline (last 14 days): picks and prospects that moved to a team then in the bottom half [those, all]. */
   dlMoves: [number, number];
-  noTrade: number; mostFor: number; mostForName: string; forTop: string; champTraded: boolean; champ: string;
+  noTrade: number; /** Men traded two times or more in the season's regular-season trades. */ twice: number; mostFor: number; mostForName: string; forTop: string; champTraded: boolean; champ: string;
   /** Rules broken on a state after a day or a summer step, in words. */
   breaches: string[];
   /** Every trade as a line (kept for the first two years only). */
@@ -412,7 +412,7 @@ export function playSeed(file: LeagueFile, seed: number, seasons: number, onDayZ
         season: seasonTrades.length, summer: summerTrades.length, last14: seasonTrades.filter((r) => r.day >= dl - 13 && r.day <= dl).length, onDeadlineDay: seasonTrades.filter((r) => r.day === dl).length, kinds,
         firstRound: all.reduce((a, r) => a + [...r.gives, ...r.gets].filter((x) => x.kind === 'pick' && / 1st \(/.test(x.text)).length, 0),
         kept: all.filter((r) => [...r.gives, ...r.gets].some((x) => x.keep !== undefined)).length,
-        dlMoves, noTrade: st.clubs.filter((c) => !involved.has(c.id)).length, mostFor: Math.max(0, ...forCount.values()), mostForName: names.get([...forCount.entries()].sort((x, y) => y[1] - x[1])[0]?.[0] ?? '') ?? '-', forTop: [...forCount.entries()].sort((x, y) => y[1] - x[1] || (x[0] < y[0] ? -1 : 1)).slice(0, 6).map(([id, n]) => `${id} ${n} ${[...(forKind.get(id) ?? '')].sort().join('')}`).join(', '), champTraded, champ: names.get(champ) ?? champ,
+        dlMoves, twice: twiceOf(seasonTrades), noTrade: st.clubs.filter((c) => !involved.has(c.id)).length, mostFor: Math.max(0, ...forCount.values()), mostForName: names.get([...forCount.entries()].sort((x, y) => y[1] - x[1])[0]?.[0] ?? '') ?? '-', forTop: [...forCount.entries()].sort((x, y) => y[1] - x[1] || (x[0] < y[0] ? -1 : 1)).slice(0, 6).map(([id, n]) => `${id} ${n} ${[...(forKind.get(id) ?? '')].sort().join('')}`).join(', '), champTraded, champ: names.get(champ) ?? champ,
         breaches: [...bre, ...(mkSummer?.breaches ?? [])], lines,
       };
     }
@@ -708,6 +708,13 @@ export function rows(recs: SeedRec[]): Row[] {
 }
 
 /** Extra readings (not bars): per-season series and splits, for fitting. */
+/** Men who are in two or more of the trades. */
+function twiceOf(list: TradeRecord[]): number {
+  const n = new Map<string, number>();
+  for (const r of list) for (const a of [...r.gives, ...r.gets]) if (a.kind === 'player' && a.id !== undefined) n.set(a.id, (n.get(a.id) ?? 0) + 1);
+  return [...n.values()].filter((x) => x >= 2).length;
+}
+
 export function details(recs: SeedRec[]): string {
   const out: string[] = [];
   const f = (x: number, d = 2) => x.toFixed(d);
@@ -737,6 +744,7 @@ export function details(recs: SeedRec[]): string {
       out.push(`  kinds a year (rental/hockey/cap): ${t.map((x) => `${x.kinds.rental}/${x.kinds.hockey}/${x.kinds.cap}`).join(' ')}; first-round picks ${t.map((x) => x.firstRound).join(' ')}; salary kept ${t.map((x) => x.kept).join(' ')}`);
       out.push(`  deadline picks and prospects to the bottom half ${t.map((x) => `${x.dlMoves[0]}/${x.dlMoves[1]}`).join(' ')}; teams with no trade ${t.map((x) => x.noTrade).join(' ')}; most players one team got ${t.map((x) => `${x.mostFor} ${x.mostForName}`).join(', ')}; champion traded for ${t.map((x) => (x.champTraded ? 'y' : 'n')).join('')}`);
       out.push(`  players got, the six most (team count) a year: ${t.map((x) => x.forTop).join(' | ')}`);
+      out.push(`  men traded twice or more in a season, a year: ${t.map((x) => x.twice).join(' ')} (mean ${f(mean(t.map((x) => x.twice)), 1)})`);
       out.push(`  breaches ${t.map((x) => x.breaches.length).join(' ')}${t.some((x) => x.breaches.length > 0) ? ': ' + t.flatMap((x) => x.breaches).slice(0, 12).join('; ') : ''}`);
     } else if (r.seasons[0]?.mk !== undefined) out.push(`  rule checks without trades, summers: ${r.seasons.map((x) => x.mk!.breaches.length).join(' ')}${r.seasons.some((x) => x.mk!.breaches.length > 0) ? ': ' + r.seasons.flatMap((x) => x.mk!.breaches).slice(0, 8).join('; ') : ''}`);
     out.push(`  top rookie (name, age, games, points; 82-game pace): ${r.seasons.map((s) => `${s.topRookie.name} ${s.topRookie.age} ${s.topRookie.gp}gp ${s.topRookie.p}p (${f(s.topRookie.pace, 0)})`).join('; ')}; rookies with 40+ ${r.seasons.map((s) => s.rookies40).join(' ')}`);

@@ -437,7 +437,7 @@ export const TUNING = {
     },
   },
   /**
-   * What an asset is worth (trade-value.ts), in points; a pick in the middle of the first round is 50 to a team on the bubble. A player: each season `scarcity` x what he is worth above
+   * What an asset is worth (trade-value.ts), in points; a pick in the middle of the first round is 42.5 to a team on the bubble. A player: each season `scarcity` x what he is worth above
    * `replacement` x the league minimum (a share of the cap), plus what he is worth less what he costs; seasons later count `yearDiscount` a year, his worth moved by his age (`age`: a
    * step a year, `rise` up to `riseTo`, level up to `levelTo`, `fall` after, `oldFall` from `oldFrom`), all times `scale`. `now` weighs this season, `later` the later seasons, picks and prospects,
    * by the team's direction. `need`: what a man who fills a need adds. `ownProspect`: a team's lift for its own prospects. A pick: the points of `slots` ([overall slot, points], straight lines), x
@@ -449,10 +449,10 @@ export const TUNING = {
     now: { contending: 2.0, bubble: 1.3, retooling: 0.8, rebuilding: 0.5 },
     later: { contending: 0.8, bubble: 1.0, retooling: 1.1, rebuilding: 1.2 },
     need: 0.15, ownProspect: 1.1, pickYear: 0.9, pull: 0.5, paceGames: 30,
-    slots: [[1, 160], [3, 110], [5, 85], [10, 62], [16, 50], [24, 40], [32, 34], [48, 22], [64, 16], [80, 12], [112, 7], [144, 4.5], [176, 3], [208, 2], [224, 1.5]],
+    slots: [[1, 136], [3, 93.5], [5, 72.25], [10, 52.7], [16, 42.5], [24, 34], [32, 28.9], [48, 22], [64, 16], [80, 12], [112, 7], [144, 4.5], [176, 3], [208, 2], [224, 1.5]],
     prospectSlot: 0.45,
     /** A deal: assets a side, kept contracts a team may carry, the shares of a cap hit a team may keep, the teams on a modified clause's list, the trades kept in the record. */
-    deal: { pieces: 5, kept: 3, shares: [0.25, 0.5], noGo: 10, record: 300 },
+    deal: { pieces: 5, kept: 3, shares: [0.25, 0.5], noGo: 10, record: 120 },
     /**
      * A computer team's answer (trade-ai.ts): yes when what it gets, `fade`d by rank (best whole, the rest less; a burden counts as it is) less `spot` points for each man beyond those it sends,
      * is `margin` above what it gives, and by plain values it loses no more than `sanity`. Not for sale: its `keepBest` men (a rebuilding team: its `youngBest` best of `youngAge` or under, and its
@@ -467,8 +467,8 @@ export const TUNING = {
      * `busy`: a team that has traded for men this league year (the season and the summer after it) is asked `busy` to the power of that many times as often: its weight in a draw, and the chance it is
      * not passed over where teams are asked one by one; 1 is no damping. The GM's team without staff is never damped.
      */
-    day: { early: 0.12, late: 2.5, lastDays: 10, deadline: 10, draft: 6, summer: 0.5, rental: 0.5, hockey: 0.3, cap: 0.2, rentalAge: 27, blockLift: 2, maxOffers: 3,
-      afterGames: 50, pairs: 30, hockeyTries: 3, picks: 12, tight: 0.99, takers: 4, capMen: 2, busy: 1 },
+    day: { early: 0.45, late: 5, lastDays: 10, deadline: 16, draft: 14, summer: 0.5, rental: 0.85, hockey: 0.9, cap: 0.8, rentalAge: 27, blockLift: 2, maxOffers: 3,
+      afterGames: 50, pairs: 50, hockeyTries: 6, picks: 12, tight: 0.93, takers: 4, capMen: 2, busy: 0.75 },
   },
   /** The draft clock (draft-wait.ts), in real seconds. */
   draftClock: {

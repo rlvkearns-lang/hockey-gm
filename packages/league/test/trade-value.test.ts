@@ -47,13 +47,13 @@ function withDraft(s: LeagueState, order: string[]): LeagueState {
 const pickOf = (s: LeagueState, round: number, original: string, year = api.draftYear(s)) => ({ year, round, original });
 
 describe('a pick', () => {
-  it('a pick in the middle of the first round is 50 to a bubble team', () => {
+  it('a pick in the middle of the first round is 42.5 to a bubble team', () => {
     const ids = st.clubs.map((c) => c.id);
     const s = withDraft(st, ids);
     const bubble = teamWith(s, 'bubble');
     // Overall 16 belongs to ids[15]: its own owner is whoever owns it; value reads the pick, not the owner.
     const v = pickValue(s, bubble, { ...pickOf(s, 1, ids[15]!), owner: ids[15]! });
-    expect(Math.abs(v - 50)).toBeLessThan(0.5);
+    expect(Math.abs(v - 42.5)).toBeLessThan(0.5);
     expect(expectedSlot(s, { ...pickOf(s, 1, ids[15]!), owner: ids[15]! })).toBe(16);
   });
 

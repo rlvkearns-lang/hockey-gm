@@ -317,8 +317,14 @@ const mostMen = (s: LeagueState): number => {
 
 describe('busy teams are asked less', () => {
   it('busy 1 changes nothing: the trades are those the code made before the rule (seeds 3, 5, 9)', () => {
-    const rows = withDay({ ...DAY_THEN, busy: 1 }, () => [3, 5, 9].map((seed) => fingerprint(season(seed, true).end)));
-    expect(rows).toEqual(THEN);
+    // The first-round values of Task 5 too (the table has been lowered since); nothing else of `TUNING.trade` that these seasons read has moved.
+    const tr = TUNING.trade as unknown as { slots: number[][] };
+    const now = tr.slots;
+    tr.slots = [[1, 160], [3, 110], [5, 85], [10, 62], [16, 50], [24, 40], [32, 34], ...now.filter((x) => x[0]! > 32)];
+    try {
+      const rows = withDay({ ...DAY_THEN, busy: 1 }, () => [3, 5, 9].map((seed) => fingerprint(season(seed, true).end)));
+      expect(rows).toEqual(THEN);
+    } finally { tr.slots = now; }
   }, 240000);
 
   it('a low busy lowers the most men one team trades for in a season', () => {

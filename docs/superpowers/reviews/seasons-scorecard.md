@@ -315,29 +315,33 @@ day's season, and a group over `cannotSign`'s limit, are breaches only when they
 teams over, and the re-signing window has teams over next season's limit that no trade put there); fewer than 12 F / 6 D / 2 G in the season and the playoffs, and more than 3 kept
 contracts, are breaches whenever they are. Run without trades the check finds none in any summer of seeds 1 to 6.
 
-### Seeds 1 to 3, 10 seasons, trades on, `TUNING.trade` as it stands (round 0)
+### Seeds 1 to 3 and 4 to 6, 10 seasons, trades on, `TUNING.trade` as committed
 
-`npm run seasons:scorecard -- 3 10`, 53 s on 4 workers (44.6 s without trades). The trade rows:
+`npm run seasons:scorecard -- 3 10 4 1` (78.7 s on 4 workers) and `-- 3 10 4 4`. The trade rows:
 
-| measure | band | seed 1 | seed 2 | seed 3 | |
-|---|---|---:|---:|---:|:-:|
-| Trades a league year | 40 to 100 | 23.5 | 23.2 | 23.3 | **OUT** |
-| Share of a season's trades in the last 14 days (%) | 20 to 50 | 50.0 | 46.2 | 55.2 | **OUT** |
-| First-round picks changing hands a year | 4 to 15 | 2.2 | 2.2 | 1.6 | **OUT** |
-| Trades with salary kept a year | 3 to 20 | 11.5 | 11.0 | 11.2 | IN |
-| At the deadline, picks and prospects to the bottom half (%) | at least 65 | 94.1 | 97.3 | 97.9 | IN |
-| Teams with no trade in a year (worst year) | at most 8 | 9 | 13 | 12 | **OUT** |
-| Most players one team trades for in a year | at most 9 | 6 | 8 | 6 | IN |
-| Breaches | 0 | 0 | 0 | 0 | IN |
-| Champions with a player traded for that season | 3 to 10 of ten | 8 | 5 | 7 | IN |
+| measure | band | seed 1 | seed 2 | seed 3 | seed 4 | seed 5 | seed 6 | |
+|---|---|---:|---:|---:|---:|---:|---:|:-:|
+| Trades a league year | 40 to 100 | 44.8 | 45.1 | 43.0 | 47.8 | 43.7 | 44.7 | IN |
+| Share of a season's trades in the last 14 days (%) | 20 to 50 | 31.0 | 32.9 | 32.8 | 26.8 | 31.6 | 35.1 | IN |
+| First-round picks changing hands a year | 4 to 15 | 6.3 | 5.4 | 5.1 | 5.5 | 5.3 | 5.3 | IN |
+| Trades with salary kept a year | 3 to 20 | 17.5 | 18.2 | 18.7 | 18.2 | 18.2 | 18.1 | IN |
+| At the deadline, picks and prospects to the bottom half (%) | at least 65 | 93.2 | 95.8 | 96.6 | 97.9 | 95.8 | 93.1 | IN |
+| Teams with no trade in a year (worst year) | at most 8 | 2 | 3 | 3 | 2 | 3 | 3 | IN |
+| Most players one team trades for in a year | at most 9 | 7 | 7 | 7 | 7 | 8 | 7 | IN |
+| Breaches | 0 | 0 | 0 | 0 | 0 | 0 | 0 | IN |
+| Champions with a player traded for that season | 3 to 10 of ten | 10 | 8 | 9 | 9 | 10 | 10 | IN |
 
-Existing rows against the run without trades: **goals a game** (seed 2 up to 3.27, seed 3 up to 3.26; the band is 3.25 and the runs without trades reach 3.24 and 3.21) and
-**the save after season 10 against season 1** (seed 2 +4.2; +0.2 without trades) went OUT; the players-arriving, rounds 4 to 7, retired-with-50-points and payroll-mean rows, OUT
-without trades, are IN. Still OUT as before: teams under the lower limit, lowest payroll. Every one of these is a row that moves with any change of the draws (see the old
-tables above: seed 8's save, seeds 8, 10, 15 and 16's goals); none has a cause in the trade code that was found.
+Men traded two times or more in one regular season, a year (mean): 3.7, 3.8, 4.2, 3.9, 3.8, 3.8 (a count in the details, not a row).
 
-### Tuning (see the report of the task)
+Other rows OUT in these runs (none is a trade row): seeds 1 to 3: retired skaters with 50 points (7.2 / 5.5 / 4.9, band 0 to 6), teams under the lower limit (0 to 4, 0 to 5, 0 to 3), lowest payroll
+(51.8 to 82.9), restricted men rated 88 or more changing teams (0 to 2 on seed 1, band at most 1). Seeds 4 to 6: goals a game (3.25 reached), mean scoring leader, top-scoring rookies aged 18 (63%),
+retirements a year (49.8 on seed 6), retired with 50 points (6.4 and 6.1), the save after season 10 (+4.9 on seed 5), teams under the lower limit, lowest payroll. Without trades seeds 1 to 3 were OUT on
+players arriving, rounds 4 to 7, retired with 50 points, teams under the lower limit, payroll mean and lowest payroll; seeds 4 to 6 on goals, rookie at 70 or more, players arriving, the save (+4.5 on seed 6),
+teams under the lower limit, lowest payroll and contracts near the minimum.
 
-Four rounds were run, bringing every trade row IN but one (most players one team trades for: 9 to 12) with `early` 0.45, `late` 5, `deadline` 16, `draft` 14, `hockey` 1, `pairs` 50,
-`hockeyTries` 6, `record` 120 and a lower first-round part of `slots`; they are **not** the values in `tuning.ts`: they break three Task 5 / Task 4 tests that pin one seed's draws on the fake sim ("the GM is offered in the summer and the offer waits in summer days": VAN in no trade of a staffed season; "an empty block and a contending team: no offer through this route"; "a rebuilding team lists its ending veterans": none held by a recent trade), one more assumes `lastDays` is 10, and the lower first-round `slots` break the pin
-"a pick in the middle of the first round is 50 to a bubble team", so `TUNING.trade` is left as Task 5 made it. Rows and numbers are in the task's report.
+### Values chosen (`TUNING.trade`)
+
+`day`: `early` 0.45, `late` 5, `lastDays` 10, `deadline` 16, `draft` 14, `summer` 0.5, `rental` 0.85, `hockey` 0.9, `cap` 0.8, `pairs` 50, `hockeyTries` 6, `tight` 0.93, `busy` 0.75 (new: a team that has traded for
+men this league year is asked `busy` to the power of that many times as often; 1 is off). `deal.record` 120. First-round `slots` times 0.85 (a pick in the middle of the first round is 42.5; the slots as
+they were gave 3.0 to 4.0 first-round picks a year on one seed in every round that had the other rows in). `ai.holdDays` stays 30 (a Task 4 test pins thirty days).
+
