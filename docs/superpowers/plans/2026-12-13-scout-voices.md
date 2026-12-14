@@ -109,10 +109,10 @@ said: { by: string; voice: VoiceId; text: string } | null;
 
 **Tags from findings** (`tagsOf`):
 - Strengths: his traits (kind `trait`, strongest first, at most 3, only when `known.traits`), tag = the trait key without its sign (`+shot` → `shot`); then `written.likes` in order (only when `known.likes`), tag = the entry's `group`, except group `fact` (`big` → `size`, `young` → `age`, `strongLeague` → `league`, `producer` → `numbers`) and group `character` (no tag). No tag twice (the first key wins). At most 3.
-- Concerns: `written.worries` in order (only when `known.worries`), tag = the entry's `group`, except `fact` (`small` → `small`, `thin` → `thin`, `old` → `age`, `weakLeague` → `league`, `light` → `numbers`) and `character` (→ `attitude`). No tag twice. At most 2.
+- Concerns: `written.worries` in order (only when `known.worries`), tag = the entry's `group`, except `fact` (`small` → `small`, `thin` → `thin`, `old` → `age`, `weakLeague` → `league`, `light` → `numbers`) and `character` (→ `attitude`). No tag twice. At most 2. A worry whose tag is already one of his strength tags is skipped (a tag never shows on both sides).
 
 **Personas** (`personasOf`, pure, the same for a seed and a staff every time):
-- Voice: walk the scouts in array order. A scout whose leaning is `numbers` takes `numbers` when it is free. Otherwise he takes the first free voice of his own order: `VOICE_IDS` sorted by `hashString(\`voice|${seed}|${scout.id}|${v}\`)`. No two scouts share a voice (up to eleven scouts; past eleven the walk starts over).
+- Voice: walk the scouts in array order. A scout whose leaning is `numbers` takes `numbers` when it is free. While a numbers-leaning scout later in the walk has not been reached, the scouts before him pass over `numbers`. Otherwise he takes the first free voice of his own order: `VOICE_IDS` sorted by `hashString(\`voice|${seed}|${scout.id}|${v}\`)`. No two scouts share a voice (up to eleven scouts; past eleven the walk starts over).
 - `talk`: `hashString(\`talk|${seed}|${scout.id}\`) % 4` → 0: 1, 1 or 2: 2, 3: 3.
 - `tone`: with `M = TUNING.scouting.sure`: `scout.sure <= M.mean - M.sd / 2` → `sure`; `scout.sure >= M.mean + M.sd / 2` → `hedge`; else `even`.
 - `comps`: `hashString(\`comps|${seed}|${scout.id}\`) % 2 === 0`.
@@ -129,7 +129,7 @@ said: { by: string; voice: VoiceId; text: string } | null;
 - `last`: null when `standing` is null. `up`, `sleeper`, `down`: a verdict of that standing. Else, when `persona.comps` and `slots.comp` is set and a comp part is eligible: that part. Else, when `standing === 'agree'` and `hashString(\`${scoutId}|${prospectId}|signoff\`) % 2 === 0`: `bank.signoff[persona.pet.signoff]`. Else a verdict of that standing.
 - `paragraph`: the order of choice is `[last, first, worry]` when the standing is `up`, `sleeper` or `down`, else `[first, worry, last]`; keep the first `persona.talk` that are not null; print them in the order first, worry, last, joined by one space. The worry is printed as `join(turn, worry)` when `first` is printed too, else bare. Every slot is filled. Null when nothing is kept.
 
-**`report()`:** `by` stays the scout with the most viewings. `lean` is `by.scout.leaning` when it is not `none` and `Math.abs(by.tilt) >= 1`, else null. `standing` is `standingOf(view.ourRank, view.consensus)` when `by.views >= TUNING.scouting.findings.word.minViews`, else null. `slots` as `slotsOf` gives them (the comp only when known). `strengths[0]` and `concerns[0]` are the paragraph's strength and concern.
+**`report()`:** `by` stays the scout with the most viewings. `lean` is `by.scout.leaning` when it is not `none`, `Math.abs(by.tilt) >= 1` and `by.views >= TUNING.scouting.findings.word.minViews`, else null. `standing` is `standingOf(view.ourRank, view.consensus)` when `by.views >= TUNING.scouting.findings.word.minViews`, else null (a man seen once has no paragraph). `slots` as `slotsOf` gives them (the comp only when known). `strengths[0]` and `concerns[0]` are the paragraph's strength and concern.
 
 **`GUIDE`** (exact text; the content tasks write to it):
 - plain: "Says what he saw in short everyday words, no colour."
@@ -160,7 +160,8 @@ said: { by: string; voice: VoiceId; text: string } | null;
 - [ ] **Step 2: Run them, expect FAIL** (`cd packages/league && npx vitest run test/voice-bank.test.ts`): no `voices/bank`.
 
 - [ ] **Step 3: Write `voices/bank.ts` and `voices/plain.ts`.** The plain voice is complete: 262 parts written to its `GUIDE` line and to these rules for every bank:
-  - a strength or worry clause is a full sentence about the man that is true of every finding key under its tag unless it carries that key in its prefix (`heavyShot|…` may speak of power; a bare `shot` clause may not);
+  - a strength or worry clause is a full sentence about the man. Per tag, the clauses with no finding key (at least three) speak of the tag's whole area in words true of ANY finding under it (the `poise` tag also covers a goalie playing the puck, `position` also rebounds, `physical` also durability and an edge, `mind` also compete and discipline); every other clause carries exactly one finding key and may be specific (`heavyShot|…` may speak of power). Spend the keyed clauses on the findings that differ most;
+  - no turn's key word appears in a worry clause ("The question mark:" in front of "… is a question mark.");
   - only a verdict speaks of where he would be taken, and it is true of its standing: `top` both boards have him in the top ten; `up` our staff has him clearly ahead of the board; `sleeper` clearly ahead and outside the first round; `down` clearly behind; `agree` about where the board has him;
   - a lean part is the scout's taste showing (`size`: carries `tall`; `small`: carries `short` and is a doubt about small men; `skill`, `numbers`, `home`: "I know his rink / his people");
   - invented people only; no player, coach or team is named.
