@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, expectTypeOf, it } from 'vitest';
 import prospectsJson from '@hockey/data/prospects.json';
 import { closeSeason, estimate, isRealProspect, leagueGrade, loadFromJson, makeClass, newLeague, prospectAge, shownAge, prospectFacts, prospectMonth, publicRank, saveToJson, seedProspects, simUntil, startNextSeason, withProspects, type LeagueState, type Prospect, type ProspectFacts, type ProspectsFile } from '../src/index';
 import { BIRTHPLACES, JOINT, NA_JUNIOR, displayLeague, displayTeam } from '../src/places';
-import { levelAt, prospectRows } from '../src/prospects';
+import { isReady, levelAt, prospectRows } from '../src/prospects';
 import { TUNING } from '../src/tuning';
 import { fakeSim, leagueFile } from './helpers';
 
@@ -126,7 +126,17 @@ describe('a generated class', () => {
     // The 32nd best of a noisy class sits a little above the curve's value at rank 32 (the best of the noise is kept).
     expect(Math.abs(c[31]! - TUNING.prospects.ceilAt[3]![1])).toBeLessThan(3);
     expect(c[299]!).toBeLessThan(TUNING.prospects.ceilAt[8]![1] + 1);
-    expect(cls(8).every((p) => p.level < p.ceil - 5)).toBe(true);
+    // A kid the ready draw fired for arrives nearly ready on purpose (R.12): the rule below holds for everyone else, with the same 5.
+    const ready = cls(8).filter((p) => isReady(8, p.id, p.ceil));
+    expect(cls(8).filter((p) => !isReady(8, p.id, p.ceil)).every((p) => p.level < p.ceil - 5)).toBe(true);
+    // The other half: a ready kid's level is within the ready gap of his ceiling. levelAt widens the gap by at most a fifth before 18 (the share
+    // closed is clamped at -0.2; a class is made a year before its draft) and rounds the level to one decimal (0.05).
+    const R = TUNING.prospects.gap.ready;
+    expect(ready.length).toBeGreaterThan(0);
+    for (const p of ready) {
+      expect(p.ceil - p.level).toBeGreaterThanOrEqual(R.gap[0] - 0.05);
+      expect(p.ceil - p.level).toBeLessThanOrEqual(R.gap[1] * 1.2 + 0.05);
+    }
   });
 });
 

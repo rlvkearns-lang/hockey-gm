@@ -82,7 +82,7 @@ export function ceilAtRank(rank: number): number {
   return c[c.length - 1]![1];
 }
 
-/** The ready draw: a prospect with a ceiling of `gap.ready.ceil` or more has `gap.ready.chance` of arriving nearly ready (his own `prospect:ready` stream; `then` is the stream after the draw). */
+/** The ready draw: a prospect with a ceiling of `gap.ready.ceil` or more has `gap.ready.chance` of arriving nearly ready (his own `prospect:ready` stream): the stream after the draw when it fired, else null. */
 function readyStream(seed: number, id: string, ceil: number): (() => number) | null {
   const R = P.gap.ready;
   if (ceil < R.ceil) return null;
