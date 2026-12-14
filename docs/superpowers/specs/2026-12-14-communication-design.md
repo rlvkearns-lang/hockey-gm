@@ -1,0 +1,81 @@
+# Communication, part one: people who reach you, remember you and speak for themselves
+
+Written 2026-12-14 from `notes-people.md`, `notes-gm-job.md`, `notes-screens.md` ("Talks", "Notifications") and `notes-league.md` ("Scouts' words, second look"). Lines marked **[my call]** are Claude's; everything else is the owner's or already agreed.
+
+## What the owner asked
+
+- "maybe we should work on the communication section earlier than we thought originally, because trades and stuff build off of it"
+- "i want this game to be like a storyline focused game, almost."
+- "thats the main point of this game, is that these people we are talking to and watching play and managers and scouts are not planned, or scripted things"
+- "ai voices should not be a switch either. it should automattically be on."
+- People talk like humans. They do not prove what they are. Weights and likelihoods, not nevers and always.
+- "a scout could come back after a few weeks with a scouting report, and he can gush about a kid, and then later during the draft, it can say something like 'this is the kid i was talking about' or if he REALLY likes him and wont stop talking and pounding about how we need him, it could be like 'it is an absolute msut we draft him'. you know? like a storyline builds."
+- From the Talks note: "One Talks screen for talking to anyone: players, the coach, the assistant GM, scouts, agents, other GMs, the team owner."
+
+## The idea
+
+Things happen in the league. People feel something about them. A person with something to say reaches the GM. Both sides remember what was said. Later things call back to it.
+
+Nothing is plotted. A story is what you get when you read one person's thread from the top: he told you about a kid in November, saw him again in February and was surer, spoke up at the draft, and two years later the kid is either in your lineup or in someone else's.
+
+Part one builds the base and puts two kinds of people on it: **the scouts** and **the other GMs**. Players, agents, the coach, the team owner and the media come onto the same base afterwards.
+
+## 1. The base
+
+### People
+
+- A person has a name, a job, a light way of talking (how much he says, how warm or dry he is) and a few tendencies. The scouts already exist. **[my call]** The 31 other GMs are invented people, one per team, made once per league from the seed, the way the scouts are.
+- Tendencies are weights. They lean what a person does a little, they show over many dealings, and nothing on screen names them. A GM who likes picks takes a pick-heavy offer a bit more readily; he does not say "I like picks".
+- **[my call]** No sentences are put in a real person's mouth (the standing rule). Scouts, GMs, agents, coaches and reporters are invented, so they can talk freely. A real player's feelings reach the GM through one of them, or as plain facts. Players the game itself creates can speak for themselves.
+
+### Memory
+
+- Each person keeps a short list of things that happened between him and the GM: what, about whom, when, how much it mattered. Each fades at its own speed.
+- How he stands with the GM today is worked out from that list when it is needed. It is not a bar on a screen. You read it in how he talks and what he does.
+- The game also keeps what each person said, so a later message can call back to an earlier one.
+
+### Talk
+
+- A **Talk** page: one thread per person, newest thread on top, a dot on unread ones, a number on the Talk link. Opening a thread shows everything he has said to you and you to him, oldest first, each with its date.
+- A message can carry a thing: a prospect's name opens his panel; a trade shows as a small card with its pieces and its buttons.
+- The same words show where they belong. A scout's latest word on a kid is the note in that kid's panel.
+- You answer with a few things you can say (short buttons, as in the re-signing talks). What you pick is what happens; the words around it are his. **[my call]** Typing your own words comes later, once the game can turn them into one of those choices.
+- **[my call]** A long sim (a week, the rest of the season) stops on the morning something arrives that needs an answer from you (a trade offer). Everything else waits in Talk without stopping anything. The three-level inbox with hand-offs to the assistant GM stays for later.
+
+### Speaking
+
+- One way for anyone to speak. The game decides what is true and what happens: who he is, what he knows, how he feels about it, how he stands with the GM, what he said before, and (for an answer) whether it is a yes or a no. Then the words.
+- **The AI writes the words by default.** There is no switch. A built-in line, put together from short pieces of talk, shows at once; the AI's line replaces it when it arrives and is kept in the save. If the AI is not there (the viewer said no, it is busy, the page is opened outside Claude) the built-in line stays.
+- The AI is given only what that person would know, and what he said earlier, so he can say "the kid I told you about in November" because he did. It is told to add nothing about the player that is not there, to invent no numbers and to keep it short.
+- It is asked when you open the thread or the panel, once per message.
+
+## 2. The scouts
+
+- **Back from a trip.** After each month of viewings a scout may write. Mostly about the one kid he feels most about that month; sometimes two; some months nothing. A kid he is sure you must take gets written about nearly every time; one he merely likes or doubts, some of the time; a quiet scout writes less than a talker. A scout you sent to see someone reports back on that kid when he has seen the games.
+- **It matches the kid.** His words come only from what he has found (the note from `2026-12-14-scout-word-design.md` is this message's built-in words). He can be wrong about a kid; he cannot praise hands he has not seen.
+- **It builds.** Seeing the kid again can move him: surer, or cooler. He writes again when it has ("Saw him twice more. I am past liking him."). A kid he has brought up more than once gets pushed harder.
+- **Draft day.** When your pick is up, a scout whose kid is still there speaks in the draft page's band: the lighter "this is the kid I was talking about", or for a kid he will not let go, "it is an absolute must we draft him". A warning the other way when the best name left on the public lists is one he called a bust. One voice a pick as a rule, two now and then, the strongest feeling first.
+- **After the pick.** You took his kid: he remembers it. You passed with his kid on the board: he remembers that too, and some of the time says so.
+- **His record.** Every call he made on a kid who was drafted, by anyone, is kept: who, what he said, where the kid went. On the Staff page a scout opens to his calls, with what each kid is now (games, points, overall). **[my call]** Facts side by side, a green or red box only once a call is plainly right or wrong after a few seasons, no score for the scout.
+- **[my call]** Small effects, both ways: a scout who is listened to speaks up a little more; one who keeps being passed over, a little less, or more bluntly. Rankings do not change because of any of this.
+
+## 3. The other GMs
+
+- **They call.** An offer from a team arrives as a message from its GM: the trade card, a line on why he wants it (his team's need, whether he is buying or selling), and Accept, Decline, "What else would you do?".
+- **They answer.** What you propose gets his reply in the thread. A yes, or a no with the reason the trade engine already works out (not enough, and what would do it; not for sale; no cap room; the player will not waive; not today), in his words.
+- **You can ask.** "What would it take for him?", "Who are you moving?", "Would you do this?" map onto what the trade engine already answers. The trade screens that come next are these questions with a builder on top.
+- **They remember.** A fair deal, an offer you let lapse, an offer far below what he asked, being asked five times in one day, a deal that went through. A GM who is warm toward you needs a little less, counters more often, and calls you first when he is moving a man you need. A cold one needs a little more and is done for the day sooner.
+- **They lean.** Each GM values things a little differently (picks, young players, proven men, size, skill), is more or less patient, more or less willing to gamble. Small weights on top of the trade engine's values.
+- **[my call]** Most answers come at once. A big deal some of the time gets "let me think" and an answer the next morning. One setting makes every answer come at once (his worry in `notes-gm-job.md`: waiting may be annoying).
+
+## 4. Later, on the same base
+
+Players and agents (the five feelings, promises made inside a talk, check-ins by the coach and the assistant GM, the re-signing talks moved into threads). Word getting around. The team owner. The feed, rumours and leaks. The media. The coach. The reputation page. Typing your own words. GMs fired and hired. "A last call" and bluffs.
+
+## 5. What stays true
+
+- Built-in words and everything that happens are worked out from the save and the seed: the same save plays the same way. Only the AI's wording differs, and it is kept once given.
+- A league with no people in its save (an old save) gets its GMs on loading and starts with empty threads.
+- The Talk list keeps the last few hundred messages; memory and records are kept apart from it and are small. The save stays under its size bar.
+- The trade engine's own tests and the draft's pinned results do not move: a league without GMs' leanings and memory trades exactly as before.
+- Every word a person reads says "team".
