@@ -265,3 +265,15 @@ What follows from it **[my call]**:
   - best points a game by a rookie with half a season played: 0.8 or more in 15 of 20, 0.9 or more in 7, 1.0 or more in 4;
   - rookies a season with 40 or more: 7.2; 60 or more: 1.55; 70 or more: 0.4; 80 or more: 0.2.
 - **[my call]** The bars for the game (points on an 82-game pace, pooled over seeds and seasons 2 to 10): the top rookie's mean 60 to 72; a season with a 70-point rookie 15% to 45% of the time; with an 80-point rookie 5% to 25%; rookies with 40 or more a season 5 to 10. Done by letting a few top kids arrive closer to ready (a narrower gap to the ceiling at 18 for a small share of the best of a class), not by a rule on points. Plan `2026-12-14-rookie-seasons.md`.
+
+### Rookies: when they arrive (added 2026-12-14, after the first fit)
+
+The first fit (a few kids ready at 18, nothing else) could not reach the NHL's numbers: the best setting needed about four ready kids a class, and rookies with 40 or more points stayed at 3 to 4 a season against the NHL's 7. The cause is the arrival rule: a prospect arrives as soon as he is within 4 of his team's weakest dressed man, so nearly every first-rounder arrives at 18 as a fourth-liner and uses up his rookie season there.
+
+The NHL, 2005-06 to 2024-25 (its stats service, skater summary with the rookie flag joined to the bios for birth dates; age on September 15 of the season):
+
+- rookies who play half a season or more (41+ games): 46.8 a season. By age: 18: 6% (2.95 a season), 19: 12%, 20: 14%, 21: 17%, 22: 20%, 23: 15%, 24: 9%, 25: 7%. So 68% are 21 or older.
+- rookies with 40 or more points: about 7 a season. By age: 18: 17%, 19: 21%, 20: 22%, 21 and older: 40%.
+- the season's top-scoring rookie was 18 in 7 seasons of 20, 19 in 5, 20 in 3, 21 or older in 5.
+
+**[my call]** Kids arrive when they can hold a job, and the younger they are the better they must be to arrive: an 18-year-old has to be clearly better than the bottom of the roster, a 21-year-old only has to match it. A team short of bodies still fills from its prospects as before. The rare kid who is ready at 18 stays rare (about one a class or fewer).

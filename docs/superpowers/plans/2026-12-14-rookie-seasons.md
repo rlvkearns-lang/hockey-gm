@@ -43,3 +43,32 @@
 - [ ] **Step 4: Fit.** Change only `ready` (and, if the usual top rookie is still short of 60 with the rare ones right, say so and stop: that is a second lever, the arrival of ordinary first-rounders, and it needs a ruling). Use the scorecard's `TUNE` merge to try values without editing the file. Stop when the four rows and every old row are IN on seeds 1 to 3; then check seeds 4 to 6 once without refitting and report them.
 - [ ] **Step 5: The suite.** `cd packages/league && npx vitest run`. Re-record only the pins named in Global Constraints, with old and new values in the report. `cd apps/game && npx vitest run` and `npm run typecheck` pass.
 - [ ] **Step 6: Commit.**
+
+### Task 2: Kids arrive when they can hold a job
+
+Added after Task 1 stopped (its report: `.superpowers/sdd/2026-12-14-rookie-seasons/task-1-report.md`). Spec: `docs/superpowers/specs/notes-league.md`, "Rookies: when they arrive". The Global Constraints above bind this task, with these changes: "every existing row stays IN" reads "a row that is IN at HEAD on the same seeds and arguments stays IN; a row that is OUT at HEAD is reported with its reading before and after and is not chased"; and the bars gain the three below.
+
+**Files:**
+- Modify: `packages/league/src/offseason.ts` (the arrival margin), `packages/league/src/tuning.ts` (`prospects.arrive`, `prospects.gap.ready`), `packages/league/scripts/seasons-scorecard.ts` (three rows and a details line), `packages/league/test/prospects.test.ts` and the offseason / arrival tests that read `arrive.margin`, `packages/league/test/draft.test.ts` (the pins only)
+- Takes over from Task 1 (uncommitted in the working tree): the `prospect:ready` draw in `levelAt`, `TUNING.prospects.gap.ready`, the three unit tests in `prospects.test.ts`. Keep the code; the values are refitted here.
+
+**Interfaces:**
+- Produces: `TUNING.prospects.arrive.marginAt: { 18: number; 19: number; 20: number; 21: number }` (21 is 21 and older; `margin` is removed and every reader uses `marginAt` by the prospect's age next season). The second arrival rule reads: a prospect whose level is at least the weakest dressed man's overall in his group plus `marginAt[age]` arrives. The first rule (a team short of its minimum fills from its best prospect of at least `floor`) is unchanged. Start from `{ 18: 5, 19: 2, 20: -1, 21: -4 }`.
+- `TUNING.prospects.gap.ready` starts from `{ chance: 0.25, ceil: 88, gap: [2, 8] }`.
+
+**New bars (mine, from the NHL's numbers in the notes), pooled over the seeds and seasons 2 to 10; a rookie is the Calder's rookie; half a season is 42 games of 84; age is the age the league shows for that season:**
+- rookies aged 18 who play half a season or more: 1.5 to 5 a season (the NHL: 2.95);
+- of rookies who play half a season or more, the share aged 21 or older: 50% to 80% (the NHL: 68%);
+- of the seasons' top-scoring rookies, the share aged 18: 15% to 55% (the NHL: 35%).
+- The four rows of Task 1 keep their bands (top rookie's mean 60 to 72; a 70 in 15% to 45% of seasons; an 80 in 5% to 25%; rookies with 40 or more, 5 to 10 a season).
+- Ready kids (a level at 18 within 9 of a ceiling of `ceil` or more): a mean of at most 1.5 a class, and at least one class in ten with none and one with two or more (printed in the details; not a row).
+
+- [ ] **Step 1: Measure first.** Add the three rows and a details line (rookies with half a season by age 18 / 19 / 20 / 21+, a season; the 40-point rookies by the same ages; prospects arriving by age). Run the scorecard at HEAD's tuning with the ready draw off (`TUNE` with `chance: 0`) on seeds 1 to 3 and put every row's reading in the report as the baseline, marking which are IN.
+- [ ] **Step 2: Tests first** for `marginAt`: an 18-year-old at the weakest dressed man's overall plus `marginAt[18] - 1` does not arrive and at plus `marginAt[18]` does; the same prospect at 21 arrives at the old margin; a team short of its minimum still fills from its best prospect of at least `floor` whatever his age. See them fail.
+- [ ] **Step 3: Implement `marginAt`.**
+- [ ] **Step 4: Fit `marginAt` first** (ready draw off) until the two age rows and the 40-point row are IN or as near as the lever goes; then fit `ready` for the top-rookie rows. Keep a table of every setting and all seven readings plus the count of OUT rows. Use `TUNE`. Then seeds 4 to 6 once without refitting.
+- [ ] **Step 5: Look, do not only count.** From one seed's details: three kids who arrived at 20 or later (their draft slot, level at arrival, rookie line) and the season's ready kid if there is one. Check that a first overall pick who is not ready is not lost (he arrives by 20 and is not released at 23 unplayed), and that no team is left short of its minimums.
+- [ ] **Step 6: The suite and the pins** as Task 1 Step 5. `cd apps/game && npx vitest run` and `npm run typecheck` pass.
+- [ ] **Step 7: Commit.**
+
+**Stops:** the 40-point row cannot be brought to 5 with arrivals at the NHL's ages; a row IN at baseline goes OUT at every setting that puts the new rows IN (give the two nearest settings and their readings); a first-round pick is commonly released unplayed; a test fails for a reason other than the named pins.
