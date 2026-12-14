@@ -317,31 +317,36 @@ contracts, are breaches whenever they are. Run without trades the check finds no
 
 ### Seeds 1 to 3 and 4 to 6, 10 seasons, trades on, `TUNING.trade` as committed
 
-`npm run seasons:scorecard -- 3 10 4 1` (78.7 s on 4 workers) and `-- 3 10 4 4`. The trade rows:
+`npm run seasons:scorecard -- 3 10 4 1` (70.4 s on 4 workers) and `-- 3 10 4 4` (64.6 s), after the final review's fix wave (directions settle over `paceGames` games, He played tonight, a dump with a
+sweetener is weighed, the core is on no block and in no cap attempt, a hockey pair is within `like` overall points, summer trades carry their step). The trade rows:
 
 | measure | band | seed 1 | seed 2 | seed 3 | seed 4 | seed 5 | seed 6 | |
 |---|---|---:|---:|---:|---:|---:|---:|:-:|
-| Trades a league year | 40 to 100 | 44.8 | 45.1 | 43.0 | 47.8 | 43.7 | 44.7 | IN |
-| Share of a season's trades in the last 14 days (%) | 20 to 50 | 31.0 | 32.9 | 32.8 | 26.8 | 31.6 | 35.1 | IN |
-| First-round picks changing hands a year | 4 to 15 | 6.3 | 5.4 | 5.1 | 5.5 | 5.3 | 5.3 | IN |
-| Trades with salary kept a year | 3 to 20 | 17.5 | 18.2 | 18.7 | 18.2 | 18.2 | 18.1 | IN |
-| At the deadline, picks and prospects to the bottom half (%) | at least 65 | 93.2 | 95.8 | 96.6 | 97.9 | 95.8 | 93.1 | IN |
-| Teams with no trade in a year (worst year) | at most 8 | 2 | 3 | 3 | 2 | 3 | 3 | IN |
-| Most players one team trades for in a year | at most 9 | 7 | 7 | 7 | 7 | 8 | 7 | IN |
+| Trades a league year | 40 to 100 | 47.4 | 42.3 | 46.6 | 44.5 | 44.0 | 43.8 | IN |
+| Share of a season's trades in the last 14 days (%) | 20 to 50 | 28.1 | 29.9 | 29.3 | 28.6 | 31.8 | 30.9 | IN |
+| First-round picks changing hands a year | 4 to 15 | 4.7 | 4.5 | 5.3 | 5.5 | 4.7 | 5.1 | IN |
+| Trades with salary kept a year | 3 to 20 | 18.4 | 16.8 | 18.1 | 19.2 | 17.9 | 18.8 | IN |
+| At the deadline, picks and prospects to the bottom half (%) | at least 65 | 94.4 | 96.9 | 98.0 | 95.7 | 94.4 | 96.0 | IN |
+| Teams with no trade in a year (worst year) | at most 8 | 2 | 3 | 3 | 2 | 1 | 4 | IN |
+| Most players one team trades for in a year | at most 9 | 7 | 7 | 7 | 8 | 8 | 7 | IN |
 | Breaches | 0 | 0 | 0 | 0 | 0 | 0 | 0 | IN |
-| Champions with a player traded for that season | 3 to 10 of ten | 10 | 8 | 9 | 9 | 10 | 10 | IN |
+| Champions with a player traded for that season | 3 to 10 of ten | 10 | 9 | 10 | 10 | 10 | 10 | IN |
 
-Men traded two times or more in one regular season, a year (mean): 3.7, 3.8, 4.2, 3.9, 3.8, 3.8 (a count in the details, not a row).
+Men traded two times or more in one regular season, a year (mean): 4.0, 3.3, 4.4, 2.8, 4.7, 3.8 (a count in the details, not a row).
 
-Other rows OUT in these runs (none is a trade row): seeds 1 to 3: retired skaters with 50 points (7.2 / 5.5 / 4.9, band 0 to 6), teams under the lower limit (0 to 4, 0 to 5, 0 to 3), lowest payroll
-(51.8 to 82.9), restricted men rated 88 or more changing teams (0 to 2 on seed 1, band at most 1). Seeds 4 to 6: goals a game (3.25 reached), mean scoring leader, top-scoring rookies aged 18 (63%),
-retirements a year (49.8 on seed 6), retired with 50 points (6.4 and 6.1), the save after season 10 (+4.9 on seed 5), teams under the lower limit, lowest payroll. Without trades seeds 1 to 3 were OUT on
-players arriving, rounds 4 to 7, retired with 50 points, teams under the lower limit, payroll mean and lowest payroll; seeds 4 to 6 on goals, rookie at 70 or more, players arriving, the save (+4.5 on seed 6),
-teams under the lower limit, lowest payroll and contracts near the minimum.
+The wave first came out with one row OUT on seeds 1 to 3 (trades with salary kept, 20.7 / 18.6 / 19.4, with hockey swaps, which keep no salary, down from about 14 to about 10 a year once
+a pair must be within `like` points, and rentals, which carry the kept salary, a larger share); four tuning rounds on seeds 1 to 3 (`hockey` 0.9 to 1.2, then `early` 0.45 to 0.52) put every trade row IN; the two runs above are at the committed values.
+
+Other rows OUT in these runs (none is a trade row): seeds 1 to 3: first-round picks with an NHL game within five years (67.5 on seed 3, band 70 to 95), retired skaters with 50 points (4.2 / 7.7 / 6.3,
+band 0 to 6), teams under the lower limit (0 to 2, 0 to 5, 0 to 3), lowest payroll (66.2 to 76.2, 60.4 to 74.0, 55.3 to 84.4). Seeds 4 to 6: goals a game (3.27 on seed 5, band to 3.25),
+top-scoring rookies aged 18 (55.6%, band 15 to 55), retired skaters with 50 points (5.7 / 4.8 / 7.4), the save after season 10 (+4.9 on seed 5), teams under the lower limit (1 to 3, 0 to 4, 0 to 3),
+payroll of the league (87.8 on seed 5, band 88 to 98), lowest payroll. Against the run before the wave: restricted men rated 88 or more changing teams (seed 1), the mean scoring leader (seeds 4 to 6) and
+the retirements a year (seed 6) are now IN; first-round picks with an NHL game (seed 3), the league's payroll (seed 5) and the retired skaters with 50 points (seeds 2 and 3) moved OUT or further out. The
+previous run's non-trade table was not kept beside this one, so these moves are read against the paragraph it left here, not row by row.
 
 ### Values chosen (`TUNING.trade`)
 
-`day`: `early` 0.45, `late` 5, `lastDays` 10, `deadline` 16, `draft` 14, `summer` 0.5, `rental` 0.85, `hockey` 0.9, `cap` 0.8, `pairs` 50, `hockeyTries` 6, `tight` 0.93, `busy` 0.75 (new: a team that has traded for
-men this league year is asked `busy` to the power of that many times as often; 1 is off). `deal.record` 120. First-round `slots` times 0.85 (a pick in the middle of the first round is 42.5; the slots as
+`day`: `early` 0.52, `late` 5, `lastDays` 10, `deadline` 16, `draft` 14, `summer` 0.5, `rental` 0.85, `hockey` 1.2, `cap` 0.8, `pairs` 50, `hockeyTries` 6, `tight` 0.93, `busy` 0.75 (a team that has traded for
+men this league year is asked `busy` to the power of that many times as often; 1 is off), `like` 4 (new: the most overall points a hockey attempt's two men may be apart). `deal.record` 120. First-round `slots` times 0.85 (a pick in the middle of the first round is 42.5; the slots as
 they were gave 3.0 to 4.0 first-round picks a year on one seed in every round that had the other rows in). `ai.holdDays` stays 30 (a Task 4 test pins thirty days).
 

@@ -468,7 +468,7 @@ export const TUNING = {
      * not passed over where teams are asked one by one; 1 is no damping. The GM's team without staff is never damped. `like`: the most overall points a hockey attempt's two men may be apart. A team's core
      * (its starting goalie, six best forwards and four best defencemen) is on no block and in no cap attempt.
      */
-    day: { early: 0.45, late: 5, lastDays: 10, deadline: 16, draft: 14, summer: 0.5, rental: 0.85, hockey: 0.9, cap: 0.8, rentalAge: 27, blockLift: 2, maxOffers: 3,
+    day: { early: 0.52, late: 5, lastDays: 10, deadline: 16, draft: 14, summer: 0.5, rental: 0.85, hockey: 1.2, cap: 0.8, rentalAge: 27, blockLift: 2, maxOffers: 3,
       afterGames: 50, pairs: 50, hockeyTries: 6, picks: 12, tight: 0.93, takers: 4, capMen: 2, busy: 0.75, like: 4 },
   },
   /** The draft clock (draft-wait.ts), in real seconds. */
