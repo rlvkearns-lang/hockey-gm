@@ -150,7 +150,7 @@ function rental(st: LeagueState, r: () => number, step: Step, staff: boolean): P
     if (made === null || !allowed(st, made.deal, step)) continue;
     // The seller takes the best answer by its own values among those it says yes to; the GM's team as the seller judges by his values alone.
     const mine = from.id === gm && !staff;
-    if (!mine && !answer(st, from.id, made.deal).yes) continue;
+    if (!mine && !answer(st, from.id, made.deal, { counter: false }).yes) continue;
     if (mine && made.net < 0) continue;
     // A deal the GM is the buyer in: he must not lose by his own values.
     if (buyer.id === gm && !staff && gmNet(st, made.deal) < 0) continue;
@@ -210,9 +210,9 @@ function hockey(st: LeagueState, r: () => number, step: Step, staff: boolean): P
       gives: lowIsA && add !== null ? [asMan(pair.x.id), add] : [asMan(pair.x.id)],
       gets: !lowIsA && add !== null ? [asMan(pair.y.id), add] : [asMan(pair.y.id)],
     };
-    if (!allowed(st, deal, step) || !answer(st, A.id, deal).yes) continue;
+    if (!allowed(st, deal, step) || !answer(st, A.id, deal, { counter: false }).yes) continue;
     if (isOffer(st, deal, staff)) { if (gmNet(st, deal) >= 0) return { deal, kind: 'hockey' }; continue; }
-    if (answer(st, B.id, deal).yes) return { deal, kind: 'hockey' };
+    if (answer(st, B.id, deal, { counter: false }).yes) return { deal, kind: 'hockey' };
   }
   return null;
 }
@@ -250,7 +250,10 @@ function cap(st: LeagueState, r: () => number, step: Step, staff: boolean): Plan
 // The day
 // ---------------------------------------------------------------------------------------------------------------------
 
-/** Puts the deal to the GM as an offer (a new state), or leaves the state as it is when he has `maxOffers` waiting or the same deal is waiting. */
+/**
+ * Puts the deal to the GM as an offer, or leaves things as they are when he has `maxOffers` waiting or the same deal is waiting. `st` is the call's own object (`tradeDay` makes it): the offer
+ * and its news line are put on it in place, which no value read depends on, so the values already worked out for it stay.
+ */
 function offerTo(st: LeagueState, deal: Deal): LeagueState {
   const trade = st.trade!;
   const gm = st.userClub;
@@ -262,7 +265,9 @@ function offerTo(st: LeagueState, deal: Deal): LeagueState {
   const news = st.news.slice();
   const text = `${clubOf(st, oriented.from).name} offer ${listOf(moved(st, oriented.gives))} for ${listOf(moved(st, oriented.gets))}`;
   pushNews({ ...st, news }, st.day, { kind: 'trade', text, club: gm });
-  return { ...st, news, trade: { ...trade, offers: [...trade.offers, offer], next: trade.next + 1 } };
+  st.news = news;
+  st.trade = { ...trade, offers: [...trade.offers, offer], next: trade.next + 1 };
+  return st;
 }
 
 /** One attempt of the day: a kind by its weight, the teams by the day's stream; a trade made, an offer made, or nothing. */
@@ -286,16 +291,18 @@ function attempt(st: LeagueState, r: () => number, step: Step, staff: boolean): 
 export function tradeDay(state: LeagueState, opts?: { staff?: boolean }): LeagueState {
   if (state.trade === undefined) return state;
   const staff = opts?.staff === true;
-  let st = state;
-  const stamp = tradeStamp(st);
-  const offers = st.trade!.offers.filter((o) => o.until >= stamp && cannotTrade(st, o.deal) === null);
-  if (offers.length !== st.trade!.offers.length) st = { ...st, trade: { ...st.trade!, offers } };
-  if (!tradeOpen(st)) return st;
-  const step = stepOf(st);
-  const key = `${st.season}:${stamp}:${step}`;
-  if (st.trade!.ran === key) return st;
+  const stamp = tradeStamp(state);
+  const offers = state.trade.offers.filter((o) => o.until >= stamp && cannotTrade(state, o.deal) === null);
+  const lapsed = offers.length !== state.trade.offers.length;
+  if (!tradeOpen(state)) return lapsed ? { ...state, trade: { ...state.trade, offers } } : state;
+  const step = stepOf(state);
+  const key = `${state.season}:${stamp}:${step}`;
+  if (state.trade.ran === key) return lapsed ? { ...state, trade: { ...state.trade, offers } } : state;
+  // The call's own object: values are worked out once for it and kept until a trade makes a new one (offers and news put on it in place change none of them).
+  let st: LeagueState = { ...state, trade: { ...state.trade, offers } };
   const r = dayStream(st, step);
   const n = countOf(meanOf(st, step), r);
   for (let i = 0; i < n; i++) st = attempt(st, r, step, staff);
-  return { ...st, trade: { ...st.trade!, ran: key } };
+  st.trade = { ...st.trade!, ran: key };
+  return st;
 }

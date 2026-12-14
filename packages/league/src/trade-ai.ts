@@ -234,7 +234,7 @@ function counterFor(st: LeagueState, t: string, deal: Deal): Asset | undefined {
 }
 
 /** The answer of the team `clubId` (one of the deal's two teams) to the deal as proposed to it. */
-export function answer(st: LeagueState, clubId: string, deal: Deal, opts?: { floor?: boolean }): Answer {
+export function answer(st: LeagueState, clubId: string, deal: Deal, opts?: { floor?: boolean; counter?: false }): Answer {
   if (clubId !== deal.from && clubId !== deal.to) throw new Error(`no team ${clubId} in the deal`);
   const why = cannotTrade(st, deal);
   if (why !== null) return { yes: false, reason: mapRefusal(why) };
@@ -249,7 +249,7 @@ export function answer(st: LeagueState, clubId: string, deal: Deal, opts?: { flo
   const w = weigh(st, clubId, gives, gets, floor);
   if (enough(w)) return { yes: true };
   const out: { yes: false; reason: string; counter?: Asset } = { yes: false, reason: 'Not enough' };
-  if (!floor && wanted(w.give) - w.get <= A.counterGap * Math.abs(w.give)) {
+  if (!floor && opts?.counter !== false && wanted(w.give) - w.get <= A.counterGap * Math.abs(w.give)) {
     const c = counterFor(st, clubId, deal);
     if (c !== undefined) out.counter = c;
   }
@@ -373,21 +373,27 @@ export function offerFor(st: LeagueState, owner: string, T: string, playerId: st
   const club = clubIn(st, T);
   const kinds: (0 | 0.25 | 0.5)[] = [0, 0.25, 0.5];
   const group = groupOf(mine.players.find((p) => p.id === playerId)!.position);
-  const hold = untouchable(st, T);
-  const pool = ownAssets(st, T).filter((a) => {
-    if (a.kind === 'pick') return true;
-    if (hold.has(a.id) || heldFor(st, a.id)) return false;
-    if (a.kind === 'prospect') return true;
-    const p = club.players.find((q) => q.id === a.id)!;
-    return !fills(st, T, p);
-  });
+  // The pool is built when a man's price is first positive for the team (a team that does not want him never needs it).
+  let made: Asset[] | null = null;
+  const poolOf = (): Asset[] => {
+    if (made !== null) return made;
+    const hold = untouchable(st, T);
+    made = ownAssets(st, T).filter((a) => {
+      if (a.kind === 'pick') return true;
+      if (hold.has(a.id) || heldFor(st, a.id)) return false;
+      if (a.kind === 'prospect') return true;
+      const p = club.players.find((q) => q.id === a.id)!;
+      return !fills(st, T, p);
+    });
+    return made;
+  };
   const tried = new Set<string>();
   const attempt = (keep: 0 | 0.25 | 0.5, mode: 'any' | 'soft' | 'group'): { deal: Deal; why: string | null } | null => {
     const target: Asset = keep === 0 ? { kind: 'player', id: playerId } : { kind: 'player', id: playerId, keep };
     const budget = val(st, T, target);
     if (budget <= 0) return null;
     const cands: { a: Asset; t: number; g: number }[] = [];
-    for (const a of pool) {
+    for (const a of poolOf()) {
       if (mode === 'soft' && a.kind === 'player') continue;
       const t = val(st, T, a);
       if (a.kind === 'player' && t <= 0) continue;
@@ -423,7 +429,7 @@ export function offerFor(st: LeagueState, owner: string, T: string, playerId: st
       const r = attempt(keep, mode);
       if (r === null) continue;
       if (r.why === null) {
-        if (answer(st, T, r.deal).yes) { found = r.deal; break outer; }
+        if (answer(st, T, r.deal, { counter: false }).yes) { found = r.deal; break outer; }
         continue;
       }
       // A rule that more kept salary cannot mend (the window, the clause, his contract): no offer from this team.
