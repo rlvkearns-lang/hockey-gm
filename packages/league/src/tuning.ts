@@ -53,7 +53,7 @@ export const TUNING = {
      */
     draft: {
       second: 0.25, reach: 12, took: 0.5, passed: 0.35, passedHard: 0.5, again: 0.5, says: { for: 0.6, must: 0.9 }, warnRounds: 2,
-      wait: { near: 3, says: { must: 0.8, for: 0.3 }, gone: { must: 0.85, for: 0.35 }, perPick: 1 },
+      wait: { near: 3, says: { must: 0.8, for: 0.15 }, gone: { must: 0.85, for: 0.35 }, perPick: 1 },
     },
     /** A scout's calls (scout-draft.ts): `cap` kept; marked only `after` seasons or more after the pick: right or wrong by `games` NHL games played or fewer than `few`. */
     calls: { cap: 400, after: 3, games: 120, few: 20 },
