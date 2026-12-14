@@ -43,9 +43,10 @@ export const TUNING = {
      * The draft (scout-draft.ts). With the GM's team on the clock one scout speaks, a second when the pick's draw is under `second`; a man he is for speaks only within `reach` places
      * of the top of our board among the men left. After the GM's pick, a scout whose man he took says so when his draw is under `took` x his talk factor (`letter.talkFactor`); one
      * whose must man he passed, under `passed` (`passedHard` for a hard scout). A man he has spoken up for at n earlier picks of the draft is brought up again when a draw is under
-     * `again` to the power n (Task 3, not in the brief: without it a passed must man was pleaded for at every one of the GM's picks).
+     * `again` to the power n (Task 3, not in the brief: without it a passed must man was pleaded for at every one of the GM's picks). A first voice is likely, not certain (T.12):
+     * a man he is for, when the scout's draw is under `says.for` x his talk factor (at most 1); a must man, under `says.must`.
      */
-    draft: { second: 0.25, reach: 12, took: 0.5, passed: 0.35, passedHard: 0.5, again: 0.5 },
+    draft: { second: 0.25, reach: 12, took: 0.5, passed: 0.35, passedHard: 0.5, again: 0.5, says: { for: 0.6, must: 0.9 } },
     /** A scout's calls (scout-draft.ts): `cap` kept; marked only `after` seasons or more after the pick: right or wrong by `games` NHL games played or fewer than `few`. */
     calls: { cap: 400, after: 3, games: 120, few: 20 },
   },

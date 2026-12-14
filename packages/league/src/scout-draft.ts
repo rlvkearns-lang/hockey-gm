@@ -66,7 +66,8 @@ type Voice = { scout: PersonId; p: Prospect; w: Wrote; kind: 'kid' | 'must' | 'm
 /**
  * With the GM's team on the clock, the scouts speak (messages of kind `draft`), once a pick: each scout's strongest man still on the board (a must man before a man he is for, then the
  * man he wrote about most, then our order; a man he is for only within `draft.reach` of the top of our board among the men left), or else a warning when the best man left on the
- * public lists is one he called a bust. One voice a pick, the strongest; a second, from another scout, when the pick's draw is under `draft.second`. A man he spoke up for at an
+ * public lists is one he called a bust. A man he has not spoken for yet this draft is put forward only when the scout's draw (`talk:says`) is under `draft.says` (a man he is
+ * for: `says.for` x his talk factor; a must man: `says.must`). One voice a pick, the strongest; a second, from another scout, when the pick's draw is under `draft.second`. A man he spoke up for at an
  * earlier pick of this draft, still there, is said as such (`still`), and only when a draw is under `draft.again` to the power of the times he has spoken for him; no line is said
  * twice in one draft while the bank has another.
  */
@@ -86,9 +87,13 @@ export function draftVoices(st: LeagueState): LeagueState {
   const spokeFor = new Map<string, number>();
   for (const m of earlierVoices) spokeFor.set(`${m.who}|${m.prospect?.id}`, (spokeFor.get(`${m.who}|${m.prospect?.id}`) ?? 0) + 1);
   const voices: Voice[] = [];
+  const personas = personasOf(st.seed, st.scouts);
   st.scouts.forEach((scout, order) => {
     const mine = wrote.get(scout.id);
     if (mine === undefined) return;
+    // Whether he speaks up for a man he has not spoken for yet this draft: likely, not certain (T.12). One draw a scout a pick, made only when he has such a man.
+    let says: number | null = null;
+    const saysNow = (): number => (says ??= streamOf(st.seed, `${d.year}:${pk.overall}:${scout.id}`, 'talk:says')());
     const his: Voice[] = [];
     for (const [id, w] of mine) {
       const p = byId.get(id);
@@ -98,6 +103,10 @@ export function draftVoices(st: LeagueState): LeagueState {
       // He has made his case for this man at earlier picks: he makes it again less and less often.
       const times = spokeFor.get(`${scout.id}|${id}`) ?? 0;
       if (times > 0 && streamOf(st.seed, `${d.year}:${pk.overall}:${scout.id}:${id}`, 'talk:draft')() >= Math.pow(T.draft.again, times)) continue;
+      if (times === 0) {
+        const chance = w.feeling === 'must' ? T.draft.says.must : Math.min(1, T.draft.says.for * T.letter.talkFactor[(personas.get(scout.id)?.talk ?? 2) - 1]!);
+        if (saysNow() >= chance) continue;
+      }
       const kind = times > 0 ? 'still' : w.feeling === 'for' ? 'kid' : w.count >= 2 ? 'must' : 'must1';
       his.push({ scout: scout.id, p, w, kind, strength: w.feeling === 'must' ? 2 : 1, ours: at, order });
     }
@@ -112,7 +121,6 @@ export function draftVoices(st: LeagueState): LeagueState {
   const second = voices.slice(1).find((v) => v.p.id !== first.p.id || (v.kind === 'warn') !== (first.kind === 'warn'));
   const speak = [first];
   if (second !== undefined && streamOf(st.seed, `${d.year}:${pk.overall}`, 'talk:draft')() < T.draft.second) speak.push(second);
-  const personas = personasOf(st.seed, st.scouts);
   let out = st;
   const heard = heardOf(st, `draft|${d.year}|`);
   for (const v of speak) {
@@ -126,7 +134,7 @@ export function draftVoices(st: LeagueState): LeagueState {
 /**
  * After any pick (`pick`, made; `st` the league just after it): every scout who wrote about the man taken keeps a call (his last feeling, the date of the letter it was in, the pick).
  * The GM's pick: a scout whose man he took remembers it (`tookHis`) and some of the time says so (`after` / `took`); one whose must man was still there remembers being passed over
- * (`passedHis`, not when the man taken is one of his) and some of the time says so (`after` / `passed`, once a draft about one man); one who called the man taken a bust remembers that (`tookHisBust`), and says
+ * (`passedHis`, once a draft a man: the first time; not when the man taken is one of his) and some of the time says so (`after` / `passed`, once a draft about one man); one who called the man taken a bust remembers that (`tookHisBust`), and says
  * nothing. One memo of each kind a scout a pick; one draw a scout a pick, of `streamOf(seed, year:overall:scout, 'talk:after')`, made only when he might speak.
  */
 export function afterPick(st: LeagueState, pick: DraftPick): LeagueState {
@@ -163,8 +171,10 @@ export function afterPick(st: LeagueState, pick: DraftPick): LeagueState {
       continue;
     }
     // His must man still there when the GM picked: the one he wrote about most, then our order.
+    // Once a draft a man (T.11): a must man the GM has already passed on is not counted again.
+    const before = new Set((out.talk!.memory[scout.id] ?? []).filter((m) => m.what === 'passedHis').map((m) => m.about));
     const passed = [...mine].map(([pid, x]) => ({ q: st.prospects!.find((q) => q.id === pid), x }))
-      .filter((c): c is { q: Prospect; x: Wrote } => c.q !== undefined && c.x.feeling === 'must' && c.q.year === d.year && c.q.club === null)
+      .filter((c): c is { q: Prospect; x: Wrote } => c.q !== undefined && c.x.feeling === 'must' && c.q.year === d.year && c.q.club === null && !before.has(c.q.id))
       .sort((a, b) => b.x.count - a.x.count || (a.q.id < b.q.id ? -1 : 1))[0];
     if (passed !== undefined) {
       out = remember(out, scout.id, { what: 'passedHis', about: passed.q.id, weight: T.weights.passedHis });
@@ -181,35 +191,39 @@ export function afterPick(st: LeagueState, pick: DraftPick): LeagueState {
   return out;
 }
 
-/** His NHL regular-season games and points to date: his past seasons in the league (`careers`) and, while a season is open, this one's books. A goalie's points are none. */
-function playedOf(st: LeagueState, id: string): { gp: number; pts: number } {
-  let gp = 0, pts = 0;
+/** His NHL regular-season games, points and (a goalie) wins to date: his past seasons in the league (`careers`) and, while a season is open, this one's books. A goalie's points are none. */
+function playedOf(st: LeagueState, id: string): { gp: number; pts: number; w: number | null } {
+  let gp = 0, pts = 0, w: number | null = null;
   for (const l of st.careers?.[id]?.r ?? []) {
     gp += l[2] as number;
+    // A skater's line: [year, team, gp, g, a, ...] (9 long); a goalie's: [year, team, gp, w, ...] (10 long).
     if (l.length === 9) pts += (l[3] as number) + (l[4] as number);
+    else w = (w ?? 0) + (l[3] as number);
   }
   if (st.offseason === null) {
     const s = st.stats.regular.skaters[id], g = st.stats.regular.goalies[id];
-    if (s !== undefined) { gp += s.gp; pts += s.g + s.a; } else if (g !== undefined) gp += g.gp;
+    if (s !== undefined) { gp += s.gp; pts += s.g + s.a; } else if (g !== undefined) { gp += g.gp; w = (w ?? 0) + g.w; }
   }
-  return { gp, pts };
+  return { gp, pts, w };
 }
 
 /**
- * One scout's calls, oldest first, each with what the man is now: on a team's roster (that team, his games and points to date, his overall), a prospect whose rights a team holds
+ * One scout's calls, oldest first, each with what the man is now: on a team's roster (that team, his games and points to date, a goalie's wins too (`w`; his points 0), his overall), a prospect whose rights a team holds
  * (that team, no overall), or gone (null). A mark only `calls.after` seasons after the pick or more: good when a man he must have or was for has played `calls.games` NHL games or one
  * he was against or called a bust fewer than `calls.few`; bad the other way round; else none.
  */
-export function callsOf(st: LeagueState, scout: PersonId): { call: Call; now: { team: string | null; gp: number; pts: number; overall: number | null } | null; mark: 'good' | 'bad' | null }[] {
+export function callsOf(st: LeagueState, scout: PersonId): { call: Call; now: { team: string | null; gp: number; pts: number; w?: number; overall: number | null } | null; mark: 'good' | 'bad' | null }[] {
   const C = T.calls;
   // Seasons played since a draft: the draft of the season in progress is played next season.
   const done = firstYear(st.season) + (st.offseason === null ? 0 : 1);
   return (st.talk?.calls ?? []).filter((c) => c.scout === scout).map((call) => {
-    const { gp, pts } = playedOf(st, call.prospect);
+    const { gp, pts, w } = playedOf(st, call.prospect);
     const club = st.clubs.find((c) => c.players.some((x) => x.id === call.prospect));
     const held = st.prospects?.find((q) => q.id === call.prospect && q.club !== null);
-    const now = club !== undefined ? { team: club.id, gp, pts, overall: club.players.find((x) => x.id === call.prospect)!.overall }
-      : held !== undefined ? { team: held.club, gp, pts, overall: null } : null;
+    const goalie = club?.players.find((x) => x.id === call.prospect)?.position === 'G' || held?.position === 'G';
+    const wins = goalie || w !== null ? { w: w ?? 0 } : {};
+    const now = club !== undefined ? { team: club.id, gp, pts, ...wins, overall: club.players.find((x) => x.id === call.prospect)!.overall }
+      : held !== undefined ? { team: held.club, gp, pts, ...wins, overall: null } : null;
     const likes = call.feeling === 'must' || call.feeling === 'for', doubts = call.feeling === 'bust' || call.feeling === 'against';
     let mark: 'good' | 'bad' | null = null;
     if (done - call.pick.year >= C.after && (likes || doubts)) {

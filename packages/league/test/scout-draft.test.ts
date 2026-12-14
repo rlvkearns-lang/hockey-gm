@@ -5,7 +5,7 @@ import { draftPick, draftSim, newLeague, onClock, openSummer, publicRank, simUnt
 import { afterPick, callsOf, draftVoices } from '../src/scout-draft';
 import { BITS } from '../src/scout-bits';
 import { splitPrefix } from '../src/scout-tags';
-import { sharesFamily } from '../src/scout-note';
+import { personasOf, sharesFamily } from '../src/scout-note';
 import { ourBoard } from '../src/scouting';
 import { emptyTalk, say } from '../src/talk';
 import { fakeSim, leagueFile } from './helpers';
@@ -16,6 +16,9 @@ const SEEDS = [5, 9];
 const withTalk = new Map<number, LeagueState>(), plain = new Map<number, LeagueState>();
 /** Seed 5 without letters, with an empty talk, the GM's team on the clock. */
 let atGm: LeagueState;
+/** Seeds 5 and 9 without letters, an empty talk, the GM's team on the clock at each of his picks (he took the best public man before). */
+const gmStates: LeagueState[] = [];
+const SCOUTS = ['scout1', 'scout2', 'scout3', 'scout4', 'scout5', 'scout6', 'scout7'];
 
 beforeAll(() => {
   for (const seed of SEEDS) {
@@ -23,6 +26,14 @@ beforeAll(() => {
     plain.set(seed, openSummer(simUntil(newLeague(leagueFile(), 'TOR', seed, { growth: true, prospects: file }), fakeSim(), 'end')));
   }
   atGm = draftSim({ ...plain.get(5)!, talk: emptyTalk() }, 'mine');
+  for (const seed of SEEDS) {
+    let s = draftSim({ ...plain.get(seed)!, talk: emptyTalk() }, 'mine');
+    while (!s.draft!.done && s.draft!.at < s.draft!.picks.length) {
+      gmStates.push(s);
+      const taken = new Set(s.draft!.picks.map((p) => p.prospect));
+      s = draftSim(draftPick(s, publicRank(s, s.draft!.year).find((id) => !taken.has(id))!), 'mine');
+    }
+  }
 }, 300000);
 
 /** The men still on the board, our order. */
@@ -42,31 +53,50 @@ describe('the GM on the clock', () => {
     expect(atGm.talk!.calls).toHaveLength(0);
   });
 
-  it('a must man and a for man on the board: the must voice first, at most two messages; called twice it adds nothing', () => {
-    const board = left(atGm);
-    const must = board[60]!, kid = board[2]!;
-    let st = letter(letter(atGm, 'scout1', must, 'must'), 'scout1', must, 'must', 'again');
-    st = letter(st, 'scout2', kid, 'for');
-    const out = draftVoices(st);
-    const said = draftMsgs(out);
-    expect(said.length).toBeGreaterThanOrEqual(1);
-    expect(said.length).toBeLessThanOrEqual(2);
-    expect(said[0]!.who).toBe('scout1');
-    expect(said[0]!.prospect!.id).toBe(must);
-    expect(said[0]!.feeling).toBe('must');
-    expect(said[0]!.off).toBe(true);
-    expect(said[0]!.k).toBe(`draft|${atGm.draft!.year}|${onClock(atGm)!.overall}|${must}`);
-    expect(said[0]!.text).toContain(nameOf(atGm, must).split(' ').slice(1).join(' '));
-    if (said[1] !== undefined) { expect(said[1].who).toBe('scout2'); expect(said[1].prospect!.id).toBe(kid); }
-    expect(draftVoices(out)).toEqual(out);
+  it('a must man and a for man on the board: when the must man speaks he is first; at most two messages; called twice it adds nothing', () => {
+    let mustFirst = 0;
+    for (const st0 of gmStates) for (let i = 0; i + 1 < SCOUTS.length; i++) {
+      const board = left(st0);
+      const must = board[60]!, kid = board[2]!, a = SCOUTS[i]!, b = SCOUTS[i + 1]!;
+      let st = letter(letter(st0, a, must, 'must'), a, must, 'must', 'again');
+      st = letter(st, b, kid, 'for');
+      const out = draftVoices(st);
+      const said = draftMsgs(out);
+      expect(said.length).toBeLessThanOrEqual(2);
+      expect(draftVoices(out)).toEqual(out);
+      const m = said.find((x) => x.who === a);
+      if (m === undefined) continue;
+      expect(said[0]).toBe(m);
+      expect(m.prospect!.id).toBe(must);
+      expect(m.feeling).toBe('must');
+      expect(m.off).toBe(true);
+      expect(m.k).toBe(`draft|${st0.draft!.year}|${onClock(st0)!.overall}|${must}`);
+      expect(m.text).toContain(nameOf(st0, must).split(' ').slice(1).join(' '));
+      if (said[1] !== undefined) { expect(said[1].who).toBe(b); expect(said[1].prospect!.id).toBe(kid); }
+      mustFirst++;
+    }
+    expect(mustFirst).toBeGreaterThan(20);
   });
 
-  it('a for man far down our board stays silent; one near the top speaks', () => {
-    const board = left(atGm);
-    expect(draftMsgs(draftVoices(letter(atGm, 'scout2', board[40]!, 'for')))).toHaveLength(0);
-    const near = draftMsgs(draftVoices(letter(atGm, 'scout2', board[TUNING.talk.draft.reach - 1]!, 'for')));
-    expect(near).toHaveLength(1);
-    expect(near[0]!.feeling).toBe('for');
+  it('voices are likely, not certain: a must man speaks in 80% to 97% of cases, a for man of a talk-2 scout near the top of our board in 45% to 75%; one far down never', () => {
+    let must = 0, mustSpoke = 0, kid = 0, kidSpoke = 0;
+    for (const st0 of gmStates) {
+      const board = left(st0), per = personasOf(st0.seed, st0.scouts!);
+      for (const who of SCOUTS) {
+        must++;
+        if (draftMsgs(draftVoices(letter(st0, who, board[60]!, 'must'))).length > 0) mustSpoke++;
+        expect(draftMsgs(draftVoices(letter(st0, who, board[40]!, 'for')))).toHaveLength(0);
+        if (per.get(who)!.talk !== 2) continue;
+        kid++;
+        if (draftMsgs(draftVoices(letter(st0, who, board[TUNING.talk.draft.reach - 1]!, 'for'))).length > 0) kidSpoke++;
+      }
+    }
+    expect(must).toBeGreaterThanOrEqual(80);
+    expect(kid).toBeGreaterThanOrEqual(25);
+    expect(mustSpoke / must, `${mustSpoke}/${must}`).toBeGreaterThanOrEqual(0.8);
+    expect(mustSpoke / must, `${mustSpoke}/${must}`).toBeLessThanOrEqual(0.97);
+    expect(kidSpoke / kid, `${kidSpoke}/${kid}`).toBeGreaterThanOrEqual(0.45);
+    expect(kidSpoke / kid, `${kidSpoke}/${kid}`).toBeLessThanOrEqual(0.75);
   });
 
   it('warns only when the best man left on the public lists is one he called a bust', () => {
@@ -82,21 +112,22 @@ describe('the GM on the clock', () => {
   it('a man he spoke up for at an earlier pick, still there at the next: said as still there when he brings him up again (some of the time)', () => {
     const still = BITS.draft.still.map((raw) => new RegExp(`^${splitPrefix(raw).text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\\\{\w+\\\}/g, '.+')}$`));
     let again = 0, quiet = 0;
-    for (const i of [150, 160, 170, 180, 190, 200, 210, 220]) {
-      const must = left(atGm)[i]!;
-      let st = draftVoices(letter(atGm, 'scout1', must, 'must'));
-      const first = draftMsgs(st)[0]!;
+    for (const [n, st0] of gmStates.slice(0, 3).entries()) SCOUTS.forEach((who, i) => {
+      const must = left(st0)[150 + 10 * i + n]!;
+      let st = draftVoices(letter(st0, who, must, 'must'));
+      const first = draftMsgs(st)[0];
+      if (first === undefined) return;
       expect(first.prospect!.id).toBe(must);
       st = draftSim(draftPick(st, left(st)[0]!), 'mine');
       expect(onClock(st)!.club).toBe('TOR');
-      if (st.prospects!.find((p) => p.id === must)!.club !== null) continue;
-      const next = draftMsgs(st).filter((m) => m.id > first.id && m.who === 'scout1');
-      if (next.length === 0) { quiet++; continue; }
+      if (st.prospects!.find((p) => p.id === must)!.club !== null) return;
+      const next = draftMsgs(st).filter((m) => m.id > first.id && m.who === who);
+      if (next.length === 0) { quiet++; return; }
       again++;
       expect(next).toHaveLength(1);
       expect(next[0]!.prospect!.id).toBe(must);
       expect(still.some((r) => r.test(next[0]!.text)), next[0]!.text).toBe(true);
-    }
+    });
     expect(again).toBeGreaterThan(0);
     expect(quiet).toBeGreaterThan(0);
   });
@@ -126,6 +157,16 @@ describe('after a pick', () => {
     expect(memos(out, 'scout1')).toEqual(['passedHis']);
     expect(out.talk!.calls).toHaveLength(0);
     for (const m of afterMsgs(out)) { expect(m.who).toBe('scout1'); expect(m.prospect!.id).toBe(must); }
+  });
+
+  it('passing on his must man twice: one passedHis, the first time (T.11)', () => {
+    const must = left(atGm)[200]!;
+    let st = draftPick(letter(atGm, 'scout1', must, 'must'), left(atGm)[0]!);
+    st = draftSim(st, 'mine');
+    expect(st.prospects!.find((p) => p.id === must)!.club).toBeNull();
+    st = draftPick(st, left(st)[0]!);
+    expect(memos(st, 'scout1')).toEqual(['passedHis']);
+    expect(st.talk!.memory.scout1![0]!.about).toBe(must);
   });
 
   it('the GM takes a man he called a bust: tookHisBust, no message', () => {
@@ -224,6 +265,12 @@ describe('his calls', () => {
     // Two seasons on: no mark yet.
     const near = { ...old('must'), pick: { ...old('must').pick, year: st0.draft!.year - 2 } };
     expect(callsOf({ ...st0, careers, talk: { ...st0.talk!, calls: [near] } }, 'scout2')[0]!.mark).toBeNull();
+    // A goalie: his wins to date beside his games (T.13); a skater has none.
+    const g = st0.clubs.find((c) => c.id === 'VAN')!.players.find((p) => p.position === 'G')!;
+    const gCall: Call = { ...old('must'), prospect: g.id, name: g.name };
+    const gCareers = { ...st0.careers, [g.id]: { r: [[year + 1, 'VAN', 60, 30, 20, 5, 1500, 150, 3, 0], [year + 2, 'VAN', 70, 35, 25, 5, 1800, 170, 4, 0]] as never, p: [] } };
+    expect(callsOf({ ...st0, careers: gCareers, talk: { ...st0.talk!, calls: [gCall] } }, 'scout2')[0]!.now).toEqual({ team: 'VAN', gp: 130, pts: 0, w: 65, overall: g.overall });
+    expect(callsOf({ ...st0, careers, talk: { ...st0.talk!, calls: [old('must')] } }, 'scout2')[0]!.now!.w).toBeUndefined();
     // A man who left the league: no `now`.
     const gone = { ...old('must'), prospect: 'nobody' };
     expect(callsOf({ ...st0, talk: { ...st0.talk!, calls: [gone] } }, 'scout2')[0]!.now).toBeNull();
@@ -251,6 +298,9 @@ describe('the banks', () => {
       for (let i = 1; i < sentences.length; i++) expect(sharesFamily(sentences[i - 1]!, sentences[i]!), raw).toBe(false);
     }
     expect(new Set(all.map(textOf)).size).toBe(all.length);
+  });
+  it('a still line says it in a sentence: none ends on a bare name (T.4 of round 2)', () => {
+    for (const raw of D.still) expect(/\. \{last\}\.$/.test(textOf(raw)), raw).toBe(false);
   });
   it('a must line, a kid line and a warn line name the man', () => {
     for (const raw of [...D.must, ...D.must1, ...D.kid, ...D.warn, ...D.still]) expect(textOf(raw), raw).toContain('{last}');
