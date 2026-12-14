@@ -175,15 +175,17 @@ export function scoutLetters(st: LeagueState, before: Record<string, number[]> |
 }
 
 /**
- * A man he is against or calls a bust is written about only when he says why (T.5): he knows a worry about him, his words are no turn from praise, and a first letter's words hold
+ * A man he is against or calls a bust is written about only when he says why (T.5): he knows a worry about him other than his age (T.10), his words are no turn from praise, and a first letter's words hold
  * a worry. True for any other feeling.
  */
 function saysWhy(li: NoteInput, kind: 'trip' | 'again'): boolean {
   if (li.feeling !== 'against' && li.feeling !== 'bust') return true;
-  if (!li.found.some((f) => f.side === 'minus')) return false;
+  if (!li.found.some((f) => f.side === 'minus' && !NO_WHY.has(f.key))) return false;
   const parts = noteParts(li);
-  return !parts.flipped && (kind === 'again' || parts.pieces.some((x) => x.side === 'minus'));
+  return !parts.flipped && (kind === 'again' || parts.pieces.some((x) => x.side === 'minus' && !NO_WHY.has(x.key)));
 }
+/** Worries that are no reason on their own (ruling T.10): a kid's age. They may stand beside a real one. */
+const NO_WHY: ReadonlySet<string> = new Set(['old']);
 
 /**
  * The letter on one man: his note (after the sentence of what moved, for an `again` letter), or, for a man the GM sent him to see, a short "not much to tell you" when he has no note

@@ -384,8 +384,12 @@ const MORE_ROOM = 80;
 const COMMON = new Set(['that', 'this', 'with', 'have', 'they', 'there', 'them', "he's", 'what', 'when', 'where', "he'll", "he'd", 'would', "wouldn't", "i'd", "i'm", "i've", 'about',
   'just', 'than', 'been', 'were', 'some', 'more', 'against', 'night', 'from', 'went', 'said', 'over', 'into', 'your', 'will', 'only', 'still', 'much', 'very', 'really', 'then',
   'well', 'here', 'even', 'take', "don't", "doesn't", 'somebody', 'everybody', 'nobody', 'anybody']);
-/** The word families of a sentence: words of four letters or more, not common ones, by their first four letters once an ending (-ed, -d, -s, -ing) is off. */
-const families = (x: string): Set<string> => new Set((x.toLowerCase().match(/[a-z']{4,}/g) ?? []).filter((w) => !COMMON.has(w)).map((w) => w.replace(/(ed|d|s|ing)$/, '').slice(0, 4)));
+/**
+ * The word families of a sentence: words of four letters or more, not common ones, each by its first four letters as it is and once an ending is off both ways (-ed, -d, -s, -ing
+ * off, and only -d or -s off: "pass" keeps its s) so that "liked" ("lik", "like") meets "like"; a stem under three letters is not a family.
+ */
+const families = (x: string): Set<string> => new Set((x.toLowerCase().match(/[a-z']{4,}/g) ?? []).filter((w) => !COMMON.has(w))
+  .flatMap((w) => [w, w.replace(/(ed|d|s|ing)$/, ''), w.replace(/(d|s)$/, '')].map((t) => t.slice(0, 4))).filter((t) => t.length >= 3));
 /** Two sentences that say a word of the same family ("liked" and "like"). */
 export function sharesFamily(a: string, b: string): boolean {
   const fa = families(a);

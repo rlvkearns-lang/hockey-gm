@@ -193,12 +193,40 @@ describe('a letter is a man talking, not the card (round 2)', () => {
   it('an against or bust letter comes only once he knows a worry about the man (T.5)', () => {
     for (const { st, m, input } of all()) {
       if (m.feeling !== 'against' && m.feeling !== 'bust') continue;
-      expect(input.found.some((f) => f.side === 'minus'), m.text).toBe(true);
-      // He says why: the letter is not a turn from praise, and a first letter's words hold a worry piece.
+      // His age is no reason on its own (T.10): a worry besides 'old'.
+      expect(input.found.some((f) => f.side === 'minus' && f.key !== 'old'), m.text).toBe(true);
+      // He says why: the letter is not a turn from praise, and a first letter's words hold a worry piece (not his age).
       const parts = noteParts(letterInput(st, m, input));
       expect(parts.flipped, m.text).toBe(false);
-      if (m.kind === 'trip') expect(parts.pieces.some((x) => x.side === 'minus'), m.text).toBe(true);
+      if (m.kind === 'trip') expect(parts.pieces.some((x) => x.side === 'minus' && x.key !== 'old'), m.text).toBe(true);
     }
+  });
+
+  it('a kid\'s age alone lets no against or bust letter out: seed 5, Colby Porter on Brayden Dion in April (T.10)', () => {
+    const st = months.get(5)![5]!;
+    const porter = st.scouts!.find((x) => x.name === 'Colby Porter')!;
+    const m = dated(st, '2027-04-01').find((x) => x.who === porter.id && x.prospect?.name === 'Brayden Dion');
+    expect(m?.text ?? null).not.toBe('Quiet in his own end, which is what you want. Older than most of them. We\'d be making a mistake.');
+  });
+
+  /** Sentences of a letter that say "liked" and "like" one after the other. */
+  const likePair = (text: string): boolean => {
+    const ss = text.split(/(?<=[.!?])\s+/);
+    return ss.some((x, i) => i > 0 && ((/\bliked\b/i.test(ss[i - 1]!) && /\blike\b/i.test(x)) || (/\blike\b/i.test(ss[i - 1]!) && /\bliked\b/i.test(x))));
+  };
+  it('"liked" and "like" are the same word family', () => {
+    expect(sharesFamily('I liked it.', "I wouldn't fight anybody over him, but I like him.")).toBe(true);
+    expect(sharesFamily('He passed it.', 'Can pass the puck.')).toBe(true);
+  });
+  it('no letter says "liked" and then "like" (or the other way) in neighbouring sentences: seed 5, Colby Porter on Shane MacKay in December, and both seasons', () => {
+    const st = months.get(5)![1]!;
+    const porter = st.scouts!.find((x) => x.name === 'Colby Porter')!;
+    const m = dated(st, '2026-12-01').find((x) => x.who === porter.id && x.prospect?.name === 'Shane MacKay');
+    expect(m).toBeDefined();
+    expect(likePair(m!.text), m!.text).toBe(false);
+    let n = 0;
+    for (const seed of SEEDS) for (const s of months.get(seed)!) for (const x of letters(s)) { n++; expect(likePair(x.text), x.text).toBe(false); }
+    expect(n).toBeGreaterThan(10);
   });
 
   it('a letter names at most two findings; an `again` letter no lead and at most one finding he had not told before (T.6)', () => {
