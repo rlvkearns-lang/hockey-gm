@@ -309,7 +309,7 @@ export const BITS: Bits = {
       "If you're leaning {last}, I'd think again.", "I'd stay away from {last}, for what it's worth.", "hedge|I could be wrong, but I'd pass on {last}.",
     ],
     still: [
-      "{last}'s still there. I'm asking again.", "We passed on {last} once already. I wouldn't do it twice.", "Still {last} for me.", "I'll keep saying it. {last}.",
+      "{last}'s still there. I'm asking again.", "We already passed on {last}. I wouldn't do it again.", "Still {last} for me.", "I'll keep saying it. {last}.",
       "sure|{last} is still on the board. Take him this time.", "hedge|I know I brought him up before. I'd still take {last}.",
     ],
   },
