@@ -3,7 +3,7 @@
  * news lines for them. Nothing here reads a prospect's `level` or `ceil`; what is not yet turned over (a lottery place, the order before it is shown,
  * a pick not yet made) is not in the view at all.
  */
-import { lotteryShown, pickWait, threadOf, type LeagueState, type Message, type NewsItem } from '@hockey/league';
+import { lotteryShown, pickWait, threadOf, type LeagueState, type Message, type NewsItem, type CompPlayer } from '@hockey/league';
 import { addDays, ord } from './format';
 import type { DraftDayView } from './protocol';
 import { draftOver } from './views';
@@ -29,7 +29,7 @@ function revealed(st: LeagueState): NonNullable<LeagueState['draft']>['lottery']
  * What the scouts said about the pick on the clock (`draftVoices` wrote it as `draft` messages): only for the GM's own pick with auto off, strongest first (the order they were said in).
  * The band reads them; it makes none of its own.
  */
-function voicesOf(st: LeagueState, at: { overall: number; club: string } | undefined): DraftDayView['voices'] {
+function voicesOf(st: LeagueState, at: { overall: number; club: string } | undefined, past?: readonly CompPlayer[]): DraftDayView['voices'] {
   const d = st.draft;
   if (d === undefined || d === null || at === undefined || at.club !== st.userClub || d.auto) return [];
   const stamp = `draft|${d.year}|${at.overall}|`;
@@ -37,38 +37,44 @@ function voicesOf(st: LeagueState, at: { overall: number; club: string } | undef
   for (const who of new Set((st.talk?.messages ?? []).filter((m) => m.kind === 'draft' && m.k?.startsWith(stamp) === true).map((m) => m.who))) {
     for (const m of threadOf(st, who)) {
       if (m.kind !== 'draft' || m.from !== 'them' || m.k?.startsWith(stamp) !== true || m.prospect === undefined) continue;
-      out.push(voiceOf(st, m));
+      out.push(voiceOf(st, m, past));
     }
   }
   return out.sort((a, b) => a.id - b.id);
 }
 
 /** One scout line as the band has it. */
-function voiceOf(st: LeagueState, m: Message): DraftDayView['voices'][number] {
+function voiceOf(st: LeagueState, m: Message, past?: readonly CompPlayer[]): DraftDayView['voices'][number] {
   const name = (st.scouts ?? []).find((s) => s.id === m.who)?.name ?? m.who;
-  return { id: m.id, who: m.who, name, text: m.ai ?? m.text, prospect: { id: m.prospect!.id, name: m.prospect!.name }, ai: promptOf(st, m) };
+  return { id: m.id, who: m.who, name, text: m.ai ?? m.text, prospect: { id: m.prospect!.id, name: m.prospect!.name }, ai: promptOf(st, m, past) };
 }
 
 /** At most this many waiting lines stand in the band. */
 export const WAITING_MAX = 3;
 
 /**
- * What the scouts said while another team is on the clock (`near` and `gone` lines): those made since the GM's last pick, newest first, at most three. A line belongs to this
+ * What the scouts said while another team is on the clock (`near` and `gone` lines): those made since the GM's last pick, newest first, at most three. A `near` line stays only until the next pick is made by anyone (its stamp's fifth field is the picks made when it was said) and while the pick is still his; a `gone` line stays until his pick. A line belongs to this
  * draft by its stamp (`kind|year|overall|man`) and is since his last pick when the pick it is stamped with (a `gone` line: the pick taken; a `near` line: his coming pick) is
  * after the last pick he made. Nothing while he is on the clock, with auto draft on or when the draft is over.
  */
-function waitingOf(st: LeagueState, at: { overall: number; club: string } | undefined): DraftDayView['voices'] {
+function waitingOf(st: LeagueState, at: { overall: number; club: string } | undefined, past?: readonly CompPlayer[]): DraftDayView['voices'] {
   const d = st.draft;
   if (d === undefined || d === null || at === undefined || at.club === st.userClub || d.auto) return [];
   let last = 0;
   for (let i = 0; i < d.at; i++) { const k = d.picks[i]!; if (k.club === st.userClub && k.prospect !== null) last = Math.max(last, k.overall); }
   return (st.talk?.messages ?? [])
-    .filter((m) => (m.kind === 'near' || m.kind === 'gone') && m.from === 'them' && m.prospect !== undefined && m.k !== undefined && m.k.split('|')[1] === String(d.year) && Number(m.k.split('|')[2]) > last)
-    .sort((a, b) => b.id - a.id).slice(0, WAITING_MAX).map((m) => voiceOf(st, m));
+    .filter((m) => {
+      if ((m.kind !== 'near' && m.kind !== 'gone') || m.from !== 'them' || m.prospect === undefined || m.k === undefined) return false;
+      const f = m.k.split('|');
+      if (f[1] !== String(d.year) || !(Number(f[2]) > last)) return false;
+      // A `near` line counts picks to go: true only until the next pick is made, and while the pick it counts to is still his (a save from before the count was stamped shows none).
+      return m.kind === 'gone' || (f[4] === String(d.at) && d.picks[Number(f[2]) - 1]?.club === st.userClub);
+    })
+    .sort((a, b) => b.id - a.id).slice(0, WAITING_MAX).map((m) => voiceOf(st, m, past));
 }
 
 /** Draft day for the draft in hand; null when there is none (a league with no prospects, a season still being played). */
-export function draftDayView(st: LeagueState): DraftDayView | null {
+export function draftDayView(st: LeagueState, past?: readonly CompPlayer[]): DraftDayView | null {
   const d = st.draft;
   if (d === undefined || d === null) return null;
   const me = st.userClub;
@@ -90,8 +96,8 @@ export function draftDayView(st: LeagueState): DraftDayView | null {
     mineNext: next === undefined ? null : { round: next.round, overall: next.overall },
     auto: d.auto, done: over,
     wait: clock === undefined || clock.club === me ? null : pickWait(st.seed, d.year, clock.overall, clock.round),
-    voices: over ? [] : voicesOf(st, clock),
-    waiting: over ? [] : waitingOf(st, clock),
+    voices: over ? [] : voicesOf(st, clock, past),
+    waiting: over ? [] : waitingOf(st, clock, past),
   };
 }
 

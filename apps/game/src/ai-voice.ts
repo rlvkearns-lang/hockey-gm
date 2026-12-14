@@ -28,6 +28,14 @@ const LEAN: Record<Feeling, string> = {
   against: 'You like him less than the public lists do and would let another team take him there.',
   bust: 'The public lists have him high and you do not believe it: you would not spend that pick on him.',
 };
+/** The same leanings for a man who has just been taken: said as a man who lost him. */
+const LEAN_GONE: Record<Feeling, string> = {
+  must: 'He is no longer available. You wanted your team to draft him and you would not have waited for him.',
+  for: 'He is no longer available. You liked him more than the public lists did and would have taken him ahead of where they had him.',
+  fine: 'He is no longer available. You saw him about the way the public lists did.',
+  against: 'He is no longer available. You liked him less than the public lists did and would have let another team take him there.',
+  bust: 'He is no longer available. The public lists had him high and you did not believe it: you would not have spent that pick on him.',
+};
 const STANDOUT = 'One thing about him is special and it is why he is where he is: dwell on it, in your own words, the way you would if you had seen it yourself.';
 const NO_STANDOUT = 'If you bring up something from his card, make it one thing and say how it looked when he was watched; never a run of traits.';
 
@@ -141,7 +149,7 @@ export function promptForMessage(f: Facts, m: MessagePrompt): string {
         : ["You are a hockey scout at your team's draft table.", m.kind === 'gone' ? 'A player you wanted has just been taken by another team.' : 'Your team picks soon and a player you want is still there.']),
       'You speak up to your general manager about a draft prospect, the way you would across a table.',
       'One or two short sentences, under 160 characters, plain text, no quotation marks, no lists.',
-      LEAN[f.feeling],
+      (m.kind === 'gone' ? LEAN_GONE : LEAN)[f.feeling],
       'Let that come through the way it would at the table; you do not have to announce it.',
       'Do not talk about yourself or how you scout.',
       ...(TONE[f.tone] === '' ? [] : [TONE[f.tone]]),

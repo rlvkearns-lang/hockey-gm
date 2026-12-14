@@ -9,7 +9,7 @@ import { thinLine } from '../../../../packages/league/src/scout-letters';
 import { topBar, navEntry } from './nav';
 import { prospectPage } from './prospect';
 import { talkPage } from './talk';
-import { FILE, PROS, flush, open, page, rig, saves } from './test-rig';
+import { COMPS, FILE, PROS, flush, open, page, rig, saves } from './test-rig';
 
 let mid = '';
 beforeAll(() => { mid = saves().midSeason; }, 120000);
@@ -150,6 +150,24 @@ describe('a thread', () => {
       expect(last.ai.prompt).not.toMatch(/on the clock/);
     }
     expect(asked).toBeGreaterThan(0);
+  });
+  it('the comp in a gone kid\'s prompt is the comp his panel showed before he was picked', () => {
+    const rg = ready();
+    let st = stateOf(mid);
+    st = { ...st, draft: { year: 2027, lottery: [], picks: [], at: 0, done: false, auto: false } as never };
+    let checked = 0;
+    for (const m of st.talk!.messages.filter((x) => x.kind === 'trip' && x.prospect !== undefined).slice(0, 12)) {
+      const panel = view<ProspectPanelView>(rg, { kind: 'prospectPanel', id: m.prospect!.id });
+      const comp = panel.report?.comp?.name;
+      if (comp === undefined) continue;
+      const held = { ...st, prospects: st.prospects!.map((q) => (q.id === m.prospect!.id ? { ...q, club: 'TOR' } : q)) };
+      const s2 = say(held, { who: m.who, from: 'them', kind: 'gone', prospect: m.prospect!, feeling: m.feeling ?? 'for', text: 'He went.', k: `gone|2027|9|${m.prospect!.id}` });
+      const ai = talkThreadView(s2, m.who, COMPS.players).lines.at(-1)!.ai;
+      if (ai === null) continue;
+      expect(ai.prompt).toContain(`Reminds you of: ${comp}`);
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(0);
   });
 });
 
@@ -379,6 +397,15 @@ describe('promptForMessage', () => {
     const g = promptForMessage(fa, { kind: 'gone', before: [{ date: '2027-06-20', draft: true, text: 'At the table.' }], meant: 'He went.' });
     expect(g.split('\n')[0]!.startsWith("You are a hockey scout at your team's draft table. A player you wanted has just been taken by another team. ")).toBe(true);
     expect(g).toContain('At the draft: At the table.');
+    // A man already taken is spoken of as lost: no present-tense wish, the past-tense one, and he is no longer available. A near line keeps the present tense.
+    for (const feeling of ['must', 'for'] as const) {
+      const lost = promptForMessage({ ...fa, feeling }, { kind: 'gone', before: [] });
+      expect(lost).not.toMatch(/want your team to draft|would not wait|would take him/);
+      expect(lost).toContain('He is no longer available.');
+      expect(lost).toContain(feeling === 'must' ? 'You wanted your team to draft him and you would not have waited for him.' : 'would have taken him ahead of where they had him');
+    }
+    expect(promptForMessage({ ...fa, feeling: 'must' }, { kind: 'near', before: [] })).toContain('You want your team to draft him and you would not wait for him.');
+    expect(promptForMessage({ ...fa, feeling: 'for' }, { kind: 'near', before: [] })).toContain('would take him ahead of where they have him');
     expect(promptForMessage(fa, { kind: 'near', before: [] }).split('\n')[0]).toContain(' Your team picks soon and a player you want is still there. ');
     expect(promptForMessage(fa, { kind: 'trip', before: [] })).not.toContain('What you told him before');
   });

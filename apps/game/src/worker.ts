@@ -90,7 +90,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
       case 'playoffs': return playoffsView(need());
       case 'offseason': return offseasonView(need());
       case 'draftBoard': return draftBoardView(need(), comps?.players);
-      case 'draftDay': return draftDayView(need());
+      case 'draftDay': return draftDayView(need(), comps?.players);
       case 'prospects': return prospectsView(need(), v.club ?? need().userClub, comps?.players);
       case 'prospect': return prospectView(need(), v.id, comps?.players);
       case 'prospectPanel': return prospectPanelView(need(), v.id, comps?.players);
@@ -98,7 +98,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
       case 'staffPicker': return staffPickerView(need(), v.scout, comps?.players);
       case 'tickers': return tickersView(need());
       case 'talkList': return talkListView(need());
-      case 'talkThread': return talkThreadView(need(), v.who);
+      case 'talkThread': return talkThreadView(need(), v.who, comps?.players);
       case 'contracts': return contractsView(need());
       case 'freeAgents': return freeAgentsView(need());
       case 'buyOutCost': return buyOutCostView(need(), v.player);
@@ -237,7 +237,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
           else {
             const at = d.at;
             st = unstick(setDraftAuto(draftSim(setDraftAuto(st, true), 'next'), false));
-            const k = draftDayView(st)?.picks[at];
+            const k = draftDayView(st, comps?.players)?.picks[at];
             staffPick = k?.prospect?.name;
           }
         }

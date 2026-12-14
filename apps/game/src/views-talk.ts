@@ -3,7 +3,7 @@
  * a line's words are the AI's when they were kept (`ai ?? text`). A line carries `ai` only while the AI may still be asked for it: a scout's letter whose facts key is today's key, or a
  * line at the draft while that draft is open. A scout's `ability`, `leaning` and `sure` and a person's standing never reach a view.
  */
-import { earlier, isThinLine, letterReport, personasOf, report, saidKey, staffView, talkToday, threadOf, threads, type LeagueState, type Message, type Region } from '@hockey/league';
+import { earlier, isThinLine, letterReport, personasOf, report, saidKey, staffView, talkToday, threadOf, threads, type CompPlayer, type LeagueState, type Message, type Prospect, type Region } from '@hockey/league';
 import { monthDay } from './format';
 import { promptForMessage, type Before, type Facts } from './ai-voice';
 import type { TalkLine, TalkListView, TalkThreadView } from './protocol';
@@ -45,8 +45,23 @@ export function talkListView(st: LeagueState): TalkListView {
 /** A line the GM can still answer from the page: a scout's letter, or a "not much to tell you" answer, that came with choices. Draft lines, after-pick lines and plain answers are not. */
 const answerable = (m: Message): boolean => m.from === 'them' && m.prospect !== undefined && (m.choices?.length ?? 0) > 0 && (m.kind === 'trip' || m.kind === 'again' || m.kind === 'reply');
 
+const copies = new WeakMap<Prospect[], Map<string, Prospect[]>>();
+/**
+ * A man already taken, read as he stood a moment before: the state with the class list holding him as a copy with no team, so the report (his comp among the class's) is the one his panel gave.
+ * The list is kept per class list and man, so the report's own caches keep working.
+ */
+function unpicked(st: LeagueState, p: Prospect): { st: LeagueState; man: Prospect } {
+  if (p.club === null) return { st, man: p };
+  const list = st.prospects!;
+  let by = copies.get(list);
+  if (by === undefined) { by = new Map(); copies.set(list, by); }
+  let held = by.get(p.id);
+  if (held === undefined) { const man = { ...p, club: null }; held = list.map((q) => (q === p ? man : q)); by.set(p.id, held); }
+  return { st: { ...st, prospects: held }, man: held.find((q) => q.id === p.id)! };
+}
+
 /** The man and the facts a scout's line is written from, when they still stand: the letter's key is today's key, or the draft is open. Null: the AI is not asked. */
-function factsOf(st: LeagueState, m: Message): { facts: Facts; before: Before[]; meant?: string } | null {
+function factsOf(st: LeagueState, m: Message, past?: readonly CompPlayer[]): { facts: Facts; before: Before[]; meant?: string } | null {
   if (m.from !== 'them' || m.ai !== undefined || m.k === undefined || m.prospect === undefined) return null;
   const letter = m.kind === 'trip' || m.kind === 'again' || m.kind === 'reply';
   const draft = m.kind === 'draft' || m.kind === 'near' || m.kind === 'gone', gone = m.kind === 'gone';
@@ -59,14 +74,14 @@ function factsOf(st: LeagueState, m: Message): { facts: Facts; before: Before[];
     if (d === undefined || d === null || d.done || d.year !== year) return null;
   }
   // A kid already taken (a `gone` line) is read as he stood a moment before: still unpicked, so the notes the line is written from are his.
-  const man = p.club !== null ? { ...p, club: null } : p;
-  const v = staffView(st, man);
+  const { st: st2, man } = unpicked(st, p);
+  const v = staffView(st2, man);
   if (!v.scouted) return null;
   // A letter is asked for only while the staff knows him as the letter's key says; a thin letter ("not much to tell you") is not put in other words.
-  const now = report(st, man);
+  const now = report(st2, man, past);
   if (letter && (now === null || saidKey(now) !== m.k || isThinLine(m.text))) return null;
   // The facts are the ones a letter is written from (the speaking gate lifted); a draft line stands on what the staff has said of him.
-  const rep = letterReport(st, man);
+  const rep = letterReport(st2, man, past);
   if (rep === null || rep.said === null || rep.facts === null || rep.said.by !== scout.name) return null;
   const persona = personasOf(st.seed, st.scouts ?? []).get(scout.id);
   if (persona === undefined) return null;
@@ -79,17 +94,17 @@ function factsOf(st: LeagueState, m: Message): { facts: Facts; before: Before[];
 }
 
 /** The prompt that asks the AI for one message, with what the scout said before about the man; null when it is not to be asked. */
-export function promptOf(st: LeagueState, m: Message): { k: string; prompt: string } | null {
-  const f = factsOf(st, m);
+export function promptOf(st: LeagueState, m: Message, past?: readonly CompPlayer[]): { k: string; prompt: string } | null {
+  const f = factsOf(st, m, past);
   return f === null || m.k === undefined ? null : { k: m.k, prompt: promptForMessage(f.facts, { kind: m.kind, before: f.before, ...(f.meant === undefined ? {} : { meant: f.meant }) }) };
 }
 
 /** One person's lines, oldest first. The AI is offered for the newest `ASKABLE` lines that can still be asked for (the page asks for them once, newest first). */
-export function talkThreadView(st: LeagueState, id: string): TalkThreadView {
+export function talkThreadView(st: LeagueState, id: string, past?: readonly CompPlayer[]): TalkThreadView {
   const all = threadOf(st, id);
   const ids = new Set((st.prospects ?? []).map((p) => p.id));
   const ask = new Map<number, { k: string; prompt: string }>();
-  for (let i = all.length - 1; i >= 0 && ask.size < ASKABLE; i--) { const a = promptOf(st, all[i]!); if (a !== null) ask.set(all[i]!.id, a); }
+  for (let i = all.length - 1; i >= 0 && ask.size < ASKABLE; i--) { const a = promptOf(st, all[i]!, past); if (a !== null) ask.set(all[i]!.id, a); }
   // Buttons only under a scout's newest letter about a man (T.18), judged among the lines that can be answered: a draft line or a plain answer about him takes no buttons away.
   const later = new Set<number>();
   all.forEach((m, i) => { if (answerable(m) && all.slice(i + 1).some((x) => answerable(x) && x.prospect?.id === m.prospect!.id)) later.add(m.id); });

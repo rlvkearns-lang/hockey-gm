@@ -162,7 +162,9 @@ describe('near: a man of his still there as the GM\'s pick comes', () => {
       if (talkOf(s3, who) === 3) expect(said).toHaveLength(1);
       for (const m of said) {
         three++;
-        expect(m).toMatchObject({ kind: 'near', who, feeling: 'must', prospect: { id: man, name: nameOf(s3, man) }, k: `near|${s3.draft!.year}|${g + 1}|${man}` });
+        expect(m).toMatchObject({ kind: 'near', who, feeling: 'must', prospect: { id: man, name: nameOf(s3, man) } });
+        // The stamp: kind, year, the GM's pick, the man, and the picks made when it was said (a fifth field, so a page can tell when its count stops being true).
+        expect(m.k).toBe(`near|${s3.draft!.year}|${g + 1}|${man}|${out.draft!.at}`);
         expect(m.text).toMatch(/\bthree\b/i);
         expect(m.text).toContain(lastOf(s3, man));
       }

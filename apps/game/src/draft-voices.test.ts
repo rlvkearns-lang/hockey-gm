@@ -2,6 +2,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { DraftReply, Summary, TalkThreadView } from './protocol';
 import { rig, saves } from './ui/test-rig';
+import { draftDayView as draftDayViewOf } from './views-draft';
 
 let closed = '';
 beforeAll(() => { closed = saves().closed; }, 120000);
@@ -184,7 +185,7 @@ describe('the lines while another team is on the clock', () => {
         seen++;
       }
       // Newest first among what the league made for this draft since his last pick.
-      const mine = lines.filter((m) => Number(m.k!.split('|')[2]) > 0).sort((a, b) => b.id - a.id).slice(0, 3).map((m) => m.id);
+      const mine = lines.filter((m) => m.kind === 'gone' || m.k!.split('|')[4] === String(st.draft!.at)).sort((a, b) => b.id - a.id).slice(0, 3).map((m) => m.id);
       expect(d.waiting.map((w) => w.id)).toEqual(mine);
       expect(d.voices).toEqual([]);
     }
@@ -223,5 +224,54 @@ describe('the lines while another team is on the clock', () => {
     const r = table([7]);
     const d = waitFor(r, 12);
     for (const w of d.waiting) expect(w.text).not.toMatch(/\bclubs?\b/i);
+  });
+});
+
+describe('a near line only while its count is true', () => {
+  const stateOf = (r: ReturnType<typeof rig>) => r.handler.state()!;
+  /** Plays single picks until a `near` line stands in the view; returns it. */
+  function withNear(r: ReturnType<typeof rig>) {
+    for (let i = 0; i < 12; i++) {
+      const d = sim(r, 'next').board.day!;
+      if (d.onClock?.mine) return null;
+      const m = stateOf(r).talk!.messages.filter((x) => x.kind === 'near' && x.k!.split('|')[4] === String(stateOf(r).draft!.at)).at(-1);
+      if (m !== undefined && d.waiting.some((w) => w.id === m.id)) return m;
+    }
+    return null;
+  }
+  it('is out of the band after one more pick by anyone, and still in the Talk thread', () => {
+    const r = table([7, 8, 9]);
+    const m = withNear(r)!;
+    expect(m).not.toBeNull();
+    expect(m!.k!.split('|')).toHaveLength(5);
+    const d = sim(r, 'next').board.day!;
+    expect(d.waiting.map((w) => w.id)).not.toContain(m!.id);
+    const thread = r.call<TalkThreadView>({ type: 'get', view: { kind: 'talkThread', who: m!.who } });
+    expect(thread.lines.map((l) => l.id)).toContain(m!.id);
+  });
+  it('is out when the pick it counts to is no longer his team\'s, and a save from before the count has none in the band', () => {
+    const r = table([7, 8, 9]);
+    const m = withNear(r)!;
+    const st = stateOf(r);
+    const gm = Number(m.k!.split('|')[2]);
+    const traded = { ...st, draft: { ...st.draft!, picks: st.draft!.picks.map((p) => (p.overall === gm ? { ...p, club: 'TOR' } : p)) } };
+    expect(draftDayViewOf(traded)!.waiting.map((w) => w.id)).not.toContain(m.id);
+    expect(draftDayViewOf(st)!.waiting.map((w) => w.id)).toContain(m.id);
+    const old = { ...st, talk: { ...st.talk!, messages: st.talk!.messages.map((x) => (x.id === m.id ? { ...x, k: m.k!.split('|').slice(0, 4).join('|') } : x)) } };
+    expect(draftDayViewOf(old)!.waiting.map((w) => w.id)).not.toContain(m.id);
+  });
+  it('a gone line written after his last pick is in the band, and one from before it is not', () => {
+    const r = table([7, 20]);
+    sim(r, 'mine');
+    r.call<DraftReply>({ type: 'draftStaffPick' });
+    sim(r, 'next');
+    const st = stateOf(r);
+    expect(st.draft!.picks[st.draft!.at]!.club).not.toBe('VAN');
+    const base = st.talk!.messages.find((m) => m.kind === 'draft' && m.from === 'them')!;
+    const line = (id: number, overall: number) => ({ ...base, id, kind: 'gone' as const, k: `gone|${st.draft!.year}|${overall}|${base.prospect!.id}`, ai: undefined });
+    const last = st.draft!.at;
+    const held = { ...st, talk: { ...st.talk!, messages: [...st.talk!.messages, line(9001, last - 1), line(9002, last)] } };
+    // His last pick is overall 8 (the index 7); a line for the pick taken after it counts, one for the pick before does not.
+    expect(draftDayViewOf(held)!.waiting.map((w) => w.id)).toEqual([9002]);
   });
 });

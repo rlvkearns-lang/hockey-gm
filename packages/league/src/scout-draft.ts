@@ -288,7 +288,7 @@ function waitVoice(st: LeagueState, pick: DraftPick, taken: Prospect, wrote: Map
     // Each sentence starts with a capital (a slot may open one: "two more to go").
     const text = said.replace(/(^|[.?!:] )([a-z])/g, (_, a: string, b: string) => a + b.toUpperCase());
     heard.push(text);
-    out = say(out, { who: v.scout, from: 'them', kind: v.kind, prospect: { id: v.p.id, name: v.p.name }, feeling: v.w.feeling!, text, k: `${v.kind}|${d.year}|${v.kind === 'gone' ? pick.overall : gm}|${v.p.id}` });
+    out = say(out, { who: v.scout, from: 'them', kind: v.kind, prospect: { id: v.p.id, name: v.p.name }, feeling: v.w.feeling!, text, k: v.kind === 'gone' ? `gone|${d.year}|${pick.overall}|${v.p.id}` : `near|${d.year}|${gm}|${v.p.id}|${d.at}` });
   }
   return out;
 }

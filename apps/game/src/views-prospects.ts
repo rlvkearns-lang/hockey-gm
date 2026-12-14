@@ -54,7 +54,7 @@ export function draftBoardView(st: LeagueState, past?: readonly CompPlayer[]): D
     const p = byId.get(id)!;
     return p.club === null ? [rowOf(st, p, i + 1, past)] : [];
   });
-  const day = draftDayView(st);
+  const day = draftDayView(st, past);
   const picks = day === null ? [] : day.picks.filter((k) => k.mine && k.prospect === null).map((k) => k.overall);
   return { year, rows, leagues: [...new Set(rows.map((r) => r.league))].sort((a, b) => a.localeCompare(b)), picks, ...(day === null ? {} : { day }) };
 }
@@ -156,7 +156,7 @@ export function prospectPanelView(st: LeagueState, id: string, past?: readonly C
     ? [{ k: 'GP', v: String(gp) }, { k: 'SV%', v: row.savePct === null ? '—' : row.savePct.toFixed(3).replace(/^0/, '') }]
     : [{ k: 'GP', v: String(gp) }, { k: 'G', v: String(row.g) }, { k: 'A', v: String(row.a) }, { k: 'P', v: String(row.p) },
       ...(row.plusMinus === null ? [] : [{ k: '+/−', v: signed(row.plusMinus) }])];
-  const day = draftDayView(st);
+  const day = draftDayView(st, past);
   const clock = day === null ? null : day.onClock;
   const canDraft = day !== null && !day.done && !day.auto && clock !== null && clock.mine && p.club === null && p.year === day.year;
   const rep = real || !v.scouted ? null : report(st, p, past);
@@ -164,7 +164,7 @@ export function prospectPanelView(st: LeagueState, id: string, past?: readonly C
   let ai = aiOf(st, p, rep, v.scouted && !old ? v.ourRank : null, v.scouted && !old ? v.consensus : null);
   // His letter of today's key is the note: its AI words are the note's, and the AI is asked for it with what he said before.
   if (t.msg !== null) {
-    const asked = promptOf(st, t.msg);
+    const asked = promptOf(st, t.msg, past);
     // The letter's own AI words or none: never an older panel note's words over the letter (the panel and Talk show the same words).
     if (asked !== null || t.msg.ai !== undefined) ai = { k: t.msg.k!, text: t.msg.ai ?? null, prompt: asked?.prompt ?? ai?.prompt ?? '' };
   }
