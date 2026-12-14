@@ -296,7 +296,7 @@ export const BLUNT: Bank = {
       'The board leaves him out of round one. Their loss.',
       "Board sleeps on him. We don't.",
       'Get him late. Thank me later.',
-      '{last} is past round one on the board. Grab him.',
+      '{last} sits outside round one on the board. Grab him.',
       "hedge|Could be a sleeper. Don't wait.",
       'sure|Sleeper. Easy call.',
     ],

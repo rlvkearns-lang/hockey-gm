@@ -295,7 +295,7 @@ export const SALESMAN: Bank = {
       'A steal past round one on the board.',
       'The board has him after the first round. Grab him there and thank me later.',
       'Outside the first round on the board, and a bargain at that price.',
-      '{last} is past round one on the board, and that is a gift.',
+      'The board has {last} outside round one? That is a gift, my friend.',
       'He is a sleeper, and I love selling sleepers.',
       'hedge|A sleeper, I think, and the board has him past round one.',
       'sure|A steal outside round one on the board, and I am sure of it.',

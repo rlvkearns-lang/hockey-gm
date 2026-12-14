@@ -53,7 +53,7 @@ export const PLAIN: Bank = {
     ],
     physical: [
       'The physical side of the game is a plus for him.',
-      'He is a physical player, and it helps him.',
+      'He handles the hard side of the game well.',
       'He is a tough kid to play against.',
       'strong|He is strong on his skates and hard to move off the puck.',
       'pest|He gets under the skin of the other team and does not back down.',
@@ -70,13 +70,13 @@ export const PLAIN: Bank = {
     mind: [
       'The mental side of his game is a strength.',
       'He brings a good head to the rink.',
-      'Between the ears, he is ahead of most.',
+      'The way he goes about his game is a plus.',
       'smart|He reads the play a step ahead of most.',
       'compete|He works every shift and never coasts.',
       'disciplined|He stays out of the box and out of trouble.',
     ],
     fitness: [
-      'He has a big motor and never seems to tire.',
+      'He has a big motor and does not tire.',
       'He keeps going long after others have faded.',
       'His legs are still going in the third period.',
       'He can play big minutes and keep his pace.',

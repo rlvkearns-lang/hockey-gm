@@ -295,7 +295,7 @@ export const SKEPTIC: Bank = {
       'Past round one on the board, and better than that.',
       'I doubted him too. The board has him outside round one, and I would take him earlier.',
       'He sits outside the first round on the board, and he should not.',
-      '{last} is past round one on the board, and the board is wrong.',
+      'The board keeps {last} outside round one. I doubt the board on this one.',
       'A sleeper, which I almost never say.',
       'hedge|A sleeper, possibly; the board has him past round one.',
       'sure|Outside the first round on the board. That will not last.',

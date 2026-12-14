@@ -145,7 +145,7 @@ export const OLD_SCHOOL: Bank = {
       'He plays the position the way the old pros did.',
       'gPlaysPuck|Stops it behind the net and moves it, a lost art these days.',
       'gCalm|Let one in and he just taps the posts and gets on with it.',
-      'gCalm|Nothing fazes him in there, and he makes no fuss about it.',
+      'gCalm|Tie game late in the third, and he looked like he was out for a morning skate.',
     ],
   },
   worry: {

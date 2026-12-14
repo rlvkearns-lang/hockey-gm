@@ -52,7 +52,7 @@ export const TEACHER: Bank = {
       'bigAndMoves tall|He has learned to move a big frame well, which most big kids never do.',
     ],
     physical: [
-      'His body is built for the hard parts of the game.',
+      'He has the right habits for the hard parts of the game.',
       'The physical lessons have sunk in.',
       'When the game gets physical, he holds up.',
       'strong|He keeps a wide base and low hips, so he is hard to move.',
@@ -97,7 +97,7 @@ export const TEACHER: Bank = {
       'He is young for the class, so the lessons have time to take.',
       'His age is a gift; there is time to build good habits.',
       'Being young, he has years of learning ahead.',
-      'He is young enough to unlearn a bad habit or two.',
+      'He is young enough that his habits can still be shaped.',
     ],
     league: [
       'He plays in a strong league, a tough classroom every night.',
