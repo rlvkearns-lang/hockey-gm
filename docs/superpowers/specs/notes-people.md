@@ -150,3 +150,8 @@ Proposed shape **[my call, not yet agreed]**:
 - Line-ups, a setting with three levels: coach decides (default; the GM makes requests such as "more minutes for the rookie"); GM sets them but the coach has feelings about it (overruling him often costs trust, and players know who benched them); full manual control with no relationship cost, for players who just want to set lines.
 - The coach's choices come from his style and what he values (veterans over kids, defence first, rides his top line), which is why hiring the right coach matters.
 - Owner agreed (2026-11-23): the three-level line-up setting, and coach requests as described above.
+
+## Communication moves up (owner, 2026-12-14)
+
+- Owner: "maybe we should work on the communication section earlier than we thought originally, because trades and stuff build off of it". With, the same day (in `notes-league.md`): the game is "storyline focused"; people "are not planned, or scripted things"; the AI speaks for people by default, no switch; people talk like humans and do not prove what they are; weights, not nevers and always.
+- **[my call]** The order is in `working-agreement.md` ("Communication moves up"). The first part is the base every later talk stands on (messages, memory, one way to speak), with the scouts and the other GMs as its first people; the trade screens are built after it. The "templates always, optional AI key" line in the feed section above is replaced by the AI-by-default rule.

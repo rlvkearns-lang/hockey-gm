@@ -67,3 +67,15 @@ Decided:
 - The scheduled run is on (owner, same day); work goes on while he is away.
 
 Order from here **[my call, told to the owner]**: (1) the stats sim, tuned to NHL numbers; (2) the season with the 32 real clubs: ratings from real stats, schedule, standings, playoffs, stat lines, run any club (Vancouver by default), sim a day, a week or the rest, a plain tables page, new game; (3) the GM job: trades, draft, contracts and cap on the real data; the expansion start with the colour-in logo picker; (4) people, then the friends league. Work is on the branch `season` (off `main`, with the real-league snapshot merged in).
+
+## Communication moves up (owner, 2026-12-14)
+
+The owner: "maybe we should work on the communication section earlier than we thought originally, because trades and stuff build off of it". Earlier the same day: "i want this game to be like a storyline focused game, almost."; "these people we are talking to and watching play and managers and scouts are not planned, or scripted things".
+
+Order from here **[my call, told to the owner]**:
+
+1. Finish the scout's note (plan `2026-12-14-scout-note.md`) and publish it.
+2. The trade engine's last two tasks (computer teams trade with each other and call the GM; the scorecard with trades on). No talk in them; they run while the Communication design is written.
+3. Communication, first part: one place where people reach the GM (messages, a thread per person), what each person remembers of his dealings with the GM, and one way for a person to speak (the AI from what the game knows he knows and feels, built-in words first and when the AI is not there). First people on it: the scouts (the trip report, "this is the kid I was talking about", the must-draft push, a scout's record) and the other GMs (a lasting personality, a memory of the GM, a reason with a no, a counter).
+4. The trade screens, built on it: finding a trade is talking to a GM, not filling in a form.
+5. Players and agents on the same base (feelings, promises, check-ins, the re-signing talks moved onto it), then the rest of the people notes (word getting around, the team owner, the feed, the media, the coach), the farm team and injuries, the expansion start, the friends league.
