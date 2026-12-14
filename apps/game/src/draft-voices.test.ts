@@ -154,3 +154,74 @@ describe('the voices on the clock', () => {
     expect(say(sim(r, 'mine')).join(' ')).not.toMatch(/\bclubs?\b/i);
   });
 });
+
+describe('the lines while another team is on the clock', () => {
+  /** Plays the picks one at a time until the view has waiting lines (or the GM comes on the clock). */
+  function waitFor(r: ReturnType<typeof rig>, max = 40) {
+    for (let i = 0; i < max; i++) {
+      const d = sim(r, 'next').board.day!;
+      if (d.waiting.length > 0) return d;
+      if (d.onClock?.mine) return d;
+    }
+    return r.call<{ day: DraftReply['board']['day'] }>({ type: 'get', view: { kind: 'draftBoard' } }).day!;
+  }
+  it('are the near and gone lines made since his last pick, newest first, at most three, from the state', () => {
+    const r = table([7]);
+    let seen = 0;
+    for (let i = 0; i < 12; i++) {
+      const d = sim(r, 'next').board.day!;
+      if (d.onClock?.mine) break;
+      const st = r.handler.state()!;
+      const lines = st.talk!.messages.filter((m) => m.kind === 'near' || m.kind === 'gone');
+      expect(d.waiting.length).toBeLessThanOrEqual(3);
+      expect(d.waiting.map((w) => w.id)).toEqual([...d.waiting.map((w) => w.id)].sort((a, b) => b - a));
+      for (const w of d.waiting) {
+        const m = lines.find((x) => x.id === w.id)!;
+        expect(m.from).toBe('them');
+        expect(w.text).toBe(m.text);
+        expect(w.ai?.k).toBe(m.k);
+        expect(w.ai?.prompt).toContain(m.kind === 'gone' ? 'A player you wanted has just been taken by another team.' : 'Your team picks soon and a player you want is still there.');
+        seen++;
+      }
+      // Newest first among what the league made for this draft since his last pick.
+      const mine = lines.filter((m) => Number(m.k!.split('|')[2]) > 0).sort((a, b) => b.id - a.id).slice(0, 3).map((m) => m.id);
+      expect(d.waiting.map((w) => w.id)).toEqual(mine);
+      expect(d.voices).toEqual([]);
+    }
+    expect(seen).toBeGreaterThan(0);
+  });
+  it('leave the band when his pick comes up and do not come back after he has picked', () => {
+    const r = table([7]);
+    const d = waitFor(r, 12);
+    expect(d.waiting.length).toBeGreaterThan(0);
+    const on = sim(r, 'mine').board.day!;
+    expect(on.onClock!.mine).toBe(true);
+    expect(on.waiting).toEqual([]);
+    const after = r.call<DraftReply>({ type: 'draftStaffPick' }).board.day!;
+    expect(after.onClock!.mine).toBe(false);
+    const stamp = after.picks.find((p) => p.mine && p.prospect !== null)!.overall;
+    for (const w of after.waiting) expect(Number(r.handler.state()!.talk!.messages.find((m) => m.id === w.id)!.k!.split('|')[2])).toBeGreaterThan(stamp);
+  });
+  it('are none with auto draft on and none in a finished draft', () => {
+    const r = table([7]);
+    r.call({ type: 'draftAuto', on: true });
+    expect(sim(r, 'next').board.day!.waiting).toEqual([]);
+    expect(sim(r, 'end').board.day!.waiting).toEqual([]);
+  });
+  it('are marked heard (once) by talkHeard, and no other kind of line is', () => {
+    const r = table([7]);
+    const d = waitFor(r, 12);
+    const ids = d.waiting.map((w) => w.id);
+    expect(ids.length).toBeGreaterThan(0);
+    const before = unread(r);
+    expect(r.call<{ summary: Summary }>({ type: 'talkHeard', ids }).summary.unread).toBe(before - ids.length);
+    expect(r.call<{ summary: Summary }>({ type: 'talkHeard', ids }).summary.unread).toBe(before - ids.length);
+    const letter = r.handler.state()!.talk!.messages.find((m) => m.kind !== 'draft' && m.kind !== 'near' && m.kind !== 'gone' && m.from === 'them' && m.read !== true)!;
+    expect(r.call<{ summary: Summary }>({ type: 'talkHeard', ids: [letter.id] }).summary.unread).toBe(before - ids.length);
+  });
+  it('say "team", never "club", in their words', () => {
+    const r = table([7]);
+    const d = waitFor(r, 12);
+    for (const w of d.waiting) expect(w.text).not.toMatch(/\bclubs?\b/i);
+  });
+});

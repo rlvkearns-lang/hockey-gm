@@ -680,6 +680,8 @@ export type DraftDayView = {
   wait: { seconds: number; timeout: boolean } | null;
   /** What the scouts say about the pick now on the clock (the GM's own, auto off): strongest first. `who`: the scout's id, `name` his name; `ai` while the AI may still be asked for the line. */
   voices: { id: number; who: string; name: string; text: string; prospect: { id: string; name: string }; ai: { k: string; prompt: string } | null }[];
+  /** What the scouts said while another team is on the clock (`near`, `gone`): those made since the GM's last pick, newest first, at most three; none while his team is on the clock. */
+  waiting: DraftDayView['voices'];
 };
 /** One team's prospects, best estimate first. */
 export type ProspectsView = { club: string; name: string; rows: ProspectRow[] };

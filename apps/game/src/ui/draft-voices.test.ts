@@ -168,3 +168,70 @@ describe('the band', () => {
     expect($$(root, '.voice-text').map(text)).not.toContain(v[0]!.text);
   });
 });
+
+/** The closed season with the lottery turned over, a pick of the GM's team at the eighth place, and the picks played until a scout has something to say while another team is on the clock. */
+function waiting() {
+  const j = JSON.parse(closed) as { draft: { picks: { club: string }[] } };
+  j.draft.picks[7]!.club = 'VAN';
+  const rg = open(JSON.stringify(j));
+  rg.call({ type: 'lotteryReveal', all: true });
+  for (let i = 0; i < 12; i++) {
+    rg.call({ type: 'draftSim', until: 'next' });
+    const d = board(rg).day!;
+    if (d.waiting.length > 0 || d.onClock?.mine) break;
+  }
+  return rg;
+}
+
+describe('the band while another team is on the clock', () => {
+  it('draws the waiting lines where the voices go: the scout small, his words, the kid as the link; heard once', async () => {
+    const rg = waiting();
+    const w = board(rg).day!.waiting;
+    expect(w.length).toBeGreaterThan(0);
+    const before = rg.call<{ unread: number }>({ type: 'get', view: { kind: 'summary' } }).unread;
+    const root = await page(draftPage, rg.app);
+    const band = $(root, '[data-voices]');
+    const lines = $$(band, '.voice');
+    expect(lines).toHaveLength(w.length);
+    lines.forEach((l, i) => {
+      expect(text($(l, '.voice-who'))).toBe(w[i]!.name);
+      expect(text($(l, '.voice-text'))).toBe(w[i]!.text);
+      expect($(l, 'a.voice-man').getAttribute('href')).toBe(`#/prospect/${encodeURIComponent(w[i]!.prospect.id)}`);
+    });
+    expect(text(band)).not.toMatch(/\bclubs?\b|gem|bust/i);
+    expect(rg.sent.filter((m) => m.type === 'talkHeard')).toHaveLength(1);
+    expect(rg.call<{ unread: number }>({ type: 'get', view: { kind: 'summary' } }).unread).toBe(before - w.length);
+    await page(draftPage, rg.app);
+    expect(rg.sent.filter((m) => m.type === 'talkHeard')).toHaveLength(2);
+    expect(text($(root, '.draft-bar'))).toContain('On the clock');
+  });
+  it("opening a waiting kid's panel leaves the page as it was", async () => {
+    const rg = waiting();
+    const root = await page(draftPage, rg.app);
+    const n = $$(root, '.voice').length;
+    await click($(root, '.voice a.voice-man'));
+    expect($(root, '.pb-side').classList.contains('open')).toBe(true);
+    expect(rg.went).toEqual([]);
+    expect($$(root, '.voice')).toHaveLength(n);
+  });
+  it('asks the AI for a waiting line as for a voice, and sets its words as text', async () => {
+    const rg = waiting();
+    const w = board(rg).day!.waiting;
+    const asked: string[] = [];
+    (globalThis as { claude?: unknown }).claude = { use: async () => async (p: string) => { asked.push(p); return { text: 'He is <b>x</b> the one.', truncated: false }; } };
+    const root = await page(draftPage, rg.app);
+    await flush();
+    expect(asked.filter((p) => /A player you wanted has just been taken|Your team picks soon/.test(p))).toHaveLength(w.filter((x) => x.ai !== null).length);
+    for (const l of $$(root, '.voice-text')) { expect(l.querySelector('b')).toBeNull(); expect(text(l)).toContain('the one'); }
+  });
+  it('takes the lines away when his pick comes up and shows his voices', async () => {
+    const rg = waiting();
+    const root = await page(draftPage, rg.app);
+    expect($$(root, '.voice').length).toBeGreaterThan(0);
+    rg.call({ type: 'draftSim', until: 'mine' });
+    const root2 = await page(draftPage, rg.app);
+    const v = board(rg).day!;
+    expect(v.waiting).toEqual([]);
+    expect($$(root2, '.voice').map((e) => text($(e, '.voice-text')))).toEqual(v.voices.map((x) => x.text));
+  });
+});

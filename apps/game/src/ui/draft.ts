@@ -52,12 +52,12 @@ function clockBand(app: App, d: DraftDayView, act: (ask: () => ReturnType<App['c
 }
 
 /**
- * What the scouts say while the GM's team is on the clock: one line a voice, his name small, his words, the kid's name as a link that opens his panel (the Draft button there takes him).
+ * What the scouts say while the GM's team is on the clock, or what they said since his last pick while another is: one line a voice, his name small, his words, the kid's name as a link that opens his panel (the Draft button there takes him).
  * Nothing is drawn when nobody speaks. The words are only ever set as text; the AI is asked for them as on the Talk page.
  */
-function voicesBand(v: DraftDayView, open: (id: string) => void): HTMLElement | null {
-  if (v.voices.length === 0) return null;
-  return h('div', { class: 'voices', 'data-voices': '' }, ...v.voices.map((x) => {
+function voicesBand(lines: Voice[], open: (id: string) => void): HTMLElement | null {
+  if (lines.length === 0) return null;
+  return h('div', { class: 'voices', 'data-voices': '' }, ...lines.map((x) => {
     const box = h('div', { class: 'voice', 'data-msg': x.id }, h('span', { class: 'voice-who' }, x.name), h('span', { class: 'voice-text' }));
     putWords(box.querySelector('.voice-text')!, x.text, x, open);
     return box;
@@ -147,7 +147,9 @@ export async function draftPage(app: App, root: HTMLElement): Promise<void> {
       render: (r) => h('button', { type: 'button', class: 'mini primary', 'data-act': 'draft', 'aria-label': `Draft ${r.name}`, onclick: () => draftIt(r) }, 'Draft'),
     }] : [];
     const panel = day === undefined ? null : picksPanel(day);
-    const voices = day === undefined || day.done ? null : voicesBand(day, (id) => openPanel(id));
+    // His scouts' voices on his own pick; while another team is on the clock, what they said since his last pick.
+    const said = day === undefined || day.done ? [] : mineOnClock ? day.voices : day.waiting;
+    const voices = voicesBand(said, (id) => openPanel(id));
     const oldBox = root.querySelector<HTMLElement>('.picks');
     root.replaceChildren(...[
       h('div', { class: 'page-head' }, h('div', { class: 'head-title' }, h('h1', null, 'Draft'), h('span', { class: 'draft-year num' }, String(v.year))), picksStrip(v.picks)),
@@ -157,9 +159,9 @@ export async function draftPage(app: App, root: HTMLElement): Promise<void> {
       prospectBoard(app, v.rows, state, { mode: 'rank', leagues: v.leagues, extra, expose: (open) => { openPanel = open; }, ...(mineOnClock ? { onDraft: draftIt } : {}) })].filter((x): x is HTMLElement => x !== null));
     keepPicksScroll(oldBox, root.querySelector<HTMLElement>('.picks'));
     if (day !== undefined) {
-      void askLines(app, root, day.voices, (el, text, l) => putWords(el, text, l, (id) => openPanel(id)));
+      void askLines(app, root, said, (el, text, l) => putWords(el, text, l, (id) => openPanel(id)));
       // The band has painted these lines: they are read in Talk (once each).
-      const fresh = day.voices.map((x) => x.id).filter((id) => !heard.has(id));
+      const fresh = said.map((x) => x.id).filter((id) => !heard.has(id));
       if (fresh.length > 0) {
         for (const id of fresh) heard.add(id);
         void app.client.talkHeard(fresh).then((r) => { app.setSummary(r.summary); if (app.summary !== null) void autosave(app.summary); }).catch(() => { for (const id of fresh) heard.delete(id); });

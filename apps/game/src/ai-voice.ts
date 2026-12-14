@@ -128,16 +128,17 @@ export function monthPhrase(date: string, off = false): string {
 
 /** What he said to the GM before about this man: the date as words and the words shown. */
 export type Before = { date: string; off?: boolean; draft?: boolean; text: string };
-export type MessagePrompt = { kind: 'trip' | 'again' | 'asked' | 'reply' | 'draft' | 'after' | 'me'; before: readonly Before[]; /** A draft line: what he means to say at the table (his built-in words). */ meant?: string };
+export type MessagePrompt = { kind: 'trip' | 'again' | 'asked' | 'reply' | 'draft' | 'after' | 'near' | 'gone' | 'me'; before: readonly Before[]; /** A draft line: what he means to say at the table (his built-in words). */ meant?: string };
 
 /**
  * What Claude is asked for one message: the scout prompt the panel builds, and, when he wrote about this man before, up to three of those lines with the month they were said in. A
  * letter after he saw him again says so. A line at the draft table is two short sentences at most, from the same notes.
  */
 export function promptForMessage(f: Facts, m: MessagePrompt): string {
-  if (m.kind === 'draft') {
+  if (m.kind === 'draft' || m.kind === 'near' || m.kind === 'gone') {
     const head = [
-      "You are a hockey scout at your team's draft table, and your team is on the clock.",
+      ...(m.kind === 'draft' ? ["You are a hockey scout at your team's draft table, and your team is on the clock."]
+        : ["You are a hockey scout at your team's draft table.", m.kind === 'gone' ? 'A player you wanted has just been taken by another team.' : 'Your team picks soon and a player you want is still there.']),
       'You speak up to your general manager about a draft prospect, the way you would across a table.',
       'One or two short sentences, under 160 characters, plain text, no quotation marks, no lists.',
       LEAN[f.feeling],

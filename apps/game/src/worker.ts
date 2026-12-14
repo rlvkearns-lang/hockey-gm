@@ -23,6 +23,9 @@ import { buyOutCostView, contractsView, freeAgentsView } from './views-market';
 import { linesView, playerCard, playerView, rosterView, scratch, tacticsView } from './views-club';
 import { playoffsView, statsView } from './views-stats';
 
+/** A line the draft page's band paints, and so marks heard: a scout's own line at the table, or while another team picks. */
+const isBandLine = (m: { kind: string; from: string }): boolean => (m.kind === 'draft' || m.kind === 'near' || m.kind === 'gone') && m.from === 'them';
+
 const now = (): number => (typeof performance !== 'undefined' ? performance.now() : 0);
 
 /**
@@ -189,10 +192,10 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
         return reply;
       }
       case 'talkHeard': {
-        // The band painted these lines: they are read (only the scouts' own `draft` lines, only those not read yet).
+        // The band painted these lines: they are read (only the scouts' own `draft`, `near` and `gone` lines, only those not read yet).
         const held = need(), t = held.talk, ids = new Set(msg.ids);
-        if (t !== undefined && t.messages.some((m) => ids.has(m.id) && m.kind === 'draft' && m.from === 'them' && m.read !== true)) {
-          state = { ...held, talk: { ...t, messages: t.messages.map((m) => (ids.has(m.id) && m.kind === 'draft' && m.from === 'them' && m.read !== true ? { ...m, read: true as const } : m)) } };
+        if (t !== undefined && t.messages.some((m) => ids.has(m.id) && isBandLine(m) && m.read !== true)) {
+          state = { ...held, talk: { ...t, messages: t.messages.map((m) => (ids.has(m.id) && isBandLine(m) && m.read !== true ? { ...m, read: true as const } : m)) } };
         }
         const reply: TalkReply = { summary: summary(need()) };
         return reply;

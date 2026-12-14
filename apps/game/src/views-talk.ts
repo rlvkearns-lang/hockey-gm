@@ -22,7 +22,7 @@ const shown = (m: Message): string => m.ai ?? m.text;
 
 /** A line's date: "Dec 14" (with the year when it is not this year's), "Off-season" for a summer line, "Draft 2027" at the draft. */
 function dateOf(st: LeagueState, m: Message): string {
-  if (m.kind === 'draft' || m.kind === 'after') {
+  if (m.kind === 'draft' || m.kind === 'after' || m.kind === 'near' || m.kind === 'gone') {
     const year = m.k?.split('|')[1];
     if (year !== undefined && /^\d{4}$/.test(year)) return `Draft ${year}`;
   }
@@ -49,27 +49,29 @@ const answerable = (m: Message): boolean => m.from === 'them' && m.prospect !== 
 function factsOf(st: LeagueState, m: Message): { facts: Facts; before: Before[]; meant?: string } | null {
   if (m.from !== 'them' || m.ai !== undefined || m.k === undefined || m.prospect === undefined) return null;
   const letter = m.kind === 'trip' || m.kind === 'again' || m.kind === 'reply';
-  const draft = m.kind === 'draft';
+  const draft = m.kind === 'draft' || m.kind === 'near' || m.kind === 'gone', gone = m.kind === 'gone';
   if (!letter && !draft) return null;
   const scout = (st.scouts ?? []).find((s) => s.id === m.who);
   const p = (st.prospects ?? []).find((q) => q.id === m.prospect!.id);
-  if (scout === undefined || p === undefined || ofOlderClass(st, p) || p.club !== null || p.year !== classYear(st)) return null;
+  if (scout === undefined || p === undefined || ofOlderClass(st, p) || (p.club !== null && !gone) || p.year !== classYear(st)) return null;
   if (draft) {
     const d = st.draft, year = Number(m.k.split('|')[1]);
     if (d === undefined || d === null || d.done || d.year !== year) return null;
   }
-  const v = staffView(st, p);
+  // A kid already taken (a `gone` line) is read as he stood a moment before: still unpicked, so the notes the line is written from are his.
+  const man = p.club !== null ? { ...p, club: null } : p;
+  const v = staffView(st, man);
   if (!v.scouted) return null;
   // A letter is asked for only while the staff knows him as the letter's key says; a thin letter ("not much to tell you") is not put in other words.
-  const now = report(st, p);
+  const now = report(st, man);
   if (letter && (now === null || saidKey(now) !== m.k || isThinLine(m.text))) return null;
   // The facts are the ones a letter is written from (the speaking gate lifted); a draft line stands on what the staff has said of him.
-  const rep = letterReport(st, p);
+  const rep = letterReport(st, man);
   if (rep === null || rep.said === null || rep.facts === null || rep.said.by !== scout.name) return null;
   const persona = personasOf(st.seed, st.scouts ?? []).get(scout.id);
   if (persona === undefined) return null;
   const before: Before[] = earlier(st, m.who, p.id).filter((x) => x.from === 'them' && x.id < m.id && x.kind !== 'me' && !isThinLine(x.text))
-    .map((x) => ({ date: x.date, ...(x.off === true ? { off: true } : {}), ...(x.kind === 'draft' || x.kind === 'after' ? { draft: true } : {}), text: shown(x) }));
+    .map((x) => ({ date: x.date, ...(x.off === true ? { off: true } : {}), ...(x.kind === 'draft' || x.kind === 'after' || x.kind === 'near' || x.kind === 'gone' ? { draft: true } : {}), text: shown(x) }));
   return {
     facts: { last: p.name.split(' ').slice(1).join(' ') || p.name, facts: rep.facts, character: rep.character?.words ?? [], ours: v.ourRank, board: v.consensus, feeling: draft ? m.feeling ?? rep.said.feeling : rep.said.feeling, talk: persona.talk, tone: persona.tone },
     before, ...(draft ? { meant: m.text } : {}),
@@ -78,8 +80,6 @@ function factsOf(st: LeagueState, m: Message): { facts: Facts; before: Before[];
 
 /** The prompt that asks the AI for one message, with what the scout said before about the man; null when it is not to be asked. */
 export function promptOf(st: LeagueState, m: Message): { k: string; prompt: string } | null {
-  // A line while another team picks (`near`, `gone`) is not asked for yet: its frame comes with the band that shows it.
-  if (m.kind === 'near' || m.kind === 'gone') return null;
   const f = factsOf(st, m);
   return f === null || m.k === undefined ? null : { k: m.k, prompt: promptForMessage(f.facts, { kind: m.kind, before: f.before, ...(f.meant === undefined ? {} : { meant: f.meant }) }) };
 }

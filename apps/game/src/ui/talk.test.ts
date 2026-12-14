@@ -128,6 +128,28 @@ describe('a thread', () => {
     const lines = talkThreadView(st, who).lines;
     expect(lines.at(-2)!.date).toBe('Off-season');
     expect(lines.at(-1)!.date).toBe('Draft 2027');
+    st = say(st, { who, from: 'them', kind: 'near', prospect: man, text: 'Still there.', k: 'near|2027|40|x' });
+    st = say(st, { who, from: 'them', kind: 'gone', prospect: man, text: 'He went.', k: 'gone|2027|38|x' });
+    expect(talkThreadView(st, who).lines.slice(-2).map((l) => l.date)).toEqual(['Draft 2027', 'Draft 2027']);
+  });
+  it('a near and a gone line are asked for with the draft frame and their own second sentence; a gone kid is already taken', () => {
+    let st = stateOf(mid);
+    const m = st.talk!.messages.find((x) => x.kind === 'trip' && x.k !== undefined && x.knew !== undefined && x.knew.seen >= 2 && x.prospect !== undefined)!;
+    st = { ...st, draft: { year: 2027, lottery: [], picks: [], at: 0, done: false, auto: false } as never };
+    const p = st.prospects!.find((q) => q.id === m.prospect!.id)!;
+    let asked = 0;
+    for (const kind of ['near', 'gone'] as const) {
+      const held = kind === 'gone' ? { ...st, prospects: st.prospects!.map((q) => (q.id === p.id ? { ...q, club: 'TOR' } : q)) } : st;
+      const s2 = say(held, { who: m.who, from: 'them', kind, prospect: m.prospect!, feeling: m.feeling ?? 'for', text: 'He is my man here.', k: `${kind}|2027|9|${p.id}` });
+      const last = talkThreadView(s2, m.who).lines.at(-1)!;
+      if (last.ai === null) throw new Error(`${kind} line is not asked for`);
+      asked++;
+      expect(last.ai.prompt.startsWith("You are a hockey scout at your team's draft table. ")).toBe(true);
+      expect(last.ai.prompt).toContain(kind === 'gone' ? 'A player you wanted has just been taken by another team.' : 'Your team picks soon and a player you want is still there.');
+      expect(last.ai.prompt).toContain('What you mean to tell him, in your own words: He is my man here.');
+      expect(last.ai.prompt).not.toMatch(/on the clock/);
+    }
+    expect(asked).toBeGreaterThan(0);
   });
 });
 
@@ -354,6 +376,10 @@ describe('promptForMessage', () => {
     expect(d).toContain('One or two short sentences, under 160 characters');
     expect(d).toContain('add nothing that is not there');
     expect(d).not.toContain('What you told him before');
+    const g = promptForMessage(fa, { kind: 'gone', before: [{ date: '2027-06-20', draft: true, text: 'At the table.' }], meant: 'He went.' });
+    expect(g.split('\n')[0]!.startsWith("You are a hockey scout at your team's draft table. A player you wanted has just been taken by another team. ")).toBe(true);
+    expect(g).toContain('At the draft: At the table.');
+    expect(promptForMessage(fa, { kind: 'near', before: [] }).split('\n')[0]).toContain(' Your team picks soon and a player you want is still there. ');
     expect(promptForMessage(fa, { kind: 'trip', before: [] })).not.toContain('What you told him before');
   });
 });
