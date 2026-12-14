@@ -6,7 +6,7 @@
  */
 import { capNext, upperFor } from './market';
 import { directionIn, assetValue, fills, needsOf, plainValue, prospectValue, playerValue } from './trade-value';
-import { cannotTrade } from './trade';
+import { cannotTrade, tradeStamp } from './trade';
 import { nextSeasonLabel } from './labels';
 import { TUNING } from './tuning';
 import { groupOf, lowerOf } from './value';
@@ -65,7 +65,7 @@ export function dealKey(deal: Deal): string {
 /** Whether the man (or prospect) came to his team by trade fewer than `holdDays` ago. */
 const heldFor = (st: LeagueState, id: string): boolean => {
   const g = st.trade?.got[id];
-  return g !== undefined && g.season === st.season && st.day - g.day < A.holdDays;
+  return g !== undefined && g.season === st.season && tradeStamp(st) - g.day < A.holdDays;
 };
 
 /** A pick of the open draft that was used or is behind the clock. */
@@ -134,22 +134,37 @@ export function untouchable(st: LeagueState, clubId: string): Set<string> {
 
 type Weighed = { get: number; give: number; plainGet: number; plainGive: number };
 
-/**
- * A burden (a man the team values below zero) costs a team under the lower cap limit less: the part of his hit that only brings its payroll up to the floor is no cost to it, so the
- * burden is cut by `gap / hit` (at most all of it), in the team's own values and in the plain ones alike (the floor is a fact about the team, not a view of the man). Nothing else changes.
- */
-function softened(st: LeagueState, t: string, a: Asset, v: number): number {
-  if (v >= 0 || a.kind !== 'player') return v;
-  const gap = lowerOf(upperFor(st)) - capNext(st, t);
-  if (gap <= 0) return v;
+/** A man's cap hit now, less the share the sender keeps. */
+function hitOf(st: LeagueState, a: Asset): number {
+  if (a.kind !== 'player') return 0;
   const hit = holderOf(st, a.id)?.players.find((p) => p.id === a.id)?.contract?.capHit ?? 0;
-  const left = hit * (1 - (a.keep ?? 0));
-  return left <= 0 ? v : v * (1 - Math.min(1, gap / left));
+  return hit * (1 - (a.keep ?? 0));
+}
+
+/**
+ * A burden (a man valued below zero) costs a team under the lower cap limit less. The gap is worked out once for the deal: the lower limit less the team's payroll, less the salary it sends
+ * out in the same deal (a burden only helps the floor by what it adds net), at least 0. It is spent across the burdens the team gets, the biggest hit first: each is cut by `gap / hit` (at most all of it) and the gap drops by his hit. Never above 0.
+ * Used for the team's own values and for the plain ones alike (the floor is a fact about the team, not a view of the man).
+ */
+function soften(st: LeagueState, t: string, gives: Asset[], gets: Asset[], vals: number[]): number[] {
+  if (!vals.some((v) => v < 0)) return vals;
+  let gap = lowerOf(upperFor(st)) - capNext(st, t) - gives.reduce((s, a) => s + hitOf(st, a), 0);
+  if (gap <= 0) return vals;
+  const out = vals.slice();
+  const order = vals.map((v, i) => i).filter((i) => vals[i]! < 0 && gets[i]!.kind === 'player').sort((x, y) => hitOf(st, gets[y]!) - hitOf(st, gets[x]!) || x - y);
+  for (const i of order) {
+    const hit = hitOf(st, gets[i]!);
+    if (hit <= 0) continue;
+    out[i] = vals[i]! * (1 - Math.min(1, gap / hit));
+    gap -= hit;
+    if (gap <= 0) break;
+  }
+  return out;
 }
 
 /** What the team `t` makes of giving `gives` and getting `gets`. */
 function weigh(st: LeagueState, t: string, gives: Asset[], gets: Asset[]): Weighed {
-  const vals = gets.map((a) => softened(st, t, a, val(st, t, a)));
+  const vals = soften(st, t, gives, gets, gets.map((a) => val(st, t, a)));
   const good = vals.filter((v) => v > 0).sort((a, b) => b - a);
   let get = 0;
   good.forEach((v, i) => { get += v * A.fade[Math.min(i, A.fade.length - 1)]!; });
@@ -158,11 +173,13 @@ function weigh(st: LeagueState, t: string, gives: Asset[], gets: Asset[]): Weigh
   get -= A.spot * Math.max(0, bodies);
   let give = 0, plainGive = 0, plainGet = 0;
   for (const a of gives) { give += val(st, t, a); plainGive += plain(st, a); }
-  for (const a of gets) plainGet += softened(st, t, a, plain(st, a));
+  for (const v of soften(st, t, gives, gets, gets.map((a) => plain(st, a)))) plainGet += v;
   return { get, give, plainGet, plainGive };
 }
 
-const enough = (w: Weighed): boolean => w.get >= w.give * (1 + A.margin) && w.plainGet >= w.plainGive - A.sanity * Math.abs(w.plainGive);
+/** What it must get: what it gives and the margin of its size (either sign). */
+const wanted = (give: number): number => give + A.margin * Math.abs(give);
+const enough = (w: Weighed): boolean => w.get >= wanted(w.give) && w.plainGet >= w.plainGive - A.sanity * Math.abs(w.plainGive);
 
 const WORDS: Record<string, Refusal> = { 'Over the cap': 'No cap room' };
 const mapRefusal = (why: string): string => WORDS[why] ?? why;
@@ -204,13 +221,11 @@ export function answer(st: LeagueState, clubId: string, deal: Deal): Answer {
     if (a.kind === 'pick') continue;
     if (keep.has(a.id) || heldFor(st, a.id)) return { yes: false, reason: 'Not for sale' };
   }
-  const r = st.trade!.refused;
-  if (r.day === st.day && r.keys.includes(dealKey(deal))) return { yes: false, reason: 'Not today' };
   if (gives.length > 0 && gets.length === 0) return { yes: false, reason: 'Nothing in it for us' };
   const w = weigh(st, clubId, gives, gets);
   if (enough(w)) return { yes: true };
   const out: { yes: false; reason: string; counter?: Asset } = { yes: false, reason: 'Not enough' };
-  if (w.give * (1 + A.margin) - w.get <= A.counterGap * w.give) {
+  if (wanted(w.give) - w.get <= A.counterGap * Math.abs(w.give)) {
     const c = counterFor(st, clubId, deal);
     if (c !== undefined) out.counter = c;
   }
@@ -259,9 +274,12 @@ export function whatItTakes(st: LeagueState, playerId: string): Deal[] | 'Not fo
       if (enough(weigh(st, T, [target], set))) found.push({ set, cost: idx.reduce((s, i) => s + ranked[i]!.g, 0) });
     }
     found.sort((x, y) => x.cost - y.cost || x.set.length - y.set.length);
-    for (const f of found.slice(0, 8)) {
+    let tried = 0;
+    for (const f of found.slice(0, 300)) {
       const d: Deal = { from: user, to: T, gives: f.set, gets: [target] };
+      if (cannotTrade(st, d) !== null) continue;
       if (answer(st, T, d).yes) return d;
+      if (++tried >= 8) break;
     }
     return null;
   };

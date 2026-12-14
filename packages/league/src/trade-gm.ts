@@ -3,7 +3,7 @@
  * without them. Every command returns a new state; none edits the one it is given.
  */
 import { answer, dealKey } from './trade-ai';
-import { makeTrade } from './trade';
+import { makeTrade, tradeStamp } from './trade';
 import { recap } from './market-gm';
 import { startPicks } from './picks';
 import { draftYear } from './draft';
@@ -16,19 +16,21 @@ const REMEMBERED = new Set(['Not enough', 'Nothing in it for us']);
 export function proposeTrade(st: LeagueState, deal: Deal): { state: LeagueState; answer: Answer } {
   if (deal.from !== st.userClub) throw new Error('Not your team');
   if (st.trade === undefined) throw new Error('trades are not on');
+  const stamp = tradeStamp(st);
+  const r = st.trade.refused;
+  if (r.day === stamp && r.keys.includes(dealKey(deal))) return { state: st, answer: { yes: false, reason: 'Not today' } };
   const a = answer(st, deal.to, deal);
   if (a.yes) return { state: makeTrade(st, deal), answer: a };
   if (!REMEMBERED.has(a.reason)) return { state: st, answer: a };
-  const r = st.trade.refused;
-  const keys = r.day === st.day ? [...r.keys, dealKey(deal)] : [dealKey(deal)];
-  return { state: { ...st, trade: { ...st.trade, refused: { day: st.day, keys } } }, answer: a };
+  const keys = r.day === stamp ? [...r.keys, dealKey(deal)] : [dealKey(deal)];
+  return { state: { ...st, trade: { ...st.trade, refused: { day: stamp, keys } } }, answer: a };
 }
 
 /** Accepts (the trade is made; throws the `cannotTrade` text when it is no longer legal) or declines an offer to the GM; the offer leaves the list. Throws `No such offer`. */
 export function answerOffer(st: LeagueState, offerId: number, accept: boolean): LeagueState {
   const trade = st.trade;
   const offer = trade?.offers.find((o) => o.id === offerId);
-  if (trade === undefined || offer === undefined) throw new Error('No such offer');
+  if (trade === undefined || offer === undefined || offer.until < tradeStamp(st)) throw new Error('No such offer');
   const done = accept ? makeTrade(st, offer.deal) : st;
   const t = done.trade!;
   return { ...done, trade: { ...t, offers: t.offers.filter((o) => o.id !== offerId) } };

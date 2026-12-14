@@ -5,9 +5,9 @@ import {
   draftSim, loadFromJson, newLeague, openSummer, saveToJson, setDraftAuto, simDay, simUntil,
   type Asset, type ClubState, type Deal, type LeaguePlayer, type LeagueState, type ProspectsFile, type TradeOffer,
 } from '../src/index';
-import { answer, bestOffers } from '../src/trade-ai';
+import { answer, bestOffers, untouchable } from '../src/trade-ai';
 import { answerOffer, enableTrades, proposeTrade, setBlock } from '../src/trade-gm';
-import { cannotTrade, makeTrade } from '../src/trade';
+import { cannotTrade, makeTrade, tradeStamp } from '../src/trade';
 import { draftYear } from '../src/draft';
 import { recap } from '../src/market-gm';
 import { assetValue } from '../src/trade-value';
@@ -172,17 +172,22 @@ describe('an old save gets trades', () => {
   const old = (): LeagueState => newLeague(leagueFile(), 'VAN', 5, base);
 
   it('a market league from before this stage: 672 picks, every team capped by the rules, a day plays', () => {
-    const o = old();
+    const fresh = old();
+    const played = simUntil(fresh, fakeSim(), { date: fresh.schedule[320]!.date }, () => {});
+    // A save some games in whose stored caps are stale (a team's cap as it was when a man left, say).
+    const o: LeagueState = { ...played, clubs: played.clubs.map((c) => ({ ...c, cap: { ...c.cap, space: c.cap.space - 123_456 } })) };
     expect(o.trade).toBeUndefined();
     const on = enableTrades(o, picksFile());
+    expect(on.clubs.every((c, i) => c.cap.space !== o.clubs[i]!.cap.space)).toBe(true);
     expect(on.trade!.picks).toHaveLength(672);
     expect(new Set(on.trade!.picks.map((k) => k.year))).toEqual(new Set([draftYear(o), draftYear(o) + 1, draftYear(o) + 2]));
     expect(on.trade).toMatchObject({ offers: [], block: [], done: [], got: {}, next: 1, refused: { day: -1, keys: [] } });
     for (const c of on.clubs) expect(c.cap).toEqual(club(recap(on, c.id), c.id).cap);
+    expect(draftYear(on)).toBe(draftYear(played));
     expect(enableTrades(on, picksFile())).toBe(on);
-    const played = simDay(on, fakeSim());
-    expect(played.day).toBeGreaterThan(on.day);
-    expect(played.trade!.picks).toHaveLength(672);
+    const next = simDay(on, fakeSim());
+    expect(next.day).toBeGreaterThan(on.day);
+    expect(next.trade!.picks).toHaveLength(672);
     const t = club(on, 'TOR').players.find(plainMan)!;
     expect(cannotTrade(on, deal('VAN', 'TOR', [], [asP(t.id)]))).not.toBe('Window closed');
     // Without the real file every pick belongs to its own team.
@@ -211,3 +216,94 @@ describe('an old save gets trades', () => {
     expect(assetValue(b, 'TOR', { kind: 'pick', year: draftYear(open) + 1, round: 1, original: 'VAN' })).toBeGreaterThan(0);
   }, 180000);
 });
+
+
+describe('the summer has days too', () => {
+  let summer: LeagueState;
+  beforeAll(() => {
+    const s0 = mk(4);
+    const ended = simUntil(s0, fakeSim(), 'end');
+    const drafted = draftSim(setDraftAuto(openSummer(ended), true), 'end');
+    const roomy = drafted.clubs.slice().sort((a, b) => capNext(drafted, a.id) - capNext(drafted, b.id) || (a.id < b.id ? -1 : 1))[0]!.id;
+    summer = { ...drafted, userClub: roomy };
+  }, 180000);
+  const onDay = (s: LeagueState, step: 'resign' | 'fa', day: number): LeagueState => ({ ...s, market: { ...s.market!, step, day } });
+
+  it('the stamp never goes backwards through a summer', () => {
+    expect(summer.market!.step).toBe('resign');
+    const seq: LeagueState[] = [{ ...summer, market: { ...summer.market!, step: 'season', day: 0 } }];
+    for (let d = 1; d <= 5; d++) seq.push(onDay(summer, 'resign', d));
+    for (let d = 1; d <= 10; d++) seq.push(onDay(summer, 'fa', d));
+    seq.push({ ...summer, market: { ...summer.market!, step: 'done', day: 0 } });
+    for (let i = 1; i < seq.length; i++) expect(tradeStamp(seq[i]!)).toBeGreaterThanOrEqual(tradeStamp(seq[i - 1]!));
+    expect(tradeStamp(seq[seq.length - 1]!)).toBeGreaterThan(tradeStamp(seq[0]!));
+    expect(tradeStamp(st)).toBe(st.day);
+  });
+
+  it('a refused deal in the summer is Not today that day and heard again after a summer day', () => {
+    const { deal: d } = refusedDeal(summer);
+    const one = proposeTrade(summer, d);
+    expect(one.answer).toMatchObject({ yes: false, reason: 'Not enough' });
+    expect(proposeTrade(one.state, d).answer).toEqual({ yes: false, reason: 'Not today' });
+    const next = onDay(one.state, 'resign', 2);
+    expect(proposeTrade(next, d).answer).toMatchObject({ yes: false, reason: 'Not enough' });
+  });
+
+  /** A depth man given from one team to another on re-signing day 1. */
+  function gifted(): { s2: LeagueState; id: string; a: ClubState; b: ClubState } {
+    const [a, b] = [summer.clubs[0]!, summer.clubs[1]!];
+    for (const p of a.players.slice().sort((x, y) => x.overall - y.overall)) {
+      if (!plainMan(p) || untouchable(summer, a.id).has(p.id)) continue;
+      const d = deal(a.id, b.id, [asP(p.id)]);
+      if (cannotTrade(summer, d) !== null) continue;
+      return { s2: makeTrade(summer, d), id: p.id, a, b };
+    }
+    throw new Error('no depth man');
+  }
+
+  it('a man got on a re-signing day is Not for sale that summer day, and later days up to thirty', () => {
+    const { s2, id, a, b } = gifted();
+    const to = s2.clubs.find((x) => x.id !== a.id && x.id !== b.id && cannotTrade(s2, deal(b.id, x.id, [asP(id)])) === null)!;
+    const onward = deal(b.id, to.id, [asP(id)], [pickOf(s2, to.id)]);
+    expect(answer(s2, b.id, onward)).toEqual({ yes: false, reason: 'Not for sale' });
+    expect(answer(onDay(s2, 'resign', 3), b.id, onward)).toEqual({ yes: false, reason: 'Not for sale' });
+    // Thirty summer days later (free agency day 10 is fifteen: not yet), the hold is over once the stamp has moved thirty.
+    const far = { ...onDay(s2, 'fa', 10), day: s2.day + A_HOLD };
+    const r = answer(far, b.id, onward);
+    expect(r.yes === false && r.reason === 'Not for sale').toBe(untouchable(far, b.id).has(id));
+  });
+
+  it('a man got last season is not held', () => {
+    const { s2, id, a, b } = gifted();
+    const old: LeagueState = { ...s2, trade: { ...s2.trade!, got: { ...s2.trade!.got, [id]: { ...s2.trade!.got[id]!, season: '2025-26' } } } };
+    const to = old.clubs.find((x) => x.id !== a.id && x.id !== b.id && cannotTrade(old, deal(b.id, x.id, [asP(id)])) === null)!;
+    const onward = deal(b.id, to.id, [asP(id)], [pickOf(old, to.id)]);
+    const r = answer(old, b.id, onward);
+    expect(r.yes === false && r.reason === 'Not for sale').toBe(untouchable(old, b.id).has(id));
+  });
+
+  it('an offer past its last day is no offer; on its last day it is', () => {
+    const user = summer.userClub;
+    for (const t of summer.clubs) {
+      if (t.id === user) continue;
+      for (const m of t.players.slice().sort((x, y) => x.overall - y.overall)) {
+        if (!plainMan(m)) continue;
+        const pick = summer.trade!.picks.find((k) => k.owner === user && k.round === 6)!;
+        const d = deal(t.id, user, [asP(m.id)], [{ kind: 'pick', year: pick.year, round: pick.round, original: pick.original }]);
+        if (cannotTrade(summer, d) !== null) continue;
+        const stamp = tradeStamp(summer);
+        const offer: TradeOffer = { id: 1, from: t.id, deal: d, day: stamp, until: stamp };
+        const s1 = { ...summer, trade: { ...summer.trade!, offers: [offer], next: 2 } };
+        const later = onDay(s1, 'resign', 2);
+        const before = saveToJson(later);
+        expect(() => answerOffer(later, 1, true)).toThrow('No such offer');
+        expect(saveToJson(later)).toBe(before);
+        expect(holder(answerOffer(s1, 1, true), m.id)).toBe(user);
+        return;
+      }
+    }
+    throw new Error('no offer');
+  });
+});
+const A_HOLD = 30;
+const pickOf = (s: LeagueState, owner: string): Asset => { const k = s.trade!.picks.find((x) => x.owner === owner)!; return { kind: 'pick', year: k.year, round: k.round, original: k.original }; };

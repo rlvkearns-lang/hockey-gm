@@ -40,6 +40,18 @@ export function deadlineDay(st: LeagueState): number {
   return march + ((5 - weekday + 7) % 7) - dayNumber(st.start);
 }
 
+/**
+ * The day the trade rules count by: in the season `st.day`; in the summer `st.day` plus the summer days gone by (the market's re-signing days, then its free-agency days), so it never goes
+ * backwards through a summer and a new summer day is a new day for the memory of refusals and the thirty days a man is held.
+ */
+export function tradeStamp(st: LeagueState): number {
+  if (st.offseason === null) return st.day;
+  const m = st.market;
+  if (m === undefined) return st.day;
+  const days = m.step === 'resign' ? m.day : m.step === 'fa' ? TUNING.market.resign.days + m.day : m.step === 'done' ? TUNING.market.resign.days + TUNING.market.fa.days : 0;
+  return st.day + days;
+}
+
 /** Open from day 0 of the regular season to the end of deadline day, closed until the summer opens, open from then to the start of the next season. False without `trades`. */
 export function tradeOpen(st: LeagueState): boolean {
   if (st.trade === undefined) return false;
@@ -324,8 +336,8 @@ export function makeTrade(st: LeagueState, deal: Deal): LeagueState {
   const got: typeof trade.got = {};
   for (const [id, g] of Object.entries(trade.got)) if (g.season === st.season) got[id] = g;
   for (const m of moves) {
-    if (m.kind === 'player') got[m.p.id] = { from: m.sender, day: st.day, season: st.season };
-    else if (m.kind === 'prospect') got[m.pr.id] = { from: m.sender, day: st.day, season: st.season };
+    if (m.kind === 'player') got[m.p.id] = { from: m.sender, day: tradeStamp(st), season: st.season };
+    else if (m.kind === 'prospect') got[m.pr.id] = { from: m.sender, day: tradeStamp(st), season: st.season };
   }
   const gone = new Set(moves.flatMap((m) => (m.kind === 'player' ? [m.p.id] : m.kind === 'prospect' ? [m.pr.id] : [])));
   return {

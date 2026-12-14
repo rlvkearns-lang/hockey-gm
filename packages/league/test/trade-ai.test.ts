@@ -1,6 +1,6 @@
 /** How a computer team answers a deal, what it would take, the best offers for a man, and the block. */
 import prospectsJson from '@hockey/data/prospects.json';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { newLeague, simUntil, TUNING, type Asset, type ClubState, type Deal, type LeaguePlayer, type LeagueState, type OwnedPick, type ProspectsFile } from '../src/index';
 import { answer, bestOffers, blockOf, untouchable, whatItTakes } from '../src/trade-ai';
 import { cannotTrade, makeTrade } from '../src/trade';
@@ -8,6 +8,19 @@ import { assetValue, plainValue } from '../src/trade-value';
 import { capNext, upperFor } from '../src/market';
 import { directionOf, groupOf, lowerOf } from '../src/value';
 import { fakeSim, leagueFile, picksFile } from './helpers';
+
+/** A hand-made rule for one test: a deal that gives this asset (by key) is refused as `No roster room`. */
+let banned: string | null = null;
+vi.mock('../src/trade', async (orig) => {
+  const real = await orig<typeof import('../src/trade')>();
+  return {
+    ...real,
+    cannotTrade: (s: LeagueState, d: Deal): string | null => {
+      if (banned !== null && d.gives.some((a) => (a.kind === 'pick' ? `${a.year}/${a.round}/${a.original}` : a.id) === banned)) return 'No roster room';
+      return real.cannotTrade(s, d);
+    },
+  };
+});
 
 const A = TUNING.trade.ai;
 const file = prospectsJson as unknown as ProspectsFile;
@@ -276,7 +289,8 @@ describe('memory and burdens', () => {
       const two = proposeTrade(one.state, d);
       expect(two.answer).toEqual({ yes: false, reason: 'Not today' });
       // Put the other way round it is the same deal.
-      expect(answer(one.state, p.taker, deal(p.giver, p.taker, [p.target], [lo.a]))).toMatchObject({ yes: false });
+      // `answer`, `whatItTakes` and `bestOffers` never read the list: a key refused today is answered on its merits.
+      expect(answer(one.state, p.giver, d)).toMatchObject({ yes: false, reason: 'Not enough' });
       const three = proposeTrade(nextDay(one.state), d);
       expect(three.answer).toMatchObject({ yes: false, reason: 'Not enough' });
       return;
@@ -511,3 +525,98 @@ describe('speed', () => {
 });
 
 void groupOf;
+
+
+describe('what it would take walks past a piece the rules refuse', () => {
+  it('a package without the refused piece is still found', () => {
+    const t = st.clubs.find((c) => c.id !== 'VAN' && c.players.some((p) => plainMan(p) && !untouchable(st, c.id).has(p.id) && whatItTakes(st, p.id) !== 'Not for sale'))!;
+    let target: LeaguePlayer | null = null;
+    let first: Deal[] = [];
+    for (const m of t.players) {
+      if (!plainMan(m) || untouchable(st, t.id).has(m.id)) continue;
+      const r = whatItTakes(st, m.id);
+      if (r !== 'Not for sale') { target = m; first = r; break; }
+    }
+    expect(target).not.toBeNull();
+    // Refuse every asset of the first package that the others do not share, one at a time: whatever is left must still give an answer when some package avoids it.
+    const piece = first[0]!.gives[0]!;
+    banned = piece.kind === 'pick' ? `${piece.year}/${piece.round}/${piece.original}` : piece.id;
+    try {
+      const again = whatItTakes(st, target!.id);
+      expect(again).not.toBe('Not for sale');
+      for (const d of again as Deal[]) expect(d.gives.some((a) => (a.kind === 'pick' ? `${a.year}/${a.round}/${a.original}` : a.id) === banned)).toBe(false);
+    } finally { banned = null; }
+  });
+});
+
+describe('a team under the lower limit', () => {
+  const upper = (s: LeagueState): number => upperFor(s);
+  /** The team's payroll set to `target` by moving its best-paid man's hit (every year of his contract); a new state. */
+  function withPayroll(s: LeagueState, id: string, target: number): LeagueState {
+    const top = club(s, id).players.slice().sort((a, b) => b.contract!.capHit - a.contract!.capHit)[0]!;
+    const delta = target - capNext(s, id);
+    return { ...s, clubs: s.clubs.map((c) => (c.id !== id ? c : { ...c, players: c.players.map((p) => (p.id !== top.id ? p : { ...p, contract: { ...p.contract!, capHit: p.contract!.capHit + delta, years: p.contract!.years.map((y) => ({ ...y, capHit: y.capHit + delta })) } })) })) };
+  }
+  /** `ids` of one team made heavy (old, poor, 5M a year), and the taker's forwards cut to leave room for five more. */
+  function setup(): { s: LeagueState; taker: string; giver: string; burdens: Asset[]; picks: { a: Asset; v: number }[] } {
+    const taker = 'TOR', giver = 'MTL';
+    const men = club(st, giver).players.filter((p) => plainMan(p) && p.position !== 'G').slice(0, 5);
+    const heavy = new Set(men.map((p) => p.id));
+    const forwards = club(st, taker).players.filter((p) => groupOf(p.position) === 'F');
+    const drop = new Set(forwards.slice(0, Math.max(0, forwards.length - 11)).map((p) => p.id));
+    let s: LeagueState = {
+      ...st,
+      clubs: st.clubs.map((c) => (c.id === giver
+        ? { ...c, players: [...c.players, ...c.players.filter((p) => groupOf(p.position) === 'F' && !heavy.has(p.id)).slice(0, 6).map((p) => ({ ...p, id: p.id + 'x' }))].map((p) => (!heavy.has(p.id) ? p : { ...p, overall: 55, age: 37, contract: { ...p.contract!, capHit: 5_000_000, years: p.contract!.years.map((y) => ({ ...y, capHit: 5_000_000 })) } })) }
+        : c.id === taker ? { ...c, players: c.players.filter((p) => !drop.has(p.id)) } : c)),
+    };
+    s = withPayroll(s, taker, lowerOf(upper(s)) - 5_000_000);
+    const burdens = men.map((p) => asP(p.id));
+    for (const b of burdens) expect(V(s, taker, b)).toBeLessThan(-8);
+    const picks = picksOf(s, giver).map((k) => ({ a: asPick(k), v: V(s, taker, asPick(k)) })).sort((x, y) => x.v - y.v);
+    return { s, taker, giver, burdens, picks };
+  }
+
+  it('takes one 5M burden for a small payment but refuses four without a payment to match', () => {
+    const { s, taker, giver, burdens, picks } = setup();
+    expect(capNext(s, taker)).toBe(lowerOf(upper(s)) - 5_000_000);
+    const pay = picks.find((x) => x.v > A.spot + 0.5)!;
+    const one = deal(giver, taker, [burdens[0]!, pay.a]);
+    expect(cannotTrade(s, one)).toBeNull();
+    expect(answer(s, taker, one)).toEqual({ yes: true });
+    // A team at the floor wants more than that for the same man.
+    expect(answer(withPayroll(s, taker, lowerOf(upper(s))), taker, one)).toMatchObject({ yes: false });
+    // Four of them (the fifth place is the payment): only the first is helped by the floor; a payment that covers the bodies is not enough.
+    const big = picks.find((x) => x.v > A.spot * 4 + 1)!;
+    const five = deal(giver, taker, [...burdens.slice(0, 4), big.a]);
+    expect(cannotTrade(s, five)).toBeNull();
+    expect(answer(s, taker, five)).toMatchObject({ yes: false, reason: 'Not enough' });
+  });
+
+  it('a gap smaller than his hit gives a lower price, not a free one', () => {
+    const { s, taker, giver, burdens, picks } = setup();
+    const price = (gap: number): number => {
+      const t = withPayroll(s, taker, lowerOf(upper(s)) - gap);
+      const hit = picks.find((x) => answer(t, taker, deal(giver, taker, [burdens[0]!, x.a])).yes === true);
+      return hit === undefined ? Infinity : V(t, taker, hit.a);
+    };
+    const [none, some, whole] = [price(0), price(2_000_000), price(5_000_000)];
+    expect(some).toBeLessThan(none);
+    expect(whole).toBeLessThan(some);
+    expect(whole).toBeGreaterThan(0);
+  });
+
+  it('a team that sends out as much salary as it takes gets no softening', () => {
+    const { s, taker, giver, burdens, picks } = setup();
+    // The taker sends a 5M man back (the hit of the burden).
+    const out = club(s, taker).players.find((p) => plainMan(p) && p.position !== 'G' && groupOf(p.position) === 'F')!;
+    const s5: LeagueState = { ...s, clubs: s.clubs.map((c) => (c.id !== taker ? c : { ...c, players: c.players.map((p) => (p.id !== out.id ? p : { ...p, contract: { ...p.contract!, capHit: 5_000_000, years: p.contract!.years.map((y) => ({ ...y, capHit: 5_000_000 })) } })) })) };
+    const under = withPayroll(s5, taker, lowerOf(upper(s5)) - 5_000_000);
+    const atFloor = withPayroll(s5, taker, lowerOf(upper(s5)));
+    for (const x of picks.slice(0, 12)) {
+      const d = deal(giver, taker, [burdens[0]!, x.a], [asP(out.id)]);
+      const a = answer(under, taker, d), b = answer(atFloor, taker, d);
+      expect(a.yes).toBe(b.yes);
+    }
+  });
+});
