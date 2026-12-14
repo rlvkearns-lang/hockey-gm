@@ -9,6 +9,7 @@ import { monthDay, ord, record, splitClub } from '../format';
 import type { Summary, TickersView } from '../protocol';
 import { barClock } from './draft-clock';
 import { clubName, clubTag, h, shortName } from './dom';
+import { logoMark } from './logos';
 import { tickers } from './tickers';
 
 /** One page of the menu: a top link (group null) or a link under a group heading. */
@@ -83,7 +84,7 @@ function idBlock(): { el: HTMLElement; set(s: Summary | null): void } {
         club.append(h('span', { class: 'brand-name' }, 'Hockey GM'));
         date.append('No game yet');
       } else {
-        club.append(h('span', { class: 'brand-name', title: clubName(s.userClub) }, shortName(s.userClub, true)),
+        club.append(...[logoMark(s.userClub, 'm')].filter((x): x is HTMLElement => x !== null), h('span', { class: 'brand-name', title: clubName(s.userClub) }, shortName(s.userClub, true)),
           h('span', { class: 'brand-season' }, s.season),
           h('span', { class: 'brand-rec' }, `${record(s.record.w, s.record.l, s.record.otl)}, ${s.record.pts} pts`));
         date.append(whereText(s));

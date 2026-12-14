@@ -6,6 +6,7 @@ import { dateLong, pct3, signed, toi } from '../format';
 import type { BoxGoalie, BoxSkater, BoxView } from '../protocol';
 import type { App } from './app';
 import { chip, clubHref, clubLink, clubName, h, playerLink, section } from './dom';
+import { logoMark } from './logos';
 import { suffix } from './games';
 import { sortableTable } from './table';
 
@@ -16,9 +17,9 @@ export async function boxScorePage(app: App, root: HTMLElement, args: string[]):
   const won = (side: 'home' | 'away') => (v.score[side] > v.score[side === 'home' ? 'away' : 'home'] ? ' won' : '');
 
   const head = h('div', { class: 'box-head' },
-    h('div', { class: `bh-team${won('away')}` }, h('a', { href: clubHref(v.away), class: 'club clink' }, chip(v.away), h('span', { class: 'club-name' }, clubName(v.away))), h('span', { class: 'bh-score num' }, v.score.away)),
+    h('div', { class: `bh-team${won('away')}` }, h('a', { href: clubHref(v.away), class: 'club clink' }, logoMark(v.away, 'm') ?? chip(v.away), h('span', { class: 'club-name' }, clubName(v.away))), h('span', { class: 'bh-score num' }, v.score.away)),
     h('div', { class: 'bh-mid' }, h('span', { class: 'bh-final' }, final), h('span', { class: 'muted small' }, v.label ?? dateLong(v.date)), v.label ? h('span', { class: 'muted small' }, dateLong(v.date)) : null),
-    h('div', { class: `bh-team home${won('home')}` }, h('span', { class: 'bh-score num' }, v.score.home), h('a', { href: clubHref(v.home), class: 'club clink' }, h('span', { class: 'club-name' }, clubName(v.home)), chip(v.home))));
+    h('div', { class: `bh-team home${won('home')}` }, h('span', { class: 'bh-score num' }, v.score.home), h('a', { href: clubHref(v.home), class: 'club clink' }, h('span', { class: 'club-name' }, clubName(v.home)), logoMark(v.home, 'm') ?? chip(v.home))));
 
   const lineRows = (['away', 'home'] as const).map((side) => ({ side, club: v[side], cols: v.byPeriod[side], total: v.score[side], sog: v.shots?.[side] ?? 0 }));
   const lineScore = sortableTable([
@@ -98,7 +99,7 @@ export async function boxScorePage(app: App, root: HTMLElement, args: string[]):
     { key: 'toi', label: 'TOI', title: 'Ice time', value: (r) => r.toi, render: (r) => toi(r.toi) },
   ], rows, { class: 'compact' });
   const players = (['away', 'home'] as const).map((side) => h('section', { class: 'panel' },
-    h('h2', null, clubLink(v[side], true)),
+    h('h2', null, clubLink(v[side], true, 'm')),
     skaterTable(v.skaters[side]), goalieTable(v.goalies[side])));
   root.append(h('div', { class: 'box-grid' }, scoring, h('div', { class: 'col' }, stars, team)), h('div', { class: 'box-grid' }, pens, so ?? h('div')), ...players);
 }

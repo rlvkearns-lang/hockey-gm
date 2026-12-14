@@ -1,6 +1,7 @@
 /** A small DOM helper: h(tag, attrs, ...children). No framework. */
 import { inkOn, splitClub } from '../format';
 import type { ClubTag } from '../protocol';
+import { logoMark } from './logos';
 
 export type Child = Node | string | number | null | undefined | false;
 type Attrs = Record<string, string | number | boolean | null | undefined | EventListener>;
@@ -54,6 +55,8 @@ export function shortName(id: string, nick = false): string {
 /** The three-letter code in the club's colour (ink chosen for contrast). */
 export function chip(id: string): HTMLElement {
   const c = tags.get(id);
+  const logo = logoMark(id);
+  if (logo !== null) return h('span', { class: 'chip has-logo', title: c?.name ?? id }, logo, id);
   const colour = c?.colour ?? '#777777';
   const el = h('span', { class: 'chip', title: c?.name ?? id }, id);
   el.style.background = colour;
@@ -90,8 +93,10 @@ export function playerLink(id: string, name: string, pos?: string): HTMLElement 
 }
 
 /** The club's chip (and name) linking to its club page. */
-export function clubLink(id: string, withName = false): HTMLElement {
-  return h('a', { href: clubHref(id), class: 'club clink', title: clubName(id) }, chip(id), withName ? h('span', { class: 'club-name' }, clubName(id)) : null);
+export function clubLink(id: string, withName = false, size: 's' | 'm' | 'l' = 's'): HTMLElement {
+  // With the name beside it a logo needs no code; a team without a logo keeps its coloured chip.
+  const mark = withName ? logoMark(id, size) : null;
+  return h('a', { href: clubHref(id), class: 'club clink', title: clubName(id) }, mark ?? chip(id), withName ? h('span', { class: 'club-name' }, clubName(id)) : null);
 }
 
 /** The Team / Lines / Tactics tabs for the user club's pages. */

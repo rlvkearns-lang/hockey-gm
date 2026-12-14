@@ -8,6 +8,7 @@ import { autosave } from '../store';
 import { typeAbbr } from '../type-abbr';
 import type { App } from './app';
 import { clubName, h, kv, playerLink, potStars, teamTabs, trendMark } from './dom';
+import { logoMark } from './logos';
 import { boxHref, opponent, resultCell } from './games';
 import { sortableTable, type Column } from './table';
 
@@ -149,7 +150,7 @@ export async function rosterPage(app: App, root: HTMLElement, args: string[], ro
   const phaseSwitch = hasPlayoffs ? h('div', { class: 'seg phase-switch', role: 'group', 'aria-label': 'Season or playoffs' }, ...phaseBtns) : null;
 
   const head = h('div', { class: 'page-head' },
-    h('h1', null, editable ? 'Team' : clubName(v.club)),
+    h('h1', null, ...(editable ? ['Team'] : [logoMark(v.club, 'm'), clubName(v.club)])),
     editable ? teamTabs('roster') : v.mine ? h('a', { href: '#/roster', class: 'btn' }, 'Your team') : null,
     h('a', { href: `#/prospects/${encodeURIComponent(v.club)}`, class: 'btn small' }, 'Prospects'));
   const short = shortBench(v.dressed);

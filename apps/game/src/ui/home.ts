@@ -6,6 +6,7 @@ import { dayHead, initialName, monthDay, record } from '../format';
 import type { HomeView, Leader, ScorerRow } from '../protocol';
 import type { App } from './app';
 import { clubHref, clubName, h, playerLink, shortName } from './dom';
+import { logoMark } from './logos';
 import { presetStats } from './stats';
 import { boxHref, outcomeOf, resultCell, resultLetter, suffix } from './games';
 
@@ -66,19 +67,24 @@ function weekStrip(app: App, v: HomeView, me: string): HTMLElement {
     h('nav', { class: 'week', 'aria-label': 'The next seven days' }, ...cells.map((c) => c.el)), act);
 }
 
+/** The panel's heading with the user's own team's large mark beside it. */
+function topRow(v: HomeView, title: string): HTMLElement {
+  return h('div', { class: 'ng-top' }, h('h2', null, title), logoMark(v.summary.userClub, 'l'));
+}
+
 function headline(v: HomeView): HTMLElement {
   const m = v.matchup;
   // The summer: the headline is the champion, and it opens the off-season page.
   if (v.summary.phase === 'offseason' && v.summary.champion !== null) {
     return h('section', { class: 'panel next-game' },
-      h('h2', null, 'Off-season'),
+      topRow(v, 'Off-season'),
       h('a', { class: 'headline', href: '#/offseason' }, shortName(v.summary.champion)),
       h('div', { class: 'records' }, h('span', { class: 'k' }, 'Champion'), h('span', null, v.summary.season)));
   }
   if (m !== null) {
     const when = m.game.date === v.summary.date ? 'Today' : `Next game · ${dayHead(m.game.date)}`;
     return h('section', { class: 'panel next-game' },
-      h('h2', null, m.game.label ? `${when} · ${m.game.label}` : when),
+      topRow(v, m.game.label ? `${when} · ${m.game.label}` : when),
       h('a', { class: 'headline', href: '#/schedule' }, shortName(m.game.away), h('br'), h('span', { class: 'pre' }, 'at'), ' ', shortName(m.game.home)),
       h('div', { class: 'records' },
         h('span', { class: 'k' }, m.game.away), h('span', null, m.awayRecord),
@@ -87,7 +93,7 @@ function headline(v: HomeView): HTMLElement {
   if (v.last === null) return h('section', { class: 'panel next-game' }, h('h2', null, 'Next game'), h('div', { class: 'headline small' }, 'No game left'));
   const o = outcomeOf(v.last, v.summary.userClub);
   return h('section', { class: 'panel next-game' },
-    h('h2', null, `Last game · ${monthDay(v.last.date)}`),
+    topRow(v, `Last game · ${monthDay(v.last.date)}`),
     h('div', { class: 'result-line' }, o === null ? null : resultLetter(o, true), h('a', { class: 'headline', href: boxHref(v.last.id) }, finalText(v.last))),
     h('div', { class: 'records' }, h('span', { class: 'k' }, 'Final'), h('span', null, suffix(v.last).trim() || 'Regulation')));
 }
