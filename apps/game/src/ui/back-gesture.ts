@@ -49,6 +49,7 @@ export function startBackGesture(root: HTMLElement, g: Gesture): () => void {
   // fingers keep going (the tail of the same swipe must not step back); a pause of 200 ms ends the claim.
   let last = -Infinity, claimed = false;
   const onWheel = (e: WheelEvent) => {
+    if (e.ctrlKey || e.shiftKey) return; // a pinch or a shift + wheel is not a swipe
     if (e.timeStamp - last > WINDOW_MS) claimed = false;
     last = e.timeStamp;
     if (claimed) return;

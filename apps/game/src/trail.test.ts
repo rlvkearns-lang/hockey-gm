@@ -19,6 +19,25 @@ describe('the trail of screens', () => {
     expect(wheres(t)).toEqual(['home', 'roster']);
     expect(t.at).toBe(1);
   });
+  it('a replace that would make two neighbours the same screen merges them', () => {
+    const t = replaceTop(visit(visit(emptyTrail(), 'home'), 'new'), 'home');
+    expect(wheres(t)).toEqual(['home']);
+    expect(t.at).toBe(0);
+    expect(step(t, -1)).toBeNull();
+  });
+  it('a replace that makes no neighbours equal is a plain replace, and drops what was ahead', () => {
+    let t = visit(visit(visit(emptyTrail(), 'home'), 'new'), 'x');
+    t = step(t, -1)!.trail;
+    t = replaceTop(t, 'y');
+    expect(wheres(t)).toEqual(['home', 'y']);
+  });
+  it('no two neighbours are ever the same, whatever is visited or replaced', () => {
+    let t = emptyTrail();
+    const ops = ['a', 'b', 'a', 'a', 'c', 'b', 'c', 'a'];
+    ops.forEach((w, i) => { t = i % 3 === 2 ? replaceTop(t, w) : visit(t, w); });
+    for (let i = 1; i < t.list.length; i++) expect(t.list[i]!.where).not.toBe(t.list[i - 1]!.where);
+    expect(t.list[t.at]).toBeDefined();
+  });
   it('steps back and forward, and is null at either end', () => {
     let t = visit(visit(visit(emptyTrail(), 'home'), 'standings'), 'club/VAN');
     expect(step(t, 1)).toBeNull();

@@ -137,6 +137,13 @@ describe('startBackGesture', () => {
     for (let i = 0; i < 10; i++) wrap.dispatchEvent(new WheelEvent('wheel', { deltaX: -40, deltaY: 0, bubbles: true, cancelable: true }));
     expect(calls).toEqual([]);
   });
+  it('a wheel with ctrl (a pinch) or shift held never fires', () => {
+    const root = setup();
+    for (const init of [{ ctrlKey: true }, { shiftKey: true }]) {
+      for (let i = 0; i < 6; i++) root.dispatchEvent(new WheelEvent('wheel', { deltaX: -40, deltaY: 0, bubbles: true, cancelable: true, ...init }));
+    }
+    expect(calls).toEqual([]);
+  });
   it('a swipe that began on a table keeps belonging to it when the table reaches its end; a pause ends that', () => {
     const root = setup();
     const wrap = document.createElement('div');

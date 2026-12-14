@@ -38,6 +38,10 @@ import { standingsPage } from './ui/standings';
 import { startBackGesture } from './ui/back-gesture';
 import { emptyTrail, remember, replaceTop, step, visit, type Trail } from './trail';
 
+const reducedMotion = (): boolean => {
+  try { return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; }
+};
+
 const ROUTES: Record<string, Page> = {
   new: newGamePage,
   home: homePage,
@@ -208,14 +212,15 @@ export async function boot(opts: BootOptions): Promise<() => void> {
   /** The trail of screens the page keeps itself (the host may not let `history` work). */
   let trail: Trail = emptyTrail();
   /** Set by a step along the trail: the draw that follows is not recorded again, puts the scroll back and slides. */
-  let stepping: { dir: -1 | 1; scroll: number } | null = null;
+  let stepping: { where: string; dir: -1 | 1; scroll: number } | null = null;
   function stepTrail(dir: -1 | 1): void {
     if (app.busy || stopped) return;
     const s = step(remember(trail, window.scrollY), dir);
     if (s === null) return;
     const scroll = s.trail.list[s.trail.at]?.scroll ?? 0;
     trail = s.trail;
-    stepping = { dir, scroll };
+    if (s.where === drawn) return; // already the screen shown: nothing to draw, so no flag to leave behind
+    stepping = { where: s.where, dir, scroll };
     app.go(`#/${s.where}`);
   }
 
@@ -253,12 +258,14 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     const moved = where !== drawn;
     const keepScroll = !moved || r === 'home' || r === 'standings';
     cards.hide();
-    const stepped = stepping;
+    // The flag belongs to the draw of the screen it names; any other draw (a link clicked meanwhile) is an ordinary visit.
+    const stepped = stepping !== null && stepping.where === where ? stepping : null;
+    const leftover = stepping !== null && stepped === null;
     stepping = null;
     if (stepped === null) {
       // The scroll of the screen being left is kept; a redirect (no game: the New game screen) or a start from the
       // New game screen takes the place of its step, so no dead step is left behind. A redraw of the same screen adds nothing.
-      if (moved) trail = remember(trail, window.scrollY);
+      if (moved && !leftover) trail = remember(trail, window.scrollY);
       const top = trail.list[trail.at]?.where;
       trail = redirected && (trail.at < 0 || top === 'new') || (top === 'new' && where !== 'new' && app.summary !== null) ? replaceTop(trail, where) : visit(trail, where);
     }
@@ -268,7 +275,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     document.title = `${TITLES[r] ?? 'Hockey GM'} · Hockey GM`;
     if (stepped !== null) { try { window.scrollTo(0, stepped.scroll); } catch { /* not every host scrolls */ } }
     else if (!keepScroll) { try { window.scrollTo(0, 0); } catch { /* not every host scrolls */ } }
-    if (stepped !== null) {
+    if (stepped !== null && !reducedMotion()) {
       // Back enters from the left, forward from the right (the CSS drops the motion under reduced motion).
       const cls = stepped.dir < 0 ? 'slide-back' : 'slide-fwd';
       root.classList.add(cls);

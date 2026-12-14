@@ -4,6 +4,7 @@ const CAP = 50;
 
 export const emptyTrail = (): Trail => ({ list: [], at: -1 });
 
+/** No two neighbouring steps are the same screen: a visit or a replace that would make them so merges them. */
 /** A new screen: drops anything ahead of `at`, appends, caps the list. The same screen as the current step changes nothing. */
 export function visit(t: Trail, where: string): Trail {
   if (t.list[t.at]?.where === where) return t;
@@ -14,6 +15,7 @@ export function visit(t: Trail, where: string): Trail {
 /** A redirect: the current step becomes `where` (appended when the trail is empty). */
 export function replaceTop(t: Trail, where: string): Trail {
   if (t.at < 0) return visit(t, where);
+  if (t.list[t.at - 1]?.where === where) return { list: t.list.slice(0, t.at), at: t.at - 1 };
   const list = t.list.slice(0, t.at + 1);
   list[t.at] = { where, scroll: 0 };
   return { list, at: t.at };

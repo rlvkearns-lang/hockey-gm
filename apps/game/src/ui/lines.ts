@@ -305,7 +305,8 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
   body.addEventListener('touchstart', (e) => {
     dragged = false;
     const t = e.touches[0];
-    swipeFrom = e.touches.length === 1 && t !== undefined ? { x: t.clientX, y: t.clientY, t: e.timeStamp } : null;
+    // A touch that starts at the left edge is the page's swipe back, not a flick of the lines.
+    swipeFrom = e.touches.length === 1 && t !== undefined && t.clientX > 24 ? { x: t.clientX, y: t.clientY, t: e.timeStamp } : null;
   }, { passive: true });
   body.addEventListener('touchend', (e) => {
     const from = swipeFrom, t = e.changedTouches[0];
