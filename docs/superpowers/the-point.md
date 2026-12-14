@@ -15,12 +15,14 @@ Read this before designing, building or reviewing anything a person will see, he
 - "like a storyline builds."
 - "i want to talk to real players."
 - "i don't think i really want it to be a fast paced sim game ... i want it to be like, almost a grind or a thing you need to keep tabs on"
+- "right now the ai voice just says what i already know. his name, his height, and then it just lists his strengths and weaknessess ... thats not what i want"
 - (2026-12-14) "think 'how does this reflect the main point of the game' which is human, and not scripted generic things, or characcatures"
 
 ## What that means when making something
 
 - **People, not menus.** Scouts, players, agents, other GMs and the coach are people the GM deals with. Each has his own leanings and blind spots, feelings about what happens, and a memory of how he was treated.
 - **Human, not a caricature.** A person is not a type. He does not announce or act out his traits. A scout who likes size sometimes says "he's big, mean and tough", sometimes only hints, and sometimes just says "good kid, captain of his team". Traits show over many dealings, lightly.
+- **Tell him something he does not already know.** A person reading the screen back is not a person. He gives his opinion, what he would do, what he saw on a given night, what changed, who he disagrees with. He picks the one or two things that matter to him and leaves the rest out.
 - **Not generic.** A line that could be said about anyone, by anyone, is the wrong line. Words come from this person, about this player, at this moment, after what was said before.
 - **Not scripted.** Nothing is plotted. Stories come from people feeling things and remembering them. A later moment calls back to an earlier one because it happened.
 - **Likely, not always.** Weights and likelihoods. People are mixed and sometimes wrong.
