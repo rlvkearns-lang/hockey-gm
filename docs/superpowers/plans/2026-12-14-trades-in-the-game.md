@@ -119,7 +119,7 @@ export type DealCheck = {
 };
 // requests: get { kind: 'trades'; with: string | null }, get { kind: 'dealCheck'; deal: Deal },
 // { type: 'proposeTrade'; deal }, { type: 'whatItTakes'; player }, { type: 'whoMoving'; team }, { type: 'findTrade'; player },
-// { type: 'answerOffer'; id; accept }, { type: 'tradeBlock'; player; on }
+// { type: 'answerOffer'; offer; accept } (the offer's id goes in `offer`: a request's own `id` is the envelope's), { type: 'tradeBlock'; player; on }
 // each command replies TradeReply { summary; trades: TradesView; said?: SaidLine; yes?: boolean; counter?: AssetRow; packages?: CardView[]; found?: { team: string; teamName: string; card: CardView }[]; refused?: string }
 // TalkThreadView rows gain: cards?: CardView[]; and a row of kind 'offer' with state 'open' carries its three choices.
 ```
@@ -150,6 +150,8 @@ export type DealCheck = {
 - Narrow: one column in the order deal, offers to you, find a trade, blocks, needs, around the league.
 - Talk: a message with cards draws them under his words; an open offer shows Accept, Decline, Work on it ("Work on it" goes to `#/trades` with the offer loaded); a card of packages or a counter shows "Load" (goes to `#/trades` with it loaded). After Accept or Decline the thread repaints with the card's new state.
 - A GM's line on either page is asked of the AI once (the Talk path), and the built-in line stays when the AI is absent, refuses or fails.
+- AROUND THE LEAGUE shows a season trade with its date and a summer trade with its step's word ("Draft", "Re-signing", "Free agency", "Summer"). A no the other GM did not say (a rule's words, a second "Not today") comes back as `refused` and is shown as the rule's words, with no speaker.
+- The Trades view costs about 66 ms: ask for it on entering the page and after a command, never on a timer.
 - Every change of the deal asks `dealCheck` and repaints the numbers; Propose is off while `problem` is not null (the words are shown) or the window is closed ("Window closed"). A button that sends a command is off until its reply arrives.
 - `data-act` hooks: `team`, `add-mine`, `add-theirs`, `remove`, `keep`, `propose`, `accept`, `decline`, `ask`, `moving`, `clear`, `take-counter`, `find`, `load`, `block-add`, `block-remove`, `offer-open`, `gm-thread`.
 - Keyboard: every row that acts on a click is a button or has `tabindex="0"` with Enter and Space; lists are `ul` / `li` or tables.
