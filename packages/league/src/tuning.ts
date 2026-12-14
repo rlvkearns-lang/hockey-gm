@@ -61,10 +61,11 @@ export const TUNING = {
     /**
      * The other teams' GMs (trade-talk.ts), worked out from the seed and never stored. `names`: the country shares his name is drawn from (country code, share). `words`: the shares of
      * how many pieces of talk he strings together (one, two, three); `tone`: the shares of dry, even and warm. `fewer`: the chance a message of his has one piece fewer than his usual.
+     * `cap`: messages kept in the GMs' threads (`gm:`), on their own: the scouts' and everyone else's keep `talk.cap` to themselves. `moving`: the men he names when asked who he is moving.
      */
     gm: {
       names: [['CAN', 0.52], ['USA', 0.3], ['SWE', 0.07], ['FIN', 0.05], ['CZE', 0.03], ['CHE', 0.03]] as readonly (readonly [string, number])[],
-      words: [0.3, 0.45, 0.25], tone: { dry: 0.3, even: 0.4, warm: 0.3 }, fewer: 0.35,
+      words: [0.3, 0.45, 0.25], tone: { dry: 0.3, even: 0.4, warm: 0.3 }, fewer: 0.35, cap: 300, moving: 4,
     },
   },
   /** Season milestones (regular season): goals and points. */

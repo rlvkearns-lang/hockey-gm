@@ -704,9 +704,9 @@ describe('what it would take says why when the GM\'s own numbers stop it', () =>
       ruled = why;
       try { expect(whatItTakes(st, target.id)).toBe(why); } finally { ruled = null; }
     }
-    // A rule of the man himself (his clause, his contract) is no number of the GM's: Not for sale.
+    // A rule of the man himself (his clause, his contract) is no number of the GM's: said in its own words (fix round 1, T1.1).
     ruled = 'He will not waive';
-    try { expect(whatItTakes(st, target.id)).toBe('Not for sale'); } finally { ruled = null; }
+    try { expect(whatItTakes(st, target.id)).toBe('He will not waive'); } finally { ruled = null; }
     expect(whatItTakes(st, 'nobody')).toBe('Not for sale');
   });
 });

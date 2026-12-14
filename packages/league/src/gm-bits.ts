@@ -8,7 +8,10 @@
 export type GmTone = 'dry' | 'even' | 'warm';
 type Lines = { any: readonly string[] } & Partial<Record<GmTone, readonly string[]>>;
 
-/** What is said, by key. A key named after a `Refusal` is his answer for that reason. */
+/**
+ * What is said, by key. A key named after a `Refusal` or a rule's words is his answer for that reason. Two gating slots are filled with nothing when what they need is true, and the
+ * line is not said otherwise: `{one}` exactly one man of his goes in the deal; `{young}` his team is rebuilding or retooling.
+ */
 export const GM_BITS = {
   // ---- his call with an offer: his team selling a man (`{last}` his man), buying one of the GM's (`{last}` the GM's man), a swap (`{last}` the GM's man), moving salary (`{last}` his
   // man; `{pick}` the pick he puts on it, when there is one), or a deal with no man to name
@@ -16,17 +19,17 @@ export const GM_BITS = {
     any: ["{last} is available, if you're interested.", "We'd move {last} for this.", 'Have a look at this for {last}.', "Wanted to see if you'd have interest in {last}.", "Putting {last} out there. This is what we'd want."],
     dry: ['{last}, for this.', "{last}'s available.", "Would move {last}. Here's the ask.", 'Offer on {last}. Have a look.'],
     even: ['Got a deal for you on {last}.', "Thinking you might want {last}. Here's what we'd need."],
-    warm: ['Thought of you right away with {last}.', 'Wanted to bring {last} to you first.', "Got one I think you'll like. {last}.", 'You came to mind for {last}. See what you think.'],
+    warm: ['Thought of you with {last}.', "Got one on {last} I think you'll like.", 'You came to mind for {last}. See what you think.', '{last} might interest you. Have a look.'],
   },
   buy: {
     any: ['Would you move {last} for this?', "We're interested in {last}. Here's what I can do.", 'Calling about {last}.', 'Any interest in moving {last}? This is my offer.'],
     dry: ['For {last}. Have a look.', "Here's my offer for {last}.", "{last}. This is what I've got.", 'This, for {last}.'],
     even: ['We like {last}. Have a look at this.', "Had my eye on {last}. Here's an offer."],
-    warm: ['Been meaning to call you about {last}. See what you think.', "Any chance you'd part with {last}? Here's what I was thinking.", "We'd love to get {last}. Tell me if this works.", "Hope you're well. I'm calling about {last}."],
+    warm: ['Would you listen on {last}? Have a look at this.', "Any chance you'd part with {last}? Here's what I was thinking.", "We'd love to get {last}. Tell me if this works.", "Hope you're well. I'm calling about {last}."],
   },
   swap: {
     any: ['Hockey trade for {last}. Have a look.', 'Think this works for both of us. {last} for ours.', "Swap for {last}, if you're open to it.", 'Something for {last} that might fit both sides.'],
-    dry: ['{last} for ours.', 'Swap. {last} for this.', '{last}, for one of ours.', 'Trade idea on {last}.'],
+    dry: ['{last} for ours.', 'Swap. {last} for this.', '{one}{last}, for one of ours.', 'Trade idea on {last}.'],
     even: ['Got a hockey deal for you on {last}.', 'Could be a fit. {last} for this.'],
     warm: ['Had an idea about {last}. Might help us both.', 'Think we could help each other out on {last}.', 'Tell me if this one makes sense. {last} for ours.', 'Something on {last} I think works for both of us.'],
   },
@@ -45,11 +48,11 @@ export const GM_BITS = {
 
   // ---- what his team needs (its first need), said with a call or with the men he would move
   needF: { any: ['We need a forward.', 'Looking for help up front.'], dry: ['Need a forward.', 'Short up front.'], even: ["We're after a forward.", "Up front's where we need help."], warm: ['We could really use a forward.', 'Up front is where we need help, honestly.'] },
-  needD: { any: ['We need a defenceman.', 'Looking to help the back end.'], dry: ['Need a D.', 'Short on the back end.'], even: ["We're after a defenceman.", "Back end's where we need help."], warm: ['We could really use another defenceman.', 'The back end is where we need help.'] },
+  needD: { any: ['We need a defenceman.', 'Looking for help on the back end.'], dry: ['Need a D.', 'Short on the back end.'], even: ["We're after a defenceman.", "Back end's where we need help."], warm: ['We could really use another defenceman.', 'The back end is where we need help.'] },
   needG: { any: ['We need a goalie.', 'Looking for help in net.'], dry: ["Goalie's the need.", 'Need a goalie.'], even: ["We're after a goalie.", "Net's where we need help."], warm: ['We could really use a goalie.', "Honestly, it's the net we need help with."] },
-  needPicks: { any: ["We're after picks.", 'Picks are what we want.'], dry: ['Looking for picks.', 'Want picks back.'], even: ['Building up picks.', "We're getting younger."], warm: ["We're getting younger, so picks are the thing.", 'Trying to stock up on picks.'] },
+  needPicks: { any: ["We're after picks.", 'Picks are what we want.'], dry: ['Looking for picks.', 'Want picks back.'], even: ['Building up picks.', "{young}We're getting younger.", 'Picks are the priority.'], warm: ["{young}We're getting younger, so picks are the thing.", 'Trying to stock up on picks.', 'Picks would help us most.'] },
   /** The end of a call. */
-  close: { any: ['Let me know.', 'Get back to me.', 'Have a think.'], dry: ['Your call.', 'Up to you.'], even: ['Let me know what you think.', 'Talk soon.'], warm: ['Take a day, let me know.', 'Let me know what you think. Happy to talk.', 'Call me if you want to talk it through.'] },
+  close: { any: ['Let me know.', 'Get back to me.', 'Have a think.'], dry: ['Your call.', 'Up to you.'], even: ['Let me know what you think.', 'Talk soon.'], warm: ['Let me know what you think. Happy to talk.', 'Call me if you want to talk it through.'] },
 
   // ---- his answer to the GM's deal
   yes: {
@@ -75,8 +78,8 @@ export const GM_BITS = {
   'Not enough': {
     any: ['Not enough for me.', "That's light.", 'I need more than that.', "Can't do it for that."],
     dry: ['Not enough.', 'Light.', 'Need more.'],
-    even: ['Not quite there.', 'Short of what I need.'],
-    warm: ["Close, but I'd need a bit more.", "I see what you're doing, but it's not enough.", "Can't get there with that one, sorry.", "I'd need a little more to make it work."],
+    even: ["That doesn't get it done.", 'Not for that, no.'],
+    warm: ["I see what you're doing, but it's not enough.", "Can't get there with that one, sorry.", "Sorry, that's not enough for me.", "I'd need more than that, sorry."],
   },
   /** `{last}`: his man the GM asked for. */
   'Not for sale': {
@@ -95,26 +98,26 @@ export const GM_BITS = {
     any: ['Same answer as before.', 'We did this one already today.', 'Still no on that one.'],
     dry: ['Same answer.', 'Already said no.', 'Still no.'],
     even: ['Same as earlier.', "Answer's the same today."],
-    warm: ["Same as earlier, I'm afraid. Try me tomorrow.", "Still can't do that one today.", 'Give it a day and call me.'],
+    warm: ["Same as earlier, I'm afraid.", "Still can't do that one today.", 'Still the same answer, sorry.'],
   },
-  'No cap room': {
-    any: ["Can't fit the money.", "Cap won't let us.", "We don't have the room for that."],
-    dry: ['No room.', "Can't fit it."],
-    even: ["Cap's the problem.", "We can't take on that salary."],
-    warm: ["I'd do it, but we can't fit the money.", "Cap's killing me on that one.", 'Wish I had the room for it.'],
-  },
-  'No roster room': {
-    any: ['No room on the roster.', "We're full up.", "Can't fit another body."],
-    dry: ["Roster's full.", 'No spot for him.'],
-    even: ["We'd have too many guys.", 'Nowhere to put him.'],
-    warm: ["We just don't have a spot for him.", "Roster's jammed up, sorry.", "I'd take him, but there's no spot."],
-  },
-  /** `{last}`: the man who will not waive. */
+  // ---- asked what a man would take, and a rule bars the man himself: his clause (`{last}` the man), his contract ending this summer, a man his team got from the GM this season
   'He will not waive': {
-    any: ["{last} won't waive.", "He won't go for it.", '{last} said no.'],
-    dry: ["Won't waive.", 'He said no.'],
-    even: ["{last} won't approve it.", "Can't get {last} to sign off."],
-    warm: ["{last} won't waive for that one, sorry.", "{last} doesn't want to go there, sorry.", "Tried. {last} won't waive."],
+    any: ["{last} won't waive.", "{last} won't waive to go to you.", "Can't. {last} won't waive."],
+    dry: ["Won't waive.", "He won't waive."],
+    even: ["{last} won't approve a move to you.", "{last}'s got a say, and it's no."],
+    warm: ["Sorry, {last} won't waive for you.", "I'd talk, but {last} won't waive.", "{last} won't waive to come your way, sorry."],
+  },
+  'His contract is ending': {
+    any: ["{last}'s deal is up. Can't move him now.", "{last}'s contract is done. Nothing I can do with him now.", "Can't trade {last}, his deal's up."],
+    dry: ["His deal's up.", "Contract's done. Can't."],
+    even: ["{last}'s contract is up, so I can't move him.", "Can't do anything with {last} now. His deal's up."],
+    warm: ["Sorry, {last}'s deal is up. Can't move him now.", "Wish I could, but {last}'s contract is done.", "{last}'s deal ran out, so there's nothing to trade, sorry."],
+  },
+  'Cannot go straight back': {
+    any: ["We got {last} from you. Can't send him back this season.", "Can't send {last} back to you this season.", "{last} came from you. He can't go back this season."],
+    dry: ["Can't send him back.", 'Not back to you. Not this season.'],
+    even: ["{last} came from you, so he can't go back yet.", "Can't flip {last} back to you this season."],
+    warm: ["Sorry, {last} can't go back to you this season.", "You sent us {last}, so he can't go back this year, sorry.", "Can't send {last} your way again this season."],
   },
   'Window closed': {
     any: ["Window's shut.", 'Nothing moves till the window opens.', "Can't do anything right now."],

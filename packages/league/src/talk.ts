@@ -67,7 +67,7 @@ export function todayOf(st: LeagueState): string {
 const offSeason = (st: LeagueState): boolean => st.offseason !== null;
 
 /**
- * A message from a person, dated today and given the next id; the oldest go past `TUNING.talk.cap` (ids are never reused). One from the GM is born read; one said in the summer is
+ * A message from a person, dated today and given the next id; the oldest go past `TUNING.talk.cap`, a GM's thread's past `TUNING.talk.gm.cap` on their own (ids are never reused). One from the GM is born read; one said in the summer is
  * marked `off`. The choices are copied.
  */
 export function say(st: LeagueState, m: Omit<Message, 'id' | 'date'>): LeagueState {
@@ -77,7 +77,22 @@ export function say(st: LeagueState, m: Omit<Message, 'id' | 'date'>): LeagueSta
     ...m, id: t.next, date: todayOf(st), ...(m.choices === undefined ? {} : { choices: m.choices.map((c) => ({ ...c })) }),
     ...(m.from === 'me' ? { read: true as const } : {}), ...(offSeason(st) ? { off: true as const } : {}),
   };
-  return { ...st, talk: { ...t, next: t.next + 1, messages: [...t.messages, msg].slice(-TUNING.talk.cap) } };
+  return { ...st, talk: { ...t, next: t.next + 1, messages: capped([...t.messages, msg]) } };
+}
+
+/** A GM's thread (trade-talk.ts): his messages have their own cap. */
+const isGm = (m: Message): boolean => m.who.startsWith('gm:');
+/** The messages kept: the newest `TUNING.talk.gm.cap` of the GMs' threads and the newest `TUNING.talk.cap` of the rest, each on its own, in their order. */
+function capped(list: Message[]): Message[] {
+  let gm = 0, rest = 0;
+  for (const m of list) if (isGm(m)) gm++; else rest++;
+  let dropGm = Math.max(0, gm - TUNING.talk.gm.cap), dropRest = Math.max(0, rest - TUNING.talk.cap);
+  if (dropGm === 0 && dropRest === 0) return list;
+  return list.filter((m) => {
+    if (isGm(m)) { if (dropGm > 0) { dropGm--; return false; } return true; }
+    if (dropRest > 0) { dropRest--; return false; }
+    return true;
+  });
 }
 
 /** One person's messages, oldest first. */
@@ -180,7 +195,7 @@ export function talkFromSaved(x: unknown): TalkState {
     if (!Array.isArray(list)) return bad(`has a damaged memory of ${who}`);
     memory[who] = (list as Memo[]).slice(-TUNING.talk.memos);
   }
-  const messages = (t.messages as Message[]).slice(-TUNING.talk.cap);
+  const messages = capped(t.messages as Message[]);
   const next = messages.reduce((n, m) => (typeof m.id === 'number' && m.id >= n ? m.id + 1 : n), t.next);
   return { next, messages, memory, calls: (t.calls as Call[]).slice(-TUNING.talk.calls.cap) };
 }

@@ -12,7 +12,7 @@ import { say, threadOf, type Message, type PersonId, type TradeCard } from './ta
 import { assetText, cannotTrade, tradeOpen, tradeStamp } from './trade';
 import { blockOf, dealKey, heldFor, untouchable, whatItTakes } from './trade-ai';
 import { answerOffer, offersNow, proposeTrade } from './trade-gm';
-import { needsOf } from './trade-value';
+import { directionIn, needsOf } from './trade-value';
 import { TUNING } from './tuning';
 import type { Answer, Asset, Deal, LeagueState, TradeOffer } from './types';
 import { hashString } from './util';
@@ -85,6 +85,15 @@ const patternOf = (t: string): RegExp => new RegExp(`(?:^|[.?!] )${esc(t).replac
 /** The words of four letters or more, for keeping two lines of one message from saying the same word. */
 const bigWords = (t: string): Set<string> => new Set(t.toLowerCase().match(/[a-z']{4,}/g) ?? []);
 
+/** Words of one family: two pieces of one message do not both say one (a thanks and its answer, "Thanks." ... "Pleasure."). */
+const FAMILIES: readonly RegExp[] = [/\b(thanks|thank|pleasure)\b/i];
+/** Whether `line` may be said in a message that already says `rest`: no big word of both (the names in `names` aside), no family of both. */
+export function piecesApart(rest: string, line: string, names: readonly string[] = []): boolean {
+  const own = (t: string): Set<string> => { const w = bigWords(t); for (const n of names) for (const x of bigWords(n)) w.delete(x); return w; };
+  const used = own(rest);
+  return ![...own(line)].some((w) => used.has(w)) && !FAMILIES.some((f) => f.test(rest) && f.test(line));
+}
+
 /** One piece of a message: a bank key and its slots; `must` pieces are said whatever his number of pieces. */
 type Part = { key: GmKey; slots?: Record<string, string>; must?: true };
 
@@ -94,12 +103,8 @@ type Part = { key: GmKey; slots?: Record<string, string>; must?: true };
  */
 function lineOf(said: readonly string[], key: GmKey, tone: GmTone, slots: Record<string, string>, salt: string, apart: string | null): string | null {
   const names = Object.values(slots);
-  const own = (t: string): Set<string> => { const w = bigWords(t); for (const n of names) for (const x of bigWords(n)) w.delete(x); return w; };
   let pool = gmLines(key, tone).filter((t) => slotsOk(t, slots));
-  if (apart !== null) {
-    const used = own(apart);
-    pool = pool.filter((t) => ![...own(fill(t, slots))].some((w) => used.has(w)));
-  }
+  if (apart !== null) pool = pool.filter((t) => piecesApart(apart, fill(t, slots), names));
   if (pool.length === 0) return null;
   const count = pool.map((t) => { const re = patternOf(t); return said.filter((x) => re.test(x)).length; });
   const least = Math.min(...count);
@@ -170,6 +175,11 @@ const groupOf = (position: string): 'F' | 'D' | 'G' => (position === 'G' ? 'G' :
 const NEED: Record<string, GmKey> = { F1: 'needF', F2: 'needF', D1: 'needD', D2: 'needD', G1: 'needG', G2: 'needG', picks: 'needPicks' };
 /** His team's first need as a bank key; null when it has none. */
 const needOf = (st: LeagueState, team: string): GmKey | null => { const n = needsOf(st, team)[0]; return n === undefined ? null : NEED[n]!; };
+/** The piece saying a need; "we're getting younger" (`{young}`) only from a team that is rebuilding or retooling. */
+function needPart(st: LeagueState, team: string, key: GmKey): Part {
+  const d = directionIn(st, team);
+  return d === 'rebuilding' || d === 'retooling' ? { key, slots: { young: '' } } : { key };
+}
 
 /** A card of the deal as it reads today. */
 function cardOf(st: LeagueState, deal: Deal, offer?: number): TradeCard {
@@ -196,9 +206,11 @@ function callOf(st: LeagueState, deal: Deal): Part[] {
   const fits = man !== undefined && need !== null && need !== 'needPicks' && need === NEED[`${groupOf(man.position)}1`];
   const close: Part = { key: 'close' };
   if (deal.gets.length === 0 && sends && his !== undefined) return [{ key: 'salary', must: true, slots: pick === undefined ? { last: his } : { last: his, pick: pickSaid(st, pick, deal.from) } }, close];
-  if (sends && takes && yours !== undefined) return [{ key: 'swap', must: true, slots: { last: yours } }, ...(fits ? [{ key: need! }] : []), close];
-  if (takes && yours !== undefined) return [{ key: 'buy', must: true, slots: { last: yours } }, ...(fits ? [{ key: need! }] : []), close];
-  if (sends && his !== undefined) return [{ key: 'sell', must: true, slots: { last: his } }, ...(need === 'needPicks' ? [{ key: need }] : []), close];
+  // "For one of ours" only when one man of his goes.
+  const one: Record<string, string> = deal.gives.filter((a) => a.kind === 'player').length === 1 ? { one: '' } : {};
+  if (sends && takes && yours !== undefined) return [{ key: 'swap', must: true, slots: { last: yours, ...one } }, ...(fits ? [needPart(st, deal.from, need!)] : []), close];
+  if (takes && yours !== undefined) return [{ key: 'buy', must: true, slots: { last: yours } }, ...(fits ? [needPart(st, deal.from, need!)] : []), close];
+  if (sends && his !== undefined) return [{ key: 'sell', must: true, slots: { last: his } }, ...(need === 'needPicks' ? [needPart(st, deal.from, need)] : []), close];
   return [{ key: 'other', must: true }, close];
 }
 
@@ -297,10 +309,14 @@ export function answerOfferTalk(st: LeagueState, offerId: number, accept: boolea
 // The GM asks
 // ---------------------------------------------------------------------------------------------------------------------
 
+/** The no's said when asked what a man would take: `whatItTakes`'s words for the team's choice and for a rule that bars the man himself. */
+const ASKED_NO: ReadonlySet<string> = new Set(['Not for sale', 'He will not waive', 'His contract is ending', 'Cannot go straight back']);
+
 /**
- * "What would it take?" for another team's man (`whatItTakes`): the GM's `ask` with `about`, then his `packages`: up to three cards and `yes`, or `yes: false` and `reason`
- * `Not for sale` (said as the window being shut when it is). Other words of `whatItTakes` (the GM's own roster room, cap, dressing numbers, tonight's game) are not said: they come
- * back for the page. Throws `Trades are off`, `Gone` (a man in no team), `Not his` (the GM's own man).
+ * "What would it take?" for another team's man (`whatItTakes`): the GM's `ask` with `about`, then his `packages`: up to three cards and `yes`, or `yes: false` with `reason` the
+ * words of the no and his lines for them: `Not for sale` (his team keeps the man), `He will not waive`, `His contract is ending`, `Cannot go straight back` (a rule that bars the
+ * man himself), `Window closed` (the window is shut, whatever `whatItTakes` says). Other words of `whatItTakes` (the GM's own roster room, cap, dressing numbers, tonight's game)
+ * are not said: they come back for the page. Throws `Trades are off`, `Gone` (a man in no team), `Not his` (the GM's own man).
  */
 export function askTalk(st: LeagueState, playerId: string): { state: LeagueState; packages: Deal[] | string } {
   if (st.trade === undefined) throw new Error('Trades are off');
@@ -308,15 +324,18 @@ export function askTalk(st: LeagueState, playerId: string): { state: LeagueState
   if (team === undefined) throw new Error('Gone');
   if (team.id === st.userClub) throw new Error('Not his');
   const packages = whatItTakes(st, playerId);
-  if (st.talk === undefined || (typeof packages === 'string' && packages !== 'Not for sale')) return { state: st, packages };
+  const shut = typeof packages === 'string' && !tradeOpen(st);
+  if (st.talk === undefined || (typeof packages === 'string' && !shut && !ASKED_NO.has(packages))) return { state: st, packages };
   const gm = gmOf(st, team.id);
   const name = team.players.find((p) => p.id === playerId)!.name;
   const slots = { last: lastOf(name) };
   let out = say(st, { who: gm.id, from: 'me', kind: 'ask', about: { id: playerId, name }, text: myLine(st, gm.id, ME_BITS.ask, slots) });
   const k = keyOf(out, `packages|${playerId}`);
   if (typeof packages === 'string') {
-    const parts: Part[] = tradeOpen(st) ? [{ key: 'Not for sale', must: true, slots }, { key: 'retry' }] : [{ key: 'Window closed', must: true }];
-    out = say(out, { who: gm.id, from: 'them', kind: 'packages', k, yes: false, reason: 'Not for sale', text: compose(out, gm, k, parts) });
+    // Only the team's own no leaves room for "something else"; a rule's does not.
+    const reason = shut ? 'Window closed' : packages;
+    const parts: Part[] = reason === 'Not for sale' ? [{ key: 'Not for sale', must: true, slots }, { key: 'retry' }] : [{ key: reason as GmKey, must: true, slots }];
+    out = say(out, { who: gm.id, from: 'them', kind: 'packages', k, yes: false, reason, text: compose(out, gm, k, parts) });
   } else {
     const parts: Part[] = [{ key: packages.length > 1 ? 'packages' : 'package', must: true, slots }, { key: 'close' }];
     out = say(out, { who: gm.id, from: 'them', kind: 'packages', k, yes: true, text: compose(out, gm, k, parts), cards: packages.map((d) => cardOf(st, d)) });
@@ -324,18 +343,18 @@ export function askTalk(st: LeagueState, playerId: string): { state: LeagueState
   return { state: out, packages };
 }
 
-/** "Who are you moving?": the GM's `ask`, then his `moving` message with the men of his block (`blockOf`; their names as said today) and his line; an empty block has its own. */
+/** "Who are you moving?": the GM's `ask`, then his `moving` message with the first `TUNING.talk.gm.moving` men of his block (`blockOf`'s order; their names as said today) and his line; an empty block has its own. */
 export function movingTalk(st: LeagueState, team: string): LeagueState {
   if (st.trade === undefined) throw new Error('Trades are off');
   const club = st.clubs.find((c) => c.id === team);
   if (club === undefined) throw new Error('No such team');
   const gm = gmOf(st, team);
   if (st.talk === undefined) return st;
-  const men = blockOf(st, team).map((e) => ({ id: e.id, name: club.players.find((p) => p.id === e.id)!.name, wants: e.wants }));
+  const men = blockOf(st, team).slice(0, G.moving).map((e) => ({ id: e.id, name: club.players.find((p) => p.id === e.id)!.name, wants: e.wants }));
   let out = say(st, { who: gm.id, from: 'me', kind: 'ask', text: myLine(st, gm.id, ME_BITS.moving, {}) });
   const k = keyOf(out, 'moving');
   const need = needOf(st, team);
-  const extra: Part[] = [...(need === null ? [] : [{ key: need }]), { key: 'close' }];
+  const extra: Part[] = [...(need === null ? [] : [needPart(st, team, need)]), { key: 'close' }];
   const parts: Part[] = men.length === 0 ? [{ key: 'nothing', must: true }]
     : men.length === 1 ? [{ key: 'moving1', must: true, slots: { last: lastOf(men[0]!.name) } }, ...extra]
     : [{ key: 'moving', must: true }, ...extra];

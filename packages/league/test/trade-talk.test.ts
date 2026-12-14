@@ -3,11 +3,12 @@ import prospectsJson from '@hockey/data/prospects.json';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { loadFromJson, newLeague, saveToJson, type Asset, type ClubState, type Deal, type LeaguePlayer, type LeagueState, type ProspectsFile, type TradeOffer } from '../src/index';
 import { GM_BITS, ME_BITS, gmLines, type GmKey, type GmTone } from '../src/gm-bits';
-import { threadOf, unreadCount, type Message } from '../src/talk';
+import { say, talkFromSaved, threadOf, unreadCount, type Message } from '../src/talk';
 import { answer, bestOffers, blockOf, untouchable, whatItTakes } from '../src/trade-ai';
 import { assetText, cannotTrade, deadlineDay, tradeStamp } from '../src/trade';
 import { tradeDay } from '../src/trade-day';
-import { answerOfferTalk, askTalk, cardState, gmFrom, gmId, gmOf, movingTalk, offerSaid, proposeTalk } from '../src/trade-talk';
+import { answerOfferTalk, askTalk, cardState, gmFrom, gmId, gmOf, movingTalk, offerSaid, piecesApart, proposeTalk } from '../src/trade-talk';
+import { TUNING } from '../src/tuning';
 import { capNext } from '../src/market';
 import { leagueFile, picksFile } from './helpers';
 
@@ -304,7 +305,7 @@ describe('the GM asks', () => {
     expect(q).toMatchObject({ from: 'me', kind: 'ask', text: 'Who are you moving?' });
     expect(q!.about).toBeUndefined();
     expect(a!.kind).toBe('moving');
-    expect(a!.men).toEqual(blockOf(gm, withMen.id).map((e) => ({ id: e.id, name: withMen.players.find((p) => p.id === e.id)!.name, wants: e.wants })));
+    expect(a!.men).toEqual(blockOf(gm, withMen.id).slice(0, TUNING.talk.gm.moving).map((e) => ({ id: e.id, name: withMen.players.find((p) => p.id === e.id)!.name, wants: e.wants })));
     // Asked again, he does not say the same thing while he has other words.
     for (let i = 0; i < 2; i++) s = movingTalk(s, withMen.id);
     const his = threadOf(s, gmId(withMen.id)).filter((m) => m.kind === 'moving').map((m) => m.text);
@@ -320,15 +321,98 @@ describe('the GM asks', () => {
   });
 });
 
+describe('asked about a man a rule bars', () => {
+  const ask = (s: LeagueState, id: string): Message => {
+    const r = askTalk(s, id);
+    const t = s.clubs.find((c) => c.players.some((p) => p.id === id))!.id;
+    return threadOf(r.state, gmId(t)).pop()!;
+  };
+  it('his clause, his ending contract, a man just got from the GM: the rule in his words; the window: its own; not for sale stays for a man kept', () => {
+    // He will not waive.
+    let waiver: string | undefined;
+    for (const c of gm.clubs) if (c.id !== gm.userClub && waiver === undefined) for (const p of c.players) if (whatItTakes(gm, p.id) === 'He will not waive') { waiver = p.id; break; }
+    expect(waiver).toBeDefined();
+    const w = ask(gm, waiver!);
+    expect(w).toMatchObject({ kind: 'packages', yes: false, reason: 'He will not waive' });
+    expect(w.cards).toBeUndefined();
+    const lines = (key: GmKey): string[] => (['dry', 'even', 'warm'] as const).flatMap((t) => gmLines(key, t));
+    // Said plainly, with no "try something else" after it.
+    expect(lines('retry').some((r) => w.text.includes(r))).toBe(false);
+
+    // Cannot go straight back: a man his team got from the GM's this season.
+    const t = gm.clubs.find((c) => c.id !== gm.userClub)!;
+    const man = t.players.filter(plainMan).find((p) => !untouchable(gm, t.id).has(p.id))!;
+    const back: LeagueState = { ...gm, trade: { ...gm.trade!, got: { ...gm.trade!.got, [man.id]: { from: gm.userClub, day: gm.day, season: gm.season } } } };
+    expect(whatItTakes(back, man.id)).toBe('Cannot go straight back');
+    expect(ask(back, man.id)).toMatchObject({ yes: false, reason: 'Cannot go straight back' });
+
+    // His contract is ending (the summer).
+    const summer = { ...gm, offseason: {} as LeagueState['offseason'], clubs: gm.clubs.map((c) => (c.id === t.id ? { ...c, players: c.players.map((p) => (p.id === man.id ? { ...p, expiring: true } : p)) } : c)) } as LeagueState;
+    expect(whatItTakes(summer, man.id)).toBe('His contract is ending');
+    const e = ask(summer, man.id);
+    expect(e).toMatchObject({ yes: false, reason: 'His contract is ending' });
+    expect(e.text).toMatch(/deal|contract/i);
+
+    // The window shut: its own words and reason.
+    const shut = { ...gm, day: deadlineDay(gm) + 1 };
+    expect(ask(shut, man.id)).toMatchObject({ yes: false, reason: 'Window closed' });
+    // A man his team keeps: not for sale, as before.
+    const star = [...untouchable(gm, t.id)].find((id) => t.players.some((p) => p.id === id))!;
+    expect(ask(gm, star)).toMatchObject({ yes: false, reason: 'Not for sale' });
+  });
+
+  it('a proposal a rule refuses is still not said', () => {
+    let waiver: string | undefined, team = '';
+    for (const c of gm.clubs) if (c.id !== gm.userClub && waiver === undefined) for (const p of c.players) if (whatItTakes(gm, p.id) === 'He will not waive') { waiver = p.id; team = c.id; break; }
+    const pk = gm.trade!.picks.find((k) => k.owner === gm.userClub)!;
+    const r = proposeTalk(gm, { from: gm.userClub, to: team, gives: [{ kind: 'pick', year: pk.year, round: pk.round, original: pk.original }], gets: [asP(waiver!)] });
+    expect(r.answer).toMatchObject({ yes: false, reason: 'He will not waive' });
+    expect(gmMsgs(r.state)).toEqual([]);
+  });
+});
+
+describe('room for talk', () => {
+  it("GM talk has its own room: 400 scout messages and 350 GM messages keep 400 and 300, the oldest of each going", () => {
+    let s = gm;
+    for (let i = 0; i < 400; i++) s = say(s, { who: 'scout1', from: 'them', kind: 'trip', text: `s${i}` });
+    for (let i = 0; i < 350; i++) s = say(s, { who: gmId('TOR'), from: 'them', kind: 'answer', text: `g${i}` });
+    const count = (x: LeagueState) => ({ gm: x.talk!.messages.filter((m) => m.who.startsWith('gm:')).length, rest: x.talk!.messages.filter((m) => !m.who.startsWith('gm:')).length });
+    expect(count(s)).toEqual({ gm: TUNING.talk.gm.cap, rest: TUNING.talk.cap });
+    expect(TUNING.talk.gm.cap).toBe(300);
+    expect(s.talk!.messages.find((m) => m.who === 'scout1')!.text).toBe('s0');
+    expect(s.talk!.messages.find((m) => m.who.startsWith('gm:'))!.text).toBe('g50');
+    // One more scout letter drops the oldest scout letter, not a GM's line.
+    const one = say(s, { who: 'scout1', from: 'them', kind: 'trip', text: 's400' });
+    expect(count(one)).toEqual(count(s));
+    expect(one.talk!.messages.find((m) => m.who === 'scout1')!.text).toBe('s1');
+    // A save over both caps is cut the same way.
+    const big = { ...s.talk!, messages: [...s.talk!.messages, ...s.talk!.messages.map((m) => ({ ...m, id: m.id + 10000 }))] };
+    const cut = talkFromSaved(JSON.parse(JSON.stringify(big)));
+    expect(cut.messages.filter((m) => m.who.startsWith('gm:')).length).toBe(300);
+    expect(cut.messages.filter((m) => !m.who.startsWith('gm:')).length).toBe(400);
+    expect(cut.messages[cut.messages.length - 1]!.id).toBe(big.messages[big.messages.length - 1]!.id);
+  });
+
+  it('who are you moving names at most four men', () => {
+    const many = gm.clubs.find((c) => c.id !== gm.userClub && blockOf(gm, c.id).length > TUNING.talk.gm.moving)!;
+    expect(many).toBeDefined();
+    const m = threadOf(movingTalk(gm, many.id), gmId(many.id)).pop()!;
+    expect(TUNING.talk.gm.moving).toBe(4);
+    expect(m.men!.map((x) => x.id)).toEqual(blockOf(gm, many.id).slice(0, 4).map((e) => e.id));
+  });
+});
+
 describe('the words', () => {
   it('no bank line says club, always or never; every key and tone has four lines; no line leaves a slot unfilled', () => {
-    const slots = { last: 'Kane', pick: 'a second', team: 'Toronto' };
+    const slots = { last: 'Kane', pick: 'a second', one: '', young: '' };
     const fill = (t: string): string => t.replace(/\{(\w+)\}/g, (_, k: string) => (slots as Record<string, string>)[k] ?? `{${k}}`);
     const all: string[] = [...ME_BITS.ask, ...ME_BITS.moving];
     for (const key of Object.keys(GM_BITS) as GmKey[]) {
       for (const tone of ['dry', 'even', 'warm'] as const) {
         const lines = gmLines(key, tone);
-        expect(lines.length, `${key} ${tone}`).toBeGreaterThanOrEqual(4);
+        // Four a key and tone that need nothing but the man's name (and a counter's pick): the gated lines ({one}, {young}) and a call's {pick} come on top.
+        const plain = lines.filter((t) => [...t.matchAll(/\{(\w+)\}/g)].every((m) => m[1] === 'last' || (key === 'counterPick' && m[1] === 'pick')));
+        expect(plain.length, `${key} ${tone}`).toBeGreaterThanOrEqual(4);
         all.push(...lines);
       }
     }
@@ -336,12 +420,42 @@ describe('the words', () => {
       const said = fill(line);
       expect(said, line).not.toMatch(/\{/);
       expect(said, line).not.toMatch(/\b(club|clubs|always|never)\b/i);
-      expect(said, line).toMatch(/^[A-Z{]/);
+      expect(said, line).toMatch(/^[A-Z]/);
       expect(said, line).toMatch(/[.?!]$/);
       expect(said.split(' ').length, line).toBeLessThanOrEqual(14);
+      // No line names how long he waits.
+      expect(said, line).not.toMatch(/\b(a day|days|tomorrow|week|hours?|no rush|take your time)\b/i);
+      // "One of ours" only when one man of his goes; "getting younger" only from a team rebuilding or retooling.
+      if (/one of ours/i.test(line)) expect(line).toContain('{one}');
+      if (/younger/i.test(line)) expect(line).toContain('{young}');
     }
-    // Every refusal of the engine has its words.
-    for (const r of ['Not enough', 'Not for sale', 'No cap room', 'No roster room', 'He will not waive', 'Window closed', 'Not today', 'Nothing in it for us']) expect(GM_BITS).toHaveProperty([r]);
+    // Every no the engine gives a person has its words; the rules never said have none.
+    for (const r of ['Not enough', 'Not for sale', 'He will not waive', 'Window closed', 'Not today', 'Nothing in it for us', 'His contract is ending', 'Cannot go straight back']) expect(GM_BITS).toHaveProperty([r]);
+    expect(GM_BITS).not.toHaveProperty(['No cap room']);
+    expect(GM_BITS).not.toHaveProperty(['No roster room']);
+  });
+
+  it('a no without a counter says nothing of being close; a yes or a done does not both thank and answer the thanks', () => {
+    for (const tone of ['dry', 'even', 'warm'] as const) {
+      for (const line of gmLines('Not enough', tone)) expect(line).not.toMatch(/close|bit more|little more|quite|almost|nearly|short of/i);
+      for (const core of [...gmLines('yes', tone), ...gmLines('done', tone)]) {
+        expect(/thank/i.test(core) && /pleasure/i.test(core), core).toBe(false);
+        for (const after of gmLines('after', tone).map((t) => t.replace('{last}', 'Kane'))) {
+          if (!piecesApart(core, after, ['Kane'])) continue;
+          const both = `${core} ${after}`;
+          expect(/thank/i.test(both) && /pleasure/i.test(both), both).toBe(false);
+        }
+      }
+    }
+    // "For one of ours" is not said of a deal where two of his men go.
+    const two = gm.clubs.find((c) => c.id !== gm.userClub && c.players.filter(plainMan).length >= 2)!;
+    const [a, b] = two.players.filter(plainMan);
+    const mine = club(gm, gm.userClub).players.filter(plainMan)[0]!;
+    for (let id = 1; id <= 60; id++) {
+      const deal: Deal = { from: two.id, to: gm.userClub, gives: [asP(a!.id), asP(b!.id)], gets: [asP(mine.id)] };
+      const said = offerSaid(gm, { id, from: two.id, deal, day: 0, until: 3 });
+      expect(threadOf(said, gmId(two.id))[0]!.text).not.toMatch(/one of ours/i);
+    }
   });
 
   it('the same seed gives the same words', () => {

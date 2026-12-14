@@ -285,12 +285,15 @@ function* subsets(n: number, size: number): Generator<number[]> {
 }
 
 const RULES = new Set(['Window closed', 'He will not waive', 'Cannot go straight back', 'His contract is ending', 'Not his']);
+/** The rules that bar the man himself from any deal with the GM's team: `whatItTakes` gives their own words. */
+const HIS = new Set(['He will not waive', 'His contract is ending', 'Cannot go straight back']);
 /** The rules that stop a package because of the GM's own team (or the day), not the other team: said in the rule's own words when they are all that stands in the way. */
 const OWN = new Set(['No roster room', 'Too few to dress', 'Over the cap', 'He played tonight']);
 
 /**
  * What the GM could give for one of another team's men: up to three packages from his own assets, each the cheapest by his values that the team says yes to and the rules allow: one led by
- * picks, one by prospects, one by a man the team needs. `Not for sale` when he is untouchable, a rule bars every deal for him, or no package works; when every package the team would take
+ * picks, one by prospects, one by a man the team needs. `Not for sale` when he is untouchable or just got by trade, the window or no team bars every deal, or no package works; the rule's own
+ * words when a rule bars the man himself (`He will not waive`, `His contract is ending`, `Cannot go straight back`); when every package the team would take
  * is stopped by the GM's own roster room, cap or dressing numbers (or by tonight's game), that rule's words.
  */
 export function whatItTakes(st: LeagueState, playerId: string): Deal[] | string {
@@ -298,8 +301,11 @@ export function whatItTakes(st: LeagueState, playerId: string): Deal[] | string 
   const team = holderOf(st, playerId);
   if (st.trade === undefined || team === undefined || team.id === user) return 'Not for sale';
   const target: Asset = { kind: 'player', id: playerId };
-  if (untouchable(st, team.id).has(playerId) || heldFor(st, playerId)) return 'Not for sale';
+  if (untouchable(st, team.id).has(playerId)) return 'Not for sale';
   const probe = cannotTrade(st, { from: user, to: team.id, gives: [], gets: [target] });
+  // A rule that bars the man himself is said in its own words (his clause, his ending contract, a man just got from the GM); the window and the rest are `Not for sale`.
+  if (probe !== null && HIS.has(probe)) return probe;
+  if (heldFor(st, playerId)) return 'Not for sale';
   if (probe !== null && RULES.has(probe)) return 'Not for sale';
 
   const mine = untouchable(st, user);
