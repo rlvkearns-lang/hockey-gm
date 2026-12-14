@@ -90,9 +90,11 @@ describe('the scouting table after four months', () => {
     pick(select(root, 'Show'), 'word');
     expect(rows(root).length).toBeGreaterThan(0);
     expect(rows(root).every((r) => r.querySelector('.m-word') !== null)).toBe(true);
+    const mark = rows(root)[0]!.querySelector('.m-word')!;
+    expect(mark.textContent).toBe('≠'); expect(mark.getAttribute('title')).toBe('Staff and lists disagree'); expect(mark.getAttribute('aria-label')).toBe('Staff and lists disagree');
     pick(select(root, 'Show'), 'all');
     expect(rows(root)).toHaveLength(all);
-    expect([...select(root, 'Show').options].map((o) => o.textContent)).toEqual(['Everyone', 'Saved', 'Gems', 'Scouted', 'Scout’s word']);
+    expect([...select(root, 'Show').options].map((o) => o.textContent)).toEqual(['Everyone', 'Saved', 'Gems', 'Scouted', 'Off the lists']);
   });
   it('a scouted row has coloured stars, a range bar with a tick and its two numbers, and how often he was seen', async () => {
     const { app } = open(midSeason);
@@ -188,7 +190,7 @@ describe('the scouting table after four months', () => {
     await click(root.querySelector('.pp [data-act="send"]')!);
     // The button opens a menu of what to learn; the trip is sent when one is chosen.
     expect(handler.state()!.sent ?? []).not.toContain(id);
-    expect([...root.querySelectorAll('.pp-menu [data-focus]')].map((b) => b.textContent)).toEqual(['Potential', 'Type', 'Likes and worries', 'Comp', 'Character']);
+    expect([...root.querySelectorAll('.pp-menu [data-focus]')].map((b) => b.textContent)).toEqual(['Potential', 'Type', 'Strengths and concerns', 'Comp', 'Character']);
     await click(root.querySelector('.pp-menu [data-focus="type"]')!);
     expect(handler.state()!.sent).toContain(id);
     expect(handler.state()!.sentFor).toEqual({ [id]: 'type' });

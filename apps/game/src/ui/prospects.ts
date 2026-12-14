@@ -27,7 +27,7 @@ export const forgetSelections = (): void => { for (const b of boards) { b.sel = 
 
 const GROUP = (position: string): 'F' | 'D' | 'G' => (position === 'G' ? 'G' : position === 'LD' || position === 'RD' ? 'D' : 'F');
 const POSITIONS: [BoardState['pos'], string][] = [['All', 'All positions'], ['F', 'Forwards'], ['D', 'Defence'], ['G', 'Goalies']];
-const SHOWS: [Show, string][] = [['all', 'Everyone'], ['saved', 'Saved'], ['gems', 'Gems'], ['scouted', 'Scouted'], ['word', 'Scout’s word']];
+const SHOWS: [Show, string][] = [['all', 'Everyone'], ['saved', 'Saved'], ['gems', 'Gems'], ['scouted', 'Scouted'], ['word', 'Off the lists']];
 const KEEP: Record<Show, (r: ProspectRow) => boolean> = { all: () => true, saved: (r) => r.starred, gems: (r) => r.gem, scouted: (r) => r.scouted, word: (r) => r.word };
 
 export const pickText = (p: NonNullable<ProspectRow['picked']>): string => `${p.year} · R${p.round} · ${p.overall}`;
@@ -84,7 +84,7 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
     r.starred ? h('span', { class: 'm-star', title: 'Saved' }, '★ ') : '',
     h('a', { href: prospectHref(r.id), class: 'plink', title: r.name, onclick: (ev: Event) => { const e = ev as MouseEvent; if (!e.ctrlKey && !e.metaKey && !e.shiftKey && e.button === 0) { e.preventDefault(); void choose(r.id); } } }, r.name),
     r.gem ? h('span', { class: 'm-gem', title: 'Gem', 'aria-label': 'Gem' }, ' ◆') : '',
-    r.word ? h('span', { class: 'm-word', title: 'A scout’s word', 'aria-label': 'A scout’s word' }, '“') : '',
+    r.word ? h('span', { class: 'm-word', title: 'Staff and lists disagree', 'aria-label': 'Staff and lists disagree' }, '≠') : '',
     r.sent ? h('span', { class: 'm-sent' }, sentText(r.sentFor)) : '',
   ];
   const lead = (): Column<ProspectRow>[] => [

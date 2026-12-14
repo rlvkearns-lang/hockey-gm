@@ -126,9 +126,9 @@ describe('Send a scout, with a focus', () => {
     expect(root.querySelector('.pp [data-act="sent"]')!.textContent).toBe('Scout sent · Potential');
     await click(root.querySelector('.pp [data-act="change"]')!);
     await click(root.querySelector('.pp-menu [data-focus="game"]')!);
-    expect(root.querySelector('.pp [data-act="sent"]')!.textContent).toBe('Scout sent · Likes and worries');
+    expect(root.querySelector('.pp [data-act="sent"]')!.textContent).toBe('Scout sent · Strengths and concerns');
     expect(o.handler.state()!.sentFor![id]).toBe('game');
-    expect(rows(root).find((r) => r.dataset.id === id)!.querySelector('.m-sent')!.textContent).toBe('Scout sent · Likes and worries');
+    expect(rows(root).find((r) => r.dataset.id === id)!.querySelector('.m-sent')!.textContent).toBe('Scout sent · Strengths and concerns');
     await click(root.querySelector('.pp [data-act="change"]')!);
     await click(root.querySelector('.pp-menu [data-act="cancel-send"]')!);
     expect(o.handler.state()!.sent ?? []).not.toContain(id);

@@ -18,14 +18,14 @@ const host = (sample: Sample | null): { asked: string[] } => {
 };
 
 /** A league mid-season with the AI voice on and a man who has a paragraph; `app` can also keep what the AI wrote and switch the voice. */
-function ready(on = true) {
+function ready(on = true, skip = 0) {
   const o = open(midSeason);
   if (on) o.call({ type: 'aiVoices', on: true });
   const board = o.call<{ rows: { id: string }[] }>({ type: 'get', view: { kind: 'draftBoard' } }).rows;
   let man: ProspectPanelView | null = null;
   for (const r of board) {
     const v = o.call<ProspectPanelView>({ type: 'get', view: { kind: 'prospectPanel', id: r.id } });
-    if (v.report?.said != null) { man = v; break; }
+    if (v.report?.said != null && skip-- === 0) { man = v; break; }
   }
   const client = o.app.client as unknown as Record<string, unknown>;
   client.saidAi = async (prospect: string, k: string, text: string) => o.call({ type: 'saidAi', prospect, k, text } as never);
@@ -67,9 +67,20 @@ describe('the panel', () => {
   });
   it('a failure (rate limited) changes nothing', async () => {
     const r = ready();
-    host(async () => { throw { code: 'rate_limited' }; });
+    const { asked } = host(async () => { throw { code: 'rate_limited' }; });
     const root = await page(prospectPage, r.app, [r.id]);
+    expect(asked).toHaveLength(1);
     expect(quote(root)).toBe(r.man.report!.said!.text);
+    expect(r.call<StaffPageView>({ type: 'get', view: { kind: 'staff' } }).aiVoices).toBe(true);
+  });
+  it('a second open after a failure (an empty answer) asks nothing again', async () => {
+    const r = ready(true, 1);
+    const { asked } = host(async () => ({ text: '   ', truncated: false }));
+    await page(prospectPage, r.app, [r.id]);
+    expect(asked).toHaveLength(1);
+    const root2 = await page(prospectPage, r.app, [r.id]);
+    expect(asked).toHaveLength(1);
+    expect(quote(root2)).toBe(r.man.report!.said!.text);
     expect(r.call<StaffPageView>({ type: 'get', view: { kind: 'staff' } }).aiVoices).toBe(true);
   });
 });
@@ -85,6 +96,19 @@ describe('the Staff switch', () => {
     expect(sw(root).textContent).toBe('Not available');
     expect(sw(root).getAttribute('aria-pressed')).toBe('false');
     expect(r.call<StaffPageView>({ type: 'get', view: { kind: 'staff' } }).aiVoices).toBe(false);
+  });
+  it('with the setting on but no host it shows off and Not available, asks the worker nothing and leaves the setting on', async () => {
+    const r = ready(true);
+    let calls = 0;
+    (r.app.client as unknown as Record<string, unknown>).aiVoices = async () => { calls++; };
+    const root = await page(staffPage, r.app);
+    expect(sw(root).textContent).toBe('Not available');
+    expect(sw(root).getAttribute('aria-pressed')).toBe('false');
+    sw(root).click(); await flush();
+    expect(sw(root).textContent).toBe('Not available');
+    expect(sw(root).getAttribute('aria-pressed')).toBe('false');
+    expect(calls).toBe(0);
+    expect(r.call<StaffPageView>({ type: 'get', view: { kind: 'staff' } }).aiVoices).toBe(true);
   });
   it('with a host it turns on, and off again', async () => {
     const r = ready(false);

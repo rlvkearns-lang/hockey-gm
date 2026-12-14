@@ -25,7 +25,7 @@ export const SURE_WORD = { low: 'LOW', medium: 'MEDIUM', high: 'HIGH' } as const
 export const gradeTag = (g: string): HTMLElement => h('span', { class: `tg grade-${g.charAt(0)}`, title: `Grade ${g}` }, g);
 
 /** What a trip is for, in the menu's words. */
-export const FOCUS_WORD: Record<Focus, string> = { potential: 'Potential', type: 'Type', game: 'Likes and worries', comp: 'Comp', character: 'Character' };
+export const FOCUS_WORD: Record<Focus, string> = { potential: 'Potential', type: 'Type', game: 'Strengths and concerns', comp: 'Comp', character: 'Character' };
 /** "Scout sent · Type"; a plain trip (no focus): "Scout sent". */
 export const sentText = (focus: Focus | null): string => (focus === null ? 'Scout sent' : `Scout sent · ${FOCUS_WORD[focus]}`);
 
@@ -52,6 +52,8 @@ export type PanelOptions = {
 
 /** The requests in flight, by `prospectId|k`: one at a time for each man and state of knowledge. */
 const flying = new Set<string>();
+/** The requests that failed (rate-limited, empty, any error), by `prospectId|k`: not asked again while the page is open. */
+const failed = new Set<string>();
 
 /** The Report / Games switch is kept while the game is open. */
 const memory: { tab: 'report' | 'games' } = { tab: 'report' };
@@ -128,25 +130,25 @@ function gamesPart(v: ProspectPanelView): HTMLElement[] {
 
 /**
  * Asks Claude for the paragraph of an open panel when the AI voice is on and none is kept for this state of knowledge. The answer is kept by the worker and shown as text (`textContent`)
- * if a panel of the same man is still on the page; a refusal turns the setting off; anything else leaves the database paragraph.
+ * if a panel of the same man is still on the page; a refusal turns the setting off; anything else leaves the database paragraph, and that man and `k` are not asked again.
  */
 async function askAi(v: ProspectPanelView, opts: PanelOptions, panel: HTMLElement): Promise<void> {
   const ai = v.ai;
   if (ai == null || ai.text !== null) return;
   const key = `${v.row.id}|${ai.k}`;
-  if (flying.has(key)) return;
+  if (flying.has(key) || failed.has(key)) return;
   flying.add(key);
   try {
     const sample = await sampleOf();
     if (sample === null) return;
     const got = await askScout(sample, ai.prompt);
-    if (got === null) return;
+    if (got === null) { failed.add(key); return; }
     if ('refused' in got) { await opts.onAiOff?.(); return; }
     await opts.onSaid?.(ai.k, got.text);
     ai.text = got.text;
     const shown = new Set<Element>([panel, ...[...document.querySelectorAll('.pp')].filter((el) => el.getAttribute('data-prospect') === v.row.id)]);
     for (const el of shown) { const q = el.querySelector('.pp-quote'); if (q !== null) q.textContent = got.text; }
-  } catch { /* the database paragraph stays */ } finally { flying.delete(key); }
+  } catch { failed.add(key); /* the database paragraph stays */ } finally { flying.delete(key); }
 }
 
 /** The panel. `opts.card`: the page's full-width card. */

@@ -25,8 +25,8 @@ function figure(value: number, label: string): HTMLElement { return h('span', { 
 
 export async function staffPage(app: App, root: HTMLElement): Promise<void> {
   let view = await app.client.get({ kind: 'staff' });
-  /** The host has no `sample`: the AI switch says so until it is tried again. */
-  let unavailable = false;
+  /** The host has no `sample`: the AI switch shows off and says so until it is tried again (a setting that is on in the save is left on). */
+  let unavailable = view.aiVoices && (await sampleOf()) === null;
   if (form.scout !== null && !view.scouts.some((s) => s.id === form.scout)) form.scout = null;
 
   /** The open form's list, read again (a trip sent or cancelled changes who is in it); a man no longer in it is no longer chosen. */
@@ -152,18 +152,19 @@ export async function staffPage(app: App, root: HTMLElement): Promise<void> {
       onclick: (e: Event) => { (e.currentTarget as HTMLButtonElement).disabled = true; void act(() => app.client.autoScout(!view.auto)); },
     }, 'Auto scouting');
     const ai = h('button', {
-      type: 'button', class: 'switch', 'aria-pressed': String(view.aiVoices), 'data-act': 'ai',
+      type: 'button', class: 'switch', 'aria-pressed': String(view.aiVoices && !unavailable), 'data-act': 'ai',
       onclick: async (e: Event) => {
         const b = e.currentTarget as HTMLButtonElement;
         b.disabled = true;
-        if (!view.aiVoices) {
+        if (!view.aiVoices || unavailable) {
           // Turning it on needs the host's `sample`: without it the switch stays off and says so.
           if ((await sampleOf()) === null) { unavailable = true; draw(); return; }
+          unavailable = false;
+          if (view.aiVoices) { draw(); return; }                          // on in the save already: nothing to tell the worker
         }
-        unavailable = false;
         void act(() => app.client.aiVoices(!view.aiVoices));
       },
-    }, unavailable && !view.aiVoices ? 'Not available' : 'AI voices');
+    }, unavailable ? 'Not available' : 'AI voices');
     root.replaceChildren(
       h('div', { class: 'page-head' }, h('h1', null, 'Staff'), sw, ai),
       h('div', { class: 'pp-nums staff-nums' }, figure(view.season.views, 'VIEWINGS'), figure(view.season.players, 'PLAYERS SEEN'), figure(view.season.gems, 'GEMS')),

@@ -79,7 +79,7 @@ describe('the trips', () => {
     expect([text(link), link.getAttribute('href')]).toEqual([man.name, `#/prospect/${encodeURIComponent(man.id)}`]);
     const sel = r$<HTMLSelectElement>(d, 'select[aria-label^="Focus"]');
     expect(sel.value).toBe('comp');
-    expect([...sel.options].map((o) => o.text)).toEqual(['None', 'Potential', 'Type', 'Likes and worries', 'Comp', 'Character']);
+    expect([...sel.options].map((o) => o.text)).toEqual(['None', 'Potential', 'Type', 'Strengths and concerns', 'Comp', 'Character']);
     expect(all(row(root, 'scout4'), 'td').slice(4).map(text)).toEqual(['1', `${TUNING.scouting.sentViews} of ${TUNING.scouting.perMonth}`]);
     expect(all(detail(root, 'scout1'), 'a.plink')).toHaveLength(0);
   });
