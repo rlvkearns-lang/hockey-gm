@@ -239,3 +239,4 @@ What follows from it **[my call]**:
   - "Draft gems": scouts pound the table for a few players each, so it means something; over the years each scout has a record.
   - The people notes: things are read through people, in rough words, not as categories or plain numbers; stories are chains that come out of what people feel and do, not scripts.
   - So: no hard gates ("only", "never", "always") in how scouts talk or who they talk about. Likelihoods. A scout mostly speaks up about the men he feels strongly about and sometimes about others; a note mostly leans the way his ranking leans and often, not every time, gives the reason.
+- Owner, same day: "they also dont ALWAYS have to prove that they value a certain thing or not, a guy who values size can also just say 'good kid, captain of his team'." So a tendency is light: most notes do not show it at all; it shows over many notes.
