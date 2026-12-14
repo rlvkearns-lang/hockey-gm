@@ -127,8 +127,8 @@ describe('a generated class', () => {
     expect(Math.abs(c[31]! - TUNING.prospects.ceilAt[3]![1])).toBeLessThan(3);
     expect(c[299]!).toBeLessThan(TUNING.prospects.ceilAt[8]![1] + 1);
     // A kid the ready draw fired for arrives nearly ready on purpose (R.12): the rule below holds for everyone else, with the same 5.
-    const ready = cls(8).filter((p) => isReady(8, p.id, p.ceil));
-    expect(cls(8).filter((p) => !isReady(8, p.id, p.ceil)).every((p) => p.level < p.ceil - 5)).toBe(true);
+    const ready = cls(8).filter((p) => isReady(8, p.id, p.ceil, p.position));
+    expect(cls(8).filter((p) => !isReady(8, p.id, p.ceil, p.position)).every((p) => p.level < p.ceil - 5)).toBe(true);
     // The other half: a ready kid's level is within the ready gap of his ceiling. levelAt widens the gap by at most a fifth before 18 (the share
     // closed is clamped at -0.2; a class is made a year before its draft) and rounds the level to one decimal (0.05).
     const R = TUNING.prospects.gap.ready;
@@ -144,7 +144,7 @@ describe('a kid who arrives nearly ready', () => {
   const R = TUNING.prospects.gap.ready;
   const share = (ceil: number, n = 20000): number => {
     let near = 0;
-    for (let i = 0; i < n; i++) if (ceil - levelAt(7, `t${i}`, ceil, 18) <= R.gap[1]) near++;
+    for (let i = 0; i < n; i++) if (ceil - levelAt(7, `t${i}`, ceil, 18, 'C') <= R.gap[1]) near++;
     return near / n;
   };
   it('has the chance of the tuning at a ceiling of 92, within a third (the old rule adds a sliver)', () => {
@@ -156,7 +156,21 @@ describe('a kid who arrives nearly ready', () => {
     expect(share(R.ceil - 1)).toBeLessThan(0.01);
   });
   it('gives the same level for the same seed and id', () => {
-    for (let i = 0; i < 50; i++) expect(levelAt(3, `q${i}`, 92, 18)).toBe(levelAt(3, `q${i}`, 92, 18));
+    for (let i = 0; i < 50; i++) expect(levelAt(3, `q${i}`, 92, 18, 'C')).toBe(levelAt(3, `q${i}`, 92, 18, 'C'));
+  });
+  it('leaves goalies out (R.13): a goalie of 92 is never ready, a skater of 92 is ready at about the chance', () => {
+    const n = 5000;
+    let g = 0, s = 0;
+    for (let i = 0; i < n; i++) { if (isReady(7, `t${i}`, 92, 'G')) g++; if (isReady(7, `t${i}`, 92, 'C')) s++; }
+    expect(g).toBe(0);
+    expect(Math.abs(s / n - R.chance)).toBeLessThan(0.03);
+  });
+  it('gives a goalie the level he has with the ready draw off', () => {
+    const levels = (pos: string) => Array.from({ length: 300 }, (_, i) => levelAt(7, `t${i}`, 92, 18, pos));
+    const on = levels('G');
+    const keep = R.chance;
+    (R as { chance: number }).chance = 0;
+    try { expect(on).toEqual(levels('G')); } finally { (R as { chance: number }).chance = keep; }
   });
 });
 

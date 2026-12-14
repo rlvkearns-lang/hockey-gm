@@ -71,6 +71,6 @@ describe('size goes with style', () => {
   it('names, ceilings, levels, positions and the rest of a class are exactly as before (a hash without height and weight; re-recorded for the ready draw, which moves some levels at 18)', () => {
     const hash = createHash('sha256');
     for (const { p } of everyone) hash.update([p.id, p.name, p.position, p.shoots, p.born, p.country, p.birthplace, p.team, p.league, p.level, p.ceil, p.year].join('|') + '\n');
-    expect(hash.digest('hex')).toBe('9fc14427f8bcbeccf2b9e878dc1fb7ed8c9d2058258220db3f53e29244f20800');
+    expect(hash.digest('hex')).toBe('32c76c85d3502e6b0c9374a9d3bf520615d8b16d5c871cb101e8577f13b97363');
   });
 });

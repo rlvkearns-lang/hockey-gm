@@ -82,22 +82,22 @@ export function ceilAtRank(rank: number): number {
   return c[c.length - 1]![1];
 }
 
-/** The ready draw: a prospect with a ceiling of `gap.ready.ceil` or more has `gap.ready.chance` of arriving nearly ready (his own `prospect:ready` stream): the stream after the draw when it fired, else null. */
-function readyStream(seed: number, id: string, ceil: number): (() => number) | null {
+/** The ready draw: a skater with a ceiling of `gap.ready.ceil` or more has `gap.ready.chance` of arriving nearly ready (his own `prospect:ready` stream): the stream after the draw when it fired, else null. Goalies are left out (R.13: a ready goalie went too high in the draft). */
+function readyStream(seed: number, id: string, ceil: number, position: string): (() => number) | null {
   const R = P.gap.ready;
-  if (ceil < R.ceil) return null;
+  if (position === 'G' || ceil < R.ceil) return null;
   const q = streamOf(seed, id, 'prospect:ready');
   return q() < R.chance ? q : null;
 }
 /** True when the ready draw fired for him (so a scout does not call him slow to develop: report.ts). */
-export const isReady = (seed: number, id: string, ceil: number): boolean => readyStream(seed, id, ceil) !== null;
+export const isReady = (seed: number, id: string, ceil: number, position: string): boolean => readyStream(seed, id, ceil, position) !== null;
 
 /** His level at `age`: the ceiling less a gap that closes with age at his own speed (a hash of the seed and his id; never stored). */
-export function levelAt(seed: number, id: string, ceil: number, age: number): number {
+export function levelAt(seed: number, id: string, ceil: number, age: number, position: string): number {
   const r = streamOf(seed, id, 'prospect:level');
   let gap = Math.max(P.gap.min, P.gap.mean + P.gap.sd * gauss(r));
   // A few of the best arrive nearly ready: a draw of its own, so every other prospect's usual gap and speed are untouched.
-  const R = P.gap.ready, q = readyStream(seed, id, ceil);
+  const R = P.gap.ready, q = readyStream(seed, id, ceil, position);
   if (q !== null) gap = R.gap[0] + (R.gap[1] - R.gap[0]) * q();
   const speed = 0.7 + 0.6 * r();
   const closed = clamp(P.close * speed * (age - 18), -0.2, 1);
@@ -218,7 +218,7 @@ export function seedProspects(file: ProspectsFile | undefined, clubs: ClubState[
       const p: Prospect = {
         id, name: rp.name, position: rp.position, shoots: rp.shoots, born: rp.born, country: rp.country, birthplace: rp.birthplace,
         height: rp.height, weight: rp.weight, team: displayTeam(rp.team, rp.league), league: displayLeague(rp.league),
-        club: rp.club, year: rp.year, picked: [rp.round, rp.pick], level: levelAt(seed, id, ceil, ageOn(rp.born, now)), ceil, lines: [],
+        club: rp.club, year: rp.year, picked: [rp.round, rp.pick], level: levelAt(seed, id, ceil, ageOn(rp.born, now), rp.position), ceil, lines: [],
       };
       return placed(p, now, clubs);
     });
@@ -243,7 +243,7 @@ function pool(clubs: readonly ClubState[], seed: number, year: number, taken: Se
       const id = `p${d}-${j + 1}`, o = overall[j]!;
       const ceil = round1(clamp(ceilAtRank(o) + P.ceilSd * gauss(r), 40, 99));
       const club = clubs[(count++) % clubs.length]!;
-      out.push(placed({ id, ...b, club: club.id, year: d, picked: [Math.ceil(o / 32), o], level: levelAt(seed, id, ceil, ageOn(b.born, now)), ceil, lines: [] }, now, clubs));
+      out.push(placed({ id, ...b, club: club.id, year: d, picked: [Math.ceil(o / 32), o], level: levelAt(seed, id, ceil, ageOn(b.born, now), b.position), ceil, lines: [] }, now, clubs));
     });
   }
   return out;
@@ -280,7 +280,7 @@ export function makeClass(seed: number, year: number, shares: Shares | undefined
   return bodies.map((b, i) => {
     const id = `p${year}-${i + 1}`;
     const ceil = given[i]!;
-    return { id, ...b, ...sizeByStyle(seed, { id, position: b.position, ceil }, b), club: null, year, picked: null, level: levelAt(seed, id, ceil, ageOn(b.born, year - 1)), ceil, lines: [] };
+    return { id, ...b, ...sizeByStyle(seed, { id, position: b.position, ceil }, b), club: null, year, picked: null, level: levelAt(seed, id, ceil, ageOn(b.born, year - 1), b.position), ceil, lines: [] };
   });
 }
 

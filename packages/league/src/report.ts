@@ -173,7 +173,7 @@ export function findingsOf(st: LeagueState, p: Prospect, by: ScoutRead, exact = 
   if (work <= -F.lazy) out.push({ key: 'lazy', kind: 'character', strength: -work });
   else if (Math.abs(work) >= F.early) out.push({ key: work > 0 ? 'work+' : 'work-', kind: 'character', strength: Math.abs(work) });
   // A kid the ready draw made nearly ready at 18 is not called slow to develop, whatever his timing draw says.
-  if (Math.abs(timing) >= F.early && !(timing < 0 && isReady(st.seed, p.id, p.ceil))) out.push({ key: timing > 0 ? 'early' : 'late', kind: 'character', strength: Math.abs(timing) });
+  if (Math.abs(timing) >= F.early && !(timing < 0 && isReady(st.seed, p.id, p.ceil, p.position))) out.push({ key: timing > 0 ? 'early' : 'late', kind: 'character', strength: Math.abs(timing) });
   if (ch.bloom && !flip) out.push({ key: 'bloom', kind: 'character', strength: 2 });
   for (const [axis, hi, lo] of AXES) {
     const z = sign * per[axis];

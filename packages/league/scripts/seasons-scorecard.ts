@@ -322,7 +322,7 @@ export function playSeed(file: LeagueFile, seed: number, seasons: number, onDayZ
     const RD = TUNING.prospects.gap.ready, readyKids: string[] = [];
     for (const q of st.prospects ?? []) {
       if (q.year !== draftYear(st) || q.ceil < RD.ceil) continue;
-      const l18 = levelAt(st.seed, q.id, q.ceil, 18);
+      const l18 = levelAt(st.seed, q.id, q.ceil, 18, q.position);
       if (q.ceil - l18 <= 9) readyKids.push(`${draftYear(st)} ${q.name} (${q.id}) ceil ${f1(q.ceil)} at 18 ${f1(l18)}`);
     }
     for (const [id, x] of [...Object.entries(book.skaters), ...Object.entries(book.goalies)]) if (x.gp > 0 && !firstGame.has(id)) firstGame.set(id, s);
