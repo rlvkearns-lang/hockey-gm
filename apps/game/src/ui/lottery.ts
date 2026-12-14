@@ -36,7 +36,7 @@ export function lotteryList(v: DraftDayView): HTMLElement {
     const dir = l.after < l.before ? 'up' : l.after > l.before ? 'down' : null;
     return h('li', { class: l.mine ? 'mine' : '' },
       h('span', { class: 'lot-place num' }, String(place)),
-      h('span', { class: 'lot-name' }, chip(l.club), ' ', l.name),
+      h('span', { class: 'lot-name' }, chip(l.club), ' ', l.name, l.heldBy === undefined ? null : h('span', { class: 'lot-held muted' }, ' \u00B7 held by ', chip(l.heldBy))),
       dir === null ? null : h('span', { class: `lot-move num ${dir}` },
         h('span', { class: `mark ${dir}`, 'aria-hidden': 'true' }, dir === 'up' ? '▲' : '▼'), ` ${l.before} → ${l.after}`));
   }));

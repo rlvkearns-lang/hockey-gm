@@ -216,6 +216,11 @@ function untilOf(st: LeagueState, until: number): string {
   return left <= 0 ? 'Today' : left === 1 ? '1 day' : `${left} days`;
 }
 
+/** The days an offer still waits as a number (0: today), counted the way `untilOf` counts them. */
+export function leftOf(st: LeagueState, until: number): number {
+  return Math.max(0, until - (st.offseason === null ? todayOf(st) : tradeStamp(st)));
+}
+
 const STEP_WORD: Record<NonNullable<TradeRecord['step']>, string> = { season: '', draft: 'Draft', resign: 'Re-signing', fa: 'Free agency', close: 'Summer' };
 const listOf = (assets: MovedAsset[]): string =>
   assets.length === 0 ? 'nothing' : assets.map((m) => (m.kind === 'pick' ? m.text.replace(/ \([^)]*\)$/, '') : m.keep !== undefined ? `${m.text} (${Math.round(m.keep * 100)}% kept)` : m.text)).join(', ');
@@ -245,7 +250,7 @@ export function tradesView(st: LeagueState, withTeam: string | null): TradesView
     const said = threadOf(st, gm.id).find((m) => m.kind === 'offer' && m.cards?.[0]?.offer === o.id);
     return {
       id: o.id, from: o.from, fromName: nameOfTeam(st, o.from), gm: gm.name,
-      card: cardOfDeal(st, o.deal, 'open'), until: untilOf(st, o.until), said: said === undefined ? null : saidLine(st, said),
+      card: { ...cardOfDeal(st, o.deal, 'open'), offer: o.id, left: leftOf(st, o.until) }, until: untilOf(st, o.until), said: said === undefined ? null : saidLine(st, said),
     };
   });
   const blocks: TradesView['blocks'] = [];

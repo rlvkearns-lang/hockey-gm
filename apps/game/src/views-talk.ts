@@ -3,12 +3,12 @@
  * a line's words are the AI's when they were kept (`ai ?? text`). A line carries `ai` only while the AI may still be asked for it: a scout's letter whose facts key is today's key, or a
  * line at the draft while that draft is open. A scout's `ability`, `leaning` and `sure` and a person's standing never reach a view.
  */
-import { cardState, earlier, gmFrom, isThinLine, letterReport, personasOf, report, saidKey, staffView, talkToday, threadOf, threads, type CompPlayer, type LeagueState, type Message, type Prospect, type Region } from '@hockey/league';
+import { cardState, earlier, offersNow, gmFrom, isThinLine, letterReport, personasOf, report, saidKey, staffView, talkToday, threadOf, threads, type CompPlayer, type LeagueState, type Message, type Prospect, type Region } from '@hockey/league';
 import { monthDay } from './format';
 import { isGmKind, isScoutKind, promptForMessage, type Before, type Facts } from './ai-voice';
 import type { TalkLine, TalkListView, TalkThreadView } from './protocol';
 import { classYear, ofOlderClass, stepLeft } from './views-prospects';
-import { cardView, gmPromptOf } from './views-trade';
+import { cardView, gmPromptOf, leftOf } from './views-trade';
 
 /** The job a scout is given on the page: his place by region. */
 const JOB: Record<Region, string> = { west: 'Scout, Western Canada', ontario: 'Scout, Ontario', quebec: 'Scout, Quebec', usa: 'Scout, U.S.', nordic: 'Scout, Sweden and Finland', east: 'Scout, Eastern Europe', any: 'Head scout' };
@@ -135,7 +135,13 @@ export function talkThreadView(st: LeagueState, id: string, past?: readonly Comp
       // A GM's line: its cards (an offer's card says where the offer stands) and what he decided; an open offer carries its three choices.
       const state = cardState(st, m);
       line.kind = m.kind;
-      if (m.cards !== undefined) line.cards = m.cards.map((c) => cardView(st, c, m.kind === 'offer' ? state : null));
+      if (m.cards !== undefined) {
+        line.cards = m.cards.map((c) => {
+          const v = cardView(st, c, m.kind === 'offer' ? state : null);
+          const o = state === 'open' && c.offer !== undefined ? offersNow(st).find((x) => x.id === c.offer) : undefined;
+          return o === undefined ? v : { ...v, left: leftOf(st, o.until) };
+        });
+      }
       if (m.yes !== undefined) line.yes = m.yes;
       if (m.reason !== undefined) line.reason = m.reason;
       if (m.about !== undefined) line.about = { ...m.about };

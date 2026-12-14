@@ -5,10 +5,11 @@
  * line, a failed one not again, a refusal by the viewer for the whole page session) and its words are only ever set as text. Marks and dates only; the sentences are the people's.
  */
 import { askScout, failed, flying, isRefused, sampleOf, setRefused } from '../ai-voice';
-import type { TalkLine } from '../protocol';
+import type { CardView, TalkLine } from '../protocol';
 import { autosave } from '../store';
 import type { App } from './app';
 import { h } from './dom';
+import { carryDeal, isGone, tradeCard } from './trade-card';
 
 const href = (id: string): string => `#/prospect/${encodeURIComponent(id)}`;
 
@@ -67,10 +68,44 @@ async function threadPage(app: App, root: HTMLElement, who: string): Promise<voi
   root.append(h('div', { class: 'thread-head' }, h('h1', null, v.name), v.job === '' ? null : h('div', { class: 'thread-job' }, v.job)), body);
 
   const toEnd = (): void => { try { (body.lastElementChild as HTMLElement | null)?.scrollIntoView({ block: 'end' }); } catch { /* no layout */ } };
+  /** The offers this page has learned are gone (their man has moved on): their cards read lapsed whatever the worker still lists. */
+  const gone = new Set<number>();
+  /** The rule's words a refused Accept came back with, kept beside the card. */
+  const said = new Map<number, string>();
+  let busy = false;
+  /** One card of a GM's line: an open offer has Accept, Decline and Work on it; packages and a counter have Load; the others stand as said. */
+  const cardOf = (l: TalkLine, c: CardView): HTMLElement => {
+    const offer = l.kind === 'offer' && c.offer !== undefined;
+    const user = offer ? c.deal.to : c.deal.from;
+    const status = h('span', { class: 'tl-status muted', role: 'status' }, offer ? said.get(c.offer!) ?? '' : '');
+    const reply = async (accept: boolean): Promise<void> => {
+      if (busy || c.offer === undefined) return;
+      busy = true;
+      draw();
+      try {
+        const r = await app.client.answerOffer(c.offer, accept);
+        app.setSummary(r.summary);
+        if (app.summary !== null) void autosave(app.summary);
+        if (r.refused !== undefined) { if (isGone(r.refused)) gone.add(c.offer); said.set(c.offer, r.refused); busy = false; draw(); return; }
+      } catch { /* the thread is read again below */ }
+      busy = false;
+      v = await app.client.get({ kind: 'talkThread', who });
+      draw();
+      toEnd();
+      void askLines(app, root, v.lines);
+    };
+    const load = (): void => { app.go(`#/trades/${encodeURIComponent(carryDeal(c, user))}`); };
+    const state = offer && c.state === 'open' && gone.has(c.offer!) ? 'lapsed' : c.state;
+    const loadable = l.kind === 'packages' || (l.kind === 'answer' && l.yes === false);
+    return tradeCard(c, offer
+      ? { accept: () => { void reply(true); }, decline: () => { void reply(false); }, work: () => { app.go(`#/trades/offer/${c.offer}`); } }
+      : loadable ? { load } : {}, { state, busy, status: offer && (state === 'open' || said.has(c.offer!)) ? status : null });
+  };
   const draw = (): void => {
     body.replaceChildren(...v.lines.map((l) => {
       const status = h('span', { class: 'tl-status muted', role: 'status' });
-      const choices = l.picked !== null || l.choices.length === 0 ? null : h('div', { class: 'tl-choices' },
+      // A GM's line carries its own buttons on its cards; a scout's letter has its choices.
+      const choices = l.kind !== undefined || l.picked !== null || l.choices.length === 0 ? null : h('div', { class: 'tl-choices' },
         ...l.choices.map((c) => h('button', {
           type: 'button', class: 'tb', 'data-key': c.key,
           onclick: (e: Event) => {
@@ -82,7 +117,12 @@ async function threadPage(app: App, root: HTMLElement, who: string): Promise<voi
       return h('div', { class: `tl ${l.mine ? 'tl-me' : 'tl-them'}`, 'data-msg': l.id },
         h('div', { class: 'tl-meta' }, h('span', { class: 'tl-date' }, l.date),
           l.prospect === null ? null : l.prospect.id === null ? h('span', { class: 'tl-man' }, l.prospect.name) : h('a', { class: 'plink tl-man', href: href(l.prospect.id) }, l.prospect.name)),
-        h('div', { class: 'tl-text' }, l.text), choices);
+        h('div', { class: 'tl-said' },
+          l.yes === undefined ? null : h('span', { class: `tr-mark ${l.yes ? 'yes' : 'no'}`, role: 'img', 'aria-label': l.yes ? 'Yes' : 'No' }, l.yes ? '\u2713' : '\u2715'),
+          h('div', { class: 'tl-text' }, l.text)),
+        l.cards === undefined || l.cards.length === 0 ? null : h('div', { class: 'tl-cards' }, ...l.cards.map((c) => cardOf(l, c))),
+        l.men === undefined || l.men.length === 0 ? null : h('ul', { class: 'tl-men' }, ...l.men.map((m) => h('li', null, h('b', null, m.name), h('span', { class: 'badge' }, m.wants)))),
+        choices);
     }));
   };
   /** A choice: the worker answers, or refuses in a few words that stay beside the buttons; the page stays as it was. */

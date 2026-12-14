@@ -1,0 +1,387 @@
+/**
+ * The Trades page (#/trades, #/trades/<team>, #/trades/offer/<id>): three columns wide, one column on a phone (the deal first). The left has the offers to the GM, his block and the other teams' blocks;
+ * the middle is the deal: a team picker, the other team's box and its GM, the two boxes of assets (a value, a remove and a kept-salary choice on each), the clause box, the cap lines, the balance,
+ * the buttons and the other GM's answer, then Find a trade; the right has what each team needs and the league's last ten trades. Every change of the deal asks the worker for what it comes to; a command
+ * is one request and its buttons are off until the reply comes. The words are the GMs' and the rules' own; the rest is marks, labels and numbers.
+ * A deal from Talk comes in by a small hand-off (`trade-card.ts`), an offer by the address.
+ */
+import type { Asset, Deal } from '@hockey/league';
+import { capM, signed } from '../format';
+import type { AssetRow, CardView, DealCheck, OfferRow, SaidLine, TradeReply, TradesView, TradeTeam } from '../protocol';
+import { autosave } from '../store';
+import type { App } from './app';
+import { h, shortName } from './dom';
+import { askLines } from './talk';
+import { isGone, stateMark, takeCarried, teamHead, tradeCard } from './trade-card';
+
+/** A key that tells one asset from another. */
+export const keyOf = (a: Asset): string => (a.kind === 'pick' ? `k:${a.year}:${a.round}:${a.original}` : `${a.kind === 'player' ? 'p' : 'r'}:${a.id}`);
+const withKeep = (a: Asset, keep: number): Asset => (a.kind !== 'player' ? a : keep === 0 ? { kind: 'player', id: a.id } : { kind: 'player', id: a.id, keep: keep as 0.25 | 0.5 });
+const rowsOf = (t: TradeTeam | null): AssetRow[] => (t === null ? [] : [...t.players, ...t.prospects, ...t.picks]);
+
+/** What the other GM said (or the rule that stopped the deal) and what came with it. */
+type Answer = { kind: 'propose' | 'ask' | 'moving' | 'accept' | 'rule'; yes?: boolean; said?: SaidLine; refused?: string; counter?: AssetRow; packages?: CardView[] };
+type Found = { team: string; teamName: string; card: CardView }[];
+
+/** A GM's line made to be asked of the AI: the page's `SaidLine` is the one that is kept up to date. */
+const live = (s: SaidLine) => ({
+  id: s.id,
+  get text() { return s.text; }, set text(t: string) { s.text = t; },
+  get ai() { return s.ask; }, set ai(a: SaidLine['ask']) { s.ask = a; },
+});
+
+export async function tradesPage(app: App, root: HTMLElement, args: string[]): Promise<void> {
+  let team: string | null = null;
+  let gives: Asset[] = [];
+  let gets: Asset[] = [];
+  /** The words of a piece when its row is not in the lists (a loaded offer whose man has gone). */
+  const labels = new Map<string, string>();
+  let loaded: number | null = null;
+  let chk: DealCheck | null = null;
+  let ans: Answer | null = null;
+  let found: Found | null = null;
+  let adding: 'mine' | 'theirs' | null = null;
+  let blockOpen = false;
+  let blockTeam = '';
+  let findMan = '';
+  let busy = false;
+  const gone = new Set<number>();
+  let seq = 0;
+
+  let v: TradesView;
+  try {
+    v = await app.client.get({ kind: 'trades', with: null });
+  } catch (e) {
+    root.append(h('h1', null, 'Trades'), h('p', { class: 'trade-rule' }, (e as Error).message));
+    return;
+  }
+  const user = v.mine.id;
+  const dealOf = (): Deal => ({ from: user, to: team!, gives, gets });
+  const refetch = async (t: string | null): Promise<void> => { v = await app.client.get({ kind: 'trades', with: t }); };
+
+  const recheck = async (): Promise<void> => {
+    const n = ++seq;
+    if (team === null || (gives.length === 0 && gets.length === 0)) { chk = null; return; }
+    try {
+      const c = await app.client.get({ kind: 'dealCheck', deal: dealOf() });
+      if (n === seq) chk = c;
+    } catch (e) { if (n === seq) { chk = null; app.status(`Not shown: ${(e as Error).message}`); } }
+  };
+
+  const reset = (): void => { gives = []; gets = []; labels.clear(); loaded = null; chk = null; ans = null; found = null; adding = null; };
+
+  /** Puts a deal (the GM's side first) on the page, with the other team's view. */
+  async function loadDeal(t: string, deal: { gives: Asset[]; gets: Asset[] }, lines?: { gives: string[]; gets: string[] }, offer: number | null = null): Promise<void> {
+    reset();
+    team = t;
+    gives = deal.gives.map((a) => ({ ...a }));
+    gets = deal.gets.map((a) => ({ ...a }));
+    deal.gives.forEach((a, i) => { const l = lines?.gives[i]; if (l !== undefined) labels.set(keyOf(a), l); });
+    deal.gets.forEach((a, i) => { const l = lines?.gets[i]; if (l !== undefined) labels.set(keyOf(a), l); });
+    loaded = offer;
+    await refetch(t);
+    await recheck();
+  }
+  const loadOffer = (o: OfferRow): Promise<void> => loadDeal(o.from, { gives: o.card.deal.gets, gets: o.card.deal.gives }, { gives: o.card.gets, gets: o.card.gives }, o.id);
+
+  // Where the page opens: a deal carried from Talk or the Player page, an offer by its address, a team by its address.
+  const carried = takeCarried();
+  if (carried !== null) {
+    if (carried.team === null) { gives = carried.gives; await recheck(); } else await loadDeal(carried.team, carried, carried.lines);
+  } else if (args[0] === 'offer') {
+    const o = v.offers.find((x) => x.id === Number(args[1]));
+    if (o !== undefined) await loadOffer(o);
+  } else if (args[0] !== undefined && v.teams.some((t) => t.id === args[0])) {
+    team = args[0]!;
+    await refetch(team);
+  }
+
+  /** A change to the deal: the deal as it stands is no longer an offer, nor his answer. */
+  async function change(edit: () => void): Promise<void> {
+    edit();
+    loaded = null; ans = null; found = null;
+    await recheck();
+    paint();
+  }
+
+  /** One command: its button is off until the reply; the view of the reply is the page's new state. */
+  async function run(ask: () => Promise<TradeReply>, after: (r: TradeReply) => void | Promise<void>, keepOther = false): Promise<void> {
+    if (busy) return;
+    busy = true;
+    paint();
+    try {
+      const r = await ask();
+      app.setSummary(r.summary);
+      void autosave(r.summary);
+      v = keepOther || (team !== null && r.trades.other === null) ? { ...r.trades, other: v.other } : r.trades;
+      await after(r);
+    } catch (e) {
+      app.status(`Not done: ${(e as Error).message}`);
+    } finally {
+      busy = false;
+    }
+    await recheck();
+    paint();
+  }
+
+  // -------------------------------------------------------------------------------------------------------------------
+  // Pieces
+  // -------------------------------------------------------------------------------------------------------------------
+
+  /** A GM's line with its mark: a yes or no beside it; no mark and no speaker for a rule's words. */
+  function said(a: Answer): HTMLElement {
+    if (a.said === undefined) return h('p', { class: 'trade-rule', 'data-rule': '' }, a.refused ?? '');
+    const s = a.said;
+    return h('div', { class: 'tr-said', 'data-msg': s.id },
+      a.yes === undefined ? null : h('span', { class: `tr-mark ${a.yes ? 'yes' : 'no'}`, role: 'img', 'aria-label': a.yes ? 'Yes' : 'No' }, a.yes ? '✓' : '✕'),
+      h('p', { class: 'tr-line voice-text' }, s.text));
+  }
+
+  const rowOf = (a: Asset, t: TradeTeam | null): AssetRow | undefined => rowsOf(t).find((r) => keyOf(r.asset) === keyOf(a));
+
+  /** A man on a block, as a row that loads him. */
+  function blockRow(b: { id: string; name: string; line: string; wants: string }, t: string): HTMLElement {
+    return h('li', null, h('button', {
+      type: 'button', class: 'tr-row', 'data-act': 'load', 'data-block': b.id, 'data-team': t,
+      onclick: () => { if (!busy) void loadDeal(t, { gives: [], gets: [{ kind: 'player', id: b.id }] }, { gives: [], gets: [b.name] }).then(paint); },
+    }, h('span', { class: 'tr-row-main' }, h('b', null, b.name), h('span', { class: 'muted num' }, b.line)),
+    h('span', { class: 'tr-row-side' }, teamHead(t, 'tr-code'), h('span', { class: 'badge' }, b.wants))));
+  }
+
+  /** One side of the deal: its assets with values, the removes, the kept-salary choice, the list to add from. */
+  function dealBox(side: 'mine' | 'theirs'): HTMLElement {
+    const mine = side === 'mine';
+    const assets = mine ? gives : gets;
+    const t = mine ? v.mine : v.other;
+    const value = chk === null ? 0 : mine ? chk.give : chk.get;
+    const set = (a: Asset[]): void => { if (mine) gives = a; else gets = a; };
+    const list = h('ul', { class: 'tr-assets' }, ...assets.map((a) => {
+      const row = rowOf(a, t);
+      const text = row?.text ?? labels.get(keyOf(a)) ?? '';
+      const keep = a.kind === 'player' ? (a.keep ?? 0) : null;
+      return h('li', { class: 'tr-asset', 'data-key': keyOf(a) },
+        h('b', null, text),
+        h('em', { class: 'num' }, row === undefined ? '' : String(row.value)),
+        h('button', { type: 'button', class: 'mini', 'data-act': 'remove', 'data-side': side, 'aria-label': `Remove ${text}`, disabled: busy, onclick: () => { void change(() => set(assets.filter((x) => keyOf(x) !== keyOf(a)))); } }, '×'),
+        row === undefined || row.sub === '' ? null : h('span', { class: 'muted num tr-sub' }, row.sub),
+        keep === null ? null : h('select', {
+          'data-act': 'keep', 'aria-label': `Salary kept on ${text}`, disabled: busy,
+          onchange: (e: Event) => { const k = Number((e.currentTarget as HTMLSelectElement).value) / 100; void change(() => set(assets.map((x) => (keyOf(x) === keyOf(a) ? withKeep(x, k) : x)))); },
+        }, ...([['0', 'None'], ['25', '25%'], ['50', '50%']] as const).map(([val, label]) => h('option', { value: val, selected: Number(val) === Math.round(keep * 100) }, label))));
+    }));
+    const choose = adding !== side || t === null ? null : h('ul', { class: 'tr-pick' }, ...rowsOf(t).filter((r) => !assets.some((a) => keyOf(a) === keyOf(r.asset))).map((r) => h('li', null,
+      h('button', {
+        type: 'button', class: 'tr-row', 'data-act': mine ? 'add-mine' : 'add-theirs', 'data-id': keyOf(r.asset), disabled: r.blocked !== undefined || busy,
+        onclick: () => { adding = null; void change(() => set([...assets, r.asset])); },
+      }, h('span', { class: 'tr-row-main' }, h('b', null, r.text), h('span', { class: 'muted num' }, r.sub)),
+      h('span', { class: 'tr-row-side' }, r.blocked === undefined ? h('em', { class: 'num' }, String(r.value)) : h('span', { class: 'badge tr-blocked' }, r.blocked))))));
+    const name = mine ? shortName(user) : team === null ? 'Their team' : shortName(team);
+    return h('div', { class: `tr-box ${mine ? 'mine' : 'theirs'}` },
+      h('h2', null, h('span', null, `${name} gives`), h('span', { class: 'num tr-val' }, String(value))),
+      list,
+      team === null ? null : h('button', { type: 'button', class: 'tr-add', 'data-act': mine ? 'add-mine' : 'add-theirs', 'aria-expanded': String(adding === side), disabled: busy, onclick: () => { adding = adding === side ? null : side; paint(); } }, '+ Add a player, prospect or pick'),
+      choose);
+  }
+
+  /** Cap space before and after for one team: "Cap space $2.1M → $4.0M". */
+  function capLine(id: string, t: TradeTeam | null, used: [number, number] | null): HTMLElement | null {
+    if (t === null) return null;
+    const after = used === null ? t.capSpace : t.capSpace - (used[1] - used[0]);
+    return h('div', { class: 'tr-cap', 'data-team': id }, teamHead(id, 'tr-code'), h('span', { class: 'tr-cap-k' }, 'Cap space'),
+      h('span', { class: 'num' }, `${capM(t.capSpace, 1)} → `, h('span', { class: after < 0 ? 'loss' : 'win' }, capM(after, 1))));
+  }
+
+  /** The balance band: what you give, what you get, the difference and the bar. */
+  function balance(): HTMLElement {
+    const give = chk?.give ?? 0, get = chk?.get ?? 0, diff = get - give;
+    const total = give + get;
+    const mark = h('div', { class: `tr-diff ${diff > 0 ? 'win' : diff < 0 ? 'loss' : ''}`, 'data-diff': String(diff) }, diff > 0 ? `${signed(diff)} FOR YOU` : signed(diff));
+    const bar = h('div', { class: 'tr-bar', 'aria-hidden': 'true' }, h('u', { class: 'give' }), h('u', { class: 'get' }));
+    (bar.firstChild as HTMLElement).style.width = total === 0 ? '50%' : `${Math.round((100 * give) / total)}%`;
+    (bar.lastChild as HTMLElement).style.width = total === 0 ? '50%' : `${100 - Math.round((100 * give) / total)}%`;
+    return h('div', { class: 'tr-balance' },
+      h('div', { class: 'tr-balance-row' },
+        h('div', null, h('span', { class: 'mono-line' }, 'You give'), h('b', { class: 'num tr-big', 'data-give': '' }, String(give))),
+        mark,
+        h('div', { class: 'tr-right' }, h('span', { class: 'mono-line' }, 'You get'), h('b', { class: 'num tr-big', 'data-get': '' }, String(get)))),
+      bar);
+  }
+
+  /** His answer under the buttons: his line with its mark, the counter with "Add it", the packages as cards with "Load", the men he is moving. */
+  function answerBox(a: Answer): HTMLElement {
+    const t = v.other;
+    return h('div', { class: 'tr-answer', 'data-kind': a.kind },
+      said(a),
+      a.counter === undefined ? null : h('div', { class: 'tr-counter' }, h('span', null, a.counter.text), h('em', { class: 'num' }, String(a.counter.value)),
+        h('button', { type: 'button', 'data-act': 'take-counter', disabled: busy, onclick: () => { const c = a.counter!; void change(() => { gives = [...gives, c.asset]; labels.set(keyOf(c.asset), c.text); }); } }, 'Add it')),
+      a.packages === undefined || a.packages.length === 0 ? null : h('ul', { class: 'tr-packages' }, ...a.packages.map((c) => h('li', null, tradeCard(c, {
+        load: () => { if (!busy && team !== null) void loadDeal(team, c.deal, { gives: c.gives, gets: c.gets }).then(paint); },
+      }, { busy })))),
+      a.kind === 'moving' && t !== null && t.block.length > 0 ? h('ul', { class: 'tr-men' }, ...t.block.map((b) => blockRow(b, t.id))) : null);
+  }
+
+  /** The deal as the middle column draws it. */
+  function dealSection(): HTMLElement {
+    const t = v.other;
+    const offer = loaded === null ? null : v.offers.find((o) => o.id === loaded) ?? null;
+    const empty = gives.length === 0 && gets.length === 0;
+    const onlyHis = gets.length === 1 && gets[0]!.kind === 'player' && gives.length === 0;
+    const problem = !v.open ? 'Window closed' : chk?.problem ?? null;
+    const canPropose = team !== null && !empty && problem === null && !busy;
+    const picker = h('select', {
+      'data-act': 'team', 'aria-label': 'Team', disabled: busy,
+      onchange: (e: Event) => {
+        const id = (e.currentTarget as HTMLSelectElement).value;
+        void (async () => { reset(); team = id === '' ? null : id; await refetch(team); paint(); })();
+      },
+    }, h('option', { value: '' }, 'Choose a team'), ...v.teams.map((x) => h('option', { value: x.id, selected: x.id === team }, x.name)));
+    const buttons = [
+      offer !== null && !gone.has(offer.id)
+        ? h('button', { type: 'button', class: 'primary', 'data-act': 'accept', disabled: busy || !v.open, onclick: () => acceptOffer(offer) }, 'Accept')
+        : h('button', { type: 'button', class: 'primary', 'data-act': 'propose', disabled: !canPropose, onclick: () => { if (canPropose) void propose(); } }, 'Propose'),
+      onlyHis ? h('button', { type: 'button', 'data-act': 'ask', disabled: busy, onclick: () => ask() }, 'What would it take?') : null,
+      team === null ? null : h('button', { type: 'button', 'data-act': 'moving', disabled: busy, onclick: () => moving() }, 'Who are you moving?'),
+      offer === null ? null : h('button', { type: 'button', 'data-act': 'decline', disabled: busy, onclick: () => declineOffer(offer) }, 'Decline'),
+      h('button', { type: 'button', 'data-act': 'clear', disabled: busy, onclick: () => { void change(() => { gives = []; gets = []; labels.clear(); }); } }, 'Clear'),
+    ];
+    return h('section', { class: 'tr-deal panel' },
+      h('div', { class: 'tr-pick-team' }, h('h2', null, 'Trade with'), picker),
+      t === null ? null : h('div', { class: 'tr-other' },
+        teamHead(t.id, 'tr-team-big'),
+        t.gm === null ? null : h('span', { class: 'tr-gm' }, h('span', { class: 'mono-line' }, 'GM'), h('a', { href: `#/talk/${encodeURIComponent(t.gm.id)}`, 'data-act': 'gm-thread' }, t.gm.name))),
+      h('div', { class: 'tr-boxes' }, dealBox('mine'), dealBox('theirs')),
+      chk === null || chk.clause.length === 0 ? null : h('div', { class: 'tr-clauses' }, ...chk.clause.map((c) => h('div', { class: 'tr-clause', 'data-clause': '' }, h('b', null, c.name), h('span', null, c.text)))),
+      h('div', { class: 'tr-caps' }, capLine(user, v.mine, chk?.cap.mine ?? null), capLine(team ?? '', t, chk?.cap.other ?? null),
+        h('div', { class: 'tr-cap', 'data-kept': '' }, h('span', { class: 'tr-cap-k' }, 'Kept contracts'), h('span', { class: 'num' }, `${v.kept.used} of ${v.kept.max}`))),
+      balance(),
+      problem === null ? null : h('p', { class: 'trade-rule tr-problem', 'data-problem': '' }, problem),
+      h('div', { class: 'tr-buttons' }, ...buttons),
+      ans === null ? null : answerBox(ans));
+  }
+
+  /** The list of an offer or a block of Find a trade, in the left column. */
+  function offersSection(): HTMLElement {
+    return h('section', { class: 'tr-offers panel' }, h('h2', null, `Offers to you · ${v.offers.length}`),
+      v.offers.length === 0 ? null : h('ul', { class: 'tr-list' }, ...v.offers.map((o) => {
+        const state = gone.has(o.id) ? 'lapsed' : 'open';
+        return h('li', null, h('button', {
+          type: 'button', class: `tr-offer${loaded === o.id ? ' on' : ''}`, 'data-act': 'offer-open', 'data-offer': o.id, 'data-msg': o.said === null ? null : o.said.id, 'aria-pressed': String(loaded === o.id), disabled: busy,
+          onclick: () => { void loadOffer(o).then(paint); },
+        }, h('span', { class: 'tr-offer-head' }, teamHead(o.from), state === 'open' ? stateMark('open', o.card.left) : stateMark('lapsed')),
+        h('span', { class: 'muted tr-gm-name' }, o.gm),
+        h('span', { class: 'tr-line voice-text' }, o.said?.text ?? '')));
+      })));
+  }
+
+  function blockSection(): HTMLElement {
+    const mineRows = v.mine.players.filter((p) => v.myBlock.includes((p.asset as { id: string }).id));
+    const addable = v.mine.players.filter((p) => !v.myBlock.includes((p.asset as { id: string }).id));
+    const toggle = (man: AssetRow, on: boolean): void => {
+      void run(() => app.client.tradeBlock((man.asset as { id: string }).id, on), (r) => { if (r.refused !== undefined) app.status(r.refused); }, true);
+    };
+    return h('section', { class: 'tr-block panel' },
+      h('div', { class: 'panel-head' }, h('h2', null, 'Your trade block'),
+        h('button', { type: 'button', class: 'link', 'data-act': 'block-add', 'aria-expanded': String(blockOpen), onclick: () => { blockOpen = !blockOpen; paint(); } }, '+ Add')),
+      mineRows.length === 0 ? null : h('ul', { class: 'tr-list' }, ...mineRows.map((p) => h('li', { class: 'tr-block-row' },
+        h('span', { class: 'tr-row-main' }, h('b', null, p.text), h('span', { class: 'muted num' }, p.sub)),
+        h('button', { type: 'button', class: 'mini', 'data-act': 'block-remove', 'data-id': (p.asset as { id: string }).id, 'aria-label': `Take ${p.text} off the block`, disabled: busy, onclick: () => toggle(p, false) }, '×')))),
+      !blockOpen ? null : h('ul', { class: 'tr-pick' }, ...addable.map((p) => h('li', null, h('button', {
+        type: 'button', class: 'tr-row', 'data-act': 'block-add', 'data-id': (p.asset as { id: string }).id, disabled: busy, onclick: () => toggle(p, true),
+      }, h('span', { class: 'tr-row-main' }, h('b', null, p.text), h('span', { class: 'muted num' }, p.sub)))))));
+  }
+
+  function othersSection(): HTMLElement {
+    const teams = [...new Set(v.blocks.map((b) => b.team))];
+    const shown = v.blocks.filter((b) => blockTeam === '' || b.team === blockTeam);
+    return h('section', { class: 'tr-others panel' },
+      h('div', { class: 'panel-head' }, h('h2', null, 'On other blocks'),
+        h('select', { 'aria-label': 'Filter by team', 'data-filter': '', onchange: (e: Event) => { blockTeam = (e.currentTarget as HTMLSelectElement).value; paint(); } },
+          h('option', { value: '' }, 'All'), ...teams.map((id) => h('option', { value: id, selected: id === blockTeam }, shortName(id))))),
+      shown.length === 0 ? null : h('ul', { class: 'tr-list tr-scroll', tabindex: '0', 'aria-label': 'Other blocks' }, ...shown.map((b) => blockRow(b, b.team))));
+  }
+
+  function findSection(): HTMLElement {
+    const men = v.mine.players;
+    if (findMan === '' && men.length > 0) findMan = (men[0]!.asset as { id: string }).id;
+    return h('section', { class: 'tr-find panel' },
+      h('div', { class: 'panel-head' }, h('h2', null, 'Find a trade'),
+        h('div', { class: 'tr-find-ctl' },
+          h('select', { 'aria-label': 'Player to shop', 'data-find': '', onchange: (e: Event) => { findMan = (e.currentTarget as HTMLSelectElement).value; } },
+            ...men.map((p) => h('option', { value: (p.asset as { id: string }).id, selected: (p.asset as { id: string }).id === findMan }, `${p.text} · ${p.sub.split(' · ').slice(0, 3).join(' · ')}`))),
+          h('button', { type: 'button', 'data-act': 'find', disabled: busy || men.length === 0, onclick: () => { void run(() => app.client.findTrade(findMan), (r) => { found = r.found ?? []; if (r.refused !== undefined) ans = { kind: 'rule', refused: r.refused }; }, true); } }, 'Find'))),
+      found === null ? null : found.length === 0 ? h('p', { class: 'empty' }, 'No offers') : h('ul', { class: 'tr-found' }, ...found.map((f) => h('li', { 'data-team': f.team },
+        h('div', { class: 'tr-found-head' }, h('b', null, f.teamName)),
+        tradeCard(f.card, { load: () => { if (!busy) void loadDeal(f.team, f.card.deal, { gives: f.card.gives, gets: f.card.gets }).then(paint); } }, { busy })))));
+  }
+
+  function needsSection(t: TradeTeam, title: string, cls: string): HTMLElement {
+    return h('section', { class: `tr-needs panel ${cls}` }, h('h2', null, title),
+      h('ul', { class: 'tr-need-list' }, ...t.needs.map((n) => h('li', null, n))),
+      t.direction === '' ? null : h('span', { class: 'badge tr-direction' }, t.direction));
+  }
+
+  function aroundSection(): HTMLElement {
+    return h('section', { class: 'tr-around panel' }, h('h2', null, 'Around the league'),
+      h('ul', { class: 'tr-recent' }, ...v.recent.map((r) => h('li', null, h('span', { class: 'tr-date mono-line' }, r.date), h('span', null, r.text)))));
+  }
+
+  // -------------------------------------------------------------------------------------------------------------------
+  // Commands
+  // -------------------------------------------------------------------------------------------------------------------
+
+  async function propose(): Promise<void> {
+    const deal = dealOf();
+    await run(() => app.client.proposeTrade(deal), (r) => {
+      if (r.refused !== undefined) { ans = { kind: 'rule', refused: r.refused }; return; }
+      ans = { kind: 'propose', ...(r.yes === undefined ? {} : { yes: r.yes }), ...(r.said === undefined ? {} : { said: r.said }), ...(r.counter === undefined ? {} : { counter: r.counter }) };
+      if (r.yes === true) { gives = []; gets = []; labels.clear(); loaded = null; }
+    });
+  }
+  async function ask(): Promise<void> {
+    const man = gets[0] as { id: string };
+    await run(() => app.client.whatItTakes(man.id), (r) => {
+      ans = r.refused !== undefined ? { kind: 'rule', refused: r.refused }
+        : { kind: 'ask', ...(r.yes === undefined ? {} : { yes: r.yes }), ...(r.said === undefined ? {} : { said: r.said }), ...(r.packages === undefined ? {} : { packages: r.packages }) };
+    });
+  }
+  async function moving(): Promise<void> {
+    const t = team!;
+    await run(() => app.client.whoMoving(t), (r) => { ans = r.refused !== undefined ? { kind: 'rule', refused: r.refused } : { kind: 'moving', ...(r.said === undefined ? {} : { said: r.said }) }; });
+  }
+  async function acceptOffer(o: OfferRow): Promise<void> {
+    await run(() => app.client.answerOffer(o.id, true), (r) => {
+      if (r.refused !== undefined) { ans = { kind: 'rule', refused: r.refused }; if (isGone(r.refused)) gone.add(o.id); return; }
+      ans = { kind: 'accept', yes: true, ...(r.said === undefined ? {} : { said: r.said }) };
+      gives = []; gets = []; labels.clear(); loaded = null;
+    });
+  }
+  async function declineOffer(o: OfferRow): Promise<void> {
+    await run(() => app.client.answerOffer(o.id, false), (r) => {
+      if (r.refused !== undefined) { ans = { kind: 'rule', refused: r.refused }; return; }
+      gives = []; gets = []; labels.clear(); loaded = null; ans = null;
+    });
+  }
+
+  // -------------------------------------------------------------------------------------------------------------------
+  // The page
+  // -------------------------------------------------------------------------------------------------------------------
+
+  function paint(): void {
+    let y = 0;
+    try { y = window.scrollY; } catch { /* no window */ }
+    const t = v.other;
+    root.replaceChildren(
+      h('div', { class: 'page-head' }, h('div', { class: 'head-title' }, h('h1', null, 'Trades'))),
+      h('div', { class: 'trades-grid' },
+        h('div', { class: 'tr-left' }, offersSection(), blockSection(), othersSection()),
+        h('div', { class: 'tr-mid' }, dealSection(), findSection()),
+        h('div', { class: 'tr-rightcol' }, t === null ? null : needsSection(t, `What ${shortName(t.id)} needs`, 'them'), needsSection(v.mine, 'What you need', 'me'), aroundSection())));
+    if (y > 0) { try { window.scrollTo(0, y); } catch { /* not every host scrolls */ } }
+    // The AI is asked for each GM's line on the page that has not had it, once; the built-in words stay until it comes.
+    const lines = [...v.offers.map((o) => o.said), ans?.said ?? null].filter((s): s is SaidLine => s !== null && s.ask !== null).map(live);
+    if (lines.length > 0) void askLines(app, root, lines);
+  }
+
+  await recheck();
+  paint();
+}

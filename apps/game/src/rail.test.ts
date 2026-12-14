@@ -43,16 +43,16 @@ afterEach(() => { stop?.(); stop = null; forget(); });
 const rail = () => $('nav[aria-label="Pages"]')!;
 const railLinks = () => [...rail().querySelectorAll<HTMLElement>('.rail-top, .rail-sub')];
 const head = (g: string) => rail().querySelector<HTMLButtonElement>(`button[data-group="${g}"]`)!;
-const ALL: [string, string][] = [['Home', '#/home'], ['Calendar', '#/schedule'], ['Lineup', '#/lines'], ['Roster', '#/roster'], ['Contracts', '#/contracts'], ['Prospects', '#/prospects'], ['Staff', '#/staff'], ['Talk', '#/talk'], ['Tactics', '#/tactics'],
+const ALL: [string, string][] = [['Home', '#/home'], ['Calendar', '#/schedule'], ['Lineup', '#/lines'], ['Trades', '#/trades'], ['Roster', '#/roster'], ['Contracts', '#/contracts'], ['Prospects', '#/prospects'], ['Staff', '#/staff'], ['Talk', '#/talk'], ['Tactics', '#/tactics'],
   ['Standings', '#/standings'], ['Stats', '#/stats'], ['Records', '#/records'], ['Draft', '#/draft'], ['Free agents', '#/free-agents'], ['Playoffs', '#/playoffs'], ['Saves', '#/saves']];
 
 describe('the side rail and the bottom bar', () => {
-  it('the rail has the sixteen entries in order with their addresses, and nothing for a page that does not exist', async () => {
+  it('the rail has the seventeen entries in order with their addresses, and nothing for a page that does not exist', async () => {
     await start();
     await newGame();
     expect(railLinks().map((a) => [a.textContent, a.getAttribute('href')])).toEqual(ALL);
     expect($$('.rail-head').map((b) => b.firstChild!.textContent)).toEqual(['TEAM', 'LEAGUE', 'MORE']);
-    expect(rail().textContent).not.toMatch(/Trade|Waivers|Injuries|Development|Socials|Inbox|Menu/);
+    expect(rail().textContent).not.toMatch(/Waivers|Injuries|Development|Socials|Inbox|Menu/);
     expect($('.rail')!.contains(rail())).toBe(true);
     expect($('.rail .brand')!.textContent).toContain('Canucks');
     expect(document.body.textContent).not.toMatch(/\bclubs?\b/i);
@@ -69,7 +69,7 @@ describe('the side rail and the bottom bar', () => {
     expect([...letter.classList].filter((c) => mine.test(c))).toEqual([]);
     // Every class the menu draws is prefixed, so none can collide with a page's own.
     const used = new Set([...document.querySelectorAll('.rail, .rail *, .bbar, .bbar *, .page-menu *')].flatMap((e) => [...e.classList]));
-    const allowed = /^(rail|bbar|menu|brand|id|stack|bar-date|nav|page|rail-nav)(-|$)|^(brand-name|brand-rec|brand-season|logo|logo-m)$/;
+    const allowed = /^(rail|bbar|menu|brand|id|stack|bar-date|bar-deadline|nav|page|rail-nav)(-|$)|^(brand-name|brand-rec|brand-season|logo|logo-m)$/;
     expect([...used].filter((c) => !allowed.test(c))).toEqual([]);
     expect(document.querySelectorAll('.page-home .rl.rail-top, .page-home .rl.rail-sub')).toHaveLength(0);
   });
@@ -128,18 +128,18 @@ describe('the side rail and the bottom bar', () => {
     try {
       await start();
       await newGame();
-      expect(railLinks()).toHaveLength(16);
+      expect(railLinks()).toHaveLength(17);
       expect($$('.rail-head').map((b) => b.getAttribute('aria-expanded'))).toEqual(['true', 'true', 'true']);
       head('MORE').click();
       expect(head('MORE').getAttribute('aria-expanded')).toBe('false');
     } finally { proto.getItem = orig.get; proto.setItem = orig.set; }
   });
 
-  it('the bottom bar is Home, Calendar, Lineup, Menu; Menu is current on the Menu page and on a page the others do not hold', async () => {
+  it('the bottom bar is Home, Calendar, Lineup, Trades, Menu; Menu is current on the Menu page and on a page the others do not hold', async () => {
     await start();
     await newGame();
     const bar = () => $('nav[aria-label="Main"]')!;
-    expect([...bar().querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Home', '#/home'], ['Calendar', '#/schedule'], ['Lineup', '#/lines'], ['Menu', '#/menu']]);
+    expect([...bar().querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Home', '#/home'], ['Calendar', '#/schedule'], ['Lineup', '#/lines'], ['Trades', '#/trades'], ['Menu', '#/menu']]);
     const cur = () => [...bar().querySelectorAll('[aria-current="page"]')].map((a) => a.textContent);
     expect(cur()).toEqual(['Home']);
     location.hash = '#/lines';
@@ -159,7 +159,7 @@ describe('the side rail and the bottom bar', () => {
     location.hash = '#/menu';
     await until(() => $('.page-menu .menu-row'));
     expect($$('.page-menu h2').map((x) => x.textContent)).toEqual(['TEAM', 'LEAGUE', 'MORE']);
-    expect($$('.page-menu .menu-row').map((a) => [a.textContent, a.getAttribute('href')])).toEqual(ALL.slice(3));
+    expect($$('.page-menu .menu-row').map((a) => [a.textContent, a.getAttribute('href')])).toEqual(ALL.slice(4));
     $<HTMLAnchorElement>('.page-menu a[href="#/standings"]')!.click();
     await until(() => $('.page-standings'));
     expect(location.hash).toBe('#/standings');
@@ -171,7 +171,7 @@ describe('the side rail and the bottom bar', () => {
     expect($('.brand-name')!.textContent).toBe('Hockey GM');
     expect($('.bar-date')!.textContent).toBe('No game yet');
     expect(railLinks().filter((e) => e.tagName === 'A').map((e) => e.textContent)).toEqual(['Saves']);
-    expect(railLinks().filter((e) => e.getAttribute('aria-disabled') === 'true')).toHaveLength(15);
+    expect(railLinks().filter((e) => e.getAttribute('aria-disabled') === 'true')).toHaveLength(16);
     location.hash = '#/menu';
     await until(() => $('.page-menu .menu-row'));
     expect($$('.page-menu a').map((e) => e.textContent)).toEqual(['Saves']);

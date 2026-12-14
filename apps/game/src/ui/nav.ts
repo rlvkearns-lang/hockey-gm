@@ -2,7 +2,7 @@
  * The persistent chrome: the side rail (wide) with the team's name, record, place and date and the menu; the top bar with the sim
  * buttons as the phase allows and a progress bar while a sim runs; the bottom bar on a phone. Hash routes: #/home, #/standings[/division|wildcard|league],
  * #/schedule[/YYYY-MM|/YYYY-MM-DD|/day|/club] (the Calendar), #/menu, #/game/<id>, #/new, #/roster (the Team), #/lines,
- * #/tactics, #/stats, #/playoffs, #/contracts, #/free-agents, #/saves.
+ * #/trades, #/tactics, #/stats, #/playoffs, #/contracts, #/free-agents, #/saves.
  */
 import type { SimStop } from '@hockey/league';
 import { monthDay, ord, record, splitClub } from '../format';
@@ -10,6 +10,7 @@ import type { Summary, TickersView } from '../protocol';
 import { barClock } from './draft-clock';
 import { clubName, clubTag, h, shortName } from './dom';
 import { logoMark } from './logos';
+import { leftWord } from './trade-card';
 import { tickers } from './tickers';
 
 /** One page of the menu: a top link (group null) or a link under a group heading. */
@@ -19,6 +20,7 @@ export const NAV: NavItem[] = [
   { route: 'home', label: 'Home', group: null },
   { route: 'schedule', label: 'Calendar', group: null },
   { route: 'lines', label: 'Lineup', group: null },
+  { route: 'trades', label: 'Trades', group: null },
   { route: 'roster', label: 'Roster', group: 'TEAM' },
   { route: 'contracts', label: 'Contracts', group: 'TEAM' },
   { route: 'prospects', label: 'Prospects', group: 'TEAM' },
@@ -34,9 +36,9 @@ export const NAV: NavItem[] = [
   { route: 'saves', label: 'Saves', group: 'MORE' },
 ];
 export const GROUPS: string[] = ['TEAM', 'LEAGUE', 'MORE'];
-/** The four places of the bottom bar. */
+/** The five places of the bottom bar. */
 export const TABS: { route: string; label: string }[] = [
-  { route: 'home', label: 'Home' }, { route: 'schedule', label: 'Calendar' }, { route: 'lines', label: 'Lineup' }, { route: 'menu', label: 'Menu' },
+  { route: 'home', label: 'Home' }, { route: 'schedule', label: 'Calendar' }, { route: 'lines', label: 'Lineup' }, { route: 'trades', label: 'Trades' }, { route: 'menu', label: 'Menu' },
 ];
 const RAIL_KEY = 'hockey-gm.rail';
 
@@ -74,12 +76,17 @@ export type TopBar = { el: HTMLElement; rail: HTMLElement; bbar: HTMLElement; up
 function idBlock(): { el: HTMLElement; set(s: Summary | null): void } {
   const club = h('a', { class: 'brand', href: '#/home' });
   const date = h('span', { class: 'bar-date' });
-  const el = h('div', { class: 'id' }, club, date);
+  // The trade deadline, while the window is open in the season.
+  const deadline = h('span', { class: 'bar-deadline' });
+  const el = h('div', { class: 'id' }, club, date, deadline);
   return {
     el,
     set(s) {
       club.replaceChildren();
       date.replaceChildren();
+      const t = s?.trade ?? null;
+      deadline.hidden = t === null || t.deadline === null;
+      deadline.textContent = t === null || t.deadline === null ? '' : `Deadline ${t.deadline}${t.daysLeft === null ? '' : ` \u00B7 ${leftWord(t.daysLeft)}`}`;
       // The playoff line is long: below the name, not beside it.
       el.classList.toggle('stack', s !== null && s.phase === 'playoffs');
       if (s === null) {

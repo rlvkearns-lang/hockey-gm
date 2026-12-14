@@ -96,7 +96,7 @@ function picksStrip(picks: number[]): HTMLElement | null {
  * a small heading where a round begins, then one line a pick: its number in the draft, the team, the man (a prospect link, so the hover card works), his
  * position. The GM's own are marked. One column of lines (the box is full width above the board).
  */
-function picksPanel(d: DraftDayView): HTMLElement | null {
+export function picksPanel(d: DraftDayView): HTMLElement | null {
   const made = d.picks.filter((p) => p.prospect !== null).reverse();
   if (made.length === 0) return null;
   const rounds: { round: number; picks: typeof made }[] = [];
@@ -110,6 +110,7 @@ function picksPanel(d: DraftDayView): HTMLElement | null {
       h('ol', null, ...r.picks.map((p) => h('li', { class: p.mine ? 'mine' : '' },
         h('span', { class: 'pk-n num' }, String(p.overall)),
         chip(p.club),
+        p.from === undefined ? null : h('span', { class: 'pk-from muted' }, `from ${p.from}`),
         h('span', { class: 'pk-man' }, p.prospect!.player ? playerLink(p.prospect!.id, p.prospect!.name) : h('a', { href: prospectHref(p.prospect!.id), class: 'plink' }, p.prospect!.name)),
         h('span', { class: 'pk-pos muted' }, p.prospect!.position))))))));
 }

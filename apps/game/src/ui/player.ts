@@ -9,6 +9,7 @@ import type { CareerRow, GameLogRow, PlayerView } from '../protocol';
 import type { App } from './app';
 import { clauseBadge, endBadge } from './badges';
 import { clubLink, clubName, h, kv, potStars, section, stars, trendMark } from './dom';
+import { carryMan } from './trade-card';
 import { boxHref, resultLetter } from './games';
 import { sortableTable, type Column } from './table';
 
@@ -121,6 +122,16 @@ function awardsBlock(v: PlayerView): HTMLElement | null {
     h('tbody', null, ...v.awards.map((a) => h('tr', null, h('td', { class: 'l' }, a.season), h('td', { class: 'l' }, a.label), h('td', { class: 'l' }, a.place))))));
 }
 
+/** "Trade" beside a man's name while the window is open: opens the Trades page with him in the deal (another team's man in its box, the GM's own in his). */
+function tradeButton(app: App, v: PlayerView): HTMLElement | null {
+  const t = app.summary?.trade;
+  if (t === undefined || t === null || !t.open || v.freeAgent !== undefined || v.retired === true || v.contract === null || v.club === '') return null;
+  return h('button', {
+    type: 'button', class: 'mini trade-man', 'data-act': 'trade', 'aria-label': `Trade ${v.name}`,
+    onclick: () => { carryMan(v.mine ? null : v.club, v.id); app.go('#/trades'); },
+  }, 'Trade');
+}
+
 export async function playerPage(app: App, root: HTMLElement, args: string[]): Promise<void> {
   const id = decodeURIComponent(args[0] ?? '');
   const v: PlayerView = await app.client.get({ kind: 'player', id });
@@ -143,7 +154,7 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
   const hand = goalie ? (v.catches === 'R' ? 'Catches R' : 'Catches L') : v.shoots === 'R' ? 'Shoots R' : 'Shoots L';
   const head = h('div', { class: 'pl-id' },
     h('div', { class: 'mono-line' }, `#${v.number} · ${POS[v.position] ?? v.position} · ${hand}`),
-    h('h1', null, v.name),
+    h('div', { class: 'pl-name' }, h('h1', null, v.name), tradeButton(app, v)),
     h('div', { class: 'mono-line' }, `${v.age} · ${height(v.heightCm)} · ${Math.round(v.weightKg * 2.2046)} lb`),
     h('div', { class: 'big-ovr num', title: 'Overall' }, v.overall, trendMark(v.trend)),
     potentialBlock(v.potential),
@@ -151,7 +162,7 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
     v.badges.length > 0 ? h('p', { class: 'badges' }, ...v.badges.map((b) => h('span', { class: 'badge' }, b))) : null,
     v.freeAgent !== undefined
       ? h('div', { class: 'kvs' }, kv('Team', 'Free agent'), kv('Asks', termsText(v.freeAgent.ask)), kv('Last team', v.freeAgent.from === null ? '\u2014' : clubLink(v.freeAgent.from, true)), draftedFact(v.drafted))
-      : h('div', { class: 'kvs' }, kv('Team', clubLink(v.club, true)), kv('Next game', status), draftedFact(v.drafted)),
+      : h('div', { class: 'kvs' }, kv('Team', clubLink(v.club, true)), v.teams === undefined || v.teams.length < 2 ? null : kv('This season', h('span', { class: 'teams-season' }, ...v.teams.map((t) => clubLink(t, false)))), kv('Next game', status), draftedFact(v.drafted)),
     v.freeAgent !== undefined ? null : contractBlock(v.contract));
 
   const ratings = h('section', { class: 'panel' }, h('div', { class: 'ratings' }, ...v.ratings.map((g) => h('div', { class: 'rgroup' },
