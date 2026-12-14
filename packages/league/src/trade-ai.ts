@@ -292,7 +292,8 @@ const OWN = new Set(['No roster room', 'Too few to dress', 'Over the cap', 'He p
 
 /**
  * What the GM could give for one of another team's men: up to three packages from his own assets, each the cheapest by his values that the team says yes to and the rules allow: one led by
- * picks, one by prospects, one by a man the team needs. `Not for sale` when he is untouchable or just got by trade, the window or no team bars every deal, or no package works; the rule's own
+ * picks, one by prospects, one by a man the team needs. `Not for sale` when he is untouchable or just got by trade, or the window or no team bars every deal; `No fit` when he can be moved
+ * but no package of the GM's works; the rule's own
  * words when a rule bars the man himself (`He will not waive`, `His contract is ending`, `Cannot go straight back`); when every package the team would take
  * is stopped by the GM's own roster room, cap or dressing numbers (or by tonight's game), that rule's words.
  */
@@ -352,7 +353,7 @@ export function whatItTakes(st: LeagueState, playerId: string): Deal[] | string 
     const d = search(byKey(pool), 2);
     if (d !== null) out.push(d);
   }
-  return out.length > 0 ? out : !reached && stopped !== null ? stopped : 'Not for sale';
+  return out.length > 0 ? out : !reached && stopped !== null ? stopped : 'No fit';
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

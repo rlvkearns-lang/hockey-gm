@@ -310,11 +310,11 @@ export function answerOfferTalk(st: LeagueState, offerId: number, accept: boolea
 // ---------------------------------------------------------------------------------------------------------------------
 
 /** The no's said when asked what a man would take: `whatItTakes`'s words for the team's choice and for a rule that bars the man himself. */
-const ASKED_NO: ReadonlySet<string> = new Set(['Not for sale', 'He will not waive', 'His contract is ending', 'Cannot go straight back']);
+const ASKED_NO: ReadonlySet<string> = new Set(['Not for sale', 'No fit', 'He will not waive', 'His contract is ending', 'Cannot go straight back']);
 
 /**
  * "What would it take?" for another team's man (`whatItTakes`): the GM's `ask` with `about`, then his `packages`: up to three cards and `yes`, or `yes: false` with `reason` the
- * words of the no and his lines for them: `Not for sale` (his team keeps the man), `He will not waive`, `His contract is ending`, `Cannot go straight back` (a rule that bars the
+ * words of the no and his lines for them: `Not for sale` (his team keeps the man), `No fit` (he would move him, but nothing the GM has makes a deal), `He will not waive`, `His contract is ending`, `Cannot go straight back` (a rule that bars the
  * man himself), `Window closed` (the window is shut, whatever `whatItTakes` says). Other words of `whatItTakes` (the GM's own roster room, cap, dressing numbers, tonight's game)
  * are not said: they come back for the page. Throws `Trades are off`, `Gone` (a man in no team), `Not his` (the GM's own man).
  */
@@ -334,7 +334,7 @@ export function askTalk(st: LeagueState, playerId: string): { state: LeagueState
   if (typeof packages === 'string') {
     // Only the team's own no leaves room for "something else"; a rule's does not.
     const reason = shut ? 'Window closed' : packages;
-    const parts: Part[] = reason === 'Not for sale' ? [{ key: 'Not for sale', must: true, slots }, { key: 'retry' }] : [{ key: reason as GmKey, must: true, slots }];
+    const parts: Part[] = reason === 'Not for sale' || reason === 'No fit' ? [{ key: reason, must: true, slots }, { key: 'retry' }] : [{ key: reason as GmKey, must: true, slots }];
     out = say(out, { who: gm.id, from: 'them', kind: 'packages', k, yes: false, reason, text: compose(out, gm, k, parts) });
   } else {
     const parts: Part[] = [{ key: packages.length > 1 ? 'packages' : 'package', must: true, slots }, { key: 'close' }];

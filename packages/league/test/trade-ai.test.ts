@@ -548,7 +548,7 @@ describe('what it would take walks past a piece the rules refuse', () => {
     banned = piece.kind === 'pick' ? `${piece.year}/${piece.round}/${piece.original}` : piece.id;
     try {
       const again = whatItTakes(st, target!.id);
-      expect(again).not.toBe('Not for sale');
+      expect(again).not.toBe('No fit');
       for (const d of again as Deal[]) expect(d.gives.some((a) => (a.kind === 'pick' ? `${a.year}/${a.round}/${a.original}` : a.id) === banned)).toBe(false);
     } finally { banned = null; }
   });

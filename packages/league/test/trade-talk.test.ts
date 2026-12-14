@@ -361,6 +361,34 @@ describe('asked about a man a rule bars', () => {
     expect(ask(gm, star)).toMatchObject({ yes: false, reason: 'Not for sale' });
   });
 
+  it('a man his team would move but no package of the GM\'s works: No fit, in its own words; an untouchable is still not for sale', () => {
+    // A GM with nothing to offer but his men: his picks belong to another team, his prospects to nobody.
+    const other = gm.clubs.find((c) => c.id !== gm.userClub)!.id;
+    const poor: LeagueState = {
+      ...gm,
+      trade: { ...gm.trade!, picks: gm.trade!.picks.map((k) => (k.owner === gm.userClub ? { ...k, owner: other } : k)) },
+      prospects: gm.prospects!.map((p) => (p.club === gm.userClub ? { ...p, club: null } : p)),
+    };
+    let found: { id: string; team: string } | undefined;
+    for (const c of poor.clubs) {
+      if (c.id === poor.userClub || found !== undefined) continue;
+      for (const e of blockOf(poor, c.id)) if (whatItTakes(poor, e.id) === 'No fit') { found = { id: e.id, team: c.id }; break; }
+    }
+    expect(found).toBeDefined();
+    const r = askTalk(poor, found!.id);
+    expect(r.packages).toBe('No fit');
+    const m = threadOf(r.state, gmId(found!.team)).pop()!;
+    expect(m).toMatchObject({ kind: 'packages', yes: false, reason: 'No fit' });
+    const name = club(poor, found!.team).players.find((p) => p.id === found!.id)!.name;
+    const bank = (['dry', 'even', 'warm'] as const).flatMap((t) => gmLines('No fit', t)).map((l) => l.replace('{last}', name.slice(name.indexOf(' ') + 1)));
+    expect(bank.some((l) => m.text.startsWith(l))).toBe(true);
+    // A man his team keeps is still not for sale.
+    const t = club(poor, found!.team);
+    const star = [...untouchable(poor, t.id)].find((id) => t.players.some((p) => p.id === id))!;
+    expect(whatItTakes(poor, star)).toBe('Not for sale');
+    expect(threadOf(askTalk(poor, star).state, gmId(t.id)).pop()).toMatchObject({ reason: 'Not for sale' });
+  });
+
   it('a proposal a rule refuses is still not said', () => {
     let waiver: string | undefined, team = '';
     for (const c of gm.clubs) if (c.id !== gm.userClub && waiver === undefined) for (const p of c.players) if (whatItTakes(gm, p.id) === 'He will not waive') { waiver = p.id; team = c.id; break; }
@@ -430,7 +458,7 @@ describe('the words', () => {
       if (/younger/i.test(line)) expect(line).toContain('{young}');
     }
     // Every no the engine gives a person has its words; the rules never said have none.
-    for (const r of ['Not enough', 'Not for sale', 'He will not waive', 'Window closed', 'Not today', 'Nothing in it for us', 'His contract is ending', 'Cannot go straight back']) expect(GM_BITS).toHaveProperty([r]);
+    for (const r of ['Not enough', 'Not for sale', 'No fit', 'He will not waive', 'Window closed', 'Not today', 'Nothing in it for us', 'His contract is ending', 'Cannot go straight back']) expect(GM_BITS).toHaveProperty([r]);
     expect(GM_BITS).not.toHaveProperty(['No cap room']);
     expect(GM_BITS).not.toHaveProperty(['No roster room']);
   });

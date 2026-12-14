@@ -88,6 +88,13 @@ export const GM_BITS = {
     even: ['Not looking to move {last}.', "{last}'s off the table."],
     warm: ['Sorry, {last} is staying with us.', "I'd love to help, but {last} isn't one I'll move.", 'Not shopping {last}, sorry.', 'We want to keep {last}. Ask me about somebody else.'],
   },
+  /** Asked what a man would take: he would move him, but nothing the GM has makes a deal (`{last}` the man). */
+  'No fit': {
+    any: ["I'd move {last}, but I don't see a deal with what you've got.", "Don't see a fit for {last} with your pieces.", "Can't find a deal for {last} that works for us."],
+    dry: ['No fit there.', "Don't see it with what you have."],
+    even: ["I'd listen on {last}, but nothing you have lines up.", "Looked at it. Can't make {last} work with your pieces."],
+    warm: ["I'd move {last}, honestly, but I can't make it work with what you've got.", "Wish I could, but I don't see a fit for {last} with your pieces.", "Open to moving {last}, I just don't see the deal with what you have."],
+  },
   'Nothing in it for us': {
     any: ["What's in it for us?", "That doesn't do anything for us.", 'Nothing coming back our way there.'],
     dry: ['Nothing in that for us.', 'No. Nothing for us there.'],
