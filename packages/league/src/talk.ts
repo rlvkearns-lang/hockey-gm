@@ -6,13 +6,19 @@
 import { clean } from './said';
 import { TUNING } from './tuning';
 import type { Feeling } from './scout-bits';
-import type { LeagueState } from './types';
+import type { Deal, LeagueState } from './types';
 import { addDays, dayNumber } from './util';
 
 export type PersonId = string;
-/** `near` and `gone`: a scout while another team picks (a man of his still there as the GM's pick comes near; one just taken). */
-export type MsgKind = 'trip' | 'again' | 'asked' | 'reply' | 'draft' | 'after' | 'near' | 'gone' | 'me';
+/**
+ * `near` and `gone`: a scout while another team picks (a man of his still there as the GM's pick comes near; one just taken). The other GMs (trade-talk.ts): `offer` his call with a
+ * deal; `proposal` the GM's deal put to him; `answer` his answer to a proposal, or his word after the GM took his offer; `ask` the GM asking what a man would take or who he is
+ * moving; `packages` what a man would take; `moving` the men he would move.
+ */
+export type MsgKind = 'trip' | 'again' | 'asked' | 'reply' | 'draft' | 'after' | 'near' | 'gone' | 'me' | 'offer' | 'proposal' | 'answer' | 'ask' | 'packages' | 'moving';
 export type Choice = { key: string; label: string };
+/** A trade as it was when said: `gives` and `gets` are `assetText` lines of `deal.gives` / `deal.gets`; `offer` the id in `trade.offers` when it is an offer to the GM. */
+export type TradeCard = { deal: Deal; gives: string[]; gets: string[]; offer?: number };
 export type Message = {
   id: number; date: string;
   who: PersonId; from: 'them' | 'me'; kind: MsgKind;
@@ -27,6 +33,14 @@ export type Message = {
   knew?: { seen: number; sure: 'low' | 'medium' | 'high' };
   /** Said in the off-season: the league has no summer clock, so `date` is the season's last day all summer; the page shows "summer" for it. */
   off?: true;
+  /** A GM's trade talk (trade-talk.ts): one card for an offer, a proposal or a counter; up to three for packages. */
+  cards?: TradeCard[];
+  /** The man the GM asked about. */
+  about?: { id: string; name: string };
+  /** What the engine decided: an `answer` or `packages` message (`reason` absent on a yes). */
+  yes?: boolean; reason?: string;
+  /** A `moving` message: the men he would move, their names as said that day, and what he wants for each. */
+  men?: { id: string; name: string; wants: string }[];
 };
 export type MemoKind = 'heard' | 'sentBack' | 'tookHis' | 'passedHis' | 'tookHisBust' | 'asked';
 export type Memo = { date: string; what: MemoKind; about?: string; weight: number };
@@ -152,7 +166,7 @@ export function toldNow(st: LeagueState, who: PersonId): string[] {
   return (st.talk?.messages ?? []).filter((m) => m.who === who && m.from === 'them').slice(-TUNING.talk.told).map((m) => m.text.toLowerCase());
 }
 
-/** `talk` from a save: checked, and cut to its caps; `next` is past every message id it holds. Throws `damaged save: talk …`. */
+/** `talk` from a save: checked, and cut to its caps; `next` is past every message id it holds; a message is kept as saved (its cards, `about`, `yes`, `reason` and `men` with it). Throws `damaged save: talk …`. */
 export function talkFromSaved(x: unknown): TalkState {
   const bad = (why: string): never => { throw new Error(`damaged save: talk ${why}`); };
   if (typeof x !== 'object' || x === null || Array.isArray(x)) return bad('is not an object');

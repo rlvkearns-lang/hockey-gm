@@ -13,6 +13,7 @@ import { TUNING } from './tuning';
 import { cannotTrade, deadlineDay, listOf, makeTrade, moved, tradeOpen, tradeStamp, tradeStep } from './trade';
 import { answer, assetKey, coreOf, dealKey, heldFor, offerFor, ownAssets, plain, untouchable, val } from './trade-ai';
 import { directionIn, fills, needsOf, playerValue } from './trade-value';
+import { offerSaid } from './trade-talk';
 import type { Asset, ClubState, Deal, LeaguePlayer, LeagueState, TradeOffer, TradeRecord } from './types';
 
 const T = TUNING.trade.day;
@@ -295,7 +296,7 @@ function cap(st: LeagueState, r: () => number, step: Step, staff: boolean, w: (i
 // ---------------------------------------------------------------------------------------------------------------------
 
 /**
- * Puts the deal to the GM as an offer, or leaves things as they are when he has `maxOffers` waiting or the same deal is waiting. `st` is the call's own object (`tradeDay` makes it): the offer
+ * Puts the deal to the GM as an offer (said by that team's GM in Talk: `offerSaid`), or leaves things as they are when he has `maxOffers` waiting or the same deal is waiting. `st` is the call's own object (`tradeDay` makes it): the offer
  * and its news line are put on it in place, which no value read depends on, so the values already worked out for it stay.
  */
 function offerTo(st: LeagueState, deal: Deal): LeagueState {
@@ -311,6 +312,8 @@ function offerTo(st: LeagueState, deal: Deal): LeagueState {
   pushNews({ ...st, news }, st.day, { kind: 'trade', text, club: gm, stamp, step: tradeStep(st) });
   st.news = news;
   st.trade = { ...trade, offers: [...trade.offers, offer], next: trade.next + 1 };
+  // His call, in his Talk thread (a league without talk says nothing).
+  if (st.talk !== undefined) st.talk = offerSaid(st, offer).talk;
   return st;
 }
 

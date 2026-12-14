@@ -58,6 +58,14 @@ export const TUNING = {
     },
     /** A scout's calls (scout-draft.ts): `cap` kept; marked only `after` seasons or more after the pick: right or wrong by `games` NHL games played or fewer than `few`. */
     calls: { cap: 400, after: 3, games: 120, few: 20 },
+    /**
+     * The other teams' GMs (trade-talk.ts), worked out from the seed and never stored. `names`: the country shares his name is drawn from (country code, share). `words`: the shares of
+     * how many pieces of talk he strings together (one, two, three); `tone`: the shares of dry, even and warm. `fewer`: the chance a message of his has one piece fewer than his usual.
+     */
+    gm: {
+      names: [['CAN', 0.52], ['USA', 0.3], ['SWE', 0.07], ['FIN', 0.05], ['CZE', 0.03], ['CHE', 0.03]] as readonly (readonly [string, number])[],
+      words: [0.3, 0.45, 0.25], tone: { dry: 0.3, even: 0.4, warm: 0.3 }, fewer: 0.35,
+    },
   },
   /** Season milestones (regular season): goals and points. */
   milestones: { goals: [20, 30, 40, 50, 60], points: [50, 75, 100, 125], goalieWins: [30, 40] },
