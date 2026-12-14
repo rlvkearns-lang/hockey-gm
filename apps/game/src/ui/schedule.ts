@@ -56,8 +56,6 @@ function resultText(g: GameLine, me: string): HTMLElement {
 }
 
 const oppText = (g: GameLine, me: string) => (g.home === me ? shortName(g.away) : `at ${shortName(g.home)}`);
-/** The opponent's small logo, then the text. */
-const oppNodes = (g: GameLine, me: string) => [logoMark(g.home === me ? g.away : g.home), oppText(g, me)];
 
 /** Sim-to-date state of the Month tab: the selected day (null: none). Lives for one visit to the page. */
 type Pick = { date: string | null };
@@ -111,7 +109,7 @@ async function monthPage(app: App, root: HTMLElement, wanted: string | undefined
       const played = g?.score !== undefined;
       const can = pickable(date);
       const body = g === undefined ? [] : [
-        h('b', { class: `opp${g.home === me ? ' home' : ''}` }, ...oppNodes(g, me)),
+        h('b', { class: `opp${g.home === me ? ' home' : ''}` }, logoMark(g.home === me ? g.away : g.home), oppText(g, me)),
         resultText(g, me),
       ];
       const cover = can
@@ -126,7 +124,7 @@ async function monthPage(app: App, root: HTMLElement, wanted: string | undefined
       const can = pickable(g.date);
       const inner = [
         h('span', { class: 'n' }, g.date === today ? `${dayHead(g.date)} · today` : dayHead(g.date)),
-        h('b', { class: `opp${g.home === me ? ' home' : ''}` }, ...oppNodes(g, me)),
+        h('b', { class: `opp${g.home === me ? ' home' : ''}` }, logoMark(g.home === me ? g.away : g.home), oppText(g, me)),
         resultText(g, me)];
       const cls = `${g.date === today ? 'today' : ''}${g.score !== undefined ? ' past' : ''}${can ? ' pickable' : ''}${pick.date === g.date ? ' sel' : ''}`.trim();
       return h('li', { class: cls || null, 'data-date': g.date },

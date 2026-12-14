@@ -46,6 +46,13 @@ describe('logos on every page', () => {
     expect(await has(root.querySelector('.week')!, opp)).toBe(true);
     expect(root.querySelectorAll('.r-div .nm img.logo-s')).toHaveLength(v.division.length);
     expect(root.querySelectorAll('.last-game .lastline img.logo-s')).toHaveLength(2);
+    // Each team, its logo and its score are one piece (CSS keeps a piece on one line): a wrap can only fall between the two teams.
+    const pieces = [...root.querySelectorAll('.last-game .lastline .fin')];
+    expect(pieces).toHaveLength(2);
+    for (const f of pieces) {
+      expect(f.querySelector('img.logo-s')).not.toBeNull();
+      expect(f.textContent).toMatch(/^.+ \d+$/);
+    }
     expect(root.querySelectorAll('.ticker .tk-game img.logo-s').length).toBeGreaterThanOrEqual(2);
   });
   it('the top bar day chips show the opponent small logo', async () => {

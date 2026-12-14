@@ -3,9 +3,9 @@
  * played when there are no days). The social ticker: a thin band, one post at a time (one dot each, at most eight), stepping
  * every eight seconds, sliding from one to the next, unless the pointer or focus is on it. Each can be hidden to a small chip; which are hidden is remembered (`hockey-gm.tickers`).
  */
-import { logoMark } from './logos';
 import type { Summary, TickersView } from '../protocol';
 import { h } from './dom';
+import { logoMark } from './logos';
 
 const KEY = 'hockey-gm.tickers';
 const STEP_MS = 8000;

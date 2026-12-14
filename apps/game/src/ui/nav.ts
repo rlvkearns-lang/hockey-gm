@@ -84,7 +84,7 @@ function idBlock(): { el: HTMLElement; set(s: Summary | null): void } {
         club.append(h('span', { class: 'brand-name' }, 'Hockey GM'));
         date.append('No game yet');
       } else {
-        club.append(...[logoMark(s.userClub, 'm')].filter((x): x is HTMLElement => x !== null), h('span', { class: 'brand-name', title: clubName(s.userClub) }, shortName(s.userClub, true)),
+        club.append(logoMark(s.userClub, 'm') ?? '', h('span', { class: 'brand-name', title: clubName(s.userClub) }, shortName(s.userClub, true)),
           h('span', { class: 'brand-season' }, s.season),
           h('span', { class: 'brand-rec' }, `${record(s.record.w, s.record.l, s.record.otl)}, ${s.record.pts} pts`));
         date.append(whereText(s));
