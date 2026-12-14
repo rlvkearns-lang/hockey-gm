@@ -202,7 +202,7 @@ describe('the comp line', () => {
   const view = (comp: { id: string | null; name: string } | null): ProspectPanelView => ({
     row: { id: 'p1', name: 'A Name', position: 'C', age: 18, country: 'CAN', team: 'T', league: 'OHL', grade: 'B', gp: 10, g: 1, a: 2, p: 3, savePct: null, s: 1, plusMinus: 0, pim: 0, rank: 5, type: 'Playmaker', stars: 3, range: [70, 80], role: 'Top-six forward', now: 60, sure: 'medium', seen: 3, scouted: true, gem: false, word: false, sent: false, club: null, picked: null, starred: false, mine: false, real: false, comp: null, ourRank: 4, sentFor: null },
     headline: ['SEEN 3×'], ourRank: 4, consensus: 5, real: false, bio: { height: 72, weight: 180, shoots: 'L' }, games: [], season: [], league: { name: 'OHL', grade: 'B', ppg: '0.30' }, canSend: false, canDraft: false, sendMenu: ['potential', 'type'],
-    report: { by: 'S', type: 'Playmaker', traits: ['x'], likes: [], worries: [], character: { words: ['a', 'b'], note: 'n' }, take: 4, comp, word: null, views: [{ scout: 'S', type: 'Playmaker', stars: 3, seen: 3 }], known: { type: true, traits: true, likes: true, worries: true, comp: true, character: true },
+    report: { by: 'S', type: 'Playmaker', character: { words: ['a', 'b'] }, take: 4, comp, views: [{ scout: 'S', type: 'Playmaker', stars: 3, seen: 3 }], known: { type: true, traits: true, likes: true, worries: true, comp: true, character: true },
       strengths: [], concerns: [], standing: null, said: null },
   });
   const opts = { onStar: async () => {}, onSend: async () => {}, card: true };

@@ -65,7 +65,7 @@ describe('a prospect at 1, 3 and 5 viewings', () => {
     const { view } = withViews(5);
     const v = structuredClone(view);
     v.report!.strengths = []; v.report!.concerns = [];
-    v.report!.character = { words: ['Driven', 'Quiet', 'Loyal', 'Funny'], note: 'A note.' };
+    v.report!.character = { words: ['Driven', 'Quiet', 'Loyal', 'Funny'] };
     const el = prospectPanel(v, opts);
     expect(sec(el, 'Strengths').textContent).toBe('Strengths—');
     expect(sec(el, 'Concerns').textContent).toBe('Concerns—');

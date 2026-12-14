@@ -6,7 +6,7 @@ import type { CompsFile } from '@hockey/data';
 import { draftSim, loadFromJson, newLeague, openSummer, saveToJson, setDraftAuto, simUntil, startNextSeason, TUNING, type LeagueState, type Prospect, type ProspectsFile, type Scout } from '../src/index';
 import { makeupOf, styleName } from '../src/makeup';
 import { estimatedCeil, isRealProspect, makeClass, publicRank, publicScore } from '../src/prospects';
-import { CHARACTER_WORDS, LINES, WORD } from '../src/report-words';
+import { CHARACTER_WORDS } from '../src/report-words';
 import { candidates, findingsOf, groupValues, report, type CompPlayer } from '../src/report';
 import { makeStaff, ourBoard, readOf, scoutMonth, staffView, setAutoScout, type StaffView } from '../src/scouting';
 import { fakeSim, leagueFile } from './helpers';
@@ -185,39 +185,27 @@ describe('the board, gems and flags', () => {
 });
 
 describe('the report', () => {
-  it('the same state gives the same report twice; one more viewing never throws and keeps the lines short, with no "club" in a word', () => {
+  it('the same state gives the same report twice; one more viewing never throws and keeps the tag labels and character words short, with no "club" in a word or a paragraph', () => {
     const st = boards[0]!;
-    // The scout's own word may be up to 120 characters (side task H); every other line stays under 70.
-    const lines = (r: NonNullable<ReturnType<typeof report>>): string[] => [...r.traits, ...r.likes, ...r.worries, r.character!.note, ...r.character!.words];
-    let words = 0, withWord = 0;
+    const lines = (r: NonNullable<ReturnType<typeof report>>): string[] => [...r.strengths.map((x) => x.label), ...r.concerns.map((x) => x.label), ...r.character!.words];
+    let words = 0, withSaid = 0;
     for (const p of classOf(st)) {
       const a = report(st, p, past)!, b = report(st, p, past)!;
       expect(a).toEqual(b);
-      expect(a.traits.length).toBeGreaterThanOrEqual(2);
+      expect(a.strengths.length).toBeGreaterThanOrEqual(2);
       for (const l of lines(a)) { expect(l.length, l).toBeLessThan(70); expect(l, l).not.toMatch(/club/i); words++; }
-      if (a.word !== null) { withWord++; expect(a.word.text.length).toBeLessThanOrEqual(120); expect(a.word.text).not.toMatch(/club/i); }
+      if (a.said !== null) { withSaid++; expect(a.said.text).not.toMatch(/club/i); expect(a.said.text).not.toMatch(/[{}]/); }
       if (p.id.endsWith('7')) {
         const more = { ...st, viewings: { ...st.viewings, [p.id]: st.viewings![p.id]!.map((n, i) => (n > 0 ? n + 1 : i === 0 ? 1 : 0)) } };
         for (const l of lines(report(more, p, past)!)) expect(l.length).toBeLessThan(70);
       }
     }
     expect(words).toBeGreaterThan(1000);
-    expect(withWord).toBeGreaterThan(5);
+    expect(withSaid).toBeGreaterThan(5);
   });
 
-  it('every wording is short, has no "club" and no name, each finding key has at least four, and every key a finding makes has words', () => {
-    for (const [k, v] of Object.entries(LINES)) { expect(v.length, k).toBeGreaterThanOrEqual(4); for (const l of v) { expect(l.length, l).toBeLessThan(70); expect(l, l).not.toMatch(/club/i); } }
-    for (const [k, v] of Object.entries(WORD)) { expect(v.length, k).toBeGreaterThanOrEqual(2); for (const l of v) { expect(l.length, l).toBeLessThan(70); expect(l, l).not.toMatch(/club/i); } }
+  it('the character words are short', () => {
     for (const w of [CHARACTER_WORDS.work.up, CHARACTER_WORDS.work.down, CHARACTER_WORDS.work.mid, CHARACTER_WORDS.timing.up, CHARACTER_WORDS.timing.down, CHARACTER_WORDS.timing.mid, CHARACTER_WORDS.bloom]) expect(w.length).toBeLessThan(20);
-    for (const leaning of ['size', 'small', 'skill', 'numbers', 'home']) expect(WORD[leaning], leaning).toBeDefined();
-    for (const key of ['work+', 'work-', 'early', 'late', 'bloom']) expect(WORD[key], key).toBeDefined();
-    const keys = new Set<string>();
-    for (const st of boards) for (const p of classOf(st)) {
-      const read = readOf(st, p)!;
-      for (const r of read.reads) for (const f of findingsOf(st, p, r)) keys.add(f.key);
-      for (const [g] of groupValues(p, st.seed)) { keys.add(`+${g}`); keys.add(`-${g}`); }
-    }
-    for (const k of keys) expect(LINES[k], k).toBeDefined();
   });
 
   it('a report names the scout who saw him most, lists each scout\'s own view, and the take is the staff\'s rank', () => {

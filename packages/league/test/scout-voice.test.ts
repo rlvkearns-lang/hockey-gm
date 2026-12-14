@@ -297,9 +297,8 @@ describe('the report', () => {
     }
   });
 
-  it('keeps the old fields filled', () => {
+  it('keeps the kept fields filled', () => {
     const p = men()[3]!, r = report(five, p, past)!;
-    expect(r.traits.length).toBeGreaterThan(0); expect(r.character).not.toBeNull(); expect(r.type).not.toBeNull();
-    expect(Array.isArray(r.likes)).toBe(true); expect(Array.isArray(r.worries)).toBe(true);
+    expect(r.strengths.length).toBeGreaterThan(0); expect(r.character).not.toBeNull(); expect(r.character!.words.length).toBeGreaterThan(0); expect(r.type).not.toBeNull();
   });
 });

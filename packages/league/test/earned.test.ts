@@ -6,7 +6,6 @@ import type { CompsFile } from '@hockey/data';
 import { cancelSend, loadFromJson, newLeague, saveToJson, setSendFocus, simUntil, TUNING, type Focus, type LeagueState, type Prospect, type ProspectsFile } from '../src/index';
 import { monthGames } from '../src/games';
 import { report } from '../src/report';
-import { LINES } from '../src/report-words';
 import { dropGone, regionOfLeague, scoutMonth, sendScout, viewsOf } from '../src/scouting';
 import { stepDays } from '../src/season';
 import { fakeSim, leagueFile } from './helpers';
@@ -50,10 +49,10 @@ describe('steps by viewings', () => {
       const p = byId(id);
       const at = (n: number) => report(one(st0, p, n), p, past)!;
       const r1 = at(1);
-      expect(r1.type).toBeNull(); expect(r1.traits).toEqual([]); expect(r1.likes).toEqual([]); expect(r1.worries).toEqual([]); expect(r1.character).toBeNull(); expect(r1.comp).toBeNull();
+      expect(r1.type).toBeNull(); expect(r1.strengths).toEqual([]); expect(r1.concerns).toEqual([]); expect(r1.said).toBeNull(); expect(r1.character).toBeNull(); expect(r1.comp).toBeNull();
       expect(flags(r1)).toBe('');
       const r2 = at(2);
-      expect(flags(r2)).toBe('traits'); expect(r2.type).toBeNull(); expect(r2.likes).toEqual([]); expect(r2.character).toBeNull(); expect(r2.comp).toBeNull();
+      expect(flags(r2)).toBe('traits'); expect(r2.type).toBeNull(); expect(r2.concerns).toEqual([]); expect(r2.strengths.length).toBeGreaterThan(0); expect(r2.character).toBeNull(); expect(r2.comp).toBeNull();
       const r3 = at(3);
       expect(flags(r3)).toBe('type,traits,likes,worries'); expect(r3.comp).toBeNull(); expect(r3.character).toBeNull();
       const r4 = at(4);
@@ -63,19 +62,20 @@ describe('steps by viewings', () => {
     }
   });
 
-  // Side task H rewrote the likes, the worries, the character words and every wording, so what a part SAYS is no longer pinned to the text of before: the type and the comp are still
-  // exactly what they were, a trait is the same finding (the same key: the old wording is still one of the key's wordings), a work or timing word is still there as its own, and a
-  // like, a worry or a note is compared in findings.test.ts instead.
-  it('every known part keeps what the code found at that number of viewings before this task: the same type, comp, traits (by key) and work and timing words', () => {
-    // Two old +physical wordings were reworded in the fix round (they spoke of weight and of moving a man off the puck): the pin keeps the key.
-    const REWORDED: Record<string, string> = { 'Hard to move off the puck': '+physical', 'Plays a hard, heavy game': '+physical' };
-    const keyOf = (text: string): string => REWORDED[text] ?? Object.entries(LINES).find(([k, v]) => v.includes(text) && k.startsWith('+'))![0];
+  // What a part SAYS is no longer pinned to the text of before (the scouts' words are in `voices/`): the type and the comp are still exactly what they were, a trait is the same finding
+  // (the pinned sentence maps to its key, and the report's first strengths are the tags of those keys), and a work or timing word is still there as its own.
+  it('every known part keeps what the code found at that number of viewings before this task: the same type, comp, traits (by tag) and work and timing words', () => {
+    // The pinned trait sentences of the first version and the key each one was a wording of.
+    const TRAIT_KEY: Record<string, string> = {
+      'Reads the play well without the puck': '+defence', 'Shot is a real weapon': '+shot', 'Hard to move off the puck': '+physical', 'Slick with the puck': '+hands', 'Plays a hard, heavy game': '+physical',
+    };
+    const tagOf = (text: string): string => TRAIT_KEY[text]!.slice(1);
     for (const [id, steps] of Object.entries(PINS)) {
       const p = byId(id);
       for (const [n, was] of Object.entries(steps)) {
         const r = report(one(st0, p, Number(n)), p, past)!;
         if (r.known.type) expect(r.type).toBe(was.type);
-        if (r.known.traits) expect(r.traits.map(keyOf)).toEqual(was.traits.map(keyOf));
+        if (r.known.traits) expect(r.strengths.slice(0, was.traits.length).map((x) => x.tag)).toEqual(was.traits.map(tagOf));
         if (r.known.character) {
           const [work, timing] = was.character.words;
           expect(r.character!.words).toContain(work === 'Driven' ? 'Driven' : work === 'Casual' ? (r.character!.words.includes('Lazy') ? 'Lazy' : 'Casual') : r.character!.words[0]);
@@ -124,7 +124,7 @@ describe('a trip with a focus', () => {
 
   const cases: [Focus, string, (r: NonNullable<ReturnType<typeof report>>) => void][] = [
     ['type', 't', (r) => { expect(r.known.type).toBe(true); expect(r.type).not.toBeNull(); expect(r.known.traits).toBe(false); expect(r.known.comp).toBe(false); expect(r.known.character).toBe(false); }],
-    ['game', 'g', (r) => { expect(r.known).toMatchObject({ type: false, traits: true, likes: true, worries: true, comp: false, character: false }); expect(r.traits.length).toBeGreaterThan(0); }],
+    ['game', 'g', (r) => { expect(r.known).toMatchObject({ type: false, traits: true, likes: true, worries: true, comp: false, character: false }); expect(r.strengths.length).toBeGreaterThan(0); }],
     ['comp', 'c', (r) => { expect(r.known).toMatchObject({ type: false, traits: false, comp: true, character: false }); expect(r.type).toBeNull(); }],
     ['character', 'h', (r) => { expect(r.known).toMatchObject({ type: false, traits: false, comp: false, character: true }); expect(r.character).not.toBeNull(); }],
   ];

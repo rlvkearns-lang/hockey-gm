@@ -1,10 +1,10 @@
 /**
- * What a scouted prospect's report says: the type as the scout who saw him most reads it, two traits, up to four likes and three worries (some men have none), a character line,
- * where he would take him, a comp (an NHL player he is like, of today or the past) and often the scout's own word. Everything is built from findings, each a reading of the make-up
- * (`makeup.ts`: his ratings' points above or below his level, so a finding is true of the player he becomes), his facts, his personality and his character draws (the streams
- * `growProspects` reads), with the scout's error: a finding is misread with a chance that falls with the scout's viewings and ability (`TUNING.scouting.misread`), and the draw is
- * fixed for the scout and the prospect. The catalogue of likes and worries is `report-findings.ts`; the wording (in the scout's voice, fitted to the man) comes from `report-words.ts`.
- * A real prospect (`isRealProspect`) and an unscouted one have no report. Nothing here is stored.
+ * What a scouted prospect's report says: the type as the scout who saw him most reads it, tags (at most three strengths, two concerns), a character line, where he would take him, a comp
+ * (an NHL player he is like, of today or the past) and the scout's paragraph in his voice. Everything is built from findings, each a reading of the make-up (`makeup.ts`: his ratings' points
+ * above or below his level, so a finding is true of the player he becomes), his facts, his personality and his character draws (the streams `growProspects` reads), with the scout's error:
+ * a finding is misread with a chance that falls with the scout's viewings and ability (`TUNING.scouting.misread`), and the draw is fixed for the scout and the prospect. The catalogue of
+ * likes and worries is `report-findings.ts`; the tags and the paragraph (`scout-voice.ts`) are written from the banks of `voices/`. A real prospect (`isRealProspect`) and an unscouted
+ * one have no report. Nothing here is stored.
  */
 import type { Style } from '@hockey/engine';
 import { stylesFor } from '@hockey/engine/src/styles';
@@ -15,7 +15,7 @@ import { starsOf } from './potential';
 import { isRealProspect, prospectAge } from './prospects';
 import { staffView, type ScoutRead, type StaffRead, staffRead } from './scouting';
 import { CATALOGUE, ENTRY, profileOf } from './report-findings';
-import { CHARACTER_WORDS, CHAR_OCCASION, CLASH, OCCASION_OF, SUBJECT, TEMPLATES, WORD, fits, parseWording, voiceOf, wordingFor, type Body, type Voice } from './report-words';
+import { CHARACTER_WORDS, CLASH, SUBJECT, type Body } from './report-words';
 import { paragraph, personasOf, standingOf, tagsOf, type Persona } from './scout-voice';
 import { TUNING } from './tuning';
 import type { ClubState, LeagueState, Prospect, Scout } from './types';
@@ -32,9 +32,9 @@ export type Finding = { key: string; kind: 'like' | 'worry' | 'trait' | 'charact
 export type Report = {
   by: string;
   /** null, empty or null while that part is not known yet (see `known`). */
-  type: string | null; traits: string[]; likes: string[]; worries: string[];
-  character: { words: string[]; note: string } | null; take: number; comp: { id: string | null; name: string } | null;
-  word: { by: string; text: string } | null; views: { scout: string; type: string | null; stars: number; seen: number }[];
+  type: string | null;
+  character: { words: string[] } | null; take: number; comp: { id: string | null; name: string } | null;
+  views: { scout: string; type: string | null; stars: number; seen: number }[];
   /** Which parts the staff knows (by viewings or a trip), so a page can tell "not known yet" from "known, and nothing to say". */
   known: { type: boolean; traits: boolean; likes: boolean; worries: boolean; comp: boolean; character: boolean };
   /**
@@ -207,7 +207,7 @@ const WORD_OF_KEY: Record<string, string> = {
   'work+': CHARACTER_WORDS.work.up, 'work-': CHARACTER_WORDS.work.down, lazy: CHARACTER_WORDS.work.lazy, early: CHARACTER_WORDS.timing.up, late: CHARACTER_WORDS.timing.down, bloom: CHARACTER_WORDS.bloom,
   ...CHARACTER_WORDS.person,
 };
-/** The words of a character (up to four, strongest first; a late bloom replaces the timing word; nothing standing out is one word) and the key of the strongest, for the note. */
+/** The words of a character (up to four, strongest first; a late bloom replaces the timing word; nothing standing out is one word) and the key of the strongest. */
 function characterWords(findings: readonly Finding[]): { words: string[]; top: string; keys: string[] } {
   const list = findings.filter((f) => f.kind === 'character').sort((a, b) => b.strength - a.strength || (a.key < b.key ? -1 : 1));
   const bloom = list.some((f) => f.key === 'bloom');
@@ -321,74 +321,6 @@ function slotsOf(st: LeagueState, p: Prospect, comp: Report['comp']): Record<str
   return slots;
 }
 
-/** A template of the occasion in the scout's voice (the plain voice when he has none for it) that fits the man and whose slots are all known; fixed by the scout, the prospect and the occasion. */
-function templateFor(occasion: string, voice: Voice, body: Body, slots: Record<string, string>, scoutId: string, prospectId: string): string | null {
-  const book = TEMPLATES[occasion];
-  if (book === undefined) return null;
-  for (const v of voice === 'plain' ? [voice] : [voice, 'plain' as Voice]) {
-    const eligible: string[] = [];
-    for (const raw of book[v] ?? []) {
-      const w = parseWording(raw);
-      if (!fits(w.need, body)) continue;
-      let ok = true;
-      const text = w.text.replace(/\{(\w+)\}/g, (_, k: string) => { const x = slots[k]; if (x === undefined) ok = false; return x ?? ''; });
-      if (ok && text.length <= 120) eligible.push(text);
-    }
-    if (eligible.length > 0) return eligible[hashString(`${scoutId}|${prospectId}|word:${occasion}`) % eligible.length]!;
-  }
-  return null;
-}
-
-/**
- * The scout's own word, written in his voice about this man. When his read is far from the public's (and he has seen enough) it is always written, about his leaning or the direction of the
- * read; otherwise on `word.share` of the men for whom he has something known to say: his leaning, the strongest like or worry, a strong character finding, a gem, a comp.
- */
-function wordOf(st: LeagueState, p: Prospect, by: ScoutRead, read: StaffRead, findings: readonly Finding[], written: { likes: string[]; worries: string[] }, known: Report['known'], comp: Report['comp'], view: { ourRank: number; consensus: number; gem: unknown }): Report['word'] {
-  const W = F.word, voice = voiceOf(by.scout), body: Body = { height: p.height, weight: p.weight, position: p.position }, slots = slotsOf(st, p, known.comp ? comp : null);
-  const say = (occasion: string): Report['word'] => { const text = templateFor(occasion, voice, body, slots, by.scout.id, p.id); return text === null ? null : { by: by.scout.name, text }; };
-  /** The scout's one-liner of a kind (`WORD`), only of those that fit the man's body. */
-  const oneLiner = (kind: string, tag: string): Report['word'] => {
-    const fit = (WORD[kind] ?? []).map(parseWording).filter((w) => fits(w.need, body));
-    return fit.length === 0 ? null : { by: by.scout.name, text: fit[hashString(`${by.scout.id}|${p.id}|word:${tag}`) % fit.length]!.text };
-  };
-  // Standing: what a word may say about where he is ranked is true of the two boards (ours and the consensus), by the same distance the gem rule uses.
-  const c = view.consensus, G = TUNING.scouting.gem, gap = Math.max(G.min, c * G.share);
-  const clearUp = view.ourRank <= c - gap, clearDown = view.ourRank >= c + gap;
-  const agree = (): string => (c <= 10 && view.ourRank <= 10 ? 'read:top' : 'read:agree');
-  const standing = (dir: 'up' | 'down'): string => dir === 'up'
-    ? (clearUp && c > 10 ? (c >= 33 && hashString(`${by.scout.id}|${p.id}|word:sleeper`) % 2 === 0 ? 'gem' : 'read:up') : agree())
-    : (clearDown ? 'read:down' : agree());
-  const fallback = (occasion: string): string => ({ 'read:up': 'up', 'read:down': 'down', gem: 'sleeper', 'read:top': 'top', 'read:agree': 'agree' } as Record<string, string>)[occasion]!;
-  if (by.views >= W.minViews && Math.abs(by.ceil - read.pub) >= W.far) {
-    const dir = by.ceil > read.pub ? 'up' : 'down', key = Math.abs(by.tilt) >= 1 ? by.scout.leaning : dir, k = key === 'none' ? 'up' : key;
-    // His leaning first; when nothing of it fits the man (a size scout on a short man), the direction of his read.
-    const tries: [string, string][] = k === 'up' || k === 'down' ? [[standing(k), '']] : [[`lean:${k}`, k], [standing(dir), '']];
-    for (const [occasion, one] of tries) {
-      const word = say(occasion) ?? oneLiner(one === '' ? fallback(occasion) : one, occasion);
-      if (word !== null) return word;
-    }
-    return null;
-  }
-  const options: string[] = [];
-  if (Math.abs(by.tilt) >= 1 && by.scout.leaning !== 'none') options.push(`lean:${by.scout.leaning}`);
-  const told = (keys: string[], kind: 'like' | 'worry'): void => { for (const k of keys) { const o = OCCASION_OF[k]; if (o !== undefined && o.startsWith(kind)) { options.push(o); return; } } };
-  if (known.likes) told(written.likes, 'like');
-  if (known.worries) told(written.worries, 'worry');
-  if (known.character) {
-    // A word of his character is built on a finding the report shows, and never praises a man whose report shows him in a bad light (Trouble in the room, Egotistical, Looks out for himself, Lazy, Casual).
-    const shown = characterWords(findings).keys, bad = shown.some((k) => k === 'trouble' || k === 'ego' || k === 'disloyal' || k === 'lazy' || k === 'work-');
-    const strong = findings.filter((f) => f.kind === 'character' && f.strength >= F.strong && shown.includes(f.key) && CHAR_OCCASION[f.key] !== undefined && !(bad && (f.key === 'lead' || f.key === 'work+')))
-      .sort((a, b) => b.strength - a.strength || (a.key < b.key ? -1 : 1))[0];
-    if (strong !== undefined) options.push(CHAR_OCCASION[strong.key]!);
-  }
-  if (view.gem !== null) options.push(c >= 33 ? 'gem' : c > 10 ? 'read:up' : 'read:top');
-  if (known.comp && comp !== null && unit(by.scout.id, p.id, 'word:comp') < 0.5) options.push('comp');       // a comp is the word of half the men who have one: more would be nothing else
-  if (options.length === 0 || unit(by.scout.id, p.id, 'word') >= W.share) return null;
-  const order = hashString(`${by.scout.id}|${p.id}|word:pick`) % options.length;
-  for (let i = 0; i < options.length; i++) { const word = say(options[(order + i) % options.length]!); if (word !== null) return word; }
-  return null;
-}
-
 const EMPTY_SCOUTS: readonly Scout[] = [];
 const personaCache = new WeakMap<readonly Scout[], { seed: number; map: Map<string, Persona> }>();
 /** The persona of a scout of the staff: worked out once for a staff (the array object) and a seed, never stored in a state. */
@@ -411,13 +343,9 @@ export function report(st: LeagueState, p: Prospect, past?: readonly CompPlayer[
   const read = staffRead(st, p)!;
   const by = read.reads.reduce((best, r) => (r.views > best.views ? r : best));
   const findings = findingsOf(st, p, by);
-  const id = by.scout.id, voice = voiceOf(by.scout), body: Body = { height: p.height, weight: p.weight, position: p.position };
-  const line = (key: string): string => wordingFor(key, voice, body, id, p.id);
-  const traits = findings.filter((f) => f.kind === 'trait').sort((a, b) => b.strength - a.strength || (a.key < b.key ? -1 : 1)).slice(0, 3).map((f) => line(f.key));
+  const id = by.scout.id, body: Body = { height: p.height, weight: p.weight, position: p.position };
   const written = chooseWritten(findings);
-  const likes = written.likes.map(line), worries = written.worries.map(line);
-  const { words, top } = characterWords(findings);
-  const note = line(top);
+  const { words } = characterWords(findings);
   const stated = typeRead(st, p, by);
   const list = st.prospects ?? [];
   const known = knownOf(st, p);
@@ -430,9 +358,8 @@ export function report(st: LeagueState, p: Prospect, past?: readonly CompPlayer[
     scoutId: id, persona, prospectId: p.id, body, strength: tags.strengths[0] ?? null, concern: tags.concerns[0] ?? null, standing, lean, slots: slotsOf(st, p, known.comp ? comp : null),
   });
   return {
-    by: by.scout.name, type: known.type ? typeWord(stated) : null, traits: known.traits ? traits : [], likes: known.likes ? likes : [], worries: known.worries ? worries : [],
-    character: known.character ? { words, note } : null, take: view.ourRank,
-    comp, word: wordOf(st, p, by, read, findings, written, known, comp, view),
+    by: by.scout.name, type: known.type ? typeWord(stated) : null,
+    character: known.character ? { words } : null, take: view.ourRank, comp,
     views: read.reads.map((r) => ({ scout: r.scout.name, type: known.type ? typeWord(typeRead(st, p, r)) : null, stars: starsOf(r.ceil), seen: r.views })),
     known,
     strengths: tags.strengths.map((x) => ({ tag: x.tag, label: STRENGTH_LABEL[x.tag] })), concerns: tags.concerns.map((x) => ({ tag: x.tag, label: CONCERN_LABEL[x.tag] })),

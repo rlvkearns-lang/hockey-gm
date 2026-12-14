@@ -116,7 +116,7 @@ describe('after four months', () => {
     const r = draftBoardView(four, PAST).rows.find((x) => x.scouted && x.position !== 'G' && x.gp > 8 && x.seen > 3)!;
     const v = prospectPanelView(four, r.id, PAST);
     expect(v.report!.type).toBe(r.type);
-    expect(v.report!.traits.length).toBeGreaterThan(0);
+    expect(v.report!.strengths.length).toBeGreaterThan(0);
     expect(v.games).toHaveLength(7);
     expect(v.season.map((c) => c.k)).toEqual(['GP', 'G', 'A', 'P', '+/−']);
     expect(v.season[0]!.v).toBe(String(r.gp));

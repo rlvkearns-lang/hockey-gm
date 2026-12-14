@@ -2,7 +2,7 @@
  * The catalogue of findings a report can make about a man: a like or a worry, from one or two of his ratings (read from his make-up: `attrValues`, points above or below his level),
  * from his body and his numbers (the facts), or from what kind of man he is (`personalityOf`). Each entry has a test on his profile that returns a strength (a like is true of him at
  * `TUNING.scouting.findings.show` or more, a worry the same: for a ratings test the mean of the ratings' points, sign turned for a worry), the group it belongs to (a rating group a
- * report shows as a trait, `fact` or `character`), the ratings it reads, the conditions on his body that make it sayable, and its wordings (`report-words.ts`).
+ * report shows as a trait, `fact` or `character`), the ratings it reads, and the conditions on his body that make it sayable.
  */
 import type { Style } from '@hockey/engine';
 import { firstYear } from './labels';
@@ -11,9 +11,9 @@ import { gradeOfLeague } from './places';
 import { TUNING } from './tuning';
 import type { LeagueState, Prospect } from './types';
 import { dayNumber } from './util';
-import { WORDINGS, fits, type Body, type Cond } from './report-words';
+import { fits, type Body, type Cond } from './report-words';
 
-export { WORDINGS, fits };
+export { fits };
 export type { Body, Cond };
 
 const F = TUNING.scouting.findings;
@@ -75,7 +75,7 @@ type Spec = {
 function entry(s: Spec): Entry {
   const reads = s.reads ?? [], sign = s.kind === 'like' ? 1 : -1;
   const needs = s.needs ?? ((): boolean => true);
-  const can = (pr: Profile): boolean => (s.for === undefined || (s.for === 'G') === (pr.position === 'G')) && fits(s.cond ?? [], body(pr)) && needs(pr) && WORDINGS[s.key]!.some((w) => fits(w.need, body(pr)));
+  const can = (pr: Profile): boolean => (s.for === undefined || (s.for === 'G') === (pr.position === 'G')) && fits(s.cond ?? [], body(pr)) && needs(pr);
   const test = s.test ?? ((pr: Profile): number => (can(pr) ? sign * mean(pr, reads) : 0));
   return { key: s.key, kind: s.kind, group: s.group, reads, ...(s.for === undefined ? {} : { for: s.for }), ...(s.cond === undefined ? {} : { cond: s.cond }), sub: s.sub ?? true, test, can };
 }
