@@ -1,0 +1,143 @@
+/** The banks of the scouts' voices: every voice in `BANKS` must meet the same counts, shapes and bars. */
+import { describe, expect, it } from 'vitest';
+import { BANKS, SLOTS, parsePart, type Bank, type ConcernTag, type LeanKey, type Part, type StrengthTag, type Standing, type VoiceId } from '../src/voices/bank';
+import { ENTRY } from '../src/report-findings';
+
+const STRENGTHS: StrengthTag[] = ['shot', 'hands', 'skating', 'physical', 'defence', 'mind', 'fitness', 'size', 'age', 'league', 'numbers', 'reflex', 'position', 'glove', 'poise'];
+const CONCERNS: ConcernTag[] = ['shot', 'hands', 'skating', 'physical', 'defence', 'mind', 'fitness', 'small', 'thin', 'age', 'league', 'numbers', 'reflex', 'position', 'glove', 'poise', 'attitude'];
+const STANDINGS: Standing[] = ['top', 'up', 'sleeper', 'down', 'agree'];
+const LEANS: LeanKey[] = ['size', 'skill', 'numbers', 'small', 'home'];
+const GOALIE_TAGS = ['reflex', 'position', 'glove', 'poise'];
+/** Tags only a skater makes (size, age, league, numbers, small and attitude are shared with goalies, so a part there may say G or S). */
+const SKATER_TAGS = ['shot', 'hands', 'skating', 'physical', 'defence', 'mind', 'fitness', 'thin'];
+const HEDGE = /\b(might|maybe|perhaps|probably|could be|not sure|I think|I guess)\b/i;
+const TALK_OF_STANDING = /\b(round|pick|picks|rank|ranked|board|slot|draft|drafted)\b/i;
+
+const FACT_STRENGTH: Record<string, string> = { big: 'size', young: 'age', strongLeague: 'league', producer: 'numbers' };
+const FACT_CONCERN: Record<string, string> = { small: 'small', thin: 'thin', old: 'age', weakLeague: 'league', light: 'numbers' };
+/** The strength tag a finding key makes (null: none). */
+function strengthTagOf(key: string): string | null {
+  if (key.startsWith('+')) return key.slice(1);
+  const e = ENTRY[key];
+  if (e === undefined || e.kind !== 'like') return null;
+  return e.group === 'fact' ? FACT_STRENGTH[key] ?? null : e.group === 'character' ? null : e.group;
+}
+function concernTagOf(key: string): string | null {
+  const e = ENTRY[key];
+  if (e === undefined || e.kind !== 'worry') return null;
+  return e.group === 'fact' ? FACT_CONCERN[key] ?? null : e.group === 'character' ? 'attitude' : e.group;
+}
+
+type Row = { kind: string; tag: string; raw: string; part: Part };
+function rows(b: Bank): Row[] {
+  const out: Row[] = [];
+  const add = (kind: string, tag: string, list: readonly string[]): void => { for (const raw of list) out.push({ kind, tag, raw, part: parsePart(raw) }); };
+  add('open', '', b.open); add('turn', '', b.turn); add('comp', '', b.comp); add('signoff', '', b.signoff);
+  for (const t of STRENGTHS) add('strength', t, b.strength[t]);
+  for (const t of CONCERNS) add('worry', t, b.worry[t]);
+  for (const s of STANDINGS) add('verdict', s, b.verdict[s]);
+  for (const k of LEANS) add('lean', k, b.lean[k]);
+  return out;
+}
+const slotsIn = (s: string): string[] => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]!);
+
+describe('parsePart', () => {
+  it('reads conditions, tones and finding keys from the prefix', () => {
+    expect(parsePart('He skates well.')).toEqual({ text: 'He skates well.', need: [], tone: null, keys: [] });
+    expect(parsePart('bigAndMoves tall|He moves well.')).toEqual({ text: 'He moves well.', need: ['tall'], tone: null, keys: ['bigAndMoves'] });
+    expect(parsePart('hedge F|Maybe so.')).toEqual({ text: 'Maybe so.', need: ['F'], tone: 'hedge', keys: [] });
+    expect(parsePart('sure|Yes.')).toMatchObject({ tone: 'sure' });
+  });
+});
+
+describe.each(Object.keys(BANKS) as VoiceId[])('the %s bank', (voice) => {
+  const bank = BANKS[voice]!;
+  const all = rows(bank);
+
+  it('has the exact counts', () => {
+    expect(bank.open).toHaveLength(12);
+    expect(bank.turn).toHaveLength(8);
+    for (const t of STRENGTHS) expect(bank.strength[t], `strength ${t}`).toHaveLength(6);
+    for (const t of CONCERNS) expect(bank.worry[t], `worry ${t}`).toHaveLength(5);
+    for (const s of STANDINGS) expect(bank.verdict[s], `verdict ${s}`).toHaveLength(8);
+    expect(bank.comp).toHaveLength(6);
+    for (const k of LEANS) expect(bank.lean[k], `lean ${k}`).toHaveLength(3);
+    expect(bank.signoff).toHaveLength(6);
+    expect(Object.keys(bank.strength).sort()).toEqual([...STRENGTHS].sort());
+    expect(Object.keys(bank.worry).sort()).toEqual([...CONCERNS].sort());
+    expect(all).toHaveLength(262);
+  });
+
+  it('keeps every text 8 to 90 characters and never says one twice', () => {
+    for (const r of all) { expect(r.part.text.length, r.raw).toBeGreaterThanOrEqual(8); expect(r.part.text.length, r.raw).toBeLessThanOrEqual(90); }
+    const seen = new Set<string>();
+    for (const r of all) { const k = r.part.text.toLowerCase(); expect(seen.has(k), `twice: ${r.raw}`).toBe(false); seen.add(k); }
+  });
+
+  it('ends leads with a colon or comma and everything else with a full stop, ! or ?', () => {
+    for (const r of all) {
+      if (r.kind === 'open' || r.kind === 'turn') expect(/[:,]$/.test(r.part.text), r.raw).toBe(true);
+      else expect(/[.!?]$/.test(r.part.text), r.raw).toBe(true);
+    }
+  });
+
+  it('says team, never club', () => {
+    for (const r of all) expect(/\bclubs?\b/i.test(r.part.text), r.raw).toBe(false);
+  });
+
+  it('uses only known slots, and a comp part holds {comp} and nothing else does', () => {
+    for (const r of all) {
+      for (const s of slotsIn(r.part.text)) expect(SLOTS, r.raw).toContain(s);
+      expect(slotsIn(r.part.text).includes('comp'), r.raw).toBe(r.kind === 'comp');
+    }
+  });
+
+  it('has no capital letter that could be a name', () => {
+    for (const r of all) {
+      const t = r.part.text.replace(/\{\w+\}/g, 'x');
+      for (const m of t.matchAll(/[A-Z]/g)) {
+        const i = m.index!;
+        const ok = i === 0 || ['. ', '! ', '? '].includes(t.slice(i - 2, i)) || /^I('m|'d|'ll|'ve)?(?![A-Za-z])/.test(t.slice(i));
+        expect(ok, `capital in: ${r.raw}`).toBe(true);
+      }
+    }
+  });
+
+  it('talks of rounds, picks, ranks and boards only in a verdict, and never calls a man a steal in a down verdict', () => {
+    for (const r of all) if (r.kind !== 'verdict') expect(TALK_OF_STANDING.test(r.part.text), r.raw).toBe(false);
+    for (const r of all) if (r.kind === 'verdict' && r.tag === 'down') expect(/\b(steal|sleeper)\b/i.test(r.part.text), r.raw).toBe(false);
+  });
+
+  it('hedges only in a hedge part', () => {
+    for (const r of all) if (HEDGE.test(r.part.text)) expect(r.part.tone, r.raw).toBe('hedge');
+  });
+
+  it('carries finding keys only where they belong', () => {
+    for (const r of all) {
+      if (r.kind !== 'strength' && r.kind !== 'worry') { expect(r.part.keys, r.raw).toEqual([]); continue; }
+      for (const k of r.part.keys) {
+        const tag = r.kind === 'strength' ? strengthTagOf(k) : concernTagOf(k);
+        expect(tag, `${r.raw} (${r.kind} ${r.tag})`).toBe(r.tag);
+      }
+    }
+  });
+
+  it('has enough parts said of anyone (no prefix, no slot)', () => {
+    const plain = (list: readonly string[]): number => list.filter((raw) => !raw.includes('|') && slotsIn(raw).length === 0).length;
+    for (const t of STRENGTHS) expect(plain(bank.strength[t]), `strength ${t}`).toBeGreaterThanOrEqual(3);
+    for (const t of CONCERNS) expect(plain(bank.worry[t]), `worry ${t}`).toBeGreaterThanOrEqual(3);
+    expect(plain(bank.open)).toBeGreaterThanOrEqual(8);
+    for (const raw of bank.turn) expect(raw.includes('|'), raw).toBe(false);
+    for (const s of STANDINGS) expect(plain(bank.verdict[s]), `verdict ${s}`).toBeGreaterThanOrEqual(4);
+    expect(bank.comp.filter((raw) => !raw.includes('|')).length).toBeGreaterThanOrEqual(3);
+    expect(plain(bank.signoff)).toBe(6);
+  });
+
+  it('keeps a goalie tag free of skater conditions and a skater tag free of G', () => {
+    for (const r of all) {
+      if (r.kind !== 'strength' && r.kind !== 'worry') continue;
+      if (GOALIE_TAGS.includes(r.tag)) for (const c of ['F', 'D', 'C', 'W', 'S']) expect(r.part.need, r.raw).not.toContain(c);
+      else if (SKATER_TAGS.includes(r.tag)) expect(r.part.need, r.raw).not.toContain('G');
+    }
+  });
+});

@@ -16,9 +16,11 @@ import { isRealProspect, prospectAge } from './prospects';
 import { staffView, type ScoutRead, type StaffRead, staffRead } from './scouting';
 import { CATALOGUE, ENTRY, profileOf } from './report-findings';
 import { CHARACTER_WORDS, CHAR_OCCASION, CLASH, OCCASION_OF, SUBJECT, TEMPLATES, WORD, fits, parseWording, voiceOf, wordingFor, type Body, type Voice } from './report-words';
+import { paragraph, personasOf, standingOf, tagsOf, type Persona } from './scout-voice';
 import { TUNING } from './tuning';
-import type { ClubState, LeagueState, Prospect } from './types';
+import type { ClubState, LeagueState, Prospect, Scout } from './types';
 import { hashString } from './util';
+import { CONCERN_LABEL, STRENGTH_LABEL, type ConcernTag, type Standing, type StrengthTag, type VoiceId } from './voices/bank';
 
 const S = TUNING.scouting;
 const F = S.findings;
@@ -35,6 +37,15 @@ export type Report = {
   word: { by: string; text: string } | null; views: { scout: string; type: string | null; stars: number; seen: number }[];
   /** Which parts the staff knows (by viewings or a trip), so a page can tell "not known yet" from "known, and nothing to say". */
   known: { type: boolean; traits: boolean; likes: boolean; worries: boolean; comp: boolean; character: boolean };
+  /**
+   * The tags (at most 3 strengths, 2 concerns) and the paragraph of the scout who saw him most, in his voice (`scout-voice.ts`); empty or null while too little is known. Always filled by `report()`;
+   * optional in the type only until the page (Task 4) builds them too (`apps/game`'s panel test writes a `Report` by hand).
+   */
+  strengths?: { tag: StrengthTag; label: string }[];
+  concerns?: { tag: ConcernTag; label: string }[];
+  /** Where our staff has him against the board; null until the lead scout has seen him `findings.word.minViews` times. */
+  standing?: Standing | null;
+  said?: { by: string; voice: VoiceId; text: string } | null;
 };
 
 /** Which parts of a report are known: the steps `TUNING.scouting.reveal` by all viewings together, or the letters a trip learned (`g`: traits, likes and worries). */
@@ -379,6 +390,16 @@ function wordOf(st: LeagueState, p: Prospect, by: ScoutRead, read: StaffRead, fi
   return null;
 }
 
+const EMPTY_SCOUTS: readonly Scout[] = [];
+const personaCache = new WeakMap<readonly Scout[], { seed: number; map: Map<string, Persona> }>();
+/** The persona of a scout of the staff: worked out once for a staff (the array object) and a seed, never stored in a state. */
+function personaOf(st: LeagueState, scout: Scout): Persona {
+  const scouts = st.scouts ?? EMPTY_SCOUTS;
+  let hit = personaCache.get(scouts);
+  if (hit === undefined || hit.seed !== st.seed) { hit = { seed: st.seed, map: personasOf(st.seed, scouts) }; personaCache.set(scouts, hit); }
+  return hit.map.get(scout.id) ?? personasOf(st.seed, [scout]).get(scout.id)!;
+}
+
 /**
  * The report on a prospect for the user's team: null when no scout has seen him or he is a real prospect (numbers only, never a written finding). `past`: the past players
  * of `@hockey/data`'s comps file (never put into a state); without it a comp is a player of the league now.
@@ -401,11 +422,19 @@ export function report(st: LeagueState, p: Prospect, past?: readonly CompPlayer[
   const list = st.prospects ?? [];
   const known = knownOf(st, p);
   const comp = !known.comp ? null : list.includes(p) ? classComps(st, p.year, past).get(p.id) ?? null : compOf(st, p, stated, read.ceil, true, past);
+  const tags = tagsOf(findings, written, known), persona = personaOf(st, by.scout);
+  const standing = by.views >= F.word.minViews ? standingOf(view.ourRank, view.consensus) : null;
+  const lean = by.scout.leaning !== 'none' && Math.abs(by.tilt) >= 1 ? by.scout.leaning : null;
+  const text = paragraph({
+    scoutId: id, persona, prospectId: p.id, body, strength: tags.strengths[0] ?? null, concern: tags.concerns[0] ?? null, standing, lean, slots: slotsOf(st, p, known.comp ? comp : null),
+  });
   return {
     by: by.scout.name, type: known.type ? typeWord(stated) : null, traits: known.traits ? traits : [], likes: known.likes ? likes : [], worries: known.worries ? worries : [],
     character: known.character ? { words, note } : null, take: view.ourRank,
     comp, word: wordOf(st, p, by, read, findings, written, known, comp, view),
     views: read.reads.map((r) => ({ scout: r.scout.name, type: known.type ? typeWord(typeRead(st, p, r)) : null, stars: starsOf(r.ceil), seen: r.views })),
     known,
+    strengths: tags.strengths.map((x) => ({ tag: x.tag, label: STRENGTH_LABEL[x.tag] })), concerns: tags.concerns.map((x) => ({ tag: x.tag, label: CONCERN_LABEL[x.tag] })),
+    standing, said: text === null ? null : { by: by.scout.name, voice: persona.voice, text },
   };
 }

@@ -21,6 +21,8 @@ export { extraStats, gameOf, lastGames, type GameLine } from './games';
 export { prospectAge, shownAge, isRealProspect, seedProspects, makeClass, prospectMonth, estimate, publicRank, leagueGrade, withProspects, prospectFacts } from './prospects';
 export { displayLeague, displayTeam } from './places';
 export { regionOfLeague, makeStaff, withScouts, scoutMonth, tripScout, tripGames, sendScout, setSendFocus, cancelSend, setAutoScout, viewsOf, scoutsWhoSaw, publicScout, staffView, ourBoard, type StaffView } from './scouting';
+export { personasOf, standingOf, tagsOf, pieces, paragraph, join, pickPart, type Persona, type SaidInput } from './scout-voice';
+export { VOICE_IDS, VOICE_LABEL, STRENGTH_LABEL, CONCERN_LABEL, GUIDE, BANKS, bankOf, parsePart, type VoiceId, type StrengthTag, type ConcernTag, type Standing, type LeanKey, type Tone, type Bank, type Part } from './voices/bank';
 export { report, type Report, type Finding, type CompPlayer } from './report';
 export { minimumHit, marketShare, marketHit, preferredYears, askOf, worth, directionOf, directionsOf, groupOf, lowerOf, maxHitOf } from './value';
 export { nextUpper, capNext, cannotSign, signTo, openResign, advanceMarket, skipResign, marketSim, fitOf, askToday, releaseWithDeadMoney, gmStanding, gmHeld, capRoomOf, upperFor, firstSeasonOf } from './market';
