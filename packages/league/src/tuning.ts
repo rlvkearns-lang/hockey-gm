@@ -452,4 +452,15 @@ export const TUNING = {
      */
     ai: { margin: 0.05, fade: [1, 0.9, 0.75, 0.5], spot: 3, sanity: 0.2, keepBest: 3, youngAge: 24, youngBest: 5, bestProspects: 2, holdDays: 30, counterGap: 0.25, offerDays: 3 },
   },
+  /** The draft clock (draft-wait.ts), in real seconds. */
+  draftClock: {
+    /** Real seconds a computer team waits before its pick, by round: [low, high], drawn evenly. */
+    wait: { first: [10, 28], early: [5, 14], late: [3, 8] },   // round 1; rounds 2 and 3; rounds 4 to 7
+    /** Now and then a long one: the wait times `factor`, never over `max`. */
+    long: { chance: 0.08, factor: 2.5, max: 70 },
+    /** A team's time out: only in the first `rounds` rounds; adds `extra` seconds to the wait. */
+    timeout: { chance: 0.03, rounds: 2, extra: 20 },
+    /** Pace "Quick": every wait times this, never under `quickMin` seconds. */
+    quick: 0.25, quickMin: 1,
+  },
 } as const;
