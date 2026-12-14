@@ -3,7 +3,8 @@
  * prospect's card and panel. Everything here is made from `prospectFacts`, `staffView` / `report` (what the user's staff knows) and `publicRank`: a prospect's hidden
  * `level`, `ceil` and make-up, the staff's `value` and a scout's `ability`, `leaning` and `sure` never reach a view.
  */
-import { draftYear, extraStats, lastGames, leagueGrade, isRealProspect, monthSteps, prospectFacts, publicRank, report, scoutsWhoSaw, shownAge, staffView, type CompPlayer, type Focus, type LeagueState, type Prospect, type ProspectFacts, type Region } from '@hockey/league';
+import { draftYear, extraStats, personasOf, saidFor, saidKey, lastGames, leagueGrade, isRealProspect, monthSteps, prospectFacts, publicRank, report, scoutsWhoSaw, shownAge, staffView, type CompPlayer, type Focus, type LeagueState, type Prospect, type ProspectFacts, type Region } from '@hockey/league';
+import { promptFor } from './ai-voice';
 import { draftDayView } from './views-draft';
 import type { DraftBoardView, ProspectPanelView, ProspectRow, ProspectsView, ProspectView } from './protocol';
 
@@ -97,6 +98,23 @@ export function sendMenu(real: boolean, r: ReturnType<typeof report>): Focus[] {
   return ['potential', ...(k?.type === true ? [] : ['type'] as const), ...(k !== undefined && k.likes && k.worries ? [] : ['game'] as const), ...(k?.comp === true ? [] : ['comp'] as const), ...(k?.character === true ? [] : ['character'] as const)];
 }
 
+/** The AI voice of one report: null when the setting is off or he has no paragraph; else what the text is for, what was kept for it and the prompt that asks for it. */
+function aiOf(st: LeagueState, p: Prospect, rep: ReturnType<typeof report> | null): ProspectPanelView['ai'] {
+  if (st.voice?.ai !== true || rep === null || rep.said === null) return null;
+  const scout = (st.scouts ?? []).find((x) => x.name === rep.said!.by);
+  const persona = scout === undefined ? undefined : personasOf(st.seed, st.scouts ?? []).get(scout.id);
+  if (persona === undefined) return null;
+  const k = saidKey(rep), f = prospectFacts(p);
+  return {
+    k, text: saidFor(st, p.id, k),
+    prompt: promptFor({
+      name: p.name, position: f.position, height: `${Math.floor(f.height / 12)}'${f.height % 12}"`, team: f.team, league: f.league, type: rep.type,
+      strengths: rep.strengths.map((x) => x.label), concerns: rep.concerns.map((x) => x.label), character: rep.character?.words ?? [], comp: rep.comp?.name ?? null,
+      standing: rep.standing, voice: persona.voice, talk: persona.talk, tone: persona.tone,
+    }),
+  };
+}
+
 /** The panel of one prospect. */
 export function prospectPanelView(st: LeagueState, id: string, past?: readonly CompPlayer[]): ProspectPanelView {
   const p = (st.prospects ?? []).find((q) => q.id === id);
@@ -126,9 +144,10 @@ export function prospectPanelView(st: LeagueState, id: string, past?: readonly C
   const day = draftDayView(st);
   const clock = day === null ? null : day.onClock;
   const canDraft = day !== null && !day.done && !day.auto && clock !== null && clock.mine && p.club === null && p.year === day.year;
+  const rep = real || !v.scouted ? null : report(st, p, past);
   return {
     row, headline, ourRank: v.scouted && !old ? v.ourRank : null, consensus: v.scouted && !old ? v.consensus : null,
-    report: real || !v.scouted ? null : report(st, p, past), real,
+    report: rep, real, ai: aiOf(st, p, rep),
     bio: { height: f.height, weight: f.weight, shoots: f.shoots },
     games: lastGames(st, p), season,
     league: { name: f.league, grade: leagueGrade(f.league), ppg: goalie || gp === 0 ? '—' : (row.p / gp).toFixed(2) },

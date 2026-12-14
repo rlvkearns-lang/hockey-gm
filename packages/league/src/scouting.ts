@@ -253,6 +253,12 @@ export function dropGone(st: LeagueState): void {
     const sent = st.sent.filter((id) => { const p = held.get(id); return p !== undefined && (p.club === null || p.club === st.userClub); });
     if (sent.length === 0) delete st.sent; else st.sent = sent;
   }
+  if (st.voice?.said !== undefined) {
+    const said = prune(st.voice.said);
+    const { said: _s, ...rest } = st.voice;
+    if (said !== undefined) st.voice = { ...rest, said };
+    else if (Object.keys(rest).length === 0) delete st.voice; else st.voice = rest;
+  }
   if (st.sentFor !== undefined) {
     const sentFor = Object.fromEntries(Object.entries(st.sentFor).filter(([id]) => (st.sent ?? []).includes(id)));
     if (Object.keys(sentFor).length === 0) delete st.sentFor; else st.sentFor = sentFor;

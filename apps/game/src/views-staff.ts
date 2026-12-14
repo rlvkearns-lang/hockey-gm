@@ -55,7 +55,7 @@ export function staffPageView(st: LeagueState, past?: readonly CompPlayer[]): St
   return {
     scouts: scouts.map((s, i) => ({ ...publicScout(s), region: REGION_WORD[s.region], ...voiceOf(personas.get(s.id)), views: seenBy[i]!, players: playersBy[i]!, trips: trips[i]!,
       owed: trips[i]!.reduce((a, t) => a + tripGames(t.focus), 0), month: TUNING.scouting.perMonth, canPick: pickable(st, s.id, past, true).length > 0 })),
-    auto: st.autoScout !== false, canSend: stepLeft(st),
+    auto: st.autoScout !== false, aiVoices: st.voice?.ai === true, canSend: stepLeft(st),
     season: { views, players, gems },
   };
 }

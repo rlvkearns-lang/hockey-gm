@@ -7,6 +7,7 @@
 import { pct3 } from '../format';
 import { VOICE_LABEL, type Focus } from '@hockey/league';
 import type { ProspectPanelView } from '../protocol';
+import { askScout, sampleOf } from '../ai-voice';
 import { h, stars } from './dom';
 
 const DASH = '—';
@@ -43,7 +44,14 @@ export type PanelOptions = {
   onClose?: () => void;
   /** The prospect card: full width, no sheet. */
   card?: boolean;
+  /** The AI wrote a paragraph for `k`: the worker keeps it. */
+  onSaid?: (k: string, text: string) => Promise<void>;
+  /** The viewer refused the AI voice: the setting goes off. */
+  onAiOff?: () => Promise<void>;
 };
+
+/** The requests in flight, by `prospectId|k`: one at a time for each man and state of knowledge. */
+const flying = new Set<string>();
 
 /** The Report / Games switch is kept while the game is open. */
 const memory: { tab: 'report' | 'games' } = { tab: 'report' };
@@ -76,7 +84,7 @@ function reportPart(v: ProspectPanelView): HTMLElement[] {
     rep.character === null
       ? h('div', { class: `pp-sec ${k.character ? 'pp-none' : 'pp-unknown'}` }, h('h2', null, 'Character'), h('div', { class: 'pp-q-line faint' }, k.character ? DASH : '?'))
       : chips('Character', rep.character.words, '', true, 'pp-char'),
-    rep.said === null ? null : h('div', { class: 'pp-word' }, h('div', { class: 'pp-quote' }, rep.said.text), h('div', { class: 'pp-by' }, `${rep.said.by.toUpperCase()} · ${VOICE_LABEL[rep.said.voice].toUpperCase()}`)),
+    rep.said === null ? null : h('div', { class: 'pp-word' }, h('div', { class: 'pp-quote' }, v.ai?.text ?? rep.said.text), h('div', { class: 'pp-by' }, `${rep.said.by.toUpperCase()} · ${VOICE_LABEL[rep.said.voice].toUpperCase()}`)),
     scoutsPart(v),
   );
   return out.filter((x): x is HTMLElement => x !== null);
@@ -118,6 +126,29 @@ function gamesPart(v: ProspectPanelView): HTMLElement[] {
   return out;
 }
 
+/**
+ * Asks Claude for the paragraph of an open panel when the AI voice is on and none is kept for this state of knowledge. The answer is kept by the worker and shown as text (`textContent`)
+ * if a panel of the same man is still on the page; a refusal turns the setting off; anything else leaves the database paragraph.
+ */
+async function askAi(v: ProspectPanelView, opts: PanelOptions, panel: HTMLElement): Promise<void> {
+  const ai = v.ai;
+  if (ai == null || ai.text !== null) return;
+  const key = `${v.row.id}|${ai.k}`;
+  if (flying.has(key)) return;
+  flying.add(key);
+  try {
+    const sample = await sampleOf();
+    if (sample === null) return;
+    const got = await askScout(sample, ai.prompt);
+    if (got === null) return;
+    if ('refused' in got) { await opts.onAiOff?.(); return; }
+    await opts.onSaid?.(ai.k, got.text);
+    ai.text = got.text;
+    const shown = new Set<Element>([panel, ...[...document.querySelectorAll('.pp')].filter((el) => el.getAttribute('data-prospect') === v.row.id)]);
+    for (const el of shown) { const q = el.querySelector('.pp-quote'); if (q !== null) q.textContent = got.text; }
+  } catch { /* the database paragraph stays */ } finally { flying.delete(key); }
+}
+
 /** The panel. `opts.card`: the page's full-width card. */
 export function prospectPanel(v: ProspectPanelView, opts: PanelOptions): HTMLElement {
   const r = v.row;
@@ -154,7 +185,7 @@ export function prospectPanel(v: ProspectPanelView, opts: PanelOptions): HTMLEle
   tabs.append(tab('report', 'Report'), tab('games', 'Games'));
   draw();
   const bio = [r.scouted && !v.real ? r.type ?? '?' : r.type, r.position, String(r.age), sizeText(v.bio.height, v.bio.weight), v.bio.shoots, r.team].filter((x): x is string => x !== null);
-  return h('div', { class: `pp${opts.card ? ' card' : ''}`, 'data-prospect': r.id },
+  const root = h('div', { class: `pp${opts.card ? ' card' : ''}`, 'data-prospect': r.id },
     h('div', { class: 'pp-top' },
       h('div', { class: `pp-head mono-line${gem ? ' gem' : ''}` }, v.headline.join(' · ')),
       opts.onClose === undefined ? null : h('button', { type: 'button', class: 'tb pp-close', 'data-act': 'close', onclick: opts.onClose }, 'Close')),
@@ -168,4 +199,6 @@ export function prospectPanel(v: ProspectPanelView, opts: PanelOptions): HTMLEle
     tabs, body,
     v.canDraft && opts.onDraft !== undefined
       ? h('div', { class: 'pp-actions' }, h('button', { type: 'button', class: 'primary big', 'data-act': 'draft-panel', onclick: opts.onDraft }, `Draft ${lastName(r.name)}`)) : null);
+  if (v.ai != null && v.report?.said != null) void askAi(v, opts, root);
+  return root;
 }

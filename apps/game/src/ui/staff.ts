@@ -6,6 +6,7 @@
  */
 import type { Focus } from '@hockey/league';
 import type { StaffPageView, StaffPickerView } from '../protocol';
+import { sampleOf } from '../ai-voice';
 import { autosave } from '../store';
 import type { App } from './app';
 import { h } from './dom';
@@ -24,6 +25,8 @@ function figure(value: number, label: string): HTMLElement { return h('span', { 
 
 export async function staffPage(app: App, root: HTMLElement): Promise<void> {
   let view = await app.client.get({ kind: 'staff' });
+  /** The host has no `sample`: the AI switch says so until it is tried again. */
+  let unavailable = false;
   if (form.scout !== null && !view.scouts.some((s) => s.id === form.scout)) form.scout = null;
 
   /** The open form's list, read again (a trip sent or cancelled changes who is in it); a man no longer in it is no longer chosen. */
@@ -148,8 +151,21 @@ export async function staffPage(app: App, root: HTMLElement): Promise<void> {
       type: 'button', class: 'switch', 'aria-pressed': String(view.auto), 'data-act': 'auto',
       onclick: (e: Event) => { (e.currentTarget as HTMLButtonElement).disabled = true; void act(() => app.client.autoScout(!view.auto)); },
     }, 'Auto scouting');
+    const ai = h('button', {
+      type: 'button', class: 'switch', 'aria-pressed': String(view.aiVoices), 'data-act': 'ai',
+      onclick: async (e: Event) => {
+        const b = e.currentTarget as HTMLButtonElement;
+        b.disabled = true;
+        if (!view.aiVoices) {
+          // Turning it on needs the host's `sample`: without it the switch stays off and says so.
+          if ((await sampleOf()) === null) { unavailable = true; draw(); return; }
+        }
+        unavailable = false;
+        void act(() => app.client.aiVoices(!view.aiVoices));
+      },
+    }, unavailable && !view.aiVoices ? 'Not available' : 'AI voices');
     root.replaceChildren(
-      h('div', { class: 'page-head' }, h('h1', null, 'Staff'), sw),
+      h('div', { class: 'page-head' }, h('h1', null, 'Staff'), sw, ai),
       h('div', { class: 'pp-nums staff-nums' }, figure(view.season.views, 'VIEWINGS'), figure(view.season.players, 'PLAYERS SEEN'), figure(view.season.gems, 'GEMS')),
       h('div', { class: 'table-wrap' }, h('table', { class: 'data staff' },
         h('thead', null, h('tr', null, h('th', null, 'SCOUT'), h('th', { class: 'staff-region' }, 'REGION'), h('th', { class: 'num' }, 'VIEWINGS'), h('th', { class: 'num' }, 'PLAYERS'), h('th', { class: 'num' }, 'TRIPS'), h('th', { class: 'num' }, 'GAMES'))),

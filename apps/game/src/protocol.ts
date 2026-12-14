@@ -100,6 +100,10 @@ export type Request =
   | { type: 'cancelSend'; prospect: string }
   /** Auto scouting on or off; replies with where it stands. */
   | { type: 'autoScout'; on: boolean }
+  /** The AI voice on or off; replies with where it stands. */
+  | { type: 'aiVoices'; on: boolean }
+  /** What the AI wrote for a prospect, for the state of knowledge `k` (stored cleaned; ignored with the setting off). */
+  | { type: 'saidAi'; prospect: string; k: string; text: string }
   /** The GM's pick (his team on the clock); a refused pick changes nothing and the reply says so. */
   | { type: 'draftPick'; prospect: string }
   /** 'mine': rivals pick to his pick (or the end when he has none left); 'end': the staff make his picks too; 'next': one pick by the team on the clock. */
@@ -177,6 +181,10 @@ export type DraftReply = { summary: Summary; board: DraftBoardView; refused?: st
 export type SendScoutReply = { sent: boolean };
 /** After the Auto scouting switch: whether it is on now. */
 export type AutoScoutReply = { auto: boolean };
+/** After the AI voices switch: whether it is on now. */
+export type AiVoicesReply = { on: boolean };
+/** After the AI wrote a paragraph: whether it was kept. */
+export type SaidAiReply = { kept: boolean };
 /** After a star: whether he is starred now. */
 export type StarReply = { starred: boolean };
 /** After a scratch: where he was (now the coach's to fill). */
@@ -621,6 +629,8 @@ export type ProspectPanelView = {
   canSend: boolean; canDraft: boolean;
   /** What a trip for him can be for, by what the staff does not know yet: Potential is always there. */
   sendMenu: Focus[];
+  /** The AI voice: null when the setting is off or there is no paragraph; else `k` (what the text was written for), the text kept for it (null: not written yet) and the prompt that asks for it. */
+  ai: { k: string; text: string | null; prompt: string } | null;
 };
 /** The class of this summer's draft, undrafted, by public rank. */
 export type DraftBoardView = {
@@ -661,6 +671,8 @@ export type ProspectView = ProspectRow & {
 export type StaffPageView = {
   scouts: { id: string; name: string; region: string; voice: string; talk: 'Few words' | 'Talker' | null; views: number; players: number; trips: { id: string; name: string; focus: Focus | null }[]; owed: number; month: number; canPick: boolean }[];
   auto: boolean; canSend: boolean;
+  /** The AI voice switch. */
+  aiVoices: boolean;
   season: { views: number; players: number; gems: number };
 };
 /** The men a scout can be sent to, our staff's order first (`ourRank`), then the rest by `rank` (the consensus order of the whole class). `known`: the parts of him the staff already has; `menu`: what a trip can still be for (Potential always). */

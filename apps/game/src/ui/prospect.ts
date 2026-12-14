@@ -21,6 +21,8 @@ export async function prospectPage(app: App, root: HTMLElement, args: string[]):
   const paint = (p: ProspectPanelView): void => {
     side.replaceChildren(prospectPanel(p, {
       card: true,
+      onSaid: async (k, text) => { await app.client.saidAi(v.id, k, text); if (app.summary !== null) void autosave(app.summary); },
+      onAiOff: async () => { await app.client.aiVoices(false); if (app.summary !== null) void autosave(app.summary); },
       onStar: async () => {
         try {
           const r = await app.client.star(v.id);

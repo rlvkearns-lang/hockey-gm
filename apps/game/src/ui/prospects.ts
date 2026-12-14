@@ -190,6 +190,8 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
     const row = rows.find((r) => r.id === id);
     const paint = (view: ProspectPanelView): void => {
       side.replaceChildren(prospectPanel(view, {
+        onSaid: async (k, text) => { await app.client.saidAi(id, k, text); if (app.summary !== null) void autosave(app.summary); },
+        onAiOff: async () => { await app.client.aiVoices(false); if (app.summary !== null) void autosave(app.summary); },
         onStar: async () => {
           try {
             const r = await app.client.star(id);

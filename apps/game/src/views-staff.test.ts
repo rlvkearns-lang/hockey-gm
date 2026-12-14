@@ -36,7 +36,7 @@ describe('the staff page view', () => {
   it('has exactly these keys, at any depth: no ability, leaning, sure or value', () => {
     const st = sendScout(four, four.prospects!.find((p) => p.club === null)!.id, 'type');
     const keys = [...keysDeep(staffPageView(st))].sort();
-    expect(keys).toEqual(['auto', 'canSend', 'focus', 'gems', 'id', 'canPick', 'month', 'name', 'owed', 'players', 'region', 'scouts', 'season', 'talk', 'trips', 'views', 'voice'].sort());
+    expect(keys).toEqual(['aiVoices', 'auto', 'canSend', 'focus', 'gems', 'id', 'canPick', 'month', 'name', 'owed', 'players', 'region', 'scouts', 'season', 'talk', 'trips', 'views', 'voice'].sort());
   });
   it('after four months the viewings are counted, and the season totals add up', () => {
     const v = staffPageView(four);
