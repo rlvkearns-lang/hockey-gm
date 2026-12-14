@@ -9,7 +9,7 @@
  */
 import type { CompsFile } from '@hockey/data';
 import { holdDay } from './today';
-import { answerLetter, askScoutAbout, keepAi, markRead, withTalk, keepSaid, saidFor, advanceMarket, talkResign, bid, buyOut, cancelSend, closeSeason, enableMarket, marketProblems, marketSim, offerResign, setAutoContracts, setQualify, signFreeAgent, withdrawBid, draftPick, sendScout, setSendFocus, draftSim, loadFromJson, newLeague, onClock, openSummer, revealLottery, saveToJson, setClub, setAutoScout, setDraftAuto, simUntil, startNextSeason, type GameSlot, type CareersFile, type ProspectsFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
+import { isThinLine, answerLetter, askScoutAbout, keepAi, markRead, withTalk, keepSaid, saidFor, advanceMarket, talkResign, bid, buyOut, cancelSend, closeSeason, enableMarket, marketProblems, marketSim, offerResign, setAutoContracts, setQualify, signFreeAgent, withdrawBid, draftPick, sendScout, setSendFocus, draftSim, loadFromJson, newLeague, onClock, openSummer, revealLottery, saveToJson, setClub, setAutoScout, setDraftAuto, simUntil, startNextSeason, type GameSlot, type CareersFile, type ProspectsFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
 import { simulateQuick, type GameSimulator } from '@hockey/sim';
 import type { TalkAiReply, TalkReply, SaidAiReply, AutoScoutReply, DraftReply, FromWorker, MarketReply, Request, ScratchReply, SendScoutReply, SimReply, StarReply, ToWorker, ViewRequest } from './protocol';
 import { draftOver, boxView, clubScheduleView, clubTags, dayView, home, standingsView, summary, summerStep, tickersView } from './views';
@@ -171,7 +171,8 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
         state = keepSaid(before, msg.prospect, msg.k, msg.text);
         // The panel's note is his letter when the letter was written from these facts: the words are kept on it too (silently refused when they were not).
         const letter = (state.talk?.messages ?? []).filter((m) => m.from === 'them' && m.prospect?.id === msg.prospect && m.k === msg.k && (m.kind === 'trip' || m.kind === 'again' || m.kind === 'reply')).pop();
-        if (letter !== undefined) state = keepAi(state, letter.id, msg.k, msg.text);
+        // A scout's "not much to tell you" stays as he said it.
+        if (letter !== undefined && !isThinLine(letter.text)) state = keepAi(state, letter.id, msg.k, msg.text);
         const reply: SaidAiReply = { kept: saidFor(state, msg.prospect, msg.k) !== null };
         return reply;
       }

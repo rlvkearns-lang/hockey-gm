@@ -110,6 +110,7 @@ function reportPart(v: ProspectPanelView, opts: PanelOptions): HTMLElement[] {
       ? h('div', { class: `pp-sec ${k.character ? 'pp-none' : 'pp-unknown'}` }, h('h2', null, 'Character'), h('div', { class: 'pp-q-line faint' }, k.character ? DASH : '?'))
       : chips('Character', rep.character.words, '', true, 'pp-char'),
     rep.said === null && v.letter === null ? null : h('div', { class: 'pp-word' }, h('div', { class: 'pp-quote' }, v.ai?.text ?? v.letter?.text ?? rep.said!.text), h('div', { class: 'pp-by' }, (rep.said?.by ?? v.letter!.by).toUpperCase())),
+    rep.said === null && v.letter === null ? null : asking(v, opts),
     scoutsPart(v, opts),
   );
   return out.filter((x): x is HTMLElement => x !== null);
@@ -126,8 +127,11 @@ function scoutsPart(v: ProspectPanelView, opts: PanelOptions): HTMLElement {
     h('div', { class: `${cls} pp-scout-head` }, h('span', null, 'SCOUT'), h('span', { class: 'num' }, 'SEEN'), type ? h('span', null, 'TYPE') : null, each ? h('span', null, 'CEILING') : null),
     ...views.map((s) => h('div', { class: cls }, h('span', null, s.scout), h('span', { class: 'muted num' }, `${s.seen}×`),
       type ? h('span', { class: 'muted' }, s.type ?? '?') : null, each ? stars(s.stars, { cls: 'pot' }) : null)),
-    v.ask === null || opts.onAsk === undefined ? null : askButton(v.ask.last, opts.onAsk));
+    rep(v) ? null : asking(v, opts));
 }
+const rep = (v: ProspectPanelView): boolean => v.report!.said !== null || v.letter !== null;
+/** "Ask {last name}" under the scout's words. */
+const asking = (v: ProspectPanelView, opts: PanelOptions): HTMLElement | null => (v.ask === null || opts.onAsk === undefined ? null : askButton(v.ask.last, opts.onAsk));
 
 /** "Ask Tremblay", and beside it, once a go is refused, the few words of why. */
 function askButton(last: string, ask: () => Promise<string | null>): HTMLElement {

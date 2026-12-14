@@ -3,7 +3,7 @@
  * prospect's card and panel. Everything here is made from `prospectFacts`, `staffView` / `report` (what the user's staff knows) and `publicRank`: a prospect's hidden
  * `level`, `ceil` and make-up, the staff's `value` and a scout's `ability`, `leaning` and `sure` never reach a view.
  */
-import { draftYear, earlier, extraStats, personasOf, saidFor, saidKey, lastGames, leagueGrade, isRealProspect, monthSteps, prospectFacts, publicRank, report, scoutsWhoSaw, shownAge, staffView, type CompPlayer, type Focus, type LeagueState, type Message, type Prospect, type ProspectFacts, type Region } from '@hockey/league';
+import { isThinLine, draftYear, earlier, extraStats, personasOf, saidFor, saidKey, lastGames, leagueGrade, isRealProspect, monthSteps, prospectFacts, publicRank, report, scoutsWhoSaw, shownAge, staffView, type CompPlayer, type Focus, type LeagueState, type Message, type Prospect, type ProspectFacts, type Region } from '@hockey/league';
 import { promptFor } from './ai-voice';
 import { promptOf } from './views-talk';
 import { draftDayView } from './views-draft';
@@ -125,7 +125,7 @@ function talkOf(st: LeagueState, p: Prospect, rep: ReturnType<typeof report> | n
   const lead = (st.scouts ?? []).find((x) => x.name === rep.by);
   const mine = lead === undefined ? undefined : earlier(st, lead.id, p.id).filter((m) => m.from === 'them' && m.k !== undefined && (m.kind === 'trip' || m.kind === 'again' || m.kind === 'reply')).pop();
   const k = saidKey(rep);
-  const msg = mine !== undefined && k !== null && mine.k === k ? mine : null;
+  const msg = mine !== undefined && !isThinLine(mine.text) && mine.k === k ? mine : null;
   const letter = msg === null || lead === undefined ? null : { id: msg.id, text: msg.ai ?? msg.text, by: lead.name };
   const top = p.club !== null || p.year !== classYear(st) ? undefined : scoutsWhoSaw(st, p.id).reduce<ReturnType<typeof scoutsWhoSaw>[number] | undefined>((best, r) => (best === undefined || r.views > best.views ? r : best), undefined);
   return { letter, msg, ask: top === undefined ? null : { who: top.scout.id, last: top.scout.name.split(' ').slice(1).join(' ') || top.scout.name } };

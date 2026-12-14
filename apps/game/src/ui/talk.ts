@@ -28,7 +28,6 @@ async function listPage(app: App, root: HTMLElement): Promise<void> {
   if (v.threads.length === 0) { root.append(h('div', { class: 'empty' }, 'No messages')); return; }
   root.append(h('ul', { class: 'talk-list' }, v.threads.map((t) => h('li', null,
     h('a', { class: `talk-row${t.unread > 0 ? ' unread' : ''}`, href: `#/talk/${encodeURIComponent(t.who)}`, 'data-who': t.who },
-      h('span', { class: 'talk-dot', 'aria-hidden': 'true' }),
       h('span', { class: 'talk-who' }, h('span', { class: 'talk-name' }, t.name), t.job === '' ? null : h('span', { class: 'talk-job' }, t.job)),
       h('span', { class: 'talk-date' }, t.date),
       t.unread > 0 ? h('span', { class: 'talk-count', 'aria-label': `${t.unread} unread` }, String(t.unread)) : null,
@@ -52,7 +51,7 @@ async function askLines(app: App, root: HTMLElement, lines: TalkLine[]): Promise
       if (got === null) { failed.add(key); continue; }
       if ('refused' in got) { setRefused(); return; }
       const kept = await app.client.talkAi(l.id, ai.k, got.text);
-      if (!kept.kept) continue;
+      if (!kept.kept) { failed.add(key); continue; }
       l.text = got.text;
       l.ai = null;
       if (app.summary !== null) void autosave(app.summary);
@@ -101,7 +100,7 @@ async function threadPage(app: App, root: HTMLElement, who: string): Promise<voi
 
   draw();
   // Opening a thread reads it.
-  if ((app.summary?.unread ?? 0) > 0) {
+  {
     try { const r = await app.client.talkRead(who); app.setSummary(r.summary); if (app.summary !== null) void autosave(app.summary); } catch { /* it stays unread */ }
   }
   // The page opens at the newest line: after the page has drawn (a new page starts at the top), and only when it is still at the top (a step back keeps its own place).

@@ -32,7 +32,7 @@ function dateOf(st: LeagueState, m: Message): string {
 }
 
 export function talkListView(st: LeagueState): TalkListView {
-  return { threads: threads(st).map((t) => ({ who: t.who, ...who(st, t.who), last: shown(t.last), date: dateOf(st, t.last), unread: t.unread })) };
+  return { threads: threads(st).map((t) => ({ who: t.who, ...who(st, t.who), last: `${t.last.from === 'me' ? 'You: ' : ''}${shown(t.last)}`, date: dateOf(st, t.last), unread: t.unread })) };
 }
 
 /** The man and the facts a scout's line is written from, when they still stand: the letter's key is today's key, or the draft is open. Null: the AI is not asked. */
@@ -58,7 +58,7 @@ function factsOf(st: LeagueState, m: Message): { facts: Facts; before: Before[];
   if (rep === null || rep.said === null || rep.facts === null || rep.said.by !== scout.name) return null;
   const persona = personasOf(st.seed, st.scouts ?? []).get(scout.id);
   if (persona === undefined) return null;
-  const before: Before[] = earlier(st, m.who, p.id).filter((x) => x.from === 'them' && x.id < m.id && x.kind !== 'me')
+  const before: Before[] = earlier(st, m.who, p.id).filter((x) => x.from === 'them' && x.id < m.id && x.kind !== 'me' && !isThinLine(x.text))
     .map((x) => ({ date: x.date, ...(x.off === true ? { off: true } : {}), ...(x.kind === 'draft' || x.kind === 'after' ? { draft: true } : {}), text: shown(x) }));
   return {
     facts: { last: p.name.split(' ').slice(1).join(' ') || p.name, facts: rep.facts, character: rep.character?.words ?? [], ours: v.ourRank, board: v.consensus, feeling: draft ? m.feeling ?? rep.said.feeling : rep.said.feeling, talk: persona.talk, tone: persona.tone },
@@ -78,10 +78,13 @@ export function talkThreadView(st: LeagueState, id: string): TalkThreadView {
   const ids = new Set((st.prospects ?? []).map((p) => p.id));
   const ask = new Map<number, { k: string; prompt: string }>();
   for (let i = all.length - 1; i >= 0 && ask.size < ASKABLE; i--) { const a = promptOf(st, all[i]!); if (a !== null) ask.set(all[i]!.id, a); }
+  // Buttons only under a scout's newest letter about a man.
+  const later = new Set<number>();
+  all.forEach((m, i) => { if (m.from === 'them' && m.prospect !== undefined && all.slice(i + 1).some((x) => x.from === 'them' && x.prospect?.id === m.prospect!.id)) later.add(m.id); });
   const lines: TalkLine[] = all.map((m) => ({
     id: m.id, date: dateOf(st, m), mine: m.from === 'me', text: shown(m),
     prospect: m.prospect === undefined ? null : { id: ids.has(m.prospect.id) ? m.prospect.id : null, name: m.prospect.name },
-    choices: (m.choices ?? []).map((c) => ({ ...c })), picked: m.picked ?? null, ai: ask.get(m.id) ?? null,
+    choices: later.has(m.id) ? [] : (m.choices ?? []).map((c) => ({ ...c })), picked: m.picked ?? null, ai: ask.get(m.id) ?? null,
   }));
   return { who: id, ...who(st, id), lines };
 }

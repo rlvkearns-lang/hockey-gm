@@ -1,10 +1,11 @@
 /** The Talk page: the list, a thread, reading, the choices, the AI for any message, the number in the menu, and the panel's letter and Ask button. jsdom, the real worker. */
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { emptyTalk, loadFromJson, saidKey, saveToJson, say, withTalk, type LeagueState } from '@hockey/league';
+import { emptyTalk, loadFromJson, saveToJson, say, withTalk, type LeagueState } from '@hockey/league';
 import type { Sample } from '../ai-voice';
 import { forgetAsked, monthPhrase, promptForMessage } from '../ai-voice';
 import type { ProspectPanelView, Summary, TalkListView, TalkThreadView } from '../protocol';
 import { talkThreadView } from '../views-talk';
+import { thinLine } from '../../../../packages/league/src/scout-letters';
 import { topBar, navEntry } from './nav';
 import { prospectPage } from './prospect';
 import { talkPage } from './talk';
@@ -223,15 +224,94 @@ describe('the AI for any message', () => {
     for (const w of ws.slice(1)) await page(talkPage, rg.app, [w]);
     expect(asked).toHaveLength(1);
   });
-  it('a line of the draft is asked for while that draft is open', () => {
+  it('a line of the draft is asked for while that draft is open, with the draft frame and what he means to say; not once it is over', () => {
+    const rg = ready();
+    const letter = thread(rg, who(rg)).lines.find((l) => l.ai !== null)!;
     let st = stateOf(mid);
-    const m = st.talk!.messages.find((x) => x.kind === 'trip' && x.k !== undefined && x.prospect !== undefined)!;
+    const m = st.talk!.messages.find((x) => x.id === letter.id)!;
     st = { ...st, draft: { year: 2027, lottery: [], picks: [], at: 0, done: false, auto: false } as never };
     st = say(st, { who: m.who, from: 'them', kind: 'draft', prospect: m.prospect!, feeling: m.feeling ?? 'for', text: 'He is my man here.', k: `draft|2027|9|${m.prospect!.id}` });
     const last = talkThreadView(st, m.who).lines.at(-1)!;
-    expect(last.ai === null || last.ai.prompt.startsWith("You are a hockey scout at your team's draft table, and your team is on the clock.")).toBe(true);
-    const closed = talkThreadView({ ...st, draft: { ...st.draft!, done: true } }, m.who).lines.at(-1)!;
-    expect(closed.ai).toBeNull();
+    expect(last.ai).not.toBeNull();
+    expect(last.ai!.prompt.startsWith("You are a hockey scout at your team's draft table, and your team is on the clock.")).toBe(true);
+    expect(last.ai!.prompt).toContain('What you mean to tell him, in your own words: He is my man here.');
+    expect(last.ai!.prompt).toContain('What you told him before:');
+    expect(talkThreadView({ ...st, draft: { ...st.draft!, done: true } }, m.who).lines.at(-1)!.ai).toBeNull();
+  });
+  it('a failed keep marks the line failed: it is not asked again on the next open', async () => {
+    const rg = ready();
+    const w = who(rg);
+    const want = thread(rg, w).lines.filter((l) => l.ai !== null).length;
+    (rg.app as unknown as { client: { talkAi: unknown } }).client.talkAi = async () => ({ kept: false });
+    const { asked } = host(async () => ({ text: 'Words.', truncated: false }));
+    await page(talkPage, rg.app, [w]);
+    expect(asked).toHaveLength(want);
+    await page(talkPage, rg.app, [w]);
+    expect(asked).toHaveLength(want);
+  });
+  it('a thin letter is never put in other words: the panel\'s AI answer is not kept on it, and the panel reads as it did', async () => {
+    const rg = ready();
+    const line = thread(rg, who(rg)).lines.find((l) => l.ai !== null)!;
+    const st = stateOf(mid);
+    const m = st.talk!.messages.find((x) => x.id === line.id)!;
+    const thin = thinLine(1, null, 'x');
+    const edited = { ...st, talk: { ...st.talk!, messages: st.talk!.messages.map((x) => (x.id === m.id ? { ...x, text: thin } : x)) } };
+    const r2 = ready(saveToJson(edited));
+    const v = view<ProspectPanelView>(r2, { kind: 'prospectPanel', id: m.prospect!.id });
+    expect(v.letter).toBeNull();
+    expect(thread(r2, m.who).lines.find((l) => l.id === m.id)!.ai).toBeNull();
+    r2.call({ type: 'saidAi', prospect: m.prospect!.id, k: m.k!, text: 'Overwritten.' });
+    expect(r2.handler.state()!.talk!.messages.find((x) => x.id === m.id)!.ai).toBeUndefined();
+    expect(r2.handler.state()!.talk!.messages.find((x) => x.id === m.id)!.text).toBe(thin);
+  });
+});
+
+describe('what the screens show of who said it', () => {
+  it('a thread\'s preview starts "You: " when the last line is the GM\'s own; the scout\'s own do not', () => {
+    const rg = ready();
+    const t = lists(rg).find((x) => thread(rg, x.who).lines.at(-1)!.mine === false)!;
+    expect(t.last.startsWith('You: ')).toBe(false);
+    const line = thread(rg, t.who).lines.find((l) => l.choices.some((c) => c.key === 'again'))!;
+    rg.call({ type: 'talkAnswer', msg: line.id, key: 'again' });
+    expect(lists(rg).find((x) => x.who === t.who)!.last.startsWith('You: ')).toBe(true);
+  });
+  it('an unread row shows the count and no dot; the GM\'s lines are in their own block', async () => {
+    const rg = ready();
+    const root = await page(talkPage, rg.app);
+    expect(root.querySelector('.talk-dot')).toBeNull();
+    expect($$(root, 'a.talk-row.unread .talk-count').length).toBeGreaterThan(0);
+  });
+  it('buttons are under a scout\'s newest letter about a man only', () => {
+    let st = stateOf(mid);
+    const m = st.talk!.messages.find((x) => x.choices !== undefined && x.prospect !== undefined)!;
+    st = say(st, { who: m.who, from: 'them', kind: 'again', prospect: m.prospect!, text: 'Went back once more.', choices: m.choices });
+    const rg = ready(saveToJson(st));
+    const lines = thread(rg, m.who).lines.filter((l) => l.prospect?.name === m.prospect!.name);
+    expect(lines.length).toBeGreaterThan(1);
+    lines.slice(0, -1).forEach((l) => expect(l.choices).toEqual([]));
+    expect(lines.at(-1)!.choices.length).toBeGreaterThan(0);
+  });
+});
+
+describe('the unread number does not go stale', () => {
+  it('opening a thread always reads it, whatever the summary said', async () => {
+    const rg = ready();
+    const w = lists(rg)[0]!.who;
+    (rg.app as { summary: unknown }).summary = { ...summaryOf(rg), unread: 0 };
+    await page(talkPage, rg.app, [w]);
+    expect(rg.sent.some((m) => m.type === 'talkRead')).toBe(true);
+    expect(lists(rg).find((t) => t.who === w)!.unread).toBe(0);
+  });
+  it('the number is the unread count after a month step and after loading another save', () => {
+    const r = rig();
+    r.call({ type: 'new', club: 'VAN', seed: 7 });
+    const s1 = r.call<{ summary?: Summary } & Summary>({ type: 'sim', stop: { date: '2027-01-15' } }) as unknown as { summary: Summary };
+    const sum = (x: Summary) => x.unread;
+    const list = r.call<TalkListView>({ type: 'get', view: { kind: 'talkList' } });
+    expect(sum(s1.summary)).toBe(list.threads.reduce((n, t) => n + t.unread, 0));
+    expect(sum(s1.summary)).toBeGreaterThan(0);
+    const other = r.call<Summary>({ type: 'load', json: mid });
+    expect(other.unread).toBe(lists(ready()).reduce((n, t) => n + t.unread, 0));
   });
 });
 
@@ -359,6 +439,5 @@ describe('with no talk in the league', () => {
     const rg = ready(saveToJson(st));
     expect(lists(rg)).toEqual([]);
     expect(text(await page(talkPage, rg.app))).toBe('TalkNo messages');
-    expect(saidKey).toBeTypeOf('function');
   });
 });
