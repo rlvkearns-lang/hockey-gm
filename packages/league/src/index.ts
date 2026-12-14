@@ -24,8 +24,8 @@ export { regionOfLeague, makeStaff, withScouts, scoutMonth, tripScout, tripGames
 export { personasOf, isBust, type Persona } from './scout-note';
 export { type Feeling } from './scout-bits';
 export { type Standing, type Tone } from './scout-tags';
-export { SAID_MAX, clean, setAiVoices, saidKey, keepSaid, saidFor } from './said';
-export { report, type Report, type Finding, type CompPlayer } from './report';
+export { SAID_MAX, clean, saidKey, keepSaid, saidFor } from './said';
+export { report, didOf, type Report, type Facts, type Saw, type Finding, type CompPlayer } from './report';
 export { minimumHit, marketShare, marketHit, preferredYears, askOf, worth, directionOf, directionsOf, groupOf, lowerOf, maxHitOf } from './value';
 export { nextUpper, capNext, cannotSign, signTo, openResign, advanceMarket, skipResign, marketSim, fitOf, askToday, releaseWithDeadMoney, gmStanding, gmHeld, capRoomOf, upperFor, firstSeasonOf } from './market';
 export { wantsOf, moodOf, needOf, askAfterTalks, mayClause, talkResign, teamResignDay } from './resign-talk';

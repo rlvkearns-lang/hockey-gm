@@ -3,7 +3,8 @@
  * how sure he sounds, how hard he is on a man's attitude) and his leaning (what he reaches for first); these are weights, never rules. He speaks up mostly about the men he feels
  * something about (`feelingOf`, `speaks`): a gem, a bust, a man he has far from the lists. Everything is a pure function of the state: a persona comes from the scout's id and the league
  * seed (nothing is saved), and every choice is fixed by hashes of the seed, the scout, the prospect and the finding, so a note reads the same every time it is opened and after a save.
- * The bank of pieces is `scout-bits.ts`; `report.ts` builds the input.
+ * A note names few things and says them with weight: two findings (three for a talker), a night the staff watched counting as one; a standout strength is said the strong way,
+ * first, with room. The bank of pieces is `scout-bits.ts`; `report.ts` builds the input.
  */
 import { ENTRY } from './report-findings';
 import { fits, type Body } from './report-words';
@@ -107,7 +108,11 @@ export type NoteInput = {
   /** Where the staff has him against the board: a man at the `top` gets the pushes said of a kid everybody has at the very top. */
   standing: Standing | null;
   found: { key: string; side: 'plus' | 'minus'; strength: number }[]; slots: Record<string, string>;
+  /** The night he would tell (the first of the report's `facts.saw`): his line in words, the other team, and whether it was a good night or a bad one. Absent: no night to tell. */
+  night?: Night | null;
 };
+/** A game the staff watched, as a note can tell it: `good` (a skater with a point, a goalie at .920 or better) for a man he likes, `bad` (no point, under .900) for one he does not. */
+export type Night = { did: string; opponent: string; good: boolean; bad: boolean };
 type Side = 'plus' | 'minus';
 type Chosen = { key: string; side: Side; text: string; weight: number };
 
@@ -123,6 +128,8 @@ const PARTS = {
   minus: Object.fromEntries(Object.entries(BITS.minus).map(([k, v]) => [k, parsed(v)])) as Record<string, Part[]>,
   lead: Object.fromEntries(Object.entries(BITS.lead).map(([k, v]) => [k, parsed(v)])) as Record<string, Part[]>,
   push: Object.fromEntries(Object.entries(BITS.push).map(([k, v]) => [k, parsed(v)])) as Record<string, Part[]>,
+  turn: { for: parsed(BITS.turn.for), against: parsed(BITS.turn.against) },
+  saw: { good: parsed(BITS.saw.good), bad: parsed(BITS.saw.bad) },
 };
 
 /** What each leaning reaches for first. */
@@ -157,13 +164,33 @@ const isCharacter = (key: string): boolean => !key.startsWith('+') && (ENTRY[key
 const slotsOk = (text: string, slots: Record<string, string>): boolean => [...text.matchAll(/\{(\w+)\}/g)].every((m) => slots[m[1]!] !== undefined);
 const fill = (text: string, slots: Record<string, string>): string => text.replace(/\{(\w+)\}/g, (_, k: string) => slots[k] ?? '');
 
+/** The side a scout argues by how he feels (a `fine` man: the side with more weight). */
+const PLUS_FEELINGS: readonly Feeling[] = ['must', 'for', 'fine'];
+
+/** A part fits this man, this scout and this note's slots. */
+const usable = (p: Part, input: NoteInput): boolean => fits(p.need, input.body) && (p.tone === null || p.tone === input.persona.tone) && slotsOk(p.text, input.slots);
+
 /**
- * The pieces he says, with their weights, in the order said: the other side's piece (if any) first, then his own side heaviest first; `flipped` when nothing on the side he argues is
- * known and he speaks from the other side.
+ * His standout: the one known good finding that is outstanding (the `top` test: a strong finding, `topStrength` x `show` or more, in a man the staff rates high) and has a `top` piece
+ * he can say of this man; the strongest when there are two. Null for most men.
  */
-function chosen(input: NoteInput): { list: Chosen[]; flipped: boolean } {
-  const { scout, persona, prospectId, body, feeling, high, found, slots } = input, place = placeOf(prospectId);
+export function standoutOf(input: NoteInput): string | null {
+  if (!input.high) return null;
   const strong = N.topStrength * F.show;
+  let best: NoteInput['found'][number] | null = null;
+  for (const f of input.found) {
+    if (f.side !== 'plus' || f.strength < strong || !(PARTS.plus[f.key] ?? []).some((p) => p.top && usable(p, input))) continue;
+    if (best === null || f.strength > best.strength || (f.strength === best.strength && f.key < best.key)) best = f;
+  }
+  return best?.key ?? null;
+}
+
+/**
+ * Each side's sayable findings, heaviest first (his standout first of all), each with the piece he would say of it; of two findings about one thing only the heavier (or the standout) is kept.
+ */
+function sidesOf(input: NoteInput): Record<Side, Chosen[]> {
+  const { scout, persona, prospectId, high, found } = input, place = placeOf(prospectId);
+  const strong = N.topStrength * F.show, stand = standoutOf(input);
   const weigh = (f: NoteInput['found'][number]): number => {
     const jitter = 1 + N.jitter * (2 * unit(hashString(`${scout.id}|${prospectId}|${f.key}`)) - 1);
     const lean = leansTo(scout.leaning, f.key) ? 1 + N.lean : 1;
@@ -173,7 +200,9 @@ function chosen(input: NoteInput): { list: Chosen[]; flipped: boolean } {
   const textOf = (f: NoteInput['found'][number]): string | null => {
     const list = PARTS[f.side][f.key];
     if (list === undefined) return null;
-    const ok = list.filter((p) => fits(p.need, body) && (p.tone === null || p.tone === persona.tone) && (!p.top || (high && f.strength >= strong)) && slotsOk(p.text, slots));
+    const isStand = f.side === 'plus' && f.key === stand;
+    // The standout is said the strong way.
+    const ok = list.filter((p) => usable(p, input) && (isStand ? p.top : !p.top || (high && f.strength >= strong)));
     return ok.length === 0 ? null : pickPart(ok, place, hashString(`${scout.id}|${f.side}|${f.key}`)).text;
   };
   const seen = new Set<string>(), sides: Record<Side, Chosen[]> = { plus: [], minus: [] };
@@ -183,26 +212,113 @@ function chosen(input: NoteInput): { list: Chosen[]; flipped: boolean } {
     const text = textOf(f);
     if (text !== null) sides[f.side].push({ key: f.key, side: f.side, text, weight: weigh(f) });
   }
-  // Of two findings about one thing only the heavier is said.
+  const first = (a: Chosen, b: Chosen): number => Number(b.side === 'plus' && b.key === stand) - Number(a.side === 'plus' && a.key === stand) || b.weight - a.weight || (a.key < b.key ? -1 : 1);
   const said = new Set<string>();
-  for (const c of [...sides.plus, ...sides.minus].sort((a, b) => b.weight - a.weight || (a.key < b.key ? -1 : 1))) {
+  for (const c of [...sides.plus, ...sides.minus].sort(first)) {
     const t = topicOf(c.key);
     if (said.has(t)) sides[c.side].splice(sides[c.side].indexOf(c), 1); else said.add(t);
   }
-  for (const s of ['plus', 'minus'] as const) sides[s].sort((a, b) => b.weight - a.weight || (a.key < b.key ? -1 : 1));
+  for (const s of ['plus', 'minus'] as const) sides[s].sort(first);
+  return sides;
+}
+
+/** The findings of each side a note can speak of, in the order he reaches for them (the order `piecesOf` keeps): for the facts the page hands on. */
+export function orderOf(input: NoteInput): Record<Side, string[]> {
+  const sides = sidesOf(input);
+  return { plus: sides.plus.map((c) => c.key), minus: sides.minus.map((c) => c.key) };
+}
+
+/**
+ * The pieces he says, with their weights, in the order said: the other side's piece (if any) first, then his own side heaviest first; `flipped` when nothing on the side he argues is
+ * known and he speaks from the other side. He names at most two findings (three for a talker); a man with a standout gets it first, said the strong way, and at most one more.
+ */
+function chosen(input: NoteInput): { list: Chosen[]; flipped: boolean; standout: boolean } {
+  const { scout, persona, prospectId, feeling } = input;
+  const sides = sidesOf(input), stand = standoutOf(input);
   const total = (s: Side): number => sides[s].reduce((a, c) => a + c.weight, 0);
-  let own: Side = feeling === 'must' || feeling === 'for' ? 'plus' : feeling === 'against' || feeling === 'bust' ? 'minus' : total('plus') >= total('minus') ? 'plus' : 'minus';
+  let own: Side = feeling === 'must' || feeling === 'for' ? 'plus' : feeling === 'against' || feeling === 'bust' ? 'minus' : stand !== null || total('plus') >= total('minus') ? 'plus' : 'minus';
   const flipped = sides[own].length === 0;
   if (flipped) own = own === 'plus' ? 'minus' : 'plus';           // nothing on his side is known: he speaks from the side there is
-  if (sides[own].length === 0) return { list: [], flipped };
-  const other: Side = own === 'plus' ? 'minus' : 'plus', n = persona.talk + 1;
-  const withOther = sides[other].length > 0 && n >= 2 && sides[own].length >= 1 && unit(hashString(`other|${input.seed}|${scout.id}|${prospectId}`)) < N.other;
-  return { list: [...(withOther ? [sides[other][0]!] : []), ...sides[own].slice(0, withOther ? n - 1 : n)], flipped };
+  if (sides[own].length === 0) return { list: [], flipped, standout: false };
+  const other: Side = own === 'plus' ? 'minus' : 'plus';
+  if (stand !== null) {
+    const s = sides.plus[0]!;                                      // the standout, first of his side
+    // He gives it room: then one thing more, from his own side (a man he is against: what he holds against him); for a man he likes, some of the time he stays on it.
+    let next = own === 'plus' ? sides.plus[1] : sides.minus[0];
+    if (own === 'plus' && unit(hashString(`dwell|${input.seed}|${scout.id}|${prospectId}`)) < N.dwell) {
+      // Something more about it, not the same thing said smaller: three words or more, and no word of four letters or more of the strong line again.
+      const said = new Set(s.text.toLowerCase().match(/[a-z']{4,}/g) ?? []);
+      const more = (PARTS.plus[s.key] ?? []).filter((p) => !p.top && p.tone !== 'hedge' && usable(p, input) && p.text.split(' ').length >= 3 && !(p.text.toLowerCase().match(/[a-z']{4,}/g) ?? []).some((w) => said.has(w)));
+      if (more.length > 0) next = { key: s.key, side: 'plus', text: pickPart(more, placeOf(prospectId), hashString(`${scout.id}|dwell|${s.key}`)).text, weight: s.weight };
+    }
+    return { list: next === undefined ? [s] : [s, next], flipped, standout: true };
+  }
+  const n = persona.talk === 3 ? 3 : 2;
+  const withOther = sides[other].length > 0 && sides[own].length >= 1 && unit(hashString(`other|${input.seed}|${scout.id}|${prospectId}`)) < N.other;
+  return { list: [...(withOther ? [sides[other][0]!] : []), ...sides[own].slice(0, withOther ? n - 1 : n)], flipped, standout: false };
+}
+
+/**
+ * The parts of a note before they are joined: the lead, the pieces (slots not filled), the night (filled) and the push; `flipped` when he speaks from the other side. A night is told
+ * with the chance `note.saw` when there is one to tell (a good night for a man he likes, a bad one for a man he does not) and he has no standout: in place of the lightest piece when
+ * the note already names all it can, else beside them. A note with neither lead nor push names at most two things; a note over `NOTE_MAX` characters loses its push, lead, night and
+ * then its lightest pieces (never the standout).
+ */
+export function noteParts(input: NoteInput): { lead: string | null; pieces: { key: string; side: Side; text: string }[]; saw: string | null; push: string | null; flipped: boolean } {
+  const picked = chosen(input);
+  let pieces = picked.list;
+  if (pieces.length === 0) return { lead: null, pieces: [], saw: null, push: null, flipped: picked.flipped };
+  const { seed, scout, prospectId, feeling } = input, key = `${seed}|${scout.id}|${prospectId}`, h = hashString(`join|${key}`);
+  const likes = PLUS_FEELINGS.includes(feeling);
+  let lead = feeling !== 'fine' && unit(hashString(`lead|${key}`)) < N.lead ? sentenceOf(PARTS.lead[feeling], input, `lead:${feeling}`) : null;
+  // Speaking from the other side (nothing he holds against a man he is against is known yet, or nothing he likes in a man he wants), he says the turn: he still would not, or still would.
+  // A man at the top he is fine with gets the pushes said of a kid everybody has at the very top; one he must have or is for keeps the urgency of those.
+  const pushList = picked.flipped ? (likes ? PARTS.turn.for : PARTS.turn.against) : PARTS.push[input.standing === 'top' && feeling === 'fine' ? 'top' : feeling];
+  let push = picked.flipped || unit(hashString(`push|${key}`)) < N.push[feeling]
+    ? sentenceOf(pushList, input, picked.flipped ? `turn:${likes}` : `push:${feeling}`, lead?.includes('{board}') === true) : null;
+  // The night.
+  let saw: string | null = null;
+  const night = input.night;
+  if (!picked.standout && night !== undefined && night !== null && (likes ? night.good : night.bad) && unit(hashString(`saw|${key}`)) < N.saw) {
+    const slots = { did: night.did, opp: night.opponent };
+    const ok = PARTS.saw[likes ? 'good' : 'bad'].filter((p) => fill(p.text, slots).length <= SAW_MAX);
+    if (ok.length > 0) {
+      // A team whose name ends in a full stop ("Skelleftea Jr.") ends the sentence with it.
+      saw = cap(fill(pickPart(ok, placeOf(prospectId), hashString(`${scout.id}|saw:${likes}`)).text, slots)).replace(/\.\./g, '.');
+      const most = input.persona.talk === 3 ? 3 : 2;
+      if (pieces.length >= most) pieces = dropLightest(pieces, false);
+    }
+  }
+  const named = (): number => pieces.length + (saw === null ? 0 : 1);
+  const stand = picked.standout;
+  const capBare = (): void => { while (lead === null && push === null && named() > 2 && pieces.length > 1) pieces = dropLightest(pieces, stand); };
+  capBare();
+  const text = (): string => joinParts(lead, pieces, saw, push, input, h, picked.standout);
+  while (text().length > NOTE_MAX) {
+    if (picked.flipped && lead !== null) lead = null;             // the turn is the point of a flipped note: the lead goes first
+    else if (push !== null) push = null;
+    else if (lead !== null) lead = null;
+    else if (saw !== null) saw = null;
+    else if (pieces.length > 1) pieces = dropLightest(pieces, stand);
+    else break;
+    capBare();
+  }
+  return { lead, pieces: pieces.map(({ key, side, text: t }) => ({ key, side, text: t })), saw, push, flipped: picked.flipped };
+}
+
+/** A night sentence filled is at most this long; a longer one is not said that way. */
+const SAW_MAX = 90;
+
+/** The pieces without the lightest (never the first when `keepFirst`: the standout). */
+function dropLightest(pieces: Chosen[], keepFirst: boolean): Chosen[] {
+  let light = -1;
+  pieces.forEach((p, i) => { if (!(keepFirst && i === 0) && (light < 0 || p.weight < pieces[light]!.weight)) light = i; });
+  return light < 0 ? pieces : pieces.filter((_, i) => i !== light);
 }
 
 /** The chosen pieces, in the order said (slots not yet filled). */
 export function piecesOf(input: NoteInput): { key: string; side: Side; text: string }[] {
-  return chosen(input).list.map(({ key, side, text }) => ({ key, side, text }));
+  return noteParts(input).pieces;
 }
 
 /** A piece starts a clause of its own (he, his, I): it may follow " and ". */
@@ -227,12 +343,13 @@ function group(list: readonly string[], h: number): string[] {
   return [pair(list[0]!, list[1]!, b(1)), pair(list[2]!, list[3]!, b(2)), ...group(list.slice(4), h >>> 3)];
 }
 
-/** The body of the note: the other side's piece and the turn, then his own side. */
-function bodyOf(pieces: readonly Chosen[], h: number): string {
+/** The body of the note: the other side's piece and the turn, then his own side. A standout of his own side stands in a sentence of its own. */
+function bodyOf(pieces: readonly { side: Side; text: string }[], h: number, standout: boolean): string {
   const hasOther = pieces.length > 1 && pieces[0]!.side !== pieces[pieces.length - 1]!.side;
   const own = (hasOther ? pieces.slice(1) : pieces).map((p) => p.text);
   let sentences: string[];
-  if (!hasOther) sentences = group(own, h);
+  if (!hasOther && standout) sentences = [own[0]!, ...group(own.slice(1), h)];
+  else if (!hasOther) sentences = group(own, h);
   else {
     const o = pieces[0]!.text, way = bare(own[0]!) && h % 3 === 0 ? 1 : h % 3, rest = group(own.slice(1), h >>> 4);
     if (way === 0) sentences = [`${o}, but ${own[0]!}`, ...rest];
@@ -247,30 +364,23 @@ function bodyOf(pieces: readonly Chosen[], h: number): string {
 
 /** A whole sentence of the bank (a lead or a push) for this scout and man, or null. */
 function sentenceOf(list: readonly Part[] | undefined, input: NoteInput, kind: string, noBoard = false): string | null {
-  const ok = (list ?? []).filter((p) => fits(p.need, input.body) && (p.tone === null || p.tone === input.persona.tone) && slotsOk(p.text, input.slots) && !(noBoard && p.text.includes('{board}')));
+  const ok = (list ?? []).filter((p) => usable(p, input) && !(noBoard && p.text.includes('{board}')));
   return ok.length === 0 ? null : pickPart(ok, placeOf(input.prospectId), hashString(`${input.scout.id}|${kind}`)).text;
 }
 
-/** The note: a lead sentence some of the time, the pieces joined as speech, a push some of the time; at most `NOTE_MAX` characters; null with no piece to say. */
+/** The parts joined: the lead, the body, the night, the push. */
+function joinParts(lead: string | null, pieces: readonly Chosen[], saw: string | null, push: string | null, input: NoteInput, h: number, standout: boolean): string {
+  const body = bodyOf(pieces.map((p) => ({ side: p.side, text: fill(p.text, input.slots) })), h, standout);
+  return [lead === null ? null : fill(lead, input.slots), body, saw, push === null ? null : fill(push, input.slots)].filter((x) => x !== null).join(' ');
+}
+
+/** The note: a lead sentence some of the time, the pieces joined as speech, a night he watched some of the time, a push some of the time; at most `NOTE_MAX` characters; null with no piece to say. */
 export const NOTE_MAX = 260;
 export function note(input: NoteInput): string | null {
-  const picked = chosen(input);
-  let pieces = picked.list.map((c) => ({ ...c, text: fill(c.text, input.slots) }));
-  if (pieces.length === 0) return null;
-  const { seed, scout, prospectId, feeling } = input, key = `${seed}|${scout.id}|${prospectId}`;
-  const h = hashString(`join|${key}`);
-  let lead = feeling !== 'fine' && unit(hashString(`lead|${key}`)) < N.lead ? sentenceOf(PARTS.lead[feeling], input, `lead:${feeling}`) : null;
-  const pushKind = input.standing === 'top' ? 'top' : feeling;
-  // Speaking from the other side (nothing he holds against a man he is against is known yet), he always says which way he leans.
-  let push = picked.flipped || unit(hashString(`push|${key}`)) < N.push[feeling] ? sentenceOf(PARTS.push[pushKind], input, `push:${pushKind}`, lead?.includes('{board}') === true) : null;
-  const text = (): string => [lead === null ? null : fill(lead, input.slots), bodyOf(pieces, h), push === null ? null : fill(push, input.slots)].filter((x) => x !== null).join(' ');
-  while (text().length > NOTE_MAX) {
-    if (push !== null) push = null;
-    else if (lead !== null) lead = null;
-    else if (pieces.length > 1) {
-      const light = pieces.reduce((m, p, i) => (p.weight < pieces[m]!.weight ? i : m), 0);
-      pieces = pieces.filter((_, i) => i !== light);
-    } else break;
-  }
-  return text();
+  const parts = noteParts(input);
+  if (parts.pieces.length === 0) return null;
+  const key = `${input.seed}|${input.scout.id}|${input.prospectId}`;
+  const stand = standoutOf(input);
+  const pieces = parts.pieces.map((p) => ({ ...p, weight: 0 }));
+  return joinParts(parts.lead, pieces, parts.saw, parts.push, input, hashString(`join|${key}`), stand !== null && pieces[0]!.key === stand);
 }

@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { BITS } from '../src/scout-bits';
 import { parsePart, SLOTS, type Part } from '../src/scout-tags';
 import { CATALOGUE, ENTRY } from '../src/report-findings';
+import { opponentsOf } from '../src/games';
+import { displayLeague, LEAGUES, OPPONENTS, TEAMS } from '../src/places';
 
 const TRAITS = ['+shot', '+hands', '+skating', '+physical', '+defence', '+mind', '+reflex', '+position', '+glove', '+poise'];
 const GOALIE_TRAITS = ['+reflex', '+position', '+glove', '+poise'];
@@ -153,5 +155,64 @@ describe('the bank', () => {
       if (r.part.need.some((c) => ['F', 'D', 'C', 'W', 'S'].includes(c))) continue;
       expect(SKATER_DOING.test(r.part.text), `${r.where}.${r.key}: ${r.raw}`).toBe(false);
     }
+  });
+});
+
+describe('the sentences of a watched night and of the turn (Task 2)', () => {
+  const ALL_LEAGUES = [...new Set([...Object.keys(LEAGUES), ...Object.keys(TEAMS), ...Object.keys(OPPONENTS)].map((raw) => displayLeague(raw)))];
+  const teams = ALL_LEAGUES.flatMap((l) => opponentsOf(l));
+  // A long line and a long team, not the longest of all: a night that would fill a sentence past 90 is not told with that sentence (`scout-note.ts`), and the notes test reads every one told.
+  const longOpp = teams.find((t) => t.length === 19)!;
+  const LONG_DID = ['a goal and two assists on four shots', '45 saves on 48 shots', 'no points on four shots'];
+  const sawRows = (['good', 'bad'] as const).flatMap((k) => BITS.saw[k].map((raw) => ({ k, raw })));
+
+  it('has at least 10 sentences each way, each a whole sentence with the slots did and opp only, at most 90 characters filled with a long line and team', () => {
+    expect(longOpp).toBeDefined();
+    for (const k of ['good', 'bad'] as const) expect(BITS.saw[k].length, k).toBeGreaterThanOrEqual(10);
+    for (const { raw } of sawRows) {
+      expect(raw.includes('|'), raw).toBe(false);
+      expect(slotsIn(raw).sort(), raw).toEqual(['did', 'opp']);
+      expect(/[.!?]$/.test(raw), raw).toBe(true);
+      expect(/^([A-Z]|\{did\})/.test(raw), raw).toBe(true);
+      for (const did of LONG_DID) expect(raw.replace('{did}', did).replace('{opp}', longOpp).length, raw).toBeLessThanOrEqual(90);
+    }
+  });
+
+  it('says team, never club; no scout describes himself; nothing claims more than the line (no score, win, loss, period or praise of the night)', () => {
+    const MORE = /\b(won|win|winner|lost|loss|score[ds]?|period|overtime|hat trick|ragged|took over|dominat\w*|best player|worst|ran|carried|great|awful|terrible|bad)\b/i;
+    for (const { raw } of sawRows) {
+      expect(/\bclubs?\b/i.test(raw), raw).toBe(false);
+      expect(SELF.test(raw), raw).toBe(false);
+      expect(MORE.test(raw), raw).toBe(false);
+      expect(HEDGE.test(raw), raw).toBe(false);
+    }
+    expect(new Set(sawRows.map((r) => r.raw.toLowerCase())).size).toBe(sawRows.length);
+  });
+
+  it('has at least 12 turns each way, whole sentences of at most 90 characters, the board their only slot, no club', () => {
+    for (const k of ['for', 'against'] as const) {
+      expect(BITS.turn[k].length, k).toBeGreaterThanOrEqual(12);
+      for (const raw of BITS.turn[k]) {
+        const t = parsePart(raw).text;
+        expect(t.length, raw).toBeLessThanOrEqual(90);
+        expect(/[.!?]$/.test(t) && /^[A-Z]/.test(t), raw).toBe(true);
+        for (const s of slotsIn(t)) expect(s, raw).toBe('board');
+        expect(/\bclubs?\b/i.test(t), raw).toBe(false);
+        expect(SELF.test(t), raw).toBe(false);
+      }
+    }
+  });
+
+  it('keeps 12 plain fine and top pushes, without the lines the re-review struck', () => {
+    for (const k of ['fine', 'top'] as const) expect(BITS.push[k].filter(plain).length, k).toBeGreaterThanOrEqual(12);
+    const struck = ['Nothing jumped out at me, and nothing scared me either.', "I'd want another look before I said more.", 'I came away liking him more than I thought I would.',
+      "I'd be happy enough to have him.", "Wherever he goes, I don't think anybody's sorry.", "Nothing I saw says he shouldn't go early.", "You don't overthink this one.",
+      'The lists have him right.', "Everybody sees it, and they're right."];
+    for (const t of struck) for (const k of ['fine', 'top'] as const) expect(BITS.push[k].map((r) => parsePart(r).text), t).not.toContain(t);
+  });
+
+  it('says "wants the puck on his stick in the slot" of a forward only', () => {
+    const r = BITS.plus['+shot']!.map(parsePart).find((x) => x.text === 'wants the puck on his stick in the slot')!;
+    expect(r.need).toContain('F');
   });
 });

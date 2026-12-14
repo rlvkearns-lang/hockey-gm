@@ -1,6 +1,6 @@
 /**
- * The optional AI voice: whether it is on and what it wrote, kept in `LeagueState.voice` (never read by play: a state without it plays, hashes and saves as before). Whatever the AI
- * wrote is untrusted text: `keepSaid` stores it only after `clean` (one line, at most `SAID_MAX` characters).
+ * What the AI voice wrote, kept in `LeagueState.voice` (never read by play: a state without it plays, hashes and saves as before). There is no setting: it is always on. An old
+ * save's `voice.ai` is ignored. Whatever the AI wrote is untrusted text: `keepSaid` stores it only after `clean` (one line, at most `SAID_MAX` characters).
  */
 import type { Report } from './report';
 import type { LeagueState } from './types';
@@ -16,25 +16,22 @@ export function clean(text: string): string {
   return (end >= 0 ? cut.slice(0, end + 1) : cut).trim();
 }
 
-/** The AI voice on or off (a new state). Turning it off keeps what was written. */
-export function setAiVoices(st: LeagueState, on: boolean): LeagueState {
-  if (on) return { ...st, voice: { ...st.voice, ai: true } };
-  if (st.voice === undefined) return st;
-  const { ai: _ai, ...rest } = st.voice;
-  const { voice: _v, ...without } = st;
-  return Object.keys(rest).length === 0 ? without : { ...without, voice: rest };
-}
-
-/** The state of knowledge a note is written for: the scout, how he feels, the tags and the character words. A text written for another key (an older version's key among them) is stale. */
+/**
+ * The state of knowledge a note is written for: the scout, how he feels, the tags, the character words and the dates of the nights he would tell (so a new watched game asks again).
+ * A text written for another key (an older version's key among them) is stale.
+ */
 export function saidKey(rep: Report): string {
-  return [rep.said?.by ?? '', rep.said?.feeling ?? '', rep.strengths.map((x) => x.tag).join(','), rep.concerns.map((x) => x.tag).join(','), rep.character?.words.join(',') ?? ''].join('|');
+  return [
+    rep.said?.by ?? '', rep.said?.feeling ?? '', rep.strengths.map((x) => x.tag).join(','), rep.concerns.map((x) => x.tag).join(','), rep.character?.words.join(',') ?? '',
+    (rep.facts?.saw ?? []).map((x) => x.date).join(','),
+  ].join('|');
 }
 
-/** Keeps what the AI wrote for a prospect (cleaned); the same state comes back for an unknown prospect, an empty text or when the setting is off. */
+/** Keeps what the AI wrote for a prospect (cleaned); the same state comes back for an unknown prospect or an empty text. */
 export function keepSaid(st: LeagueState, prospectId: string, k: string, text: string): LeagueState {
   const t = clean(text);
-  if (st.voice?.ai !== true || t === '' || !(st.prospects ?? []).some((p) => p.id === prospectId)) return st;
-  return { ...st, voice: { ...st.voice, said: { ...st.voice.said, [prospectId]: { k, text: t } } } };
+  if (t === '' || !(st.prospects ?? []).some((p) => p.id === prospectId)) return st;
+  return { ...st, voice: { ...st.voice, said: { ...st.voice?.said, [prospectId]: { k, text: t } } } };
 }
 
 /** What the AI wrote for a prospect, only when it was written for this `k`. */

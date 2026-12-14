@@ -4,10 +4,13 @@ import prospectsJson from '@hockey/data/prospects.json';
 import compsJson from '@hockey/data/comps.json';
 import type { CompsFile } from '@hockey/data';
 import { loadFromJson, newLeague, saidFor, saidKey, saveToJson, staffView, TUNING, type LeagueState, type Prospect, type ProspectsFile, type Scout } from '../src/index';
-import { feelingOf, isBust, note, personasOf, piecesOf, speaks, standingOf, type NoteInput, type Persona } from '../src/scout-note';
+import { feelingOf, isBust, note, noteParts, orderOf, personasOf, piecesOf, speaks, standingOf, standoutOf, type NoteInput, type Persona } from '../src/scout-note';
 import { BITS, type Feeling } from '../src/scout-bits';
 import { parsePart } from '../src/scout-tags';
-import { findingsOf, foundOf, groupValues, knownOf, noteInput, report, writtenOf, type Report } from '../src/report';
+import { didOf, findingsOf, foundOf, groupValues, knownOf, noteInput, report, writtenOf, type Report } from '../src/report';
+import { lastGames, type GameLine } from '../src/games';
+import { fakeSim } from './helpers';
+import { simUntil } from '../src/index';
 import { CATALOGUE, ENTRY, profileOf } from '../src/report-findings';
 import { isRealProspect } from '../src/prospects';
 import { makeStaff, readOf } from '../src/scouting';
@@ -292,17 +295,33 @@ describe('which way a note leans', () => {
 });
 
 describe('a man at the top', () => {
-  it('no top man\'s note ends in a fine push, and every push said of a top man comes from push.top', () => {
+  const all = (Object.entries(BITS.push) as [string, readonly string[]][]).flatMap(([k, l]) => l.map((r) => [k, parsePart(r).text] as const));
+  const pushOf = (text: string, slots: Record<string, string>): string | null => {
+    for (const [k, t] of all) if (text.endsWith(` ${fill(t, slots)}`) || text === fill(t, slots)) return k;
+    return null;
+  };
+  it('every push on a top man he is fine with comes from push.top; no top man ever gets a fine push', () => {
     const top = noted().filter((x) => x.rep.standing === 'top');
     expect(top.length).toBeGreaterThan(20);
-    const all = (Object.entries(BITS.push) as [string, readonly string[]][]).flatMap(([k, l]) => l.map((r) => [k, parsePart(r).text] as const));
     let pushes = 0;
     for (const x of top) {
-      const text = x.rep.said!.text;
-      for (const r of BITS.push.fine) expect(text.endsWith(fill(parsePart(r).text, x.input.slots)), `${x.p.id}: ${text}`).toBe(false);
-      for (const [k, t] of all) if (text.endsWith(` ${fill(t, x.input.slots)}`) || text === fill(t, x.input.slots)) { expect(k, `${x.p.id}: ${text}`).toBe('top'); pushes++; }
+      const text = x.rep.said!.text, k = pushOf(text, x.input.slots);
+      expect(k, `${x.p.id}: ${text}`).not.toBe('fine');
+      if (x.input.feeling === 'fine' && k !== null) { expect(k, `${x.p.id}: ${text}`).toBe('top'); pushes++; }
     }
     expect(pushes).toBeGreaterThan(5);
+  });
+  it('a top man he feels must or for about keeps the must or for pushes (the urgency is the point)', () => {
+    let seen = { must: 0, for: 0 };
+    for (const x of sample.filter((y) => y.views === 5).slice(0, 400)) for (const feeling of ['must', 'for'] as const) {
+      const input = { ...x.input, feeling, standing: 'top' as const }, t = note(input);
+      if (t === null) continue;
+      const k = pushOf(t, input.slots);
+      if (k === null) continue;
+      expect(['top', 'fine'], `${x.p.id}: ${t}`).not.toContain(k);
+      if (!noteParts(input).flipped) { expect(k, `${x.p.id}: ${t}`).toBe(feeling); seen[feeling]++; }
+    }
+    expect(seen.must).toBeGreaterThan(20); expect(seen.for).toBeGreaterThan(20);
   });
 });
 
@@ -330,5 +349,206 @@ describe('a note is fixed', () => {
     expect(saidKey(r)).not.toBe(oldKey);
     expect(saidFor(loaded, x.p.id, saidKey(r))).toBeNull();
     expect(saidFor(loaded, x.p.id, oldKey)).toBe('Old voice text.');
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Task 2: what he saw and what he thinks
+
+/** The 2027 class of two seeds, half a season played (to January 20), each scout alone at 5 viewings, with three games of each man watched (one in each of the first three months). */
+const played: Seen[] = [];
+beforeAll(() => {
+  for (const seed of SEEDS) {
+    const st = simUntil(newLeague(leagueFile(), 'TOR', seed, { growth: true, prospects: file }), fakeSim(), { date: '2027-01-20' });
+    for (const s of st.scouts!) {
+      const w = alone(st, s, 5), seenIn: Record<string, number[]> = {};
+      for (const p of classOf(w)) seenIn[p.id] = [1, 1, 1];
+      const ws = { ...w, seenIn };
+      for (const p of classOf(ws)) played.push({ st: ws, p, views: 5, scout: s, rep: report(ws, p, past)!, input: noteInput(ws, p, past)!, view: staffView(ws, p) as Seen['view'] });
+    }
+  }
+}, 900000);
+
+const playedNoted = (): Seen[] => played.filter((x) => x.rep.said !== null);
+const SAW_RE = (['good', 'bad'] as const).flatMap((k) => BITS.saw[k].map((raw) => {
+  const esc = raw.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace('{did}', '(?<did>[a-z0-9 ]+?)').replace('{opp}', '(?<opp>.+?)');
+  return { k, raw, re: new RegExp(`(?:^|\\s)${esc}(?=\\s|$)`, 'i') };
+}));
+/** The night sentence of a note, with what it says, or null. */
+function sawIn(text: string): { k: 'good' | 'bad'; did: string; opp: string } | null {
+  for (const r of SAW_RE) { const m = r.re.exec(text); if (m !== null) return { k: r.k, did: m.groups!.did!, opp: m.groups!.opp! }; }
+  return null;
+}
+const PLUS_FEEL = ['must', 'for', 'fine'];
+const pts = (g: GameLine): number => g.g + g.a;
+
+describe('facts: what the page hands the AI', () => {
+  it('is null exactly when there is no note, over both samples', () => {
+    for (const x of [...sample, ...played]) expect(x.rep.facts === null, x.p.id).toBe(x.rep.said === null);
+  });
+
+  it('decides and other: known findings on the right sides, each the first plain piece of its finding, in piecesOf\'s order, at most 3 and 2', () => {
+    let n = 0;
+    for (const x of [...noted(), ...playedNoted()]) {
+      const f = x.rep.facts!, side = PLUS_FEEL.includes(x.input.feeling) ? 'plus' : 'minus', otherSide = side === 'plus' ? 'minus' : 'plus';
+      expect(f.decides.length).toBeLessThanOrEqual(3); expect(f.other.length).toBeLessThanOrEqual(2);
+      const keyOf = (s: 'plus' | 'minus', t: string): string => Object.entries(BITS[s]).find(([, l]) => l.includes(t))![0];
+      for (const [list, sd] of [[f.decides, side], [f.other, otherSide]] as const) {
+        const keys = list.map((t) => keyOf(sd, t));
+        for (const [i, t] of list.entries()) {
+          expect(t.includes('|') || t.includes('{'), t).toBe(false);
+          expect(BITS[sd][keys[i]!]!.find((r) => !r.includes('|') && !r.includes('{')), t).toBe(t);
+          expect(x.input.found.some((g) => g.key === keys[i] && g.side === sd), `${x.p.id} ${keys[i]}`).toBe(true);
+        }
+        const order = orderOf(x.input)[sd];
+        expect(keys, x.p.id).toEqual(order.slice(0, keys.length));
+        const said = [...new Set(piecesOf(x.input).filter((pc) => pc.side === sd).map((pc) => pc.key).filter((k) => keys.includes(k)))];
+        expect(said, x.p.id).toEqual(keys.filter((k) => said.includes(k)));
+      }
+      if (f.decides.length > 0) n++;
+    }
+    expect(n).toBeGreaterThan(300);
+  });
+
+  it('saw: only watched games of his, in the order his feeling asks for, did read off the game\'s line', () => {
+    let n = 0;
+    for (const x of playedNoted()) {
+      const seen = lastGames(x.st, x.p, 40).filter((g) => g.seen), f = x.rep.facts!, goalie = x.p.position === 'G';
+      expect(f.saw.length).toBeLessThanOrEqual(2);
+      const games = f.saw.map((s) => seen.find((g) => g.date === s.date && g.opponent === s.opponent && g.away === s.away)!);
+      for (const [i, s] of f.saw.entries()) { expect(games[i], `${x.p.id} ${s.date}`).toBeDefined(); expect(s.did).toBe(didOf(games[i]!, goalie)); }
+      if (seen.length === 0) { expect(f.saw).toEqual([]); continue; }
+      n++;
+      const score = (g: GameLine): number => (goalie ? (g.sa - g.ga) / g.sa : pts(g) * 1e4 + g.g * 100 + g.s);
+      const best = Math.max(...seen.map(score)), worst = Math.min(...seen.map(score));
+      if (x.input.feeling === 'must' || x.input.feeling === 'for') expect(score(games[0]!)).toBe(best);
+      else if (x.input.feeling === 'fine') { expect(score(games[0]!)).toBe(best); if (seen.length > 1) expect(score(games[1]!)).toBe(worst); }
+      else expect(score(games[0]!)).toBe(worst);
+      expect(f.seen).toBe(5);
+      expect(['low', 'medium', 'high']).toContain(f.sure);
+    }
+    expect(n).toBeGreaterThan(100);
+  });
+
+  it('season, rounds, comp and type read off the report and the line', () => {
+    for (const x of playedNoted()) {
+      const f = x.rep.facts!, line = x.p.lines[x.p.lines.length - 1]!;
+      if (x.p.position === 'G') expect(f.season).toMatch(/^\d+ games?, (\.\d{3}|1\.000)$/);
+      else expect(f.season).toBe(`${line[2]} game${line[2] === 1 ? '' : 's'}, ${line[3]} goal${line[3] === 1 ? '' : 's'}, ${line[4]} assist${line[4] === 1 ? '' : 's'}`);
+      expect(f.rounds).toEqual({ ours: Math.min(7, Math.ceil(x.view.ourRank / 32)), board: Math.min(7, Math.ceil(x.view.consensus / 32)) });
+      expect(f.comp).toBe(x.rep.comp?.name ?? null);
+      expect(f.becomes).toBe(x.rep.type);
+    }
+    for (const x of noted()) expect(x.rep.facts!.season).toBeNull();          // the season has not started
+  });
+
+  it('saidKey changes when the nights he would tell change', () => {
+    let changed = 0;
+    for (const x of playedNoted().slice(0, 200)) {
+      const more = { ...x.st, seenIn: { ...x.st.seenIn, [x.p.id]: [2, 2, 2, 1] } };
+      const r = report(more, more.prospects!.find((q) => q.id === x.p.id)!, past)!;
+      if (r.facts === null || r.said?.by !== x.rep.said!.by || r.said.feeling !== x.rep.said!.feeling) continue;
+      const a = x.rep.facts!.saw.map((s) => s.date).join(), b = r.facts.saw.map((s) => s.date).join();
+      if (a !== b) { changed++; expect(saidKey(r)).not.toBe(saidKey(x.rep)); } else expect(saidKey(r)).toBe(saidKey(x.rep));
+    }
+    expect(changed).toBeGreaterThan(5);
+  });
+});
+
+describe('a night he watched, in the note', () => {
+  it('between 30% and 70% of notes of men with a watched game carry a night sentence', () => {
+    const withGame = playedNoted().filter((x) => x.rep.facts!.saw.length > 0);
+    expect(withGame.length).toBeGreaterThan(200);
+    const share = withGame.filter((x) => sawIn(x.rep.said!.text) !== null).length / withGame.length;
+    console.log(`night share ${share.toFixed(3)} of ${withGame.length}`);
+    expect(share).toBeGreaterThanOrEqual(0.3); expect(share).toBeLessThanOrEqual(0.7);
+  });
+
+  it('every note stays under 260 characters with no slot left and joins as speech; a night sentence names only a game of his, its team and its line, good for his best and bad for his worst', () => {
+    let nights = 0;
+    for (const x of playedNoted()) {
+      const text = x.rep.said!.text;
+      // A team's name may hold a full stop ("Skelleftea Jr."): the joining bars read the note with the team named plainly.
+      let plainText = text;
+      for (const g of x.rep.facts!.saw) {
+        const bare = g.opponent.replace(/\.$/, '');                 // "Skelleftea Jr." ends a sentence with its own stop, or is followed by a comma
+        const esc = bare.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        plainText = plainText.replace(new RegExp(`${esc}\\.(?=,| [a-z])`, 'g'), 'Them').split(bare).join('Them');
+      }
+      expect(text.length).toBeLessThanOrEqual(260);
+      expect(text, `${x.p.id}: ${text}`).not.toMatch(/\.\.|\s[,.]/);          // a team ending in a stop ("Jr.") keeps one stop; "Jr., 19 saves" is right
+      grammar(plainText, x);
+      const s = sawIn(text);
+      if (s === null) { expect(noteParts(x.input).saw).toBeNull(); continue; }
+      nights++;
+      // The sentence told is a sentence of the bank filled with a game of his (the first night of his facts): its team and its line, nothing else.
+      const seen = lastGames(x.st, x.p, 40).filter((g) => g.seen), goalie = x.p.position === 'G', first = x.rep.facts!.saw[0]!;
+      const game = seen.find((g) => g.date === first.date && g.opponent === first.opponent)!;
+      expect(game, x.p.id).toBeDefined();
+      const k = PLUS_FEEL.includes(x.input.feeling) ? 'good' : 'bad';
+      const told = BITS.saw[k].map((r) => { const f = r.replace('{did}', didOf(game, goalie)).replace('{opp}', game.opponent).replace(/\.\./g, '.'); return f.charAt(0).toUpperCase() + f.slice(1); });
+      expect(told.some((t) => text.includes(t)), `${x.p.id}: ${text}`).toBe(true);
+      expect(told, x.p.id).toContain(noteParts(x.input).saw);
+      expect(s.k, `${x.p.id}: ${text}`).toBe(k);
+      expect(s.did.toLowerCase(), `${x.p.id}: ${text}`).toBe(first.did.toLowerCase());
+    }
+    expect(nights).toBeGreaterThan(100);
+  });
+});
+
+describe('fewer things, said with more weight', () => {
+  const count = (input: NoteInput): { n: number; leadPush: boolean } => {
+    const parts = noteParts(input);
+    return { n: parts.pieces.length + (parts.saw === null ? 0 : 1), leadPush: parts.lead !== null || parts.push !== null };
+  };
+  it('a note names at most two findings for talk 1 and 2 and three for talk 3 (a night counting as one); none is four long; with no lead and no push, at most two', () => {
+    let three = 0, bare = 0;
+    for (const x of [...sample.filter((y) => y.views === 5), ...played]) for (const talk of [1, 2, 3] as const) {
+      const input = { ...x.input, persona: { ...x.input.persona, talk } };
+      if (note(input) === null) continue;
+      const c = count(input);
+      expect(c.n, `${x.p.id} talk ${talk}`).toBeLessThanOrEqual(talk === 3 ? 3 : 2);
+      if (!c.leadPush) { bare++; expect(c.n, `${x.p.id} talk ${talk}`).toBeLessThanOrEqual(2); }
+      if (c.n === 3) three++;
+      const parts = noteParts(input);
+      expect([parts.lead, parts.pieces.length > 0 ? 'x' : null, parts.saw, parts.push].some((v) => v !== null)).toBe(true);
+    }
+    expect(three).toBeGreaterThan(50); expect(bare).toBeGreaterThan(50);
+  });
+
+  it('a man with a standout leads with its top piece and gives it room: no night sentence, at most one other piece', () => {
+    let n = 0;
+    for (const x of [...noted(), ...playedNoted()]) {
+      const key = standoutOf(x.input);
+      expect(x.rep.facts!.standout === null).toBe(key === null);
+      if (key === null) continue;
+      n++;
+      const parts = noteParts(x.input);
+      expect(parts.pieces[0]!.key, x.p.id).toBe(key);
+      expect(PART.get(parts.pieces[0]!.text)!.top, parts.pieces[0]!.text).toBe(true);
+      expect(parts.saw).toBeNull();
+      expect(parts.pieces.length).toBeLessThanOrEqual(2);
+      const body = x.rep.said!.text.toLowerCase(), first = fill(parts.pieces[0]!.text, x.input.slots).toLowerCase();
+      // Of his own side it stands in a sentence of its own; before what he holds against a man, it is the turn's first half.
+      if (parts.pieces.every((pc) => pc.side === 'plus')) expect(body, x.p.id).toContain(`${first}.`);
+      else expect(body, x.p.id).toContain(first);
+    }
+    const share = n / (noted().length + playedNoted().length);
+    console.log(`standout share ${share.toFixed(3)} (${n})`);
+    expect(n).toBeGreaterThan(10); expect(share).toBeLessThan(0.5);
+  });
+
+  it('a man he is against with only praise known hears the turn said: his note ends in a turn, never a bare against or bust push', () => {
+    let n = 0;
+    for (const x of sample.filter((y) => y.views === 5).slice(0, 600)) for (const feeling of ['against', 'bust'] as const) {
+      const input = { ...x.input, feeling, found: x.input.found.filter((f) => f.side === 'plus') };
+      const t = note(input);
+      if (t === null) continue;
+      n++;
+      const parts = noteParts(input);
+      expect(parts.flipped).toBe(true);
+      expect(BITS.turn.against.map((r) => parsePart(r).text), t).toContain(parts.push);
+    }
+    expect(n).toBeGreaterThan(100);
   });
 });

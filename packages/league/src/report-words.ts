@@ -1,6 +1,6 @@
 /**
  * What the report code still reads of the words: the conditions on a man's body (`Cond`, `Body`, `fits`) that the voice banks and the catalogue use, the words of a character
- * (`CHARACTER_WORDS`), the subject of each fact (`SUBJECT`) and the findings that cannot sit in one report (`CLASH`). The scouts' sentences live in `voices/`.
+ * (`CHARACTER_WORDS`), the subject of each fact (`SUBJECT`) and the findings that cannot sit in one report (`CLASH`). The scouts' pieces of talk live in `scout-bits.ts`.
  */
 export type Cond = 'tall' | 'tallest' | 'short' | 'light' | 'heavy' | 'F' | 'D' | 'C' | 'W' | 'G' | 'S';
 export type Body = { height: number; weight: number; position: string };
@@ -27,7 +27,7 @@ export function fits(need: readonly Cond[], body: Body): boolean {
 
 /** The words of a character line. */
 export const CHARACTER_WORDS = {
-  work: { up: 'Driven', down: 'Casual', mid: 'Steady', lazy: 'Lazy' }, timing: { up: 'Early', down: 'Late', mid: 'On time' }, bloom: 'Late bloomer', none: 'Neither here nor there',
+  work: { up: 'Driven', down: 'Casual', mid: 'Steady', lazy: 'Lazy' }, timing: { up: 'Early developer', down: 'Slow to develop', mid: 'On time' }, bloom: 'Late bloomer', none: 'Neither here nor there',
   person: {
     lead: 'Leader', loyal: 'Loyal', disloyal: 'Looks out for himself', ego: 'Egotistical', humble: 'Humble', room: 'Loved in the room', trouble: 'Trouble in the room',
     heart: 'Heart on his sleeve', keel: 'Even keel', quiet: 'Quiet', vocal: 'Vocal', dog: 'Dog on a bone',

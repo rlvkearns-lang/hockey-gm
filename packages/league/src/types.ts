@@ -350,8 +350,8 @@ export type LeagueState = {
   freeAgents?: FreeAgent[];
   /** Trades (needs the market): owned draft picks, offers, the block, the record. Absent: no trades and the draft is as before. */
   trade?: TradeState;
-  /** The AI voice: whether it is on, and what it wrote, by prospect id; `k` is the state of knowledge the text was written for. Absent: off, nothing written. Play never reads it. */
-  voice?: { ai?: true; said?: Record<string, { k: string; text: string }> };
+  /** What the AI voice wrote, by prospect id; `k` is the state of knowledge the text was written for. Absent: nothing written. Play never reads it (an old save's `ai` flag is ignored). */
+  voice?: { said?: Record<string, { k: string; text: string }> };
 };
 
 /** `original` is the team whose finish places the pick; `owner` is who uses it. */

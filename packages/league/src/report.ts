@@ -1,6 +1,6 @@
 /**
  * What a scouted prospect's report says: the type as the scout who saw him most reads it, tags (at most three strengths, two concerns), a character line, where he would take him, a comp
- * (an NHL player he is like, of today or the past) and, for some men, the lead scout's note. Everything is built from findings, each a reading of the make-up (`makeup.ts`: his ratings' points
+ * (an NHL player he is like, of today or the past) and, for some men, the lead scout's note with the facts he draws on (`Facts`: what he argues, the nights the staff watched, his doubts). Everything is built from findings, each a reading of the make-up (`makeup.ts`: his ratings' points
  * above or below his level, so a finding is true of the player he becomes), his facts, his personality and his character draws (the streams `growProspects` reads), with the scout's error:
  * a finding is misread with a chance that falls with the scout's viewings and ability (`TUNING.scouting.misread`), and the draw is fixed for the scout and the prospect. The catalogue of
  * likes and worries is `report-findings.ts`; the tags and the scout's note are `scout-note.ts` (the pieces of talk are `scout-bits.ts`). A real prospect (`isRealProspect`) and an unscouted
@@ -16,7 +16,8 @@ import { isRealProspect, prospectAge } from './prospects';
 import { staffView, type ScoutRead, type StaffRead, staffRead } from './scouting';
 import { CATALOGUE, ENTRY, profileOf } from './report-findings';
 import { CHARACTER_WORDS, CLASH, SUBJECT, type Body } from './report-words';
-import { feelingOf, isBust, note, personasOf, speaks, standingOf, tagsOf, type NoteInput, type Persona } from './scout-note';
+import { feelingOf, isBust, note, orderOf, personasOf, speaks, standingOf, standoutOf, tagsOf, type Night, type NoteInput, type Persona } from './scout-note';
+import { lastGames, type GameLine } from './games';
 import { BITS, type Feeling } from './scout-bits';
 import { TUNING } from './tuning';
 import type { ClubState, LeagueState, Prospect, Scout } from './types';
@@ -47,6 +48,22 @@ export type Report = {
   said: { by: string; text: string; feeling: Feeling } | null;
   /** The lists have him high and our staff does not believe it (`isBust`). */
   bust: boolean;
+  /** What the lead scout has to draw on when he speaks (the page hands it to the AI); null exactly when `said` is null. */
+  facts: Facts | null;
+};
+
+/** A game the staff watched: when, against whom, away or at home, and his line in words (`didOf`). */
+export type Saw = { date: string; opponent: string; away: boolean; did: string };
+/**
+ * What the lead scout knows and thinks of a man he speaks about. `decides`: the side he argues (good things for must / for / fine, bad for against / bust), the first plain piece of each
+ * known finding in the order he reaches for them, at most 3 (the first is the one thing); `other`: the other side, at most 2. `saw`: at most 2 games the staff watched this season (his best
+ * night first for a man he likes, his worst for one he does not, best then worst for a man he is fine with). `seen`: his own viewings. `season`: this season's line in words. `becomes`, `comp`:
+ * the card's type and comp when known. `sure`: the staff read's. `colleague`: the other scout who differs most from him in stars. `standout`: the label of his one outstanding strength.
+ * `rounds`: the round our rank and the board's fall in.
+ */
+export type Facts = {
+  decides: string[]; other: string[]; saw: Saw[]; seen: number; season: string | null; becomes: string | null; comp: string | null; sure: 'low' | 'medium' | 'high';
+  colleague: { name: string; side: 'higher' | 'lower' } | null; standout: string | null; rounds: { ours: number; board: number };
 };
 
 /** Which parts of a report are known: the steps `TUNING.scouting.reveal` by all viewings together, or the letters a trip learned (`g`: traits, likes and worries). */
@@ -356,13 +373,18 @@ export function report(st: LeagueState, p: Prospect, past?: readonly CompPlayer[
   // Nothing is said of a man the lead scout has seen too few times.
   const standing = by.views >= F.word.minViews ? standingOf(view.ourRank, view.consensus) : null;
   const feeling = feelingOf(standing, view);
-  let said: Report['said'] = null;
+  let said: Report['said'] = null, facts: Facts | null = null;
   if (speaks(st.seed, id, p.id, feeling, standing, by.views, persona)) {
-    const text = note({
+    const saw = sawOf(st, p, feeling);
+    const input: NoteInput = {
       seed: st.seed, scout: by.scout, persona, prospectId: p.id, body, feeling, standing, high: view.range[1] >= S.note.topCeil,
-      found: foundOf(findings, written, known), slots: { ...slotsOf(st, p, known.comp ? comp : null), board: String(view.consensus), ours: String(view.ourRank) },
-    });
-    if (text !== null) said = { by: by.scout.name, text, feeling };
+      found: foundOf(findings, written, known), slots: { ...slotsOf(st, p, known.comp ? comp : null), board: String(view.consensus), ours: String(view.ourRank) }, night: nightOf(saw[0], p),
+    };
+    const text = note(input);
+    if (text !== null) {
+      said = { by: by.scout.name, text, feeling };
+      facts = factsOf(st, p, input, saw, { read, by, view, type: known.type ? typeWord(stated) : null, comp });
+    }
   }
   return {
     by: by.scout.name, type: known.type ? typeWord(stated) : null,
@@ -370,7 +392,95 @@ export function report(st: LeagueState, p: Prospect, past?: readonly CompPlayer[
     views: read.reads.map((r) => ({ scout: r.scout.name, type: known.type ? typeWord(typeRead(st, p, r)) : null, stars: starsOf(r.ceil), seen: r.views })),
     known,
     strengths: tags.strengths.map((x) => ({ tag: x.tag, label: STRENGTH_LABEL[x.tag] })), concerns: tags.concerns.map((x) => ({ tag: x.tag, label: CONCERN_LABEL[x.tag] })),
-    standing, said, bust: isBust(view),
+    standing, said, bust: isBust(view), facts,
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The facts of a note
+
+const WORD = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+const inWords = (n: number): string => (n < 10 ? WORD[n]! : String(n));
+const plural = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`;
+
+/** His line in a game as a person says it: "two goals and an assist on five shots", "no points"; a goalie "31 saves on 33 shots". */
+export function didOf(g: GameLine, goalie: boolean): string {
+  if (goalie) return `${g.sa - g.ga} saves on ${g.sa} shots`;
+  const goals = g.g === 0 ? null : g.g === 1 ? 'a goal' : `${inWords(g.g)} goals`;
+  const assists = g.a === 0 ? null : g.a === 1 ? 'an assist' : `${inWords(g.a)} assists`;
+  const line = goals !== null && assists !== null ? `${goals} and ${assists}` : goals ?? assists ?? 'no points';
+  return g.s > 0 ? `${line} on ${inWords(g.s)} shot${g.s === 1 ? '' : 's'}` : line;
+}
+
+/** Which of two games was the better night: by points, then goals, then shots; a goalie by his share of saves. Positive when `a` is better. */
+function better(a: GameLine, b: GameLine, goalie: boolean): number {
+  if (goalie) return (a.sa === 0 ? 0 : (a.sa - a.ga) / a.sa) - (b.sa === 0 ? 0 : (b.sa - b.ga) / b.sa);
+  return a.g + a.a - (b.g + b.a) || a.g - b.g || a.s - b.s;
+}
+
+/** The games the staff watched this season that the lead scout would tell of: his best night first for a man he likes, his worst for one he does not, best then worst for a man he is fine with. */
+function sawOf(st: LeagueState, p: Prospect, feeling: Feeling): GameLine[] {
+  const seen = lastGames(st, p, 40).filter((g) => g.seen), goalie = p.position === 'G';
+  if (seen.length === 0) return [];
+  const best = [...seen].sort((a, b) => better(b, a, goalie)), worst = [...seen].sort((a, b) => better(a, b, goalie));
+  if (feeling === 'must' || feeling === 'for') return best.slice(0, 2);
+  if (feeling === 'against' || feeling === 'bust') return worst.slice(0, 2);
+  const low = worst.find((g) => g !== best[0]);
+  return low === undefined ? [best[0]!] : [best[0]!, low];
+}
+
+/** A game as a note can tell it: a skater's night with a point is good, one without is bad; a goalie's at .920 or better is good, under .900 bad. */
+function nightOf(g: GameLine | undefined, p: Prospect): Night | null {
+  if (g === undefined) return null;
+  const goalie = p.position === 'G', share = g.sa === 0 ? 0 : (g.sa - g.ga) / g.sa;
+  return { did: didOf(g, goalie), opponent: g.opponent, good: goalie ? share >= 0.92 : g.g + g.a > 0, bad: goalie ? share < 0.9 : g.g + g.a === 0 };
+}
+
+/** The draft round a rank falls in (32 a round), at most the seventh. */
+export const roundOf = (rank: number): number => Math.min(7, Math.ceil(rank / 32));
+
+/** The other scout with at least `findings.word.minViews` viewings whose stars for the man differ most from the lead scout's (the first on a tie); null when none differs. */
+export function colleagueOf(reads: readonly ScoutRead[], by: ScoutRead): Facts['colleague'] {
+  const mine = starsOf(by.ceil);
+  let best: { r: ScoutRead; d: number } | null = null;
+  for (const r of reads) {
+    if (r === by || r.scout.id === by.scout.id || r.views < F.word.minViews) continue;
+    const d = starsOf(r.ceil) - mine;
+    if (d !== 0 && (best === null || Math.abs(d) > Math.abs(best.d))) best = { r, d };
+  }
+  return best === null ? null : { name: best.r.scout.name, side: best.d > 0 ? 'higher' : 'lower' };
+}
+
+/** This season's line in words ("41 games, 22 goals, 30 assists"; a goalie "28 games, .914"); null before he has played. */
+function seasonOf(st: LeagueState, p: Prospect): string | null {
+  const line = p.lines[p.lines.length - 1];
+  if (line === undefined || line[0] !== firstYear(st.season) || line[2] <= 0) return null;
+  if (p.position === 'G') return `${plural(line[2], 'game')}, ${line[3] >= 1000 ? '1.000' : `.${String(line[3]).padStart(3, '0')}`}`;
+  return `${plural(line[2], 'game')}, ${plural(line[3], 'goal')}, ${plural(line[4], 'assist')}`;
+}
+
+const FACT_TAG: Record<string, StrengthTag> = { big: 'size', young: 'age', strongLeague: 'league', producer: 'numbers' };
+/** The label of a good finding, in the words of the card's chips (a character finding by its character word). */
+function labelOf(key: string): string {
+  if (key.startsWith('+')) return STRENGTH_LABEL[key.slice(1) as StrengthTag];
+  const e = ENTRY[key];
+  if (e === undefined || e.group === 'character') return WORD_OF_KEY[key] ?? key;
+  return STRENGTH_LABEL[(e.group === 'fact' ? FACT_TAG[key] : e.group) as StrengthTag] ?? key;
+}
+
+/** The first piece of a finding said of anyone (no prefix, no slot). */
+const plainPiece = (side: 'plus' | 'minus', key: string): string | undefined => BITS[side][key]?.find((r) => !r.includes('|') && !r.includes('{'));
+
+function factsOf(st: LeagueState, p: Prospect, input: NoteInput, saw: GameLine[], o: { read: StaffRead; by: ScoutRead; view: ReturnType<typeof staffView> & { scouted: true }; type: string | null; comp: Report['comp'] }): Facts {
+  const order = orderOf(input), side = input.feeling === 'must' || input.feeling === 'for' || input.feeling === 'fine' ? 'plus' : 'minus', other = side === 'plus' ? 'minus' : 'plus';
+  const pieces = (sd: 'plus' | 'minus', n: number): string[] => order[sd].map((k) => plainPiece(sd, k)).filter((t): t is string => t !== undefined).slice(0, n);
+  const stand = standoutOf(input), goalie = p.position === 'G';
+  return {
+    decides: pieces(side, 3), other: pieces(other, 2),
+    saw: saw.map((g) => ({ date: g.date, opponent: g.opponent, away: g.away, did: didOf(g, goalie) })),
+    seen: o.by.views, season: seasonOf(st, p), becomes: o.type, comp: o.comp?.name ?? null, sure: o.read.sure,
+    colleague: colleagueOf(o.read.reads, o.by), standout: stand === null ? null : labelOf(stand),
+    rounds: { ours: roundOf(o.view.ourRank), board: roundOf(o.view.consensus) },
   };
 }
 
@@ -408,9 +518,10 @@ export function noteInput(st: LeagueState, p: Prospect, past?: readonly CompPlay
   const findings = findingsOf(st, p, by), written = chooseWritten(findings), known = knownOf(st, p);
   const list = st.prospects ?? [];
   const comp = !known.comp ? null : list.includes(p) ? classComps(st, p.year, past).get(p.id) ?? null : compOf(st, p, typeRead(st, p, by), read.ceil, true, past);
+  const standing = standingOf(view.ourRank, view.consensus), feeling = feelingOf(standing, view);
   return {
     seed: st.seed, scout: by.scout, persona: personaOf(st, by.scout), prospectId: p.id, body: { height: p.height, weight: p.weight, position: p.position },
-    feeling: feelingOf(standingOf(view.ourRank, view.consensus), view), standing: standingOf(view.ourRank, view.consensus), high: view.range[1] >= S.note.topCeil,
-    found: foundOf(findings, written, known), slots: { ...slotsOf(st, p, comp), board: String(view.consensus), ours: String(view.ourRank) },
+    feeling, standing, high: view.range[1] >= S.note.topCeil,
+    found: foundOf(findings, written, known), slots: { ...slotsOf(st, p, comp), board: String(view.consensus), ours: String(view.ourRank) }, night: nightOf(sawOf(st, p, feeling)[0], p),
   };
 }

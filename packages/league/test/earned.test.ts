@@ -6,6 +6,7 @@ import type { CompsFile } from '@hockey/data';
 import { cancelSend, loadFromJson, newLeague, saveToJson, setSendFocus, simUntil, TUNING, type Focus, type LeagueState, type Prospect, type ProspectsFile } from '../src/index';
 import { monthGames } from '../src/games';
 import { report } from '../src/report';
+import { CHARACTER_WORDS } from '../src/report-words';
 import { dropGone, regionOfLeague, scoutMonth, sendScout, viewsOf } from '../src/scouting';
 import { stepDays } from '../src/season';
 import { fakeSim, leagueFile } from './helpers';
@@ -80,7 +81,8 @@ describe('steps by viewings', () => {
         if (r.known.character) {
           const [work, timing] = was.character.words;
           expect(r.character!.words).toContain(work === 'Driven' ? 'Driven' : work === 'Casual' ? (r.character!.words.includes('Lazy') ? 'Lazy' : 'Casual') : r.character!.words[0]);
-          if (timing === 'Early' || timing === 'Late') expect(r.character!.words).toContain(timing);
+          // The timing words of the pins are the first version's; they now read `Early developer` and `Slow to develop`.
+          if (timing === 'Early' || timing === 'Late') expect(r.character!.words).toContain(timing === 'Early' ? CHARACTER_WORDS.timing.up : CHARACTER_WORDS.timing.down);
         }
         if (r.known.comp) expect(r.comp).toEqual(was.comp);
         if (r.known.type) expect(r.views.every((v) => v.type === was.type || v.type !== null)).toBe(true);

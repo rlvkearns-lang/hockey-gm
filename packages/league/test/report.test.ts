@@ -7,7 +7,9 @@ import { draftSim, loadFromJson, newLeague, openSummer, saveToJson, setDraftAuto
 import { makeupOf, styleName } from '../src/makeup';
 import { estimatedCeil, isRealProspect, makeClass, publicRank, publicScore } from '../src/prospects';
 import { CHARACTER_WORDS } from '../src/report-words';
-import { candidates, groupValues, report, type CompPlayer } from '../src/report';
+import { candidates, colleagueOf, didOf, groupValues, report, roundOf, type CompPlayer } from '../src/report';
+import { starsOf as starsOfCeil } from '../src/potential';
+import type { GameLine } from '../src/games';
 import { makeStaff, ourBoard, readOf, scoutMonth, staffView, setAutoScout, type StaffView } from '../src/scouting';
 import { fakeSim, leagueFile } from './helpers';
 
@@ -404,3 +406,52 @@ describe('reads', () => {
 });
 
 export type { StaffView };
+
+describe('the facts of a note (Task 2)', () => {
+  const night = (o: Partial<GameLine>): GameLine => ({ date: '2027-01-09', opponent: 'Kelowna', away: true, g: 0, a: 0, s: 0, toi: '18:00', sa: 0, ga: 0, seen: true, ...o });
+  it('did: goals and assists in words, then the shots; a goalie his saves on shots', () => {
+    expect(didOf(night({ g: 2, a: 1, s: 5 }), false)).toBe('two goals and an assist on five shots');
+    expect(didOf(night({ g: 1, s: 1 }), false)).toBe('a goal on one shot');
+    expect(didOf(night({ a: 3, s: 12 }), false)).toBe('three assists on 12 shots');
+    expect(didOf(night({}), false)).toBe('no points');
+    expect(didOf(night({ s: 4 }), false)).toBe('no points on four shots');
+    expect(didOf(night({ g: 1, a: 2 }), false)).toBe('a goal and two assists');
+    expect(didOf(night({ sa: 33, ga: 2, toi: '60:00' }), true)).toBe('31 saves on 33 shots');
+  });
+  it('rounds: the round each rank falls in, at most the seventh', () => {
+    expect([1, 32, 33, 64, 65, 250].map(roundOf)).toEqual([1, 1, 2, 2, 3, 7]);
+  });
+  it('colleague: the other scout with enough viewings whose stars differ most, or nobody when all agree', () => {
+    const mk = (id: string, name: string): Scout => scout({ id, name });
+    const lead = { scout: mk('a', 'A A'), views: 6, ceil: 84, now: 40, err: 0, tilt: 0 };
+    const near = { scout: mk('b', 'B B'), views: 4, ceil: 78, now: 40, err: 0, tilt: 0 };
+    const far = { scout: mk('c', 'C C'), views: 1, ceil: 66, now: 40, err: 0, tilt: 0 };
+    expect(starsOfCeil(66)).toBeLessThan(starsOfCeil(78)); expect(starsOfCeil(78)).toBeLessThan(starsOfCeil(84));
+    expect(colleagueOf([lead, near, far], lead)).toEqual({ name: 'B B', side: 'lower' });          // the far one has seen him once: not enough
+    expect(colleagueOf([lead, { ...near, ceil: 84 }], lead)).toBeNull();
+    expect(colleagueOf([lead, { ...near, ceil: 94 }], lead)).toEqual({ name: 'B B', side: 'higher' });
+    expect(colleagueOf([lead, near, { ...far, views: 3 }], lead)).toEqual({ name: 'C C', side: 'lower' });
+  });
+  it('on a staff of two that both watched the class: a note\'s colleague is the other man when their stars differ, and facts are null exactly when there is no note', () => {
+    const a = scout({ id: 'scout1', name: 'First Man' }), b = scout({ id: 'scout2', name: 'Second Man', ability: 0.3 });
+    const viewings: Record<string, number[]> = {};
+    for (const p of classOf(base)) viewings[p.id] = [6, 3];
+    const st = { ...base, scouts: [a, b], viewings };
+    let notes = 0, differ = 0;
+    for (const p of classOf(st)) {
+      const r = report(st, p, past)!;
+      expect(r.facts === null).toBe(r.said === null);
+      if (r.facts === null) continue;
+      notes++;
+      const [va, vb] = r.views;
+      if (va!.stars !== vb!.stars) { differ++; expect(r.facts.colleague).toEqual({ name: 'Second Man', side: vb!.stars > va!.stars ? 'higher' : 'lower' }); }
+      else expect(r.facts.colleague).toBeNull();
+      expect(r.facts.seen).toBe(6);
+    }
+    expect(notes).toBeGreaterThan(10); expect(differ).toBeGreaterThan(0);
+  });
+  it('the timing words read as a person would say them', () => {
+    expect(CHARACTER_WORDS.timing.up).toBe('Early developer');
+    expect(CHARACTER_WORDS.timing.down).toBe('Slow to develop');
+  });
+});
