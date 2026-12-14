@@ -2,7 +2,7 @@
  * The Staff page's views, built in the worker: each scout with this season's viewings and his trips for next month, the season's totals, and (by scout) the men a trip
  * can be sent to. Made from the league's public reads only (`publicScout`, `staffView`, `report`, `publicRank`): a scout's `ability`, `leaning` and `sure` never reach a view.
  */
-import { TUNING, isRealProspect, publicRank, publicScout, report, staffView, tripGames, tripScout, type CompPlayer, type Focus, type LeagueState, type Prospect, type Region } from '@hockey/league';
+import { TUNING, VOICE_LABEL, isRealProspect, personasOf, publicRank, publicScout, report, staffView, tripGames, tripScout, type CompPlayer, type Focus, type LeagueState, type Persona, type Prospect, type Region } from '@hockey/league';
 import type { StaffPageView, StaffPickerView } from './protocol';
 import { classYear, ofOlderClass, sendMenu, stepLeft } from './views-prospects';
 
@@ -24,9 +24,15 @@ function pickable(st: LeagueState, scoutId: string, past?: readonly CompPlayer[]
   return out;
 }
 
+/** A scout's voice label and how much he talks (nothing shown for the middle). */
+function voiceOf(p: Persona | undefined): { voice: string; talk: 'Few words' | 'Talker' | null } {
+  return p === undefined ? { voice: '', talk: null } : { voice: VOICE_LABEL[p.voice], talk: p.talk === 1 ? 'Few words' : p.talk === 3 ? 'Talker' : null };
+}
+
 /** The Staff page. */
 export function staffPageView(st: LeagueState, past?: readonly CompPlayer[]): StaffPageView {
   const scouts = st.scouts ?? [];
+  const personas = personasOf(st.seed, scouts);
   const year = classYear(st);
   const members = (st.prospects ?? []).filter((p) => p.year === year);
   const byId = new Map((st.prospects ?? []).map((p) => [p.id, p] as const));
@@ -47,7 +53,7 @@ export function staffPageView(st: LeagueState, past?: readonly CompPlayer[]): St
     if (i >= 0) trips[i]!.push({ id, name: p.name, focus: st.sentFor?.[id] ?? null });
   }
   return {
-    scouts: scouts.map((s, i) => ({ ...publicScout(s), region: REGION_WORD[s.region], views: seenBy[i]!, players: playersBy[i]!, trips: trips[i]!,
+    scouts: scouts.map((s, i) => ({ ...publicScout(s), region: REGION_WORD[s.region], ...voiceOf(personas.get(s.id)), views: seenBy[i]!, players: playersBy[i]!, trips: trips[i]!,
       owed: trips[i]!.reduce((a, t) => a + tripGames(t.focus), 0), month: TUNING.scouting.perMonth, canPick: pickable(st, s.id, past, true).length > 0 })),
     auto: st.autoScout !== false, canSend: stepLeft(st),
     season: { views, players, gems },

@@ -38,14 +38,13 @@ export type Report = {
   /** Which parts the staff knows (by viewings or a trip), so a page can tell "not known yet" from "known, and nothing to say". */
   known: { type: boolean; traits: boolean; likes: boolean; worries: boolean; comp: boolean; character: boolean };
   /**
-   * The tags (at most 3 strengths, 2 concerns) and the paragraph of the scout who saw him most, in his voice (`scout-voice.ts`); empty or null while too little is known. Always filled by `report()`;
-   * optional in the type only until the page (Task 4) builds them too (`apps/game`'s panel test writes a `Report` by hand).
+   * The tags (at most 3 strengths, 2 concerns) and the paragraph of the scout who saw him most, in his voice (`scout-voice.ts`); empty or null while too little is known. Always filled by `report()`.
    */
-  strengths?: { tag: StrengthTag; label: string }[];
-  concerns?: { tag: ConcernTag; label: string }[];
+  strengths: { tag: StrengthTag; label: string }[];
+  concerns: { tag: ConcernTag; label: string }[];
   /** Where our staff has him against the board; null until the lead scout has seen him `findings.word.minViews` times. */
-  standing?: Standing | null;
-  said?: { by: string; voice: VoiceId; text: string } | null;
+  standing: Standing | null;
+  said: { by: string; voice: VoiceId; text: string } | null;
 };
 
 /** Which parts of a report are known: the steps `TUNING.scouting.reveal` by all viewings together, or the letters a trip learned (`g`: traits, likes and worries). */

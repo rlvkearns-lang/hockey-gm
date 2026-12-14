@@ -4,7 +4,7 @@ import leagueJson from '@hockey/data/league.json';
 import prospectsJson from '@hockey/data/prospects.json';
 import compsJson from '@hockey/data/comps.json';
 import type { CompsFile } from '@hockey/data';
-import type { LeagueFile, ProspectsFile } from '@hockey/league';
+import { VOICE_LABEL, type LeagueFile, type ProspectsFile } from '@hockey/league';
 import type { DraftBoardView, FromWorker, ProspectPanelView, Request } from '../protocol';
 import { createHandler } from '../worker';
 import type { App } from './app';
@@ -141,14 +141,16 @@ describe('the scouting table after four months', () => {
     const again = await page(draftPage, app);
     expect(again.querySelector('.pp')!.getAttribute('data-prospect')).toBe(id);
   });
-  it('a gem\'s panel carries the gem line; a scout\'s word sits in its own box with his name', async () => {
+  it('a gem\'s panel carries the gem line; a scout\'s paragraph sits in its own box with NAME · VOICE', async () => {
     const { app } = open(midSeason);
     const root = await page(draftPage, app);
     pick(select(root, 'Show'), 'word');
     await click(rows(root)[0]!.querySelector('a.plink')!);
     const word = root.querySelector('.pp .pp-word')!;
-    expect(word.querySelector('.pp-quote')!.textContent).toMatch(/^“.+”$/);
-    expect(word.querySelector('.pp-by')!.textContent).toMatch(/^[\p{Lu} .'-]+$/u);
+    const said = (await app.client.get({ kind: 'prospectPanel', id: root.querySelector('.pp')!.getAttribute('data-prospect')! })).report!.said!;
+    expect(word.querySelector('.pp-quote')!.textContent).toBe(said.text);
+    expect(word.querySelector('.pp-by')!.textContent).toBe(`${said.by.toUpperCase()} · ${VOICE_LABEL[said.voice].toUpperCase()}`);
+    expect(root.querySelector('.pp .pp-note')).toBeNull();
     pick(select(root, 'Show'), 'gems');
     await click(rows(root)[0]!.querySelector('a.plink')!);
     expect(root.querySelector('.pp-head')!.textContent).toMatch(/^◆ .+ · \d+ SPOTS HIGHER · SEEN \d+×/);
@@ -200,18 +202,29 @@ describe('the comp line', () => {
   const view = (comp: { id: string | null; name: string } | null): ProspectPanelView => ({
     row: { id: 'p1', name: 'A Name', position: 'C', age: 18, country: 'CAN', team: 'T', league: 'OHL', grade: 'B', gp: 10, g: 1, a: 2, p: 3, savePct: null, s: 1, plusMinus: 0, pim: 0, rank: 5, type: 'Playmaker', stars: 3, range: [70, 80], role: 'Top-six forward', now: 60, sure: 'medium', seen: 3, scouted: true, gem: false, word: false, sent: false, club: null, picked: null, starred: false, mine: false, real: false, comp: null, ourRank: 4, sentFor: null },
     headline: ['SEEN 3×'], ourRank: 4, consensus: 5, real: false, bio: { height: 72, weight: 180, shoots: 'L' }, games: [], season: [], league: { name: 'OHL', grade: 'B', ppg: '0.30' }, canSend: false, canDraft: false, sendMenu: ['potential', 'type'],
-    report: { by: 'S', type: 'Playmaker', traits: ['x'], likes: [], worries: [], character: { words: ['a', 'b'], note: 'n' }, take: 4, comp, word: null, views: [{ scout: 'S', type: 'Playmaker', stars: 3, seen: 3 }], known: { type: true, traits: true, likes: true, worries: true, comp: true, character: true } },
+    report: { by: 'S', type: 'Playmaker', traits: ['x'], likes: [], worries: [], character: { words: ['a', 'b'], note: 'n' }, take: 4, comp, word: null, views: [{ scout: 'S', type: 'Playmaker', stars: 3, seen: 3 }], known: { type: true, traits: true, likes: true, worries: true, comp: true, character: true },
+      strengths: [], concerns: [], standing: null, said: null },
   });
   const opts = { onStar: async () => {}, onSend: async () => {}, card: true };
-  it('the traits are the first lines of Likes, not boxes of their own (the owner, 2026-12-08)', () => {
+  it('Likes, Worries and the character note are no longer drawn; strengths and concerns are chips', () => {
     const v = view(null);
-    v.report!.traits = ['High hockey sense', 'Soft hands']; v.report!.likes = ['Wins draws'];
+    v.report!.strengths = [{ tag: 'hands', label: 'Hands' }, { tag: 'mind', label: 'Mind' }];
+    v.report!.concerns = [{ tag: 'physical', label: 'Physical' }];
     const el = prospectPanel(v, opts);
-    expect(el.querySelector('.pp-chips')).toBeNull();
-    const likes = [...el.querySelectorAll('.pp-sec')].find((x) => x.querySelector('h2')?.textContent === 'Likes')!;
-    expect([...likes.querySelectorAll('.li span:last-child')].map((x) => x.textContent)).toEqual(['High hockey sense', 'Soft hands', 'Wins draws']);
-    v.report!.likes = [];
-    expect([...prospectPanel(v, opts).querySelectorAll('.li')].length).toBe(2);
+    expect([...el.querySelectorAll('.pp-sec h2')].map((x) => x.textContent)).toEqual(['Comp', 'Strengths', 'Concerns', 'Character', 'Scouts']);
+    expect([...el.querySelectorAll('span.chip.chip-up')].map((x) => x.textContent)).toEqual(['Hands', 'Mind']);
+    expect([...el.querySelectorAll('span.chip.chip-down')].map((x) => x.textContent)).toEqual(['Physical']);
+    expect([...el.querySelectorAll('.pp-char span.chip')].map((x) => x.textContent)).toEqual(['a', 'b']);
+    expect(el.querySelector('.pp-note')).toBeNull();
+    expect(el.querySelector('.li')).toBeNull();
+  });
+  it('a paragraph holding markup is shown as text', () => {
+    const v = view(null);
+    v.report!.said = { by: 'Ann Lee', voice: 'plain', text: 'He is <b>good</b>.' };
+    const el = prospectPanel(v, opts);
+    expect(el.querySelector('.pp-quote b')).toBeNull();
+    expect(el.querySelector('.pp-quote')!.textContent).toBe('He is <b>good</b>.');
+    expect(el.querySelector('.pp-by')!.textContent).toBe(`ANN LEE · ${VOICE_LABEL.plain.toUpperCase()}`);
   });
   it('a league player is a link to his page', () => {
     const el = prospectPanel(view({ id: '8471675', name: 'Sidney Crosby' }), opts);

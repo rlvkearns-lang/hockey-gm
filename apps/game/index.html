@@ -919,10 +919,12 @@ button.tb[aria-pressed="true"] { background: var(--text); color: var(--bg); bord
 .pp .li .plus { color: var(--win); font-weight: 600; }
 .pp .li .minus { color: var(--loss); font-weight: 600; }
 .pp-comp-name { font: 600 15px/1.3 var(--sans); }
-.pp-char { font: 600 15px/1.3 var(--sans); }
-.pp-note { margin-top: 4px; font-size: 14px; line-height: 1.35; }
+.pp-chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.pp span.chip { min-width: 0; max-width: 100%; padding: 4px 8px; border-radius: 6px; font: 600 12px/1.2 var(--sans); letter-spacing: .02em; text-align: left; overflow-wrap: anywhere; background: var(--raised); border: 1px solid var(--line-strong); color: var(--text); }
+.pp span.chip.chip-up { color: var(--win); border-color: var(--win); }
+.pp span.chip.chip-down { color: var(--loss); border-color: var(--loss); }
 .pp-word { border: 1px solid var(--note); background: var(--note-bg); padding: 11px 14px; }
-.pp-quote { font: italic 500 16px/1.35 var(--serif); color: var(--note-ink); }
+.pp-quote { font: italic 500 16px/1.35 var(--serif); color: var(--note-ink); overflow-wrap: anywhere; }
 .pp-by { margin-top: 7px; font: 500 12px/1 var(--mono); color: var(--note); }
 .pp-scout { display: grid; grid-template-columns: minmax(0, 1fr) 44px; align-items: baseline; gap: 4px 12px; padding: 4px 0; font-size: 14px; }
 .pp-scout.three { grid-template-columns: minmax(0, 1fr) 44px 76px; }
@@ -1087,6 +1089,7 @@ table.staff tr.staff-scout td { border-bottom: 0; padding-bottom: 4px; }
 table.staff tr.staff-trips td { padding: 0 0 14px; }
 table.staff td.staff-name { font-weight: 600; }
 .staff-over { color: var(--note); }
+.staff-voice { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 2px; font: 500 11px/1.3 var(--mono); letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
 .staff-sub { display: none; font: 400 12px/1.3 var(--sans); color: var(--muted); }
 .staff-detail { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; max-width: 100%; }
 /* A trip: the man, what to learn, Cancel; in columns, so the selects line up under each other. */

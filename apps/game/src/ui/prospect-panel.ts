@@ -1,11 +1,11 @@
 /**
  * A prospect's panel, drawn from `ProspectPanelView` (what the user's staff knows): the headline marks, name, stars, who he is, the Report / Games switch, the
- * report (our rank, consensus, range and how sure, comp, likes (his traits first), worries, character, the scout's word, the scouts who saw him) or the games, and the buttons.
+ * report (our rank, consensus, range and how sure, comp, strengths and concerns as chips, character as chips, the scout's paragraph with NAME · VOICE, the scouts who saw him) or the games, and the buttons.
  * Beside the Draft board at 1280 and wider; under its controls as a sheet that closes on a phone; full width on the prospect card. A prospect nobody has watched
  * says "Not scouted" and offers "Send a scout"; a real prospect has numbers and no written part. Labels and numbers only: the report's lines are the scout's.
  */
 import { pct3 } from '../format';
-import type { Focus } from '@hockey/league';
+import { VOICE_LABEL, type Focus } from '@hockey/league';
 import type { ProspectPanelView } from '../protocol';
 import { h, stars } from './dom';
 
@@ -50,12 +50,11 @@ const memory: { tab: 'report' | 'games' } = { tab: 'report' };
 
 const num = (value: string | number, label: string): HTMLElement => h('span', { class: 'pp-num' }, h('b', null, String(value)), h('i', null, label));
 
-/** A part of the report: its heading, then its lines; "?" while it is not known yet, a dash when it is known and there is nothing in it. */
-function list(title: string, items: string[], mark: '+' | '−', known: boolean): HTMLElement {
+/** A part of the report as chips: "?" while it is not known yet, a dash when it is known and there is nothing in it. */
+function chips(title: string, items: string[], cls: string, known: boolean, wrap = ''): HTMLElement {
   if (!known) return h('div', { class: 'pp-sec pp-unknown' }, h('h2', null, title), h('div', { class: 'pp-q-line faint' }, '?'));
   if (items.length === 0) return h('div', { class: 'pp-sec pp-none' }, h('h2', null, title), h('div', { class: 'pp-q-line faint' }, DASH));
-  return h('div', { class: 'pp-sec' }, h('h2', null, title),
-    ...items.map((t) => h('div', { class: 'li' }, h('span', { class: mark === '+' ? 'plus' : 'minus', 'aria-hidden': 'true' }, mark), h('span', null, t))));
+  return h('div', { class: 'pp-sec' }, h('h2', null, title), h('div', { class: `pp-chips ${wrap}`.trim() }, ...items.map((t) => h('span', { class: `chip ${cls}`.trim() }, t))));
 }
 
 function reportPart(v: ProspectPanelView): HTMLElement[] {
@@ -72,11 +71,12 @@ function reportPart(v: ProspectPanelView): HTMLElement[] {
       !k.comp ? h('div', { class: 'pp-q-line faint' }, '?')
         : rep.comp === null ? h('div', { class: 'pp-q-line faint' }, DASH)
           : h('div', { class: 'pp-comp-name' }, rep.comp.id === null ? h('span', null, rep.comp.name) : h('a', { href: `#/player/${encodeURIComponent(rep.comp.id)}`, class: 'plink' }, rep.comp.name))),
-    list('Likes', [...rep.traits, ...rep.likes], '+', k.likes || k.traits), list('Worries', rep.worries, '−', k.worries),
+    chips('Strengths', rep.strengths.map((x) => x.label), 'chip-up', k.likes || k.traits),
+    chips('Concerns', rep.concerns.map((x) => x.label), 'chip-down', k.worries),
     rep.character === null
       ? h('div', { class: `pp-sec ${k.character ? 'pp-none' : 'pp-unknown'}` }, h('h2', null, 'Character'), h('div', { class: 'pp-q-line faint' }, k.character ? DASH : '?'))
-      : h('div', { class: 'pp-sec' }, h('h2', null, 'Character'), h('div', { class: 'pp-char' }, rep.character.words.join(' · ')), h('div', { class: 'pp-note muted' }, rep.character.note)),
-    rep.word === null ? null : h('div', { class: 'pp-word' }, h('div', { class: 'pp-quote' }, `“${rep.word.text}”`), h('div', { class: 'pp-by' }, rep.word.by.toUpperCase())),
+      : chips('Character', rep.character.words, '', true, 'pp-char'),
+    rep.said === null ? null : h('div', { class: 'pp-word' }, h('div', { class: 'pp-quote' }, rep.said.text), h('div', { class: 'pp-by' }, `${rep.said.by.toUpperCase()} · ${VOICE_LABEL[rep.said.voice].toUpperCase()}`)),
     scoutsPart(v),
   );
   return out.filter((x): x is HTMLElement => x !== null);

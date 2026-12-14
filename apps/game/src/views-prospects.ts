@@ -34,7 +34,7 @@ function rowOf(st: LeagueState, p: Prospect, rank: number | null, past?: readonl
     rank,
     type: r === null ? null : r.type,
     stars: v.scouted ? v.stars : null, range: v.scouted ? v.range : null, role: v.scouted ? v.role : null, now: v.scouted ? v.now : null, sure: v.scouted ? v.sure : null,
-    seen: v.seen, scouted: v.scouted, gem: v.scouted && v.gem !== null && !isRealProspect(p) && !old, word: r !== null && r.word !== null, sent: st.sent?.includes(f.id) === true,
+    seen: v.seen, scouted: v.scouted, gem: v.scouted && v.gem !== null && !isRealProspect(p) && !old, word: r !== null && r.said !== null && (r.standing === 'up' || r.standing === 'sleeper' || r.standing === 'down'), sent: st.sent?.includes(f.id) === true,
     club: f.club, picked: f.picked === null ? null : { year: f.year, round: f.picked[0], overall: f.picked[1] },
     starred: st.starred?.includes(f.id) === true, mine: f.club === st.userClub, real: isRealProspect(p),
     comp: r === null || r.comp === null ? null : r.comp.name, ourRank: v.scouted && !old ? v.ourRank : null, sentFor: st.sentFor?.[f.id] ?? null,

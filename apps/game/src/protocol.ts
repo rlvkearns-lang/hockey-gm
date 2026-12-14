@@ -593,7 +593,7 @@ export type ProspectRow = {
   rank: number | null;
   /** The staff's reading: null until a scout has watched him. `now` is his level now (the tick of the range bar). */
   type: string | null; stars: number | null; range: [number, number] | null; role: string | null; now: number | null; sure: 'low' | 'medium' | 'high' | null;
-  /** How often our scouts saw him; whether the staff has a read; a gem; a scout's word in his report; a scout is sent for him. */
+  /** How often our scouts saw him; whether the staff has a read; a gem; a scout's paragraph in his report that differs from the board (his take is up, a sleeper or down); a scout is sent for him. */
   seen: number; scouted: boolean; gem: boolean; word: boolean; sent: boolean;
   /** Who holds his rights (a team id); null: not picked. */
   club: string | null; picked: { year: number; round: number; overall: number } | null;
@@ -659,7 +659,7 @@ export type ProspectView = ProspectRow & {
  * is the games his trips are owed, `month` the games he has in a month (a trip over it is carried to the next month), `canPick` that his picker has a man. No scout's ability, leaning or sureness is here. `canSend`: a monthly step is left, so a trip can be sent.
  */
 export type StaffPageView = {
-  scouts: { id: string; name: string; region: string; views: number; players: number; trips: { id: string; name: string; focus: Focus | null }[]; owed: number; month: number; canPick: boolean }[];
+  scouts: { id: string; name: string; region: string; voice: string; talk: 'Few words' | 'Talker' | null; views: number; players: number; trips: { id: string; name: string; focus: Focus | null }[]; owed: number; month: number; canPick: boolean }[];
   auto: boolean; canSend: boolean;
   season: { views: number; players: number; gems: number };
 };

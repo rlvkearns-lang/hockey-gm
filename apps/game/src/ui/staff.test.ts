@@ -36,6 +36,16 @@ describe('the table, the figures and the switch', () => {
       [String(v.season.views), 'VIEWINGS'], [String(v.season.players), 'PLAYERS SEEN'], [String(v.season.gems), 'GEMS']]);
     expect(v.season.views).toBeGreaterThan(0);
   });
+  it('under each scout\'s name: his voice label (seven different) and Few words / Talker when he is one', async () => {
+    const rg = open(midSeason);
+    const root = await page(staffPage, rg.app);
+    const v = staffOf(rg);
+    const labels = all(root, 'tr.staff-scout').map((tr) => all(tr, '.staff-voice span').map(text));
+    expect(labels.map((l) => l[0])).toEqual(v.scouts.map((s) => s.voice));
+    expect(new Set(labels.map((l) => l[0])).size).toBe(7);
+    labels.forEach((l, i) => expect(l.slice(1)).toEqual(v.scouts[i]!.talk === null ? [] : [v.scouts[i]!.talk]));
+    expect(v.scouts.every((s) => s.talk === null || s.talk === 'Few words' || s.talk === 'Talker')).toBe(true);
+  });
   it('says nothing else: no club, no hiring or salaries, no explaining sentence', async () => {
     const rg = open(midSeason);
     const root = await page(staffPage, rg.app);

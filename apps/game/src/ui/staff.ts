@@ -131,7 +131,8 @@ export async function staffPage(app: App, root: HTMLElement): Promise<void> {
       }, 'Send a scout');
       return [
         h('tr', { class: 'staff-scout', 'data-scout': s.id },
-          h('td', { class: 'staff-name' }, s.name, h('span', { class: 'staff-sub' }, s.region)),
+          h('td', { class: 'staff-name' }, s.name, h('span', { class: 'staff-sub' }, s.region),
+            h('div', { class: 'staff-voice' }, h('span', null, s.voice), s.talk === null ? null : h('span', null, s.talk))),
           h('td', { class: 'staff-region' }, s.region),
           h('td', { class: 'num' }, String(s.views)), h('td', { class: 'num' }, String(s.players)),
           h('td', { class: 'num' }, String(s.trips.length)),

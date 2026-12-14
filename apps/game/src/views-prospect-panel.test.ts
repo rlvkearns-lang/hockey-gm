@@ -79,6 +79,15 @@ describe('after four months', () => {
     expect(sk.every((r) => r.s !== null && r.s >= 0 && r.pim !== null && r.pim >= 0 && r.plusMinus !== null)).toBe(true);
     expect(sk.some((r) => r.s! > 0)).toBe(true);
   });
+  it('a row\'s word is true only when the scout said something and his take differs from the board', () => {
+    const rows = draftBoardView(four, PAST).rows.filter((r) => r.scouted);
+    for (const r of rows.slice(0, 60)) {
+      const rep = prospectPanelView(four, r.id, PAST).report;
+      const differs = rep !== null && rep.said !== null && (rep.standing === 'up' || rep.standing === 'sleeper' || rep.standing === 'down');
+      expect(r.word, r.id).toBe(differs);
+    }
+    expect(rows.some((r) => !r.word && prospectPanelView(four, r.id, PAST).report?.standing === 'agree')).toBe(true);
+  });
   it('no row, panel or card carries a secret key, at any depth', () => {
     const board = draftBoardView(four, PAST);
     const ids = board.rows.filter((r) => r.scouted).slice(0, 25).map((r) => r.id);
