@@ -459,6 +459,12 @@ export const TUNING = {
      * `bestProspects` best prospects), a man it got within `holdDays`. A refusal for value within `counterGap` of what it gives names a counter. `offerDays`: how long an offer to the GM waits.
      */
     ai: { margin: 0.05, fade: [1, 0.9, 0.75, 0.5], spot: 3, sanity: 0.2, keepBest: 3, youngAge: 24, youngBest: 5, bestProspects: 2, holdDays: 30, counterGap: 0.25, offerDays: 3 },
+    /**
+     * Computer teams' own trades and their offers to the GM (trade-day.ts): the mean attempts a day, `early` from day 0 rising in a line over the `lastDays` before the deadline to `late`, `deadline` on
+     * deadline day, `draft` the day the draft opens, `summer` on each free-agency day and when the summer completes; the weights of a rental / hockey / cap trade; `rentalAge`: a man this old or older
+     * on an ending contract is a rental; `blockLift`: a team on the GM's block is this much likelier as a partner; `maxOffers`: offers waiting at once.
+     */
+    day: { early: 0.12, late: 2.5, lastDays: 10, deadline: 10, draft: 6, summer: 0.5, rental: 0.5, hockey: 0.3, cap: 0.2, rentalAge: 27, blockLift: 2, maxOffers: 3 },
   },
   /** The draft clock (draft-wait.ts), in real seconds. */
   draftClock: {

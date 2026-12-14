@@ -1,0 +1,301 @@
+/**
+ * Computer teams' own trades and their offers to the GM (leagues made with `trades`). `tradeDay` is the one step a day: it lets offers that ran out or stopped being legal lapse, then makes the
+ * day's attempts. An attempt is a rental (a team out of the race sells a man on an ending contract to a team in it), a hockey trade (two teams' needs fit; the lower side adds a pick) or a cap
+ * trade (a team at its limit sends the man it values least, with a pick, to the team with the most room). Every attempt goes through `answer` and the rules of `cannotTrade`; when one of the
+ * two teams is the GM's and nobody asked for a staff, the deal becomes an offer to him instead. Draws come from the stream `trade:day:<season>:<day>` (a summer step adds its name), and
+ * `tradeDay` runs once for each (season, day, step): the key is kept in `trade.ran`. States are replaced, never edited.
+ */
+import { streamOf } from './growth';
+import { capNext, upperFor } from './market';
+import { places } from './standings';
+import { pushNews } from './season';
+import { TUNING } from './tuning';
+import { groupOf } from './value';
+import { cannotTrade, deadlineDay, listOf, makeTrade, moved, tradeOpen, tradeStamp } from './trade';
+import { answer, assetKey, dealKey, heldFor, offerFor, ownAssets, plain, untouchable, val } from './trade-ai';
+import { directionIn, fills, needsOf, playerValue } from './trade-value';
+import type { Asset, ClubState, Deal, LeaguePlayer, LeagueState, TradeOffer, TradeRecord } from './types';
+
+const T = TUNING.trade.day;
+const DRESS = { F: TUNING.dress.forwards, D: TUNING.dress.defence, G: TUNING.dress.goalies };
+/** How many of the closest pairs of a hockey attempt are tried against the rules. */
+const PAIRS = 30;
+type Kind = NonNullable<TradeRecord['kind']>;
+type Step = 'season' | 'draft' | 'resign' | 'fa' | 'done';
+type Plan = { deal: Deal; kind: Kind };
+
+/** The step of the calendar the state is in: the season, or a part of the summer (`draft`: from the summer's opening until the re-signing window). */
+function stepOf(st: LeagueState): Step {
+  if (st.offseason === null) return 'season';
+  const m = st.market?.step;
+  return m === 'resign' ? 'resign' : m === 'fa' ? 'fa' : m === 'done' ? 'done' : 'draft';
+}
+
+/** The mean attempts of the day: `early` from day 0, a straight line over the `lastDays` before the deadline up to `late`, `deadline` on deadline day, then the summer's steps. */
+function meanOf(st: LeagueState, step: Step): number {
+  if (!tradeOpen(st)) return 0;
+  if (step === 'draft') return T.draft;
+  if (step === 'fa' || step === 'done') return T.summer;
+  if (step === 'resign') return 0;
+  const dl = deadlineDay(st), first = dl - T.lastDays;
+  if (st.day >= dl) return T.deadline;
+  return st.day <= first ? T.early : T.early + ((T.late - T.early) * (st.day - first)) / T.lastDays;
+}
+
+/** The day's stream: `trade:day:<season>:<day>` in the season; a summer step adds its name (the free-agency days and the completion share no day number otherwise). */
+const dayStream = (st: LeagueState, step: Step): (() => number) =>
+  streamOf(st.seed, 'trade', `trade:day:${st.season}:${tradeStamp(st)}${step === 'season' ? '' : ':' + step}`);
+
+/** `floor(mean)` attempts plus one more with the probability of the fraction (one draw). */
+const countOf = (mean: number, r: () => number): number => {
+  const whole = Math.floor(mean);
+  return whole + (r() < mean - whole ? 1 : 0);
+};
+
+/** The attempts the day brings: seeded, 0 when the window is closed. */
+export function attemptsToday(st: LeagueState): number {
+  const step = stepOf(st);
+  const mean = meanOf(st, step);
+  return mean === 0 ? 0 : countOf(mean, dayStream(st, step));
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Small things
+// ---------------------------------------------------------------------------------------------------------------------
+
+const clubOf = (st: LeagueState, id: string): ClubState => st.clubs.find((c) => c.id === id)!;
+const manOf = (c: ClubState, id: string): LeaguePlayer => c.players.find((p) => p.id === id)!;
+const asMan = (id: string): Asset => ({ kind: 'player', id });
+
+/** A man who can be in a deal: a contract, and not one whose contract ends this summer. */
+const movable = (st: LeagueState, p: LeaguePlayer): boolean => p.contract !== null && !(st.offseason !== null && p.expiring === true);
+
+/** One draw among `list` by weight (the list's order is the tie order). */
+function drawBy<X>(r: () => number, list: X[], weight: (x: X) => number): X {
+  const total = list.reduce((s, x) => s + weight(x), 0);
+  let u = r() * total;
+  for (const x of list) { u -= weight(x); if (u < 0) return x; }
+  return list[list.length - 1]!;
+}
+
+/** Whether the deal leaves a team under the dressing numbers (the summer's last step checks it: nothing fills a team after it). */
+function leavesShort(st: LeagueState, deal: Deal): boolean {
+  for (const id of [deal.from, deal.to]) {
+    const c = clubOf(st, id);
+    const n = { F: 0, D: 0, G: 0 };
+    for (const p of c.players) if (p.expiring !== true) n[groupOf(p.position)]++;
+    const sent = id === deal.from ? deal.gives : deal.gets, got = id === deal.from ? deal.gets : deal.gives;
+    const other = clubOf(st, id === deal.from ? deal.to : deal.from);
+    for (const a of sent) if (a.kind === 'player') n[groupOf(manOf(c, a.id).position)]--;
+    for (const a of got) if (a.kind === 'player') n[groupOf(manOf(other, a.id).position)]++;
+    if (n.F < DRESS.F || n.D < DRESS.D || n.G < DRESS.G) return true;
+  }
+  return false;
+}
+
+/** Legal, and in the summer's last step not leaving a team short. */
+const allowed = (st: LeagueState, deal: Deal, step: Step): boolean => cannotTrade(st, deal) === null && !(step === 'done' && leavesShort(st, deal));
+
+/** What the GM's team's staff makes of getting what the other team gives and giving what it gets, by his own values: summed, no fade. */
+function gmNet(st: LeagueState, deal: Deal): number {
+  const gm = st.userClub;
+  const mine = deal.from === gm ? deal.gives : deal.gets, theirs = deal.from === gm ? deal.gets : deal.gives;
+  return theirs.reduce((s, a) => s + val(st, gm, a), 0) - mine.reduce((s, a) => s + val(st, gm, a), 0);
+}
+
+/** The deal put the way an offer to the GM reads: the computer team gives and gets. */
+const toOffer = (deal: Deal, gm: string): Deal => (deal.to === gm ? deal : { from: deal.to, to: deal.from, gives: deal.gets, gets: deal.gives });
+
+/** Whether the deal is one of the two the GM's team is in, and nobody asked for staff: the deal then becomes an offer. */
+const isOffer = (st: LeagueState, deal: Deal, staff: boolean): boolean => !staff && (deal.from === st.userClub || deal.to === st.userClub);
+
+/** The GM's blocked men who are still his. */
+const blocked = (st: LeagueState): Set<string> => new Set(st.trade!.block.filter((id) => clubOf(st, st.userClub).players.some((p) => p.id === id)));
+
+/** The teams that start an attempt: the computer teams (every team with `staff`). */
+const starters = (st: LeagueState, staff: boolean): ClubState[] => st.clubs.filter((c) => staff || c.id !== st.userClub);
+
+// ---------------------------------------------------------------------------------------------------------------------
+// A rental
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** A team out of it: retooling or rebuilding, or (after game 50) outside a playoff place and not contending. */
+function seller(st: LeagueState, c: ClubState, pl: ReturnType<typeof places>): boolean {
+  const d = directionIn(st, c.id);
+  if (d === 'retooling' || d === 'rebuilding') return true;
+  return d !== 'contending' && (st.records[c.id]?.gp ?? 0) >= 50 && pl.get(c.id)?.place === null;
+}
+
+function rental(st: LeagueState, r: () => number, step: Step, staff: boolean): Plan | null {
+  if (st.offseason !== null) return null;
+  const pl = places(st);
+  const gm = st.userClub, block = blocked(st);
+  // The GM's own team sells only with staff, or a man of his on the block.
+  const man = (c: ClubState): LeaguePlayer | null => {
+    const hold = untouchable(st, c.id);
+    const list = c.players.filter((p) => movable(st, p) && p.age >= T.rentalAge && p.contract!.through === st.season && !heldFor(st, p.id) && (c.id === gm && !staff ? block.has(p.id) : !hold.has(p.id)));
+    list.sort((a, b) => plain(st, asMan(b.id)) - plain(st, asMan(a.id)) || (a.id < b.id ? -1 : 1));
+    return list[0] ?? null;
+  };
+  const sellers = st.clubs.filter((c) => (c.id !== gm || staff || block.size > 0) && seller(st, c, pl) && man(c) !== null);
+  if (sellers.length === 0) return null;
+  const from = sellers[Math.floor(r() * sellers.length)]!;
+  const p = man(from)!;
+  let best: { deal: Deal; net: number } | null = null;
+  for (const buyer of st.clubs) {
+    if (buyer.id === from.id) continue;
+    const d = directionIn(st, buyer.id);
+    if (d !== 'contending' && d !== 'bubble') continue;
+    const made = offerFor(st, from.id, buyer.id, p.id);
+    if (made === null || !allowed(st, made.deal, step)) continue;
+    // The seller takes the best answer by its own values among those it says yes to; the GM's team as the seller judges by his values alone.
+    const mine = from.id === gm && !staff;
+    if (!mine && !answer(st, from.id, made.deal).yes) continue;
+    if (mine && made.net < 0) continue;
+    // A deal the GM is the buyer in: he must not lose by his own values.
+    if (buyer.id === gm && !staff && gmNet(st, made.deal) < 0) continue;
+    if (best === null || made.net > best.net) best = made;
+  }
+  return best === null ? null : { deal: best.deal, kind: 'rental' };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// A hockey trade
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** The men of `c` who are not for sale to nobody: a contract, not held, not untouchable (the GM's blocked men are always on offer). */
+function offered(st: LeagueState, c: ClubState, staff: boolean): LeaguePlayer[] {
+  const hold = untouchable(st, c.id), block = c.id === st.userClub && !staff ? blocked(st) : null;
+  return c.players.filter((p) => movable(st, p) && !heldFor(st, p.id) && (block !== null ? block.has(p.id) || !hold.has(p.id) : !hold.has(p.id)));
+}
+
+/** The picks a team owns, the least valuable to it first. */
+function picksByValue(st: LeagueState, id: string): Asset[] {
+  return ownAssets(st, id).filter((a) => a.kind === 'pick')
+    .map((a) => ({ a, v: val(st, id, a) })).sort((x, y) => x.v - y.v || (assetKey(x.a) < assetKey(y.a) ? -1 : 1)).slice(0, 12).map((x) => x.a);
+}
+
+function hockey(st: LeagueState, r: () => number, step: Step, staff: boolean): Plan | null {
+  const gm = st.userClub, blockMen = blocked(st);
+  const needy = starters(st, staff).filter((c) => needsOf(st, c.id).some((n) => n !== 'picks'));
+  if (needy.length === 0) return null;
+  const A = needy[Math.floor(r() * needy.length)]!;
+  const ours = offered(st, A, staff);
+  const partners: { b: ClubState; xs: LeaguePlayer[]; ys: LeaguePlayer[] }[] = [];
+  for (const b of st.clubs) {
+    if (b.id === A.id) continue;
+    let ys = offered(st, b, staff).filter((y) => fills(st, A.id, y));
+    if (ys.length === 0) continue;
+    const xs = ours.filter((x) => fills(st, b.id, x));
+    if (xs.length === 0) continue;
+    // The GM's blocked men are the ones asked for when he has any that fit.
+    if (b.id === gm && !staff) { const own = ys.filter((y) => blockMen.has(y.id)); if (own.length > 0) ys = own; }
+    partners.push({ b, xs, ys });
+  }
+  if (partners.length === 0) return null;
+  const lift = (x: (typeof partners)[number]): number => (x.b.id === gm && !staff && x.ys.some((y) => blockMen.has(y.id)) ? T.blockLift : 1);
+  const chosen = drawBy(r, partners, lift);
+  // The pair closest in plain value among those the rules let swap (a forward for a defenceman usually leaves one team short or full in a group).
+  const pairs: { x: LeaguePlayer; y: LeaguePlayer; gap: number }[] = [];
+  for (const x of chosen.xs) for (const y of chosen.ys) pairs.push({ x, y, gap: Math.abs(plain(st, asMan(x.id)) - plain(st, asMan(y.id))) });
+  pairs.sort((p, q) => p.gap - q.gap || (p.x.id + p.y.id < q.x.id + q.y.id ? -1 : 1));
+  const pair = pairs.slice(0, PAIRS).find((p) => allowed(st, { from: A.id, to: chosen.b.id, gives: [asMan(p.x.id)], gets: [asMan(p.y.id)] }, step));
+  if (pair === undefined) return null;
+  const B = chosen.b;
+  const lowIsA = plain(st, asMan(pair.x.id)) < plain(st, asMan(pair.y.id));
+  const adders = [null, ...picksByValue(st, lowIsA ? A.id : B.id)];
+  for (const add of adders) {
+    const deal: Deal = {
+      from: A.id, to: B.id,
+      gives: lowIsA && add !== null ? [asMan(pair.x.id), add] : [asMan(pair.x.id)],
+      gets: !lowIsA && add !== null ? [asMan(pair.y.id), add] : [asMan(pair.y.id)],
+    };
+    if (!allowed(st, deal, step) || !answer(st, A.id, deal).yes) continue;
+    if (isOffer(st, deal, staff)) { if (gmNet(st, deal) >= 0) return { deal, kind: 'hockey' }; continue; }
+    if (answer(st, B.id, deal).yes) return { deal, kind: 'hockey' };
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// A cap trade
+// ---------------------------------------------------------------------------------------------------------------------
+
+function cap(st: LeagueState, r: () => number, step: Step, staff: boolean): Plan | null {
+  const upper = upperFor(st);
+  const tight = starters(st, staff).filter((c) => capNext(st, c.id) >= upper * 0.99);
+  if (tight.length === 0) return null;
+  const A = tight[Math.floor(r() * tight.length)]!;
+  const hold = untouchable(st, A.id);
+  const men = A.players.filter((p) => movable(st, p) && !heldFor(st, p.id) && !hold.has(p.id))
+    .map((p) => ({ p, v: playerValue(st, A.id, p) })).sort((x, y) => x.v - y.v || (x.p.id < y.p.id ? -1 : 1));
+  if (men.length === 0) return null;
+  const sent = men[0]!;
+  const takers = st.clubs.filter((c) => c.id !== A.id).map((c) => ({ c, room: upper - capNext(st, c.id) })).sort((x, y) => y.room - x.room || (x.c.id < y.c.id ? -1 : 1)).slice(0, 4);
+  const picks = picksByValue(st, A.id);
+  for (const { c } of takers) {
+    for (const add of [null, ...picks]) {
+      const deal: Deal = { from: A.id, to: c.id, gives: add === null ? [asMan(sent.p.id)] : [asMan(sent.p.id), add], gets: [] };
+      // The team at its limit only sheds: what it gives (the man and the pick) must be worth nothing to it. Its own `answer` refuses to give for nothing.
+      if (val(st, A.id, asMan(sent.p.id)) + (add === null ? 0 : val(st, A.id, add)) > 0) continue;
+      if (!allowed(st, deal, step)) continue;
+      if (isOffer(st, deal, staff)) { if (gmNet(st, deal) >= 0 && answer(st, c.id, deal, { floor: true }).yes) return { deal, kind: 'cap' }; continue; }
+      if (answer(st, c.id, deal, { floor: true }).yes) return { deal, kind: 'cap' };
+    }
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The day
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Puts the deal to the GM as an offer (a new state), or leaves the state as it is when he has `maxOffers` waiting or the same deal is waiting. */
+function offerTo(st: LeagueState, deal: Deal): LeagueState {
+  const trade = st.trade!;
+  const gm = st.userClub;
+  const oriented = toOffer(deal, gm);
+  if (trade.offers.length >= T.maxOffers || trade.offers.some((o) => dealKey(o.deal) === dealKey(oriented))) return st;
+  const stamp = tradeStamp(st);
+  const last = st.offseason === null ? deadlineDay(st) : Infinity;
+  const offer: TradeOffer = { id: trade.next, from: oriented.from, deal: oriented, day: stamp, until: Math.min(stamp + TUNING.trade.ai.offerDays, last) };
+  const news = st.news.slice();
+  const text = `${clubOf(st, oriented.from).name} offer ${listOf(moved(st, oriented.gives))} for ${listOf(moved(st, oriented.gets))}`;
+  pushNews({ ...st, news }, st.day, { kind: 'trade', text, club: gm });
+  return { ...st, news, trade: { ...trade, offers: [...trade.offers, offer], next: trade.next + 1 } };
+}
+
+/** One attempt of the day: a kind by its weight, the teams by the day's stream; a trade made, an offer made, or nothing. */
+function attempt(st: LeagueState, r: () => number, step: Step, staff: boolean): LeagueState {
+  const summer = st.offseason !== null;
+  const weights: [Kind, number][] = summer ? [['hockey', T.hockey], ['cap', T.cap]] : [['rental', T.rental], ['hockey', T.hockey], ['cap', T.cap]];
+  const kind = drawBy(r, weights, (w) => w[1])[0];
+  const plan = kind === 'rental' ? rental(st, r, step, staff) : kind === 'hockey' ? hockey(st, r, step, staff) : cap(st, r, step, staff);
+  if (plan === null) return st;
+  if (isOffer(st, plan.deal, staff)) return offerTo(st, plan.deal);
+  const made = makeTrade(st, plan.deal);
+  const done = made.trade!.done;
+  const record = { ...done[done.length - 1]!, kind: plan.kind };
+  return { ...made, trade: { ...made.trade!, done: [...done.slice(0, -1), record] } };
+}
+
+/**
+ * The day's step: offers that ran out (their `until` is past) or are no longer legal lapse; then, when the window is open and this (season, day, step) has not been run, the day's attempts are
+ * made. Returns the same state when there is nothing to do. `opts.staff`: the GM's team trades as a computer team (no offers to him).
+ */
+export function tradeDay(state: LeagueState, opts?: { staff?: boolean }): LeagueState {
+  if (state.trade === undefined) return state;
+  const staff = opts?.staff === true;
+  let st = state;
+  const stamp = tradeStamp(st);
+  const offers = st.trade!.offers.filter((o) => o.until >= stamp && cannotTrade(st, o.deal) === null);
+  if (offers.length !== st.trade!.offers.length) st = { ...st, trade: { ...st.trade!, offers } };
+  if (!tradeOpen(st)) return st;
+  const step = stepOf(st);
+  const key = `${st.season}:${stamp}:${step}`;
+  if (st.trade!.ran === key) return st;
+  const r = dayStream(st, step);
+  const n = countOf(meanOf(st, step), r);
+  for (let i = 0; i < n; i++) st = attempt(st, r, step, staff);
+  return { ...st, trade: { ...st.trade!, ran: key } };
+}

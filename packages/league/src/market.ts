@@ -9,6 +9,7 @@ import { flatContract, nextSeasonLabel } from './labels';
 import { completeSummer, without } from './offseason';
 import { standings } from './standings';
 import { answerThinking, teamResignDay } from './resign-talk';
+import { tradeDay } from './trade-day';
 import { TUNING } from './tuning';
 import type { ClubState, FreeAgent, GivenClause, GmOffer, LeaguePlayer, LeagueState, LostReason, MarketBid, MarketState, OffseasonSummary, OfferStand, Signing, Terms } from './types';
 
@@ -674,12 +675,19 @@ export function advanceMarket(st: LeagueState, opts?: { staff?: boolean }): Leag
     const closed = closeResign({ ...thought, market: { ...thought.market!, day } }, staff);
     return { ...closed, market: { ...closed.market!, step: 'fa', day: 1, bids: [] } };
   }
-  const played = playFaDay(st, staff || m.auto);
+  const signed = playFaDay(st, staff || m.auto);
+  // Trades (leagues made with them): the day's attempts after its signings, counted as the day just played (the market's day counter has already moved on; the trade rules' day must not).
+  const played = signed.trade === undefined ? signed : keepDay(tradeDay({ ...signed, market: { ...signed.market!, day: m.day } }, { staff }), signed.market!.day);
   if (m.day < FA.days) return played;
   const settled = settleFa(played, staff || m.auto);
   const finished = completeSummer({ ...settled, market: { ...settled.market!, bids: [] } });
-  return { ...finished, market: { ...finished.market!, step: 'done', day: 0 } };
+  const done: LeagueState = { ...finished, market: { ...finished.market!, step: 'done', day: 0 } };
+  // The summer's completion is one more day of trades, before the GM's start-of-season check.
+  return done.trade === undefined ? done : tradeDay(done, { staff });
 }
+
+/** The state with the market's day counter put back to `day`. */
+const keepDay = (st: LeagueState, day: number): LeagueState => ({ ...st, market: { ...st.market!, day } });
 
 /** `advanceMarket` until the re-signing window has closed (a state outside it is returned as it is). */
 export function skipResign(st: LeagueState, opts?: { staff?: boolean }): LeagueState {

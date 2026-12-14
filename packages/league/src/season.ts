@@ -25,6 +25,7 @@ import { addGame, emptyBook } from './stats';
 import { TUNING } from './tuning';
 import { scoutMonth, withScouts } from './scouting';
 import { withTalk } from './talk';
+import { tradeDay } from './trade-day';
 import { scoutLetters } from './scout-letters';
 import { startPicks } from './picks';
 import { makeClass, prospectMonth, seedProspects, takenNames, withDraftSlots } from './prospects';
@@ -397,10 +398,12 @@ const isMine = (st: LeagueState, s: GameSlot) => s.home === st.userClub || s.awa
  * club's game alone when he has one that day (the day then stays open unless his was the last left). Returns the number
  * of games played; 0 when there is nothing left to play.
  */
-function playDay(st: LeagueState, sim: GameSimulator, mineOnly = false): number {
+function playDay(st: LeagueState, sim: GameSimulator, mineOnly = false, staff = false): number {
   const idx = dayIndex(st.schedule);
   const d = st.phase === 'done' ? null : firstDayFrom(idx, st.day);
   if (d === null) return 0;
+  // Trades (leagues made with them): the day's step before its games. It works on a fresh object (values are kept per state object) and its result is put back on the working copy.
+  if (st.trade !== undefined) Object.assign(st, tradeDay({ ...st }, { staff }));
   // Growth: the first of a month is a step when the counter reaches it, before any game of that day: so a first passed
   // over without games (a gap in the schedule) is stepped here, before the day's games.
   const lastClosed = st.growth ? lastClosedBefore(idx, d) : -1;
@@ -464,10 +467,10 @@ function playDay(st: LeagueState, sim: GameSimulator, mineOnly = false): number 
 // ---------------------------------------------------------------------------------------------------------------------
 
 /** Plays the next day with games (a new state; the given one is not changed). Nothing left: the same state back. */
-export function simDay(state: LeagueState, sim: GameSimulator): LeagueState {
+export function simDay(state: LeagueState, sim: GameSimulator, opts?: { staff?: boolean }): LeagueState {
   if (nextGameDay(state) === null) return state;
   const st = copy(state);
-  playDay(st, sim);
+  playDay(st, sim, false, opts?.staff === true);
   return st;
 }
 
@@ -523,7 +526,7 @@ export function userGameAhead(st: LeagueState): boolean {
  * 'end' to the end of the playoffs. Stops cleanly when nothing is left; when no game was played, the same state comes back. `onProgress(done, total)` after each day, in
  * games (total is an estimate when it includes playoff games not yet scheduled).
  */
-export function simUntil(state: LeagueState, sim: GameSimulator, stop: SimStop, onProgress?: (done: number, total: number) => void): LeagueState {
+export function simUntil(state: LeagueState, sim: GameSimulator, stop: SimStop, onProgress?: (done: number, total: number) => void, opts?: { staff?: boolean }): LeagueState {
   // A date: every day before it is played and it becomes the current day, its games unplayed. Playoff games count once scheduled.
   let target: number | undefined;
   if (typeof stop === 'object') {
@@ -543,7 +546,7 @@ export function simUntil(state: LeagueState, sim: GameSimulator, stop: SimStop, 
     until = mine?.day;
   }
   const step = (mineOnly = false): boolean => {
-    const n = playDay(st, sim, mineOnly);
+    const n = playDay(st, sim, mineOnly, opts?.staff === true);
     if (n > 0) {
       done += n;
       onProgress?.(done, done + remaining(st, stop, until));

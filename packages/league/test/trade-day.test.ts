@@ -1,0 +1,384 @@
+/** Computer teams' own trades through the calendar, and their offers to the GM. */
+import prospectsJson from '@hockey/data/prospects.json';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import {
+  answerOffer, closeSeason, draftSim, loadFromJson, newLeague, openSummer, saveToJson, setDraftAuto, simDay, simUntil, startNextSeason, attemptsToday, tradeDay, TUNING,
+  type ClubState, type Deal, type LeagueState, type ProspectsFile, type TradeOffer,
+} from '../src/index';
+import { advanceMarket, capNext, upperFor } from '../src/market';
+import { marketProblems } from '../src/market-gm';
+import { answer } from '../src/trade-ai';
+import { cannotTrade, deadlineDay, tradeOpen, tradeStamp } from '../src/trade';
+import { directionIn } from '../src/trade-value';
+import { addDays } from '../src/util';
+import { groupOf, lowerOf } from '../src/value';
+import { fakeSim, leagueFile, picksFile } from './helpers';
+
+/** Every deal `makeTrade` was given, with the state it was given. */
+const seen = vi.hoisted(() => ({ list: [] as { pre: unknown; deal: unknown }[] }));
+vi.mock('../src/trade', async (orig) => {
+  const real = await orig<typeof import('../src/trade')>();
+  return { ...real, makeTrade: (s: unknown, d: unknown) => { seen.list.push({ pre: s, deal: d }); return (real.makeTrade as (a: unknown, b: unknown) => unknown)(s, d); } };
+});
+
+const T = TUNING.trade.day;
+const file = prospectsJson as unknown as ProspectsFile;
+const opts = { growth: true, prospects: file, market: true, trades: true, picks: picksFile() };
+const mk = (seed = 3): LeagueState => newLeague(leagueFile(), 'VAN', seed, opts);
+const club = (s: LeagueState, id: string): ClubState => s.clubs.find((c) => c.id === id)!;
+const sim = fakeSim();
+const LIMIT = { F: 16, D: 9, G: 3 };
+const DRESS = { F: 12, D: 6, G: 2 };
+const count = (c: ClubState, g: 'F' | 'D' | 'G'): number => c.players.filter((p) => groupOf(p.position) === g && p.expiring !== true).length;
+const dayTo = (s: LeagueState, day: number): LeagueState => simUntil(s, sim, { date: addDays(s.start, day) });
+const text = (s: LeagueState): string => saveToJson(s);
+
+/** One staffed regular season, day by day: the final state, and for each day that made trades the state before it. */
+function season(seed: number, staff: boolean): { end: LeagueState; days: { pre: LeagueState; made: number }[]; all: LeagueState[] } {
+  let s = mk(seed);
+  const days: { pre: LeagueState; made: number }[] = [];
+  const all: LeagueState[] = [s];
+  while (s.phase === 'regular') {
+    const pre = s;
+    s = simDay(s, sim, { staff });
+    const made = s.trade!.done.length - pre.trade!.done.length;
+    if (made > 0) days.push({ pre, made });
+    all.push(s);
+  }
+  return { end: s, days, all };
+}
+
+let run: ReturnType<typeof season>;
+let recorded: { pre: LeagueState; deal: Deal }[];
+beforeAll(() => {
+  seen.list.length = 0;
+  run = season(3, true);
+  recorded = seen.list.map((x) => ({ pre: x.pre as LeagueState, deal: x.deal as Deal }));
+}, 240000);
+
+describe('the window', () => {
+  it('no trade when the window is closed', () => {
+    const dl = deadlineDay(run.end);
+    const after = run.all.filter((s) => s.day > dl);
+    expect(after.length).toBeGreaterThan(10);
+    const n = after[0]!.trade!.done.length;
+    for (const s of after) { expect(s.trade!.done.length).toBe(n); expect(tradeOpen(s)).toBe(false); expect(attemptsToday(s)).toBe(0); }
+    expect(run.end.phase).toBe('playoffs');
+    // The playoffs too, and the final: nothing more is made.
+    const done = simUntil(run.end, sim, 'end', undefined, { staff: true });
+    expect(done.phase).toBe('done');
+    expect(done.trade!.done.length).toBe(n);
+  });
+
+  it('attempts a day: seeded, few early, more through the last days, most on deadline day, none when closed', () => {
+    const s0 = mk(3);
+    const dl = deadlineDay(s0);
+    const mean = (day: number, n = 3000): number => { let sum = 0; for (let i = 0; i < n; i++) sum += attemptsToday({ ...s0, day, seed: i }); return sum / n; };
+    expect(mean(0)).toBeCloseTo(T.early, 1);
+    expect(mean(dl - T.lastDays)).toBeCloseTo(T.early, 1);
+    expect(mean(dl - 5)).toBeCloseTo(T.early + ((T.late - T.early) * 5) / T.lastDays, 0);
+    expect(mean(dl - 1)).toBeGreaterThan(mean(dl - 5));
+    expect(mean(dl)).toBeCloseTo(T.deadline, 0);
+    expect(attemptsToday({ ...s0, day: dl + 1 })).toBe(0);
+    expect(attemptsToday({ ...s0, phase: 'playoffs' })).toBe(0);
+    expect(attemptsToday({ ...s0, trade: undefined })).toBe(0);
+    // The same state gives the same number.
+    expect(attemptsToday({ ...s0, day: dl })).toBe(attemptsToday({ ...s0, day: dl }));
+  });
+
+  it('the rate rises to the deadline', () => {
+    const dl = deadlineDay(run.end);
+    const done = run.end.trade!.done;
+    expect(done.length).toBeGreaterThanOrEqual(8);
+    const late = done.filter((r) => r.day >= dl - 13).length;
+    expect(late / done.length).toBeGreaterThanOrEqual(0.2);
+    expect(done.filter((r) => r.day === dl).length).toBeGreaterThanOrEqual(1);
+    console.log(`seed 3: ${done.length} trades, ${late} in the last 14 days, ${done.filter((r) => r.day === dl).length} on deadline day`);
+  });
+});
+
+describe('what they make', () => {
+  it('rentals go from teams out of it to teams in it', () => {
+    let rentals = 0;
+    for (const { pre, made } of run.days) {
+      const next = run.all[run.all.indexOf(pre) + 1]!;
+      for (const r of next.trade!.done.slice(-made).filter((x) => x.kind === 'rental')) {
+        rentals++;
+        // The seller gives a man; the buyer gives picks, prospects and men.
+        expect(directionIn(pre, r.from)).not.toBe('contending');
+        expect(['contending', 'bubble']).toContain(directionIn(pre, r.to));
+        expect(r.gives.length).toBe(1);
+        expect(r.gives[0]!.kind).toBe('player');
+      }
+    }
+    expect(rentals).toBeGreaterThan(3);
+  });
+
+  it('every trade made was legal and wanted', () => {
+    const done = run.end.trade!.done;
+    expect(recorded.length).toBe(done.length);
+    expect(done.every((r) => r.kind !== undefined)).toBe(true);
+    recorded.forEach(({ pre, deal }, i) => {
+      expect(cannotTrade(pre, deal)).toBeNull();
+      const kind = done[i]!.kind;
+      if (kind === 'cap') {
+        // The team at its limit only sheds; the taker says yes counting salary under the lower limit as a gain.
+        expect(answer(pre, deal.to, deal, { floor: true })).toEqual({ yes: true });
+      } else {
+        expect(answer(pre, deal.from, deal)).toEqual({ yes: true });
+        expect(answer(pre, deal.to, deal)).toEqual({ yes: true });
+      }
+    });
+    // Afterwards: nobody over the roster limits or under the dressing numbers (every team started within them), at most three kept contracts, and nobody back to a team that traded him this season.
+    const start = mk(3);
+    for (const c of run.end.clubs) {
+      for (const g of ['F', 'D', 'G'] as const) {
+        expect(count(c, g)).toBeLessThanOrEqual(Math.max(LIMIT[g], count(club(start, c.id), g)));
+        expect(count(c, g)).toBeGreaterThanOrEqual(DRESS[g]);
+      }
+      expect((c.deadMoney ?? []).filter((d) => d.kept === true).length).toBeLessThanOrEqual(3);
+      expect(capNext(run.end, c.id)).toBeLessThanOrEqual(Math.max(upperFor(run.end), capNext(start, c.id)));
+    }
+    const seenAt = new Map<string, string[]>();
+    for (const r of done) for (const [side, from, to] of [[r.gives, r.from, r.to], [r.gets, r.to, r.from]] as const) {
+      for (const m of side) {
+        if (m.id === undefined) continue;
+        const path = seenAt.get(m.id) ?? [from];
+        expect(path.slice(0, -1)).not.toContain(to);
+        seenAt.set(m.id, [...path, to]);
+      }
+    }
+  });
+
+  it('a trade is one news line that says team and holds no id', () => {
+    const news = run.all.flatMap((s, i) => (i === 0 ? [] : s.news.filter((n) => n.kind === 'trade' && !run.all[i - 1]!.news.includes(n))));
+    expect(news.length).toBeGreaterThanOrEqual(run.end.trade!.done.length);
+    for (const n of news) { expect(n.text).not.toMatch(/club/i); expect(n.text).not.toMatch(/\b\d{7}\b/); }
+  });
+});
+
+/** A gift to the GM that is always legal: a pick of another team. */
+function gift(s: LeagueState, from: string, n = 0): Deal {
+  const k = s.trade!.picks.filter((p) => p.owner === from)[n]!;
+  return { from, to: s.userClub, gives: [{ kind: 'pick', year: k.year, round: k.round, original: k.original }], gets: [] };
+}
+
+describe('calling the GM', () => {
+  it('the GM is called, not traded for', () => {
+    // A season with no staff: his roster changes only by his own commands (none here).
+    const gm = season(3, false);
+    const start = mk(3);
+    const ids = (s: LeagueState): string[] => club(s, 'VAN').players.map((p) => p.id).sort();
+    expect(ids(gm.end)).toEqual(ids(start));
+    expect(gm.end.trade!.done.some((r) => r.from === 'VAN' || r.to === 'VAN')).toBe(false);
+    let max = 0, offered = 0;
+    const lastSeen = new Map<number, number>();
+    gm.all.forEach((s, i) => {
+      max = Math.max(max, s.trade!.offers.length);
+      const stamp = i === 0 ? 0 : gm.all[i - 1]!.day;
+      for (const o of s.trade!.offers) {
+        expect(o.deal.to).toBe('VAN');
+        expect(o.from).toBe(o.deal.from);
+        expect(o.until).toBeGreaterThanOrEqual(stamp);
+        expect(o.until - o.day).toBeLessThanOrEqual(T.maxOffers);
+        expect(cannotTrade(s, o.deal)).toBeNull();
+        if (!lastSeen.has(o.id)) offered++;
+        lastSeen.set(o.id, stamp);
+      }
+    });
+    expect(max).toBeLessThanOrEqual(T.maxOffers);
+    console.log(`seed 3 without staff: ${offered} offers over the season, ${max} at most waiting, ${gm.end.trade!.done.length} trades among computer teams`);
+  });
+
+  it('a man of his on the block draws offers: a rental offered, never made without him', () => {
+    let s = dayTo(mk(3), 120);
+    const mine = club(s, 'VAN').players.filter((p) => p.contract !== null && p.age >= T.rentalAge && p.contract.through === s.season);
+    expect(mine.length).toBeGreaterThan(0);
+    // The block is set on every such man; a day with a rental attempt among those teams out of it makes an offer to him.
+    s = { ...s, trade: { ...s.trade!, block: mine.map((p) => p.id) } };
+    let got: { at: LeagueState; offer: TradeOffer } | undefined;
+    for (let day = 121; day <= deadlineDay(s) && got === undefined; day++) {
+      const t = { ...s, day, trade: { ...s.trade!, offers: [] } };
+      // Many seeded attempts: the day's stream is the state's seed, day and step.
+      for (let k = 0; k < 40 && got === undefined; k++) {
+        const at = tradeDay({ ...t, seed: t.seed + 1000 * k });
+        if (at.trade!.offers.length > 0) got = { at, offer: at.trade!.offers[0]! };
+      }
+    }
+    expect(got).toBeDefined();
+    const { at, offer } = got!;
+    expect(offer.deal.to).toBe('VAN');
+    expect(offer.deal.from).not.toBe('VAN');
+    expect(offer.until - offer.day).toBeLessThanOrEqual(T.maxOffers);
+    expect(at.news.some((n) => n.kind === 'trade' && n.club === 'VAN' && / offer /.test(n.text) && !/club/i.test(n.text))).toBe(true);
+    // His answer: a yes carries the deal out (and no trade was made before it), a no drops the offer.
+    expect(at.trade!.done.length).toBe(s.trade!.done.length);
+    const yes = answerOffer(at, offer.id, true);
+    expect(yes.trade!.offers.some((o) => o.id === offer.id)).toBe(false);
+    expect(yes.trade!.done.length).toBe(at.trade!.done.length + 1);
+    expect(answerOffer(at, offer.id, false).trade!.done.length).toBe(at.trade!.done.length);
+  });
+
+  it('offers lapse after three days, and when no longer legal; at most three wait', () => {
+    const s = dayTo(mk(3), 40);
+    const offers: TradeOffer[] = ['TOR', 'MTL', 'BOS', 'NYR'].map((t, i) => ({ id: 100 + i, from: t, deal: gift(s, t), day: s.day, until: s.day + T.maxOffers }));
+    const base: LeagueState = { ...s, trade: { ...s.trade!, offers, next: 200 } };
+    // On day 3 after the offer they still wait; on day 4 they are gone.
+    for (const [k, left] of [[0, 4], [1, 4], [3, 4], [4, 0]] as const) {
+      const out = tradeDay({ ...base, day: s.day + k }, { staff: true });
+      expect(out.trade!.offers.length).toBe(left);
+    }
+    // One whose pick has been traded away is dropped at once.
+    const moved: LeagueState = { ...base, trade: { ...base.trade!, picks: base.trade!.picks.map((p) => (p.owner === 'TOR' ? { ...p, owner: 'CGY' } : p)) } };
+    expect(tradeDay(moved).trade!.offers.map((o) => o.id)).not.toContain(100);
+    // The GM already has `maxOffers` waiting: no day makes another.
+    const full = { ...base, trade: { ...base.trade!, offers: offers.slice(0, T.maxOffers) } };
+    for (let day = s.day; day < s.day + 3; day++) expect(tradeDay({ ...full, day }).trade!.offers.length).toBeLessThanOrEqual(T.maxOffers);
+  });
+
+  it('a save on deadline day with offers waiting finishes the same', () => {
+    const dl = deadlineDay(mk(3));
+    let s = dayTo(mk(3), dl);
+    expect(s.day).toBe(dl);
+    const offers: TradeOffer[] = ['TOR', 'MTL'].map((t, i) => ({ id: 100 + i, from: t, deal: gift(s, t, i), day: dl - 1, until: dl }));
+    s = { ...s, trade: { ...s.trade!, offers, next: 200 } };
+    const straight = simUntil(s, sim, 'end');
+    const back = loadFromJson(saveToJson(s));
+    expect(saveToJson(back)).toBe(saveToJson(s));
+    expect(text(simUntil(back, sim, 'end'))).toBe(text(straight));
+    // After deadline day the offers lapse in both.
+    expect(straight.trade!.offers).toEqual([]);
+    // And the same with a staffed run.
+    expect(text(simUntil(loadFromJson(saveToJson(s)), sim, 'end', undefined, { staff: true }))).toBe(text(simUntil(s, sim, 'end', undefined, { staff: true })));
+  });
+});
+
+describe('the same calendar, the same trades', () => {
+  it('the same seed gives the same trades; another seed gives others', () => {
+    const again = season(3, true);
+    expect(JSON.stringify(again.end.trade!.done)).toBe(JSON.stringify(run.end.trade!.done));
+    const other = season(5, true);
+    expect(other.end.trade!.done.length).toBeGreaterThan(0);
+    expect(JSON.stringify(other.end.trade!.done.map((r) => [r.from, r.to, r.gives, r.gets]))).not.toBe(JSON.stringify(run.end.trade!.done.map((r) => [r.from, r.to, r.gives, r.gets])));
+  });
+
+  it('a step runs once for a (season, day, step): a second call changes nothing', () => {
+    const s = dayTo(mk(3), 100);
+    const once = tradeDay(s, { staff: true });
+    expect(once.trade!.ran).toBe(`${s.season}:${tradeStamp(s)}:season`);
+    expect(tradeDay(once, { staff: true })).toBe(once);
+    // The day left open (his game played, the rest not) is not a new day for trades.
+    const open = simUntil(s, sim, 'nextUserGame');
+    const again = simUntil(open, sim, 'day', undefined, { staff: true });
+    expect(again.trade!.done.length).toBeGreaterThanOrEqual(open.trade!.done.length);
+  });
+});
+
+describe('the summer', () => {
+  it('a summer has trades too, once for the draft and each free-agency day, and ends legal', () => {
+    const rows: string[] = [];
+    let total = 0;
+    for (const seed of [3, 5, 9]) {
+      const seasonDone = simUntil(seed === 3 ? run.end : season(seed, true).end, sim, 'end', undefined, { staff: true });
+      const before = seasonDone.trade!.done.length;
+      const calls: string[] = [];
+      let s = openSummer(seasonDone, { staff: true });
+      calls.push(s.trade!.ran!);
+      s = draftSim(setDraftAuto(s, true), 'end');
+      expect(s.trade!.ran).toBe(calls[0]);
+      for (let guard = 0; guard < 40 && s.market!.step !== 'done'; guard++) {
+        s = advanceMarket(s, { staff: true });
+        if (s.trade!.ran !== calls[calls.length - 1]) calls.push(s.trade!.ran!);
+      }
+      expect(s.market!.step).toBe('done');
+      const steps = calls.map((k) => k.split(':')[2]);
+      // The draft once, a free-agency day each (the tenth is replaced by the completion's key before it can be seen), the completion once, each on a later day than the one before.
+      expect(steps.filter((x) => x === 'draft')).toHaveLength(1);
+      expect(steps.filter((x) => x === 'fa')).toHaveLength(TUNING.market.fa.days - 1);
+      expect(steps.filter((x) => x === 'done')).toHaveLength(1);
+      expect(new Set(calls).size).toBe(calls.length);
+      const fa = calls.filter((k) => k.endsWith(':fa')).map((k) => Number(k.split(':')[1]));
+      fa.slice(1).forEach((x, i) => expect(x).toBe(fa[i]! + 1));
+      expect(Number(calls[calls.length - 1]!.split(':')[1])).toBe(fa[fa.length - 1]! + 1);
+      expect(fa[0]).toBe(Number(calls[0]!.split(':')[1]) + TUNING.market.resign.days + 1);
+      const made = s.trade!.done.length - before;
+      total += made;
+      rows.push(`seed ${seed}: ${made} summer trades (${s.trade!.done.slice(before).map((r) => r.kind).join(', ')})`);
+      // Legal for every team (the GM's team too: the same check as his start-of-season one, for each).
+      for (const c of s.clubs) expect(marketProblems({ ...s, userClub: c.id })).toEqual([]);
+      for (const c of s.clubs) for (const g of ['F', 'D', 'G'] as const) expect(count(c, g)).toBeLessThanOrEqual(LIMIT[g]);
+      // The new season starts: no offers carried over, and the teams are playable.
+      const next = startNextSeason(s);
+      expect(next.trade!.offers).toEqual([]);
+      expect(next.phase).toBe('regular');
+    }
+    console.log(rows.join('; '));
+    expect(total).toBeGreaterThan(0);
+  });
+
+  it('closeSeason (a run with no human) trades in the summer too, the GM as a computer team', () => {
+    const closed = closeSeason(simUntil(run.end, sim, 'end', undefined, { staff: true }));
+    expect(closed.market!.step).toBe('done');
+    expect(closed.trade!.ran).toBe(`${closed.season}:${tradeStamp(closed)}:done`);
+    expect(closed.trade!.offers).toEqual([]);
+  });
+
+  it('the GM is offered in the summer and the offer waits in summer days', () => {
+    let s = simUntil(run.end, sim, 'end', undefined, { staff: true });
+    s = openSummer(s);
+    const d = s.draft!;
+    expect(d.picks.length).toBeGreaterThan(0);
+    // The draft's opening was one step of trades for him: only offers, never trades of his roster.
+    expect(s.trade!.ran).toBe(`${s.season}:${tradeStamp(s)}:draft`);
+    expect(s.trade!.done.some((r) => r.from === 'VAN' || r.to === 'VAN')).toBe(false);
+    expect(s.trade!.offers.length).toBeLessThanOrEqual(T.maxOffers);
+    for (const o of s.trade!.offers) expect(o.until - o.day).toBeLessThanOrEqual(T.maxOffers);
+  });
+});
+
+describe('a taker under the lower limit', () => {
+  it('counts salary as a gain: a man worth a little less than a roster spot is a yes for it with the floor option, not without', () => {
+    const s = dayTo(mk(3), 60);
+    const upper = upperFor(s);
+    const taker = 'TOR', giver = 'MTL';
+    const withHit = (st: LeagueState, id: string, hit: number): LeagueState => ({
+      ...st, clubs: st.clubs.map((c) => (c.id !== id ? c : { ...c, players: c.players.map((p) => (p.contract === null ? p : { ...p, contract: { ...p.contract, capHit: hit, years: p.contract.years.map((y) => ({ ...y, capHit: hit })) } })) })),
+    });
+    // The taker's payroll well under the lower limit: every man of his at the same hit, scaled to a payroll 6M under it.
+    const n = club(s, taker).players.length;
+    const low = withHit(s, taker, Math.floor((lowerOf(upper) - 6_000_000) / n / 25_000) * 25_000);
+    expect(capNext(low, taker)).toBeLessThan(lowerOf(upper) - 5_000_000);
+    const atFloor = withHit(s, taker, Math.ceil(lowerOf(upper) / n / 25_000) * 25_000);
+    expect(capNext(atFloor, taker)).toBeGreaterThanOrEqual(lowerOf(upper));
+    let found = 0, checked = 0;
+    for (const m of club(low, giver).players.filter((p) => p.contract !== null && p.expiring !== true).slice(0, 12)) {
+      for (const hit of [1_000_000, 2_000_000, 3_000_000, 4_000_000, 5_000_000]) {
+        const t = { ...low, clubs: low.clubs.map((c) => (c.id !== giver ? c : { ...c, players: c.players.map((p) => (p.id !== m.id ? p : { ...p, overall: 62, age: 34, contract: { ...p.contract!, capHit: hit, years: p.contract!.years.map((y) => ({ ...y, capHit: hit })) } })) })) };
+        const dl: Deal = { from: giver, to: taker, gives: [{ kind: 'player', id: m.id }], gets: [] };
+        if (cannotTrade(t, dl) !== null) continue;
+        checked++;
+        const plain = answer(t, taker, dl), floor = answer(t, taker, dl, { floor: true });
+        // The option never says no to what the plain answer takes.
+        if (plain.yes) expect(floor.yes).toBe(true);
+        if (!plain.yes && floor.yes) found++;
+        // A team at the floor already gets nothing from it.
+        const same = { ...atFloor, clubs: atFloor.clubs.map((c) => (c.id !== giver ? c : t.clubs.find((x) => x.id === giver)!)) };
+        expect(answer(same, taker, dl, { floor: true }).yes).toBe(answer(same, taker, dl).yes);
+      }
+    }
+    expect(checked).toBeGreaterThan(0);
+    expect(found).toBeGreaterThan(0);
+  });
+});
+
+describe('a league without trades', () => {
+  it('plays as before: no trade state, the same season with or without the staff flag', () => {
+    const plain = newLeague(leagueFile(), 'VAN', 3, { growth: true, prospects: file, market: true });
+    const a = simUntil(dayTo(plain, 0), sim, 'seasonEnd');
+    const b = simUntil(dayTo(plain, 0), sim, 'seasonEnd', undefined, { staff: true });
+    expect(a.trade).toBeUndefined();
+    expect(text(a)).toBe(text(b));
+    expect(tradeDay(plain)).toBe(plain);
+    expect(attemptsToday(plain)).toBe(0);
+  });
+});

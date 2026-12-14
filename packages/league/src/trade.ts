@@ -253,7 +253,7 @@ export function assetText(st: LeagueState, a: Asset): string {
   throw new Error('no such asset');
 }
 
-const moved = (st: LeagueState, assets: Asset[]): MovedAsset[] =>
+export const moved = (st: LeagueState, assets: Asset[]): MovedAsset[] =>
   assets.map((a) => {
     const m: MovedAsset = { kind: a.kind, text: assetText(st, a) };
     if (a.kind !== 'pick') m.id = a.id;
@@ -262,7 +262,7 @@ const moved = (st: LeagueState, assets: Asset[]): MovedAsset[] =>
   });
 
 /** "Conor Garland (25% kept), 2028 3rd", or "nothing". */
-const listOf = (assets: MovedAsset[]): string =>
+export const listOf = (assets: MovedAsset[]): string =>
   assets.length === 0 ? 'nothing' : assets.map((m) => (m.kind === 'pick' ? m.text.replace(/ \([^)]*\)$/, '') : m.keep !== undefined ? `${m.text} (${Math.round(m.keep * 100)}% kept)` : m.text)).join(', ');
 
 /**

@@ -38,4 +38,5 @@ export { startPicks, ownerOf, picksOf, rollPicks } from './picks';
 export { assetValue, plainValue, needsOf, fills, seasonShareLeft, expectedSlot, playerValue, pickValue, prospectValue } from './trade-value';
 export { deadlineDay, tradeOpen, noGo, waives, cannotTrade, makeTrade, assetText, tradeStamp } from './trade';
 export { untouchable, answer, whatItTakes, bestOffers, blockOf } from './trade-ai';
+export { attemptsToday, tradeDay } from './trade-day';
 export { proposeTrade, answerOffer, setBlock, enableTrades } from './trade-gm';

@@ -22,6 +22,7 @@ import { emptyBook } from './stats';
 import { TUNING } from './tuning';
 import { dropGone } from './scouting';
 import { nextUpper, openResign, marketSim } from './market';
+import { tradeDay } from './trade-day';
 import { marketProblems } from './market-gm';
 import { rollPicks } from './picks';
 import { askOf, directionsOf, lowerOf, minimumHit } from './value';
@@ -462,7 +463,7 @@ function leavePool(st: LeagueState): void {
  * After the final: the summer, up to the re-signings (history entry, awards, careers, summer growth, retirements, contracts), then the draft opens:
  * the lottery and the order. A league with no prospects has no draft: the rest of the summer follows at once. Idempotent once `offseason` is set.
  */
-export function openSummer(state: LeagueState): LeagueState {
+export function openSummer(state: LeagueState, opts?: { staff?: boolean }): LeagueState {
   if (!state.growth) throw new Error('growth is off: there is no off-season');
   if (state.offseason !== null) return state;
   if (state.phase !== 'done' || state.playoffs === null || state.playoffs.champion === null) throw new Error('the season is not over: play the final first');
@@ -486,7 +487,9 @@ export function openSummer(state: LeagueState): LeagueState {
   st.awards = [...(st.awards ?? []), awards];
   st.offseason = summary;
   if (st.prospects === undefined) return st.market !== undefined ? openResign(st) : completeSummer(st);
-  return openDraft(st);
+  // Trades (leagues made with them): the day the draft opens is a day of trades, once (the summer opens once; a pick is not a day).
+  const drafting = openDraft(st);
+  return drafting.trade === undefined ? drafting : tradeDay(drafting, opts);
 }
 
 /**
@@ -554,7 +557,7 @@ export function completeSummer(state: LeagueState): LeagueState {
 /** After the final: the whole summer, the staff making the user's picks. A summer opened and not finished (the draft open) is finished the same way; a finished one is returned as it is. */
 export function closeSeason(state: LeagueState): LeagueState {
   if (!state.growth) throw new Error('growth is off: there is no off-season');
-  const open = state.offseason !== null ? state : openSummer(state);
+  const open = state.offseason !== null ? state : openSummer(state, { staff: true });
   if (open.market !== undefined) {
     if (open.market.step === 'done') return open;
     const drafted = open.draft === undefined || open.draft === null ? open : draftSim(setDraftAuto(open, true), 'end');
@@ -587,6 +590,8 @@ export function startNextSeason(input: LeagueState): LeagueState {
   const rookies = new Set(o.rookies.map((r) => r.id));
   const clubs = state.clubs.map((c) => ({ ...c, players: c.players.map((p) => (rookies.has(p.id) ? p : { ...p, age: p.age + 1 })) }));
   const market = state.market === undefined ? undefined : { ...state.market, step: 'season' as const, day: 0, bids: [], offers: [], signed: [], talks: [], unqualified: [] };
+  // Offers to the GM are counted in the summer's days: none carries into the season.
+  const trade = state.trade === undefined ? undefined : { ...state.trade, offers: [] };
   const pool = state.freeAgents === undefined ? undefined : state.freeAgents.map((f) => ({ ...f, player: { ...f.player, age: f.player.age + 1 } }));
   const schedule = generateSchedule(clubs, mix32(state.seed ^ year), 84, { start }).map((g) => ({ ...g, id: `${year}-${g.id}` }));
   const records: LeagueState['records'] = {};
@@ -605,6 +610,7 @@ export function startNextSeason(input: LeagueState): LeagueState {
     ...(prospects !== undefined ? { prospects } : {}),
     ...(starred !== undefined ? { starred } : {}),
     ...(market !== undefined ? { market } : {}),
+    ...(trade !== undefined ? { trade } : {}),
     ...(pool !== undefined ? { freeAgents: pool } : {}),
     season: o.next, start, day: 0, clubs, schedule, results: {}, playoffs: null, phase: 'regular',
     news: o.holes.map((text) => ({ day: 0, date: start, kind: 'lineup' as const, text, club: state.userClub })),

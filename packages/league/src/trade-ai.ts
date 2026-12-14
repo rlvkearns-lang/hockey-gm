@@ -21,7 +21,7 @@ const DRESS = { F: TUNING.dress.forwards, D: TUNING.dress.defence, G: TUNING.dre
 // ---------------------------------------------------------------------------------------------------------------------
 
 const keys = new WeakMap<Asset, string>();
-const assetKey = (a: Asset): string => {
+export const assetKey = (a: Asset): string => {
   let k = keys.get(a);
   if (k === undefined) { k = makeKey(a); keys.set(a, k); }
   return k;
@@ -43,13 +43,13 @@ const cacheOf = (st: LeagueState, who: string): Map<string, number> => {
   if (m === undefined) { m = new Map(); all.set(who, m); }
   return m;
 };
-const val = (st: LeagueState, club: string, a: Asset): number => {
+export const val = (st: LeagueState, club: string, a: Asset): number => {
   const m = cacheOf(st, club), k = assetKey(a);
   let v = m.get(k);
   if (v === undefined) { v = assetValue(st, club, a); m.set(k, v); }
   return v;
 };
-const plain = (st: LeagueState, a: Asset): number => {
+export const plain = (st: LeagueState, a: Asset): number => {
   const m = cacheOf(st, ''), k = assetKey(a);
   let v = m.get(k);
   if (v === undefined) { v = plainValue(st, a); m.set(k, v); }
@@ -63,7 +63,7 @@ export function dealKey(deal: Deal): string {
 }
 
 /** Whether the man (or prospect) came to his team by trade fewer than `holdDays` ago. */
-const heldFor = (st: LeagueState, id: string): boolean => {
+export const heldFor = (st: LeagueState, id: string): boolean => {
   const g = st.trade?.got[id];
   return g !== undefined && g.season === st.season && tradeStamp(st) - g.day < A.holdDays;
 };
@@ -78,7 +78,7 @@ function used(st: LeagueState, pick: OwnedPick): boolean {
 
 /** Everything a team could put in a deal: its players under contract (not one whose contract is ending in the summer), the prospects it holds, the picks it owns. */
 const owned = new WeakMap<LeagueState, Map<string, Asset[]>>();
-function ownAssets(st: LeagueState, clubId: string): Asset[] {
+export function ownAssets(st: LeagueState, clubId: string): Asset[] {
   let m = owned.get(st);
   if (m === undefined) { m = new Map(); owned.set(st, m); }
   const known = m.get(clubId);
@@ -162,9 +162,32 @@ function soften(st: LeagueState, t: string, gives: Asset[], gets: Asset[], vals:
   return out;
 }
 
-/** What the team `t` makes of giving `gives` and getting `gets`. */
-function weigh(st: LeagueState, t: string, gives: Asset[], gets: Asset[]): Weighed {
-  const vals = soften(st, t, gives, gets, gets.map((a) => val(st, t, a)));
+/**
+ * What taking salary is worth to a team under the lower limit (a cap trade's taker only, `answer`'s `floor` option): of the same gap `soften` works from, what the burdens it gets have not used
+ * is spent on the other men it gets, the biggest hit first, each gaining `0.5 x scale x (the part of his hit the gap covers) / upper` points. Zeros when the team is not under the limit.
+ */
+function floorBonus(st: LeagueState, t: string, gives: Asset[], gets: Asset[], raw: number[]): number[] {
+  const out = raw.map(() => 0);
+  const upper = upperFor(st);
+  let gap = lowerOf(upper) - capNext(st, t) - gives.reduce((s, a) => s + hitOf(st, a), 0);
+  raw.forEach((v, i) => { if (v < 0 && gets[i]!.kind === 'player') gap -= hitOf(st, gets[i]!); });
+  if (gap <= 0) return out;
+  const order = raw.map((v, i) => i).filter((i) => raw[i]! >= 0 && gets[i]!.kind === 'player').sort((x, y) => hitOf(st, gets[y]!) - hitOf(st, gets[x]!) || x - y);
+  for (const i of order) {
+    const take = Math.min(hitOf(st, gets[i]!), gap);
+    if (take <= 0) continue;
+    out[i] = 0.5 * TUNING.trade.scale * (take / upper);
+    gap -= take;
+    if (gap <= 0) break;
+  }
+  return out;
+}
+
+/** What the team `t` makes of giving `gives` and getting `gets`. `floor`: the cap trade's taker counts salary under the lower limit as a gain. */
+function weigh(st: LeagueState, t: string, gives: Asset[], gets: Asset[], floor = false): Weighed {
+  const raw = gets.map((a) => val(st, t, a));
+  let vals = soften(st, t, gives, gets, raw);
+  if (floor) { const b = floorBonus(st, t, gives, gets, raw); vals = vals.map((v, i) => v + b[i]!); }
   const good = vals.filter((v) => v > 0).sort((a, b) => b - a);
   let get = 0;
   good.forEach((v, i) => { get += v * A.fade[Math.min(i, A.fade.length - 1)]!; });
@@ -211,7 +234,7 @@ function counterFor(st: LeagueState, t: string, deal: Deal): Asset | undefined {
 }
 
 /** The answer of the team `clubId` (one of the deal's two teams) to the deal as proposed to it. */
-export function answer(st: LeagueState, clubId: string, deal: Deal): Answer {
+export function answer(st: LeagueState, clubId: string, deal: Deal, opts?: { floor?: boolean }): Answer {
   if (clubId !== deal.from && clubId !== deal.to) throw new Error(`no team ${clubId} in the deal`);
   const why = cannotTrade(st, deal);
   if (why !== null) return { yes: false, reason: mapRefusal(why) };
@@ -222,10 +245,11 @@ export function answer(st: LeagueState, clubId: string, deal: Deal): Answer {
     if (keep.has(a.id) || heldFor(st, a.id)) return { yes: false, reason: 'Not for sale' };
   }
   if (gives.length > 0 && gets.length === 0) return { yes: false, reason: 'Nothing in it for us' };
-  const w = weigh(st, clubId, gives, gets);
+  const floor = opts?.floor === true;
+  const w = weigh(st, clubId, gives, gets, floor);
   if (enough(w)) return { yes: true };
   const out: { yes: false; reason: string; counter?: Asset } = { yes: false, reason: 'Not enough' };
-  if (wanted(w.give) - w.get <= A.counterGap * Math.abs(w.give)) {
+  if (!floor && wanted(w.give) - w.get <= A.counterGap * Math.abs(w.give)) {
     const c = counterFor(st, clubId, deal);
     if (c !== undefined) out.counter = c;
   }
@@ -330,77 +354,87 @@ export function bestOffers(st: LeagueState, playerId: string, n = 5): { club: st
   const mine = clubIn(st, user);
   if (st.trade === undefined || !mine.players.some((p) => p.id === playerId)) return [];
   const out: { club: string; deal: Deal; net: number }[] = [];
-  const kinds: (0 | 0.25 | 0.5)[] = [0, 0.25, 0.5];
-  const group = groupOf(mine.players.find((p) => p.id === playerId)!.position);
   for (const club of st.clubs) {
     if (club.id === user) continue;
-    const T = club.id;
-    const hold = untouchable(st, T);
-    const pool = ownAssets(st, T).filter((a) => {
-      if (a.kind === 'pick') return true;
-      if (hold.has(a.id) || heldFor(st, a.id)) return false;
-      if (a.kind === 'prospect') return true;
-      const p = club.players.find((q) => q.id === a.id)!;
-      return !fills(st, T, p);
-    });
-    const tried = new Set<string>();
-    const attempt = (keep: 0 | 0.25 | 0.5, mode: 'any' | 'soft' | 'group'): { deal: Deal; why: string | null } | null => {
-      const target: Asset = keep === 0 ? { kind: 'player', id: playerId } : { kind: 'player', id: playerId, keep };
-      const budget = val(st, T, target);
-      if (budget <= 0) return null;
-      const cands: { a: Asset; t: number; g: number }[] = [];
-      for (const a of pool) {
-        if (mode === 'soft' && a.kind === 'player') continue;
-        const t = val(st, T, a);
-        if (a.kind === 'player' && t <= 0) continue;
-        if (t > budget) continue;
-        const g = val(st, user, a);
-        if (g <= 0) continue;
-        cands.push({ a, t, g });
-      }
-      cands.sort((x, y) => y.g / Math.max(y.t, 0.5) - x.g / Math.max(x.t, 0.5) || (assetKey(x.a) < assetKey(y.a) ? -1 : 1));
-      const set: Asset[] = [];
-      if (mode === 'group') {
-        const same = cands.filter((c) => c.a.kind === 'player' && groupOf(club.players.find((q) => q.id === (c.a as { id: string }).id)!.position) === group).sort((x, y) => x.t - y.t)[0];
-        if (same === undefined) return null;
-        set.push(same.a);
-      }
-      for (const c of cands) {
-        if (set.length >= D.pieces) break;
-        if (set.some((x) => assetKey(x) === assetKey(c.a))) continue;
-        const next = [...set, c.a];
-        if (enough(weigh(st, T, next, [target]))) set.push(c.a);
-      }
-      if (set.length === 0) return null;
-      const deal: Deal = { from: user, to: T, gives: [target], gets: set };
-      const k = dealKey(deal);
-      if (tried.has(k)) return null;
-      tried.add(k);
-      return { deal, why: cannotTrade(st, deal) };
-    };
-    let found: Deal | null = null;
-    outer: for (const keep of kinds) {
-      let capped = false;
-      for (const mode of ['any', 'soft', 'group'] as const) {
-        const r = attempt(keep, mode);
-        if (r === null) continue;
-        if (r.why === null) {
-          if (answer(st, T, r.deal).yes) { found = r.deal; break outer; }
-          continue;
-        }
-        // A rule that more kept salary cannot mend (the window, the clause, his contract): no offer from this team.
-        if (RULES.has(r.why)) break outer;
-        if (r.why === 'Over the cap' && tooMuchFor(st, T, r.deal)) capped = true;
-      }
-      // Salary is kept only when the cap is what stands in the way.
-      if (!capped) break;
-    }
-    if (found === null) continue;
-    const net = found.gets.reduce((s, a) => s + val(st, user, a), 0) - val(st, user, found.gives[0]!);
-    out.push({ club: T, deal: found, net });
+    const found = offerFor(st, user, club.id, playerId);
+    if (found !== null) out.push({ club: club.id, deal: found.deal, net: found.net });
   }
   out.sort((x, y) => y.net - x.net || (x.club < y.club ? -1 : 1));
   return out.slice(0, n).map(({ club, deal }) => ({ club, deal }));
+}
+
+/**
+ * The team `T`'s offer for one of `owner`'s men, built as `bestOffers` builds it (`owner` is the GM's team there): from `T`'s own picks, prospects and men of no need to it, taking what is worth most
+ * to `owner` for each point `T` loses, until `T` values what it gives at no more than `1 / (1 + margin)` of him; legal by `cannotTrade` (`owner` keeps 25% or 50% of his salary only when that is
+ * what makes the cap fit) and `T` says yes. The deal reads from `owner`: it gives him and gets the assets; `net` is what `owner` values what it gets above him. Null when `T` has nothing legal.
+ */
+export function offerFor(st: LeagueState, owner: string, T: string, playerId: string): { deal: Deal; net: number } | null {
+  const mine = clubIn(st, owner);
+  const club = clubIn(st, T);
+  const kinds: (0 | 0.25 | 0.5)[] = [0, 0.25, 0.5];
+  const group = groupOf(mine.players.find((p) => p.id === playerId)!.position);
+  const hold = untouchable(st, T);
+  const pool = ownAssets(st, T).filter((a) => {
+    if (a.kind === 'pick') return true;
+    if (hold.has(a.id) || heldFor(st, a.id)) return false;
+    if (a.kind === 'prospect') return true;
+    const p = club.players.find((q) => q.id === a.id)!;
+    return !fills(st, T, p);
+  });
+  const tried = new Set<string>();
+  const attempt = (keep: 0 | 0.25 | 0.5, mode: 'any' | 'soft' | 'group'): { deal: Deal; why: string | null } | null => {
+    const target: Asset = keep === 0 ? { kind: 'player', id: playerId } : { kind: 'player', id: playerId, keep };
+    const budget = val(st, T, target);
+    if (budget <= 0) return null;
+    const cands: { a: Asset; t: number; g: number }[] = [];
+    for (const a of pool) {
+      if (mode === 'soft' && a.kind === 'player') continue;
+      const t = val(st, T, a);
+      if (a.kind === 'player' && t <= 0) continue;
+      if (t > budget) continue;
+      const g = val(st, owner, a);
+      if (g <= 0) continue;
+      cands.push({ a, t, g });
+    }
+    cands.sort((x, y) => y.g / Math.max(y.t, 0.5) - x.g / Math.max(x.t, 0.5) || (assetKey(x.a) < assetKey(y.a) ? -1 : 1));
+    const set: Asset[] = [];
+    if (mode === 'group') {
+      const same = cands.filter((c) => c.a.kind === 'player' && groupOf(club.players.find((q) => q.id === (c.a as { id: string }).id)!.position) === group).sort((x, y) => x.t - y.t)[0];
+      if (same === undefined) return null;
+      set.push(same.a);
+    }
+    for (const c of cands) {
+      if (set.length >= D.pieces) break;
+      if (set.some((x) => assetKey(x) === assetKey(c.a))) continue;
+      const next = [...set, c.a];
+      if (enough(weigh(st, T, next, [target]))) set.push(c.a);
+    }
+    if (set.length === 0) return null;
+    const deal: Deal = { from: owner, to: T, gives: [target], gets: set };
+    const k = dealKey(deal);
+    if (tried.has(k)) return null;
+    tried.add(k);
+    return { deal, why: cannotTrade(st, deal) };
+  };
+  let found: Deal | null = null;
+  outer: for (const keep of kinds) {
+    let capped = false;
+    for (const mode of ['any', 'soft', 'group'] as const) {
+      const r = attempt(keep, mode);
+      if (r === null) continue;
+      if (r.why === null) {
+        if (answer(st, T, r.deal).yes) { found = r.deal; break outer; }
+        continue;
+      }
+      // A rule that more kept salary cannot mend (the window, the clause, his contract): no offer from this team.
+      if (RULES.has(r.why)) break outer;
+      if (r.why === 'Over the cap' && tooMuchFor(st, T, r.deal)) capped = true;
+    }
+    // Salary is kept only when the cap is what stands in the way.
+    if (!capped) break;
+  }
+  if (found === null) return null;
+  return { deal: found, net: found.gets.reduce((s, a) => s + val(st, owner, a), 0) - val(st, owner, found.gives[0]!) };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

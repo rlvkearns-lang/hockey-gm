@@ -370,7 +370,7 @@ export type Asset =
 export type Need = 'F1' | 'F2' | 'D1' | 'D2' | 'G1' | 'G2' | 'picks';
 export type Deal = { from: string; to: string; gives: Asset[]; gets: Asset[] };   // `from` gives `gives` to `to` and gets `gets` from it
 export type MovedAsset = { kind: Asset['kind']; id?: string; text: string; keep?: number };
-export type TradeRecord = { id: number; day: number; date: string; season: string; from: string; to: string; gives: MovedAsset[]; gets: MovedAsset[] };
+export type TradeRecord = { id: number; day: number; date: string; season: string; from: string; to: string; gives: MovedAsset[]; gets: MovedAsset[]; /** What kind of attempt a computer team's own trade was (trade-day.ts); absent on the GM's own trades. */ kind?: 'rental' | 'hockey' | 'cap' };
 /** An offer to the GM: `deal.from` is the computer team, `deal.to` the GM's; it waits to the end of day `until`. */
 export type TradeOffer = { id: number; from: string; deal: Deal; day: number; until: number };
 /** Why a computer team says no (a rule's own text, such as `Same team`, passes through as it is). */
@@ -390,6 +390,8 @@ export type TradeState = {
   got: Record<string, { from: string; day: number; season: string }>;
   /** The next trade / offer id. */
   next: number;
+  /** The last step `tradeDay` ran for, `season:stamp:step` (it never runs twice for one). Absent: none yet. */
+  ran?: string;
 };
 
 /** A man in the free-agent pool (`player.contract` is his last contract, kept for display only and never counted): `from` the team he left (null: none), what he asks, the free-agency day he joined (0: the re-signing window, 11: after day 10), `barred` a team id that cannot sign him. */
