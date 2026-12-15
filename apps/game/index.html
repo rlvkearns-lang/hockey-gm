@@ -1392,6 +1392,13 @@ a.tl-man { color: var(--text); text-decoration: underline; text-decoration-color
 .tr-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px 12px; width: 100%; text-align: left; white-space: normal; padding: 10px 0; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; min-width: 0; }
 .tr-row:hover:not(:disabled) { background: var(--hover); }
 .tr-row:disabled { opacity: .5; }
+.tr-item { position: relative; }
+/* A man's name is a link laid over his name in the row's button (the button keeps the words for a reader and presses the row); the rest of the row still adds. */
+.tr-item.has-name .tr-row-main b { color: transparent; }
+.tr-item.has-name:hover .tr-row:not(:disabled) { background: var(--hover); }
+.tr-item:has(.tr-row:disabled) .tr-name { opacity: .5; }
+.tr-name { position: absolute; left: 0; top: 10px; max-width: 62%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 14px/1.25 var(--sans); }
+.tr-asset b a.plink, .tr-block-row b a.plink, .tc-lines a.plink, .tr-counter a.plink { font: inherit; }
 .tr-row-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
 .tr-row-main b { font: 600 14px/1.25 var(--sans); }
 .tr-row-main .num { font-size: 12px; }

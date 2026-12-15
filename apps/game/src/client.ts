@@ -10,6 +10,7 @@
 import type { CompsFile } from '@hockey/data';
 import type { Terms, CareersFile, ClubPatch, Deal, LeagueFile, PicksFile, ProspectsFile, RecordsFile, SimStop } from '@hockey/league';
 import type { Focus } from '@hockey/league';
+import { forgetTradeDraft } from './trade-draft';
 import type { Said } from '@hockey/league';
 import type { TalkAiReply, TalkReply, AutoScoutReply, SaidAiReply, DraftReply, FromWorker, MarketReply, Request, ScratchReply, SendScoutReply, SimReply, StarReply, Summary, ToWorker, TradeReply, ViewRequest, Views } from './protocol';
 
@@ -122,6 +123,7 @@ export class Client {
 
   private game(req: Request): Promise<Summary> {
     this.opts.onGameSent?.();
+    forgetTradeDraft(); // a new game or a load: the deal the GM was building belonged to the one before
     return this.send<Summary>(req).then((s) => { this.opts.onGame?.(); return s; }).finally(() => { this.opts.onGameEnd?.(); });
   }
   newGame(club: string, seed: number, keep = false): Promise<Summary> { return this.game({ type: 'new', club, seed, keep }); }

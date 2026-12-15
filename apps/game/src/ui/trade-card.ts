@@ -5,8 +5,9 @@
  */
 import type { Asset, Deal } from '@hockey/league';
 import type { CardView } from '../protocol';
-import { chip, h, shortName } from './dom';
+import { chip, h, playerLink, shortName } from './dom';
 import { logoMark } from './logos';
+import { prospectHref } from './prospects';
 
 export type CardActs = { accept?: () => void; decline?: () => void; work?: () => void; load?: () => void };
 
@@ -17,6 +18,12 @@ const STATE_WORD: Record<NonNullable<CardView['state']>, string> = { open: 'Open
 
 /** The rule's words that say an offer can never be taken now: the man or the offer is no longer there. */
 export const isGone = (words: string): boolean => /^(Not his|Gone|No such offer|His contract is ending)$/.test(words);
+
+/** A piece's name: a man links to his page, a prospect to his, a pick (or a piece we know nothing of) is plain words. */
+export function assetName(a: Asset | undefined, name: string): Node | string {
+  if (a === undefined || name === '' || a.kind === 'pick') return name;
+  return a.kind === 'player' ? playerLink(a.id, name) : h('a', { href: prospectHref(a.id), class: 'plink' }, name);
+}
 
 /** A team's heading: its logo (or its coloured code) and its short name. */
 export function teamHead(id: string, cls = 'tc-team'): HTMLElement {
@@ -34,7 +41,8 @@ export function stateMark(state: NonNullable<CardView['state']>, left?: number):
  */
 export function tradeCard(card: CardView, acts: CardActs = {}, opts: { state?: CardView['state']; busy?: boolean; status?: HTMLElement | null } = {}): HTMLElement {
   const state = opts.state === undefined ? card.state : opts.state;
-  const side = (team: string, lines: string[]): HTMLElement => h('div', { class: 'tc-col' }, teamHead(team), h('ul', { class: 'tc-lines' }, ...(lines.length === 0 ? [h('li', { class: 'faint' }, '—')] : lines.map((l) => h('li', null, l)))));
+  // A line is the words of the piece at the same place in the deal; a card whose lines and pieces do not match names nobody.
+  const side = (team: string, lines: string[], pieces: Asset[]): HTMLElement => h('div', { class: 'tc-col' }, teamHead(team), h('ul', { class: 'tc-lines' }, ...(lines.length === 0 ? [h('li', { class: 'faint' }, '—')] : lines.map((l, i) => h('li', null, assetName(pieces.length === lines.length ? pieces[i] : undefined, l))))));
   const open = state === 'open';
   const btn = (act: string, label: string, run: (() => void) | undefined, primary = false): HTMLElement | null => (run === undefined ? null
     : h('button', { type: 'button', class: primary ? 'primary' : '', 'data-act': act, disabled: opts.busy === true || (act === 'accept' && card.shut === true), onclick: run }, label));
@@ -44,7 +52,7 @@ export function tradeCard(card: CardView, acts: CardActs = {}, opts: { state?: C
   const live = buttons.filter((b) => b !== null);
   return h('div', { class: `tc${state === null ? '' : ` tc-${state}`}`, ...(state === null ? {} : { 'data-state': state }), ...(card.offer === undefined ? {} : { 'data-offer': card.offer }) },
     state === null ? null : h('div', { class: 'tc-top' }, stateMark(state, card.left)),
-    h('div', { class: 'tc-cols' }, side(card.deal.from, card.gives), side(card.deal.to, card.gets)),
+    h('div', { class: 'tc-cols' }, side(card.deal.from, card.gives, card.deal.gives), side(card.deal.to, card.gets, card.deal.gets)),
     live.length === 0 && (opts.status ?? null) === null ? null : h('div', { class: 'tc-foot' }, ...live, open && card.shut === true ? h('span', { class: 'tc-shut faint' }, 'Window closed') : null, opts.status ?? null));
 }
 

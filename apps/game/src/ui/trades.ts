@@ -9,15 +9,27 @@ import type { Asset, Deal } from '@hockey/league';
 import { capM, signed } from '../format';
 import type { AssetRow, CardView, DealCheck, OfferRow, SaidLine, TradeReply, TradesView, TradeTeam } from '../protocol';
 import { autosave } from '../store';
+import { forgetTradeDraft, readTradeDraft, saveTradeDraft } from '../trade-draft';
 import type { App } from './app';
 import { h, shortName } from './dom';
 import { askLines } from './talk';
-import { isGone, stateMark, takeCarried, teamHead, tradeCard } from './trade-card';
+import { assetName, isGone, stateMark, takeCarried, teamHead, tradeCard } from './trade-card';
 
 /** A key that tells one asset from another. */
 export const keyOf = (a: Asset): string => (a.kind === 'pick' ? `k:${a.year}:${a.round}:${a.original}` : `${a.kind === 'player' ? 'p' : 'r'}:${a.id}`);
 const withKeep = (a: Asset, keep: number): Asset => (a.kind !== 'player' ? a : keep === 0 ? { kind: 'player', id: a.id } : { kind: 'player', id: a.id, keep: keep as 0.25 | 0.5 });
 const rowsOf = (t: TradeTeam | null): AssetRow[] => (t === null ? [] : [...t.players, ...t.prospects, ...t.picks]);
+
+/**
+ * A row of a list that does something when pressed. The man's name is a link to his page, so the row is a plain item holding the button (the whole row, as before: its own name is there for a reader but not drawn)
+ * and the link laid over the name; a pick has no link and the row is the button.
+ */
+function pressRow(a: Asset | undefined, name: string, button: HTMLElement): HTMLElement {
+  const link = assetName(a, name);
+  if (typeof link === 'string') return h('li', { class: 'tr-item' }, button);
+  (link as HTMLElement).classList.add('tr-name');
+  return h('li', { class: 'tr-item has-name' }, button, link);
+}
 
 /** The lists that scroll inside the page: their scroll stays across a redraw. */
 const SCROLLERS = ['.tr-offers .tr-scroll', '.tr-others .tr-scroll', '.tr-block .tr-pick', '.tr-box.mine .tr-pick', '.tr-box.theirs .tr-pick'];
@@ -70,6 +82,9 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     return;
   }
   const user = v.mine.id;
+  // The deal is kept for this game (this team, seed and season) while the GM looks at a player; a new game or a load drops it (the client does).
+  const gameKey = `${user}|${app.summary?.seed ?? ''}|${app.summary?.season ?? ''}`;
+  const keep = (): void => { saveTradeDraft(app, gameKey, { team, gives, gets, loaded, labels: [...labels] }); };
   const dealOf = (): Deal => ({ from: user, to: team!, gives, gets });
   const refetch = async (t: string | null): Promise<void> => { v = await app.client.get({ kind: 'trades', with: t }); };
 
@@ -95,6 +110,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     loaded = offer;
     await refetch(t);
     await recheck();
+    keep();
   }
   const loadOffer = (o: OfferRow): Promise<void> => loadDeal(o.from, { gives: o.card.deal.gets, gets: o.card.deal.gives }, { gives: o.card.gets, gets: o.card.gives }, o.id);
 
@@ -108,12 +124,21 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   } else if (args[0] !== undefined && v.teams.some((t) => t.id === args[0])) {
     team = args[0]!;
     await refetch(team);
+  } else if (args[0] === undefined) {
+    const d = readTradeDraft(app, gameKey);
+    if (d !== null) {
+      gives = d.gives; gets = d.gets;
+      for (const [k, l] of d.labels) labels.set(k, l);
+      loaded = d.loaded !== null && v.offers.some((o) => o.id === d.loaded) ? d.loaded : null;
+      if (d.team !== null && v.teams.some((t) => t.id === d.team)) { team = d.team; await refetch(team); }
+    }
   }
 
   /** A change to the deal: the deal as it stands is no longer an offer, nor his answer. */
-  async function change(edit: () => void): Promise<void> {
+  async function change(edit: () => void, forget = false): Promise<void> {
     edit();
     loaded = null; ans = null; found = null;
+    if (forget) forgetTradeDraft(); else keep();
     await recheck();
     paint();
   }
@@ -155,7 +180,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
 
   /** A man on a block, as a row that loads him. */
   function blockRow(b: { id: string; name: string; line: string; wants: string }, t: string): HTMLElement {
-    return h('li', null, h('button', {
+    return pressRow({ kind: 'player', id: b.id }, b.name, h('button', {
       type: 'button', class: 'tr-row', 'data-act': 'load', 'data-block': b.id, 'data-team': t,
       onclick: () => { if (!busy) void loadDeal(t, { gives: [], gets: [{ kind: 'player', id: b.id }] }, { gives: [], gets: [b.name] }).then(paint); },
     }, h('span', { class: 'tr-row-main' }, h('b', null, b.name), h('span', { class: 'muted num' }, b.line)),
@@ -176,7 +201,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       const text = row?.text ?? labels.get(keyOf(a)) ?? '';
       const keep = a.kind === 'player' ? (a.keep ?? 0) : null;
       return h('li', { class: 'tr-asset', 'data-key': keyOf(a) },
-        h('b', null, text),
+        h('b', null, assetName(a, text)),
         h('em', { class: 'num' }, overMark(mark?.over ?? row?.over), row === undefined && mark === undefined ? '' : String(mark?.value ?? row!.value)),
         h('button', { type: 'button', class: 'mini', 'data-act': 'remove', 'data-side': side, 'aria-label': `Remove ${text}`, disabled: busy, onclick: () => { void change(() => set(assets.filter((x) => keyOf(x) !== keyOf(a)))); } }, '×'),
         row === undefined || row.sub === '' ? null : h('span', { class: 'muted num tr-sub' }, row.sub),
@@ -185,10 +210,10 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
           onchange: (e: Event) => { const k = Number((e.currentTarget as HTMLSelectElement).value) / 100; void change(() => set(assets.map((x) => (keyOf(x) === keyOf(a) ? withKeep(x, k) : x)))); },
         }, ...([['0', 'None'], ['25', '25%'], ['50', '50%']] as const).map(([val, label]) => h('option', { value: val, selected: Number(val) === Math.round(keep * 100) }, label))));
     }));
-    const choose = adding !== side || t === null ? null : h('ul', { class: 'tr-pick' }, ...rowsOf(t).filter((r) => !assets.some((a) => keyOf(a) === keyOf(r.asset))).map((r) => h('li', null,
+    const choose = adding !== side || t === null ? null : h('ul', { class: 'tr-pick' }, ...rowsOf(t).filter((r) => !assets.some((a) => keyOf(a) === keyOf(r.asset))).map((r) => pressRow(r.asset, r.text,
       h('button', {
         type: 'button', class: 'tr-row', 'data-act': mine ? 'add-mine' : 'add-theirs', 'data-id': keyOf(r.asset), disabled: r.blocked !== undefined || busy,
-        onclick: () => { adding = null; void change(() => set([...assets, r.asset])); },
+        onclick: () => { adding = null; void change(() => { set([...assets, r.asset]); labels.set(keyOf(r.asset), r.text); }); },
       }, h('span', { class: 'tr-row-main' }, h('b', null, r.text), h('span', { class: 'muted num' }, r.sub)),
       h('span', { class: 'tr-row-side' }, r.blocked === undefined ? h('em', { class: 'num' }, overMark(r.over), String(r.value)) : h('span', { class: 'badge tr-blocked' }, r.blocked))))));
     const name = mine ? shortName(user) : team === null ? 'Their team' : shortName(team);
@@ -228,7 +253,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     const t = v.other;
     return h('div', { class: 'tr-answer', 'data-kind': a.kind },
       said(a),
-      a.counter === undefined ? null : h('div', { class: 'tr-counter' }, h('span', null, a.counter.text), h('em', { class: 'num' }, String(a.counter.value)),
+      a.counter === undefined ? null : h('div', { class: 'tr-counter' }, h('span', null, assetName(a.counter.asset, a.counter.text)), h('em', { class: 'num' }, String(a.counter.value)),
         h('button', { type: 'button', 'data-act': 'take-counter', disabled: busy, onclick: () => { const c = a.counter!; void change(() => { gives = [...gives, c.asset]; labels.set(keyOf(c.asset), c.text); }); } }, 'Add it')),
       a.packages === undefined || a.packages.length === 0 ? null : h('ul', { class: 'tr-packages' }, ...a.packages.map((c) => h('li', null, tradeCard(c, {
         load: () => { if (!busy && team !== null) void loadDeal(team, c.deal, { gives: c.gives, gets: c.gets }).then(paint); },
@@ -264,6 +289,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
           v = fresh; team = next;
           for (const a of gets) labels.delete(keyOf(a));
           gets = []; loaded = null; chk = null; ans = null; found = null; adding = null;
+          keep();
           await recheck();
           if (n === pickSeq) paint();
         })().catch((err: unknown) => { sel.value = team ?? ''; app.status(`Not done: ${(err as Error).message}`); });
@@ -276,7 +302,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       onlyHis ? h('button', { type: 'button', 'data-act': 'ask', disabled: busy, onclick: () => ask() }, 'What would it take?') : null,
       team === null ? null : h('button', { type: 'button', 'data-act': 'moving', disabled: busy, onclick: () => moving() }, 'Who are you moving?'),
       offer === null ? null : h('button', { type: 'button', 'data-act': 'decline', disabled: busy, onclick: () => declineOffer(offer) }, 'Decline'),
-      h('button', { type: 'button', 'data-act': 'clear', disabled: busy, onclick: () => { void change(() => { gives = []; gets = []; labels.clear(); }); } }, 'Clear'),
+      h('button', { type: 'button', 'data-act': 'clear', disabled: busy, onclick: () => { void change(() => { gives = []; gets = []; labels.clear(); }, true); } }, 'Clear'),
     ];
     return h('section', { class: 'tr-deal panel' },
       h('div', { class: 'tr-pick-team' }, h('h2', null, 'Trade with'), picker),
@@ -317,9 +343,9 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       h('div', { class: 'panel-head' }, h('h2', null, 'Your trade block'),
         h('button', { type: 'button', class: 'link', 'data-act': 'block-add', 'aria-expanded': String(blockOpen), onclick: () => { blockOpen = !blockOpen; paint(); } }, '+ Add')),
       mineRows.length === 0 ? null : h('ul', { class: 'tr-list' }, ...mineRows.map((p) => h('li', { class: 'tr-block-row' },
-        h('span', { class: 'tr-row-main' }, h('b', null, p.text), h('span', { class: 'muted num' }, p.sub)),
+        h('span', { class: 'tr-row-main' }, h('b', null, assetName(p.asset, p.text)), h('span', { class: 'muted num' }, p.sub)),
         h('button', { type: 'button', class: 'mini', 'data-act': 'block-remove', 'data-id': (p.asset as { id: string }).id, 'aria-label': `Take ${p.text} off the block`, disabled: busy, onclick: () => toggle(p, false) }, '×')))),
-      !blockOpen ? null : h('ul', { class: 'tr-pick' }, ...addable.map((p) => h('li', null, h('button', {
+      !blockOpen ? null : h('ul', { class: 'tr-pick' }, ...addable.map((p) => pressRow(p.asset, p.text, h('button', {
         type: 'button', class: 'tr-row', 'data-act': 'block-add', 'data-id': (p.asset as { id: string }).id, disabled: busy, onclick: () => toggle(p, true),
       }, h('span', { class: 'tr-row-main' }, h('b', null, p.text), h('span', { class: 'muted num' }, p.sub)))))));
   }
@@ -368,7 +394,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     await run(() => app.client.proposeTrade(deal), (r) => {
       if (r.refused !== undefined) { ans = { kind: 'rule', refused: r.refused }; return; }
       ans = { kind: 'propose', ...(r.yes === undefined ? {} : { yes: r.yes }), ...(r.said === undefined ? {} : { said: r.said }), ...(r.counter === undefined ? {} : { counter: r.counter }) };
-      if (r.yes === true) { gives = []; gets = []; labels.clear(); loaded = null; }
+      if (r.yes === true) { gives = []; gets = []; labels.clear(); loaded = null; forgetTradeDraft(); }
     });
   }
   async function ask(): Promise<void> {
@@ -386,13 +412,13 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     await run(() => app.client.answerOffer(o.id, true), (r) => {
       if (r.refused !== undefined) { ans = { kind: 'rule', refused: r.refused }; if (isGone(r.refused)) gone.add(o.id); return; }
       ans = { kind: 'accept', yes: true, ...(r.said === undefined ? {} : { said: r.said }) };
-      gives = []; gets = []; labels.clear(); loaded = null;
+      gives = []; gets = []; labels.clear(); loaded = null; forgetTradeDraft();
     });
   }
   async function declineOffer(o: OfferRow): Promise<void> {
     await run(() => app.client.answerOffer(o.id, false), (r) => {
       if (r.refused !== undefined) { ans = { kind: 'rule', refused: r.refused }; return; }
-      gives = []; gets = []; labels.clear(); loaded = null; ans = null;
+      gives = []; gets = []; labels.clear(); loaded = null; ans = null; forgetTradeDraft();
     });
   }
 

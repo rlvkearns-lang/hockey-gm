@@ -23,6 +23,7 @@ import { capM } from '../format';
 import { talkPage } from './talk';
 import { cardOfDeal } from '../views-trade';
 import { keepScrolls, keyOf, tradesPage } from './trades';
+import { forgetTradeDraft } from '../trade-draft';
 import { click, flush, page, pick } from './test-rig';
 import { market } from './market-rig';
 
@@ -1171,5 +1172,177 @@ describe('follow-up', () => {
       expect(cardOfDeal(st, { from: 'VAN', to: 'TOR', gives: [{ kind: 'player', id: man.id }], gets: [] }).stale).toBe(true);
       expect(cardOfDeal(st, { from: 'VAN', to: 'TOR', gives: [{ kind: 'player', id: mineMan.id }], gets: [{ kind: 'player', id: man.id }] }).stale).toBeUndefined();
     }
+  });
+});
+
+describe('names are links', () => {
+  /** A team with a prospect to ask for, and a man of its to ask for. */
+  const withProspect = (o: O): { team: string; prospect: Asset; man: Asset; pickA: Asset } => {
+    for (const t of trades(o, null).teams) {
+      const v = trades(o, t.id);
+      if (v.other!.prospects.length > 0) return { team: t.id, prospect: v.other!.prospects[0]!.asset, man: v.other!.players.find((p) => p.blocked === undefined)!.asset, pickA: v.mine.picks[0]!.asset };
+    }
+    throw new Error('no team with a prospect');
+  };
+
+  it('a piece in the box: a man and a prospect are links to their pages, a pick is not', async () => {
+    const o = open('start');
+    const w = withProspect(o);
+    const mineRow = trades(o, null).mine.players[0]!;
+    const root = await withDeal(o, { from: 'VAN', to: w.team, gives: [mineRow.asset, w.pickA], gets: [w.prospect, w.man] });
+    const mine = mineBox(root), theirs = theirBox(root);
+    const a0 = $<HTMLAnchorElement>(mine[0]!, 'a.plink');
+    expect(a0.getAttribute('href')).toBe(`#/player/${idOf(mineRow.asset)}`);
+    expect(a0.textContent).toBe(mineRow.text);
+    expect($$(mine[1]!, 'a')).toHaveLength(0);
+    expect($(theirs[0]!, 'a.plink').getAttribute('href')).toBe(`#/prospect/${idOf(w.prospect)}`);
+    expect($(theirs[1]!, 'a.plink').getAttribute('href')).toBe(`#/player/${idOf(w.man)}`);
+  });
+
+  it('a pick-list row: the name is a link outside the button, and the button still adds him', async () => {
+    const o = open('start');
+    const root = await tradesAt(o, ['TOR']);
+    await click(act(root, 'add-mine')[0]!);
+    const man = trades(o, null).mine.players[2]!;
+    const btn = $$(root, '[data-act="add-mine"][data-id]').find((b) => b.dataset.id === keyOf(man.asset))!;
+    const a = $<HTMLAnchorElement>(btn.closest('li')!, 'a.plink');
+    expect(a.getAttribute('href')).toBe(`#/player/${idOf(man.asset)}`);
+    expect(a.textContent).toBe(man.text);
+    expect(a.closest('button')).toBeNull();
+    const pickBtn = $$(root, '[data-act="add-mine"][data-id^="k:"]')[0]!;
+    expect($$(pickBtn.closest('li')!, 'a')).toHaveLength(0);
+    await click(btn);
+    expect(mineBox(root)).toHaveLength(1);
+  });
+
+  it("the block, the block picker and another team's block: names link, the buttons still work", async () => {
+    const o = open('start');
+    const v = trades(o, null);
+    const root = await tradesAt(o);
+    const b = v.blocks[0]!;
+    const other = $(root, `.tr-others [data-act="load"][data-block="${b.id}"]`);
+    const link = $<HTMLAnchorElement>(other.closest('li')!, 'a.plink');
+    expect(link.getAttribute('href')).toBe(`#/player/${b.id}`);
+    expect(link.textContent).toBe(b.name);
+    expect(link.closest('button')).toBeNull();
+    expect($$(root, '.tr-others .tr-list > li').every((li) => li.querySelector('a.plink') !== null)).toBe(true);
+    await click(act(root, 'block-add').find((x) => x.dataset.id === undefined)!);
+    const man = v.mine.players[3]!;
+    const cand = $$(root, '.tr-pick [data-act="block-add"][data-id]').find((x) => x.dataset.id === idOf(man.asset))!;
+    expect($(cand.closest('li')!, 'a.plink').getAttribute('href')).toBe(`#/player/${idOf(man.asset)}`);
+    await click(cand);
+    expect($(root, '.tr-block-row a.plink').getAttribute('href')).toBe(`#/player/${idOf(man.asset)}`);
+    await click($(root, `.tr-others [data-act="load"][data-block="${b.id}"]`));
+    expect(($(root, 'select[data-act="team"]') as HTMLSelectElement).value).toBe(b.team);
+    expect(theirBox(root)).toHaveLength(1);
+  });
+
+  it("an offer's card in Talk, a package and a counter name their men as links", async () => {
+    const o = open('offer');
+    const offer = trades(o, null).offers[0]!;
+    const root = await page(talkPage, o.app, [`gm:${offer.from}`]);
+    const card = $(root, '.tc[data-offer]');
+    const all = [...offer.card.deal.gives, ...offer.card.deal.gets];
+    const men = all.filter((a) => a.kind !== 'pick');
+    expect(men.length).toBeGreaterThan(0);
+    expect($$(card, '.tc-lines a.plink').map((a) => a.getAttribute('href'))).toEqual(men.map((a) => (a.kind === 'player' ? `#/player/${idOf(a)}` : `#/prospect/${idOf(a)}`)));
+    expect($$(card, '.tc-lines li').filter((l) => l.querySelector('a') === null)).toHaveLength(all.length - men.length);
+
+    const probe = open('start');
+    const { team, asked } = package1(probe);
+    const p = open('start');
+    const page2 = await tradesAt(p, [team]);
+    await click(act(page2, 'add-theirs')[0]!);
+    await click($$(page2, '[data-act="add-theirs"][data-id]').find((b) => b.dataset.id === `p:${asked}`)!);
+    await click(act(page2, 'ask')[0]!);
+    expect($$(page2, '.tr-packages .tc-lines a.plink').length).toBeGreaterThan(0);
+
+    const d = noDeal('start', true);
+    const c = open('start');
+    const page3 = await withDeal(c, d);
+    await click(act(page3, 'propose')[0]!);
+    const reply = open('start').call<TradeReply>({ type: 'proposeTrade', deal: d });
+    expect($$(page3, '.tr-counter a.plink')).toHaveLength(reply.counter!.asset.kind === 'pick' ? 0 : 1);
+  });
+});
+
+describe('the deal is kept', () => {
+  const build = async (o: O) => {
+    const v = trades(o, 'TOR');
+    const mine = v.mine.players.find((p) => p.blocked === undefined)!;
+    const theirs = v.other!.players.find((p) => p.blocked === undefined)!;
+    const root = await tradesAt(o, ['TOR']);
+    await click(act(root, 'add-mine')[0]!);
+    await click($$(root, '[data-act="add-mine"][data-id]').find((b) => b.dataset.id === keyOf(mine.asset))!);
+    await click(act(root, 'add-theirs')[0]!);
+    await click($$(root, '[data-act="add-theirs"][data-id]').find((b) => b.dataset.id === keyOf(theirs.asset))!);
+    pick($<HTMLSelectElement>(root, '.tr-box.mine select[data-act="keep"]'), '25');
+    await flush();
+    return { root, mine, theirs };
+  };
+  const teamOf = (root: HTMLElement) => ($(root, 'select[data-act="team"]') as HTMLSelectElement).value;
+
+  it('coming back to #/trades puts the team, the pieces and the kept share back and asks for the check', async () => {
+    const o = open('start');
+    const { mine, theirs } = await build(o);
+    const before = o.asked.filter((a) => a.kind === 'dealCheck').length;
+    const again = await tradesAt(o);
+    expect(teamOf(again)).toBe('TOR');
+    expect(mineBox(again).map((l) => l.dataset.key)).toEqual([keyOf(mine.asset)]);
+    expect(theirBox(again).map((l) => l.dataset.key)).toEqual([keyOf(theirs.asset)]);
+    expect($<HTMLSelectElement>(again, '.tr-box.mine select[data-act="keep"]').value).toBe('25');
+    expect(o.asked.filter((a) => a.kind === 'dealCheck').length).toBe(before + 1);
+    expect(text($(again, '.tr-box.theirs .tr-val'))).not.toBe('0');
+  });
+
+  it('Clear drops it; a team in the address, a new game or a hand-off wins over it', async () => {
+    const o = open('start');
+    const { root } = await build(o);
+    await click(act(root, 'clear')[0]!);
+    const cleared = await tradesAt(o);
+    expect(teamOf(cleared)).toBe('');
+    expect($$(cleared, '.tr-asset')).toHaveLength(0);
+
+    const p = open('start');
+    await build(p);
+    const other = await tradesAt(p, ['CHI']);
+    expect(teamOf(other)).toBe('CHI');
+    expect($$(other, '.tr-asset')).toHaveLength(0);
+
+    const q = open('start');
+    await build(q);
+    q.raw.summary = { ...q.raw.summary!, seed: 99 };
+    const fresh = await tradesAt(q);
+    expect($$(fresh, '.tr-asset')).toHaveLength(0);
+
+    const r = open('start');
+    await build(r);
+    const man = trades(r, null).mine.players[1]!.asset;
+    const handed = await withDeal(r, { from: 'VAN', to: 'CHI', gives: [man], gets: [] });
+    expect(teamOf(handed)).toBe('CHI');
+    expect(mineBox(handed)).toHaveLength(1);
+    expect(theirBox(handed)).toHaveLength(0);
+  });
+
+  it('a proposal he takes drops it; so does declining the loaded offer; a new game or a load in the client does too', async () => {
+    const probe = open('start');
+    const { deal } = package1(probe);
+    const o = open('start');
+    await click(act(await withDeal(o, deal), 'propose')[0]!);
+    expect($$(await tradesAt(o), '.tr-asset')).toHaveLength(0);
+
+    const d = open('offer');
+    const offer = trades(d, null).offers[0]!;
+    const root = await tradesAt(d, ['offer', String(offer.id)]);
+    expect(act(root, 'decline')).toHaveLength(1);
+    await click(act(root, 'decline')[0]!);
+    const back = await tradesAt(d);
+    expect(teamOf(back)).toBe('');
+    expect($$(back, '.tr-asset')).toHaveLength(0);
+
+    const e = open('start');
+    await build(e);
+    forgetTradeDraft();
+    expect($$(await tradesAt(e), '.tr-asset')).toHaveLength(0);
   });
 });
