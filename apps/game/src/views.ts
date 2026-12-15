@@ -2,17 +2,17 @@
  * View-model builders: plain functions from a LeagueState to what one page shows (see protocol.ts). Run in the worker,
  * so the main thread only ever receives these trimmed, named, structured-clone-safe objects.
  */
-import { unreadCount, goalieTotals, lotteryShown, marketProblems, offersNow, skaterTotals, standings, tradeOpen, userGameAhead, type GameSlot, type GoalieTotal, type LeaguePlayer, type LeagueState, type NewsItem, type NamedStop, type OffseasonPlayer, type SkaterTotal } from '@hockey/league';
+import { deadlineDay, unreadCount, goalieTotals, lotteryShown, marketProblems, offersNow, skaterTotals, standings, tradeOpen, userGameAhead, type GameSlot, type GoalieTotal, type LeaguePlayer, type LeagueState, type NewsItem, type NamedStop, type OffseasonPlayer, type SkaterTotal } from '@hockey/league';
 import { todayOf } from './today';
 import type { SimResult } from '@hockey/sim';
 import { penaltyItem } from './penalty-words';
 import { addDays, clock, dayHead, periodLabel, pct3 } from './format';
 import { socialPosts } from './social';
 import { draftLines, isDraftNews } from './views-draft';
-import { signingNews } from './views-market';
+import { signingNews, summerSteps } from './views-market';
 import { windowOf } from './views-trade';
 import { rookieIds } from './rookie-class';
-import type { BoxGoal, BoxGoalie, BoxSkater, BoxView, ClubScheduleView, ClubTag, DayView, GameLine, HomeView, Leader, NewsLine, ScorerRow, StandingsView, StopButton, Summary, TickerDay, TickersView } from './protocol';
+import type { BoxGoal, BoxGoalie, BoxSkater, BoxView, ClubScheduleView, ClubTag, DayView, GameLine, HomeView, KeyDate, Leader, NewsLine, ScorerRow, StandingsView, StopButton, Summary, TickerDay, TickersView } from './protocol';
 
 /** A rating as the page shows it: a whole number (the league file stores ratings to one decimal on the raised scale, ruling T12.2). */
 export const wholeRating = (x: number): number => Math.round(x);
@@ -275,8 +275,30 @@ export function dayView(st: LeagueState, date?: string): DayView {
   return { date: d, prev, next, games: st.schedule.filter((s) => s.date === d).map((s) => gameLine(st, s)) };
 }
 
+/** The season's key dates in the order the Calendar lists them; the summer's steps have no day in this game, so their date is null. */
+export function keyDatesOf(st: LeagueState): KeyDate[] {
+  const today = addDays(st.start, todayOf(st));
+  const dates = (playoff: boolean) => st.schedule.filter((s) => (s.round !== undefined) === playoff).map((s) => s.date).sort();
+  const regular = dates(false), playoffs = dates(true);
+  const summer = st.offseason !== null;
+  const past = (date: string | null) => date !== null && (date < today || summer);
+  const out: KeyDate[] = [];
+  const opener = regular[0] ?? null, end = regular[regular.length - 1] ?? null, bracket = playoffs[0] ?? null;
+  out.push({ kind: 'opener', label: 'Season opener', date: opener, done: past(opener) });
+  if (st.trade !== undefined) { const d = addDays(st.start, deadlineDay(st)); out.push({ kind: 'deadline', label: 'Trade deadline', date: d, done: past(d) }); }
+  out.push({ kind: 'seasonEnd', label: 'Regular season ends', date: end, done: past(end) || st.phase !== 'regular' });
+  out.push({ kind: 'playoffs', label: 'Playoffs begin', date: bracket, done: past(bracket) || st.phase === 'done' });
+  // The summer's steps, named and ordered as the Off-season page names them (a league with no market has no re-signing or free agency).
+  const kinds = { lottery: 'lottery', draft: 'draft', resign: 'resign', fa: 'freeAgency' } as const;
+  for (const s of summerSteps(st, summerStep(st))) {
+    const kind = kinds[s.key as keyof typeof kinds];
+    if (kind !== undefined) out.push({ kind, label: s.label, date: null, done: s.done });
+  }
+  return out;
+}
+
 export function clubScheduleView(st: LeagueState): ClubScheduleView {
-  return { club: st.userClub, games: st.schedule.filter((s) => isUser(st, s)).map((s) => gameLine(st, s)) };
+  return { club: st.userClub, games: st.schedule.filter((s) => isUser(st, s)).map((s) => gameLine(st, s)), keyDates: keyDatesOf(st) };
 }
 
 function strengthOf(g: SimResult['goals'][number]): string {

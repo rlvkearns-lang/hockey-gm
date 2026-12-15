@@ -416,6 +416,44 @@ a.r:hover { text-decoration: none; }
 .cal-list li.past .opp { color: var(--muted); }
 .cal-list .res { font: 500 12px/1 var(--mono); color: var(--muted); }
 .cal-side .panel:last-child { margin-bottom: 0; }
+/* Key dates: a 2 px inset outline and a bold label in blue (the trade deadline in the accent on a faint amber ground); once past, the label stays and the outline goes, grey as the past days are. */
+.cell.key::before { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 0 2px var(--blue); pointer-events: none; z-index: 2; }
+.cell.key-deadline { background: #25220f; }
+.cell.key-deadline::before { box-shadow: inset 0 0 0 2px var(--accent); }
+.cell.key-done::before { display: none; }
+.cell.key-deadline.key-done { background: none; }
+.cell.today.key::before { inset: 3px; }
+.kd { font: 700 11px/1.25 var(--sans); color: var(--blue); overflow-wrap: anywhere; min-width: 0; }
+.kd.key-deadline { color: var(--accent); }
+.kd.key-done { color: var(--muted); font-weight: 600; }
+.cell .kd { position: relative; z-index: 1; }
+.kd-sq { display: inline-block; flex: none; width: 9px; height: 9px; background: var(--blue); vertical-align: 0; margin-right: 8px; }
+.kd-sq.key-deadline { background: var(--accent); }
+.kd-sq.key-done { background: none; box-shadow: inset 0 0 0 1px var(--faint); }
+.kd-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.kd-list li { border-bottom: 1px solid var(--line); }
+.kd-row { display: grid; grid-template-columns: 9px minmax(0, 1fr) 4.2em 3em; align-items: center; gap: 10px; padding: 8px 0; font: 500 14px/1.25 var(--sans); min-width: 0; }
+.kd-row .kd-sq { margin: 0; }
+.kd-date { font: 500 12px/1 var(--mono); color: var(--muted); text-transform: uppercase; white-space: nowrap; text-align: right; }
+.kd-left { font: 700 12px/1 var(--mono); color: var(--blue); text-align: right; white-space: nowrap; }
+.kd-list li.key-deadline .kd-left { color: var(--accent); }
+.kd-list li.key-done { opacity: .5; }
+.kd-list li.next .kd-name { font-weight: 700; }
+a.kd-row:hover { background: var(--hover); }
+.cal-list li > .kd-day { display: grid; grid-template-columns: 9.2em minmax(0, 1fr); gap: 4px 12px; align-items: baseline; padding: 11px 0; border-bottom: 1px solid var(--line); }
+.cal-list li > .kd-day .kd { grid-column: 2; display: flex; align-items: center; }
+.cal-list li .kd { grid-column: 1 / -1; }
+.cal-list li.today > .kd-day { box-shadow: inset 0 2px 0 var(--accent); background: var(--raised); padding-left: 8px; padding-right: 8px; }
+.cal-list li.key:not(.key-done) > a, .cal-list li.key:not(.key-done) > button.row { box-shadow: inset 2px 0 0 var(--blue); padding-left: 8px; }
+.cal-list li.key-deadline:not(.key-done) > a, .cal-list li.key-deadline:not(.key-done) > button.row { box-shadow: inset 2px 0 0 var(--accent); background: #25220f; }
+@media (max-width: 700px) {
+  /* The key dates sit above the month's list; the rest of the side stays below it. */
+  .cal { display: flex; flex-direction: column; align-items: stretch; gap: 12px; }
+  .cal-main, .cal-side { display: contents; }
+  .cal-list { order: 2; }
+  .cal-side .kd-panel { order: 1; margin: 6px 0 0; }
+  .cal-side > .panel:not(.kd-panel) { order: 3; margin: 18px 0 0; }
+}
 .bigs { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; font: 700 34px/1 var(--serif); }
 .bigs i { display: block; margin-top: 6px; font: 600 10px/1 var(--sans); letter-spacing: .12em; color: var(--muted); font-style: normal; text-transform: uppercase; }
 .stepper { display: flex; align-items: center; gap: 12px; margin: 0 0 18px; }

@@ -271,7 +271,11 @@ export type StandingsView = {
 };
 
 export type DayView = { date: string; prev: string | null; next: string | null; games: GameLine[] };
-export type ClubScheduleView = { club: string; games: GameLine[] };
+/** The season's marked dates on the Calendar: the opener, the trade deadline (a league with trades), the last regular-season day, the first playoff game, and the summer's steps. */
+export type KeyKind = 'opener' | 'deadline' | 'seasonEnd' | 'playoffs' | 'lottery' | 'draft' | 'resign' | 'freeAgency';
+/** `date` is null for a date the game does not have (a summer step; the playoffs before the bracket exists). `done`: already past. */
+export type KeyDate = { kind: KeyKind; label: string; date: string | null; done: boolean };
+export type ClubScheduleView = { club: string; games: GameLine[]; keyDates: KeyDate[] };
 
 export type BoxSkater = { id: string; name: string; number: number; position: string; g: number; a: number; p: number; plusMinus: number; pim: number; s: number; hits: number; blocks: number; fow: number; fol: number; toi: number; ppToi: number; shToi: number };
 /** One line of the box score's penalties. `playerId` is '' for a bench penalty; `minutes` is m:ss (`<n> min` for a penalty from a save with no kind, '' for a penalty shot). */

@@ -48,3 +48,8 @@ export function monthStats(games: GameLine[], me: string, ym: string): MonthStat
   }
   return s;
 }
+
+/** Whole days from one date to a later one (negative when it is earlier). */
+export function daysUntil(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+}

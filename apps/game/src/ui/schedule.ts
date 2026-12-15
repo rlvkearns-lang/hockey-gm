@@ -3,9 +3,9 @@
  * league (#/schedule/day, #/schedule/YYYY-MM-DD), or the club's whole season as a table (#/schedule/club).
  */
 import { addDays, dateLong, dateShort, dayHead, monthDay } from '../format';
-import type { ClubScheduleView, DayView, GameLine } from '../protocol';
+import type { ClubScheduleView, DayView, GameLine, KeyDate } from '../protocol';
 import type { App } from './app';
-import { monthCells, monthName, monthOf, monthsFrom, monthStats, shiftMonth } from './calendar';
+import { daysUntil, monthCells, monthName, monthOf, monthsFrom, monthStats, shiftMonth } from './calendar';
 import { h, shortName } from './dom';
 import { logoMark } from './logos';
 import { boxHref, opponent, outcomeOf, resultCell, resultFor, resultLetter, scoreboard, suffix } from './games';
@@ -74,16 +74,38 @@ function simToDate(app: App, first: string, last: string, initial: string | null
 
 const simButton = (app: App, date: string) => h('button', { type: 'button', class: 'primary', onclick: () => { void app.sim({ date }); } }, `Sim to ${monthDay(date)}`);
 
+const keyClass = (k: KeyDate): string => `key key-${k.kind}${k.done ? ' key-done' : ''}`;
+/** The small coloured square that marks a key date (the amber of the deadline, blue for the rest; grey once done). */
+const keySquare = (k: KeyDate): HTMLElement => h('span', { class: `kd-sq key-${k.kind}${k.done ? ' key-done' : ''}`, 'aria-hidden': 'true' });
+
+/** The "Key dates" block: every entry in order, a coloured square, the label, the date short and, on the next one not yet done, the days left. */
+function keyDatesBlock(keys: KeyDate[], today: string): HTMLElement {
+  const next = keys.find((k) => !k.done);
+  return h('section', { class: 'panel kd-panel' }, h('h2', null, 'Key dates'),
+    h('ul', { class: 'kd-list' }, ...keys.map((k) => {
+      const inner = [keySquare(k), h('span', { class: 'kd-name' }, k.label),
+        h('span', { class: 'kd-date' }, k.date === null ? '' : monthDay(k.date)),
+        h('span', { class: 'kd-left' }, k === next && k.date !== null ? `${Math.max(0, daysUntil(today, k.date))} d` : '')];
+      return h('li', { class: `${keyClass(k)}${k === next ? ' next' : ''}`, 'data-kind': k.kind },
+        k.date === null ? h('div', { class: 'kd-row' }, ...inner) : h('a', { class: 'kd-row', href: `#/schedule/${monthOf(k.date)}` }, ...inner));
+    })));
+}
+
 async function monthPage(app: App, root: HTMLElement, wanted: string | undefined): Promise<void> {
   const v: ClubScheduleView = await app.client.get({ kind: 'clubSchedule' });
   const me = v.club;
   const today = app.summary?.date ?? '';
   const months = monthsFrom(v.games);
-  if (months.length === 0) { root.append(h('p', { class: 'empty' }, 'No games')); return; }
+  if (months.length === 0) {
+    root.append(h('div', { class: 'cal' }, h('div', { class: 'cal-main' }, h('p', { class: 'empty' }, 'No games')), h('aside', { class: 'cal-side' }, keyDatesBlock(v.keyDates, today))));
+    return;
+  }
   const first = months[0]!, last = months[months.length - 1]!;
   const want = wanted ?? monthOf(today);
   const ym = want < first ? first : want > last ? last : want;
   const byDate = new Map(v.games.map((g) => [g.date, g] as const));
+  const keyOn = new Map<string, KeyDate[]>();
+  for (const k of v.keyDates) if (k.date !== null) keyOn.set(k.date, [...(keyOn.get(k.date) ?? []), k]);
   const { name, year } = monthName(ym);
   const prev = ym > first ? shiftMonth(ym, -1) : null, next = ym < last ? shiftMonth(ym, 1) : null;
   const nav = h('div', { class: 'month-nav' },
@@ -114,11 +136,13 @@ async function monthPage(app: App, root: HTMLElement, wanted: string | undefined
         h('b', { class: `opp${g.home === me ? ' home' : ''}` }, logoMark(g.home === me ? g.away : g.home), oppText(g, me)),
         resultText(g, me),
       ];
+      const keys = keyOn.get(date) ?? [];
       const cover = can
         ? h('button', { type: 'button', class: 'n cover', 'data-pick': date, 'aria-pressed': pick.date === date ? 'true' : 'false', 'aria-label': `${dateLong(date)}: select`, onclick: () => select(date) }, ...(Array.isArray(num) ? num : [num]))
         : h('a', { class: 'n cover', href: `#/schedule/${date}`, 'aria-label': `${dateLong(date)}: scores` }, ...(Array.isArray(num) ? num : [num]));
-      return h('div', { class: `cell${isToday ? ' today' : ''}${inMonth ? '' : ' out'}${played ? ' past' : ''}${can ? ' pickable' : ''}${pick.date === date ? ' sel' : ''}`, 'data-date': date },
+      return h('div', { class: `cell${isToday ? ' today' : ''}${inMonth ? '' : ' out'}${played ? ' past' : ''}${can ? ' pickable' : ''}${pick.date === date ? ' sel' : ''}${keys.length === 0 ? '' : ` ${keyClass(keys[0]!)}`}`, 'data-date': date },
         cover,
+        ...keys.map((k) => h('span', { class: `kd key-${k.kind}${k.done ? ' key-done' : ''}` }, k.label)),
         g === undefined ? null : played ? h('a', { class: 'game', href: boxHref(g.id), 'aria-label': `Box score, ${dateLong(date)}` }, ...body) : h('div', { class: 'game' }, ...body));
     });
 
@@ -128,13 +152,22 @@ async function monthPage(app: App, root: HTMLElement, wanted: string | undefined
         h('span', { class: 'n' }, g.date === today ? `${dayHead(g.date)} · today` : dayHead(g.date)),
         h('b', { class: `opp${g.home === me ? ' home' : ''}` }, logoMark(g.home === me ? g.away : g.home), oppText(g, me)),
         resultText(g, me)];
-      const cls = `${g.date === today ? 'today' : ''}${g.score !== undefined ? ' past' : ''}${can ? ' pickable' : ''}${pick.date === g.date ? ' sel' : ''}`.trim();
+      const keys = keyOn.get(g.date) ?? [];
+      const cls = `${g.date === today ? 'today' : ''}${g.score !== undefined ? ' past' : ''}${can ? ' pickable' : ''}${pick.date === g.date ? ' sel' : ''}${keys.length === 0 ? '' : ` ${keyClass(keys[0]!)}`}`.trim();
+      inner.push(...keys.map((k) => h('span', { class: `kd key-${k.kind}${k.done ? ' key-done' : ''}` }, k.label)));
       return h('li', { class: cls || null, 'data-date': g.date },
         can ? h('button', { type: 'button', class: 'row', 'data-pick': g.date, 'aria-pressed': pick.date === g.date ? 'true' : 'false', onclick: () => select(g.date) }, ...inner)
           : h('a', { href: g.score !== undefined ? boxHref(g.id) : `#/schedule/${g.date}` }, ...inner),
         pick.date === g.date ? h('div', { class: 'sim-to' }, simButton(app, g.date)) : null);
     };
-    const list = h('ul', { class: 'cal-list' }, ...v.games.filter((g) => monthOf(g.date) === ym).map(row));
+    // A key date with no game of ours has a row of its own, in date order with the games.
+    const keyRow = (date: string, keys: KeyDate[]) => h('li', { class: `${date === today ? 'today ' : ''}${keyClass(keys[0]!)}`, 'data-date': date },
+      h('div', { class: 'kd-day' }, h('span', { class: 'n' }, date === today ? `${dayHead(date)} · today` : dayHead(date)),
+        ...keys.map((k) => h('span', { class: `kd key-${k.kind}${k.done ? ' key-done' : ''}` }, keySquare(k), k.label))));
+    const items: { date: string; li: HTMLElement }[] = [
+      ...v.games.filter((g) => monthOf(g.date) === ym).map((g) => ({ date: g.date, li: row(g) })),
+      ...[...keyOn].filter(([date]) => monthOf(date) === ym && !byDate.has(date)).map(([date, keys]) => ({ date, li: keyRow(date, keys) }))];
+    const list = h('ul', { class: 'cal-list' }, ...items.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)).map((x) => x.li));
 
     // The side: the selected day, else today's game (or the next one, or the last when the season is over), and the month so far.
     const ahead = v.games.find((g) => g.score === undefined && g.date >= today);
@@ -156,6 +189,7 @@ async function monthPage(app: App, root: HTMLElement, wanted: string | undefined
           : null;
     const side = h('aside', { class: 'cal-side' },
       headPanel,
+      keyDatesBlock(v.keyDates, today),
       h('section', { class: 'panel' }, h('h2', null, name),
         h('div', { class: 'bigs' },
           big(stats.playoffs ? `${stats.w}-${stats.l}` : `${stats.w}-${stats.l}-${stats.otl}`, 'So far'),
