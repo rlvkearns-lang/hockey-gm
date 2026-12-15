@@ -413,7 +413,7 @@ describe('the summer', () => {
     expect(out.map((x) => x.split(';').length)).toEqual([119, 39, 46, 49, 82, 44, 53, 54, 53, 45]);
   }, 300000);
 
-  it('makes these new players in ten seasons with the prospects (seed 31, arrivals and free agents; regenerated when drafted players began to arrive and again in the fix round: per-group `over`, late bloom, the refit; again for the goalie rule of 2026-12-08; and again for the make-up, class ceilings by rank, bloom 0.09, keep 66; and again for the staff picks and keep rule, keep 62; and again for style by ceiling, with the shares of the league file and the tough Grinders and Power Forwards; and again for size by style; and again for the ready draw, a few of the best skaters nearly ready at 18)', () => {
+  it('makes these new players in ten seasons with the prospects (seed 31, arrivals and free agents; regenerated when drafted players began to arrive and again in the fix round: per-group `over`, late bloom, the refit; again for the goalie rule of 2026-12-08; and again for the make-up, class ceilings by rank, bloom 0.09, keep 66; and again for the staff picks and keep rule, keep 62; and again for style by ceiling, with the shares of the league file and the tough Grinders and Power Forwards; and again for size by style; and again for the ready draw, a few of the best skaters nearly ready at 18; and for the summer-arrival rule of 2026-12-15 (no arrival pushes out a better man))', () => {
     let st = newLeague(leagueFile(), 'TOR', 31, { growth: true, prospects: file });
     const out: string[] = [];
     for (let s = 0; s < 10; s++) {
@@ -422,8 +422,8 @@ describe('the summer', () => {
       st = startNextSeason(st);
     }
     const hash = createHash('sha256').update(out.join('\n')).digest('hex');
-    expect(hash).toBe('1bb5aaa956a03a56e0a4695cf152312caa4a92a62b5be1bfe4a9d9d6831a316c');
-    expect(out.map((x) => x.split(';').length)).toEqual([131, 79, 74, 79, 81, 61, 70, 64, 70, 69]);
+    expect(hash).toBe('3e09e50a5f2faa28f45bc6128ca9b45a1fda29ab0a8c7921f1d1c8796059082e');
+    expect(out.map((x) => x.split(';').length)).toEqual([130, 75, 70, 72, 69, 63, 63, 58, 63, 55]);
   }, 300000);
 });
 

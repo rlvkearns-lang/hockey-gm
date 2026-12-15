@@ -249,4 +249,45 @@ describe('arrivals', () => {
       expect(new Set(ids).size).toBe(ids.length);
     }
   }, 300000);
+
+  it('a team with one goalie and three goalie prospects ends with three goalies, the veteran one of them, and releases nobody at goalie', () => {
+    const club = 'NSH';
+    const gk = [1, 2, 3].map((i) => prospect(`t-bg${i}`, club, 'G', 66 + i * 0.1, { ceil: 80 }));
+    const before = tweak(club, { F: R.minimum.F + A.over.F, D: R.minimum.D + A.over.D, G: 1 }, gk);
+    const vet = team(before, club).players.find((p) => group(p) === 'G')!;
+    expect(vet.overall).toBeGreaterThan(70);
+    const after = finish(before);
+    expect(count(team(after, club), 'G')).toBe(R.minimum.G);
+    expect(team(after, club).players.some((p) => p.id === vet.id)).toBe(true);
+    expect((after.offseason!.released ?? []).filter((r) => r.club === club && r.position === 'G')).toEqual([]);
+  });
+
+  it('two prospects who each earn a place but one weak man to push out: one arrives, not two', () => {
+    const club = 'NSH';
+    const base = tweak(club, { F: A.over.F + R.minimum.F, D: R.minimum.D + A.over.D, G: R.minimum.G + A.over.G }, [prospect('t-p1', club, 'C', 87), prospect('t-p2', club, 'LW', 87)]);
+    const fw = team(base, club).players.filter((p) => group(p) === 'F').sort((a, b) => b.overall - a.overall);
+    const weak = fw[fw.length - 1]!;
+    const before: LeagueState = { ...base, clubs: base.clubs.map((c) => (c.id !== club ? c : { ...c, players: c.players.map((p) => (group(p) !== 'F' ? p : { ...p, overall: p.id === weak.id ? 50 : 90 })) })) };
+    const after = finishUnpicked(before);
+    const arrived = ['t-p1', 't-p2'].filter((id) => team(after, club).players.some((p) => p.id === id));
+    expect(arrived).toHaveLength(1);
+    expect(count(team(after, club), 'F')).toBe(R.minimum.F + A.over.F);
+    expect((after.offseason!.released ?? []).filter((r) => r.club === club).map((r) => r.id)).toEqual([weak.id]);
+  });
+
+  it('over the real data no team ends a summer over a cap, and nobody released is better than every man of his group who arrived on his team', () => {
+    for (const seed of [1, 2]) {
+      let st = newLeague(leagueFile(), 'VAN', seed, { growth: true, prospects: file, market: true });
+      for (let s = 0; s < 3; s++) {
+        const closed = closeSeason(simUntil(st, fakeSim(), 'end'));
+        for (const c of closed.clubs) for (const g of ['F', 'D', 'G'] as const) expect(count(c, g)).toBeLessThanOrEqual(R.minimum[g] + A.over[g]);
+        const arrivals = closed.offseason!.rookies;
+        for (const r of closed.offseason!.released ?? []) {
+          const mine = arrivals.filter((a) => a.club === r.club && group(a) === group(r));
+          if (mine.length > 0) expect(r.overall).toBeLessThanOrEqual(Math.max(...mine.map((a) => a.overall)));
+        }
+        st = startNextSeason(closed);
+      }
+    }
+  }, 300000);
 });

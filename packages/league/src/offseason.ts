@@ -282,7 +282,9 @@ function dressedOverall(c: ClubState): Record<'F' | 'D' | 'G', number[]> {
  * arrives, else a free agent is made (a rookie as `makeRookie` makes him: id `r{year}-{n}`, his own stream, the wider ceiling). Then, team by team in the same
  * order, a prospect whose level is at least the overall of the team's weakest dressed man of his group plus `arrive.margin` arrives too, best first, at most
  * `arrive.maxPerTeam` prospects a team. A group (of a league with prospects) that holds more than its minimum plus its `arrive.over` (by group) releases its weakest men who did not
- * arrive this summer (they leave the league like the retired). A league with no prospects only makes free agents.
+ * arrive this summer (they leave the league like the retired). A league with no prospects only makes free agents. A prospect arrives on merit only
+ * when his group can still end at its cap by releasing men who did not arrive this summer and whose overall is below his level (counting the men earlier
+ * arrivals already push out), so an arrival never pushes out a better man and no team ends the summer over a group's cap.
  */
 function signNew(st: LeagueState, retiredNames: readonly string[]): { rookies: OffseasonPlayer[]; released: OffseasonPlayer[]; added: Set<string>; holes: string[] } {
   const R = TUNING.rookies, A = TUNING.prospects.arrive;
@@ -349,7 +351,13 @@ function signNew(st: LeagueState, retiredNames: readonly string[]): { rookies: O
     }
     if (!any) break;
   }
-  // Merit: a prospect who would take a dressed man's place.
+  // Merit: a prospect who would take a dressed man's place, only when the group can still end at its cap by releasing men who did not arrive this summer and are worse than he is.
+  const canEndAtCap = (c: ClubState, g: 'F' | 'D' | 'G', level: number): boolean => {
+    const excess = c.players.filter((p) => groupKey(p) === g).length + 1 - (R.minimum[g] + A.over[g]);
+    if (excess <= 0) return true;
+    const arrived = new Set(rookies.map((r) => r.id));
+    return c.players.filter((p) => groupKey(p) === g && !arrived.has(p.id) && p.overall < level).length >= excess;
+  };
   if (waiting.length > 0) for (const id of order) {
     for (let k = arrivedOn.get(id) ?? 0; k < A.maxPerTeam; k++) {
       const c = byId.get(id)!;
@@ -359,6 +367,7 @@ function signNew(st: LeagueState, retiredNames: readonly string[]): { rookies: O
         const w = weakest[g][TUNING.dress[g === 'F' ? 'forwards' : g === 'D' ? 'defence' : 'goalies'] - 1];
         if (w === undefined) continue;
         const q = bestOf(id, g, w + A.margin);
+        if (q !== undefined && !canEndAtCap(c, g, q.level)) continue;
         if (q !== undefined && (pick === undefined || q.level > pick.level)) pick = q;
       }
       if (pick === undefined) break;
