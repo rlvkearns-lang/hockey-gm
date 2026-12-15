@@ -234,3 +234,7 @@ What a look at twelve reports shows today: up to eleven lines a player (two trai
 
 - Comment on "-28" in a deal row ("... $13.5M to 2027-28"): "change this to something like 1 YR. also add the hover feature". The line reads "LW · 22 · 92 · $13.5M · 1 YR" (years left, not the last season). The hover card works on Trades names from Version 67 (names became links).
 
+
+## Talk layout (owner, 2026-12-15)
+
+Asked: "make a few talk page drafts". Three boards went on the canvas (A Messages, B The door, C The feed). He chose: "Talk A Messages". The board is `docs/superpowers/design/night/NightTalkA.dc.html`; the design for the real game is `docs/superpowers/specs/2026-12-15-talk-layout-design.md`.

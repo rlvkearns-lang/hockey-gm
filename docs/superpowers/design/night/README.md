@@ -15,3 +15,8 @@ small labels).
 `NightTradeA.dc.html` (2026-12-15) is the owner's chosen Trades layout and replaces `NightTrade.dc.html` for that
 page: tabs (Deal, Offers, Blocks, League), two team cards with one "+ Add" each, one balance bar, and "+ Add" opening
 its own full page of the team's players as a table with trade value.
+
+`NightTalkA.dc.html` (2026-12-15) is the owner's chosen Talk layout ("Talk A Messages") and replaces `NightTalk.dc.html`
+for that page: a list of conversations (chip, name, role, the start of his last line, a dot for unread, an accent bar
+for "waiting on you"), the open talk as bubbles with the day between, the things to say as rows under his last line,
+and on a laptop the list and the talk side by side.
