@@ -2,7 +2,7 @@
  * The off-season (#/offseason): the season just ended (champion over finalist, the team's year), who retired, who rose and
  * fell, the team's new players and re-signings, and the button that begins the next season. Labels and numbers only.
  */
-import { money, splitClub, termsText } from '../format';
+import { capM, money, splitClub, termsText } from '../format';
 import type { AwardPickView, OffseasonView } from '../protocol';
 import type { App } from './app';
 import { chip, clubLink, h, kv, playerLink, potStars, section } from './dom';
@@ -108,6 +108,38 @@ function awardsBlock(v: OffseasonView): HTMLElement | null {
       v.allRookie === undefined ? null : team('All-Rookie Team', v.allRookie)));
 }
 
+type Moves = NonNullable<OffseasonView['moves']>;
+
+/** What one team got in a trade: its mark, then the names (a man who can still be opened is a link; a pick or a prospect is its text). */
+function gotSide(team: string, list: { text: string; id?: string }[]): HTMLElement {
+  const names = list.length === 0 ? [h('span', { class: 'faint' }, '\u2014')]
+    : list.flatMap((x, i) => [i === 0 ? null : ', ', x.id === undefined ? h('span', { class: 'mv-text' }, x.text) : playerLink(x.id, x.text)]);
+  return h('div', { class: 'mv-side' }, h('span', { class: 'mv-mark' }, clubLink(team)), h('span', { class: 'mv-got' }, ...names));
+}
+
+/** The year's biggest trades and signings (five at most of each; a heading only when it has rows). A row with the team's own men has the accent bar. */
+function movesBlock(m: Moves | undefined): HTMLElement[] {
+  if (m === undefined) return [];
+  const out: HTMLElement[] = [];
+  if (m.trades.length > 0) {
+    const e = section('Biggest trades', h('ul', { class: 'mv-list plain' }, ...m.trades.map((t) => h('li', { class: `mv-row mv-trade${t.mine ? ' mine' : ''}` },
+      h('span', { class: 'mv-date num' }, t.date), gotSide(t.a.id, t.aGets), gotSide(t.b.id, t.bGets)))));
+    e.classList.add('os-trades');
+    out.push(e);
+  }
+  if (m.signings.length > 0) {
+    const e = section('Biggest signings', h('ul', { class: 'mv-list plain' }, ...m.signings.map((s) => h('li', { class: `mv-row mv-sign${s.mine ? ' mine' : ''}` },
+      h('span', { class: 'mv-name' }, s.id === null ? h('span', { class: 'mv-text' }, s.name) : playerLink(s.id, s.name)),
+      h('span', { class: 'mv-pos num' }, s.position),
+      h('span', { class: 'mv-mark' }, clubLink(s.team.id)),
+      h('span', { class: 'mv-terms num' }, `${s.years} YR \u00B7 ${capM(s.capHit)}`),
+      h('span', { class: 'badge mv-kind' }, s.kind === 'fa' ? 'UFA' : 'RE-SIGNED')))));
+    e.classList.add('os-signings');
+    out.push(e);
+  }
+  return out;
+}
+
 type Drafted = NonNullable<OffseasonView['drafted']>[number];
 
 /** The user's picks of the draft: round, overall, name (a link), position. */
@@ -198,7 +230,7 @@ export async function offseasonPage(app: App, root: HTMLElement): Promise<void> 
   const market = signedList.length === 0 && leftList.length === 0 ? null : h('div', { class: 'os-two' },
     signedList.length === 0 ? null : (() => { const e = section('Signed', signedTable(signedList)); e.classList.add('os-signed'); return e; })(),
     leftList.length === 0 ? null : (() => { const e = section('Left', leftTable(leftList)); e.classList.add('os-left'); return e; })());
-  root.append(head, ...(steps === null ? [] : [steps]), ...(awards === null ? [] : [awards]), mine,
+  root.append(head, ...(steps === null ? [] : [steps]), ...(awards === null ? [] : [awards]), ...movesBlock(v.moves), mine,
     ...(v.drafted === undefined ? [] : [section('Draft class', draftedTable(v.drafted))]),
     retired, ...(released === null ? [] : [released]),
     ...(over ? [h('div', { class: 'os-two' }, section('Risers', movers(v.risers, 'up')), section('Fallers', movers(v.fallers, 'down'))), section('New players', rookieTable(v.rookies))] : []),

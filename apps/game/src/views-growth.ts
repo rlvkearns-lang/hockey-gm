@@ -3,13 +3,13 @@
  * what `state.shown` and `state.trend` hold is read here; `dev` (ceilings, growth rates, habits) never leaves the worker.
  */
 import { GOALIE_ATTRS, SKATER_ATTRS } from '@hockey/engine';
-import { marketProblems, TUNING, starsOf as leagueStars, standings, tierOf, type AwardPick, type AwardYear, type LeaguePlayer, type LeagueState } from '@hockey/league';
+import { marketProblems, TUNING, starsOf as leagueStars, standings, tierOf, type AwardPick, type AwardYear, type LeaguePlayer, type LeagueState, type MovedAsset } from '@hockey/league';
 import type { AwardPickView, ClubTag, OffseasonView, Potential, Trend } from './protocol';
-import { ord } from './format';
+import { monthDay, ord } from './format';
 import { AWARD_KEYS, awardLabel } from './award-words';
-import { clubTags, summerStep, wholeRating } from './views';
+import { clubTags, retiredOf, summerStep, wholeRating } from './views';
 import { draftDayView } from './views-draft';
-import { summerSteps, signedLeft } from './views-market';
+import { summerSteps, signedLeft, poolMan } from './views-market';
 
 /** The days a trend mark stays after the growth step that made it. */
 export const TREND_DAYS = 30;
@@ -123,6 +123,22 @@ function awardsView(a: AwardYear, mine: string): Pick<OffseasonView, 'awards' | 
   };
 }
 
+/** One piece of a trade as the page writes it: a pick without its team, a kept salary with its share; a man's id while he can still be opened. */
+const pieceText = (m: MovedAsset): string => (m.kind === 'pick' ? m.text.replace(/ \([^)]*\)$/, '') : m.keep !== undefined ? `${m.text} (${Math.round(m.keep * 100)}% kept)` : m.text);
+
+/** The year's five biggest trades and signings of the season the page is about, from its history entry. */
+function movesView(st: LeagueState, season: string, mine: string, tag: (id: string) => ClubTag): OffseasonView['moves'] {
+  const m = st.history.find((e) => e.season === season)?.moves;
+  if (m === undefined) return undefined;
+  const open = (id: string): boolean => st.clubs.some((c) => c.players.some((p) => p.id === id)) || poolMan(st, id) !== undefined || retiredOf(st, id) !== undefined;
+  const piece = (a: MovedAsset): { text: string; id?: string } => (a.kind === 'player' && a.id !== undefined && open(a.id) ? { text: pieceText(a), id: a.id } : { text: pieceText(a) });
+  return {
+    // `from` gives `gives` to `to`: `to` gets the gives, `from` gets the gets.
+    trades: m.trades.map((t) => ({ date: monthDay(t.date), a: tag(t.from), b: tag(t.to), aGets: t.gets.map(piece), bGets: t.gives.map(piece), mine: t.from === mine || t.to === mine })),
+    signings: m.signings.map((s) => ({ id: open(s.id) ? s.id : null, name: s.name, position: s.position, team: tag(s.to), from: s.from === null || s.from === s.to ? null : tag(s.from), years: s.years, capHit: s.capHit, kind: s.kind, mine: s.to === mine })),
+  };
+}
+
 /** The summer: needs `state.offseason`. The retired list is the league's; rookies and re-signings are the user's team's. */
 export function offseasonView(st: LeagueState): OffseasonView {
   const o = st.offseason;
@@ -140,6 +156,7 @@ export function offseasonView(st: LeagueState): OffseasonView {
   const dress = (p: { id: string; name: string; age: number; position: string; overall: number }) => ({ id: p.id, name: p.name, age: p.age, position: p.position, overall: wholeRating(p.overall) });
   // The summer page reads only whether the draft is over: no band, so no voices and no prompts.
   const day = draftDayView(st, undefined, false);
+  const moves = movesView(st, o.season, mine, tag);
   const onRoster = new Set(st.clubs.flatMap((c) => c.players.map((p) => p.id)));
   return {
     season: o.season, next: o.next, champion: tag(o.champion), finalist: tag(o.finalist),
@@ -156,6 +173,7 @@ export function offseasonView(st: LeagueState): OffseasonView {
     steps: summerSteps(st, summerStep(st)),
     problems: st.market !== undefined && st.market.step !== 'season' ? marketProblems(st) : [],
     ...(o.awards === undefined ? {} : awardsView(o.awards, mine)),
+    ...(moves === undefined ? {} : { moves }),
     ...(day === null ? {} : { draft: day }),
     ...(o.drafted === undefined ? {} : { drafted: o.drafted.map((x) => ({ ...x, player: onRoster.has(x.id) })) }),
   };

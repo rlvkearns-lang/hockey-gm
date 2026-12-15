@@ -510,6 +510,11 @@ export type OffseasonView = {
   draft?: DraftDayView;
   /** The user's team's picks of this summer's draft (once the draft is done). `player`: he now stands on a roster (else he is a prospect). */
   drafted?: { id: string; name: string; position: string; round: number; overall: number; player: boolean }[];
+  /** The year's five biggest trades and signings, whole league (absent in a summer saved before they were kept). A name has an `id` only while the man can still be opened. */
+  moves?: {
+    trades: { date: string; a: ClubTag; b: ClubTag; aGets: { text: string; id?: string }[]; bGets: { text: string; id?: string }[]; mine: boolean }[];
+    signings: { id: string | null; name: string; position: string; team: ClubTag; from: ClubTag | null; years: number; capHit: number; kind: 'resign' | 'fa'; mine: boolean }[];
+  };
 };
 export type AwardPickView = { id: string; name: string; team: string; position: string; line: string; mine: boolean };
 
