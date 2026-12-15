@@ -2,7 +2,7 @@
 import prospectsJson from '@hockey/data/prospects.json';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import {
-  answerOffer, closeSeason, draftSim, loadFromJson, newLeague, openSummer, saveToJson, setDraftAuto, simDay, simUntil, startNextSeason, attemptsToday, tradeDay, TUNING,
+  answerOffer, offersNow, closeSeason, draftSim, loadFromJson, newLeague, openSummer, saveToJson, setDraftAuto, simDay, simUntil, startNextSeason, attemptsToday, tradeDay, TUNING,
   type ClubState, type Deal, type LeagueState, type ProspectsFile, type TradeOffer,
 } from '../src/index';
 import { advanceMarket, capNext, releaseWithDeadMoney, upperFor } from '../src/market';
@@ -400,13 +400,17 @@ describe('a taker under the lower limit', () => {
   it('counts salary as a gain: a man worth a little less than a roster spot is a yes for it with the floor option, not without', () => {
     const s = dayTo(mk(3), 60);
     const upper = upperFor(s);
-    const taker = 'TOR', giver = 'MTL';
+    // Task 4: the season's trades left TOR with no roster room at day 60; the taker is the first team (TOR, then by id) with room for one of MTL's men.
+    const giver = 'MTL';
+    const roomFor = (id: string): boolean => club(s, giver).players.filter((p) => p.contract !== null && p.expiring !== true).slice(0, 12)
+      .some((m) => cannotTrade(s, { from: giver, to: id, gives: [{ kind: 'player', id: m.id }], gets: [] }) === null);
+    const taker = ['TOR', ...s.clubs.map((c) => c.id).filter((id) => id !== 'TOR' && id !== giver).sort()].find(roomFor)!;
     const withHit = (st: LeagueState, id: string, hit: number): LeagueState => ({
       ...st, clubs: st.clubs.map((c) => (c.id !== id ? c : { ...c, players: c.players.map((p) => (p.contract === null ? p : { ...p, contract: { ...p.contract, capHit: hit, years: p.contract.years.map((y) => ({ ...y, capHit: hit })) } })) })),
     });
-    // The taker's payroll well under the lower limit: every man of his at the same hit, scaled to a payroll 6M under it.
+    // The taker's payroll well under the lower limit: every man of his at the same hit, scaled to a payroll 7M under it.
     const n = club(s, taker).players.length;
-    const low = withHit(s, taker, Math.floor((lowerOf(upper) - 6_000_000) / n / 25_000) * 25_000);
+    const low = withHit(s, taker, Math.floor((lowerOf(upper) - 7_000_000) / n / 25_000) * 25_000);   // task 4: 7M under (was 6M), the new taker carries dead money
     expect(capNext(low, taker)).toBeLessThan(lowerOf(upper) - 5_000_000);
     const atFloor = withHit(s, taker, Math.ceil(lowerOf(upper) / n / 25_000) * 25_000);
     expect(capNext(atFloor, taker)).toBeGreaterThanOrEqual(lowerOf(upper));
@@ -697,4 +701,32 @@ describe('once the summer is complete', () => {
     const before = during.clubs.filter((c) => c.id !== 'VAN').map((c) => cannotTrade(during, { from: 'VAN', to: c.id, gives: [{ kind: 'player', id: man.id }], gets: [] }));
     expect(before).not.toContain('Too few to dress');
   });
+});
+
+describe('deadline day (task 4)', () => {
+  it('an offer made on deadline day can be accepted that day', () => {
+    const dl = deadlineDay(mk(3));
+    const before = dayTo(mk(3), dl - 1);
+    // Every man of his who can be had on the block: some team calls on deadline day's morning.
+    const mine = club(before, 'VAN').players.filter((p) => p.contract !== null && p.contract.clause === null && !p.contract.years.some((y) => y.clause !== null)).map((p) => p.id);
+    let got: { s: LeagueState; offer: TradeOffer } | undefined;
+    for (let k = 0; k < 30 && got === undefined; k++) {
+      const s = dayTo(withBlock({ ...before, seed: before.seed + 1000 * k }, mine), dl);
+      expect(s.day).toBe(dl);
+      const offer = s.trade!.offers.find((o) => o.day === dl);
+      if (offer !== undefined) got = { s, offer };
+    }
+    expect(got).toBeDefined();
+    const { s, offer } = got!;
+    expect(offer.until).toBe(dl);
+    expect(tradeOpen(s)).toBe(true);
+    expect(offersNow(s).map((o) => o.id)).toContain(offer.id);
+    const yes = answerOffer(s, offer.id, true);
+    expect(yes.trade!.done.length).toBe(s.trade!.done.length + 1);
+    expect(yes.trade!.done[yes.trade!.done.length - 1]!.day).toBe(dl);
+    // The next day the window is shut and the offer is gone.
+    const after = simDay(s, sim);
+    expect(after.trade!.offers.some((o) => o.id === offer.id)).toBe(false);
+    expect(() => answerOffer(after, offer.id, true)).toThrow('No such offer');
+  }, 240000);
 });

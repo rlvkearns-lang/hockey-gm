@@ -323,9 +323,9 @@ describe('steady values', () => {
     const p = { ...best(st, 'EDM'), age: 27, overall: 88 };
     const q = { ...p, contract: flatContract(st.season, 1, Math.round((marketShare(p, st) * upperFor(st)) / 25_000) * 25_000, 'UFA') };
     const s2: LeagueState = { ...st, clubs: st.clubs.map((c) => (c.id === 'EDM' ? { ...c, players: c.players.map((x) => (x.id === p.id ? q : x)) } : c)) };
-    // One season at a fair price, weights of 1: scale x (scarcity x (m - replacement x minimum) + (m - cost)).
+    // One season at a fair price, weights of 1: scale x (depth x (m - replacement x minimum) + scarcity x (m - star x minimum) + surplus x (m - cost)).
     const upper = upperFor(st), min = minimumHit(upper) / upper, m = marketShare(q, st), cost = q.contract.capHit / upper;
-    expect(plainValue(s2, { kind: 'player', id: p.id })).toBeCloseTo(T.scale * (T.scarcity * (m - T.replacement * min) + (m - cost)), 6);
+    expect(plainValue(s2, { kind: 'player', id: p.id })).toBeCloseTo(T.scale * (T.depth * (m - T.replacement * min) + T.scarcity * Math.max(0, m - T.star * min) + T.surplus * (m - cost)), 6);
     // A pick with no history and no games: the middle of its round, no weight.
     expect(plainValue(st, { kind: 'pick', year: api.draftYear(st), round: 2, original: 'TOR' })).toBeCloseTo(points(32 + 16.5), 6);
     const prospect = st.prospects!.find((x) => x.club !== null)!;
@@ -352,7 +352,7 @@ const longhand = (st0: LeagueState, summer: boolean, age: number): number => {
   for (let y = 0; y < 3; y++) {
     if (y > 0) q *= step(age + y + (summer ? 1 : 0));
     const cost = hit / (base * Math.pow(1 + TUNING.capLimits.raise, y));
-    const year = T.scarcity * Math.max(0, q - T.replacement * min) + (q - cost);
+    const year = T.depth * Math.max(0, q - T.replacement * min) + T.scarcity * Math.max(0, q - T.star * min) + T.surplus * (q - cost);
     want += (y === 0 ? left : Math.pow(T.yearDiscount, y)) * year;
   }
   expect(plainValue(s2, { kind: 'player', id: p.id })).toBeCloseTo(T.scale * want, 2);
@@ -404,9 +404,9 @@ describe('in the summer', () => {
     expect(pickValue(after, d, pick(order[0]!))).toBeCloseTo(points(8.75) * T.later.bubble, 9);
   });
 
-  it('the men whose deals end have no seasons left', () => {
+  it('the men whose deals end have no seasons left (an RFA under the UFA age has his control seasons: task 4)', () => {
     const t = teamWith(summer, 'bubble');
-    const expiring = summer.clubs.flatMap((c) => c.players).filter((p) => p.expiring === true);
+    const expiring = summer.clubs.flatMap((c) => c.players).filter((p) => p.expiring === true && (p.contract?.expiry === 'UFA' || p.age + 1 >= TUNING.resign.ufaAge));
     expect(expiring.length).toBeGreaterThan(50);
     for (const p of expiring.slice(0, 30)) expect(assetValue(summer, t, { kind: 'player', id: p.id })).toBe(0);
     const signed = summer.clubs.flatMap((c) => c.players).filter((p) => p.expiring !== true && p.contract !== null && p.contract.years.length >= 3 && p.overall >= 85);
@@ -444,4 +444,105 @@ describe('directions settle in the first weeks', () => {
     const own = directionsOf(s);
     for (const id of ids) expect(directionIn(s, id)).toBe(own[id]);
   }, 120000);
+});
+
+describe('prices a fan believes (task 4)', () => {
+  const R = TUNING.resign.ufaAge;
+  const A = T.age, step = (a: number) => (a <= A.riseTo ? A.rise : a <= A.levelTo ? 1 : a >= A.oldFrom ? A.oldFall : A.fall);
+  /** The man `p` put on EDM in a copy of `s0` (so plainValue finds him). */
+  const put = (s0: LeagueState, p: LeaguePlayer): LeagueState => ({ ...s0, clubs: s0.clubs.map((c) => (c.id === 'EDM' ? { ...c, players: c.players.map((x) => (x.id === p.id ? p : x)) } : c)) });
+  /** A man of `age` rated 84 on EDM, his contract ending with this season (in the summer: the one just finished), RFA or UFA after it. */
+  const ending = (s0: LeagueState, age: number, expiry: 'RFA' | 'UFA', summer: boolean): LeaguePlayer =>
+    ({ ...best(s0, 'EDM'), age, overall: 84, expiring: summer ? true : undefined, contract: flatContract(s0.season, 1, 1_000_000, expiry) } as LeaguePlayer);
+  /** The control seasons longhand: weights of 1, each season after the contract to the one before he is ufaAge, at a fair price (no surplus). */
+  const control = (s0: LeagueState, p: LeaguePlayer, from: number, summer: boolean): number => {
+    const upper = upperFor(s0), min = minimumHit(upper) / upper;
+    const age0 = p.age + (summer ? 1 : 0);
+    let q = marketShare(p, s0), sum = 0;
+    for (let y = 0; age0 + y < R; y++) {
+      if (y > 0) q *= step(age0 + y);
+      if (y < from) continue;
+      const year = T.control * (T.depth * Math.max(0, q - T.replacement * min) + T.scarcity * Math.max(0, q - T.star * min));
+      sum += (y === 0 ? 1 : Math.pow(T.yearDiscount, y)) * year;
+    }
+    return T.scale * sum;
+  };
+
+  it("an RFA's seasons of control after his contract count", () => {
+    const rfa = ending(st, 22, 'RFA', false), ufa = { ...rfa, contract: { ...rfa.contract!, expiry: 'UFA' as const } };
+    const vr = plainValue(put(st, rfa), { kind: 'player', id: rfa.id }), vu = plainValue(put(st, ufa), { kind: 'player', id: ufa.id });
+    expect(vr).toBeGreaterThan(vu);
+    // Four seasons after this one (ages 23 to 26), each at a fair price times `control`.
+    expect(vr - vu).toBeCloseTo(control(st, rfa, 1, false), 6);
+    expect(vr - vu).toBeGreaterThan(20);
+  });
+
+  it('a UFA-to-be gets none', () => {
+    const p = ending(st, 22, 'UFA', false);
+    const one = plainValue(put(st, p), { kind: 'player', id: p.id });
+    // A UFA-to-be is worth the season he has; so is an RFA who is 26 now (the next season he is 27).
+    const old = ending(st, R - 1, 'RFA', false), oldU = { ...old, contract: { ...old.contract!, expiry: 'UFA' as const } };
+    expect(plainValue(put(st, old), { kind: 'player', id: old.id })).toBeCloseTo(plainValue(put(st, oldU), { kind: 'player', id: old.id }), 9);
+    const upper = upperFor(st), min = minimumHit(upper) / upper, q = marketShare(p, st), cost = 1_000_000 / st.capLimits.upper;
+    expect(one).toBeCloseTo(T.scale * (T.depth * Math.max(0, q - T.replacement * min) + T.scarcity * Math.max(0, q - T.star * min) + T.surplus * (q - cost)), 6);
+  });
+
+  it('an RFA with an ending contract in the summer is worth his control seasons', () => {
+    const summer: LeagueState = { ...st, offseason: {} as LeagueState['offseason'], market: { ...st.market!, step: 'season' as const } };
+    const rfa = ending(summer, 21, 'RFA', true);
+    const v = plainValue(put(summer, rfa), { kind: 'player', id: rfa.id });
+    expect(v).toBeGreaterThan(0);
+    // Next season he is 22: five seasons (22 to 26), the first of them weighted 1 in the summer.
+    expect(v).toBeCloseTo(control(summer, rfa, 0, true), 6);
+    const ufa = { ...rfa, contract: { ...rfa.contract!, expiry: 'UFA' as const } };
+    expect(plainValue(put(summer, ufa), { kind: 'player', id: ufa.id })).toBe(0);
+    // A team's view counts them too.
+    expect(playerValue(put(summer, rfa), teamWith(summer, 'bubble'), rfa)).toBeGreaterThan(0);
+  });
+
+  it("a contender's deadline rental keeps the playoffs' share", () => {
+    const left = seasonShareLeft(half);
+    expect(left).toBeLessThan(0.4);
+    const ds = directionsOf(half);
+    const contender = half.clubs.map((c) => c.id).find((id) => ds[id] === 'contending')!;
+    const seller = half.clubs.map((c) => c.id).find((id) => ds[id] === 'rebuilding')!;
+    expect(directionIn(half, contender)).toBe('contending');
+    expect(directionIn(half, seller)).toBe('rebuilding');
+    const p0 = { ...best(half, 'TOR'), overall: 86, age: 30 };
+    const p = { ...p0, contract: flatContract(half.season, 1, Math.round(marketHit(p0, half, upperFor(half)) / 25_000) * 25_000, 'UFA') } as LeaguePlayer;
+    // One season: scale x now x (playoffs + (1 - playoffs) x left) x the season's worth (x the need lift).
+    const longhandOf = (id: string): number => {
+      const d = directionIn(half, id), upper = upperFor(half), min = minimumHit(upper) / upper;
+      const q = api.teamPays(half, id, d, p, upper) / upper, cost = p.contract!.capHit / half.capLimits.upper;
+      const year = T.depth * Math.max(0, q - T.replacement * min) + T.scarcity * Math.max(0, q - T.star * min) + T.surplus * (q - cost);
+      const lift = (d === 'contending' || d === 'bubble') && fills(half, id, p) ? 1 + T.need : 1;
+      return T.scale * T.now[d] * (T.playoffs[d] + (1 - T.playoffs[d]) * left) * year * lift;
+    };
+    expect(playerValue(half, contender, p)).toBeCloseTo(longhandOf(contender), 6);
+    expect(playerValue(half, seller, p)).toBeCloseTo(longhandOf(seller), 6);
+    expect(T.playoffs.contending).toBeGreaterThan(0);
+    expect(T.playoffs.rebuilding).toBe(0);
+    // The contender's weight on what is left of this season is more than the share left; the rebuilder's is the share left.
+    expect(T.playoffs.contending + (1 - T.playoffs.contending) * left).toBeGreaterThan(1.5 * left);
+  });
+
+  it('a fair-priced man under the star line is worth little, one above it much more', () => {
+    const upper = upperFor(st), min = minimumHit(upper) / upper;
+    const all = club(st, 'EDM').players.filter((x) => x.position === 'C');
+    const fairOf = (overall: number): LeaguePlayer => {
+      const p0 = { ...all[0]!, overall, age: 28 };
+      return { ...p0, contract: flatContract(st.season, 1, marketHit(p0, st, upper), 'UFA') } as LeaguePlayer;
+    };
+    // The best overall whose fair price is under the star line, and a man well above it.
+    let low = 70;
+    while (marketShare({ ...all[0]!, overall: low + 1, age: 28 }, st) < T.star * min) low++;
+    const under = fairOf(low), over = fairOf(95);
+    expect(marketShare(under, st)).toBeLessThan(T.star * min);
+    expect(marketShare(over, st)).toBeGreaterThan(2 * T.star * min);
+    const vu = plainValue(put(st, under), { kind: 'player', id: under.id }), vo = plainValue(put(st, over), { kind: 'player', id: over.id });
+    // Under the line only the small `depth` step (and the few dollars a rounded price leaves) counts.
+    expect(vu).toBeCloseTo(T.scale * (T.depth * (marketShare(under, st) - T.replacement * min) + T.surplus * (marketShare(under, st) - under.contract!.capHit / st.capLimits.upper)), 6);
+    expect(vu).toBeLessThan(10);
+    expect(vo).toBeGreaterThan(5 * vu);
+  });
 });

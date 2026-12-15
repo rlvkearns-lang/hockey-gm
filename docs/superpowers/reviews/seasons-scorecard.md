@@ -350,3 +350,66 @@ previous run's non-trade table was not kept beside this one, so these moves are 
 men this league year is asked `busy` to the power of that many times as often; 1 is off), `like` 4 (new: the most overall points a hockey attempt's two men may be apart). `deal.record` 120. First-round `slots` times 0.85 (a pick in the middle of the first round is 42.5; the slots as
 they were gave 3.0 to 4.0 first-round picks a year on one seed in every round that had the other rows in). `ai.holdDays` stays 30 (a Task 4 test pins thirty days).
 
+
+### Prices a fan believes (trades in the game, Task 4)
+
+Seven mechanisms (packages/league/src/trade-value.ts, trade-ai.ts, trade-day.ts, trade-talk.ts): a restricted man's seasons of control after his deal count at `control` 0.8 of a
+season (aged by the growth step, cost = his quality, no surplus); this season's weight carries a playoffs share by direction (`playoffs`: contending 0.4, bubble 0.25, retooling and
+rebuilding 0; `plain` 0, the share `plainValue` uses); a season is worth `scale x (depth x max(0, q - replacement x min) + scarcity x max(0, q - star x min) + surplus x (q - cost))`
+with `depth` 0.2, `star` 5, `scarcity` 0.7 (the old 0.6 `scarcity` is gone), `surplus` 0.5; the package for a man stops at the seller's share of the buyer's budget (`ai.shareLow` 0.5
+rising to 1 between `shareFrom` 0.03 and `shareTo` 0.075 of the upper limit by the man's `marketShare`), is built largest piece first by the seller's value with no piece under `dust`
+0.08 of the share, and between computer teams grows toward the whole budget until the seller says yes (an offer to the GM's team stops at the share); a man of 23 or under rated 88 or
+more is untouchable (`ai.starAge` 23, `ai.starOverall` 88); a deadline-day offer stays answerable that day (already so; now pinned by a test); each GM speaks `talk.gm.part` 0.6 of each
+tone list of a bank (never fewer than 2), drawn from the league seed and his id.
+
+New rows (read on the first ten years like the rows above):
+
+| row | band | how it is counted |
+|---|---|---|
+| First-round picks given for a man rated under 82 a year | at most 1.0 | a round-1 pick in the side that got a man (not a prospect) rated under 82, mean of the ten years |
+| Pieces a side (mean) | at most 2.0 | men, prospects and picks on each non-empty side of each trade |
+| Trades with a side of four or more pieces (%) | at most 10 | of all trades |
+| Men of 23 or under rated 88 or more traded, in ten years | 0 | rating and age on the day of the trade |
+
+The details add, for trades in the last 14 days, the median plain value returned for a man on an ending deal rated under 82 / 82 to 86 / 87 or more and the share with a first, and
+twenty trades of year 1 in words.
+
+`npm run seasons:scorecard -- 3 10 4 1` and `-- 3 10 4 4` at the committed values (old = the commit before this task, run the same day):
+
+| measure | band | s1 old | s1 | s2 old | s2 | s3 old | s3 | s4 old | s4 | s5 old | s5 | s6 old | s6 | |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|:-:|
+| Trades a league year | 40 to 100 | 47.4 | 44.6 | 42.3 | 40.4 | 46.6 | 44.7 | 44.5 | 42.6 | 44.0 | 43.5 | 43.8 | 43.3 | IN |
+| Share of a season's trades in the last 14 days (%) | 20 to 50 | 28.1 | 26.7 | 29.9 | 28.2 | 29.3 | 27.7 | 28.6 | 25.4 | 31.8 | 28.0 | 30.9 | 29.3 | IN |
+| First-round picks changing hands a year | 4 to 15 | 4.7 | **1.5** | 4.5 | **1.7** | 5.3 | **1.9** | 5.5 | **1.7** | 4.7 | **1.9** | 5.1 | **2.0** | **OUT** |
+| Trades with salary kept a year | 3 to 20 | 18.4 | 19.3 | 16.8 | 17.6 | 18.1 | 19.2 | 19.2 | 16.9 | 17.9 | 19.3 | 18.8 | 18.1 | IN |
+| At the deadline, picks and prospects to the bottom half (%) | at least 65 | 94.4 | 92.1 | 96.9 | 93.8 | 98.0 | 89.2 | 95.7 | 89.1 | 94.4 | 84.6 | 96.0 | 92.0 | IN |
+| Teams with no trade in a year (worst year) | at most 8 | 2 | 1 | 3 | 2 | 3 | 3 | 2 | 4 | 1 | 4 | 4 | 3 | IN |
+| Most players one team trades for in a year | at most 9 | 7 | 7 | 7 | 7 | 7 | 7 | 8 | 6 | 8 | 7 | 7 | 9 | IN |
+| Breaches | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | IN |
+| Champions with a player traded for that season | 3 to 10 of ten | 10 | 10 | 9 | 10 | 10 | 8 | 10 | 9 | 10 | 10 | 10 | 9 | IN |
+| First-round picks given for a man under 82 a year | at most 1.0 | | 0.1 | | 0.0 | | 0.1 | | 0.0 | | 0.1 | | 0.1 | IN |
+| Pieces a side (mean) | at most 2.0 | | 1.34 | | 1.36 | | 1.33 | | 1.32 | | 1.34 | | 1.35 | IN |
+| Trades with a side of four or more pieces (%) | at most 10 | | 0.0 | | 0.0 | | 0.0 | | 0.5 | | 0.5 | | 0.2 | IN |
+| Men of 23 or under rated 88+ traded | 0 | | 0 | | 0 | | 0 | | 0 | | 0 | | 0 | IN |
+
+Deadline returns at these values (ending deals, last 14 days, medians in plain points, seeds 1 to 3): under 82 2.0 / 3.9 / 2.9; 82 to 86 4.2 / 4.0 / 4.6; 87 or more 8.5 / 7.4 / 10.1,
+no first in any. This is the brief's stop case: only `First-round picks changing hands a year` is OUT while the new first row is IN; it is left for the controller. A `TRADES=0` run of seeds
+1 to 3 gives the same table as the commit before this task, row for row.
+
+Five fitting rounds on seeds 1 to 3 (trade rows that moved; every other trade row stayed IN unless said):
+
+| round | values (against the committed) | firsts a year | salary kept a year | 87+ ending median, % with a first |
+|---|---|---|---|---|
+| 1 | as committed | 1.5 / 1.7 / 1.9 OUT | 19.3 / 17.6 / 19.2 | 7 to 10, 0% |
+| 2 | `playoffs.plain` 0.4 | 3.2 / 2.7 / 3.5 OUT | 22.0 / 19.8 / 20.7 OUT | 27 to 30, 11 to 14% |
+| 3 | `scarcity` 1.0, `playoffs` 0.55 / 0.35, `plain` 0.55 | 4.2 / 4.1 / 3.6 OUT | 21.0 / 19.7 / 21.4 OUT | 43 to 48, 15 to 19% |
+| 4 | round 3 with `day.rental` 0.75, `ai.shareTo` 0.06 | 4.0 / 3.8 / 4.5 OUT | 22.2 / 19.2 / 20.6 OUT | |
+| 5 | `scarcity` 1.0, `surplus` 0.75, `playoffs` 0.55 / 0.35, `plain` 0.55, `ai.shareTo` 0.06 | 5.3 / 5.1 / 4.9 IN | 24.3 / 20.7 / 21.3 OUT | 43 to 52, 17 to 25% |
+
+Round 5 on seeds 4 to 6: firsts 4.5 / 4.7 / 5.3 IN, salary kept 20.1 / 22.8 / 21.4 OUT, first-round picks for a man under 82 0.2 / 0.2 / 0.9. The cap on deadline returns is the sanity
+check: it compares plain values, and with `plain` 0 a rental's plain value is the rest of one season without the playoffs share, about a quarter of a season, so a buyer may not give more.
+
+Other rows that moved IN or OUT against the old run (none is a trade row; trades move the league, so these follow from them): seeds 1 to 3, now OUT: goals a game (3.26 on seed 3),
+retirements a year (49.7 on seed 3), the save after season 10 (+3.6 on seed 3), gems on the board (26 on seed 3), most points by one player (166 on seed 1), the league's payroll (87.9 on
+seed 3), restricted men rated 88+ changing teams (2 on seed 1); now IN: first-round picks with an NHL game (seed 3). Seeds 4 to 6, now OUT: seasons with a rookie at 70+ (14.8), the shown
+tier at the lock (65.5 on seed 4); now IN: top-scoring rookies aged 18, the save after season 10.

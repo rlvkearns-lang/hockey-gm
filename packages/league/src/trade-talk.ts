@@ -5,7 +5,7 @@
  * Every choice is a hash of the seed and the message; nothing draws from `Math.random` or the clock. A league without `talk` gets the engine's result with nothing said.
  */
 import { streamOf } from './growth';
-import { ME_BITS, gmLines, type GmKey, type GmTone } from './gm-bits';
+import { GM_BITS, ME_BITS, gmLines, type GmKey, type GmTone } from './gm-bits';
 import { drawNameFrom, poolFor } from './names';
 import { fill, slotsOk, unit } from './scout-note';
 import { say, threadOf, type Message, type PersonId, type TradeCard } from './talk';
@@ -97,13 +97,42 @@ export function piecesApart(rest: string, line: string, names: readonly string[]
 /** One piece of a message: a bank key and its slots; `must` pieces are said whatever his number of pieces. */
 export type Part = { key: GmKey; slots?: Record<string, string>; must?: true };
 
+const partCache = new Map<string, string[]>();
+
 /**
- * One line of a key for him: not one he has said in this thread while another line of the key has not been (the lines said least often there), not sharing a big word with `apart`
- * (the rest of the message: such a line is passed over, and none is said when every line would), drawn by a hash of `salt`. Null when nothing fits.
+ * His own lines of a key: of each list of the bank (its `any` lines and his tone's own) a share `TUNING.talk.gm.part` of it, never fewer than 2 (all of a shorter list), drawn for him on its
+ * own stream (`gm:part:<key>:<list>`, the seed and his id) and kept in the bank's order. Fixed for him for good; nothing is stored. Two GMs rarely share a sentence.
  */
-function lineOf(said: readonly string[], key: GmKey, tone: GmTone, slots: Record<string, string>, salt: string, apart: string | null): string | null {
+export function gmPart(st: LeagueState, team: string, key: GmKey): string[] {
+  const gm = allGms(st).get(team);
+  if (gm === undefined) throw new Error('No such team');
+  const tone = gm.talk.tone;
+  const k = `${st.seed}|${team}|${tone}|${key}`;
+  const known = partCache.get(k);
+  if (known !== undefined) return known.slice();
+  const bank = GM_BITS[key] as { any: readonly string[] } & Partial<Record<GmTone, readonly string[]>>;
+  const out: string[] = [];
+  for (const [name, list] of [['any', bank.any], [tone, bank[tone]]] as const) {
+    if (list === undefined) continue;
+    const n = Math.min(list.length, Math.max(2, Math.round(G.part * list.length)));
+    const r = streamOf(st.seed, gm.id, `gm:part:${key}:${name}`);
+    const idx = list.map((_, i) => i);
+    for (let i = 0; i < n; i++) { const j = i + Math.floor(r() * (idx.length - i)); [idx[i], idx[j]] = [idx[j]!, idx[i]!]; }
+    for (const i of idx.slice(0, n).sort((a, b) => a - b)) out.push(list[i]!);
+  }
+  partCache.set(k, out);
+  return out.slice();
+}
+
+/**
+ * One line of a key for him, from his own part of the bank (`gmPart`; the whole bank only when no line of his part fits the slots): not one he has said in this thread while another line
+ * has not been (the lines said least often there), not sharing a big word with `apart` (the rest of the message: such a line is passed over, and none is said when every line would), drawn
+ * by a hash of `salt`. Null when nothing fits.
+ */
+function lineOf(said: readonly string[], key: GmKey, tone: GmTone, own: readonly string[], slots: Record<string, string>, salt: string, apart: string | null): string | null {
   const names = Object.values(slots);
-  let pool = gmLines(key, tone).filter((t) => slotsOk(t, slots));
+  let pool = own.filter((t) => slotsOk(t, slots));
+  if (pool.length === 0) pool = gmLines(key, tone).filter((t) => slotsOk(t, slots));
   if (apart !== null) pool = pool.filter((t) => piecesApart(apart, fill(t, slots), names));
   if (pool.length === 0) return null;
   const count = pool.map((t) => { const re = patternOf(t); return said.filter((x) => re.test(x)).length; });
@@ -123,11 +152,12 @@ function compose(st: LeagueState, gm: Gm, k: string, parts: Part[], about = ''):
   const n = Math.max(1, gm.talk.words - (unit(hashString(`${base}|n`)) < G.fewer ? 1 : 0));
   const out: (string | null)[] = parts.map(() => null);
   const apart = (): string | null => { const s = out.filter((x) => x !== null).join(' '); return s === '' ? null : s; };
-  parts.forEach((p, i) => { if (p.must === true) out[i] = lineOf(said, p.key, gm.talk.tone, p.slots ?? {}, `${base}|${i}`, null); });
+  const own = (p: Part): string[] => gmPart(st, gm.team, p.key);
+  parts.forEach((p, i) => { if (p.must === true) out[i] = lineOf(said, p.key, gm.talk.tone, own(p), p.slots ?? {}, `${base}|${i}`, null); });
   let have = out.filter((x) => x !== null).length;
   parts.forEach((p, i) => {
     if (p.must === true || have >= n) return;
-    const t = lineOf(said, p.key, gm.talk.tone, p.slots ?? {}, `${base}|${i}`, apart());
+    const t = lineOf(said, p.key, gm.talk.tone, own(p), p.slots ?? {}, `${base}|${i}`, apart());
     if (t !== null) { out[i] = t; have++; }
   });
   return out.filter((x) => x !== null).join(' ');

@@ -154,7 +154,8 @@ export function blockSale(st: LeagueState, r: () => number, step: Step, w: (id: 
     const d = directionIn(st, buyer.id);
     if (!fills(st, buyer.id, man) && !(rentalMan && (d === 'contending' || d === 'bubble'))) continue;
     if (passed(r, w(buyer.id))) continue;
-    const made = offerFor(st, gm, buyer.id, man.id);
+    // An offer to the GM: no answer of his to wait for, the package stops at the buyer's aim.
+    const made = offerFor(st, gm, buyer.id, man.id, false);
     if (made === null || !allowed(st, made.deal, step)) continue;
     if (best === null || made.net > best.net) best = made;
   }

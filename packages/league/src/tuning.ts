@@ -62,10 +62,11 @@ export const TUNING = {
      * The other teams' GMs (trade-talk.ts), worked out from the seed and never stored. `names`: the country shares his name is drawn from (country code, share). `words`: the shares of
      * how many pieces of talk he strings together (one, two, three); `tone`: the shares of dry, even and warm. `fewer`: the chance a message of his has one piece fewer than his usual.
      * `cap`: messages kept in the GMs' threads (`gm:`), on their own: the scouts' and everyone else's keep `talk.cap` to themselves. `moving`: the men he names when asked who he is moving.
+     * `part`: the share of each list of a bank (its `any` lines and his tone's) that is his, drawn for him from the seed and never fewer than 2, so two GMs rarely say the same sentence.
      */
     gm: {
       names: [['CAN', 0.52], ['USA', 0.3], ['SWE', 0.07], ['FIN', 0.05], ['CZE', 0.03], ['CHE', 0.03]] as readonly (readonly [string, number])[],
-      words: [0.3, 0.45, 0.25], tone: { dry: 0.3, even: 0.4, warm: 0.3 }, fewer: 0.35, cap: 300, moving: 4,
+      words: [0.3, 0.45, 0.25], tone: { dry: 0.3, even: 0.4, warm: 0.3 }, fewer: 0.35, cap: 300, moving: 4, part: 0.6,
     },
   },
   /** Season milestones (regular season): goals and points. */
@@ -453,7 +454,16 @@ export const TUNING = {
    * `pickYear` a year away; its expected place is pulled to the middle by `1 - games / paceGames` and by `pull` for each year further out. A prospect is worth the pick at `1 + (rank - 1) x prospectSlot`.
    */
   trade: {
-    scarcity: 0.6, replacement: 1.6, yearDiscount: 0.85, scale: 925,
+    /**
+     * A season of a man (trade-value.ts): `scale x (depth x max(0, q - replacement x min) + scarcity x max(0, q - star x min) + surplus x (q - cost))`, q his worth and cost his cap hit as
+     * shares of the upper limit, min the minimum's share: a little for any man above replacement, most of it only above what July's market always has, the cap saved counted at `surplus`.
+     * After an RFA's contract, each season until the one he is `TUNING.resign.ufaAge` counts at a fair price (no surplus) times `control`. This season's weight is
+     * `now x (playoffs + (1 - playoffs) x the share of the season left)`: a team that will play in the spring keeps `playoffs` of it to the deadline; `playoffs.plain` is the plain value's
+     * (no team: the sanity check of an answer reads it).
+     */
+    depth: 0.2, scarcity: 0.7, star: 5, surplus: 0.5, control: 0.8,
+    playoffs: { contending: 0.4, bubble: 0.25, retooling: 0, rebuilding: 0, plain: 0 },
+    replacement: 1.6, yearDiscount: 0.85, scale: 925,
     age: { riseTo: 25, rise: 1.05, levelTo: 29, fall: 0.94, oldFrom: 33, oldFall: 0.88 },
     now: { contending: 2.0, bubble: 1.3, retooling: 0.8, rebuilding: 0.5 },
     later: { contending: 0.8, bubble: 1.0, retooling: 1.1, rebuilding: 1.2 },
@@ -465,9 +475,14 @@ export const TUNING = {
     /**
      * A computer team's answer (trade-ai.ts): yes when what it gets, `fade`d by rank (best whole, the rest less; a burden counts as it is) less `spot` points for each man beyond those it sends,
      * is `margin` above what it gives, and by plain values it loses no more than `sanity`. Not for sale: its `keepBest` men (a rebuilding team: its `youngBest` best of `youngAge` or under, and its
-     * `bestProspects` best prospects), a man it got within `holdDays`. A refusal for value within `counterGap` of what it gives names a counter. `offerDays`: how long an offer to the GM waits.
+     * `bestProspects` best prospects), any team's man of `starAge` or under rated `starOverall` or more, a man it got within `holdDays`. A refusal for value within `counterGap` of what it gives
+     * names a counter. `offerDays`: how long an offer to the GM waits. An offer for a man (`offerFor`) aims at `share` of what he is worth to the buyer: `shareLow` for a man whose fair price is
+     * `shareFrom` of the limit or less, in a line up to 1 at `shareTo`; a piece worth under `dust` of that aim goes in only when it is what makes the seller say yes.
      */
-    ai: { margin: 0.05, fade: [1, 0.9, 0.75, 0.5], spot: 3, sanity: 0.2, keepBest: 3, youngAge: 24, youngBest: 5, bestProspects: 2, holdDays: 30, counterGap: 0.25, offerDays: 3 },
+    ai: {
+      margin: 0.05, fade: [1, 0.9, 0.75, 0.5], spot: 3, sanity: 0.2, keepBest: 3, youngAge: 24, youngBest: 5, bestProspects: 2, holdDays: 30, counterGap: 0.25, offerDays: 3,
+      starAge: 23, starOverall: 88, shareLow: 0.5, shareFrom: 0.03, shareTo: 0.075, dust: 0.08,
+    },
     /**
      * Computer teams' own trades and their offers to the GM (trade-day.ts): the mean attempts a day, `early` from day 0 rising in a line over the `lastDays` before the deadline to `late`, `deadline` on
      * deadline day, `draft` the day the draft opens, `summer` on each free-agency day and when the summer completes; the weights of a rental / hockey / cap trade; `rentalAge`: a man this old or older

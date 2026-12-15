@@ -79,25 +79,38 @@ function ageStep(age: number): number {
   return A.fall;
 }
 
-/** The weighted sum over the seasons his contract covers; `q0` is what he is worth a year now as a share of the upper limit. 0 with no contract season left. */
-function seasons(st: LeagueState, p: LeaguePlayer, keep: number, q0: number, now: number, later: number): number {
+/**
+ * The weighted sum over the seasons his contract covers and, when it ends as an RFA, the seasons of control after it (until the one in which he is `TUNING.resign.ufaAge`); `q0` is what he
+ * is worth a year now as a share of the upper limit. A season is `depth x max(0, q - replacement x min) + scarcity x max(0, q - star x min) + surplus x (q - cost)`; a control season is
+ * at a fair price (cost = q, no surplus) times `control`. This season weighs `now x (playoffs + (1 - playoffs) x left)`, a later one `later x yearDiscount^y`. 0 with no season left.
+ */
+function seasons(st: LeagueState, p: LeaguePlayer, keep: number, q0: number, now: number, later: number, playoffs: number): number {
   const c = p.contract;
   if (c === null) return 0;
   const summer = summerOf(st);
-  if (summer && p.expiring === true) return 0;
+  const rfa = c.expiry === 'RFA';
+  if (summer && p.expiring === true && !rfa) return 0;
   let label = summer ? nextSeasonLabel(st.season) : st.season;
-  const n = firstYear(c.through) - firstYear(label) + 1;
-  if (n <= 0) return 0;
+  // In the summer an ending contract's seasons are all behind him (`expiring`): only the control seasons are left.
+  const n = summer && p.expiring === true ? 0 : Math.max(0, firstYear(c.through) - firstYear(label) + 1);
+  // Ages move only in `startNextSeason`: in the summer season y (0 = next season) is his age + 1 + y.
+  const age0 = p.age + (summer ? 1 : 0);
+  const total = rfa ? Math.max(n, TUNING.resign.ufaAge - age0) : n;
+  if (total <= 0) return 0;
   const upper = upperFor(st), minShare = minimumHit(upper) / upper;
   const base = firstUpper(st), left = seasonShareLeft(st);
   let q = q0, sum = 0;
-  for (let y = 0; y < n; y++) {
-    // Ages move only in `startNextSeason`: in the summer season y (0 = next season) is his age + 1 + y.
-    if (y > 0) { q *= ageStep(p.age + y + (summer ? 1 : 0)); label = nextSeasonLabel(label); }
-    const hit = c.years.find((x) => x.season === label)?.capHit ?? c.capHit;
-    const cost = (hit * (1 - keep)) / (base * Math.pow(1 + TUNING.capLimits.raise, y));
-    const year = T.scarcity * Math.max(0, q - T.replacement * minShare) + (q - cost);
-    sum += y === 0 ? now * left * year : later * Math.pow(T.yearDiscount, y) * year;
+  for (let y = 0; y < total; y++) {
+    if (y > 0) q *= ageStep(age0 + y);
+    const worth = T.depth * Math.max(0, q - T.replacement * minShare) + T.scarcity * Math.max(0, q - T.star * minShare);
+    let year: number;
+    if (y < n) {
+      if (y > 0) label = nextSeasonLabel(label);
+      const hit = c.years.find((x) => x.season === label)?.capHit ?? c.capHit;
+      const cost = (hit * (1 - keep)) / (base * Math.pow(1 + TUNING.capLimits.raise, y));
+      year = worth + T.surplus * (q - cost);
+    } else year = T.control * worth;
+    sum += y === 0 ? now * (playoffs + (1 - playoffs) * left) * year : later * Math.pow(T.yearDiscount, y) * year;
   }
   return T.scale * sum;
 }
@@ -185,7 +198,7 @@ export function playerValue(st: LeagueState, clubId: string, p: LeaguePlayer, ke
   const d = directionIn(st, clubId);
   const upper = upperFor(st);
   const q0 = teamPays(st, clubId, d, p, upper) / upper;
-  const v = seasons(st, p, keep, q0, T.now[d], T.later[d]);
+  const v = seasons(st, p, keep, q0, T.now[d], T.later[d], T.playoffs[d]);
   return (d === 'contending' || d === 'bubble') && fills(st, clubId, p) ? v * (1 + T.need) : v;
 }
 
@@ -338,11 +351,11 @@ export function assetValue(st: LeagueState, clubId: string, a: Asset): number {
   return pickValue(st, clubId, pickOf(st, a));
 }
 
-/** The same for no team: weights of 1 on this season and later ones, what the market pays (no team error), no need, no lift for a team's own prospect. */
+/** The same for no team: weights of 1 on this season and later ones (this season with the playoffs' share `playoffs.plain`), what the market pays (no team error), no need, no lift for a team's own prospect. */
 export function plainValue(st: LeagueState, a: Asset): number {
   if (a.kind === 'player') {
     const p = playerOf(st, a.id);
-    return seasons(st, p, a.keep ?? 0, marketShare(p, st), 1, 1);
+    return seasons(st, p, a.keep ?? 0, marketShare(p, st), 1, 1, T.playoffs.plain);
   }
   if (a.kind === 'prospect') return pointsAt(prospectSlot(st, prospectOf(st, a.id)));
   return pickPoints(st, pickOf(st, a));

@@ -7,7 +7,7 @@ import { say, talkFromSaved, threadOf, unreadCount, type Message } from '../src/
 import { answer, bestOffers, blockOf, untouchable, whatItTakes } from '../src/trade-ai';
 import { assetText, cannotTrade, deadlineDay, tradeStamp } from '../src/trade';
 import { tradeDay } from '../src/trade-day';
-import { answerOfferTalk, askTalk, cardState, gmFrom, gmId, gmOf, movingTalk, needPart, offerSaid, piecesApart, proposeTalk } from '../src/trade-talk';
+import { answerOfferTalk, askTalk, cardState, gmFrom, gmId, gmOf, gmPart, movingTalk, needPart, offerSaid, piecesApart, proposeTalk } from '../src/trade-talk';
 import { slotsOk } from '../src/scout-note';
 import { directionIn } from '../src/index';
 import { TUNING } from '../src/tuning';
@@ -614,5 +614,88 @@ describe('the words', () => {
     expect(kinds.some((m) => m.about !== undefined)).toBe(true);
     expect(kinds.some((m) => m.yes === false && m.reason === 'Not for sale')).toBe(true);
     expect(kinds.some((m) => m.men !== undefined)).toBe(true);
+  });
+});
+
+describe('each GM his own lines (task 4)', () => {
+  const keys = Object.keys(GM_BITS) as GmKey[];
+  const lists = (key: GmKey, tone: GmTone): (readonly string[])[] => {
+    const b = GM_BITS[key] as { any: readonly string[] } & Partial<Record<GmTone, readonly string[]>>;
+    return [b.any, ...(b[tone] !== undefined ? [b[tone]!] : [])];
+  };
+  const teams = (): string[] => st.clubs.map((c) => c.id).filter((id) => id !== st.userClub);
+
+  it('two GMs share few lines of a bank', () => {
+    const part = TUNING.talk.gm.part;
+    for (const team of teams()) {
+      const tone = gmOf(st, team).talk.tone;
+      for (const key of keys) {
+        const mine = gmPart(st, team, key);
+        // His part of each list: `part` of it, never fewer than 2 (all of a list of two), drawn from the list.
+        let n = 0;
+        for (const list of lists(key, tone)) {
+          const want = Math.min(list.length, Math.max(2, Math.round(part * list.length)));
+          expect(mine.filter((l) => list.includes(l)).length, `${team} ${key}`).toBe(want);
+          n += want;
+        }
+        expect(mine.length).toBe(n);
+        for (const l of mine) expect(gmLines(key, tone)).toContain(l);
+      }
+    }
+    // Two GMs of one tone: across the banks, the lines they share over the lines either says.
+    let shared = 0, either = 0, same = 0, pairs = 0, sharedBig = 0, eitherBig = 0;
+    const ids = teams();
+    for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
+      const a = ids[i]!, b = ids[j]!;
+      if (gmOf(st, a).talk.tone !== gmOf(st, b).talk.tone) continue;
+      pairs++;
+      let alike = 0;
+      for (const key of keys) {
+        const x = new Set(gmPart(st, a, key)), y = gmPart(st, b, key);
+        const both = y.filter((l) => x.has(l)).length;
+        shared += both; either += x.size + y.length - both;
+        if (both === x.size && both === y.length) alike++;
+        for (const list of lists(key, gmOf(st, a).talk.tone)) {
+          if (list.length < 4) continue;
+          const xa = [...x].filter((l) => list.includes(l)), ya = y.filter((l) => list.includes(l));
+          const b2 = ya.filter((l) => xa.includes(l)).length;
+          sharedBig += b2; eitherBig += xa.length + ya.length - b2;
+        }
+      }
+      if (alike === keys.length) same++;
+    }
+    console.log(`GMs of one tone: ${pairs} pairs, ${(100 * shared / either).toFixed(1)}% of the lines either says are said by both; of the lists of four or more, ${(100 * sharedBig / eitherBig).toFixed(1)}%`);
+    expect(pairs).toBeGreaterThan(20);
+    // A list of two is all his (never fewer than 2), so the share over every list is high; over the lists of four or more lines it is under half.
+    expect(shared / either).toBeLessThan(0.7);
+    expect(sharedBig / eitherBig).toBeLessThan(0.45);
+    expect(same).toBe(0);
+  });
+
+  it("a GM's part of a bank is the same after a save and load", () => {
+    const back = loadFromJson(saveToJson(gm));
+    for (const team of gm.clubs.map((c) => c.id).filter((id) => id !== gm.userClub)) for (const key of keys) expect(gmPart(back, team, key)).toEqual(gmPart(gm, team, key));
+    // What he says on a call comes from his part: no line of a bank outside it (and in no part of his for another key) is ever said.
+    const team = gm.clubs.find((c) => c.id !== gm.userClub && c.players.some(plainMan))!.id;
+    const tone = gmOf(gm, team).talk.tone;
+    const his = new Set(keys.flatMap((k) => gmPart(gm, team, k)));
+    const outside = keys.flatMap((k) => gmLines(k, tone)).filter((l) => !his.has(l) && !/\{/.test(l) && ![...his].some((h) => h.includes(l)));
+    const mine = club(gm, gm.userClub).players.filter(plainMan);
+    const picks = gm.trade!.picks.filter((k) => k.owner === team);
+    const texts: string[] = [];
+    for (let i = 0; i < 80; i++) {
+      const k = picks[i % picks.length]!;
+      const deal: Deal = { from: team, to: gm.userClub, gives: [{ kind: 'pick', year: k.year, round: k.round, original: k.original }], gets: [asP(mine[i % mine.length]!.id)] };
+      for (const s of [gm, back]) texts.push(threadOf(offerSaid(s, { id: 500 + i, from: team, deal, day: 0, until: 3 }), gmId(team))[0]!.text);
+    }
+    for (let i = 0; i < texts.length; i += 2) expect(texts[i + 1]).toBe(texts[i]);
+    for (const t of texts) for (const l of outside) expect(t, l).not.toContain(l);
+  });
+
+  it('"Not today" no longer says "We did this one already today."', () => {
+    for (const tone of ['dry', 'even', 'warm'] as const) {
+      expect(gmLines('Not today', tone)).not.toContain('We did this one already today.');
+      expect(gmLines('Not today', tone)).toContain("You've got my answer on that one.");
+    }
   });
 });

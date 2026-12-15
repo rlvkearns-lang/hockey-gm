@@ -30,14 +30,14 @@ export { scoutLetters, askScoutAbout, answerLetter, isThinLine } from './scout-l
 export { draftVoices, afterPick, callsOf, TWO_WORD_NICKS } from './scout-draft';
 export { pickWait } from './draft-wait';
 export { report, letterReport, didOf, type Report, type Facts, type Saw, type Finding, type CompPlayer } from './report';
-export { minimumHit, marketShare, marketHit, preferredYears, askOf, worth, directionOf, directionsOf, groupOf, lowerOf, maxHitOf } from './value';
+export { minimumHit, marketShare, marketHit, preferredYears, askOf, worth, directionOf, directionsOf, groupOf, lowerOf, maxHitOf, teamPays } from './value';
 export { nextUpper, capNext, cannotSign, signTo, openResign, advanceMarket, skipResign, marketSim, fitOf, askToday, releaseWithDeadMoney, gmStanding, gmHeld, capRoomOf, upperFor, firstSeasonOf } from './market';
 export { wantsOf, moodOf, needOf, askAfterTalks, mayClause, talkResign, teamResignDay } from './resign-talk';
 export { offerResign, setQualify, buyOut, buyOutCost, bid, withdrawBid, setAutoContracts, signFreeAgent, marketProblems, enableMarket } from './market-gm';
 export { startPicks, ownerOf, picksOf, rollPicks } from './picks';
 export { assetValue, plainValue, needsOf, directionIn, fills, seasonShareLeft, expectedSlot, playerValue, pickValue, prospectValue } from './trade-value';
 export { deadlineDay, tradeOpen, noGo, waives, cannotTrade, makeTrade, assetText, tradeStamp, tradeStep, breaches } from './trade';
-export { untouchable, answer, whatItTakes, bestOffers, blockOf } from './trade-ai';
+export { untouchable, answer, whatItTakes, bestOffers, blockOf, heldFor } from './trade-ai';
 export { attemptsToday, tradeDay } from './trade-day';
 export { proposeTrade, answerOffer, offersNow, setBlock, enableTrades } from './trade-gm';
 export { gmId, gmOf, gmFrom, offerSaid, proposeTalk, answerOfferTalk, askTalk, movingTalk, cardState, type Gm } from './trade-talk';

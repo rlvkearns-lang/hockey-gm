@@ -102,7 +102,7 @@ export const GM_BITS = {
     warm: ['Help me out, what do we get out of that one?', "I don't see what's in it for us there, sorry.", 'That one only works for you, I think.'],
   },
   'Not today': {
-    any: ['Same answer as before.', 'We did this one already today.', 'Still no on that one.'],
+    any: ['Same answer as before.', "You've got my answer on that one.", 'Still no on that one.'],
     dry: ['Same answer.', 'Already said no.', 'Still no.'],
     even: ['Same as earlier.', "Answer's the same today."],
     warm: ["Same as earlier, I'm afraid.", "Still can't do that one today.", 'Still the same answer, sorry.'],
