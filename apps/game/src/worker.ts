@@ -9,7 +9,7 @@
  */
 import type { CompsFile } from '@hockey/data';
 import { holdDay } from './today';
-import { answerOfferTalk, askTalk, bestOffers, enableTrades, gmId, movingTalk, offersNow, proposeTalk, setBlock, threadOf, draftVoices, isThinLine, answerLetter, askScoutAbout, keepAi, markRead, withTalk, keepSaid, saidFor, advanceMarket, talkResign, bid, buyOut, cancelSend, closeSeason, enableMarket, marketProblems, marketSim, offerResign, setAutoContracts, setQualify, signFreeAgent, withdrawBid, draftPick, sendScout, setSendFocus, draftSim, loadFromJson, newLeague, onClock, openSummer, revealLottery, saveToJson, setClub, setAutoScout, setDraftAuto, simUntil, startNextSeason, type GameSlot, type CareersFile, type PicksFile, type ProspectsFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
+import { answerOfferTalk, askTalk, bestOffers, enableTrades, gmId, movingTalk, offersNow, proposeTalk, setBlock, threadOf, draftVoices, isThinLine, answerLetter, askScoutAbout, keepAi, markRead, withTalk, keepSaid, saidFor, advanceMarket, talkResign, bid, buyOut, cancelSend, closeSeason, enableMarket, marketProblems, marketSim, offerResign, setAutoContracts, setQualify, signFreeAgent, withdrawBid, draftPick, sendScout, setSendFocus, draftSim, loadFromJson, newLeague, onClock, openSummer, revealLottery, saveToJson, setClub, setAutoScout, setDraftAuto, simUntil, nextGameDay, startNextSeason, type GameSlot, type CareersFile, type PicksFile, type ProspectsFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
 import { simulateQuick, type GameSimulator } from '@hockey/sim';
 import type { TalkAiReply, TalkReply, SaidAiReply, AutoScoutReply, DraftReply, FromWorker, MarketReply, Request, ScratchReply, SendScoutReply, SimReply, StarReply, ToWorker, TradeReply, ViewRequest } from './protocol';
 import { draftOver, boxView, clubScheduleView, clubTags, dayView, home, standingsView, summary, summerStep, tickersView } from './views';
@@ -117,6 +117,25 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
     const from = before.talk?.next ?? 0;
     const m = threadOf(after, who).filter((x) => x.id >= from && x.from === 'them').pop();
     return m === undefined ? undefined : saidLine(after, m);
+  }
+
+  /** A week is the same days one at a time (the state is the one a single call gives), stopping after the day that leaves a new offer to the GM, so it is not gone before he sees it. */
+  function simWeek(before: LeagueState, progress: (done: number, total: number) => void): LeagueState {
+    const first = nextGameDay(before);
+    if (first === null) return before;
+    const phase = before.phase;
+    const known = new Set(offersNow(before).map((o) => o.id));
+    let cur = before, done = 0;
+    for (;;) {
+      const d = nextGameDay(cur);
+      if (d === null || d >= first + 7 || cur.phase !== phase) break;
+      const base = done;
+      const next = simUntil(cur, sim, 'day', (n, total) => { done = base + n; progress(done, base + total); });
+      if (next === cur) break;
+      cur = next;
+      if (offersNow(cur).some((o) => !known.has(o.id))) break;
+    }
+    return cur;
   }
 
   function run(msg: Request, progress: (done: number, total: number) => void): unknown {
@@ -335,7 +354,11 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
               withTeam = msg.team;
               state = movingTalk(before, msg.team);
               const said = newSaid(before, state, gmId(msg.team));
-              if (said !== undefined) extra.said = said;
+              if (said !== undefined) {
+                extra.said = said;
+                const men = threadOf(state, gmId(msg.team)).find((x) => x.id === said.id)?.men;
+                if (men !== undefined) extra.men = men.map((x) => ({ ...x }));
+              }
               break;
             }
             case 'findTrade': {
@@ -370,7 +393,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
         if (before.offseason !== null) throw new Error('off-season: start the next season first');
         const t0 = now();
         const played0 = Object.keys(before.results).length;
-        state = settle(simUntil(before, sim, msg.stop, progress));
+        state = settle(msg.stop === 'week' ? simWeek(before, progress) : simUntil(before, sim, msg.stop, progress));
         const reply: SimReply = { summary: summary(state), played: Object.keys(state.results).length - played0, ms: Math.round(now() - t0) };
         if (msg.stop === 'nextUserGame') {
           // The user's game this stop played: the latest of his that has a result now and had none before.

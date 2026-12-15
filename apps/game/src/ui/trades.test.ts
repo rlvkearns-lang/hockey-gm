@@ -380,8 +380,10 @@ describe('asking', () => {
     await click(act(root, 'moving')[0]!);
     expect(commands(o, 'whoMoving')).toEqual([{ type: 'whoMoving', team: b.team }]);
     const men = $$(root, '.tr-men li');
-    const block = trades(o, b.team).other!.block;
-    expect(men).toHaveLength(block.length);
+    // The men of his message (a part of the block), not the whole block.
+    const said = thread(o, trades(o, b.team).other!.gm!.id).lines.filter((l) => l.kind === 'moving').at(-1)!.men!;
+    const block = said;
+    expect(men).toHaveLength(said.length);
     expect(men.map(text).join('')).toContain(block[0]!.name);
     expect(text($(root, '.tr-answer .tr-line'))).toBe(lastSaid(o, b.team).text);
     // A man in the list loads into his side.
@@ -1019,3 +1021,111 @@ describe('Contracts after a trade with salary kept', () => {
     expect(view.dead.some((d) => d.kept)).toBe(true);
   }, 120000);
 });
+
+describe('final fixes', () => {
+  it('a man\'s row on the deal follows the share kept that is chosen for him', async () => {
+    const o = open('start');
+    const man = trades(o, null).mine.players.filter((p) => p.blocked === undefined).sort((a, b) => b.value - a.value)[0]!;
+    const plain = check(o, { from: 'VAN', to: 'TOR', gives: [man.asset], gets: [] }).rows.gives[0]!.value;
+    const kept = check(o, { from: 'VAN', to: 'TOR', gives: [{ kind: 'player', id: idOf(man.asset), keep: 0.5 }], gets: [] });
+    expect(kept.rows.gives[0]!.value).not.toBe(plain);
+    const root = await withDeal(o, { from: 'VAN', to: 'TOR', gives: [{ kind: 'player', id: idOf(man.asset), keep: 0.5 }], gets: [] });
+    expect(text($(mineBox(root)[0]!, 'em'))).toBe(String(kept.rows.gives[0]!.value));
+    expect(text($(root, '.tr-box.mine .tr-val'))).toBe(String(kept.give));
+  });
+
+  it('a contract that weighs on him is flagged in the view and marked on the row; a bargain is not', async () => {
+    const o = open('start');
+    const all = [...trades(o, null).mine.players, ...trades(o, 'TOR').other!.players];
+    const over = all.find((p) => p.over === true && p.blocked === undefined);
+    const fair = all.find((p) => p.over === undefined);
+    expect(over).toBeDefined();
+    expect(fair).toBeDefined();
+    expect(Object.keys(fair!)).not.toContain('over');
+    const overMine = trades(o, null).mine.players.find((p) => p.over === true);
+    expect(overMine).toBeDefined();
+    const root = await withDeal(o, { from: 'VAN', to: 'TOR', gives: [overMine!.asset], gets: [] });
+    expect($$(mineBox(root)[0]!, '.tr-over')).toHaveLength(1);
+    expect($(mineBox(root)[0]!, '.tr-over').getAttribute('aria-label')).toBe('Contract');
+    expect($(mineBox(root)[0]!, '.tr-over').hasAttribute('title')).toBe(false);
+    const root2 = await withDeal(open('start'), { from: 'VAN', to: 'TOR', gives: [trades(o, null).mine.players.find((p) => p.over === undefined)!.asset], gets: [] });
+    expect($$(mineBox(root2)[0]!, '.tr-over')).toHaveLength(0);
+  });
+
+  it('Who are you moving lists the men of his message, not the whole block', async () => {
+    const o = open('start');
+    const team = trades(o, null).blocks[0]!.team;
+    const root = await tradesAt(o, [team]);
+    await click(act(root, 'moving')[0]!);
+    const gm = trades(o, team).other!.gm!;
+    const line = thread(o, gm.id).lines.filter((l) => l.kind === 'moving').at(-1)!;
+    const men = $$(root, '.tr-men li');
+    expect(men).toHaveLength(line.men!.length);
+    expect(men.map((m) => text($(m, 'b')))).toEqual(line.men!.map((m) => m.name));
+  });
+
+  it('a package card whose piece has moved shows no Load, in Talk', async () => {
+    const o = open('start');
+    const pk = package1(o);
+    const fresh = thread(o, trades(o, pk.team).other!.gm!.id);
+    const cardOf1 = fresh.lines.filter((l) => l.kind === 'packages').at(-1)!.cards![0]!;
+    expect(cardOf1.stale).toBeUndefined();
+    const mine = cardOf1.deal.gives[0]!;
+    const to = trades(o, null).teams.map((t) => t.id).filter((t) => t !== pk.team);
+    let sent = false;
+    for (const t of to) {
+      const gift: Deal = { from: 'VAN', to: t, gives: [mine], gets: [] };
+      if (check(o, gift).problem !== null) continue;
+      if (o.call<TradeReply>({ type: 'proposeTrade', deal: gift }).yes === true) { sent = true; break; }
+    }
+    expect(sent).toBe(true);
+    const after = thread(o, trades(o, pk.team).other!.gm!.id).lines.filter((l) => l.kind === 'packages').at(-1)!.cards![0]!;
+    expect(after.stale).toBe(true);
+    const root = await page(talkPage, o.app, [`gm:${pk.team}`]);
+    const cards = $$(root, '.tc[data-state]').length + $$(root, '.tc').length;
+    expect(cards).toBeGreaterThan(0);
+    expect($$(root, '.tc [data-act="load"]')).toHaveLength(0);
+  });
+
+  it('a delayed first pick does not win over the second', async () => {
+    const o = open('start');
+    const root = await tradesAt(o, ['TOR']);
+    const real = o.raw.client.get;
+    let release!: () => void;
+    const gate = new Promise<void>((res) => { release = res; });
+    (o.raw.client as { get: unknown }).get = async (view: { kind: string; with?: string }) => { const r = await real(view); if (view.kind === 'trades' && view.with === 'CHI') await gate; return r; };
+    pick($(root, 'select[data-act="team"]'), 'CHI');
+    pick($(root, 'select[data-act="team"]'), 'EDM');
+    await flush();
+    release();
+    await flush();
+    expect(($(root, 'select[data-act="team"]') as HTMLSelectElement).value).toBe('EDM');
+    expect(text($(root, '.tr-needs.them h2'))).toBe('What Edmonton needs');
+  });
+
+  it('a failed team fetch puts the picker back on the team shown and says so', async () => {
+    const o = open('start');
+    const root = await tradesAt(o, ['TOR']);
+    const real = o.raw.client.get;
+    (o.raw.client as { get: unknown }).get = async (view: { kind: string; with?: string }) => { if (view.kind === 'trades' && view.with === 'CHI') throw new Error('Down'); return real(view); };
+    pick($(root, 'select[data-act="team"]'), 'CHI');
+    await flush();
+    expect(($(root, 'select[data-act="team"]') as HTMLSelectElement).value).toBe('TOR');
+    expect(o.statuses).toEqual(['Not done: Down']);
+  });
+
+  it('a redraw keeps the scroll of the add picker and of the block picker together', async () => {
+    const o = open('start');
+    const root = await tradesAt(o, ['TOR']);
+    await click(act(root, 'add-mine')[0]!);
+    await click($(root, '.tr-block [data-act="block-add"]:not([data-id])'));
+    const lists = [$(root, '.tr-box.mine .tr-pick'), $(root, '.tr-block .tr-pick')];
+    lists[0]!.scrollTop = 40;
+    lists[1]!.scrollTop = 70;
+    pick($(root, 'select[data-filter]'), v0(o));
+    await flush();
+    expect($(root, '.tr-box.mine .tr-pick').scrollTop).toBe(40);
+    expect($(root, '.tr-block .tr-pick').scrollTop).toBe(70);
+  });
+});
+const v0 = (o: O): string => trades(o, null).blocks[0]!.team;

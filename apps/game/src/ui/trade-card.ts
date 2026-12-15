@@ -40,7 +40,7 @@ export function tradeCard(card: CardView, acts: CardActs = {}, opts: { state?: C
     : h('button', { type: 'button', class: primary ? 'primary' : '', 'data-act': act, disabled: opts.busy === true || (act === 'accept' && card.shut === true), onclick: run }, label));
   const buttons = open
     ? [btn('accept', 'Accept', acts.accept, true), btn('decline', 'Decline', acts.decline), btn('offer-open', 'Work on it', acts.work)]
-    : state === null ? [btn('load', 'Load', acts.load)] : [];
+    : state === null && card.stale !== true ? [btn('load', 'Load', acts.load)] : [];
   const live = buttons.filter((b) => b !== null);
   return h('div', { class: `tc${state === null ? '' : ` tc-${state}`}`, ...(state === null ? {} : { 'data-state': state }), ...(card.offer === undefined ? {} : { 'data-offer': card.offer }) },
     state === null ? null : h('div', { class: 'tc-top' }, stateMark(state, card.left)),

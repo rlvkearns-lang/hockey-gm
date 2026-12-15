@@ -9,8 +9,9 @@ import {
 } from '@hockey/league';
 import { GM_KINDS, isGmKind, promptForGm, type GmFacts } from './ai-voice';
 import { addDays, monthDay, money } from './format';
-import type { AssetRow, CardView, DealCheck, OfferRow, SaidLine, TradeTeam, TradesView } from './protocol';
+import type { AssetRow, CardView, DealCheck, RowMark, OfferRow, SaidLine, TradeTeam, TradesView } from './protocol';
 import { todayOf } from './today';
+import { teamPays } from '@hockey/league/src/value';
 import { wholeRating } from './views';
 
 export { GM_KINDS };
@@ -50,6 +51,16 @@ function valueOf(st: LeagueState, a: Asset): number {
   try { return Math.round(assetValue(st, st.userClub, a)); } catch (e) { if (e instanceof Error && e.message === 'Gone') return 0; throw e; }
 }
 
+/** Whether the GM's own staff would pay this man less than 90% of his cap hit (the hit after the share kept). */
+function overFor(st: LeagueState, a: Asset): boolean {
+  if (a.kind !== 'player') return false;
+  const p = st.clubs.flatMap((c) => c.players).find((x) => x.id === a.id);
+  if (p === undefined || p.contract === null) return false;
+  return teamPays(st, st.userClub, directionIn(st, st.userClub), p, upperFor(st)) < 0.9 * p.contract.capHit * (1 - (a.keep ?? 0));
+}
+
+const markOf = (st: LeagueState, a: Asset): RowMark => ({ value: valueOf(st, a), ...(overFor(st, a) ? { over: true as const } : {}) });
+
 const pickUsed = (st: LeagueState, a: OwnedPick): boolean => {
   const d = st.draft;
   if (d === undefined || d === null || d.year !== a.year) return false;
@@ -63,7 +74,7 @@ export function assetRow(st: LeagueState, a: Asset, team: string): AssetRow {
   if (a.kind === 'pick') sub = a.original === team ? 'Own' : `From ${a.original}`;
   else if (a.kind === 'prospect') { const p = st.prospects?.find((x) => x.id === a.id); sub = p === undefined ? '' : [p.position, String(shownAge(p, st.season)), p.team].join(' · '); }
   else { const p = clubOf(st, team).players.find((x) => x.id === a.id) ?? st.clubs.flatMap((c) => c.players).find((x) => x.id === a.id); sub = p === undefined ? '' : manLine(p); }
-  return { asset: a, text: assetText(st, a), sub, value: valueOf(st, a) };
+  return { asset: a, text: assetText(st, a), sub, ...markOf(st, a) };
 }
 
 function teamAssets(st: LeagueState, team: ClubState): Pick<TradeTeam, 'players' | 'prospects' | 'picks'> {
@@ -105,9 +116,14 @@ function tradeTeam(st: LeagueState, id: string): TradeTeam {
 // Cards and his lines
 // ---------------------------------------------------------------------------------------------------------------------
 
+/** A deal that cannot be made as it stands because a piece is no longer with the team the card has it on. */
+function stale(st: LeagueState, deal: Deal): boolean {
+  try { return cannotTrade(st, deal) === 'Not his'; } catch { return false; }
+}
+
 /** A card of a message: its lines as said, the deal, the offer's id and where the offer stands (for an offer's own card). */
 export function cardView(st: LeagueState, card: TradeCard, state: CardView['state'] = null): CardView {
-  return { gives: card.gives.slice(), gets: card.gets.slice(), deal: { from: card.deal.from, to: card.deal.to, gives: card.deal.gives.map((a) => ({ ...a })), gets: card.deal.gets.map((a) => ({ ...a })) }, ...(card.offer === undefined ? {} : { offer: card.offer }), state };
+  return { ...(state === null && stale(st, card.deal) ? { stale: true as const } : {}), gives: card.gives.slice(), gets: card.gets.slice(), deal: { from: card.deal.from, to: card.deal.to, gives: card.deal.gives.map((a) => ({ ...a })), gets: card.deal.gets.map((a) => ({ ...a })) }, ...(card.offer === undefined ? {} : { offer: card.offer }), state };
 }
 
 /** A card made of a deal as it reads today (for what no message carries, in a league without talk). */
@@ -281,7 +297,8 @@ const clauseOf = (st: LeagueState, p: LeaguePlayer): string | null => {
 export function dealCheck(st: LeagueState, deal: Deal): DealCheck {
   tradesOrThrow(st);
   const a = clubOf(st, deal.from), b = clubOf(st, deal.to);
-  const sum = (assets: Asset[]): number => assets.reduce((s, x) => s + valueOf(st, x), 0);
+  const rows = { gives: deal.gives.map((x) => markOf(st, x)), gets: deal.gets.map((x) => markOf(st, x)) };
+  const sum = (r: RowMark[]): number => r.reduce((s, x) => s + x.value, 0);
   const hitOf = (x: Asset, owner: ClubState): number => {
     if (x.kind !== 'player') return 0;
     const c = owner.players.find((p) => p.id === x.id)?.contract;
@@ -303,5 +320,5 @@ export function dealCheck(st: LeagueState, deal: Deal): DealCheck {
       else clause.push({ name: p.name, text: `${c === 'NMC' ? 'No-move' : 'No-trade'} · ${waives(st, p, to.id) ? 'will waive' : 'will not waive'}` });
     }
   }
-  return { give: sum(deal.gives), get: sum(deal.gets), problem: cannotTrade(st, deal), cap: { mine: cap(st.userClub), other: cap(st.userClub === deal.from ? deal.to : deal.from) }, clause };
+  return { give: sum(rows.gives), get: sum(rows.gets), rows, problem: cannotTrade(st, deal), cap: { mine: cap(st.userClub), other: cap(st.userClub === deal.from ? deal.to : deal.from) }, clause };
 }
