@@ -87,3 +87,9 @@ Part 2 of the GM job (trades, owned draft picks, the trade deadline, kept salary
 "i would like the resign phase to be a few days. and we have the ability to talk to them. I also think i want more things to be visual, like maybe a red UFA box for when they are ufa or something like in the image i've sent." (The image: another hockey game's contract list, one column per season, a red UFA box in the season after a deal ends, coloured clause badges.)
 
 Designed in `2026-12-13-resign-days-and-talks-design.md`, plan `plans/2026-12-13-resign-days-and-talks.md`. **[my calls]** five days; wants (money, term, winning, staying) and a mood; four things to say and a clause as a sweetener; "thinking" answers the next morning; no promises yet (nothing reads them); no sentences in a real player's mouth.
+
+## The owner on young stars (2026-12-15)
+
+Version 66 made every player of 23 or under rated 88+ a flat "Not for sale" on other teams. He asked: "What do you mean players under 23 are not for sale? Like no player under 23 will ever be traded". Told it was only the eleven young stars and offered a price in place of the flat no, he said: "Yes make them cost a fortune."
+
+**[my call]** The price is one and a half times what the man is worth to his team. Computer teams still do not offer their young stars or trade them among themselves. Each team's three best men are still a flat "Not for sale" (asked of him separately).
