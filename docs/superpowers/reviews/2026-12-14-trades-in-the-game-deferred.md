@@ -22,7 +22,8 @@ From the ledger (`2026-12-14-trades-in-the-game-ledger.md`). The earlier list fo
 - One 90+ rental went for one prospect in sixty seasons (Tage Thompson, seed 5).
 - A star rental was flipped twice in 35 days.
 - Thin edges: firsts a year 4.0 on seed 5; firsts for a man under 82 at 0.9 on seed 5.
-- A winger of 24 rated 83 on $7.7M with term is moved as a burden (Peterka for a goalie rental): right by the model, odd to a fan.
+- A man of 24 rated 83 on a mid contract with term goes cheap (Peterka and a prospect for a goalie rental; Byfield for Ristolainen and a 5th): right by the ratings, odd to a fan who knows the names.
+- Find a trade for a star with term can bring five pieces (Hronek: a prospect, three firsts and a second).
 - Re-signing gave Fantilli (82) $13.8M: a market oddity, not a trade one.
 - Top goalie prices (open question for the owner).
 
