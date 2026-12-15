@@ -319,3 +319,16 @@ What it should be.
 - The same deal as an offer he has on the table is a yes. It is his offer.
 - A team at its cap limit judges a man it wants rid of by what he costs that team, in an offer and in an answer alike. So asking for a slightly better pick is weighed the same way the offer was, and he says yes up to what the man costs him.
 - **[my call]** The plain view still guards everything else: a team not at its limit, and anything it gives that it values above nothing.
+
+## Asking a scout, and hearing the same thing back (owner, 2026-12-15)
+
+Owner: "if you ask a scout when ddrafting, he'll just say the same thing that hes already said, maybe this can be fixed in the talks phase".
+
+What happens. Asking a scout about a man (`askScoutAbout`) gives his note again with one more finding. When he has no more findings it is the note he already wrote. The AI is handed his earlier lines with "you may call back to what you said before", which pulls it to the same words.
+
+What it should be **[my call]**, built with the Talk rebuild.
+
+- An answer is an answer to the question, not his letter again. A sentence he has already said about the man is not said again. The AI gets his earlier lines as things he has said and should not repeat.
+- At the draft the question is "here?". He answers for this pick: take him here, or it is early (the range from "A scout pushing a man far too early"), whether he thinks the man lasts to our next pick, and who he would take ahead of him among the men still there, by name.
+- Away from the draft he says what he has not said yet: one more finding, the colleague who sees him differently, how sure he is and what that rests on, what he would want to see next.
+- With nothing new he says so in a few words and leaves it there.

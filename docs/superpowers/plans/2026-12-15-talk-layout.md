@@ -116,3 +116,24 @@
 - [ ] **Step 4: Run** the whole page suite once (`cd apps/game && npx vitest run`), `npm run typecheck`. Update only tests that pin the old thread look (`.tb` choices, `.tl-date`); list them in the report.
 - [ ] **Step 5: Look at it** as in Task 2 Step 5: a scout's thread with a letter to answer, a GM's thread with an offer card, at 1280x900 and 390x844; also the writing mark in a bubble (a fake host that never answers is enough). Fix what is wrong.
 - [ ] **Step 6: Commit** `Page: the open talk is bubbles, days and rows to say`.
+
+---
+
+### Task 4: asking a scout gets an answer, not his letter again (added 2026-12-15)
+
+**Spec:** the section "Asking a scout, and hearing the same thing back" in `docs/superpowers/specs/notes-league.md` (the owner's words and the four rules).
+
+**Files:**
+- Modify: `packages/league/src/scout-letters.ts` (`askScoutAbout`), `packages/league/src/scout-bits.ts` (new banks), `packages/league/src/scout-draft.ts` (export the in-range helper from Task 15 of the trades plan), `apps/game/src/ai-voice.ts` (the prompt for a `reply`), `apps/game/src/views-talk.ts` / `views-prospects.ts` (facts for the prompt).
+- Test: `packages/league/test/scout-letters.test.ts`, `apps/game/src/ai-voice.test.ts`.
+
+**Interfaces:**
+- Consumes: the in-range test of the draft (`rangeOf` in `scout-draft.ts`), `earlier(st, scout, prospect)` in `scout-letters.ts`.
+- Produces: `Message.here?: 'take' | 'early' | 'wait'` on a `reply` given while the draft is open; `Message.ahead?: { id: string; name: string }` (the man he would take first).
+
+**Steps (each with its failing test first):**
+- [ ] A `reply` never holds a sentence the same scout already said about the same man (compare sentence by sentence, lower case). When nothing is left, the text is one line of a new bank `BITS.asked.nothing` (at least 10 lines, no numbers).
+- [ ] While a draft is open and the GM's team has a pick still to make: the reply leads with a line of new banks `BITS.asked.here.take` / `.early` / `.wait` (at least 10 lines each; `wait` only when a later pick of the GM's has the man in range), and, when the scout's own best man still on the board is another man, a line of `BITS.asked.here.ahead` with `{other}` his last name.
+- [ ] The AI prompt for a `reply`: the earlier lines come under "You have already told him this. Do not say it again:", and the draft facts above are given as plain facts (take here / early / wait for the next pick; the man he would take first).
+- [ ] 'Already asked' stays as it is.
+- [ ] Commit: `League: asked about a man, a scout answers the question`, then `Page: the AI answers the question asked`.
