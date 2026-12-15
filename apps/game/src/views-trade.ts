@@ -241,7 +241,7 @@ export function leftOf(st: LeagueState, until: number): number {
 
 const STEP_WORD: Record<NonNullable<TradeRecord['step']>, string> = { season: '', draft: 'Draft', resign: 'Re-signing', fa: 'Free agency', close: 'Summer' };
 const listOf = (assets: MovedAsset[]): string =>
-  assets.length === 0 ? 'nothing' : assets.map((m) => (m.kind === 'pick' ? m.text.replace(/ \([^)]*\)$/, '') : m.keep !== undefined ? `${m.text} (${Math.round(m.keep * 100)}% kept)` : m.text)).join(', ');
+  assets.length === 0 ? 'future considerations' : assets.map((m) => (m.kind === 'pick' ? m.text.replace(/ \([^)]*\)$/, '') : m.keep !== undefined ? `${m.text} (${Math.round(m.keep * 100)}% kept)` : m.text)).join(', ');
 
 /** The league's last ten trades, newest first. A summer's trades all share one calendar date, so a summer trade reads as the step of the summer it was made in. */
 function recentOf(st: LeagueState): TradesView['recent'] {

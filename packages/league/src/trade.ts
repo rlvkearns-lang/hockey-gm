@@ -322,9 +322,9 @@ export const moved = (st: LeagueState, assets: Asset[]): MovedAsset[] =>
     return m;
   });
 
-/** "Conor Garland (25% kept), 2028 3rd", or "nothing". */
+/** "Conor Garland (25% kept), 2028 3rd", or "future considerations" for an empty side. */
 export const listOf = (assets: MovedAsset[]): string =>
-  assets.length === 0 ? 'nothing' : assets.map((m) => (m.kind === 'pick' ? m.text.replace(/ \([^)]*\)$/, '') : m.keep !== undefined ? `${m.text} (${Math.round(m.keep * 100)}% kept)` : m.text)).join(', ');
+  assets.length === 0 ? 'future considerations' : assets.map((m) => (m.kind === 'pick' ? m.text.replace(/ \([^)]*\)$/, '') : m.keep !== undefined ? `${m.text} (${Math.round(m.keep * 100)}% kept)` : m.text)).join(', ');
 
 /**
  * Carries the deal out and returns the new state (the old one is untouched). Throws the `cannotTrade` text when the deal is not legal. Players move with their contracts, the old team's

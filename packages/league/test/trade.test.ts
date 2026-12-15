@@ -426,7 +426,7 @@ describe('carrying a trade out', () => {
     // A one-sided deal reads "nothing".
     const gift = menOf(st, 'VAN', 'F')[10]!;
     const s2 = makeTrade(st, deal('VAN', takerOf(st, gift), [asP(gift)]));
-    expect(s2.news.find((n) => n.kind === 'trade')!.text).toMatch(/ for nothing$/);
+    expect(s2.news.find((n) => n.kind === 'trade')!.text).toMatch(/ for future considerations$/);
     expect(s2.news.find((n) => n.kind === 'trade')!.text).not.toMatch(/club/);
   });
   it('the rules refuse a trade that is not legal', () => {
