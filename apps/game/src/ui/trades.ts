@@ -12,7 +12,7 @@ import { autosave } from '../store';
 import { forgetTradeDraft, readTradeDraft, saveTradeDraft } from '../trade-draft';
 import type { App } from './app';
 import { h, shortName } from './dom';
-import { askLines } from './talk';
+import { askLines, wordsOf } from './talk';
 import { assetName, isGone, stateMark, takeCarried, teamHead, tradeCard } from './trade-card';
 
 /** A key that tells one asset from another. */
@@ -187,7 +187,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     const s = a.said;
     return h('div', { class: 'tr-said', 'data-msg': s.id },
       a.yes === undefined ? null : h('span', { class: `tr-mark ${a.yes ? 'yes' : 'no'}`, role: 'img', 'aria-label': a.yes ? 'Yes' : 'No' }, a.yes ? '✓' : '✕'),
-      h('p', { class: 'tr-line voice-text' }, s.text));
+      h('p', { class: 'tr-line voice-text' }, wordsOf(live(s))));
   }
 
   const rowOf = (a: Asset, t: TradeTeam | null): AssetRow | undefined => rowsOf(t).find((r) => keyOf(r.asset) === keyOf(a));
@@ -342,7 +342,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
           onclick: () => { void loadOffer(o).then(paint); },
         }, h('span', { class: 'tr-offer-head' }, teamHead(o.from), state === 'open' ? stateMark('open', o.card.left) : stateMark('lapsed')),
         h('span', { class: 'muted tr-gm-name' }, o.gm),
-        h('span', { class: 'tr-line voice-text' }, o.said?.text ?? '')));
+        h('span', { class: 'tr-line voice-text' }, o.said === null ? '' : wordsOf(live(o.said)))));
       })));
   }
 
@@ -455,7 +455,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     if (y > 0) { try { window.scrollTo(0, y); } catch { /* not every host scrolls */ } }
     restoreScrolls();
     if (active !== null) { const el = [...root.querySelectorAll<HTMLElement>('[data-act], [data-filter], [data-find]')].find((e) => focusKey(e) === active); try { el?.focus({ preventScroll: true }); } catch { /* ignore */ } }
-    // The AI is asked for each GM's line on the page that has not had it, once; the built-in words stay until it comes.
+    // The AI is asked for each GM's line on the page that has not had it, once; the writing mark stays until it comes (the built-in words if it does not).
     const lines = [...v.offers.map((o) => o.said), ans?.said ?? null].filter((s): s is SaidLine => s !== null && s.ask !== null).map(live);
     if (lines.length > 0) void askLines(app, root, lines);
   }

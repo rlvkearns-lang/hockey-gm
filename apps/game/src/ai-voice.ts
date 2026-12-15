@@ -15,8 +15,10 @@ export async function sampleOf(): Promise<Sample | null> {
     const host = (globalThis as { claude?: Host }).claude;
     if (host === undefined || host === null || typeof host.use !== 'function') return null;
     const s = await host.use('sample');
-    return typeof s === 'function' ? (s as Sample) : null;
-  } catch { return null; }
+    if (typeof s === 'function') return s as Sample;
+    asking.dry = true;
+    return null;
+  } catch { asking.dry = true; return null; }
 }
 
 const TONE: Record<Tone, string> = { hedge: 'You are careful and hedge.', sure: 'You are certain and never hedge.', even: '' };
@@ -242,13 +244,46 @@ export function promptForGm(f: GmFacts): string {
 }
 
 /** The page's memory of asking, shared by the panel and the Talk page: the requests in flight and the failed ones (by key), and a refusal by the viewer for this page session. */
-const asking = { flying: new Set<string>(), failed: new Set<string>(), refused: false };
+const asking = { flying: new Set<string>(), failed: new Set<string>(), refused: false, dry: false };
 export const flying = asking.flying;
 export const failed = asking.failed;
 export const isRefused = (): boolean => asking.refused;
 export const setRefused = (): void => { asking.refused = true; };
 /** Forgets what the page remembers about asking (a new game, a test). */
-export const forgetAsked = (): void => { asking.flying.clear(); asking.failed.clear(); asking.refused = false; };
+export const forgetAsked = (): void => {
+  asking.flying.clear(); asking.failed.clear(); asking.refused = false; asking.dry = false;
+  for (const c of clocks.values()) clearTimeout(c.timer);
+  clocks.clear(); timedOut.clear();
+};
+
+/** How long a line is written for before the built-in words show for good, from the moment it was drawn with the writing mark. */
+export const WRITING_MS = 15000;
+/** The lines (by key) whose 15 seconds ran out: they show their built-in words and are not asked again. */
+export const timedOut = new Set<string>();
+const clocks = new Map<string, { timer: ReturnType<typeof setTimeout>; subs: (() => void)[] }>();
+/** Starts a line's 15 seconds (once; a later call only adds what to do when they run out). */
+export function startClock(key: string, onOut: () => void): void {
+  if (timedOut.has(key)) return;
+  const had = clocks.get(key);
+  if (had !== undefined) { had.subs.push(onOut); return; }
+  const c = { subs: [onOut], timer: setTimeout(() => {
+    clocks.delete(key);
+    timedOut.add(key);
+    for (const f of c.subs) { try { f(); } catch { /* one line's words never stop another's */ } }
+  }, WRITING_MS) };
+  clocks.set(key, c);
+}
+/** A line that is settled (its words came, or it failed) needs no clock. */
+export function stopClock(key: string): void {
+  const c = clocks.get(key);
+  if (c !== undefined) { clearTimeout(c.timer); clocks.delete(key); }
+}
+/** The page has a host that may answer: a `use` function, no refusal by the viewer, and `sample` has not already come back empty. */
+const hostThere = (): boolean => typeof (globalThis as { claude?: Host }).claude?.use === 'function';
+/** Whether this line may still be asked for on this page: the rule that decides between the writing mark and the built-in words. */
+export const mayAsk = (key: string): boolean => hostThere() && !asking.refused && !asking.dry && !asking.failed.has(key);
+/** Whether a line that waits for the AI is drawn with the writing mark: it may be asked and its 15 seconds have not run out. */
+export const isWriting = (key: string): boolean => mayAsk(key) && !timedOut.has(key);
 
 /** One request: an answer (cleaned), a refusal by the viewer, or null (nothing usable). Never throws. */
 export async function askScout(sample: Sample, prompt: string): Promise<{ text: string } | { refused: true } | null> {

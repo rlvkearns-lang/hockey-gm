@@ -657,6 +657,24 @@ describe('the AI', () => {
     expect(text($(bare, '.tr-offer .tr-line'))).toBe(builtin);
   });
 
+  it("an offer's line wears the writing mark while it is written, again after a redraw, and then the AI's words; never the built-in words", async () => {
+    const o = open('offer');
+    const builtin = trades(o, null).offers[0]!.said!.text;
+    let answer: (t: string) => void = () => {};
+    host((() => new Promise((ok) => { answer = (t) => ok({ text: t, truncated: false }); })) as Sample);
+    const root = await tradesAt(o);
+    await flush();
+    expect($(root, '.tr-offer .tr-line .voice-wait')).not.toBeNull();
+    expect(text($(root, '.tr-offer .tr-line'))).toBe('');
+    await click($(root, '.tr-offer'));
+    expect($(root, '.tr-offer .tr-line .voice-wait')).not.toBeNull();
+    expect(root.textContent).not.toContain(builtin);
+    answer('Mercer for Cotter, if you like.');
+    await flush();
+    expect(text($(root, '.tr-offer .tr-line'))).toBe('Mercer for Cotter, if you like.');
+    expect(root.querySelector('.voice-wait')).toBeNull();
+  });
+
   it('his answer to a proposal is asked of the AI once and kept', async () => {
     host(sample('Not at that price.'));
     const dNo = noDeal('start', false);

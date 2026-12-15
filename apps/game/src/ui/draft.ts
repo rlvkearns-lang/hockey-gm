@@ -11,7 +11,8 @@ import { PACES, pace, setPace } from '../draft-clock';
 import { bandClock, bandRival, exclusiveDraft, paceChanged, setClockRepaint, syncDraftClock } from './draft-clock';
 import { autosave } from '../store';
 import { runDraft } from './lottery';
-import { askLines } from './talk';
+import { askLines, writing } from './talk';
+import { waitMark } from './voice-wait';
 import { newBoardState, prospectBoard, prospectHref } from './prospects';
 import type { Column } from './table';
 import type { ProspectRow } from '../protocol';
@@ -59,7 +60,7 @@ function voicesBand(lines: Voice[], open: (id: string) => void): HTMLElement | n
   if (lines.length === 0) return null;
   return h('div', { class: 'voices', 'data-voices': '' }, ...lines.map((x) => {
     const box = h('div', { class: 'voice', 'data-msg': x.id }, h('span', { class: 'voice-who' }, x.name), h('span', { class: 'voice-text' }));
-    putWords(box.querySelector('.voice-text')!, x.text, x, open);
+    if (writing(x)) box.querySelector('.voice-text')!.append(waitMark()); else putWords(box.querySelector('.voice-text')!, x.text, x, open);
     return box;
   }));
 }

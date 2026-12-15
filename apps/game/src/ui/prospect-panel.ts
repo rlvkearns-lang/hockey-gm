@@ -7,7 +7,8 @@
 import { pct3 } from '../format';
 import type { Focus } from '@hockey/league';
 import type { ProspectPanelView } from '../protocol';
-import { askScout, failed, flying, forgetAsked, isRefused, sampleOf, setRefused } from '../ai-voice';
+import { askScout, failed, flying, forgetAsked, isRefused, isWriting, sampleOf, setRefused, startClock, stopClock, timedOut } from '../ai-voice';
+import { hasMark, waitMark } from './voice-wait';
 import { h, stars } from './dom';
 
 const DASH = '—';
@@ -109,7 +110,7 @@ function reportPart(v: ProspectPanelView, opts: PanelOptions): HTMLElement[] {
     rep.character === null
       ? h('div', { class: `pp-sec ${k.character ? 'pp-none' : 'pp-unknown'}` }, h('h2', null, 'Character'), h('div', { class: 'pp-q-line faint' }, k.character ? DASH : '?'))
       : chips('Character', rep.character.words, '', true, 'pp-char'),
-    rep.said === null && v.letter === null ? null : h('div', { class: 'pp-word' }, h('div', { class: 'pp-quote' }, v.ai?.text ?? v.letter?.text ?? rep.said!.text), h('div', { class: 'pp-by' }, (rep.said?.by ?? v.letter!.by).toUpperCase())),
+    rep.said === null && v.letter === null ? null : h('div', { class: 'pp-word' }, h('div', { class: 'pp-quote' }, v.ai != null && v.ai.text === null && isWriting(`${v.row.id}|${v.ai.k}`) ? waitMark() : v.ai?.text ?? v.letter?.text ?? rep.said!.text), h('div', { class: 'pp-by' }, (rep.said?.by ?? v.letter!.by).toUpperCase())),
     rep.said === null && v.letter === null ? null : asking(v, opts),
     scoutsPart(v, opts),
   );
@@ -174,19 +175,26 @@ async function askAi(v: ProspectPanelView, opts: PanelOptions, panel: HTMLElemen
   const ai = v.ai;
   if (ai == null || ai.text !== null || isRefused()) return;
   const key = `${v.row.id}|${ai.k}`;
-  if (flying.has(key) || failed.has(key)) return;
+  if (flying.has(key) || failed.has(key) || timedOut.has(key)) return;
+  const own = v.letter?.text ?? v.report?.said?.text ?? '';
+  /** The panels of this man on the page (the open one and any other), where their note still wears the mark. */
+  const quotes = (): Element[] => [...new Set<Element>([panel, ...[...document.querySelectorAll('.pp')].filter((el) => el.getAttribute('data-prospect') === v.row.id)])]
+    .map((el) => el.querySelector('.pp-quote')).filter((q): q is Element => q !== null);
+  const settle = (): void => { for (const q of quotes()) if (hasMark(q)) q.textContent = own; };
   flying.add(key);
+  startClock(key, settle);
   try {
     const sample = await sampleOf();
-    if (sample === null) return;
+    if (sample === null) { settle(); return; }
     const got = await askScout(sample, ai.prompt);
-    if (got === null) { failed.add(key); return; }
-    if ('refused' in got) { setRefused(); return; }
+    if (got === null) { failed.add(key); settle(); return; }
+    if ('refused' in got) { setRefused(); settle(); return; }
     await opts.onSaid?.(ai.k, got.text);
+    // Too late: the note on screen stays as it is (the worker has the answer for the next time).
+    if (timedOut.has(key)) return;
     ai.text = got.text;
-    const shown = new Set<Element>([panel, ...[...document.querySelectorAll('.pp')].filter((el) => el.getAttribute('data-prospect') === v.row.id)]);
-    for (const el of shown) { const q = el.querySelector('.pp-quote'); if (q !== null) q.textContent = got.text; }
-  } catch { failed.add(key); /* the built-in note stays */ } finally { flying.delete(key); }
+    for (const q of quotes()) q.textContent = got.text;
+  } catch { failed.add(key); settle(); /* the built-in note stays */ } finally { stopClock(key); flying.delete(key); }
 }
 
 /** The panel. `opts.card`: the page's full-width card. */

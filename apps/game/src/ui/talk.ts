@@ -4,12 +4,13 @@
  * Opening a thread reads it and the page opens at the newest line. The AI is asked for the newest lines that may still have it (the same guards as the panel: one request at a time for each
  * line, a failed one not again, a refusal by the viewer for the whole page session) and its words are only ever set as text. Marks and dates only; the sentences are the people's.
  */
-import { askScout, failed, flying, isRefused, sampleOf, setRefused } from '../ai-voice';
+import { askScout, failed, flying, isRefused, isWriting, sampleOf, setRefused, startClock, stopClock, timedOut } from '../ai-voice';
 import type { CardView, TalkLine } from '../protocol';
 import { autosave } from '../store';
 import type { App } from './app';
 import { h } from './dom';
 import { carryDeal, isGone, tradeCard } from './trade-card';
+import { hasMark, waitMark } from './voice-wait';
 
 const href = (id: string): string => `#/prospect/${encodeURIComponent(id)}`;
 
@@ -35,31 +36,58 @@ async function listPage(app: App, root: HTMLElement): Promise<void> {
       h('span', { class: 'talk-last' }, t.last))))));
 }
 
-/** The lines the AI may still be asked for, newest first, one at a time; the answer is kept by the worker and set on its own line as text. */
+const msgKey = (l: { id: number; ai: { k: string } | null }): string => `msg|${l.id}|${l.ai?.k ?? ''}`;
+/** Whether a line is drawn with the writing mark: the AI has not written it, it is not the GM's own, and the AI may still answer for it. */
+export const writing = (l: { id: number; ai: { k: string } | null; mine?: boolean }): boolean => l.ai !== null && l.mine !== true && isWriting(msgKey(l));
+/** What a line shows: the writing mark while the AI writes it, else its words. */
+export const wordsOf = (l: { id: number; text: string; ai: { k: string } | null; mine?: boolean }): Node | string => (writing(l) ? waitMark() : l.text);
+
+/** The lines the AI may still be asked for, newest first, up to three at a time; a line shows the writing mark until its words come, and its built-in words if they do not (or 15 seconds pass). */
 export async function askLines<L extends { id: number; text: string; ai: TalkLine['ai']; mine?: boolean }>(app: App, root: HTMLElement, lines: L[], put?: (el: Element, text: string, line: L) => void): Promise<void> {
   const want = lines.filter((l) => l.ai !== null && l.mine !== true).reverse();
-  if (want.length === 0 || isRefused()) return;
-  const sample = await sampleOf();
-  if (sample === null) return;
-  for (const l of want) {
+  if (want.length === 0) return;
+  /** Sets words where a line stands: its own words in its text; with `onlyMark`, only where the mark still is. */
+  const show = (l: L, text: string, onlyMark: boolean): void => {
+    for (const el of root.querySelectorAll(`[data-msg="${l.id}"] .tl-text`)) if (!onlyMark || hasMark(el)) el.textContent = text;
+    for (const el of root.querySelectorAll(`[data-msg="${l.id}"] .voice-text`)) {
+      if (onlyMark && !hasMark(el)) continue;
+      if (put === undefined) el.textContent = text; else put(el, text, l);
+    }
+  };
+  const settle = (l: L): void => { show(l, l.text, true); };
+  const sample = isRefused() ? null : await sampleOf();
+  if (sample === null) { for (const l of want) settle(l); return; }
+  const queue = want.filter((l) => !timedOut.has(msgKey(l)) && !failed.has(msgKey(l)));
+  for (const l of queue) startClock(msgKey(l), () => { settle(l); });
+  const ask = async (l: L): Promise<void> => {
     const ai = l.ai;
-    if (ai === null || isRefused()) return;
-    const key = `msg|${l.id}|${ai.k}`;
-    if (flying.has(key) || failed.has(key)) continue;
+    if (ai === null) return;
+    const key = msgKey(l);
+    if (flying.has(key) || failed.has(key) || timedOut.has(key)) return;
     flying.add(key);
     try {
       const got = await askScout(sample, ai.prompt);
-      if (got === null) { failed.add(key); continue; }
+      if (got === null) { failed.add(key); settle(l); return; }
       if ('refused' in got) { setRefused(); return; }
       const kept = await app.client.talkAi(l.id, ai.k, got.text);
-      if (!kept.kept) { failed.add(key); continue; }
+      if (!kept.kept) { failed.add(key); settle(l); return; }
+      if (app.summary !== null) void autosave(app.summary);
+      // Too late: the words on screen stay as they are (the worker has the answer for the next time).
+      if (timedOut.has(key)) return;
       l.text = got.text;
       l.ai = null;
-      if (app.summary !== null) void autosave(app.summary);
-      for (const el of root.querySelectorAll(`[data-msg="${l.id}"] .tl-text`)) el.textContent = got.text;
-      for (const el of root.querySelectorAll(`[data-msg="${l.id}"] .voice-text`)) { if (put === undefined) el.textContent = got.text; else put(el, got.text, l); }
-    } catch { failed.add(key); /* his own words stay */ } finally { flying.delete(key); }
-  }
+      show(l, got.text, false);
+    } catch { failed.add(key); settle(l); /* his own words stay */ } finally { stopClock(key); flying.delete(key); }
+  };
+  const turn = async (): Promise<void> => {
+    for (let l = queue.shift(); l !== undefined; l = queue.shift()) {
+      if (isRefused()) return;
+      await ask(l);
+    }
+  };
+  await Promise.all([turn(), turn(), turn()]);
+  // A refusal ends the asking: the lines that were not asked say their built-in words.
+  for (const l of want) { if (l.ai !== null && !flying.has(msgKey(l))) { stopClock(msgKey(l)); settle(l); } }
 }
 
 async function threadPage(app: App, root: HTMLElement, who: string): Promise<void> {
@@ -119,7 +147,7 @@ async function threadPage(app: App, root: HTMLElement, who: string): Promise<voi
           l.prospect === null ? null : l.prospect.id === null ? h('span', { class: 'tl-man' }, l.prospect.name) : h('a', { class: 'plink tl-man', href: href(l.prospect.id) }, l.prospect.name)),
         h('div', { class: 'tl-said' },
           l.yes === undefined ? null : h('span', { class: `tr-mark ${l.yes ? 'yes' : 'no'}`, role: 'img', 'aria-label': l.yes ? 'Yes' : 'No' }, l.yes ? '\u2713' : '\u2715'),
-          h('div', { class: 'tl-text' }, l.text)),
+          h('div', { class: 'tl-text' }, wordsOf(l))),
         l.cards === undefined || l.cards.length === 0 ? null : h('div', { class: 'tl-cards' }, ...l.cards.map((c) => cardOf(l, c))),
         l.men === undefined || l.men.length === 0 ? null : h('ul', { class: 'tl-men' }, ...l.men.map((m) => h('li', null, h('b', null, m.name), h('span', { class: 'badge' }, m.wants)))),
         choices);

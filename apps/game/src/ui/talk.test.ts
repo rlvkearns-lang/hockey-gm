@@ -1,5 +1,5 @@
 /** The Talk page: the list, a thread, reading, the choices, the AI for any message, the number in the menu, and the panel's letter and Ask button. jsdom, the real worker. */
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { emptyTalk, loadFromJson, saveToJson, say, withTalk, type LeagueState } from '@hockey/league';
 import type { Sample } from '../ai-voice';
 import { forgetAsked, monthPhrase, promptForMessage } from '../ai-voice';
@@ -463,6 +463,61 @@ describe('the panel', () => {
     const v = man(rg);
     const root = await page(prospectPage, rg.app, [v.row.id]);
     expect(text($(root, '.pp-quote'))).toBe(v.letter!.text);
+  });
+  describe('the note wears the writing mark while it is written', () => {
+    afterEach(() => { vi.useRealTimers(); });
+    const draw = async (rg: ReturnType<typeof open>, id: string): Promise<HTMLElement> => {
+      const r = document.createElement('div');
+      document.body.append(r);
+      await prospectPage(rg.app, r, [id]);
+      await vi.advanceTimersByTimeAsync(0);
+      return r;
+    };
+    const manual = () => {
+      const open: { ok: (t: string) => void; no: (e: unknown) => void }[] = [];
+      return { open, sample: (() => new Promise((ok, no) => { open.push({ ok: (t) => ok({ text: t, truncated: false }), no }); })) as Sample };
+    };
+    it('shows the mark and none of the built-in words, then the AI\'s words', async () => {
+      vi.useFakeTimers();
+      const rg = ready(), v = man(rg), m = manual();
+      host(m.sample);
+      const r = await draw(rg, v.row.id);
+      expect($(r, '.pp-quote .voice-wait[role="status"]')).not.toBeNull();
+      expect(text($(r, '.pp-quote'))).toBe('');
+      m.open[0]!.ok('Quite a kid, this one.');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(text($(r, '.pp-quote'))).toBe('Quite a kid, this one.');
+      expect(r.querySelector('.voice-wait')).toBeNull();
+    });
+    it('after 15 seconds the built-in note shows and stays; the late answer is still kept by the worker', async () => {
+      vi.useFakeTimers();
+      const rg = ready(), v = man(rg), m = manual();
+      host(m.sample);
+      const r = await draw(rg, v.row.id);
+      await vi.advanceTimersByTimeAsync(15000);
+      expect(text($(r, '.pp-quote'))).toBe(v.letter!.text);
+      m.open[0]!.ok('Too late.');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(text($(r, '.pp-quote'))).toBe(v.letter!.text);
+      expect(rg.handler.state()!.talk!.messages.find((x) => x.id === v.letter!.id)!.ai).toBe('Too late.');
+    });
+    it('a refusal puts the built-in note at once, and the next panel drawn has no mark', async () => {
+      vi.useFakeTimers();
+      const rg = ready(), v = man(rg);
+      host(async () => { throw { code: 'not_granted' }; });
+      const r = await draw(rg, v.row.id);
+      expect(text($(r, '.pp-quote'))).toBe(v.letter!.text);
+      expect(r.querySelector('.voice-wait')).toBeNull();
+      const again = await draw(rg, v.row.id);
+      expect(again.querySelector('.voice-wait')).toBeNull();
+    });
+    it('with no host the built-in note shows at once and no mark is drawn', async () => {
+      vi.useFakeTimers();
+      const rg = ready(), v = man(rg);
+      const r = await draw(rg, v.row.id);
+      expect(r.querySelector('.voice-wait')).toBeNull();
+      expect(text($(r, '.pp-quote'))).toBe(v.letter!.text);
+    });
   });
   it('has an Ask button for the scout who knows him best; it asks, opens his thread, and asking again says why not beside the button', async () => {
     const rg = ready();
