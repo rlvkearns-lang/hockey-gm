@@ -68,6 +68,15 @@ describe('the contract columns', () => {
       expect(c.length).toBeGreaterThan(0);
       for (const x of c) expect(x).toMatch(/^(\d+ YR|—)$/);
     }
+    // The brief's example: a man with five seasons on his contract shows 5 YR.
+    const five = october.clubs.flatMap((c) => c.players.filter((p) => p.contract?.years.length === 5).map((p) => ({ club: c.id, id: p.id })))[0]!;
+    const view = rosterView(october, five.club);
+    const row = view.rows.find((r) => r.id === five.id)!;
+    expect(row.yearsLeft).toBe(5);
+    const root5 = await draw(view, 'club');
+    const t5 = tables(root5)[row.position === 'G' ? 1 : 0]!;
+    const tr = [...t5.querySelectorAll('tbody tr:not(.group)')].find((x) => x.textContent!.includes(row.name))!;
+    expect(tr.children[col(t5, 'UNTIL')]!.textContent).toBe('5 YR');
     const p = v.rows.find((r) => r.yearsLeft !== null)!;
     expect(p.yearsLeft).toBeGreaterThanOrEqual(1);
     expect(cells(tables(root)[0]!, 'UNTIL').some((x) => /^\d+ YR$/.test(x ?? ''))).toBe(true);

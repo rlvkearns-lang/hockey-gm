@@ -9,7 +9,7 @@ import type { Summary } from './protocol';
 import { autosave, loadAutosave, resetStorageCheck, storageAvailable } from './store';
 import type { App, Page } from './ui/app';
 import { boxScorePage } from './ui/box-score';
-import { clear, h, setClubTags } from './ui/dom';
+import { clear, clubName, h, setClubTags } from './ui/dom';
 import { homePage } from './ui/home';
 import { menuPage } from './ui/menu';
 import { NAV, topBar } from './ui/nav';
@@ -246,7 +246,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     const first = behind?.where.split('/')[0] ?? '';
     // Another thread, the New game screen or nothing behind: the list.
     if (behind === undefined || first === 'new' || first === '' || ROUTES[first] === undefined || (first === 'talk' && behind.where.includes('/'))) return { hash: '#/talk', label: 'Talk' };
-    return { hash: `#/${behind.where}`, label: first === 'club' ? 'Roster' : NAV.find((n) => n.route === first)?.label ?? TITLES[first] ?? first };
+    return { hash: `#/${behind.where}`, label: first === 'club' ? (behind.where.split('/')[1] === app.summary?.userClub ? 'Team' : clubName(decodeURIComponent(behind.where.split('/')[1] ?? ''))) : NAV.find((n) => n.route === first)?.label ?? TITLES[first] ?? first };
   }
 
   /** Where an address would be sent instead (no game: New game; a game: Home for an unknown or closed page), or null. */

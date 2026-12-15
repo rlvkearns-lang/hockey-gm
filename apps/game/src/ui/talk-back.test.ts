@@ -130,4 +130,15 @@ describe('the thread\'s way back', () => {
     back();
     await until(() => shown() === 'standings');
   });
+
+  it('opened from another team\'s page it names that team, not Roster', async () => {
+    await start();
+    const { who } = await ask();
+    follow('#/club/TOR');
+    await until(() => shown() === 'club');
+    follow(`#/talk/${encodeURIComponent(who)}`);
+    await until(() => shown() === 'talk' && heading() !== 'Talk');
+    expect(backLink().textContent).toBe('\u2039 Toronto Maple Leafs');
+    expect(backLink().getAttribute('href')).toBe('#/club/TOR');
+  });
 });

@@ -901,6 +901,8 @@ describe('the player page back link', () => {
   });
 });
 
+/** The skaters' Scratch / Dress button: the goalies' (a third goalie has one) sit in the goalie panel. */
+const SK = '[data-group]:not([data-group="goalie"]) button[data-scratch]';
 describe('scratching on the Lines page', () => {
   it('the Team table has no Dress column or Scratch button; the Lines page shows the button only when a bench chip is picked, a scratched man reads Dress, and each sends the same call', async () => {
     await start();
@@ -908,10 +910,10 @@ describe('scratching on the Lines page', () => {
     location.hash = '#/roster';
     await until(() => $('table.roster'));
     expect($$('table.roster thead th').map((t) => t.textContent)).not.toContain('Dress');
-    expect($('button[data-scratch]')).toBeNull();
+    expect($(SK)).toBeNull();
     location.hash = '#/lines';
     const chip = await until(() => $<HTMLButtonElement>('.chip[data-tray="forwards"]:not(.scratched)'));
-    expect($('button[data-scratch]')).toBeNull();
+    expect($(SK)).toBeNull();
     expect(document.body.textContent).not.toContain('Scratch or dress on the roster');
     const id = chip.dataset.player!;
     const sent: unknown[] = [];
@@ -920,17 +922,17 @@ describe('scratching on the Lines page', () => {
     c.scratch = ((p: string, out: boolean) => { sent.push([p, out]); return scratch(p, out); }) as typeof c.scratch;
     try {
       chip.click();
-      const b = await until(() => $<HTMLButtonElement>('button[data-scratch]'));
+      const b = await until(() => $<HTMLButtonElement>(SK));
       expect(b.textContent).toBe('Scratch');
       expect(b.dataset.scratch).toBe(id);
       b.click();
       await until(() => /scratched\./.test($('.status')!.textContent ?? ''));
       expect(sent).toEqual([[id, true]]);
       await until(() => $(`.chip[data-tray="forwards"][data-player="${id}"].scratched`));
-      expect($('button[data-scratch]')).toBeNull();
+      expect($(SK)).toBeNull();
       // Picked again, he reads Dress; it sends the opposite and the status says he is available.
       $<HTMLButtonElement>(`.chip[data-tray="forwards"][data-player="${id}"]`)!.click();
-      const d = await until(() => $<HTMLButtonElement>('button[data-scratch]'));
+      const d = await until(() => $<HTMLButtonElement>(SK));
       expect(d.textContent).toBe('Dress');
       d.click();
       await until(() => /is available again/.test($('.status')!.textContent ?? ''));

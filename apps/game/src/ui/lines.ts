@@ -258,10 +258,10 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
   }
 
   /** Sits the picked bench man out, or dresses him again: the client call, status message and refresh the roster's button had. */
-  function scratchButton(o: LineOption): HTMLButtonElement {
+  function scratchButton(o: LineOption, cls = 'tray-scratch'): HTMLButtonElement {
     const out = !o.scratched;
     return h('button', {
-      type: 'button', class: 'mini tray-scratch', 'data-scratch': o.id, 'aria-label': `${out ? 'Scratch' : 'Dress'} ${o.name} (${o.position})`,
+      type: 'button', class: `mini ${cls}`, 'data-scratch': o.id, 'aria-label': `${out ? 'Scratch' : 'Dress'} ${o.name} (${o.position})`,
       onclick: async (e: Event) => {
         const btn = e.currentTarget as HTMLButtonElement;
         btn.disabled = true;
@@ -295,8 +295,14 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
     }, id === null
       ? [h('span', { class: 'chip-row' }, h('span', { class: 'chip-name' }, 'Coach rotates')), h('span', { class: 'chip-style' }, `${starter?.name ?? '—'} starts${backup ? `, ${backup.name} one in ${v.goalie.backupEvery}` : ''}`)]
       : chipFace(o, id!, o?.scratched ? h('span', { class: 'chip-tag' }, 'Scratched') : null));
+    // Sitting a goalie out or dressing him: only with a third goalie or a scratched one (two dressed goalies leave nothing to choose).
+    const row = (o: LineOption) => {
+      const chip = choose(o.id, o);
+      if (o.scratched) chip.classList.add('scratched');
+      return v.goalies.length > 2 || o.scratched ? h('div', { class: 'goalie-row' }, chip, scratchButton(o, 'goalie-scratch')) : chip;
+    };
     return h('section', { class: 'panel group', 'data-group': 'goalie' }, h('h2', null, 'Starting goalie'),
-      h('div', { class: 'goalies', role: 'group', 'aria-label': 'Starting goalie' }, choose(null, undefined), ...v.goalies.map((o) => choose(o.id, o))));
+      h('div', { class: 'goalies', role: 'group', 'aria-label': 'Starting goalie' }, choose(null, undefined), ...v.goalies.map(row)));
   }
 
   function draw(): void {

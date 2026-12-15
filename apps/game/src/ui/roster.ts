@@ -1,6 +1,6 @@
 /**
- * Roster (#/roster: the user club, with ) and a club page (#/club/<id>: any club, read-only):
- * the record, skaters and goalies with position, age, overall, style, badges, where each plays and the season line.
+ * Roster (#/roster: the user's team) and a team page (#/club/<id>: any club, read-only):
+ * the record, then skaters (goals, assists, points, the contract, the other stats) and goalies, each with position, age, overall, where he plays and the season line.
  */
 import { dateShort, decimal, money, ord, pct3, record, signed, toi } from '../format';
 import type { LineGroupKey, LinesView, RosterRow, RosterStats, RosterView } from '../protocol';
