@@ -750,7 +750,7 @@ export type TalkAiReply = { kept: boolean };
 
 
 /**
- * The trade views. Values are the GM's own staff's, whole numbers; nothing of another team's own numbers is here. `sub`: "RW · 30 · 83 · $6.0M to 2031-32" for a man, "Own" or "From TOR" for a pick (a prospect: position, age and his team);
+ * The trade views. Values are the GM's own staff's, whole numbers; nothing of another team's own numbers is here. `sub`: "RW · 30 · 83 · $6.0M · 6 YR" for a man, "Own" or "From TOR" for a pick (a prospect: position, age and his team);
  * `blocked`: why this one cannot be asked for, in the rule's words ("Not for sale", "His contract is ending", "He will not waive", "Cannot go straight back").
  */
 /** `over`: the GM's own staff would pay him less than 90% of his cap hit (after any share kept); a flag, no number. */

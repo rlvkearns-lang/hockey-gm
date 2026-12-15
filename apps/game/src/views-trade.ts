@@ -12,6 +12,7 @@ import { addDays, monthDay, money } from './format';
 import type { AssetRow, CardView, DealCheck, RowMark, OfferRow, SaidLine, TradeTeam, TradesView } from './protocol';
 import { todayOf } from './today';
 import { wholeRating } from './views';
+import { contractShape } from './views-club';
 
 export { GM_KINDS };
 
@@ -39,10 +40,10 @@ const tradesOrThrow = (st: LeagueState): NonNullable<LeagueState['trade']> => {
 /** What the rules say about the man himself (not the deal he is in): said beside him in the other team's list. */
 const HIS: ReadonlySet<string> = new Set(['His contract is ending', 'He will not waive', 'Cannot go straight back']);
 
-/** A man's line: "RW · 30 · 83 · $6.0M to 2031-32". */
+/** A man's line: "RW · 30 · 83 · $6.0M · 6 YR" (the years left as the contract chip counts them, this season as 1; "YR" for 1 too). */
 function manLine(p: LeaguePlayer): string {
   const c = p.contract;
-  return [p.position, String(p.age), String(wholeRating(p.overall)), ...(c === null ? [] : [`${money(c.capHit)} to ${c.through}`])].join(' · ');
+  return [p.position, String(p.age), String(wholeRating(p.overall)), ...(c === null ? [] : [`${money(c.capHit)} · ${contractShape(c)!.yearsLeft} YR`])].join(' · ');
 }
 
 /** A value by the GM's own staff, a whole number; 0 for something the league no longer has. */

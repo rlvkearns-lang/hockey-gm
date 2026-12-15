@@ -91,7 +91,8 @@ describe('the Trades view', () => {
     // They are my staff's values, not his: some of his men are worth something else to his own team.
     expect(v.other!.players.some((x) => Math.round(assetValue(st, 'TOR', x.asset)) !== x.value)).toBe(true);
     expect(v.mine.picks[0]!.sub).toMatch(/^(Own|From [A-Z]+)$/);
-    expect(v.mine.players[0]!.sub).toMatch(/^[A-Z]+ · \d+ · \d+ · \$[\d.]+M to \d{4}-\d{2}$/);
+    expect(v.mine.players[0]!.sub).not.toMatch(/ to \d{4}/);
+    expect(v.mine.players[0]!.sub).toMatch(/^[A-Z]+ · \d+ · \d+ · \$[\d.]+M · \d+ YR$/);
     // The league's last ten trades, newest first, and the kept contracts.
     expect(v.recent.length).toBeLessThanOrEqual(10);
     expect(v.kept).toEqual({ used: 0, max: 3 });
