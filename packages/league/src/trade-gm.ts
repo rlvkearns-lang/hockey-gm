@@ -12,10 +12,21 @@ import type { Answer, Deal, LeagueState, PicksFile, TradeOffer, TradeState } fro
 /** A refusal for value is remembered for the rest of the day: the same deal is `Not today` until the day changes. */
 const REMEMBERED = new Set(['Not enough', 'Nothing in it for us']);
 
-/** The GM's deal (`deal.from` must be his team): the other team answers; on yes the trade is made at once, on a refusal for value the deal's key is kept in `trade.refused` for today. */
+/** The open offer from `deal.to` that is this very deal (the same `dealKey`, whichever way round it is put), if there is one: a team stands by what it offered. */
+export function ownOffer(st: LeagueState, deal: Deal): TradeOffer | undefined {
+  const k = dealKey(deal);
+  return offersNow(st).find((o) => o.from === deal.to && dealKey(o.deal) === k);
+}
+
+/**
+ * The GM's deal (`deal.from` must be his team): the other team answers; on yes the trade is made at once, on a refusal for value the deal's key is kept in `trade.refused` for today.
+ * A deal that is one of that team's open offers is a yes, the same as pressing Accept on it (`answerOffer`, which throws what it throws): no value check and no `refused` memory come first.
+ */
 export function proposeTrade(st: LeagueState, deal: Deal): { state: LeagueState; answer: Answer } {
   if (deal.from !== st.userClub) throw new Error('Not your team');
   if (st.trade === undefined) throw new Error('Trades are off');
+  const own = ownOffer(st, deal);
+  if (own !== undefined) return { state: answerOffer(st, own.id, true), answer: { yes: true } };
   const stamp = tradeStamp(st);
   const r = st.trade.refused;
   if (r.day === stamp && r.keys.includes(dealKey(deal))) return { state: st, answer: { yes: false, reason: 'Not today' } };

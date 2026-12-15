@@ -5,7 +5,7 @@ import { newLeague, simUntil, TUNING, type Asset, type ClubState, type Deal, typ
 import { answer, bestOffers, blockOf, coreOf, heldFor, offerFor, ownAssets, sellerShare, untouchable, whatItTakes, wontSell } from '../src/trade-ai';
 import { cannotTrade, makeTrade } from '../src/trade';
 import { assetValue, plainValue, springValue } from '../src/trade-value';
-import { proposeTrade } from '../src/trade-gm';
+import { offersNow, proposeTrade } from '../src/trade-gm';
 import { capNext, upperFor } from '../src/market';
 import { fills } from '../src/trade-value';
 import { directionOf, groupOf, lowerOf, marketShare } from '../src/value';
@@ -1064,4 +1064,26 @@ describe('a team at its limit weighs a shed the same in an answer as in an offer
     expect(dear).toBeDefined();
     expect(answer(f.s, f.team, put(f, [asP(dear!.id)]))).toEqual({ yes: false, reason: 'Nothing in it for us' });
   });
+});
+
+describe('every offer he gets he can send straight back', () => {
+  it('over a season of day steps as DET on two seeds, each offer put back through proposeTrade is a yes', () => {
+    let offers = 0;
+    for (const seed of [1, 2]) {
+      let s = newLeague(leagueFile(), 'DET', seed, { growth: true, prospects: file, market: true, trades: true, picks: picksFile() });
+      const sim = fakeSim();
+      const seen = new Set<number>();
+      for (let d = 0; d < 170; d++) {
+        s = simUntil(s, sim, 'day', () => {});
+        for (const o of offersNow(s)) {
+          if (seen.has(o.id)) continue;
+          seen.add(o.id);
+          offers++;
+          const back: Deal = { from: 'DET', to: o.from, gives: o.deal.gets, gets: o.deal.gives };
+          expect(proposeTrade(s, back).answer, `seed ${seed} day ${d} offer ${o.id} from ${o.from}`).toEqual({ yes: true });
+        }
+      }
+    }
+    expect(offers).toBeGreaterThan(5);
+  }, 120000);
 });

@@ -699,3 +699,19 @@ describe('each GM his own lines (task 4)', () => {
     }
   });
 });
+
+describe('a GM stands by his own offer in the thread', () => {
+  it('his offer sent back reads as Accept: the offer message accepted, one yes answer, no proposal card', () => {
+    const { state, offer } = handOffer(gm);
+    const mine: Deal = { from: gm.userClub, to: offer.from, gives: offer.deal.gets, gets: offer.deal.gives };
+    const r = proposeTalk(state, mine);
+    expect(r.answer).toEqual({ yes: true });
+    const accepted = answerOfferTalk(state, offer.id, true);
+    expect(r.state.talk).toEqual(accepted.talk);
+    expect(r.state.trade).toEqual(accepted.trade);
+    const thread = threadOf(r.state, gmId(offer.from));
+    expect(thread.find((m) => m.kind === 'offer')!.picked).toBe('accept');
+    expect(thread.filter((m) => m.kind === 'answer' && m.yes === true)).toHaveLength(1);
+    expect(thread.some((m) => m.kind === 'proposal')).toBe(false);
+  });
+});

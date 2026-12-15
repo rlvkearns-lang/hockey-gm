@@ -11,7 +11,7 @@ import { fill, slotsOk, unit } from './scout-note';
 import { say, threadOf, type Message, type PersonId, type TradeCard } from './talk';
 import { assetText, cannotTrade, tradeOpen, tradeStamp } from './trade';
 import { blockOf, dealKey, heldFor, whatItTakes, wontSell } from './trade-ai';
-import { answerOffer, offersNow, proposeTrade } from './trade-gm';
+import { answerOffer, offersNow, ownOffer, proposeTrade } from './trade-gm';
 import { directionIn, needsOf } from './trade-value';
 import { TUNING } from './tuning';
 import type { Answer, Asset, Deal, LeagueState, TradeOffer } from './types';
@@ -286,9 +286,14 @@ function answerParts(st: LeagueState, deal: Deal, a: Answer): Part[] | null {
 /**
  * The GM's deal put to the other team (`proposeTrade`), said in that GM's thread: the GM's `proposal` with the deal as a card, then his `answer` (`yes`, `reason` on a no, and a
  * card of the deal with his counter added to what the GM gives when he has one). A deal a rule forbids (`cannotTrade`'s words, the window) is not said: the answer comes back as
- * it is. "Not today" is said once a day in a thread: a second one the same day adds no message. Throws what `proposeTrade` throws.
+ * it is; a deal that is one of his open offers is accepted as the offer (`answerOfferTalk`). "Not today" is said once a day in a thread: a second one the same day adds no message. Throws what `proposeTrade` throws.
  */
 export function proposeTalk(st: LeagueState, deal: Deal): { state: LeagueState; answer: Answer } {
+  // His own offer sent back reads as pressing Accept on it: his offer message accepted and his short `done` line, no second card.
+  if (deal.from === st.userClub && st.trade !== undefined) {
+    const own = ownOffer(st, deal);
+    if (own !== undefined) return { state: answerOfferTalk(st, own.id, true), answer: { yes: true } };
+  }
   const r = proposeTrade(st, deal);
   const a = r.answer;
   if (st.talk === undefined || (!a.yes && cannotTrade(st, deal) !== null)) return r;

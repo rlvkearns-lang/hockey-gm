@@ -5,7 +5,7 @@ import {
   closeSeason, draftSim, loadFromJson, newLeague, openSummer, saveToJson, setDraftAuto, simDay, simUntil, startNextSeason,
   type Asset, type ClubState, type Deal, type LeaguePlayer, type LeagueState, type ProspectsFile, type TradeOffer,
 } from '../src/index';
-import { answer, bestOffers, untouchable } from '../src/trade-ai';
+import { answer, bestOffers, dealKey, untouchable } from '../src/trade-ai';
 import { answerOffer, enableTrades, offersNow, proposeTrade, setBlock } from '../src/trade-gm';
 import { cannotTrade, makeTrade, tradeStamp } from '../src/trade';
 import { draftYear } from '../src/draft';
@@ -350,4 +350,53 @@ describe('a new season forgets the day\'s refusals', () => {
     expect(s.trade!.refused.keys.length).toBeGreaterThan(0);
     expect(startNextSeason(s).trade!.refused).toEqual({ day: -1, keys: [] });
   }, 240000);
+});
+
+describe('a GM stands by his own offer', () => {
+  /** An open offer from a team: its better man for a sixth-round pick of the GM's, one the same deal put from the GM's side `answer` alone refuses. */
+  function ownOfferState(s: LeagueState): { state: LeagueState; offer: TradeOffer; mine: Deal; man: string } {
+    const user = club(s, s.userClub);
+    const pick = s.trade!.picks.find((k) => k.owner === user.id && k.round === 6)!;
+    const pk: Asset = { kind: 'pick', year: pick.year, round: pick.round, original: pick.original };
+    for (const t of s.clubs) {
+      if (t.id === user.id) continue;
+      for (const m of t.players.filter(plainMan).sort((a, b) => b.overall - a.overall)) {
+        const d = deal(t.id, user.id, [asP(m.id)], [pk]);
+        const mine = deal(user.id, t.id, [pk], [asP(m.id)]);
+        if (cannotTrade(s, d) !== null || cannotTrade(s, mine) !== null || answer(s, t.id, mine).yes) continue;
+        const offer: TradeOffer = { id: s.trade!.next, from: t.id, deal: d, day: s.day, until: s.day + 3 };
+        return { state: { ...s, trade: { ...s.trade!, offers: [offer], next: offer.id + 1 } }, offer, mine, man: m.id };
+      }
+    }
+    throw new Error('no offer');
+  }
+
+  it('his offer put back to him from the GM\'s side makes the trade, removes the offer and answers yes, even when answer() alone says no and the refusal is remembered', () => {
+    const { state, offer, mine, man } = ownOfferState(gm);
+    expect(answer(state, offer.from, mine).yes).toBe(false);
+    const remembered = { ...state, trade: { ...state.trade!, refused: { day: tradeStamp(state), keys: [dealKey(mine)] } } };
+    for (const s of [state, remembered]) {
+      const r = proposeTrade(s, mine);
+      expect(r.answer).toEqual({ yes: true });
+      expect(holder(r.state, man)).toBe(gm.userClub);
+      expect(r.state.trade!.offers).toEqual([]);
+      expect(r.state.trade!.done.length).toBe(s.trade!.done.length + 1);
+    }
+    // The same as pressing Accept.
+    expect(saveToJson(proposeTrade(state, mine).state)).toBe(saveToJson(answerOffer(state, offer.id, true)));
+  });
+
+  it('what answerOffer throws passes through, and a deal one asset off his offer goes through answer() as before', () => {
+    const { state, offer, mine, man } = ownOfferState(gm);
+    const late = { ...state, day: state.day + 4 };
+    expect(proposeTrade(late, mine).answer.yes).toBe(false);
+    const elsewhere = state.clubs.find((c) => c.id !== offer.from && c.id !== gm.userClub && cannotTrade(state, deal(offer.from, c.id, [asP(man)])) === null)!;
+    const gone = makeTrade(state, deal(offer.from, elsewhere.id, [asP(man)]));
+    expect(() => proposeTrade(gone, mine)).toThrow('Not his');
+    const other = club(state, gm.userClub).players.find((p) => plainMan(p))!;
+    const off: Deal = { ...mine, gives: [...mine.gives, asP(other.id)] };
+    const r = proposeTrade(state, off);
+    expect(r.answer).toEqual(answer(state, offer.from, off));
+    expect(r.state.trade!.offers).toEqual([offer]);
+  });
 });
