@@ -38,9 +38,10 @@ export type Bits = {
    * What a scout says when the GM's team is on the clock (`scout-draft.ts`), whole messages: `kid` for a man he is for, `must` for a man he must have and has written about twice or
    * more, `must1` for one he must have and wrote about once, `warn` when the best man left on the public lists is one he called a bust (where the lists have him, no forecast of
    * what other teams will do). `{last}` the man's last name, `{when}` the month of the letter his feeling stands in ("February"; none for a letter of the summer). `still`: a man he spoke up for at an earlier pick of this draft, still there (the GM passed on him once). A prefix `hedge` or
-   * `sure` says it only for a scout of that tone.
+   * `sure` says it only for a scout of that tone. `earlyNext` / `earlyDown` (Task 15): a must man too early for this pick; he still wants him and would wait for a later pick of
+   * ours (`earlyNext`) or move down for him (`earlyDown`). No pick, rank or round named: the facts change.
    */
-  draft: Record<'kid' | 'must' | 'must1' | 'warn' | 'still', readonly string[]>;
+  draft: Record<'kid' | 'must' | 'must1' | 'warn' | 'still' | 'earlyNext' | 'earlyDown', readonly string[]>;
   /** What he says after the GM's pick, some of the time: `took` the GM took his man; `passed` the GM picked with his must man still there (`{last}` that man). Prefixes as `draft`. */
   after: Record<'took' | 'passed', readonly string[]>;
   /**
@@ -319,6 +320,23 @@ export const BITS: Bits = {
     still: [
       "{last} is still there. I'm asking again.", "I'd still go {last} here, if you're asking.", "Still {last} for me.", "I'm not letting go of {last} yet.",
       "sure|{last} is still on the board. Take him this time.", "hedge|I know I brought him up before. I'd still take {last}.",
+    ],
+    earlyNext: [
+      "{last} is my guy, but not here. We can get him later.", "I want {last}, just not this early.", "Not {last}, not yet. Let him come to us.",
+      "Hold off on {last}. He should still be there when we go again.", "Love {last}, but this is too soon for him. Wait on him.",
+      "{last} can wait. We're up again later and I'd take him then.", "Too early for {last}. I'd want him when we pick again.",
+      "We don't need to spend this on {last}. Get him later on.",
+      "sure|Not {last} here. Sit tight and get him later.", "sure|Don't take {last} at this spot. Let him come back around to us.", "sure|{last} keeps. Grab him with our next one.",
+      "hedge|I think {last} lasts a while yet. I'd wait on him.", "hedge|I'd probably hold on {last} for now. Seems early for him.", "hedge|Could be early for {last}. Maybe wait and see if he's there later.",
+    ],
+    earlyDown: [
+      "Not {last} at this spot. Move back a few and get him there.", "{last} is worth moving down for. I wouldn't use this pick on him.",
+      "Not this high for {last}. Trade back and take him there.", "Too rich for {last} here. See if somebody wants to swap.",
+      "I like {last} a lot, but here is a reach. I'd slide back and get him.", "{last} at this pick is early. Get a few spots lower and he's ours.",
+      "I'd move down for {last}. Taking him right here is too much.", "If there's a deal to go back a few, I'd make it and take {last}.",
+      "sure|Not here for {last}. Trade down and grab him.", "sure|Move back and get {last}. This spot is too high for him.", "sure|Drop down a few and take {last}. Not at this spot.",
+      "hedge|I think {last} is a bit early here. Maybe we move down for him.", "hedge|I'd want {last}, but probably not this high. Could we move back?",
+      "hedge|Not sure about {last} at this spot. A few lower, I'd feel better.",
     ],
   },
 

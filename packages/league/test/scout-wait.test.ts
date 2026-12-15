@@ -50,6 +50,15 @@ const patterns = (list: readonly string[]): RegExp[] => list.map((raw) => new Re
 const from = (list: readonly string[], text: string): boolean => patterns(list).some((r) => r.test(text));
 /** The men still on the board, our order. */
 const left = (st: LeagueState): string[] => ourBoard(st, st.draft!.year).filter((id) => st.prospects!.find((p) => p.id === id)!.club === null);
+/**
+ * Task 15: a man inside the room at the pick of overall `o` as the board stands (at most floor(base + share x o) men left above him on the public list), counted `k` up from the
+ * room's edge: a man a scout may say is still there for that pick.
+ */
+const inRoom = (st: LeagueState, o: number, k = 0): string => {
+  const E = TUNING.talk.draft.early, room = Math.floor(E.base + E.share * o);
+  const men = publicRank(st, st.draft!.year).filter((id) => st.prospects!.find((p) => p.id === id)!.club === null).slice(0, room + 1).reverse();
+  return men[Math.min(k, men.length - 1)]!;
+};
 const talkOf = (st: LeagueState, who: string): number => personasOf(st.seed, st.scouts!).get(who)!.talk;
 
 describe('gone: a man of his taken by another team', () => {
@@ -123,7 +132,7 @@ describe('gone: a man of his taken by another team', () => {
     for (const g of gmPicks(open5).slice(0, 3)) {
       const s0 = advanceTo(open5, g);
       SCOUTS.forEach((who, i) => {
-        const man = left(s0)[12 + 3 * i]!;
+        const man = inRoom(s0, g + 1, i);
         let st = draftVoices(letter(s0, who, man, 'must'));
         if (!st.talk!.messages.some((m) => m.kind === 'draft' && m.who === who && m.prospect?.id === man)) return;
         const best = (x: LeagueState): string => { const t = new Set(x.draft!.picks.map((p) => p.prospect)); return publicRank(x, x.draft!.year).find((id) => !t.has(id))!; };
@@ -153,7 +162,7 @@ describe('near: a man of his still there as the GM\'s pick comes', () => {
     let three = 0;
     for (const who of SCOUTS) {
       const s3 = advanceTo(open5, g - 4), s4 = advanceTo(open5, g - 5);
-      const man = left(s3)[60]!;
+      const man = inRoom(s3, g + 1);
       expect(takenNext(s3)).not.toBe(man);
       const st3 = letter(s3, who, man, 'must');
       const out = draftSim(st3, 'next');
@@ -180,8 +189,8 @@ describe('near: a man of his still there as the GM\'s pick comes', () => {
     let checked = 0;
     for (const g of gmPicks(open5).slice(1, 4)) {
       const s0 = advanceTo(open5, g - 4);
-      SCOUTS.forEach((who, i) => {
-        const man = left(s0)[120 + 7 * i]!;
+      SCOUTS.forEach((who) => {
+        const man = inRoom(s0, g + 1);
         let st = letter(s0, who, man, 'must');
         for (let k = 0; k < 4; k++) {
           const before = st;
@@ -205,7 +214,7 @@ describe('near: a man of his still there as the GM\'s pick comes', () => {
   it('the count is true with traded picks: a pick in between held by another team through a trade, and the GM\'s own pick traded away', () => {
     const g = gmPicks(open5)[1]!;
     const s0 = advanceTo(open5, g - 4), d = s0.draft!;
-    const man = left(s0)[60]!;
+    const man = inRoom(s0, g - 1);
     const swap = (i: number, club: string) => (p: (typeof d.picks)[number], j: number) => (j === i ? { ...p, club, from: p.club } : p);
     const other = (i: number): string => (d.picks[i]!.club === 'VAN' ? 'EDM' : 'VAN');
     // (a) The pick two before his went from one other team to another: still three picks before his.
@@ -375,6 +384,57 @@ describe('the final review (Important 1, Minor 1, T2.f, T2.g)', () => {
         for (const m of newer(draftSim(st, 'next'), st).filter((x) => x.kind === 'gone' && x.who === who)) {
           expect(from(BITS.wait.gone.passed, m.text), m.text).toBe(true);
           checked++;
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
+});
+
+describe('a man too early for the GM\'s pick while he waits (Task 15)', () => {
+  const E = TUNING.talk.draft.early;
+  const roomAt = (o: number): number => Math.floor(E.base + E.share * o);
+  const pubLeft = (st: LeagueState): string[] => publicRank(st, st.draft!.year).filter((id) => st.prospects!.find((p) => p.id === id)!.club === null);
+
+  it('a near line only for a man in range at the GM\'s coming pick: none for a man past twice the room; the man at the room\'s edge gets them', () => {
+    let far = 0, inside = 0, tries = 0;
+    for (const g of gmPicks(open5).slice(1, 4)) {
+      const s3 = advanceTo(open5, g - 4);
+      const out = pubLeft(s3)[E.gem * roomAt(g + 1) + 10]!, edge = inRoom(s3, g + 1);
+      for (const who of SCOUTS) for (const [man, isFar] of [[out, true], [edge, false]] as const) {
+        let st = letter(s3, who, man, 'must');
+        for (let k = 0; k < 3; k++) {
+          const before = st;
+          st = draftSim(st, 'next');
+          const near = newer(st, before).filter((m) => m.kind === 'near' && m.prospect?.id === man);
+          if (isFar) { far += near.length; tries++; } else inside += near.length;
+        }
+      }
+    }
+    expect(tries).toBeGreaterThan(0);
+    expect(far).toBe(0);
+    expect(inside).toBeGreaterThan(0);
+  });
+
+  it('a man his scout called early at the GM\'s pick, the GM taking another, then taken by another team: no gone.passed line from that scout', () => {
+    let checked = 0;
+    for (const g of gmPicks(open5).slice(0, 4)) {
+      const s0 = advanceTo(open5, g);
+      const man = pubLeft(s0)[E.gem * roomAt(g + 1) + 1]!;
+      for (const who of SCOUTS) {
+        let st = draftVoices(letter(letter(s0, who, man, 'must'), who, man, 'must', 'again'));
+        if (!st.talk!.messages.some((m) => m.kind === 'draft' && m.who === who && m.prospect?.id === man && m.early !== undefined)) continue;
+        st = draftPick(st, pubLeft(st).find((id) => id !== man)!);
+        while (!st.draft!.done && st.draft!.at < st.draft!.picks.length && onClock(st)!.club !== 'TOR') {
+          const before = st;
+          st = draftSim(st, 'next');
+          if (st.prospects!.find((p) => p.id === man)!.club === null) continue;
+          for (const m of newer(st, before).filter((x) => x.kind === 'gone' && x.who === who && x.prospect?.id === man)) {
+            expect(from(BITS.wait.gone.passed, m.text), m.text).toBe(false);
+            expect(from(BITS.wait.gone.plain, m.text), m.text).toBe(true);
+            checked++;
+          }
+          break;
         }
       }
     }
