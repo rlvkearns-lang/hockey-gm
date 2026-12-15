@@ -27,7 +27,10 @@ describe('a Week in the worker', () => {
       const before = handler.state()!;
       const known = new Set(offersNow(before).map((o) => o.id));
       const whole = simUntil(before, simulateQuick, 'week');
-      const arrives = offersNow(whole).some((o) => !known.has(o.id));
+      // An offer arrives when one that was not open at the start is open at the end of any day of the week (it may be gone again by the week's last day).
+      let cur = before, day = -1;
+      while (cur.day < whole.day) { cur = simUntil(cur, simulateQuick, 'day'); if (offersNow(cur).some((o) => !known.has(o.id))) { day = cur.day; break; } }
+      const arrives = day >= 0;
       call({ type: 'sim', stop: 'week' });
       const after = handler.state()!;
       if (!arrives) {
@@ -35,8 +38,6 @@ describe('a Week in the worker', () => {
         same++;
       } else {
         // It stops at the end of the first day on which an offer is open, which is before the one-call Week's last day.
-        let cur = before, day = before.day;
-        for (let k = 0; k < 7; k++) { cur = simUntil(cur, simulateQuick, 'day'); if (offersNow(cur).some((o) => !known.has(o.id))) { day = cur.day; break; } }
         expect(after.day).toBe(day);
         expect(offersNow(after).some((o) => !known.has(o.id))).toBe(true);
         if (after.day < whole.day) early++;
