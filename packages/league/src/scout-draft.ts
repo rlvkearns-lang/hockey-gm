@@ -70,7 +70,15 @@ const heardOf = (st: LeagueState, stamp: string): string[] => (st.talk?.messages
 const slotsOf = (p: Prospect, w: Wrote): Record<string, string> =>
   (w.last === null || w.last.off === true ? { last: lastName(p) } : { last: lastName(p), when: MONTHS[Number(w.last.date.slice(5, 7)) - 1]! });
 
-type Voice = { scout: PersonId; p: Prospect; w: Wrote; kind: 'kid' | 'must' | 'must1' | 'warn' | 'still' | 'earlyNext' | 'earlyDown'; strength: number; ours: number; order: number };
+type Voice = { scout: PersonId; p: Prospect; w: Wrote; kind: 'kid' | 'must' | 'must1' | 'warn' | 'still' | 'earlyNext' | 'earlyLater' | 'earlyDown'; strength: number; ours: number; order: number };
+
+/**
+ * An `earlyNext` line that names the GM's very next pick ("when we go again", "our next one"): said only when that pick has the man in range. When only a later pick of his does
+ * (`earlyLater`), the line is one of the bank's others, which say "later" (the message is still `early: 'next'`: he would wait for a later pick of ours).
+ */
+const NAMES_NEXT = /\b(next one|go again|pick again|up again|come back around)\b/i;
+const bankOf = (kind: Voice['kind']): readonly string[] =>
+  (kind === 'earlyLater' ? BITS.draft.earlyNext.filter((raw) => !NAMES_NEXT.test(splitPrefix(raw).text)) : BITS.draft[kind]);
 
 /** The most men still on the board the public list may have above a man at pick `o` for a scout to say "take him" there (Task 15). */
 const roomOf = (o: number): number => Math.floor(T.draft.early.base + T.draft.early.share * o);
@@ -108,8 +116,8 @@ const isEarly = (m: Message): boolean => m.kind === 'draft' && m.early !== undef
  * still there while the GM waited for this very pick (`near`) is said as `still` too, but that line does not fade him (final review, Important 1). A `still` line is one not yet
  * said this draft; when every `still` line his tone allows has been said, he speaks from the man's usual bank. No line is said twice in one draft while the bank has another.
  * Task 15: a man is put forward only where the pick is a sensible place for him: at most `roomOf(o)` men still on the board above him on the public list at pick `o` (twice that,
- * `early.gem`, for a man the staff marks as a gem). Out of range a man he is for is not put forward; a must man is said to be early (`earlyNext`: the GM has a later pick where
- * he would be in range; `earlyDown`: none), by the same draw as a first must voice, once a draft a man a scout, below every in-range voice and above a warning; the message keeps
+ * `early.gem`, for a man the staff marks as a gem). Out of range a man he is for is not put forward; a must man is said to be early (`earlyNext`: the GM's very next pick has
+ * him in range; `earlyLater`: only a later pick does, said from the bank's lines that say "later"; `earlyDown`: none), by the same draw as a first must voice, once a draft a man a scout, below every in-range voice and above a warning; the message keeps
  * which (`early`). His early word is no voice for the man: at a pick where he is in range he speaks as for a man he has not put forward yet.
  */
 export function draftVoices(st: LeagueState): LeagueState {
@@ -157,7 +165,8 @@ export function draftVoices(st: LeagueState): LeagueState {
       if (!inRange(p, pk.overall)) {
         // Too early for a man he is only for: he says nothing of him here. A must man: he says it is early, once a draft, on the same draw as a first must voice.
         if (w.feeling === 'for' || saidEarly.has(`${scout.id}|${id}`) || saysNow() >= T.draft.says.must) continue;
-        his.push({ scout: scout.id, p, w, kind: later.some((o) => inRange(p, o)) ? 'earlyNext' : 'earlyDown', strength: 0.5, ours: at, order });
+        // His very next pick has him in range: wait for it; only a later one: wait, said as later; none: move down.
+        his.push({ scout: scout.id, p, w, kind: later.length > 0 && inRange(p, later[0]!) ? 'earlyNext' : later.some((o) => inRange(p, o)) ? 'earlyLater' : 'earlyDown', strength: 0.5, ours: at, order });
         continue;
       }
       // He has made his case for this man at earlier picks: he makes it again less and less often.
@@ -188,9 +197,9 @@ export function draftVoices(st: LeagueState): LeagueState {
     // A `still` line only while one his tone allows is yet unsaid this draft; when all are said, the man's usual words (no sentence twice in one draft).
     const used = v.kind === 'still' && linesFor(BITS.draft.still, personas.get(v.scout), slots).every((t) => heard.some((h) => patternOf(t).test(h)));
     const kind = !used ? v.kind : v.w.feeling === 'for' ? 'kid' : v.w.count >= 2 ? 'must' : 'must1';
-    const text = lineOf(out, v.scout, BITS.draft[kind], personas.get(v.scout), slots, `${stamp}${v.scout}|${v.p.id}`, heard);
+    const text = lineOf(out, v.scout, bankOf(kind), personas.get(v.scout), slots, `${stamp}${v.scout}|${v.p.id}`, heard);
     heard.push(text);
-    const early = v.kind === 'earlyNext' ? 'next' as const : v.kind === 'earlyDown' ? 'down' as const : undefined;
+    const early = v.kind === 'earlyNext' || v.kind === 'earlyLater' ? 'next' as const : v.kind === 'earlyDown' ? 'down' as const : undefined;
     // An early line's key is its own (the AI's words for a plain line are not its words).
     out = say(out, { who: v.scout, from: 'them', kind: 'draft', prospect: { id: v.p.id, name: v.p.name }, feeling: v.w.feeling!, text, k: early === undefined ? `${stamp}${v.p.id}` : `${stamp}${v.p.id}|early`, ...(early === undefined ? {} : { early }) });
   }

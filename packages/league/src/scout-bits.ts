@@ -39,7 +39,7 @@ export type Bits = {
    * more, `must1` for one he must have and wrote about once, `warn` when the best man left on the public lists is one he called a bust (where the lists have him, no forecast of
    * what other teams will do). `{last}` the man's last name, `{when}` the month of the letter his feeling stands in ("February"; none for a letter of the summer). `still`: a man he spoke up for at an earlier pick of this draft, still there (the GM passed on him once). A prefix `hedge` or
    * `sure` says it only for a scout of that tone. `earlyNext` / `earlyDown` (Task 15): a must man too early for this pick; he still wants him and would wait for a later pick of
-   * ours (`earlyNext`) or move down for him (`earlyDown`). No pick, rank or round named: the facts change.
+   * ours (`earlyNext`; its lines that name our next pick are said only when that very pick has him in range, `NAMES_NEXT` in scout-draft.ts) or move down for him (`earlyDown`). No pick, rank or round named: the facts change.
    */
   draft: Record<'kid' | 'must' | 'must1' | 'warn' | 'still' | 'earlyNext' | 'earlyDown', readonly string[]>;
   /** What he says after the GM's pick, some of the time: `took` the GM took his man; `passed` the GM picked with his must man still there (`{last}` that man). Prefixes as `draft`. */
