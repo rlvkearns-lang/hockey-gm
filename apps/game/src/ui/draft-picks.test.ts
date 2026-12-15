@@ -29,7 +29,8 @@ describe('the Picks list', () => {
     expect(nums).toEqual(Array.from({ length: 40 }, (_, i) => 40 - i));
     // One line: number, team chip, the man as a prospect link, his position.
     const first = lines[0]!;
-    expect([...first.children].map((c) => c.className.split(' ')[0])).toEqual(['pk-n', 'chip', 'pk-man', 'pk-pos']);
+    // A pick a team got by trade also carries a small "from" mark (after the league's trade work such a pick can be the first line): the line is the same four parts.
+    expect([...first.children].map((c) => c.className.split(' ')[0]).filter((c) => c !== 'pk-from')).toEqual(['pk-n', 'chip', 'pk-man', 'pk-pos']);
     expect(first.querySelector('a.plink')!.getAttribute('href')).toMatch(/^#\/prospect\//);
     // Round headings: one where a round begins.
     const heads = [...box.querySelectorAll('.pk-round-h')].map((x) => x.textContent);

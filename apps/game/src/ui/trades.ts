@@ -21,6 +21,11 @@ const rowsOf = (t: TradeTeam | null): AssetRow[] => (t === null ? [] : [...t.pla
 
 /** The lists that scroll inside the page: their scroll stays across a redraw. */
 const SCROLLERS = ['.tr-offers .tr-scroll', '.tr-others .tr-scroll', '.tr-block .tr-pick', '.tr-box.mine .tr-pick', '.tr-box.theirs .tr-pick'];
+/** The scroll of every list that matches each selector, put back (in order) after a redraw. */
+export function keepScrolls(root: ParentNode, selectors: readonly string[]): () => void {
+  const saved = selectors.map((sel) => [sel, [...root.querySelectorAll<HTMLElement>(sel)].map((el) => el.scrollTop)] as const);
+  return () => { for (const [sel, tops] of saved) root.querySelectorAll<HTMLElement>(sel).forEach((el, i) => { const top = tops[i] ?? 0; if (top > 0) el.scrollTop = top; }); };
+}
 /** Which control this is: its hook, what it acts on and where it sits, so a redraw can put the focus back on it. */
 const focusKey = (e: HTMLElement): string => [e.dataset.act ?? (e.hasAttribute('data-filter') ? 'filter' : e.hasAttribute('data-find') ? 'find-man' : ''), e.dataset.id ?? e.dataset.offer ?? e.dataset.block ?? '', e.dataset.side ?? '', e.closest<HTMLElement>('.tr-box')?.className ?? '', e.closest<HTMLElement>('[data-key]')?.dataset.key ?? '', e.closest('.tr-block') ? 'block' : ''].join('|');
 
@@ -261,7 +266,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
           gets = []; loaded = null; chk = null; ans = null; found = null; adding = null;
           await recheck();
           if (n === pickSeq) paint();
-        })();
+        })().catch((err: unknown) => { sel.value = team ?? ''; app.status(`Not done: ${(err as Error).message}`); });
       },
     }, h('option', { value: '' }, 'Choose a team'), ...v.teams.map((x) => h('option', { value: x.id, selected: x.id === team }, x.name)));
     const buttons = [
@@ -399,7 +404,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     let y = 0;
     try { y = window.scrollY; } catch { /* no window */ }
     // What the redraw keeps: the inner scroll of each scrolling list and the control that has the focus.
-    const scrolls = SCROLLERS.map((sel) => [sel, [...root.querySelectorAll<HTMLElement>(sel)].map((el) => el.scrollTop)] as const);
+    const restoreScrolls = keepScrolls(root, SCROLLERS);
     const active = document.activeElement instanceof HTMLElement && root.contains(document.activeElement) ? focusKey(document.activeElement) : null;
     const t = v.other;
     root.replaceChildren(
@@ -409,7 +414,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
         h('div', { class: 'tr-mid' }, dealSection(), findSection()),
         h('div', { class: 'tr-rightcol' }, t === null ? null : needsSection(t, `What ${shortName(t.id)} needs`, 'them'), needsSection(v.mine, 'What you need', 'me'), aroundSection())));
     if (y > 0) { try { window.scrollTo(0, y); } catch { /* not every host scrolls */ } }
-    for (const [sel, tops] of scrolls) root.querySelectorAll<HTMLElement>(sel).forEach((el, i) => { const top = tops[i] ?? 0; if (top > 0) el.scrollTop = top; });
+    restoreScrolls();
     if (active !== null) { const el = [...root.querySelectorAll<HTMLElement>('[data-act], [data-filter], [data-find]')].find((e) => focusKey(e) === active); try { el?.focus({ preventScroll: true }); } catch { /* ignore */ } }
     // The AI is asked for each GM's line on the page that has not had it, once; the built-in words stay until it comes.
     const lines = [...v.offers.map((o) => o.said), ans?.said ?? null].filter((s): s is SaidLine => s !== null && s.ask !== null).map(live);

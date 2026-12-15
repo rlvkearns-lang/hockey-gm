@@ -125,12 +125,14 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
     if (first === null) return before;
     const phase = before.phase;
     const known = new Set(offersNow(before).map((o) => o.id));
+    // The Week's games, counted up front the way the one-call Week counts them: the unplayed games of the days it covers.
+    const total = before.schedule.filter((s) => s.day >= before.day && s.day <= first + 6 && before.results[s.id] === undefined).length;
     let cur = before, done = 0;
     for (;;) {
       const d = nextGameDay(cur);
       if (d === null || d >= first + 7 || cur.phase !== phase) break;
       const base = done;
-      const next = simUntil(cur, sim, 'day', (n, total) => { done = base + n; progress(done, base + total); });
+      const next = simUntil(cur, sim, 'day', (n) => { done = base + n; progress(done, Math.max(done, total)); });
       if (next === cur) break;
       cur = next;
       if (offersNow(cur).some((o) => !known.has(o.id))) break;

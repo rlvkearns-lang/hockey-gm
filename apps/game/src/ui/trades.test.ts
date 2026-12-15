@@ -21,7 +21,8 @@ import { picksPanel } from './draft';
 import { playerPage } from './player';
 import { capM } from '../format';
 import { talkPage } from './talk';
-import { keyOf, tradesPage } from './trades';
+import { cardOfDeal } from '../views-trade';
+import { keepScrolls, keyOf, tradesPage } from './trades';
 import { click, flush, page, pick } from './test-rig';
 import { market } from './market-rig';
 
@@ -1129,3 +1130,46 @@ describe('final fixes', () => {
   });
 });
 const v0 = (o: O): string => trades(o, null).blocks[0]!.team;
+
+describe('follow-up', () => {
+  it('keepScrolls puts back every list under one selector, not the first only', () => {
+    const root = document.createElement('div');
+    root.innerHTML = '<ul class="a"></ul><ul class="a"></ul>';
+    const [x, y] = [...root.querySelectorAll<HTMLElement>('.a')];
+    x!.scrollTop = 30; y!.scrollTop = 60;
+    const restore = keepScrolls(root, ['.a']);
+    root.innerHTML = '<ul class="a"></ul><ul class="a"></ul>';
+    restore();
+    expect([...root.querySelectorAll<HTMLElement>('.a')].map((e) => e.scrollTop)).toEqual([30, 60]);
+  });
+
+  it('a man the other team got by trade is marked not for sale in its list', () => {
+    const o = open('start');
+    const mine = trades(o, null).mine.players.filter((p) => p.blocked === undefined);
+    let done: string | null = null;
+    for (const t of trades(o, null).teams) {
+      for (const man of mine.slice(0, 6)) {
+        const gift: Deal = { from: 'VAN', to: t.id, gives: [man.asset], gets: [] };
+        if (check(o, gift).problem !== null) continue;
+        if (o.call<TradeReply>({ type: 'proposeTrade', deal: gift }).yes !== true) continue;
+        const row = trades(o, t.id).other!.players.find((p) => idOf(p.asset) === idOf(man.asset))!;
+        expect(row.blocked).toBe('Not for sale');
+        done = t.id;
+        break;
+      }
+      if (done !== null) break;
+    }
+    expect(done).not.toBeNull();
+  });
+
+  it('a card with a piece that has moved is stale, in an open window and a shut one; a good one is not', () => {
+    for (const key of ['start', 'closed']) {
+      const o = open(key);
+      const st = o.handler.state()!;
+      const man = st.clubs.find((c) => c.id === 'TOR')!.players[0]!;
+      const mineMan = st.clubs.find((c) => c.id === 'VAN')!.players[0]!;
+      expect(cardOfDeal(st, { from: 'VAN', to: 'TOR', gives: [{ kind: 'player', id: man.id }], gets: [] }).stale).toBe(true);
+      expect(cardOfDeal(st, { from: 'VAN', to: 'TOR', gives: [{ kind: 'player', id: mineMan.id }], gets: [{ kind: 'player', id: man.id }] }).stale).toBeUndefined();
+    }
+  });
+});
