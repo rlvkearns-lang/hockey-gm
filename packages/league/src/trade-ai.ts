@@ -425,7 +425,8 @@ export function sellerShare(st: LeagueState, p: LeaguePlayer): number {
 }
 
 /**
- * The team `T`'s offer for one of `owner`'s men, from `T`'s own picks, prospects and men of no need to it. Its budget is what he is worth to `T`; it aims at `sellerShare` of that. The package is
+ * The team `T`'s offer for one of `owner`'s men, from `T`'s own picks, prospects and men of no need to it, none rated above him as shown (no team pays for a man with a better one) unless `T` is
+ * rebuilding and the man is `payOld` or older and older than he is. Its budget is what he is worth to `T`; it aims at `sellerShare` of that. The package is
  * built largest piece first by what `owner` makes of it, while `T`'s values of what it gives stay within the aim and `T` still says yes to giving them; a piece worth under `dust` of the aim is
  * left out. With `ask` (a computer seller), when `owner` says no at the aim the package grows within the whole budget until he says yes: first the one piece that does it (the cheapest to `T`, a small
  * one too), else the largest piece that fits, and again. Without `ask` (the GM's team: `bestOffers`, an offer made to him) the package stops at the aim. Legal by `cannotTrade` (`owner` keeps 25%
@@ -449,7 +450,9 @@ export function offerFor(st: LeagueState, owner: string, T: string, playerId: st
       if (hold.has(a.id) || heldFor(st, a.id)) return false;
       if (a.kind === 'prospect') return true;
       const p = club.players.find((q) => q.id === a.id)!;
-      return !fills(st, T, p);
+      if (fills(st, T, p)) return false;
+      // No team pays for a man with a better one: rated above him as shown, only a rebuilding team's veteran older than he is.
+      return Math.round(p.overall) <= Math.round(him.overall) || (directionIn(st, T) === 'rebuilding' && p.age >= A.payOld && p.age > him.age);
     });
     return made;
   };

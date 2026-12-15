@@ -7,6 +7,7 @@ import { cannotTrade, makeTrade } from '../src/trade';
 import { assetValue, plainValue, springValue } from '../src/trade-value';
 import { proposeTrade } from '../src/trade-gm';
 import { capNext, upperFor } from '../src/market';
+import { fills } from '../src/trade-value';
 import { directionOf, groupOf, lowerOf, marketShare } from '../src/value';
 import { fakeSim, leagueFile, picksFile } from './helpers';
 
@@ -911,6 +912,94 @@ describe('prices a fan believes (task 4)', () => {
     for (const { owner, deal: d } of all) {
       const g = d.gets.map((a) => V(st, owner, a));
       for (let i = 1; i < g.length; i++) expect(g[i]!).toBeLessThanOrEqual(g[i - 1]! + 1e-9);
+    }
+  });
+});
+
+describe('a team does not pay for a man with a better man (task 11)', () => {
+  const shown = (p: LeaguePlayer): number => Math.round(p.overall);
+  const dirOf = (s: LeagueState, id: string): string => directionOf(s, id);
+  /** Every offer a team T makes for a man of another team (the owner gets no say), with the men of T it holds. */
+  const scan = (s: LeagueState, ownerIds: string[], dirs: string[]): { owner: string; T: string; him: LeaguePlayer; paid: LeaguePlayer[] }[] => {
+    const out: { owner: string; T: string; him: LeaguePlayer; paid: LeaguePlayer[] }[] = [];
+    for (const o of ownerIds) {
+      for (const him of club(s, o).players) {
+        for (const b of s.clubs) {
+          if (b.id === o || !dirs.includes(dirOf(s, b.id))) continue;
+          const made = offerFor(s, o, b.id, him.id, false);
+          if (made === null) continue;
+          const paid = made.deal.gets.filter((a) => a.kind === 'player').map((a) => b.players.find((p) => p.id === (a as { id: string }).id)!);
+          out.push({ owner: o, T: b.id, him, paid });
+        }
+      }
+    }
+    return out;
+  };
+  const sample = (s: LeagueState): string[] => s.clubs.filter((c) => c.id !== 'VAN').slice(0, 6).map((c) => c.id);
+
+  it('a contending or bubble team never pays with a man rated above the one it wants', () => {
+    let checked = 0;
+    for (const x of scan(st, [...sample(st), 'VAN'], ['contending', 'bubble'])) {
+      checked++;
+      for (const p of x.paid) expect(shown(p), `${x.T} pays ${p.name} for ${x.him.name}`).toBeLessThanOrEqual(shown(x.him));
+    }
+    expect(checked).toBeGreaterThan(100);
+  });
+
+  it('a rebuilding team pays with a better man only when he is 28 or older and older than the man it wants', () => {
+    let better = 0, checked = 0;
+    for (const x of scan(st, [...sample(st), 'VAN'], ['rebuilding'])) {
+      checked++;
+      for (const p of x.paid.filter((q) => shown(q) > shown(x.him))) {
+        better++;
+        expect(p.age, `${x.T} pays ${p.name} (${p.age}) for ${x.him.name} (${x.him.age})`).toBeGreaterThanOrEqual(A.payOld);
+        expect(p.age).toBeGreaterThan(x.him.age);
+      }
+    }
+    expect(checked).toBeGreaterThan(20);
+    // The exception is used: a rebuilding team does move a veteran for a younger man (so the pool does not drop him).
+    expect(better).toBeGreaterThan(0);
+  });
+
+  it('a rebuilding team leaves out a better man of 27', () => {
+    // Make one of its men a better man of 27 who is no keeper and fills no need, and ask for a man rated below him.
+    let tried = 0;
+    for (const T of st.clubs.filter((c) => dirOf(st, c.id) === 'rebuilding' && c.id !== 'VAN')) {
+      const hold = untouchable(st, T.id);
+      const pay = T.players.filter((p) => !hold.has(p.id) && !heldFor(st, p.id) && !fills(st, T.id, p) && plainMan(p) && shown(p) >= 70);
+      for (const m of pay) {
+        const young: LeagueState = { ...st, clubs: st.clubs.map((c) => (c.id === T.id ? { ...c, players: c.players.map((p) => (p.id === m.id ? { ...p, age: 27 } : p)) } : c)) };
+        for (const o of sample(young)) {
+          if (o === T.id) continue;
+          for (const him of club(young, o).players.filter((q) => shown(q) < shown(m))) {
+            const made = offerFor(young, o, T.id, him.id, false);
+            if (made === null) continue;
+            tried++;
+            expect(made.deal.gets.some((a) => a.kind === 'player' && a.id === m.id), `${T.id} pays ${m.name} (27, ${shown(m)}) for ${him.name} (${shown(him)})`).toBe(false);
+          }
+        }
+        if (tried > 200) return;
+      }
+    }
+    expect(tried).toBeGreaterThan(0);
+  });
+
+  it('over the real start: no offer from a contending or bubble team for a man of VAN holds a better man', () => {
+    for (const seed of [3, 4, 5]) {
+      const s = mk(seed);
+      let offers = 0;
+      for (const him of club(s, 'VAN').players) {
+        for (const { club: id, deal: d } of bestOffers(s, him.id)) {
+          if (!['contending', 'bubble'].includes(dirOf(s, id))) continue;
+          offers++;
+          for (const a of d.gets) {
+            if (a.kind !== 'player') continue;
+            const p = man(s, a.id);
+            expect(shown(p), `${id} pays ${p.name} for ${him.name}`).toBeLessThanOrEqual(shown(him));
+          }
+        }
+      }
+      expect(offers).toBeGreaterThan(10);
     }
   });
 });
