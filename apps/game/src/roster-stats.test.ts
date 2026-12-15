@@ -12,8 +12,11 @@ import { rosterPage } from './ui/roster';
 import type { App } from './ui/app';
 
 const FILE = leagueJson as unknown as LeagueFile;
-const SKATER_STATS = ['GP', 'G', 'A', 'P', '+/−', 'PIM', 'FGT', 'S', 'S%', 'HIT', 'BLK', 'TK', 'GV', 'FO%', 'PPG', 'PPP', 'SHG', 'GWG', 'TOI/GP', 'PP/GP', 'SH/GP'];
-const GOALIE_STATS = ['GP', 'GS', 'W', 'L', 'OT', 'SA', 'SV', 'SV%', 'GAA', 'SO'];
+// The owner's order (2026-12-15): G, A, P, the contract, then the other stats.
+const SKATER_SCORING = ['G', 'A', 'P'];
+const SKATER_STATS = ['GP', '+/−', 'S', 'S%', 'HIT', 'BLK', 'TOI/GP', 'PP/GP', 'SH/GP', 'PPG', 'PPP', 'SHG', 'GWG', 'FO%', 'TK', 'GV', 'PIM', 'FGT'];
+const GOALIE_GAMES = ['GP', 'GS', 'W', 'L', 'OT'];
+const GOALIE_STATS = ['SA', 'SV', 'SV%', 'GAA', 'SO'];
 
 let october: LeagueState, playoffs: LeagueState;
 beforeAll(() => {
@@ -40,19 +43,34 @@ const btn = (root: HTMLElement, label: string) => [...root.querySelectorAll('but
 const sortBtn = (t: Element, label: string) => t.querySelectorAll('thead th button')[col(t, label)] as HTMLButtonElement;
 
 describe('column order', () => {
-  it('skaters and goalies: identity and rating, then the game stats, then the rest; with and without POT and the dress control', async () => {
+  it('skaters and goalies: identity and rating, then G A P and the contract, then the other stats; with and without POT; no Dress column', async () => {
     const v = rosterView(october);
     for (const [view, route] of [[v, 'roster'], [noPot(v), 'roster'], [v, 'club'], [noPot(v), 'club']] as const) {
       const root = await draw(view, route);
-      const dress = route === 'roster' ? ['Dress'] : [];
       const pot = view === v ? ['POT'] : [];
       const [sk, gk] = tables(root);
-      expect(heads(sk!)).toEqual([...dress, '#', 'Player', 'Pos', 'OVR', ...pot, ...SKATER_STATS, 'Next game', 'Age', 'CAP', 'UNTIL', 'Style', 'Badges']);
-      expect(heads(gk!)).toEqual([...dress, '#', 'Player', 'Pos', 'OVR', ...pot, ...GOALIE_STATS, 'Next game', 'Age', 'CAP', 'UNTIL']);
+      expect(heads(sk!)).toEqual(['#', 'Player', 'Pos', 'OVR', ...pot, 'Age', 'Next game', ...SKATER_SCORING, 'CAP', 'UNTIL', ...SKATER_STATS, 'Style', 'Badges']);
+      expect(heads(gk!)).toEqual(['#', 'Player', 'Pos', 'OVR', ...pot, 'Age', 'Next game', ...GOALIE_GAMES, 'CAP', 'UNTIL', ...GOALIE_STATS]);
+      expect(root.querySelector('button[data-scratch]')).toBeNull();
       expect(sk!.querySelector('th[data-key=gp]')!.classList.contains('sep')).toBe(true);
       expect(sk!.querySelector('th[data-key=status]')!.classList.contains('sep')).toBe(true);
       expect(gk!.querySelector('th[data-key=status]')!.classList.contains('sep')).toBe(true);
     }
+  });
+});
+
+describe('the contract columns', () => {
+  it('the end of the contract reads as years left ("1 YR", "5 YR"), in both tables', async () => {
+    const v = rosterView(october);
+    const root = await draw(v);
+    for (const t of tables(root)) {
+      const c = cells(t, 'UNTIL');
+      expect(c.length).toBeGreaterThan(0);
+      for (const x of c) expect(x).toMatch(/^(\d+ YR|—)$/);
+    }
+    const p = v.rows.find((r) => r.yearsLeft !== null)!;
+    expect(p.yearsLeft).toBeGreaterThanOrEqual(1);
+    expect(cells(tables(root)[0]!, 'UNTIL').some((x) => /^\d+ YR$/.test(x ?? ''))).toBe(true);
   });
 });
 

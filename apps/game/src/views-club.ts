@@ -106,6 +106,7 @@ export function rosterView(st: LeagueState, clubId?: string): RosterView {
       ...statsOf(reg, p.id),
       playoffs: po.sk.has(p.id) || po.gk.has(p.id) ? statsOf(po, p.id) : null,
       cap: p.contract?.capHit ?? null, until: p.contract === null || p.contract === undefined ? null : untilYear(p.contract.through),
+      yearsLeft: contractShape(p.contract)?.yearsLeft ?? null,
       potential: potentialOf(st, p.id), trend: trendOf(st, p.id),
     };
   }).sort((a, b) => groupOrder(a.position) - groupOrder(b.position) || b.overall - a.overall || a.name.localeCompare(b.name));

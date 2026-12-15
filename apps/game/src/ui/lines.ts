@@ -11,6 +11,7 @@ import type { LineGroup, LineGroupKey, LineOption, LinesView } from '../protocol
 import { money, yrs } from '../format';
 import { autosave } from '../store';
 import type { App } from './app';
+import { shortBench } from './roster';
 import { handMark, handWords, h, playerHref, playerLink, potStars, teamTabs } from './dom';
 import { swipeOf, type Touch } from './swipe';
 import { isLineGroup, lineupOf, patchOf, lockSlot, placePlayer, shown, swapSlots, trayIds, unlockSlot, type Moved, type Own, type SlotRef } from './lines-model';
@@ -249,9 +250,36 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
     const opts = byId();
     const bench = trayIds(lineup, v, g.key).map((id) => opts.get(id)!);
     const tray = bench.length === 0 ? null : h('div', { class: `tray${isLineGroup(g.key) ? '' : ' tray-compact'}`, role: 'group', 'aria-label': `${g.label}: on the bench` }, ...bench.map((o) => trayChip$(g, o)));
+    // The picked bench man's Scratch / Dress button, beside the tray.
+    const pickedMan = picked?.kind === 'tray' && picked.group === g.key ? opts.get(picked.id) : undefined;
     return h('section', { class: `panel group${g.coach ? ' coach' : ''}`, 'data-group': g.key },
       h('div', { class: 'group-head' }, h('h2', null, g.label), h('label', { class: 'coach-toggle', for: `coach-${g.key}` }, box, ' Coach decides')),
-      grid, tray);
+      grid, tray, pickedMan === undefined ? null : scratchButton(pickedMan));
+  }
+
+  /** Sits the picked bench man out, or dresses him again: the client call, status message and refresh the roster's button had. */
+  function scratchButton(o: LineOption): HTMLButtonElement {
+    const out = !o.scratched;
+    return h('button', {
+      type: 'button', class: 'mini tray-scratch', 'data-scratch': o.id, 'aria-label': `${out ? 'Scratch' : 'Dress'} ${o.name} (${o.position})`,
+      onclick: async (e: Event) => {
+        const btn = e.currentTarget as HTMLButtonElement;
+        btn.disabled = true;
+        try {
+          const res = await app.client.scratch(o.id, out);
+          app.setSummary(res.summary);
+          void autosave(res.summary);
+          const short = shortBench(res.dressed);
+          app.status((out
+            ? `${o.name} (${o.position}) scratched.${res.freed.length > 0 ? ` His place (${res.freed.join(', ')}) is the coach's to fill.` : ''}`
+            : `${o.name} (${o.position}) is available again.`) + (short === null ? '' : ` ${short}.`));
+          app.refresh();
+        } catch (err) {
+          app.status(`Not changed: ${(err as Error).message}`);
+          btn.disabled = false;
+        }
+      },
+    }, out ? 'Scratch' : 'Dress');
   }
 
   function goaliePanel(): HTMLElement {
@@ -291,7 +319,7 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
       : null;
     const scratched = v.skaters.filter((o) => o.scratched);
     body.replaceChildren(
-      h('div', { class: 'lines-bar' }, reset, h('a', { class: 'btn', href: '#/roster' }, 'Scratch or dress on the roster'), app.statusEl),
+      h('div', { class: 'lines-bar' }, reset, app.statusEl),
       notes ?? '',
       scratched.length === 0 ? '' : h('p', { class: 'small' }, h('b', null, 'Scratched: '), ...scratched.flatMap((o, i) => [i > 0 ? ', ' : '', playerLink(o.id, o.name, o.position)])),
       groups[0]!,

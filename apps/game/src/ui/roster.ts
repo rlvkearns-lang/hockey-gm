@@ -1,10 +1,9 @@
 /**
- * Roster (#/roster: the user club, with a scratch / dress toggle) and a club page (#/club/<id>: any club, read-only):
+ * Roster (#/roster: the user club, with ) and a club page (#/club/<id>: any club, read-only):
  * the record, skaters and goalies with position, age, overall, style, badges, where each plays and the season line.
  */
 import { dateShort, decimal, money, ord, pct3, record, signed, toi } from '../format';
 import type { LineGroupKey, LinesView, RosterRow, RosterStats, RosterView } from '../protocol';
-import { autosave } from '../store';
 import { typeAbbr } from '../type-abbr';
 import type { App } from './app';
 import { clubName, h, kv, playerLink, potStars, teamTabs, trendMark } from './dom';
@@ -44,30 +43,7 @@ export async function rosterPage(app: App, root: HTMLElement, args: string[], ro
   const lines: LinesView | null = route === 'club' ? await app.client.get({ kind: 'lines', club: v.club }) : null;
   const rec = v.record;
 
-  const toggle = (r: RosterRow) => h('button', {
-    type: 'button', class: 'mini', 'data-scratch': r.id, 'aria-label': `${r.status === 'scratched' ? 'Dress' : 'Scratch'} ${r.name} (${r.position})`,
-    onclick: async (e: Event) => {
-      const btn = e.currentTarget as HTMLButtonElement;
-      btn.disabled = true;
-      try {
-        const out = r.status !== 'scratched';
-        const res = await app.client.scratch(r.id, out);
-        app.setSummary(res.summary);
-        void autosave(res.summary);
-        const short = shortBench(res.dressed);
-        app.status((out
-          ? `${r.name} (${r.position}) scratched.${res.freed.length > 0 ? ` His place (${res.freed.join(', ')}) is the coach's to fill.` : ''}`
-          : `${r.name} (${r.position}) is available again.`) + (short === null ? '' : ` ${short}.`));
-        app.refresh();
-      } catch (err) {
-        app.status(`Not changed: ${(err as Error).message}`);
-        btn.disabled = false;
-      }
-    },
-  }, r.status === 'scratched' ? 'Dress' : 'Scratch');
-
   // The left part stays put while the rest scrolls sideways inside the table's box (widths in px; at phone width only the name stays).
-  const dress: Column<RosterRow>[] = editable ? [{ key: 'act', label: 'Dress', title: 'Scratch or dress', value: (r) => (r.status === 'scratched' ? 1 : 0), align: 'left', render: (r: RosterRow) => toggle(r), stick: 92 }] : [];
   const name: Column<RosterRow> = { key: 'name', label: 'Player', value: (r) => r.name, align: 'left', render: (r) => playerLink(r.id, r.name), stick: 168, class: 'stick-name' };
   const num: Column<RosterRow> = { key: 'num', label: '#', value: (r) => r.number, stick: 44 };
   const pos: Column<RosterRow> = { key: 'pos', label: 'Pos', value: (r) => r.position, align: 'left', stick: 48 };
@@ -77,9 +53,9 @@ export async function rosterPage(app: App, root: HTMLElement, args: string[], ro
   const pot: Column<RosterRow>[] = growth ? [{ key: 'pot', label: 'POT', title: 'Potential', value: (r) => r.potential?.stars ?? 0, render: (r) => (r.potential === null ? '' : potStars(r.potential.stars, r.potential)), stick: 84 }] : [];
   const age: Column<RosterRow> = { key: 'age', label: 'Age', value: (r) => r.age };
   const next: Column<RosterRow> = { key: 'status', label: 'Next game', value: (r) => (r.status === 'scratched' ? 'zz' : r.status === 'reserve' ? 'z' : r.slot ?? ''), align: 'left', render: (r) => statusCell(r) };
-  // Cap hit and the year the contract ends in; a man with none on file sorts last either way.
+  // Cap hit and the years left on the contract ("1 YR"); a man with none on file sorts last either way.
   const cap: Column<RosterRow> = { key: 'cap', label: 'CAP', title: 'Cap hit', value: (r) => r.cap ?? 0, last: (r) => r.cap === null, render: (r) => (r.cap === null ? '—' : money(r.cap)) };
-  const until: Column<RosterRow> = { key: 'until', label: 'UNTIL', title: 'Contract ends', value: (r) => r.until ?? 0, last: (r) => r.until === null, render: (r) => (r.until === null ? '—' : String(r.until)), ascFirst: true };
+  const until: Column<RosterRow> = { key: 'until', label: 'UNTIL', title: 'Years left on the contract', value: (r) => r.yearsLeft ?? 0, last: (r) => r.yearsLeft === null, render: (r) => (r.yearsLeft === null ? '—' : `${r.yearsLeft} YR`), ascFirst: true };
   const isD = (r: RosterRow) => r.position === 'LD' || r.position === 'RD';
   const skaters = [...v.rows.filter((r) => r.position !== 'G' && !isD(r)), ...v.rows.filter(isD)], goalies = v.rows.filter((r) => r.position === 'G');
   const rowClass = (r: RosterRow) => (r.status === 'scratched' ? 'out' : r.status === 'reserve' ? 'reserve' : '');
@@ -94,45 +70,47 @@ export async function rosterPage(app: App, root: HTMLElement, args: string[], ro
     ...(phase === 'playoffs' ? { last: (r: RosterRow) => r.playoffs === null } : {}), ...more,
   });
   const skaterCols = (): Column<RosterRow>[] => [
-    ...dress, num, name, pos, ovr, ...pot,
-    stat('gp', 'GP', 'Games played', (s) => s.gp, undefined, { class: 'sep' }),
+    num, name, pos, ovr, ...pot, age,
+    { ...next, class: 'sep' },
     stat('g', 'G', 'Goals', (s) => s.g),
     stat('a', 'A', 'Assists', (s) => s.a),
     stat('p', 'P', 'Points', (s) => s.p, undefined, { class: 'strong' }),
+    cap, until,
+    stat('gp', 'GP', 'Games played', (s) => s.gp, undefined, { class: 'sep' }),
     stat('pm', '+/−', 'Plus-minus', (s) => s.plusMinus, (s) => signed(s.plusMinus)),
-    stat('pim', 'PIM', 'Penalty minutes', (s) => s.pim),
-    stat('fgt', 'FGT', 'Fights', (s) => s.fights),
     stat('s', 'S', 'Shots on goal', (s) => s.shots),
     stat('sp', 'S%', 'Shooting percentage', (s) => s.shootingPct, (s) => (s.shots === 0 ? '' : decimal(100 * s.shootingPct, 1))),
     stat('hit', 'HIT', 'Hits', (s) => s.hits),
     stat('blk', 'BLK', 'Blocked shots', (s) => s.blocks),
-    stat('tk', 'TK', 'Takeaways', (s) => s.takeaways),
-    stat('gv', 'GV', 'Giveaways', (s) => s.giveaways),
-    stat('fo', 'FO%', 'Faceoffs won', (s) => s.faceoffPct, (s) => (s.faceoffs === 0 ? '' : decimal(100 * s.faceoffPct, 1))),
+    stat('toi', 'TOI/GP', 'Ice time a game', (s) => s.toiPerGame, (s) => (s.gp > 0 ? toi(s.toiPerGame) : '')),
+    stat('toipp', 'PP/GP', 'Power-play ice time a game', (s) => s.toiPpPerGame, (s) => (s.gp > 0 ? toi(s.toiPpPerGame) : '')),
+    stat('toish', 'SH/GP', 'Short-handed ice time a game', (s) => s.toiShPerGame, (s) => (s.gp > 0 ? toi(s.toiShPerGame) : '')),
     stat('ppg', 'PPG', 'Power-play goals', (s) => s.ppg),
     stat('ppp', 'PPP', 'Power-play points', (s) => s.ppp),
     stat('shg', 'SHG', 'Short-handed goals', (s) => s.shg),
     stat('gwg', 'GWG', 'Game-winning goals', (s) => s.gwg),
-    stat('toi', 'TOI/GP', 'Ice time a game', (s) => s.toiPerGame, (s) => (s.gp > 0 ? toi(s.toiPerGame) : '')),
-    stat('toipp', 'PP/GP', 'Power-play ice time a game', (s) => s.toiPpPerGame, (s) => (s.gp > 0 ? toi(s.toiPpPerGame) : '')),
-    stat('toish', 'SH/GP', 'Short-handed ice time a game', (s) => s.toiShPerGame, (s) => (s.gp > 0 ? toi(s.toiShPerGame) : '')),
-    { ...next, class: 'sep' }, age, cap, until,
+    stat('fo', 'FO%', 'Faceoffs won', (s) => s.faceoffPct, (s) => (s.faceoffs === 0 ? '' : decimal(100 * s.faceoffPct, 1))),
+    stat('tk', 'TK', 'Takeaways', (s) => s.takeaways),
+    stat('gv', 'GV', 'Giveaways', (s) => s.giveaways),
+    stat('pim', 'PIM', 'Penalty minutes', (s) => s.pim),
+    stat('fgt', 'FGT', 'Fights', (s) => s.fights),
     { key: 'style', label: 'Style', value: (r) => r.style ?? '', align: 'left', class: 'wrap', render: (r) => (r.style === null ? '' : h('span', { title: r.secondary ? `${r.style} · Secondary: ${r.secondary}` : r.style }, typeAbbr(r.style) ?? r.style)) },
     { key: 'badges', label: 'Badges', value: (r) => r.badges.length, align: 'left', class: 'wrap', render: (r) => h('span', { class: 'badges' }, ...r.badges.map((b) => h('span', { class: 'badge' }, b))) },
   ];
   const goalieCols = (): Column<RosterRow>[] => [
-    ...dress, num, name, { ...pos, key: 'gpos', label: 'Pos', value: () => 'G' }, ovr, ...pot,
+    num, name, { ...pos, key: 'gpos', label: 'Pos', value: () => 'G' }, ovr, ...pot, age,
+    { ...next, class: 'sep' },
     stat('gp', 'GP', 'Games played', (s) => s.gp, undefined, { class: 'sep' }),
     stat('gs', 'GS', 'Games started', (s) => s.gs),
     stat('w', 'W', 'Wins', (s) => s.w),
     stat('l', 'L', 'Losses', (s) => s.l),
     stat('otl', 'OT', 'Overtime and shootout losses', (s) => s.otl),
+    cap, until,
     stat('sa', 'SA', 'Shots against', (s) => s.shotsAgainst),
     stat('sv', 'SV', 'Saves', (s) => s.saves),
     stat('svp', 'SV%', 'Save percentage', (s) => s.savePct, (s) => (s.gp > 0 ? pct3(s.savePct) : '')),
     stat('gaa', 'GAA', 'Goals against a game', (s) => s.gaa, (s) => (s.gp > 0 ? decimal(s.gaa, 2) : ''), { ascFirst: true }),
     stat('so', 'SO', 'Shutouts', (s) => s.shutouts),
-    { ...next, class: 'sep' }, age, cap, until,
   ];
   const tableBox = h('div', { class: 'roster-tables' });
   const keep = { onSorted: (key: string, desc: boolean) => { sort = { key, desc }; } };

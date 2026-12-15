@@ -42,6 +42,19 @@ async function newGame(club = 'VAN'): Promise<void> {
   await until(() => $('.home-grid'));
 }
 
+/** Sits a bench man out from the Lines page: picks his chip in the forwards' tray, presses Scratch. Returns his id; the page ends on Lines with him scratched. */
+async function scratchOnLines(): Promise<string> {
+  location.hash = '#/lines';
+  const chip = await until(() => $<HTMLButtonElement>('.chip[data-tray="forwards"]:not(.scratched)'));
+  const id = chip.dataset.player!;
+  chip.click();
+  const b = await until(() => $<HTMLButtonElement>(`button[data-scratch="${id}"]`));
+  expect(b.textContent).toBe('Scratch');
+  b.click();
+  await until(() => /scratched/.test($('.status')!.textContent ?? '') && $(`.chip[data-tray="forwards"][data-player="${id}"].scratched`));
+  return id;
+}
+
 beforeEach(() => {
   window.scrollTo = () => {};
   Object.defineProperty(window, 'indexedDB', { configurable: true, get() { throw new Error('storage blocked'); } });
@@ -288,12 +301,7 @@ describe('the owner\'s pages', () => {
   it('a scratched man picked into a line is refused with the league\'s words, and the old line kept', async () => {
     await start();
     await newGame();
-    location.hash = '#/roster';
-    await until(() => $('button[data-scratch]'));
-    const id = $<HTMLButtonElement>('button[data-scratch]')!.dataset.scratch!;
-    $<HTMLButtonElement>('button[data-scratch]')!.click();
-    await until(() => /scratched/.test($('.status')!.textContent ?? '') && $(`button[data-scratch="${id}"]`)?.textContent === 'Dress');
-    location.hash = '#/lines';
+    const id = await scratchOnLines();
     await until(() => $('[data-coach="forwards"]'));
     $<HTMLInputElement>('[data-coach="forwards"]')!.click();
     await until(() => /Forward lines: yours/.test($('.status')!.textContent ?? '') && !$<HTMLButtonElement>('.chip[data-group="forwards"]')!.disabled);
@@ -529,12 +537,7 @@ describe('the Lines page when the page cannot redraw', () => {
     try {
       await start();
       await newGame();
-      location.hash = '#/roster';
-      await until(() => $('button[data-scratch]'));
-      const id = $<HTMLButtonElement>('button[data-scratch]')!.dataset.scratch!;
-      $<HTMLButtonElement>('button[data-scratch]')!.click();
-      await until(() => $(`button[data-scratch="${id}"]`)?.textContent === 'Dress');
-      location.hash = '#/lines';
+      const id = await scratchOnLines();
       await until(() => $('[data-coach="forwards"]'));
       $<HTMLInputElement>('[data-coach="forwards"]')!.click();
       await until(() => /yours/.test($('.status')!.textContent ?? '') && !$<HTMLButtonElement>('.chip[data-group="forwards"]')!.disabled);
@@ -895,5 +898,46 @@ describe('the player page back link', () => {
     await open(other, '.page-player .ratings');
     expect(back().textContent).toBe('‹ Stats');
     expect(back().getAttribute('href')).toBe('#/stats');
+  });
+});
+
+describe('scratching on the Lines page', () => {
+  it('the Team table has no Dress column or Scratch button; the Lines page shows the button only when a bench chip is picked, a scratched man reads Dress, and each sends the same call', async () => {
+    await start();
+    await newGame();
+    location.hash = '#/roster';
+    await until(() => $('table.roster'));
+    expect($$('table.roster thead th').map((t) => t.textContent)).not.toContain('Dress');
+    expect($('button[data-scratch]')).toBeNull();
+    location.hash = '#/lines';
+    const chip = await until(() => $<HTMLButtonElement>('.chip[data-tray="forwards"]:not(.scratched)'));
+    expect($('button[data-scratch]')).toBeNull();
+    expect(document.body.textContent).not.toContain('Scratch or dress on the roster');
+    const id = chip.dataset.player!;
+    const sent: unknown[] = [];
+    const c = client();
+    const scratch = c.scratch.bind(c);
+    c.scratch = ((p: string, out: boolean) => { sent.push([p, out]); return scratch(p, out); }) as typeof c.scratch;
+    try {
+      chip.click();
+      const b = await until(() => $<HTMLButtonElement>('button[data-scratch]'));
+      expect(b.textContent).toBe('Scratch');
+      expect(b.dataset.scratch).toBe(id);
+      b.click();
+      await until(() => /scratched\./.test($('.status')!.textContent ?? ''));
+      expect(sent).toEqual([[id, true]]);
+      await until(() => $(`.chip[data-tray="forwards"][data-player="${id}"].scratched`));
+      expect($('button[data-scratch]')).toBeNull();
+      // Picked again, he reads Dress; it sends the opposite and the status says he is available.
+      $<HTMLButtonElement>(`.chip[data-tray="forwards"][data-player="${id}"]`)!.click();
+      const d = await until(() => $<HTMLButtonElement>('button[data-scratch]'));
+      expect(d.textContent).toBe('Dress');
+      d.click();
+      await until(() => /is available again/.test($('.status')!.textContent ?? ''));
+      expect(sent).toEqual([[id, true], [id, false]]);
+      await until(() => $(`.chip[data-tray="forwards"][data-player="${id}"]:not(.scratched)`));
+    } finally {
+      c.scratch = scratch;
+    }
   });
 });

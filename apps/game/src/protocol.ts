@@ -336,6 +336,8 @@ export type RosterRow = RosterStats & {
   playoffs: RosterStats | null;
   /** The contract's cap hit in dollars and the year it ends in (2032 for "2031-32"); null with none on file. */
   cap: number | null; until: number | null;
+  /** The years left on it, this season counted as 1 (the contract chip's count); null with no contract. */
+  yearsLeft: number | null;
   /** Null for every row when the save has growth off. */
   potential: Potential | null; trend: Trend;
 };
