@@ -295,3 +295,13 @@ Cause: a team builds its offer from any man of its own who fills no need and is 
 "at the end of the season add a summary of biggest trades and signings"
 
 **[my call]** When the season ends, the Off-season page shows the five biggest trades and the five biggest signings of the year, whole league. The year runs from the summer before the season to its final: trades made during the season, signings of the summer before it and any made during it. A trade's size is the bigger side by what the teams made of it; a signing's size is its total money. Rows are marks and names (date, team logos, who went where; name, team, "7 YR · $9.5M", a UFA or RE-SIGNED badge). His own team's rows carry the accent bar. The lists are kept with the season in the save, so a later history page can show every year.
+
+## A scout pushing a man far too early (owner, 2026-12-15)
+
+"theres still some things off, like if i have the 4th overall pick, my scout is telling me to take someone whose ranked 14, like unless hes the next mcdavid at 14 or something, that shouldnt make sense"
+
+Cause: at his pick each scout puts forward his strongest man; a man the scout "must have" had no limit on how early.
+
+**[my call]** A scout tells him to take a man only where the pick is a sensible place for him by the public list (a few spots of leeway at the top, more later in the draft; double for a man the staff's reads mark as a gem). When it is early for a man he must have, he says that instead, once: he would wait for the team's next pick, or move down and take him there. The AI line is told the same.
+
+Also seen while checking another comment (the same day): computer teams mostly pick within 5 to 7 spots of the public list in round one, but one test draft had the 103rd-ranked man go 31st. Deferred: rein in how far a computer team reaches early in the draft.
