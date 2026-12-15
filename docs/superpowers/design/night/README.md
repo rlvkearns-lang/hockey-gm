@@ -11,3 +11,7 @@ Colours: background #15171a, text #ece7da, grey text #a39f92, faint grey #6f7276
 accent #e8b84a, up/win #8fd6a0, down/loss #f08a7a, blue (league dates, cold) #7ec4f0, raised row #1f2226, hover #1b1e22,
 ticker band #0e1012. Type: Newsreader (headlines and big numbers), IBM Plex Sans (text), IBM Plex Mono (numbers and
 small labels).
+
+`NightTradeA.dc.html` (2026-12-15) is the owner's chosen Trades layout and replaces `NightTrade.dc.html` for that
+page: tabs (Deal, Offers, Blocks, League), two team cards with one "+ Add" each, one balance bar, and "+ Add" opening
+its own full page of the team's players as a table with trade value.

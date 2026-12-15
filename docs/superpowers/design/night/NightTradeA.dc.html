@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Trades option A tabs</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#ece7da;text-decoration:none}a:hover{color:#fff}
+button{font-family:'IBM Plex Sans',sans-serif;cursor:pointer}
+.lab{font:500 11px/1 'IBM Plex Mono',monospace;letter-spacing:.12em;color:#a39f92;margin-bottom:12px}
+.m{font:500 11px/1.3 'IBM Plex Mono',monospace;color:#a39f92}
+.ph{width:390px;height:844px;box-sizing:border-box;background:#15171a;border:1px solid #2c2f33;border-radius:10px;overflow:hidden;display:flex;flex-direction:column}
+.pt{padding:20px 18px 12px;border-bottom:1px solid #2c2f33;display:flex;justify-content:space-between;align-items:baseline;flex:none}
+.pb{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column}
+.tb{display:flex;flex-direction:column;align-items:center;gap:5px;flex:1;padding:9px 0 12px;font:500 10.5px/1 'IBM Plex Sans',sans-serif;color:#a39f92}
+.tb u{display:block;width:18px;height:3px;border-radius:2px;text-decoration:none;background:transparent}
+.rl{display:flex;justify-content:space-between;align-items:center;padding:10px 20px;font:500 15px/1 'IBM Plex Sans',sans-serif;color:#a39f92;border-left:3px solid transparent}
+.rl i{font:500 11px/1 'IBM Plex Mono',monospace;font-style:normal}
+.rh{display:flex;justify-content:space-between;width:100%;box-sizing:border-box;padding:16px 20px 8px;background:transparent;border:0;font:600 10px/1 'IBM Plex Sans',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#6f7276;text-align:left}
+.sb{font:500 12px/1 'IBM Plex Sans',sans-serif;padding:9px 12px;background:transparent;border:1px solid #55585c;border-radius:2px;color:#ece7da}
+.ttl{font:700 26px/1 'Newsreader',serif}
+.tabs{display:flex;gap:24px;border-bottom:1px solid #2c2f33}
+.tabs button{background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;padding:12px 0 11px;font:500 15px/1 'IBM Plex Sans',sans-serif;color:#a39f92;display:flex;gap:6px;align-items:baseline}
+.tabs button i{font:500 11px/1 'IBM Plex Mono',monospace;font-style:normal}
+.tc{width:34px;height:34px;border-radius:50%;font:500 11px/34px 'IBM Plex Mono',monospace;letter-spacing:.04em;text-align:center;color:#ece7da;flex:none}
+.av{width:32px;height:32px;border-radius:50%;background:#2c2f33;font:600 11px/32px 'IBM Plex Sans',sans-serif;text-align:center;flex:none;color:#ece7da}
+.cd{border:1px solid #2c2f33;padding:12px 14px 14px;min-width:0}
+.hd{display:flex;align-items:center;gap:11px;min-width:0}
+.hd b{display:block;font:600 16px/1.15 'IBM Plex Sans',sans-serif}
+.hd span{display:block;margin-top:3px;font:500 11px/1 'IBM Plex Mono',monospace;color:#a39f92;white-space:nowrap}
+.ib{width:32px;height:32px;flex:none;display:flex;align-items:center;justify-content:center;background:transparent;border:1px solid #2c2f33;border-radius:2px;color:#a39f92;padding:0}
+.pc{display:grid;grid-template-columns:minmax(0,1fr) auto 32px;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid #2c2f33}
+.pc b{display:flex;align-items:center;gap:7px;font:600 15px/1.2 'IBM Plex Sans',sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pc span{display:block;margin-top:4px;font:500 11px/1 'IBM Plex Mono',monospace;color:#a39f92;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pc em{font:500 20px/1 'Newsreader',serif;font-style:normal}
+.pc button{width:32px;height:32px;background:none;border:0;color:#6f7276;display:flex;align-items:center;justify-content:center;padding:0}
+.pc .ntc,.ntc{font:500 9.5px/1 'IBM Plex Mono',monospace;letter-spacing:.06em;color:#f08a7a;border:1px solid #f08a7a;border-radius:2px;padding:2px 4px;background:none;flex:none}
+.add{display:block;width:100%;margin-top:10px;padding:11px 0;background:transparent;border:1px solid #55585c;border-radius:2px;color:#e8b84a;font:500 14px/1 'IBM Plex Sans',sans-serif}
+.vb{height:6px;background:#2c2f33;display:flex}
+.vb u{display:block;height:6px;text-decoration:none}
+.more{background:none;border:0;padding:6px 0;font:500 13px/1 'IBM Plex Sans',sans-serif;color:#a39f92;display:flex;align-items:center;gap:6px}
+.tx{background:none;border:0;padding:8px 0;font:500 13px/1 'IBM Plex Sans',sans-serif;color:#a39f92;display:flex;align-items:center;gap:6px}
+.bt{font:500 14px/1 'IBM Plex Sans',sans-serif;padding:14px 12px;background:transparent;border:1px solid #55585c;color:#ece7da;border-radius:2px;white-space:nowrap}
+.bt.go{background:#e8b84a;border-color:#e8b84a;color:#15171a;font-weight:600}
+.q{display:flex;gap:10px;align-items:center}
+.q p{margin:0;font:400 15px/1.35 'Newsreader',serif;font-style:italic;color:#ece7da}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chips button{font:500 11.5px/1 'IBM Plex Mono',monospace;padding:7px 8px;background:transparent;border:1px solid #2c2f33;border-radius:2px;color:#a39f92}
+.pr{display:grid;grid-template-columns:8px minmax(0,1fr) 26px 24px;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #2c2f33}
+.dot{width:7px;height:7px;border-radius:50%}
+.pr b{display:block;font:500 15px/1.2 'IBM Plex Sans',sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pr .ln{display:flex;align-items:center;gap:9px;margin-top:6px;font:500 11px/1 'IBM Plex Mono',monospace;color:#a39f92;white-space:nowrap}
+.pr .bar{width:64px;height:4px;background:#2c2f33;flex:none}
+.pr .bar u{display:block;height:4px;background:#e8b84a}
+.pr .st{font-size:13px;letter-spacing:1px}
+.pr em{font:500 15px/1 'IBM Plex Mono',monospace;font-style:normal;text-align:right}
+.tk{width:22px;height:22px;border:1px solid #55585c;border-radius:2px;display:flex;align-items:center;justify-content:center;color:#15171a}
+.at{display:flex;flex-direction:column}
+.ar{display:grid;grid-template-columns:24px minmax(0,1fr) 180px 36px 36px 36px 76px 66px 52px 32px 28px;column-gap:14px;align-items:center;height:35px;border-bottom:1px solid #2c2f33;font:500 13px/1 'IBM Plex Mono',monospace;color:#ece7da;white-space:nowrap}
+.ar.ah,.ah{height:auto;padding-bottom:9px;border-bottom:1px solid #55585c;font:500 11px/1 'IBM Plex Mono',monospace;letter-spacing:.06em;color:#a39f92}
+.ar .r{text-align:right}
+.nmw{display:flex;align-items:center;gap:8px;min-width:0}
+.nmw b{font:500 14.5px/1.2 'IBM Plex Sans',sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tv{display:flex;align-items:center;gap:10px}
+.tv u{display:block;width:130px;height:6px;background:#2c2f33;flex:none;text-decoration:none}
+.tv u i{display:block;height:6px;background:#e8b84a}
+.tv b{font:500 14px/1 'IBM Plex Mono',monospace;width:24px;text-align:right}
+.ar .st{font-size:13px;letter-spacing:1px}
+.lk{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border:1px solid #6f7276;border-radius:2px;color:#a39f92;flex:none}
+.lg{display:flex;gap:14px;font:500 10.5px/1 'IBM Plex Mono',monospace;color:#a39f92}
+.lg span{display:flex;align-items:center;gap:6px}
+.of{border:1px solid #2c2f33;padding:14px}
+.bd{font:500 10.5px/1 'IBM Plex Mono',monospace;padding:4px 6px;border:1px solid #55585c;border-radius:2px;color:#a39f92;white-space:nowrap}
+</style>
+</helmet>
+<div style="width: 3870px; height: 980px; box-sizing: border-box; background: #0e1012; color: #ece7da; font-family: 'IBM Plex Sans', sans-serif; padding: 24px 20px 0; display: flex; gap: 30px; align-items: flex-start; overflow: hidden">
+
+<!-- LAPTOP -->
+<div>
+<div class="lab">LAPTOP · DEAL</div>
+<div style="width: 1280px; height: 900px; box-sizing: border-box; background: #15171a; border: 1px solid #2c2f33; border-radius: 4px; display: grid; grid-template-columns: 224px minmax(0, 1fr); overflow: hidden">
+<aside style="border-right: 1px solid #2c2f33; padding: 22px 0; overflow: hidden">
+<div style="padding: 0 20px 4px; font: 700 26px/1 'Newsreader', serif">Canucks</div>
+<div style="padding: 0 20px 16px; font: 500 12px/1.5 'IBM Plex Mono', monospace; color: #a39f92">2026-27 · 8-9-2 · 6TH</div>
+<sc-for list="{{rail}}" as="t" hint-placeholder-count="5"><a href="#" class="rl" style="{{t.s}}">{{t.name}}<i style="color: #e8b84a">{{t.n}}</i></a></sc-for>
+<sc-for list="{{groups}}" as="g" hint-placeholder-count="4"><button class="rh">{{g}}<span>+</span></button></sc-for>
+</aside>
+<main style="padding: 22px 40px 0; display: flex; flex-direction: column; gap: 22px; overflow: hidden; min-width: 0">
+<div style="display: flex; justify-content: space-between; align-items: center"><span style="font: 500 13px/1 'IBM Plex Mono', monospace; color: #a39f92">TUE · NOV 17 · 2026-27</span>
+<div style="display: flex; gap: 8px"><button class="sb" style="background: #e8b84a; border-color: #e8b84a; color: #15171a; font-weight: 600">Play next game</button><button class="sb">Day</button><button class="sb">Week</button><button class="sb">Alerts <b style="color: #f08a7a">3</b></button></div></div>
+<div>
+<div style="display: flex; justify-content: space-between; align-items: baseline"><span style="font: 700 34px/1 'Newsreader', serif">Trades</span><span class="m" style="color: #7ec4f0; font-size: 12px">DEADLINE MAR 5 · 108 DAYS</span></div>
+<div class="tabs" style="margin-top: 14px; gap: 30px"><sc-for list="{{tabs}}" as="t" hint-placeholder-count="4"><button style="{{t.s}}">{{t.name}}<i style="color: #e8b84a">{{t.n}}</i></button></sc-for></div>
+</div>
+<div style="width: 860px; align-self: center; display: flex; flex-direction: column; gap: 26px; flex: 1; min-height: 0; padding-top: 10px">
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px">
+<div class="cd" style="padding: 22px 24px 24px">
+<div class="hd"><div class="tc" style="background: #24445c">VAN</div><b style="font-size: 18px">Vancouver</b></div>
+<div class="m" style="margin-top: 12px; white-space: nowrap">41/50 · $2.1M · BUBBLE · 8-9-2</div>
+<div style="margin-top: 12px; border-top: 1px solid #2c2f33">
+<sc-for list="{{ours}}" as="p" hint-placeholder-count="1"><div class="pc"><div style="min-width: 0"><b><span style="margin: 0; color: #ece7da; font: 600 15px/1.2 'IBM Plex Sans', sans-serif; overflow: hidden; text-overflow: ellipsis">{{p.name}}</span><sc-if value="{{p.ntc}}" hint-placeholder-val="{{ true }}"><button class="ntc" aria-label="No-trade list: Calgary is on it">NTC</button></sc-if></b><span>{{p.sub}}</span></div><em>{{p.val}}</em><button aria-label="Remove"><svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 3l8 8M11 3l-8 8"/></svg></button></div></sc-for>
+</div>
+<button class="add">+ Add</button>
+</div>
+<div class="cd" style="padding: 22px 24px 24px">
+<div class="hd" style="justify-content: space-between"><div class="hd"><div class="tc" style="background: #6a2c2a">CGY</div><b style="font-size: 18px">Calgary</b><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="#a39f92" stroke-width="1.6" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5"/></svg></div>
+<div style="display: flex; gap: 4px"><button class="ib" aria-label="Previous team"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M7.5 2.5L4 6l3.5 3.5"/></svg></button><button class="ib" aria-label="Next team"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4.5 2.5L8 6l-3.5 3.5"/></svg></button></div></div>
+<div class="m" style="margin-top: 12px; white-space: nowrap">44/50 · $7.8M · BUYING · 9-8-1</div>
+<div style="margin-top: 12px; border-top: 1px solid #2c2f33">
+<sc-for list="{{theirs}}" as="p" hint-placeholder-count="2"><div class="pc"><div style="min-width: 0"><b>{{p.name}}</b><span>{{p.sub}}</span></div><em>{{p.val}}</em><button aria-label="Remove"><svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 3l8 8M11 3l-8 8"/></svg></button></div></sc-for>
+</div>
+<button class="add">+ Add</button>
+</div>
+</div>
+<div>
+<div style="display: flex; justify-content: space-between; align-items: baseline"><span style="font: 700 30px/1 'Newsreader', serif">62</span><span style="font: 600 13px/1 'IBM Plex Mono', monospace; color: #8fd6a0; letter-spacing: .04em">+9 FOR YOU</span><span style="font: 700 30px/1 'Newsreader', serif">71</span></div>
+<div class="vb" style="margin-top: 10px"><u style="width: 46.6%; background: #6f7276"></u><u style="width: 53.4%; background: #e8b84a"></u></div>
+<div style="display: flex; justify-content: flex-end; margin-top: 8px"><button class="more">More<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5"/></svg></button></div>
+</div>
+<div style="margin-top: auto; border-top: 1px solid #2c2f33; padding: 18px 0 26px; display: flex; flex-direction: column; gap: 16px">
+<div class="q"><div class="av">DW</div><p style="font-size: 17px">“Thursday, or I go call Nashville about Marchessault.”</p></div>
+<div style="display: flex; gap: 10px"><button class="bt go" style="padding: 14px 28px">Propose</button><button class="bt">What would it take?</button></div>
+</div>
+</div>
+</main>
+</div>
+</div>
+
+<!-- LAPTOP 2: ADD -->
+<div>
+<div class="lab">LAPTOP · ADD</div>
+<div style="width: 1280px; height: 900px; box-sizing: border-box; background: #15171a; border: 1px solid #2c2f33; border-radius: 4px; display: grid; grid-template-columns: 224px minmax(0, 1fr); overflow: hidden">
+<aside style="border-right: 1px solid #2c2f33; padding: 22px 0; overflow: hidden">
+<div style="padding: 0 20px 4px; font: 700 26px/1 'Newsreader', serif">Canucks</div>
+<div style="padding: 0 20px 16px; font: 500 12px/1.5 'IBM Plex Mono', monospace; color: #a39f92">2026-27 · 8-9-2 · 6TH</div>
+<sc-for list="{{rail}}" as="t" hint-placeholder-count="5"><a href="#" class="rl" style="{{t.s}}">{{t.name}}<i style="color: #e8b84a">{{t.n}}</i></a></sc-for>
+<sc-for list="{{groups}}" as="g" hint-placeholder-count="4"><button class="rh">{{g}}<span>+</span></button></sc-for>
+</aside>
+<main style="padding: 22px 40px 0; display: flex; flex-direction: column; gap: 20px; overflow: hidden; min-width: 0">
+<div style="display: flex; justify-content: space-between; align-items: center"><span style="font: 500 13px/1 'IBM Plex Mono', monospace; color: #a39f92">TUE · NOV 17 · 2026-27</span>
+<div style="display: flex; gap: 8px"><button class="sb" style="background: #e8b84a; border-color: #e8b84a; color: #15171a; font-weight: 600">Play next game</button><button class="sb">Day</button><button class="sb">Week</button><button class="sb">Alerts <b style="color: #f08a7a">3</b></button></div></div>
+<div style="display: flex; justify-content: space-between; align-items: flex-end; gap: 24px">
+<div>
+<a href="#" class="bk" style="display: inline-flex; align-items: center; gap: 6px; font: 500 14px/1 'IBM Plex Sans', sans-serif; color: #a39f92"><svg width="14" height="14" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M7.5 2.5L4 6l3.5 3.5"/></svg>Deal</a>
+<div class="hd" style="margin-top: 14px; gap: 14px"><div class="tc" style="background: #24445c; width: 40px; height: 40px; line-height: 40px">VAN</div><span style="margin: 0; font: 700 30px/1 'Newsreader', serif; color: #ece7da">Vancouver</span><span class="m" style="margin: 0 0 0 6px; font-size: 12px">41/50 · $2.1M · BUBBLE · 8-9-2</span></div>
+</div>
+<button class="bt go" style="padding: 14px 34px">Add 2</button>
+</div>
+<div class="chips"><sc-for list="{{pos}}" as="c" hint-placeholder-count="8"><button style="{{c.s}}">{{c.t}}</button></sc-for></div>
+<div class="at">
+<div class="ar ah"><span></span><span>PLAYER</span><span style="color: #ece7da; display: flex; align-items: center; gap: 5px">TRADE VALUE<svg width="9" height="9" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M5 1.5v7M2 5.5l3 3 3-3"/></svg></span><span>POS</span><span>AGE</span><span>OVR</span><span>POT</span><span class="r">CAP HIT</span><span class="r">UNTIL</span><span class="r">GP</span><span class="r">P</span></div>
+<sc-for list="{{fullRows}}" as="r" hint-placeholder-count="13"><div class="ar" style="{{r.rs}}"><span><sc-if value="{{r.sale}}" hint-placeholder-val="{{ true }}"><span class="tk" style="{{r.tk}}"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2.5 6.2l2.3 2.3L9.5 3.8"/></svg></span></sc-if></span><span class="nmw"><i class="dot" style="{{r.dot}}; flex: none" title="{{r.dt}}"></i><b>{{r.name}}</b><sc-if value="{{r.ntc}}" hint-placeholder-val="{{ false }}"><i class="ntc" style="font-style: normal" title="No-trade clause">NTC</i></sc-if><sc-if value="{{r.lock}}" hint-placeholder-val="{{ false }}"><i class="lk" title="Not for sale"><svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2.5" y="5.5" width="7" height="5" rx="1"/><path d="M4 5.5V4a2 2 0 0 1 4 0v1.5"/></svg></i></sc-if></span><span class="tv"><u><i style="{{r.w}}"></i></u><b>{{r.v}}</b></span><span>{{r.p}}</span><span>{{r.age}}</span><span>{{r.ovr}}</span><span class="st"><span style="{{r.ps}}">{{r.on}}</span><span style="color: #2c2f33">{{r.off}}</span></span><span class="r">{{r.cap}}</span><span class="r">{{r.until}}</span><span class="r">{{r.gp}}</span><span class="r">{{r.pts}}</span></div></sc-for>
+<div class="ah" style="padding: 22px 0 9px; border-bottom: 1px solid #55585c">PICKS</div>
+<sc-for list="{{pickRows}}" as="r" hint-placeholder-count="3"><div class="ar"><span><span class="tk" style="color: transparent"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2.5 6.2l2.3 2.3L9.5 3.8"/></svg></span></span><span class="nmw"><i class="dot" style="background: transparent; flex: none"></i><b>{{r.name}}</b></span><span class="tv"><u><i style="{{r.w}}"></i></u><b>{{r.v}}</b></span></div></sc-for>
+</div>
+</main>
+</div>
+</div>
+
+<!-- PHONE 1: THE DEAL -->
+<div>
+<div class="lab">PHONE · THE DEAL</div>
+<div class="ph">
+<div class="pt"><span style="font: 700 22px/1 'Newsreader', serif">Canucks</span><span class="m" style="font-size: 11px">8-9-2 · NOV 17</span></div>
+<div class="pb">
+<div style="padding: 16px 16px 0"><div class="ttl">Trades</div><div class="tabs" style="margin-top: 8px"><sc-for list="{{tabs}}" as="t" hint-placeholder-count="4"><button style="{{t.s}}">{{t.name}}<i style="color: #e8b84a">{{t.n}}</i></button></sc-for></div></div>
+<div style="flex: 1; min-height: 0; overflow: hidden; padding: 14px 16px 0; display: flex; flex-direction: column; gap: 12px">
+<div class="cd">
+<div class="hd"><div class="tc" style="background: #24445c">VAN</div><b>Vancouver</b></div>
+<div style="margin-top: 10px; border-top: 1px solid #2c2f33">
+<sc-for list="{{ours}}" as="p" hint-placeholder-count="1"><div class="pc"><div style="min-width: 0"><b><span style="margin: 0; color: #ece7da; font: 600 15px/1.2 'IBM Plex Sans', sans-serif; overflow: hidden; text-overflow: ellipsis">{{p.name}}</span><sc-if value="{{p.ntc}}" hint-placeholder-val="{{ true }}"><button class="ntc" aria-label="No-trade list: Calgary is on it">NTC</button></sc-if></b><span>{{p.sub}}</span></div><em>{{p.val}}</em><button aria-label="Remove"><svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 3l8 8M11 3l-8 8"/></svg></button></div></sc-for>
+</div>
+<button class="add">+ Add</button>
+</div>
+<div>
+<div style="display: flex; justify-content: space-between; align-items: baseline"><span style="font: 700 24px/1 'Newsreader', serif">62</span><span style="font: 600 12px/1 'IBM Plex Mono', monospace; color: #8fd6a0; letter-spacing: .04em">+9 FOR YOU</span><span style="font: 700 24px/1 'Newsreader', serif">71</span></div>
+<div class="vb" style="margin-top: 8px"><u style="width: 46.6%; background: #6f7276"></u><u style="width: 53.4%; background: #e8b84a"></u></div>
+</div>
+<div class="cd">
+<div class="hd" style="justify-content: space-between"><div class="hd"><div class="tc" style="background: #6a2c2a">CGY</div><b>Calgary</b><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="#a39f92" stroke-width="1.6" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5"/></svg></div>
+<div style="display: flex; gap: 4px"><button class="ib" aria-label="Previous team"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M7.5 2.5L4 6l3.5 3.5"/></svg></button><button class="ib" aria-label="Next team"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4.5 2.5L8 6l-3.5 3.5"/></svg></button></div></div>
+<div style="margin-top: 10px; border-top: 1px solid #2c2f33">
+<sc-for list="{{theirs}}" as="p" hint-placeholder-count="2"><div class="pc"><div style="min-width: 0"><b>{{p.name}}</b><span>{{p.sub}}</span></div><em>{{p.val}}</em><button aria-label="Remove"><svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 3l8 8M11 3l-8 8"/></svg></button></div></sc-for>
+</div>
+<button class="add">+ Add</button>
+</div>
+<div style="display: flex; justify-content: flex-end; margin-top: -4px"><button class="more">More<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5"/></svg></button></div>
+</div>
+<div style="border-top: 1px solid #2c2f33; padding: 12px 16px 14px; display: flex; flex-direction: column; gap: 12px; flex: none">
+<div class="q"><div class="av">DW</div><p>“Thursday, or I go call Nashville about Marchessault.”</p></div>
+<div style="display: flex; gap: 8px"><button class="bt go" style="flex: 1">Propose</button><button class="bt" style="flex: 1">What would it take?</button></div>
+</div>
+</div>
+<nav style="display: flex; border-top: 1px solid #55585c; background: #1b1e22; flex: none"><sc-for list="{{bar}}" as="t" hint-placeholder-count="6"><a href="#" class="tb" style="{{t.s}}"><u style="{{t.u}}"></u>{{t.name}}</a></sc-for></nav>
+</div>
+</div>
+
+<!-- PHONE 2: ADD -->
+<div>
+<div class="lab">PHONE · ADD</div>
+<div class="ph">
+<div class="pt"><span style="font: 700 22px/1 'Newsreader', serif">Canucks</span><span class="m" style="font-size: 11px">8-9-2 · NOV 17</span></div>
+<div class="pb">
+<div style="padding: 14px 16px 0; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; align-items: center; gap: 14px"><a href="#" style="display: inline-flex; align-items: center; gap: 4px; min-height: 40px; font: 500 14px/1 'IBM Plex Sans', sans-serif; color: #a39f92"><svg width="14" height="14" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M7.5 2.5L4 6l3.5 3.5"/></svg>Deal</a><div class="hd"><div class="tc" style="background: #24445c">VAN</div><b style="font-size: 18px">Vancouver</b></div></div>
+<div class="chips"><sc-for list="{{pos}}" as="c" hint-placeholder-count="8"><button style="{{c.s}}">{{c.t}}</button></sc-for></div>
+</div>
+<div style="flex: 1; min-height: 0; overflow: hidden; padding: 4px 16px 0">
+<sc-for list="{{vanRows}}" as="r" hint-placeholder-count="8"><div class="pr"><i class="dot" style="{{r.dot}}" title="{{r.dt}}"></i><div style="min-width: 0"><div style="display: flex; align-items: baseline; justify-content: space-between; gap: 8px"><b>{{r.name}}</b><span class="st" style="flex: none"><span style="{{r.ps}}">{{r.on}}</span><span style="color: #2c2f33">{{r.off}}</span></span></div><div class="ln"><span style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis">{{r.pa}} · {{r.cap}}</span><span class="bar" style="width: 48px"><u style="{{r.w}}"></u></span><span style="width: 18px; text-align: right; color: #ece7da">{{r.v}}</span></div></div><em>{{r.ovr}}</em><span class="tk" style="{{r.tk}}"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2.5 6.2l2.3 2.3L9.5 3.8"/></svg></span></div></sc-for>
+</div>
+<div style="border-top: 1px solid #2c2f33; padding: 12px 16px 14px; flex: none"><button class="bt go" style="width: 100%">Add 2</button></div>
+</div>
+<nav style="display: flex; border-top: 1px solid #55585c; background: #1b1e22; flex: none"><sc-for list="{{bar}}" as="t" hint-placeholder-count="6"><a href="#" class="tb" style="{{t.s}}"><u style="{{t.u}}"></u>{{t.name}}</a></sc-for></nav>
+</div>
+</div>
+
+<!-- PHONE 3: OFFERS -->
+<div>
+<div class="lab">PHONE · OFFERS</div>
+<div class="ph">
+<div class="pt"><span style="font: 700 22px/1 'Newsreader', serif">Canucks</span><span class="m" style="font-size: 11px">8-9-2 · NOV 17</span></div>
+<div class="pb">
+<div style="padding: 16px 16px 0"><div class="ttl">Trades</div><div class="tabs" style="margin-top: 8px"><sc-for list="{{tabsO}}" as="t" hint-placeholder-count="4"><button style="{{t.s}}">{{t.name}}<i style="color: #e8b84a">{{t.n}}</i></button></sc-for></div></div>
+<div style="flex: 1; min-height: 0; overflow: hidden; padding: 14px 16px 0; display: flex; flex-direction: column; gap: 12px">
+<sc-for list="{{offers}}" as="o" hint-placeholder-count="3"><div class="of" style="{{o.box}}">
+<div class="hd" style="justify-content: space-between"><div class="hd"><div class="tc" style="{{o.c}}">{{o.ab}}</div><div style="min-width: 0"><b>{{o.team}}</b><span>{{o.gm}}</span></div></div><span class="bd" style="{{o.bs}}">{{o.days}}</span></div>
+<div class="m" style="margin-top: 14px; font-size: 12px; color: #ece7da">{{o.deal}}</div>
+<p style="margin: 8px 0 0; font: italic 400 15px/1.35 'Newsreader', serif">“{{o.line}}”</p>
+<sc-if value="{{o.first}}" hint-placeholder-val="{{ true }}"><div style="display: flex; gap: 8px; margin-top: 14px"><button class="bt go" style="flex: 1">Accept</button><button class="bt" style="flex: 1">Work on it</button></div></sc-if>
+</div></sc-for>
+</div>
+</div>
+<nav style="display: flex; border-top: 1px solid #55585c; background: #1b1e22; flex: none"><sc-for list="{{bar}}" as="t" hint-placeholder-count="6"><a href="#" class="tb" style="{{t.s}}"><u style="{{t.u}}"></u>{{t.name}}</a></sc-for></nav>
+</div>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":3870,"height":980}}'>
+class Component extends DCLogic {
+renderVals() {
+const A = '#e8b84a', UP = '#8fd6a0', DN = '#f08a7a';
+const rail = [['Home', ''], ['Calendar', ''], ['Lineup', ''], ['Trade', '3 OFFERS'], ['Talk', '1']].map((x) => ({ name: x[0], n: x[1], s: x[0] === 'Trade' ? 'color:#ece7da;border-left-color:' + A + ';background:#1b1e22' : '' }));
+const groups = ['Team', 'Market', 'League', 'More'];
+const bar = ['Home', 'Calendar', 'Lineup', 'Trade', 'Talk', 'Menu'].map((name) => ({ name, s: name === 'Trade' ? 'color:#ece7da' : '', u: name === 'Trade' ? 'background:' + A : '' }));
+const mkTabs = (on) => [['Deal', ''], ['Offers', '3'], ['Blocks', ''], ['League', '']].map((x) => ({ name: x[0], n: x[1], s: x[0] === on ? 'color:#ece7da;border-bottom-color:' + A : '' }));
+const pos = ['All', 'LW', 'C', 'RW', 'LD', 'RD', 'G', 'Picks'].map((t) => ({ t, s: t === 'All' ? 'color:#15171a;background:#ece7da;border-color:#ece7da' : '' }));
+const potC = { r: DN, y: A, g: UP, x: '#6f7276' };
+const row = (name, p, age, ovr, v, stars, pc, mark, ticked, cap) => ({ name, cap: cap || '', pa: p + ' · ' + age, ovr, v, w: 'width:' + v + '%', on: '★'.repeat(stars), off: '★'.repeat(5 - stars), ps: 'color:' + potC[pc],
+dt: mark === 'w' ? 'Wanted' : mark === 'b' ? 'On the block' : '', dot: mark === 'w' ? 'background:' + UP : mark === 'b' ? 'background:' + A : 'background:transparent',
+tk: ticked === 'in' ? 'background:#55585c;border-color:#55585c' : ticked ? 'background:' + A + ';border-color:' + A : 'color:transparent' });
+const vanRows = [
+row('Conor Garland', 'RW', 30, 83, 62, 3, 'x', 'w', 'in', '$6.0M → 2032'),
+row('Nils Höglander', 'LW', 26, 78, 34, 3, 'y', 'b', true, '$3.0M → 2028'),
+row('Jonathan Lekkerimäki', 'RW', 22, 76, 51, 4, 'g', 'w', false, '$0.9M → 2027'),
+row('Tom Willander', 'RD', 21, 75, 55, 4, 'g', '', false, '$1.0M → 2027'),
+row('Derek Forbort', 'LD', 34, 74, 12, 2, 'x', 'b', true, '$1.5M → 2027'),
+row('Kevin Lankinen', 'G', 31, 81, 41, 3, 'x', '', false, '$4.5M → 2030'),
+row('Jake DeBrusk', 'LW', 30, 82, 48, 3, 'x', '', false, '$5.5M → 2031'),
+row('Filip Hronek', 'RD', 29, 89, 70, 4, 'x', '', false, '$7.3M → 2033')
+];
+const F = (name, p, age, ovr, v, stars, pc, mark, tick, cap, until, gp, pts, flag) => Object.assign(row(name, p, age, ovr, v, stars, pc, mark, tick), { p, age, cap, until, gp, pts, ntc: flag === 'ntc', lock: flag === 'lock', sale: flag !== 'lock', rs: flag === 'lock' ? 'opacity:.45' : '' });
+const fullRows = [
+F('Quinn Hughes', 'LD', 27, 92, 98, 5, 'x', '', false, '$7.85M', 2027, 19, 17, 'lock'),
+F('Elias Pettersson', 'C', 28, 88, 80, 4, 'x', '', false, '$11.6M', 2032, 19, 20),
+F('Filip Hronek', 'RD', 29, 89, 70, 4, 'x', '', false, '$7.25M', 2033, 18, 12),
+F('Conor Garland', 'RW', 30, 83, 62, 3, 'x', 'w', 'in', '$6.0M', 2032, 19, 9, 'ntc'),
+F('Brock Boeser', 'RW', 29, 84, 60, 4, 'x', '', false, '$7.25M', 2032, 19, 17),
+F('Tom Willander', 'RD', 21, 75, 55, 4, 'g', '', false, '$0.95M', 2027, 19, 6),
+F('Jonathan Lekkerimäki', 'RW', 22, 76, 51, 4, 'g', 'w', false, '$0.92M', 2027, 17, 8),
+F('Jake DeBrusk', 'LW', 30, 82, 48, 3, 'x', '', false, '$5.5M', 2031, 19, 14),
+F('Thatcher Demko', 'G', 30, 83, 46, 4, 'x', '', false, '$8.5M', 2029, 11, '—'),
+F('Kevin Lankinen', 'G', 31, 81, 41, 3, 'x', '', false, '$4.5M', 2030, 8, '—'),
+F('Nils Höglander', 'LW', 26, 78, 34, 3, 'y', 'b', true, '$3.0M', 2028, 19, 7),
+F('Teddy Blueger', 'C', 32, 77, 22, 2, 'x', '', false, '$1.8M', 2027, 19, 4),
+F('Derek Forbort', 'LD', 34, 74, 12, 2, 'x', 'b', true, '$1.5M', 2027, 16, 2)
+];
+const pickRows = [['2027 1st round', 44], ['2027 2nd round', 18], ['2028 3rd round', 9]].map((x) => ({ name: x[0], v: x[1], w: 'width:' + x[1] + '%' }));
+const cgyRows = [
+row('Rasmus Andersson', 'RD', 30, 86, 72, 4, 'x', 'b', false),
+row('Matt Coronato', 'RW', 24, 80, 55, 4, 'y', '', true),
+row('Zayne Parekh', 'RD', 20, 74, 64, 5, 'g', '', false),
+row('MacKenzie Weegar', 'RD', 33, 84, 45, 3, 'x', '', false),
+row('Nazem Kadri', 'C', 36, 82, 40, 3, 'x', 'b', false),
+row('Dustin Wolf', 'G', 25, 85, 66, 4, 'y', '', false),
+row('Jonathan Huberdeau', 'LW', 33, 79, 30, 3, 'x', '', false)
+];
+const ours = [{ name: 'Conor Garland', sub: 'RW · 83 · $6.0M → 2032', val: 62, ntc: true }];
+const theirs = [{ name: '2027 1st round', sub: 'TOP-10 PROTECTED', val: 58 }, { name: '2028 3rd round', sub: '', val: 13 }];
+const team = { cgy: 'background:#6a2c2a', nsh: 'background:#5c4a1e', uta: 'background:#2a4d55' };
+const offers = [
+['cgy', 'CGY', 'Calgary', 'DON WEXLER · GM', '2 DAYS', 'GARLAND → 2027 1ST · 2028 3RD', 'Moved the 1st up for you. That’s as high as I go on Garland.', true],
+['nsh', 'NSH', 'Nashville', 'RAY HOLLIS · GM', '6 DAYS', 'HÖGLANDER → 2027 2ND', 'A 2nd for Höglander. I’m not adding to it, so don’t ask.', false],
+['uta', 'UTA', 'Utah', 'TOM BRANDT · GM', '4 DAYS', 'LANKINEN → 2027 2ND', 'New here, I know. Keep a quarter of Lankinen and the 2nd’s yours.', false]
+].map((x) => ({ c: team[x[0]], ab: x[1], team: x[2], gm: x[3], days: x[4], deal: x[5], line: x[6], first: x[7], box: x[7] ? 'background:#1f2226;padding:16px' : '', bs: x[4] === '2 DAYS' ? 'color:' + DN + ';border-color:' + DN : '' }));
+return { rail, groups, bar, tabs: mkTabs('Deal'), tabsO: mkTabs('Offers'), pos, vanRows, cgyRows, fullRows, pickRows, ours, theirs, offers };
+}
+}
+</script>
+</body>
+</html>

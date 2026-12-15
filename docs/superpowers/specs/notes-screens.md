@@ -85,6 +85,7 @@ Decisions the owner made while looking at screen designs on the design canvas. T
 ## Calendar (owner, 2026-12-06)
 
 - Important dates and key events must stand out: colour, outline, highlight or bold.
+- Owner, 2026-12-15 (comment on the game): "add important dates to the calender". **[my call]** The dates marked: season opener, trade deadline, last day of the regular season, start of the playoffs, and the summer steps (lottery, draft, re-signing days, free agency). Each has its own colour and an outline on its day; the next one shows at the top with the days left. Only dates the game really has are marked.
 
 ## Ratings scale (owner, 2026-12-06)
 
