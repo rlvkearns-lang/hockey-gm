@@ -305,3 +305,17 @@ Cause: at his pick each scout puts forward his strongest man; a man the scout "m
 **[my call]** A scout tells him to take a man only where the pick is a sensible place for him by the public list (a few spots of leeway at the top, more later in the draft; double for a man the staff's reads mark as a gem). When it is early for a man he must have, he says that instead, once: he would wait for the team's next pick, or move down and take him there. The AI line is told the same.
 
 Also seen while checking another comment (the same day): computer teams mostly pick within 5 to 7 spots of the public list in round one, but one test draft had the 103rd-ranked man go 31st. Deferred: rein in how far a computer team reaches early in the draft.
+
+## A GM refusing his own offer (owner, 2026-12-15)
+
+Owner: "theres a bug where a gm will try to offer say a 5th and a cap dump for nothing, but if i edit the trade and try to counter or make the same trade he wont have it".
+
+What happens. A team at its cap limit offers a man it wants rid of and a pick for nothing. That offer is made by what the two are worth to that team (together nothing or less). Pressing Accept makes the trade with no second look. But a deal the owner sends, the same one included, goes through the team's full answer, which also looks at the league's plain view of the pieces. The plain view does not see that team's cap squeeze, so it sees a pick given away for nothing and says "Not enough", and then asks the owner to add a prospect.
+
+Seen in replays (18 seasons, six teams with cap room): 34 of 60 offers were refused when sent straight back, every one a man and a pick for nothing.
+
+What it should be.
+
+- The same deal as an offer he has on the table is a yes. It is his offer.
+- A team at its cap limit judges a man it wants rid of by what he costs that team, in an offer and in an answer alike. So asking for a slightly better pick is weighed the same way the offer was, and he says yes up to what the man costs him.
+- **[my call]** The plain view still guards everything else: a team not at its limit, and anything it gives that it values above nothing.
