@@ -88,7 +88,11 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   const user = v.mine.id;
   // The deal is kept for this game (this team, seed and season) while the GM looks at a player; a new game or a load drops it (the client does).
   const gameKey = `${user}|${app.summary?.seed ?? ''}|${app.summary?.season ?? ''}`;
-  const keep = (): void => { saveTradeDraft(app, gameKey, { team, gives, gets, loaded, origin, labels: [...labels] }); };
+  const keep = (): void => {
+    saveTradeDraft(app, gameKey, { team, gives, gets, loaded, origin, labels: [...labels] });
+    // The address names the team shown (or the offer worked on), so Back from a player's page opens the deal again.
+    app.replaceAddress?.(origin !== null ? `#/trades/offer/${origin}` : team === null ? '#/trades' : `#/trades/${team}`);
+  };
   const dealOf = (): Deal => ({ from: user, to: team!, gives, gets });
   const refetch = async (t: string | null): Promise<void> => { v = await app.client.get({ kind: 'trades', with: t }); };
 

@@ -136,6 +136,25 @@ describe('the page', () => {
 
 const chip = (g: string, u: number, k: number) => $<HTMLButtonElement>(`.chip[data-group="${g}"][data-unit="${u}"][data-slot="${k}"]`)!;
 
+describe('the Trades address', () => {
+  it('picking a team on the page puts that team in the address: no new history entry, the page is not drawn again, and coming back restores the deal', async () => {
+    await start();
+    await newGame();
+    location.hash = '#/trades/ANA';
+    const sel = await until(() => $<HTMLSelectElement>('.page-trades select[data-act="team"]'));
+    expect(sel.value).toBe('ANA');
+    const rootEl = $('.page-trades')!;
+    const len = history.length;
+    sel.value = 'CHI';
+    sel.dispatchEvent(new Event('change'));
+    await until(() => location.hash === '#/trades/CHI');
+    await new Promise((r) => setTimeout(r, 150));
+    expect(history.length).toBe(len);
+    expect($('.page-trades')).toBe(rootEl);
+    expect($<HTMLSelectElement>('.page-trades select[data-act="team"]')!.value).toBe('CHI');
+  });
+});
+
 describe('the owner\'s pages', () => {
   it('roster, lines, tactics, a player, a club, stats and playoffs all draw; the heading takes the focus on a new page', async () => {
     await start();

@@ -75,6 +75,7 @@ function open(key: string) {
   const went: string[] = [];
   const asked: { kind: string }[] = [];
   const statuses: string[] = [];
+  const replaced: string[] = [];
   const ask = <T,>(msg: Request): Promise<T> => { sent.push(msg); return Promise.resolve(r.call<T>(msg)); };
   const app = {
     client: {
@@ -91,10 +92,10 @@ function open(key: string) {
     },
     summary: null as Summary | null,
     setSummary(s: Summary | null) { app.summary = s; },
-    from: null, refresh() {}, go: (hash: string) => { went.push(hash); }, status: (t: string) => { statuses.push(t); },
+    from: null, refresh() {}, go: (hash: string) => { went.push(hash); }, status: (t: string) => { statuses.push(t); }, replaceAddress: (hash: string) => { replaced.push(hash); },
   };
   app.summary = r.call<Summary>({ type: 'get', view: { kind: 'summary' } });
-  return { ...r, app: app as unknown as App, sent, went, asked, statuses, raw: app };
+  return { ...r, app: app as unknown as App, sent, went, asked, statuses, replaced, raw: app };
 }
 type O = ReturnType<typeof open>;
 const trades = (r: { call: R['call'] }, team: string | null) => r.call<TradesView>({ type: 'get', view: { kind: 'trades', with: team } });
@@ -1388,6 +1389,28 @@ describe('the deal is kept', () => {
     await click($(fresh, '.tr-box.mine [data-act="remove"]'));
     const stale = await tradesAt(q, ['offer', String(qo.id + 99)]);
     expect($$(stale, '.tr-asset')).toHaveLength(0);
+  });
+
+  it('the address follows the team the page shows (no navigation); an offer worked on keeps its own address until another team is picked', async () => {
+    const o = open('start');
+    const root = await tradesAt(o, ['ANA']);
+    pick($(root, 'select[data-act="team"]'), 'CHI');
+    await flush();
+    expect(o.replaced.at(-1)).toBe('#/trades/CHI');
+    expect(o.went).toEqual([]);
+    const viewsBefore = o.asked.filter((a) => a.kind === 'trades').length;
+    const again = await tradesAt(o, ['CHI']);
+    expect(teamOf(again)).toBe('CHI');
+    expect(o.asked.filter((a) => a.kind === 'trades').length).toBe(viewsBefore + 2);
+
+    const p = open('offer');
+    const offer = trades(p, null).offers[0]!;
+    const r2 = await tradesAt(p, ['offer', String(offer.id)]);
+    await click($(r2, '.tr-box.mine [data-act="remove"]'));
+    expect(p.replaced.at(-1)).toBe(`#/trades/offer/${offer.id}`);
+    pick($(r2, 'select[data-act="team"]'), offer.from === 'CHI' ? 'TOR' : 'CHI');
+    await flush();
+    expect(p.replaced.at(-1)).toBe(`#/trades/${offer.from === 'CHI' ? 'TOR' : 'CHI'}`);
   });
 
   it('an offer accepted drops it', async () => {

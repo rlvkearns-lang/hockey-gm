@@ -140,6 +140,16 @@ export async function boot(opts: BootOptions): Promise<() => void> {
       if (!stuck) { try { location.hash = hash; } catch { /* the host refused */ } }
       if (location.hash !== hash) { stuck = true; shown = hash; void route(); }
     },
+    replaceAddress(hash: string) {
+      // The address says which team the Trades page shows, so Back from a player's page lands on the deal as he left it. `replaceState` fires no hashchange; the screen drawn, the trail's step and the back link follow it.
+      if (stuck || location.hash === hash) return;
+      try { history.replaceState(history.state, '', hash); } catch { return; }
+      const where = hash.replace(/^#\/?/, '');
+      drawn = where;
+      const cur = trail.list[trail.at];
+      if (cur !== undefined) { const list = trail.list.slice(); list[trail.at] = { ...cur, where }; trail = { ...trail, list }; }
+      if (app.from !== null && app.from !== undefined) app.from = { ...app.from, hash };
+    },
     statusEl,
     status(text: string) {
       setStatusText(text);
