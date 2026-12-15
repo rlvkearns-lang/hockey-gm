@@ -139,6 +139,13 @@ export function untouchable(st: LeagueState, clubId: string): Set<string> {
   return new Set(set);
 }
 
+/** The men a team will not sell when asked for: `untouchable` without its young stars, whom it sells at `starPrice` times their worth to it. Where a team chooses what to offer by itself, `untouchable` still holds them. */
+export function wontSell(st: LeagueState, clubId: string): Set<string> {
+  const set = untouchable(st, clubId);
+  for (const p of clubIn(st, clubId).players) if (youngStar(p)) set.delete(p.id);
+  return set;
+}
+
 /**
  * A team's core: its starting goalie (its best goalie by overall), its six best forwards and its four best defencemen by overall (ties by id), men under contract (in the summer, not one whose
  * contract is ending). A computer team never puts one on its block or sends one in a cap trade; the core still moves as a rental, in a hockey swap of men alike, and when the GM asks.
@@ -206,6 +213,13 @@ function floorBonus(st: LeagueState, t: string, gives: Asset[], gets: Asset[], r
   return out;
 }
 
+/** The man of team `t` an asset names when he is a young star, else undefined. */
+const starOf = (st: LeagueState, t: string, a: Asset): LeaguePlayer | undefined => {
+  if (a.kind !== 'player') return undefined;
+  const p = clubIn(st, t).players.find((x) => x.id === a.id);
+  return p !== undefined && youngStar(p) ? p : undefined;
+};
+
 /** What the team `t` makes of giving `gives` and getting `gets`. `floor`: the cap trade's taker counts salary under the lower limit as a gain. */
 function weigh(st: LeagueState, t: string, gives: Asset[], gets: Asset[], floor = false): Weighed {
   const raw = gets.map((a) => val(st, t, a));
@@ -218,7 +232,8 @@ function weigh(st: LeagueState, t: string, gives: Asset[], gets: Asset[], floor 
   const bodies = gets.filter((a) => a.kind === 'player').length - gives.filter((a) => a.kind === 'player').length;
   get -= A.spot * Math.max(0, bodies);
   let give = 0, plainGive = 0, plainGet = 0;
-  for (const a of gives) { give += val(st, t, a); plainGive += plain(st, a); }
+  // A young star it gives counts `starPrice` times what he is worth to it.
+  for (const a of gives) { const k = starOf(st, t, a) === undefined ? 1 : A.starPrice; give += k * val(st, t, a); plainGive += k * plain(st, a); }
   for (const v of soften(st, t, gives, gets, gets.map((a) => spring(st, t, a)))) plainGet += v;
   return { get, give, plainGet, plainGive };
 }
@@ -262,7 +277,7 @@ export function answer(st: LeagueState, clubId: string, deal: Deal, opts?: { flo
   const why = cannotTrade(st, deal);
   if (why !== null) return { yes: false, reason: mapRefusal(why) };
   const { gives, gets } = sides(deal, clubId);
-  const keep = untouchable(st, clubId);
+  const keep = wontSell(st, clubId);
   for (const a of gives) {
     if (a.kind === 'pick') continue;
     if (keep.has(a.id) || heldFor(st, a.id)) return { yes: false, reason: 'Not for sale' };
@@ -303,7 +318,7 @@ const OWN = new Set(['No roster room', 'Too few to dress', 'Over the cap', 'He p
 
 /**
  * What the GM could give for one of another team's men: up to three packages from his own assets, each the cheapest by his values that the team says yes to and the rules allow: one led by
- * picks, one by prospects, one by a man the team needs. `Not for sale` when he is untouchable or just got by trade, or the window or no team bars every deal; `No fit` when he can be moved
+ * picks, one by prospects, one by a man the team needs. `Not for sale` when he is one the team will not sell (`wontSell`) or just got by trade, or the window or no team bars every deal; `No fit` when he can be moved
  * but no package of the GM's works; the rule's own
  * words when a rule bars the man himself (`He will not waive`, `His contract is ending`, `Cannot go straight back`); when every package the team would take
  * is stopped by the GM's own roster room, cap or dressing numbers (or by tonight's game), that rule's words.
@@ -313,7 +328,7 @@ export function whatItTakes(st: LeagueState, playerId: string): Deal[] | string 
   const team = holderOf(st, playerId);
   if (st.trade === undefined || team === undefined || team.id === user) return 'Not for sale';
   const target: Asset = { kind: 'player', id: playerId };
-  if (untouchable(st, team.id).has(playerId)) return 'Not for sale';
+  if (wontSell(st, team.id).has(playerId)) return 'Not for sale';
   const probe = cannotTrade(st, { from: user, to: team.id, gives: [], gets: [target] });
   // A rule that bars the man himself is said in its own words (his clause, his ending contract, a man just got from the GM); the window and the rest are `Not for sale`.
   if (probe !== null && HIS.has(probe)) return probe;

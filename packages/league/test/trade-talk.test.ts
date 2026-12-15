@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { loadFromJson, newLeague, saveToJson, type Asset, type ClubState, type Deal, type LeaguePlayer, type LeagueState, type ProspectsFile, type TradeOffer } from '../src/index';
 import { GM_BITS, ME_BITS, gmLines, type GmKey, type GmTone } from '../src/gm-bits';
 import { say, talkFromSaved, threadOf, unreadCount, type Message } from '../src/talk';
-import { answer, bestOffers, blockOf, untouchable, whatItTakes } from '../src/trade-ai';
+import { answer, bestOffers, blockOf, untouchable, whatItTakes, wontSell } from '../src/trade-ai';
 import { assetText, cannotTrade, deadlineDay, tradeStamp } from '../src/trade';
 import { tradeDay } from '../src/trade-day';
 import { answerOfferTalk, askTalk, cardState, gmFrom, gmId, gmOf, gmPart, movingTalk, needPart, offerSaid, piecesApart, proposeTalk } from '../src/trade-talk';
@@ -289,7 +289,7 @@ describe('the GM asks', () => {
     expect(done).toBe(true);
     // A man his team will not move.
     const t = gm.clubs.find((c) => c.id !== gm.userClub)!;
-    const star = [...untouchable(gm, t.id)].find((id) => t.players.some((p) => p.id === id))!;
+    const star = [...wontSell(gm, t.id)].find((id) => t.players.some((p) => p.id === id))!;
     const r = askTalk(gm, star);
     expect(r.packages).toBe('Not for sale');
     const a = threadOf(r.state, gmId(t.id)).pop()!;
@@ -359,7 +359,7 @@ describe('asked about a man a rule bars', () => {
     const shut = { ...gm, day: deadlineDay(gm) + 1 };
     expect(ask(shut, man.id)).toMatchObject({ yes: false, reason: 'Window closed' });
     // A man his team keeps: not for sale, as before.
-    const star = [...untouchable(gm, t.id)].find((id) => t.players.some((p) => p.id === id))!;
+    const star = [...wontSell(gm, t.id)].find((id) => t.players.some((p) => p.id === id))!;
     expect(ask(gm, star)).toMatchObject({ yes: false, reason: 'Not for sale' });
   });
 
@@ -386,7 +386,7 @@ describe('asked about a man a rule bars', () => {
     expect(bank.some((l) => m.text.startsWith(l))).toBe(true);
     // A man his team keeps is still not for sale.
     const t = club(poor, found!.team);
-    const star = [...untouchable(poor, t.id)].find((id) => t.players.some((p) => p.id === id))!;
+    const star = [...wontSell(poor, t.id)].find((id) => t.players.some((p) => p.id === id))!;
     expect(whatItTakes(poor, star)).toBe('Not for sale');
     expect(threadOf(askTalk(poor, star).state, gmId(t.id)).pop()).toMatchObject({ reason: 'Not for sale' });
   });
@@ -466,7 +466,7 @@ describe('what follows a no, and a few of many', () => {
     let seenNo = 0, seenMore = 0;
     for (const t of gm.clubs) {
       if (t.id === gm.userClub) continue;
-      const star = [...untouchable(gm, t.id)].find((id) => t.players.some((p) => p.id === id));
+      const star = [...wontSell(gm, t.id)].find((id) => t.players.some((p) => p.id === id));
       if (star === undefined) continue;
       const last = t.players.find((p) => p.id === star)!.name;
       const lastName = last.slice(last.indexOf(' ') + 1);
@@ -606,7 +606,7 @@ describe('the words', () => {
     let s = proposeTalk(state, refusedDeal(state)).state;
     s = movingTalk(s, offer.from);
     const t = s.clubs.find((c) => c.id !== s.userClub && c.id !== offer.from)!;
-    s = askTalk(s, [...untouchable(s, t.id)].find((id) => t.players.some((p) => p.id === id))!).state;
+    s = askTalk(s, [...wontSell(s, t.id)].find((id) => t.players.some((p) => p.id === id))!).state;
     const back = loadFromJson(saveToJson(s));
     expect(back.talk!.messages).toEqual(s.talk!.messages);
     const kinds = back.talk!.messages.filter((m) => m.who.startsWith('gm:'));

@@ -2,7 +2,7 @@
 import prospectsJson from '@hockey/data/prospects.json';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { newLeague, simUntil, TUNING, type Asset, type ClubState, type Deal, type LeaguePlayer, type LeagueState, type OwnedPick, type ProspectsFile } from '../src/index';
-import { answer, bestOffers, blockOf, coreOf, heldFor, offerFor, sellerShare, untouchable, whatItTakes } from '../src/trade-ai';
+import { answer, bestOffers, blockOf, coreOf, heldFor, offerFor, ownAssets, sellerShare, untouchable, whatItTakes, wontSell } from '../src/trade-ai';
 import { cannotTrade, makeTrade } from '../src/trade';
 import { assetValue, plainValue, springValue } from '../src/trade-value';
 import { proposeTrade } from '../src/trade-gm';
@@ -201,7 +201,7 @@ describe('not for sale', () => {
     // Asked for one of them in a deal the rules allow, the answer is "Not for sale" (the first team, by id, where one of the three can be asked for).
     for (const x of st.clubs) {
       if (directionOf(st, x.id) === 'rebuilding') continue;
-      const safe = untouchable(st, x.id);
+      const safe = wontSell(st, x.id);
       for (const p of x.players) {
         if (!safe.has(p.id)) continue;
         for (const o of st.clubs) {
@@ -216,6 +216,13 @@ describe('not for sale', () => {
       }
     }
     throw new Error('no deal for one of the three');
+  });
+
+  it('a young star in untouchable is asked for at a price, not refused', () => {
+    const x = st.clubs.find((c) => c.id !== 'VAN' && c.players.some((p) => untouchable(st, c.id).has(p.id) && p.age <= A.starAge && Math.round(p.overall) >= A.starOverall));
+    if (x === undefined) return;
+    const p = x.players.find((q) => untouchable(st, x.id).has(q.id) && q.age <= A.starAge && Math.round(q.overall) >= A.starOverall)!;
+    expect(whatItTakes(st, p.id)).not.toBe('Not for sale');
   });
 
   it("a rebuilder's young core and two best prospects", () => {
@@ -378,8 +385,8 @@ describe('what it would take', () => {
     }
     expect(keys.size).toBe(best!.length);
     const t = club(st, best![0]!.to);
-    const star = t.players.slice().sort((a, b) => V(st, t.id, asP(b.id)) - V(st, t.id, asP(a.id)))[0]!;
-    expect(untouchable(st, t.id).has(star.id)).toBe(true);
+    const star = t.players.filter((p) => wontSell(st, t.id).has(p.id)).sort((a, b) => V(st, t.id, asP(b.id)) - V(st, t.id, asP(a.id)))[0]!;
+    expect(wontSell(st, t.id).has(star.id)).toBe(true);
     expect(whatItTakes(st, star.id)).toBe('Not for sale');
   });
 
@@ -764,8 +771,8 @@ describe('prices a fan believes (task 4)', () => {
     return out;
   };
 
-  it('a young star is not for sale', () => {
-    // A man of 22 rated 88 on a heavy deal (his own team values him below its best three): not for sale for his youth and rating alone.
+  it('a young star has a price', () => {
+    // A man of 23 rated 88 on a heavy deal (his own team values him below its best three): a computer team keeps him off its own lists for his youth and rating alone, but he has a price when asked for.
     const t = st.clubs.find((c) => directionOf(st, c.id) !== 'rebuilding' && c.id !== 'VAN')!;
     const keep0 = untouchable(st, t.id);
     const p0 = t.players.find((p) => plainMan(p) && !keep0.has(p.id) && groupOf(p.position) === 'F')!;
@@ -774,7 +781,8 @@ describe('prices a fan believes (task 4)', () => {
     const star = as(AI.starAge, AI.starOverall - 0.4);
     expect(V(star, t.id, asP(p0.id))).toBeLessThan(Math.min(...[...keep0].filter((id) => t.players.some((p) => p.id === id)).map((id) => V(st, t.id, asP(id)))));
     expect(untouchable(star, t.id).has(p0.id)).toBe(true);
-    expect(whatItTakes(star, p0.id)).toBe('Not for sale');
+    expect(wontSell(star, t.id).has(p0.id)).toBe(false);
+    expect(whatItTakes(star, p0.id)).not.toBe('Not for sale');
     // A year older, or a point lower: he can be had.
     expect(untouchable(as(AI.starAge + 1, AI.starOverall), t.id).has(p0.id)).toBe(false);
     expect(untouchable(as(AI.starAge, AI.starOverall - 0.6), t.id).has(p0.id)).toBe(false);
@@ -783,6 +791,58 @@ describe('prices a fan believes (task 4)', () => {
     const q0 = r.players.find((p) => plainMan(p) && p.age > AI.youngAge)!;
     const rs: LeagueState = { ...st, clubs: st.clubs.map((c) => (c.id !== r.id ? c : { ...c, players: c.players.map((p) => (p.id === q0.id ? { ...p, age: 19, overall: 92, contract: heavy } : p)) })) };
     expect(untouchable(rs, r.id).has(q0.id)).toBe(true);
+    expect(wontSell(rs, r.id).has(q0.id)).toBe(false);
+  });
+
+  it('a young star counts starPrice times what he is worth to his team', () => {
+    expect(AI.starPrice).toBe(1.5);
+    const t = st.clubs.find((c) => directionOf(st, c.id) !== 'rebuilding' && c.id !== 'VAN')!;
+    const keep0 = untouchable(st, t.id);
+    const p0 = t.players.find((p) => plainMan(p) && !keep0.has(p.id) && groupOf(p.position) === 'F')!;
+    const heavy = { ...p0.contract!, capHit: 12_000_000, years: p0.contract!.years.map((y) => ({ ...y, capHit: 12_000_000 })) };
+    const as = (age: number, overall: number): LeagueState => ({ ...st, clubs: st.clubs.map((c) => (c.id !== t.id ? c : { ...c, players: c.players.map((p) => (p.id === p0.id ? { ...p, age, overall, contract: heavy } : p)) })) });
+    const star = as(AI.starAge, AI.starOverall), plain = as(AI.starAge + 1, AI.starOverall);
+    expect(wontSell(star, t.id).has(p0.id)).toBe(false);
+    const mine = untouchable(star, 'VAN');
+    const pool = ownAssets(star, 'VAN').filter((a) => a.kind === 'pick' || !mine.has(a.id));
+    // The cheapest legal package of the GM's that the team takes for the same man a year older...
+    const ask = (s: LeagueState, gives: Asset[]): Deal => deal('VAN', t.id, gives, [asP(p0.id)]);
+    const ranked = pool.map((a) => ({ a, v: V(plain, t.id, a) })).filter((x) => x.v > 0).sort((x, y) => x.v - y.v);
+    let found: Asset[] | null = null;
+    for (let n = 1; n <= 3 && found === null; n++) {
+      for (let i = 0; i + n <= ranked.length && found === null; i++) {
+        const gives = ranked.slice(i, i + n).map((x) => x.a);
+        if (cannotTrade(plain, ask(plain, gives)) === null && answer(plain, t.id, ask(plain, gives), { counter: false }).yes) found = gives;
+      }
+    }
+    expect(found).not.toBeNull();
+    // ...is refused for him as a young star,
+    expect(cannotTrade(star, ask(star, found!))).toBeNull();
+    expect(answer(star, t.id, ask(star, found!), { counter: false })).toEqual({ yes: false, reason: 'Not enough' });
+    // and the same man is had for what is worth more than starPrice times him.
+    const worth = V(star, t.id, asP(p0.id));
+    const rich = ranked.slice().sort((x, y) => y.v - x.v);
+    let big: Asset[] = [];
+    let paid = 0;
+    for (const x of rich) {
+      if (big.length >= 3) break;
+      const d = ask(star, [...big, x.a]);
+      if (cannotTrade(star, d) !== null) continue;
+      big = [...big, x.a];
+      paid += x.v;
+    }
+    expect(paid).toBeGreaterThan(A.starPrice * worth);
+    expect(answer(star, t.id, ask(star, big), { counter: false })).toEqual({ yes: true });
+  });
+
+  it('wontSell is untouchable for a team with no young star; a top man who is not one is still not for sale', () => {
+    const t = st.clubs.find((c) => directionOf(st, c.id) !== 'rebuilding' && c.id !== 'VAN' && !c.players.some((p) => p.age <= A.starAge && Math.round(p.overall) >= A.starOverall))!;
+    expect(wontSell(st, t.id)).toEqual(untouchable(st, t.id));
+    const top = t.players.slice().sort((a, b) => V(st, t.id, asP(b.id)) - V(st, t.id, asP(a.id)))[0]!;
+    expect(wontSell(st, t.id).has(top.id)).toBe(true);
+    expect(whatItTakes(st, top.id)).toBe('Not for sale');
+    const o = st.clubs.find((c) => c.id !== t.id && c.id !== 'VAN' && cannotTrade(st, deal(c.id, t.id, [asPick(picksOf(st, c.id)[0]!)], [asP(top.id)])) === null)!;
+    expect(answer(st, t.id, deal(o.id, t.id, [asPick(picksOf(st, o.id)[0]!)], [asP(top.id)]))).toEqual({ yes: false, reason: 'Not for sale' });
   });
 
   it('the offer for a depth man stops at the seller\'s share', () => {

@@ -4,7 +4,7 @@
  * here is always `assetValue(st, userClub, …)`, rounded.
  */
 import {
-  assetText, assetValue, blockOf, directionIn, cardState, talkToday, cannotTrade, capNext, deadlineDay, firstSeasonOf, gmFrom, gmHeld, gmOf, heldFor, needsOf, noGo, offersNow, picksOf, shownAge, threadOf, tradeOpen, tradeStamp, untouchable, teamPays, upperFor, waives, TUNING,
+  assetText, assetValue, blockOf, directionIn, cardState, talkToday, cannotTrade, capNext, deadlineDay, firstSeasonOf, gmFrom, gmHeld, gmOf, heldFor, needsOf, noGo, offersNow, picksOf, shownAge, threadOf, tradeOpen, tradeStamp, wontSell, teamPays, upperFor, waives, TUNING,
   type Asset, type ClubState, type Deal, type LeaguePlayer, type LeagueState, type Message, type MovedAsset, type OwnedPick, type TradeCard, type TradeRecord,
 } from '@hockey/league';
 import { GM_KINDS, isGmKind, promptForGm, type GmFacts } from './ai-voice';
@@ -79,7 +79,7 @@ export function assetRow(st: LeagueState, a: Asset, team: string): AssetRow {
 function teamAssets(st: LeagueState, team: ClubState): Pick<TradeTeam, 'players' | 'prospects' | 'picks'> {
   const mine = team.id === st.userClub;
   const summer = st.offseason !== null;
-  const hold = mine ? new Set<string>() : untouchable(st, team.id);
+  const hold = mine ? new Set<string>() : wontSell(st, team.id);
   const players: AssetRow[] = team.players.slice().sort((a, b) => b.overall - a.overall || (a.id < b.id ? -1 : 1)).map((p) => {
     const asset: Asset = { kind: 'player', id: p.id };
     const row = assetRow(st, asset, team.id);

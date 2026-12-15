@@ -10,7 +10,7 @@ import { drawNameFrom, poolFor } from './names';
 import { fill, slotsOk, unit } from './scout-note';
 import { say, threadOf, type Message, type PersonId, type TradeCard } from './talk';
 import { assetText, cannotTrade, tradeOpen, tradeStamp } from './trade';
-import { blockOf, dealKey, heldFor, untouchable, whatItTakes } from './trade-ai';
+import { blockOf, dealKey, heldFor, whatItTakes, wontSell } from './trade-ai';
 import { answerOffer, offersNow, proposeTrade } from './trade-gm';
 import { directionIn, needsOf } from './trade-value';
 import { TUNING } from './tuning';
@@ -261,7 +261,7 @@ export function offerSaid(st: LeagueState, offer: TradeOffer): LeagueState {
 
 /** His man the GM asked for whom his team will not move (the first such one; else the first man asked for). */
 function keptMan(st: LeagueState, deal: Deal): string | undefined {
-  const keep = untouchable(st, deal.to);
+  const keep = wontSell(st, deal.to);
   const a = deal.gets.find((x) => x.kind !== 'pick' && (keep.has(x.id) || heldFor(st, x.id)));
   const n = a === undefined ? undefined : nameOf(st, a);
   return n === undefined ? lastIn(st, deal.gets) : lastOf(n);

@@ -55,6 +55,21 @@ beforeAll(() => {
 }, 240000);
 
 describe('the Trades view', () => {
+  it("another team's young star can be asked for; a top man of 28 is still not for sale", () => {
+    const data = JSON.parse(saves.start!) as { clubs: { id: string; players: { id: string; age: number; overall: number }[] }[] };
+    const t = data.clubs.find((c) => c.id !== 'VAN')!;
+    const ranked = t.players.slice().sort((a, b) => b.overall - a.overall || (a.id < b.id ? -1 : 1));
+    const top = ranked[0]!, star = ranked[8]!;
+    top.age = 28;
+    star.age = 23;
+    star.overall = 92;
+    const r = rig();
+    r.call({ type: 'load', json: JSON.stringify(data) });
+    const rows = trades(r, t.id).other!.players;
+    expect(rows.find((p) => p.asset.kind === 'player' && p.asset.id === star.id)!.blocked).not.toBe('Not for sale');
+    expect(rows.find((p) => p.asset.kind === 'player' && p.asset.id === top.id)!.blocked).toBe('Not for sale');
+  });
+
   it("the view lists my assets with values and the other team's with my values of them", () => {
     const r = load('start');
     const st = r.handler.state()!;

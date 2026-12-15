@@ -37,7 +37,7 @@ export { offerResign, setQualify, buyOut, buyOutCost, bid, withdrawBid, setAutoC
 export { startPicks, ownerOf, picksOf, rollPicks } from './picks';
 export { assetValue, plainValue, needsOf, directionIn, fills, seasonShareLeft, expectedSlot, playerValue, pickValue, prospectValue } from './trade-value';
 export { deadlineDay, tradeOpen, noGo, waives, cannotTrade, makeTrade, assetText, tradeStamp, tradeStep, breaches } from './trade';
-export { untouchable, answer, whatItTakes, bestOffers, blockOf, heldFor } from './trade-ai';
+export { untouchable, wontSell, answer, whatItTakes, bestOffers, blockOf, heldFor } from './trade-ai';
 export { attemptsToday, tradeDay } from './trade-day';
 export { proposeTrade, answerOffer, offersNow, setBlock, enableTrades } from './trade-gm';
 export { gmId, gmOf, gmFrom, offerSaid, proposeTalk, answerOfferTalk, askTalk, movingTalk, cardState, type Gm } from './trade-talk';
