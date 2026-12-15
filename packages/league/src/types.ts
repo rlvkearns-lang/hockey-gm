@@ -261,6 +261,13 @@ export type HistoryEntry = {
   clubs: { id: string; w: number; l: number; otl: number; pts: number }[];
   scorers: { id: string; name: string; club: string; gp: number; g: number; a: number; p: number }[];
   retired: string[];
+  /** The year's biggest trades and signings, whole league (absent when there were none, and in a save made before they were kept). */
+  moves?: YearMoves;
+};
+/** The five biggest trades of a season and the five biggest signings of the year (the summer before it and the season itself). */
+export type YearMoves = {
+  trades: { date: string; from: string; to: string; gives: MovedAsset[]; gets: MovedAsset[] }[];
+  signings: { id: string; name: string; position: string; from: string | null; to: string; years: number; capHit: number; kind: 'resign' | 'fa' }[];
 };
 
 export type AwardKey = 'artRoss' | 'richard' | 'hart' | 'lindsay' | 'norris' | 'vezina' | 'calder' | 'selke' | 'byng' | 'smythe' | 'jennings' | 'defD';
@@ -372,7 +379,7 @@ export type Asset =
 export type Need = 'F1' | 'F2' | 'D1' | 'D2' | 'G1' | 'G2' | 'picks';
 export type Deal = { from: string; to: string; gives: Asset[]; gets: Asset[] };   // `from` gives `gives` to `to` and gets `gets` from it
 export type MovedAsset = { kind: Asset['kind']; id?: string; text: string; keep?: number };
-export type TradeRecord = { id: number; day: number; date: string; season: string; from: string; to: string; gives: MovedAsset[]; gets: MovedAsset[]; /** What kind of attempt a computer team's own trade was (trade-day.ts); absent on the GM's own trades. */ kind?: 'rental' | 'hockey' | 'cap'; /** The `tradeStamp` when it was made, and the step of the calendar (the summer's days all share one `day`); absent in a save made before they were kept. */ stamp?: number; step?: 'season' | 'draft' | 'resign' | 'fa' | 'close' };
+export type TradeRecord = { id: number; day: number; date: string; season: string; from: string; to: string; gives: MovedAsset[]; gets: MovedAsset[]; /** What kind of attempt a computer team's own trade was (trade-day.ts); absent on the GM's own trades. */ kind?: 'rental' | 'hockey' | 'cap'; /** The `tradeStamp` when it was made, and the step of the calendar (the summer's days all share one `day`); absent in a save made before they were kept. */ stamp?: number; step?: 'season' | 'draft' | 'resign' | 'fa' | 'close'; /** How big it was: the larger of the two sides, each the sum of what the team receiving it makes of each piece (the positive part), whole points, worked out before the trade. Absent in an older save (counts 0). */ size?: number };
 /** An offer to the GM: `deal.from` is the computer team, `deal.to` the GM's; it waits to the end of day `until`. */
 export type TradeOffer = { id: number; from: string; deal: Deal; day: number; until: number };
 /** Why a computer team says no (a rule's own text, such as `Same team`, passes through as it is). */
@@ -424,6 +431,8 @@ export type MarketState = {
   offers: GmOffer[];
   /** This summer's signings, whole league. Emptied when the next season starts. */
   signed: Signing[];
+  /** The summer's ten biggest signings (re-signed and free agents, by years times hit), kept when the next season starts, for the year's summary. Replaced each summer. */
+  before?: Signing[];
   /** The GM's re-signing talks of this summer. Emptied when the next season starts. */
   talks: ResignTalk[];
   /** The GM's expiring restricted men whose rights he gives up: they go to the pool when the window closes. Emptied when the next season starts. */

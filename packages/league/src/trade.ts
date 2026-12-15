@@ -16,7 +16,7 @@ import { followBook } from './stats';
 import { pushNews } from './season';
 import { TUNING } from './tuning';
 import { groupOf } from './value';
-import { directionIn } from './trade-value';
+import { assetValue, directionIn } from './trade-value';
 import type { Asset, ClubState, Contract, Deal, LeaguePlayer, LeagueState, MovedAsset, OwnedPick, Prospect, TradeRecord } from './types';
 
 const D = TUNING.trade.deal;
@@ -314,6 +314,12 @@ export function assetText(st: LeagueState, a: Asset): string {
   throw new Error('Gone');
 }
 
+/** How big a deal was: the larger side, each the sum of what the team receiving it makes of each piece (never below 0 a piece), in whole points. Worked out on the state before the trade. */
+function sizeOf(st: LeagueState, deal: Deal): number {
+  const side = (to: string, assets: Asset[]): number => assets.reduce((n, a) => n + Math.max(0, assetValue(st, to, a)), 0);
+  return Math.round(Math.max(side(deal.to, deal.gives), side(deal.from, deal.gets)));
+}
+
 export const moved = (st: LeagueState, assets: Asset[]): MovedAsset[] =>
   assets.map((a) => {
     const m: MovedAsset = { kind: a.kind, text: assetText(st, a) };
@@ -340,7 +346,7 @@ export function makeTrade(st: LeagueState, deal: Deal): LeagueState {
   const moves = gather(st, deal, a, b)!;
   const record: TradeRecord = {
     id: trade.next, day: st.day, date: addDays(st.start, st.day), season: st.season, from: deal.from, to: deal.to,
-    gives: moved(st, deal.gives), gets: moved(st, deal.gets), stamp: tradeStamp(st), step: tradeStep(st),
+    gives: moved(st, deal.gives), gets: moved(st, deal.gets), stamp: tradeStamp(st), step: tradeStep(st), size: sizeOf(st, deal),
   };
 
   const swapped = swapClubs(st, moves, a, b);

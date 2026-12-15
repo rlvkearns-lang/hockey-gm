@@ -27,7 +27,22 @@ import { marketProblems } from './market-gm';
 import { rollPicks } from './picks';
 import { askOf, directionsOf, lowerOf, minimumHit } from './value';
 import { mix32 } from './util';
-import type { FreeAgent, Alumnus, CareerBook, LastSeason, ClubState, Contract, Dev, HistoryEntry, LeaguePlayer, LeagueState, Mover, OffseasonPlayer, OffseasonSummary, Prospect } from './types';
+import type { FreeAgent, Alumnus, CareerBook, LastSeason, ClubState, Contract, Dev, HistoryEntry, LeaguePlayer, LeagueState, Mover, OffseasonPlayer, OffseasonSummary, Prospect, Signing, YearMoves } from './types';
+
+const bySigning = (a: Signing, b: Signing): number => b.years * b.capHit - a.years * a.capHit || b.years - a.years || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+const bigOnes = (xs: Signing[]): Signing[] => xs.filter((s) => s.kind === 'resign' || s.kind === 'fa');
+
+/** The year's biggest trades (made in the season, not a summer) and signings (the summer before it and the season's own), five of each; undefined when both are empty. */
+function yearMoves(st: LeagueState): YearMoves | undefined {
+  const trades = (st.trade?.done ?? [])
+    .filter((t) => t.season === st.season && (t.step === undefined || t.step === 'season'))
+    .sort((a, b) => (b.size ?? 0) - (a.size ?? 0) || (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) || a.id - b.id)
+    .slice(0, 5)
+    .map((t) => ({ date: t.date, from: t.from, to: t.to, gives: t.gives, gets: t.gets }));
+  const signings = st.market === undefined ? [] : bigOnes([...(st.market.before ?? []), ...st.market.signed]).sort(bySigning).slice(0, 5)
+    .map((s) => ({ id: s.id, name: s.name, position: s.position, from: s.from, to: s.to, years: s.years, capHit: s.capHit, kind: s.kind as 'resign' | 'fa' }));
+  return trades.length === 0 && signings.length === 0 ? undefined : { trades, signings };
+}
 
 function historyEntry(st: LeagueState): HistoryEntry {
   const p = st.playoffs!;
@@ -39,7 +54,8 @@ function historyEntry(st: LeagueState): HistoryEntry {
     return { id, w: r.w, l: r.l, otl: r.otl, pts: 2 * r.w + r.otl };
   });
   const scorers = skaterTotals(st).slice(0, 10).map((s) => ({ id: s.id, name: s.name, club: s.club, gp: s.gp, g: s.g, a: s.a, p: s.p }));
-  return { season: st.season, champion, finalist, clubs, scorers, retired: [] };
+  const moves = yearMoves(st);
+  return { season: st.season, champion, finalist, clubs, scorers, retired: [], ...(moves === undefined ? {} : { moves }) };
 }
 
 /** One summer of growth for everyone (the whole season's games set `played`); `trend` holds the overalls before it. */
@@ -589,7 +605,7 @@ export function startNextSeason(input: LeagueState): LeagueState {
   const start = `${year}-10-07`;
   const rookies = new Set(o.rookies.map((r) => r.id));
   const clubs = state.clubs.map((c) => ({ ...c, players: c.players.map((p) => (rookies.has(p.id) ? p : { ...p, age: p.age + 1 })) }));
-  const market = state.market === undefined ? undefined : { ...state.market, step: 'season' as const, day: 0, bids: [], offers: [], signed: [], talks: [], unqualified: [] };
+  const market = state.market === undefined ? undefined : { ...state.market, before: bigOnes(state.market.signed).sort(bySigning).slice(0, 10), step: 'season' as const, day: 0, bids: [], offers: [], signed: [], talks: [], unqualified: [] };
   // Offers to the GM are counted in the summer's days: none carries into the season.
   const trade = state.trade === undefined ? undefined : { ...state.trade, offers: [], refused: { day: -1, keys: [] } };
   const pool = state.freeAgents === undefined ? undefined : state.freeAgents.map((f) => ({ ...f, player: { ...f.player, age: f.player.age + 1 } }));
