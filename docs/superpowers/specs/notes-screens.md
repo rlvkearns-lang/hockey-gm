@@ -221,3 +221,7 @@ What a look at twelve reports shows today: up to eleven lines a player (two trai
 - **[my call]** Three options drawn on the canvas for him to pick from: A Tabs, B The call (the deal inside the talk with the GM), C One table. Our own look, not the other app's.
 - Owner, 2026-12-15, while the three were being drawn: "Theres just a bit too much stuff going on". Taken as the main bar for the Trades page: one thing on screen at a time.
 - Owner, 2026-12-15, looking at board A on the canvas: "i like A, but insterad of the side thing coming up, move it to a totally different screen, where you can see a full page of team players, with trade value etc." Chosen: **A, Tabs** (Deal, Offers, Blocks, League). "+ Add" opens its own full page of that team's players as a table (trade value as a bar and number, position, age, overall, potential, cap hit, contract end, games and points), on a laptop as well as a phone; tick rows, one button adds them and returns to the deal.
+
+## Stats page (owner, 2026-12-15)
+
+- Comment on the Stats page: "organize this a little better, move fights to the end, move up hits and blocks". Done: the skater columns run GP, G, A, P, +/−, P/GP, S, S%, HIT, BLK, TOI/GP, PPG, PPP, SHG, SHP, GWG, FO%, TK, GV, PIM, FGT. **[my call]** on the grouping (scoring, shots, hits and blocks, ice time, special teams, puck, penalties and fights last).
