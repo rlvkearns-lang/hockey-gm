@@ -5,7 +5,7 @@
  */
 import { isThinLine, draftYear, earlier, extraStats, personasOf, saidFor, saidKey, lastGames, leagueGrade, isRealProspect, monthSteps, prospectFacts, publicRank, report, scoutsWhoSaw, shownAge, staffView, type CompPlayer, type Focus, type LeagueState, type Message, type Prospect, type ProspectFacts, type Region } from '@hockey/league';
 import { promptFor } from './ai-voice';
-import { promptOf } from './views-talk';
+import { latelyOf, promptOf } from './views-talk';
 import { draftDayView } from './views-draft';
 import type { DraftBoardView, ProspectPanelView, ProspectRow, ProspectsView, ProspectView } from './protocol';
 
@@ -111,7 +111,10 @@ function aiOf(st: LeagueState, p: Prospect, rep: ReturnType<typeof report> | nul
   const k = saidKey(rep);
   return {
     k, text: saidFor(st, p.id, k),
-    prompt: promptFor({ last: p.name.split(' ').slice(1).join(' ') || p.name, facts: rep.facts, character: rep.character?.words ?? [], ours, board, feeling: rep.said.feeling, talk: persona.talk, tone: persona.tone }),
+    prompt: promptFor({
+      last: p.name.split(' ').slice(1).join(' ') || p.name, facts: rep.facts, character: rep.character?.words ?? [], ours, board, feeling: rep.said.feeling, talk: persona.talk, tone: persona.tone,
+      seed: `${scout!.id}|${p.id}|${k}`, lately: latelyOf(st.talk?.messages ?? [], scout!.id, p.id),
+    }),
   };
 }
 

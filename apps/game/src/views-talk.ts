@@ -64,6 +64,15 @@ function unpicked(st: LeagueState, p: Prospect): { st: LeagueState; man: Prospec
   return { st: { ...st, prospects: held }, man: held.find((q) => q.id === p.id)! };
 }
 
+/**
+ * What a scout has said to the GM lately about other players (Task 10): his lines about a man other than `prospectId` (before the line `before` when given), the AI's words where they
+ * were kept, at most the newest four, oldest first. A "not much to tell you" is no line; the GM's own lines are not his.
+ */
+export function latelyOf(messages: readonly Message[], who: string, prospectId: string, before?: number): string[] {
+  return messages.filter((x) => x.who === who && x.from === 'them' && x.prospect !== undefined && x.prospect.id !== prospectId && (before === undefined || x.id < before) && !isThinLine(x.text))
+    .slice(-4).map(shown);
+}
+
 /** The man and the facts a scout's line is written from, when they still stand: the letter's key is today's key, or the draft is open. Null: the AI is not asked. */
 function factsOf(st: LeagueState, m: Message, past?: readonly CompPlayer[]): { facts: Facts; before: Before[]; meant?: string; early?: 'next' | 'down' } | null {
   if (m.from !== 'them' || m.ai !== undefined || m.k === undefined || m.prospect === undefined) return null;
@@ -92,7 +101,10 @@ function factsOf(st: LeagueState, m: Message, past?: readonly CompPlayer[]): { f
   const before: Before[] = earlier(st, m.who, p.id).filter((x) => x.from === 'them' && x.id < m.id && x.kind !== 'me' && !isThinLine(x.text))
     .map((x) => ({ date: x.date, ...(x.off === true ? { off: true } : {}), ...(x.kind === 'draft' || x.kind === 'after' || x.kind === 'near' || x.kind === 'gone' ? { draft: true } : {}), text: shown(x) }));
   return {
-    facts: { last: p.name.split(' ').slice(1).join(' ') || p.name, facts: rep.facts, character: rep.character?.words ?? [], ours: v.ourRank, board: v.consensus, feeling: draft ? m.feeling ?? rep.said.feeling : rep.said.feeling, talk: persona.talk, tone: persona.tone },
+    facts: {
+      last: p.name.split(' ').slice(1).join(' ') || p.name, facts: rep.facts, character: rep.character?.words ?? [], ours: v.ourRank, board: v.consensus, feeling: draft ? m.feeling ?? rep.said.feeling : rep.said.feeling, talk: persona.talk, tone: persona.tone,
+      seed: `${scout.id}|${p.id}|${m.k}`, lately: latelyOf(st.talk?.messages ?? [], scout.id, p.id, m.id),
+    },
     before, ...(draft ? { meant: m.text } : {}), ...(m.kind === 'draft' && m.early !== undefined ? { early: m.early } : {}),
   };
 }

@@ -6,6 +6,14 @@ import { SAID_MAX, clean, type Feeling, type MsgKind, type Report, type Tone } f
 
 export { SAID_MAX, clean };
 
+/**
+ * The slant of one note (Task 10): how likely each of the scout's optional notes is handed to the AI this time, so no two notes are asked for with the same list. `nights`: one night
+ * he was watched (when there are any; `nightsAtTable` for a line at the draft table), with its weekday-and-month words `day` of the time; the rest when he has them. The standout, what
+ * decides it, the other side, the character words, where the lists have him, where the scout has him and the leaning are always handed over; when the draw leaves nothing beyond those,
+ * one more is handed over, drawn from what he has.
+ */
+export const SLANT = { nights: 0.45, nightsAtTable: 0.2, day: 0.3, sure: 0.35, colleague: 0.5, comp: 0.6, becomes: 0.6, season: 0.5, seen: 0.3 } as const;
+
 export type Sample = (input: string, opts?: { modelTier?: 'quick' | 'default' | 'complex' }) => Promise<{ text: string; truncated: boolean }>;
 type Host = { use?: (name: string) => Promise<unknown> };
 
@@ -40,10 +48,10 @@ const LEAN_GONE: Record<Feeling, string> = {
 };
 /**
  * A line at the table that this pick is early for him (Task 15, `Message.early`): said in place of his leaning, so the AI does not have him ask for the kid with this pick. `next`: he
- * would wait for the team's next pick; `down`: he would move down a few spots and take him there.
+ * would wait for a later pick of the team's (its very next one or another: the line does not say which); `down`: he would move down a few spots and take him there.
  */
 const EARLY: Record<'next' | 'down', string> = {
-  next: 'This pick is too early for him: the public lists have him a good way below it. You are still high on him and want him on your team, but not with this pick. You would wait for your team\'s next pick and take him then.',
+  next: 'This pick is too early for him: the public lists have him a good way below it. You are still high on him and want him on your team, but not with this pick. You would wait for a later pick of your team\'s and take him then.',
   down: 'This pick is too early for him: the public lists have him a good way below it. You are still high on him and want him on your team, but not with this pick. You would move down a few spots and take him there.',
 };
 const STANDOUT = 'One thing about him is special and it is why he is where he is: dwell on it, in your own words, the way you would if you had seen it yourself.';
@@ -51,7 +59,52 @@ const NO_STANDOUT = 'If you bring up something from his card, make it one thing 
 
 export type Facts = {
   last: string; facts: NonNullable<Report['facts']>; character: string[]; ours: number; board: number; feeling: Feeling; talk: 1 | 2 | 3; tone: Tone;
+  /** The slant's seed: the scout, the man and the note's key (`scout|man|k`), so a redraw asks with the same prompt and two notes differ. */
+  seed?: string;
+  /** What he has said to the GM lately about other players, oldest first (the AI's words where they were kept). */
+  lately?: readonly string[];
 };
+
+/** Which of the scout's optional notes one prompt hands over: one night (its index in `saw`) or none, with its weekday and month or not, and each other note. */
+export type Slant = { night: number | null; day: boolean; seen: boolean; season: boolean; becomes: boolean; comp: boolean; sure: boolean; colleague: boolean };
+
+/** FNV-1a of a string, then mulberry32: the page's own small seeded draw (no Math.random). */
+function drawOf(seed: string): () => number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 0x01000193);
+  let t0 = h >>> 0;
+  return () => {
+    t0 = (t0 + 0x6d2b79f5) | 0;
+    let t = t0;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * The slant of one note, drawn from its seed by `SLANT` (`table`: a line at the draft table, the nights less often). Every draw is made whatever he has, so the draws of one note keep
+ * their order; a note he does not have is not handed over. When nothing is handed over beyond the always-notes, one he has is, at random.
+ */
+export function slantOf(seed: string, x: NonNullable<Report['facts']>, table = false): Slant {
+  const r = drawOf(seed);
+  const nightOn = r() < (table ? SLANT.nightsAtTable : SLANT.nights), nightAt = r(), day = r() < SLANT.day;
+  const out: Slant = {
+    night: nightOn && x.saw.length > 0 ? Math.floor(nightAt * x.saw.length) : null, day: false,
+    seen: r() < SLANT.seen && x.seen > 0, season: r() < SLANT.season && x.season !== null, becomes: r() < SLANT.becomes && x.becomes !== null,
+    comp: r() < SLANT.comp && x.comp !== null, sure: r() < SLANT.sure, colleague: r() < SLANT.colleague && x.colleague !== null,
+  };
+  const extra = r();
+  if (out.night === null && !out.seen && !out.season && !out.becomes && !out.comp && !out.sure && !out.colleague) {
+    const has: (keyof Slant)[] = [...(x.saw.length > 0 ? ['night' as const] : []), ...(x.seen > 0 ? ['seen' as const] : []), ...(x.season !== null ? ['season' as const] : []),
+      ...(x.becomes !== null ? ['becomes' as const] : []), ...(x.comp !== null ? ['comp' as const] : []), 'sure' as const, ...(x.colleague !== null ? ['colleague' as const] : [])];
+    const pick = has[Math.floor(extra * has.length)]!;
+    if (pick === 'night') out.night = Math.floor(nightAt * x.saw.length);
+    else out[pick] = true as never;
+  }
+  out.day = out.night !== null && day;
+  return out;
+}
 
 const WEEKDAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -88,10 +141,14 @@ const under = (heading: string, lines: readonly (string | null)[]): string[] => 
   return kept.length === 0 ? [] : [heading, ...kept];
 };
 
-/** The scout's notes as lines (a part that is not there has no line). No date, rank or round number reaches them. */
-function notesOf(f: Facts): string[] {
-  const x = f.facts;
-  const nights = x.saw.map((s) => `${dayOf(s.date)}, ${s.away ? 'at' : 'against'} ${s.opponent}: ${s.did}`).join('; ');
+/**
+ * The scout's notes as lines, as the slant of this note hands them over (`table`: a line at the draft table); a part that is not there has no line. No date, rank or round number
+ * reaches them.
+ */
+function notesOf(f: Facts, table = false): string[] {
+  const x = f.facts, v = slantOf(f.seed ?? '', x, table);
+  const s = v.night === null ? undefined : x.saw[v.night];
+  const night = s === undefined ? null : `A night he was watched: ${v.day ? `${dayOf(s.date)}, ` : ''}${s.away ? 'at' : 'against'} ${s.opponent}: ${s.did}`;
   return [
     ...(x.standout === null ? [] : [`The one thing about him: ${x.standout}`]),
     ...under('On his card already (he can see these):', [
@@ -100,21 +157,35 @@ function notesOf(f: Facts): string[] {
       f.character.length === 0 ? null : `Character: ${f.character.join(', ')}`,
     ]),
     ...under("From the trips, yours and your staff's:", [
-      nights === '' ? null : `Nights he was watched: ${nights}`,
-      x.seen <= 0 ? null : `Times seen: ${x.seen}`,
-      x.season === null ? null : `His season: ${x.season}`,
-      x.becomes === null ? null : `What you think he becomes: ${x.becomes}`,
-      x.comp === null ? null : `Reminds you of: ${x.comp}`,
+      night,
+      v.seen ? `Times seen: ${x.seen}` : null,
+      v.season ? `His season: ${x.season}` : null,
+      v.becomes ? `What you think he becomes: ${x.becomes}` : null,
+      v.comp ? `Reminds you of: ${x.comp}` : null,
       `Where the public lists have him: ${placeOf(f.board, x.rounds.board)}`,
       `Where you have him: ${relationOf(f.board, f.ours)}`,
-      `How sure you are: ${x.sure}`,
-      x.colleague === null ? null : `A colleague: ${x.colleague.name} has him ${x.colleague.side} than you do`,
+      v.sure ? `How sure you are: ${x.sure}` : null,
+      v.colleague && x.colleague !== null ? `A colleague: ${x.colleague.name} has him ${x.colleague.side} than you do` : null,
     ]),
   ];
 }
 
-/** What Claude is asked: the frame, then the scout's notes as lines (a part that is not there has no line). No date, rank or round number reaches it. */
+/** What he has said lately about other players: up to four lines, newest last, and the line that keeps the next note from starting the same way; nothing when there are none. */
+function latelyBlock(lately: readonly string[] | undefined): string[] {
+  const last = (lately ?? []).slice(-4);
+  return last.length === 0 ? [] : ['Things you said to him lately about other players:', ...last, 'Do not start the way any of those start, and do not reuse their turns of phrase.'];
+}
+
+/**
+ * What Claude is asked: the frame, then the scout's notes as lines, as this note's slant hands them over (a part that is not there has no line), then what he has said lately about
+ * other players. No date, rank or round number reaches it.
+ */
 export function promptFor(f: Facts): string {
+  return [...letterOf(f), ...latelyBlock(f.lately)].join('\n');
+}
+
+/** A letter's frame and notes, as lines. */
+function letterOf(f: Facts): string[] {
   const x = f.facts;
   const head = [
     'You are a hockey scout on the phone with your general manager about a draft prospect.',
@@ -125,7 +196,6 @@ export function promptFor(f: Facts): string {
     x.standout === null ? NO_STANDOUT : STANDOUT,
     LEAN[f.feeling],
     'Let that come through the way it would on the phone; you do not have to announce it.',
-    'If it comes naturally you can bring up a night he was watched, what you would do with the pick, how sure you are, or a colleague who sees him differently; none of that is required.',
     'Do not talk about yourself or how you scout.',
     ...(TONE[f.tone] === '' ? [] : [TONE[f.tone]]),
     'Everything you say about him must come from the notes below: add nothing that is not there, invent no numbers and no games.',
@@ -133,7 +203,7 @@ export function promptFor(f: Facts): string {
     'Name nobody but the comparison and your colleague.',
     'Say team, not club.',
   ].join(' ');
-  return [head, ...notesOf(f)].join('\n');
+  return [head, ...notesOf(f)];
 }
 
 const SUMMER = 'In the summer';
@@ -161,7 +231,8 @@ export type MessagePrompt = {
 
 /**
  * What Claude is asked for one message: the scout prompt the panel builds, and, when he wrote about this man before, up to three of those lines with the month they were said in. A
- * letter after he saw him again says so. A line at the draft table is two short sentences at most, from the same notes.
+ * letter after he saw him again says so. A line at the draft table is two short sentences at most, from the same notes (its own slant: a night less often). Last, what he has said
+ * lately about other players.
  */
 export function promptForMessage(f: Facts, m: MessagePrompt): string {
   if (m.kind === 'draft' || m.kind === 'near' || m.kind === 'gone') {
@@ -179,12 +250,12 @@ export function promptForMessage(f: Facts, m: MessagePrompt): string {
       'Name nobody but the comparison and your colleague.',
       'Say team, not club.',
     ].join(' ');
-    const lines = [...(m.meant === undefined ? [] : [`What you mean to tell him, in your own words: ${m.meant}`]), ...notesOf(f)];
-    return [head, ...lines, ...earlierBlock(m.before)].join('\n');
+    const lines = [...(m.meant === undefined ? [] : [`What you mean to tell him, in your own words: ${m.meant}`]), ...notesOf(f, true)];
+    return [head, ...lines, ...earlierBlock(m.before), ...latelyBlock(f.lately)].join('\n');
   }
-  const base = promptFor(f).split('\n');
+  const base = letterOf(f);
   if (m.kind === 'again') base[0] = `${base[0]!} You have seen him again since you last spoke.`;
-  return [...base, ...earlierBlock(m.before)].join('\n');
+  return [...base, ...earlierBlock(m.before), ...latelyBlock(f.lately)].join('\n');
 }
 
 function earlierBlock(before: readonly Before[]): string[] {

@@ -4,7 +4,8 @@ import { emptyTalk, loadFromJson, saveToJson, say, withTalk, type LeagueState } 
 import type { Sample } from '../ai-voice';
 import { forgetAsked, monthPhrase, promptForMessage } from '../ai-voice';
 import type { ProspectPanelView, Summary, TalkListView, TalkThreadView } from '../protocol';
-import { talkThreadView } from '../views-talk';
+import { latelyOf, promptOf, talkThreadView } from '../views-talk';
+import { prospectPanelView } from '../views-prospects';
 import { thinLine } from '../../../../packages/league/src/scout-letters';
 import { topBar, navEntry } from './nav';
 import { prospectPage } from './prospect';
@@ -158,7 +159,7 @@ describe('a thread', () => {
     const rg = ready();
     let st = stateOf(mid);
     st = { ...st, draft: { year: 2027, lottery: [], picks: [], at: 0, done: false, auto: false } as never };
-    let checked = 0;
+    let checked = 0, withComp = 0;
     for (const m of st.talk!.messages.filter((x) => x.kind === 'trip' && x.prospect !== undefined).slice(0, 12)) {
       const panel = view<ProspectPanelView>(rg, { kind: 'prospectPanel', id: m.prospect!.id });
       const comp = panel.report?.comp?.name;
@@ -167,10 +168,13 @@ describe('a thread', () => {
       const s2 = say(held, { who: m.who, from: 'them', kind: 'gone', prospect: m.prospect!, feeling: m.feeling ?? 'for', text: 'He went.', k: `gone|2027|9|${m.prospect!.id}` });
       const ai = talkThreadView(s2, m.who, COMPS.players).lines.at(-1)!.ai;
       if (ai === null) continue;
-      expect(ai.prompt).toContain(`Reminds you of: ${comp}`);
+      // Task 10: the comparison is handed over some of the time (the note's slant); when it is, it is the panel's.
+      const line = ai.prompt.split('\n').find((l) => l.startsWith('Reminds you of: '));
+      if (line !== undefined) { expect(line).toBe(`Reminds you of: ${comp}`); withComp++; }
       checked++;
     }
     expect(checked).toBeGreaterThan(0);
+    expect(withComp).toBeGreaterThan(0);
   });
 });
 
@@ -412,6 +416,29 @@ describe('promptForMessage', () => {
     expect(promptForMessage(fa, { kind: 'near', before: [] }).split('\n')[0]).toContain(' Your team picks soon and a player you want is still there. ');
     expect(promptForMessage(fa, { kind: 'trip', before: [] })).not.toContain('What you told him before');
   });
+  it('Task 10: a line\'s prompt and the panel\'s note carry what the scout said lately about other players, from his own thread; none when he has said nothing', () => {
+    const st = stateOf(mid);
+    const msgs = st.talk!.messages;
+    let withBlock = 0, without = 0, panels = 0;
+    for (const m of msgs) {
+      const a = promptOf(st, m, COMPS.players);
+      if (a === null || m.prospect === undefined || !['trip', 'again', 'reply'].includes(m.kind)) continue;
+      const want = latelyOf(msgs, m.who, m.prospect.id, m.id);
+      if (want.length === 0) { expect(a.prompt).not.toContain('lately about other players'); without++; continue; }
+      expect(a.prompt.split('\n').slice(-(want.length + 2))).toEqual(['Things you said to him lately about other players:', ...want, 'Do not start the way any of those start, and do not reuse their turns of phrase.']);
+      for (const w of want) expect(msgs.find((x) => (x.ai ?? x.text) === w && x.who === m.who)!.prospect!.id).not.toBe(m.prospect.id);
+      withBlock++;
+    }
+    expect(withBlock).toBeGreaterThan(0);
+    for (const p of st.prospects!.filter((q) => q.club === null).slice(0, 300)) {
+      const ai = prospectPanelView(st, p.id, COMPS.players).ai;
+      if (ai === null || ai.prompt === '' || !ai.prompt.includes('lately about other players')) continue;
+      expect(ai.prompt).toContain('Do not start the way any of those start, and do not reuse their turns of phrase.');
+      panels++;
+    }
+    expect(panels).toBeGreaterThan(0);
+    void without;
+  });
   it('an early line at the table (Task 15): the pick is early for him, he is still high on him, and what he would do; nothing tells the model he wants him taken with this pick', () => {
     const rg = ready();
     const st = stateOf(mid);
@@ -421,7 +448,7 @@ describe('promptForMessage', () => {
     const plain = promptForMessage(fa, { kind: 'draft', before: [], meant: 'Take Name here.' });
     expect(plain).toContain('You want your team to draft him and you would not wait for him.');
     expect(plain).not.toContain('too early');
-    for (const [early, does] of [['next', "You would wait for your team's next pick and take him then."], ['down', 'You would move down a few spots and take him there.']] as const) {
+    for (const [early, does] of [['next', "You would wait for a later pick of your team's and take him then."], ['down', 'You would move down a few spots and take him there.']] as const) {
       const p = promptForMessage(fa, { kind: 'draft', before: [], meant: 'Not Name here. Sit tight and get him later.', early });
       expect(p.startsWith("You are a hockey scout at your team's draft table, and your team is on the clock.")).toBe(true);
       expect(p).toContain('This pick is too early for him');

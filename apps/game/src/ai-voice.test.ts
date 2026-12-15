@@ -1,7 +1,7 @@
 /** The AI's note, page side: the prompt, the cleaning, the request and its three outcomes, the host's `sample`. */
 import { afterEach, describe, expect, it } from 'vitest';
 import { SAID_MAX, clean as leagueClean } from '@hockey/league';
-import { askScout, clean, dayOf, placeOf, promptFor, relationOf, sampleOf, type Facts, type Sample } from './ai-voice';
+import { SLANT, askScout, clean, dayOf, placeOf, promptFor, promptForMessage, relationOf, sampleOf, slantOf, type Facts, type Sample } from './ai-voice';
 
 const FACTS: Facts = {
   last: 'Rowe', character: ['Driven', 'Quiet'], ours: 12, board: 47, feeling: 'for', talk: 2, tone: 'hedge',
@@ -27,7 +27,7 @@ const LEANS: Record<Facts['feeling'], string> = {
 };
 
 describe('promptFor (Ruling N.14)', () => {
-  it('the head is the fifteen sentences, in order, joined by a space', () => {
+  it('the head is the fourteen sentences, in order, joined by a space (Task 10: the line of what he can bring up is gone)', () => {
     expect(headOf(promptFor(FACTS))).toBe([
       'You are a hockey scout on the phone with your general manager about a draft prospect.',
       "He has the player's card open in front of him: the name, size, position, team, the strengths and concerns, the character words and where the lists have him. Do not read any of that back to him.",
@@ -37,7 +37,6 @@ describe('promptFor (Ruling N.14)', () => {
       'One thing about him is special and it is why he is where he is: dwell on it, in your own words, the way you would if you had seen it yourself.',
       'You like him more than the public lists do and would take him ahead of where they have him.',
       'Let that come through the way it would on the phone; you do not have to announce it.',
-      'If it comes naturally you can bring up a night he was watched, what you would do with the pick, how sure you are, or a colleague who sees him differently; none of that is required.',
       'Do not talk about yourself or how you scout.',
       'You are careful and hedge.',
       'Everything you say about him must come from the notes below: add nothing that is not there, invent no numbers and no games.',
@@ -47,15 +46,17 @@ describe('promptFor (Ruling N.14)', () => {
     ].join(' '));
   });
 
-  it('the notes, each on its own line, under their headings', () => {
-    expect(promptFor(FACTS).split('\n').slice(1)).toEqual([
+  it('the notes, each on its own line, under their headings (a slant that hands over every note, the first night with its weekday and month)', () => {
+    const seed = Array.from({ length: 20000 }, (_, i) => `s${i}`).find((x) => { const v = slantOf(x, FACTS.facts); return v.night === 0 && v.day && v.seen && v.season && v.becomes && v.comp && v.sure && v.colleague; })!;
+    expect(seed).toBeDefined();
+    expect(promptFor({ ...FACTS, seed }).split('\n').slice(1)).toEqual([
       'The one thing about him: Hands',
       'On his card already (he can see these):',
       'What decides it for you: hands like nothing he has seen; works every shift',
       'On the other side: a step slow',
       'Character: Driven, Quiet',
       "From the trips, yours and your staff's:",
-      'Nights he was watched: a Saturday in December, at Kelowna: two goals and an assist on five shots; a Thursday in February, against Spokane: no points',
+      'A night he was watched: a Saturday in December, at Kelowna: two goals and an assist on five shots',
       'Times seen: 4',
       'His season: 52 games, 31 goals, 20 assists',
       'What you think he becomes: Top-line forward',
@@ -127,6 +128,97 @@ describe('promptFor (Ruling N.14)', () => {
     expect(relationOf(4, 2)).toBe('about there'); expect(relationOf(4, 1)).toBe('a little ahead of that'); expect(relationOf(4, 14)).toBe('well behind that'); expect(relationOf(4, 13)).toBe('a little behind that');
     // board 100: near 15, far 50
     expect(relationOf(100, 85)).toBe('about there'); expect(relationOf(100, 84)).toBe('a little ahead of that'); expect(relationOf(100, 50)).toBe('well ahead of that'); expect(relationOf(100, 51)).toBe('a little ahead of that');
+  });
+});
+
+describe('the slant (Task 10): each note is handed only part of what the scout has', () => {
+  const SEEDS = Array.from({ length: 2000 }, (_, i) => `scout3|p${i}|k${i % 7}`);
+  const notes = (p: string): string[] => p.split('\n').slice(1);
+  const has = (p: string, label: string): boolean => notes(p).some((l) => l.startsWith(label));
+
+  it('has the brief\'s likelihoods in one table', () => {
+    expect(SLANT).toEqual({ nights: 0.45, nightsAtTable: 0.2, day: 0.3, sure: 0.35, colleague: 0.5, comp: 0.6, becomes: 0.6, season: 0.5, seen: 0.3 });
+  });
+
+  it('is the same for the same seed and differs across seeds', () => {
+    expect(slantOf('a|b|c', FACTS.facts)).toEqual(slantOf('a|b|c', FACTS.facts));
+    expect(promptFor({ ...FACTS, seed: 'a|b|c' })).toBe(promptFor({ ...FACTS, seed: 'a|b|c' }));
+    expect(new Set(SEEDS.slice(0, 50).map((x) => JSON.stringify(slantOf(x, FACTS.facts)))).size).toBeGreaterThan(20);
+    expect(new Set(SEEDS.slice(0, 50).map((x) => promptFor({ ...FACTS, seed: x }))).size).toBeGreaterThan(20);
+  });
+
+  it('over 2,000 seeds each likelihood lands within 4 points of its number', () => {
+    const n = SEEDS.length, rate = (f: (x: string) => boolean): number => SEEDS.filter(f).length / n;
+    const v = (x: string) => slantOf(x, FACTS.facts);
+    expect(Math.abs(rate((x) => v(x).night !== null) - SLANT.nights)).toBeLessThan(0.04);
+    expect(Math.abs(rate((x) => slantOf(x, FACTS.facts, true).night !== null) - SLANT.nightsAtTable)).toBeLessThan(0.04);
+    expect(Math.abs(rate((x) => v(x).sure) - SLANT.sure)).toBeLessThan(0.04);
+    expect(Math.abs(rate((x) => v(x).colleague) - SLANT.colleague)).toBeLessThan(0.04);
+    expect(Math.abs(rate((x) => v(x).comp) - SLANT.comp)).toBeLessThan(0.04);
+    expect(Math.abs(rate((x) => v(x).becomes) - SLANT.becomes)).toBeLessThan(0.04);
+    expect(Math.abs(rate((x) => v(x).season) - SLANT.season)).toBeLessThan(0.04);
+    expect(Math.abs(rate((x) => v(x).seen) - SLANT.seen)).toBeLessThan(0.04);
+    // The same rates in the prompt itself.
+    const ps = SEEDS.map((seed) => promptFor({ ...FACTS, seed }));
+    const pr = (label: string): number => ps.filter((p) => has(p, label)).length / n;
+    expect(Math.abs(pr('A night he was watched') - SLANT.nights)).toBeLessThan(0.04);
+    expect(Math.abs(pr('How sure you are') - SLANT.sure)).toBeLessThan(0.04);
+    expect(Math.abs(pr('A colleague') - SLANT.colleague)).toBeLessThan(0.04);
+    expect(Math.abs(pr('Reminds you of') - SLANT.comp)).toBeLessThan(0.04);
+    expect(Math.abs(pr('What you think he becomes') - SLANT.becomes)).toBeLessThan(0.04);
+    expect(Math.abs(pr('His season') - SLANT.season)).toBeLessThan(0.04);
+    expect(Math.abs(pr('Times seen') - SLANT.seen)).toBeLessThan(0.04);
+    const tables = SEEDS.map((seed) => promptForMessage({ ...FACTS, seed }, { kind: 'draft', before: [], meant: 'Take him here.' }));
+    expect(Math.abs(tables.filter((p) => has(p, 'A night he was watched')).length / n - SLANT.nightsAtTable)).toBeLessThan(0.04);
+  });
+
+  it('the always-lines are always there; never more than one night; the month words only with a night, in about 30% of those', () => {
+    let nights = 0, months = 0;
+    for (const seed of SEEDS) {
+      for (const p of [promptFor({ ...FACTS, seed }), promptForMessage({ ...FACTS, seed }, { kind: 'near', before: [] })]) {
+        for (const line of ['The one thing about him: Hands', 'What decides it for you: hands like nothing he has seen; works every shift', 'Where the public lists have him: in the second round', 'Where you have him: well ahead of that', 'Character: Driven, Quiet', 'On the other side: a step slow']) expect(notes(p), seed).toContain(line);
+        expect(p).toContain(LEANS.for);
+        const night = notes(p).filter((l) => l.startsWith('A night he was watched'));
+        expect(night.length).toBeLessThanOrEqual(1);
+        expect(p).not.toContain('Nights he was watched');
+        expect(p).not.toContain('can bring up');
+        const month = /\b(January|February|March|April|May|June|July|August|September|October|November|December)\b/.test(p);
+        if (month) expect(night).toHaveLength(1);
+        if (night.length === 1) { nights++; if (month) months++; }
+        expect(p).not.toMatch(/\d{4}-\d{2}-\d{2}/);
+      }
+    }
+    expect(Math.abs(months / nights - SLANT.day)).toBeLessThan(0.04);
+  });
+
+  it('a night without its month words is the opponent and what he did', () => {
+    const seed = SEEDS.find((x) => { const v = slantOf(x, FACTS.facts); return v.night === 1 && !v.day; })!;
+    expect(notes(promptFor({ ...FACTS, seed }))).toContain('A night he was watched: against Spokane: no points');
+  });
+
+  it('a prompt with nothing drawn beyond the always-lines still carries one more note', () => {
+    const optional = ['A night he was watched', 'Times seen', 'His season', 'What you think he becomes', 'Reminds you of', 'How sure you are', 'A colleague'];
+    for (const seed of SEEDS) expect(optional.some((l) => has(promptFor({ ...FACTS, seed }), l)), seed).toBe(true);
+    // With only one such note to hand (how sure he is), it is always there.
+    for (const seed of SEEDS.slice(0, 300)) expect(notes(promptFor({ ...FACTS, facts: NO_FACTS, seed }))).toContain('How sure you are: low');
+    // Seeds where every draw came up empty: exactly one note beyond the always-lines.
+    const empty = SEEDS.filter((x) => { const v = slantOf(x, { ...FACTS.facts, saw: [] }); return [v.seen, v.season, v.becomes, v.comp, v.sure, v.colleague].filter(Boolean).length === 1; });
+    expect(empty.length).toBeGreaterThan(0);
+  });
+});
+
+describe('what he has said lately about other players (Task 10)', () => {
+  it('a block of up to four lines, newest last, and the line about not starting the same way; none when he has said nothing', () => {
+    const lately = ['One.', 'Two.', 'Three.', 'Four.', 'Five.'];
+    const p = promptFor({ ...FACTS, seed: 'x', lately });
+    expect(p.split('\n').slice(-6)).toEqual(['Things you said to him lately about other players:', 'Two.', 'Three.', 'Four.', 'Five.', 'Do not start the way any of those start, and do not reuse their turns of phrase.']);
+    expect(promptFor({ ...FACTS, seed: 'x', lately: [] })).not.toContain('lately');
+    expect(promptFor({ ...FACTS, seed: 'x' })).not.toContain('lately');
+    for (const kind of ['trip', 'again', 'draft', 'near', 'gone'] as const) {
+      const m = promptForMessage({ ...FACTS, seed: 'x', lately: ['Six.'] }, { kind, before: [{ date: '2027-01-10', text: 'About him.' }], meant: 'Take him.' });
+      expect(m.split('\n').slice(-3), kind).toEqual(['Things you said to him lately about other players:', 'Six.', 'Do not start the way any of those start, and do not reuse their turns of phrase.']);
+      expect(m).toContain('What you told him before:');
+    }
   });
 });
 

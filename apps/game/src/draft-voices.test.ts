@@ -48,7 +48,7 @@ describe('an early line at the table (Task 15)', () => {
       expect(a.k).toBe(`${plainK}|early`);
       expect(a.k).not.toBe(plainK);
       expect(a.prompt).toContain('This pick is too early for him');
-      expect(a.prompt).toContain(early === 'next' ? "wait for your team's next pick" : 'move down a few spots');
+      expect(a.prompt).toContain(early === 'next' ? "wait for a later pick of your team's" : 'move down a few spots');
       expect(a.prompt).not.toContain('you would not wait for him');
       // A kept answer is for its own key only: the early line takes no plain line's words.
       expect(keepAi(st2, em.id, plainK, 'Take him now.')).toBe(st2);
