@@ -1,7 +1,7 @@
 /**
  * How a computer team answers a deal (trades): `answer` is the one function the GM's proposals and (later) the teams' own talks go through. A team says yes when, by its own
  * values, what it gets (best asset whole, the rest faded, a body beyond those it sends costing a roster spot) is `margin` above what it gives, and by plain values (a man it gets with its own spring) it loses
- * no more than `sanity`; its best men are not for sale. `whatItTakes` and `bestOffers` search the GM's and the other teams' assets for a deal that answer takes; `blockOf` is
+ * no more than `sanity` (a team at its limit counts a man it values below 0 at that value when it gives him); its best men are not for sale. `whatItTakes` and `bestOffers` search the GM's and the other teams' assets for a deal that answer takes; `blockOf` is
  * the men a team would move. Another team's values never leave this package. Nothing here draws from a stream. Every value is kept per state object (states are replaced, never edited).
  */
 import { capNext, upperFor } from './market';
@@ -14,6 +14,7 @@ import type { Answer, Asset, BlockEntry, ClubState, Deal, LeaguePlayer, LeagueSt
 
 const A = TUNING.trade.ai;
 const D = TUNING.trade.deal;
+const DAY = TUNING.trade.day;
 const DRESS = { F: TUNING.dress.forwards, D: TUNING.dress.defence, G: TUNING.dress.goalies };
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -220,6 +221,9 @@ const starOf = (st: LeagueState, t: string, a: Asset): LeaguePlayer | undefined 
   return p !== undefined && youngStar(p) ? p : undefined;
 };
 
+/** A team is at its limit when its next-season payroll is `tight` of the upper limit or more; `cap()` in trade-day.ts picks its shedders by this and `weigh` reads a shed the same way. */
+export const atLimit = (st: LeagueState, clubId: string): boolean => capNext(st, clubId) >= upperFor(st) * DAY.tight;
+
 /** What the team `t` makes of giving `gives` and getting `gets`. `floor`: the cap trade's taker counts salary under the lower limit as a gain. */
 function weigh(st: LeagueState, t: string, gives: Asset[], gets: Asset[], floor = false): Weighed {
   const raw = gets.map((a) => val(st, t, a));
@@ -233,7 +237,12 @@ function weigh(st: LeagueState, t: string, gives: Asset[], gets: Asset[], floor 
   get -= A.spot * Math.max(0, bodies);
   let give = 0, plainGive = 0, plainGet = 0;
   // A young star it gives counts `starPrice` times what he is worth to it.
-  for (const a of gives) { const k = starOf(st, t, a) === undefined ? 1 : A.starPrice; give += k * val(st, t, a); plainGive += k * plain(st, a); }
+  // A team at its limit that sheds an asset it values below 0 counts it at the lower of its plain value and its own (the plain view does not see the squeeze).
+  const tight = atLimit(st, t);
+  for (const a of gives) {
+    const k = starOf(st, t, a) === undefined ? 1 : A.starPrice, v = val(st, t, a), pl = plain(st, a);
+    give += k * v; plainGive += k * (tight && v < 0 ? Math.min(pl, v) : pl);
+  }
   for (const v of soften(st, t, gives, gets, gets.map((a) => spring(st, t, a)))) plainGet += v;
   return { get, give, plainGet, plainGive };
 }

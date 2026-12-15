@@ -1003,3 +1003,65 @@ describe('a team does not pay for a man with a better man (task 11)', () => {
     }
   });
 });
+
+describe('a team at its limit weighs a shed the same in an answer as in an offer', () => {
+  const tightNow = (s: LeagueState, id: string): boolean => capNext(s, id) >= upperFor(s) * TUNING.trade.day.tight;
+  type Found = { s: LeagueState; team: string; man: Asset; pick: Asset; best: Asset | undefined };
+  /** Real leagues as DET, day steps: the first state (bounded search) with a club for which `want(club state)` gives a man it values below 0, a pick, own sum at or below 0 and plain sum above 0. */
+  function find(tight: boolean, accept: (s: LeagueState, team: string, man: Asset, pick: Asset) => boolean): Found {
+    for (const seed of [1, 2, 3]) {
+      let s = newLeague(leagueFile(), 'DET', seed, { growth: true, prospects: file, market: true, trades: true, picks: picksFile() });
+      const sim = fakeSim();
+      for (let d = 0; d < 80; d++) {
+        s = simUntil(s, sim, 'day', () => {});
+        for (const c of s.clubs) {
+          if (c.id === 'DET' || tightNow(s, c.id) !== tight) continue;
+          const picks = picksOf(s, c.id).map(asPick);
+          for (const p of c.players) {
+            const m = asP(p.id);
+            if (V(s, c.id, m) >= 0) continue;
+            for (const k of picks) {
+              const own = V(s, c.id, m) + V(s, c.id, k), pl = plainValue(s, m) + plainValue(s, k);
+              if (own <= 0 && pl > 0 && accept(s, c.id, m, k)) return { s, team: c.id, man: m, pick: k, best: picks.slice().sort((x, y) => V(s, c.id, y) - V(s, c.id, x))[0] };
+            }
+          }
+        }
+      }
+    }
+    throw new Error('no such state in the search');
+  }
+  const put = (f: Found, gets: Asset[]): Deal => deal('DET', f.team, [], gets);
+  const open = (s: LeagueState, d: Deal): boolean => cannotTrade(s, d) === null;
+
+  it('puts a tight team\'s shed (a man it values below 0 and a pick, own sum at or below 0) as a yes, where it was refused by plain values', () => {
+    // The plain view alone (man and pick) is above 0; counting the man at his own value (below 0) it is not.
+    const f = find(true, (s, t, m, k) => open(s, deal('DET', t, [], [m, k])) && !wontSell(s, t).has((m as { id: string }).id) && Math.min(plainValue(s, m), V(s, t, m)) + plainValue(s, k) <= 0);
+    const a = answer(f.s, f.team, put(f, [f.man, f.pick]));
+    expect(a).toEqual({ yes: true });
+  });
+
+  it('refuses the same two assets given by a team that is not at its limit', () => {
+    const f = find(false, (s, t, m, k) => open(s, deal('DET', t, [], [m, k])) && !wontSell(s, t).has((m as { id: string }).id));
+    expect(tightNow(f.s, f.team)).toBe(false);
+    const a = answer(f.s, f.team, put(f, [f.man, f.pick]));
+    expect(a.yes).toBe(false);
+  });
+
+  it('still refuses a tight team\'s shed with a pick so good that its own sum is above 0', () => {
+    const bestOf = (s: LeagueState, t: string): Asset => picksOf(s, t).map(asPick).sort((x, y) => V(s, t, y) - V(s, t, x))[0]!;
+    const f = find(true, (s, t, m) => open(s, deal('DET', t, [], [m, bestOf(s, t)])) && !wontSell(s, t).has((m as { id: string }).id) && V(s, t, m) + V(s, t, bestOf(s, t)) > 0);
+    const best = picksOf(f.s, f.team).map(asPick).sort((x, y) => V(f.s, f.team, y) - V(f.s, f.team, x))[0]!;
+    expect(V(f.s, f.team, f.man) + V(f.s, f.team, best)).toBeGreaterThan(0);
+    const a = answer(f.s, f.team, put(f, [f.man, best]));
+    expect(a.yes).toBe(false);
+  });
+
+  it('still says "Nothing in it for us" to a tight team giving a man it values above 0 for nothing', () => {
+    const f = find(true, () => true);
+    const c = club(f.s, f.team);
+    const keep = wontSell(f.s, f.team);
+    const dear = c.players.filter((p) => !keep.has(p.id) && V(f.s, f.team, asP(p.id)) > 0 && open(f.s, deal('DET', f.team, [], [asP(p.id)])))[0];
+    expect(dear).toBeDefined();
+    expect(answer(f.s, f.team, put(f, [asP(dear!.id)]))).toEqual({ yes: false, reason: 'Nothing in it for us' });
+  });
+});

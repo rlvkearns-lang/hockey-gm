@@ -477,7 +477,7 @@ export const TUNING = {
     deal: { pieces: 5, kept: 3, shares: [0.25, 0.5], noGo: 10, record: 120 },
     /**
      * A computer team's answer (trade-ai.ts): yes when what it gets, `fade`d by rank (best whole, the rest less; a burden counts as it is) less `spot` points for each man beyond those it sends,
-     * is `margin` above what it gives, and by plain values (a man it gets with its own spring) it loses no more than `sanity`. Not for sale: its `keepBest` men (a rebuilding team: its `youngBest` best of `youngAge` or under, and its
+     * is `margin` above what it gives, and by plain values (a man it gets with its own spring) it loses no more than `sanity` (a team at its limit counts a man it values below 0 at that value when it gives him). Not for sale: its `keepBest` men (a rebuilding team: its `youngBest` best of `youngAge` or under, and its
      * `bestProspects` best prospects), any team's man of `starAge` or under rated `starOverall` or more, a man it got within `holdDays` (a young star is not on offer by itself, but asked for he counts `starPrice` times what he is worth to his team, and is not refused). A refusal for value within `counterGap` of what it gives
      * names a counter. `offerDays`: how long an offer to the GM waits. An offer for a man (`offerFor`) aims at `share` of what he is worth to the buyer: `shareLow` for a man whose fair price is
      * `shareFrom` of the limit or less, in a line up to 1 at `shareTo`; a piece worth under `dust` of that aim goes in only when it is what makes the seller say yes. A team does not pay for a man with a better one

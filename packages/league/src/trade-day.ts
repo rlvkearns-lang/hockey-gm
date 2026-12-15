@@ -11,7 +11,7 @@ import { places } from './standings';
 import { pushNews } from './season';
 import { TUNING } from './tuning';
 import { cannotTrade, deadlineDay, listOf, makeTrade, moved, tradeOpen, tradeStamp, tradeStep } from './trade';
-import { answer, assetKey, coreOf, dealKey, heldFor, offerFor, ownAssets, plain, untouchable, val } from './trade-ai';
+import { answer, assetKey, atLimit, coreOf, dealKey, heldFor, offerFor, ownAssets, plain, untouchable, val } from './trade-ai';
 import { directionIn, fills, needsOf, playerValue } from './trade-value';
 import { offerSaid } from './trade-talk';
 import type { Asset, ClubState, Deal, LeaguePlayer, LeagueState, TradeOffer, TradeRecord } from './types';
@@ -266,7 +266,7 @@ function hockey(st: LeagueState, r: () => number, step: Step, staff: boolean, w:
 
 function cap(st: LeagueState, r: () => number, step: Step, staff: boolean, w: (id: string) => number): Plan | null {
   const upper = upperFor(st);
-  const tight = starters(st, staff).filter((c) => capNext(st, c.id) >= upper * T.tight);
+  const tight = starters(st, staff).filter((c) => atLimit(st, c.id));
   if (tight.length === 0) return null;
   const A = pickBy(r, tight, (c) => w(c.id));
   const hold = untouchable(st, A.id), core = coreOf(st, A.id);
