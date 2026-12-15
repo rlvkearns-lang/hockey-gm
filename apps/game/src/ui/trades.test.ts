@@ -1358,6 +1358,38 @@ describe('the deal is kept', () => {
     expect($$(back, '.tr-asset')).toHaveLength(0);
   });
 
+  it('the address of the draft\'s own team, or of the offer it was worked from, restores it; another team or offer does not', async () => {
+    const o = open('start');
+    const { mine, theirs } = await build(o);
+    const same = await tradesAt(o, ['TOR']);
+    expect(teamOf(same)).toBe('TOR');
+    expect(mineBox(same).map((l) => l.dataset.key)).toEqual([keyOf(mine.asset)]);
+    expect(theirBox(same).map((l) => l.dataset.key)).toEqual([keyOf(theirs.asset)]);
+    expect($<HTMLSelectElement>(same, '.tr-box.mine select[data-act="keep"]').value).toBe('25');
+    const other = await tradesAt(o, ['CHI']);
+    expect(teamOf(other)).toBe('CHI');
+    expect($$(other, '.tr-asset')).toHaveLength(0);
+
+    const p = open('offer');
+    const offers = trades(p, null).offers;
+    const offer = offers[0]!;
+    const loadedPage = await tradesAt(p, ['offer', String(offer.id)]);
+    // He worked on it: one piece off his side.
+    await click($(loadedPage, '.tr-box.mine [data-act="remove"]'));
+    const worked = mineBox(loadedPage).length;
+    expect(worked).toBe(offer.card.deal.gets.length - 1);
+    const back = await tradesAt(p, ['offer', String(offer.id)]);
+    expect(mineBox(back)).toHaveLength(worked);
+    expect(teamOf(back)).toBe(offer.from);
+    // Another offer's address loads that offer as sent.
+    const q = open('offer');
+    const qo = trades(q, null).offers[0]!;
+    const fresh = await tradesAt(q, ['offer', String(qo.id)]);
+    await click($(fresh, '.tr-box.mine [data-act="remove"]'));
+    const stale = await tradesAt(q, ['offer', String(qo.id + 99)]);
+    expect($$(stale, '.tr-asset')).toHaveLength(0);
+  });
+
   it('an offer accepted drops it', async () => {
     const o = open('offer');
     const offer = trades(o, null).offers[0]!;

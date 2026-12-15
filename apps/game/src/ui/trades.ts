@@ -63,6 +63,8 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   /** The words of a piece when its row is not in the lists (a loaded offer whose man has gone). */
   const labels = new Map<string, string>();
   let loaded: number | null = null;
+  /** The offer the deal came from, still named after he has changed it (the draft keeps it for the offer's address). */
+  let origin: number | null = null;
   let chk: DealCheck | null = null;
   let ans: Answer | null = null;
   let found: Found | null = null;
@@ -86,7 +88,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   const user = v.mine.id;
   // The deal is kept for this game (this team, seed and season) while the GM looks at a player; a new game or a load drops it (the client does).
   const gameKey = `${user}|${app.summary?.seed ?? ''}|${app.summary?.season ?? ''}`;
-  const keep = (): void => { saveTradeDraft(app, gameKey, { team, gives, gets, loaded, labels: [...labels] }); };
+  const keep = (): void => { saveTradeDraft(app, gameKey, { team, gives, gets, loaded, origin, labels: [...labels] }); };
   const dealOf = (): Deal => ({ from: user, to: team!, gives, gets });
   const refetch = async (t: string | null): Promise<void> => { v = await app.client.get({ kind: 'trades', with: t }); };
 
@@ -109,7 +111,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     gets = deal.gets.map((a) => ({ ...a }));
     deal.gives.forEach((a, i) => { const l = lines?.gives[i]; if (l !== undefined) labels.set(keyOf(a), l); });
     deal.gets.forEach((a, i) => { const l = lines?.gets[i]; if (l !== undefined) labels.set(keyOf(a), l); });
-    loaded = offer;
+    loaded = offer; origin = offer;
     await refetch(t);
     await recheck();
     keep();
@@ -120,19 +122,22 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   const carried = takeCarried();
   if (carried !== null) {
     if (carried.team === null) { gives = carried.gives; await recheck(); } else await loadDeal(carried.team, carried, carried.lines);
-  } else if (args[0] === 'offer') {
-    const o = v.offers.find((x) => x.id === Number(args[1]));
-    if (o !== undefined) await loadOffer(o);
-  } else if (args[0] !== undefined && v.teams.some((t) => t.id === args[0])) {
-    team = args[0]!;
-    await refetch(team);
-  } else if (args[0] === undefined) {
+  } else {
+    // His draft comes back at the plain address, at the address of its own team and at the address of the offer it was worked from; any other address starts fresh.
     const d = readTradeDraft(app, gameKey);
-    if (d !== null) {
+    const mine = d !== null && (args[0] === undefined || (args[0] === 'offer' ? d.origin === Number(args[1]) : d.team === args[0]));
+    if (mine) {
       gives = d.gives; gets = d.gets;
       for (const [k, l] of d.labels) labels.set(k, l);
       loaded = d.loaded !== null && v.offers.some((o) => o.id === d.loaded) ? d.loaded : null;
+      origin = d.origin;
       if (d.team !== null && v.teams.some((t) => t.id === d.team)) { team = d.team; await refetch(team); }
+    } else if (args[0] === 'offer') {
+      const o = v.offers.find((x) => x.id === Number(args[1]));
+      if (o !== undefined) await loadOffer(o);
+    } else if (args[0] !== undefined && v.teams.some((t) => t.id === args[0])) {
+      team = args[0]!;
+      await refetch(team);
     }
   }
 
@@ -289,7 +294,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
           if (n !== pickSeq) return;
           v = fresh; team = next;
           for (const a of gets) labels.delete(keyOf(a));
-          gets = []; loaded = null; chk = null; ans = null; found = null; adding = null;
+          gets = []; loaded = null; origin = null; chk = null; ans = null; found = null; adding = null;
           keep();
           await recheck();
           if (n === pickSeq) paint();

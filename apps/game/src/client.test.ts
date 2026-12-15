@@ -51,11 +51,11 @@ describe('a new game or a load', () => {
   it('drops the Trades page\'s draft', async () => {
     const c = new Client({ file: leagueJson as unknown as LeagueFile });
     const app = {};
-    saveTradeDraft(app, 'k', { team: 'TOR', gives: [], gets: [], loaded: null, labels: [] });
+    saveTradeDraft(app, 'k', { team: 'TOR', gives: [], gets: [], loaded: null, origin: null, labels: [] });
     expect(readTradeDraft(app, 'k')).not.toBeNull();
     await c.newGame('TOR', 21);
     expect(readTradeDraft(app, 'k')).toBeNull();
-    saveTradeDraft(app, 'k', { team: 'TOR', gives: [], gets: [], loaded: null, labels: [] });
+    saveTradeDraft(app, 'k', { team: 'TOR', gives: [], gets: [], loaded: null, origin: null, labels: [] });
     const json = await c.get({ kind: 'save' });
     await c.load(json as unknown as string);
     expect(readTradeDraft(app, 'k')).toBeNull();
