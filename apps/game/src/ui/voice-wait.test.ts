@@ -187,4 +187,30 @@ describe('the writing mark', () => {
     expect(got).toEqual(['2:Said.', '1:built-in 1']);
     expect(r.textContent).toBe('built-in 1Said.');
   });
+  it('a host whose use(sample) never settles: after 15 seconds every marked line says its built-in words', async () => {
+    (globalThis as { claude?: unknown }).claude = { use: () => new Promise(() => {}) };
+    const r = root(), lines = mk(3);
+    draw(r, lines);
+    void askLines(app, r, lines);
+    await tick();
+    expect(r.querySelectorAll('.voice-wait')).toHaveLength(3);
+    await vi.advanceTimersByTimeAsync(15000);
+    expect(r.querySelector('.voice-wait')).toBeNull();
+    expect(r.textContent).toBe('built-in 1built-in 2built-in 3');
+    draw(r, lines);
+    expect(r.querySelector('.voice-wait')).toBeNull();
+  });
+  it('a refusal on one line while a sibling never answers: all three say their built-in words at once', async () => {
+    const open: { no: (e: unknown) => void }[] = [];
+    hostOf(() => new Promise((_ok, no) => { open.push({ no }); }));
+    const r = root(), lines = mk(3);
+    draw(r, lines);
+    void askLines(app, r, lines);
+    await tick();
+    expect(open).toHaveLength(3);
+    open[0]!.no({ code: 'not_granted' });
+    await tick();
+    expect(r.querySelector('.voice-wait')).toBeNull();
+    expect(r.textContent).toBe('built-in 1built-in 2built-in 3');
+  });
 });

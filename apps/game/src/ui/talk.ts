@@ -55,10 +55,13 @@ export async function askLines<L extends { id: number; text: string; ai: TalkLin
     }
   };
   const settle = (l: L): void => { show(l, l.text, true); };
+  // The 15 seconds run from the drawing: the clock of each marked line starts before anything is awaited.
+  for (const l of want) if (isWriting(msgKey(l))) startClock(msgKey(l), () => { settle(l); });
+  /** Nothing more is asked: every line still on a mark says its built-in words at once. */
+  const giveUp = (): void => { for (const l of want) { if (!flying.has(msgKey(l))) stopClock(msgKey(l)); settle(l); } };
   const sample = isRefused() ? null : await sampleOf();
-  if (sample === null) { for (const l of want) settle(l); return; }
+  if (sample === null) { giveUp(); return; }
   const queue = want.filter((l) => !timedOut.has(msgKey(l)) && !failed.has(msgKey(l)));
-  for (const l of queue) startClock(msgKey(l), () => { settle(l); });
   const ask = async (l: L): Promise<void> => {
     const ai = l.ai;
     if (ai === null) return;
@@ -68,12 +71,12 @@ export async function askLines<L extends { id: number; text: string; ai: TalkLin
     try {
       const got = await askScout(sample, ai.prompt);
       if (got === null) { failed.add(key); settle(l); return; }
-      if ('refused' in got) { setRefused(); return; }
+      if ('refused' in got) { setRefused(); giveUp(); return; }
       const kept = await app.client.talkAi(l.id, ai.k, got.text);
       if (!kept.kept) { failed.add(key); settle(l); return; }
       if (app.summary !== null) void autosave(app.summary);
       // Too late: the words on screen stay as they are (the worker has the answer for the next time).
-      if (timedOut.has(key)) return;
+      if (timedOut.has(key) || isRefused()) return;
       l.text = got.text;
       l.ai = null;
       show(l, got.text, false);
