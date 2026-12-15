@@ -289,3 +289,9 @@ Comment on Find a trade, on Edmonton's offer for Filip Hronek (Evan Bouchard): "
 Cause: a team builds its offer from any man of its own who fills no need and is not one of its three keepers. A star on a big contract is worth little to his own team by the value sums, so he goes in as a cheap piece. Same thing found at the start: Tampa Bay paying for Demko, or for a back-up, with Vasilevskiy; Dallas paying for Oleksiak with Harley; New Jersey paying for Linus Karlsson with Hischier.
 
 **[my call]** A team does not pay for a man with a man rated higher than him. One exception: a rebuilding team may pay with a man of 28 or more who is older than the man it gets (a veteran for a younger man). The GM can still offer for anyone himself. The deeper cause (stars on big contracts valued too low by their own teams) stays with the price task.
+
+## The year's biggest trades and signings (owner, 2026-12-15)
+
+"at the end of the season add a summary of biggest trades and signings"
+
+**[my call]** When the season ends, the Off-season page shows the five biggest trades and the five biggest signings of the year, whole league. The year runs from the summer before the season to its final: trades made during the season, signings of the summer before it and any made during it. A trade's size is the bigger side by what the teams made of it; a signing's size is its total money. Rows are marks and names (date, team logos, who went where; name, team, "7 YR · $9.5M", a UFA or RE-SIGNED badge). His own team's rows carry the accent bar. The lists are kept with the season in the save, so a later history page can show every year.
