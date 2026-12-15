@@ -11,7 +11,8 @@ import { clockText, currentClock, DRAFT_CLOCK, pace, secondsLeft, startClock, ta
 import type { DraftBoardView, DraftDayView } from '../protocol';
 import { autosave } from '../store';
 import type { App } from './app';
-import { h } from './dom';
+import { chip, clubName, h } from './dom';
+import { logoMark } from './logos';
 import { goOnToContracts } from './lottery';
 
 /** Whose pick has the clock now: null when the user's team is not on the clock, auto draft is on or the draft is over. */
@@ -39,7 +40,7 @@ let unsaved = 0;
 const SAVE_EVERY = 8;
 
 /** A new game or a load is sent: the wait is dropped and the clock's requests are held until it settles. */
-export function holdForGame(): void { loading++; epoch++; dropRivalWait(); failed = null; unsaved = 0; }
+export function holdForGame(): void { loading++; epoch++; dropRivalWait(); failed = null; unsaved = 0; showClock(); }
 export function releaseGame(): void { loading = Math.max(0, loading - 1); }
 
 /** The Draft page gives the ticker its redraw (a staff pick redraws the page from the reply). */
@@ -107,12 +108,18 @@ export function runningSeconds(now = Date.now()): number | null {
   return active === null || c === null || c.year !== active.year || c.overall !== active.overall ? null : secondsLeft(c, now);
 }
 
-/** The step link's tail: " · 2:41" while his clock runs, " · COL 2:41" while another team's does, else nothing. */
-export const barClockText = (now = Date.now()): string => {
+/** The live draft as the bar and the side menu show it: the team on the clock and its seconds; null when nothing runs (one rule for both). */
+function liveClock(now = Date.now()): { club: string; seconds: number; mine: boolean; timedOut: boolean } | null {
   const s = runningSeconds(now);
-  if (s !== null) return ` · ${clockText(s)}`;
+  if (s !== null) return { club: lastDay?.onClock?.club ?? '', seconds: s, mine: true, timedOut: false };
   const r = rivalNow(now);
-  return r === null ? '' : ` · ${r.club} ${clockText(r.seconds)}`;
+  return r === null ? null : { club: r.club, seconds: r.seconds, mine: false, timedOut: r.timedOut };
+}
+
+/** The step link's tail: " \u00B7 2:41" while his clock runs, " \u00B7 COL 2:41" while another team's does, else nothing. */
+export const barClockText = (now = Date.now()): string => {
+  const l = liveClock(now);
+  return l === null ? '' : l.mine ? ` \u00B7 ${clockText(l.seconds)}` : ` \u00B7 ${l.club} ${clockText(l.seconds)}`;
 };
 /** The top bar's span for the clock (empty when none runs). */
 export const barClock = (): HTMLElement => h('span', { class: 'bar-clock', 'data-clock': 'bar' }, barClockText());
@@ -140,12 +147,58 @@ export function bandRival(): { count: HTMLElement; mark: HTMLElement | null; isI
   };
 }
 
+/** The Draft link of the side menu (the rail and the Menu page): marked so the clock can be put in it and taken out. */
+export const draftLinkAttrs = { 'data-draft-link': '' };
+
+/** Puts the team on the clock and its time at the right of a Draft link, or takes them away; the team's mark is replaced only when the team changes. */
+export function railSync(link: HTMLElement, now = Date.now()): void {
+  const l = liveClock(now);
+  let el = link.querySelector<HTMLElement>(':scope > .rail-clock');
+  if (l === null) { el?.remove(); return; }
+  if (el === null) {
+    el = h('span', { class: 'rail-clock', 'data-clock': 'rail' }, h('span', { class: 'rc-team', role: 'img' }), h('span', { class: 'rc-time num' }));
+    link.append(el);
+  }
+  el.classList.toggle('mine', l.mine);
+  const team = el.querySelector<HTMLElement>('.rc-team')!;
+  if (team.dataset.club !== l.club) {
+    team.dataset.club = l.club;
+    team.setAttribute('aria-label', clubName(l.club));
+    team.replaceChildren(logoMark(l.club, 's') ?? chip(l.club));
+  }
+  el.querySelector<HTMLElement>('.rc-time')!.textContent = clockText(l.seconds);
+  const out = el.querySelector<HTMLElement>('.rc-out');
+  if (l.timedOut && out === null) el.append(h('span', { class: 'rc-out' }, 'Time out'));
+  else if (!l.timedOut) out?.remove();
+}
+
+/** The band under the top bar: his team is on the clock (auto draft off) and the Draft page is not the page showing. Drawn once, kept across pages. */
+let callEl: HTMLElement | null = null;
+function callSync(s: number | null, now: number): void {
+  const c = lastDay?.onClock ?? null;
+  const want = s !== null && loading === 0 && c !== null && !onDraftPageNow();
+  if (!want) { callEl?.remove(); callEl = null; return; }
+  if (callEl === null || !callEl.isConnected) {
+    callEl?.remove();
+    callEl = h('div', { class: 'clock-call', role: 'alert' },
+      h('span', { class: 'cc-k' }, 'ON THE CLOCK'), h('span', { class: 'cc-pick' }), h('span', { class: 'num cc-time', 'data-clock': 'call' }),
+      h('a', { class: 'btn', href: '#/draft' }, 'Draft'));
+    (document.querySelector('header.topbar') ?? document.body).append(callEl);
+  }
+  callEl.querySelector('.cc-pick')!.textContent = `R${c.round} \u00B7 ${c.overall}`;
+  callEl.querySelector('.cc-time')!.textContent = clockText(s);
+  void now;
+}
+
 /** Writes the clock into every place that shows it. */
 export function showClock(now = Date.now()): void {
   const s = runningSeconds(now);
+  for (const link of document.querySelectorAll<HTMLElement>('[data-draft-link]')) railSync(link, now);
+  callSync(s, now);
   for (const el of document.querySelectorAll<HTMLElement>('[data-clock]')) {
     const kind = el.dataset.clock;
     if (kind === 'bar') el.textContent = barClockText(now);
+    else if (kind === 'call') el.textContent = s === null ? '' : clockText(s);
     else if (kind === 'band') { el.textContent = s === null ? '' : clockText(s); el.classList.toggle('low', s !== null && s < 30); }
     else if (kind === 'rival') { const r = rivalNow(now); el.textContent = r === null ? '' : clockText(r.seconds); }
     else if (kind === 'rival-in') el.hidden = !(rivalNow(now)?.due ?? false);
@@ -229,4 +282,4 @@ export async function syncFromWorker(app: App): Promise<void> {
 }
 
 /** Forget what the page holds of the running clock (a test starts afresh). */
-export function resetDraftClockUi(): void { active = null; firing = false; repaint = null; draftRoot = null; rival = null; carry = null; lastDay = null; loading = 0; failed = null; unsaved = 0; }
+export function resetDraftClockUi(): void { callEl?.remove(); callEl = null; active = null; firing = false; repaint = null; draftRoot = null; rival = null; carry = null; lastDay = null; loading = 0; failed = null; unsaved = 0; }

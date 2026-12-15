@@ -40,6 +40,22 @@ h3 { font: 600 11px/1.2 var(--sans); letter-spacing: .14em; text-transform: uppe
 .empty { color: var(--faint); margin: 6px 0; }
 .strong-line { font: 600 15px/1.3 var(--sans); margin: 0 0 10px; }
 
+/* The live draft in the side menu, and the call when his team is on the clock */
+a[data-draft-link] { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.rail-clock { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: var(--muted); }
+.rail-clock .rc-team { display: inline-flex; align-items: center; }
+.rail-clock .rc-team .chip { min-width: 0; }
+.rail-clock .rc-time { font: 500 12px/1 var(--mono); }
+.rail-clock .rc-out { font: 500 10px/1 var(--mono); text-transform: uppercase; color: var(--faint); }
+.rail-clock.mine { color: var(--accent); }
+.rail-clock.mine::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex: none; }
+.clock-call { box-sizing: border-box; height: 40px; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 var(--pad); background: #e8b84a; color: #15171a; font: 600 12px/1 var(--mono); letter-spacing: .08em; white-space: nowrap; animation: call-in .2s ease-out; }
+.clock-call .cc-k { text-transform: uppercase; }
+.clock-call .cc-time { font: 700 15px/1 var(--mono); letter-spacing: 0; }
+.clock-call a.btn { margin: 0; padding: 4px 12px; min-height: 0; background: #15171a; color: #e8b84a; border-color: #15171a; font: 600 12px/1.2 var(--sans); }
+@keyframes call-in { from { transform: translateY(-100%); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .clock-call { animation: none; } }
+
 /* Top bar */
 .topbar { background: var(--bg); position: sticky; top: 0; z-index: 5; }
 .bar { max-width: 1440px; margin: 0; padding: 22px var(--pad) 14px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 26px; border-bottom: 1px solid var(--text); }

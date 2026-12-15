@@ -7,7 +7,7 @@
 import type { SimStop } from '@hockey/league';
 import { monthDay, ord, record, splitClub } from '../format';
 import type { Summary, TickersView } from '../protocol';
-import { barClock } from './draft-clock';
+import { barClock, draftLinkAttrs, railSync } from './draft-clock';
 import { clubName, clubTag, h, shortName } from './dom';
 import { logoMark } from './logos';
 import { leftWord } from './trade-card';
@@ -44,10 +44,11 @@ const RAIL_KEY = 'hockey-gm.rail';
 
 /** Every entry but Saves needs a game; before one exists it is a greyed label, not a link. */
 export function navEntry(n: { route: string; label: string }, s: Summary | null, route: string, cls: string): HTMLElement {
-  return s === null && n.route !== 'saves'
-    ? h('span', { class: `${cls} rail-off`, 'aria-disabled': 'true', title: 'Start a game first' }, n.label)
-    : h('a', { class: cls, href: `#/${n.route}`, 'aria-current': n.route === route ? 'page' : null }, n.label,
-      n.route === 'talk' && s !== null && s.unread > 0 ? h('span', { class: 'unread-badge', 'aria-label': `${s.unread} unread` }, String(s.unread)) : null);
+  if (s === null && n.route !== 'saves') return h('span', { class: `${cls} rail-off`, 'aria-disabled': 'true', title: 'Start a game first' }, n.label);
+  const a = h('a', { class: cls, href: `#/${n.route}`, 'aria-current': n.route === route ? 'page' : null, ...(n.route === 'draft' ? draftLinkAttrs : {}) }, n.label,
+    n.route === 'talk' && s !== null && s.unread > 0 ? h('span', { class: 'unread-badge', 'aria-label': `${s.unread} unread` }, String(s.unread)) : null);
+  if (n.route === 'draft') railSync(a);
+  return a;
 }
 
 function loadFolded(): Set<string> {

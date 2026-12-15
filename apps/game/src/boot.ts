@@ -34,7 +34,7 @@ import { forgetStaffForm, staffPage } from './ui/staff';
 import { talkPage } from './ui/talk';
 import { tradesPage } from './ui/trades';
 import { clearClock } from './draft-clock';
-import { dropRivalWait, holdForGame, releaseGame, startDraftClock, syncFromWorker } from './ui/draft-clock';
+import { dropRivalWait, holdForGame, releaseGame, showClock, startDraftClock, syncFromWorker } from './ui/draft-clock';
 import { prospectPage } from './ui/prospect';
 import { standingsPage } from './ui/standings';
 import { startBackGesture } from './ui/back-gesture';
@@ -326,6 +326,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     if (man) { const cur = trail.list[trail.at]; if (cur !== undefined) { const list = trail.list.slice(); list[trail.at] = { ...cur, from: app.from ?? null }; trail = { ...trail, list }; } }
     clear(main);
     main.append(root);
+    showClock(); // the call band follows the page: gone on the Draft page, back off it
     syncStatusHome(); // a page that took the status line into its own row leaves the home empty
     document.title = `${TITLES[r] ?? 'Hockey GM'} · Hockey GM`;
     if (stepped !== null) { try { window.scrollTo(0, stepped.scroll); } catch { /* not every host scrolls */ } }
