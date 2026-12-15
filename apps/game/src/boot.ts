@@ -240,6 +240,15 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     app.go(`#/${s.where}`);
   }
 
+  /** The step behind `where` once it is on screen: the step before the current one when it is already the current one (a redraw) or is being stepped to, else the current one (a visit). */
+  function backOf(where: string, stepped: boolean): { hash: string; label: string } {
+    const list = trail.list, behind = stepped || where === drawn ? list[trail.at - 1] : list[trail.at];
+    const first = behind?.where.split('/')[0] ?? '';
+    // Another thread, the New game screen or nothing behind: the list.
+    if (behind === undefined || first === 'new' || first === '' || ROUTES[first] === undefined || (first === 'talk' && behind.where.includes('/'))) return { hash: '#/talk', label: 'Talk' };
+    return { hash: `#/${behind.where}`, label: first === 'club' ? 'Roster' : NAV.find((n) => n.route === first)?.label ?? TITLES[first] ?? first };
+  }
+
   /** Where an address would be sent instead (no game: New game; a game: Home for an unknown or closed page), or null. */
   const redirectFor = (r: string): string | null => {
     if (app.summary === null) return NEEDS_NO_GAME.has(r) ? null : 'new';
@@ -284,6 +293,8 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     // A step back (or forward) onto a player's page: its back link names the page it named when he was there.
     if (man && stepping !== null && stepping.where === where) { const f = trail.list[trail.at]?.from; if (f !== undefined) app.from = f; }
     bar.update(app.summary, navFor(r, app.from));
+    // A Talk thread's way back: the step behind it on the trail (a thread opened from a page names that page), else the list.
+    app.back = r === 'talk' && args.length > 0 ? backOf(where, stepping !== null && stepping.where === where) : null;
     const n = ++drawing;
     const root = h('div', { class: `page page-${r}` });
     statusHome.append(statusEl);
@@ -344,7 +355,10 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     const a = (e.target as Element | null)?.closest?.('a[href^="#/"]');
     if (a === null || a === undefined || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     e.preventDefault();
-    app.go(a.getAttribute('href')!);
+    const href = a.getAttribute('href')!;
+    // A page's own back link that points at the step right behind this one steps back, as a swipe does: no new step is added.
+    if (a.closest('p.back') !== null && !app.busy && trail.at > 0 && trail.list[trail.at - 1]?.where === href.replace(/^#\/?/, '')) { stepTrail(-1); return; }
+    app.go(href);
   };
   let stopGesture = () => {};
   async function start(): Promise<void> {

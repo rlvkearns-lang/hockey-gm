@@ -20,6 +20,8 @@ export type App = {
   replaceAddress?(hash: string, page: HTMLElement): void;
   /** The last page shown that was not a player page (full hash and the word for its back link); null until one is. */
   from?: { hash: string; label: string } | null;
+  /** A Talk thread's own way back: the page he opened it from (the step behind it on the trail), else the list; null on any other page. */
+  back?: { hash: string; label: string } | null;
   storage: boolean;
   /** Shows a short status line (role=status). */
   status(text: string): void;

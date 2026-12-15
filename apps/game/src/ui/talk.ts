@@ -94,9 +94,11 @@ export async function askLines<L extends { id: number; text: string; ai: TalkLin
 }
 
 async function threadPage(app: App, root: HTMLElement, who: string): Promise<void> {
+  // His way back, as the page was asked for (the draw that follows moves on): the page he opened the thread from, else the list.
+  const back = app.back ?? { hash: '#/talk', label: 'Talk' };
   let v = await app.client.get({ kind: 'talkThread', who });
   const body = h('div', { class: 'thread' });
-  root.append(h('div', { class: 'thread-head' }, h('h1', null, v.name), v.job === '' ? null : h('div', { class: 'thread-job' }, v.job)), body);
+  root.append(h('p', { class: 'back' }, h('a', { href: back.hash }, '\u2039 ', back.label)), h('div', { class: 'thread-head' }, h('h1', null, v.name), v.job === '' ? null : h('div', { class: 'thread-job' }, v.job)), body);
 
   const toEnd = (): void => { try { (body.lastElementChild as HTMLElement | null)?.scrollIntoView({ block: 'end' }); } catch { /* no layout */ } };
   /** The offers this page has learned are gone (their man has moved on): their cards read lapsed whatever the worker still lists. */
