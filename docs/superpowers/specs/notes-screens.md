@@ -225,3 +225,12 @@ What a look at twelve reports shows today: up to eleven lines a player (two trai
 ## Stats page (owner, 2026-12-15)
 
 - Comment on the Stats page: "organize this a little better, move fights to the end, move up hits and blocks". Done: the skater columns run GP, G, A, P, +/−, P/GP, S, S%, HIT, BLK, TOI/GP, PPG, PPP, SHG, SHP, GWG, FO%, TK, GV, PIM, FGT. **[my call]** on the grouping (scoring, shots, hits and blocks, ice time, special teams, puck, penalties and fights last).
+
+## Team page columns (owner, 2026-12-15)
+
+- Comment on the Scratch button of the Team page: "get rid of this, ive nevere used it, takes up too much space. also just do a, g, and p, and then their contractand then maybe their other stats". The Scratch column goes from the Team page. Columns after name, position and rating: G, A, P, then the contract (cap hit, years left), then the other stats. **[my call]** Sitting a player moves to the Lineup page (the Lineup page's link to the roster for it goes).
+
+## Trades rows (owner, 2026-12-15)
+
+- Comment on "-28" in a deal row ("... $13.5M to 2027-28"): "change this to something like 1 YR. also add the hover feature". The line reads "LW · 22 · 92 · $13.5M · 1 YR" (years left, not the last season). The hover card works on Trades names from Version 67 (names became links).
+
