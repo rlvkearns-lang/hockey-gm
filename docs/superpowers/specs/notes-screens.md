@@ -238,3 +238,9 @@ What a look at twelve reports shows today: up to eleven lines a player (two trai
 ## Talk layout (owner, 2026-12-15)
 
 Asked: "make a few talk page drafts". Three boards went on the canvas (A Messages, B The door, C The feed). He chose: "Talk A Messages". The board is `docs/superpowers/design/night/NightTalkA.dc.html`; the design for the real game is `docs/superpowers/specs/2026-12-15-talk-layout-design.md`.
+
+## Draft: who is picking, the clock, and a call for his pick (owner, 2026-12-15)
+
+Comment on the side menu's "Draft" link: "while the draft is live, add a timer and whose picking now, and add an alert when its my pick".
+
+**[my call]** The side menu's Draft link shows the team on the clock (its logo) and the running clock while the draft is live, in the accent colour when it is his team. When his team comes on the clock and he is on another page, a slim accent band comes down on every page: ON THE CLOCK, the pick (R1 · 12), the clock, and a link to the Draft. No sound. It goes when the pick is made or he opens the Draft.
