@@ -50,14 +50,16 @@
  *   content as "from one summer's opening to the next" shifted half a year; season 1's summer is the first summer, the last year's summer is summer 10. The regular season is played a day at a time
  *   (`simUntil 'day'`) and the summer a step at a time (the measuring pass), and `breaches` is read on the state after each. Rows, each read on the first ten years:
  *     trades a year (mean; season and summer together); the share of a season's trades made in the last 14 days up to and including deadline day (the seasons pooled); first-round picks changing
- *     hands a year (every pick of round 1 in a deal, whoever's it was); trades with salary kept a year (one or more men kept); at the deadline (the last 14 days) the picks and prospects that move
+ *     hands a year (every pick of round 1 in a deal, whoever's it was); trades with salary kept a year (one or more men kept; band 3 to 26); at the deadline (the last 14 days) the picks and prospects that move
  *     to teams then in the bottom half of the league order, as a share of all that move (pooled); teams with no trade in a year (the worst year); the most players one team trades for in a year (any
  *     year); breaches (all days and summer steps of all years); champions who received a man by trade in the regular season and still have him at the end of the playoffs, of the ten seasons.
  *     Then (prices a fan believes): first-round picks given for a man rated under 82 a year (a first in the side that
  *     got such a man, the man not a prospect); pieces a side (mean, each side of each trade, empty sides left out);
  *     trades with a side of four or more pieces (% of trades); men of 23 or under rated 88 or more traded in the ten
- *     years (0). In the details: for trades in the last 14 days the median plain value returned for a man under 82 /
- *     82 to 86 / 87 or more and the share with a first, and twenty trades of year 1 in words, evenly spaced.
+ *     years (0); men rated 84 or more with term given for a depth rental in the ten years (round 2, at most 1: the side that gets a man
+ *     rated under 80 on an ending contract and no other man rated 80 or more, no prospect and no first gives a man rated 84 or more with two or more seasons after this one). In the details: for trades in the last 14 days the median plain value returned for a man under 82 /
+ *     82 to 86 / 87 or more and the share with a first, and twenty trades of year 1 in words, evenly spaced; men rated 90 or more on ending deals sold for one prospect or one pick not a first; the five
+ *     trades of the ten years in which a side loses most by plain value, what it gets counted with its own spring.
  * - long run (only with 20 or more seasons): the ten best skaters, mean of the last three seasons, within 1.5 of season
  *   1; the mean scoring leader of seasons 11 to 20 in 120 to 145.
  */
@@ -69,7 +71,7 @@ import { PENALTY_FACTS, simulateQuick, type SimResult, type SimSetup } from '@ho
 import { advanceMarket, breaches, closeSeason, deadlineDay, leagueOrder, isRookie, draftSim, goalieTotals, marketHit, minimumHit, nextUpper, openSummer, setDraftAuto, prospectAge, lockAge, newLeague, potentialOverall, saveToJson, simUntil, skaterTotals, startNextSeason, TUNING, type AwardPick, type CareersFile, type LeagueFile, type LeagueState, type PicksFile, type Prospect, type ProspectsFile, type Tier, type TradeRecord, type Asset, type LeaguePlayer, type MovedAsset } from '../src/index';
 import { gauss, streamOf } from '../src/growth';
 import { listOf } from '../src/trade';
-import { plainValue } from '../src/trade-value';
+import { plainValue, springValue } from '../src/trade-value';
 import { firstYear, nextSeasonLabel } from '../src/labels';
 import { gradeOfLeague } from '../src/places';
 import { draftYear } from '../src/draft';
@@ -169,6 +171,11 @@ export type TradeRec = {
   ending: { g: number; ret: number; first: boolean }[];
   /** The year's trades in words with each man's position, age, rating and contract (kept for the first year only). */
   words: string[];
+  /** Round 2: men rated 84 or more with two or more seasons after this one given by a side that gets only a depth rental (name, rating, date); the year's five trades in which a side loses most by plain value, what it gets counted with its own spring. */
+  termForDepth: string[];
+  /** Men rated 90 or more on an ending contract sold for one piece that is a prospect or a pick other than a first (in words). */
+  cheapStar: string[];
+  worst: { loss: number; give: number; side: string; words: string }[];
 };
 /** What the market did: the season start after the summer (teams' caps, contracts), and the summer's signings. */
 export type MarketRec = {
@@ -360,7 +367,7 @@ export function playSeed(file: LeagueFile, seed: number, seasons: number, onDayZ
           const order = leagueOrder(st), rank = (id: string) => order.indexOf(id) + 1;
           for (const r of fresh) {
             seasonTrades.push(r);
-            const look = readTrade(st, r);
+            const look = readTrade(st, r, was);
             looks.push(look);
             if (r.day >= dl - 13 && r.day <= dl) endingRet.push(...look.ending);
             lines.push(`${r.date} (#${rank(r.from)}) ${names.get(r.from)} trade ${listOf(r.gives)} to (#${rank(r.to)}) ${names.get(r.to)} for ${listOf(r.gets)} [${r.kind ?? '-'}]`);
@@ -414,7 +421,7 @@ export function playSeed(file: LeagueFile, seed: number, seasons: number, onDayZ
       if (summerTrades.length > 0) lastTrade = summerTrades[summerTrades.length - 1]!.id;
       for (const r of summerTrades) if (s < 2) lines.push(`${r.date} summer ${r.step ?? '-'} ${names.get(r.from)} trade ${listOf(r.gives)} to ${names.get(r.to)} for ${listOf(r.gets)} [${r.kind ?? '-'}]`);
       const all = [...seasonTrades, ...summerTrades];
-      for (const r of summerTrades) looks.push(readTrade(closed, r));
+      for (const r of summerTrades) looks.push(readTrade(closed, r, closed));
       const involved = new Set(all.flatMap((r) => [r.from, r.to]));
       const forCount = new Map<string, number>();
       const forKind = new Map<string, string>();
@@ -437,6 +444,8 @@ export function playSeed(file: LeagueFile, seed: number, seasons: number, onDayZ
         lowFirst: looks.filter((x) => x.lowFirst).length, pieces: looks.reduce((a, x) => a + x.pieces[0] + x.pieces[1], 0), sides: 2 * looks.length,
         big: looks.filter((x) => x.pieces[0] >= 4 || x.pieces[1] >= 4).length, youngStars: looks.flatMap((x) => x.young), ending: endingRet,
         words: s < 1 ? looks.map((x) => x.words) : [],
+        termForDepth: looks.flatMap((x) => x.termForDepth), cheapStar: looks.flatMap((x) => x.cheapStar),
+        worst: looks.map((x) => x.worst).sort((a, b) => b.loss - a.loss).slice(0, 5),
       };
     }
     if (s < 5) classes.push(closed.draft!.picks.map((k) => ({ round: k.round, id: k.prospect! })));
@@ -715,7 +724,7 @@ export function rows(recs: SeedRec[]): Row[] {
     per('Trades a league year (mean of the years; season and summer)', '40 to 100', 40, 100, (r) => mean(tr(r).map((x) => x.season + x.summer)), (x) => f(x, 1));
     per("Share of a season's trades made in the last 14 days up to the deadline (%)", '20 to 50', 20, 50, (r) => (100 * sum(tr(r), (x) => x.last14)) / Math.max(1, sum(tr(r), (x) => x.season)), (x) => f(x, 1));
     per('First-round picks changing hands a year', '4 to 15', 4, 15, (r) => mean(tr(r).map((x) => x.firstRound)), (x) => f(x, 1));
-    per('Trades with salary kept a year', '3 to 20', 3, 20, (r) => mean(tr(r).map((x) => x.kept)), (x) => f(x, 1));
+    per('Trades with salary kept a year', '3 to 26', 3, 26, (r) => mean(tr(r).map((x) => x.kept)), (x) => f(x, 1));
     per('At the deadline, picks and prospects moving to teams in the bottom half (%)', 'at least 65', 65, Infinity, (r) => (100 * sum(tr(r), (x) => x.dlMoves[0])) / Math.max(1, sum(tr(r), (x) => x.dlMoves[1])), (x) => f(x, 1));
     per('Teams with no trade in a year (the worst year)', 'at most 8', -Infinity, 8, (r) => Math.max(...tr(r).map((x) => x.noTrade)), (x) => f(x, 0));
     per('Most players one team trades for in a year (any year)', 'at most 9', -Infinity, 9, (r) => Math.max(...tr(r).map((x) => x.mostFor)), (x) => f(x, 0));
@@ -725,6 +734,7 @@ export function rows(recs: SeedRec[]): Row[] {
     per('Pieces a side (mean)', 'at most 2.0', -Infinity, 2.0, (r) => sum(tr(r), (x) => x.pieces) / Math.max(1, sum(tr(r), (x) => x.sides)), (x) => f(x, 2));
     per('Trades with a side of four or more pieces (%)', 'at most 10', -Infinity, 10, (r) => (100 * sum(tr(r), (x) => x.big)) / Math.max(1, sum(tr(r), (x) => x.sides / 2)), (x) => f(x, 1));
     per('Men of 23 or under rated 88 or more traded, in ten years', '0', 0, 0, (r) => sum(tr(r), (x) => x.youngStars.length), (x) => f(x, 0));
+    per('Men rated 84 or more with term given for a depth rental, in ten years', 'at most 1', -Infinity, 1, (r) => sum(tr(r), (x) => x.termForDepth.length), (x) => f(x, 0));
   }
   // The long run.
   if (recs.every((r) => r.seasons.length >= 20)) {
@@ -751,8 +761,8 @@ function assetOf(a: MovedAsset): Asset | null {
   return m === null ? null : { kind: 'pick', year: Number(m[1]), round: Number(m[2]), original: m[3]! };
 }
 const plainOf = (s: LeagueState, list: MovedAsset[]): number => list.reduce((t, a) => { const x = assetOf(a); if (x === null) return t; try { return t + plainValue(s, x); } catch { return t; } }, 0);
-/** One trade read on the state it was made in (the summer's on the closed state): task 4's readings. */
-function readTrade(s: LeagueState, r: TradeRecord): { lowFirst: boolean; pieces: [number, number]; young: string[]; ending: { g: number; ret: number; first: boolean }[]; words: string } {
+/** One trade read on the state after it (the summer's on the closed state): task 4's readings; `v`, the state its values are read on (the season's: the morning of its day, the men still with their teams and contracts). */
+function readTrade(s: LeagueState, r: TradeRecord, v: LeagueState): { lowFirst: boolean; pieces: [number, number]; young: string[]; ending: { g: number; ret: number; first: boolean }[]; words: string; termForDepth: string[]; cheapStar: string[]; worst: { loss: number; give: number; side: string; words: string } } {
   const rated = (id: string | undefined): number => Math.round(manIn(s, id)?.overall ?? 0);
   const lowSide = (given: MovedAsset[], got: MovedAsset[]): boolean => given.some((a) => a.kind === 'pick' && FIRST.test(a.text)) && !got.some((a) => a.kind === 'prospect' || (a.kind === 'player' && rated(a.id) >= 82));
   const young: string[] = [];
@@ -769,6 +779,11 @@ function readTrade(s: LeagueState, r: TradeRecord): { lowFirst: boolean; pieces:
       ending.push({ g: top < 82 ? 0 : top <= 86 ? 1 : 2, ret: plainOf(s, got), first: got.some((a) => a.kind === 'pick' && FIRST.test(a.text)) });
     }
   }
+  const cheapStar: string[] = [];
+  for (const [given, got] of [[r.gives, r.gets], [r.gets, r.gives]] as const) {
+    const star = given.map((a) => manIn(s, a.kind === 'player' ? a.id : undefined)).find((p) => p !== undefined && Math.round(p.overall) >= 90 && yearsLeft(s, p) <= 1);
+    if (star !== undefined && got.length === 1 && (got[0]!.kind === 'prospect' || (got[0]!.kind === 'pick' && !FIRST.test(got[0]!.text)))) cheapStar.push(`${star.name} ${Math.round(star.overall)} ${r.date} for ${got[0]!.text}`);
+  }
   const say = (a: MovedAsset): string => {
     if (a.kind === 'pick') return a.text;
     if (a.kind === 'prospect') return `${a.text} (prospect)`;
@@ -779,7 +794,22 @@ function readTrade(s: LeagueState, r: TradeRecord): { lowFirst: boolean; pieces:
     return `${a.text} (${p.position} ${p.age}, ${Math.round(p.overall)}, ${c}${a.keep !== undefined ? `, ${a.keep * 100}% kept` : ''})`;
   };
   const words = `${r.date}${r.step !== undefined && r.step !== 'season' ? ' ' + r.step : ''} ${r.from} give ${r.gives.map(say).join(' + ')} to ${r.to} for ${r.gets.map(say).join(' + ')} [${r.kind ?? '-'}]`;
-  return { lowFirst: lowSide(r.gives, r.gets) || lowSide(r.gets, r.gives), pieces: [r.gives.length, r.gets.length], young, ending, words };
+  // A depth rental bought with a good man with term: the side gets a man rated under 80 on an ending contract and no other man rated 80 or more, no prospect, no first, and gives a man rated
+  // 84 or more with two or more seasons after this one (in the summer: after the coming one).
+  const termForDepth: string[] = [];
+  for (const [given, got] of [[r.gives, r.gets], [r.gets, r.gives]] as const) {
+    const men = got.map((a) => (a.kind === 'player' ? manIn(s, a.id) : undefined));
+    const depth = men.some((p) => p !== undefined && Math.round(p.overall) < 80 && yearsLeft(s, p) <= 1);
+    const more = men.some((p) => p !== undefined && Math.round(p.overall) >= 80) || got.some((a) => a.kind === 'prospect' || (a.kind === 'pick' && FIRST.test(a.text)));
+    if (!depth || more) continue;
+    for (const a of given) { const p = manIn(s, a.kind === 'player' ? a.id : undefined); if (p !== undefined && Math.round(p.overall) >= 84 && yearsLeft(s, p) >= 3) termForDepth.push(`${p.name} ${Math.round(p.overall)} ${r.date}`); }
+  }
+  // The side that loses most by plain value, what it gets with its own spring (`springValue`), read on `v`.
+  const one = (t: string, list: MovedAsset[], get: boolean): number => list.reduce((sum, a) => { const x = assetOf(a); if (x === null) return sum; try { return sum + (get ? springValue(v, t, x) : plainValue(v, x)); } catch { return sum; } }, 0);
+  const sides = [{ t: r.from, give: one(r.from, r.gives, false), get: one(r.from, r.gets, true) }, { t: r.to, give: one(r.to, r.gets, false), get: one(r.to, r.gives, true) }].map((x) => ({ ...x, loss: x.give - x.get }));
+  const w = sides[0]!.loss >= sides[1]!.loss ? sides[0]! : sides[1]!;
+  const worst = { loss: w.loss, give: w.give, side: w.t, words };
+  return { lowFirst: lowSide(r.gives, r.gets) || lowSide(r.gets, r.gives), pieces: [r.gives.length, r.gets.length], young, ending, words, termForDepth, cheapStar, worst };
 }
 
 /** Men who are in two or more of the trades. */
@@ -824,6 +854,8 @@ export function details(recs: SeedRec[]): string {
       const med = (v: number[]): number => { const w = v.slice().sort((a, b) => a - b); return w.length === 0 ? NaN : w.length % 2 === 1 ? w[(w.length - 1) / 2]! : (w[w.length / 2 - 1]! + w[w.length / 2]!) / 2; };
       const ends = t.flatMap((x) => x.ending);
       out.push(`  last 14 days, men on ending contracts (pooled): ${['under 82', '82 to 86', '87 or more'].map((name, g) => { const v = ends.filter((e) => e.g === g); return `${name}: ${v.length} sold, median return ${f(med(v.map((e) => e.ret)), 1)} plain points, ${f((100 * v.filter((e) => e.first).length) / Math.max(1, v.length), 0)}% with a first`; }).join('; ')}`);
+      out.push(`  men rated 84+ with term given for a depth rental: ${t.flatMap((x) => x.termForDepth).join(', ') || 'none'}; men rated 90+ on ending deals sold for one prospect or one pick not a first: ${t.flatMap((x) => x.cheapStar).join(', ') || 'none'}`);
+      out.push(`  five trades in which a side loses most by plain value (its gets with its own spring), ten years: ${t.flatMap((x) => x.worst).sort((a, b) => b.loss - a.loss).slice(0, 5).map((x) => `\n    ${x.side} loses ${f(x.loss, 1)} of ${f(x.give, 1)}: ${x.words}`).join('')}`);
       out.push(`  first-round picks for a man under 82 a year ${t.map((x) => x.lowFirst).join(' ')}; pieces a side ${t.map((x) => f(x.pieces / Math.max(1, x.sides), 2)).join(' ')}; trades with a side of 4+ ${t.map((x) => x.big).join(' ')}; young stars traded: ${t.flatMap((x) => x.youngStars).join(', ') || 'none'}`);
     } else if (r.seasons[0]?.mk !== undefined) out.push(`  rule checks without trades, summers: ${r.seasons.map((x) => x.mk!.breaches.length).join(' ')}${r.seasons.some((x) => x.mk!.breaches.length > 0) ? ': ' + r.seasons.flatMap((x) => x.mk!.breaches).slice(0, 8).join('; ') : ''}`);
     out.push(`  top rookie (name, age, games, points; 82-game pace): ${r.seasons.map((s) => `${s.topRookie.name} ${s.topRookie.age} ${s.topRookie.gp}gp ${s.topRookie.p}p (${f(s.topRookie.pace, 0)})`).join('; ')}; rookies with 40+ ${r.seasons.map((s) => s.rookies40).join(' ')}`);

@@ -458,11 +458,11 @@ export const TUNING = {
      * A season of a man (trade-value.ts): `scale x (depth x max(0, q - replacement x min) + scarcity x max(0, q - star x min) + surplus x (q - cost))`, q his worth and cost his cap hit as
      * shares of the upper limit, min the minimum's share: a little for any man above replacement, most of it only above what July's market always has, the cap saved counted at `surplus`.
      * After an RFA's contract, each season until the one he is `TUNING.resign.ufaAge` counts at a fair price (no surplus) times `control`. This season's weight is
-     * `now x (playoffs + (1 - playoffs) x the share of the season left)`: a team that will play in the spring keeps `playoffs` of it to the deadline; `playoffs.plain` is the plain value's
-     * (no team: the sanity check of an answer reads it).
+     * `now x (playoffs + (1 - playoffs) x the share of the season left)`: a team that will play in the spring keeps `playoffs` of it to the deadline. The plain value has
+     * none; the sanity check of an answer reads a man the team gets with its own share (`springValue`).
      */
-    depth: 0.2, scarcity: 0.7, star: 5, surplus: 0.5, control: 0.8,
-    playoffs: { contending: 0.4, bubble: 0.25, retooling: 0, rebuilding: 0, plain: 0 },
+    depth: 0.2, scarcity: 1.0, star: 5, surplus: 0.6, control: 0.8,
+    playoffs: { contending: 0.75, bubble: 0.45, retooling: 0, rebuilding: 0 },
     replacement: 1.6, yearDiscount: 0.85, scale: 925,
     age: { riseTo: 25, rise: 1.05, levelTo: 29, fall: 0.94, oldFrom: 33, oldFall: 0.88 },
     now: { contending: 2.0, bubble: 1.3, retooling: 0.8, rebuilding: 0.5 },
@@ -474,14 +474,14 @@ export const TUNING = {
     deal: { pieces: 5, kept: 3, shares: [0.25, 0.5], noGo: 10, record: 120 },
     /**
      * A computer team's answer (trade-ai.ts): yes when what it gets, `fade`d by rank (best whole, the rest less; a burden counts as it is) less `spot` points for each man beyond those it sends,
-     * is `margin` above what it gives, and by plain values it loses no more than `sanity`. Not for sale: its `keepBest` men (a rebuilding team: its `youngBest` best of `youngAge` or under, and its
+     * is `margin` above what it gives, and by plain values (a man it gets with its own spring) it loses no more than `sanity`. Not for sale: its `keepBest` men (a rebuilding team: its `youngBest` best of `youngAge` or under, and its
      * `bestProspects` best prospects), any team's man of `starAge` or under rated `starOverall` or more, a man it got within `holdDays`. A refusal for value within `counterGap` of what it gives
      * names a counter. `offerDays`: how long an offer to the GM waits. An offer for a man (`offerFor`) aims at `share` of what he is worth to the buyer: `shareLow` for a man whose fair price is
      * `shareFrom` of the limit or less, in a line up to 1 at `shareTo`; a piece worth under `dust` of that aim goes in only when it is what makes the seller say yes.
      */
     ai: {
       margin: 0.05, fade: [1, 0.9, 0.75, 0.5], spot: 3, sanity: 0.2, keepBest: 3, youngAge: 24, youngBest: 5, bestProspects: 2, holdDays: 30, counterGap: 0.25, offerDays: 3,
-      starAge: 23, starOverall: 88, shareLow: 0.5, shareFrom: 0.03, shareTo: 0.075, dust: 0.08,
+      starAge: 23, starOverall: 88, shareLow: 0.5, shareFrom: 0.03, shareTo: 0.06, dust: 0.08,
     },
     /**
      * Computer teams' own trades and their offers to the GM (trade-day.ts): the mean attempts a day, `early` from day 0 rising in a line over the `lastDays` before the deadline to `late`, `deadline` on

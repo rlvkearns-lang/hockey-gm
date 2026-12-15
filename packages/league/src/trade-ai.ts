@@ -1,11 +1,11 @@
 /**
  * How a computer team answers a deal (trades): `answer` is the one function the GM's proposals and (later) the teams' own talks go through. A team says yes when, by its own
- * values, what it gets (best asset whole, the rest faded, a body beyond those it sends costing a roster spot) is `margin` above what it gives, and by plain values it loses
+ * values, what it gets (best asset whole, the rest faded, a body beyond those it sends costing a roster spot) is `margin` above what it gives, and by plain values (a man it gets with its own spring) it loses
  * no more than `sanity`; its best men are not for sale. `whatItTakes` and `bestOffers` search the GM's and the other teams' assets for a deal that answer takes; `blockOf` is
  * the men a team would move. Another team's values never leave this package. Nothing here draws from a stream. Every value is kept per state object (states are replaced, never edited).
  */
 import { capNext, upperFor } from './market';
-import { directionIn, assetValue, fills, needsOf, plainValue, prospectValue, playerValue } from './trade-value';
+import { directionIn, assetValue, fills, needsOf, plainValue, prospectValue, playerValue, springValue } from './trade-value';
 import { cannotTrade, tradeStamp } from './trade';
 import { nextSeasonLabel } from './labels';
 import { TUNING } from './tuning';
@@ -53,6 +53,13 @@ export const plain = (st: LeagueState, a: Asset): number => {
   const m = cacheOf(st, ''), k = assetKey(a);
   let v = m.get(k);
   if (v === undefined) { v = plainValue(st, a); m.set(k, v); }
+  return v;
+};
+/** The plain value of an asset the team `club` gets, with its own spring (`springValue`): the sanity check's `get` side. */
+const spring = (st: LeagueState, club: string, a: Asset): number => {
+  const m = cacheOf(st, `spring|${club}`), k = assetKey(a);
+  let v = m.get(k);
+  if (v === undefined) { v = springValue(st, club, a); m.set(k, v); }
   return v;
 };
 
@@ -212,7 +219,7 @@ function weigh(st: LeagueState, t: string, gives: Asset[], gets: Asset[], floor 
   get -= A.spot * Math.max(0, bodies);
   let give = 0, plainGive = 0, plainGet = 0;
   for (const a of gives) { give += val(st, t, a); plainGive += plain(st, a); }
-  for (const v of soften(st, t, gives, gets, gets.map((a) => plain(st, a)))) plainGet += v;
+  for (const v of soften(st, t, gives, gets, gets.map((a) => spring(st, t, a)))) plainGet += v;
   return { get, give, plainGet, plainGive };
 }
 

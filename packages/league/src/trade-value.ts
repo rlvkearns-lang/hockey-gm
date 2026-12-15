@@ -351,12 +351,22 @@ export function assetValue(st: LeagueState, clubId: string, a: Asset): number {
   return pickValue(st, clubId, pickOf(st, a));
 }
 
-/** The same for no team: weights of 1 on this season and later ones (this season with the playoffs' share `playoffs.plain`), what the market pays (no team error), no need, no lift for a team's own prospect. */
+/** The same for no team: weights of 1 on this season and later ones (this season without the playoffs' share), what the market pays (no team error), no need, no lift for a team's own prospect. */
 export function plainValue(st: LeagueState, a: Asset): number {
   if (a.kind === 'player') {
     const p = playerOf(st, a.id);
-    return seasons(st, p, a.keep ?? 0, marketShare(p, st), 1, 1, T.playoffs.plain);
+    return seasons(st, p, a.keep ?? 0, marketShare(p, st), 1, 1, 0);
   }
   if (a.kind === 'prospect') return pointsAt(prospectSlot(st, prospectOf(st, a.id)));
   return pickPoints(st, pickOf(st, a));
+}
+
+/**
+ * The plain value of an asset the team `clubId` gets, with its own spring: a man's season now keeps that team's `playoffs` share of it (a team out of the race: 0, the plain value). Read by
+ * the sanity check of an answer only, so a contender is not stopped from paying for a spring; prospects and picks are their plain values.
+ */
+export function springValue(st: LeagueState, clubId: string, a: Asset): number {
+  if (a.kind !== 'player') return plainValue(st, a);
+  const p = playerOf(st, a.id);
+  return seasons(st, p, a.keep ?? 0, marketShare(p, st), 1, 1, T.playoffs[directionIn(st, clubId)]);
 }

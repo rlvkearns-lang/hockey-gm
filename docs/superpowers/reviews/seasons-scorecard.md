@@ -413,3 +413,49 @@ Other rows that moved IN or OUT against the old run (none is a trade row; trades
 retirements a year (49.7 on seed 3), the save after season 10 (+3.6 on seed 3), gems on the board (26 on seed 3), most points by one player (166 on seed 1), the league's payroll (87.9 on
 seed 3), restricted men rated 88+ changing teams (2 on seed 1); now IN: first-round picks with an NHL game (seed 3). Seeds 4 to 6, now OUT: seasons with a rookie at 70+ (14.8), the shown
 tier at the lock (65.5 on seed 4); now IN: top-scoring rookies aged 18, the save after season 10.
+
+#### Round 2: the sanity check reads each team's own spring
+
+The sanity check of an answer (by plain values a team loses no more than `ai.sanity`) now counts a man the team GETS with that team's own `playoffs` share of this season (`springValue`,
+trade-value.ts; a team out of the race: 0, the plain value), so a contender is not stopped from paying for a spring; what it gives, and every other use of `plainValue` (a hockey attempt's pairs,
+the rental man's choice, the scorecard's medians), stay plain with no playoffs share. The `playoffs.plain` knob of round 1 is gone. An offer to the GM's team that a later trade of the same day
+made illegal now lapses that day (it lapsed only the next morning before; a test saw one waiting while illegal).
+
+**Bars (the controller's ruling):** `Trades with salary kept a year` is now 3 to 26 (it was 3 to 20; NHL seasons run about 15 to 25 trades with salary retained). `First-round picks changing hands
+a year` stays 4 to 15. A new row: `Men rated 84 or more with term given for a depth rental, in ten years`, at most 1: a side that gets a man rated under 80 on an ending contract and no other man
+rated 80 or more, no prospect and no first, and gives a man rated 84 or more with two or more seasons after this one (`yearsLeft` 3 or more; in the summer counted from the coming season). The
+details add the men rated 90 or more on ending deals sold for one prospect or one pick that is not a first, and the five trades of the ten years in which a side loses most by plain value (what it
+gets counted with its own spring).
+
+Fitting (from round 1's round 5, R4.1 in place of `playoffs.plain`; four rounds):
+
+| round | values | seeds 1 to 3: firsts / kept / term for depth | 87+ deadline median, % with a first | seeds 4 to 6 |
+|---|---|---|---|---|
+| 1 | `scarcity` 1.0, `surplus` 0.75, `playoffs` 0.55 / 0.35, `shareTo` 0.06 | 4.9 / 4.2 / **3.5** OUT; 23.1 / 21.9 / 21.3; 1 / 0 / 0 | 44.4 / 49.8 / 43.8; 21 / 13 / 4% | |
+| 2 | `playoffs` 0.65 / 0.4 | 4.4 / 4.8 / 4.7; 22.1 / 18.9 / 20.5; **2** / 0 / 0 OUT | 57.0 / 57.1 / 45.7; 10 / 26 / 25% | |
+| 3 | `surplus` 0.6, `playoffs` 0.65 / 0.4 | 4.9 / 4.8 / 4.3; 22.3 / 19.3 / 20.1; 1 / 0 / 0 | 55.5 / 56.7 / 39.6; 9 / 19 / 29% | firsts **3.6** / 4.6 / 4.9 OUT |
+| 4 | `surplus` 0.6, `playoffs` 0.75 / 0.45 (committed) | 4.6 / 4.8 / 5.3; 20.6 / 18.5 / 19.5; 1 / 0 / 0 | 46.6 / 55.3 / 55.0; 14 / 21 / 19% | every trade row IN |
+
+Committed (`npm run seasons:scorecard -- 3 10 4 1` and `-- 3 10 4 4`):
+
+| measure | band | seed 1 | seed 2 | seed 3 | seed 4 | seed 5 | seed 6 | |
+|---|---|---:|---:|---:|---:|---:|---:|:-:|
+| Trades a league year | 40 to 100 | 50.4 | 44.3 | 46.8 | 47.7 | 47.5 | 46.0 | IN |
+| Share of a season's trades in the last 14 days (%) | 20 to 50 | 31.5 | 34.6 | 34.7 | 31.1 | 34.3 | 34.2 | IN |
+| First-round picks changing hands a year | 4 to 15 | 4.6 | 4.8 | 5.3 | 4.1 | 4.0 | 4.8 | IN |
+| Trades with salary kept a year | 3 to 26 | 20.6 | 18.5 | 19.5 | 20.0 | 19.8 | 19.2 | IN |
+| At the deadline, picks and prospects to the bottom half (%) | at least 65 | 90.5 | 82.9 | 93.1 | 87.9 | 85.8 | 89.6 | IN |
+| Teams with no trade in a year (worst year) | at most 8 | 4 | 4 | 3 | 2 | 3 | 3 | IN |
+| Most players one team trades for in a year | at most 9 | 8 | 7 | 7 | 7 | 8 | 7 | IN |
+| Breaches | 0 | 0 | 0 | 0 | 0 | 0 | 0 | IN |
+| Champions with a player traded for that season | 3 to 10 of ten | 9 | 10 | 8 | 10 | 9 | 9 | IN |
+| First-round picks given for a man under 82 a year | at most 1.0 | 0.5 | 0.0 | 0.5 | 0.2 | 0.9 | 0.4 | IN |
+| Pieces a side (mean) | at most 2.0 | 1.43 | 1.45 | 1.44 | 1.42 | 1.41 | 1.45 | IN |
+| Trades with a side of four or more pieces (%) | at most 10 | 1.0 | 0.9 | 1.3 | 0.4 | 1.1 | 2.0 | IN |
+| Men of 23 or under rated 88+ traded | 0 | 0 | 0 | 0 | 0 | 0 | 0 | IN |
+| Men rated 84+ with term given for a depth rental | at most 1 | 1 | 0 | 0 | 0 | 0 | 0 | IN |
+
+Deadline returns (ending deals, last 14 days, medians in plain points; a late first is about 29 to 34): under 82 4.5 / 3.9 / 6.2 / 5.7 / 4.9 / 6.9 (0 to 1% with a first); 82 to 86
+18.6 / 14.9 / 24.2 / 22.4 / 26.0 / 21.3 (4 to 11%); 87 or more 46.6 / 55.3 / 55.0 / 37.6 / 54.4 / 56.2, with a first in 14 / 21 / 19 / 16 / 17 / 21% (the aim was a third). Men rated 90+ on
+ending deals sold for one prospect or one pick not a first: one in sixty seasons (Tage Thompson, 91, for one prospect, November, seed 5). A `TRADES=0` run of seeds 1 to 3 gives the same table
+as before this task, row for row.

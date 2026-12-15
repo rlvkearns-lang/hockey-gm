@@ -335,7 +335,7 @@ function attempt(st: LeagueState, r: () => number, step: Step, staff: boolean): 
 
 /**
  * The day's step: offers that ran out (their `until` is past) or are no longer legal lapse; then, when the window is open and this (season, day, step) has not been run, the day's attempts are
- * made. Returns the same state when there is nothing to do. `opts.staff`: the GM's team trades as a computer team (no offers to him).
+ * made (and an offer the day's trades made illegal lapses). Returns the same state when there is nothing to do. `opts.staff`: the GM's team trades as a computer team (no offers to him).
  */
 export function tradeDay(state: LeagueState, opts?: { staff?: boolean }): LeagueState {
   if (state.trade === undefined) return state;
@@ -352,6 +352,8 @@ export function tradeDay(state: LeagueState, opts?: { staff?: boolean }): League
   const r = dayStream(st, step);
   const n = countOf(meanOf(st, step), r);
   for (let i = 0; i < n; i++) st = attempt(st, r, step, staff);
-  st.trade = { ...st.trade!, ran: key };
+  // An offer made earlier in the day that a later trade of the day made illegal (a man in it traded away) lapses at once.
+  const still = st.trade!.offers.filter((o) => cannotTrade(st, o.deal) === null);
+  st.trade = { ...st.trade!, offers: still, ran: key };
   return st;
 }

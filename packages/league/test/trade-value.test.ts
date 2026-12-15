@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { draftSim, newLeague, openSummer, setDraftAuto, simUntil, TUNING, type DraftState, type LeaguePlayer, type LeagueState, type Prospect, type ProspectsFile } from '../src/index';
 import * as api from '../src/index';
 import { flatContract } from '../src/labels';
-import { assetValue, directionIn, expectedSlot, fills, needsOf, pickValue, plainValue, playerValue, prospectValue, seasonShareLeft } from '../src/trade-value';
+import { assetValue, directionIn, expectedSlot, fills, needsOf, pickValue, plainValue, playerValue, prospectValue, seasonShareLeft, springValue } from '../src/trade-value';
 import { publicScore } from '../src/prospects';
 import { marketHit, directionOf, directionsOf, marketShare, minimumHit } from '../src/value';
 import { nextUpper, upperFor } from '../src/market';
@@ -524,6 +524,21 @@ describe('prices a fan believes (task 4)', () => {
     expect(T.playoffs.rebuilding).toBe(0);
     // The contender's weight on what is left of this season is more than the share left; the rebuilder's is the share left.
     expect(T.playoffs.contending + (1 - T.playoffs.contending) * left).toBeGreaterThan(1.5 * left);
+  });
+
+  it("the sanity check's own spring (round 2): a man a team gets keeps that team's playoffs share, the plain value has none", () => {
+    const ds = directionsOf(half);
+    const contender = half.clubs.map((c) => c.id).find((id) => ds[id] === 'contending')!;
+    const seller = half.clubs.map((c) => c.id).find((id) => ds[id] === 'rebuilding')!;
+    const man = half.clubs.flatMap((c) => c.players).find((p) => p.contract !== null && p.contract.through === half.season && p.contract.expiry === 'UFA' && p.overall >= 84)!;
+    expect(man).toBeDefined();
+    const a = { kind: 'player' as const, id: man.id };
+    const left = seasonShareLeft(half), plain = plainValue(half, a);
+    expect(plain).toBeGreaterThan(0);
+    // One season left: the plain value weighs it by the share left; the contender's own spring by playoffs + (1 - playoffs) x left.
+    expect(springValue(half, contender, a)).toBeCloseTo((plain * (T.playoffs.contending + (1 - T.playoffs.contending) * left)) / left, 6);
+    expect(springValue(half, seller, a)).toBeCloseTo(plain, 9);
+    expect(T.playoffs).not.toHaveProperty('plain');
   });
 
   it('a fair-priced man under the star line is worth little, one above it much more', () => {

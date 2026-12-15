@@ -410,7 +410,7 @@ describe('a taker under the lower limit', () => {
     });
     // The taker's payroll well under the lower limit: every man of his at the same hit, scaled to a payroll 7M under it.
     const n = club(s, taker).players.length;
-    const low = withHit(s, taker, Math.floor((lowerOf(upper) - 7_000_000) / n / 25_000) * 25_000);   // task 4: 7M under (was 6M), the new taker carries dead money
+    const low = withHit(s, taker, Math.floor((lowerOf(upper) - 8_000_000) / n / 25_000) * 25_000);   // round 2: 8M under (task 4: 7M, before: 6M), the taker carries dead money
     expect(capNext(low, taker)).toBeLessThan(lowerOf(upper) - 5_000_000);
     const atFloor = withHit(s, taker, Math.ceil(lowerOf(upper) / n / 25_000) * 25_000);
     expect(capNext(atFloor, taker)).toBeGreaterThanOrEqual(lowerOf(upper));
