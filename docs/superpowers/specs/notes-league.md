@@ -281,3 +281,11 @@ The NHL, 2005-06 to 2024-25 (its stats service, skater summary with the rookie f
 **[my call]** Kids arrive when they can hold a job, and the younger they are the better they must be to arrive: an 18-year-old has to be clearly better than the bottom of the roster, a 21-year-old only has to match it. A team short of bodies still fills from its prospects as before. The rare kid who is ready at 18 stays rare (about one a class or fewer).
 
 **Correction, same day.** The cause given above was wrong. Measured on three seeds, the sim's rookie ages were already the NHL's: 2.93 eighteen-year-olds a season play half a season or more (the NHL: 2.95) and 65% of half-season rookies are 21 or older (the NHL: 68%). Making the young wait longer changed nothing that could be measured, so the arrival rule stays as it was. What the sim lacks is depth: rookies with 40 or more points are 1 to 3 a season against the NHL's 7, because a prospect mostly arrives to fill a hole at the bottom of a roster. That needs somewhere for prospects to ripen and a real call-up decision, which is the farm team (later work). **[my call]** For now: the rare kid who is ready at 18 (about one a class), held to the NHL's rate of 70-point and 80-point rookie seasons; the 40-point count is printed beside the NHL's number and not forced.
+
+## Odd trade on Find a trade (owner, 2026-12-15)
+
+Comment on Find a trade, on Edmonton's offer for Filip Hronek (Evan Bouchard): "this is an odd trade".
+
+Cause: a team builds its offer from any man of its own who fills no need and is not one of its three keepers. A star on a big contract is worth little to his own team by the value sums, so he goes in as a cheap piece. Same thing found at the start: Tampa Bay paying for Demko, or for a back-up, with Vasilevskiy; Dallas paying for Oleksiak with Harley; New Jersey paying for Linus Karlsson with Hischier.
+
+**[my call]** A team does not pay for a man with a man rated higher than him. One exception: a rebuilding team may pay with a man of 28 or more who is older than the man it gets (a veteran for a younger man). The GM can still offer for anyone himself. The deeper cause (stars on big contracts valued too low by their own teams) stays with the price task.
