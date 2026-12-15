@@ -1,12 +1,14 @@
 /** The scouts at the draft table, worker side: the voices for the pick now on the clock, when the worker has them speak, and what counts as read. */
 import { beforeAll, describe, expect, it } from 'vitest';
 import type { DraftReply, Summary, TalkThreadView } from './protocol';
-import { rig, saves } from './ui/test-rig';
+import { rig, saves, withEdgeMan } from './ui/test-rig';
 import { draftDayView as draftDayViewOf } from './views-draft';
+import { promptOf } from './views-talk';
+import { keepAi } from '@hockey/league';
 import { offseasonView } from './views-growth';
 
 let closed = '';
-beforeAll(() => { closed = saves().closed; }, 120000);
+beforeAll(() => { closed = withEdgeMan(saves().closed); }, 120000);
 
 /** A worker on the closed season, the lottery turned over; `mine`: more of the first round's picks go to the GM's team (a pick or two in a row). */
 function table(mine: number[] = []) {
@@ -27,6 +29,32 @@ const keysDeep = (x: unknown, out = new Set<string>()): Set<string> => {
   else if (x !== null && typeof x === 'object') for (const [k, v] of Object.entries(x)) { out.add(k); keysDeep(v, out); }
   return out;
 };
+
+describe('an early line at the table (Task 15)', () => {
+  it('its prompt says the pick is early and what he would do, and its key is not a plain line\'s, so a kept answer for a plain line is not its answer', () => {
+    const r = table();
+    const d = sim(r, 'mine');
+    const st = r.handler.state()!;
+    const v = d.board.day!.voices.find((x) => x.ai !== null)!;
+    const m = st.talk!.messages.find((x) => x.id === v.id)!;
+    const plainK = m.k!.split('|').slice(0, 4).join('|');
+    expect(promptOf(st, m)!.prompt).not.toContain('too early');
+    for (const early of ['next', 'down'] as const) {
+      const last = m.prospect!.name.split(' ').slice(1).join(' ');
+      const em = { ...m, id: st.talk!.next, early, feeling: 'must' as const, text: `Not ${last} here. Sit tight and get him later.`, k: `${plainK}|early` };
+      const st2 = { ...st, talk: { ...st.talk!, next: st.talk!.next + 1, messages: [...st.talk!.messages, em] } };
+      const a = promptOf(st2, em)!;
+      expect(a).not.toBeNull();
+      expect(a.k).toBe(`${plainK}|early`);
+      expect(a.k).not.toBe(plainK);
+      expect(a.prompt).toContain('This pick is too early for him');
+      expect(a.prompt).toContain(early === 'next' ? "wait for your team's next pick" : 'move down a few spots');
+      expect(a.prompt).not.toContain('you would not wait for him');
+      // A kept answer is for its own key only: the early line takes no plain line's words.
+      expect(keepAi(st2, em.id, plainK, 'Take him now.')).toBe(st2);
+    }
+  });
+});
 
 describe('the voices on the clock', () => {
   it('the summer page\'s view of draft day builds no band (no voices, no waiting lines, so no prompts)', () => {

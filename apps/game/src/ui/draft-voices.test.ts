@@ -3,10 +3,10 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { forgetAsked, type Sample } from '../ai-voice';
 import type { DraftBoardView } from '../protocol';
 import { draftPage } from './draft';
-import { click, flush, open, page, saves } from './test-rig';
+import { click, flush, open, page, saves, withEdgeMan } from './test-rig';
 
 let closed = '';
-beforeAll(() => { closed = saves().closed; }, 120000);
+beforeAll(() => { closed = withEdgeMan(saves().closed); }, 120000);
 beforeEach(() => { document.body.replaceChildren(); forgetAsked(); });
 afterEach(() => { delete (globalThis as { claude?: unknown }).claude; });
 

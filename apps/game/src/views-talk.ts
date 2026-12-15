@@ -65,7 +65,7 @@ function unpicked(st: LeagueState, p: Prospect): { st: LeagueState; man: Prospec
 }
 
 /** The man and the facts a scout's line is written from, when they still stand: the letter's key is today's key, or the draft is open. Null: the AI is not asked. */
-function factsOf(st: LeagueState, m: Message, past?: readonly CompPlayer[]): { facts: Facts; before: Before[]; meant?: string } | null {
+function factsOf(st: LeagueState, m: Message, past?: readonly CompPlayer[]): { facts: Facts; before: Before[]; meant?: string; early?: 'next' | 'down' } | null {
   if (m.from !== 'them' || m.ai !== undefined || m.k === undefined || m.prospect === undefined) return null;
   const letter = m.kind === 'trip' || m.kind === 'again' || m.kind === 'reply';
   const draft = m.kind === 'draft' || m.kind === 'near' || m.kind === 'gone', gone = m.kind === 'gone';
@@ -93,7 +93,7 @@ function factsOf(st: LeagueState, m: Message, past?: readonly CompPlayer[]): { f
     .map((x) => ({ date: x.date, ...(x.off === true ? { off: true } : {}), ...(x.kind === 'draft' || x.kind === 'after' || x.kind === 'near' || x.kind === 'gone' ? { draft: true } : {}), text: shown(x) }));
   return {
     facts: { last: p.name.split(' ').slice(1).join(' ') || p.name, facts: rep.facts, character: rep.character?.words ?? [], ours: v.ourRank, board: v.consensus, feeling: draft ? m.feeling ?? rep.said.feeling : rep.said.feeling, talk: persona.talk, tone: persona.tone },
-    before, ...(draft ? { meant: m.text } : {}),
+    before, ...(draft ? { meant: m.text } : {}), ...(m.kind === 'draft' && m.early !== undefined ? { early: m.early } : {}),
   };
 }
 
@@ -105,7 +105,7 @@ export function promptOf(st: LeagueState, m: Message, past?: readonly CompPlayer
   if (isGmKind(m.kind)) return gmPromptOf(st, m);
   if (!isScoutKind(m.kind)) return null;
   const f = factsOf(st, m, past);
-  return f === null || m.k === undefined ? null : { k: m.k, prompt: promptForMessage(f.facts, { kind: m.kind, before: f.before, ...(f.meant === undefined ? {} : { meant: f.meant }) }) };
+  return f === null || m.k === undefined ? null : { k: m.k, prompt: promptForMessage(f.facts, { kind: m.kind, before: f.before, ...(f.meant === undefined ? {} : { meant: f.meant }), ...(f.early === undefined ? {} : { early: f.early }) }) };
 }
 
 /** One person's lines, oldest first. The AI is offered for the newest `ASKABLE` lines that can still be asked for (the page asks for them once, newest first). */

@@ -38,6 +38,14 @@ const LEAN_GONE: Record<Feeling, string> = {
   against: 'He is no longer available. You liked him less than the public lists did and would have let another team take him there.',
   bust: 'He is no longer available. The public lists had him high and you did not believe it: you would not have spent that pick on him.',
 };
+/**
+ * A line at the table that this pick is early for him (Task 15, `Message.early`): said in place of his leaning, so the AI does not have him ask for the kid with this pick. `next`: he
+ * would wait for the team's next pick; `down`: he would move down a few spots and take him there.
+ */
+const EARLY: Record<'next' | 'down', string> = {
+  next: 'This pick is too early for him: the public lists have him a good way below it. You are still high on him and want him on your team, but not with this pick. You would wait for your team\'s next pick and take him then.',
+  down: 'This pick is too early for him: the public lists have him a good way below it. You are still high on him and want him on your team, but not with this pick. You would move down a few spots and take him there.',
+};
 const STANDOUT = 'One thing about him is special and it is why he is where he is: dwell on it, in your own words, the way you would if you had seen it yourself.';
 const NO_STANDOUT = 'If you bring up something from his card, make it one thing and say how it looked when he was watched; never a run of traits.';
 
@@ -146,7 +154,10 @@ export const isScoutKind = (k: MsgKind): k is ScoutKind => (SCOUT_KINDS as reado
 export const GM_KINDS = ['offer', 'answer', 'packages', 'moving'] as const;
 export type GmKind = (typeof GM_KINDS)[number];
 export const isGmKind = (k: MsgKind): k is GmKind => (GM_KINDS as readonly string[]).includes(k);
-export type MessagePrompt = { kind: ScoutKind; before: readonly Before[]; /** A draft line: what he means to say at the table (his built-in words). */ meant?: string };
+export type MessagePrompt = {
+  kind: ScoutKind; before: readonly Before[]; /** A draft line: what he means to say at the table (his built-in words). */ meant?: string;
+  /** A draft line that this pick is early for him (`Message.early`): what he would do instead. */ early?: 'next' | 'down';
+};
 
 /**
  * What Claude is asked for one message: the scout prompt the panel builds, and, when he wrote about this man before, up to three of those lines with the month they were said in. A
@@ -159,7 +170,7 @@ export function promptForMessage(f: Facts, m: MessagePrompt): string {
         : ["You are a hockey scout at your team's draft table.", m.kind === 'gone' ? 'A player you wanted has just been taken by another team.' : 'Your team picks soon and a player you want is still there.']),
       'You speak up to your general manager about a draft prospect, the way you would across a table.',
       'One or two short sentences, under 160 characters, plain text, no quotation marks, no lists.',
-      (m.kind === 'gone' ? LEAN_GONE : LEAN)[f.feeling],
+      m.kind === 'draft' && m.early !== undefined ? EARLY[m.early] : (m.kind === 'gone' ? LEAN_GONE : LEAN)[f.feeling],
       'Let that come through the way it would at the table; you do not have to announce it.',
       'Do not talk about yourself or how you scout.',
       ...(TONE[f.tone] === '' ? [] : [TONE[f.tone]]),

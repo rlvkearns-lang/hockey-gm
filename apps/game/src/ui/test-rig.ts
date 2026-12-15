@@ -3,8 +3,8 @@ import leagueJson from '@hockey/data/league.json';
 import prospectsJson from '@hockey/data/prospects.json';
 import compsJson from '@hockey/data/comps.json';
 import type { CompsFile } from '@hockey/data';
-import type { LeagueFile, ProspectsFile } from '@hockey/league';
-import type { FromWorker, Request } from '../protocol';
+import { publicRank, TUNING, type LeagueFile, type ProspectsFile } from '@hockey/league';
+import type { DraftReply, FromWorker, Request } from '../protocol';
 import { createHandler } from '../worker';
 import type { App } from './app';
 import { setClubTags } from './dom';
@@ -33,6 +33,33 @@ export function saves(): { midSeason: string; closed: string } {
   const midSeason = r.call<string>({ type: 'get', view: { kind: 'save' } });
   r.call({ type: 'sim', stop: 'end' });
   return { midSeason, closed: r.call<string>({ type: 'get', view: { kind: 'save' } }) };
+}
+
+/**
+ * Task 15 (fixture only, the draft voices' tests): the closed season's scouts have no man inside the room at the GM's first pick (each of theirs is a man he is for, out of range), so the save is given one
+ * must letter from one scout for a man inside the room there (at most floor(base + share x overall) men left above him on the public list), the nearest the room's edge whose
+ * voice comes with a way to ask the AI (the scout whose word on him the report gives), from a scout whose name is in plain letters (a name test below reads it so).
+ */
+export function withEdgeMan(json: string): string {
+  const probe = rig();
+  probe.call({ type: 'load', json });
+  probe.call({ type: 'lotteryReveal', all: true });
+  probe.call({ type: 'draftSim', until: 'mine' });
+  const st = probe.handler.state()!, d = st.draft!, E = TUNING.talk.draft.early;
+  const room = Math.floor(E.base + E.share * d.picks[d.at]!.overall);
+  const men = publicRank(st, d.year).filter((id) => st.prospects!.find((p) => p.id === id)!.club === null).slice(0, room + 1).reverse();
+  for (const man of men) for (const s of st.scouts!.filter((x) => /^[A-Za-z]+ [A-Za-z' -]+$/.test(x.name))) {
+    const name = st.prospects!.find((p) => p.id === man)!.name;
+    const j = JSON.parse(json) as { talk: { next: number; messages: Record<string, unknown>[] } };
+    const date = j.talk.messages[j.talk.messages.length - 1]!.date;
+    j.talk.messages.push({ id: j.talk.next, date, who: s.id, from: 'them', kind: 'trip', prospect: { id: man, name }, feeling: 'must', text: `I keep coming back to ${name}.`, off: true });
+    j.talk.next++;
+    const out = JSON.stringify(j), r = rig();
+    r.call({ type: 'load', json: out });
+    r.call({ type: 'lotteryReveal', all: true });
+    if (r.call<DraftReply>({ type: 'draftSim', until: 'mine' }).board.day!.voices.some((v) => v.prospect.id === man && v.ai !== null)) return out;
+  }
+  throw new Error('no scout speaks, with a way to ask the AI, for a man inside the room');
 }
 
 export function open(json: string) {
