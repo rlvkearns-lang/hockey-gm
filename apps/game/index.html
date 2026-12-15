@@ -1393,12 +1393,15 @@ a.tl-man { color: var(--text); text-decoration: underline; text-decoration-color
 .tr-row:hover:not(:disabled) { background: var(--hover); }
 .tr-row:disabled { opacity: .5; }
 .tr-item { position: relative; }
-/* A man's name is a link laid over his name in the row's button (the button keeps the words for a reader and presses the row); the rest of the row still adds. */
-.tr-item.has-name .tr-row-main b { color: transparent; }
-.tr-item.has-name:hover .tr-row:not(:disabled) { background: var(--hover); }
-.tr-item:has(.tr-row:disabled) .tr-name { opacity: .5; }
-.tr-name { position: absolute; left: 0; top: 10px; max-width: 62%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 14px/1.25 var(--sans); }
-.tr-asset b a.plink, .tr-block-row b a.plink, .tc-lines a.plink, .tr-counter a.plink { font: inherit; }
+/* A row with a man's name: the content is laid out as the row always was, the name a link in it; the row's button is an empty cover under it, so a tap anywhere but the name presses the row. */
+.tr-content { position: relative; z-index: 1; pointer-events: none; display: flex; align-items: baseline; justify-content: space-between; gap: 8px 12px; padding: 10px 0; border-bottom: 1px solid var(--line); min-width: 0; }
+.tr-name { position: relative; pointer-events: auto; }
+.tr-item.has-name > .tr-row { position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; padding: 0; border: 0; }
+.tr-item.has-name > .tr-row:hover { background: none; }
+.tr-item.has-name:hover:not(:has(> .tr-row:disabled)) { background: var(--hover); }
+.tr-item.has-name > .tr-row:disabled { opacity: 1; }
+.tr-item.has-name:has(> .tr-row:disabled) .tr-content { opacity: .5; }
+.tr-item.has-name > .tr-row:focus-visible { outline-offset: -2px; }
 .tr-row-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
 .tr-row-main b { font: 600 14px/1.25 var(--sans); }
 .tr-row-main .num { font-size: 12px; }

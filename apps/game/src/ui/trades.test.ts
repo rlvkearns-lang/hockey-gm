@@ -23,7 +23,6 @@ import { capM } from '../format';
 import { talkPage } from './talk';
 import { cardOfDeal } from '../views-trade';
 import { keepScrolls, keyOf, tradesPage } from './trades';
-import { forgetTradeDraft } from '../trade-draft';
 import { click, flush, page, pick } from './test-rig';
 import { market } from './market-rig';
 
@@ -189,7 +188,7 @@ describe('building a deal', () => {
     const root = await tradesAt(o, ['TOR']);
     expect($$(root, '.tr-asset')).toHaveLength(0);
     await click(act(root, 'add-mine')[0]!);
-    const mineBtn = $$(root, '[data-act="add-mine"][data-id]').find((b) => text(b).includes(mine.text))!;
+    const mineBtn = $$(root, '[data-act="add-mine"][data-id]').find((b) => text(b.closest("li")!).includes(mine.text))!;
     await click(mineBtn);
     expect($$(root, '.tr-box.mine .tr-asset')).toHaveLength(1);
     expect(text($(root, '.tr-box.mine .tr-asset'))).toContain(mine.text);
@@ -197,7 +196,7 @@ describe('building a deal', () => {
     expect(text($(root, '.tr-box.mine .tr-val'))).toBe(String(mine.value));
     expect($(root, '[data-give]').textContent).toBe(String(mine.value));
     await click(act(root, 'add-theirs')[0]!);
-    await click($$(root, '[data-act="add-theirs"][data-id]').find((b) => text(b).includes(theirs.text))!);
+    await click($$(root, '[data-act="add-theirs"][data-id]').find((b) => text(b.closest("li")!).includes(theirs.text))!);
     expect(text($(root, '.tr-box.theirs .tr-val'))).toBe(String(theirs.value));
     expect($(root, '[data-get]').textContent).toBe(String(theirs.value));
     const diff = theirs.value - mine.value;
@@ -1215,6 +1214,24 @@ describe('names are links', () => {
     expect(mineBox(root)).toHaveLength(1);
   });
 
+  it('a row with a name: the link holds the whole name and nothing else repeats it; the link does not add him, the row does', async () => {
+    const o = open('start');
+    const root = await tradesAt(o, ['TOR']);
+    await click(act(root, 'add-theirs')[0]!);
+    const man = trades(o, 'TOR').other!.players.find((p) => p.blocked === undefined)!;
+    const btn = $$(root, '[data-act="add-theirs"][data-id]').find((b) => b.dataset.id === keyOf(man.asset))!;
+    const li = btn.closest('li')!;
+    const a = $<HTMLAnchorElement>(li, 'a.plink');
+    expect(a.textContent).toBe(man.text);
+    expect(btn.textContent).toBe('');
+    expect(btn.getAttribute('aria-label')).toContain(man.text);
+    expect(text(li).split(man.text)).toHaveLength(2);
+    await click(a);
+    expect(theirBox(root)).toHaveLength(0);
+    await click(btn);
+    expect(theirBox(root)).toHaveLength(1);
+  });
+
   it("the block, the block picker and another team's block: names link, the buttons still work", async () => {
     const o = open('start');
     const v = trades(o, null);
@@ -1339,10 +1356,17 @@ describe('the deal is kept', () => {
     const back = await tradesAt(d);
     expect(teamOf(back)).toBe('');
     expect($$(back, '.tr-asset')).toHaveLength(0);
+  });
 
-    const e = open('start');
-    await build(e);
-    forgetTradeDraft();
-    expect($$(await tradesAt(e), '.tr-asset')).toHaveLength(0);
+  it('an offer accepted drops it', async () => {
+    const o = open('offer');
+    const offer = trades(o, null).offers[0]!;
+    const root = await tradesAt(o, ['offer', String(offer.id)]);
+    expect(mineBox(root).length + theirBox(root).length).toBeGreaterThan(0);
+    await click(act(root, 'accept')[0]!);
+    expect(commands(o, 'answerOffer')).toEqual([{ type: 'answerOffer', offer: offer.id, accept: true }]);
+    const back = await tradesAt(o);
+    expect(teamOf(back)).toBe('');
+    expect($$(back, '.tr-asset')).toHaveLength(0);
   });
 });

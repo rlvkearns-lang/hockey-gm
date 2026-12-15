@@ -21,14 +21,16 @@ const withKeep = (a: Asset, keep: number): Asset => (a.kind !== 'player' ? a : k
 const rowsOf = (t: TradeTeam | null): AssetRow[] => (t === null ? [] : [...t.players, ...t.prospects, ...t.picks]);
 
 /**
- * A row of a list that does something when pressed. The man's name is a link to his page, so the row is a plain item holding the button (the whole row, as before: its own name is there for a reader but not drawn)
- * and the link laid over the name; a pick has no link and the row is the button.
+ * A row of a list that does something when pressed: the man's name, the line under it and the side column, with the name a link to his page. The row's button is an empty cover under the content (its words are
+ * in its label), so a tap anywhere but the name presses the row; a pick has no link and the row is the button as it was.
  */
-function pressRow(a: Asset | undefined, name: string, button: HTMLElement): HTMLElement {
+function pressRow(a: Asset | undefined, name: string, sub: string, side: Node, button: HTMLElement): HTMLElement {
   const link = assetName(a, name);
-  if (typeof link === 'string') return h('li', { class: 'tr-item' }, button);
+  const main = (nm: Node | string): HTMLElement => h('span', { class: 'tr-row-main' }, h('b', null, nm), h('span', { class: 'muted num' }, sub));
+  if (typeof link === 'string') { button.append(main(name), side); return h('li', { class: 'tr-item' }, button); }
   (link as HTMLElement).classList.add('tr-name');
-  return h('li', { class: 'tr-item has-name' }, button, link);
+  button.setAttribute('aria-label', [name, sub, side.textContent ?? ''].filter((x) => x !== '').join(', '));
+  return h('li', { class: 'tr-item has-name' }, h('div', { class: 'tr-content' }, main(link), side), button);
 }
 
 /** The lists that scroll inside the page: their scroll stays across a redraw. */
@@ -180,11 +182,10 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
 
   /** A man on a block, as a row that loads him. */
   function blockRow(b: { id: string; name: string; line: string; wants: string }, t: string): HTMLElement {
-    return pressRow({ kind: 'player', id: b.id }, b.name, h('button', {
+    return pressRow({ kind: 'player', id: b.id }, b.name, b.line, h('span', { class: 'tr-row-side' }, teamHead(t, 'tr-code'), h('span', { class: 'badge' }, b.wants)), h('button', {
       type: 'button', class: 'tr-row', 'data-act': 'load', 'data-block': b.id, 'data-team': t,
       onclick: () => { if (!busy) void loadDeal(t, { gives: [], gets: [{ kind: 'player', id: b.id }] }, { gives: [], gets: [b.name] }).then(paint); },
-    }, h('span', { class: 'tr-row-main' }, h('b', null, b.name), h('span', { class: 'muted num' }, b.line)),
-    h('span', { class: 'tr-row-side' }, teamHead(t, 'tr-code'), h('span', { class: 'badge' }, b.wants))));
+    }));
   }
 
   /** One side of the deal: its assets with values, the removes, the kept-salary choice, the list to add from. */
@@ -210,12 +211,12 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
           onchange: (e: Event) => { const k = Number((e.currentTarget as HTMLSelectElement).value) / 100; void change(() => set(assets.map((x) => (keyOf(x) === keyOf(a) ? withKeep(x, k) : x)))); },
         }, ...([['0', 'None'], ['25', '25%'], ['50', '50%']] as const).map(([val, label]) => h('option', { value: val, selected: Number(val) === Math.round(keep * 100) }, label))));
     }));
-    const choose = adding !== side || t === null ? null : h('ul', { class: 'tr-pick' }, ...rowsOf(t).filter((r) => !assets.some((a) => keyOf(a) === keyOf(r.asset))).map((r) => pressRow(r.asset, r.text,
+    const choose = adding !== side || t === null ? null : h('ul', { class: 'tr-pick' }, ...rowsOf(t).filter((r) => !assets.some((a) => keyOf(a) === keyOf(r.asset))).map((r) => pressRow(r.asset, r.text, r.sub,
+      h('span', { class: 'tr-row-side' }, r.blocked === undefined ? h('em', { class: 'num' }, overMark(r.over), String(r.value)) : h('span', { class: 'badge tr-blocked' }, r.blocked)),
       h('button', {
         type: 'button', class: 'tr-row', 'data-act': mine ? 'add-mine' : 'add-theirs', 'data-id': keyOf(r.asset), disabled: r.blocked !== undefined || busy,
         onclick: () => { adding = null; void change(() => { set([...assets, r.asset]); labels.set(keyOf(r.asset), r.text); }); },
-      }, h('span', { class: 'tr-row-main' }, h('b', null, r.text), h('span', { class: 'muted num' }, r.sub)),
-      h('span', { class: 'tr-row-side' }, r.blocked === undefined ? h('em', { class: 'num' }, overMark(r.over), String(r.value)) : h('span', { class: 'badge tr-blocked' }, r.blocked))))));
+      }))));
     const name = mine ? shortName(user) : team === null ? 'Their team' : shortName(team);
     return h('div', { class: `tr-box ${mine ? 'mine' : 'theirs'}` },
       h('h2', null, h('span', null, `${name} gives`), h('span', { class: 'num tr-val' }, String(value))),
@@ -345,9 +346,9 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       mineRows.length === 0 ? null : h('ul', { class: 'tr-list' }, ...mineRows.map((p) => h('li', { class: 'tr-block-row' },
         h('span', { class: 'tr-row-main' }, h('b', null, assetName(p.asset, p.text)), h('span', { class: 'muted num' }, p.sub)),
         h('button', { type: 'button', class: 'mini', 'data-act': 'block-remove', 'data-id': (p.asset as { id: string }).id, 'aria-label': `Take ${p.text} off the block`, disabled: busy, onclick: () => toggle(p, false) }, '×')))),
-      !blockOpen ? null : h('ul', { class: 'tr-pick' }, ...addable.map((p) => pressRow(p.asset, p.text, h('button', {
+      !blockOpen ? null : h('ul', { class: 'tr-pick' }, ...addable.map((p) => pressRow(p.asset, p.text, p.sub, h('span', { class: 'tr-row-side' }), h('button', {
         type: 'button', class: 'tr-row', 'data-act': 'block-add', 'data-id': (p.asset as { id: string }).id, disabled: busy, onclick: () => toggle(p, true),
-      }, h('span', { class: 'tr-row-main' }, h('b', null, p.text), h('span', { class: 'muted num' }, p.sub)))))));
+      })))));
   }
 
   function othersSection(): HTMLElement {
