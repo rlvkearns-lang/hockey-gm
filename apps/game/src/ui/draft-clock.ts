@@ -168,33 +168,32 @@ export function railSync(link: HTMLElement, now = Date.now()): void {
   }
   el.querySelector<HTMLElement>('.rc-time')!.textContent = clockText(l.seconds);
   const out = el.querySelector<HTMLElement>('.rc-out');
-  if (l.timedOut && out === null) el.append(h('span', { class: 'rc-out' }, 'Time out'));
+  if (l.timedOut && out === null) el.append(h('span', { class: 'rc-out', 'aria-label': 'Time out', title: 'Time out' }, 'TO'));
   else if (!l.timedOut) out?.remove();
 }
 
 /** The band under the top bar: his team is on the clock (auto draft off) and the Draft page is not the page showing. Drawn once, kept across pages. */
 let callEl: HTMLElement | null = null;
-function callSync(s: number | null, now: number): void {
+function callSync(s: number | null): void {
   const c = lastDay?.onClock ?? null;
   const want = s !== null && loading === 0 && c !== null && !onDraftPageNow();
   if (!want) { callEl?.remove(); callEl = null; return; }
   if (callEl === null || !callEl.isConnected) {
     callEl?.remove();
     callEl = h('div', { class: 'clock-call', role: 'alert' },
-      h('span', { class: 'cc-k' }, 'ON THE CLOCK'), h('span', { class: 'cc-pick' }), h('span', { class: 'num cc-time', 'data-clock': 'call' }),
+      h('span', { class: 'cc-k' }, 'ON THE CLOCK'), h('span', { class: 'cc-pick' }), h('span', { class: 'num cc-time', 'data-clock': 'call', 'aria-live': 'off' }),
       h('a', { class: 'btn', href: '#/draft' }, 'Draft'));
     (document.querySelector('header.topbar') ?? document.body).append(callEl);
   }
   callEl.querySelector('.cc-pick')!.textContent = `R${c.round} \u00B7 ${c.overall}`;
   callEl.querySelector('.cc-time')!.textContent = clockText(s);
-  void now;
 }
 
 /** Writes the clock into every place that shows it. */
 export function showClock(now = Date.now()): void {
   const s = runningSeconds(now);
   for (const link of document.querySelectorAll<HTMLElement>('[data-draft-link]')) railSync(link, now);
-  callSync(s, now);
+  callSync(s);
   for (const el of document.querySelectorAll<HTMLElement>('[data-clock]')) {
     const kind = el.dataset.clock;
     if (kind === 'bar') el.textContent = barClockText(now);

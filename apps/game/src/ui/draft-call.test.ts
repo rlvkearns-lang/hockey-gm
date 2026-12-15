@@ -5,6 +5,7 @@ import type { DraftDayView, Summary } from '../protocol';
 import { draftPage } from './draft';
 import { holdForGame, resetDraftClockUi, startDraftClock, syncDraftClock } from './draft-clock';
 import { topBar } from './nav';
+import { clubName } from './dom';
 import { open, page, saves } from './test-rig';
 
 let closed = '';
@@ -47,7 +48,7 @@ describe('the side menu while the draft is live', () => {
     expect(el).not.toBeNull();
     expect(el.dataset.clock).toBe('rail');
     expect(el.querySelector('.rc-team')!.getAttribute('role')).toBe('img');
-    expect(el.querySelector('.rc-team')!.getAttribute('aria-label')).toBeTruthy();
+    expect(el.querySelector('.rc-team')!.getAttribute('aria-label')).toBe(clubName(dayOf(o).onClock!.club));
     expect(el.querySelector('.rc-time')!.textContent).toMatch(/^\d:\d\d$/);
     expect(el.classList.contains('mine')).toBe(false);
     const before = el.querySelector('.rc-time')!.textContent!;
@@ -73,6 +74,7 @@ describe('the call when his team is on the clock', () => {
     expect(band.textContent).toContain('ON THE CLOCK');
     expect(band.textContent).toContain(`R${day.onClock!.round} \u00B7 ${day.onClock!.overall}`);
     expect(band.querySelector('.num[data-clock="call"]')!.textContent).toBe('3:00');
+    expect(band.querySelector('.cc-time')!.getAttribute('aria-live')).toBe('off');
     expect(band.querySelector('a.btn')!.getAttribute('href')).toBe('#/draft');
     expect(rail()!.classList.contains('mine')).toBe(true);
   });
@@ -110,6 +112,7 @@ describe('the call when his team is on the clock', () => {
     expect(call()).toBeNull();
     expect(rail()).not.toBeNull();
     expect(rail()!.classList.contains('mine')).toBe(false);
+    expect(rail()!.querySelector('.rc-team')!.getAttribute('aria-label')).toBe(clubName(day.onClock!.club));
   });
   it('is not there with auto draft on', async () => {
     const o = mine();
