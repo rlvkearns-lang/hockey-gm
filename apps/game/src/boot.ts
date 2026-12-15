@@ -38,7 +38,7 @@ import { dropRivalWait, holdForGame, releaseGame, startDraftClock, syncFromWorke
 import { prospectPage } from './ui/prospect';
 import { standingsPage } from './ui/standings';
 import { startBackGesture } from './ui/back-gesture';
-import { dropStep, emptyTrail, remember, replaceTop, step, visit, type Trail } from './trail';
+import { dropStep, emptyTrail, remember, rename, replaceTop, step, visit, type Trail } from './trail';
 
 const reducedMotion = (): boolean => {
   try { return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; }
@@ -140,15 +140,12 @@ export async function boot(opts: BootOptions): Promise<() => void> {
       if (!stuck) { try { location.hash = hash; } catch { /* the host refused */ } }
       if (location.hash !== hash) { stuck = true; shown = hash; void route(); }
     },
-    replaceAddress(hash: string) {
-      // The address says which team the Trades page shows, so Back from a player's page lands on the deal as he left it. `replaceState` fires no hashchange; the screen drawn, the trail's step and the back link follow it.
-      if (stuck || location.hash === hash) return;
-      try { history.replaceState(history.state, '', hash); } catch { return; }
-      const where = hash.replace(/^#\/?/, '');
-      drawn = where;
-      const cur = trail.list[trail.at];
-      if (cur !== undefined) { const list = trail.list.slice(); list[trail.at] = { ...cur, where }; trail = { ...trail, list }; }
-      if (app.from !== null && app.from !== undefined) app.from = { ...app.from, hash };
+    replaceAddress(hash: string, owner: HTMLElement) {
+      // The address says which team the Trades page shows, so Back from a player's page lands on the deal as he left it.
+      // Only the page on screen may say it, and only when no other draw is under way; during its own draw it is kept
+      // until the draw has taken its step on the trail.
+      if (owner === drawingRoot) { pendingAddress = { owner, hash }; return; }
+      if (drawingRoot === null && owner === shownRoot) setAddress(hash);
     },
     statusEl,
     status(text: string) {
@@ -249,6 +246,21 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     return r === '' || ROUTES[r] === undefined || (r === 'offseason' && app.summary.phase !== 'offseason') ? 'home' : null;
   };
 
+  /** The root of the page inside its draw, the root on screen, and an address its draw asked for. */
+  let drawingRoot: HTMLElement | null = null;
+  let shownRoot: HTMLElement | null = null;
+  let pendingAddress: { owner: HTMLElement; hash: string } | null = null;
+  /** The page on screen names itself in the address: `replaceState` fires no hashchange; the screen drawn, its trail step and the back link follow it. */
+  function setAddress(hash: string): void {
+    if (stuck || location.hash === hash) return;
+    const before = location.hash;
+    try { history.replaceState(history.state, '', hash); } catch { return; }
+    const where = hash.replace(/^#\/?/, '');
+    drawn = where;
+    trail = rename(trail, where);
+    if (app.from !== null && app.from !== undefined && app.from.hash === before) app.from = { ...app.from, hash };
+  }
+
   let drawing = 0;
   async function route(): Promise<void> {
     let { route: r, args } = parse();
@@ -267,17 +279,23 @@ export async function boot(opts: BootOptions): Promise<() => void> {
       const label = r === 'club' ? 'Roster' : NAV.find((n) => n.route === r)?.label ?? TITLES[r] ?? r;
       app.from = { hash: `#/${[r, ...args].join('/')}`, label };
     }
+    const where = [r, ...args].join('/');
+    const man = r === 'player' || r === 'prospect';
+    // A step back (or forward) onto a player's page: its back link names the page it named when he was there.
+    if (man && stepping !== null && stepping.where === where) { const f = trail.list[trail.at]?.from; if (f !== undefined) app.from = f; }
     bar.update(app.summary, navFor(r, app.from));
     const n = ++drawing;
     const root = h('div', { class: `page page-${r}` });
     statusHome.append(statusEl);
+    drawingRoot = root;
+    pendingAddress = null;
     try {
       await page(app, root, args);
     } catch (e) {
       root.replaceChildren(h('h1', null, 'Something went wrong'), h('p', null, (e as Error).message), h('p', null, h('a', { href: '#/home' }, 'Back to home')));
     }
     if (n !== drawing) return;
-    const where = [r, ...args].join('/');
+    drawingRoot = null;
     // A redraw of the same page (after a sim or a change on it) keeps the scroll and the focus; a new page starts at
     // the top with the focus on its heading, so a screen reader announces it.
     const moved = where !== drawn;
@@ -294,6 +312,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
       const top = trail.list[trail.at]?.where;
       trail = redirected && (trail.at < 0 || top === 'new') || (top === 'new' && where !== 'new' && app.summary !== null) ? replaceTop(trail, where) : visit(trail, where);
     }
+    if (man) { const cur = trail.list[trail.at]; if (cur !== undefined) { const list = trail.list.slice(); list[trail.at] = { ...cur, from: app.from ?? null }; trail = { ...trail, list }; } }
     clear(main);
     main.append(root);
     syncStatusHome(); // a page that took the status line into its own row leaves the home empty
@@ -311,6 +330,11 @@ export async function boot(opts: BootOptions): Promise<() => void> {
       if (h1 !== null) { h1.setAttribute('tabindex', '-1'); try { h1.focus({ preventScroll: true }); } catch { /* ignore */ } }
     }
     drawn = where;
+    shownRoot = root;
+    // The address the page asked for while it drew, now that its step is on the trail.
+    const asked = pendingAddress as { owner: HTMLElement; hash: string } | null; // set by the page while it drew
+    pendingAddress = null;
+    if (asked !== null && asked.owner === root) setAddress(asked.hash);
   }
   let drawn: string | null = null;
 

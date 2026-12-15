@@ -16,6 +16,7 @@ import { contractsPage } from './contracts';
 import { setClubTags } from './dom';
 import { NAV, TABS, topBar } from './nav';
 import { carryDeal } from './trade-card';
+import { readTradeDraft, saveTradeDraft } from '../trade-draft';
 import { lotteryList } from './lottery';
 import { picksPanel } from './draft';
 import { playerPage } from './player';
@@ -1387,8 +1388,14 @@ describe('the deal is kept', () => {
     const qo = trades(q, null).offers[0]!;
     const fresh = await tradesAt(q, ['offer', String(qo.id)]);
     await click($(fresh, '.tr-box.mine [data-act="remove"]'));
-    const stale = await tradesAt(q, ['offer', String(qo.id + 99)]);
-    expect($$(stale, '.tr-asset')).toHaveLength(0);
+    // The draft was worked from another offer: this offer's address loads this offer as sent, not the draft.
+    const gameKey = `VAN|${q.app.summary!.seed}|${q.app.summary!.season}`;
+    const d = readTradeDraft(q.app, gameKey)!;
+    expect(d.origin).toBe(qo.id);
+    saveTradeDraft(q.app, gameKey, { ...d, origin: qo.id + 1 });
+    const sent = await tradesAt(q, ['offer', String(qo.id)]);
+    expect(mineBox(sent)).toHaveLength(qo.card.deal.gets.length);
+    expect(theirBox(sent)).toHaveLength(qo.card.deal.gives.length);
   });
 
   it('the address follows the team the page shows (no navigation); an offer worked on keeps its own address until another team is picked', async () => {
@@ -1411,6 +1418,34 @@ describe('the deal is kept', () => {
     pick($(r2, 'select[data-act="team"]'), offer.from === 'CHI' ? 'TOR' : 'CHI');
     await flush();
     expect(p.replaced.at(-1)).toBe(`#/trades/${offer.from === 'CHI' ? 'TOR' : 'CHI'}`);
+  });
+
+  it('after Clear, an Accept, a Decline or a Propose that went through, the address is the team\'s, and the next change does not bring the offer\'s back', async () => {
+    const addMine = async (o: O, root: HTMLElement) => {
+      const man = trades(o, null).mine.players.find((p) => p.blocked === undefined && !mineBox(root).some((l) => l.dataset.key === keyOf(p.asset)))!;
+      await click(act(root, 'add-mine')[0]!);
+      await click($$(root, '[data-act="add-mine"][data-id]').find((b) => b.dataset.id === keyOf(man.asset))!);
+    };
+    for (const how of ['clear', 'accept', 'decline', 'propose'] as const) {
+      const o = open('offer');
+      const offer = trades(o, null).offers[0]!;
+      const root = await tradesAt(o, ['offer', String(offer.id)]);
+      if (how === 'propose') {
+        // Less for him: the other team takes it.
+        await click($(root, '.tr-box.theirs [data-act="remove"]'));
+        expect(o.replaced.at(-1)).toBe(`#/trades/offer/${offer.id}`);
+        await click(act(root, 'propose')[0]!);
+        expect(commands(o, 'proposeTrade')).toHaveLength(1);
+        expect(mineBox(root).length + theirBox(root).length).toBe(0);
+      } else {
+        if (how === 'clear') await click($(root, '.tr-box.mine [data-act="remove"]'));
+        await click(act(root, how)[0]!);
+      }
+      expect(o.replaced.at(-1), how).toBe(`#/trades/${offer.from}`);
+      await addMine(o, root);
+      expect(mineBox(root).length, how).toBeGreaterThan(0);
+      expect(o.replaced.at(-1), how).toBe(`#/trades/${offer.from}`);
+    }
   });
 
   it('an offer accepted drops it', async () => {

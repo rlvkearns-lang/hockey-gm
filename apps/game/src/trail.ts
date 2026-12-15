@@ -1,5 +1,5 @@
 /** The page's own trail of screens: pure. The host may not let the address change, so back and forward cannot lean on `history`. */
-export type Trail = { list: { where: string; scroll: number }[]; at: number };
+export type Trail = { list: { where: string; scroll: number; /** A player or prospect page: the page his back link named when it was drawn. */ from?: { hash: string; label: string } | null }[]; at: number };
 const CAP = 50;
 
 export const emptyTrail = (): Trail => ({ list: [], at: -1 });
@@ -33,8 +33,20 @@ export function remember(t: Trail, scroll: number): Trail {
   const s = t.list[t.at];
   if (s === undefined) return t;
   const list = t.list.slice();
-  list[t.at] = { where: s.where, scroll };
+  list[t.at] = { ...s, scroll };
   return { list, at: t.at };
+}
+
+/** The screen shown has changed its own address in place (no new screen): its step is renamed, what is ahead is kept, and a neighbour that is now the same screen is merged into it. */
+export function rename(t: Trail, where: string): Trail {
+  const cur = t.list[t.at];
+  if (cur === undefined) return t;
+  const list = t.list.slice();
+  let at = t.at;
+  list[at] = { ...cur, where };
+  if (list[at + 1]?.where === where) list.splice(at + 1, 1);
+  if (list[at - 1]?.where === where) { list.splice(at - 1, 1); at -= 1; }
+  return { list, at };
 }
 
 /**

@@ -88,11 +88,14 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   const user = v.mine.id;
   // The deal is kept for this game (this team, seed and season) while the GM looks at a player; a new game or a load drops it (the client does).
   const gameKey = `${user}|${app.summary?.seed ?? ''}|${app.summary?.season ?? ''}`;
+  /** The address names the team shown (or the offer worked on), so Back from a player's page opens the deal again (boot writes it only for this page while it is on screen). */
+  const say = (): void => { app.replaceAddress?.(origin !== null ? `#/trades/offer/${origin}` : team === null ? '#/trades' : `#/trades/${team}`, root); };
   const keep = (): void => {
     saveTradeDraft(app, gameKey, { team, gives, gets, loaded, origin, labels: [...labels] });
-    // The address names the team shown (or the offer worked on), so Back from a player's page opens the deal again.
-    app.replaceAddress?.(origin !== null ? `#/trades/offer/${origin}` : team === null ? '#/trades' : `#/trades/${team}`);
+    say();
   };
+  /** The deal is done with (cleared, made or declined): no draft, and no offer in the address. */
+  const drop = (): void => { origin = null; forgetTradeDraft(); say(); };
   const dealOf = (): Deal => ({ from: user, to: team!, gives, gets });
   const refetch = async (t: string | null): Promise<void> => { v = await app.client.get({ kind: 'trades', with: t }); };
 
@@ -149,7 +152,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   async function change(edit: () => void, forget = false): Promise<void> {
     edit();
     loaded = null; ans = null; found = null;
-    if (forget) forgetTradeDraft(); else keep();
+    if (forget) drop(); else keep();
     await recheck();
     paint();
   }
@@ -404,7 +407,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     await run(() => app.client.proposeTrade(deal), (r) => {
       if (r.refused !== undefined) { ans = { kind: 'rule', refused: r.refused }; return; }
       ans = { kind: 'propose', ...(r.yes === undefined ? {} : { yes: r.yes }), ...(r.said === undefined ? {} : { said: r.said }), ...(r.counter === undefined ? {} : { counter: r.counter }) };
-      if (r.yes === true) { gives = []; gets = []; labels.clear(); loaded = null; forgetTradeDraft(); }
+      if (r.yes === true) { gives = []; gets = []; labels.clear(); loaded = null; drop(); }
     });
   }
   async function ask(): Promise<void> {
@@ -422,13 +425,13 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     await run(() => app.client.answerOffer(o.id, true), (r) => {
       if (r.refused !== undefined) { ans = { kind: 'rule', refused: r.refused }; if (isGone(r.refused)) gone.add(o.id); return; }
       ans = { kind: 'accept', yes: true, ...(r.said === undefined ? {} : { said: r.said }) };
-      gives = []; gets = []; labels.clear(); loaded = null; forgetTradeDraft();
+      gives = []; gets = []; labels.clear(); loaded = null; drop();
     });
   }
   async function declineOffer(o: OfferRow): Promise<void> {
     await run(() => app.client.answerOffer(o.id, false), (r) => {
       if (r.refused !== undefined) { ans = { kind: 'rule', refused: r.refused }; return; }
-      gives = []; gets = []; labels.clear(); loaded = null; ans = null; forgetTradeDraft();
+      gives = []; gets = []; labels.clear(); loaded = null; ans = null; drop();
     });
   }
 

@@ -12,8 +12,12 @@ export type App = {
   refresh(): void;
   /** Goes to a hash route (draws it even where the host will not let the address change). */
   go(hash: string): void;
-  /** Says in the address which page this is, in place of the entry it has: no new history entry, no redraw. */
-  replaceAddress?(hash: string): void;
+  /**
+   * Says in the address which page this is, in place of the entry it has: no new history entry, no redraw. `page` is the
+   * caller's root: during its own draw the address is settled once the draw is done; from a page no longer on screen, or
+   * while another page draws, nothing is written.
+   */
+  replaceAddress?(hash: string, page: HTMLElement): void;
   /** The last page shown that was not a player page (full hash and the word for its back link); null until one is. */
   from?: { hash: string; label: string } | null;
   storage: boolean;

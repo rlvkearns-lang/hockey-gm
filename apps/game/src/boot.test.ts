@@ -153,6 +153,117 @@ describe('the Trades address', () => {
     expect($('.page-trades')).toBe(rootEl);
     expect($<HTMLSelectElement>('.page-trades select[data-act="team"]')!.value).toBe('CHI');
   });
+
+  const shownPage = () => document.querySelector('main .page')?.className.match(/page-([\w-]+)/)?.[1];
+  const backKey = () => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', altKey: true, bubbles: true, cancelable: true }));
+  const backLink = () => $<HTMLAnchorElement>('.page-player p.back a')!;
+  const pause = (ms = 150) => new Promise((r) => setTimeout(r, ms));
+
+  it('Trade on a player page: Trades draws with him in the deal and his team in the address; Back lands on his page once, its back link as it was', async () => {
+    await start();
+    await newGame();
+    location.hash = '#/club/TOR';
+    const link = await until(() => $<HTMLAnchorElement>('.page-club a.plink'));
+    const href = link.getAttribute('href')!;
+    const id = decodeURIComponent(href.replace('#/player/', ''));
+    location.hash = href;
+    await until(() => $('.page-player [data-act="trade"]'));
+    const label = backLink().textContent;
+    const to = backLink().getAttribute('href');
+    expect(to).toBe('#/club/TOR');
+    $<HTMLButtonElement>('.page-player [data-act="trade"]')!.click();
+    await until(() => $(`.page-trades .tr-box.theirs .tr-asset[data-key="p:${id}"]`));
+    await until(() => location.hash === '#/trades/TOR');
+    await pause();
+    backKey();
+    await until(() => shownPage() === 'player');
+    expect(location.hash).toBe(href);
+    expect(backLink().textContent).toBe(label);
+    expect(backLink().getAttribute('href')).toBe(to);
+    await pause();
+    backKey();
+    await until(() => shownPage() === 'club');
+    expect(location.hash).toBe('#/club/TOR');
+  });
+
+  it('a team picked on the page names it in the address in place of its step; a name, then Back, Back: the deal as it was, then the page before Trades, no dead press', async () => {
+    await start();
+    await newGame();
+    location.hash = '#/standings';
+    await until(() => shownPage() === 'standings');
+    location.hash = '#/trades/CHI';
+    await until(() => $<HTMLSelectElement>('.page-trades select[data-act="team"]')?.value === 'CHI');
+    location.hash = '#/trades/ANA';
+    const sel = await until(() => { const x = $<HTMLSelectElement>('.page-trades select[data-act="team"]'); return x?.value === 'ANA' ? x : null; });
+    const rootEl = $('.page-trades')!;
+    const len = history.length;
+    sel.value = 'CHI';
+    sel.dispatchEvent(new Event('change'));
+    await until(() => location.hash === '#/trades/CHI');
+    await pause();
+    expect(history.length).toBe(len);
+    expect($('.page-trades')).toBe(rootEl);
+    // One of theirs in the deal, then his name.
+    $<HTMLButtonElement>('.page-trades [data-act="add-theirs"]')!.click();
+    const add = await until(() => $<HTMLButtonElement>('.page-trades [data-act="add-theirs"][data-id^="p:"]'));
+    const key = add.dataset.id!;
+    add.click();
+    const name = await until(() => $<HTMLAnchorElement>(`.page-trades .tr-box.theirs .tr-asset[data-key="${key}"] a[href^="#/player/"]`));
+    name.click();
+    await until(() => shownPage() === 'player');
+    expect(backLink().textContent).toBe('\u2039 Trades');
+    expect(backLink().getAttribute('href')).toBe('#/trades/CHI');
+    await pause();
+    backKey();
+    await until(() => $(`.page-trades .tr-box.theirs .tr-asset[data-key="${key}"]`));
+    expect(location.hash).toBe('#/trades/CHI');
+    expect($<HTMLSelectElement>('.page-trades select[data-act="team"]')!.value).toBe('CHI');
+    await pause();
+    backKey();
+    await until(() => shownPage() === 'standings');
+    expect(location.hash).toBe('#/standings');
+  });
+
+  it('a worker reply that comes after he has left Trades changes nothing: the address, the trail and the back link are the page he is on', async () => {
+    await start();
+    await newGame();
+    location.hash = '#/trades/ANA';
+    const sel = await until(() => $<HTMLSelectElement>('.page-trades select[data-act="team"]'));
+    const c = client();
+    const real = c.get.bind(c);
+    const held: (() => void)[] = [];
+    (c as { get: unknown }).get = (view: { kind: string; with?: string | null }) => (view.kind === 'trades' && view.with === 'CHI'
+      ? new Promise((res, rej) => { held.push(() => { real(view as never).then(res, rej); }); })
+      : real(view as never));
+    try {
+      sel.value = 'CHI';
+      sel.dispatchEvent(new Event('change'));
+      await until(() => held.length === 1);
+      location.hash = '#/standings';
+      await until(() => shownPage() === 'standings');
+      held[0]!();
+      await pause(300);
+    } finally { (c as { get: unknown }).get = real; }
+    expect(location.hash).toBe('#/standings');
+    const team = await until(() => $<HTMLAnchorElement>('main a[href^="#/club/"], main a[href^="#/roster/"]'));
+    team.click();
+    await until(() => shownPage() === 'club' || shownPage() === 'roster');
+    const pl = await until(() => $<HTMLAnchorElement>('main a.plink'));
+    const here = location.hash;
+    pl.click();
+    await until(() => shownPage() === 'player');
+    expect(backLink().getAttribute('href')).toBe(here);
+    await pause();
+    backKey();
+    await until(() => location.hash === here);
+    await pause();
+    backKey();
+    await until(() => shownPage() === 'standings');
+    await pause();
+    backKey();
+    await until(() => shownPage() === 'trades');
+    expect(location.hash).toBe('#/trades/ANA');
+  });
 });
 
 describe('the owner\'s pages', () => {

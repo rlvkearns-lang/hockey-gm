@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dropStep, emptyTrail, remember, replaceTop, step, visit } from './trail';
+import { dropStep, emptyTrail, remember, rename, replaceTop, step, visit } from './trail';
 
 const wheres = (t: { list: { where: string }[] }) => t.list.map((s) => s.where);
 
@@ -108,5 +108,30 @@ describe('the trail of screens', () => {
     expect(wheres(f)).toEqual(['home', 'stats']);
     expect(f.list[f.at]!.where).toBe('home');
     expect(step(f, 1)!.where).toBe('stats');
+  });
+
+  it('a screen that renames itself keeps its place and what is ahead; a neighbour that is now the same screen is merged', () => {
+    let t = visit(visit(visit(emptyTrail(), 'home'), 'trades/ANA'), 'player/1');
+    t = step(t, -1)!.trail;
+    const r = rename(t, 'trades/CHI');
+    expect(wheres(r)).toEqual(['home', 'trades/CHI', 'player/1']);
+    expect(r.at).toBe(1);
+    // The step before is the same screen: one step, so Back is never a dead press.
+    const m = rename(visit(visit(visit(emptyTrail(), 'home'), 'trades/CHI'), 'trades/ANA'), 'trades/CHI');
+    expect(wheres(m)).toEqual(['home', 'trades/CHI']);
+    expect(m.at).toBe(1);
+    expect(step(m, -1)!.where).toBe('home');
+    // The step ahead is the same screen.
+    let a = visit(visit(visit(emptyTrail(), 'home'), 'trades/ANA'), 'trades/CHI');
+    a = step(a, -1)!.trail;
+    const n = rename(a, 'trades/CHI');
+    expect(wheres(n)).toEqual(['home', 'trades/CHI']);
+    expect(n.at).toBe(1);
+    expect(rename(emptyTrail(), 'x')).toEqual(emptyTrail());
+  });
+  it('a step keeps what boot stores on it when its scroll is remembered', () => {
+    const t = visit(emptyTrail(), 'player/1');
+    t.list[0] = { ...t.list[0]!, from: { hash: '#/roster', label: 'Roster' } };
+    expect(remember(t, 40).list[0]).toEqual({ where: 'player/1', scroll: 40, from: { hash: '#/roster', label: 'Roster' } });
   });
 });
