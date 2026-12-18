@@ -343,3 +343,10 @@ What it should be **[my call]**:
 - At a pick, a scout talks about men who belong at that pick. A man far down the list is not mentioned at all; he comes up when the draft gets near him.
 - "It's early for him" is said only about a man just past the pick, where moving down a few spots to get him is a real option (pick 5 and a man the lists have around 10 or 12). Not about anyone further down.
 - When a complaint is fixed, the fix is mostly the problem going away, not a person saying something about it.
+
+Owner, same day: "Scouts should also talk about the players around the pick. If we are picking 3rd, scouts should be talking about the players around the pick. Like, maybe disappointment that the player we wanted was taken, but then we take the other one or something."
+
+What that means for the build **[my call]**:
+- The talk at his pick is about the few men the room is really choosing between at that spot. Scouts give their view of them, from what each has seen; they can disagree, and some say nothing.
+- While picks go before his, what scouts say follows the board: men near our pick coming off it are noticed by whoever cared about them, the way that person would. Nothing is built as a "disappointment" line or bank; the AI gets the facts (who went, who is left near our pick, what this scout thought of each) and writes what a person says. The plain built-in words stay plain.
+- A man far down the list is not mentioned until the draft gets near him. The early lines from Task 15 come out.

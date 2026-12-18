@@ -20,6 +20,7 @@ Read this before designing, building or reviewing anything a person will see, he
 - "this game should feel alive almost. not static, people on socials reacting to a team picking someone, or there should be breaking news about a pick or something being traded"
 - "it all needs to make sense, they have memory too, they have personalities ... i want history, depth."
 - (2026-12-14) "think 'how does this reflect the main point of the game' which is human, and not scripted generic things, or characcatures"
+- (2026-12-18) "Do not try to "prove" that you hear me and put that into the code. This is a pattern i noticed. I say a feature and you put it directly in without any nuance. Like if I say maybe there's an older scout who views the game the old way, you will put, for example, an older scout saying, I'm an old scout and he plays the old way. Just remember that I'm an old guy, right?"
 
 ## What that means when making something
 
@@ -34,6 +35,7 @@ Read this before designing, building or reviewing anything a person will see, he
 - **Kept tabs on.** Day by day. Things have clocks and ignoring them has consequences. The assistant GM can take any of it.
 - **Alive, not static.** The league reacts. When a team picks someone or a trade is made, people have something to say about it: fans and writers on socials, breaking news for the big ones. A screen that only changes when the GM clicks is a static screen.
 - **History and depth.** What people said and did stays, and comes back. A fan who loved a pick at four brings it up two years later when the kid is scoring; a scout's old calls are his record. Anything said has to make sense against what actually happened.
+- **A request is a direction, not a line to write.** When the owner asks for something, it shows in what happens and in what people care about, not in a person saying it. An old-school scout is never told to say he is old-school; he simply rates the big, hard kid higher and shrugs at the small skilled one, and the GM notices over time. An example the owner gives ("maybe disappointment that the player we wanted was taken") is the kind of thing that could happen, not a line to add. When a complaint is fixed, the fix is usually that the thing stops happening, with no line about it. If a line in the game would read like an answer to the owner, it is wrong.
 - **Marks over words on the screen itself.** Boxes, badges, arrows; labels and numbers. The sentences belong to the people.
 
 ## The question
@@ -42,4 +44,4 @@ Before handing anything over, look at it the way the owner will and ask:
 
 **How does this reflect the main point of the game? Does it feel like a human, or like a scripted, generic thing, or a caricature?**
 
-If it reads like a category, a template or a rule being proved, it is not done. Go back to the notes (`docs/superpowers/specs/notes-*.md`) and to his own examples, and redo it.
+If it reads like a category, a template, a rule being proved, or the owner's own request said back to him, it is not done. Go back to the notes (`docs/superpowers/specs/notes-*.md`) and to his own examples, and redo it.
