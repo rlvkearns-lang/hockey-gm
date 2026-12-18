@@ -332,3 +332,14 @@ What it should be **[my call]**, built with the Talk rebuild.
 - At the draft the question is "here?". He answers for this pick: take him here, or it is early (the range from "A scout pushing a man far too early"), whether he thinks the man lasts to our next pick, and who he would take ahead of him among the men still there, by name.
 - Away from the draft he says what he has not said yet: one more finding, the colleague who sees him differently, how sure he is and what that rests on, what he would want to see next.
 - With nothing new he says so in a few words and leaves it there.
+
+### Still off (owner, 2026-12-18)
+
+Owner: "Its still off. Scouts are saying "hold off on x here..." like, obviously. If we have the 5th overall pick why are you talking about a 3rd rounder? Its like your trying to prove that you hear me. And are trying to prove that you "understand " what i want in this game".
+
+What went wrong. The fix gave every scout a line for every "must" man who is out of range, however far out. At pick 5 a third-rounder got "hold off on him here". Nobody at a real draft table says that: the kid is not part of the conversation at 5. The line was there to show the fix, not because a person would say it.
+
+What it should be **[my call]**:
+- At a pick, a scout talks about men who belong at that pick. A man far down the list is not mentioned at all; he comes up when the draft gets near him.
+- "It's early for him" is said only about a man just past the pick, where moving down a few spots to get him is a real option (pick 5 and a man the lists have around 10 or 12). Not about anyone further down.
+- When a complaint is fixed, the fix is mostly the problem going away, not a person saying something about it.
