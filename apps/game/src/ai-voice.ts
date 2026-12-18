@@ -46,14 +46,12 @@ const LEAN_GONE: Record<Feeling, string> = {
   against: 'He is no longer available. You liked him less than the public lists did and would have let another team take him there.',
   bust: 'He is no longer available. The public lists had him high and you did not believe it: you would not have spent that pick on him.',
 };
-/**
- * A line at the table that this pick is early for him (Task 15, `Message.early`): said in place of his leaning, so the AI does not have him ask for the kid with this pick. `next`: he
- * would wait for a later pick of the team's (its very next one or another: the line does not say which); `down`: he would move down a few spots and take him there.
- */
-const EARLY: Record<'next' | 'down', string> = {
-  next: 'This pick is too early for him: the public lists have him a good way below it. You are still high on him and want him on your team, but not with this pick. You would wait for a later pick of your team\'s and take him then.',
-  down: 'This pick is too early for him: the public lists have him a good way below it. You are still high on him and want him on your team, but not with this pick. You would move down a few spots and take him there.',
-};
+/** The leanings on the clock (Task 17): the man is one of the men around this pick, so a must man is wanted here. */
+const LEAN_CLOCK: Record<Feeling, string> = { ...LEAN, must: 'You want your team to draft him, and you would take him right here.' };
+/** What a scout thinks of one of the other men around the pick, from his letters (Task 17). */
+const VIEW: Record<Feeling, string> = { must: 'you want him', for: 'you like him', fine: 'no strong view', against: 'you would not take him', bust: 'you think he is a bust' };
+/** The most of the other men around the pick that a line is handed. */
+const AROUND_MAX = 5;
 const STANDOUT = 'One thing about him is special and it is why he is where he is: dwell on it, in your own words, the way you would if you had seen it yourself.';
 const NO_STANDOUT = 'If you bring up something from his card, make it one thing and say how it looked when he was watched; never a run of traits.';
 
@@ -63,6 +61,11 @@ export type Facts = {
   seed?: string;
   /** What he has said to the GM lately about other players, oldest first (the AI's words where they were kept). */
   lately?: readonly string[];
+  /**
+   * A line at the table (`draft`, `gone`): the other men around the GM's pick, our board's order, each with this scout's feeling from his letters (null: he has not written about
+   * him). Task 17.
+   */
+  around?: readonly { name: string; feeling: Feeling | null }[];
 };
 
 /** Which of the scout's optional notes one prompt hands over: one night (its index in `saw`) or none, with its weekday and month or not, and each other note. */
@@ -226,8 +229,15 @@ export type GmKind = (typeof GM_KINDS)[number];
 export const isGmKind = (k: MsgKind): k is GmKind => (GM_KINDS as readonly string[]).includes(k);
 export type MessagePrompt = {
   kind: ScoutKind; before: readonly Before[]; /** A draft line: what he means to say at the table (his built-in words). */ meant?: string;
-  /** A draft line that this pick is early for him (`Message.early`): what he would do instead. */ early?: 'next' | 'down';
 };
+
+/** The other men around the pick, by name, then what he thinks of the ones he wrote about; nothing when there are none. No pick, rank or round. */
+function aroundBlock(around: Facts['around']): string[] {
+  const men = (around ?? []).slice(0, AROUND_MAX);
+  if (men.length === 0) return [];
+  const views = men.flatMap((x) => (x.feeling === null ? [] : [`${x.name}: ${VIEW[x.feeling]}`]));
+  return ['The others around our pick:', ...men.map((x) => x.name), ...(views.length === 0 ? [] : ['What you think of them:', ...views])];
+}
 
 /**
  * What Claude is asked for one message: the scout prompt the panel builds, and, when he wrote about this man before, up to three of those lines with the month they were said in. A
@@ -236,22 +246,24 @@ export type MessagePrompt = {
  */
 export function promptForMessage(f: Facts, m: MessagePrompt): string {
   if (m.kind === 'draft' || m.kind === 'near' || m.kind === 'gone') {
+    const around = m.kind === 'near' ? [] : aroundBlock(f.around);
     const head = [
       ...(m.kind === 'draft' ? ["You are a hockey scout at your team's draft table, and your team is on the clock."]
         : ["You are a hockey scout at your team's draft table.", m.kind === 'gone' ? 'A player you wanted has just been taken by another team.' : 'Your team picks soon and a player you want is still there.']),
       'You speak up to your general manager about a draft prospect, the way you would across a table.',
       'One or two short sentences, under 160 characters, plain text, no quotation marks, no lists.',
-      m.kind === 'draft' && m.early !== undefined ? EARLY[m.early] : (m.kind === 'gone' ? LEAN_GONE : LEAN)[f.feeling],
+      'Talk about what stays with you; you do not have to cover everything, and you do not have to use every note below.',
+      (m.kind === 'gone' ? LEAN_GONE : m.kind === 'draft' ? LEAN_CLOCK : LEAN)[f.feeling],
       'Let that come through the way it would at the table; you do not have to announce it.',
       'Do not talk about yourself or how you scout.',
       ...(TONE[f.tone] === '' ? [] : [TONE[f.tone]]),
       'Everything you say about him must come from the notes below: add nothing that is not there, invent no numbers and no games.',
       `Call him ${f.last} or he.`,
-      'Name nobody but the comparison and your colleague.',
+      around.length === 0 ? 'Name nobody but the comparison and your colleague.' : 'Name nobody but the comparison, your colleague and the players around your pick.',
       'Say team, not club.',
     ].join(' ');
     const lines = [...(m.meant === undefined ? [] : [`What you mean to tell him, in your own words: ${m.meant}`]), ...notesOf(f, true)];
-    return [head, ...lines, ...earlierBlock(m.before), ...latelyBlock(f.lately)].join('\n');
+    return [head, ...lines, ...around, ...earlierBlock(m.before), ...latelyBlock(f.lately)].join('\n');
   }
   const base = letterOf(f);
   if (m.kind === 'again') base[0] = `${base[0]!} You have seen him again since you last spoke.`;

@@ -4,7 +4,7 @@ import type { DraftReply, Summary, TalkThreadView } from './protocol';
 import { rig, saves, withEdgeMan } from './ui/test-rig';
 import { draftDayView as draftDayViewOf } from './views-draft';
 import { promptOf } from './views-talk';
-import { keepAi } from '@hockey/league';
+import { aroundPick, keepAi } from '@hockey/league';
 import { offseasonView } from './views-growth';
 
 let closed = '';
@@ -30,29 +30,58 @@ const keysDeep = (x: unknown, out = new Set<string>()): Set<string> => {
   return out;
 };
 
-describe('an early line at the table (Task 15)', () => {
-  it('its prompt says the pick is early and what he would do, and its key is not a plain line\'s, so a kept answer for a plain line is not its answer', () => {
+describe('the men around the pick in a line\'s prompt (Task 17)', () => {
+  const VIEW = { must: 'you want him', for: 'you like him', fine: 'no strong view', against: 'you would not take him', bust: 'you think he is a bust' } as const;
+  /** The lines under a heading of a prompt, to the next heading. */
+  const under = (p: string, heading: string): string[] => {
+    const lines = p.split('\n'), i = lines.indexOf(heading);
+    if (i < 0) return [];
+    const out: string[] = [];
+    for (const l of lines.slice(i + 1)) { if (l.endsWith(':') || l.startsWith('What you told him before') || l.startsWith('Things you said')) break; out.push(l); }
+    return out;
+  };
+  it('a draft line and a gone line hand the AI the men around our pick, from the league, and this scout\'s view of the ones he wrote about', () => {
+    const r = table();
+    const d = sim(r, 'mine');
+    const st = r.handler.state()!;
+    const asked = [...d.board.day!.voices.filter((v) => v.ai !== null).map((v) => st.talk!.messages.find((x) => x.id === v.id)!),
+      ...st.talk!.messages.filter((m) => m.kind === 'gone')];
+    expect(asked.some((m) => m.kind === 'draft')).toBe(true);
+    expect(asked.some((m) => m.kind === 'gone')).toBe(true);
+    for (const m of asked) {
+      const a = promptOf(st, m);
+      if (a === null) continue;
+      const men = aroundPick(st, m).slice(0, 5);
+      expect(men.length, m.text).toBeGreaterThan(0);
+      expect(men.map((x) => x.id)).not.toContain(m.prospect!.id);
+      expect(under(a.prompt, 'The others around our pick:')).toEqual(men.map((x) => x.name));
+      const want = men.filter((x) => x.feeling !== null).map((x) => `${x.name}: ${VIEW[x.feeling!]}`);
+      expect(under(a.prompt, 'What you think of them:')).toEqual(want);
+      // The instructions and the block (his own earlier words keep their dates, "In early February", and are not instructions).
+      const told = [a.prompt.split('\n')[0]!, ...under(a.prompt, 'The others around our pick:'), ...under(a.prompt, 'What you think of them:')].join('\n');
+      expect(told).not.toMatch(/disappoint|regret|relief|\bearly\b|wait for|move down/i);
+    }
+  });
+  it('a line of an older save that a pick was early for his man shows its stored words and is not asked for again', () => {
     const r = table();
     const d = sim(r, 'mine');
     const st = r.handler.state()!;
     const v = d.board.day!.voices.find((x) => x.ai !== null)!;
     const m = st.talk!.messages.find((x) => x.id === v.id)!;
-    const plainK = m.k!.split('|').slice(0, 4).join('|');
-    expect(promptOf(st, m)!.prompt).not.toContain('too early');
-    for (const early of ['next', 'down'] as const) {
-      const last = m.prospect!.name.split(' ').slice(1).join(' ');
-      const em = { ...m, id: st.talk!.next, early, feeling: 'must' as const, text: `Not ${last} here. Sit tight and get him later.`, k: `${plainK}|early` };
-      const st2 = { ...st, talk: { ...st.talk!, next: st.talk!.next + 1, messages: [...st.talk!.messages, em] } };
-      const a = promptOf(st2, em)!;
-      expect(a).not.toBeNull();
-      expect(a.k).toBe(`${plainK}|early`);
-      expect(a.k).not.toBe(plainK);
-      expect(a.prompt).toContain('This pick is too early for him');
-      expect(a.prompt).toContain(early === 'next' ? "wait for a later pick of your team's" : 'move down a few spots');
-      expect(a.prompt).not.toContain('you would not wait for him');
-      // A kept answer is for its own key only: the early line takes no plain line's words.
-      expect(keepAi(st2, em.id, plainK, 'Take him now.')).toBe(st2);
-    }
+    const last = m.prospect!.name.split(' ').slice(1).join(' ');
+    const em = { ...m, id: st.talk!.next, early: 'next' as const, feeling: 'must' as const, text: `Not ${last} here. Sit tight and get him later.`, k: `${m.k!}|early` };
+    const st2 = { ...st, talk: { ...st.talk!, next: st.talk!.next + 1, messages: [...st.talk!.messages, em] } };
+    expect(promptOf(st2, em)).toBeNull();
+    const j = JSON.parse(r.call<string>({ type: 'get', view: { kind: 'save' } })) as { talk: { next: number; messages: unknown[] } };
+    j.talk.messages.push({ ...em, id: j.talk.next });
+    j.talk.next++;
+    const r2 = rig();
+    r2.call({ type: 'load', json: JSON.stringify(j) });
+    const line = r2.call<TalkThreadView>({ type: 'get', view: { kind: 'talkThread', who: m.who } }).lines.find((l) => l.id === em.id)!;
+    expect(line.text).toBe(em.text);
+    expect(line.ai).toBeNull();
+    // A kept answer is for its own key only: the early line takes no plain line's words.
+    expect(keepAi(st2, em.id, m.k!, 'Take him now.')).toBe(st2);
   });
 });
 

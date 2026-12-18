@@ -439,25 +439,6 @@ describe('promptForMessage', () => {
     expect(panels).toBeGreaterThan(0);
     void without;
   });
-  it('an early line at the table (Task 15): the pick is early for him, he is still high on him, and what he would do; nothing tells the model he wants him taken with this pick', () => {
-    const rg = ready();
-    const st = stateOf(mid);
-    const m = st.talk!.messages.find((x) => x.kind === 'trip' && x.k !== undefined && x.knew !== undefined && x.knew.seen >= 2 && x.prospect !== undefined)!;
-    const panel = view<ProspectPanelView>(rg, { kind: 'prospectPanel', id: m.prospect!.id });
-    const fa = { last: 'Name', facts: panel.report!.facts!, character: [], ours: 3, board: 40, feeling: 'must' as const, talk: 2 as const, tone: 'even' as const };
-    const plain = promptForMessage(fa, { kind: 'draft', before: [], meant: 'Take Name here.' });
-    expect(plain).toContain('You want your team to draft him and you would not wait for him.');
-    expect(plain).not.toContain('too early');
-    for (const [early, does] of [['next', "You would wait for a later pick of your team's and take him then."], ['down', 'You would move down a few spots and take him there.']] as const) {
-      const p = promptForMessage(fa, { kind: 'draft', before: [], meant: 'Not Name here. Sit tight and get him later.', early });
-      expect(p.startsWith("You are a hockey scout at your team's draft table, and your team is on the clock.")).toBe(true);
-      expect(p).toContain('This pick is too early for him');
-      expect(p).toContain('You are still high on him and want him on your team, but not with this pick.');
-      expect(p).toContain(does);
-      expect(p).not.toContain('you would not wait for him');
-      expect(p).not.toMatch(/draft him now|take him (here|now|with this pick)/i);
-    }
-  });
 });
 
 describe('the number in the menu', () => {

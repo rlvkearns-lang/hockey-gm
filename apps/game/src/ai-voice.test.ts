@@ -222,6 +222,57 @@ describe('what he has said lately about other players (Task 10)', () => {
   });
 });
 
+describe('the men around the pick (Task 17)', () => {
+  const AROUND: Facts['around'] = [
+    { name: 'Ty Ames', feeling: 'for' }, { name: 'Jon Berg', feeling: null }, { name: 'Ola Cruz', feeling: 'bust' }, { name: 'Max Dube', feeling: 'fine' },
+    { name: 'Leo Ek', feeling: 'against' }, { name: 'Sam Fry', feeling: 'must' }, { name: 'Nik Gale', feeling: null },
+  ];
+  /** The lines from a heading to the next heading or the end of the notes. */
+  const block = (p: string, heading: string): string[] => {
+    const lines = p.split('\n'), i = lines.indexOf(heading);
+    if (i < 0) return [];
+    const out: string[] = [];
+    for (const l of lines.slice(i + 1)) { if (l.endsWith(':') || l.startsWith('What you told him before') || l.startsWith('Things you said')) break; out.push(l); }
+    return out;
+  };
+
+  it('9. a draft line and a gone line list the men around the pick (at most five, our order) and this scout\'s view of the ones he wrote about, no digits', () => {
+    for (const kind of ['draft', 'gone'] as const) {
+      const p = promptForMessage({ ...FACTS, seed: 'x', around: AROUND }, { kind, before: [], meant: 'Take him.' });
+      expect(block(p, 'The others around our pick:'), kind).toEqual(['Ty Ames', 'Jon Berg', 'Ola Cruz', 'Max Dube', 'Leo Ek']);
+      const views = block(p, 'What you think of them:');
+      expect(views, kind).toEqual(['Ty Ames: you like him', 'Ola Cruz: you think he is a bust', 'Max Dube: no strong view', 'Leo Ek: you would not take him']);
+      expect([...block(p, 'The others around our pick:'), ...views].join(' ')).not.toMatch(/\d/);
+      // The others can be named; nothing tells him what to say of them.
+      expect(headOf(p)).toContain('Name nobody but the comparison, your colleague and the players around your pick.');
+      expect(p).not.toMatch(/\b(compare|comparing|instead of|rather than)\b/i);
+    }
+    // A man he wanted among them: "you want him".
+    expect(block(promptForMessage({ ...FACTS, seed: 'x', around: [{ name: 'Sam Fry', feeling: 'must' }] }, { kind: 'draft', before: [] }), 'What you think of them:')).toEqual(['Sam Fry: you want him']);
+    // None he wrote about: the names and no views heading; none around: no block, and the naming rule as before.
+    const quiet = promptForMessage({ ...FACTS, seed: 'x', around: [{ name: 'Jon Berg', feeling: null }] }, { kind: 'draft', before: [] });
+    expect(block(quiet, 'The others around our pick:')).toEqual(['Jon Berg']);
+    expect(quiet).not.toContain('What you think of them:');
+    const none = promptForMessage({ ...FACTS, seed: 'x', around: [] }, { kind: 'draft', before: [] });
+    expect(none).not.toContain('The others around our pick');
+    expect(headOf(none)).toContain('Name nobody but the comparison and your colleague.');
+    // A near line is not handed the others.
+    expect(promptForMessage({ ...FACTS, seed: 'x', around: AROUND }, { kind: 'near', before: [] })).not.toContain('The others around our pick');
+  });
+
+  it('10. a line at the table holds no word of disappointment, regret, relief, an early pick, waiting for one or moving down, whatever his leaning', () => {
+    for (const kind of ['draft', 'gone'] as const) for (const feeling of ['must', 'for', 'fine', 'against', 'bust'] as const) for (const seed of ['a', 'b', 'c']) {
+      const p = promptForMessage({ ...FACTS, feeling, seed, around: AROUND }, { kind, before: [], meant: 'Take him.' });
+      for (const w of ['disappoint', 'regret', 'relief', 'early', 'wait for', 'move down']) expect(p.toLowerCase(), `${kind} ${feeling}: ${w}`).not.toContain(w);
+    }
+  });
+
+  it('on the clock a must man is wanted with this pick; the letters keep their own words', () => {
+    expect(headOf(promptForMessage({ ...FACTS, feeling: 'must', seed: 'x' }, { kind: 'draft', before: [] }))).toContain('You want your team to draft him, and you would take him right here.');
+    expect(headOf(promptFor({ ...FACTS, feeling: 'must', seed: 'x' }))).toContain(LEANS.must);
+  });
+});
+
 describe('clean', () => {
   it('is the league\'s one function: one line, cut at a sentence end', () => {
     expect(clean).toBe(leagueClean);

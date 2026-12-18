@@ -3,7 +3,7 @@
  * a line's words are the AI's when they were kept (`ai ?? text`). A line carries `ai` only while the AI may still be asked for it: a scout's letter whose facts key is today's key, or a
  * line at the draft while that draft is open. A scout's `ability`, `leaning` and `sure` and a person's standing never reach a view.
  */
-import { cardState, earlier, offersNow, gmFrom, isThinLine, letterReport, personasOf, report, saidKey, staffView, talkToday, threadOf, threads, tradeOpen, type CompPlayer, type LeagueState, type Message, type Prospect, type Region } from '@hockey/league';
+import { aroundPick, cardState, earlier, offersNow, gmFrom, isThinLine, letterReport, personasOf, report, saidKey, staffView, talkToday, threadOf, threads, tradeOpen, type CompPlayer, type LeagueState, type Message, type Prospect, type Region } from '@hockey/league';
 import { monthDay } from './format';
 import { isGmKind, isScoutKind, promptForMessage, type Before, type Facts } from './ai-voice';
 import type { TalkLine, TalkListView, TalkThreadView } from './protocol';
@@ -73,9 +73,13 @@ export function latelyOf(messages: readonly Message[], who: string, prospectId: 
     .slice(-4).map(shown);
 }
 
-/** The man and the facts a scout's line is written from, when they still stand: the letter's key is today's key, or the draft is open. Null: the AI is not asked. */
-function factsOf(st: LeagueState, m: Message, past?: readonly CompPlayer[]): { facts: Facts; before: Before[]; meant?: string; early?: 'next' | 'down' } | null {
-  if (m.from !== 'them' || m.ai !== undefined || m.k === undefined || m.prospect === undefined) return null;
+/**
+ * The man and the facts a scout's line is written from, when they still stand: the letter's key is today's key, or the draft is open. Null: the AI is not asked. A line at the
+ * table also carries the other men around the GM's pick (`aroundPick`, Task 17). An older save's line that a pick was early for his man (Task 15) is not asked again: it shows its
+ * stored words.
+ */
+function factsOf(st: LeagueState, m: Message, past?: readonly CompPlayer[]): { facts: Facts; before: Before[]; meant?: string } | null {
+  if (m.from !== 'them' || m.ai !== undefined || m.k === undefined || m.prospect === undefined || m.early !== undefined) return null;
   const letter = m.kind === 'trip' || m.kind === 'again' || m.kind === 'reply';
   const draft = m.kind === 'draft' || m.kind === 'near' || m.kind === 'gone', gone = m.kind === 'gone';
   if (!letter && !draft) return null;
@@ -104,8 +108,9 @@ function factsOf(st: LeagueState, m: Message, past?: readonly CompPlayer[]): { f
     facts: {
       last: p.name.split(' ').slice(1).join(' ') || p.name, facts: rep.facts, character: rep.character?.words ?? [], ours: v.ourRank, board: v.consensus, feeling: draft ? m.feeling ?? rep.said.feeling : rep.said.feeling, talk: persona.talk, tone: persona.tone,
       seed: `${scout.id}|${p.id}|${m.k}`, lately: latelyOf(st.talk?.messages ?? [], scout.id, p.id, m.id),
+      ...(m.kind === 'draft' || gone ? { around: aroundPick(st, m).map((x) => ({ name: x.name, feeling: x.feeling })) } : {}),
     },
-    before, ...(draft ? { meant: m.text } : {}), ...(m.kind === 'draft' && m.early !== undefined ? { early: m.early } : {}),
+    before, ...(draft ? { meant: m.text } : {}),
   };
 }
 
@@ -117,7 +122,7 @@ export function promptOf(st: LeagueState, m: Message, past?: readonly CompPlayer
   if (isGmKind(m.kind)) return gmPromptOf(st, m);
   if (!isScoutKind(m.kind)) return null;
   const f = factsOf(st, m, past);
-  return f === null || m.k === undefined ? null : { k: m.k, prompt: promptForMessage(f.facts, { kind: m.kind, before: f.before, ...(f.meant === undefined ? {} : { meant: f.meant }), ...(f.early === undefined ? {} : { early: f.early }) }) };
+  return f === null || m.k === undefined ? null : { k: m.k, prompt: promptForMessage(f.facts, { kind: m.kind, before: f.before, ...(f.meant === undefined ? {} : { meant: f.meant }) }) };
 }
 
 /** One person's lines, oldest first. The AI is offered for the newest `ASKABLE` lines that can still be asked for (the page asks for them once, newest first). */
