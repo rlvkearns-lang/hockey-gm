@@ -109,7 +109,8 @@ describe('the GM on the clock', () => {
       const board = left(st0), per = personasOf(st0.seed, st0.scouts!);
       for (const who of SCOUTS) {
         must++;
-        if (draftMsgs(draftVoices(letter(st0, who, board[60]!, 'must'))).length > 0) mustSpoke++;
+        // Task 17: a must man among the pick's men (a man far down the lists is not talked about at this pick, so his early word no longer counts here).
+        if (draftMsgs(draftVoices(letter(st0, who, inRoom(st0), 'must'))).length > 0) mustSpoke++;
         expect(draftMsgs(draftVoices(letter(st0, who, board[40]!, 'for')))).toHaveLength(0);
         if (per.get(who)!.talk !== 2) continue;
         kid++;
@@ -390,15 +391,13 @@ describe('his calls', () => {
   });
 });
 
-describe('a pick too early for his man (Task 15)', () => {
+describe('the men around the pick (Task 15 room, Task 17)', () => {
   const D = BITS.draft;
   /** The brief's numbers: room(o) = floor(2 + 0.25 o), twice that for a gem. */
   const roomAt = (o: number): number => Math.floor(2 + 0.25 * o);
   const GEM = 2;
   const reOf = (raw: string): RegExp => new RegExp(`^${splitPrefix(raw).text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\\\{\w+\\\}/g, '.+')}$`, 'i');
   const fromBank = (list: readonly string[] | undefined, text: string): boolean => (list ?? []).some((raw) => reOf(raw).test(text));
-  const takeHim = (): string[] => [...D.must, ...D.must1, ...D.kid, ...D.still];
-  const early = (): string[] => [...(D.earlyNext ?? []), ...(D.earlyDown ?? [])];
   const isGem = (st: LeagueState, id: string): boolean => {
     const p = st.prospects!.find((q) => q.id === id)!, v = staffView(st, p);
     return v.scouted && v.gem !== null && !isRealProspect(p);
@@ -407,6 +406,8 @@ describe('a pick too early for his man (Task 15)', () => {
   const aheadOf = (st: LeagueState, id: string): number => bestLeft(st).indexOf(id);
   /** The scout's `talk:says` draw at the pick on the clock (the draw a first voice is made with). */
   const saysDraw = (st: LeagueState, who: string): number => streamOf(st.seed, `${st.draft!.year}:${onClock(st)!.overall}:${who}`, 'talk:says')();
+  /** The pick's draw for a second voice. */
+  const secondDraw = (st: LeagueState): number => streamOf(st.seed, `${st.draft!.year}:${onClock(st)!.overall}`, 'talk:draft')();
   const rigs = new Map<string, LeagueState>();
   /**
    * Seed 5 (no letters, an empty talk) played to the GM's pick `at`, the GM's team holding exactly the picks `at` and `later` (every other pick of his is given to Vancouver).
@@ -432,88 +433,127 @@ describe('a pick too early for his man (Task 15)', () => {
   /** The first man still on the board with at least `n` men ahead of him on the public list and no gem mark. */
   const plainManFrom = (st: LeagueState, n: number): string => bestLeft(st).find((id, j) => j >= n && !isGem(st, id))!;
   const twice = (st: LeagueState, who: string, id: string): LeagueState => letter(letter(st, who, id, 'must'), who, id, 'must', 'again');
+  const about = (st: LeagueState, id: string): Message[] => (st.talk?.messages ?? []).filter((m) => m.prospect?.id === id && m.from === 'them' && !['trip', 'again', 'reply'].includes(m.kind));
 
   it('has the tuning of the brief', () => {
     expect(TUNING.talk.draft.early).toEqual({ base: 2, share: 0.25, gem: 2 });
   });
 
-  it('1. pick 4, a must man with ten men ahead on the public list (no gem): no take-him line; an early line when his draw is under says.must', () => {
+  it('1. pick 4, a must man well past twice the room on the public list: nobody says anything about him; no line with an early mark', () => {
     const st0 = rig(4);
-    const man = plainManFrom(st0, 10);
-    expect(aheadOf(st0, man)).toBeGreaterThan(roomAt(4));
-    let spoke = 0, quiet = 0;
+    const man = plainManFrom(st0, GEM * roomAt(4) + 20);
+    expect(aheadOf(st0, man)).toBeGreaterThan(GEM * roomAt(4));
+    let under = 0;
     for (const who of SCOUTS) {
-      const said = draftMsgs(draftVoices(twice(st0, who, man)));
-      for (const m of said) expect(fromBank(takeHim(), m.text), m.text).toBe(false);
-      if (saysDraw(st0, who) < TUNING.talk.draft.says.must) {
-        expect(said).toHaveLength(1);
-        expect(said[0]!.prospect!.id).toBe(man);
-        expect(said[0]!.feeling).toBe('must');
-        expect(said[0]!.early).toBeDefined();
-        expect(fromBank(early(), said[0]!.text), said[0]!.text).toBe(true);
-        spoke++;
-      } else { expect(said).toHaveLength(0); quiet++; }
+      const out = draftVoices(twice(st0, who, man));
+      expect(about(out, man), who).toEqual([]);
+      expect(out.talk!.messages.some((m) => 'early' in m)).toBe(false);
+      if (saysDraw(st0, who) < TUNING.talk.draft.says.must) under++;
     }
-    expect(spoke).toBeGreaterThan(0);
+    // His draw would have had him speak for an in-range man: the silence is the range, not the draw.
+    expect(under).toBeGreaterThan(0);
   });
 
-  it('2. the same man at a pick where he is in range: a normal must line, no early mark; a man right at the edge of the room at pick 4 too', () => {
+  it('2. the same man at a later pick of the GM\'s where he is in range: a first must voice; a man right at the edge of the room at pick 4 too', () => {
     const st0 = rig(4, [40]);
     const man = plainManFrom(st0, 10), edge = bestLeft(st0)[roomAt(4)]!;
     const at40 = clockAt(st0, 40);
+    expect(aheadOf(st0, man)).toBeGreaterThan(GEM * roomAt(4));
     expect(aheadOf(at40, man)).toBeLessThanOrEqual(roomAt(40));
     let normal = 0;
     for (const who of SCOUTS) {
-      // At pick 4 he is early (when he speaks at all).
-      for (const m of draftMsgs(draftVoices(twice(st0, who, man)))) expect(m.early, m.text).toBeDefined();
+      expect(about(draftVoices(twice(st0, who, man)), man)).toEqual([]);
       for (const [st, id] of [[at40, man], [st0, edge]] as const) {
         const said = draftMsgs(draftVoices(twice(st, who, id)));
         if (saysDraw(st, who) >= TUNING.talk.draft.says.must) { expect(said).toHaveLength(0); continue; }
         expect(said).toHaveLength(1);
+        expect(said[0]!.prospect!.id).toBe(id);
         expect(said[0]!.early).toBeUndefined();
-        expect(fromBank(D.must, said[0]!.text), said[0]!.text).toBe(true);
+        expect(fromBank([...D.must, ...D.must1], said[0]!.text), said[0]!.text).toBe(true);
         normal++;
       }
+      // One letter: a must1 voice.
+      const one = draftMsgs(draftVoices(letter(at40, who, man, 'must')));
+      for (const m of one) expect(fromBank(D.must1, m.text), m.text).toBe(true);
     }
     expect(normal).toBeGreaterThan(0);
   });
 
-  it('3. a later pick of the GM\'s where he would be in range: wait for it (`next`); none: move down (`down`)', () => {
-    const cases: [LeagueState, 'next' | 'down'][] = [[rig(4, [40]), 'next'], [rig(4, [20, 40]), 'next'], [rig(4), 'down'], [rig(4, [20]), 'down']];
-    const seen = { next: 0, down: 0 };
-    for (const [st0, want] of cases) {
-      const man = plainManFrom(st0, 10);
-      expect(aheadOf(st0, man)).toBeGreaterThan(roomAt(20));
-      expect(aheadOf(st0, man)).toBeLessThanOrEqual(roomAt(40));
-      for (const who of SCOUTS) {
-        const said = draftMsgs(draftVoices(twice(st0, who, man)));
-        if (said.length === 0) continue;
-        expect(said[0]!.early).toBe(want);
-        expect(fromBank(want === 'next' ? D.earlyNext : D.earlyDown, said[0]!.text), said[0]!.text).toBe(true);
-        seen[want]++;
-      }
+  it('3. a scout whose only men are out of range at this pick is silent here', () => {
+    const st0 = rig(4);
+    const ours = left(st0);
+    const far = bestLeft(st0).filter((id, j) => j > GEM * roomAt(4) && !isGem(st0, id));
+    const kid = far.find((id) => ours.indexOf(id) < TUNING.talk.draft.reach) ?? far[0]!;
+    for (const who of SCOUTS) {
+      const st = letter(letter(twice(st0, who, far[3]!), who, far[5]!, 'must'), who, kid, 'for');
+      expect(draftVoices(st), who).toBe(st);
     }
-    expect(seen.next).toBeGreaterThan(0);
-    expect(seen.down).toBeGreaterThan(0);
   });
 
-  it('4. a gem the staff marks: a normal must line within twice the room, early beyond it', () => {
+  it('4. a second scout who called the first voice\'s man against: under the second draw he speaks about that same man from the warn or doubt words; above it he does not', () => {
+    const base = rig(4);
+    let under = 0, above = 0;
+    for (let o = 4; o <= 40; o++) {
+      const st0 = clockAt(base, o);
+      for (const k of [0, 1]) {
+        const man = bestLeft(st0)[k]!;
+        for (let i = 0; i < SCOUTS.length; i++) {
+          const a = SCOUTS[i]!, b = SCOUTS[(i + 1) % SCOUTS.length]!;
+          if (saysDraw(st0, a) >= TUNING.talk.draft.says.must) continue;
+          const said = draftMsgs(draftVoices(letter(twice(st0, a, man), b, man, 'against')));
+          expect(said[0]!.who).toBe(a);
+          expect(said[0]!.prospect!.id).toBe(man);
+          if (secondDraw(st0) < TUNING.talk.draft.second) {
+            expect(said).toHaveLength(2);
+            expect(said[1]).toMatchObject({ who: b, feeling: 'against', prospect: { id: man } });
+            expect(fromBank(k === 0 ? D.warn : D.doubt, said[1]!.text), said[1]!.text).toBe(true);
+            under++;
+          } else { expect(said).toHaveLength(1); above++; }
+        }
+      }
+    }
+    expect(under).toBeGreaterThan(0);
+    expect(above).toBeGreaterThan(0);
+  });
+
+  it('4b. a doubt about a man who is not the top of the lists never says where the lists have him', () => {
+    for (const raw of D.doubt) expect(/\b(lists?|top|best one|highest)\b/i.test(splitPrefix(raw).text), raw).toBe(false);
+  });
+
+  it('5. a man outside the pick\'s men whom a scout called a bust is never warned about or named at this pick', () => {
+    for (const o of [4, 10, 25]) {
+      const st0 = clockAt(rig(4), o);
+      const far = plainManFrom(st0, GEM * roomAt(o) + 5), near = bestLeft(st0)[1]!;
+      for (const who of SCOUTS) {
+        // Alone: nothing at all.
+        const alone = letter(st0, who, far, 'bust');
+        expect(draftVoices(alone)).toBe(alone);
+        // With another scout putting forward a man of the pick: nothing about the far man.
+        const other = SCOUTS[(SCOUTS.indexOf(who) + 1) % SCOUTS.length]!;
+        const out = draftVoices(twice(letter(st0, who, far, 'bust'), other, near));
+        expect(about(out, far), `${o} ${who}`).toEqual([]);
+      }
+    }
+  });
+
+  it('a gem the staff marks: a normal must line within twice the room; beyond it nothing', () => {
     const st0 = rig(4);
     const gems = bestLeft(st0).map((id, j) => ({ id, j })).filter(({ id, j }) => j >= 6 && isGem(st0, id)).slice(0, 4);
     expect(gems.length).toBeGreaterThan(0);
     let inside = 0, beyond = 0;
     for (const { id, j } of gems) {
-      // A pick where he is past the room but within twice it, and one where he is past twice the room.
       const oIn = Array.from({ length: 200 }, (_, i) => i + 1).find((o) => j > roomAt(o) && j <= GEM * roomAt(o))!;
       const oOut = Array.from({ length: 200 }, (_, i) => 200 - i).find((o) => j > GEM * roomAt(o))!;
       expect(oIn).toBeDefined(); expect(oOut).toBeDefined();
       for (const [o, ok] of [[oIn, true], [oOut, false]] as const) {
         const st = clockAt(st0, o);
         for (const who of SCOUTS) {
-          const said = draftMsgs(draftVoices(twice(st, who, id)));
+          const out = draftVoices(twice(st, who, id));
+          if (!ok) { expect(about(out, id)).toEqual([]); beyond++; continue; }
+          const said = draftMsgs(out);
           if (said.length === 0) continue;
-          if (ok) { expect(said[0]!.early).toBeUndefined(); expect(fromBank(D.must, said[0]!.text), said[0]!.text).toBe(true); inside++; }
-          else { expect(said[0]!.early).toBeDefined(); expect(fromBank(early(), said[0]!.text), said[0]!.text).toBe(true); beyond++; }
+          expect(fromBank(D.must, said[0]!.text), said[0]!.text).toBe(true);
+          inside++;
         }
       }
     }
@@ -521,74 +561,41 @@ describe('a pick too early for his man (Task 15)', () => {
     expect(beyond).toBeGreaterThan(0);
   });
 
-  it('5. a man he is only for, out of range: nothing is said for him, even inside reach on our board', () => {
+  it('a man he is only for, out of range: nothing is said for him, even inside reach on our board', () => {
     let tried = 0;
     for (const st0 of [rig(4), rig(4, [40])]) {
       const ours = left(st0);
       const kids = bestLeft(st0).filter((id, j) => j > roomAt(4) && ours.indexOf(id) < TUNING.talk.draft.reach).slice(0, 3);
       expect(kids.length).toBeGreaterThan(0);
       for (const kid of kids) for (const who of SCOUTS) {
-        expect(draftMsgs(draftVoices(letter(st0, who, kid, 'for'))), kid).toHaveLength(0);
+        const out = draftVoices(letter(st0, who, kid, 'for'));
+        if (isGem(st0, kid) && aheadOf(st0, kid) <= GEM * roomAt(4)) continue;
+        expect(draftMsgs(out), kid).toHaveLength(0);
         tried++;
       }
     }
     expect(tried).toBeGreaterThan(0);
   });
 
-  it('6. once a draft: after his early line he says nothing about the man while he is still out of range; in range he speaks as today', () => {
-    const st0 = rig(4, [6, 40]);
-    const man = plainManFrom(st0, 10);
-    let checked = 0, inRange = 0;
-    for (const who of SCOUTS) {
-      const at4 = draftVoices(twice(st0, who, man));
-      const first = draftMsgs(at4)[0];
-      if (first === undefined) continue;
-      expect(first.early).toBeDefined();
-      // The GM takes the best man left on the public lists; the rivals pick to his pick 6.
-      const at6 = draftSim(draftPick(at4, bestLeft(at4)[0]!), 'mine');
-      expect(onClock(at6)!.overall).toBe(6);
-      expect(at6.prospects!.find((p) => p.id === man)!.club).toBeNull();
-      expect(aheadOf(at6, man)).toBeGreaterThan(roomAt(6));
-      expect(draftMsgs(at6).filter((m) => m.id > first.id && m.who === who && m.prospect?.id === man), who).toHaveLength(0);
-      checked++;
-      // The clock on to pick 40 with the board as it stands: he is in range, and speaks as for a man he has not yet put forward.
-      const at40 = clockAt(at6, 40);
-      expect(aheadOf(at40, man)).toBeLessThanOrEqual(roomAt(40));
-      const said = draftMsgs(draftVoices(at40)).filter((m) => m.id > first.id && m.who === who);
-      if (saysDraw(at40, who) < TUNING.talk.draft.says.must) {
-        expect(said).toHaveLength(1);
-        expect(said[0]!.early).toBeUndefined();
-        expect(fromBank([...D.must, ...D.must1], said[0]!.text), said[0]!.text).toBe(true);
-        inRange++;
-      } else expect(said).toHaveLength(0);
-    }
-    expect(checked).toBeGreaterThan(0);
-    expect(inRange).toBeGreaterThan(0);
-  });
-
-  it('7. an in-range voice of another scout is the first voice; the early line can be the second', () => {
+  it('a far must man of one scout and an in-range man of another: only the in-range man is talked about', () => {
     const base = rig(4);
-    const man = plainManFrom(base, 10);
-    let firstIn = 0, earlySecond = 0;
+    const man = plainManFrom(base, 30);
+    let firstIn = 0;
     for (let o = 4; o <= 20; o++) {
       const st0 = clockAt(base, o), ours = left(st0);
-      if (aheadOf(st0, man) <= roomAt(o)) continue;
+      expect(aheadOf(st0, man)).toBeGreaterThan(GEM * roomAt(o));
       const kid = bestLeft(st0).find((id, j) => j <= roomAt(o) && ours.indexOf(id) < TUNING.talk.draft.reach)!;
       for (const a of SCOUTS) for (const b of SCOUTS) {
         if (a === b) continue;
-        const said = draftMsgs(draftVoices(letter(twice(st0, a, man), b, kid, 'for')));
-        const mineA = said.find((m) => m.who === a), mineB = said.find((m) => m.who === b);
-        if (mineB === undefined) continue;
-        expect(said[0], `${o} ${a} ${b}`).toBe(mineB);
-        firstIn++;
-        if (mineA !== undefined) { expect(said[1]).toBe(mineA); expect(mineA.early).toBeDefined(); earlySecond++; }
+        const out = draftVoices(letter(twice(st0, a, man), b, kid, 'for'));
+        expect(about(out, man), `${o} ${a} ${b}`).toEqual([]);
+        if (draftMsgs(out).some((m) => m.who === b)) firstIn++;
       }
     }
     expect(firstIn).toBeGreaterThan(0);
-    expect(earlySecond).toBeGreaterThan(0);
   });
 
-  it('8. a league saved before this (no early mark anywhere) loads and drafts', () => {
+  it('a league saved before Task 15 (no early mark anywhere) loads and drafts', () => {
     const st = withTalk.get(9)!;
     expect(st.talk!.messages.some((m) => 'early' in m)).toBe(false);
     let s = loadFromJson(saveToJson(st));
@@ -599,32 +606,68 @@ describe('a pick too early for his man (Task 15)', () => {
     expect(end.draft!.done || end.draft!.at >= end.draft!.picks.length).toBe(true);
   });
 
-  it('9. over the real start, the GM picking: every draft line that is not early and not a warning is about a man in range (or a gem within twice it)', () => {
-    let lines = 0, earlies = 0;
+  it('7. a save with a line stored with an early mark loads with it as it was, the draft goes on, and no new line is written with one', () => {
+    const st0 = rig(4, [40]);
+    const man = plainManFrom(st0, 10), text = `Not ${nameOf(st0, man).split(' ').slice(1).join(' ')} here. Sit tight and get him later.`;
+    const year = st0.draft!.year;
+    const base = twice(st0, 'scout2', man), t = base.talk!;
+    const old: Message = { id: t.next, date: '2027-06-20', who: 'scout2', from: 'them', kind: 'draft', prospect: { id: man, name: nameOf(st0, man) }, feeling: 'must', text, k: `draft|${year}|4|${man}|early`, early: 'next', off: true };
+    const st = { ...base, talk: { ...t, next: t.next + 1, messages: [...t.messages, old] } };
+    const back = loadFromJson(saveToJson(st));
+    const kept = back.talk!.messages.find((m) => m.early !== undefined)!;
+    expect(kept).toMatchObject({ kind: 'draft', early: 'next', text, prospect: { id: man } });
+    // The draft goes on from the save: the GM picks, the rivals pick to his pick 40.
+    let s = draftSim(draftPick(back, bestLeft(back).find((id) => id !== man)!), 'mine');
+    if (!s.draft!.done && onClock(s)?.club === 'TOR') s = draftSim(draftPick(s, bestLeft(s)[0]!), 'end');
+    else s = draftSim(s, 'end');
+    expect(s.talk!.messages.filter((m) => 'early' in m)).toEqual([kept]);
+  });
+
+  it('8. whole drafts, two seeds, the GM picking: every draft line is about a man in range at its pick as the board stood, every gone line about a man in range at our coming pick when he went', () => {
+    let lines = 0, gone = 0;
+    /** The board just before pick `o`: the class less the men taken at earlier picks. */
+    const boardAt = (st: LeagueState, o: number): string[] => {
+      const taken = new Set(st.draft!.picks.slice(0, o - 1).map((p) => p.prospect));
+      return publicRank(st, st.draft!.year).filter((id) => !taken.has(id));
+    };
+    const inRange = (st: LeagueState, id: string, before: number, at: number): boolean => {
+      const ahead = boardAt(st, before).indexOf(id);
+      return ahead >= 0 && (ahead <= roomAt(at) || (isGem(st, id) && ahead <= GEM * roomAt(at)));
+    };
+    /** The lines of one step of the draft, each checked against the board of that step (the public lists move once the draft is over and the summer goes on). */
+    const check = (s: LeagueState, fresh: Message[]): void => {
+      const year = s.draft!.year;
+      for (const m of fresh) {
+        if (m.k?.startsWith(`draft|${year}|`) === true) {
+          expect(m.early).toBeUndefined();
+          const o = Number(m.k.split('|')[2]);
+          expect(inRange(s, m.prospect!.id, o, o), `pick ${o}: ${m.text}`).toBe(true);
+          lines++;
+        }
+        if (m.k?.startsWith(`gone|${year}|`) === true) {
+          const o = Number(m.k.split('|')[2]);
+          const gm = s.draft!.picks.slice(o).find((p) => p.club === 'TOR')!.overall;
+          expect(inRange(s, m.prospect!.id, o, gm), `gone at ${o}, ours ${gm}: ${m.text}`).toBe(true);
+          gone++;
+        }
+      }
+    };
     for (const seed of SEEDS) {
       let s = withTalk.get(seed)!;
-      for (let guard = 0; guard < 20; guard++) {
-        const before = s.talk!.messages.length;
+      for (let guard = 0; guard < 20 && !s.draft!.done && s.draft!.at < s.draft!.picks.length; guard++) {
+        const n = s.talk!.next;
         s = draftSim(s, 'mine');
-        if (s.draft!.done || s.draft!.at >= s.draft!.picks.length) break;
-        const o = onClock(s)!.overall;
-        for (const m of s.talk!.messages.slice(before)) {
-          if (m.kind !== 'draft') continue;
-          if (m.early !== undefined) { earlies++; expect(fromBank(early(), m.text), m.text).toBe(true); continue; }
-          if (m.feeling === 'bust') continue;
-          lines++;
-          const ahead = aheadOf(s, m.prospect!.id);
-          expect(ahead <= roomAt(o) || (isGem(s, m.prospect!.id) && ahead <= GEM * roomAt(o)), `${seed} pick ${o}: ${m.text} (${ahead} ahead)`).toBe(true);
-        }
+        if (s.draft!.done) { expect(s.talk!.messages.filter((m) => m.id >= n && (m.kind === 'gone' || m.kind === 'draft'))).toEqual([]); break; }
+        check(s, s.talk!.messages.filter((m) => m.id >= n));
         const taken = new Set(s.draft!.picks.map((p) => p.prospect));
         s = draftPick(s, publicRank(s, s.draft!.year).find((id) => !taken.has(id))!);
       }
     }
-    console.log(`draft lines in range: ${lines}, early lines: ${earlies}`);
+    console.log(`draft lines: ${lines}, gone lines: ${gone}`);
     expect(lines).toBeGreaterThan(0);
-  }, 120000);
+  }, 240000);
 
-  it('10. a gem he is only for: put forward between the room and twice it; a man he is for at such a spot who is no gem is not', () => {
+  it('a gem he is only for: put forward between the room and twice it; a man he is for at such a spot who is no gem is not', () => {
     const st0 = rig(4);
     let spoke = 0, gemsTried = 0, plainTried = 0;
     for (let o = 8; o <= 60 && (gemsTried < 4 || plainTried < 4); o += 4) {
@@ -637,7 +680,6 @@ describe('a pick too early for his man (Task 15)', () => {
           const said = draftMsgs(draftVoices(letter(st, who, gem, 'for')));
           if (said.length === 0) continue;
           expect(said[0]!.prospect!.id).toBe(gem);
-          expect(said[0]!.early).toBeUndefined();
           expect(fromBank(D.kid, said[0]!.text), said[0]!.text).toBe(true);
           spoke++;
         }
@@ -652,40 +694,18 @@ describe('a pick too early for his man (Task 15)', () => {
     expect(spoke).toBeGreaterThan(0);
   });
 
-  it('11. words that name our next pick ("when we go again", "our next one") only when that very pick has him in range; when only a later pick does, a line that says later', () => {
-    const NEXT = /\b(next one|go again|pick again|up again|come back around)\b/i;
-    // The bank has such lines, and every tone keeps at least three that do not name the next pick.
-    expect(D.earlyNext.some((raw) => NEXT.test(splitPrefix(raw).text))).toBe(true);
-    for (const tone of ['sure', 'hedge', 'even']) expect(D.earlyNext.filter((raw) => splitPrefix(raw).tokens.every((x) => x === tone) && !NEXT.test(splitPrefix(raw).text)).length, tone).toBeGreaterThanOrEqual(3);
-    let laterOnly = 0, nextWords = 0;
-    for (const [st0, nextIn] of [[rig(4, [20, 40]), false], [rig(4, [40]), true]] as const) {
-      const men = bestLeft(st0).filter((id, j) => j > roomAt(20) && j <= roomAt(40) && !isGem(st0, id));
-      expect(men.length).toBeGreaterThan(2);
-      for (const man of men) for (const who of SCOUTS) {
-        const said = draftMsgs(draftVoices(twice(st0, who, man)));
-        if (said.length === 0) continue;
-        expect(said[0]!.early).toBe('next');
-        expect(fromBank(D.earlyNext, said[0]!.text), said[0]!.text).toBe(true);
-        if (nextIn) { if (NEXT.test(said[0]!.text)) nextWords++; } else { expect(NEXT.test(said[0]!.text), said[0]!.text).toBe(false); laterOnly++; }
-      }
-    }
-    expect(laterOnly).toBeGreaterThan(10);
-    expect(nextWords).toBeGreaterThan(0);
-  });
-
-  it('after his early line the GM passing on the man at that pick is no pass on his man: no passedHis, no word that he would have taken him', () => {
+  it('the GM passing at a pick on a must man far out of range there: no word that he would have taken him', () => {
     const st0 = rig(4);
-    const man = plainManFrom(st0, 10);
-    let checked = 0;
+    const man = plainManFrom(st0, GEM * roomAt(4) + 20);
+    const per = personasOf(st0.seed, st0.scouts!), A = TUNING.talk.draft;
+    let wouldHave = 0;
     for (const who of SCOUTS) {
-      const at4 = draftVoices(twice(st0, who, man));
-      if (draftMsgs(at4)[0]?.early === undefined) continue;
-      const out = draftPick(at4, bestLeft(at4).find((id) => id !== man)!);
-      expect((out.talk!.memory[who] ?? []).filter((m) => m.what === 'passedHis' && m.about === man)).toHaveLength(0);
+      const out = draftPick(draftVoices(twice(st0, who, man)), bestLeft(st0)[0]!);
       expect(afterMsgs(out).filter((m) => m.who === who && m.prospect?.id === man)).toHaveLength(0);
-      checked++;
+      // His after-pick draw was under the passed chance: before Task 17 he would have said he would have taken him.
+      if (streamOf(st0.seed, `${st0.draft!.year}:4:${who}`, 'talk:after')() < (per.get(who)!.attitude === 'hard' ? A.passedHard : A.passed)) wouldHave++;
     }
-    expect(checked).toBeGreaterThan(0);
+    expect(wouldHave).toBeGreaterThan(0);
   });
 });
 
@@ -723,18 +743,18 @@ describe('the banks', () => {
   it('a must line, a kid line and a warn line name the man', () => {
     for (const raw of [...D.must, ...D.must1, ...D.kid, ...D.warn, ...D.still]) expect(textOf(raw), raw).toContain('{last}');
   });
-  it('the early banks: at least 12 lines each, each naming the man, no number, rank or round; every tone and attitude has at least 3 in each', () => {
-    for (const bank of [D.earlyNext, D.earlyDown]) {
-      expect(bank.length).toBeGreaterThanOrEqual(12);
-      for (const raw of bank) {
-        const t = textOf(raw);
-        expect(t, raw).toContain('{last}');
-        expect(/\d|\b(two|three|four|five|six|seven|eight|nine|ten|first|second|third|fourth|fifth|sixth|seventh|round|rounds|rank|ranked|number|overall)\b/i.test(t), raw).toBe(false);
-      }
-      for (const tone of ['sure', 'hedge', 'even']) for (const attitude of ['hard', 'soft', 'none']) {
-        const can = bank.filter((raw) => splitPrefix(raw).tokens.every((x) => x === tone || x === attitude));
-        expect(can.length, `${tone} ${attitude}`).toBeGreaterThanOrEqual(3);
-      }
+  it('the doubt bank (Task 17): at least 8 lines, each about the man by name, no number, rank or round, no early or wait; every tone has at least 3', () => {
+    expect(D.doubt.length).toBeGreaterThanOrEqual(8);
+    for (const raw of D.doubt) {
+      const t = textOf(raw);
+      expect(t, raw).toContain('{last}');
+      expect(/\d|\b(two|three|four|five|six|seven|eight|nine|ten|first|second|third|fourth|fifth|sixth|seventh|round|rounds|rank|ranked|number|overall|pick)\b/i.test(t), raw).toBe(false);
+      expect(/\b(early|wait|later|move down|trade down)\b/i.test(t), raw).toBe(false);
+      expect(/\b(I'm an?|as a scout|my eye|I've been doing|in my day)\b/i.test(t), raw).toBe(false);
     }
+    for (const tone of ['sure', 'hedge', 'even']) expect(D.doubt.filter((raw) => splitPrefix(raw).tokens.every((x) => x === tone)).length, tone).toBeGreaterThanOrEqual(3);
+  });
+  it('no early bank is left (Task 17)', () => {
+    expect(Object.keys(D).sort()).toEqual(['doubt', 'kid', 'must', 'must1', 'still', 'warn']);
   });
 });

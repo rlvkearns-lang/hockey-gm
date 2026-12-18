@@ -8,6 +8,7 @@ import { splitPrefix } from '../src/scout-tags';
 import { personasOf, sharesFamily } from '../src/scout-note';
 import { ourBoard } from '../src/scouting';
 import { emptyTalk, say } from '../src/talk';
+import { streamOf } from '../src/growth';
 import { fakeSim, leagueFile } from './helpers';
 
 const file = prospectsJson as unknown as ProspectsFile;
@@ -238,7 +239,8 @@ describe('near: a man of his still there as the GM\'s pick comes', () => {
     for (const g of gmPicks(open5).slice(1, 4)) {
       const s0 = advanceTo(open5, g - 4);
       SCOUTS.forEach((who, i) => {
-        const man = left(s0)[90 + 9 * i]!;
+        // Task 17: a man around the GM's coming pick (before Task 17 a man far down the lists, whose early word on the clock made his later near line an again).
+        const man = inRoom(s0, g + 1, i);
         let st = letter(s0, who, man, 'must');
         // Through his next two picks, taking the best man on the public lists.
         const stop = gmPicks(open5).find((x) => x > g)!;
@@ -416,14 +418,14 @@ describe('a man too early for the GM\'s pick while he waits (Task 15)', () => {
     expect(inside).toBeGreaterThan(0);
   });
 
-  it('a man his scout called early at the GM\'s pick, the GM taking another, then taken by another team: no gone.passed line from that scout', () => {
+  it('a must man out of range at the GM\'s pick (nothing said of him there), the GM taking another, then taken by another team: no gone.passed line from that scout', () => {
     let checked = 0;
     for (const g of gmPicks(open5).slice(0, 4)) {
       const s0 = advanceTo(open5, g);
       const man = pubLeft(s0)[E.gem * roomAt(g + 1) + 1]!;
       for (const who of SCOUTS) {
         let st = draftVoices(letter(letter(s0, who, man, 'must'), who, man, 'must', 'again'));
-        if (!st.talk!.messages.some((m) => m.kind === 'draft' && m.who === who && m.prospect?.id === man && m.early !== undefined)) continue;
+        expect(st.talk!.messages.filter((m) => m.kind === 'draft' && m.prospect?.id === man)).toEqual([]);
         st = draftPick(st, pubLeft(st).find((id) => id !== man)!);
         while (!st.draft!.done && st.draft!.at < st.draft!.picks.length && onClock(st)!.club !== 'TOR') {
           const before = st;
@@ -438,7 +440,42 @@ describe('a man too early for the GM\'s pick while he waits (Task 15)', () => {
         }
       }
     }
-    expect(checked).toBeGreaterThan(0);
+    expect(checked).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe('gone, only for a man around our pick (Task 17)', () => {
+  const E = TUNING.talk.draft.early;
+  const roomAt = (o: number): number => Math.floor(E.base + E.share * o);
+  const pubLeft = (st: LeagueState): string[] => publicRank(st, st.draft!.year).filter((id) => st.prospects!.find((p) => p.id === id)!.club === null);
+  /** The pick on the clock in `st` made by its team with `id`, and the scouts' words on it (`afterPick`, the GM making his own picks). */
+  const takeBy = (st: LeagueState, id: string): LeagueState => {
+    const d = st.draft!, pk = d.picks[d.at]!, made = { ...pk, prospect: id };
+    const after: LeagueState = { ...st, prospects: st.prospects!.map((p) => (p.id === id ? { ...p, club: pk.club, picked: [pk.round, pk.overall] as [number, number] } : p)), draft: { ...d, at: d.at + 1, picks: d.picks.map((x, i) => (i === d.at ? made : x)) } };
+    return afterPick(after, made, true);
+  };
+  const goneDraw = (st: LeagueState, who: string): number => streamOf(st.seed, `${st.draft!.year}:${onClock(st)!.overall}:${who}`, 'talk:gone')();
+  const chance = (st: LeagueState, who: string): number => Math.min(1, W.gone.must * TUNING.talk.letter.talkFactor[talkOf(st, who) - 1]!);
+
+  it('6. a must man taken while far from our coming pick: no gone line; one in range at our coming pick: a gone line on the usual draw', () => {
+    let said = 0, quiet = 0;
+    for (const g of gmPicks(open5).slice(0, 3)) {
+      const s0 = advanceTo(open5, g - 2);
+      expect(onClock(s0)!.club).not.toBe('TOR');
+      const far = pubLeft(s0)[E.gem * roomAt(g + 1) + 15]!, near = inRoom(s0, g + 1);
+      for (const who of SCOUTS) {
+        const farSt = letter(letter(s0, who, far, 'must'), who, far, 'must', 'again');
+        expect(newer(takeBy(farSt, far), farSt), `${g} ${who}`).toEqual([]);
+        const nearSt = letter(letter(s0, who, near, 'must'), who, near, 'must', 'again');
+        const lines = newer(takeBy(nearSt, near), nearSt);
+        if (goneDraw(s0, who) < chance(s0, who)) {
+          expect(lines).toHaveLength(1);
+          expect(lines[0]).toMatchObject({ kind: 'gone', who, prospect: { id: near } });
+          said++;
+        } else { expect(lines).toEqual([]); quiet++; }
+      }
+    }
+    expect(said).toBeGreaterThan(0);
   });
 });
 

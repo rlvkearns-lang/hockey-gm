@@ -57,7 +57,8 @@ export function withEdgeMan(json: string): string {
     const out = JSON.stringify(j), r = rig();
     r.call({ type: 'load', json: out });
     r.call({ type: 'lotteryReveal', all: true });
-    if (r.call<DraftReply>({ type: 'draftSim', until: 'mine' }).board.day!.voices.some((v) => v.prospect.id === man && v.ai !== null)) return out;
+    // His own voice (Task 17: another scout may now doubt the man at the same pick, and that voice is not this one).
+    if (r.call<DraftReply>({ type: 'draftSim', until: 'mine' }).board.day!.voices.some((v) => v.prospect.id === man && v.who === s.id && v.ai !== null)) return out;
   }
   throw new Error('no scout speaks, with a way to ask the AI, for a man inside the room');
 }

@@ -41,7 +41,7 @@ export type Message = {
   yes?: boolean; reason?: string;
   /** A `moving` message: the men he would move, their names as said that day, and what he wants for each. */
   men?: { id: string; name: string; wants: string }[];
-  /** A scout's `draft` line that this pick is early for his man (Task 15): he would wait for a later pick of the GM's (`next`) or move down for him (`down`). Absent in an older save. */
+  /** A scout's `draft` line of an older save that the pick was early for his man (Task 15): wait for a later pick (`next`) or move down (`down`). Read, never written now (Task 17). */
   early?: 'next' | 'down';
 };
 export type MemoKind = 'heard' | 'sentBack' | 'tookHis' | 'passedHis' | 'tookHisBust' | 'asked';

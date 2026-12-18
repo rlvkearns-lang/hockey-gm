@@ -52,7 +52,8 @@ export const TUNING = {
      * his talk factor (at most 1), once a man a scout for one pick of the GM's. At most `perPick` new lines after one pick, the strongest feeling first, `gone` before `near`;
      * at most `nearPerOwn` near lines for one pick of the GM's across the whole table (final review, Minor 1).
      * `early` (Task 15): at pick `o` a man is in range when at most `floor(base + share x o)` men still on the board are above him on the public list (`gem` times that for a man
-     * the staff marks as a gem). Out of range a man he is for is not put forward; a must man is said to be early for this pick, once a draft.
+     * the staff marks as a gem). The men in range are the pick's men (Task 17): nobody else is put forward, warned about or named at the pick, and a man taken while out of range
+     * at the GM's coming pick is not remarked on.
      */
     draft: {
       second: 0.25, reach: 12, took: 0.5, passed: 0.35, passedHard: 0.5, again: 0.5, says: { for: 0.6, must: 0.9 }, warnRounds: 2,

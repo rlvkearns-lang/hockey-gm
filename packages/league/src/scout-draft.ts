@@ -1,6 +1,6 @@
 /**
- * The draft and the scouts (`LeagueState.talk`). When the GM's team is on the clock a scout whose man is still there speaks up, and one warns when the best man left on the public lists
- * is one he called a bust (`draftVoices`); after each pick a scout remembers what the GM did with his man and says so some of the time, and any team's pick of a man a scout wrote about
+ * The draft and the scouts (`LeagueState.talk`). When the GM's team is on the clock the table talks about the men around the pick: a scout whose man is one of them speaks up, another
+ * who doubts that man may say so, and with nobody speaking up one may warn of the man the public lists have first (`draftVoices`); after each pick a scout remembers what the GM did with his man and says so some of the time, and any team's pick of a man a scout wrote about
  * is kept as one of his calls (`afterPick`); `callsOf` reads a scout's calls against what each man is now. Every choice is a draw of a named stream or a hash: the same save says the
  * same things. Nothing here moves a ranking, a board or a pick; a league without `talk` is returned as it is, with no draw made.
  */
@@ -70,17 +70,10 @@ const heardOf = (st: LeagueState, stamp: string): string[] => (st.talk?.messages
 const slotsOf = (p: Prospect, w: Wrote): Record<string, string> =>
   (w.last === null || w.last.off === true ? { last: lastName(p) } : { last: lastName(p), when: MONTHS[Number(w.last.date.slice(5, 7)) - 1]! });
 
-type Voice = { scout: PersonId; p: Prospect; w: Wrote; kind: 'kid' | 'must' | 'must1' | 'warn' | 'still' | 'earlyNext' | 'earlyLater' | 'earlyDown'; strength: number; ours: number; order: number };
+/** `warn` and `doubt`: a scout who called the man against or a bust (`warn` when the man is the one the public lists have first among the pick's men, `doubt` otherwise). */
+type Voice = { scout: PersonId; p: Prospect; w: Wrote; kind: 'kid' | 'must' | 'must1' | 'warn' | 'doubt' | 'still'; strength: number; ours: number; order: number };
 
-/**
- * An `earlyNext` line that names the GM's very next pick ("when we go again", "our next one"): said only when that pick has the man in range. When only a later pick of his does
- * (`earlyLater`), the line is one of the bank's others, which say "later" (the message is still `early: 'next'`: he would wait for a later pick of ours).
- */
-const NAMES_NEXT = /\b(next one|go again|pick again|up again|come back around)\b/i;
-const bankOf = (kind: Voice['kind']): readonly string[] =>
-  (kind === 'earlyLater' ? BITS.draft.earlyNext.filter((raw) => !NAMES_NEXT.test(splitPrefix(raw).text)) : BITS.draft[kind]);
-
-/** The most men still on the board the public list may have above a man at pick `o` for a scout to say "take him" there (Task 15). */
+/** The most men still on the board the public list may have above a man at pick `o` for him to be one of the men the table chooses between there (Task 15). */
 const roomOf = (o: number): number => Math.floor(T.draft.early.base + T.draft.early.share * o);
 /** A man the staff marks as a gem: the test that puts the stone on his card for the GM (`views-prospects.ts`), read only. */
 function gemOf(st: LeagueState, p: Prospect): boolean {
@@ -90,7 +83,8 @@ function gemOf(st: LeagueState, p: Prospect): boolean {
 }
 /**
  * The in-range test of Task 15 for the class of `year` as the board stands (`left`: the men of the class still on it, by id): whether at pick `o` a man is a sensible pick, at most
- * `roomOf(o)` men still on the board above him on the public list, or `early.gem` times that for a man the staff marks as a gem. Shared by the voices on the clock and while waiting.
+ * `roomOf(o)` men still on the board above him on the public list, or `early.gem` times that for a man the staff marks as a gem. Shared by the voices on the clock, the words after
+ * the GM's pick, the lines while waiting and `aroundPick`.
  */
 function rangeOf(st: LeagueState, year: number, left: ReadonlyMap<string, Prospect>): (p: Prospect, o: number) => boolean {
   const ahead = new Map(publicRank(st, year).filter((id) => left.has(id)).map((id, i) => [id, i] as const));
@@ -104,21 +98,33 @@ function rangeOf(st: LeagueState, year: number, left: ReadonlyMap<string, Prospe
     return g;
   };
 }
-/** A message that this pick is early for his man: no voice of his for the man (it does not fade him, and it is no pass when the GM goes elsewhere). */
+/**
+ * A line of an older save that a pick was early for his man (Task 15; no such line is written now): no voice of his for the man (it does not fade him, and it is no pass when the
+ * GM goes elsewhere).
+ */
 const isEarly = (m: Message): boolean => m.kind === 'draft' && m.early !== undefined;
+/** A line on the clock against a man (a warning or a doubt): no voice for him. */
+const isWarn = (m: Message): boolean => m.feeling === 'bust' || m.feeling === 'against';
+/** The men of the open draft's class on the board just before pick `overall` was made (the men taken at it or later back on it), by id. */
+function boardBefore(st: LeagueState, overall: number): Map<string, Prospect> {
+  const d = st.draft!;
+  const gone = new Set(d.picks.slice(0, Math.max(0, overall - 1)).map((x) => x.prospect));
+  return new Map((st.prospects ?? []).filter((p) => p.year === d.year && !gone.has(p.id)).map((p) => [p.id, p] as const));
+}
 
 /**
- * With the GM's team on the clock, the scouts speak (messages of kind `draft`), once a pick: each scout's strongest man still on the board (a must man before a man he is for, then the
- * man he wrote about most, then our order; a man he is for only within `draft.reach` of the top of our board among the men left), or else a warning when the best man left on the
- * public lists is one he called a bust (in the first `draft.warnRounds` rounds, once a draft a man). Nothing is said while the staff make the GM's picks (`auto`). A man he has not spoken for yet this draft is put forward only when the scout's draw (`talk:says`) is under `draft.says` (a man he is
- * for: `says.for` x his talk factor; a must man: `says.must`). One voice a pick, the strongest; a second, from another scout, when the pick's draw is under `draft.second`. A man he spoke up for at an
- * earlier pick of this draft, still there, is said as such (`still`), and only when a draw is under `draft.again` to the power of the times he has spoken for him; a man he said was
- * still there while the GM waited for this very pick (`near`) is said as `still` too, but that line does not fade him (final review, Important 1). A `still` line is one not yet
- * said this draft; when every `still` line his tone allows has been said, he speaks from the man's usual bank. No line is said twice in one draft while the bank has another.
- * Task 15: a man is put forward only where the pick is a sensible place for him: at most `roomOf(o)` men still on the board above him on the public list at pick `o` (twice that,
- * `early.gem`, for a man the staff marks as a gem). Out of range a man he is for is not put forward; a must man is said to be early (`earlyNext`: the GM's very next pick has
- * him in range; `earlyLater`: only a later pick does, said from the bank's lines that say "later"; `earlyDown`: none), by the same draw as a first must voice, once a draft a man a scout, below every in-range voice and above a warning; the message keeps
- * which (`early`). His early word is no voice for the man: at a pick where he is in range he speaks as for a man he has not put forward yet.
+ * With the GM's team on the clock, the scouts speak (messages of kind `draft`), once a pick, about the pick's men: the men still on the board that `rangeOf` has as a sensible pick
+ * here (Task 17). Nobody else is put forward, warned about or named at this pick; a man far down the lists comes up when the draft gets near him. Each scout's strongest man among
+ * them (a must man before a man he is for, then the man he wrote about most, then our order; a man he is for only within `draft.reach` of the top of our board among the men left).
+ * Nothing is said while the staff make the GM's picks (`auto`). A man he has not spoken for yet this draft is put forward only when the scout's draw (`talk:says`) is under
+ * `draft.says` (a man he is for: `says.for` x his talk factor; a must man: `says.must`). One voice a pick, the strongest. A second when the pick's draw is under `draft.second`:
+ * first another scout who called the first voice's man against or a bust in his letters (bust before against, then the one who wrote about him most, then staff order), said from
+ * `warn` when that man is the one the public lists have first among the pick's men and from `doubt` otherwise; else another scout's man; else, in the first `draft.warnRounds`
+ * rounds, a warning on the public lists' first man from a scout who called him a bust. With nobody putting a man forward that warning can be the only voice. A man is warned about
+ * once a draft, by anyone. A man he spoke up for at an earlier pick of this draft, still there, is said as such (`still`), and only when a draw is under `draft.again` to the power
+ * of the times he has spoken for him; a man he said was still there while the GM waited for this very pick (`near`) is said as `still` too, but that line does not fade him (final
+ * review, Important 1). A `still` line is one not yet said this draft; when every `still` line his tone allows has been said, he speaks from the man's usual bank. No line is said
+ * twice in one draft while the bank has another. When no scout has a view on any of the pick's men, nobody speaks.
  */
 export function draftVoices(st: LeagueState): LeagueState {
   const d = st.draft;
@@ -131,25 +137,23 @@ export function draftVoices(st: LeagueState): LeagueState {
   if (st.talk.messages.some((m) => m.kind === 'draft' && m.k?.startsWith(stamp) === true)) return st;
   const byId = new Map(st.prospects.filter((p) => p.year === d.year && p.club === null).map((p) => [p.id, p] as const));
   const ours = new Map(ourBoard(st, d.year).filter((id) => byId.has(id)).map((id, i) => [id, i] as const));
-  const best = publicRank(st, d.year).find((id) => byId.has(id));
-  const wrote = wroteOf(st);
-  // The voices of this draft so far: who spoke up for whom (a man he said was still there while the GM waited counts as one of them).
-  const earlierVoices = st.talk.messages.filter((m) => (m.kind === 'draft' || m.kind === 'near') && m.k?.startsWith(`${m.kind}|${d.year}|`) === true && m.feeling !== 'bust' && !isEarly(m));
-  // Who has said it is early for whom this draft: once a draft a man a scout (T.15 of this plan).
-  const saidEarly = new Set(st.talk.messages.filter((m) => isEarly(m) && m.k?.startsWith(`draft|${d.year}|`) === true).map((m) => `${m.who}|${m.prospect?.id}`));
-  // Whether a man is a sensible pick at a pick, as the board stands; the GM's later picks in this draft.
+  // The pick's men: the men the table is choosing between here.
   const inRange = rangeOf(st, d.year, byId);
-  const later = d.picks.slice(d.at + 1).filter((x) => x.club === st.userClub && x.prospect === null).map((x) => x.overall);
+  const men = new Map([...byId].filter(([, p]) => inRange(p, pk.overall)));
+  const best = publicRank(st, d.year).find((id) => men.has(id));
+  const wrote = wroteOf(st);
+  // The voices of this draft so far: who spoke up for whom (a man he said was still there while the GM waited counts as one of them; an older save's early line does not).
+  const earlierVoices = st.talk.messages.filter((m) => (m.kind === 'draft' || m.kind === 'near') && m.k?.startsWith(`${m.kind}|${d.year}|`) === true && !isWarn(m) && !isEarly(m));
   // A man he said was still there while the GM waited for this very pick: said as still there, but that line is no reason to say it less often (only earlier picks fade him).
   const nearNow = `near|${d.year}|${pk.overall}|`;
   const saidNow = new Set(earlierVoices.filter((m) => m.kind === 'near' && m.k!.startsWith(nearNow)).map((m) => `${m.who}|${m.prospect?.id}`));
   // A warning is said once a draft a man, by anyone (T.15).
-  const warned = new Set(st.talk.messages.filter((m) => m.kind === 'draft' && m.k?.startsWith(`draft|${d.year}|`) === true && m.feeling === 'bust').map((m) => m.prospect?.id));
-  const warns = best !== undefined && pk.round <= T.draft.warnRounds && !warned.has(best);
+  const warned = new Set(st.talk.messages.filter((m) => m.kind === 'draft' && m.k?.startsWith(`draft|${d.year}|`) === true && isWarn(m)).map((m) => m.prospect?.id));
   const spokeFor = new Map<string, number>();
   for (const m of earlierVoices) if (!(m.kind === 'near' && m.k!.startsWith(nearNow))) spokeFor.set(`${m.who}|${m.prospect?.id}`, (spokeFor.get(`${m.who}|${m.prospect?.id}`) ?? 0) + 1);
   const voices: Voice[] = [];
   const personas = personasOf(st.seed, st.scouts);
+  const orderOf = new Map(st.scouts.map((s, i) => [s.id, i] as const));
   st.scouts.forEach((scout, order) => {
     const mine = wrote.get(scout.id);
     if (mine === undefined) return;
@@ -158,17 +162,10 @@ export function draftVoices(st: LeagueState): LeagueState {
     const saysNow = (): number => (says ??= streamOf(st.seed, `${d.year}:${pk.overall}:${scout.id}`, 'talk:says')());
     const his: Voice[] = [];
     for (const [id, w] of mine) {
-      const p = byId.get(id);
+      const p = men.get(id);
       if (p === undefined || !isHis(w)) continue;
       const at = ours.get(id) ?? Infinity;
       if (w.feeling === 'for' && at >= T.draft.reach) continue;
-      if (!inRange(p, pk.overall)) {
-        // Too early for a man he is only for: he says nothing of him here. A must man: he says it is early, once a draft, on the same draw as a first must voice.
-        if (w.feeling === 'for' || saidEarly.has(`${scout.id}|${id}`) || saysNow() >= T.draft.says.must) continue;
-        // His very next pick has him in range: wait for it; only a later one: wait, said as later; none: move down.
-        his.push({ scout: scout.id, p, w, kind: later.length > 0 && inRange(p, later[0]!) ? 'earlyNext' : later.some((o) => inRange(p, o)) ? 'earlyLater' : 'earlyDown', strength: 0.5, ours: at, order });
-        continue;
-      }
       // He has made his case for this man at earlier picks: he makes it again less and less often.
       const times = spokeFor.get(`${scout.id}|${id}`) ?? 0;
       if (times > 0 && streamOf(st.seed, `${d.year}:${pk.overall}:${scout.id}:${id}`, 'talk:draft')() >= Math.pow(T.draft.again, times)) continue;
@@ -181,15 +178,28 @@ export function draftVoices(st: LeagueState): LeagueState {
     }
     his.sort((a, b) => b.strength - a.strength || b.w.count - a.w.count || a.ours - b.ours);
     if (his[0] !== undefined) voices.push(his[0]);
-    else if (warns && mine.get(best!)?.feeling === 'bust') voices.push({ scout: scout.id, p: byId.get(best)!, w: mine.get(best)!, kind: 'warn', strength: 0, ours: ours.get(best) ?? Infinity, order });
   });
-  if (voices.length === 0) return st;
   voices.sort((a, b) => b.strength - a.strength || b.w.count - a.w.count || a.ours - b.ours || a.order - b.order);
-  const first = voices[0]!;
-  // A second voice: another scout, on another man, or one who warns against the man the first wants.
-  const second = voices.slice(1).find((v) => (v.p.id !== first.p.id || (v.kind === 'warn') !== (first.kind === 'warn')) && !(v.kind === 'warn' && first.kind === 'warn'));
+  /** A scout other than `not` who called `p` one of `feelings` in his letters, as a voice against him (bust before against, then the most letters, then staff order); none once he was warned about this draft. */
+  const against = (p: Prospect, not: PersonId | null, feelings: readonly string[]): Voice | undefined => {
+    if (warned.has(p.id)) return undefined;
+    const them = st.scouts!.flatMap((s) => {
+      const w = wrote.get(s.id)?.get(p.id);
+      return s.id === not || w === undefined || w.feeling === null || !feelings.includes(w.feeling) ? [] : [{ scout: s.id, p, w, kind: p.id === best ? 'warn' as const : 'doubt' as const, strength: 0, ours: ours.get(p.id) ?? Infinity, order: orderOf.get(s.id)! }];
+    });
+    them.sort((a, b) => (a.w.feeling === 'bust' ? 0 : 1) - (b.w.feeling === 'bust' ? 0 : 1) || b.w.count - a.w.count || a.order - b.order);
+    return them[0];
+  };
+  // The public lists' first man here, warned of by a scout who called him a bust: in the first rounds only (T.15).
+  const listsWarn = (not: PersonId | null): Voice | undefined => (best !== undefined && pk.round <= T.draft.warnRounds ? against(men.get(best)!, not, ['bust']) : undefined);
+  const first = voices[0] ?? listsWarn(null);
+  if (first === undefined) return st;
   const speak = [first];
-  if (second !== undefined && streamOf(st.seed, `${d.year}:${pk.overall}`, 'talk:draft')() < T.draft.second) speak.push(second);
+  if (first.kind !== 'warn' && first.kind !== 'doubt') {
+    // A second voice: one who doubts the first's man; else another scout on another man; else a warning on the lists' first man.
+    const second = against(first.p, first.scout, ['bust', 'against']) ?? voices.slice(1).find((v) => v.p.id !== first.p.id) ?? (best === first.p.id ? undefined : listsWarn(first.scout));
+    if (second !== undefined && streamOf(st.seed, `${d.year}:${pk.overall}`, 'talk:draft')() < T.draft.second) speak.push(second);
+  }
   let out = st;
   const heard = heardOf(st, `draft|${d.year}|`);
   for (const v of speak) {
@@ -197,19 +207,40 @@ export function draftVoices(st: LeagueState): LeagueState {
     // A `still` line only while one his tone allows is yet unsaid this draft; when all are said, the man's usual words (no sentence twice in one draft).
     const used = v.kind === 'still' && linesFor(BITS.draft.still, personas.get(v.scout), slots).every((t) => heard.some((h) => patternOf(t).test(h)));
     const kind = !used ? v.kind : v.w.feeling === 'for' ? 'kid' : v.w.count >= 2 ? 'must' : 'must1';
-    const text = lineOf(out, v.scout, bankOf(kind), personas.get(v.scout), slots, `${stamp}${v.scout}|${v.p.id}`, heard);
+    const text = lineOf(out, v.scout, BITS.draft[kind], personas.get(v.scout), slots, `${stamp}${v.scout}|${v.p.id}`, heard);
     heard.push(text);
-    const early = v.kind === 'earlyNext' || v.kind === 'earlyLater' ? 'next' as const : v.kind === 'earlyDown' ? 'down' as const : undefined;
-    // An early line's key is its own (the AI's words for a plain line are not its words).
-    out = say(out, { who: v.scout, from: 'them', kind: 'draft', prospect: { id: v.p.id, name: v.p.name }, feeling: v.w.feeling!, text, k: early === undefined ? `${stamp}${v.p.id}` : `${stamp}${v.p.id}|early`, ...(early === undefined ? {} : { early }) });
+    out = say(out, { who: v.scout, from: 'them', kind: 'draft', prospect: { id: v.p.id, name: v.p.name }, feeling: v.w.feeling!, text, k: `${stamp}${v.p.id}` });
   }
   return out;
 }
 
 /**
+ * The men around the GM's pick that a line at the table was said for (Task 17), for the AI's facts: a `draft` line, the pick's men at its pick (the board as it stood just before it);
+ * a `gone` line, the men still in range at the GM's coming pick just after that pick was made. In our board's order, the line's own man left out, each with the speaker's last
+ * feeling from his letters (null: he has not written about him). Empty for any other line, a line of another draft, or a `gone` line with no pick of the GM's after it.
+ */
+export function aroundPick(st: LeagueState, m: Message): { id: string; name: string; feeling: Feeling | null }[] {
+  const d = st.draft;
+  if (st.prospects === undefined || d === undefined || d === null || m.k === undefined || (m.kind !== 'draft' && m.kind !== 'gone')) return [];
+  const [, y, o] = m.k.split('|');
+  const overall = Number(o);
+  if (Number(y) !== d.year || !Number.isInteger(overall) || overall < 1) return [];
+  const at = m.kind === 'draft' ? overall : d.picks.slice(overall).find((x) => x.club === st.userClub)?.overall;
+  if (at === undefined) return [];
+  const board = boardBefore(st, m.kind === 'draft' ? overall : overall + 1);
+  const inRange = rangeOf(st, d.year, board);
+  const mine = wroteOf(st).get(m.who);
+  return ourBoard(st, d.year).flatMap((id) => {
+    const p = board.get(id);
+    return p === undefined || id === m.prospect?.id || !inRange(p, at) ? [] : [{ id, name: p.name, feeling: mine?.get(id)?.feeling ?? null }];
+  });
+}
+
+/**
  * After any pick (`pick`, made; `st` the league just after it, its `draft.auto` true when the staff made the pick for the GM): every scout who wrote about the man taken keeps a call (his last feeling, the date and words of the letter it was in, the pick).
  * The GM's pick: a scout whose man he took remembers it (`tookHis`) and some of the time says so (`after` / `took`); one whose must man was still there remembers being passed over
- * (`passedHis`, once a draft a man: the first time; not when the man taken is one of his) and some of the time says so (`after` / `passed`, once a draft about one man); one who called the man taken a bust remembers that (`tookHisBust`), and says
+ * (`passedHis`, once a draft a man: the first time; not when the man taken is one of his) and some of the time says so (`after` / `passed`, once a draft about one man; only
+ * about one of that pick's men, the board as it stood just before it: a man far down the lists is not named at this pick, Task 17); one who called the man taken a bust remembers that (`tookHisBust`), and says
  * nothing. One memo of each kind a scout a pick; one draw a scout a pick, of `streamOf(seed, year:overall:scout, 'talk:after')`, made only when he might speak.
  * Another team's pick with `gmPicks` (the GM making his own picks: auto off, not "Sim to end"; `st.draft.auto` is the staff's pick, true for another team's): a scout may say a man
  * of his just went (`gone`) or is still there as the GM's pick comes near (`near`), `waitVoice`.
@@ -239,6 +270,9 @@ export function afterPick(st: LeagueState, pick: DraftPick, gmPicks = false): Le
   const personas = personasOf(st.seed, st.scouts);
   const stamp = `after|${d.year}|${pick.overall}|`;
   const heard = heardOf(st, `after|${d.year}|`);
+  // Whether a man was one of this pick's men, the board as it stood just before it (the man taken back on it).
+  let rangeHere: ((q: Prospect, o: number) => boolean) | null = null;
+  const wasHere = (q: Prospect): boolean => (rangeHere ??= rangeOf(st, d.year, boardBefore(st, pick.overall)))(q, pick.overall);
   for (const scout of st.scouts) {
     const mine = wrote.get(scout.id);
     if (mine === undefined) continue;
@@ -257,7 +291,7 @@ export function afterPick(st: LeagueState, pick: DraftPick, gmPicks = false): Le
     // His must man still there when the GM picked: the one he wrote about most, then our order.
     // Once a draft a man (T.11): a must man the GM has already passed on is not counted again.
     const before = new Set((out.talk!.memory[scout.id] ?? []).filter((m) => m.what === 'passedHis').map((m) => m.about));
-    // A man he said this pick was early for (Task 15): the GM waiting on him is no pass on his man.
+    // A man he said this pick was early for (an older save's line, Task 15): the GM waiting on him is no pass on his man.
     for (const m of out.talk!.messages) if (m.who === scout.id && isEarly(m) && m.k?.startsWith(`draft|${d.year}|${pick.overall}|`) === true) before.add(m.prospect?.id);
     const passed = [...mine].map(([pid, x]) => ({ q: st.prospects!.find((q) => q.id === pid), x }))
       .filter((c): c is { q: Prospect; x: Wrote } => c.q !== undefined && c.x.feeling === 'must' && c.q.year === d.year && c.q.club === null && !before.has(c.q.id))
@@ -266,7 +300,7 @@ export function afterPick(st: LeagueState, pick: DraftPick, gmPicks = false): Le
       out = remember(out, scout.id, { what: 'passedHis', about: passed.q.id, weight: T.weights.passedHis });
       // He says it once a draft about a man; after that he lets it be.
       const saidSo = (out.talk!.messages).some((m) => m.kind === 'after' && m.who === scout.id && m.prospect?.id === passed.q.id && m.k?.startsWith(`after|${d.year}|`) === true);
-      if (!saidSo && draw() < (persona?.attitude === 'hard' ? T.draft.passedHard : T.draft.passed)) {
+      if (!saidSo && wasHere(passed.q) && draw() < (persona?.attitude === 'hard' ? T.draft.passedHard : T.draft.passed)) {
         const text = lineOf(out, scout.id, BITS.after.passed, persona, { last: lastName(passed.q) }, `${stamp}${scout.id}`, heard);
         heard.push(text);
         out = say(out, { who: scout.id, from: 'them', kind: 'after', prospect: { id: passed.q.id, name: passed.q.name }, feeling: 'must', text, k: `${stamp}${scout.id}` });
@@ -296,7 +330,8 @@ type Wait = { scout: PersonId; p: Prospect; w: Wrote; kind: 'gone' | 'near'; str
  * draw a scout a pick of each, `talk:gone` and `talk:near`; a `near` chance is x `draft.again` for each time this draft he has brought that man up already (on the clock or here).
  * At most `wait.perPick` lines, and at most `wait.nearPerOwn` near lines for one pick of the GM's across the table. A man he has brought up already (on the clock, waiting, or
  * after a pick of the GM's) is said from `near.again`; a man he spoke up for at a pick the GM has made (another taken), from `gone.passed`. Task 15: a `near` line only for a man in
- * range at the GM's coming pick (`rangeOf`); a line that a pick was early for the man is no case made for him (not `gone.passed`).
+ * range at the GM's coming pick (`rangeOf`); an older save's line that a pick was early for the man is no case made for him (not `gone.passed`). Task 17: a `gone` line only for a
+ * man who was in range at the GM's coming pick when he was taken (the board as it stood just before the pick): a man far from our pick going off the board is not remarked on.
  * Nothing is remembered: the GM had no pick to make.
  */
 function waitVoice(st: LeagueState, pick: DraftPick, taken: Prospect, wrote: Map<PersonId, Map<string, Wrote>>): LeagueState {
@@ -317,22 +352,24 @@ function waitVoice(st: LeagueState, pick: DraftPick, taken: Prospect, wrote: Map
   const nearOpen = nearFor.length < W.nearPerOwn;
   // How many times this draft each scout has brought each man up (on the clock or while waiting): he says it again less and less often, as on the clock.
   const spokeFor = new Map<string, number>();
-  for (const m of st.talk!.messages) if ((m.kind === 'draft' || m.kind === 'near') && m.feeling !== 'bust' && m.k?.startsWith(`${m.kind}|${d.year}|`) === true) spokeFor.set(`${m.who}|${m.prospect?.id}`, (spokeFor.get(`${m.who}|${m.prospect?.id}`) ?? 0) + 1);
+  for (const m of st.talk!.messages) if ((m.kind === 'draft' || m.kind === 'near') && !isWarn(m) && m.k?.startsWith(`${m.kind}|${d.year}|`) === true) spokeFor.set(`${m.who}|${m.prospect?.id}`, (spokeFor.get(`${m.who}|${m.prospect?.id}`) ?? 0) + 1);
   // A man he named after one of the GM's picks this draft ("I'd have gone him") he has brought up too: the next word on him is from `near.again` (it does not fade him).
   const named = new Set(st.talk!.messages.filter((m) => m.kind === 'after' && m.k?.startsWith(`after|${d.year}|`) === true).map((m) => `${m.who}|${m.prospect?.id}`));
   // He spoke up for the man just taken at one of the GM's picks of this draft, and the GM took another: on the clock (`draft`), or while waiting for a pick of the GM's since made (`near`).
-  // A line that the pick was early for him is no case made for him (Task 15): the GM waited on him as the scout said.
-  const passedFor = (who: PersonId): boolean => st.talk!.messages.some((m) => m.who === who && m.prospect?.id === taken.id && m.feeling !== 'bust' && !isEarly(m)
+  // An older save's line that the pick was early for him is no case made for him (Task 15): the GM waited on him as the scout said.
+  const passedFor = (who: PersonId): boolean => st.talk!.messages.some((m) => m.who === who && m.prospect?.id === taken.id && !isWarn(m) && !isEarly(m)
     && (m.kind === 'draft' || m.kind === 'near') && m.k?.startsWith(`${m.kind}|${d.year}|`) === true
     && d.picks[Number(m.k.split('|')[2]) - 1]?.prospect != null);
   // A man said to be still there only where the GM's coming pick is a sensible place for him (Task 15: the same test as on the clock).
   const inRange = rangeOf(st, d.year, byId);
+  // The man just taken was one of the men around our coming pick, the board as it stood just before he went (Task 17).
+  const wasNear = rangeOf(st, d.year, new Map([...byId, [taken.id, taken]]))(taken, gm);
   const cands: Wait[] = [];
   st.scouts!.forEach((scout, order) => {
     const mine = wrote.get(scout.id);
     if (mine === undefined) return;
     const w = mine.get(taken.id);
-    if (isHis(w) && (w!.feeling === 'must' || n <= W.near)) {
+    if (wasNear && isHis(w) && (w!.feeling === 'must' || n <= W.near)) {
       const chance = Math.min(1, (w!.feeling === 'must' ? W.gone.must : W.gone.for) * factor(scout.id));
       if (streamOf(st.seed, `${d.year}:${pick.overall}:${scout.id}`, 'talk:gone')() < chance) {
         cands.push({ scout: scout.id, p: taken, w: w!, kind: 'gone', strength: w!.feeling === 'must' ? 2 : 1, ours: at.get(taken.id) ?? Infinity, order, bank: passedFor(scout.id) ? BITS.wait.gone.passed : BITS.wait.gone.plain });
