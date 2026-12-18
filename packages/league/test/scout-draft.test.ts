@@ -9,7 +9,7 @@ import { splitPrefix } from '../src/scout-tags';
 import { personasOf, sharesFamily } from '../src/scout-note';
 import { ourBoard } from '../src/scouting';
 import { emptyTalk, say } from '../src/talk';
-import { fakeSim, leagueFile } from './helpers';
+import { fakeSim, leagueFile, unseen } from './helpers';
 
 const file = prospectsJson as unknown as ProspectsFile;
 const SEEDS = [5, 9];
@@ -33,10 +33,10 @@ beforeAll(() => {
     withTalk.set(seed, openSummer(done));
     plain.set(seed, openSummer(simUntil(newLeague(leagueFile(), 'TOR', seed, { growth: true, prospects: file }), fakeSim(), 'end')));
   }
-  atGm = draftSim({ ...plain.get(5)!, talk: emptyTalk() }, 'mine');
+  atGm = draftSim({ ...unseen(plain.get(5)!), talk: emptyTalk() }, 'mine');
   for (const seed of RATE_SEEDS) plain.set(seed, openSummer(simUntil(newLeague(leagueFile(), 'TOR', seed, { growth: true, prospects: file }), fakeSim(), 'end')));
   for (const seed of [...SEEDS, ...RATE_SEEDS]) {
-    let s = draftSim({ ...plain.get(seed)!, talk: emptyTalk() }, 'mine');
+    let s = draftSim({ ...unseen(plain.get(seed)!), talk: emptyTalk() }, 'mine');
     while (!s.draft!.done && s.draft!.at < s.draft!.picks.length) {
       gmStates.push(s);
       const taken = new Set(s.draft!.picks.map((p) => p.prospect));
@@ -537,7 +537,8 @@ describe('the men around the pick (Task 15 room, Task 17)', () => {
   });
 
   it('a gem the staff marks: a normal must line within twice the room; beyond it nothing', () => {
-    const st0 = rig(4);
+    // No scout has seen a man enough to speak of him from that (fix round 1): only the planted letters speak.
+    const st0 = unseen(rig(4));
     const gems = bestLeft(st0).map((id, j) => ({ id, j })).filter(({ id, j }) => j >= 6 && isGem(st0, id)).slice(0, 4);
     expect(gems.length).toBeGreaterThan(0);
     let inside = 0, beyond = 0;
@@ -686,7 +687,8 @@ describe('the men around the pick (Task 15 room, Task 17)', () => {
       }
       if (plainMan !== undefined) {
         plainTried++;
-        for (const who of SCOUTS) expect(draftMsgs(draftVoices(letter(st, who, plainMan, 'for'))), `${o} ${plainMan}`).toHaveLength(0);
+        // The same table with no scout who has seen a man enough to speak of him from that (fix round 1): only the planted letter could speak.
+        for (const who of SCOUTS) expect(draftMsgs(draftVoices(letter(unseen(st), who, plainMan, 'for'))), `${o} ${plainMan}`).toHaveLength(0);
       }
     }
     expect(gemsTried).toBeGreaterThan(0);

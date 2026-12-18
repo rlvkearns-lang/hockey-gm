@@ -529,6 +529,20 @@ export function foundOf(findings: readonly Finding[], written: { likes: string[]
 /** What the lead scout said lately (`toldOf`), as a note's input carries it: absent in a league without talk, so its notes are as they always were. */
 const toldFor = (st: LeagueState, scoutId: string, prospectId: string): { told?: string[] } => (st.talk === undefined ? {} : { told: toldOf(st, scoutId, prospectId) });
 
+/**
+ * The staff's lead on a man and how he feels about him: the scout with the most viewings (the first on a tie) and the feeling his note would carry, exactly `noteInput`'s scout and
+ * feeling without building the note. Null for a real prospect, a man nobody has seen, or one the lead has seen fewer than `findings.word.minViews` games (Task 17 fix round 1: the
+ * draft table hears from a scout about a man he has seen as well as one he has written about).
+ */
+export function leadOf(st: LeagueState, p: Prospect): { scout: Scout; feeling: Feeling } | null {
+  if (isRealProspect(p)) return null;
+  const view = staffView(st, p);
+  if (!view.scouted) return null;
+  const by = staffRead(st, p)!.reads.reduce((best, r) => (r.views > best.views ? r : best));
+  if (by.views < F.word.minViews) return null;
+  return { scout: by.scout, feeling: feelingOf(standingOf(view.ourRank, view.consensus), view) };
+}
+
 /** The input of the lead scout's note on a man, whether or not he speaks (null while he has seen him too few times, or no report). For tests and tools. */
 export function noteInput(st: LeagueState, p: Prospect, past?: readonly CompPlayer[]): NoteInput | null {
   if (isRealProspect(p)) return null;

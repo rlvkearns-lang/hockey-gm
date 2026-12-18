@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { GameSimulator, SimResult, SimSetup } from '@hockey/sim';
-import type { LeagueFile, PicksFile } from '../src/types';
+import type { LeagueFile, LeagueState, PicksFile } from '../src/types';
+import { TUNING } from '../src/tuning';
 
 let cached: LeagueFile | null = null;
 /** The committed league file (packages/data/league.json), parsed once. */
@@ -56,4 +57,15 @@ export function fakeSim(calls?: { seed: number; home: string; away: string; kind
       stars: [skaters[0]!.id, goalies[0]!.id, goalies[1]!.id], seed: setup.seed,
     };
   };
+}
+
+/**
+ * The league with every scout's viewings of every man cut to fewer than `findings.word.minViews` (Task 17 fix round 1): the staff keep a read on each man they saw, a board and
+ * its gem marks, but no scout has seen a man enough to be the staff's lead on him, so nobody at the draft table speaks of a man from what he saw. For tests whose voices come
+ * only from the letters they plant.
+ */
+export function unseen(st: LeagueState): LeagueState {
+  if (st.viewings === undefined) return st;
+  const most = TUNING.scouting.findings.word.minViews - 1;
+  return { ...st, viewings: Object.fromEntries(Object.entries(st.viewings).map(([id, v]) => [id, v.map((n) => Math.min(n, most))])) };
 }

@@ -12,7 +12,7 @@ import { canGoBack } from '../src/scout-letters';
 import { BITS } from '../src/scout-bits';
 import { parsePart } from '../src/scout-tags';
 import { ourBoard } from '../src/scouting';
-import { noteInput } from '../src/report';
+import { leadOf, noteInput } from '../src/report';
 import { draftYear } from '../src/draft';
 import { isRealProspect } from '../src/prospects';
 import { TUNING } from '../src/tuning';
@@ -21,8 +21,8 @@ import { fakeSim, leagueFile } from './helpers';
 const file = prospectsJson as unknown as ProspectsFile;
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 const h = (s: string): number => { let x = 2166136261; for (const c of s) x = Math.imul(x ^ c.charCodeAt(0), 16777619) >>> 0; return x / 4294967296; };
-/** Each seed: the state on each first of the month (after its step and the GM's answers), and after the draft. */
-const runs = new Map<number, { months: LeagueState[]; end: LeagueState; threw: string[] }>();
+/** Each seed: the state on each first of the month (after its step and the GM's answers), when the draft opens (`opened`), and after the draft. */
+const runs = new Map<number, { months: LeagueState[]; opened: LeagueState; end: LeagueState; threw: string[] }>();
 
 beforeAll(() => {
   for (const seed of SEEDS) {
@@ -38,12 +38,13 @@ beforeAll(() => {
       if (d.endsWith('01-01')) for (const k of [0, 5]) { const id = ourBoard(st, y0 + 1)[k]; if (id !== undefined) try { st = askScoutAbout(st, id); } catch { /* not askable */ } }
       months.push(st);
     }
-    st = draftSim(openSummer(simUntil(st, fakeSim(), 'end')), 'mine');
+    const opened = openSummer(simUntil(st, fakeSim(), 'end'));
+    st = draftSim(opened, 'mine');
     while (!st.draft!.done && st.draft!.at < st.draft!.picks.length) {
       const left = ourBoard(st, st.draft!.year).filter((id) => st.prospects!.find((p) => p.id === id)!.club === null);
       st = draftSim(draftPick(st, left[0]!), 'mine');
     }
-    runs.set(seed, { months, end: st, threw });
+    runs.set(seed, { months, opened, end: st, threw });
   }
 }, 900000);
 
@@ -228,7 +229,9 @@ describe('a thin line is no stand on a man (item 8)', () => {
       for (const m of said(end)) if (isThinLine(m.text)) expect(m.feeling, m.text).toBeUndefined();
       for (const m of said(end).filter((x) => x.kind === 'draft')) {
         const b = said(end).filter((x) => x.who === m.who && x.prospect?.id === m.prospect?.id && x.id < m.id && ['trip', 'again', 'reply'].includes(x.kind));
-        expect(b.some((x) => !isThinLine(x.text)), m.text).toBe(true);
+        // A lead who has seen the man enough may speak from his read, with no letter (Task 17). His read as the draft opened: the draft changes no viewings.
+        const opened = runs.get(seed)!.opened, lead = leadOf(opened, opened.prospects!.find((p) => p.id === m.prospect!.id)!);
+        expect(b.some((x) => !isThinLine(x.text)) || (lead !== null && lead.scout.id === m.who), m.text).toBe(true);
       }
     }
   });

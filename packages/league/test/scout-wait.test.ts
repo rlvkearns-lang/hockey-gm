@@ -9,7 +9,7 @@ import { personasOf, sharesFamily } from '../src/scout-note';
 import { ourBoard } from '../src/scouting';
 import { emptyTalk, say } from '../src/talk';
 import { streamOf } from '../src/growth';
-import { fakeSim, leagueFile } from './helpers';
+import { fakeSim, leagueFile, unseen } from './helpers';
 
 const file = prospectsJson as unknown as ProspectsFile;
 const SEEDS = [5, 9, 3, 7, 11, 13];
@@ -20,11 +20,14 @@ const withTalk = new Map<number, LeagueState>();
 let plain5: LeagueState;
 /** Seed 5 without letters, an empty talk, the draft just open. */
 let open5: LeagueState;
+/** `open5` with no scout's viewings enough to speak from (`unseen`): only the letters a test plants speak at the table (Task 17 fix round 1). */
+let quiet5: LeagueState;
 
 beforeAll(() => {
   for (const seed of SEEDS) withTalk.set(seed, openSummer(simUntil(newLeague(leagueFile(), 'TOR', seed, { growth: true, prospects: file, talk: true }), fakeSim(), 'end')));
   plain5 = openSummer(simUntil(newLeague(leagueFile(), 'TOR', 5, { growth: true, prospects: file }), fakeSim(), 'end'));
   open5 = { ...plain5, talk: emptyTalk() };
+  quiet5 = { ...unseen(plain5), talk: emptyTalk() };
 }, 300000);
 
 const nameOf = (st: LeagueState, id: string): string => st.prospects!.find((p) => p.id === id)!.name;
@@ -188,8 +191,8 @@ describe('near: a man of his still there as the GM\'s pick comes', () => {
     const still = BITS.draft.still.map((raw) => new RegExp(`^${splitPrefix(raw).text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\\\{\w+\\\}/g, '.+')}$`, 'i'));
     const words = ['one', 'two', 'three'];
     let checked = 0;
-    for (const g of gmPicks(open5).slice(1, 4)) {
-      const s0 = advanceTo(open5, g - 4);
+    for (const g of gmPicks(quiet5).slice(1, 4)) {
+      const s0 = advanceTo(quiet5, g - 4);
       SCOUTS.forEach((who) => {
         const man = inRoom(s0, g + 1);
         let st = letter(s0, who, man, 'must');
@@ -296,9 +299,9 @@ describe('the final review (Important 1, Minor 1, T2.f, T2.g)', () => {
   it('every still line his tone allows already said this draft: a man he spoke up for before is said from his usual bank; with one left, from still', () => {
     const fill = (t: string, last: string): string => splitPrefix(t).text.replace(/\{last\}/g, last).replace(/\{when\}/g, 'March');
     let usual = 0, still = 0;
-    const g0 = gmPicks(open5)[0]!;
-    for (const g of gmPicks(open5).slice(1, 5)) {
-      const s0 = advanceTo(open5, g), year = s0.draft!.year;
+    const g0 = gmPicks(quiet5)[0]!;
+    for (const g of gmPicks(quiet5).slice(1, 5)) {
+      const s0 = advanceTo(quiet5, g), year = s0.draft!.year;
       SCOUTS.forEach((who, i) => {
         const man = left(s0)[30 + 3 * i]!;
         // A must man (one letter: his usual bank is must1) he spoke up for at the GM's first pick.
@@ -490,8 +493,8 @@ describe('when nobody speaks while he waits', () => {
   });
 
   it('none with auto on, none with "Sim to end", none after the GM\'s last pick, none in a league without talk', () => {
-    const g = gmPicks(open5)[1]!;
-    const s0 = advanceTo(open5, g - 2);
+    const g = gmPicks(quiet5)[1]!;
+    const s0 = advanceTo(quiet5, g - 2);
     const taken = takenNext(s0);
     let st = s0;
     for (const who of SCOUTS) st = letter(letter(st, who, taken, 'must'), who, left(s0)[30]!, 'must');
@@ -499,8 +502,8 @@ describe('when nobody speaks while he waits', () => {
     expect(newer(draftSim(setDraftAuto(st, true), 'next'), st)).toHaveLength(0);
     expect(waits(draftSim(st, 'end'))).toHaveLength(0);
     // After the GM's last pick.
-    const last = gmPicks(open5).pop()!;
-    const s1 = advanceTo(open5, last + 1);
+    const last = gmPicks(quiet5).pop()!;
+    const s1 = advanceTo(quiet5, last + 1);
     const t1 = takenNext(s1);
     let st1 = s1;
     for (const who of SCOUTS) st1 = letter(letter(st1, who, t1, 'must'), who, left(s1)[3]!, 'must');
