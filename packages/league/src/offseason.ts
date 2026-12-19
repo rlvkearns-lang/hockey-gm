@@ -7,7 +7,7 @@ import { agePlayer } from './size';
  * player id, so the same save always has the same summer.
  */
 import { seasonAwards } from './awards';
-import { seasonLines } from './careers';
+import { seasonLines, seasonSplits } from './careers';
 import { firstYear, flatContract, nextSeasonLabel } from './labels';
 import { generateSchedule } from './schedule';
 import { playedShare } from './season';
@@ -473,7 +473,10 @@ function addCareers(st: LeagueState): void {
     const b = base[id] ?? [0, 0, 0], r = l.r[0]!;
     base[id] = [b[0]! + r[2]!, b[1]! + r[3]!, b[2]! + (st.stats.regular.goalies[id] !== undefined ? r[8]! : r[4]!)];
   }
+  const splits = { ...st.careerSplits };
+  for (const [id, l] of Object.entries(seasonSplits(st))) splits[id] = [...(splits[id] ?? []), ...l];
   st.careers = careers; st.careerBase = base;
+  if (Object.keys(splits).length > 0) st.careerSplits = splits;
 }
 
 /** A market league's summer opens: the men still in the pool leave the league unsigned (their per-id records go like a retired man's); dead money that ended is dropped. */

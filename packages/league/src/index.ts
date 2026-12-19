@@ -15,7 +15,7 @@ export { nextSeasonLabel } from './labels';
 export { makeRookie } from './rookies';
 export { styleName } from './makeup';
 export { TUNING } from './tuning';
-export { seasonLines, careerBaseFrom, withCareers, ordinal } from './careers';
+export { seasonLines, seasonSplits, careerBaseFrom, withCareers, ordinal } from './careers';
 export { seasonAwards, isRookie } from './awards';
 export { extraStats, gameOf, lastGames, type GameLine } from './games';
 export { prospectAge, shownAge, isRealProspect, seedProspects, makeClass, prospectMonth, estimate, publicRank, leagueGrade, withProspects, prospectFacts } from './prospects';

@@ -4,6 +4,7 @@
  * mark words of the news.
  */
 import { firstYear } from './labels';
+import { teamParts } from './stats';
 import type { CareerBook, CareersFile, GoalieLine, LeaguePlayer, LeagueState, SkaterLine } from './types';
 
 /** The current books as one line each: `r` for every man with a regular-season game, `p` too when he played in the playoffs. */
@@ -24,6 +25,21 @@ export function seasonLines(st: LeagueState): Record<string, CareerBook> {
     if (g.gp === 0) continue;
     const q = po.goalies[id];
     out[id] = { r: [goalie(g)], p: q !== undefined && q.gp > 0 ? [goalie(q)] : [] };
+  }
+  return out;
+}
+
+/** This regular season's lines of every man a trade split between teams: one line a team, earlier teams first (none for a man not traded). */
+export function seasonSplits(st: LeagueState): Record<string, (SkaterLine | GoalieLine)[]> {
+  const year = firstYear(st.season);
+  const out: Record<string, (SkaterLine | GoalieLine)[]> = {};
+  for (const [id, s] of Object.entries(st.stats.regular.skaters)) {
+    const parts = teamParts(s).filter((b) => b.gp > 0);
+    if (parts.length > 1) out[id] = parts.map((b): SkaterLine => [year, b.club, b.gp, b.g, b.a, b.pm, b.pim, b.s, b.toi]);
+  }
+  for (const [id, g] of Object.entries(st.stats.regular.goalies)) {
+    const parts = teamParts(g).filter((b) => b.gp > 0);
+    if (parts.length > 1) out[id] = parts.map((b): GoalieLine => [year, b.club, b.gp, b.w, b.l, b.otl, b.sa, b.ga, b.so, b.toi]);
   }
   return out;
 }

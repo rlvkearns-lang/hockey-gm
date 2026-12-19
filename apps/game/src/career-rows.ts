@@ -1,9 +1,10 @@
 /**
  * The seasons table of a player's page: his real seasons (the careers file), the real part-season the league file holds
  * for the save's first season, the save's seasons, this season so far, and a Career row of the lot. One table for the
- * regular season, one for the playoffs; each holds only what there is.
+ * regular season, one for the playoffs; each holds only what there is. A season a trade split shows a row for each team, then the season's
+ * own row with team TOT (only that one counts in the Career row).
  */
-import { seasonLines, type CareerBook, type CareersFile, type GoalieLine, type LeaguePlayer, type LeagueState, type SkaterLine } from '@hockey/league';
+import { seasonLines, seasonSplits, type CareerBook, type CareersFile, type GoalieLine, type LeaguePlayer, type LeagueState, type SkaterLine } from '@hockey/league';
 import { decimal, monthDay, pct3, signed, toi } from './format';
 import type { CareerRow, PlayerView } from './protocol';
 
@@ -57,6 +58,8 @@ export function careerRows(st: LeagueState, real: CareersFile | undefined, id: s
   const sim = st.careers?.[id];
   // This season's books, while the season is open (a closed season is already in `careers`).
   const now: CareerBook | undefined = st.offseason === null ? seasonLines(st)[id] : undefined;
+  const nowSplit = st.offseason === null ? seasonSplits(st)[id] ?? [] : [];
+  const simSplit = st.careerSplits?.[id] ?? [];
 
   const build = (which: 'r' | 'p'): CareerRow[] => {
     const rows: CareerRow[] = [];
@@ -65,8 +68,16 @@ export function careerRows(st: LeagueState, real: CareersFile | undefined, id: s
     if (which === 'r') part = partRow(player, goalie);
     for (const l of real?.players[id]?.[which] ?? []) { rows.push(rowOf(goalie, l, seasonLabel(l[0]), 'real')); lines.push(l); }
     if (part !== null) rows.push(part);
-    for (const l of sim?.[which] ?? []) { rows.push(rowOf(goalie, l, seasonLabel(l[0]), 'sim')); lines.push(l); }
-    for (const l of now?.[which] ?? []) { rows.push(rowOf(goalie, l, 'This season', 'now')); lines.push(l); }
+    // A season with its teams' rows first, then its own row (team TOT); the teams' rows are not counted again.
+    const season = (l: Line, label: string, kind: 'sim' | 'now', parts: Line[]): void => {
+      const mine = which === 'r' ? parts.filter((x) => x[0] === l[0]) : [];
+      for (const x of mine) rows.push(rowOf(goalie, x, label, 'split'));
+      const row = rowOf(goalie, l, label, kind);
+      rows.push(mine.length > 1 ? { ...row, team: 'TOT' } : row);
+      lines.push(l);
+    };
+    for (const l of sim?.[which] ?? []) season(l, seasonLabel(l[0]), 'sim', simSplit);
+    for (const l of now?.[which] ?? []) season(l, 'This season', 'now', nowSplit);
     if (lines.length === 0) return rows;
     rows.push(totalRow(goalie, lines));
     return rows;

@@ -417,7 +417,8 @@ export type GameLogRow = {
   sa: number; sv: number; ga: number; decision: string | null;
 };
 /** One row of the seasons table: `kind` 'real' (the careers file), 'part' (the real part-season of the save's first year), 'sim', 'now' (this season so far) or 'total'. */
-export type CareerRow = { label: string; team: string; kind: 'real' | 'part' | 'sim' | 'now' | 'total'; cells: string[] };
+/** `split`: his line with one team in a season a trade split (the season's own row, team TOT, holds the whole of it). */
+export type CareerRow = { label: string; team: string; kind: 'real' | 'part' | 'sim' | 'now' | 'split' | 'total'; cells: string[] };
 export type PlayerView = {
   nhlId?: number;
   signings?: { season: string; team: string; years: number; capHit: number }[];

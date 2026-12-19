@@ -168,8 +168,13 @@ export type SkaterSums = {
   ppg: number; ppa: number; shg: number; sha: number; gwg: number;
   s: number; hits: number; blk: number; fow: number; fol: number; gv: number; tk: number;
   toi: number; toiPp: number; toiSh: number;
+  /** What he did with each earlier team this season, in the order of `teams` (a trade adds one). Absent: no trade, or a save from before parts were kept. */
+  parts?: SkaterPart[];
 };
-export type GoalieSums = { club: string; /** As on `SkaterSums`. */ teams?: string[]; gp: number; gs: number; w: number; l: number; otl: number; ga: number; sa: number; sv: number; so: number; toi: number };
+/** A skater's sums with one team: what he did there before a trade took him away. */
+export type SkaterPart = Omit<SkaterSums, 'teams' | 'parts'>;
+export type GoalieSums = { club: string; /** As on `SkaterSums`. */ teams?: string[]; gp: number; gs: number; w: number; l: number; otl: number; ga: number; sa: number; sv: number; so: number; toi: number; /** As on `SkaterSums`. */ parts?: GoaliePart[] };
+export type GoaliePart = Omit<GoalieSums, 'teams' | 'parts'>;
 export type StatBook = { skaters: Record<string, SkaterSums>; goalies: Record<string, GoalieSums> };
 
 /** A skater's line as an NHL stats page shows it. `toiPerGame` in seconds. */
@@ -326,6 +331,8 @@ export type LeagueState = {
   history: HistoryEntry[];
   /** Each man's sim seasons, one line a season, by player id (kept for good, retired men too). Absent reads as empty. */
   careers?: Record<string, CareerBook>;
+  /** The regular seasons he split between teams: one line a team, the season's first year as the career line's (the combined line stays in `careers`). Absent reads as empty. */
+  careerSplits?: Record<string, (SkaterLine | GoalieLine)[]>;
   /** Every man who retired in this save, by player id. Absent reads as empty. */
   alumni?: Record<string, Alumnus>;
   /** Regular-season sums before the current season (real seasons plus sim seasons), men on a roster only: skater [gp, g, a], goalie [gp, w, so]. Absent reads as zeros. */

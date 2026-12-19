@@ -70,6 +70,32 @@ describe('careerRows', () => {
     expect(t.regular.filter((r) => r.team === traded[1] && r.kind === 'real')).toHaveLength(book(p.id).r.filter((l) => l[1] === traded[1]).length);
   });
 
+  it("a season a trade split: a row for each team, then the season's row as TOT; the Career row counts the season once", () => {
+    const st = st0();
+    const id = 'traded-1';
+    const clubs = st.clubs.map((c, i) => (i === 0 ? { ...c, players: [{ ...c.players[0]!, id, position: 'C' as const, realSeasons: undefined, real: null }, ...c.players.slice(1)] } : c));
+    const past: LeagueState = {
+      ...st, clubs,
+      careers: { [id]: { r: [[2025, 'VAN', 80, 20, 30, 5, 10, 150, 80 * 1100], [2026, 'VAN,TOR', 82, 25, 35, 4, 12, 170, 82 * 1100]], p: [] } },
+      careerSplits: { [id]: [[2026, 'VAN', 40, 10, 15, 2, 6, 80, 40 * 1100], [2026, 'TOR', 42, 15, 20, 2, 6, 90, 42 * 1100]] },
+    };
+    const t = careerRows(past, REAL, id);
+    expect(t.regular.map((r) => [r.label, r.team, r.kind])).toEqual([
+      ['2025-26', 'VAN', 'sim'], ['2026-27', 'VAN', 'split'], ['2026-27', 'TOR', 'split'], ['2026-27', 'TOT', 'sim'], ['Career', '', 'total'],
+    ]);
+    expect(t.regular.map((r) => r.cells[0])).toEqual(['80', '40', '42', '82', '162']);
+    expect(t.regular[2]!.cells[3]).toBe('35');
+    expect(bad(t.regular)).toBe(false);
+    // This season split by a trade: his rows with each team come from the books' parts.
+    const sums = { club: 'TOR', teams: ['VAN'], gp: 30, g: 8, a: 9, pm: 1, pim: 4, ppg: 0, ppa: 0, shg: 0, sha: 0, gwg: 0, s: 60, hits: 0, blk: 0, fow: 0, fol: 0, gv: 0, tk: 0, toi: 30 * 1000, toiPp: 0, toiSh: 0,
+      parts: [{ club: 'VAN', gp: 20, g: 5, a: 6, pm: 1, pim: 2, ppg: 0, ppa: 0, shg: 0, sha: 0, gwg: 0, s: 40, hits: 0, blk: 0, fow: 0, fol: 0, gv: 0, tk: 0, toi: 20 * 1000, toiPp: 0, toiSh: 0 }] };
+    const now: LeagueState = { ...st, clubs, stats: { ...st.stats, regular: { ...st.stats.regular, skaters: { ...st.stats.regular.skaters, [id]: sums } } } };
+    const n = careerRows(now, REAL, id);
+    expect(n.regular.map((r) => [r.label, r.team, r.kind, r.cells[0]])).toEqual([
+      ['This season', 'VAN', 'split', '20'], ['This season', 'TOR', 'split', '10'], ['This season', 'TOT', 'now', '30'], ['Career', '', 'total', '30'],
+    ]);
+  });
+
   it('an old save without careers: real rows and the part-season, this season from the books', () => {
     const st = st0();
     const { careers: _c, careerBase: _b, alumni: _a, ...old } = st as LeagueState & { careers?: unknown };
