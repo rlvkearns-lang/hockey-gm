@@ -92,6 +92,7 @@ function teamAssets(st: LeagueState, team: ClubState): Pick<TradeTeam, 'players'
       pos: p.position, age: p.age, ovr: wholeRating(p.overall), pot: potentialOf(st, p.id)?.tier ?? '—',
       g: stats?.g ?? 0, a: stats?.a ?? 0, pts: stats?.p ?? 0,
       salary: p.contract?.capHit ?? 0, years: contractShape(p.contract)?.yearsLeft ?? 0, photo: p.nhlId ?? null,
+      potential: potentialOf(st, p.id), clause: p.contract?.clause ?? null, until: p.contract?.through ?? null,
     };
     // A man's own rule, in its own words: an ending contract in the summer, then (for another team's man) the team's own "not for sale" and the clause or the straight-back rule.
     let blocked: string | undefined;

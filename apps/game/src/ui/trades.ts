@@ -1,4 +1,8 @@
-/** Trades keeps the proposal mounted while the GM browses offers, blocks, search and history. */
+/**
+ * The Trades page. Each tab is its own address, so Back walks through them: the deal (`#/trades`, `#/trades/<team>`, `#/trades/offer/<id>`), `#/trades/offers`,
+ * `#/trades/blocks`, `#/trades/find`, `#/trades/history`. `+ Add` opens a full page of one team's players (`#/trades/add/mine`, `#/trades/add/theirs`, `#/trades/add/block`),
+ * ticked rows go in with one button. The deal is kept (in memory, for this game) while he looks at a tab, a player or the Add page.
+ */
 import type { Asset, Deal } from '@hockey/league';
 import { capM, signed } from '../format';
 import type { AssetRow, CardView, DealCheck, OfferRow, SaidLine, TradeReply, TradesView, TradeTeam } from '../protocol';
@@ -7,7 +11,7 @@ import { showPhotos } from './settings';
 import { autosave } from '../store';
 import { forgetTradeDraft, readTradeDraft, saveTradeDraft } from '../trade-draft';
 import type { App } from './app';
-import { h, shortName } from './dom';
+import { h, potStars, shortName } from './dom';
 import { askLines, wordsOf } from './talk';
 import { assetName, isGone, stateMark, takeCarried, teamHead, tradeCard } from './trade-card';
 
@@ -15,6 +19,13 @@ import { assetName, isGone, stateMark, takeCarried, teamHead, tradeCard } from '
 export const keyOf = (a: Asset): string => (a.kind === 'pick' ? `k:${a.year}:${a.round}:${a.original}` : `${a.kind === 'player' ? 'p' : 'r'}:${a.id}`);
 const withKeep = (a: Asset, keep: number): Asset => (a.kind !== 'player' ? a : keep === 0 ? { kind: 'player', id: a.id } : { kind: 'player', id: a.id, keep: keep as 0.25 | 0.5 });
 const rowsOf = (t: TradeTeam | null): AssetRow[] => (t === null ? [] : [...t.players, ...t.prospects, ...t.picks]);
+/** The tabs besides the deal, by their address. */
+const TABS = ['offers', 'blocks', 'find', 'history'] as const;
+type Section = 'build' | (typeof TABS)[number];
+type AddTo = 'mine' | 'theirs' | 'block';
+const isTab = (x: string | undefined): x is (typeof TABS)[number] => (TABS as readonly (string | undefined)[]).includes(x);
+/** The address the Add page was opened from on this visit: leaving it steps back to it, so the Add page leaves no step of its own behind. */
+let addFrom: string | null = null;
 
 /**
  * A row of a list that does something when pressed: the man's name, the line under it and the side column, with the name a link to his page. The row's button is an empty cover under the content (its words are
@@ -64,10 +75,15 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   let chk: DealCheck | null = null;
   let ans: Answer | null = null;
   let found: Found | null = null;
-  let adding: 'mine' | 'theirs' | null = null;
-  let section = 'build';
+  // Where the page is: a tab, or the Add page for one side (the deal under it is kept).
+  let section: Section = isTab(args[0]) ? args[0] : 'build';
+  let addTo: AddTo | null = args[0] === 'add' && (args[1] === 'mine' || args[1] === 'theirs' || args[1] === 'block') ? args[1] : null;
+  /** The rows ticked on the Add page, by key. */
+  const ticked = new Set<string>();
+  let addChip = 'All';
+  let addSort: { key: string; up: boolean } = { key: 'value', up: false };
+  let findRule: string | null = null;
   let needsOpen = false;
-  let blockOpen = false;
   let blockTeam = '';
   let findMan = '';
   let busy = false;
@@ -86,12 +102,26 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   const user = v.mine.id;
   // The deal is kept for this game (this team, seed and season) while the GM looks at a player; a new game or a load drops it (the client does).
   const gameKey = `${user}|${app.summary?.seed ?? ''}|${app.summary?.season ?? ''}`;
-  /** The address names the team shown (or the offer worked on), so Back from a player's page opens the deal again (boot writes it only for this page while it is on screen). */
-  const say = (): void => { app.replaceAddress?.(origin !== null ? `#/trades/offer/${origin}` : team === null ? '#/trades' : `#/trades/${team}`, root); };
-  const keep = (): void => {
-    saveTradeDraft(app, gameKey, { team, gives, gets, loaded, origin, labels: [...labels] });
-    say();
-  };
+  /** The deal's own address: its offer, its team, or the plain one. */
+  const dealAddress = (): string => (origin !== null ? `#/trades/offer/${origin}` : team === null ? '#/trades' : `#/trades/${team}`);
+  /** The address of what is on screen. */
+  const here = (): string => (addTo !== null ? `#/trades/add/${addTo}` : section === 'build' ? dealAddress() : `#/trades/${section}`);
+  /** The address names what is shown (the deal names its team or offer), so Back from a player's page opens it again (boot writes it only for this page while it is on screen). */
+  const say = (): void => { app.replaceAddress?.(here(), root); };
+  const save = (): void => { saveTradeDraft(app, gameKey, { team, gives, gets, loaded, origin, labels: [...labels] }); };
+  const keep = (): void => { save(); say(); };
+  /** To another tab or the Add page: a new address (Back returns), drawn at once; the deal is saved first so the page at the new address finds it. */
+  function go(to: { section?: Section; add?: AddTo | null }): void {
+    save();
+    const from = here();
+    if (to.section !== undefined) section = to.section;
+    addTo = to.add ?? null;
+    if (addTo !== null) { ticked.clear(); addChip = 'All'; addSort = { key: 'value', up: false }; addFrom = from; }
+    paint();
+    const next = here();
+    if (next !== from) app.go(next);
+    try { if (window.scrollY > 0) window.scrollTo(0, 0); } catch { /* not every host scrolls */ }
+  }
   /** The deal is done with (cleared, made or declined): no draft, and no offer in the address. */
   const drop = (): void => { origin = null; forgetTradeDraft(); say(); };
   const dealOf = (): Deal => ({ from: user, to: team!, gives, gets });
@@ -106,11 +136,11 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     } catch (e) { if (n === seq) { chk = null; app.status(`Not shown: ${(e as Error).message}`); } }
   };
 
-  const reset = (): void => { gives = []; gets = []; labels.clear(); loaded = null; chk = null; ans = null; found = null; adding = null; };
+  const reset = (): void => { gives = []; gets = []; labels.clear(); loaded = null; chk = null; ans = null; found = null; };
 
   /** Puts a deal (the GM's side first) on the page, with the other team's view. */
   async function loadDeal(t: string, deal: { gives: Asset[]; gets: Asset[] }, lines?: { gives: string[]; gets: string[] }, offer: number | null = null): Promise<void> {
-    section = 'build';
+    const away = section !== 'build' || addTo !== null;
     reset();
     team = t;
     gives = deal.gives.map((a) => ({ ...a }));
@@ -120,7 +150,8 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     loaded = offer; origin = offer;
     await refetch(t);
     await recheck();
-    keep();
+    // From a tab the deal is a new address (Back returns to the tab); on the deal itself it only renames the address.
+    if (away) go({ section: 'build' }); else keep();
   }
   const loadOffer = (o: OfferRow): Promise<void> => loadDeal(o.from, { gives: o.card.deal.gets, gets: o.card.deal.gives }, { gives: o.card.gets, gets: o.card.gives }, o.id);
 
@@ -131,7 +162,8 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   } else {
     // His draft comes back at the plain address, at the address of its own team and at the address of the offer it was worked from; any other address starts fresh.
     const d = readTradeDraft(app, gameKey);
-    const mine = d !== null && (args[0] === undefined || (args[0] === 'offer' ? d.origin === Number(args[1]) : d.team === args[0]));
+    // The tabs and the Add page never start a fresh deal: the kept one comes back with them.
+    const mine = d !== null && (args[0] === undefined || isTab(args[0]) || args[0] === 'add' || (args[0] === 'offer' ? d.origin === Number(args[1]) : d.team === args[0]));
     if (mine) {
       gives = d.gives; gets = d.gets;
       for (const [k, l] of d.labels) labels.set(k, l);
@@ -146,6 +178,8 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       await refetch(team);
     }
   }
+  // The Add page of the other side needs a team: without one it is the deal.
+  if (addTo === 'theirs' && team === null) { addTo = null; say(); }
 
   /** A change to the deal: the deal as it stands is no longer an offer, nor his answer. */
   async function change(edit: () => void, forget = false): Promise<void> {
@@ -224,18 +258,11 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
             onchange: (e: Event) => { const k = Number((e.currentTarget as HTMLSelectElement).value) / 100; void change(() => set(assets.map((x) => (keyOf(x) === keyOf(a) ? withKeep(x, k) : x)))); },
           }, ...([['0', 'None'], ['25', '25%'], ['50', '50%']] as const).map(([val, label]) => h('option', { value: val, selected: Number(val) === Math.round(keep * 100) }, label)))));
     }));
-    const choose = adding !== side || t === null ? null : h('ul', { class: 'tr-pick' }, ...rowsOf(t).filter((r) => !assets.some((a) => keyOf(a) === keyOf(r.asset))).map((r) => pressRow(r.asset, r.text, r.sub,
-      h('span', { class: 'tr-row-side' }, r.blocked === undefined ? h('em', { class: 'num' }, overMark(r.over), String(r.value)) : h('span', { class: 'badge tr-blocked' }, r.blocked)),
-      h('button', {
-        type: 'button', class: 'tr-row', 'data-act': mine ? 'add-mine' : 'add-theirs', 'data-id': keyOf(r.asset), disabled: r.blocked !== undefined || busy,
-        onclick: () => { adding = null; void change(() => { set([...assets, r.asset]); labels.set(keyOf(r.asset), r.text); }); },
-      }))));
     const used = mine ? chk?.cap.mine : chk?.cap.other;
     return h('div', { class: `tr-box ${mine ? 'mine' : 'theirs'}` },
       h('h2', null, h('span', null, mine ? 'You give' : 'You get'), h('span', { class: 'num' }, 'Value ', h('span', { class: 'tr-val' }, String(value)))),
       list,
-      team === null ? null : h('button', { type: 'button', class: 'tr-add', 'data-act': mine ? 'add-mine' : 'add-theirs', 'aria-expanded': String(adding === side), disabled: busy, onclick: () => { adding = adding === side ? null : side; paint(); } }, '+ Add a player, prospect or pick'),
-      choose,
+      team === null ? null : h('a', { href: `#/trades/add/${side}`, class: 'tr-add', 'data-act': mine ? 'add-mine' : 'add-theirs', onclick: (e: Event) => { e.preventDefault(); if (!busy) go({ add: side }); } }, '+ Add'),
       t === null ? null : capLine(t, used ?? null));
   }
 
@@ -313,7 +340,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
           if (n !== pickSeq) return;
           v = fresh; team = next;
           for (const a of gets) labels.delete(keyOf(a));
-          gets = []; loaded = null; origin = null; chk = null; ans = null; found = null; adding = null;
+          gets = []; loaded = null; origin = null; chk = null; ans = null; found = null;
           keep();
           await recheck();
           if (n === pickSeq) paint();
@@ -422,17 +449,15 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
 
   function blockSection(): HTMLElement {
     const mineRows = v.mine.players.filter((p) => v.myBlock.includes((p.asset as { id: string }).id));
-    const addable = v.mine.players.filter((p) => !v.myBlock.includes((p.asset as { id: string }).id));
     const toggle = (man: AssetRow, on: boolean): void => {
       void run(() => app.client.tradeBlock((man.asset as { id: string }).id, on), (r) => { if (r.refused !== undefined) app.status(r.refused); }, true);
     };
     return h('section', { class: 'tr-block panel' },
       h('div', { class: 'panel-head' }, h('h2', null, 'Your trade block'),
-        h('button', { type: 'button', class: 'link', 'data-act': 'block-add', 'aria-expanded': String(blockOpen), onclick: () => { blockOpen = !blockOpen; paint(); } }, '+ Add')),
+        h('a', { href: '#/trades/add/block', class: 'link', 'data-act': 'block-add', onclick: (e: Event) => { e.preventDefault(); if (!busy) go({ add: 'block' }); } }, '+ Add')),
       mineRows.length === 0 ? null : h('ul', { class: 'tr-list' }, ...mineRows.map((p) => h('li', { class: 'tr-block-row' },
         h('span', { class: 'tr-row-main' }, h('b', null, assetName(p.asset, p.text)), h('span', { class: 'muted num' }, p.sub)),
-        h('button', { type: 'button', class: 'mini', 'data-act': 'block-remove', 'data-id': (p.asset as { id: string }).id, 'aria-label': `Take ${p.text} off the block`, disabled: busy, onclick: () => toggle(p, false) }, '×')))),
-      !blockOpen ? null : market(addable, 'block', p => toggle(p, true)));
+        h('button', { type: 'button', class: 'mini', 'data-act': 'block-remove', 'data-id': (p.asset as { id: string }).id, 'aria-label': `Take ${p.text} off the block`, disabled: busy, onclick: () => toggle(p, false) }, '×')))));
   }
 
   function othersSection(): HTMLElement {
@@ -452,8 +477,9 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     return h('section', { class: 'tr-find panel' },
       h('div', { class: 'panel-head' }, h('h2', null, 'Find a trade'),
         h('div', { class: 'tr-find-ctl' }, h('b', null, current?.text ?? ''),
-          h('button', { type: 'button', 'data-act': 'find', disabled: busy || men.length === 0, onclick: () => { void run(() => app.client.findTrade(findMan), (r) => { found = r.found ?? []; if (r.refused !== undefined) { section = 'build'; ans = { kind: 'rule', refused: r.refused }; } }, true); } }, 'Find'))),
-      market(men, 'find', p => { findMan = playerId(p); found = null; paint(); }),
+          h('button', { type: 'button', 'data-act': 'find', disabled: busy || men.length === 0, onclick: () => { void run(() => app.client.findTrade(findMan), (r) => { found = r.found ?? []; findRule = r.refused ?? null; }, true); } }, 'Find'))),
+      market(men, 'find', p => { findMan = playerId(p); found = null; findRule = null; paint(); }),
+      findRule === null ? null : h('p', { class: 'trade-rule', 'data-rule': '' }, findRule),
       found === null ? null : found.length === 0 ? h('p', { class: 'empty' }, 'No offers') : h('ul', { class: 'tr-found' }, ...found.map((f) => h('li', { 'data-team': f.team },
         h('div', { class: 'tr-found-head' }, h('b', null, f.teamName)),
         tradeCard(f.card, { load: () => { if (!busy) void loadDeal(f.team, f.card.deal, { gives: f.card.gives, gets: f.card.gets }).then(paint); } }, { busy })))));
@@ -468,6 +494,130 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   function aroundSection(): HTMLElement {
     return h('section', { class: 'tr-around panel' }, h('h2', null, 'Around the league'),
       h('ul', { class: 'tr-recent' }, ...v.recent.map((r) => h('li', null, h('span', { class: 'tr-date mono-line' }, r.date), h('span', null, r.text)))));
+  }
+
+  /** The Add page: a full page of one team's players (then its prospects and picks), sorted by trade value; ticked rows go in with one button. */
+  function addPage(side: AddTo): HTMLElement {
+    const t = side === 'theirs' ? v.other! : v.mine;
+    const idOf = (r: AssetRow): string => (r.asset as { id?: string }).id ?? '';
+    const inDeal = new Set((side === 'mine' ? gives : side === 'theirs' ? gets : []).map(keyOf));
+    const onBlock = new Set(side === 'theirs' ? t.block.map((b) => b.id) : v.myBlock);
+    const players = side === 'block' ? t.players.filter((r) => !onBlock.has(idOf(r))) : t.players;
+    const byValue = (a: AssetRow, b: AssetRow): number => b.value - a.value;
+    const prospects = side === 'block' ? [] : t.prospects.slice().sort(byValue);
+    const picks = side === 'block' ? [] : t.picks.slice().sort(byValue);
+    const order = ['LW', 'C', 'RW', 'LD', 'RD', 'D', 'G'];
+    const positions = [...new Set(players.map((r) => r.player?.pos ?? '').filter((x) => x !== ''))].sort((a, b) => order.indexOf(a) - order.indexOf(b));
+    const chips = ['All', ...positions, ...(prospects.length > 0 ? ['Prospects'] : []), ...(picks.length > 0 ? ['Picks'] : [])];
+    if (!chips.includes(addChip)) addChip = 'All';
+    const peak = Math.max(1, ...[...players, ...prospects, ...picks].map((r) => r.value));
+
+    const done = h('button', { type: 'button', class: 'primary tr-add-done', 'data-act': 'add-done', onclick: () => { void addTicked(side); } });
+    const count = (): void => { done.textContent = side === 'block' ? `Add ${ticked.size} to block` : `Add ${ticked.size}`; (done as HTMLButtonElement).disabled = ticked.size === 0 || busy; };
+    count();
+    const tick = (r: AssetRow): HTMLElement => {
+      const key = keyOf(r.asset), taken = inDeal.has(key);
+      return h('input', {
+        type: 'checkbox', 'data-act': `add-${side}`, 'data-id': key, checked: taken || ticked.has(key), disabled: taken || r.blocked !== undefined || busy, 'aria-label': `Add ${r.text}`,
+        onchange: (e: Event) => { if ((e.currentTarget as HTMLInputElement).checked) ticked.add(key); else ticked.delete(key); count(); },
+      });
+    };
+    const value = (r: AssetRow): HTMLElement => {
+      const bar = h('i');
+      bar.style.width = `${Math.max(0, Math.min(100, (100 * r.value) / peak))}%`;
+      return h('span', { class: 'tr-add-value num' }, h('span', { class: 'tr-vbar', 'aria-hidden': 'true' }, bar), overMark(r.over), String(r.value));
+    };
+    const name = (r: AssetRow): HTMLElement => h('span', { class: 'tr-add-name' },
+      assetName(r.asset, r.text),
+      onBlock.has(idOf(r)) && side !== 'block' ? h('span', { class: 'tr-dot block', role: 'img', 'aria-label': 'On the block', title: 'On the block' }) : null,
+      r.player?.clause ? h('span', { class: 'badge tr-clause-badge' }, r.player.clause) : null,
+      r.blocked === undefined ? null : h('span', { class: 'tr-lock', role: 'img', 'aria-label': r.blocked, title: r.blocked }, '\u{1F512}'));
+    const rowClass = (r: AssetRow): string => `tr-add-row${r.blocked !== undefined ? ' locked' : ''}${inDeal.has(keyOf(r.asset)) ? ' taken' : ''}`;
+
+    // Players: a sortable table (a column head again turns it round).
+    const cols: { key: string; label: string; of: (r: AssetRow) => number | string }[] = [
+      { key: 'name', label: 'Player', of: (r) => r.text },
+      { key: 'value', label: 'Trade value', of: (r) => r.value },
+      { key: 'pos', label: 'Pos', of: (r) => order.indexOf(r.player?.pos ?? '') },
+      { key: 'age', label: 'Age', of: (r) => r.player?.age ?? 0 },
+      { key: 'ovr', label: 'Ovr', of: (r) => r.player?.ovr ?? 0 },
+      { key: 'pot', label: 'Pot', of: (r) => r.player?.potential?.stars ?? 0 },
+      { key: 'cap', label: 'Cap hit', of: (r) => r.player?.salary ?? 0 },
+      { key: 'until', label: 'Until', of: (r) => r.player?.until ?? '' },
+      { key: 'g', label: 'G', of: (r) => r.player?.g ?? 0 },
+      { key: 'a', label: 'A', of: (r) => r.player?.a ?? 0 },
+      { key: 'p', label: 'P', of: (r) => r.player?.pts ?? 0 },
+    ];
+    const by = cols.find((c) => c.key === addSort.key) ?? cols[1]!;
+    const shown = players.filter((r) => addChip === 'All' || r.player?.pos === addChip).slice().sort((a, b) => {
+      const x = by.of(a), y = by.of(b);
+      const d = typeof x === 'number' && typeof y === 'number' ? y - x : String(x).localeCompare(String(y));
+      return (addSort.up ? -d : d) || b.value - a.value;
+    });
+    const head = h('div', { class: 'tr-add-row tr-add-headrow', role: 'row' }, h('span', { class: 'tr-tick-head' }),
+      ...cols.map((c) => h('button', {
+        type: 'button', class: `tr-col tr-col-${c.key}`, 'data-sort': c.key, 'aria-sort': c.key === by.key ? (addSort.up ? 'ascending' : 'descending') : null,
+        onclick: () => { addSort = addSort.key === c.key ? { key: c.key, up: !addSort.up } : { key: c.key, up: false }; paint(); },
+      }, c.label)));
+    const playerRow = (r: AssetRow): HTMLElement => {
+      const d = r.player;
+      return h('li', { class: rowClass(r), 'data-key': keyOf(r.asset) }, tick(r), name(r), value(r), h('span', { class: 'tr-add-meta' },
+        h('span', { class: 'tr-col-pos' }, d?.pos ?? ''), h('span', { class: 'tr-col-age num' }, d === undefined ? '' : String(d.age)),
+        h('span', { class: 'tr-col-ovr num' }, d === undefined ? '' : String(d.ovr)),
+        h('span', { class: 'tr-col-pot' }, d?.potential ? potStars(d.potential.stars, d.potential) : ''),
+        h('span', { class: 'tr-col-cap num' }, d === undefined || d.salary === 0 ? '' : capM(d.salary, 1)),
+        h('span', { class: 'tr-col-until num' }, d?.until ?? ''),
+        h('span', { class: 'tr-col-g num' }, d === undefined ? '' : d.pos === 'G' ? '—' : String(d.g)),
+        h('span', { class: 'tr-col-a num' }, d === undefined ? '' : d.pos === 'G' ? '—' : String(d.a)),
+        h('span', { class: 'tr-col-p num' }, d === undefined ? '' : d.pos === 'G' ? '—' : String(d.pts))));
+    };
+    const plainRow = (r: AssetRow): HTMLElement => h('li', { class: `${rowClass(r)} tr-add-plain`, 'data-key': keyOf(r.asset) }, tick(r), name(r), value(r), h('span', { class: 'muted num tr-add-sub' }, r.sub));
+    const group = (title: string, rows: AssetRow[], row: (r: AssetRow) => HTMLElement, top: HTMLElement | null = null): HTMLElement | null =>
+      rows.length === 0 ? null : h('section', { class: 'tr-add-group' }, h('h2', null, title), h('div', { class: 'tr-add-scroll' }, top, h('ul', { class: 'tr-add-list' }, ...rows.map(row))));
+    const back = side === 'block' ? { label: '\u2039 Trade block', to: { section: 'blocks' as Section }, href: '#/trades/blocks' } : { label: '\u2039 Deal', to: { section: 'build' as Section }, href: dealAddress() };
+    return h('section', { class: `tr-addpage panel ${side}` },
+      h('a', { href: back.href, class: 'back-link', 'data-act': 'add-back', onclick: (e: Event) => { e.preventDefault(); leaveAdd(back.to.section, true); } }, back.label),
+      h('div', { class: 'tr-add-top' },
+        h('div', { class: 'tr-add-team' }, teamHead(t.id, 'tr-team-big'),
+          h('span', { class: 'mono-line' }, [capM(t.capSpace, 1), t.direction].filter((x) => x !== '').join(' \u00b7 '))),
+        done),
+      h('div', { class: 'tr-chips', role: 'group', 'aria-label': 'Show' }, ...chips.map((c) => h('button', {
+        type: 'button', class: 'tr-chip', 'data-chip': c, 'aria-pressed': String(addChip === c), onclick: () => { addChip = c; paint(); },
+      }, c))),
+      addChip === 'Prospects' || addChip === 'Picks' ? null : group('Players', shown, playerRow, head),
+      addChip === 'All' || addChip === 'Prospects' ? group('Prospects', prospects, plainRow) : null,
+      addChip === 'All' || addChip === 'Picks' ? group('Picks', picks, plainRow) : null);
+  }
+
+  /** Off the Add page to the deal or the block: a step back when it was opened from there on this visit, else the address is renamed (or, for the link, a new step). */
+  function leaveAdd(to: Section, link: boolean): void {
+    let back = false;
+    try { back = addFrom !== null && location.hash === here(); } catch { /* no address */ }
+    addFrom = null;
+    if (back) { addTo = null; section = to; save(); paint(); try { history.back(); } catch { /* the host keeps its address */ } return; }
+    if (link) { go({ section: to }); return; }
+    addTo = null; section = to; keep(); paint();
+  }
+
+  /** The ticked rows go in: into his side of the deal or theirs (then the deal), or onto his block (then the block). */
+  async function addTicked(side: AddTo): Promise<void> {
+    if (busy) return;
+    const t = side === 'theirs' ? v.other : v.mine;
+    const rows = rowsOf(t).filter((r) => ticked.has(keyOf(r.asset)));
+    if (rows.length === 0) return;
+    ticked.clear();
+    if (side === 'block') {
+      for (const r of rows) await run(() => app.client.tradeBlock((r.asset as { id: string }).id, true), (x) => { if (x.refused !== undefined) app.status(x.refused); }, true);
+      leaveAdd('blocks', false);
+      return;
+    }
+    const add = rows.map((r) => r.asset);
+    if (side === 'mine') gives = [...gives, ...add]; else gets = [...gets, ...add];
+    for (const r of rows) labels.set(keyOf(r.asset), r.text);
+    loaded = null; ans = null; found = null;
+    leaveAdd('build', false);
+    await recheck();
+    paint();
   }
 
   // -------------------------------------------------------------------------------------------------------------------
@@ -517,30 +667,26 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     // What the redraw keeps: the inner scroll of each scrolling list and the control that has the focus.
     const restoreScrolls = keepScrolls(root, SCROLLERS);
     const active = document.activeElement instanceof HTMLElement && root.contains(document.activeElement) ? focusKey(document.activeElement) : null;
-    const pages = [
-      { id: 'build', label: 'Build trade', body: dealSection() },
-      { id: 'offers', label: `Offers · ${v.offers.length}`, body: offersSection() },
-      { id: 'blocks', label: 'Trade block', body: h('div', { class: 'tr-columns' }, blockSection(), othersSection()) },
-      { id: 'find', label: 'Find a trade', body: findSection() },
-      { id: 'history', label: 'History', body: aroundSection() },
+    const pages: { id: Section; label: string; href: string }[] = [
+      { id: 'build', label: 'Build trade', href: dealAddress() },
+      { id: 'offers', label: v.offers.length === 0 ? 'Offers' : `Offers · ${v.offers.length}`, href: '#/trades/offers' },
+      { id: 'blocks', label: 'Trade block', href: '#/trades/blocks' },
+      { id: 'find', label: 'Find a trade', href: '#/trades/find' },
+      { id: 'history', label: 'History', href: '#/trades/history' },
     ];
-    const controls = h('div', { class: 'tr-tabs', role: 'group', 'aria-label': 'Trades' });
-    const panels: HTMLElement[] = [];
-    for (const { id, label, body } of pages) {
-      const panel = h('div', { id: `trade-${id}`, hidden: section !== id }, body);
-      controls.append(h('button', {
-        type: 'button', 'aria-controls': panel.id, 'aria-pressed': String(section === id),
-        onclick: () => {
-          section = id;
-          for (const page of panels) page.hidden = page !== panel;
-          for (const button of controls.children) button.setAttribute('aria-pressed', String(button.getAttribute('aria-controls') === panel.id));
-        },
-      }, label));
-      panels.push(panel);
-    }
+    // Every tab is drawn, the one at the address shown; the Add page stands alone.
+    const bodies: Record<Section, () => HTMLElement> = {
+      build: dealSection, offers: offersSection, blocks: () => h('div', { class: 'tr-columns' }, blockSection(), othersSection()), find: findSection, history: aroundSection,
+    };
+    const panels = addTo !== null ? [h('div', { id: 'trade-add' }, addPage(addTo))]
+      : pages.map((p) => h('div', { id: `trade-${p.id}`, hidden: section !== p.id }, bodies[p.id]()));
+    const tabs = addTo !== null ? null : h('nav', { class: 'tr-tabs', 'aria-label': 'Trades' }, ...pages.map((p) => h('a', {
+      href: p.href, 'data-tab': p.id, 'aria-current': section === p.id ? 'page' : null,
+      onclick: (e: Event) => { e.preventDefault(); if (!busy && section !== p.id) go({ section: p.id }); },
+    }, p.label)));
     root.replaceChildren(
       h('div', { class: 'page-head' }, h('div', { class: 'head-title' }, h('h1', null, 'Trades'))),
-      h('div', { class: 'trades-grid' }, controls, ...panels));
+      h('div', { class: 'trades-grid' }, tabs, ...panels));
     if (y > 0) { try { window.scrollTo(0, y); } catch { /* not every host scrolls */ } }
     restoreScrolls();
     if (active !== null) { const el = [...root.querySelectorAll<HTMLElement>('[data-act], [data-filter], [data-find]')].find((e) => focusKey(e) === active); try { el?.focus({ preventScroll: true }); } catch { /* ignore */ } }

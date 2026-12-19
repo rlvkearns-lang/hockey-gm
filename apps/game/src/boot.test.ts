@@ -218,9 +218,11 @@ describe('the Trades address', () => {
     expect($('.page-trades')).toBe(rootEl);
     // One of theirs in the deal, then his name.
     $<HTMLButtonElement>('.page-trades [data-act="add-theirs"]')!.click();
-    const add = await until(() => $<HTMLButtonElement>('.page-trades [data-act="add-theirs"][data-id^="p:"]'));
+    // The Add page: tick one of theirs, then the one button (back to the deal, with no step of its own left behind).
+    const add = await until(() => $<HTMLInputElement>('.page-trades [data-act="add-theirs"][data-id^="p:"]:not([disabled])'));
     const key = add.dataset.id!;
     add.click();
+    $<HTMLButtonElement>('.page-trades [data-act="add-done"]')!.click();
     const name = await until(() => $<HTMLAnchorElement>(`.page-trades .tr-box.theirs .tr-asset[data-key="${key}"] a[href^="#/player/"]`));
     name.click();
     await until(() => shownPage() === 'player');

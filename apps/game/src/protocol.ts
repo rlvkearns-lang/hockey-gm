@@ -769,7 +769,9 @@ export type TalkAiReply = { kept: boolean };
  */
 /** `over`: the GM's own staff would pay him less than 90% of his cap hit (after any share kept); a flag, no number. */
 export type AssetRow = {
-  player?: { pos: string; age: number; ovr: number; pot: string; g: number; a: number; pts: number; salary: number; years: number; photo: number | null };
+  player?: { pos: string; age: number; ovr: number; pot: string; g: number; a: number; pts: number; salary: number; years: number; photo: number | null;
+    /** His potential as the player page draws it (stars, certainty, locked); null when none is shown. His clause now, and the last season of his contract. */
+    potential: Potential | null; clause: string | null; until: string | null };
  asset: Asset; text: string; sub: string; value: number; blocked?: string; over?: true };
 /** A piece of a deal as it stands: its value (with the share kept that is chosen for him) and the `over` flag. */
 export type RowMark = { value: number; over?: true };

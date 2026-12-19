@@ -1461,8 +1461,51 @@ a.tl-man { color: var(--text); text-decoration: underline; text-decoration-color
 .page-trades .loss { color: var(--loss); }
 .trades-grid { max-width: 1100px; margin: 0 auto; }
 .tr-tabs { display: flex; flex-wrap: wrap; gap: 0 24px; border-bottom: 1px solid var(--line); margin-bottom: 24px; }
-.tr-tabs button { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 12px 0; color: var(--muted); }
-.tr-tabs button[aria-pressed=true], .tr-tabs button:hover { color: var(--accent); border-color: currentColor; }
+.tr-tabs a { border-bottom: 2px solid transparent; padding: 12px 0; color: var(--muted); text-decoration: none; }
+.tr-tabs a[aria-current=page], .tr-tabs a:hover { color: var(--accent); border-color: currentColor; }
+/* The Add page: one team's players as rows, the one button at the top right (pinned to the bottom on a phone). */
+.tr-addpage { display: block; }
+.tr-addpage .back-link { display: inline-block; margin-bottom: 14px; color: var(--muted); text-decoration: none; }
+.tr-addpage .back-link:hover { color: var(--accent); }
+.tr-add-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; margin-bottom: 16px; }
+.tr-add-team { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; min-width: 0; }
+.tr-add-done:disabled { opacity: 1; color: var(--muted); background: var(--raised); border-color: var(--line-strong); }
+.tr-col-pot .stars, .tr-col-pot { font-size: 13px; white-space: nowrap; overflow: hidden; }
+.tr-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 20px; }
+.tr-chips .tr-chip { flex: none; width: auto; padding: 5px 12px; border: 1px solid var(--line-strong); border-radius: 999px; background: none; color: var(--muted); font: 500 12px/1.2 var(--mono); }
+.tr-chips .tr-chip[aria-pressed=true] { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); }
+.tr-add-group { margin-bottom: 26px; }
+.tr-add-group h2 { margin: 0 0 8px; }
+.tr-add-scroll { overflow-x: auto; }
+.tr-add-list { list-style: none; margin: 0; padding: 0; min-width: 820px; }
+.tr-add-row { display: grid; grid-template-columns: 28px minmax(170px, 2fr) minmax(120px, 1.3fr) 44px 40px 40px 100px 70px 66px 34px 34px 40px; gap: 0 10px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--line); min-width: 820px; }
+.tr-add-plain { grid-template-columns: 28px minmax(170px, 2fr) minmax(120px, 1.3fr) minmax(0, 4fr); }
+.tr-add-headrow { padding: 4px 0 6px; border-bottom-color: var(--line-strong); }
+.tr-add-headrow .tr-col { background: none; border: 0; padding: 0; text-align: left; color: var(--muted); font: 500 11px/1.2 var(--mono); text-transform: uppercase; white-space: nowrap; }
+.tr-add-headrow .tr-col[aria-sort] { color: var(--accent); }
+.tr-add-row.locked { opacity: .5; }
+.tr-add-row.taken { opacity: .65; }
+.tr-add-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; font-weight: 600; }
+.tr-add-name a { color: var(--text); text-decoration: none; }
+.tr-add-name a:hover { text-decoration: underline; }
+.tr-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.tr-dot.block { background: var(--accent); }
+.tr-lock { font-size: 12px; }
+.tr-add-value { display: flex; align-items: center; gap: 8px; }
+.tr-vbar { flex: 1 1 auto; height: 6px; border-radius: 3px; background: var(--line-strong); overflow: hidden; max-width: 110px; }
+.tr-vbar i { display: block; height: 100%; background: var(--accent); }
+.tr-add-sub { overflow-wrap: anywhere; }
+.tr-add-meta { display: contents; }
+@media (max-width: 700px) {
+  .tr-add-list, .tr-add-row { min-width: 0; }
+  .tr-add-row, .tr-add-plain { grid-template-columns: 28px minmax(0, 1fr) auto; row-gap: 3px; }
+  .tr-add-headrow .tr-col:not(.tr-col-name):not(.tr-col-value) { display: none; }
+  .tr-add-meta, .tr-add-plain > .tr-add-sub { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; font-size: 12px; color: var(--muted); }
+  .tr-add-meta .tr-col-until, .tr-add-meta .tr-col-g, .tr-add-meta .tr-col-a, .tr-add-meta .tr-col-p { display: none; }
+  .tr-add-meta .tr-col-cap:empty { display: none; }
+  .tr-add-top .tr-add-done { position: fixed; left: 16px; right: 16px; bottom: calc(72px + env(safe-area-inset-bottom, 0px)); z-index: 20; padding: 12px; }
+  .tr-addpage { padding-bottom: 70px; }
+}
 .tr-columns { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); }
 .tr-partner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 20px; margin-bottom: 18px; }
 .tr-partner .tr-pick-team { flex: 1 1 300px; min-width: 0; margin: 0; }
