@@ -4,6 +4,8 @@ A hockey GM game, like OOTP baseball but for the NHL, made by the owner for hims
 
 ## Read this first
 
+See [the roadmap](ROADMAP.md) for current priorities, branch status and what to verify next.
+
 `docs/superpowers/the-point.md` is the owner's own words on what the game is for. Read it before you make or change anything a person sees in the game. In short:
 
 - People in the game are people, not templates. They talk like humans, not like an AI proving it fits a personality. No "never" and no "always".
