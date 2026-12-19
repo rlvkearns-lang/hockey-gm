@@ -639,6 +639,13 @@ fieldset.tactic > p { margin: 8px 0 6px; }
 .effect { display: block; font: 400 12.5px/1.35 var(--sans); color: var(--muted); margin-top: 3px; }
 
 /* Player */
+.pl-banner { background:linear-gradient(125deg,color-mix(in srgb,var(--team) 65%,#101212),#1B1E1F); border-radius:12px; padding:18px; margin-bottom:18px; overflow-wrap:anywhere; }
+.pl-banner .mono-line { color:#eee; }
+.pl-banner .big-ovr { margin-bottom:0; }
+.pl-photo { display:grid; place-items:center; width:104px; height:104px; border-radius:50%; overflow:hidden; background:#1B1E1F; margin-bottom:16px; }
+.pl-photo img:not(.logo) { width:100%; height:100%; object-fit:cover; }
+.pl-move { display:flex; align-items:center; flex-wrap:wrap; gap:12px; padding:12px 0; border-bottom:1px solid #ffffff20; }
+.pl-move time { margin-right:auto; font-variant-numeric:tabular-nums; }
 .pl-grid { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 48px; align-items: start; }
 .pl-id h1 { font-size: 44px; line-height: .95; margin: 8px 0 10px; }
 .big-ovr { font: 700 72px/1 var(--serif); letter-spacing: -.01em; margin: 18px 0 12px; }

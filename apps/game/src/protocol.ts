@@ -419,6 +419,8 @@ export type GameLogRow = {
 /** One row of the seasons table: `kind` 'real' (the careers file), 'part' (the real part-season of the save's first year), 'sim', 'now' (this season so far) or 'total'. */
 export type CareerRow = { label: string; team: string; kind: 'real' | 'part' | 'sim' | 'now' | 'total'; cells: string[] };
 export type PlayerView = {
+  nhlId?: number;
+  moves?: { date: string; from: string; to: string }[];
   id: string; name: string; number: number; position: string; age: number; shoots: string; catches: string | null;
   heightCm: number; weightKg: number; overall: number; club: string; mine: boolean;
   style: { primary: string; secondary: string | null } | null; badges: string[];

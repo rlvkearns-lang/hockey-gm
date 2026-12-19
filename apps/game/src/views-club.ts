@@ -428,7 +428,8 @@ function retiredView(st: LeagueState, r: OffseasonPlayer, real?: CareersFile, re
   return {
     id: r.id, name: r.name, number: 0, position: r.position, age: r.age, shoots: 'L', catches: null, heightCm: 0, weightKg: 0,
     overall: wholeRating(r.overall), club: r.club, mine: r.club === st.userClub, style: null, badges: [], status: 'reserve', slot: null,
-    potential: null, trend: null, contract: null, ratings: [], real: null, career: careerRows(st, real, r.id), retired: true, ...(st.alumni?.[r.id]?.left === 'released' ? { released: true } : {}), awards: [...awardRows(st.awards, r.id), ...realAwardRows(records, st.alumni?.[r.id]?.nhlId ?? (/^\d+$/.test(r.id) ? Number(r.id) : undefined))],
+    potential: null, trend: null, contract: null, ratings: [], ...profileHistory(st, r.id, st.alumni?.[r.id]?.nhlId),
+    real: null, career: careerRows(st, real, r.id), retired: true, ...(st.alumni?.[r.id]?.left === 'released' ? { released: true } : {}), awards: [...awardRows(st.awards, r.id), ...realAwardRows(records, st.alumni?.[r.id]?.nhlId ?? (/^\d+$/.test(r.id) ? Number(r.id) : undefined))],
     ...draftedOf(st.alumni?.[r.id]?.drafted, r.id),
     regular: null, playoffs: null, log: [], logCovers: 'recent',
   };
@@ -446,9 +447,21 @@ function freeAgentView(st: LeagueState, free: NonNullable<ReturnType<typeof pool
     ...draftedOf(p.drafted, p.id),
     potential: potentialOf(st, p.id), trend: null,
     ratings: ratingGroups(st, p, attributePotentials(st, p), attributeWas(st, p), ratingsBefore(st, p)),
+    ...profileHistory(st, p.id, p.nhlId),
     real: p.real, career: careerRows(st, real, p.id), awards: [...awardRows(st.awards, p.id), ...realAwardRows(records, p.nhlId)],
     regular: null, playoffs: null, log: [], logCovers: 'recent',
   };
+}
+
+/** Match recorded assets by identity, including rights moved before a debut. */
+export function profileHistory(st: LeagueState, id: string, nhlId?: number) {
+  const moves = [];
+  for (const deal of st.trade?.done ?? []) {
+    const sent = deal.gives.some(a => a.id === id && a.kind !== 'pick');
+    if (!sent && !deal.gets.some(a => a.id === id && a.kind !== 'pick')) continue;
+    moves.push({ date: deal.date, from: sent ? deal.from : deal.to, to: sent ? deal.to : deal.from });
+  }
+  return { ...(nhlId === undefined ? {} : { nhlId }), moves: moves.reverse() };
 }
 
 export function playerView(st: LeagueState, id: string, real?: CareersFile, records?: RecordsFile): PlayerView {
@@ -495,6 +508,7 @@ export function playerView(st: LeagueState, id: string, real?: CareersFile, reco
     ...draftedOf(p.drafted, p.id),
     potential: potentialOf(st, p.id), trend: trendOf(st, p.id),
     ratings: ratingGroups(st, p, attributePotentials(st, p), attributeWas(st, p), ratingsBefore(st, p)),
+    ...profileHistory(st, p.id, p.nhlId),
     real: p.real, career: careerRows(st, real, p.id), awards: [...awardRows(st.awards, p.id), ...realAwardRows(records, p.nhlId)],
     regular: line(false), playoffs: line(true),
     ...teamsOf(st, id, club.id),
