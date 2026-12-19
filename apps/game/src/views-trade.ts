@@ -107,7 +107,7 @@ function tradeTeam(st: LeagueState, id: string): TradeTeam {
   });
   return {
     id, name: club.name, gm: mine ? null : { id: gmOf(st, id).id, name: gmOf(st, id).name },
-    direction: DIRECTION_WORD[directionIn(st, id)] ?? '', needs: needsOf(st, id).map((n) => NEED_WORD[n] ?? n), capSpace: upper - capNext(st, id) - held,
+    direction: DIRECTION_WORD[directionIn(st, id)] ?? '', needs: needsOf(st, id).map((n) => NEED_WORD[n] ?? n), capLimit: upper, capSpace: upper - capNext(st, id) - held,
     ...teamAssets(st, club), block,
   };
 }
