@@ -3,7 +3,7 @@
  * prospect's card and panel. Everything here is made from `prospectFacts`, `staffView` / `report` (what the user's staff knows) and `publicRank`: a prospect's hidden
  * `level`, `ceil` and make-up, the staff's `value` and a scout's `ability`, `leaning` and `sure` never reach a view.
  */
-import { isThinLine, draftYear, earlier, extraStats, personasOf, saidFor, saidKey, lastGames, leagueGrade, isRealProspect, monthSteps, prospectFacts, publicRank, report, scoutsWhoSaw, shownAge, staffView, type CompPlayer, type Focus, type LeagueState, type Message, type Prospect, type ProspectFacts, type Region } from '@hockey/league';
+import { estimate, isThinLine, draftYear, earlier, extraStats, personasOf, saidFor, saidKey, lastGames, leagueGrade, isRealProspect, monthSteps, prospectFacts, publicRank, report, scoutsWhoSaw, shownAge, staffView, type CompPlayer, type Focus, type LeagueState, type Message, type Prospect, type ProspectFacts, type Region } from '@hockey/league';
 import { promptFor } from './ai-voice';
 import { latelyOf, promptOf } from './views-talk';
 import { draftDayView } from './views-draft';
@@ -172,6 +172,7 @@ export function prospectPanelView(st: LeagueState, id: string, past?: readonly C
     if (asked !== null || t.msg.ai !== undefined) ai = { k: t.msg.k!, text: t.msg.ai ?? null, prompt: asked?.prompt ?? ai?.prompt ?? '' };
   }
   return {
+    ...(!v.scouted && p.club !== null ? { publicStars: estimate(p, 'public', st.seed, st.season).stars } : {}),
     row, headline, ourRank: v.scouted && !old ? v.ourRank : null, consensus: v.scouted && !old ? v.consensus : null,
     report: rep, real, ai, letter: t.letter, ask: t.ask,
     bio: { height: f.height, weight: f.weight, shoots: f.shoots },

@@ -340,3 +340,20 @@ describe('the switch', () => {
     expect(() => trades(o, null)).toThrow('Trades are off');
   });
 });
+
+it('reverse Find Trade previews legal packages without contacting the rival GM or changing the save', () => {
+  const { team, asked } = package1(load('start'));
+  const r = load('start');
+  const snapshot = () => r.call<string>({ type: 'get', view: { kind: 'save' } });
+  const before = snapshot();
+  const { found } = r.call<TradeReply>({ type: 'findTrade', player: asked, acquire: true });
+  expect(found!.length).toBeGreaterThan(0);
+  for (const offer of found!) {
+    expect(offer.team).toBe(team);
+    expect(offer.card.deal.gets).toEqual([{ kind: 'player', id: asked }]);
+    expect(offer.check?.problem).toBeNull();
+    expect(offer.check?.rows.gives).toHaveLength(offer.card.deal.gives.length);
+    expect(cannotTrade(r.handler.state()!, offer.card.deal)).toBeNull();
+  }
+  expect(snapshot()).toBe(before);
+}, 30000);

@@ -9,7 +9,7 @@
  */
 import type { CompsFile } from '@hockey/data';
 import { holdDay } from './today';
-import { answerOfferTalk, askTalk, bestOffers, enableTrades, gmId, movingTalk, offersNow, proposeTalk, setBlock, threadOf, draftVoices, isThinLine, answerLetter, askScoutAbout, keepAi, markRead, withTalk, keepSaid, saidFor, advanceMarket, talkResign, bid, buyOut, cancelSend, closeSeason, enableMarket, marketProblems, marketSim, offerResign, setAutoContracts, setQualify, signFreeAgent, withdrawBid, draftPick, sendScout, setSendFocus, draftSim, loadFromJson, newLeague, onClock, openSummer, revealLottery, saveToJson, setClub, setAutoScout, setDraftAuto, simUntil, nextGameDay, startNextSeason, type GameSlot, type CareersFile, type PicksFile, type ProspectsFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
+import { answerOfferTalk, askTalk, bestOffers, whatItTakes, enableTrades, gmId, movingTalk, offersNow, proposeTalk, setBlock, threadOf, draftVoices, isThinLine, answerLetter, askScoutAbout, keepAi, markRead, withTalk, keepSaid, saidFor, advanceMarket, talkResign, bid, buyOut, cancelSend, closeSeason, enableMarket, marketProblems, marketSim, offerResign, setAutoContracts, setQualify, signFreeAgent, withdrawBid, draftPick, sendScout, setSendFocus, draftSim, loadFromJson, newLeague, onClock, openSummer, revealLottery, saveToJson, setClub, setAutoScout, setDraftAuto, simUntil, nextGameDay, startNextSeason, type GameSlot, type CareersFile, type PicksFile, type ProspectsFile, type RecordsFile, type LeagueFile, type LeagueState } from '@hockey/league';
 import { simulateQuick, type GameSimulator } from '@hockey/sim';
 import type { TalkAiReply, TalkReply, SaidAiReply, AutoScoutReply, DraftReply, FromWorker, MarketReply, Request, ScratchReply, SendScoutReply, SimReply, StarReply, ToWorker, TradeReply, ViewRequest } from './protocol';
 import { draftOver, boxView, clubScheduleView, clubTags, dayView, home, standingsView, summary, summerStep, tickersView } from './views';
@@ -365,7 +365,14 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
             }
             case 'findTrade': {
               state = before;
-              extra.found = bestOffers(before, msg.player).map((o) => ({ team: o.club, teamName: before.clubs.find((c) => c.id === o.club)?.name ?? o.club, card: cardOfDeal(before, o.deal) }));
+              // Preview packages without contacting a GM or changing a draft.
+              const deals = msg.acquire ? whatItTakes(before, msg.player)
+                : bestOffers(before, msg.assets ?? msg.player).map(o => o.deal);
+              if (typeof deals === 'string') extra.refused = deals;
+              else extra.found = deals.map(deal => ({
+                team: deal.to, teamName: before.clubs.find(c => c.id === deal.to)?.name ?? deal.to,
+                card: cardOfDeal(before, deal), check: dealCheck(before, deal),
+              }));
               break;
             }
             case 'answerOffer': {

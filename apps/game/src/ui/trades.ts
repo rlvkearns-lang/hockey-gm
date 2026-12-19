@@ -6,6 +6,7 @@
  * A deal from Talk comes in by a small hand-off (`trade-card.ts`), an offer by the address.
  */
 import type { Asset, Deal } from '@hockey/league';
+import { swipeOf, type Touch } from './swipe';
 import { capM, signed } from '../format';
 import type { AssetRow, CardView, DealCheck, OfferRow, SaidLine, TradeReply, TradesView, TradeTeam } from '../protocol';
 import { autosave } from '../store';
@@ -47,7 +48,7 @@ const focusKey = (e: HTMLElement): string => [e.dataset.act ?? (e.hasAttribute('
 type Answer = { kind: 'propose' | 'ask' | 'moving' | 'accept' | 'rule'; yes?: boolean; said?: SaidLine; refused?: string; counter?: AssetRow; packages?: CardView[]; men?: { id: string; name: string; wants: string }[] };
 /** The small red mark of a contract that weighs on him. */
 const overMark = (over: boolean | undefined): HTMLElement | null => (over === true ? h('span', { class: 'tr-over', role: 'img', 'aria-label': 'Contract' }, '$') : null);
-type Found = { team: string; teamName: string; card: CardView }[];
+type Found = NonNullable<TradeReply['found']>;
 
 /** A GM's line made to be asked of the AI: the page's `SaidLine` is the one that is kept up to date. */
 const live = (s: SaidLine) => ({
@@ -72,6 +73,10 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   let blockOpen = false;
   let blockTeam = '';
   let findMan = '';
+  let findKeep: number | null = null;
+  let includeExtras = false;
+  let acquire = false;
+  let searchReason = '';
   let busy = false;
   const gone = new Set<number>();
   let seq = 0;
@@ -214,7 +219,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       const text = row?.text ?? labels.get(keyOf(a)) ?? '';
       const keep = a.kind === 'player' ? (a.keep ?? 0) : null;
       return h('li', { class: 'tr-asset', 'data-key': keyOf(a) },
-        h('b', null, assetName(a, text)),
+        h('b', null, assetName(a, text, t?.id)),
         h('em', { class: 'num' }, overMark(mark?.over ?? row?.over), row === undefined && mark === undefined ? '' : String(mark?.value ?? row!.value)),
         h('button', { type: 'button', class: 'mini', 'data-act': 'remove', 'data-side': side, 'aria-label': `Remove ${text}`, disabled: busy, onclick: () => { void change(() => set(assets.filter((x) => keyOf(x) !== keyOf(a)))); } }, '×'),
         row === undefined || row.sub === '' ? null : h('span', { class: 'muted num tr-sub' }, row.sub),
@@ -373,18 +378,110 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       shown.length === 0 ? null : h('ul', { class: 'tr-list tr-scroll', tabindex: '0', 'aria-label': 'Other blocks' }, ...shown.map((b) => blockRow(b, b.team))));
   }
 
+  function offerBrowser(items: Found): HTMLElement {
+    if (!items.length) return h('p', { class: 'empty' }, searchReason || 'No offers');
+    let at = 0;
+    let all = false;
+    const count = h('span', { class: 'num', 'aria-live': 'polite' });
+    const list = h('ul', { class: 'tr-found' }, ...items.map(f => {
+      const check = f.check;
+      const space = check ? v.mine.capSpace + check.cap.mine[0] - check.cap.mine[1] : 0;
+      return h('li', { 'data-team': f.team },
+        h('div', { class: 'tr-found-head' }, h('b', null, f.teamName)),
+        check ? h('div', { class: 'tr-comparison num' },
+          h('span', null, 'Give ', check.give), h('span', null, 'Get ', check.get),
+          h('span', { class: space < 0 ? 'loss' : '' }, 'Cap space ', capM(space))) : null,
+        tradeCard(f.card, { load: () => {
+          if (!busy) void loadDeal(f.team, f.card.deal, { gives: f.card.gives, gets: f.card.gets }).then(paint);
+        } }, { busy }));
+    }));
+    const flip = (step: number) => {
+      at = (at + step + items.length) % items.length;
+      for (const [i, child] of [...list.children].entries()) (child as HTMLElement).hidden = !all && i !== at;
+      count.textContent = all ? items.length + ' offers' : (at + 1) + ' / ' + items.length;
+    };
+    const prev = h('button', { type: 'button', 'aria-label': 'Previous offer', onclick: () => flip(-1) }, '←');
+    const next = h('button', { type: 'button', 'aria-label': 'Next offer', onclick: () => flip(1) }, '→');
+    const toggle = h('button', { type: 'button', onclick: () => {
+      all = !all;
+      toggle.textContent = all ? 'One at a time' : 'Compare all';
+      prev.disabled = next.disabled = all;
+      flip(0);
+    } }, 'Compare all');
+    let touch: Touch | undefined;
+    list.addEventListener('touchstart', e => {
+      const t = e.touches[0];
+      touch = t && e.touches.length === 1 ? { x: t.clientX, y: t.clientY, t: e.timeStamp } : undefined;
+    }, { passive: true });
+    list.addEventListener('touchend', e => {
+      const t = e.changedTouches[0];
+      const dir = touch && t && !all && swipeOf(touch, { x: t.clientX, y: t.clientY, t: e.timeStamp });
+      touch = undefined;
+      if (dir) { if (e.cancelable) e.preventDefault(); flip(dir === 'left' ? 1 : -1); }
+    }, { passive: false });
+    flip(0);
+    return h('div', null, items.length > 1 ? h('div', { class: 'tr-flip' }, prev, count, next, toggle) : null, list);
+  }
+
   function findSection(): HTMLElement {
-    const men = v.mine.players;
-    if (findMan === '' && men.length > 0) findMan = (men[0]!.asset as { id: string }).id;
+    if (!v.other) acquire = false;
+    const men = acquire && v.other ? v.other.players : v.mine.players;
+    const lead = men.find(m => m.asset.kind === 'player' && m.asset.id === findMan) ?? men[0];
+    if (!lead || lead.asset.kind !== 'player') return h('section', { class: 'tr-find panel' }, 'No players');
+    if (lead.asset.id !== findMan) { findMan = lead.asset.id; findKeep = null; }
+    if (!gives.some(a => a.kind === 'player')) includeExtras = false;
+    const packageMode = !acquire && includeExtras;
+    const search = packageMode ? gives : [withKeep(lead.asset, findKeep ?? 0)];
+    const auto = !packageMode && findKeep === null;
+    const slots = v.kept.max - v.kept.used;
+    const used = search.filter(a => a.kind === 'player' && a.keep).length;
+    const invalid = !acquire && (used > slots || search.some(a => {
+      const row = rowOf(a, v.mine);
+      return !row || row.blocked || (a.kind === 'player' && a.keep && v.retention?.[a.id]?.values === null);
+    }));
+    const update = (): void => { found = null; paint(); };
+    const submit = (): void => {
+      const first = search.find(a => a.kind === 'player');
+      if (!first || invalid) return;
+      void run(() => app.client.findTrade(first.id, auto || acquire ? undefined : search, acquire), r => {
+        found = r.found ?? [];
+        searchReason = r.refused ?? '';
+      }, true);
+    };
     return h('section', { class: 'tr-find panel' },
       h('div', { class: 'panel-head' }, h('h2', null, 'Find a trade'),
-        h('div', { class: 'tr-find-ctl' },
-          h('select', { 'aria-label': 'Player to shop', 'data-find': '', onchange: (e: Event) => { findMan = (e.currentTarget as HTMLSelectElement).value; } },
-            ...men.map((p) => h('option', { value: (p.asset as { id: string }).id, selected: (p.asset as { id: string }).id === findMan }, `${p.text} · ${p.sub.split(' · ').slice(0, 3).join(' · ')}`))),
-          h('button', { type: 'button', 'data-act': 'find', disabled: busy || men.length === 0, onclick: () => { void run(() => app.client.findTrade(findMan), (r) => { found = r.found ?? []; if (r.refused !== undefined) ans = { kind: 'rule', refused: r.refused }; }, true); } }, 'Find'))),
-      found === null ? null : found.length === 0 ? h('p', { class: 'empty' }, 'No offers') : h('ul', { class: 'tr-found' }, ...found.map((f) => h('li', { 'data-team': f.team },
-        h('div', { class: 'tr-found-head' }, h('b', null, f.teamName)),
-        tradeCard(f.card, { load: () => { if (!busy) void loadDeal(f.team, f.card.deal, { gives: f.card.gives, gets: f.card.gets }).then(paint); } }, { busy })))));
+        h('button', { type: 'button', 'data-act': 'find', disabled: busy || invalid, onclick: submit }, 'Find')),
+      h('div', { class: 'tr-find-ctl tr-mode' }, ...[false, true].map(mode =>
+        h('button', { type: 'button', disabled: busy || (mode && !v.other), 'aria-pressed': String(acquire === mode),
+          onclick: () => { acquire = mode; findMan = ''; findKeep = null; update(); } },
+          mode ? (v.other ? 'Acquire from ' + v.other.id : 'Acquire · select team above') : 'Shop'))),
+      !acquire && gives.some(a => a.kind === 'player') ? h('label', { class: 'tr-shop-package' },
+        h('input', { type: 'checkbox', checked: packageMode, disabled: busy, onchange: () => { includeExtras = !packageMode; update(); } }),
+        'Shop my side of the deal') : null,
+      packageMode ? null : h('div', { class: 'tr-find-ctl' },
+        h('select', { 'aria-label': acquire ? 'Player to acquire' : 'Player to shop', 'data-find': '', disabled: busy, onchange: (e: Event) => {
+          findMan = (e.currentTarget as HTMLSelectElement).value; findKeep = null; update();
+        } }, ...men.map(p => h('option', { value: (p.asset as { id: string }).id, selected: keyOf(p.asset) === keyOf(lead.asset) }, p.text))),
+        acquire ? null : h('label', null, 'Retain ', h('select', { 'aria-label': 'Find trade retention', disabled: busy, onchange: (e: Event) => {
+          const val = (e.currentTarget as HTMLSelectElement).value;
+          findKeep = val === 'auto' ? null : Number(val); update();
+        } }, ...[null, 0, 0.25, 0.5].map(k => h('option', {
+          value: k === null ? 'auto' : String(k), selected: k === findKeep,
+          disabled: !!k && (slots <= 0 || v.retention?.[findMan]?.values === null),
+        }, k === null ? 'Auto' : String(k * 100) + '%'))))),
+      acquire ? h('div', { class: 'tr-shop-summary' }, assetName(lead.asset, lead.text, v.other?.id), ' · ', lead.sub) : h('div', { class: 'tr-shop-summary' },
+        ...search.map(a => {
+          const row = rowOf(a, v.mine);
+          const retention = a.kind === 'player' ? v.retention?.[a.id] : undefined;
+          const hit = retention?.hit;
+          const theirs = Math.round((hit ?? 0) * (1 - (a.kind === 'player' ? a.keep ?? 0 : 0)));
+          const value = a.kind === 'player' && a.keep ? retention?.values?.[a.keep === 0.25 ? 0 : 1] : row?.value;
+          return h('div', null, row?.text ?? labels.get(keyOf(a)) ?? '', value === undefined ? '' : ' · Value ' + value,
+            hit === undefined ? '' : auto ? ' · ' + capM(hit) : ' · Retain ' + capM(hit - theirs) + ' · Buyer ' + capM(theirs));
+        }),
+        h('span', { class: 'muted' }, 'Retention slots available · ' + Math.max(0, slots - used)),
+        invalid ? h('div', { class: 'loss' }, 'Check contracts and retention') : null),
+      found === null ? null : offerBrowser(found));
   }
 
   function needsSection(t: TradeTeam, title: string, cls: string): HTMLElement {

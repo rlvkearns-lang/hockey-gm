@@ -1,3 +1,4 @@
+import { face } from './face';
 /**
  * Lines (#/lines): the user club's forward lines, defence pairs, power-play, penalty-kill and overtime units and the
  * starting goalie, as chips moved by click or by drag. Click a slot to pick it up, then a second slot (the two swap) or
@@ -194,7 +195,7 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
   const ariaOf = (o: LineOption) => `${o.position} ${o.overall}, ${handWords(o.position, o.shoots)}, age ${o.age}, ${lastParts(o, side, phase).join(', ')}`;
   /** A chip's inside: a row (name, numbers, tags) and, under it, the man's type in small grey text. */
   const chipFace = (o: LineOption | undefined, fallback: string, ...tags: (Node | null)[]) => [
-    h('span', { class: 'chip-row' }, h('span', o === undefined ? { class: 'chip-name' } : { class: 'chip-name', 'data-go': o.id }, o?.name ?? fallback), o === undefined ? null : h('span', { class: 'chip-meta' }, ...faceMeta(o)), ...tags),
+    h('span', { class: 'chip-row' }, h('span', o === undefined ? { class: 'chip-name' } : { class: 'chip-name', 'data-go': o.id }, o ? face(o.id, v.club) : null, o?.name ?? fallback), o === undefined ? null : h('span', { class: 'chip-meta' }, ...faceMeta(o)), ...tags),
     o?.style || o?.potential ? h('span', { class: 'chip-sub' }, h('span', { class: 'chip-style' }, o.style ?? ''), o.potential ? potStars(o.potential.stars, o.potential, 'chip-pot') : null) : null,
     o === undefined ? null : h('span', { class: 'chip-last' }, lastParts(o, side, phase).join(' · ')),
   ];
