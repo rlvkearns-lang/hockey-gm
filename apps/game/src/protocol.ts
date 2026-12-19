@@ -366,9 +366,9 @@ export type RosterView = {
 export type LineOption = {
   id: string; name: string; position: string; /** Which hand: his `shoots`; a goalie's catching hand. */ shoots: 'L' | 'R'; overall: number; points: number; record: string; style: string | null; scratched: boolean; potential: Potential | null; trend: Trend;
   /** This season as the Stats page counts it (0 before a game); a goalie's `gp` is his games, `wins` his wins and `svPct` his save % (".917", '' before a shot faced); skaters have wins 0 and ''. */
-  gp: number; g: number; a: number; wins: number; svPct: string;
+  gp: number; g: number; a: number; wins: number; svPct: string; gaa?: string;
   /** The same counts from this season's playoffs; null for a man with no playoff game. */
-  playoffs: { gp: number; g: number; a: number; wins: number; svPct: string } | null;
+  playoffs: { gp: number; g: number; a: number; wins: number; svPct: string; gaa?: string } | null;
   /** His age this season. */
   age: number;
   /** `yearsLeft` counts this season as 1; null: no contract on file. */
@@ -419,6 +419,9 @@ export type GameLogRow = {
 /** One row of the seasons table: `kind` 'real' (the careers file), 'part' (the real part-season of the save's first year), 'sim', 'now' (this season so far) or 'total'. */
 export type CareerRow = { label: string; team: string; kind: 'real' | 'part' | 'sim' | 'now' | 'total'; cells: string[] };
 export type PlayerView = {
+  nhlId?: number;
+  signings?: { season: string; team: string; years: number; capHit: number }[];
+  moves?: { date: string; from: string; to: string }[];
   id: string; name: string; number: number; position: string; age: number; shoots: string; catches: string | null;
   heightCm: number; weightKg: number; overall: number; club: string; mine: boolean;
   style: { primary: string; secondary: string | null } | null; badges: string[];
@@ -438,6 +441,7 @@ export type PlayerView = {
   retired?: boolean;
   /** With `retired`: he was released (an arrival pushed him out), not retired. */
   released?: boolean;
+  unsigned?: boolean;
   /** His awards in the save's closed seasons, newest first (empty when none). */
   awards: { season: string; label: string; place: 'winner' | 'finalist' | 'first team' | 'second team' | 'all-rookie' }[];
   regular: SkaterTotal | GoalieTotal | null; playoffs: SkaterTotal | GoalieTotal | null;
@@ -454,6 +458,7 @@ export type PlayerCard = {
   retired: boolean;
   /** With `retired`: released, not retired. */
   released?: boolean;
+  unsigned?: boolean;
   /** A man in the free-agent pool: `club` is '' and this carries his ask and the team he left. */
   freeAgent?: { ask: Terms; from: string | null };
   potential: Potential | null;
@@ -767,7 +772,7 @@ export type AssetRow = { asset: Asset; text: string; sub: string; value: number;
 /** A piece of a deal as it stands: its value (with the share kept that is chosen for him) and the `over` flag. */
 export type RowMark = { value: number; over?: true };
 export type TradeTeam = {
-  id: string; name: string; gm: { id: string; name: string } | null; direction: string; needs: string[]; capSpace: number;
+  id: string; name: string; gm: { id: string; name: string } | null; direction: string; needs: string[]; capSpace: number; capLimit: number;
   players: AssetRow[]; prospects: AssetRow[]; picks: AssetRow[];
   block: { id: string; name: string; line: string; wants: string }[];
 };

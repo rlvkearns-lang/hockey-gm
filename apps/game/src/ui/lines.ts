@@ -84,6 +84,20 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
   const phaseSeg = v.hasPlayoffs ? h('div', { class: 'seg chips-phase', role: 'group', 'aria-label': 'Season or playoffs', hidden: side === 'contract' }, ...phaseBtns.map(([, b]) => b)) : null;
   if (phaseSeg !== null) head.append(phaseSeg);
 
+  let unitView = 'even';
+  const switcher = h('div', { class: 'profile-nav', role: 'group', 'aria-label': 'Lineup units' });
+  for (const [id, name] of [['even', 'Even strength'], ['powerPlay', 'Power play'], ['penaltyKill', 'Penalty kill'], ['overtime', 'Overtime'], ['all', 'All']] as const) {
+    const button = h('button', { type: 'button', 'aria-pressed': String(id === unitView), onclick: () => {
+      if (busy || unitView === id) return;
+      picked = null;
+      unitView = id;
+      for (const sibling of switcher.children) sibling.setAttribute('aria-pressed', String(sibling === button));
+      draw();
+      button.focus({ preventScroll: true });
+    } }, name);
+    switcher.append(button);
+  }
+  head.after(switcher);
   let lineup = lineupOf(v);
   let picked: Picked | null = null;
 
@@ -191,11 +205,16 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
   /** Position, overall and age: "C 79 · 24y". */
   const faceMeta = (o: LineOption) => [`${o.position} ${o.overall} · `, handMark(o.position, o.shoots), ` · ${o.age}y`];
   /** What the chip's last row says, for a screen reader: "12 GP, 4 G, 7 A" or "$7.5M, 3 yrs, UFA". */
-  const ariaOf = (o: LineOption) => `${o.position} ${o.overall}, ${handWords(o.position, o.shoots)}, age ${o.age}, ${lastParts(o, side, phase).join(', ')}`;
+  const ariaOf = (o: LineOption) => `${o.position} ${o.overall}, ${handWords(o.position, o.shoots)}, age ${o.age}, ${lastParts(o, side, phase).join(', ')}${o.position === 'G' && side === 'stats' ? ', ' + goalieRates(o) : ''}`;
   /** A chip's inside: a row (name, numbers, tags) and, under it, the man's type in small grey text. */
+  const goalieRates = (o: LineOption) => {
+    const totals = phase === 'playoffs' ? o.playoffs : o;
+    return `SV% ${totals?.svPct || '—'} · GAA ${totals?.gaa || '—'}`;
+  };
   const chipFace = (o: LineOption | undefined, fallback: string, ...tags: (Node | null)[]) => [
     h('span', { class: 'chip-row' }, h('span', o === undefined ? { class: 'chip-name' } : { class: 'chip-name', 'data-go': o.id }, o?.name ?? fallback), o === undefined ? null : h('span', { class: 'chip-meta' }, ...faceMeta(o)), ...tags),
     o?.style || o?.potential ? h('span', { class: 'chip-sub' }, h('span', { class: 'chip-style' }, o.style ?? ''), o.potential ? potStars(o.potential.stars, o.potential, 'chip-pot') : null) : null,
+    o?.position === 'G' && side === 'stats' ? h('span', { class: 'goalie-rates' }, goalieRates(o)) : null,
     o === undefined ? null : h('span', { class: 'chip-last' }, lastParts(o, side, phase).join(' · ')),
   ];
 
@@ -324,13 +343,18 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
             : a.dataset.goalie !== undefined ? `.chip[data-goalie="${a.dataset.goalie}"]` : a.id ? `#${a.id}` : null
       : null;
     const scratched = v.skaters.filter((o) => o.scratched);
+    const even = h('div', { hidden: unitView !== 'even' && unitView !== 'all' },
+      groups[0]!, h('div', { class: 'lines-grid' }, groups[1]!, goaliePanel()));
+    const special = h('div', { class: unitView === 'all' ? 'lines-grid three' : 'unit-view' });
+    for (const group of groups.slice(2)) {
+      const visible = unitView === 'all' || unitView === group.dataset.group;
+      special.append(h('div', { hidden: !visible }, group));
+    }
     body.replaceChildren(
       h('div', { class: 'lines-bar' }, reset, app.statusEl),
       notes ?? '',
       scratched.length === 0 ? '' : h('p', { class: 'small' }, h('b', null, 'Scratched: '), ...scratched.flatMap((o, i) => [i > 0 ? ', ' : '', playerLink(o.id, o.name, o.position)])),
-      groups[0]!,
-      h('div', { class: 'lines-grid' }, groups[1]!, goaliePanel()),
-      h('div', { class: 'lines-grid three' }, ...groups.slice(2)));
+      even, special);
     if (key !== null) (body.querySelector(key) as HTMLElement | null)?.focus();
   }
 

@@ -150,3 +150,16 @@ describe('a released man\'s page and card', () => {
     expect(v).toMatchObject({ released: true, age: 27, overall: 66 });
   });
 });
+
+it('keeps goalie columns and a lone partial season after a goalie enters free agency', () => {
+  const st = st0();
+  const player = st.clubs.flatMap(c => c.players).find(p =>
+    p.position === 'G' && p.realSeasons?.some(s => s.through !== undefined && s.gp > 0))!;
+  const clubs = st.clubs.map(c => ({ ...c, players: c.players.filter(p => p.id !== player.id) }));
+  const freeAgents = [{ player }] as LeagueState['freeAgents'];
+  const table = careerRows({ ...st, clubs, freeAgents, careers: {} }, undefined, player.id);
+  expect(table.columns).toContain('SV%');
+  expect(table.regular.map(row => row.kind)).toEqual(['part']);
+  expect(table.regular[0]!.cells).toHaveLength(table.columns.length - 2);
+  expect(table.playoffs).toEqual([]);
+});
