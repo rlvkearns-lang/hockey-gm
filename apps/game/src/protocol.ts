@@ -151,7 +151,8 @@ export type Request =
   | { type: 'proposeTrade'; deal: Deal }
   | { type: 'whatItTakes'; player: string }
   | { type: 'whoMoving'; team: string }
-  | { type: 'findTrade'; assets: Asset[] }
+  | { type: 'findTrade'; assets: Asset[]; exact?: boolean; acquire?: false }
+  | { type: 'findTrade'; acquire: true; player: string }
   /** `offer` is the offer's id (a request's own `id` is taken by the message envelope). */
   | { type: 'answerOffer'; offer: number; accept: boolean }
   | { type: 'tradeBlock'; player: string; on: boolean }
@@ -674,6 +675,7 @@ export type PanelGame = ProspectGame;
  * only, no written part); a man already picked has no note, facts or bust mark (the league's `report`). `games` is his last seven (empty from the summer step); `season` the cells of his line.
  */
 export type ProspectPanelView = {
+  publicStars?: number;
   row: ProspectRow; headline: string[]; ourRank: number | null; consensus: number | null; report: Report | null; real: boolean;
   bio: { height: number; weight: number; shoots: 'L' | 'R' };
   games: PanelGame[]; season: { k: string; v: string }[]; league: { name: string; grade: string; ppg: string };
@@ -783,11 +785,12 @@ export type TradeTeam = {
 };
 /** A trade as it was said: the lines as said (`gives`: what the sender's side gives), the deal, the offer's id when it is an offer, and where an offer stands (null for a card that is not an offer). */
 /** `left`: the days an open offer still waits (0: today), set on an open offer's card only. */
-export type CardView = { gives: string[]; gets: string[]; deal: Deal; offer?: number; state: 'open' | 'done' | 'declined' | 'lapsed' | null; left?: number; /** A package, counter or found deal that cannot be made as it stands (a piece is no longer where the card has it): no Load. */ stale?: true; /** An open offer while the window is shut: it cannot be accepted. */ shut?: true };
+export type CardView = { prospectNotes?: Record<string, string>; gives: string[]; gets: string[]; deal: Deal; offer?: number; state: 'open' | 'done' | 'declined' | 'lapsed' | null; left?: number; /** A package, counter or found deal that cannot be made as it stands (a piece is no longer where the card has it): no Load. */ stale?: true; /** An open offer while the window is shut: it cannot be accepted. */ shut?: true };
 /** A GM's message: the built-in or kept AI words; `ask` while the AI has not written it yet (its key and the prompt). */
 export type SaidLine = { id: number; who: string; text: string; ask: { k: string; prompt: string } | null };
 export type OfferRow = { id: number; from: string; fromName: string; gm: string; card: CardView; until: string; said: SaidLine | null };
 export type TradesView = {
+  retention?: Record<string, { hit: number; values: [number, number] | null }>;
   open: boolean; deadline: string | null; daysLeft: number | null;
   mine: TradeTeam; other: TradeTeam | null; teams: { id: string; name: string }[];
   /** Every team's record (W-L-OTL) and its place in the league, by team. */
@@ -810,4 +813,4 @@ export type DealCheck = {
  * `counter`: the one more piece of the GM's that would make it yes; `packages`: the cards he offered; `found`: each team's best offer (`findTrade`); `refused`: the words of a rule or of the league's no,
  * when nothing was done (a deal a rule forbids, a stale offer, a no the other GM did not say).
  */
-export type TradeReply = { summary: Summary; trades: TradesView; said?: SaidLine; yes?: boolean; counter?: AssetRow; packages?: CardView[]; found?: { team: string; teamName: string; card: CardView }[]; /** `whoMoving`: the men of his message. */ men?: { id: string; name: string; wants: string }[]; refused?: string };
+export type TradeReply = { summary: Summary; trades: TradesView; said?: SaidLine; yes?: boolean; counter?: AssetRow; packages?: CardView[]; found?: { team: string; teamName: string; card: CardView; check?: DealCheck }[]; /** `whoMoving`: the men of his message. */ men?: { id: string; name: string; wants: string }[]; refused?: string };

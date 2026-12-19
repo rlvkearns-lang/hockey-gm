@@ -1,3 +1,4 @@
+import { face } from './face';
 /**
  * A trade as it was said, drawn once for the Talk threads and the Trades page: two columns, each headed by a team's logo and short name with a line for each piece that team gives; for an offer a
  * mark of where it stands (open: the days it still waits; done; declined; lapsed); the buttons the caller gives it. The words are the pieces' own and the marks; the only sentences are the caller's.
@@ -20,9 +21,11 @@ const STATE_WORD: Record<NonNullable<CardView['state']>, string> = { open: 'Open
 export const isGone = (words: string): boolean => /^(Not his|Gone|No such offer|His contract is ending)$/.test(words);
 
 /** A piece's name: a man links to his page, a prospect to his, a pick (or a piece we know nothing of) is plain words. */
-export function assetName(a: Asset | undefined, name: string): Node | string {
+export function assetName(a: Asset | undefined, name: string, team?: string): Node | string {
   if (a === undefined || name === '' || a.kind === 'pick') return name;
-  return a.kind === 'player' ? playerLink(a.id, name) : h('a', { href: prospectHref(a.id), class: 'plink' }, name);
+  const link = a.kind === 'player' ? playerLink(a.id, name) : h('a', { href: prospectHref(a.id), class: 'plink' }, name);
+  if (team) link.prepend(face(a.id, team));
+  return link;
 }
 
 /** A team's heading: its logo (or its coloured code) and its short name. */
@@ -42,7 +45,11 @@ export function stateMark(state: NonNullable<CardView['state']>, left?: number):
 export function tradeCard(card: CardView, acts: CardActs = {}, opts: { state?: CardView['state']; busy?: boolean; status?: HTMLElement | null } = {}): HTMLElement {
   const state = opts.state === undefined ? card.state : opts.state;
   // A line is the words of the piece at the same place in the deal; a card whose lines and pieces do not match names nobody.
-  const side = (team: string, lines: string[], pieces: Asset[]): HTMLElement => h('div', { class: 'tc-col' }, teamHead(team), h('ul', { class: 'tc-lines' }, ...(lines.length === 0 ? [h('li', { class: 'faint' }, '—')] : lines.map((l, i) => h('li', null, assetName(pieces.length === lines.length ? pieces[i] : undefined, l))))));
+  const side = (team: string, lines: string[], pieces: Asset[]): HTMLElement => h('div', { class: 'tc-col' }, teamHead(team), h('ul', { class: 'tc-lines' }, ...(lines.length === 0 ? [h('li', { class: 'faint' }, '—')] : lines.map((l, i) => {
+    const a = pieces.length === lines.length ? pieces[i] : undefined;
+    const note = a?.kind === 'prospect' ? card.prospectNotes?.[a.id] : undefined;
+    return h('li', null, assetName(a, l, team), a?.kind === 'player' && a.keep ? h('span', { class: 'muted' }, ' · ' + a.keep * 100 + '% retained') : null, note ? h('div', { class: 'muted tc-prospect' }, note) : null);
+  }))));
   const open = state === 'open';
   const btn = (act: string, label: string, run: (() => void) | undefined, primary = false): HTMLElement | null => (run === undefined ? null
     : h('button', { type: 'button', class: primary ? 'primary' : '', 'data-act': act, disabled: opts.busy === true || (act === 'accept' && card.shut === true), onclick: run }, label));

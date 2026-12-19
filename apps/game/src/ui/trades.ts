@@ -57,7 +57,7 @@ const focusKey = (e: HTMLElement): string => [e.dataset.act ?? (e.hasAttribute('
 type Answer = { kind: 'propose' | 'ask' | 'moving' | 'accept' | 'rule'; yes?: boolean; said?: SaidLine; refused?: string; counter?: AssetRow; packages?: CardView[]; men?: { id: string; name: string; wants: string }[] };
 /** The small red mark of a contract that weighs on him. */
 const overMark = (over: boolean | undefined): HTMLElement | null => (over === true ? h('span', { class: 'tr-over', role: 'img', 'aria-label': 'Contract' }, '$') : null);
-type Found = { team: string; teamName: string; card: CardView }[];
+type Found = NonNullable<TradeReply['found']>;
 
 /** A GM's line made to be asked of the AI: the page's `SaidLine` is the one that is kept up to date. */
 const live = (s: SaidLine) => ({
@@ -85,6 +85,12 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   const ticked = new Set<string>();
   /** The chip and the sorted column of the Add page and of Find a trade. */
   const addView: TableView = { chip: 'All', sort: { key: 'value', up: false } };
+  const retained = new Map<string, number>();
+  const target = new Set<string>();
+  const targetView: TableView = { chip: 'All', sort: { key: 'value', up: false } };
+  let buying = false;
+  let seller: TradeTeam | null = null;
+  let request = 0;
   const findView: TableView = { chip: 'All', sort: { key: 'value', up: false } };
   /** The rows ticked on Find a trade, by key, and the offer the window shows. */
   const findTicked = new Set<string>();
@@ -253,7 +259,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       const text = row?.text ?? labels.get(keyOf(a)) ?? '';
       const keep = a.kind === 'player' ? (a.keep ?? 0) : null;
       return h('li', { class: 'tr-asset', 'data-key': keyOf(a) },
-        h('b', null, assetName(a, text)),
+        h('b', null, assetName(a, text, t?.id)),
         h('em', { class: 'num' }, overMark(mark?.over ?? row?.over), row === undefined && mark === undefined ? '' : String(mark?.value ?? row!.value)),
         h('button', { type: 'button', class: 'mini', 'data-act': 'remove', 'data-side': side, 'aria-label': `Remove ${text}`, disabled: busy, onclick: () => { void change(() => set(assets.filter((x) => keyOf(x) !== keyOf(a)))); } }, '×'),
         row === undefined || row.sub === '' ? null : h('span', { class: 'muted num tr-sub' }, row.sub),
@@ -428,7 +434,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       h('div', { class: 'panel-head' }, h('h2', null, 'Your trade block'),
         h('a', { href: '#/trades/add/block', class: 'link', 'data-act': 'block-add', onclick: (e: Event) => { e.preventDefault(); if (!busy) go({ add: 'block' }); } }, '+ Add')),
       mineRows.length === 0 ? null : h('ul', { class: 'tr-list' }, ...mineRows.map((p) => h('li', { class: 'tr-block-row' },
-        h('span', { class: 'tr-row-main' }, h('b', null, assetName(p.asset, p.text)), h('span', { class: 'muted num' }, p.sub)),
+        h('span', { class: 'tr-row-main' }, h('b', null, assetName(p.asset, p.text, v.mine.id)), h('span', { class: 'muted num' }, p.sub)),
         h('button', { type: 'button', class: 'mini', 'data-act': 'block-remove', 'data-id': (p.asset as { id: string }).id, 'aria-label': `Take ${p.text} off the block`, disabled: busy, onclick: () => toggle(p, false) }, '×')))));
   }
 
@@ -442,21 +448,88 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       shown.length === 0 ? null : h('ul', { class: 'tr-list tr-scroll', tabindex: '0', 'aria-label': 'Other blocks' }, ...shown.map((b) => blockRow(b, b.team))));
   }
 
-  /** Find a trade: his players, prospects and picks to tick, one button, and the teams' offers in a window that steps through them. */
+  async function chooseSeller(id: string): Promise<void> {
+    const seq = ++request;
+    target.clear();
+    targetView.chip = 'All';
+    seller = null;
+    findRule = null;
+    paint();
+    if (!id) return;
+    try {
+      const reply = await app.client.get({ kind: 'trades', with: id });
+      if (seq !== request) return;
+      seller = reply.other;
+    } catch (err) {
+      if (seq !== request) return;
+      findRule = (err as Error).message;
+    }
+    paint();
+  }
+
   function findSection(): HTMLElement {
-    const t = v.mine;
-    const done = h('button', { type: 'button', class: 'primary', 'data-act': 'find' });
-    const count = (): void => { done.textContent = findTicked.size === 0 ? 'Find' : `Find · ${findTicked.size}`; (done as HTMLButtonElement).disabled = findTicked.size === 0 || busy; };
+    const t = buying ? seller : v.mine;
+    const sel = buying ? target : findTicked;
+    const mode = (buy: boolean, text: string) => h('button', { type: 'button', class: buying === buy ? 'primary' : 'mini',
+      'aria-pressed': String(buying === buy), disabled: busy, onclick: () => {
+        buying = buy;
+        findRule = null;
+        if (buy && !seller && v.other) seller = v.other;
+        paint();
+      } }, text);
+    const controls = h('div', { class: 'tr-flip' }, mode(false, 'Shop'), mode(true, 'Acquire'),
+      buying ? h('select', { 'aria-label': 'Acquire from', disabled: busy,
+        onchange: (e: Event) => void chooseSeller((e.currentTarget as HTMLSelectElement).value) },
+        h('option', { value: '' }, 'Choose a team'), ...v.teams.map(x => h('option', { value: x.id, selected: x.id === seller?.id }, x.name))) : null);
+    const rule = findRule === null ? null : h('p', { class: 'trade-rule', 'data-rule': '' }, findRule);
+    if (!t) return h('section', { class: 'tr-find panel' }, controls, rule);
+    const done = h('button', { type: 'button', class: 'primary', 'data-act': 'find' }) as HTMLButtonElement;
+    const summary = h('div', { class: 'tr-shop-summary' });
+    const selected = () => rowsOf(t).filter(r => sel.has(keyOf(r.asset)));
+    const count = (): void => {
+      const rows = selected();
+      const slots = v.kept.max - v.kept.used;
+      const auto = !rows.some(r => r.asset.kind === 'player' && retained.has(r.asset.id));
+      let used = 0;
+      summary.replaceChildren();
+      if (!buying) for (const r of rows) {
+        const a = r.asset;
+        if (a.kind !== 'player') continue;
+        const info = v.retention?.[a.id];
+        const k = retained.get(a.id) ?? (auto ? -1 : 0);
+        if (k > 0) used++;
+        const value = k > 0 ? info?.values?.[k === 0.25 ? 0 : 1] : r.value;
+        summary.append(h('label', { class: 'tr-flip' }, r.text, h('select', {
+          'aria-label': 'Retain on ' + r.text, disabled: busy,
+          onchange: (e: Event) => {
+            const n = Number((e.currentTarget as HTMLSelectElement).value);
+            if (n < 0) { for (const row of rows) if (row.asset.kind === 'player') retained.delete(row.asset.id); }
+            else retained.set(a.id, n);
+            count();
+          } }, ...[-1,0,0.25,0.5].map(n =>
+            h('option', { value: String(n), selected: n === k, disabled: n > 0 && (!slots || !info?.values) }, n < 0 ? (rows.length > 1 ? 'Auto package' : 'Auto') : 'Retain ' + n*100 + '%'))),
+          'Value ' + (value ?? '—'), info && k >= 0 ? 'Keep ' + capM(info.hit*k,2) + ' · Move ' + capM(info.hit*(1-k),2) : null));
+      }
+      if (summary.childElementCount) summary.append(h('span', { class: used > slots ? 'loss' : 'muted' }, 'Retention slots · ' + used + ' of ' + slots + ' available'));
+      done.textContent = rows.length ? 'Find · ' + rows.length : 'Find';
+      done.disabled = !rows.length || busy || used > slots;
+    };
     count();
     done.addEventListener('click', () => {
-      const assets = rowsOf(t).filter((r) => findTicked.has(keyOf(r.asset))).map((r) => r.asset);
-      if (assets.length === 0) return;
-      void run(() => app.client.findTrade(assets), (r) => { found = r.refused !== undefined ? null : r.found ?? []; findRule = r.refused ?? null; foundAt = 0; }, true);
+      const assets = selected().map(r => r.asset);
+      const first = assets[0];
+      if (!first) return;
+      const search = () => {
+        if (buying && first.kind === 'player') return app.client.acquirePlayer(first.id);
+        if (!assets.some(a => a.kind === 'player' && retained.has(a.id))) return app.client.findTrade(assets);
+        return app.client.findTrade(assets.map(a => a.kind === 'player' ? withKeep(a, retained.get(a.id) ?? 0) : a), true);
+      };
+      void run(search, (r) => { found = r.refused !== undefined ? null : r.found ?? []; findRule = r.refused ?? null; foundAt = 0; }, true);
     });
     return h('section', { class: 'tr-find panel' },
-      h('div', { class: 'panel-head' }, h('h2', null, 'Find a trade'), done),
-      findRule === null ? null : h('p', { class: 'trade-rule', 'data-rule': '' }, findRule),
-      ...assetTable({ act: 'find-pick', t, players: t.players, prospects: t.prospects, picks: t.picks, taken: new Set(), onBlock: new Set(v.myBlock), sel: findTicked, view: findView, onCount: count }));
+      h('div', { class: 'panel-head' }, h('h2', null, 'Find a trade'), done), controls, rule, summary,
+      ...assetTable({ act: buying ? 'acquire-pick' : 'find-pick', t, players: t.players, prospects: buying ? [] : t.prospects,
+        picks: buying ? [] : t.picks, taken: new Set(), onBlock: new Set(v.myBlock), sel, view: buying ? targetView : findView, onCount: count }));
   }
 
   /** The window of offers from Find a trade: one at a time, the arrows (or a swipe) to the next. */
@@ -466,6 +539,8 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       return h('li', { 'data-team': f.team },
         h('div', { class: 'tr-found-top' }, h('span', { class: 'tr-team-big tr-found-head' }, logoMark(f.team), h('b', { class: 'tc-name' }, f.teamName)),
           st === undefined ? null : h('span', { class: 'mono-line tr-standing' }, `${st.record} \u00b7 ${ordinal(st.rank)}`)),
+        f.check ? h('div', { class: 'tr-comparison' }, h('span', null, 'Give ', f.check.give), h('span', null, 'Get ', f.check.get),
+          h('span', null, 'Cap space ', capM(v.mine.capSpace + f.check.cap.mine[0] - f.check.cap.mine[1], 2))) : null,
         tradeCard(f.card, { load: () => { if (!busy) void loadDeal(f.team, f.card.deal, { gives: f.card.gives, gets: f.card.gets }).then(paint); } }, { busy }));
     }));
     const at = h('span', { class: 'num tr-found-at' });
@@ -478,15 +553,22 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     const prev = h('button', { type: 'button', class: 'tr-step', 'data-act': 'found-prev', 'aria-label': 'Previous offer', onclick: () => show(foundAt - 1, true) }, '\u2039') as HTMLButtonElement;
     const next = h('button', { type: 'button', class: 'tr-step', 'data-act': 'found-next', 'aria-label': 'Next offer', onclick: () => show(foundAt + 1, true) }, '\u203a') as HTMLButtonElement;
     track.addEventListener('scroll', () => {
+      if (track.classList.contains('tr-compare')) return;
       const w = track.clientWidth;
       if (w > 0) { const i = Math.round(track.scrollLeft / w); if (i !== foundAt) { foundAt = i; at.textContent = `${i + 1} / ${list.length}`; prev.disabled = i === 0; next.disabled = i >= list.length - 1; } }
     });
-    track.addEventListener('keydown', (e: KeyboardEvent) => { if (e.key === 'ArrowRight') { e.preventDefault(); show(foundAt + 1, true); } else if (e.key === 'ArrowLeft' && !e.altKey) { e.preventDefault(); show(foundAt - 1, true); } });
+    track.addEventListener('keydown', (e: KeyboardEvent) => { if (track.classList.contains('tr-compare')) return; if (e.key === 'ArrowRight') { e.preventDefault(); show(foundAt + 1, true); } else if (e.key === 'ArrowLeft' && !e.altKey) { e.preventDefault(); show(foundAt - 1, true); } });
     const close = (): void => { found = null; paint(); };
     const box = h('div', { class: 'tr-sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Offers',
       onkeydown: (e: Event) => { if ((e as KeyboardEvent).key === 'Escape') close(); } },
       h('div', { class: 'tr-sheet-box panel' },
         h('div', { class: 'tr-sheet-head' }, h('h2', null, 'Offers'),
+          list.length < 2 ? null : h('button', { class: 'mini', type: 'button', onclick: (e: Event) => {
+            const all = track.classList.toggle('tr-compare');
+            (e.currentTarget as HTMLElement).textContent = all ? 'One at a time' : 'Compare all';
+            track.scrollTop = 0;
+            if (!all) show(foundAt, false);
+          } }, 'Compare all'),
           list.length === 0 ? null : h('div', { class: 'tr-sheet-nav' }, prev, at, next),
           h('button', { type: 'button', class: 'mini', 'data-act': 'found-close', 'aria-label': 'Close', onclick: close }, '\u00d7')),
         list.length === 0 ? h('p', { class: 'empty' }, 'No offers') : track));
@@ -524,8 +606,8 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     const tick = (r: AssetRow): HTMLElement => {
       const key = keyOf(r.asset), taken = o.taken.has(key);
       return h('input', {
-        type: 'checkbox', 'data-act': o.act, 'data-id': key, checked: taken || o.sel.has(key), disabled: taken || r.blocked !== undefined || busy, 'aria-label': `Add ${r.text}`,
-        onchange: (e: Event) => { if ((e.currentTarget as HTMLInputElement).checked) o.sel.add(key); else o.sel.delete(key); o.onCount(); },
+        ...(o.act === 'acquire-pick' ? { type: 'radio', name: 'acquire' } : { type: 'checkbox' }), 'data-act': o.act, 'data-id': key, checked: taken || o.sel.has(key), disabled: taken || r.blocked !== undefined || busy, 'aria-label': `Add ${r.text}`,
+        onchange: (e: Event) => { if (o.act === 'acquire-pick') o.sel.clear(); if ((e.currentTarget as HTMLInputElement).checked) o.sel.add(key); else o.sel.delete(key); o.onCount(); },
       });
     };
     const value = (r: AssetRow): HTMLElement => {
@@ -534,7 +616,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       return h('span', { class: 'tr-add-value num' }, h('span', { class: 'tr-vbar', 'aria-hidden': 'true' }, bar), overMark(r.over), String(r.value));
     };
     const name = (r: AssetRow): HTMLElement => h('span', { class: 'tr-add-name' },
-      assetName(r.asset, r.text),
+      assetName(r.asset, r.text, o.t.id),
       o.onBlock.has(idOf(r)) ? h('span', { class: 'tr-dot block', role: 'img', 'aria-label': 'On the block', title: 'On the block' }) : null,
       r.player?.clause ? h('span', { class: 'badge tr-clause-badge' }, r.player.clause) : null,
       r.blocked === undefined ? null : h('span', { class: 'tr-lock', role: 'img', 'aria-label': r.blocked, title: r.blocked }, '\u{1F512}'));

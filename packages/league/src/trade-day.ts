@@ -5,13 +5,14 @@
  * two teams is the GM's and nobody asked for a staff, the deal becomes an offer to him instead. Draws come from the stream `trade:day:<season>:<day>` (a summer step adds its name), and
  * `tradeDay` runs once for each (season, day, step): the key is kept in `trade.ran`. States are replaced, never edited.
  */
+import { groupOf } from './value';
 import { streamOf } from './growth';
 import { capNext, upperFor } from './market';
 import { places } from './standings';
 import { pushNews } from './season';
 import { TUNING } from './tuning';
 import { cannotTrade, deadlineDay, listOf, makeTrade, moved, tradeOpen, tradeStamp, tradeStep } from './trade';
-import { answer, assetKey, atLimit, coreOf, dealKey, heldFor, offerFor, ownAssets, plain, untouchable, val } from './trade-ai';
+import { answer, assetKey, atLimit, coreOf, dealKey, heldFor, offerFor, offerForAll, ownAssets, plain, untouchable, val } from './trade-ai';
 import { directionIn, fills, needsOf, playerValue } from './trade-value';
 import { offerSaid } from './trade-talk';
 import type { Asset, ClubState, Deal, LeaguePlayer, LeagueState, TradeOffer, TradeRecord } from './types';
@@ -137,6 +138,21 @@ function blockMen(st: LeagueState): LeaguePlayer[] {
   return clubOf(st, st.userClub).players.filter((p) => on.has(p.id) && movable(st, p) && !heldFor(st, p.id)).sort((a, b) => (a.id < b.id ? -1 : 1));
 }
 
+/** A buyer with two holes can ask about both on one call. Try a few of
+ * the best fits, since a clause or the cap can rule out the first choice. */
+function pairFor(st: LeagueState, buyer: string, lead: LeaguePlayer, available: LeaguePlayer[]) {
+  const direction = directionIn(st, buyer);
+  if ((direction !== 'contending' && direction !== 'bubble') || !fills(st, buyer, lead)) return null;
+  const options = available.filter(p => groupOf(p.position) !== groupOf(lead.position) && fills(st, buyer, p))
+    .sort((a, b) => playerValue(st, buyer, b) - playerValue(st, buyer, a) || a.id.localeCompare(b.id));
+  for (const partner of options.slice(0, 3)) {
+    if (playerValue(st, buyer, partner) <= 0 || playerValue(st, buyer, lead) <= 0) continue;
+    const made = offerForAll(st, st.userClub, buyer, [asMan(lead.id), asMan(partner.id)], false);
+    if (made) return made;
+  }
+  return null;
+}
+
 /**
  * A sale of one of the GM's blocked men, whatever his team's place in the race (without `staff`): the man is drawn among his blocked men; the buyers are the teams with a need he fills, and
  * (a man of `rentalAge` or more on a contract ending this season) the contending and bubble teams; each builds its offer as `offerFor` does; the one worth most by his own team's values is the plan
@@ -147,6 +163,10 @@ export function blockSale(st: LeagueState, r: () => number, step: Step, w: (id: 
   const men = blockMen(st);
   if (men.length === 0) return null;
   const man = men[Math.floor(r() * men.length)]!;
+  // Occasionally shop two different lineup needs on the same call. A single
+  // listing consumes no extra draws. Leave the ordinary offers as a fallback.
+  const explorePair = step === 'season' && men.length > 1 && r() < T.pairChance;
+  let pair: { deal: Deal; net: number } | null = null;
   const rentalMan = st.offseason === null && man.age >= T.rentalAge && man.contract!.through === st.season;
   let best: { deal: Deal; net: number } | null = null;
   for (const buyer of st.clubs) {
@@ -154,11 +174,16 @@ export function blockSale(st: LeagueState, r: () => number, step: Step, w: (id: 
     const d = directionIn(st, buyer.id);
     if (!fills(st, buyer.id, man) && !(rentalMan && (d === 'contending' || d === 'bubble'))) continue;
     if (passed(r, w(buyer.id))) continue;
+    if (explorePair) {
+      const made = pairFor(st, buyer.id, man, men);
+      if (made && (!pair || made.net > pair.net)) pair = made;
+    }
     // An offer to the GM: no answer of his to wait for, the package stops at the buyer's aim.
     const made = offerFor(st, gm, buyer.id, man.id, false);
     if (made === null || !allowed(st, made.deal, step)) continue;
     if (best === null || made.net > best.net) best = made;
   }
+  if (pair) return { deal: pair.deal, kind: 'hockey' };
   return best === null ? null : { deal: best.deal, kind: st.offseason === null ? 'rental' : 'hockey' };
 }
 
@@ -242,6 +267,12 @@ function hockey(st: LeagueState, r: () => number, step: Step, staff: boolean, w:
   for (const x of chosen.xs) for (const y of chosen.ys) if (Math.abs(x.overall - y.overall) <= T.like) pairs.push({ x, y, gap: Math.abs(plain(st, asMan(x.id)) - plain(st, asMan(y.id))) });
   pairs.sort((p, q) => p.gap - q.gap || (p.x.id + p.y.id < q.x.id + q.y.id ? -1 : 1));
   const B = chosen.b;
+  // On an unsolicited call keep the same protections as for a straight swap.
+  // The lead can be listed even when the second player is not.
+  if (!staff && B.id === gm && step === 'season' && pairs.length > 0 && r() < T.pairChance) {
+    const made = pairFor(st, A.id, pairs[0]!.y, offered(st, B, staff));
+    if (made && made.net >= 0) return { deal: made.deal, kind: 'hockey' };
+  }
   // Up to `hockeyTries` of the pairs the rules allow (among the `pairs` closest), closest first; the first both teams say yes to is made.
   const swaps = pairs.slice(0, T.pairs).filter((p) => allowed(st, { from: A.id, to: B.id, gives: [asMan(p.x.id)], gets: [asMan(p.y.id)] }, step)).slice(0, T.hockeyTries);
   for (const pair of swaps) {

@@ -161,7 +161,8 @@ export class Client {
   proposeTrade(deal: Deal): Promise<TradeReply> { return this.send({ type: 'proposeTrade', deal }); }
   whatItTakes(player: string): Promise<TradeReply> { return this.send({ type: 'whatItTakes', player }); }
   whoMoving(team: string): Promise<TradeReply> { return this.send({ type: 'whoMoving', team }); }
-  findTrade(assets: Asset[]): Promise<TradeReply> { return this.send({ type: 'findTrade', assets }); }
+  findTrade(assets: Asset[], exact = false): Promise<TradeReply> { return this.send({ type: 'findTrade', assets, exact }); }
+  acquirePlayer(player: string): Promise<TradeReply> { return this.send({ type: 'findTrade', player, acquire: true }); }
   answerOffer(offer: number, accept: boolean): Promise<TradeReply> { return this.send({ type: 'answerOffer', offer, accept }); }
   tradeBlock(player: string, on: boolean): Promise<TradeReply> { return this.send({ type: 'tradeBlock', player, on }); }
   get<K extends ViewRequest['kind']>(view: Extract<ViewRequest, { kind: K }>): Promise<Views[K]> { return this.send({ type: 'get', view }); }

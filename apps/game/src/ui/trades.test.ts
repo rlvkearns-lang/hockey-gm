@@ -84,7 +84,8 @@ function open(key: string) {
       proposeTrade: (deal: Deal) => ask<TradeReply>({ type: 'proposeTrade', deal }),
       whatItTakes: (player: string) => ask<TradeReply>({ type: 'whatItTakes', player }),
       whoMoving: (team: string) => ask<TradeReply>({ type: 'whoMoving', team }),
-      findTrade: (assets: Asset[]) => ask<TradeReply>({ type: 'findTrade', assets }),
+      findTrade: (assets: Asset[], exact?: boolean) => ask<TradeReply>({ type: 'findTrade', assets, ...(exact ? { exact } : {}) }),
+      acquirePlayer: (player: string) => ask<TradeReply>({ type: 'findTrade', acquire: true, player }),
       answerOffer: (offer: number, accept: boolean) => ask<TradeReply>({ type: 'answerOffer', offer, accept }),
       tradeBlock: (player: string, on: boolean) => ask<TradeReply>({ type: 'tradeBlock', player, on }),
       talkRead: (who: string) => ask({ type: 'talkRead', who }),
@@ -564,6 +565,28 @@ describe('asking', () => {
     await click($(men[0]!, '[data-act="load"]'));
     expect(theirBox(root)).toHaveLength(1);
     expect(text(theirBox(root)[0]!)).toContain(block[0]!.name);
+  });
+
+  it('keeps the chosen retention and the shopping list across an acquisition search', async () => {
+    const o = open('start');
+    const { team, asked } = package1(open('start'));
+    const root = await tradesAt(o, ['find']);
+    const star = trades(o, null).mine.players[0]!;
+    await click(act(root, 'find-pick').find(b => b.dataset.id === keyOf(star.asset))!);
+    pick($(root, '.tr-shop-summary select'), '0.25');
+    await click(act(root, 'find')[0]!);
+    expect(commands(o, 'findTrade')[0]).toEqual({ type: 'findTrade', assets: [{ ...star.asset, keep: 0.25 }], exact: true });
+    await click(act(root, 'found-close')[0]!);
+    await click($(root, '.tr-flip button:nth-child(2)'));
+    pick($(root, '[aria-label="Acquire from"]'), team);
+    await flush();
+    await click(act(root, 'acquire-pick').find(b => b.dataset.id === 'p:' + asked)!);
+    await click(act(root, 'find')[0]!);
+    expect(commands(o, 'findTrade')[1]).toEqual({ type: 'findTrade', acquire: true, player: asked });
+    expect($$(root, '.tr-comparison').length).toBeGreaterThan(0);
+    await click(act(root, 'found-close')[0]!);
+    await click($(root, '.tr-flip button'));
+    expect($<HTMLSelectElement>(root, '.tr-shop-summary select').value).toBe('0.25');
   });
 
   it('Find a trade: tick one of his men and Find; the offers come best first in a window, one at a time; Load puts one in the deal', async () => {

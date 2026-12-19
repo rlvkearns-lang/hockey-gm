@@ -1,3 +1,4 @@
+import { face } from './face';
 /**
  * The player card: a small card beside a player's name (any `a.plink`, a Lineup chip that holds a man, and a Starting goalie chip) with his
  * potential, contract, season and category ratings. One element, reused; one set of listeners on the document, installed
@@ -67,7 +68,7 @@ const isProspect = (el: HTMLElement): boolean => !el.classList.contains('chip') 
 const focusVisible = (el: Element): boolean => { try { return el.matches(':focus-visible'); } catch { return true; } };
 
 export function content(c: PlayerCard): Node[] {
-  const name = h('div', { class: 'pc-name' }, h('a', { class: 'pc-name-link', href: playerHref(c.id) }, c.name));
+  const name = h('div', { class: 'pc-name' }, h('a', { class: 'pc-name-link', href: playerHref(c.id) }, face(c.id, c.club), c.name));
   if (c.retired) return [name, h('div', { class: 'pc-retired' }, c.released === true ? 'Released' : c.unsigned ? 'Unsigned' : 'Retired')];
   const p = c.potential;
   const sec = (label: string, ...body: Parameters<typeof h>[2][]) => h('div', { class: 'pc-sec' }, h('div', { class: 'pc-h' }, label), ...body);
@@ -96,19 +97,19 @@ export function content(c: PlayerCard): Node[] {
 }
 
 /** A prospect's card: the facts, this season's line, and what the staff knows (never more than his panel shows). */
-function prospectContent(v: ProspectPanelView): Node[] {
+function prospectContent(v: ProspectPanelView, trade: boolean): Node[] {
   const r = v.row;
   const sec = (label: string, ...body: Parameters<typeof h>[2][]) => h('div', { class: 'pc-sec' }, h('div', { class: 'pc-h' }, label), ...body);
   const comp = v.report?.comp ?? null;
   return [
-    h('div', { class: 'pc-name' }, h('a', { class: 'pc-name-link', href: `#/prospect/${encodeURIComponent(r.id)}` }, r.name)),
+    h('div', { class: 'pc-name' }, h('a', { class: 'pc-name-link', href: `#/prospect/${encodeURIComponent(r.id)}` }, face(r.id, r.club), r.name)),
     h('div', { class: 'pc-id' },
       h('span', { class: 'pc-meta' }, `${r.position} · ${v.bio.shoots} · ${r.age}y · ${sizeText(v.bio.height, v.bio.weight)}`),
       r.rank === null ? null : h('span', { class: 'pc-rank num', title: 'Consensus rank' }, `#${r.rank}`)),
     h('div', { class: 'pc-sec pc-team' }, h('div', { class: 'pc-val' }, r.team), h('div', { class: 'pc-sub' }, r.league)),
     r.picked === null || r.club === null ? null : sec('Drafted', h('div', { class: 'pc-val pc-pick num' }, chip(r.club), ` R${r.picked.round} · ${r.picked.overall} · ${r.picked.year}`)),
     sec('This season', h('div', { class: 'pc-val num' }, r.gp === 0 && v.season.length === 0 ? '—' : v.season.slice(0, 4).map((c) => `${c.v} ${c.k}`).join(' · '))),
-    !r.scouted || r.stars === null ? h('div', { class: 'pc-sec pc-none' }, 'Not scouted')
+    !r.scouted || r.stars === null ? h('div', { class: 'pc-sec pc-none' }, trade && v.publicStars !== undefined ? 'Est. ' + v.publicStars + '★ · low confidence' : 'Not scouted')
       : sec('Scouting',
         h('div', { class: 'pc-pot' },
           potStars(r.stars, { locked: false, sure: r.sure }, 'pc-stars'),
@@ -149,7 +150,7 @@ export function playerCards(deps: CardDeps): PlayerCards {
   const blocked = (): boolean => busy() || document.querySelector('.chip.picked, .chip.dragging, body.chip-dragging') !== null;
 
   function draw(el: HTMLElement, c: PlayerCard | ProspectPanelView): void {
-    card.replaceChildren(...('row' in c ? prospectContent(c) : content(c)));
+    card.replaceChildren(...('row' in c ? prospectContent(c, !!el.closest('.page-trades, .tc-lines')) : content(c)));
     card.style.left = '0px'; card.style.top = '0px'; card.style.width = `${Math.min(CARD_W, window.innerWidth - 32)}px`;
     document.body.append(card);
     const r = el.getBoundingClientRect();
