@@ -136,6 +136,7 @@ function noDeal(key: string, counter: boolean): Deal {
 }
 
 const tradesAt = async (o: O, args: string[] = []) => page(tradesPage, o.app, args);
+const rowsOf = (v: TradesView) => [...v.other!.players, ...v.other!.prospects, ...v.other!.picks];
 
 describe('the page lists', () => {
   it('each tab is its own address and the deal is kept across them; an offer opened from Offers goes to the deal', async () => {
@@ -215,6 +216,66 @@ describe('the page lists', () => {
     // With no team chosen the other side's Add page is the deal.
     const none = await tradesAt(open('start'), ['add', 'theirs']);
     expect($(none, '#trade-build').hidden).toBe(false);
+  });
+
+  it('the arrows beside the team list step to the team before or after, round the list; his side stays, theirs goes', async () => {
+    const o = open('start');
+    const ids = trades(o, null).teams.map((t) => t.id);
+    const root = await tradesAt(o);
+    const sel = () => $<HTMLSelectElement>(root, 'select[data-act="team"]');
+    await click(act(root, 'team-next')[0]!);
+    expect(sel().value).toBe(ids[0]);
+    expect(o.replaced.at(-1)).toBe(`#/trades/${ids[0]}`);
+    await click(act(root, 'team-prev')[0]!);
+    expect(sel().value).toBe(ids.at(-1));
+    await click(act(root, 'team-next')[0]!);
+    await click(act(root, 'team-next')[0]!);
+    expect(sel().value).toBe(ids[1]);
+    expect($(root, '.tr-box.theirs .tr-cap').getAttribute('data-team')).toBe(ids[1]);
+    // Two presses before the first team's view comes: the second steps on from the first.
+    const r2 = await tradesAt(open('start'), [ids[0]!]);
+    act<HTMLButtonElement>(r2, 'team-next')[0]!.click();
+    act<HTMLButtonElement>(r2, 'team-next')[0]!.click();
+    await flush();
+    expect($<HTMLSelectElement>(r2, 'select[data-act="team"]').value).toBe(ids[2]);
+    // His side stays; theirs goes.
+    const v = trades(o, ids[1]!);
+    await click(act(root, 'add-mine')[0]!);
+    await click(act<HTMLInputElement>(root, 'add-mine').find((b) => !b.disabled)!);
+    await click(act(root, 'add-done')[0]!);
+    await click(act(root, 'add-theirs')[0]!);
+    await click(act<HTMLInputElement>(root, 'add-theirs').find((b) => !b.disabled && b.dataset.id!.startsWith('p:'))!);
+    await click(act(root, 'add-done')[0]!);
+    expect(v.other!.players.length).toBeGreaterThan(0);
+    await click(act(root, 'team-next')[0]!);
+    expect($$(root, '.tr-box.mine .tr-asset')).toHaveLength(1);
+    expect($$(root, '.tr-box.theirs .tr-asset')).toHaveLength(0);
+  });
+
+  it("the Add page of their side has the team list and arrows: a step shows the next team's players, and Add puts them in that team's deal", async () => {
+    const o = open('start');
+    const ids = trades(o, null).teams.map((t) => t.id);
+    const i = ids.indexOf('TOR');
+    const next = ids[(i + 1) % ids.length]!;
+    const root = await tradesAt(o, ['TOR']);
+    await click(act(root, 'add-theirs')[0]!);
+    expect($<HTMLSelectElement>(root, '#trade-add select[data-act="team"]').value).toBe('TOR');
+    await click(act(root, 'team-next')[0]!);
+    expect($<HTMLSelectElement>(root, '#trade-add select[data-act="team"]').value).toBe(next);
+    expect(o.replaced.at(-1)).toBe('#/trades/add/theirs');
+    const v = trades(o, next);
+    const keys = new Set(rowsOf(v).map((r) => keyOf(r.asset)));
+    const boxes = act<HTMLInputElement>(root, 'add-theirs');
+    expect(boxes.every((b) => keys.has(b.dataset.id!))).toBe(true);
+    const man = boxes.find((b) => !b.disabled && b.dataset.id!.startsWith('p:'))!;
+    await click(man);
+    await click(act(root, 'add-done')[0]!);
+    expect($(root, '#trade-build').hidden).toBe(false);
+    expect(o.replaced.at(-1)).toBe(`#/trades/${next}`);
+    expect($$(root, '.tr-box.theirs .tr-asset').map((l) => l.dataset.key)).toEqual([man.dataset.id]);
+    // His own side's Add page has no team list.
+    await click(act(root, 'add-mine')[0]!);
+    expect(act(root, 'team-next')).toHaveLength(0);
   });
 
   it('the Add page: a column head sorts by it, again turns it round', async () => {

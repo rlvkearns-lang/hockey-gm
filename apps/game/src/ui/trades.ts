@@ -314,6 +314,52 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
         ? h('ul', { class: 'tr-men' }, ...a.men.map((m) => blockRow({ ...m, line: t.block.find((b) => b.id === m.id)?.line ?? rowOf({ kind: 'player', id: m.id }, t)?.sub ?? '' }, t.id))) : null);
   }
 
+  /** The team he is going to, while its view is on the way (so the arrows step on from it). */
+  let wanted: string | null | undefined;
+  /**
+   * To another team: his side of the deal stays (with its kept-salary choices); the other team's goes, and so does the link to a loaded offer.
+   * On the Add page of their side it shows the new team's players (and leaving it no longer steps back to the old team's deal).
+   */
+  function switchTeam(next: string | null): void {
+    const n = ++pickSeq;
+    wanted = next;
+    void (async () => {
+      let fresh: TradesView;
+      try { fresh = await app.client.get({ kind: 'trades', with: next }); } catch (err) {
+        if (n === pickSeq) { wanted = undefined; app.status(`Not done: ${(err as Error).message}`); paint(); }
+        return;
+      }
+      if (n !== pickSeq) return;
+      v = fresh; team = next; wanted = undefined;
+      for (const a of gets) labels.delete(keyOf(a));
+      gets = []; loaded = null; origin = null; chk = null; ans = null; found = null;
+      if (addTo === 'theirs') { ticked.clear(); addChip = 'All'; addSort = { key: 'value', up: false }; addFrom = null; }
+      keep();
+      await recheck();
+      if (n === pickSeq) paint();
+    })().catch((err: unknown) => { wanted = undefined; app.status(`Not done: ${(err as Error).message}`); paint(); });
+  }
+  /** The team list with an arrow each side: the arrows step to the team before or after, round the list. */
+  function teamStepper(): HTMLElement {
+    const ids = v.teams.map((x) => x.id);
+    const at = (): string | null => (wanted !== undefined ? wanted : team);
+    const sel = h('select', {
+      'data-act': 'team', 'aria-label': 'Team', disabled: busy,
+      onchange: (e: Event) => { const id = (e.currentTarget as HTMLSelectElement).value; switchTeam(id === '' ? null : id); },
+    }, h('option', { value: '' }, 'Choose a team'), ...v.teams.map((x) => h('option', { value: x.id, selected: x.id === at() }, x.name))) as HTMLSelectElement;
+    const step = (by: 1 | -1): void => {
+      if (ids.length === 0) return;
+      const i = ids.indexOf(at() ?? '');
+      const next = ids[i === -1 ? (by === 1 ? 0 : ids.length - 1) : (i + by + ids.length) % ids.length]!;
+      sel.value = next;
+      switchTeam(next);
+    };
+    return h('div', { class: 'tr-team-step' },
+      h('button', { type: 'button', class: 'tr-step', 'data-act': 'team-prev', 'aria-label': 'Previous team', disabled: busy, onclick: () => step(-1) }, '\u2039'),
+      sel,
+      h('button', { type: 'button', class: 'tr-step', 'data-act': 'team-next', 'aria-label': 'Next team', disabled: busy, onclick: () => step(1) }, '\u203a'));
+  }
+
   /** The deal as the middle column draws it. */
   function dealSection(): HTMLElement {
     const t = v.other;
@@ -323,30 +369,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     const problem = !v.open ? 'Window closed' : chk?.problem ?? null;
     const blocksClause = chk?.problem === 'He will not waive';
     const canPropose = team !== null && !empty && problem === null && !busy;
-    const picker = h('select', {
-      'data-act': 'team', 'aria-label': 'Team', disabled: busy,
-      onchange: (e: Event) => {
-        const id = (e.currentTarget as HTMLSelectElement).value;
-        // His side of the deal stays (with its kept-salary choices); the other team's goes, and so does the link to a loaded offer.
-        const n = ++pickSeq;
-        const next = id === '' ? null : id;
-        const sel = e.currentTarget as HTMLSelectElement;
-        void (async () => {
-          let fresh: TradesView;
-          try { fresh = await app.client.get({ kind: 'trades', with: next }); } catch (err) {
-            if (n === pickSeq) { sel.value = team ?? ''; app.status(`Not done: ${(err as Error).message}`); }
-            return;
-          }
-          if (n !== pickSeq) return;
-          v = fresh; team = next;
-          for (const a of gets) labels.delete(keyOf(a));
-          gets = []; loaded = null; origin = null; chk = null; ans = null; found = null;
-          keep();
-          await recheck();
-          if (n === pickSeq) paint();
-        })().catch((err: unknown) => { sel.value = team ?? ''; app.status(`Not done: ${(err as Error).message}`); });
-      },
-    }, h('option', { value: '' }, 'Choose a team'), ...v.teams.map((x) => h('option', { value: x.id, selected: x.id === team }, x.name)));
+    const picker = teamStepper();
     const buttons = [
       offer !== null && !gone.has(offer.id)
         ? h('button', { type: 'button', class: 'primary', 'data-act': 'accept', disabled: busy || !v.open || problem !== null, onclick: () => acceptOffer(offer) }, 'Accept')
@@ -578,6 +601,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     return h('section', { class: `tr-addpage panel ${side}` },
       h('a', { href: back.href, class: 'back-link', 'data-act': 'add-back', onclick: (e: Event) => { e.preventDefault(); leaveAdd(back.to.section, true); } }, back.label),
       h('div', { class: 'tr-add-top' },
+        side === 'theirs' ? teamStepper() : null,
         h('div', { class: 'tr-add-team' }, teamHead(t.id, 'tr-team-big'),
           h('span', { class: 'mono-line' }, [capM(t.capSpace, 1), t.direction].filter((x) => x !== '').join(' \u00b7 '))),
         done),
