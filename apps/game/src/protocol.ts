@@ -151,7 +151,7 @@ export type Request =
   | { type: 'proposeTrade'; deal: Deal }
   | { type: 'whatItTakes'; player: string }
   | { type: 'whoMoving'; team: string }
-  | { type: 'findTrade'; player: string }
+  | { type: 'findTrade'; assets: Asset[] }
   /** `offer` is the offer's id (a request's own `id` is taken by the message envelope). */
   | { type: 'answerOffer'; offer: number; accept: boolean }
   | { type: 'tradeBlock'; player: string; on: boolean }
@@ -789,6 +789,8 @@ export type OfferRow = { id: number; from: string; fromName: string; gm: string;
 export type TradesView = {
   open: boolean; deadline: string | null; daysLeft: number | null;
   mine: TradeTeam; other: TradeTeam | null; teams: { id: string; name: string }[];
+  /** Every team's record (W-L-OTL) and its place in the league, by team. */
+  standing: Record<string, { record: string; rank: number }>;
   offers: OfferRow[]; myBlock: string[]; blocks: { team: string; id: string; name: string; line: string; wants: string }[];
   /** The league's last ten trades, newest first: `date` is "Mar 5" for a trade in the season and "Draft", "Re-signing", "Free agency" or "Summer" for one in the summer. */
   recent: { date: string; text: string }[];

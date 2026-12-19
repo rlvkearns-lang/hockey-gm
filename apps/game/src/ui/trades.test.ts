@@ -84,7 +84,7 @@ function open(key: string) {
       proposeTrade: (deal: Deal) => ask<TradeReply>({ type: 'proposeTrade', deal }),
       whatItTakes: (player: string) => ask<TradeReply>({ type: 'whatItTakes', player }),
       whoMoving: (team: string) => ask<TradeReply>({ type: 'whoMoving', team }),
-      findTrade: (player: string) => ask<TradeReply>({ type: 'findTrade', player }),
+      findTrade: (assets: Asset[]) => ask<TradeReply>({ type: 'findTrade', assets }),
       answerOffer: (offer: number, accept: boolean) => ask<TradeReply>({ type: 'answerOffer', offer, accept }),
       tradeBlock: (player: string, on: boolean) => ask<TradeReply>({ type: 'tradeBlock', player, on }),
       talkRead: (who: string) => ask({ type: 'talkRead', who }),
@@ -566,25 +566,74 @@ describe('asking', () => {
     expect(text(theirBox(root)[0]!)).toContain(block[0]!.name);
   });
 
-  it('Find a trade lists offers best first', async () => {
+  it('Find a trade: tick one of his men and Find; the offers come best first in a window, one at a time; Load puts one in the deal', async () => {
     const o = open('start');
     const v = trades(o, null);
     const star = v.mine.players[0]!;
-    const root = await tradesAt(o);
-    expect(act(root, 'shop')).toHaveLength(v.mine.players.length);
-    await click(act(root, 'shop').find(b => b.dataset.id === idOf(star.asset))!);
-    expect(act(root, 'shop').find(b => b.dataset.id === idOf(star.asset))!.getAttribute('aria-pressed')).toBe('true');
+    const root = await tradesAt(o, ['find']);
+    expect(root.querySelector('#trade-find select')).toBeNull();
+    const boxes = act<HTMLInputElement>(root, 'find-pick');
+    expect(boxes).toHaveLength(v.mine.players.length + v.mine.prospects.length + v.mine.picks.length);
+    expect(act<HTMLButtonElement>(root, 'find')[0]!.disabled).toBe(true);
+    await click(boxes.find((b) => b.dataset.id === keyOf(star.asset))!);
+    expect(text(act(root, 'find')[0]!)).toBe('Find · 1');
     await click(act(root, 'find')[0]!);
-    const want = o.call<TradeReply>({ type: 'findTrade', player: idOf(star.asset) }).found!;
-    expect(want.length).toBeGreaterThan(0);
-    const items = $$(root, '.tr-found > li');
+    expect(commands(o, 'findTrade')).toEqual([{ type: 'findTrade', assets: [star.asset] }]);
+    const want = o.call<TradeReply>({ type: 'findTrade', assets: [{ kind: 'player', id: idOf(star.asset) }] }).found!;
+    expect(want.length).toBeGreaterThan(1);
+    const sheet = $(root, '.tr-sheet[role="dialog"]');
+    const items = $$(sheet, '.tr-found > li');
     expect(items.map((li) => li.dataset.team)).toEqual(want.map((f) => f.team));
     expect(text($(items[0]!, '.tr-found-head'))).toBe(want[0]!.teamName);
-    await click($(items[0]!, '[data-act="load"]'));
-    expect($(root, 'select[data-act="team"]').getAttribute('data-act')).toBe('team');
-    expect(($(root, 'select[data-act="team"]') as HTMLSelectElement).value).toBe(want[0]!.team);
-    expect(mineBox(root)).toHaveLength(want[0]!.card.deal.gives.length);
-    expect(theirBox(root)).toHaveLength(want[0]!.card.deal.gets.length);
+    const st = trades(o, null).standing[want[0]!.team]!;
+    expect(text($(items[0]!, '.tr-standing'))).toMatch(new RegExp(`^${st.record} · ${st.rank}(st|nd|rd|th)$`));
+    expect(text($(sheet, '.tr-found-at'))).toBe(`1 / ${want.length}`);
+    expect(act<HTMLButtonElement>(sheet, 'found-prev')[0]!.disabled).toBe(true);
+    await click(act(sheet, 'found-next')[0]!);
+    expect(text($(sheet, '.tr-found-at'))).toBe(`2 / ${want.length}`);
+    // Close, then Find again: the window comes back; Load puts the second offer in the deal.
+    await click(act(sheet, 'found-close')[0]!);
+    expect(root.querySelector('.tr-sheet')).toBeNull();
+    await click(act(root, 'find')[0]!);
+    const again = $(root, '.tr-sheet');
+    await click($($$(again, '.tr-found > li')[1]!, '[data-act="load"]'));
+    expect(root.querySelector('.tr-sheet')).toBeNull();
+    expect($(root, '#trade-build').hidden).toBe(false);
+    expect(($(root, 'select[data-act="team"]') as HTMLSelectElement).value).toBe(want[1]!.team);
+    expect(mineBox(root)).toHaveLength(want[1]!.card.deal.gives.length);
+    expect(theirBox(root)).toHaveLength(want[1]!.card.deal.gets.length);
+  });
+
+  it('Find a trade for two men and a pick: every offer gives all three; with no offer the window says so', async () => {
+    const o = open('start');
+    const v = trades(o, null);
+    const men = v.mine.players.filter((p) => p.blocked === undefined).slice(0, 2);
+    const pick = v.mine.picks[0]!;
+    const root = await tradesAt(o, ['find']);
+    for (const r of [...men, pick]) await click(act<HTMLInputElement>(root, 'find-pick').find((b) => b.dataset.id === keyOf(r.asset))!);
+    expect(text(act(root, 'find')[0]!)).toBe('Find · 3');
+    await click(act(root, 'find')[0]!);
+    const sent = commands(o, 'findTrade')[0] as { assets: Asset[] };
+    expect(sent.assets.map(keyOf).sort()).toEqual([...men, pick].map((r) => keyOf(r.asset)).sort());
+    const want = o.call<TradeReply>({ type: 'findTrade', assets: sent.assets }).found!;
+    expect($$(root, '.tr-sheet .tr-found > li').map((li) => li.dataset.team)).toEqual(want.map((f) => f.team));
+    for (const f of want) expect(f.card.deal.gives.map(keyOf).sort()).toEqual(sent.assets.map(keyOf).sort());
+    // A group no team will give anything for: the window says so.
+    const empty = { ...o.app, client: { ...o.app.client, findTrade: async () => ({ ...o.call<TradeReply>({ type: 'findTrade', assets: [] }), found: [] }) } } as unknown as App;
+    const r3 = await page(tradesPage, empty, ['find']);
+    await click(act<HTMLInputElement>(r3, 'find-pick').find((b) => !b.disabled)!);
+    await click(act(r3, 'find')[0]!);
+    expect(text($(r3, '.tr-sheet .empty'))).toBe('No offers');
+  });
+
+  it("the other team's record and place show on the deal and on their Add page", async () => {
+    const o = open('start');
+    const st = trades(o, null).standing.TOR!;
+    const root = await tradesAt(o, ['TOR']);
+    const line = new RegExp(`^${st.record} · ${st.rank}(st|nd|rd|th)$`);
+    expect(text($(root, '.tr-other .tr-standing'))).toMatch(line);
+    await click(act(root, 'add-theirs')[0]!);
+    expect(text($(root, '.tr-add-team .tr-standing'))).toMatch(line);
   });
 });
 
@@ -636,7 +685,7 @@ describe('offers', () => {
     const root = await tradesAt(o, ['offer', String(offer.id)]);
     // The man it asks for is traded away after the page was drawn.
     const wanted = offer.card.deal.gets.find((a) => a.kind === 'player')!;
-    const gone = o.call<TradeReply>({ type: 'findTrade', player: idOf(wanted) }).found![0]!;
+    const gone = o.call<TradeReply>({ type: 'findTrade', assets: [{ kind: 'player', id: idOf(wanted) }] }).found![0]!;
     expect(o.call<TradeReply>({ type: 'proposeTrade', deal: gone.card.deal }).yes).toBe(true);
     await click(act(root, 'accept')[0]!);
     expect(text($(root, '[data-rule]'))).toBe('Not his');
@@ -762,7 +811,7 @@ describe('Talk', () => {
     const offer = trades(o, null).offers[0]!;
     const root = await page(talkPage, o.app, [`gm:${offer.from}`]);
     const wanted = offer.card.deal.gets.find((a) => a.kind === 'player')!;
-    const gone = o.call<TradeReply>({ type: 'findTrade', player: idOf(wanted) }).found![0]!;
+    const gone = o.call<TradeReply>({ type: 'findTrade', assets: [{ kind: 'player', id: idOf(wanted) }] }).found![0]!;
     expect(o.call<TradeReply>({ type: 'proposeTrade', deal: gone.card.deal }).yes).toBe(true);
     await click($(root, '.tc[data-offer] [data-act="accept"]'));
     const card = $(root, '.tc[data-offer]');
@@ -1066,7 +1115,7 @@ describe('fix round 1', () => {
     const root = await tradesAt(o, ['offer', String(offer.id)]);
     expect(act<HTMLButtonElement>(root, 'accept')[0]!.disabled).toBe(false);
     const wanted = offer.card.deal.gets.find((a) => a.kind === 'player')!;
-    const gone = o.call<TradeReply>({ type: 'findTrade', player: idOf(wanted) }).found![0]!;
+    const gone = o.call<TradeReply>({ type: 'findTrade', assets: [{ kind: 'player', id: idOf(wanted) }] }).found![0]!;
     expect(o.call<TradeReply>({ type: 'proposeTrade', deal: gone.card.deal }).yes).toBe(true);
     await click($(root, '.tr-offer'));
     expect(text($(root, '[data-problem]'))).toBe('Not his');

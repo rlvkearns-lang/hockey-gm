@@ -165,7 +165,7 @@ describe('ask, who is moving, find a trade', () => {
     // Find a trade: every team's best offer for one of mine, legal, and nothing written.
     const next = r.handler.state()!.talk!.next;
     const star = idOf(v.mine.players[0]!.asset);
-    const f = r.call<TradeReply>({ type: 'findTrade', player: star });
+    const f = r.call<TradeReply>({ type: 'findTrade', assets: [{ kind: 'player', id: star }] });
     expect(f.found!.length).toBeGreaterThan(0);
     expect(f.found!.length).toBeLessThanOrEqual(5);
     for (const o of f.found!) {
@@ -196,7 +196,7 @@ describe('ask, who is moving, find a trade', () => {
     expect(p.refused).toBe('Window closed');
     expect(p.said).toBeUndefined();
     expect(r.call<TradeReply>({ type: 'answerOffer', offer: 1, accept: true }).refused).toBeDefined();
-    expect(r.call<TradeReply>({ type: 'findTrade', player: idOf(v.mine.players[0]!.asset) }).found).toEqual([]);
+    expect(r.call<TradeReply>({ type: 'findTrade', assets: [{ kind: 'player', id: idOf(v.mine.players[0]!.asset) }] }).found).toEqual([]);
   });
 });
 
@@ -227,7 +227,7 @@ describe('offers', () => {
     const o2 = trades(s, null).offers[0]!;
     const wanted = o2.card.deal.gets.find((a) => a.kind === 'player');
     expect(wanted).toBeDefined();
-    const gone = s.call<TradeReply>({ type: 'findTrade', player: idOf(wanted) }).found![0]!;
+    const gone = s.call<TradeReply>({ type: 'findTrade', assets: [{ kind: 'player', id: idOf(wanted) }] }).found![0]!;
     expect(s.call<TradeReply>({ type: 'proposeTrade', deal: gone.card.deal }).yes).toBe(true);
     const held = s.handler.state()!;
     const stale = s.call<TradeReply>({ type: 'answerOffer', offer: o2.id, accept: true });
@@ -274,7 +274,7 @@ describe('the block', () => {
     expect(r.call<TradeReply>({ type: 'tradeBlock', player: 'nobody', on: true }).refused).toBe('Not your player');
     // A man on the block who is traded away leaves it.
     r.call({ type: 'tradeBlock', player: man, on: true });
-    const f = r.call<TradeReply>({ type: 'findTrade', player: man }).found![0]!;
+    const f = r.call<TradeReply>({ type: 'findTrade', assets: [{ kind: 'player', id: man }] }).found![0]!;
     expect(r.call<TradeReply>({ type: 'proposeTrade', deal: f.card.deal }).trades.myBlock).toEqual([]);
   });
 });

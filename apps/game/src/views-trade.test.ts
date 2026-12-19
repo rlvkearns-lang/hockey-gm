@@ -118,7 +118,7 @@ describe('the Trades view', () => {
     const all: unknown[] = [trades(r, 'TOR'), trades(r, offer.from), thread(r, 'gm:' + offer.from), r.call({ type: 'get', view: { kind: 'talkList' } }), r.call({ type: 'get', view: { kind: 'summary' } })];
     const tv = trades(r, 'TOR');
     const mine = trades(r, null).mine;
-    const found = r.call<TradeReply>({ type: 'findTrade', player: mine.players[0]!.asset.kind === 'player' ? (mine.players[0]!.asset as { id: string }).id : '' });
+    const found = r.call<TradeReply>({ type: 'findTrade', assets: [{ kind: 'player', id: mine.players[0]!.asset.kind === 'player' ? (mine.players[0]!.asset as { id: string }).id : '' }] });
     all.push(found, check(r, found.found![0]!.card.deal));
     const man = tv.other!.players.find((p) => p.blocked === undefined)!;
     all.push(r.call({ type: 'whatItTakes', player: (man.asset as { id: string }).id }), r.call({ type: 'whoMoving', team: 'TOR' }), r.call({ type: 'tradeBlock', player: (mine.players[1]!.asset as { id: string }).id, on: true }));
@@ -138,7 +138,7 @@ describe('what a deal comes to', () => {
     const st = r.handler.state()!;
     const mine = trades(r, null).mine;
     const star = mine.players[0]!.asset as { id: string };
-    const found = r.call<TradeReply>({ type: 'findTrade', player: star.id }).found!;
+    const found = r.call<TradeReply>({ type: 'findTrade', assets: [{ kind: 'player', id: star.id }] }).found!;
     expect(found.length).toBeGreaterThan(0);
     const deal = found[0]!.card.deal;
     expect(deal.from).toBe('VAN');
@@ -351,7 +351,7 @@ describe('what else the page shows', () => {
     expect(v.deadline).toBeNull();
     const star = v.mine.players.find((p) => p.blocked === undefined)!;
     let made = false;
-    for (const f of d.call<TradeReply>({ type: 'findTrade', player: (star.asset as { id: string }).id }).found!) {
+    for (const f of d.call<TradeReply>({ type: 'findTrade', assets: [{ kind: 'player', id: (star.asset as { id: string }).id }] }).found!) {
       if (d.call<TradeReply>({ type: 'proposeTrade', deal: f.card.deal }).yes === true) { made = true; break; }
     }
     expect(made).toBe(true);

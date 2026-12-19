@@ -411,13 +411,20 @@ function tooMuchFor(st: LeagueState, t: string, deal: Deal): boolean {
  * keeps 25% or 50% of his salary only when that is what makes the cap fit); best first by the GM's own values; teams with nothing legal left out. At most `n` (5).
  */
 export function bestOffers(st: LeagueState, playerId: string, n = 5): { club: string; deal: Deal }[] {
+  return bestOffersFor(st, [{ kind: 'player', id: playerId }], n);
+}
+
+/** Each team's best offer for a group of the GM's assets (players, prospects, picks), best first by what he makes of it; none when any of them is not his to trade. */
+export function bestOffersFor(st: LeagueState, assets: Asset[], n = 5): { club: string; deal: Deal }[] {
   const user = st.userClub;
-  const mine = clubIn(st, user);
-  if (st.trade === undefined || !mine.players.some((p) => p.id === playerId)) return [];
+  if (st.trade === undefined || assets.length === 0) return [];
+  const his = new Set(ownAssets(st, user).map(assetKey));
+  const keys = assets.map(assetKey);
+  if (keys.some((k) => !his.has(k)) || new Set(keys).size !== keys.length) return [];
   const out: { club: string; deal: Deal; net: number }[] = [];
   for (const club of st.clubs) {
     if (club.id === user) continue;
-    const found = offerFor(st, user, club.id, playerId, false);
+    const found = offerForAll(st, user, club.id, assets, false);
     if (found !== null) out.push({ club: club.id, deal: found.deal, net: found.net });
   }
   out.sort((x, y) => y.net - x.net || (x.club < y.club ? -1 : 1));
@@ -443,12 +450,22 @@ export function sellerShare(st: LeagueState, p: LeaguePlayer): number {
  * most first; `net` is what `owner` values what it gets above him. Null when `T` has nothing legal.
  */
 export function offerFor(st: LeagueState, owner: string, T: string, playerId: string, ask = true): { deal: Deal; net: number } | null {
+  return offerForAll(st, owner, T, [{ kind: 'player', id: playerId }], ask);
+}
+
+/**
+ * `offerFor` for a group of `owner`'s assets. The lead is the best man among them as shown (the one whose salary may be kept, whose group the `group` try fills and above whom no man of `T`'s is
+ * offered); the aim is each piece's worth to `T` times its share (`sellerShare` for a man, `shareLow` for a prospect or a pick). With no man among them `T` offers only picks and prospects.
+ * One man alone is exactly `offerFor`.
+ */
+export function offerForAll(st: LeagueState, owner: string, T: string, targets: Asset[], ask = true): { deal: Deal; net: number } | null {
   const mine = clubIn(st, owner);
   const club = clubIn(st, T);
   const kinds: (0 | 0.25 | 0.5)[] = [0, 0.25, 0.5];
-  const him = mine.players.find((p) => p.id === playerId)!;
-  const group = groupOf(him.position);
-  const share = sellerShare(st, him);
+  const men = targets.filter((a): a is Extract<Asset, { kind: 'player' }> => a.kind === 'player').map((a) => mine.players.find((p) => p.id === a.id)!);
+  const him = men.reduce<LeaguePlayer | null>((b, p) => (b === null || Math.round(p.overall) > Math.round(b.overall) ? p : b), null);
+  const group = him === null ? null : groupOf(him.position);
+  const shareOf = (a: Asset): number => (a.kind === 'player' ? sellerShare(st, mine.players.find((p) => p.id === a.id)!) : A.shareLow);
   // The pool is built when a man's price is first positive for the team (a team that does not want him never needs it).
   let made: Asset[] | null = null;
   const poolOf = (): Asset[] => {
@@ -458,6 +475,7 @@ export function offerFor(st: LeagueState, owner: string, T: string, playerId: st
       if (a.kind === 'pick') return true;
       if (hold.has(a.id) || heldFor(st, a.id)) return false;
       if (a.kind === 'prospect') return true;
+      if (him === null) return false;
       const p = club.players.find((q) => q.id === a.id)!;
       if (fills(st, T, p)) return false;
       // No team pays for a man with a better one: rated above him as shown, only a rebuilding team's veteran older than he is.
@@ -467,10 +485,12 @@ export function offerFor(st: LeagueState, owner: string, T: string, playerId: st
   };
   const tried = new Set<string>();
   const attempt = (keep: 0 | 0.25 | 0.5, mode: 'any' | 'soft' | 'group'): { deal: Deal; why: string | null } | null => {
-    const target: Asset = keep === 0 ? { kind: 'player', id: playerId } : { kind: 'player', id: playerId, keep };
-    const budget = val(st, T, target);
+    if (keep !== 0 && him === null) return null;
+    const given: Asset[] = targets.map((a) => (a.kind === 'player' && him !== null && a.id === him.id ? (keep === 0 ? { kind: 'player', id: a.id } : { kind: 'player', id: a.id, keep }) : a));
+    const worth = given.map((a) => val(st, T, a));
+    const budget = worth.reduce((x, y) => x + y, 0);
     if (budget <= 0) return null;
-    const aim = share * budget, dust = A.dust * aim;
+    const aim = given.reduce((x, a, k) => x + shareOf(a) * worth[k]!, 0), dust = A.dust * aim;
     type Cand = { a: Asset; t: number; g: number };
     const cands: Cand[] = [];
     for (const a of poolOf()) {
@@ -488,9 +508,10 @@ export function offerFor(st: LeagueState, owner: string, T: string, playerId: st
     let spent = 0;
     const has = (c: Cand): boolean => set.includes(c);
     const add = (c: Cand): void => { set.push(c); spent += c.t; };
-    const buyerOk = (next: Cand[]): boolean => enough(weigh(st, T, next.map((c) => c.a), [target]));
-    const sellerOk = (next: Cand[]): boolean => enough(weigh(st, owner, [target], next.map((c) => c.a)));
+    const buyerOk = (next: Cand[]): boolean => enough(weigh(st, T, next.map((c) => c.a), given));
+    const sellerOk = (next: Cand[]): boolean => enough(weigh(st, owner, given, next.map((c) => c.a)));
     if (mode === 'group') {
+      if (group === null) return null;
       // The cheapest man of his group that is no dust and within the aim (within the budget for a computer seller).
       const same = cands.filter((c) => c.a.kind === 'player' && c.t >= dust && c.t <= (ask ? budget : aim) && groupOf(club.players.find((q) => q.id === (c.a as { id: string }).id)!.position) === group)
         .sort((x, y) => x.t - y.t)[0];
@@ -516,7 +537,7 @@ export function offerFor(st: LeagueState, owner: string, T: string, playerId: st
     }
     if (set.length === 0) return null;
     set.sort((x, y) => y.g - x.g || (assetKey(x.a) < assetKey(y.a) ? -1 : 1));
-    const deal: Deal = { from: owner, to: T, gives: [target], gets: set.map((c) => c.a) };
+    const deal: Deal = { from: owner, to: T, gives: given, gets: set.map((c) => c.a) };
     const k = dealKey(deal);
     if (tried.has(k)) return null;
     tried.add(k);
@@ -540,7 +561,7 @@ export function offerFor(st: LeagueState, owner: string, T: string, playerId: st
     if (!capped) break;
   }
   if (found === null) return null;
-  return { deal: found, net: found.gets.reduce((s, a) => s + val(st, owner, a), 0) - val(st, owner, found.gives[0]!) };
+  return { deal: found, net: found.gets.reduce((s, a) => s + val(st, owner, a), 0) - found.gives.reduce((s, a) => s + val(st, owner, a), 0) };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

@@ -9,7 +9,7 @@ import {
 } from '@hockey/league';
 import { GM_KINDS, isGmKind, promptForGm, type GmFacts } from './ai-voice';
 import { addDays, monthDay, money } from './format';
-import { skaterTotals } from '@hockey/league';
+import { skaterTotals, standings } from '@hockey/league';
 import { potentialOf } from './views-growth';
 import type { AssetRow, CardView, DealCheck, RowMark, OfferRow, SaidLine, TradeTeam, TradesView } from './protocol';
 import { todayOf } from './today';
@@ -291,6 +291,7 @@ export function tradesView(st: LeagueState, withTeam: string | null): TradesView
     open, deadline: win.deadline, daysLeft: win.daysLeft,
     mine: tradeTeam(st, st.userClub), other: withTeam === null ? null : tradeTeam(st, withTeam),
     teams: st.clubs.filter((c) => c.id !== st.userClub).map((c) => ({ id: c.id, name: c.name })),
+    standing: Object.fromEntries(standings(st).map((r) => [r.club, { record: `${r.w}-${r.l}-${r.otl}`, rank: r.leagueRank }])),
     offers, myBlock: blockOf(st, st.userClub).map((e) => e.id), blocks, recent: recentOf(st),
     kept: { used: keptUsed(st), max: TUNING.trade.deal.kept as 3 },
   };
