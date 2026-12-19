@@ -1,3 +1,4 @@
+import { agePlayer } from './size';
 /**
  * The off-season: what happens between the final and the next season's first game. `closeSeason` (growth on, phase
  * 'done') writes the history entry, grows every player a summer, moves the hidden potential, retires the old and the
@@ -621,11 +622,11 @@ export function startNextSeason(input: LeagueState): LeagueState {
   const year = firstYear(o.next);
   const start = `${year}-10-07`;
   const rookies = new Set(o.rookies.map((r) => r.id));
-  const clubs = state.clubs.map((c) => ({ ...c, players: c.players.map((p) => (rookies.has(p.id) ? p : { ...p, age: p.age + 1 })) }));
+  const clubs = state.clubs.map((c) => ({ ...c, players: c.players.map((p) => (rookies.has(p.id) ? p : agePlayer(state.seed, p))) }));
   const market = state.market === undefined ? undefined : { ...state.market, before: bigOnes(state.market.signed).sort(bySigning).slice(0, 10), step: 'season' as const, day: 0, bids: [], offers: [], signed: [], talks: [], unqualified: [] };
   // Offers to the GM are counted in the summer's days: none carries into the season.
   const trade = state.trade === undefined ? undefined : { ...state.trade, offers: [], refused: { day: -1, keys: [] } };
-  const pool = state.freeAgents === undefined ? undefined : state.freeAgents.map((f) => ({ ...f, player: { ...f.player, age: f.player.age + 1 } }));
+  const pool = state.freeAgents === undefined ? undefined : state.freeAgents.map((f) => ({ ...f, player: agePlayer(state.seed, f.player) }));
   const schedule = generateSchedule(clubs, mix32(state.seed ^ year), 84, { start }).map((g) => ({ ...g, id: `${year}-${g.id}` }));
   const records: LeagueState['records'] = {};
   for (const c of clubs) records[c.id] = emptyRecord();
