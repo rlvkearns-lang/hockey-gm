@@ -138,6 +138,25 @@ function noDeal(key: string, counter: boolean): Deal {
 const tradesAt = async (o: O, args: string[] = []) => page(tradesPage, o.app, args);
 
 describe('the page lists', () => {
+  it('browses without losing the proposal and returns to the builder on loading an offer', async () => {
+    const o = open('offer');
+    const root = await tradesAt(o, ['TOR']);
+    const build = $(root, '#trade-build');
+    const offers = $(root, '#trade-offers');
+    expect(build.hidden).toBe(false);
+    expect(offers.hidden).toBe(true);
+    await click($(root, '[aria-controls="trade-history"]'));
+    expect(build.hidden).toBe(true);
+    await click($(root, '[aria-controls="trade-build"]'));
+    expect($<HTMLSelectElement>(root, '[data-act="team"]').value).toBe('TOR');
+    await click($(root, '[aria-controls="trade-offers"]'));
+    expect(offers.hidden).toBe(false);
+    await click($(root, '.tr-offer'));
+    expect($(root, '#trade-build').hidden).toBe(false);
+    expect($(root, '#trade-offers').hidden).toBe(true);
+    expect($(root, '[data-act="accept"]')).not.toBeNull();
+  });
+
   it('the page lists offers, blocks, needs and recent trades', async () => {
     const o = open('offer');
     const v = trades(o, null);
@@ -229,6 +248,23 @@ const theirBox = (root: HTMLElement) => $$(root, '.tr-box.theirs .tr-asset');
 const lastSaid = (o: O, team: string) => thread(o, `gm:${team}`).lines.filter((l) => !l.mine).at(-1)!;
 
 describe('kept salary and clauses', () => {
+  it('fills both payroll bars from the checked deal and marks current commitments', async () => {
+    const o = open('start');
+    const man = o.handler.state()!.clubs.find((c) => c.id === 'VAN')!.players.find((p) => p.contract !== null && p.contract.capHit >= 3_000_000)!;
+    const deal: Deal = { from: 'VAN', to: 'TOR', gives: [{ kind: 'player', id: man.id }], gets: [] };
+    const root = await withDeal(o, deal);
+    const v = trades(o, 'TOR');
+    const cap = check(o, deal).cap;
+    for (const [side, team, used] of [['mine', v.mine, cap.mine], ['theirs', v.other!, cap.other]] as const) {
+      const box = $(root, '.tr-box.' + side);
+      const current = team.capLimit - team.capSpace;
+      const projected = current + used[1] - used[0];
+      expect(parseFloat($(box, '.tr-current').style.left)).toBeCloseTo(Math.min(100, current / team.capLimit * 100));
+      expect(parseFloat($(box, '.tr-payroll').style.width)).toBeCloseTo(Math.min(100, projected / team.capLimit * 100));
+      expect($(box, '.tr-meter').classList.contains('over')).toBe(projected > team.capLimit);
+    }
+  });
+
   it('kept salary changes the cap line', async () => {
     const o = open('start');
     const st = o.handler.state()!;

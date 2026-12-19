@@ -767,7 +767,7 @@ export type AssetRow = { asset: Asset; text: string; sub: string; value: number;
 /** A piece of a deal as it stands: its value (with the share kept that is chosen for him) and the `over` flag. */
 export type RowMark = { value: number; over?: true };
 export type TradeTeam = {
-  id: string; name: string; gm: { id: string; name: string } | null; direction: string; needs: string[]; capSpace: number;
+  id: string; name: string; gm: { id: string; name: string } | null; direction: string; needs: string[]; capSpace: number; capLimit: number;
   players: AssetRow[]; prospects: AssetRow[]; picks: AssetRow[];
   block: { id: string; name: string; line: string; wants: string }[];
 };

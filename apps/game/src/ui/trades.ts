@@ -1,10 +1,4 @@
-/**
- * The Trades page (#/trades, #/trades/<team>, #/trades/offer/<id>): three columns wide, one column on a phone (the deal first). The left has the offers to the GM, his block and the other teams' blocks;
- * the middle is the deal: a team picker, the other team's box and its GM, the two boxes of assets (a value, a remove and a kept-salary choice on each), the clause box, the cap lines, the balance,
- * the buttons and the other GM's answer, then Find a trade; the right has what each team needs and the league's last ten trades. Every change of the deal asks the worker for what it comes to; a command
- * is one request and its buttons are off until the reply comes. The words are the GMs' and the rules' own; the rest is marks, labels and numbers.
- * A deal from Talk comes in by a small hand-off (`trade-card.ts`), an offer by the address.
- */
+/** Trades keeps the proposal mounted while the GM browses offers, blocks, search and history. */
 import type { Asset, Deal } from '@hockey/league';
 import { capM, signed } from '../format';
 import type { AssetRow, CardView, DealCheck, OfferRow, SaidLine, TradeReply, TradesView, TradeTeam } from '../protocol';
@@ -69,6 +63,8 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   let ans: Answer | null = null;
   let found: Found | null = null;
   let adding: 'mine' | 'theirs' | null = null;
+  let section = 'build';
+  let needsOpen = false;
   let blockOpen = false;
   let blockTeam = '';
   let findMan = '';
@@ -112,6 +108,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
 
   /** Puts a deal (the GM's side first) on the page, with the other team's view. */
   async function loadDeal(t: string, deal: { gives: Asset[]; gets: Asset[] }, lines?: { gives: string[]; gets: string[] }, offer: number | null = null): Promise<void> {
+    section = 'build';
     reset();
     team = t;
     gives = deal.gives.map((a) => ({ ...a }));
@@ -218,10 +215,12 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
         h('em', { class: 'num' }, overMark(mark?.over ?? row?.over), row === undefined && mark === undefined ? '' : String(mark?.value ?? row!.value)),
         h('button', { type: 'button', class: 'mini', 'data-act': 'remove', 'data-side': side, 'aria-label': `Remove ${text}`, disabled: busy, onclick: () => { void change(() => set(assets.filter((x) => keyOf(x) !== keyOf(a)))); } }, '×'),
         row === undefined || row.sub === '' ? null : h('span', { class: 'muted num tr-sub' }, row.sub),
-        keep === null ? null : h('select', {
-          'data-act': 'keep', 'aria-label': `Salary kept on ${text}`, disabled: busy,
-          onchange: (e: Event) => { const k = Number((e.currentTarget as HTMLSelectElement).value) / 100; void change(() => set(assets.map((x) => (keyOf(x) === keyOf(a) ? withKeep(x, k) : x)))); },
-        }, ...([['0', 'None'], ['25', '25%'], ['50', '50%']] as const).map(([val, label]) => h('option', { value: val, selected: Number(val) === Math.round(keep * 100) }, label))));
+        keep === null ? null : h('details', { class: 'tr-retain', open: keep > 0 },
+          h('summary', null, keep > 0 ? `Salary retained · ${Math.round(keep * 100)}%` : 'Retain salary'),
+          h('select', {
+            'data-act': 'keep', 'aria-label': `Salary kept on ${text}`, disabled: busy,
+            onchange: (e: Event) => { const k = Number((e.currentTarget as HTMLSelectElement).value) / 100; void change(() => set(assets.map((x) => (keyOf(x) === keyOf(a) ? withKeep(x, k) : x)))); },
+          }, ...([['0', 'None'], ['25', '25%'], ['50', '50%']] as const).map(([val, label]) => h('option', { value: val, selected: Number(val) === Math.round(keep * 100) }, label)))));
     }));
     const choose = adding !== side || t === null ? null : h('ul', { class: 'tr-pick' }, ...rowsOf(t).filter((r) => !assets.some((a) => keyOf(a) === keyOf(r.asset))).map((r) => pressRow(r.asset, r.text, r.sub,
       h('span', { class: 'tr-row-side' }, r.blocked === undefined ? h('em', { class: 'num' }, overMark(r.over), String(r.value)) : h('span', { class: 'badge tr-blocked' }, r.blocked)),
@@ -229,20 +228,31 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
         type: 'button', class: 'tr-row', 'data-act': mine ? 'add-mine' : 'add-theirs', 'data-id': keyOf(r.asset), disabled: r.blocked !== undefined || busy,
         onclick: () => { adding = null; void change(() => { set([...assets, r.asset]); labels.set(keyOf(r.asset), r.text); }); },
       }))));
-    const name = mine ? shortName(user) : team === null ? 'Their team' : shortName(team);
+    const used = mine ? chk?.cap.mine : chk?.cap.other;
     return h('div', { class: `tr-box ${mine ? 'mine' : 'theirs'}` },
-      h('h2', null, h('span', null, `${name} gives`), h('span', { class: 'num tr-val' }, String(value))),
+      h('h2', null, h('span', null, mine ? 'You give' : 'You get'), h('span', { class: 'num' }, 'Value ', h('span', { class: 'tr-val' }, String(value)))),
       list,
       team === null ? null : h('button', { type: 'button', class: 'tr-add', 'data-act': mine ? 'add-mine' : 'add-theirs', 'aria-expanded': String(adding === side), disabled: busy, onclick: () => { adding = adding === side ? null : side; paint(); } }, '+ Add a player, prospect or pick'),
-      choose);
+      choose,
+      t === null ? null : capLine(t, used ?? null));
   }
 
-  /** Cap space before and after for one team: "Cap space $2.1M → $4.0M". */
-  function capLine(id: string, t: TradeTeam | null, used: [number, number] | null): HTMLElement | null {
-    if (t === null) return null;
-    const after = used === null ? t.capSpace : t.capSpace - (used[1] - used[0]);
-    return h('div', { class: 'tr-cap', 'data-team': id }, teamHead(id, 'tr-code'), h('span', { class: 'tr-cap-k' }, 'Cap space'),
-      h('span', { class: 'num' }, `${capM(t.capSpace, 1)} → `, h('span', { class: after < 0 ? 'loss' : 'win' }, capM(after, 1))));
+  /** The marker is today's commitment. The fill includes the trade and any money held for offers. */
+  function capLine(t: TradeTeam, used: [number, number] | null): HTMLElement {
+    const after = t.capSpace - (used === null ? 0 : used[1] - used[0]);
+    const limit = t.capLimit;
+    const position = (room: number): string => `${Math.min(100, Math.max(0, 100 * (limit - room) / limit))}%`;
+    const fill = h('span', { class: 'tr-payroll' });
+    const marker = h('span', { class: 'tr-current' });
+    fill.style.width = position(after);
+    marker.style.left = position(t.capSpace);
+    return h('div', { class: 'tr-budget' },
+      h('div', { class: 'tr-cap', 'data-team': t.id }, teamHead(t.id, 'tr-code'), h('span', { class: 'tr-cap-k' }, 'Cap space'),
+        h('span', { class: 'num' }, `${capM(t.capSpace, 1)} → `, h('span', { class: after < 0 ? 'loss' : 'win' }, capM(after, 1)))),
+      h('div', { class: `tr-meter${after < 0 ? ' over' : ''}`, 'aria-hidden': 'true' }, fill, marker),
+      h('div', { class: 'tr-cap' }, h('span', { class: 'tr-cap-k' }, 'Committed'),
+        h('span', { class: 'num' }, `${capM(limit - after, 1)} / ${capM(limit, 1)}`),
+        after < 0 ? h('strong', { class: 'loss' }, `${capM(-after)} over`) : null));
   }
 
   /** The balance band: what you give, what you get, the difference and the bar. */
@@ -318,21 +328,25 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       h('button', { type: 'button', 'data-act': 'clear', disabled: busy, onclick: () => { void change(() => { gives = []; gets = []; labels.clear(); }, true); } }, 'Clear'),
     ];
     return h('section', { class: 'tr-deal panel' },
-      h('div', { class: 'tr-pick-team' }, h('h2', null, 'Trade with'), picker),
+      h('div', { class: 'tr-partner' }, h('div', { class: 'tr-pick-team' }, h('h2', null, 'Trade with'), picker),
       t === null ? null : h('div', { class: 'tr-other' },
         teamHead(t.id, 'tr-team-big'),
-        t.gm === null ? null : h('span', { class: 'tr-gm' }, h('span', { class: 'mono-line' }, 'GM'), h('a', { href: `#/talk/${encodeURIComponent(t.gm.id)}`, 'data-act': 'gm-thread' }, t.gm.name))),
+        t.gm === null ? null : h('span', { class: 'tr-gm' }, h('span', { class: 'mono-line' }, 'GM'), h('a', { href: `#/talk/${encodeURIComponent(t.gm.id)}`, 'data-act': 'gm-thread' }, t.gm.name)))),
       h('div', { class: 'tr-boxes' }, dealBox('mine'), dealBox('theirs')),
       chk === null || chk.clause.length === 0 ? null : h('div', { class: 'tr-clauses' }, ...chk.clause.map((c) => h('div', { class: `tr-clause${blocksClause ? ' blocks' : ''}`, 'data-clause': '' }, h('b', null, c.name), h('span', null, c.text)))),
-      h('div', { class: 'tr-caps' }, capLine(user, v.mine, chk?.cap.mine ?? null), capLine(team ?? '', t, chk?.cap.other ?? null),
-        h('div', { class: 'tr-cap', 'data-kept': '' }, h('span', { class: 'tr-cap-k' }, 'Kept contracts'), h('span', { class: 'num' }, `${v.kept.used} of ${v.kept.max}`))),
+      h('div', { class: 'tr-caps' },
+        h('div', { class: 'tr-cap', 'data-kept': '' }, h('span', { class: 'tr-cap-k' }, 'Kept contracts'), h('span', { class: 'num' }, `${v.kept.used} of ${v.kept.max}`)),
+        h('details', { open: needsOpen, ontoggle: (e: Event) => { needsOpen = (e.currentTarget as HTMLDetailsElement).open; } },
+          h('summary', null, 'Team needs'),
+          h('div', { class: 'tr-columns' }, needsSection(v.mine, 'What you need', 'me'),
+            t === null ? null : needsSection(t, `What ${shortName(t.id)} needs`, 'them')))),
       balance(),
       problem === null ? null : h('p', { class: 'trade-rule tr-problem', 'data-problem': '' }, problem),
       h('div', { class: 'tr-buttons' }, ...buttons),
       ans === null ? null : answerBox(ans));
   }
 
-  /** The list of an offer or a block of Find a trade, in the left column. */
+  /** The list of an offer or a block of Find a trade, in its own view. */
   function offersSection(): HTMLElement {
     return h('section', { class: 'tr-offers panel' }, h('h2', null, `Offers to you · ${v.offers.length}`),
       v.offers.length === 0 ? null : h('ul', { class: 'tr-list tr-scroll' }, ...v.offers.map((o) => {
@@ -381,7 +395,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
         h('div', { class: 'tr-find-ctl' },
           h('select', { 'aria-label': 'Player to shop', 'data-find': '', onchange: (e: Event) => { findMan = (e.currentTarget as HTMLSelectElement).value; } },
             ...men.map((p) => h('option', { value: (p.asset as { id: string }).id, selected: (p.asset as { id: string }).id === findMan }, `${p.text} · ${p.sub.split(' · ').slice(0, 3).join(' · ')}`))),
-          h('button', { type: 'button', 'data-act': 'find', disabled: busy || men.length === 0, onclick: () => { void run(() => app.client.findTrade(findMan), (r) => { found = r.found ?? []; if (r.refused !== undefined) ans = { kind: 'rule', refused: r.refused }; }, true); } }, 'Find'))),
+          h('button', { type: 'button', 'data-act': 'find', disabled: busy || men.length === 0, onclick: () => { void run(() => app.client.findTrade(findMan), (r) => { found = r.found ?? []; if (r.refused !== undefined) { section = 'build'; ans = { kind: 'rule', refused: r.refused }; } }, true); } }, 'Find'))),
       found === null ? null : found.length === 0 ? h('p', { class: 'empty' }, 'No offers') : h('ul', { class: 'tr-found' }, ...found.map((f) => h('li', { 'data-team': f.team },
         h('div', { class: 'tr-found-head' }, h('b', null, f.teamName)),
         tradeCard(f.card, { load: () => { if (!busy) void loadDeal(f.team, f.card.deal, { gives: f.card.gives, gets: f.card.gets }).then(paint); } }, { busy })))));
@@ -445,13 +459,30 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     // What the redraw keeps: the inner scroll of each scrolling list and the control that has the focus.
     const restoreScrolls = keepScrolls(root, SCROLLERS);
     const active = document.activeElement instanceof HTMLElement && root.contains(document.activeElement) ? focusKey(document.activeElement) : null;
-    const t = v.other;
+    const pages = [
+      { id: 'build', label: 'Build trade', body: dealSection() },
+      { id: 'offers', label: `Offers · ${v.offers.length}`, body: offersSection() },
+      { id: 'blocks', label: 'Trade block', body: h('div', { class: 'tr-columns' }, blockSection(), othersSection()) },
+      { id: 'find', label: 'Find a trade', body: findSection() },
+      { id: 'history', label: 'History', body: aroundSection() },
+    ];
+    const controls = h('div', { class: 'tr-tabs', role: 'group', 'aria-label': 'Trades' });
+    const panels: HTMLElement[] = [];
+    for (const { id, label, body } of pages) {
+      const panel = h('div', { id: `trade-${id}`, hidden: section !== id }, body);
+      controls.append(h('button', {
+        type: 'button', 'aria-controls': panel.id, 'aria-pressed': String(section === id),
+        onclick: () => {
+          section = id;
+          for (const page of panels) page.hidden = page !== panel;
+          for (const button of controls.children) button.setAttribute('aria-pressed', String(button.getAttribute('aria-controls') === panel.id));
+        },
+      }, label));
+      panels.push(panel);
+    }
     root.replaceChildren(
       h('div', { class: 'page-head' }, h('div', { class: 'head-title' }, h('h1', null, 'Trades'))),
-      h('div', { class: 'trades-grid' },
-        h('div', { class: 'tr-left' }, offersSection(), blockSection(), othersSection()),
-        h('div', { class: 'tr-mid' }, dealSection(), findSection()),
-        h('div', { class: 'tr-rightcol' }, t === null ? null : needsSection(t, `What ${shortName(t.id)} needs`, 'them'), needsSection(v.mine, 'What you need', 'me'), aroundSection())));
+      h('div', { class: 'trades-grid' }, controls, ...panels));
     if (y > 0) { try { window.scrollTo(0, y); } catch { /* not every host scrolls */ } }
     restoreScrolls();
     if (active !== null) { const el = [...root.querySelectorAll<HTMLElement>('[data-act], [data-filter], [data-find]')].find((e) => focusKey(e) === active); try { el?.focus({ preventScroll: true }); } catch { /* ignore */ } }
