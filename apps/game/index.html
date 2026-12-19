@@ -1682,7 +1682,8 @@ h1, h2, .headline { font-family: var(--serif); font-weight: 600; letter-spacing:
 .profile-nav { display:flex; gap:0 22px; flex-wrap:wrap; margin: 12px 0 22px; border-bottom:1px solid var(--line); }
 .profile-nav button { border:0; border-bottom:2px solid transparent; padding:12px 0; background:transparent; border-radius:0; color:var(--muted); }
 .profile-nav button[aria-pressed=true] { color:var(--accent); border-color:currentColor; }
-.pl-overview { display:grid; grid-template-columns: minmax(230px, 1fr) minmax(0,3fr); gap:20px; align-items:start; }
+.pl-overview { display:grid; grid-template-columns: minmax(300px, 1fr) minmax(0,3fr); gap:20px; align-items:start; }
+.pl-overview .contract { overflow-x:auto; }
 .pl-profile .ratings { grid-template-columns: repeat(auto-fit,minmax(min(100%,220px),1fr)); gap:16px; }
 .pl-profile .rgroup, .pl-facts, .standings .panel, .cal-side .panel { padding:16px; min-width:0; border-radius:10px; background:var(--raised); }
 .pl-profile .rgroup { margin:0; }

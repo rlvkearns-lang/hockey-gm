@@ -86,7 +86,7 @@ describe('the Trades view', () => {
       expect(Number.isInteger(row.value)).toBe(true);
       expect(row.value).toBe(Math.round(assetValue(st, 'VAN', row.asset)));
       expect(typeof row.text).toBe('string');
-      expect(Object.keys(row).every((k) => ['asset', 'text', 'sub', 'value', 'blocked', 'over'].includes(k))).toBe(true);
+      expect(Object.keys(row).every((k) => ['asset', 'text', 'sub', 'value', 'blocked', 'over', 'player'].includes(k))).toBe(true);
     }
     // They are my staff's values, not his: some of his men are worth something else to his own team.
     expect(v.other!.players.some((x) => Math.round(assetValue(st, 'TOR', x.asset)) !== x.value)).toBe(true);
