@@ -48,3 +48,11 @@ Check each route after desktop and phone play, including older saves. Compare or
 
 - [x] Keep unsigned departures distinct from releases and retirements on profiles and hover cards.
 - [ ] Check all three departure labels after rollover in the standalone game.
+
+## Playable team preview
+
+- [x] Full-width player identity, season totals and separate views for career, recorded transactions, awards and game log. Tested Vancouver in Chromium at 390 and 1440 px. The profile rendered a downloaded NHL portrait served locally at the requested URL, and the logo when offline. Direct browser access to the image host still needs a check on a normal connection.
+- [x] Reflow Home scoring boards, limit the news list height, separate Lineup units with an All view, show calendar opponent marks and highlight standings. Verified the unit switch and phase controls preserve the chosen group on a stats change.
+- [x] Applied the five-file trade change from PR #1 (bd82ae1) on top of the redesign. Recheck against season before merging.
+- [x] Check rookie agreements against the signed contracts after startNextSeason and save/reload.
+- [ ] No dataset for full pre-save signing and trade histories is bundled. Only recorded events appear. Do not treat a change of team in a stats row as evidence of a trade.

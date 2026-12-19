@@ -277,8 +277,8 @@ export async function homePage(app: App, root: HTMLElement): Promise<void> {
     h('div', { class: 'mono-line season-tag' }, v.summary.season),
     weekStrip(app, v, me),
     h('div', { class: 'home-grid' },
-      h('div', { class: 'col' }, headline(v), lastGame(v), news(v)),
+      h('div', { class: 'col' }, headline(v), lastGame(v)),
       h('div', { class: 'col' }, division(v, me)),
-      h('div', { class: 'col' }, scoring(v, me), leaders(v, me))),
+      h('div', { class: 'col' }, scoring(v, me)), news(v), leaders(v, me)),
     ticker(v, me) ?? '');
 }

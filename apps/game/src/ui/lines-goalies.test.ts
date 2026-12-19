@@ -74,3 +74,16 @@ describe('goalies on the Lines page', () => {
     expect(btns(root).map((b) => b.textContent)).toEqual(['Dress']);
   });
 });
+
+it('keeps the chosen unit through a stats change and can show all groups together', async () => {
+  const { root, sent } = await open(0);
+  const visible = () => [...root.querySelectorAll<HTMLElement>('section.group')].filter(g => !g.closest('[hidden]')).map(g => g.dataset.group);
+  const choose = (name: string) => [...root.querySelectorAll<HTMLButtonElement>('[aria-label="Lineup units"] button')].find(b => b.textContent === name)!.click();
+  expect(visible()).toEqual(['forwards', 'defence', 'goalie']);
+  choose('Penalty kill');
+  root.querySelectorAll<HTMLButtonElement>('.chips-switch button')[1]!.click();
+  expect(visible()).toEqual(['penaltyKill']);
+  choose('All');
+  expect(visible()).toEqual(['forwards', 'defence', 'goalie', 'powerPlay', 'penaltyKill', 'overtime']);
+  expect(sent).toEqual([]);
+});

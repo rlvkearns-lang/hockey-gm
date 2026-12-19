@@ -167,6 +167,34 @@ function tradeButton(app: App, v: PlayerView): HTMLElement | null {
   }, 'Trade');
 }
 
+function seasonStrip(v: PlayerView): HTMLElement | null {
+  const line = v.playoffs?.gp ? v.playoffs : v.regular;
+  if (!line) return null;
+  const stats: [string, number | string][] = 'saves' in line
+    ? [['GP', line.gp], ['W', line.w], ['L', line.l], ['OT', line.otl], ['SV%', line.sa ? pct3(line.savePct) : '—'],
+      ['GAA', line.toi ? line.gaa.toFixed(2) : '—'], ['SO', line.shutouts], ['Saves', line.saves]]
+    : [['GP', line.gp], ['G', line.g], ['A', line.a], ['PTS', line.p], ['+/−', signed(line.plusMinus)],
+      ['PPP', line.ppp], ['SOG', line.shots], ['Hits', line.hits]];
+  return h('div', { class: 'pl-strip' }, h('span', { class: 'mono-line' }, line === v.playoffs ? 'Playoffs' : 'Regular season'),
+    ...stats.map(([key, val]) => h('div', null, h('span', { class: 'mono-line' }, key), h('b', { class: 'num' }, val))));
+}
+
+function profileViews(views: [string, HTMLElement | null][]): HTMLElement {
+  const nav = h('div', { class: 'profile-nav', role: 'group', 'aria-label': 'Player views' });
+  const content = h('div', { class: 'pl-main' });
+  for (const [name, view] of views) {
+    if (!view) continue;
+    const panel = h('div', { hidden: !!content.childElementCount }, view);
+    const button = h('button', { type: 'button', 'aria-pressed': String(!panel.hidden), onclick: () => {
+      for (const sibling of content.children) (sibling as HTMLElement).hidden = sibling !== panel;
+      for (const link of nav.children) link.setAttribute('aria-pressed', String(link === button));
+    } }, name);
+    nav.append(button);
+    content.append(panel);
+  }
+  return h('div', { class: 'pl-views' }, nav, content);
+}
+
 export async function playerPage(app: App, root: HTMLElement, args: string[]): Promise<void> {
   const id = decodeURIComponent(args[0] ?? '');
   const v: PlayerView = await app.client.get({ kind: 'player', id });
@@ -187,11 +215,12 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
 
   const status = v.status === 'scratched' ? 'Scratched' : v.status === 'reserve' ? 'Not dressed' : v.slot ?? 'Dressed';
   const hand = goalie ? (v.catches === 'R' ? 'Catches R' : 'Catches L') : v.shoots === 'R' ? 'Shoots R' : 'Shoots L';
-  const head = h('div', { class: 'pl-id' }, h('div', { class: 'pl-banner' }, portrait(v),
+  const banner = h('div', { class: 'pl-banner' }, portrait(v), h('div', { class: 'pl-bio' },
     h('div', { class: 'mono-line' }, `#${v.number} · ${POS[v.position] ?? v.position} · ${hand}`),
     h('div', { class: 'pl-name' }, h('h1', null, v.name), tradeButton(app, v)),
     h('div', { class: 'mono-line' }, `${v.age} · ${height(v.heightCm)} · ${Math.round(v.weightKg * 2.2046)} lb`),
-    h('div', { class: 'big-ovr num', title: 'Overall' }, v.overall, trendMark(v.trend))),
+    ), h('div', { class: 'big-ovr num', title: 'Overall' }, h('div', { class: 'mono-line' }, 'OVR'), v.overall, trendMark(v.trend)));
+  const head = h('aside', { class: 'pl-facts' },
     potentialBlock(v.potential),
     v.style !== null ? h('p', { class: 'style' }, h('b', null, v.style.primary), v.style.secondary ? h('span', { class: 'muted' }, ` · ${v.style.secondary}`) : null) : null,
     v.badges.length > 0 ? h('p', { class: 'badges' }, ...v.badges.map((b) => h('span', { class: 'badge' }, b))) : null,
@@ -235,5 +264,8 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
 
   root.append(
     h('p', { class: 'back' }, h('a', { href: app.from?.hash ?? (v.freeAgent !== undefined ? '#/free-agents' : v.mine ? '#/roster' : `#/club/${v.club}`) }, '‹ ', app.from?.label ?? (v.freeAgent !== undefined ? 'Free agents' : v.mine ? 'Your team' : clubName(v.club)))),
-    h('div', { class: 'pl-grid' }, head, h('div', { class: 'pl-main' }, ratings, seasons, historyBlock(v), awardsBlock(v), log)));
+    h('div', { class: 'pl-id pl-profile' }, banner, seasonStrip(v), profileViews([
+      ['Overview', h('div', { class: 'pl-overview' }, head, ratings)],
+      ['Career', seasons], ['Transactions', historyBlock(v)], ['Awards', awardsBlock(v)], ['Game log', log],
+    ])));
 }
