@@ -425,11 +425,12 @@ function draftedOf(d: LeaguePlayer['drafted'] | undefined, id: string): { drafte
 
 /** What the Player page shows of a man who retired this summer: what the summary knows, nothing of ratings or lines. */
 function retiredView(st: LeagueState, r: OffseasonPlayer, real?: CareersFile, records?: RecordsFile): PlayerView {
+  const nhlId = st.alumni?.[r.id]?.nhlId ?? (/^\d+$/.test(r.id) ? Number(r.id) : undefined);
   return {
     id: r.id, name: r.name, number: 0, position: r.position, age: r.age, shoots: 'L', catches: null, heightCm: 0, weightKg: 0,
     overall: wholeRating(r.overall), club: r.club, mine: r.club === st.userClub, style: null, badges: [], status: 'reserve', slot: null,
-    potential: null, trend: null, contract: null, ratings: [], ...profileHistory(st, r.id, st.alumni?.[r.id]?.nhlId),
-    real: null, career: careerRows(st, real, r.id), retired: true, ...(st.alumni?.[r.id]?.left === 'released' ? { released: true } : {}), awards: [...awardRows(st.awards, r.id), ...realAwardRows(records, st.alumni?.[r.id]?.nhlId ?? (/^\d+$/.test(r.id) ? Number(r.id) : undefined))],
+    potential: null, trend: null, contract: null, ratings: [], ...profileHistory(st, r.id, nhlId),
+    real: null, career: careerRows(st, real, r.id), retired: true, ...(st.alumni?.[r.id]?.left === 'released' ? { released: true } : {}), awards: [...awardRows(st.awards, r.id), ...realAwardRows(records, nhlId)],
     ...draftedOf(st.alumni?.[r.id]?.drafted, r.id),
     regular: null, playoffs: null, log: [], logCovers: 'recent',
   };
