@@ -1501,7 +1501,18 @@ a.tl-man { color: var(--text); text-decoration: underline; text-decoration-color
   .tr-add-row, .tr-add-plain { grid-template-columns: 28px minmax(0, 1fr) auto; row-gap: 3px; }
   .tr-add-headrow .tr-col:not(.tr-col-name):not(.tr-col-value) { display: none; }
   .tr-add-meta, .tr-add-plain > .tr-add-sub { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; font-size: 12px; color: var(--muted); }
-  .tr-add-meta .tr-col-until, .tr-add-meta .tr-col-g, .tr-add-meta .tr-col-a, .tr-add-meta .tr-col-p { display: none; }
+  .tr-add-row .tr-add-value { width: clamp(76px, 24vw, 110px); justify-self: end; }
+  .tr-add-meta .tr-col-until:not(:empty)::before { content: '→ '; }
+  .tr-add-meta .tr-col-age:not(:empty)::before { content: 'Age '; }
+  .tr-add-meta .tr-col-ovr:not(:empty)::before { content: 'OVR '; }
+  .tr-add-meta .tr-col-g:not(:empty)::after { content: ' G'; }
+  .tr-add-meta .tr-col-a:not(:empty)::after { content: ' A'; }
+  .tr-add-meta .tr-col-p:not(:empty)::after { content: ' PTS'; }
+  .tr-add-meta .tr-col-g, .tr-add-meta .tr-col-a, .tr-add-meta .tr-col-p { color: var(--text); }
+  .tr-package button.mini { min-height: 32px; }
+  .tr-tabs { gap: 0 14px; font-size: 13px; }
+  .tr-add-name a { overflow-wrap:anywhere; }
+
   .tr-add-meta .tr-col-cap:empty { display: none; }
   .tr-add-top .tr-add-done { position: fixed; left: 16px; right: 16px; bottom: calc(72px + env(safe-area-inset-bottom, 0px)); z-index: 20; padding: 12px; }
   .tr-addpage { padding-bottom: 70px; }
@@ -1603,6 +1614,10 @@ a.tl-man { color: var(--text); text-decoration: underline; text-decoration-color
 .tr-counter span { flex: 1 1 140px; min-width: 0; overflow-wrap: anywhere; }
 .tr-packages { display: grid; gap: 12px; }
 #trade-blocks .tr-columns { grid-template-columns: minmax(0, 1fr); }
+.tr-find input[type=search] { width:100%; min-width:0; box-sizing:border-box; margin:4px 0 12px; }
+.tr-find .tr-add-row[hidden], .tr-find .tr-add-group[hidden] { display:none; }
+.tr-package:not(:empty) { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; }
+.tr-package button.mini { max-width:100%; white-space:normal; color:var(--text); background:var(--hover); border:1px solid var(--line-strong); }
 .tr-find .panel-head .primary { min-width: 96px; }
 .tr-standing { white-space: nowrap; }
 /* The window of offers from Find a trade: one offer at a time; the arrows, a swipe or the arrow keys go to the next. */

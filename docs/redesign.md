@@ -72,3 +72,10 @@ Check each route after desktop and phone play, including older saves. Compare or
 - Integrated season unchanged at 96702f394e03742a76804fa4d8af4aed20ffa531. #1 panels/cap, #3 roadmap, #4 and #5 trade flows pending. Keep #2 draft and reconcile after landing.
 - 4b73ad3 #/trades/blocks shows roster-relative value, displayed potential and skater G/A/PTS. Shared bar with Find and Add.
 - Typecheck and build:single passed with cached dependencies. Trade UI 67/69 passed before 2 GB heap exhaustion. Isolated block add/remove and five closing address/offer cases passed. Use NODE_OPTIONS=--max-old-space-size=4096 for full rerun. Full suites and desktop/phone gameplay pending (Chromium launcher missing binary).
+
+### Dec 19 · Find Trade profile return
+- Integrated season 96702f394e03742a76804fa4d8af4aed20ffa531 unchanged at both fetches. Draft #2 continues from 122453c. #1 cap panels, #3 roadmap, #4 and #5 overlapping trade work remain open and unmerged.
+- [x] #/trades/find → player or prospect → Back keeps selected assets, query, category, sort and active offer in memory. Replacing the game summary drops the preview. Search skips accents. Selected assets can be removed even when filtered out.
+- [x] #/trades/find and #/trades/add/* show mobile value bars, contract term and G/A/PTS. Checked Team-Colours.pdf and Performance.pdf.
+- [x] npm install, typecheck, all 70 trades.test.ts cases with 5 GB heap, build:single and diff check. Local standalone Chromium with new VAN games at 390 px touch and 1440 px desktop. Searched, selected, visited a profile, found offers, inspected the second offer's player, returned and removed the selection. No page overflow. External requests blocked.
+- [ ] Check rapid Back before profile load finishes (one premature browser return lost the selection), prospect and mixed-pick trips, light theme, portraits and older saves. Reconcile pending PRs after season integration. Full suites and remaining route checklist still pending.

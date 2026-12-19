@@ -1696,3 +1696,31 @@ describe('the deal is kept', () => {
     expect($$(back, '.tr-asset')).toHaveLength(0);
   });
 });
+
+it('Find keeps a filtered package and the inspected offer across a profile, but not a changed game', async () => {
+  const o = open('start');
+  const star = trades(o, null).mine.players[0]!;
+  const root = await tradesAt(o, ['find']);
+  const search = $<HTMLInputElement>(root, '.tr-find input[type=search]');
+  search.value = star.text;
+  search.dispatchEvent(new Event('input'));
+  await click(act(root, 'find-pick').find(b => b.dataset.id === keyOf(star.asset))!);
+  expect(root.querySelectorAll('.tr-package button')).toHaveLength(1);
+  await click(act(root, 'find')[0]!);
+  const visit = (a: HTMLElement) => {
+    a.addEventListener('click', e => e.preventDefault());
+    a.click();
+  };
+  visit($($$(root, '.tr-found > li')[1]!, 'a.plink'));
+  const back = await tradesAt(o, ['find']);
+  expect($<HTMLInputElement>(back, '.tr-find input[type=search]').value).toBe(star.text);
+  expect(text($(back, '.tr-found-at'))).toMatch(/^2 \/ /);
+  expect(commands(o, 'findTrade')).toHaveLength(1);
+  await click(act(back, 'found-close')[0]!);
+  expect($$(back, '.tr-find input:checked')).toHaveLength(1);
+  visit($(back, '.tr-find .tr-add-name a.plink'));
+  o.app.setSummary({ ...o.app.summary! });
+  const fresh = await tradesAt(o, ['find']);
+  expect($$(fresh, '.tr-find input:checked')).toHaveLength(0);
+  expect(fresh.querySelector('.tr-sheet')).toBeNull();
+});

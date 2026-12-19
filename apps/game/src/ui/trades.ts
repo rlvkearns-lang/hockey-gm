@@ -58,6 +58,13 @@ type Answer = { kind: 'propose' | 'ask' | 'moving' | 'accept' | 'rule'; yes?: bo
 /** The small red mark of a contract that weighs on him. */
 const overMark = (over: boolean | undefined): HTMLElement | null => (over === true ? h('span', { class: 'tr-over', role: 'img', 'aria-label': 'Contract' }, '$') : null);
 type Found = { team: string; teamName: string; card: CardView }[];
+// A profile detour only. Replacing the summary (sim, trade, load, new game)
+// invalidates the preview without writing anything to the save.
+const findReturns = new WeakMap<App, {
+  summary: App['summary']; keys: string[]; view: TableView; query: string;
+  offers: Found | null; index: number;
+}>();
+
 
 /** A GM's line made to be asked of the AI: the page's `SaidLine` is the one that is kept up to date. */
 const live = (s: SaidLine) => ({
@@ -109,6 +116,28 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   const user = v.mine.id;
   // The deal is kept for this game (this team, seed and season) while the GM looks at a player; a new game or a load drops it (the client does).
   const gameKey = `${user}|${app.summary?.seed ?? ''}|${app.summary?.season ?? ''}`;
+  let findQuery = '';
+  const returning = findReturns.get(app);
+  findReturns.delete(app);
+  if (section === 'find' && returning && returning.summary === app.summary) {
+    const available = new Set(rowsOf(v.mine).filter(r => r.blocked === undefined).map(r => keyOf(r.asset)));
+    for (const key of returning.keys) if (available.has(key)) findTicked.add(key);
+    Object.assign(findView, returning.view);
+    findQuery = returning.query;
+    if (findTicked.size === returning.keys.length) {
+      found = returning.offers;
+      foundAt = returning.index;
+    }
+  }
+  const rememberFind = (e: MouseEvent): void => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || !(e.target instanceof Element)) return;
+    const link = e.target.closest('a.plink');
+    if (!link || busy) return;
+    const slide = link.closest('.tr-found > li');
+    const index = slide?.parentElement ? Array.from(slide.parentElement.children).indexOf(slide) : foundAt;
+    findReturns.set(app, { summary: app.summary, keys: [...findTicked], view: { ...findView },
+      query: findQuery, offers: found, index });
+  };
   /** The deal's own address: its offer, its team, or the plain one. */
   const dealAddress = (): string => (origin !== null ? `#/trades/offer/${origin}` : team === null ? '#/trades' : `#/trades/${team}`);
   /** The address of what is on screen. */
@@ -474,17 +503,49 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   function findSection(): HTMLElement {
     const t = v.mine;
     const done = h('button', { type: 'button', class: 'primary', 'data-act': 'find' });
-    const count = (): void => { done.textContent = findTicked.size === 0 ? 'Find' : `Find · ${findTicked.size}`; (done as HTMLButtonElement).disabled = findTicked.size === 0 || busy; };
+    const selected = h('div', { class: 'tr-package', 'aria-label': 'Selected assets' });
+    const count = (): void => {
+      done.textContent = findTicked.size ? 'Find · ' + findTicked.size : 'Find';
+      (done as HTMLButtonElement).disabled = !findTicked.size || busy;
+      selected.replaceChildren(...rowsOf(t).filter(r => findTicked.has(keyOf(r.asset))).map(r =>
+        h('button', { type: 'button', class: 'mini', disabled: busy, 'aria-label': 'Remove ' + r.text,
+          onclick: () => { findTicked.delete(keyOf(r.asset)); paint(); } }, r.text, ' ×')));
+    };
     count();
     done.addEventListener('click', () => {
       const assets = rowsOf(t).filter((r) => findTicked.has(keyOf(r.asset))).map((r) => r.asset);
       if (assets.length === 0) return;
       void run(() => app.client.findTrade(assets), (r) => { found = r.refused !== undefined ? null : r.found ?? []; findRule = r.refused ?? null; foundAt = 0; }, true);
     });
-    return h('section', { class: 'tr-find panel' },
+    const empty = h('div', { role: 'status', class: 'muted' });
+    const search = h('input', { type: 'search', placeholder: 'Player, prospect or pick',
+      'aria-label': 'Search trade assets', value: findQuery });
+    const panel = h('section', { class: 'tr-find panel' },
       h('div', { class: 'panel-head' }, h('h2', null, 'Find a trade'), done),
       findRule === null ? null : h('p', { class: 'trade-rule', 'data-rule': '' }, findRule),
+      selected, search, empty,
       ...assetTable({ act: 'find-pick', t, players: t.players, prospects: t.prospects, picks: t.picks, taken: new Set(), onBlock: new Set(v.myBlock), sel: findTicked, view: findView, onCount: count }));
+    panel.addEventListener('click', rememberFind, true);
+    const normalize = (x: string) => x.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+    const labels = new Map(rowsOf(t).map(r => [keyOf(r.asset), normalize([r.text, r.sub, r.player?.pos].join(' '))]));
+    const filter = (): void => {
+      const terms = normalize(findQuery).trim().split(/\s+/);
+      let total = 0;
+      for (const group of panel.querySelectorAll<HTMLElement>('.tr-add-group')) {
+        let shown = 0;
+        for (const row of group.querySelectorAll<HTMLElement>('li[data-key]')) {
+          const label = labels.get(row.dataset.key!) ?? '';
+          row.hidden = !terms.every(term => label.includes(term));
+          if (!row.hidden) shown++;
+        }
+        group.hidden = !shown;
+        total += shown;
+      }
+      empty.textContent = total || !findQuery.trim() ? '' : 'No matches';
+    };
+    search.addEventListener('input', () => { findQuery = search.value; filter(); });
+    filter();
+    return panel;
   }
 
   /** The window of offers from Find a trade: one at a time, the arrows (or a swipe) to the next. */
@@ -518,6 +579,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
           list.length === 0 ? null : h('div', { class: 'tr-sheet-nav' }, prev, at, next),
           h('button', { type: 'button', class: 'mini', 'data-act': 'found-close', 'aria-label': 'Close', onclick: close }, '\u00d7')),
         list.length === 0 ? h('p', { class: 'empty' }, 'No offers') : track));
+    box.addEventListener('click', rememberFind, true);
     box.addEventListener('click', (e) => { if (e.target === box) close(); });
     queueMicrotask(() => { show(foundAt, false); try { (list.length === 0 ? box.querySelector<HTMLElement>('[data-act="found-close"]') : track)?.focus({ preventScroll: true }); } catch { /* ignore */ } });
     return box;
