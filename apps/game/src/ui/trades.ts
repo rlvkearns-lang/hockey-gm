@@ -420,7 +420,14 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       })));
   }
 
+  function assetValue(r: AssetRow, peak: number): HTMLElement {
+    const bar = h('i');
+    bar.style.width = `${Math.max(0, Math.min(100, (100 * r.value) / peak))}%`;
+    return h('span', { class: 'tr-add-value num' }, h('span', { class: 'tr-vbar', 'aria-hidden': 'true' }, bar), overMark(r.over), String(r.value));
+  }
+
   function blockSection(): HTMLElement {
+    const peak = Math.max(1, ...v.mine.players.map((r) => r.value));
     const mineRows = v.mine.players.filter((p) => v.myBlock.includes((p.asset as { id: string }).id));
     const toggle = (man: AssetRow, on: boolean): void => {
       void run(() => app.client.tradeBlock((man.asset as { id: string }).id, on), (r) => { if (r.refused !== undefined) app.status(r.refused); }, true);
@@ -429,7 +436,10 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       h('div', { class: 'panel-head' }, h('h2', null, 'Your trade block'),
         h('a', { href: '#/trades/add/block', class: 'link', 'data-act': 'block-add', onclick: (e: Event) => { e.preventDefault(); if (!busy) go({ add: 'block' }); } }, '+ Add')),
       mineRows.length === 0 ? null : h('ul', { class: 'tr-list' }, ...mineRows.map((p) => h('li', { class: 'tr-block-row' },
-        h('span', { class: 'tr-row-main' }, h('b', null, assetName(p.asset, p.text)), h('span', { class: 'muted num' }, p.sub)),
+        h('span', { class: 'tr-row-main' }, h('b', null, assetName(p.asset, p.text)), h('span', { class: 'muted num' }, p.sub),
+          p.player?.potential ? potStars(p.player.potential.stars, p.player.potential) : null,
+          p.player && p.player.pos !== 'G' ? h('span', { class: 'num' }, `${p.player.g} G · ${p.player.a} A · ${p.player.pts} PTS`) : null,
+          assetValue(p, peak)),
         h('button', { type: 'button', class: 'mini', 'data-act': 'block-remove', 'data-id': (p.asset as { id: string }).id, 'aria-label': `Take ${p.text} off the block`, disabled: busy, onclick: () => toggle(p, false) }, '×')))));
   }
 
@@ -546,11 +556,6 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
         onchange: (e: Event) => { if ((e.currentTarget as HTMLInputElement).checked) o.sel.add(key); else o.sel.delete(key); o.onCount(); },
       });
     };
-    const value = (r: AssetRow): HTMLElement => {
-      const bar = h('i');
-      bar.style.width = `${Math.max(0, Math.min(100, (100 * r.value) / peak))}%`;
-      return h('span', { class: 'tr-add-value num' }, h('span', { class: 'tr-vbar', 'aria-hidden': 'true' }, bar), overMark(r.over), String(r.value));
-    };
     const name = (r: AssetRow): HTMLElement => h('span', { class: 'tr-add-name' },
       assetName(r.asset, r.text),
       o.onBlock.has(idOf(r)) ? h('span', { class: 'tr-dot block', role: 'img', 'aria-label': 'On the block', title: 'On the block' }) : null,
@@ -583,7 +588,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       }, c.label)));
     const playerRow = (r: AssetRow): HTMLElement => {
       const d = r.player;
-      return h('li', { class: rowClass(r), 'data-key': keyOf(r.asset) }, tick(r), name(r), value(r), h('span', { class: 'tr-add-meta' },
+      return h('li', { class: rowClass(r), 'data-key': keyOf(r.asset) }, tick(r), name(r), assetValue(r, peak), h('span', { class: 'tr-add-meta' },
         h('span', { class: 'tr-col-pos' }, d?.pos ?? ''), h('span', { class: 'tr-col-age num' }, d === undefined ? '' : String(d.age)),
         h('span', { class: 'tr-col-ovr num' }, d === undefined ? '' : String(d.ovr)),
         h('span', { class: 'tr-col-pot' }, d?.potential ? potStars(d.potential.stars, d.potential) : ''),
@@ -593,7 +598,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
         h('span', { class: 'tr-col-a num' }, d === undefined ? '' : d.pos === 'G' ? '\u2014' : String(d.a)),
         h('span', { class: 'tr-col-p num' }, d === undefined ? '' : d.pos === 'G' ? '\u2014' : String(d.pts))));
     };
-    const plainRow = (r: AssetRow): HTMLElement => h('li', { class: `${rowClass(r)} tr-add-plain`, 'data-key': keyOf(r.asset) }, tick(r), name(r), value(r), h('span', { class: 'muted num tr-add-sub' }, r.sub));
+    const plainRow = (r: AssetRow): HTMLElement => h('li', { class: `${rowClass(r)} tr-add-plain`, 'data-key': keyOf(r.asset) }, tick(r), name(r), assetValue(r, peak), h('span', { class: 'muted num tr-add-sub' }, r.sub));
     const group = (title: string, rows: AssetRow[], row: (r: AssetRow) => HTMLElement, top: HTMLElement | null = null): HTMLElement | null =>
       rows.length === 0 ? null : h('section', { class: 'tr-add-group' }, h('h2', null, title), h('div', { class: 'tr-add-scroll' }, top, h('ul', { class: 'tr-add-list' }, ...rows.map(row))));
     return [
