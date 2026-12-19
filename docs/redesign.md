@@ -79,3 +79,9 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [x] #/trades/find and #/trades/add/* show mobile value bars, contract term and G/A/PTS. Checked Team-Colours.pdf and Performance.pdf.
 - [x] npm install, typecheck, all 70 trades.test.ts cases with 5 GB heap, build:single and diff check. Local standalone Chromium with new VAN games at 390 px touch and 1440 px desktop. Searched, selected, visited a profile, found offers, inspected the second offer's player, returned and removed the selection. No page overflow. External requests blocked.
 - [ ] Check rapid Back before profile load finishes (one premature browser return lost the selection), prospect and mixed-pick trips, light theme, portraits and older saves. Reconcile pending PRs after season integration. Full suites and remaining route checklist still pending.
+
+### Dec 19 · Trade searches and rapid Back
+- Integrated season 96702f394e03742a76804fa4d8af4aed20ffa531 unchanged at both checks. Continued #2 from 23bbf36. #1 cap panels, #3 roadmap, #4 and #5 trade gameplay still open and separate.
+- [x] #/trades/find keeps player and pick through overlapping Back renders. #/trades/add/block, mine and theirs share accent-insensitive asset search. #/trades/blocks uses the row width for relative value.
+- [x] npm install, typecheck, build:single, 72 trade UI tests with 5 GB heap, diff check. Fresh offline VAN games on local standalone Chromium at 390 px touch and 1440 px desktop. Quick profile Back kept both selections. Filtered block, checked Hronek, searched to zero results, restored and added him without overflow.
+- [ ] Prospect detours, light theme, portrait integration, older saves, remaining routes and full suites still pending.

@@ -117,8 +117,16 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   // The deal is kept for this game (this team, seed and season) while the GM looks at a player; a new game or a load drops it (the client does).
   const gameKey = `${user}|${app.summary?.seed ?? ''}|${app.summary?.season ?? ''}`;
   let findQuery = '';
+  let addQuery = '';
   const returning = findReturns.get(app);
-  findReturns.delete(app);
+  // Concurrent route draws can finish out of order. Consume the snapshot
+  // on interaction with the mounted page, not in a discarded render.
+  if (returning) {
+    const release = () => { if (findReturns.get(app) === returning) findReturns.delete(app); };
+    root.addEventListener('click', release, { capture: true, once: true });
+    root.addEventListener('input', release, { capture: true, once: true });
+    root.addEventListener('keydown', release, { capture: true, once: true });
+  }
   if (section === 'find' && returning && returning.summary === app.summary) {
     const available = new Set(rowsOf(v.mine).filter(r => r.blocked === undefined).map(r => keyOf(r.asset)));
     for (const key of returning.keys) if (available.has(key)) findTicked.add(key);
@@ -152,7 +160,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     const from = here();
     if (to.section !== undefined) section = to.section;
     addTo = to.add ?? null;
-    if (addTo !== null) { ticked.clear(); addView.chip = 'All'; addView.sort = { key: 'value', up: false }; addFrom = from; }
+    if (addTo !== null) { ticked.clear(); addQuery = ''; addView.chip = 'All'; addView.sort = { key: 'value', up: false }; addFrom = from; }
     paint();
     const next = here();
     if (next !== from) app.go(next);
@@ -369,7 +377,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       v = fresh; team = next; wanted = undefined;
       for (const a of gets) labels.delete(keyOf(a));
       gets = []; loaded = null; origin = null; chk = null; ans = null; found = null;
-      if (addTo === 'theirs') { ticked.clear(); addView.chip = 'All'; addView.sort = { key: 'value', up: false }; addFrom = null; }
+      if (addTo === 'theirs') { ticked.clear(); addQuery = ''; addView.chip = 'All'; addView.sort = { key: 'value', up: false }; addFrom = null; }
       keep();
       await recheck();
       if (n === pickSeq) paint();
@@ -526,10 +534,15 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       selected, search, empty,
       ...assetTable({ act: 'find-pick', t, players: t.players, prospects: t.prospects, picks: t.picks, taken: new Set(), onBlock: new Set(v.myBlock), sel: findTicked, view: findView, onCount: count }));
     panel.addEventListener('click', rememberFind, true);
+    filterAssets(panel, t, search, empty, value => { findQuery = value; });
+    return panel;
+  }
+
+  function filterAssets(panel: HTMLElement, t: TradeTeam, search: HTMLInputElement, empty: HTMLElement, update: (value: string) => void): void {
     const normalize = (x: string) => x.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
     const labels = new Map(rowsOf(t).map(r => [keyOf(r.asset), normalize([r.text, r.sub, r.player?.pos].join(' '))]));
     const filter = (): void => {
-      const terms = normalize(findQuery).trim().split(/\s+/);
+      const terms = normalize(search.value).trim().split(/\s+/);
       let total = 0;
       for (const group of panel.querySelectorAll<HTMLElement>('.tr-add-group')) {
         let shown = 0;
@@ -541,11 +554,10 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
         group.hidden = !shown;
         total += shown;
       }
-      empty.textContent = total || !findQuery.trim() ? '' : 'No matches';
+      empty.textContent = total || !search.value.trim() ? '' : 'No matches';
     };
-    search.addEventListener('input', () => { findQuery = search.value; filter(); });
+    search.addEventListener('input', () => { update(search.value); filter(); });
     filter();
-    return panel;
   }
 
   /** The window of offers from Find a trade: one at a time, the arrows (or a swipe) to the next. */
@@ -687,15 +699,20 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     const count = (): void => { done.textContent = side === 'block' ? `Add ${ticked.size} to block` : `Add ${ticked.size}`; (done as HTMLButtonElement).disabled = ticked.size === 0 || busy; };
     count();
     const back = side === 'block' ? { label: '\u2039 Trade block', to: { section: 'blocks' as Section }, href: '#/trades/blocks' } : { label: '\u2039 Deal', to: { section: 'build' as Section }, href: dealAddress() };
-    return h('section', { class: `tr-addpage panel ${side}` },
+    const search = h('input', { type: 'search', placeholder: side === 'block' ? 'Player or position' : 'Player, prospect or pick',
+      'aria-label': 'Search available assets', value: addQuery });
+    const empty = h('div', { role: 'status', class: 'muted' });
+    const panel = h('section', { class: `tr-addpage panel ${side}` },
       h('a', { href: back.href, class: 'back-link', 'data-act': 'add-back', onclick: (e: Event) => { e.preventDefault(); leaveAdd(back.to.section, true); } }, back.label),
       h('div', { class: 'tr-add-top' },
         side === 'theirs' ? teamStepper() : null,
         h('div', { class: 'tr-add-team' }, teamHead(t.id, 'tr-team-big'),
           h('span', { class: 'mono-line tr-standing' }, standingOf(t.id)),
           h('span', { class: 'mono-line' }, [capM(t.capSpace, 1), t.direction].filter((x) => x !== '').join(' \u00b7 '))),
-        done),
+        done), search, empty,
       ...assetTable({ act: `add-${side}`, t, players, prospects: side === 'block' ? [] : t.prospects, picks: side === 'block' ? [] : t.picks, taken: inDeal, onBlock, sel: ticked, view: addView, onCount: count }));
+    filterAssets(panel, t, search, empty, value => { addQuery = value; });
+    return panel;
   }
 
   /** Off the Add page to the deal or the block: a step back when it was opened from there on this visit, else the address is renamed (or, for the link, a new step). */

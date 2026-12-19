@@ -1724,3 +1724,30 @@ it('Find keeps a filtered package and the inspected offer across a profile, but 
   expect($$(fresh, '.tr-find input:checked')).toHaveLength(0);
   expect(fresh.querySelector('.tr-sheet')).toBeNull();
 });
+
+it('two Find draws during Back can both restore a mixed selection', async () => {
+  const o = open('start');
+  const root = await tradesAt(o, ['find']);
+  const boxes = act<HTMLInputElement>(root, 'find-pick');
+  for (const kind of ['p:', 'k:']) await click(boxes.find(b => !b.disabled && b.dataset.id!.startsWith(kind))!);
+  const link = $(root, '.tr-find .tr-add-name a.plink');
+  link.addEventListener('click', e => e.preventDefault());
+  link.click();
+  const pages = await Promise.all([tradesAt(o, ['find']), tradesAt(o, ['find'])]);
+  for (const p of pages) expect($$(p, '.tr-find input:checked')).toHaveLength(2);
+  await click($(pages[1]!, '.tr-package button'));
+  expect($$(await tradesAt(o, ['find']), '.tr-find input:checked')).toHaveLength(0);
+});
+
+it('block search keeps checked names through filtering and sorting', async () => {
+  const root = await tradesAt(open('start'), ['add', 'block']);
+  const search = $<HTMLInputElement>(root, '.tr-addpage input[type=search]');
+  await click(act<HTMLInputElement>(root, 'add-block').find(b => !b.disabled)!);
+  search.value = 'zzzzzz';
+  search.dispatchEvent(new Event('input'));
+  expect(text($(root, '.tr-addpage [role=status]'))).toBe('No matches');
+  search.value = '';
+  search.dispatchEvent(new Event('input'));
+  await click($(root, '.tr-addpage [data-sort=value]'));
+  expect($$(root, '.tr-addpage input:checked')).toHaveLength(1);
+});
