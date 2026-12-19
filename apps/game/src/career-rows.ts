@@ -3,7 +3,7 @@
  * for the save's first season, the save's seasons, this season so far, and a Career row of the lot. One table for the
  * regular season, one for the playoffs; each holds only what there is.
  */
-import { seasonLines, type CareerBook, type CareersFile, type GoalieLine, type LeagueState, type SkaterLine } from '@hockey/league';
+import { seasonLines, type CareerBook, type CareersFile, type GoalieLine, type LeaguePlayer, type LeagueState, type SkaterLine } from '@hockey/league';
 import { decimal, monthDay, pct3, signed, toi } from './format';
 import type { CareerRow, PlayerView } from './protocol';
 
@@ -37,8 +37,7 @@ function totalRow(goalie: boolean, lines: Line[]): CareerRow {
 }
 
 /** The real part-season the league file holds for the save's first season (the entry with a `through` date), as a row. */
-function partRow(st: LeagueState, goalie: boolean, id: string): CareerRow | null {
-  const p = st.clubs.flatMap((c) => c.players).find((x) => x.id === id);
+function partRow(p: LeaguePlayer | undefined, goalie: boolean): CareerRow | null {
   const s = p?.realSeasons?.find((x) => x.through !== undefined);
   if (s === undefined || s.through === undefined || s.gp === 0) return null;
   const label = `${s.season} (real, to ${monthDay(s.through)})`;
@@ -51,8 +50,9 @@ function partRow(st: LeagueState, goalie: boolean, id: string): CareerRow | null
 
 /** The table of `id` (a man on a team or one who has retired); `real` is the careers file, absent when the page has none. */
 export function careerRows(st: LeagueState, real: CareersFile | undefined, id: string): PlayerView['career'] {
-  const onTeam = st.clubs.flatMap((c) => c.players).find((x) => x.id === id);
-  const position = onTeam?.position ?? st.offseason?.retired.find((r) => r.id === id)?.position ?? st.alumni?.[id]?.position ?? '';
+  const player = st.clubs.flatMap((c) => c.players).find((x) => x.id === id)
+    ?? st.freeAgents?.find((f) => f.player.id === id)?.player;
+  const position = player?.position ?? st.offseason?.retired.find((r) => r.id === id)?.position ?? st.alumni?.[id]?.position ?? '';
   const goalie = position === 'G';
   const sim = st.careers?.[id];
   // This season's books, while the season is open (a closed season is already in `careers`).
@@ -62,12 +62,12 @@ export function careerRows(st: LeagueState, real: CareersFile | undefined, id: s
     const rows: CareerRow[] = [];
     const lines: Line[] = [];
     let part: CareerRow | null = null;
-    if (which === 'r') part = partRow(st, goalie, id);
+    if (which === 'r') part = partRow(player, goalie);
     for (const l of real?.players[id]?.[which] ?? []) { rows.push(rowOf(goalie, l, seasonLabel(l[0]), 'real')); lines.push(l); }
     if (part !== null) rows.push(part);
     for (const l of sim?.[which] ?? []) { rows.push(rowOf(goalie, l, seasonLabel(l[0]), 'sim')); lines.push(l); }
     for (const l of now?.[which] ?? []) { rows.push(rowOf(goalie, l, 'This season', 'now')); lines.push(l); }
-    if (lines.length === 0) return [];
+    if (lines.length === 0) return rows;
     rows.push(totalRow(goalie, lines));
     return rows;
   };
