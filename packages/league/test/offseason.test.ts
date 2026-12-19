@@ -275,6 +275,16 @@ describe('rookies', () => {
     expect(c.offseason!.rookies.filter((r) => r.club === 'TOR' && r.position === 'G').length).toBeGreaterThanOrEqual(3);
   });
 
+  it('records automatic renewals once in leagues without a market', () => {
+    const closed = closeSeason(done);
+    const reloaded = loadFromJson(saveToJson(startNextSeason(closed)));
+    expect(closed.offseason!.resigned.length).toBeGreaterThan(0);
+    for (const r of closed.offseason!.resigned) {
+      expect(reloaded.contractHistory?.filter(entry => entry.id === r.id && entry.season === reloaded.season))
+        .toEqual([{ id: r.id, team: r.club, years: r.years, capHit: r.capHit, season: reloaded.season }]);
+    }
+  });
+
   it('keeps each rookie’s actual agreement through rollover and reload', () => {
     const closed = closeSeason(done);
     const next = loadFromJson(saveToJson(startNextSeason(closed)));

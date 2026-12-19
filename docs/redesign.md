@@ -3,6 +3,7 @@
 Check each route after desktop and phone play, including older saves. Compare origin/season before integration.
 
 ## Features
+- [x] Settings on New game, desktop rail and mobile Menu. Dark, Light and System, spacing, portraits and draft pace. Verified live switching, reload and offline play in Chromium.
 - [x] Initial shared theme, Home and Lineup (ef458cc)
 - [ ] Verify selected colours, contrast, fonts, team logos, G/A/PTS, goalie GP/SV%/GAA and chemistry across phases
 - [ ] Player banner and headshots (offline logo tested, online source still needs verification)

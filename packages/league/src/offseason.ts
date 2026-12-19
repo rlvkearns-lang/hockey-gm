@@ -509,6 +509,11 @@ export function openSummer(state: LeagueState, opts?: { staff?: boolean }): Leag
     retired, risers: [], fallers: [], rookies: [], resigned: [], holes,
   };
   summary.resigned = rollContracts(st);
+  // Without the market these renewals bypass signTo.
+  if (summary.resigned.length) {
+    st.contractHistory = [...(st.contractHistory ?? []), ...summary.resigned.map(({ id, club, years, capHit }) =>
+      ({ id, team: club, years, capHit, season: summary.next }))];
+  }
   if (st.market !== undefined) st.market = { ...st.market, step: 'season', day: 0, bids: [], offers: [], signed: [], talks: [], unqualified: [], directions: directionsOf(st) };
   st.history.push(entry);
   summary.awards = awards;

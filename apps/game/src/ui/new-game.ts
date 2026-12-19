@@ -1,3 +1,4 @@
+import { settingsButton } from './settings';
 /** New game: the 32 clubs by conference and division (Vancouver picked), a seed, Start; or load a save file. */
 import { dateShort } from '../format';
 import type { ClubTag } from '../protocol';
@@ -31,7 +32,18 @@ export async function newGamePage(app: App, root: HTMLElement): Promise<void> {
   const seed = h('input', { type: 'number', name: 'seed', id: 'seed', min: 0, step: 1, value: Math.floor(Math.random() * 1e9), inputmode: 'numeric' });
   const start = h('button', { type: 'button', class: 'primary big', id: 'start' }, 'Start the season');
   const warn = app.summary !== null ? h('p', { class: 'note' }, 'Starting a new game replaces the game in progress.') : null;
+  const identity = h('div', { class: 'selected-team', 'aria-live': 'polite' });
+  function preview(id: string): void {
+    const club = clubs.find(c => c.id === id);
+    if (!club) return;
+    form.style.setProperty('--team', club.colour);
+    identity.replaceChildren(logoMark(id, 'l') ?? chip(id),
+      h('div', null, h('span', { class: 'mono-line' }, club.division), h('strong', null, club.name)));
+  }
+  preview(preset);
+  grid.addEventListener('change', e => { if (e.target instanceof HTMLInputElement) preview(e.target.value); });
   form.append(
+    identity,
     grid,
     h('div', { class: 'start-row' },
       h('label', { for: 'seed', class: 'seed' }, 'Seed ', seed),
@@ -70,7 +82,7 @@ export async function newGamePage(app: App, root: HTMLElement): Promise<void> {
   const cont = auto !== null && app.summary === null ? savedGameRow(app, auto) : null;
 
   root.append(
-    h('h1', null, 'New game'),
+    h('div', { class: 'page-head' }, h('h1', null, 'New game'), settingsButton()),
     section('Your team', form),
     section('Or load a saved game',
       cont,

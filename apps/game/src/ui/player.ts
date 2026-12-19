@@ -1,3 +1,4 @@
+import { showPhotos } from './settings';
 /**
  * Player (#/player/<id>): position, age, overall, style, badges and contract; ratings by group; the Seasons table (real and
  * simulated, regular season and playoffs); his awards; the game log. A retired man gets the Seasons table and awards only.
@@ -19,7 +20,7 @@ function portrait(v: PlayerView): HTMLElement | null {
   const mark = team ? logoMark(team, 'l') : null;
   if (!v.nhlId && !mark) return null;
   const frame = h('div', { class: 'pl-photo' }, mark ?? v.name.slice(0, 1));
-  if (v.nhlId) {
+  if (v.nhlId && showPhotos()) {
     const photo = new Image();
     photo.alt = '';
     photo.referrerPolicy = 'no-referrer';

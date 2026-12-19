@@ -1,3 +1,4 @@
+import { settingsButton } from './settings';
 /**
  * The persistent chrome: the side rail (wide) with the team's name, record, place and date and the menu; the top bar with the sim
  * buttons as the phase allows and a progress bar while a sim runs; the bottom bar on a phone. Hash routes: #/home, #/standings[/division|wildcard|league],
@@ -116,7 +117,7 @@ export function topBar(onSim: (stop: SimStop) => void, onStart: () => void): Top
     bar,
   );
   const railNav = h('nav', { class: 'nav rail-nav', 'aria-label': 'Pages' });
-  const rail = h('div', { class: 'rail' }, railId.el, railNav);
+  const rail = h('div', { class: 'rail' }, railId.el, railNav, settingsButton());
   const bbar = h('nav', { class: 'bbar', 'aria-label': 'Main' });
   const folded = loadFolded();
   let last: { s: Summary | null; route: string } = { s: null, route: '' };
