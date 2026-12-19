@@ -366,7 +366,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
             case 'findTrade': {
               state = before;
               // Preview packages without contacting a GM or changing a draft.
-              const deals = msg.acquire ? whatItTakes(before, msg.player)
+              const deals = msg.acquire ? whatItTakes(before, 'pick' in msg ? msg : msg.player)
                 : bestOffersFor(before, msg.assets, 5, msg.exact).map(o => o.deal);
               if (typeof deals === 'string') extra.refused = deals;
               else extra.found = deals.map(deal => ({

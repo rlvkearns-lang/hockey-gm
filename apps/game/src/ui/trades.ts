@@ -520,6 +520,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       const first = assets[0];
       if (!first) return;
       const search = () => {
+        if (buying && first.kind === 'pick') return app.client.acquirePick(t.id, first);
         if (buying && first.kind === 'player') return app.client.acquirePlayer(first.id);
         if (!assets.some(a => a.kind === 'player' && retained.has(a.id))) return app.client.findTrade(assets);
         return app.client.findTrade(assets.map(a => a.kind === 'player' ? withKeep(a, retained.get(a.id) ?? 0) : a), true);
@@ -529,7 +530,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     return h('section', { class: 'tr-find panel' },
       h('div', { class: 'panel-head' }, h('h2', null, 'Find a trade'), done), controls, rule, summary,
       ...assetTable({ act: buying ? 'acquire-pick' : 'find-pick', t, players: t.players, prospects: buying ? [] : t.prospects,
-        picks: buying ? [] : t.picks, taken: new Set(), onBlock: new Set(v.myBlock), sel, view: buying ? targetView : findView, onCount: count }));
+        picks: t.picks, taken: new Set(), onBlock: new Set(v.myBlock), sel, view: buying ? targetView : findView, onCount: count }));
   }
 
   /** The window of offers from Find a trade: one at a time, the arrows (or a swipe) to the next. */
@@ -600,7 +601,9 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     const picks = o.picks.slice().sort(byValue);
     const order = ['LW', 'C', 'RW', 'LD', 'RD', 'D', 'G'];
     const positions = [...new Set(players.map((r) => r.player?.pos ?? '').filter((x) => x !== ''))].sort((a, b) => order.indexOf(a) - order.indexOf(b));
-    const chips = ['All', ...positions, ...(prospects.length > 0 ? ['Prospects'] : []), ...(picks.length > 0 ? ['Picks'] : [])];
+    const find = o.act === 'find-pick' || o.act === 'acquire-pick';
+    const pickChip = picks.length ? ['Picks'] : [];
+    const chips = ['All', ...(find ? pickChip : []), ...positions, ...(prospects.length ? ['Prospects'] : []), ...(find ? [] : pickChip)];
     if (!chips.includes(view.chip)) view.chip = 'All';
     const peak = Math.max(1, ...[...players, ...prospects, ...picks].map((r) => r.value));
     const tick = (r: AssetRow): HTMLElement => {

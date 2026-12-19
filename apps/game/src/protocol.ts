@@ -153,6 +153,7 @@ export type Request =
   | { type: 'whoMoving'; team: string }
   | { type: 'findTrade'; assets: Asset[]; exact?: boolean; acquire?: false }
   | { type: 'findTrade'; acquire: true; player: string }
+  | { type: 'findTrade'; acquire: true; team: string; pick: Extract<Asset, { kind: 'pick' }> }
   /** `offer` is the offer's id (a request's own `id` is taken by the message envelope). */
   | { type: 'answerOffer'; offer: number; accept: boolean }
   | { type: 'tradeBlock'; player: string; on: boolean }

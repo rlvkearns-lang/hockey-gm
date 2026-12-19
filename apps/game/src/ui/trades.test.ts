@@ -85,6 +85,7 @@ function open(key: string) {
       whatItTakes: (player: string) => ask<TradeReply>({ type: 'whatItTakes', player }),
       whoMoving: (team: string) => ask<TradeReply>({ type: 'whoMoving', team }),
       findTrade: (assets: Asset[], exact?: boolean) => ask<TradeReply>({ type: 'findTrade', assets, ...(exact ? { exact } : {}) }),
+      acquirePick: (team: string, pick: Extract<Asset, { kind: 'pick' }>) => ask<TradeReply>({ type: 'findTrade', acquire: true, team, pick }),
       acquirePlayer: (player: string) => ask<TradeReply>({ type: 'findTrade', acquire: true, player }),
       answerOffer: (offer: number, accept: boolean) => ask<TradeReply>({ type: 'answerOffer', offer, accept }),
       tradeBlock: (player: string, on: boolean) => ask<TradeReply>({ type: 'tradeBlock', player, on }),
@@ -565,6 +566,28 @@ describe('asking', () => {
     await click($(men[0]!, '[data-act="load"]'));
     expect(theirBox(root)).toHaveLength(1);
     expect(text(theirBox(root)[0]!)).toContain(block[0]!.name);
+  });
+
+  it('shops a pick and searches for a pick held by another team', async () => {
+    const o = open('start');
+    const root = await tradesAt(o, ['find']);
+    await click($(root, '[data-chip="Picks"]'));
+    const mine = act<HTMLInputElement>(root, 'find-pick').find(b => !b.disabled)!;
+    expect(mine.dataset.id).toMatch(/^k:/);
+    await click(mine);
+    await click(act(root, 'find')[0]!);
+    expect(commands(o, 'findTrade')[0]).toMatchObject({ assets: [{ kind: 'pick' }] });
+    await click(act(root, 'found-close')[0]!);
+    await click($(root, '.tr-flip button:nth-child(2)'));
+    pick($(root, '[aria-label="Acquire from"]'), 'OTT');
+    await flush();
+    await click($(root, '[data-chip="Picks"]'));
+    const theirs = act<HTMLInputElement>(root, 'acquire-pick').find(b => !b.disabled)!;
+    const asset = trades(o, 'OTT').other!.picks.find(r => keyOf(r.asset) === theirs.dataset.id)!.asset;
+    await click(theirs);
+    await click(act(root, 'find')[0]!);
+    expect(commands(o, 'findTrade')[1]).toEqual({ type: 'findTrade', acquire: true, team: 'OTT', pick: asset });
+    expect($$(root, '.tr-found > li[data-team="OTT"]').length).toBeGreaterThan(0);
   });
 
   it('keeps the chosen retention and the shopping list across an acquisition search', async () => {

@@ -162,6 +162,9 @@ export class Client {
   whatItTakes(player: string): Promise<TradeReply> { return this.send({ type: 'whatItTakes', player }); }
   whoMoving(team: string): Promise<TradeReply> { return this.send({ type: 'whoMoving', team }); }
   findTrade(assets: Asset[], exact = false): Promise<TradeReply> { return this.send({ type: 'findTrade', assets, exact }); }
+  acquirePick(team: string, pick: Extract<Asset, { kind: 'pick' }>): Promise<TradeReply> {
+    return this.send({ type: 'findTrade', acquire: true, team, pick });
+  }
   acquirePlayer(player: string): Promise<TradeReply> { return this.send({ type: 'findTrade', player, acquire: true }); }
   answerOffer(offer: number, accept: boolean): Promise<TradeReply> { return this.send({ type: 'answerOffer', offer, accept }); }
   tradeBlock(player: string, on: boolean): Promise<TradeReply> { return this.send({ type: 'tradeBlock', player, on }); }

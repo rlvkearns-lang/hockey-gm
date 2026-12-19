@@ -357,3 +357,21 @@ it('reverse Find Trade previews legal packages without contacting the rival GM o
   }
   expect(snapshot()).toBe(before);
 }, 30000);
+
+it('prices a traded pick with its current owner and rejects the original team', () => {
+  const r = load('start');
+  const before = r.call<string>({ type: 'get', view: { kind: 'save' } });
+  const st = r.handler.state()!;
+  const k = st.trade!.picks.find(p => p.owner !== p.original && p.owner !== st.userClub && p.original !== st.userClub)!;
+  const pick = { kind: 'pick' as const, year: k.year, round: k.round, original: k.original };
+  const ask = (team: string) => r.call<TradeReply>({ type: 'findTrade', acquire: true, team, pick });
+  expect(ask(k.original).refused).toBe('Pick unavailable');
+  const offers = ask(k.owner).found!;
+  expect(offers.length).toBeGreaterThan(0);
+  for (const f of offers) {
+    expect(f.team).toBe(k.owner);
+    expect(f.card.deal.gets).toEqual([pick]);
+    expect(cannotTrade(st, f.card.deal)).toBeNull();
+  }
+  expect(r.call<string>({ type: 'get', view: { kind: 'save' } })).toBe(before);
+});

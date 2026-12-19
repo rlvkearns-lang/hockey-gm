@@ -332,16 +332,19 @@ const OWN = new Set(['No roster room', 'Too few to dress', 'Over the cap', 'He p
  * words when a rule bars the man himself (`He will not waive`, `His contract is ending`, `Cannot go straight back`); when every package the team would take
  * is stopped by the GM's own roster room, cap or dressing numbers (or by tonight's game), that rule's words.
  */
-export function whatItTakes(st: LeagueState, playerId: string): Deal[] | string {
+export function whatItTakes(st: LeagueState, wanted: string | { team: string; pick: Extract<Asset, { kind: 'pick' }> }): Deal[] | string {
   const user = st.userClub;
-  const team = holderOf(st, playerId);
-  if (st.trade === undefined || team === undefined || team.id === user) return 'Not for sale';
-  const target: Asset = { kind: 'player', id: playerId };
-  if (wontSell(st, team.id).has(playerId)) return 'Not for sale';
+  const team = typeof wanted === 'string' ? holderOf(st, wanted) : st.clubs.find(c => c.id === wanted.team);
+  if (!st.trade || !team || team.id === user) return 'Not for sale';
+  const target: Asset = typeof wanted === 'string' ? { kind: 'player', id: wanted } : wanted.pick;
+  if (target.kind === 'pick') {
+    // The original team and the current owner can differ. Reject a stale selection.
+    if (!ownAssets(st, team.id).some(a => assetKey(a) === assetKey(target))) return 'Pick unavailable';
+  } else if (wontSell(st, team.id).has(target.id)) return 'Not for sale';
   const probe = cannotTrade(st, { from: user, to: team.id, gives: [], gets: [target] });
   // A rule that bars the man himself is said in its own words (his clause, his ending contract, a man just got from the GM); the window and the rest are `Not for sale`.
   if (probe !== null && HIS.has(probe)) return probe;
-  if (heldFor(st, playerId)) return 'Not for sale';
+  if (target.kind === 'player' && heldFor(st, target.id)) return 'Not for sale';
   if (probe !== null && RULES.has(probe)) return 'Not for sale';
 
   const mine = untouchable(st, user);
