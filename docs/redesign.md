@@ -67,3 +67,8 @@ Check each route after desktop and phone play, including older saves. Compare or
 ### Dec 19 · Other blocks
 - Season still at integrated 96702f394e03742a76804fa4d8af4aed20ffa531. Redesign dce783f includes multi-asset tables and split stats. Pending #4 Shop/Acquire, retention, browsing and portraits overlap Trades. Reconcile after landing. #1 and #3 still open.
 - #/trades/blocks searches displayed listing details across teams and within the team filter. Node syntax and isolated stub checks passed for multiple terms, changing teams, no matches and clearing. Full game, phone, desktop, typecheck, suites and standalone rebuild pending (clone TLS failure and missing Chromium binary).
+
+### Dec 19 · Your trade block
+- Integrated season unchanged at 96702f394e03742a76804fa4d8af4aed20ffa531. #1 panels/cap, #3 roadmap, #4 and #5 trade flows pending. Keep #2 draft and reconcile after landing.
+- 4b73ad3 #/trades/blocks shows roster-relative value, displayed potential and skater G/A/PTS. Shared bar with Find and Add.
+- Typecheck and build:single passed with cached dependencies. Trade UI 67/69 passed before 2 GB heap exhaustion. Isolated block add/remove and five closing address/offer cases passed. Use NODE_OPTIONS=--max-old-space-size=4096 for full rerun. Full suites and desktop/phone gameplay pending (Chromium launcher missing binary).
