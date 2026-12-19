@@ -306,6 +306,7 @@ function signNew(st: LeagueState, retiredNames: readonly string[]): { rookies: O
     for (const p of c.players) have[groupKey(p)]++;
     return { have, miss: { G: Math.max(0, R.minimum.G - have.G), D: Math.max(0, R.minimum.D - have.D), F: Math.max(0, R.minimum.F - have.F) } };
   };
+  const agreements: NonNullable<LeagueState['contractHistory']> = [];
   const add = (c: ClubState, p0: LeaguePlayer, d0: Dev, rid: string, rnd: () => number): void => {
     let p = p0;
     // Market leagues: an entry deal is never under the league minimum of the coming season.
@@ -316,6 +317,7 @@ function signNew(st: LeagueState, retiredNames: readonly string[]): { rookies: O
     if (p.position !== 'G') d.habits = ownHabits(p, potentialOverall(p, d));
     dev[rid] = d;
     byId.set(c.id, { ...c, players: [...c.players, p] });
+    if (p.contract !== null) agreements.push({ id: p.id, team: c.id, season: next, years: p.contract.years.length, capHit: p.contract.capHit });
     rookies.push({ id: rid, name: p.name, club: c.id, age: p.age, position: p.position, overall: p.overall });
   };
   const arriveOne = (c: ClubState, pr: Prospect): void => {
@@ -423,6 +425,7 @@ function signNew(st: LeagueState, retiredNames: readonly string[]): { rookies: O
       st.market = { ...st.market, signed: st.market.signed.filter((x) => !out.has(x.id)) };
     }
   }
+  if (agreements.length) st.contractHistory = [...(st.contractHistory ?? []), ...agreements];
   return { rookies, released, added, holes };
 }
 
