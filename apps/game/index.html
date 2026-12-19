@@ -644,8 +644,11 @@ fieldset.tactic > p { margin: 8px 0 6px; }
 .pl-banner .big-ovr { margin-bottom:0; }
 .pl-photo { display:grid; place-items:center; width:104px; height:104px; border-radius:50%; overflow:hidden; background:#1B1E1F; margin-bottom:16px; }
 .pl-photo img:not(.logo) { width:100%; height:100%; object-fit:cover; }
-.pl-move { display:flex; align-items:center; flex-wrap:wrap; gap:12px; padding:12px 0; border-bottom:1px solid #ffffff20; }
-.pl-move time { margin-right:auto; font-variant-numeric:tabular-nums; }
+.pl-history { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%, 340px),1fr)); gap:0 24px; align-items:start; }
+.pl-history > section.panel { min-width:0; margin-top:0; }
+.pl-move { display:flex; align-items:center; flex-wrap:wrap; gap:6px 10px; padding:12px 0; font-variant-numeric:tabular-nums; }
+.pl-move + .pl-move { border-top:1px solid #ffffff20; }
+.pl-move > :first-child { margin-right:auto; }
 .pl-grid { display: grid; grid-template-columns: 290px minmax(0, 1fr); gap: 48px; align-items: start; }
 .pl-id h1 { font-size: 44px; line-height: .95; margin: 8px 0 10px; }
 .big-ovr { font: 700 72px/1 var(--serif); letter-spacing: -.01em; margin: 18px 0 12px; }
