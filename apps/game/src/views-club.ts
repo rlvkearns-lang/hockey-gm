@@ -156,7 +156,7 @@ export function linesView(st: LeagueState, clubId: string = st.userClub): LinesV
   const poGt = new Map(goalieTotals(st, { club: club.id, playoffs: true }).map((x) => [x.id, x]));
   const playoffLine = (id: string): LineOption['playoffs'] => {
     const s = poSk.get(id), g = poGt.get(id);
-    if (g !== undefined && g.gp > 0) return { gp: g.gp, g: 0, a: 0, wins: g.w, svPct: g.sa === 0 ? '' : pct3(g.savePct) };
+    if (g !== undefined && g.gp > 0) return { gp: g.gp, g: 0, a: 0, wins: g.w, gaa: decimal(g.gaa, 2), svPct: g.sa === 0 ? '' : pct3(g.savePct) };
     return s !== undefined && s.gp > 0 ? { gp: s.gp, g: s.g, a: s.a, wins: 0, svPct: '' } : null;
   };
   const option = (p: LeaguePlayer): LineOption => {
@@ -164,7 +164,7 @@ export function linesView(st: LeagueState, clubId: string = st.userClub): LinesV
     return {
       playoffs: playoffLine(p.id),
       id: p.id, name: p.name, position: p.position, shoots: isGoalie(p) ? (p.catches ?? 'L') : p.shoots, overall: wholeRating(p.overall), points: s?.p ?? 0, record: goalieLine(g), style: isGoalie(p) ? null : styleLabel(p.style), scratched: scratched.has(p.id), potential: potentialOf(st, p.id), trend: trendOf(st, p.id),
-      age: p.age, gp: s?.gp ?? g?.gp ?? 0, g: s?.g ?? 0, a: s?.a ?? 0, wins: g?.w ?? 0, svPct: g === undefined || g.sa === 0 ? '' : pct3(g.savePct),
+      age: p.age, gp: s?.gp ?? g?.gp ?? 0, g: s?.g ?? 0, a: s?.a ?? 0, wins: g?.w ?? 0, gaa: g?.gp ? decimal(g.gaa, 2) : '', svPct: g === undefined || g.sa === 0 ? '' : pct3(g.savePct),
       contract: contractShape(c),
     };
   };

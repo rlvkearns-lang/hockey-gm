@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
-<link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500;6..72,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
 <title>Hockey GM</title>
 <style>
 :root {
@@ -1572,6 +1572,50 @@ a.tl-man { color: var(--text); text-decoration: underline; text-decoration-color
   .tr-boxes { grid-template-columns: minmax(0, 1fr); }
   .tr-pick-team select { max-width: none; }
   .tr-recent li { grid-template-columns: 64px minmax(0, 1fr); }
+}
+
+/* Team theme. Keep the crest colour intact on borders and lift it for type. */
+:root {
+  --bg: #101212; --raised: #1B1E1F; --band: #131617; --hover: #262b2d;
+  --text: #f3f6f6; --muted: #b1bbbd; --dim: #a0abad; --faint: #919b9e;
+  --line: #303637; --line-strong: #475053;
+  --team: #718891; --accent: #bad0da; --accent-ink: #101212; --focus: var(--accent);
+  --sans: "DM Sans", system-ui, sans-serif;
+  --serif: "Space Grotesk", var(--sans);
+  --mono: "Space Grotesk", ui-monospace, monospace;
+}
+@supports (color: color-mix(in srgb, black, white)) {
+  :root { --accent: color-mix(in srgb, var(--team) 48%, white); }
+}
+body { font-variant-numeric: tabular-nums; }
+h1, h2, .headline { font-family: var(--serif); font-weight: 600; letter-spacing: -.025em; }
+.home-grid, .lines-grid { gap: clamp(14px, 1.6vw, 24px); }
+.home-grid .panel, .week, .lines .group {
+  background: var(--raised); border: 1px solid var(--line);
+  border-radius: 12px; min-width: 0;
+}
+.home-grid .panel, .lines .group { padding: clamp(10px, 1.2vw, 18px); margin-bottom: 16px; }
+.home-grid .panel-head { flex-wrap: wrap; }
+.home-grid .next-game, .week .wd:first-child {
+  background: linear-gradient(110deg, color-mix(in srgb, var(--team) 28%, var(--raised)), var(--raised));
+  box-shadow: inset 4px 0 var(--team);
+}
+.week .wd:first-child { border-radius: 11px 0 0 11px; }
+.week .wd:last-child { border-radius: 0 11px 11px 0; }
+.lines button.chip { border-radius: 8px; }
+.lines button.chip:not(.picked):not(:hover):not(.dragging) { background-color: var(--band); }
+.lines .chip-last, .goalie-rates {
+  color: var(--muted); font: 500 12px/1.4 var(--mono); white-space: normal; overflow-wrap: anywhere;
+}
+.goalie-rates { color: var(--accent); }
+.chips-switch button[aria-pressed="true"], .chips-phase button[aria-pressed="true"] {
+  color: var(--accent); border-color: var(--accent);
+}
+@media (max-width: 760px) {
+  .week-wrap { overflow-x: auto; }
+  .week { min-width: 580px; }
+  .lines .group { padding: 8px; }
+  .lines .chip-row { flex-wrap: wrap; gap: 4px; }
 }
 </style>
 </head>

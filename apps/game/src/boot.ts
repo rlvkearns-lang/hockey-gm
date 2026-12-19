@@ -9,7 +9,7 @@ import type { Summary } from './protocol';
 import { autosave, loadAutosave, resetStorageCheck, storageAvailable } from './store';
 import type { App, Page } from './ui/app';
 import { boxScorePage } from './ui/box-score';
-import { clear, clubName, h, setClubTags } from './ui/dom';
+import { clear, clubTag, clubName, h, setClubTags } from './ui/dom';
 import { homePage } from './ui/home';
 import { menuPage } from './ui/menu';
 import { NAV, topBar } from './ui/nav';
@@ -132,7 +132,11 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     storage: false,
     busy: false,
     from: null,
-    setSummary(s: Summary | null) { app.summary = s; cards.invalidate(); const r = parse().route; bar.update(s, navFor(r, app.from)); void syncTickers(); void syncFromWorker(app); },
+    setSummary(s: Summary | null) { app.summary = s;
+      const primary = s && clubTag(s.userClub)?.colour;
+      if (primary) document.documentElement.style.setProperty('--team', primary);
+      else document.documentElement.style.removeProperty('--team');
+      cards.invalidate(); const r = parse().route; bar.update(s, navFor(r, app.from)); void syncTickers(); void syncFromWorker(app); },
     refresh: () => { void route(); },
     sim: (stop) => sim(stop),
     startSeason: () => startSeason(),
