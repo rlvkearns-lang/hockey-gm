@@ -26,7 +26,8 @@ export type GoalieLine = [number, string, number, number, number, number, number
 /** A man's seasons, oldest first: `r` regular season, `p` playoffs. */
 export type CareerBook = { r: (SkaterLine | GoalieLine)[]; p: (SkaterLine | GoalieLine)[] };
 /** The real careers of the league file's players through `through` ("2025-26"), by NHL id (packages/data restates this; test/types.test.ts checks they match). */
-export type CareersFile = { through: string; players: Record<string, CareerBook> };
+/** `splits`: the regular seasons a trade split, one line a team in the order he played for them (the combined line stays in `players`), by NHL id. */
+export type CareersFile = { through: string; players: Record<string, CareerBook>; splits?: Record<string, (SkaterLine | GoalieLine)[]> };
 
 /** A real drafted player who is not in the league file (packages/data restates this; test/types.test.ts checks they match). */
 export type RealProspect = {

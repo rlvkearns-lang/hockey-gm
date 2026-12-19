@@ -60,22 +60,23 @@ export function careerRows(st: LeagueState, real: CareersFile | undefined, id: s
   const now: CareerBook | undefined = st.offseason === null ? seasonLines(st)[id] : undefined;
   const nowSplit = st.offseason === null ? seasonSplits(st)[id] ?? [] : [];
   const simSplit = st.careerSplits?.[id] ?? [];
+  const realSplit = real?.splits?.[id] ?? [];
 
   const build = (which: 'r' | 'p'): CareerRow[] => {
     const rows: CareerRow[] = [];
     const lines: Line[] = [];
     let part: CareerRow | null = null;
     if (which === 'r') part = partRow(player, goalie);
-    for (const l of real?.players[id]?.[which] ?? []) { rows.push(rowOf(goalie, l, seasonLabel(l[0]), 'real')); lines.push(l); }
-    if (part !== null) rows.push(part);
     // A season with its teams' rows first, then its own row (team TOT); the teams' rows are not counted again.
-    const season = (l: Line, label: string, kind: 'sim' | 'now', parts: Line[]): void => {
+    const season = (l: Line, label: string, kind: 'real' | 'sim' | 'now', parts: Line[]): void => {
       const mine = which === 'r' ? parts.filter((x) => x[0] === l[0]) : [];
       for (const x of mine) rows.push(rowOf(goalie, x, label, 'split'));
       const row = rowOf(goalie, l, label, kind);
       rows.push(mine.length > 1 ? { ...row, team: 'TOT' } : row);
       lines.push(l);
     };
+    for (const l of real?.players[id]?.[which] ?? []) season(l, seasonLabel(l[0]), 'real', realSplit);
+    if (part !== null) rows.push(part);
     for (const l of sim?.[which] ?? []) season(l, seasonLabel(l[0]), 'sim', simSplit);
     for (const l of now?.[which] ?? []) season(l, 'This season', 'now', nowSplit);
     if (lines.length === 0) return rows;

@@ -63,11 +63,23 @@ describe('careerRows', () => {
     expect(t.regular.length).toBeGreaterThan(0);
   });
 
-  it('a traded real season shows both teams in one row', () => {
-    const p = all.find((x) => REAL.players[x.id] !== undefined && book(x.id).r.some((l) => l[1].includes(',')))!;
+  it('a traded real season shows a row for each team in the order he played for them, then the season as TOT; the Career row counts it once', () => {
+    const p = all.find((x) => REAL.players[x.id] !== undefined && book(x.id).r.some((l) => l[1].includes(',')) && REAL.splits?.[x.id] !== undefined)!;
     const t = careerRows(st0(), REAL, p.id);
     const traded = book(p.id).r.find((l) => l[1].includes(','))!;
-    expect(t.regular.filter((r) => r.team === traded[1] && r.kind === 'real')).toHaveLength(book(p.id).r.filter((l) => l[1] === traded[1]).length);
+    const parts = REAL.splits![p.id]!.filter((l) => l[0] === traded[0]);
+    const label = `${traded[0]}-${String((traded[0] + 1) % 100).padStart(2, '0')}`;
+    const mine = t.regular.filter((r) => r.label === label);
+    expect(mine.map((r) => [r.team, r.kind])).toEqual([...parts.map((l) => [l[1], 'split']), ['TOT', 'real']]);
+    expect(mine.map((r) => Number(r.cells[0]))).toEqual([...parts.map((l) => l[2]), traded[2]]);
+    expect(parts.reduce((a, l) => a + l[2], 0)).toBe(traded[2]);
+    expect(Number(t.regular.at(-1)!.cells[0])).toBe(sum(book(p.id).r, 2));
+    expect(bad(t.regular)).toBe(false);
+  });
+
+  it('Hronek: 2022-23 reads DET 60 games, VAN 4, TOT 64', () => {
+    const t = careerRows(st0(), REAL, '8479425');
+    expect(t.regular.filter((r) => r.label === '2022-23').map((r) => [r.team, r.cells[0]])).toEqual([['DET', '60'], ['VAN', '4'], ['TOT', '64']]);
   });
 
   it("a season a trade split: a row for each team, then the season's row as TOT; the Career row counts the season once", () => {
