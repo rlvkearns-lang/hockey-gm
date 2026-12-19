@@ -29,6 +29,12 @@ function portrait(v: PlayerView): HTMLElement | null {
   return frame;
 }
 
+function signingsBlock(v: PlayerView): HTMLElement | null {
+  if (!v.signings?.length) return null;
+  return section('Signings', v.signings.map(s => h('div', { class: 'pl-move' },
+    h('span', null, s.season), clubLink(s.team, false), termsText(s))));
+}
+
 function tradesBlock(v: PlayerView): HTMLElement | null {
   if (!v.moves?.length) return null;
   return section('Trades', v.moves.map(m => h('div', { class: 'pl-move' },
@@ -168,7 +174,7 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
           v.age > 0 ? h('div', { class: 'mono-line' }, `${v.age}`) : null,
           v.overall > 0 ? h('div', { class: 'big-ovr num', title: 'Overall' }, v.overall) : null),
           h('div', { class: 'kvs' }, kv('Status', v.released === true ? 'Released' : 'Retired'), kv('Team', clubLink(v.club, true)), draftedFact(v.drafted))),
-        h('div', { class: 'pl-main' }, section('Seasons', careerBlock(v)), tradesBlock(v), awardsBlock(v))));
+        h('div', { class: 'pl-main' }, section('Seasons', careerBlock(v)), signingsBlock(v), tradesBlock(v), awardsBlock(v))));
     return;
   }
 
@@ -222,5 +228,5 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
 
   root.append(
     h('p', { class: 'back' }, h('a', { href: app.from?.hash ?? (v.freeAgent !== undefined ? '#/free-agents' : v.mine ? '#/roster' : `#/club/${v.club}`) }, '‹ ', app.from?.label ?? (v.freeAgent !== undefined ? 'Free agents' : v.mine ? 'Your team' : clubName(v.club)))),
-    h('div', { class: 'pl-grid' }, head, h('div', { class: 'pl-main' }, ratings, seasons, tradesBlock(v), awardsBlock(v), log)));
+    h('div', { class: 'pl-grid' }, head, h('div', { class: 'pl-main' }, ratings, seasons, signingsBlock(v), tradesBlock(v), awardsBlock(v), log)));
 }

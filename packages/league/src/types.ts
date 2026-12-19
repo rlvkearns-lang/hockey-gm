@@ -358,6 +358,7 @@ export type LeagueState = {
   autoScout?: boolean;
   /** The market (contracts that end, the free-agent pool, the cap as a rule). Absent: contracts re-sign by themselves as before. */
   market?: MarketState;
+  contractHistory?: { id: string; season: string; team: string; years: number; capHit: number }[];
   /** Men without a team (market leagues only). */
   freeAgents?: FreeAgent[];
   /** Trades (needs the market): owned draft picks, offers, the block, the record. Absent: no trades and the draft is as before. */

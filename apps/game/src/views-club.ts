@@ -461,7 +461,8 @@ export function profileHistory(st: LeagueState, id: string, nhlId?: number) {
     if (!sent && !deal.gets.some(a => a.id === id && a.kind !== 'pick')) continue;
     moves.push({ date: deal.date, from: sent ? deal.from : deal.to, to: sent ? deal.to : deal.from });
   }
-  return { ...(nhlId === undefined ? {} : { nhlId }), moves: moves.reverse() };
+  const signings = st.contractHistory?.filter(s => s.id === id).reverse();
+  return { ...(nhlId === undefined ? {} : { nhlId }), moves: moves.reverse(), ...(signings?.length ? { signings } : {}) };
 }
 
 export function playerView(st: LeagueState, id: string, real?: CareersFile, records?: RecordsFile): PlayerView {

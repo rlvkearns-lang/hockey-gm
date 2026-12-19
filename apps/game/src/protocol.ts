@@ -420,6 +420,7 @@ export type GameLogRow = {
 export type CareerRow = { label: string; team: string; kind: 'real' | 'part' | 'sim' | 'now' | 'total'; cells: string[] };
 export type PlayerView = {
   nhlId?: number;
+  signings?: { season: string; team: string; years: number; capHit: number }[];
   moves?: { date: string; from: string; to: string }[];
   id: string; name: string; number: number; position: string; age: number; shoots: string; catches: string | null;
   heightCm: number; weightKg: number; overall: number; club: string; mine: boolean;

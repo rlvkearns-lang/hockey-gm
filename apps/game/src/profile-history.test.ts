@@ -25,3 +25,11 @@ it('tracks both sides of player trades, newest first, without changing the ledge
 it('leaves missing history and photo IDs empty in older saves', () => {
   expect(profileHistory({} as LeagueState, '42')).toEqual({ moves: [] });
 });
+
+it('shows only this player’s agreements, newest first', () => {
+  const first = { id: '42', season: '2026-27', team: 'VAN', years: 1, capHit: 950000 };
+  const next = { ...first, season: '2027-28', team: 'SEA' };
+  const state = { contractHistory: [first, { ...first, id: '43' }, next] } as LeagueState;
+  expect(profileHistory(state, '42').signings).toEqual([next, first]);
+  expect(state.contractHistory?.[0]).toBe(first);
+});

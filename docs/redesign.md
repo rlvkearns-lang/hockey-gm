@@ -38,3 +38,8 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [ ] saves
 - [ ] offseason
 - [ ] menu
+
+## Profile progress
+- [x] Save new market agreements with team, first season, term and cap hit. Show newest first on active, free agent and alumni profiles. Save/reload and identity tests passed.
+- [x] Chromium standalone smoke check at 1440 and 390 px, fresh Vancouver game, Home, Lineup, Roster to Elias Pettersson. No page-width overflow on Home, Lineup or profile.
+- [ ] Check entry-level and other deals outside signTo, source verified past agreements, play through rollover and inspect all profile types. No backfill from guessed signing dates.
