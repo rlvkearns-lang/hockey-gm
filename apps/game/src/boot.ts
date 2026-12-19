@@ -1,3 +1,4 @@
+import { initAppearance, settingsPage } from './ui/settings';
 /**
  * The page: starts the league engine (a worker, or the in-thread fallback), restores the autosave, draws the top bar
  * and routes the hash to a page. `boot` builds everything inside one call, so the tests can boot a page per test.
@@ -9,7 +10,7 @@ import type { Summary } from './protocol';
 import { autosave, loadAutosave, resetStorageCheck, storageAvailable } from './store';
 import type { App, Page } from './ui/app';
 import { boxScorePage } from './ui/box-score';
-import { clear, clubName, h, setClubTags } from './ui/dom';
+import { clear, clubTag, clubName, h, setClubTags } from './ui/dom';
 import { homePage } from './ui/home';
 import { menuPage } from './ui/menu';
 import { NAV, topBar } from './ui/nav';
@@ -67,6 +68,7 @@ const ROUTES: Record<string, Page> = {
   trades: tradesPage,
   prospect: prospectPage,
   playoffs: playoffsPage,
+  settings: settingsPage,
   saves: savesPage,
   offseason: offseasonPage,
   menu: menuPage,
@@ -77,9 +79,9 @@ const NAV_OF: Record<string, string> = { game: 'schedule', offseason: 'home' };
 const navFor = (r: string, from: { hash: string } | null | undefined): string => (r === 'prospect' ? (from?.hash.startsWith('#/prospects') === true ? 'prospects' : 'draft') : NAV_OF[r] ?? r);
 const TITLES: Record<string, string> = {
   home: 'Home', standings: 'Standings', schedule: 'Calendar', game: 'Box score', roster: 'Team', club: 'Team', lines: 'Lines', tactics: 'Tactics', menu: 'Menu',
-  player: 'Player', stats: 'Stats', records: 'Records', playoffs: 'Playoffs', saves: 'Saves', new: 'New game', offseason: 'Off-season', draft: 'Draft', lottery: 'Draft lottery', prospects: 'Prospects', prospect: 'Prospect', staff: 'Staff', talk: 'Talk', trades: 'Trades', contracts: 'Contracts', 'free-agents': 'Free agents',
+  player: 'Player', stats: 'Stats', records: 'Records', playoffs: 'Playoffs', settings: 'Settings', saves: 'Saves', new: 'New game', offseason: 'Off-season', draft: 'Draft', lottery: 'Draft lottery', prospects: 'Prospects', prospect: 'Prospect', staff: 'Staff', talk: 'Talk', trades: 'Trades', contracts: 'Contracts', 'free-agents': 'Free agents',
 };
-const NEEDS_NO_GAME = new Set(['new', 'saves', 'menu']);
+const NEEDS_NO_GAME = new Set(['new', 'saves', 'menu', 'settings']);
 
 export type BootOptions = { file: LeagueFile; careers?: CareersFile; prospects?: ProspectsFile; records?: RecordsFile; comps?: CompsFile; picks?: PicksFile; makeWorker?: () => Worker; startTimeoutMs?: number; root?: HTMLElement };
 
@@ -132,7 +134,11 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     storage: false,
     busy: false,
     from: null,
-    setSummary(s: Summary | null) { app.summary = s; cards.invalidate(); const r = parse().route; bar.update(s, navFor(r, app.from)); void syncTickers(); void syncFromWorker(app); },
+    setSummary(s: Summary | null) { app.summary = s;
+      const primary = s && clubTag(s.userClub)?.colour;
+      if (primary) document.documentElement.style.setProperty('--team', primary);
+      else document.documentElement.style.removeProperty('--team');
+      cards.invalidate(); const r = parse().route; bar.update(s, navFor(r, app.from)); void syncTickers(); void syncFromWorker(app); },
     refresh: () => { void route(); },
     sim: (stop) => sim(stop),
     startSeason: () => startSeason(),
@@ -384,9 +390,7 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     const auto = await loadAutosave();
     if (auto !== null) {
       restoring = true;
-      try { app.summary = await app.client.load(auto.json); } catch { app.summary = null; } finally { restoring = false; }
-      void syncTickers();
-      void syncFromWorker(app);
+      try { app.setSummary(await app.client.load(auto.json)); } catch { app.setSummary(null); } finally { restoring = false; }
     }
     window.addEventListener('hashchange', onHash);
     document.addEventListener('click', onClick);
@@ -394,7 +398,8 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     await route();
   }
 
+  const stopAppearance = initAppearance();
   const stopClock = startDraftClock(app);
   await start();
-  return () => { stopped = true; stopGesture(); stopClock(); cards.stop(); bar.stop(); window.removeEventListener('hashchange', onHash); document.removeEventListener('click', onClick); useClient(null); };
+  return () => { stopped = true; stopAppearance(); stopGesture(); stopClock(); cards.stop(); bar.stop(); window.removeEventListener('hashchange', onHash); document.removeEventListener('click', onClick); useClient(null); };
 }

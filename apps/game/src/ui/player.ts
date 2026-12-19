@@ -1,8 +1,10 @@
+import { showPhotos } from './settings';
 /**
  * Player (#/player/<id>): position, age, overall, style, badges and contract; ratings by group; the Seasons table (real and
  * simulated, regular season and playoffs); his awards; the game log. A retired man gets the Seasons table and awards only.
  * The back link returns to the page he was opened from.
  */
+import { logoMark } from './logos';
 import { dateShort, money, pct3, signed, termsText, toi } from '../format';
 import type { Contract, ContractYear } from '@hockey/league';
 import type { CareerRow, GameLogRow, PlayerView } from '../protocol';
@@ -12,6 +14,40 @@ import { clubLink, clubName, h, kv, potStars, section, stars, trendMark } from '
 import { carryMan } from './trade-card';
 import { boxHref, resultLetter } from './games';
 import { sortableTable, type Column } from './table';
+
+function portrait(v: PlayerView): HTMLElement | null {
+  const team = v.club || v.freeAgent?.from;
+  const mark = team ? logoMark(team, 'l') : null;
+  if (!v.nhlId && !mark) return null;
+  const frame = h('div', { class: 'pl-photo' }, mark ?? v.name.slice(0, 1));
+  if (v.nhlId && showPhotos()) {
+    const photo = new Image();
+    photo.alt = '';
+    photo.referrerPolicy = 'no-referrer';
+    photo.onload = () => frame.replaceChildren(photo);
+    photo.src = `https://assets.nhle.com/mugs/nhl/latest/${v.nhlId}.png`;
+  }
+  return frame;
+}
+
+function signingsBlock(v: PlayerView): HTMLElement | null {
+  if (!v.signings?.length) return null;
+  return section('Signings', v.signings.map(s => h('div', { class: 'pl-move' },
+    h('span', null, s.season), clubLink(s.team, false), termsText(s))));
+}
+
+function tradesBlock(v: PlayerView): HTMLElement | null {
+  if (!v.moves?.length) return null;
+  return section('Trades', v.moves.map(m => h('div', { class: 'pl-move' },
+    h('time', null, m.date), clubLink(m.from, false), '→', clubLink(m.to, false))));
+}
+
+function historyBlock(v: PlayerView): HTMLElement | null {
+  const contracts = signingsBlock(v);
+  const trades = tradesBlock(v);
+  if (!contracts || !trades) return contracts ?? trades;
+  return h('div', { class: 'pl-history' }, contracts, trades);
+}
 
 const POS: Record<string, string> = { C: 'Centre', LW: 'Left wing', RW: 'Right wing', LD: 'Defence (left)', RD: 'Defence (right)', G: 'Goalie' };
 const height = (cm: number) => { const inches = Math.round(cm / 2.54); return `${Math.floor(inches / 12)}′${inches % 12}″`; };
@@ -132,6 +168,34 @@ function tradeButton(app: App, v: PlayerView): HTMLElement | null {
   }, 'Trade');
 }
 
+function seasonStrip(v: PlayerView): HTMLElement | null {
+  const line = v.playoffs?.gp ? v.playoffs : v.regular;
+  if (!line) return null;
+  const stats: [string, number | string][] = 'saves' in line
+    ? [['GP', line.gp], ['W', line.w], ['L', line.l], ['OT', line.otl], ['SV%', line.sa ? pct3(line.savePct) : '—'],
+      ['GAA', line.toi ? line.gaa.toFixed(2) : '—'], ['SO', line.shutouts], ['Saves', line.saves]]
+    : [['GP', line.gp], ['G', line.g], ['A', line.a], ['PTS', line.p], ['+/−', signed(line.plusMinus)],
+      ['PPP', line.ppp], ['SOG', line.shots], ['Hits', line.hits]];
+  return h('div', { class: 'pl-strip' }, h('span', { class: 'mono-line' }, line === v.playoffs ? 'Playoffs' : 'Regular season'),
+    ...stats.map(([key, val]) => h('div', null, h('span', { class: 'mono-line' }, key), h('b', { class: 'num' }, val))));
+}
+
+function profileViews(views: [string, HTMLElement | null][]): HTMLElement {
+  const nav = h('div', { class: 'profile-nav', role: 'group', 'aria-label': 'Player views' });
+  const content = h('div', { class: 'pl-main' });
+  for (const [name, view] of views) {
+    if (!view) continue;
+    const panel = h('div', { hidden: !!content.childElementCount }, view);
+    const button = h('button', { type: 'button', 'aria-pressed': String(!panel.hidden), onclick: () => {
+      for (const sibling of content.children) (sibling as HTMLElement).hidden = sibling !== panel;
+      for (const link of nav.children) link.setAttribute('aria-pressed', String(link === button));
+    } }, name);
+    nav.append(button);
+    content.append(panel);
+  }
+  return h('div', { class: 'pl-views' }, nav, content);
+}
+
 export async function playerPage(app: App, root: HTMLElement, args: string[]): Promise<void> {
   const id = decodeURIComponent(args[0] ?? '');
   const v: PlayerView = await app.client.get({ kind: 'player', id });
@@ -140,23 +204,24 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
     root.append(
       h('p', { class: 'back' }, h('a', { href: app.from?.hash ?? '#/home' }, '\u2039 ', app.from?.label ?? 'Home')),
       h('div', { class: 'pl-grid' },
-        h('div', { class: 'pl-id retired' },
+        h('div', { class: 'pl-id retired' }, h('div', { class: 'pl-banner' }, portrait(v),
           h('div', { class: 'mono-line' }, `${POS[v.position] ?? v.position}`),
           h('h1', null, v.name),
           v.age > 0 ? h('div', { class: 'mono-line' }, `${v.age}`) : null,
-          v.overall > 0 ? h('div', { class: 'big-ovr num', title: 'Overall' }, v.overall) : null,
-          h('div', { class: 'kvs' }, kv('Status', v.released === true ? 'Released' : 'Retired'), kv('Team', clubLink(v.club, true)), draftedFact(v.drafted))),
-        h('div', { class: 'pl-main' }, section('Seasons', careerBlock(v)), awardsBlock(v))));
+          v.overall > 0 ? h('div', { class: 'big-ovr num', title: 'Overall' }, v.overall) : null),
+          h('div', { class: 'kvs' }, kv('Status', v.released === true ? 'Released' : v.unsigned ? 'Unsigned' : 'Retired'), kv('Team', clubLink(v.club, true)), draftedFact(v.drafted))),
+        h('div', { class: 'pl-main' }, section('Seasons', careerBlock(v)), historyBlock(v), awardsBlock(v))));
     return;
   }
 
   const status = v.status === 'scratched' ? 'Scratched' : v.status === 'reserve' ? 'Not dressed' : v.slot ?? 'Dressed';
   const hand = goalie ? (v.catches === 'R' ? 'Catches R' : 'Catches L') : v.shoots === 'R' ? 'Shoots R' : 'Shoots L';
-  const head = h('div', { class: 'pl-id' },
+  const banner = h('div', { class: 'pl-banner' }, portrait(v), h('div', { class: 'pl-bio' },
     h('div', { class: 'mono-line' }, `#${v.number} · ${POS[v.position] ?? v.position} · ${hand}`),
     h('div', { class: 'pl-name' }, h('h1', null, v.name), tradeButton(app, v)),
     h('div', { class: 'mono-line' }, `${v.age} · ${height(v.heightCm)} · ${Math.round(v.weightKg * 2.2046)} lb`),
-    h('div', { class: 'big-ovr num', title: 'Overall' }, v.overall, trendMark(v.trend)),
+    ), h('div', { class: 'big-ovr num', title: 'Overall' }, h('div', { class: 'mono-line' }, 'OVR'), v.overall, trendMark(v.trend)));
+  const head = h('aside', { class: 'pl-facts' },
     potentialBlock(v.potential),
     v.style !== null ? h('p', { class: 'style' }, h('b', null, v.style.primary), v.style.secondary ? h('span', { class: 'muted' }, ` · ${v.style.secondary}`) : null) : null,
     v.badges.length > 0 ? h('p', { class: 'badges' }, ...v.badges.map((b) => h('span', { class: 'badge' }, b))) : null,
@@ -200,5 +265,8 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
 
   root.append(
     h('p', { class: 'back' }, h('a', { href: app.from?.hash ?? (v.freeAgent !== undefined ? '#/free-agents' : v.mine ? '#/roster' : `#/club/${v.club}`) }, '‹ ', app.from?.label ?? (v.freeAgent !== undefined ? 'Free agents' : v.mine ? 'Your team' : clubName(v.club)))),
-    h('div', { class: 'pl-grid' }, head, h('div', { class: 'pl-main' }, ratings, seasons, awardsBlock(v), log)));
+    h('div', { class: 'pl-id pl-profile' }, banner, seasonStrip(v), profileViews([
+      ['Overview', h('div', { class: 'pl-overview' }, head, ratings)],
+      ['Career', seasons], ['Transactions', historyBlock(v)], ['Awards', awardsBlock(v)], ['Game log', log],
+    ])));
 }

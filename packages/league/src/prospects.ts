@@ -1,3 +1,4 @@
+import { summerSize } from './size';
 /**
  * Prospects: the real drafted players at the start (one each, rights with the team that picked him), a generated draft
  * class each season in the real shares, a season line that moves month by month, and the staff's noisy estimate of each
@@ -444,7 +445,7 @@ export function growProspects(st: LeagueState): Prospect[] {
       if (r() < G.bloom.chance) ceil = Math.max(ceil, round1(Math.min(G.bloom.top, ceil + G.bloom.min + (G.bloom.max - G.bloom.min) * r())));
     }
     const level = round1(Math.min(ceil, p.level + Math.max(0, ceil - p.level) * Math.min(1, share)));
-    const q: Prospect = { ...p, level, ceil };
+    const q: Prospect = { ...p, ...summerSize(st.seed, p.id, age, p.height, p.weight), level, ceil };
     const nextAge = prospectAge(q, next);
     if (nextAge >= (q.position === 'G' ? P.release.goalie : P.release.skater)) continue;
     if (nextAge >= P.keep.age) {

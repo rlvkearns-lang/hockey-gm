@@ -8,7 +8,7 @@
  * dynamic import and replays the requests still waiting. The page then pauses while it sims, and says so.
  */
 import type { CompsFile } from '@hockey/data';
-import type { Terms, CareersFile, ClubPatch, Deal, LeagueFile, PicksFile, ProspectsFile, RecordsFile, SimStop } from '@hockey/league';
+import type { Asset, Terms, CareersFile, ClubPatch, Deal, LeagueFile, PicksFile, ProspectsFile, RecordsFile, SimStop } from '@hockey/league';
 import type { Focus } from '@hockey/league';
 import { forgetTradeDraft } from './trade-draft';
 import type { Said } from '@hockey/league';
@@ -161,7 +161,11 @@ export class Client {
   proposeTrade(deal: Deal): Promise<TradeReply> { return this.send({ type: 'proposeTrade', deal }); }
   whatItTakes(player: string): Promise<TradeReply> { return this.send({ type: 'whatItTakes', player }); }
   whoMoving(team: string): Promise<TradeReply> { return this.send({ type: 'whoMoving', team }); }
-  findTrade(player: string): Promise<TradeReply> { return this.send({ type: 'findTrade', player }); }
+  findTrade(assets: Asset[], exact = false): Promise<TradeReply> { return this.send({ type: 'findTrade', assets, exact }); }
+  acquirePick(team: string, pick: Extract<Asset, { kind: 'pick' }>): Promise<TradeReply> {
+    return this.send({ type: 'findTrade', acquire: true, team, pick });
+  }
+  acquirePlayer(player: string): Promise<TradeReply> { return this.send({ type: 'findTrade', player, acquire: true }); }
   answerOffer(offer: number, accept: boolean): Promise<TradeReply> { return this.send({ type: 'answerOffer', offer, accept }); }
   tradeBlock(player: string, on: boolean): Promise<TradeReply> { return this.send({ type: 'tradeBlock', player, on }); }
   get<K extends ViewRequest['kind']>(view: Extract<ViewRequest, { kind: K }>): Promise<Views[K]> { return this.send({ type: 'get', view }); }

@@ -4,11 +4,13 @@
  * here is always `assetValue(st, userClub, …)`, rounded.
  */
 import {
-  assetText, assetValue, blockOf, directionIn, cardState, talkToday, cannotTrade, capNext, deadlineDay, firstSeasonOf, gmFrom, gmHeld, gmOf, heldFor, needsOf, noGo, offersNow, picksOf, shownAge, threadOf, tradeOpen, tradeStamp, wontSell, teamPays, upperFor, waives, TUNING,
+  estimate, staffView, assetText, assetValue, blockOf, directionIn, cardState, talkToday, cannotTrade, capNext, deadlineDay, firstSeasonOf, gmFrom, gmHeld, gmOf, heldFor, needsOf, noGo, offersNow, picksOf, shownAge, threadOf, tradeOpen, tradeStamp, wontSell, teamPays, upperFor, waives, TUNING,
   type Asset, type ClubState, type Deal, type LeaguePlayer, type LeagueState, type Message, type MovedAsset, type OwnedPick, type TradeCard, type TradeRecord,
 } from '@hockey/league';
 import { GM_KINDS, isGmKind, promptForGm, type GmFacts } from './ai-voice';
 import { addDays, monthDay, money } from './format';
+import { skaterTotals, standings } from '@hockey/league';
+import { potentialOf } from './views-growth';
 import type { AssetRow, CardView, DealCheck, RowMark, OfferRow, SaidLine, TradeTeam, TradesView } from './protocol';
 import { todayOf } from './today';
 import { wholeRating } from './views';
@@ -68,11 +70,31 @@ const pickUsed = (st: LeagueState, a: OwnedPick): boolean => {
   return i >= 0 && (d.picks[i]!.prospect !== null || i < d.at);
 };
 
+/** A trade inquiry does not count as a scouting visit. Use the public read
+ * until our own scouts have a report. No raw ratings leave the worker. */
+function prospectNote(st: LeagueState, id: string): string {
+  const p = st.prospects?.find(x => x.id === id);
+  if (!p) return '';
+  const read = staffView(st, p);
+  const potential = read.scouted
+    ? `${read.stars}★ · ${read.sure} confidence`
+    : `Est. ${estimate(p, 'public', st.seed, st.season).stars}★ · low confidence`;
+  const size = `${Math.floor(p.height / 12)}′${p.height % 12}″ · ${p.weight} lb`;
+  const line = p.lines.find(l => l[0] === Number(st.season.slice(0, 4)));
+  const parts = [p.position, shownAge(p, st.season), potential, size, p.team, p.league];
+  if (line && line[2] > 0) {
+    parts.push(`${line[2]} GP`, p.position === 'G'
+      ? `${(line[3] / 1000).toFixed(3)} SV%`
+      : `${line[3]} G · ${line[4]} A · ${line[3] + line[4]} PTS`);
+  }
+  return parts.join(' · ');
+}
+
 /** The row of one asset. `team` is whose it is (for the pick's "Own" / "From TOR"). */
 export function assetRow(st: LeagueState, a: Asset, team: string): AssetRow {
   let sub = '';
   if (a.kind === 'pick') sub = a.original === team ? 'Own' : `From ${a.original}`;
-  else if (a.kind === 'prospect') { const p = st.prospects?.find((x) => x.id === a.id); sub = p === undefined ? '' : [p.position, String(shownAge(p, st.season)), p.team].join(' · '); }
+  else if (a.kind === 'prospect') sub = prospectNote(st, a.id);
   else { const p = clubOf(st, team).players.find((x) => x.id === a.id) ?? st.clubs.flatMap((c) => c.players).find((x) => x.id === a.id); sub = p === undefined ? '' : manLine(p); }
   return { asset: a, text: assetText(st, a), sub, ...markOf(st, a, team) };
 }
@@ -81,9 +103,17 @@ function teamAssets(st: LeagueState, team: ClubState): Pick<TradeTeam, 'players'
   const mine = team.id === st.userClub;
   const summer = st.offseason !== null;
   const hold = mine ? new Set<string>() : wontSell(st, team.id);
+  const totals = new Map(skaterTotals(st, { club: team.id }).map(s => [s.id, s]));
   const players: AssetRow[] = team.players.slice().sort((a, b) => b.overall - a.overall || (a.id < b.id ? -1 : 1)).map((p) => {
     const asset: Asset = { kind: 'player', id: p.id };
     const row = assetRow(st, asset, team.id);
+    const stats = totals.get(p.id);
+    row.player = {
+      pos: p.position, age: p.age, ovr: wholeRating(p.overall), pot: potentialOf(st, p.id)?.tier ?? '—',
+      g: stats?.g ?? 0, a: stats?.a ?? 0, pts: stats?.p ?? 0,
+      salary: p.contract?.capHit ?? 0, years: contractShape(p.contract)?.yearsLeft ?? 0, photo: p.nhlId ?? null,
+      potential: potentialOf(st, p.id), clause: p.contract?.clause ?? null, until: p.contract?.through ?? null,
+    };
     // A man's own rule, in its own words: an ending contract in the summer, then (for another team's man) the team's own "not for sale" and the clause or the straight-back rule.
     let blocked: string | undefined;
     if (summer && p.expiring === true) blocked = 'His contract is ending';
@@ -107,7 +137,7 @@ function tradeTeam(st: LeagueState, id: string): TradeTeam {
   });
   return {
     id, name: club.name, gm: mine ? null : { id: gmOf(st, id).id, name: gmOf(st, id).name },
-    direction: DIRECTION_WORD[directionIn(st, id)] ?? '', needs: needsOf(st, id).map((n) => NEED_WORD[n] ?? n), capSpace: upper - capNext(st, id) - held,
+    direction: DIRECTION_WORD[directionIn(st, id)] ?? '', needs: needsOf(st, id).map((n) => NEED_WORD[n] ?? n), capLimit: upper, capSpace: upper - capNext(st, id) - held,
     ...teamAssets(st, club), block,
   };
 }
@@ -126,7 +156,13 @@ function stale(st: LeagueState, deal: Deal): boolean {
 
 /** A card of a message: its lines as said, the deal, the offer's id and where the offer stands (for an offer's own card). */
 export function cardView(st: LeagueState, card: TradeCard, state: CardView['state'] = null): CardView {
-  return { ...(state === null && stale(st, card.deal) ? { stale: true as const } : {}), gives: card.gives.slice(), gets: card.gets.slice(), deal: { from: card.deal.from, to: card.deal.to, gives: card.deal.gives.map((a) => ({ ...a })), gets: card.deal.gets.map((a) => ({ ...a })) }, ...(card.offer === undefined ? {} : { offer: card.offer }), state };
+  const notes: Record<string, string> = {};
+  if (state === 'open' || (state === null && !stale(st, card.deal))) {
+    for (const a of [...card.deal.gives, ...card.deal.gets]) {
+      if (a.kind === 'prospect') notes[a.id] = prospectNote(st, a.id);
+    }
+  }
+  return { ...(Object.keys(notes).length ? { prospectNotes: notes } : {}), ...(state === null && stale(st, card.deal) ? { stale: true as const } : {}), gives: card.gives.slice(), gets: card.gets.slice(), deal: { from: card.deal.from, to: card.deal.to, gives: card.deal.gives.map((a) => ({ ...a })), gets: card.deal.gets.map((a) => ({ ...a })) }, ...(card.offer === undefined ? {} : { offer: card.offer }), state };
 }
 
 /** A card made of a deal as it reads today (for what no message carries, in a league without talk). */
@@ -277,10 +313,17 @@ export function tradesView(st: LeagueState, withTeam: string | null): TradesView
     if (c.id === st.userClub) continue;
     for (const e of blockOf(st, c.id)) { const p = c.players.find((x) => x.id === e.id)!; blocks.push({ team: c.id, id: p.id, name: p.name, line: manLine(p), wants: e.wants }); }
   }
+  const retention: NonNullable<TradesView['retention']> = {};
+  for (const p of clubOf(st, st.userClub).players) {
+    if (!p.contract) continue;
+    const value = (keep: 0.25 | 0.5) => valueOf(st, { kind: 'player', id: p.id, keep });
+    retention[p.id] = { hit: p.contract.capHit, values: p.contract.kept !== undefined ? null : [value(0.25), value(0.5)] };
+  }
   return {
-    open, deadline: win.deadline, daysLeft: win.daysLeft,
+    retention, open, deadline: win.deadline, daysLeft: win.daysLeft,
     mine: tradeTeam(st, st.userClub), other: withTeam === null ? null : tradeTeam(st, withTeam),
     teams: st.clubs.filter((c) => c.id !== st.userClub).map((c) => ({ id: c.id, name: c.name })),
+    standing: Object.fromEntries(standings(st).map((r) => [r.club, { record: `${r.w}-${r.l}-${r.otl}`, rank: r.leagueRank }])),
     offers, myBlock: blockOf(st, st.userClub).map((e) => e.id), blocks, recent: recentOf(st),
     kept: { used: keptUsed(st), max: TUNING.trade.deal.kept as 3 },
   };

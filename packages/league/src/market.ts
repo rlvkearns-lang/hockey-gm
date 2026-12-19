@@ -101,7 +101,11 @@ export function signTo(st: LeagueState, clubId: string, playerId: string, terms:
     return { ...c, players: fa !== undefined ? [...c.players, signed] : c.players.map((p) => (p.id === playerId ? signed : p)) };
   });
   const record: Signing = { id: man.id, name: man.name, position: man.position, from: fa !== undefined ? fa.from : clubId, to: clubId, years: terms.years, capHit: terms.capHit, day: m.day, kind };
-  const out: LeagueState = { ...st, clubs, market: { ...m, signed: [...m.signed, record] } };
+  const entry = { id: man.id, season: firstSeasonOf(st), team: clubId, years: terms.years, capHit: terms.capHit };
+  const out: LeagueState = {
+    ...st, clubs, market: { ...m, signed: [...m.signed, record] },
+    contractHistory: [...(st.contractHistory ?? []), entry],
+  };
   if (fa !== undefined) out.freeAgents = pool.filter((f) => f.player.id !== playerId);
   if (kind === 'resign' && st.offseason !== null) {
     const o: OffseasonSummary = { ...st.offseason, resigned: [...st.offseason.resigned, { id: man.id, name: man.name, club: clubId, years: terms.years, capHit: terms.capHit }] };

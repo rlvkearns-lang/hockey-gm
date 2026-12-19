@@ -8,4 +8,8 @@ import { recordsFile } from './records-file';
 import { leagueFile } from './league-file';
 import SimWorker from './worker?worker&inline';
 
+document.getElementById('launch')?.remove();
+const fonts = document.querySelector<HTMLLinkElement>('#game-fonts');
+if (fonts) fonts.media = 'all';
+
 void boot({ file: leagueFile, careers: careersFile, prospects: prospectsFile, records: recordsFile, comps: compsFile, picks: picksFile, makeWorker: () => new SimWorker() });

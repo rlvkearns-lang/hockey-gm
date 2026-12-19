@@ -165,7 +165,7 @@ describe('ask, who is moving, find a trade', () => {
     // Find a trade: every team's best offer for one of mine, legal, and nothing written.
     const next = r.handler.state()!.talk!.next;
     const star = idOf(v.mine.players[0]!.asset);
-    const f = r.call<TradeReply>({ type: 'findTrade', player: star });
+    const f = r.call<TradeReply>({ type: 'findTrade', assets: [{ kind: 'player', id: star }] });
     expect(f.found!.length).toBeGreaterThan(0);
     expect(f.found!.length).toBeLessThanOrEqual(5);
     for (const o of f.found!) {
@@ -196,7 +196,7 @@ describe('ask, who is moving, find a trade', () => {
     expect(p.refused).toBe('Window closed');
     expect(p.said).toBeUndefined();
     expect(r.call<TradeReply>({ type: 'answerOffer', offer: 1, accept: true }).refused).toBeDefined();
-    expect(r.call<TradeReply>({ type: 'findTrade', player: idOf(v.mine.players[0]!.asset) }).found).toEqual([]);
+    expect(r.call<TradeReply>({ type: 'findTrade', assets: [{ kind: 'player', id: idOf(v.mine.players[0]!.asset) }] }).found).toEqual([]);
   });
 });
 
@@ -227,7 +227,7 @@ describe('offers', () => {
     const o2 = trades(s, null).offers[0]!;
     const wanted = o2.card.deal.gets.find((a) => a.kind === 'player');
     expect(wanted).toBeDefined();
-    const gone = s.call<TradeReply>({ type: 'findTrade', player: idOf(wanted) }).found![0]!;
+    const gone = s.call<TradeReply>({ type: 'findTrade', assets: [{ kind: 'player', id: idOf(wanted) }] }).found![0]!;
     expect(s.call<TradeReply>({ type: 'proposeTrade', deal: gone.card.deal }).yes).toBe(true);
     const held = s.handler.state()!;
     const stale = s.call<TradeReply>({ type: 'answerOffer', offer: o2.id, accept: true });
@@ -274,7 +274,7 @@ describe('the block', () => {
     expect(r.call<TradeReply>({ type: 'tradeBlock', player: 'nobody', on: true }).refused).toBe('Not your player');
     // A man on the block who is traded away leaves it.
     r.call({ type: 'tradeBlock', player: man, on: true });
-    const f = r.call<TradeReply>({ type: 'findTrade', player: man }).found![0]!;
+    const f = r.call<TradeReply>({ type: 'findTrade', assets: [{ kind: 'player', id: man }] }).found![0]!;
     expect(r.call<TradeReply>({ type: 'proposeTrade', deal: f.card.deal }).trades.myBlock).toEqual([]);
   });
 });
@@ -339,4 +339,39 @@ describe('the switch', () => {
     expect(o.handler.state()!.trade).toBeUndefined();
     expect(() => trades(o, null)).toThrow('Trades are off');
   });
+});
+
+it('reverse Find Trade previews legal packages without contacting the rival GM or changing the save', () => {
+  const { team, asked } = package1(load('start'));
+  const r = load('start');
+  const snapshot = () => r.call<string>({ type: 'get', view: { kind: 'save' } });
+  const before = snapshot();
+  const { found } = r.call<TradeReply>({ type: 'findTrade', player: asked, acquire: true });
+  expect(found!.length).toBeGreaterThan(0);
+  for (const offer of found!) {
+    expect(offer.team).toBe(team);
+    expect(offer.card.deal.gets).toEqual([{ kind: 'player', id: asked }]);
+    expect(offer.check?.problem).toBeNull();
+    expect(offer.check?.rows.gives).toHaveLength(offer.card.deal.gives.length);
+    expect(cannotTrade(r.handler.state()!, offer.card.deal)).toBeNull();
+  }
+  expect(snapshot()).toBe(before);
+}, 30000);
+
+it('prices a traded pick with its current owner and rejects the original team', () => {
+  const r = load('start');
+  const before = r.call<string>({ type: 'get', view: { kind: 'save' } });
+  const st = r.handler.state()!;
+  const k = st.trade!.picks.find(p => p.owner !== p.original && p.owner !== st.userClub && p.original !== st.userClub)!;
+  const pick = { kind: 'pick' as const, year: k.year, round: k.round, original: k.original };
+  const ask = (team: string) => r.call<TradeReply>({ type: 'findTrade', acquire: true, team, pick });
+  expect(ask(k.original).refused).toBe('Pick unavailable');
+  const offers = ask(k.owner).found!;
+  expect(offers.length).toBeGreaterThan(0);
+  for (const f of offers) {
+    expect(f.team).toBe(k.owner);
+    expect(f.card.deal.gets).toEqual([pick]);
+    expect(cannotTrade(st, f.card.deal)).toBeNull();
+  }
+  expect(r.call<string>({ type: 'get', view: { kind: 'save' } })).toBe(before);
 });

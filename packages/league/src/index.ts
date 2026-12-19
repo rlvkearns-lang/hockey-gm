@@ -15,7 +15,7 @@ export { nextSeasonLabel } from './labels';
 export { makeRookie } from './rookies';
 export { styleName } from './makeup';
 export { TUNING } from './tuning';
-export { seasonLines, careerBaseFrom, withCareers, ordinal } from './careers';
+export { seasonLines, seasonSplits, careerBaseFrom, withCareers, ordinal } from './careers';
 export { seasonAwards, isRookie } from './awards';
 export { extraStats, gameOf, lastGames, type GameLine } from './games';
 export { prospectAge, shownAge, isRealProspect, seedProspects, makeClass, prospectMonth, estimate, publicRank, leagueGrade, withProspects, prospectFacts } from './prospects';
@@ -37,7 +37,7 @@ export { offerResign, setQualify, buyOut, buyOutCost, bid, withdrawBid, setAutoC
 export { startPicks, ownerOf, picksOf, rollPicks } from './picks';
 export { assetValue, plainValue, needsOf, directionIn, fills, seasonShareLeft, expectedSlot, playerValue, pickValue, prospectValue } from './trade-value';
 export { deadlineDay, tradeOpen, noGo, waives, cannotTrade, makeTrade, assetText, tradeStamp, tradeStep, breaches } from './trade';
-export { untouchable, wontSell, answer, whatItTakes, bestOffers, blockOf, heldFor } from './trade-ai';
+export { untouchable, wontSell, answer, whatItTakes, bestOffers, bestOffersFor, blockOf, heldFor } from './trade-ai';
 export { attemptsToday, tradeDay } from './trade-day';
 export { proposeTrade, answerOffer, offersNow, setBlock, enableTrades } from './trade-gm';
 export { gmId, gmOf, gmFrom, offerSaid, proposeTalk, answerOfferTalk, askTalk, movingTalk, cardState, type Gm } from './trade-talk';
