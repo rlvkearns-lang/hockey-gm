@@ -63,3 +63,7 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [x] Trades → Find a trade and Trade block → Add use searchable, sortable roster rows with regular-season G/A/PTS, displayed potential tier, age, position, OVR, salary, term, logo and optional portrait. Value bars use the same roster maximum. Selection changes clear stale results.
 - [x] Typecheck, 63 trade UI tests, build:single, isolated Chromium Vancouver at 1440 and 390. Filtered both lists, sorted by points, selected a player and received offers. Offline logo fallback checked. Full suites and connected portraits still pending.
 - [ ] Extend detail to listed players and other teams. Preserve Find selections and results across profiles. Check unscouted prospect estimates and confidence, multi-asset comparison, picks and retention when supported by gameplay. Verify light theme and older saves.
+
+### Dec 19 · Other blocks
+- Season still at integrated 96702f394e03742a76804fa4d8af4aed20ffa531. Redesign dce783f includes multi-asset tables and split stats. Pending #4 Shop/Acquire, retention, browsing and portraits overlap Trades. Reconcile after landing. #1 and #3 still open.
+- #/trades/blocks searches displayed listing details across teams and within the team filter. Node syntax and isolated stub checks passed for multiple terms, changing teams, no matches and clearing. Full game, phone, desktop, typecheck, suites and standalone rebuild pending (clone TLS failure and missing Chromium binary).

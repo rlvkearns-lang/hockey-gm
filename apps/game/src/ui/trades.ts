@@ -92,6 +92,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   let findRule: string | null = null;
   let needsOpen = false;
   let blockTeam = '';
+  let blockQuery = '';
   let busy = false;
   const gone = new Set<number>();
   let seq = 0;
@@ -435,11 +436,28 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   function othersSection(): HTMLElement {
     const teams = [...new Set(v.blocks.map((b) => b.team))];
     const shown = v.blocks.filter((b) => blockTeam === '' || b.team === blockTeam);
+    const list = h('ul', { class: 'tr-list tr-scroll', tabindex: '0', 'aria-label': 'Other blocks' });
+    const empty = h('div', { role: 'status' });
+    const filter = (): void => {
+      const terms = blockQuery.toLowerCase().trim().split(/\s+/);
+      const matches = shown.filter((b) => {
+        const label = [b.name, b.team, shortName(b.team), b.line, b.wants].join(' ').toLowerCase();
+        return terms.every((term) => label.includes(term));
+      });
+      list.replaceChildren(...matches.map((b) => blockRow(b, b.team)));
+      list.hidden = matches.length === 0;
+      empty.textContent = matches.length ? '' : shown.length ? 'No matches' : 'No listings';
+    };
+    filter();
     return h('section', { class: 'tr-others panel' },
       h('div', { class: 'panel-head' }, h('h2', null, 'On other blocks'),
         h('select', { 'aria-label': 'Filter by team', 'data-filter': '', onchange: (e: Event) => { blockTeam = (e.currentTarget as HTMLSelectElement).value; paint(); } },
           h('option', { value: '' }, 'All'), ...teams.map((id) => h('option', { value: id, selected: id === blockTeam }, shortName(id))))),
-      shown.length === 0 ? null : h('ul', { class: 'tr-list tr-scroll', tabindex: '0', 'aria-label': 'Other blocks' }, ...shown.map((b) => blockRow(b, b.team))));
+      h('input', {
+        type: 'search', placeholder: 'Player, team or asking price', 'aria-label': 'Search other blocks',
+        style: 'width:100%;min-width:0;box-sizing:border-box', value: blockQuery,
+        oninput: (e: Event) => { blockQuery = (e.currentTarget as HTMLInputElement).value; filter(); },
+      }), empty, list);
   }
 
   /** Find a trade: his players, prospects and picks to tick, one button, and the teams' offers in a window that steps through them. */
