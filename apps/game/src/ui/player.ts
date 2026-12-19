@@ -41,6 +41,13 @@ function tradesBlock(v: PlayerView): HTMLElement | null {
     h('time', null, m.date), clubLink(m.from, false), '→', clubLink(m.to, false))));
 }
 
+function historyBlock(v: PlayerView): HTMLElement | null {
+  const contracts = signingsBlock(v);
+  const trades = tradesBlock(v);
+  if (!contracts || !trades) return contracts ?? trades;
+  return h('div', { class: 'pl-history' }, contracts, trades);
+}
+
 const POS: Record<string, string> = { C: 'Centre', LW: 'Left wing', RW: 'Right wing', LD: 'Defence (left)', RD: 'Defence (right)', G: 'Goalie' };
 const height = (cm: number) => { const inches = Math.round(cm / 2.54); return `${Math.floor(inches / 12)}′${inches % 12}″`; };
 
@@ -174,7 +181,7 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
           v.age > 0 ? h('div', { class: 'mono-line' }, `${v.age}`) : null,
           v.overall > 0 ? h('div', { class: 'big-ovr num', title: 'Overall' }, v.overall) : null),
           h('div', { class: 'kvs' }, kv('Status', v.released === true ? 'Released' : 'Retired'), kv('Team', clubLink(v.club, true)), draftedFact(v.drafted))),
-        h('div', { class: 'pl-main' }, section('Seasons', careerBlock(v)), signingsBlock(v), tradesBlock(v), awardsBlock(v))));
+        h('div', { class: 'pl-main' }, section('Seasons', careerBlock(v)), historyBlock(v), awardsBlock(v))));
     return;
   }
 
@@ -228,5 +235,5 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
 
   root.append(
     h('p', { class: 'back' }, h('a', { href: app.from?.hash ?? (v.freeAgent !== undefined ? '#/free-agents' : v.mine ? '#/roster' : `#/club/${v.club}`) }, '‹ ', app.from?.label ?? (v.freeAgent !== undefined ? 'Free agents' : v.mine ? 'Your team' : clubName(v.club)))),
-    h('div', { class: 'pl-grid' }, head, h('div', { class: 'pl-main' }, ratings, seasons, signingsBlock(v), tradesBlock(v), awardsBlock(v), log)));
+    h('div', { class: 'pl-grid' }, head, h('div', { class: 'pl-main' }, ratings, seasons, historyBlock(v), awardsBlock(v), log)));
 }
