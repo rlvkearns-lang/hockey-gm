@@ -38,7 +38,7 @@ export function initAppearance(): () => void {
 }
 
 export function settingsButton(): HTMLButtonElement {
-  return h('button', { type: 'button', class: 'settings-link', onclick: () => { location.hash = '#/settings'; } },
+  return h('button', { type: 'button', class: 'nav-settings-link', onclick: () => { location.hash = '#/settings'; } },
     h('span', { 'aria-hidden': 'true' }, '⚙'), ' Settings');
 }
 

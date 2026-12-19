@@ -695,7 +695,8 @@ table.data td .trend { margin-right: 5px; font-size: 9px; vertical-align: 1px; }
 .stars.pot-medium .on { color: var(--accent); }
 .stars.pot-high .on { color: var(--win); }
 .stars.locked .on { color: var(--faint); }
-.rhead .stars .on { color: var(--text); }
+.rhead .stars .on { color: #ece7da; }
+:where([data-theme="light"]) .rhead .stars .on { color: var(--text); }
 .stars .on.right { left: 0.5em; }
 .stars .on .g { display: inline-block; margin-left: -0.5em; }
 .rhead .stars .on.gain { color: var(--win); }
@@ -1747,9 +1748,9 @@ h1, h2, .headline { font-family: var(--serif); font-weight: 600; letter-spacing:
 .pl-banner, .pl-banner h1, .pl-banner .big-ovr { color:white; }
 .pl-banner .trade-man { background:#101212; color:white; border-color:#ffffff70; }
 [data-density="compact"] table.data :is(td,th) { padding-block:4px; }
-.settings-link { display:inline-flex; gap:9px; align-items:center; background:var(--raised); font-weight:600; padding:9px 14px; }
-.settings-link span { font:20px/1 var(--sans); }
-.rail .settings-link { width:calc(100% - 32px); margin:16px 16px 0; }
+.nav-settings-link { display:inline-flex; gap:9px; align-items:center; background:var(--raised); font-weight:600; padding:9px 14px; }
+.nav-settings-link span { font:20px/1 var(--sans); }
+.rail .nav-settings-link { width:calc(100% - 32px); margin:16px 16px 0; }
 .preferences { max-width:850px; }
 .setting { border:0; padding:0; margin:0 0 26px; min-width:0; }
 .setting legend { font:600 18px/1.3 var(--serif); padding:0 0 10px; }
