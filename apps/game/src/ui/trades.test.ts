@@ -436,9 +436,9 @@ describe('asking', () => {
     const v = trades(o, null);
     const star = v.mine.players[0]!;
     const root = await tradesAt(o);
-    const sel = $<HTMLSelectElement>(root, 'select[aria-label="Player to shop"]');
-    expect(sel.options).toHaveLength(v.mine.players.length);
-    pick(sel, idOf(star.asset));
+    expect(act(root, 'shop')).toHaveLength(v.mine.players.length);
+    await click(act(root, 'shop').find(b => b.dataset.id === idOf(star.asset))!);
+    expect(act(root, 'shop').find(b => b.dataset.id === idOf(star.asset))!.getAttribute('aria-pressed')).toBe('true');
     await click(act(root, 'find')[0]!);
     const want = o.call<TradeReply>({ type: 'findTrade', player: idOf(star.asset) }).found!;
     expect(want.length).toBeGreaterThan(0);

@@ -768,7 +768,9 @@ export type TalkAiReply = { kept: boolean };
  * `blocked`: why this one cannot be asked for, in the rule's words ("Not for sale", "His contract is ending", "He will not waive", "Cannot go straight back").
  */
 /** `over`: the GM's own staff would pay him less than 90% of his cap hit (after any share kept); a flag, no number. */
-export type AssetRow = { asset: Asset; text: string; sub: string; value: number; blocked?: string; over?: true };
+export type AssetRow = {
+  player?: { pos: string; age: number; ovr: number; pot: string; g: number; a: number; pts: number; salary: number; years: number; photo: number | null };
+ asset: Asset; text: string; sub: string; value: number; blocked?: string; over?: true };
 /** A piece of a deal as it stands: its value (with the share kept that is chosen for him) and the `over` flag. */
 export type RowMark = { value: number; over?: true };
 export type TradeTeam = {

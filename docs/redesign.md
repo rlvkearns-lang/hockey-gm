@@ -57,3 +57,9 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [x] Applied the five-file trade change from PR #1 (bd82ae1) on top of the redesign. Recheck against season before merging.
 - [x] Check rookie agreements against the signed contracts after startNextSeason and save/reload.
 - [ ] No dataset for full pre-save signing and trade histories is bundled. Only recorded events appear. Do not treat a change of team in a stats row as evidence of a trade.
+
+## Trades integration · Dec 19
+- [x] Integrated season 96702f394e03742a76804fa4d8af4aed20ffa531 (0 behind at redesign 2134535). No new gameplay routes. Open #1 panels and cap bars already represented here. #3 roadmap only, pending. Keep #2 draft.
+- [x] Trades → Find a trade and Trade block → Add use searchable, sortable roster rows with regular-season G/A/PTS, displayed potential tier, age, position, OVR, salary, term, logo and optional portrait. Value bars use the same roster maximum. Selection changes clear stale results.
+- [x] Typecheck, 63 trade UI tests, build:single, isolated Chromium Vancouver at 1440 and 390. Filtered both lists, sorted by points, selected a player and received offers. Offline logo fallback checked. Full suites and connected portraits still pending.
+- [ ] Extend detail to listed players and other teams. Preserve Find selections and results across profiles. Check unscouted prospect estimates and confidence, multi-asset comparison, picks and retention when supported by gameplay. Verify light theme and older saves.

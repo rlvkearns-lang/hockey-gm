@@ -2,6 +2,8 @@
 import type { Asset, Deal } from '@hockey/league';
 import { capM, signed } from '../format';
 import type { AssetRow, CardView, DealCheck, OfferRow, SaidLine, TradeReply, TradesView, TradeTeam } from '../protocol';
+import { logoMark } from './logos';
+import { showPhotos } from './settings';
 import { autosave } from '../store';
 import { forgetTradeDraft, readTradeDraft, saveTradeDraft } from '../trade-draft';
 import type { App } from './app';
@@ -28,7 +30,7 @@ function pressRow(a: Asset | undefined, name: string, sub: string, side: Node, b
 }
 
 /** The lists that scroll inside the page: their scroll stays across a redraw. */
-const SCROLLERS = ['.tr-offers .tr-scroll', '.tr-others .tr-scroll', '.tr-block .tr-pick', '.tr-box.mine .tr-pick', '.tr-box.theirs .tr-pick'];
+const SCROLLERS = ['.tr-find .market-list', '.tr-offers .tr-scroll', '.tr-others .tr-scroll', '.tr-block .tr-pick', '.tr-box.mine .tr-pick', '.tr-box.theirs .tr-pick'];
 /** The scroll of every list that matches each selector, put back (in order) after a redraw. */
 export function keepScrolls(root: ParentNode, selectors: readonly string[]): () => void {
   const saved = selectors.map((sel) => [sel, [...root.querySelectorAll<HTMLElement>(sel)].map((el) => el.scrollTop)] as const);
@@ -360,6 +362,64 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       })));
   }
 
+  const filters = {
+    block: { query: '', sort: 'Overall' },
+    find: { query: '', sort: 'Overall' },
+  };
+  const playerId = (p: AssetRow): string => p.asset.kind === 'player' ? p.asset.id : '';
+
+  function market(rows: AssetRow[], mode: 'block' | 'find', choose: (p: AssetRow) => void): HTMLElement {
+    const state = filters[mode];
+    const sorts: Record<string, (p: AssetRow) => number | string> = {
+      Overall: p => p.player?.ovr ?? 0, Value: p => p.value, Name: p => p.text,
+      Position: p => p.player?.pos ?? '', Age: p => -(p.player?.age ?? 0),
+      G: p => p.player?.g ?? 0, A: p => p.player?.a ?? 0, PTS: p => p.player?.pts ?? 0,
+      Salary: p => p.player?.salary ?? 0, Term: p => p.player?.years ?? 0,
+    };
+    const peak = Math.max(1, ...v.mine.players.map(p => p.value));
+    const list = h('ul', { class: 'market-list ' + (mode === 'block' ? 'tr-pick' : 'tr-list') });
+    const items = rows.map(p => {
+      const d = p.player;
+      const selected = mode === 'find' && playerId(p) === findMan;
+      const sub = d ? [d.pos, d.age + ' yr', d.ovr + ' OVR', d.pot, p.sub.split(' · ').slice(3).join(' · ')].filter(Boolean).join(' · ') : p.sub;
+      const side = h('span', { class: 'market-value num' }, 'Value ' + p.value,
+        h('span', null, h('i', { style: 'width:' + Math.max(0, 100 * p.value / peak) + '%' })));
+      const item = pressRow(p.asset, p.text, sub, side, h('button', {
+        type: 'button', class: 'tr-row', 'data-act': mode === 'find' ? 'shop' : 'block-add',
+        'data-id': playerId(p), disabled: busy, 'aria-pressed': mode === 'find' ? String(selected) : null,
+        onclick: () => choose(p),
+      }));
+      const content = item.querySelector('.tr-content');
+      const face = h('span', { class: 'market-face' }, logoMark(v.mine.id, 'm'));
+      if (d?.photo && showPhotos()) {
+        const img = h('img', { alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', src: 'https://assets.nhle.com/mugs/nhl/latest/' + d.photo + '.png' });
+        img.onload = () => face.classList.add('loaded');
+        face.prepend(img);
+      }
+      content?.prepend(face);
+      if (d && d.pos !== 'G') side.before(h('span', { class: 'market-stats num' }, d.g + ' G   ' + d.a + ' A   ' + d.pts + ' PTS'));
+      if (selected) item.classList.add('chosen');
+      return { p, item };
+    });
+    function refresh(): void {
+      const key = sorts[state.sort]!;
+      const visible = items.filter(({ p }) => (p.text + ' ' + p.sub).toLowerCase().includes(state.query.trim().toLowerCase()));
+      visible.sort((a, b) => {
+        const x = key(a.p), y = key(b.p);
+        return typeof x === 'number' && typeof y === 'number' ? y - x : String(x).localeCompare(String(y));
+      });
+      list.replaceChildren(...visible.map(x => x.item));
+      if (!visible.length) list.append(h('li', { class: 'empty' }, 'No players'));
+      list.scrollTop = 0;
+    }
+    refresh();
+    return h('div', { class: 'market' }, h('div', { class: 'market-tools' },
+      h('input', { type: 'search', placeholder: 'Name or position', 'aria-label': 'Filter players', value: state.query,
+        oninput: (e: Event) => { state.query = (e.target as HTMLInputElement).value; refresh(); } }),
+      h('select', { 'aria-label': 'Sort players', onchange: (e: Event) => { state.sort = (e.target as HTMLSelectElement).value; refresh(); } },
+        ...Object.keys(sorts).map(k => h('option', { selected: k === state.sort }, k)))), list);
+  }
+
   function blockSection(): HTMLElement {
     const mineRows = v.mine.players.filter((p) => v.myBlock.includes((p.asset as { id: string }).id));
     const addable = v.mine.players.filter((p) => !v.myBlock.includes((p.asset as { id: string }).id));
@@ -372,9 +432,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       mineRows.length === 0 ? null : h('ul', { class: 'tr-list' }, ...mineRows.map((p) => h('li', { class: 'tr-block-row' },
         h('span', { class: 'tr-row-main' }, h('b', null, assetName(p.asset, p.text)), h('span', { class: 'muted num' }, p.sub)),
         h('button', { type: 'button', class: 'mini', 'data-act': 'block-remove', 'data-id': (p.asset as { id: string }).id, 'aria-label': `Take ${p.text} off the block`, disabled: busy, onclick: () => toggle(p, false) }, '×')))),
-      !blockOpen ? null : h('ul', { class: 'tr-pick' }, ...addable.map((p) => pressRow(p.asset, p.text, p.sub, h('span', { class: 'tr-row-side' }), h('button', {
-        type: 'button', class: 'tr-row', 'data-act': 'block-add', 'data-id': (p.asset as { id: string }).id, disabled: busy, onclick: () => toggle(p, true),
-      })))));
+      !blockOpen ? null : market(addable, 'block', p => toggle(p, true)));
   }
 
   function othersSection(): HTMLElement {
@@ -389,13 +447,13 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
 
   function findSection(): HTMLElement {
     const men = v.mine.players;
-    if (findMan === '' && men.length > 0) findMan = (men[0]!.asset as { id: string }).id;
+    const current = men.find(p => playerId(p) === findMan) ?? men[0];
+    findMan = current ? playerId(current) : '';
     return h('section', { class: 'tr-find panel' },
       h('div', { class: 'panel-head' }, h('h2', null, 'Find a trade'),
-        h('div', { class: 'tr-find-ctl' },
-          h('select', { 'aria-label': 'Player to shop', 'data-find': '', onchange: (e: Event) => { findMan = (e.currentTarget as HTMLSelectElement).value; } },
-            ...men.map((p) => h('option', { value: (p.asset as { id: string }).id, selected: (p.asset as { id: string }).id === findMan }, `${p.text} · ${p.sub.split(' · ').slice(0, 3).join(' · ')}`))),
+        h('div', { class: 'tr-find-ctl' }, h('b', null, current?.text ?? ''),
           h('button', { type: 'button', 'data-act': 'find', disabled: busy || men.length === 0, onclick: () => { void run(() => app.client.findTrade(findMan), (r) => { found = r.found ?? []; if (r.refused !== undefined) { section = 'build'; ans = { kind: 'rule', refused: r.refused }; } }, true); } }, 'Find'))),
+      market(men, 'find', p => { findMan = playerId(p); found = null; paint(); }),
       found === null ? null : found.length === 0 ? h('p', { class: 'empty' }, 'No offers') : h('ul', { class: 'tr-found' }, ...found.map((f) => h('li', { 'data-team': f.team },
         h('div', { class: 'tr-found-head' }, h('b', null, f.teamName)),
         tradeCard(f.card, { load: () => { if (!busy) void loadDeal(f.team, f.card.deal, { gives: f.card.gives, gets: f.card.gets }).then(paint); } }, { busy })))));

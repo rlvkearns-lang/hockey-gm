@@ -9,6 +9,8 @@ import {
 } from '@hockey/league';
 import { GM_KINDS, isGmKind, promptForGm, type GmFacts } from './ai-voice';
 import { addDays, monthDay, money } from './format';
+import { skaterTotals } from '@hockey/league';
+import { potentialOf } from './views-growth';
 import type { AssetRow, CardView, DealCheck, RowMark, OfferRow, SaidLine, TradeTeam, TradesView } from './protocol';
 import { todayOf } from './today';
 import { wholeRating } from './views';
@@ -81,9 +83,16 @@ function teamAssets(st: LeagueState, team: ClubState): Pick<TradeTeam, 'players'
   const mine = team.id === st.userClub;
   const summer = st.offseason !== null;
   const hold = mine ? new Set<string>() : wontSell(st, team.id);
+  const totals = new Map(skaterTotals(st, { club: team.id }).map(s => [s.id, s]));
   const players: AssetRow[] = team.players.slice().sort((a, b) => b.overall - a.overall || (a.id < b.id ? -1 : 1)).map((p) => {
     const asset: Asset = { kind: 'player', id: p.id };
     const row = assetRow(st, asset, team.id);
+    const stats = totals.get(p.id);
+    row.player = {
+      pos: p.position, age: p.age, ovr: wholeRating(p.overall), pot: potentialOf(st, p.id)?.tier ?? '—',
+      g: stats?.g ?? 0, a: stats?.a ?? 0, pts: stats?.p ?? 0,
+      salary: p.contract?.capHit ?? 0, years: contractShape(p.contract)?.yearsLeft ?? 0, photo: p.nhlId ?? null,
+    };
     // A man's own rule, in its own words: an ending contract in the summer, then (for another team's man) the team's own "not for sale" and the clause or the straight-back rule.
     let blocked: string | undefined;
     if (summer && p.expiring === true) blocked = 'His contract is ending';
