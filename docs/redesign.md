@@ -45,3 +45,6 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [x] Record entry agreements for arriving prospects and generated rookies (d0750f2). Isolated Node check with stubbed dependencies passed for market floor, non-market terms and immutable prior history.
 - [ ] Verify rookie agreements in a full rollover and reload. Audit other deals outside signTo, source verified past agreements, play through rollover and inspect all profile types. No backfill from guessed signing dates.
 - [x] Keep free-agent goalie columns and partial seasons even without a complete year. Career and profile history tests passed (16).
+
+- [x] Keep unsigned departures distinct from releases and retirements on profiles and hover cards.
+- [ ] Check all three departure labels after rollover in the standalone game.

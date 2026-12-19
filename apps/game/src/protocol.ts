@@ -441,6 +441,7 @@ export type PlayerView = {
   retired?: boolean;
   /** With `retired`: he was released (an arrival pushed him out), not retired. */
   released?: boolean;
+  unsigned?: boolean;
   /** His awards in the save's closed seasons, newest first (empty when none). */
   awards: { season: string; label: string; place: 'winner' | 'finalist' | 'first team' | 'second team' | 'all-rookie' }[];
   regular: SkaterTotal | GoalieTotal | null; playoffs: SkaterTotal | GoalieTotal | null;
@@ -457,6 +458,7 @@ export type PlayerCard = {
   retired: boolean;
   /** With `retired`: released, not retired. */
   released?: boolean;
+  unsigned?: boolean;
   /** A man in the free-agent pool: `club` is '' and this carries his ask and the team he left. */
   freeAgent?: { ask: Terms; from: string | null };
   potential: Potential | null;
