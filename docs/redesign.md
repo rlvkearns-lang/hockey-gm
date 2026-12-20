@@ -199,3 +199,9 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [x] #/staff groups scout figures and assignment controls on phones. Monthly game bars retain exact totals and overload indicators. No assignment logic changes.
 - [x] Install, game typecheck, 15 Staff tests, standalone build and diff check passed. Fresh VAN Chromium at 320, 390 and 1440 opened and closed the assignment form with no horizontal overflow.
 - [ ] Older saves, remaining routes, gameplay integrations and full checks pending.
+
+### Dec 20 · Talk conversations
+- Integrated season 96702f394e03742a76804fa4d8af4aed20ffa531 unchanged at recheck. Continued #2 from 1bfb46b. Open #1 cap panels, #3 roadmap, #4/#5 packages and portraits, #6 draft order and #7 Stats search remain separate.
+- [x] #/talk/:who shows a conversation sidebar from 1080px, refreshed after replies and offers. Phones retain single-thread navigation. Message bubbles and larger reply targets use existing dialogue.
+- [x] Install, game typecheck, 42 Talk and Back tests, standalone build and diff check passed. Fresh VAN Chromium after nine weekly advances, opened Talk and returned to list. Sidebar visible at 1440, hidden at 390 and 320. No page overflow.
+- [ ] Day grouping and pending replies, older saves, remaining screens, gameplay integration and full checks pending.

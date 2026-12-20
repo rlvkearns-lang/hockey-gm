@@ -26,7 +26,7 @@ export const askAbout = (app: App, prospect: string): (() => Promise<string | nu
 
 async function listPage(app: App, root: HTMLElement): Promise<void> {
   const v = await app.client.get({ kind: 'talkList' });
-  root.append(h('h1', null, 'Talk'));
+  root.append(h(root.tagName === 'ASIDE' ? 'h2' : 'h1', null, 'Talk'));
   if (v.threads.length === 0) { root.append(h('div', { class: 'empty' }, 'No messages')); return; }
   root.append(h('ul', { class: 'talk-list' }, v.threads.map((t) => h('li', null,
     h('a', { class: `talk-row${t.unread > 0 ? ' unread' : ''}`, href: `#/talk/${encodeURIComponent(t.who)}`, 'data-who': t.who },
@@ -93,7 +93,7 @@ export async function askLines<L extends { id: number; text: string; ai: TalkLin
   for (const l of want) { if (l.ai !== null && !flying.has(msgKey(l))) { stopClock(msgKey(l)); settle(l); } }
 }
 
-async function threadPage(app: App, root: HTMLElement, who: string): Promise<void> {
+async function threadPage(app: App, root: HTMLElement, who: string, refreshList: () => void): Promise<void> {
   // His way back, as the page was asked for (the draw that follows moves on): the page he opened the thread from, else the list.
   const back = app.back ?? { hash: '#/talk', label: 'Talk' };
   let v = await app.client.get({ kind: 'talkThread', who });
@@ -124,6 +124,7 @@ async function threadPage(app: App, root: HTMLElement, who: string): Promise<voi
       busy = false;
       v = await app.client.get({ kind: 'talkThread', who });
       draw();
+      refreshList();
       toEnd();
       void askLines(app, root, v.lines);
     };
@@ -167,6 +168,7 @@ async function threadPage(app: App, root: HTMLElement, who: string): Promise<voi
       if (app.summary !== null) void autosave(app.summary);
       v = await app.client.get({ kind: 'talkThread', who });
       draw();
+      refreshList();
       toEnd();
       void askLines(app, root, v.lines);
     } catch { status.textContent = 'Not done'; }
@@ -185,5 +187,20 @@ async function threadPage(app: App, root: HTMLElement, who: string): Promise<voi
 export async function talkPage(app: App, root: HTMLElement, args: string[]): Promise<void> {
   const who = decodeURIComponent(args[0] ?? '');
   if (who === '') return listPage(app, root);
-  return threadPage(app, root, who);
+  const conversation = h('div', { class: 'talk-conversation' });
+  const sidebar = h('aside', { class: 'talk-sidebar', 'aria-label': 'Conversations' });
+  root.append(h('div', { class: 'talk-layout' }, sidebar, conversation));
+  let revision = 0;
+  const refreshList = async () => {
+    const request = ++revision;
+    const next = h('aside');
+    try { await listPage(app, next); } catch { return; }
+    if (request !== revision) return;
+    for (const link of next.querySelectorAll<HTMLElement>('[data-who]')) {
+      if (link.dataset.who === who) link.setAttribute('aria-current', 'page');
+    }
+    sidebar.replaceChildren(...next.childNodes);
+  };
+  await threadPage(app, conversation, who, refreshList);
+  await refreshList();
 }

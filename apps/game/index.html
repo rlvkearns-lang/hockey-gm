@@ -1909,6 +1909,17 @@ h1, h2, .headline { font-family: var(--serif); font-weight: 600; letter-spacing:
 }
 .team-grid .side .opp .club { min-width:0; }
 .team-grid .side .opp .club-name { white-space:normal; overflow-wrap:anywhere; }
+.talk-sidebar { display: none; }
+.talk-conversation { min-width: 0; }
+.page-talk .tl-text { font: 400 16px/1.45 var(--sans); border-radius: 14px 14px 14px 3px; padding: 10px 14px; background: var(--raised); box-sizing: border-box; }
+.page-talk .tl-me .tl-text { border-radius: 14px 14px 3px 14px; background: color-mix(in srgb, var(--team) 23%, var(--raised)); }
+.page-talk .tl-choices button.tb { min-height: 40px; color: var(--text); border-color: var(--line-strong); }
+@media (min-width: 1080px) {
+  .talk-layout { display: grid; grid-template-columns: minmax(260px, 31%) minmax(0, 1fr); gap: 28px; }
+  .talk-sidebar { display: block; position: sticky; top: 132px; max-height: calc(100dvh - 152px); overflow-y: auto; align-self: start; }
+  .talk-sidebar .talk-row[aria-current] { border-color: var(--accent); background: color-mix(in srgb, var(--team) 14%, var(--raised)); }
+  .talk-sidebar .talk-name { font-size: 15px; }
+}
 .page-talk .talk-list { display:grid; gap:8px; }
 .page-talk .talk-row { padding:16px; border:1px solid var(--line); border-radius:10px; background:var(--raised); }
 .page-talk .talk-row.unread { box-shadow:inset 4px 0 var(--accent); }
