@@ -25,7 +25,7 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [ ] tactics
 - [ ] player
 - [ ] stats
-- [ ] records
+- [x] records
 - [ ] draft
 - [ ] contracts
 - [ ] free-agents
@@ -38,7 +38,7 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [ ] playoffs
 - [ ] saves
 - [ ] offseason
-- [ ] menu
+- [x] menu
 
 ## Profile progress
 - [x] Save new market agreements with team, first season, term and cap hit. Show newest first on active, free agent and alumni profiles. Save/reload and identity tests passed.
@@ -180,4 +180,10 @@ Check each route after desktop and phone play, including older saves. Compare or
 - Integrated season 96702f394e03742a76804fa4d8af4aed20ffa531 unchanged at recheck. Continued #2 from c1d823b. #1 cap panels, #3 roadmap, #4/#5 packages and faces, #6 draft order and #7 Stats player search remain separate.
 - [x] #/records/records keeps rank, player and total together with season and team under the player. No record data changes.
 - [x] Install, game typecheck, 14 records tests, standalone build and diff check passed. Fresh VAN Chromium at 320, 390 and 1440 switched both ways, checked 215 and 2857 points and measured zero horizontal overflow on all six boards.
+- [ ] Older saves, remaining routes, gameplay integration and full checks pending.
+
+### Dec 20 · Menu
+- Integrated season 96702f394e03742a76804fa4d8af4aed20ffa531 unchanged at recheck. Continued #2 from 562b94f. #1 cap panels, #3 roadmap, #4/#5 trade packages and portraits, #6 draft order and #7 Stats search remain separate.
+- [x] #/menu shows two columns on phones and three on desktop. Preserved navigation, Settings and unread badges. Marked Records after the previous two passes.
+- [x] Install, standalone build, 10 navigation tests and diff check passed. Fresh VAN Chromium at 320, 390 and 1440 confirmed 13 links, page fit and navigation to Standings. At 390 × 844 the Saves link ends at 719px instead of 959px.
 - [ ] Older saves, remaining routes, gameplay integration and full checks pending.
