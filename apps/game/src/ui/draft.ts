@@ -122,6 +122,28 @@ export function keepPicksScroll(old: HTMLElement | null, fresh: HTMLElement | nu
   fresh.scrollTop = old.scrollTop + Math.max(0, fresh.scrollHeight - old.scrollHeight);
 }
 
+/** The full order, including picks still to come. The lottery is never spoiled here. */
+export function draftOrderPanel(d: DraftDayView, expanded = true): HTMLDetailsElement | null {
+  if (d.lottery.length < d.lotteryOf || d.picks.length === 0) return null;
+  const rounds: { round: number; picks: DraftDayView['picks'] }[] = [];
+  for (const p of d.picks) {
+    const last = rounds.at(-1);
+    if (last?.round === p.round) last.picks.push(p); else rounds.push({ round: p.round, picks: [p] });
+  }
+  return h('details', { class: 'panel draft-order-panel', open: expanded },
+    h('summary', null, 'Draft order'),
+    h('div', { class: 'draft-order', tabindex: '0', 'aria-label': 'Draft order' },
+      ...rounds.map((r) => h('section', null, h('h3', { class: 'pk-round-h' }, `Round ${r.round}`),
+        h('ol', null, ...r.picks.map((p) => {
+          const current = d.onClock?.overall === p.overall;
+          return h('li', { class: `${p.mine ? 'mine ' : ''}${current ? 'on-clock' : ''}`, 'data-overall': p.overall, 'aria-current': current ? 'step' : null },
+            h('span', { class: 'num order-number' }, String(p.overall)),
+            chip(p.club),
+            h('span', { class: 'order-origin muted' }, p.from === undefined ? '' : `from ${p.from}`),
+            h('span', { class: 'order-status' }, current ? 'On the clock' : p.prospect !== null ? 'Picked' : '—'));
+        }))))));
+}
+
 export async function draftPage(app: App, root: HTMLElement): Promise<void> {
   let busy = false;
   let painted = false;
@@ -153,13 +175,23 @@ export async function draftPage(app: App, root: HTMLElement): Promise<void> {
     const said = day === undefined || day.done ? [] : mineOnClock ? day.voices : day.waiting;
     const voices = voicesBand(said, (id) => openPanel(id));
     const oldBox = root.querySelector<HTMLElement>('.picks');
+    const oldOrder = root.querySelector<HTMLDetailsElement>('.draft-order-panel');
+    const oldOrderScroll = oldOrder?.querySelector<HTMLElement>('.draft-order')?.scrollTop;
+    const order = day === undefined ? null : draftOrderPanel(day, oldOrder?.open ?? true);
     root.replaceChildren(...[
       h('div', { class: 'page-head' }, h('div', { class: 'head-title' }, h('h1', null, 'Draft'), h('span', { class: 'draft-year num' }, String(v.year))), picksStrip(v.picks)),
       day === undefined ? null : clockBand(app, day, act, () => { void app.client.get({ kind: 'draftBoard' }).then((b) => paint(b)); }),
       voices,
+      order,
       panel,
       prospectBoard(app, v.rows, state, { mode: 'rank', leagues: v.leagues, extra, expose: (open) => { openPanel = open; }, ...(mineOnClock ? { onDraft: draftIt } : {}) })].filter((x): x is HTMLElement => x !== null));
     keepPicksScroll(oldBox, root.querySelector<HTMLElement>('.picks'));
+    const orderBox = order?.querySelector<HTMLElement>('.draft-order');
+    if (orderBox && oldOrderScroll !== undefined) orderBox.scrollTop = oldOrderScroll;
+    else if (orderBox && order?.open) {
+      const current = orderBox.querySelector<HTMLElement>('.on-clock');
+      if (current) orderBox.scrollTop = Math.max(0, current.getBoundingClientRect().top - orderBox.getBoundingClientRect().top - 30);
+    }
     if (day !== undefined) {
       void askLines(app, root, said, (el, text, l) => putWords(el, text, l, (id) => openPanel(id)));
       // The band has painted these lines: they are read in Talk (once each).
