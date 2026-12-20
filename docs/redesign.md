@@ -157,3 +157,9 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [x] #/trades/find and #/trades/add/* expose all player sort controls below 701px. Direction arrows at every width. CSS only.
 - [x] Install, standalone build, diff check and four targeted trade tests passed. Fresh VAN in Chromium at 320 and 390 Find and 1440 Block Add. Checked age order, salary, points and overall controls, retained selection and viewport fit.
 - [ ] Full checks, remaining routes, older saves and gameplay integration pending.
+
+### Dec 20 · Tablet trade tables
+- Integrated season 96702f394e03742a76804fa4d8af4aed20ffa531 unchanged on recheck. Resumed #2 from 31d086b. Open #1 cap panels, #3 roadmap, #4/#5 trade packages and faces, #6 draft order and #7 Stats search remain separate.
+- [x] #/trades/find and #/trades/add/* use compact rows when the panel has less than 900px available. Kept phone actions separate.
+- [x] Install, standalone build and diff check passed. Fresh VAN Chromium checks on Find and Block Add at 390, 701, 768, 1024, 1180 and 1440. Age sorting retained selection. Player table overflow at 768 fell from 184px to zero across both screens.
+- [ ] Full suites, remaining routes, older saves and gameplay integration pending.

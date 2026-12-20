@@ -1526,7 +1526,7 @@ a.tl-man { color: var(--text); text-decoration: underline; text-decoration-color
 .tr-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 20px; }
 .tr-chips .tr-chip { flex: none; width: auto; padding: 5px 12px; border: 1px solid var(--line-strong); border-radius: 999px; background: none; color: var(--muted); font: 500 12px/1.2 var(--mono); }
 .tr-chips .tr-chip[aria-pressed=true] { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); }
-.tr-add-group { margin-bottom: 26px; }
+.tr-add-group { container: trade-assets / inline-size; margin-bottom: 26px; }
 .tr-reset { margin: 8px 0 16px; }
 .tr-reset[hidden] { display: none; }
 .tr-add-group h2[data-count]::after { content: attr(data-count); margin-left: 9px; font: 500 13px var(--mono); color: var(--muted); }
@@ -1553,7 +1553,7 @@ a.tl-man { color: var(--text); text-decoration: underline; text-decoration-color
 .tr-vbar i { display: block; height: 100%; background: var(--accent); }
 .tr-add-sub { overflow-wrap: anywhere; }
 .tr-add-meta { display: contents; }
-@media (max-width: 700px) {
+@container trade-assets (width < 900px) {
   .tr-add-list, .tr-add-row { min-width: 0; }
   .tr-add-row, .tr-add-plain { grid-template-columns: 28px minmax(0, 1fr) auto; row-gap: 3px; }
   .tr-add-headrow { display: flex; flex-wrap: wrap; gap: 4px; padding-bottom: 10px; }
@@ -1569,11 +1569,13 @@ a.tl-man { color: var(--text); text-decoration: underline; text-decoration-color
   .tr-add-meta .tr-col-a:not(:empty)::after { content: ' A'; }
   .tr-add-meta .tr-col-p:not(:empty)::after { content: ' PTS'; }
   .tr-add-meta .tr-col-g, .tr-add-meta .tr-col-a, .tr-add-meta .tr-col-p { color: var(--text); }
-  .tr-package button.mini { min-height: 32px; }
-  .tr-tabs { gap: 0 14px; font-size: 13px; }
   .tr-add-name a { overflow-wrap:anywhere; }
 
   .tr-add-meta .tr-col-cap:empty { display: none; }
+}
+@media (max-width: 700px) {
+  .tr-package button.mini { min-height: 32px; }
+  .tr-tabs { gap: 0 14px; font-size: 13px; }
   .tr-add-top .tr-add-done { position: fixed; left: 16px; right: 16px; bottom: calc(72px + env(safe-area-inset-bottom, 0px)); z-index: 20; padding: 12px; }
   .tr-addpage { padding-bottom: 70px; }
 }
