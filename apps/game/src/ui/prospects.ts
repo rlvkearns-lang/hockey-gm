@@ -141,8 +141,14 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
     ...(opts.extra ?? []),
   ];
 
+  const search = h('input', { type: 'search', placeholder: 'Find prospect', 'aria-label': 'Filter prospects by name' });
+  const count = h('span', { role: 'status', class: 'pb-count' });
+  const fold = (name: string) => name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+  const updateCount = (n: number) => { count.textContent = n === 0 ? 'No matches' : n + ' of ' + rows.length; };
   const draw = (): void => {
-    let shown = rows.filter((r) => (state.pos === 'All' || GROUP(r.position) === state.pos) && (state.league === 'All' || r.league === state.league) && KEEP[state.show](r));
+    const query = fold(search.value);
+    let shown = rows.filter((r) => (!query || fold(r.name).includes(query)) && (state.pos === 'All' || GROUP(r.position) === state.pos) && (state.league === 'All' || r.league === state.league) && KEEP[state.show](r));
+    updateCount(shown.length);
     const cols = state.view === 'stats' ? stats() : scouting();
     let sort = state.sort;
     if (sort !== undefined && !cols.some((c) => c.key === sort!.key)) {
@@ -168,7 +174,7 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
   const markRow = (r: ProspectRow): void => {
     const tr = [...out.querySelectorAll<HTMLElement>('tr[data-id]')].find((t) => t.dataset.id === r.id);
     if (tr === undefined) return;
-    if (state.show === 'saved' && !r.starred) { tr.remove(); return; }
+    if (state.show === 'saved' && !r.starred) { tr.remove(); updateCount(out.querySelectorAll('tr[data-id]').length); return; }
     tr.querySelector('td.c-name')?.replaceChildren(...mark(r).map((c) => (typeof c === 'string' ? document.createTextNode(c) : c)));
   };
   const close = (): void => { state.sel = null; asked++; side.replaceChildren(); side.classList.remove('open'); for (const tr of out.querySelectorAll('tr.sel')) { tr.classList.remove('sel'); tr.removeAttribute('aria-current'); } };
@@ -231,6 +237,7 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
   const switchTo = (view: BoardState['view']): void => { state.view = view; for (const b of views.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.getAttribute('data-view') === view)); draw(); };
   const vbtn = (view: BoardState['view'], label: string) => h('button', { type: 'button', class: 'tb', 'data-view': view, 'aria-pressed': String(state.view === view), onclick: () => switchTo(view) }, label);
   views.append(vbtn('scouting', 'Scouting'), vbtn('stats', 'Stats'));
+  search.addEventListener('input', draw);
   pos.addEventListener('change', () => { state.pos = pos.value as BoardState['pos']; draw(); });
   league.addEventListener('change', () => { state.league = league.value; draw(); });
   show.addEventListener('change', () => { state.show = show.value as Show; draw(); });
@@ -238,7 +245,7 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
   draw();
   if (state.sel !== null && asked === 0) void choose(state.sel);
   return h('div', { class: 'board pboard' },
-    h('div', { class: 'pb-controls' }, views, h('div', { class: 'filters' }, pos, league, show)),
+    h('div', { class: 'pb-controls' }, views, h('div', { class: 'pb-search' }, search, count), h('div', { class: 'filters' }, pos, league, show)),
     side,
     h('div', { class: 'pb-table' }, out));
 }

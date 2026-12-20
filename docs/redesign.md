@@ -139,3 +139,9 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [x] #/prospect/:id shows current rights separately from recorded draft details, bio and latest season with games. No hidden ratings or inferred drafting team.
 - [x] Install, typecheck, standalone build, diff check and 19 prospect tests passed including legacy pool loading. Fresh VAN game in Chromium at 1440 dark and 390 light. Checked before and after six simulated weeks, OHL totals and Back to #/trades/find with the prospect still checked.
 - [ ] Integrate estimates and portraits after gameplay lands. Remaining routes, broader older-save testing and full suites pending.
+
+### Dec 20 · Prospect board filters
+- Integrated season 96702f394e03742a76804fa4d8af4aed20ffa531 unchanged at recheck. Resumed #2 from 103581c. Open #1 cap panels, #3 roadmap, #4/#5 trade packages and faces, #6 draft order and #7 Stats search remain separate.
+- [x] #/prospects and #/draft filter the current board by name across Scouting and Stats, ignoring case and combining accents. Live count includes other filters. No save changes.
+- [x] Install, typecheck, standalone build, diff check and 8 prospect navigation and board tests passed. Fresh VAN Chromium checks at 390 (28 prospects) and 1440 (300 draft entries) covered filtering, switching views, no matches, clearing and page width.
+- [ ] Trade integrations pending gameplay landing. Remaining routes, older saves and full checks still pending.
