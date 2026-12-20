@@ -1781,3 +1781,16 @@ it('Find can reorder picks without losing the chosen pick', async () => {
   const names = $$(root, '.tr-find .tr-add-name').map(text);
   expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
 });
+
+it('sorts rival listings by player and keeps that order when filtering by team', async () => {
+  const o = open('start');
+  const root = await tradesAt(o, ['blocks']);
+  const blocks = trades(o, null).blocks;
+  const names = () => $$(root, '.tr-others a.plink').map(text);
+  const sorted = blocks.map(b => b.name).sort((a, b) => a.localeCompare(b));
+  pick($<HTMLSelectElement>(root, '[aria-label="Sort other blocks"]'), 'name');
+  expect(names()).toEqual(sorted);
+  const team = blocks[0]!.team;
+  pick($<HTMLSelectElement>(root, 'select[data-filter]'), team);
+  expect(names()).toEqual(blocks.filter(b => b.team === team).map(b => b.name).sort((a, b) => a.localeCompare(b)));
+});

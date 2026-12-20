@@ -97,3 +97,9 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [x] #/trades/find and #/trades/add/mine and theirs support sorting prospects and picks by label or value in filtered lists.
 - [x] Install, typecheck, build:single, 74 trade UI tests and diff check passed. New VAN standalone Chromium game at 1440 and 390 px. Sorted picks and prospects, opened #/prospect/8486074 and returned to Prospects. All showed both selections and no document overflow.
 - [ ] Portrait integration, old save fixtures, remaining routes and full suites pending.
+
+### Dec 19 · Rival trade blocks
+- Integrated season 96702f394e03742a76804fa4d8af4aed20ffa531 unchanged at recheck. Continued #2 from b8017a2. #1 cap panels, #3 roadmap and #4/#5 trade work remain open and separate.
+- [x] #/trades/blocks adds team marks to own listings, accent-insensitive rival search and alphabetical ordering by player, team or asking price description. Rival listings lack numeric trade values.
+- [x] Install, typecheck, build:single, diff check and 75 trade UI tests passed. New VAN standalone Chromium at 1440 dark and 390 light. Added a player, tried each order, filtered teams, found six Montréal listings with montreal and loaded #/trades/MTL. No page overflow.
+- [ ] Portrait integration, older save fixtures, remaining routes and full suites pending.

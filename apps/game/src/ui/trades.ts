@@ -23,6 +23,7 @@ const TABS = ['offers', 'blocks', 'find', 'history'] as const;
 type Section = 'build' | (typeof TABS)[number];
 type AddTo = 'mine' | 'theirs' | 'block';
 type TableView = { chip: string; sort: { key: string; up: boolean } };
+const normalize = (x: string) => x.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 const ORD = ['th', 'st', 'nd', 'rd'];
 /** 1st, 2nd, 3rd, 4th, 11th, 21st. */
 const ordinal = (n: number): string => `${n}${(n % 100 >= 11 && n % 100 <= 13) ? 'th' : ORD[n % 10] ?? 'th'}`;
@@ -100,6 +101,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   let needsOpen = false;
   let blockTeam = '';
   let blockQuery = '';
+  let blockSort = '';
   let busy = false;
   const gone = new Set<number>();
   let seq = 0;
@@ -480,7 +482,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     return h('section', { class: 'tr-block panel' },
       h('div', { class: 'panel-head' }, h('h2', null, 'Your trade block'),
         h('a', { href: '#/trades/add/block', class: 'link', 'data-act': 'block-add', onclick: (e: Event) => { e.preventDefault(); if (!busy) go({ add: 'block' }); } }, '+ Add')),
-      mineRows.length === 0 ? null : h('ul', { class: 'tr-list' }, ...mineRows.map((p) => h('li', { class: 'tr-block-row' },
+      mineRows.length === 0 ? null : h('ul', { class: 'tr-list' }, ...mineRows.map((p) => h('li', { class: 'tr-block-row' }, logoMark(v.mine.id, 'm'),
         h('span', { class: 'tr-row-main' }, h('b', null, assetName(p.asset, p.text)), h('span', { class: 'muted num' }, p.sub),
           p.player?.potential ? potStars(p.player.potential.stars, p.player.potential) : null,
           p.player && p.player.pos !== 'G' ? h('span', { class: 'num' }, `${p.player.g} G · ${p.player.a} A · ${p.player.pts} PTS`) : null,
@@ -494,25 +496,32 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     const list = h('ul', { class: 'tr-list tr-scroll', tabindex: '0', 'aria-label': 'Other blocks' });
     const empty = h('div', { role: 'status' });
     const filter = (): void => {
-      const terms = blockQuery.toLowerCase().trim().split(/\s+/);
+      const terms = normalize(blockQuery).trim().split(/\s+/);
       const matches = shown.filter((b) => {
-        const label = [b.name, b.team, shortName(b.team), b.line, b.wants].join(' ').toLowerCase();
+        const label = normalize([b.name, b.team, shortName(b.team), b.line, b.wants].join(' '));
         return terms.every((term) => label.includes(term));
       });
+      const key = (b: typeof matches[number]) => blockSort === 'team' ? shortName(b.team) : blockSort === 'wants' ? b.wants : b.name;
+      if (blockSort) matches.sort((a, b) => key(a).localeCompare(key(b)) || a.name.localeCompare(b.name));
       list.replaceChildren(...matches.map((b) => blockRow(b, b.team)));
       list.hidden = matches.length === 0;
       empty.textContent = matches.length ? '' : shown.length ? 'No matches' : 'No listings';
     };
     filter();
+    const sort = h('select', {
+      'aria-label': 'Sort other blocks',
+      onchange: (e: Event) => { blockSort = (e.currentTarget as HTMLSelectElement).value; filter(); list.scrollTop = 0; },
+    }, ...Object.entries({ '': 'Default order', name: 'Player A–Z', team: 'Team A–Z', wants: 'Asking price' })
+      .map(([value, label]) => h('option', { value, selected: blockSort === value }, label)));
     return h('section', { class: 'tr-others panel' },
       h('div', { class: 'panel-head' }, h('h2', null, 'On other blocks'),
         h('select', { 'aria-label': 'Filter by team', 'data-filter': '', onchange: (e: Event) => { blockTeam = (e.currentTarget as HTMLSelectElement).value; paint(); } },
           h('option', { value: '' }, 'All'), ...teams.map((id) => h('option', { value: id, selected: id === blockTeam }, shortName(id))))),
-      h('input', {
+      h('div', { class: 'tr-block-tools' }, h('input', {
         type: 'search', placeholder: 'Player, team or asking price', 'aria-label': 'Search other blocks',
         style: 'width:100%;min-width:0;box-sizing:border-box', value: blockQuery,
         oninput: (e: Event) => { blockQuery = (e.currentTarget as HTMLInputElement).value; filter(); },
-      }), empty, list);
+      }), sort), empty, list);
   }
 
   /** Find a trade: his players, prospects and picks to tick, one button, and the teams' offers in a window that steps through them. */
@@ -547,7 +556,6 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   }
 
   function filterAssets(panel: HTMLElement, t: TradeTeam, search: HTMLInputElement, empty: HTMLElement, update: (value: string) => void): void {
-    const normalize = (x: string) => x.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
     const labels = new Map(rowsOf(t).map(r => [keyOf(r.asset), normalize([r.text, r.sub, r.player?.pos].join(' '))]));
     const filter = (): void => {
       const terms = normalize(search.value).trim().split(/\s+/);
