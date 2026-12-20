@@ -175,3 +175,9 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [x] #/records/champions and #/records/awards filter the displayed history by team, season or name with a matching count. Switching awards retains the query.
 - [x] Install, game typecheck, 14 records tests, standalone build and diff check passed. Fresh VAN Chromium at 390 and 1440 checked 1993-94 results, no matches, clearing and switching awards.
 - [ ] Career lists, older saves, remaining routes, gameplay integration and full checks pending.
+
+### Dec 20 · Season and career leaders
+- Integrated season 96702f394e03742a76804fa4d8af4aed20ffa531 unchanged at recheck. Continued #2 from c1d823b. #1 cap panels, #3 roadmap, #4/#5 packages and faces, #6 draft order and #7 Stats player search remain separate.
+- [x] #/records/records keeps rank, player and total together with season and team under the player. No record data changes.
+- [x] Install, game typecheck, 14 records tests, standalone build and diff check passed. Fresh VAN Chromium at 320, 390 and 1440 switched both ways, checked 215 and 2857 points and measured zero horizontal overflow on all six boards.
+- [ ] Older saves, remaining routes, gameplay integration and full checks pending.

@@ -263,6 +263,13 @@ table.data tr.in-save td, table.data tr.in-save td a { color: var(--accent); }
 .chips { display: inline-flex; gap: 3px; }
 .records-lists { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 18px; margin-top: 14px; min-width: 0; }
 .records-lists .panel { min-width: 0; }
+.records-lists table.data :is(td, th) { padding-inline: 4px; }
+.records-lists .rec-player { white-space: normal; overflow-wrap: anywhere; font-weight: 600; }
+.records-lists .rec-detail { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin-top: 4px; font-size: 12px; font-weight: 400; color: var(--muted); }
+.records-lists .rec-detail .chips { flex-wrap: wrap; }
+.records-lists .table-wrap.xscroll { background: none; }
+.records-lists table.data td.strong { font: 700 17px/1.2 "Space Grotesk", var(--sans); font-variant-numeric: tabular-nums; }
+.records-lists tbody tr:first-child .strong { color: color-mix(in srgb, var(--accent) 65%, var(--text)); }
 .rec-search { display:flex; align-items:center; gap:12px; margin:12px 0 18px; font-size:13px; white-space:nowrap; }
 .rec-search input { min-width:0; width:min(320px, 100%); font-size:16px; }
 .rec-search input::placeholder { color:currentColor; opacity:.75; }

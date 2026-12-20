@@ -82,11 +82,9 @@ function lists(v: RecordsView): HTMLElement {
       type S = RecordsView['season'][number]['rows'][number];
       const cols: Column<S>[] = [
         { key: 'rank', label: '#', value: (r) => r.rank, class: 'muted rank', sortable: false },
-        { key: 'name', label: 'Player', value: (r) => r.name, align: 'left', sortable: false, render: (r) => man(r.name, r.id) },
-        ...(last.career ? [] : [
-          { key: 'season', label: 'Season', value: (r: S) => r.season, align: 'left' as const, sortable: false },
-          { key: 'team', label: 'Team', value: (r: S) => r.team, align: 'left' as const, sortable: false, render: (r: S) => team(r.team, r.sim) },
-        ]),
+        { key: 'name', label: 'Player', value: (r) => r.name, align: 'left', sortable: false,
+          render: (r) => h('div', { class: 'rec-player' }, man(r.name, r.id),
+            last.career ? null : h('div', { class: 'rec-detail' }, h('span', null, r.season), team(r.team, r.sim))) },
         { key: 'value', label: l.label, value: (r) => r.value, class: 'strong', sortable: false },
       ];
       return h('section', { class: 'panel' }, h('h2', null, l.label),
