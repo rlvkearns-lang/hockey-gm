@@ -1828,6 +1828,14 @@ h1, h2, .headline { font-family: var(--serif); font-weight: 600; letter-spacing:
   .st-team { font-size:15px; gap:6px; }
   .st-summary .club-name { white-space:normal; }
 }
+.standings table.data { border-collapse: separate; border-spacing: 0; }
+.standings .club-col { position: sticky; left: 0; z-index: 1; background: var(--bg); box-shadow: 1px 0 var(--line-strong); }
+.standings .panel .club-col { background: var(--raised); }
+@media (max-width: 700px) {
+  .standings .club-col .club-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .standings table.data :is(th, td) { padding-inline: 6px; }
+  .standings .club-col .clinch { margin-left: 0; }
+}
 .standings .has-logo .logo { width:36px; height:24px; }
 .standings tr.mine td { background:color-mix(in srgb,var(--team) 28%,var(--raised)); }
 .cal-grid { gap:5px; border:0; }

@@ -163,3 +163,9 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [x] #/trades/find and #/trades/add/* use compact rows when the panel has less than 900px available. Kept phone actions separate.
 - [x] Install, standalone build and diff check passed. Fresh VAN Chromium checks on Find and Block Add at 390, 701, 768, 1024, 1180 and 1440. Age sorting retained selection. Player table overflow at 768 fell from 184px to zero across both screens.
 - [ ] Full suites, remaining routes, older saves and gameplay integration pending.
+
+### Dec 20 · Standings on phones
+- Integrated season 96702f394e03742a76804fa4d8af4aed20ffa531 unchanged at recheck. Continued #2 from 697ff66. #1 cap panels, #3 roadmap, #4/#5 packages and faces, #6 draft order and #7 Stats search remain separate.
+- [x] #/standings/{division,wildcard,league} pins the team column on horizontal scroll. Phones keep the logo and abbreviation with full names available to screen readers.
+- [x] Install, standalone build and diff check passed. Fresh VAN Chromium at 390 and 1440 checked points sorting and team navigation. All three phone views held team cells at the left edge through the last column.
+- [ ] Non-NHL formats, older saves, remaining screens, gameplay integrations and full suites pending.
