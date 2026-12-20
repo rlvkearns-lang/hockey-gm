@@ -550,8 +550,25 @@ fieldset.division legend .muted { color: var(--faint); }
 
 /* Decisions, saves */
 .back + .box-head { margin-top: 0; }
-.ways { margin: 0; padding-left: 18px; }
-.ways li { margin: 5px 0; }
+.page-saves { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 16px; align-content: start; }
+.page-saves > :is(h1, section:first-of-type, section:last-of-type) { grid-column: 1 / -1; }
+.page-saves > .panel { margin: 0; }
+.page-saves .ways { display: grid; grid-template-columns: 2fr 1fr 1fr; list-style: none; margin: 0; padding: 0; gap: 12px; }
+.page-saves .ways b { display: block; color: var(--muted); font-size: 13px; margin-bottom: 4px; }
+.page-saves :is(input[type=file], textarea) { box-sizing: border-box; max-width: 100%; min-width: 0; }
+.page-saves input[type=file] { display: block; margin-top: 8px; }
+.page-saves > h1 { margin-bottom: 0; }
+.page-saves .save-text::placeholder { color: var(--muted); opacity: 1; }
+.page-saves .row:has(> button[hidden] + button[hidden]), .page-saves p:empty { display: none; }
+.page-saves .panel:last-of-type { border-top: 2px solid var(--line-strong); }
+@media (max-width: 980px) {
+  .page-saves { grid-template-columns: minmax(0,1fr); gap: 12px; }
+  .page-saves .ways { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .page-saves .ways li:first-child { grid-column: 1 / -1; }
+}
+@media (max-width: 500px) {
+  .page-saves .row > :is(button,a) { flex: 1 1 auto; text-align: center; min-height: 44px; }
+}
 .ok { color: var(--win); font-weight: 600; }
 .bad { color: var(--loss); font-weight: 600; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }

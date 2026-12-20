@@ -36,7 +36,7 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [ ] trades
 - [ ] prospect
 - [ ] playoffs
-- [ ] saves
+- [x] saves
 - [ ] offseason
 - [x] menu
 
@@ -186,4 +186,10 @@ Check each route after desktop and phone play, including older saves. Compare or
 - Integrated season 96702f394e03742a76804fa4d8af4aed20ffa531 unchanged at recheck. Continued #2 from 562b94f. #1 cap panels, #3 roadmap, #4/#5 trade packages and portraits, #6 draft order and #7 Stats search remain separate.
 - [x] #/menu shows two columns on phones and three on desktop. Preserved navigation, Settings and unread badges. Marked Records after the previous two passes.
 - [x] Install, standalone build, 10 navigation tests and diff check passed. Fresh VAN Chromium at 320, 390 and 1440 confirmed 13 links, page fit and navigation to Standings. At 390 × 844 the Saves link ends at 719px instead of 959px.
+- [ ] Older saves, remaining routes, gameplay integration and full checks pending.
+
+### Dec 20 · Saves
+- Integrated season 96702f394e03742a76804fa4d8af4aed20ffa531 unchanged at recheck. Continued #2 from a1f0339. #1 cap panels, #3 roadmap, #4/#5 packages and portraits, #6 draft order and #7 Stats search remain separate.
+- [x] #/saves groups storage status above Save and Load, stacks actions on phones and separates restart controls. CSS only.
+- [x] Install, standalone build, diff check and two boot tests for blocked storage and text round-trip passed. Fresh isolated VAN in Chromium at 320, 390 and 1440, no panel overflow. Text export and reload returned to Home.
 - [ ] Older saves, remaining routes, gameplay integration and full checks pending.
