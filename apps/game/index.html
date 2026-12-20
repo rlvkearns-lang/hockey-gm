@@ -263,6 +263,10 @@ table.data tr.in-save td, table.data tr.in-save td a { color: var(--accent); }
 .chips { display: inline-flex; gap: 3px; }
 .records-lists { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 18px; margin-top: 14px; min-width: 0; }
 .records-lists .panel { min-width: 0; }
+.rec-search { display:flex; align-items:center; gap:12px; margin:12px 0 18px; font-size:13px; white-space:nowrap; }
+.rec-search input { min-width:0; width:min(320px, 100%); font-size:16px; }
+.rec-search input::placeholder { color:currentColor; opacity:.75; }
+.rec-table tr[hidden] { display:none; }
 .records-out { margin-top: 12px; }
 table.data tr.cut td { border-bottom-color: var(--line-strong); }
 table.data tr.upcoming td { color: var(--muted); }

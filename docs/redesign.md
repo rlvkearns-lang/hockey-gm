@@ -169,3 +169,9 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [x] #/standings/{division,wildcard,league} pins the team column on horizontal scroll. Phones keep the logo and abbreviation with full names available to screen readers.
 - [x] Install, standalone build and diff check passed. Fresh VAN Chromium at 390 and 1440 checked points sorting and team navigation. All three phone views held team cells at the left edge through the last column.
 - [ ] Non-NHL formats, older saves, remaining screens, gameplay integrations and full suites pending.
+
+### Dec 20 · Records book
+- Integrated season 96702f394e03742a76804fa4d8af4aed20ffa531 unchanged at recheck. Continued #2 from 84f6d42. #1 cap panels, #3 roadmap, #4/#5 packages and faces, #6 draft order and #7 Stats player search remain open separately.
+- [x] #/records/champions and #/records/awards filter the displayed history by team, season or name with a matching count. Switching awards retains the query.
+- [x] Install, game typecheck, 14 records tests, standalone build and diff check passed. Fresh VAN Chromium at 390 and 1440 checked 1993-94 results, no matches, clearing and switching awards.
+- [ ] Career lists, older saves, remaining routes, gameplay integration and full checks pending.
