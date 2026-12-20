@@ -82,3 +82,19 @@ export function playoffsView(st: LeagueState): PlayoffsView {
   });
   return { started: false, format: seeded.format, rounds: seeded.rounds, round: 0, champion: null, series: seeded.series.map((s) => view(s, false)), picture };
 }
+
+const nameKey = (s: string) => s.normalize('NFD').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+
+export function playerSearch(st: LeagueState, name: string) {
+  const key = nameKey(name);
+  const rows: { id: string; name: string; position: string; team: string }[] = [];
+  if (key) {
+    const check = ({ id, name, position }: { id: string; name: string; position: string }, team: string) => {
+      if (nameKey(name).includes(key)) rows.push({ id, name, position, team });
+    };
+    for (const c of st.clubs) for (const p of c.players) check(p, c.id);
+    for (const f of st.freeAgents ?? []) check(f.player, 'Free agent');
+    rows.sort((a, b) => a.name.localeCompare(b.name));
+  }
+  return { total: rows.length, rows: rows.slice(0, 12) };
+}

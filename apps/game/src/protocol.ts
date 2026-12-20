@@ -32,6 +32,7 @@ export type ViewRequest =
   | { kind: 'player'; id: string }
   /** The small card shown when a name is hovered. */
   | { kind: 'playerCard'; id: string }
+  | { kind: 'playerSearch'; name: string }
   | { kind: 'stats'; query: StatsQuery }
   | { kind: 'playoffs' }
   /** The summer after the final: who retired, who moved, the team's rookies and re-signings. Only in the off-season. */
@@ -544,6 +545,7 @@ export type Views = {
   tactics: TacticsView;
   player: PlayerView;
   playerCard: PlayerCard;
+  playerSearch: { total: number; rows: { id: string; name: string; position: string; team: string }[] };
   stats: StatsView;
   playoffs: PlayoffsView;
   offseason: OffseasonView;

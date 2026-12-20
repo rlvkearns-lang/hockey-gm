@@ -1,4 +1,6 @@
 /** Owner comment on Stats: filtered to one club, the number in the first column is the league place, not 1..n in the club. */
+import { statsPage } from "./ui/stats";
+import type { App } from "./ui/app";
 import { beforeAll, describe, expect, it } from 'vitest';
 import leagueJson from '@hockey/data/league.json';
 import type { LeagueFile } from '@hockey/league';
@@ -87,4 +89,31 @@ describe('Stats: league rank with a club filter', () => {
       expect(strict.ranks[i]!).toBeLessThanOrEqual(loose.ranks[j]!);
     }
   });
+});
+
+it('finds players across teams independently of stats filters', () => {
+  const search = (name: string) => call<{ rows: { name: string; team: string }[] }>({
+    type: 'get', view: { kind: 'playerSearch', name },
+  } as never).rows;
+  expect(search('MCDÁV')).toContainEqual(expect.objectContaining({ name: 'Connor McDavid', team: 'EDM' }));
+  expect(search('   ')).toEqual([]);
+  expect(search('zxxyyzz')).toEqual([]);
+});
+
+it('opens skater profiles from goalie stats and clears results without replacing the table', async () => {
+  const root = document.createElement('div');
+  const client = { get: async (view: unknown) => call({ type: 'get', view } as Request) };
+  await statsPage({ client, summary: null } as unknown as App, root, ['goalies']);
+  const table = root.querySelector('table');
+  const field = root.querySelector<HTMLInputElement>('input[type="search"]')!;
+  field.value = 'mcdavid';
+  field.dispatchEvent(new Event('input'));
+  await Promise.resolve();
+  const link = root.querySelector('[aria-live] a.plink');
+  expect(link?.textContent).toBe('Connor McDavid');
+  expect(link?.getAttribute('href')).toMatch(/^#\/player\/.+/);
+  field.value = '';
+  field.dispatchEvent(new Event('input'));
+  expect(root.querySelector('[aria-live] a')).toBeNull();
+  expect(root.querySelector('table')).toBe(table);
 });

@@ -105,7 +105,7 @@ export async function statsPage(app: App, root: HTMLElement, args: string[]): Pr
   const note = h('p', { class: 'muted small', id: 'st-min-note' });
   const out = h('div', { class: 'stats-out' });
   const pager = h('div', { class: 'pager' });
-  root.append(h('div', { class: 'page-head' }, h('h1', null, 'Stats'), tabs), filters, note, out, pager);
+  root.append(h('div', { class: 'page-head' }, h('h1', null, 'Stats'), tabs), playerFinder(app), filters, note, out, pager);
 
   // Replies can land out of order (two quick clicks): only the newest request's reply is drawn.
   let asked = 0;
@@ -143,4 +143,28 @@ export async function statsPage(app: App, root: HTMLElement, args: string[]): Pr
   rookies.addEventListener('change', () => { q = { ...q, rookies: rookies.checked ? true : undefined, page: 0 }; void load(); });
   minGp.addEventListener('change', () => { const n = Math.floor(Number(minGp.value)); q = { ...q, minGp: minGp.value === '' || !Number.isFinite(n) ? undefined : Math.max(0, n), page: 0 }; void load(); });
   await load();
+}
+
+function playerFinder(app: App): HTMLElement {
+  const input = h('input', { type: 'search', placeholder: 'Search all players', 'aria-label': 'Search all players',
+    autocomplete: 'off', style: 'width:100%;max-width:30rem;padding:.65rem .85rem' });
+  const results = h('div', { 'aria-live': 'polite', style: 'max-height:16rem;overflow:auto' });
+  let version = 0;
+  input.addEventListener('input', async () => {
+    const current = ++version;
+    results.replaceChildren();
+    const name = input.value.trim();
+    if (!name) return;
+    try {
+      const { rows, total } = await app.client.get({ kind: 'playerSearch', name });
+      if (current !== version) return;
+      if (!total) results.textContent = 'No players found';
+      if (total > rows.length) results.append(h('div', { class: 'muted small' }, 'First ' + rows.length + ' of ' + total));
+      for (const p of rows) results.append(h('div', { style: 'padding:.45rem 0' },
+        playerLink(p.id, p.name, p.position), h('span', { class: 'muted small' }, ' · ' + p.team)));
+    } catch {
+      if (current === version) results.textContent = 'Search unavailable';
+    }
+  });
+  return h('div', { style: 'margin-bottom:1rem' }, input, results);
 }

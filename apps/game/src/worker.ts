@@ -22,7 +22,7 @@ import { staffPageView, staffPickerView } from './views-staff';
 import { offseasonView } from './views-growth';
 import { buyOutCostView, contractsView, freeAgentsView } from './views-market';
 import { linesView, playerCard, playerView, rosterView, scratch, tacticsView } from './views-club';
-import { playoffsView, statsView } from './views-stats';
+import { playerSearch, playoffsView, statsView } from './views-stats';
 
 /** A line the draft page's band paints, and so marks heard: a scout's own line at the table, or while another team picks. */
 const isBandLine = (m: { kind: string; from: string }): boolean => (m.kind === 'draft' || m.kind === 'near' || m.kind === 'gone') && m.from === 'them';
@@ -91,6 +91,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
       case 'player': return playerView(need(), v.id, careers, records);
       case 'records': return recordsView(need(), recordsOrThrow(), careers);
       case 'playerCard': return playerCard(need(), v.id);
+      case 'playerSearch': return playerSearch(need(), v.name);
       case 'stats': return statsView(need(), v.query);
       case 'playoffs': return playoffsView(need());
       case 'offseason': return offseasonView(need());
