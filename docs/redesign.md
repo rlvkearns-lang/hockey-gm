@@ -133,3 +133,9 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [x] #/stats/skaters and #/stats/goalies share Key stats. Compact by default at 700 px and below, retains the active sort column and keeps all columns available.
 - [x] Install, typecheck, standalone build and diff check passed. Both targeted Stats boot tests passed after simulating a week in the new test. Fresh VAN Chromium game at 1440 dark and 390 light. Both compact tables fit 358 px, toggled full view and verified shutouts stayed visible when sorted.
 - [ ] Recheck with #7 when integrated. Older saves, portrait integration, remaining routes and full suites pending.
+
+### Dec 20 · Prospect profiles
+- Integrated season 96702f394e03742a76804fa4d8af4aed20ffa531 unchanged at recheck. Continued #2 from 67c28a2. #1 cap panels, #3 roadmap, #4/#5 public estimates and portraits, #6 draft order and #7 Stats search remain open and separate.
+- [x] #/prospect/:id shows current rights separately from recorded draft details, bio and latest season with games. No hidden ratings or inferred drafting team.
+- [x] Install, typecheck, standalone build, diff check and 19 prospect tests passed including legacy pool loading. Fresh VAN game in Chromium at 1440 dark and 390 light. Checked before and after six simulated weeks, OHL totals and Back to #/trades/find with the prospect still checked.
+- [ ] Integrate estimates and portraits after gameplay lands. Remaining routes, broader older-save testing and full suites pending.

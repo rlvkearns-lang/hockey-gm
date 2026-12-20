@@ -1152,6 +1152,18 @@ table.prospects td.draft-col button { padding: 3px 5px; font-size: 12px; }
 .rbar.unknown i { background: var(--line-strong); opacity: .5; }
 .rbar u { position: absolute; top: -4px; width: 3px; height: 16px; margin-left: -1px; background: var(--text); text-decoration: none; }
 .ceil-q { font: 700 18px/1 var(--serif); }
+.page-head.pr-header { padding:16px; border-radius:12px; border-left:4px solid var(--team); background:var(--raised); gap:16px; align-items:center; flex-wrap:wrap; font-size:14px; }
+.pr-identity { display:flex; gap:12px; align-items:center; min-width:0; }
+.pr-rights { display:grid; justify-items:center; font-size:12px; white-space:nowrap; }
+.pr-identity h1 { font:700 clamp(21px,3vw,32px)/1.12 "Space Grotesk",sans-serif; margin:0 0 6px; overflow-wrap:anywhere; }
+.pr-pick { margin-top:5px; color:var(--accent); font-weight:600; }
+.pr-numbers { display:flex; gap:22px; margin-top:6px; }
+.pr-stat { display:grid; font-size:12px; gap:2px; }
+.pr-stat b { font-size:20px; }
+@media(max-width:700px) {
+  .pr-season { width:100%; border-top:1px solid var(--line); padding-top:10px; }
+  .pr-numbers { justify-content:space-between; }
+}
 .prospect-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 48px; margin-bottom: 14px; align-items: start; }
 .prospect-grid .kv b { text-transform: none; }
 .btn.small { font-size: 12px; padding: 6px 11px; }
