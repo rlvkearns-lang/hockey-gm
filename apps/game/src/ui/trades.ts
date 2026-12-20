@@ -623,9 +623,12 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   function assetTable(o: { act: string; t: TradeTeam; players: AssetRow[]; prospects: AssetRow[]; picks: AssetRow[]; taken: Set<string>; onBlock: Set<string>; sel: Set<string>; view: TableView; onCount: () => void }): HTMLElement[] {
     const { players, view } = o;
     const idOf = (r: AssetRow): string => (r.asset as { id?: string }).id ?? '';
-    const byValue = (a: AssetRow, b: AssetRow): number => b.value - a.value;
-    const prospects = o.prospects.slice().sort(byValue);
-    const picks = o.picks.slice().sort(byValue);
+    const sortAssets = (a: AssetRow, b: AssetRow): number => {
+      if (view.sort.key === 'name') return (view.sort.up ? 1 : -1) * a.text.localeCompare(b.text) || b.value - a.value;
+      return view.sort.key === 'value' && view.sort.up ? a.value - b.value : b.value - a.value;
+    };
+    const prospects = o.prospects.slice().sort(sortAssets);
+    const picks = o.picks.slice().sort(sortAssets);
     const order = ['LW', 'C', 'RW', 'LD', 'RD', 'D', 'G'];
     const positions = [...new Set(players.map((r) => r.player?.pos ?? '').filter((x) => x !== ''))].sort((a, b) => order.indexOf(a) - order.indexOf(b));
     const chips = ['All', ...positions, ...(prospects.length > 0 ? ['Prospects'] : []), ...(picks.length > 0 ? ['Picks'] : [])];
@@ -663,11 +666,11 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       const d = typeof x === 'number' && typeof y === 'number' ? y - x : String(x).localeCompare(String(y));
       return (view.sort.up ? -d : d) || b.value - a.value;
     });
-    const head = h('div', { class: 'tr-add-row tr-add-headrow', role: 'row' }, h('span', { class: 'tr-tick-head' }),
-      ...cols.map((c) => h('button', {
+    const head = (label: string) => h('div', { class: 'tr-add-row tr-add-headrow' + (label === 'Player' ? '' : ' tr-add-plain'), role: 'row' }, h('span', { class: 'tr-tick-head' }),
+      ...(label === 'Player' ? cols : cols.slice(0, 2)).map((c) => h('button', {
         type: 'button', class: `tr-col tr-col-${c.key}`, 'data-sort': c.key, 'aria-sort': c.key === by.key ? (view.sort.up ? 'ascending' : 'descending') : null,
-        onclick: () => { view.sort = view.sort.key === c.key ? { key: c.key, up: !view.sort.up } : { key: c.key, up: false }; paint(); },
-      }, c.label)));
+        onclick: () => { view.sort = view.sort.key === c.key ? { key: c.key, up: !view.sort.up } : { key: c.key, up: c.key === 'name' }; paint(); },
+      }, c.key === 'name' ? label : c.label)));
     const playerRow = (r: AssetRow): HTMLElement => {
       const d = r.player;
       return h('li', { class: rowClass(r), 'data-key': keyOf(r.asset) }, tick(r), name(r), assetValue(r, peak), h('span', { class: 'tr-add-meta' },
@@ -687,9 +690,9 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       h('div', { class: 'tr-chips', role: 'group', 'aria-label': 'Show' }, ...chips.map((c) => h('button', {
         type: 'button', class: 'tr-chip', 'data-chip': c, 'aria-pressed': String(view.chip === c), onclick: () => { view.chip = c; paint(); },
       }, c))),
-      view.chip === 'Prospects' || view.chip === 'Picks' ? null : group('Players', shown, playerRow, head),
-      view.chip === 'All' || view.chip === 'Prospects' ? group('Prospects', prospects, plainRow) : null,
-      view.chip === 'All' || view.chip === 'Picks' ? group('Picks', picks, plainRow) : null,
+      view.chip === 'Prospects' || view.chip === 'Picks' ? null : group('Players', shown, playerRow, head('Player')),
+      view.chip === 'All' || view.chip === 'Prospects' ? group('Prospects', prospects, plainRow, head('Prospect')) : null,
+      view.chip === 'All' || view.chip === 'Picks' ? group('Picks', picks, plainRow, head('Pick')) : null,
     ].filter((x): x is HTMLElement => x !== null);
   }
 

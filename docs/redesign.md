@@ -91,3 +91,9 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [x] #/trades/offers lists each incoming and outgoing asset before opening an offer. Uses existing offer descriptions and one page scroll.
 - [x] Install, typecheck, build:single, diff check and all 73 trade UI tests passed. Offline Chromium with a new VAN game at 1440 px dark and 390 px light showed Laba and NYR’s 2029 third for Lekkerimäki without page overflow. Opened the offer in the builder.
 - [ ] Prospect navigation, portrait integration, older save fixtures, remaining routes and full suites pending.
+
+### Dec 19 · Prospect and pick sorting
+- Integrated season 96702f394e03742a76804fa4d8af4aed20ffa531 unchanged at recheck. Continued #2 from 44e868a. #1 cap panels, #3 roadmap and #4/#5 trade work remain separate and open.
+- [x] #/trades/find and #/trades/add/mine and theirs support sorting prospects and picks by label or value in filtered lists.
+- [x] Install, typecheck, build:single, 74 trade UI tests and diff check passed. New VAN standalone Chromium game at 1440 and 390 px. Sorted picks and prospects, opened #/prospect/8486074 and returned to Prospects. All showed both selections and no document overflow.
+- [ ] Portrait integration, old save fixtures, remaining routes and full suites pending.

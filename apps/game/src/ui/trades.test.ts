@@ -1765,3 +1765,19 @@ it('incoming offers show every asset from the user perspective before opening th
       .toEqual([offer.card.gives, offer.card.gets].map(lines => lines.length ? lines : ['—']));
   }
 });
+
+it('Find can reorder picks without losing the chosen pick', async () => {
+  const root = await tradesAt(open('start'), ['find']);
+  await click($(root, '[data-chip="Picks"]'));
+  const boxes = () => act<HTMLInputElement>(root, 'find-pick');
+  const first = boxes().find(b => !b.disabled)!;
+  await click(first);
+  const ids = () => boxes().map(b => b.dataset.id);
+  const before = ids();
+  await click($(root, '.tr-find [data-sort=value]'));
+  expect(ids()).not.toEqual(before);
+  expect(boxes().find(b => b.checked)?.dataset.id).toBe(first.dataset.id);
+  await click($(root, '.tr-find [data-sort=name]'));
+  const names = $$(root, '.tr-find .tr-add-name').map(text);
+  expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
+});
