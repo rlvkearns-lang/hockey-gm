@@ -680,11 +680,15 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       { key: 'p', label: 'P', of: (r) => r.player?.pts ?? 0 },
     ];
     const by = cols.find((c) => c.key === view.sort.key) ?? cols[1]!;
-    const shown = players.filter((r) => view.chip === 'All' || r.player?.pos === view.chip).slice().sort((a, b) => {
+    const sorted = (rows: AssetRow[]): AssetRow[] => rows.slice().sort((a, b) => {
       const x = by.of(a), y = by.of(b);
       const d = typeof x === 'number' && typeof y === 'number' ? y - x : String(x).localeCompare(String(y));
       return (view.sort.up ? -d : d) || b.value - a.value;
     });
+    const shown = sorted(players.filter((r) => view.chip === 'All' || r.player?.pos === view.chip));
+    // Player-only columns have no meaning for picks or unsigned prospects.
+    const plainRows = (rows: AssetRow[]): AssetRow[] =>
+      by.key === 'name' || by.key === 'value' ? sorted(rows) : rows;
     const head = (label: string) => h('div', { class: 'tr-add-row tr-add-headrow' + (label === 'Player' ? '' : ' tr-add-plain'), role: 'row' }, h('span', { class: 'tr-tick-head' }),
       ...(label === 'Player' ? cols : cols.slice(0, 2)).map((c) => h('button', {
         type: 'button', class: `tr-col tr-col-${c.key}`, 'data-sort': c.key, 'aria-sort': c.key === by.key ? (view.sort.up ? 'ascending' : 'descending') : null,
@@ -710,8 +714,8 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
         type: 'button', class: 'tr-chip', 'data-chip': c, 'aria-pressed': String(view.chip === c), onclick: () => { view.chip = c; paint(); },
       }, c))),
       view.chip === 'Prospects' || view.chip === 'Picks' ? null : group('Players', shown, playerRow, head('Player')),
-      view.chip === 'All' || view.chip === 'Prospects' ? group('Prospects', prospects, plainRow, head('Prospect')) : null,
-      view.chip === 'All' || view.chip === 'Picks' ? group('Picks', picks, plainRow, head('Pick')) : null,
+      view.chip === 'All' || view.chip === 'Prospects' ? group('Prospects', plainRows(prospects), plainRow, head('Prospect')) : null,
+      view.chip === 'All' || view.chip === 'Picks' ? group('Picks', plainRows(picks), plainRow, head('Pick')) : null,
     ].filter((x): x is HTMLElement => x !== null);
   }
 

@@ -211,3 +211,9 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [x] #/talk and #/talk/:who mark open offers and actionable scout letters independently of unread counts. Adjacent same-day lines share a centered date.
 - [x] Install, game typecheck, standalone build and diff check passed. Chromium fresh game after nine weeks showed two pending threads, a read thread with choices still marked and no page overflow at 1440/390/320.
 - [ ] Talk and Back 41/42 initially. Forward opened p2027-163 vs expected p2027-51. All four Back tests passed unchanged on isolated rerun. Investigate first prospect link versus asked player in multi-player threads. Older saves, remaining routes, gameplay integration and full checks still pending.
+
+### Dec 20 · Asset sorting
+- Integrated season 96702f394e03742a76804fa4d8af4aed20ffa531 unchanged on recheck. Continued #2 from a17e3a1. #1 and #3–7 still pending separately.
+- [x] Find and Add (mine/theirs) now sort prospects and picks by name and value. Block remains players only. Fresh Chromium standalone Find and Add mine verified both directions and retained checks at 1440/390/320 with no page overflow.
+- [x] Game typecheck, standalone build and diff check passed. Trade worker exited after 67/75 passed. Final four suites passed separately (22 tests including remaining eight).
+- [ ] Pending gameplay integration, older saves, Talk navigation investigation, remaining routes and full checks.
