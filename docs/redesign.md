@@ -223,3 +223,9 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [x] #/trades/add/{block,mine,theirs} restores eligible selections, sort, chip and search after inspecting a profile. In-memory only, scoped to side, game summary and opposing partner when relevant.
 - [x] Fresh Chromium standalone, all three routes at 1440/390/320. Sorted by age, checked a player, searched, opened profile and went back. Selection and query intact without page overflow. Game typecheck, standalone build, diff check and 19 targeted trade tests passed.
 - [ ] Older saves, Talk navigation investigation, remaining routes, gameplay integration and full checks pending.
+
+### Dec 20 · Review pending selections
+- Integrated season 96702f394e03742a76804fa4d8af4aed20ffa531 unchanged on recheck. Continued #2 from 13ddede. #1 and #3–7 remain open and separate.
+- [x] #/trades/add/{block,mine,theirs} shares the removable selection list with #/trades/find. Filtered-out assets remain visible above search.
+- [x] Standalone fresh Chromium on all four routes at 1440/390/320. Checked two players, filtered out both, removed each without clearing search, verified no checked rows or horizontal page overflow. Game typecheck, standalone build, eight targeted trade tests and diff check passed.
+- [ ] Remaining screens, older saves, Talk navigation investigation, gameplay integration and full checks pending.

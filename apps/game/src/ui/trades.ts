@@ -527,17 +527,26 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       }), sort), empty, list);
   }
 
+  // Keep checked assets visible and removable even when filtered out of the list.
+  function selectionStrip(t: TradeTeam, keys: Set<string>) {
+    const node = h('div', { class: 'tr-package', role: 'group', 'aria-label': 'Selected assets' });
+    const refresh = (): void => {
+      node.replaceChildren(...rowsOf(t).filter(r => keys.has(keyOf(r.asset))).map(r =>
+        h('button', { type: 'button', class: 'mini', disabled: busy, 'aria-label': 'Remove ' + r.text,
+          onclick: () => { keys.delete(keyOf(r.asset)); paint(); } }, r.text, ' ×')));
+    };
+    return { node, refresh };
+  }
+
   /** Find a trade: his players, prospects and picks to tick, one button, and the teams' offers in a window that steps through them. */
   function findSection(): HTMLElement {
     const t = v.mine;
     const done = h('button', { type: 'button', class: 'primary', 'data-act': 'find' });
-    const selected = h('div', { class: 'tr-package', 'aria-label': 'Selected assets' });
+    const selected = selectionStrip(t, findTicked);
     const count = (): void => {
       done.textContent = findTicked.size ? 'Find · ' + findTicked.size : 'Find';
       (done as HTMLButtonElement).disabled = !findTicked.size || busy;
-      selected.replaceChildren(...rowsOf(t).filter(r => findTicked.has(keyOf(r.asset))).map(r =>
-        h('button', { type: 'button', class: 'mini', disabled: busy, 'aria-label': 'Remove ' + r.text,
-          onclick: () => { findTicked.delete(keyOf(r.asset)); paint(); } }, r.text, ' ×')));
+      selected.refresh();
     };
     count();
     done.addEventListener('click', () => {
@@ -551,7 +560,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     const panel = h('section', { class: 'tr-find panel' },
       h('div', { class: 'panel-head' }, h('h2', null, 'Find a trade'), done),
       findRule === null ? null : h('p', { class: 'trade-rule', 'data-rule': '' }, findRule),
-      selected, search, empty,
+      selected.node, search, empty,
       ...assetTable({ act: 'find-pick', t, players: t.players, prospects: t.prospects, picks: t.picks, taken: new Set(), onBlock: new Set(v.myBlock), sel: findTicked, view: findView, onCount: count }));
     panel.addEventListener('click', rememberFind, true);
     filterAssets(panel, t, search, empty, value => { findQuery = value; });
@@ -742,7 +751,12 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       returning = undefined;
     }
     const done = h('button', { type: 'button', class: 'primary tr-add-done', 'data-act': 'add-done', onclick: () => { void addTicked(side); } });
-    const count = (): void => { done.textContent = side === 'block' ? `Add ${ticked.size} to block` : `Add ${ticked.size}`; (done as HTMLButtonElement).disabled = ticked.size === 0 || busy; };
+    const selected = selectionStrip(t, ticked);
+    const count = (): void => {
+      selected.refresh();
+      done.textContent = side === 'block' ? `Add ${ticked.size} to block` : `Add ${ticked.size}`;
+      (done as HTMLButtonElement).disabled = ticked.size === 0 || busy;
+    };
     count();
     const back = side === 'block' ? { label: '\u2039 Trade block', to: { section: 'blocks' as Section }, href: '#/trades/blocks' } : { label: '\u2039 Deal', to: { section: 'build' as Section }, href: dealAddress() };
     const search = h('input', { type: 'search', placeholder: side === 'block' ? 'Player or position' : 'Player, prospect or pick',
@@ -755,7 +769,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
         h('div', { class: 'tr-add-team' }, teamHead(t.id, 'tr-team-big'),
           h('span', { class: 'mono-line tr-standing' }, standingOf(t.id)),
           h('span', { class: 'mono-line' }, [capM(t.capSpace, 1), t.direction].filter((x) => x !== '').join(' \u00b7 '))),
-        done), search, empty,
+        done), selected.node, search, empty,
       ...assetTable({ act: `add-${side}`, t, players, prospects: side === 'block' ? [] : t.prospects, picks: side === 'block' ? [] : t.picks, taken: inDeal, onBlock, sel: ticked, view: addView, onCount: count }));
     panel.addEventListener('click', (e) => {
       if (busy || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey ||
