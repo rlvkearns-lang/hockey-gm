@@ -1537,7 +1537,9 @@ a.tl-man { color: var(--text); text-decoration: underline; text-decoration-color
 .tr-add-plain { grid-template-columns: 28px minmax(170px, 2fr) minmax(120px, 1.3fr) minmax(0, 4fr); }
 .tr-add-headrow { padding: 4px 0 6px; border-bottom-color: var(--line-strong); }
 .tr-add-headrow .tr-col { background: none; border: 0; padding: 0; text-align: left; color: var(--muted); font: 500 11px/1.2 var(--mono); text-transform: uppercase; white-space: nowrap; }
-.tr-add-headrow .tr-col[aria-sort] { color: var(--accent); }
+.tr-add-headrow .tr-col[aria-sort] { color: var(--text); font-weight: 700; }
+.tr-add-headrow .tr-col[aria-sort=ascending]::after { content: ' ↑'; }
+.tr-add-headrow .tr-col[aria-sort=descending]::after { content: ' ↓'; }
 .tr-add-row.locked { opacity: .5; }
 .tr-add-row.taken { opacity: .65; }
 .tr-add-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; font-weight: 600; }
@@ -1554,7 +1556,10 @@ a.tl-man { color: var(--text); text-decoration: underline; text-decoration-color
 @media (max-width: 700px) {
   .tr-add-list, .tr-add-row { min-width: 0; }
   .tr-add-row, .tr-add-plain { grid-template-columns: 28px minmax(0, 1fr) auto; row-gap: 3px; }
-  .tr-add-headrow .tr-col:not(.tr-col-name):not(.tr-col-value) { display: none; }
+  .tr-add-headrow { display: flex; flex-wrap: wrap; gap: 4px; padding-bottom: 10px; }
+  .tr-add-headrow .tr-tick-head { display: none; }
+  .tr-add-headrow .tr-col { flex: 0 0 auto; width: auto; min-width: 36px; min-height: 36px; text-align: center; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 6px; }
+  .tr-add-headrow .tr-col[aria-sort] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
   .tr-add-meta, .tr-add-plain > .tr-add-sub { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; font-size: 12px; color: var(--muted); }
   .tr-add-row .tr-add-value { width: clamp(76px, 24vw, 110px); justify-self: end; }
   .tr-add-meta .tr-col-until:not(:empty)::before { content: '→ '; }

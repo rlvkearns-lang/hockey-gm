@@ -151,3 +151,9 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [x] #/trades/find and #/trades/add/* show matching counts per group and clear empty searches plus position filters without dropping checked assets. Chromium fresh VAN, Find at 390 and Block Add at 1440 verified selection and width.
 - [x] Install, game typecheck, standalone build and diff check passed. Trade worker exhausted heap after 67/75 passes. Targeted rerun covering final cases passed 13/13.
 - [ ] Full checks, route and older save coverage and pending gameplay integration remain.
+
+### Dec 20 · Phone trade sorting
+- Integrated season 96702f394e03742a76804fa4d8af4aed20ffa531 unchanged on recheck. Resumed #2 from 1aaad24. #1 cap panels, #3 roadmap, #4/#5 packages and portraits, #6 draft order and #7 Stats search remain open separately.
+- [x] #/trades/find and #/trades/add/* expose all player sort controls below 701px. Direction arrows at every width. CSS only.
+- [x] Install, standalone build, diff check and four targeted trade tests passed. Fresh VAN in Chromium at 320 and 390 Find and 1440 Block Add. Checked age order, salary, points and overall controls, retained selection and viewport fit.
+- [ ] Full checks, remaining routes, older saves and gameplay integration pending.
