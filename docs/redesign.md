@@ -145,3 +145,9 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [x] #/prospects and #/draft filter the current board by name across Scouting and Stats, ignoring case and combining accents. Live count includes other filters. No save changes.
 - [x] Install, typecheck, standalone build, diff check and 8 prospect navigation and board tests passed. Fresh VAN Chromium checks at 390 (28 prospects) and 1440 (300 draft entries) covered filtering, switching views, no matches, clearing and page width.
 - [ ] Trade integrations pending gameplay landing. Remaining routes, older saves and full checks still pending.
+
+### Dec 20 · Trade filters
+- Integrated season 96702f394e03742a76804fa4d8af4aed20ffa531 unchanged at recheck. Continued #2 from bc2a3a8. #1 cap panels, #3 roadmap, #4/#5 packages and portraits, #6 draft order and #7 Stats search remain open and separate.
+- [x] #/trades/find and #/trades/add/* show matching counts per group and clear empty searches plus position filters without dropping checked assets. Chromium fresh VAN, Find at 390 and Block Add at 1440 verified selection and width.
+- [x] Install, game typecheck, standalone build and diff check passed. Trade worker exhausted heap after 67/75 passes. Targeted rerun covering final cases passed 13/13.
+- [ ] Full checks, route and older save coverage and pending gameplay integration remain.

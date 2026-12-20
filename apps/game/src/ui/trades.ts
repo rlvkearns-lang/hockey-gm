@@ -556,6 +556,15 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   }
 
   function filterAssets(panel: HTMLElement, t: TradeTeam, search: HTMLInputElement, empty: HTMLElement, update: (value: string) => void): void {
+    const reset = h('button', { type: 'button', class: 'tr-reset', onclick: () => {
+      search.value = '';
+      update('');
+      const all = panel.querySelector<HTMLButtonElement>('[data-chip="All"]');
+      if (all && all.getAttribute('aria-pressed') !== 'true') all.click();
+      else filter();
+      root.querySelector<HTMLInputElement>('.tr-addpage input[type=search], .tr-find input[type=search]')?.focus();
+    } }, 'Clear filters');
+    empty.after(reset);
     const labels = new Map(rowsOf(t).map(r => [keyOf(r.asset), normalize([r.text, r.sub, r.player?.pos].join(' '))]));
     const filter = (): void => {
       const terms = normalize(search.value).trim().split(/\s+/);
@@ -568,8 +577,10 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
           if (!row.hidden) shown++;
         }
         group.hidden = !shown;
+        group.querySelector('h2')!.dataset.count = String(shown);
         total += shown;
       }
+      reset.hidden = total > 0 || !search.value.trim();
       empty.textContent = total || !search.value.trim() ? '' : 'No matches';
     };
     search.addEventListener('input', () => { update(search.value); filter(); });

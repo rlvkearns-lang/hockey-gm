@@ -1527,6 +1527,9 @@ a.tl-man { color: var(--text); text-decoration: underline; text-decoration-color
 .tr-chips .tr-chip { flex: none; width: auto; padding: 5px 12px; border: 1px solid var(--line-strong); border-radius: 999px; background: none; color: var(--muted); font: 500 12px/1.2 var(--mono); }
 .tr-chips .tr-chip[aria-pressed=true] { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); }
 .tr-add-group { margin-bottom: 26px; }
+.tr-reset { margin: 8px 0 16px; }
+.tr-reset[hidden] { display: none; }
+.tr-add-group h2[data-count]::after { content: attr(data-count); margin-left: 9px; font: 500 13px var(--mono); color: var(--muted); }
 .tr-add-group h2 { margin: 0 0 8px; }
 .tr-add-scroll { overflow-x: auto; }
 .tr-add-list { list-style: none; margin: 0; padding: 0; min-width: 820px; }
