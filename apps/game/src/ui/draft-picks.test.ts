@@ -1,7 +1,7 @@
 /** The Picks list: a scrolling box that runs down the page, newest first, a heading where a round begins, the GM's own marked. */
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { DraftBoardView, ProspectPanelView } from '../protocol';
-import { draftPage, keepPicksScroll } from './draft';
+import { draftOrderPanel, draftPage, keepPicksScroll } from './draft';
 import { playerCards } from './player-card';
 import { click, open, page, saves } from './test-rig';
 
@@ -9,6 +9,34 @@ let closed = '';
 beforeAll(() => { closed = saves().closed; }, 120000);
 afterEach(() => { vi.useRealTimers(); });
 const btn = (root: HTMLElement, act: string) => root.querySelector<HTMLButtonElement>(`[data-act="${act}"]`);
+
+describe('the draft order', () => {
+  it('shows the full order only after the lottery, marks ownership and the current pick, and keeps the order as picks are made', async () => {
+    const o = open(closed);
+    const before = o.call<DraftBoardView>({ type: 'get', view: { kind: 'draftBoard' } });
+    expect(draftOrderPanel(before.day!)).toBeNull();
+    await o.app.client.lotteryReveal(true);
+    const board = o.call<DraftBoardView>({ type: 'get', view: { kind: 'draftBoard' } });
+    const d = board.day!;
+    const root = await page(draftPage, o.app);
+    const rows = [...root.querySelectorAll('.draft-order li')];
+    expect(rows.map((r) => Number(r.getAttribute('data-overall')))).toEqual(d.picks.map((p) => p.overall));
+    expect(rows).toHaveLength(224);
+    expect(root.querySelectorAll('.draft-order .pk-round-h')).toHaveLength(7);
+    expect(rows.filter((r) => r.classList.contains('mine')).map((r) => Number(r.getAttribute('data-overall')))).toEqual(d.picks.filter((p) => p.mine).map((p) => p.overall));
+    expect(root.querySelector('.draft-order .on-clock')?.getAttribute('data-overall')).toBe(String(d.onClock!.overall));
+    const traded = { ...d, picks: d.picks.map((p, i) => i === 0 ? { ...p, from: p.club === 'VAN' ? 'BOS' : 'VAN' } : p) };
+    expect(draftOrderPanel(traded)!.querySelector('.order-origin')!.textContent).toBe(`from ${traded.picks[0]!.from}`);
+    expect(root.querySelector('.picks-panel')).toBeNull();
+    const details = root.querySelector<HTMLDetailsElement>('.draft-order-panel')!;
+    details.open = false;
+    await click(btn(root, 'next')!);
+    expect(root.querySelector<HTMLDetailsElement>('.draft-order-panel')!.open).toBe(false);
+    expect(root.querySelectorAll('.draft-order li')).toHaveLength(224);
+    expect(root.querySelector('.draft-order li[data-overall="1"] .order-status')?.textContent).toBe('Picked');
+    expect(root.querySelector('.draft-order .on-clock')?.getAttribute('data-overall')).toBe('2');
+  });
+});
 
 describe('the Picks list', () => {
   it('runs down in a box of its own: newest first, a heading where a round begins, one line a pick, his own marked', async () => {

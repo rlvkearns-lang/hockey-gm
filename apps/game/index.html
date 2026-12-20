@@ -1172,6 +1172,17 @@ button.switch[aria-pressed="true"] { color: var(--accent); border-color: var(--a
 button.switch::before { content: "\25CB  "; }
 button.switch[aria-pressed="true"]::before { content: "\25CF  "; }
 .picks-panel { margin: 0 0 18px; }
+.draft-order-panel { margin: 0 0 18px; }
+.draft-order-panel summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
+.draft-order { max-height: 180px; overflow-y: auto; overscroll-behavior: contain; border-top: 1px solid var(--line); }
+.draft-order ol { list-style: none; margin: 0; padding: 0; }
+.draft-order li { display: grid; grid-template-columns: 3em 6em minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 30px; padding: 3px 6px; border-bottom: 1px solid var(--line); }
+.draft-order .order-number { text-align: right; }
+.draft-order .order-origin, .draft-order .order-status { font-size: 12px; white-space: nowrap; }
+.draft-order .mine { color: var(--accent); }
+.draft-order .on-clock { outline: 1px solid var(--accent); outline-offset: -1px; }
+.draft-order .on-clock .order-status { color: var(--accent); font-weight: 600; }
+
 .picks { height: 206px; overflow-y: auto; border-top: 1px solid var(--line); overscroll-behavior: contain; }
 .pk-round-h { margin: 0; padding: 7px 0 3px; font: 600 12px/1.2 var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); position: sticky; top: 0; background: var(--bg); }
 .picks ol { list-style: none; margin: 0; padding: 0; }
