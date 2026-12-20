@@ -5,6 +5,7 @@
 import { dateShort, decimal, money, ord, pct3, record, signed, toi } from '../format';
 import type { LineGroupKey, LinesView, RosterRow, RosterStats, RosterView } from '../protocol';
 import { typeAbbr } from '../type-abbr';
+import { capMeter } from './cap-meter';
 import type { App } from './app';
 import { clubName, h, kv, playerLink, potStars, teamTabs, trendMark } from './dom';
 import { logoMark } from './logos';
@@ -143,7 +144,7 @@ export async function rosterPage(app: App, root: HTMLElement, args: string[], ro
       rec.streak ? kv('Streak', rec.streak) : null,
       kv('Cap hit', money(v.cap.hit)),
       kv('Cap space', money(v.cap.space)),
-      kv('Cap limit', money(v.capLimit))),
+      kv('Cap limit', money(v.capLimit)), capMeter(v.capLimit, v.cap.space)),
     v.mine ? h('section', { class: 'panel' }, h('h2', null, 'Next game'),
       lineup,
       kv('Dressed', `${count(v.dressed.skaters, 'skater')}, ${count(v.dressed.goalies, 'goalie')}`, 'dressed'),

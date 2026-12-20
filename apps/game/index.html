@@ -1180,6 +1180,13 @@ table.prospects td.draft-col button { padding: 3px 5px; font-size: 12px; }
 .lottery li.mine { color: var(--accent); }
 .lottery li.mine .lot-place { color: var(--accent); }
 .draft-actions { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; }
+.cap-meter { margin:12px 0 18px; padding:12px 14px; border-radius:10px; background:var(--raised); }
+.cap-caption { display:flex; justify-content:space-between; gap:4px 12px; flex-wrap:wrap; font:500 13px/1.4 var(--sans); font-variant-numeric:tabular-nums; }
+.cap-caption strong { color:var(--accent); }
+.cap-track { height:8px; margin-top:8px; background:var(--line-strong); border-radius:6px; overflow:hidden; }
+.cap-track span { display:block; height:100%; background:var(--accent); }
+.cap-meter.over strong { color:var(--loss); }
+.cap-meter.over .cap-track span { background:var(--loss); }
 .draft-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px 28px; padding: 12px 0 14px; margin: -6px 0 18px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .draft-bar .clock { display: flex; flex-wrap: wrap; gap: 8px 36px; min-width: 0; }
 .clock-cell { display: flex; flex-direction: column; gap: 5px; min-width: 0; }

@@ -7,6 +7,7 @@ import { capM, termsText } from '../format';
 import type { FreeAgentRow, FreeAgentsView, MarketReply } from '../protocol';
 import { typeAbbr } from '../type-abbr';
 import { LOST_WORD, STAND_WORD } from '../views-market';
+import { capMeter } from './cap-meter';
 import type { App } from './app';
 import { endBadge } from './badges';
 import { chip, h, playerLink, potStars } from './dom';
@@ -148,7 +149,7 @@ export async function freeAgentsPage(app: App, root: HTMLElement): Promise<void>
     fits.addEventListener('change', () => { pick.fits = fits.checked; paint(); });
     root.replaceChildren(
       h('div', { class: 'page-head' }, h('div', { class: 'head-title' }, h('h1', null, 'Free agents'), h('span', { class: 'draft-year num' }, String(v.rows.filter((r) => r.lost === null).length)))),
-      bandEl,
+      bandEl, capMeter(v.cap.upper, v.cap.space),
       h('div', { class: 'board pboard fa-board' },
         h('div', { class: 'pb-controls' }, h('div', { class: 'filters' }, posSel, h('label', { class: 'check' }, fits, 'Fits my cap'))),
         side, table));

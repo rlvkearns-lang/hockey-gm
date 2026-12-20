@@ -7,6 +7,7 @@
 import { capM, termsText } from '../format';
 import type { ContractRow, ContractsView, ExpiringRow, MarketReply } from '../protocol';
 import { SHORT_WORD } from '../views-market';
+import { capMeter } from './cap-meter';
 import type { App } from './app';
 import { chip, h, playerLink, potStars } from './dom';
 import { clauseBadge, endBadge } from './badges';
@@ -32,6 +33,7 @@ function band(v: ContractsView, act: (ask: () => Promise<MarketReply>) => void, 
         v.step !== 'resign' ? null
           : v.day < v.days ? h('button', { type: 'button', class: 'primary', 'data-act': 'resign-next', onclick: () => act(() => app.client.marketNext()) }, 'Next day')
             : h('button', { type: 'button', class: 'primary', 'data-act': 'open-fa', onclick: () => act(() => app.client.marketNext()) }, 'Open free agency'))),
+    capMeter(v.cap.upper, v.cap.space),
     problemLabels(v.step === 'done' ? v.problems : []),
   ].filter((x): x is HTMLElement => x !== null);
 }

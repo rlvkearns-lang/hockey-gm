@@ -121,3 +121,9 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [x] #/schedule month highlights the next event. Phone shows the next date with an All dates checkbox. Desktop retains the season list.
 - [x] Install, typecheck, final game typecheck, diff check and standalone build passed. First run caught an extra button in the selected day panel. Switched to a checkbox and all 21 key date and sim-to-date tests passed. In fresh VAN Chromium at 1440 dark and 390 light checked eight dates, expansion through Oct 1 selection, collapse and opener link to September without page overflow.
 - [ ] Older saves, portrait integration, remaining routes and full suites pending.
+
+### Dec 19 · Salary cap
+- Integrated season 96702f394e03742a76804fa4d8af4aed20ffa531 unchanged at recheck. Continued #2 from 8623c58. #1 trade panels and cap bars, #3 roadmap, #4/#5 trade and portrait work and #6 draft order remain open and separate.
+- [x] #/contracts, #/free-agents, #/roster and #/club/:id share a salary cap bar using reported space. Includes summer holds and offers where applicable. Overages show in text and colour.
+- [x] Install, typecheck, 45 Contracts and Free agents tests, standalone build and diff check passed. Fresh VAN game in Chromium at 1440 dark and 390 light. All three VAN views showed $16.635M free and MTL showed $3.83M free without page overflow.
+- [ ] Older saves, portrait integration, remaining routes and full suites pending.
