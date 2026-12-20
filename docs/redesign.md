@@ -103,3 +103,9 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [x] #/trades/blocks adds team marks to own listings, accent-insensitive rival search and alphabetical ordering by player, team or asking price description. Rival listings lack numeric trade values.
 - [x] Install, typecheck, build:single, diff check and 75 trade UI tests passed. New VAN standalone Chromium at 1440 dark and 390 light. Added a player, tried each order, filtered teams, found six Montréal listings with montreal and loaded #/trades/MTL. No page overflow.
 - [ ] Portrait integration, older save fixtures, remaining routes and full suites pending.
+
+### Dec 19 · Standings
+- Integrated season 96702f394e03742a76804fa4d8af4aed20ffa531 unchanged at recheck. Continued #2 from 1997946. #1 cap panels, #3 roadmap and #4/#5 portraits and trades remain open and separate.
+- [x] #/standings division, wildcard and league show the selected team's record, points and ranks. Find team focuses the current row after sorting.
+- [x] Install, typecheck, 10 rail tests, diff check and standalone build passed. Chromium with a fresh VAN game at 1440 dark and 390 light. Checked all three views, points sort and focus on VAN with no page overflow.
+- [ ] Older saves, non-NHL standings, portrait integration, remaining routes and full suites pending.

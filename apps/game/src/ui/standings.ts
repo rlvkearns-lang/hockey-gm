@@ -61,8 +61,24 @@ export async function standingsPage(app: App, root: HTMLElement, args: string[])
       body.append(h('h2', { class: 'conf' }, `${conf.name} Conference`), ...cards);
     }
   }
+  const team = v.rows.find(r => r.club === me);
+  const metric = (label: string, value: string) => h('span', { class: 'st-metric' },
+    h('span', { class: 'muted' }, label), h('b', { class: 'num' }, value));
+  const summary = team && body.querySelector('tr.mine') ? h('section', { class: 'panel st-summary', 'aria-label': team.name },
+    h('div', { class: 'st-team' }, chip(team.club), h('b', null, team.name)),
+    h('div', { class: 'st-numbers' },
+      metric('Record', [team.w, team.l, team.otl].join('–')),
+      metric('PTS', String(team.pts)),
+      metric('League', '#' + team.leagueRank),
+      nhl ? metric(team.division, '#' + team.divisionRank) : null),
+    h('button', { type: 'button', class: 'mini', onclick: () => {
+      const link = body.querySelector<HTMLAnchorElement>('tr.mine a.clink');
+      link?.focus({ preventScroll: true });
+      link?.scrollIntoView({ block: 'center', inline: 'nearest' });
+    } }, 'Find team')) : null;
   root.append(
     h('div', { class: 'page-head' }, h('h1', null, 'Standings'), tabs),
+    ...(summary ? [summary] : []),
     body,
     h('p', { class: 'muted small legend' }, 'Line: playoff cut', nhl ? ' · wc: wild card' : ''),
   );

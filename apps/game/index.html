@@ -1754,6 +1754,18 @@ h1, h2, .headline { font-family: var(--serif); font-weight: 600; letter-spacing:
 .pl-profile .rgroup, .pl-facts, .standings .panel, .cal-side .panel { padding:16px; min-width:0; border-radius:10px; background:var(--raised); }
 .pl-profile .rgroup { margin:0; }
 .pl-profile .attr { padding:7px 0; }
+.st-summary, .st-team, .st-numbers { display:flex; align-items:center; gap:12px; }
+.st-summary { flex-wrap:wrap; padding:12px 14px; background:var(--raised); border-radius:10px; margin-bottom:16px; border-left:4px solid var(--team); }
+.st-team { flex:1; font:600 17px/1.2 "Space Grotesk", sans-serif; }
+.st-numbers { gap:clamp(14px,3vw,40px); margin-right:12px; }
+.st-metric { display:grid; gap:4px; font-size:12px; }
+.st-metric b { font-size:16px; white-space:nowrap; }
+.st-summary button { min-height:36px; }
+@media(max-width:760px) {
+  .st-numbers { order:3; width:100%; margin:0; justify-content:space-between; gap:6px; flex-wrap:wrap; }
+  .st-team { font-size:15px; gap:6px; }
+  .st-summary .club-name { white-space:normal; }
+}
 .standings .has-logo .logo { width:36px; height:24px; }
 .standings tr.mine td { background:color-mix(in srgb,var(--team) 28%,var(--raised)); }
 .cal-grid { gap:5px; border:0; }
