@@ -217,3 +217,9 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [x] Find and Add (mine/theirs) now sort prospects and picks by name and value. Block remains players only. Fresh Chromium standalone Find and Add mine verified both directions and retained checks at 1440/390/320 with no page overflow.
 - [x] Game typecheck, standalone build and diff check passed. Trade worker exited after 67/75 passed. Final four suites passed separately (22 tests including remaining eight).
 - [ ] Pending gameplay integration, older saves, Talk navigation investigation, remaining routes and full checks.
+
+### Dec 20 · Return from player profiles
+- Integrated season 96702f394e03742a76804fa4d8af4aed20ffa531 unchanged on recheck. Continued #2 from 7621757. Open #1, #3–7 remain separate.
+- [x] #/trades/add/{block,mine,theirs} restores eligible selections, sort, chip and search after inspecting a profile. In-memory only, scoped to side, game summary and opposing partner when relevant.
+- [x] Fresh Chromium standalone, all three routes at 1440/390/320. Sorted by age, checked a player, searched, opened profile and went back. Selection and query intact without page overflow. Game typecheck, standalone build, diff check and 19 targeted trade tests passed.
+- [ ] Older saves, Talk navigation investigation, remaining routes, gameplay integration and full checks pending.

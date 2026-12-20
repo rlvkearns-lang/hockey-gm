@@ -61,10 +61,12 @@ const overMark = (over: boolean | undefined): HTMLElement | null => (over === tr
 type Found = { team: string; teamName: string; card: CardView }[];
 // A profile detour only. Replacing the summary (sim, trade, load, new game)
 // invalidates the preview without writing anything to the save.
-const findReturns = new WeakMap<App, {
+const profileReturns = new WeakMap<App, {
   summary: App['summary']; keys: string[]; view: TableView; query: string;
-  offers: Found | null; index: number;
-}>();
+} & (
+  | { page: 'find'; offers: Found | null; index: number }
+  | { page: AddTo; partner: string | null }
+)>();
 
 
 /** A GM's line made to be asked of the AI: the page's `SaidLine` is the one that is kept up to date. */
@@ -120,16 +122,17 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   const gameKey = `${user}|${app.summary?.seed ?? ''}|${app.summary?.season ?? ''}`;
   let findQuery = '';
   let addQuery = '';
-  const returning = findReturns.get(app);
+  let returning = profileReturns.get(app);
   // Concurrent route draws can finish out of order. Consume the snapshot
   // on interaction with the mounted page, not in a discarded render.
   if (returning) {
-    const release = () => { if (findReturns.get(app) === returning) findReturns.delete(app); };
+    const snapshot = returning;
+    const release = () => { if (profileReturns.get(app) === snapshot) profileReturns.delete(app); };
     root.addEventListener('click', release, { capture: true, once: true });
     root.addEventListener('input', release, { capture: true, once: true });
     root.addEventListener('keydown', release, { capture: true, once: true });
   }
-  if (section === 'find' && returning && returning.summary === app.summary) {
+  if (section === 'find' && returning?.page === 'find' && returning.summary === app.summary) {
     const available = new Set(rowsOf(v.mine).filter(r => r.blocked === undefined).map(r => keyOf(r.asset)));
     for (const key of returning.keys) if (available.has(key)) findTicked.add(key);
     Object.assign(findView, returning.view);
@@ -145,7 +148,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     if (!link || busy) return;
     const slide = link.closest('.tr-found > li');
     const index = slide?.parentElement ? Array.from(slide.parentElement.children).indexOf(slide) : foundAt;
-    findReturns.set(app, { summary: app.summary, keys: [...findTicked], view: { ...findView },
+    profileReturns.set(app, { page: 'find', summary: app.summary, keys: [...findTicked], view: { ...findView },
       query: findQuery, offers: found, index });
   };
   /** The deal's own address: its offer, its team, or the plain one. */
@@ -729,6 +732,15 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     const inDeal = new Set((side === 'mine' ? gives : side === 'theirs' ? gets : []).map(keyOf));
     const onBlock = new Set(side === 'theirs' ? t.block.map((b) => b.id) : side === 'block' ? [] : v.myBlock);
     const players = side === 'block' ? t.players.filter((r) => !v.myBlock.includes(idOf(r))) : t.players;
+    if (returning && returning.page === side && returning.summary === app.summary &&
+        (side !== 'theirs' || returning.partner === team)) {
+      const rows = side === 'block' ? players : rowsOf(t);
+      const available = new Set(rows.filter(r => r.blocked === undefined).map(r => keyOf(r.asset)));
+      for (const key of returning.keys) if (available.has(key) && !inDeal.has(key)) ticked.add(key);
+      Object.assign(addView, returning.view);
+      addQuery = returning.query;
+      returning = undefined;
+    }
     const done = h('button', { type: 'button', class: 'primary tr-add-done', 'data-act': 'add-done', onclick: () => { void addTicked(side); } });
     const count = (): void => { done.textContent = side === 'block' ? `Add ${ticked.size} to block` : `Add ${ticked.size}`; (done as HTMLButtonElement).disabled = ticked.size === 0 || busy; };
     count();
@@ -745,6 +757,12 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
           h('span', { class: 'mono-line' }, [capM(t.capSpace, 1), t.direction].filter((x) => x !== '').join(' \u00b7 '))),
         done), search, empty,
       ...assetTable({ act: `add-${side}`, t, players, prospects: side === 'block' ? [] : t.prospects, picks: side === 'block' ? [] : t.picks, taken: inDeal, onBlock, sel: ticked, view: addView, onCount: count }));
+    panel.addEventListener('click', (e) => {
+      if (busy || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey ||
+          !(e.target instanceof Element) || !e.target.closest('a.plink')) return;
+      profileReturns.set(app, { page: side, partner: team, summary: app.summary,
+        keys: [...ticked], view: { ...addView }, query: addQuery });
+    }, true);
     filterAssets(panel, t, search, empty, value => { addQuery = value; });
     return panel;
   }
