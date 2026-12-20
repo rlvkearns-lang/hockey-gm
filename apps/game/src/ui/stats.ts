@@ -20,6 +20,14 @@ export function presetStats(q: { who: 'skaters' | 'goalies'; club?: string; sort
   last.playoffs = playoffs;
 }
 
+const compactViews = new WeakMap<App, boolean>();
+const essentials = new Set(['name', 'club', 'gp', 'g', 'a', 'p', 'w', 'savePct', 'gaa']);
+
+function statsColumns<R>(columns: Column<R>[], sort: string): Column<R>[] {
+  return columns.map(c => essentials.has(c.key) || c.key === sort ? c :
+    { ...c, class: [c.class, 'st-extra'].filter(Boolean).join(' ') });
+}
+
 const pct1 = (x: number) => decimal(100 * x, 1);
 
 function skaterColumns(): Column<SkaterTotal>[] {
@@ -104,6 +112,19 @@ export async function statsPage(app: App, root: HTMLElement, args: string[]): Pr
     h('label', { class: 'check' }, rookies, h('span', null, 'Rookies')));
   const note = h('p', { class: 'muted small', id: 'st-min-note' });
   const out = h('div', { class: 'stats-out' });
+  let compact = compactViews.get(app) ?? (window.matchMedia?.('(max-width: 700px)').matches ?? false);
+  const toggle = h('button', { type: 'button', class: 'switch st-compact', 'aria-pressed': String(compact),
+    onclick: () => {
+      compact = !compact;
+      compactViews.set(app, compact);
+      toggle.setAttribute('aria-pressed', String(compact));
+      out.classList.toggle('st-short', compact);
+      const wrap = out.querySelector('.table-wrap');
+      if (wrap) wrap.scrollLeft = 0;
+    },
+  }, 'Key stats');
+  out.classList.toggle('st-short', compact);
+  filters.append(toggle);
   const pager = h('div', { class: 'pager' });
   root.append(h('div', { class: 'page-head' }, h('h1', null, 'Stats'), tabs), filters, note, out, pager);
 
@@ -121,8 +142,8 @@ export async function statsPage(app: App, root: HTMLElement, args: string[]): Pr
     const onSort = (key: string, desc: boolean) => { q = { ...q, sort: key, desc, page: 0 }; void load(key); };
     const me = app.summary?.userClub;
     const table = who === 'goalies'
-      ? sortableTable(goalieColumns(), v.rows as GoalieTotal[], { sort: { key: v.query.sort, desc: v.query.desc }, onSort, rowClass: (r) => (r.club === me ? 'mine' : ''), class: 'compact stats', scroll: true, empty: 'No games yet.' })
-      : sortableTable(skaterColumns(), v.rows as SkaterTotal[], { sort: { key: v.query.sort, desc: v.query.desc }, onSort, rowClass: (r) => (r.club === me ? 'mine' : ''), class: 'compact stats', scroll: true, empty: 'No games yet.' });
+      ? sortableTable(statsColumns(goalieColumns(), v.query.sort), v.rows as GoalieTotal[], { sort: { key: v.query.sort, desc: v.query.desc }, onSort, rowClass: (r) => (r.club === me ? 'mine' : ''), class: 'compact stats', scroll: true, empty: 'No games yet.' })
+      : sortableTable(statsColumns(skaterColumns(), v.query.sort), v.rows as SkaterTotal[], { sort: { key: v.query.sort, desc: v.query.desc }, onSort, rowClass: (r) => (r.club === me ? 'mine' : ''), class: 'compact stats', scroll: true, empty: 'No games yet.' });
     // A rank column: the row's place in this sort (in the whole league when a club is picked).
     const first = v.query.page * PAGE_SIZE;
     table.querySelectorAll('tbody tr').forEach((tr, i) => tr.prepend(h('td', { class: 'num muted rank' }, v.ranks[i] ?? first + i + 1)));

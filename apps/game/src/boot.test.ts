@@ -565,6 +565,25 @@ describe('the Lines page when the page cannot redraw', () => {
 });
 
 describe('the Stats page', () => {
+  it('keeps the sorted column and compact choice across Stats tabs', async () => {
+    await start();
+    await newGame();
+    $<HTMLButtonElement>('.sim button[data-stop="week"]')!.click();
+    await until(() => !$('.topbar')!.classList.contains('busy') && /Played/.test($('.status')!.textContent ?? ''));
+    location.hash = '#/stats/goalies';
+    await until(() => $('.stats-out th[data-key="shutouts"] button'));
+    $<HTMLButtonElement>('.stats-out th[data-key="shutouts"] button')!.click();
+    await until(() => $('.stats-out th[data-key="shutouts"][aria-sort]'));
+    $<HTMLButtonElement>('.st-compact')!.click();
+    expect($('.stats-out.st-short th[data-key="shutouts"]')!.classList.contains('st-extra')).toBe(false);
+    expect($('.stats-out.st-short th[data-key="gs"].st-extra')).not.toBeNull();
+    location.hash = '#/stats/skaters';
+    await until(() => $('.stats-out th[data-key="g"]'));
+    expect($('.st-compact')!.getAttribute('aria-pressed')).toBe('true');
+    $<HTMLButtonElement>('.st-compact')!.click();
+    expect($('.stats-out.st-short')).toBeNull();
+  });
+
   it('keeps the club filter between skaters and goalies', async () => {
     await start();
     await newGame();

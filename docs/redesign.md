@@ -127,3 +127,9 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [x] #/contracts, #/free-agents, #/roster and #/club/:id share a salary cap bar using reported space. Includes summer holds and offers where applicable. Overages show in text and colour.
 - [x] Install, typecheck, 45 Contracts and Free agents tests, standalone build and diff check passed. Fresh VAN game in Chromium at 1440 dark and 390 light. All three VAN views showed $16.635M free and MTL showed $3.83M free without page overflow.
 - [ ] Older saves, portrait integration, remaining routes and full suites pending.
+
+### Dec 20 · Key stats
+- Integrated season 96702f394e03742a76804fa4d8af4aed20ffa531 unchanged at recheck. Continued #2 from 47bcd9c. #1 cap panels, #3 roadmap, #4/#5 trades and portraits, #6 draft order and new #7 Stats player search remain open and separate.
+- [x] #/stats/skaters and #/stats/goalies share Key stats. Compact by default at 700 px and below, retains the active sort column and keeps all columns available.
+- [x] Install, typecheck, standalone build and diff check passed. Both targeted Stats boot tests passed after simulating a week in the new test. Fresh VAN Chromium game at 1440 dark and 390 light. Both compact tables fit 358 px, toggled full view and verified shutouts stayed visible when sorted.
+- [ ] Recheck with #7 when integrated. Older saves, portrait integration, remaining routes and full suites pending.
