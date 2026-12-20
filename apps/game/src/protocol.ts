@@ -749,7 +749,7 @@ export type StaffPickerView = {
 };
 
 /** The Talk page. `date`: the last line's date as the page shows it ("Dec 14", "Off-season", "Draft 2027"); `last`: the start of what he said last (the AI's words when kept). */
-export type TalkListView = { threads: { who: string; name: string; job: string; last: string; date: string; unread: number }[] };
+export type TalkListView = { threads: { who: string; name: string; job: string; last: string; date: string; unread: number; waiting?: boolean }[] };
 /** One line of a thread; `prospect.id` is null when he can no longer be opened; `ai` is there only while the AI may still be asked for it (the facts it was written from still stand). */
 export type TalkLine = {
   id: number; date: string; mine: boolean; text: string; prospect: { id: string | null; name: string } | null;

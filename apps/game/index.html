@@ -1922,7 +1922,9 @@ h1, h2, .headline { font-family: var(--serif); font-weight: 600; letter-spacing:
 }
 .page-talk .talk-list { display:grid; gap:8px; }
 .page-talk .talk-row { padding:16px; border:1px solid var(--line); border-radius:10px; background:var(--raised); }
-.page-talk .talk-row.unread { box-shadow:inset 4px 0 var(--accent); }
+.page-talk .tl-date { align-self:stretch; text-align:center; color:var(--muted); font:500 12px/1.5 var(--mono); text-transform:uppercase; margin:8px 0; }
+.page-talk .tl-date.repeated { display:none; }
+.page-talk .talk-row.waiting { box-shadow:inset 4px 0 var(--accent); }
 .page-talk .talk-row:hover { background:var(--hover); }
 .page-staff .staff-scout, .page-staff .staff-trips { background:var(--raised); }
 .page-staff .staff-trips td { border-bottom:10px solid var(--bg); }

@@ -38,10 +38,37 @@ function dateOf(st: LeagueState, m: Message): string {
 /** What the GM did with a letter he marked "Noted": his own short line (drawn from the answer, so an old save's answered letters show it too). */
 const NOTED = 'Noted.';
 
+function letterChoices(st: LeagueState, all: readonly Message[]) {
+  // Buttons only under a scout's newest letter about a man (T.18), judged among the lines that can be answered: a draft line or a plain answer about him takes no buttons away.
+  const later = new Set<number>();
+  all.forEach((m, i) => { if (answerable(m) && all.slice(i + 1).some((x) => answerable(x) && x.prospect?.id === m.prospect!.id)) later.add(m.id); });
+  const byId = new Map((st.prospects ?? []).map((p) => [p.id, p] as const));
+  const year = classYear(st), canSend = stepLeft(st);
+  /** A letter's buttons: none once he is picked or out of the class; "See him again" only while a month step is still to come this season. */
+  const choicesOf = (m: Message): TalkLine['choices'] => {
+    const p = m.prospect === undefined ? undefined : byId.get(m.prospect.id);
+    if (later.has(m.id) || p === undefined || p.club !== null || p.year !== year || ofOlderClass(st, p)) return [];
+    return (m.choices ?? []).filter((c) => c.key !== 'again' || canSend).map((c) => ({ ...c }));
+  };
+  return choicesOf;
+}
+
 export function talkListView(st: LeagueState): TalkListView {
+  const messages = new Map<string, Message[]>();
+  for (const m of st.talk?.messages ?? []) {
+    const group = messages.get(m.who);
+    if (group) group.push(m);
+    else messages.set(m.who, [m]);
+  }
+  const waiting = (id: string): boolean => {
+    const group = messages.get(id) ?? [];
+    if (gmFrom(st, id) !== null) return group.some(m => m.kind === 'offer' && cardState(st, m) === 'open');
+    const choices = letterChoices(st, group);
+    return group.some(m => m.picked === undefined && answerable(m) && choices(m).length > 0);
+  };
   return {
     threads: threads(st).map((t) => ({
-      who: t.who, ...who(st, t.who), last: t.last.from === 'me' ? `You: ${shown(t.last)}` : t.last.picked === 'noted' ? `You: ${NOTED}` : shown(t.last), date: dateOf(st, t.last), unread: t.unread,
+      waiting: waiting(t.who), who: t.who, ...who(st, t.who), last: t.last.from === 'me' ? `You: ${shown(t.last)}` : t.last.picked === 'noted' ? `You: ${NOTED}` : shown(t.last), date: dateOf(st, t.last), unread: t.unread,
     })),
   };
 }
@@ -131,17 +158,7 @@ export function talkThreadView(st: LeagueState, id: string, past?: readonly Comp
   const ids = new Set((st.prospects ?? []).map((p) => p.id));
   const ask = new Map<number, { k: string; prompt: string }>();
   for (let i = all.length - 1; i >= 0 && ask.size < ASKABLE; i--) { const a = promptOf(st, all[i]!, past); if (a !== null) ask.set(all[i]!.id, a); }
-  // Buttons only under a scout's newest letter about a man (T.18), judged among the lines that can be answered: a draft line or a plain answer about him takes no buttons away.
-  const later = new Set<number>();
-  all.forEach((m, i) => { if (answerable(m) && all.slice(i + 1).some((x) => answerable(x) && x.prospect?.id === m.prospect!.id)) later.add(m.id); });
-  const byId = new Map((st.prospects ?? []).map((p) => [p.id, p] as const));
-  const year = classYear(st), canSend = stepLeft(st);
-  /** A letter's buttons: none once he is picked or out of the class; "See him again" only while a month step is still to come this season. */
-  const choicesOf = (m: Message): TalkLine['choices'] => {
-    const p = m.prospect === undefined ? undefined : byId.get(m.prospect.id);
-    if (later.has(m.id) || p === undefined || p.club !== null || p.year !== year || ofOlderClass(st, p)) return [];
-    return (m.choices ?? []).filter((c) => c.key !== 'again' || canSend).map((c) => ({ ...c }));
-  };
+  const choicesOf = letterChoices(st, all);
   const lines: TalkLine[] = all.flatMap((m) => {
     const line: TalkLine = {
       id: m.id, date: dateOf(st, m), mine: m.from === 'me', text: shown(m),

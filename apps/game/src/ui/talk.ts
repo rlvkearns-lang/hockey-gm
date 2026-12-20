@@ -29,7 +29,7 @@ async function listPage(app: App, root: HTMLElement): Promise<void> {
   root.append(h(root.tagName === 'ASIDE' ? 'h2' : 'h1', null, 'Talk'));
   if (v.threads.length === 0) { root.append(h('div', { class: 'empty' }, 'No messages')); return; }
   root.append(h('ul', { class: 'talk-list' }, v.threads.map((t) => h('li', null,
-    h('a', { class: `talk-row${t.unread > 0 ? ' unread' : ''}`, href: `#/talk/${encodeURIComponent(t.who)}`, 'data-who': t.who },
+    h('a', { class: `talk-row${t.waiting ? ' waiting' : ''}${t.unread > 0 ? ' unread' : ''}`, href: `#/talk/${encodeURIComponent(t.who)}`, 'data-who': t.who, ...(t.waiting ? { 'aria-description': 'Awaiting reply', title: 'Awaiting reply' } : {}) },
       h('span', { class: 'talk-who' }, h('span', { class: 'talk-name' }, t.name), t.job === '' ? null : h('span', { class: 'talk-job' }, t.job)),
       h('span', { class: 'talk-date' }, t.date),
       t.unread > 0 ? h('span', { class: 'talk-count', 'aria-label': `${t.unread} unread` }, String(t.unread)) : null,
@@ -136,7 +136,10 @@ async function threadPage(app: App, root: HTMLElement, who: string, refreshList:
       : loadable ? { load } : {}, { state, busy, status: offer && (state === 'open' || said.has(c.offer!)) ? status : null });
   };
   const draw = (): void => {
+    let day = '';
     body.replaceChildren(...v.lines.map((l) => {
+      const showDay = !!l.date && day !== l.date;
+      if (l.date) day = l.date;
       const status = h('span', { class: 'tl-status muted', role: 'status' });
       // A GM's line carries its own buttons on its cards; a scout's letter has its choices.
       const choices = l.kind !== undefined || l.picked !== null || l.choices.length === 0 ? null : h('div', { class: 'tl-choices' },
@@ -149,8 +152,9 @@ async function threadPage(app: App, root: HTMLElement, who: string, refreshList:
           },
         }, c.label)), status);
       return h('div', { class: `tl ${l.mine ? 'tl-me' : 'tl-them'}`, 'data-msg': l.id },
-        h('div', { class: 'tl-meta' }, h('span', { class: 'tl-date' }, l.date),
-          l.prospect === null ? null : l.prospect.id === null ? h('span', { class: 'tl-man' }, l.prospect.name) : h('a', { class: 'plink tl-man', href: href(l.prospect.id) }, l.prospect.name)),
+        h('span', { class: showDay ? 'tl-date' : 'tl-date repeated' }, l.date),
+        l.prospect === null ? null : h('div', { class: 'tl-meta' },
+          l.prospect.id === null ? h('span', { class: 'tl-man' }, l.prospect.name) : h('a', { class: 'plink tl-man', href: href(l.prospect.id) }, l.prospect.name)),
         h('div', { class: 'tl-said' },
           l.yes === undefined ? null : h('span', { class: `tr-mark ${l.yes ? 'yes' : 'no'}`, role: 'img', 'aria-label': l.yes ? 'Yes' : 'No' }, l.yes ? '\u2713' : '\u2715'),
           h('div', { class: 'tl-text' }, wordsOf(l))),

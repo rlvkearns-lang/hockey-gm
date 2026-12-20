@@ -205,3 +205,9 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [x] #/talk/:who shows a conversation sidebar from 1080px, refreshed after replies and offers. Phones retain single-thread navigation. Message bubbles and larger reply targets use existing dialogue.
 - [x] Install, game typecheck, 42 Talk and Back tests, standalone build and diff check passed. Fresh VAN Chromium after nine weekly advances, opened Talk and returned to list. Sidebar visible at 1440, hidden at 390 and 320. No page overflow.
 - [ ] Day grouping and pending replies, older saves, remaining screens, gameplay integration and full checks pending.
+
+### Dec 20 · Talk dates and replies
+- Integrated season 96702f394e03742a76804fa4d8af4aed20ffa531 unchanged on recheck. Continued #2 from 9ef6e39. #1 and #3–7 listed above still open and separate.
+- [x] #/talk and #/talk/:who mark open offers and actionable scout letters independently of unread counts. Adjacent same-day lines share a centered date.
+- [x] Install, game typecheck, standalone build and diff check passed. Chromium fresh game after nine weeks showed two pending threads, a read thread with choices still marked and no page overflow at 1440/390/320.
+- [ ] Talk and Back 41/42 initially. Forward opened p2027-163 vs expected p2027-51. All four Back tests passed unchanged on isolated rerun. Investigate first prospect link versus asked player in multi-player threads. Older saves, remaining routes, gameplay integration and full checks still pending.
