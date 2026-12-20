@@ -437,7 +437,18 @@ a.r:hover { text-decoration: none; }
 .kd-date { font: 500 12px/1 var(--mono); color: var(--muted); text-transform: uppercase; white-space: nowrap; text-align: right; }
 .kd-left { font: 700 12px/1 var(--mono); color: var(--blue); text-align: right; white-space: nowrap; }
 .kd-list li.key-deadline .kd-left { color: var(--accent); }
-.kd-list li.key-done { opacity: .5; }
+.kd-list li.key-done { color:var(--muted); }
+.kd-heading { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; }
+.kd-heading h2 { margin:0; }
+.kd-heading .kd-toggle { display:none; gap:6px; cursor:pointer; font-size:14px; }
+.kd-toggle input { width:18px; height:18px; accent-color:var(--accent); }
+.kd-list li.next { background:color-mix(in srgb,var(--accent) 10%,transparent); border-radius:6px; }
+.kd-list li.next .kd-row { padding:12px 8px; }
+@media(max-width:700px) {
+  .kd-heading .kd-toggle { display:inline-flex; align-items:center; min-height:38px; }
+  .kd-heading:has(.kd-toggle input:not(:checked)) + .kd-list li:not(.next) { display:none; }
+  .kd-row { min-height:44px; }
+}
 .kd-list li.next .kd-name { font-weight: 700; }
 a.kd-row:hover { background: var(--hover); }
 .cal-list li > .kd-day { display: grid; grid-template-columns: 9.2em minmax(0, 1fr); gap: 4px 12px; align-items: baseline; padding: 11px 0; border-bottom: 1px solid var(--line); }

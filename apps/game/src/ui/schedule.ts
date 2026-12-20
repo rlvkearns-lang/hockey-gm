@@ -81,7 +81,10 @@ const keySquare = (k: KeyDate): HTMLElement => h('span', { class: `kd-sq key-${k
 /** The "Key dates" block: every entry in order, a coloured square, the label, the date short and, on the next one not yet done, the days left. */
 function keyDatesBlock(keys: KeyDate[], today: string): HTMLElement {
   const next = keys.find((k) => !k.done);
-  return h('section', { class: 'panel kd-panel' }, h('h2', null, 'Key dates'),
+  const toggle = next && keys.length > 1 ? h('label', { class: 'kd-toggle' },
+    h('input', { type: 'checkbox' }), 'All dates') : null;
+  return h('section', { class: 'panel kd-panel' },
+    h('div', { class: 'kd-heading' }, h('h2', null, 'Key dates'), toggle),
     h('ul', { class: 'kd-list' }, ...keys.map((k) => {
       const inner = [keySquare(k), h('span', { class: 'kd-name' }, k.label),
         h('span', { class: 'kd-date' }, k.date === null ? '' : monthDay(k.date)),
@@ -121,6 +124,7 @@ async function monthPage(app: App, root: HTMLElement, wanted: string | undefined
   const stats = monthStats(v.games, me, ym);
   const big = (n: string, label: string) => h('span', null, n, h('i', null, label));
 
+  const dates = keyDatesBlock(v.keyDates, today);
   const cal = h('div', { class: 'cal' });
   const draw = (focus?: string) => {
     const select = (date: string | null) => { pick.date = date; draw(date ?? undefined); };
@@ -189,7 +193,7 @@ async function monthPage(app: App, root: HTMLElement, wanted: string | undefined
           : null;
     const side = h('aside', { class: 'cal-side' },
       headPanel,
-      keyDatesBlock(v.keyDates, today),
+      dates,
       h('section', { class: 'panel' }, h('h2', null, name),
         h('div', { class: 'bigs' },
           big(stats.playoffs ? `${stats.w}-${stats.l}` : `${stats.w}-${stats.l}-${stats.otl}`, 'So far'),

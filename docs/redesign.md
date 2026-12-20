@@ -115,3 +115,9 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [x] #/game/:id aligns logos on mobile and compares team totals with away and home values beside the stat. Fractions and pairs of zeroes retain text only.
 - [x] Install, typecheck, nine box and navigation tests, diff check and standalone build passed. Simulated a week in fresh VAN games. Opened VGK at VAN from Home in Chromium at 1440 dark and 390 light. Seven bars, no page overflow, returned Home.
 - [ ] Summary-only older saves, portrait integration, remaining routes and full suites pending.
+
+### Dec 19 · Calendar key dates
+- Integrated season 96702f394e03742a76804fa4d8af4aed20ffa531 unchanged at recheck. Continued #2 from df3b53b. #1 cap panels, #3 roadmap, #4/#5 trade and portrait work and new #6 complete draft order remain open and separate.
+- [x] #/schedule month highlights the next event. Phone shows the next date with an All dates checkbox. Desktop retains the season list.
+- [x] Install, typecheck, final game typecheck, diff check and standalone build passed. First run caught an extra button in the selected day panel. Switched to a checkbox and all 21 key date and sim-to-date tests passed. In fresh VAN Chromium at 1440 dark and 390 light checked eight dates, expansion through Oct 1 selection, collapse and opener link to September without page overflow.
+- [ ] Older saves, portrait integration, remaining routes and full suites pending.
