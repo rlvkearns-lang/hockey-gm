@@ -1361,7 +1361,7 @@ table.staff td.staff-name { font-weight: 600; }
   table.staff thead th, table.staff thead th.num { letter-spacing: 0; }
   table.staff td.staff-name { width: 30%; white-space: normal; }
   table.staff td:last-child, table.staff th:last-child { padding-right: 0; }
-  .staff-nums { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .staff-nums { grid-template-columns: auto auto minmax(28px, 1fr); }
   .staff-pick, .staff-pick-head { grid-template-columns: 2em minmax(0, 1fr) 2.4em 4em; }
   .staff-pick .sp-known, .staff-pick-head span:last-child { grid-column: 2 / -1; }
   .staff-pick-head span:last-child { display: none; }
@@ -1915,6 +1915,26 @@ h1, h2, .headline { font-family: var(--serif); font-weight: 600; letter-spacing:
 .page-talk .talk-row:hover { background:var(--hover); }
 .page-staff .staff-scout, .page-staff .staff-trips { background:var(--raised); }
 .page-staff .staff-trips td { border-bottom:10px solid var(--bg); }
+.page-staff .staff-nums { padding: 14px; background: var(--raised); border-radius: 10px; }
+.page-staff .staff-name, .page-staff .staff-detail { padding-left: 12px; box-sizing: border-box; }
+.staff-scout [data-games]::after { content: ""; display: block; height: 4px; margin: 5px 0 0 auto; width: min(100%, 84px); border-radius: 4px; background: linear-gradient(to right, var(--accent) var(--assigned), var(--line-strong) var(--assigned)); }
+.staff-scout .staff-over { --accent: var(--note); }
+@media (max-width: 700px) {
+  .page-staff table.staff, .page-staff table.staff tbody, .page-staff table.staff tr:not(.staff-scout), .page-staff table.staff tr:not(.staff-scout) td { display: block; min-width: 0; white-space: normal; }
+  .page-staff table.staff thead { position: absolute; clip-path: inset(50%); width: 1px; overflow: hidden; }
+  .page-staff .staff-scout { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); padding: 12px; border-radius: 10px 10px 0 0; }
+  .page-staff table.staff .staff-name { grid-column: 1/-1; width: auto; padding: 0; font-size: 16px; }
+  .page-staff table.staff .staff-scout td.num { text-align: left; padding: 12px 0 0; font-size: 14px; }
+  .staff-scout td.num::before { display: block; font: 500 12px var(--sans); margin-bottom: 4px; color: var(--muted); }
+  .staff-scout td:nth-child(3)::before { content: "Viewings"; }
+  .staff-scout td:nth-child(4)::before { content: "Players"; }
+  .staff-scout td:nth-child(5)::before { content: "Trips"; }
+  .staff-scout td[data-games]::before { content: "Games"; }
+  .page-staff .staff-detail { padding-right: 12px; }
+  .page-staff .staff-form { width: 100%; }
+  .page-staff .staff-trip { grid-template-columns: minmax(0,1fr) auto; }
+  .page-staff .staff-trip > :first-child { grid-column: 1/-1; }
+}
 .page-prospects .board-out, .page-free-agents .board-out, .stats-out, .page-roster .table-wrap {
   min-width:0; border-radius:10px; background:var(--raised);
 }

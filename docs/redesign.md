@@ -31,7 +31,7 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [ ] free-agents
 - [ ] lottery
 - [ ] prospects
-- [ ] staff
+- [x] staff
 - [ ] talk
 - [ ] trades
 - [ ] prospect
@@ -193,3 +193,9 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [x] #/saves groups storage status above Save and Load, stacks actions on phones and separates restart controls. CSS only.
 - [x] Install, standalone build, diff check and two boot tests for blocked storage and text round-trip passed. Fresh isolated VAN in Chromium at 320, 390 and 1440, no panel overflow. Text export and reload returned to Home.
 - [ ] Older saves, remaining routes, gameplay integration and full checks pending.
+
+### Dec 20 · Staff
+- Integrated season 96702f394e03742a76804fa4d8af4aed20ffa531 unchanged at recheck. Continued #2 from fe4bcdf. #1 cap panels, #3 roadmap, #4/#5 packages and portraits, #6 draft order and #7 Stats search remain separate.
+- [x] #/staff groups scout figures and assignment controls on phones. Monthly game bars retain exact totals and overload indicators. No assignment logic changes.
+- [x] Install, game typecheck, 15 Staff tests, standalone build and diff check passed. Fresh VAN Chromium at 320, 390 and 1440 opened and closed the assignment form with no horizontal overflow.
+- [ ] Older saves, remaining routes, gameplay integrations and full checks pending.
