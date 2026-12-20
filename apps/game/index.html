@@ -474,6 +474,14 @@ a.kd-row:hover { background: var(--hover); }
 
 /* Box score */
 .box-head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; padding: 6px 0 22px; margin-bottom: 22px; border-bottom: 1px solid var(--line); }
+.page-game .box-head { background:var(--raised); border-radius:12px; padding:clamp(12px,2vw,26px); border-top:3px solid var(--team); }
+.bh-team a.clink { min-width:0; }
+.bh-team .logo { flex:none; }
+.bh-totals { width:100%; }
+.bh-totals th:last-child, .bh-totals th:first-child { width:24%; }
+.bh-stat { display:grid; gap:5px; text-align:center; font-family:var(--sans); }
+.bh-share { display:block; height:5px; border-radius:4px; overflow:hidden; background:color-mix(in srgb,var(--muted) 55%,var(--raised)); }
+.bh-share > span { display:block; height:100%; background:var(--accent); box-shadow:2px 0 var(--raised); }
 .bh-team { display: flex; align-items: center; gap: 14px; font: 700 28px/1.1 var(--serif); color: var(--muted); min-width: 0; }
 .bh-team.home { justify-content: flex-end; }
 .bh-team.won { color: var(--text); }
@@ -865,6 +873,7 @@ h2.conf { margin: 26px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var
   .cal-main { gap: 12px; }
   .club-grid { grid-template-columns: minmax(0, 1fr); }
   .box-head { grid-template-columns: 1fr; gap: 6px; }
+  .bh-team.home a.clink { flex-direction:row-reverse; }
   .bh-team.home { justify-content: flex-start; flex-direction: row-reverse; }
   .bh-team .bh-score { margin-left: auto; font-size: 44px; }
   .bh-team.home .bh-score { margin-left: auto; }
