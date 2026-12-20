@@ -1532,6 +1532,11 @@ a.tl-man { color: var(--text); text-decoration: underline; text-decoration-color
 .tr-scroll { max-height: 440px; overflow-y: auto; overscroll-behavior: contain; }
 .tr-offer { display: flex; flex-direction: column; align-items: stretch; gap: 6px; width: 100%; min-width: 0; text-align: left; white-space: normal; padding: 12px 12px 11px; margin-bottom: 10px; border-left-width: 4px; border-color: var(--line); border-left-color: var(--accent); }
 .tr-offer.on, .tr-offer[aria-pressed="true"] { background: var(--raised); border-color: var(--accent); }
+.tr-offer-sides { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; padding:12px 0; border-block:1px solid var(--line); margin:4px 0; }
+.tr-offer-side { display:flex; flex-direction:column; gap:6px; min-width:0; }
+.tr-offer-side + .tr-offer-side { border-left:1px solid var(--line); padding-left:12px; }
+.tr-offer-label { font:600 11px/1.4 var(--sans); text-transform:uppercase; letter-spacing:.06em; color:var(--muted); }
+.tr-offer-piece { font:600 14px/1.35 var(--sans); color:var(--text); overflow-wrap:anywhere; }
 .tr-offer-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
 .tr-gm-name { font: 600 13px/1.2 var(--sans); }
 .tr-line { margin: 0; font: 400 15px/1.4 var(--serif); overflow-wrap: anywhere; min-width: 0; }

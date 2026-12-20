@@ -1751,3 +1751,17 @@ it('block search keeps checked names through filtering and sorting', async () =>
   await click($(root, '.tr-addpage [data-sort=value]'));
   expect($$(root, '.tr-addpage input:checked')).toHaveLength(1);
 });
+
+it('incoming offers show every asset from the user perspective before opening the deal', async () => {
+  const o = open('offer');
+  const offers = trades(o, null).offers;
+  const root = await tradesAt(o, ['offers']);
+  expect(offers.length).toBeGreaterThan(0);
+  for (const offer of offers) {
+    const item = $(root, `.tr-offer[data-offer="${offer.id}"]`);
+    const sides = $$(item, '.tr-offer-side');
+    expect(sides.map(side => text($(side, '.tr-offer-label')))).toEqual(['You receive', 'You send']);
+    expect(sides.map(side => $$(side, '.tr-offer-piece').map(el => el.textContent)))
+      .toEqual([offer.card.gives, offer.card.gets].map(lines => lines.length ? lines : ['—']));
+  }
+});

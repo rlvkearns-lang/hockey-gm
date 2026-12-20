@@ -85,3 +85,9 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [x] #/trades/find keeps player and pick through overlapping Back renders. #/trades/add/block, mine and theirs share accent-insensitive asset search. #/trades/blocks uses the row width for relative value.
 - [x] npm install, typecheck, build:single, 72 trade UI tests with 5 GB heap, diff check. Fresh offline VAN games on local standalone Chromium at 390 px touch and 1440 px desktop. Quick profile Back kept both selections. Filtered block, checked Hronek, searched to zero results, restored and added him without overflow.
 - [ ] Prospect detours, light theme, portrait integration, older saves, remaining routes and full suites still pending.
+
+### Dec 19 · Incoming offers
+- Integrated season 96702f394e03742a76804fa4d8af4aed20ffa531 unchanged at both checks. Continued #2 from d71c247. #1 cap panels, #3 roadmap and #4/#5 trade work remain open and separate.
+- [x] #/trades/offers lists each incoming and outgoing asset before opening an offer. Uses existing offer descriptions and one page scroll.
+- [x] Install, typecheck, build:single, diff check and all 73 trade UI tests passed. Offline Chromium with a new VAN game at 1440 px dark and 390 px light showed Laba and NYR’s 2029 third for Lekkerimäki without page overflow. Opened the offer in the builder.
+- [ ] Prospect navigation, portrait integration, older save fixtures, remaining routes and full suites pending.

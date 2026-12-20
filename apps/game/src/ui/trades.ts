@@ -444,14 +444,22 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   }
 
   /** The list of an offer or a block of Find a trade, in its own view. */
+  function offerSide(label: string, lines: string[]): HTMLElement {
+    return h('span', { class: 'tr-offer-side' },
+      h('span', { class: 'tr-offer-label' }, label),
+      ...(lines.length ? lines : ['—']).map(line => h('span', { class: 'tr-offer-piece' }, line)));
+  }
+
   function offersSection(): HTMLElement {
     return h('section', { class: 'tr-offers panel' }, h('h2', null, `Offers to you · ${v.offers.length}`),
-      v.offers.length === 0 ? null : h('ul', { class: 'tr-list tr-scroll' }, ...v.offers.map((o) => {
+      v.offers.length === 0 ? h('p', { class: 'muted' }, 'No active offers') : h('ul', { class: 'tr-list' }, ...v.offers.map((o) => {
         const state = gone.has(o.id) ? 'lapsed' : 'open';
         return h('li', null, h('button', {
           type: 'button', class: `tr-offer${loaded === o.id ? ' on' : ''}`, 'data-act': 'offer-open', 'data-offer': o.id, 'data-msg': o.said === null ? null : o.said.id, 'aria-pressed': String(loaded === o.id), disabled: busy,
           onclick: () => { void loadOffer(o).then(paint); },
         }, h('span', { class: 'tr-offer-head' }, teamHead(o.from), state === 'open' ? stateMark('open', o.card.left) : stateMark('lapsed')),
+        h('span', { class: 'tr-offer-sides' },
+          offerSide('You receive', o.card.gives), offerSide('You send', o.card.gets)),
         h('span', { class: 'muted tr-gm-name' }, o.gm),
         h('span', { class: 'tr-line voice-text' }, o.said === null ? '' : wordsOf(live(o.said)))));
       })));
