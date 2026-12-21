@@ -8,6 +8,7 @@ import { capM, termsText } from '../format';
 import type { ContractRow, ContractsView, ExpiringRow, MarketReply } from '../protocol';
 import { SHORT_WORD } from '../views-market';
 import { capMeter } from './cap-meter';
+import { logoMark } from './logos';
 import type { App } from './app';
 import { chip, h, playerLink, potStars } from './dom';
 import { clauseBadge, endBadge } from './badges';
@@ -24,7 +25,8 @@ function band(v: ContractsView, act: (ask: () => Promise<MarketReply>) => void, 
   const auto = v.step === 'season' ? null
     : h('button', { type: 'button', class: 'switch', 'aria-pressed': String(v.auto), 'data-act': 'auto', onclick: () => act(() => app.client.autoContracts(!v.auto)) }, 'Auto contracts');
   return [
-    h('div', { class: 'draft-bar' },
+    h('div', { class: 'draft-bar market-summary' },
+      app.summary ? logoMark(app.summary.userClub, 'l') : null,
       h('div', { class: 'clock' },
         cell('Cap hit', capM(v.cap.hit, 1)), cell('Dead money', capM(v.cap.dead, 1)), v.cap.offers > 0 ? cell('Offers', capM(v.cap.offers, 1)) : null, heldCell(v.step, v.cap.held), spaceCell(v.cap.space), cell('Upper limit', capM(v.cap.upper, 1)),
         cell('Signed', `F ${v.counts.F} · D ${v.counts.D} · G ${v.counts.G}`),

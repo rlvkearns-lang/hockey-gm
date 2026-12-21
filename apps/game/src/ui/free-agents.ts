@@ -8,6 +8,7 @@ import type { FreeAgentRow, FreeAgentsView, MarketReply } from '../protocol';
 import { typeAbbr } from '../type-abbr';
 import { LOST_WORD, STAND_WORD } from '../views-market';
 import { capMeter } from './cap-meter';
+import { logoMark } from './logos';
 import type { App } from './app';
 import { endBadge } from './badges';
 import { chip, h, playerLink, potStars } from './dom';
@@ -72,7 +73,8 @@ export async function freeAgentsPage(app: App, root: HTMLElement): Promise<void>
     const toOffseason = (r: MarketReply): boolean => { if (r.summary.summer === 'ready') { app.go('#/offseason'); return true; } return false; };
     const fa = v.step === 'fa';
     const auto = h('button', { type: 'button', class: 'switch', 'aria-pressed': String(v.auto), 'data-act': 'auto', onclick: () => act(() => app.client.autoContracts(!v.auto)) }, 'Auto contracts');
-    const bandEl = h('div', { class: 'draft-bar' },
+    const bandEl = h('div', { class: 'draft-bar market-summary' },
+      app.summary ? logoMark(app.summary.userClub, 'l') : null,
       h('div', { class: 'clock' }, fa ? cell('Free agency', `Day ${v.day} of ${v.days}`) : null, v.cap.offers > 0 ? cell('Offers', capM(v.cap.offers, 1)) : null, heldCell(v.step, v.cap.held), spaceCell(v.cap.space)),
       h('div', { class: 'draft-actions' }, refusalLabel(note),
         fa ? [

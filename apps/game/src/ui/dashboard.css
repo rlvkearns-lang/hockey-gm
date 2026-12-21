@@ -352,3 +352,25 @@
 }
 .roster-board .side .panel:has(.dressed) {padding:10px 14px}
 .team-summary .team-payroll .cap-caption {font-weight:600;font-size:14px}
+
+/* Summer market and in-season payroll */
+.draft-bar.market-summary {display:flex;flex-direction:row;align-items:center;flex-wrap:wrap;gap:16px;background:var(--raised);padding:20px 22px 14px;border:0;border-radius:10px 10px 0 0;margin:16px 0 0}
+.market-summary .logo {width:58px;height:58px;object-fit:contain}
+.market-summary .clock {flex:1 1 560px;display:flex;flex-wrap:wrap;gap:12px 24px}
+.market-summary .clock-main {font:600 20px/1.3 'Space Grotesk',sans-serif;font-variant-numeric:tabular-nums}
+.market-summary .draft-actions {margin-left:auto;flex-wrap:wrap}
+.market-summary + .cap-meter {background:var(--raised);border-radius:0 0 10px 10px;margin:0 0 20px;padding:12px 22px 18px;border-top:1px solid var(--line)}
+.fa-board .pb-table {background:var(--raised);border-radius:10px;min-width:0}
+.fa-board .pb-table table {width:100%}
+@media(max-width:700px) {
+  .draft-bar.market-summary {padding:14px;gap:12px}
+  .market-summary .logo {width:36px;height:36px;align-self:flex-start}
+  .market-summary .clock {flex:1 1 160px;gap:10px 14px}
+  .market-summary .clock-main {font-size:16px}
+  .market-summary .draft-actions {width:100%}
+  .market-summary + .cap-meter {padding:12px 14px}
+}
+@media(min-width:1280px) {
+  .fa-board:has(.pb-side:empty) {grid-template-columns:minmax(0,1fr);grid-template-areas:"controls" "table"}
+  .fa-board .pb-side:empty {display:none}
+}
