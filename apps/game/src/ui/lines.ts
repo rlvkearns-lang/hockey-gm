@@ -213,11 +213,25 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
     const totals = phase === 'playoffs' ? o.playoffs : o;
     return `SV% ${totals?.svPct || '—'} · GAA ${totals?.gaa || '—'}`;
   };
+  const statRow = (o: LineOption) => {
+    const parts = lastParts(o, side, phase);
+    if (side === 'contract' || parts[0] === '—') return h('span', { class: 'chip-last' }, parts.join(' · '));
+    const goalie = o.position === 'G';
+    const totals = phase === 'playoffs' ? o.playoffs : o;
+    const cell = (value: string, label: string) => h('span', { class: 'line-stat' },
+      h('strong', null, value), h('small', null, label));
+    const stats = h('span', { class: 'chip-last' }, ...parts.flatMap((part, index) => {
+      const [value, label] = part.split(' ');
+      return [index ? h('span', { hidden: true }, ' · ') : null, cell(value!, label ? ' ' + label : '')];
+    }));
+    return h('span', { class: goalie ? 'line-totals keeper' : 'line-totals' }, stats,
+      goalie && parts.length < 3 ? cell('—', 'SV%') : null,
+      goalie ? cell(totals?.gaa || '—', 'GAA') : null);
+  };
   const chipFace = (o: LineOption | undefined, fallback: string, ...tags: (Node | null)[]) => [
     h('span', { class: 'chip-row' }, h('span', o === undefined ? { class: 'chip-name' } : { class: 'chip-name', 'data-go': o.id }, o?.name ?? fallback), o === undefined ? null : h('span', { class: 'chip-meta' }, ...faceMeta(o)), ...tags),
     o?.style || o?.potential ? h('span', { class: 'chip-sub' }, h('span', { class: 'chip-style' }, o.style ?? ''), o.potential ? potStars(o.potential.stars, o.potential, 'chip-pot') : null) : null,
-    o?.position === 'G' && side === 'stats' ? h('span', { class: 'goalie-rates' }, goalieRates(o)) : null,
-    o === undefined ? null : h('span', { class: 'chip-last' }, lastParts(o, side, phase).join(' · ')),
+    o === undefined ? null : statRow(o),
   ];
 
   function slotChip$(g: LineGroup, ui: number, si: number): HTMLButtonElement {

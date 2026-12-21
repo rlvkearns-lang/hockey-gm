@@ -285,3 +285,20 @@
   .club-rates div {padding:12px}
   .home-grid .col :is(.r-div,.r-pl) {font-size:13px}
 }
+
+/* Lineup totals share a baseline across players regardless of name length. */
+.lines .line-totals {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin-top:auto;width:100%}
+.lines .line-totals .chip-last {display:contents}
+.lines .line-stat {display:flex;flex-wrap:wrap-reverse;align-items:baseline;gap:3px;font:600 14px/1.3 var(--mono);color:var(--text)}
+.lines .line-stat small {order:-1;color:var(--muted);font:500 10px var(--sans)}
+.lines .line-totals:not(.keeper) .line-stat:last-child strong {color:var(--accent)}
+.lines .keeper .line-stat {flex-direction:column;flex-wrap:nowrap}
+.lines .keeper .line-stat small:empty::before {content:'SV%'}
+.lines .goalie-chip:has(.keeper) {padding-left:10px}
+.lines .goalie-chip:has(.keeper) :is(.chip-row,.chip-sub) {margin-left:44px}
+.lines .goalie-chip .keeper {margin-top:6px}
+.lines .line-totals:not(.keeper) .line-stat:last-child small::after {content:'TS'}
+.lines .line-totals {container-type:inline-size}
+@container (width < 200px){
+  .lines .line-stat {flex-direction:column;flex-wrap:nowrap;gap:2px}
+}

@@ -309,3 +309,8 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [x] Home week uses abbreviations and away markers with full opponent labels. Team-coloured wins and bounded matchup logos. Fixed competing grid rules across 901–1100px.
 - [x] Compared Performance p. 1 and Team-Colours p. 1 navigation with fresh Vancouver Chromium. Checked 1440/1100/1024/999/901/390/320 widths, three weekly advances and Sim to Oct 21. Game typecheck, standalone build and 25 Home tests passed.
 - [ ] Social and sim status still add height. Phone week scrolls horizontally. Remaining route reviews, live offers and full suite pending.
+
+### Dec 21 · Lineup stat layout
+- Integrated season 96702f394e03742a76804fa4d8af4aed20ffa531 unchanged on recheck. Continued #2 from 9251ec3. Pending #1 cap panels, #3 roadmap, #4–5 packages and portraits, #6 draft order and #7 search remain separate.
+- [x] #/lines aligned skater GP/G/A/PTS and goalie GP/W/SV%/GAA with team-coloured points. Compared Team-Colours p. 3 and standalone Vancouver. Bench, contract and profile navigation checked. No totals overflow at 1440/1040/390/320. Game typecheck, standalone and 68 lineup tests passed.
+- [ ] Extra controls, styles, potential and third goalie still add height. Chemistry awaits data. Remaining route reviews, live offers and full checks pending.
