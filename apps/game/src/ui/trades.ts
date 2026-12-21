@@ -294,12 +294,15 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       const row = rowOf(a, t);
       const mark = marks !== null && marks.length === assets.length ? marks[i] : undefined;
       const text = row?.text ?? labels.get(keyOf(a)) ?? '';
+      const bio = row?.player ? [row.player.pos, row.player.age, row.player.ovr + ' OVR'].join(' · ') : row?.sub;
       const keep = a.kind === 'player' ? (a.keep ?? 0) : null;
       return h('li', { class: 'tr-asset', 'data-key': keyOf(a) },
-        h('b', null, assetName(a, text)),
+        h('div', { class: 'tr-piece' }, h('b', null, assetName(a, text)),
+          bio ? h('span', { class: 'muted num tr-sub' }, bio) : null),
+        h('span', { class: 'tr-term' }, row?.player?.years ? row.player.years + (row.player.years === 1 ? ' yr' : ' yrs') : '—'),
+        h('span', { class: 'tr-hit' }, row?.player?.salary ? capM(row.player.salary) : '—'),
         h('em', { class: 'num' }, overMark(mark?.over ?? row?.over), row === undefined && mark === undefined ? '' : String(mark?.value ?? row!.value)),
         h('button', { type: 'button', class: 'mini', 'data-act': 'remove', 'data-side': side, 'aria-label': `Remove ${text}`, disabled: busy, onclick: () => { void change(() => set(assets.filter((x) => keyOf(x) !== keyOf(a)))); } }, '×'),
-        row === undefined || row.sub === '' ? null : h('span', { class: 'muted num tr-sub' }, row.sub),
         keep === null ? null : h('details', { class: 'tr-retain', open: keep > 0 },
           h('summary', null, keep > 0 ? `Salary retained · ${Math.round(keep * 100)}%` : 'Retain salary'),
           h('select', {
@@ -309,9 +312,16 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     }));
     const used = mine ? chk?.cap.mine : chk?.cap.other;
     return h('div', { class: `tr-box ${mine ? 'mine' : 'theirs'}` },
-      h('h2', null, h('span', null, mine ? 'You give' : 'You get'), h('span', { class: 'num' }, 'Value ', h('span', { class: 'tr-val' }, String(value)))),
+      h('div', { class: mine ? 'tr-package' : 'tr-package tr-other' },
+        t ? logoMark(t.id, 'l') : null,
+        h('div', { class: 'tr-identity' },
+          h('h2', null, mine ? 'You give' : 'You get'),
+          t ? h('strong', { class: 'tc-name' }, shortName(t.id)) : null,
+          t ? h('span', { class: 'mono-line tr-standing' }, standingOf(t.id)) : null),
+        team === null ? null : h('a', { href: `#/trades/add/${side}`, class: 'tr-add', 'data-act': mine ? 'add-mine' : 'add-theirs', onclick: (e: Event) => { e.preventDefault(); if (!busy) go({ add: side }); } }, '+ Add')),
+      h('div', { class: 'tr-asset-labels' }, h('span', null, 'Player / pick'), h('span', null, 'Term'), h('span', null, 'Cap hit'), h('span', null, 'Value')),
       list,
-      team === null ? null : h('a', { href: `#/trades/add/${side}`, class: 'tr-add', 'data-act': mine ? 'add-mine' : 'add-theirs', onclick: (e: Event) => { e.preventDefault(); if (!busy) go({ add: side }); } }, '+ Add'),
+      h('div', { class: 'tr-package-total sr-only' }, 'Value ', h('span', { class: 'tr-val' }, String(value))),
       t === null ? null : capLine(t, used ?? null));
   }
 
@@ -325,7 +335,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     fill.style.width = position(after);
     marker.style.left = position(t.capSpace);
     return h('div', { class: 'tr-budget' },
-      h('div', { class: 'tr-cap', 'data-team': t.id }, teamHead(t.id, 'tr-code'), h('span', { class: 'tr-cap-k' }, 'Cap space'),
+      h('div', { class: 'tr-cap', 'data-team': t.id }, teamHead(t.id, 'tr-code'), h('span', { class: 'tr-cap-k' }, 'Cap space after'),
         h('span', { class: 'num' }, `${capM(t.capSpace, 1)} → `, h('span', { class: after < 0 ? 'loss' : 'win' }, capM(after, 1)))),
       h('div', { class: `tr-meter${after < 0 ? ' over' : ''}`, 'aria-hidden': 'true' }, fill, marker),
       h('div', { class: 'tr-cap' }, h('span', { class: 'tr-cap-k' }, 'Committed'),
@@ -418,7 +428,6 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     const problem = !v.open ? 'Window closed' : chk?.problem ?? null;
     const blocksClause = chk?.problem === 'He will not waive';
     const canPropose = team !== null && !empty && problem === null && !busy;
-    const picker = teamStepper();
     const buttons = [
       offer !== null && !gone.has(offer.id)
         ? h('button', { type: 'button', class: 'primary', 'data-act': 'accept', disabled: busy || !v.open || problem !== null, onclick: () => acceptOffer(offer) }, 'Accept')
@@ -429,11 +438,8 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       h('button', { type: 'button', 'data-act': 'clear', disabled: busy, onclick: () => { void change(() => { gives = []; gets = []; labels.clear(); }, true); } }, 'Clear'),
     ];
     return h('section', { class: 'tr-deal panel' },
-      h('div', { class: 'tr-partner' }, h('div', { class: 'tr-pick-team' }, h('h2', null, 'Trade with'), picker),
-      t === null ? null : h('div', { class: 'tr-other' },
-        teamHead(t.id, 'tr-team-big'),
-        h('span', { class: 'mono-line tr-standing' }, standingOf(t.id)),
-        t.gm === null ? null : h('span', { class: 'tr-gm' }, h('span', { class: 'mono-line' }, 'GM'), h('a', { href: `#/talk/${encodeURIComponent(t.gm.id)}`, 'data-act': 'gm-thread' }, t.gm.name)))),
+      h('div', { class: 'tr-partner tr-other' }, teamStepper(),
+        t?.gm ? h('a', { href: `#/talk/${encodeURIComponent(t.gm.id)}`, 'data-act': 'gm-thread', title: t.gm.name }, t.gm.name) : null),
       h('div', { class: 'tr-boxes' }, dealBox('mine'), dealBox('theirs')),
       chk === null || chk.clause.length === 0 ? null : h('div', { class: 'tr-clauses' }, ...chk.clause.map((c) => h('div', { class: `tr-clause${blocksClause ? ' blocks' : ''}`, 'data-clause': '' }, h('b', null, c.name), h('span', null, c.text)))),
       h('div', { class: 'tr-caps' },
@@ -675,12 +681,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   function assetTable(o: { act: string; t: TradeTeam; players: AssetRow[]; prospects: AssetRow[]; picks: AssetRow[]; taken: Set<string>; onBlock: Set<string>; sel: Set<string>; view: TableView; onCount: () => void }): HTMLElement[] {
     const { players, view } = o;
     const idOf = (r: AssetRow): string => (r.asset as { id?: string }).id ?? '';
-    const sortAssets = (a: AssetRow, b: AssetRow): number => {
-      if (view.sort.key === 'name') return (view.sort.up ? 1 : -1) * a.text.localeCompare(b.text) || b.value - a.value;
-      return view.sort.key === 'value' && view.sort.up ? a.value - b.value : b.value - a.value;
-    };
-    const prospects = o.prospects.slice().sort(sortAssets);
-    const picks = o.picks.slice().sort(sortAssets);
+    const { prospects, picks } = o;
     const order = ['LW', 'C', 'RW', 'LD', 'RD', 'D', 'G'];
     const positions = [...new Set(players.map((r) => r.player?.pos ?? '').filter((x) => x !== ''))].sort((a, b) => order.indexOf(a) - order.indexOf(b));
     const chips = ['All', ...positions, ...(prospects.length > 0 ? ['Prospects'] : []), ...(picks.length > 0 ? ['Picks'] : [])];
@@ -715,13 +716,13 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     const by = cols.find((c) => c.key === view.sort.key) ?? cols[1]!;
     const sorted = (rows: AssetRow[]): AssetRow[] => rows.slice().sort((a, b) => {
       const x = by.of(a), y = by.of(b);
-      const d = typeof x === 'number' && typeof y === 'number' ? y - x : String(x).localeCompare(String(y));
-      return (view.sort.up ? -d : d) || b.value - a.value;
+      const d = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y));
+      return (view.sort.up ? d : -d) || b.value - a.value;
     });
     const shown = sorted(players.filter((r) => view.chip === 'All' || r.player?.pos === view.chip));
     // Player-only columns have no meaning for picks or unsigned prospects.
     const plainRows = (rows: AssetRow[]): AssetRow[] =>
-      by.key === 'name' || by.key === 'value' ? sorted(rows) : rows;
+      by.key === 'name' || by.key === 'value' ? sorted(rows) : rows.slice().sort((a, b) => b.value - a.value);
     const head = (label: string) => h('div', { class: 'tr-add-row tr-add-headrow' + (label === 'Player' ? '' : ' tr-add-plain'), role: 'row' }, h('span', { class: 'tr-tick-head' }),
       ...(label === 'Player' ? cols : cols.slice(0, 2)).map((c) => h('button', {
         type: 'button', class: `tr-col tr-col-${c.key}`, 'data-sort': c.key, 'aria-sort': c.key === by.key ? (view.sort.up ? 'ascending' : 'descending') : null,

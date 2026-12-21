@@ -186,3 +186,64 @@
   .page-schedule .cal-list .res {white-space:nowrap}
   .page-standings .standings:not(.expanded) table.data td {font-size:14px}
 }
+
+/* Performance trade builder */
+.page-trades .page-head {margin-bottom:6px}
+.page-trades h1 {font:600 clamp(32px,3vw,46px) var(--serif)}
+.page-trades .tr-tabs {gap:0 clamp(16px,3vw,48px); font:600 16px var(--sans)}
+.tr-deal .tr-partner {margin-bottom:16px}
+.tr-partner [data-act=gm-thread] {color:var(--accent); font-weight:600}
+.tr-partner [data-act=gm-thread]::before {content:"Talk to "}
+.tr-partner [data-act=gm-thread]::after {content:"  ›"}
+.tr-deal .tr-box {border:0; border-radius:10px; padding:clamp(14px,2vw,28px)}
+.tr-box .tr-package {display:flex; align-items:center; justify-content:flex-start; gap:16px; margin:0 0 18px}
+.tr-package .logo {width:78px; height:78px; object-fit:contain}
+.tr-package .tc-name {display:block; font:600 clamp(21px,2.2vw,32px)/1.25 var(--serif); overflow-wrap:anywhere}
+.tr-identity {min-width:0; flex:1}
+.tr-package .tr-add {margin:0; font:600 18px var(--sans); text-transform:none}
+.tr-package h2,.tr-asset-labels,.tr-package-total {color:var(--muted); font:500 12px var(--mono); text-transform:uppercase; letter-spacing:.04em}
+.tr-box :is(.tr-asset-labels,.tr-asset) {display:grid; grid-template-columns:minmax(0,1fr) 14% 17% 11% 36px; gap:4px 8px; align-items:center; border-bottom:1px solid var(--line); padding-block:12px}
+.tr-box .tr-asset b {font:600 17px var(--sans)}
+.tr-asset :is(.tr-term,.tr-hit,em) {font:500 14px var(--mono)}
+.tr-package-total {text-align:right; margin:12px 0}
+.tr-package-total .tr-val {font-size:16px; color:var(--text)}
+.tr-box .tr-budget {padding-top:12px}
+.tr-budget .tr-cap .win {font:600 21px var(--serif); color:var(--accent)}
+.tr-deal .tr-balance {padding:12px 0; border-inline:0}
+.tr-deal .tr-big {font-size:19px}
+.tr-deal .tr-buttons {align-items:center; justify-content:flex-end}
+.tr-buttons [data-act=clear] {order:-1; margin-right:auto; border-color:transparent; background:none}
+.tr-buttons .primary {order:1}
+@media(max-width:920px){
+  .tr-deal .tr-boxes {grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:560px){
+  .tr-package .logo {width:46px; height:46px}
+  .tr-box .tr-package {gap:8px; margin-bottom:8px}
+  .tr-package .tr-add {font-size:15px}
+  .tr-box :is(.tr-asset-labels,.tr-asset) {grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) 36px}
+  .tr-box .tr-asset .tr-piece {grid-column:1/4}
+  .tr-box .tr-asset button[data-act=remove] {grid-column:4; grid-row:1}
+  .tr-asset-labels span:first-child {display:none}
+  .tr-asset .tr-term {grid-column:1}
+  .tr-box .tr-cap {row-gap:8px}
+  .tr-deal .tr-buttons button {flex:1 1 120px}
+}
+.page-trades .trades-grid {max-width:none}
+.tr-piece {display:grid; gap:4px; min-width:0}
+.tr-piece .tr-sub {overflow-wrap:anywhere}
+.tr-box .tr-budget .tr-code {display:none}
+.tr-box .tr-asset .tr-retain {justify-self:start}
+.tr-box .tr-asset .tr-retain summary {padding:2px 0}
+.tr-deal .tr-balance-row > div:not(.tr-diff) {display:flex; align-items:center; gap:8px; flex-wrap:wrap}
+.tr-deal .tr-right {justify-content:flex-end}
+.tr-deal .tr-big {margin:0}
+@media(min-width:921px){
+  .tr-deal .tr-box {padding-block:20px}
+  .tr-deal .tr-boxes {gap:24px}
+  .tr-deal .tr-package {margin-bottom:8px}
+  .tr-deal .tr-asset .tr-retain {grid-column:2/-1; grid-row:2; justify-self:end}
+  .tr-deal .tr-asset .tr-retain[open] {grid-column:1/-1}
+  .tr-deal .tr-caps {display:flex; gap:24px; align-items:baseline; flex-wrap:wrap}
+  .tr-deal .tr-caps details[open] {flex-basis:100%}
+}
