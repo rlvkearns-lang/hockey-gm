@@ -297,3 +297,9 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [x] Compared builder with Performance p. 2, extrapolated asset lists. Fresh standalone Vancouver Chromium 1440/390/320 dark, 390 light. Immediate 25% retention and three assets survived profile return. Checked term sort, block addition, mixed Find selection and 29 picks sorted by name. Game typecheck and standalone passed.
 - [x] All 103 trade UI, view and worker tests passed.
 - [ ] Offers and history visual review, pending portraits, remaining route and alternate-state checks, full AGENTS suite still outstanding.
+
+### Dec 21 · Trade history and incoming offers
+- Integrated season 96702f394e03742a76804fa4d8af4aed20ffa531 unchanged on recheck. Continued #2 from 1dd38f7. Open #1 cap panels, #3 roadmap, #4–5 packages and portraits, #6 draft order and #7 search remain separate.
+- [x] #/trades/history now pairs team logos with each return from completed trades, stacked on phones. #/trades/offers uses a responsive grid. Extrapolated both from Performance p. 2.
+- [x] Game typecheck, standalone and 93 trade UI/view tests passed. Chromium fresh Vancouver at 1440/390/320 showed ten deals and empty Offers. Checked populated offer fixture markup at 1440/320.
+- [ ] No active offers appeared during the browser check, so opening one timed out. Verify live offer interaction, multiple cards, light theme, remaining routes and full AGENTS suite.

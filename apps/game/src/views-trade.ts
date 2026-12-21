@@ -258,6 +258,10 @@ const listOf = (assets: MovedAsset[]): string =>
 function recentOf(st: LeagueState): TradesView['recent'] {
   return tradesOrThrow(st).done.slice(-10).reverse().map((r) => ({
     date: r.step === undefined || r.step === 'season' ? monthDay(r.date) : STEP_WORD[r.step],
+    sides: [
+      { team: r.from, name: nameOfTeam(st, r.from), receives: listOf(r.gets) },
+      { team: r.to, name: nameOfTeam(st, r.to), receives: listOf(r.gives) },
+    ],
     text: `${nameOfTeam(st, r.from)} trade ${listOf(r.gives)} to ${nameOfTeam(st, r.to)} for ${listOf(r.gets)}`,
   }));
 }

@@ -794,7 +794,7 @@ export type TradesView = {
   standing: Record<string, { record: string; rank: number }>;
   offers: OfferRow[]; myBlock: string[]; blocks: { team: string; id: string; name: string; line: string; wants: string }[];
   /** The league's last ten trades, newest first: `date` is "Mar 5" for a trade in the season and "Draft", "Re-signing", "Free agency" or "Summer" for one in the summer. */
-  recent: { date: string; text: string }[];
+  recent: { date: string; text: string; sides?: { team: string; name: string; receives: string }[] }[];
   kept: { used: number; max: 3 };
 };
 export type DealCheck = {

@@ -671,7 +671,12 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
 
   function aroundSection(): HTMLElement {
     return h('section', { class: 'tr-around panel' }, h('h2', null, 'Around the league'),
-      h('ul', { class: 'tr-recent' }, ...v.recent.map((r) => h('li', null, h('span', { class: 'tr-date mono-line' }, r.date), h('span', null, r.text)))));
+      v.recent.length ? null : h('p', { class: 'muted' }, 'No trades yet'),
+      h('ul', { class: 'tr-recent' }, ...v.recent.map((r) => h('li', null,
+        h('span', { class: 'tr-date mono-line' }, r.date),
+        ...(r.sides?.map(side => h('div', { class: 'tr-receipt' },
+          h('div', { class: 'tr-recipient' }, logoMark(side.team), h('strong', null, side.name), h('small', { class: 'muted' }, 'receives')),
+          h('span', null, side.receives))) ?? [h('span', null, r.text)])))));
   }
 
   /**

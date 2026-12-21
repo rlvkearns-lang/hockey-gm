@@ -258,3 +258,18 @@
 @container trade-assets (width < 900px) {
   .tr-add-row .tr-add-value {font-size:12px;width:clamp(88px,26vw,116px)}
 }
+
+/* Keep both returns aligned across league trades and incoming offers. */
+.tr-offers .tr-list {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px}
+.tr-offers .tr-offer {height:100%;padding:18px;justify-content:flex-start}
+.tr-offers .tr-offer-head .tc-name,.tr-recipient strong {font:600 18px/1.25 'Space Grotesk',sans-serif}
+.tr-offers .tr-offer-sides {flex:1;padding-block:16px}
+.tr-around .tr-recent li {grid-template-columns:90px repeat(2,minmax(0,1fr));align-items:start;gap:20px;padding:18px 0}
+.tr-recipient {display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.tr-receipt {display:grid;gap:8px;overflow-wrap:anywhere;font:500 15px/1.5 var(--sans)}
+.tr-around .tr-date {padding-top:5px}
+@media(max-width:760px){
+  .tr-around .tr-recent li {grid-template-columns:minmax(0,1fr);gap:12px}
+  .tr-receipt {gap:4px}
+  .tr-offers .tr-offer {padding:12px}
+}
