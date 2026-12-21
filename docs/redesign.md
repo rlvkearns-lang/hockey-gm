@@ -272,3 +272,9 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [x] #/lines even strength places goalies next to forwards and pairs across the bottom at desktop width. Collapsible benches. Original group order on narrow screens and for keyboard navigation.
 - [x] Compared with Team-Colours page 3 and Performance page 3. Standalone Chromium fresh Vancouver, three weeks advanced, bench toggle at 1440/390/320, no page overflow, Contract and profile navigation. Game typecheck, standalone build and 68 Lineup tests passed after correcting group order.
 - [ ] More vertical space than reference for controls, tickers and third goalie. No fit score in LineGroup. Await gameplay data for chemistry. Profile pass, full checks and previous outstanding work remain.
+
+### Team-Colours profile pass
+- Integrated season 96702f394e03742a76804fa4d8af4aed20ffa531 unchanged on recheck. Continued #2 from 7966b91. Pending #1 and #3–7 remain separate.
+- [x] Active #/player header uses player's club, existing potential estimate, cap and term. Overview shows seven strongest attributes, recent box links, team and draft details. Full ratings and contract have separate tabs.
+- [x] Compared with Team-Colours pp. 1–2. Standalone Chromium fresh Vancouver via Lineup after three weeks, desktop 1440 and phone 390/320 without page overflow. Switched Attributes, Contract, Game log, Career, Overview and opened a box score. Game typecheck, standalone build and 83 targeted tests passed.
+- [ ] Verify Montreal, light mode, goalies, retired and free agents. Header tickers add height. Team panel uses available facts in place of unavailable line mates and coach quotes. Calendar and standings next, remaining routes and full checks pending.

@@ -5,12 +5,12 @@ import { showPhotos } from './settings';
  * The back link returns to the page he was opened from.
  */
 import { logoMark } from './logos';
-import { dateShort, money, pct3, signed, termsText, toi } from '../format';
+import { dateShort, inkOn, monthDay, money, pct3, signed, termsText, toi } from '../format';
 import type { Contract, ContractYear } from '@hockey/league';
 import type { CareerRow, GameLogRow, PlayerView } from '../protocol';
 import type { App } from './app';
 import { clauseBadge, endBadge } from './badges';
-import { clubLink, clubName, h, kv, potStars, section, stars, trendMark } from './dom';
+import { clubTag, clubLink, clubName, h, kv, potStars, section, stars, trendMark } from './dom';
 import { carryMan } from './trade-card';
 import { boxHref, resultLetter } from './games';
 import { sortableTable, type Column } from './table';
@@ -193,7 +193,25 @@ function seasonStrip(v: PlayerView): HTMLElement | null {
     ...stats.map(([key, val]) => h('div', null, h('span', { class: 'mono-line' }, key), h('b', { class: 'num' }, val))));
 }
 
-function profileViews(views: [string, HTMLElement | null][]): HTMLElement {
+function overview(v: PlayerView, facts: HTMLElement): HTMLElement {
+  const recent = [...v.log].sort((a,b) => b.date.localeCompare(a.date)).slice(0,5);
+  const goalie = v.position === 'G';
+  const skills = v.ratings.flatMap(group => group.items).sort((a,b) => b.value - a.value).slice(0,7);
+  return h('div', { class: 'pl-overview' },
+    h('section', null, h('h2', null, 'Attributes', h('small', null, 'Now / Pot')),
+      ...skills.map(it => h('div', { class: 'skill-line' }, h('span', null, it.label), bar(it.value,it.potential),
+        h('b', null, it.value), h('span', null, it.potential ?? '—')))),
+    h('section', null, h('h2', null, v.logCovers === 'all' ? 'Last five' : 'Last seven days'),
+      recent.length ? h('div', { class: 'recent-line labels' },
+        ...['Date','Opp','Res',...(goalie ? ['SA','SV','GA'] : ['G','A','P'])].map(x => h('span', null, x))) : h('p', { class: 'empty' }, 'No games recorded'),
+      ...recent.map(g => h('a', { class: 'recent-line', href: boxHref(g.id) },
+        h('span', null, monthDay(g.date)), h('span', null, logoMark(g.opp), g.opp),
+        h('strong', null, g.result),
+        ...(goalie ? [g.sa,g.sv,g.ga] : [g.g,g.a,g.g+g.a]).map(x => h('span', null, x))))),
+    facts);
+}
+
+function profileViews(strip: HTMLElement | null, views: [string, HTMLElement | null][]): HTMLElement {
   const nav = h('div', { class: 'profile-nav', role: 'group', 'aria-label': 'Player views' });
   const content = h('div', { class: 'pl-main' });
   for (const [name, view] of views) {
@@ -206,7 +224,7 @@ function profileViews(views: [string, HTMLElement | null][]): HTMLElement {
     nav.append(button);
     content.append(panel);
   }
-  return h('div', { class: 'pl-views' }, nav, content);
+  return h('div', { class: 'pl-views' }, nav, strip, content);
 }
 
 export async function playerPage(app: App, root: HTMLElement, args: string[]): Promise<void> {
@@ -229,19 +247,28 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
 
   const status = v.status === 'scratched' ? 'Scratched' : v.status === 'reserve' ? 'Not dressed' : v.slot ?? 'Dressed';
   const hand = goalie ? (v.catches === 'R' ? 'Catches R' : 'Catches L') : v.shoots === 'R' ? 'Shoots R' : 'Shoots L';
+  const metric = (label: string, value: string | number) => h('div', null, h('span', { class: 'mono-line' }, label), h('strong', null, value));
   const banner = h('div', { class: 'pl-banner' }, portrait(v), h('div', { class: 'pl-bio' },
-    h('div', { class: 'mono-line' }, `#${v.number} · ${POS[v.position] ?? v.position} · ${hand}`),
+    h('div', { class: 'mono-line' }, `${v.freeAgent ? 'Free agent' : clubName(v.club)}　/　#${v.number}`),
     h('div', { class: 'pl-name' }, h('h1', null, v.name), tradeButton(app, v)),
-    h('div', { class: 'mono-line' }, `${v.age} · ${height(v.heightCm)} · ${Math.round(v.weightKg * 2.2046)} lb`),
-    ), h('div', { class: 'big-ovr num', title: 'Overall' }, h('div', { class: 'mono-line' }, 'OVR'), v.overall, trendMark(v.trend)));
+    h('div', { class: 'mono-line' }, `${v.position} · ${hand} · ${v.age} yrs · ${height(v.heightCm)} · ${Math.round(v.weightKg * 2.2046)} lb`),
+    ), h('div', { class: 'pl-metrics' },
+      h('div', { class: 'big-ovr num', title: 'Overall' }, h('span', { class: 'mono-line' }, 'OVR'), h('strong', null, v.overall, trendMark(v.trend))),
+      metric('Pot', v.potential?.range && !v.potential.locked ? v.potential.range.join('–') : v.potential?.tier ?? '—'),
+      metric('Cap hit', v.contract ? money(v.contract.capHit) : '—'),
+      metric('Signed through', v.contract?.through ?? '—')));
+  const colour = clubTag(v.club)?.colour;
+  if (colour) {
+    banner.style.setProperty('--club', colour);
+    if (inkOn(colour) === '#111') banner.style.setProperty('--club-weight', '40%');
+  }
   const head = h('aside', { class: 'pl-facts' },
-    potentialBlock(v.potential),
+    h('h2', null, 'Team'), potentialBlock(v.potential),
     v.style !== null ? h('p', { class: 'style' }, h('b', null, v.style.primary), v.style.secondary ? h('span', { class: 'muted' }, ` · ${v.style.secondary}`) : null) : null,
     v.badges.length > 0 ? h('p', { class: 'badges' }, ...v.badges.map((b) => h('span', { class: 'badge' }, b))) : null,
     v.freeAgent !== undefined
       ? h('div', { class: 'kvs' }, kv('Team', 'Free agent'), kv('Asks', termsText(v.freeAgent.ask)), kv('Last team', v.freeAgent.from === null ? '\u2014' : clubLink(v.freeAgent.from, true)), draftedFact(v.drafted))
-      : h('div', { class: 'kvs' }, kv('Team', clubLink(v.club, true)), v.teams === undefined || v.teams.length < 2 ? null : kv('This season', h('span', { class: 'teams-season' }, ...v.teams.map((t) => clubLink(t, false)))), kv('Next game', status), draftedFact(v.drafted)),
-    v.freeAgent !== undefined ? null : contractBlock(v.contract));
+      : h('div', { class: 'kvs' }, kv('Team', clubLink(v.club, true)), v.teams === undefined || v.teams.length < 2 ? null : kv('This season', h('span', { class: 'teams-season' }, ...v.teams.map((t) => clubLink(t, false)))), kv('Next game', status), draftedFact(v.drafted)));
 
   const ratings = h('section', { class: 'panel' }, h('div', { class: 'ratings' }, ...v.ratings.map((g) => h('div', { class: 'rgroup' },
     h('h2', null, h('span', { class: 'rname' }, g.group), h('span', { class: 'rhead' }, stars(g.stars, g.was === undefined ? {} : { change: { from: g.was.stars, to: g.stars } }), groupNumber(g))),
@@ -278,8 +305,8 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
 
   root.append(
     h('p', { class: 'back' }, h('a', { href: app.from?.hash ?? (v.freeAgent !== undefined ? '#/free-agents' : v.mine ? '#/roster' : `#/club/${v.club}`) }, '‹ ', app.from?.label ?? (v.freeAgent !== undefined ? 'Free agents' : v.mine ? 'Your team' : clubName(v.club)))),
-    h('div', { class: 'pl-id pl-profile' }, banner, seasonStrip(v), profileViews([
-      ['Overview', h('div', { class: 'pl-overview' }, head, ratings)],
+    h('div', { class: 'pl-id pl-profile' }, banner, profileViews(seasonStrip(v), [
+      ['Overview', overview(v, head)], ['Attributes', ratings], ['Contract', v.freeAgent ? null : contractBlock(v.contract)],
       ['Career', seasons], ['Transactions', historyBlock(v)], ['Awards', awardsBlock(v)], ['Game log', log],
     ])));
 }

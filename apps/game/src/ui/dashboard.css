@@ -98,3 +98,49 @@
   .even-board .unit-label {font-size:14px}
   .lines .lines-bar {margin:8px 0}
 }
+
+/* Team-Colours player overview */
+.pl-profile .pl-banner {
+  background:color-mix(in srgb,var(--club,var(--team)) var(--club-weight,96%),#071328);
+  padding:16px 3%; margin-bottom:0; flex-wrap:wrap;
+}
+.pl-profile .pl-photo {background:transparent; border-radius:8px}
+.pl-profile .pl-photo .logo {width:100%; height:100%}
+.pl-profile .pl-bio {flex:1 1 280px}
+.pl-profile .pl-name h1 {font:600 clamp(28px,3.2vw,48px)/1.2 var(--serif); margin:4px 0}
+.pl-metrics {display:grid; grid-template-columns:repeat(4,minmax(0,auto)); gap:12px 3vw; text-align:center}
+.pl-profile .pl-metrics .big-ovr {margin:0; font:inherit}
+.pl-metrics strong {display:block; margin-top:6px; font:600 clamp(18px,2vw,30px)/1.2 var(--serif)}
+.pl-metrics .mono-line {font-size:12px}
+.pl-profile .profile-nav {margin:6px 0 18px; column-gap:3vw}
+.pl-profile .pl-strip {text-align:center; margin-bottom:18px}
+.pl-profile .pl-overview {grid-template-columns:minmax(0,1.05fr) minmax(0,1.2fr) minmax(0,1fr); gap:16px}
+.pl-overview > section {background:var(--raised); border-radius:10px; padding:20px; min-width:0}
+.pl-overview > :is(section,aside) > h2 {display:flex; justify-content:space-between; align-items:center; font:600 23px var(--serif); text-transform:none; letter-spacing:0; color:var(--text); margin:0 0 16px}
+.pl-overview h2 small {font:500 13px var(--sans); color:var(--muted)}
+.skill-line,.recent-line {display:grid; align-items:center; gap:8px; padding:10px 0; color:var(--text); font-size:14px}
+.skill-line {grid-template-columns:1.3fr 1fr 24px 24px}
+.skill-line .rb {grid-column:auto; background:var(--line); border-radius:5px; overflow:hidden}
+.pl-profile .rb-fill {background:var(--accent)}
+.skill-line span:last-child {color:var(--muted)}
+.recent-line {grid-template-columns:1fr 1.4fr 1.4fr repeat(3,.45fr); border-bottom:1px solid var(--line)}
+.recent-line .logo {vertical-align:middle; width:24px; margin-right:6px}
+.recent-line.labels {font-size:11px; color:var(--muted); text-transform:uppercase}
+.pl-profile .contract {overflow:auto}
+@media(max-width:1100px){
+  .pl-profile .pl-overview {grid-template-columns:1fr 1fr}
+  .pl-overview .pl-facts {grid-column:1/-1}
+  .pl-metrics {width:100%; grid-template-columns:repeat(4,1fr)}
+}
+@media(max-width:780px){
+  .pl-profile .pl-overview {grid-template-columns:minmax(0,1fr)}
+  .pl-profile .pl-bio {order:0; flex:1 1 150px}
+  .pl-metrics {grid-template-columns:repeat(2,1fr)}
+  .pl-overview > section {padding:12px}
+  .recent-line {gap:4px; font-size:12px}
+}
+.recent-line > span:nth-child(2) {display:flex; align-items:center}
+@media(max-width:480px){
+  .recent-line .logo {width:18px; margin-right:3px}
+  .pl-profile .skill-line {font-size:13px; gap:5px}
+}
