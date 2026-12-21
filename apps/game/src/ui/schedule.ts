@@ -121,6 +121,12 @@ async function monthPage(app: App, root: HTMLElement, wanted: string | undefined
   const pickable = (date: string) => open && date > today && date <= lastDay;
   const pick: Pick = { date: null };
   const lastPlayed = [...v.games].reverse().find((g) => g.score !== undefined);
+  // Include the prior month when checking for consecutive nights.
+  const nights = [...byDate.keys()].sort();
+  const secondNight = new Set(nights.filter((date, i) => i > 0 && daysUntil(nights[i - 1]!, date) === 1));
+  const turnaround = (date: string) => secondNight.has(date)
+    ? h('span', { class: 'cal-b2b', title: 'Second night of a back-to-back', 'aria-label': 'Second night of a back-to-back' }, 'B2B')
+    : null;
   const stats = monthStats(v.games, me, ym);
   const big = (n: string, label: string) => h('span', null, n, h('i', null, label));
 
@@ -138,7 +144,7 @@ async function monthPage(app: App, root: HTMLElement, wanted: string | undefined
       const can = pickable(date);
       const body = g === undefined ? [] : [
         h('b', { class: `opp${g.home === me ? ' home' : ''}` }, logoMark(g.home === me ? g.away : g.home), oppText(g, me)),
-        resultText(g, me),
+        resultText(g, me), turnaround(date),
       ];
       const keys = keyOn.get(date) ?? [];
       const cover = can
@@ -153,7 +159,7 @@ async function monthPage(app: App, root: HTMLElement, wanted: string | undefined
     const row = (g: GameLine) => {
       const can = pickable(g.date);
       const inner = [
-        h('span', { class: 'n' }, g.date === today ? `${dayHead(g.date)} · today` : dayHead(g.date)),
+        h('span', { class: 'n' }, g.date === today ? `${dayHead(g.date)} · today` : dayHead(g.date), turnaround(g.date)),
         h('b', { class: `opp${g.home === me ? ' home' : ''}` }, logoMark(g.home === me ? g.away : g.home), oppText(g, me)),
         resultText(g, me)];
       const keys = keyOn.get(g.date) ?? [];
@@ -206,7 +212,7 @@ async function monthPage(app: App, root: HTMLElement, wanted: string | undefined
       h('div', { class: 'cal-main' },
         h('div', { class: 'cal-title' }, h('div', { class: 'month-name' }, name, ' ', h('span', null, year)), nav),
         open && tomorrow <= lastDay ? simToDate(app, tomorrow, lastDay, null, false, 'cal-pick') : null,
-        h('div', { class: 'cal-legend' }, h('span', { class: 'lg-home' }, 'Home game'), h('span', null, 'at Road game')),
+        h('div', { class: 'cal-legend' }, h('span', { class: 'lg-home' }, 'Home game'), h('span', null, 'at Road game'), h('span', null, 'B2B · Second night')),
         h('div', { class: 'dows', 'aria-hidden': 'true' }, ...['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => h('span', null, d))),
         h('div', { class: 'cal-grid' }, ...cells),
         list),

@@ -247,3 +247,9 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [x] #/standings/wildcard compares WC2 and first out in each conference by official rank, points and GP with links to clubs. No standings rules changed.
 - [x] Fresh Chromium standalone after three weeks, 1440/390/320 both conferences fit. Checked tied and unequal points and followed the first-out club link. Game typecheck, build, 15 rail and home link tests and diff check passed.
 - [ ] Older saves, Talk navigation investigation, remaining routes, gameplay integration and full checks pending.
+
+### Dec 20 · Calendar turnaround
+- Integrated season 96702f394e03742a76804fa4d8af4aed20ffa531 unchanged on recheck. Continued #2 from 56dd127. Open #1 and #3–7 remain separate.
+- [x] #/schedule month grid and phone list mark the second night of back-to-backs from scheduled dates across months. No simulation change.
+- [x] Standalone Chromium fresh VAN November 2026 marked Nov 16 and 22 after games on 15 and 21. Selected a marked game and verified sim control. No page overflow at 1440/390/320. Game typecheck, build, ten calendar/home link tests and diff check passed.
+- [ ] Older saves, Talk navigation investigation, remaining routes, gameplay integration and full checks pending.
