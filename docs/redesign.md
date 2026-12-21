@@ -338,3 +338,9 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [x] #/contracts and #/free-agents share a club payroll panel with day controls and cap meter. Free agent rows use the available width when no offer is open. Extrapolated from Performance p. 2.
 - [x] Standalone Chromium with isolated summer fixtures at 1440/1024/390/320. Opened desktop and inline offers, filtered by cap, visited a profile and advanced both phases to day two. Game typecheck, 48 market tests and standalone build passed.
 - [ ] Light mode and in-season visual review, remaining routes and full checks pending.
+
+### Dec 21 · Home and shared navigation colour review
+- Integrated season 96702f394e03742a76804fa4d8af4aed20ffa531 unchanged on recheck. Continued #2 from 014e2a6. Open #1 cap panels, #3 roadmap, #4–5 packages and portraits, #6 draft order and #7 search remain separate.
+- [x] Compared Performance and Team-Colours opening pages against Home and shared Advance. Used primary team colour with contrasting text for Advance and today. Fixed light theme gradient overriding today.
+- [x] Standalone Chromium, fresh Vancouver seasons, week simulation in dark and light at 1440/901/390/320 with no page overflow. Game typecheck, 10 format tests and standalone build passed.
+- [ ] Remaining routes, team contrast sweep and full checks pending.

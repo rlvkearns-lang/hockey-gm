@@ -1,6 +1,6 @@
 .mast {display:none}
 .advance {position:relative; margin-left:auto}
-.advance summary {list-style:none; cursor:pointer; background:var(--accent); color:var(--accent-ink); padding:12px 26px; border-radius:6px; font-weight:700}
+.advance summary {list-style:none; cursor:pointer; background:var(--team); color:var(--team-ink,#111); box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--text) 22%,transparent); text-align:center; padding:12px clamp(20px,2.4vw,38px); border-radius:6px; font-weight:700}
 .advance .sim {position:absolute; right:0; top:100%; z-index:9; padding:12px; display:grid; background:var(--raised); border:1px solid var(--line); border-radius:8px; min-width:190px; box-shadow:0 10px 30px #0005}
 .advance .sim > * {white-space:normal}
 .at-home .tkr-cal {display:none}
@@ -22,8 +22,8 @@
 .club-title + .week-wrap {overflow:auto; margin-bottom:26px}
 .week-wrap .week {display:grid; grid-template-columns:repeat(7,1fr); min-width:740px; border:0; background:none; gap:5px}
 .week-wrap .week .wd {display:flex; align-items:center; justify-content:center; text-align:center; background:var(--raised); border:0; border-radius:7px; padding:10px 3px; gap:5px}
-.week-wrap .week .today {background:var(--accent); box-shadow:none}
-.week-wrap .today :is(.dn,b,.de) {color:var(--accent-ink)}
+.week-wrap .week .wd.today:first-child {background:var(--team); box-shadow:inset 0 0 0 1px var(--accent)}
+.week-wrap .week .wd.today :is(.dn,b,.de) {color:var(--team-ink,#111)}
 .week-wrap .de:empty {display:none}
 .home-grid .fixture {display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:16px; margin-block:20px; color:var(--muted)}
 .fixture strong {font:700 clamp(28px,10cqw,48px) var(--serif); color:var(--text)}
@@ -275,7 +275,6 @@
 }
 
 .week-wrap .week .wd b {display:flex;align-items:center;gap:4px;min-height:26px}
-.week-wrap .week .wd.today :is(.dn,b) {color:var(--accent-ink)}
 .home-grid .form-five .rl-w {background:var(--accent);color:var(--accent-ink)}
 .home-grid .form-five .rl-l {color:var(--text)}
 @media(min-width:901px) and (max-width:1150px){

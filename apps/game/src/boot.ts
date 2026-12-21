@@ -1,3 +1,4 @@
+import { inkOn } from './format';
 import { initAppearance, settingsPage } from './ui/settings';
 /**
  * The page: starts the league engine (a worker, or the in-thread fallback), restores the autosave, draws the top bar
@@ -136,8 +137,14 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     from: null,
     setSummary(s: Summary | null) { app.summary = s;
       const primary = s && clubTag(s.userClub)?.colour;
-      if (primary) document.documentElement.style.setProperty('--team', primary);
-      else document.documentElement.style.removeProperty('--team');
+      const palette = document.documentElement.style;
+      if (primary) {
+        palette.setProperty('--team', primary);
+        palette.setProperty('--team-ink', inkOn(primary));
+      } else {
+        palette.removeProperty('--team');
+        palette.removeProperty('--team-ink');
+      }
       cards.invalidate(); const r = parse().route; bar.update(s, navFor(r, app.from)); void syncTickers(); void syncFromWorker(app); },
     refresh: () => { void route(); },
     sim: (stop) => sim(stop),
