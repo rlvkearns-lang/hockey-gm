@@ -608,7 +608,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
           st === undefined ? null : h('span', { class: 'mono-line tr-standing' }, `${st.record} \u00b7 ${ordinal(st.rank)}`)),
         tradeCard(f.card, { load: () => { if (!busy) void loadDeal(f.team, f.card.deal, { gives: f.card.gives, gets: f.card.gets }).then(paint); } }, { busy }));
     }));
-    const at = h('span', { class: 'num tr-found-at' });
+    const at = h('span', { class: 'num tr-found-at', 'aria-live': 'polite', 'aria-atomic': 'true' });
     const show = (i: number, smooth: boolean): void => {
       foundAt = Math.max(0, Math.min(list.length - 1, i));
       at.textContent = list.length === 0 ? '' : `${foundAt + 1} / ${list.length}`;
@@ -621,8 +621,11 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       const w = track.clientWidth;
       if (w > 0) { const i = Math.round(track.scrollLeft / w); if (i !== foundAt) { foundAt = i; at.textContent = `${i + 1} / ${list.length}`; prev.disabled = i === 0; next.disabled = i >= list.length - 1; } }
     });
-    track.addEventListener('keydown', (e: KeyboardEvent) => { if (e.key === 'ArrowRight') { e.preventDefault(); show(foundAt + 1, true); } else if (e.key === 'ArrowLeft' && !e.altKey) { e.preventDefault(); show(foundAt - 1, true); } });
-    const close = (): void => { found = null; paint(); };
+    const close = (): void => {
+      found = null;
+      paint();
+      root.querySelector<HTMLElement>('[data-act="find"]')?.focus({ preventScroll: true });
+    };
     const box = h('div', { class: 'tr-sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Offers',
       onkeydown: (e: Event) => { if ((e as KeyboardEvent).key === 'Escape') close(); } },
       h('div', { class: 'tr-sheet-box panel' },
@@ -630,6 +633,24 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
           list.length === 0 ? null : h('div', { class: 'tr-sheet-nav' }, prev, at, next),
           h('button', { type: 'button', class: 'mini', 'data-act': 'found-close', 'aria-label': 'Close', onclick: close }, '\u00d7')),
         list.length === 0 ? h('p', { class: 'empty' }, 'No offers') : track));
+    // Tab through the visible offer only. Offscreen cards also contain links and Load buttons.
+    box.addEventListener('keydown', (e: KeyboardEvent) => {
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      if (list.length && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
+        e.preventDefault();
+        track.focus({ preventScroll: true });
+        show(foundAt + (e.key === 'ArrowRight' ? 1 : -1), true);
+      } else if (e.key === 'Tab') {
+        const stops = [...box.querySelectorAll<HTMLElement>('button:enabled, a[href], [tabindex="0"]')]
+          .filter(el => !track.contains(el) || el === track || track.children[foundAt]?.contains(el));
+        if (!stops.length) return;
+        e.preventDefault();
+        const current = stops.indexOf(document.activeElement as HTMLElement);
+        const nextIndex = current < 0 ? (e.shiftKey ? stops.length - 1 : 0)
+          : (current + (e.shiftKey ? -1 : 1) + stops.length) % stops.length;
+        stops[nextIndex]?.focus();
+      }
+    });
     box.addEventListener('click', rememberFind, true);
     box.addEventListener('click', (e) => { if (e.target === box) close(); });
     queueMicrotask(() => { show(foundAt, false); try { (list.length === 0 ? box.querySelector<HTMLElement>('[data-act="found-close"]') : track)?.focus({ preventScroll: true }); } catch { /* ignore */ } });
