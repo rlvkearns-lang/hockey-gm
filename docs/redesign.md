@@ -278,3 +278,9 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [x] Active #/player header uses player's club, existing potential estimate, cap and term. Overview shows seven strongest attributes, recent box links, team and draft details. Full ratings and contract have separate tabs.
 - [x] Compared with Team-Colours pp. 1–2. Standalone Chromium fresh Vancouver via Lineup after three weeks, desktop 1440 and phone 390/320 without page overflow. Switched Attributes, Contract, Game log, Career, Overview and opened a box score. Game typecheck, standalone build and 83 targeted tests passed.
 - [ ] Verify Montreal, light mode, goalies, retired and free agents. Header tickers add height. Team panel uses available facts in place of unavailable line mates and coach quotes. Calendar and standings next, remaining routes and full checks pending.
+
+### Performance calendar and standings pass
+- Integrated season 96702f394e03742a76804fa4d8af4aed20ffa531 unchanged on recheck. Continued #2 from c2b1953. Open #1 and #3–7 remain separate.
+- [x] #/schedule month navigation, selected matchup, regular season series from completed games, Lineup link and phone score spacing. #/standings opens the user's division with individual tabs, all divisions, wild card, league and extra columns.
+- [x] Compared to Performance pages 4–5. Standalone Chromium fresh Vancouver after three Week advances, 1440/390/320 without page overflow. Selected future date, switched standings views, checked Pacific row count and sorted RW via More stats. Game typecheck, standalone build and 41 targeted tests passed.
+- [ ] Sunday-first calendar, phone list, key dates, extra navigation and status tickers retained. No invented puck drop or venue. Trades comparison with page 2 next. Earlier route verification and full checks pending.

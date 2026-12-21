@@ -113,7 +113,15 @@ async function monthPage(app: App, root: HTMLElement, wanted: string | undefined
   const prev = ym > first ? shiftMonth(ym, -1) : null, next = ym < last ? shiftMonth(ym, 1) : null;
   const nav = h('div', { class: 'month-nav' },
     prev !== null ? h('a', { href: `#/schedule/${prev}`, 'aria-label': `${monthName(prev).name} ${monthName(prev).year}` }, monthName(prev).name) : null,
+    h('a', { href: '#/schedule' }, 'Today'),
     next !== null ? h('a', { href: `#/schedule/${next}`, 'aria-label': `${monthName(next).name} ${monthName(next).year}` }, monthName(next).name) : null);
+
+  const title = root.querySelector('.page-head h1');
+  if (title) {
+    title.classList.add('month-name');
+    title.replaceChildren(name, ' ', h('span', null, year));
+    title.parentElement?.append(nav);
+  }
 
   // Days after today up to the last scheduled game can be simmed to, until the season is over.
   const lastDay = v.games.reduce((m, g) => (g.date > m ? g.date : m), '');
@@ -197,6 +205,16 @@ async function monthPage(app: App, root: HTMLElement, wanted: string | undefined
               h('a', { class: 'headline s', href: boxHref(lastPlayed.id) }, fin(lastPlayed.away, ` ${lastPlayed.score!.away}`), ', ', fin(lastPlayed.home, ` ${lastPlayed.score!.home}`))),
             h('div', { class: 'sub' }, `Final${suffix(lastPlayed)}`))
           : null;
+    const matchup = pick.date ? chosen : ahead;
+    if (matchup && headPanel) {
+      headPanel.classList.add('cal-match');
+      const opponent = matchup.home === me ? matchup.away : matchup.home;
+      const series = v.games.filter(g => g.score && (g.home === opponent || g.away === opponent) && !g.label && !matchup.label);
+      const wins = series.filter(g => outcomeOf(g, me)?.letter === 'W').length;
+      if (series.length) headPanel.append(h('div', { class: 'cal-series' },
+        h('span', null, 'Season series'), h('b', null, `${me}　${wins} – ${series.length - wins}　${opponent}`)));
+      headPanel.append(h('a', { class: 'btn', href: '#/lines' }, 'Lineup ›'));
+    }
     const side = h('aside', { class: 'cal-side' },
       headPanel,
       dates,
@@ -210,7 +228,6 @@ async function monthPage(app: App, root: HTMLElement, wanted: string | undefined
     const tomorrow = addDays(today, 1);
     cal.replaceChildren(
       h('div', { class: 'cal-main' },
-        h('div', { class: 'cal-title' }, h('div', { class: 'month-name' }, name, ' ', h('span', null, year)), nav),
         open && tomorrow <= lastDay ? simToDate(app, tomorrow, lastDay, null, false, 'cal-pick') : null,
         h('div', { class: 'cal-legend' }, h('span', { class: 'lg-home' }, 'Home game'), h('span', null, 'at Road game'), h('span', null, 'B2B · Second night')),
         h('div', { class: 'dows', 'aria-hidden': 'true' }, ...['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => h('span', null, d))),

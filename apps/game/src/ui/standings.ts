@@ -17,16 +17,16 @@ function columns(rank: (r: StandingRow) => number, rankTitle: string): Column<St
     { key: 'l', label: 'L', title: 'Regulation losses', value: (r) => r.l },
     { key: 'otl', label: 'OT', title: 'Overtime and shootout losses', value: (r) => r.otl },
     { key: 'pts', label: 'PTS', title: 'Points', value: (r) => r.pts, class: 'strong' },
-    { key: 'pct', label: 'P%', title: 'Points percentage', value: (r) => r.pointsPct, render: (r) => pct3(r.pointsPct) },
-    { key: 'rw', label: 'RW', title: 'Regulation wins', value: (r) => r.rw },
-    { key: 'row', label: 'ROW', title: 'Regulation and overtime wins', value: (r) => r.row },
     { key: 'gf', label: 'GF', title: 'Goals for', value: (r) => r.gf },
     { key: 'ga', label: 'GA', title: 'Goals against', value: (r) => r.ga },
     { key: 'diff', label: 'DIFF', title: 'Goal difference', value: (r) => r.diff, render: (r) => signed(r.diff) },
-    { key: 'home', label: 'Home', title: 'Home record', value: (r) => r.home, align: 'right', sortable: false },
-    { key: 'away', label: 'Away', title: 'Away record', value: (r) => r.away, align: 'right', sortable: false },
     { key: 'l10', label: 'L10', title: 'Last ten games', value: (r) => r.last10, align: 'right', sortable: false },
     { key: 'strk', label: 'STRK', title: 'Streak', value: (r) => r.streak, align: 'right', sortable: false },
+    { key: 'pct', class: 'extra-stat', label: 'P%', title: 'Points percentage', value: (r) => r.pointsPct, render: (r) => pct3(r.pointsPct) },
+    { key: 'rw', class: 'extra-stat', label: 'RW', title: 'Regulation wins', value: (r) => r.rw },
+    { key: 'row', class: 'extra-stat', label: 'ROW', title: 'Regulation and overtime wins', value: (r) => r.row },
+    { key: 'home', class: 'extra-stat', label: 'Home', title: 'Home record', value: (r) => r.home, align: 'right', sortable: false },
+    { key: 'away', class: 'extra-stat', label: 'Away', title: 'Away record', value: (r) => r.away, align: 'right', sortable: false },
   ];
 }
 
@@ -34,13 +34,23 @@ export async function standingsPage(app: App, root: HTMLElement, args: string[])
   const v: StandingsView = await app.client.get({ kind: 'standings' });
   const me = app.summary?.userClub;
   const nhl = v.format === 'nhl';
+  const team = v.rows.find(r => r.club === me);
+  const divisions = nhl ? v.conferences.flatMap(c => c.divisions) : [];
+  const local = divisions.indexOf(team?.division ?? '');
+  if (local > 0) divisions.unshift(...divisions.splice(local, 1));
+  const selected = divisions.find(d => args[0] === encodeURIComponent(d) || args[0] === d)
+    ?? (!args[0] && nhl ? team?.division : undefined);
   const mode = MODES.some(([m]) => m === args[0]) && (nhl || args[0] === 'league') ? args[0]! : nhl ? 'division' : 'league';
   const rowClass = (cut: (r: StandingRow) => boolean) => (r: StandingRow) => [r.club === me ? 'mine' : '', cut(r) ? 'cut' : ''].join(' ').trim();
-  const tabs = h('nav', { class: 'tabs', 'aria-label': 'Standings views' }, ...MODES.filter(([m]) => nhl || m === 'league').map(([m, label]) =>
-    h('a', { href: `#/standings/${m}`, 'aria-current': m === mode ? 'page' : null }, label)));
+  const tabs = h('nav', { class: 'tabs', 'aria-label': 'Standings views' }, ...divisions.map(div => h('a', { href: '#/standings/' + encodeURIComponent(div), 'aria-current': selected === div ? 'page' : null }, div)),
+    ...MODES.filter(([m]) => nhl || m === 'league').map(([m, label]) =>
+    h('a', { href: `#/standings/${m}`, 'aria-current': !selected && m === mode ? 'page' : null }, m === 'division' ? 'All divisions' : label)));
   const body = h('div', { class: 'standings' });
 
-  if (mode === 'league') {
+  if (selected) {
+    body.append(sortableTable(columns(r => r.divisionRank, 'Division rank'), v.rows.filter(r => r.division === selected),
+      { rowClass: rowClass(r => r.divisionRank === 3) }));
+  } else if (mode === 'league') {
     body.append(sortableTable(columns((r) => r.leagueRank, 'League rank'), v.rows, { rowClass: rowClass((r) => !nhl && r.place !== null && v.rows[r.leagueRank]?.place === null) }));
   } else {
     for (const conf of v.conferences) {
@@ -72,7 +82,6 @@ export async function standingsPage(app: App, root: HTMLElement, args: string[])
       body.append(h('h2', { class: 'conf' }, `${conf.name} Conference`), ...cards);
     }
   }
-  const team = v.rows.find(r => r.club === me);
   const metric = (label: string, value: string) => h('span', { class: 'st-metric' },
     h('span', { class: 'muted' }, label), h('b', { class: 'num' }, value));
   const summary = team && body.querySelector('tr.mine') ? h('section', { class: 'panel st-summary', 'aria-label': team.name },
@@ -87,10 +96,17 @@ export async function standingsPage(app: App, root: HTMLElement, args: string[])
       link?.focus({ preventScroll: true });
       link?.scrollIntoView({ block: 'center', inline: 'nearest' });
     } }, 'Find team')) : null;
+  const extra = h('button', { type: 'button', class: 'mini', 'aria-pressed': 'false' }, 'More stats');
+  extra.addEventListener('click', () => {
+    const expanded = body.classList.toggle('expanded');
+    extra.setAttribute('aria-pressed', String(expanded));
+    extra.textContent = expanded ? 'Fewer stats' : 'More stats';
+  });
   root.append(
-    h('div', { class: 'page-head' }, h('h1', null, 'Standings'), tabs),
-    ...(summary ? [summary] : []),
+    h('div', { class: 'page-head' }, h('h1', null, 'Standings'), tabs, extra),
+    ...(!selected && summary ? [summary] : []),
     body,
+    ...(selected && summary ? [summary] : []),
     h('p', { class: 'muted small legend' }, 'Line: playoff cut', nhl ? ' · wc: wild card' : ''),
   );
 }
