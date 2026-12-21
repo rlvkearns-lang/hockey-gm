@@ -65,3 +65,36 @@
 .home-grid .fixture .logo-l {width:18cqw; height:18cqw; max-width:none}
 .home-grid .next-game .last-game {padding-bottom:24px}
 .week-wrap .wd .logo {height:26px; width:30px}
+
+/* Team-Colours, Lineup. Keep slot and lock controls together when pairs stack. */
+.lines .even-board .group {min-width:0; background:none; border:0; padding:0; margin:0}
+.even-board .unit {padding:4px 0; border:0; gap:8px}
+.even-board .unit-label {font:500 15px var(--mono)}
+.even-board .group button.chip:not(.picked):not(:hover) {background:var(--raised); color:var(--text)}
+.even-board .slot-body button.chip,.even-board .goalie-chip {padding:10px; gap:6px; border-radius:7px}
+.even-board .chip-row {flex-wrap:wrap}
+.even-board .chip-name {font:600 15px var(--sans)}
+.even-board .chip-last {font:600 13px var(--mono); word-spacing:2px}
+.even-board .goalie-chip:has(.logo) {position:relative; padding-left:56px}
+.even-board .goalie-chip .logo {position:absolute; left:10px; top:12px; width:36px; height:36px}
+.even-board .goalie-rates {font:600 16px var(--mono)}
+.line-bench summary {padding:12px 0; font-weight:600; color:var(--accent); cursor:pointer}
+.even-board .group-head {margin-bottom:6px}
+@media(min-width:1040px){
+  .even-board:not([hidden]) {display:grid; grid-template-columns:minmax(0,3fr) minmax(245px,1fr); gap:18px 26px}
+  .even-board [data-group=defence] {grid-column:1/-1}
+  .even-board .slots-defence {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px}
+  .even-board .slots-defence .unit {grid-template-columns:minmax(0,1fr)}
+  .even-board .slots-forwards .unit {grid-template-columns:46px repeat(3,minmax(0,1fr))}
+  .even-board .slots-forwards .unit:not(:first-child) .slot-pos {display:none}
+  .even-board .goalies {gap:10px}
+  .even-board .goalie-chip:not(.rotate) {padding-block:20px; gap:12px}
+}
+@media(min-width:1040px){
+  .even-board > [data-group=goalie] {grid-column:2; grid-row:1}
+  .even-board .goalie-row .goalie-chip:not(.rotate) {padding-block:10px; gap:5px}
+  .even-board .goalie-row .goalie-rates {font-size:14px}
+  .even-board .slots-forwards .slot-pos {font-size:11px}
+  .even-board .unit-label {font-size:14px}
+  .lines .lines-bar {margin:8px 0}
+}

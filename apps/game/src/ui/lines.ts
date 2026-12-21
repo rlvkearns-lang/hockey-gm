@@ -8,6 +8,7 @@
  */
 import type { ClubPatch } from '@hockey/league';
 import type { LineGroup, LineGroupKey, LineOption, LinesView } from '../protocol';
+import { logoMark } from './logos';
 import { money, yrs } from '../format';
 import { autosave } from '../store';
 import type { App } from './app';
@@ -54,9 +55,10 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
   let v: LinesView = await app.client.get({ kind: 'lines' });
   const body = h('div', { class: 'lines' });
   const alert = h('div', { class: 'alert', role: 'alert', hidden: true });
-  const head = h('div', { class: 'page-head' }, h('h1', null, 'Lines'), teamTabs('lines'));
+  const head = h('div', { class: 'page-head' }, h('h1', null, 'Lineup'), logoMark(v.club, 'm'), teamTabs('lines'));
   root.append(head, alert, body);
 
+  const benches = new Set<LineGroupKey>();
   const byId = () => new Map([...v.skaters, ...v.goalies].map((o) => [o.id, o]));
 
   let side: Side = readSide();
@@ -271,9 +273,19 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
     const tray = bench.length === 0 ? null : h('div', { class: `tray${isLineGroup(g.key) ? '' : ' tray-compact'}`, role: 'group', 'aria-label': `${g.label}: on the bench` }, ...bench.map((o) => trayChip$(g, o)));
     // The picked bench man's Scratch / Dress button, beside the tray.
     const pickedMan = picked?.kind === 'tray' && picked.group === g.key ? opts.get(picked.id) : undefined;
+    const benchPanel = tray && isLineGroup(g.key)
+      ? h('details', { class: 'line-bench', open: benches.has(g.key) || !!pickedMan },
+          h('summary', null, 'Bench · ' + bench.length), tray, pickedMan ? scratchButton(pickedMan) : null)
+      : null;
+    benchPanel?.addEventListener('toggle', () => {
+      if (body.contains(benchPanel)) {
+        if (benchPanel.open) benches.add(g.key);
+        else benches.delete(g.key);
+      }
+    });
     return h('section', { class: `panel group${g.coach ? ' coach' : ''}`, 'data-group': g.key },
       h('div', { class: 'group-head' }, h('h2', null, g.label), h('label', { class: 'coach-toggle', for: `coach-${g.key}` }, box, ' Coach decides')),
-      grid, tray, pickedMan === undefined ? null : scratchButton(pickedMan));
+      grid, benchPanel ?? tray, benchPanel || pickedMan === undefined ? null : scratchButton(pickedMan));
   }
 
   /** Sits the picked bench man out, or dresses him again: the client call, status message and refresh the roster's button had. */
@@ -313,7 +325,7 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
       },
     }, id === null
       ? [h('span', { class: 'chip-row' }, h('span', { class: 'chip-name' }, 'Coach rotates')), h('span', { class: 'chip-style' }, `${starter?.name ?? '—'} starts${backup ? `, ${backup.name} one in ${v.goalie.backupEvery}` : ''}`)]
-      : chipFace(o, id!, o?.scratched ? h('span', { class: 'chip-tag' }, 'Scratched') : null));
+      : [logoMark(v.club, 'm'), ...chipFace(o, id!, o?.scratched ? h('span', { class: 'chip-tag' }, 'Scratched') : null)]);
     // Sitting a goalie out or dressing him: only with a third goalie or a scratched one (two dressed goalies leave nothing to choose).
     const row = (o: LineOption) => {
       const chip = choose(o.id, o);
@@ -343,8 +355,8 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
             : a.dataset.goalie !== undefined ? `.chip[data-goalie="${a.dataset.goalie}"]` : a.id ? `#${a.id}` : null
       : null;
     const scratched = v.skaters.filter((o) => o.scratched);
-    const even = h('div', { hidden: unitView !== 'even' && unitView !== 'all' },
-      groups[0]!, h('div', { class: 'lines-grid' }, groups[1]!, goaliePanel()));
+    const even = h('div', { class: 'even-board', hidden: unitView !== 'even' && unitView !== 'all' },
+      groups[0]!, groups[1]!, goaliePanel());
     const special = h('div', { class: unitView === 'all' ? 'lines-grid three' : 'unit-view' });
     for (const group of groups.slice(2)) {
       const visible = unitView === 'all' || unitView === group.dataset.group;

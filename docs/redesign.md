@@ -266,3 +266,9 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [x] Compared standalone Chromium to Performance Home at 1440, checked 390 and fixed compressed phone matchup. Fresh Vancouver start and three Week advances. Game typecheck and standalone build passed.
 - [x] Rail, tickers and Home suites passed (68 tests).
 - [ ] Home still differs in ticker placement, eight division rows and GF/GA-based metrics in place of unavailable special teams rates. Recheck desktop deadline and draft access, all phases and themes. Next Lineup and profile against PDFs. Full AGENTS checks pending.
+
+### Team-Colours Lineup pass
+- Integrated season 96702f394e03742a76804fa4d8af4aed20ffa531 unchanged on recheck. Continued #2 from 760e313. Open #1, #3–7 separate.
+- [x] #/lines even strength places goalies next to forwards and pairs across the bottom at desktop width. Collapsible benches. Original group order on narrow screens and for keyboard navigation.
+- [x] Compared with Team-Colours page 3 and Performance page 3. Standalone Chromium fresh Vancouver, three weeks advanced, bench toggle at 1440/390/320, no page overflow, Contract and profile navigation. Game typecheck, standalone build and 68 Lineup tests passed after correcting group order.
+- [ ] More vertical space than reference for controls, tickers and third goalie. No fit score in LineGroup. Await gameplay data for chemistry. Profile pass, full checks and previous outstanding work remain.
