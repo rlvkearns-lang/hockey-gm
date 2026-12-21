@@ -50,10 +50,12 @@ function weekStrip(app: App, v: HomeView, me: string): HTMLElement {
     const g = v.week.find((x) => x.date === date);
     const today = i === 0;
     const home = g !== undefined && g.home === me;
-    const under = g === undefined ? '' : g.label ?? (home ? 'home' : '');
+    const under = g === undefined ? '' : g.label ?? '';
+    const opponent = g && (home ? g.away : g.home);
+    const label = opponent ? (home ? 'Home vs ' : 'At ') + shortName(opponent) : 'No game';
     const inside = [
       h('span', { class: 'dn' }, today ? `${dayHead(date)} · today` : dayHead(date)),
-      h('b', null, g === undefined ? 'No game' : [logoMark(home ? g.away : g.home), `${home ? '' : 'at '}${shortName(home ? g.away : g.home)}`]),
+      h('b', { title: label, 'aria-label': label }, opponent ? [logoMark(opponent), (home ? '' : '@ ') + opponent] : '—'),
       h('span', { class: 'de' }, g !== undefined && g.score !== undefined ? resultCell(g, me) : under)];
     const cls = `wd${today ? ' today' : ''}${g === undefined ? ' idle' : ''}`;
     if (today || !open || date > v.lastDate) return { date, el: h('div', { class: cls }, ...inside) };

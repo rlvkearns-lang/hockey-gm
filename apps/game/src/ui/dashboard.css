@@ -27,7 +27,7 @@
 .week-wrap .de:empty {display:none}
 .home-grid .fixture {display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:16px; margin-block:20px; color:var(--muted)}
 .fixture strong {font:700 clamp(28px,10cqw,48px) var(--serif); color:var(--text)}
-.fixture .logo {width:18cqw; height:18cqw}
+.fixture .logo {width:min(18cqw,84px); height:min(18cqw,84px)}
 .home-grid .col .next-game {background:var(--raised); margin:0; border:0; box-shadow:none; padding:clamp(16px,2vw,28px)}
 .home-grid .col h2 {font:600 clamp(18px,1.65vw,26px) var(--serif); text-transform:none; letter-spacing:normal; color:var(--text)}
 .form-five,.home-grid .next-game .last-game {display:flex; align-items:center; gap:6px; flex-wrap:wrap; padding:14px 0; margin:0; border:0; color:var(--muted)}
@@ -49,12 +49,12 @@
 .club-rates strong {display:block; color:var(--text); font:600 clamp(24px,2.5vw,38px) var(--serif); margin-top:10px}
 .home-jumps {display:flex; align-items:center; gap:5vw}
 .more-home {margin-top:32px}
-@media(min-width:1000px){
+@media(min-width:901px){
   .club-title ~ .home-grid:not(.more-home) {display:grid; grid-template-columns:1.12fr 1fr 1fr; gap:18px 2.5vw}
-  .home-grid:not(.more-home) > .col:first-child {grid-row:1/4}
+  .home-grid:not(.more-home) > .col:first-child {grid-column:1;grid-row:1/4}
   .club-rates,.home-jumps {grid-column:2/4}
 }
-@media(max-width:999px){
+@media(max-width:900px){
   .club-title ~ .home-grid:not(.more-home) {display:flex; flex-direction:column; align-items:stretch}
   .club-rates {grid-template-columns:repeat(2,1fr)}
   .club-title time {margin:0}
@@ -62,7 +62,7 @@
 .advance-note {font-size:13px; color:var(--muted); max-width:230px}
 .advance .sim {width:min(250px,78vw)}
 .home-grid .next-game .lastline {font:600 15px var(--sans)}
-.home-grid .fixture .logo-l {width:18cqw; height:18cqw; max-width:none}
+.home-grid .fixture .logo-l {width:min(18cqw,84px); height:min(18cqw,84px); max-width:none}
 .home-grid .next-game .last-game {padding-bottom:24px}
 .week-wrap .wd .logo {height:26px; width:30px}
 
@@ -272,4 +272,16 @@
   .tr-around .tr-recent li {grid-template-columns:minmax(0,1fr);gap:12px}
   .tr-receipt {gap:4px}
   .tr-offers .tr-offer {padding:12px}
+}
+
+.week-wrap .week .wd b {display:flex;align-items:center;gap:4px;min-height:26px}
+.week-wrap .week .wd.today :is(.dn,b) {color:var(--accent-ink)}
+.home-grid .form-five .rl-w {background:var(--accent);color:var(--accent-ink)}
+.home-grid .form-five .rl-l {color:var(--text)}
+@media(min-width:901px) and (max-width:1150px){
+  .club-title ~ .home-grid:not(.more-home) {grid-template-columns:1fr 1fr 1fr;gap:16px}
+  .home-grid .col .next-game {padding:14px}
+  .home-grid .fixture {gap:8px}
+  .club-rates div {padding:12px}
+  .home-grid .col :is(.r-div,.r-pl) {font-size:13px}
 }
