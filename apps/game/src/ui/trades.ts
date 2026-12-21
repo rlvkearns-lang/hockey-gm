@@ -303,8 +303,8 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
         h('span', { class: 'tr-hit' }, row?.player?.salary ? capM(row.player.salary) : '—'),
         h('em', { class: 'num' }, overMark(mark?.over ?? row?.over), row === undefined && mark === undefined ? '' : String(mark?.value ?? row!.value)),
         h('button', { type: 'button', class: 'mini', 'data-act': 'remove', 'data-side': side, 'aria-label': `Remove ${text}`, disabled: busy, onclick: () => { void change(() => set(assets.filter((x) => keyOf(x) !== keyOf(a)))); } }, '×'),
-        keep === null ? null : h('details', { class: 'tr-retain', open: keep > 0 },
-          h('summary', null, keep > 0 ? `Salary retained · ${Math.round(keep * 100)}%` : 'Retain salary'),
+        keep === null ? null : h('label', { class: 'tr-retain' },
+          'Retain salary',
           h('select', {
             'data-act': 'keep', 'aria-label': `Salary kept on ${text}`, disabled: busy,
             onchange: (e: Event) => { const k = Number((e.currentTarget as HTMLSelectElement).value) / 100; void change(() => set(assets.map((x) => (keyOf(x) === keyOf(a) ? withKeep(x, k) : x)))); },
@@ -708,10 +708,10 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       { key: 'ovr', label: 'Ovr', of: (r) => r.player?.ovr ?? 0 },
       { key: 'pot', label: 'Pot', of: (r) => r.player?.potential?.stars ?? 0 },
       { key: 'cap', label: 'Cap hit', of: (r) => r.player?.salary ?? 0 },
-      { key: 'until', label: 'Until', of: (r) => r.player?.until ?? '' },
+      { key: 'until', label: 'Term', of: (r) => r.player?.years ?? 0 },
       { key: 'g', label: 'G', of: (r) => r.player?.g ?? 0 },
       { key: 'a', label: 'A', of: (r) => r.player?.a ?? 0 },
-      { key: 'p', label: 'P', of: (r) => r.player?.pts ?? 0 },
+      { key: 'p', label: 'PTS', of: (r) => r.player?.pts ?? 0 },
     ];
     const by = cols.find((c) => c.key === view.sort.key) ?? cols[1]!;
     const sorted = (rows: AssetRow[]): AssetRow[] => rows.slice().sort((a, b) => {
@@ -735,7 +735,9 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
         h('span', { class: 'tr-col-ovr num' }, d === undefined ? '' : String(d.ovr)),
         h('span', { class: 'tr-col-pot' }, d?.potential ? potStars(d.potential.stars, d.potential) : ''),
         h('span', { class: 'tr-col-cap num' }, d === undefined || d.salary === 0 ? '' : capM(d.salary, 1)),
-        h('span', { class: 'tr-col-until num' }, d?.until ?? ''),
+        h('span', { class: 'tr-col-until num' },
+          d?.years ? d.years + (d.years === 1 ? ' yr' : ' yrs') : '',
+          d?.until ? h('small', { class: 'muted' }, d.until) : null),
         h('span', { class: 'tr-col-g num' }, d === undefined ? '' : d.pos === 'G' ? '\u2014' : String(d.g)),
         h('span', { class: 'tr-col-a num' }, d === undefined ? '' : d.pos === 'G' ? '\u2014' : String(d.a)),
         h('span', { class: 'tr-col-p num' }, d === undefined ? '' : d.pos === 'G' ? '\u2014' : String(d.pts))));

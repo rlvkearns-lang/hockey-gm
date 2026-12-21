@@ -233,8 +233,14 @@
 .tr-piece {display:grid; gap:4px; min-width:0}
 .tr-piece .tr-sub {overflow-wrap:anywhere}
 .tr-box .tr-budget .tr-code {display:none}
-.tr-box .tr-asset .tr-retain {justify-self:start}
-.tr-box .tr-asset .tr-retain summary {padding:2px 0}
+.tr-box .tr-asset .tr-retain {justify-self:start;display:flex;align-items:center;gap:8px}
+.tr-box .tr-retain select {min-height:34px;padding:4px 8px;width:auto}
+.tr-add-meta .tr-col-until small {display:block}
+.tr-add-row:has(input:checked:enabled) {background:color-mix(in srgb,var(--accent) 10%,transparent)}
+@container trade-assets (width < 900px) {
+  .tr-add-meta .tr-col-until small {display:inline}
+  .tr-add-meta .tr-col-until small::before {content:" → "}
+}
 .tr-deal .tr-balance-row > div:not(.tr-diff) {display:flex; align-items:center; gap:8px; flex-wrap:wrap}
 .tr-deal .tr-right {justify-content:flex-end}
 .tr-deal .tr-big {margin:0}
@@ -243,7 +249,12 @@
   .tr-deal .tr-boxes {gap:24px}
   .tr-deal .tr-package {margin-bottom:8px}
   .tr-deal .tr-asset .tr-retain {grid-column:2/-1; grid-row:2; justify-self:end}
-  .tr-deal .tr-asset .tr-retain[open] {grid-column:1/-1}
   .tr-deal .tr-caps {display:flex; gap:24px; align-items:baseline; flex-wrap:wrap}
   .tr-deal .tr-caps details[open] {flex-basis:100%}
+}
+/* Reserve the same space for the amount even when a contract marker is present. */
+.tr-add-row .tr-add-value {gap:4px}
+.tr-add-row .tr-vbar {flex:0 0 calc(100% - 4.5em);max-width:none}
+@container trade-assets (width < 900px) {
+  .tr-add-row .tr-add-value {font-size:12px;width:clamp(88px,26vw,116px)}
 }

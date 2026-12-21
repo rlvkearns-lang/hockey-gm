@@ -290,3 +290,10 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [x] #/trades side-by-side team headings, Add actions, term, cap hit, value and retained salary. Preserved checked payroll bars and proposal controls. Corrected duplicate sorting and reversed name order in Find and Add tables.
 - [x] Compared with Performance p. 2. Standalone Chromium fresh Vancouver 1440/390/320, two players and pick with 25% salary retained across profile return, light mode, block add, Find player plus pick, 29 picks alphabetic with selection retained. Typecheck and standalone passed. Initial default heap exhausted. After GM link and sort fixes all 103 trade UI, view and worker tests passed with NODE_OPTIONS=--max-old-space-size=5120.
 - [ ] Builder keeps extra controls, rule notices and both cap bars. Check remaining trade tabs and alternate states, follow up on quick retention interaction during redraw, then other routes and full AGENTS checks.
+
+### Dec 21 · Salary retention and trade rows
+- Integrated season 96702f394e03742a76804fa4d8af4aed20ffa531 unchanged on fetch. Continued #2 from 21846de. Separate open #1 cap panels, #3 roadmap, #4–5 packages and portraits, #6 draft order and #7 search unchanged.
+- [x] #/trades direct retention selector survives quick Add flow. Find and Add (including block) show term with expiry, PTS, selected rows and equal-width value tracks regardless of contract marker.
+- [x] Compared builder with Performance p. 2, extrapolated asset lists. Fresh standalone Vancouver Chromium 1440/390/320 dark, 390 light. Immediate 25% retention and three assets survived profile return. Checked term sort, block addition, mixed Find selection and 29 picks sorted by name. Game typecheck and standalone passed.
+- [x] All 103 trade UI, view and worker tests passed.
+- [ ] Offers and history visual review, pending portraits, remaining route and alternate-state checks, full AGENTS suite still outstanding.
