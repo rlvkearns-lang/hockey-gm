@@ -284,7 +284,7 @@ export async function homePage(app: App, root: HTMLElement): Promise<void> {
   const rates = [['Points', r.pts], ['Goals / GP', team?.gp ? (team.gf / team.gp).toFixed(2) : '—'],
     ['Against / GP', team?.gp ? (team.ga / team.gp).toFixed(2) : '—'], ['Goal diff', team?.diff ?? '—']] as const;
   root.append(h('div', { class: 'club-title' }, h('h1', null, shortName(me)),
-    h('span', null, record(r.w,r.l,r.otl), r.gp ? '　/　' + ord(v.summary.divisionRank) + ' ' + v.divisionName : ''),
+    h('span', null, h('span', { class: 'season-tag' }, v.summary.season), ' · ', record(r.w,r.l,r.otl), r.gp ? '　/　' + ord(v.summary.divisionRank) + ' ' + v.divisionName : ''),
     h('time', { title: v.summary.season }, new Date(v.from + 'T00:00:00Z').toLocaleDateString('en-GB',
       { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }))),
     weekStrip(app, v, me),

@@ -55,7 +55,7 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
   let v: LinesView = await app.client.get({ kind: 'lines' });
   const body = h('div', { class: 'lines' });
   const alert = h('div', { class: 'alert', role: 'alert', hidden: true });
-  const head = h('div', { class: 'page-head' }, h('h1', null, 'Lineup'), logoMark(v.club, 'm'), teamTabs('lines'));
+  const head = h('div', { class: 'page-head lineup-head' }, h('h1', null, 'Lineup'), logoMark(v.club, 'm'), teamTabs('lines'));
   root.append(head, alert, body);
 
   const benches = new Set<LineGroupKey>();
@@ -99,7 +99,6 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
     } }, name);
     switcher.append(button);
   }
-  head.after(switcher);
   let lineup = lineupOf(v);
   let picked: Picked | null = null;
 
@@ -355,9 +354,9 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
     const groups = v.groups.map(groupPanel);
     const allCoach = v.groups.every((g) => g.coach) && v.goalie.own === null && Object.keys(lineup.locks).length === 0;
     const reset = h('button', {
-      type: 'button', id: 'all-coach', disabled: allCoach,
+      type: 'button', id: 'all-coach', title: 'Let the coach decide everything', disabled: allCoach,
       onclick: () => { if (busy) return; picked = null; void send({ lines: null, units: null, goalie: null, locks: {} }, 'All lines: coach'); },
-    }, 'Let the coach decide everything');
+    }, 'Reset all to coach');
     const notes = v.notes.length === 0 ? null : h('div', { class: 'note' }, h('b', null, 'For the next game the coach changed: '), h('ul', { class: 'plain' }, ...v.notes.map((n) => h('li', null, n))));
     // Keep the keyboard where it was: the redraw replaces every control.
     const a = document.activeElement as HTMLElement | null;
@@ -377,7 +376,7 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
       special.append(h('div', { hidden: !visible }, group));
     }
     body.replaceChildren(
-      h('div', { class: 'lines-bar' }, reset, app.statusEl),
+      h('div', { class: 'lines-bar' }, switcher, reset, app.statusEl),
       notes ?? '',
       scratched.length === 0 ? '' : h('p', { class: 'small' }, h('b', null, 'Scratched: '), ...scratched.flatMap((o, i) => [i > 0 ? ', ' : '', playerLink(o.id, o.name, o.position)])),
       even, special);

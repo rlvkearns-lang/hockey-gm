@@ -205,7 +205,7 @@ function overview(v: PlayerView, facts: HTMLElement): HTMLElement {
   const skills = v.ratings.flatMap(group => group.items).sort((a,b) => b.value - a.value).slice(0,7);
   return h('div', { class: 'pl-overview' },
     h('section', null, h('h2', null, 'Attributes', h('small', null, 'Now / Pot')),
-      ...skills.map(it => h('div', { class: 'skill-line' }, h('span', null, it.label), bar(it.value,it.potential),
+      ...skills.map(it => h('div', { class: 'skill-line' }, h('span', null, it.label), bar(it.value),
         h('b', null, it.value), h('span', null, it.potential ?? '—')))),
     h('section', null, h('h2', null, v.logCovers === 'all' ? 'Last five' : 'Last seven days'),
       recent.length ? h('div', { class: 'recent-line labels' },

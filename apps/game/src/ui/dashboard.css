@@ -373,3 +373,21 @@
   .fa-board:has(.pb-side:empty) {grid-template-columns:minmax(0,1fr);grid-template-areas:"controls" "table"}
   .fa-board .pb-side:empty {display:none}
 }
+
+/* Lineup unit navigation and coach controls */
+.page-head.lineup-head {justify-content:flex-start;gap:12px}
+.lineup-head > .logo {margin-left:auto;width:42px;height:42px}
+.lines .lines-bar {display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;border-bottom:1px solid var(--line);padding:0;margin:0 0 16px}
+.lines-bar .profile-nav {flex:1 1 auto;min-width:0;max-width:100%;margin:0;border:0;column-gap:clamp(12px,3vw,42px)}
+.lines-bar #all-coach {background:none;border:0;color:var(--accent);font-weight:600;padding:10px 0}
+.lines-bar #all-coach:disabled {color:var(--muted);opacity:1}
+.lines-bar .status:empty {display:none}
+@media(min-width:1040px) {
+  .lines .even-board {row-gap:6px}
+  .even-board .slot-body button.chip {gap:3px;padding:8px 12px}
+  .even-board .slot-body .lock:not(.on):not(:hover) {border-color:transparent;background:none}
+  .even-board .slots-defence .unit {gap:5px}
+  .even-board .slots-defence .slot {display:grid;grid-template-columns:24px minmax(0,1fr);align-items:center}
+  .even-board .slots-defence .oop {grid-column:2}
+  .even-board .line-bench summary {padding-block:8px}
+}

@@ -344,3 +344,9 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [x] Compared Performance and Team-Colours opening pages against Home and shared Advance. Used primary team colour with contrasting text for Advance and today. Fixed light theme gradient overriding today.
 - [x] Standalone Chromium, fresh Vancouver seasons, week simulation in dark and light at 1440/901/390/320 with no page overflow. Game typecheck, 10 format tests and standalone build passed.
 - [ ] Remaining routes, team contrast sweep and full checks pending.
+
+### Dec 21 · Lineup density and season rollover
+- Integrated season 96702f394e03742a76804fa4d8af4aed20ffa531 unchanged on recheck. Continued #2 from 3dc2e7c. Open #1 cap panels, #3 roadmap, #4–5 packages and portraits, #6 draft order and #7 search remain separate.
+- [x] Compared both page 3 lineups and Team-Colours p. 1. #/lines groups coach reset with unit tabs and fits all three pairs at 1440×990. #/player Overview shows current bars with both numbers, growth outlines in Attributes. #/home restores visible season by record.
+- [x] Chromium fresh Vancouver at 1440/390/320. Simulated three weeks, switched units, bench, contracts and profile tabs, opened a game. Home also checked at 901. Typecheck and standalone passed. Fixed duplicate potential outlines, then 73/74 boot and lines tests passed. Fixed missing season and reran the one failure successfully.
+- [ ] Chemistry awaits gameplay data. Remaining routes, light review and full regression checks pending.
