@@ -356,3 +356,9 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [x] #/stats, #/stats/skaters and #/stats/goalies adapted from Performance p. 5. Team and date header, separate tabs, larger logos and narrower sticky player column on phones.
 - [x] Standalone Chromium, three weeks simulated, both themes at 1440/390/320. Checked mobile default, key stats toggle, team filter, GP sort, goalie tab and profile link. Typecheck and standalone passed.
 - [ ] Boot and stats tests 49/50 initially. Rollover test at boot.test.ts:743 selected Caleb Malhotra and expected 2025-26 history from the first zero-GP skater. Passed on isolated retry. Investigate fixture assumption before final PR review. No history fabricated or tests changed. Full checks and remaining route reviews pending.
+
+### Dec 21 · Game report
+- Integrated season 96702f394e03742a76804fa4d8af4aed20ffa531 unchanged on recheck. Continued #2 from 04bff1a. Open #1 cap panels, #3 roadmap, #4–5 packages and portraits, #6 draft order and #7 search remain separate.
+- [x] #/game/:id adapted from Performance p. 1. Paired period totals with Three stars and scoring with team totals. Kept penalties, shootout, individual tables and summary-only reports. Team names wrap on phones.
+- [x] Chromium standalone after three weeks from a fresh Vancouver season. Opened from Home, checked dark/light at 1440/1024/390/320 and followed a star to his profile. Game typecheck, standalone build, four box tests and two selected boot tests passed.
+- [ ] Check shootout and archived summary layouts in browser. Remaining routes, gameplay dependencies and full checks pending.

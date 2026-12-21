@@ -56,9 +56,10 @@ export async function boxScorePage(app: App, root: HTMLElement, args: string[]):
   const back = h('p', { class: 'back' }, h('a', { href: '#/home' }, '‹ Home'));
   const dec = v.decisions.length === 0 ? null : h('p', { class: 'decisions' }, ...v.decisions.map((d) => h('span', { class: 'dec' },
     h('b', null, `${d.decision === 'OTL' ? (v.decidedIn === 'shootout' ? 'SOL' : 'OTL') : d.decision}: `), clubLink(d.club), ' ', playerLink(d.id, d.name))));
-  root.append(h('h1', { class: 'sr-only' }, `${clubName(v.away)} at ${clubName(v.home)}`), back, head, dec ?? '', section('Line score', lineScore));
+  root.append(h('h1', { class: 'sr-only' }, `${clubName(v.away)} at ${clubName(v.home)}`), back, head, dec ?? '',
+    h('div', { class: 'box-grid box-highlights' }, section('Line score', lineScore), stars));
   if (v.trimmed) {
-    root.append(h('div', { class: 'box-grid' }, scoring, stars),
+    root.append(scoring,
       h('p', { class: 'note' }, 'Summary only'));
     return;
   }
@@ -118,5 +119,6 @@ export async function boxScorePage(app: App, root: HTMLElement, args: string[]):
   const players = (['away', 'home'] as const).map((side) => h('section', { class: 'panel' },
     h('h2', null, clubLink(v[side], true, 'm')),
     skaterTable(v.skaters[side]), goalieTable(v.goalies[side])));
-  root.append(h('div', { class: 'box-grid' }, scoring, h('div', { class: 'col' }, stars, team)), h('div', { class: 'box-grid' }, pens, so ?? h('div')), ...players);
+  root.append(h('div', { class: 'box-grid' },
+    h('div', { class: 'col' }, scoring, so), h('div', { class: 'col' }, team, pens)), ...players);
 }
