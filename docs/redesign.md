@@ -241,3 +241,9 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [x] Shared Trades and Talk cards label each team's outgoing assets. Side by side on wide cards, stacked below 426px. Larger Find offer action.
 - [x] Fresh standalone Chromium #/trades/find switched to offer two of five. VAN/BOS one for five assets, 1440 two columns, 390/320 stacked, no horizontal dialog overflow. Game typecheck, standalone build, ten targeted tests including Talk links and diff check passed.
 - [ ] Remaining routes, older saves, Talk navigation investigation, gameplay integration and full checks pending.
+
+### Dec 20 · Wild card race
+- Integrated season 96702f394e03742a76804fa4d8af4aed20ffa531 unchanged on recheck. Continued #2 from 18fdd9b. #1 and #3–7 still open separately.
+- [x] #/standings/wildcard compares WC2 and first out in each conference by official rank, points and GP with links to clubs. No standings rules changed.
+- [x] Fresh Chromium standalone after three weeks, 1440/390/320 both conferences fit. Checked tied and unequal points and followed the first-out club link. Game typecheck, build, 15 rail and home link tests and diff check passed.
+- [ ] Older saves, Talk navigation investigation, remaining routes, gameplay integration and full checks pending.

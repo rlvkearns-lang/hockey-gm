@@ -56,7 +56,18 @@ export async function standingsPage(app: App, root: HTMLElement, args: string[])
           cards.push(h('section', { class: 'panel flush' }, h('h3', null, `${div} Division`), sortableTable(columns((r) => r.divisionRank, 'Division rank'), rows, { rowClass: rowClass(() => false) })));
         }
         const wc = v.rows.filter((r) => r.conference === conf.name && r.wildcardRank !== null).sort((a, b) => a.wildcardRank! - b.wildcardRank!);
-        cards.push(h('section', { class: 'panel flush' }, h('h3', null, 'Wild card'), sortableTable(columns((r) => r.wildcardRank ?? 0, 'Wild-card rank'), wc, { rowClass: rowClass((r) => r.wildcardRank === 2) })));
+        // Keep the official order even when the table below is sorted by another column.
+        const inside = wc.find(r => r.wildcardRank === 2);
+        const outside = wc.find(r => r.wildcardRank === 3);
+        const contender = (r: StandingRow, label: string) => h('a', { class: 'st-contender clink', href: clubHref(r.club), title: r.name },
+          h('span', { class: 'muted' }, label), chip(r.club),
+          h('b', { class: 'num' }, r.pts + ' PTS'), h('span', { class: 'muted num' }, r.gp + ' GP'));
+        const race = inside && outside && inside.gp && outside.gp
+          ? h('div', { class: 'st-race' }, contender(inside, 'WC2'),
+            h('strong', { class: 'num' }, inside.pts === outside.pts ? 'Tied on points' : (inside.pts - outside.pts) + ' pt gap'),
+            contender(outside, 'First out'))
+          : null;
+        cards.push(h('section', { class: 'panel flush' }, h('h3', null, 'Wild card'), race, sortableTable(columns((r) => r.wildcardRank ?? 0, 'Wild-card rank'), wc, { rowClass: rowClass((r) => r.wildcardRank === 2) })));
       }
       body.append(h('h2', { class: 'conf' }, `${conf.name} Conference`), ...cards);
     }

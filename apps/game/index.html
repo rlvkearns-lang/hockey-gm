@@ -1867,6 +1867,16 @@ h1, h2, .headline { font-family: var(--serif); font-weight: 600; letter-spacing:
 .pl-profile .rgroup, .pl-facts, .standings .panel, .cal-side .panel { padding:16px; min-width:0; border-radius:10px; background:var(--raised); }
 .pl-profile .rgroup { margin:0; }
 .pl-profile .attr { padding:7px 0; }
+.st-race, .st-contender { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; }
+.st-race { margin:0 12px 12px; padding:8px 14px; background:var(--bg); border-radius:9px; font-size:13px; }
+.st-race strong { color:var(--accent); }
+.st-contender { color:var(--text); min-height:44px; }
+.st-contender:hover { text-decoration:underline; }
+@media (max-width: 950px) {
+  .st-race { display:grid; grid-template-columns:minmax(0,1fr); gap:0; text-align:center; }
+  .st-contender { display:grid; grid-template-columns:1fr auto auto auto; font-size:12px; gap:9px; justify-items:center; }
+  .st-contender > :first-child { justify-self:start; }
+}
 .st-summary, .st-team, .st-numbers { display:flex; align-items:center; gap:12px; }
 .st-summary { flex-wrap:wrap; padding:12px 14px; background:var(--raised); border-radius:10px; margin-bottom:16px; border-left:4px solid var(--team); }
 .st-team { flex:1; font:600 17px/1.2 "Space Grotesk", sans-serif; }
