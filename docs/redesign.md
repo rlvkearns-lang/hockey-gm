@@ -253,3 +253,9 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [x] #/schedule month grid and phone list mark the second night of back-to-backs from scheduled dates across months. No simulation change.
 - [x] Standalone Chromium fresh VAN November 2026 marked Nov 16 and 22 after games on 15 and 21. Selected a marked game and verified sim control. No page overflow at 1440/390/320. Game typecheck, build, ten calendar/home link tests and diff check passed.
 - [ ] Older saves, Talk navigation investigation, remaining routes, gameplay integration and full checks pending.
+
+### Dec 20 · Career totals
+- Integrated season 96702f394e03742a76804fa4d8af4aed20ffa531 unchanged on recheck. Continued #2 from 3c8dc83. Open #1 and #3–7 remain separate.
+- [x] #/player Career shows GP/G/A/PTS or goalie GP/W/SV%/GAA above the full table for the selected phase. Uses existing totals, including split-season handling.
+- [x] Fresh standalone Chromium via Find Trade, skater and goalie regular season and playoff totals matched table at 1440/390/320 with no page overflow. Game typecheck, standalone build, 25 career/draft/back tests and diff check passed.
+- [ ] Older saves, Talk navigation investigation, remaining routes, gameplay integration and full checks pending.

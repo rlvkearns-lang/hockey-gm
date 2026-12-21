@@ -1832,6 +1832,13 @@ h1, h2, .headline { font-family: var(--serif); font-weight: 600; letter-spacing:
   .lines .group { padding: 8px; }
   .lines .chip-row { flex-wrap: wrap; gap: 4px; }
 }
+.career-summary { display:grid; grid-template-columns:auto repeat(4,minmax(0,1fr)); gap:6px; align-items:center; margin:12px 0; padding:12px; background:var(--bg); border-radius:8px; text-align:center; }
+.career-summary b { display:block; font:600 20px/1.4 var(--sans); font-variant-numeric:tabular-nums; color:var(--accent); }
+@media (max-width:760px) {
+  .career-summary { grid-template-columns:repeat(4,minmax(0,1fr)); padding:8px; }
+  .career-summary > span { grid-column:1/-1; }
+  .career-summary b { font-size:16px; }
+}
 /* Keep the season visible while reading the far end of a career row. */
 .career-tables table.data tr > :first-child:not([colspan]) {
   position: sticky;

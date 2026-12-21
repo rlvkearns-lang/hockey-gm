@@ -141,7 +141,20 @@ function careerBlock(v: PlayerView): HTMLElement {
   ], rows, { class: 'compact career', scroll: true, empty: 'No games yet', rowClass: (r) => `career-${r.kind}` });
   const box = h('div', { class: 'career-tables' });
   let phase: Phase = readPhase();
-  const show = () => box.replaceChildren(draw(phase === 'playoffs' ? c.playoffs : c.regular));
+  const show = () => {
+    const rows = phase === 'playoffs' ? c.playoffs : c.regular;
+    // The existing total already accounts for split seasons and weighted goalie rates.
+    const total = rows.find(r => r.kind === 'total');
+    const keys = heads.includes('SV%') ? ['GP', 'W', 'SV%', 'GAA'] : ['GP', 'G', 'A', 'P'];
+    box.replaceChildren();
+    if (total) {
+      box.append(h('div', { class: 'career-summary', role: 'group', 'aria-label': 'Career totals' },
+        h('span', { class: 'mono-line' }, phase === 'playoffs' ? 'Career playoffs' : 'Career regular season'),
+        ...keys.map(key => h('div', null, h('span', { class: 'mono-line' }, key === 'P' ? 'PTS' : key),
+          h('b', { class: 'num' }, total.cells[heads.indexOf(key)] || '—')))));
+    }
+    box.append(draw(rows));
+  };
   show();
   const btns = (['regular', 'playoffs'] as const).map((p) => h('button', {
     type: 'button', 'aria-pressed': String(p === phase),
