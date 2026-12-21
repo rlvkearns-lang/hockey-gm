@@ -135,16 +135,18 @@ export async function rosterPage(app: App, root: HTMLElement, args: string[], ro
   const short = shortBench(v.dressed);
   const lineup = v.mine ? kv('Line-up', editable ? h('a', { href: '#/lines' }, v.lineup === 'coach' ? 'Coach picks' : 'Your lines') : v.lineup === 'coach' ? 'Coach picks' : 'Your lines') : null;
   const notes = v.notes.length === 0 ? null : h('section', { class: 'panel' }, h('h2', null, 'Coach changed'), h('ul', { class: 'plain' }, ...v.notes.map((n) => h('li', null, n))));
+  const summary = h('section', { class: 'team-summary', 'aria-label': 'Team record and salary cap' },
+    editable ? logoMark(v.club, 'l') : null,
+    kv('Record', record(rec.w, rec.l, rec.otl)),
+    kv('PTS', rec.pts),
+    rec.gp > 0 ? kv(rec.division, ord(rec.divisionRank)) : null,
+    rec.gp > 0 ? kv(rec.conference, ord(rec.conferenceRank)) : null,
+    kv('GF / GA', `${rec.gf} / ${rec.ga}`),
+    rec.streak ? kv('Streak', rec.streak) : null,
+    h('div', { class: 'team-payroll' },
+      v.cap.hit === v.capLimit - v.cap.space ? h('span', { class: 'mono-line' }, 'Salary cap') : kv('Cap hit', money(v.cap.hit)),
+      capMeter(v.capLimit, v.cap.space)));
   const side = h('aside', { class: 'side' },
-    h('section', { class: 'panel' }, h('h2', null, 'Record'),
-      kv('Record', `${record(rec.w, rec.l, rec.otl)}, ${rec.pts} pts`),
-      rec.gp > 0 ? kv(rec.division, ord(rec.divisionRank)) : null,
-      rec.gp > 0 ? kv(`${rec.conference} Conference`, ord(rec.conferenceRank)) : null,
-      kv('Goals for and against', `${rec.gf}, ${rec.ga}`),
-      rec.streak ? kv('Streak', rec.streak) : null,
-      kv('Cap hit', money(v.cap.hit)),
-      kv('Cap space', money(v.cap.space)),
-      kv('Cap limit', money(v.capLimit)), capMeter(v.capLimit, v.cap.space)),
     v.mine ? h('section', { class: 'panel' }, h('h2', null, 'Next game'),
       lineup,
       kv('Dressed', `${count(v.dressed.skaters, 'skater')}, ${count(v.dressed.goalies, 'goalie')}`, 'dressed'),
@@ -155,7 +157,7 @@ export async function rosterPage(app: App, root: HTMLElement, args: string[], ro
       : h('ul', { class: 'list' }, ...v.recent.map((g) => h('li', null, h('span', { class: 'when' }, dateShort(g.date)), opponent(g, v.club, true), h('a', { href: boxHref(g.id), class: 'res-link' }, resultCell(g, v.club)))))) : null,
     route === 'club' ? h('section', { class: 'panel' }, h('h2', null, 'Next'), v.next.length === 0 ? h('p', { class: 'empty' }, 'No games left')
       : h('ul', { class: 'list' }, ...v.next.map((g) => h('li', { class: g.label ? 'has-label' : null }, h('span', { class: 'when' }, dateShort(g.date)), opponent(g, v.club), g.label ? h('span', { class: 'muted small game-label' }, g.label) : null)))) : null);
-  root.append(head, ...(lines === null ? [] : [clubLines(lines)]), h('div', { class: 'team-grid' }, h('div', { class: 'team-main' }, phaseSwitch, tableBox), side));
+  root.append(head, summary, ...(lines === null ? [] : [clubLines(lines)]), h('div', { class: 'team-grid roster-board' }, h('div', { class: 'team-main' }, phaseSwitch, tableBox), side));
 }
 
 /** A team's lines as its coach plays them, read only: each man a link to his page, his overall beside him. */

@@ -326,3 +326,9 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [x] #/player precise cap hits, asking terms for free agents, shared banner and career navigation for alumni. Added asking-term regression test.
 - [x] Compared Team-Colours p. 2 with standalone Montreal Suzuki at 1440/1024/390/320. Fresh pool empty, so inspected free-agent and alumni fixture markup at 1440/320. Game typecheck and standalone passed. Initial player/market run 81/82. Restored released status in facts and reran affected file, 8/8 passed including new coverage.
 - [ ] Final alumni status placement and offseason navigation need live browser verification. Remaining routes, live offers and full checks pending.
+
+### Dec 21 · Team and opponent rosters
+- Integrated season 96702f394e03742a76804fa4d8af4aed20ffa531 unchanged on recheck. Continued #2 from 16ce6b2. Open #1 cap panels, #3 roadmap, #4–5 packages and portraits, #6 draft order and #7 search remain separate.
+- [x] #/roster and #/club/:id use full-width player tables with record, ranks and payroll above. Extrapolated from Performance p. 5. Preserved separate cap hit when commitments differ.
+- [x] Standalone Chromium Vancouver and Montreal opponent at 1440/1024/390/320. Sorted both tables and opened profiles. Seven roster stats tests, game typecheck and standalone build passed.
+- [ ] Phone tables scroll internally. Check light theme, playoff and offseason states, remaining routes, live offers and full suite.

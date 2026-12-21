@@ -325,3 +325,30 @@
 .pl-profile .alumni-facts {display:flex;flex-wrap:wrap;gap:12px 32px;margin:16px 0}
 .pl-profile .pl-photo .logo {max-width:none;max-height:none}
 .pl-profile .pl-metrics strong {overflow-wrap:anywhere}
+
+/* Team and opponent rosters share the standings header and a full-width table. */
+.team-summary {display:flex;align-items:center;justify-content:space-between;gap:16px;background:var(--raised);padding:16px 22px;border-radius:10px;margin:18px 0}
+.team-summary > .logo {width:66px;height:60px}
+.team-summary .kv {border:0;padding:0;display:flex;flex-direction:column;gap:4px}
+.team-summary .kv > span {font:500 11px var(--mono);color:var(--muted);text-transform:uppercase}
+.team-summary .kv b {text-align:left;font:600 clamp(17px,1.55vw,25px) var(--serif);text-transform:none}
+.team-summary .team-payroll {min-width:240px}
+.team-payroll .kv {flex-direction:row;justify-content:space-between;align-items:baseline}
+.team-payroll .cap-meter {padding:0;margin:4px 0 0}
+.team-grid.roster-board {display:flex;flex-direction:column;align-items:stretch;gap:16px}
+.roster-board .side {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:16px;border:0;padding:0;order:-1}
+.roster-board .side .panel {margin:0;padding:0;border:0}
+.roster-board .side .panel:has(.dressed) {display:flex;gap:12px 24px;align-items:center;flex-wrap:wrap}
+.roster-board .side .panel:has(.dressed) :is(h2,.kv) {margin:0;border:0;padding:0}
+@media(max-width:1050px){
+  .team-summary {display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(240px,1.5fr)}
+  .team-summary > .logo {display:none}
+  .team-summary .team-payroll {grid-column:4;grid-row:1/3}
+}
+@media(max-width:720px){
+  .team-summary {grid-template-columns:repeat(3,minmax(0,1fr));padding:14px;gap:14px 6px}
+  .team-summary .team-payroll {grid-column:1/-1;grid-row:auto}
+  .team-summary .kv > span {font-size:10px}
+}
+.roster-board .side .panel:has(.dressed) {padding:10px 14px}
+.team-summary .team-payroll .cap-caption {font-weight:600;font-size:14px}
