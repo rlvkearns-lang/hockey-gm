@@ -314,3 +314,9 @@ Check each route after desktop and phone play, including older saves. Compare or
 - Integrated season 96702f394e03742a76804fa4d8af4aed20ffa531 unchanged on recheck. Continued #2 from 9251ec3. Pending #1 cap panels, #3 roadmap, #4–5 packages and portraits, #6 draft order and #7 search remain separate.
 - [x] #/lines aligned skater GP/G/A/PTS and goalie GP/W/SV%/GAA with team-coloured points. Compared Team-Colours p. 3 and standalone Vancouver. Bench, contract and profile navigation checked. No totals overflow at 1440/1040/390/320. Game typecheck, standalone and 68 lineup tests passed.
 - [ ] Extra controls, styles, potential and third goalie still add height. Chemistry awaits data. Remaining route reviews, live offers and full checks pending.
+
+### Dec 21 · Profile season strip
+- Integrated season 96702f394e03742a76804fa4d8af4aed20ffa531 unchanged on recheck. Continued #2 from 38a226d. Open #1 cap panels, #3 roadmap, #4–5 packages and portraits, #6 draft order and #7 search remain separate.
+- [x] #/player season and team, SH%, TOI/GP and FO% from existing totals. Retained hits. Reordered tabs and highlighted wins and scoring to match Team-Colours p. 1.
+- [x] Standalone Chromium Vancouver dark skater 1440/1081/1024/390/320 and light goalie 1440/1024/390/320. Checked tabs and recent box score links. Game typecheck, standalone and 61 player tests passed.
+- [ ] Montreal, retired and free-agent states, remaining routes, live offers and full AGENTS checks pending.

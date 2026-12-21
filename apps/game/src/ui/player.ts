@@ -5,7 +5,7 @@ import { showPhotos } from './settings';
  * The back link returns to the page he was opened from.
  */
 import { logoMark } from './logos';
-import { dateShort, inkOn, monthDay, money, pct3, signed, termsText, toi } from '../format';
+import { decimal, dateShort, inkOn, monthDay, money, pct3, signed, termsText, toi } from '../format';
 import type { Contract, ContractYear } from '@hockey/league';
 import type { CareerRow, GameLogRow, PlayerView } from '../protocol';
 import type { App } from './app';
@@ -181,15 +181,21 @@ function tradeButton(app: App, v: PlayerView): HTMLElement | null {
   }, 'Trade');
 }
 
-function seasonStrip(v: PlayerView): HTMLElement | null {
+function seasonStrip(v: PlayerView, season?: string): HTMLElement | null {
   const line = v.playoffs?.gp ? v.playoffs : v.regular;
   if (!line) return null;
   const stats: [string, number | string][] = 'saves' in line
     ? [['GP', line.gp], ['W', line.w], ['L', line.l], ['OT', line.otl], ['SV%', line.sa ? pct3(line.savePct) : '—'],
       ['GAA', line.toi ? line.gaa.toFixed(2) : '—'], ['SO', line.shutouts], ['Saves', line.saves]]
     : [['GP', line.gp], ['G', line.g], ['A', line.a], ['PTS', line.p], ['+/−', signed(line.plusMinus)],
-      ['PPP', line.ppp], ['SOG', line.shots], ['Hits', line.hits]];
-  return h('div', { class: 'pl-strip' }, h('span', { class: 'mono-line' }, line === v.playoffs ? 'Playoffs' : 'Regular season'),
+      ['PPP', line.ppp], ['SOG', line.shots], ['SH%', line.shots ? decimal(100 * line.shootingPct, 1) : '—'],
+      ['TOI/GP', line.gp ? toi(line.toiPerGame) : '—'],
+      ['FO%', line.faceoffsWon + line.faceoffsLost ? decimal(100 * line.faceoffPct, 1) : '—'], ['Hits', line.hits]];
+  const phase = line === v.playoffs ? 'Playoffs' : 'Regular season';
+  return h('div', { class: 'pl-strip' + ('saves' in line ? '' : ' skater-strip'), role: 'group', 'aria-label': phase },
+    h('div', { class: 'strip-team', title: phase },
+      h('span', { class: 'mono-line' }, line === v.playoffs ? phase : season || phase),
+      h('b', null, line.club)),
     ...stats.map(([key, val]) => h('div', null, h('span', { class: 'mono-line' }, key), h('b', { class: 'num' }, val))));
 }
 
@@ -206,7 +212,7 @@ function overview(v: PlayerView, facts: HTMLElement): HTMLElement {
         ...['Date','Opp','Res',...(goalie ? ['SA','SV','GA'] : ['G','A','P'])].map(x => h('span', null, x))) : h('p', { class: 'empty' }, 'No games recorded'),
       ...recent.map(g => h('a', { class: 'recent-line', href: boxHref(g.id) },
         h('span', null, monthDay(g.date)), h('span', null, logoMark(g.opp), g.opp),
-        h('strong', null, g.result),
+        h('strong', { class: g.result.startsWith('W') ? 'won' : '' }, g.result),
         ...(goalie ? [g.sa,g.sv,g.ga] : [g.g,g.a,g.g+g.a]).map(x => h('span', null, x))))),
     facts);
 }
@@ -305,8 +311,9 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
 
   root.append(
     h('p', { class: 'back' }, h('a', { href: app.from?.hash ?? (v.freeAgent !== undefined ? '#/free-agents' : v.mine ? '#/roster' : `#/club/${v.club}`) }, '‹ ', app.from?.label ?? (v.freeAgent !== undefined ? 'Free agents' : v.mine ? 'Your team' : clubName(v.club)))),
-    h('div', { class: 'pl-id pl-profile' }, banner, profileViews(seasonStrip(v), [
-      ['Overview', overview(v, head)], ['Attributes', ratings], ['Contract', v.freeAgent ? null : contractBlock(v.contract)],
-      ['Career', seasons], ['Transactions', historyBlock(v)], ['Awards', awardsBlock(v)], ['Game log', log],
+    h('div', { class: 'pl-id pl-profile' }, banner, profileViews(seasonStrip(v, app.summary?.season), [
+      ['Overview', overview(v, head)], ['Attributes', ratings], ['Game log', log],
+      ['Career', seasons], ['Contract', v.freeAgent ? null : contractBlock(v.contract)],
+      ['Transactions', historyBlock(v)], ['Awards', awardsBlock(v)],
     ])));
 }
