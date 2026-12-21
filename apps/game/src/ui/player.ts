@@ -5,7 +5,7 @@ import { showPhotos } from './settings';
  * The back link returns to the page he was opened from.
  */
 import { logoMark } from './logos';
-import { decimal, dateShort, inkOn, monthDay, money, pct3, signed, termsText, toi } from '../format';
+import { capM, decimal, dateShort, inkOn, monthDay, money, pct3, signed, termsText, toi } from '../format';
 import type { Contract, ContractYear } from '@hockey/league';
 import type { CareerRow, GameLogRow, PlayerView } from '../protocol';
 import type { App } from './app';
@@ -233,21 +233,32 @@ function profileViews(strip: HTMLElement | null, views: [string, HTMLElement | n
   return h('div', { class: 'pl-views' }, nav, strip, content);
 }
 
+function bannerColour(banner: HTMLElement, team: string): void {
+  const colour = clubTag(team)?.colour;
+  if (colour) {
+    banner.style.setProperty('--club', colour);
+    if (inkOn(colour) === '#111') banner.style.setProperty('--club-weight', '40%');
+  }
+}
+
 export async function playerPage(app: App, root: HTMLElement, args: string[]): Promise<void> {
   const id = decodeURIComponent(args[0] ?? '');
   const v: PlayerView = await app.client.get({ kind: 'player', id });
   const goalie = v.position === 'G';
   if (v.retired === true) {
+    const status = v.released ? 'Released' : v.unsigned ? 'Unsigned' : 'Retired';
+    const banner = h('div', { class: 'pl-banner' }, portrait(v),
+      h('div', { class: 'pl-bio' }, h('div', { class: 'mono-line' }, clubName(v.club)),
+        h('div', { class: 'pl-name' }, h('h1', null, v.name)),
+        h('div', { class: 'mono-line' }, POS[v.position] ?? v.position, v.age > 0 ? ` · ${v.age} yrs` : '')),
+      v.overall > 0 ? h('div', { class: 'big-ovr num', title: 'Overall' }, v.overall) : null);
+    bannerColour(banner, v.club);
     root.append(
-      h('p', { class: 'back' }, h('a', { href: app.from?.hash ?? '#/home' }, '\u2039 ', app.from?.label ?? 'Home')),
-      h('div', { class: 'pl-grid' },
-        h('div', { class: 'pl-id retired' }, h('div', { class: 'pl-banner' }, portrait(v),
-          h('div', { class: 'mono-line' }, `${POS[v.position] ?? v.position}`),
-          h('h1', null, v.name),
-          v.age > 0 ? h('div', { class: 'mono-line' }, `${v.age}`) : null,
-          v.overall > 0 ? h('div', { class: 'big-ovr num', title: 'Overall' }, v.overall) : null),
-          h('div', { class: 'kvs' }, kv('Status', v.released === true ? 'Released' : v.unsigned ? 'Unsigned' : 'Retired'), kv('Team', clubLink(v.club, true)), draftedFact(v.drafted))),
-        h('div', { class: 'pl-main' }, section('Seasons', careerBlock(v)), historyBlock(v), awardsBlock(v))));
+      h('p', { class: 'back' }, h('a', { href: app.from?.hash ?? '#/home' }, '‹ ', app.from?.label ?? 'Home')),
+      h('div', { class: 'pl-id pl-profile retired' }, banner,
+        h('div', { class: 'kvs alumni-facts' }, kv('Status', status), kv('Team', clubLink(v.club, true)), draftedFact(v.drafted)),
+        profileViews(null, [['Career', section('Seasons', careerBlock(v))],
+          ['Transactions', historyBlock(v)], ['Awards', awardsBlock(v)]])));
     return;
   }
 
@@ -261,13 +272,9 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
     ), h('div', { class: 'pl-metrics' },
       h('div', { class: 'big-ovr num', title: 'Overall' }, h('span', { class: 'mono-line' }, 'OVR'), h('strong', null, v.overall, trendMark(v.trend))),
       metric('Pot', v.potential?.range && !v.potential.locked ? v.potential.range.join('–') : v.potential?.tier ?? '—'),
-      metric('Cap hit', v.contract ? money(v.contract.capHit) : '—'),
-      metric('Signed through', v.contract?.through ?? '—')));
-  const colour = clubTag(v.club)?.colour;
-  if (colour) {
-    banner.style.setProperty('--club', colour);
-    if (inkOn(colour) === '#111') banner.style.setProperty('--club-weight', '40%');
-  }
+      v.freeAgent ? metric('Asking', capM(v.freeAgent.ask.capHit)) : metric('Cap hit', v.contract ? capM(v.contract.capHit) : '—'),
+      v.freeAgent ? metric('Years', v.freeAgent.ask.years) : metric('Signed through', v.contract?.through ?? '—')));
+  bannerColour(banner, v.freeAgent ? v.freeAgent.from ?? '' : v.club);
   const head = h('aside', { class: 'pl-facts' },
     h('h2', null, 'Team'), potentialBlock(v.potential),
     v.style !== null ? h('p', { class: 'style' }, h('b', null, v.style.primary), v.style.secondary ? h('span', { class: 'muted' }, ` · ${v.style.secondary}`) : null) : null,

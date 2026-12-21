@@ -322,3 +322,6 @@
   .pl-profile .pl-strip .mono-line {font-size:10px}
   .pl-profile .pl-strip > div b {font-size:17px}
 }
+.pl-profile .alumni-facts {display:flex;flex-wrap:wrap;gap:12px 32px;margin:16px 0}
+.pl-profile .pl-photo .logo {max-width:none;max-height:none}
+.pl-profile .pl-metrics strong {overflow-wrap:anywhere}

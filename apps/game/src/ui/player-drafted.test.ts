@@ -95,3 +95,16 @@ describe('Drafted on the player page', () => {
     expect(v.drafted).toEqual({ year: 2015, round: 1, pick: 1, club: 'EDM' });
   });
 });
+
+it('shows asking terms instead of a signed contract for a free agent', async () => {
+  const r = rig();
+  r.call({ type: 'new', club: 'VAN', seed: 1 } as never);
+  const player = { ...r.view(mcdavid.id), club: '', contract: null,
+    freeAgent: { from: 'EDM', ask: { years: 2, capHit: 7875000 } } };
+  const root = document.createElement('div');
+  await playerPage({ client: { get: async () => player }, summary: null } as unknown as App, root, [mcdavid.id]);
+  const metrics = root.querySelector('.pl-metrics')!.textContent;
+  expect(metrics).toContain('Asking$7.875M');
+  expect(metrics).toContain('Years2');
+  expect(metrics).not.toContain('Signed through');
+});

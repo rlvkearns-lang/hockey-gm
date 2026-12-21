@@ -320,3 +320,9 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [x] #/player season and team, SH%, TOI/GP and FO% from existing totals. Retained hits. Reordered tabs and highlighted wins and scoring to match Team-Colours p. 1.
 - [x] Standalone Chromium Vancouver dark skater 1440/1081/1024/390/320 and light goalie 1440/1024/390/320. Checked tabs and recent box score links. Game typecheck, standalone and 61 player tests passed.
 - [ ] Montreal, retired and free-agent states, remaining routes, live offers and full AGENTS checks pending.
+
+### Dec 21 · Montreal and player status
+- Integrated season 96702f394e03742a76804fa4d8af4aed20ffa531 unchanged on recheck. Continued #2 from 901585a. Open #1 cap panels, #3 roadmap, #4–5 packages and portraits, #6 draft order and #7 search remain separate.
+- [x] #/player precise cap hits, asking terms for free agents, shared banner and career navigation for alumni. Added asking-term regression test.
+- [x] Compared Team-Colours p. 2 with standalone Montreal Suzuki at 1440/1024/390/320. Fresh pool empty, so inspected free-agent and alumni fixture markup at 1440/320. Game typecheck and standalone passed. Initial player/market run 81/82. Restored released status in facts and reran affected file, 8/8 passed including new coverage.
+- [ ] Final alumni status placement and offseason navigation need live browser verification. Remaining routes, live offers and full checks pending.
