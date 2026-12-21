@@ -391,3 +391,25 @@
   .even-board .slots-defence .oop {grid-column:2}
   .even-board .line-bench summary {padding-block:8px}
 }
+
+/* League stats follow the standings table and view tabs. */
+.page-stats .page-head {display:flex;align-items:center;flex-wrap:wrap;gap:14px;border-bottom:1px solid var(--line)}
+.page-stats .page-head h1 {margin:0;font:600 clamp(30px,3.2vw,46px) var(--serif)}
+.stats-date {display:flex;align-items:center;margin-left:auto;gap:clamp(10px,3vw,44px);font:600 14px var(--mono);text-transform:uppercase}
+.stats-date .logo {width:42px;height:38px}
+.page-stats .tabs {flex-basis:100%;gap:clamp(18px,3vw,48px)}
+.page-stats .tabs a {padding:6px 0 12px;font:600 16px var(--sans)}
+.page-stats .tabs a[aria-current] {color:var(--accent)}
+.page-stats #st-min-note:empty {display:none}
+.stats-out table.stats :is(th,td) {padding-block:10px}
+.stats-out table.stats .has-logo .logo {width:32px;height:26px;object-fit:contain}
+.stats-out table.stats tr.mine .rank {box-shadow:inset 3px 0 var(--accent)}
+.stats-out table.stats tr.mine .plink,.stats-out table.stats th[aria-sort] button {color:var(--accent);font-weight:700}
+.stats-out.st-short table.stats {width:100%}
+@media(max-width:700px) {
+  .stats-out table.stats .stick-name {width:118px!important;min-width:118px!important;max-width:118px!important;white-space:normal;overflow-wrap:anywhere}
+  .stats-out table.stats .stick-name .plink {white-space:normal}
+  .stats-out table.stats .has-logo .logo {width:23px;height:21px}
+  .stats-out table.stats :is(th,td) {padding-inline:4px}
+  .page-stats .tabs a {font-size:14px;padding-bottom:8px}
+}

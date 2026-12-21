@@ -4,10 +4,11 @@
  * click never sends the whole league. Rate stats (P/GP, S%, TOI/GP, FO%, SV%, GAA) rank only men with enough games.
  */
 import type { GoalieTotal, SkaterTotal } from '@hockey/league';
-import { decimal, pct3, signed, toi } from '../format';
+import { dateShort, decimal, pct3, signed, toi } from '../format';
 import { PAGE_SIZE, type ClubTag, type StatsQuery, type StatsView } from '../protocol';
 import type { App } from './app';
 import { clubLink, h, playerLink } from './dom';
+import { logoMark } from './logos';
 import { sortableTable, type Column } from './table';
 
 /** The last query of each tab, so coming back to Stats keeps the view; the club and season filters are shared. */
@@ -126,7 +127,9 @@ export async function statsPage(app: App, root: HTMLElement, args: string[]): Pr
   out.classList.toggle('st-short', compact);
   filters.append(toggle);
   const pager = h('div', { class: 'pager' });
-  root.append(h('div', { class: 'page-head' }, h('h1', null, 'Stats'), tabs), filters, note, out, pager);
+  root.append(h('div', { class: 'page-head' }, h('h1', null, 'Stats'),
+    app.summary ? h('div', { class: 'stats-date' }, logoMark(app.summary.userClub, 'm'),
+      h('time', { datetime: app.summary.date }, dateShort(app.summary.date))) : null, tabs), filters, note, out, pager);
 
   // Replies can land out of order (two quick clicks): only the newest request's reply is drawn.
   let asked = 0;
