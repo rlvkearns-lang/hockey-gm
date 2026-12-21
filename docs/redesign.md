@@ -235,3 +235,9 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [x] #/trades/find dialog cycles focus through controls and the current offer, announces position and supports arrows throughout. Escape returns focus to Find.
 - [x] Game typecheck, standalone build, five targeted trade tests and diff check passed. Fresh Chromium 1440/390/320, switched to second offer, tabbed both ways and closed with selection intact. First immediate focus assertion missed Find. Two repeated runs waiting for focus passed at all widths.
 - [ ] Remaining screens, older saves, Talk navigation investigation, gameplay integration and full checks pending.
+
+### Dec 20 · Responsive offer cards
+- Integrated season 96702f394e03742a76804fa4d8af4aed20ffa531 unchanged at recheck. Continued #2 from 91ea40b. #1 and #3–7 remain separate.
+- [x] Shared Trades and Talk cards label each team's outgoing assets. Side by side on wide cards, stacked below 426px. Larger Find offer action.
+- [x] Fresh standalone Chromium #/trades/find switched to offer two of five. VAN/BOS one for five assets, 1440 two columns, 390/320 stacked, no horizontal dialog overflow. Game typecheck, standalone build, ten targeted tests including Talk links and diff check passed.
+- [ ] Remaining routes, older saves, Talk navigation investigation, gameplay integration and full checks pending.

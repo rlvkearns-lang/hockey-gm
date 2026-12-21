@@ -1746,7 +1746,24 @@ a.tl-man { color: var(--text); text-decoration: underline; text-decoration-color
 .tc { border: 1px solid var(--line-strong); padding: 12px 14px; min-width: 0; max-width: 100%; }
 .tc-top { display: flex; justify-content: flex-end; margin: -2px 0 8px; }
 .tc-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 18px; }
-.tc-col { min-width: 0; }
+.tc { container: trade-card / inline-size; border-radius: 12px; }
+.tc-col { min-width: 0; padding: 12px; border-radius: 8px; background: var(--panel, var(--raised)); border: 1px solid var(--line); }
+.tc-col .tc-team { max-width: 100%; overflow-wrap: anywhere; }
+.tc-sends { margin-top: 10px; color: var(--muted); font: 600 11px/1.3 var(--sans); text-transform: uppercase; letter-spacing: .08em; }
+@container trade-card (max-width: 425px) {
+  .tc-cols { grid-template-columns: minmax(0, 1fr); }
+  .tc-col { padding: 9px 10px; }
+  .tc-sends { display: inline-block; margin: 0 0 0 8px; vertical-align: middle; }
+}
+.tr-sheet .tc-foot button { min-height: 42px; flex: 1; font-size: 14px; }
+.tr-sheet { grid-template-columns: minmax(0, 1fr); }
+.tr-sheet-box { min-width: 0; }
+@media (max-width: 480px) {
+  .tr-sheet-box { padding: 12px; }
+  .tr-sheet-head, .tr-sheet-nav { gap: 4px; }
+  .tr-sheet .tc { padding: 8px; }
+  .tr-sheet-head h2 { font-size: 16px; }
+}
 .tc-lines { margin-top: 6px; }
 .tc-lines li { padding: 5px 0; border-top: 1px solid var(--line); font: 400 13.5px/1.3 var(--sans); overflow-wrap: anywhere; }
 .tc-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-top: 12px; }
