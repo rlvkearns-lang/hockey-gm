@@ -259,3 +259,10 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [x] #/player Career shows GP/G/A/PTS or goalie GP/W/SV%/GAA above the full table for the selected phase. Uses existing totals, including split-season handling.
 - [x] Fresh standalone Chromium via Find Trade, skater and goalie regular season and playoff totals matched table at 1440/390/320 with no page overflow. Game typecheck, standalone build, 25 career/draft/back tests and diff check passed.
 - [ ] Older saves, Talk navigation investigation, remaining routes, gameplay integration and full checks pending.
+
+### Performance layout pass 1
+- Integrated season 96702f394e03742a76804fa4d8af4aed20ffa531 unchanged on recheck. Continued draft #2 from 2bf9ad2. Open #1 and #3–7 remain separate.
+- [x] Shared navigation and #/home first pass. Desktop shortcuts, Menu, Inbox and Advance, matchup and form, division, scoring and club rates. Phone retains bottom tabs.
+- [x] Compared standalone Chromium to Performance Home at 1440, checked 390 and fixed compressed phone matchup. Fresh Vancouver start and three Week advances. Game typecheck and standalone build passed.
+- [x] Rail, tickers and Home suites passed (68 tests).
+- [ ] Home still differs in ticker placement, eight division rows and GF/GA-based metrics in place of unavailable special teams rates. Recheck desktop deadline and draft access, all phases and themes. Next Lineup and profile against PDFs. Full AGENTS checks pending.

@@ -2,7 +2,7 @@
  * Home, the night edition: a strip of the next seven days, then three columns (the next game as a headline, the last
  * result and the news; the division; the club's scoring and the league leaders) and last night's finals as a ticker.
  */
-import { dayHead, initialName, monthDay, record } from '../format';
+import { dayHead, ord, initialName, monthDay, record } from '../format';
 import type { HomeView, Leader, ScorerRow } from '../protocol';
 import type { App } from './app';
 import { clubHref, clubName, h, playerLink, shortName } from './dom';
@@ -86,11 +86,14 @@ function headline(v: HomeView): HTMLElement {
     const when = m.game.date === v.summary.date ? 'Today' : `Next game · ${dayHead(m.game.date)}`;
     return h('section', { class: 'panel next-game' },
       topRow(v, m.game.label ? `${when} · ${m.game.label}` : when, false),
-      h('div', { class: 'matchup-marks' }, logoMark(m.game.away, 'l'), h('span', { class: 'pre' }, 'at'), logoMark(m.game.home, 'l')),
-      h('a', { class: 'headline', href: '#/schedule' }, shortName(m.game.away), h('br'), h('span', { class: 'pre' }, 'at'), ' ', shortName(m.game.home)),
-      h('div', { class: 'records' },
-        h('span', { class: 'k' }, m.game.away), h('span', null, m.awayRecord),
-        h('span', { class: 'k' }, m.game.home), h('span', null, m.homeRecord)));
+      ...[m.game.away, m.game.home].map((club, i) =>
+        h('a', { class: 'fixture', href: '#/schedule', title: clubName(club) },
+          logoMark(club, 'l'), h('strong', null, club), h('span', null, i ? m.homeRecord : m.awayRecord))),
+      h('div', { class: 'form-five' }, 'Last five', ...v.last5.games.map(g => {
+        const o = outcomeOf(g, v.summary.userClub);
+        return h('a', { href: boxHref(g.id), title: monthDay(g.date) }, o ? resultLetter(o) : '–');
+      })),
+      lastGame(v), h('a', { class: 'lineup-link', href: '#/lines' }, 'Lineup  ›'));
   }
   if (v.last === null) return h('section', { class: 'panel next-game' }, h('h2', null, 'Next game'), h('div', { class: 'headline small' }, 'No game left'));
   const o = outcomeOf(v.last, v.summary.userClub);
@@ -126,8 +129,9 @@ function statsHead(text: string, q: { who: 'skaters' | 'goalies'; club?: string;
 
 function division(v: HomeView, me: string): HTMLElement {
   return h('section', { class: 'panel' }, h('h2', null, h('a', { class: 'h-link', href: '#/standings' }, v.divisionName)),
+    h('div', { class: 'r-div labels' }, ...['Team','GP','W','L','OT','PTS'].map(x => h('span', null, x))),
     h('div', { class: 'rows' }, ...v.division.map((r) => h('a', { class: `r r-div${r.club === me ? ' mine' : ''}`, href: clubHref(r.club), title: clubName(r.club) },
-      h('span', { class: 'nm' }, logoMark(r.club), shortName(r.club)), h('span', { class: 'm' }, record(r.w, r.l, r.otl)), h('span', { class: 'b' }, r.pts)))));
+      h('span', { class: 'nm' }, logoMark(r.club), shortName(r.club)), ...[r.gp,r.w,r.l,r.otl].map(n => h('span', { class: 'm' }, n)), h('span', { class: 'b' }, r.pts)))));
 }
 
 /** Which numbers the club's scoring panel shows; kept while the page is open. */
@@ -138,8 +142,8 @@ function scoring(v: HomeView, me: string): HTMLElement {
   const pick = (mode: typeof scoringMode, label: string) => h('button', { type: 'button', 'aria-pressed': 'false', onclick: () => { scoringMode = mode; draw(); } }, label);
   const po = v.teamScoring === 'playoffs';
   const buttons: [typeof scoringMode, HTMLElement][] = [['season', pick('season', po ? 'Playoffs' : 'Season')], ['last5', pick('last5', 'Last 5')]];
-  const rows = (list: ScorerRow[]) => (list.length === 0 ? h('p', { class: 'empty' }, 'No games yet') : h('div', { class: 'rows' }, ...list.slice(0, 5).map((p) => h('div', { class: 'r r-pl' },
-    h('span', { class: 'nm' }, playerLink(p.id, initialName(p.name))), h('span', { class: 'm' }, `${p.gp} GP · ${p.g} G ${p.a} A`), h('span', { class: 'b' }, p.p)))));
+  const rows = (list: ScorerRow[]) => (list.length === 0 ? h('p', { class: 'empty' }, 'No games yet') : h('div', { class: 'rows' }, h('div', { class: 'r-pl labels' }, ...['Player','GP','G','A','PTS'].map(x => h('span', null, x))), ...list.slice(0, 5).map((p) => h('div', { class: 'r r-pl' },
+    h('span', { class: 'nm' }, playerLink(p.id, initialName(p.name))), ...[p.gp,p.g,p.a].map(n => h('span', { class: 'm' }, n)), h('span', { class: 'b' }, p.p)))));
   const draw = () => {
     for (const [mode, b] of buttons) b.setAttribute('aria-pressed', String(mode === scoringMode));
     const strip = scoringMode === 'last5' && v.last5.games.length > 0
@@ -273,12 +277,21 @@ function ticker(v: HomeView, me: string): HTMLElement | null {
 export async function homePage(app: App, root: HTMLElement): Promise<void> {
   const v: HomeView = await app.client.get({ kind: 'home' });
   const me = v.summary.userClub;
-  root.append(h('h1', { class: 'sr-only' }, 'Home'),
-    h('div', { class: 'mono-line season-tag' }, v.summary.season),
+  const r = v.summary.record;
+  const team = v.division.find(row => row.club === me);
+  const rates = [['Points', r.pts], ['Goals / GP', team?.gp ? (team.gf / team.gp).toFixed(2) : '—'],
+    ['Against / GP', team?.gp ? (team.ga / team.gp).toFixed(2) : '—'], ['Goal diff', team?.diff ?? '—']] as const;
+  root.append(h('div', { class: 'club-title' }, h('h1', null, shortName(me)),
+    h('span', null, record(r.w,r.l,r.otl), r.gp ? '　/　' + ord(v.summary.divisionRank) + ' ' + v.divisionName : ''),
+    h('time', { title: v.summary.season }, new Date(v.from + 'T00:00:00Z').toLocaleDateString('en-GB',
+      { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }))),
     weekStrip(app, v, me),
     h('div', { class: 'home-grid' },
-      h('div', { class: 'col' }, headline(v), lastGame(v)),
+      h('div', { class: 'col' }, headline(v)),
       h('div', { class: 'col' }, division(v, me)),
-      h('div', { class: 'col' }, scoring(v, me)), news(v), leaders(v, me)),
-    ticker(v, me) ?? '');
+      h('div', { class: 'col' }, scoring(v, me)),
+      h('div', { class: 'club-rates' }, ...rates.map(([k,n]) => h('div', null, k, h('strong', null, n)))),
+      h('div', { class: 'home-jumps' }, h('a', { href: '#/stats' }, 'League leaders  ›'),
+        h('a', { href: '#/home', onclick: (e: Event) => { e.preventDefault(); root.querySelector('.news')?.scrollIntoView(); } }, 'News  ›'))),
+    ticker(v, me) ?? '', h('div', { class: 'home-grid more-home' }, news(v), leaders(v, me)));
 }

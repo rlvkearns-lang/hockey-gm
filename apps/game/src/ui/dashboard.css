@@ -1,0 +1,67 @@
+.mast {display:none}
+.advance {position:relative; margin-left:auto}
+.advance summary {list-style:none; cursor:pointer; background:var(--accent); color:var(--accent-ink); padding:12px 26px; border-radius:6px; font-weight:700}
+.advance .sim {position:absolute; right:0; top:100%; z-index:9; padding:12px; display:grid; background:var(--raised); border:1px solid var(--line); border-radius:8px; min-width:190px; box-shadow:0 10px 30px #0005}
+.advance .sim > * {white-space:normal}
+.at-home .tkr-cal {display:none}
+.topbar > .tkr-cal {padding:4px var(--pad)}
+@media(min-width:901px){
+  body {padding-left:0}
+  body .rail {display:none}
+  body main,.topbar .bar {margin-inline:auto}
+  .topbar .bar {padding-block:16px}
+  .mast {display:flex; align-items:center; flex:1; gap:clamp(16px,4vw,70px); font-weight:600}
+  .mast a {color:var(--muted)}
+  .mast .wordmark,.mast a[aria-current],.mast a:hover {color:var(--accent)}
+  .mast .wordmark {font:700 28px var(--serif); margin-right:3vw}
+  .mast .inbox {margin-left:auto}
+}
+.club-title {display:flex; gap:12px 4vw; align-items:center; color:var(--muted); margin-bottom:20px; flex-wrap:wrap}
+.club-title h1 {font-size:clamp(27px,3vw,42px); margin:0; color:var(--text)}
+.club-title time {margin-left:auto; text-transform:uppercase; font:600 15px var(--mono)}
+.club-title + .week-wrap {overflow:auto; margin-bottom:26px}
+.week-wrap .week {display:grid; grid-template-columns:repeat(7,1fr); min-width:740px; border:0; background:none; gap:5px}
+.week-wrap .week .wd {display:flex; align-items:center; justify-content:center; text-align:center; background:var(--raised); border:0; border-radius:7px; padding:10px 3px; gap:5px}
+.week-wrap .week .today {background:var(--accent); box-shadow:none}
+.week-wrap .today :is(.dn,b,.de) {color:var(--accent-ink)}
+.week-wrap .de:empty {display:none}
+.home-grid .fixture {display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:16px; margin-block:20px; color:var(--muted)}
+.fixture strong {font:700 clamp(28px,10cqw,48px) var(--serif); color:var(--text)}
+.fixture .logo {width:18cqw; height:18cqw}
+.home-grid .col .next-game {background:var(--raised); margin:0; border:0; box-shadow:none; padding:clamp(16px,2vw,28px)}
+.home-grid .col h2 {font:600 clamp(18px,1.65vw,26px) var(--serif); text-transform:none; letter-spacing:normal; color:var(--text)}
+.form-five,.home-grid .next-game .last-game {display:flex; align-items:center; gap:6px; flex-wrap:wrap; padding:14px 0; margin:0; border:0; color:var(--muted)}
+.form-five {border-top:1px solid var(--line)}
+.form-five a:first-child {margin-left:auto}
+.form-five .rl {display:block; text-align:center; padding:8px; background:var(--hover); border-radius:4px}
+.home-grid .last-game h2,.home-grid .last-game .rl {font:500 14px var(--sans)}
+.home-grid .last-game .result-line {margin:0 0 0 auto}
+.lineup-link,.home-jumps a {color:var(--accent); font-weight:600}
+.home-grid .col:not(:first-child) > .panel {background:none; border:0; padding:0}
+.home-grid .col :is(.r-div,.r-pl) {display:grid; align-items:center; gap:4px; text-align:right; padding:8px 4px; border-bottom:1px solid var(--line)}
+.home-grid .col .r-div {grid-template-columns:1fr repeat(5,10%)}
+.home-grid .col .r-pl {grid-template-columns:1fr repeat(4,12%)}
+.home-grid .labels,.club-rates {text-transform:uppercase; font-size:11px; color:var(--muted)}
+.labels :first-child,.home-grid .col .nm {text-align:left}
+.home-grid .r-div.mine {background:var(--raised); border-radius:6px}
+.club-rates {display:grid; grid-template-columns:repeat(4,1fr); gap:12px}
+.club-rates div {background:var(--raised); border-radius:8px; padding:16px}
+.club-rates strong {display:block; color:var(--text); font:600 clamp(24px,2.5vw,38px) var(--serif); margin-top:10px}
+.home-jumps {display:flex; align-items:center; gap:5vw}
+.more-home {margin-top:32px}
+@media(min-width:1000px){
+  .club-title ~ .home-grid:not(.more-home) {display:grid; grid-template-columns:1.12fr 1fr 1fr; gap:18px 2.5vw}
+  .home-grid:not(.more-home) > .col:first-child {grid-row:1/4}
+  .club-rates,.home-jumps {grid-column:2/4}
+}
+@media(max-width:999px){
+  .club-title ~ .home-grid:not(.more-home) {display:flex; flex-direction:column; align-items:stretch}
+  .club-rates {grid-template-columns:repeat(2,1fr)}
+  .club-title time {margin:0}
+}
+.advance-note {font-size:13px; color:var(--muted); max-width:230px}
+.advance .sim {width:min(250px,78vw)}
+.home-grid .next-game .lastline {font:600 15px var(--sans)}
+.home-grid .fixture .logo-l {width:18cqw; height:18cqw; max-width:none}
+.home-grid .next-game .last-game {padding-bottom:24px}
+.week-wrap .wd .logo {height:26px; width:30px}

@@ -111,8 +111,17 @@ export function topBar(onSim: (stop: SimStop) => void, onStart: () => void): Top
   const fill = h('div', { class: 'fill' });
   const bar = h('div', { class: 'progress', role: 'progressbar', 'aria-label': 'Simulating', 'aria-valuemin': 0, 'aria-valuemax': 100, hidden: true }, fill);
   const tk = tickers();
+  const links = h('nav', { class: 'mast', 'aria-label': 'Shortcuts' });
+  const advance = h('details', { class: 'advance' }, h('summary', null, 'Advance ›'), h('div', { class: 'advance-body' }, sims));
+  advance.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { advance.open = false; advance.querySelector('summary')?.focus(); }
+  });
+  advance.addEventListener('focusout', e => {
+    if (e.relatedTarget instanceof Node && !advance.contains(e.relatedTarget)) advance.open = false;
+  });
+  sims.addEventListener('click', () => { advance.open = false; });
   const el = h('header', { class: 'topbar' },
-    h('div', { class: 'bar' }, barId.el, tk.cal, tk.chips, sims),
+    h('div', { class: 'bar' }, barId.el, links, tk.chips, advance), tk.cal,
     tk.band,
     bar,
   );
@@ -182,6 +191,14 @@ export function topBar(onSim: (stop: SimStop) => void, onStart: () => void): Top
           sims.append(btn);
         }
       }
+      if (s && sims.childElementCount) sims.prepend(h('span', { class: 'advance-note' }, shortName(s.userClub), ' · ', whereText(s), s.trade?.deadline ? ' · Deadline ' + s.trade.deadline : ''));
+      advance.hidden = !sims.childElementCount;
+      advance.open = false;
+      el.classList.toggle('at-home', route === 'home');
+      links.replaceChildren(h('a', { class: 'wordmark', href: s ? '#/home' : '#/menu' }, 'HGM'),
+        ...(s ? [...TABS.slice(0, 4), { route: 'talk', label: 'Talk' }, ...TABS.slice(4)] : TABS.slice(4))
+          .map(t => h('a', { href: '#/' + t.route, 'aria-current': route === t.route ? 'page' : null }, t.label)),
+        s ? h('a', { class: 'inbox', href: '#/talk' }, 'Inbox  ' + String(s.unread).padStart(2, '0')) : '');
       drawRail();
       // Menu is current on the Menu page and on any page the other three do not hold.
       const here = TABS.some((t) => t.route === route) ? route : s === null ? '' : 'menu';
