@@ -7,10 +7,10 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [x] Initial shared theme, Home and Lineup (ef458cc)
 - [ ] Verify selected colours, contrast, fonts, team logos, G/A/PTS, goalie GP/SV%/GAA and chemistry across phases
 - [x] Player banner and headshots (live NHL responses and offline team crests)
-- [ ] Audit draft year/team/round/pick, all seasons and playoffs, alumni and free agents
+- [x] Audit draft year/team/round/pick, all seasons and playoffs, alumni and free agents
 - [x] Test recorded player trades both ways and check an entry contract after rollover and reload.
 - [ ] Source verified earlier trades and contracts. Keep unrecorded events out of player histories.
-- [ ] Calendar and standings
+- [x] Calendar and standings
 - [x] Compare PR #1 bd82ae1 and latest season. Preserve panels, cap bars, offers, block, history and trade actions.
 - [ ] All AGENTS checks, standalone delivery, one PR into season, no merge
 
@@ -24,21 +24,21 @@ Checks below cover the visual pass and desktop and phone navigation. Open depend
 - [x] schedule
 - [x] game
 - [x] roster
-- [ ] club
+- [x] club
 - [x] lines
-- [ ] tactics
+- [x] tactics
 - [x] player
-- [ ] stats
+- [x] stats
 - [x] records
-- [ ] draft
-- [ ] contracts
-- [ ] free-agents
-- [ ] lottery
-- [ ] prospects
+- [x] draft
+- [x] contracts
+- [x] free-agents
+- [x] lottery
+- [x] prospects
 - [x] staff
 - [x] talk
 - [x] trades
-- [ ] prospect
+- [x] prospect
 - [x] playoffs
 - [x] saves
 - [x] offseason
@@ -436,3 +436,13 @@ Checks below cover the visual pass and desktop and phone navigation. Open depend
 - [x] #/lines uses equal card sizes within each bench, unit group and goalie list. The last bench row keeps its column widths. Long names can wrap. Compared the desktop lines and pairs with page 3 of Performance and Team-Colours. The expanded bench uses four columns at 1440 px and two on phones.
 - [x] Standalone Chromium with two disposable Vancouver games, opening day and March 5. Checked Stats and Contract in all five views at ten widths from 320 to 1440 px. No uneven card sizes or overflow detected across 880 group checks. Tested bench selection, Escape, scratching a skater and a goalie, and opening a scratched player's profile.
 - [x] Workspace typecheck, single-file build, diff check and 70/70 Lineup tests passed. CSS only. Full redesign gates remain open.
+
+### Dec 23 · Other teams and league pages
+
+- [x] Fetched and rechecked season `96702f394e03742a76804fa4d8af4aed20ffa531`, already integrated at redesign `85952a5`. No new gameplay changes. PR #2 remains the redesign draft. #1 (trade panels and cap bars), #3 (roadmap), #4–5 (trade packages, browsing and faces), #6 (draft order) and #7 (search) remain open and separate.
+- [x] Compared Home, navigation, Lineup and profiles to Performance and Team-Colours. Adapted the page 3 lineup to #/club/:id using read-only cards for forwards, defence and goalies. Added unit tabs and a Roster shortcut. Compared Calendar and Standings with Performance pages 4–5. #/schedule, #/standings and #/stats now share the team and current date heading. The calendar keeps today's date when browsing another month.
+- [x] Standalone Chromium, disposable games. Checked 180 opponent layouts in March, after round one and at the Final from 320–1440 px, including playoff stats, empty slots, links from card edges, back to the chosen unit and roster sorting. All 32 clubs checked at six widths in light mode. Verified both crest sets decode, theme changes update existing marks, and coloured player, prospect and summer banners retain their contrast.
+- [x] Checked calendar month, day and team schedule, all three standings views, extra stats, skater and goalie filters, sorting and tactics. Checked contracts, free agency, prospects, lottery and draft through summer. Imported a synthetic v2 Toronto game, checked ten pages at 1440, 390 and 320 px and advanced a week.
+- [x] Audited 11 distinct active, retired and free-agent profiles including goalies, undrafted players and split seasons. Matched draft facts against the save, and every regular season and playoff GP row and career total against careers.json plus simulated seasons at summer free agency. No split-team double counts. Checked career tables at 1440, 390 and 320 px.
+- [x] Offline npm install, workspace typecheck, league 1,119/1,119, game 1,231/1,231 (two workers), standalone build and diff check passed. The first game run was in progress during the logo edit and failed the new refreshLogos test. On the final source 93 focused checks and the entire fresh run passed. No existing assertions changed. Private build Hockey-GM-Teams.html and screenshot Opponent-Lineup.png.
+- [ ] Keep #2 in draft. Recheck gameplay integrations when they land, including public prospect estimates and two-way trade offers. No supplied chemistry score or full verified pre-save transaction data. Keep missing values out of the UI.

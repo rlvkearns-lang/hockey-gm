@@ -211,9 +211,9 @@ export async function offseasonPage(app: App, root: HTMLElement, args: string[] 
     h('div', null,
       h('a', { class: 'mono-line', href: '#/playoffs' }, `${v.season} · Champion ›`),
       h('h1', { class: 'os-title' },
-        h('span', { class: 'os-champ' }, logoMark(v.champion.id, 'l'), nick(v.champion)),
+        h('span', { class: 'os-champ' }, logoMark(v.champion.id, 'l', 'dark'), nick(v.champion)),
         h('span', { class: 'pre' }, 'over'),
-        h('span', { class: 'os-finalist' }, logoMark(v.finalist.id, 'm'), nick(v.finalist)))),
+        h('span', { class: 'os-finalist' }, logoMark(v.finalist.id, 'm', 'dark'), nick(v.finalist)))),
     h('div', { class: 'os-foot' }, start()));
   bannerColour(head, v.champion.id);
 

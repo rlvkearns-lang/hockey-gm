@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import leagueJson from '@hockey/data/league.json';
 import { chip, clubLink, setClubTags } from './dom';
-import { logoMark, logoOf } from './logos';
+import { logoMark, logoOf, refreshLogos } from './logos';
 
 const clubs = (leagueJson as unknown as { clubs: { id: string; name: string; colour?: string }[] }).clubs;
 
@@ -17,6 +17,30 @@ describe('team logos', () => {
   });
   it('has a logo for every team in the league file', () => {
     for (const c of clubs) expect(logoOf(c.id), c.id).not.toBeNull();
+  });
+  it('keeps a complete light set and updates visible marks without changing a dark banner', () => {
+    for (const c of clubs) expect(logoOf(c.id, 'light'), c.id).not.toBeNull();
+    const root = document.documentElement;
+    const original = root.dataset.theme;
+    const marks = document.createElement('div');
+    try {
+      root.dataset.theme = 'dark';
+      const team = logoMark('TOR')!;
+      const banner = logoMark('TOR', 'l', 'dark')!;
+      marks.append(team, banner);
+      document.body.append(marks);
+      const dark = team.getAttribute('src');
+      root.dataset.theme = 'light';
+      refreshLogos();
+      expect(team.getAttribute('src')).toBe(logoOf('TOR', 'light'));
+      expect(team.getAttribute('src')).not.toBe(dark);
+      expect(banner.getAttribute('src')).toBe(dark);
+    } finally {
+      marks.remove();
+      if (original === undefined) delete root.dataset.theme;
+      else root.dataset.theme = original;
+      refreshLogos();
+    }
   });
   it('draws a mark in three sizes with no alt text', () => {
     for (const s of ['s', 'm', 'l'] as const) {

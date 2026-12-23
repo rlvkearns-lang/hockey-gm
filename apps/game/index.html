@@ -589,21 +589,6 @@ ul.plain { margin: 4px 0 0; padding-left: 18px; }
 .team-grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 44px; align-items: start; }
 .team-main { min-width: 0; }
 .team-main .table-wrap + .table-wrap { margin-top: 30px; }
-.club-lines { margin-bottom: 34px; }
-.cl-grid { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 18px 40px; }
-.cl-group, .cl-col { min-width: 0; }
-.cl-col { display: grid; gap: 18px; align-content: start; }
-.cl-powerPlay { grid-column: 1 / -1; }
-.cl-goalies .cl-unit { grid-template-columns: 76px minmax(0, 1fr); }
-.cl-powerPlay .cl-unit, .cl-penaltyKill .cl-unit, .cl-overtime .cl-unit { grid-template-columns: 44px minmax(0, 1fr); }
-.cl-group h3 { margin: 0 0 8px; }
-.cl-unit { display: grid; grid-template-columns: 58px minmax(0, 1fr); align-items: baseline; padding: 5px 0; border-top: 1px solid var(--line); }
-.cl-unit.cl-heads { border-top: 0; padding: 0 0 3px; }
-.cl-label, .cl-head { font: 600 12px/1.3 var(--mono); color: var(--muted); letter-spacing: .04em; }
-.cl-men { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 4px 12px; min-width: 0; }
-.cl-man { display: flex; align-items: baseline; gap: 6px; min-width: 0; font-size: 14px; }
-.cl-man a.plink { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; font-weight: 600; }
-.cl-ovr { font: 400 12px/1 var(--mono); color: var(--muted); flex: none; }
 .st { font: 400 11px/1.2 var(--mono); text-transform: uppercase; color: var(--muted); }
 .st-out { color: var(--loss); }
 .st-res { color: var(--faint); }
@@ -883,12 +868,6 @@ h2.conf { margin: 26px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var
   .lines-grid.three { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 900px) {
-  .cl-grid { grid-template-columns: minmax(0, 1fr); }
-  .cl-men { grid-template-columns: repeat(min(var(--n), 3), minmax(0, 1fr)); }
-  .cl-unit, .cl-powerPlay .cl-unit, .cl-penaltyKill .cl-unit, .cl-overtime .cl-unit { grid-template-columns: 50px minmax(0, 1fr); }
-  .cl-goalies .cl-unit { grid-template-columns: 70px minmax(0, 1fr); }
-  .cl-man { font-size: 13px; }
-  .cl-ini { display: none; }
   /* A cue that a table scrolls sideways: a shadow on the edge that has more behind it. */
   .table-wrap { background: linear-gradient(90deg, var(--bg) 30%, #0000) 0 0 / 40px 100% no-repeat local, linear-gradient(270deg, var(--bg) 30%, #0000) 100% 0 / 40px 100% no-repeat local, linear-gradient(90deg, rgba(0,0,0,.55), #0000) 0 0 / 14px 100% no-repeat scroll, linear-gradient(270deg, rgba(0,0,0,.55), #0000) 100% 0 / 14px 100% no-repeat scroll; }
   .home-grid, .box-grid, .lines-grid, .lines-grid.three, .tactics-grid, .cal, .team-grid, .pl-grid { grid-template-columns: minmax(0, 1fr); }

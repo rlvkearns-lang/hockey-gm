@@ -21,7 +21,7 @@ function prospectHeader(v: ProspectView): HTMLElement {
     h('span', { class: 'muted' }, label), h('b', { class: 'num' }, value));
   const banner = h('div', { class: 'page-head pr-header' },
     h('div', { class: 'pr-identity' },
-      v.club ? h('a', { class: 'pr-rights', href: clubHref(v.club) }, logoMark(v.club, 'l'), 'Rights · ' + v.club) : null,
+      v.club ? h('a', { class: 'pr-rights', href: clubHref(v.club) }, logoMark(v.club, 'l', 'dark'), 'Rights · ' + v.club) : null,
       h('div', null,
         h('div', { class: 'mono-line' }, v.team, ' / ', v.league),
         h('h1', null, v.name),

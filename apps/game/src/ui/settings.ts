@@ -1,3 +1,4 @@
+import { refreshLogos } from './logos';
 import type { Page } from './app';
 import { PACES, pace, setPace } from '../draft-clock';
 import { h, teamHeading } from './dom';
@@ -25,8 +26,10 @@ export const showPhotos = (): boolean => prefs.photos;
 
 function apply(): void {
   const root = document.documentElement;
+  const previous = root.dataset.theme;
   root.dataset.theme = prefs.theme === 'system' ? (media?.matches ? 'light' : 'dark') : prefs.theme;
   root.dataset.density = prefs.density;
+  if (previous !== root.dataset.theme) refreshLogos();
 }
 
 export function initAppearance(): () => void {

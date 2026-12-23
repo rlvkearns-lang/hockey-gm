@@ -280,12 +280,11 @@
 }
 
 /* Performance calendar and division tables */
-:is(.page-schedule,.page-standings) .page-head {border-bottom:1px solid var(--line); gap:16px 28px}
-:is(.page-schedule,.page-standings) .page-head h1 {width:100%; margin:0; font:600 clamp(30px,3.2vw,46px) var(--serif)}
+.league-views {display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:10px 28px;border-bottom:1px solid var(--line);margin-bottom:20px}
 .page-schedule .month-name span {color:inherit; font-weight:inherit}
-:is(.page-schedule,.page-standings) .tabs {gap:4px clamp(16px,3vw,48px)}
-:is(.page-schedule,.page-standings) .tabs a {padding:8px 0 14px; font:600 16px var(--sans)}
-:is(.page-schedule,.page-standings) .tabs a[aria-current],.month-nav a[href="#/schedule"] {color:var(--accent)}
+.league-views .tabs {gap:4px clamp(16px,3vw,48px)}
+.league-views .tabs a {padding:8px 0 14px; font:600 16px var(--sans)}
+.league-views .tabs a[aria-current],.month-nav a[href="#/schedule"] {color:var(--accent)}
 .page-schedule .month-nav {padding-bottom:12px; flex-wrap:wrap}
 .cal-grid .cell:not(:has(.game,.kd)):not(.today,.sel) {background:var(--band)}
 .cal-grid .cell:is(.today,.sel) {background:var(--accent); box-shadow:none}
@@ -308,10 +307,10 @@
 .page-standings .standings + .st-summary {margin-top:24px}
 @media(max-width:700px){
   .page-standings .standings .has-logo .logo {width:32px; height:25px}
-  :is(.page-schedule,.page-standings) .tabs a {font-size:14px; padding-bottom:8px}
+  .league-views .tabs a {font-size:14px; padding-bottom:8px}
 }
 .standings:not(.expanded) .extra-stat {display:none}
-.page-standings .page-head .mini {margin-bottom:8px}
+.page-standings .league-views .mini {margin-bottom:8px}
 .page-standings .standings:not(.expanded) table.data td {font-size:16px}
 @media(max-width:700px){
   .page-schedule .cal-list li :is(a,button.row) {grid-template-columns:30% minmax(0,1fr) auto; align-items:center; gap:8px}
@@ -602,13 +601,6 @@
 }
 
 /* League stats follow the standings table and view tabs. */
-.page-stats .page-head {display:flex;align-items:center;flex-wrap:wrap;gap:14px;border-bottom:1px solid var(--line)}
-.page-stats .page-head h1 {margin:0;font:600 clamp(30px,3.2vw,46px) var(--serif)}
-.stats-date {display:flex;align-items:center;margin-left:auto;gap:clamp(10px,3vw,44px);font:600 14px var(--mono);text-transform:uppercase}
-.stats-date .logo {width:42px;height:38px}
-.page-stats .tabs {flex-basis:100%;gap:clamp(18px,3vw,48px)}
-.page-stats .tabs a {padding:6px 0 12px;font:600 16px var(--sans)}
-.page-stats .tabs a[aria-current] {color:var(--accent)}
 .page-stats #st-min-note:empty {display:none}
 .stats-out table.stats :is(th,td) {padding-block:10px}
 .stats-out table.stats .has-logo .logo {width:32px;height:26px;object-fit:contain}
@@ -620,7 +612,6 @@
   .stats-out table.stats .stick-name .plink {white-space:normal}
   .stats-out table.stats .has-logo .logo {width:23px;height:21px}
   .stats-out table.stats :is(th,td) {padding-inline:4px}
-  .page-stats .tabs a {font-size:14px;padding-bottom:8px}
 }
 
 /* Final score and game report */
@@ -1025,3 +1016,75 @@ main:has(.page-prospects,.page-draft) {padding-inline:var(--pad)}
   .page-records .history-team .logo {width:40px;height:auto}
   .page-records table.rec-table td {padding:8px 5px}
 }
+
+/* Opponent lines, pairs and goaltenders */
+.page-club .page-head h1 {display:flex;align-items:center;gap:16px;font:600 clamp(28px,3vw,46px) var(--serif)}
+.page-club .page-head h1 .logo {width:1.3em;height:1.2em}
+.cl-nav {display:flex;flex-wrap:wrap;gap:0 clamp(16px,2.5vw,44px);border-bottom:1px solid var(--line)}
+.cl-nav a {display:flex;align-items:center;min-height:44px;color:var(--text);font:500 16px var(--sans);border-bottom:2px solid transparent}
+.cl-nav a:is(:hover,[aria-current]) {color:var(--accent);border-color:currentColor;text-decoration:none}
+.cl-grid {display:grid;grid-template-columns:minmax(0,3fr) minmax(238px,1fr);gap:20px 32px;--label:52px}
+.cl-grid:has(> :not([hidden])) {margin-block:20px 24px}
+.cl-group:not([hidden]) {display:grid;grid-column:1/-1;gap:8px;grid-template-rows:auto;grid-auto-rows:1fr}
+.cl-grid :is(.cl-forwards,.cl-goalies) {grid-column:auto}
+.cl-grid :is(h3,.cl-heads,.cl-label,.cl-pos) {font:600 12px/1.2 var(--sans);color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:0}
+.cl-heads,.cl-unit {display:grid;grid-template-columns:var(--label) repeat(var(--n,3),minmax(0,1fr));gap:8px}
+.cl-heads span:first-child {grid-column:2}
+.cl-heads span {padding-left:14px}
+.cl-unit > .cl-label {align-self:center}
+.cl-slot {display:flex;min-width:0}
+.cl-pos {display:none}
+.cl-man {position:relative;min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;align-content:space-between;gap:8px;width:100%;padding:11px 14px;background:var(--raised);border-radius:8px;color:var(--text)}
+.cl-man:has(.plink:is(:hover,:focus-visible)) {background:color-mix(in srgb,var(--raised),var(--accent) 12%);outline:1px solid var(--accent)}
+.cl-man a.plink {font:600 16px/1.2 var(--sans);color:inherit;white-space:normal;overflow-wrap:anywhere}
+.cl-man a.plink::after {content:'';position:absolute;inset:0}
+.cl-ovr {font:600 16px var(--serif);color:var(--muted)}
+.cl-stats {grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(max-content,1fr));gap:6px}
+.cl-stats span {display:flex;align-items:baseline;gap:8px}
+.cl-stats small {font:500 11px var(--sans);color:var(--muted)}
+.cl-stats strong {font:600 15px var(--serif)}
+.cl-slot .cl-stats span:last-child strong,.cl-role {color:var(--accent)}
+.cl-goalies .cl-man {grid-template-columns:48px minmax(0,1fr) auto;align-content:center;gap:4px 10px}
+.cl-goalies .logo {grid-row:1/3;width:46px;height:44px;align-self:center}
+.cl-grid .cl-empty {display:flex;justify-content:center;align-items:center;gap:12px;color:var(--muted)}
+.cl-role {grid-column:2;font:500 14px var(--sans)}
+.cl-goalies .cl-stats {margin-top:12px}
+.cl-goalies .cl-stats span {display:grid;gap:2px}
+.cl-goalies .cl-stats strong {color:var(--text);font-size:21px}
+.cl-group.cl-defence {grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.cl-defence .cl-pos {display:block;align-self:center;width:30px;flex:none}
+.cl-defence .cl-unit {grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr 1fr}
+@media(max-width:1100px) {
+  .cl-grid {grid-template-columns:minmax(0,1fr);gap:16px}
+  .cl-group.cl-goalies {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .cl-goalies h3 {grid-column:1/-1}
+  .cl-group.cl-defence {gap:8px}
+  .cl-stats span {gap:4px}
+}
+@media(max-width:960px) {
+  .cl-group:not(.cl-forwards,.cl-defence,.cl-goalies) .cl-unit {grid-template-columns:repeat(3,minmax(0,1fr))}
+  .cl-group:not(.cl-forwards) .cl-label {grid-column:1/-1}
+}
+@media(max-width:760px) {
+  .cl-nav {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 6px}
+  .cl-nav a {font-size:14px;justify-content:center;text-align:center}
+  .cl-group.cl-defence,.cl-group.cl-goalies,.cl-grid .cl-group .cl-unit {grid-template-columns:minmax(0,1fr)}
+  .cl-group.cl-defence {grid-auto-rows:1fr;grid-template-rows:none}
+  .cl-grid .cl-unit {grid-template-rows:auto;grid-auto-rows:1fr;gap:5px}
+  .cl-heads {display:none}
+  .cl-group.cl-forwards {grid-template-rows:none}
+  .cl-pos {display:block;align-self:center;width:32px;flex:none}
+  .cl-slot .cl-man {min-width:0;padding:9px 12px}
+  .cl-slot .cl-stats span {justify-content:space-between}
+  .cl-slot .cl-stats {gap:18px}
+  .cl-unit > .cl-label {margin-top:6px}
+}
+
+.page-club .page-head {align-items:center}
+.page-club .page-head h1 {margin:0}
+.page-club .roster-board .side > .more {display:flex;gap:12px;align-items:center;flex-wrap:wrap;grid-column:1/-1;margin:0}
+.page-club .roster-board .side > .more a {padding-block:10px}
+.page-club .roster-board .side .panel:has(.list) {padding:14px 18px;background:var(--raised);border-radius:8px}
+.page-club .roster-board .side .panel h2 {margin:0 0 6px}
+.page-club .roster-board .side.after-roster {order:1}
+.page-club .club-lines {margin-bottom:16px}

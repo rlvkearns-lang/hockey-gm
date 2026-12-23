@@ -17,7 +17,7 @@ import { sortableTable, type Column } from './table';
 
 function portrait(v: PlayerView): HTMLElement | null {
   const team = v.club || v.freeAgent?.from;
-  const mark = team ? logoMark(team, 'l') : null;
+  const mark = team ? logoMark(team, 'l', 'dark') : null;
   if (!v.nhlId && !mark) return null;
   const frame = h('div', { class: 'pl-photo' }, mark ?? v.name.slice(0, 1));
   if (v.nhlId && showPhotos()) {

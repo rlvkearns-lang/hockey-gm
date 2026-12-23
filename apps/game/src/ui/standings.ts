@@ -3,7 +3,7 @@ import type { StandingRow } from '@hockey/league';
 import { pct3, signed } from '../format';
 import type { StandingsView } from '../protocol';
 import type { App } from './app';
-import { chip, clubHref, h } from './dom';
+import { chip, clubHref, h, teamHeading } from './dom';
 import { sortableTable, type Column } from './table';
 
 const MODES = [['division', 'Division'], ['wildcard', 'Wild card'], ['league', 'League']] as const;
@@ -103,7 +103,7 @@ export async function standingsPage(app: App, root: HTMLElement, args: string[])
     extra.textContent = expanded ? 'Fewer stats' : 'More stats';
   });
   root.append(
-    h('div', { class: 'page-head' }, h('h1', null, 'Standings'), tabs, extra),
+    teamHeading('Standings', app.summary), h('div', { class: 'league-views' }, tabs, extra),
     ...(!selected && summary ? [summary] : []),
     body,
     ...(selected && summary ? [summary] : []),

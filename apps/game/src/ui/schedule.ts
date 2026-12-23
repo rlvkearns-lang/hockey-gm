@@ -6,7 +6,7 @@ import { addDays, dateLong, dateShort, dayHead, monthDay } from '../format';
 import type { ClubScheduleView, DayView, GameLine, KeyDate } from '../protocol';
 import type { App } from './app';
 import { daysUntil, monthCells, monthName, monthOf, monthsFrom, monthStats, shiftMonth } from './calendar';
-import { h, shortName } from './dom';
+import { h, shortName, teamHeading } from './dom';
 import { logoMark } from './logos';
 import { boxHref, opponent, outcomeOf, resultCell, resultFor, resultLetter, scoreboard, suffix } from './games';
 import { sortableTable } from './table';
@@ -21,7 +21,7 @@ function tabs(current: View): HTMLElement {
 export async function schedulePage(app: App, root: HTMLElement, args: string[]): Promise<void> {
   const a = args[0];
   const view: View = a === 'club' ? 'club' : a === 'day' || (a !== undefined && /^\d{4}-\d\d-\d\d$/.test(a)) ? 'day' : 'month';
-  root.append(h('div', { class: 'page-head' }, h('h1', null, 'Calendar'), tabs(view)));
+  root.append(teamHeading('Calendar', app.summary), h('div', { class: 'league-views' }, tabs(view)));
   if (view === 'club') return clubSchedule(app, root);
   if (view === 'month') return monthPage(app, root, a !== undefined && /^\d{4}-\d\d$/.test(a) ? a : undefined);
 
@@ -120,7 +120,7 @@ async function monthPage(app: App, root: HTMLElement, wanted: string | undefined
   if (title) {
     title.classList.add('month-name');
     title.replaceChildren(name, ' ', h('span', null, year));
-    title.parentElement?.append(nav);
+    root.querySelector('.league-views')?.append(nav);
   }
 
   // Days after today up to the last scheduled game can be simmed to, until the season is over.
