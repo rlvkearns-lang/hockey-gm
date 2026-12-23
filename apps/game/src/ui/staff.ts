@@ -8,7 +8,7 @@ import type { Focus } from '@hockey/league';
 import type { StaffCall, StaffPageView, StaffPickerView } from '../protocol';
 import { autosave } from '../store';
 import type { App } from './app';
-import { chip, h } from './dom';
+import { chip, h, teamHeading } from './dom';
 import { FOCUS_WORD, gemMark } from './prospect-panel';
 import { prospectHref } from './prospects';
 
@@ -187,8 +187,8 @@ export async function staffPage(app: App, root: HTMLElement): Promise<void> {
       onclick: (e: Event) => { (e.currentTarget as HTMLButtonElement).disabled = true; void act(() => app.client.autoScout(!view.auto)); },
     }, 'Auto scouting');
     root.replaceChildren(
-      h('div', { class: 'page-head' }, h('h1', null, 'Staff'), sw),
-      h('div', { class: 'pp-nums staff-nums' }, figure(view.season.views, 'VIEWINGS'), figure(view.season.players, 'PLAYERS SEEN'), gems(view.season.gems)),
+      teamHeading('Staff', app.summary),
+      h('div', { class: 'pp-nums staff-nums' }, figure(view.season.views, 'VIEWINGS'), figure(view.season.players, 'PLAYERS SEEN'), gems(view.season.gems), sw),
       h('div', { class: 'table-wrap' }, h('table', { class: 'data staff' },
         h('thead', null, h('tr', null, h('th', null, 'SCOUT'), h('th', { class: 'staff-region' }, 'REGION'), h('th', { class: 'num' }, 'VIEWINGS'), h('th', { class: 'num' }, 'PLAYERS'), h('th', { class: 'num' }, 'TRIPS'), h('th', { class: 'num' }, 'GAMES'))),
         h('tbody', null, ...rows))));

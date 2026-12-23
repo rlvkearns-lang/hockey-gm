@@ -16,11 +16,11 @@
   body .rail {display:none}
   body main,.topbar .bar {margin-inline:auto}
   .topbar .bar {padding-block:16px}
-  .mast {display:flex; align-items:center; flex:1; gap:clamp(16px,4vw,70px); font-weight:600}
+  .mast {display:flex; align-items:center; flex:1; gap:clamp(16px,3.2vw,54px); font-weight:600}
   .mast a {color:var(--muted)}
   .mast .wordmark,.mast a[aria-current],.mast a:hover {color:var(--accent)}
-  .mast .wordmark {font:700 28px var(--serif); margin-right:3vw}
-  .mast .inbox {margin-left:auto}
+  .mast .wordmark {font:700 28px var(--serif); margin-right:clamp(8px,12vw - 85px,90px)}
+  .mast .inbox {margin-left:auto;margin-right:clamp(0px,24vw - 210px,152px);white-space:nowrap}
 }
 .club-title {display:flex; gap:12px 4vw; align-items:center; color:var(--muted); margin-bottom:20px; flex-wrap:wrap}
 .club-title h1 {font-size:clamp(27px,3vw,42px); margin:0; color:var(--text)}
@@ -31,6 +31,7 @@
 .week-wrap .week .wd.today:first-child {background:var(--team); box-shadow:inset 0 0 0 1px var(--accent)}
 .week-wrap .week .wd.today :is(.dn,b,.de) {color:var(--team-ink,#111)}
 .week-wrap .de:empty {display:none}
+.home-grid .matchup-marks {display:block; margin:0}
 .home-grid .fixture {display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:16px; margin-block:20px; color:var(--muted)}
 .fixture strong {font:700 clamp(28px,10cqw,48px) var(--serif); color:var(--text)}
 .home-grid .col .next-game {background:var(--raised); margin:0; border:0; box-shadow:none; padding:clamp(16px,2vw,28px)}
@@ -573,4 +574,187 @@ main:has(.page-prospects,.page-draft) {padding-inline:var(--pad)}
   .page-lottery .lot-name .logo {width:32px;height:24px}
   .page-lottery .lot-held {display:block}
   .page-draft .clock-timer.rival {flex-wrap:wrap}
+}
+
+/* Conference race, bracket and summer review */
+.season-tabs.tabs {gap:4px clamp(14px,3vw,46px); border-bottom:1px solid var(--line); margin-bottom:20px}
+.season-tabs.tabs a {padding:10px 0 14px; font:600 clamp(14px,1.2vw,16px) var(--sans)}
+.season-tabs.tabs a[aria-current] {color:var(--accent)}
+:is(.page-playoffs,.page-offseason) :is(.panel,.round) > h2 {
+  font:600 23px/1.2 var(--serif); text-transform:none; color:var(--text); letter-spacing:0; margin:0 0 16px;
+}
+.page-head.team-heading {align-items:center; margin-bottom:8px}
+.page-head.team-heading h1 {font:600 clamp(30px,3.2vw,46px) var(--serif);margin:0}
+.team-date {display:flex;align-items:center;gap:20px;text-transform:uppercase;font:600 14px var(--serif)}
+.team-date .logo {width:54px;height:36px}
+.po-picture {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.8fr);gap:3vw}
+.po-picture .panel {border:0;background:none;padding:0}
+.po-picture table.data :is(th,td) {padding:8px}
+.po-picture .club .logo {width:44px;height:29px}
+.po-picture tr.mine td {background:color-mix(in srgb,var(--accent) 11%,var(--bg))}
+.po-picture tr.mine td:first-child {box-shadow:inset 4px 0 var(--accent)}
+.page-playoffs .series,.page-playoffs .scoreboard {background:var(--raised);border:0;border-radius:10px;padding:12px 16px}
+.page-playoffs a.series:hover {background:var(--hover);box-shadow:inset 0 0 0 1px var(--accent)}
+.page-playoffs .ser-team {gap:10px;min-width:0}
+.page-playoffs .ser-team .seed {width:2.2em;font-size:12px}
+.page-playoffs .ser-team .wins {font:600 22px var(--serif);margin-left:auto}
+.page-playoffs .ser-team .club-name,.page-playoffs .sb-team .club-name,.po-final .club-name {white-space:normal;overflow-wrap:anywhere}
+.page-playoffs .ser-team .chip.has-logo,.page-playoffs .sb-team .chip.has-logo {font-size:0;min-width:0;height:auto;gap:0;padding:0}
+.page-playoffs :is(.ser-team,.sb-team) .chip .logo {width:48px;height:32px}
+.page-playoffs .ser-team.mine .wins {color:var(--accent)}
+.page-playoffs .ser-status {font-size:12px;border-top:1px solid var(--line);padding-top:8px}
+.page-playoffs .bracket .rounds {grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:20px}
+.page-playoffs .round {display:flex;flex-direction:column;min-width:0}
+.page-playoffs .round-list {flex:1;justify-content:space-around}
+.page-playoffs .tbd {margin:auto; padding:20px; text-transform:uppercase;letter-spacing:.08em}
+.po-final {display:flex;align-items:center;justify-content:space-between;gap:12px 32px;flex-wrap:wrap;margin:0 0 20px;padding-bottom:18px;border-bottom:1px solid var(--line)}
+.po-final .champion {margin:6px 0 0;font:600 clamp(24px,2.4vw,36px) var(--serif)}
+.po-final .series {flex:1; max-width:440px;min-width:min(100%,300px)}
+.series-head {text-align:center; padding:20px; margin-bottom:20px; background:var(--raised);border-radius:10px}
+.series-head h1 {display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:12px;font:600 clamp(18px,2vw,30px)/1.15 var(--serif);margin:12px 0}
+.series-head h1 .fin {display:grid;justify-items:center;white-space:normal;overflow-wrap:anywhere}
+.series-count {font:600 clamp(24px,4vw,54px) var(--serif);white-space:nowrap}
+.series-head b,.page-playoffs .sb-foot a {color:var(--accent)}
+.page-playoffs .scores {gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,295px),1fr))}
+.page-playoffs .sb-foot {gap:12px;align-items:center;border-top:1px solid var(--line);padding-top:12px;line-height:1.4}
+.page-playoffs .sb-foot a {white-space:nowrap}
+.page-playoffs .sb-club {min-width:0;flex:1}
+@media(max-width:1000px){
+  .po-picture {grid-template-columns:minmax(0,1fr)}
+  .po-picture .round-list {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,265px),1fr))}
+}
+@media(max-width:640px){
+  .team-date {gap:6px;font-size:12px}
+  .team-date .logo {width:36px;height:24px}
+  .series-head {padding:14px 8px}
+  .series-head h1 {gap:6px;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
+  .series-head .logo {width:74px;height:auto}
+  .po-final .club .logo {width:76px;height:auto}
+  .page-playoffs .tbd {padding:4px 0; margin:0}
+}
+
+.page-offseason .os-head {
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:16px;
+  background:color-mix(in srgb,var(--club,var(--team)) var(--club-weight,96%),#071328);
+  padding:20px 3%; margin-bottom:14px; border-radius:10px; color:white;
+}
+.page-offseason .os-title {flex-direction:row;align-items:center;flex-wrap:wrap;gap:8px 18px;font:600 clamp(27px,3.2vw,46px)/1.15 var(--serif)}
+.os-title :is(.os-champ,.os-finalist) {display:flex;align-items:center;gap:10px;overflow-wrap:anywhere}
+.os-head :is(.mono-line,.os-title,.os-title .pre,.os-title .os-finalist) {color:white}
+.os-head .os-title .os-finalist {font-size:.65em}
+.os-head .os-finalist .logo {width:60px;height:40px}
+.os-head .os-foot {margin:0;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.os-head .os-foot .os-start {color:#101212;background:white;border:0;border-radius:6px;font-weight:700;padding:14px 24px}
+.os-head .os-foot .problems {margin:0}
+.os-head .os-foot .problem {background:var(--raised);color:var(--text)}
+.page-offseason .os-steps {border:0;gap:5px;margin:0 0 18px}
+.page-offseason .os-steps .step {background:var(--raised);border:0;border-radius:6px;letter-spacing:.03em;overflow:hidden}
+.page-offseason .os-steps .step.done a::before {content:"✓ ";color:var(--accent)}
+.page-offseason .os-steps .step.on a,.page-offseason .os-steps .step.on {background:var(--team);color:var(--team-ink)}
+.page-offseason .os-team:not([hidden]),.page-offseason .os-two {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.page-offseason .os-team > :is(.os-record,.os-two,:has(.os-retired,.os-released,.os-holes)) {grid-column:1/-1}
+.page-offseason .os-team > .os-two:has(.panel:only-child) {grid-template-columns:minmax(0,1fr)}
+.page-offseason .panel {border:0;padding:clamp(14px,1.5vw,22px);margin:0 0 16px}
+.page-offseason .os-team .panel {margin:0}
+.page-offseason .os-record {display:flex;align-items:center;gap:16px 4vw;flex-wrap:wrap}
+.page-offseason .os-record h2 {margin:0}
+.os-record .kvs {display:flex;flex:1 1 480px;flex-wrap:wrap;gap:16px}
+.os-record .kv {display:grid;grid-template-columns:1fr;gap:6px;flex:auto;border:0;padding:0}
+.os-record .kv span {color:var(--muted);font-size:12px;text-transform:uppercase}
+.os-record .kv b {font:600 clamp(17px,1.7vw,24px) var(--serif);text-align:left;text-transform:none}
+.page-offseason :is(.os-movers .nm,.mv-name,.aw-line) {white-space:normal;overflow-wrap:anywhere}
+.page-offseason table.os-drafted {max-width:none}
+.page-offseason .aw-row {padding-block:14px}
+.page-offseason .aw-won {font-size:17px;font-weight:600}
+.page-offseason .aw-fin a.plink {color:var(--muted)}
+.page-offseason .aw-fin a.plink:hover {color:var(--accent)}
+@media(max-width:900px){
+  .page-offseason .os-team:not([hidden]),.page-offseason .os-two,.page-offseason .aw-teams {grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:640px){
+  .page-offseason .os-title {display:grid;grid-template-columns:auto 1fr}
+  .os-head .os-champ {grid-column:1/-1}
+  .os-head .os-champ .logo {width:76px;height:auto}
+  .os-head .os-finalist .logo {width:44px;height:auto}
+  .os-head .os-foot,.os-head .os-start {width:100%;text-align:center}
+  .page-offseason .os-steps .step {flex-basis:30%;letter-spacing:0}
+  .page-offseason .os-steps .step :is(a,span) {padding:10px 2px}
+  .page-offseason .mv-sign {grid-template-columns:auto auto minmax(0,1fr);gap:8px}
+  .page-offseason .mv-sign .mv-kind {grid-column:1/-1}
+}
+.page-playoffs .final-pending {border-top:1px solid var(--line);padding:16px 0;text-align:center}
+
+/* Keep the season totals and the scouting switch together above the list. */
+.page-staff .staff-nums {
+  max-width:none; margin:20px 0; padding:20px; align-items:center;
+  grid-template-columns:repeat(3,1fr) auto;
+}
+.staff-nums .pp-num {display:flex;flex-direction:column-reverse;align-items:start;gap:8px}
+.staff-nums .pp-num i {margin:0}
+.staff-nums .pp-num b {font:600 clamp(24px,2.4vw,34px)/1 var(--serif)}
+.page-staff .staff-nums .switch {border-radius:6px;padding:12px 18px}
+.page-staff .staff-nums .switch[aria-pressed=true] {color:var(--team-ink);background:var(--team);border-color:transparent}
+.page-staff .staff-send {color:var(--accent);border-radius:6px;font-weight:600;min-height:36px}
+.page-staff .staff-form {border:0;border-radius:8px;padding:12px;background:var(--bg)}
+@media(min-width:901px){
+  .page-staff table.staff :is(.staff-scout,.staff-trips) {background:transparent}
+  .page-staff table.staff .staff-trips td {border-bottom:1px solid var(--line)}
+  .page-staff table.staff .staff-scout td {padding-top:16px}
+  .page-staff .staff-name,.page-staff .staff-detail {padding-left:0}
+  .page-staff .staff-send {min-height:32px;background:none;border:none;padding:0}
+  .page-staff .staff-send:hover {text-decoration:underline}
+}
+@media(max-width:640px){
+  .page-staff .staff-nums {padding:14px;grid-template-columns:repeat(3,auto);gap:14px 8px}
+  .staff-nums .pp-num i {letter-spacing:0;font-size:11px}
+  .staff-nums .switch {grid-column:1/-1}
+}
+
+/* Messages keep their date, unread count and waiting mark in both list widths. */
+.page-talk .talk-row {
+  grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:5px 14px;
+  border:0; padding:16px; color:var(--text)
+}
+.talk-portrait {
+  display:grid;place-items:center;width:44px;height:44px;border-radius:50%;overflow:hidden;
+  font:600 16px var(--serif);color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--bg))
+}
+.talk-portrait .logo {width:54px;height:36px;max-width:none;grid-area:1/1;justify-self:center}
+.talk-row .talk-portrait {grid-column:1;grid-row:1/3}
+.talk-row .talk-who {grid-column:2;grid-row:1;overflow-wrap:anywhere}
+.talk-row .talk-date {grid-column:3;grid-row:1;justify-self:end}
+.talk-row .talk-count {grid-column:3;grid-row:2;justify-self:end}
+.talk-row .talk-last {grid-column:2;grid-row:2;font-size:14px}
+.page-talk > .talk-list {margin-top:20px;max-width:none}
+.page-talk .thread-head {display:flex;align-items:center;gap:14px;padding-bottom:18px;border-bottom:1px solid var(--line)}
+.thread-head .talk-portrait {width:54px;height:54px;font-size:20px;flex:none}
+.thread-head h1 {font:600 clamp(24px,2.6vw,36px)/1.16 var(--serif);overflow-wrap:anywhere}
+.thread-head h1 a {color:inherit}
+.thread-head h1 a:hover {color:var(--accent)}
+.page-talk .talk-sidebar h2 {font:600 26px var(--serif);text-transform:none;letter-spacing:0;color:var(--text)}
+.page-talk .talk-sidebar .talk-row {gap:6px 10px;padding:14px}
+.page-talk .talk-sidebar .talk-row[aria-current] {background:color-mix(in srgb,var(--accent) 13%,var(--raised))}
+.page-talk .tl-choices {display:grid;grid-template-columns:minmax(0,1fr)}
+.page-talk .tl-choices button.tb {
+  text-align:left;min-height:42px;white-space:normal;padding:10px 14px;
+  font:600 14px var(--sans);color:var(--accent);border-radius:8px;
+}
+.page-talk .tl-choices button.tb:hover {background:var(--raised)}
+@media(min-width:901px){
+  .page-talk > .talk-list {gap:0;border-top:1px solid var(--line)}
+  .page-talk > .talk-list .talk-row {
+    grid-template-columns:auto minmax(190px,22%) minmax(0,1fr) 100px 30px;
+    border-radius:0;background:transparent;border-bottom:1px solid var(--line)
+  }
+  .page-talk > .talk-list .talk-row:hover {background:var(--raised)}
+  .page-talk > .talk-list .talk-who {flex-direction:column;gap:4px}
+  .page-talk > .talk-list .talk-portrait {grid-row:1}
+  .page-talk > .talk-list .talk-last {grid-area:1/3;font-size:16px}
+  .page-talk > .talk-list .talk-date {grid-area:1/4}
+  .page-talk > .talk-list .talk-count {grid-area:1/5}
+}
+@media(max-width:480px){
+  .page-talk .talk-row {gap:6px 10px;padding:12px}
+  .talk-row .talk-portrait {width:36px;height:36px;font-size:14px}
+  .talk-row .talk-portrait .logo {width:44px;height:auto}
 }

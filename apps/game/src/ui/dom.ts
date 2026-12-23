@@ -1,7 +1,18 @@
 /** A small DOM helper: h(tag, attrs, ...children). No framework. */
 import { inkOn, splitClub } from '../format';
-import type { ClubTag } from '../protocol';
+import type { ClubTag, Summary } from '../protocol';
 import { logoMark } from './logos';
+
+export function teamDate(date: string, title?: string): HTMLElement {
+  return h('time', { datetime: date, title }, new Date(date + 'T00:00:00Z').toLocaleDateString('en-GB',
+    { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }));
+}
+
+export function teamHeading(title: string, summary: Summary | null): HTMLElement {
+  return h('div', { class: 'page-head team-heading' }, h('h1', null, title),
+    summary?.date ? h('div', { class: 'team-date' }, logoMark(summary.userClub, 'm'),
+      teamDate(summary.date)) : null);
+}
 
 export type Child = Node | string | number | null | undefined | false;
 type Attrs = Record<string, string | number | boolean | null | undefined | EventListener>;

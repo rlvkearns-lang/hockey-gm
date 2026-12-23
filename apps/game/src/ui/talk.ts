@@ -8,7 +8,8 @@ import { askScout, failed, flying, isRefused, isWriting, sampleOf, setRefused, s
 import type { CardView, TalkLine } from '../protocol';
 import { autosave } from '../store';
 import type { App } from './app';
-import { h } from './dom';
+import { h, teamHeading } from './dom';
+import { logoMark } from './logos';
 import { carryDeal, isGone, tradeCard } from './trade-card';
 import { hasMark, waitMark } from './voice-wait';
 
@@ -24,12 +25,20 @@ export const askAbout = (app: App, prospect: string): (() => Promise<string | nu
   return null;
 };
 
+function portrait(who: string, name: string): HTMLElement {
+  const parts = name.trim().split(/\s+/);
+  const initials = (parts[0]?.[0] ?? '') + (parts.length > 1 ? parts.at(-1)?.[0] ?? '' : '');
+  return h('span', { class: 'talk-portrait', 'aria-hidden': 'true' },
+    who.startsWith('gm:') ? logoMark(who.slice(3), 'm') ?? initials : initials);
+}
+
 async function listPage(app: App, root: HTMLElement): Promise<void> {
   const v = await app.client.get({ kind: 'talkList' });
-  root.append(h(root.tagName === 'ASIDE' ? 'h2' : 'h1', null, 'Talk'));
+  root.append(root.tagName === 'ASIDE' ? h('h2', null, 'Talk') : teamHeading('Talk', v.threads.length ? app.summary : null));
   if (v.threads.length === 0) { root.append(h('div', { class: 'empty' }, 'No messages')); return; }
   root.append(h('ul', { class: 'talk-list' }, v.threads.map((t) => h('li', null,
     h('a', { class: `talk-row${t.waiting ? ' waiting' : ''}${t.unread > 0 ? ' unread' : ''}`, href: `#/talk/${encodeURIComponent(t.who)}`, 'data-who': t.who, ...(t.waiting ? { 'aria-description': 'Awaiting reply', title: 'Awaiting reply' } : {}) },
+      portrait(t.who, t.name),
       h('span', { class: 'talk-who' }, h('span', { class: 'talk-name' }, t.name), t.job === '' ? null : h('span', { class: 'talk-job' }, t.job)),
       h('span', { class: 'talk-date' }, t.date),
       t.unread > 0 ? h('span', { class: 'talk-count', 'aria-label': `${t.unread} unread` }, String(t.unread)) : null,
@@ -98,7 +107,10 @@ async function threadPage(app: App, root: HTMLElement, who: string, refreshList:
   const back = app.back ?? { hash: '#/talk', label: 'Talk' };
   let v = await app.client.get({ kind: 'talkThread', who });
   const body = h('div', { class: 'thread' });
-  root.append(h('p', { class: 'back' }, h('a', { href: back.hash }, '\u2039 ', back.label)), h('div', { class: 'thread-head' }, h('h1', null, v.name), v.job === '' ? null : h('div', { class: 'thread-job' }, v.job)), body);
+  root.append(h('p', { class: 'back' }, h('a', { href: back.hash }, '‹ ', back.label)),
+    h('div', { class: 'thread-head' }, portrait(who, v.name),
+      h('div', null, h('h1', null, who.startsWith('gm:') ? h('a', { href: '#/trades/' + encodeURIComponent(who.slice(3)) }, v.name) : v.name),
+        v.job === '' ? null : h('div', { class: 'thread-job' }, v.job))), body);
 
   const toEnd = (): void => { try { (body.lastElementChild as HTMLElement | null)?.scrollIntoView({ block: 'end' }); } catch { /* no layout */ } };
   /** The offers this page has learned are gone (their man has moved on): their cards read lapsed whatever the worker still lists. */

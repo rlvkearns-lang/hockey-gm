@@ -5,7 +5,8 @@
 import { capM, money, splitClub, termsText } from '../format';
 import type { AwardPickView, OffseasonView } from '../protocol';
 import type { App } from './app';
-import { chip, clubLink, h, kv, playerLink, potStars, section } from './dom';
+import { bannerColour, chip, clubLink, h, kv, playerLink, potStars, section } from './dom';
+import { logoMark } from './logos';
 import { prospectHref } from './prospects';
 import { sortableTable, type Column } from './table';
 
@@ -192,7 +193,7 @@ function leftTable(list: Left[]): HTMLElement {
   return sortableTable<Left>(cols, list, { class: 'compact os-left-tbl' });
 }
 
-export async function offseasonPage(app: App, root: HTMLElement): Promise<void> {
+export async function offseasonPage(app: App, root: HTMLElement, args: string[] = []): Promise<void> {
   const v: OffseasonView = await app.client.get({ kind: 'offseason' });
   // The same one next step as the top bar: the lottery, the draft, then the season.
   const step = app.summary?.summer ?? 'ready';
@@ -207,11 +208,14 @@ export async function offseasonPage(app: App, root: HTMLElement): Promise<void> 
   const nick = (c: { id: string; name: string }) => splitClub(c.name).nick;
 
   const head = h('header', { class: 'os-head' },
-    h('div', { class: 'mono-line' }, `${v.season} · Champion`),
-    h('h1', { class: 'os-title' },
-      h('span', { class: 'os-champ' }, chip(v.champion.id), ' ', nick(v.champion)),
-      h('span', { class: 'pre' }, 'over'),
-      h('span', { class: 'os-finalist' }, chip(v.finalist.id), ' ', nick(v.finalist))));
+    h('div', null,
+      h('a', { class: 'mono-line', href: '#/playoffs' }, `${v.season} · Champion ›`),
+      h('h1', { class: 'os-title' },
+        h('span', { class: 'os-champ' }, logoMark(v.champion.id, 'l'), nick(v.champion)),
+        h('span', { class: 'pre' }, 'over'),
+        h('span', { class: 'os-finalist' }, logoMark(v.finalist.id, 'm'), nick(v.finalist)))),
+    h('div', { class: 'os-foot' }, start()));
+  bannerColour(head, v.champion.id);
 
   const awards = awardsBlock(v);
   const mine = section('Your team',
@@ -230,11 +234,25 @@ export async function offseasonPage(app: App, root: HTMLElement): Promise<void> 
   const market = signedList.length === 0 && leftList.length === 0 ? null : h('div', { class: 'os-two' },
     signedList.length === 0 ? null : (() => { const e = section('Signed', signedTable(signedList)); e.classList.add('os-signed'); return e; })(),
     leftList.length === 0 ? null : (() => { const e = section('Left', leftTable(leftList)); e.classList.add('os-left'); return e; })());
-  root.append(head, ...(steps === null ? [] : [steps]), ...(awards === null ? [] : [awards]), ...movesBlock(v.moves), mine,
-    ...(v.drafted === undefined ? [] : [section('Draft class', draftedTable(v.drafted))]),
-    retired, ...(released === null ? [] : [released]),
-    ...(over ? [h('div', { class: 'os-two' }, section('Risers', movers(v.risers, 'up')), section('Fallers', movers(v.fallers, 'down'))), section('New players', rookieTable(v.rookies))] : []),
-    section('Re-signed', resignedTable(v.resigned)),
-    ...(market === null ? [] : [market]),
-    h('div', { class: 'os-foot' }, start()));
+  const moves = movesBlock(v.moves);
+  const tabs = [{ key: 'team', label: 'Team' }];
+  if (awards) tabs.push({ key: 'awards', label: 'Awards' });
+  if (moves.length) tabs.push({ key: 'moves', label: 'Trades & signings' });
+  const active = tabs.find(t => t.key === args[0])?.key ?? 'team';
+  const nav = h('nav', { class: 'tabs season-tabs', 'aria-label': 'Season review' },
+    ...tabs.map(t => h('a', { href: t.key === 'team' ? '#/offseason' : '#/offseason/' + t.key,
+      'aria-current': t.key === active ? 'page' : null }, t.label)));
+  mine.classList.add('os-record');
+  const team = h('div', { class: 'os-team', hidden: active !== 'team' }, mine,
+    v.drafted === undefined ? null : section('Draft class', draftedTable(v.drafted)),
+    retired, released,
+    over ? h('div', { class: 'os-two' }, section('Risers', movers(v.risers, 'up')), section('Fallers', movers(v.fallers, 'down'))) : null,
+    over ? section('New players', rookieTable(v.rookies)) : null,
+    section('Re-signed', resignedTable(v.resigned)), market);
+  root.append(head);
+  if (steps) root.append(steps);
+  if (tabs.length > 1) root.append(nav);
+  if (awards) root.append(h('div', { hidden: active !== 'awards' }, awards));
+  if (moves.length) root.append(h('div', { hidden: active !== 'moves' }, ...moves));
+  root.append(team);
 }

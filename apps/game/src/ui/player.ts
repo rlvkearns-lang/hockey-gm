@@ -250,7 +250,7 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
       h('div', { class: 'pl-id pl-profile retired' }, banner,
         h('div', { class: 'kvs alumni-facts' }, kv('Status', status), kv('Team', clubLink(v.club, true)), draftedFact(v.drafted)),
         profileViews(null, [['Career', section('Seasons', careerBlock(v))],
-          ['Transactions', historyBlock(v)], ['Awards', awardsBlock(v)]])));
+          ['Awards', awardsBlock(v)], ['Transactions', historyBlock(v)]])));
     return;
   }
 
@@ -312,7 +312,7 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
     h('p', { class: 'back' }, h('a', { href: app.from?.hash ?? (v.freeAgent !== undefined ? '#/free-agents' : v.mine ? '#/roster' : `#/club/${v.club}`) }, '‹ ', app.from?.label ?? (v.freeAgent !== undefined ? 'Free agents' : v.mine ? 'Your team' : clubName(v.club)))),
     h('div', { class: 'pl-id pl-profile' }, banner, profileViews(seasonStrip(v, app.summary?.season), [
       ['Overview', overview(v, head)], ['Attributes', ratings], ['Game log', log],
-      ['Career', seasons], ['Contract', v.freeAgent ? null : contractBlock(v.contract)],
-      ['Transactions', historyBlock(v)], ['Awards', awardsBlock(v)],
+      ['Career', seasons], ['Awards', awardsBlock(v)],
+      ['Contract', v.freeAgent ? null : contractBlock(v.contract)], ['Transactions', historyBlock(v)],
     ])));
 }

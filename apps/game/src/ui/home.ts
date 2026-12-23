@@ -5,7 +5,7 @@
 import { dayHead, ord, initialName, monthDay, record } from '../format';
 import type { HomeView, Leader, ScorerRow } from '../protocol';
 import type { App } from './app';
-import { clubHref, clubName, h, playerLink, shortName } from './dom';
+import { clubHref, clubName, h, playerLink, shortName, teamDate } from './dom';
 import { logoMark } from './logos';
 import { presetStats } from './stats';
 import { boxHref, outcomeOf, resultCell, resultLetter, suffix } from './games';
@@ -88,9 +88,9 @@ function headline(v: HomeView): HTMLElement {
     const when = m.game.date === v.summary.date ? 'Today' : `Next game · ${dayHead(m.game.date)}`;
     return h('section', { class: 'panel next-game' },
       topRow(v, m.game.label ? `${when} · ${m.game.label}` : when, false),
-      ...[m.game.away, m.game.home].map((club, i) =>
+      h('div', { class: 'matchup-marks' }, ...[m.game.away, m.game.home].map((club, i) =>
         h('a', { class: 'fixture', href: '#/schedule', title: clubName(club) },
-          logoMark(club, 'l'), h('strong', null, club), h('span', null, i ? m.homeRecord : m.awayRecord))),
+          logoMark(club, 'l'), h('strong', null, club), h('span', null, i ? m.homeRecord : m.awayRecord)))),
       h('div', { class: 'form-five' }, 'Last five', ...v.last5.games.map(g => {
         const o = outcomeOf(g, v.summary.userClub);
         return h('a', { href: boxHref(g.id), title: monthDay(g.date) }, o ? resultLetter(o) : '–');
@@ -285,8 +285,7 @@ export async function homePage(app: App, root: HTMLElement): Promise<void> {
     ['Against / GP', team?.gp ? (team.ga / team.gp).toFixed(2) : '—'], ['Goal diff', team?.diff ?? '—']] as const;
   root.append(h('div', { class: 'club-title' }, h('h1', null, shortName(me)),
     h('span', null, h('span', { class: 'season-tag' }, v.summary.season), ' · ', record(r.w,r.l,r.otl), r.gp ? '　/　' + ord(v.summary.divisionRank) + ' ' + v.divisionName : ''),
-    h('time', { title: v.summary.season }, new Date(v.from + 'T00:00:00Z').toLocaleDateString('en-GB',
-      { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }))),
+    teamDate(v.from, v.summary.season)),
     weekStrip(app, v, me),
     h('div', { class: 'home-grid' },
       h('div', { class: 'col' }, headline(v)),
