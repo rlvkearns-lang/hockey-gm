@@ -362,3 +362,9 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [x] #/game/:id adapted from Performance p. 1. Paired period totals with Three stars and scoring with team totals. Kept penalties, shootout, individual tables and summary-only reports. Team names wrap on phones.
 - [x] Chromium standalone after three weeks from a fresh Vancouver season. Opened from Home, checked dark/light at 1440/1024/390/320 and followed a star to his profile. Game typecheck, standalone build, four box tests and two selected boot tests passed.
 - [ ] Check shootout and archived summary layouts in browser. Remaining routes, gameplay dependencies and full checks pending.
+
+### Dec 21 · Tactics
+- Integrated season 96702f394e03742a76804fa4d8af4aed20ffa531 unchanged on recheck. Continued #2 from 4ec4f26. Open #1 cap panels, #3 roadmap, #4–5 packages and portraits, #6 draft order and #7 search remain separate.
+- [x] #/tactics extrapolated from Team-Colours p. 3. Team logo, team navigation, current control and reset above the forecheck comparison. Effect arrows wrap with their stats.
+- [x] Standalone Chromium, fresh Vancouver games in dark/light at 1440/1024/390/320. Checked pointer and keyboard changes, reset to coach and return to Lines. Four selected tests, game typecheck and standalone build passed.
+- [ ] Remaining route reviews, gameplay dependencies and full suite pending.
