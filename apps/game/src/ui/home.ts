@@ -54,7 +54,7 @@ function weekStrip(app: App, v: HomeView, me: string): HTMLElement {
     const opponent = g && (home ? g.away : g.home);
     const label = opponent ? (home ? 'Home vs ' : 'At ') + shortName(opponent) : 'No game';
     const inside = [
-      h('span', { class: 'dn' }, today ? `${dayHead(date)} · today` : dayHead(date)),
+      h('time', { class: 'dn', datetime: date }, dayHead(date).replace(' ', '\n'), today ? h('span', { class: 'sr-only' }, ' · today') : null),
       h('b', { title: label, 'aria-label': label }, opponent ? [logoMark(opponent), (home ? '' : '@ ') + opponent] : '—'),
       h('span', { class: 'de' }, g !== undefined && g.score !== undefined ? resultCell(g, me) : under)];
     const cls = `wd${today ? ' today' : ''}${g === undefined ? ' idle' : ''}`;
@@ -67,7 +67,7 @@ function weekStrip(app: App, v: HomeView, me: string): HTMLElement {
     act.replaceChildren(...(date === null ? [] : [h('button', { type: 'button', class: 'primary', onclick: () => { void app.sim({ date }); } }, `Sim to ${monthDay(date)}`)]));
   };
   return h('div', { class: 'week-wrap', onkeydown: ((e: KeyboardEvent) => { if (e.key === 'Escape' && picked !== null) select(null); }) as EventListener },
-    h('nav', { class: 'week', 'aria-label': 'The next seven days' }, ...cells.map((c) => c.el)), act);
+    h('div', { class: 'week-days' }, h('nav', { class: 'week', 'aria-label': 'The next seven days' }, ...cells.map((c) => c.el))), act);
 }
 
 /** The panel's heading with the user's own team's large mark beside it. */
@@ -110,10 +110,16 @@ function lastGame(v: HomeView): HTMLElement | null {
   if (v.last === null || v.matchup === null) return null;
   const g = v.last;
   const o = outcomeOf(g, v.summary.userClub);
+  const home = g.home === v.summary.userClub;
+  const [us, them] = home ? [g.home, g.away] : [g.away, g.home];
+  const score = g.score!;
+  const [gf, ga] = home ? [score.home, score.away] : [score.away, score.home];
+  const label = `${monthDay(g.date)} · ${clubName(us)} ${gf} ${home ? 'vs' : 'at'} ${clubName(them)} ${ga}${suffix(g)}`;
+  const side = (id: string, goals: number) => h('span', { class: 'fin' }, logoMark(id), `${id} ${goals}`);
   return h('section', { class: 'panel last-game' },
-    h('h2', null, `Last game · ${monthDay(g.date)}`),
-    h('div', { class: 'result-line' }, o === null ? null : resultLetter(o, true),
-      h('a', { class: 'lastline', href: boxHref(g.id) }, ...finalNodes(g), suffix(g))));
+    h('h2', null, 'Last game', h('time', { class: 'last-date', datetime: g.date }, monthDay(g.date))),
+    h('a', { class: 'result-line lastline', href: boxHref(g.id), title: label, 'aria-label': label },
+      o === null ? null : resultLetter(o), side(us, gf), home ? 'vs' : '@', side(them, ga), suffix(g)));
 }
 
 function news(v: HomeView): HTMLElement {

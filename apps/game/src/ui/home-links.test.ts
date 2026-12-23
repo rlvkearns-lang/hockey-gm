@@ -81,3 +81,32 @@ describe('Home headings', () => {
     expect(a.getAttribute('href')).toBe('#/standings');
   });
 });
+
+describe('Home results and week strip', () => {
+  it.each([true, false])('keeps the user team first in a shootout loss, home game %s', async (atHome) => {
+    const last = { ...home.last!, home: atHome ? 'VAN' : 'SEA', away: atHome ? 'SEA' : 'VAN',
+      score: atHome ? { home: 2, away: 3 } : { home: 3, away: 2 }, decidedIn: 'shootout' as const };
+    const root = document.createElement('div');
+    const client = { get: async () => ({ ...home, last }) };
+    await homePage({ ...app, client } as unknown as App, root);
+    const score = root.querySelector('.lastline')!;
+    expect(score.getAttribute('href')).toBe('#/game/' + encodeURIComponent(last.id));
+    expect([...score.querySelectorAll('.fin')].map(el => el.textContent)).toEqual(['VAN 2', 'SEA 3']);
+    expect(score.querySelector('.rl')?.textContent).toBe('OTL');
+    expect(score.getAttribute('aria-label')).toContain(atHome ? '2 vs ' : '2 at ');
+    expect(score.getAttribute('aria-label')).toMatch(/3 SO$/);
+  });
+
+  it('keeps Sim to outside the scrolling days and clears it on Escape', async () => {
+    const root = await drawHome();
+    const strip = root.querySelector('.week-days')!;
+    expect(strip.querySelectorAll('.wd')).toHaveLength(7);
+    const day = strip.querySelectorAll<HTMLButtonElement>('button.wd')[5]!;
+    day.click();
+    expect(day.getAttribute('aria-pressed')).toBe('true');
+    expect(strip.querySelector('.week-act')).toBeNull();
+    expect(root.querySelector('.week-act button')).not.toBeNull();
+    day.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(root.querySelector('.week-act button')).toBeNull();
+  });
+});
