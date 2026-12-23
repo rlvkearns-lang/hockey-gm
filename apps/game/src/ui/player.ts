@@ -5,12 +5,12 @@ import { showPhotos } from './settings';
  * The back link returns to the page he was opened from.
  */
 import { logoMark } from './logos';
-import { capM, decimal, dateShort, inkOn, monthDay, money, pct3, signed, termsText, toi } from '../format';
+import { capM, decimal, dateShort, monthDay, money, pct3, signed, termsText, toi } from '../format';
 import type { Contract, ContractYear } from '@hockey/league';
 import type { CareerRow, GameLogRow, PlayerView } from '../protocol';
 import type { App } from './app';
 import { clauseBadge, endBadge } from './badges';
-import { clubTag, clubLink, clubName, h, kv, potStars, section, stars, trendMark } from './dom';
+import { bannerColour, clubLink, clubName, h, kv, potStars, section, stars, trendMark } from './dom';
 import { carryMan } from './trade-card';
 import { boxHref, resultLetter } from './games';
 import { sortableTable, type Column } from './table';
@@ -231,14 +231,6 @@ function profileViews(strip: HTMLElement | null, views: [string, HTMLElement | n
     content.append(panel);
   }
   return h('div', { class: 'pl-views' }, nav, strip, content);
-}
-
-function bannerColour(banner: HTMLElement, team: string): void {
-  const colour = clubTag(team)?.colour;
-  if (colour) {
-    banner.style.setProperty('--club', colour);
-    if (inkOn(colour) === '#111') banner.style.setProperty('--club-weight', '40%');
-  }
 }
 
 export async function playerPage(app: App, root: HTMLElement, args: string[]): Promise<void> {

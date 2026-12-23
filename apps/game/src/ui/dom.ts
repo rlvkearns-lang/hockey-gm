@@ -74,6 +74,14 @@ export function link(href: string, ...children: Child[]): HTMLAnchorElement {
   return h('a', { href }, ...children);
 }
 
+export function bannerColour(banner: HTMLElement, team: string): void {
+  const colour = clubTag(team)?.colour;
+  if (colour) {
+    banner.style.setProperty('--club', colour);
+    if (inkOn(colour) === '#111') banner.style.setProperty('--club-weight', '40%');
+  }
+}
+
 export function section(title: string, ...children: (Child | Child[])[]): HTMLElement {
   return h('section', { class: 'panel' }, h('h2', null, title), ...children);
 }

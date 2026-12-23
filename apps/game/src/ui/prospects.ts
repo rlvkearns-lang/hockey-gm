@@ -12,6 +12,7 @@ import { autosave } from '../store';
 import { askAbout } from './talk';
 import type { App } from './app';
 import { h, stars } from './dom';
+import { logoMark } from './logos';
 import { gemMark, gradeTag, prospectPanel, sentText } from './prospect-panel';
 import { sortableTable, type Column } from './table';
 
@@ -133,7 +134,7 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
     { key: 'gp', label: 'GP', title: 'Games played', value: (r) => r.gp, render: (r) => (noGames(r) ? DASH : r.gp), class: 'c-n' },
     { key: 'g', label: 'G', title: 'Goals', value: (r) => (skater(r) ? r.g : -1), render: (r) => (skater(r) ? cell(r, r.g) : DASH), class: 'c-n' },
     { key: 'a', label: 'A', title: 'Assists', value: (r) => (skater(r) ? r.a : -1), render: (r) => (skater(r) ? cell(r, r.a) : DASH), class: 'c-n' },
-    { key: 'p', label: 'P', title: 'Points; a goalie shows save percentage', value: (r) => (r.position === 'G' ? r.savePct ?? 0 : r.p), render: (r) => (noGames(r) ? DASH : r.position === 'G' ? pct3(r.savePct ?? 0) : r.p), class: 'strong c-p' },
+    { key: 'p', label: 'P', title: 'Points; a goalie shows save percentage', value: (r) => (r.position === 'G' ? r.savePct ?? 0 : r.p), render: (r) => (noGames(r) ? DASH : r.position === 'G' ? cell(r, r.savePct, pct3) : r.p), class: 'strong c-p' },
     { key: 's', label: 'S', title: 'Shots', value: (r) => (skater(r) ? r.s ?? -1 : -1), render: (r) => (skater(r) ? cell(r, r.s) : DASH), class: 'c-s' },
     { key: 'pm', label: '+/−', title: 'Plus-minus', value: (r) => (skater(r) ? r.plusMinus ?? -99 : -99), render: (r) => (skater(r) ? cell(r, r.plusMinus, signed) : DASH), class: 'c-pm' },
     { key: 'pim', label: 'PIM', title: 'Penalty minutes', value: (r) => r.pim ?? -1, render: (r) => (r.pim === null || noGames(r) ? DASH : r.pim), class: 'c-pim' },
@@ -225,7 +226,7 @@ export function prospectBoard(app: App, rows: ProspectRow[], state: BoardState, 
         },
         ...trips(id, () => row, async () => { const fresh = await app.client.get({ kind: 'prospectPanel', id }); if (mine === asked) paint(fresh); }),
         ...(opts.onDraft !== undefined && row !== undefined ? { onDraft: () => opts.onDraft!(row) } : {}),
-        ...(wide() ? {} : { onClose: close }),
+        onClose: close,
       }));
       side.classList.add('open');
     };
@@ -265,6 +266,6 @@ export async function prospectsPage(app: App, root: HTMLElement, args: string[])
   picker.addEventListener('change', () => app.go(`#/prospects/${encodeURIComponent(picker.value)}`));
   const leagues = [...new Set(v.rows.map((r) => r.league))].sort((a, b) => a.localeCompare(b));
   root.append(
-    h('div', { class: 'page-head' }, h('h1', null, 'Prospects'), h('div', { class: 'filters head-picker' }, h('label', null, h('span', null, 'Team'), picker))),
+    h('div', { class: 'page-head' }, h('h1', null, 'Prospects'), h('div', { class: 'filters head-picker' }, logoMark(v.club, 'm'), picker)),
     prospectBoard(app, v.rows, state, { mode: 'pick', leagues }));
 }

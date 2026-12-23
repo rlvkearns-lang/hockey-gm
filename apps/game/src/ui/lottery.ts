@@ -45,17 +45,20 @@ export function lotteryList(v: DraftDayView): HTMLElement {
 /** "Reveal" and "Reveal all" while places are hidden; nothing once all are turned over. */
 export function revealButtons(app: App, v: DraftDayView, then: (b: DraftBoardView) => void): HTMLElement[] {
   if (v.lottery.length >= v.lotteryOf || v.at > 0 || v.done) return [];
-  let busy = false;
   const go = (all: boolean) => async () => {
-    if (busy) return;
-    busy = true;
-    await runDraft(app, () => app.client.lotteryReveal(all), then);
-    busy = false;
+    if (buttons.some(button => button.disabled)) return;
+    for (const button of buttons) button.disabled = true;
+    try {
+      await runDraft(app, () => app.client.lotteryReveal(all), then);
+    } finally {
+      for (const button of buttons) button.disabled = false;
+    }
   };
-  return [
+  const buttons: HTMLButtonElement[] = [
     h('button', { type: 'button', class: 'primary', 'data-act': 'reveal', onclick: go(false) }, 'Reveal'),
     h('button', { type: 'button', 'data-act': 'reveal-all', onclick: go(true) }, 'Reveal all'),
   ];
+  return buttons;
 }
 
 /**

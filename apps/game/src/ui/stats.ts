@@ -128,7 +128,7 @@ export async function statsPage(app: App, root: HTMLElement, args: string[]): Pr
   filters.append(toggle);
   const pager = h('div', { class: 'pager' });
   root.append(h('div', { class: 'page-head' }, h('h1', null, 'Stats'),
-    app.summary ? h('div', { class: 'stats-date' }, logoMark(app.summary.userClub, 'm'),
+    app.summary?.date ? h('div', { class: 'stats-date' }, logoMark(app.summary.userClub, 'm'),
       h('time', { datetime: app.summary.date }, dateShort(app.summary.date))) : null, tabs), filters, note, out, pager);
 
   // Replies can land out of order (two quick clicks): only the newest request's reply is drawn.

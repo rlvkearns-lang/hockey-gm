@@ -1,3 +1,9 @@
+/* Team-Colours uses a brighter tint for links and the primary for solid fills.
+   Keep the mixed colour fallback for browsers without relative colours. */
+@supports (color:oklch(from blue 0.81 c h)) {
+  :root {--accent:oklch(from var(--team) 0.81 min(c, 0.12) h)}
+  :root[data-theme="light"] {--accent:oklch(from var(--team) 0.43 min(c, 0.14) h)}
+}
 .mast {display:none}
 .advance {position:relative; margin-left:auto}
 .advance summary {list-style:none; cursor:pointer; background:var(--team); color:var(--team-ink,#111); box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--text) 22%,transparent); text-align:center; padding:12px clamp(20px,2.4vw,38px); border-radius:6px; font-weight:700}
@@ -27,7 +33,6 @@
 .week-wrap .de:empty {display:none}
 .home-grid .fixture {display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:16px; margin-block:20px; color:var(--muted)}
 .fixture strong {font:700 clamp(28px,10cqw,48px) var(--serif); color:var(--text)}
-.fixture .logo {width:min(18cqw,84px); height:min(18cqw,84px)}
 .home-grid .col .next-game {background:var(--raised); margin:0; border:0; box-shadow:none; padding:clamp(16px,2vw,28px)}
 .home-grid .col h2 {font:600 clamp(18px,1.65vw,26px) var(--serif); text-transform:none; letter-spacing:normal; color:var(--text)}
 .form-five,.home-grid .next-game .last-game {display:flex; align-items:center; gap:6px; flex-wrap:wrap; padding:14px 0; margin:0; border:0; color:var(--muted)}
@@ -62,9 +67,16 @@
 .advance-note {font-size:13px; color:var(--muted); max-width:230px}
 .advance .sim {width:min(250px,78vw)}
 .home-grid .next-game .lastline {font:600 15px var(--sans)}
-.home-grid .fixture .logo-l {width:min(18cqw,84px); height:min(18cqw,84px); max-width:none}
+/* The inline SVGs include side margins in a 3:2 viewBox. */
+.home-grid .fixture .logo-l {width:min(27cqw,120px); height:auto; margin-inline:max(-4cqw,-18px); max-width:none}
 .home-grid .next-game .last-game {padding-bottom:24px}
-.week-wrap .wd .logo {height:26px; width:30px}
+.week-wrap .wd .logo {height:32px; width:48px; margin:-3px -2px -3px 0}
+@media(min-width:1151px){
+  .home-grid .fixture strong {font-size:clamp(38px,11cqw,48px)}
+  .home-grid .col .r-div {padding-block:4px}
+  .home-grid .col .r-pl {padding-block:9px}
+  .page-home .ticker {background:transparent; border-top:1px solid var(--line); padding:18px 0; margin-top:24px}
+}
 
 /* Team-Colours, Lineup. Keep slot and lock controls together when pairs stack. */
 .lines .even-board .group {min-width:0; background:none; border:0; padding:0; margin:0}
@@ -461,4 +473,104 @@
   .tactic-options .choice {padding:14px}
   .tactic-control {display:grid;grid-template-columns:1fr auto;gap:4px}
   .tactic-control button {grid-area:1/2/3/3}
+}
+
+/* Prospects share the standings table hierarchy and player profile banner. */
+main:has(.page-prospects,.page-draft) {padding-inline:var(--pad)}
+:is(.page-prospects,.page-draft,.page-lottery) .page-head {align-items:center; margin-bottom:12px}
+:is(.page-prospects,.page-draft,.page-lottery) .page-head h1 {font:600 clamp(30px,3.2vw,46px) var(--serif); margin:0}
+.page-prospects .head-picker {align-items:center; flex-wrap:nowrap; margin:0; gap:12px}
+.page-prospects .head-picker .logo {width:44px; height:42px}
+:is(.page-prospects,.page-draft) .pboard {column-gap:20px}
+@media(min-width:1280px){
+  :is(.page-prospects,.page-draft) .pboard:has(.pb-side:empty) {grid-template-columns:minmax(0,1fr);grid-template-areas:"controls" "table"}
+}
+:is(.page-prospects,.page-draft) .pb-controls {gap:18px}
+:is(.page-prospects,.page-draft) .pb-controls .pb-views {flex-basis:100%}
+:is(.page-prospects,.page-draft) .pb-table {min-width:0}
+:is(.page-prospects,.page-draft) table.prospects :is(th,td) {padding-block:11px}
+/* Keep the pick column at the offset used by the sticky name, even on phones. */
+:is(.page-prospects,.page-draft) table.prospects .stick.c-pick {padding-left:10px; width:64px!important}
+:is(.page-prospects,.page-draft) .pb-table table.prospects .stick.c-name {
+  width:clamp(114px,14vw,215px)!important; min-width:0!important; max-width:none!important; padding-right:10px;
+}
+:is(.page-prospects,.page-draft) table.prospects .c-pos {width:52px; padding-left:10px}
+:is(.page-prospects,.page-draft) table.prospects .c-type {width:64px}
+:is(.page-prospects,.page-draft) table.prospects .c-seen {width:54px}
+:is(.page-prospects,.page-draft) table.prospects .c-comp {padding-left:18px}
+:is(.page-prospects,.page-draft) table.prospects .c-lg {width:auto}
+:is(.page-prospects,.page-draft) table.prospects {min-width:820px}
+:is(.page-prospects,.page-draft) table.prospects tr.sel td {background:color-mix(in srgb,var(--accent) 12%,var(--bg));color:var(--accent)}
+:is(.page-prospects,.page-draft) table.prospects tr:not(.sel) .plink {color:var(--text)}
+:is(.page-prospects,.page-draft) table.prospects .plink:hover {text-decoration:underline}
+:is(.page-prospects,.page-draft) .pb-side {top:160px;max-height:calc(100dvh - 176px);scroll-margin-top:160px}
+:is(.page-prospects,.page-draft) .pb-side .pp,.page-prospect .prospect-grid > *,.page-prospect > section.panel {
+  min-width:0; background:var(--raised); border:0; border-radius:10px; padding:clamp(14px,1.5vw,22px);
+}
+:is(.page-prospects,.page-draft) .pb-controls .pb-views,:is(.page-prospects,.page-draft,.page-prospect) .pp-tabs {gap:32px; border-bottom:1px solid var(--line)}
+:is(.page-prospects,.page-draft) .pb-controls .pb-views .tb,:is(.page-prospects,.page-draft,.page-prospect) .pp-tabs .tb {
+  background:transparent; color:var(--muted); font:600 16px var(--sans); padding:8px 0 12px;
+  border:0; border-bottom:2px solid transparent; margin:0 0 -1px;
+}
+:is(.page-prospects,.page-draft) .pb-controls .pb-views .tb[aria-pressed=true],:is(.page-prospects,.page-draft,.page-prospect) .pp-tabs .tb[aria-pressed=true] {
+  color:var(--accent);border-color:currentColor;
+}
+:is(.page-prospects,.page-draft,.page-prospect) .pp-name {overflow-wrap:anywhere}
+:is(.page-prospects,.page-draft,.page-prospect) .pp .pp-send {background:var(--team);color:var(--team-ink);font-weight:600;border-radius:5px;min-height:38px}
+.page-prospect .pr-header {
+  background:color-mix(in srgb,var(--club,var(--team)) var(--club-weight,96%),#071328);
+  border:0; color:white; padding:20px 3%; margin-bottom:16px;
+}
+.page-prospect .pr-header :is(.muted,.mono-line,.pr-rights,.pr-pick) {color:#e6efff}
+.page-prospect .pr-identity {gap:clamp(10px,2.5vw,42px);overflow-wrap:anywhere}
+.page-prospect .pr-identity h1 {font:600 clamp(26px,3.2vw,48px)/1.2 var(--serif); margin:4px 0}
+.page-prospect .pr-rights .logo {width:clamp(56px,8vw,118px); height:auto}
+.page-prospect .pr-season {text-align:center}
+.page-prospect .pr-numbers {gap:4vw}
+.page-prospect .pr-stat b {font:600 clamp(20px,2vw,30px) var(--serif)}
+.page-prospect .prospect-grid {gap:16px;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr)}
+.page-prospect .panel > h2,.page-prospect .pp h2.pp-name {font:600 23px var(--serif);letter-spacing:0;text-transform:none;color:var(--text)}
+.page-prospect .panel > h2 {margin:0 0 14px}
+.page-prospect .pp-title {order:-1}
+:is(.page-prospect,.page-prospects,.page-draft) .pp-stars {flex-wrap:wrap}
+:is(.page-prospect,.page-prospects,.page-draft) .pp-num i {white-space:normal;line-height:1.3}
+:is(.page-prospect,.page-prospects,.page-draft) .pp-scout {overflow-wrap:anywhere}
+@media(max-width:380px){
+  :is(.page-prospect,.page-prospects,.page-draft) .pp-nums {column-gap:6px}
+  :is(.page-prospect,.page-prospects,.page-draft) .pp-num i {font-size:11px}
+}
+/* The panel headline already carries the unscouted status. */
+:is(.page-prospect,.page-prospects) .pp-stars:has(.pp-q:only-child),
+:is(.page-prospect,.page-prospects) .pp-unscouted:has(+ .pp-trip) {display:none}
+@media(max-width:1279px){
+  :is(.page-prospects,.page-draft) .pb-side {max-height:none}
+  :is(.page-prospects,.page-draft) table.prospects {min-width:780px}
+}
+@media(max-width:760px){
+  .page-prospect .prospect-grid {grid-template-columns:minmax(0,1fr)}
+  .page-prospect .card-panel {grid-row:1}
+  :is(.page-prospects,.page-draft) .pb-controls {gap:12px}
+  :is(.page-prospects,.page-draft) .pb-controls select {min-width:0; flex:1 1 120px}
+  :is(.page-prospects,.page-draft) .pb-controls .filters {width:100%}
+}
+.page-draft table.prospects :is(.stick.c-rk,.stick.c-our) {width:29px!important}
+.page-draft .head-title,.page-lottery .head-title {flex-wrap:wrap;gap:6px 16px}
+:is(.page-draft,.page-lottery) .draft-bar {background:var(--raised); padding:16px; margin:16px 0; border:0; border-radius:10px}
+:is(.page-draft,.page-lottery) .clock-main {font:600 22px var(--serif)}
+:is(.page-draft,.page-lottery) .clock-main .logo {width:34px; height:28px}
+.page-draft .picks .pk-from {grid-column:2;grid-row:2}
+.page-draft .picks .pk-man {white-space:normal;overflow-wrap:anywhere}
+.page-draft .picks-panel h2 {font:600 20px var(--serif);text-transform:none;color:var(--text);letter-spacing:0}
+.page-lottery {max-width:980px; margin-inline:auto}
+.page-lottery .lottery {max-width:none}
+.page-lottery .lottery li {padding:9px 16px; align-items:center; min-height:50px; gap:16px}
+.page-lottery .lot-name {white-space:normal;overflow-wrap:anywhere}
+.page-lottery .lot-name .chip {margin-right:10px}
+.page-lottery .lot-name .logo {width:44px;height:32px}
+.page-lottery .lottery li.mine {background:color-mix(in srgb,var(--accent) 12%,var(--bg));box-shadow:inset 4px 0 var(--accent);font-weight:600}
+@media(max-width:760px){
+  .page-lottery .lottery li {padding-inline:6px; grid-template-columns:2em minmax(0,1fr) auto; gap:10px}
+  .page-lottery .lot-name .logo {width:32px;height:24px}
+  .page-lottery .lot-held {display:block}
+  .page-draft .clock-timer.rival {flex-wrap:wrap}
 }
