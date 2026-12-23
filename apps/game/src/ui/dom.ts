@@ -9,8 +9,8 @@ export function teamDate(date: string, title?: string): HTMLElement {
 }
 
 export function teamHeading(title: string, summary: Summary | null): HTMLElement {
-  return h('div', { class: 'page-head team-heading' }, h('h1', null, title),
-    summary?.date ? h('div', { class: 'team-date' }, logoMark(summary.userClub, 'm'),
+  return h('div', { class: 'page-head page-team-heading' }, h('h1', null, title),
+    summary?.date ? h('div', { class: 'page-team-date' }, logoMark(summary.userClub, 'm'),
       teamDate(summary.date)) : null);
 }
 
@@ -51,6 +51,12 @@ export function setClubTags(list: ClubTag[]): void {
 }
 export const clubTag = (id: string): ClubTag | undefined => tags.get(id);
 export const clubName = (id: string): string => tags.get(id)?.name ?? id;
+
+// Keep historical names intact. Only an exact team name gets a current crest.
+export function teamMarkByName(name: string): HTMLElement {
+  const team = [...tags.values()].find(t => t.name === name);
+  return h('span', { class: 'history-team' }, team ? logoMark(team.id, 'm') : null, name);
+}
 
 /**
  * The club as a headline or a table row names it: its city ("Edmonton"), or its nickname ("Oilers") with `nick`; the

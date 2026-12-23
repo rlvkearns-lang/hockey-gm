@@ -294,7 +294,7 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
     ] : [
       { key: 'g', label: 'G', value: (r: GameLogRow) => r.g },
       { key: 'a', label: 'A', value: (r: GameLogRow) => r.a },
-      { key: 'p', label: 'P', value: (r: GameLogRow) => r.g + r.a },
+      { key: 'p', label: 'PTS', value: (r: GameLogRow) => r.g + r.a },
       { key: 'pm', label: '+/−', value: (r: GameLogRow) => r.plusMinus, render: (r: GameLogRow) => signed(r.plusMinus) },
       { key: 's', label: 'S', value: (r: GameLogRow) => r.shots },
       { key: 'pim', label: 'PIM', value: (r: GameLogRow) => r.pim },

@@ -8,18 +8,22 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [ ] Verify selected colours, contrast, fonts, team logos, G/A/PTS, goalie GP/SV%/GAA and chemistry across phases
 - [ ] Player banner and headshots (offline logo tested, online source still needs verification)
 - [ ] Audit draft year/team/round/pick, all seasons and playoffs, alumni and free agents
-- [ ] Test recorded player trades both ways. Source verified earlier trades and contracts. Record future contracts without guessing missing history.
+- [x] Test recorded player trades both ways and check an entry contract after rollover and reload.
+- [ ] Source verified earlier trades and contracts. Keep unrecorded events out of player histories.
 - [ ] Calendar and standings
 - [ ] Compare PR #1 bd82ae1 and latest season. Preserve panels, cap bars, offers, block, history and trade actions.
 - [ ] All AGENTS checks, standalone delivery, one PR into season, no merge
 
 ## Routes
-- [ ] new
-- [ ] home
-- [ ] standings
-- [ ] schedule
+
+Checks below cover the visual pass and desktop and phone navigation. Open dependencies and alternate states are listed in the run notes.
+
+- [x] new
+- [x] home
+- [x] standings
+- [x] schedule
 - [ ] game
-- [ ] roster
+- [x] roster
 - [ ] club
 - [ ] lines
 - [ ] tactics
@@ -32,13 +36,14 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [ ] lottery
 - [ ] prospects
 - [x] staff
-- [ ] talk
+- [x] talk
 - [ ] trades
 - [ ] prospect
-- [ ] playoffs
+- [x] playoffs
 - [x] saves
-- [ ] offseason
+- [x] offseason
 - [x] menu
+- [x] settings
 
 ## Profile progress
 - [x] Save new market agreements with team, first season, term and cap hit. Show newest first on active, free agent and alumni profiles. Save/reload and identity tests passed.
@@ -385,3 +390,13 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [x] Isolated Chromium standalone at 1440, 1024, 390 and 320. Checked race sorting and switching conferences, #/playoffs/:id to a game, champion and final, awards, moves and lottery. Sent a scouting trip, changed focus, cancelled, answered a scout and returned to the inbox. Checked light mode and started 2027–28 after a simulated draft and market. Fixed a clipped completed step at 320. Message previews truncate by design. Fresh Home advanced three weeks at desktop size and was also checked at 901, 390 and 320.
 - [x] Workspace typecheck, game typecheck, standalone build and 142 targeted tests passed (139 existing and three new). Fixed initial matchup, awards ordering and empty Talk failures in the UI. Initialized the summary in the new test fixture. No existing tests changed.
 - [ ] Review New game, Menu, Settings, Saves and Records against the PDFs, plus older saves and remaining route edge cases. Outstanding gameplay dependencies include chemistry, verified earlier histories and pending PRs. Full league and game suites still required before sign-off.
+
+### Dec 23 · Team selection, Menu, Settings, Saves and Records
+
+- [x] Compared #/new with Team-Colours p. 1 and #/records, /awards and /records with Performance p. 5. Used the same heading and panel layout for #/menu, #/settings and #/saves. No exact utility pages in the PDFs. The selected team colours the banner and Start button. Available autosaves come first. Current crests appear for exact name matches on the champions list. Missing finalists use a dash.
+- [x] Isolated Chromium standalone at 1440, 1024, 390 and 320. Fixed a 27 px overflow on New game. Compared Vancouver, Boston and Montréal. Started Montréal and confirmed light mode, compact spacing, logos and Quick persisted through reload. Exported and pasted that test save, checked team, date and record, filtered champions and switched to career records.
+- [x] Synthetic older saves only. Imported a v2 fixture, advanced a week and checked 18 routes at 1280 and 390 with no page overflow or error screen. A summer fixture without the market or trades reached the lottery. Reopened 2027–28 after rollover, checked retired and free agent profiles, a three-year LAK rookie agreement and both directions of the LAK/FLA trade against the ledger.
+- [x] Generated the first Vancouver offer with seed 7. Opened the Winnipeg offer, inspected a player and returned to the same two assets. Declined it in the disposable game and opened Winnipeg from its GM thread. Inspected Offers, the builder, both cap bars and the GM conversation at all four widths.
+- [x] Rechecked integrated season 96702f394e03742a76804fa4d8af4aed20ffa531 and redesign 4126387. #1, #3, #4, #5, #6 and #7 still open against season. No gameplay change integrated.
+- [x] npm install, workspace typecheck and build:single passed. Hockey-GM-Playoffs.html matches the rebuilt standalone. League suite 1,087 passed before a worker exited. All 32 remaining trade-day tests passed separately. Game suite initially lost the Boot and Trades workers and failed two assertions. Changed the game log points label to PTS to match the profile strip and distinguish it from the career table. Both failed tests passed on retry. Full rerun with three workers and a 4096 MB Node heap passed 1,221 tests in 112 files. No existing assertion changed.
+- [ ] Intermittent rail.test.ts failure when the first game produces unread mail. The class list excludes unread-badge and unread-dot, which ui/talk.test.ts requires. Kept the indicators and both tests. Remaining visual checks include archived box scores and shootouts, multiple simultaneous offers, offline and online portrait behavior, and more profile states. Chemistry, unverified historical data and gameplay integrations remain open. Keep #2 a draft.

@@ -583,10 +583,10 @@ main:has(.page-prospects,.page-draft) {padding-inline:var(--pad)}
 :is(.page-playoffs,.page-offseason) :is(.panel,.round) > h2 {
   font:600 23px/1.2 var(--serif); text-transform:none; color:var(--text); letter-spacing:0; margin:0 0 16px;
 }
-.page-head.team-heading {align-items:center; margin-bottom:8px}
-.page-head.team-heading h1 {font:600 clamp(30px,3.2vw,46px) var(--serif);margin:0}
-.team-date {display:flex;align-items:center;gap:20px;text-transform:uppercase;font:600 14px var(--serif)}
-.team-date .logo {width:54px;height:36px}
+.page-head.page-team-heading {align-items:center; margin-bottom:8px}
+.page-head.page-team-heading h1 {font:600 clamp(30px,3.2vw,46px) var(--serif);margin:0}
+.page-team-date {display:flex;align-items:center;gap:20px;text-transform:uppercase;font:600 14px var(--serif)}
+.page-team-date .logo {width:54px;height:36px}
 .po-picture {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.8fr);gap:3vw}
 .po-picture .panel {border:0;background:none;padding:0}
 .po-picture table.data :is(th,td) {padding:8px}
@@ -624,8 +624,8 @@ main:has(.page-prospects,.page-draft) {padding-inline:var(--pad)}
   .po-picture .round-list {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,265px),1fr))}
 }
 @media(max-width:640px){
-  .team-date {gap:6px;font-size:12px}
-  .team-date .logo {width:36px;height:24px}
+  .page-team-date {gap:6px;font-size:12px}
+  .page-team-date .logo {width:36px;height:24px}
   .series-head {padding:14px 8px}
   .series-head h1 {gap:6px;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
   .series-head .logo {width:74px;height:auto}
@@ -757,4 +757,75 @@ main:has(.page-prospects,.page-draft) {padding-inline:var(--pad)}
   .page-talk .talk-row {gap:6px 10px;padding:12px}
   .talk-row .talk-portrait {width:36px;height:36px;font-size:14px}
   .talk-row .talk-portrait .logo {width:44px;height:auto}
+}
+
+/* Start, navigation and league history */
+.page-new .page-head h1 {font:600 clamp(30px,3.2vw,46px)/1.1 var(--serif)}
+.page-new input[type=file] {width:min(100%,360px);box-sizing:border-box}
+.page-new .new-game .selected-team {
+  background:color-mix(in srgb,var(--team) var(--club-weight),#071328);
+  padding:clamp(14px,2vw,30px);border-radius:10px;color:white
+}
+.page-new .selected-team strong {font-size:clamp(23px,3vw,46px)}
+.page-new .selected-team .logo {width:clamp(82px,10vw,152px);height:auto;margin-inline:-1.4vw}
+.page-new :is(.panel,.saved-game) {margin-block:18px}
+.page-new .saved-game button {min-height:44px;border-radius:6px}
+.page-new .new-game #start {background:var(--team);color:var(--team-ink);border:1px solid var(--line-strong);border-radius:6px}
+.page-new #start:hover {box-shadow:inset 0 0 0 1px currentColor}
+.page-new .pick {min-height:44px;box-sizing:border-box;scroll-margin-block:90px}
+.page-new .pick .logo {width:44px;height:29px}
+.page-new .pick:has(:checked) {background:color-mix(in srgb,var(--team) 16%,var(--raised));color:var(--text);border-radius:6px}
+.page-new .new-game .club-grid {grid-template-columns:repeat(4,minmax(0,1fr))}
+.page-new .division legend {float:left;width:100%;padding-top:6px;font:600 19px var(--serif);letter-spacing:0;text-transform:none;color:var(--text)}
+.page-new .division legend + .pick {clear:both}
+.page-new .division legend span {font:500 12px var(--sans);text-transform:uppercase;margin-left:6px}
+@media(max-width:1160px){
+  .page-new .new-game .club-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:600px){
+  .page-new .new-game .club-grid {grid-template-columns:minmax(0,1fr)}
+}
+.page-new .seed input {width:120px;padding-inline:6px}
+.page-menu .page-team-date,.preferences .page-team-date {margin-left:auto}
+.page-menu .menu-group,.page-saves > .panel,.page-records .records-lists .panel {border:0;background:var(--raised);padding:20px;border-radius:10px}
+.page-menu .menu-list {gap:0}
+.page-menu .menu-row {background:none;border:0;border-radius:0;padding:12px 0;border-bottom:1px solid var(--line)}
+.page-menu .menu-row:hover {color:var(--accent);background:var(--hover)}
+.page-menu .menu-group h2,.page-saves .panel h2,.page-new .panel h2,.page-records .records-lists h2,.preferences legend {
+  font:600 22px/1.2 var(--serif);text-transform:none;letter-spacing:0;color:var(--text)
+}
+.page-saves .page-team-heading {grid-column:1/-1}
+.page-saves :is(.btn,button,textarea,input[type=file]),.nav-settings-link,.preferences .btn {border-radius:6px}
+.page-saves .panel:last-of-type {border-top:2px solid var(--line-strong)}
+.page-settings .preferences {max-width:none}
+.page-records .history-team {display:inline-flex;gap:10px;align-items:center;min-height:36px}
+.history-team .logo {width:54px;height:36px}
+.page-records table.rec-table td {padding:11px 10px}
+.page-records .rec-table .in-save td {background:color-mix(in srgb,var(--accent) 10%,var(--bg))}
+@media(min-width:901px){
+  .page-menu {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;align-items:start}
+  .page-menu .page-head {grid-column:1/-1}
+  .page-menu .menu-group {margin:0}
+  .page-menu .menu-list {grid-template-columns:minmax(0,1fr)}
+  .page-menu li:last-child .menu-row {border-bottom:none}
+  .preferences {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px}
+  .preferences :is(.page-head,.theme,.pace,[role=status]) {grid-column:1/-1;margin:0}
+  .preferences .palette {height:clamp(90px,10vw,145px)}
+  .preferences .setting {margin:0}
+}
+@media(max-width:900px){
+  .page-menu .menu-list {column-gap:16px}
+  .page-menu .menu-group,.page-saves > .panel {padding:14px}
+  .page-menu .menu-row {font-size:14px}
+}
+@media(max-width:600px){
+  :is(.page-menu,.preferences) .page-team-date {order:3;flex-basis:100%}
+  .page-new .seed input {margin:0;font-size:14px}
+  .page-new .seed {display:grid;gap:3px}
+  .page-new .new-game #start {padding:13px 10px}
+  .page-new .new-game .start-row {padding:8px 0}
+  .page-new .selected-team strong {overflow-wrap:anywhere}
+  .page-records .history-team {white-space:normal;line-height:1.2;gap:4px}
+  .page-records .history-team .logo {width:40px;height:auto}
+  .page-records table.rec-table td {padding:8px 5px}
 }

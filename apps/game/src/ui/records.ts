@@ -4,7 +4,7 @@
  */
 import type { RecordsView } from '../protocol';
 import type { App } from './app';
-import { chip, h, playerLink } from './dom';
+import { chip, h, playerLink, teamHeading, teamMarkByName } from './dom';
 import { sortableTable, type Column } from './table';
 
 const TABS = [['champions', 'Champions'], ['awards', 'Awards'], ['records', 'Records']] as const;
@@ -41,8 +41,8 @@ function champions(v: RecordsView): HTMLElement {
   type R = RecordsView['champions'][number];
   const cols: Column<R>[] = [
     { key: 'season', label: 'Season', value: (r) => r.season, align: 'left', sortable: false },
-    { key: 'team', label: 'Champion', value: (r) => r.team, align: 'left', sortable: false },
-    { key: 'finalist', label: 'Finalist', value: (r) => r.finalist ?? '', align: 'left', sortable: false },
+    { key: 'team', label: 'Champion', value: (r) => r.team, align: 'left', sortable: false, render: r => teamMarkByName(r.team) },
+    { key: 'finalist', label: 'Finalist', value: (r) => r.finalist ?? '', align: 'left', sortable: false, render: r => r.finalist ? teamMarkByName(r.finalist) : '—' },
   ];
   const table = sortableTable(cols, v.champions, { class: 'compact rec-table', scroll: true, rowClass: (r) => (r.sim ? 'in-save' : '') });
   const filter = historyFilter(table, 'Team or season');
@@ -102,6 +102,6 @@ function lists(v: RecordsView): HTMLElement {
 export async function recordsPage(app: App, root: HTMLElement, args: string[]): Promise<void> {
   const tab = TABS.some(([k]) => k === args[0]) ? args[0]! : 'champions';
   const v: RecordsView = await app.client.get({ kind: 'records' });
-  const tabs = h('nav', { class: 'tabs', 'aria-label': 'Records views' }, ...TABS.map(([k, label]) => h('a', { href: `#/records/${k}`, 'aria-current': k === tab ? 'page' : null }, label)));
-  root.append(h('div', { class: 'page-head' }, h('h1', null, 'Records'), tabs), tab === 'awards' ? awards(v) : tab === 'records' ? lists(v) : champions(v));
+  const tabs = h('nav', { class: 'tabs season-tabs', 'aria-label': 'Records views' }, ...TABS.map(([k, label]) => h('a', { href: `#/records/${k}`, 'aria-current': k === tab ? 'page' : null }, label)));
+  root.append(teamHeading('Records', app.summary), tabs, tab === 'awards' ? awards(v) : tab === 'records' ? lists(v) : champions(v));
 }

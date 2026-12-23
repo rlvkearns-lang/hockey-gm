@@ -1,6 +1,6 @@
 import type { Page } from './app';
 import { PACES, pace, setPace } from '../draft-clock';
-import { h } from './dom';
+import { h, teamHeading } from './dom';
 
 type Theme = 'dark' | 'light' | 'system';
 type Density = 'regular' | 'compact';
@@ -39,7 +39,7 @@ export function initAppearance(): () => void {
 
 export function settingsButton(): HTMLButtonElement {
   return h('button', { type: 'button', class: 'nav-settings-link', onclick: () => { location.hash = '#/settings'; } },
-    h('span', { 'aria-hidden': 'true' }, '⚙'), ' Settings');
+    'Settings');
 }
 
 export const settingsPage: Page = (app, root) => {
@@ -59,9 +59,9 @@ export const settingsPage: Page = (app, root) => {
           h('span', null, label)))));
   }
 
-  root.append(h('div', { class: 'preferences' },
-    h('div', { class: 'page-head' }, h('h1', null, 'Settings'),
-      h('a', { class: 'btn', href: app.summary ? '#/home' : '#/new' }, app.summary ? 'Home' : 'New game')),
+  const head = teamHeading('Settings', app.summary);
+  head.append(h('a', { class: 'btn', href: app.summary ? '#/home' : '#/new' }, app.summary ? 'Home' : 'New game'));
+  root.append(h('div', { class: 'preferences' }, head,
     options<Theme>('theme', 'Appearance', [['dark', 'Dark'], ['light', 'Light'], ['system', 'System']], prefs.theme,
       theme => { prefs.theme = theme; save(); }),
     options<Density>('density', 'Table spacing', [['regular', 'Regular'], ['compact', 'Compact']], prefs.density,

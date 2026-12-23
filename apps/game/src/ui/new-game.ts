@@ -1,6 +1,6 @@
 import { settingsButton } from './settings';
 /** New game: the 32 clubs by conference and division (Vancouver picked), a seed, Start; or load a save file. */
-import { dateShort } from '../format';
+import { dateShort, inkOn } from '../format';
 import type { ClubTag } from '../protocol';
 import { importSave, loadAutosave, autosave, clearAutosave, saveVersion, type SaveMeta } from '../store';
 import type { App } from './app';
@@ -37,6 +37,9 @@ export async function newGamePage(app: App, root: HTMLElement): Promise<void> {
     const club = clubs.find(c => c.id === id);
     if (!club) return;
     form.style.setProperty('--team', club.colour);
+    const ink = inkOn(club.colour);
+    form.style.setProperty('--team-ink', ink);
+    form.style.setProperty('--club-weight', ink === '#111' ? '40%' : '96%');
     identity.replaceChildren(logoMark(id, 'l') ?? chip(id),
       h('div', null, h('span', { class: 'mono-line' }, club.division), h('strong', null, club.name)));
   }
@@ -83,9 +86,9 @@ export async function newGamePage(app: App, root: HTMLElement): Promise<void> {
 
   root.append(
     h('div', { class: 'page-head' }, h('h1', null, 'New game'), settingsButton()),
+    cont ?? '',
     section('Your team', form),
     section('Or load a saved game',
-      cont,
       h('p', null, h('label', { for: 'load-file' }, 'Save file '), loadInput),
       h('p', null, h('a', { href: '#/saves' }, 'Paste save text')),
       app.storage ? null : h('p', { class: 'muted' }, 'No autosave here. Keep your game from Saves.')),
