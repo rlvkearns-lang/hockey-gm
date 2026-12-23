@@ -422,6 +422,7 @@ export type GameLogRow = {
 /** `split`: his line with one team in a season a trade split (the season's own row, team TOT, holds the whole of it). */
 export type CareerRow = { label: string; team: string; kind: 'real' | 'part' | 'sim' | 'now' | 'split' | 'total'; cells: string[] };
 export type PlayerView = {
+  deployment?: { label: string; members: { id: string; name: string; role: string }[] };
   nhlId?: number;
   signings?: { season: string; team: string; years: number; capHit: number }[];
   moves?: { date: string; from: string; to: string }[];

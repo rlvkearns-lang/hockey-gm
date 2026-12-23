@@ -466,6 +466,31 @@ export function profileHistory(st: LeagueState, id: string, nhlId?: number) {
   return { ...(nhlId === undefined ? {} : { nhlId }), moves: moves.reverse(), ...(signings?.length ? { signings } : {}) };
 }
 
+/** Show the same dressed group and special teams as Lineup, including out-of-position assignments. */
+function profileUnit(club: ClubState, dep: ReturnType<typeof deployment>, id: string): PlayerView['deployment'] {
+  if (!dep.slot.has(id) || club.scratches.includes(id) || dep.reserve.has(id)) return;
+  const { forwards, defence } = dep.team.lines;
+  const line = forwards.findIndex(row => row.includes(id));
+  const pair = defence.findIndex(row => row.includes(id));
+  if (line < 0 && pair < 0) {
+    const members = club.players.filter(p => isGoalie(p) && dep.slot.has(p.id))
+      .map(p => ({ id: p.id, name: p.name, role: dep.slot.get(p.id)! }));
+    return { label: 'Goalies', members };
+  }
+  const labels = [line >= 0 ? `Line ${line + 1}` : `Pair ${pair + 1}`];
+  const units = clubUnits(club);
+  for (const { key, unit } of UNITS) {
+    units[key].forEach((row, i) => { if (row.includes(id)) labels.push(unit + (i + 1)); });
+  }
+  const ids = line >= 0 ? forwards[line]! : defence[pair]!;
+  const roles = line >= 0 ? FS : DS;
+  const members = ids.flatMap((member, i) => {
+    const p = club.players.find(candidate => candidate.id === member);
+    return p ? [{ id: member, name: p.name, role: roles[i]! }] : [];
+  });
+  return { label: labels.join(' / '), members };
+}
+
 export function playerView(st: LeagueState, id: string, real?: CareersFile, records?: RecordsFile): PlayerView {
   let club: ClubState | undefined, p: LeaguePlayer | undefined;
   for (const c of st.clubs) { const x = c.players.find((q) => q.id === id); if (x !== undefined) { club = c; p = x; break; } }
@@ -506,6 +531,7 @@ export function playerView(st: LeagueState, id: string, real?: CareersFile, reco
     style: p.style ? { primary: p.style.primary, secondary: p.style.secondary } : null, badges: p.badges ?? [],
     status: club.scratches.includes(p.id) ? 'scratched' : dep.reserve.has(p.id) ? 'reserve' : 'dressed',
     slot: dep.slot.get(p.id) ?? null,
+    deployment: profileUnit(club, dep, id),
     contract: p.contract ?? null,
     ...draftedOf(p.drafted, p.id),
     potential: potentialOf(st, p.id), trend: trendOf(st, p.id),

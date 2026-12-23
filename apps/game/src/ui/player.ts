@@ -10,7 +10,7 @@ import type { Contract, ContractYear } from '@hockey/league';
 import type { CareerRow, GameLogRow, PlayerView } from '../protocol';
 import type { App } from './app';
 import { clauseBadge, endBadge } from './badges';
-import { bannerColour, clubLink, clubName, h, kv, potStars, section, stars, trendMark } from './dom';
+import { bannerColour, clubLink, clubName, h, kv, playerLink, potStars, section, stars, trendMark } from './dom';
 import { carryMan } from './trade-card';
 import { boxHref, resultLetter } from './games';
 import { sortableTable, type Column } from './table';
@@ -171,7 +171,7 @@ function awardsBlock(v: PlayerView): HTMLElement | null {
     h('tbody', null, ...v.awards.map((a) => h('tr', null, h('td', { class: 'l' }, a.season), h('td', { class: 'l' }, a.label), h('td', { class: 'l' }, a.place))))));
 }
 
-/** "Trade" beside a man's name while the window is open: opens the Trades page with him in the deal (another team's man in its box, the GM's own in his). */
+/** "Trade" at the end of the profile tabs while the window is open: opens the Trades page with him in the deal (another team's man in its box, the GM's own in his). */
 function tradeButton(app: App, v: PlayerView): HTMLElement | null {
   const t = app.summary?.trade;
   if (t === undefined || t === null || !t.open || v.freeAgent !== undefined || v.retired === true || v.contract === null || v.club === '') return null;
@@ -217,7 +217,22 @@ function overview(v: PlayerView, facts: HTMLElement): HTMLElement {
     facts);
 }
 
-function profileViews(strip: HTMLElement | null, views: [string, HTMLElement | null][]): HTMLElement {
+function development(v: PlayerView): HTMLElement | null {
+  const skills = v.ratings.flatMap(g => g.items);
+  const changes = skills.filter(it => it.was !== null && it.was !== it.value);
+  const room = skills.filter(it => it.potential !== null && it.potential > it.value);
+  if (!v.potential && !v.style && !v.badges.length && !changes.length && !room.length) return null;
+  return h('div', { class: 'pl-development' },
+    v.potential || v.style || v.badges.length ? h('section', null, potentialBlock(v.potential),
+      v.style ? h('p', { class: 'style' }, [v.style.primary, v.style.secondary].filter(Boolean).join(' · ')) : null,
+      v.badges.length ? h('p', { class: 'badges' }, ...v.badges.map(b => h('span', { class: 'badge' }, b))) : null) : null,
+    changes.length ? h('section', null, h('h2', null, 'Last 30 days'),
+      ...changes.map(it => h('div', { class: 'pl-change' }, it.label, h('span', null, it.was, ' → ', it.value)))) : null,
+    room.length ? h('section', null, h('h2', null, 'Now / Pot'),
+      ...room.map(it => h('div', { class: 'pl-change' }, it.label, h('span', null, it.value, ' / ', it.potential)))) : null);
+}
+
+function profileViews(strip: HTMLElement | null, views: [string, HTMLElement | null][], action: HTMLElement | null = null): HTMLElement {
   const nav = h('div', { class: 'profile-nav', role: 'group', 'aria-label': 'Player views' });
   const content = h('div', { class: 'pl-main' });
   for (const [name, view] of views) {
@@ -225,11 +240,12 @@ function profileViews(strip: HTMLElement | null, views: [string, HTMLElement | n
     const panel = h('div', { hidden: !!content.childElementCount }, view);
     const button = h('button', { type: 'button', 'aria-pressed': String(!panel.hidden), onclick: () => {
       for (const sibling of content.children) (sibling as HTMLElement).hidden = sibling !== panel;
-      for (const link of nav.children) link.setAttribute('aria-pressed', String(link === button));
+      for (const link of nav.querySelectorAll('[aria-pressed]')) link.setAttribute('aria-pressed', String(link === button));
     } }, name);
     nav.append(button);
     content.append(panel);
   }
+  if (action) nav.append(action);
   return h('div', { class: 'pl-views' }, nav, strip, content);
 }
 
@@ -259,18 +275,21 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
   const metric = (label: string, value: string | number) => h('div', null, h('span', { class: 'mono-line' }, label), h('strong', null, value));
   const banner = h('div', { class: 'pl-banner' }, portrait(v), h('div', { class: 'pl-bio' },
     h('div', { class: 'mono-line' }, `${v.freeAgent ? 'Free agent' : clubName(v.club)}　/　#${v.number}`),
-    h('div', { class: 'pl-name' }, h('h1', null, v.name), tradeButton(app, v)),
-    h('div', { class: 'mono-line' }, `${v.position} · ${hand} · ${v.age} yrs · ${height(v.heightCm)} · ${Math.round(v.weightKg * 2.2046)} lb`),
+    h('div', { class: 'pl-name' }, h('h1', null, v.name)),
+    h('div', { class: 'pl-details' }, ...[v.position, `${v.age} yrs`, hand, height(v.heightCm), `${Math.round(v.weightKg * 2.2046)} lb`]
+      .map(detail => h('span', null, detail))),
     ), h('div', { class: 'pl-metrics' },
       h('div', { class: 'big-ovr num', title: 'Overall' }, h('span', { class: 'mono-line' }, 'OVR'), h('strong', null, v.overall, trendMark(v.trend))),
       metric('Pot', v.potential?.range && !v.potential.locked ? v.potential.range.join('–') : v.potential?.tier ?? '—'),
       v.freeAgent ? metric('Asking', capM(v.freeAgent.ask.capHit)) : metric('Cap hit', v.contract ? capM(v.contract.capHit) : '—'),
       v.freeAgent ? metric('Years', v.freeAgent.ask.years) : metric('Signed through', v.contract?.through ?? '—')));
   bannerColour(banner, v.freeAgent ? v.freeAgent.from ?? '' : v.club);
+  const unit = v.deployment;
   const head = h('aside', { class: 'pl-facts' },
-    h('h2', null, 'Team'), potentialBlock(v.potential),
-    v.style !== null ? h('p', { class: 'style' }, h('b', null, v.style.primary), v.style.secondary ? h('span', { class: 'muted' }, ` · ${v.style.secondary}`) : null) : null,
-    v.badges.length > 0 ? h('p', { class: 'badges' }, ...v.badges.map((b) => h('span', { class: 'badge' }, b))) : null,
+    h('h2', null, 'Team', unit ? h('small', null, unit.label) : null),
+    ...(unit?.members ?? []).map(m => h('div', { class: 'pl-mate' },
+      h('span', { class: 'mono-line' }, m.role),
+      m.id === v.id ? h('strong', null, m.name) : playerLink(m.id, m.name))),
     v.freeAgent !== undefined
       ? h('div', { class: 'kvs' }, kv('Team', 'Free agent'), kv('Asks', termsText(v.freeAgent.ask)), kv('Last team', v.freeAgent.from === null ? '\u2014' : clubLink(v.freeAgent.from, true)), draftedFact(v.drafted))
       : h('div', { class: 'kvs' }, kv('Team', clubLink(v.club, true)), v.teams === undefined || v.teams.length < 2 ? null : kv('This season', h('span', { class: 'teams-season' }, ...v.teams.map((t) => clubLink(t, false)))), kv('Next game', status), draftedFact(v.drafted)));
@@ -311,8 +330,8 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
   root.append(
     h('p', { class: 'back' }, h('a', { href: app.from?.hash ?? (v.freeAgent !== undefined ? '#/free-agents' : v.mine ? '#/roster' : `#/club/${v.club}`) }, '‹ ', app.from?.label ?? (v.freeAgent !== undefined ? 'Free agents' : v.mine ? 'Your team' : clubName(v.club)))),
     h('div', { class: 'pl-id pl-profile' }, banner, profileViews(seasonStrip(v, app.summary?.season), [
-      ['Overview', overview(v, head)], ['Attributes', ratings], ['Game log', log],
+      ['Overview', overview(v, head)], ['Attributes', ratings], ['Development', development(v)], ['Game log', log],
       ['Career', seasons], ['Awards', awardsBlock(v)],
       ['Contract', v.freeAgent ? null : contractBlock(v.contract)], ['Transactions', historyBlock(v)],
-    ])));
+    ], tradeButton(app, v))));
 }

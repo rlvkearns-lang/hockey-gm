@@ -6,7 +6,7 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [x] Settings on New game, desktop rail and mobile Menu. Dark, Light and System, spacing, portraits and draft pace. Verified live switching, reload and offline play in Chromium.
 - [x] Initial shared theme, Home and Lineup (ef458cc)
 - [ ] Verify selected colours, contrast, fonts, team logos, G/A/PTS, goalie GP/SV%/GAA and chemistry across phases
-- [ ] Player banner and headshots (offline logo tested, online source still needs verification)
+- [x] Player banner and headshots (live NHL responses and offline team crests)
 - [ ] Audit draft year/team/round/pick, all seasons and playoffs, alumni and free agents
 - [x] Test recorded player trades both ways and check an entry contract after rollover and reload.
 - [ ] Source verified earlier trades and contracts. Keep unrecorded events out of player histories.
@@ -27,7 +27,7 @@ Checks below cover the visual pass and desktop and phone navigation. Open depend
 - [ ] club
 - [x] lines
 - [ ] tactics
-- [ ] player
+- [x] player
 - [ ] stats
 - [x] records
 - [ ] draft
@@ -53,7 +53,7 @@ Checks below cover the visual pass and desktop and phone navigation. Open depend
 - [x] Keep free-agent goalie columns and partial seasons even without a complete year. Career and profile history tests passed (16).
 
 - [x] Keep unsigned departures distinct from releases and retirements on profiles and hover cards.
-- [ ] Check all three departure labels after rollover in the standalone game.
+- [x] Checked all three departure labels after rollover. Released and unsigned used fixture flags.
 
 ## Playable team preview
 
@@ -409,3 +409,12 @@ Checks below cover the visual pass and desktop and phone navigation. Open depend
 - [x] Game detail at 1440, 1024, 390 and 320 px. Opened a trimmed game and a shootout from a disposable test season, verified six attempts, opened a player and returned to Home.
 - [x] Workspace typecheck, standalone build, final game typecheck, 192 tests across 17 targeted files and diff check passed. Added tests for unavailable rates, weighted PP/PK and ticker continuity. No test weakened. Standalone Hockey-GM-Home-Lineup.html and five-page PDF preview prepared privately.
 - [ ] Continue profile states and online image verification, remaining unchecked routes, simultaneous trade offers and pending gameplay integrations. Run the complete AGENTS checks again before marking #2 ready.
+
+### Dec 23 · Player profiles
+
+- [x] Fetched and rechecked integrated season `96702f394e03742a76804fa4d8af4aed20ffa531` and redesign `3fc1573`. No new season commits. #1 trade panels and cap bars, #3 roadmap, #4–5 packages and faces, #6 draft order and #7 search remain open. No gameplay PRs merged.
+- [x] Compared #/player/:id with Team-Colours pages 1 and 2 and the Performance navigation. The Team panel links to the actual forward line, defence pair or goalies, with active unit labels from Lineup. Development holds potential, style, badges, available estimates and recent changes. Kept Trade in the action slot. No player conversation endpoint or coach quote is available. Retained Hits, the back link, extra tabs and verified draft details.
+- [x] Disposable Vancouver and Montréal seasons in standalone Chromium, 320–1440 px. Checked the overview at eight widths, all core tabs at 320, 390 and 1440, career phase switches, linemate links, back to Lineup, goalies, light mode and dark mode. Fixed Suzuki's badges overflowing on phones. Verified NHL images over the test proxy and blocked requests for fallback logos.
+- [x] Imported disposable summer and 2027–28 saves at 1440, 390 and 320. Checked free agency, Burns's Minnesota draft slot and completed season, and a Philadelphia signing against the ledger. Used two synthetic departure flags on test copies for Released and Unsigned.
+- [x] Workspace typecheck, final game typecheck, build:single and diff check passed. Targeted game tests passed 212/213 initially. The known rollover case selected a rookie without a 2025–26 line and passed in isolation. All 97 profile-related tests rerun after badge fix passed, including two new tests. No existing assertions changed. Standalone Hockey-GM-Profiles.html and four-page preview prepared privately.
+- [ ] Remaining work includes unchecked team and league routes, trade and draft integrations, full regression runs, chemistry data and verifiable prior agreements. Keep #2 in draft.
