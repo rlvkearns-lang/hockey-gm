@@ -429,3 +429,10 @@ Checks below cover the visual pass and desktop and phone navigation. Open depend
 - [x] #/trades/offers tested at 1440, 390 and 320 px with two simultaneous in-game deadline offers (VAN seed 70). Opened both, returned from each profile with matching assets and declined Nashville. Minnesota stayed available.
 - [x] Workspace typecheck, standalone build, diff check and 136/136 targeted tests passed (profile, back links, logos, trades, rail and Talk). The initial trade run ran out of heap. Reran with more memory. Three new tests cover retention, signed bars and blocks in both phases. Existing assertions unchanged. Prepared Hockey-GM-Redesign.html and a five-page private preview.
 - [ ] The route check covers the current game. Revisit Trades when #4–5 land. Remaining work includes unchecked route states, verified earlier transactions, chemistry data and full AGENTS checks before #2 is ready.
+
+### Dec 23 · Lineup card sizes
+
+- [x] Rechecked integrated season `96702f394e03742a76804fa4d8af4aed20ffa531` and redesign `ac15bab`. Both unchanged. #1 and #3–7 remain open and separate.
+- [x] #/lines uses equal card sizes within each bench, unit group and goalie list. The last bench row keeps its column widths. Long names can wrap. Compared the desktop lines and pairs with page 3 of Performance and Team-Colours. The expanded bench uses four columns at 1440 px and two on phones.
+- [x] Standalone Chromium with two disposable Vancouver games, opening day and March 5. Checked Stats and Contract in all five views at ten widths from 320 to 1440 px. No uneven card sizes or overflow detected across 880 group checks. Tested bench selection, Escape, scratching a skater and a goalie, and opening a scratched player's profile.
+- [x] Workspace typecheck, single-file build, diff check and 70/70 Lineup tests passed. CSS only. Full redesign gates remain open.
