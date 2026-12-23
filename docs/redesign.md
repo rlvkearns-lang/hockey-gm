@@ -22,10 +22,10 @@ Checks below cover the visual pass and desktop and phone navigation. Open depend
 - [x] home
 - [x] standings
 - [x] schedule
-- [ ] game
+- [x] game
 - [x] roster
 - [ ] club
-- [ ] lines
+- [x] lines
 - [ ] tactics
 - [ ] player
 - [ ] stats
@@ -400,3 +400,12 @@ Checks below cover the visual pass and desktop and phone navigation. Open depend
 - [x] Rechecked integrated season 96702f394e03742a76804fa4d8af4aed20ffa531 and redesign 4126387. #1, #3, #4, #5, #6 and #7 still open against season. No gameplay change integrated.
 - [x] npm install, workspace typecheck and build:single passed. Hockey-GM-Playoffs.html matches the rebuilt standalone. League suite 1,087 passed before a worker exited. All 32 remaining trade-day tests passed separately. Game suite initially lost the Boot and Trades workers and failed two assertions. Changed the game log points label to PTS to match the profile strip and distinguish it from the career table. Both failed tests passed on retry. Full rerun with three workers and a 4096 MB Node heap passed 1,221 tests in 112 files. No existing assertion changed.
 - [ ] Intermittent rail.test.ts failure when the first game produces unread mail. The class list excludes unread-badge and unread-dot, which ui/talk.test.ts requires. Kept the indicators and both tests. Remaining visual checks include archived box scores and shootouts, multiple simultaneous offers, offline and online portrait behavior, and more profile states. Chemistry, unverified historical data and gameplay integrations remain open. Keep #2 a draft.
+
+### Dec 23 · Home, navigation and Lineup
+
+- [x] Rechecked integrated season `96702f394e03742a76804fa4d8af4aed20ffa531` and redesign `af8e54c`. No new season commits. Open season PRs remain separate. Track #1 for trade panels and cap bars, #3 for planning, #4 and #5 for trade packages and faces, #6 for draft order and #7 for search. Continue draft #2 only.
+- [x] Compared rendered Home and navigation, Lineup and the player header with Performance and Team-Colours. Home places the current social post beside News. The compact header retains access to tickers elsewhere. PP and PK use complete regular-season boxes and show a dash when unavailable. Expand the rates for goal differential, goals against and opportunity counts.
+- [x] In an isolated Vancouver game, advanced weeks, checked light mode, News, ticker continuity and Lineup → player → back. Checked layouts from 320 to 1440 px, including all three defence pairs at 1440 × 840. Adjusted the offline crest and back link. The Lineup check covers the layout only. No chemistry score is supplied by gameplay.
+- [x] Game detail at 1440, 1024, 390 and 320 px. Opened a trimmed game and a shootout from a disposable test season, verified six attempts, opened a player and returned to Home.
+- [x] Workspace typecheck, standalone build, final game typecheck, 192 tests across 17 targeted files and diff check passed. Added tests for unavailable rates, weighted PP/PK and ticker continuity. No test weakened. Standalone Hockey-GM-Home-Lineup.html and five-page PDF preview prepared privately.
+- [ ] Continue profile states and online image verification, remaining unchecked routes, simultaneous trade offers and pending gameplay integrations. Run the complete AGENTS checks again before marking #2 ready.

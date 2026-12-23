@@ -72,7 +72,7 @@ function whereText(s: Summary): string {
   return `${s.record.gp > 0 ? `${ord(s.divisionRank)} ${division} · ` : ''}${date}`;
 }
 
-export type TopBar = { el: HTMLElement; rail: HTMLElement; bbar: HTMLElement; update(s: Summary | null, route: string): void; setTickers(v: TickersView | null): void; stop(): void; progress(done: number, total: number | null): void; setBusy(b: boolean): void };
+export type TopBar = { el: HTMLElement; rail: HTMLElement; bbar: HTMLElement; placeSocial(host: HTMLElement | null): void; update(s: Summary | null, route: string): void; setTickers(v: TickersView | null): void; stop(): void; progress(done: number, total: number | null): void; setBusy(b: boolean): void };
 
 /** The team's name, record and place/date: drawn in the rail (wide) and in the top bar (narrow); CSS shows one. */
 function idBlock(): { el: HTMLElement; set(s: Summary | null): void } {
@@ -120,9 +120,18 @@ export function topBar(onSim: (stop: SimStop) => void, onStart: () => void): Top
     if (e.relatedTarget instanceof Node && !advance.contains(e.relatedTarget)) advance.open = false;
   });
   sims.addEventListener('click', () => { advance.open = false; });
+  const toggle = h('button', { type: 'button', class: 'ticker-toggle', 'aria-expanded': 'false',
+    'aria-controls': 'ticker-panel', title: 'Calendar and social posts' }, 'Tickers');
+  const panel = h('div', { id: 'ticker-panel' }, barId.el, tk.cal, tk.band);
+  const showPanel = (open: boolean) => {
+    toggle.setAttribute('aria-expanded', String(open));
+    panel.classList.toggle('expanded', open);
+  };
+  toggle.addEventListener('click', () => showPanel(!panel.classList.contains('expanded')));
+  // Open the panel before the ticker restores focus to its minimise button.
+  tk.chips.addEventListener('click', () => { if (tk.band.parentElement === panel) showPanel(true); }, true);
   const el = h('header', { class: 'topbar' },
-    h('div', { class: 'bar' }, barId.el, links, tk.chips, advance), tk.cal,
-    tk.band,
+    h('div', { class: 'bar' }, links, toggle, tk.chips, advance), panel,
     bar,
   );
   const railNav = h('nav', { class: 'nav rail-nav', 'aria-label': 'Pages' });
@@ -191,10 +200,14 @@ export function topBar(onSim: (stop: SimStop) => void, onStart: () => void): Top
           sims.append(btn);
         }
       }
-      if (s && sims.childElementCount) sims.prepend(h('span', { class: 'advance-note' }, shortName(s.userClub), ' · ', whereText(s), s.trade?.deadline ? ' · Deadline ' + s.trade.deadline : ''));
+      if (s && sims.childElementCount) {
+        const deadline = s.trade?.deadline ? ' · Deadline ' + s.trade.deadline +
+          (s.trade.daysLeft === null ? '' : ' · ' + leftWord(s.trade.daysLeft)) : '';
+        sims.prepend(h('span', { class: 'advance-note' }, shortName(s.userClub), ' · ', whereText(s), deadline));
+      }
       advance.hidden = !sims.childElementCount;
       advance.open = false;
-      el.classList.toggle('at-home', route === 'home');
+      toggle.hidden = !s;
       links.replaceChildren(h('a', { class: 'wordmark', href: s ? '#/home' : '#/menu' }, 'HGM'),
         ...(s ? [...TABS.slice(0, 4), { route: 'talk', label: 'Talk' }, ...TABS.slice(4)] : TABS.slice(4))
           .map(t => h('a', { href: '#/' + t.route, 'aria-current': route === t.route ? 'page' : null }, t.label)),
@@ -206,6 +219,11 @@ export function topBar(onSim: (stop: SimStop) => void, onStart: () => void): Top
         ? h('span', { class: 'bbar-tab rail-off', 'aria-disabled': 'true', title: 'Start a game first' }, t.label)
         : h('a', { class: 'bbar-tab', href: `#/${t.route}`, 'aria-current': t.route === here ? 'page' : null }, t.label,
           t.route === 'menu' && s !== null && s.unread > 0 ? h('span', { class: 'unread-dot', 'aria-label': 'Unread messages' }) : null))));
+    },
+    placeSocial(host) {
+      // One live band keeps its post index and controls when moving between Home and the header.
+      el.classList.toggle('at-home', host !== null);
+      tk.moveBand(host ?? panel);
     },
     setTickers: (v) => tk.setView(v),
     stop: () => tk.stop(),

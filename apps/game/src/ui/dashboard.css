@@ -9,9 +9,19 @@
 .advance summary {list-style:none; cursor:pointer; background:var(--team); color:var(--team-ink,#111); box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--text) 22%,transparent); text-align:center; padding:12px clamp(20px,2.4vw,38px); border-radius:6px; font-weight:700}
 .advance .sim {position:absolute; right:0; top:100%; z-index:9; padding:12px; display:grid; background:var(--raised); border:1px solid var(--line); border-radius:8px; min-width:190px; box-shadow:0 10px 30px #0005}
 .advance .sim > * {white-space:normal}
-.at-home .tkr-cal {display:none}
-.topbar > .tkr-cal {padding:4px var(--pad)}
+/* The Home week already carries calendar actions. Restore the small ticker on other routes. */
+.at-home .tkr-cal,.at-home [data-show=calendar],.at-home .tkr-chips:not(:has([data-show=social])) {display:none}
+.topbar .tkr-cal {padding:4px var(--pad)}
+.topbar :is(.tkr-social,.tkr-cal) {max-width:1440px; margin-inline:auto}
+.ticker-toggle {display:none; border:none; padding:8px 0; color:var(--muted)}
+.ticker-toggle::after {content:" ⌄"}
+.ticker-toggle[aria-expanded=true]::after {content:" ⌃"}
+.topbar #ticker-panel:not(.expanded),.topbar.at-home #ticker-panel {display:none}
 @media(min-width:901px){
+  .topbar:not(.at-home):has(#ticker-panel > :is(.tkr-cal,.tkr-social):not([hidden])) .ticker-toggle:not([hidden]) {display:block}
+  .topbar:not(.at-home) .mast .inbox {margin-right:clamp(0px,10vw - 115px,40px)}
+  .topbar:not(.at-home) .bar {column-gap:clamp(12px,2vw,32px)}
+
   body {padding-left:0}
   body .rail {display:none}
   body main,.topbar .bar {margin-inline:auto}
@@ -50,19 +60,63 @@
 .home-grid .labels,.club-rates {text-transform:uppercase; font-size:11px; color:var(--muted)}
 .labels :first-child,.home-grid .col .nm {text-align:left}
 .home-grid .r-div.mine {background:var(--raised); border-radius:6px}
-.club-rates {display:grid; grid-template-columns:repeat(4,1fr); gap:12px}
-.club-rates div {background:var(--raised); border-radius:8px; padding:16px}
+.club-rates :is(summary,.rate-detail) {display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:clamp(10px,1.3vw,18px)}
+.club-rates summary {cursor:pointer; list-style:none; position:relative}
+.club-rates summary::-webkit-details-marker {display:none}
+.club-rates summary::after {content:""; position:absolute; right:14px; top:18px; width:6px; height:6px; border:solid var(--muted); border-width:0 2px 2px 0; transform:rotate(45deg)}
+.club-rates[open] summary::after {transform:rotate(225deg)}
+.club-rates span {background:var(--raised); border-radius:8px; padding:16px}
+.club-rates .rate-detail {margin-top:8px}
+.club-rates .rate-detail strong {font-size:18px}
 .club-rates strong {display:block; color:var(--text); font:600 clamp(24px,2.5vw,38px) var(--serif); margin-top:10px}
-.home-jumps {display:flex; align-items:center; gap:5vw}
+.home-jumps {display:flex; align-items:center; gap:8px 4vw; min-width:0; flex-wrap:wrap}
+.home-news {scroll-margin-top:110px}
+.home-jumps .tkr-social {flex:1 1 330px; padding:0; border:0; background:transparent; flex-wrap:wrap; gap:0 6px}
+.home-jumps .tkr-stage {order:1}
+.home-jumps .tkr-min {order:2}
+.home-jumps .tkr-dots {order:3; flex:1 0 100%; justify-content:flex-end}
+.home-jumps .tkr-post {white-space:normal; color:var(--muted); text-align:right}
+@media(max-width:900px){
+  .topbar .bar {padding-block:9px; gap:8px; border-color:var(--line)}
+  .topbar:not(.at-home) .ticker-toggle:not([hidden]) {display:block; min-height:44px}
+  #ticker-panel .id {padding:8px var(--pad)}
+  .topbar .advance summary {padding-inline:14px; min-height:44px}
+  .topbar .bar .tkr-chips:not([hidden]) {justify-content:flex-end; flex-basis:100%}
+  .topbar .mast .wordmark,.topbar .mast .inbox {display:flex; align-items:center; min-height:44px}
+  .topbar .mast a:not(.wordmark,.inbox) {display:none}
+  .topbar .mast {display:flex; flex:1; gap:12px; align-items:center; justify-content:space-between; margin-right:8px}
+  .topbar .wordmark {font:700 23px var(--serif); color:var(--accent)}
+  .topbar .inbox {font-size:14px; white-space:nowrap}
+  @media(max-width:359px) {
+    .topbar .bar {column-gap:5px}
+    .topbar .mast {gap:6px; margin-right:0}
+    .topbar .advance summary {padding-inline:9px; font-size:14px}
+    .topbar .wordmark {font-size:20px}
+    .topbar .inbox,.topbar .ticker-toggle {font-size:12px}
+  }
+  .home-jumps .tkr-social {flex-basis:100%}
+  .home-jumps .tkr-post {text-align:left}
+  .home-jumps .tkr-dots {justify-content:flex-start}
+  .home-jumps .tkr-min {min-width:44px; min-height:44px}
+}
+@media(min-width:901px){
+  .home-jumps .tkr-post {min-height:2.7em}
+  .mast:has(~ .tkr-chips:not([hidden])) {gap:clamp(12px,1.4vw,32px)}
+  .topbar .bar .mast:has(~ .tkr-chips:not([hidden])) :is(.wordmark,.inbox) {margin-right:0}
+  .topbar .bar:has(.tkr-chips:not([hidden])) {column-gap:12px}
+}
+@media(min-width:901px) and (max-width:1099px){
+  .bar .tkr-chips:not([hidden]) {flex-direction:column}
+}
 .more-home {margin-top:32px}
 @media(min-width:901px){
-  .club-title ~ .home-grid:not(.more-home) {display:grid; grid-template-columns:1.12fr 1fr 1fr; gap:18px 2.5vw}
+  .club-title ~ .home-grid:not(.more-home) {display:grid; grid-template-columns:1.24fr 1.13fr 1fr; gap:16px 2.8vw}
   .home-grid:not(.more-home) > .col:first-child {grid-column:1;grid-row:1/4}
   .club-rates,.home-jumps {grid-column:2/4}
 }
 @media(max-width:900px){
   .club-title ~ .home-grid:not(.more-home) {display:flex; flex-direction:column; align-items:stretch}
-  .club-rates {grid-template-columns:repeat(2,1fr)}
+  .club-rates :is(summary,.rate-detail) {grid-template-columns:repeat(2,minmax(0,1fr))}
   .club-title time {margin:0}
 }
 .advance-note {font-size:13px; color:var(--muted); max-width:230px}
@@ -73,10 +127,14 @@
 .home-grid .next-game .last-game {padding-bottom:24px}
 .week-wrap .wd .logo {height:32px; width:48px; margin:-3px -2px -3px 0}
 @media(min-width:1151px){
+  .page-home {margin-top:-10px}
+  .topbar .bar,body main {padding-inline:clamp(32px,2.78vw,40px)}
+  .home-grid .fixture span {font:600 19px var(--serif)}
   .home-grid .fixture strong {font-size:clamp(38px,11cqw,48px)}
-  .home-grid .col .r-div {padding-block:4px}
-  .home-grid .col .r-pl {padding-block:9px}
-  .page-home .ticker {background:transparent; border-top:1px solid var(--line); padding:18px 0; margin-top:24px}
+  .home-grid .col .r-div {padding-block:3px}
+  .home-grid .col .r-pl {padding-block:8px}
+  .page-home .ticker {justify-content:space-between; font-size:14px; font-weight:500; background:transparent; border-top:1px solid var(--line); padding:18px 0; margin-top:36px; border-bottom:1px solid var(--line)}
+  .page-home .tk-all {margin-left:0}
 }
 
 /* Team-Colours, Lineup. Keep slot and lock controls together when pairs stack. */
@@ -100,12 +158,16 @@
   .even-board .slots-defence .unit {grid-template-columns:minmax(0,1fr)}
   .even-board .slots-forwards .unit {grid-template-columns:46px repeat(3,minmax(0,1fr))}
   .even-board .slots-forwards .unit:not(:first-child) .slot-pos {display:none}
-  .even-board .goalies {gap:10px}
+  .even-board .goalies {gap:8px}
+  .even-board [data-group=goalie] h2 {margin-bottom:0}
+  .even-board .goalies:has(.goalie-row) {gap:6px; padding-top:6px}
+  .even-board .goalie-row .goalie-chip .keeper {margin-top:0}
+  .even-board .goalie-row .goalie-chip .logo {top:6px}
   .even-board .goalie-chip:not(.rotate) {padding-block:20px; gap:12px}
 }
 @media(min-width:1040px){
   .even-board > [data-group=goalie] {grid-column:2; grid-row:1}
-  .even-board .goalie-row .goalie-chip:not(.rotate) {padding-block:10px; gap:5px}
+  .even-board .goalie-row .goalie-chip:not(.rotate) {padding-block:6px; gap:2px}
   .even-board .goalie-row .goalie-rates {font-size:14px}
   .even-board .slots-forwards .slot-pos {font-size:11px}
   .even-board .unit-label {font-size:14px}
@@ -118,7 +180,12 @@
   padding:16px 3%; margin-bottom:0; flex-wrap:wrap;
 }
 .pl-profile .pl-photo {background:transparent; border-radius:8px}
-.pl-profile .pl-photo .logo {width:100%; height:100%}
+.pl-profile .pl-photo .logo {width:100%; height:100%; transform:scale(1.4)}
+@media(min-width:1151px){
+  .page-player > .back {margin-bottom:9px}
+  .page-player {margin-top:-12px}
+  .pl-profile .pl-photo {width:120px; height:112px}
+}
 .pl-profile .pl-bio {flex:1 1 280px}
 .pl-profile .pl-name h1 {font:600 clamp(28px,3.2vw,48px)/1.2 var(--serif); margin:4px 0}
 .pl-metrics {display:grid; grid-template-columns:repeat(4,minmax(0,auto)); gap:12px 3vw; text-align:center}
@@ -294,7 +361,7 @@
   .club-title ~ .home-grid:not(.more-home) {grid-template-columns:1fr 1fr 1fr;gap:16px}
   .home-grid .col .next-game {padding:14px}
   .home-grid .fixture {gap:8px}
-  .club-rates div {padding:12px}
+  .club-rates span {padding:12px}
   .home-grid .col :is(.r-div,.r-pl) {font-size:13px}
 }
 
@@ -396,13 +463,24 @@
 .lines-bar #all-coach:disabled {color:var(--muted);opacity:1}
 .lines-bar .status:empty {display:none}
 @media(min-width:1040px) {
+  .page-head.lineup-head {margin-bottom:12px}
+  .page-head.lineup-head h1 {font-size:clamp(32px,3vw,42px)}
   .lines .even-board {row-gap:6px}
+  .even-board .group-head {border-color:var(--line); padding-bottom:5px}
+  .even-board .slots-defence .unit {padding-top:0}
+  .even-board .slots-defence .unit-label {font-size:13px; text-transform:uppercase}
+  .even-board .slot-body button.chip:not(:hover,.picked,.drop,.scratched,[aria-pressed=true]) {border-color:transparent}
+  .even-board .chip-meta strong {font:600 15px var(--serif); color:var(--text)}
+  .even-board .unit-label {font:600 15px var(--serif); color:var(--muted)}
   .even-board .slot-body button.chip {gap:3px;padding:8px 12px}
   .even-board .slot-body .lock:not(.on):not(:hover) {border-color:transparent;background:none}
   .even-board .slots-defence .unit {gap:5px}
   .even-board .slots-defence .slot {display:grid;grid-template-columns:24px minmax(0,1fr);align-items:center}
   .even-board .slots-defence .oop {grid-column:2}
-  .even-board .line-bench summary {padding-block:8px}
+  .even-board .line-bench summary {padding-block:6px}
+  .even-board .slots-defence .slot-body button.chip {padding-block:6px}
+  .even-board .unit {padding-block:3px}
+  .lines .lines-bar {margin-bottom:10px}
 }
 
 /* League stats follow the standings table and view tabs. */

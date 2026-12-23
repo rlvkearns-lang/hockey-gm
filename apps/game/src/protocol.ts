@@ -247,6 +247,8 @@ export type HomeView = {
   news: (NewsLine & { playerName?: string; href?: string })[];
   /** The last day's scores around the league. */
   lastNight: { date: string; games: GameLine[] } | null;
+  /** Regular season, like the division table. Null when a box score is incomplete. */
+  specialTeams: { goals: number; chances: number; allowed: number; penalties: number } | null;
   division: StandingRow[];
   divisionName: string;
   leaders: { points: Leader[]; goals: Leader[]; assists: Leader[]; savePct: Leader[]; rookies: Leader[] };

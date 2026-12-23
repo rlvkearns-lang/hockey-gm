@@ -117,7 +117,7 @@ function lastGame(v: HomeView): HTMLElement | null {
 }
 
 function news(v: HomeView): HTMLElement {
-  return h('section', { class: 'panel' }, h('h2', null, 'News'),
+  return h('section', { class: 'panel home-news' }, h('h2', null, 'News'),
     v.news.length === 0 ? h('p', { class: 'empty' }, 'Nothing yet') : h('ul', { class: 'news' }, ...v.news.map((n) => h('li', { class: `news-${n.kind}` },
       h('span', { class: 'when' }, monthDay(n.date)),
       h('span', { class: 'news-text' }, ...newsText(n)),
@@ -281,8 +281,14 @@ export async function homePage(app: App, root: HTMLElement): Promise<void> {
   const me = v.summary.userClub;
   const r = v.summary.record;
   const team = v.division.find(row => row.club === me);
+  const pp = v.specialTeams;
+  const percent = (n: number, d: number) => d ? (100 * n / d).toFixed(1) + '%' : '—';
   const rates = [['Points', r.pts], ['Goals / GP', team?.gp ? (team.gf / team.gp).toFixed(2) : '—'],
-    ['Against / GP', team?.gp ? (team.ga / team.gp).toFixed(2) : '—'], ['Goal diff', team?.diff ?? '—']] as const;
+    ['Power play', pp ? percent(pp.goals, pp.chances) : '—'],
+    ['Penalty kill', pp ? percent(pp.penalties - pp.allowed, pp.penalties) : '—']] as const;
+  const extra = [['Goal diff', team?.diff ?? '—'], ['Against / GP', team?.gp ? (team.ga / team.gp).toFixed(2) : '—'],
+    ['PP goals', pp?.chances ? pp.goals + ' / ' + pp.chances : '—'],
+    ['PP goals against', pp?.penalties ? pp.allowed + ' / ' + pp.penalties : '—']] as const;
   root.append(h('div', { class: 'club-title' }, h('h1', null, shortName(me)),
     h('span', null, h('span', { class: 'season-tag' }, v.summary.season), ' · ', record(r.w,r.l,r.otl), r.gp ? '　/　' + ord(v.summary.divisionRank) + ' ' + v.divisionName : ''),
     teamDate(v.from, v.summary.season)),
@@ -291,8 +297,10 @@ export async function homePage(app: App, root: HTMLElement): Promise<void> {
       h('div', { class: 'col' }, headline(v)),
       h('div', { class: 'col' }, division(v, me)),
       h('div', { class: 'col' }, scoring(v, me)),
-      h('div', { class: 'club-rates' }, ...rates.map(([k,n]) => h('div', null, k, h('strong', null, n)))),
+      h('details', { class: 'club-rates' },
+        h('summary', { title: 'Regular season totals' }, ...rates.map(([k,n]) => h('span', null, k, h('strong', null, n)))),
+        h('div', { class: 'rate-detail' }, ...extra.map(([k,n]) => h('span', null, k, h('strong', null, n))))),
       h('div', { class: 'home-jumps' }, h('a', { href: '#/stats' }, 'League leaders  ›'),
-        h('a', { href: '#/home', onclick: (e: Event) => { e.preventDefault(); root.querySelector('.news')?.scrollIntoView(); } }, 'News  ›'))),
+        h('a', { href: '#/home', onclick: (e: Event) => { e.preventDefault(); root.querySelector('.home-news')?.scrollIntoView(); } }, 'News  ›'))),
     ticker(v, me) ?? '', h('div', { class: 'home-grid more-home' }, news(v), leaders(v, me)));
 }

@@ -204,7 +204,7 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
   const trayChip = (g: LineGroupKey, id: string) => body.querySelector<HTMLElement>(`.chip[data-tray="${g}"][data-player="${id}"]`);
 
   /** Position, overall and age: "C 79 · 24y". */
-  const faceMeta = (o: LineOption) => [`${o.position} ${o.overall} · `, handMark(o.position, o.shoots), ` · ${o.age}y`];
+  const faceMeta = (o: LineOption) => [`${o.position} `, h('strong', null, o.overall), ' · ', handMark(o.position, o.shoots), ` · ${o.age}y`];
   /** What the chip's last row says, for a screen reader: "12 GP, 4 G, 7 A" or "$7.5M, 3 yrs, UFA". */
   const ariaOf = (o: LineOption) => `${o.position} ${o.overall}, ${handWords(o.position, o.shoots)}, age ${o.age}, ${lastParts(o, side, phase).join(', ')}${o.position === 'G' && side === 'stats' ? ', ' + goalieRates(o) : ''}`;
   /** A chip's inside: a row (name, numbers, tags) and, under it, the man's type in small grey text. */
