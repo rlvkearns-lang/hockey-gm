@@ -45,3 +45,23 @@ it('links linemates, highlights the current player and keeps Trade separate from
   expect(root.querySelector('.pl-development')!.closest('[hidden]')).toBeNull();
   expect(root.querySelector('.trade-man')!.hasAttribute('aria-pressed')).toBe(false);
 });
+
+it('shows blocked shots immediately after hits for the phase shown on Overview', async () => {
+  const st = fresh();
+  const id = linesView(st).groups[0]!.units[0]!.slots[1]!.playing;
+  const line = {
+    club: 'VAN', gp: 1, g: 0, a: 0, pm: 0, pim: 0, ppg: 0, ppa: 0, shg: 0, sha: 0, gwg: 0,
+    s: 0, hits: 3, blk: 0, fow: 0, fol: 0, gv: 0, tk: 0, toi: 900, toiPp: 0, toiSh: 0,
+  };
+  st.stats.regular.skaters[id] = line;
+  const app = { client: { get: async () => playerView(st, id) }, summary: null } as unknown as App;
+  const strip = async () => {
+    const root = document.createElement('div');
+    await playerPage(app, root, [id]);
+    return [...root.querySelectorAll('.skater-strip > div')].slice(-2).map(d =>
+      [d.querySelector('span')?.textContent, d.querySelector('b')?.textContent]);
+  };
+  expect(await strip()).toEqual([['Hits', '3'], ['Blocks', '0']]);
+  st.stats.playoffs.skaters[id] = { ...line, hits: 1, blk: 4 };
+  expect(await strip()).toEqual([['Hits', '1'], ['Blocks', '4']]);
+});

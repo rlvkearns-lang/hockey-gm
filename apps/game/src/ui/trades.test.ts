@@ -382,6 +382,31 @@ const theirBox = (root: HTMLElement) => $$(root, '.tr-box.theirs .tr-asset');
 const lastSaid = (o: O, team: string) => thread(o, `gm:${team}`).lines.filter((l) => !l.mine).at(-1)!;
 
 describe('kept salary and clauses', () => {
+  it('keeps the partner and retained rate visible when the salary controls collapse', async () => {
+    const o = open('start');
+    const man = o.handler.state()!.clubs.find(c => c.id === 'VAN')!.players.find(p => p.contract !== null && p.contract.capHit >= 3_000_000)!;
+    const root = await withDeal(o, { from: 'VAN', to: 'TOR', gives: [{ kind: 'player', id: man.id, keep: 0.25 }], gets: [] });
+    const button = $(root, '[data-act="retention"]');
+    expect($<HTMLSelectElement>(root, '.tr-box.theirs select[data-act="team"]').value).toBe('TOR');
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect($(root, '.tr-retain').hidden).toBe(true);
+    await click(button);
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    expect($(root, '.tr-retain').hidden).toBe(false);
+    await click(button);
+    expect($(root, '.tr-retain').hidden).toBe(true);
+    expect(text($(root, '.tr-kept'))).toContain('25% retained');
+    expect($<HTMLSelectElement>(root, '[data-act="keep"]').value).toBe('25');
+  });
+
+  it('scales negative values to the left of the same zero as positive ones', async () => {
+    const root = await tradesAt(open('start'), ['find']);
+    const left = $(root, '.tr-find .tr-add-value.negative .tr-vbar i');
+    const right = $(root, '.tr-find .tr-add-value:not(.negative) .tr-vbar i');
+    expect(parseFloat(left.style.width)).toBeGreaterThan(0);
+    expect(parseFloat(left.style.marginLeft) + parseFloat(left.style.width)).toBeCloseTo(parseFloat(right.style.marginLeft));
+  });
+
   it('fills both payroll bars from the checked deal and marks current commitments', async () => {
     const o = open('start');
     const man = o.handler.state()!.clubs.find((c) => c.id === 'VAN')!.players.find((p) => p.contract !== null && p.contract.capHit >= 3_000_000)!;

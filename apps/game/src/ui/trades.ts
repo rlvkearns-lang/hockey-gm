@@ -10,7 +10,7 @@ import { autosave } from '../store';
 import { forgetTradeDraft, readTradeDraft, saveTradeDraft } from '../trade-draft';
 import type { App } from './app';
 import { logoMark } from './logos';
-import { h, potStars, shortName } from './dom';
+import { h, potStars, shortName, teamHeading } from './dom';
 import { askLines, wordsOf } from './talk';
 import { assetName, isGone, stateMark, takeCarried, teamHead, tradeCard } from './trade-card';
 
@@ -101,6 +101,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   let foundAt = 0;
   let findRule: string | null = null;
   let needsOpen = false;
+  let retentionOpen = false;
   let blockTeam = '';
   let blockQuery = '';
   let blockSort = '';
@@ -294,12 +295,13 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       const row = rowOf(a, t);
       const mark = marks !== null && marks.length === assets.length ? marks[i] : undefined;
       const text = row?.text ?? labels.get(keyOf(a)) ?? '';
-      const bio = row?.player ? [row.player.pos, row.player.age, row.player.ovr + ' OVR'].join(' · ') : row?.sub;
+      const bio = a.kind === 'pick' ? null : row?.player ? [row.player.pos, row.player.age, row.player.ovr + ' OVR'].join(' · ') : row?.sub;
       const keep = a.kind === 'player' ? (a.keep ?? 0) : null;
       return h('li', { class: 'tr-asset', 'data-key': keyOf(a) },
-        h('div', { class: 'tr-piece' }, h('b', null, assetName(a, text)),
-          bio ? h('span', { class: 'muted num tr-sub' }, bio) : null),
-        h('span', { class: 'tr-term' }, row?.player?.years ? row.player.years + (row.player.years === 1 ? ' yr' : ' yrs') : '—'),
+        h('div', { class: 'tr-piece' }, h('b', null, a.kind === 'pick' ? `${a.year} ${ordinal(a.round)} round` : assetName(a, text)),
+          bio || keep ? h('span', { class: 'muted num tr-sub' }, bio ?? '',
+            keep ? h('strong', { class: 'tr-kept' }, `${bio ? ' · ' : ''}${Math.round(keep * 100)}% retained`) : null) : null),
+        h('span', { class: 'tr-term' }, a.kind === 'pick' ? a.original : row?.player?.years ? row.player.years + (row.player.years === 1 ? ' yr' : ' yrs') : '—'),
         h('span', { class: 'tr-hit' }, row?.player?.salary ? capM(row.player.salary) : '—'),
         h('em', { class: 'num' }, overMark(mark?.over ?? row?.over), row === undefined && mark === undefined ? '' : String(mark?.value ?? row!.value)),
         h('button', { type: 'button', class: 'mini', 'data-act': 'remove', 'data-side': side, 'aria-label': `Remove ${text}`, disabled: busy, onclick: () => { void change(() => set(assets.filter((x) => keyOf(x) !== keyOf(a)))); } }, '×'),
@@ -312,11 +314,11 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     }));
     const used = mine ? chk?.cap.mine : chk?.cap.other;
     return h('div', { class: `tr-box ${mine ? 'mine' : 'theirs'}` },
-      h('div', { class: mine ? 'tr-package' : 'tr-package tr-other' },
+      h('div', { class: mine ? 'tr-side-head' : 'tr-side-head tr-other' },
         t ? logoMark(t.id, 'l') : null,
         h('div', { class: 'tr-identity' },
           h('h2', null, mine ? 'You give' : 'You get'),
-          t ? h('strong', { class: 'tc-name' }, shortName(t.id)) : null,
+          mine ? h('strong', { class: 'tc-name' }, shortName(user)) : teamStepper(true),
           t ? h('span', { class: 'mono-line tr-standing' }, standingOf(t.id)) : null),
         team === null ? null : h('a', { href: `#/trades/add/${side}`, class: 'tr-add', 'data-act': mine ? 'add-mine' : 'add-theirs', onclick: (e: Event) => { e.preventDefault(); if (!busy) go({ add: side }); } }, '+ Add')),
       h('div', { class: 'tr-asset-labels' }, h('span', null, 'Player / pick'), h('span', null, 'Term'), h('span', null, 'Cap hit'), h('span', null, 'Value')),
@@ -346,11 +348,13 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   /** The balance band: what you give, what you get, the difference and the bar. */
   function balance(): HTMLElement {
     const give = chk?.give ?? 0, get = chk?.get ?? 0, diff = get - give;
-    const total = give + get;
+    // A smaller liability is the stronger side when both packages have negative value.
+    const total = Math.abs(give) + Math.abs(get);
+    const share = total === 0 ? 50 : Math.round(50 * (1 - diff / total));
     const mark = h('div', { class: `tr-diff ${diff > 0 ? 'win' : diff < 0 ? 'loss' : ''}`, 'data-diff': String(diff) }, diff > 0 ? `${signed(diff)} FOR YOU` : signed(diff));
     const bar = h('div', { class: 'tr-bar', 'aria-hidden': 'true' }, h('u', { class: 'give' }), h('u', { class: 'get' }));
-    (bar.firstChild as HTMLElement).style.width = total === 0 ? '50%' : `${Math.round((100 * give) / total)}%`;
-    (bar.lastChild as HTMLElement).style.width = total === 0 ? '50%' : `${100 - Math.round((100 * give) / total)}%`;
+    (bar.firstChild as HTMLElement).style.width = `${share}%`;
+    (bar.lastChild as HTMLElement).style.width = `${100 - share}%`;
     return h('div', { class: 'tr-balance' },
       h('div', { class: 'tr-balance-row' },
         h('div', null, h('span', { class: 'mono-line' }, 'You give'), h('b', { class: 'num tr-big', 'data-give': '' }, String(give))),
@@ -399,7 +403,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     })().catch((err: unknown) => { wanted = undefined; app.status(`Not done: ${(err as Error).message}`); paint(); });
   }
   /** The team list with an arrow each side: the arrows step to the team before or after, round the list. */
-  function teamStepper(): HTMLElement {
+  function teamStepper(inCard = false): HTMLElement {
     const ids = v.teams.map((x) => x.id);
     const at = (): string | null => (wanted !== undefined ? wanted : team);
     const sel = h('select', {
@@ -415,7 +419,8 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     };
     return h('div', { class: 'tr-team-step' },
       h('button', { type: 'button', class: 'tr-step', 'data-act': 'team-prev', 'aria-label': 'Previous team', disabled: busy, onclick: () => step(-1) }, '\u2039'),
-      sel,
+      inCard ? h('span', { class: 'tr-team-choice' },
+        h('strong', { class: 'tc-name', 'aria-hidden': 'true' }, v.other ? shortName(v.other.id) : 'Choose team'), sel) : sel,
       h('button', { type: 'button', class: 'tr-step', 'data-act': 'team-next', 'aria-label': 'Next team', disabled: busy, onclick: () => step(1) }, '\u203a'));
   }
 
@@ -431,24 +436,38 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     const buttons = [
       offer !== null && !gone.has(offer.id)
         ? h('button', { type: 'button', class: 'primary', 'data-act': 'accept', disabled: busy || !v.open || problem !== null, onclick: () => acceptOffer(offer) }, 'Accept')
-        : h('button', { type: 'button', class: 'primary', 'data-act': 'propose', disabled: !canPropose, onclick: () => { if (canPropose) void propose(); } }, 'Propose'),
+        : h('button', { type: 'button', class: 'primary', 'data-act': 'propose', disabled: !canPropose, onclick: () => { if (canPropose) void propose(); } }, 'Propose trade'),
       onlyHis ? h('button', { type: 'button', 'data-act': 'ask', disabled: busy, onclick: () => ask() }, 'What would it take?') : null,
       team === null ? null : h('button', { type: 'button', 'data-act': 'moving', disabled: busy, onclick: () => moving() }, 'Who are you moving?'),
       offer === null ? null : h('button', { type: 'button', 'data-act': 'decline', disabled: busy, onclick: () => declineOffer(offer) }, 'Decline'),
       h('button', { type: 'button', 'data-act': 'clear', disabled: busy, onclick: () => { void change(() => { gives = []; gets = []; labels.clear(); }, true); } }, 'Clear'),
     ];
+    const boxes = h('div', { class: 'tr-boxes', id: 'trade-sides' }, dealBox('mine'), dealBox('theirs'));
+    const kept = h('div', { class: 'tr-cap', 'data-kept': '' }, h('span', { class: 'tr-cap-k' }, 'Kept contracts'), h('span', { class: 'num' }, `${v.kept.used} of ${v.kept.max}`));
+    const retention = h('button', {
+      type: 'button', 'data-act': 'retention', 'aria-controls': boxes.id,
+      onclick: () => {
+        retentionOpen = !retentionOpen;
+        showRetention();
+        if (retentionOpen) boxes.querySelector<HTMLSelectElement>('[data-act=keep]')?.focus();
+      },
+    }, 'Salary retention');
+    function showRetention(): void {
+      retention.setAttribute('aria-expanded', String(retentionOpen));
+      kept.hidden = !retentionOpen;
+      for (const label of boxes.querySelectorAll<HTMLElement>('.tr-retain')) label.hidden = !retentionOpen;
+    }
+    showRetention();
     return h('section', { class: 'tr-deal panel' },
-      h('div', { class: 'tr-partner tr-other' }, teamStepper(),
-        t?.gm ? h('a', { href: `#/talk/${encodeURIComponent(t.gm.id)}`, 'data-act': 'gm-thread', title: t.gm.name }, t.gm.name) : null),
-      h('div', { class: 'tr-boxes' }, dealBox('mine'), dealBox('theirs')),
+      boxes,
       chk === null || chk.clause.length === 0 ? null : h('div', { class: 'tr-clauses' }, ...chk.clause.map((c) => h('div', { class: `tr-clause${blocksClause ? ' blocks' : ''}`, 'data-clause': '' }, h('b', null, c.name), h('span', null, c.text)))),
-      h('div', { class: 'tr-caps' },
-        h('div', { class: 'tr-cap', 'data-kept': '' }, h('span', { class: 'tr-cap-k' }, 'Kept contracts'), h('span', { class: 'num' }, `${v.kept.used} of ${v.kept.max}`)),
+      h('div', { class: 'tr-caps' }, retention,
+        kept,
         h('details', { open: needsOpen, ontoggle: (e: Event) => { needsOpen = (e.currentTarget as HTMLDetailsElement).open; } },
           h('summary', null, 'Team needs'),
           h('div', { class: 'tr-columns' }, needsSection(v.mine, 'What you need', 'me'),
-            t === null ? null : needsSection(t, `What ${shortName(t.id)} needs`, 'them')))),
-      balance(),
+            t === null ? null : needsSection(t, `What ${shortName(t.id)} needs`, 'them'))),
+        balance()),
       problem === null ? null : h('p', { class: 'trade-rule tr-problem', 'data-problem': '' }, problem),
       h('div', { class: 'tr-buttons' }, ...buttons),
       ans === null ? null : answerBox(ans));
@@ -476,14 +495,26 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       })));
   }
 
-  function assetValue(r: AssetRow, peak: number): HTMLElement {
+  // Keep the same zero point when filtering, sorting or adding to the block.
+  function valueScale(t: TradeTeam) {
+    const values = rowsOf(t).map(r => r.value);
+    const low = Math.min(0, ...values);
+    const span = Math.max(1, Math.max(0, ...values) - low);
+    return { zero: -100 * low / span, span };
+  }
+
+  function assetValue(r: AssetRow, scale: { zero: number; span: number }): HTMLElement {
     const bar = h('i');
-    bar.style.width = `${Math.max(0, Math.min(100, (100 * r.value) / peak))}%`;
-    return h('span', { class: 'tr-add-value num' }, h('span', { class: 'tr-vbar', 'aria-hidden': 'true' }, bar), overMark(r.over), String(r.value));
+    const rail = h('span', { class: 'tr-vbar', 'aria-hidden': 'true' }, bar);
+    const width = 100 * Math.abs(r.value) / scale.span;
+    rail.style.setProperty('--zero', scale.zero + '%');
+    bar.style.width = width + '%';
+    bar.style.marginLeft = (r.value < 0 ? scale.zero - width : scale.zero) + '%';
+    return h('span', { class: 'tr-add-value num' + (r.value < 0 ? ' negative' : '') }, rail, overMark(r.over), String(r.value));
   }
 
   function blockSection(): HTMLElement {
-    const peak = Math.max(1, ...v.mine.players.map((r) => r.value));
+    const scale = valueScale(v.mine);
     const mineRows = v.mine.players.filter((p) => v.myBlock.includes((p.asset as { id: string }).id));
     const toggle = (man: AssetRow, on: boolean): void => {
       void run(() => app.client.tradeBlock((man.asset as { id: string }).id, on), (r) => { if (r.refused !== undefined) app.status(r.refused); }, true);
@@ -495,7 +526,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
         h('span', { class: 'tr-row-main' }, h('b', null, assetName(p.asset, p.text)), h('span', { class: 'muted num' }, p.sub),
           p.player?.potential ? potStars(p.player.potential.stars, p.player.potential) : null,
           p.player && p.player.pos !== 'G' ? h('span', { class: 'num' }, `${p.player.g} G · ${p.player.a} A · ${p.player.pts} PTS`) : null,
-          assetValue(p, peak)),
+          assetValue(p, scale)),
         h('button', { type: 'button', class: 'mini', 'data-act': 'block-remove', 'data-id': (p.asset as { id: string }).id, 'aria-label': `Take ${p.text} off the block`, disabled: busy, onclick: () => toggle(p, false) }, '×')))));
   }
 
@@ -691,7 +722,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     const positions = [...new Set(players.map((r) => r.player?.pos ?? '').filter((x) => x !== ''))].sort((a, b) => order.indexOf(a) - order.indexOf(b));
     const chips = ['All', ...positions, ...(prospects.length > 0 ? ['Prospects'] : []), ...(picks.length > 0 ? ['Picks'] : [])];
     if (!chips.includes(view.chip)) view.chip = 'All';
-    const peak = Math.max(1, ...[...players, ...prospects, ...picks].map((r) => r.value));
+    const scale = valueScale(o.t);
     const tick = (r: AssetRow): HTMLElement => {
       const key = keyOf(r.asset), taken = o.taken.has(key);
       return h('input', {
@@ -735,7 +766,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       }, c.key === 'name' ? label : c.label)));
     const playerRow = (r: AssetRow): HTMLElement => {
       const d = r.player;
-      return h('li', { class: rowClass(r), 'data-key': keyOf(r.asset) }, tick(r), name(r), assetValue(r, peak), h('span', { class: 'tr-add-meta' },
+      return h('li', { class: rowClass(r), 'data-key': keyOf(r.asset) }, tick(r), name(r), assetValue(r, scale), h('span', { class: 'tr-add-meta' },
         h('span', { class: 'tr-col-pos' }, d?.pos ?? ''), h('span', { class: 'tr-col-age num' }, d === undefined ? '' : String(d.age)),
         h('span', { class: 'tr-col-ovr num' }, d === undefined ? '' : String(d.ovr)),
         h('span', { class: 'tr-col-pot' }, d?.potential ? potStars(d.potential.stars, d.potential) : ''),
@@ -747,7 +778,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
         h('span', { class: 'tr-col-a num' }, d === undefined ? '' : d.pos === 'G' ? '\u2014' : String(d.a)),
         h('span', { class: 'tr-col-p num' }, d === undefined ? '' : d.pos === 'G' ? '\u2014' : String(d.pts))));
     };
-    const plainRow = (r: AssetRow): HTMLElement => h('li', { class: `${rowClass(r)} tr-add-plain`, 'data-key': keyOf(r.asset) }, tick(r), name(r), assetValue(r, peak), h('span', { class: 'muted num tr-add-sub' }, r.sub));
+    const plainRow = (r: AssetRow): HTMLElement => h('li', { class: `${rowClass(r)} tr-add-plain`, 'data-key': keyOf(r.asset) }, tick(r), name(r), assetValue(r, scale), h('span', { class: 'muted num tr-add-sub' }, r.sub));
     const group = (title: string, rows: AssetRow[], row: (r: AssetRow) => HTMLElement, top: HTMLElement | null = null): HTMLElement | null =>
       rows.length === 0 ? null : h('section', { class: 'tr-add-group' }, h('h2', null, title), h('div', { class: 'tr-add-scroll' }, top, h('ul', { class: 'tr-add-list' }, ...rows.map(row))));
     return [
@@ -905,9 +936,13 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       href: p.href, 'data-tab': p.id, 'aria-current': section === p.id ? 'page' : null,
       onclick: (e: Event) => { e.preventDefault(); if (!busy && section !== p.id) go({ section: p.id }); },
     }, p.label)));
+    const gm = section === 'build' ? v.other?.gm : null;
+    const toolbar = tabs && h('div', { class: 'tr-toolbar' }, tabs,
+      gm ? h('div', { class: 'tr-partner tr-other' },
+        h('a', { href: `#/talk/${encodeURIComponent(gm.id)}`, 'data-act': 'gm-thread', 'aria-label': `Talk to ${gm.name}` }, gm.name)) : null);
     root.replaceChildren(
-      h('div', { class: 'page-head' }, h('div', { class: 'head-title' }, h('h1', null, 'Trades'))),
-      h('div', { class: 'trades-grid' }, tabs, ...panels),
+      teamHeading('Trades', app.summary),
+      h('div', { class: 'trades-grid' }, toolbar, ...panels),
       ...(addTo === null && section === 'find' && found !== null ? [foundWindow(found)] : []));
     if (y > 0) { try { window.scrollTo(0, y); } catch { /* not every host scrolls */ } }
     restoreScrolls();

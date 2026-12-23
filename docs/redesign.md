@@ -11,7 +11,7 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [x] Test recorded player trades both ways and check an entry contract after rollover and reload.
 - [ ] Source verified earlier trades and contracts. Keep unrecorded events out of player histories.
 - [ ] Calendar and standings
-- [ ] Compare PR #1 bd82ae1 and latest season. Preserve panels, cap bars, offers, block, history and trade actions.
+- [x] Compare PR #1 bd82ae1 and latest season. Preserve panels, cap bars, offers, block, history and trade actions.
 - [ ] All AGENTS checks, standalone delivery, one PR into season, no merge
 
 ## Routes
@@ -37,7 +37,7 @@ Checks below cover the visual pass and desktop and phone navigation. Open depend
 - [ ] prospects
 - [x] staff
 - [x] talk
-- [ ] trades
+- [x] trades
 - [ ] prospect
 - [x] playoffs
 - [x] saves
@@ -418,3 +418,14 @@ Checks below cover the visual pass and desktop and phone navigation. Open depend
 - [x] Imported disposable summer and 2027–28 saves at 1440, 390 and 320. Checked free agency, Burns's Minnesota draft slot and completed season, and a Philadelphia signing against the ledger. Used two synthetic departure flags on test copies for Released and Unsigned.
 - [x] Workspace typecheck, final game typecheck, build:single and diff check passed. Targeted game tests passed 212/213 initially. The known rollover case selected a rookie without a 2025–26 line and passed in isolation. All 97 profile-related tests rerun after badge fix passed, including two new tests. No existing assertions changed. Standalone Hockey-GM-Profiles.html and four-page preview prepared privately.
 - [ ] Remaining work includes unchecked team and league routes, trade and draft integrations, full regression runs, chemistry data and verifiable prior agreements. Keep #2 in draft.
+
+### Dec 23 · Navigation, Overview and Trades
+
+- [x] Rechecked integrated season `96702f394e03742a76804fa4d8af4aed20ffa531` and redesign `3c0bc7a`. No new season changes. Reviewed #1 (bd82ae1) and retained both panels, projected cap bars and current payroll markers. No PRs merged. #3 roadmap, #4–5 two-way packages, retention and portraits, #6 draft order and #7 player search are still pending.
+- [x] Compared the shared header and #/trades with Performance p. 2, and #/player/:id with Team-Colours p. 1 and the supplied profile preview. The full desktop header height and space between labels now belong to the links. Added Blocks beside Hits on the same season or playoff line. On smaller screens the team and season sit above the numbers.
+- [x] Standalone Chromium with disposable Vancouver games only. Verified the two numbers against the save at twelve widths from 320 to 1440 px, checked goalie rates and opened every main shortcut near its edges at 1440, 901, 390 and 320 px. The mobile bottom tabs already use the whole cell.
+- [x] #/trades and #/trades/:team now have a team picker on the receiving side, compact pick labels, expandable salary controls and visible retained rates. Checked both cap bars, team needs and three assets with 25% retained after a profile visit. Checked long team names, both themes, six widths and #/trades/history.
+- [x] #/trades/add, /blocks and /find use a common zero for each team's asset bars. Negative values extend left. Added to the block, sorted by term and returned from a profile to a filtered player-and-pick search with both selections intact.
+- [x] #/trades/offers tested at 1440, 390 and 320 px with two simultaneous in-game deadline offers (VAN seed 70). Opened both, returned from each profile with matching assets and declined Nashville. Minnesota stayed available.
+- [x] Workspace typecheck, standalone build, diff check and 136/136 targeted tests passed (profile, back links, logos, trades, rail and Talk). The initial trade run ran out of heap. Reran with more memory. Three new tests cover retention, signed bars and blocks in both phases. Existing assertions unchanged. Prepared Hockey-GM-Redesign.html and a five-page private preview.
+- [ ] The route check covers the current game. Revisit Trades when #4–5 land. Remaining work includes unchecked route states, verified earlier transactions, chemistry data and full AGENTS checks before #2 is ready.

@@ -190,7 +190,7 @@ function seasonStrip(v: PlayerView, season?: string): HTMLElement | null {
     : [['GP', line.gp], ['G', line.g], ['A', line.a], ['PTS', line.p], ['+/−', signed(line.plusMinus)],
       ['PPP', line.ppp], ['SOG', line.shots], ['SH%', line.shots ? decimal(100 * line.shootingPct, 1) : '—'],
       ['TOI/GP', line.gp ? toi(line.toiPerGame) : '—'],
-      ['FO%', line.faceoffsWon + line.faceoffsLost ? decimal(100 * line.faceoffPct, 1) : '—'], ['Hits', line.hits]];
+      ['FO%', line.faceoffsWon + line.faceoffsLost ? decimal(100 * line.faceoffPct, 1) : '—'], ['Hits', line.hits], ['Blocks', line.blocks]];
   const phase = line === v.playoffs ? 'Playoffs' : 'Regular season';
   return h('div', { class: 'pl-strip' + ('saves' in line ? '' : ' skater-strip'), role: 'group', 'aria-label': phase },
     h('div', { class: 'strip-team', title: phase },

@@ -26,8 +26,15 @@
   body .rail {display:none}
   body main,.topbar .bar {margin-inline:auto}
   .topbar .bar {padding-block:16px}
-  .mast {display:flex; align-items:center; flex:1; gap:clamp(16px,3.2vw,54px); font-weight:600}
-  .mast a {color:var(--muted)}
+  /* Split the space between labels into adjacent clickable regions. */
+  .mast {
+    --nav-pad:clamp(8px,1.6vw,27px);
+    display:flex; align-items:stretch; flex:1; font-weight:600;
+    margin-block:-16px; margin-inline:calc(-1 * var(--nav-pad)) -8px;
+  }
+  .mast a {display:flex; align-items:center; padding-inline:var(--nav-pad); min-height:76px; color:var(--muted)}
+  .mast .inbox {padding-right:8px}
+  .mast a:is(:hover,:focus-visible) {background:var(--raised); text-decoration:none; outline-offset:-3px}
   .mast .wordmark,.mast a[aria-current],.mast a:hover {color:var(--accent)}
   .mast .wordmark {font:700 28px var(--serif); margin-right:clamp(8px,12vw - 85px,90px)}
   .mast .inbox {margin-left:auto;margin-right:clamp(0px,24vw - 210px,152px);white-space:nowrap}
@@ -82,14 +89,16 @@
   #ticker-panel .id {padding:8px var(--pad)}
   .topbar .advance summary {padding-inline:14px; min-height:44px}
   .topbar .bar .tkr-chips:not([hidden]) {justify-content:flex-end; flex-basis:100%}
-  .topbar .mast .wordmark,.topbar .mast .inbox {display:flex; align-items:center; min-height:44px}
+  .topbar .mast .wordmark,.topbar .mast .inbox {display:flex; align-items:center; min-height:62px; margin-block:-9px}
+  .topbar .mast .wordmark {padding-inline:10px 3px; margin-left:-10px}
+  .topbar .mast .inbox {padding-inline:3px 4px; margin-right:-4px}
   .topbar .mast a:not(.wordmark,.inbox) {display:none}
-  .topbar .mast {display:flex; flex:1; gap:12px; align-items:center; justify-content:space-between; margin-right:8px}
+  .topbar .mast {display:flex; flex:1; gap:6px; align-items:center; justify-content:space-between; margin-right:8px}
   .topbar .wordmark {font:700 23px var(--serif); color:var(--accent)}
   .topbar .inbox {font-size:14px; white-space:nowrap}
   @media(max-width:359px) {
     .topbar .bar {column-gap:5px}
-    .topbar .mast {gap:6px; margin-right:0}
+    .topbar .mast {gap:0; margin-right:0}
     .topbar .advance summary {padding-inline:9px; font-size:14px}
     .topbar .wordmark {font-size:20px}
     .topbar .inbox,.topbar .ticker-toggle {font-size:12px}
@@ -101,7 +110,7 @@
 }
 @media(min-width:901px){
   .home-jumps .tkr-post {min-height:2.7em}
-  .mast:has(~ .tkr-chips:not([hidden])) {gap:clamp(12px,1.4vw,32px)}
+  .mast:has(~ .tkr-chips:not([hidden])) {--nav-pad:clamp(6px,.7vw,16px)}
   .topbar .bar .mast:has(~ .tkr-chips:not([hidden])) :is(.wordmark,.inbox) {margin-right:0}
   .topbar .bar:has(.tkr-chips:not([hidden])) {column-gap:12px}
 }
@@ -292,17 +301,52 @@
 .page-trades .page-head {margin-bottom:6px}
 .page-trades h1 {font:600 clamp(32px,3vw,46px) var(--serif)}
 .page-trades .tr-tabs {gap:0 clamp(16px,3vw,48px); font:600 16px var(--sans)}
-.tr-deal .tr-partner {margin-bottom:16px}
+.tr-toolbar {display:flex; align-items:center; flex-wrap:wrap; gap:0 18px; margin-bottom:clamp(14px,2vw,28px); border-bottom:1px solid var(--line)}
+.tr-toolbar .tr-tabs {border:0; margin:0}
+.tr-toolbar .tr-partner {margin:0 0 0 auto; padding-block:10px}
+.tr-identity .tr-team-step {gap:0; max-width:100%; margin-left:-8px}
+.tr-team-choice {position:relative; min-width:0}
+.tr-team-choice:focus-within {outline:2px solid var(--accent); outline-offset:2px}
+.tr-team-choice select {position:absolute; inset:0; opacity:0; width:100%; height:100%; cursor:pointer}
+.tr-team-choice .tc-name::after {content:" ▾"; color:var(--muted); font-size:.6em}
+.tr-identity .tr-step {border:none; background:none; width:28px; font:600 24px var(--sans); color:var(--muted)}
+.tr-identity .tr-step:hover,.tr-team-choice:hover .tc-name {color:var(--accent)}
+.tr-box .tr-asset [data-act=remove] {background:none; border:none; font-size:20px; color:var(--muted); padding:0; min-height:36px}
+.tr-box .tr-asset [data-act=remove]:hover {color:var(--loss)}
+.tr-box .tr-asset .tr-retain[hidden],.tr-caps [data-kept][hidden] {display:none}
+.tr-kept {color:var(--accent); white-space:nowrap}
+.tr-deal .tr-caps {display:flex; gap:8px 24px; align-items:center; flex-wrap:wrap; margin:0; padding:16px 0; border-bottom:1px solid var(--line); text-transform:none}
+.tr-caps details[open] {flex-basis:100%; order:1}
+.tr-caps :is(summary,[data-act=retention]) {list-style:none; border:0; background:none; color:var(--text); font:600 16px var(--sans); padding:10px 0; cursor:pointer}
+.tr-caps :is(summary,[data-act=retention])::after {content:"  ›"; display:inline-block; margin-left:10px}
+.tr-caps details[open] summary::after,.tr-caps [aria-expanded=true]::after {transform:rotate(90deg)}
+.tr-caps summary::-webkit-details-marker {display:none}
+.tr-caps [data-kept] {order:1; flex-basis:100%; justify-content:flex-start}
+.tr-caps [data-kept] .tr-cap-k {margin-right:0}
+.tr-caps .tr-balance {margin:0 0 0 auto; flex:0 1 345px; padding:0; border:0; min-width:0}
+.tr-caps .tr-bar,.tr-caps .tr-bar u {height:4px}
+.tr-caps .tr-bar {margin-top:6px}
+.tr-caps .tr-balance-row {gap:6px}
+.tr-deal .tr-buttons button {min-height:44px; padding-inline:22px}
+.tr-deal .tr-buttons .primary::after {content:"  ›"}
+.tr-deal .tr-problem,.tr-deal .tr-clause {padding:8px 0; border:0; margin:0}
+.tr-deal .tr-problem,.tr-deal .tr-clause.blocks {color:var(--loss)}
+.tr-deal .tr-box .tr-meter {margin:7px 0; height:6px}
+.tr-deal .tr-meter:not(.over) .tr-payroll {background:var(--accent)}
+.tr-vbar {position:relative}
+.tr-vbar::after {position:absolute; content:""; inset-block:0; left:var(--zero); width:1px; background:var(--text)}
+.tr-add-value.negative .tr-vbar i {background:var(--loss)}
+.tr-add-value.negative {color:var(--loss)}
 .tr-partner [data-act=gm-thread] {color:var(--accent); font-weight:600}
 .tr-partner [data-act=gm-thread]::before {content:"Talk to "}
 .tr-partner [data-act=gm-thread]::after {content:"  ›"}
 .tr-deal .tr-box {border:0; border-radius:10px; padding:clamp(14px,2vw,28px)}
-.tr-box .tr-package {display:flex; align-items:center; justify-content:flex-start; gap:16px; margin:0 0 18px}
-.tr-package .logo {width:78px; height:78px; object-fit:contain}
-.tr-package .tc-name {display:block; font:600 clamp(21px,2.2vw,32px)/1.25 var(--serif); overflow-wrap:anywhere}
+.tr-box .tr-side-head {display:flex; align-items:center; justify-content:flex-start; gap:16px; margin:0 0 18px}
+.tr-box .tr-side-head > .logo {width:112px; height:78px; margin-inline:-14px; object-fit:contain}
+.tr-side-head .tc-name {display:block; font:600 clamp(21px,2.2vw,32px)/1.25 var(--serif); overflow-wrap:anywhere}
 .tr-identity {min-width:0; flex:1}
-.tr-package .tr-add {margin:0; font:600 18px var(--sans); text-transform:none}
-.tr-package h2,.tr-asset-labels,.tr-package-total {color:var(--muted); font:500 12px var(--mono); text-transform:uppercase; letter-spacing:.04em}
+.tr-side-head .tr-add {margin:0; font:600 18px var(--sans); text-transform:none}
+.tr-side-head h2,.tr-asset-labels,.tr-package-total {color:var(--muted); font:500 12px var(--mono); text-transform:uppercase; letter-spacing:.04em}
 .tr-box :is(.tr-asset-labels,.tr-asset) {display:grid; grid-template-columns:minmax(0,1fr) 14% 17% 11% 36px; gap:4px 8px; align-items:center; border-bottom:1px solid var(--line); padding-block:12px}
 .tr-box .tr-asset b {font:600 17px var(--sans)}
 .tr-asset :is(.tr-term,.tr-hit,em) {font:500 14px var(--mono)}
@@ -310,25 +354,40 @@
 .tr-package-total .tr-val {font-size:16px; color:var(--text)}
 .tr-box .tr-budget {padding-top:12px}
 .tr-budget .tr-cap .win {font:600 21px var(--serif); color:var(--accent)}
-.tr-deal .tr-balance {padding:12px 0; border-inline:0}
 .tr-deal .tr-big {font-size:19px}
 .tr-deal .tr-buttons {align-items:center; justify-content:flex-end}
 .tr-buttons [data-act=clear] {order:-1; margin-right:auto; border-color:transparent; background:none}
 .tr-buttons .primary {order:1}
 @media(max-width:920px){
   .tr-deal .tr-boxes {grid-template-columns:minmax(0,1fr)}
+  .tr-caps .tr-balance {flex-basis:100%}
 }
 @media(max-width:560px){
-  .tr-package .logo {width:46px; height:46px}
-  .tr-box .tr-package {gap:8px; margin-bottom:8px}
-  .tr-package .tr-add {font-size:15px}
+  .tr-box .tr-side-head > .logo {width:60px; height:46px; margin-inline:-6px}
+  .page-trades .tr-tabs {font-size:14px;gap:0 14px}
+  .tr-identity .tr-step {width:24px; height:40px}
+  .tr-team-choice .tc-name {font-size:18px}
+  .tr-deal .tr-caps {gap:4px 16px}
+  .tr-caps :is(summary,[data-act=retention]) {font-size:14px}
+  .tr-deal .tr-buttons button {padding-inline:8px}
+  .tr-box .tr-asset-labels {display:none}
+  .tr-asset :is(.tr-term,.tr-hit,em) {font-size:13px}
+  .tr-asset em::before {content:"Val "; font:400 12px var(--sans); color:var(--muted)}
+  .tr-box .tr-side-head {gap:8px; margin-bottom:8px}
+  .tr-side-head .tr-add {font-size:15px}
   .tr-box :is(.tr-asset-labels,.tr-asset) {grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) 36px}
   .tr-box .tr-asset .tr-piece {grid-column:1/4}
   .tr-box .tr-asset button[data-act=remove] {grid-column:4; grid-row:1}
-  .tr-asset-labels span:first-child {display:none}
   .tr-asset .tr-term {grid-column:1}
   .tr-box .tr-cap {row-gap:8px}
   .tr-deal .tr-buttons button {flex:1 1 120px}
+}
+@media(max-width:435px){
+  .page-trades .tr-tabs {max-width:310px}
+}
+@media(max-width:365px){
+  .tr-team-choice .tc-name {font-size:16px}
+  .tr-team-choice .tc-name::after {content:none}
 }
 .page-trades .trades-grid {max-width:none}
 .tr-piece {display:grid; gap:4px; min-width:0}
@@ -348,10 +407,13 @@
 @media(min-width:921px){
   .tr-deal .tr-box {padding-block:20px}
   .tr-deal .tr-boxes {gap:24px}
-  .tr-deal .tr-package {margin-bottom:8px}
+  .tr-deal .tr-side-head {margin-bottom:8px}
   .tr-deal .tr-asset .tr-retain {grid-column:2/-1; grid-row:2; justify-self:end}
-  .tr-deal .tr-caps {display:flex; gap:24px; align-items:baseline; flex-wrap:wrap}
-  .tr-deal .tr-caps details[open] {flex-basis:100%}
+  .tr-deal .tr-box {min-height:clamp(320px,26vw,390px)}
+  .tr-deal .tr-assets {margin-bottom:8px}
+  .tr-box .tr-asset {padding-block:9px}
+  .tr-box .tr-asset-labels {padding-block:10px}
+  .tr-deal .tr-buttons {margin-top:22px;gap:16px}
 }
 /* Reserve the same space for the amount even when a contract marker is present. */
 .tr-add-row .tr-add-value {gap:4px}
@@ -362,9 +424,17 @@
 
 /* Keep both returns aligned across league trades and incoming offers. */
 .tr-offers .tr-list {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px}
-.tr-offers .tr-offer {height:100%;padding:18px;justify-content:flex-start}
-.tr-offers .tr-offer-head .tc-name,.tr-recipient strong {font:600 18px/1.25 'Space Grotesk',sans-serif}
-.tr-offers .tr-offer-sides {flex:1;padding-block:16px}
+.tr-offers .tr-offer {
+  height:100%; margin:0; padding:clamp(16px,2vw,28px); justify-content:flex-start;
+  background:var(--raised); border:0; border-radius:10px;
+}
+.tr-offers .tr-offer:is(:hover,:focus-visible,[aria-pressed=true]) {box-shadow:inset 0 0 0 2px var(--accent)}
+.tr-offers .tr-offer-head .logo {width:72px; height:50px; margin-inline:-8px 6px; object-fit:contain}
+.tr-offers .tr-offer-head .tc-name {font:600 clamp(18px,1.8vw,26px)/1.25 var(--serif); overflow-wrap:anywhere}
+.tr-offers .tr-offer-piece {font-size:clamp(14px,1.25vw,17px)}
+.tr-offers .tr-offer-sides {flex:1; padding-block:18px; margin-block:12px}
+.tr-offers .tr-line {font:400 15px/1.45 var(--sans)}
+.tr-recipient strong {font:600 18px/1.25 var(--serif)}
 .tr-around .tr-recent li {grid-template-columns:90px repeat(2,minmax(0,1fr));align-items:start;gap:20px;padding:18px 0}
 .tr-recipient {display:flex;align-items:center;flex-wrap:wrap;gap:8px}
 .tr-receipt {display:grid;gap:8px;overflow-wrap:anywhere;font:500 15px/1.5 var(--sans)}
@@ -372,7 +442,8 @@
 @media(max-width:760px){
   .tr-around .tr-recent li {grid-template-columns:minmax(0,1fr);gap:12px}
   .tr-receipt {gap:4px}
-  .tr-offers .tr-offer {padding:12px}
+  .tr-offers .tr-offer-head .logo {width:48px; height:34px; margin-inline:-5px 0}
+  .tr-offers .tr-offer-sides {padding-block:12px; margin-block:6px}
 }
 
 .week-wrap .week .wd b {display:flex;align-items:center;gap:4px;min-height:26px}
@@ -403,7 +474,7 @@
   .lines .line-stat {flex-direction:column;flex-wrap:nowrap;gap:2px}
 }
 
-.pl-profile .skater-strip {grid-template-columns:1.25fr repeat(11,minmax(0,1fr))}
+.pl-profile .skater-strip {grid-template-columns:1.25fr repeat(12,minmax(0,1fr))}
 .pl-profile .pl-strip > div b {color:var(--text);font:600 clamp(18px,1.9vw,28px)/1.3 var(--serif)}
 .pl-profile .skater-strip > div:nth-child(n+3):nth-child(-n+5) b,
 .pl-profile .pl-strip:not(.skater-strip) > div:nth-child(6) b,
@@ -413,6 +484,8 @@
 .pl-profile .pl-strip .strip-team span {white-space:normal}
 @media(max-width:1080px){
   .pl-profile .skater-strip {grid-template-columns:repeat(6,minmax(0,1fr))}
+  .pl-profile .skater-strip .strip-team {grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:10px}
+  .pl-profile .skater-strip .strip-team b {margin-top:0}
 }
 @media(max-width:980px){
   .pl-profile .pl-strip:not(.skater-strip) .strip-team {grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:10px}
