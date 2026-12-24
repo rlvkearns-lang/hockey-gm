@@ -8,7 +8,7 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [x] Verify team colours, contrast, fonts, logos, skater G/A/PTS and goalie GP/SV%/GAA across phases.
 - [ ] Show chemistry when the game supplies a line or pair score.
 - [x] Player banner, portrait rendering and offline team crests.
-- [ ] Confirm current live NHL portrait delivery in a connected game.
+- [x] Confirm live NHL portrait delivery in connected profiles and the trade picker, and verify the crest offline (December 24).
 - [x] Audit draft year/team/round/pick, all seasons and playoffs, alumni and free agents
 - [x] Test recorded player trades both ways and check an entry contract after rollover and reload.
 - [x] Include earlier trades and contract seasons where the bundled records agree. Omit missing or ambiguous events. Coverage is partial (December 24).
@@ -568,3 +568,12 @@ Checks below cover the visual pass and desktop and phone navigation. Open depend
 - [x] Offline install, workspace typecheck, diff check, league 1,119/1,119 and build:single passed. Hockey-GM-December-24-Lineup.html matches the build byte for byte. Advanced that file on a 390 px touch viewport from Dec 8 to the Mar 5 deadline, then checked stats, contracts, details and the expanded defence bench at 14 widths.
 - [x] At 5b5594a the full game suite passed 1,261/1,261 across 118 files with two workers. Both full suites passed without retries, worker exits or test changes. Rechecked season and the open PRs after testing. No changes to integrate.
 - [ ] Keep #2 in draft. Open #1 panels and cap bars are represented. #3 roadmap, #4 packages and portraits, #5 overlapping integration, #6 draft order, #7 search and #8 re-signing conversations remain separate. Recheck affected routes when they land. No chemistry score in LineGroup. Live NHL portrait request returned ERR_EMPTY_RESPONSE here. Verified crest fallback.
+
+### December 24 — Profile layout and live NHL portraits
+
+- [x] Started from 94b2191. Season remains integrated through `96702f394e03742a76804fa4d8af4aed20ffa531`. Only #/player/:id styling changed. Home, navigation, Lineup, Settings and Trades checked in isolated Chromium. No save, simulation, roster or negotiation changes.
+- [x] Compared Home with Performance p. 1 and Lineup with Team-Colours p. 3. Compared Pettersson and Suzuki against Team-Colours pp. 1–2 with both logos and photos. Kept the return link, all extra profile tabs and Hits and Blocks. The three panels now sit together at 981–1100 px. At 1024 px the Vancouver overview ended at 790 px instead of 1315 px. Phone navigation uses the available row width and a 44 px back link.
+- [x] Checked 36 profiles including the longest name from each team at 15 widths from 320 to 1440 px. All 540 layouts passed overflow checks. Opened skater and goalie tabs by touch at 320 px. Confirmed light high contrast and the portrait preference.
+- [x] NHL returned real 336 × 336 PNGs for Pettersson, Suzuki and Rossi through the configured proxy in an isolated browser with its test CA. No proxy settings shipped. The trade picker showed Rossi’s photo, tapping it selected him and the selection survived a profile visit. Offline and logo-only profiles showed the crest.
+- [x] Offline install, workspace typecheck, diff check and build:single passed. Hockey-GM-December-24-Profiles.html matches the build byte for byte. Tested that copy with a new Vancouver season, simulation, live profiles and the phone trade picker. Full suite results follow separately.
+- [ ] Keep #2 in draft. #1 panels and cap bars are represented. #3 roadmap, #4 packages and portraits, #5 overlapping integration, #6 draft order, #7 search and #8 re-signing conversations remain open. Recheck affected routes after season receives changes. Still no line or pair chemistry score from gameplay.
