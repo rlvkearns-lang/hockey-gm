@@ -386,9 +386,19 @@
   .pl-profile .pl-photo img:not(.logo) {height:calc(100% + 32px);top:-16px}
 }
 .pl-profile .pl-photo .logo {width:100%; height:100%; transform:scale(1.55)}
+main:has(> .page-player) {padding-top:0}
+.page-player > .back {margin:0}
+.page-player > .back a {display:inline-flex;align-items:center;min-height:44px;padding-right:16px}
+/* Keep the live sim result beside Back, reserving separate rows on phones. */
+@media(min-width:660px) {
+  .status-home.has-status:has(+ main > .page-player) {
+    max-width:1440px; margin:0 auto -44px; padding-block:0; height:44px; max-height:none;
+    display:flex; justify-content:flex-end; align-items:center;
+  }
+  .status-home:has(+ main > .page-player) .status {max-width:60%}
+  .page-player > .back a {max-width:40%;overflow-wrap:anywhere}
+}
 @media(min-width:1151px){
-  .page-player > .back {margin-bottom:9px}
-  .page-player {margin-top:-12px}
   .pl-profile .pl-photo {width:132px;height:112px}
 }
 .pl-profile .pl-bio {flex:1 1 280px;overflow-wrap:anywhere}
@@ -438,47 +448,74 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 .recent-line.labels {min-height:32px;font:700 13px var(--sans);color:var(--muted);text-transform:uppercase}
 .pl-profile .contract {overflow:auto}
 /* Keep the Team-Colours overview in one row on landscape tablets. */
-@media(min-width:981px) and (max-width:1239px) {
+@media(min-width:981px) {
+  .pl-overview .skill-line {padding-block:8px}
+  .pl-overview a.recent-line {min-height:46px}
+}
+@media (981px <= width < 1240px) {
   .pl-profile .pl-banner {gap:18px;padding-inline:2%}
   .pl-profile .pl-bio {flex-basis:240px}
   .pl-profile .pl-metrics {column-gap:2vw}
   .pl-profile .pl-overview {gap:12px}
   .pl-overview > :is(section,aside) {padding:16px 14px}
   .pl-overview > :is(section,aside) > h2 {font-size:21px;gap:8px}
-  .pl-overview .skill-line {grid-template-columns:minmax(0,1.65fr) minmax(0,1fr) 2ch 2ch;gap:5px;padding-block:8px}
+  .pl-overview .skill-line {grid-template-columns:minmax(0,1.65fr) minmax(0,1fr) 2ch 2ch;gap:5px}
   .pl-overview .recent-line {gap:4px}
   .pl-overview .recent-line .logo {width:34px;height:26px}
   .pl-profile .pl-strip {gap:6px;padding-inline:10px}
   .pl-profile .profile-nav button {padding-inline:1vw}
 }
-@media(max-width:980px){
-  .pl-profile .pl-overview {grid-template-columns:1fr 1fr}
-  .pl-overview .pl-facts {grid-column:1/-1}
-  .pl-metrics {width:100%; grid-template-columns:repeat(4,1fr)}
-}
-@media(min-width:781px){
-  .pl-profile .profile-nav button:first-child {padding-left:0}
-  .pl-profile .profile-nav button:last-child {padding-right:0}
-}
-@media(max-width:780px){
-  .pl-profile .pl-overview {grid-template-columns:minmax(0,1fr)}
-  .pl-profile .pl-bio {order:0; flex:1 1 150px}
-  .pl-metrics {grid-template-columns:auto 1fr auto auto;gap:6px;align-items:end}
-  .pl-metrics .mono-line {font-size:10px;letter-spacing:0}
-  .pl-metrics strong {font-size:clamp(14px,4vw,19px);margin-top:4px}
+@media (width < 981px) {
   .pl-profile .pl-banner {padding:14px;gap:12px}
-  .pl-profile .pl-name h1 {font-size:clamp(23px,6.5vw,32px)}
-  .pl-profile .profile-nav {margin-bottom:12px}
+  .pl-profile .pl-bio > .mono-line {font-size:11px}
+  .pl-profile .pl-details span {white-space:nowrap}
+  .pl-profile .pl-details span + span::before {display:none}
+  .pl-profile .profile-nav {margin:4px 0 12px}
   .pl-profile .pl-strip {margin-bottom:12px}
   .pl-profile .pl-overview {gap:12px}
   .pl-overview > :is(section,aside), .pl-development > section {padding:14px}
-  .pl-profile .pl-details span + span::before {display:none}
+  .pl-metrics .mono-line {font-size:10px}
+}
+@media(min-width:720px) {
+  .pl-profile .profile-nav button:first-child {padding-left:0}
+  .pl-profile .profile-nav button:last-child {padding-right:0}
+}
+@media (720px <= width < 981px) {
+  .pl-profile .pl-photo {width:clamp(68px,9vw,88px);height:78px}
+  .pl-profile .pl-bio {flex-basis:175px}
+  .pl-profile .pl-name h1 {font-size:clamp(23px,3.3vw,32px)}
+  .pl-profile .pl-details {font-size:12px;gap:4px 9px}
+  .pl-metrics {grid-template-columns:repeat(4,auto);gap:1.8vw}
+  .pl-metrics strong {font-size:clamp(16px,2vw,19px)}
+  .pl-profile .profile-nav button {font-size:clamp(13px,1.7vw,15px);padding-inline:.85vw}
+}
+@media (width < 720px) {
+  .pl-profile .pl-bio {order:0;flex-basis:150px}
+  .pl-metrics {width:100%;grid-template-columns:repeat(4,auto);justify-content:space-between;gap:6px;align-items:end}
+  .pl-metrics strong {font-size:clamp(14px,4vw,19px);margin-top:4px}
+  .pl-profile .pl-name h1 {font-size:clamp(23px,6.5vw,32px)}
   .pl-profile .pl-details {column-gap:10px}
-  .pl-profile .pl-bio > .mono-line {font-size:11px}
-  .pl-profile .profile-nav button {flex:1 0 auto;padding-inline:0}
-  .page-player > .back {margin-block:-12px 2px}
-  .page-player > .back a {display:inline-flex;align-items:center;min-height:44px;padding-right:16px}
+  .pl-profile .profile-nav button {flex:1 0 auto;padding-inline:3px}
   .pl-profile .profile-nav .trade-man {margin-left:0}
+}
+/* Keep the first four views together so Trade never sits alone on a third row. */
+@media (380px <= width < 720px) {
+  .pl-profile .profile-nav:has(button:nth-child(7))::before {content:'';flex-basis:100%}
+  .pl-profile .profile-nav:has(button:nth-child(7)) button:nth-child(-n+4) {order:-1}
+}
+@media (660px <= width < 981px) {
+  .pl-profile .pl-overview {grid-template-columns:minmax(0,1fr) minmax(0,1.1fr)}
+  .pl-overview > :is(section,aside) > h2 {font-size:20px;gap:6px;margin-bottom:12px}
+  .pl-overview .skill-line {grid-template-columns:minmax(0,1.65fr) minmax(0,1fr) 2ch 2ch;gap:5px;padding-block:8px;font-size:13px}
+  .pl-overview .recent-line {gap:4px;min-height:44px;font-size:13px}
+  .pl-overview .recent-line.labels {font-size:11px;min-height:30px}
+  .pl-overview .recent-line .logo {width:32px;height:26px}
+  .pl-overview .pl-facts {grid-column:1/-1}
+  .pl-overview .pl-facts:has(.pl-mate) {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);column-gap:32px}
+  .pl-overview .pl-facts:has(.pl-mate) .kvs {grid-column:2;grid-row:1/span 6;align-self:center;margin-top:0;border-top:0}
+}
+@media (width < 660px) {
+  .pl-profile .pl-overview {grid-template-columns:minmax(0,1fr)}
   .recent-line {gap:4px;font-size:14px;min-height:44px}
 }
 .recent-line > span:nth-child(2) {display:flex; align-items:center}
@@ -914,11 +951,16 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 .pl-profile .pl-strip .mono-line {font:700 clamp(11px,1vw,14px)/1.3 var(--sans);letter-spacing:normal;white-space:nowrap}
 .pl-profile .pl-strip .strip-team {min-width:0}
 .pl-profile .pl-strip .strip-team span {white-space:normal}
-@media(max-width:980px){
+@media (720px <= width < 981px) {
+  .pl-profile .pl-strip {grid-template-columns:1.25fr repeat(8,minmax(0,1fr));gap:4px;padding:12px 8px}
+  .pl-profile .skater-strip {grid-template-columns:1.3fr repeat(8,minmax(0,1fr)) 1.25fr repeat(3,minmax(0,1fr))}
+  .pl-profile .pl-strip .mono-line {font-size:10px}
+  .pl-profile .pl-strip > div b {font-size:clamp(15px,2vw,19px)}
+}
+@media (width < 720px) {
   .pl-profile .skater-strip {grid-template-columns:repeat(6,minmax(0,1fr))}
-  .pl-profile .skater-strip .strip-team {grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:10px}
-  .pl-profile .skater-strip .strip-team b {margin-top:0}
-  .pl-profile .pl-strip:not(.skater-strip) .strip-team {grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:10px}
+  .pl-profile .pl-strip .strip-team {grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:10px}
+  .pl-profile .pl-strip .strip-team b {margin-top:0}
 }
 @media(max-width:610px){
   .pl-profile .pl-strip {grid-template-columns:repeat(4,minmax(0,1fr));padding:12px 8px;gap:10px 4px}
@@ -930,19 +972,17 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 /* Team-Colours pp. 1–2. Keep all four figures and both rows of skater
    totals together on small screens. Awards can add a ninth view. */
 @media(max-width:480px) {
-  .pl-profile .profile-nav:has(button:nth-child(7)) {display:grid;grid-template-columns:repeat(4,auto)}
-  .pl-profile .profile-nav:has(button:nth-child(9)) {display:flex}
-  .pl-profile .profile-nav:has(button:nth-child(9)) button {padding-inline:3px}
   .pl-profile .profile-nav button {font-size:clamp(12px,3.55vw,14px)}
   .pl-profile .profile-nav {margin-block:4px 10px}
   .pl-profile .pl-name h1 {text-wrap:balance}
-  .pl-profile .pl-details span {white-space:nowrap}
 }
-@media(max-width:379px){
-  .pl-profile .profile-nav:has(button:nth-child(9)) {display:grid;grid-template-columns:repeat(3,auto)}
+@media (width < 380px) {
+  .pl-profile .profile-nav:has(button:nth-child(7)) {display:grid;grid-template-columns:repeat(4,auto)}
+  .pl-profile .profile-nav:has(button:nth-child(9)) {grid-template-columns:repeat(3,auto)}
+  .pl-profile .profile-nav button {padding-inline:0}
   .pl-profile .pl-banner {padding:12px;gap:10px}
   .pl-profile .pl-details {font-size:12px;column-gap:6px}
-  .pl-profile .pl-metrics {grid-template-columns:auto auto auto auto;justify-content:space-between;column-gap:4px}
+  .pl-profile .pl-metrics {column-gap:4px}
   .pl-profile .pl-metrics strong {font-size:15px}
   .pl-profile .pl-strip .mono-line {font-size:clamp(9px,2.8vw,10px)}
   .recent-line {font-size:12px}
