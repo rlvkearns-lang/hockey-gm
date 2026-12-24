@@ -683,7 +683,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   function findTeam(): HTMLElement {
     const current = findOther?.id ?? '';
     const teams = v.teams.slice().sort((a, b) => a.name.localeCompare(b.name));
-    return h('label', { class: 'tr-find-team' }, logoMark(current || user, 'm'), 'Browse',
+    return h('label', { class: 'tr-find-team' }, logoMark(current || user, 'm'), h('span', null, 'Browse'),
       h('select', { 'aria-label': 'Find assets from', 'data-act': 'find-team', disabled: busy,
         onchange: (e: Event) => {
           const next = (e.currentTarget as HTMLSelectElement).value;
@@ -698,8 +698,8 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
             foundAt = 0;
           });
         },
-      }, h('option', { value: '', selected: !current }, 'My team · ' + shortName(user)),
-      ...teams.map(c => h('option', { value: c.id, selected: c.id === current }, c.name))));
+      }, h('option', { value: '', selected: !current }, 'My team · ' + user),
+      ...teams.map(c => h('option', { value: c.id, selected: c.id === current }, shortName(c.id)))));
   }
 
   function findSection(): HTMLElement {
@@ -730,7 +730,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     const search = h('input', { type: 'search', placeholder: 'Player, prospect or pick',
       'aria-label': 'Search trade assets', value: findQuery });
     const panel = h('section', { class: 'tr-find panel' },
-      h('div', { class: 'panel-head' }, h('h2', null, 'Find a trade'), done),
+      h('div', { class: 'panel-head' }, h('h2', { class: 'sr-only' }, 'Find a trade'), done),
       findRule === null ? null : h('p', { class: 'trade-rule', 'data-rule': '' }, findRule),
       selected.node, search, empty,
       ...assetTable({ act: 'find-pick', t, players: t.players, prospects: t.prospects, picks: t.picks, taken: new Set(), onBlock: new Set(t.block.map(b => b.id)), sel: findTicked, view: findView, onCount: count }));
@@ -894,11 +894,38 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     // Player-only columns have no meaning for picks or unsigned prospects.
     const plainRows = (rows: AssetRow[]): AssetRow[] =>
       by.key === 'name' || by.key === 'value' ? sorted(rows) : rows.slice().sort((a, b) => b.value - a.value);
-    const head = (label: string) => h('div', { class: 'tr-add-row tr-add-headrow' + (label === 'Player' ? '' : ' tr-add-plain'), role: 'row' }, h('span', { class: 'tr-tick-head' }),
-      ...(label === 'Player' ? cols : cols.slice(0, 2)).map((c) => h('button', {
-        type: 'button', class: `tr-col tr-col-${c.key}`, 'data-sort': c.key, 'aria-sort': c.key === by.key ? (view.sort.up ? 'ascending' : 'descending') : null,
-        onclick: () => { view.sort = view.sort.key === c.key ? { key: c.key, up: !view.sort.up } : { key: c.key, up: c.key === 'name' }; paint(); },
-      }, c.key === 'name' ? label : c.label)));
+    // Narrow screens disclose the same position buttons and sortable column headings as desktop.
+    // Picks and prospects use value order when a skater-only metric is selected.
+    const plainSort = by.key === 'name' || by.key === 'value' ? view.sort : { key: 'value', up: false };
+    const current = view.chip === 'Picks' || view.chip === 'Prospects' ? plainSort : view.sort;
+    const metric = cols.find(c => c.key === current.key) ?? by;
+    const tools = h('div', { class: 'tr-asset-tools' });
+    const toggle = (key: string, label: string, value: string) => {
+      const button = h('button', { type: 'button', 'data-act': key, 'aria-expanded': 'false' },
+        h('span', null, label), value);
+      button.onclick = () => {
+        const open = button.getAttribute('aria-expanded') === 'true';
+        for (const other of tools.children) other.setAttribute('aria-expanded', 'false');
+        button.setAttribute('aria-expanded', String(!open));
+      };
+      return button;
+    };
+    tools.append(toggle('asset-filter', 'Show', view.chip),
+      toggle('asset-sort', 'Sort', (metric.key === 'name' ? 'Name' : metric.label) + (current.up ? ' ↑' : ' ↓')));
+    const head = (label: string) => {
+      const player = label === 'Player';
+      const sort = player ? view.sort : plainSort;
+      return h('div', { class: 'tr-add-row tr-add-headrow' + (player ? '' : ' tr-add-plain'), role: 'row' },
+        h('span', { class: 'tr-tick-head' }),
+        ...(player ? cols : cols.slice(0, 2)).map(c => h('button', {
+          type: 'button', class: `tr-col tr-col-${c.key}`, 'data-sort': c.key,
+          'aria-sort': c.key === sort.key ? (sort.up ? 'ascending' : 'descending') : null,
+          onclick: () => {
+            view.sort = { key: c.key, up: c.key === sort.key ? !sort.up : c.key === 'name' };
+            paint();
+          },
+        }, c.key === 'name' ? label : c.label)));
+    };
     const playerRow = (r: AssetRow): HTMLElement => {
       const d = r.player;
       return h('li', { class: rowClass(r), 'data-key': keyOf(r.asset) }, tick(r), name(r), assetValue(r, scale), h('span', { class: 'tr-add-meta' },
@@ -917,6 +944,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     const group = (title: string, rows: AssetRow[], row: (r: AssetRow) => HTMLElement, top: HTMLElement | null = null): HTMLElement | null =>
       rows.length === 0 ? null : h('section', { class: 'tr-add-group' }, h('h2', null, title), h('div', { class: 'tr-add-scroll' }, top, h('ul', { class: 'tr-add-list', onclick: selectAsset }, ...rows.map(row))));
     return [
+      tools,
       h('div', { class: 'tr-chips', role: 'group', 'aria-label': 'Show' }, ...chips.map((c) => h('button', {
         type: 'button', class: 'tr-chip', 'data-chip': c, 'aria-pressed': String(view.chip === c), onclick: () => { view.chip = c; paint(); },
       }, c))),

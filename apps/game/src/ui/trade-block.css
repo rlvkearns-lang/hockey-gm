@@ -10,7 +10,6 @@
 .tr-add-name:has(.tr-portrait) .tr-add-title {min-width:72px;flex:1;overflow-wrap:anywhere}
 .tr-others .tr-block-tools :is(button,select,input), .tr-block-row button.mini {min-height:44px;min-width:44px}
 .tr-others .tr-block-tools select {flex:1 1 135px}
-.tr-others .tr-scroll {max-height:65vh}
 .tr-others .tr-content,.tr-block .tr-block-row {align-items:center;padding:14px 4px;gap:10px}
 .tr-others .tr-content > .badge {max-width:120px;white-space:normal;overflow-wrap:anywhere}
 .tr-others,.tr-block {container-type:inline-size;container-name:block-list}
@@ -36,4 +35,48 @@
 @container block-list (width < 520px) {
   .tr-others .tr-block-tools {grid-template-columns:minmax(0,1fr) 44px}
   .tr-others .tr-block-tools input {grid-column:1/-1}
+}
+
+/* The team selector and Find share a single row above the asset list. */
+.tr-find-team {float:left;display:flex;align-items:center;gap:12px;width:min(440px,100% - 110px);font-weight:600}
+.tr-find-team select {min-height:44px;min-width:0;flex:1;font:inherit}
+.tr-find .panel-head {justify-content:flex-end;margin-bottom:8px}
+.tr-find .panel-head .primary,.tr-find .tr-package button.mini,.tr-addpage .tr-package button.mini {min-height:44px}
+.tr-asset-tools {display:none}
+.tr-block .panel-head,.tr-others .panel-head {align-items:center;margin:0}
+:is(.tr-block,.tr-others) .panel-head h2 {font:700 18px var(--serif);text-transform:none;letter-spacing:normal}
+.tr-block .panel-head .link {display:flex;align-items:center;justify-content:flex-end;min-height:44px;min-width:60px;font:700 16px var(--sans);text-transform:none}
+.tr-others .panel-head select {min-height:44px;max-width:50%}
+.tr-block.panel {margin-bottom:0;border-bottom:1px solid var(--line);padding-bottom:8px}
+.tr-others .tr-scroll {max-height:65vh}
+.tr-add-headrow .tr-col {min-height:32px}
+/* The twelve desktop columns need 912px with their normal gutters. */
+@container trade-assets (900px <= width < 912px){
+  .tr-add-row {column-gap:8px}
+}
+@media(max-width:960px){
+  .tr-find-team {gap:6px;font-size:14px}
+  .tr-find-team > span {display:none}
+  .tr-find-team .logo {width:36px;height:32px;object-fit:contain}
+  :is(.tr-find,.tr-addpage) input[type=search] {min-height:44px;margin-bottom:8px}
+  .tr-asset-tools {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:8px;margin-bottom:12px}
+  .tr-asset-tools button {min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 10px;color:var(--text);font:600 14px var(--sans)}
+  .tr-asset-tools button span {color:var(--muted);font-size:12px}
+  .tr-asset-tools [aria-expanded=true] {border-color:var(--accent);background:var(--raised)}
+  .tr-asset-tools:not(:has([data-act=asset-filter][aria-expanded=true])) + .tr-chips,
+  .tr-asset-tools:not(:has([data-act=asset-sort][aria-expanded=true])) ~ .tr-add-group .tr-add-headrow {display:none}
+  .tr-chips .tr-chip,.tr-add-headrow .tr-col {min-width:44px;min-height:44px}
+  .tr-add-headrow {display:flex;flex-wrap:wrap;gap:4px}
+  .tr-add-headrow .tr-tick-head {display:none}
+  .tr-add-headrow .tr-col {padding-inline:8px;border:1px solid var(--line-strong);border-radius:6px;text-align:center}
+  .tr-add-headrow .tr-col[aria-sort] {background:var(--accent);color:var(--accent-ink)}
+  .tr-add-group h2 {margin-bottom:4px}
+  .tr-add-row input[type=checkbox] {width:18px;height:18px;margin:0 auto}
+  .tr-add-list .tr-add-row {column-gap:6px;min-height:56px}
+  .tr-add-list .tr-add-row .tr-add-meta {line-height:1.4}
+}
+@media(max-width:365px){
+  .tr-asset-tools button {padding-inline:6px;font-size:13px}
+  .tr-find-team .logo {width:28px}
+  :is(.tr-block,.tr-others) .panel-head h2 {font-size:16px}
 }

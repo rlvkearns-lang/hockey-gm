@@ -289,6 +289,26 @@ describe('the page lists', () => {
     expect(ages()).toEqual([...ages()].sort((x, y) => x - y));
   });
 
+  it('Find keeps the package and shows the effective pick sort after filtering by asset type', async () => {
+    const root = await tradesAt(open('start'), ['find']);
+    const filter = () => $(root, '.tr-find [data-act=asset-filter]');
+    const sort = () => $(root, '.tr-find [data-act=asset-sort]');
+    await click(filter());
+    expect(filter().getAttribute('aria-expanded')).toBe('true');
+    await click(sort());
+    expect(filter().getAttribute('aria-expanded')).toBe('false');
+    expect(sort().getAttribute('aria-expanded')).toBe('true');
+    await click($(root, '.tr-find [data-sort=age]'));
+    await click($(root, '.tr-find li input:enabled'));
+    await click(filter());
+    await click($(root, '.tr-find [data-chip=Picks]'));
+    expect(text(sort())).toContain('Trade value ↓');
+    await click(sort());
+    await click($(root, '.tr-find [data-sort=value]'));
+    expect(text(sort())).toContain('Trade value ↑');
+    expect($$(root, '.tr-find .tr-package button')).toHaveLength(1);
+  });
+
   it('the page lists offers, blocks, needs and recent trades', async () => {
     const o = open('offer');
     const v = trades(o, null);

@@ -617,13 +617,13 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 .tr-team-choice:focus-within {outline:2px solid var(--accent); outline-offset:2px}
 .tr-team-choice select {position:absolute; inset:0; opacity:0; width:100%; height:100%; cursor:pointer}
 .tr-team-choice .tc-name::after {content:" ▾"; color:var(--muted); font-size:.6em}
-.tr-identity .tr-step {border:none; background:none; width:28px; font:600 24px var(--sans); color:var(--muted)}
+.tr-identity .tr-step {border:none; background:none; width:36px; height:44px; font:600 24px var(--sans); color:var(--muted)}
 .tr-identity .tr-step:hover,.tr-team-choice:hover .tc-name {color:var(--accent)}
 .tr-box .tr-asset [data-act=remove] {background:none; border:none; font-size:20px; color:var(--muted); padding:0; min-height:44px}
 .tr-box .tr-asset [data-act=remove]:hover {color:var(--loss)}
 .tr-box .tr-asset .tr-retain[hidden],.tr-caps [data-kept][hidden] {display:none}
 .tr-kept {color:var(--accent); white-space:nowrap}
-.tr-deal .tr-caps {display:flex; gap:8px 24px; align-items:center; flex-wrap:wrap; margin:0; padding:16px 0; border-bottom:1px solid var(--line); text-transform:none}
+.tr-deal .tr-caps {display:flex; gap:8px clamp(24px,5vw,72px); align-items:center; flex-wrap:wrap; margin:0; padding:16px 0; border-bottom:1px solid var(--line); text-transform:none}
 .tr-caps details[open] {flex-basis:100%; order:1}
 .tr-caps :is(summary,[data-act=retention]) {list-style:none; border:0; background:none; color:var(--text); font:600 16px var(--sans); padding:10px 0; cursor:pointer}
 .tr-caps :is(summary,[data-act=retention])::after {content:"  ›"; display:inline-block; margin-left:10px}
@@ -648,7 +648,7 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 .tr-vbar::after {position:absolute; content:""; inset-block:0; left:var(--zero); width:1px; background:var(--text)}
 .tr-add-value.negative .tr-vbar i {background:var(--loss)}
 .tr-add-value.negative {color:var(--loss)}
-.tr-partner [data-act=gm-thread] {color:var(--accent); font-weight:600}
+.tr-partner [data-act=gm-thread] {color:var(--accent); font:700 clamp(14px,1.12vw,16px) var(--sans)}
 .tr-partner [data-act=gm-thread]::before {content:"Talk to "}
 .tr-partner [data-act=gm-thread]::after {content:"  ›"}
 .tr-deal .tr-box {border:0; border-radius:10px; padding:clamp(14px,2vw,28px)}
@@ -677,13 +677,20 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 .tr-deal .tr-buttons {align-items:center; justify-content:flex-end}
 .tr-deal .tr-buttons [data-act=clear] {order:-1; padding-inline:0 14px; color:var(--muted); margin-right:auto; border-color:transparent; background:none}
 .tr-buttons .primary {order:1}
-@media(max-width:920px){
-  .tr-deal .tr-boxes {grid-template-columns:minmax(0,1fr)}
+@media(max-width:700px){
   .tr-caps .tr-balance {flex-basis:100%}
+}
+@media(min-width:701px){
+  .tr-identity > strong.tc-name {min-height:44px;display:flex;align-items:center}
+}
+@media(min-width:701px) and (max-width:920px){
+  .tr-deal .tr-boxes {gap:12px}
+  .tr-deal .tr-caps {gap:8px 18px}
+  .tr-caps :is(summary,[data-act=retention]) {font-size:14px}
+  .tr-deal .tr-buttons {margin-top:14px}
 }
 @media(max-width:560px){
   .tr-deal .tr-boxes {gap:12px}
-  .tr-box .tr-side-head > .logo {width:64px; height:46px; margin-inline:-8px}
   .tr-toolbar {display:grid;grid-template-columns:1.15fr 1fr 1.1fr;gap:0 6px;font-size:14px}
   .tr-toolbar .tr-tabs {display:contents;font-size:inherit}
   .tr-toolbar .tr-tabs a,.tr-toolbar .tr-partner a {min-height:44px;display:flex;align-items:center;justify-content:center;padding:4px;text-align:center}
@@ -692,7 +699,10 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .tr-partner [data-act=gm-thread]::before {content:"Talk"}
   .tr-partner [data-act=gm-thread]::after {margin-left:6px}
   .tr-partner .tr-gm-name {display:none}
-  .tr-identity .tr-step {width:32px; height:44px}
+}
+@media(max-width:560px), (min-width:701px) and (max-width:920px){
+  .tr-box .tr-side-head > .logo {width:64px; height:46px; margin-inline:-8px}
+  .tr-identity .tr-step {width:32px}
   .tr-team-choice {min-height:44px;display:flex;align-items:center}
   .tr-team-choice .tc-name {font-size:18px}
   .tr-deal .tr-caps {gap:4px 16px;padding-block:8px 16px}
@@ -700,6 +710,7 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .tr-deal .tr-buttons button {padding-inline:8px;font-size:14px;flex:1 1 120px}
   .tr-deal .tr-buttons [data-act=clear] {flex:0 0 auto;padding:0 8px}
   .tr-box .tr-asset-labels {display:none}
+  .tr-box .tr-asset .tr-retain {grid-row:3;grid-column:1/-1}
   .tr-box .tr-side-head {gap:8px; margin-bottom:8px}
   .tr-side-head .tr-add {font-size:15px;min-width:46px}
   .tr-box .tr-asset {grid-template-columns:minmax(0,1fr) auto 44px;gap:3px 6px;padding-block:8px}
@@ -714,6 +725,7 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 @media(max-width:365px){
   .tr-caps .tr-balance {column-gap:8px}
   .tr-caps .tr-diff {font-size:12px}
+  .tr-identity .tr-team-step {max-width:none;margin-inline:-8px}
   .tr-team-choice .tc-name {font-size:16px}
   .tr-team-choice .tc-name::after {content:none}
 }
@@ -741,7 +753,8 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .tr-deal .tr-assets {margin-bottom:8px}
   .tr-box .tr-asset {padding-block:7px}
   .tr-box .tr-asset-labels {padding-block:10px}
-  .tr-deal .tr-buttons {margin-top:22px;gap:16px}
+  .tr-deal .tr-buttons {margin-top:18px;gap:16px}
+  .tr-deal:has(.tr-problem,.tr-clauses) .tr-buttons {margin-top:10px}
 }
 /* Reserve the same space for the amount even when a contract marker is present. */
 .tr-add-row .tr-add-value {gap:4px}
@@ -1564,9 +1577,6 @@ main:has(.page-prospects,.page-draft) {padding-inline:var(--pad)}
 .page-club .roster-board .side .panel h2 {margin:0 0 6px}
 .page-club .roster-board .side.after-roster {order:1}
 .page-club .club-lines {margin-bottom:16px}
-
-.tr-find-team {display:flex; align-items:center; gap:12px; margin-bottom:14px; font-weight:600}
-.tr-find-team select {min-height:44px; min-width:0; flex:1; max-width:320px; font:inherit}
 
 /* Constrain the bubble once so short replies fit on one line. */
 .page-talk .tl-said {width:fit-content;max-width:100%}
