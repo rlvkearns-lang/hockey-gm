@@ -5,6 +5,8 @@
  * line, a failed one not again, a refusal by the viewer for the whole page session) and its words are only ever set as text. Marks and dates only; the sentences are the people's.
  */
 import { askScout, failed, flying, isRefused, isWriting, sampleOf, setRefused, startClock, stopClock, timedOut } from '../ai-voice';
+import type { Said } from '@hockey/league';
+import { resignChoices, runMarket } from './market';
 import type { CardView, TalkLine } from '../protocol';
 import { autosave } from '../store';
 import type { App } from './app';
@@ -134,6 +136,28 @@ async function threadPage(app: App, root: HTMLElement, who: string): Promise<voi
       ? { accept: () => { void reply(true); }, decline: () => { void reply(false); }, work: () => { app.go(`#/trades/offer/${c.offer}`); } }
       : loadable ? { load } : {}, { state, busy, status: offer && (state === 'open' || said.has(c.offer!)) ? status : null });
   };
+  const read = async (): Promise<void> => {
+    try {
+      const r = await app.client.talkRead(who);
+      app.setSummary(r.summary);
+      if (app.summary !== null) void autosave(app.summary);
+    } catch { /* it stays unread */ }
+  };
+  let refusal = '';
+  const speak = async (key: Said): Promise<void> => {
+    const row = v.resign;
+    if (busy || !row) return;
+    busy = true;
+    refusal = '';
+    draw();
+    try {
+      const result = await runMarket(app, () => app.client.talkResign(row.id, key), r => { refusal = r.refused ?? ''; });
+      if (result === null) return;
+      v = await app.client.get({ kind: 'talkThread', who });
+      if (root.isConnected && result.refused === undefined) await read();
+    } catch (e) { app.status((e as Error).message); }
+    finally { busy = false; draw(); toEnd(); }
+  };
   const draw = (): void => {
     body.replaceChildren(...v.lines.map((l) => {
       const status = h('span', { class: 'tl-status muted', role: 'status' });
@@ -157,6 +181,12 @@ async function threadPage(app: App, root: HTMLElement, who: string): Promise<voi
         l.men === undefined || l.men.length === 0 ? null : h('ul', { class: 'tl-men' }, ...l.men.map((m) => h('li', null, h('b', null, m.name), h('span', { class: 'badge' }, m.wants)))),
         choices);
     }));
+    const row = v.resign;
+    if (row) body.append(h('div', { class: 'tl' },
+      h('div', { class: 'tl-meta' }, 'Day ' + row.day,
+        h('a', { class: 'tl-man', href: '#/contracts/' + encodeURIComponent(row.id) }, 'Contracts')),
+      h('div', { class: 'tl-choices' }, ...resignChoices(row, busy || row.auto, key => { void speak(key); }))));
+    if (refusal) body.append(h('span', { class: 'tl-status muted', role: 'status' }, refusal));
   };
   /** A choice: the worker answers, or refuses in a few words that stay beside the buttons; the page stays as it was. */
   const answer = async (l: TalkLine, key: string, status: HTMLElement): Promise<void> => {
@@ -174,9 +204,7 @@ async function threadPage(app: App, root: HTMLElement, who: string): Promise<voi
 
   draw();
   // Opening a thread reads it.
-  {
-    try { const r = await app.client.talkRead(who); app.setSummary(r.summary); if (app.summary !== null) void autosave(app.summary); } catch { /* it stays unread */ }
-  }
+  await read();
   // The page opens at the newest line: after the page has drawn (a new page starts at the top), and only when it is still at the top (a step back keeps its own place).
   setTimeout(() => { if (root.isConnected && window.scrollY < 1) toEnd(); }, 0);
   void askLines(app, root, v.lines);

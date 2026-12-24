@@ -25,7 +25,7 @@ export { personasOf, isBust, type Persona } from './scout-note';
 export { type Feeling } from './scout-bits';
 export { type Standing, type Tone } from './scout-tags';
 export { SAID_MAX, clean, saidKey, keepSaid, saidFor } from './said';
-export { emptyTalk, withTalk, say, threadOf, threads, unreadCount, markRead, keepAi, remember, standingWith, earlier, todayOf as talkToday, type PersonId, type MsgKind, type Choice, type Message, type MemoKind, type Memo, type Call, type TalkState, type TradeCard } from './talk';
+export { playerTalkId, emptyTalk, withTalk, say, threadOf, threads, unreadCount, markRead, keepAi, remember, standingWith, earlier, todayOf as talkToday, type PersonId, type MsgKind, type Choice, type Message, type MemoKind, type Memo, type Call, type TalkState, type TradeCard } from './talk';
 export { scoutLetters, askScoutAbout, answerLetter, isThinLine } from './scout-letters';
 export { draftVoices, afterPick, aroundPick, callsOf, TWO_WORD_NICKS } from './scout-draft';
 export { pickWait } from './draft-wait';

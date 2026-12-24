@@ -10,7 +10,7 @@ import { SHORT_WORD } from '../views-market';
 import type { App } from './app';
 import { chip, h, playerLink, potStars } from './dom';
 import { clauseBadge, endBadge } from './badges';
-import { cell, heldCell, offerForm, problemLabels, refusalLabel, runMarket, spaceCell } from './market';
+import { cell, heldCell, offerForm, problemLabels, refusalLabel, resignChoices, runMarket, spaceCell } from './market';
 import { sortableTable, type Column } from './table';
 
 const MAX_YEARS = 7;
@@ -45,7 +45,7 @@ function answer(r: ExpiringRow, take: (from: HTMLElement) => void): HTMLElement 
   if (r.closed === 'fa') return h('span', { class: 'answer' }, 'Will not talk');
   if (r.closed === 'today') return h('span', { class: 'answer' }, 'Will not talk today');
   if (r.thinking !== null) return h('span', { class: 'answer thinking' }, `Thinking · ${termsText(r.thinking)}`, ...(r.thinking.clause === null ? [] : [' ', clauseBadge(r.thinking.clause)!]));
-  if (r.counter === null) return r.talks ? h('span', { class: 'answer' }, 'Refused') : '';
+  if (r.counter === null) return r.refused > 0 ? h('span', { class: 'answer' }, 'Refused') : '';
   return h('span', { class: 'answer counter' }, `${termsText(r.counter)}${r.short === null ? '' : ` · ${SHORT_WORD[r.short]}`}`,
     h('button', { type: 'button', class: 'mini', 'data-act': 'take-counter', onclick: (e: Event) => take(e.currentTarget as HTMLElement) }, 'Use'));
 }
@@ -115,10 +115,9 @@ function expiringTable(v: ContractsView, act: (ask: () => Promise<MarketReply>) 
   /** The Talk panel under a man's row: one button for each thing that can be said. */
   function talkRow(r: ExpiringRow): HTMLElement {
     return h('tr', { class: 'talk-row', 'data-for': r.id }, h('td', { colspan: width },
-      h('div', { class: 'talk' }, ...r.say.map((s) => h('button', {
-        type: 'button', class: 'mini', 'data-act': `say-${s.key}`, disabled: off || !r.canTalk || !s.on,
-        onclick: () => act(() => app.client.talkResign(r.id, s.key)),
-      }, s.label)))));
+      h('div', { class: 'talk' },
+        ...resignChoices(r, off, key => act(() => app.client.talkResign(r.id, key))),
+        r.thread ? h('a', { class: 'btn mini', href: '#/talk/' + encodeURIComponent(r.thread), 'aria-label': 'Open conversation with ' + r.name }, 'Open thread') : null)));
   }
   function showTalk(tr: HTMLElement, r: ExpiringRow): void {
     talking.add(r.id);
@@ -216,7 +215,7 @@ function contractsTable(v: ContractsView, app: App, act: (ask: () => Promise<Mar
   return table;
 }
 
-export async function contractsPage(app: App, root: HTMLElement): Promise<void> {
+export async function contractsPage(app: App, root: HTMLElement, args: string[] = []): Promise<void> {
   let note: string | null = null;
   let busy = false;
   const talking: Talking = new Set();
@@ -243,5 +242,13 @@ export async function contractsPage(app: App, root: HTMLElement): Promise<void> 
     ].filter((x): x is HTMLElement => x !== null));
     if (y > 0) { try { window.scrollTo(0, y); } catch { /* not every host scrolls */ } }
   };
-  paint(await app.client.get({ kind: 'contracts' }));
+  const target = decodeURIComponent(args[0] ?? '');
+  const initial = await app.client.get({ kind: 'contracts' });
+  if (initial.expiring.some(r => r.id === target)) talking.add(target);
+  paint(initial);
+  if (target) requestAnimationFrame(() => {
+    if (!root.isConnected) return;
+    const row = [...root.querySelectorAll<HTMLElement>('table.expiring tr[data-id]')].find(tr => tr.dataset.id === target);
+    row?.querySelector<HTMLElement>('button[data-act="talk"]')?.focus();
+  });
 }

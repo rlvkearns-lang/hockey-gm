@@ -5,6 +5,7 @@
  */
 import { aroundPick, cardState, earlier, offersNow, gmFrom, isThinLine, letterReport, personasOf, report, saidKey, staffView, talkToday, threadOf, threads, tradeOpen, type CompPlayer, type LeagueState, type Message, type Prospect, type Region } from '@hockey/league';
 import { monthDay } from './format';
+import { contractsView } from './views-market';
 import { isGmKind, isScoutKind, promptForMessage, type Before, type Facts } from './ai-voice';
 import type { TalkLine, TalkListView, TalkThreadView } from './protocol';
 import { classYear, ofOlderClass, stepLeft } from './views-prospects';
@@ -13,7 +14,12 @@ import { cardView, gmPromptOf, leftOf } from './views-trade';
 /** The job a scout is given on the page: his place by region. */
 const JOB: Record<Region, string> = { west: 'Scout, Western Canada', ontario: 'Scout, Ontario', quebec: 'Scout, Quebec', usa: 'Scout, U.S.', nordic: 'Scout, Sweden and Finland', east: 'Scout, Eastern Europe', any: 'Head scout' };
 
-const who = (st: LeagueState, id: string): { name: string; job: string } => {
+const who = (st: LeagueState, id: string, last: Message | undefined): { name: string; job: string } => {
+  if (id.startsWith('player:')) {
+    // Use his name as recorded, including after he leaves the team.
+    const name = last?.about?.name;
+    if (name) return { name, job: 'Re-signing' };
+  }
   // Another team's GM: his name and "GM, <his team's name>".
   const gm = gmFrom(st, id);
   if (gm !== null) return { name: gm.name, job: `GM, ${st.clubs.find((c) => c.id === gm.team)?.name ?? gm.team}` };
@@ -30,6 +36,7 @@ function dateOf(st: LeagueState, m: Message): string {
     const year = m.k?.split('|')[1];
     if (year !== undefined && /^\d{4}$/.test(year)) return `Draft ${year}`;
   }
+  if (m.resign) return m.resign.season + ' · Day ' + m.resign.day;
   if (m.off === true) return 'Off-season';
   const day = monthDay(m.date);
   return m.date.slice(0, 4) === talkToday(st).slice(0, 4) ? day : `${day} ${m.date.slice(0, 4)}`;
@@ -41,7 +48,7 @@ const NOTED = 'Noted.';
 export function talkListView(st: LeagueState): TalkListView {
   return {
     threads: threads(st).map((t) => ({
-      who: t.who, ...who(st, t.who), last: t.last.from === 'me' ? `You: ${shown(t.last)}` : t.last.picked === 'noted' ? `You: ${NOTED}` : shown(t.last), date: dateOf(st, t.last), unread: t.unread,
+      who: t.who, ...who(st, t.who, t.last), last: t.last.from === 'me' ? `You: ${shown(t.last)}` : t.last.picked === 'noted' ? `You: ${NOTED}` : shown(t.last), date: dateOf(st, t.last), unread: t.unread,
     })),
   };
 }
@@ -169,6 +176,17 @@ export function talkThreadView(st: LeagueState, id: string, past?: readonly Comp
     if (m.picked !== 'noted') return [line];
     return [line, { id: -m.id, date: '', mine: true, text: NOTED, prospect: null, choices: [], picked: null, ai: null }];
   });
-  return { who: id, ...who(st, id), lines };
+  const thread = { who: id, ...who(st, id, all.at(-1)), lines };
+  if (id.startsWith('player:') && st.market?.step === 'resign' && st.talk) {
+    const v = contractsView(st);
+    const row = v.expiring.find(r => r.thread === id);
+    if (row && row.signed === null && row.closed === null) {
+      return {
+        ...thread, name: row.name, job: 'Re-signing',
+        resign: { id: row.id, say: row.say, canTalk: row.canTalk, day: v.day, auto: v.auto },
+      };
+    }
+  }
+  return thread;
 }
 const ASKABLE = 3;
