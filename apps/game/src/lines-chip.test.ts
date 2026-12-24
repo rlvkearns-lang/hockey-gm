@@ -195,3 +195,41 @@ describe('the swipe', () => {
     expect(side()).toBe('Stats');
   });
 });
+
+describe('Lineup overview', () => {
+  it('keeps the picked slot while switching to full details and shows only the supplied goalie roles', async () => {
+    await open();
+    const v = await client().get({ kind: 'lines' });
+    const first = () => chip('forwards', 0, 0);
+    const name = v.skaters.find((o) => o.id === first().dataset.player)!.name;
+    expect(first().querySelector('.chip-name')!.getAttribute('title')).toBe(name);
+    first().click();
+    $('.line-details')!.click();
+    expect(first().getAttribute('aria-pressed')).toBe('true');
+    expect(first().querySelector('.chip-name')!.textContent).toBe(name);
+    expect($('.lines')!.classList.contains('compact-lines')).toBe(false);
+    const role = (id: string) => $(`[data-goalie="${id}"] .keeper-role`)?.textContent;
+    expect(role(v.goalie.starter)).toBe('Starter');
+    const backup = v.goalie.backup!;
+    expect(role(backup)).toBe('Backup');
+    $(`[data-goalie="${backup}"]`)!.click();
+    await until(() => role(backup) === 'Starter');
+    expect(role(v.goalie.starter)).toBeUndefined();
+  });
+
+  it('links scratched players and dresses them using the existing scratch action', async () => {
+    await open();
+    const spare = $('.chip[data-tray="forwards"]:not(.scratched)')!;
+    const id = spare.dataset.player!;
+    spare.click();
+    $('.tray-scratch')!.click();
+    const out = () => $(`.chip.scratched[data-player="${id}"]`);
+    await until(out);
+    $$('.lines-bar .profile-nav button').find((b) => b.textContent === 'Scratches')!.click();
+    const dress = $(`.scratch-row [data-scratch="${id}"]`)!;
+    expect(dress.closest('.scratch-row')!.querySelector('a')!.hash).toBe(`#/player/${encodeURIComponent(id)}`);
+    dress.click();
+    await until(() => $(`.chip[data-tray="forwards"][data-player="${id}"]:not(.scratched)`));
+    expect((await client().get({ kind: 'lines' })).skaters.find((o) => o.id === id)!.scratched).toBe(false);
+  });
+});

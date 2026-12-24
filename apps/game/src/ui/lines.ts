@@ -9,11 +9,11 @@
 import type { ClubPatch } from '@hockey/league';
 import type { LineGroup, LineGroupKey, LineOption, LinesView } from '../protocol';
 import { logoMark } from './logos';
-import { money, yrs } from '../format';
+import { initialName, money, yrs } from '../format';
 import { autosave } from '../store';
 import type { App } from './app';
 import { shortBench } from './roster';
-import { handMark, handWords, h, playerHref, playerLink, potStars, teamTabs } from './dom';
+import { handMark, handWords, h, playerHref, playerLink, potStars, teamHeading, teamTabs } from './dom';
 import { swipeOf, type Touch } from './swipe';
 import { isLineGroup, lineupOf, patchOf, lockSlot, placePlayer, shown, swapSlots, trayIds, unlockSlot, type Moved, type Own, type SlotRef } from './lines-model';
 
@@ -55,7 +55,9 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
   let v: LinesView = await app.client.get({ kind: 'lines' });
   const body = h('div', { class: 'lines' });
   const alert = h('div', { class: 'alert', role: 'alert', hidden: true });
-  const head = h('div', { class: 'page-head lineup-head' }, h('h1', null, 'Lineup'), logoMark(v.club, 'm'), teamTabs('lines'));
+  const head = teamHeading('Lineup', app.summary);
+  head.classList.add('lineup-head');
+  head.append(teamTabs('lines'));
   root.append(head, alert, body);
 
   const benches = new Set<LineGroupKey>();
@@ -87,8 +89,19 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
   if (phaseSeg !== null) head.append(phaseSeg);
 
   let unitView = 'even';
+  let expanded = false;
+  const details = h('button', {
+    type: 'button', class: 'line-details', 'aria-pressed': 'false', title: 'Full names, age, hand, style and potential',
+    onclick: () => {
+      if (busy) return;
+      expanded = !expanded;
+      details.setAttribute('aria-pressed', String(expanded));
+      draw();
+    },
+  }, 'Details');
+  head.append(details);
   const switcher = h('div', { class: 'profile-nav', role: 'group', 'aria-label': 'Lineup units' });
-  for (const [id, name] of [['even', 'Even strength'], ['powerPlay', 'Power play'], ['penaltyKill', 'Penalty kill'], ['overtime', 'Overtime'], ['all', 'All']] as const) {
+  for (const [id, name] of [['even', 'Even strength'], ['powerPlay', 'Power play'], ['penaltyKill', 'Penalty kill'], ['scratches', 'Scratches'], ['overtime', 'Overtime'], ['all', 'All']] as const) {
     const button = h('button', { type: 'button', 'aria-pressed': String(id === unitView), onclick: () => {
       if (busy || unitView === id) return;
       picked = null;
@@ -204,7 +217,10 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
   const trayChip = (g: LineGroupKey, id: string) => body.querySelector<HTMLElement>(`.chip[data-tray="${g}"][data-player="${id}"]`);
 
   /** Position, overall and age: "C 79 · 24y". */
-  const faceMeta = (o: LineOption) => [`${o.position} `, h('strong', null, o.overall), ' · ', handMark(o.position, o.shoots), ` · ${o.age}y`];
+  const faceMeta = (o: LineOption) => [
+    h('span', { class: 'chip-extra' }, o.position + ' '), h('strong', null, o.overall),
+    h('span', { class: 'chip-extra' }, ' · ', handMark(o.position, o.shoots), ` · ${o.age}y`),
+  ];
   /** What the chip's last row says, for a screen reader: "12 GP, 4 G, 7 A" or "$7.5M, 3 yrs, UFA". */
   const ariaOf = (o: LineOption) => `${o.position} ${o.overall}, ${handWords(o.position, o.shoots)}, age ${o.age}, ${lastParts(o, side, phase).join(', ')}${o.position === 'G' && side === 'stats' ? ', ' + goalieRates(o) : ''}`;
   /** A chip's inside: a row (name, numbers, tags) and, under it, the man's type in small grey text. */
@@ -227,8 +243,12 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
       goalie && parts.length < 3 ? cell('—', 'SV%') : null,
       goalie ? cell(totals?.gaa || '—', 'GAA') : null);
   };
-  const chipFace = (o: LineOption | undefined, fallback: string, ...tags: (Node | null)[]) => [
-    h('span', { class: 'chip-row' }, h('span', o === undefined ? { class: 'chip-name' } : { class: 'chip-name', 'data-go': o.id }, o?.name ?? fallback), o === undefined ? null : h('span', { class: 'chip-meta' }, ...faceMeta(o)), ...tags),
+  const chipName = (o: LineOption | undefined, fallback: string, compact: boolean) => {
+    if (!o) return h('span', { class: 'chip-name' }, fallback);
+    return h('span', { class: 'chip-name', 'data-go': o.id, title: o.name }, compact ? initialName(o.name) : o.name);
+  };
+  const chipFace = (o: LineOption | undefined, fallback: string, compact: boolean, ...tags: (Node | null)[]) => [
+    h('span', { class: 'chip-row' }, chipName(o, fallback, compact), o === undefined ? null : h('span', { class: 'chip-meta' }, ...faceMeta(o)), ...tags),
     o?.style || o?.potential ? h('span', { class: 'chip-sub' }, h('span', { class: 'chip-style' }, o.style ?? ''), o.potential ? potStars(o.potential.stars, o.potential, 'chip-pot') : null) : null,
     o === undefined ? null : statRow(o),
   ];
@@ -243,7 +263,7 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
       'aria-label': `${g.label}, ${g.units[ui]!.label}, ${slot.label}: ${o ? `${o.name}, ${ariaOf(o)}` : 'empty'}${slot.lock !== '' && slot.lock === slot.playing ? ', locked' : ''}`,
       'aria-pressed': on ? 'true' : 'false',
       'data-group': g.key, 'data-unit': ui, 'data-slot': si, 'data-player': slot.playing, 'data-own': slot.own, 'data-lock': slot.lock,
-    }, ...chipFace(o, '—'));
+    }, ...chipFace(o, '—', isLineGroup(g.key) && !expanded));
   }
 
   function trayChip$(g: LineGroup, o: LineOption): HTMLButtonElement {
@@ -252,7 +272,7 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
       type: 'button', class: `chip tray-chip${o.scratched ? ' scratched' : ''}${on ? ' picked' : ''}`,
       'aria-label': `${o.name}, ${ariaOf(o)}${o.scratched ? ', scratched' : ''}, on the bench for ${g.label}`,
       'aria-pressed': on ? 'true' : 'false', 'data-tray': g.key, 'data-player': o.id,
-    }, ...chipFace(o, o.id, o.scratched ? h('span', { class: 'chip-tag' }, 'Scratched') : null));
+    }, ...chipFace(o, o.id, false, o.scratched ? h('span', { class: 'chip-tag' }, 'Scratched') : null));
   }
 
   /** The lock mark beside a chip in a group the coach decides: pressed = locked; clicking toggles. */
@@ -277,10 +297,14 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
       picked = null;
       void send(patchOf(next, v.goalie.own, locks), box.checked ? `${g.label}: coach` : `${g.label}: yours`);
     });
+    const wings: Record<string, string> = { LW: 'Left wing', C: 'Centre', RW: 'Right wing' };
     const grid = h('div', { class: `slots slots-${g.key}` }, ...g.units.map((u, ui) => h('div', { class: 'unit' },
-      h('span', { class: 'unit-label' }, u.label),
+      h('span', { class: 'unit-label', title: u.label }, isLineGroup(g.key)
+        ? (g.key === 'defence' ? 'Defence / ' : '') + String(ui + 1).padStart(2, '0') : u.label),
       ...u.slots.map((s, si) => h('div', { class: `slot${s.off ? ' off' : ''}` },
-        h('span', { class: 'slot-pos' }, s.label), h('div', { class: 'slot-body' }, slotChip$(g, ui, si), g.coach ? lockButton(g, ui, si) : null), s.off ? h('span', { class: 'oop' }, 'Out of position') : null)))));
+        h('span', { class: 'slot-pos' }, g.key === 'forwards'
+          ? [h('span', { class: 'wing-label' }, wings[s.label] ?? s.label),
+            h('span', { class: 'pos-code' }, s.label)] : s.label), h('div', { class: 'slot-body' }, slotChip$(g, ui, si), g.coach ? lockButton(g, ui, si) : null), s.off ? h('span', { class: 'oop' }, 'Out of position') : null)))));
     const opts = byId();
     const bench = trayIds(lineup, v, g.key).map((id) => opts.get(id)!);
     const tray = bench.length === 0 ? null : h('div', { class: `tray${isLineGroup(g.key) ? '' : ' tray-compact'}`, role: 'group', 'aria-label': `${g.label}: on the bench` }, ...bench.map((o) => trayChip$(g, o)));
@@ -329,8 +353,16 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
   function goaliePanel(): HTMLElement {
     const opts = byId();
     const starter = opts.get(v.goalie.starter), backup = v.goalie.backup ? opts.get(v.goalie.backup) : undefined;
+    // The supplied backup belongs to the coach's rotation only.
+    const role = (o: LineOption) => {
+      if (o.scratched) return 'Scratched';
+      if (o.id === (v.goalie.own ?? v.goalie.starter)) return 'Starter';
+      if (v.goalie.own === null && o.id === v.goalie.backup) return 'Backup';
+      return '';
+    };
     const choose = (id: string | null, o: LineOption | undefined) => h('button', {
       type: 'button', class: `chip goalie-chip${id === null ? ' rotate' : ''}`, 'data-goalie': id ?? '', 'aria-pressed': v.goalie.own === id ? 'true' : 'false',
+      'aria-label': o ? [o.name, role(o), ariaOf(o)].filter(Boolean).join(', ') : null,
       onclick: () => {
         if (busy) return;
         picked = null;
@@ -338,18 +370,29 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
       },
     }, id === null
       ? [h('span', { class: 'chip-row' }, h('span', { class: 'chip-name' }, 'Coach rotates')), h('span', { class: 'chip-style' }, `${starter?.name ?? '—'} starts${backup ? `, ${backup.name} one in ${v.goalie.backupEvery}` : ''}`)]
-      : [logoMark(v.club, 'm'), ...chipFace(o, id!, o?.scratched ? h('span', { class: 'chip-tag' }, 'Scratched') : null)]);
+      : [logoMark(v.club, 'm'), ...chipFace(o, id!, !expanded),
+          o && role(o) ? h('span', { class: 'keeper-role' }, role(o)) : null]);
     // Sitting a goalie out or dressing him: only with a third goalie or a scratched one (two dressed goalies leave nothing to choose).
     const row = (o: LineOption) => {
       const chip = choose(o.id, o);
       if (o.scratched) chip.classList.add('scratched');
       return v.goalies.length > 2 || o.scratched ? h('div', { class: 'goalie-row' }, chip, scratchButton(o, 'goalie-scratch')) : chip;
     };
-    return h('section', { class: 'panel group', 'data-group': 'goalie' }, h('h2', null, 'Starting goalie'),
+    return h('section', { class: 'panel group', 'data-group': 'goalie' }, h('h2', null, 'Goaltenders'),
       h('div', { class: 'goalies', role: 'group', 'aria-label': 'Starting goalie' }, choose(null, undefined), ...v.goalies.map(row)));
   }
 
+  function scratches(): HTMLElement {
+    const out = [...v.skaters, ...v.goalies].filter((o) => o.scratched);
+    return h('section', { class: 'scratch-list' },
+      h('div', { class: 'group-head' }, h('h2', null, 'Scratches · ' + out.length), h('a', { href: '#/roster' }, 'Team ›')),
+      ...out.map((o) => h('div', { class: 'scratch-row' },
+        playerLink(o.id, o.name), h('span', { class: 'chip-meta' }, ...faceMeta(o)), statRow(o), scratchButton(o, 'dress'))));
+  }
+
   function draw(): void {
+    details.hidden = unitView !== 'even' && unitView !== 'all';
+    body.classList.toggle('compact-lines', !expanded);
     lineup = lineupOf(v);
     const groups = v.groups.map(groupPanel);
     const allCoach = v.groups.every((g) => g.coach) && v.goalie.own === null && Object.keys(lineup.locks).length === 0;
@@ -378,7 +421,7 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
     body.replaceChildren(
       h('div', { class: 'lines-bar' }, switcher, reset, app.statusEl),
       notes ?? '',
-      scratched.length === 0 ? '' : h('p', { class: 'small' }, h('b', null, 'Scratched: '), ...scratched.flatMap((o, i) => [i > 0 ? ', ' : '', playerLink(o.id, o.name, o.position)])),
+      unitView === 'scratches' ? scratches() : scratched.length === 0 ? '' : h('p', { class: 'small' }, h('b', null, 'Scratched: '), ...scratched.flatMap((o, i) => [i > 0 ? ', ' : '', playerLink(o.id, o.name, o.position)])),
       even, special);
     if (key !== null) (body.querySelector(key) as HTMLElement | null)?.focus();
   }
