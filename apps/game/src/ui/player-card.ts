@@ -7,6 +7,7 @@
  * the card waits for lines.ts, which calls the pick-up off after 650 ms of a still finger and announces the hold. It never shows while a mouse button is down, a Lineup chip is
  * picked up or dragged, or the top bar is busy simulating. Times come from the event's `timeStamp` and from timers.
  */
+import { positionLabel } from '../positions';
 import { money, termsText, yrs } from '../format';
 import type { PlayerCard, ProspectPanelView } from '../protocol';
 import { chip, h, handMark, playerHref, potStars, trendMark } from './dom';
@@ -77,7 +78,7 @@ export function content(c: PlayerCard): Node[] {
   return [
     name,
     h('div', { class: 'pc-id' },
-      h('span', { class: 'pc-meta' }, c.freeAgent !== undefined ? 'Free agent' : chip(c.club), ` ${c.position} · `, handMark(c.position, c.shoots), ` · ${c.age}y · #${c.number}`),
+      h('span', { class: 'pc-meta' }, c.freeAgent !== undefined ? 'Free agent' : chip(c.club), ` ${positionLabel(c)} · `, handMark(c.position, c.shoots), ` · ${c.age}y · #${c.number}`),
       h('span', { class: 'pc-ovr num' }, c.overall, trendMark(c.trend))),
     p === null ? null : sec('Potential', h('div', { class: 'pc-pot' },
       potStars(p.stars, p, 'pc-stars'),

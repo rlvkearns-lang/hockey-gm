@@ -3,6 +3,7 @@
  * (years, cap hit, what it leaves in cap space) beside the table at 1280 and wider, in a row under the man's below that; in the season (and once the summer is done) a row
  * has "Sign" instead. Filters: position and "Fits my cap". Every command redraws the page from its reply.
  */
+import { positionLabel } from '../positions';
 import { capM, termsText } from '../format';
 import type { FreeAgentRow, FreeAgentsView, MarketReply } from '../protocol';
 import { typeAbbr } from '../type-abbr';
@@ -50,7 +51,7 @@ export async function freeAgentsPage(app: App, root: HTMLElement): Promise<void>
     form.hit.addEventListener('input', space);
     space();
     return h('div', { class: 'offer-form', 'data-man': r.id },
-      h('div', { class: 'of-head' }, playerLink(r.id, r.name), h('span', { class: 'muted num' }, `${r.position} · ${r.age} · ${r.overall}`)),
+      h('div', { class: 'of-head' }, playerLink(r.id, r.name), h('span', { class: 'muted num' }, `${positionLabel(r)} · ${r.age} · ${r.overall}`)),
       h('div', { class: 'of-ask' }, h('span', { class: 'clock-k' }, 'Asks'), h('span', { class: 'num' }, termsText(r.ask))),
       form.el, left, r.barred ? h('span', { class: 'refusal' }, 'Barred') : null);
   }
@@ -91,7 +92,7 @@ export async function freeAgentsPage(app: App, root: HTMLElement): Promise<void>
     const cols: Column<FreeAgentRow>[] = [
       { key: 'name', label: 'Player', value: (r) => r.name, align: 'left', class: 'c-name stick-name', render: (r) => playerLink(r.id, r.name), stick: 150 },
       { key: 'age', label: 'Age', value: (r) => r.age },
-      { key: 'pos', label: 'Pos', value: (r) => r.position, align: 'left', class: 'c-pos muted' },
+      { key: 'pos', label: 'Pos', value: positionLabel, align: 'left', class: 'c-pos muted' },
       { key: 'type', label: 'Type', value: (r) => r.type ?? '', align: 'left', last: (r) => r.type === null, render: (r) => (r.type === null ? '' : h('span', { title: r.type }, typeAbbr(r.type) ?? r.type)) },
       { key: 'ovr', label: 'OVR', title: 'Overall rating', value: (r) => r.overall, class: 'strong' },
       ...(grows ? [{ key: 'pot', label: 'POT', title: 'Potential', value: (r: FreeAgentRow) => r.potential?.stars ?? 0, render: (r: FreeAgentRow) => (r.potential === null ? '' : potStars(r.potential.stars, r.potential)) }] : []),

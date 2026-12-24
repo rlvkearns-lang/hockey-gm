@@ -2,6 +2,7 @@
  * View-models for the league's stats tables (the worker filters, sorts and pages: the page gets fifty rows at a time)
  * and the playoff bracket (or, before the playoffs, who would be in if the season ended today).
  */
+import { positionsOf } from './positions';
 import { goalieTotals, seedPlayoffs, skaterTotals, standings, type GoalieTotal, type LeagueState, type Series, type SkaterTotal } from '@hockey/league';
 import { gameLine } from './views';
 import { rookieIds } from './rookie-class';
@@ -31,7 +32,12 @@ export function statsView(st: LeagueState, q: StatsQuery): StatsView {
   if (q.rookies === true) { const ids = rookieIds(st); pool = pool.filter((r) => ids.has(r.id)); }
   if (!goalies && q.pos !== undefined && q.pos !== '') {
     const pos = q.pos;
-    pool = pool.filter((r) => { const p = (r as SkaterTotal).position; return pos === 'F' ? FORWARD.has(p) : pos === 'D' ? DEFENCE.has(p) : p === pos; });
+    pool = pool.filter((r) => {
+      const p = (r as SkaterTotal).position;
+      if (pos === 'F') return FORWARD.has(p);
+      if (pos === 'D') return DEFENCE.has(p);
+      return q.includeSecondary ? positionsOf(r.id, p).includes(pos) : p === pos;
+    });
   }
   // A rate stat ranks only men with enough games.
   if (rates.includes(sort)) pool = pool.filter((r) => r.gp >= minGp);

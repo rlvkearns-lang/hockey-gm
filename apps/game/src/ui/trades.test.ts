@@ -1960,6 +1960,13 @@ it('taps on a stat or crest toggle the player once and leave profile links and l
   expect(box.checked).toBe(true);
   await click($(row, '.tr-portrait'));
   expect(box.checked).toBe(false);
+  // The empty part of the name column belongs to the row, even beside a wrapped link.
+  const title = $(row, '.tr-add-title');
+  expect($(title, 'a.plink')).toBe($(row, 'a.plink'));
+  await click(title);
+  expect(box.checked).toBe(true);
+  await click(title);
+  expect(box.checked).toBe(false);
   const link = $(row,'a.plink');
   link.addEventListener('click', e => e.preventDefault());
   await click(link);
@@ -1967,4 +1974,21 @@ it('taps on a stat or crest toggle the player once and leave profile links and l
   const locked = $(root, '.tr-find li.locked');
   await click(locked);
   expect($<HTMLInputElement>(locked, 'input').checked).toBe(false);
+});
+
+it('a two-wing player stays selected across position filters and only appears once', async () => {
+  const root = await tradesAt(open('start'), ['find']);
+  const player = '.tr-find li[data-key="p:8478444"]';
+  const box = () => $<HTMLInputElement>(root, player + ' input');
+  expect($(root, player + ' .tr-col-pos').textContent).toBe('RW/LW');
+  await click($(root, '[data-chip="LW"]'));
+  await click($(root, player + ' .tr-col-pos'));
+  expect(box().checked).toBe(true);
+  await click($(root, '[data-chip="C"]'));
+  expect($$(root, player)).toHaveLength(0);
+  await click($(root, '[data-chip="RW"]'));
+  expect(box().checked).toBe(true);
+  await click($(root, '[data-chip="All"]'));
+  expect($$(root, player)).toHaveLength(1);
+  expect(box().checked).toBe(true);
 });

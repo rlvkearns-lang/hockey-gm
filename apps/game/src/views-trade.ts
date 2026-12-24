@@ -3,6 +3,7 @@
  * a thread shows them, a GM's message as the page shows it and the prompt the AI is asked for it. Nothing of another team's own numbers, and no hidden number of a man, is sent: a value
  * here is always `assetValue(st, userClub, …)`, rounded.
  */
+import { positionLabel } from './positions';
 import {
   answer, assetText, assetValue, blockOf, counterFor, offerForAll, whatItTakes, directionIn, cardState, talkToday, cannotTrade, capNext, deadlineDay, firstSeasonOf, gmFrom, gmHeld, gmOf, heldFor, needsOf, noGo, offersNow, picksOf, shownAge, threadOf, tradeOpen, tradeStamp, wontSell, teamPays, upperFor, waives, TUNING,
   type Asset, type ClubState, type Deal, type LeaguePlayer, type LeagueState, type Message, type MovedAsset, type OwnedPick, type TradeCard, type TradeRecord,
@@ -45,7 +46,7 @@ const HIS: ReadonlySet<string> = new Set(['His contract is ending', 'He will not
 /** A man's line: "RW · 30 · 83 · $6.0M · 6 YR" (the years left as the contract chip counts them, this season as 1; "YR" for 1 too). */
 function manLine(p: LeaguePlayer): string {
   const c = p.contract;
-  return [p.position, String(p.age), String(wholeRating(p.overall)), ...(c === null ? [] : [`${money(c.capHit)} · ${contractShape(c)!.yearsLeft} YR`])].join(' · ');
+  return [positionLabel(p), String(p.age), String(wholeRating(p.overall)), ...(c === null ? [] : [`${money(c.capHit)} · ${contractShape(c)!.yearsLeft} YR`])].join(' · ');
 }
 
 /** A value by the GM's own staff, a whole number; 0 for something the league no longer has. */

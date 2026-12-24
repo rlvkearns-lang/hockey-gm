@@ -3,6 +3,7 @@
  * filtered by club and position, sorted by any column. The worker filters, sorts and pages (fifty rows a page), so a
  * click never sends the whole league. Rate stats (P/GP, S%, TOI/GP, FO%, SV%, GAA) rank only men with enough games.
  */
+import { positionLabel } from '../positions';
 import type { GoalieTotal, SkaterTotal } from '@hockey/league';
 import { decimal, pct3, signed, toi } from '../format';
 import { PAGE_SIZE, type ClubTag, type StatsQuery, type StatsView } from '../protocol';
@@ -34,7 +35,7 @@ function skaterColumns(): Column<SkaterTotal>[] {
   return [
     { key: 'name', label: 'Player', value: (r) => r.name, align: 'left', render: (r) => playerLink(r.id, r.name), stick: 170, class: 'stick-name' },
     { key: 'club', label: 'Team', value: (r) => r.club, align: 'left', render: (r) => clubLink(r.club) },
-    { key: 'position', label: 'Pos', value: (r) => r.position, align: 'left' },
+    { key: 'position', label: 'Pos', value: (r) => r.position, render: positionLabel, align: 'left' },
     { key: 'gp', label: 'GP', title: 'Games played', value: (r) => r.gp },
     { key: 'g', label: 'G', title: 'Goals', value: (r) => r.g },
     { key: 'a', label: 'A', title: 'Assists', value: (r) => r.a },
@@ -133,7 +134,7 @@ export async function statsPage(app: App, root: HTMLElement, args: string[]): Pr
   async function load(focusKey?: string): Promise<void> {
     last[who] = q; last.club = q.club; last.playoffs = q.playoffs;
     const n = ++asked;
-    const v: StatsView = await app.client.get({ kind: 'stats', query: q });
+    const v: StatsView = await app.client.get({ kind: 'stats', query: { ...q, includeSecondary: who === 'skaters' } });
     if (n !== asked) return;
     q = { ...v.query, minGp: q.minGp };
     if (q.minGp === undefined) minGp.placeholder = String(v.query.minGp);

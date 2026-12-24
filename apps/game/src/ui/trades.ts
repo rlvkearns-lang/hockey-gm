@@ -3,6 +3,8 @@
  * `#/trades/blocks`, `#/trades/find`, `#/trades/history`. `+ Add` opens a full page of one team's players (`#/trades/add/mine`, `#/trades/add/theirs`, `#/trades/add/block`),
  * ticked rows go in with one button. The deal is kept (in memory, for this game) while he looks at a tab, a player or the Add page.
  */
+import { keepCardTaps } from './profile-taps';
+import { positionsOf } from '../positions';
 import './trade-block.css';
 import { showPhotos } from './settings';
 import type { Asset, Deal } from '@hockey/league';
@@ -15,6 +17,10 @@ import { logoMark } from './logos';
 import { h, potStars, shortName, teamHeading } from './dom';
 import { askLines, wordsOf } from './talk';
 import { assetName, isGone, stateMark, takeCarried, teamHead, tradeCard } from './trade-card';
+
+function playerPositions(row: AssetRow): readonly string[] {
+  return row.asset.kind === 'player' && row.player ? positionsOf(row.asset.id, row.player.pos) : [];
+}
 
 const order = ['LW', 'C', 'RW', 'LD', 'RD', 'D', 'G'];
 const cols: { key: string; label: string; of: (r: AssetRow) => number | string }[] = [
@@ -348,7 +354,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       const row = rowOf(a, t);
       const mark = marks !== null && marks.length === assets.length ? marks[i] : undefined;
       const text = row?.text ?? labels.get(keyOf(a)) ?? '';
-      const bio = a.kind === 'pick' ? null : row?.player ? [row.player.pos, row.player.age, row.player.ovr + ' OVR'].join(' · ') : row?.sub;
+      const bio = a.kind === 'pick' ? null : row?.player ? [playerPositions(row).join('/'), row.player.age, row.player.ovr + ' OVR'].join(' · ') : row?.sub;
       const keep = a.kind === 'player' ? (a.keep ?? 0) : null;
       const worth = mark?.value ?? row?.value;
       const term = a.kind === 'pick' ? a.original : row?.player?.years ? row.player.years + (row.player.years === 1 ? ' yr' : ' yrs') : '—';
@@ -728,6 +734,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       findRule === null ? null : h('p', { class: 'trade-rule', 'data-rule': '' }, findRule),
       selected.node, search, empty,
       ...assetTable({ act: 'find-pick', t, players: t.players, prospects: t.prospects, picks: t.picks, taken: new Set(), onBlock: new Set(t.block.map(b => b.id)), sel: findTicked, view: findView, onCount: count }));
+    keepCardTaps(panel, '.tr-add-row', 'a.plink');
     panel.addEventListener('click', rememberFind, true);
     filterAssets(panel, t, search, empty, value => { findQuery = value; });
     return panel;
@@ -859,7 +866,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     const { players, view } = o;
     const idOf = (r: AssetRow): string => (r.asset as { id?: string }).id ?? '';
     const { prospects, picks } = o;
-    const positions = [...new Set(players.map((r) => r.player?.pos ?? '').filter((x) => x !== ''))].sort((a, b) => order.indexOf(a) - order.indexOf(b));
+    const positions = [...new Set(players.flatMap(playerPositions))].sort((a, b) => order.indexOf(a) - order.indexOf(b));
     const chips = ['All', ...positions, ...(prospects.length > 0 ? ['Prospects'] : []), ...(picks.length > 0 ? ['Picks'] : [])];
     if (!chips.includes(view.chip)) view.chip = 'All';
     const scale = valueScale(o.t);
@@ -871,7 +878,8 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       });
     };
     const name = (r: AssetRow): HTMLElement => h('span', { class: 'tr-add-name' },
-      r.player ? tradePortrait(r, o.t.id) : null, assetName(r.asset, r.text),
+      r.player ? tradePortrait(r, o.t.id) : null,
+      h('span', { class: 'tr-add-title' }, assetName(r.asset, r.text)),
       o.onBlock.has(idOf(r)) ? h('span', { class: 'tr-dot block', role: 'img', 'aria-label': 'On the block', title: 'On the block' }) : null,
       r.player?.clause ? h('span', { class: 'badge tr-clause-badge' }, r.player.clause) : null,
       r.blocked === undefined ? null : h('span', { class: 'tr-lock', role: 'img', 'aria-label': r.blocked, title: r.blocked }, '\u{1F512}'));
@@ -882,7 +890,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       const d = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y));
       return (view.sort.up ? d : -d) || b.value - a.value;
     });
-    const shown = sorted(players.filter((r) => view.chip === 'All' || r.player?.pos === view.chip));
+    const shown = sorted(players.filter((r) => view.chip === 'All' || playerPositions(r).includes(view.chip)));
     // Player-only columns have no meaning for picks or unsigned prospects.
     const plainRows = (rows: AssetRow[]): AssetRow[] =>
       by.key === 'name' || by.key === 'value' ? sorted(rows) : rows.slice().sort((a, b) => b.value - a.value);
@@ -894,7 +902,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     const playerRow = (r: AssetRow): HTMLElement => {
       const d = r.player;
       return h('li', { class: rowClass(r), 'data-key': keyOf(r.asset) }, tick(r), name(r), assetValue(r, scale), h('span', { class: 'tr-add-meta' },
-        h('span', { class: 'tr-col-pos' }, d?.pos ?? ''), h('span', { class: 'tr-col-age num' }, d === undefined ? '' : String(d.age)),
+        h('span', { class: 'tr-col-pos' }, playerPositions(r).join('/')), h('span', { class: 'tr-col-age num' }, d === undefined ? '' : String(d.age)),
         h('span', { class: 'tr-col-ovr num' }, d === undefined ? '' : String(d.ovr)),
         h('span', { class: 'tr-col-pot' }, d?.potential ? potStars(d.potential.stars, d.potential) : ''),
         h('span', { class: 'tr-col-cap num' }, d === undefined || d.salary === 0 ? '' : capM(d.salary, 1)),
@@ -958,6 +966,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
           h('span', { class: 'mono-line' }, [capM(t.capSpace, 1), t.direction].filter((x) => x !== '').join(' \u00b7 '))),
         done), selected.node, search, empty,
       ...assetTable({ act: `add-${side}`, t, players, prospects: side === 'block' ? [] : t.prospects, picks: side === 'block' ? [] : t.picks, taken: inDeal, onBlock, sel: ticked, view: addView, onCount: count }));
+    keepCardTaps(panel, '.tr-add-row', 'a.plink');
     panel.addEventListener('click', (e) => {
       if (busy || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey ||
           !(e.target instanceof Element) || !e.target.closest('a.plink')) return;

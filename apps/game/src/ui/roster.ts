@@ -2,6 +2,7 @@
  * Roster (#/roster: the user's team) and a team page (#/club/<id>: any club, read-only):
  * the record, then skaters (goals, assists, points, the contract, the other stats) and goalies, each with position, age, overall, where he plays and the season line.
  */
+import { positionLabel } from '../positions';
 import { dateShort, decimal, money, ord, pct3, record, signed, toi } from '../format';
 import type { LineGroupKey, LinesView, RosterRow, RosterStats, RosterView } from '../protocol';
 import { typeAbbr } from '../type-abbr';
@@ -47,7 +48,7 @@ export async function rosterPage(app: App, root: HTMLElement, args: string[], ro
   // The left part stays put while the rest scrolls sideways inside the table's box (widths in px; at phone width only the name stays).
   const name: Column<RosterRow> = { key: 'name', label: 'Player', value: (r) => r.name, align: 'left', render: (r) => playerLink(r.id, r.name), stick: 168, class: 'stick-name' };
   const num: Column<RosterRow> = { key: 'num', label: '#', value: (r) => r.number, stick: 44 };
-  const pos: Column<RosterRow> = { key: 'pos', label: 'Pos', value: (r) => r.position, align: 'left', stick: 48 };
+  const pos: Column<RosterRow> = { key: 'pos', label: 'Pos', value: positionLabel, align: 'left', stick: 76 };
   const ovr: Column<RosterRow> = { key: 'ovr', label: 'OVR', title: 'Overall rating', value: (r) => r.overall, render: (r) => [trendMark(r.trend), r.overall], class: 'strong', stick: 64 };
   // Potential in stars after OVR, grey once it has stopped moving; only when the save grows its men. At 900px and below only the name sticks.
   const growth = v.rows.some((r) => r.potential !== null);

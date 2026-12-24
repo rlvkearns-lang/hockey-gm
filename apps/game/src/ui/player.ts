@@ -1,3 +1,4 @@
+import { positionLabel } from '../positions';
 import { showPhotos } from './settings';
 /**
  * Player (#/player/<id>): position, age, overall, style, badges and contract; ratings by group; the Seasons table (real and
@@ -293,7 +294,7 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
   const banner = h('div', { class: 'pl-banner' }, portrait(v), h('div', { class: 'pl-bio' },
     h('div', { class: 'mono-line' }, `${v.freeAgent ? 'Free agent' : clubName(v.club)}　/　#${v.number}`),
     h('div', { class: 'pl-name' }, h('h1', null, v.name)),
-    h('div', { class: 'pl-details' }, ...[v.position, `${v.age} yrs`, hand, height(v.heightCm), `${Math.round(v.weightKg * 2.2046)} lb`]
+    h('div', { class: 'pl-details' }, ...[positionLabel(v), `${v.age} yrs`, hand, height(v.heightCm), `${Math.round(v.weightKg * 2.2046)} lb`]
       .map(detail => h('span', null, detail))),
     ), h('div', { class: 'pl-metrics' },
       h('div', { class: 'big-ovr num', title: 'Overall' }, h('span', { class: 'mono-line' }, 'OVR'), h('strong', null, v.overall, trendMark(v.trend))),

@@ -74,6 +74,8 @@ export type StatsQuery = {
   who: 'skaters' | 'goalies';
   playoffs: boolean;
   club?: string;
+  /** Include listed secondary positions in individual position filters. */
+  includeSecondary?: boolean;
   /** F (forwards), D (defencemen), or one position. */
   pos?: string;
   /** Minimum games for a rate stat to rank (default: about a third of the most games a club has played). */
@@ -367,7 +369,9 @@ export type RosterView = {
 
 /** `style`: his type, "secondary primary" ("Playmaker Sniper"), the primary alone when pure, null for a goalie or a man with none. `record`: a goalie's "W-L-OTL · .917" once he has played, else ''. */
 export type LineOption = {
-  id: string; name: string; position: string; /** Which hand: his `shoots`; a goalie's catching hand. */ shoots: 'L' | 'R'; overall: number; points: number; record: string; style: string | null; scratched: boolean; potential: Potential | null; trend: Trend;
+  id: string; name: string;
+  /** Display label, primary first (e.g. RW/LW). The actual slot has its own label. */
+  position: string; /** Which hand: his `shoots`; a goalie's catching hand. */ shoots: 'L' | 'R'; overall: number; points: number; record: string; style: string | null; scratched: boolean; potential: Potential | null; trend: Trend;
   /** This season as the Stats page counts it (0 before a game); a goalie's `gp` is his games, `wins` his wins and `svPct` his save % (".917", '' before a shot faced); skaters have wins 0 and ''. */
   gp: number; g: number; a: number; wins: number; svPct: string; gaa?: string;
   /** The same counts from this season's playoffs; null for a man with no playoff game. */

@@ -290,6 +290,13 @@ describe('stats', () => {
     const van = call<StatsView>({ type: 'get', view: { kind: 'stats', query: q({ club: 'VAN', pos: 'D' }) } });
     expect(van.rows.length).toBeGreaterThan(0);
     for (const r of van.rows as SkaterTotal[]) { expect(r.club).toBe('VAN'); expect(['LD', 'RD']).toContain(r.position); }
+    // Both filters find the same skater and the same season totals. The underlying primary stays unchanged.
+    for (const pos of ['LW', 'RW']) {
+      const wings = call<StatsView>({ type: 'get', view: { kind: 'stats', query: q({ club: 'VAN', pos, includeSecondary: true }) } });
+      const boeser = wings.rows.filter(r => r.id === '8478444');
+      expect(boeser).toHaveLength(1);
+      expect(boeser[0]).toEqual(all.find(r => r.id === '8478444'));
+    }
     const centres = call<StatsView>({ type: 'get', view: { kind: 'stats', query: q({ pos: 'C' }) } });
     for (const r of centres.rows as SkaterTotal[]) expect(r.position).toBe('C');
 

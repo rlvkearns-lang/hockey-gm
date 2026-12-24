@@ -6,6 +6,7 @@
  * coach (his current choice shows in grey). A change is sent at once and counts from the next game. The league checks
  * every change: a refusal shows its message and the lines stay as they were.
  */
+import { keepCardTaps } from './profile-taps';
 import type { ClubPatch } from '@hockey/league';
 import type { LineGroup, LineGroupKey, LineOption, LinesView } from '../protocol';
 import { logoMark } from './logos';
@@ -54,6 +55,7 @@ function lastParts(o: LineOption, side: Side, phase: Phase = 'regular'): string[
 export async function linesPage(app: App, root: HTMLElement): Promise<void> {
   let v: LinesView = await app.client.get({ kind: 'lines' });
   const body = h('div', { class: 'lines' });
+  keepCardTaps(body, '.chip', '.chip-name[data-go]');
   const alert = h('div', { class: 'alert', role: 'alert', hidden: true });
   const head = teamHeading('Lineup', app.summary);
   head.classList.add('lineup-head');
