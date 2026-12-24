@@ -302,7 +302,7 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
     const wings: Record<string, string> = { LW: 'Left wing', C: 'Centre', RW: 'Right wing' };
     const grid = h('div', { class: `slots slots-${g.key}` }, ...g.units.map((u, ui) => h('div', { class: 'unit' },
       h('span', { class: 'unit-label', title: u.label }, isLineGroup(g.key)
-        ? (g.key === 'defence' ? 'Defence / ' : '') + String(ui + 1).padStart(2, '0') : u.label),
+        ? String(ui + 1).padStart(2, '0') : u.label),
       ...u.slots.map((s, si) => h('div', { class: `slot${s.off ? ' off' : ''}` },
         h('span', { class: 'slot-pos' }, g.key === 'forwards'
           ? [h('span', { class: 'wing-label' }, wings[s.label] ?? s.label),
