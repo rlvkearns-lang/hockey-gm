@@ -239,6 +239,31 @@ describe('the Trades address', () => {
     expect(location.hash).toBe('#/standings');
   });
 
+  it.each(['link', 'browser'])('inspects a player in Add and uses %s Back, then adds him without reopening his profile', async (via) => {
+    await start();
+    await newGame();
+    location.hash = '#/standings';
+    await until(() => shownPage() === 'standings');
+    location.hash = '#/trades/CHI';
+    (await until(() => $<HTMLAnchorElement>('.page-trades [data-act="add-theirs"]'))).click();
+    const picker = '.page-trades input[data-act="add-theirs"][data-id^="p:"]:enabled';
+    const player = await until(() => $<HTMLInputElement>(picker));
+    const key = player.dataset.id!;
+    player.click();
+    $<HTMLInputElement>(picker)!.closest('li')!.querySelector<HTMLAnchorElement>('a.plink')!.click();
+    await until(() => shownPage() === 'player');
+    expect(backLink().hash).toBe('#/trades/add/theirs');
+    if (via === 'link') backLink().click(); else history.back();
+    await until(() => $(picker));
+    expect($<HTMLInputElement>(picker)!.checked).toBe(true);
+    $('[data-act="add-done"]')!.click();
+    await pause();
+    expect(location.hash).toBe('#/trades/CHI');
+    expect($(`.tr-box.theirs .tr-asset[data-key="${key}"]`)).not.toBeNull();
+    backKey();
+    await until(() => shownPage() === 'standings');
+  });
+
   it('a worker reply that comes after he has left Trades changes nothing: the address, the trail and the back link are the page he is on', async () => {
     await start();
     await newGame();

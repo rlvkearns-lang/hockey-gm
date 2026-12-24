@@ -147,8 +147,9 @@
 @media(min-width:901px){
   .home-jumps .tkr-post {min-height:2.7em}
   .topbar .bar:has(.quick-play) {column-gap:12px}
-  .topbar .bar:has(.quick-play) .mast :is(.wordmark,.inbox) {margin-right:0}
-  .mast:has(~ .sim-controls .quick-play) {--nav-pad:clamp(6px,1.6vw - 8px,20px)}
+  .topbar .bar:has(.quick-play) .mast .wordmark {margin-right:clamp(0px,30vw - 330px,90px)}
+  .topbar .bar:has(.quick-play) .mast .inbox {margin-right:clamp(0px,10vw - 110px,34px)}
+  .mast:has(~ .sim-controls .quick-play) {--nav-pad:clamp(6px,4vw - 34px,23px)}
   .mast:has(~ .tkr-chips:not([hidden])) {--nav-pad:clamp(6px,.7vw,16px)}
   .topbar .bar .mast:has(~ .tkr-chips:not([hidden])) :is(.wordmark,.inbox) {margin-right:0}
   .topbar .bar:has(.tkr-chips:not([hidden])) {column-gap:12px}

@@ -366,7 +366,17 @@ export async function boot(opts: BootOptions): Promise<() => void> {
   }
   let drawn: string | null = null;
 
-  const onHash = () => { shown = null; void route(); };
+  const onHash = () => {
+    shown = null;
+    // Native Back from an inspected player returns to the picker just like
+    // the in-game link. Don't append a second picker after the profile.
+    if (stepping === null && location.hash.startsWith('#/trades/add/') &&
+        (drawn?.startsWith('player/') || drawn?.startsWith('prospect/')) &&
+        trail.list[trail.at - 1]?.where === location.hash.slice(2)) {
+      stepTrail(-1);
+    }
+    void route();
+  };
   // In-page links go through app.go, so they work where the host will not change the address.
   const onClick = (e: MouseEvent) => {
     const a = (e.target as Element | null)?.closest?.('a[href^="#/"]');

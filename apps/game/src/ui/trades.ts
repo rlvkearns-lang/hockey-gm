@@ -64,9 +64,6 @@ const ORD = ['th', 'st', 'nd', 'rd'];
 /** 1st, 2nd, 3rd, 4th, 11th, 21st. */
 const ordinal = (n: number): string => `${n}${(n % 100 >= 11 && n % 100 <= 13) ? 'th' : ORD[n % 10] ?? 'th'}`;
 const isTab = (x: string | undefined): x is (typeof TABS)[number] => (TABS as readonly (string | undefined)[]).includes(x);
-/** The address the Add page was opened from on this visit: leaving it steps back to it, so the Add page leaves no step of its own behind. */
-let addFrom: string | null = null;
-
 /**
  * A row of a list that does something when pressed: the man's name, the line under it and the side column, with the name a link to his page. The row's button is an empty cover under the content (its words are
  * in its label), so a tap anywhere but the name presses the row; a pick has no link and the row is the button as it was.
@@ -207,9 +204,16 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     const from = here();
     if (to.section !== undefined) section = to.section;
     addTo = to.add ?? null;
-    if (addTo !== null) { ticked.clear(); addQuery = ''; addView.chip = 'All'; addView.sort = { key: 'value', up: false }; addFrom = from; }
+    if (addTo !== null) { ticked.clear(); addQuery = ''; addView.chip = 'All'; addView.sort = { key: 'value', up: false }; }
     const next = here();
     if (next !== from && app.go(next) === true) {
+      // Only this browser entry has a deal or block immediately behind it.
+      // The in-game Back link from a profile can create a fresh picker entry.
+      if (addTo !== null) {
+        try {
+          if (location.hash === next) history.replaceState({ ...history.state, pickerFrom: from }, '', next);
+        } catch { /* restricted history: replace the picker on exit */ }
+      }
       leaving = true;
       root.inert = true;
       return;
@@ -451,7 +455,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       v = fresh; team = next; wanted = undefined;
       for (const a of gets) labels.delete(keyOf(a));
       gets = []; loaded = null; origin = null; chk = null; ans = null; found = null;
-      if (addTo === 'theirs') { ticked.clear(); addQuery = ''; addView.chip = 'All'; addView.sort = { key: 'value', up: false }; addFrom = null; }
+      if (addTo === 'theirs') { ticked.clear(); addQuery = ''; addView.chip = 'All'; addView.sort = { key: 'value', up: false }; }
       keep();
       await recheck();
       if (n === pickSeq) paint();
@@ -967,9 +971,18 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   /** Off the Add page to the deal or the block: a step back when it was opened from there on this visit, else the address is renamed (or, for the link, a new step). */
   function leaveAdd(to: Section, link: boolean): void {
     let back = false;
-    try { back = addFrom !== null && location.hash === here(); } catch { /* no address */ }
-    addFrom = null;
-    if (back) { addTo = null; section = to; save(); paint(); try { history.back(); } catch { /* the host keeps its address */ } return; }
+    const target = to === 'blocks' ? '#/trades/blocks' : dealAddress();
+    try { back = location.hash === here() && history.state?.pickerFrom === target; } catch { /* no address */ }
+    if (back) {
+      addTo = null;
+      section = to;
+      // Rename the picker in the in-game trail before making the deal clickable.
+      // Browser Back is asynchronous and a profile can open before it completes.
+      keep();
+      try { history.back(); } catch { /* the host keeps its address */ }
+      paint();
+      return;
+    }
     if (link) { go({ section: to }); return; }
     addTo = null; section = to; keep(); paint();
   }
