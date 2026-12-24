@@ -59,6 +59,15 @@ describe('regular season and off-season', () => {
     expect(v.scoring).toBe('regular');
     expect(v.teamScoring).toBe('regular');
   });
+  it('shows only the champion’s crest in the summer headline, even for another team', async () => {
+    const champion = homeView(closed).summary.champion;
+    const other = closed.clubs.find(c => c.id !== champion)!;
+    const root = await draw(as(closed, other.id));
+    const logos = root.querySelectorAll('.next-game [data-team-logo]');
+    expect(logos).toHaveLength(1);
+    expect(logos[0]!.getAttribute('data-team-logo')).toBe(champion);
+    expect(logos[0]!.closest('a')?.getAttribute('href')).toBe('#/offseason');
+  });
   it('the closed season is regular', () => {
     expect(closed.offseason).not.toBeNull();
     const v = homeView(closed);

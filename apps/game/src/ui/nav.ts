@@ -222,13 +222,15 @@ export function topBar(onSim: (stop: SimStop) => void, onStart: () => void): Top
       advance.hidden = !sims.childElementCount;
       advance.open = false;
       toggle.hidden = !s;
+      // Team, Lines and Tactics share the Lineup shortcut. The rail still has individual entries.
+      const shortcut = route === 'roster' || route === 'tactics' ? 'lines' : route;
+      const here = TABS.some((t) => t.route === shortcut) ? shortcut : s === null ? '' : 'menu';
+      const desktop = shortcut === 'talk' ? 'talk' : here;
       links.replaceChildren(h('a', { class: 'wordmark', href: s ? '#/home' : '#/menu' }, 'HGM'),
         ...(s ? [...TABS.slice(0, 4), { route: 'talk', label: 'Talk' }, ...TABS.slice(4)] : TABS.slice(4))
-          .map(t => h('a', { href: '#/' + t.route, 'aria-current': route === t.route ? 'page' : null }, t.label)),
+          .map(t => h('a', { href: '#/' + t.route, 'aria-current': desktop === t.route ? 'page' : null }, t.label)),
         s ? h('a', { class: 'inbox', href: '#/talk' }, 'Inbox  ' + String(s.unread).padStart(2, '0')) : '');
       drawRail();
-      // Menu is current on the Menu page and on any page the other three do not hold.
-      const here = TABS.some((t) => t.route === route) ? route : s === null ? '' : 'menu';
       bbar.replaceChildren(...TABS.map((t) => (s === null && t.route !== 'menu'
         ? h('span', { class: 'bbar-tab rail-off', 'aria-disabled': 'true', title: 'Start a game first' }, t.label)
         : h('a', { class: 'bbar-tab', href: `#/${t.route}`, 'aria-current': t.route === here ? 'page' : null }, t.label,

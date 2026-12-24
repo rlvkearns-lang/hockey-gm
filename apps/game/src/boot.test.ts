@@ -937,6 +937,10 @@ describe('the player page back link', () => {
       await open(pl, '.page-player .ratings');
       expect(back().textContent).toBe(`‹ ${label}`);
       expect(back().getAttribute('href')).toBe(hash);
+      const section = hash === '#/home' ? hash : hash === '#/lines' || hash === '#/roster' ? '#/lines' : '#/menu';
+      for (const nav of ['.mast', '.bbar']) {
+        expect($(nav + ' a[aria-current="page"]')?.getAttribute('href')).toBe(section);
+      }
     }
     // Player to player: the origin stays.
     await open('#/stats', '.stats-out table');

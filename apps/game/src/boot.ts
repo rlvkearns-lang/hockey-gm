@@ -76,8 +76,13 @@ const ROUTES: Record<string, Page> = {
 };
 /** The nav item a route sits under. */
 const NAV_OF: Record<string, string> = { game: 'schedule', offseason: 'home' };
-/** The rail entry a route sits under; a prospect card sits under the page he was opened from (a team's Prospects, else the Draft board). */
-const navFor = (r: string, from: { hash: string } | null | undefined): string => (r === 'prospect' ? (from?.hash.startsWith('#/prospects') === true ? 'prospects' : 'draft') : NAV_OF[r] ?? r);
+/** Player profiles keep the section they were opened from, including nested trade pickers. */
+function navFor(route: string, from: { hash: string } | null | undefined): string {
+  const origin = from?.hash.split('/')[1];
+  if (route === 'prospect') return origin === 'prospects' ? 'prospects' : 'draft';
+  const section = route === 'player' && origin ? origin : route;
+  return NAV_OF[section] ?? section;
+}
 const TITLES: Record<string, string> = {
   home: 'Home', standings: 'Standings', schedule: 'Calendar', game: 'Box score', roster: 'Team', club: 'Team', lines: 'Lines', tactics: 'Tactics', menu: 'Menu',
   player: 'Player', stats: 'Stats', records: 'Records', playoffs: 'Playoffs', settings: 'Settings', saves: 'Saves', new: 'New game', offseason: 'Off-season', draft: 'Draft', lottery: 'Draft lottery', prospects: 'Prospects', prospect: 'Prospect', staff: 'Staff', talk: 'Talk', trades: 'Trades', contracts: 'Contracts', 'free-agents': 'Free agents',

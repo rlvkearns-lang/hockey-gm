@@ -379,7 +379,8 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
       return v.goalies.length > 2 || o.scratched ? h('div', { class: 'goalie-row' }, chip, scratchButton(o, 'goalie-scratch')) : chip;
     };
     return h('section', { class: 'panel group', 'data-group': 'goalie' }, h('h2', null, 'Goaltenders'),
-      h('div', { class: 'goalies', role: 'group', 'aria-label': 'Starting goalie' }, choose(null, undefined), ...v.goalies.map(row)));
+      h('div', { class: 'goalies', role: 'group', 'aria-label': 'Starting goalie', style: `--goalie-count:${v.goalies.length}` },
+        choose(null, undefined), ...v.goalies.map(row)));
   }
 
   function scratches(): HTMLElement {

@@ -132,10 +132,11 @@
   .topbar .mast {display:flex; flex:1; gap:6px; align-items:center; justify-content:space-between; margin-right:8px}
   .topbar .wordmark {font:700 23px var(--serif); color:var(--accent)}
   .topbar .inbox {font-size:14px; white-space:nowrap}
-  @media(max-width:359px) {
-    .topbar .bar {column-gap:5px}
-    .topbar .mast {gap:0; margin-right:0}
-    .topbar .advance summary {padding-inline:9px; font-size:14px}
+  @media(max-width:374px) {
+    .topbar .bar {column-gap:5px;padding-inline:8px}
+    .topbar .mast {gap:4px; margin-right:0}
+    .topbar .mast .inbox {margin-right:0}
+    .topbar .advance summary {padding-inline:6px; font-size:14px}
     .topbar .wordmark {font-size:20px}
     .topbar .inbox,.topbar .ticker-toggle {font-size:12px}
   }
@@ -154,6 +155,13 @@
   .topbar .bar .mast:has(~ .tkr-chips:not([hidden])) :is(.wordmark,.inbox) {margin-right:0}
   .topbar .bar:has(.tkr-chips:not([hidden])) {column-gap:12px}
 }
+/* Performance p. 1 uses six equally spaced links. Keep the hit areas contiguous. */
+@media(min-width:1160px) {
+  .mast:has(.inbox):not(:has(~ .tkr-chips:not([hidden]))) > a:not(.wordmark,.inbox) {
+    flex:0 1 109px;
+    padding-inline:min(18px,var(--nav-pad)) 8px;
+  }
+}
 @media(max-width:499px), (min-width:901px) and (max-width:1039px) {
   .quick-play button span {display:none}
   .quick-play button.primary {padding-inline:9px; font-size:14px; min-width:44px}
@@ -162,7 +170,8 @@
 @media(max-width:399px) {
   .topbar .bar:has(.quick-play) {column-gap:5px}
   .topbar .bar:has(.quick-play) .mast {margin-right:0}
-  .topbar .bar:has(.quick-play) .advance summary {padding-inline:9px; font-size:14px}
+  .topbar .bar:has(.quick-play) .advance summary {padding-inline:clamp(6px,6vw - 14px,9px); font-size:14px}
+  .quick-play button.primary {padding-inline:6px}
 }
 @media(min-width:901px) and (max-width:1199px){
   .bar .tkr-chips:not([hidden]) {flex-direction:column}
@@ -181,10 +190,15 @@
 .advance-note {font-size:13px; color:var(--muted); max-width:230px}
 .advance .sim {width:min(250px,78vw)}
 /* The inline SVGs include side margins in a 3:2 viewBox. */
-.home-grid .fixture .logo-l {width:min(27cqw,120px); height:auto; margin-inline:max(-4cqw,-18px); max-width:none}
+.home-grid .champion .fin {display:flex;align-items:center;gap:16px;white-space:normal;margin-block:18px}
+.home-grid :is(.fixture,.champion) .logo-l {flex:none;width:min(27cqw,120px); height:auto; margin-inline:max(-4cqw,-18px); max-width:none}
 @media(min-width:1151px){
-  .page-home {margin-top:-10px}
-  .topbar .bar,body main {padding-inline:clamp(32px,2.78vw,40px)}
+  .page-home {margin-top:-4px}
+  .topbar .bar,body main {--page-gutter:clamp(32px,2.78vw,40px);padding-inline:var(--page-gutter)}
+  .club-title ~ .home-grid:not(.more-home) {column-gap:min(3vw,43px)}
+  .home-grid .col .next-game {padding:26px}
+  .home-grid .fixture {margin-block:18px}
+  .home-grid .col > .panel:not(.next-game) {padding-top:4px}
   .home-grid .fixture span {font:600 19px var(--serif)}
   .home-grid .fixture strong {font-size:clamp(38px,11cqw,48px)}
   /* Eight standings rows and five scoring rows share the same baseline. */
@@ -194,7 +208,17 @@
   .home-grid .col .r .nm {font-weight:600}
   .home-grid .col .r .b {font-weight:700}
   .home-grid .col .panel-head {row-gap:6px}
-  .page-home .ticker {justify-content:space-between; font-size:14px; font-weight:500; background:transparent; border-top:1px solid var(--line); padding:18px 0; margin-top:36px; border-bottom:1px solid var(--line)}
+  .page-home .ticker {
+    margin:54px calc(-1 * var(--page-gutter)) 0;
+    padding:8px var(--page-gutter);
+    align-items:center;
+    justify-content:space-between;
+    font:600 14px/1.2 var(--sans);
+    background:transparent;
+    border-block:1px solid var(--line);
+  }
+  .page-home .ticker a {display:flex;align-items:center;min-height:44px}
+  .page-home .ticker .l {margin-left:5px}
   .page-home .tk-all {margin-left:0}
 }
 
@@ -210,7 +234,9 @@
 .lines .unit {align-items:stretch}
 .lines :is(.slots-powerPlay,.slots-penaltyKill,.slots-overtime) .unit {grid-template-rows:auto; grid-auto-rows:1fr}
 .lines .slots {display:grid; grid-auto-rows:1fr; grid-template-columns:minmax(0,1fr)}
-.lines .goalies {display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:auto; grid-auto-rows:1fr}
+.lines .goalies {display:grid; grid-template-columns:minmax(0,1fr); grid-template-rows:repeat(var(--goalie-count),1fr) auto; grid-auto-rows:1fr; reading-flow:grid-rows}
+/* Keep the coach default first in the control group and place it below the stats visually. */
+.lines .goalies > .rotate {order:1}
 /* Reserve the same space for Dress and Scratch even when only one goalie has a button. */
 @supports (grid-template-columns:subgrid) {
   .lines .goalies:has(.goalie-row) {grid-template-columns:minmax(0,1fr) auto; column-gap:8px}
@@ -804,15 +830,51 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .compact-lines .even-board .slots-forwards .unit-label {font-size:18px}
   .compact-lines .even-board .slots-defence .unit-label {font:600 12px var(--sans);letter-spacing:.04em}
   .compact-lines .even-board .slots-defence .slot-body button.chip {padding-block:9px}
-  .compact-lines .even-board:not(:has(.line-bench[open])) .goalies {flex:1}
+  .compact-lines .even-board:not(:has(.line-bench[open])) .goalies:has(> :nth-child(3)) {flex:1}
   .compact-lines .even-board [data-group=goalie] {display:flex;flex-direction:column}
-  .compact-lines .even-board .goalie-chip:not(.rotate) {justify-content:center;padding-block:10px;gap:4px}
-  .compact-lines .even-board .goalie-row .goalie-chip:not(.rotate) {padding-block:6px;gap:2px}
-  .compact-lines .even-board .goalie-row .keeper .line-stat {font-size:16px}
-  .compact-lines .even-board .goalie-chip.rotate {padding-block:6px}
-  .compact-lines .even-board .goalie-chip.rotate .chip-name {font-size:14px}
-  .compact-lines .even-board .goalie-chip .logo {width:40px;height:40px}
-  .compact-lines .even-board .goalie-chip:not(.rotate) {column-gap:10px}
+  .compact-lines .even-board [data-group=goalie] h2 {margin-bottom:8px}
+}
+/* Team-Colours p. 3. Reserve a corner for the separate roster action
+   so the crest, role and totals use the same card width on every row. */
+.lines .goalie-scratch {min-height:44px}
+.compact-lines .even-board .goalies {grid-template-columns:minmax(0,1fr);container:goalies / inline-size}
+.compact-lines .even-board .goalie-row {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  --action-space:68px;
+}
+.compact-lines .even-board .goalie-row > * {grid-area:1/1}
+.compact-lines .even-board .goalie-scratch {
+  place-self:start end;
+  z-index:1;
+  margin:7px 9px 0 0;
+  width:64px;
+  padding:0;
+  background:var(--raised);
+  color:var(--muted);
+  border-color:var(--line-strong);
+}
+.compact-lines .even-board .goalie-scratch:enabled:hover {background:var(--hover);color:var(--text)}
+.compact-lines .even-board .goalie-chip:not(.rotate) {
+  grid-template-columns:48px minmax(0,1fr);
+  gap:3px 10px;
+  padding:9px 12px;
+}
+.compact-lines .even-board .goalie-chip:not(.rotate,:hover,[aria-pressed=true]) {border-color:transparent}
+.compact-lines .even-board .goalie-chip .logo {width:66px;height:44px;margin-inline:-9px}
+.compact-lines .even-board .goalie-chip :is(.chip-row,.keeper-role) {margin-right:var(--action-space,0px)}
+.compact-lines .even-board .goalie-chip .keeper {margin-top:5px}
+.compact-lines .even-board .goalie-chip.rotate {padding:8px 12px;min-height:44px;justify-content:center}
+.compact-lines .even-board .goalie-chip.rotate .chip-name {font-size:14px}
+@container goalies (width < 280px) {
+  .compact-lines .even-board .goalie-row {--action-space:61px}
+  .compact-lines .even-board .goalie-scratch {width:56px;margin-right:7px}
+  .compact-lines .even-board .goalie-chip:not(.rotate) {
+    grid-template-columns:36px minmax(0,1fr);
+    column-gap:6px;
+    padding-inline:8px;
+  }
+  .compact-lines .even-board .goalie-chip .logo {width:50px;height:34px;margin-inline:-7px}
 }
 @media(max-width:1039px) {
   .lineup-head .page-team-date {order:0}
