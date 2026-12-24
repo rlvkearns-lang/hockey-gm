@@ -53,6 +53,30 @@ async function check(page, width) {
   });
   const scoring = '.home-grid [aria-label="Games counted"] button';
   const homeControls = scoring + ', .form-five a, .lastline, .lineup-link, .club-rates summary, .home-jumps > a';
+  const dashboard = '.club-title, .week-wrap > time, .week .wd, .next-game, ' + homeControls;
+  const days = page.locator('.week button.wd');
+  const simTo = page.locator('.week-act button');
+  assert.equal(await days.count(), 6);
+  const checkDays = async () => {
+    const overflowing = await page.locator('.week .wd b').evaluateAll(labels =>
+      labels.filter(label => label.getBoundingClientRect().width > label.parentElement.clientWidth)
+        .map(label => label.innerText));
+    assert.deepEqual(overflowing, [], width + 'px clipped opponents: ' + overflowing.join(', '));
+  };
+  await checkDays();
+  await cycle('.week button.wd', dashboard);
+  const target = days.last();
+  assert.equal(await target.getAttribute('aria-pressed'), 'true');
+  await fixed(dashboard, async () => {
+    await target.press('Tab');
+    assert(await simTo.evaluate(el => document.activeElement === el));
+    await simTo.press('Escape');
+    assert(await target.evaluate(el => document.activeElement === el));
+    assert.equal(await simTo.count(), 0);
+  });
+  await fixed(dashboard, () => target.click());
+  await fixed(dashboard, () => target.click());
+  assert.equal(await simTo.count(), 0);
   const results = page.locator('.form-five a');
   const hrefs = links => links.evaluateAll(items => items.map(a => a.getAttribute('href')));
   assert(await results.count(), 'Expected completed games after advancing a week');
@@ -62,6 +86,12 @@ async function check(page, width) {
   await fixed(homeControls, () => page.locator(scoring).first().click());
   await cycle('.division-toggle');
   await cycle('.division-toggle');
+  const date = await target.getAttribute('data-date');
+  await fixed(dashboard, () => target.click());
+  await simTo.click();
+  await page.locator('.week .today time[datetime="' + date + '"]').waitFor();
+  assert.equal(await simTo.count(), 0);
+  await checkDays();
 
   const nav = width > 900 ? '.mast' : '.bbar';
   const header = '.mast .wordmark, .mast .inbox, .quick-play button, .advance summary' +

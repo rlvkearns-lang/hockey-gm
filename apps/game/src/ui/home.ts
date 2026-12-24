@@ -34,7 +34,7 @@ function weekLabel(label: string): string | HTMLElement {
 
 /**
  * The next seven days. A day after today (up to the last scheduled game) is a button: it is selected in place and a
- * "Sim to <date>" button appears under the strip; pressing it again, or Escape, clears it.
+ * "Sim to <date>" button appears by today's date. Press the day again or Escape to clear it.
  */
 function weekStrip(app: App, v: HomeView, me: string): HTMLElement {
   const days = Array.from({ length: 7 }, (_, i) => {
@@ -65,8 +65,19 @@ function weekStrip(app: App, v: HomeView, me: string): HTMLElement {
     picked = date;
     for (const c of cells) if (c.el.tagName === 'BUTTON') c.el.setAttribute('aria-pressed', String(c.date === date));
     act.replaceChildren(...(date === null ? [] : [h('button', { type: 'button', class: 'primary', onclick: () => { void app.sim({ date }); } }, `Sim to ${monthDay(date)}`)]));
+    if (date !== null) act.scrollIntoView?.({ block: 'nearest' });
   };
-  return h('div', { class: 'week-wrap', onkeydown: ((e: KeyboardEvent) => { if (e.key === 'Escape' && picked !== null) select(null); }) as EventListener },
+  const cancel = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape' || picked === null) return;
+    if (act.contains(e.target as Node)) cells.find(c => c.date === picked)?.el.focus();
+    select(null);
+  };
+  const r = v.summary.record;
+  return h('div', { class: 'week-wrap', onkeydown: cancel as EventListener },
+    h('div', { class: 'club-title' }, h('h1', null, shortName(me)),
+      h('span', { class: 'club-record' }, v.matchup && !v.matchup.game.label ? null : [seasonTag(v), ' · '],
+        record(r.w,r.l,r.otl), r.gp ? [h('span', { class: 'rank-divider' }, ' / '), h('span', null, ord(v.summary.divisionRank) + ' ' + v.divisionName)] : null)),
+    teamDate(v.from, v.summary.season),
     h('div', { class: 'week-days' }, h('nav', { class: 'week', 'aria-label': 'The next seven days' }, ...cells.map((c) => c.el))), act);
 }
 
@@ -330,10 +341,7 @@ export async function homePage(app: App, root: HTMLElement): Promise<void> {
   const extra = [['Goal diff', team?.diff ?? '—'], ['Against / GP', team?.gp ? (team.ga / team.gp).toFixed(2) : '—'],
     ['PP goals', pp?.chances ? pp.goals + ' / ' + pp.chances : '—'],
     ['PP goals against', pp?.penalties ? pp.allowed + ' / ' + pp.penalties : '—']] as const;
-  root.append(h('div', { class: 'club-title' }, h('h1', null, shortName(me)),
-    h('span', { class: 'club-record' }, v.matchup && !v.matchup.game.label ? null : [seasonTag(v), ' · '], record(r.w,r.l,r.otl), r.gp ? '　/　' + ord(v.summary.divisionRank) + ' ' + v.divisionName : ''),
-    teamDate(v.from, v.summary.season)),
-    weekStrip(app, v, me),
+  root.append(weekStrip(app, v, me),
     h('div', { class: 'home-grid' },
       h('div', { class: 'col' }, headline(v)),
       h('div', { class: 'col' }, division(v, me)),

@@ -77,11 +77,21 @@ html {scrollbar-gutter:stable}
 .final-links {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .final-matchup:is(:hover,:focus-visible) .fixture strong {color:var(--accent)}
 .week-round-short {display:none}
-.club-title {display:flex; gap:12px 4vw; align-items:center; color:var(--muted); margin-bottom:20px; flex-wrap:wrap}
+.club-title {display:flex; gap:12px 4vw; align-items:center; color:var(--muted); flex-wrap:wrap; grid-area:title; overflow-wrap:anywhere}
 .club-title h1 {font-size:clamp(27px,3vw,42px); margin:0; color:var(--text)}
-.club-title time {margin-left:auto; text-transform:uppercase; font:600 15px var(--mono)}
-.club-title + .week-wrap {overflow:visible; margin-bottom:26px}
-.week-days {overflow-x:auto}
+.club-record .rank-divider {margin-inline:.75em}
+.club-record span:last-child {display:inline-block}
+.week-wrap > time {grid-area:date;justify-self:end;min-width:10.8em;text-align:right;white-space:nowrap; text-transform:uppercase; font:600 15px var(--mono)}
+/* Sim to follows the days in tab order. Reserve its space beside the date
+   so choosing a target never moves the week or the dashboard below it. */
+.page-home .week-wrap {
+  display:grid;grid-template-areas:"title action date" "days days days";
+  grid-template-columns:minmax(0,1fr) 126px auto;gap:20px 2vw;
+  align-items:baseline;overflow:visible;margin-bottom:26px;
+}
+.week-act {grid-area:action;align-self:center;min-height:44px;margin-block:-7px;scroll-margin-top:88px}
+.week-act button.primary {width:100%;min-height:44px;margin:0;padding:6px;border-radius:6px}
+.week-days {grid-area:days;overflow-x:auto}
 .week-wrap .week button.wd:hover {background:var(--hover)}
 .week-wrap .week button.wd:focus-visible {outline-offset:-3px}
 .week-wrap .week .wd b {display:flex;align-items:center;gap:4px;min-height:26px;white-space:nowrap}
@@ -103,10 +113,13 @@ html {scrollbar-gutter:stable}
   .week-wrap .week .wd b {flex-direction:column;justify-content:center;gap:3px;font-size:clamp(11px,2.8vw,15px);min-height:46px}
   .week-wrap .wd b .logo {width:100%;max-width:40px;height:26px;margin:0}
   .week-wrap .wd.idle b {font-size:16px}
+  @media(max-width:389px) {
+    .week-wrap .week .wd:not(.idle) b {font-size:clamp(10px,3vw,11px);word-spacing:-.2em;letter-spacing:-.035em}
+  }
   @media(max-width:359px) {
     .week-wrap .wd .dn {white-space:pre-line;font-size:11px}
   }
-  .week-act button {width:100%;min-height:44px}
+  .week-act {margin:0;scroll-margin-top:74px}
 }
 .home-grid .matchup-marks {display:block; margin:0}
 .home-grid .fixture {display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:16px; margin-block:20px; color:var(--muted)}
@@ -251,16 +264,16 @@ html {scrollbar-gutter:stable}
 .more-home {margin-top:32px}
 .home-grid .next-game > .lineup-link {padding-inline:10px;margin-left:-10px}
 @media(min-width:901px){
-  .club-title ~ .home-grid:not(.more-home) {display:grid; grid-template-columns:1.26fr 1.13fr 1fr; gap:16px 2.8vw}
+  .week-wrap ~ .home-grid:not(.more-home) {display:grid; grid-template-columns:1.26fr 1.13fr 1fr; gap:16px 2.8vw}
   .home-grid:not(.more-home) > .col:first-child {grid-column:1;grid-row:1/4}
   .club-rates,.home-jumps {grid-column:2/4}
   .home-grid .next-game > .lineup-link {margin-block:-10px}
 }
 @media(max-width:900px){
   .club-rates :is(summary,.rate-detail) {grid-template-columns:repeat(2,minmax(0,1fr))}
-  .club-title {gap:6px 3vw;margin-bottom:12px;align-items:baseline}
-  .club-title time {font:700 clamp(12px,3.3vw,15px) var(--sans)}
-  .club-title + .week-wrap {margin-bottom:12px}
+  .club-title {gap:6px 3vw;align-items:baseline}
+  .week-wrap > time {min-width:9.6em;font:700 clamp(12px,3.3vw,15px) var(--sans)}
+  .page-home .week-wrap {row-gap:12px;margin-bottom:12px}
   .division-toggle,.home-grid .col .panel-head .seg button,.home-grid .col :is(.r-div,.r-pl):not(.labels) {min-height:44px}
   .home-grid .panel-head .h-link {display:flex;align-items:center;min-height:44px}
   .home-grid .next-game .ng-top h2 {margin:0}
@@ -270,17 +283,37 @@ html {scrollbar-gutter:stable}
   .home-grid .next-game .lastline {min-height:44px}
 }
 @media(max-width:659px) {
-  .club-record {order:1;flex-basis:100%}
-  .club-title ~ .home-grid:not(.more-home) {grid-template-columns:minmax(0,1fr)}
+  .page-home .week-wrap {
+    grid-template-areas:"title date" "title action" "days days";
+    grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto minmax(44px,auto) auto;
+    gap:3px 8px;align-items:center;
+  }
+  .week-days {margin-top:6px}
+  .club-record {flex-basis:100%}
+  .week-wrap ~ .home-grid:not(.more-home) {grid-template-columns:minmax(0,1fr)}
   .home-grid .col .next-game {padding-block:12px 6px}
   .home-grid .col .fixture .logo-l {width:min(24cqw,74px)}
 }
+@media(max-width:419px), (min-width:660px) and (max-width:800px) {
+  .club-record .rank-divider {margin-inline:.1em}
+  .club-record {font-size:13px}
+}
+@media(max-width:359px) {
+  .club-title h1 {font-size:clamp(21px,7vw,25px)}
+  .club-title {row-gap:2px}
+  .club-record {font-size:12px;line-height:1.3}
+  .club-record .rank-divider {display:none}
+  .club-record span:last-child {display:block}
+}
 /* Performance p. 1 at tablet widths. Stack the two boards beside the matchup and rates. */
 @media(min-width:660px) and (max-width:900px) {
+  .page-home .week-wrap {align-items:center;row-gap:8px}
+  .club-title {column-gap:12px}
+  .club-title h1 {font-size:clamp(22px,10vw - 45px,27px)}
   .week-wrap .week .wd {justify-content:center;padding-block:8px;min-height:64px}
   .week-wrap .week .wd b {flex-direction:row;min-height:26px;font-size:14px}
-  .week-wrap .wd b .logo {width:36px;margin-inline:-3px}
-  .club-title ~ .home-grid:not(.more-home) {grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 3vw}
+  .week-wrap .wd b .logo {width:clamp(28px,14vw - 64px,36px);margin-inline:-3px}
+  .week-wrap ~ .home-grid:not(.more-home) {grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 3vw}
   .home-grid:not(.more-home) > .col:nth-child(3) {grid-column:2;grid-row:2/4}
   .home-grid .club-rates span {padding:12px}
   .home-grid .club-rates strong {margin-top:6px}
@@ -288,7 +321,7 @@ html {scrollbar-gutter:stable}
 /* Short landscape phones leave more space for the matchup above the bottom tabs. */
 @media(min-width:660px) and (max-width:900px) and (max-height:480px) {
   .club-title h1 {font-size:23px}
-  .club-title,.club-title + .week-wrap {margin-bottom:6px}
+  .page-home .week-wrap {row-gap:6px;margin-bottom:6px}
   .week-wrap .week .wd {min-height:48px;padding-block:3px;gap:2px}
   .home-grid .col .next-game {padding-block:8px}
   .home-grid .col .fixture .logo-l {width:66px}
@@ -310,7 +343,7 @@ html {scrollbar-gutter:stable}
   .page-home {margin-top:-8px}
   .club-title {align-items:baseline;font-size:17px}
   .club-title h1 {font-size:40px;font-weight:700;letter-spacing:normal}
-  .club-title time {font:700 16px var(--sans);color:var(--text);word-spacing:6px}
+  .week-wrap > time {font:700 16px var(--sans);color:var(--text);word-spacing:6px}
   .week-wrap .week .wd b {font:700 17px/1.1 var(--sans)}
   .week-wrap .week .wd:has(.week-round) {padding-block:6px;gap:3px}
   .week-wrap .wd .dn {font:700 12px/1 var(--sans)}
@@ -318,7 +351,7 @@ html {scrollbar-gutter:stable}
   .home-grid .col .labels {font-weight:700}
   .club-rates {font:700 12px/1.3 var(--sans)}
   .status-home:has(> .status),.topbar .bar,body main {--page-gutter:clamp(32px,2.78vw,40px);padding-inline:var(--page-gutter)}
-  .club-title ~ .home-grid:not(.more-home) {gap:18px min(3vw,43px)}
+  .week-wrap ~ .home-grid:not(.more-home) {gap:18px min(3vw,43px)}
   .home-grid .col .next-game {padding:26px}
   .home-grid .fixture {margin-block:17px;gap:20px}
   .home-grid .col .next-game .ng-top h2 {font-size:26px;margin-bottom:4px}
@@ -1017,7 +1050,7 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 .home-grid .form-five .rl-w {background:var(--accent);color:var(--accent-ink)}
 .home-grid .form-five .rl-l {color:var(--text)}
 @media(min-width:901px) and (max-width:1150px){
-  .club-title ~ .home-grid:not(.more-home) {grid-template-columns:1fr 1fr 1fr;gap:16px}
+  .week-wrap ~ .home-grid:not(.more-home) {grid-template-columns:1fr 1fr 1fr;gap:16px}
   .home-grid .col .next-game {padding:14px}
   .home-grid .fixture {gap:8px}
   .club-rates span {padding:12px}
