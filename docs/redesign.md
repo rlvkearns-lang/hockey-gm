@@ -551,3 +551,9 @@ Checks below cover the visual pass and desktop and phone navigation. Open depend
 - [x] Started Montréal, simulated through deadline, season end, round one and summer at all three widths. Verified skater point totals, goalie GP, SV% and GAA, playoff vs regular splits and the unchanged historical record. Used primary navigation in summer when the champion replaces the matchup link.
 - [x] Offline install, workspace typecheck, node scripts/profile-archive.mjs --check, 15 profile tests, build:single and byte comparison with Hockey-GM-December-24-Transactions.html passed. Full reruns started separately.
 - [ ] Keep #2 in draft for gameplay dependencies listed above. No chemistry value is available in LineGroup. Live NHL image delivery remains unverified in this environment.
+
+### December 24 — Standalone verification at 9f0374e
+
+- [x] In a fresh 390 px touch game, Find a trade retained Rossi through Transactions and back. Checked the no-offer state, then cycled through offers for Ohgren and completed a trade with Carolina. On reload his profile kept VAN → CAR above MIN → VAN and his 2025–26 Minnesota contract. Verified the delivered HTML still matches build:single.
+- [x] All 1,119 league and 1,261 game cases passed across runs. Neither final full run was clean. League had one worker exit and a timing failure. Trade-day passed 32/32 separately and growth passed 17/17 with a 61.1 ms step day. Game lost the Boot and Trades workers and failed Talk back. Separate runs passed Trades 85/85, Talk back 4/4 and Boot 39/40. The failed draft rollover case selected a rookie without a 2025–26 season and passed on its own. No changes to tests or thresholds.
+- [x] Rechecked both branches and open PRs. Integrated season still `96702f394e03742a76804fa4d8af4aed20ffa531`. No pending gameplay PR incorporated. Keep #2 in draft.
