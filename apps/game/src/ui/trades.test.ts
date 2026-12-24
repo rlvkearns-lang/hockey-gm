@@ -1,5 +1,5 @@
 /** The Trades page and the trade cards in Talk: jsdom, the real worker. A save of a new game (VAN, seed 7), one with an offer waiting and one past the deadline. */
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import leagueJson from '@hockey/data/league.json';
 import picksJson from '@hockey/data/picks.json';
 import prospectsJson from '@hockey/data/prospects.json';
@@ -1994,6 +1994,24 @@ it('taps on a stat or crest toggle the player once and leave profile links and l
   const locked = $(root, '.tr-find li.locked');
   await click(locked);
   expect($<HTMLInputElement>(locked, 'input').checked).toBe(false);
+});
+
+it('keeps the tapped player in place when the selected assets change height', async () => {
+  const root = await tradesAt(open('start'), ['find']);
+  const row = $(root, '.tr-find li.tr-add-row:not(.locked)');
+  const box = $<HTMLInputElement>(row, 'input');
+  const strip = $(root, '.tr-find .tr-package');
+  const scroll = vi.spyOn(window, 'scrollBy').mockImplementation(() => {});
+  try {
+    // jsdom has no layout. Only the first selection adds a row above the list.
+    box.getBoundingClientRect = () => new DOMRect(0, strip.childElementCount ? 354 : 300, 18, 18);
+    await click($(row, '.tr-add-title'));
+    expect(scroll.mock.calls).toEqual([[0, 54]]);
+    await click($(row, '.tr-portrait'));
+    expect(scroll.mock.calls).toEqual([[0, 54], [0, -54]]);
+  } finally {
+    scroll.mockRestore();
+  }
 });
 
 it('a two-wing player stays selected across position filters and only appears once', async () => {

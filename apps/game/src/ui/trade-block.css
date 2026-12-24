@@ -7,6 +7,8 @@
 .tr-portrait > .logo {width:95%;height:85%}
 .tr-portrait > .logo + img {opacity:0}
 /* Give spare space to the row. The inline link only covers each line of text. */
+.tr-add-name .tr-add-title {font:700 clamp(15px,1.2vw,18px)/1.25 var(--sans)}
+.tr-add-name .tr-portrait {width:clamp(36px,4vw,44px)}
 .tr-add-name:has(.tr-portrait) .tr-add-title {min-width:72px;flex:1;overflow-wrap:anywhere}
 .tr-others .tr-block-tools :is(button,select,input), .tr-block-row button.mini {min-height:44px;min-width:44px}
 .tr-others .tr-block-tools select {flex:1 1 135px}
@@ -17,6 +19,8 @@
 .tr-market-player .tr-portrait {width:100%}
 .tr-market-player .tr-row-main b {font:700 18px/1.25 var(--sans)}
 .tr-market-player .tr-code .logo {width:30px;height:22px}
+/* The crest beside the team name is only needed once a headshot loads. */
+.tr-market-player .tr-portrait:has(> .logo) + .tr-row-main .tr-code .logo {display:none}
 .tr-market-player .tr-code .tc-name {line-height:1.25}
 .tr-market-player .tr-market-stats {display:flex;flex-wrap:wrap;align-items:center;gap:5px 12px;font-size:14px}
 .tr-market-stats > :first-child {width:100%}

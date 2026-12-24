@@ -874,7 +874,16 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       const key = keyOf(r.asset), taken = o.taken.has(key);
       return h('input', {
         type: 'checkbox', 'data-act': o.act, 'data-id': key, checked: taken || o.sel.has(key), disabled: taken || r.blocked !== undefined || busy, 'aria-label': `Add ${r.text}`,
-        onchange: (e: Event) => { if ((e.currentTarget as HTMLInputElement).checked) o.sel.add(key); else o.sel.delete(key); o.onCount(); },
+        onchange: (e: Event) => {
+          const box = e.currentTarget as HTMLInputElement;
+          // The selected assets above the list can wrap or disappear. Keep
+          // this row under the finger even when the browser already scrolled.
+          const top = box.getBoundingClientRect().top;
+          if (box.checked) o.sel.add(key); else o.sel.delete(key);
+          o.onCount();
+          const shift = box.getBoundingClientRect().top - top;
+          if (shift) window.scrollBy(0, shift);
+        },
       });
     };
     const name = (r: AssetRow): HTMLElement => h('span', { class: 'tr-add-name' },
