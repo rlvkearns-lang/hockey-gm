@@ -56,6 +56,8 @@ it('keeps one social band and its current post across Home and other pages', () 
     bar.setTickers(tickersView(st));
     bar.placeSocial(jumps);
     const band = jumps.querySelector<HTMLElement>('.tkr-social')!;
+    const chips = jumps.querySelector<HTMLElement>('.tkr-chips')!;
+    expect(chips).toBeTruthy();
     const dot = band.querySelectorAll<HTMLButtonElement>('.tkr-dot')[1]!;
     dot.click();
     bar.placeSocial(null);
@@ -65,9 +67,11 @@ it('keeps one social band and its current post across Home and other pages', () 
     toggle.click();
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     expect(bar.el.querySelector('#ticker-panel.expanded .tkr-social')).toBe(band);
+    expect(bar.el.querySelector('#ticker-panel.expanded .tkr-chips')).toBe(chips);
     bar.placeSocial(jumps);
     expect(bar.el.querySelector('.tkr-social')).toBeNull();
     expect(jumps.firstChild).toBe(band);
+    expect(jumps.querySelector('.tkr-chips')).toBe(chips);
   } finally {
     bar.stop();
   }

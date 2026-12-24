@@ -123,16 +123,20 @@ export function topBar(onSim: (stop: SimStop) => void, onStart: () => void): Top
   sims.addEventListener('click', () => { advance.open = false; });
   const toggle = h('button', { type: 'button', class: 'ticker-toggle', 'aria-expanded': 'false',
     'aria-controls': 'ticker-panel', title: 'Calendar and social posts' }, 'Tickers');
-  const panel = h('div', { id: 'ticker-panel' }, barId.el, tk.cal, tk.band);
+  const panel = h('div', { id: 'ticker-panel' }, barId.el, tk.cal, tk.band, tk.chips);
   const showPanel = (open: boolean) => {
     toggle.setAttribute('aria-expanded', String(open));
     panel.classList.toggle('expanded', open);
   };
   toggle.addEventListener('click', () => showPanel(!panel.classList.contains('expanded')));
-  // Open the panel before the ticker restores focus to its minimise button.
-  tk.chips.addEventListener('click', () => { if (tk.band.parentElement === panel) showPanel(true); }, true);
+  panel.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      showPanel(false);
+      toggle.focus();
+    }
+  });
   const el = h('header', { class: 'topbar' },
-    h('div', { class: 'bar' }, links, toggle, tk.chips, controls), panel,
+    h('div', { class: 'bar' }, links, toggle, controls), panel,
     bar,
   );
   const railNav = h('nav', { class: 'nav rail-nav', 'aria-label': 'Pages' });

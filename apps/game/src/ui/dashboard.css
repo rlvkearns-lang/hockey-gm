@@ -29,9 +29,10 @@ html {scrollbar-gutter:stable}
 .advance .sim {position:absolute; right:0; top:100%; z-index:9; padding:12px; display:grid; background:var(--raised); border:1px solid var(--line); border-radius:8px; min-width:190px; box-shadow:0 10px 30px #0005}
 .advance .sim > * {white-space:normal}
 /* The Home week already carries calendar actions. Restore the small ticker on other routes. */
-.at-home .tkr-cal,.at-home [data-show=calendar],.at-home .tkr-chips:not(:has([data-show=social])) {display:none}
-.topbar .tkr-cal {padding:4px var(--pad)}
-.topbar :is(.tkr-social,.tkr-cal) {max-width:1440px; margin-inline:auto}
+.home-jumps [data-show=calendar],.home-jumps .tkr-chips:not(:has([data-show=social])) {display:none}
+#ticker-panel :is(.tkr-cal,.tkr-chips) {padding:4px var(--pad)}
+#ticker-panel :is(.tkr-social,.tkr-cal,.tkr-chips) {box-sizing:border-box;max-width:1440px;margin-inline:auto}
+#ticker-panel .tkr-chips {justify-content:flex-end}
 .ticker-toggle {min-height:44px; border:none; padding:8px 0; color:var(--muted)}
 /* Home puts tickers in the dashboard. Reserve their header space so the
    shortcuts, Inbox and game controls don't jump on the first navigation. */
@@ -40,7 +41,7 @@ html {scrollbar-gutter:stable}
 .ticker-toggle[aria-expanded=true]::after {content:" ⌃"}
 .topbar #ticker-panel:not(.expanded),.topbar.at-home #ticker-panel {display:none}
 @media(min-width:901px){
-  .topbar:not(:has(#ticker-panel > :is(.tkr-cal,.tkr-social):not([hidden]))) .ticker-toggle {visibility:hidden}
+  .topbar:not(:has(#ticker-panel > :is(.tkr-cal,.tkr-social,.tkr-chips):not([hidden]))) .ticker-toggle {visibility:hidden}
   .topbar .bar {column-gap:clamp(12px,2vw,32px)}
 
   body {padding-left:0}
@@ -189,8 +190,12 @@ html {scrollbar-gutter:stable}
 .club-rates strong {display:block; color:var(--text); font:700 clamp(24px,2.5vw,38px) var(--serif); margin-top:10px}
 .home-jumps {display:flex; align-items:center; gap:8px 4vw; min-width:0; flex-wrap:wrap}
 .home-news {scroll-margin-top:110px}
-.home-jumps .tkr-social {flex:1 1 330px; padding:0; border:0; background:transparent; flex-wrap:wrap; gap:0 6px}
-.home-jumps .tkr-stage {order:1}
+/* Reserve two lines of post text (three on phones) plus the 28px dot row,
+   including while the post is replaced by its restore button. */
+.home-jumps :is(.tkr-social,.tkr-chips) {--post-height:calc(2 * 1.35 * 13px);flex:1 1 330px;min-height:calc(var(--post-height) + 28px)}
+.home-jumps .tkr-chips {justify-content:flex-end;align-items:center}
+.home-jumps .tkr-social {padding:0; border:0; background:transparent; flex-wrap:wrap; gap:0 6px}
+.home-jumps .tkr-stage {order:1;min-height:var(--post-height)}
 .home-jumps .tkr-min {order:2}
 .home-jumps .tkr-dots {order:3; flex:1 0 100%; justify-content:flex-end}
 .home-jumps .tkr-post {white-space:normal; color:var(--muted); text-align:right}
@@ -198,7 +203,6 @@ html {scrollbar-gutter:stable}
   .topbar .bar {padding-block:9px; gap:8px; border-color:var(--line)}
   #ticker-panel .id {padding:8px var(--pad)}
   .topbar .advance summary {padding-inline:14px; min-height:44px}
-  .topbar .bar .tkr-chips:not([hidden]) {justify-content:flex-end; flex-basis:100%}
   .topbar .mast .wordmark,.topbar .mast .inbox {display:flex; align-items:center; min-height:62px; margin-block:-9px}
   .topbar .mast .wordmark {padding-inline:10px 3px; margin-left:-10px}
   .topbar .mast .inbox {padding-inline:3px 4px; margin-right:-4px}
@@ -223,10 +227,12 @@ html {scrollbar-gutter:stable}
     .topbar .mast {gap:2px}
     .topbar .mast .wordmark {padding-right:0}
   }
-  .home-jumps .tkr-social {flex-basis:100%}
+  :is(.home-jumps,#ticker-panel) :is(.tkr-social,.tkr-chips) {--post-height:calc(3 * 1.35 * 13px)}
+  .home-jumps :is(.tkr-social,.tkr-chips) {flex-basis:100%}
+  #ticker-panel .tkr-stage {min-height:var(--post-height)}
   .home-jumps .tkr-post {text-align:left}
   .home-jumps .tkr-dots {justify-content:flex-start}
-  .home-jumps .tkr-min {min-width:44px; min-height:44px}
+  .home-jumps :is(.tkr-min,.tkr-chip) {min-width:44px; min-height:44px}
 }
 @media(min-width:901px){
   .home-jumps .tkr-post {min-height:2.7em}
@@ -234,11 +240,8 @@ html {scrollbar-gutter:stable}
   .topbar .bar:has(.quick-play) .mast .wordmark {margin-right:clamp(0px,30vw - 330px,90px)}
   .topbar .bar:has(.quick-play) .mast .inbox {margin-right:clamp(0px,10vw - 110px,34px)}
   .mast:has(~ .sim-controls .quick-play) {--nav-pad:clamp(6px,4vw - 34px,23px)}
-  .mast:has(~ .tkr-chips:not([hidden])) {--nav-pad:clamp(6px,.7vw,16px)}
-  .topbar .bar .mast:has(~ .tkr-chips:not([hidden])) :is(.wordmark,.inbox) {margin-right:0}
-  .topbar .bar:has(.tkr-chips:not([hidden])) {column-gap:12px}
   /* Performance p. 1 uses six equally spaced links. Keep the hit areas contiguous. */
-  .mast:has(.inbox):not(:has(~ .tkr-chips:not([hidden]))) > a:not(.wordmark,.inbox) {
+  .mast:has(.inbox) > a:not(.wordmark,.inbox) {
     flex:0 1 109px;
     padding-inline:min(18px,var(--nav-pad)) 8px;
     @media(max-width:1159px) {justify-content:center}
@@ -257,9 +260,6 @@ html {scrollbar-gutter:stable}
   .topbar .bar:has(.quick-play) .mast {margin-right:0}
   .topbar .bar:has(.quick-play) .advance summary {padding-inline:clamp(6px,6vw - 14px,9px); font-size:14px}
   .quick-play button.primary {padding-inline:6px}
-}
-@media(min-width:901px) and (max-width:1199px){
-  .bar .tkr-chips:not([hidden]) {flex-direction:column}
 }
 .more-home {margin-top:32px}
 .home-grid .next-game > .lineup-link {padding-inline:10px;margin-left:-10px}

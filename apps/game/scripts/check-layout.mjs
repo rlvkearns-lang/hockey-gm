@@ -98,6 +98,28 @@ async function check(page, width) {
     (width > 900 ? ', .mast a:not(.wordmark,.inbox)' : '');
   const [brand, advance] = await positions(page, '.mast .wordmark, .advance summary');
   assert(advance[1] + advance[3] <= brand[1] + brand[3] + 1, width + 'px Advance wrapped below navigation');
+  // Home moves the feed below the dashboard. Both the header and the
+  // shortcuts should hold still even when the post changes or disappears.
+  const feed = page.locator('.home-jumps .tkr-social');
+  const second = feed.locator('.tkr-dot').nth(1);
+  const homeLayout = header + ', ' + dashboard + ', .home-jumps, .more-home';
+  const atTop = () => page.evaluate(() => window.scrollTo(0, 0));
+  await atTop();
+  await fixed(homeLayout, async () => {
+    await second.press('Enter');
+    await feed.locator('.tkr-sliding').waitFor({ state: 'hidden' });
+    await atTop();
+  });
+  const hide = feed.locator('.tkr-min');
+  const restore = page.locator('.home-jumps [data-show=social]');
+  for (const [from, to] of [[hide, restore], [restore, hide]]) {
+    await fixed(homeLayout, async () => {
+      await from.press('Enter');
+      assert(await to.evaluate(el => document.activeElement === el));
+      await atTop();
+    });
+  }
+  assert.equal(await second.getAttribute('aria-current'), 'true');
   const visit = async (route, ready) => {
     await fixed(header, async () => {
       // Click the padding, well outside the text.
@@ -109,6 +131,25 @@ async function check(page, width) {
   await visit('home', '.home-grid:not(.more-home)');
   await visit('lines', '.even-board .slots-forwards');
   const toolbar = '.lineup-head button';
+  // With both tickers hidden the panel must still be reachable.
+  const toggle = page.locator('.ticker-toggle');
+  const panel = page.locator('#ticker-panel');
+  const mainRow = header + ', .ticker-toggle';
+  await fixed(toolbar, async () => {
+    await fixed(mainRow, () => toggle.click());
+    for (const kind of ['cal', 'social']) {
+      await fixed(mainRow, () => panel.locator('.tkr-' + kind + ' .tkr-min').click());
+    }
+    await panel.locator('[data-show=social]').press('Escape');
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+    assert(await toggle.evaluate(el => document.activeElement === el));
+    await fixed(mainRow, () => toggle.click());
+    for (const kind of ['calendar', 'social']) {
+      await fixed(mainRow, () => panel.locator('[data-show=' + kind + ']').click());
+    }
+    assert.equal(await panel.locator('.tkr-min:visible').count(), 2);
+    await fixed(mainRow, () => toggle.click());
+  });
   const cards = '.even-board .slot-body .chip, .even-board .goalie-chip:not(.rotate), ' +
     '.even-board :is(.slot-body,.goalies) .chip-meta strong';
   const units = '.lines-bar .profile-nav button';
