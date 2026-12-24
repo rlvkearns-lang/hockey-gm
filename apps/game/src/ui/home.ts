@@ -78,11 +78,20 @@ function seasonTag(v: HomeView): HTMLElement {
   return h('span', { class: 'season-tag' }, v.summary.season);
 }
 
+function recentGames(v: HomeView, compact = false): HTMLElement[] {
+  const me = v.summary.userClub;
+  return v.last5.games.map(g => {
+    const o = outcomeOf(g, me), home = g.home === me, sc = g.score!;
+    const score = `${home ? sc.home : sc.away}-${home ? sc.away : sc.home}${suffix(g)}`;
+    const opponent = `${home ? 'vs' : '@'} ${home ? g.away : g.home}`;
+    const label = `${monthDay(g.date)} · ${score} ${opponent}`;
+    return h('a', { class: compact ? null : 'l5-g', href: boxHref(g.id), title: label, 'aria-label': label },
+      o ? resultLetter(o) : '–', h('span', { class: 'l5-sc' }, score), h('span', { class: 'l5-opp' }, opponent));
+  });
+}
+
 function formFive(v: HomeView): HTMLElement {
-  return h('div', { class: 'form-five' }, 'Last five', ...v.last5.games.map(g => {
-    const o = outcomeOf(g, v.summary.userClub);
-    return h('a', { href: boxHref(g.id), title: monthDay(g.date) }, o ? resultLetter(o) : '–');
-  }));
+  return h('div', { class: 'form-five' }, h('span', null, 'Last five'), ...recentGames(v, true));
 }
 
 function headline(v: HomeView): HTMLElement {
@@ -176,30 +185,24 @@ function division(v: HomeView, me: string): HTMLElement {
 let scoringMode: 'season' | 'last5' = 'season';
 
 function scoring(v: HomeView, me: string): HTMLElement {
-  const body = h('div', null);
   const pick = (mode: typeof scoringMode, label: string) => h('button', { type: 'button', 'aria-pressed': 'false', onclick: () => { scoringMode = mode; draw(); } }, label);
   const po = v.teamScoring === 'playoffs';
   const buttons: [typeof scoringMode, HTMLElement][] = [['season', pick('season', po ? 'Playoffs' : 'Season')], ['last5', pick('last5', 'Last 5')]];
   const rows = (list: ScorerRow[]) => (list.length === 0 ? h('p', { class: 'empty' }, 'No games yet') : h('div', { class: 'rows' }, h('div', { class: 'r-pl labels' }, ...['Player','GP','G','A','PTS'].map(x => h('span', null, x))), ...list.slice(0, 5).map((p) => h('div', { class: 'r r-pl' },
     h('span', { class: 'nm' }, playerLink(p.id, initialName(p.name))), ...[p.gp,p.g,p.a].map(n => h('span', { class: 'm' }, n)), h('span', { class: 'b' }, p.p)))));
+  const season = rows(v.topScorers), recent = rows(v.last5.scorers);
   const draw = () => {
     for (const [mode, b] of buttons) b.setAttribute('aria-pressed', String(mode === scoringMode));
-    const strip = scoringMode === 'last5' && v.last5.games.length > 0
-      ? h('div', { class: 'l5' }, ...v.last5.games.map((g) => {
-          const o = outcomeOf(g, me), home = g.home === me, sc = g.score!;
-          return h('a', { class: 'l5-g', href: boxHref(g.id), title: monthDay(g.date) },
-            o === null ? null : resultLetter(o), h('span', { class: 'l5-sc' }, `${home ? sc.home : sc.away}-${home ? sc.away : sc.home}${suffix(g)}`),
-            h('span', { class: 'l5-opp' }, `${home ? 'vs' : '@'} ${home ? g.away : g.home}`));
-        }))
-      : null;
-    body.replaceChildren(...(strip === null ? [] : [strip]), rows(scoringMode === 'last5' ? v.last5.scorers : v.topScorers));
+    season.setAttribute('aria-hidden', String(scoringMode !== 'season'));
+    recent.setAttribute('aria-hidden', String(scoringMode !== 'last5'));
   };
   draw();
   const title = po ? `${shortName(me, true)} playoff scoring`
     : h('span', null, shortName(me), h('span', { class: 'sr-only' }, ' scoring'));
   return h('section', { class: 'panel' },
     h('div', { class: 'panel-head' }, statsHead(title, { who: 'skaters', club: me, sort: 'p' }, po), h('div', { class: 'seg', role: 'group', 'aria-label': 'Games counted' }, ...buttons.map(([, b]) => b))),
-    body);
+    h('div', { class: 'scoring-views' }, season, recent),
+    v.last5.games.length ? h('div', { class: 'l5' }, ...recentGames(v)) : null);
 }
 
 /** Which of a board's two pages a sideways scroll position shows. */

@@ -325,7 +325,9 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
 
   const status = v.status === 'scratched' ? 'Scratched' : v.status === 'reserve' ? 'Not dressed' : v.slot ?? 'Dressed';
   const hand = goalie ? (v.catches === 'R' ? 'Catches R' : 'Catches L') : v.shoots === 'R' ? 'Shoots R' : 'Shoots L';
-  const metric = (label: string, value: string | number) => h('div', null, h('span', { class: 'mono-line' }, label), h('strong', null, value));
+  const metric = (label: string | HTMLElement, value: string | number) => h('div', null,
+    h('span', { class: 'mono-line' }, label),
+    h('strong', { class: String(value).replaceAll(' ', '').length > 7 ? 'long-value' : null }, value));
   const banner = h('div', { class: 'pl-banner' }, portrait(v), h('div', { class: 'pl-bio' },
     h('div', { class: 'mono-line' }, `${v.freeAgent ? 'Free agent' : clubName(v.club)}　/　#${v.number}`),
     h('div', { class: 'pl-name' }, h('h1', null, v.name)),
@@ -336,7 +338,8 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
       h('div', { class: 'big-ovr num', title: 'Overall' }, h('span', { class: 'mono-line' }, 'OVR'), h('strong', null, v.overall, trendMark(v.trend))),
       metric('Pot', v.potential?.range && !v.potential.locked ? v.potential.range.join('–') : v.potential?.tier ?? '—'),
       v.freeAgent ? metric('Asking', capM(v.freeAgent.ask.capHit)) : metric('Cap hit', v.contract ? capM(v.contract.capHit) : '—'),
-      v.freeAgent ? metric('Years', v.freeAgent.ask.years) : metric('Signed through', v.contract?.through ?? '—')));
+      v.freeAgent ? metric('Years', v.freeAgent.ask.years) :
+        metric(h('span', null, h('span', { class: 'signed-prefix' }, 'Signed '), 'through'), v.contract?.through ?? '—')));
   bannerColour(banner, v.freeAgent ? v.freeAgent.from ?? '' : v.club);
   const unit = v.deployment;
   const head = h('aside', { class: 'pl-facts' },

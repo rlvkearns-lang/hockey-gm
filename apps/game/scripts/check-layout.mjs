@@ -51,7 +51,15 @@ async function check(page, width) {
     await page.locator('.status-home.has-status').waitFor();
     await page.locator('.home-grid:not(.more-home)').waitFor();
   });
-  await cycle('.home-grid [aria-label="Games counted"] button');
+  const scoring = '.home-grid [aria-label="Games counted"] button';
+  const homeControls = scoring + ', .form-five a, .lastline, .lineup-link, .club-rates summary, .home-jumps > a';
+  const results = page.locator('.form-five a');
+  const hrefs = links => links.evaluateAll(items => items.map(a => a.getAttribute('href')));
+  assert(await results.count(), 'Expected completed games after advancing a week');
+  await cycle(scoring, homeControls);
+  const scores = page.locator('.home-grid .l5-sc:visible');
+  assert.deepEqual(await hrefs(scores.locator('..')), await hrefs(results));
+  await fixed(homeControls, () => page.locator(scoring).first().click());
   await cycle('.division-toggle');
   await cycle('.division-toggle');
 
@@ -99,10 +107,23 @@ async function check(page, width) {
       });
     }
   }
-  const forward = page.locator('.slots-forwards .chip').first();
-  const ovr = await forward.locator('.chip-meta strong').innerText();
-  await forward.locator('.chip-name').click();
-  assert.equal(parseInt(await page.locator('.pl-metrics .big-ovr strong').innerText(), 10), Number(ovr));
+  // Names and bios may wrap. A different salary or tier must not shift the columns.
+  let columns;
+  for (const slot of [1, 2, 0]) {
+    const forward = page.locator('.slots-forwards .chip').nth(slot);
+    const ovr = await forward.locator('.chip-meta strong').innerText();
+    await forward.locator('.chip-name').click();
+    assert.equal(parseInt(await page.locator('.pl-metrics .big-ovr strong').innerText(), 10), Number(ovr));
+    const values = await positions(page, '.pl-metrics strong');
+    assert.equal(values.length, 4);
+    const tracks = values.map(([x, y, w, h]) => [x, y - values[0][1], w, h]);
+    columns ??= tracks;
+    assert.deepEqual(tracks, columns, width + 'px profile columns moved between players');
+    if (slot !== 0) {
+      await page.locator('.page-player .back a').click();
+      await page.locator('.even-board .slots-forwards').waitFor();
+    }
+  }
   await cycle('.pl-profile .profile-nav button', '.pl-metrics strong, .pl-profile .profile-nav button');
   await visit('lines', '.even-board .slots-forwards');
   assert.equal(await details.getAttribute('aria-pressed'), 'true');
