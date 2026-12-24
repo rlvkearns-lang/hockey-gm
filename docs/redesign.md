@@ -5,11 +5,13 @@ Check each route after desktop and phone play, including older saves. Compare or
 ## Features
 - [x] Settings on New game, desktop rail and mobile Menu. Dark, Light and System, spacing, portraits and draft pace. Verified live switching, reload and offline play in Chromium.
 - [x] Initial shared theme, Home and Lineup (ef458cc)
-- [ ] Verify selected colours, contrast, fonts, team logos, G/A/PTS, goalie GP/SV%/GAA and chemistry across phases
-- [x] Player banner and headshots (live NHL responses and offline team crests)
+- [x] Verify team colours, contrast, fonts, logos, skater G/A/PTS and goalie GP/SV%/GAA across phases.
+- [ ] Show chemistry when the game supplies a line or pair score.
+- [x] Player banner, portrait rendering and offline team crests.
+- [ ] Confirm current live NHL portrait delivery in a connected game.
 - [x] Audit draft year/team/round/pick, all seasons and playoffs, alumni and free agents
 - [x] Test recorded player trades both ways and check an entry contract after rollover and reload.
-- [ ] Source verified earlier trades and contracts. Keep unrecorded events out of player histories.
+- [x] Include earlier trades and contract seasons where the bundled records agree. Omit missing or ambiguous events. Coverage is partial (December 24).
 - [x] Calendar and standings
 - [x] Compare PR #1 bd82ae1 and latest season. Preserve panels, cap bars, offers, block, history and trade actions.
 - [x] Trades, Offers, Trade block, Find a trade and History. Checked mixed packages, retained salary, projected cap, simultaneous offers and the actual offer visible on return from profiles.
@@ -540,3 +542,12 @@ Checks below cover the visual pass and desktop and phone navigation. Open depend
 - [x] In isolated Chromium at 1440 px and touch emulation at 390 and 320 px tested Home expansion, scoring filters, News, game box, Lineup, player, Calendar, club and standings navigation, light and higher contrast, simulation from Dec 8 to 10 and reload. No live saves used.
 - [x] Offline npm install, typecheck, build:single, byte comparison with Hockey-GM-December-24-Home.html and diff checks passed. Fixed a nullable logo type error. One new link test failed during edits. Focused rerun 78/78 and clean full game rerun 1,257/1,257 in 117 files passed. League 1,119/1,119 in 70 files passed. No assertions weakened.
 - [ ] Keep #2 in draft. Pending #1 trade panels and cap bars already represented, #3 roadmap, #4 packages and faces, #5 overlapping integration, #6 draft order, #7 search and #8 re-signing memory. Recheck affected screens after gameplay lands. Line chemistry, verified pre-save transactions and live headshot delivery remain open.
+
+### December 24 — Player transactions and Lineup checks
+
+- [x] Redesign base 838a6ff. Season still integrated through `96702f394e03742a76804fa4d8af4aed20ffa531`. Affected route #/player/:id including alumni. No simulation, save, trade engine or worker changes.
+- [x] Matched the Dec 5 NHL rosters by name and birth date, then used NHL IDs. Required agreement between the Dec 5 and 6 CapWages snapshots. Show 736 verified 2025–26 contract seasons with signing team and cap hit and 105 dated acquisitions with corroborating NHL team records. These are partial histories. No guessed signing dates, contract lengths or trades from team changes. Excluded stale acquisition text such as Liljegren's. Newer in-save moves appear first and exact duplicates appear once.
+- [x] Compared the player header, tabs and overview with Team-Colours. In isolated Chromium at 1440 px and emulated touch at 390 and 320 px checked Rossi's MIN → VAN transaction, signing team, cap hit, team links, omitted stale trade, offline crest and light higher contrast. Loaded a previous disposable game at 390 px.
+- [x] Started Montréal, simulated through deadline, season end, round one and summer at all three widths. Verified skater point totals, goalie GP, SV% and GAA, playoff vs regular splits and the unchanged historical record. Used primary navigation in summer when the champion replaces the matchup link.
+- [x] Offline install, workspace typecheck, node scripts/profile-archive.mjs --check, 15 profile tests, build:single and byte comparison with Hockey-GM-December-24-Transactions.html passed. Full reruns started separately.
+- [ ] Keep #2 in draft for gameplay dependencies listed above. No chemistry value is available in LineGroup. Live NHL image delivery remains unverified in this environment.

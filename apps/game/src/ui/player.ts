@@ -1,3 +1,4 @@
+import archive from '../profile-archive.json';
 import { positionLabel } from '../positions';
 import { showPhotos } from './settings';
 /**
@@ -31,23 +32,34 @@ function portrait(v: PlayerView): HTMLElement | null {
   return frame;
 }
 
-function signingsBlock(v: PlayerView): HTMLElement | null {
+function signingsBlock(v: History): HTMLElement | null {
   if (!v.signings?.length) return null;
   return section('Signings', v.signings.map(s => h('div', { class: 'pl-move' },
     h('span', null, s.season), clubLink(s.team, false), termsText(s))));
 }
 
-function tradesBlock(v: PlayerView): HTMLElement | null {
-  if (!v.moves?.length) return null;
-  return section('Trades', v.moves.map(m => h('div', { class: 'pl-move' },
-    h('time', null, m.date), clubLink(m.from, false), '→', clubLink(m.to, false))));
-}
+// These records predate the save. Resolve by NHL identity even after moves
+// and retirement, without adding real transactions to the simulation ledger.
+type History = Pick<PlayerView, 'nhlId' | 'moves' | 'signings'>;
+type Archived = {
+  trade?: NonNullable<History['moves']>[number];
+  contract?: { signedBy: string; capHit: number };
+};
+const records: Readonly<Partial<Record<number, Archived>>> = archive;
 
-function historyBlock(v: PlayerView): HTMLElement | null {
-  const contracts = signingsBlock(v);
-  const trades = tradesBlock(v);
-  if (!contracts || !trades) return contracts ?? trades;
-  return h('div', { class: 'pl-history' }, contracts, trades);
+export function historyBlock(v: History): HTMLElement | null {
+  const prior = v.nhlId === undefined ? undefined : records[v.nhlId];
+  const moves = [...(v.moves ?? [])];
+  const old = prior?.trade;
+  if (old && !moves.some(m => m.date === old.date && m.from === old.from && m.to === old.to)) moves.push(old);
+  const trades = moves.length ? section('Trades', moves.map(m => h('div', { class: 'pl-move' },
+    h('time', { datetime: m.date }, m.date), clubLink(m.from, false), '→', clubLink(m.to, false)))) : null;
+  const deal = prior?.contract;
+  const past = deal ? section('2025–26 contract',
+    kv('Signed with', clubLink(deal.signedBy, false)),
+    kv('Cap hit', '$' + deal.capHit.toLocaleString('en-US'))) : null;
+  const panels = [signingsBlock(v), trades, past].filter((p): p is HTMLElement => p !== null);
+  return panels.length > 1 ? h('div', { class: 'pl-history' }, ...panels) : panels[0] ?? null;
 }
 
 const POS: Record<string, string> = { C: 'Centre', LW: 'Left wing', RW: 'Right wing', LD: 'Defence (left)', RD: 'Defence (right)', G: 'Goalie' };
