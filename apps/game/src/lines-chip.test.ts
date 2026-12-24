@@ -197,6 +197,49 @@ describe('the swipe', () => {
 });
 
 describe('Lineup overview', () => {
+  async function revisitLineup(): Promise<void> {
+    location.hash = '#/home';
+    await until(() => $('.home-grid'));
+    location.hash = '#/lines';
+    await until(() => $('.lines .chip'));
+  }
+
+  function expectDetails(on: boolean): void {
+    expect($('.line-details')!.getAttribute('aria-pressed')).toBe(String(on));
+    expect($('.lines')!.classList.contains('compact-lines')).toBe(!on);
+  }
+
+  it('remembers Details after leaving Lineup, advancing a week and reopening the game', async () => {
+    await open(0);
+    expectDetails(false);
+    $('.line-details')!.click();
+    await revisitLineup();
+    expectDetails(true);
+
+    const before = $('.line-details')!;
+    $('.advance summary')!.click();
+    $('.advance button[data-stop="week"]')!.click();
+    await until(() => !before.isConnected && $('.lines .chip'));
+    expectDetails(true);
+
+    stop?.();
+    await open(0);
+    expectDetails(true);
+    $('.line-details')!.click();
+    await revisitLineup();
+    expectDetails(false);
+  });
+
+  it('keeps Details for the session even when browser storage is blocked', async () => {
+    await open(0);
+    const blocked = () => { throw new Error('storage blocked'); };
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(blocked);
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(blocked);
+    $('.line-details')!.click();
+    await revisitLineup();
+    expectDetails(true);
+  });
+
   it('keeps each compact unit switch accessible and updates coach reset after a lock', async () => {
     await open(0);
     const units = $$<HTMLButtonElement>('.lines-bar .profile-nav button');

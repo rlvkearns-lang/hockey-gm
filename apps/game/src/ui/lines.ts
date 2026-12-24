@@ -38,6 +38,20 @@ function readSide(): Side {
 function writeSide(s: Side): void {
   try { localStorage.setItem(SIDE_KEY, s); } catch { /* storage blocked: the choice lasts for this visit */ }
 }
+
+// Keep the choice through page changes and Advance even when the browser blocks storage.
+const DETAILS_KEY = 'hockey-gm.line-details';
+const detailsByApp = new WeakMap<App, boolean>();
+function readDetails(app: App): boolean {
+  const current = detailsByApp.get(app);
+  if (current !== undefined) return current;
+  try { return localStorage.getItem(DETAILS_KEY) === 'true'; } catch { return false; }
+}
+function writeDetails(app: App, expanded: boolean): void {
+  detailsByApp.set(app, expanded);
+  try { localStorage.setItem(DETAILS_KEY, String(expanded)); } catch { /* remembered for this visit */ }
+}
+
 /** Which numbers the Stats side shows once the team has played a playoff game: the playoffs' or the regular season's. The choice lasts for the visit; without one the playoffs show while they are on. */
 type Phase = 'regular' | 'playoffs';
 let phaseChoice: Phase | null = null;
@@ -91,12 +105,13 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
   if (phaseSeg !== null) head.append(phaseSeg);
 
   let unitView = 'even';
-  let expanded = false;
+  let expanded = readDetails(app);
   const details = h('button', {
-    type: 'button', class: 'line-details', 'aria-pressed': 'false', title: 'Full names, age, hand, style and potential',
+    type: 'button', class: 'line-details', 'aria-pressed': String(expanded), title: 'Full names, age, hand, style and potential',
     onclick: () => {
       if (busy) return;
       expanded = !expanded;
+      writeDetails(app, expanded);
       details.setAttribute('aria-pressed', String(expanded));
       draw();
     },

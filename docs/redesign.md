@@ -669,3 +669,10 @@ Checks below cover the visual pass and desktop and phone navigation. Open depend
 - [x] #/player/:id shows the Lineup type beneath the name when supplied, including for free agents. Development shows expandable skill bars, the latest recorded gains and losses within 30 days and current versus visible potential. No invented trend history, hidden ratings or save changes.
 - [x] Offline install, workspace typecheck, diff check, standalone build and 144 focused tests passed across profile, draft details, cards, player views, growth and boot. Hockey-GM-December-24-Development.html matches the build byte for byte.
 - [ ] Check the new type line and charts visually on desktop and phone. The local preview could not be reached in this run. Repeat the full suites at final integration.
+
+## December 24 · Lineup Details
+
+- [x] Resumed from 200040d. Season 96702f394e03742a76804fa4d8af4aed20ffa531 remains integrated. No changes in pending PRs #1 and #3–8. Redesign #2 stays in draft.
+- [x] #/lines remembers Details through Home, Advance and reopening the game. With storage blocked it lasts for the session. This preference is separate from saves.
+- [x] Both new tests reproduced the reset before the fix. All 65 Lineup, boot and profile tests passed after it, along with workspace typecheck, diff check and standalone build. Hockey-GM-December-24-Lineup-Details.html matches the build byte for byte.
+- [ ] Check expanded Lineup and the new profile charts against the references in a browser. The local Chromium executable is unavailable.
