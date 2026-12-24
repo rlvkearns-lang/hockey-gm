@@ -18,6 +18,8 @@ html {scrollbar-gutter:stable}
 /* boot focuses the route title to announce navigation. Keep the ring on controls. */
 .page h1[tabindex="-1"]:focus {outline:none}
 .mast {display:none}
+/* Inbox counts use proportional digits. Fit three without shifting the links. */
+.mast .inbox {box-sizing:content-box;min-width:5.4em}
 .sim-controls {display:flex; flex:none; gap:8px; align-items:center; margin-left:auto}
 .bar .quick-play {order:0; width:auto}
 .quick-play button.primary {background:var(--raised); border:1px solid var(--line-strong); color:var(--text); min-height:44px; white-space:nowrap; border-radius:6px}
@@ -30,14 +32,16 @@ html {scrollbar-gutter:stable}
 .at-home .tkr-cal,.at-home [data-show=calendar],.at-home .tkr-chips:not(:has([data-show=social])) {display:none}
 .topbar .tkr-cal {padding:4px var(--pad)}
 .topbar :is(.tkr-social,.tkr-cal) {max-width:1440px; margin-inline:auto}
-.ticker-toggle {display:none; min-height:44px; border:none; padding:8px 0; color:var(--muted)}
+.ticker-toggle {min-height:44px; border:none; padding:8px 0; color:var(--muted)}
+/* Home puts tickers in the dashboard. Reserve their header space so the
+   shortcuts, Inbox and game controls don't jump on the first navigation. */
+.topbar.at-home .ticker-toggle {visibility:hidden}
 .ticker-toggle::after {content:" ⌄"}
 .ticker-toggle[aria-expanded=true]::after {content:" ⌃"}
 .topbar #ticker-panel:not(.expanded),.topbar.at-home #ticker-panel {display:none}
 @media(min-width:901px){
-  .topbar:not(.at-home):has(#ticker-panel > :is(.tkr-cal,.tkr-social):not([hidden])) .ticker-toggle:not([hidden]) {display:block}
-  .topbar:not(.at-home) .mast .inbox {margin-right:clamp(0px,10vw - 115px,40px)}
-  .topbar:not(.at-home) .bar {column-gap:clamp(12px,2vw,32px)}
+  .topbar:not(:has(#ticker-panel > :is(.tkr-cal,.tkr-social):not([hidden]))) .ticker-toggle {visibility:hidden}
+  .topbar .bar {column-gap:clamp(12px,2vw,32px)}
 
   body {padding-left:0}
   body .rail {display:none}
@@ -54,7 +58,7 @@ html {scrollbar-gutter:stable}
   .mast a:is(:hover,:focus-visible) {background:var(--raised); text-decoration:none; outline-offset:-3px}
   .mast .wordmark,.mast a[aria-current],.mast a:hover {color:var(--accent)}
   .mast .wordmark {font:700 29px var(--serif); margin-right:clamp(8px,12vw - 85px,90px)}
-  .mast .inbox {margin-left:auto;margin-right:clamp(0px,24vw - 210px,152px);white-space:nowrap}
+  .mast .inbox {margin-left:auto;margin-right:clamp(0px,10vw - 115px,40px);white-space:nowrap}
 }
 /* Use the existing top gutter for updates instead of moving the page for six seconds.
    Lineup moves the live region into its own toolbar and retains normal main padding. */
@@ -157,7 +161,6 @@ html {scrollbar-gutter:stable}
 .home-jumps .tkr-post {white-space:normal; color:var(--muted); text-align:right}
 @media(max-width:900px){
   .topbar .bar {padding-block:9px; gap:8px; border-color:var(--line)}
-  .topbar:not(.at-home) .ticker-toggle:not([hidden]) {display:block}
   #ticker-panel .id {padding:8px var(--pad)}
   .topbar .advance summary {padding-inline:14px; min-height:44px}
   .topbar .bar .tkr-chips:not([hidden]) {justify-content:flex-end; flex-basis:100%}
@@ -167,14 +170,23 @@ html {scrollbar-gutter:stable}
   .topbar .mast a:not(.wordmark,.inbox) {display:none}
   .topbar .mast {display:flex; flex:1; gap:6px; align-items:center; justify-content:space-between; margin-right:8px}
   .topbar .wordmark {font:700 23px var(--serif); color:var(--accent)}
-  .topbar .inbox {font-size:14px; white-space:nowrap}
+  .topbar .mast .inbox {font-size:14px; white-space:nowrap;min-width:5.15em}
   @media(max-width:374px) {
     .topbar .bar {column-gap:5px;padding-inline:8px}
     .topbar .mast {gap:4px; margin-right:0}
     .topbar .mast .inbox {margin-right:0}
     .topbar .advance summary {padding-inline:6px; font-size:14px}
     .topbar .wordmark {font-size:20px}
-    .topbar .inbox,.topbar .ticker-toggle {font-size:12px}
+    .topbar .mast .inbox,.topbar .ticker-toggle {font-size:12px}
+  }
+  @media(max-width:389px) {
+    .topbar .bar:has(.quick-play) .ticker-toggle {font-size:0;width:44px}
+    .topbar .bar:has(.quick-play) .ticker-toggle::after {font-size:18px}
+    .topbar .mast .inbox {padding-inline:0}
+  }
+  @media(max-width:335px) {
+    .topbar .mast {gap:2px}
+    .topbar .mast .wordmark {padding-right:0}
   }
   .home-jumps .tkr-social {flex-basis:100%}
   .home-jumps .tkr-post {text-align:left}
@@ -205,8 +217,8 @@ html {scrollbar-gutter:stable}
   .quick-play button.primary {padding-inline:9px; font-size:14px; min-width:44px}
   .sim-controls {gap:5px}
 }
-@media(max-width:399px) {
-  .topbar .bar:has(.quick-play) {column-gap:5px}
+@media(max-width:419px) {
+  .topbar .bar:has(.quick-play) {column-gap:clamp(2px,20vw - 62px,5px)}
   .topbar .bar:has(.quick-play) .mast {margin-right:0}
   .topbar .bar:has(.quick-play) .advance summary {padding-inline:clamp(6px,6vw - 14px,9px); font-size:14px}
   .quick-play button.primary {padding-inline:6px}
@@ -395,6 +407,20 @@ main:has(> .page-player) {padding-top:0}
 .page-player > .back {margin:0}
 .page-player > .back a {display:inline-flex;align-items:center;min-height:44px;padding-right:16px}
 .page-player > .back a {max-width:100%;overflow-wrap:anywhere}
+/* Share a row above the banner, including when Advance clears its result.
+   Leave the entire row to the back link on narrow screens. */
+@media(min-width:720px) {
+  .status-home:has(> .status):has(+ main > .page-player > .back) {
+    display:flex;
+    justify-content:flex-end;
+    align-items:center;
+    padding-top:0;
+    min-height:44px;
+    margin-bottom:-44px;
+  }
+  .status-home:has(+ main > .page-player > .back) .status {max-width:65%}
+  .page-player > .back {width:35%}
+}
 @media(min-width:1151px){
   .pl-profile .pl-photo {width:132px;height:112px}
 }
@@ -554,6 +580,11 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 /* Performance calendar and division tables */
 .league-views {display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:10px 28px;border-bottom:1px solid var(--line);margin-bottom:20px}
 .page-schedule .month-name span {color:inherit; font-weight:inherit; margin-inline-start:.45em}
+/* Keep the calendar tabs on the same baseline for every month and view. */
+@media(max-width:560px) {
+  .page-schedule .page-team-date {flex-basis:100%}
+  .page-schedule .page-head h1 {font-size:clamp(24px,8vw,30px)}
+}
 .league-views .tabs {gap:4px clamp(16px,3vw,48px)}
 .league-views .tabs a {padding:8px 0 14px; font:700 clamp(15px,1.19vw,17px) var(--sans)}
 .league-views .tabs a[aria-current] {color:var(--accent)}
@@ -686,7 +717,7 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .page-standings .standings table.data td.club-col {padding-block:2px}
 }
 .standings:not(.expanded) .extra-stat {display:none}
-.page-standings .league-views .mini {margin-bottom:8px}
+.page-standings .league-views .mini {min-width:7.75em;margin-bottom:8px}
 @media(min-width:701px) and (max-width:1099px){
   .page-standings .standings:not(.expanded) table.data td {font-size:16px}
 }
@@ -728,8 +759,15 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 .tr-kept {color:var(--accent); white-space:nowrap}
 .tr-deal .tr-caps {display:flex; gap:8px clamp(24px,5vw,72px); align-items:center; flex-wrap:wrap; margin:0; padding:16px 0; border-bottom:1px solid var(--line); text-transform:none}
 .tr-caps details[open] {flex-basis:100%; order:1}
-.tr-caps :is(summary,[data-act=retention]) {list-style:none; border:0; background:none; color:var(--text); font:600 16px var(--sans); padding:10px 0; cursor:pointer}
-.tr-caps :is(summary,[data-act=retention])::after {content:"  ›"; display:inline-block; margin-left:10px}
+/* Only the expanded content belongs below the value bar. Keep the native
+   summary beside Salary retention so a second tap closes it in place. */
+@supports selector(details::details-content) {
+  .tr-caps details {display:contents}
+  .tr-caps details::details-content {order:2;flex:1 0 100%}
+  .tr-caps details:not([open])::details-content {display:none}
+}
+.tr-caps :is(summary,[data-act=retention]) {list-style:none; border:0; background:none; color:var(--text); font:600 16px var(--sans); min-height:44px; padding:10px 0; cursor:pointer}
+.tr-caps :is(summary,[data-act=retention])::after {content:"›"; display:inline-block; text-align:center; width:1.4em; margin-left:1px}
 .tr-caps details[open] summary::after,.tr-caps [aria-expanded=true]::after {transform:rotate(90deg)}
 .tr-caps summary::-webkit-details-marker {display:none}
 .tr-caps [data-kept] {order:1; flex-basis:100%; justify-content:flex-start}
@@ -1354,6 +1392,14 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .lines-bar .profile-nav button {font-size:clamp(12px,3.6vw,15px)}
   .lines-bar .profile-nav button span {display:none}
   .lines-bar .profile-nav button::before {content:attr(data-short)}
+}
+@media(max-width:340px) {
+  /* Borrow half the page gutters so Scratches keeps its own tap area. */
+  .lineup-head .lines-bar .profile-nav {
+    flex-basis:calc(100% + 16px);
+    max-width:calc(100% + 16px);
+    margin-inline:-8px;
+  }
 }
 
 /* League stats follow the standings table and view tabs. */

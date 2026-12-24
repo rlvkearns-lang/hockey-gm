@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const game = new URL('../dist-single/index.html', import.meta.url).href;
-const browser = await chromium.launch();
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
 
 async function positions(page, selector) {
   return page.evaluate(async selector => {
@@ -44,23 +44,39 @@ async function check(page, width) {
 
   await page.goto(game);
   await page.locator('#start').click();
-  await page.locator('.home-grid').waitFor();
+  await page.locator('.home-grid:not(.more-home)').waitFor();
   await fixed('.week-wrap, .advance summary', async () => {
     await page.locator('.advance summary').click();
     await page.locator('.advance button[data-stop="week"]').click();
     await page.locator('.status-home.has-status').waitFor();
-    await page.locator('.home-grid').waitFor();
+    await page.locator('.home-grid:not(.more-home)').waitFor();
   });
   await cycle('.home-grid [aria-label="Games counted"] button');
   await cycle('.division-toggle');
   await cycle('.division-toggle');
 
-  await page.goto(game + '#/lines');
-  await page.locator('.even-board .slots-forwards').waitFor();
+  const nav = width > 900 ? '.mast' : '.bbar';
+  const header = '.mast .wordmark, .mast .inbox, .quick-play button, .advance summary' +
+    (width > 900 ? ', .mast a:not(.wordmark,.inbox)' : '');
+  const [brand, advance] = await positions(page, '.mast .wordmark, .advance summary');
+  assert(advance[1] + advance[3] <= brand[1] + brand[3] + 1, width + 'px Advance wrapped below navigation');
+  const visit = async (route, ready) => {
+    await fixed(header, async () => {
+      // Click the padding, well outside the text.
+      await page.locator(nav + ' a[href="#/' + route + '"]:not(.wordmark)').click({ position: { x: 3, y: 6 } });
+      await page.locator(ready).first().waitFor();
+    });
+  };
+  await visit('schedule', '.month-nav');
+  await visit('home', '.home-grid:not(.more-home)');
+  await visit('lines', '.even-board .slots-forwards');
   const toolbar = '.lineup-head button';
   const cards = '.even-board .slot-body .chip, .even-board .goalie-chip:not(.rotate), ' +
     '.even-board :is(.slot-body,.goalies) .chip-meta strong';
   const units = '.lines-bar .profile-nav button';
+  const clipped = await page.locator(units).evaluateAll(buttons =>
+    buttons.filter(b => b.scrollWidth > b.clientWidth + 1).map(b => b.getAttribute('aria-label')));
+  assert.deepEqual(clipped, [], width + 'px clipped lineup tabs: ' + clipped.join(', '));
   await cycle(units, toolbar);
   await page.locator(units).first().click();
   const details = page.locator('.line-details');
@@ -88,10 +104,48 @@ async function check(page, width) {
   await forward.locator('.chip-name').click();
   assert.equal(parseInt(await page.locator('.pl-metrics .big-ovr strong').innerText(), 10), Number(ovr));
   await cycle('.pl-profile .profile-nav button', '.pl-metrics strong, .pl-profile .profile-nav button');
+  await visit('lines', '.even-board .slots-forwards');
+  assert.equal(await details.getAttribute('aria-pressed'), 'true');
+  await fixed(header + ', ' + toolbar, async () => {
+    const previous = await details.elementHandle();
+    await page.locator('.advance summary').click();
+    await page.locator('.advance button[data-stop="week"]').click();
+    await previous.waitForElementState('hidden');
+    await page.locator('.even-board .slots-forwards').waitFor();
+    assert.equal(await details.getAttribute('aria-pressed'), 'true');
+  });
+
+  for (const [route, label] of [['schedule', 'Calendar'], ['standings', 'Standings'], ['stats', 'Stats']]) {
+    await page.goto(game + '#/' + route);
+    const links = 'nav[aria-label="' + label + ' views"] a';
+    await page.locator(links + '[aria-current="page"]').waitFor();
+    const targets = await page.locator(links).evaluateAll(items => items.map(a => a.getAttribute('href')));
+    assert(targets.length > 1, 'Missing views for ' + label);
+    if (route === 'standings') {
+      const more = '.league-views button.mini';
+      await cycle(more, links + ', ' + more);
+      await cycle(more, links + ', ' + more);
+    }
+    for (const href of targets.slice(1).concat(targets[0])) {
+      const target = links + '[href="' + href + '"]';
+      await fixed(links, async () => {
+        await page.locator(target).click();
+        await page.locator(target + '[aria-current="page"]').waitFor();
+      });
+    }
+  }
 
   await page.goto(game + '#/trades/ANA');
   const tabs = '.tr-tabs [data-tab]';
   await page.locator(tabs).first().waitFor();
+  const needs = '.tr-caps summary';
+  const tradeControls = tabs + ', ' + needs + ', .tr-caps [data-act=retention], .tr-caps .tr-balance';
+  for (const open of [true, false]) {
+    await fixed(tradeControls, async () => {
+      await page.locator(needs).click();
+      assert.equal(await page.locator('.tr-caps .tr-columns').isVisible(), open);
+    });
+  }
   for (const tab of await page.locator(tabs).all()) {
     const id = await tab.getAttribute('data-tab');
     await fixed(tabs, async () => {

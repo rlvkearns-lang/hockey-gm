@@ -668,19 +668,31 @@ Checks below cover the visual pass and desktop and phone navigation. Open depend
 - [x] Resumed at 7bee910 and rechecked both branches and open PRs. Season 96702f394e03742a76804fa4d8af4aed20ffa531 remains integrated. No gameplay PRs merged. The outstanding integrations above are unchanged.
 - [x] #/player/:id shows the Lineup type beneath the name when supplied, including for free agents. Development shows expandable skill bars, the latest recorded gains and losses within 30 days and current versus visible potential. No invented trend history, hidden ratings or save changes.
 - [x] Offline install, workspace typecheck, diff check, standalone build and 144 focused tests passed across profile, draft details, cards, player views, growth and boot. Hockey-GM-December-24-Development.html matches the build byte for byte.
-- [ ] Check the new type line and charts visually on desktop and phone. The local preview could not be reached in this run. Repeat the full suites at final integration.
+- [x] Checked the type line and charts on desktop and phone in the layout pass below.
 
 ## December 24 · Lineup Details
 
 - [x] Resumed from 200040d. Season 96702f394e03742a76804fa4d8af4aed20ffa531 remains integrated. No changes in pending PRs #1 and #3–8. Redesign #2 stays in draft.
 - [x] #/lines remembers Details through Home, Advance and reopening the game. With storage blocked it lasts for the session. This preference is separate from saves.
 - [x] Both new tests reproduced the reset before the fix. All 65 Lineup, boot and profile tests passed after it, along with workspace typecheck, diff check and standalone build. Hockey-GM-December-24-Lineup-Details.html matches the build byte for byte.
-- [ ] Check expanded Lineup and the new profile charts against the references in a browser. The local Chromium executable is unavailable.
+- [x] Checked expanded Lineup and the new profile charts in Chromium below.
 
 ## December 24 · Button positions and overall ratings
 
 - [x] Continued from 362612b. Rechecked season 96702f394e03742a76804fa4d8af4aed20ffa531 and draft #2. No new season commits. PRs #1 and #3–8 are still separate, including the trade changes and public scouting estimates.
 - [x] Shared status feedback uses the existing top gutter. Stabilized the Home division toggle and removed the Build-only offset on short screens in Trades. On Lineup, reserve room for locks, status, Details, phase switches and the tallest stats or contract line on each card. Anchor the overall next to the name on detailed cards. Restore focus without calling for a scroll.
 - [x] Compared rating values in Lineup, Team, Trades, player cards and profiles in an isolated season. Checked that inactive figures have aria-hidden on each Lineup card. No changes to the simulation, saves or ratings.
-- [ ] Run node apps/game/scripts/check-layout.mjs against the single-file build with Playwright Chromium. It compares positions to within one pixel at 320, 390, 768, 1024 and 1440 px on Home, Lineup, profiles and Trades. Script syntax passed. The browser executable was missing and the download returned HTTP 403. WebKit had no usable display. Recheck against Performance p. 1 and Team-Colours pp. 1 and 3 visually, including the Development charts. Extend to the other routes and repeat full suites before final review.
+- [x] Ran the expanded layout script in the next pass with a local Chromium executable.
 - [x] Workspace typecheck, diff check, standalone build and all 230 focused tests in 14 files passed. Hockey-GM-December-24-Layout.html matches the build byte for byte.
+
+## December 24 · Stable navigation and view controls
+
+- [x] Resumed from aff7371. Fetched both branches and verified that season `96702f394e03742a76804fa4d8af4aed20ffa531` remains an ancestor. No new season changes. Only presentation, the browser check and this checklist changed.
+- [x] Compared rendered Home, navigation, trade builder, Lineup, Calendar and Standings with Performance pp. 1–5. Compared Vancouver and Montréal profiles and Lineup with Team-Colours pp. 1–3. Kept Play, the vertical list of pairs, live cap bars, player type and the extra views. The profile result now shares the Back row on larger screens.
+- [x] Fixed Inbox moving when the count changed and when leaving Home, Advance wrapping on small phones, Scratches extending beyond its button, Calendar tabs shifting by 32 px, the Standings stats toggle changing width and Team needs moving when opened. Older browsers without ::details-content keep the native disclosure layout.
+- [x] After build:single, run `node apps/game/scripts/check-layout.mjs` with Playwright. Optionally set CHROMIUM_PATH to a local executable. The main Home selector now distinguishes the separate lower grid. With the original one-pixel tolerance, all five sizes passed from 320 to 1440 px. Checked button edges, week advances, Details, bench, unit locks, overall values, player tabs, Calendar, Standings, Stats, trade tabs and Team needs.
+- [x] Checked all 26 routes for page overflow at 11 widths in isolated Chromium, including Play next game, season end, playoffs and lottery. Checked header and Calendar transitions and both Standings toggle states at 47 widths. Rechecked light mode with higher contrast, Lineup Details after reload and the Development charts. No live saves used.
+- [x] Toronto and Vancouver kept all three trade assets and 25% retention after a profile visit. Checked Trade block, sorting 29 picks and keeping two Find selections. A Toronto player and pick also survived a profile visit. The search returned no offers for that package.
+- [x] Hockey-GM-December-24-Checked-Layout.html matches the standalone build byte for byte. In offline Chromium touch emulation at 320, 390 and 430 px, tapped through Lineup, profile, Development, Calendar, Home, Play, Trades and reload. Team needs stayed in place at each width.
+- [ ] Keep #2 in draft. #1 panel and cap bar behaviour remains represented. #3 roadmap, #4 trade packages, faces and estimates, #5 overlapping integration, #6 draft order, #7 player search and #8 re-signing conversations remain separate. Recheck after gameplay reaches season. LineGroup still has no unit chemistry score. Do not infer prospect potential or confidence from private ratings.
+- [x] Offline npm install, workspace typecheck, standalone build, browser script and diff check passed. League passed 1,119 tests in 70 files. The two-worker game run lost the Trades worker after 24 of its 87 tests. The other 117 files passed 1,184 tests. Reran the entire Trades file alone with one worker and a 6,400 MB heap. All 87 passed, for 1,271 distinct game tests across both runs. No assertions changed. Repeat on final integration.
