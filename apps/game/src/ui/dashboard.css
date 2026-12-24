@@ -368,7 +368,7 @@
   .even-board > [data-group=goalie] {grid-column:2; grid-row:1}
   .even-board .goalie-row .goalie-chip:not(.rotate) {padding-block:6px; gap:2px}
   .even-board .goalie-row .goalie-rates {font-size:14px}
-  .even-board .slots-forwards .slot-pos {font-size:13px;font-weight:700}
+  .even-board .slots-forwards .slot-pos {font-size:13px;line-height:14px;font-weight:700}
   .even-board .unit-label {font-size:14px}
 }
 
@@ -1182,6 +1182,83 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .even-board .unit {padding-block:3px}
 }
 
+/* Team-Colours p. 3: keep each line together across the page. Expanded
+   player details retain the wide, stacked layout on small screens. */
+@media (360px <= width < 1000px) {
+  .compact-lines .even-board .unit {
+    grid-template-columns:clamp(20px,4vw,36px) repeat(3,minmax(0,1fr));
+    gap:clamp(4px,1vw,8px);
+    padding-block:3px;
+  }
+  .compact-lines .even-board .slots-defence .unit {
+    grid-template-columns:clamp(20px,4vw,36px) repeat(2,minmax(0,1fr));
+  }
+  .compact-lines .even-board .unit-label {font:600 14px var(--serif);color:var(--muted)}
+  .compact-lines .even-board .slot {
+    display:flex;
+    flex-flow:column nowrap;
+    align-items:stretch;
+    gap:4px;
+  }
+  .compact-lines .even-board .slot-body button.chip {padding:6px;gap:4px}
+  .compact-lines .even-board .slot-body .chip-name {font-size:15px}
+  .compact-lines .even-board .lock {width:40px;min-height:40px}
+}
+@media (680px <= width < 1000px) {
+  .compact-lines .even-board .slots {padding-top:18px}
+  .compact-lines .even-board .slot-pos {margin-top:-18px;width:auto;font-size:12px;line-height:14px}
+  .compact-lines .even-board .unit:not(:first-child) .slot-pos {display:none}
+  .compact-lines .even-board .wing-label {display:inline}
+  .compact-lines .even-board .pos-code {display:none}
+}
+@media (360px <= width < 680px) {
+  .compact-lines .even-board .slot {position:relative}
+  .compact-lines .even-board .slot-pos {
+    position:absolute;
+    top:15px;
+    z-index:1;
+    left:7px;
+    font-size:11px;
+    letter-spacing:0;
+    pointer-events:none;
+  }
+  .compact-lines .even-board .slot-body {position:relative}
+  .compact-lines .even-board .slot-body .lock {position:absolute;top:0;right:0}
+  /* The lock has its own tap area above the name, even when the slot is empty. */
+  .compact-lines .even-board .slot-body button.chip {position:relative;padding:39px 4px 6px}
+  .compact-lines .even-board .slot-body .chip-meta {position:absolute;left:30px;top:0;display:flex;align-items:center;height:40px}
+  .compact-lines .even-board .slot-body .chip-name {max-width:100%;font-size:clamp(13px,3.4vw,16px);line-height:1.2}
+  .compact-lines .even-board .slot-body .line-totals {gap:1px}
+  .compact-lines .even-board .slot-body .line-stat {font-size:clamp(13px,3.4vw,16px)}
+  .compact-lines .even-board .slot-body .line-stat small {font-size:10px}
+}
+
+/* Warnings sit below their player, without taking width from the name or
+   shifting the stats in the rest of the line. Only affected rows grow. */
+@media (min-width:360px) {
+  .even-board .slot.off {flex-wrap:nowrap}
+  .even-board .slot.off .oop {flex-basis:auto;line-height:1.3}
+  @supports (grid-template-rows:subgrid) {
+    .compact-lines .even-board .slots:has(.off) {grid-auto-rows:1fr auto}
+    .compact-lines .even-board .slots:has(.off) :is(.unit,.slot) {
+      display:grid;
+      grid-row:span 2;
+      grid-template-rows:subgrid;
+      row-gap:0;
+      align-items:stretch;
+    }
+    .compact-lines .even-board .slots:has(.off) .slot {grid-template-columns:minmax(0,1fr)}
+    .compact-lines .even-board .slot-pos {grid-area:1/1;align-self:start}
+    .compact-lines .even-board .slot-body {grid-area:1/1}
+    .compact-lines .even-board .slot .oop {grid-area:2/1;padding-top:4px}
+  }
+}
+@media (min-width:1000px) {
+  .compact-lines .even-board .slots-defence:has(.off) .slot {grid-template-columns:24px minmax(0,1fr)}
+  .compact-lines .even-board .slots-defence .slot-pos {align-self:center}
+  .compact-lines .even-board .slots-defence :is(.slot-body,.slot .oop) {grid-column:2}
+}
+
 /* Keep the six units on one line with full accessible names and finger-sized targets. */
 @media(max-width:600px) {
   .lineup-head .lines-bar .profile-nav {grid-template-columns:repeat(3,minmax(44px,1fr)) auto repeat(2,minmax(44px,1fr))}
@@ -1717,16 +1794,47 @@ main:has(.page-prospects,.page-draft) {padding-inline:var(--pad)}
 @media(max-width:760px) {
   .cl-nav {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 6px}
   .cl-nav a {font-size:14px;justify-content:center;text-align:center}
-  .cl-group.cl-defence,.cl-group.cl-goalies,.cl-grid .cl-group .cl-unit {grid-template-columns:minmax(0,1fr)}
-  .cl-group.cl-defence {grid-auto-rows:1fr;grid-template-rows:none}
+  .cl-grid .cl-group:not(.cl-forwards) .cl-unit {grid-template-columns:minmax(0,1fr)}
   .cl-grid .cl-unit {grid-template-rows:auto;grid-auto-rows:1fr;gap:5px}
-  .cl-heads {display:none}
-  .cl-group.cl-forwards {grid-template-rows:none}
-  .cl-pos {display:block;align-self:center;width:32px;flex:none}
-  .cl-slot .cl-man {min-width:0;padding:9px 12px}
+  .cl-slot .cl-man {padding:9px 12px}
   .cl-slot .cl-stats span {justify-content:space-between}
   .cl-slot .cl-stats {gap:18px}
   .cl-unit > .cl-label {margin-top:6px}
+}
+/* Mirror the editable board. A shared position header leaves room for full-card profile links. */
+@media (360px <= width <= 760px) {
+  .cl-forwards {--label:clamp(36px,8vw,52px)}
+  .cl-forwards .cl-heads {gap:5px}
+  .cl-forwards .cl-heads span {padding-left:6px}
+  .cl-forwards .cl-unit > .cl-label {margin:0}
+  .cl-forwards .cl-slot .cl-man {padding:8px 6px;gap:5px}
+  .cl-forwards .cl-stats {gap:3px}
+  .cl-forwards .cl-stats span {display:grid;gap:1px}
+}
+@media (560px <= width <= 760px) {
+  .cl-defence .cl-pos {width:24px}
+  .cl-defence .cl-slot .cl-man {padding:8px;gap:6px}
+  .cl-defence .cl-slot .cl-stats {gap:4px}
+  .cl-defence .cl-stats span {display:grid;gap:1px}
+}
+@media (width < 560px) {
+  .cl-group.cl-defence,.cl-group.cl-goalies {grid-template-columns:minmax(0,1fr)}
+  .cl-group.cl-defence {grid-auto-rows:1fr;grid-template-rows:none}
+}
+@media (360px <= width < 560px) {
+  .cl-forwards :is(.cl-heads,.cl-label) {font-size:10px}
+  .cl-forwards .cl-slot .cl-man {grid-template-columns:minmax(0,1fr);gap:2px}
+  .cl-forwards .cl-man a.plink {font-size:clamp(13px,3.4vw,16px)}
+  .cl-forwards .cl-ovr {grid-row:1;font-size:15px}
+  .cl-forwards .cl-stats {margin-top:4px}
+  .cl-forwards .cl-stats small {font-size:10px}
+  .cl-forwards .cl-stats strong {font-size:13px}
+}
+@media (width < 360px) {
+  .cl-forwards .cl-unit {grid-template-columns:minmax(0,1fr)}
+  .cl-heads {display:none}
+  .cl-group.cl-forwards {grid-template-rows:none}
+  .cl-pos {display:block;align-self:center;width:32px;flex:none}
 }
 
 .page-club .page-head {align-items:center}
