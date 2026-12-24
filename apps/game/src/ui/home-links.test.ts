@@ -76,6 +76,25 @@ describe('Home headings', () => {
     a.click();
     expect(await statsAfter('goalies')).toMatchObject({ who: 'goalies', club: undefined, sort: 'savePct', desc: true, page: 0 });
   });
+  it.each([1, 4, 8])('shows five neighbours around rank %i and expands to the whole division', async (rank) => {
+    const team = home.division.find(r => r.club === 'VAN')!;
+    const division = home.division.filter(r => r !== team);
+    division.splice(rank - 1, 0, team);
+    const root = document.createElement('div');
+    const client = { get: async () => ({ ...home, division }) };
+    await homePage({ ...app, client } as unknown as App, root);
+    const ranks = () => [...root.querySelectorAll('a.r-div:not([hidden]) .rank')].map(n => Number(n.textContent));
+    const initial = rank === 1 ? [1,2,3,4,5] : rank === 4 ? [2,3,4,5,6] : [4,5,6,7,8];
+    expect(ranks()).toEqual(initial);
+    expect(root.querySelector('a.r-div.mine:not([hidden]) .rank')?.textContent).toBe(String(rank));
+    const button = root.querySelector<HTMLButtonElement>('.division-toggle')!;
+    button.click();
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    expect(ranks()).toEqual([1,2,3,4,5,6,7,8]);
+    button.click();
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    expect(ranks()).toEqual(initial);
+  });
   it('the division name goes to Standings', async () => {
     const a = link(await drawHome(), home.divisionName);
     expect(a.getAttribute('href')).toBe('#/standings');
@@ -95,6 +114,19 @@ describe('Home results and week strip', () => {
     expect(score.querySelector('.rl')?.textContent).toBe('OTL');
     expect(score.getAttribute('aria-label')).toContain(atHome ? '2 vs ' : '2 at ');
     expect(score.getAttribute('aria-label')).toMatch(/3 SO$/);
+  });
+
+  it('keeps the final and the last five playable after the last fixture', async () => {
+    const root = document.createElement('div');
+    const last = { ...home.last!, home: 'VAN', away: 'SEA', score: { home: 2, away: 4 } };
+    const client = { get: async () => ({ ...home, matchup: null, last }) };
+    await homePage({ ...app, client } as unknown as App, root);
+    const link = root.querySelector('.final-matchup')!;
+    expect(link.getAttribute('href')).toBe('#/game/' + encodeURIComponent(last.id));
+    expect([...link.querySelectorAll('.fixture strong')].map(e => e.textContent)).toEqual(['SEA', '4', 'VAN', '2']);
+    expect(root.querySelector('.ng-top .rl')?.textContent).toBe('L');
+    expect(root.querySelectorAll('.form-five a')).toHaveLength(home.last5.games.length);
+    expect(root.querySelector('.lineup-link')?.getAttribute('href')).toBe('#/lines');
   });
 
   it('keeps Sim to outside the scrolling days and clears it on Escape', async () => {
