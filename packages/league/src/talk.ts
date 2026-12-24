@@ -6,16 +6,17 @@
 import { clean } from './said';
 import { TUNING } from './tuning';
 import type { Feeling } from './scout-bits';
-import type { Deal, LeagueState } from './types';
+import type { Deal, LeagueState, Said } from './types';
 import { addDays, dayNumber } from './util';
 
 export type PersonId = string;
+export const playerTalkId = (id: string): PersonId => 'player:' + id;
 /**
  * `near` and `gone`: a scout while another team picks (a man of his still there as the GM's pick comes near; one just taken). The other GMs (trade-talk.ts): `offer` his call with a
  * deal; `proposal` the GM's deal put to him; `answer` his answer to a proposal, or his word after the GM took his offer; `ask` the GM asking what a man would take or who he is
  * moving; `packages` what a man would take; `moving` the men he would move.
  */
-export type MsgKind = 'trip' | 'again' | 'asked' | 'reply' | 'draft' | 'after' | 'near' | 'gone' | 'me' | 'offer' | 'proposal' | 'answer' | 'ask' | 'packages' | 'moving';
+export type MsgKind = 'trip' | 'again' | 'asked' | 'reply' | 'draft' | 'after' | 'near' | 'gone' | 'me' | 'offer' | 'proposal' | 'answer' | 'ask' | 'packages' | 'moving' | 'resign';
 export type Choice = { key: string; label: string };
 /** A trade as it was when said: `gives` and `gets` are `assetText` lines of `deal.gives` / `deal.gets`; `offer` the id in `trade.offers` when it is an offer to the GM. */
 export type TradeCard = { deal: Deal; gives: string[]; gets: string[]; offer?: number };
@@ -33,6 +34,8 @@ export type Message = {
   knew?: { seen: number; sure: 'low' | 'medium' | 'high' };
   /** Said in the off-season: the league has no summer clock, so `date` is the season's last day all summer; the page shows "summer" for it. */
   off?: true;
+  /** Both sides of a re-signing exchange. The summer clock is separate from the calendar. */
+  resign?: { season: string; day: number; topic: Said };
   /** A GM's trade talk (trade-talk.ts): one card for an offer, a proposal or a counter; up to three for packages. */
   cards?: TradeCard[];
   /** The man the GM asked about. */
@@ -44,8 +47,12 @@ export type Message = {
   /** A scout's `draft` line of an older save that the pick was early for his man (Task 15): wait for a later pick (`next`) or move down (`down`). Read, never written now (Task 17). */
   early?: 'next' | 'down';
 };
-export type MemoKind = 'heard' | 'sentBack' | 'tookHis' | 'passedHis' | 'tookHisBust' | 'asked';
-export type Memo = { date: string; what: MemoKind; about?: string; weight: number };
+export type MemoKind = 'heard' | 'sentBack' | 'tookHis' | 'passedHis' | 'tookHisBust' | 'asked' | 'resign';
+export type Memo = {
+  date: string; what: MemoKind; about?: string; weight: number;
+  /** Facts the player can refer to after the summer's market is cleared and the original messages scroll out. */
+  negotiation?: { team: string; season: string; topic: Said; years?: number; signed?: boolean };
+};
 /** A scout's call: who, how he felt, the date of the letter that feeling stood in, where the man went; `said` the words of that letter as the GM read them (absent in an older save). */
 export type Call = { scout: PersonId; prospect: string; name: string; feeling: Feeling; date: string; pick: { year: number; round: number; overall: number; team: string }; said?: string };
 export type TalkState = { next: number; messages: Message[]; memory: Record<PersonId, Memo[]>; calls: Call[] };
@@ -82,19 +89,17 @@ export function say(st: LeagueState, m: Omit<Message, 'id' | 'date'>): LeagueSta
   return { ...st, talk: { ...t, next: t.next + 1, messages: capped([...t.messages, msg]) } };
 }
 
-/** A GM's thread (trade-talk.ts): his messages have their own cap. */
-const isGm = (m: Message): boolean => m.who.startsWith('gm:');
-/** The messages kept: the newest `TUNING.talk.gm.cap` of the GMs' threads and the newest `TUNING.talk.cap` of the rest, each on its own, in their order. */
+// A summer of negotiations should not evict active scout letters or trade offers.
 function capped(list: Message[]): Message[] {
-  let gm = 0, rest = 0;
-  for (const m of list) if (isGm(m)) gm++; else rest++;
-  let dropGm = Math.max(0, gm - TUNING.talk.gm.cap), dropRest = Math.max(0, rest - TUNING.talk.cap);
-  if (dropGm === 0 && dropRest === 0) return list;
-  return list.filter((m) => {
-    if (isGm(m)) { if (dropGm > 0) { dropGm--; return false; } return true; }
-    if (dropRest > 0) { dropRest--; return false; }
-    return true;
-  });
+  const bucket = (m: Message) => m.who.startsWith('gm:') ? 'gm' : m.who.startsWith('player:') ? 'player' : 'scout';
+  const left = { gm: TUNING.talk.gm.cap, player: TUNING.talk.cap, scout: TUNING.talk.cap };
+  if (list.length <= Math.min(left.gm, left.player, left.scout)) return list;
+  const kept: Message[] = [];
+  for (let i = list.length - 1; i >= 0; i--) {
+    const m = list[i]!;
+    if (left[bucket(m)]-- > 0) kept.push(m);
+  }
+  return kept.reverse();
 }
 
 /** One person's messages, oldest first. */

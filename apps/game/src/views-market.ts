@@ -3,7 +3,7 @@
  * with who signed and left, and the news lines of signings. Everything is made from the league state on each request: the page stores nothing of it.
  */
 import {
-  askAfterTalks, askToday, mayClause, moodOf, preferredYears, wantsOf, buyOutCost, cannotSign, capNext, capRoomOf, gmHeld, gmStanding, firstSeasonOf, groupOf, lowerOf, marketHit, marketProblems, nextSeasonLabel, nextUpper, upperFor, TUNING,
+  playerTalkId, askAfterTalks, askToday, mayClause, moodOf, preferredYears, wantsOf, buyOutCost, cannotSign, capNext, capRoomOf, gmHeld, gmStanding, firstSeasonOf, groupOf, lowerOf, marketHit, marketProblems, nextSeasonLabel, nextUpper, upperFor, TUNING,
   type ClubState, type GmOffer, type LeaguePlayer, type LeagueState, type LostReason, type Mood, type OfferStand, type ResignTalk, type Said, type Want,
 } from '@hockey/league';
 import { addDays } from './format';
@@ -103,6 +103,7 @@ export function contractsView(st: LeagueState): ContractsView {
         thinking: t?.thinking === undefined ? null : { years: t.thinking.terms.years, capHit: t.thinking.terms.capHit, clause: t.thinking.clause ?? null },
         canOffer: resign ? closed === null && t?.offered !== day && t?.thinking === undefined : true,
         canTalk: resign && closed === null && t?.talked !== day,
+        ...(resign && st.talk ? { thread: playerTalkId(p.id) } : {}),
         closed,
         say: resign ? SAY_LABEL.map(([key, label]) => ({ key, label, on: !said.includes(key) && (key !== 'last' || (t?.last !== undefined && t.thinking === undefined)) })) : [],
         clauses: mayClause(st, p) ? ['NTC', 'NMC'] : [],

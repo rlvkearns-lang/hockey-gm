@@ -2,6 +2,7 @@
 import prospectsJson from '@hockey/data/prospects.json';
 import { beforeAll, describe, expect, it } from 'vitest';
 import {
+  emptyTalk, loadFromJson, markRead, marketSim, playerTalkId, saveToJson, say, standingWith, startNextSeason, threadOf, unreadCount,
   advanceMarket, askAfterTalks, draftSim, mayClause, moodOf, needOf, newLeague, offerResign, openSummer, setDraftAuto, simUntil, skipResign, talkResign, TUNING, wantsOf,
   type GivenClause, type LeaguePlayer, type LeagueState, type ProspectsFile, type Terms,
 } from '../src/index';
@@ -485,5 +486,86 @@ describe('a last offer to a man who is thinking', () => {
     // The next morning he has answered, and an offer then refused lets the last offer be said.
     const morning = nextDay(thinking);
     expect(talkOf(morning, A.p.id)?.thinking).toBeUndefined();
+  });
+});
+
+describe('player conversations during re-signing', () => {
+  const reload = (s: LeagueState) => loadFromJson(saveToJson(s), leagueFile(), undefined, file);
+  const inTalk = (s: LeagueState): LeagueState => ({ ...s, talk: emptyTalk() });
+
+  it('remembers the player’s own answer after reload, with one reply per valid action and no change to the deal', () => {
+    const { st, p } = find((s, x) => !wantsOf(s, x).includes('winning'));
+    const id = playerTalkId(p.id);
+    const before = inTalk(st);
+    expect(() => talkResign(before, p.id, 'last')).toThrow('No offer made');
+    expect(threadOf(before, id)).toHaveLength(0);
+    const asked = talkResign(before, p.id, 'wants');
+    expect(asked.market).toEqual(talkResign(st, p.id, 'wants').market);
+    const messages = threadOf(asked, id);
+    expect(messages.map(m => m.from)).toEqual(['me', 'them']);
+    expect(messages[1]!.about).toEqual({ id: p.id, name: p.name });
+    expect(messages[1]!.resign).toEqual({ season: st.season, day: 1, topic: 'wants' });
+    expect(unreadCount(asked)).toBe(1);
+    expect(() => talkResign(asked, p.id, 'stay')).toThrow('Already talked today');
+    const read = markRead(reload(asked), id);
+    expect(unreadCount(read)).toBe(0);
+    const follow = talkResign(nextDay(read), p.id, 'direction');
+    const thread = threadOf(follow, id);
+    expect(thread).toHaveLength(4);
+    const term = prefer(st, p) === 1 ? 'one year' : prefer(st, p) + ' years';
+    expect(thread[1]!.text).toContain(term);
+    expect(thread[3]!.text).toContain(term);
+    expect(thread[3]!.resign!.day).toBe(2);
+    expect(thread[3]!.date).toBe(thread[1]!.date);
+    expect(follow.talk!.memory[id]).toHaveLength(2);
+    expect(standingWith(follow, id)).toBe(0);
+    expect(threadOf(follow, 'player:another')).toHaveLength(0);
+    expect(threadOf(before, id)).toHaveLength(0);
+    expect(talkResign(st, p.id, 'wants').talk).toBeUndefined();
+  });
+
+  it('remembers the actual decision on a last offer, including a deal whose market conversation has been cleared', () => {
+    const { st, p } = find((s, x) => moodOf(s, x.id) >= 0 && !saysYes(s, x, 1));
+    const id = playerTalkId(p.id);
+    const close = { years: prefer(st, p), capHit: Math.ceil((1 - R.last) * needOf(st, p) / step) * step };
+    const thinking = offerResign(inTalk(st), p.id, close);
+    expect(() => talkResign(thinking, p.id, 'last')).toThrow('He is thinking');
+    expect(threadOf(thinking, id)).toHaveLength(0);
+    const yes = talkResign(nextDay(thinking), p.id, 'last');
+    expect(talkOf(yes, p.id)).toBeUndefined();
+    expect(yes.talk!.memory[id]![0]!.negotiation!.signed).toBe(true);
+    expect(threadOf(yes, id)[0]!.text).toContain('$' + close.capHit / 1_000_000 + 'M');
+    const no = talkResign(offerResign(inTalk(st), p.id, share(st, p, 0.9)), p.id, 'last');
+    expect(talkOf(no, p.id)!.broke).toBe(true);
+    expect(no.talk!.memory[id]![0]!.negotiation!.signed).toBe(false);
+    expect(threadOf(no, id)[1]!.text).not.toEqual(threadOf(yes, id)[1]!.text);
+  });
+
+  it('preserves history across quick sim and rollover, even as other messages expire', () => {
+    const p = userOf(world).players.find(x => x.expiring)!;
+    const id = playerTalkId(p.id);
+    const plain = talkResign(world, p.id, 'wants');
+    const saved = talkResign(inTalk(world), p.id, 'wants');
+    const after = startNextSeason(marketSim(reload(saved), { staff: true }));
+    const without = startNextSeason(marketSim(plain, { staff: true }));
+    expect(after.market!.talks).toEqual([]);
+    expect(after.clubs).toEqual(without.clubs);
+    expect(after.schedule).toEqual(without.schedule);
+    expect(threadOf(after, id)).toEqual(threadOf(saved, id));
+    let full = say(after, { who: 'scout', from: 'them', kind: 'trip', text: 'A report.' });
+    for (let i = 0; i < TUNING.talk.cap; i++) {
+      full = say(full, { who: 'player:another', from: 'them', kind: 'resign', text: 'A reply.' });
+    }
+    expect(threadOf(full, 'scout')).toHaveLength(1);
+    expect(threadOf(full, id)).toHaveLength(0);
+    const recalled = reload(full).talk!.memory[id]!;
+    expect(recalled).toEqual(saved.talk!.memory[id]);
+    // A later negotiation with this player uses his own earlier request, even
+    // when the original conversation has fallen out of the visible inbox.
+    const later = inTalk({ ...world, season: after.season });
+    later.talk!.memory[id] = recalled;
+    const again = talkResign(later, p.id, 'wants');
+    const years = prefer(world, p);
+    expect(threadOf(again, id)[0]!.text).toContain(years === 1 ? 'one year' : years + ' years');
   });
 });

@@ -587,7 +587,7 @@ export type ExpiringRow = {
   askMove: number;
   /** An offer he answers tomorrow. */
   thinking: { years: number; capHit: number; clause: 'NTC' | 'NMC' | null } | null;
-  canOffer: boolean; canTalk: boolean;
+  canOffer: boolean; canTalk: boolean; thread?: string;
   /** Will not talk today / until free agency. */
   closed: 'today' | 'fa' | null;
   say: { key: Said; label: string; on: boolean }[];
@@ -751,7 +751,11 @@ export type TalkLine = {
   /** A GM's line: what it is (`offer`, `proposal`, `answer`, `ask`, `packages`, `moving`), the trade cards it carries, what he decided, the man asked about, the men he would move. Absent on a scout's line. */
   kind?: string; cards?: CardView[]; yes?: boolean; reason?: string; about?: { id: string; name: string }; men?: { id: string; name: string; wants: string }[];
 };
-export type TalkThreadView = { who: string; name: string; job: string; lines: TalkLine[] };
+export type TalkThreadView = {
+  who: string; name: string; job: string; lines: TalkLine[];
+  /** Current re-signing controls only. Past messages remain after the window closes. */
+  resign?: Pick<ExpiringRow, 'id' | 'say' | 'canTalk'> & { day: number; auto: boolean };
+};
 /** After `talkRead`, `talkAnswer`, `talkAsk`: the summary (the unread number), and why nothing was done when it was refused. */
 export type TalkReply = { summary: Summary; refused?: string; /** `talkAsk`: the scout asked. */ who?: string };
 /** After `talkAi`: whether the words were kept. */

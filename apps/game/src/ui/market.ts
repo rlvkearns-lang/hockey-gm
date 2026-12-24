@@ -2,9 +2,9 @@
  * What the Contracts and Free agents pages share: running a market command (the save and the top bar follow its reply; a refusal is a short label in the
  * page), the offer form (years, cap hit in millions, a button), and the band's cells. Labels and numbers only.
  */
-import type { Terms } from '@hockey/league';
+import type { Said, Terms } from '@hockey/league';
 import { capM } from '../format';
-import type { MarketReply } from '../protocol';
+import type { ExpiringRow, MarketReply } from '../protocol';
 import { autosave } from '../store';
 import type { App } from './app';
 import { h } from './dom';
@@ -21,6 +21,14 @@ export async function runMarket(app: App, ask: () => Promise<MarketReply>, then:
     app.status(`Not done: ${(e as Error).message}`);
     return null;
   }
+}
+
+/** Both ways into the same conversation use today's permissions from Contracts. */
+export function resignChoices(row: Pick<ExpiringRow, 'canTalk' | 'say'>, off: boolean, send: (key: Said) => void): HTMLButtonElement[] {
+  return row.say.map(s => h('button', {
+    type: 'button', class: 'mini', 'data-act': 'say-' + s.key, disabled: off || !row.canTalk || !s.on,
+    onclick: () => send(s.key),
+  }, s.label));
 }
 
 /** The cap hit a number of millions stands for: a multiple of 25,000. */

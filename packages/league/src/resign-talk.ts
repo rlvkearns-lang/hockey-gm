@@ -3,6 +3,7 @@
  * of the men who think overnight. A man's personality never leaves this package: `wantsOf` is for a view to read only after "wants" was said to him.
  * Streams: `market:wants:<want>`, `market:resignday:<season>`, `market:think:<season>:<day>`.
  */
+import { playerTalkId, remember, say, type Memo } from './talk';
 import { streamOf } from './growth';
 import { personalityOf } from './makeup';
 import { cannotSign, gmStanding, signTo, upperFor } from './market';
@@ -160,7 +161,15 @@ export function answerThinking(state: LeagueState): LeagueState {
 const SAID: Said[] = ['wants', 'direction', 'stay', 'last'];
 
 /** Says one thing to one of the GM's expiring men (the re-signing window only): one talk a man a day, each thing once a summer. */
-export function talkResign(st: LeagueState, playerId: string, say: Said): LeagueState {
+export function talkResign(st: LeagueState, playerId: string, topic: Said): LeagueState {
+  // Resolve first. Rejected commands, reads and reloads cannot create a conversation.
+  const result = negotiate(st, playerId, topic);
+  if (!st.talk) return result;
+  const p = userOf(st).players.find(x => x.id === playerId)!;
+  return exchange(st, result, p, topic);
+}
+
+function negotiate(st: LeagueState, playerId: string, say: Said): LeagueState {
   const m = marketOf(st);
   if (m.step !== 'resign') throw new Error('Not in the re-signing window');
   if (!SAID.includes(say)) throw new Error('Nothing to say');
@@ -205,4 +214,92 @@ export function talkResign(st: LeagueState, playerId: string, say: Said): League
     return { ...signed, market: { ...mm, talks: mm.talks.filter((t) => t.player !== playerId), unqualified: mm.unqualified.filter((x) => x !== playerId) } };
   }
   return putTalk(st, { ...withoutKeys(base, ['thinking']), broke: true });
+}
+
+const yearsWord = (years: number): string => years === 1 ? 'one year' : years + ' years';
+
+// Only use the two priorities after the GM asks about them. The term and
+// any earlier offer belong to this negotiation, not a future view of it.
+function priorities(first: Want, second: Want, term: string): string {
+  const lead: Record<Want, string> = {
+    staying: 'I’d rather be back in this room.',
+    winning: 'I want a shot at the Cup.',
+    money: 'The number has to be right.',
+    term: 'I’m looking for ' + term + ' on this one.',
+  };
+  const rest: Record<Want, string> = {
+    staying: 'I’d like to do it here.',
+    winning: 'I want to be playing in May, too.',
+    money: 'I’m looking for a fair number, too.',
+    term: 'Can we make it ' + term + '?',
+  };
+  return lead[first] + ' ' + rest[second];
+}
+
+function exchange(st: LeagueState, result: LeagueState, p: LeaguePlayer, topic: Said): LeagueState {
+  const who = playerTalkId(p.id);
+  const { userClub: team, season } = st;
+  const day = Math.max(1, marketOf(st).day);
+  const old = talkOf(st, p.id);
+  const next = talkOf(result, p.id);
+  const history = (st.talk?.memory[who] ?? []).flatMap(m => m.negotiation?.team === team ? [m.negotiation] : []);
+  const last = history.at(-1);
+  const asked = history.slice().reverse().find(m => m.topic === 'wants');
+  const negotiation: NonNullable<Memo['negotiation']> = { team, season, topic };
+  let question: string;
+  let reply: string;
+  switch (topic) {
+    case 'wants': {
+      const years = preferredYears(p, st);
+      const term = yearsWord(years);
+      const [first, second] = wantsOf(st, p);
+      negotiation.years = years;
+      question = asked?.years
+        ? 'Last time we talked term you wanted ' + yearsWord(asked.years) + '. Where are you now?'
+        : 'What do you need from us on this deal?';
+      reply = priorities(first, second, term);
+      if (first !== 'term' && second !== 'term') reply += ' I’m thinking ' + term + '.';
+      break;
+    }
+    case 'direction': {
+      question = last?.topic === 'last' && last.signed === false
+        ? 'We couldn’t get there on my last offer. Can we talk about where this team is headed?'
+        : 'How do you feel about where this team is headed?';
+      if (next?.ease !== old?.ease) reply = 'We’ve got a shot here. I can come down a bit to keep this group together.';
+      else if (next?.mood !== undefined && next.mood < moodOf(st, p.id)) reply = 'How long before we’re in it again? That’s a lot of hockey to give up waiting.';
+      else if (asked?.season === season && asked.years) reply = 'I’m looking at ' + yearsWord(asked.years) + ' here. Where do you see me fitting in?';
+      else if (old?.counter) reply = 'I’d like to hear the plan, but we’re still apart on that offer.';
+      else if (st.offseason?.champion === team) reply = 'We just won the Cup. How much of this group can you keep?';
+      else if (st.offseason?.finalist === team) reply = 'We got to the Final. What do you think we were missing?';
+      else {
+        const loss = st.playoffs?.series.find(s => s.winner && s.winner !== team && (s.high === team || s.low === team));
+        const winner = st.clubs.find(c => c.id === loss?.winner);
+        reply = winner ? 'What do we need to get past the ' + winner.name + ' next time?' : 'What’s going to get us into the playoffs next year?';
+      }
+      break;
+    }
+    case 'stay': {
+      question = last?.season === season && last.topic === 'direction'
+        ? 'Given where we’re headed, could you come down a bit to stay?'
+        : 'Would you take a little less to stay here?';
+      if (next?.off === day + 1) reply = 'You’re asking me to give up money to stay? I need a couple days.';
+      else if (asked?.season === season && asked.years && old?.counter) reply = 'I can come off my counter if we’re still talking ' + yearsWord(asked.years) + '.';
+      else if (asked?.season === season && asked.years) reply = 'I can move a bit. Can we keep it at ' + yearsWord(asked.years) + '?';
+      else reply = old?.counter ? 'I could come off that counter a bit. What can you do?' : 'I can give a little on the number. Send me something.';
+      break;
+    }
+    case 'last': {
+      const { terms: { years, capHit }, clause } = old!.last!;
+      const protection = clause === 'NTC' ? ' with a no-trade clause' : clause === 'NMC' ? ' with a no-move clause' : '';
+      negotiation.signed = next === undefined;
+      question = 'I can do ' + yearsWord(years) + ' at $' + (capHit / 1_000_000) + 'M a year' + protection + '. That’s as far as I can go.';
+      reply = negotiation.signed ? 'All right. Let’s get it signed.' : 'That won’t work for me. Let’s leave it there.';
+      break;
+    }
+  }
+  const context = { who, about: { id: p.id, name: p.name }, resign: { season, day, topic } };
+  const sent = say(result, { ...context, kind: 'me', from: 'me', text: question });
+  const answered = say(sent, { ...context, kind: 'resign', from: 'them', text: reply });
+  // Remember the conversation without assigning an extra mood or changing his asking price.
+  return remember(answered, who, { what: 'resign', weight: 0, negotiation });
 }

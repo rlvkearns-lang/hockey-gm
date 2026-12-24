@@ -1,5 +1,5 @@
 /** Shared by the contracts and free-agent screen tests: the closed season, a worker handler on it, and an app whose client carries the market's commands. Not part of the page. */
-import type { ContractsView, FreeAgentsView, MarketReply, Request, Summary } from '../protocol';
+import type { ContractsView, FreeAgentsView, MarketReply, Request, Summary, TalkReply } from '../protocol';
 import type { App } from './app';
 import { setClubTags } from './dom';
 import { rig, saves } from './test-rig';
@@ -26,6 +26,7 @@ export function market(at: 'resign' | 'fa' = 'resign', json: string = closedSeas
     client: {
       get: async (view: unknown) => r.call({ type: 'get', view } as never),
       offerResign: (player: string, terms: unknown, clause?: string) => m({ type: 'offerResign', player, terms, ...(clause === undefined ? {} : { clause }) } as never),
+      talkRead: (who: string) => ask<TalkReply>({ type: 'talkRead', who }),
       talkResign: (player: string, say: string) => m({ type: 'talkResign', player, say } as never),
       qualify: (player: string, on: boolean) => m({ type: 'qualify', player, on }),
       buyOut: (player: string) => m({ type: 'buyOut', player }),
