@@ -13,6 +13,8 @@
   :root:not([data-theme="light"]) .pl-banner[data-banner-team="VAN"] {background:#002f6c}
   :root:not([data-theme="light"]) .pl-banner[data-banner-team="MTL"] {background:#af1e2d}
 }
+/* Short and long views share the same horizontal origin on desktop. */
+html {scrollbar-gutter:stable}
 /* boot focuses the route title to announce navigation. Keep the ring on controls. */
 .page h1[tabindex="-1"]:focus {outline:none}
 .mast {display:none}
@@ -54,9 +56,13 @@
   .mast .wordmark {font:700 29px var(--serif); margin-right:clamp(8px,12vw - 85px,90px)}
   .mast .inbox {margin-left:auto;margin-right:clamp(0px,24vw - 210px,152px);white-space:nowrap}
 }
-/* Let the live result use the space above the title so Advance doesn't move the week. */
-.status-home:has(+ main > .page-home) {max-width:1440px;margin-inline:auto;min-height:26px;padding-top:3px}
-.status-home + main:has(> .page-home) {padding-top:0}
+/* Use the existing top gutter for updates instead of moving the page for six seconds.
+   Lineup moves the live region into its own toolbar and retains normal main padding. */
+.status-home:has(> .status) {max-width:1440px;margin-inline:auto;min-height:26px;padding-top:3px}
+.status-home:has(> .status) + main {display:flow-root;padding-top:0}
+@media (max-width:700px) {
+  .status-home:has(> .status) {min-height:20px;padding-top:1px}
+}
 .ng-top :is(.season-tag,.round-tag) {font:700 14px var(--sans);color:var(--accent);white-space:nowrap;padding-top:3px}
 .ng-top .round-tag {white-space:normal;text-align:right;text-wrap:balance}
 .home-grid .ng-top h2 {text-wrap:balance}
@@ -127,7 +133,7 @@
 .home-grid .col .r-div {grid-template-columns:minmax(0,1fr) repeat(5,10%)}
 .home-grid .col .r-div[hidden] {display:none}
 .home-grid .r-div .rank {display:inline-block;min-width:1.6ch;color:var(--muted);font-size:.85em}
-.division-toggle {border:0;background:transparent;color:var(--accent);padding:5px 8px;font:700 13px/1.2 var(--sans)}
+.division-toggle {min-width:54px;border:0;background:transparent;color:var(--accent);padding:5px 8px;font:700 13px/1.2 var(--sans)}
 .division-toggle:hover {background:var(--raised)}
 .home-grid .col .r-pl {grid-template-columns:1fr repeat(4,12%)}
 .home-grid .labels,.club-rates {text-transform:uppercase; font-size:11px; color:var(--muted)}
@@ -247,7 +253,6 @@
 }
 /* Short landscape phones leave more space for the matchup above the bottom tabs. */
 @media(min-width:660px) and (max-width:900px) and (max-height:480px) {
-  .status-home:not(.has-status):has(+ main > .page-home) {min-height:8px}
   .club-title h1 {font-size:23px}
   .club-title,.club-title + .week-wrap {margin-bottom:6px}
   .week-wrap .week .wd {min-height:48px;padding-block:3px;gap:2px}
@@ -278,7 +283,7 @@
   .lineup-link,.home-jumps a {font-size:17px;font-weight:700}
   .home-grid .col .labels {font-weight:700}
   .club-rates {font:700 12px/1.3 var(--sans)}
-  .status-home:has(+ main > .page-home),.topbar .bar,body main {--page-gutter:clamp(32px,2.78vw,40px);padding-inline:var(--page-gutter)}
+  .status-home:has(> .status),.topbar .bar,body main {--page-gutter:clamp(32px,2.78vw,40px);padding-inline:var(--page-gutter)}
   .club-title ~ .home-grid:not(.more-home) {gap:18px min(3vw,43px)}
   .home-grid .col .next-game {padding:26px}
   .home-grid .fixture {margin-block:17px;gap:20px}
@@ -339,13 +344,13 @@
   .lines .tray .chip-pot {margin-left:0}
 }
 .even-board .chip-name {font:700 15px var(--sans)}
-.even-board .chip-last {font:600 13px var(--mono); word-spacing:2px}
+.lines .even-board .line-text {font:600 13px var(--mono); word-spacing:2px}
 .even-board .goalie-chip:not(.rotate) {
   display:grid; grid-template-columns:40px minmax(0,1fr); align-content:center; column-gap:10px;
 }
 .even-board .goalie-chip .logo {grid-area:1/1/3/2; align-self:center; width:38px; height:38px}
 .even-board .goalie-chip :is(.chip-row,.chip-sub,.keeper-role) {grid-column:2}
-.even-board .goalie-chip > :is(.keeper,.chip-last) {grid-column:1/-1;white-space:normal}
+.even-board .goalie-chip > .line-readout {grid-column:1/-1;order:2}
 .even-board .goalie-rates {font:600 16px var(--mono)}
 .line-bench summary {padding:12px 0; font-weight:600; color:var(--accent); cursor:pointer}
 .even-board .group-head {margin-bottom:6px}
@@ -389,15 +394,7 @@
 main:has(> .page-player) {padding-top:0}
 .page-player > .back {margin:0}
 .page-player > .back a {display:inline-flex;align-items:center;min-height:44px;padding-right:16px}
-/* Keep the live sim result beside Back, reserving separate rows on phones. */
-@media(min-width:660px) {
-  .status-home.has-status:has(+ main > .page-player) {
-    max-width:1440px; margin:0 auto -44px; padding-block:0; height:44px; max-height:none;
-    display:flex; justify-content:flex-end; align-items:center;
-  }
-  .status-home:has(+ main > .page-player) .status {max-width:60%}
-  .page-player > .back a {max-width:40%;overflow-wrap:anywhere}
-}
+.page-player > .back a {max-width:100%;overflow-wrap:anywhere}
 @media(min-width:1151px){
   .pl-profile .pl-photo {width:132px;height:112px}
 }
@@ -709,7 +706,7 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 /* Performance trade builder */
 .page-trades .page-head {margin-bottom:6px}
 .page-trades .tr-tabs {gap:0; font:700 clamp(15px,1.19vw,17px) var(--sans)}
-.tr-toolbar {display:flex; align-items:center; flex-wrap:wrap; gap:0 18px; margin-bottom:clamp(14px,2vw,28px); border-bottom:1px solid var(--line)}
+.tr-toolbar {display:flex; align-items:flex-start; flex-wrap:wrap; gap:0 18px; margin-bottom:clamp(14px,2vw,28px); border-bottom:1px solid var(--line)}
 .tr-toolbar .tr-tabs {border:0; margin:0}
 .tr-toolbar .tr-partner {margin:0 0 0 auto}
 .tr-toolbar a:is(:hover,:focus-visible) {background:var(--hover);outline-offset:-3px}
@@ -877,7 +874,6 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .tr-deal .tr-problem,.tr-deal .tr-clause {padding-block:4px}
 }
 @media(min-width:921px) and (max-height:750px) {
-  .page-trades:has(#trade-build:not([hidden])) {margin-top:-12px}
   .tr-deal .tr-caps {padding-block:0}
   .tr-deal .tr-asset {padding-block:4px}
   .tr-deal .tr-budget {padding-top:4px}
@@ -956,9 +952,15 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .home-grid .col :is(.r-div,.r-pl):not(.labels) {min-height:36px;padding-block:5px}
 }
 
+/* Both sides contribute to the size, even when the contract wraps on phones. */
+.line-readout {display:grid;grid-template-columns:minmax(0,1fr);align-items:center;min-width:0}
+.line-readout > * {grid-area:1/1;min-width:0}
+.line-readout > [aria-hidden=true] {visibility:hidden;pointer-events:none}
+.line-readout .line-text {white-space:normal;overflow-wrap:anywhere;color:var(--accent)}
+.lines .line-text {font:500 12px/1.4 var(--mono);word-spacing:normal}
 /* Lineup totals share a baseline across players regardless of name length. */
 .lines .line-totals {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;width:100%}
-.lines .line-totals .chip-last {display:contents}
+.line-totals .stat-parts {display:contents}
 .lines .line-stat {display:flex;flex-wrap:wrap-reverse;align-items:baseline;gap:3px;font:600 14px/1.3 var(--mono);color:var(--text)}
 .lines .line-stat small {order:-1;color:var(--muted);font:500 10px var(--sans)}
 .lines .line-totals:not(.keeper) .line-stat:last-child strong {color:var(--accent)}
@@ -1081,20 +1083,20 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 }
 
 /* Lineup unit navigation and coach controls */
-.lineup-head .chips-phase[hidden] {display:none}
+.lineup-head .chips-phase[hidden] {display:inline-flex;visibility:hidden}
 .page-head.lineup-head {justify-content:flex-start;gap:6px 12px}
 .lineup-head .page-team-date {order:1;margin-left:auto}
 .lineup-head .tabs {margin-left:clamp(4px,3vw,44px)}
 .lineup-head .line-details {background:none;color:var(--muted);padding:7px 12px;font:500 13px var(--sans)}
-.lineup-head .line-details[aria-pressed=true] {border-color:var(--accent);color:var(--accent)}
+.lineup-head .line-details:enabled[aria-pressed=true] {border-color:var(--accent);color:var(--accent)}
 .lineup-head .lines-bar {display:flex;flex:1 0 100%;order:2;flex-wrap:wrap;align-items:center;gap:6px 18px;border-bottom:1px solid var(--line);padding:0;margin:0}
 .lines-bar .profile-nav {flex:1 1 auto;min-width:0;max-width:100%;margin:0;border:0;column-gap:clamp(12px,3vw,42px)}
 .lines-bar #all-coach {background:none;border:0;color:var(--accent);font-weight:600;padding:10px 0}
 .lines-bar #all-coach:disabled {color:var(--muted);opacity:1}
-.lines-bar .status:empty {display:none}
 .lineup-head .seg button,.lineup-head .line-details,.lines-bar #all-coach {min-height:44px}
 .lines-bar .profile-nav button {min-width:44px;min-height:44px;font:700 clamp(14px,1.19vw,17px) var(--sans)}
-.lines-bar .status {min-width:0;white-space:normal;overflow-wrap:anywhere}
+/* Keep the coach reset and unit tabs still when feedback appears and expires. */
+.lineup-head .lines-bar .status {flex:0 0 100%;min-width:0;min-height:1.3em;white-space:normal;overflow-wrap:anywhere}
 .scratch-list .group-head {margin-bottom:12px}
 .scratch-list a {color:var(--accent)}
 .scratch-row {display:grid;grid-template-columns:2fr 1fr 2fr auto;gap:16px;align-items:center;margin-bottom:8px;padding:12px 16px;background:var(--raised);border-radius:7px}
@@ -1102,7 +1104,6 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 .even-board .wing-label {display:none}
 .even-board .keeper-role {color:var(--accent);font:500 14px var(--sans);order:1}
 .even-board .goalie-chip.scratched .keeper-role {color:var(--loss)}
-.even-board .goalie-chip > :is(.keeper,.chip-last) {order:2}
 .even-board .goalie-chip .chip-row {margin-bottom:0}
 .even-board .goalie-chip.rotate .chip-style {white-space:normal;overflow-wrap:anywhere}
 .even-board .goalie-chip .chip-sub {flex-wrap:wrap}
@@ -1110,7 +1111,23 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 .compact-lines .even-board :is(.slot-body,.goalies) :is(.chip-extra,.chip-sub) {display:none}
 /* Keep the rating in its own column when a long name wraps. */
 .compact-lines .even-board :is(.slot-body,.goalie-chip) .chip-row {flex-wrap:nowrap}
-.compact-lines .even-board .chip-meta strong {font:600 17px var(--serif);color:var(--text)}
+/* Anchor overall beside the name. Position, hand and age have their own row. */
+.lines .chip-meta strong {font:600 16px/1.2 var(--serif);font-variant-numeric:tabular-nums;color:var(--text)}
+.lines .chip-row.full-face {
+  display:grid;
+  grid-template-columns:max-content minmax(0,1fr) max-content;
+  align-items:baseline;
+  gap:3px 5px;
+}
+.lines .full-face .chip-name {grid-area:1/1/2/3;justify-self:start;max-width:100%}
+.lines .full-face .chip-meta {display:contents}
+.lines .full-face .chip-meta strong {grid-area:1/3;justify-self:end}
+.lines .full-face .chip-extra:first-child {grid-area:2/1}
+.lines .full-face .chip-extra:last-child {grid-area:2/2/3/4;white-space:normal}
+.lines .full-face .chip-tag {grid-column:1/-1}
+.lines .chip-sub .chip-style {white-space:normal;overflow-wrap:anywhere}
+.lines button.chip.locked {border-left-width:1px}
+.lines button.chip.locked:not(.picked,.drop) {box-shadow:inset 3px 0 var(--accent)}
 .compact-lines .even-board :is(.slot-body,.goalies) .chip-name {font-size:clamp(16px,1.3vw,19px)}
 .compact-lines .even-board .slot-body button.chip {gap:6px;padding:7px 12px;min-height:54px;justify-content:space-between}
 .compact-lines .even-board .slot-body .chip-last {white-space:normal}
@@ -1126,9 +1143,16 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 }
 .compact-lines .even-board .keeper .line-stat {font-size:19px;gap:3px}
 .compact-lines .even-board .slot-body button.chip:not(:hover,.picked,.drop,.scratched,.off,[aria-pressed=true]) {border-color:transparent}
-.compact-lines .even-board .slot-body {gap:0;background:var(--raised);border-radius:7px}
+/* Taking over from the coach removes the locks. Keep each player's column intact. */
+.lines .slot-body {--lock-width:30px}
+@media (max-width:700px) {
+  .lines .slot-body {--lock-width:40px}
+}
+.lines .slot-body .lock {width:var(--lock-width)}
+.lines .slot-body:not(:has(.lock))::after {content:"";flex:0 0 var(--lock-width)}
+.compact-lines .even-board .slot-body {--lock-width:40px;gap:0;background:var(--raised);border-radius:7px}
 .compact-lines .even-board .lock:not(.on):not(:hover) {border-color:transparent}
-.compact-lines .even-board .slot-body:has(.lock) button.chip {padding-right:4px}
+.compact-lines .even-board .slot-body button.chip {padding-right:4px}
 @media(min-width:1000px) {
   .even-board .wing-label {display:inline}
   .even-board .pos-code {display:none}
@@ -1206,7 +1230,6 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .page-head.lineup-head {gap:6px 8px}
   .lineup-head .seg button,.lineup-head .line-details {padding-inline:6px}
   .lineup-head .lines-bar .profile-nav {justify-content:space-between;gap:0}
-  .lineup-head .lines-bar .status {flex:1 1 42%;text-align:right}
   .even-board .group+.group {margin-top:16px}
   .even-board .unit-label {font-size:16px}
 }
@@ -1222,13 +1245,11 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .lineup-head #all-coach span {display:block}
   .lines-bar .profile-nav button {padding:0 2px}
   .scratch-row {grid-template-columns:minmax(0,1fr) auto;gap:8px}
-  .scratch-row .line-totals {grid-column:1/-1;grid-row:2}
+  .scratch-row .line-readout {grid-column:1/-1;grid-row:2}
   .scratch-row .chip-meta {grid-column:1;grid-row:3}
   .scratch-row .dress {grid-row:1;grid-column:2}
-  .scratch-row > .chip-last {grid-column:1/-1}
   .even-board .slot-body .chip-row {flex-wrap:wrap;gap:4px}
   .compact-lines .even-board .slot-body button.chip {padding-left:8px;gap:4px}
-  .compact-lines .even-board .lock {width:40px}
   .even-board .slot.off {display:grid;grid-template-columns:auto minmax(0,1fr)}
   .even-board .slot.off .oop {grid-column:2}
 }
@@ -1239,7 +1260,6 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .compact-lines .even-board .goalie-chip .keeper {margin-top:16px}
   .even-board .group-head {border-color:var(--line); padding-bottom:5px}
   .even-board .slots-defence .unit {padding-top:0}
-  .even-board .chip-meta strong {font:600 15px var(--serif); color:var(--text)}
   .even-board .unit-label {font:600 15px var(--serif); color:var(--muted)}
   .even-board .slot-body button.chip {gap:3px;padding:8px 12px}
   .even-board .slots-defence .unit {gap:5px}
@@ -1270,7 +1290,7 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   }
   .compact-lines .even-board .slot-body button.chip {padding:6px;gap:4px}
   .compact-lines .even-board .slot-body .chip-name {font-size:15px}
-  .compact-lines .even-board .lock {width:40px;min-height:40px}
+  .compact-lines .even-board .lock {min-height:40px}
 }
 @media (680px <= width < 1000px) {
   .compact-lines .even-board .slots {padding-top:18px}
@@ -1292,6 +1312,7 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   }
   .compact-lines .even-board .slot-body {position:relative}
   .compact-lines .even-board .slot-body .lock {position:absolute;top:0;right:0}
+  .compact-lines .even-board .slot-body:not(:has(.lock))::after {display:none}
   /* The lock has its own tap area above the name, even when the slot is empty. */
   .compact-lines .even-board .slot-body button.chip {position:relative;padding:39px 4px 6px}
   .compact-lines .even-board .slot-body .chip-meta {position:absolute;left:30px;top:0;display:flex;align-items:center;height:40px}

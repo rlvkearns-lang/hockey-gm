@@ -254,27 +254,34 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
     const totals = phase === 'playoffs' ? o.playoffs : o;
     return `SV% ${totals?.svPct || '—'} · GAA ${totals?.gaa || '—'}`;
   };
-  const statRow = (o: LineOption) => {
-    const parts = lastParts(o, side, phase);
-    if (side === 'contract' || parts[0] === '—') return h('span', { class: 'chip-last' }, parts.join(' · '));
+  // Size the card to its tallest readout. Only the selected one is visible or announced.
+  const readout = (o: LineOption, mode: Phase | 'contract') => {
+    const selected = mode === (side === 'contract' ? side : phase);
+    const parts = mode === 'contract' ? lastParts(o, 'contract') : lastParts(o, 'stats', mode);
+    const hidden = selected ? null : 'true';
+    if (mode === 'contract' || parts[0] === '—') {
+      return h('span', { class: selected ? 'line-text chip-last' : 'line-text', 'aria-hidden': hidden }, parts.join(' · '));
+    }
     const goalie = o.position === 'G';
-    const totals = phase === 'playoffs' ? o.playoffs : o;
+    const totals = mode === 'playoffs' ? o.playoffs : o;
     const cell = (value: string, label: string) => h('span', { class: 'line-stat' },
       h('strong', null, value), h('small', null, label));
-    const stats = h('span', { class: 'chip-last' }, ...parts.flatMap((part, index) => {
+    const stats = h('span', { class: selected ? 'stat-parts chip-last' : 'stat-parts' }, ...parts.flatMap((part, index) => {
       const [value, label] = part.split(' ');
       return [index ? h('span', { hidden: true }, ' · ') : null, cell(value!, label ? ' ' + label : '')];
     }));
-    return h('span', { class: goalie ? 'line-totals keeper' : 'line-totals' }, stats,
+    return h('span', { class: goalie ? 'line-totals keeper' : 'line-totals', 'aria-hidden': hidden }, stats,
       goalie && parts.length < 3 ? cell('—', 'SV%') : null,
       goalie ? cell(totals?.gaa || '—', 'GAA') : null);
   };
+  const statRow = (o: LineOption) => h('span', { class: 'line-readout' },
+    readout(o, 'regular'), v.hasPlayoffs ? readout(o, 'playoffs') : null, readout(o, 'contract'));
   const chipName = (o: LineOption | undefined, fallback: string, compact: boolean) => {
     if (!o) return h('span', { class: 'chip-name' }, fallback);
     return h('span', { class: 'chip-name', 'data-go': o.id, title: o.name }, compact ? initialName(o.name) : o.name);
   };
   const chipFace = (o: LineOption | undefined, fallback: string, compact: boolean, ...tags: (Node | null)[]) => [
-    h('span', { class: 'chip-row' }, chipName(o, fallback, compact), o === undefined ? null : h('span', { class: 'chip-meta' }, ...faceMeta(o)), ...tags),
+    h('span', { class: o && !compact ? 'chip-row full-face' : 'chip-row' }, chipName(o, fallback, compact), o === undefined ? null : h('span', { class: 'chip-meta' }, ...faceMeta(o)), ...tags),
     o?.style || o?.potential ? h('span', { class: 'chip-sub' }, h('span', { class: 'chip-style' }, o.style ?? ''), o.potential ? potStars(o.potential.stars, o.potential, 'chip-pot') : null) : null,
     o === undefined ? null : statRow(o),
   ];
@@ -418,7 +425,7 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
   }
 
   function draw(): void {
-    details.hidden = unitView !== 'even' && unitView !== 'all';
+    details.disabled = unitView !== 'even' && unitView !== 'all';
     body.classList.toggle('compact-lines', !expanded);
     lineup = lineupOf(v);
     const groups = v.groups.map(groupPanel);
@@ -446,7 +453,7 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
       notes ?? '',
       unitView === 'scratches' ? scratches() : scratched.length === 0 ? '' : h('p', { class: 'small' }, h('b', null, 'Scratched: '), ...scratched.flatMap((o, i) => [i > 0 ? ', ' : '', playerLink(o.id, o.name, o.position)])),
       even, special);
-    if (key !== null) (body.querySelector(key) as HTMLElement | null)?.focus();
+    if (key !== null) body.querySelector<HTMLElement>(key)?.focus({ preventScroll: true });
   }
 
   // Swipe: a quick sideways flick anywhere on the lines area flips the side. Not during or after a chip drag or a hold.

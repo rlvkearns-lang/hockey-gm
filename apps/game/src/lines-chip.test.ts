@@ -197,6 +197,50 @@ describe('the swipe', () => {
 });
 
 describe('Lineup overview', () => {
+  it('keeps the same overall on both sides of each card and across team, player and trade views', async () => {
+    await open(0);
+    const roster = await client().get({ kind: 'roster' });
+    const trades = await client().get({ kind: 'trades', with: null });
+    const ratings = new Map(roster.rows.map(r => [r.id, r.overall]));
+    for (const row of trades.mine.players) {
+      expect(row.asset.kind).toBe('player');
+      if (row.asset.kind === 'player') expect(row.player!.ovr).toBe(ratings.get(row.asset.id));
+    }
+    const goalie = $('.goalie-chip[data-goalie]:not([data-goalie=""])')!.dataset.goalie!;
+    for (const id of [chip('forwards', 0, 0).dataset.player!, chip('defence', 0, 0).dataset.player!, goalie]) {
+      expect((await client().get({ kind: 'player', id })).overall).toBe(ratings.get(id));
+      expect((await client().get({ kind: 'playerCard', id })).overall).toBe(ratings.get(id));
+    }
+    for (const expanded of [false, true]) {
+      if (expanded) $('.line-details')!.click();
+      for (const button of $$('.chips-switch button')) {
+        button.click();
+        const cards = $$('.chip[data-player]:not([data-player=""]), .goalie-chip[data-goalie]:not([data-goalie=""])');
+        expect(cards.length).toBeGreaterThan(20);
+        for (const card of cards) {
+          const id = card.dataset.player ?? card.dataset.goalie!;
+          expect(card.querySelector('.chip-meta strong')!.textContent).toBe(String(ratings.get(id)));
+          expect(card.querySelectorAll('.line-readout > :not([aria-hidden])')).toHaveLength(1);
+          expect(card.querySelector('.line-readout > [aria-hidden=true]')).not.toBeNull();
+          expect(card.querySelector('.chip-last')!.closest('[aria-hidden=true]')).toBeNull();
+        }
+      }
+    }
+  });
+
+  it('keeps Details in the toolbar when a unit already shows full names', async () => {
+    await open(0);
+    const details = $<HTMLButtonElement>('.line-details')!;
+    details.click();
+    for (const unit of $$('.lines-bar .profile-nav button')) {
+      unit.click();
+      expect($('.line-details')).toBe(details);
+      expect(details.hidden).toBe(false);
+      expect(details.disabled).toBe(!['Even strength', 'All'].includes(unit.getAttribute('aria-label')!));
+      expectDetails(true);
+    }
+  });
+
   async function revisitLineup(): Promise<void> {
     location.hash = '#/home';
     await until(() => $('.home-grid'));
