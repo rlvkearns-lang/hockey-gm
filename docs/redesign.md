@@ -16,7 +16,7 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [x] Compare PR #1 bd82ae1 and latest season. Preserve panels, cap bars, offers, block, history and trade actions.
 - [x] Trades, Offers, Trade block, Find a trade and History. Checked mixed packages, retained salary, projected cap, simultaneous offers and the actual offer visible on return from profiles.
 - [ ] Recheck Shop and Acquire, multi-player offers, portraits and public prospect estimates after the gameplay changes reach season. Keep the existing scouting limits.
-- [x] All AGENTS checks and standalone delivery at 5b5594a. Redesign PR #2 targets season and remains unmerged.
+- [x] All AGENTS checks and standalone delivery at 8356519. Redesign PR #2 targets season and remains unmerged.
 - [ ] Repeat checks on the final integrated build before marking #2 ready.
 
 ## Routes
@@ -575,5 +575,6 @@ Checks below cover the visual pass and desktop and phone navigation. Open depend
 - [x] Compared Home with Performance p. 1 and Lineup with Team-Colours p. 3. Compared Pettersson and Suzuki against Team-Colours pp. 1–2 with both logos and photos. Kept the return link, all extra profile tabs and Hits and Blocks. The three panels now sit together at 981–1100 px. At 1024 px the Vancouver overview ended at 790 px instead of 1315 px. Phone navigation uses the available row width and a 44 px back link.
 - [x] Checked 36 profiles including the longest name from each team at 15 widths from 320 to 1440 px. All 540 layouts passed overflow checks. Opened skater and goalie tabs by touch at 320 px. Confirmed light high contrast and the portrait preference.
 - [x] NHL returned real 336 × 336 PNGs for Pettersson, Suzuki and Rossi through the configured proxy in an isolated browser with its test CA. No proxy settings shipped. The trade picker showed Rossi’s photo, tapping it selected him and the selection survived a profile visit. Offline and logo-only profiles showed the crest.
-- [x] Offline install, workspace typecheck, diff check and build:single passed. Hockey-GM-December-24-Profiles.html matches the build byte for byte. Tested that copy with a new Vancouver season, simulation, live profiles and the phone trade picker. Full suite results follow separately.
+- [x] Offline install, workspace typecheck, diff check and build:single passed. Hockey-GM-December-24-Profiles.html matches the build byte for byte. Tested that copy with a new Vancouver season, simulation, live profiles and the phone trade picker.
+- [x] At 8356519 all 1,119 league and 1,261 game tests passed with two workers, no retries or assertion changes. Rechecked both branches and open PRs after testing. No new season changes.
 - [ ] Keep #2 in draft. #1 panels and cap bars are represented. #3 roadmap, #4 packages and portraits, #5 overlapping integration, #6 draft order, #7 search and #8 re-signing conversations remain open. Recheck affected routes after season receives changes. Still no line or pair chemistry score from gameplay.
