@@ -1387,53 +1387,114 @@ main:has(.page-prospects,.page-draft) {padding-inline:var(--pad)}
   .staff-nums .switch {grid-column:1/-1}
 }
 
-/* Messages keep their date, unread count and waiting mark in both list widths. */
+/* Talk uses the same thread list in the inbox and next to an open conversation. */
+.page-talk {--talk-top:80px}
+.talk-filters {display:flex;gap:6px;margin:10px 0}
+.talk-filters button {
+  flex:1;max-width:96px;min-height:44px;border:1px solid var(--line);border-radius:8px;
+  color:var(--muted);font:600 14px var(--sans)
+}
+.talk-filters button:hover {background:var(--hover);color:var(--text)}
+.talk-filters button[aria-pressed=true] {
+  background:color-mix(in srgb,var(--accent) 10%,var(--bg));color:var(--accent);border-color:currentColor
+}
+.page-talk .talk-list {display:grid;grid-template-columns:minmax(0,1fr);border-top:1px solid var(--line)}
 .page-talk .talk-row {
-  grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:5px 14px;
-  border:0; padding:16px; color:var(--text)
+  grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:4px 10px;
+  padding:13px 10px 13px 14px;color:var(--text)
 }
+.page-talk .talk-row.waiting {box-shadow:inset 3px 0 var(--accent)}
+.page-talk .talk-row[aria-current] {background:color-mix(in srgb,var(--accent) 10%,var(--raised))}
 .talk-portrait {
-  display:grid;place-items:center;width:44px;height:44px;border-radius:50%;overflow:hidden;
-  font:600 16px var(--serif);color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--bg))
+  display:grid;place-items:center;width:38px;height:38px;border-radius:50%;overflow:hidden;
+  font:600 15px var(--serif);color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,var(--raised))
 }
-.talk-portrait .logo {width:54px;height:36px;max-width:none;grid-area:1/1;justify-self:center}
+.talk-portrait .logo {width:46px;height:auto;max-width:none;grid-area:1/1;justify-self:center}
 .talk-row .talk-portrait {grid-column:1;grid-row:1/3}
-.talk-row .talk-who {grid-column:2;grid-row:1;overflow-wrap:anywhere}
-.talk-row .talk-date {grid-column:3;grid-row:1;justify-self:end}
-.talk-row .talk-count {grid-column:3;grid-row:2;justify-self:end}
-.talk-row .talk-last {grid-column:2;grid-row:2;font-size:14px}
-.page-talk > .talk-list {margin-top:20px;max-width:none}
-.page-talk .thread-head {display:flex;align-items:center;gap:14px;padding-bottom:18px;border-bottom:1px solid var(--line)}
-.thread-head .talk-portrait {width:54px;height:54px;font-size:20px;flex:none}
-.thread-head h1 {font:600 clamp(24px,2.6vw,36px)/1.16 var(--serif);overflow-wrap:anywhere}
+.talk-row .talk-who {display:grid;grid-template-columns:minmax(0,1fr);grid-area:1/2;gap:4px}
+.talk-row :is(.talk-name,.talk-job) {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.talk-row .talk-name {font-size:16px}
+.talk-row .talk-job,.page-talk .thread-job {font:600 11px/1.3 var(--sans);text-transform:uppercase;letter-spacing:.04em}
+.talk-row .talk-date {grid-area:1/3;justify-self:end;align-self:start;line-height:20px}
+.talk-row .talk-count {grid-area:2/3;justify-self:end}
+.talk-row .talk-last {grid-area:2/2;font-size:14px}
+.page-talk > .talk-list {margin-top:16px;max-width:none}
+.talk-conversation {min-width:0}
+.talk-head {background:var(--bg);border-bottom:1px solid var(--line);margin-bottom:16px}
+.talk-head .back {margin:0}
+.talk-head .back a {display:inline-flex;align-items:center;min-height:44px;padding-inline:10px;margin-left:-10px;font-size:14px}
+.page-talk .thread-head {display:flex;align-items:center;gap:14px;padding-bottom:16px;margin:0}
+.thread-head .talk-portrait {width:50px;height:50px;font-size:19px;flex:none}
+.thread-head .talk-portrait .logo {width:60px}
+.thread-head h1 {font:600 clamp(24px,2.3vw,32px)/1.16 var(--serif);overflow-wrap:anywhere}
 .thread-head h1 a {color:inherit}
 .thread-head h1 a:hover {color:var(--accent)}
-.page-talk .talk-sidebar h2 {font:600 26px var(--serif);text-transform:none;letter-spacing:0;color:var(--text)}
-.page-talk .talk-sidebar .talk-row {gap:6px 10px;padding:14px}
-.page-talk .talk-sidebar .talk-row[aria-current] {background:color-mix(in srgb,var(--accent) 13%,var(--raised))}
-.page-talk .tl-choices {display:grid;grid-template-columns:minmax(0,1fr)}
-.page-talk .tl-choices button.tb {
-  text-align:left;min-height:42px;white-space:normal;padding:10px 14px;
-  font:600 14px var(--sans);color:var(--accent);border-radius:8px;
+.page-talk .thread {margin-inline:auto;gap:18px}
+.page-talk .tl-date {align-self:stretch;text-align:center;color:var(--muted);font:600 12px/1.5 var(--sans);text-transform:uppercase;margin:8px 0}
+.page-talk .tl-date.repeated {display:none}
+.page-talk .tl-said {width:fit-content;max-width:78%}
+.page-talk .tl-text {
+  font:400 16px/1.45 var(--sans);border-radius:14px 14px 14px 3px;padding:12px 16px;
+  background:var(--raised);box-sizing:border-box
 }
+.page-talk .tl-me .tl-text {
+  font-size:15px;max-width:100%;border:0;border-radius:14px 14px 3px 14px;
+  background:color-mix(in srgb,var(--accent) 17%,var(--raised))
+}
+.page-talk .tl-man {font-weight:600;color:var(--accent);padding:6px 0}
+.page-talk .tl-choices {
+  display:grid;grid-template-columns:minmax(0,1fr);gap:0;margin-top:4px;
+  border:1px solid var(--line);border-radius:10px
+}
+.page-talk .tl-choices button.tb {
+  text-align:left;min-height:46px;white-space:normal;padding:10px 16px;border:0;border-radius:0;
+  font:600 15px/1.4 var(--sans);color:var(--accent);background:transparent
+}
+.page-talk .tl-choices button:first-of-type {border-radius:9px 9px 0 0}
+.page-talk .tl-choices button:last-of-type {border-bottom-left-radius:9px;border-bottom-right-radius:9px}
+.page-talk .tl-choices button.tb + button {border-top:1px solid var(--line)}
 .page-talk .tl-choices button.tb:hover {background:var(--raised)}
+.page-talk .tl-choices .tl-status:not(:empty) {padding:10px 16px}
+.page-talk .tc-foot button {min-height:44px;flex:1;font:600 14px var(--sans);padding-inline:8px;border-radius:6px}
+.page-talk .tl-men li {justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line)}
+.talk-sidebar {display:none}
 @media(min-width:901px){
-  .page-talk > .talk-list {gap:0;border-top:1px solid var(--line)}
-  .page-talk > .talk-list .talk-row {
-    grid-template-columns:auto minmax(190px,22%) minmax(0,1fr) 100px 30px;
-    border-radius:0;background:transparent;border-bottom:1px solid var(--line)
+  .talk-layout {display:grid;grid-template-columns:290px minmax(0,1fr);gap:28px}
+  .talk-sidebar {
+    display:flex;flex-direction:column;position:sticky;top:var(--talk-top);
+    max-height:calc(100dvh - var(--talk-top) - 56px);align-self:start
   }
-  .page-talk > .talk-list .talk-row:hover {background:var(--raised)}
-  .page-talk > .talk-list .talk-who {flex-direction:column;gap:4px}
+  .talk-sidebar .talk-list {position:relative;overflow-y:auto;overscroll-behavior:contain}
+  .page-talk .talk-sidebar h2 {margin:0 0 8px;font:600 26px var(--serif);text-transform:none;letter-spacing:0;color:var(--text)}
+  .talk-conversation {border-left:1px solid var(--line);padding-left:28px}
+  .page-talk > .talk-list .talk-row {
+    grid-template-columns:auto minmax(190px,22%) minmax(0,1fr) 100px 30px;gap:16px;padding:16px
+  }
   .page-talk > .talk-list .talk-portrait {grid-row:1}
   .page-talk > .talk-list .talk-last {grid-area:1/3;font-size:16px}
-  .page-talk > .talk-list .talk-date {grid-area:1/4}
+  .page-talk > .talk-list .talk-date {grid-area:1/4;align-self:center}
   .page-talk > .talk-list .talk-count {grid-area:1/5}
 }
+@media(max-width:900px){
+  .page-talk {--talk-top:63px}
+  .talk-head {margin-top:-12px}
+  .page-talk .tl {scroll-margin-bottom:84px}
+}
+/* On small phones the navigation bar scrolls away with the document. */
+@media(max-width:700px){
+  .page-talk {--talk-top:0px}
+}
+@media(min-width:901px) and (max-height:360px){
+  .talk-sidebar {position:static;max-height:300px}
+}
 @media(max-width:480px){
-  .page-talk .talk-row {gap:6px 10px;padding:12px}
+  .page-talk .tl-said {max-width:92%}
+  .page-talk .tl-text {padding:10px 13px}
   .talk-row .talk-portrait {width:36px;height:36px;font-size:14px}
-  .talk-row .talk-portrait .logo {width:44px;height:auto}
+}
+@media(min-height:620px){
+  body:not(:has(#ticker-panel.expanded)) .talk-head {position:sticky;top:var(--talk-top);z-index:2}
+  .talk-conversation :is(a,button) {scroll-margin-top:calc(var(--talk-top) + 128px)}
 }
 
 /* Start, navigation and league history */
@@ -1577,11 +1638,3 @@ main:has(.page-prospects,.page-draft) {padding-inline:var(--pad)}
 .page-club .roster-board .side .panel h2 {margin:0 0 6px}
 .page-club .roster-board .side.after-roster {order:1}
 .page-club .club-lines {margin-bottom:16px}
-
-/* Constrain the bubble once so short replies fit on one line. */
-.page-talk .tl-said {width:fit-content;max-width:100%}
-.page-talk .tl-me .tl-said {max-width:90%}
-.page-talk .tl-me .tl-text {max-width:100%}
-.page-talk .talk-list {grid-template-columns:minmax(0,1fr)}
-.page-talk .talk-row .talk-last {white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
-.page-talk .tl-choices button.tb {min-height:44px}

@@ -65,6 +65,30 @@ describe('a new game', () => {
 });
 
 describe('the list', () => {
+  it('filters conversations across the inbox and sidebar without opening a hidden thread or changing the reader', async () => {
+    const rg = ready();
+    rg.call({ type: 'whoMoving', team: 'TOR' });
+    const unread = summaryOf(rg).unread;
+    const inbox = await page(talkPage, rg.app);
+    const visible = (root: HTMLElement) => $$(root, '.talk-list li:not([hidden]) a').map((a) => a.dataset.who);
+    const choose = (root: HTMLElement, label: string) =>
+      $$(root, '.talk-filters button').find((b) => text(b) === label)!.click();
+    choose(inbox, 'GMs');
+    expect(visible(inbox)).toContain('gm:TOR');
+    expect(visible(inbox).every((who) => who?.startsWith('gm:'))).toBe(true);
+    expect(summaryOf(rg).unread).toBe(unread);
+    const root = await page(talkPage, rg.app, ['gm:TOR']);
+    expect(visible(root)).toEqual(visible(inbox));
+    const heading = $(root, 'h1');
+    choose(root, 'Scouts');
+    expect(visible(root)).not.toContain('gm:TOR');
+    expect(visible(root).length).toBeGreaterThan(0);
+    expect($(root, 'h1')).toBe(heading);
+    expect(text($(root, '.talk-filters [aria-pressed=true]'))).toBe('Scouts');
+    choose(root, 'All');
+    expect(visible(root)).toEqual(lists(rg).map((t) => t.who));
+  });
+
   it('shows each person newest first: name, job, the start of his last line, its date, a dot and the count when unread', async () => {
     const rg = ready();
     const all = lists(rg);

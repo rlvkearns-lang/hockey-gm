@@ -353,7 +353,14 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     syncStatusHome(); // a page that took the status line into its own row leaves the home empty
     document.title = `${TITLES[r] ?? 'Hockey GM'} · Hockey GM`;
     if (stepped !== null) { try { window.scrollTo(0, stepped.scroll); } catch { /* not every host scrolls */ } }
-    else if (!keepScroll) { try { window.scrollTo(0, 0); } catch { /* not every host scrolls */ } }
+    else if (!keepScroll) {
+      try {
+        window.scrollTo(0, 0);
+        // A new conversation starts at its latest message, once both panes are mounted.
+        // Back/Forward restore the previous position instead, even when it was zero.
+        root.querySelector('[data-open-at-end]')?.lastElementChild?.scrollIntoView?.({ block: 'end' });
+      } catch { /* not every host scrolls */ }
+    }
     if (stepped !== null && !reducedMotion()) {
       // Back enters from the left, forward from the right (the CSS drops the motion under reduced motion).
       const cls = stepped.dir < 0 ? 'slide-back' : 'slide-fwd';
