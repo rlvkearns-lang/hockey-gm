@@ -408,8 +408,8 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .page-standings .standings:not(.expanded) table.data td:is(.strong,:last-child) {font-weight:600}
   .page-standings .standings:not(.expanded) td.club-col {padding-block:5px}
   .page-standings .standings:not(.expanded) .has-logo .logo {width:64px;height:54px;margin-inline:-7px}
-  :is(.page-standings,.page-schedule) .page-team-date {gap:clamp(30px,6vw,100px);font-size:16px;letter-spacing:.05em}
-  :is(.page-standings,.page-schedule) .page-team-date .logo {width:72px;height:48px}
+  :is(.page-standings,.page-schedule,.page-trades) .page-team-date {gap:clamp(30px,6vw,100px);font-size:16px;letter-spacing:.05em}
+  :is(.page-standings,.page-schedule,.page-trades) .page-team-date .logo {width:72px;height:48px}
 }
 [data-density="compact"] .page-standings .standings table.data :is(th,td) {padding-block:4px}
 [data-density="compact"] .page-standings .standings:not(.expanded) .has-logo .logo {height:25px}
@@ -447,7 +447,7 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 .tr-team-choice .tc-name::after {content:" ▾"; color:var(--muted); font-size:.6em}
 .tr-identity .tr-step {border:none; background:none; width:28px; font:600 24px var(--sans); color:var(--muted)}
 .tr-identity .tr-step:hover,.tr-team-choice:hover .tc-name {color:var(--accent)}
-.tr-box .tr-asset [data-act=remove] {background:none; border:none; font-size:20px; color:var(--muted); padding:0; min-height:36px}
+.tr-box .tr-asset [data-act=remove] {background:none; border:none; font-size:20px; color:var(--muted); padding:0; min-height:44px}
 .tr-box .tr-asset [data-act=remove]:hover {color:var(--loss)}
 .tr-box .tr-asset .tr-retain[hidden],.tr-caps [data-kept][hidden] {display:none}
 .tr-kept {color:var(--accent); white-space:nowrap}
@@ -459,11 +459,14 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 .tr-caps summary::-webkit-details-marker {display:none}
 .tr-caps [data-kept] {order:1; flex-basis:100%; justify-content:flex-start}
 .tr-caps [data-kept] .tr-cap-k {margin-right:0}
-.tr-caps .tr-balance {margin:0 0 0 auto; flex:0 1 345px; padding:0; border:0; min-width:0}
+.tr-caps .tr-balance {margin:0 0 0 auto; flex:0 1 300px; padding:0; border:0; min-width:0; display:grid; grid-template-columns:auto 1fr; align-items:center; gap:0 18px}
 .tr-caps .tr-bar,.tr-caps .tr-bar u {height:4px}
-.tr-caps .tr-bar {margin-top:6px}
+.tr-caps .tr-bar {margin-top:6px;grid-column:1/-1}
+.tr-balance-label,.tr-caps .tr-balance .mono-line {font:600 15px var(--sans)}
 .tr-caps .tr-balance-row {gap:6px}
-.tr-deal .tr-buttons button {min-height:44px; padding-inline:22px}
+.tr-deal .tr-buttons button {min-height:44px; padding-inline:22px;font:600 16px var(--sans)}
+.tr-deal .tr-buttons button:not(.primary,[data-act=clear]) {background:var(--hover);border-color:transparent}
+.tr-deal .tr-buttons button:not(.primary):hover {color:var(--accent)}
 .tr-deal .tr-buttons .primary::after {content:"  ›"}
 .tr-deal .tr-problem,.tr-deal .tr-clause {padding:8px 0; border:0; margin:0}
 .tr-deal .tr-problem,.tr-deal .tr-clause.blocks {color:var(--loss)}
@@ -478,50 +481,67 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 .tr-partner [data-act=gm-thread]::after {content:"  ›"}
 .tr-deal .tr-box {border:0; border-radius:10px; padding:clamp(14px,2vw,28px)}
 .tr-box .tr-side-head {display:flex; align-items:center; justify-content:flex-start; gap:16px; margin:0 0 18px}
-.tr-box .tr-side-head > .logo {width:112px; height:78px; margin-inline:-14px; object-fit:contain}
+.tr-box .tr-side-head > .logo {width:120px; height:88px; margin-inline:-18px; object-fit:contain}
 .tr-side-head .tc-name {display:block; font:600 clamp(21px,2.2vw,32px)/1.25 var(--serif); overflow-wrap:anywhere}
 .tr-identity {min-width:0; flex:1}
-.tr-side-head .tr-add {margin:0; font:600 18px var(--sans); text-transform:none}
+.tr-side-head .tr-add {display:flex;align-items:center;justify-content:flex-end;min-height:44px;min-width:58px;margin:0; font:600 18px var(--sans); text-transform:none}
 .tr-side-head h2,.tr-asset-labels,.tr-package-total {color:var(--muted); font:500 12px var(--mono); text-transform:uppercase; letter-spacing:.04em}
-.tr-box :is(.tr-asset-labels,.tr-asset) {display:grid; grid-template-columns:minmax(0,1fr) 14% 17% 11% 36px; gap:4px 8px; align-items:center; border-bottom:1px solid var(--line); padding-block:12px}
-.tr-box .tr-asset b {font:600 17px var(--sans)}
-.tr-asset :is(.tr-term,.tr-hit,em) {font:500 14px var(--mono)}
+.tr-box :is(.tr-asset-labels,.tr-asset) {display:grid; grid-template-columns:minmax(0,1fr) 15% 21% 44px; gap:4px 8px; align-items:center; border-bottom:1px solid var(--line); padding-block:12px}
+.tr-box .tr-asset b {font:600 clamp(16px,1.32vw,20px)/1.15 var(--sans)}
+.tr-asset .tr-sub {display:flex;flex-wrap:wrap;gap:3px 12px;line-height:1.2}
+.tr-worth {white-space:nowrap}
+.tr-asset .tr-worth em {font:inherit;color:var(--text)}
+.tr-box :is(.tr-term,.tr-asset-labels span:nth-child(2)) {text-align:center}
+.tr-box :is(.tr-hit,.tr-asset-labels span:last-child) {text-align:right}
+.tr-asset :is(.tr-term,.tr-hit) {font:600 clamp(14px,1.15vw,18px) var(--sans);font-variant-numeric:tabular-nums}
+.tr-asset .tr-term {color:var(--muted)}
 .tr-package-total {text-align:right; margin:12px 0}
 .tr-package-total .tr-val {font-size:16px; color:var(--text)}
 .tr-box .tr-budget {padding-top:12px}
-.tr-budget .tr-cap .win {font:600 21px var(--serif); color:var(--accent)}
+.tr-budget .tr-cap[data-team] .tr-cap-k {font:400 16px var(--sans)}
+.tr-budget .tr-cap[data-team] :is(.win,.loss) {font:600 21px var(--serif)}
+.tr-budget .tr-cap .win {color:var(--accent)}
 .tr-deal .tr-big {font-size:19px}
 .tr-deal .tr-buttons {align-items:center; justify-content:flex-end}
-.tr-buttons [data-act=clear] {order:-1; margin-right:auto; border-color:transparent; background:none}
+.tr-deal .tr-buttons [data-act=clear] {order:-1; padding-inline:0 14px; color:var(--muted); margin-right:auto; border-color:transparent; background:none}
 .tr-buttons .primary {order:1}
 @media(max-width:920px){
   .tr-deal .tr-boxes {grid-template-columns:minmax(0,1fr)}
   .tr-caps .tr-balance {flex-basis:100%}
 }
 @media(max-width:560px){
-  .tr-box .tr-side-head > .logo {width:60px; height:46px; margin-inline:-6px}
-  .page-trades .tr-tabs {font-size:14px;gap:0 14px}
-  .tr-identity .tr-step {width:24px; height:40px}
+  .tr-deal .tr-boxes {gap:12px}
+  .tr-box .tr-side-head > .logo {width:64px; height:46px; margin-inline:-8px}
+  .tr-toolbar {display:grid;grid-template-columns:1.15fr 1fr 1.1fr;gap:0 6px;font-size:14px}
+  .tr-toolbar .tr-tabs {display:contents;font-size:inherit}
+  .tr-toolbar .tr-tabs a,.tr-toolbar .tr-partner a {min-height:44px;display:flex;align-items:center;justify-content:center;padding:4px;text-align:center}
+  .tr-toolbar .tr-partner {padding:0; margin:0; justify-content:stretch}
+  .tr-partner [data-act=gm-thread] {flex:1}
+  .tr-partner [data-act=gm-thread]::before {content:"Talk"}
+  .tr-partner [data-act=gm-thread]::after {margin-left:6px}
+  .tr-partner .tr-gm-name {display:none}
+  .tr-identity .tr-step {width:32px; height:44px}
+  .tr-team-choice {min-height:44px;display:flex;align-items:center}
   .tr-team-choice .tc-name {font-size:18px}
-  .tr-deal .tr-caps {gap:4px 16px}
+  .tr-deal .tr-caps {gap:4px 16px;padding-block:8px 16px}
   .tr-caps :is(summary,[data-act=retention]) {font-size:14px}
-  .tr-deal .tr-buttons button {padding-inline:8px}
+  .tr-deal .tr-buttons button {padding-inline:8px;font-size:14px;flex:1 1 120px}
+  .tr-deal .tr-buttons [data-act=clear] {flex:0 0 auto;padding:0 8px}
   .tr-box .tr-asset-labels {display:none}
-  .tr-asset :is(.tr-term,.tr-hit,em) {font-size:13px}
-  .tr-asset em::before {content:"Val "; font:400 12px var(--sans); color:var(--muted)}
   .tr-box .tr-side-head {gap:8px; margin-bottom:8px}
-  .tr-side-head .tr-add {font-size:15px}
-  .tr-box :is(.tr-asset-labels,.tr-asset) {grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) 36px}
-  .tr-box .tr-asset .tr-piece {grid-column:1/4}
-  .tr-box .tr-asset button[data-act=remove] {grid-column:4; grid-row:1}
-  .tr-asset .tr-term {grid-column:1}
-  .tr-box .tr-cap {row-gap:8px}
-  .tr-deal .tr-buttons button {flex:1 1 120px}
-}
-@media(max-width:435px){
-  .page-trades .tr-tabs {max-width:310px}
+  .tr-side-head .tr-add {font-size:15px;min-width:46px}
+  .tr-box .tr-asset {grid-template-columns:minmax(0,1fr) auto 44px;gap:3px 6px;padding-block:8px}
+  .tr-box .tr-piece {grid-row:1/3}
+  .tr-box .tr-asset button[data-act=remove] {grid-column:3;grid-row:1/3}
+  .tr-asset .tr-hit {grid-column:2;grid-row:1;align-self:end}
+  .tr-box .tr-asset .tr-term {grid-column:2;grid-row:2;align-self:start;text-align:right;font-size:12px}
+  .tr-budget .tr-cap[data-team] .tr-cap-k {font-size:14px}
+  .tr-budget .tr-cap[data-team] :is(.win,.loss) {font-size:18px}
+  .tr-box .tr-budget {font-size:12px}
 }
 @media(max-width:365px){
+  .tr-caps .tr-balance {column-gap:8px}
+  .tr-caps .tr-diff {font-size:12px}
   .tr-team-choice .tc-name {font-size:16px}
   .tr-team-choice .tc-name::after {content:none}
 }
@@ -543,11 +563,11 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 @media(min-width:921px){
   .tr-deal .tr-box {padding-block:20px}
   .tr-deal .tr-boxes {gap:24px}
-  .tr-deal .tr-side-head {margin-bottom:8px}
+  .tr-deal .tr-side-head {margin-bottom:4px}
   .tr-deal .tr-asset .tr-retain {grid-column:2/-1; grid-row:2; justify-self:end}
   .tr-deal .tr-box {min-height:clamp(320px,26vw,390px)}
   .tr-deal .tr-assets {margin-bottom:8px}
-  .tr-box .tr-asset {padding-block:9px}
+  .tr-box .tr-asset {padding-block:7px}
   .tr-box .tr-asset-labels {padding-block:10px}
   .tr-deal .tr-buttons {margin-top:22px;gap:16px}
 }
@@ -556,6 +576,35 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 .tr-add-row .tr-vbar {flex:0 0 calc(100% - 4.5em);max-width:none}
 @container trade-assets (width < 900px) {
   .tr-add-row .tr-add-value {font-size:12px;width:clamp(88px,26vw,116px)}
+}
+
+/* Find a trade keeps the offer controls above the independently scrolling packages. */
+.tr-sheet .tr-sheet-box {background:var(--bg);border-radius:12px}
+.tr-sheet-head {border-bottom:1px solid var(--line);padding-bottom:8px}
+.tr-sheet-head h2 {font:600 clamp(16px,2vw,22px) var(--serif);text-transform:none;letter-spacing:normal}
+.tr-sheet-head button {flex:0 0 44px;width:44px;height:44px;padding:0;font-size:22px;border-radius:6px}
+.tr-sheet-head [data-act=found-close] {background:none;border-color:transparent}
+.tr-sheet-head button:enabled:hover {color:var(--accent);background:var(--hover)}
+.tr-found .tr-found-head .logo {width:60px;height:42px;margin-inline:-8px;object-fit:contain}
+.tr-found .tr-found-head .tc-name {font:600 clamp(19px,3vw,26px)/1.2 var(--serif)}
+.tr-found .tc {padding:0;border:0;border-radius:0}
+.tr-found .tc-cols {gap:12px}
+.tr-found .tc-col {background:var(--raised);padding:14px;border:0}
+.tr-found .tc-lines li {padding:0;font-size:15px;line-height:1.4}
+.tr-found .tc-lines li:not(:has(a)),.tr-found .tc-lines a {display:block;padding-block:10px}
+.tr-found .tc-lines a:hover {color:var(--accent)}
+.tr-found .tc-foot button {min-height:44px;font:600 16px var(--sans);border-radius:6px}
+@media(max-width:365px){
+  .tr-sheet .tr-sheet-head,.tr-sheet .tr-sheet-nav {gap:2px}
+  .tr-sheet .tr-found-at {min-width:38px;font-size:13px}
+}
+
+@media(max-height:480px){
+  .tr-sheet .tr-sheet-box {padding-block:8px}
+  .tr-sheet-head {margin-bottom:6px;padding-bottom:4px}
+  .tr-found .tc-col {padding:8px}
+  .tr-found .tc-lines {margin-top:2px}
+  .tr-found .tc-sends {margin-top:4px}
 }
 
 /* Keep both returns aligned across league trades and incoming offers. */

@@ -381,6 +381,23 @@ const mineBox = (root: HTMLElement) => $$(root, '.tr-box.mine .tr-asset');
 const theirBox = (root: HTMLElement) => $$(root, '.tr-box.theirs .tr-asset');
 const lastSaid = (o: O, team: string) => thread(o, `gm:${team}`).lines.filter((l) => !l.mine).at(-1)!;
 
+it('keeps checked values beside each player and pick and identifies both totals by team', async () => {
+  const o = open('start');
+  const v = trades(o, 'TOR');
+  const assets = (side: typeof v.mine) => [side.players.find((p) => p.blocked === undefined)!.asset, side.picks[0]!.asset];
+  const deal: Deal = { from: 'VAN', to: 'TOR', gives: assets(v.mine), gets: assets(v.other!) };
+  const root = await withDeal(o, deal);
+  const { rows } = check(o, deal);
+  expect($$(root, '.tr-box.mine .tr-asset-labels span').map(text)).toEqual(['Player / pick', 'Term', 'Cap hit']);
+  expect($$(root, '.tr-balance .mono-line').map(text)).toEqual(['VAN', 'TOR']);
+  for (const [box, marks, assets] of [[mineBox(root), rows.gives, deal.gives], [theirBox(root), rows.gets, deal.gets]] as const) {
+    expect(box.map((row) => text($(row, '.tr-piece .tr-worth em')))).toEqual(marks.map((mark) => String(mark.value)));
+    const pick = assets[1]!;
+    expect(text($(box[1]!, '.tr-term'))).toBe(pick.kind === 'pick' ? pick.original : '');
+    expect(text($(box[1]!, '.tr-hit'))).toBe('—');
+  }
+});
+
 describe('kept salary and clauses', () => {
   it('keeps the partner and retained rate visible when the salary controls collapse', async () => {
     const o = open('start');
@@ -1720,6 +1737,32 @@ describe('the deal is kept', () => {
     expect(teamOf(back)).toBe('');
     expect($$(back, '.tr-asset')).toHaveLength(0);
   });
+});
+
+it('positions the inspected offer after the router attaches the returning page', async () => {
+  const o = open('start');
+  const root = await tradesAt(o, ['find']);
+  const star = trades(o, null).mine.players[0]!;
+  await click(act(root, 'find-pick').find(b => b.dataset.id === keyOf(star.asset))!);
+  await click(act(root, 'find')[0]!);
+  const offer = $$(root, '.tr-found > li')[1]!;
+  const link = $(offer, 'a.plink');
+  link.addEventListener('click', e => e.preventDefault());
+  link.click();
+
+  // boot.route awaits the page before appending it. jsdom has no layout.
+  const back = document.createElement('div');
+  await tradesPage(o.app, back, ['find']);
+  const track = $(back, '.tr-found');
+  Object.defineProperty(track, 'clientWidth', { get: () => track.isConnected ? 332 : 0 });
+  track.scrollTo = (options: ScrollToOptions | number = {}) => {
+    track.scrollLeft = typeof options === 'number' ? options : options.left ?? 0;
+  };
+  document.body.replaceChildren(back);
+  await new Promise(requestAnimationFrame);
+  expect(track.scrollLeft).toBe(332);
+  expect(text(track.children[track.scrollLeft / track.clientWidth]!)).toBe(text(offer));
+  expect(document.activeElement).toBe(track);
 });
 
 it('Find keeps a filtered package and the inspected offer across a profile, but not a changed game', async () => {

@@ -297,13 +297,18 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       const text = row?.text ?? labels.get(keyOf(a)) ?? '';
       const bio = a.kind === 'pick' ? null : row?.player ? [row.player.pos, row.player.age, row.player.ovr + ' OVR'].join(' · ') : row?.sub;
       const keep = a.kind === 'player' ? (a.keep ?? 0) : null;
+      const worth = mark?.value ?? row?.value;
+      const term = a.kind === 'pick' ? a.original : row?.player?.years ? row.player.years + (row.player.years === 1 ? ' yr' : ' yrs') : '—';
       return h('li', { class: 'tr-asset', 'data-key': keyOf(a) },
-        h('div', { class: 'tr-piece' }, h('b', null, a.kind === 'pick' ? `${a.year} ${ordinal(a.round)} round` : assetName(a, text)),
-          bio || keep ? h('span', { class: 'muted num tr-sub' }, bio ?? '',
-            keep ? h('strong', { class: 'tr-kept' }, `${bio ? ' · ' : ''}${Math.round(keep * 100)}% retained`) : null) : null),
-        h('span', { class: 'tr-term' }, a.kind === 'pick' ? a.original : row?.player?.years ? row.player.years + (row.player.years === 1 ? ' yr' : ' yrs') : '—'),
-        h('span', { class: 'tr-hit' }, row?.player?.salary ? capM(row.player.salary) : '—'),
-        h('em', { class: 'num' }, overMark(mark?.over ?? row?.over), row === undefined && mark === undefined ? '' : String(mark?.value ?? row!.value)),
+        h('div', { class: 'tr-piece' },
+          h('b', null, a.kind === 'pick' ? `${a.year} ${ordinal(a.round)} round` : assetName(a, text)),
+          h('span', { class: 'muted num tr-sub' },
+            bio ? h('span', null, bio) : null,
+            worth === undefined ? null : h('span', { class: 'tr-worth' }, 'Value ',
+              h('em', { class: 'num' }, overMark(mark?.over ?? row?.over), String(worth))),
+            keep ? h('strong', { class: 'tr-kept' }, `${Math.round(keep * 100)}% retained`) : null)),
+        h('span', { class: 'tr-term', title: a.kind === 'pick' ? 'Original team' : 'Term' }, term),
+        h('span', { class: 'tr-hit', title: 'Cap hit' }, row?.player?.salary ? capM(row.player.salary) : '—'),
         h('button', { type: 'button', class: 'mini', 'data-act': 'remove', 'data-side': side, 'aria-label': `Remove ${text}`, disabled: busy, onclick: () => { void change(() => set(assets.filter((x) => keyOf(x) !== keyOf(a)))); } }, '×'),
         keep === null ? null : h('label', { class: 'tr-retain' },
           'Retain salary',
@@ -321,7 +326,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
           mine ? h('strong', { class: 'tc-name' }, shortName(user)) : teamStepper(true),
           t ? h('span', { class: 'mono-line tr-standing' }, standingOf(t.id)) : null),
         team === null ? null : h('a', { href: `#/trades/add/${side}`, class: 'tr-add', 'data-act': mine ? 'add-mine' : 'add-theirs', onclick: (e: Event) => { e.preventDefault(); if (!busy) go({ add: side }); } }, '+ Add')),
-      h('div', { class: 'tr-asset-labels' }, h('span', null, 'Player / pick'), h('span', null, 'Term'), h('span', null, 'Cap hit'), h('span', null, 'Value')),
+      h('div', { class: 'tr-asset-labels' }, h('span', null, 'Player / pick'), h('span', null, 'Term'), h('span', null, 'Cap hit')),
       list,
       h('div', { class: 'tr-package-total sr-only' }, 'Value ', h('span', { class: 'tr-val' }, String(value))),
       t === null ? null : capLine(t, used ?? null));
@@ -356,10 +361,11 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     (bar.firstChild as HTMLElement).style.width = `${share}%`;
     (bar.lastChild as HTMLElement).style.width = `${100 - share}%`;
     return h('div', { class: 'tr-balance' },
+      h('span', { class: 'tr-balance-label' }, 'Value'),
       h('div', { class: 'tr-balance-row' },
-        h('div', null, h('span', { class: 'mono-line' }, 'You give'), h('b', { class: 'num tr-big', 'data-give': '' }, String(give))),
+        h('div', null, h('span', { class: 'mono-line' }, v.mine.id), h('b', { class: 'num tr-big', 'data-give': '' }, String(give))),
         mark,
-        h('div', { class: 'tr-right' }, h('span', { class: 'mono-line' }, 'You get'), h('b', { class: 'num tr-big', 'data-get': '' }, String(get)))),
+        h('div', { class: 'tr-right' }, h('span', { class: 'mono-line' }, v.other?.id ?? 'You get'), h('b', { class: 'num tr-big', 'data-get': '' }, String(get)))),
       bar);
   }
 
@@ -690,7 +696,18 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     });
     box.addEventListener('click', rememberFind, true);
     box.addEventListener('click', (e) => { if (e.target === box) close(); });
-    queueMicrotask(() => { show(foundAt, false); try { (list.length === 0 ? box.querySelector<HTMLElement>('[data-act="found-close"]') : track)?.focus({ preventScroll: true }); } catch { /* ignore */ } });
+    // Back from a profile draws into a detached page. Wait for its real width
+    // before positioning the slide, or the counter and visible team disagree.
+    const position = () => {
+      if (!box.isConnected) return;
+      show(foundAt, false);
+      const target = list.length === 0 ? box.querySelector<HTMLElement>('[data-act="found-close"]') : track;
+      target?.focus({ preventScroll: true });
+    };
+    queueMicrotask(() => {
+      if (box.isConnected) position();
+      else requestAnimationFrame(position);
+    });
     return box;
   }
 
@@ -939,7 +956,8 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     const gm = section === 'build' ? v.other?.gm : null;
     const toolbar = tabs && h('div', { class: 'tr-toolbar' }, tabs,
       gm ? h('div', { class: 'tr-partner tr-other' },
-        h('a', { href: `#/talk/${encodeURIComponent(gm.id)}`, 'data-act': 'gm-thread', 'aria-label': `Talk to ${gm.name}` }, gm.name)) : null);
+        h('a', { href: `#/talk/${encodeURIComponent(gm.id)}`, 'data-act': 'gm-thread', 'aria-label': `Talk to ${gm.name}`, title: gm.name },
+          h('span', { class: 'tr-gm-name' }, gm.name))) : null);
     root.replaceChildren(
       teamHeading('Trades', app.summary),
       h('div', { class: 'trades-grid' }, toolbar, ...panels),
