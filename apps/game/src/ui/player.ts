@@ -247,19 +247,42 @@ function overview(v: PlayerView, facts: HTMLElement): HTMLElement {
     recentGames(v), facts);
 }
 
+/** All skill bars share the Attributes scale. Only draw potential the profile already shows. */
+function skillBar(label: string, value: number, potential?: number): HTMLElement {
+  const track = h('span', { class: 'dev-track', 'aria-hidden': 'true' });
+  track.style.setProperty('--rating', barWidth(value));
+  if (potential !== undefined) track.style.setProperty('--potential', barWidth(potential));
+  return h('span', { class: 'dev-rating' }, h('span', null, label), track,
+    h('b', null, value, potential === undefined ? null : h('span', null, ' / ', potential)));
+}
+
 function development(v: PlayerView): HTMLElement | null {
   const skills = v.ratings.flatMap(g => g.items);
-  const changes = skills.filter(it => it.was !== null && it.was !== it.value);
+  const changes = skills.flatMap(it => it.was === null || it.was === it.value ? [] :
+    [{ label: it.label, was: it.was, value: it.value, delta: it.value - it.was }]);
+  const extent = Math.max(1, ...changes.map(it => Math.abs(it.delta)));
   const room = skills.filter(it => it.potential !== null && it.potential > it.value);
-  if (!v.potential && !v.style && !v.badges.length && !changes.length && !room.length) return null;
+  const report = v.potential || v.style || v.badges.length;
+  if (!report && !skills.length) return null;
+
   return h('div', { class: 'pl-development' },
-    v.potential || v.style || v.badges.length ? h('section', null, potentialBlock(v.potential),
+    skills.length ? h('section', { class: 'dev-skills' }, h('h2', null, 'Skill ratings'),
+      ...v.ratings.map(g => h('details', null,
+        h('summary', null, skillBar(g.group, g.average)),
+        ...g.items.map(it => skillBar(it.label, it.value))))) : null,
+    changes.length ? h('section', { class: 'dev-recent' }, h('h2', null, 'Last 30 days'),
+      ...changes.map(({label, was, value, delta}) => {
+        const fill = h('i', { class: delta < 0 ? 'down' : 'up' });
+        fill.style.width = `${50 * Math.abs(delta) / extent}%`;
+        return h('div', { class: 'pl-change' },
+          h('span', null, label), h('span', null, was, ' → ', value),
+          h('span', { class: 'dev-axis', 'aria-hidden': 'true' }, fill), h('b', null, signed(delta)));
+      })) : null,
+    report || room.length ? h('section', { class: 'dev-outlook' }, potentialBlock(v.potential),
       v.style ? h('p', { class: 'style' }, [v.style.primary, v.style.secondary].filter(Boolean).join(' · ')) : null,
-      v.badges.length ? h('p', { class: 'badges' }, ...v.badges.map(b => h('span', { class: 'badge' }, b))) : null) : null,
-    changes.length ? h('section', null, h('h2', null, 'Last 30 days'),
-      ...changes.map(it => h('div', { class: 'pl-change' }, it.label, h('span', null, it.was, ' → ', it.value)))) : null,
-    room.length ? h('section', null, h('h2', null, 'Now / Pot'),
-      ...room.map(it => h('div', { class: 'pl-change' }, it.label, h('span', null, it.value, ' / ', it.potential)))) : null);
+      v.badges.length ? h('p', { class: 'badges' }, ...v.badges.map(b => h('span', { class: 'badge' }, b))) : null,
+      room.length ? h('h2', null, 'Now / Pot') : null,
+      ...room.map(it => skillBar(it.label, it.value, it.potential!))) : null);
 }
 
 function profileViews(strip: HTMLElement | null, views: [string, HTMLElement | null][], action: HTMLElement | null = null): HTMLElement {
@@ -306,6 +329,7 @@ export async function playerPage(app: App, root: HTMLElement, args: string[]): P
   const banner = h('div', { class: 'pl-banner' }, portrait(v), h('div', { class: 'pl-bio' },
     h('div', { class: 'mono-line' }, `${v.freeAgent ? 'Free agent' : clubName(v.club)}　/　#${v.number}`),
     h('div', { class: 'pl-name' }, h('h1', null, v.name)),
+    v.style ? h('div', { class: 'pl-type' }, h('span', null, 'Type'), v.styleLabel ?? v.style.primary) : null,
     h('div', { class: 'pl-details' }, ...[positionLabel(v), `${v.age} yrs`, hand, height(v.heightCm), `${Math.round(v.weightKg * 2.2046)} lb`]
       .map(detail => h('span', null, detail))),
     ), h('div', { class: 'pl-metrics' },

@@ -424,10 +424,38 @@ main:has(> .page-player) {padding-top:0}
 .pl-mate .plink {color:var(--text)}
 .pl-mate strong, .pl-mate .plink:is(:hover,:focus-visible) {color:var(--accent)}
 .pl-facts .kv {grid-template-columns:auto minmax(0,1fr); overflow-wrap:anywhere}
-.pl-development {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr)); gap:16px; align-items:start}
+.pl-type {font-size:clamp(13px,1.15vw,17px);font-weight:700;margin:4px 0;line-height:1.25}
+.pl-type span {font-size:.75em;text-transform:uppercase;letter-spacing:.08em;margin-right:8px}
+.pl-development {display:grid; grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr)); gap:16px; align-items:start}
 .pl-development h2, .pl-development .pot h2 {font:600 22px var(--serif); letter-spacing:0; text-transform:none; color:var(--text); margin:0 0 16px}
-.pl-change {display:flex; justify-content:space-between; gap:8px; padding:9px 0; border-top:1px solid var(--line)}
-.pl-change span {color:var(--accent); white-space:nowrap; font-variant-numeric:tabular-nums}
+.pl-development > section {container-type:inline-size;font-variant-numeric:tabular-nums}
+.dev-skills details + details,.pl-change + .pl-change {border-top:1px solid var(--line)}
+.dev-skills summary {cursor:pointer;display:flex;align-items:center;gap:10px;min-height:46px;font-weight:600}
+.dev-skills summary::-webkit-details-marker {display:none}
+.dev-skills summary::before {content:"";width:6px;height:6px;flex:none;transform:rotate(-45deg);border:solid var(--muted);border-width:0 2px 2px 0}
+.dev-skills details[open] summary::before {transform:rotate(45deg)}
+.dev-skills summary:is(:hover,:focus-visible),.dev-skills details[open] summary {color:var(--accent)}
+.dev-rating {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) 3ch;gap:10px;align-items:center;flex:1;min-width:0;padding:9px 0}
+.dev-skills details > .dev-rating {font-size:14px;padding-left:18px}
+.dev-rating b,.pl-change b {text-align:right;white-space:nowrap}
+.dev-track,.dev-axis {position:relative;display:block;height:10px;border-radius:3px;background:var(--line)}
+.dev-track::before,.dev-track::after {content:"";position:absolute;inset:0 auto 0 0;border-radius:inherit}
+.dev-track::before {width:var(--potential,0%);background:var(--muted)}
+.dev-track::after {width:var(--rating);background:var(--accent)}
+.dev-skills details > .dev-rating .dev-track {height:5px}
+.dev-outlook .dev-rating {grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) 7ch}
+.dev-outlook .dev-rating b span,.pl-change span:nth-child(2) {color:var(--muted);font-weight:500}
+.dev-outlook .badges + h2,.dev-outlook .style + h2 {margin-top:10px}
+.pl-change {display:grid;grid-template-columns:1fr auto;gap:6px 10px;align-items:center;padding:10px 0}
+.dev-axis::before {content:"";position:absolute;inset:-3px 50% -3px auto;width:1px;background:var(--text);z-index:1}
+.dev-axis i {position:absolute;height:100%;border-radius:2px}
+.dev-axis .up {left:50%;background:var(--win)}
+.dev-axis .down {right:50%;background:var(--loss)}
+@container (width < 370px) {
+  .dev-rating,.pl-change {font-size:14px}
+  .dev-outlook .dev-rating {grid-template-columns:1fr auto;row-gap:6px}
+  .dev-outlook .dev-track {grid-column:1/-1;grid-row:2}
+}
 .pl-overview > :is(section,aside) > h2 {display:flex; justify-content:space-between; align-items:center; font:700 24px var(--serif); text-transform:none; letter-spacing:0; color:var(--text); margin:0 0 16px}
 .pl-overview h2 small {font:500 13px var(--sans); color:var(--muted)}
 .skill-line,.recent-line {display:grid;align-items:center;gap:8px;color:var(--text);font-size:clamp(14px,1.1vw,16px)}

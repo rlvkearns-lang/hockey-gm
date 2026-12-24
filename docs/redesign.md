@@ -662,3 +662,10 @@ Checks below cover the visual pass and desktop and phone navigation. Open depend
 - [x] Offline install, workspace typecheck, diff check and single-file build passed. Hockey-GM-December-24-Responsive-Profiles.html matches the tested build byte for byte. At 390 px the saved copy kept all three assets through a player profile and the Toronto player and pick through filtering, sorting and a Find profile visit.
 - [x] Verified cb04ea5 against the remote and rechecked season and the open PRs. Both complete suites passed with no retries. League passed 1,119 tests in 70 files with two workers. Game passed 1,265 tests in 118 files with one worker. The game suite started before the CSS edits. Browser checks used the rebuilt HTML after the edits.
 - [ ] Keep #2 in draft. No gameplay PR integrated. #1 panels and cap bars remain represented. #3 roadmap, #4 trade packages, portraits and estimates, #5 overlapping integration, #6 draft order, #7 search and #8 re-signing conversations remain separate. Recheck after season supplies chemistry by unit and public estimates and confidence for unscouted prospects.
+
+## December 24 · Player type and Development charts
+
+- [x] Resumed at 7bee910 and rechecked both branches and open PRs. Season 96702f394e03742a76804fa4d8af4aed20ffa531 remains integrated. No gameplay PRs merged. The outstanding integrations above are unchanged.
+- [x] #/player/:id shows the Lineup type beneath the name when supplied, including for free agents. Development shows expandable skill bars, the latest recorded gains and losses within 30 days and current versus visible potential. No invented trend history, hidden ratings or save changes.
+- [x] Offline install, workspace typecheck, diff check, standalone build and 144 focused tests passed across profile, draft details, cards, player views, growth and boot. Hockey-GM-December-24-Development.html matches the build byte for byte.
+- [ ] Check the new type line and charts visually on desktop and phone. The local preview could not be reached in this run. Repeat the full suites at final integration.

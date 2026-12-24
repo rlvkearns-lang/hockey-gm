@@ -433,6 +433,8 @@ export type PlayerView = {
   moves?: { date: string; from: string; to: string }[];
   id: string; name: string; number: number; position: string; age: number; shoots: string; catches: string | null;
   heightCm: number; weightKg: number; overall: number; club: string; mine: boolean;
+  /** Same combined player type as the Lineup chip. */
+  styleLabel?: string | null;
   style: { primary: string; secondary: string | null } | null; badges: string[];
   status: RosterRow['status']; slot: string | null;
   potential: Potential | null; trend: Trend;

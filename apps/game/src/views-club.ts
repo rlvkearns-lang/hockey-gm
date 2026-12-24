@@ -443,6 +443,7 @@ function freeAgentView(st: LeagueState, free: NonNullable<ReturnType<typeof pool
   return {
     id: p.id, name: p.name, number: p.number, position: p.position, age: p.age, shoots: p.shoots, catches: isGoalie(p) ? (p.catches ?? 'L') : null,
     heightCm: p.heightCm, weightKg: p.weightKg, overall: wholeRating(p.overall), club: '', mine: false,
+    styleLabel: styleLabel(p.style),
     style: p.style ? { primary: p.style.primary, secondary: p.style.secondary } : null, badges: p.badges ?? [],
     status: 'reserve', slot: null, freeAgent: { ask: free.ask, from: free.from },
     contract: p.contract ?? null,
@@ -529,6 +530,7 @@ export function playerView(st: LeagueState, id: string, real?: CareersFile, reco
   return {
     id: p.id, name: p.name, number: p.number, position: p.position, age: p.age, shoots: p.shoots, catches: goalie ? (p.catches ?? 'L') : null,
     heightCm: p.heightCm, weightKg: p.weightKg, overall: wholeRating(p.overall), club: club.id, mine: club.id === st.userClub,
+    styleLabel: styleLabel(p.style),
     style: p.style ? { primary: p.style.primary, secondary: p.style.secondary } : null, badges: p.badges ?? [],
     status: club.scratches.includes(p.id) ? 'scratched' : dep.reserve.has(p.id) ? 'reserve' : 'dressed',
     slot: dep.slot.get(p.id) ?? null,

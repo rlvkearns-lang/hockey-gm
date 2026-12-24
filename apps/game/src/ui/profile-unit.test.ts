@@ -110,3 +110,45 @@ it('shares a month only within that month and keeps full dates and box links for
   expect(row.querySelector('time')?.getAttribute('aria-label')).toContain('January 11, 2027');
   expect(row.lastElementChild?.textContent).toBe('2');
 });
+
+it('uses the Lineup type in the banner and opens each skill group before a growth step', async () => {
+  const st = fresh();
+  const lines = linesView(st);
+  const id = lines.groups[0]!.units[0]!.slots[1]!.playing;
+  const view = playerView(st, id);
+  const root = document.createElement('div');
+  await playerPage({ client: { get: async () => view }, summary: null } as unknown as App, root, [id]);
+  expect(root.querySelector('.pl-banner .pl-type')?.textContent).toBe('Type' + lines.skaters.find(p => p.id === id)!.style);
+  expect(root.querySelector('.dev-recent')).toBeNull();
+  const categories = [...root.querySelectorAll('.dev-skills details')];
+  expect(categories).toHaveLength(view.ratings.length);
+  for (const [index, group] of view.ratings.entries()) {
+    const category = categories[index]!;
+    const summary = category.querySelector('summary')!;
+    expect(summary.querySelector('b')?.textContent).toBe(String(group.average));
+    expect(summary.querySelector<HTMLElement>('.dev-track')?.style.getPropertyValue('--rating')).toBe(barWidth(group.average));
+    summary.click();
+    expect(category.hasAttribute('open')).toBe(true);
+    expect([...category.querySelectorAll(':scope > .dev-rating b')].map(b => Number(b.textContent))).toEqual(group.items.map(i => i.value));
+  }
+});
+
+it('plots only recorded changes around zero and only shows supplied growth room', async () => {
+  const st = fresh();
+  const id = linesView(st).goalie.starter;
+  const view = playerView(st, id);
+  const skills = view.ratings.flatMap(g => g.items);
+  for (const skill of skills) skill.potential = null;
+  Object.assign(skills[0]!, { value: 86, was: 84, potential: 91 });
+  Object.assign(skills[1]!, { value: 83, was: 84 });
+  Object.assign(skills[2]!, { value: 84, was: 84 });
+  const root = document.createElement('div');
+  await playerPage({ client: { get: async () => view }, summary: null } as unknown as App, root, [id]);
+  expect(root.querySelector('.pl-type')).toBeNull();
+  expect([...root.querySelectorAll('.dev-skills summary b')]).toHaveLength(view.ratings.length);
+  expect([...root.querySelectorAll('.pl-change b')].map(b => b.textContent)).toEqual(['+2', '−1']);
+  expect(root.querySelector<HTMLElement>('.dev-axis .up')?.style.width).toBe('50%');
+  expect(root.querySelector<HTMLElement>('.dev-axis .down')?.style.width).toBe('25%');
+  expect(root.querySelectorAll('.dev-outlook .dev-track')).toHaveLength(1);
+  expect(root.querySelector<HTMLElement>('.dev-outlook .dev-track')?.style.getPropertyValue('--potential')).toBe(barWidth(91));
+});
