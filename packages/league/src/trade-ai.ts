@@ -260,7 +260,7 @@ function sides(deal: Deal, t: string): { gives: Asset[]; gets: Asset[]; other: s
 }
 
 /** The asker's asset that, added to its side of the deal, makes `t` say yes: the lowest-valued by `t` (a pick or a prospect before a player), within the five a side. Undefined when none. */
-function counterFor(st: LeagueState, t: string, deal: Deal): Asset | undefined {
+export function counterFor(st: LeagueState, t: string, deal: Deal): Asset | undefined {
   const { gives, gets, other } = sides(deal, t);
   if (gets.length >= D.pieces) return undefined;
   const have = new Set([...gives, ...gets].map(assetKey));

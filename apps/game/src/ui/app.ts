@@ -10,8 +10,8 @@ export type App = {
   setSummary(s: Summary | null): void;
   /** Redraws the current route. */
   refresh(): void;
-  /** Goes to a hash route (draws it even where the host will not let the address change). */
-  go(hash: string): void;
+  /** Goes to a hash route. Returns true if the router will draw a replacement page. */
+  go(hash: string): true | void;
   /**
    * Says in the address which page this is, in place of the entry it has: no new history entry, no redraw. `page` is the
    * caller's root: during its own draw the address is settled once the draw is done; from a page no longer on screen, or

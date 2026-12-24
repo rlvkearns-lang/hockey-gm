@@ -3,6 +3,8 @@
  * `#/trades/blocks`, `#/trades/find`, `#/trades/history`. `+ Add` opens a full page of one team's players (`#/trades/add/mine`, `#/trades/add/theirs`, `#/trades/add/block`),
  * ticked rows go in with one button. The deal is kept (in memory, for this game) while he looks at a tab, a player or the Add page.
  */
+import './trade-block.css';
+import { showPhotos } from './settings';
 import type { Asset, Deal } from '@hockey/league';
 import { capM, signed } from '../format';
 import type { AssetRow, CardView, DealCheck, OfferRow, SaidLine, TradeReply, TradesView, TradeTeam } from '../protocol';
@@ -13,6 +15,40 @@ import { logoMark } from './logos';
 import { h, potStars, shortName, teamHeading } from './dom';
 import { askLines, wordsOf } from './talk';
 import { assetName, isGone, stateMark, takeCarried, teamHead, tradeCard } from './trade-card';
+
+const order = ['LW', 'C', 'RW', 'LD', 'RD', 'D', 'G'];
+const cols: { key: string; label: string; of: (r: AssetRow) => number | string }[] = [
+  { key: 'name', label: 'Player', of: (r) => r.text },
+  { key: 'value', label: 'Trade value', of: (r) => r.value },
+  { key: 'pos', label: 'Pos', of: (r) => order.indexOf(r.player?.pos ?? '') },
+  { key: 'age', label: 'Age', of: (r) => r.player?.age ?? 0 },
+  { key: 'ovr', label: 'Ovr', of: (r) => r.player?.ovr ?? 0 },
+  { key: 'pot', label: 'Pot', of: (r) => r.player?.potential?.stars ?? 0 },
+  { key: 'cap', label: 'Cap hit', of: (r) => r.player?.salary ?? 0 },
+  { key: 'until', label: 'Term', of: (r) => r.player?.years ?? 0 },
+  { key: 'g', label: 'G', of: (r) => r.player?.g ?? 0 },
+  { key: 'a', label: 'A', of: (r) => r.player?.a ?? 0 },
+  { key: 'p', label: 'PTS', of: (r) => r.player?.pts ?? 0 },
+];
+
+function tradePortrait(r: AssetRow, team: string): HTMLElement {
+  const frame = h('span', { class: 'tr-portrait', 'aria-hidden': 'true' }, logoMark(team, 'm'));
+  if (r.player?.photo && showPhotos()) {
+    const image = h('img', { loading: 'lazy', alt: '', referrerpolicy: 'no-referrer' });
+    image.onload = () => frame.replaceChildren(image);
+    image.src = 'https://assets.nhle.com/mugs/nhl/latest/' + r.player.photo + '.png';
+    frame.append(image);
+  }
+  return frame;
+}
+
+// Keep native keyboard selection and profile links independent of the rest of the card.
+function selectAsset(event: Event): void {
+  const el = event.target;
+  if (!(el instanceof Element) || el.closest('a, button, input, label, select, [role="button"]')) return;
+  const box = el.closest('.tr-add-row')?.querySelector<HTMLInputElement>('input[type="checkbox"]');
+  if (box && !box.disabled) box.click();
+}
 
 /** A key that tells one asset from another. */
 export const keyOf = (a: Asset): string => (a.kind === 'pick' ? `k:${a.year}:${a.round}:${a.original}` : `${a.kind === 'player' ? 'p' : 'r'}:${a.id}`);
@@ -64,7 +100,7 @@ type Found = { team: string; teamName: string; card: CardView }[];
 const profileReturns = new WeakMap<App, {
   summary: App['summary']; keys: string[]; view: TableView; query: string;
 } & (
-  | { page: 'find'; offers: Found | null; index: number }
+  | { page: 'find'; other: TradeTeam | null; offers: Found | null; index: number }
   | { page: AddTo; partner: string | null }
 )>();
 
@@ -104,7 +140,8 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   let retentionOpen = false;
   let blockTeam = '';
   let blockQuery = '';
-  let blockSort = '';
+  let blockSort = 'team';
+  let blockAscending = true;
   let busy = false;
   const gone = new Set<number>();
   let seq = 0;
@@ -121,6 +158,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   const user = v.mine.id;
   // The deal is kept for this game (this team, seed and season) while the GM looks at a player; a new game or a load drops it (the client does).
   const gameKey = `${user}|${app.summary?.seed ?? ''}|${app.summary?.season ?? ''}`;
+  let findOther: TradeTeam | null = null;
   let findQuery = '';
   let addQuery = '';
   let returning = profileReturns.get(app);
@@ -134,7 +172,8 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     root.addEventListener('keydown', release, { capture: true, once: true });
   }
   if (section === 'find' && returning?.page === 'find' && returning.summary === app.summary) {
-    const available = new Set(rowsOf(v.mine).filter(r => r.blocked === undefined).map(r => keyOf(r.asset)));
+    findOther = returning.other;
+    const available = new Set(rowsOf(findOther ?? v.mine).filter(r => r.blocked === undefined).map(r => keyOf(r.asset)));
     for (const key of returning.keys) if (available.has(key)) findTicked.add(key);
     Object.assign(findView, returning.view);
     findQuery = returning.query;
@@ -149,7 +188,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     if (!link || busy) return;
     const slide = link.closest('.tr-found > li');
     const index = slide?.parentElement ? Array.from(slide.parentElement.children).indexOf(slide) : foundAt;
-    profileReturns.set(app, { page: 'find', summary: app.summary, keys: [...findTicked], view: { ...findView },
+    profileReturns.set(app, { page: 'find', other: findOther, summary: app.summary, keys: [...findTicked], view: { ...findView },
       query: findQuery, offers: found, index });
   };
   /** The deal's own address: its offer, its team, or the plain one. */
@@ -160,16 +199,22 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   const say = (): void => { app.replaceAddress?.(here(), root); };
   const save = (): void => { saveTradeDraft(app, gameKey, { team, gives, gets, loaded, origin, labels: [...labels] }); };
   const keep = (): void => { save(); say(); };
-  /** To another tab or the Add page: a new address (Back returns), drawn at once; the deal is saved first so the page at the new address finds it. */
+  let leaving = false;
+  // Never expose a temporary, interactive copy of a tab before the router
+  // replaces it. A quick first tap on that copy would lose the new selection.
   function go(to: { section?: Section; add?: AddTo | null }): void {
     save();
     const from = here();
     if (to.section !== undefined) section = to.section;
     addTo = to.add ?? null;
     if (addTo !== null) { ticked.clear(); addQuery = ''; addView.chip = 'All'; addView.sort = { key: 'value', up: false }; addFrom = from; }
-    paint();
     const next = here();
-    if (next !== from) app.go(next);
+    if (next !== from && app.go(next) === true) {
+      leaving = true;
+      root.inert = true;
+      return;
+    }
+    paint();
     try { if (window.scrollY > 0) window.scrollTo(0, 0); } catch { /* not every host scrolls */ }
   }
   /** The deal is done with (cleared, made or declined): no draft, and no offer in the address. */
@@ -276,11 +321,15 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   const rowOf = (a: Asset, t: TradeTeam | null): AssetRow | undefined => rowsOf(t).find((r) => keyOf(r.asset) === keyOf(a));
 
   /** A man on a block, as a row that loads him. */
-  function blockRow(b: { id: string; name: string; line: string; wants: string }, t: string): HTMLElement {
-    return pressRow({ kind: 'player', id: b.id }, b.name, b.line, h('span', { class: 'tr-row-side' }, teamHead(t, 'tr-code'), h('span', { class: 'badge' }, b.wants)), h('button', {
+  function blockRow(b: { id: string; name: string; line: string; wants: string }, t: string, player?: HTMLElement): HTMLElement {
+    const button = h('button', {
       type: 'button', class: 'tr-row', 'data-act': 'load', 'data-block': b.id, 'data-team': t,
       onclick: () => { if (!busy) void loadDeal(t, { gives: [], gets: [{ kind: 'player', id: b.id }] }, { gives: [], gets: [b.name] }).then(paint); },
-    }));
+    });
+    const wants = h('span', { class: 'badge' }, b.wants);
+    if (!player) return pressRow({ kind: 'player', id: b.id }, b.name, b.line, h('span', { class: 'tr-row-side' }, teamHead(t, 'tr-code'), wants), button);
+    button.setAttribute('aria-label', [b.name, shortName(t), b.line, b.wants].join(', '));
+    return h('li', { class: 'tr-item has-name' }, h('div', { class: 'tr-content' }, player, wants), button);
   }
 
   /** One side of the deal: its assets with values, the removes, the kept-salary choice, the list to add from. */
@@ -502,8 +551,8 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   }
 
   // Keep the same zero point when filtering, sorting or adding to the block.
-  function valueScale(t: TradeTeam) {
-    const values = rowsOf(t).map(r => r.value);
+  function valueScale(t: TradeTeam | AssetRow[]) {
+    const values = (Array.isArray(t) ? t : rowsOf(t)).map(r => r.value);
     const low = Math.min(0, ...values);
     const span = Math.max(1, Math.max(0, ...values) - low);
     return { zero: -100 * low / span, span };
@@ -519,6 +568,20 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     return h('span', { class: 'tr-add-value num' + (r.value < 0 ? ' negative' : '') }, rail, overMark(r.over), String(r.value));
   }
 
+  function blockPlayer(row: AssetRow, team: string, scale: ReturnType<typeof valueScale>): HTMLElement {
+    const p = row.player;
+    const name = assetName(row.asset, row.text);
+    if (name instanceof HTMLElement) name.classList.add('tr-name');
+    return h('div', { class: 'tr-market-player' },
+      tradePortrait(row, team),
+      h('div', { class: 'tr-row-main' }, h('b', null, name), teamHead(team, 'tr-code')),
+      h('div', { class: 'tr-market-stats num' },
+        h('span', null, row.sub),
+        p?.potential ? potStars(p.potential.stars, p.potential) : null,
+        p && p.pos !== 'G' ? h('span', null, p.g + ' G · ' + p.a + ' A · ' + p.pts + ' PTS') : null),
+      assetValue(row, scale));
+  }
+
   function blockSection(): HTMLElement {
     const scale = valueScale(v.mine);
     const mineRows = v.mine.players.filter((p) => v.myBlock.includes((p.asset as { id: string }).id));
@@ -528,16 +591,13 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     return h('section', { class: 'tr-block panel' },
       h('div', { class: 'panel-head' }, h('h2', null, 'Your trade block'),
         h('a', { href: '#/trades/add/block', class: 'link', 'data-act': 'block-add', onclick: (e: Event) => { e.preventDefault(); if (!busy) go({ add: 'block' }); } }, '+ Add')),
-      mineRows.length === 0 ? null : h('ul', { class: 'tr-list' }, ...mineRows.map((p) => h('li', { class: 'tr-block-row' }, logoMark(v.mine.id, 'm'),
-        h('span', { class: 'tr-row-main' }, h('b', null, assetName(p.asset, p.text)), h('span', { class: 'muted num' }, p.sub),
-          p.player?.potential ? potStars(p.player.potential.stars, p.player.potential) : null,
-          p.player && p.player.pos !== 'G' ? h('span', { class: 'num' }, `${p.player.g} G · ${p.player.a} A · ${p.player.pts} PTS`) : null,
-          assetValue(p, scale)),
+      mineRows.length === 0 ? null : h('ul', { class: 'tr-list' }, ...mineRows.map((p) => h('li', { class: 'tr-block-row' }, blockPlayer(p, v.mine.id, scale),
         h('button', { type: 'button', class: 'mini', 'data-act': 'block-remove', 'data-id': (p.asset as { id: string }).id, 'aria-label': `Take ${p.text} off the block`, disabled: busy, onclick: () => toggle(p, false) }, '×')))));
   }
 
   function othersSection(): HTMLElement {
-    const teams = [...new Set(v.blocks.map((b) => b.team))];
+    const teams = [...new Set(v.blocks.map((b) => b.team))].sort((a, b) => shortName(a).localeCompare(shortName(b)));
+    const scale = valueScale(v.blocks.map(b => b.row));
     const shown = v.blocks.filter((b) => blockTeam === '' || b.team === blockTeam);
     const list = h('ul', { class: 'tr-list tr-scroll', tabindex: '0', 'aria-label': 'Other blocks' });
     const empty = h('div', { role: 'status' });
@@ -547,18 +607,36 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
         const label = normalize([b.name, b.team, shortName(b.team), b.line, b.wants].join(' '));
         return terms.every((term) => label.includes(term));
       });
-      const key = (b: typeof matches[number]) => blockSort === 'team' ? shortName(b.team) : blockSort === 'wants' ? b.wants : b.name;
-      if (blockSort) matches.sort((a, b) => key(a).localeCompare(key(b)) || a.name.localeCompare(b.name));
-      list.replaceChildren(...matches.map((b) => blockRow(b, b.team)));
+      const metric = cols.find(c => c.key === blockSort);
+      const key = (b: typeof matches[number]) => blockSort === 'team' ? shortName(b.team) : blockSort === 'wants' ? b.wants : metric?.of(b.row) ?? b.name;
+      matches.sort((a, b) => {
+        const x = key(a), y = key(b);
+        const diff = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y));
+        return (blockAscending ? diff : -diff) || a.name.localeCompare(b.name);
+      });
+      list.replaceChildren(...matches.map(b => blockRow(b, b.team, blockPlayer(b.row, b.team, scale))));
       list.hidden = matches.length === 0;
       empty.textContent = matches.length ? '' : shown.length ? 'No matches' : 'No listings';
     };
     filter();
+    const direction = h('button', { type: 'button', 'aria-label': 'Reverse block order' });
+    const updateSort = () => {
+      direction.textContent = blockAscending ? '↑' : '↓';
+      direction.title = blockAscending ? 'Ascending' : 'Descending';
+    };
+    updateSort();
+    direction.onclick = () => { blockAscending = !blockAscending; updateSort(); filter(); list.scrollTop = 0; };
     const sort = h('select', {
       'aria-label': 'Sort other blocks',
-      onchange: (e: Event) => { blockSort = (e.currentTarget as HTMLSelectElement).value; filter(); list.scrollTop = 0; },
-    }, ...Object.entries({ '': 'Default order', name: 'Player A–Z', team: 'Team A–Z', wants: 'Asking price' })
-      .map(([value, label]) => h('option', { value, selected: blockSort === value }, label)));
+      onchange: (e: Event) => {
+        blockSort = (e.currentTarget as HTMLSelectElement).value;
+        blockAscending = ['team', 'name', 'wants', 'pos'].includes(blockSort);
+        updateSort();
+        filter();
+        list.scrollTop = 0;
+      },
+    }, ...[{ key: 'team', label: 'Team' }, ...cols, { key: 'wants', label: 'Asking price' }]
+      .map(({ key, label }) => h('option', { value: key, selected: blockSort === key }, label)));
     return h('section', { class: 'tr-others panel' },
       h('div', { class: 'panel-head' }, h('h2', null, 'On other blocks'),
         h('select', { 'aria-label': 'Filter by team', 'data-filter': '', onchange: (e: Event) => { blockTeam = (e.currentTarget as HTMLSelectElement).value; paint(); } },
@@ -567,7 +645,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
         type: 'search', placeholder: 'Player, team or asking price', 'aria-label': 'Search other blocks',
         style: 'width:100%;min-width:0;box-sizing:border-box', value: blockQuery,
         oninput: (e: Event) => { blockQuery = (e.currentTarget as HTMLInputElement).value; filter(); },
-      }), sort), empty, list);
+      }), sort, direction), empty, list);
   }
 
   // Keep checked assets visible and removable even when filtered out of the list.
@@ -582,8 +660,40 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   }
 
   /** Find a trade: his players, prospects and picks to tick, one button, and the teams' offers in a window that steps through them. */
+  // Searching another roster is independent of the builder until Load.
+  async function preview(request: () => Promise<void>): Promise<void> {
+    if (busy) return;
+    busy = true;
+    paint();
+    try { await request(); }
+    catch (e) { app.status(String((e as Error).message)); }
+    finally { busy = false; paint(); }
+  }
+
+  function findTeam(): HTMLElement {
+    const current = findOther?.id ?? '';
+    const teams = v.teams.slice().sort((a, b) => a.name.localeCompare(b.name));
+    return h('label', { class: 'tr-find-team' }, logoMark(current || user, 'm'), 'Browse',
+      h('select', { 'aria-label': 'Find assets from', 'data-act': 'find-team', disabled: busy,
+        onchange: (e: Event) => {
+          const next = (e.currentTarget as HTMLSelectElement).value;
+          if (next === current) return;
+          void preview(async () => {
+            findOther = next ? (await app.client.get({ kind: 'trades', with: next })).other : null;
+            findTicked.clear();
+            findView.chip = 'All';
+            findQuery = '';
+            found = null;
+            findRule = null;
+            foundAt = 0;
+          });
+        },
+      }, h('option', { value: '', selected: !current }, 'My team · ' + shortName(user)),
+      ...teams.map(c => h('option', { value: c.id, selected: c.id === current }, c.name))));
+  }
+
   function findSection(): HTMLElement {
-    const t = v.mine;
+    const t = findOther ?? v.mine;
     const done = h('button', { type: 'button', class: 'primary', 'data-act': 'find' });
     const selected = selectionStrip(t, findTicked);
     const count = (): void => {
@@ -595,6 +705,15 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     done.addEventListener('click', () => {
       const assets = rowsOf(t).filter((r) => findTicked.has(keyOf(r.asset))).map((r) => r.asset);
       if (assets.length === 0) return;
+      if (t.id !== user) {
+        void preview(async () => {
+          const result = await app.client.get({ kind: 'tradeTargets', team: t.id, assets });
+          findRule = result.refused ?? null;
+          found = findRule ? null : result.cards.map(card => ({ team: t.id, teamName: t.name, card }));
+          foundAt = 0;
+        });
+        return;
+      }
       void run(() => app.client.findTrade(assets), (r) => { found = r.refused !== undefined ? null : r.found ?? []; findRule = r.refused ?? null; foundAt = 0; }, true);
     });
     const empty = h('div', { role: 'status', class: 'muted' });
@@ -604,7 +723,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       h('div', { class: 'panel-head' }, h('h2', null, 'Find a trade'), done),
       findRule === null ? null : h('p', { class: 'trade-rule', 'data-rule': '' }, findRule),
       selected.node, search, empty,
-      ...assetTable({ act: 'find-pick', t, players: t.players, prospects: t.prospects, picks: t.picks, taken: new Set(), onBlock: new Set(v.myBlock), sel: findTicked, view: findView, onCount: count }));
+      ...assetTable({ act: 'find-pick', t, players: t.players, prospects: t.prospects, picks: t.picks, taken: new Set(), onBlock: new Set(t.block.map(b => b.id)), sel: findTicked, view: findView, onCount: count }));
     panel.addEventListener('click', rememberFind, true);
     filterAssets(panel, t, search, empty, value => { findQuery = value; });
     return panel;
@@ -669,10 +788,11 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       paint();
       root.querySelector<HTMLElement>('[data-act="find"]')?.focus({ preventScroll: true });
     };
-    const box = h('div', { class: 'tr-sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Offers',
+    const title = findOther ? 'Trade options' : 'Offers';
+    const box = h('div', { class: 'tr-sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': title,
       onkeydown: (e: Event) => { if ((e as KeyboardEvent).key === 'Escape') close(); } },
       h('div', { class: 'tr-sheet-box panel' },
-        h('div', { class: 'tr-sheet-head' }, h('h2', null, 'Offers'),
+        h('div', { class: 'tr-sheet-head' }, h('h2', null, title),
           list.length === 0 ? null : h('div', { class: 'tr-sheet-nav' }, prev, at, next),
           h('button', { type: 'button', class: 'mini', 'data-act': 'found-close', 'aria-label': 'Close', onclick: close }, '\u00d7')),
         list.length === 0 ? h('p', { class: 'empty' }, 'No offers') : track));
@@ -735,7 +855,6 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     const { players, view } = o;
     const idOf = (r: AssetRow): string => (r.asset as { id?: string }).id ?? '';
     const { prospects, picks } = o;
-    const order = ['LW', 'C', 'RW', 'LD', 'RD', 'D', 'G'];
     const positions = [...new Set(players.map((r) => r.player?.pos ?? '').filter((x) => x !== ''))].sort((a, b) => order.indexOf(a) - order.indexOf(b));
     const chips = ['All', ...positions, ...(prospects.length > 0 ? ['Prospects'] : []), ...(picks.length > 0 ? ['Picks'] : [])];
     if (!chips.includes(view.chip)) view.chip = 'All';
@@ -748,24 +867,11 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       });
     };
     const name = (r: AssetRow): HTMLElement => h('span', { class: 'tr-add-name' },
-      assetName(r.asset, r.text),
+      r.player ? tradePortrait(r, o.t.id) : null, assetName(r.asset, r.text),
       o.onBlock.has(idOf(r)) ? h('span', { class: 'tr-dot block', role: 'img', 'aria-label': 'On the block', title: 'On the block' }) : null,
       r.player?.clause ? h('span', { class: 'badge tr-clause-badge' }, r.player.clause) : null,
       r.blocked === undefined ? null : h('span', { class: 'tr-lock', role: 'img', 'aria-label': r.blocked, title: r.blocked }, '\u{1F512}'));
     const rowClass = (r: AssetRow): string => `tr-add-row${r.blocked !== undefined ? ' locked' : ''}${o.taken.has(keyOf(r.asset)) ? ' taken' : ''}`;
-    const cols: { key: string; label: string; of: (r: AssetRow) => number | string }[] = [
-      { key: 'name', label: 'Player', of: (r) => r.text },
-      { key: 'value', label: 'Trade value', of: (r) => r.value },
-      { key: 'pos', label: 'Pos', of: (r) => order.indexOf(r.player?.pos ?? '') },
-      { key: 'age', label: 'Age', of: (r) => r.player?.age ?? 0 },
-      { key: 'ovr', label: 'Ovr', of: (r) => r.player?.ovr ?? 0 },
-      { key: 'pot', label: 'Pot', of: (r) => r.player?.potential?.stars ?? 0 },
-      { key: 'cap', label: 'Cap hit', of: (r) => r.player?.salary ?? 0 },
-      { key: 'until', label: 'Term', of: (r) => r.player?.years ?? 0 },
-      { key: 'g', label: 'G', of: (r) => r.player?.g ?? 0 },
-      { key: 'a', label: 'A', of: (r) => r.player?.a ?? 0 },
-      { key: 'p', label: 'PTS', of: (r) => r.player?.pts ?? 0 },
-    ];
     const by = cols.find((c) => c.key === view.sort.key) ?? cols[1]!;
     const sorted = (rows: AssetRow[]): AssetRow[] => rows.slice().sort((a, b) => {
       const x = by.of(a), y = by.of(b);
@@ -797,7 +903,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     };
     const plainRow = (r: AssetRow): HTMLElement => h('li', { class: `${rowClass(r)} tr-add-plain`, 'data-key': keyOf(r.asset) }, tick(r), name(r), assetValue(r, scale), h('span', { class: 'muted num tr-add-sub' }, r.sub));
     const group = (title: string, rows: AssetRow[], row: (r: AssetRow) => HTMLElement, top: HTMLElement | null = null): HTMLElement | null =>
-      rows.length === 0 ? null : h('section', { class: 'tr-add-group' }, h('h2', null, title), h('div', { class: 'tr-add-scroll' }, top, h('ul', { class: 'tr-add-list' }, ...rows.map(row))));
+      rows.length === 0 ? null : h('section', { class: 'tr-add-group' }, h('h2', null, title), h('div', { class: 'tr-add-scroll' }, top, h('ul', { class: 'tr-add-list', onclick: selectAsset }, ...rows.map(row))));
     return [
       h('div', { class: 'tr-chips', role: 'group', 'aria-label': 'Show' }, ...chips.map((c) => h('button', {
         type: 'button', class: 'tr-chip', 'data-chip': c, 'aria-pressed': String(view.chip === c), onclick: () => { view.chip = c; paint(); },
@@ -931,6 +1037,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
   // -------------------------------------------------------------------------------------------------------------------
 
   function paint(): void {
+    if (leaving) return;
     let y = 0;
     try { y = window.scrollY; } catch { /* no window */ }
     // What the redraw keeps: the inner scroll of each scrolling list and the control that has the focus.
@@ -960,7 +1067,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
           h('span', { class: 'tr-gm-name' }, gm.name))) : null);
     root.replaceChildren(
       teamHeading('Trades', app.summary),
-      h('div', { class: 'trades-grid' }, toolbar, ...panels),
+      h('div', { class: 'trades-grid' }, toolbar, tabs && section === 'find' ? findTeam() : null, ...panels),
       ...(addTo === null && section === 'find' && found !== null ? [foundWindow(found)] : []));
     if (y > 0) { try { window.scrollTo(0, y); } catch { /* not every host scrolls */ } }
     restoreScrolls();

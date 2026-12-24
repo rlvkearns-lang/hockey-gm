@@ -67,6 +67,7 @@ export type ViewRequest =
   /** The Trades page: the GM's team, the other team's assets (`with`: its id; null: none chosen), the offers, the block, the league's last trades. */
   | { kind: 'trades'; with: string | null }
   /** What a deal as built comes to: the sums by the GM's staff, the cap before and after, the rule that bars it, the clauses. */
+  | { kind: 'tradeTargets'; team: string; assets: Asset[] }
   | { kind: 'dealCheck'; deal: Deal };
 
 export type StatsQuery = {
@@ -570,6 +571,7 @@ export type Views = {
   talkList: TalkListView;
   talkThread: TalkThreadView;
   trades: TradesView;
+  tradeTargets: { cards: CardView[]; refused?: string };
   dealCheck: DealCheck;
   buyOutCost: { hit: number; through: string; seasons: number };
 };
@@ -795,7 +797,7 @@ export type TradesView = {
   mine: TradeTeam; other: TradeTeam | null; teams: { id: string; name: string }[];
   /** Every team's record (W-L-OTL) and its place in the league, by team. */
   standing: Record<string, { record: string; rank: number }>;
-  offers: OfferRow[]; myBlock: string[]; blocks: { team: string; id: string; name: string; line: string; wants: string }[];
+  offers: OfferRow[]; myBlock: string[]; blocks: { team: string; row: AssetRow; id: string; name: string; line: string; wants: string }[];
   /** The league's last ten trades, newest first: `date` is "Mar 5" for a trade in the season and "Draft", "Re-signing", "Free agency" or "Summer" for one in the summer. */
   recent: { date: string; text: string; sides?: { team: string; name: string; receives: string }[] }[];
   kept: { used: number; max: 3 };

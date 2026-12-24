@@ -1862,3 +1862,109 @@ it('sorts rival listings by player and keeps that order when filtering by team',
   pick($<HTMLSelectElement>(root, 'select[data-filter]'), team);
   expect(names()).toEqual(blocks.filter(b => b.team === team).map(b => b.name).sort((a, b) => a.localeCompare(b)));
 });
+
+describe('Find a trade for another team’s assets', () => {
+  const choose = async (root: HTMLElement, team: string) => {
+    pick($(root, 'select[data-act="find-team"]'), team);
+    await flush();
+  };
+
+  it('previews a rival player without asking the GM and loads payment on our side after inspecting a profile', async () => {
+    const { team, deal, asked } = package1(open('start'));
+    const o = open('start');
+    const root = await tradesAt(o, ['find']);
+    await choose(root, team);
+    const box = act<HTMLInputElement>(root, 'find-pick').find(b => b.dataset.id === 'p:' + asked)!;
+    await click(box.closest('li')!);
+    expect(box.checked).toBe(true);
+    await click(act(root, 'find')[0]!);
+    const card = $(root, '.tr-found > li');
+    expect(card.dataset.team).toBe(team);
+    const link = $(card, 'a.plink');
+    link.addEventListener('click', e => e.preventDefault());
+    link.click();
+    const back = await tradesAt(o, ['find']);
+    expect($<HTMLSelectElement>(back, 'select[data-act="find-team"]').value).toBe(team);
+    expect($<HTMLInputElement>(back, '.tr-find input:checked').dataset.id).toBe('p:' + asked);
+    await click($(back, '.tr-found [data-act="load"]'));
+    expect(theirBox(back).map(row => row.dataset.key)).toEqual(['p:' + asked]);
+    expect(mineBox(back).map(row => row.dataset.key).sort()).toEqual(deal.gives.map(keyOf).sort());
+    expect(o.sent).toHaveLength(0);
+  });
+
+  it('searches a rival pick with its original owner intact and clears the selection when returning to our team', async () => {
+    const o = open('start');
+    const team = 'TOR';
+    const view = trades(o, team);
+    const picks = view.other!.picks;
+    const target = picks.find(p => p.asset.kind === 'pick' && p.asset.original !== team) ?? picks[0]!;
+    const root = await tradesAt(o, ['find']);
+    await choose(root, team);
+    const boxes = act<HTMLInputElement>(root, 'find-pick');
+    expect(boxes.map(b => b.dataset.id).sort()).toEqual(rowsOf(view).map(r => keyOf(r.asset)).sort());
+    await click(boxes.find(b => b.dataset.id === keyOf(target.asset))!);
+    await click(act(root, 'find')[0]!);
+    expect(o.asked).toContainEqual({ kind: 'tradeTargets', team, assets: [target.asset] });
+    const result = $(root, '.tr-found > li');
+    expect(result.dataset.team).toBe(team);
+    await click($(result, '[data-act="load"]'));
+    expect(theirBox(root).map(row => row.dataset.key)).toEqual([keyOf(target.asset)]);
+    expect(mineBox(root).length).toBeGreaterThan(0);
+    await click($(root, '[data-tab="find"]'));
+    await choose(root, '');
+    expect($$(root, '.tr-find input:checked')).toHaveLength(0);
+    expect(act<HTMLButtonElement>(root, 'find')[0]!.disabled).toBe(true);
+    expect(o.sent).toHaveLength(0);
+  });
+});
+
+it('rejects unavailable or duplicate targets without changing the league', async () => {
+  const o = open('start');
+  const team = 'TOR';
+  const view = trades(o, team);
+  const pick = view.other!.picks[0]!.asset;
+  const blocked = view.other!.players.find(p => p.blocked !== undefined)!;
+  const save = () => o.call<string>({ type: 'get', view: { kind: 'save' } });
+  const before = save();
+  for (const assets of [[pick, pick], [view.mine.picks[0]!.asset], [blocked.asset, pick]]) {
+    const result = await o.app.client.get({ kind: 'tradeTargets', team, assets });
+    expect(result.cards).toHaveLength(0);
+  }
+  expect(save() === before).toBe(true);
+});
+
+it('starts with teams together, and sorts the block numerically in both directions', async () => {
+  const o = open('start');
+  const root = await tradesAt(o, ['blocks']);
+  const blocks = trades(o, null).blocks;
+  const sort = $<HTMLSelectElement>(root, '[aria-label="Sort other blocks"]');
+  expect(sort.value).toBe('team');
+  const rows = () => $$(root, '.tr-others button[data-block]').map(b => blocks.find(e => e.id === b.dataset.block)!);
+  const teams = rows().map(r => r.team);
+  expect(teams.filter((t, i) => !i || t !== teams[i - 1])).toEqual([...new Set(teams)]);
+  pick(sort, 'age');
+  const ages = () => rows().map(b => b.row.player!.age);
+  expect(ages()).toEqual(ages().sort((a,b) => b-a));
+  await click($(root, '[aria-label="Reverse block order"]'));
+  expect(ages()).toEqual(ages().sort((a,b) => a-b));
+});
+
+it('taps on a stat or crest toggle the player once and leave profile links and locks independent', async () => {
+  const o = open('start');
+  const root = await tradesAt(o, ['find']);
+  pick($(root, '[data-act="find-team"]'), 'TOR');
+  await flush();
+  const row = $(root, '.tr-find li.tr-add-row:not(.locked)');
+  const box = $<HTMLInputElement>(row,'input');
+  await click($(row, '.tr-col-age'));
+  expect(box.checked).toBe(true);
+  await click($(row, '.tr-portrait'));
+  expect(box.checked).toBe(false);
+  const link = $(row,'a.plink');
+  link.addEventListener('click', e => e.preventDefault());
+  await click(link);
+  expect(box.checked).toBe(false);
+  const locked = $(root, '.tr-find li.locked');
+  await click(locked);
+  expect($<HTMLInputElement>(locked, 'input').checked).toBe(false);
+});

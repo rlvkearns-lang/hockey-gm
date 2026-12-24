@@ -17,7 +17,7 @@ import { recordsView } from './views-records';
 import { draftDayView } from './views-draft';
 import { draftBoardView, prospectPanelView, prospectView, prospectsView, toggleStar } from './views-prospects';
 import { talkListView, talkThreadView } from './views-talk';
-import { assetRow, cardOfDeal, dealCheck, saidLine, tradesView } from './views-trade';
+import { assetRow, cardOfDeal, dealCheck, saidLine, tradeTargets, tradesView } from './views-trade';
 import { staffPageView, staffPickerView } from './views-staff';
 import { offseasonView } from './views-growth';
 import { buyOutCostView, contractsView, freeAgentsView } from './views-market';
@@ -108,6 +108,7 @@ export function createHandler(sim: GameSimulator = simulateQuick, initial: Leagu
       case 'freeAgents': return freeAgentsView(need());
       case 'buyOutCost': return buyOutCostView(need(), v.player);
       case 'trades': return tradesView(need(), v.with);
+      case 'tradeTargets': return tradeTargets(need(), v.team, v.assets);
       case 'dealCheck': return dealCheck(need(), v.deal);
     }
   }

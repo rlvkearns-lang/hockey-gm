@@ -150,8 +150,10 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     sim: (stop) => sim(stop),
     startSeason: () => startSeason(),
     go(hash: string) {
+      const previous = location.hash;
       if (!stuck) { try { location.hash = hash; } catch { /* the host refused */ } }
-      if (location.hash !== hash) { stuck = true; shown = hash; void route(); }
+      if (location.hash !== hash) { stuck = true; shown = hash; void route(); return true; }
+      if (previous !== hash) return true;
     },
     replaceAddress(hash: string, owner: HTMLElement) {
       // The address says which team the Trades page shows, so Back from a player's page lands on the deal as he left it.

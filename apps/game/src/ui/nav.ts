@@ -6,7 +6,7 @@ import { settingsButton } from './settings';
  * #/trades, #/tactics, #/stats, #/playoffs, #/contracts, #/free-agents, #/saves.
  */
 import type { SimStop } from '@hockey/league';
-import { monthDay, ord, record, splitClub } from '../format';
+import { addDays, monthDay, ord, record, splitClub } from '../format';
 import type { Summary, TickersView } from '../protocol';
 import { barClock, draftLinkAttrs, railSync } from './draft-clock';
 import { clubName, clubTag, h, shortName } from './dom';
@@ -113,6 +113,7 @@ export function topBar(onSim: (stop: SimStop) => void, onStart: () => void): Top
   const tk = tickers();
   const links = h('nav', { class: 'mast', 'aria-label': 'Shortcuts' });
   const advance = h('details', { class: 'advance' }, h('summary', null, 'Advance ›'), h('div', { class: 'advance-body' }, sims));
+  const controls = h('div', { class: 'sim-controls' }, advance);
   advance.addEventListener('keydown', e => {
     if (e.key === 'Escape') { advance.open = false; advance.querySelector('summary')?.focus(); }
   });
@@ -131,7 +132,7 @@ export function topBar(onSim: (stop: SimStop) => void, onStart: () => void): Top
   // Open the panel before the ticker restores focus to its minimise button.
   tk.chips.addEventListener('click', () => { if (tk.band.parentElement === panel) showPanel(true); }, true);
   const el = h('header', { class: 'topbar' },
-    h('div', { class: 'bar' }, links, toggle, tk.chips, advance), panel,
+    h('div', { class: 'bar' }, links, toggle, tk.chips, controls), panel,
     bar,
   );
   const railNav = h('nav', { class: 'nav rail-nav', 'aria-label': 'Pages' });
@@ -174,6 +175,7 @@ export function topBar(onSim: (stop: SimStop) => void, onStart: () => void): Top
       tk.setSummary(s);
       barId.set(s);
       railId.set(s);
+      controls.replaceChildren(advance);
       sims.replaceChildren();
       buttons = [];
       if (s !== null) {
@@ -195,9 +197,21 @@ export function topBar(onSim: (stop: SimStop) => void, onStart: () => void): Top
           }
         }
         for (const b of s.stops) {
-          const btn = h('button', { type: 'button', class: b.stop === 'nextUserGame' ? 'primary' : '', 'data-stop': b.stop, onclick: () => onSim(b.stop) }, b.label);
+          if (b.stop === 'seasonEnd' && s.phase === 'regular' && s.trade?.open && s.trade.daysLeft !== null && s.trade.daysLeft > 0) {
+            // Use the same date stop as Calendar so pending decisions still interrupt the sim.
+            const date = addDays(s.date, s.trade.daysLeft);
+            const deadline = h('button', { type: 'button', 'data-stop': 'deadline', onclick: () => onSim({ date }) }, 'Sim to deadline');
+            buttons.push(deadline);
+            sims.append(deadline);
+          }
+          const play = b.stop === 'nextUserGame';
+          const btn = h('button', {
+            type: 'button', class: play ? 'primary' : '', 'data-stop': b.stop, 'aria-label': b.label,
+            onclick: () => { advance.open = false; onSim(b.stop); },
+          }, play ? ['Play', h('span', null, ' next game')] : b.label);
           buttons.push(btn);
-          sims.append(btn);
+          if (play) controls.prepend(h('div', { class: 'sim quick-play' }, btn));
+          else sims.append(btn);
         }
       }
       if (s && sims.childElementCount) {
