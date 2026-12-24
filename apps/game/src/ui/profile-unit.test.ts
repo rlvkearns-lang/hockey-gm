@@ -3,7 +3,7 @@ import leagueJson from '@hockey/data/league.json';
 import { newLeague, type LeagueFile } from '@hockey/league';
 import { linesView, playerView } from '../views-club';
 import type { App } from './app';
-import { playerPage } from './player';
+import { barWidth, playerPage } from './player';
 
 const fresh = () => newLeague(leagueJson as unknown as LeagueFile, 'VAN', 7);
 
@@ -64,4 +64,49 @@ it('shows blocked shots immediately after hits for the phase shown on Overview',
   expect(await strip()).toEqual([['Hits', '3'], ['Blocks', '0']]);
   st.stats.playoffs.skaters[id] = { ...line, hits: 1, blk: 4 };
   expect(await strip()).toEqual([['Hits', '1'], ['Blocks', '4']]);
+});
+
+it('extends the overview bar only where the player view supplies a potential', async () => {
+  const st = fresh();
+  const id = linesView(st).groups[0]!.units[0]!.slots[1]!.playing;
+  const view = playerView(st, id);
+  const skills = view.ratings.flatMap(g => g.items).sort((a, b) => b.value - a.value);
+  for (const skill of skills) skill.potential = null;
+  skills[0]!.potential = 99;
+  const root = document.createElement('div');
+  await playerPage({ client: { get: async () => view }, summary: null } as unknown as App, root, [id]);
+  const bars = [...root.querySelectorAll<HTMLElement>('.skill-line .rb')];
+  expect(bars).toHaveLength(7);
+  expect(bars.map(b => b.style.getPropertyValue('--shown-pot'))).toEqual(['100%', '', '', '', '', '', '']);
+  expect(bars[0]!.querySelector<HTMLElement>('.rb-fill')!.style.width).toBe(barWidth(skills[0]!.value));
+});
+
+it('shares a month only within that month and keeps full dates and box links for the latest five games', async () => {
+  const st = fresh();
+  const id = linesView(st).groups[0]!.units[0]!.slots[1]!.playing;
+  const view = playerView(st, id);
+  const draw = async (dates: string[]) => {
+    view.log = dates.map(date => ({
+      date, id: 'game/' + date, label: null, opp: 'MTL', home: true, result: 'W 2-1 OT', outcome: 'W',
+      g: 1, a: 1, plusMinus: 1, shots: 3, pim: 0, fights: 0, hits: 2, blocks: 1, toi: 900,
+      sa: 0, sv: 0, ga: 0, decision: null,
+    }));
+    const root = document.createElement('div');
+    await playerPage({ client: { get: async () => view }, summary: null } as unknown as App, root, [id]);
+    return root;
+  };
+  const games = ['2026-12-31', '2027-01-02', '2027-01-05', '2027-01-07', '2027-01-09'];
+  const mixed = await draw(games);
+  expect(mixed.querySelector('.recent-line.labels span')?.textContent).toBe('Date');
+  expect([...mixed.querySelectorAll('.recent-line time')].map(t => t.textContent))
+    .toEqual(['Jan 9', 'Jan 7', 'Jan 5', 'Jan 2', 'Dec 31']);
+  const single = await draw([...games, '2027-01-11']);
+  expect(single.querySelector('.recent-line.labels span')?.textContent).toBe('Jan');
+  expect(single.querySelectorAll('a.recent-line')).toHaveLength(5);
+  const row = single.querySelector('a.recent-line')!;
+  expect(row.getAttribute('href')).toBe('#/game/game%2F2027-01-11');
+  expect(row.querySelector('time')?.textContent).toBe('11');
+  expect(row.querySelector('time')?.getAttribute('datetime')).toBe('2027-01-11');
+  expect(row.querySelector('time')?.getAttribute('aria-label')).toContain('January 11, 2027');
+  expect(row.lastElementChild?.textContent).toBe('2');
 });

@@ -142,7 +142,8 @@ async function monthPage(app: App, root: HTMLElement, wanted: string | undefined
   const cal = h('div', { class: 'cal' });
   const draw = (focus?: string) => {
     const select = (date: string | null) => { pick.date = date; draw(date ?? undefined); };
-    const cells = monthCells(ym).map((date) => {
+    const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
+    const cells = monthCells(ym, weekdays[0]).map((date) => {
       const g = byDate.get(date);
       const inMonth = monthOf(date) === ym;
       const isToday = date === today;
@@ -150,18 +151,22 @@ async function monthPage(app: App, root: HTMLElement, wanted: string | undefined
       const num: string | (string | HTMLElement)[] = isToday ? [String(day), h('span', { class: 'tw' }, ' · today')] : inMonth ? String(day) : `${monthName(monthOf(date)).name.slice(0, 3)} ${day}`;
       const played = g?.score !== undefined;
       const can = pickable(date);
+      const visitor = g && g.home !== me;
       const body = g === undefined ? [] : [
-        h('b', { class: `opp${g.home === me ? ' home' : ''}` }, logoMark(g.home === me ? g.away : g.home), oppText(g, me)),
+        h('b', { class: 'opp', title: oppText(g, me) }, logoMark(visitor ? g.home : g.away),
+          h('span', { class: 'opp-name' }, shortName(visitor ? g.home : g.away))),
         resultText(g, me), turnaround(date),
       ];
       const keys = keyOn.get(date) ?? [];
+      const label = dateLong(date) + (g ? ', ' + oppText(g, me) : '');
       const cover = can
-        ? h('button', { type: 'button', class: 'n cover', 'data-pick': date, 'aria-pressed': pick.date === date ? 'true' : 'false', 'aria-label': `${dateLong(date)}: select`, onclick: () => select(date) }, ...(Array.isArray(num) ? num : [num]))
-        : h('a', { class: 'n cover', href: `#/schedule/${date}`, 'aria-label': `${dateLong(date)}: scores` }, ...(Array.isArray(num) ? num : [num]));
+        ? h('button', { type: 'button', class: 'n cover', 'data-pick': date, 'aria-pressed': pick.date === date ? 'true' : 'false', 'aria-label': `${label}: select`, onclick: () => select(date) }, ...(Array.isArray(num) ? num : [num]))
+        : h('a', { class: 'n cover', href: `#/schedule/${date}`, 'aria-label': `${label}: scores` }, ...(Array.isArray(num) ? num : [num]));
+      if (g) cover.title = oppText(g, me);
       return h('div', { class: `cell${isToday ? ' today' : ''}${inMonth ? '' : ' out'}${played ? ' past' : ''}${can ? ' pickable' : ''}${pick.date === date ? ' sel' : ''}${keys.length === 0 ? '' : ` ${keyClass(keys[0]!)}`}`, 'data-date': date },
-        cover,
+        cover, visitor ? h('span', { class: 'road-mark', 'aria-label': 'Away' }, '@') : null,
         ...keys.map((k) => h('span', { class: `kd key-${k.kind}${k.done ? ' key-done' : ''}` }, k.label)),
-        g === undefined ? null : played ? h('a', { class: 'game', href: boxHref(g.id), 'aria-label': `Box score, ${dateLong(date)}` }, ...body) : h('div', { class: 'game' }, ...body));
+        g === undefined ? null : played ? h('a', { class: 'game', href: boxHref(g.id), 'aria-label': `Box score, ${label}` }, ...body) : h('div', { class: 'game' }, ...body));
     });
 
     const row = (g: GameLine) => {
@@ -229,8 +234,8 @@ async function monthPage(app: App, root: HTMLElement, wanted: string | undefined
     cal.replaceChildren(
       h('div', { class: 'cal-main' },
         open && tomorrow <= lastDay ? simToDate(app, tomorrow, lastDay, null, false, 'cal-pick') : null,
-        h('div', { class: 'cal-legend' }, h('span', { class: 'lg-home' }, 'Home game'), h('span', null, 'at Road game'), h('span', null, 'B2B · Second night')),
-        h('div', { class: 'dows', 'aria-hidden': 'true' }, ...['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => h('span', null, d))),
+        h('div', { class: 'cal-legend' }, h('span', { class: 'lg-home' }, 'Home game'), h('span', null, '@ Road game'), h('span', null, 'B2B · Second night')),
+        h('div', { class: 'dows', 'aria-hidden': 'true' }, ...weekdays.map((d) => h('span', null, d))),
         h('div', { class: 'cal-grid' }, ...cells),
         list),
       side);

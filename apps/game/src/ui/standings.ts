@@ -3,7 +3,7 @@ import type { StandingRow } from '@hockey/league';
 import { pct3, signed } from '../format';
 import type { StandingsView } from '../protocol';
 import type { App } from './app';
-import { chip, clubHref, h, teamHeading } from './dom';
+import { chip, clubHref, h, shortName, teamHeading } from './dom';
 import { sortableTable, type Column } from './table';
 
 const MODES = [['division', 'Division'], ['wildcard', 'Wild card'], ['league', 'League']] as const;
@@ -11,7 +11,14 @@ const MODES = [['division', 'Division'], ['wildcard', 'Wild card'], ['league', '
 function columns(rank: (r: StandingRow) => number, rankTitle: string): Column<StandingRow>[] {
   return [
     { key: 'rank', label: '#', title: rankTitle, value: rank, ascFirst: true },
-    { key: 'club', label: 'Team', value: (r) => r.name, align: 'left', class: 'club-col', render: (r) => h('span', { class: 'club' }, h('a', { href: clubHref(r.club), class: 'club clink' }, chip(r.club), h('span', { class: 'club-name' }, r.name)), r.place !== null ? h('span', { class: 'clinch', title: r.place === 'wildcard' ? 'In a wild-card place' : 'In a playoff place' }, r.place === 'wildcard' ? 'wc' : '') : null) },
+    { key: 'club', label: 'Team', value: r => r.name, align: 'left', class: 'club-col',
+      render: r => h('span', { class: 'club' },
+        h('a', { href: clubHref(r.club), class: 'club clink', title: r.name, 'aria-label': r.name },
+          chip(r.club), h('span', { class: 'club-name' },
+            h('span', { class: 'st-city' }, shortName(r.club)),
+            h('span', { class: 'st-full' }, r.name))),
+        r.place !== null ? h('span', { class: 'clinch', title: r.place === 'wildcard' ? 'In a wild-card place' : 'In a playoff place' },
+          r.place === 'wildcard' ? 'wc' : '') : null) },
     { key: 'gp', label: 'GP', title: 'Games played', value: (r) => r.gp },
     { key: 'w', label: 'W', title: 'Wins', value: (r) => r.w },
     { key: 'l', label: 'L', title: 'Regulation losses', value: (r) => r.l },
@@ -35,7 +42,10 @@ export async function standingsPage(app: App, root: HTMLElement, args: string[])
   const me = app.summary?.userClub;
   const nhl = v.format === 'nhl';
   const team = v.rows.find(r => r.club === me);
-  const divisions = nhl ? v.conferences.flatMap(c => c.divisions) : [];
+  // Lead with both divisions of the user's conference, keeping the official tables in their original order.
+  const divisions = nhl ? [...v.conferences]
+    .sort((a, b) => Number(b.name === team?.conference) - Number(a.name === team?.conference))
+    .flatMap(c => c.divisions) : [];
   const local = divisions.indexOf(team?.division ?? '');
   if (local > 0) divisions.unshift(...divisions.splice(local, 1));
   const selected = divisions.find(d => args[0] === encodeURIComponent(d) || args[0] === d)

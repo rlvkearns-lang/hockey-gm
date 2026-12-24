@@ -5,7 +5,7 @@ import { showPhotos } from './settings';
  * The back link returns to the page he was opened from.
  */
 import { logoMark } from './logos';
-import { capM, decimal, dateShort, monthDay, money, pct3, signed, termsText, toi } from '../format';
+import { capM, decimal, dateLong, dateShort, monthDay, money, pct3, signed, termsText, toi } from '../format';
 import type { Contract, ContractYear } from '@hockey/league';
 import type { CareerRow, GameLogRow, PlayerView } from '../protocol';
 import type { App } from './app';
@@ -199,22 +199,39 @@ function seasonStrip(v: PlayerView, season?: string): HTMLElement | null {
     ...stats.map(([key, val]) => h('div', null, h('span', { class: 'mono-line' }, key), h('b', { class: 'num' }, val))));
 }
 
-function overview(v: PlayerView, facts: HTMLElement): HTMLElement {
+/** The overview uses a light extension behind the current rating, on the same scale as Attributes. */
+function skillLine(item: PlayerView['ratings'][number]['items'][number]): HTMLElement {
+  const track = bar(item.value);
+  if (item.potential !== null) track.style.setProperty('--shown-pot', barWidth(item.potential));
+  return h('div', { class: 'skill-line' }, h('span', null, item.label), track,
+    h('b', null, item.value), h('span', null, item.potential ?? '—'));
+}
+
+function recentGames(v: PlayerView): HTMLElement {
   const recent = [...v.log].sort((a,b) => b.date.localeCompare(a.date)).slice(0,5);
+  const heading = h('h2', null, v.logCovers === 'all' ? 'Last five' : 'Last seven days');
+  const first = recent[0];
+  if (!first) return h('section', null, heading, h('p', { class: 'empty' }, 'No games recorded'));
+  // Only share the month heading when it applies to every row.
+  const month = recent.every(g => g.date.slice(0,7) === first.date.slice(0,7))
+    ? monthDay(first.date).slice(0,3) : null;
   const goalie = v.position === 'G';
+  const labels = [month ?? 'Date', 'Opp', 'Res', ...(goalie ? ['SA','SV','GA'] : ['G','A','P'])];
+  return h('section', { class: month ? 'recent-games one-month' : 'recent-games' }, heading,
+    h('div', { class: 'recent-line labels' }, ...labels.map(x => h('span', null, x))),
+    ...recent.map(g => h('a', { class: 'recent-line', href: boxHref(g.id) },
+      h('time', { datetime: g.date, title: dateLong(g.date), 'aria-label': dateLong(g.date) },
+        month ? Number(g.date.slice(-2)) : monthDay(g.date)),
+      h('span', null, logoMark(g.opp), g.opp),
+      h('strong', { class: g.outcome === 'W' ? 'won' : '' }, g.result),
+      ...(goalie ? [g.sa,g.sv,g.ga] : [g.g,g.a,g.g+g.a]).map(x => h('span', null, x)))));
+}
+
+function overview(v: PlayerView, facts: HTMLElement): HTMLElement {
   const skills = v.ratings.flatMap(group => group.items).sort((a,b) => b.value - a.value).slice(0,7);
   return h('div', { class: 'pl-overview' },
-    h('section', null, h('h2', null, 'Attributes', h('small', null, 'Now / Pot')),
-      ...skills.map(it => h('div', { class: 'skill-line' }, h('span', null, it.label), bar(it.value),
-        h('b', null, it.value), h('span', null, it.potential ?? '—')))),
-    h('section', null, h('h2', null, v.logCovers === 'all' ? 'Last five' : 'Last seven days'),
-      recent.length ? h('div', { class: 'recent-line labels' },
-        ...['Date','Opp','Res',...(goalie ? ['SA','SV','GA'] : ['G','A','P'])].map(x => h('span', null, x))) : h('p', { class: 'empty' }, 'No games recorded'),
-      ...recent.map(g => h('a', { class: 'recent-line', href: boxHref(g.id) },
-        h('span', null, monthDay(g.date)), h('span', null, logoMark(g.opp), g.opp),
-        h('strong', { class: g.result.startsWith('W') ? 'won' : '' }, g.result),
-        ...(goalie ? [g.sa,g.sv,g.ga] : [g.g,g.a,g.g+g.a]).map(x => h('span', null, x))))),
-    facts);
+    h('section', null, h('h2', null, 'Attributes', h('small', null, 'Now / Pot')), ...skills.map(skillLine)),
+    recentGames(v), facts);
 }
 
 function development(v: PlayerView): HTMLElement | null {
