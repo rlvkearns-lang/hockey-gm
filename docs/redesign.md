@@ -16,7 +16,8 @@ Check each route after desktop and phone play, including older saves. Compare or
 - [x] Compare PR #1 bd82ae1 and latest season. Preserve panels, cap bars, offers, block, history and trade actions.
 - [x] Trades, Offers, Trade block, Find a trade and History. Checked mixed packages, retained salary, projected cap, simultaneous offers and the actual offer visible on return from profiles.
 - [ ] Recheck Shop and Acquire, multi-player offers, portraits and public prospect estimates after the gameplay changes reach season. Keep the existing scouting limits.
-- [ ] All AGENTS checks, standalone delivery, one PR into season, no merge
+- [x] All AGENTS checks and standalone delivery at 5b5594a. Redesign PR #2 targets season and remains unmerged.
+- [ ] Repeat checks on the final integrated build before marking #2 ready.
 
 ## Routes
 
@@ -564,5 +565,6 @@ Checks below cover the visual pass and desktop and phone navigation. Open depend
 - [x] Visually compared Home and navigation with Performance, Lineup with Team-Colours p. 3 and Pettersson's overview with p. 1. The compact goalie column spans both groups so a third goalie no longer pushes the pairs down. Kept Ryan's three stacked LD/RD pairs, the separate locks and all roster actions. Vancouver fits through Coach rotates at 1440 × 840 and 1024 × 840.
 - [x] Isolated Chromium checked all 32 starting teams at nine widths from 320 to 1440 px. No clipped names, uneven heights within a group or page overflow in 288 layouts. Detroit at 1000 and 1024 px and Edmonton at 1000 px need a short vertical scroll at 840 px high to keep long names readable.
 - [x] Tested touch at 1440, 1024, 390 and 320 px with an older disposable game. Checked every unit tab, details, locks, contracts, goalie choice and rotation, equal bench cards, moving a spare to line four, opening his profile, returning and reloading. Checked light high contrast. Home navigation, simulation and reload passed at 1440 and 390 px.
-- [x] Offline install, workspace typecheck, diff check, league 1,119/1,119 and build:single passed. Hockey-GM-December-24-Lineup.html matches the build byte for byte. Advanced that file on a 390 px touch viewport from Dec 8 to the Mar 5 deadline, then checked stats, contracts, details and the expanded defence bench at 14 widths. Full game suite running separately.
+- [x] Offline install, workspace typecheck, diff check, league 1,119/1,119 and build:single passed. Hockey-GM-December-24-Lineup.html matches the build byte for byte. Advanced that file on a 390 px touch viewport from Dec 8 to the Mar 5 deadline, then checked stats, contracts, details and the expanded defence bench at 14 widths.
+- [x] At 5b5594a the full game suite passed 1,261/1,261 across 118 files with two workers. Both full suites passed without retries, worker exits or test changes. Rechecked season and the open PRs after testing. No changes to integrate.
 - [ ] Keep #2 in draft. Open #1 panels and cap bars are represented. #3 roadmap, #4 packages and portraits, #5 overlapping integration, #6 draft order, #7 search and #8 re-signing conversations remain separate. Recheck affected routes when they land. No chemistry score in LineGroup. Live NHL portrait request returned ERR_EMPTY_RESPONSE here. Verified crest fallback.
