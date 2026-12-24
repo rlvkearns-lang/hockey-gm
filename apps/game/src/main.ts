@@ -1,3 +1,4 @@
+import "./ui/fonts.css";
 import "./ui/dashboard.css";
 /** The page's entry: the worker is inlined (`?worker&inline`, a blob), the league file is bundled once, here. */
 import { boot } from './boot';
@@ -10,7 +11,5 @@ import { leagueFile } from './league-file';
 import SimWorker from './worker?worker&inline';
 
 document.getElementById('launch')?.remove();
-const fonts = document.querySelector<HTMLLinkElement>('#game-fonts');
-if (fonts) fonts.media = 'all';
 
 void boot({ file: leagueFile, careers: careersFile, prospects: prospectsFile, records: recordsFile, comps: compsFile, picks: picksFile, makeWorker: () => new SimWorker() });

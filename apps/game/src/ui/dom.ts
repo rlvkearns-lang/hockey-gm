@@ -94,6 +94,7 @@ export function link(href: string, ...children: Child[]): HTMLAnchorElement {
 export function bannerColour(banner: HTMLElement, team: string): void {
   const colour = clubTag(team)?.colour;
   if (colour) {
+    banner.dataset.bannerTeam = team;
     banner.style.setProperty('--club', colour);
     if (inkOn(colour) === '#111') banner.style.setProperty('--club-weight', '40%');
   }

@@ -143,6 +143,8 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     setSummary(s: Summary | null) { app.summary = s;
       const primary = s && clubTag(s.userClub)?.colour;
       const palette = document.documentElement.style;
+      if (s && primary) document.documentElement.dataset.teamTheme = s.userClub;
+      else delete document.documentElement.dataset.teamTheme;
       if (primary) {
         palette.setProperty('--team', primary);
         palette.setProperty('--team-ink', inkOn(primary));

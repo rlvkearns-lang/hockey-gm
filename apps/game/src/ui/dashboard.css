@@ -4,13 +4,22 @@
   :root {--accent:oklch(from var(--team) 0.81 min(c, 0.12) h)}
   :root[data-theme="light"] {--accent:oklch(from var(--team) 0.43 min(c, 0.14) h)}
 }
+/* Keep the stronger default palette for increased contrast and older browsers. */
+@media (prefers-contrast:no-preference) {
+  :root:not([data-theme="light"]) {--text:#f3f5f4; --muted:#a4aeae; --line:#333838}
+  /* Exact Team-Colours swatches. The banner follows the player, the controls follow the GM. */
+  :root[data-team-theme="VAN"]:not([data-theme="light"]) {--accent:#75b8ff; --action-fill:#002f6c}
+  :root[data-team-theme="MTL"]:not([data-theme="light"]) {--accent:#ff858d; --action-fill:#af1e2d}
+  :root:not([data-theme="light"]) .pl-banner[data-banner-team="VAN"] {background:#002f6c}
+  :root:not([data-theme="light"]) .pl-banner[data-banner-team="MTL"] {background:#af1e2d}
+}
 .mast {display:none}
 .sim-controls {display:flex; flex:none; gap:8px; align-items:center; margin-left:auto}
 .bar .quick-play {order:0; width:auto}
 .quick-play button.primary {background:var(--raised); border:1px solid var(--line-strong); color:var(--text); min-height:44px; white-space:nowrap; border-radius:6px}
 .quick-play button.primary:enabled:hover {background:var(--hover)}
 .advance {position:relative}
-.advance summary {list-style:none; cursor:pointer; background:var(--team); color:var(--team-ink,#111); box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--text) 22%,transparent); text-align:center; padding:12px clamp(20px,2.4vw,38px); border-radius:6px; font-weight:700}
+.advance summary {list-style:none; cursor:pointer; background:var(--action-fill,var(--team)); color:var(--team-ink,#111); box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--text) 22%,transparent); text-align:center; padding:12px clamp(20px,2.4vw,38px); border-radius:6px; font-weight:700}
 .advance .sim {position:absolute; right:0; top:100%; z-index:9; padding:12px; display:grid; background:var(--raised); border:1px solid var(--line); border-radius:8px; min-width:190px; box-shadow:0 10px 30px #0005}
 .advance .sim > * {white-space:normal}
 /* The Home week already carries calendar actions. Restore the small ticker on other routes. */
@@ -33,14 +42,14 @@
   /* Split the space between labels into adjacent clickable regions. */
   .mast {
     --nav-pad:clamp(8px,1.6vw,27px);
-    display:flex; align-items:stretch; flex:1; font-weight:600;
+    display:flex; align-items:stretch; flex:1; font-weight:700; font-size:clamp(14px,5vw - 52px,16px);
     margin-block:-16px; margin-inline:calc(-1 * var(--nav-pad)) -8px;
   }
   .mast a {display:flex; align-items:center; padding-inline:var(--nav-pad); min-height:76px; color:var(--muted)}
-  .mast .inbox {padding-right:8px}
+  .mast .inbox {padding-right:8px;color:var(--text)}
   .mast a:is(:hover,:focus-visible) {background:var(--raised); text-decoration:none; outline-offset:-3px}
   .mast .wordmark,.mast a[aria-current],.mast a:hover {color:var(--accent)}
-  .mast .wordmark {font:700 28px var(--serif); margin-right:clamp(8px,12vw - 85px,90px)}
+  .mast .wordmark {font:700 29px var(--serif); margin-right:clamp(8px,12vw - 85px,90px)}
   .mast .inbox {margin-left:auto;margin-right:clamp(0px,24vw - 210px,152px);white-space:nowrap}
 }
 .club-title {display:flex; gap:12px 4vw; align-items:center; color:var(--muted); margin-bottom:20px; flex-wrap:wrap}
@@ -54,7 +63,7 @@
 .week-wrap .wd .logo {height:32px; width:48px; margin:-3px -2px -3px 0}
 .week-wrap .week {display:grid; grid-template-columns:repeat(7,1fr); min-width:740px; border:0; background:none; gap:5px}
 .week-wrap .week .wd {display:flex; align-items:center; justify-content:center; text-align:center; background:var(--raised); border:0; border-radius:7px; padding:10px 3px; gap:5px}
-.week-wrap .week .wd.today:first-child {background:var(--team); box-shadow:inset 0 0 0 1px var(--accent)}
+.week-wrap .week .wd.today:first-child {background:var(--action-fill,var(--team)); box-shadow:inset 0 0 0 1px var(--accent)}
 .week-wrap .week .wd.today :is(.dn,b,.de) {color:var(--team-ink,#111)}
 .week-wrap .de:empty {display:none}
 /* The full week fits on a phone. Scroll only if extra playoff labels need room. */
@@ -76,12 +85,12 @@
 .home-grid .fixture {display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:16px; margin-block:20px; color:var(--muted)}
 .fixture strong {font:700 clamp(28px,10cqw,48px) var(--serif); color:var(--text)}
 .home-grid .col .next-game {background:var(--raised); margin:0; border:0; box-shadow:none; padding:clamp(16px,2vw,28px)}
-.home-grid .col h2 {font:600 clamp(18px,1.65vw,26px) var(--serif); text-transform:none; letter-spacing:normal; color:var(--text)}
+.home-grid .col h2 {font:700 clamp(18px,1.67vw,24px) var(--serif); text-transform:none; letter-spacing:normal; color:var(--text)}
 .form-five,.home-grid .next-game .last-game {display:flex; align-items:center; gap:6px; flex-wrap:wrap; padding:14px 0; margin:0; border:0; color:var(--muted)}
-.form-five {border-top:1px solid var(--line);gap:clamp(3px,2cqw,9px);font-size:clamp(13px,4cqw,16px);font-weight:600}
+.form-five {border-top:1px solid var(--line);gap:clamp(3px,2cqw,9px);font-size:clamp(13px,4cqw,16px);font-weight:700}
 .form-five a:first-child {margin-left:auto}
 .form-five .rl {display:grid;place-items:center;width:clamp(29px,10cqw,37px);height:37px;font-size:clamp(12px,3.8cqw,15px);background:var(--hover);border-radius:4px}
-.home-grid .col .last-game h2 {font:600 clamp(13px,4cqw,16px) var(--sans);margin:0;color:var(--muted)}
+.home-grid .col .last-game h2 {font:700 clamp(13px,4cqw,16px) var(--sans);margin:0;color:var(--muted)}
 .home-grid .next-game .last-game {padding:0 0 24px}
 .home-grid .next-game .lastline {margin-left:auto;align-items:center;min-height:36px;gap:8px;font:600 15px var(--sans);color:var(--text)}
 .home-grid .next-game .lastline:hover {color:var(--accent)}
@@ -111,7 +120,7 @@
 .club-rates span {background:var(--raised); border-radius:8px; padding:16px}
 .club-rates .rate-detail {margin-top:8px}
 .club-rates .rate-detail strong {font-size:18px}
-.club-rates strong {display:block; color:var(--text); font:600 clamp(24px,2.5vw,38px) var(--serif); margin-top:10px}
+.club-rates strong {display:block; color:var(--text); font:700 clamp(24px,2.5vw,38px) var(--serif); margin-top:10px}
 .home-jumps {display:flex; align-items:center; gap:8px 4vw; min-width:0; flex-wrap:wrap}
 .home-news {scroll-margin-top:110px}
 .home-jumps .tkr-social {flex:1 1 330px; padding:0; border:0; background:transparent; flex-wrap:wrap; gap:0 6px}
@@ -157,6 +166,7 @@
 }
 /* Performance p. 1 uses six equally spaced links. Keep the hit areas contiguous. */
 @media(min-width:1160px) {
+  .advance summary {font:700 clamp(14px,5vw - 52px,16px)/20px var(--sans)}
   .mast:has(.inbox):not(:has(~ .tkr-chips:not([hidden]))) > a:not(.wordmark,.inbox) {
     flex:0 1 109px;
     padding-inline:min(18px,var(--nav-pad)) 8px;
@@ -194,18 +204,29 @@
 .home-grid :is(.fixture,.champion) .logo-l {flex:none;width:min(27cqw,120px); height:auto; margin-inline:max(-4cqw,-18px); max-width:none}
 @media(min-width:1151px){
   .page-home {margin-top:-4px}
+  .club-title {align-items:baseline;font-size:17px}
+  .club-title h1 {font-size:40px;font-weight:700;letter-spacing:normal}
+  .club-title time {font:700 16px var(--sans)}
+  .week-wrap .week .wd b {font:700 17px/1.1 var(--sans)}
+  .week-wrap .wd .dn {font:700 12px/1 var(--sans)}
+  .lineup-link,.home-jumps a {font-size:17px;font-weight:700}
+  .home-grid .col .next-game .ng-top h2 {font-size:26px}
+  .home-grid .col .labels {font-weight:700}
+  .club-rates {font:700 12px/1.3 var(--sans)}
   .topbar .bar,body main {--page-gutter:clamp(32px,2.78vw,40px);padding-inline:var(--page-gutter)}
   .club-title ~ .home-grid:not(.more-home) {column-gap:min(3vw,43px)}
   .home-grid .col .next-game {padding:26px}
-  .home-grid .fixture {margin-block:18px}
+  .home-grid .fixture {margin-block:17px;gap:20px}
   .home-grid .col > .panel:not(.next-game) {padding-top:4px}
-  .home-grid .fixture span {font:600 19px var(--serif)}
-  .home-grid .fixture strong {font-size:clamp(38px,11cqw,48px)}
+  .home-grid .fixture span {font:700 20px var(--serif)}
+  .home-grid .fixture strong {font-size:clamp(38px,11.4cqw,47px)}
   /* Eight standings rows and five scoring rows share the same baseline. */
   .home-grid .col .r-div:not(.labels) {min-height:23px;padding-block:2px}
   .home-grid .col .r-pl:not(.labels) {min-height:calc(23px * 8 / 5);padding-block:6px}
   .home-grid .col .labels {padding-block:4px}
-  .home-grid .col .r .nm {font-weight:600}
+  .home-grid .col .r {font:700 15px/1.2 var(--sans)}
+  .home-grid .col .r :is(.m,.b) {font:400 15px/1 var(--sans)}
+  .home-grid .col .r.mine :is(.nm,.m,.b) {color:var(--accent)}
   .home-grid .col .r .b {font-weight:700}
   .home-grid .col .panel-head {row-gap:6px}
   .page-home .ticker {
@@ -252,7 +273,7 @@
   .lines .tray .chip-sub {flex-wrap:wrap; gap:2px}
   .lines .tray .chip-pot {margin-left:0}
 }
-.even-board .chip-name {font:600 15px var(--sans)}
+.even-board .chip-name {font:700 15px var(--sans)}
 .even-board .chip-last {font:600 13px var(--mono); word-spacing:2px}
 .even-board .goalie-chip:not(.rotate) {
   display:grid; grid-template-columns:40px minmax(0,1fr); align-content:center; column-gap:10px;
@@ -269,8 +290,8 @@
   .even-board .slots-defence .unit {grid-template-columns:106px repeat(2,minmax(0,1fr))}
   .even-board .slots-forwards .unit {grid-template-columns:46px repeat(3,minmax(0,1fr))}
   /* Keep the column labels outside the equal-height player rows. */
-  .even-board .slots-forwards {padding-top:15px}
-  .even-board .slots-forwards .slot-pos {margin-top:-15px}
+  .even-board .slots-forwards {padding-top:18px}
+  .even-board .slots-forwards .slot-pos {margin-top:-18px}
   .even-board .slots-forwards .unit:not(:first-child) .slot-pos {display:none}
   .even-board .goalies {gap:8px}
   .even-board [data-group=goalie] h2 {margin-bottom:0}
@@ -282,7 +303,7 @@
   .even-board > [data-group=goalie] {grid-column:2; grid-row:1}
   .even-board .goalie-row .goalie-chip:not(.rotate) {padding-block:6px; gap:2px}
   .even-board .goalie-row .goalie-rates {font-size:14px}
-  .even-board .slots-forwards .slot-pos {font-size:11px}
+  .even-board .slots-forwards .slot-pos {font-size:13px;font-weight:700}
   .even-board .unit-label {font-size:14px}
   .lines .lines-bar {margin:8px 0}
 }
@@ -300,11 +321,11 @@
   .pl-profile .pl-photo {width:132px; height:112px}
 }
 .pl-profile .pl-bio {flex:1 1 280px;overflow-wrap:anywhere}
-.pl-profile .pl-name h1 {font:600 clamp(28px,3.2vw,48px)/1.2 var(--serif); margin:4px 0}
+.pl-profile .pl-name h1 {font:700 clamp(28px,3.34vw,48px)/1.12 var(--serif); letter-spacing:normal; margin:4px 0}
 .pl-metrics {display:grid; grid-template-columns:repeat(4,minmax(0,auto)); gap:12px clamp(16px,3.6vw,60px); text-align:center}
 .pl-profile .pl-metrics .big-ovr {margin:0; font:inherit}
-.pl-metrics strong {display:block; margin-top:6px; font:600 clamp(18px,2vw,30px)/1.2 var(--serif)}
-.pl-metrics .mono-line {font-size:12px}
+.pl-metrics strong {display:block; margin-top:6px; font:700 clamp(18px,2vw,29px)/1.2 var(--serif)}
+.pl-metrics .mono-line {font:700 clamp(12px,1vw,14px)/1.3 var(--sans);letter-spacing:normal}
 .pl-profile .profile-nav {margin:6px 0 18px; column-gap:3vw}
 .pl-profile .pl-strip {text-align:center; margin-bottom:18px; row-gap:8px}
 .pl-profile .pl-strip b {margin-top:6px}
@@ -312,8 +333,8 @@
 .pl-overview > :is(section,aside), .pl-development > section {background:var(--raised); border-radius:10px; padding:20px 22px; min-width:0}
 .pl-details {display:flex; gap:4px 0; flex-wrap:wrap; font-size:clamp(13px,1.2vw,17px)}
 .pl-details span + span::before {content:"/"; margin:0 .9em}
-.pl-bio > .mono-line {font-size:14px}
-.pl-profile .profile-nav button {min-height:44px;font:600 clamp(14px,1.15vw,17px) var(--sans)}
+.pl-bio > .mono-line {font-weight:700;font-size:clamp(14px,1.1vw,16px)}
+.pl-profile .profile-nav button {min-height:44px;font:700 clamp(14px,1.19vw,17px) var(--sans)}
 .pl-profile .profile-nav .trade-man {margin-left:auto; color:var(--accent)}
 .pl-profile .trade-man::after {content:"  ›"}
 .pl-profile .pl-facts h2 small {color:var(--accent); text-align:right}
@@ -325,7 +346,7 @@
 .pl-development h2, .pl-development .pot h2 {font:600 22px var(--serif); letter-spacing:0; text-transform:none; color:var(--text); margin:0 0 16px}
 .pl-change {display:flex; justify-content:space-between; gap:8px; padding:9px 0; border-top:1px solid var(--line)}
 .pl-change span {color:var(--accent); white-space:nowrap; font-variant-numeric:tabular-nums}
-.pl-overview > :is(section,aside) > h2 {display:flex; justify-content:space-between; align-items:center; font:600 23px var(--serif); text-transform:none; letter-spacing:0; color:var(--text); margin:0 0 16px}
+.pl-overview > :is(section,aside) > h2 {display:flex; justify-content:space-between; align-items:center; font:700 24px var(--serif); text-transform:none; letter-spacing:0; color:var(--text); margin:0 0 16px}
 .pl-overview h2 small {font:500 13px var(--sans); color:var(--muted)}
 .skill-line,.recent-line {display:grid;align-items:center;gap:8px;color:var(--text);font-size:clamp(14px,1.1vw,16px)}
 .skill-line {grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) 2ch 2ch;padding:9px 0}
@@ -342,7 +363,7 @@
 .recent-line:last-child {border-bottom:none}
 a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 .recent-line .logo {vertical-align:middle;width:44px;height:34px;margin:0 4px 0 -5px}
-.recent-line.labels {min-height:32px;font:600 12px var(--sans);color:var(--muted);text-transform:uppercase}
+.recent-line.labels {min-height:32px;font:700 13px var(--sans);color:var(--muted);text-transform:uppercase}
 .pl-profile .contract {overflow:auto}
 @media(max-width:1100px){
   .pl-profile .pl-overview {grid-template-columns:1fr 1fr}
@@ -380,7 +401,7 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 .league-views {display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:10px 28px;border-bottom:1px solid var(--line);margin-bottom:20px}
 .page-schedule .month-name span {color:inherit; font-weight:inherit}
 .league-views .tabs {gap:4px clamp(16px,3vw,48px)}
-.league-views .tabs a {padding:8px 0 14px; font:600 16px var(--sans)}
+.league-views .tabs a {padding:8px 0 14px; font:700 clamp(15px,1.19vw,17px) var(--sans)}
 .league-views .tabs a[aria-current],.month-nav a[href="#/schedule"] {color:var(--accent)}
 .page-schedule .month-nav {padding-bottom:12px; flex-wrap:wrap}
 .cal-grid .cell:not(:has(.game,.kd)):not(.today,.sel) {background:var(--band)}
@@ -388,7 +409,7 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 .page-schedule .cal-grid .cell .opp .logo {height:clamp(42px,4.2vw,64px);width:min(100%,84px);margin:0 auto 3px}
 .cal-grid .cell .road-mark {position:absolute;top:8px;right:9px;pointer-events:none;font:500 14px var(--mono);color:var(--muted)}
 .cal-grid .cell.past .logo + .opp-name {display:none}
-.cal-grid .cell .res {font:600 clamp(13px,1.16vw,18px)/1.2 var(--mono);color:var(--text)}
+.cal-grid .cell .res {font:700 clamp(13px,1.12vw,16px)/1.2 var(--sans);color:var(--text)}
 .cal-grid .cell .res:has(.rl-w) {color:var(--accent)}
 .cal-grid .cell .res .rl {color:inherit;font:inherit}
 .page-schedule .cal-grid .cell:is(.today,.sel) {background:var(--accent);box-shadow:none}
@@ -411,7 +432,8 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .page-schedule .cal-match .headline {grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
   .page-schedule .cal-grid {gap:8px;grid-auto-rows:minmax(clamp(108px,8.65vw,134px),auto)}
   .page-schedule .dows {gap:8px}
-  .page-schedule .cal-grid .cell .n {font-size:14px}
+  .page-schedule .dows {font-weight:700;font-size:13px;letter-spacing:normal}
+  .page-schedule .cal-grid .cell .n {font-size:clamp(14px,1.12vw,16px);font-weight:700}
   .cal-grid .cell:has(.game):not(.today,.sel) .n {color:var(--text);font-weight:600}
   .cal-grid .cell .opp-name {font-weight:600}
   .cal-grid .cell:not(.out,.today,.key) .cal-b2b {position:absolute;bottom:100%;right:18px;padding:2px}
@@ -441,18 +463,17 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .standings:not(.expanded) .club-col {width:23%}
 }
 @media(min-width:1100px){
-  .page-standings .standings:not(.expanded) table.data th {font-size:12px;border-bottom-color:var(--line)}
-  .page-standings .standings:not(.expanded) table.data td {font-size:18px}
+  .page-standings .standings:not(.expanded) table.data th {font:700 13px/1 var(--sans);letter-spacing:normal;border-bottom-color:var(--line)}
+  .page-standings .standings:not(.expanded) table.data td {font:700 18px/1.2 var(--sans)}
   .standings:not(.expanded) table.data :is(td,th):first-child {width:5%;text-align:center}
   .standings:not(.expanded) table.data th.club-col {padding-left:calc(60px + min(1.8vw,26px))}
   .standings:not(.expanded) .club-col {box-shadow:none}
-  .standings:not(.expanded) .club-name {font-size:20px;font-weight:500}
+  .standings:not(.expanded) .club-name {font:700 20px/1.2 var(--serif)}
   .standings:not(.expanded) table.data tbody tr:not(.mine) td.num:not(.strong,:last-child) {color:var(--muted)}
-  .page-standings .standings:not(.expanded) table.data td:is(.strong,:last-child) {font-weight:600}
   .page-standings .standings:not(.expanded) td.club-col {padding-block:5px}
   .page-standings .standings:not(.expanded) .has-logo .logo {width:64px;height:54px;margin-inline:-7px}
-  :is(.page-standings,.page-schedule,.page-trades) .page-team-date {gap:clamp(30px,6vw,100px);font-size:16px;letter-spacing:.05em}
-  :is(.page-standings,.page-schedule,.page-trades) .page-team-date .logo {width:72px;height:48px}
+  :is(.page-standings,.page-schedule,.page-trades,.page-lines) .page-team-date {gap:clamp(30px,6vw,100px);font:700 17px var(--serif)}
+  :is(.page-standings,.page-schedule,.page-trades,.page-lines) .page-team-date .logo {width:72px;height:48px}
 }
 [data-density="compact"] .page-standings .standings table.data :is(th,td) {padding-block:4px}
 [data-density="compact"] .page-standings .standings:not(.expanded) .has-logo .logo {height:25px}
@@ -478,8 +499,7 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 
 /* Performance trade builder */
 .page-trades .page-head {margin-bottom:6px}
-.page-trades h1 {font:600 clamp(32px,3vw,46px) var(--serif)}
-.page-trades .tr-tabs {gap:0 clamp(16px,3vw,48px); font:600 16px var(--sans)}
+.page-trades .tr-tabs {gap:0 clamp(16px,3vw,48px); font:700 clamp(15px,1.19vw,17px) var(--sans)}
 .tr-toolbar {display:flex; align-items:center; flex-wrap:wrap; gap:0 18px; margin-bottom:clamp(14px,2vw,28px); border-bottom:1px solid var(--line)}
 .tr-toolbar .tr-tabs {border:0; margin:0}
 .tr-toolbar .tr-partner {margin:0 0 0 auto; padding-block:10px}
@@ -525,12 +545,12 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 .tr-deal .tr-box {border:0; border-radius:10px; padding:clamp(14px,2vw,28px)}
 .tr-box .tr-side-head {display:flex; align-items:center; justify-content:flex-start; gap:16px; margin:0 0 18px}
 .tr-box .tr-side-head > .logo {width:120px; height:88px; margin-inline:-18px; object-fit:contain}
-.tr-side-head .tc-name {display:block; font:600 clamp(21px,2.2vw,32px)/1.25 var(--serif); overflow-wrap:anywhere}
+.tr-side-head .tc-name {display:block; font:700 clamp(21px,2.23vw,32px)/1.25 var(--serif); overflow-wrap:anywhere}
 .tr-identity {min-width:0; flex:1}
-.tr-side-head .tr-add {display:flex;align-items:center;justify-content:flex-end;min-height:44px;min-width:58px;margin:0; font:600 18px var(--sans); text-transform:none}
-.tr-side-head h2,.tr-asset-labels,.tr-package-total {color:var(--muted); font:500 12px var(--mono); text-transform:uppercase; letter-spacing:.04em}
+.tr-side-head .tr-add {display:flex;align-items:center;justify-content:flex-end;min-height:44px;min-width:58px;margin:0; font:700 18px var(--sans); text-transform:none}
+.tr-side-head h2,.tr-asset-labels,.tr-package-total {color:var(--muted); font:700 clamp(12px,.91vw,13px) var(--sans); text-transform:uppercase}
 .tr-box :is(.tr-asset-labels,.tr-asset) {display:grid; grid-template-columns:minmax(0,1fr) 15% 21% 44px; gap:4px 8px; align-items:center; border-bottom:1px solid var(--line); padding-block:12px}
-.tr-box .tr-asset b {font:600 clamp(16px,1.32vw,20px)/1.15 var(--sans)}
+.tr-box .tr-asset b {font:700 clamp(16px,1.32vw,20px)/1.15 var(--sans)}
 .tr-asset .tr-sub {display:flex;flex-wrap:wrap;gap:3px 12px;line-height:1.2}
 .tr-worth {white-space:nowrap}
 .tr-asset .tr-worth em {font:inherit;color:var(--text)}
@@ -704,11 +724,11 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 }
 
 .pl-profile .skater-strip {grid-template-columns:1.25fr repeat(12,minmax(0,1fr))}
-.pl-profile .pl-strip > div b {color:var(--text);font:600 clamp(18px,1.9vw,28px)/1.3 var(--serif)}
+.pl-profile .pl-strip > div b {color:var(--text);font:700 clamp(18px,2.02vw,29px)/1.3 var(--serif)}
 .pl-profile .skater-strip > div:nth-child(n+3):nth-child(-n+5) b,
 .pl-profile .pl-strip:not(.skater-strip) > div:nth-child(6) b,
 .recent-line .won {color:var(--accent)}
-.pl-profile .pl-strip .mono-line {font-size:11px;white-space:nowrap}
+.pl-profile .pl-strip .mono-line {font:700 clamp(11px,1vw,14px)/1.3 var(--sans);letter-spacing:normal;white-space:nowrap}
 .pl-profile .pl-strip .strip-team {min-width:0}
 .pl-profile .pl-strip .strip-team span {white-space:normal}
 @media(max-width:1080px){
@@ -792,7 +812,7 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 .lineup-head .tabs {margin-left:clamp(4px,3vw,44px)}
 .lineup-head .line-details {background:none;color:var(--muted);padding:7px 12px;font:500 13px var(--sans)}
 .lineup-head .line-details[aria-pressed=true] {border-color:var(--accent);color:var(--accent)}
-.lines-bar .profile-nav button {font:600 clamp(14px,1.15vw,17px) var(--sans)}
+.lines-bar .profile-nav button {font:700 clamp(14px,1.19vw,17px) var(--sans)}
 .lines-bar .status {min-width:0;white-space:normal;overflow-wrap:anywhere}
 .scratch-list .group-head {margin-bottom:12px}
 .scratch-list a {color:var(--accent)}
@@ -816,7 +836,10 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .compact-lines .even-board .line-stat {flex-direction:column;flex-wrap:nowrap;gap:2px}
   .compact-lines .even-board .keeper .line-stat strong {font-size:15px}
 }
-.compact-lines .even-board .line-stat small {font-size:11px}
+.compact-lines .even-board .line-stat small {font-weight:700;font-size:11px}
+@container (min-width:245px) {
+  .compact-lines .even-board .line-stat small {font-size:13px}
+}
 .compact-lines .even-board .keeper .line-stat {font-size:19px;gap:3px}
 .compact-lines .even-board .slot-body button.chip:not(:hover,.picked,.drop,.scratched,.off,[aria-pressed=true]) {border-color:transparent}
 .compact-lines .even-board .slot-body {gap:0;background:var(--raised);border-radius:7px}
@@ -827,7 +850,8 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .even-board .pos-code {display:none}
   .even-board .slots-forwards .slot-pos {letter-spacing:.02em}
   .compact-lines .even-board .slots-forwards .unit {grid-template-columns:40px repeat(3,minmax(0,1fr));gap:10px}
-  .compact-lines .even-board .slots-forwards .unit-label {font-size:18px}
+  .compact-lines .even-board .slots-forwards .unit-label {font:700 18px var(--serif)}
+  .compact-lines .even-board .slot-body .chip-name {font-size:clamp(16px,1.25vw,18px)}
   .compact-lines .even-board .slots-defence .unit-label {font:600 12px var(--sans);letter-spacing:.04em}
   .compact-lines .even-board .slots-defence .slot-body button.chip {padding-block:9px}
   .compact-lines .even-board:not(:has(.line-bench[open])) .goalies:has(> :nth-child(3)) {flex:1}
@@ -904,7 +928,6 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 .lines-bar .status:empty {display:none}
 @media(min-width:1040px) {
   .page-head.lineup-head {margin-bottom:12px}
-  .page-head.lineup-head h1 {font-size:clamp(32px,3vw,42px)}
   .lines .even-board {row-gap:6px}
   .even-board .group-head {border-color:var(--line); padding-bottom:5px}
   .even-board .slots-defence .unit {padding-top:0}
@@ -987,7 +1010,6 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 /* Prospects share the standings table hierarchy and player profile banner. */
 main:has(.page-prospects,.page-draft) {padding-inline:var(--pad)}
 :is(.page-prospects,.page-draft,.page-lottery) .page-head {align-items:center; margin-bottom:12px}
-:is(.page-prospects,.page-draft,.page-lottery) .page-head h1 {font:600 clamp(30px,3.2vw,46px) var(--serif); margin:0}
 .page-prospects .head-picker {align-items:center; flex-wrap:nowrap; margin:0; gap:12px}
 .page-prospects .head-picker .logo {width:44px; height:42px}
 :is(.page-prospects,.page-draft) .pboard {column-gap:20px}
@@ -1092,7 +1114,7 @@ main:has(.page-prospects,.page-draft) {padding-inline:var(--pad)}
   font:600 23px/1.2 var(--serif); text-transform:none; color:var(--text); letter-spacing:0; margin:0 0 16px;
 }
 .page-head.page-team-heading {align-items:center; margin-bottom:8px}
-.page-head.page-team-heading h1 {font:600 clamp(30px,3.2vw,46px) var(--serif);margin:0}
+.page-head h1 {font:700 clamp(30px,3vw,42px)/1.2 var(--serif);letter-spacing:normal;margin:0}
 .page-team-date {display:flex;align-items:center;gap:20px;text-transform:uppercase;font:600 14px var(--serif)}
 .page-team-date .logo {width:54px;height:36px}
 .po-picture {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.8fr);gap:3vw}
@@ -1268,7 +1290,6 @@ main:has(.page-prospects,.page-draft) {padding-inline:var(--pad)}
 }
 
 /* Start, navigation and league history */
-.page-new .page-head h1 {font:600 clamp(30px,3.2vw,46px)/1.1 var(--serif)}
 .page-new input[type=file] {width:min(100%,360px);box-sizing:border-box}
 .page-new .new-game .selected-team {
   background:color-mix(in srgb,var(--team) var(--club-weight),#071328);
@@ -1339,7 +1360,7 @@ main:has(.page-prospects,.page-draft) {padding-inline:var(--pad)}
 }
 
 /* Opponent lines, pairs and goaltenders */
-.page-club .page-head h1 {display:flex;align-items:center;gap:16px;font:600 clamp(28px,3vw,46px) var(--serif)}
+.page-club .page-head h1 {display:flex;align-items:center;gap:16px}
 .page-club .page-head h1 .logo {width:1.3em;height:1.2em}
 .cl-nav {display:flex;flex-wrap:wrap;gap:0 clamp(16px,2.5vw,44px);border-bottom:1px solid var(--line)}
 .cl-nav a {display:flex;align-items:center;min-height:44px;color:var(--text);font:500 16px var(--sans);border-bottom:2px solid transparent}
