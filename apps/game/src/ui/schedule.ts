@@ -111,10 +111,14 @@ async function monthPage(app: App, root: HTMLElement, wanted: string | undefined
   for (const k of v.keyDates) if (k.date !== null) keyOn.set(k.date, [...(keyOn.get(k.date) ?? []), k]);
   const { name, year } = monthName(ym);
   const prev = ym > first ? shiftMonth(ym, -1) : null, next = ym < last ? shiftMonth(ym, 1) : null;
-  const nav = h('div', { class: 'month-nav' },
-    prev !== null ? h('a', { href: `#/schedule/${prev}`, 'aria-label': `${monthName(prev).name} ${monthName(prev).year}` }, monthName(prev).name) : null,
-    h('a', { href: '#/schedule' }, 'Today'),
-    next !== null ? h('a', { href: `#/schedule/${next}`, 'aria-label': `${monthName(next).name} ${monthName(next).year}` }, monthName(next).name) : null);
+  const monthLink = (target: string | null, arrow: string) => {
+    if (!target) return h('span', { 'aria-hidden': 'true' });
+    const month = monthName(target);
+    const label = `${month.name} ${month.year}`;
+    return h('a', { href: `#/schedule/${target}`, title: label, 'aria-label': label }, arrow);
+  };
+  const nav = h('nav', { class: 'month-nav', 'aria-label': 'Months' },
+    monthLink(prev, '‹'), h('a', { href: '#/schedule' }, 'Today'), monthLink(next, '›'));
 
   const title = root.querySelector('.page-head h1');
   if (title) {
@@ -243,6 +247,13 @@ async function monthPage(app: App, root: HTMLElement, wanted: string | undefined
       // The grid is hidden at phone width and the list at desktop width: focus the one that shows.
       const both = [...cal.querySelectorAll<HTMLElement>(`.cell[data-date="${focus}"] button.n, .cal-list li[data-date="${focus}"] button.row`)];
       (both.find((el) => el.offsetParent !== null) ?? both[0])?.focus();
+      // On tablets the grid is visible but its confirmation panel is below it.
+      if (pick.date && window.matchMedia?.('(min-width:701px) and (max-width:900px)').matches) {
+        const action = side.querySelector('.sim-to');
+        if (action && action.getBoundingClientRect().bottom + parseFloat(getComputedStyle(action).scrollMarginBottom) > window.innerHeight) {
+          action.scrollIntoView({ block: 'end' });
+        }
+      }
     }
   };
   // Escape clears the selection and puts focus back on its day.
