@@ -103,17 +103,26 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
   }, 'Details');
   head.append(details);
   const switcher = h('div', { class: 'profile-nav', role: 'group', 'aria-label': 'Lineup units' });
-  for (const [id, name] of [['even', 'Even strength'], ['powerPlay', 'Power play'], ['penaltyKill', 'Penalty kill'], ['scratches', 'Scratches'], ['overtime', 'Overtime'], ['all', 'All']] as const) {
-    const button = h('button', { type: 'button', 'aria-pressed': String(id === unitView), onclick: () => {
+  for (const [id, name, short] of [
+    ['even', 'Even strength', 'Even'], ['powerPlay', 'Power play', 'PP'], ['penaltyKill', 'Penalty kill', 'PK'],
+    ['scratches', 'Scratches', 'Scratches'], ['overtime', 'Overtime', 'OT'], ['all', 'All', 'All'],
+  ] as const) {
+    const button = h('button', { type: 'button', 'aria-pressed': String(id === unitView), 'aria-label': name, 'data-short': short, title: name, onclick: () => {
       if (busy || unitView === id) return;
       picked = null;
       unitView = id;
       for (const sibling of switcher.children) sibling.setAttribute('aria-pressed', String(sibling === button));
       draw();
       button.focus({ preventScroll: true });
-    } }, name);
+    } }, h('span', null, name));
     switcher.append(button);
   }
+  // Keep the controls mounted while the skater and goalie panels redraw.
+  const reset = h('button', {
+    type: 'button', id: 'all-coach', title: 'Let the coach decide everything', 'aria-label': 'Reset all to coach',
+    onclick: () => { if (busy) return; picked = null; void send({ lines: null, units: null, goalie: null, locks: {} }, 'All lines: coach'); },
+  }, 'Reset all', h('span', null, ' to coach'));
+  head.append(h('div', { class: 'lines-bar' }, switcher, reset, app.statusEl));
   let lineup = lineupOf(v);
   let picked: Picked | null = null;
 
@@ -399,12 +408,9 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
     lineup = lineupOf(v);
     const groups = v.groups.map(groupPanel);
     const allCoach = v.groups.every((g) => g.coach) && v.goalie.own === null && Object.keys(lineup.locks).length === 0;
-    const reset = h('button', {
-      type: 'button', id: 'all-coach', title: 'Let the coach decide everything', disabled: allCoach,
-      onclick: () => { if (busy) return; picked = null; void send({ lines: null, units: null, goalie: null, locks: {} }, 'All lines: coach'); },
-    }, 'Reset all to coach');
+    reset.disabled = allCoach;
     const notes = v.notes.length === 0 ? null : h('div', { class: 'note' }, h('b', null, 'For the next game the coach changed: '), h('ul', { class: 'plain' }, ...v.notes.map((n) => h('li', null, n))));
-    // Keep the keyboard where it was: the redraw replaces every control.
+    // Keep the keyboard where it was: the redraw replaces every card.
     const a = document.activeElement as HTMLElement | null;
     const key = a !== null && body.contains(a)
       ? a.dataset.coach !== undefined ? `[data-coach="${a.dataset.coach}"]`
@@ -422,7 +428,6 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
       special.append(h('div', { hidden: !visible }, group));
     }
     body.replaceChildren(
-      h('div', { class: 'lines-bar' }, switcher, reset, app.statusEl),
       notes ?? '',
       unitView === 'scratches' ? scratches() : scratched.length === 0 ? '' : h('p', { class: 'small' }, h('b', null, 'Scratched: '), ...scratched.flatMap((o, i) => [i > 0 ? ', ' : '', playerLink(o.id, o.name, o.position)])),
       even, special);

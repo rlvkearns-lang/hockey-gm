@@ -13,6 +13,8 @@
   :root:not([data-theme="light"]) .pl-banner[data-banner-team="VAN"] {background:#002f6c}
   :root:not([data-theme="light"]) .pl-banner[data-banner-team="MTL"] {background:#af1e2d}
 }
+/* boot focuses the route title to announce navigation. Keep the ring on controls. */
+.page h1[tabindex="-1"]:focus {outline:none}
 .mast {display:none}
 .sim-controls {display:flex; flex:none; gap:8px; align-items:center; margin-left:auto}
 .bar .quick-play {order:0; width:auto}
@@ -338,7 +340,6 @@
   .even-board .goalie-row .goalie-rates {font-size:14px}
   .even-board .slots-forwards .slot-pos {font-size:13px;font-weight:700}
   .even-board .unit-label {font-size:14px}
-  .lines .lines-bar {margin:8px 0}
 }
 
 /* Team-Colours player overview */
@@ -931,13 +932,32 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .fa-board .pb-side:empty {display:none}
 }
 
+/* Use the same full tap areas in each of the three team views. */
+.tabs.team-tabs {gap:0}
+.team-tabs a {display:grid;place-items:center;min-height:44px;padding:0 12px}
+.team-tabs a:is(:hover,:focus-visible) {background:var(--raised);color:var(--accent)}
+@media(max-width:760px) {
+  .team-tabs {flex-basis:100%;width:100%}
+  .team-tabs a {flex:1;padding-inline:4px}
+  .page-roster .page-head:has(.team-tabs) {margin-bottom:12px;align-items:center}
+  .page-roster .team-tabs {order:1}
+  .page-roster .page-head .btn {display:grid;place-items:center;min-height:44px}
+}
+
 /* Lineup unit navigation and coach controls */
-.page-head.lineup-head {justify-content:flex-start;gap:12px}
+.lineup-head .chips-phase[hidden] {display:none}
+.page-head.lineup-head {justify-content:flex-start;gap:6px 12px}
 .lineup-head .page-team-date {order:1;margin-left:auto}
 .lineup-head .tabs {margin-left:clamp(4px,3vw,44px)}
 .lineup-head .line-details {background:none;color:var(--muted);padding:7px 12px;font:500 13px var(--sans)}
 .lineup-head .line-details[aria-pressed=true] {border-color:var(--accent);color:var(--accent)}
-.lines-bar .profile-nav button {font:700 clamp(14px,1.19vw,17px) var(--sans)}
+.lineup-head .lines-bar {display:flex;flex:1 0 100%;order:2;flex-wrap:wrap;align-items:center;gap:6px 18px;border-bottom:1px solid var(--line);padding:0;margin:0}
+.lines-bar .profile-nav {flex:1 1 auto;min-width:0;max-width:100%;margin:0;border:0;column-gap:clamp(12px,3vw,42px)}
+.lines-bar #all-coach {background:none;border:0;color:var(--accent);font-weight:600;padding:10px 0}
+.lines-bar #all-coach:disabled {color:var(--muted);opacity:1}
+.lines-bar .status:empty {display:none}
+.lineup-head .seg button,.lineup-head .line-details,.lines-bar #all-coach {min-height:44px}
+.lines-bar .profile-nav button {min-width:44px;min-height:44px;font:700 clamp(14px,1.19vw,17px) var(--sans)}
 .lines-bar .status {min-width:0;white-space:normal;overflow-wrap:anywhere}
 .scratch-list .group-head {margin-bottom:12px}
 .scratch-list a {color:var(--accent)}
@@ -1047,15 +1067,24 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 @media(max-width:999px) {
   .lineup-head .page-team-date {order:0}
   .lineup-head .tabs {margin-left:0}
-  .lineup-head .tabs,.lineup-head .seg button,.lineup-head .line-details {min-height:38px}
-  .lines .lines-bar .profile-nav {flex-basis:100%;justify-content:space-between}
-  .lines .lines-bar .status {flex:1 1 42%;text-align:right}
+  .page-head.lineup-head {gap:6px 8px}
+  .lineup-head .seg button,.lineup-head .line-details {padding-inline:6px}
+  .lineup-head .lines-bar .profile-nav {justify-content:space-between;gap:0}
+  .lineup-head .lines-bar .status {flex:1 1 42%;text-align:right}
   .even-board .group+.group {margin-top:16px}
   .even-board .unit-label {font-size:16px}
 }
 @media(max-width:760px) {
-  .lineup-head .tabs {flex-basis:100%;justify-content:space-between}
-  .lines .lines-bar .profile-nav {display:grid;grid-template-columns:repeat(3,1fr);gap:0 4px}
+  .lineup-head .chips-switch {flex:1;min-width:max-content}
+  .lineup-head .chips-switch button {flex:1}
+  .lineup-head .chips-phase {order:1;flex-basis:100%}
+  .lineup-head .chips-phase button {flex:1}
+  .lineup-head .lines-bar {display:contents}
+  .lineup-head .lines-bar .profile-nav {display:grid;order:2;flex-basis:100%;grid-template-columns:repeat(6,auto);justify-content:stretch;border-bottom:1px solid var(--line)}
+  .lineup-head .lines-bar .status {order:3;flex-basis:100%}
+  .lineup-head #all-coach {padding:0 4px;margin-left:auto;line-height:1.2}
+  .lineup-head #all-coach span {display:block}
+  .lines-bar .profile-nav button {padding:0 2px}
   .scratch-row {grid-template-columns:minmax(0,1fr) auto;gap:8px}
   .scratch-row .line-totals {grid-column:1/-1;grid-row:2}
   .scratch-row .chip-meta {grid-column:1;grid-row:3}
@@ -1067,11 +1096,6 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .even-board .slot.off {display:grid;grid-template-columns:auto minmax(0,1fr)}
   .even-board .slot.off .oop {grid-column:2}
 }
-.lines .lines-bar {display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;border-bottom:1px solid var(--line);padding:0;margin:0 0 16px}
-.lines-bar .profile-nav {flex:1 1 auto;min-width:0;max-width:100%;margin:0;border:0;column-gap:clamp(12px,3vw,42px)}
-.lines-bar #all-coach {background:none;border:0;color:var(--accent);font-weight:600;padding:10px 0}
-.lines-bar #all-coach:disabled {color:var(--muted);opacity:1}
-.lines-bar .status:empty {display:none}
 @media(min-width:1000px) {
   .page-head.lineup-head {margin-bottom:12px}
   .lines .even-board {row-gap:6px}
@@ -1088,7 +1112,14 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .even-board .line-bench summary {padding-block:6px}
   .even-board .slots-defence .slot-body button.chip {padding-block:6px}
   .even-board .unit {padding-block:3px}
-  .lines .lines-bar {margin-bottom:10px}
+}
+
+/* Keep the six units on one line with full accessible names and finger-sized targets. */
+@media(max-width:600px) {
+  .lineup-head .lines-bar .profile-nav {grid-template-columns:repeat(3,minmax(44px,1fr)) auto repeat(2,minmax(44px,1fr))}
+  .lines-bar .profile-nav button {font-size:clamp(12px,3.6vw,15px)}
+  .lines-bar .profile-nav button span {display:none}
+  .lines-bar .profile-nav button::before {content:attr(data-short)}
 }
 
 /* League stats follow the standings table and view tabs. */
@@ -1132,8 +1163,8 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 /* Tactics use the lineup tabs and a comparison row for each decision. */
 .page-tactics .page-head {margin-bottom:12px}
 .page-tactics .page-head .logo {width:46px;height:44px}
-.page-tactics .tabs {gap:clamp(18px,3vw,44px);border-bottom:1px solid var(--line)}
-.page-tactics .tabs a {padding:6px 0 12px;font:600 16px var(--sans)}
+.page-tactics .tabs {border-bottom:1px solid var(--line)}
+.page-tactics .tabs a {font:600 16px var(--sans)}
 .page-tactics .tabs a[aria-current] {color:var(--accent)}
 .tactic-control {display:flex;align-items:center;flex-wrap:wrap;gap:6px 18px;margin-block:18px}
 .tactic-control .muted {font-size:14px}

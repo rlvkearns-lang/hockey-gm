@@ -197,6 +197,29 @@ describe('the swipe', () => {
 });
 
 describe('Lineup overview', () => {
+  it('keeps each compact unit switch accessible and updates coach reset after a lock', async () => {
+    await open(0);
+    const units = $$<HTMLButtonElement>('.lines-bar .profile-nav button');
+    expect(units.map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Even strength', 'Power play', 'Penalty kill', 'Scratches', 'Overtime', 'All',
+    ]);
+    // Start on All and finish back on Even strength so each click changes views.
+    for (const b of units.slice().reverse()) {
+      b.click();
+      expect(document.activeElement).toBe(b);
+      expect(units.filter((u) => u.getAttribute('aria-pressed') === 'true')).toEqual([b]);
+    }
+    const reset = $<HTMLButtonElement>('#all-coach')!;
+    const lock = () => $('button.lock[data-lock-group="forwards"][data-lock-unit="0"][data-lock-slot="0"]')!;
+    expect(reset.disabled).toBe(true);
+    lock().click();
+    await until(() => lock().getAttribute('aria-pressed') === 'true');
+    expect(reset.disabled).toBe(false);
+    reset.click();
+    await until(() => lock().getAttribute('aria-pressed') === 'false');
+    expect(reset.disabled).toBe(true);
+  });
+
   it('keeps the picked slot while switching to full details and shows only the supplied goalie roles', async () => {
     await open();
     const v = await client().get({ kind: 'lines' });

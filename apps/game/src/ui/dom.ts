@@ -128,7 +128,7 @@ export function clubLink(id: string, withName = false, size: 's' | 'm' | 'l' = '
 /** The Team / Lines / Tactics tabs for the user club's pages. */
 export function teamTabs(current: 'roster' | 'lines' | 'tactics'): HTMLElement {
   const tab = (r: string, label: string) => h('a', { href: `#/${r}`, 'aria-current': r === current ? 'page' : null }, label);
-  return h('nav', { class: 'tabs', 'aria-label': 'Team pages' }, tab('roster', 'Team'), tab('lines', 'Lines'), tab('tactics', 'Tactics'));
+  return h('nav', { class: 'tabs team-tabs', 'aria-label': 'Team pages' }, tab('roster', 'Team'), tab('lines', 'Lines'), tab('tactics', 'Tactics'));
 }
 
 /** A star count in words: "3½", "½", "1". */
