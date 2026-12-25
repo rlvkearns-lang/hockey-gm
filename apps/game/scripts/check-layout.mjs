@@ -22,8 +22,8 @@ async function positions(page, selector) {
   }, selector);
 }
 
-async function check(page, width) {
-  const fixed = async (selector, action) => {
+function layoutCheck(page, width) {
+  return async (selector, action) => {
     const before = await positions(page, selector);
     assert(before.length && before.every(rect => rect[2] && rect[3]), 'Missing controls: ' + selector);
     await action();
@@ -34,6 +34,38 @@ async function check(page, width) {
         width + 'px ' + selector + ' [' + index + '] moved from ' + rect + ' to ' + after[index]);
     }
   };
+}
+
+async function checkResults(page, width) {
+  const fixed = layoutCheck(page, width);
+  // Start from a fresh opening day. Advancing by a week can skip the
+  // completed game state, when today's result joins the opponent and date.
+  await page.goto(game);
+  await page.locator('#seed').fill('5');
+  await page.locator('#start').click();
+  await page.locator('.week').waitFor();
+  const homeNav = width > 900 ? '.mast' : '.bbar';
+  const strip = '.week .wd, .next-game, .lineup-link, .division-toggle';
+  for (let i = 0; i < 2; i++) {
+    await fixed(strip, async () => {
+      await page.locator('.quick-play button').click();
+      await page.locator('.box-head').waitFor();
+      await page.locator(homeNav + ' a[href="#/home"]:not(.wordmark)').click();
+      await page.locator('.wd.today .res').waitFor();
+    });
+    const fits = await page.locator('.wd.today').evaluate(day => {
+      const tile = day.getBoundingClientRect();
+      const opponent = day.querySelector('b[aria-label]').getBoundingClientRect();
+      const score = day.querySelector('.res').getBoundingClientRect();
+      return score.top >= opponent.bottom - 1 && score.bottom <= tile.bottom &&
+        score.left >= tile.left && score.right <= tile.right && day.scrollWidth <= day.clientWidth;
+    });
+    assert(fits, width + 'px result overlaps or escapes today');
+  }
+}
+
+async function check(page, width) {
+  const fixed = layoutCheck(page, width);
   const cycle = async (selector, watch = selector) => {
     const buttons = await page.locator(selector).all();
     assert(buttons.length, 'No buttons for ' + selector);
@@ -354,14 +386,28 @@ async function check(page, width) {
   }
 }
 
-try {
-  for (const [width, height] of [[320, 640], [390, 844], [720, 900], [768, 1024], [1024, 720], [1440, 840]]) {
-    const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 1000 });
+async function runAt(run, width, height) {
+  const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 1000 });
+  try {
     await context.route(/^https?:/, route => route.abort());
     const page = await context.newPage();
     page.setDefaultTimeout(10000);
-    await check(page, width);
+    await run(page, width);
+  } finally {
     await context.close();
+  }
+}
+
+try {
+  const sizes = [[320, 640], [390, 844], [720, 900], [768, 1024], [1024, 720], [1440, 840]];
+  // Include a wide phone, a short landscape screen and a desktop with
+  // just enough room to put the date under the Last game label.
+  for (const [width, height] of [...sizes, [430, 932], [844, 390], [1350, 840]]) {
+    await runAt(checkResults, width, height);
+    console.log('Home results passed at ' + width + ' × ' + height);
+  }
+  for (const [width, height] of sizes) {
+    await runAt(check, width, height);
     console.log('Layout passed at ' + width + ' × ' + height);
   }
 } finally {

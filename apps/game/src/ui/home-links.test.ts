@@ -143,6 +143,8 @@ describe('Home results and week strip', () => {
     expect(link.getAttribute('href')).toBe('#/game/' + encodeURIComponent(last.id));
     expect([...link.querySelectorAll('.fixture strong')].map(e => e.textContent)).toEqual(['SEA', '4', 'VAN', '2']);
     expect(root.querySelector('.ng-top .rl')?.textContent).toBe('L');
+    expect(root.querySelector('.last-game .lastline')?.getAttribute('href')).toBe(link.getAttribute('href'));
+    expect(root.querySelector('.last-game + .lineup-link')?.getAttribute('href')).toBe('#/lines');
     expect(root.querySelectorAll('.form-five a')).toHaveLength(home.last5.games.length);
     expect(root.querySelector('.lineup-link')?.getAttribute('href')).toBe('#/lines');
   });
