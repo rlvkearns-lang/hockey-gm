@@ -585,6 +585,36 @@ async function check(page, width) {
   await page.goto(game + '#/trades/ANA');
   const tabs = '.tr-tabs [data-tab]';
   await page.locator(tabs).first().waitFor();
+  // The first crest, a long city name and the GM link must not move the picker.
+  const chooser = '.tr-box.theirs .tr-team-choice select';
+  const arrows = '.tr-box.theirs .tr-step';
+  const dealHeader = tabs + ', .tr-side-head, ' + arrows + ', ' + chooser;
+  const picker = page.locator(chooser);
+  for (const team of ['', 'PHI', 'ANA']) {
+    await fixed(dealHeader, async () => {
+      await picker.focus();
+      await picker.selectOption(team);
+      await page.locator(team ? '.theirs .tr-cap[data-team="' + team + '"]' : '.theirs .tr-add')
+        .waitFor({ state: team ? 'visible' : 'detached' });
+      assert(await picker.evaluate(e => document.activeElement === e), 'Lost team selection focus');
+    });
+  }
+  assert((await positions(page, arrows)).every(([, , w, h]) => w >= 44 && h >= 44));
+  for (const action of ['team-next', 'team-prev']) {
+    await fixed(dealHeader + ', .tr-side-head .tr-add', async () => {
+      const button = page.locator(arrows + '[data-act="' + action + '"]');
+      const old = await button.elementHandle();
+      await button.click();
+      await old.waitForElementState('hidden');
+      assert(await button.evaluate(e => document.activeElement === e), 'Lost team arrow focus');
+    });
+  }
+  assert.equal(await picker.inputValue(), 'ANA');
+  if (width <= 560) {
+    const actions = await positions(page, '.tr-deal .tr-buttons button');
+    assert(actions.length >= 3 && actions.every(([, y, w, h]) => y === actions[0][1] && w >= 44 && h >= 44),
+      width + 'px builder actions shifted or too small');
+  }
   const needs = '.tr-caps summary';
   const tradeControls = tabs + ', ' + needs + ', .tr-caps [data-act=retention], .tr-caps .tr-balance';
   for (const open of [true, false]) {

@@ -22,6 +22,12 @@ function playerPositions(row: AssetRow): readonly string[] {
   return row.asset.kind === 'player' && row.player ? positionsOf(row.asset.id, row.player.pos) : [];
 }
 
+// A small deficit must not read as −$0.0M after salary retention.
+export function capRoom(dollars: number, places = 1): string {
+  if (dollars === 0 || Math.abs(dollars) >= 50_000) return capM(dollars, places);
+  return (dollars < 0 ? '−' : '') + '$' + Math.abs(dollars).toLocaleString('en-US', { maximumFractionDigits: 2 });
+}
+
 const order = ['LW', 'C', 'RW', 'LD', 'RD', 'D', 'G'];
 const cols: { key: string; label: string; of: (r: AssetRow) => number | string }[] = [
   { key: 'name', label: 'Player', of: (r) => r.text },
@@ -407,11 +413,11 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
     marker.style.left = position(t.capSpace);
     return h('div', { class: 'tr-budget' },
       h('div', { class: 'tr-cap', 'data-team': t.id }, teamHead(t.id, 'tr-code'), h('span', { class: 'tr-cap-k' }, 'Cap space after'),
-        h('span', { class: 'num' }, `${capM(t.capSpace, 1)} → `, h('span', { class: after < 0 ? 'loss' : 'win' }, capM(after, 1)))),
+        h('span', { class: 'num' }, `${capRoom(t.capSpace)} → `, h('span', { class: after < 0 ? 'loss' : 'win' }, capRoom(after)))),
       h('div', { class: `tr-meter${after < 0 ? ' over' : ''}`, 'aria-hidden': 'true' }, fill, marker),
       h('div', { class: 'tr-cap' }, h('span', { class: 'tr-cap-k' }, 'Committed'),
         h('span', { class: 'num' }, `${capM(limit - after, 1)} / ${capM(limit, 1)}`),
-        after < 0 ? h('strong', { class: 'loss' }, `${capM(-after)} over`) : null));
+        after < 0 ? h('strong', { class: 'loss' }, `${capRoom(-after, 3)} over`) : null));
   }
 
   /** The balance band: what you give, what you get, the difference and the bar. */
@@ -472,7 +478,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       if (n === pickSeq) paint();
     })().catch((err: unknown) => { wanted = undefined; app.status(`Not done: ${(err as Error).message}`); paint(); });
   }
-  /** The team list with an arrow each side: the arrows step to the team before or after, round the list. */
+  /** Step through the list in either direction. Keep the two buttons together on the team card. */
   function teamStepper(inCard = false): HTMLElement {
     const ids = v.teams.map((x) => x.id);
     const at = (): string | null => (wanted !== undefined ? wanted : team);
@@ -487,11 +493,13 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
       sel.value = next;
       switchTeam(next);
     };
+    const prev = h('button', { type: 'button', class: 'tr-step', 'data-act': 'team-prev', 'aria-label': 'Previous team', disabled: busy, onclick: () => step(-1) }, '\u2039');
+    const next = h('button', { type: 'button', class: 'tr-step', 'data-act': 'team-next', 'aria-label': 'Next team', disabled: busy, onclick: () => step(1) }, '\u203a');
+    if (!inCard) return h('div', { class: 'tr-team-step' }, prev, sel, next);
     return h('div', { class: 'tr-team-step' },
-      h('button', { type: 'button', class: 'tr-step', 'data-act': 'team-prev', 'aria-label': 'Previous team', disabled: busy, onclick: () => step(-1) }, '\u2039'),
-      inCard ? h('span', { class: 'tr-team-choice' },
-        h('strong', { class: 'tc-name', 'aria-hidden': 'true' }, v.other ? shortName(v.other.id) : 'Choose team'), sel) : sel,
-      h('button', { type: 'button', class: 'tr-step', 'data-act': 'team-next', 'aria-label': 'Next team', disabled: busy, onclick: () => step(1) }, '\u203a'));
+      h('span', { class: 'tr-team-choice' },
+        h('strong', { class: 'tc-name', 'aria-hidden': 'true' }, v.other ? shortName(v.other.id) : 'Choose team'), sel),
+      prev, next);
   }
 
   /** The deal as the middle column draws it. */
@@ -1037,7 +1045,7 @@ export async function tradesPage(app: App, root: HTMLElement, args: string[]): P
         side === 'theirs' ? teamStepper() : null,
         h('div', { class: 'tr-add-team' }, teamHead(t.id, 'tr-team-big'),
           h('span', { class: 'mono-line tr-standing' }, standingOf(t.id)),
-          h('span', { class: 'mono-line' }, [capM(t.capSpace, 1), t.direction].filter((x) => x !== '').join(' \u00b7 '))),
+          h('span', { class: 'mono-line' }, [capRoom(t.capSpace), t.direction].filter((x) => x !== '').join(' \u00b7 '))),
         done), h('div', { class: 'tr-selection' }, search, selected.node), empty,
       ...assetTable({ act: `add-${side}`, t, players, prospects: side === 'block' ? [] : t.prospects, picks: side === 'block' ? [] : t.picks, taken: inDeal, onBlock, sel: ticked, view: addView, onCount: count }));
     keepCardTaps(panel, '.tr-add-row', 'a.plink');

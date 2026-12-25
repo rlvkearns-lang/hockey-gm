@@ -307,6 +307,43 @@ describe('the Trades address', () => {
 });
 
 describe('the owner\'s pages', () => {
+  it('finishing a page load keeps focus in Advance if it was opened during the wait', async () => {
+    await start();
+    await newGame();
+    const c = client();
+    const real = c.get.bind(c);
+    let waiting = false;
+    let resume!: () => void;
+    const gate = new Promise<void>(resolve => { resume = resolve; });
+    (c as { get: unknown }).get = async (view: { kind: string }) => {
+      if (view.kind === 'trades') {
+        waiting = true;
+        await gate;
+      }
+      return real(view as never);
+    };
+    try {
+      location.hash = '#/trades';
+      await until(() => waiting);
+      const advance = $<HTMLDetailsElement>('.topbar .advance')!;
+      const summary = advance.querySelector('summary')!;
+      summary.click();
+      const day = advance.querySelector<HTMLButtonElement>('[data-stop=day]')!;
+      day.focus();
+      expect(document.activeElement).toBe(day);
+      resume();
+      await until(() => $('main .page-trades .tr-deal'));
+      expect(document.activeElement === day).toBe(true);
+      expect(advance.open).toBe(true);
+      day.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      expect(advance.open).toBe(false);
+      expect(document.activeElement).toBe(summary);
+    } finally {
+      resume();
+      (c as { get: unknown }).get = real;
+    }
+  });
+
   it('roster, lines, tactics, a player, a club, stats and playoffs all draw; the heading takes the focus on a new page', async () => {
     await start();
     await newGame();

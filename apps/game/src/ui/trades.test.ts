@@ -23,7 +23,7 @@ import { playerPage } from './player';
 import { capM } from '../format';
 import { talkPage } from './talk';
 import { cardOfDeal } from '../views-trade';
-import { keepScrolls, keyOf, tradesPage } from './trades';
+import { capRoom, keepScrolls, keyOf, tradesPage } from './trades';
 import { click, flush, page, pick } from './test-rig';
 import { market } from './market-rig';
 
@@ -459,6 +459,13 @@ describe('kept salary and clauses', () => {
       expect(parseFloat($(box, '.tr-payroll').style.width)).toBeCloseTo(Math.min(100, projected / team.capLimit * 100));
       expect($(box, '.tr-meter').classList.contains('over')).toBe(projected > team.capLimit);
     }
+  });
+
+  it('keeps small differences visible on either side of the cap', () => {
+    expect(capRoom(-22_125)).toBe('−$22,125');
+    expect(capRoom(49_999)).toBe('$49,999');
+    expect(capRoom(0)).toBe('$0.0M');
+    expect(capRoom(4_100_000)).toBe('$4.1M');
   });
 
   it('kept salary changes the cap line', async () => {

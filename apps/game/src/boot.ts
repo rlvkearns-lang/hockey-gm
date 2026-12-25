@@ -369,7 +369,14 @@ export async function boot(opts: BootOptions): Promise<() => void> {
     }
     if (moved && drawn !== null) {
       const h1 = root.querySelector('h1');
-      if (h1 !== null) { h1.setAttribute('tabindex', '-1'); try { h1.focus({ preventScroll: true }); } catch { /* ignore */ } }
+      if (h1 !== null) {
+        h1.setAttribute('tabindex', '-1');
+        // The new header is usable while the worker loads the page. Moving
+        // focus out of Advance here would close a menu that just opened.
+        if (!bar.el.querySelector('.advance:is([open], :focus-within)')) {
+          try { h1.focus({ preventScroll: true }); } catch { /* ignore */ }
+        }
+      }
     }
     drawn = where;
     shownRoot = root;
