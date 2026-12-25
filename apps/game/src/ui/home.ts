@@ -154,12 +154,20 @@ function lastGame(v: HomeView): HTMLElement {
   const [us, them] = home ? [g.home, g.away] : [g.away, g.home];
   const score = g.score!;
   const [gf, ga] = home ? [score.home, score.away] : [score.away, score.home];
-  const label = `${monthDay(g.date)} · ${clubName(us)} ${gf} ${home ? 'vs' : 'at'} ${clubName(them)} ${ga}${suffix(g)}`;
-  const side = (id: string, goals: number) => h('span', { class: 'fin' }, logoMark(id), `${id} ${goals}`);
+  const decision = suffix(g);
+  const label = `${monthDay(g.date)} · ${clubName(us)} ${gf} ${home ? 'vs' : 'at'} ${clubName(them)} ${ga}${decision}`;
+  const side = (id: string, goals: number) => {
+    const crest = logoMark(id);
+    return h('span', { class: 'fin' },
+      h('span', { class: 'last-team' }, crest, h('span', { class: id === us && crest ? 'sr-only' : null }, id)),
+      ' ', h('span', { class: 'last-goals' }, goals));
+  };
   return h('section', { class: 'panel last-game' },
-    h('h2', null, 'Last', h('span', null, ' game'), h('time', { class: 'last-date', datetime: g.date }, monthDay(g.date))),
-    h('a', { class: 'result-line lastline', href: boxHref(g.id), title: label, 'aria-label': label },
-      o === null ? null : resultLetter(o), side(us, gf), home ? 'vs' : '@', side(them, ga), suffix(g)));
+    h('a', { class: 'result-line lastline', href: boxHref(g.id), title: label, 'aria-label': 'Last game · ' + label },
+      h('h2', null, 'Last', h('span', null, ' game'), h('time', { class: 'last-date', datetime: g.date }, monthDay(g.date))),
+      h('span', { class: 'last-score' }, o === null ? null : resultLetter(o),
+        side(us, gf), h('span', { class: 'venue' }, home ? 'vs' : '@'), side(them, ga),
+        decision ? h('span', { class: 'decision' }, decision.trim()) : null)));
 }
 
 function news(v: HomeView): HTMLElement {

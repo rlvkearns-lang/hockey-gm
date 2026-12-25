@@ -145,6 +145,27 @@ async function checkResults(page, width) {
       assert(rows.length && rows.every(r => Math.abs(r[1] - rows[0][1]) <= 1 && r[3] === rows[0][3]),
         width + 'px uneven ' + selector + ' after Play');
     }
+    const last = page.locator('.next-game .lastline');
+    await last.evaluate(link => link.scrollIntoView({ block: 'center' }));
+    const readable = await last.evaluate(link => {
+      const [us, them] = [...link.querySelectorAll('.last-goals')].map(n => n.getBoundingClientRect());
+      const venue = link.querySelector('.venue').getBoundingClientRect();
+      const row = link.getBoundingClientRect();
+      return row.height >= 44 && link.scrollWidth <= link.clientWidth + 1 &&
+        us.top === them.top && Math.abs(us.right - them.left) <= 1 && them.right < venue.left &&
+        link.contains(document.elementFromPoint(row.left + 3, row.top + row.height / 2));
+    });
+    assert(readable, width + 'px split or clipped Last game result');
+    if (i === 0) {
+      const game = await last.getAttribute('href');
+      const date = last.locator('time');
+      if (width < 1000) await date.tap();
+      else await date.click();
+      await page.locator('.box-head').waitFor();
+      assert.equal(new URL(page.url()).hash, game);
+      await page.locator(homeNav + ' a[href="#/home"]:not(.wordmark)').click();
+      await last.waitFor();
+    }
   }
 
   // On this seed Vancouver misses the playoffs. Losing Play should not move
@@ -574,8 +595,22 @@ async function check(page, width) {
     }
   }
   assert(checkedLog, 'Expected at least one skater with games played');
-  await cycle('.pl-profile .profile-nav button', '.pl-metrics strong, .pl-profile .profile-nav button');
-  await page.locator('.tr-tabs').waitFor();
+  const profileButtons = '.pl-profile .profile-nav button';
+  const profileControls = '.pl-metrics strong, ' + profileButtons;
+  await cycle(profileButtons + '[data-view]', profileControls);
+  // Trade navigates away. Check the selected player and measure every
+  // control again on return, once the profile is back on screen.
+  const profileUrl = page.url();
+  const playerId = decodeURIComponent(new URL(profileUrl).hash.split('/')[2]);
+  await fixed(profileControls, async () => {
+    await activate(page.locator(profileButtons + '[data-act=trade]'));
+    await page.locator('.tr-tabs').waitFor();
+    assert.equal(await page.locator('.tr-box.mine .tr-asset').getAttribute('data-key'), 'p:' + playerId);
+    await page.goBack();
+    await page.locator(profileButtons + '[aria-pressed=true]').waitFor();
+    assert.equal(page.url(), profileUrl);
+    await page.locator('.page-player').evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
+  });
   await visit('lines', '.even-board .slots-forwards');
   assert.equal(await details.getAttribute('aria-pressed'), 'true');
   // Selecting from the card still works after inspecting a goalie by name.

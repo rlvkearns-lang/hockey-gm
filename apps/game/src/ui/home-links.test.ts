@@ -164,6 +164,10 @@ describe('Home results and week strip', () => {
     await homePage({ ...app, client } as unknown as App, root);
     const score = root.querySelector('.lastline')!;
     expect(score.getAttribute('href')).toBe('#/game/' + encodeURIComponent(last.id));
+    expect(score.querySelector('time')?.getAttribute('datetime')).toBe(last.date);
+    expect(score.querySelector('.venue')?.textContent).toBe(atHome ? 'vs' : '@');
+    expect(score.querySelector('.decision')?.textContent).toBe('SO');
+    expect(score.getAttribute('aria-label')).toMatch(/^Last game/);
     expect([...score.querySelectorAll('.fin')].map(el => el.textContent)).toEqual(['VAN 2', 'SEA 3']);
     expect(score.querySelector('.rl')?.textContent).toBe('OTL');
     expect(score.getAttribute('aria-label')).toContain(atHome ? '2 vs ' : '2 at ');

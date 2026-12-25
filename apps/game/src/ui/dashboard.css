@@ -176,21 +176,36 @@ html {scrollbar-gutter:stable}
     & .rl {aspect-ratio:auto;line-height:1.3}
   }
 }
-/* The label and its second date line must fit the 36px result row. */
+/* The full row opens the box score. Reserve it before the first game too. */
 .home-grid .col .last-game h2 {font:700 clamp(13px,4cqw,16px)/1.15 var(--sans);margin:0;color:var(--muted)}
-.home-grid .next-game .last-game {padding:0 0 24px}
-.last-game .no-result {display:grid;align-items:center;margin-left:auto;min-height:36px}
-.home-grid .next-game .lastline {margin-left:auto;align-items:center;min-height:36px;gap:8px;font:600 15px var(--sans);color:var(--text)}
+.home-grid .next-game .last-game {padding:0 0 16px}
+.last-game .no-result {display:grid;align-items:center;margin-left:auto;min-height:44px}
+.home-grid .next-game .lastline {margin-left:auto;align-items:center;min-height:44px;gap:6px;font:600 15px var(--sans);color:var(--text)}
 .home-grid .next-game .lastline:hover {color:var(--accent)}
+.lastline:has(.last-score) {width:100%;justify-content:space-between}
+/* Performance p. 1 groups the two scores before the venue and opponent.
+   Keep each team's goals with its crest in the markup. */
+.last-score {
+  display:flex;align-items:center;white-space:nowrap;
+  font:700 clamp(14px,4.8cqw,20px)/1.2 var(--serif);
+  font-variant-numeric:tabular-nums;
+  --space:clamp(4px,1.65cqw,8px);
+}
+.last-score .fin {display:contents}
+.last-score .last-team {display:flex;align-items:center;gap:3px;margin-inline:var(--space)}
+.last-score .last-team .logo {width:1.45em;height:1.1em;margin:0}
+.last-score .venue {order:1;margin-left:var(--space)}
+.last-score .venue + .fin .last-goals::before {content:"–"}
+.last-score .venue + .fin .last-team {order:2;margin-right:0}
+.last-score .decision {order:3;margin-left:var(--space);font-size:.85em}
 .last-date::before {content:" · "}
-@container (max-width:392px) {
+@container (max-width:405px) {
   .last-date {display:block;font-size:12px;font-weight:500;margin-top:2px}
   .last-date::before {content:none}
   .home-grid .next-game .lastline {gap:5px;font-size:13px}
 }
 @container (max-width:310px) {
   .last-game h2 span {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
-  .lastline .fin .logo {width:18px;height:13px;margin-right:1px}
   .home-grid .next-game .lastline {gap:4px;font-size:12px}
 }
 .lineup-link,.home-jumps a {display:inline-flex;align-items:center;min-height:44px;color:var(--accent);font-weight:600}
@@ -360,7 +375,6 @@ html {scrollbar-gutter:stable}
   .home-grid .fixture {margin-block:10px;min-height:44px}
   .home-grid .next-game .form-five {padding-block:5px}
   .home-grid .next-game .last-game {padding-bottom:0}
-  .home-grid .next-game :is(.lastline,.no-result) {min-height:44px}
 }
 @media(max-width:659px) {
   .page-home .week-wrap {
@@ -456,7 +470,8 @@ html {scrollbar-gutter:stable}
   }
   .mast a {min-height:80px}
   .page-home {margin-top:-8px}
-  .club-title {align-items:baseline;font-size:17px}
+  .page-home .week-wrap {align-items:center}
+  .club-title {font-size:17px}
   .club-title h1 {font-size:40px;font-weight:700;letter-spacing:normal}
   .week-wrap > time {font:700 16px var(--sans);color:var(--text);word-spacing:6px}
   .week-wrap .week .wd > b {font:700 17px/1.1 var(--sans)}
@@ -469,7 +484,7 @@ html {scrollbar-gutter:stable}
   .home-grid .col .next-game {padding:26px}
   .home-grid .fixture {margin-block:17px;gap:20px}
   .home-grid .col .next-game .ng-top h2 {font-size:26px;margin-bottom:4px}
-  .home-grid .next-game .last-game {padding-bottom:36px}
+  .home-grid .next-game .last-game {padding-bottom:28px}
   .home-grid .col > .panel:not(.next-game) {padding-top:4px}
   .home-grid .fixture span {font:700 20px var(--serif)}
   .home-grid .fixture strong {font-size:clamp(38px,11.4cqw,47px)}
