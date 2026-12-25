@@ -179,20 +179,43 @@ async function check(page, width) {
     }
   }
   // Names and bios may wrap. A different salary or tier must not shift the columns.
-  let columns;
-  for (const slot of [1, 2, 0]) {
-    const forward = page.locator('.slots-forwards .chip').nth(slot);
-    const ovr = await forward.locator('.chip-meta strong').innerText();
-    await forward.locator('.chip-name').click();
+  let columns, profile;
+  const forwards = page.locator('.slots-forwards .chip');
+  const starter = () => page.locator('.even-board .goalie-chip[aria-pressed="true"]').getAttribute('data-goalie');
+  const originalStarter = await starter();
+  const players = [
+    forwards.nth(1), forwards.nth(2), forwards.nth(5),
+    page.locator('.slots-defence .chip').first(),
+    page.locator('.even-board .goalie-chip:not(.rotate)').first(),
+    forwards.first(),
+  ];
+  for (const player of players) {
+    const ovr = await player.locator('.chip-meta strong').innerText();
+    await player.locator('.chip-name').click();
     assert.equal(parseInt(await page.locator('.pl-metrics .big-ovr strong').innerText(), 10), Number(ovr));
     const values = await positions(page, '.pl-metrics strong');
     assert.equal(values.length, 4);
     const tracks = values.map(([x, y, w, h]) => [x, y - values[0][1], w, h]);
     columns ??= tracks;
     assert.deepEqual(tracks, columns, width + 'px profile columns moved between players');
-    if (slot !== 0) {
+    // A long surname or the optional Awards tab must not push down the OVR,
+    // Trade button or season stats. Check their absolute positions as well.
+    const anchors = await positions(page, '.pl-metrics, .pl-profile .profile-nav, .pl-profile .trade-man, .pl-strip');
+    assert.equal(anchors.length, 4);
+    // Goalies have fewer stats. Compare the start of the strip, allowing its height to vary.
+    const alignment = [...anchors.slice(0, 3), anchors[3].slice(0, 3)];
+    profile ??= alignment;
+    assert.deepEqual(alignment, profile, width + 'px profile moved between players');
+    const views = '.pl-profile .profile-nav button';
+    const rows = new Set((await positions(page, views)).map(rect => rect[1]));
+    assert.equal(rows.size, width >= 720 ? 1 : width >= 380 ? 2 : 3, width + 'px profile tab rows');
+    const clippedViews = await page.locator(views).evaluateAll(buttons =>
+      buttons.filter(b => b.scrollWidth > b.clientWidth + 1).map(b => b.textContent));
+    assert.deepEqual(clippedViews, [], width + 'px clipped profile tabs');
+    if (player !== players.at(-1)) {
       await page.locator('.page-player .back a').click();
       await page.locator('.even-board .slots-forwards').waitFor();
+      assert.equal(await starter(), originalStarter, 'Inspecting a player changed the starter');
     }
   }
   await cycle('.pl-profile .profile-nav button', '.pl-metrics strong, .pl-profile .profile-nav button');
@@ -248,7 +271,7 @@ async function check(page, width) {
 }
 
 try {
-  for (const [width, height] of [[320, 640], [390, 844], [768, 1024], [1024, 720], [1440, 840]]) {
+  for (const [width, height] of [[320, 640], [390, 844], [720, 900], [768, 1024], [1024, 720], [1440, 840]]) {
     const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 1000 });
     await context.route(/^https?:/, route => route.abort());
     const page = await context.newPage();

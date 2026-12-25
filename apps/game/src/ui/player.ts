@@ -291,7 +291,7 @@ function profileViews(strip: HTMLElement | null, views: [string, HTMLElement | n
   for (const [name, view] of views) {
     if (!view) continue;
     const panel = h('div', { hidden: !!content.childElementCount }, view);
-    const button = h('button', { type: 'button', 'aria-pressed': String(!panel.hidden), onclick: () => {
+    const button = h('button', { type: 'button', 'data-view': name, 'aria-pressed': String(!panel.hidden), onclick: () => {
       for (const sibling of content.children) (sibling as HTMLElement).hidden = sibling !== panel;
       for (const link of nav.querySelectorAll('[aria-pressed]')) link.setAttribute('aria-pressed', String(link === button));
     } }, name);

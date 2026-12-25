@@ -1,9 +1,10 @@
 /** The Lines page's Scratch / Dress button on the goalies (the Team table's button went in Task 9): shown with a third goalie or a scratched one. */
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import leagueJson from '@hockey/data/league.json';
 import type { LeagueFile } from '@hockey/league';
 import type { FromWorker, LinesView, Request } from '../protocol';
 import { createHandler } from '../worker';
+import { playerHref } from './dom';
 import { linesPage } from './lines';
 import type { App } from './app';
 
@@ -17,7 +18,7 @@ const call = <T,>(msg: Request): T => {
 };
 
 /** A page on VAN's real lines with `extra` goalies added (copies of the second) and the ones in `out` scratched; the client records each scratch call and flips the flag. */
-async function open(extra: number, out: number[] = []): Promise<{ root: HTMLElement; sent: [string, boolean][]; statuses: string[] }> {
+async function open(extra: number, out: number[] = []) {
   call({ type: 'new', club: 'VAN', seed: 3 } as never);
   const v = call<LinesView>({ type: 'get', view: { kind: 'lines' } } as never);
   const gs = v.goalies.slice(0, 2);
@@ -27,17 +28,18 @@ async function open(extra: number, out: number[] = []): Promise<{ root: HTMLElem
   const sent: [string, boolean][] = [], statuses: string[] = [];
   const root = document.createElement('div');
   document.body.append(root);
+  const setClub = vi.fn(async () => null);
   const app = {
     client: {
       get: async () => structuredClone(v),
       scratch: async (p: string, o: boolean) => { sent.push([p, o]); v.goalies.find((x) => x.id === p)!.scratched = o; return { summary: null, freed: [], dressed: { skaters: 18, goalies: 2 } }; },
-      setClub: async () => null,
+      setClub,
     },
     summary: null, from: null, setSummary() {}, status: (t: string) => { statuses.push(t); }, statusEl: document.createElement('div'),
     refresh: () => { root.replaceChildren(); void linesPage(app, root); },
   } as unknown as App;
   await linesPage(app, root);
-  return { root, sent, statuses };
+  return { root, sent, statuses, setClub };
 }
 const btns = (root: HTMLElement) => [...root.querySelectorAll<HTMLButtonElement>('[data-group="goalie"] button[data-scratch]')];
 const until = async (f: () => unknown) => { for (let i = 0; i < 200 && !f(); i++) await new Promise((r) => setTimeout(r, 10)); };
@@ -45,6 +47,22 @@ const until = async (f: () => unknown) => { for (let i = 0; i < 200 && !f(); i++
 beforeEach(() => { document.body.replaceChildren(); try { localStorage.clear(); } catch { /* none */ } });
 
 describe('goalies on the Lines page', () => {
+  it('opens a goalie by name without choosing him as starter, and still chooses him from the card', async () => {
+    const { root, setClub } = await open(0);
+    const goalie = root.querySelector<HTMLButtonElement>('.goalie-chip:not(.rotate)')!;
+    const id = goalie.dataset.goalie!;
+    const previous = location.hash;
+    try {
+      goalie.querySelector<HTMLElement>('.chip-name')!.click();
+      expect(location.hash).toBe(playerHref(id));
+      expect(setClub).not.toHaveBeenCalled();
+      goalie.click();
+      expect(setClub).toHaveBeenCalledTimes(1);
+      expect(setClub).toHaveBeenCalledWith('VAN', { goalie: id });
+    } finally {
+      location.hash = previous;
+    }
+  });
   it('with three goalies each chip has a Scratch button; the third\'s sends his id, and after the refresh reads Dress', async () => {
     const { root, sent, statuses } = await open(1);
     expect(btns(root).map((b) => b.textContent)).toEqual(['Scratch', 'Scratch', 'Scratch']);

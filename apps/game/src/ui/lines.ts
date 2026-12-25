@@ -396,8 +396,9 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
     const choose = (id: string | null, o: LineOption | undefined) => h('button', {
       type: 'button', class: `chip goalie-chip${id === null ? ' rotate' : ''}`, 'data-goalie': id ?? '', 'aria-pressed': v.goalie.own === id ? 'true' : 'false',
       'aria-label': o ? [o.name, role(o), ariaOf(o)].filter(Boolean).join(', ') : null,
-      onclick: () => {
-        if (busy) return;
+      onclick: (e: Event) => {
+        // The delegated chip handler opens the profile. Don't also set a starter.
+        if (busy || (e.target as Element).closest('.chip-name[data-go]')) return;
         picked = null;
         void send({ goalie: id }, id === null ? 'Starter: coach rotates' : `Starter: ${o?.name ?? id}`);
       },
@@ -485,7 +486,7 @@ export async function linesPage(app: App, root: HTMLElement): Promise<void> {
     if (chip === null || ignoreClick) return;
     // A man's name opens his page, unless a chip is picked up: then the click puts it down here, as anywhere else on the chip.
     const name = (e.target as Element).closest<HTMLElement>('.chip-name[data-go]');
-    if (name !== null && picked === null) { location.hash = playerHref(name.dataset.go!); return; }
+    if (name !== null && (picked === null || chip.hasAttribute('data-goalie'))) { location.hash = playerHref(name.dataset.go!); return; }
     if (busy || (chip as HTMLButtonElement).disabled) return;
     click(chip);
   });
