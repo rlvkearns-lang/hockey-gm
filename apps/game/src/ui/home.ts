@@ -356,9 +356,12 @@ export async function homePage(app: App, root: HTMLElement): Promise<void> {
   const rates = [['Points', r.pts], ['Goals / GP', team?.gp ? (team.gf / team.gp).toFixed(2) : '—'],
     ['Power play', pp ? percent(pp.goals, pp.chances) : '—'],
     ['Penalty kill', pp ? percent(pp.penalties - pp.allowed, pp.penalties) : '—']] as const;
-  const extra = [['Goal diff', team?.diff ?? '—'], ['Against / GP', team?.gp ? (team.ga / team.gp).toFixed(2) : '—'],
-    ['PP goals', pp?.chances ? pp.goals + ' / ' + pp.chances : '—'],
-    ['PP goals against', pp?.penalties ? pp.allowed + ' / ' + pp.penalties : '—']] as const;
+  const extra = [
+    ['Goal diff', 'Goal differential', team?.diff ?? '—'],
+    ['GA / GP', 'Goals against per game', team?.gp ? (team.ga / team.gp).toFixed(2) : '—'],
+    ['Scored', 'Power play goals per opportunity', pp?.chances ? pp.goals + '/' + pp.chances : '—'],
+    ['Allowed', 'Goals allowed per opposing power play', pp?.penalties ? pp.allowed + '/' + pp.penalties : '—'],
+  ] as const;
   root.append(weekStrip(app, v, me),
     h('div', { class: 'home-grid' },
       h('div', { class: 'col' }, headline(v)),
@@ -366,7 +369,9 @@ export async function homePage(app: App, root: HTMLElement): Promise<void> {
       h('div', { class: 'col' }, scoring(v, me)),
       h('details', { class: 'club-rates' },
         h('summary', { title: 'Regular season totals' }, ...rates.map(([k,n]) => h('span', null, k, h('strong', null, n)))),
-        h('div', { class: 'rate-detail' }, ...extra.map(([k,n]) => h('span', null, k, h('strong', null, n))))),
+        h('div', { class: 'rate-detail' }, ...extra.map(([label, description, value]) =>
+          h('span', null, h('span', { 'aria-hidden': 'true' }, label),
+            h('span', { class: 'sr-only' }, description + ' '), h('strong', null, value))))),
       h('div', { class: 'home-jumps' }, h('a', { href: '#/stats' }, 'League leaders  ›'),
         h('a', { href: '#/home', onclick: (e: Event) => { e.preventDefault(); root.querySelector('.home-news')?.scrollIntoView(); } }, 'News  ›'))),
     ticker(v, me) ?? '', h('div', { class: 'home-grid more-home' }, news(v), leaders(v, me)));

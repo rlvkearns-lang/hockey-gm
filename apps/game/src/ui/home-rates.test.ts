@@ -8,15 +8,16 @@ import type { App } from './app';
 import { homePage } from './home';
 
 const fresh = () => newLeague(leagueJson as unknown as LeagueFile, 'VAN', 7);
-async function rates(st: LeagueState) {
+async function rates(st: LeagueState, section: 'summary' | '.rate-detail' = 'summary') {
   const root = document.createElement('div');
   await homePage({ client: { get: async () => home(st) } } as unknown as App, root);
-  return [...root.querySelectorAll('.club-rates summary strong')].map(n => n.textContent);
+  return [...root.querySelectorAll(`.club-rates ${section} strong`)].map(n => n.textContent);
 }
 
 describe('Home regular-season rates', () => {
   it('leaves rates blank before the first game', async () => {
     expect(await rates(fresh())).toEqual(['0', '—', '—', '—']);
+    expect(await rates(fresh(), '.rate-detail')).toEqual(['0', '—', '—', '—']);
   });
 
   it('weights opportunities on both sides of the rink and ignores playoff games', async () => {
@@ -42,8 +43,11 @@ describe('Home regular-season rates', () => {
     st.schedule.push({ ...slot, id: 'R1-G1', round: 1 });
     st.results['R1-G1'] = { ...first, id: 'R1-G1' };
     expect((await rates(st)).slice(2)).toEqual(['25.0%', '80.0%']);
+    const team = home(st).division.find(t => t.club === 'VAN')!;
+    expect(await rates(st, '.rate-detail')).toEqual([String(team.diff), (team.ga / team.gp).toFixed(2), '1/4', '1/5']);
     st.results[slot.id] = { id: slot.id, trimmed: true, result: first.result };
     expect((await rates(st)).slice(2)).toEqual(['—', '—']);
+    expect((await rates(st, '.rate-detail')).slice(2)).toEqual(['—', '—']);
   });
 });
 

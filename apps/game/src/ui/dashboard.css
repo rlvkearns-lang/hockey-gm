@@ -210,15 +210,32 @@ html {scrollbar-gutter:stable}
 .home-grid .labels,.club-rates {text-transform:uppercase; font-size:11px; color:var(--muted)}
 .labels :first-child,.home-grid .col .nm {text-align:left}
 .home-grid .r-div.mine {background:var(--raised); border-radius:6px}
+.club-rates {position:relative;align-self:start;--rate-pad:16px;--rate-gap:10px}
+@media(min-width:660px) and (max-width:1150px) {
+  .club-rates {--rate-pad:12px}
+}
 .club-rates :is(summary,.rate-detail) {display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:clamp(10px,1.3vw,18px)}
 .club-rates summary {cursor:pointer; list-style:none; position:relative}
 .club-rates summary::-webkit-details-marker {display:none}
 .club-rates summary::after {content:""; position:absolute; right:14px; top:18px; width:6px; height:6px; border:solid var(--muted); border-width:0 2px 2px 0; transform:rotate(45deg)}
 .club-rates[open] summary::after {transform:rotate(225deg)}
-.club-rates span {background:var(--raised); border-radius:8px; padding:16px}
-.club-rates .rate-detail {margin-top:8px}
-.club-rates .rate-detail strong {font-size:18px}
-.club-rates strong {display:block; color:var(--text); font:700 clamp(24px,2.5vw,38px) var(--serif); margin-top:10px}
+.club-rates summary span {display:block;background:var(--raised);border-radius:8px;padding:var(--rate-pad)}
+.club-rates summary strong {display:block;color:var(--text);font:700 clamp(24px,2.5vw,38px) var(--serif);margin-top:var(--rate-gap)}
+/* Keep the native summary as the entire tap target. Move space above the
+   main figures to the foot of each card for the second line of stats. */
+.club-rates[open] summary span {
+  padding-block:calc(var(--rate-pad) - 6px) calc(var(--rate-pad) + 6px + var(--rate-gap))
+}
+.club-rates[open] summary strong {margin-top:0}
+.club-rates .rate-detail {
+  position:absolute;inset:0;pointer-events:none;align-items:end;grid-auto-rows:1fr
+}
+.rate-detail > span {
+  display:flex;align-items:baseline;justify-content:space-between;gap:3px;
+  margin:0 var(--rate-pad) 6px;padding-top:3px;border-top:1px solid var(--line);
+  font:600 11px/1.15 var(--sans);text-transform:none;white-space:nowrap
+}
+.rate-detail strong {font:700 clamp(13px,1.1vw,16px)/1.15 var(--serif);color:var(--text)}
 .home-jumps {display:flex; align-items:center; gap:8px 4vw; min-width:0; flex-wrap:wrap}
 .home-news {scroll-margin-top:110px}
 /* Reserve two lines of post text (three on phones) plus the 28px dot row,
@@ -346,8 +363,6 @@ html {scrollbar-gutter:stable}
   .week-wrap .wd b .logo {width:clamp(28px,14vw - 64px,36px);margin-inline:-3px}
   .week-wrap ~ .home-grid:not(.more-home) {grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 3vw}
   .home-grid:not(.more-home) > .col:nth-child(3) {grid-column:2;grid-row:2/4}
-  .home-grid .club-rates span {padding:12px}
-  .home-grid .club-rates strong {margin-top:6px}
 }
 /* Short landscape phones leave more space for the matchup above the bottom tabs. */
 @media(min-width:660px) and (max-width:900px) and (max-height:480px) {
@@ -1104,7 +1119,6 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .week-wrap ~ .home-grid:not(.more-home) {grid-template-columns:1fr 1fr 1fr;gap:16px}
   .home-grid .col .next-game {padding:14px}
   .home-grid .fixture {gap:8px}
-  .club-rates span {padding:12px}
   .home-grid .col .r {font-size:13px}
   .home-grid .col .panel-head {gap:6px}
   .home-grid .panel-head .seg button {padding:7px 5px;letter-spacing:0}

@@ -125,6 +125,39 @@ async function check(page, width) {
   const homeLayout = header + ', ' + dashboard + ', .home-jumps, .more-home';
   const atTop = () => page.evaluate(() => window.scrollTo(0, 0));
   await atTop();
+  const rates = page.locator('.club-rates summary');
+  const totals = page.locator('.club-rates .rate-detail > span');
+  const ratesLayout = homeLayout + ', .club-rates summary > span, .ticker';
+  await fixed(ratesLayout, () => rates.press('Enter'));
+  assert.equal(await totals.count(), 4);
+  // Supplemental numbers must fit below their own percentage or total,
+  // even when the four cards wrap into two rows.
+  const fits = await totals.evaluateAll(items => {
+    const cards = document.querySelectorAll('.club-rates summary > span');
+    return items.every((item, i) => {
+      const card = cards[i].getBoundingClientRect();
+      const main = cards[i].querySelector('strong').getBoundingClientRect();
+      const detail = item.getBoundingClientRect();
+      return detail.top >= main.bottom && detail.bottom <= card.bottom + 1 &&
+        detail.left >= card.left - 1 && detail.right <= card.right + 1 &&
+        item.scrollWidth <= item.clientWidth &&
+        item.firstElementChild.getBoundingClientRect().right <= item.lastElementChild.getBoundingClientRect().left;
+    });
+  });
+  assert(fits, width + 'px team stats overlap or overflow');
+  await fixed(ratesLayout, () => rates.press('Space'));
+  assert(!await totals.first().isVisible());
+  // Exercise each card, including the area occupied by the extra numbers.
+  for (const card of await rates.locator(':scope > span').all()) {
+    const { width: w, height: h } = await card.boundingBox();
+    const position = { x: w - 19, y: h - 14 };
+    const press = () => width < 1000 ? card.tap({ position }) : card.click({ position });
+    await fixed(ratesLayout, press);
+    assert(await totals.first().isVisible());
+    await fixed(ratesLayout, press);
+    assert(!await totals.first().isVisible());
+  }
+  await atTop();
   await fixed(homeLayout, async () => {
     await second.press('Enter');
     await feed.locator('.tkr-sliding').waitFor({ state: 'hidden' });
