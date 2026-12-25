@@ -183,6 +183,7 @@ async function check(page, width) {
   const forwards = page.locator('.slots-forwards .chip');
   const starter = () => page.locator('.even-board .goalie-chip[aria-pressed="true"]').getAttribute('data-goalie');
   const originalStarter = await starter();
+  const activate = control => width < 1000 ? control.tap() : control.click();
   const players = [
     forwards.nth(1), forwards.nth(2), forwards.nth(5),
     page.locator('.slots-defence .chip').first(),
@@ -191,7 +192,7 @@ async function check(page, width) {
   ];
   for (const player of players) {
     const ovr = await player.locator('.chip-meta strong').innerText();
-    await player.locator('.chip-name').click();
+    await activate(player.locator('.chip-name'));
     assert.equal(parseInt(await page.locator('.pl-metrics .big-ovr strong').innerText(), 10), Number(ovr));
     const values = await positions(page, '.pl-metrics strong');
     assert.equal(values.length, 4);
@@ -219,8 +220,38 @@ async function check(page, width) {
     }
   }
   await cycle('.pl-profile .profile-nav button', '.pl-metrics strong, .pl-profile .profile-nav button');
+  await page.locator('.tr-tabs').waitFor();
   await visit('lines', '.even-board .slots-forwards');
   assert.equal(await details.getAttribute('aria-pressed'), 'true');
+  // Selecting from the card still works after inspecting a goalie by name.
+  // Restore the original selection before advancing the disposable season.
+  const goalies = page.locator('.even-board .goalie-chip');
+  const selectedGoalie = goalies.and(page.locator('[aria-pressed="true"]'));
+  const nextGoalie = goalies.and(page.locator(':not(.rotate)[aria-pressed="false"]')).first();
+  const nextId = await nextGoalie.getAttribute('data-goalie');
+  assert(nextId && nextId !== originalStarter);
+  // On phones the header scrolls with the document. Elsewhere it sticks to the viewport.
+  const advancePosition = () => page.locator('.advance summary').evaluate(button => {
+    const { x, y, width, height } = button.getBoundingClientRect();
+    return [x, y + (matchMedia('(max-width: 700px)').matches ? scrollY : 0), width, height];
+  });
+  const pinned = await advancePosition();
+  const goalieControls = '.even-board .goalies :is(.chip-name,.line-readout,.goalie-scratch,.rotate)';
+  for (const expanded of [false, true]) {
+    await fixed(toolbar, () => activate(details));
+    assert.equal(await details.getAttribute('aria-pressed'), String(expanded));
+    for (const id of [nextId, originalStarter]) {
+      const card = goalies.and(page.locator('[data-goalie="' + id + '"]'));
+      await fixed([toolbar, cards, goalieControls].join(', '), async () => {
+        await activate(card.locator(id ? '.chip-meta' : '.chip-name'));
+        await selectedGoalie.and(card).waitFor();
+        assert.equal(await starter(), id);
+        assert.deepEqual(await advancePosition(), pinned, 'Advance moved while choosing a goalie');
+      });
+    }
+  }
+  // Advance from the goalie group. Losing the status row during redraw can
+  // change the scroll limit and move the cards under a pinned header.
   await fixed(header + ', ' + toolbar, async () => {
     const previous = await details.elementHandle();
     await page.locator('.advance summary').click();

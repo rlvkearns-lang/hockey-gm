@@ -5,6 +5,7 @@ Check each route after desktop and phone play, including older saves. Compare or
 ## Features
 - [x] Settings on New game, desktop rail and mobile Menu. Dark, Light and System, spacing, portraits and draft pace. Verified live switching, reload and offline play in Chromium.
 - [x] Initial shared theme, Home and Lineup (ef458cc)
+- [x] Check stable controls, profile ratings and Lineup Details across taps, navigation and Advance. Test goalie profiles separately from starter selection.
 - [x] Verify team colours, contrast, fonts, logos, skater G/A/PTS and goalie GP/SV%/GAA across phases.
 - [ ] Show chemistry when the game supplies a line or pair score.
 - [x] Player banner, portrait rendering and offline team crests.
@@ -49,6 +50,10 @@ Checks below cover the visual pass and desktop and phone navigation. Open depend
 - [x] offseason
 - [x] menu
 - [x] settings
+
+## Run history
+
+The Features and Routes lists above track current status. Earlier entries below record what was open at the time. For example, later checks covered the older save fixtures and the rookie agreement after rollover.
 
 ## Profile progress
 - [x] Save new market agreements with team, first season, term and cap hit. Show newest first on active, free agent and alumni profiles. Save/reload and identity tests passed.
@@ -731,3 +736,14 @@ Checks below cover the visual pass and desktop and phone navigation. Open depend
 - [x] Offline install, workspace typecheck, standalone build and diff check passed. Expanded check-layout.mjs to compare forwards, defence and goalies, verify starter selection, and check tab rows and clipping. Passed Home, Calendar, Lineup, profiles, Standings, Stats and Trades at 320, 390, 720, 768, 1024 and 1440 px. Hockey-GM-December-24-Profile-Layout.html matches the tested build byte for byte.
 - [x] Rechecked both remote branches and all open PRs into season before committing. The preceding run passed all 1,119 league tests and the focused goalie and touch checks. Resumed with an identical rebuild and clean typecheck. The interrupted full game run needs a fresh result.
 - [ ] Keep #2 in draft. Track #1 panels and cap bars (already represented), #3 roadmap, #4 packages, portraits and estimates, #5 overlapping integration, #6 draft order, #7 search and #8 re-signing separately. Recheck on changes to season. Line and pair chemistry and public unscouted estimates and confidence still require gameplay data.
+
+## December 24 · Steady goalie cards
+
+- [x] Compared the rebuilt Home and navigation with Performance p. 1 and Lineup and profiles with Team-Colours pp. 3 and 1 at desktop and phone widths. Preserved Play, the requested defence layout, Details and separate Scratch controls.
+- [x] Fixed a 12 px shift at 320 px when picking a starter removed the coach's Backup label. The space remains empty when the coach no longer assigns that role. At 720 px Advance briefly removed the status row, shifting the bottom cards by 23 px. Preserving that row kept the scroll position through four weekly advances.
+- [x] Checked all three Vancouver goalies, both Toronto goalies and coach rotation in compact and Details views at 13 widths from 320 to 1440 px. Verified Scratch and Dress on Vancouver’s third goalie. Repeated the Toronto check on Hockey-GM-December-24-Goalie-Cards.html, identical to the tested standalone build. Only disposable offline games used.
+- [x] Full game suite passed across runs. After a worker exited during Trades, the other 117 files passed 1,185 tests. Three batches passed 29, 32 and 26 Trades tests. Matched test names to confirm all 87 ran exactly once in the batches, for 1,272 game tests total. The game suite started before the final CSS changes. No assertions weakened.
+- [x] Offline install, typecheck, single-file build and diff check passed. The expanded browser check passed at 320, 390, 720, 768, 1024 and 1440 px on the rebuilt HTML, covering Home, Calendar, Lineup, profiles, Trades, Standings and Stats. On the saved build, also chose System with light mode, higher contrast, compact table spacing and team logos. Reloaded and repeated the 13-width check with Montréal.
+- [x] In Find a trade at 390 and 1440 px, checked locked assets and selected two available Toronto players and a pick by the edge of each row. Anthony Stolarz showed 82 OVR in the list and on his profile. Back kept Toronto and all three selections.
+- [x] All 1,119 league tests passed in 70 files, including advancing from a midseason save. Fetched both branches and reviewed the eight open PRs into season again. Season `96702f394e03742a76804fa4d8af4aed20ffa531` is still integrated. No new gameplay changes to apply.
+- [ ] Keep #2 in draft and recheck after gameplay lands. #1 panels and cap bars are represented. #3 roadmap, #4 trade packages, faces and estimates, #5 overlapping integration, #6 draft order, #7 search and #8 re-signing remain separate. Wait for public unscouted estimates and confidence and line or pair chemistry scores. Repeat full verification on final integration.

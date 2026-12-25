@@ -1235,13 +1235,23 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 .lineup-head .seg button,.lineup-head .line-details,.lines-bar #all-coach {min-height:44px}
 .lines-bar .profile-nav button {min-width:44px;min-height:44px;font:700 clamp(14px,1.19vw,17px) var(--sans)}
 /* Keep the coach reset and unit tabs still when feedback appears and expires. */
-.lineup-head .lines-bar .status {flex:0 0 100%;min-width:0;min-height:1.3em;white-space:normal;overflow-wrap:anywhere}
+/* The shared live region leaves the toolbar while Advance redraws Lineup.
+   Keep its row so the browser doesn't scroll away from the bottom cards. */
+.lineup-head .lines-bar:not(:has(.status))::after {content:"";font-size:13px}
+.lineup-head .lines-bar:not(:has(.status))::after,
+.lineup-head .lines-bar .status {flex:0 0 100%;order:3;min-width:0;min-height:1.3em;white-space:normal;overflow-wrap:anywhere}
 .scratch-list .group-head {margin-bottom:12px}
 .scratch-list a {color:var(--accent)}
 .scratch-row {display:grid;grid-template-columns:2fr 1fr 2fr auto;gap:16px;align-items:center;margin-bottom:8px;padding:12px 16px;background:var(--raised);border-radius:7px}
 .scratch-row .plink {white-space:normal;overflow-wrap:anywhere}
 .even-board .wing-label {display:none}
-.even-board .keeper-role {color:var(--accent);font:500 14px var(--sans);order:1}
+/* Manual selection removes the coach's Backup label. Reserve that row
+   so the other goalies' names, ratings and stats stay put. */
+.even-board .keeper-role,
+.even-board .goalie-chip:not(.rotate):not(:has(.keeper-role))::after {
+  grid-column:2;order:1;font:500 14px var(--sans);color:var(--accent)
+}
+.even-board .goalie-chip:not(.rotate):not(:has(.keeper-role))::after {content:"";min-height:1lh}
 .even-board .goalie-chip.scratched .keeper-role {color:var(--loss)}
 .even-board .goalie-chip .chip-row {margin-bottom:0}
 .even-board .goalie-chip.rotate .chip-style {white-space:normal;overflow-wrap:anywhere}
@@ -1379,7 +1389,6 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .lineup-head .chips-phase button {flex:1}
   .lineup-head .lines-bar {display:contents}
   .lineup-head .lines-bar .profile-nav {display:grid;order:2;flex-basis:100%;grid-template-columns:repeat(6,auto);justify-content:stretch;border-bottom:1px solid var(--line)}
-  .lineup-head .lines-bar .status {order:3;flex-basis:100%}
   .lineup-head #all-coach {padding:0 4px;margin-left:auto;line-height:1.2}
   .lineup-head #all-coach span {display:block}
   .lines-bar .profile-nav button {padding:0 2px}
