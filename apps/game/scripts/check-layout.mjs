@@ -63,6 +63,27 @@ async function checkSkaterTotals(page, width) {
   assert.deepEqual(errors, [], width + 'px skater totals wrapped or overflowed');
 }
 
+async function checkAdvance(page, width) {
+  const summary = page.locator('.advance summary');
+  await summary.click();
+  const fits = await page.locator('.advance .sim').evaluate(menu => {
+    const inbox = document.querySelector('.mast .inbox').getBoundingClientRect();
+    const tabs = document.querySelector('.bbar').getBoundingClientRect();
+    const rect = menu.getBoundingClientRect();
+    const actions = [...menu.querySelectorAll('button, a')];
+    return rect.top >= inbox.bottom && rect.left >= 0 && rect.right <= innerWidth &&
+      rect.bottom <= (tabs.height ? tabs.top : innerHeight) && actions.length > 0 &&
+      actions.every(action => {
+        const r = action.getBoundingClientRect();
+        return r.height >= 44 && action.contains(document.elementFromPoint(r.right - 4, r.bottom - 4));
+      });
+  });
+  assert(fits, width + 'px Advance options clipped, covered or too small');
+  await page.locator('.advance .sim :is(button, a)').last().press('Escape');
+  assert.equal(await page.locator('.advance[open]').count(), 0);
+  assert(await summary.evaluate(node => node === document.activeElement));
+}
+
 async function checkResults(page, width) {
   const fixed = layoutCheck(page, width);
   // Start from a fresh opening day. Advancing by a week can skip the
@@ -72,6 +93,8 @@ async function checkResults(page, width) {
   await page.locator('#start').click();
   await page.locator('.week').waitFor();
   const homeNav = width > 900 ? '.mast' : '.bbar';
+  const header = '.mast .wordmark, .mast .inbox, .ticker-toggle, .advance summary';
+  await fixed(header + ', .quick-play button', () => checkAdvance(page, width));
   const strip = '.week .wd, .next-game, .lineup-link, .division-toggle';
   for (let i = 0; i < 2; i++) {
     await fixed(strip, async () => {
@@ -88,6 +111,20 @@ async function checkResults(page, width) {
         score.left >= tile.left && score.right <= tile.right && day.scrollWidth <= day.clientWidth;
     });
     assert(fits, width + 'px result overlaps or escapes today');
+  }
+
+  // On this seed Vancouver misses the playoffs. Losing Play should not move
+  // Advance, Inbox or the other controls on the short landscape screen.
+  if (width === 568) {
+    for (const [stop, next] of [['seasonEnd', '[data-stop=end]'], ['end', '[data-step=lottery]']]) {
+      await fixed(header, async () => {
+        await page.locator('.advance summary').click();
+        await page.locator('.advance [data-stop=' + stop + ']').click();
+        await page.locator('.topbar:not(.busy) .advance ' + next).waitFor({ state: 'attached', timeout: 90000 });
+        await checkAdvance(page, width);
+      });
+    }
+    assert.equal(await page.locator('.quick-play button').count(), 0);
   }
 }
 
@@ -430,7 +467,7 @@ try {
   const sizes = [[320, 640], [390, 844], [720, 900], [768, 1024], [1024, 720], [1440, 840]];
   // Include a wide phone, a short landscape screen and a desktop with
   // just enough room to put the date under the Last game label.
-  for (const [width, height] of [...sizes, [430, 932], [844, 390], [1350, 840]]) {
+  for (const [width, height] of [...sizes, [430, 932], [568, 320], [844, 390], [1350, 840]]) {
     await runAt(checkResults, width, height);
     console.log('Home results passed at ' + width + ' × ' + height);
   }

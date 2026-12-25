@@ -20,14 +20,21 @@ html {scrollbar-gutter:stable}
 .mast {display:none}
 /* Inbox counts use proportional digits. Fit three without shifting the links. */
 .mast .inbox {box-sizing:content-box;min-width:5.4em}
+/* Keep both columns through elimination and summer. The game removes Play
+   when there is no fixture. Inbox and Advance keep their positions. */
 .sim-controls {display:flex; flex:none; gap:8px; align-items:center; margin-left:auto}
+.bar:has(.inbox) .sim-controls {
+  display:grid;
+  grid-template-columns:minmax(var(--play-width,124px),max-content) auto;
+}
+.sim-controls .advance {grid-column:2;grid-row:1}
 .bar .quick-play {order:0; width:auto}
 .quick-play button.primary {background:var(--raised); border:1px solid var(--line-strong); color:var(--text); min-height:44px; white-space:nowrap; border-radius:6px}
 .quick-play button.primary:enabled:hover {background:var(--hover)}
 .advance {position:relative}
 .advance summary {list-style:none; cursor:pointer; background:var(--action-fill,var(--team)); color:var(--team-ink,#111); box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--text) 22%,transparent); text-align:center; padding:12px clamp(20px,2.4vw,38px); border-radius:6px; font-weight:700}
-.advance .sim {position:absolute; right:0; top:100%; z-index:9; padding:12px; display:grid; background:var(--raised); border:1px solid var(--line); border-radius:8px; min-width:190px; box-shadow:0 10px 30px #0005}
-.advance .sim > * {white-space:normal}
+.advance .sim {position:absolute; right:0; top:calc(100% + var(--bar-pad)); z-index:9; padding:12px; display:grid; background:var(--raised); border:1px solid var(--line); border-radius:8px; min-width:190px; box-shadow:0 10px 30px #0005}
+.advance .sim > * {white-space:normal;min-width:0;overflow-wrap:anywhere}
 /* The Home week already carries calendar actions. Restore the small ticker on other routes. */
 .home-jumps [data-show=calendar],.home-jumps .tkr-chips:not(:has([data-show=social])) {display:none}
 #ticker-panel :is(.tkr-cal,.tkr-chips) {padding:4px var(--pad)}
@@ -47,12 +54,12 @@ html {scrollbar-gutter:stable}
   body {padding-left:0}
   body .rail {display:none}
   body main,.topbar .bar {margin-inline:auto}
-  .topbar .bar {padding-block:16px}
+  .topbar .bar {--bar-pad:16px;padding-block:var(--bar-pad)}
   /* Split the space between labels into adjacent clickable regions. */
   .mast {
     --nav-pad:clamp(8px,1.6vw,27px);
     display:flex; align-items:stretch; flex:1; font-weight:700; font-size:clamp(14px,5vw - 52px,16px);
-    margin-block:-16px; margin-inline:calc(-1 * var(--nav-pad)) -8px;
+    margin-block:calc(-1 * var(--bar-pad)); margin-inline:calc(-1 * var(--nav-pad)) -8px;
   }
   .mast a {display:flex; align-items:center; padding-inline:var(--nav-pad); min-height:76px; color:var(--muted)}
   .mast .inbox {padding-right:8px;color:var(--text)}
@@ -253,10 +260,10 @@ html {scrollbar-gutter:stable}
 .home-jumps .tkr-dots {order:3; flex:1 0 100%; justify-content:flex-end}
 .home-jumps .tkr-post {white-space:normal; color:var(--muted); text-align:right}
 @media(max-width:900px){
-  .topbar .bar {padding-block:9px; gap:8px; border-color:var(--line)}
+  .topbar .bar {--bar-pad:9px;padding-block:var(--bar-pad); gap:8px; border-color:var(--line)}
   #ticker-panel .id {padding:8px var(--pad)}
   .topbar .advance summary {padding-inline:14px; min-height:44px}
-  .topbar .mast .wordmark,.topbar .mast .inbox {display:flex; align-items:center; min-height:62px; margin-block:-9px}
+  .topbar .mast .wordmark,.topbar .mast .inbox {display:flex; align-items:center; min-height:62px; margin-block:calc(-1 * var(--bar-pad))}
   .topbar .mast .wordmark {padding-inline:10px 3px; margin-left:-10px}
   .topbar .mast .inbox {padding-inline:3px 4px; margin-right:-4px}
   .topbar .mast a:not(.wordmark,.inbox) {display:none}
@@ -269,11 +276,12 @@ html {scrollbar-gutter:stable}
     .topbar .mast .inbox {margin-right:0}
     .topbar .advance summary {padding-inline:6px; font-size:14px}
     .topbar .wordmark {font-size:20px}
+    .topbar .mast .wordmark {padding-left:8px;margin-left:-8px}
     .topbar .mast .inbox,.topbar .ticker-toggle {font-size:12px}
   }
   @media(max-width:389px) {
-    .topbar .bar:has(.quick-play) .ticker-toggle {font-size:0;width:44px}
-    .topbar .bar:has(.quick-play) .ticker-toggle::after {font-size:18px}
+    .topbar .bar:has(.inbox) .ticker-toggle {font-size:0;width:44px}
+    .topbar .bar:has(.inbox) .ticker-toggle::after {font-size:18px}
     .topbar .mast .inbox {padding-inline:0}
   }
   @media(max-width:335px) {
@@ -289,10 +297,10 @@ html {scrollbar-gutter:stable}
 }
 @media(min-width:901px){
   .home-jumps .tkr-post {min-height:2.7em}
-  .topbar .bar:has(.quick-play) {column-gap:12px}
-  .topbar .bar:has(.quick-play) .mast .wordmark {margin-right:clamp(0px,30vw - 330px,90px)}
-  .topbar .bar:has(.quick-play) .mast .inbox {margin-right:clamp(0px,10vw - 110px,34px)}
-  .mast:has(~ .sim-controls .quick-play) {--nav-pad:clamp(6px,4vw - 34px,23px)}
+  .topbar .bar:has(.inbox) {column-gap:12px}
+  .topbar .bar:has(.inbox) .mast .wordmark {margin-right:clamp(0px,30vw - 330px,90px)}
+  .topbar .bar:has(.inbox) .mast .inbox {margin-right:clamp(0px,10vw - 110px,34px)}
+  .mast:has(.inbox) {--nav-pad:clamp(6px,4vw - 34px,23px)}
   /* Performance p. 1 uses six equally spaced links. Keep the hit areas contiguous. */
   .mast:has(.inbox) > a:not(.wordmark,.inbox) {
     flex:0 1 109px;
@@ -306,12 +314,13 @@ html {scrollbar-gutter:stable}
 @media(max-width:499px), (min-width:901px) and (max-width:1039px) {
   .quick-play button span {display:none}
   .quick-play button.primary {padding-inline:9px; font-size:14px; min-width:44px}
-  .sim-controls {gap:5px}
+  .sim-controls {--play-width:48px;gap:5px}
 }
 @media(max-width:419px) {
-  .topbar .bar:has(.quick-play) {column-gap:clamp(2px,20vw - 62px,5px)}
-  .topbar .bar:has(.quick-play) .mast {margin-right:0}
-  .topbar .bar:has(.quick-play) .advance summary {padding-inline:clamp(6px,6vw - 14px,9px); font-size:14px}
+  .topbar .bar:has(.inbox) {column-gap:clamp(2px,20vw - 62px,5px)}
+  .topbar .bar:has(.inbox) .mast {margin-right:0}
+  .topbar .bar:has(.inbox) .advance summary {padding-inline:clamp(6px,6vw - 14px,9px); font-size:14px}
+  .sim-controls {--play-width:44px}
   .quick-play button.primary {padding-inline:6px}
 }
 .more-home {margin-top:32px}
@@ -399,17 +408,37 @@ html {scrollbar-gutter:stable}
   .week-wrap .wd .de {font-size:11px;line-height:1}
 }
 .advance-note {font-size:13px; color:var(--muted); max-width:230px}
-.advance .sim {width:min(250px,78vw)}
+/* Keep the last stop above the bottom tabs and the phone's safe area. */
+.advance summary::-webkit-details-marker {display:none}
+.advance .bar-clock:not(:empty) {margin-left:.3em}
+.advance .sim {
+  width:min(250px,78vw);
+  max-height:calc(100dvh - 142px - env(safe-area-inset-bottom,0px));
+  overflow:auto;
+  overscroll-behavior:contain;
+}
+.advance .sim > :is(button,.btn) {
+  min-height:44px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  text-align:center;
+  border-radius:6px;
+  font-size:14px;
+}
+@media (max-height:440px) {
+  .advance .sim {width:min(360px,100vw - 56px);padding:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .advance .sim > :is(.advance-note,[data-step],[data-start],:last-child:nth-child(even)) {grid-column:1/-1;max-width:none}
+}
 /* The inline SVGs include side margins in a 3:2 viewBox. */
 .home-grid .champion .fin {display:flex;align-items:center;gap:16px;white-space:normal;margin-block:18px}
 .home-grid :is(.fixture,.champion) .logo-l {flex:none;width:min(27cqw,120px); height:auto; margin-inline:max(-4cqw,-18px); max-width:none}
 @media(min-width:1151px){
   .topbar .bar {
-    padding-block:18px;
+    --bar-pad:18px;
     border-bottom-color:transparent;
     background:linear-gradient(var(--line),var(--line)) center bottom / calc(100% - 2 * var(--page-gutter)) 1px no-repeat;
   }
-  .mast {margin-block:-18px}
   .mast a {min-height:80px}
   .page-home {margin-top:-8px}
   .club-title {align-items:baseline;font-size:17px}
