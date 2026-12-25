@@ -102,7 +102,10 @@ function recentGames(v: HomeView, compact = false): HTMLElement[] {
 }
 
 function formFive(v: HomeView): HTMLElement {
-  return h('div', { class: 'form-five' }, h('span', null, 'Last five'), ...recentGames(v, true));
+  const games = recentGames(v, true);
+  const blanks = Array.from({ length: 5 - games.length }, () =>
+    h('span', { class: 'form-empty', 'aria-hidden': 'true' }, h('span', { class: 'rl' }, '–')));
+  return h('div', { class: 'form-five' }, h('span', null, 'Last five'), ...blanks, ...games);
 }
 
 function headline(v: HomeView): HTMLElement {
@@ -140,9 +143,9 @@ function headline(v: HomeView): HTMLElement {
       h('a', { class: 'lineup-link', href: boxHref(g.id) }, 'Final · ' + (suffix(g).trim() || 'Regulation') + '  ›')));
 }
 
-function lastGame(v: HomeView): HTMLElement | null {
-  // The headline already is the last game when no game is left.
-  if (v.last === null || v.matchup === null) return null;
+function lastGame(v: HomeView): HTMLElement {
+  if (v.last === null) return h('section', { class: 'panel last-game' },
+    h('h2', null, 'Last game'), h('span', { class: 'no-result' }, '—'));
   const g = v.last;
   const o = outcomeOf(g, v.summary.userClub);
   const home = g.home === v.summary.userClub;
@@ -152,7 +155,7 @@ function lastGame(v: HomeView): HTMLElement | null {
   const label = `${monthDay(g.date)} · ${clubName(us)} ${gf} ${home ? 'vs' : 'at'} ${clubName(them)} ${ga}${suffix(g)}`;
   const side = (id: string, goals: number) => h('span', { class: 'fin' }, logoMark(id), `${id} ${goals}`);
   return h('section', { class: 'panel last-game' },
-    h('h2', null, 'Last game', h('time', { class: 'last-date', datetime: g.date }, monthDay(g.date))),
+    h('h2', null, 'Last', h('span', null, ' game'), h('time', { class: 'last-date', datetime: g.date }, monthDay(g.date))),
     h('a', { class: 'result-line lastline', href: boxHref(g.id), title: label, 'aria-label': label },
       o === null ? null : resultLetter(o), side(us, gf), home ? 'vs' : '@', side(them, ga), suffix(g)));
 }
@@ -174,22 +177,37 @@ function division(v: HomeView, me: string): HTMLElement {
   // Keep the team's nearest rivals in view, even at the bottom of the division.
   const size = 5;
   const first = Math.max(0, Math.min(v.division.findIndex(r => r.club === me) - 2, v.division.length - size));
-  const rows = v.division.map((r, i) => h('a', { class: `r r-div${r.club === me ? ' mine' : ''}`, href: clubHref(r.club), title: clubName(r.club) },
-    h('span', { class: 'nm' }, h('span', { class: 'rank' }, i + 1), logoMark(r.club), shortName(r.club)),
-    ...[r.gp,r.w,r.l,r.otl].map(n => h('span', { class: 'm' }, n)), h('span', { class: 'b' }, r.pts)));
+  const rows = v.division.map((r, i) => h('a', {
+    class: `r r-div${r.club === me ? ' mine' : ''}`, href: clubHref(r.club), title: clubName(r.club),
+    'aria-label': `${i + 1}. ${clubName(r.club)}, ${r.gp} GP, ${r.w} W, ${r.l} L, ${r.otl} OT, ${r.pts} PTS`,
+  },
+    h('span', { class: 'nm' }, h('span', { class: 'rank' }, i + 1), logoMark(r.club),
+      h('span', { class: 'division-city' }, shortName(r.club)), h('span', { class: 'division-code' }, r.club)),
+    ...[r.gp,r.w,r.l,r.otl].map(n => h('span', { class: 'm' }, n)),
+    h('span', { class: 'division-record' }, `${r.gp} GP · ${record(r.w, r.l, r.otl)}`),
+    h('span', { class: 'b' }, r.pts)));
   const toggle = h('button', { type: 'button', class: 'division-toggle' });
+  const labels = h('div', { class: 'r-div labels' });
+  const panel = h('section', { class: 'panel home-division' },
+    h('div', { class: 'panel-head' }, h('h2', null, h('a', { class: 'h-link', href: '#/standings' }, v.divisionName)),
+      rows.length > size ? toggle : null),
+    labels, h('div', { class: 'rows' }, ...rows));
   function expand(all: boolean) {
     rows.forEach((row, i) => { row.hidden = !all && (i < first || i >= first + size); });
+    panel.classList.toggle('division-all', all);
+    const headings = all ? ['Team','PTS','Team','PTS'] : ['Team','GP','W','L','OT','PTS'];
+    labels.replaceChildren(...headings.map(x => h('span', null, x)));
     toggle.setAttribute('aria-expanded', String(all));
     toggle.textContent = all ? 'Less' : `All ${rows.length}`;
   }
   toggle.onclick = () => expand(toggle.getAttribute('aria-expanded') !== 'true');
+  panel.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || !panel.classList.contains('division-all')) return;
+    expand(false);
+    toggle.focus();
+  });
   expand(false);
-  return h('section', { class: 'panel' },
-    h('div', { class: 'panel-head' }, h('h2', null, h('a', { class: 'h-link', href: '#/standings' }, v.divisionName)),
-      rows.length > size ? toggle : null),
-    h('div', { class: 'r-div labels' }, ...['Team','GP','W','L','OT','PTS'].map(x => h('span', null, x))),
-    h('div', { class: 'rows' }, ...rows));
+  return panel;
 }
 
 /** Which numbers the club's scoring panel shows; kept while the page is open. */

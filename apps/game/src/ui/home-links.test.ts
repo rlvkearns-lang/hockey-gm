@@ -91,6 +91,11 @@ describe('Home headings', () => {
     button.click();
     expect(button.getAttribute('aria-expanded')).toBe('true');
     expect(ranks()).toEqual([1,2,3,4,5,6,7,8]);
+    const links = [...root.querySelectorAll<HTMLAnchorElement>('a.r-div')];
+    expect(links.map(a => a.querySelector('.division-record')?.textContent)).toEqual(
+      division.map(r => `${r.gp} GP · ${r.w}-${r.l}-${r.otl}`));
+    expect(links.map(a => a.querySelector('.b')?.textContent)).toEqual(division.map(r => String(r.pts)));
+    expect(new Set(links.map(a => a.href)).size).toBe(division.length);
     button.click();
     expect(button.getAttribute('aria-expanded')).toBe('false');
     expect(ranks()).toEqual(initial);
@@ -102,6 +107,19 @@ describe('Home headings', () => {
 });
 
 describe('Home results and week strip', () => {
+  it('reserves result slots without linking to unplayed games', async () => {
+    for (const n of [0, 1, 4, 5]) {
+      const games = home.last5.games.slice(0, n);
+      const client = { get: async () => ({ ...home, last: games.at(-1) ?? null, last5: { ...home.last5, games } }) };
+      const root = document.createElement('div');
+      await homePage({ ...app, client } as unknown as App, root);
+      expect(root.querySelectorAll('.form-empty')).toHaveLength(5 - n);
+      expect(root.querySelectorAll('.form-five a')).toHaveLength(n);
+      expect(root.querySelectorAll('.last-game a')).toHaveLength(n ? 1 : 0);
+      expect(root.querySelector('.lineup-link')?.getAttribute('href')).toBe('#/lines');
+    }
+  });
+
   it.each([true, false])('keeps the user team first in a shootout loss, home game %s', async (atHome) => {
     const last = { ...home.last!, home: atHome ? 'VAN' : 'SEA', away: atHome ? 'SEA' : 'VAN',
       score: atHome ? { home: 2, away: 3 } : { home: 3, away: 2 }, decidedIn: 'shootout' as const };

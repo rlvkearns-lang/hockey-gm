@@ -45,7 +45,9 @@ async function check(page, width) {
   await page.goto(game);
   await page.locator('#start').click();
   await page.locator('.home-grid:not(.more-home)').waitFor();
-  await fixed('.week-wrap, .advance summary', async () => {
+  const matchup = '.week-wrap, .advance summary, .next-game, .form-five, .last-game, .lineup-link, .division-toggle';
+  assert.equal(await page.locator('.form-five a, .lastline').count(), 0);
+  await fixed(matchup, async () => {
     await page.locator('.advance summary').click();
     await page.locator('.advance button[data-stop="week"]').click();
     await page.locator('.status-home.has-status').waitFor();
@@ -84,8 +86,26 @@ async function check(page, width) {
   const scores = page.locator('.home-grid .l5-sc:visible');
   assert.deepEqual(await hrefs(scores.locator('..')), await hrefs(results));
   await fixed(homeControls, () => page.locator(scoring).first().click());
-  await cycle('.division-toggle');
-  await cycle('.division-toggle');
+  const division = page.locator('.division-toggle');
+  const standings = page.locator('a.r-div:visible');
+  const home = dashboard + ', .division-toggle';
+  assert.equal(await standings.count(), 5);
+  await fixed(home, () => division.click());
+  assert.equal(await standings.count(), 8);
+  for (const team of await standings.all()) await team.click({ trial: true });
+  await fixed(home, () => division.click());
+  assert.equal(await standings.count(), 5);
+  await fixed(home, () => division.click());
+  await standings.last().focus();
+  await fixed(home, () => standings.last().press('Escape'));
+  assert(await division.evaluate(el => document.activeElement === el));
+  assert.equal(await standings.count(), 5);
+  await fixed(home, () => division.click());
+  await cycle(scoring, home);
+  await fixed(home, () => page.locator(scoring).first().click());
+  assert.equal(await standings.count(), 8);
+  await fixed(home, () => division.click());
+  assert.equal(await standings.count(), 5);
   const date = await target.getAttribute('data-date');
   await fixed(dashboard, () => target.click());
   await simTo.click();
