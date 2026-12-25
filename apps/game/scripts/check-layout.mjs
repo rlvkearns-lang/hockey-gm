@@ -386,6 +386,20 @@ async function check(page, width) {
     await cycle('.chips-switch button', toolbar + ', ' + cards);
     await page.locator('.chips-switch button').first().click();
     await checkSkaterTotals(page, width);
+    // Team-Colours p. 3 puts LD above RD, including when Details is open.
+    // Small screens can stack whole pairs but must keep partners together.
+    const defence = await positions(page, '.even-board .slots-defence .slot-body');
+    assert.equal(defence.length, 6);
+    for (let i = 0; i < defence.length; i += 2) {
+      const [x, y, w, h] = defence[i];
+      const [rx, ry, rw] = defence[i + 1];
+      assert(rx === x && rw === w && ry >= y + h, width + 'px split defence pair ' + (1 + i / 2));
+      if (i && width >= (expanded ? 760 : 360)) {
+        const [prevX, , prevW] = defence[i - 2];
+        assert(x >= prevX + prevW && y === defence[0][1] && ry === defence[1][1],
+          width + 'px uneven defence columns');
+      }
+    }
     if (!expanded) {
       // The starting skaters fit a common height at each tested size.
       // Other rosters may need more space to keep long names readable.

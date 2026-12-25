@@ -584,7 +584,6 @@ html {scrollbar-gutter:stable}
 @media(min-width:1000px){
   .even-board:not([hidden]) {display:grid; grid-template-columns:minmax(0,3fr) minmax(245px,1fr); gap:18px 26px}
   .even-board [data-group=defence] {grid-column:1/-1}
-  .even-board .slots-defence .unit {grid-template-columns:46px repeat(2,minmax(0,1fr))}
   .even-board .slots-forwards .unit {grid-template-columns:46px repeat(3,minmax(0,1fr))}
   /* Keep the column labels outside the equal-height player rows. */
   .even-board .slots-forwards {padding-top:18px}
@@ -1696,8 +1695,8 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .even-board .pos-code {display:none}
   .even-board .slots-forwards .slot-pos {letter-spacing:.02em}
   /* Team-Colours p. 3 uses the same two lines for every skater.
-     Keep all seven rows in view on shorter desktops. Let long names grow. */
-  .compact-lines .even-board {--skater-height:clamp(66px,calc(15vh - 60px),76px)}
+     Fit six rows on shorter desktops and let long names grow. */
+  .compact-lines .even-board {--skater-height:clamp(66px,calc(16vh - 63px),76px)}
   .compact-lines .even-board .slot-body button.chip {padding-block:calc((var(--skater-height) - 52px) / 2)}
   /* Open the bench just below its toggle, so even the last pair's
      reserves appear in view. Keep the native disclosure on all sizes. */
@@ -1711,20 +1710,23 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .even-board .line-bench[open] {padding-bottom:12px}
   .even-board .group:has(.line-bench) .group-head {padding-right:7rem}
   .even-board .line-bench summary {position:absolute;top:0;right:0}
-  /* Span both groups without stretching or shrinking on a bench toggle.
-     Seven rows with 3px each side, two 44px headers and 18px for wings. */
+  /* Two goalies fit beside the forwards. Anchor their cards to the four
+     lines, heading and wing labels so opening the bench won't stretch them. */
   .compact-lines .even-board > [data-group=goalie] {
-    grid-row:1 / 3;
     align-self:start;
     display:flex;
     flex-direction:column;
     padding-top:38px;
-    min-height:calc(7 * (var(--skater-height) + 6px) + 2 * 44px + 18px);
+    min-height:calc(4 * (var(--skater-height) + 6px) + 44px + 18px);
+  }
+  /* Extend the column through defence for a third goalie and scratch controls. */
+  .compact-lines .even-board:has(.goalie-row) > [data-group=goalie] {
+    grid-row:1 / 3;
+    min-height:calc(6 * (var(--skater-height) + 6px) + 2 * 44px + 18px + 22px);
   }
   .compact-lines .even-board .goalies {flex:1}
-  .compact-lines .even-board > [data-group=defence] {grid-column:1}
-  .compact-lines .even-board .unit {grid-template-columns:40px repeat(3,minmax(0,1fr));gap:10px}
-  .compact-lines .even-board .slots-defence .unit {grid-template-columns:40px repeat(2,minmax(0,1fr));padding-block:3px}
+  .compact-lines .even-board:has(.goalie-row) > [data-group=defence] {grid-column:1}
+  .compact-lines .even-board .slots-forwards .unit {grid-template-columns:40px repeat(3,minmax(0,1fr));gap:10px}
   .compact-lines .even-board .unit-label {font:700 18px var(--serif)}
   .compact-lines .even-board .slot-body .chip-name {font-size:clamp(16px,1.25vw,18px);line-height:1.2}
   .compact-lines .even-board [data-group=goalie] h2 {margin-bottom:8px}
@@ -1773,10 +1775,10 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .compact-lines .even-board .goalie-chip .logo {width:50px;height:34px;margin-inline:-7px}
 }
 @media(min-width:1000px) and (max-width:1239px) {
-  .compact-lines .even-board .slots-forwards .slot-body button.chip {padding:4px 6px 4px 8px;gap:2px}
-  .compact-lines .even-board .slots-forwards .chip-row {gap:4px}
-  .compact-lines .even-board .slots-forwards .slot-body .chip-name {font-size:15px}
-  .compact-lines .even-board .slots-forwards .line-stat {font-size:15px}
+  .compact-lines .even-board .slots .slot-body button.chip {padding:4px 6px 4px 8px;gap:2px}
+  .compact-lines .even-board .slots .chip-row {gap:4px}
+  .compact-lines .even-board .slots .slot-body .chip-name {font-size:15px}
+  .compact-lines .even-board .slots .line-stat {font-size:15px}
 }
 @media(max-width:999px) {
   .lineup-head .page-team-date {order:0}
@@ -1809,15 +1811,11 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 @media(min-width:1000px) {
   .page-lines .page-head.lineup-head {margin-bottom:0}
   .lines .even-board {row-gap:0}
-  .compact-lines .even-board .goalie-chip:not(.rotate) {row-gap:8px}
-  .compact-lines .even-board .goalie-chip .keeper {margin-top:16px}
+  .compact-lines .even-board .goalie-row .goalie-chip:not(.rotate) {row-gap:8px}
+  .compact-lines .even-board .goalie-row .goalie-chip .keeper {margin-top:16px}
   .even-board .group-head:has(.coach-toggle) {margin:0;border:0}
-  .even-board .slots-defence .unit {padding-top:0}
   .even-board .unit-label {font:600 15px var(--serif); color:var(--muted)}
   .even-board .slot-body button.chip {gap:3px;padding:8px 12px}
-  .even-board .slots-defence .unit {gap:5px}
-  .even-board .slots-defence .slot {display:grid;grid-template-columns:24px minmax(0,1fr);align-items:center}
-  .even-board .slots-defence .oop {grid-column:2}
   .lines:not(.compact-lines) .even-board .slots-defence .slot-body button.chip {padding-block:6px}
   .even-board .unit {padding-block:3px}
 }
@@ -1852,13 +1850,10 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
 /* Team-Colours p. 3: keep each line together across the page. Expanded
    player details retain the wide, stacked layout on small screens. */
 @media (360px <= width < 1000px) {
-  .compact-lines .even-board .unit {
+  .compact-lines .even-board .slots-forwards .unit {
     grid-template-columns:clamp(20px,4vw,36px) repeat(3,minmax(0,1fr));
     gap:clamp(4px,1vw,8px);
     padding-block:3px;
-  }
-  .compact-lines .even-board .slots-defence .unit {
-    grid-template-columns:clamp(20px,4vw,36px) repeat(2,minmax(0,1fr));
   }
   .compact-lines .even-board .unit-label {font:600 14px var(--serif);color:var(--muted)}
   .compact-lines .even-board .slot {
@@ -1872,17 +1867,16 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .compact-lines .even-board .lock {min-height:40px}
 }
 @media (680px <= width < 1000px) {
-  /* Keep the pairs level with the three-column lines, even when only
-     the narrower forward cards stack labels above their numbers. */
   .compact-lines .even-board {--skater-height:74px}
-  .compact-lines .even-board .slots {padding-top:18px}
-  .compact-lines .even-board .slot-pos {margin-top:-18px;width:auto;font-size:12px;line-height:14px}
-  .compact-lines .even-board .unit:not(:first-child) .slot-pos {display:none}
+  .compact-lines .even-board .slots-forwards {padding-top:18px}
+  .compact-lines .even-board .slots-forwards .slot-pos {margin-top:-18px;width:auto;font-size:12px;line-height:14px}
+  .compact-lines .even-board .slots-forwards .unit:not(:first-child) .slot-pos {display:none}
   .compact-lines .even-board .wing-label {display:inline}
   .compact-lines .even-board .pos-code {display:none}
 }
 @media (360px <= width < 680px) {
-  .compact-lines .even-board {--skater-height:102px}
+  /* Reserve two lines for names so the stat rows stay level across groups. */
+  .compact-lines .even-board {--skater-height:clamp(112px,calc(9vw + 77px),122px)}
   .compact-lines .even-board .slot {position:relative}
   .compact-lines .even-board .slot-pos {
     position:absolute;
@@ -1897,13 +1891,12 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .compact-lines .even-board .slot-body .lock {position:absolute;top:0;right:0}
   .compact-lines .even-board .slot-body:not(:has(.lock))::after {display:none}
   /* The lock has its own tap area above the name, even when the slot is empty. */
-  .compact-lines .even-board .slot-body button.chip {position:relative;padding:39px 4px 6px}
+  .compact-lines .even-board .slot-body button.chip {position:relative;padding:39px 4px 3px;gap:2px}
   .compact-lines .even-board .slot-body .chip-meta {position:absolute;left:30px;top:0;display:flex;align-items:center;height:40px}
-  .compact-lines .even-board .slot-body .chip-name {max-width:100%;font-size:clamp(13px,3.4vw,16px);line-height:1.2}
-  .compact-lines .even-board .slot-body .line-totals {gap:1px}
-  .compact-lines .even-board .slots-forwards .line-totals {grid-template-columns:2fr 2fr 3fr 3fr}
-  .compact-lines .even-board .slot-body .line-stat {font-size:clamp(12px,14cqi,16px)}
-  .compact-lines .even-board .slots-forwards .line-stat {align-items:center}
+  .compact-lines .even-board .slot-body .chip-row {margin-block:auto}
+  .compact-lines .even-board .slot-body .chip-name {max-width:100%;font-size:clamp(13px,3.4vw,16px);line-height:1.2;text-wrap:balance}
+  .compact-lines .even-board .slot-body .line-totals {gap:1px;grid-template-columns:2fr 2fr 3fr 3fr}
+  .compact-lines .even-board .slot-body .line-stat {font-size:clamp(12px,14cqi,16px);align-items:center}
   .compact-lines .even-board .slot-body .line-stat small {font-size:10px}
 }
 
@@ -1913,24 +1906,91 @@ a.recent-line:hover,a.recent-line:focus-visible {background:var(--hover)}
   .even-board .slot.off {flex-wrap:nowrap}
   .even-board .slot.off .oop {flex-basis:auto;line-height:1.3}
   @supports (grid-template-rows:subgrid) {
-    .compact-lines .even-board .slots:has(.off) {grid-auto-rows:1fr auto}
-    .compact-lines .even-board .slots:has(.off) :is(.unit,.slot) {
+    .compact-lines .even-board .slots-forwards:has(.off) {grid-auto-rows:1fr auto}
+    .compact-lines .even-board .slots-forwards:has(.off) :is(.unit,.slot) {
       display:grid;
       grid-row:span 2;
       grid-template-rows:subgrid;
       row-gap:0;
       align-items:stretch;
     }
-    .compact-lines .even-board .slots:has(.off) .slot {grid-template-columns:minmax(0,1fr)}
-    .compact-lines .even-board .slot-pos {grid-area:1/1;align-self:start}
-    .compact-lines .even-board .slot-body {grid-area:1/1}
-    .compact-lines .even-board .slot .oop {grid-area:2/1;padding-top:4px}
+    .compact-lines .even-board .slots-forwards:has(.off) .slot {grid-template-columns:minmax(0,1fr)}
+    .compact-lines .even-board .slots-forwards .slot-pos {grid-area:1/1;align-self:start}
+    .compact-lines .even-board .slots-forwards .slot-body {grid-area:1/1}
+    .compact-lines .even-board .slots-forwards .slot .oop {grid-area:2/1;padding-top:4px}
   }
 }
-@media (min-width:1000px) {
-  .compact-lines .even-board .slots-defence:has(.off) .slot {grid-template-columns:24px minmax(0,1fr)}
-  .compact-lines .even-board .slots-defence .slot-pos {align-self:center}
-  .compact-lines .even-board .slots-defence :is(.slot-body,.slot .oop) {grid-column:2}
+
+/* Team-Colours p. 3. LD above RD, in the same order as the controls. */
+.even-board .slots-defence .unit {
+  grid-template-columns:minmax(0,1fr);
+  grid-template-rows:auto repeat(2,1fr);
+  gap:6px;
+  min-width:0;
+}
+.even-board .slots-defence .unit-label {
+  font:700 clamp(11px,1vw,13px)/16px var(--sans);
+  color:var(--muted);
+  text-transform:uppercase;
+}
+.even-board .slots-defence .unit-label::before {content:"Defence  /  ";white-space:pre}
+@media(max-width:359px) {
+  .compact-lines .even-board {--skater-height:66px}
+}
+@media(min-width:360px) {
+  .compact-lines .even-board .slots-defence {
+    grid-template-columns:repeat(3,minmax(0,1fr));
+    column-gap:clamp(4px,1vw,10px);
+  }
+}
+@media(min-width:760px) {
+  .even-board .slots-defence {
+    grid-template-columns:repeat(3,minmax(0,1fr));
+    column-gap:10px;
+  }
+}
+/* Use the line-number gutter for the two row labels on wider screens.
+   Each player's button still names his own position and pair. */
+@media(min-width:680px) {
+  .compact-lines .even-board .slots-defence {
+    --pair-gutter:calc(clamp(20px,4vw,36px) + min(1vw,8px));
+    column-gap:min(1vw,8px);
+    padding-left:var(--pair-gutter);
+  }
+  .compact-lines .even-board .slots-defence .slot {position:relative}
+  .compact-lines .even-board .slots-defence .slot-pos {
+    position:absolute;
+    right:100%;
+    top:calc(var(--skater-height) / 2);
+    transform:translateY(-50%);
+    width:var(--pair-gutter);
+    font:700 13px var(--sans);
+  }
+  .compact-lines .even-board .slots-defence .unit:not(:first-child) .slot-pos {display:none}
+}
+@media(min-width:1000px) {
+  .compact-lines .even-board .slots-defence {--pair-gutter:50px;column-gap:10px}
+}
+/* Share the two player rows and reserve an optional warning below each.
+   A long name or warning should never stagger the neighbouring pair. */
+@supports (grid-template-rows:subgrid) {
+  .even-board .slots-defence {grid-auto-rows:auto 1fr auto 1fr auto;row-gap:3px}
+  .even-board .slots-defence .unit {grid-row:span 5;grid-template-rows:subgrid;row-gap:3px;padding-block:3px 0}
+  .even-board .slots-defence .unit-label {padding-bottom:3px}
+  .even-board .slots-defence .unit .slot {
+    display:grid;
+    grid-row:span 2;
+    grid-template-rows:subgrid;
+    grid-template-columns:26px minmax(0,1fr);
+    gap:3px 4px;
+    align-items:stretch;
+  }
+  .even-board .slots-defence .slot-pos {align-self:center}
+  .even-board .slots-defence .slot .oop {grid-area:2/2;line-height:1.3}
+  @media(min-width:360px) {
+    .compact-lines .even-board .slots-defence .unit .slot {grid-template-columns:minmax(0,1fr)}
+    .compact-lines .even-board .slots-defence .slot .oop {grid-column:1}
+  }
 }
 
 /* Keep the six units on one line with full accessible names and finger-sized targets. */
